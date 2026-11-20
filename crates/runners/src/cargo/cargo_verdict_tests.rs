@@ -1,0 +1,116 @@
+use super::cargo_verdict;
+use crate::Verdict;
+
+const PASSED: &str = "     Running unittests src/lib.rs (target/debug/deps/adder-1a2b3c)\n\n\
+running 2 tests\ntest tests::a ... ok\ntest tests::b ... ok\n\n\
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
+
+const ONLY_IGNORED: &str = "running 2 tests\ntest tests::a ... ignored\ntest tests::b ... ignored\n\n\
+test result: ok. 0 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
+
+const TEST_FAILED: &str = "running 1 test\ntest tests::a ... FAILED\n\n\
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\
+error: test failed, to rerun pass `--lib`\n";
+
+const BUILD_FAILED: &str = "error[E0308]: mismatched types\n --> src/lib.rs:2:5\n\
+error: could not compile `adder` (lib test) due to 1 previous error\n";
+
+fn broken(reason: &str) -> Verdict {
+    Verdict::Broken { reason: reason.to_string() }
+}
+
+#[test]
+fn a_run_that_ran_tests_and_passed_is_proven() {
+    assert_eq!(cargo_verdict(PASSED, Some(0), &[]), Verdict::Proven);
+}
+
+#[test]
+fn a_run_of_only_ignored_tests_is_no_tests() {
+    assert_eq!(cargo_verdict(ONLY_IGNORED, Some(0), &[]), Verdict::NoTests);
+}
+
+#[test]
+fn a_run_that_found_no_test_at_all_is_no_tests() {
+    let output = "running 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n";
+    assert_eq!(cargo_verdict(output, Some(0), &[]), Verdict::NoTests);
+}
+
+#[test]
+fn a_failing_test_is_failed() {
+    assert_eq!(cargo_verdict(TEST_FAILED, Some(101), &[]), Verdict::Failed);
+}
+
+#[test]
+fn a_failed_entry_is_failed_even_on_exit_zero() {
+    assert_eq!(cargo_verdict(TEST_FAILED, Some(0), &[]), Verdict::Failed);
+}
+
+#[test]
+fn a_non_zero_exit_is_failed_even_when_every_test_passed() {
+    assert_eq!(cargo_verdict(PASSED, Some(1), &[]), Verdict::Failed);
+}
+
+#[test]
+fn a_non_zero_exit_with_no_test_and_no_nextest_guard_line_is_failed() {
+    assert_eq!(cargo_verdict(ONLY_IGNORED, Some(4), &[]), Verdict::Failed);
+}
+
+const NEXTEST_SKIPPED_ONLY: &str = "    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s\n\
+    Starting 0 tests across 2 binaries (3 tests skipped)\n\
+------------\n\
+     Summary [   0.001s] 0 tests run: 0 passed, 3 skipped\n\
+\x1b[31;1merror\x1b[0m: no tests to run\n\
+(hint: use `--no-tests` to customize)\n";
+
+#[test]
+fn a_nextest_run_of_only_skipped_tests_stopped_by_its_guard_is_no_tests() {
+    assert_eq!(cargo_verdict(NEXTEST_SKIPPED_ONLY, Some(4), &[]), Verdict::NoTests);
+}
+
+#[test]
+fn the_nextest_guard_line_does_not_hide_a_failed_test() {
+    let output = format!("        FAIL [   0.005s] adder tests::subtracts\n{NEXTEST_SKIPPED_ONLY}");
+    assert_eq!(cargo_verdict(&output, Some(4), &[]), Verdict::Failed);
+}
+
+#[test]
+fn the_nextest_guard_line_does_not_hide_a_run_that_ran_tests() {
+    let output = format!("        PASS [   0.004s] adder tests::adds\n{NEXTEST_SKIPPED_ONLY}");
+    assert_eq!(cargo_verdict(&output, Some(4), &[]), Verdict::Failed);
+}
+
+#[test]
+fn a_build_that_failed_is_failed_even_on_exit_zero() {
+    assert_eq!(cargo_verdict(BUILD_FAILED, Some(101), &[]), Verdict::Failed);
+    assert_eq!(cargo_verdict(BUILD_FAILED, Some(0), &[]), Verdict::Failed);
+}
+
+#[test]
+fn a_run_killed_by_a_signal_is_broken() {
+    assert_eq!(cargo_verdict(PASSED, None, &[]), broken("the run was killed by a signal"));
+}
+
+#[test]
+fn a_cargo_broken_phrase_is_broken_whatever_the_exit() {
+    let output = format!("{PASSED}error: failed to write target: No space left on device (os error 28)\n");
+    let expected = broken("error: failed to write target: No space left on device (os error 28)");
+    assert_eq!(cargo_verdict(&output, Some(0), &[]), expected);
+    assert_eq!(cargo_verdict(&output, Some(101), &[]), expected);
+    assert_eq!(cargo_verdict(&output, None, &[]), expected);
+}
+
+#[test]
+fn the_checks_own_broken_when_phrase_is_broken() {
+    let output = format!("{PASSED}fixture: database refused the connection\n");
+    let broken_when = vec!["refused the connection".to_string()];
+    assert_eq!(
+        cargo_verdict(&output, Some(0), &broken_when),
+        broken("fixture: database refused the connection")
+    );
+}
+
+#[test]
+fn a_broken_phrase_outranks_a_build_failure() {
+    let output = format!("    Blocking waiting for file lock on build directory\n{BUILD_FAILED}");
+    assert_eq!(cargo_verdict(&output, Some(101), &[]), broken("Blocking waiting for file lock on build directory"));
+}

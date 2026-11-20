@@ -1,0 +1,42 @@
+//! The cargo runner's reading of a `cargo test` or `cargo nextest` run's recorded output.
+
+mod binary_header;
+mod broken_phrases;
+mod build_errors;
+mod cargo_verdict;
+mod failed_command;
+mod failure_details;
+mod parse_version;
+mod pinning_files;
+mod ran_no_tests;
+mod read_tests;
+
+#[cfg(test)]
+mod binary_header_tests;
+#[cfg(test)]
+mod broken_phrases_tests;
+#[cfg(test)]
+mod build_errors_tests;
+#[cfg(test)]
+mod cargo_verdict_tests;
+#[cfg(test)]
+mod failed_command_tests;
+#[cfg(test)]
+mod failure_details_tests;
+#[cfg(test)]
+mod parse_version_tests;
+#[cfg(test)]
+mod pinning_files_tests;
+#[cfg(test)]
+mod ran_no_tests_tests;
+#[cfg(test)]
+mod read_tests_tests;
+
+pub use broken_phrases::BROKEN_PHRASES;
+pub use build_errors::build_errors;
+pub use cargo_verdict::cargo_verdict;
+pub use failed_command::failed_command;
+pub use parse_version::parse_version;
+pub use pinning_files::pinning_files;
+pub use ran_no_tests::ran_no_tests;
+pub use read_tests::read_tests;
