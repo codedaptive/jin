@@ -23,7 +23,15 @@ version = "0.1.0"
 [[package]]
 name = "receipts"
 version = "0.1.0"
+dependencies = [
+ "checks",
+]
 
 [[package]]
 name = "runners"
 version = "0.1.0"
+dependencies = [
+ "checks",
+ "procio",
+ "receipts",
+]

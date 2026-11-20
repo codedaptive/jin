@@ -25,7 +25,7 @@ test:
 
 # The acceptance drive (mission, Done), on throwaway repositories: builds tn, runs the cli package's ignored tests in
 # the test target accept (crates/cli/tests/accept) one at a time, and prints the report at $(ACCEPT_REPORT). Exits
-# with cargo test's status. The accept target and its tests are the cli lane's to write.
+# with cargo test's status. make accept is the orchestrator's (S-76: Done).
 ACCEPT_REPORT ?= $(CURDIR)/target/accept/report.txt
 accept:
 	$(CARGO) build -p cli --bins

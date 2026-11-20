@@ -4,3 +4,8 @@ name = "runners"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+
+[dependencies]
+procio = { path = "../procio" }
+checks = { path = "../checks" }
+receipts = { path = "../receipts" }

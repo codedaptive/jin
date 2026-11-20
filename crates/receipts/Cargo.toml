@@ -4,3 +4,6 @@ name = "receipts"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+
+[dependencies]
+checks = { path = "../checks" }   # a receipt's key holds the check (S-76)
