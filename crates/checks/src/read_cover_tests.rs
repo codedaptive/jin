@@ -65,3 +65,19 @@ fn covers_may_not_name_the_receipt_folders() {
     };
     assert_eq!(errors, vec![expected]);
 }
+
+#[test]
+fn an_empty_covers_list_is_an_error_at_covers() {
+    let expected = ValueError {
+        at: 9,
+        what: "`covers` is an empty list, so it covers nothing".to_string(),
+        fix: "name the paths it covers, or leave covers out for the whole repository".to_string(),
+    };
+    assert_eq!(read("covers = []", "crates/x"), (Cover::Repository, vec![expected]));
+}
+
+#[test]
+fn covers_dot_is_the_file_folder() {
+    assert_eq!(read("covers = [\".\"]", "."), (Cover::Paths(vec![".".to_string()]), Vec::new()));
+    assert_eq!(read("covers = [\".\"]", "crates/x"), (Cover::Paths(vec!["crates/x".to_string()]), Vec::new()));
+}
