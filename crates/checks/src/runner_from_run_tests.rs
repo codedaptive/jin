@@ -1,0 +1,73 @@
+use crate::runner_from_run;
+
+fn runner(words: &[&str]) -> Option<&'static str> {
+    let run: Vec<String> = words.iter().map(|w| w.to_string()).collect();
+    runner_from_run(&run)
+}
+
+#[test]
+fn cargo_with_test_or_nextest_is_cargo() {
+    assert_eq!(runner(&["cargo", "test", "-p", "store"]), Some("cargo"));
+    assert_eq!(runner(&["cargo", "nextest", "run"]), Some("cargo"));
+    assert_eq!(runner(&["cargo", "+nightly", "test"]), Some("cargo"));
+    assert_eq!(runner(&["/usr/local/bin/cargo", "test"]), Some("cargo"));
+}
+
+#[test]
+fn cargo_without_a_test_word_is_none() {
+    assert_eq!(runner(&["cargo", "build"]), None);
+    assert_eq!(runner(&["cargo"]), None);
+}
+
+#[test]
+fn swift_xcodebuild_and_go_need_test() {
+    assert_eq!(runner(&["swift", "test"]), Some("swift"));
+    assert_eq!(runner(&["xcodebuild", "-scheme", "App", "test"]), Some("xcodebuild"));
+    assert_eq!(runner(&["go", "test", "./..."]), Some("go"));
+    assert_eq!(runner(&["swift", "build"]), None);
+    assert_eq!(runner(&["xcodebuild", "build"]), None);
+    assert_eq!(runner(&["go", "vet"]), None);
+}
+
+#[test]
+fn pytest_directly_or_as_a_python_module() {
+    assert_eq!(runner(&["pytest", "search/tests"]), Some("pytest"));
+    assert_eq!(runner(&[".venv/bin/pytest"]), Some("pytest"));
+    assert_eq!(runner(&["python", "-m", "pytest", "-q"]), Some("pytest"));
+    assert_eq!(runner(&["python3", "-X", "dev", "-m", "pytest"]), Some("pytest"));
+}
+
+#[test]
+fn python_without_dash_m_pytest_is_none() {
+    assert_eq!(runner(&["python3", "pytest"]), None);
+    assert_eq!(runner(&["python", "-m", "unittest"]), None);
+    assert_eq!(runner(&["python", "-m"]), None);
+}
+
+#[test]
+fn jest_and_vitest_directly_or_through_a_package_runner() {
+    assert_eq!(runner(&["jest"]), Some("jest"));
+    assert_eq!(runner(&["node_modules/.bin/vitest", "run"]), Some("vitest"));
+    assert_eq!(runner(&["npx", "jest", "--ci"]), Some("jest"));
+    assert_eq!(runner(&["pnpm", "exec", "vitest"]), Some("vitest"));
+    assert_eq!(runner(&["yarn", "jest"]), Some("jest"));
+    assert_eq!(runner(&["bunx", "vitest"]), Some("vitest"));
+}
+
+#[test]
+fn a_package_runner_without_jest_or_vitest_is_none() {
+    assert_eq!(runner(&["npx", "mocha"]), None);
+    assert_eq!(runner(&["pnpm", "test"]), None);
+}
+
+#[test]
+fn unknown_programs_and_an_empty_command_are_none() {
+    assert_eq!(runner(&["scripts/itest.sh"]), None);
+    assert_eq!(runner(&["make", "test"]), None);
+    assert_eq!(runner(&[]), None);
+}
+
+#[test]
+fn the_word_test_only_counts_after_the_program() {
+    assert_eq!(runner(&["test", "cargo"]), None);
+}

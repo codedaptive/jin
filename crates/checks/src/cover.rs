@@ -1,0 +1,13 @@
+//! The code a check's receipt stands for (spec s4 `covers`).
+
+/// What a check covers. Whatever the variant, `validation/tensile/` and `.tensile/` are never part of it (spec s4):
+/// whoever hashes a cover leaves out every path `is_never_covered` names, `.` and the default included.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Cover {
+    /// The whole repository: the default when `covers` is absent.
+    Repository,
+    /// The listed paths, repository-relative and normalised, in the order written.
+    Paths(Vec<String>),
+    /// `covers = "package"`, with `package` when given. Recorded as written; never resolved against a manifest here.
+    Package(Option<String>),
+}
