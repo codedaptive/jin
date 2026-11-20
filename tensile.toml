@@ -1,0 +1,3 @@
+# Tensile's own check file (SPEC-tensile-2026-11-20 section 4). No checks yet: the first ones come with tn's
+# first working run. It is here now because every folder a check runs in needs tensile.toml and validation/tensile/
+# (spec section 7, Sparse folders; Bob 2026-11-20, #7423).
