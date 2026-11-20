@@ -1,0 +1,7 @@
+# The one place that runs another program (mission, Layout). Tensile carries its own (creator #7261 default;
+# sharing Temperare's is Bob's, later).
+[package]
+name = "procio"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true

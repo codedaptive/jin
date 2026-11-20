@@ -1,0 +1,16 @@
+# The binary: tn (creator #7261 default, the mission's Command).
+[package]
+name = "cli"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "tn"
+path = "src/main.rs"
+
+[dependencies]
+procio = { path = "../procio" }
+checks = { path = "../checks" }
+receipts = { path = "../receipts" }
+runners = { path = "../runners" }

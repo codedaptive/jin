@@ -1,0 +1,6 @@
+# The runners: one per kind of check, the first a test command, and the claim rerun (mission, What 2 and 6).
+[package]
+name = "runners"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true

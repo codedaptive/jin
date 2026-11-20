@@ -1,0 +1,6 @@
+# The receipts: one per run, never changed afterwards, and the answer from one (mission, What 3-5).
+[package]
+name = "receipts"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
