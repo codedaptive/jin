@@ -9,6 +9,8 @@
 # GROUP=integration).
 # DIR=crates/<crate>/tests runs the integration targets (GROUP=validation: the validation target);
 # DIR=crates/<crate>/tests/<target> runs that target, and tests/validation runs in release like GROUP=validation.
+# The crate is selected by its manifest's path, never by package name: a dependency may share the name (Tensile's
+# procio and Temperare's, both `procio`).
 # CARGO (default cargo) and CARGO_TEST_ARGS come from the environment. A bare CARGO_TEST_ARGS name replaces a module's
 # filter; dash arguments are appended. Arguments after a `--` in CARGO_TEST_ARGS reach libtest beside the group filter.
 set -u
@@ -38,20 +40,20 @@ has_lib() { [ -f "$root/src/lib.rs" ]; }
 
 run_unit() {
     has_lib || { echo "test-one: $p has no library, so no unit tests"; return 0; }
-    $cargo test -p "$p" --lib $args $sep --skip integration::
+    $cargo test --manifest-path "$root/Cargo.toml" --lib $args $sep --skip integration::
 }
 
 run_integration() {
     rc=0
-    if has_lib; then $cargo test -p "$p" --lib $args $sep integration:: || rc=1; fi
+    if has_lib; then $cargo test --manifest-path "$root/Cargo.toml" --lib $args $sep integration:: || rc=1; fi
     targets=$(integration_targets)
-    if [ -n "$targets" ]; then $cargo test -p "$p" $targets $args || rc=1; fi
+    if [ -n "$targets" ]; then $cargo test --manifest-path "$root/Cargo.toml" $targets $args || rc=1; fi
     return $rc
 }
 
 run_validation() {
     [ -f "$root/tests/validation/main.rs" ] || { echo "test-one: $p has no validation target"; return 0; }
-    $cargo test -p "$p" --release --test validation $args
+    $cargo test --manifest-path "$root/Cargo.toml" --release --test validation $args
 }
 
 case "$rest" in
@@ -63,18 +65,18 @@ case "$rest" in
         case "$rest/" in */*integration/*) echo "test-one: a module path with a segment ending in integration has no unit tests here; use DIR=$root GROUP=integration"; exit 2 ;; esac
         m=$(echo "${rest#/src/}" | sed 's|/|::|g')
         case "$args" in
-            ""|-*) $cargo test -p "$p" --lib "$m::" $args $sep --skip integration:: ;;
-            *) $cargo test -p "$p" --lib $args $sep --skip integration:: ;;
+            ""|-*) $cargo test --manifest-path "$root/Cargo.toml" --lib "$m::" $args $sep --skip integration:: ;;
+            *) $cargo test --manifest-path "$root/Cargo.toml" --lib $args $sep --skip integration:: ;;
         esac ;;
     /tests)
         if [ "$group" = validation ]; then run_validation
         else
             targets=$(integration_targets)
             [ -n "$targets" ] || { echo "test-one: $p has no integration targets"; exit 0; }
-            $cargo test -p "$p" $targets $args
+            $cargo test --manifest-path "$root/Cargo.toml" $targets $args
         fi ;;
     /tests/validation) run_validation ;;
     /tests/*/*) t=${rest#/tests/}; echo "test-one: DIR must name a test target, not a file inside one; use DIR=$root/tests/${t%%/*}"; exit 2 ;;
-    /tests/*) $cargo test -p "$p" --test "${rest##*/}" $args ;;
+    /tests/*) $cargo test --manifest-path "$root/Cargo.toml" --test "${rest##*/}" $args ;;
     *) echo "test-one: DIR must name a crate, source module, or test target"; exit 2 ;;
 esac
