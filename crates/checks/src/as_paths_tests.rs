@@ -1,0 +1,76 @@
+use toml::de::DeTable;
+
+use crate::as_paths::as_paths;
+use crate::value_error::ValueError;
+
+fn read(text: &str, dir: &str, may_leave: bool, covering: bool) -> Result<Vec<String>, ValueError> {
+    let doc = DeTable::parse(text).unwrap();
+    as_paths(doc.get_ref().get("p").unwrap(), "p", dir, may_leave, covering)
+}
+
+fn strings(items: &[&str]) -> Vec<String> {
+    items.iter().map(|s| s.to_string()).collect()
+}
+
+#[test]
+fn paths_resolve_from_the_file_folder_to_normalised_repository_paths_in_order() {
+    let got = read("p = [\"src/\", \"../y/lib.rs\", \".\"]", "crates/x", false, true);
+    assert_eq!(got, Ok(strings(&["crates/x/src", "crates/y/lib.rs", "crates/x"])));
+    assert_eq!(read("p = [\"a/./b/\", \"c/..\"]", ".", false, true), Ok(strings(&["a/b", "."])));
+}
+
+#[test]
+fn a_path_above_the_root_is_an_error_at_its_item() {
+    let expected = ValueError {
+        at: 11,
+        what: "the path leaves the repository".to_string(),
+        fix: "name a path inside the repository, or list it in outside".to_string(),
+    };
+    assert_eq!(read("p = [\"ok\", \"../sib\"]", ".", false, false), Err(expected));
+}
+
+#[test]
+fn an_absolute_path_is_an_error_at_its_item() {
+    let expected = ValueError {
+        at: 5,
+        what: "the path is absolute".to_string(),
+        fix: "write it relative to the file's folder".to_string(),
+    };
+    assert_eq!(read("p = [\"/etc\"]", ".", false, false), Err(expected));
+}
+
+#[test]
+fn with_may_leave_paths_may_leave_the_repository_or_be_absolute() {
+    let got = read("p = [\"../sib/\", \"/opt/x/../y\"]", ".", true, false);
+    assert_eq!(got, Ok(strings(&["../sib", "/opt/y"])));
+    assert_eq!(read("p = [\"../../z\"]", "crates", true, false), Ok(strings(&["../z"])));
+}
+
+#[test]
+fn covering_paths_may_not_name_the_receipt_folders() {
+    let expected = ValueError {
+        at: 5,
+        what: "validation/tensile/ and .tensile/ are never covered".to_string(),
+        fix: "remove this path".to_string(),
+    };
+    assert_eq!(read("p = [\"validation/tensile/r\"]", ".", false, true), Err(expected.clone()));
+    assert_eq!(read("p = [\".tensile\"]", ".", false, true), Err(expected.clone()));
+    // Resolved first: `tensile` in the folder `validation` is validation/tensile.
+    assert_eq!(read("p = [\"tensile/\"]", "validation", false, true), Err(expected));
+}
+
+#[test]
+fn paths_that_do_not_cover_may_name_the_receipt_folders() {
+    let got = read("p = [\"validation/tensile/r\", \".tensile\"]", ".", false, false);
+    assert_eq!(got, Ok(strings(&["validation/tensile/r", ".tensile"])));
+}
+
+#[test]
+fn a_value_that_is_not_a_list_of_strings_is_an_error() {
+    let expected = ValueError {
+        at: 4,
+        what: "`p` is not a list of strings".to_string(),
+        fix: "write p = [\"...\"]".to_string(),
+    };
+    assert_eq!(read("p = \"src\"", ".", false, true), Err(expected));
+}
