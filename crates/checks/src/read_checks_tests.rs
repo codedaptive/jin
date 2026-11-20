@@ -96,3 +96,37 @@ fn no_files_give_nothing() {
     let got = read_checks(&[], &|_| true);
     assert_eq!((got.checks, got.problems), (Vec::new(), Vec::new()));
 }
+
+#[test]
+fn ids_differing_only_in_case_in_two_files_are_one_problem_and_the_second_is_dropped() {
+    let upper = "[[check]]\nid = \"Unit\"\nrun = \"cargo test\"\n";
+    let lower = "[[check]]\nid = \"unit\"\nrun = \"cargo test\"\n";
+    let got = read_checks(&[file("tensile.toml", upper), file("crates/x/tensile.toml", lower)], &|_| false);
+    let expected = Problem {
+        file: "crates/x/tensile.toml".to_string(),
+        line: 2,
+        col: 6,
+        what: "the id `unit` is used twice: here and at tensile.toml:2:6".to_string(),
+        fix: "give each check its own id".to_string(),
+    };
+    assert_eq!(ids(&got.checks), vec![("tensile.toml", "Unit")]);
+    assert_eq!(got.problems, vec![expected]);
+}
+
+#[test]
+fn ids_differing_only_in_case_in_one_file_keep_the_first() {
+    let text = "[[check]]\nid = \"unit\"\nrun = \"cargo test\"\n[[check]]\nid = \"UNIT\"\nrun = \"cargo test\"\n";
+    let got = read_checks(&[file("tensile.toml", text)], &|_| false);
+    assert_eq!(ids(&got.checks), vec![("tensile.toml", "unit")]);
+    let places: Vec<(usize, usize, &str)> =
+        got.problems.iter().map(|p| (p.line, p.col, p.what.as_str())).collect();
+    assert_eq!(places, vec![(5, 6, "the id `UNIT` is used twice: here and at tensile.toml:2:6")]);
+}
+
+#[test]
+fn distinct_ids_are_both_kept() {
+    let text = "[[check]]\nid = \"unit\"\nrun = \"cargo test\"\n[[check]]\nid = \"unit-x\"\nrun = \"cargo test\"\n";
+    let got = read_checks(&[file("tensile.toml", text)], &|_| false);
+    assert_eq!(ids(&got.checks), vec![("tensile.toml", "unit"), ("tensile.toml", "unit-x")]);
+    assert_eq!(got.problems, Vec::new());
+}
