@@ -22,6 +22,7 @@ mod run_options;
 mod stood_still;
 mod tool_versions;
 mod version_output;
+mod version_probe;
 mod versions_from;
 mod watch;
 mod watch_default;
@@ -42,6 +43,8 @@ mod run_command_tests;
 mod stood_still_tests;
 #[cfg(test)]
 mod test_check;
+#[cfg(test)]
+mod version_probe_tests;
 #[cfg(test)]
 mod versions_from_tests;
 #[cfg(test)]
