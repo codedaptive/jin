@@ -5,7 +5,7 @@ use super::SeamError;
 use crate::args::ProvenArgs;
 use crate::proof::{pinning_for, problem_from_refused, proof_report};
 use crate::report::{CheckReport, Problem};
-use receipts::ProofError;
+use receipts::{PackageProblem, ProofError};
 use std::path::Path;
 
 /// Every check's proof at `args.commit`, from that commit alone: its check files, its covered code and its own
@@ -18,7 +18,7 @@ pub(crate) fn wired_proven(folder: &Path, args: &ProvenArgs) -> Result<Vec<Check
     let top = procio::toplevel(folder).map_err(|e| seam_error_from_git(&e))?;
     let proof = receipts::proof_at_commit(&top, &args.commit, &pinning_for).map_err(|e| match e {
         ProofError::NoSuchCommit(rev) => SeamError::CommitUnresolved(rev),
-        ProofError::Package(why) => SeamError::Problems(vec![problem_from_package(&why)]),
+        ProofError::Package(problem) => SeamError::Problems(vec![problem_from_package(&problem)]),
         other => SeamError::Broke(other.to_string()),
     })?;
     if !proof.problems.is_empty() || !proof.refused.is_empty() {
@@ -33,15 +33,15 @@ pub(crate) fn wired_proven(folder: &Path, args: &ProvenArgs) -> Result<Vec<Check
     Ok(proof.checks.iter().map(|check| proof_report(check, args.sealed)).collect())
 }
 
-/// A package cover that cannot be resolved, as a problem at tensile.toml:1:1: `ProofError::Package` names neither the
-/// check nor its file, so the top of the root check file is the nearest place it can point to. Every
-/// `checks::package_cover` error a proof can reach ends ": <fix>", so the part after the last ": " is the fix.
-fn problem_from_package(why: &str) -> Problem {
-    let (cause, fix) = why.rsplit_once(": ").unwrap_or((why, "use a path cover"));
+/// A package cover that cannot be resolved, as a problem where the check that names the package is declared: its
+/// check file and the line and column of its `id` value. Every `checks::package_cover` error a proof can reach ends
+/// ": <fix>", so the part after the last ": " is the fix.
+fn problem_from_package(problem: &PackageProblem) -> Problem {
+    let (cause, fix) = problem.why.rsplit_once(": ").unwrap_or((&problem.why, "use a path cover"));
     Problem {
-        file: "tensile.toml".into(),
-        line: 1,
-        col: 1,
+        file: problem.file.clone(),
+        line: u32::try_from(problem.line).unwrap_or(u32::MAX),
+        col: u32::try_from(problem.col).unwrap_or(u32::MAX),
         what: format!("cannot resolve a check's package cover: {cause}"),
         fix: fix.into(),
     }

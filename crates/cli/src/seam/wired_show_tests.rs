@@ -38,18 +38,21 @@ fn publish(repo: &Scratch, scope: RunScope) -> String {
 }
 
 macro_rules! found_case {
-    ($name:ident, $scope:expr, $remove_store:expr, $log:expr, $shared:expr, $expected_log:expr) => {
+    ($name:ident, $check:expr, $scope:expr, $remove_store:expr, $log:expr, $shared:expr, $expected_log:expr) => {
         #[test]
         fn $name() {
             let repo = Scratch::repo();
-            repo.write("tensile.toml", CHECK);
-            repo.add("tensile.toml");
+            if let Some(check) = $check {
+                repo.write("tensile.toml", check);
+                repo.add("tensile.toml");
+            }
             let id = publish(&repo, $scope);
             if $remove_store {
                 fs::remove_dir_all(repo.0.join(".tensile")).unwrap();
             }
-            let shown = wired_show(&repo.0, &ShowArgs { receipt: id.clone(), log: $log, json: false })
-                .unwrap().unwrap();
+            let shown = wired_show(&repo.0, &ShowArgs { receipt: id.clone(), log: $log, json: false }).unwrap();
+            assert!(shown.is_some(), "receipt {id} should be found");
+            let shown = shown.unwrap();
             assert_eq!(shown.receipt.id, id);
             assert_eq!(shown.receipt.check.id, "demo");
             assert_eq!(shown.receipt.outcome.reason, "fixture passed");
@@ -59,10 +62,12 @@ macro_rules! found_case {
     };
 }
 
-found_case!(wired_show_shared_with_log, RunScope::Whole, false, true, true, Some(&b"fixture log\n"[..]));
-found_case!(wired_show_shared_without_log, RunScope::Whole, false, false, true, None);
-found_case!(wired_show_shared_after_store_removed, RunScope::Whole, true, true, true, None);
-found_case!(wired_show_local_with_log, RunScope::Failed, false, true, false, Some(&b"fixture log\n"[..]));
+found_case!(wired_show_shared_with_log, Some(CHECK), RunScope::Whole, false, true, true, Some(&b"fixture log\n"[..]));
+found_case!(wired_show_shared_without_log, Some(CHECK), RunScope::Whole, false, false, true, None);
+found_case!(wired_show_shared_after_store_removed, Some(CHECK), RunScope::Whole, true, true, true, None);
+found_case!(wired_show_local_with_log, Some(CHECK), RunScope::Failed, false, true, false, Some(&b"fixture log\n"[..]));
+found_case!(wired_show_local_without_check_file, None::<&str>, RunScope::Failed, false, true, false, Some(&b"fixture log\n"[..]));
+found_case!(wired_show_local_for_removed_check, Some("[[check]]\nid = \"other\"\nkind = \"command\"\nrun = \"true\"\n"), RunScope::Failed, false, true, false, Some(&b"fixture log\n"[..]));
 
 #[test]
 fn wired_show_answers_none_for_an_id_no_receipt_has() {
