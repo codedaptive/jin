@@ -14,10 +14,9 @@ pub use run_output::RunOutput;
 mod run_answer_tests;
 #[cfg(test)]
 mod run_error_tests;
-// Tests on real files, processes or the clock run in the integration group: their module name ends in
-// `integration`, which the unit run skips (scripts/test_one.sh).
-#[cfg(test)]
-#[path = "run_exclusive_tests.rs"]
-mod run_exclusive_integration;
 #[cfg(test)]
 mod run_output_tests;
+
+// run_exclusive's tests run in a test binary of their own (tests/lock/main.rs): a process another test of the
+// library's binary starts holds a copy of every open file, the lock file too, until it execs, so there the lock could
+// stay taken a moment after it is dropped.

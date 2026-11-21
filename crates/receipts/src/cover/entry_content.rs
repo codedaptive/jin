@@ -5,6 +5,10 @@ pub enum EntryContent {
     File { executable: bool, bytes: Vec<u8> },
     /// A symbolic link, by the path it points to.
     Link { target: String },
-    /// A submodule, by its commit and the content of any change in it not yet committed.
+    /// A submodule, by its commit and `uncommitted`, the bytes its caller (runners) builds from its changes not yet
+    /// committed: the tracked `git diff` against HEAD (settings pinned), then each untracked, non-ignored path
+    /// sorted by path, as path, NUL, a kind byte (`f` file, `x` executable file, `l` link, `d` nested repository),
+    /// an 8-byte big-endian length and the content. A nested repository's content is its commit, NUL and its own
+    /// such bytes. Empty when the submodule is clean.
     Submodule { commit: String, uncommitted: Vec<u8> },
 }
