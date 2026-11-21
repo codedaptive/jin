@@ -1,0 +1,69 @@
+//! next_step: the last line of every answer, the next step for its exit code (spec s9, s5).
+use super::ExitStatus;
+use crate::report::{CheckReport, Report, Verdict};
+
+/// The next step for `r` exiting with `s`, without the `next: ` prefix.
+pub fn next_step(r: &Report, s: ExitStatus) -> String {
+    match s {
+        ExitStatus::Failed => after_failure(&r.checks),
+        ExitStatus::NotAvailable => after_missing_tool(&r.checks),
+        ExitStatus::NoTests => "this check ran no test: see its command".to_string(),
+        ExitStatus::Broke => match r
+            .checks
+            .iter()
+            .filter(|c| matches!(c.verdict, Verdict::Hung | Verdict::Broken))
+            .find_map(|c| c.reason.as_deref())
+        {
+            Some(reason) => format!("the run broke: {reason}; run again"),
+            None => "the run broke; run again".to_string(),
+        },
+        ExitStatus::Unproven if r.partial => {
+            format!("those tests pass; now the whole check: tn run {}", ids(r.checks.iter()))
+        }
+        ExitStatus::Unproven => "tn run".to_string(),
+        ExitStatus::Usage => match r.problems.first() {
+            Some(p) => p.fix.clone(),
+            None if r.verb == "checks" => "add a [[check]] table to a tracked tensile.toml".to_string(),
+            None => "no check matches: see tn checks".to_string(),
+        },
+        ExitStatus::Proven if r.verb == "checks" => "every check file reads clean; to prove the checks: tn run".to_string(),
+        ExitStatus::Proven if r.checks.iter().any(|c| c.receipt_file.is_some()) => {
+            "save the receipt files under validation/tensile/ with your work".to_string()
+        }
+        ExitStatus::Proven => "nothing to do: every selected check is proven".to_string(),
+    }
+}
+
+/// Exit 1: rerun the failed checks, with `--failed` when the run named failing tests.
+fn after_failure(checks: &[CheckReport]) -> String {
+    let failed: Vec<&CheckReport> = checks.iter().filter(|c| c.verdict == Verdict::Failed).collect();
+    let n: usize = failed.iter().map(|c| c.failures.len()).sum();
+    let f = ids(failed.into_iter());
+    match n {
+        0 => format!("fix the failure above, then run: tn run {f}"),
+        1 => format!("fix the 1 failing test above, then run: tn run {f} --failed"),
+        _ => format!("fix the {n} failing tests above, then run: tn run {f} --failed"),
+    }
+}
+
+/// Exit 3: install each missing tool once, in the order first named.
+fn after_missing_tool(checks: &[CheckReport]) -> String {
+    let mut tools: Vec<&str> = Vec::new();
+    for tool in checks
+        .iter()
+        .filter(|c| c.verdict == Verdict::NotAvailable)
+        .filter_map(|c| c.missing_tool.as_deref())
+    {
+        if !tools.contains(&tool) {
+            tools.push(tool);
+        }
+    }
+    if tools.is_empty() {
+        return "install what the check needs: see tn checks".to_string();
+    }
+    format!("install {}", tools.join(", "))
+}
+
+fn ids<'a>(checks: impl Iterator<Item = &'a CheckReport>) -> String {
+    checks.map(|c| c.id.as_str()).collect::<Vec<_>>().join(" ")
+}

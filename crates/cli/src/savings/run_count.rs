@@ -1,0 +1,12 @@
+/// One run's share of the raw-output baseline: a run this call made, or a receipt that answered a check instead.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct RunCount {
+    /// The id of the check the run or receipt is for.
+    pub check: String,
+    /// Characters of the run's raw output; for an answered check, the length of its receipt's log.
+    pub chars: u64,
+    /// The run's wall seconds; for an answered check, the seconds the receipted run took, which this call saved.
+    pub seconds: u64,
+    /// True when this call ran the check; false when a receipt answered it.
+    pub ran: bool,
+}

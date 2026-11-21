@@ -1,0 +1,165 @@
+use super::{next_step, ExitStatus};
+use crate::report::{CheckReport, FailingTest, Problem, Report, Verdict};
+
+fn check(id: &str, verdict: Verdict) -> CheckReport {
+    CheckReport { id: id.to_string(), kind: "test".to_string(), verdict, ..Default::default() }
+}
+
+fn failing(n: usize) -> Vec<FailingTest> {
+    (0..n).map(|i| FailingTest { name: format!("t{i}"), ..Default::default() }).collect()
+}
+
+fn report(checks: Vec<CheckReport>) -> Report {
+    Report { verb: "run", checks, ..Default::default() }
+}
+
+#[test]
+fn two_failing_tests_are_counted_and_rerun_with_failed() {
+    let r = report(vec![
+        check("store-unit", Verdict::Proven),
+        CheckReport { failures: failing(2), ..check("search-unit", Verdict::Failed) },
+    ]);
+    assert_eq!(
+        next_step(&r, ExitStatus::Failed),
+        "fix the 2 failing tests above, then run: tn run search-unit --failed"
+    );
+}
+
+#[test]
+fn one_failing_test_is_singular() {
+    let r = report(vec![CheckReport { failures: failing(1), ..check("search-unit", Verdict::Failed) }]);
+    assert_eq!(
+        next_step(&r, ExitStatus::Failed),
+        "fix the 1 failing test above, then run: tn run search-unit --failed"
+    );
+}
+
+#[test]
+fn failures_are_summed_over_every_failed_check() {
+    let r = report(vec![
+        CheckReport { failures: failing(1), ..check("a", Verdict::Failed) },
+        CheckReport { failures: failing(2), ..check("b", Verdict::Failed) },
+    ]);
+    assert_eq!(next_step(&r, ExitStatus::Failed), "fix the 3 failing tests above, then run: tn run a b --failed");
+}
+
+#[test]
+fn a_failure_with_no_named_test_reruns_without_failed() {
+    let r = report(vec![check("lint", Verdict::Failed), check("unit", Verdict::Proven)]);
+    assert_eq!(next_step(&r, ExitStatus::Failed), "fix the failure above, then run: tn run lint");
+}
+
+#[test]
+fn missing_tools_are_named_once_each() {
+    let r = report(vec![
+        CheckReport { missing_tool: Some("docker".to_string()), ..check("a", Verdict::NotAvailable) },
+        CheckReport { missing_tool: Some("node".to_string()), ..check("b", Verdict::NotAvailable) },
+        CheckReport { missing_tool: Some("docker".to_string()), ..check("c", Verdict::NotAvailable) },
+    ]);
+    assert_eq!(next_step(&r, ExitStatus::NotAvailable), "install docker, node");
+}
+
+#[test]
+fn no_named_tool_points_at_tn_checks() {
+    let r = report(vec![check("a", Verdict::NotAvailable)]);
+    assert_eq!(next_step(&r, ExitStatus::NotAvailable), "install what the check needs: see tn checks");
+}
+
+#[test]
+fn no_tests_points_at_the_command() {
+    let r = report(vec![check("a", Verdict::NoTests)]);
+    assert_eq!(next_step(&r, ExitStatus::NoTests), "this check ran no test: see its command");
+}
+
+#[test]
+fn a_break_names_the_first_reason() {
+    let r = report(vec![
+        check("a", Verdict::Proven),
+        CheckReport { reason: Some("no disk space".to_string()), ..check("b", Verdict::Broken) },
+        CheckReport { reason: Some("no output for 300 s".to_string()), ..check("c", Verdict::Hung) },
+    ]);
+    assert_eq!(next_step(&r, ExitStatus::Broke), "the run broke: no disk space; run again");
+}
+
+#[test]
+fn a_break_with_no_reason() {
+    let r = report(vec![check("a", Verdict::Hung)]);
+    assert_eq!(next_step(&r, ExitStatus::Broke), "the run broke; run again");
+}
+
+#[test]
+fn a_partial_pass_asks_for_the_whole_check() {
+    let r = Report { partial: true, ..report(vec![check("search-unit", Verdict::Proven), check("b", Verdict::Proven)]) };
+    assert_eq!(next_step(&r, ExitStatus::Unproven), "those tests pass; now the whole check: tn run search-unit b");
+}
+
+#[test]
+fn unproven_asks_for_a_run() {
+    let r = Report { verb: "status", ..report(vec![check("a", Verdict::Unproven)]) };
+    assert_eq!(next_step(&r, ExitStatus::Unproven), "tn run");
+}
+
+#[test]
+fn a_problem_gives_its_fix() {
+    let r = Report {
+        problems: vec![
+            Problem { fix: "add a command".to_string(), ..Default::default() },
+            Problem { fix: "name a kind".to_string(), ..Default::default() },
+        ],
+        ..report(vec![])
+    };
+    assert_eq!(next_step(&r, ExitStatus::Usage), "add a command");
+}
+
+#[test]
+fn no_check_matched() {
+    assert_eq!(next_step(&report(vec![]), ExitStatus::Usage), "no check matches: see tn checks");
+}
+
+#[test]
+fn a_written_receipt_is_to_be_saved() {
+    let r = report(vec![
+        check("a", Verdict::Proven),
+        CheckReport {
+            receipt_file: Some("validation/tensile/b/8b21d04c7e11a3f2.json".to_string()),
+            ..check("b", Verdict::Proven)
+        },
+    ]);
+    assert_eq!(next_step(&r, ExitStatus::Proven), "save the receipt files under validation/tensile/ with your work");
+}
+
+#[test]
+fn all_proven_from_receipts_has_nothing_to_do() {
+    let r = report(vec![check("a", Verdict::Proven)]);
+    assert_eq!(next_step(&r, ExitStatus::Proven), "nothing to do: every selected check is proven");
+}
+
+#[test]
+fn clean_check_files_point_at_a_run() {
+    let r = Report { verb: "checks", ..report(vec![check("a", Verdict::Unproven), check("b", Verdict::Unproven)]) };
+    assert_eq!(next_step(&r, ExitStatus::Proven), "every check file reads clean; to prove the checks: tn run");
+}
+
+#[test]
+fn checks_with_a_missing_program_asks_to_install_it() {
+    let r = Report {
+        verb: "checks",
+        ..report(vec![
+            check("a", Verdict::Unproven),
+            CheckReport { missing_tool: Some("docker".to_string()), ..check("b", Verdict::NotAvailable) },
+        ])
+    };
+    assert_eq!(next_step(&r, ExitStatus::NotAvailable), "install docker");
+}
+
+#[test]
+fn checks_with_no_declared_check_asks_for_one() {
+    let r = Report { verb: "checks", ..report(vec![]) };
+    assert_eq!(next_step(&r, ExitStatus::Usage), "add a [[check]] table to a tracked tensile.toml");
+}
+
+#[test]
+fn status_with_no_check_matched_still_points_at_tn_checks() {
+    let r = Report { verb: "status", ..report(vec![]) };
+    assert_eq!(next_step(&r, ExitStatus::Usage), "no check matches: see tn checks");
+}

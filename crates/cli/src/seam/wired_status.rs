@@ -1,0 +1,34 @@
+//! wired_status: what `tn status` answers through the checks, receipts and runners crates (spec s8).
+use super::check_base::check_base;
+use super::declared_checks::declared_checks;
+use super::problem_from_checks::problem_from_checks;
+use super::SeamError;
+use crate::args::StatusArgs;
+use crate::proof::{check_status, select_checks};
+use crate::report::CheckReport;
+use std::path::Path;
+
+/// The checks `args` selects in the repository holding `folder`, each answered from the receipts the store
+/// `.tensile/` knows of on the code it covers as it stands now; a check whose code cannot be read is unproven,
+/// with why. It starts nothing. Opening the store rebuilds a missing or stale index from validation/tensile/
+/// (item 5); a receipt in the store alone never proves (spec s7). Any problem in the check files is the answer;
+/// no check selected is an empty answer.
+pub(crate) fn wired_status(folder: &Path, args: &StatusArgs) -> Result<Vec<CheckReport>, SeamError> {
+    let d = declared_checks(folder)?;
+    if !d.checked.problems.is_empty() {
+        return Err(SeamError::Problems(d.checked.problems.iter().map(problem_from_checks).collect()));
+    }
+    let selected = select_checks(&d.checked.checks, &args.selectors, args.level.as_deref());
+    if selected.is_empty() {
+        return Ok(Vec::new());
+    }
+    let store = receipts::open_store(&d.top)
+        .map_err(|e| SeamError::Broke(format!("the store .tensile/ cannot be opened: {e}")))?;
+    Ok(selected
+        .into_iter()
+        .map(|c| {
+            let covered = runners::cover::read_covered_code(c, &d.top);
+            check_status(c, check_base(c), covered.as_ref().map_err(String::as_str), &store.receipts(&c.id))
+        })
+        .collect())
+}

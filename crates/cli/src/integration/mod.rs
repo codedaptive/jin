@@ -1,0 +1,9 @@
+//! Zone integration tests of tn across its modules: run_main with a fake seam and a HOME each test makes,
+//! and `tn checks`, `tn status`, and `tn proven` through `Wired` in a git repository each test makes.
+
+mod checks_verb_tests;
+mod proven_verb_tests;
+mod publish_receipt;
+mod run_main_tests;
+pub(crate) mod scratch_repo;
+mod status_verb_tests;

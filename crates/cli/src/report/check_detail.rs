@@ -1,0 +1,75 @@
+//! check_detail: the part of a check's first line after its kind and any verdict word, which depends on the verb.
+use super::{verdict_word, CheckReport, TestCounts, Verdict};
+
+/// The detail for `verb` ("run", "status", "proven" or "checks"), shown after the check's kind and verdict word; for
+/// `checks` the verdict word appears only when the check is not available. Empty when there is nothing to say.
+pub(crate) fn check_detail(c: &CheckReport, verb: &str) -> String {
+    match (verb, c.verdict) {
+        ("checks", _) => c.reason.clone().unwrap_or_default(),
+        ("run", Verdict::Proven | Verdict::Failed) if c.answered => answered_detail(c),
+        ("run", Verdict::Proven | Verdict::Failed) => ran_detail(c),
+        (_, Verdict::Proven | Verdict::Failed) => on_this_code_detail(c),
+        (_, Verdict::Unproven) => unproven_detail(c),
+        (_, Verdict::NotAvailable) => c
+            .reason
+            .clone()
+            .unwrap_or_else(|| format!("{} is not installed", c.missing_tool.as_deref().unwrap_or_default())),
+        _ => c.reason.clone().unwrap_or_default(),
+    }
+}
+
+/// `{counts}  receipt {receipt}{, platform}; nothing it covers has changed; not run again`
+fn answered_detail(c: &CheckReport) -> String {
+    let platform = c.platform.as_deref().map(|p| format!(", {p}")).unwrap_or_default();
+    let receipt = format!(
+        "receipt {}{platform}; nothing it covers has changed; not run again",
+        c.receipt.as_deref().unwrap_or_default()
+    );
+    join_present(&[c.tests.map(counts_text), Some(receipt)])
+}
+
+/// `{counts}  ran {ran_seconds} s`, each part only when known.
+fn ran_detail(c: &CheckReport) -> String {
+    join_present(&[c.tests.map(counts_text), c.ran_seconds.map(|s| format!("ran {s} s"))])
+}
+
+/// `on this code  receipt {receipt}`, then `  ({level}; {platform}; covers {covers joined ", "})` from the ones
+/// present, with no parentheses when none is.
+fn on_this_code_detail(c: &CheckReport) -> String {
+    let receipt = format!("on this code  receipt {}", c.receipt.as_deref().unwrap_or_default());
+    let covers = (!c.covers.is_empty()).then(|| format!("covers {}", c.covers.join(", ")));
+    let known: Vec<&str> =
+        [c.level.as_deref(), c.platform.as_deref(), covers.as_deref()].into_iter().flatten().collect();
+    if known.is_empty() {
+        return receipt;
+    }
+    format!("{receipt}  ({})", known.join("; "))
+}
+
+/// What changed since the old receipt, or why the check is unproven.
+fn unproven_detail(c: &CheckReport) -> String {
+    if c.changed.is_empty() {
+        return c.reason.clone().unwrap_or_else(|| "no receipt for this code".to_string());
+    }
+    let old = c.receipt_verdict.map(|v| format!(" ({})", verdict_word(v))).unwrap_or_default();
+    format!(
+        "{} changed since receipt {}{old}",
+        c.changed.join(", "),
+        c.receipt.as_deref().unwrap_or_default()
+    )
+}
+
+/// `{n} tests` (`1 test`), plus `, {failed} failed` when any failed.
+fn counts_text(t: TestCounts) -> String {
+    let total = t.passed + t.failed + t.skipped;
+    let noun = if total == 1 { "test" } else { "tests" };
+    if t.failed == 0 {
+        return format!("{total} {noun}");
+    }
+    format!("{total} {noun}, {} failed", t.failed)
+}
+
+/// The present parts, two spaces between them.
+fn join_present(parts: &[Option<String>]) -> String {
+    parts.iter().flatten().cloned().collect::<Vec<_>>().join("  ")
+}

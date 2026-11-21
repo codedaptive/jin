@@ -1,0 +1,7 @@
+//! The acceptance drive (SPEC-tensile s20): one case per acceptance item, each on a throwaway git repository it makes
+//! under the system temp folder and removes, running the built `tn` as a black box and appending one report line.
+//! Every case is ignored, so the zone's own test runs skip it; `make accept` runs them with
+//! `cargo test -p cli --test accept -- --ignored --test-threads=1` and prints the report. The pure helpers' own tests
+//! are not ignored; the helper tests that start a program are.
+mod cases;
+mod support;

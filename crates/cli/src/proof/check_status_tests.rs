@@ -1,0 +1,213 @@
+use std::collections::BTreeMap;
+
+use checks::{Check, Cover, Kind};
+use receipts::{
+    check_definition_hash, code_hash, file_digests, CheckPart, CodePart, CoverEntry, CoverRules, EntryContent, LogPart,
+    Outcome, Receipt, RunScope, StoredReceipt, TestsPart, TimePart,
+};
+use runners::CoveredCode;
+
+use super::check_status;
+use crate::report::{CheckReport, TestCounts, Verdict};
+
+fn check() -> Check {
+    Check {
+        id: "unit".into(),
+        file: "tensile.toml".into(),
+        line: 1,
+        col: 1,
+        run: vec!["make".into(), "test".into()],
+        kind: Kind::Test,
+        runner: None,
+        cover: Cover::Paths(vec!["src".into()]),
+        starts: None,
+        also: Vec::new(),
+        outside: Vec::new(),
+        ignore: Vec::new(),
+        env: BTreeMap::new(),
+        tools: Vec::new(),
+        level: None,
+        limit_secs: None,
+        results: None,
+        broken_when: Vec::new(),
+        platforms: Vec::new(),
+        fresh: None,
+        parallel: false,
+        signed: false,
+    }
+}
+
+fn file(path: &str, bytes: &[u8]) -> CoverEntry {
+    CoverEntry { path: path.into(), content: EntryContent::File { executable: false, bytes: bytes.to_vec() } }
+}
+
+/// A receipt made on `code` (the entries it covered) for the definition hash `definition`.
+fn stored(id: &str, started_ms: u64, verdict: receipts::Verdict, code: &[CoverEntry], definition: &str) -> Receipt {
+    let rules = CoverRules::default();
+    Receipt {
+        id: id.into(),
+        check: CheckPart {
+            id: "unit".into(),
+            kind: "test".into(),
+            level: None,
+            definition: Default::default(),
+            definition_hash: definition.into(),
+        },
+        code: CodePart {
+            before: code_hash(code, &rules),
+            after: code_hash(code, &rules),
+            cover: "declared".into(),
+            paths: vec!["src".into()],
+            files: file_digests(code, &rules),
+            commit: None,
+            clean: None,
+            sealed: false,
+        },
+        platform: "macos-aarch64".into(),
+        tools: BTreeMap::new(),
+        machine: "m1".into(),
+        outcome: Outcome { verdict, reason: String::new(), exit_code: Some(0) },
+        tests: TestsPart {
+            passed: 3,
+            failed: 0,
+            skipped: 0,
+            failures: Vec::new(),
+            list: "aa".into(),
+            earlier_list: None,
+            missing: Vec::new(),
+        },
+        selection: "all".into(),
+        time: TimePart { started_ms, wall_seconds: 1.0, cpu_seconds: 1.0, build_seconds: None, load: None },
+        log: LogPart { chars: 0, hash: "00".into() },
+    }
+}
+
+/// A case: its name, the check, its covered code or why it could not be read, its receipts, the answer.
+type Row<'a> = (&'a str, Check, Result<&'a CoveredCode, &'a str>, Vec<StoredReceipt>, CheckReport);
+
+fn whole(receipt: Receipt, in_directory: bool) -> StoredReceipt {
+    StoredReceipt { receipt, scope: RunScope::Whole, in_directory }
+}
+
+fn base() -> CheckReport {
+    CheckReport { id: "unit".into(), kind: "test".into(), ..CheckReport::default() }
+}
+
+#[test]
+fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
+    // What the check covers now: `src/a.rs`. The folder also holds `README.md`, which it does not cover.
+    let now = [file("src/a.rs", b"one")];
+    let folder = vec![file("README.md", b"readme"), file("src/a.rs", b"one")];
+    let covered = CoveredCode { entries: folder.clone(), hash: code_hash(&now, &CoverRules::default()) };
+    // A hash taken over the whole folder, not over what cover_of says the check covers.
+    let disagrees = CoveredCode { entries: folder.clone(), hash: code_hash(&folder, &CoverRules::default()) };
+    let unreadable = "could not list the folder's files: git is not installed";
+    let before = [file("src/a.rs", b"old"), file("src/gone.rs", b"gone")];
+    let def = check_definition_hash(&check());
+    let other_def = "ff".repeat(32);
+    let proven_now = stored("1111111111111111", 100, receipts::Verdict::Proven, &now, &def);
+    let unproven = |reason: Option<&str>| CheckReport { reason: reason.map(String::from), ..base() };
+    let rows: Vec<Row> = vec![
+        (
+            "a: a fresh check",
+            Check { fresh: Some(true), ..check() },
+            Ok(&covered),
+            vec![whole(proven_now.clone(), true)],
+            unproven(Some("a fresh check is never proven by an earlier run: tn run runs it")),
+        ),
+        (
+            "b: the covered code cannot be read",
+            check(),
+            Err(unreadable),
+            Vec::new(),
+            unproven(Some(unreadable)),
+        ),
+        (
+            "d: a shared receipt of the key",
+            check(),
+            Ok(&covered),
+            vec![whole(proven_now.clone(), true)],
+            CheckReport {
+                verdict: Verdict::Proven,
+                tests: Some(TestCounts { passed: 3, failed: 0, skipped: 0 }),
+                receipt: Some("1111111111111111".into()),
+                platform: Some("macos-aarch64".into()),
+                covers: vec!["src".into()],
+                ..base()
+            },
+        ),
+        (
+            "e: a receipt of the key in the store only",
+            check(),
+            Ok(&covered),
+            vec![whole(proven_now.clone(), false)],
+            CheckReport {
+                receipt: Some("1111111111111111".into()),
+                platform: Some("macos-aarch64".into()),
+                ..unproven(Some(
+                    "receipt 1111111111111111 is in this folder's store only: tn run writes it into validation/tensile/",
+                ))
+            },
+        ),
+        (
+            "f: the code changed since the latest receipt",
+            check(),
+            Ok(&covered),
+            vec![whole(stored("2222222222222222", 100, receipts::Verdict::Proven, &before, &def), true)],
+            CheckReport {
+                receipt: Some("2222222222222222".into()),
+                platform: Some("macos-aarch64".into()),
+                receipt_verdict: Some(Verdict::Proven),
+                changed: vec!["src/a.rs".into(), "src/gone.rs".into()],
+                ..unproven(None)
+            },
+        ),
+        (
+            "f: tn's reading of the cover and the runners crate's hash disagree",
+            check(),
+            Ok(&disagrees),
+            vec![whole(stored("2222222222222222", 100, receipts::Verdict::Proven, &before, &def), true)],
+            CheckReport {
+                receipt: Some("2222222222222222".into()),
+                platform: Some("macos-aarch64".into()),
+                receipt_verdict: Some(Verdict::Proven),
+                ..unproven(Some(
+                    "tn cannot name what changed since receipt 2222222222222222: its reading of the cover and the \
+                     runners crate's disagree",
+                ))
+            },
+        ),
+        (
+            "f: the latest receipt's verdict does not answer",
+            check(),
+            Ok(&covered),
+            vec![
+                whole(proven_now.clone(), true),
+                whole(stored("3333333333333333", 200, receipts::Verdict::Hung, &now, &def), true),
+            ],
+            CheckReport {
+                receipt: Some("3333333333333333".into()),
+                platform: Some("macos-aarch64".into()),
+                receipt_verdict: Some(Verdict::Hung),
+                ..unproven(Some("receipt 3333333333333333 is hung, which does not answer: tn run runs the check again"))
+            },
+        ),
+        (
+            "g: the definition changed",
+            check(),
+            Ok(&covered),
+            vec![
+                whole(stored("4444444444444444", 300, receipts::Verdict::Proven, &now, &other_def), true),
+                whole(stored("5555555555555555", 100, receipts::Verdict::Proven, &now, &other_def), true),
+            ],
+            CheckReport {
+                receipt: Some("4444444444444444".into()),
+                ..unproven(Some("the check's definition changed since receipt 4444444444444444"))
+            },
+        ),
+        ("h: no receipt", check(), Ok(&covered), Vec::new(), unproven(None)),
+    ];
+    for (name, check, covered, candidates, expected) in rows {
+        assert_eq!(check_status(&check, base(), covered, &candidates), expected, "{name}");
+    }
+}
