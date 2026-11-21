@@ -1,4 +1,6 @@
-use super::{parse_args, ChecksArgs, Command, ProvenArgs, RunArgs, ShowArgs, StatusArgs, UsageError};
+use super::{
+    parse_args, ChecksArgs, Command, InstallArgs, ProvenArgs, RunArgs, ShowArgs, StatusArgs, UninstallArgs, UsageError,
+};
 
 fn parse(words: &[&str]) -> Result<Command, UsageError> {
     parse_args(&words.iter().map(|w| w.to_string()).collect::<Vec<_>>())
@@ -157,8 +159,15 @@ fn an_option_not_in_this_build_with_equals_is_named_without_its_value() {
 }
 
 #[test]
+fn install_and_uninstall_route_to_their_parsers() {
+    let install = InstallArgs { yes: true, json: true, ..InstallArgs::default() };
+    assert_eq!(parse(&["install", "-y", "--json"]), Ok(Command::Install(install)));
+    assert_eq!(parse(&["uninstall", "--json"]), Ok(Command::Uninstall(UninstallArgs { json: true })));
+}
+
+#[test]
 fn verbs_not_in_this_build_are_refused_by_name() {
-    for verb in ["reproduce", "init", "clean", "install", "uninstall"] {
+    for verb in ["reproduce", "init", "clean"] {
         let what = format!("tn {verb} is not in this build");
         assert_eq!(parse(&[verb]), usage(&what, "tn help"), "{verb}");
     }

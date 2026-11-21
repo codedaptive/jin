@@ -12,15 +12,19 @@ usage:
   tn proven <commit> [--json] [--sealed]
   tn show <receipt-id> [--json] [--log]
   tn checks [--json]
+  tn install [--no-place] [--short-name] [--target claude,codex,cursor] [--mode skill] [--location local] [-y] [--json]
+  tn uninstall [--json]
   tn help
   tn --version
 
 verbs:
-  run     each selected check proven, failed or not: answered from a receipt where one holds, run where none does
-  status  what is proven on the code as it stands, and what changed for the rest; starts nothing
-  proven  whether a commit is proven, check by check, from the commit's own receipts; starts nothing
-  show    one receipt: verdict, code, command, platform, tools, each failing test; starts nothing
-  checks  reads and checks every tensile.toml: each check and what it covers
+  run        each selected check proven, failed or not: answered from a receipt where one holds, run where none does
+  status     what is proven on the code as it stands, and what changed for the rest; starts nothing
+  proven     whether a commit is proven, check by check, from the commit's own receipts; starts nothing
+  show       one receipt: verdict, code, command, platform, tools, each failing test; starts nothing
+  checks     reads and checks every tensile.toml: each check and what it covers
+  install    places tensile in ~/.local/bin, links tn to it unless another program owns tn, offers the agent skill
+  uninstall  removes exactly what install placed; receipts are never touched
 
 this build:
   tn run answers, for declared checks and for -- <command>.
@@ -28,7 +32,9 @@ this build:
   tn proven answers at any commit, read from the commit alone.
   tn show answers by receipt id; --tests is not in this build.
   tn run accepts --live, but this build passes no run output through.
-  reproduce, init, clean, install and uninstall are not in this build.
+  tn install and tn uninstall answer.
+  tensile is the same program as tn and answers every verb, where tn is not linked.
+  reproduce, init and clean are not in this build.
   Each answers exit 2, \"tn <verb> is not in this build\".
 
 options:
@@ -44,7 +50,7 @@ options:
 exit codes (the first that applies):
   2  usage error, a problem in a check file, no check matches, not a git repository, a commit that does not resolve
   1  at least one check failed
-  5  a run hung or broke
+  5  a run hung or broke, or install could not write
   3  a check's runner or tool is not available
   4  a check ran no test
   6  a check is unproven, or a --failed run passed, which does not prove the check

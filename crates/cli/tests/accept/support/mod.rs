@@ -1,5 +1,8 @@
-//! The acceptance cases' helpers: a throwaway world, running tn and git in it, reading what they left, and the report.
+//! The acceptance cases' helpers: a throwaway world, running tn and git in it, reading what they left, making the
+//! receipts and minisign keys and signatures a case needs (with the BLAKE2b-512 hash they use), finding a real tool
+//! program on PATH, and the report.
 mod append_report;
+mod blake2b512;
 mod cargo_runs;
 mod checks;
 mod cmd_env;
@@ -9,9 +12,13 @@ mod json;
 mod json_parse;
 mod json_string;
 mod marks;
+mod minisign_key;
+mod minisign_sign;
 mod new_repo;
 mod only_receipt_id;
+mod other_platform_receipt;
 mod ran;
+mod real_tool;
 mod receipt_files;
 mod receipt_id;
 mod report_line;
@@ -29,6 +36,7 @@ mod world;
 mod write_file;
 
 pub use append_report::append_report;
+pub use blake2b512::blake2b512;
 pub use cargo_runs::cargo_runs;
 pub use checks::Checks;
 pub use cmd_env::cmd_env;
@@ -36,9 +44,13 @@ pub use git::git;
 pub use install_cargo_shim::install_cargo_shim;
 pub use json::Json;
 pub use marks::marks;
+pub use minisign_key::MinisignKey;
+pub use minisign_sign::minisign_sign;
 pub use new_repo::new_repo;
 pub use only_receipt_id::only_receipt_id;
+pub use other_platform_receipt::other_platform_receipt;
 pub use ran::Ran;
+pub use real_tool::real_tool;
 pub use receipt_files::receipt_files;
 pub use receipt_id::receipt_id;
 pub use report_line::report_line;
@@ -58,6 +70,8 @@ pub use write_file::write_file;
 #[cfg(test)]
 mod append_report_tests;
 #[cfg(test)]
+mod blake2b512_tests;
+#[cfg(test)]
 mod cargo_runs_tests;
 #[cfg(test)]
 mod checks_tests;
@@ -76,11 +90,19 @@ mod json_tests;
 #[cfg(test)]
 mod marks_tests;
 #[cfg(test)]
+mod minisign_key_tests;
+#[cfg(test)]
+mod minisign_sign_tests;
+#[cfg(test)]
 mod new_repo_tests;
 #[cfg(test)]
 mod only_receipt_id_tests;
 #[cfg(test)]
+mod other_platform_receipt_tests;
+#[cfg(test)]
 mod ran_tests;
+#[cfg(test)]
+mod real_tool_tests;
 #[cfg(test)]
 mod receipt_files_tests;
 #[cfg(test)]

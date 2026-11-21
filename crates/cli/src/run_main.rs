@@ -1,11 +1,9 @@
 //! run_main: one call of `tn`, from its arguments to what it prints, logs and exits with.
-use crate::args::{parse_args, UsageError};
-use crate::exit::ExitStatus;
+use crate::args::parse_args;
 use crate::home::{append_savings_log, read_user_config};
-use crate::json::{json_text, JsonValue};
 use crate::savings::{savings_log_line, savings_switch};
 use crate::seam::Proving;
-use crate::verbs::{dispatch, Answer};
+use crate::verbs::{dispatch, usage_answer};
 use std::io::Write;
 use std::path::Path;
 
@@ -43,23 +41,4 @@ pub fn run_main(
     let _ = out.flush();
     let _ = err.flush();
     answer.code
-}
-
-/// A command line tn cannot act on: exit 2, the fix as the next step.
-fn usage_answer(e: &UsageError, json: bool) -> Answer {
-    let code = ExitStatus::Usage as u8;
-    let stdout = if json {
-        let member = |k: &str, v: &str| (k.to_string(), JsonValue::Str(v.to_string()));
-        let object = JsonValue::Obj(vec![
-            member("error", "usage"),
-            member("what", &e.what),
-            member("fix", &e.fix),
-            ("exit".to_string(), JsonValue::Int(i64::from(code))),
-            member("next", &e.fix),
-        ]);
-        format!("{}\n", json_text(&object))
-    } else {
-        format!("tn: {}\nnext: {}\n", e.what, e.fix)
-    };
-    Answer { stdout, code, ..Answer::default() }
 }

@@ -19,6 +19,9 @@ fn names_each_verb_of_this_build_and_its_options() {
         "  tn proven <commit> [--json] [--sealed]",
         "  tn show <receipt-id> [--json] [--log]",
         "  tn checks [--json]",
+        "  tn install [--no-place] [--short-name] [--target claude,codex,cursor] [--mode skill] [--location local] [-y] \
+         [--json]",
+        "  tn uninstall [--json]",
     ];
     for line in usage {
         assert!(has_line(line), "help lacks the usage line: {line}");
@@ -27,8 +30,16 @@ fn names_each_verb_of_this_build_and_its_options() {
         let opens = format!("  {option}  ");
         assert!(help_text().lines().any(|l| l.starts_with(&opens)), "help lacks the option line for {option}");
     }
-    let show = "  show    one receipt: verdict, code, command, platform, tools, each failing test; starts nothing";
-    assert!(has_line(show), "help lacks the verbs line: {show}");
+    let verbs = [
+        ("show", "one receipt"),
+        ("install", "~/.local/bin"),
+        ("uninstall", "what install placed"),
+    ];
+    for (verb, token) in verbs {
+        let opens = format!("  {verb}  ");
+        let line = help_text().lines().find(|l| l.starts_with(&opens));
+        assert!(line.is_some_and(|l| l.contains(token)), "help lacks the verbs line for {verb} naming {token}");
+    }
 }
 
 #[test]
@@ -37,7 +48,7 @@ fn lists_every_exit_code() {
         "exit codes (the first that applies):",
         "  2  usage error, a problem in a check file, no check matches, not a git repository, a commit that does not resolve",
         "  1  at least one check failed",
-        "  5  a run hung or broke",
+        "  5  a run hung or broke, or install could not write",
         "  3  a check's runner or tool is not available",
         "  4  a check ran no test",
         "  6  a check is unproven, or a --failed run passed, which does not prove the check",
@@ -76,6 +87,7 @@ fn says_which_verbs_answer_in_this_build() {
         "  tn proven answers at any commit, read from the commit alone.",
         "  tn run accepts --live, but this build passes no run output through.",
         "  tn show answers by receipt id; --tests is not in this build.",
+        "  tn install and tn uninstall answer.",
     ];
     for line in lines {
         assert!(has_line(line), "help lacks the line: {line}");
@@ -93,9 +105,15 @@ fn states_when_a_savings_line_is_logged() {
 #[test]
 fn names_the_verbs_not_in_this_build() {
     for line in [
-        "  reproduce, init, clean, install and uninstall are not in this build.",
+        "  reproduce, init and clean are not in this build.",
         "  Each answers exit 2, \"tn <verb> is not in this build\".",
     ] {
         assert!(has_line(line), "help lacks the line: {line}");
     }
+}
+
+#[test]
+fn names_tensile_as_the_same_program() {
+    let line = help_text().lines().find(|l| l.starts_with("  tensile "));
+    assert!(line.is_some_and(|l| l.contains("same program as tn")), "help lacks the line naming tensile");
 }

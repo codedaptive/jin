@@ -7,11 +7,14 @@ mod help_text;
 mod seam_answer;
 mod show_json;
 mod show_plain;
+mod usage_answer;
 mod verb_checks;
+mod verb_install;
 mod verb_proven;
 mod verb_run;
 mod verb_show;
 mod verb_status;
+mod verb_uninstall;
 
 pub use answer::Answer;
 pub use answer_from_report::answer_from_report;
@@ -20,11 +23,14 @@ pub use help_text::help_text;
 pub use seam_answer::seam_answer;
 pub use show_json::show_json;
 pub use show_plain::show_plain;
+pub(crate) use usage_answer::usage_answer;
 pub use verb_checks::verb_checks;
+pub use verb_install::verb_install;
 pub use verb_proven::verb_proven;
 pub use verb_run::verb_run;
 pub use verb_show::verb_show;
 pub use verb_status::verb_status;
+pub use verb_uninstall::verb_uninstall;
 
 #[cfg(test)]
 mod answer_from_report_tests;
