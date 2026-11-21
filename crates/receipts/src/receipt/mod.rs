@@ -31,6 +31,7 @@ pub use check_part::CheckPart;
 pub use code_part::CodePart;
 pub use failing_test::FailingTest;
 use id_of_text::id_of_text;
+pub(crate) use id_of_text::ID_DIGITS;
 pub use key_of::key_of;
 pub use log_part::LogPart;
 pub use outcome::Outcome;

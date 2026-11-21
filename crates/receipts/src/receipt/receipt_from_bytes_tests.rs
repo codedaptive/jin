@@ -20,6 +20,37 @@ fn sealed_bytes_under_their_id_read_back() {
 }
 
 #[test]
+fn float_times_round_trip() {
+    let cases: &[(&str, f64)] = &[
+        ("51.248178375505404", 51.248178375505404),
+        ("-93.31137037688033", -93.31137037688033),
+        ("-36.573994842753436", -36.573994842753436),
+        ("52.314008204106244", 52.314008204106244),
+        ("97.45365320034685", 97.45365320034685),
+        ("2.0030397744267762e-253", 2.0030397744267762e-253),
+        ("7.101215824554616e260", 7.101215824554616e260),
+        ("1.769268377902049e74", 1.769268377902049e74),
+        ("-1.6727517818542075e58", -1.6727517818542075e58),
+        ("3.9287532173373315e299", 3.9287532173373315e299),
+    ];
+    let mut failures = Vec::new();
+    for &(literal, value) in cases {
+        let mut fixture = fixture_receipt();
+        fixture.time.wall_seconds = value;
+        fixture.time.cpu_seconds = value;
+        let sealed = seal_receipt(fixture);
+        let path = format!("validation/tensile/unit/{}.json", sealed.receipt.id);
+        match receipt_from_bytes(Path::new(&path), sealed.text.as_bytes()) {
+            Ok(receipt) if receipt.id == sealed.receipt.id
+                && receipt.time.wall_seconds.to_bits() == value.to_bits()
+                && receipt.time.cpu_seconds.to_bits() == value.to_bits() => {}
+            result => failures.push(format!("{literal}: {result:?}")),
+        }
+    }
+    assert!(failures.is_empty(), "failed rows: {failures:#?}");
+}
+
+#[test]
 fn bytes_under_another_name_are_a_name_mismatch_naming_the_path() {
     let path = Path::new("validation/tensile/unit/0000000000000000.json");
     let expected = ReceiptFileError::NameMismatch {
