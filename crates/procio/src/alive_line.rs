@@ -1,0 +1,16 @@
+//! `alive_line`: the short line that says a run is still going.
+
+use std::time::Duration;
+
+/// One line, no newline: `tn: cargo still running, 2m05s, 12345 bytes of output`. Elapsed reads `<m>m<ss>s`,
+/// and `<h>h<mm>m<ss>s` from an hour on.
+pub(crate) fn alive_line(program: &str, elapsed: Duration, log_bytes: u64) -> String {
+    let secs = elapsed.as_secs();
+    let (hours, minutes, seconds) = (secs / 3600, secs / 60 % 60, secs % 60);
+    let clock = if hours > 0 {
+        format!("{hours}h{minutes:02}m{seconds:02}s")
+    } else {
+        format!("{minutes}m{seconds:02}s")
+    };
+    format!("tn: {program} still running, {clock}, {log_bytes} bytes of output")
+}
