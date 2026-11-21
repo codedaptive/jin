@@ -3,6 +3,7 @@
 mod clear_dead_marks;
 mod clear_mark;
 mod dead_marks;
+mod full_receipt;
 mod is_receipt_id;
 mod layout;
 mod load_index;
@@ -19,7 +20,9 @@ mod receipts;
 mod refresh;
 mod refused;
 mod refused_line;
+mod remove_agreeing;
 mod remove_if_present;
+mod remove_unnamed_lists;
 mod save_index;
 mod share_receipt;
 mod start_mark;
@@ -39,6 +42,7 @@ pub use published::Published;
 use rebuild_index::rebuild_index;
 use refused_line::refused_line;
 use remove_if_present::remove_if_present;
+use remove_unnamed_lists::remove_unnamed_lists;
 use save_index::save_index;
 use share_receipt::share_receipt;
 pub use start_mark::StartMark;
@@ -57,6 +61,9 @@ mod clear_mark_integration;
 #[cfg(test)]
 #[path = "dead_marks_tests.rs"]
 mod dead_marks_integration;
+#[cfg(test)]
+#[path = "full_receipt_tests.rs"]
+mod full_receipt_integration;
 #[cfg(test)]
 mod is_receipt_id_tests;
 #[cfg(test)]
@@ -99,6 +106,9 @@ mod refused_line_tests;
 #[cfg(test)]
 #[path = "refused_tests.rs"]
 mod refused_integration;
+#[cfg(test)]
+#[path = "remove_agreeing_tests.rs"]
+mod remove_agreeing_integration;
 #[cfg(test)]
 #[path = "remove_if_present_tests.rs"]
 mod remove_if_present_integration;

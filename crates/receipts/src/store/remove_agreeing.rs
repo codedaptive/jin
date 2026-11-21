@@ -1,0 +1,30 @@
+use std::fs;
+use std::io;
+
+use crate::directory::{check_dir, directory_fingerprint};
+use crate::key::ReceiptKey;
+use crate::lookup::agreeing_older;
+
+use super::{rebuild_index, remove_unnamed_lists, save_index, Store};
+
+impl Store {
+    /// Removes from `check_id`'s folder of the directory each receipt that a newer one agreeing with it makes
+    /// redundant for `key` (`agreeing_older`; spec s7: `tn run` keeps the newer and removes the other when it
+    /// answers), then each list no remaining receipt there names; then builds the index again and saves it, as
+    /// `publish` does. Returns the ids removed. Receipts that disagree are kept. The caller holds the folder's
+    /// lock, as for `publish`.
+    pub fn remove_agreeing(&mut self, check_id: &str, key: &ReceiptKey) -> io::Result<Vec<String>> {
+        let candidates = self.receipts(check_id);
+        let folder = check_dir(&self.root, check_id);
+        let mut removed = Vec::new();
+        for stored in agreeing_older(&candidates, key) {
+            fs::remove_file(folder.join(format!("{}.json", stored.receipt.id)))?;
+            removed.push(stored.receipt.id.clone());
+        }
+        remove_unnamed_lists(&folder)?;
+        let index = rebuild_index(&self.root, &self.base, directory_fingerprint(&self.root));
+        save_index(&self.base, &index)?;
+        self.index = index;
+        Ok(removed)
+    }
+}

@@ -6,6 +6,7 @@ use super::{scrub_message, scrub_test_name, scrub_text, ScrubContext};
 /// (`scrub_message`); the missing test names (`scrub_test_name`); the outcome's reason (`scrub_message`); and each
 /// tool's version text (`scrub_text`). The check's definition comes from the check file, already in the
 /// repository, and the hashes and machine label hold nothing to take out, so they stay as given. Scrub, then seal.
+/// The parts a `FullReceipt` adds are scrubbed by `scrub_full_receipt`.
 pub fn scrub_receipt(mut receipt: Receipt, ctx: &ScrubContext) -> Receipt {
     for failure in &mut receipt.tests.failures {
         failure.name = scrub_test_name(&failure.name);

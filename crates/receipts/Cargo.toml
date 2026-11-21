@@ -14,6 +14,8 @@ serde = { version = "1", features = ["derive"] }
 # float_roundtrip: the time fields (wall_seconds, cpu_seconds, build_seconds, load) read back bit for bit, so a receipt's name keeps matching its text.
 serde_json = { version = "1", features = ["float_roundtrip"] }
 sha2 = "0.10"
+minisign-verify = "0.2" # check a receipt's .minisig against the trusted keys; pure Rust, no dependencies
 
 [dev-dependencies]
+minisign = "0.7" # make a key in the signature tests
 tempfile = "3"

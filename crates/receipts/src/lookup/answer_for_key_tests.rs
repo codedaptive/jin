@@ -36,7 +36,9 @@ fn no_tests_hung_and_broken_never_answer() {
 
 #[test]
 fn the_newest_on_a_platform_governs_over_an_older_one() {
-    let older_failed = fixture_stored("a1", LINUX, 10, Verdict::Failed);
+    // In the store's own history, not the directory: two in the directory, one proven and one failed, dispute.
+    let mut older_failed = fixture_stored("a1", LINUX, 10, Verdict::Failed);
+    older_failed.in_directory = false;
     let newer_proven = fixture_stored("a2", LINUX, 20, Verdict::Proven);
     assert_eq!(answering_id(&[newer_proven, older_failed]).as_deref(), Some("a2"));
 }
@@ -92,10 +94,11 @@ fn a_receipt_of_another_key_is_passed_over() {
 
 #[test]
 fn among_platforms_that_answer_the_latest_started_wins() {
+    // The platforms agree: a proven on one and a failed on another would dispute.
     let linux = fixture_stored("a1", LINUX, 30, Verdict::Proven);
-    let mac = fixture_stored("a2", MAC, 20, Verdict::Failed);
+    let mac = fixture_stored("a2", MAC, 20, Verdict::Proven);
     assert_eq!(answering_id(&[mac.clone(), linux.clone()]).as_deref(), Some("a1"));
-    let later_mac = fixture_stored("a3", MAC, 40, Verdict::Failed);
+    let later_mac = fixture_stored("a3", MAC, 40, Verdict::Proven);
     assert_eq!(answering_id(&[linux, mac, later_mac]).as_deref(), Some("a3"));
 }
 
@@ -115,4 +118,27 @@ fn the_answer_carries_whether_it_is_in_the_directory() {
     assert_eq!(answer.receipt, store_only.receipt);
     let shared = answer_for_key(&[fixture_stored("a2", LINUX, 10, Verdict::Proven)], &fixture_key()).unwrap();
     assert!(shared.in_directory);
+}
+
+#[test]
+fn a_disputed_key_answers_nothing() {
+    let mut store_only_failed = fixture_stored("a2", LINUX, 20, Verdict::Failed);
+    store_only_failed.in_directory = false;
+    // Each row: name, receipts, expected answering id.
+    let rows = [
+        ("a pass and a failure on one platform",
+            vec![fixture_stored("a1", LINUX, 10, Verdict::Proven), fixture_stored("a2", LINUX, 20, Verdict::Failed)],
+            None),
+        ("a pass on one platform and a failure on another",
+            vec![fixture_stored("a1", LINUX, 10, Verdict::Proven), fixture_stored("a2", MAC, 20, Verdict::Failed)],
+            None),
+        ("a dispute on one platform silences the other",
+            vec![fixture_stored("a1", LINUX, 10, Verdict::Proven), fixture_stored("a2", LINUX, 20, Verdict::Failed),
+                fixture_stored("a3", MAC, 30, Verdict::Proven)], None),
+        ("a failure in the store alone is not a dispute",
+            vec![fixture_stored("a1", LINUX, 10, Verdict::Proven), store_only_failed], Some("a2")),
+    ];
+    for (name, stored, expected) in rows {
+        assert_eq!(answering_id(&stored).as_deref(), expected, "{name}");
+    }
 }
