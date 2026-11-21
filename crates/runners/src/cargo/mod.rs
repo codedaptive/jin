@@ -1,4 +1,5 @@
-//! The cargo runner's reading of a `cargo test` or `cargo nextest` run's recorded output.
+//! The cargo runner's reading of a `cargo test` or `cargo nextest` run's recorded output, and of `cargo --version`
+//! and `rustc --version` output.
 
 mod binary_header;
 mod broken_phrases;
@@ -6,6 +7,7 @@ mod build_errors;
 mod cargo_verdict;
 mod failed_command;
 mod failure_details;
+mod parse_rustc_version;
 mod parse_version;
 mod pinning_files;
 mod ran_no_tests;
@@ -24,6 +26,8 @@ mod failed_command_tests;
 #[cfg(test)]
 mod failure_details_tests;
 #[cfg(test)]
+mod parse_rustc_version_tests;
+#[cfg(test)]
 mod parse_version_tests;
 #[cfg(test)]
 mod pinning_files_tests;
@@ -36,6 +40,7 @@ pub use broken_phrases::BROKEN_PHRASES;
 pub use build_errors::build_errors;
 pub use cargo_verdict::cargo_verdict;
 pub use failed_command::failed_command;
+pub use parse_rustc_version::parse_rustc_version;
 pub use parse_version::parse_version;
 pub use pinning_files::pinning_files;
 pub use ran_no_tests::ran_no_tests;
