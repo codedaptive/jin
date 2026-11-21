@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::{Check, Cover, Kind};
+use crate::{kind_word, Check, Cover};
 
 /// The check's definition as bytes; receipts hash these bytes into the key a receipt answers for.
 ///
@@ -47,16 +47,6 @@ pub fn definition(check: &Check) -> Vec<u8> {
     }
     out.push('\n');
     out.into_bytes()
-}
-
-fn kind_word(kind: Kind) -> &'static str {
-    match kind {
-        Kind::Test => "test",
-        Kind::Command => "command",
-        Kind::Drive => "drive",
-        Kind::Measure => "measure",
-        Kind::Model => "model",
-    }
 }
 
 fn cover(cover: &Cover) -> String {
