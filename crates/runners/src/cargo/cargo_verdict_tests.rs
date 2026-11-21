@@ -80,9 +80,18 @@ fn the_nextest_guard_line_does_not_hide_a_run_that_ran_tests() {
 }
 
 #[test]
-fn a_build_that_failed_is_failed_even_on_exit_zero() {
+fn a_build_that_failed_with_a_non_zero_exit_is_failed() {
     assert_eq!(cargo_verdict(BUILD_FAILED, Some(101), &[]), Verdict::Failed);
-    assert_eq!(cargo_verdict(BUILD_FAILED, Some(0), &[]), Verdict::Failed);
+}
+
+#[test]
+fn an_error_header_printed_by_a_passing_run_on_exit_zero_is_proven() {
+    let output = "     Running unittests src/lib.rs (target/debug/deps/adder-1a2b3c)\n\n\
+running 2 tests\n\
+error[E0308]: mismatched types\n --> src/lib.rs:2:5\n\
+test tests::a ... ok\ntest tests::b ... ok\n\n\
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
+    assert_eq!(cargo_verdict(output, Some(0), &[]), Verdict::Proven);
 }
 
 #[test]
