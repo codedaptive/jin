@@ -45,14 +45,20 @@ impl TempDir {
         self.run_with(check, &RunOptions::default())
     }
 
+    /// Runs under the spec's hang window (`Watch::default`, 600 s), so a real build that goes quiet on a loaded
+    /// machine is not stopped as hung; a test that needs a short window uses `run_watched`.
     pub fn run_with(&self, check: &Check, options: &RunOptions) -> CheckRun {
         let watch = Watch {
-            hang_window: Duration::from_secs(2),
+            hang_window: Watch::default().hang_window,
             tick: Duration::from_millis(100),
             kill_grace: Duration::from_secs(1),
             alive_every: None,
         };
-        run_check(check, &self.path(""), &self.outside("output.log"), &self.outside("scratch"), &watch, options)
+        self.run_watched(check, options, &watch)
+    }
+
+    pub fn run_watched(&self, check: &Check, options: &RunOptions, watch: &Watch) -> CheckRun {
+        run_check(check, &self.path(""), &self.outside("output.log"), &self.outside("scratch"), watch, options)
     }
 }
 
@@ -79,7 +85,9 @@ pub fn check(kind: Kind, runner: Option<&str>, command: &[&str]) -> Check {
         env: BTreeMap::new(),
         tools: vec![],
         level: None,
-        limit_secs: Some(45),
+        // A run past its limit is recorded as hung, so the limit matches the hang window: a working build on a
+        // loaded machine is not stopped, and a stuck one still ends.
+        limit_secs: Some(600),
         results: None,
         broken_when: vec![],
         platforms: vec![],

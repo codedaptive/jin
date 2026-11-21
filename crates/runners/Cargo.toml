@@ -9,3 +9,4 @@ publish.workspace = true
 procio = { path = "../procio" }
 checks = { path = "../checks" }
 receipts = { path = "../receipts" }
+toml = { version = "1.2.1", default-features = false, features = ["std", "parse"] }

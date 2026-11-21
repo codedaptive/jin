@@ -17,7 +17,7 @@ fn covered_edit_breaks_run_and_keeps_exit_code() {
     let check = check(Kind::Command, None, &["sh", "-c", "echo after >> value.txt"]);
 
     let result = dir.run(&check);
-    assert_eq!(result.outcome.verdict, Verdict::Broken);
+    assert_eq!(result.outcome.verdict, Verdict::Broken, "{}", result.outcome.reason);
     assert_eq!(result.outcome.reason, "covered code changed during the run");
     assert_eq!(result.outcome.exit_code, Some(0));
     assert!(result.code_before.is_some());
@@ -35,7 +35,7 @@ fn edit_outside_declared_cover_does_not_break_run() {
     check.cover = Cover::Paths(vec!["src".into()]);
 
     let result = dir.run(&check);
-    assert_eq!(result.outcome.verdict, Verdict::Proven);
+    assert_eq!(result.outcome.verdict, Verdict::Proven, "{}", result.outcome.reason);
     assert!(result.code_before.is_some());
     assert_eq!(result.code_before, result.code_after);
 }
@@ -49,7 +49,7 @@ fn sealed_run_passes_on_saved_copy_despite_original_edit() {
     let options = RunOptions { sealed: true, ..RunOptions::default() };
 
     let result = dir.run_with(&check, &options);
-    assert_eq!(result.outcome.verdict, Verdict::Proven);
+    assert_eq!(result.outcome.verdict, Verdict::Proven, "{}", result.outcome.reason);
     assert!(result.code_before.is_some());
     assert_eq!(result.code_before, result.code_after);
     assert_eq!(fs::read_to_string(dir.path("value.txt")).unwrap(), "bad\n");
@@ -65,7 +65,7 @@ fn sealed_run_fails_on_saved_copy_despite_original_edit() {
     let options = RunOptions { sealed: true, ..RunOptions::default() };
 
     let result = dir.run_with(&check, &options);
-    assert_eq!(result.outcome.verdict, Verdict::Failed);
+    assert_eq!(result.outcome.verdict, Verdict::Failed, "{}", result.outcome.reason);
     assert_eq!(fs::read_to_string(dir.path("value.txt")).unwrap(), "good\n");
     assert_no_sealed_folder(&dir);
 }
@@ -78,7 +78,7 @@ fn sealed_run_editing_its_copy_is_broken_and_cleans_up() {
     let options = RunOptions { sealed: true, ..RunOptions::default() };
 
     let result = dir.run_with(&check, &options);
-    assert_eq!(result.outcome.verdict, Verdict::Broken);
+    assert_eq!(result.outcome.verdict, Verdict::Broken, "{}", result.outcome.reason);
     assert_eq!(result.outcome.reason, "covered code changed during the run");
     assert_eq!(fs::read_to_string(dir.path("value.txt")).unwrap(), "before\n");
     assert_no_sealed_folder(&dir);
@@ -111,7 +111,7 @@ fn caller_before_hash_detects_edit_before_run() {
     let options = RunOptions { before: Some(before), ..RunOptions::default() };
 
     let result = dir.run_with(&check, &options);
-    assert_eq!(result.outcome.verdict, Verdict::Broken);
+    assert_eq!(result.outcome.verdict, Verdict::Broken, "{}", result.outcome.reason);
     assert_eq!(result.outcome.reason, "covered code changed during the run");
     assert_eq!(result.code_before, Some(hash));
 }
@@ -124,7 +124,7 @@ fn covered_edit_keeps_junit_entries_and_exit_code() {
     let check = junit_check("echo after >> value.txt; cp fixture.xml results.xml");
 
     let result = dir.run(&check);
-    assert_eq!(result.outcome.verdict, Verdict::Broken);
+    assert_eq!(result.outcome.verdict, Verdict::Broken, "{}", result.outcome.reason);
     assert_eq!(result.outcome.reason, "covered code changed during the run");
     assert_eq!(result.outcome.exit_code, Some(0));
     assert_eq!(result.entries.len(), 1);

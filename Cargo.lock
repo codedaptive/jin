@@ -215,6 +215,7 @@ dependencies = [
  "checks",
  "procio 0.1.0",
  "receipts",
+ "toml",
 ]
 
 [[package]]

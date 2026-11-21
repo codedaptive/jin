@@ -11,37 +11,57 @@ use std::path::{Path, PathBuf};
 use std::process;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use procio::Cmd;
 use receipts::{CoverEntry, EntryContent};
 
 use super::sealed_copy::SealedCopy;
+use super::sealed_git::sealed_git;
 use super::sealed_refusal::sealed_refusal;
+use super::write_submodule::write_submodule;
+use crate::cover::list_gitlinks;
 
 /// Numbers the copies this process makes, so two sealed runs at once never share a folder.
 static NEXT_COPY: AtomicU64 = AtomicU64::new(0);
 
-/// Writes `entries` (files with their bytes and executable bit, links with their targets) into a new folder
-/// `sealed-<pid>-<n>` under `scratch`, and returns it as a `SealedCopy`, which removes it when dropped. A list
-/// `sealed_refusal` refuses is an error with its reason, and nothing is made.
+/// Writes `entries` (files with their bytes and executable bit, links with their targets, each clean submodule or
+/// nested repository from its folder under `repo_root` as `write_submodule` says) into a new folder
+/// `sealed-<pid>-<n>` under `scratch`, and returns it as a `SealedCopy`, which removes it when dropped. The declared
+/// submodules are read once from `repo_root`'s index (`list_gitlinks`; an error is an error). A list
+/// `sealed_refusal` refuses (a submodule or nested repository with changes not yet committed) is an error with its
+/// reason, and nothing is made.
 ///
-/// The copy is then made a git work tree whose index lists exactly the copied paths, so the covered-code hash taken
+/// The copy is then made a git work tree whose index holds what the original's does, so the covered-code hash taken
 /// after the run (from `git ls-files --cached --others --exclude-standard`) lists the same paths as the hash taken
-/// before it, plus anything new the run wrote that is not ignored. Any failure after the folder is made removes it.
-pub(crate) fn write_sealed_copy(entries: &[CoverEntry], scratch: &Path) -> Result<SealedCopy, String> {
-    if let Some(reason) = sealed_refusal(entries) {
+/// before it, plus anything new the run wrote that is not ignored: files, links and checked-out declared submodules
+/// are added (a submodule as a gitlink), a declared submodule not checked out is recorded at its pin, and a nested
+/// repository is left untracked, as it is in the original. Any failure after the folder is made removes it.
+pub(crate) fn write_sealed_copy(
+    entries: &[CoverEntry],
+    repo_root: &Path,
+    scratch: &Path,
+) -> Result<SealedCopy, String> {
+    let gitlinks = list_gitlinks(repo_root)?;
+    if let Some(reason) = sealed_refusal(entries, &gitlinks) {
         return Err(reason);
     }
     let copy = SealedCopy { root: new_folder(scratch)? };
+    let (mut added, mut pinned) = (Vec::new(), Vec::new());
     for entry in entries {
-        write_entry(&copy.root, entry)
-            .map_err(|err| format!("could not write {} into the sealed copy: {err}", entry.path))?;
+        let pin = gitlinks.get(&entry.path);
+        if write_entry(&copy.root, repo_root, entry, pin.is_some())? {
+            added.push(entry.path.as_str());
+        } else if let Some(pin) = pin {
+            pinned.push(format!("160000,{pin},{}", entry.path));
+        }
     }
-    git(&copy.root, &["init", "-q"], Vec::new())?;
-    if !entries.is_empty() {
-        let paths = entries.iter().map(|entry| entry.path.as_str()).collect::<Vec<_>>().join("\0");
+    sealed_git(&copy.root, &["init", "-q"], Vec::new())?;
+    for cacheinfo in &pinned {
+        sealed_git(&copy.root, &["update-index", "--add", "--cacheinfo", cacheinfo], Vec::new())?;
+    }
+    if !added.is_empty() {
+        let paths = added.join("\0");
         // Each path is a file name, never a pattern: `[id].tsx` or `a*b` must name only themselves.
         let add = ["--literal-pathspecs", "add", "-f", "--pathspec-from-file=-", "--pathspec-file-nul"];
-        git(&copy.root, &add, paths.into_bytes())?;
+        sealed_git(&copy.root, &add, paths.into_bytes())?;
     }
     Ok(copy)
 }
@@ -61,39 +81,26 @@ fn new_folder(scratch: &Path) -> Result<PathBuf, String> {
     }
 }
 
-/// Writes one file or link at its path under `root`, making its parent folders. A file gets mode 0o755 when
-/// executable, else 0o644. `sealed_refusal` has already refused any submodule, so one here writes nothing.
-fn write_entry(root: &Path, entry: &CoverEntry) -> std::io::Result<()> {
+/// Writes one entry at its path under `root`, making its parent folders, and returns whether the copy's `git add`
+/// takes it. A file gets mode 0o755 when executable, else 0o644. A submodule entry is written by `write_submodule`
+/// from the same path under `repo_root`, and is added only when it is `declared` and now a checkout: adding a nested
+/// repository would make it a gitlink, and git cannot add an absent path or a repository with no commit.
+fn write_entry(root: &Path, repo_root: &Path, entry: &CoverEntry, declared: bool) -> Result<bool, String> {
     let path = root.join(&entry.path);
+    let failed = |err: std::io::Error| format!("could not write {} into the sealed copy: {err}", entry.path);
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
+        fs::create_dir_all(parent).map_err(failed)?;
     }
     match &entry.content {
         EntryContent::File { executable, bytes } => {
-            fs::write(&path, bytes)?;
-            fs::set_permissions(&path, fs::Permissions::from_mode(if *executable { 0o755 } else { 0o644 }))
+            fs::write(&path, bytes).map_err(failed)?;
+            let mode = if *executable { 0o755 } else { 0o644 };
+            fs::set_permissions(&path, fs::Permissions::from_mode(mode)).map_err(failed)?;
         }
-        EntryContent::Link { target } => symlink(target, &path),
-        EntryContent::Submodule { .. } => Ok(()),
-    }
-}
-
-/// Runs `git -c core.autocrlf=false <args>` in `root` with `stdin`, clear of the variables that would point git at
-/// another repository or change how it reads pathspecs. A spawn error or a non-zero exit is an error with git's
-/// stderr.
-fn git(root: &Path, args: &[&str], stdin: Vec<u8>) -> Result<(), String> {
-    let cmd = Cmd {
-        args: ["-c", "core.autocrlf=false"].iter().chain(args).map(Into::into).collect(),
-        cwd: Some(root.to_path_buf()),
-        env_remove: ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_LITERAL_PATHSPECS"].map(Into::into).to_vec(),
-        stdin,
-        ..Cmd::new("git")
-    };
-    match procio::run(&cmd) {
-        Ok(output) if output.code == Some(0) => Ok(()),
-        Ok(output) => {
-            Err(format!("could not make the sealed copy: {}", String::from_utf8_lossy(&output.stderr).trim()))
+        EntryContent::Link { target } => symlink(target, &path).map_err(failed)?,
+        EntryContent::Submodule { commit, .. } => {
+            return Ok(write_submodule(&repo_root.join(&entry.path), &path, commit, declared)? && declared)
         }
-        Err(err) => Err(format!("could not make the sealed copy: {err}")),
     }
+    Ok(true)
 }

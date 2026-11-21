@@ -14,6 +14,7 @@ mod list_gitlinks;
 mod nested_repository;
 #[cfg(unix)]
 mod own_top;
+mod package;
 mod parse_gitlinks;
 mod parse_listing;
 #[cfg(unix)]
@@ -46,5 +47,9 @@ mod same_folder_tests;
 mod uncommitted_bytes_tests;
 
 pub use covered_code::CoveredCode;
+#[cfg(unix)]
+pub(crate) use list_gitlinks::list_gitlinks;
+#[cfg(unix)]
+pub(crate) use own_top::own_top;
 #[cfg(unix)]
 pub use read_covered_code::read_covered_code;

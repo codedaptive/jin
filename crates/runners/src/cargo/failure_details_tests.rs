@@ -1,11 +1,13 @@
 use super::failure_details::failure_details;
 
+type Detail = (String, String, String, String);
+
 /// A detail from output with no binary header before it.
-fn detail(name: &str, place: &str, message: &str) -> (String, String, String, String) {
+fn detail(name: &str, place: &str, message: &str) -> Detail {
     detail_in("", name, place, message)
 }
 
-fn detail_in(binary: &str, name: &str, place: &str, message: &str) -> (String, String, String, String) {
+fn detail_in(binary: &str, name: &str, place: &str, message: &str) -> Detail {
     (binary.to_string(), name.to_string(), place.to_string(), message.to_string())
 }
 
@@ -102,4 +104,52 @@ fn main_and_unnamed_threads_name_no_test() {
 #[test]
 fn nothing_from_output_with_no_panic() {
     assert_eq!(failure_details("running 1 test\ntest a ... ok\n"), vec![]);
+}
+
+#[test]
+fn reads_panic_lines_that_carry_a_thread_id() {
+    let rows: Vec<(&str, &str, Vec<Detail>)> = vec![
+        (
+            "current format",
+            "thread 'a::b' (200709960) panicked at src/x.rs:10:5:\nboom\n\n",
+            vec![detail("a::b", "src/x.rs:10:5", "boom")],
+        ),
+        // Constructed: rustc stopped printing the quoted format before it added the thread id.
+        (
+            "older quoted format",
+            "thread 'a::old' (42) panicked at 'gone wrong', src/lib.rs:20:13\n",
+            vec![detail("a::old", "src/lib.rs:20:13", "gone wrong")],
+        ),
+        (
+            "libtest section",
+            "     Running unittests src/lib.rs (target/debug/deps/adder-1a2b3c)\n\nfailures:\n\n\
+             ---- tests::parse stdout ----\n\n\
+             thread 'tests::parse' (196646962) panicked at src/lib.rs:7:5:\nassertion `left == right` failed\n\n",
+            vec![detail_in(
+                "adder-1a2b3c unittests src/lib.rs",
+                "tests::parse",
+                "src/lib.rs:7:5",
+                "assertion `left == right` failed",
+            )],
+        ),
+        (
+            "nextest block",
+            "--- STDERR:              adder tests::subtracts ---\n\
+             thread 'tests::subtracts' (7) panicked at tests/math.rs:8:5:\nwrong sum\n\
+             --- STDOUT:              adder tests::other ---\n",
+            vec![detail_in("adder", "tests::subtracts", "tests/math.rs:8:5", "wrong sum")],
+        ),
+        (
+            "main and unnamed",
+            "thread 'main' (1) panicked at src/main.rs:2:5:\nboom\n\n\
+             thread '<unnamed>' (2) panicked at src/worker.rs:7:9:\nworker died\n",
+            vec![],
+        ),
+        ("non-digit id", "thread 'a::b' (abc) panicked at src/x.rs:1:1:\nboom\n", vec![]),
+        ("empty id", "thread 'a::b' () panicked at src/x.rs:1:1:\nboom\n", vec![]),
+        ("other words", "thread 'a::b' (12) then panicked at src/x.rs:1:1:\nboom\n", vec![]),
+    ];
+    for (case, plain, expected) in rows {
+        assert_eq!(failure_details(plain), expected, "{case}");
+    }
 }
