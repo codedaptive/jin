@@ -10,6 +10,8 @@ mod check;
 mod check_file;
 mod checked;
 mod cover;
+mod cover_error;
+mod cover_error_display;
 mod definition;
 mod entry_kind;
 mod find_package;
@@ -36,6 +38,7 @@ mod read_manifest;
 mod read_run;
 mod read_starts;
 mod repo_reader;
+mod resolve_package_cover;
 mod resolve_path;
 mod runner_from_run;
 mod split_command;
@@ -55,6 +58,10 @@ mod as_paths_tests;
 mod as_string_tests;
 #[cfg(test)]
 mod as_strings_tests;
+#[cfg(test)]
+mod cover_error_display_tests;
+#[cfg(test)]
+mod cover_error_tests;
 #[cfg(test)]
 mod definition_tests;
 #[cfg(test)]
@@ -98,6 +105,8 @@ mod read_run_tests;
 #[cfg(test)]
 mod read_starts_tests;
 #[cfg(test)]
+mod resolve_package_cover_tests;
+#[cfg(test)]
 mod resolve_path_tests;
 #[cfg(test)]
 mod runner_from_run_tests;
@@ -114,6 +123,7 @@ pub use check::Check;
 pub use check_file::CheckFile;
 pub use checked::Checked;
 pub use cover::Cover;
+pub use cover_error::CoverError;
 pub use definition::definition;
 pub use entry_kind::EntryKind;
 pub use folder_entry::FolderEntry;
@@ -124,4 +134,5 @@ pub use package_cover::package_cover;
 pub use problem::Problem;
 pub use read_checks::read_checks;
 pub use repo_reader::RepoReader;
+pub use resolve_package_cover::resolve_package_cover;
 pub use runner_from_run::runner_from_run;

@@ -93,7 +93,7 @@ fn path_dependencies_lists_local_packages_or_names_the_fix() {
     for (name, entries, expected) in rows {
         let reader = TestReader { entries, refused: vec![] };
         let got = read_manifest(&reader, "crates/app", |manifest| path_dependencies(&reader, "crates/app", manifest));
-        let mut got = got.ok().flatten().expect("the row's app manifest");
+        let mut got = got.ok().flatten().expect("the row's app manifest").map_err(|e| e.to_string());
         if let Ok(found) = &mut got {
             found.sort();
         }

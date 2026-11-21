@@ -1,0 +1,110 @@
+use std::collections::BTreeMap;
+
+use crate::test_reader::TestReader;
+use crate::{resolve_package_cover, Check, Cover, EntryKind, FolderEntry, Kind, RepoReader};
+
+type Entry = (String, EntryKind, Vec<u8>);
+
+/// A `TestReader` whose listing of the folder `unlisted` fails with `could not list <folder>`.
+struct UnlistingReader {
+    inner: TestReader,
+    unlisted: Option<&'static str>,
+}
+
+impl RepoReader for UnlistingReader {
+    fn read_file(&self, path: &str) -> Result<Vec<u8>, String> {
+        self.inner.read_file(path)
+    }
+
+    fn list_folder(&self, folder: &str) -> Result<Vec<FolderEntry>, String> {
+        match self.unlisted {
+            Some(unlisted) if unlisted == folder => Err(format!("could not list {folder}")),
+            _ => self.inner.list_folder(folder),
+        }
+    }
+}
+
+/// A check with only its id, file, cover and runner set.
+fn cover_check(package: Option<&str>, runner: &str, file: &str) -> Check {
+    Check {
+        id: "example".into(),
+        file: file.into(),
+        line: 1,
+        col: 1,
+        run: vec!["true".into()],
+        kind: Kind::Test,
+        runner: Some(runner.into()),
+        cover: Cover::Package(package.map(str::to_owned)),
+        starts: None,
+        also: vec![],
+        outside: vec![],
+        ignore: vec![],
+        env: BTreeMap::new(),
+        tools: vec![],
+        level: None,
+        limit_secs: None,
+        results: None,
+        broken_when: vec![],
+        platforms: vec![],
+        fresh: None,
+        parallel: false,
+        signed: false,
+    }
+}
+
+fn file(path: &str, text: &str) -> Entry {
+    (path.into(), EntryKind::File, text.as_bytes().to_vec())
+}
+
+/// A workspace where app depends on mid by path; leaf, and twin in two folders, are not depended on.
+fn workspace(app_manifest: &str) -> Vec<Entry> {
+    vec![
+        file("Cargo.toml", "[workspace]\nmembers = [\"crates/*\"]\n"),
+        file("crates/app/Cargo.toml", app_manifest),
+        file("crates/app/tests/tensile.toml", ""),
+        file("crates/leaf/Cargo.toml", "[package]\nname = \"leaf\"\n"),
+        file("crates/mid/Cargo.toml", "[package]\nname = \"mid\"\n"),
+        file("new/twin/Cargo.toml", "[package]\nname = \"twin\"\n"),
+        file("old/twin/Cargo.toml", "[package]\nname = \"twin\"\n"),
+    ]
+}
+
+/// A case's name, the cover's `package`, the runner, the app manifest, the path the reader refuses to read, the
+/// folder it fails to list, and the expected message (a prefix when it ends in `(`) and whether it is a read failure.
+type Row = (&'static str, Option<&'static str>, &'static str, &'static str, &'static str, Option<&'static str>, String, bool);
+
+#[test]
+fn resolve_package_cover_says_whether_an_error_is_a_read_failure() {
+    let fix = "name the paths in covers, or add them with also";
+    let app = "[package]\nname = \"app\"\n[dependencies]\nmid = { path = \"../mid\" }\n";
+    let rows: [Row; 8] = [
+        ("own manifest refused", None, "cargo", app, "crates/app/Cargo.toml", None,
+            format!("crates/app/Cargo.toml could not be read (refused): {fix}"), true),
+        ("path dependency unlisted", None, "cargo", app, "", Some("crates/mid"), "could not list crates/mid".into(), true),
+        ("top unlisted", None, "cargo", app, "", Some("."), "could not list .".into(), true),
+        ("named scan meets a refused manifest", Some("mid"), "cargo", app, "crates/leaf/Cargo.toml", None,
+            format!("crates/leaf/Cargo.toml could not be read (refused): {fix}"), true),
+        ("missing package", Some("gone"), "cargo", app, "", None,
+            format!("no Cargo.toml git sees has a package named `gone`: {fix}"), false),
+        ("bad TOML on the way", None, "cargo", "[package\n", "", None, "crates/app/Cargo.toml is not valid TOML (".into(), false),
+        ("two folders with the name", Some("twin"), "cargo", app, "", None,
+            format!("the package `twin` is in both new/twin/Cargo.toml and old/twin/Cargo.toml: {fix}"), false),
+        ("runner not cargo", None, "junit", app, "", None,
+            "check `example` has covers = \"package\", which only the cargo runner can read: use a path cover".into(), false),
+    ];
+    let mut failures = Vec::new();
+    for (name, package, runner, app_manifest, refused, unlisted, message, read_failure) in rows {
+        let inner = TestReader { entries: workspace(app_manifest), refused: vec![refused] };
+        let reader = UnlistingReader { inner, unlisted };
+        let got = resolve_package_cover(&cover_check(package, runner, "crates/app/tests/tensile.toml"), &reader);
+        let ok = match &got {
+            Err(e) if message.ends_with('(') => e.to_string().starts_with(&message) && e.is_read_failure() == read_failure,
+            Err(e) => e.to_string() == message && e.is_read_failure() == read_failure,
+            Ok(_) => false,
+        };
+        if !ok {
+            failures.push(format!("{name}: got {got:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
