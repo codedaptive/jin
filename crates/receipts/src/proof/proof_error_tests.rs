@@ -11,6 +11,10 @@ fn proof_error_display_and_from() {
             ProofError::from(KeyError::NotHex("zz".into())),
             "cannot make a check's key: a key part must be non-empty hex, got \"zz\"",
         ),
+        (
+            ProofError::Package("check `unit` names package `gone`, which no Cargo.toml declares".into()),
+            "cannot resolve a check's package cover: check `unit` names package `gone`, which no Cargo.toml declares",
+        ),
     ];
     for (error, text) in rows {
         assert_eq!(error.to_string(), text, "{error:?}");

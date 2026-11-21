@@ -1,8 +1,8 @@
 //! The git layer: git run through procio on one repository, and pure readers of what it printed, so every reader
 //! is tested on literal output.
 
+mod commit_reader;
 mod content_from_tree;
-mod git_command;
 mod is_under;
 mod list_tree;
 mod parse_cat_file_batch;
@@ -13,8 +13,8 @@ mod run_git;
 mod tree_contents;
 mod tree_entry;
 
+pub(crate) use commit_reader::CommitReader;
 pub(crate) use content_from_tree::content_from_tree;
-pub(crate) use git_command::git_command;
 pub(crate) use is_under::is_under;
 pub(crate) use list_tree::list_tree;
 pub(crate) use parse_cat_file_batch::parse_cat_file_batch;
@@ -26,9 +26,9 @@ pub(crate) use tree_contents::tree_contents;
 pub(crate) use tree_entry::TreeEntry;
 
 #[cfg(test)]
-mod content_from_tree_tests;
+mod commit_reader_tests;
 #[cfg(test)]
-mod git_command_tests;
+mod content_from_tree_tests;
 #[cfg(test)]
 mod is_under_tests;
 #[cfg(test)]

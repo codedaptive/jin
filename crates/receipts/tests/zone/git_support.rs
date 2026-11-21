@@ -15,10 +15,8 @@ pub fn git(repo: &Path, args: &[&str]) -> String {
         ("GIT_COMMITTER_NAME", "Test"), ("GIT_COMMITTER_EMAIL", "test@example.invalid"),
         ("GIT_TERMINAL_PROMPT", "0"),
     ].iter().map(|(k, v)| (OsString::from(*k), OsString::from(*v))).collect();
-    let env_remove = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_OBJECT_DIRECTORY",
-        "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GIT_NAMESPACE", "GIT_LITERAL_PATHSPECS",
-        "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS"]
-        .iter().map(|s| OsString::from(*s)).collect();
+    // The variables `procio::git_cmd` clears, so a run from inside a git hook still works on this repository.
+    let env_remove = procio::git_cmd(repo, Vec::new()).env_remove;
     let out = procio::run(&procio::Cmd { args: all, cwd: Some(repo.to_path_buf()), env, env_remove, ..procio::Cmd::new("git") }).unwrap();
     assert_eq!(out.code, Some(0), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
     String::from_utf8(out.stdout).unwrap().trim().to_owned()

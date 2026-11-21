@@ -18,8 +18,8 @@ pub(crate) fn git(repo: &Path, args: &[&str]) -> String {
     .iter()
     .map(|(k, v)| (OsString::from(k), OsString::from(v)))
     .collect();
-    // The same variables `git_command` clears, so a run from inside a git hook still works on this repository.
-    let env_remove = crate::git::git_command(repo, Vec::new()).env_remove;
+    // The variables `procio::git_cmd` clears, so a run from inside a git hook still works on this repository.
+    let env_remove = procio::git_cmd(repo, Vec::new()).env_remove;
     let cmd = procio::Cmd { args: all, cwd: Some(repo.to_path_buf()), env, env_remove, ..procio::Cmd::new("git") };
     let out = procio::run(&cmd).unwrap();
     assert_eq!(out.code, Some(0), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));

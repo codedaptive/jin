@@ -1,19 +1,22 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use checks::{Check, CheckFile};
+use checks::{Check, CheckFile, Cover};
 
 use super::{commit_receipts, governing_receipt, CheckProof, CommitProof, ProofError};
 use crate::check_cover_paths;
+use crate::cover::cover_paths;
 use crate::entries::{commit_entries, EntriesError};
-use crate::git::{list_tree, read_blobs, TreeEntry};
+use crate::git::{list_tree, read_blobs, CommitReader, TreeEntry};
 use crate::key::check_key;
 use crate::receipt::Receipt;
 
 /// What commit `rev` proves (spec s12), from the commit alone: no store, no checkout, nothing written, so every
 /// clone gives the same answer. The check files are the commit's `tensile.toml` files at any depth; each sound
 /// check's key is taken over the commit's covered entries (its cover paths plus what `pinning` adds for it) and
-/// governed by the commit's own receipts of that check. `rev` is resolved once; everything after reads that commit.
+/// governed by the commit's own receipts of that check. A package cover is resolved to its paths over the commit's
+/// tree (`checks::package_cover`); a package that cannot be resolved is a `ProofError::Package` for the whole proof.
+/// `rev` is resolved once; everything after reads that commit.
 pub fn proof_at_commit(
     repo: &Path,
     rev: &str,
@@ -23,7 +26,8 @@ pub fn proof_at_commit(
         .map_err(|error| EntriesError::Git(error.to_string()))?
         .ok_or_else(|| ProofError::NoSuchCommit(rev.to_owned()))?
         .to_string();
-    let tree: Vec<TreeEntry> = list_tree(repo, &commit)?.into_iter().filter(|entry| entry.mode != "160000").collect();
+    let listed = list_tree(repo, &commit)?;
+    let tree: Vec<TreeEntry> = listed.iter().filter(|entry| entry.mode != "160000").cloned().collect();
     let check_files: Vec<CheckFile> = read_files(repo, &tree, is_check_file)?
         .into_iter()
         .map(|(path, bytes)| CheckFile { path, text: String::from_utf8_lossy(&bytes).into_owned() })
@@ -34,20 +38,30 @@ pub fn proof_at_commit(
     let checks = checked
         .checks
         .iter()
-        .map(|check| check_proof(repo, &commit, check, &pinning(check), &receipts))
+        .map(|check| check_proof(repo, &commit, &listed, check, &pinning(check), &receipts))
         .collect::<Result<_, _>>()?;
     Ok(CommitProof { commit, has_check_file: !check_files.is_empty(), checks, problems: checked.problems, refused })
 }
 
-/// One check's key at `commit` and the commit's receipt that governs it.
+/// One check's key at `commit` and the commit's receipt that governs it. A package cover is resolved over `listed`,
+/// the commit's whole tree with its gitlinks, so the package's paths are the ones the commit holds; a package that
+/// cannot be resolved is a `ProofError::Package`. Every other cover gives its paths from the check alone.
 fn check_proof(
     repo: &Path,
     commit: &str,
+    listed: &[TreeEntry],
     check: &Check,
     pinning: &[String],
     receipts: &[Receipt],
 ) -> Result<CheckProof, ProofError> {
-    let entries = commit_entries(repo, commit, check_cover_paths(check, pinning).as_deref())?;
+    let under = match &check.cover {
+        Cover::Package(_) => {
+            let package = checks::package_cover(check, &CommitReader { repo, tree: listed }).map_err(ProofError::Package)?;
+            cover_paths(&package, check, pinning)
+        }
+        _ => check_cover_paths(check, pinning),
+    };
+    let entries = commit_entries(repo, commit, under.as_deref())?;
     let key = check_key(&entries, check)?;
     let own: Vec<Receipt> = receipts.iter().filter(|receipt| receipt.check.id == check.id).cloned().collect();
     Ok(CheckProof { check: check.id.clone(), receipt: governing_receipt(&own, &key), key })
