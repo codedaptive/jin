@@ -1,11 +1,13 @@
-use super::{ignore_matches, is_tensile_path, CoverEntry, CoverRules};
+use checks::is_never_covered;
+
+use super::{ignore_matches, CoverEntry, CoverRules};
 
 /// The entries a check covers, sorted by path: Tensile's own folders always dropped, entries an `ignore`
 /// pattern matches dropped unless the path is an `also` path or under one (`also` wins).
 pub fn covered_entries<'a>(entries: &'a [CoverEntry], rules: &CoverRules) -> Vec<&'a CoverEntry> {
     let mut covered: Vec<&CoverEntry> = entries
         .iter()
-        .filter(|entry| !is_tensile_path(&entry.path))
+        .filter(|entry| !is_never_covered(&entry.path))
         .filter(|entry| {
             rules.also.iter().any(|also| is_at_or_under(&entry.path, also))
                 || !rules.ignore.iter().any(|pattern| ignore_matches(pattern, &entry.path))

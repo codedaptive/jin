@@ -1,0 +1,11 @@
+use checks::Check;
+
+use crate::cover::{check_cover_rules, code_hash, CoverEntry};
+
+use super::{check_definition_hash, make_key, DefinitionHash, KeyError, ReceiptKey};
+
+/// The key a check's receipt answers for over the given entries: the hash of the entries the check covers, under
+/// its `ignore` and `also` rules, and the hash of its definition.
+pub fn check_key(entries: &[CoverEntry], check: &Check) -> Result<ReceiptKey, KeyError> {
+    make_key(&code_hash(entries, &check_cover_rules(check)), DefinitionHash::Hex(&check_definition_hash(check)))
+}

@@ -12,6 +12,7 @@ mod read_receipt_file;
 #[allow(clippy::module_inception)]
 mod receipt;
 mod receipt_file_error;
+mod receipt_from_bytes;
 mod receipt_id;
 mod receipt_text_without_id;
 mod receipt_value;
@@ -36,6 +37,7 @@ pub use outcome::Outcome;
 pub use read_receipt_file::read_receipt_file;
 pub use receipt::Receipt;
 pub use receipt_file_error::ReceiptFileError;
+pub(crate) use receipt_from_bytes::receipt_from_bytes;
 pub use receipt_id::receipt_id;
 pub use receipt_text_without_id::receipt_text_without_id;
 use receipt_value::receipt_value;
@@ -75,6 +77,8 @@ mod read_receipt_file_integration;
 #[cfg(test)]
 mod receipt_file_error_tests;
 #[cfg(test)]
+mod receipt_from_bytes_tests;
+#[cfg(test)]
 mod receipt_id_tests;
 #[cfg(test)]
 mod receipt_tests;
@@ -86,6 +90,8 @@ mod receipt_value_tests;
 mod run_scope_tests;
 #[cfg(test)]
 mod seal_receipt_tests;
+#[cfg(test)]
+mod sealed_receipt_tests;
 #[cfg(test)]
 mod stored_receipt_tests;
 #[cfg(test)]

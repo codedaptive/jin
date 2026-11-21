@@ -72,6 +72,8 @@ mod publish_error_tests;
 #[path = "publish_tests.rs"]
 mod publish_integration;
 #[cfg(test)]
+mod published_tests;
+#[cfg(test)]
 #[path = "rebuild_index_tests.rs"]
 mod rebuild_index_integration;
 #[cfg(test)]

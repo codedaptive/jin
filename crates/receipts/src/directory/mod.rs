@@ -35,6 +35,8 @@ mod check_dir_tests;
 #[path = "directory_fingerprint_tests.rs"]
 mod directory_fingerprint_integration;
 #[cfg(test)]
+mod directory_listing_tests;
+#[cfg(test)]
 mod directory_root_tests;
 #[cfg(test)]
 #[path = "is_json_file_tests.rs"]

@@ -1,0 +1,93 @@
+use checks::{read_checks, Check, CheckFile};
+
+use crate::cover::{CoverEntry, EntryContent};
+
+use super::{check_key, ReceiptKey};
+
+const BASE: &str = "[[check]]\nid = \"a\"\nrun = \"cargo test\"\ncovers = [\"src/\"]\nignore = [\"Cargo.lock\"]\n\
+    env = { MODE = \"fast\" }\nlevel = \"unit\"\n";
+
+fn check(text: &str) -> Check {
+    let read = read_checks(&[CheckFile { path: "tensile.toml".into(), text: text.into() }], &|_| true);
+    assert_eq!(read.problems, Vec::new());
+    read.checks.into_iter().next().unwrap()
+}
+
+fn file(path: &str, bytes: &str) -> CoverEntry {
+    CoverEntry { path: path.into(), content: EntryContent::File { executable: false, bytes: bytes.into() } }
+}
+
+fn entries() -> Vec<CoverEntry> {
+    vec![file("Cargo.lock", "lock 1"), file("src/a.rs", "fn a() {}"), file("src/b.rs", "fn b() {}")]
+}
+
+fn key(entries: &[CoverEntry], text: &str) -> ReceiptKey {
+    check_key(entries, &check(text)).unwrap()
+}
+
+/// Over the same entries, the check in `text` keys a different definition and the same code as the base check.
+fn assert_definition_alone_changes(text: &str) {
+    let before = key(&entries(), BASE);
+    let after = key(&entries(), text);
+    assert_ne!(after.definition, before.definition, "{text}");
+    assert_eq!(after.code, before.code, "{text}");
+}
+
+/// The keys of the base entries and of `changed`, both under the base check.
+fn key_with(changed: Vec<CoverEntry>) -> (ReceiptKey, ReceiptKey) {
+    (key(&entries(), BASE), key(&changed, BASE))
+}
+
+#[test]
+fn a_changed_run_changes_the_definition_only() {
+    assert_definition_alone_changes(&BASE.replace("cargo test", "cargo test --release"));
+}
+
+#[test]
+fn a_changed_env_value_changes_the_definition_only() {
+    assert_definition_alone_changes(&BASE.replace("\"fast\"", "\"slow\""));
+}
+
+#[test]
+fn a_changed_covers_changes_the_definition_only() {
+    assert_definition_alone_changes(&BASE.replace("[\"src/\"]", "[\"src/\", \"lib/\"]"));
+}
+
+#[test]
+fn a_changed_level_changes_the_definition_only() {
+    assert_definition_alone_changes(&BASE.replace("\"unit\"", "\"integration\""));
+}
+
+#[test]
+fn a_changed_covered_entry_changes_the_code_only() {
+    let mut changed = entries();
+    changed[1] = file("src/a.rs", "fn a() { 1 }");
+    let (before, after) = key_with(changed);
+    assert_ne!(after.code, before.code);
+    assert_eq!(after.definition, before.definition);
+}
+
+#[test]
+fn a_new_covered_entry_changes_the_code() {
+    let mut changed = entries();
+    changed.push(file("src/c.rs", "fn c() {}"));
+    let (before, after) = key_with(changed);
+    assert_ne!(after.code, before.code);
+}
+
+#[test]
+fn entries_under_the_receipt_folders_leave_the_key_unchanged() {
+    let mut changed = entries();
+    changed.push(file("validation/tensile/a/6eaa04fe3e6e095c.json", "{}"));
+    changed.push(file(".tensile/lock", "1"));
+    let (before, after) = key_with(changed);
+    assert_eq!(after, before);
+}
+
+#[test]
+fn a_changed_ignored_entry_leaves_the_key_unchanged() {
+    let mut changed = entries();
+    changed[0] = file("Cargo.lock", "lock 2");
+    let (before, after) = key_with(changed);
+    assert_eq!(after, before);
+}

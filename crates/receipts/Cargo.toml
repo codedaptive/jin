@@ -6,7 +6,8 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-checks = { path = "../checks" }   # not used yet: the key holds the check's definition hash, given as a value; the checks crate supplies it later
+procio = { path = "../procio" } # git, run through procio's run
+checks = { path = "../checks" }   # the check's definition bytes for its key, and the folders no check covers
 libc = "0.2"                      # gethostname and kill(pid, 0); the run lock is std's
 serde = { version = "1", features = ["derive"] }
 # Never the preserve_order feature: a receipt's keys are written in BTreeMap order and its id depends on it.

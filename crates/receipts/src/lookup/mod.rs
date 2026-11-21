@@ -32,6 +32,10 @@ mod answer_for_key_tests;
 #[cfg(test)]
 mod answer_tests;
 #[cfg(test)]
+mod change_kind_tests;
+#[cfg(test)]
 mod changed_since_tests;
 #[cfg(test)]
 mod counts_for_key_tests;
+#[cfg(test)]
+mod file_change_tests;
