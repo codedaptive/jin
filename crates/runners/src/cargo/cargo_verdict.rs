@@ -5,12 +5,13 @@ use crate::{TestOutcome, Verdict};
 
 /// The verdict of a cargo check's finished run, from its output and exit code (spec s9, s10). The first that
 /// applies: a line with one of cargo's broken phrases or the check's `broken_when` is `broken`, that line the
-/// reason; a run killed by a signal (`exit_code` None) is `broken`; a build that failed or a failed test is
-/// `failed` (a build's first errors are `build_errors`'); an exit code other than 0 is `failed`, except a run in
-/// which no test ran and nextest's own no-tests guard printed `error: no tests to run` (spec s20 item 8: only
-/// skipped tests is `no tests`); a run in which no test ran is `no tests`; anything else is `proven`. `hung` and
-/// `not available` are decided by whoever ran the program, which knows it stopped the run or could not start the
-/// tool; this reads only a run that ended.
+/// reason; a run killed by a signal (`exit_code` None) is `broken`; a failed test is `failed` whatever the exit
+/// code; a build that failed is `failed`, read only on an exit code other than 0, since cargo cannot finish a
+/// failed build with 0 and a passing test may print an `error[E...]` line (a build's first errors are
+/// `build_errors`'); an exit code other than 0 is `failed`, except a run in which no test ran and nextest's own
+/// no-tests guard printed `error: no tests to run` (spec s20 item 8: only skipped tests is `no tests`); a run in
+/// which no test ran is `no tests`; anything else is `proven`. `hung` and `not available` are decided by whoever
+/// ran the program, which knows it stopped the run or could not start the tool; this reads only a run that ended.
 pub fn cargo_verdict(output: &str, exit_code: Option<i32>, broken_when: &[String]) -> Verdict {
     if let Some(reason) = find_broken(output, BROKEN_PHRASES, broken_when) {
         return Verdict::Broken { reason };
@@ -18,7 +19,8 @@ pub fn cargo_verdict(output: &str, exit_code: Option<i32>, broken_when: &[String
     let Some(code) = exit_code else {
         return Verdict::Broken { reason: "the run was killed by a signal".to_string() };
     };
-    if build_errors(output).is_some() || read_tests(output).iter().any(|entry| entry.outcome == TestOutcome::Failed)
+    if read_tests(output).iter().any(|entry| entry.outcome == TestOutcome::Failed)
+        || (code != 0 && build_errors(output).is_some())
     {
         return Verdict::Failed;
     }
