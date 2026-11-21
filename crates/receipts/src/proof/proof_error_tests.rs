@@ -1,4 +1,4 @@
-use super::ProofError;
+use super::{PackageProblem, ProofError};
 use crate::entries::EntriesError;
 use crate::key::KeyError;
 
@@ -12,8 +12,15 @@ fn proof_error_display_and_from() {
             "cannot make a check's key: a key part must be non-empty hex, got \"zz\"",
         ),
         (
-            ProofError::Package("check `unit` names package `gone`, which no Cargo.toml declares".into()),
-            "cannot resolve a check's package cover: check `unit` names package `gone`, which no Cargo.toml declares",
+            ProofError::Package(PackageProblem {
+                file: "tensile.toml".into(),
+                line: 2,
+                col: 6,
+                why: "no Cargo.toml git sees has a package named `gone`: name the paths in covers, or add them with also"
+                    .into(),
+            }),
+            "cannot resolve a check's package cover: no Cargo.toml git sees has a package named `gone`: name the paths \
+             in covers, or add them with also",
         ),
     ];
     for (error, text) in rows {

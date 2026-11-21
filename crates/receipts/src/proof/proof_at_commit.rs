@@ -3,7 +3,7 @@ use std::path::Path;
 
 use checks::{Check, CheckFile, Cover};
 
-use super::{commit_receipts, governing_receipt, CheckProof, CommitProof, ProofError};
+use super::{commit_receipts, governing_receipt, CheckProof, CommitProof, PackageProblem, ProofError};
 use crate::check_cover_paths;
 use crate::cover::cover_paths;
 use crate::entries::{commit_entries, EntriesError};
@@ -16,7 +16,7 @@ use crate::receipt::Receipt;
 /// check's key is taken over the commit's covered entries (its cover paths plus what `pinning` adds for it, less its
 /// own results file) and governed by the commit's own receipts of that check. A package cover is resolved to its
 /// paths over the commit's tree (`checks::package_cover`); a package that cannot be resolved is a
-/// `ProofError::Package` for the whole proof.
+/// `ProofError::Package` for the whole proof, carrying the check's file, line and column and why.
 /// `rev` is resolved once; everything after reads that commit.
 pub fn proof_at_commit(
     repo: &Path,
@@ -46,7 +46,8 @@ pub fn proof_at_commit(
 
 /// One check's key at `commit` and the commit's receipt that governs it. A package cover is resolved over `listed`,
 /// the commit's whole tree with its gitlinks, so the package's paths are the ones the commit holds; a package that
-/// cannot be resolved is a `ProofError::Package`. Every other cover gives its paths from the check alone.
+/// cannot be resolved is a `ProofError::Package` carrying the check's file, line and column. Every other cover gives
+/// its paths from the check alone.
 fn check_proof(
     repo: &Path,
     commit: &str,
@@ -57,7 +58,9 @@ fn check_proof(
 ) -> Result<CheckProof, ProofError> {
     let under = match &check.cover {
         Cover::Package(_) => {
-            let package = checks::package_cover(check, &CommitReader { repo, tree: listed }).map_err(ProofError::Package)?;
+            let package = checks::package_cover(check, &CommitReader { repo, tree: listed }).map_err(|why| {
+                ProofError::Package(PackageProblem { file: check.file.clone(), line: check.line, col: check.col, why })
+            })?;
             cover_paths(&package, check, pinning)
         }
         _ => check_cover_paths(check, pinning),

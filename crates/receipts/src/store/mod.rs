@@ -3,6 +3,7 @@
 mod clear_dead_marks;
 mod clear_mark;
 mod dead_marks;
+mod is_receipt_id;
 mod layout;
 mod load_index;
 mod lock_path;
@@ -13,6 +14,7 @@ mod publish;
 mod publish_error;
 mod published;
 mod rebuild_index;
+mod receipt;
 mod receipts;
 mod refresh;
 mod refused;
@@ -29,6 +31,7 @@ mod store_receipts;
 mod unfinished;
 
 use dead_marks::dead_marks;
+use is_receipt_id::is_receipt_id;
 use load_index::load_index;
 pub use open_store::open_store;
 pub use publish_error::PublishError;
@@ -55,6 +58,8 @@ mod clear_mark_integration;
 #[path = "dead_marks_tests.rs"]
 mod dead_marks_integration;
 #[cfg(test)]
+mod is_receipt_id_tests;
+#[cfg(test)]
 mod layout_tests;
 #[cfg(test)]
 #[path = "load_index_tests.rs"]
@@ -80,6 +85,9 @@ mod published_tests;
 #[cfg(test)]
 #[path = "rebuild_index_tests.rs"]
 mod rebuild_index_integration;
+#[cfg(test)]
+#[path = "receipt_tests.rs"]
+mod receipt_integration;
 #[cfg(test)]
 #[path = "receipts_tests.rs"]
 mod receipts_integration;

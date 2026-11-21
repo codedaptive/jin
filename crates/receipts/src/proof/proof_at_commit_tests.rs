@@ -129,17 +129,21 @@ fn package_cover_receipt_is_proven_at_its_commit() {
 }
 
 #[test]
-fn unresolvable_package_cover_is_a_proof_error() {
+fn unresolvable_package_cover_names_the_check_place() {
     let dir = tempdir().unwrap();
     let repo = dir.path();
     let check_text = "[[check]]\nid = \"app\"\nrun = \"cargo test\"\ncovers = \"package\"\npackage = \"gone\"\n";
-    let files = [checks::CheckFile { path: "tensile.toml".into(), text: check_text.into() }];
+    let files = [checks::CheckFile { path: "pkg/tensile.toml".into(), text: check_text.into() }];
     assert!(checks::read_checks(&files, &|_| true).problems.is_empty());
-    repo_with(repo, &[("tensile.toml", check_text), ("Cargo.toml", "[package]\nname = \"app\"\n")]);
+    repo_with(repo, &[("pkg/tensile.toml", check_text), ("Cargo.toml", "[package]\nname = \"app\"\n")]);
 
-    // No Cargo.toml names `gone`: the proof fails rather than keying the check over the whole repository.
-    match proof_at_commit(repo, "HEAD", &|_| vec![]) {
-        Err(super::ProofError::Package(why)) => assert!(why.contains("`gone`"), "{why}"),
-        other => panic!("expected ProofError::Package, got {other:?}"),
-    }
+    assert_eq!(
+        proof_at_commit(repo, "HEAD", &|_| vec![]).map(|_| ()),
+        Err(super::ProofError::Package(super::PackageProblem {
+            file: "pkg/tensile.toml".into(),
+            line: 2,
+            col: 6,
+            why: "no Cargo.toml git sees has a package named `gone`: name the paths in covers, or add them with also".into(),
+        }))
+    );
 }

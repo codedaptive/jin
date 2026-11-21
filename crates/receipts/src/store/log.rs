@@ -1,7 +1,6 @@
 use std::io;
 
-use crate::receipt::ID_DIGITS;
-
+use super::is_receipt_id;
 use super::layout::LOGS;
 use super::Store;
 
@@ -21,10 +20,4 @@ impl Store {
             Err(error) => Err(error),
         }
     }
-}
-
-/// Whether `id` has a receipt id's form: exactly `ID_DIGITS` (16) lowercase hex digits, as `id_of_text`
-/// writes them.
-fn is_receipt_id(id: &str) -> bool {
-    id.len() == ID_DIGITS && id.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
