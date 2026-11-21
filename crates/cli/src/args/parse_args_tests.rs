@@ -1,4 +1,4 @@
-use super::{parse_args, ChecksArgs, Command, ProvenArgs, RunArgs, StatusArgs, UsageError};
+use super::{parse_args, ChecksArgs, Command, ProvenArgs, RunArgs, ShowArgs, StatusArgs, UsageError};
 
 fn parse(words: &[&str]) -> Result<Command, UsageError> {
     parse_args(&words.iter().map(|w| w.to_string()).collect::<Vec<_>>())
@@ -119,6 +119,12 @@ fn proven_with_two_commits_is_refused() {
 }
 
 #[test]
+fn show_routes_to_show_with_its_receipt_id() {
+    let expected = ShowArgs { receipt: "8b21d04c7e11a3f2".to_string(), log: false, json: false };
+    assert_eq!(parse(&["show", "8b21d04c7e11a3f2"]), Ok(Command::Show(expected)));
+}
+
+#[test]
 fn checks_takes_json() {
     assert_eq!(parse(&["checks"]), Ok(Command::Checks(ChecksArgs { json: false })));
     assert_eq!(parse(&["checks", "--json"]), Ok(Command::Checks(ChecksArgs { json: true })));
@@ -152,7 +158,7 @@ fn an_option_not_in_this_build_with_equals_is_named_without_its_value() {
 
 #[test]
 fn verbs_not_in_this_build_are_refused_by_name() {
-    for verb in ["show", "reproduce", "init", "clean", "install", "uninstall"] {
+    for verb in ["reproduce", "init", "clean", "install", "uninstall"] {
         let what = format!("tn {verb} is not in this build");
         assert_eq!(parse(&[verb]), usage(&what, "tn help"), "{verb}");
     }

@@ -1,0 +1,70 @@
+use receipts::Receipt;
+
+use super::show_fixture::show_fixture;
+use super::show_plain;
+
+#[test]
+fn show_plain_writes_each_fact_on_its_labelled_line() {
+    let mut not_clean = show_fixture(true);
+    not_clean.code.clean = Some(false);
+    not_clean.code.after = "c0de".into();
+    not_clean.code.sealed = false;
+    let rows: Vec<(&str, Receipt, bool, &str)> = vec![
+        (
+            "shared failed receipt",
+            show_fixture(false),
+            true,
+            concat!(
+                "receipt  8b21d04c7e11a3f2  in validation/tensile/search-unit/\n",
+                "check    search-unit  test  level unit\n",
+                "verdict  failed: 2 tests failed  exit code 101\n",
+                "code     c0de  commit abc123  clean  not sealed\n",
+                "covers   declared: search/, Cargo.lock\n",
+                "command  cargo test\n",
+                "platform macos-arm64  machine m-1a2b\n",
+                "tools    cargo 1.80.0, rustc 1.80.0\n",
+                "tests    86 passed, 2 failed, 0 skipped\n",
+                "  search/tests/test_filters.py:57  test_date_range_is_inclusive\n",
+                "    assert 3 == 4\n",
+                "  search/lib.rs:9  t_quiet\n",
+                "gone     t_old, t_older\n",
+                "log      5120 characters\n",
+            ),
+        ),
+        (
+            "store-only proven receipt, code moved",
+            show_fixture(true),
+            false,
+            concat!(
+                "receipt  0123456789abcdef  in this machine's store only\n",
+                "check    search-unit  test\n",
+                "verdict  proven\n",
+                "code     c0de  commit none  clean unknown  sealed  changed during the run\n",
+                "covers   whole\n",
+                "platform macos-arm64  machine m-1a2b\n",
+                "tools    none\n",
+                "tests    3 passed, 0 failed, 1 skipped\n",
+                "log      0 characters\n",
+            ),
+        ),
+        (
+            "not clean, not sealed, code unmoved",
+            not_clean,
+            false,
+            concat!(
+                "receipt  0123456789abcdef  in this machine's store only\n",
+                "check    search-unit  test\n",
+                "verdict  proven\n",
+                "code     c0de  commit none  not clean  not sealed\n",
+                "covers   whole\n",
+                "platform macos-arm64  machine m-1a2b\n",
+                "tools    none\n",
+                "tests    3 passed, 0 failed, 1 skipped\n",
+                "log      0 characters\n",
+            ),
+        ),
+    ];
+    for (name, receipt, shared, expected) in rows {
+        assert_eq!(show_plain(&receipt, shared), expected, "row: {name}");
+    }
+}

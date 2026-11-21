@@ -8,6 +8,7 @@ fn usage(what: &str, fix: &str) -> UsageError {
 #[test]
 fn an_option_not_in_this_build_is_named_with_its_fix() {
     assert_eq!(option_error("--max-age", "status"), usage("--max-age is not in this build of tn", "run without --max-age"));
+    assert_eq!(option_error("--tests", "show"), usage("--tests is not in this build of tn", "run without --tests"));
 }
 
 #[test]

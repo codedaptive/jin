@@ -11,21 +11,24 @@ fn collapsed() -> String {
 }
 
 #[test]
-fn names_the_four_verbs_and_their_options() {
+fn names_each_verb_of_this_build_and_its_options() {
     let usage = [
         "  tn run [<check or path>...] [--json] [--failed] [--fresh] [--sealed] [--live] [--level <label>]",
         "  tn run [--json] -- <command>...",
         "  tn status [<check or path>...] [--json] [--level <label>]",
         "  tn proven <commit> [--json] [--sealed]",
+        "  tn show <receipt-id> [--json] [--log]",
         "  tn checks [--json]",
     ];
     for line in usage {
         assert!(has_line(line), "help lacks the usage line: {line}");
     }
-    for option in ["--json", "--failed", "--fresh", "--sealed", "--live", "--level <label>", "-- <command>"] {
+    for option in ["--json", "--failed", "--fresh", "--sealed", "--live", "--level <label>", "--log", "-- <command>"] {
         let opens = format!("  {option}  ");
         assert!(help_text().lines().any(|l| l.starts_with(&opens)), "help lacks the option line for {option}");
     }
+    let show = "  show    one receipt: verdict, code, command, platform, tools, each failing test; starts nothing";
+    assert!(has_line(show), "help lacks the verbs line: {show}");
 }
 
 #[test]
@@ -72,6 +75,7 @@ fn says_which_verbs_answer_in_this_build() {
         "  tn status and tn checks answer.",
         "  tn proven answers at any commit, read from the commit alone.",
         "  tn run accepts --live, but this build passes no run output through.",
+        "  tn show answers by receipt id; --tests is not in this build.",
     ];
     for line in lines {
         assert!(has_line(line), "help lacks the line: {line}");
@@ -89,7 +93,7 @@ fn states_when_a_savings_line_is_logged() {
 #[test]
 fn names_the_verbs_not_in_this_build() {
     for line in [
-        "  show, reproduce, init, clean, install and uninstall are not in this build.",
+        "  reproduce, init, clean, install and uninstall are not in this build.",
         "  Each answers exit 2, \"tn <verb> is not in this build\".",
     ] {
         assert!(has_line(line), "help lacks the line: {line}");

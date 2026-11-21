@@ -108,6 +108,16 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
     let other_def = "ff".repeat(32);
     let proven_now = stored("1111111111111111", 100, receipts::Verdict::Proven, &now, &def);
     let unproven = |reason: Option<&str>| CheckReport { reason: reason.map(String::from), ..base() };
+    // A package check on two packages: its hash, as the runners crate takes it, is over `app`'s own files only.
+    let package = Check { cover: Cover::Package(Some("app".into())), runner: Some("cargo".into()), ..check() };
+    let app_toml = file("crates/app/Cargo.toml", b"[package]\nname = \"app\"\n");
+    let app_now = [app_toml.clone(), file("crates/app/src/lib.rs", b"new")];
+    let app_before = [app_toml, file("crates/app/src/lib.rs", b"old")];
+    let mut two_packages = app_now.to_vec();
+    two_packages.push(file("crates/other/Cargo.toml", b"[package]\nname = \"other\"\n"));
+    two_packages.push(file("crates/other/src/lib.rs", b"other"));
+    let package_covered = CoveredCode { entries: two_packages, hash: code_hash(&app_now, &CoverRules::default()) };
+    let package_def = check_definition_hash(&package);
     let rows: Vec<Row> = vec![
         (
             "a: a fresh check",
@@ -176,6 +186,19 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
                     "tn cannot name what changed since receipt 2222222222222222: its reading of the cover and the \
                      runners crate's disagree",
                 ))
+            },
+        ),
+        (
+            "f: a package check names what changed in its own package",
+            package.clone(),
+            Ok(&package_covered),
+            vec![whole(stored("6666666666666666", 100, receipts::Verdict::Proven, &app_before, &package_def), true)],
+            CheckReport {
+                receipt: Some("6666666666666666".into()),
+                platform: Some("macos-aarch64".into()),
+                receipt_verdict: Some(Verdict::Receipt(R::Proven)),
+                changed: vec!["crates/app/src/lib.rs".into()],
+                ..unproven(None)
             },
         ),
         (

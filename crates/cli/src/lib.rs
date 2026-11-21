@@ -1,4 +1,4 @@
-//! cli: the verbs of `tn` (run, status, proven, checks), their report in plain text and JSON, the exit codes and
+//! cli: the verbs of `tn` (run, status, proven, show, checks), their report in plain text and JSON, the exit codes and
 //! next steps, and the tokens-saved line. The verbs reach the lower crates only through the `seam::Proving` trait;
 //! `proof` maps what the checks, receipts and runners crates answer onto the report; `record` turns one run into its
 //! receipt, report and savings count.

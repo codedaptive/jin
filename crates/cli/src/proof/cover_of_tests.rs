@@ -40,8 +40,35 @@ fn paths(list: &[&str]) -> Cover {
     Cover::Paths(list.iter().map(|path| path.to_string()).collect())
 }
 
-/// A row: its name, the check and the paths it covers.
-type Row<'a> = (&'a str, Check, Vec<&'a str>);
+fn text(path: &str, text: &str) -> CoverEntry {
+    CoverEntry { path: path.into(), content: EntryContent::File { executable: false, bytes: text.as_bytes().to_vec() } }
+}
+
+/// A cargo workspace: `app` depends on `core` by path, `other` stands alone, with a document under `docs`, and a
+/// README and a submodule at the top.
+fn workspace() -> Vec<CoverEntry> {
+    let mut entries = vec![
+        text("Cargo.toml", "[workspace]\nmembers = [\"crates/*\"]\n"),
+        text("Cargo.lock", "lock"),
+        text("README.md", "readme"),
+        text("crates/app/Cargo.toml", "[package]\nname = \"app\"\n[dependencies]\ncore = { path = \"../core\" }\n"),
+        text("crates/app/out.xml", "results"),
+        text("crates/app/src/lib.rs", "app"),
+        text("crates/core/Cargo.toml", "[package]\nname = \"core\"\n"),
+        text("crates/core/src/lib.rs", "core"),
+        text("crates/other/Cargo.toml", "[package]\nname = \"other\"\n"),
+        text("crates/other/src/lib.rs", "other"),
+        text("docs/x.md", "x"),
+    ];
+    entries.push(CoverEntry {
+        path: "vendor".into(),
+        content: EntryContent::Submodule { commit: "abc".into(), uncommitted: Vec::new() },
+    });
+    entries
+}
+
+/// A row: its name, the check, the entries and the paths it covers, or a part of the error.
+type Row<'a> = (&'a str, Check, &'a [CoverEntry], Result<Vec<&'a str>, &'a str>);
 
 #[test]
 fn cover_of_selects_what_the_check_covers() {
@@ -67,9 +94,19 @@ fn cover_of_selects_what_the_check_covers() {
         "vendor/lib",
     ];
     let results = |c: Check| Check { results: Some("out/results.xml".into()), ..c };
-    let rows: Vec<Row> = vec![
+    let workspace = workspace();
+    let app = Check { runner: Some("cargo".into()), ..check(Cover::Package(Some("app".into()))) };
+    let app_files = vec![
+        "Cargo.toml",
+        "Cargo.lock",
+        "crates/app/Cargo.toml",
+        "crates/app/out.xml",
+        "crates/app/src/lib.rs",
+        "crates/core/Cargo.toml",
+        "crates/core/src/lib.rs",
+    ];
+    let paths_rows: Vec<(&str, Check, Vec<&str>)> = vec![
         ("repository", check(Cover::Repository), all.clone()),
-        ("package", check(Cover::Package(None)), all.clone()),
         ("a folder", check(paths(&["src"])), vec!["src/b/c.rs", "src/a.rs"]),
         ("a folder with a slash", check(paths(&["src/"])), vec!["src/b/c.rs", "src/a.rs"]),
         ("one file", check(paths(&["src/a.rs"])), vec!["src/a.rs"]),
@@ -91,12 +128,40 @@ fn cover_of_selects_what_the_check_covers() {
             Check { runner: Some("junit".into()), ..check(paths(&["src"])) },
             vec!["src/b/c.rs", "src/a.rs"],
         ),
-        ("the results file, repository", results(check(Cover::Repository)), without_results.clone()),
-        ("the results file, package", results(check(Cover::Package(None))), without_results),
+        ("the results file, repository", results(check(Cover::Repository)), without_results),
         ("the results file, under a path", results(check(paths(&["out"]))), Vec::new()),
     ];
-    for (name, check, expected) in rows {
-        let got: Vec<String> = cover_of(&check, &entries).into_iter().map(|entry| entry.path).collect();
-        assert_eq!(got, expected, "{name}");
+    let mut rows: Vec<Row> =
+        paths_rows.into_iter().map(|(name, check, expected)| (name, check, entries.as_slice(), Ok(expected))).collect();
+    rows.extend([
+        ("a named package, its path dependency and the top files", app.clone(), workspace.as_slice(), Ok(app_files)),
+        (
+            "the results file, package",
+            Check { results: Some("crates/app/out.xml".into()), ..app.clone() },
+            workspace.as_slice(),
+            Ok(vec![
+                "Cargo.toml",
+                "Cargo.lock",
+                "crates/app/Cargo.toml",
+                "crates/app/src/lib.rs",
+                "crates/core/Cargo.toml",
+                "crates/core/src/lib.rs",
+            ]),
+        ),
+        (
+            "a package under another runner",
+            Check { runner: Some("junit".into()), ..app },
+            workspace.as_slice(),
+            Err("only the cargo runner can read"),
+        ),
+    ]);
+    for (name, check, entries, expected) in rows {
+        match (cover_of(&check, entries), expected) {
+            (Ok(got), Ok(expected)) => {
+                assert_eq!(got.into_iter().map(|entry| entry.path).collect::<Vec<_>>(), expected, "{name}")
+            }
+            (Err(why), Err(part)) => assert!(why.contains(part), "{name}: {why}"),
+            (got, expected) => panic!("{name}: got {got:?}, expected {expected:?}"),
+        }
     }
 }

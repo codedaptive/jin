@@ -21,6 +21,19 @@ fn covered(hash: &str) -> CoveredCode {
     CoveredCode { entries: vec![file("Cargo.lock", "lock"), file("docs/x.md", "x"), file("src/a.rs", "a")], hash: hash.into() }
 }
 
+/// Two cargo packages, `store` and `other`, with the lock file at the top and a document under `docs`.
+fn two_packages(hash: &str) -> CoveredCode {
+    let entries = vec![
+        file("Cargo.lock", "lock"),
+        file("crates/other/Cargo.toml", "[package]\nname = \"other\"\n"),
+        file("crates/other/src/lib.rs", "other"),
+        file("crates/store/Cargo.toml", "[package]\nname = \"store\"\n"),
+        file("crates/store/src/lib.rs", "store"),
+        file("docs/x.md", "x"),
+    ];
+    CoveredCode { entries, hash: hash.into() }
+}
+
 fn names(list: &[&str]) -> Vec<String> {
     list.iter().map(|name| name.to_string()).collect()
 }
@@ -113,9 +126,13 @@ fn no_tests(list: &str) -> TestsPart {
 const DIGEST_A: &str = "d5834bf5e9240aff241ad460d1c4309eb13805b19f46b78fd9085263f570216d";
 const DIGEST_LOCK: &str = "830d5d7bc0e0eb56b411be600c0068f1a4d198f1a21a8d71fe630c22511bb4fb";
 const DIGEST_X: &str = "24e5fa83ea3d78ba97ff36665723f0df9e3d179e110965a34b679ad5ad27eaab";
+// printf 'file\0[package]\nname = "store"\n' | shasum -a 256, and printf 'file\0store'.
+const DIGEST_STORE_TOML: &str = "d9e3f5f3f28e816116ebd1e7e20dd44fef2c21f675b5a41581145dbc55ebb4cb";
+const DIGEST_STORE_LIB: &str = "532ffc74b3f01d8f3af6f4709d50afeb726319f0805dbbe3fde4f23d871dd2c8";
 
-/// A row: its name, the check, the run, the inputs, the receipt (no id), the test names and the results.
-type Row<'a> = (&'a str, Check, CheckRun, RunInputs, Receipt, Vec<String>, Value);
+/// A row: its name, the check, its covered code, the run, the inputs, the receipt (no id), the test names and the
+/// results.
+type Row<'a> = (&'a str, Check, CoveredCode, CheckRun, RunInputs, Receipt, Vec<String>, Value);
 
 #[test]
 fn receipt_from_run_records_the_run() {
@@ -148,13 +165,14 @@ fn receipt_from_run_records_the_run() {
     };
     let missing = Outcome { verdict: Verdict::NotAvailable, reason: "docker".into(), exit_code: None };
     let not_started = CheckRun { code_before: None, code_after: None, ..run(missing.clone(), Vec::new(), None) };
-    let package = Check { cover: Cover::Package(Some("store".into())), ..check() };
+    let package = Check { cover: Cover::Package(Some("store".into())), runner: Some("cargo".into()), ..check() };
     let proven = Outcome { verdict: Verdict::Proven, reason: String::new(), exit_code: Some(0) };
     let every_file = [("Cargo.lock", DIGEST_LOCK), ("docs/x.md", DIGEST_X), ("src/a.rs", DIGEST_A)];
     let rows: Vec<Row> = vec![
         (
             "a failed cargo run: counts, a scrubbed failure, the gone test, the tool's version scrubbed",
             cargo.clone(),
+            covered("feed"),
             CheckRun { missing: names(&["t_gone"]), ..run(failed.clone(), entries, Some((2500, Some(1250)))) },
             inputs(RunScope::Whole, &[("cargo", "cargo 1.80.0 (/home/me/.cargo)")], "h\u{e9}llo\n".as_bytes()),
             Receipt {
@@ -180,6 +198,7 @@ fn receipt_from_run_records_the_run() {
         (
             "a command that never started: the covered hash before and after, no report, an empty log",
             check(),
+            covered("feed"),
             not_started,
             inputs(RunScope::NoCheckFile, &[], b""),
             expected(
@@ -197,11 +216,22 @@ fn receipt_from_run_records_the_run() {
         (
             "a package cover, no hash after the run, no CPU reading, a log that is not UTF-8",
             package.clone(),
+            two_packages("feed"),
             CheckRun { code_after: None, ..run(proven.clone(), Vec::new(), Some((1000, None))) },
             inputs(RunScope::Failed, &[], b"a\xffb"),
             expected(
                 &package,
-                code("c0de", "c0de", "package", &[], &every_file),
+                code(
+                    "c0de",
+                    "c0de",
+                    "package",
+                    &[],
+                    &[
+                        ("Cargo.lock", DIGEST_LOCK),
+                        ("crates/store/Cargo.toml", DIGEST_STORE_TOML),
+                        ("crates/store/src/lib.rs", DIGEST_STORE_LIB),
+                    ],
+                ),
                 proven,
                 no_tests(&test_list_hash(&[])),
                 1.0,
@@ -213,9 +243,9 @@ fn receipt_from_run_records_the_run() {
             json!([]),
         ),
     ];
-    for (name, check, run, inputs, receipt, test_names, results) in rows {
+    for (name, check, covered, run, inputs, receipt, test_names, results) in rows {
         let (scope, log) = (inputs.scope, inputs.log.clone());
-        let out = receipt_from_run(&check, &covered("feed"), &run, inputs);
+        let out = receipt_from_run(&check, &covered, &run, inputs).expect(name);
         let id = out.sealed.receipt.id.clone();
         assert!(id.len() == 16 && id.chars().all(|c| c.is_ascii_hexdigit()), "{name}: id {id}");
         assert!(out.sealed.text.contains(&format!("\"id\": \"{id}\"")), "{name}: the text holds the id");

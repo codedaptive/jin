@@ -1,0 +1,56 @@
+use receipts::Receipt;
+
+use super::show_fixture::show_fixture;
+use super::show_json;
+use crate::json::{json_text, JsonValue};
+
+/// The fixture's failed receipt, its first failing test renamed to the short name and place this test's literal
+/// carries.
+fn failed() -> Receipt {
+    let mut r = show_fixture(false);
+    r.tests.failures[0].name = "t_range".into();
+    r.tests.failures[0].place = "search/t.py:57".into();
+    r
+}
+
+#[test]
+fn show_json_writes_the_facts_as_members_in_order() {
+    let rows: Vec<(&str, Receipt, bool, &str)> = vec![
+        (
+            "shared failed receipt",
+            failed(),
+            true,
+            concat!(
+                r#"{"receipt":"8b21d04c7e11a3f2","shared":true,"#,
+                r#""check":{"id":"search-unit","kind":"test","level":"unit"},"#,
+                r#""verdict":"failed","reason":"2 tests failed","exit_code":101,"#,
+                r#""code":{"before":"c0de","after":"c0de","commit":"abc123","clean":true,"sealed":false,"#,
+                r#""cover":"declared","paths":["search/","Cargo.lock"]},"#,
+                r#""command":["cargo","test"],"platform":"macos-arm64","machine":"m-1a2b","#,
+                r#""tools":{"cargo":"1.80.0","rustc":"1.80.0"},"#,
+                r#""tests":{"passed":86,"failed":2,"skipped":0,"failures":["#,
+                r#"{"name":"t_range","place":"search/t.py:57","message":"assert 3 == 4"},"#,
+                r#"{"name":"t_quiet","place":"search/lib.rs:9","message":""}],"gone":["t_old","t_older"]},"#,
+                r#""log":{"chars":5120}}"#,
+            ),
+        ),
+        (
+            "store-only proven receipt, code moved",
+            show_fixture(true),
+            false,
+            concat!(
+                r#"{"receipt":"0123456789abcdef","shared":false,"#,
+                r#""check":{"id":"search-unit","kind":"test","level":null},"#,
+                r#""verdict":"proven","reason":"","exit_code":null,"#,
+                r#""code":{"before":"c0de","after":"beef","commit":null,"clean":null,"sealed":true,"#,
+                r#""cover":"whole","paths":[]},"#,
+                r#""command":null,"platform":"macos-arm64","machine":"m-1a2b","tools":{},"#,
+                r#""tests":{"passed":3,"failed":0,"skipped":1,"failures":[],"gone":[]},"#,
+                r#""log":{"chars":0}}"#,
+            ),
+        ),
+    ];
+    for (name, receipt, shared, expected) in rows {
+        assert_eq!(json_text(&JsonValue::Obj(show_json(&receipt, shared))), expected, "row: {name}");
+    }
+}

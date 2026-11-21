@@ -1,14 +1,15 @@
 //! Wired: the seam of this build. It answers `checks` from the tracked check files and the files refused as receipts
 //! under validation/tensile/, `status` from the receipts the store knows of, `proven` at any commit from that commit
-//! alone, and `run` by running each check through the runners crate and keeping its receipt through the receipts
-//! crate, where no receipt answers.
+//! alone, `run` by running each check through the runners crate and keeping its receipt through the receipts
+//! crate, where no receipt answers, and `show` from validation/tensile/ or the store.
 use super::checks_answer::checks_answer;
 use super::declared_checks::declared_checks;
 use super::wired_proven::wired_proven;
 use super::wired_run::wired_run;
+use super::wired_show::wired_show;
 use super::wired_status::wired_status;
-use super::{Proving, RunOutcome, SeamError};
-use crate::args::{ProvenArgs, RunArgs, StatusArgs};
+use super::{Proving, RunOutcome, SeamError, Shown};
+use crate::args::{ProvenArgs, RunArgs, ShowArgs, StatusArgs};
 use crate::proof::problem_from_refused;
 use crate::report::CheckReport;
 use std::path::Path;
@@ -39,5 +40,9 @@ impl Proving for Wired {
 
     fn run(&self, folder: &Path, args: &RunArgs) -> Result<RunOutcome, SeamError> {
         wired_run(folder, args)
+    }
+
+    fn show(&self, folder: &Path, args: &ShowArgs) -> Result<Option<Shown>, SeamError> {
+        wired_show(folder, args)
     }
 }

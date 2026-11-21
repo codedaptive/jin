@@ -1,7 +1,7 @@
 use super::{dispatch, help_text};
-use crate::args::{ChecksArgs, Command, ProvenArgs, RunArgs, StatusArgs};
+use crate::args::{ChecksArgs, Command, ProvenArgs, RunArgs, ShowArgs, StatusArgs};
 use crate::report::CheckReport;
-use crate::seam::{Proving, RunOutcome, SeamError};
+use crate::seam::{Proving, RunOutcome, SeamError, Shown};
 use std::path::Path;
 
 /// A seam whose every method fails naming itself as a missing tool, so an answer shows which method a verb reached.
@@ -20,6 +20,9 @@ impl Proving for Named {
     }
     fn proven(&self, _: &Path, _: &ProvenArgs) -> Result<Vec<CheckReport>, SeamError> {
         Err(missing("proven-method"))
+    }
+    fn show(&self, _: &Path, _: &ShowArgs) -> Result<Option<Shown>, SeamError> {
+        Err(missing("show-method"))
     }
     fn run(&self, _: &Path, _: &RunArgs) -> Result<RunOutcome, SeamError> {
         Err(missing("run-method"))
@@ -49,6 +52,7 @@ fn each_verb_reaches_its_own_seam_method() {
             "tn: proven cannot finish: proven-method is not installed\n",
         ),
         (Command::Checks(ChecksArgs::default()), "tn: checks cannot finish: checks-method is not installed\n"),
+        (Command::Show(ShowArgs::default()), "tn: show cannot finish: show-method is not installed\n"),
     ];
     for (cmd, start) in cases {
         let a = dispatch(&cmd, &Named, Path::new("/r"));
