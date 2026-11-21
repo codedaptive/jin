@@ -1,4 +1,4 @@
-# The one place that runs another program (mission, Layout). Tensile's procio links Temperare's procio v0.1.0
+# The one place that runs another program (mission, Layout). Tensile's procio links Temperare's procio v0.2.0
 # unchanged and adds the run log, the hang watch and the process-tree stop (spec s22 item 5).
 [package]
 name = "procio"
@@ -7,4 +7,4 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-temperare_procio = { package = "procio", git = "https://github.com/codedaptive/temperare", tag = "v0.1.0" }
+temperare_procio = { package = "procio", git = "https://github.com/codedaptive/temperare", tag = "v0.2.0" }

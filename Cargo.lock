@@ -171,13 +171,13 @@ dependencies = [
 name = "procio"
 version = "0.1.0"
 dependencies = [
- "procio 0.1.0 (git+https://github.com/codedaptive/temperare?tag=v0.1.0)",
+ "procio 0.2.0",
 ]
 
 [[package]]
 name = "procio"
-version = "0.1.0"
-source = "git+https://github.com/codedaptive/temperare?tag=v0.1.0#6fbe64c4f92b9b655f3608f8034b93b9d7b21e14"
+version = "0.2.0"
+source = "git+https://github.com/codedaptive/temperare?tag=v0.2.0#51f59a7ddd08af28fca244a077ffe06d425a0224"
 
 [[package]]
 name = "quote"
