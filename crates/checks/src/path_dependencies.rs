@@ -8,7 +8,7 @@ use crate::manifest_path::manifest_path;
 use crate::parent_folder::parent_folder;
 use crate::read_manifest::read_manifest;
 use crate::resolve_path::resolve_path;
-use crate::RepoReader;
+use crate::{CoverError, RepoReader};
 
 const KINDS: [&str; 3] = ["dependencies", "dev-dependencies", "build-dependencies"];
 
@@ -22,14 +22,17 @@ type Workspace = (String, BTreeMap<String, String>);
 /// A dependency's `path` is taken from `folder`. One with `workspace = true` takes its `path` from
 /// `[workspace.dependencies]` of the nearest `Cargo.toml` at or above `folder` that has a `[workspace]`, from that
 /// workspace's folder; with no such entry, or no `path` in it, it is not local and is skipped, as is a registry or
-/// git dependency. A path outside the repository, or one where git sees no `Cargo.toml`, is an error naming it, and
-/// so is a `Cargo.toml` above `folder` that cannot be read while looking for the workspace.
+/// git dependency. A path outside the repository, or one where git sees no `Cargo.toml`, is unresolved, naming it.
+/// The reader failing to list a dependency's folder is a read failure carrying the reader's text as it is; an error
+/// reading a `Cargo.toml` at or above `folder` while looking for the workspace is returned as `read_manifest` gave it.
 pub(crate) fn path_dependencies(
     reader: &dyn RepoReader,
     folder: &str,
     manifest: &DeTable<'_>,
-) -> Result<Vec<String>, String> {
-    let named = |name: &str, what: &str| format!("the path dependency `{name}` of {} {what}", manifest_path(folder));
+) -> Result<Vec<String>, CoverError> {
+    let named = |name: &str, what: &str| {
+        CoverError::unresolved(format!("the path dependency `{name}` of {} {what}", manifest_path(folder)))
+    };
     let mut workspace = None;
     let mut found = Vec::new();
     for (name, dep) in dependency_tables(manifest).into_iter().flat_map(|deps| deps.iter()) {
@@ -49,7 +52,7 @@ pub(crate) fn path_dependencies(
         };
         let dep_folder = resolve_path(base, path, false, 0)
             .map_err(|_| named(name, "is outside the repository: use a path cover, and name it in outside"))?;
-        if !reader.list_folder(&dep_folder)?.iter().any(|entry| entry.name == "Cargo.toml") {
+        if !reader.list_folder(&dep_folder).map_err(CoverError::read_failure)?.iter().any(|entry| entry.name == "Cargo.toml") {
             let fix = "name the paths in covers, or add them with also";
             return Err(named(name, &format!("has no {} git sees: {fix}", manifest_path(&dep_folder))));
         }
@@ -69,7 +72,7 @@ fn dependency_tables<'m, 'i>(manifest: &'m DeTable<'i>) -> Vec<&'m DeTable<'i>> 
 }
 
 /// The nearest `Cargo.toml` at or above `folder` with a `[workspace]` table.
-fn nearest_workspace(reader: &dyn RepoReader, folder: &str) -> Result<Option<Workspace>, String> {
+fn nearest_workspace(reader: &dyn RepoReader, folder: &str) -> Result<Option<Workspace>, CoverError> {
     let mut folder = folder;
     loop {
         if let Some(Some(paths)) = read_manifest(reader, folder, workspace_paths)? {
