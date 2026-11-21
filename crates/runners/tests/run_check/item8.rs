@@ -13,10 +13,14 @@ fn only_ignored_cargo_tests_are_no_tests() {
     fs::write(dir.path("Cargo.toml"), "[package]\nname = \"ignored-tests\"\nversion = \"0.1.0\"\nedition = \"2021\"\n").unwrap();
     fs::write(dir.path("src/lib.rs"), "#[test]\n#[ignore]\nfn ignored_one() {}\n#[test]\n#[ignore]\nfn ignored_two() {}\n").unwrap();
     let mut check = check(Kind::Test, Some("cargo"), &["cargo", "test", "--offline"]);
+    // The inner cargo gets its own build folder and cargo home outside the cover, and no compiler wrapper, so it
+    // shares no lock with another cargo on the machine: one waiting on a lock prints a broken phrase.
     check.env.insert("CARGO_TARGET_DIR".into(), dir.outside("target").to_str().unwrap().into());
+    check.env.insert("CARGO_HOME".into(), dir.outside("cargo-home").to_str().unwrap().into());
+    check.env.insert("RUSTC_WRAPPER".into(), String::new());
 
     let result = dir.run(&check);
-    assert_eq!(result.outcome.verdict, Verdict::NoTests);
+    assert_eq!(result.outcome.verdict, Verdict::NoTests, "{}", result.outcome.reason);
     assert_eq!(result.entries.len(), 2);
     assert!(result.entries.iter().all(|entry| entry.outcome == TestOutcome::Skipped));
     assert!(matches!(result.report.unwrap().outcome, Outcome::Exited { code: 0 }));
@@ -29,7 +33,7 @@ fn broken_phrase_in_command_output_breaks_the_run() {
     check.broken_when.push("disk quota exceeded".into());
 
     let result = dir.run(&check);
-    assert_eq!(result.outcome.verdict, Verdict::Broken);
+    assert_eq!(result.outcome.verdict, Verdict::Broken, "{}", result.outcome.reason);
     assert!(result.outcome.reason.contains("disk quota exceeded"), "{}", result.outcome.reason);
     assert!(result.entries.is_empty());
     assert!(fs::read_to_string(dir.outside("output.log")).unwrap().contains("disk quota exceeded"));
@@ -43,7 +47,7 @@ fn missing_declared_tool_starts_nothing() {
     check.tools.push(tool.clone());
 
     let result = dir.run(&check);
-    assert_eq!(result.outcome.verdict, Verdict::NotAvailable);
+    assert_eq!(result.outcome.verdict, Verdict::NotAvailable, "{}", result.outcome.reason);
     assert_eq!(result.outcome.reason, tool);
     assert!(result.report.is_none());
     assert!(!dir.path("marker").exists());

@@ -10,7 +10,7 @@ fn stale_results_are_moved_aside_and_missing_new_results_break_the_run() {
     let check = junit_check("true");
 
     let result = dir.run(&check);
-    assert_eq!(result.outcome.verdict, Verdict::Broken);
+    assert_eq!(result.outcome.verdict, Verdict::Broken, "{}", result.outcome.reason);
     assert!(!dir.path("results.xml").exists());
     let saved = fs::read_dir(dir.outside("scratch"))
         .unwrap()
@@ -27,7 +27,7 @@ fn identical_fresh_results_are_read_and_proven() {
     let check = junit_check("cp fixture.xml results.xml");
 
     let result = dir.run(&check);
-    assert_eq!(result.outcome.verdict, Verdict::Proven);
+    assert_eq!(result.outcome.verdict, Verdict::Proven, "{}", result.outcome.reason);
     assert_eq!(result.entries.len(), 1);
     assert_eq!(result.entries[0].name, "passes_again");
     assert_eq!(result.entries[0].outcome, TestOutcome::Passed);

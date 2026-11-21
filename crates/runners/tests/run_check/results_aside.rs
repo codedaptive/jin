@@ -11,7 +11,7 @@ fn failing_junit_results_give_failed_with_the_named_entry() {
     let check = junit_check("cp fixture.xml results.xml");
 
     let result = dir.run(&check);
-    assert_eq!(result.outcome.verdict, Verdict::Failed);
+    assert_eq!(result.outcome.verdict, Verdict::Failed, "{}", result.outcome.reason);
     assert_eq!(result.entries.len(), 1);
     assert_eq!(result.entries[0].name, "fails_now");
     assert_eq!(result.entries[0].outcome, TestOutcome::Failed);
@@ -26,7 +26,7 @@ fn command_runs_in_the_check_files_folder() {
     check.file = "sub/tensile.toml".into();
 
     let result = dir.run(&check);
-    assert_eq!(result.outcome.verdict, Verdict::Proven);
+    assert_eq!(result.outcome.verdict, Verdict::Proven, "{}", result.outcome.reason);
     assert!(result.entries.is_empty());
     assert_eq!(fs::read_to_string(dir.path("sub/marker")).unwrap(), "here\n");
     assert!(!dir.path("marker").exists());
@@ -44,7 +44,7 @@ fn subfolder_junit_moves_only_its_repository_relative_results() {
     check.results = Some("sub/out/results.xml".into());
 
     let result = dir.run(&check);
-    assert_eq!(result.outcome.verdict, Verdict::Proven);
+    assert_eq!(result.outcome.verdict, Verdict::Proven, "{}", result.outcome.reason);
     assert_eq!(result.entries.len(), 1);
     assert_eq!(result.entries[0].name, "passes_again");
     assert_eq!(result.entries[0].outcome, TestOutcome::Passed);

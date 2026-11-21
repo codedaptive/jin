@@ -18,7 +18,10 @@ use super::CoveredCode;
 /// commit and changes are read only when it is the top of its own repository, and a declared one that is not keys
 /// by the commit its gitlink pins, with no changes, when its folder is empty, and is an error when it holds
 /// anything) and sorted by path, and the covered-code hash of those `check` covers.
-/// Each error says what could not be read and why.
+/// Each error says what could not be read and why; a package cover that cannot be resolved is an error too.
+///
+/// `repo_root` must be the repository's top folder: the listed paths are relative to the repository top, and a
+/// package cover takes its folder from `check.file`, a repository-relative path.
 pub fn read_covered_code(check: &Check, repo_root: &Path) -> Result<CoveredCode, String> {
     let paths = list_folder(repo_root).map_err(|err| format!("could not list the folder's files: {err}"))?;
     let gitlinks = list_gitlinks(repo_root).map_err(|err| format!("could not list the folder's submodules: {err}"))?;
@@ -29,6 +32,6 @@ pub fn read_covered_code(check: &Check, repo_root: &Path) -> Result<CoveredCode,
     }
     // Stripping a nested repository's trailing '/' can move it in the order: "a/" sorts after "a.txt", "a" before.
     entries.sort_by(|left, right| left.path.cmp(&right.path));
-    let hash = covered_hash(&entries, check);
+    let hash = covered_hash(&entries, check)?;
     Ok(CoveredCode { entries, hash })
 }

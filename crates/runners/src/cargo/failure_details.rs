@@ -6,8 +6,9 @@ use super::binary_header::binary_header;
 /// `--- STDERR: <binary-id> <name> ---` blocks name theirs. Both panic formats are read: rustc's current
 /// `thread 'name' panicked at src/x.rs:10:5:` with the message on the lines after it, up to a blank line or a line
 /// starting `note:`, `---` or `stack backtrace:`, or another panic; and the older
-/// `thread 'name' panicked at 'message', src/x.rs:10:5`, whose message may run over several lines. A panic on the
-/// thread `main` or `<unnamed>` names no test and is left out.
+/// `thread 'name' panicked at 'message', src/x.rs:10:5`, whose message may run over several lines. Either may carry
+/// the thread id newer rustc prints after the name, as in `thread 'name' (200709960) panicked at src/x.rs:10:5:`.
+/// A panic on the thread `main` or `<unnamed>` names no test and is left out.
 pub(crate) fn failure_details(plain: &str) -> Vec<(String, String, String, String)> {
     let lines: Vec<&str> = plain.lines().collect();
     let mut details = Vec::new();
@@ -33,9 +34,19 @@ pub(crate) fn failure_details(plain: &str) -> Vec<(String, String, String, Strin
     details
 }
 
-/// The thread name and what follows `panicked at `, for a panic line.
+/// The thread name and what follows `panicked at `, for a panic line: `thread 'name' panicked at ` or, with the
+/// thread id, `thread 'name' (12345) panicked at `. An id that is not all digits, or any other text between the
+/// name and `panicked at`, is not a panic line.
 fn panic_line(line: &str) -> Option<(&str, &str)> {
-    line.trim().strip_prefix("thread '")?.split_once("' panicked at ")
+    let (name, after) = line.trim().strip_prefix("thread '")?.split_once("' ")?;
+    let rest = match after.strip_prefix('(') {
+        Some(id) => {
+            let (digits, rest) = id.split_once(") panicked at ")?;
+            (!digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())).then_some(rest)?
+        }
+        None => after.strip_prefix("panicked at ")?,
+    };
+    Some((name, rest))
 }
 
 /// The current format: the place ends the panic line with a `:`, and the message is the lines below it.

@@ -4,26 +4,29 @@ use checks::{Check, Cover};
 
 use crate::cargo::pinning_files;
 
-/// Whether `check` covers the repository-relative `path`.
+/// Whether `check` covers the repository-relative `path`, where `package` holds the paths its package cover stands
+/// for (`package_cover`; read only for `Cover::Package`).
 ///
 /// The check's own results file is never covered: the run writes it, and it is moved aside before the run, so it
-/// is the run's output and not code. `Cover::Repository` covers every other path, and so does `Cover::Package`:
-/// the package is not resolved against its manifest here, and the widest cover is the safe one, since it can only
-/// make a receipt stale more often, never answer for code it did not see. `Cover::Paths` covers a path at or under
-/// one of its paths or of `also` (`""` and `"."` are the whole repository), the file `starts` names, and the
-/// runner's pinning files (cargo's lock and toolchain files; none for other runners).
-pub(crate) fn in_cover(path: &str, check: &Check) -> bool {
+/// is the run's output and not code. `Cover::Repository` covers every other path. `Cover::Paths` covers a path at
+/// or under one of its paths, and `Cover::Package` one at or under one of `package`'s paths; both also cover a path
+/// at or under one of `also` (`""` and `"."` are the whole repository), the file `starts` names, and the runner's
+/// pinning files (cargo's lock and toolchain files; none for other runners).
+pub(crate) fn in_cover(path: &str, check: &Check, package: &[String]) -> bool {
     if check.results.as_deref() == Some(path) {
         return false;
     }
     match &check.cover {
-        Cover::Repository | Cover::Package(_) => true,
-        Cover::Paths(paths) => {
-            paths.iter().chain(&check.also).any(|base| is_at_or_under(path, base))
-                || check.starts.as_deref() == Some(path)
-                || runner_pinning_files(check).contains(&path)
-        }
+        Cover::Repository => true,
+        Cover::Paths(paths) => in_bases(path, check, paths),
+        Cover::Package(_) => in_bases(path, check, package),
     }
+}
+
+fn in_bases(path: &str, check: &Check, bases: &[String]) -> bool {
+    bases.iter().chain(&check.also).any(|base| is_at_or_under(path, base))
+        || check.starts.as_deref() == Some(path)
+        || runner_pinning_files(check).contains(&path)
 }
 
 fn runner_pinning_files(check: &Check) -> &'static [&'static str] {

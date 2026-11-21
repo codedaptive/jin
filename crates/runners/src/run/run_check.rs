@@ -28,19 +28,22 @@ use crate::sealed::write_sealed_copy;
 /// the check's limit, and gives its outcome, test entries, procio's report, the covered-code hash before and after
 /// the run, the tests of `options.last_tests` that did not run, and where the results file it read is.
 ///
-/// The covered code is `options.before`, or read from `repo_root` first. Nothing is started, and the report is
-/// `None`, at the first of: the covered code cannot be read (`broken`); Tensile has no runner for the check
-/// (`not available`, the runner as the reason); a sealed run's copy cannot be made (`broken`); a tool the run needs
-/// is not found (`not available`, the tool as the reason); a JUnit check names no results file or an earlier one
-/// cannot be moved into `scratch` (`broken`). `code_before` is set in all but the first.
+/// `repo_root` must be the repository's top folder: the covered code's paths are relative to the repository top. The
+/// covered code is `options.before`, or read from `repo_root` first. Nothing is started, and the report is `None`, at
+/// the first of: the covered code cannot be read (`broken`); Tensile has no runner for the check (`not available`, the
+/// runner as the reason); a sealed run's copy cannot be made, as when a submodule or a nested repository has changes
+/// not yet committed (`broken`); a tool the run needs is not found (`not available`, the tool as the reason); a JUnit
+/// check names no results file or an earlier one cannot be moved into `scratch` (`broken`). `code_before` is set in all
+/// but the first.
 ///
-/// With `options.sealed` the run happens in a copy under `scratch` of every entry git sees, as read for the before
-/// hash, removed when the run is done; a JUnit results file it read is moved into `scratch` as
-/// `results-from-sealed-<name>` first (a move that fails leaves the outcome as it is and `results_file` `None`, and
-/// the file goes with the copy). Otherwise it happens in `repo_root`. `options.names` narrows a cargo test check to
-/// those tests. A run that exits is read by the check's reader from `log`, and for JUnit from its results file; any
-/// other end is procio's to say. The covered code is then read again where the run happened: a changed hash is
-/// `broken` (`stood_still`).
+/// With `options.sealed` the run happens in a copy under `scratch` of every entry git sees, as read for the before hash
+/// (a clean checked-out submodule or nested repository cloned at its commit, a nested repository with no commit as an
+/// empty one, a declared submodule not checked out as its pin and any folder), removed when the run is done; a JUnit
+/// results file it read is moved into `scratch` as `results-from-sealed-<name>` first (a move that fails leaves the
+/// outcome as it is and `results_file` `None`, and the file goes with the copy). Otherwise it happens in `repo_root`.
+/// `options.names` narrows a cargo test check to those tests. A run that exits is read by the check's reader from
+/// `log`, and for JUnit from its results file; any other end is procio's to say. The covered code is then read again
+/// where the run happened: a changed hash is `broken` (`stood_still`).
 pub fn run_check(check: &Check, repo_root: &Path, log: &Path, scratch: &Path, watch: &Watch, options: &RunOptions) -> CheckRun {
     let before = match options.before.clone().map_or_else(|| read_covered_code(check, repo_root), Ok) {
         Ok(before) => before,
@@ -51,7 +54,7 @@ pub fn run_check(check: &Check, repo_root: &Path, log: &Path, scratch: &Path, wa
         Ok(reader) => reader,
         Err(tool) => return not_started(not_available(tool), code_before),
     };
-    let copy = match options.sealed.then(|| write_sealed_copy(&before.entries, scratch)).transpose() {
+    let copy = match options.sealed.then(|| write_sealed_copy(&before.entries, repo_root, scratch)).transpose() {
         Ok(copy) => copy,
         Err(reason) => return not_started(broken(reason, None), code_before),
     };
