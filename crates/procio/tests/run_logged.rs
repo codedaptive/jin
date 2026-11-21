@@ -5,7 +5,7 @@
 use procio::{run_logged, Cmd, Outcome, RunSpec};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, Command};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -71,6 +71,84 @@ fn assert_gone(pid: &str) {
         assert!(Instant::now() < deadline, "process {pid} still exists: {state}");
         thread::sleep(Duration::from_millis(100));
     }
+}
+
+struct LeftoverGuard(Option<String>);
+
+impl Drop for LeftoverGuard {
+    fn drop(&mut self) {
+        if let Some(pid) = &self.0 {
+            let _ = Command::new("kill").args(["-KILL", pid.trim()]).output();
+        }
+    }
+}
+
+struct ChildGuard(Child);
+
+impl Drop for ChildGuard {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[test]
+fn leftover_after_success_is_stopped() {
+    let dir = TempDir::new();
+    let pidfile = dir.path("pid");
+    let cmd = shell("sleep 60 & echo $! > \"$1\"; exit 0", Some(&pidfile));
+    let report = run_logged(&spec(cmd, &dir));
+    let mut pid = LeftoverGuard(Some(fs::read_to_string(pidfile).unwrap()));
+    assert_eq!(report.outcome, Outcome::Exited { code: 0 });
+    assert_gone(pid.0.as_deref().unwrap().trim());
+    pid.0 = None;
+}
+
+#[test]
+fn leftover_after_failure_is_stopped_and_exit_code_is_preserved() {
+    let dir = TempDir::new();
+    let pidfile = dir.path("pid");
+    let cmd = shell("sleep 60 & echo $! > \"$1\"; exit 7", Some(&pidfile));
+    let report = run_logged(&spec(cmd, &dir));
+    let mut pid = LeftoverGuard(Some(fs::read_to_string(pidfile).unwrap()));
+    assert_eq!(report.outcome, Outcome::Exited { code: 7 });
+    assert_gone(pid.0.as_deref().unwrap().trim());
+    pid.0 = None;
+}
+
+#[test]
+fn leftover_ignoring_term_is_killed_after_grace() {
+    let dir = TempDir::new();
+    let pidfile = dir.path("pid");
+    let cmd = shell(
+        "(trap \"\" TERM; while :; do sleep 1; done) & echo $! > \"$1\"; exit 0",
+        Some(&pidfile),
+    );
+    let mut run_spec = spec(cmd, &dir);
+    run_spec.kill_grace = Duration::from_secs(1);
+    let report = run_logged(&run_spec);
+    let mut pid = LeftoverGuard(Some(fs::read_to_string(pidfile).unwrap()));
+    assert_eq!(report.outcome, Outcome::Exited { code: 0 });
+    assert_gone(pid.0.as_deref().unwrap().trim());
+    pid.0 = None;
+    assert!(report.wall >= Duration::from_secs(1));
+}
+
+#[test]
+fn leftover_cleanup_leaves_unrelated_process_alive() {
+    let dir = TempDir::new();
+    let unrelated = ChildGuard(Command::new("sleep").arg("60").spawn().unwrap());
+    let pidfile = dir.path("pid");
+    let cmd = shell("sleep 60 & echo $! > \"$1\"; exit 0", Some(&pidfile));
+    let report = run_logged(&spec(cmd, &dir));
+    let _pid = LeftoverGuard(Some(fs::read_to_string(pidfile).unwrap()));
+    assert_eq!(report.outcome, Outcome::Exited { code: 0 });
+    let state = Command::new("ps")
+        .args(["-o", "stat=", "-p", &unrelated.0.id().to_string()])
+        .output()
+        .unwrap();
+    let state = String::from_utf8(state.stdout).unwrap();
+    assert!(!state.trim().is_empty() && !state.trim_start().starts_with('Z'), "{state}");
 }
 
 #[test]

@@ -12,7 +12,6 @@ mod command_for;
 mod cpu_ledger;
 mod cpu_ledger_record;
 mod cpu_ledger_total;
-mod descendants;
 mod exit_outcome;
 #[cfg(unix)]
 mod group_kill_cmd;
@@ -26,12 +25,13 @@ mod process_row;
 mod ps_cmd;
 #[cfg(unix)]
 mod read_process_table;
+mod root_state;
+mod root_state_of;
 #[cfg(unix)]
 mod run_logged;
 mod run_report;
 mod run_spec;
 mod run_spec_new;
-#[cfg(unix)]
 mod sample_tree_cpu;
 mod signal;
 mod signal_cmd;
@@ -41,6 +41,7 @@ mod spawn_logged;
 mod stop_cause;
 #[cfg(unix)]
 mod stop_tree;
+mod tree_of;
 #[cfg(unix)]
 mod watch_run;
 
@@ -59,8 +60,6 @@ mod cpu_ledger_record_tests;
 #[cfg(test)]
 mod cpu_ledger_total_tests;
 #[cfg(test)]
-mod descendants_tests;
-#[cfg(test)]
 mod exit_outcome_tests;
 #[cfg(all(test, unix))]
 mod group_kill_cmd_tests;
@@ -75,8 +74,14 @@ mod parse_process_table_tests;
 #[cfg(test)]
 mod ps_cmd_tests;
 #[cfg(test)]
+mod root_state_of_tests;
+#[cfg(test)]
 mod run_spec_new_tests;
+#[cfg(test)]
+mod sample_tree_cpu_tests;
 #[cfg(test)]
 mod signal_cmd_tests;
 #[cfg(test)]
 mod spawn_error_outcome_tests;
+#[cfg(test)]
+mod tree_of_tests;
