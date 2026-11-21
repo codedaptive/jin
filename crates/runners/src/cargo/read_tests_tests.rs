@@ -251,3 +251,190 @@ fn two_crates_tests_api_rs_are_two_binaries_told_apart_by_their_hash() {
         vec![failed("tests::serve", "server/tests/api.rs:30:5", "no port"), entry("tests::serve", TestOutcome::Passed)]
     );
 }
+
+const RSTEST_LIBTEST_RUN: &str = "     Running unittests src/lib.rs (target/debug/deps/adder-1a2b3c)\n\n\
+running 14 tests\n\
+test tests::adds::case_01 ... ok\n\
+test tests::adds::case_02_negative ... ok\n\
+test tests::adds::case_03 ... ok\n\
+test tests::adds::case_04 ... ok\n\
+test tests::adds::case_05 ... ok\n\
+test tests::adds::case_06 ... ok\n\
+test tests::adds::case_07 ... ok\n\
+test tests::adds::case_08 ... ok\n\
+test tests::adds::case_09 ... ok\n\
+test tests::adds::case_10 ... FAILED\n\
+test tests::matrix::x_1_1::y_1_3 ... ok\n\
+test tests::matrix::x_1_1::y_2_4 ... ok\n\
+test tests::matrix::x_2_2::y_1_3 ... ok\n\
+test tests::matrix::x_2_2::y_2_4 ... ok\n\n\
+failures:\n\n\
+---- tests::adds::case_10 stdout ----\n\
+thread 'tests::adds::case_10' panicked at src/lib.rs:21:9:\n\
+assertion `left == right` failed\n  left: 19\n right: 20\n\
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n\n\n\
+failures:\n    tests::adds::case_10\n\n\
+test result: FAILED. 13 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\
+error: test failed, to rerun pass `--lib`\n";
+
+#[test]
+fn each_rstest_case_and_matrix_row_is_its_own_libtest_entry_only_the_failing_row_failed() {
+    assert_eq!(
+        read_tests(RSTEST_LIBTEST_RUN),
+        vec![
+            entry("tests::adds::case_01", TestOutcome::Passed),
+            entry("tests::adds::case_02_negative", TestOutcome::Passed),
+            entry("tests::adds::case_03", TestOutcome::Passed),
+            entry("tests::adds::case_04", TestOutcome::Passed),
+            entry("tests::adds::case_05", TestOutcome::Passed),
+            entry("tests::adds::case_06", TestOutcome::Passed),
+            entry("tests::adds::case_07", TestOutcome::Passed),
+            entry("tests::adds::case_08", TestOutcome::Passed),
+            entry("tests::adds::case_09", TestOutcome::Passed),
+            failed("tests::adds::case_10", "src/lib.rs:21:9", "assertion `left == right` failed\n  left: 19\n right: 20"),
+            entry("tests::matrix::x_1_1::y_1_3", TestOutcome::Passed),
+            entry("tests::matrix::x_1_1::y_2_4", TestOutcome::Passed),
+            entry("tests::matrix::x_2_2::y_1_3", TestOutcome::Passed),
+            entry("tests::matrix::x_2_2::y_2_4", TestOutcome::Passed),
+        ]
+    );
+}
+
+#[test]
+fn case_1_and_case_10_are_two_entries_and_only_case_10_carries_its_panic() {
+    let output = "running 2 tests\ntest tests::adds::case_1 ... ok\ntest tests::adds::case_10 ... FAILED\n\n\
+        failures:\n\n---- tests::adds::case_10 stdout ----\n\
+        thread 'tests::adds::case_10' panicked at src/lib.rs:21:9:\ncase ten is wrong\n\n\
+        test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
+    assert_eq!(
+        read_tests(output),
+        vec![
+            entry("tests::adds::case_1", TestOutcome::Passed),
+            failed("tests::adds::case_10", "src/lib.rs:21:9", "case ten is wrong"),
+        ]
+    );
+}
+
+#[test]
+fn two_failing_rows_of_one_table_each_carry_their_own_panic() {
+    let output = "running 3 tests\ntest tests::adds::case_1 ... FAILED\ntest tests::adds::case_2_negative ... ok\n\
+        test tests::adds::case_3 ... FAILED\n\nfailures:\n\n\
+        ---- tests::adds::case_1 stdout ----\nthread 'tests::adds::case_1' panicked at src/lib.rs:21:9:\nrow one\n\n\
+        ---- tests::adds::case_3 stdout ----\nthread 'tests::adds::case_3' panicked at src/lib.rs:21:9:\nrow three\n\n\
+        failures:\n    tests::adds::case_1\n    tests::adds::case_3\n\n\
+        test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
+    assert_eq!(
+        read_tests(output),
+        vec![
+            failed("tests::adds::case_1", "src/lib.rs:21:9", "row one"),
+            entry("tests::adds::case_2_negative", TestOutcome::Passed),
+            failed("tests::adds::case_3", "src/lib.rs:21:9", "row three"),
+        ]
+    );
+}
+
+const TEST_CASE_LIBTEST_RUN: &str = "     Running unittests src/lib.rs (target/debug/deps/adder-1a2b3c)\n\n\
+running 3 tests\n\
+test tests::multiplies::_2_2_expects_4 ... ok\n\
+test tests::multiplies::three_times_three_is_nine ... FAILED\n\
+test tests::multiplies::two_times_three_is_six ... ok\n\n\
+failures:\n\n\
+---- tests::multiplies::three_times_three_is_nine stdout ----\n\
+thread 'tests::multiplies::three_times_three_is_nine' panicked at src/lib.rs:9:1:\n\
+assertion `left == right` failed\n  left: 9\n right: 6\n\
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n\n\n\
+failures:\n    tests::multiplies::three_times_three_is_nine\n\n\
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\
+error: test failed, to rerun pass `--lib`\n";
+
+#[test]
+fn each_test_case_row_is_its_own_libtest_entry_the_failing_row_with_its_panic() {
+    assert_eq!(
+        read_tests(TEST_CASE_LIBTEST_RUN),
+        vec![
+            entry("tests::multiplies::_2_2_expects_4", TestOutcome::Passed),
+            failed(
+                "tests::multiplies::three_times_three_is_nine",
+                "src/lib.rs:9:1",
+                "assertion `left == right` failed\n  left: 9\n right: 6"
+            ),
+            entry("tests::multiplies::two_times_three_is_six", TestOutcome::Passed),
+        ]
+    );
+}
+
+#[test]
+fn passing_table_rows_from_libtest_are_all_passed() {
+    let output = "     Running unittests src/lib.rs (target/debug/deps/adder-1a2b3c)\n\n\
+        running 4 tests\ntest tests::adds::case_1 ... ok\ntest tests::adds::case_2_negative ... ok\n\
+        test tests::multiplies::two_times_three_is_six ... ok\ntest tests::matrix::x_1_1::y_1_3 ... ok\n\n\
+        test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
+    assert_eq!(
+        read_tests(output),
+        vec![
+            entry("tests::adds::case_1", TestOutcome::Passed),
+            entry("tests::adds::case_2_negative", TestOutcome::Passed),
+            entry("tests::multiplies::two_times_three_is_six", TestOutcome::Passed),
+            entry("tests::matrix::x_1_1::y_1_3", TestOutcome::Passed),
+        ]
+    );
+}
+
+const TABLES_NEXTEST_RUN: &str = "    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s\n\
+    Starting 6 tests across 1 binary\n\
+        PASS [   0.004s] adder tests::adds::case_1\n\
+        PASS [   0.004s] adder tests::adds::case_2_negative\n\
+        FAIL [   0.005s] adder tests::adds::case_10\n\n\
+--- STDOUT:              adder tests::adds::case_10 ---\n\n\
+running 1 test\ntest tests::adds::case_10 ... FAILED\n\n\
+--- STDERR:              adder tests::adds::case_10 ---\n\
+thread 'tests::adds::case_10' panicked at src/lib.rs:21:9:\n\
+assertion `left == right` failed\n  left: 19\n right: 20\n\
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n\n\
+        PASS [   0.003s] adder tests::matrix::x_1_1::y_2_4\n\
+        PASS [   0.003s] adder tests::multiplies::two_times_three_is_six\n\
+        FAIL [   0.004s] adder tests::multiplies::three_times_three_is_nine\n\n\
+--- STDOUT:              adder tests::multiplies::three_times_three_is_nine ---\n\n\
+running 1 test\ntest tests::multiplies::three_times_three_is_nine ... FAILED\n\n\
+--- STDERR:              adder tests::multiplies::three_times_three_is_nine ---\n\
+thread 'tests::multiplies::three_times_three_is_nine' panicked at src/lib.rs:9:1:\n\
+nine is not six\n\
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n\n\
+------------\n\
+     Summary [   0.012s] 6 tests run: 4 passed, 2 failed, 0 skipped\n\
+        FAIL [   0.005s] adder tests::adds::case_10\n\
+        FAIL [   0.004s] adder tests::multiplies::three_times_three_is_nine\n\
+error: test run failed\n";
+
+#[test]
+fn each_table_row_is_its_own_nextest_entry_each_failing_row_with_its_own_panic() {
+    assert_eq!(
+        read_tests(TABLES_NEXTEST_RUN),
+        vec![
+            entry("tests::adds::case_1", TestOutcome::Passed),
+            entry("tests::adds::case_2_negative", TestOutcome::Passed),
+            failed("tests::adds::case_10", "src/lib.rs:21:9", "assertion `left == right` failed\n  left: 19\n right: 20"),
+            entry("tests::matrix::x_1_1::y_2_4", TestOutcome::Passed),
+            entry("tests::multiplies::two_times_three_is_six", TestOutcome::Passed),
+            failed("tests::multiplies::three_times_three_is_nine", "src/lib.rs:9:1", "nine is not six"),
+        ]
+    );
+}
+
+#[test]
+fn passing_table_rows_from_nextest_are_all_passed() {
+    let output = "    Starting 3 tests across 1 binary\n\
+        \x20       PASS [   0.004s] adder tests::adds::case_1\n\
+        \x20       PASS [   0.004s] adder tests::matrix::x_2_2::y_1_3\n\
+        \x20       PASS [   0.003s] adder tests::multiplies::_2_2_expects_4\n\
+        ------------\n\
+        \x20    Summary [   0.006s] 3 tests run: 3 passed, 0 skipped\n";
+    assert_eq!(
+        read_tests(output),
+        vec![
+            entry("tests::adds::case_1", TestOutcome::Passed),
+            entry("tests::matrix::x_2_2::y_1_3", TestOutcome::Passed),
+            entry("tests::multiplies::_2_2_expects_4", TestOutcome::Passed),
+        ]
+    );
+}

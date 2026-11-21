@@ -1,0 +1,51 @@
+use super::support::{check, TempDir};
+use checks::Kind;
+use procio::Outcome;
+use receipts::Verdict;
+use runners::TestOutcome;
+use std::fs;
+
+#[test]
+fn only_ignored_cargo_tests_are_no_tests() {
+    let dir = TempDir::new();
+    fs::create_dir(dir.path("src")).unwrap();
+    fs::write(dir.path(".gitignore"), "Cargo.lock\n").unwrap();
+    fs::write(dir.path("Cargo.toml"), "[package]\nname = \"ignored-tests\"\nversion = \"0.1.0\"\nedition = \"2021\"\n").unwrap();
+    fs::write(dir.path("src/lib.rs"), "#[test]\n#[ignore]\nfn ignored_one() {}\n#[test]\n#[ignore]\nfn ignored_two() {}\n").unwrap();
+    let mut check = check(Kind::Test, Some("cargo"), &["cargo", "test", "--offline"]);
+    check.env.insert("CARGO_TARGET_DIR".into(), dir.outside("target").to_str().unwrap().into());
+
+    let result = dir.run(&check);
+    assert_eq!(result.outcome.verdict, Verdict::NoTests);
+    assert_eq!(result.entries.len(), 2);
+    assert!(result.entries.iter().all(|entry| entry.outcome == TestOutcome::Skipped));
+    assert!(matches!(result.report.unwrap().outcome, Outcome::Exited { code: 0 }));
+}
+
+#[test]
+fn broken_phrase_in_command_output_breaks_the_run() {
+    let dir = TempDir::new();
+    let mut check = check(Kind::Command, None, &["sh", "-c", "echo 'disk quota exceeded'"]);
+    check.broken_when.push("disk quota exceeded".into());
+
+    let result = dir.run(&check);
+    assert_eq!(result.outcome.verdict, Verdict::Broken);
+    assert!(result.outcome.reason.contains("disk quota exceeded"), "{}", result.outcome.reason);
+    assert!(result.entries.is_empty());
+    assert!(fs::read_to_string(dir.outside("output.log")).unwrap().contains("disk quota exceeded"));
+}
+
+#[test]
+fn missing_declared_tool_starts_nothing() {
+    let dir = TempDir::new();
+    let tool = format!("tensile-no-such-tool-{}", dir.0.file_name().unwrap().to_str().unwrap());
+    let mut check = check(Kind::Command, None, &["sh", "-c", "touch marker"]);
+    check.tools.push(tool.clone());
+
+    let result = dir.run(&check);
+    assert_eq!(result.outcome.verdict, Verdict::NotAvailable);
+    assert_eq!(result.outcome.reason, tool);
+    assert!(result.report.is_none());
+    assert!(!dir.path("marker").exists());
+    assert!(!dir.outside("output.log").exists());
+}

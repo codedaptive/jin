@@ -1,0 +1,119 @@
+//! `run_check`: one run of a declared check, start to outcome (spec s8, s9, s10, s11).
+//!
+//! No sibling unit tests: it starts real programs and moves real files, which a unit test may not. Its decisions
+//! are its pure parts' (`reader_for`, `run_command`, `missing_tool`, `outcome_verdict`, `exited_verdict`,
+//! `stood_still`, `missing_for`), each with its own tests; it is proved by `tests/run_check`.
+
+use std::path::Path;
+use std::time::Duration;
+
+use checks::Check;
+use procio::{Outcome as ProcOutcome, RunSpec};
+use receipts::{Outcome, Verdict};
+
+use super::missing_for::missing_for;
+use super::missing_tool::missing_tool;
+use super::move_results_aside::move_results_aside;
+use super::outcome_verdict::outcome_verdict;
+use super::read_exited::read_exited;
+use super::reader_for::reader_for;
+use super::results_path::results_path;
+use super::run_command::run_command;
+use super::stood_still::stood_still;
+use super::{CheckRun, RunOptions, Watch};
+use crate::cover::read_covered_code;
+use crate::sealed::write_sealed_copy;
+
+/// Runs `check` from its file's folder, its whole output logged to `log`, watched as `watch` says and stopped at
+/// the check's limit, and gives its outcome, test entries, procio's report, the covered-code hash before and after
+/// the run, the tests of `options.last_tests` that did not run, and where the results file it read is.
+///
+/// The covered code is `options.before`, or read from `repo_root` first. Nothing is started, and the report is
+/// `None`, at the first of: the covered code cannot be read (`broken`); Tensile has no runner for the check
+/// (`not available`, the runner as the reason); a sealed run's copy cannot be made (`broken`); a tool the run needs
+/// is not found (`not available`, the tool as the reason); a JUnit check names no results file or an earlier one
+/// cannot be moved into `scratch` (`broken`). `code_before` is set in all but the first.
+///
+/// With `options.sealed` the run happens in a copy under `scratch` of every entry git sees, as read for the before
+/// hash, removed when the run is done; a JUnit results file it read is moved into `scratch` as
+/// `results-from-sealed-<name>` first (a move that fails leaves the outcome as it is and `results_file` `None`, and
+/// the file goes with the copy). Otherwise it happens in `repo_root`. `options.names` narrows a cargo test check to
+/// those tests. A run that exits is read by the check's reader from `log`, and for JUnit from its results file; any
+/// other end is procio's to say. The covered code is then read again where the run happened: a changed hash is
+/// `broken` (`stood_still`).
+pub fn run_check(check: &Check, repo_root: &Path, log: &Path, scratch: &Path, watch: &Watch, options: &RunOptions) -> CheckRun {
+    let before = match options.before.clone().map_or_else(|| read_covered_code(check, repo_root), Ok) {
+        Ok(before) => before,
+        Err(error) => return not_started(broken(format!("could not read the covered code: {error}"), None), None),
+    };
+    let code_before = Some(before.hash.clone());
+    let reader = match reader_for(check) {
+        Ok(reader) => reader,
+        Err(tool) => return not_started(not_available(tool), code_before),
+    };
+    let copy = match options.sealed.then(|| write_sealed_copy(&before.entries, scratch)).transpose() {
+        Ok(copy) => copy,
+        Err(reason) => return not_started(broken(reason, None), code_before),
+    };
+    let root = copy.as_ref().map_or(repo_root, |copy| copy.root.as_path());
+    let cmd = run_command(check, root, &options.names);
+    let program = cmd.program.to_string_lossy().into_owned();
+    if let Some(tool) = missing_tool(&check.tools, reader, &program, |tool| procio::which(tool).is_some()) {
+        return not_started(not_available(tool), code_before);
+    }
+    let results = match results_path(check, reader, root, scratch) {
+        Ok(results) => results,
+        Err(reason) => return not_started(broken(reason, None), code_before),
+    };
+    let spec = RunSpec {
+        cmd,
+        log: log.to_path_buf(),
+        limit: check.limit_secs.map(Duration::from_secs),
+        hang_window: watch.hang_window,
+        kill_grace: watch.kill_grace,
+        tick: watch.tick,
+        alive_every: watch.alive_every,
+    };
+    let report = procio::run_logged(&spec);
+    let (outcome, entries, results_file) = match &report.outcome {
+        ProcOutcome::Exited { code } => read_exited(check, reader, *code, log, results),
+        other => (outcome_verdict(other, &program), Vec::new(), None),
+    };
+    let read = matches!(outcome.verdict, Verdict::Proven | Verdict::Failed | Verdict::NoTests);
+    let missing = missing_for(options.last_tests.as_deref(), &options.names, read, &entries);
+    let (outcome, code_after) = match read_covered_code(check, root) {
+        Ok(after) => (stood_still(outcome, &before.hash, &after.hash), Some(after.hash)),
+        Err(error) => {
+            (broken(format!("could not read the covered code after the run: {error}"), outcome.exit_code), None)
+        }
+    };
+    let results_file = if copy.is_some() {
+        results_file.and_then(|path| move_results_aside(&path, scratch, "results-from-sealed-").ok().flatten())
+    } else {
+        results_file
+    };
+    CheckRun { outcome, entries, report: Some(report), code_before, code_after, missing, results_file }
+}
+
+/// The `broken` outcome with `reason`, keeping `exit_code`.
+fn broken(reason: String, exit_code: Option<i32>) -> Outcome {
+    Outcome { verdict: Verdict::Broken, reason, exit_code }
+}
+
+/// The `not available` outcome naming `tool`.
+fn not_available(tool: String) -> Outcome {
+    Outcome { verdict: Verdict::NotAvailable, reason: tool, exit_code: None }
+}
+
+/// A run that never started, after the covered code was hashed to `code_before` or could not be.
+fn not_started(outcome: Outcome, code_before: Option<String>) -> CheckRun {
+    CheckRun {
+        outcome,
+        entries: Vec::new(),
+        report: None,
+        code_before,
+        code_after: None,
+        missing: Vec::new(),
+        results_file: None,
+    }
+}

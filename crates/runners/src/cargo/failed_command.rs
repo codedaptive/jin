@@ -1,7 +1,8 @@
 /// The check's `run` words narrowed to the named tests (spec s20 item 11, `--failed`), or None when no test is
 /// named. The names go after `--`, added when `run` has none, followed by `--exact` so a name matches only its own
 /// test, unless `run` already passes `--exact` after `--`. Words `run` already has after `--`
-/// (`--test-threads=1`) are kept. `cargo test` and `cargo nextest run` both take filters and `--exact` there.
+/// (`cargo test`'s `--test-threads=1`) are kept. `cargo test` and `cargo nextest run` both take filters and
+/// `--exact` there; nextest takes `-j`/`--test-threads` before `--`, not after.
 pub fn failed_command(run: &[String], names: &[String]) -> Option<Vec<String>> {
     if names.is_empty() {
         return None;

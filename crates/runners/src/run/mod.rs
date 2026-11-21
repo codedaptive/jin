@@ -1,0 +1,49 @@
+//! Running one declared check (spec s8, s9, s10, s11): the command it starts, the tools it needs, the watch over
+//! the run through procio, the outcome and test entries the check's reader gives what the run left, whether the
+//! covered code stood still during the run, and the tests that went missing.
+
+mod check_run;
+mod exited_verdict;
+mod missing_for;
+mod missing_tool;
+#[cfg(unix)]
+mod move_results_aside;
+mod outcome_verdict;
+#[cfg(unix)]
+mod read_exited;
+mod reader;
+mod reader_for;
+#[cfg(unix)]
+mod results_path;
+mod run_command;
+#[cfg(unix)]
+mod run_check;
+mod run_options;
+mod stood_still;
+mod watch;
+mod watch_default;
+
+#[cfg(test)]
+mod exited_verdict_tests;
+#[cfg(test)]
+mod missing_for_tests;
+#[cfg(test)]
+mod missing_tool_tests;
+#[cfg(test)]
+mod outcome_verdict_tests;
+#[cfg(test)]
+mod reader_for_tests;
+#[cfg(test)]
+mod run_command_tests;
+#[cfg(test)]
+mod stood_still_tests;
+#[cfg(test)]
+mod test_check;
+#[cfg(test)]
+mod watch_default_tests;
+
+pub use check_run::CheckRun;
+#[cfg(unix)]
+pub use run_check::run_check;
+pub use run_options::RunOptions;
+pub use watch::Watch;

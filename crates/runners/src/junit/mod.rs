@@ -1,4 +1,4 @@
-//! The junit reader's reading of a JUnit XML results file's recorded text, and the verdict of a run whose results
+//! The junit reader's reading of a JUnit XML results file's recorded text, and the outcome of a run whose results
 //! are that file. The XML reader is a small well-formedness reader written here, enough for results files.
 
 mod close_index;
