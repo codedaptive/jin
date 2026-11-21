@@ -1,0 +1,25 @@
+//! `results_path`: where a JUnit check's run writes its results file, cleared of an earlier one (spec s10).
+//!
+//! No sibling unit tests: it moves real files, which a unit test may not. It is proved by `tests/run_check`.
+
+use std::path::{Path, PathBuf};
+
+use checks::Check;
+
+use super::move_results_aside::move_results_aside;
+use super::reader::Reader;
+
+/// For a JUnit check, where its results file is under `root`, with any earlier one moved into `scratch` as
+/// `before-run-<name>` first; `None` for other readers. The reason when the check names no file or the earlier one
+/// cannot be moved. `check.results` is already repository-relative (checks resolves it from the check file's
+/// folder), so it is joined to `root`, the repository or a sealed run's copy of it.
+pub(crate) fn results_path(check: &Check, reader: Reader, root: &Path, scratch: &Path) -> Result<Option<PathBuf>, String> {
+    if reader != Reader::Junit {
+        return Ok(None);
+    }
+    let results = check.results.as_ref().ok_or("the junit check names no results file")?;
+    let path = root.join(results);
+    move_results_aside(&path, scratch, "before-run-")
+        .map_err(|error| format!("could not move the earlier results file aside: {error}"))?;
+    Ok(Some(path))
+}

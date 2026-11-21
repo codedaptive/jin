@@ -1,0 +1,16 @@
+//! `RunOptions`: what a caller asks of one run beyond the check itself.
+
+/// The caller's choices for one run of a check.
+#[derive(Debug, Clone, Default)]
+pub struct RunOptions {
+    /// Narrows a cargo test check to these tests; other checks run whole.
+    pub names: Vec<String>,
+    /// Run in a copy of every entry git sees, as read for the before hash, rather than the working folder (spec s8
+    /// `--sealed`).
+    pub sealed: bool,
+    /// The check's last list of test names, which the caller reads (e.g. `receipts::read_test_list`); `None` when
+    /// there is none.
+    pub last_tests: Option<Vec<String>>,
+    /// The covered code the caller already read for its receipt key; `None` to read it at the start of the run.
+    pub before: Option<crate::cover::CoveredCode>,
+}

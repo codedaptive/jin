@@ -48,3 +48,39 @@ fn an_exact_before_the_separator_is_not_libtests_and_exact_is_still_added() {
         Some(words("cargo test --exact -- tests::a --exact"))
     );
 }
+
+#[test]
+fn runs_failing_rstest_rows_by_their_full_paths() {
+    assert_eq!(
+        failed_command(&words("cargo test"), &words("tests::adds::case_1 tests::adds::case_2_negative")),
+        Some(words("cargo test -- tests::adds::case_1 tests::adds::case_2_negative --exact"))
+    );
+}
+
+#[test]
+fn row_case_1_alone_is_exact_so_case_10_and_the_parent_do_not_run() {
+    let command = failed_command(&words("cargo test"), &words("tests::adds::case_1")).unwrap();
+    assert_eq!(command, words("cargo test -- tests::adds::case_1 --exact"));
+    assert!(!command.iter().any(|word| word == "tests::adds::case_10" || word == "tests::adds"));
+}
+
+#[test]
+fn nextest_runs_test_case_and_matrix_rows_exactly() {
+    assert_eq!(
+        failed_command(
+            &words("cargo nextest run"),
+            &words("tests::multiplies::two_times_three_is_six tests::matrix::x_1_1::y_2_4")
+        ),
+        Some(words(
+            "cargo nextest run -- tests::multiplies::two_times_three_is_six tests::matrix::x_1_1::y_2_4 --exact"
+        ))
+    );
+}
+
+#[test]
+fn row_run_keeps_test_threads_then_paths_then_exact() {
+    assert_eq!(
+        failed_command(&words("cargo test -- --test-threads=1"), &words("tests::adds::case_1 tests::adds::case_10")),
+        Some(words("cargo test -- --test-threads=1 tests::adds::case_1 tests::adds::case_10 --exact"))
+    );
+}
