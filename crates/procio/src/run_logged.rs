@@ -16,13 +16,20 @@ use crate::RunSpec;
 /// - Hung: the log has not grown for `spec.hang_window` and the tree used under 1% CPU across it. A run whose
 ///   process table cannot be read is never called hung.
 /// - Over the limit: the run has gone `spec.limit` or longer.
-/// - Either one stops the tree by pid (a process that left the group and was reparented to init is missed: see
-///   `stop_tree`): SIGTERM to each descendant, children first, then the program; SIGKILL after
-///   `spec.kill_grace` to what is left, then to the program's process group.
+/// - Either one stops the tree by pid (the tree is the program's process group and every process under the program
+///   or a group member; a process that left the group and was reparented to init can be missed, or get SIGTERM only:
+///   see `stop_tree`): SIGTERM to each process of the tree, children first, then the program; after
+///   `spec.kill_grace`, SIGKILL to what a fresh read of the table shows still alive in the tree (none when it
+///   cannot be read), then to the program and its process group.
+/// - Leftovers: when the program exits, what it left running in its tree is stopped the same way before the run
+///   returns. The outcome stays the program's own exit or signal, never `Hung` or `OverLimit`. When the process
+///   table cannot show the program at that moment (it cannot be read, or has no row for it), the leftovers are not
+///   stopped (see `watch_run`).
 /// - Every `spec.alive_every`, one alive line goes to stderr.
 ///
-/// The CPU time is the tree's as sampled from the process table, so a process that lived less than a tick may not
-/// be counted; `None` when no sample could be read. A program that cannot start is reported with `cpu: None`.
+/// The wall time runs until the run returns, so it includes a leftover stop and its grace. The CPU time is the
+/// tree's as sampled from the process table, so a process that lived less than a tick may not be counted; `None`
+/// when no sample could be read. A program that cannot start is reported with `cpu: None`.
 pub fn run_logged(spec: &RunSpec) -> RunReport {
     let start = Instant::now();
     let (outcome, cpu) = match spawn_logged(&spec.cmd, &spec.log) {

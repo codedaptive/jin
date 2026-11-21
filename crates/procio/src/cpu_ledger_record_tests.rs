@@ -5,7 +5,7 @@ use crate::cpu_ledger::CpuLedger;
 use crate::process_row::ProcessRow;
 
 fn row(pid: u32, secs: u64) -> ProcessRow {
-    ProcessRow { pid, ppid: 1, zombie: false, cpu: Duration::from_secs(secs) }
+    ProcessRow { pid, ppid: 1, pgid: pid, zombie: false, cpu: Duration::from_secs(secs) }
 }
 
 #[test]
