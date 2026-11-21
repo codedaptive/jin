@@ -1,8 +1,10 @@
 //! `spawn_logged`: start a program with its whole output going to a log file.
 //!
 //! No sibling unit tests: it starts the program, which a unit test may not. Its parts (`command_for`,
-//! `spawn_error_outcome`) have their own; it is proved by the integration tests in `tests/run_logged.rs`.
+//! `spawn_error_outcome`) have their own; it is proved by the integration tests in `tests/run_logged.rs`,
+//! `tests/run_clean_env.rs` and `tests/run_clean_home.rs`.
 
+use std::ffi::OsString;
 use std::fs::File;
 use std::io;
 use std::path::Path;
@@ -16,13 +18,22 @@ use crate::Cmd;
 /// Creates or truncates `log` and starts `cmd` with stdout and stderr both on it. The two share one file
 /// description, so their lines interleave in the order written. The processes the program starts inherit both, so
 /// every one that keeps the inherited stdout and stderr writes into the log too; one that points them elsewhere
-/// does not. A log that cannot be opened is `CouldNotStart` naming it; a spawn
-/// error is read by `spawn_error_outcome`.
-pub(crate) fn spawn_logged(cmd: &Cmd, log: &Path) -> Result<Child, Outcome> {
+/// does not. `kept` and `extra` shape the environment as `command_for` says. A log that cannot be opened is
+/// `CouldNotStart` naming it; a spawn error is read by `spawn_error_outcome`.
+pub(crate) fn spawn_logged(
+    cmd: &Cmd,
+    log: &Path,
+    kept: Option<&[(OsString, OsString)]>,
+    extra: &[(OsString, OsString)],
+) -> Result<Child, Outcome> {
     let could_not_open = |error: io::Error| Outcome::CouldNotStart {
         reason: format!("could not open the log {}: {error}", log.display()),
     };
     let stdout = File::create(log).map_err(could_not_open)?;
     let stderr = stdout.try_clone().map_err(could_not_open)?;
-    command_for(cmd).stdout(stdout).stderr(stderr).spawn().map_err(|error| spawn_error_outcome(cmd, &error))
+    command_for(cmd, kept, extra)
+        .stdout(stdout)
+        .stderr(stderr)
+        .spawn()
+        .map_err(|error| spawn_error_outcome(cmd, &error))
 }
