@@ -7,7 +7,7 @@ use crate::Cmd;
 #[test]
 fn program_and_args_are_passed_as_given() {
     let cmd = Cmd { args: vec!["-c".into(), "echo a b".into()], ..Cmd::new("sh") };
-    let command = command_for(&cmd);
+    let command = command_for(&cmd, None, &[]);
     assert_eq!(command.get_program(), OsStr::new("sh"));
     let args: Vec<&OsStr> = command.get_args().collect();
     assert_eq!(args, [OsStr::new("-c"), OsStr::new("echo a b")]);
@@ -15,9 +15,9 @@ fn program_and_args_are_passed_as_given() {
 
 #[test]
 fn cwd_is_set_only_when_given() {
-    assert_eq!(command_for(&Cmd::new("ls")).get_current_dir(), None);
+    assert_eq!(command_for(&Cmd::new("ls"), None, &[]).get_current_dir(), None);
     let cmd = Cmd { cwd: Some(PathBuf::from("/some/folder")), ..Cmd::new("ls") };
-    assert_eq!(command_for(&cmd).get_current_dir(), Some(Path::new("/some/folder")));
+    assert_eq!(command_for(&cmd, None, &[]).get_current_dir(), Some(Path::new("/some/folder")));
 }
 
 #[test]
@@ -27,7 +27,7 @@ fn env_remove_comes_before_env_so_a_name_in_both_keeps_its_value() {
         env_remove: vec!["GONE".into(), "BOTH".into()],
         ..Cmd::new("env")
     };
-    let mut envs: Vec<(OsString, Option<OsString>)> = command_for(&cmd)
+    let mut envs: Vec<(OsString, Option<OsString>)> = command_for(&cmd, None, &[])
         .get_envs()
         .map(|(name, value)| (name.to_owned(), value.map(OsStr::to_owned)))
         .collect();
@@ -40,4 +40,49 @@ fn env_remove_comes_before_env_so_a_name_in_both_keeps_its_value() {
             ("KEEP".into(), Some("1".into())),
         ]
     );
+}
+
+fn pairs(list: &[(&str, &str)]) -> Vec<(OsString, OsString)> {
+    list.iter().map(|(name, value)| (name.into(), value.into())).collect()
+}
+
+// `get_envs` lists only the variables set or removed explicitly: it does not show `env_clear`, so the clear itself is
+// proved by `tests/run_clean_env.rs`. What it can show is which variables are set and with which value, so each row
+// checks that nothing beyond kept, extra and `cmd.env` is set and which step wins a shared name.
+#[test]
+fn kept_then_extra_then_cmd_env_set_the_environment() {
+    for (name, kept, extra, own, expected) in [
+        (
+            "kept, extra and own are all set",
+            Some(pairs(&[("PATH", "/bin")])),
+            pairs(&[("HOME", "/s/h")]),
+            pairs(&[("OWN", "1")]),
+            vec![("HOME", "/s/h"), ("OWN", "1"), ("PATH", "/bin")],
+        ),
+        (
+            "extra wins over kept",
+            Some(pairs(&[("HOME", "/user")])),
+            pairs(&[("HOME", "/s/h")]),
+            vec![],
+            vec![("HOME", "/s/h")],
+        ),
+        (
+            "cmd.env wins over extra",
+            None,
+            pairs(&[("TMPDIR", "/s/h/tmp")]),
+            pairs(&[("TMPDIR", "/own")]),
+            vec![("TMPDIR", "/own")],
+        ),
+        ("no kept and no extra sets nothing", None, vec![], vec![], vec![]),
+    ] {
+        let cmd = Cmd { env: own, ..Cmd::new("env") };
+        let mut envs: Vec<(OsString, Option<OsString>)> = command_for(&cmd, kept.as_deref(), &extra)
+            .get_envs()
+            .map(|(name, value)| (name.to_owned(), value.map(OsStr::to_owned)))
+            .collect();
+        envs.sort();
+        let expected: Vec<(OsString, Option<OsString>)> =
+            expected.into_iter().map(|(name, value)| (name.into(), Some(value.into()))).collect();
+        assert_eq!(envs, expected, "{name}");
+    }
 }

@@ -1,17 +1,16 @@
 //! `run_logged`: run a program with its whole output to a log, watched for hangs and the wall-clock limit (spec s11).
 //!
-//! No sibling unit tests: it starts a real program, which a unit test may not. Its parts have their own; it is
-//! proved by the integration tests in `tests/run_logged.rs`.
+//! No sibling unit tests: it starts a real program (through `run_clean`), which a unit test may not.
+//! `run_clean`'s parts have their own; it is proved by the integration tests in `tests/run_logged.rs`.
 
-use std::time::Instant;
-
+use crate::clean_run::CleanRun;
+use crate::run_clean::run_clean;
 use crate::run_report::RunReport;
-use crate::spawn_logged::spawn_logged;
-use crate::watch_run::watch_run;
 use crate::RunSpec;
 
 /// Runs `spec.cmd` with stdin null and stdout and stderr both written whole to `spec.log`, and every `spec.tick`
-/// samples the log's length and the process table.
+/// samples the log's length and the process table. It is `run_clean` with the default `CleanRun`: the program
+/// inherits the whole environment, its home included.
 ///
 /// - Hung: the log has not grown for `spec.hang_window` and the tree used under 1% CPU across it. A run whose
 ///   process table cannot be read is never called hung.
@@ -31,10 +30,5 @@ use crate::RunSpec;
 /// tree's as sampled from the process table, so a process that lived less than a tick may not be counted; `None`
 /// when no sample could be read. A program that cannot start is reported with `cpu: None`.
 pub fn run_logged(spec: &RunSpec) -> RunReport {
-    let start = Instant::now();
-    let (outcome, cpu) = match spawn_logged(&spec.cmd, &spec.log) {
-        Ok(mut child) => watch_run(spec, &mut child, start),
-        Err(outcome) => (outcome, None),
-    };
-    RunReport { outcome, wall: start.elapsed(), cpu }
+    run_clean(spec, &CleanRun::default())
 }
