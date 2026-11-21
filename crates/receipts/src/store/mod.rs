@@ -6,6 +6,7 @@ mod dead_marks;
 mod layout;
 mod load_index;
 mod lock_path;
+mod log;
 mod mark_start;
 mod open_store;
 mod publish;
@@ -60,6 +61,9 @@ mod layout_tests;
 mod load_index_integration;
 #[cfg(test)]
 mod lock_path_tests;
+#[cfg(test)]
+#[path = "log_tests.rs"]
+mod log_integration;
 #[cfg(test)]
 #[path = "mark_start_tests.rs"]
 mod mark_start_integration;

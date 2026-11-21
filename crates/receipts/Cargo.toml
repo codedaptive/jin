@@ -11,7 +11,8 @@ checks = { path = "../checks" }   # the check's definition bytes for its key, an
 libc = "0.2"                      # gethostname and kill(pid, 0); the run lock is std's
 serde = { version = "1", features = ["derive"] }
 # Never the preserve_order feature: a receipt's keys are written in BTreeMap order and its id depends on it.
-serde_json = "1"
+# float_roundtrip: the time fields (wall_seconds, cpu_seconds, build_seconds, load) read back bit for bit, so a receipt's name keeps matching its text.
+serde_json = { version = "1", features = ["float_roundtrip"] }
 sha2 = "0.10"
 
 [dev-dependencies]
