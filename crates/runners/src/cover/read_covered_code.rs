@@ -8,18 +8,27 @@ use checks::Check;
 
 use super::covered_hash::covered_hash;
 use super::list_folder::list_folder;
+use super::list_gitlinks::list_gitlinks;
 use super::read_entry::read_entry;
 use super::CoveredCode;
 
-/// Every entry git sees in the folder at `repo_root`, tracked or untracked and not ignored, read from disk in path
-/// order (a listed path no longer on disk is left out), and the covered-code hash of those `check` covers. Each
-/// error says what could not be read and why.
+/// Every entry git sees in the folder at `repo_root`, tracked or untracked and not ignored, read from disk (a
+/// listed path no longer on disk is left out, unless the index holds it as a gitlink: a submodule whose folder is
+/// absent keys by its pin; a directory is a declared submodule when the index holds it as a gitlink; a directory's
+/// commit and changes are read only when it is the top of its own repository, and a declared one that is not keys
+/// by the commit its gitlink pins, with no changes, when its folder is empty, and is an error when it holds
+/// anything) and sorted by path, and the covered-code hash of those `check` covers.
+/// Each error says what could not be read and why.
 pub fn read_covered_code(check: &Check, repo_root: &Path) -> Result<CoveredCode, String> {
     let paths = list_folder(repo_root).map_err(|err| format!("could not list the folder's files: {err}"))?;
+    let gitlinks = list_gitlinks(repo_root).map_err(|err| format!("could not list the folder's submodules: {err}"))?;
     let mut entries = Vec::with_capacity(paths.len());
     for path in &paths {
-        entries.extend(read_entry(repo_root, path)?);
+        let pin = gitlinks.get(path.strip_suffix('/').unwrap_or(path)).map(String::as_str);
+        entries.extend(read_entry(repo_root, path, pin)?);
     }
+    // Stripping a nested repository's trailing '/' can move it in the order: "a/" sorts after "a.txt", "a" before.
+    entries.sort_by(|left, right| left.path.cmp(&right.path));
     let hash = covered_hash(&entries, check);
     Ok(CoveredCode { entries, hash })
 }

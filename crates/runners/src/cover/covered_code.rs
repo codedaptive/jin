@@ -6,7 +6,8 @@ use receipts::CoverEntry;
 /// and the covered-code hash over the entries the check covers (spec s8). A sealed run writes out `entries`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CoveredCode {
-    /// Every entry git sees, sorted by path; a tracked file deleted from the folder is not one.
+    /// Every entry git sees, sorted by path; a tracked file deleted from the folder is not one, but a declared
+    /// submodule whose folder is absent is, by its pin.
     pub entries: Vec<CoverEntry>,
     /// `receipts::code_hash` over the entries the check covers.
     pub hash: String,

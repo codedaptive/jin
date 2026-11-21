@@ -1,6 +1,7 @@
 //! `read_entry`: one listed path of a folder, read from disk.
 //!
-//! It reads real files and starts git for a submodule, so it has no unit tests; tests/run_check proves it.
+//! It reads real files and starts git for a directory (a submodule, a nested repository or neither), so it has no
+//! unit tests; tests/run_check proves it.
 
 use std::io::ErrorKind;
 use std::os::unix::fs::PermissionsExt;
@@ -8,17 +9,36 @@ use std::path::Path;
 
 use receipts::{CoverEntry, EntryContent};
 
+use super::nested_repository::nested_repository;
+use super::own_top::own_top;
 use super::submodule_content::submodule_content;
 
-/// The entry at `path` under `repo_root`, as it stands on disk now: a link by its target, a directory (a
-/// submodule's checkout) by its commit and uncommitted changes, a file by its executable bit and bytes. A path
-/// that is not on disk is `None`: a tracked file deleted from the folder is not code.
-pub(crate) fn read_entry(repo_root: &Path, path: &str) -> Result<Option<CoverEntry>, String> {
+/// The entry at `path` under `repo_root` (its path without the trailing `/` git lists a nested repository with),
+/// as it stands on disk now: a link by its target, a file by its executable bit and bytes. A directory that is the
+/// top of its own repository (`own_top`) is read by its commit and uncommitted changes: a declared one (with a `pin`,
+/// the commit its gitlink holds in the index) as a submodule's checkout, an error when it has no commit; any other
+/// (an untracked nested repository, or a tracked file replaced by one) by `nested_repository`, with an empty commit
+/// when it has none. A declared directory that is not its own top is a submodule not checked out (or a plain folder
+/// that replaced a gitlink); git run there would answer for the enclosing repository, whose commit and changes would
+/// then key this folder. When it is empty it keys by its pin with no changes, as receipts' reader of a commit's tree
+/// keys a gitlink, so a repository with optional submodules still runs its checks. When it holds anything (files, an
+/// empty `.git`) it is an error naming the fix (a broken gitfile fails earlier, in `own_top`, with git's own
+/// message): its files are content a run can read and git lists
+/// none of them, so keying by the pin would answer for code the hash did not see ("could not finish" is never a
+/// pass). Any other directory that is not its own top (a plain folder that replaced a tracked file) is `None`: git
+/// lists its files one by one, and they key as files. A path that is not on disk is `None` (a tracked file deleted
+/// from the folder is not code), except a declared one: a submodule whose folder is absent is not checked out, and
+/// keys by its pin with no changes like an empty folder.
+pub(crate) fn read_entry(repo_root: &Path, path: &str, pin: Option<&str>) -> Result<Option<CoverEntry>, String> {
+    let path = path.strip_suffix('/').unwrap_or(path);
     let full = repo_root.join(path);
     let cannot = |err: &dyn std::fmt::Display| format!("could not read {path}: {err}");
     let meta = match std::fs::symlink_metadata(&full) {
         Ok(meta) => meta,
-        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(err) if err.kind() == ErrorKind::NotFound => {
+            let pinned = |pin: &str| EntryContent::Submodule { commit: pin.to_owned(), uncommitted: Vec::new() };
+            return Ok(pin.map(|pin| CoverEntry { path: path.to_owned(), content: pinned(pin) }));
+        }
         Err(err) => return Err(cannot(&err)),
     };
     let content = if meta.file_type().is_symlink() {
@@ -26,11 +46,30 @@ pub(crate) fn read_entry(repo_root: &Path, path: &str) -> Result<Option<CoverEnt
         let target = target.to_str().ok_or_else(|| cannot(&"its link target is not UTF-8"))?.to_owned();
         EntryContent::Link { target }
     } else if meta.is_dir() {
-        let (commit, uncommitted) = submodule_content(&full).map_err(|err| cannot(&err))?;
+        let read = match (pin, own_top(&full).map_err(|err| cannot(&err))?) {
+            (Some(_), true) => submodule_content(&full),
+            (Some(pin), false) => not_checked_out(&full, path, pin),
+            (None, true) => nested_repository(&full),
+            (None, false) => return Ok(None),
+        };
+        let (commit, uncommitted) = read.map_err(|err| cannot(&err))?;
         EntryContent::Submodule { commit, uncommitted }
     } else {
         let bytes = std::fs::read(&full).map_err(|err| cannot(&err))?;
         EntryContent::File { executable: meta.permissions().mode() & 0o111 != 0, bytes }
     };
     Ok(Some(CoverEntry { path: path.to_owned(), content }))
+}
+
+/// A declared submodule's folder that is not a checkout: its pin with no changes when the folder is empty, else an
+/// error naming the fix.
+fn not_checked_out(dir: &Path, path: &str, pin: &str) -> Result<(String, Vec<u8>), String> {
+    let first = std::fs::read_dir(dir).and_then(|mut entries| entries.next().transpose());
+    match first.map_err(|err| err.to_string())? {
+        None => Ok((pin.to_owned(), Vec::new())),
+        Some(_) => Err(format!(
+            "the submodule's folder holds files but is not a checkout: run `git submodule update --init {path}`, or \
+             empty the folder"
+        )),
+    }
 }

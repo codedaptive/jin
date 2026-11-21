@@ -8,13 +8,27 @@ mod git_stdout;
 mod in_cover;
 #[cfg(unix)]
 mod list_folder;
+#[cfg(unix)]
+mod list_gitlinks;
+#[cfg(unix)]
+mod nested_repository;
+#[cfg(unix)]
+mod own_top;
+mod parse_gitlinks;
 mod parse_listing;
 #[cfg(unix)]
 mod read_covered_code;
 #[cfg(unix)]
 mod read_entry;
 #[cfg(unix)]
+mod read_untracked;
+#[cfg(unix)]
+mod repository_changes;
+mod same_folder;
+#[cfg(unix)]
 mod submodule_content;
+mod uncommitted_bytes;
+mod untracked_path;
 
 #[cfg(test)]
 mod cover_check;
@@ -23,7 +37,13 @@ mod covered_hash_tests;
 #[cfg(test)]
 mod in_cover_tests;
 #[cfg(test)]
+mod parse_gitlinks_tests;
+#[cfg(test)]
 mod parse_listing_tests;
+#[cfg(test)]
+mod same_folder_tests;
+#[cfg(test)]
+mod uncommitted_bytes_tests;
 
 pub use covered_code::CoveredCode;
 #[cfg(unix)]
