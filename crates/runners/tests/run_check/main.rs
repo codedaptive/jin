@@ -10,3 +10,4 @@ mod results_aside;
 mod submodule_key;
 mod package_cover;
 mod sealed_submodule;
+mod tool_versions;

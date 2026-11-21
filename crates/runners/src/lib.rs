@@ -14,6 +14,6 @@ pub mod text;
 
 pub use cover::CoveredCode;
 pub use entry::{TestEntry, TestOutcome};
-pub use run::{CheckRun, RunOptions, Watch};
+pub use run::{tool_versions, CheckRun, RunOptions, Watch};
 #[cfg(unix)]
 pub use run::run_check;
