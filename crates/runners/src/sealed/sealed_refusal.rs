@@ -2,9 +2,11 @@
 
 use receipts::{CoverEntry, EntryContent};
 
-/// The reason a sealed run cannot be made from `entries` (spec s8), taken from the first submodule in path order:
-/// one with changes not yet committed must be saved first; a clean one cannot be copied yet, as the copy writes out
-/// files and links only. `None` when there is no submodule.
+/// The reason a sealed run cannot be made from `entries` (spec s8), taken from the first submodule entry in path
+/// order (a declared submodule, checked out or not, or an untracked nested repository, all `EntryContent::Submodule`):
+/// one with changes not yet committed must be saved first; a clean one (an uninitialised declared submodule has its
+/// pinned commit and no changes) cannot be copied yet, as the copy writes out files and links only. `None` when there
+/// is no such entry.
 pub(crate) fn sealed_refusal(entries: &[CoverEntry]) -> Option<String> {
     entries
         .iter()
