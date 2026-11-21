@@ -1,4 +1,4 @@
-//! checks: reads the check file a repository declares.
+//! checks: reads the check file a repository declares, and works out what a package cover stands for.
 
 mod as_bool;
 mod as_env;
@@ -11,10 +11,18 @@ mod check_file;
 mod checked;
 mod cover;
 mod definition;
+mod entry_kind;
+mod find_package;
+mod folder_entry;
 mod is_never_covered;
 mod kind;
 mod kind_word;
 mod line_col;
+mod manifest_folders;
+mod manifest_path;
+mod package_cover;
+mod parent_folder;
+mod path_dependencies;
 mod problem;
 mod problem_display;
 mod read_check;
@@ -24,8 +32,10 @@ mod read_field;
 mod read_file;
 mod read_id;
 mod read_kind;
+mod read_manifest;
 mod read_run;
 mod read_starts;
+mod repo_reader;
 mod resolve_path;
 mod runner_from_run;
 mod split_command;
@@ -48,11 +58,23 @@ mod as_strings_tests;
 #[cfg(test)]
 mod definition_tests;
 #[cfg(test)]
+mod find_package_tests;
+#[cfg(test)]
 mod is_never_covered_tests;
 #[cfg(test)]
 mod kind_word_tests;
 #[cfg(test)]
 mod line_col_tests;
+#[cfg(test)]
+mod manifest_folders_tests;
+#[cfg(test)]
+mod manifest_path_tests;
+#[cfg(test)]
+mod package_cover_tests;
+#[cfg(test)]
+mod parent_folder_tests;
+#[cfg(test)]
+mod path_dependencies_tests;
 #[cfg(test)]
 mod problem_display_tests;
 #[cfg(test)]
@@ -70,6 +92,8 @@ mod read_id_tests;
 #[cfg(test)]
 mod read_kind_tests;
 #[cfg(test)]
+mod read_manifest_tests;
+#[cfg(test)]
 mod read_run_tests;
 #[cfg(test)]
 mod read_starts_tests;
@@ -80,6 +104,8 @@ mod runner_from_run_tests;
 #[cfg(test)]
 mod split_command_tests;
 #[cfg(test)]
+mod test_reader;
+#[cfg(test)]
 mod to_problem_tests;
 #[cfg(test)]
 mod unknown_keys_tests;
@@ -89,9 +115,13 @@ pub use check_file::CheckFile;
 pub use checked::Checked;
 pub use cover::Cover;
 pub use definition::definition;
+pub use entry_kind::EntryKind;
+pub use folder_entry::FolderEntry;
 pub use is_never_covered::is_never_covered;
 pub use kind::Kind;
 pub use kind_word::kind_word;
+pub use package_cover::package_cover;
 pub use problem::Problem;
 pub use read_checks::read_checks;
+pub use repo_reader::RepoReader;
 pub use runner_from_run::runner_from_run;
