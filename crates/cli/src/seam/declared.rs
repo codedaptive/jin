@@ -1,0 +1,12 @@
+//! Declared: what a repository declares, read through git and the checks crate, before tn answers anything.
+use std::path::PathBuf;
+
+/// The repository's declared checks.
+#[derive(Debug)]
+pub(crate) struct Declared {
+    /// The repository's top folder, as git names it.
+    pub top: PathBuf,
+    /// The checks crate's reading of every tracked tensile.toml. Its problems, the not-UTF-8-path problems among
+    /// them, are sorted by file, line and column.
+    pub checked: checks::Checked,
+}

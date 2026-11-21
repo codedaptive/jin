@@ -1,0 +1,49 @@
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
+
+use receipts::{CheckPart, CodePart, CoverEntry, CoverRules, EntryContent, LogPart, Outcome, Receipt, RunScope, TestsPart, TimePart};
+
+fn collect(repo: &Path, dir: &Path, entries: &mut Vec<CoverEntry>) {
+    for item in fs::read_dir(dir).unwrap() {
+        let path = item.unwrap().path();
+        let relative = path.strip_prefix(repo).unwrap();
+        if relative == Path::new(".git") || relative == Path::new(".tensile") || relative == Path::new("validation/tensile") {
+            continue;
+        }
+        if path.is_dir() {
+            collect(repo, &path, entries);
+        } else {
+            entries.push(CoverEntry {
+                path: relative.to_str().unwrap().to_string(),
+                content: EntryContent::File { executable: false, bytes: fs::read(&path).unwrap() },
+            });
+        }
+    }
+}
+
+pub(super) fn publish_receipt(repo: &Path, check_text: &str, verdict: receipts::Verdict, missing: &[&str]) -> String {
+    let check = checks::read_checks(&[checks::CheckFile { path: "tensile.toml".into(), text: check_text.into() }], &|_| true).checks.remove(0);
+    let definition_hash = receipts::check_definition_hash(&check);
+    let mut entries = Vec::new();
+    collect(repo, repo, &mut entries);
+    let rules = CoverRules::default();
+    let hash = receipts::code_hash(&entries, &rules);
+    let names = vec!["t_alpha".to_string()];
+    let receipt = Receipt {
+        id: String::new(),
+        check: CheckPart { id: check.id, kind: "command".into(), level: None, definition: Default::default(), definition_hash },
+        code: CodePart { before: hash.clone(), after: hash, cover: "whole".into(), paths: vec![], files: receipts::file_digests(&entries, &rules), commit: None, clean: None, sealed: false },
+        platform: receipts::current_platform(),
+        tools: BTreeMap::new(),
+        machine: "zit".into(),
+        outcome: Outcome { verdict, reason: String::new(), exit_code: Some(0) },
+        tests: TestsPart { passed: 1, failed: 0, skipped: 0, failures: vec![], list: receipts::test_list_hash(&names), earlier_list: None, missing: missing.iter().map(|s| (*s).to_string()).collect() },
+        selection: "all".into(),
+        time: TimePart { started_ms: receipts::now_ms(), wall_seconds: 1.0, cpu_seconds: 1.0, build_seconds: None, load: None },
+        log: LogPart { chars: 3, hash: "00".into() },
+    };
+    let sealed = receipts::seal_receipt(receipt);
+    receipts::open_store(repo).unwrap().publish(&sealed, &names, RunScope::Whole, b"log", &Default::default()).unwrap();
+    sealed.receipt.id
+}

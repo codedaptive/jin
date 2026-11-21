@@ -1,0 +1,56 @@
+//! help_text: what `tn help` prints.
+
+/// The verbs of this build and their options, what this build cannot answer yet, the exit codes (spec s9), the
+/// tokens-saved paragraph (s16), and a next step as the last line.
+pub fn help_text() -> &'static str {
+    "tn: Tensile runs the checks a repository declares and keeps one receipt per run.
+
+usage:
+  tn run [<check or path>...] [--json] [--failed] [--fresh] [--sealed] [--live] [--level <label>]
+  tn run [--json] -- <command>...
+  tn status [<check or path>...] [--json] [--level <label>]
+  tn proven <commit> [--json] [--sealed]
+  tn checks [--json]
+  tn help
+  tn --version
+
+verbs:
+  run     each selected check proven, failed or not: answered from a receipt where one holds, run where none does
+  status  what is proven on the code as it stands, and what changed for the rest; starts nothing
+  proven  whether a commit is proven, check by check, from the commit's own receipts; starts nothing
+  checks  reads and checks every tensile.toml: each check and what it covers
+
+this build:
+  tn checks and tn status answer; tn proven answers for a commit that is HEAD in a clean folder. tn run, and
+  tn proven at any other commit, answer exit 3 \"not built\" and name the API they wait on: runners has no
+  run of a check yet, and receipts no read of a commit's tree. show, reproduce, init, clean, install and uninstall are not in
+  this build: each answers exit 2, \"tn <verb> is not in this build\".
+
+options:
+  --json           one JSON object with the same facts, plus exit and next
+  --failed         run only the tests that failed last time
+  --fresh          run even where a receipt would answer
+  --sealed         run in a clean checkout of exactly the code that was hashed (proven: count only sealed runs)
+  --live           also pass the run's output through, for a person watching
+  --level <label>  select the checks of one level
+  -- <command>     run one command as a check, with no check file
+
+exit codes (the first that applies):
+  2  usage error, a problem in a check file, no check matches, not a git repository, a commit that does not resolve
+  1  at least one check failed
+  5  a run hung or broke
+  3  a check's runner or tool is not available, or this build of tn cannot finish the verb
+  4  a check ran no test
+  6  a check is unproven, or a --failed run passed, which does not prove the check
+  0  every selected check is proven
+
+tokens saved:
+  When at least one run was made or a receipt answered, the text output of tn run opens with an estimate of the
+  tokens saved against the raw output of those runs, at characters / 4. It is an upper bound: the saving against
+  reading that output whole. savings_line = false in ~/.config/tensile/config.toml turns the line and its ask
+  off; saved in --json stays. A tn run call appends one line to ~/.local/state/tensile/savings.jsonl when at
+  least one run was made or a receipt answered, and the exit is not 2.
+
+next: tn checks
+"
+}

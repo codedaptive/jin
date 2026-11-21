@@ -1,0 +1,98 @@
+//! run_main with no HOME, so nothing is read or written on disk; the HOME cases are the zone integration tests.
+use crate::args::{ProvenArgs, RunArgs, StatusArgs};
+use crate::report::{CheckReport, Verdict};
+use crate::run_main;
+use crate::savings::RunCount;
+use crate::seam::{Proving, RunOutcome, SeamError, Unwired};
+use std::path::Path;
+
+/// A seam whose run answers one proven check from a receipt of 4,000 characters; the other verbs are not asked.
+struct OneAnswered;
+
+impl Proving for OneAnswered {
+    fn checks(&self, _: &Path) -> Result<Vec<CheckReport>, SeamError> {
+        unreachable!()
+    }
+    fn status(&self, _: &Path, _: &StatusArgs) -> Result<Vec<CheckReport>, SeamError> {
+        unreachable!()
+    }
+    fn proven(&self, _: &Path, _: &ProvenArgs) -> Result<Vec<CheckReport>, SeamError> {
+        unreachable!()
+    }
+    fn run(&self, _: &Path, _: &RunArgs) -> Result<RunOutcome, SeamError> {
+        Ok(RunOutcome {
+            reports: vec![CheckReport {
+                id: "unit".into(),
+                kind: "test".into(),
+                verdict: Verdict::Proven,
+                answered: true,
+                ..Default::default()
+            }],
+            counts: vec![RunCount { check: "unit".into(), chars: 4_000, seconds: 5, ran: false }],
+        })
+    }
+}
+
+fn call(world: &dyn Proving, args: &[&str]) -> (u8, String, String) {
+    let args: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = run_main(&args, world, Path::new("/repo"), None, 0, &mut out, &mut err);
+    (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
+}
+
+#[test]
+fn a_usage_error_prints_what_and_the_fix_as_next() {
+    let (code, out, err) = call(&Unwired, &["frobnicate"]);
+    assert_eq!(code, 2);
+    assert_eq!(out, "tn: unknown verb frobnicate\nnext: tn help\n");
+    assert_eq!(err, "");
+}
+
+#[test]
+fn a_usage_error_under_json_is_one_object() {
+    let (code, out, _) = call(&Unwired, &["run", "--json", "--reach", "main"]);
+    assert_eq!(code, 2);
+    assert_eq!(
+        out,
+        "{\"error\":\"usage\",\"what\":\"--reach is not in this build of tn\",\"fix\":\"run without --reach\",\
+         \"exit\":2,\"next\":\"run without --reach\"}\n"
+    );
+}
+
+#[test]
+fn a_text_run_puts_the_line_first_and_the_answer_after_it() {
+    let (code, out, err) = call(&OneAnswered, &["run"]);
+    assert_eq!(code, 0);
+    assert_eq!(err, "");
+    let (first, rest) = out.split_once('\n').unwrap();
+    assert!(first.starts_with("[tensile] tokens saved ≈ "));
+    assert!(first.contains("vs the raw output of 1 run(s) ≈ 1,000 tok (estimate)."));
+    assert!(rest.starts_with("unit  test  proven"));
+    assert!(rest.ends_with("next: nothing to do: every selected check is proven\n"));
+}
+
+#[test]
+fn a_json_run_has_no_line_and_carries_saved() {
+    let (code, out, _) = call(&OneAnswered, &["run", "--json"]);
+    assert_eq!(code, 0);
+    assert!(out.starts_with("{\"verb\":\"run\","));
+    assert!(out.contains(",\"saved\":{\"counted\":[{\"check\":\"unit\",\"chars\":4000,\"ran\":false}]"));
+    assert!(!out.contains("[tensile]"));
+    assert_eq!(out.lines().count(), 1);
+}
+
+#[test]
+fn an_unwired_verb_exits_3_with_a_next_step_and_no_line() {
+    let (code, out, err) = call(&Unwired, &["status"]);
+    assert_eq!(code, 3);
+    assert!(out.ends_with("\nnext: tn status needs the receipts crate's API; this build cannot run it\n"));
+    assert!(!out.contains("[tensile]"));
+    assert_eq!(err, "");
+}
+
+#[test]
+fn version_prints_one_line_and_exits_0() {
+    let (code, out, _) = call(&Unwired, &["--version"]);
+    assert_eq!(code, 0);
+    assert_eq!(out, format!("tn {}\n", env!("CARGO_PKG_VERSION")));
+}

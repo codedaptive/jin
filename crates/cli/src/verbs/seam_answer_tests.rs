@@ -1,0 +1,108 @@
+use super::seam_answer;
+use crate::report::Problem;
+use crate::seam::SeamError;
+
+fn not_built() -> SeamError {
+    SeamError::NotBuilt { lane: "receipts", api: "read proof at a commit" }
+}
+
+#[test]
+fn not_built_text_is_could_not_finish_with_a_next_step() {
+    let a = seam_answer(&not_built(), "proven", false);
+    assert_eq!(a.code, 3);
+    assert_eq!(
+        a.stdout,
+        "tn: proven cannot finish: this build of tn has no receipts API to read proof at a commit\n\
+         next: tn proven needs the receipts crate's API; this build cannot run it\n"
+    );
+    assert_eq!(a.savings, None);
+}
+
+#[test]
+fn not_built_json_names_the_lane_and_api() {
+    let a = seam_answer(&not_built(), "proven", true);
+    assert_eq!(a.code, 3);
+    assert_eq!(
+        a.stdout,
+        "{\"verb\":\"proven\",\"error\":\"not built\",\"lane\":\"receipts\",\"api\":\"read proof at a commit\",\
+         \"exit\":3,\"next\":\"tn proven needs the receipts crate's API; this build cannot run it\"}\n"
+    );
+}
+
+#[test]
+fn not_a_git_repository_is_a_usage_exit() {
+    let a = seam_answer(&SeamError::NotGitRepo, "status", false);
+    assert_eq!(a.code, 2);
+    assert_eq!(a.stdout, "tn: not a git repository\nnext: run tn inside a git repository\n");
+}
+
+#[test]
+fn an_unresolved_commit_names_it() {
+    let a = seam_answer(&SeamError::CommitUnresolved("abc123".into()), "proven", false);
+    assert_eq!(a.code, 2);
+    assert_eq!(a.stdout, "tn: commit abc123 does not resolve\nnext: name a commit that resolves: git log\n");
+}
+
+#[test]
+fn no_check_file_json_carries_exit_and_next() {
+    let a = seam_answer(&SeamError::NoCheckFile, "run", true);
+    assert_eq!(a.code, 2);
+    assert_eq!(
+        a.stdout,
+        "{\"verb\":\"run\",\"error\":\"no tensile.toml here\",\"exit\":2,\
+         \"next\":\"add a tensile.toml, or run one command: tn run -- <command>\"}\n"
+    );
+}
+
+#[test]
+fn problems_are_answered_as_a_report_of_them() {
+    let p = Problem {
+        file: "tensile.toml".into(),
+        line: 4,
+        col: 1,
+        what: "unknown key cmd".into(),
+        fix: "use command".into(),
+    };
+    let a = seam_answer(&SeamError::Problems(vec![p]), "checks", false);
+    assert_eq!(a.code, 2);
+    assert_eq!(a.stdout, "tensile.toml:4:1  unknown key cmd  use command\nnext: use command\n");
+}
+
+#[test]
+fn a_missing_program_is_could_not_finish_naming_what_to_install() {
+    let a = seam_answer(&SeamError::NotAvailable { tool: "git".into() }, "checks", false);
+    assert_eq!(a.code, 3);
+    assert_eq!(a.stdout, "tn: checks cannot finish: git is not installed\nnext: install git\n");
+}
+
+#[test]
+fn a_missing_program_json_names_the_tool() {
+    let a = seam_answer(&SeamError::NotAvailable { tool: "git".into() }, "checks", true);
+    assert_eq!(a.code, 3);
+    assert_eq!(
+        a.stdout,
+        "{\"verb\":\"checks\",\"error\":\"not available\",\"tool\":\"git\",\"exit\":3,\"next\":\"install git\"}\n"
+    );
+}
+
+#[test]
+fn a_broken_run_is_five_and_says_run_again() {
+    let a = seam_answer(&SeamError::Broke("git ls-files exited 128: fatal: bad index".into()), "checks", false);
+    assert_eq!(a.code, 5);
+    assert_eq!(
+        a.stdout,
+        "tn: checks cannot finish: git ls-files exited 128: fatal: bad index\n\
+         next: the run broke: git ls-files exited 128: fatal: bad index; run again\n"
+    );
+}
+
+#[test]
+fn a_broken_run_json_carries_the_reason() {
+    let a = seam_answer(&SeamError::Broke("git: timed out".into()), "status", true);
+    assert_eq!(a.code, 5);
+    assert_eq!(
+        a.stdout,
+        "{\"verb\":\"status\",\"error\":\"broken\",\"reason\":\"git: timed out\",\"exit\":5,\
+         \"next\":\"the run broke: git: timed out; run again\"}\n"
+    );
+}

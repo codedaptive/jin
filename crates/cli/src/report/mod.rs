@@ -1,0 +1,49 @@
+//! report: the facts of one answer, and their plain and JSON forms.
+mod check_detail;
+mod check_json;
+mod check_lines;
+mod check_report;
+mod failing_test;
+mod problem;
+mod problem_line;
+mod render_json;
+mod render_plain;
+#[allow(clippy::module_inception)]
+mod report;
+mod summary_line;
+mod test_counts;
+mod verdict;
+mod verdict_word;
+
+pub use check_json::check_json;
+pub use check_lines::check_lines;
+pub use check_report::CheckReport;
+pub use failing_test::FailingTest;
+pub use problem::Problem;
+pub use problem_line::problem_line;
+pub use render_json::render_json;
+pub use render_plain::render_plain;
+pub use report::Report;
+pub use summary_line::summary_line;
+pub use test_counts::TestCounts;
+pub use verdict::Verdict;
+pub use verdict_word::verdict_word;
+
+#[cfg(test)]
+mod check_detail_tests;
+#[cfg(test)]
+mod check_json_tests;
+#[cfg(test)]
+mod check_lines_tests;
+#[cfg(test)]
+mod problem_line_tests;
+#[cfg(test)]
+mod render_json_tests;
+#[cfg(test)]
+mod render_plain_tests;
+#[cfg(test)]
+mod summary_line_tests;
+#[cfg(test)]
+mod verdict_tests;
+#[cfg(test)]
+mod verdict_word_tests;

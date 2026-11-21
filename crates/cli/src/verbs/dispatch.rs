@@ -1,0 +1,17 @@
+//! dispatch: one parsed command to its verb's answer.
+use super::{help_text, verb_checks, verb_proven, verb_run, verb_status, Answer};
+use crate::args::Command;
+use crate::seam::Proving;
+use std::path::Path;
+
+/// The answer for `cmd`, asking `world` about the repository holding `folder`.
+pub fn dispatch(cmd: &Command, world: &dyn Proving, folder: &Path) -> Answer {
+    match cmd {
+        Command::Run(args) => verb_run(args, world, folder),
+        Command::Status(args) => verb_status(args, world, folder),
+        Command::Proven(args) => verb_proven(args, world, folder),
+        Command::Checks(args) => verb_checks(args, world, folder),
+        Command::Help => Answer { stdout: help_text().to_string(), ..Answer::default() },
+        Command::Version => Answer { stdout: format!("tn {}\n", env!("CARGO_PKG_VERSION")), ..Answer::default() },
+    }
+}

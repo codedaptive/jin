@@ -1,0 +1,44 @@
+//! CheckReport: the facts of one check's answer, one set for plain text and JSON.
+use super::{FailingTest, TestCounts, Verdict};
+
+/// One check's answer. The JSON form writes these fields in this order, under these names.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct CheckReport {
+    /// The check's id.
+    pub id: String,
+    /// The check's kind.
+    pub kind: String,
+    /// The check's level, when it has one.
+    pub level: Option<String>,
+    pub verdict: Verdict,
+    /// The test counts, when the run reported them.
+    pub tests: Option<TestCounts>,
+    /// The id (16 hex) of the receipt that answered or was written.
+    pub receipt: Option<String>,
+    /// The repo-relative path of the receipt this run wrote.
+    pub receipt_file: Option<String>,
+    /// Answered from a receipt: nothing ran.
+    pub answered: bool,
+    /// The run's wall seconds, when it ran.
+    pub ran_seconds: Option<u64>,
+    /// The failing tests the run named.
+    pub failures: Vec<FailingTest>,
+    /// The tests that ran in the check's earlier run and did not run in this one, by name (spec s9): a fact, never a
+    /// change to the verdict or the exit code.
+    pub gone: Vec<String>,
+    /// Why: the broken or hung reason, the not-available text, or the unproven reason.
+    pub reason: Option<String>,
+    /// The tool to install, when a missing tool stopped the check.
+    pub missing_tool: Option<String>,
+    /// The covered files changed since the receipt (status).
+    pub changed: Vec<String>,
+    /// The old receipt's verdict (status, unproven).
+    pub receipt_verdict: Option<Verdict>,
+    /// The platform the receipt was made on, when known.
+    pub platform: Option<String>,
+    /// The paths the check covers, repository-relative: as the receipt records them when one answered, else as the
+    /// check declares them.
+    pub covers: Vec<String>,
+    /// Run with no check file: the receipt is kept in the store only.
+    pub local: bool,
+}

@@ -1,0 +1,41 @@
+//! Wired: the seam of this build. It answers `checks` from the tracked check files and the files refused as receipts
+//! under validation/tensile/, `status` from the receipts the store knows of, and `proven` at a clean HEAD from the
+//! receipts on disk; `run` waits on the runners lane and answers as `Unwired` does.
+use super::checks_answer::checks_answer;
+use super::declared_checks::declared_checks;
+use super::wired_proven::wired_proven;
+use super::wired_status::wired_status;
+use super::{Proving, RunOutcome, SeamError, Unwired};
+use crate::args::{ProvenArgs, RunArgs, StatusArgs};
+use crate::proof::problem_from_refused;
+use crate::report::CheckReport;
+use std::path::Path;
+
+/// The seam `tn` runs with.
+pub struct Wired;
+
+impl Proving for Wired {
+    /// Every check in the tensile.toml files git tracks anywhere in the repository holding `folder`; an untracked
+    /// check file is not read. A file a check names counts as in the repository when git tracks it or lists it as
+    /// untracked and not ignored. Each .json file in a check's folder under validation/tensile/ that is not a
+    /// receipt is a problem naming that file (spec s7); the directory is only read, and no store is opened.
+    fn checks(&self, folder: &Path) -> Result<Vec<CheckReport>, SeamError> {
+        let mut d = declared_checks(folder)?;
+        let refused = receipts::read_directory(&d.top).refused;
+        d.checked.problems.extend(refused.iter().map(|e| problem_from_refused(&d.top, e)));
+        d.checked.problems.sort_by(|a, b| (&a.file, a.line, a.col).cmp(&(&b.file, b.line, b.col)));
+        checks_answer(&d.checked, &|p| procio::which(p).is_some())
+    }
+
+    fn status(&self, folder: &Path, args: &StatusArgs) -> Result<Vec<CheckReport>, SeamError> {
+        wired_status(folder, args)
+    }
+
+    fn proven(&self, folder: &Path, args: &ProvenArgs) -> Result<Vec<CheckReport>, SeamError> {
+        wired_proven(folder, args)
+    }
+
+    fn run(&self, folder: &Path, args: &RunArgs) -> Result<RunOutcome, SeamError> {
+        Unwired.run(folder, args)
+    }
+}
