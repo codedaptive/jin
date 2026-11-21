@@ -1,0 +1,25 @@
+//! `RUNNER`: the vitest runner's place in the seam (spec s10).
+//!
+//! No sibling unit tests: it holds no logic. Each function it names has its own tests (`vitest_read`: those of the
+//! functions it joins), and `tests/run_check/vitest.rs` reads it through the registry.
+
+use super::failed_command::failed_command;
+use super::pinning_files::pinning_files;
+use super::vitest_read::vitest_read;
+use super::vitest_version_probe::vitest_version_probe;
+use super::vitest_versions::vitest_versions;
+use crate::runner::Runner;
+
+/// A vitest check: its output is read, it needs `node`, and it records node's and vitest's versions. vitest is a
+/// node program that usually runs from `node_modules` through npx, pnpm or yarn, so vitest itself is not looked up
+/// on PATH; the program the run starts is.
+pub(crate) const RUNNER: Runner = Runner {
+    name: "vitest",
+    pinning_files: pinning_files(),
+    tools: &["node"],
+    versions: Some(vitest_versions),
+    version_probe: Some(vitest_version_probe),
+    read_run: Some(vitest_read),
+    results_file: false,
+    named_command: Some(failed_command),
+};

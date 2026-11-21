@@ -1,0 +1,9 @@
+       [33m[2m✓[22m[39m outside git, the index root is its own worktree root [33m 368[2mms[22m[39m
+(node:1694) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m [30m[45m ui [49m[39m __tests__/ui-package.test.ts [2m([22m[2m18 tests[22m[2m)[22m[33m 334[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m215 passed[39m[22m[2m | [22m[33m10 skipped[39m[90m (225)[39m
+[2m      Tests [22m [1m[32m2494 passed[39m[22m[2m | [22m[33m221 skipped[39m[90m (2715)[39m
+[2m   Start at [22m 16:05:28
+[2m   Duration [22m 61.52s[2m (transform 112.73s, setup 15.25s, import 300.02s, tests 153.21s, environment 1.26s)[22m

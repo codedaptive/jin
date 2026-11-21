@@ -1,0 +1,25 @@
+
+ RUN  v4.1.12 /tmp/app
+
+ ❯ src/broken.test.ts (0 test)
+ ❯ |engine| src/parse.test.ts (0 test)
+ ✓ src/sum.test.ts (2 tests) 3ms
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/broken.test.ts [ src/broken.test.ts ]
+Error: Failed to load url ./missing (resolved id: ./missing) in /tmp/app/src/broken.test.ts. Does the file exist?
+ ❯ loadAndTransform node_modules/vite/dist/node/chunks/config.js:26062:33
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  |engine| src/parse.test.ts [ src/parse.test.ts ]
+SyntaxError: Unexpected token '}'
+ ❯ src/parse.test.ts:4:1
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+ Test Files  2 failed | 1 passed (3)
+      Tests  2 passed (2)
+   Start at  10:04:40
+   Duration  380ms (transform 35ms, setup 0ms, import 52ms, tests 3ms, environment 0ms)

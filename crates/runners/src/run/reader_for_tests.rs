@@ -21,7 +21,7 @@ fn a_junit_test_check_is_read_from_its_results() {
 
 #[test]
 fn a_test_check_with_another_runner_names_that_runner() {
-    assert_eq!(reader_for(&check(Kind::Test, Some("swift"), &["swift", "test"])), Err("swift".to_string()));
+    assert_eq!(reader_for(&check(Kind::Test, Some("tap"), &["tap", "test"])), Err("tap".to_string()));
 }
 
 #[test]

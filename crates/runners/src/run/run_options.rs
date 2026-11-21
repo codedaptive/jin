@@ -3,7 +3,8 @@
 /// The caller's choices for one run of a check.
 #[derive(Debug, Clone, Default)]
 pub struct RunOptions {
-    /// Narrows a cargo test check to these tests; other checks run whole.
+    /// Narrows a check to these tests when its runner has a named-set command (cargo's `failed_command`, swift's
+    /// `filter_command`); other checks run whole.
     pub names: Vec<String>,
     /// Run in a copy of every entry git sees, as read for the before hash, rather than the working folder (spec s8
     /// `--sealed`).

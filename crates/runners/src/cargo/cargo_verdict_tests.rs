@@ -81,8 +81,12 @@ fn the_nextest_guard_line_does_not_hide_a_run_that_ran_tests() {
 }
 
 #[test]
-fn a_build_that_failed_with_a_non_zero_exit_is_failed() {
-    assert_eq!(cargo_verdict(BUILD_FAILED, Some(101), &[]), outcome(Verdict::Failed, "", Some(101)));
+fn a_build_that_failed_with_a_non_zero_exit_is_failed_with_its_first_errors() {
+    let reason = "the build failed: error[E0308]: mismatched types --> src/lib.rs:2:5";
+    let with_failed_test = format!("{TEST_FAILED}{BUILD_FAILED}");
+    for (label, output) in [("build failed", BUILD_FAILED), ("a failed test and a build failed", with_failed_test.as_str())] {
+        assert_eq!(cargo_verdict(output, Some(101), &[]), outcome(Verdict::Failed, reason, Some(101)), "{label}");
+    }
 }
 
 #[test]

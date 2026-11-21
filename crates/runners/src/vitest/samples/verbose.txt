@@ -1,0 +1,36 @@
+
+ RUN  v4.1.12 /tmp/app
+
+ ✓ src/sum.test.ts > sum > adds 1 + 2 = 3 1ms
+ ✓ src/sum.test.ts > sum > adds 2 + 2 = 4 0ms
+ ✓ |engine| src/clock.test.ts:12:3 > clock > waits 5ms 7ms (retry x2)
+ × src/sum.test.ts > sum > subtracts 4ms
+   → expected 1 to be 2 // Object.is equality
+ ↓ src/sum.test.ts > sum > divides [flaky on CI]
+ □ src/sum.test.ts > sum > multiplies
+ ✓  TS  src/types.test-d.ts > types > infers 2ms 31 MB heap used
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/sum.test.ts > sum > subtracts
+AssertionError: expected 1 to be 2 // Object.is equality
+
+- Expected
++ Received
+
+- 2
++ 1
+
+ ❯ src/sum.test.ts:9:20
+      7|   it('subtracts', () => {
+      8|     const result = 3 - 2
+      9|     expect(result).toBe(2)
+       |                    ^
+     10|   })
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed | 2 passed (3)
+      Tests  1 failed | 4 passed | 1 skipped | 1 todo (7)
+   Start at  10:02:11
+   Duration  412ms (transform 40ms, setup 0ms, import 61ms, tests 9ms, environment 0ms)

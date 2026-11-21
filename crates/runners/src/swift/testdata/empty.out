@@ -1,0 +1,35 @@
+Building for debugging...
+[Constructing description]
+[Planning deferred tasks]
+[12 / 50] Lib
+[27 / 50]
+[28 / 51] Lib
+[30 / 55]
+[32 / 55] Lib
+[39 / 55] LibTests-product
+[40 / 55] Lib
+[42 / 55]
+[45 / 56] LibTests-product
+[51 / 77]
+[52 / 77]
+[54 / 77]
+[56 / 77]
+[57 / 77]
+[58 / 77]
+[59 / 77]
+[60 / 77]
+[61 / 77]
+[62 / 77]
+[66 / 77] LibTests-product
+[71 / 77] LibTests-product
+[73 / 77] LibTests-product
+[74 / 77]
+[75 / 77] LibTests-product
+Build complete! (26.83 sec)
+Test Suite 'All tests' started at 2026-11-21 14:24:07.706.
+Test Suite 'All tests' passed at 2026-11-21 14:24:07.710.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.004) seconds
+􀟈  Test run started.
+􀄵  Testing Library Version: 2501
+􀄵  Target Platform: arm64e-apple-macos14.0
+􁁛  Test run with 0 tests in 0 suites passed after 0.001 seconds.

@@ -1,0 +1,23 @@
+//! `RUNNER`: the go runner's place in the seam (spec s10).
+//!
+//! No sibling unit tests: it holds no logic. Each function it names has its own tests, and the zone test
+//! `tests/run_check/go.rs` reads it through the registry.
+
+use super::go_read::go_read;
+use super::go_version_probe::go_version_probe;
+use super::go_versions::go_versions;
+use super::named_command::named_command;
+use super::pinning_files::pinning_files;
+use crate::runner::Runner;
+
+/// A `go test` check: its output is read, plain or `-json`, it needs `go`, and it records go's version.
+pub(crate) const RUNNER: Runner = Runner {
+    name: "go",
+    pinning_files: pinning_files(),
+    tools: &["go"],
+    versions: Some(go_versions),
+    version_probe: Some(go_version_probe),
+    read_run: Some(go_read),
+    results_file: false,
+    named_command: Some(named_command),
+};
