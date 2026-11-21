@@ -1,8 +1,8 @@
 use super::verb_run;
-use crate::args::{ProvenArgs, RunArgs, StatusArgs};
+use crate::args::{ProvenArgs, RunArgs, ShowArgs, StatusArgs};
 use crate::report::{CheckReport, Verdict};
 use crate::savings::RunCount;
-use crate::seam::{Proving, RunOutcome, SeamError};
+use crate::seam::{Proving, RunOutcome, SeamError, Shown};
 use std::path::Path;
 use receipts::Verdict as R;
 
@@ -18,6 +18,9 @@ impl Proving for Fake {
     }
     fn proven(&self, _: &Path, _: &ProvenArgs) -> Result<Vec<CheckReport>, SeamError> {
         unreachable!()
+    }
+    fn show(&self, _: &Path, _: &ShowArgs) -> Result<Option<Shown>, SeamError> {
+        Ok(None)
     }
     fn run(&self, _: &Path, _: &RunArgs) -> Result<RunOutcome, SeamError> {
         self.0.clone()

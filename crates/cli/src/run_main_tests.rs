@@ -1,9 +1,9 @@
 //! run_main with no HOME, so nothing is read or written on disk; the HOME cases are the zone integration tests.
-use crate::args::{ProvenArgs, RunArgs, StatusArgs};
+use crate::args::{ProvenArgs, RunArgs, ShowArgs, StatusArgs};
 use crate::report::{CheckReport, Verdict};
 use crate::run_main;
 use crate::savings::RunCount;
-use crate::seam::{Proving, RunOutcome, SeamError};
+use crate::seam::{Proving, RunOutcome, SeamError, Shown};
 use std::path::Path;
 use receipts::Verdict as R;
 
@@ -19,6 +19,9 @@ impl Proving for OneAnswered {
     }
     fn proven(&self, _: &Path, _: &ProvenArgs) -> Result<Vec<CheckReport>, SeamError> {
         unreachable!()
+    }
+    fn show(&self, _: &Path, _: &ShowArgs) -> Result<Option<Shown>, SeamError> {
+        Ok(None)
     }
     fn run(&self, _: &Path, _: &RunArgs) -> Result<RunOutcome, SeamError> {
         Ok(RunOutcome {
@@ -45,6 +48,9 @@ impl Proving for NoGit {
         Err(SeamError::NotAvailable { tool: "git".into() })
     }
     fn proven(&self, _: &Path, _: &ProvenArgs) -> Result<Vec<CheckReport>, SeamError> {
+        Err(SeamError::NotAvailable { tool: "git".into() })
+    }
+    fn show(&self, _: &Path, _: &ShowArgs) -> Result<Option<Shown>, SeamError> {
         Err(SeamError::NotAvailable { tool: "git".into() })
     }
     fn run(&self, _: &Path, _: &RunArgs) -> Result<RunOutcome, SeamError> {

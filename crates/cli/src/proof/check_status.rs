@@ -61,16 +61,22 @@ fn store_only(base: CheckReport, receipt: &Receipt) -> CheckReport {
 
 /// The check's latest receipt does not answer: its code changed (the changed paths say which), or its verdict
 /// is one that never answers. The changed paths are named only when tn's reading of the cover (`cover_of`) hashes
-/// to the runners crate's hash: otherwise the list would be taken over other files than the key was.
+/// to the runners crate's hash: otherwise the list would be taken over other files than the key was. When
+/// `cover_of` cannot read the cover (a package it cannot resolve), the reason says so with its error.
 fn changed(base: CheckReport, receipt: &Receipt, check: &Check, covered: &CoveredCode) -> CheckReport {
-    let cover = cover_of(check, &covered.entries);
-    let rules = check_cover_rules(check);
     let named = CheckReport {
         receipt: Some(receipt.id.clone()),
         platform: Some(receipt.platform.clone()),
         receipt_verdict: Some(Verdict::Receipt(receipt.outcome.verdict)),
         ..base
     };
+    let cover = match cover_of(check, &covered.entries) {
+        Ok(cover) => cover,
+        Err(why) => {
+            return unproven(named, Some(format!("tn cannot name what changed since receipt {}: {why}", receipt.id)))
+        }
+    };
+    let rules = check_cover_rules(check);
     if code_hash(&cover, &rules) != covered.hash {
         let why = format!(
             "tn cannot name what changed since receipt {}: its reading of the cover and the runners crate's disagree",

@@ -1,7 +1,7 @@
-use crate::args::{ProvenArgs, RunArgs, StatusArgs};
+use crate::args::{ProvenArgs, RunArgs, ShowArgs, StatusArgs};
 use crate::report::{CheckReport, TestCounts, Verdict};
 use crate::savings::RunCount;
-use crate::seam::{Proving, RunOutcome, SeamError};
+use crate::seam::{Proving, RunOutcome, SeamError, Shown};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -23,6 +23,9 @@ impl Proving for FakeWorld {
         Err(SeamError::NotAvailable { tool: "git".into() })
     }
 
+    fn show(&self, _: &Path, _: &ShowArgs) -> Result<Option<Shown>, SeamError> {
+        Ok(None)
+    }
     fn run(&self, _: &Path, _: &RunArgs) -> Result<RunOutcome, SeamError> {
         Ok(RunOutcome {
             reports: vec![CheckReport {

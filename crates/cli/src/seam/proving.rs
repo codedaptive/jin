@@ -1,7 +1,7 @@
 //! Proving: the seam between the verbs and the lower crates. tn owns this trait: `Wired` answers every verb through
 //! the checks, receipts and runners crates.
-use super::{RunOutcome, SeamError};
-use crate::args::{ProvenArgs, RunArgs, StatusArgs};
+use super::{RunOutcome, SeamError, Shown};
+use crate::args::{ProvenArgs, RunArgs, ShowArgs, StatusArgs};
 use crate::report::CheckReport;
 use std::path::Path;
 
@@ -23,4 +23,9 @@ pub trait Proving {
     /// receipt per run. `Wired` runs each through the runners crate and keeps its receipt through the receipts
     /// crate's store and directory, one run at a time in the folder (REQ-RUNNERS, REQ-RECEIPTS).
     fn run(&self, folder: &Path, args: &RunArgs) -> Result<RunOutcome, SeamError>;
+
+    /// One receipt by its id `args.receipt`, from validation/tensile/ or the store, with its log only when asked;
+    /// `None` when no receipt has that id. It starts nothing. `Wired` answers it through the receipts crate's
+    /// directory and store (REQ-RECEIPTS).
+    fn show(&self, folder: &Path, args: &ShowArgs) -> Result<Option<Shown>, SeamError>;
 }

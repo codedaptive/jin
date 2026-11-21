@@ -40,7 +40,7 @@ pub(super) fn run_locked(store: &mut Store, key: &ReceiptKey, plan: RunPlan<'_>)
             Err(error) => return Err(format!("the run's log cannot be read: {error}")),
         };
         let inputs = RunInputs { scope, started_ms, sealed, earlier_list, log, ..run_inputs_for(top, check) };
-        Ok(receipt_from_run(check, &covered, &run, inputs))
+        receipt_from_run(check, &covered, &run, inputs)
     });
     (answer, unrun)
 }

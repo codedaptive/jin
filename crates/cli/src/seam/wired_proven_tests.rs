@@ -48,3 +48,19 @@ fn wired_proven_a_file_that_is_not_a_receipt_is_a_problem() {
     };
     assert_eq!(proven_at(&repo, "HEAD"), Err(SeamError::Problems(vec![problem])));
 }
+
+#[test]
+fn wired_proven_an_unresolvable_package_cover_is_a_check_file_problem() {
+    let repo = Scratch::repo();
+    repo.write("tensile.toml", "[[check]]\nid = \"app\"\nrun = \"cargo test\"\ncovers = \"package\"\npackage = \"gone\"\n");
+    repo.write("Cargo.toml", "[package]\nname = \"app\"\n");
+    commit_all(&repo);
+    let problem = Problem {
+        file: "tensile.toml".into(),
+        line: 1,
+        col: 1,
+        what: "cannot resolve a check's package cover: no Cargo.toml git sees has a package named `gone`".into(),
+        fix: "name the paths in covers, or add them with also".into(),
+    };
+    assert_eq!(proven_at(&repo, "HEAD"), Err(SeamError::Problems(vec![problem])));
+}

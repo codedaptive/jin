@@ -13,14 +13,20 @@ use crate::proof::cover_of;
 /// The receipt of `run` (spec s7), scrubbed with `inputs.scrub` and then sealed, in the `RunOutput` the store
 /// publishes. `check` holds the check's id, kind word, level, `definition_json` and `check_definition_hash`. `code`
 /// holds the run's hash before it (else `covered.hash`) and after it (else the hash before), the cover word
-/// (`whole`, `declared` or `package`), the declared paths of a `Cover::Paths` check (else none), and each covered
-/// file's digest (`receipts::file_digests` over `cover_of` with the check's cover rules). `tests` counts the
+/// (`whole`, `declared` or `package`), the declared paths of a `Cover::Paths` check (else none), and the digest of
+/// each file `cover_of` names (`receipts::file_digests` with the check's cover rules). `tests` counts the
 /// entries by outcome, lists each failing one with its place and message (`""` where the output gave none), names
 /// the list by `receipts::test_list_hash` of the scrubbed names, and carries the run's missing tests. `time` takes
 /// the wall and CPU seconds from the run's report (0 when there is none), and `log` the log's length in characters
 /// (of its bytes read as UTF-8, a bad sequence counting as one) and its SHA-256. The output's results are one object
 /// per entry: `name`, `outcome` (`passed`, `failed` or `skipped`), `place` and `message` (`null` where absent).
-pub fn receipt_from_run(check: &Check, covered: &CoveredCode, run: &CheckRun, inputs: RunInputs) -> RunOutput {
+/// When `cover_of` cannot read the cover (a package it cannot resolve), its error is returned and no receipt is made.
+pub fn receipt_from_run(
+    check: &Check,
+    covered: &CoveredCode,
+    run: &CheckRun,
+    inputs: RunInputs,
+) -> Result<RunOutput, String> {
     let names: Vec<String> = run.entries.iter().map(|entry| scrub_test_name(&entry.name)).collect();
     let receipt = Receipt {
         id: String::new(),
@@ -31,7 +37,7 @@ pub fn receipt_from_run(check: &Check, covered: &CoveredCode, run: &CheckRun, in
             definition: definition_json(check),
             definition_hash: check_definition_hash(check),
         },
-        code: code_part(check, covered, run, &inputs),
+        code: code_part(check, covered, run, &inputs)?,
         platform: inputs.platform.clone(),
         tools: inputs.tools.clone(),
         machine: inputs.machine.clone(),
@@ -44,32 +50,32 @@ pub fn receipt_from_run(check: &Check, covered: &CoveredCode, run: &CheckRun, in
             hash: sha256_hex(&inputs.log),
         },
     };
-    RunOutput {
+    Ok(RunOutput {
         sealed: seal_receipt(scrub_receipt(receipt, &inputs.scrub)),
         test_names: names,
         scope: inputs.scope,
         results: Value::Array(run.entries.iter().map(result_json).collect()),
         log: inputs.log,
-    }
+    })
 }
 
-fn code_part(check: &Check, covered: &CoveredCode, run: &CheckRun, inputs: &RunInputs) -> CodePart {
+fn code_part(check: &Check, covered: &CoveredCode, run: &CheckRun, inputs: &RunInputs) -> Result<CodePart, String> {
     let before = run.code_before.clone().unwrap_or_else(|| covered.hash.clone());
     let (cover, paths) = match &check.cover {
         Cover::Repository => ("whole", Vec::new()),
         Cover::Paths(paths) => ("declared", paths.clone()),
         Cover::Package(_) => ("package", Vec::new()),
     };
-    CodePart {
+    Ok(CodePart {
         after: run.code_after.clone().unwrap_or_else(|| before.clone()),
         before,
         cover: cover.to_string(),
         paths,
-        files: file_digests(&cover_of(check, &covered.entries), &check_cover_rules(check)),
+        files: file_digests(&cover_of(check, &covered.entries)?, &check_cover_rules(check)),
         commit: inputs.commit.clone(),
         clean: inputs.clean,
         sealed: inputs.sealed,
-    }
+    })
 }
 
 fn tests_part(entries: &[TestEntry], names: &[String], earlier_list: Option<String>, missing: Vec<String>) -> TestsPart {

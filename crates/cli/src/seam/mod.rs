@@ -22,6 +22,7 @@ mod run_scratch;
 mod run_scratch_drop;
 mod seam_error;
 mod seam_error_from_git;
+mod shown;
 mod tool_versions;
 mod tracked_paths;
 mod unrun_names;
@@ -29,11 +30,13 @@ mod wired;
 mod wired_proven;
 #[cfg(unix)]
 mod wired_run;
+mod wired_show;
 mod wired_status;
 
 pub use proving::Proving;
 pub use run_outcome::RunOutcome;
 pub use seam_error::SeamError;
+pub use shown::Shown;
 pub use wired::Wired;
 
 #[cfg(test)]
@@ -88,6 +91,10 @@ mod wired_integration;
 #[cfg(test)]
 #[path = "wired_proven_tests.rs"]
 mod wired_proven_integration;
+// It runs git and opens the store, so it is in the integration group: the unit run skips paths holding `integration::`.
+#[cfg(test)]
+#[path = "wired_show_tests.rs"]
+mod wired_show_integration;
 // It runs git, so it is in the integration group: the unit run skips paths holding `integration::`.
 #[cfg(test)]
 #[path = "wired_status_tests.rs"]

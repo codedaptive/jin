@@ -10,6 +10,7 @@ usage:
   tn run [--json] -- <command>...
   tn status [<check or path>...] [--json] [--level <label>]
   tn proven <commit> [--json] [--sealed]
+  tn show <receipt-id> [--json] [--log]
   tn checks [--json]
   tn help
   tn --version
@@ -18,14 +19,16 @@ verbs:
   run     each selected check proven, failed or not: answered from a receipt where one holds, run where none does
   status  what is proven on the code as it stands, and what changed for the rest; starts nothing
   proven  whether a commit is proven, check by check, from the commit's own receipts; starts nothing
+  show    one receipt: verdict, code, command, platform, tools, each failing test; starts nothing
   checks  reads and checks every tensile.toml: each check and what it covers
 
 this build:
   tn run answers, for declared checks and for -- <command>.
   tn status and tn checks answer.
   tn proven answers at any commit, read from the commit alone.
+  tn show answers by receipt id; --tests is not in this build.
   tn run accepts --live, but this build passes no run output through.
-  show, reproduce, init, clean, install and uninstall are not in this build.
+  reproduce, init, clean, install and uninstall are not in this build.
   Each answers exit 2, \"tn <verb> is not in this build\".
 
 options:
@@ -35,6 +38,7 @@ options:
   --sealed         run in a clean checkout of exactly the code that was hashed (proven: count only sealed runs)
   --live           also pass the run's output through, for a person watching
   --level <label>  select the checks of one level
+  --log            show: print the receipt's whole output, where its log is on this machine
   -- <command>     run one command as a check, with no check file
 
 exit codes (the first that applies):
