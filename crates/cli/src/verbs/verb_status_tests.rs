@@ -33,10 +33,8 @@ fn unproven_status_exits_6_as_status_and_has_no_saving() {
 
 #[test]
 fn a_seam_error_names_the_status_verb() {
-    let world = Fake(Err(SeamError::NotBuilt { lane: "receipts", api: "look up receipts" }));
+    let world = Fake(Err(SeamError::NotAvailable { tool: "git".into() }));
     let a = verb_status(&StatusArgs::default(), &world, Path::new("/r"));
     assert_eq!(a.code, 3);
-    assert!(a
-        .stdout
-        .starts_with("tn: status cannot finish: this build of tn has no receipts API to look up receipts\n"));
+    assert!(a.stdout.starts_with("tn: status cannot finish: git is not installed\n"));
 }

@@ -1,6 +1,7 @@
 //! next_step: the last line of every answer, the next step for its exit code (spec s9, s5).
 use super::ExitStatus;
 use crate::report::{CheckReport, Report, Verdict};
+use receipts::Verdict as R;
 
 /// The next step for `r` exiting with `s`, without the `next: ` prefix.
 pub fn next_step(r: &Report, s: ExitStatus) -> String {
@@ -11,7 +12,7 @@ pub fn next_step(r: &Report, s: ExitStatus) -> String {
         ExitStatus::Broke => match r
             .checks
             .iter()
-            .filter(|c| matches!(c.verdict, Verdict::Hung | Verdict::Broken))
+            .filter(|c| matches!(c.verdict, Verdict::Receipt(R::Hung) | Verdict::Receipt(R::Broken)))
             .find_map(|c| c.reason.as_deref())
         {
             Some(reason) => format!("the run broke: {reason}; run again"),
@@ -36,7 +37,7 @@ pub fn next_step(r: &Report, s: ExitStatus) -> String {
 
 /// Exit 1: rerun the failed checks, with `--failed` when the run named failing tests.
 fn after_failure(checks: &[CheckReport]) -> String {
-    let failed: Vec<&CheckReport> = checks.iter().filter(|c| c.verdict == Verdict::Failed).collect();
+    let failed: Vec<&CheckReport> = checks.iter().filter(|c| c.verdict == Verdict::Receipt(R::Failed)).collect();
     let n: usize = failed.iter().map(|c| c.failures.len()).sum();
     let f = ids(failed.into_iter());
     match n {
@@ -51,7 +52,7 @@ fn after_missing_tool(checks: &[CheckReport]) -> String {
     let mut tools: Vec<&str> = Vec::new();
     for tool in checks
         .iter()
-        .filter(|c| c.verdict == Verdict::NotAvailable)
+        .filter(|c| c.verdict == Verdict::Receipt(R::NotAvailable))
         .filter_map(|c| c.missing_tool.as_deref())
     {
         if !tools.contains(&tool) {

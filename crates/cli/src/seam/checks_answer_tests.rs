@@ -3,6 +3,7 @@ use super::checks_answer::checks_answer;
 use super::SeamError;
 use crate::report::{Problem, Verdict};
 use checks::Checked;
+use receipts::Verdict as R;
 
 fn checks_problem(file: &str, line: usize, what: &str) -> checks::Problem {
     checks::Problem { file: file.into(), line, col: 1, what: what.into(), fix: "fix it".into() }
@@ -32,7 +33,7 @@ fn each_check_is_reported_in_its_order() {
     };
     let reports = checks_answer(&checked, &|p| p == "make").unwrap();
     let got: Vec<(&str, Verdict)> = reports.iter().map(|r| (r.id.as_str(), r.verdict)).collect();
-    assert_eq!(got, vec![("zeta", Verdict::Unproven), ("alpha", Verdict::NotAvailable)]);
+    assert_eq!(got, vec![("zeta", Verdict::Unproven), ("alpha", Verdict::Receipt(R::NotAvailable))]);
 }
 
 #[test]

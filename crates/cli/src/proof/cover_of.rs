@@ -2,18 +2,17 @@
 use checks::Check;
 use receipts::{check_cover_paths, CoverEntry};
 
+use super::pinning_for;
+
 /// The entries of `entries` (every entry git sees, as `runners::cover::read_covered_code` reads them) that `check`
 /// covers, in the given order, before receipts applies the ignore and also rules. The covered-code hash comes from
 /// the runners crate; this subset only names which files changed since a receipt, so it must be the set that hash
-/// was taken over, which `check_status` checks before it names any. The paths are receipts' `check_cover_paths`:
-/// none (the whole repository, or a package, which is not resolved to its paths) covers every entry, submodules
-/// included. The check's results file is never covered: the run writes it, so it is output, not code.
+/// was taken over, which `check_status` checks before it names any. The paths are receipts' `check_cover_paths`
+/// with `pinning_for`'s files: none (the whole repository, or a package, which is not resolved to its paths) covers
+/// every entry, submodules included. The check's results file is never covered: the run writes it, so it is output,
+/// not code.
 pub fn cover_of(check: &Check, entries: &[CoverEntry]) -> Vec<CoverEntry> {
-    let pinning: Vec<String> = match check.runner.as_deref() {
-        Some("cargo") => runners::cargo::pinning_files().iter().map(|path| path.to_string()).collect(),
-        _ => Vec::new(),
-    };
-    let paths = check_cover_paths(check, &pinning);
+    let paths = check_cover_paths(check, &pinning_for(check));
     entries
         .iter()
         .filter(|entry| check.results.as_deref() != Some(entry.path.as_str()))

@@ -1,11 +1,13 @@
 //! Wired: the seam of this build. It answers `checks` from the tracked check files and the files refused as receipts
-//! under validation/tensile/, `status` from the receipts the store knows of, and `proven` at a clean HEAD from the
-//! receipts on disk; `run` waits on the runners lane and answers as `Unwired` does.
+//! under validation/tensile/, `status` from the receipts the store knows of, `proven` at any commit from that commit
+//! alone, and `run` by running each check through the runners crate and keeping its receipt through the receipts
+//! crate, where no receipt answers.
 use super::checks_answer::checks_answer;
 use super::declared_checks::declared_checks;
 use super::wired_proven::wired_proven;
+use super::wired_run::wired_run;
 use super::wired_status::wired_status;
-use super::{Proving, RunOutcome, SeamError, Unwired};
+use super::{Proving, RunOutcome, SeamError};
 use crate::args::{ProvenArgs, RunArgs, StatusArgs};
 use crate::proof::problem_from_refused;
 use crate::report::CheckReport;
@@ -36,6 +38,6 @@ impl Proving for Wired {
     }
 
     fn run(&self, folder: &Path, args: &RunArgs) -> Result<RunOutcome, SeamError> {
-        Unwired.run(folder, args)
+        wired_run(folder, args)
     }
 }

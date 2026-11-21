@@ -1,5 +1,6 @@
 use super::answer_from_report;
 use crate::report::{CheckReport, Report, Verdict};
+use receipts::Verdict as R;
 
 fn one(verdict: Verdict) -> Report {
     Report {
@@ -11,7 +12,7 @@ fn one(verdict: Verdict) -> Report {
 
 #[test]
 fn proven_text_exits_0_and_ends_with_its_next_step() {
-    let a = answer_from_report(&one(Verdict::Proven), false);
+    let a = answer_from_report(&one(Verdict::Receipt(R::Proven)), false);
     assert_eq!(a.code, 0);
     assert!(a.stdout.ends_with("\nnext: nothing to do: every selected check is proven\n"));
     assert_eq!(a.stderr, "");
@@ -38,7 +39,7 @@ fn no_checks_is_a_usage_exit_with_its_next_step() {
 
 #[test]
 fn a_failure_exits_1() {
-    let a = answer_from_report(&one(Verdict::Failed), false);
+    let a = answer_from_report(&one(Verdict::Receipt(R::Failed)), false);
     assert_eq!(a.code, 1);
     assert!(a.stdout.ends_with("next: fix the failure above, then run: tn run unit\n"));
 }

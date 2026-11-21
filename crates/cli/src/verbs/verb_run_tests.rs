@@ -4,6 +4,7 @@ use crate::report::{CheckReport, Verdict};
 use crate::savings::RunCount;
 use crate::seam::{Proving, RunOutcome, SeamError};
 use std::path::Path;
+use receipts::Verdict as R;
 
 /// A seam whose run answers with a fixed outcome or error; the other verbs are not asked here.
 struct Fake(Result<RunOutcome, SeamError>);
@@ -24,7 +25,7 @@ impl Proving for Fake {
 }
 
 fn check(id: &str) -> CheckReport {
-    CheckReport { id: id.into(), kind: "test".into(), verdict: Verdict::Proven, answered: true, ..Default::default() }
+    CheckReport { id: id.into(), kind: "test".into(), verdict: Verdict::Receipt(R::Proven), answered: true, ..Default::default() }
 }
 
 fn answered(id: &str, chars: u64, seconds: u64) -> RunCount {
@@ -74,8 +75,9 @@ fn json_output_counts_the_object_without_saved_then_prints_saved_last() {
     let without_saved = format!("{}}}\n", &a.stdout[..at]);
     assert_eq!(s.output_chars, without_saved.chars().count() as u64);
     assert!(a.stdout[at..].starts_with(",\"saved\":{\"counted\":[{\"check\":\"unit\",\"chars\":40000,\"ran\":false}]"));
-    assert!(a.stdout.contains("\"baseline_tokens\":10000"));
-    assert!(a.stdout.contains("\"exit\":0,\"next\":\"nothing to do: every selected check is proven\""));
+    // Each member bounded by its neighbours' separators, so a longer number or text cannot also match.
+    assert!(a.stdout[at..].contains(",\"baseline_tokens\":10000,"));
+    assert!(a.stdout[..at].ends_with(",\"exit\":0,\"next\":\"nothing to do: every selected check is proven\""));
     assert!(a.stdout.ends_with("}}\n"));
     assert_eq!(a.stdout.lines().count(), 1);
 }
@@ -107,9 +109,9 @@ fn a_failed_only_run_is_partial() {
 
 #[test]
 fn a_seam_error_is_answered_without_saving() {
-    let world = Fake(Err(SeamError::NotBuilt { lane: "runners", api: "run a check" }));
+    let world = Fake(Err(SeamError::NotAvailable { tool: "git".into() }));
     let a = verb_run(&RunArgs::default(), &world, Path::new("/r"));
     assert_eq!(a.code, 3);
     assert_eq!(a.savings, None);
-    assert!(a.stdout.starts_with("tn: run cannot finish: "));
+    assert!(a.stdout.starts_with("tn: run cannot finish: git is not installed\n"));
 }

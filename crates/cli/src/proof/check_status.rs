@@ -6,7 +6,7 @@ use receipts::{
 };
 use runners::CoveredCode;
 
-use super::{cover_of, latest_receipt, receipt_report, report_verdict};
+use super::{cover_of, latest_receipt, receipt_report};
 use crate::report::{CheckReport, Verdict};
 
 /// `base` answered for `check` on the code it covers now, `covered`, or why that code could not be read. Only a
@@ -68,7 +68,7 @@ fn changed(base: CheckReport, receipt: &Receipt, check: &Check, covered: &Covere
     let named = CheckReport {
         receipt: Some(receipt.id.clone()),
         platform: Some(receipt.platform.clone()),
-        receipt_verdict: Some(report_verdict(receipt.outcome.verdict)),
+        receipt_verdict: Some(Verdict::Receipt(receipt.outcome.verdict)),
         ..base
     };
     if code_hash(&cover, &rules) != covered.hash {

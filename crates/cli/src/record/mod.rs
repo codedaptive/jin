@@ -1,0 +1,32 @@
+//! record: one run turned into what it leaves: the check `tn run -- <command>` runs, the check's definition as a
+//! receipt holds it, the receipt and run output from a run and what the machine said of it, the check's report
+//! from a receipt, and its share of the tokens-saved count. It runs nothing and reads nothing from the disk.
+mod adhoc_check;
+mod definition_json;
+mod receipt_from_run;
+mod report_from_run;
+mod run_count_of;
+mod run_inputs;
+
+pub use adhoc_check::adhoc_check;
+pub use definition_json::definition_json;
+pub use receipt_from_run::receipt_from_run;
+pub use report_from_run::report_from_run;
+pub use run_count_of::run_count_of;
+pub use run_inputs::RunInputs;
+
+#[cfg(test)]
+mod fixture_check;
+#[cfg(test)]
+mod fixture_receipt;
+
+#[cfg(test)]
+mod adhoc_check_tests;
+#[cfg(test)]
+mod definition_json_tests;
+#[cfg(test)]
+mod receipt_from_run_tests;
+#[cfg(test)]
+mod report_from_run_tests;
+#[cfg(test)]
+mod run_count_of_tests;

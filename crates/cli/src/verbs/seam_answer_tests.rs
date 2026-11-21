@@ -2,33 +2,6 @@ use super::seam_answer;
 use crate::report::Problem;
 use crate::seam::SeamError;
 
-fn not_built() -> SeamError {
-    SeamError::NotBuilt { lane: "receipts", api: "read proof at a commit" }
-}
-
-#[test]
-fn not_built_text_is_could_not_finish_with_a_next_step() {
-    let a = seam_answer(&not_built(), "proven", false);
-    assert_eq!(a.code, 3);
-    assert_eq!(
-        a.stdout,
-        "tn: proven cannot finish: this build of tn has no receipts API to read proof at a commit\n\
-         next: tn proven needs the receipts crate's API; this build cannot run it\n"
-    );
-    assert_eq!(a.savings, None);
-}
-
-#[test]
-fn not_built_json_names_the_lane_and_api() {
-    let a = seam_answer(&not_built(), "proven", true);
-    assert_eq!(a.code, 3);
-    assert_eq!(
-        a.stdout,
-        "{\"verb\":\"proven\",\"error\":\"not built\",\"lane\":\"receipts\",\"api\":\"read proof at a commit\",\
-         \"exit\":3,\"next\":\"tn proven needs the receipts crate's API; this build cannot run it\"}\n"
-    );
-}
-
 #[test]
 fn not_a_git_repository_is_a_usage_exit() {
     let a = seam_answer(&SeamError::NotGitRepo, "status", false);
@@ -104,5 +77,22 @@ fn a_broken_run_json_carries_the_reason() {
         a.stdout,
         "{\"verb\":\"status\",\"error\":\"broken\",\"reason\":\"git: timed out\",\"exit\":5,\
          \"next\":\"the run broke: git: timed out; run again\"}\n"
+    );
+}
+
+#[test]
+fn a_commit_with_no_check_file_is_unproven_with_nothing_to_prove() {
+    let e = SeamError::NoCheckFileAt("0a1b2c".into());
+    let a = seam_answer(&e, "proven", false);
+    assert_eq!(a.code, 6);
+    assert_eq!(
+        a.stdout,
+        "tn: commit 0a1b2c has no tensile.toml: nothing to prove\nnext: add a tensile.toml, then: tn run\n"
+    );
+    let a = seam_answer(&e, "proven", true);
+    assert_eq!(a.code, 6);
+    assert_eq!(
+        a.stdout,
+        "{\"verb\":\"proven\",\"error\":\"no check file\",\"exit\":6,\"next\":\"add a tensile.toml, then: tn run\"}\n"
     );
 }

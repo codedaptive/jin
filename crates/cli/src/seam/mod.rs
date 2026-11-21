@@ -1,25 +1,39 @@
-//! seam: what the verbs need from the lower crates, as a trait tn owns, and the two seams that answer it.
+//! seam: what the verbs need from the lower crates, as a trait tn owns, and `Wired`, the seam that answers it
+//! through the checks, receipts and runners crates.
 mod check_base;
 mod check_report_from_check;
 mod checks_answer;
 mod declared;
 mod declared_checks;
 mod is_check_file;
+mod not_run_by_name;
 mod problem_from_checks;
 mod proving;
+mod run_inputs_for;
+#[cfg(unix)]
+mod run_locked;
+// It reads the covered code and runs the check through the runners crate, which do so on unix alone.
+#[cfg(unix)]
+mod run_one;
 mod run_outcome;
+#[cfg(unix)]
+mod run_plan;
+mod run_scratch;
+mod run_scratch_drop;
 mod seam_error;
 mod seam_error_from_git;
+mod tool_versions;
 mod tracked_paths;
-mod unwired;
+mod unrun_names;
 mod wired;
 mod wired_proven;
+#[cfg(unix)]
+mod wired_run;
 mod wired_status;
 
 pub use proving::Proving;
 pub use run_outcome::RunOutcome;
 pub use seam_error::SeamError;
-pub use unwired::Unwired;
 pub use wired::Wired;
 
 #[cfg(test)]
@@ -35,15 +49,41 @@ mod declared_checks_integration;
 #[cfg(test)]
 mod is_check_file_tests;
 #[cfg(test)]
+mod not_run_by_name_tests;
+#[cfg(test)]
 mod problem_from_checks_tests;
+// It runs git, so it is in the integration group: the unit run skips paths holding `integration::`.
+#[cfg(test)]
+#[path = "run_inputs_for_tests.rs"]
+mod run_inputs_for_integration;
+// It runs checks and git, so it is in the integration group: the unit run skips paths holding `integration::`.
+#[cfg(all(test, unix))]
+#[path = "run_locked_tests.rs"]
+mod run_locked_integration;
+// It runs checks and git, so it is in the integration group: the unit run skips paths holding `integration::`.
+#[cfg(all(test, unix))]
+#[path = "run_one_tests.rs"]
+mod run_one_integration;
+// It makes and removes folders, so it is in the integration group: the unit run skips paths holding `integration::`.
+#[cfg(test)]
+#[path = "run_scratch_tests.rs"]
+mod run_scratch_integration;
+// It makes and removes folders, so it is in the integration group: the unit run skips paths holding `integration::`.
+#[cfg(test)]
+#[path = "run_scratch_drop_tests.rs"]
+mod run_scratch_drop_integration;
 #[cfg(test)]
 mod seam_error_from_git_tests;
 #[cfg(test)]
+mod tool_versions_tests;
+#[cfg(test)]
 mod tracked_paths_tests;
 #[cfg(test)]
-mod unwired_tests;
+mod unrun_names_tests;
+// It runs git, so it is in the integration group: the unit run skips paths holding `integration::`.
 #[cfg(test)]
-mod wired_tests;
+#[path = "wired_tests.rs"]
+mod wired_integration;
 // It runs git, so it is in the integration group: the unit run skips paths holding `integration::`.
 #[cfg(test)]
 #[path = "wired_proven_tests.rs"]
@@ -52,3 +92,7 @@ mod wired_proven_integration;
 #[cfg(test)]
 #[path = "wired_status_tests.rs"]
 mod wired_status_integration;
+// It runs checks and git, so it is in the integration group: the unit run skips paths holding `integration::`.
+#[cfg(all(test, unix))]
+#[path = "wired_run_tests.rs"]
+mod wired_run_integration;

@@ -1,0 +1,43 @@
+//! wired_run: what `tn run` does through the checks, runners and receipts crates (spec s6 `tn run`, s7, s8, s11).
+use super::declared_checks::declared_checks;
+use super::problem_from_checks::problem_from_checks;
+use super::run_one::run_one;
+use super::seam_error_from_git::seam_error_from_git;
+use super::{RunOutcome, SeamError};
+use crate::args::RunArgs;
+use crate::proof::select_checks;
+use crate::record::adhoc_check;
+use checks::Check;
+use std::path::Path;
+
+/// The checks `args` selects in the repository holding `folder`, each answered or run in order (`run_one`), with
+/// one report each and the saving's counts. `tn run -- <command>` runs that command alone as a check covering the
+/// whole repository, which needs no check file and is not read from one; its receipt stays in the store (spec s4).
+/// Any problem in the check files is the answer, and no check selected is an empty answer: in both nothing is
+/// opened or written. Otherwise the store `.tensile/` is opened, made when missing.
+pub(crate) fn wired_run(folder: &Path, args: &RunArgs) -> Result<RunOutcome, SeamError> {
+    let (top, selected, local) = match &args.adhoc {
+        Some(words) => (procio::toplevel(folder).map_err(|e| seam_error_from_git(&e))?, vec![adhoc_check(words)], true),
+        None => {
+            let d = declared_checks(folder)?;
+            if !d.checked.problems.is_empty() {
+                return Err(SeamError::Problems(d.checked.problems.iter().map(problem_from_checks).collect()));
+            }
+            let selected: Vec<Check> =
+                select_checks(&d.checked.checks, &args.selectors, args.level.as_deref()).into_iter().cloned().collect();
+            (d.top, selected, false)
+        }
+    };
+    if selected.is_empty() {
+        return Ok(RunOutcome::default());
+    }
+    let mut store = receipts::open_store(&top)
+        .map_err(|e| SeamError::Broke(format!("the store .tensile/ cannot be opened: {e}")))?;
+    let mut outcome = RunOutcome::default();
+    for check in &selected {
+        let (report, count) = run_one(check, &top, &mut store, args, local);
+        outcome.reports.push(report);
+        outcome.counts.extend(count);
+    }
+    Ok(outcome)
+}

@@ -1,6 +1,7 @@
 //! exit_status_for: the exit code a report earns, the first that applies (spec s9).
 use super::ExitStatus;
 use crate::report::{Report, Verdict};
+use receipts::Verdict as R;
 
 /// The status for `r`, tried in the spec's order: problems or no checks (2), a failure (1), a hang or break (5), a
 /// missing tool (3), no tests (4), unproven or a partial run that passed (6), else proven (0). For `tn checks` nothing
@@ -10,13 +11,13 @@ pub fn exit_status_for(r: &Report) -> ExitStatus {
         return ExitStatus::Usage;
     }
     let any = |wanted: &[Verdict]| r.checks.iter().any(|c| wanted.contains(&c.verdict));
-    if any(&[Verdict::Failed]) {
+    if any(&[Verdict::Receipt(R::Failed)]) {
         ExitStatus::Failed
-    } else if any(&[Verdict::Hung, Verdict::Broken]) {
+    } else if any(&[Verdict::Receipt(R::Hung), Verdict::Receipt(R::Broken)]) {
         ExitStatus::Broke
-    } else if any(&[Verdict::NotAvailable]) {
+    } else if any(&[Verdict::Receipt(R::NotAvailable)]) {
         ExitStatus::NotAvailable
-    } else if any(&[Verdict::NoTests]) {
+    } else if any(&[Verdict::Receipt(R::NoTests)]) {
         ExitStatus::NoTests
     } else if (r.verb != "checks" && any(&[Verdict::Unproven])) || r.partial {
         // Every check here is proven or unproven; a partial run's pass still does not prove the whole check.

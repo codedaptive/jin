@@ -1,5 +1,6 @@
 use super::{render_json, CheckReport, Problem, Report, Verdict};
 use crate::json::JsonValue;
+use receipts::Verdict as R;
 
 fn small() -> Report {
     Report {
@@ -7,7 +8,7 @@ fn small() -> Report {
         checks: vec![CheckReport {
             id: "a".to_string(),
             kind: "test".to_string(),
-            verdict: Verdict::Proven,
+            verdict: Verdict::Receipt(R::Proven),
             receipt: Some("3fa9c2e1b07d55a0".to_string()),
             ..CheckReport::default()
         }],

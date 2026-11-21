@@ -38,6 +38,7 @@ dependencies = [
  "procio 0.1.0",
  "receipts",
  "runners",
+ "serde_json",
 ]
 
 [[package]]

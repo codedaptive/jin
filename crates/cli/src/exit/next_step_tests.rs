@@ -1,5 +1,6 @@
 use super::{next_step, ExitStatus};
 use crate::report::{CheckReport, FailingTest, Problem, Report, Verdict};
+use receipts::Verdict as R;
 
 fn check(id: &str, verdict: Verdict) -> CheckReport {
     CheckReport { id: id.to_string(), kind: "test".to_string(), verdict, ..Default::default() }
@@ -16,8 +17,8 @@ fn report(checks: Vec<CheckReport>) -> Report {
 #[test]
 fn two_failing_tests_are_counted_and_rerun_with_failed() {
     let r = report(vec![
-        check("store-unit", Verdict::Proven),
-        CheckReport { failures: failing(2), ..check("search-unit", Verdict::Failed) },
+        check("store-unit", Verdict::Receipt(R::Proven)),
+        CheckReport { failures: failing(2), ..check("search-unit", Verdict::Receipt(R::Failed)) },
     ]);
     assert_eq!(
         next_step(&r, ExitStatus::Failed),
@@ -27,7 +28,7 @@ fn two_failing_tests_are_counted_and_rerun_with_failed() {
 
 #[test]
 fn one_failing_test_is_singular() {
-    let r = report(vec![CheckReport { failures: failing(1), ..check("search-unit", Verdict::Failed) }]);
+    let r = report(vec![CheckReport { failures: failing(1), ..check("search-unit", Verdict::Receipt(R::Failed)) }]);
     assert_eq!(
         next_step(&r, ExitStatus::Failed),
         "fix the 1 failing test above, then run: tn run search-unit --failed"
@@ -37,59 +38,59 @@ fn one_failing_test_is_singular() {
 #[test]
 fn failures_are_summed_over_every_failed_check() {
     let r = report(vec![
-        CheckReport { failures: failing(1), ..check("a", Verdict::Failed) },
-        CheckReport { failures: failing(2), ..check("b", Verdict::Failed) },
+        CheckReport { failures: failing(1), ..check("a", Verdict::Receipt(R::Failed)) },
+        CheckReport { failures: failing(2), ..check("b", Verdict::Receipt(R::Failed)) },
     ]);
     assert_eq!(next_step(&r, ExitStatus::Failed), "fix the 3 failing tests above, then run: tn run a b --failed");
 }
 
 #[test]
 fn a_failure_with_no_named_test_reruns_without_failed() {
-    let r = report(vec![check("lint", Verdict::Failed), check("unit", Verdict::Proven)]);
+    let r = report(vec![check("lint", Verdict::Receipt(R::Failed)), check("unit", Verdict::Receipt(R::Proven))]);
     assert_eq!(next_step(&r, ExitStatus::Failed), "fix the failure above, then run: tn run lint");
 }
 
 #[test]
 fn missing_tools_are_named_once_each() {
     let r = report(vec![
-        CheckReport { missing_tool: Some("docker".to_string()), ..check("a", Verdict::NotAvailable) },
-        CheckReport { missing_tool: Some("node".to_string()), ..check("b", Verdict::NotAvailable) },
-        CheckReport { missing_tool: Some("docker".to_string()), ..check("c", Verdict::NotAvailable) },
+        CheckReport { missing_tool: Some("docker".to_string()), ..check("a", Verdict::Receipt(R::NotAvailable)) },
+        CheckReport { missing_tool: Some("node".to_string()), ..check("b", Verdict::Receipt(R::NotAvailable)) },
+        CheckReport { missing_tool: Some("docker".to_string()), ..check("c", Verdict::Receipt(R::NotAvailable)) },
     ]);
     assert_eq!(next_step(&r, ExitStatus::NotAvailable), "install docker, node");
 }
 
 #[test]
 fn no_named_tool_points_at_tn_checks() {
-    let r = report(vec![check("a", Verdict::NotAvailable)]);
+    let r = report(vec![check("a", Verdict::Receipt(R::NotAvailable))]);
     assert_eq!(next_step(&r, ExitStatus::NotAvailable), "install what the check needs: see tn checks");
 }
 
 #[test]
 fn no_tests_points_at_the_command() {
-    let r = report(vec![check("a", Verdict::NoTests)]);
+    let r = report(vec![check("a", Verdict::Receipt(R::NoTests))]);
     assert_eq!(next_step(&r, ExitStatus::NoTests), "this check ran no test: see its command");
 }
 
 #[test]
 fn a_break_names_the_first_reason() {
     let r = report(vec![
-        check("a", Verdict::Proven),
-        CheckReport { reason: Some("no disk space".to_string()), ..check("b", Verdict::Broken) },
-        CheckReport { reason: Some("no output for 300 s".to_string()), ..check("c", Verdict::Hung) },
+        check("a", Verdict::Receipt(R::Proven)),
+        CheckReport { reason: Some("no disk space".to_string()), ..check("b", Verdict::Receipt(R::Broken)) },
+        CheckReport { reason: Some("no output for 300 s".to_string()), ..check("c", Verdict::Receipt(R::Hung)) },
     ]);
     assert_eq!(next_step(&r, ExitStatus::Broke), "the run broke: no disk space; run again");
 }
 
 #[test]
 fn a_break_with_no_reason() {
-    let r = report(vec![check("a", Verdict::Hung)]);
+    let r = report(vec![check("a", Verdict::Receipt(R::Hung))]);
     assert_eq!(next_step(&r, ExitStatus::Broke), "the run broke; run again");
 }
 
 #[test]
 fn a_partial_pass_asks_for_the_whole_check() {
-    let r = Report { partial: true, ..report(vec![check("search-unit", Verdict::Proven), check("b", Verdict::Proven)]) };
+    let r = Report { partial: true, ..report(vec![check("search-unit", Verdict::Receipt(R::Proven)), check("b", Verdict::Receipt(R::Proven))]) };
     assert_eq!(next_step(&r, ExitStatus::Unproven), "those tests pass; now the whole check: tn run search-unit b");
 }
 
@@ -119,10 +120,10 @@ fn no_check_matched() {
 #[test]
 fn a_written_receipt_is_to_be_saved() {
     let r = report(vec![
-        check("a", Verdict::Proven),
+        check("a", Verdict::Receipt(R::Proven)),
         CheckReport {
             receipt_file: Some("validation/tensile/b/8b21d04c7e11a3f2.json".to_string()),
-            ..check("b", Verdict::Proven)
+            ..check("b", Verdict::Receipt(R::Proven))
         },
     ]);
     assert_eq!(next_step(&r, ExitStatus::Proven), "save the receipt files under validation/tensile/ with your work");
@@ -130,7 +131,7 @@ fn a_written_receipt_is_to_be_saved() {
 
 #[test]
 fn all_proven_from_receipts_has_nothing_to_do() {
-    let r = report(vec![check("a", Verdict::Proven)]);
+    let r = report(vec![check("a", Verdict::Receipt(R::Proven))]);
     assert_eq!(next_step(&r, ExitStatus::Proven), "nothing to do: every selected check is proven");
 }
 
@@ -146,7 +147,7 @@ fn checks_with_a_missing_program_asks_to_install_it() {
         verb: "checks",
         ..report(vec![
             check("a", Verdict::Unproven),
-            CheckReport { missing_tool: Some("docker".to_string()), ..check("b", Verdict::NotAvailable) },
+            CheckReport { missing_tool: Some("docker".to_string()), ..check("b", Verdict::Receipt(R::NotAvailable)) },
         ])
     };
     assert_eq!(next_step(&r, ExitStatus::NotAvailable), "install docker");

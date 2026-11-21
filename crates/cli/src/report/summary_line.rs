@@ -1,14 +1,15 @@
 //! summary_line: the count of checks by verdict that closes a run's plain answer.
 use super::{verdict_word, CheckReport, Verdict};
+use receipts::Verdict as R;
 
-/// The verdicts in the order the summary counts them (the order `Verdict` declares).
+/// The verdicts in the order the summary counts them (the order `receipts::Verdict` declares, then `Unproven`).
 const ORDER: [Verdict; 7] = [
-    Verdict::Proven,
-    Verdict::Failed,
-    Verdict::NoTests,
-    Verdict::Hung,
-    Verdict::Broken,
-    Verdict::NotAvailable,
+    Verdict::Receipt(R::Proven),
+    Verdict::Receipt(R::Failed),
+    Verdict::Receipt(R::NoTests),
+    Verdict::Receipt(R::Hung),
+    Verdict::Receipt(R::Broken),
+    Verdict::Receipt(R::NotAvailable),
     Verdict::Unproven,
 ];
 

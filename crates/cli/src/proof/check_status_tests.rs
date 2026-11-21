@@ -9,6 +9,7 @@ use runners::CoveredCode;
 
 use super::check_status;
 use crate::report::{CheckReport, TestCounts, Verdict};
+use receipts::Verdict as R;
 
 fn check() -> Check {
     Check {
@@ -128,7 +129,7 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
             Ok(&covered),
             vec![whole(proven_now.clone(), true)],
             CheckReport {
-                verdict: Verdict::Proven,
+                verdict: Verdict::Receipt(R::Proven),
                 tests: Some(TestCounts { passed: 3, failed: 0, skipped: 0 }),
                 receipt: Some("1111111111111111".into()),
                 platform: Some("macos-aarch64".into()),
@@ -157,7 +158,7 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
             CheckReport {
                 receipt: Some("2222222222222222".into()),
                 platform: Some("macos-aarch64".into()),
-                receipt_verdict: Some(Verdict::Proven),
+                receipt_verdict: Some(Verdict::Receipt(R::Proven)),
                 changed: vec!["src/a.rs".into(), "src/gone.rs".into()],
                 ..unproven(None)
             },
@@ -170,7 +171,7 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
             CheckReport {
                 receipt: Some("2222222222222222".into()),
                 platform: Some("macos-aarch64".into()),
-                receipt_verdict: Some(Verdict::Proven),
+                receipt_verdict: Some(Verdict::Receipt(R::Proven)),
                 ..unproven(Some(
                     "tn cannot name what changed since receipt 2222222222222222: its reading of the cover and the \
                      runners crate's disagree",
@@ -188,7 +189,7 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
             CheckReport {
                 receipt: Some("3333333333333333".into()),
                 platform: Some("macos-aarch64".into()),
-                receipt_verdict: Some(Verdict::Hung),
+                receipt_verdict: Some(Verdict::Receipt(R::Hung)),
                 ..unproven(Some("receipt 3333333333333333 is hung, which does not answer: tn run runs the check again"))
             },
         ),
