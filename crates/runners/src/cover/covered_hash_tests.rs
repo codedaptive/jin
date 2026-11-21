@@ -99,3 +99,16 @@ fn a_package_cover_hashes_its_package_and_path_dependencies_only() {
         Err("no Cargo.toml git sees has a package named `gone`: name the paths in covers, or add them with also".into())
     );
 }
+
+#[test]
+fn a_package_cover_at_the_top_hashes_the_whole_repository() {
+    let tree = |docs: &[u8]| {
+        vec![
+            file("Cargo.toml", false, b"[package]\nname = \"app\"\n"),
+            file("src/lib.rs", false, b"l"),
+            file("docs/x.txt", false, docs),
+        ]
+    };
+    let check = cover_check(Cover::Package(Some("app".into())), Some("cargo"));
+    assert_ne!(hash(&tree(b"x"), &check), hash(&tree(b"X"), &check));
+}
