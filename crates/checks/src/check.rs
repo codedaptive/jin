@@ -45,7 +45,8 @@ pub struct Check {
     pub broken_when: Vec<String>,
     /// Platforms that must each have a proof of their own.
     pub platforms: Vec<String>,
-    /// Always run, never answered from a receipt, when `Some(true)`; `None` when the file does not say.
+    /// Always run, never answered from a receipt, when `Some(true)`; `None` when the file does not say, except for a
+    /// measure, which is `Some(true)`.
     pub fresh: Option<bool>,
     /// The check may run while another check runs in the same folder.
     pub parallel: bool,
