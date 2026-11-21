@@ -13,8 +13,8 @@ const FIX: &str = "name the paths in covers, or add them with also";
 /// The repository-relative folder (`.` is the top) of the package that holds `check`'s tests.
 ///
 /// With `package` named in the cover: the one folder whose `Cargo.toml` has that `[package] name`, among every
-/// `Cargo.toml` git sees. A readable one that names it is used even when others cannot be read: cargo requires
-/// package names to be unique, and repositories keep deliberately broken manifests as fixtures. When none names
+/// `Cargo.toml` git sees. Exactly one readable match is used even when others cannot be read: repositories keep
+/// deliberately broken manifests as fixtures, and an unreadable one is not checked for the name. When none names
 /// it, the error names every one that could not be read, as the likely cause. Otherwise: the nearest folder at or
 /// above the folder of `check.file` whose `Cargo.toml` has a `[package]` table; an unreadable `Cargo.toml` on the
 /// way up is an error. No such package, or a name found in two folders, is an error naming the fix.
