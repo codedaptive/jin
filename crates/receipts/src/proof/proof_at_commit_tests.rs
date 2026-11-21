@@ -52,3 +52,63 @@ fn two_check_files_one_check_proven_one_not() {
     assert_eq!(proof.checks[1].key, key);
     assert_eq!(proof.checks[1].receipt.as_ref().map(|r| r.id.as_str()), Some(sealed.receipt.id.as_str()));
 }
+
+#[test]
+fn package_cover_receipt_is_proven_at_its_commit() {
+    let dir = tempdir().unwrap();
+    let repo = dir.path();
+    let check_text = "[[check]]\nid = \"app\"\nrun = \"cargo test\"\ncovers = \"package\"\n";
+    let covered = [
+        ("Cargo.lock", "lock\n"),
+        ("app/Cargo.toml", "[package]\nname = \"app\"\n[dependencies]\ncore = { path = \"../core\" }\n"),
+        ("app/src/main.rs", "fn main() {}\n"),
+        ("app/tensile.toml", check_text),
+        ("core/Cargo.toml", "[package]\nname = \"core\"\n"),
+        ("core/src/lib.rs", "pub fn core() {}\n"),
+    ];
+    let files = [covered.as_slice(), &[("README.md", "readme\n"), ("other/notes.txt", "before\n")]].concat();
+    repo_with(repo, &files);
+    let read = checks::read_checks(&[checks::CheckFile { path: "app/tensile.toml".into(), text: check_text.into() }], &|_| true);
+    let entries: Vec<CoverEntry> = covered.iter().map(|(path, text)| CoverEntry {
+        path: (*path).into(),
+        content: EntryContent::File { executable: false, bytes: text.as_bytes().to_vec() },
+    }).collect();
+    let key = check_key(&entries, &read.checks[0]).unwrap();
+    let mut receipt = fixture_receipt("app", &key.code, "linux", 100, Verdict::Proven);
+    receipt.check.definition_hash = key.definition.clone();
+    let sealed = seal_receipt(receipt);
+    write(repo, &format!("validation/tensile/app/{}.json", sealed.receipt.id), &sealed.text);
+    git(repo, &["add", "--all"]);
+    git(repo, &["commit", "-m", "proof"]);
+
+    for change_outside in [false, true] {
+        if change_outside {
+            write(repo, "other/notes.txt", "after\n");
+            git(repo, &["add", "--all"]);
+            git(repo, &["commit", "-m", "outside package"]);
+        }
+        let proof = proof_at_commit(repo, "HEAD", &|_| vec![]).unwrap();
+        assert!(proof.problems.is_empty(), "{:?}", proof.problems);
+        assert!(proof.refused.is_empty(), "{:?}", proof.refused);
+        assert_eq!(proof.checks.len(), 1);
+        assert_eq!(proof.checks[0].check, "app");
+        assert_eq!(proof.checks[0].receipt.as_ref().map(|r| r.id.as_str()), Some(sealed.receipt.id.as_str()));
+        assert_eq!(proof.checks[0].key, key);
+    }
+}
+
+#[test]
+fn unresolvable_package_cover_is_a_proof_error() {
+    let dir = tempdir().unwrap();
+    let repo = dir.path();
+    let check_text = "[[check]]\nid = \"app\"\nrun = \"cargo test\"\ncovers = \"package\"\npackage = \"gone\"\n";
+    let files = [checks::CheckFile { path: "tensile.toml".into(), text: check_text.into() }];
+    assert!(checks::read_checks(&files, &|_| true).problems.is_empty());
+    repo_with(repo, &[("tensile.toml", check_text), ("Cargo.toml", "[package]\nname = \"app\"\n")]);
+
+    // No Cargo.toml names `gone`: the proof fails rather than keying the check over the whole repository.
+    match proof_at_commit(repo, "HEAD", &|_| vec![]) {
+        Err(super::ProofError::Package(why)) => assert!(why.contains("`gone`"), "{why}"),
+        other => panic!("expected ProofError::Package, got {other:?}"),
+    }
+}
