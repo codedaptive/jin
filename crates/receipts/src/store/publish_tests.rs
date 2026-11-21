@@ -1,0 +1,77 @@
+use std::fs;
+
+use serde_json::{json, Value};
+use tempfile::TempDir;
+
+use crate::directory::test_receipt;
+use crate::receipt::{RunScope, Verdict};
+
+use super::{open_store, PublishError, Published};
+
+#[test]
+fn names_that_do_not_hash_to_the_receipts_list_are_refused_and_nothing_is_written() {
+    let repo = TempDir::new().unwrap();
+    let mut store = open_store(repo.path()).unwrap();
+    let (sealed, _) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &["t::a"]);
+    let error = store.publish(&sealed, &["other".to_owned()], RunScope::Whole, b"", &json!({})).unwrap_err();
+    // `printf 'other\n' | shasum -a 256`, first 16 hex.
+    let expected =
+        PublishError::ListMismatch { expected: sealed.receipt.tests.list.clone(), got: "7e4fa2eb8c7ac089".into() };
+    assert_eq!(error, expected);
+    assert!(!repo.path().join(".tensile/receipts/unit").exists());
+    assert!(!repo.path().join("validation").exists());
+}
+
+#[test]
+fn a_whole_run_goes_to_the_store_and_the_directory() {
+    let repo = TempDir::new().unwrap();
+    let mut store = open_store(repo.path()).unwrap();
+    let (sealed, names) = test_receipt("unit", "linux-x86_64", 1, Verdict::Failed, &["t::a"]);
+    let results = json!({"t::a": "failed"});
+    let published = store.publish(&sealed, &names, RunScope::Whole, b"the log", &results).unwrap();
+    assert_eq!(published, Published { shared: true, removed: Vec::new() });
+    let id = &sealed.receipt.id;
+    let base = repo.path().join(".tensile");
+    assert_eq!(fs::read_to_string(base.join(format!("receipts/unit/{id}.json"))).unwrap(), sealed.text);
+    assert_eq!(fs::read_to_string(base.join(format!("receipts/unit/{id}.scope"))).unwrap(), "\"whole\"");
+    assert_eq!(fs::read(base.join(format!("logs/{id}.log"))).unwrap(), b"the log");
+    let kept: Value = serde_json::from_slice(&fs::read(base.join(format!("results/{id}.json"))).unwrap()).unwrap();
+    assert_eq!(kept, results);
+    let shared = repo.path().join(format!("validation/tensile/unit/{id}.json"));
+    assert_eq!(fs::read_to_string(shared).unwrap(), sealed.text);
+    assert_eq!(fs::read_dir(base.join("tmp")).unwrap().count(), 0);
+}
+
+#[test]
+fn a_failed_scope_run_and_a_not_available_one_stay_in_the_store_and_replace_nothing() {
+    let repo = TempDir::new().unwrap();
+    let mut store = open_store(repo.path()).unwrap();
+    let (first, names) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &["t::a"]);
+    store.publish(&first, &names, RunScope::Whole, b"", &json!({})).unwrap();
+    let (partial, names) = test_receipt("unit", "linux-x86_64", 2, Verdict::Proven, &["t::a"]);
+    let (unavailable, _) = test_receipt("unit", "linux-x86_64", 3, Verdict::NotAvailable, &["t::a"]);
+    for (sealed, scope) in [(&partial, RunScope::Failed), (&unavailable, RunScope::Whole)] {
+        let published = store.publish(sealed, &names, scope, b"", &json!({})).unwrap();
+        assert_eq!(published, Published { shared: false, removed: Vec::new() });
+        let id = &sealed.receipt.id;
+        assert!(!repo.path().join(format!("validation/tensile/unit/{id}.json")).exists());
+        assert!(repo.path().join(format!(".tensile/receipts/unit/{id}.json")).exists());
+    }
+    assert!(repo.path().join(format!("validation/tensile/unit/{}.json", first.receipt.id)).exists());
+}
+
+#[test]
+fn the_next_whole_run_on_the_platform_replaces_the_earlier_in_the_directory_only() {
+    let repo = TempDir::new().unwrap();
+    let mut store = open_store(repo.path()).unwrap();
+    let (first, names) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &["t::a"]);
+    store.publish(&first, &names, RunScope::Whole, b"", &json!({})).unwrap();
+    let (second, names) = test_receipt("unit", "linux-x86_64", 2, Verdict::Failed, &["t::a"]);
+    let published = store.publish(&second, &names, RunScope::Whole, b"", &json!({})).unwrap();
+    assert_eq!(published, Published { shared: true, removed: vec![first.receipt.id.clone()] });
+    let seen: Vec<_> =
+        store.receipts("unit").into_iter().map(|stored| (stored.receipt.id, stored.in_directory)).collect();
+    assert!(seen.contains(&(second.receipt.id.clone(), true)));
+    assert!(seen.contains(&(first.receipt.id.clone(), false)));
+    assert_eq!(seen.len(), 2);
+}

@@ -1,0 +1,30 @@
+use std::fmt;
+use std::path::PathBuf;
+
+/// Why a file in a receipts folder is not a receipt. Each names the file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ReceiptFileError {
+    Io { path: PathBuf, error: String },
+    NotJson { path: PathBuf },
+    /// The file's name, its `id` field and the hash of its text do not all agree; `text_id` is the id its text
+    /// hashes to.
+    NameMismatch { path: PathBuf, name: String, text_id: String },
+    BadShape { path: PathBuf, detail: String },
+}
+
+impl fmt::Display for ReceiptFileError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ReceiptFileError::Io { path, error } => write!(f, "{}: cannot read: {error}", path.display()),
+            ReceiptFileError::NotJson { path } => write!(f, "{}: not JSON", path.display()),
+            ReceiptFileError::NameMismatch { path, name, text_id } => write!(
+                f,
+                "{}: the name {name} does not match the text, whose id is {text_id}",
+                path.display()
+            ),
+            ReceiptFileError::BadShape { path, detail } => write!(f, "{}: not a receipt: {detail}", path.display()),
+        }
+    }
+}
+
+impl std::error::Error for ReceiptFileError {}
