@@ -1,10 +1,13 @@
-//! cli: the verbs of `tn` (run, status, proven, show, checks), their report in plain text and JSON, the exit codes and
-//! next steps, and the tokens-saved line. The verbs reach the lower crates only through the `seam::Proving` trait;
-//! `proof` maps what the checks, receipts and runners crates answer onto the report; `record` turns one run into its
-//! receipt, report and savings count.
+//! cli: the verbs of `tn` and `tensile`, one program under two names (run, status, proven, show, checks, install,
+//! uninstall; `run_process` is either binary's whole run), their report in plain text and
+//! JSON, the exit codes and next steps, and the tokens-saved line. The verbs reach the lower crates only through the
+//! `seam::Proving` trait; `proof` maps what the checks, receipts and runners crates answer onto the report; `record`
+//! turns one run into its receipt, report and savings count; `install` places the binary, the `tn` link and the
+//! harness skill under HOME, and removes what it placed.
 pub mod args;
 pub mod exit;
 pub mod home;
+pub mod install;
 pub mod json;
 pub mod proof;
 pub mod record;
@@ -14,7 +17,9 @@ pub mod seam;
 pub mod verbs;
 
 mod run_main;
+mod run_process;
 pub use run_main::run_main;
+pub use run_process::run_process;
 
 #[cfg(test)]
 mod integration;

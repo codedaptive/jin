@@ -1,4 +1,4 @@
-# The binary: tn (creator #7261 default, the mission's Command).
+# The binaries: tensile, and tn (creator #7261 default, the mission's Command), one program under two names.
 [package]
 name = "cli"
 version.workspace = true
@@ -8,6 +8,10 @@ publish.workspace = true
 [[bin]]
 name = "tn"
 path = "src/main.rs"
+
+[[bin]]
+name = "tensile"
+path = "src/tensile_main.rs"
 
 [dependencies]
 procio = { path = "../procio" }
@@ -19,3 +23,10 @@ runners = { path = "../runners" }
 # wall_seconds or cpu_seconds can read back one bit off, and the receipt's id no longer matches its text; features
 # are shared across the build, so this holds for the receipts crate in tn as well.
 serde_json = { version = "1", features = ["float_roundtrip"] }
+
+# The acceptance drive signs receipts as the record-keeping step would (SPEC-tensile s7 guard 4, s20 item 23):
+# ed25519-dalek makes Ed25519 keys from fixed seeds and signs, base64 writes the minisign key and signature lines.
+# Test code only; tn itself has no signing verb.
+[dev-dependencies]
+ed25519-dalek = "2.2"
+base64 = "0.22"

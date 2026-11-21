@@ -22,6 +22,12 @@ fn run_inputs_for_reads_the_commit_and_whether_the_folder_is_clean() {
     assert_eq!(clean.clean, Some(true));
     assert!(clean.tools.is_empty(), "{:?}", clean.tools);
     assert_eq!(clean.scrub.repo_root, repo.0);
+    let cargo_check = adhoc_check(&["cargo".into(), "test".into()]);
+    let tools = run_inputs_for(&repo.0, &cargo_check).tools;
+    assert_eq!(tools.keys().map(String::as_str).collect::<Vec<_>>(), ["cargo", "rustc"]);
+    for version in tools.values() {
+        assert!(version.as_bytes().first().is_some_and(u8::is_ascii_digit), "{tools:?}");
+    }
     repo.write("b.txt", "untracked\n");
     assert_eq!(run_inputs_for(&repo.0, &check).clean, Some(false));
     std::fs::remove_file(repo.0.join("b.txt")).unwrap();

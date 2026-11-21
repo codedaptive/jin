@@ -23,7 +23,6 @@ mod run_scratch_drop;
 mod seam_error;
 mod seam_error_from_git;
 mod shown;
-mod tool_versions;
 mod tracked_paths;
 mod unrun_names;
 mod wired;
@@ -77,8 +76,6 @@ mod run_scratch_integration;
 mod run_scratch_drop_integration;
 #[cfg(test)]
 mod seam_error_from_git_tests;
-#[cfg(test)]
-mod tool_versions_tests;
 #[cfg(test)]
 mod tracked_paths_tests;
 #[cfg(test)]
