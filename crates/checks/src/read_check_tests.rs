@@ -189,7 +189,7 @@ fn an_unknown_field_lists_the_fields_of_a_check() {
         at: 38,
         what: "unknown field `colour`".to_string(),
         fix: "remove it, or use one of: id, run, kind, runner, covers, package, also, outside, ignore, env, tools, \
-              platforms, level, fresh, limit, parallel, results, broken_when, signed"
+              platforms, level, fresh, limit, parallel, results, broken_when, signed, numbers"
             .to_string(),
     };
     assert_eq!(read("tensile.toml", text, false, &never), Err(vec![expected]));
@@ -218,6 +218,25 @@ fn a_results_path_must_stay_in_the_repository() {
         at: 48,
         what: "the path leaves the repository".to_string(),
         fix: "name a path inside the repository, or list it in outside".to_string(),
+    };
+    assert_eq!(read("tensile.toml", text, false, &never), Err(vec![expected]));
+}
+
+#[test]
+fn a_measure_is_fresh_unless_the_file_says_and_a_test_is_not() {
+    let measure = "[[check]]\nid = \"a\"\nrun = \"bench.sh\"\nkind = \"measure\"\nnumbers = { qps = {} }\n";
+    assert_eq!(read("tensile.toml", measure, false, &never).map(|c| c.fresh), Ok(Some(true)));
+    assert_eq!(read("tensile.toml", MINIMAL, false, &never).map(|c| c.fresh), Ok(None));
+}
+
+#[test]
+fn a_measure_with_no_numbers_is_an_error_at_its_kind() {
+    // `[[check]]\n` (10) + `id = "a"\n` (9) + `run = "bench.sh"\n` (17) + `kind = ` (7): the value is at 43.
+    let text = "[[check]]\nid = \"a\"\nrun = \"bench.sh\"\nkind = \"measure\"\n";
+    let expected = ValueError {
+        at: 43,
+        what: "a measure names no numbers".to_string(),
+        fix: "add numbers = { <name> = {} }, with min or max for a limit".to_string(),
     };
     assert_eq!(read("tensile.toml", text, false, &never), Err(vec![expected]));
 }

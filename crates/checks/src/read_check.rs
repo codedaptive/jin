@@ -11,8 +11,11 @@ use crate::as_strings::as_strings;
 use crate::line_col::line_col;
 use crate::read_cover::read_cover;
 use crate::read_field::read_field;
+use crate::read_fresh::read_fresh;
 use crate::read_id::read_id;
 use crate::read_kind::read_kind;
+use crate::read_numbers::read_numbers;
+use crate::read_platforms::read_platforms;
 use crate::read_run::read_run;
 use crate::read_starts::read_starts;
 use crate::resolve_path::resolve_path;
@@ -21,10 +24,11 @@ use crate::unknown_keys::unknown_keys;
 use crate::value_error::ValueError;
 use crate::{Check, CheckFile, Kind};
 
-/// The fields a check may set (spec s4), in the spec's order; the fix for an unknown field lists them.
+/// The fields a check may set: spec s4's in its order, then a measure's `numbers` (s15). The fix for an unknown
+/// field lists them.
 const FIELDS: &[&str] = &[
     "id", "run", "kind", "runner", "covers", "package", "also", "outside", "ignore", "env", "tools", "platforms",
-    "level", "fresh", "limit", "parallel", "results", "broken_when", "signed",
+    "level", "fresh", "limit", "parallel", "results", "broken_when", "signed", "numbers",
 ];
 
 /// The check the table declares, or every problem in it. `at` is the byte offset of the table's start (the `[[`
@@ -53,6 +57,9 @@ pub(crate) fn read_check(
     let id = read_field(table, "id", &mut errors, |v, f| Ok((read_id(v, f)?, v.span().start)));
     let run = read_field(table, "run", &mut errors, |v, _| read_run(v, &file.text));
     let kind = read_field(table, "kind", &mut errors, read_kind).unwrap_or(Kind::Test);
+    // Only checked here: Check carries no numbers, and measure_numbers reads them for a caller.
+    let kind_at = table.get("kind").map_or(at, |value| value.span().start);
+    read_numbers(table, kind, kind_at, &mut errors);
     let runner = read_field(table, "runner", &mut errors, as_string)
         .or_else(|| run.as_deref().and_then(runner_from_run).map(str::to_string));
     if let (Kind::Test, None, false, Some(run_value)) =
@@ -87,8 +94,8 @@ pub(crate) fn read_check(
             resolve_path(dir, &as_string(v, f)?, false, v.span().start)
         }),
         broken_when: read_field(table, "broken_when", &mut errors, as_strings).unwrap_or_default(),
-        platforms: read_field(table, "platforms", &mut errors, as_strings).unwrap_or_default(),
-        fresh: read_field(table, "fresh", &mut errors, as_bool),
+        platforms: read_platforms(table, &mut errors),
+        fresh: read_fresh(table, kind, &mut errors),
         parallel: read_field(table, "parallel", &mut errors, as_bool).unwrap_or(false),
         signed: read_field(table, "signed", &mut errors, as_bool).unwrap_or(signed),
     };

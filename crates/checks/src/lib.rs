@@ -1,4 +1,5 @@
 //! checks: reads the check file a repository declares, and works out what a package cover stands for.
+//! Over 150 lines: one `mod` line per file of the crate and its `pub use` lines; a bridge holds no logic to split.
 
 mod as_bool;
 mod as_env;
@@ -20,6 +21,8 @@ mod is_never_covered;
 mod kind;
 mod kind_word;
 mod line_col;
+mod measure_number;
+mod measure_numbers;
 mod manifest_folders;
 mod manifest_path;
 mod package_cover;
@@ -32,9 +35,12 @@ mod read_checks;
 mod read_cover;
 mod read_field;
 mod read_file;
+mod read_fresh;
 mod read_id;
 mod read_kind;
 mod read_manifest;
+mod read_numbers;
+mod read_platforms;
 mod read_run;
 mod read_starts;
 mod repo_reader;
@@ -75,6 +81,8 @@ mod line_col_tests;
 #[cfg(test)]
 mod manifest_folders_tests;
 #[cfg(test)]
+mod measure_numbers_tests;
+#[cfg(test)]
 mod manifest_path_tests;
 #[cfg(test)]
 mod package_cover_tests;
@@ -95,11 +103,17 @@ mod read_field_tests;
 #[cfg(test)]
 mod read_file_tests;
 #[cfg(test)]
+mod read_fresh_tests;
+#[cfg(test)]
 mod read_id_tests;
 #[cfg(test)]
 mod read_kind_tests;
 #[cfg(test)]
 mod read_manifest_tests;
+#[cfg(test)]
+mod read_numbers_tests;
+#[cfg(test)]
+mod read_platforms_tests;
 #[cfg(test)]
 mod read_run_tests;
 #[cfg(test)]
@@ -130,6 +144,8 @@ pub use folder_entry::FolderEntry;
 pub use is_never_covered::is_never_covered;
 pub use kind::Kind;
 pub use kind_word::kind_word;
+pub use measure_number::MeasureNumber;
+pub use measure_numbers::measure_numbers;
 pub use package_cover::package_cover;
 pub use problem::Problem;
 pub use read_checks::read_checks;

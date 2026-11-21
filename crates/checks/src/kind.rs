@@ -9,7 +9,8 @@ pub enum Kind {
     Command,
     /// A drive (spec s15): parsed and kept; no behaviour in this crate.
     Drive,
-    /// A measure (spec s15): parsed and kept; no behaviour in this crate.
+    /// A measure (spec s15): its numbers are read and checked (see `measure_numbers`); running it is not this
+    /// crate's.
     Measure,
     /// A model (spec s15): parsed and kept; no behaviour in this crate.
     Model,
