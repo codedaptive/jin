@@ -91,3 +91,15 @@ fn a_changed_ignored_entry_leaves_the_key_unchanged() {
     let (before, after) = key_with(changed);
     assert_eq!(after, before);
 }
+
+#[test]
+fn the_results_file_inside_the_covers_leaves_the_key_unchanged() {
+    let junit = "[[check]]\nid = \"j\"\nrun = \"make test\"\ncovers = [\"src/\"]\nrunner = \"junit\"\n\
+        results = \"src/report.xml\"\n";
+    let before = key(&entries(), junit);
+    for bytes in ["<testsuite/>", "<testsuite tests=\"2\"/>"] {
+        let mut changed = entries();
+        changed.push(file("src/report.xml", bytes));
+        assert_eq!(key(&changed, junit), before, "{bytes}");
+    }
+}
