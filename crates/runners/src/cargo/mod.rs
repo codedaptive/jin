@@ -1,10 +1,13 @@
-//! The cargo runner's reading of a `cargo test` or `cargo nextest` run's recorded output, and of `cargo --version`
-//! and `rustc --version` output.
+//! The cargo runner (spec s10): its place in the seam (`RUNNER`) and its reading of a `cargo test` or
+//! `cargo nextest` run's recorded output, and of `cargo --version` and `rustc --version` output.
 
 mod binary_header;
 mod broken_phrases;
 mod build_errors;
+mod cargo_read;
 mod cargo_verdict;
+mod cargo_version_probe;
+mod cargo_versions;
 mod failed_command;
 mod failure_details;
 mod parse_rustc_version;
@@ -12,6 +15,7 @@ mod parse_version;
 mod pinning_files;
 mod ran_no_tests;
 mod read_tests;
+mod runner;
 
 #[cfg(test)]
 mod binary_header_tests;
@@ -45,3 +49,4 @@ pub use parse_version::parse_version;
 pub use pinning_files::pinning_files;
 pub use ran_no_tests::ran_no_tests;
 pub use read_tests::read_tests;
+pub(crate) use runner::RUNNER;

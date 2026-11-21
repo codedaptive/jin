@@ -1,0 +1,50 @@
+Building for debugging...
+[Computing dependencies]
+[1 / 20]
+[2 / 13] ArithTests-product
+[4 / 15] ArithTests-product
+[9 / 13] ArithTests-product
+[11 / 13] ArithTests-product
+Build complete! (8.71 sec)
+Test Suite 'All tests' started at 2026-11-21 14:20:07.729.
+Test Suite 'ArithTests.xctest' started at 2026-11-21 14:20:07.741.
+Test Suite 'XCArithTests' started at 2026-11-21 14:20:07.741.
+Test Case '-[ArithTests.XCArithTests testAddFails]' started.
+/private/tmp/tensile-swift-capture.JF7S/ok/Tests/ArithTests/XCArithTests.swift:5: error: -[ArithTests.XCArithTests testAddFails] : XCTAssertEqual failed: ("3") is not equal to ("4")
+Test Case '-[ArithTests.XCArithTests testAddFails]' failed (0.958 seconds).
+Test Case '-[ArithTests.XCArithTests testAddPasses]' started.
+Test Case '-[ArithTests.XCArithTests testAddPasses]' passed (0.000 seconds).
+Test Case '-[ArithTests.XCArithTests testSkipped]' started.
+/private/tmp/tensile-swift-capture.JF7S/ok/Tests/ArithTests/XCArithTests.swift:6: -[ArithTests.XCArithTests testSkipped] : Test skipped - not today
+Test Case '-[ArithTests.XCArithTests testSkipped]' skipped (0.001 seconds).
+Test Suite 'XCArithTests' failed at 2026-11-21 14:20:08.701.
+	 Executed 3 tests, with 1 test skipped and 1 failure (0 unexpected) in 0.959 (0.960) seconds
+Test Suite 'ArithTests.xctest' failed at 2026-11-21 14:20:08.701.
+	 Executed 3 tests, with 1 test skipped and 1 failure (0 unexpected) in 0.959 (0.960) seconds
+Test Suite 'All tests' failed at 2026-11-21 14:20:08.701.
+	 Executed 3 tests, with 1 test skipped and 1 failure (0 unexpected) in 0.959 (0.972) seconds
+􀟈  Test run started.
+􀄵  Testing Library Version: 2501
+􀄵  Target Platform: arm64e-apple-macos14.0
+􀟈  Suite STArith started.
+􀟈  Test "Adds wrongly" started.
+􀙟  Test skipped() skipped: "not today"
+􀟈  Test addPasses() started.
+􀟈  Test even(n:) started.
+􀢄  Test "Adds wrongly" recorded an issue at STArithTests.swift:5:45: Expectation failed: add(2, 2) == 5
+􀄵  add(2, 2) == 5 → false
+􀄵    add(2, 2) → 4
+􀟈  Test case passing 1 argument n → 2 to even(n:) started.
+􀟈  Test case passing 1 argument n → 3 to even(n:) started.
+􀢄  Test even(n:) recorded an issue with 1 argument n → 3 at STArithTests.swift:7:53: Expectation failed: isEven(n)
+􀄵  isEven(n) → false
+􀄵    n → ()
+􀟈  Test case passing 1 argument n → 4 to even(n:) started.
+􀢄  Test "Adds wrongly" failed after 0.001 seconds with 1 issue.
+􁁛  Test addPasses() passed after 0.001 seconds.
+􀢄  Test even(n:) with 3 test cases failed after 0.001 seconds with 1 issue.
+􀢄  Suite STArith failed after 0.001 seconds with 2 issues.
+􀢄  Test run with 4 tests in 1 suite failed after 0.001 seconds with 2 issues.
+Note: Some test targets reported failures:
+  - ArithTests (XCTest)
+  - ArithTests (Swift Testing)

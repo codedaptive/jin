@@ -5,17 +5,19 @@ use std::path::Path;
 use checks::{Check, Kind};
 
 use super::reader::Reader;
+use super::reader_named::reader_named;
 
 /// The reader for `check`'s run, or the name of the runner Tensile does not have, which the `not available`
-/// outcome carries as its reason: a `test` check whose runner is neither `cargo` nor `junit` names that runner; one
-/// with no runner names "a test runner for" its program's base name; a drive, measure or model names its runner.
+/// outcome carries as its reason: a `test` check whose runner is not registered (`Reader::RUNNERS`), or is
+/// registered but not filled (no `read_run`), names that runner; one with no runner names "a test runner for" its
+/// program's base name; a drive, measure or model names its runner.
 pub(crate) fn reader_for(check: &Check) -> Result<Reader, String> {
     match check.kind {
         Kind::Command => Ok(Reader::Command),
         Kind::Test => match check.runner.as_deref() {
-            Some("cargo") => Ok(Reader::Cargo),
-            Some("junit") => Ok(Reader::Junit),
-            Some(other) => Err(other.to_string()),
+            Some(name) => reader_named(name)
+                .filter(|reader| reader.runner().is_some_and(|runner| runner.read_run.is_some()))
+                .ok_or_else(|| name.to_string()),
             None => Err(format!("a test runner for {}", program_name(check))),
         },
         Kind::Drive => Err("the drive runner".to_string()),

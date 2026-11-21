@@ -1,0 +1,44 @@
+/// pytest's options that take their value as the next word. Any other short option is a flag (`-q`, `-x`).
+const VALUED: &[&str] = &[
+    "-c", "-o", "-p", "-r", "-W", "--rootdir", "--basetemp", "--confcutdir", "--junitxml", "--junit-xml",
+    "--junit-prefix", "--tb", "--maxfail", "--durations", "--durations-min", "--capture", "--import-mode",
+    "--log-level", "--log-file", "--log-format", "--log-date-format", "--log-cli-level", "--override-ini", "--color",
+    "--code-highlight", "--ignore", "--ignore-glob", "--deselect", "--cov", "--cov-report",
+    // pytest-xdist's: without them `-n 4` would leave `-n` taking the first node id as its value.
+    "-n", "--numprocesses", "--dist", "--maxprocesses",
+];
+
+/// The check's `run` words narrowed to the named tests (spec s20 item 11, `--failed`; also `--reach`, `--only`), or
+/// None when no test is named, no word starts pytest, or a word cannot be told apart as an option's value or a path.
+/// The names are pytest node ids (`tests/test_a.py::test_x[2-3]`); pytest given node ids and no other path runs
+/// exactly those, so `--failed` runs exactly the failing rows. The words up to and including the first whose base
+/// name is `pytest` (`python3 -X dev -m pytest`, `uv run pytest`) are kept as they are. After it, options are kept
+/// with their values, `-k` and `-m` are dropped with theirs (the node ids name the set exactly), and paths are
+/// dropped, else pytest would run each whole path too. An unknown long option followed by a word not starting
+/// with `-` is a value or a path, so None runs `run` whole rather than a wrong set. Then the names are added.
+pub fn failed_command(run: &[String], names: &[String]) -> Option<Vec<String>> {
+    if names.is_empty() {
+        return None;
+    }
+    let is_pytest = |word: &String| word.rsplit_once('/').map_or(word.as_str(), |(_, base)| base) == "pytest";
+    let start = run.iter().position(is_pytest)? + 1;
+    let mut words = run[..start].to_vec();
+    let mut rest = run[start..].iter().peekable();
+    while let Some(word) = rest.next() {
+        let value_follows = rest.peek().is_some_and(|next| !next.starts_with('-'));
+        match word.as_str() {
+            "-k" | "-m" => {
+                rest.next();
+            }
+            option if VALUED.contains(&option) => {
+                words.push(word.clone());
+                words.extend(rest.next().cloned());
+            }
+            option if option.starts_with("--") && !option.contains('=') && value_follows => return None,
+            option if option.starts_with('-') => words.push(word.clone()),
+            _ => {}
+        }
+    }
+    words.extend(names.iter().cloned());
+    Some(words)
+}
