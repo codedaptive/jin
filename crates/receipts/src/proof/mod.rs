@@ -5,6 +5,7 @@ mod check_proof;
 mod commit_proof;
 mod commit_receipts;
 mod governing_receipt;
+mod package_problem;
 mod proof_at_commit;
 mod proof_error;
 
@@ -12,6 +13,7 @@ pub use check_proof::CheckProof;
 pub use commit_proof::CommitProof;
 use commit_receipts::commit_receipts;
 use governing_receipt::governing_receipt;
+pub use package_problem::PackageProblem;
 pub use proof_at_commit::proof_at_commit;
 pub use proof_error::ProofError;
 
@@ -28,6 +30,8 @@ mod commit_proof_tests;
 mod commit_receipts_tests;
 #[cfg(test)]
 mod governing_receipt_tests;
+#[cfg(test)]
+mod package_problem_tests;
 #[cfg(test)]
 mod proof_error_tests;
 

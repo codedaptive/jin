@@ -3,6 +3,8 @@ use std::fmt;
 use crate::entries::EntriesError;
 use crate::key::KeyError;
 
+use super::PackageProblem;
+
 /// Why the proof at a commit could not be given.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ProofError {
@@ -12,8 +14,8 @@ pub enum ProofError {
     Entries(EntriesError),
     /// A check's key could not be made from its hashes.
     Key(KeyError),
-    /// A check's package cover could not be resolved at the commit: why.
-    Package(String),
+    /// A check's package cover could not be resolved at the commit: the check's place and why.
+    Package(PackageProblem),
 }
 
 impl fmt::Display for ProofError {

@@ -38,7 +38,7 @@ pub use lock::{acquire_lock, LockHeld, RunLock};
 pub use lookup::{answer_for_key, changed_since, Answer, ChangeKind, FileChange};
 pub use platform::{current_platform, now_ms};
 pub use process::process_alive;
-pub use proof::{proof_at_commit, CheckProof, CommitProof, ProofError};
+pub use proof::{proof_at_commit, CheckProof, CommitProof, PackageProblem, ProofError};
 pub use receipt::{
     key_of, read_receipt_file, receipt_id, receipt_text_without_id, seal_receipt, verdict_answers, verdict_label,
     CheckPart, CodePart, FailingTest, LogPart, Outcome, Receipt, ReceiptFileError, RunScope, SealedReceipt,
