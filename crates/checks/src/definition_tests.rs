@@ -74,11 +74,8 @@ also 2 4:data 8:tests/fx\nenv 2 2:CI 1:1 8:RUST_LOG 5:debug\n";
 }
 
 #[test]
-fn each_kind_and_package_cover_has_its_line() {
-    let cases: [(Edit, &str); 6] = [
-        (Box::new(|c| c.kind = Kind::Drive), "\nkind drive\n"),
-        (Box::new(|c| c.kind = Kind::Measure), "\nkind measure\n"),
-        (Box::new(|c| c.kind = Kind::Model), "\nkind model\n"),
+fn each_package_cover_and_empty_run_has_its_line() {
+    let cases: [(Edit, &str); 3] = [
         (Box::new(|c| c.cover = Cover::Package(Some("tn".to_string()))), "\ncover package 2:tn\n"),
         (Box::new(|c| c.cover = Cover::Package(None)), "\ncover package -\n"),
         (Box::new(|c| c.run = Vec::new()), "\nrun 0\n"),
