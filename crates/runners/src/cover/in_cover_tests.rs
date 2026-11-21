@@ -34,6 +34,10 @@ fn a_package_cover_covers_its_package_paths_also_starts_and_pins() {
     let failures: Vec<&str> =
         rows.iter().filter(|(path, want)| in_cover(path, &check, &package) != *want).map(|(path, _)| *path).collect();
     assert!(failures.is_empty(), "{failures:?}");
+    let top = cover_check(Cover::Package(Some("app".into())), Some("cargo"));
+    for path in ["README", "a/b/c"] {
+        assert!(in_cover(path, &top, &[".".to_owned()]), "a package at the top covers {path}");
+    }
 }
 
 #[test]

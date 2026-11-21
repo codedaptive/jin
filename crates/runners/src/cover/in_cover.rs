@@ -5,7 +5,7 @@ use checks::{Check, Cover};
 use crate::cargo::pinning_files;
 
 /// Whether `check` covers the repository-relative `path`, where `package` holds the paths its package cover stands
-/// for (`package_cover`; read only for `Cover::Package`).
+/// for (`checks::package_cover`; read only for `Cover::Package`).
 ///
 /// The check's own results file is never covered: the run writes it, and it is moved aside before the run, so it
 /// is the run's output and not code. `Cover::Repository` covers every other path. `Cover::Paths` covers a path at

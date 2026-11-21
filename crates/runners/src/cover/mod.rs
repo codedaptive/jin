@@ -3,6 +3,7 @@
 
 mod covered_code;
 mod covered_hash;
+mod entries_reader;
 #[cfg(unix)]
 mod git_stdout;
 mod in_cover;
@@ -14,7 +15,6 @@ mod list_gitlinks;
 mod nested_repository;
 #[cfg(unix)]
 mod own_top;
-mod package;
 mod parse_gitlinks;
 mod parse_listing;
 #[cfg(unix)]
@@ -35,6 +35,8 @@ mod untracked_path;
 mod cover_check;
 #[cfg(test)]
 mod covered_hash_tests;
+#[cfg(test)]
+mod entries_reader_tests;
 #[cfg(test)]
 mod in_cover_tests;
 #[cfg(test)]
