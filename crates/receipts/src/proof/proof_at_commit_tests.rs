@@ -3,7 +3,7 @@ use tempfile::tempdir;
 use super::{fixture_receipt, proof_at_commit};
 use crate::git::test_repo::{git, repo_with, write};
 use crate::receipt::{seal_receipt, Verdict};
-use crate::{check_key, CoverEntry, EntryContent};
+use crate::{check_definition_hash, check_key, code_hash, CoverEntry, CoverRules, EntryContent};
 
 const ROOT_CHECK: &str = "[[check]]\nid = \"app\"\nrun = \"cargo test\"\ncovers = [\"src\"]\n";
 const PKG_CHECK: &str = "[[check]]\nid = \"lib\"\nrun = \"cargo test\"\ncovers = [\"src\"]\n";
@@ -51,6 +51,37 @@ fn two_check_files_one_check_proven_one_not() {
     assert_eq!(proof.checks[0].receipt, None);
     assert_eq!(proof.checks[1].key, key);
     assert_eq!(proof.checks[1].receipt.as_ref().map(|r| r.id.as_str()), Some(sealed.receipt.id.as_str()));
+}
+
+#[test]
+fn results_file_inside_cover_does_not_change_proof_key() {
+    let dir = tempdir().unwrap();
+    let repo = dir.path();
+    let check_text = "[[check]]\nid = \"app\"\nrun = \"junit-run\"\nrunner = \"junit\"\ncovers = [\"src\"]\nresults = \"src/report.xml\"\n";
+    repo_with(repo, &[("tensile.toml", check_text), ("src/main.txt", "app\n"), ("src/report.xml", "<testsuite/>\n")]);
+    let read = checks::read_checks(
+        &[checks::CheckFile { path: "tensile.toml".into(), text: check_text.into() }],
+        &|path| repo.join(path).is_file(),
+    );
+    assert!(read.problems.is_empty(), "{:?}", read.problems);
+    let covered = [CoverEntry {
+        path: "src/main.txt".into(),
+        content: EntryContent::File { executable: false, bytes: b"app\n".to_vec() },
+    }];
+    let code = code_hash(&covered, &CoverRules::default());
+    let mut receipt = fixture_receipt("app", &code, "linux", 100, Verdict::Proven);
+    receipt.check.definition_hash = check_definition_hash(&read.checks[0]);
+    let sealed = seal_receipt(receipt);
+    write(repo, &format!("validation/tensile/app/{}.json", sealed.receipt.id), &sealed.text);
+    git(repo, &["add", "--all"]);
+    git(repo, &["commit", "-m", "proof"]);
+
+    let proof = proof_at_commit(repo, "HEAD", &|_| vec![]).unwrap();
+    assert!(proof.problems.is_empty(), "{:?}", proof.problems);
+    assert_eq!(proof.checks.len(), 1);
+    assert_eq!(proof.checks[0].check, "app");
+    assert_eq!(proof.checks[0].receipt.as_ref().map(|r| r.id.as_str()), Some(sealed.receipt.id.as_str()));
+    assert_eq!(proof.checks[0].key.code, code);
 }
 
 #[test]

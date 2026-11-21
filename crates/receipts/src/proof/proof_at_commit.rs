@@ -13,9 +13,10 @@ use crate::receipt::Receipt;
 
 /// What commit `rev` proves (spec s12), from the commit alone: no store, no checkout, nothing written, so every
 /// clone gives the same answer. The check files are the commit's `tensile.toml` files at any depth; each sound
-/// check's key is taken over the commit's covered entries (its cover paths plus what `pinning` adds for it) and
-/// governed by the commit's own receipts of that check. A package cover is resolved to its paths over the commit's
-/// tree (`checks::package_cover`); a package that cannot be resolved is a `ProofError::Package` for the whole proof.
+/// check's key is taken over the commit's covered entries (its cover paths plus what `pinning` adds for it, less its
+/// own results file) and governed by the commit's own receipts of that check. A package cover is resolved to its
+/// paths over the commit's tree (`checks::package_cover`); a package that cannot be resolved is a
+/// `ProofError::Package` for the whole proof.
 /// `rev` is resolved once; everything after reads that commit.
 pub fn proof_at_commit(
     repo: &Path,
