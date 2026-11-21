@@ -2,6 +2,7 @@ use super::check_report_from_check::check_report_from_check;
 use crate::report::{CheckReport, Verdict};
 use checks::{Check, Cover, Kind};
 use std::collections::BTreeMap;
+use receipts::Verdict as R;
 
 pub(super) fn check(id: &str, run: &[&str], tools: &[&str]) -> Check {
     Check {
@@ -85,7 +86,7 @@ fn a_named_package_and_its_own_package() {
 #[test]
 fn a_missing_program_is_not_available() {
     let r = check_report_from_check(&check("a", &["cargo", "test"], &["docker"]), &|p| p != "cargo");
-    assert_eq!(r.verdict, Verdict::NotAvailable);
+    assert_eq!(r.verdict, Verdict::Receipt(R::NotAvailable));
     assert_eq!(r.missing_tool.as_deref(), Some("cargo"));
     assert_eq!(r.reason.as_deref(), Some("cargo is not installed"));
 }

@@ -1,15 +1,14 @@
 //! receipt_report: one check's report as a receipt answers it.
 use receipts::Receipt;
 
-use super::report_verdict;
-use crate::report::{CheckReport, FailingTest, TestCounts};
+use crate::report::{CheckReport, FailingTest, TestCounts, Verdict};
 
 /// `base` with the receipt's verdict, id, platform, covered paths, test counts, failing tests and the tests that
 /// went missing since the earlier list; every other field of `base` is kept.
 pub fn receipt_report(base: CheckReport, receipt: &Receipt) -> CheckReport {
     let tests = &receipt.tests;
     CheckReport {
-        verdict: report_verdict(receipt.outcome.verdict),
+        verdict: Verdict::Receipt(receipt.outcome.verdict),
         receipt: Some(receipt.id.clone()),
         platform: Some(receipt.platform.clone()),
         covers: receipt.code.paths.clone(),

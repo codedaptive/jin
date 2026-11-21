@@ -3,6 +3,7 @@ use crate::args::{ChecksArgs, ProvenArgs, RunArgs, StatusArgs};
 use crate::report::{CheckReport, Problem, Verdict};
 use crate::seam::{Proving, RunOutcome, SeamError};
 use std::path::Path;
+use receipts::Verdict as R;
 
 /// A seam whose checks answers with fixed checks or an error; the other verbs are not asked here.
 struct Fake(Result<Vec<CheckReport>, SeamError>);
@@ -24,7 +25,7 @@ impl Proving for Fake {
 
 #[test]
 fn the_checks_are_answered_as_the_checks_verb() {
-    let world = Fake(Ok(vec![CheckReport { id: "unit".into(), verdict: Verdict::Proven, ..Default::default() }]));
+    let world = Fake(Ok(vec![CheckReport { id: "unit".into(), verdict: Verdict::Receipt(R::Proven), ..Default::default() }]));
     let a = verb_checks(&ChecksArgs { json: true }, &world, Path::new("/r"));
     assert_eq!(a.code, 0);
     assert!(a.stdout.starts_with("{\"verb\":\"checks\","));

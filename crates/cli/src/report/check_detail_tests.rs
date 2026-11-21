@@ -1,5 +1,6 @@
 use super::check_detail::check_detail;
 use super::{CheckReport, TestCounts, Verdict};
+use receipts::Verdict as R;
 
 fn counts(passed: u64, failed: u64, skipped: u64) -> Option<TestCounts> {
     Some(TestCounts { passed, failed, skipped })
@@ -8,7 +9,7 @@ fn counts(passed: u64, failed: u64, skipped: u64) -> Option<TestCounts> {
 #[test]
 fn run_answered_from_a_receipt() {
     let c = CheckReport {
-        verdict: Verdict::Proven,
+        verdict: Verdict::Receipt(R::Proven),
         tests: counts(214, 0, 0),
         receipt: Some("3fa9c2e1b07d55a0".to_string()),
         platform: Some("macos-arm64".to_string()),
@@ -24,7 +25,7 @@ fn run_answered_from_a_receipt() {
 #[test]
 fn run_answered_with_no_counts_and_no_platform() {
     let c = CheckReport {
-        verdict: Verdict::Failed,
+        verdict: Verdict::Receipt(R::Failed),
         receipt: Some("8b21d04c7e11a3f2".to_string()),
         answered: true,
         ..CheckReport::default()
@@ -34,26 +35,26 @@ fn run_answered_with_no_counts_and_no_platform() {
 
 #[test]
 fn run_that_ran_counts_skipped_tests_too() {
-    let c = CheckReport { verdict: Verdict::Proven, tests: counts(3, 0, 2), ran_seconds: Some(7), ..CheckReport::default() };
+    let c = CheckReport { verdict: Verdict::Receipt(R::Proven), tests: counts(3, 0, 2), ran_seconds: Some(7), ..CheckReport::default() };
     assert_eq!(check_detail(&c, "run"), "5 tests  ran 7 s");
 }
 
 #[test]
 fn one_test_is_singular_and_one_failed_is_named() {
-    let c = CheckReport { verdict: Verdict::Failed, tests: counts(0, 1, 0), ran_seconds: Some(1), ..CheckReport::default() };
+    let c = CheckReport { verdict: Verdict::Receipt(R::Failed), tests: counts(0, 1, 0), ran_seconds: Some(1), ..CheckReport::default() };
     assert_eq!(check_detail(&c, "run"), "1 test, 1 failed  ran 1 s");
 }
 
 #[test]
 fn run_that_ran_without_counts() {
-    let c = CheckReport { verdict: Verdict::Proven, ran_seconds: Some(12), ..CheckReport::default() };
+    let c = CheckReport { verdict: Verdict::Receipt(R::Proven), ran_seconds: Some(12), ..CheckReport::default() };
     assert_eq!(check_detail(&c, "run"), "ran 12 s");
 }
 
 #[test]
 fn proven_on_this_code_with_level_or_platform_or_neither() {
     let c = CheckReport {
-        verdict: Verdict::Proven,
+        verdict: Verdict::Receipt(R::Proven),
         receipt: Some("3fa9c2e1b07d55a0".to_string()),
         platform: Some("linux-x86_64".to_string()),
         ..CheckReport::default()
@@ -69,7 +70,7 @@ fn proven_on_this_code_with_level_or_platform_or_neither() {
 fn s5_status_line_ends_with_what_the_receipt_covers() {
     let c = CheckReport {
         level: Some("unit".to_string()),
-        verdict: Verdict::Proven,
+        verdict: Verdict::Receipt(R::Proven),
         receipt: Some("3fa9c2e1b07d55a0".to_string()),
         platform: Some("macos-arm64".to_string()),
         covers: vec!["store/".to_string(), "Cargo.lock".to_string()],
@@ -84,7 +85,7 @@ fn s5_status_line_ends_with_what_the_receipt_covers() {
 #[test]
 fn covers_alone_still_gets_its_parentheses_on_a_failed_proven() {
     let c = CheckReport {
-        verdict: Verdict::Failed,
+        verdict: Verdict::Receipt(R::Failed),
         receipt: Some("8b21d04c7e11a3f2".to_string()),
         covers: vec!["search/".to_string()],
         ..CheckReport::default()
@@ -97,7 +98,7 @@ fn unproven_names_every_changed_file() {
     let c = CheckReport {
         receipt: Some("8b21d04c7e11a3f2".to_string()),
         changed: vec!["a.rs".to_string(), "b.rs".to_string()],
-        receipt_verdict: Some(Verdict::Proven),
+        receipt_verdict: Some(Verdict::Receipt(R::Proven)),
         ..CheckReport::default()
     };
     assert_eq!(check_detail(&c, "status"), "a.rs, b.rs changed since receipt 8b21d04c7e11a3f2 (proven)");
@@ -113,7 +114,7 @@ fn unproven_without_changes_gives_its_reason_or_no_receipt() {
 #[test]
 fn not_available_without_a_reason_names_the_tool() {
     let c = CheckReport {
-        verdict: Verdict::NotAvailable,
+        verdict: Verdict::Receipt(R::NotAvailable),
         missing_tool: Some("docker".to_string()),
         ..CheckReport::default()
     };
@@ -122,7 +123,7 @@ fn not_available_without_a_reason_names_the_tool() {
 
 #[test]
 fn hung_broken_and_no_tests_give_their_reason() {
-    for v in [Verdict::Hung, Verdict::Broken, Verdict::NoTests] {
+    for v in [Verdict::Receipt(R::Hung), Verdict::Receipt(R::Broken), Verdict::Receipt(R::NoTests)] {
         let c = CheckReport { verdict: v, reason: Some("killed after 600 s".to_string()), ..CheckReport::default() };
         assert_eq!(check_detail(&c, "run"), "killed after 600 s");
     }
@@ -131,7 +132,7 @@ fn hung_broken_and_no_tests_give_their_reason() {
 #[test]
 fn checks_verb_gives_the_reason_only() {
     let c = CheckReport {
-        verdict: Verdict::Proven,
+        verdict: Verdict::Receipt(R::Proven),
         receipt: Some("3fa9c2e1b07d55a0".to_string()),
         reason: Some("cargo is installed".to_string()),
         ..CheckReport::default()

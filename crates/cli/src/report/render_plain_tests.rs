@@ -1,4 +1,5 @@
 use super::{render_plain, CheckReport, FailingTest, Problem, Report, TestCounts, Verdict};
+use receipts::Verdict as R;
 
 fn failure(place: &str, name: &str, message: &str) -> FailingTest {
     FailingTest { name: name.to_string(), place: place.to_string(), message: message.to_string() }
@@ -11,7 +12,7 @@ fn s5_run() -> Report {
             CheckReport {
                 id: "store-unit".to_string(),
                 kind: "test".to_string(),
-                verdict: Verdict::Proven,
+                verdict: Verdict::Receipt(R::Proven),
                 tests: Some(TestCounts { passed: 214, failed: 0, skipped: 0 }),
                 receipt: Some("3fa9c2e1b07d55a0".to_string()),
                 answered: true,
@@ -21,7 +22,7 @@ fn s5_run() -> Report {
             CheckReport {
                 id: "search-unit".to_string(),
                 kind: "test".to_string(),
-                verdict: Verdict::Failed,
+                verdict: Verdict::Receipt(R::Failed),
                 tests: Some(TestCounts { passed: 86, failed: 2, skipped: 0 }),
                 receipt: Some("8b21d04c7e11a3f2".to_string()),
                 receipt_file: Some("validation/tensile/search-unit/8b21d04c7e11a3f2.json".to_string()),
@@ -39,7 +40,7 @@ fn s5_run() -> Report {
             CheckReport {
                 id: "notes-integration".to_string(),
                 kind: "test".to_string(),
-                verdict: Verdict::NotAvailable,
+                verdict: Verdict::Receipt(R::NotAvailable),
                 reason: Some("it names the tool docker, which is not installed".to_string()),
                 missing_tool: Some("docker".to_string()),
                 ..CheckReport::default()
@@ -78,7 +79,7 @@ fn s5_status_example_has_no_summary() {
                 id: "store-unit".to_string(),
                 kind: "test".to_string(),
                 level: Some("unit".to_string()),
-                verdict: Verdict::Proven,
+                verdict: Verdict::Receipt(R::Proven),
                 receipt: Some("3fa9c2e1b07d55a0".to_string()),
                 platform: Some("macos-arm64".to_string()),
                 ..CheckReport::default()
@@ -89,7 +90,7 @@ fn s5_status_example_has_no_summary() {
                 verdict: Verdict::Unproven,
                 receipt: Some("8b21d04c7e11a3f2".to_string()),
                 changed: vec!["search/filters.py".to_string()],
-                receipt_verdict: Some(Verdict::Failed),
+                receipt_verdict: Some(Verdict::Receipt(R::Failed)),
                 ..CheckReport::default()
             },
         ],
@@ -129,7 +130,7 @@ fn a_single_check_run_says_one_check() {
         checks: vec![CheckReport {
             id: "a".to_string(),
             kind: "test".to_string(),
-            verdict: Verdict::Proven,
+            verdict: Verdict::Receipt(R::Proven),
             tests: Some(TestCounts { passed: 1, failed: 0, skipped: 0 }),
             ran_seconds: Some(2),
             ..CheckReport::default()

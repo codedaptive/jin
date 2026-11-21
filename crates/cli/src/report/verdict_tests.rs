@@ -1,4 +1,5 @@
 use super::Verdict;
+use receipts::Verdict as R;
 
 #[test]
 fn the_default_is_unproven() {
@@ -7,5 +8,5 @@ fn the_default_is_unproven() {
 
 #[test]
 fn the_default_is_not_proven() {
-    assert_ne!(Verdict::default(), Verdict::Proven);
+    assert_ne!(Verdict::default(), Verdict::Receipt(R::Proven));
 }

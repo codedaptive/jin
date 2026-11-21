@@ -1,14 +1,13 @@
-use super::{Proving, Unwired, Wired};
+use super::{Proving, SeamError, Wired};
 use crate::args::RunArgs;
-use std::path::Path;
-
-// A folder that does not exist: run must answer without reading it.
-const NOWHERE: &str = "/nonexistent/tensile-wired-test";
+use crate::integration::scratch_repo::Scratch;
 
 #[test]
-fn run_answers_as_unwired_for_checks_and_adhoc_alike() {
-    let args = RunArgs::default();
-    assert_eq!(Wired.run(Path::new(NOWHERE), &args), Unwired.run(Path::new(NOWHERE), &args));
-    let adhoc = RunArgs { adhoc: Some(vec!["make".to_string(), "test".to_string()]), ..Default::default() };
-    assert_eq!(Wired.run(Path::new(NOWHERE), &adhoc), Unwired.run(Path::new(NOWHERE), &adhoc));
+fn wired_run_outside_git_is_not_a_repository_for_checks_and_adhoc_alike() {
+    let outside = Scratch::new();
+    let adhoc = RunArgs { adhoc: Some(vec!["sh".to_string(), "-c".to_string(), "exit 0".to_string()]), ..Default::default() };
+    for (name, args) in [("declared checks", RunArgs::default()), ("ad-hoc command", adhoc)] {
+        assert_eq!(Wired.run(&outside.0, &args), Err(SeamError::NotGitRepo), "{name}");
+        assert!(!outside.0.join(".tensile").exists(), "{name}");
+    }
 }

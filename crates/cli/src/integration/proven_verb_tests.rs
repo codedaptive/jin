@@ -22,16 +22,25 @@ fn proven_reads_head_and_full_hash_without_store() {
 }
 
 #[test]
-fn proven_dirty_folder_reports_receipts_lane() {
+fn proven_answers_for_the_commit_not_the_working_folder() {
     let repo = Scratch::fixture();
-    publish_receipt(&repo.0, CHECK, Verdict::Proven, &[]);
+    let id = publish_receipt(&repo.0, CHECK, Verdict::Proven, &[]);
     repo.commit("receipts");
     repo.write("src/a.txt", "two\n");
+    repo.write("src/b.txt", "untracked\n");
     let (code, out, err) = repo.run(&["proven", "HEAD"]);
-    assert_eq!(code, 3, "{out} {err}");
-    let (code, out, err) = repo.run(&["proven", "HEAD", "--json"]);
-    assert_eq!(code, 3, "{out} {err}");
-    assert!(out.contains("\"lane\":\"receipts\""), "{out}");
+    assert_eq!(code, 0, "{out} {err}");
+    assert!(out.contains(&id), "{out}");
+}
+
+#[test]
+fn proven_sealed_counts_only_sealed_runs() {
+    let repo = Scratch::fixture();
+    let id = publish_receipt(&repo.0, CHECK, Verdict::Proven, &[]);
+    repo.commit("unsealed receipt");
+    let (code, out, err) = repo.run(&["proven", "HEAD", "--sealed"]);
+    assert_eq!(code, 6, "{out} {err}");
+    assert!(out.contains(&format!("receipt {id} is not of a sealed run: tn run --sealed demo")), "{out}");
 }
 
 #[test]
@@ -40,17 +49,6 @@ fn proven_rejects_unknown_commit() {
     repo.commit("initial");
     let (code, out, err) = repo.run(&["proven", "nosuch"]);
     assert_eq!(code, 2, "{out} {err}");
-}
-
-#[test]
-fn proven_earlier_commit_reports_receipts_lane() {
-    let repo = Scratch::fixture();
-    publish_receipt(&repo.0, CHECK, Verdict::Proven, &[]);
-    repo.commit("receipts");
-    repo.write("src/a.txt", "two\n");
-    repo.commit("later");
-    let (code, out, err) = repo.run(&["proven", "HEAD~1"]);
-    assert_eq!(code, 3, "{out} {err}");
 }
 
 #[test]

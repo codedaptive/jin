@@ -1,10 +1,11 @@
 use super::{check_lines, CheckReport, FailingTest, TestCounts, Verdict};
+use receipts::Verdict as R;
 
 fn failed_run() -> CheckReport {
     CheckReport {
         id: "search-unit".to_string(),
         kind: "test".to_string(),
-        verdict: Verdict::Failed,
+        verdict: Verdict::Receipt(R::Failed),
         tests: Some(TestCounts { passed: 86, failed: 2, skipped: 0 }),
         receipt_file: Some("validation/tensile/search-unit/8b21d04c7e11a3f2.json".to_string()),
         ran_seconds: Some(41),
@@ -93,7 +94,7 @@ fn a_check_whose_program_is_missing_says_not_available() {
     let c = CheckReport {
         id: "e2e".to_string(),
         kind: "test".to_string(),
-        verdict: Verdict::NotAvailable,
+        verdict: Verdict::Receipt(R::NotAvailable),
         reason: Some("docker is not installed".to_string()),
         missing_tool: Some("docker".to_string()),
         ..CheckReport::default()

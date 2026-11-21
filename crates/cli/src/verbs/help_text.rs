@@ -1,6 +1,6 @@
 //! help_text: what `tn help` prints.
 
-/// The verbs of this build and their options, what this build cannot answer yet, the exit codes (spec s9), the
+/// The verbs of this build and their options, what this build does not have, the exit codes (spec s9), the
 /// tokens-saved paragraph (s16), and a next step as the last line.
 pub fn help_text() -> &'static str {
     "tn: Tensile runs the checks a repository declares and keeps one receipt per run.
@@ -21,10 +21,12 @@ verbs:
   checks  reads and checks every tensile.toml: each check and what it covers
 
 this build:
-  tn checks and tn status answer; tn proven answers for a commit that is HEAD in a clean folder. tn run, and
-  tn proven at any other commit, answer exit 3 \"not built\" and name the API they wait on: runners has no
-  run of a check yet, and receipts no read of a commit's tree. show, reproduce, init, clean, install and uninstall are not in
-  this build: each answers exit 2, \"tn <verb> is not in this build\".
+  tn run answers, for declared checks and for -- <command>.
+  tn status and tn checks answer.
+  tn proven answers at any commit, read from the commit alone.
+  tn run accepts --live, but this build passes no run output through.
+  show, reproduce, init, clean, install and uninstall are not in this build.
+  Each answers exit 2, \"tn <verb> is not in this build\".
 
 options:
   --json           one JSON object with the same facts, plus exit and next
@@ -39,7 +41,7 @@ exit codes (the first that applies):
   2  usage error, a problem in a check file, no check matches, not a git repository, a commit that does not resolve
   1  at least one check failed
   5  a run hung or broke
-  3  a check's runner or tool is not available, or this build of tn cannot finish the verb
+  3  a check's runner or tool is not available
   4  a check ran no test
   6  a check is unproven, or a --failed run passed, which does not prove the check
   0  every selected check is proven

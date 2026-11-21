@@ -6,20 +6,21 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
+use receipts::Verdict as R;
 
 struct FakeWorld;
 
 impl Proving for FakeWorld {
     fn checks(&self, _: &Path) -> Result<Vec<CheckReport>, SeamError> {
-        Err(SeamError::NotBuilt { lane: "checks", api: "checks" })
+        Err(SeamError::NotAvailable { tool: "git".into() })
     }
 
     fn status(&self, _: &Path, _: &StatusArgs) -> Result<Vec<CheckReport>, SeamError> {
-        Err(SeamError::NotBuilt { lane: "receipts", api: "status" })
+        Err(SeamError::NotAvailable { tool: "git".into() })
     }
 
     fn proven(&self, _: &Path, _: &ProvenArgs) -> Result<Vec<CheckReport>, SeamError> {
-        Err(SeamError::NotBuilt { lane: "receipts", api: "proven" })
+        Err(SeamError::NotAvailable { tool: "git".into() })
     }
 
     fn run(&self, _: &Path, _: &RunArgs) -> Result<RunOutcome, SeamError> {
@@ -27,7 +28,7 @@ impl Proving for FakeWorld {
             reports: vec![CheckReport {
                 id: "unit".into(),
                 kind: "test".into(),
-                verdict: Verdict::Proven,
+                verdict: Verdict::Receipt(R::Proven),
                 answered: true,
                 receipt: Some("3fa9c2e1b07d55a0".into()),
                 tests: Some(TestCounts { passed: 214, ..Default::default() }),

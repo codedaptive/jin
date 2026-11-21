@@ -4,6 +4,7 @@ use receipts::{CheckPart, CodePart, LogPart, Outcome, Receipt, TestsPart, TimePa
 
 use super::receipt_report;
 use crate::report::{CheckReport, FailingTest, TestCounts, Verdict};
+use receipts::Verdict as R;
 
 fn receipt(verdict: receipts::Verdict, tests: TestsPart) -> Receipt {
     Receipt {
@@ -47,7 +48,7 @@ fn base() -> CheckReport {
         reason: Some("kept".into()),
         missing_tool: Some("cargo".into()),
         changed: vec!["kept.rs".into()],
-        receipt_verdict: Some(Verdict::Broken),
+        receipt_verdict: Some(Verdict::Receipt(R::Broken)),
         local: true,
         ..CheckReport::default()
     }
@@ -81,7 +82,7 @@ fn receipt_report_takes_the_receipts_facts_and_keeps_the_rest() {
         (
             receipt(receipts::Verdict::Proven, passed),
             CheckReport {
-                verdict: Verdict::Proven,
+                verdict: Verdict::Receipt(R::Proven),
                 tests: Some(TestCounts { passed: 4, failed: 0, skipped: 1 }),
                 receipt: Some("0123456789abcdef".into()),
                 platform: Some("linux-x86_64".into()),
@@ -92,7 +93,7 @@ fn receipt_report_takes_the_receipts_facts_and_keeps_the_rest() {
         (
             receipt(receipts::Verdict::Failed, failed),
             CheckReport {
-                verdict: Verdict::Failed,
+                verdict: Verdict::Receipt(R::Failed),
                 tests: Some(TestCounts { passed: 2, failed: 1, skipped: 0 }),
                 receipt: Some("0123456789abcdef".into()),
                 platform: Some("linux-x86_64".into()),

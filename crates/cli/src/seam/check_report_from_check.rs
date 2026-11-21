@@ -2,6 +2,7 @@
 use super::check_base::check_base;
 use crate::report::{CheckReport, Verdict};
 use checks::{Check, Cover};
+use receipts::Verdict as R;
 
 /// `c`'s id, kind and level, and what it would need to run. The programs it needs are checked in order: the
 /// program `run` starts, unless it is a path (a script in the repository, not something to install), then each of
@@ -12,7 +13,7 @@ pub(crate) fn check_report_from_check(c: &Check, installed: &dyn Fn(&str) -> boo
     let mut needed = c.run.first().filter(|p| !p.contains('/')).into_iter().chain(&c.tools);
     match needed.find(|p| !installed(p)) {
         Some(p) => CheckReport {
-            verdict: Verdict::NotAvailable,
+            verdict: Verdict::Receipt(R::NotAvailable),
             missing_tool: Some(p.clone()),
             reason: Some(format!("{p} is not installed")),
             ..base

@@ -1,35 +1,60 @@
 use super::help_text;
 
+/// Whether `line` is one whole line of the help.
+fn has_line(line: &str) -> bool {
+    help_text().lines().any(|l| l == line)
+}
+
+/// The help with every run of whitespace made one space, so a sentence the source wraps matches whole.
+fn collapsed() -> String {
+    help_text().split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 #[test]
 fn names_the_four_verbs_and_their_options() {
-    let h = help_text();
-    let words = ["tn run", "tn status", "tn proven <commit>", "tn checks"];
-    let options = ["--json", "--failed", "--fresh", "--sealed", "--live", "--level"];
-    for word in words.into_iter().chain(options) {
-        assert!(h.contains(word), "help lacks {word}");
+    let usage = [
+        "  tn run [<check or path>...] [--json] [--failed] [--fresh] [--sealed] [--live] [--level <label>]",
+        "  tn run [--json] -- <command>...",
+        "  tn status [<check or path>...] [--json] [--level <label>]",
+        "  tn proven <commit> [--json] [--sealed]",
+        "  tn checks [--json]",
+    ];
+    for line in usage {
+        assert!(has_line(line), "help lacks the usage line: {line}");
+    }
+    for option in ["--json", "--failed", "--fresh", "--sealed", "--live", "--level <label>", "-- <command>"] {
+        let opens = format!("  {option}  ");
+        assert!(help_text().lines().any(|l| l.starts_with(&opens)), "help lacks the option line for {option}");
     }
 }
 
 #[test]
 fn lists_every_exit_code() {
-    let h = help_text();
-    for code in 0..=6 {
-        assert!(h.lines().any(|l| l.starts_with(&format!("  {code}  "))), "help lacks exit code {code}");
-    }
+    let codes = [
+        "exit codes (the first that applies):",
+        "  2  usage error, a problem in a check file, no check matches, not a git repository, a commit that does not resolve",
+        "  1  at least one check failed",
+        "  5  a run hung or broke",
+        "  3  a check's runner or tool is not available",
+        "  4  a check ran no test",
+        "  6  a check is unproven, or a --failed run passed, which does not prove the check",
+        "  0  every selected check is proven",
+    ]
+    .join("\n");
+    assert!(help_text().contains(&format!("\n{codes}\n")), "help lacks the exit codes, in order:\n{codes}");
 }
 
 #[test]
 fn has_the_savings_paragraph() {
-    let h = help_text();
-    let parts = [
-        "characters / 4",
-        "upper bound",
-        "savings_line = false",
-        "~/.config/tensile/config.toml",
-        "~/.local/state/tensile/savings.jsonl",
+    let sentences = [
+        "When at least one run was made or a receipt answered, the text output of tn run opens with an estimate of \
+         the tokens saved against the raw output of those runs, at characters / 4.",
+        "It is an upper bound: the saving against reading that output whole.",
+        "savings_line = false in ~/.config/tensile/config.toml turns the line and its ask off; saved in --json stays.",
     ];
-    for part in parts {
-        assert!(h.contains(part), "help lacks {part}");
+    let h = collapsed();
+    for sentence in sentences {
+        assert!(h.contains(sentence), "help lacks: {sentence}");
     }
 }
 
@@ -40,31 +65,33 @@ fn ends_with_a_next_step() {
     assert!(h.lines().last().unwrap().starts_with("next: "));
 }
 
-const ANSWERS: &str = "tn checks and tn status answer; tn proven answers for a commit that is HEAD in a clean folder.";
-const NOT_BUILT: &str = "tn run, and tn proven at any other commit, answer exit 3 \"not built\" and name the API they \
-                         wait on: runners has no run of a check yet, and receipts no read of a commit's tree.";
-
 #[test]
-fn says_which_verbs_answer_and_which_are_not_built_in_this_build() {
-    // The source wraps the second sentence across lines; collapsing whitespace lets each match whole, so every verb
-    // is checked against its own exit code and condition rather than against a token found elsewhere in the section.
-    let h = help_text().split_whitespace().collect::<Vec<_>>().join(" ");
-    for sentence in [ANSWERS, NOT_BUILT] {
-        assert!(h.contains(sentence), "help lacks: {sentence}");
+fn says_which_verbs_answer_in_this_build() {
+    let lines = [
+        "  tn run answers, for declared checks and for -- <command>.",
+        "  tn status and tn checks answer.",
+        "  tn proven answers at any commit, read from the commit alone.",
+        "  tn run accepts --live, but this build passes no run output through.",
+    ];
+    for line in lines {
+        assert!(has_line(line), "help lacks the line: {line}");
     }
 }
 
 #[test]
 fn states_when_a_savings_line_is_logged() {
-    let h = help_text();
-    assert!(h.contains("A tn run call appends one line to ~/.local/state/tensile/savings.jsonl"));
-    assert!(h.contains("least one run was made or a receipt answered, and the exit is not 2."));
-    assert!(!h.contains("Each such run"));
+    let sentence = "A tn run call appends one line to ~/.local/state/tensile/savings.jsonl when at least one run was \
+                    made or a receipt answered, and the exit is not 2.";
+    assert!(collapsed().contains(sentence), "help lacks: {sentence}");
+    assert!(!help_text().contains("Each such run"));
 }
 
 #[test]
 fn names_the_verbs_not_in_this_build() {
-    let h = help_text();
-    assert!(h.contains("show, reproduce, init, clean, install and uninstall are not in"));
-    assert!(h.contains("\"tn <verb> is not in this build\""));
+    for line in [
+        "  show, reproduce, init, clean, install and uninstall are not in this build.",
+        "  Each answers exit 2, \"tn <verb> is not in this build\".",
+    ] {
+        assert!(has_line(line), "help lacks the line: {line}");
+    }
 }

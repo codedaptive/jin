@@ -1,5 +1,6 @@
 use super::{check_json, CheckReport, FailingTest, TestCounts, Verdict};
 use crate::json::json_text;
+use receipts::Verdict as R;
 
 #[test]
 fn every_none_is_null_and_keys_keep_the_declared_order() {
@@ -19,7 +20,7 @@ fn every_field_present() {
         id: "search-unit".to_string(),
         kind: "test".to_string(),
         level: Some("unit".to_string()),
-        verdict: Verdict::NotAvailable,
+        verdict: Verdict::Receipt(R::NotAvailable),
         tests: Some(TestCounts { passed: 86, failed: 2, skipped: 1 }),
         receipt: Some("8b21d04c7e11a3f2".to_string()),
         receipt_file: Some("validation/tensile/search-unit/8b21d04c7e11a3f2.json".to_string()),
@@ -34,7 +35,7 @@ fn every_field_present() {
         reason: Some("why".to_string()),
         missing_tool: Some("docker".to_string()),
         changed: vec!["a.py".to_string(), "b.py".to_string()],
-        receipt_verdict: Some(Verdict::NoTests),
+        receipt_verdict: Some(Verdict::Receipt(R::NoTests)),
         platform: Some("macos-arm64".to_string()),
         covers: vec!["store/".to_string(), "Cargo.lock".to_string()],
         local: true,

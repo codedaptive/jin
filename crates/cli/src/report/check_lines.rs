@@ -1,6 +1,7 @@
 //! check_lines: one check's lines in the plain answer.
 use super::check_detail::check_detail;
 use super::{verdict_word, CheckReport, Verdict};
+use receipts::Verdict as R;
 
 /// The check's lines, without line ends: the first line (id padded to `id_width`, kind, verdict word, detail, two
 /// spaces between, `  (local)` last when local; for "checks", where nothing ran, the verdict word only when it is
@@ -8,7 +9,7 @@ use super::{verdict_word, CheckReport, Verdict};
 /// `  gone since the last run: ` and the gone tests' names when there are any, then the receipt file this run wrote.
 pub fn check_lines(c: &CheckReport, verb: &str, id_width: usize) -> Vec<String> {
     let mut first = format!("{:<id_width$}  {}", c.id, c.kind);
-    if verb != "checks" || c.verdict == Verdict::NotAvailable {
+    if verb != "checks" || c.verdict == Verdict::Receipt(R::NotAvailable) {
         first = format!("{first}  {}", verdict_word(c.verdict));
     }
     let detail = check_detail(c, verb);

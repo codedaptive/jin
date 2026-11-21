@@ -3,8 +3,9 @@ use crate::args::{ProvenArgs, RunArgs, StatusArgs};
 use crate::report::{CheckReport, Verdict};
 use crate::run_main;
 use crate::savings::RunCount;
-use crate::seam::{Proving, RunOutcome, SeamError, Unwired};
+use crate::seam::{Proving, RunOutcome, SeamError};
 use std::path::Path;
+use receipts::Verdict as R;
 
 /// A seam whose run answers one proven check from a receipt of 4,000 characters; the other verbs are not asked.
 struct OneAnswered;
@@ -24,12 +25,30 @@ impl Proving for OneAnswered {
             reports: vec![CheckReport {
                 id: "unit".into(),
                 kind: "test".into(),
-                verdict: Verdict::Proven,
+                verdict: Verdict::Receipt(R::Proven),
                 answered: true,
                 ..Default::default()
             }],
             counts: vec![RunCount { check: "unit".into(), chars: 4_000, seconds: 5, ran: false }],
         })
+    }
+}
+
+/// A seam with no git: every verb that reaches it cannot finish.
+struct NoGit;
+
+impl Proving for NoGit {
+    fn checks(&self, _: &Path) -> Result<Vec<CheckReport>, SeamError> {
+        Err(SeamError::NotAvailable { tool: "git".into() })
+    }
+    fn status(&self, _: &Path, _: &StatusArgs) -> Result<Vec<CheckReport>, SeamError> {
+        Err(SeamError::NotAvailable { tool: "git".into() })
+    }
+    fn proven(&self, _: &Path, _: &ProvenArgs) -> Result<Vec<CheckReport>, SeamError> {
+        Err(SeamError::NotAvailable { tool: "git".into() })
+    }
+    fn run(&self, _: &Path, _: &RunArgs) -> Result<RunOutcome, SeamError> {
+        Err(SeamError::NotAvailable { tool: "git".into() })
     }
 }
 
@@ -42,7 +61,7 @@ fn call(world: &dyn Proving, args: &[&str]) -> (u8, String, String) {
 
 #[test]
 fn a_usage_error_prints_what_and_the_fix_as_next() {
-    let (code, out, err) = call(&Unwired, &["frobnicate"]);
+    let (code, out, err) = call(&NoGit, &["frobnicate"]);
     assert_eq!(code, 2);
     assert_eq!(out, "tn: unknown verb frobnicate\nnext: tn help\n");
     assert_eq!(err, "");
@@ -50,7 +69,7 @@ fn a_usage_error_prints_what_and_the_fix_as_next() {
 
 #[test]
 fn a_usage_error_under_json_is_one_object() {
-    let (code, out, _) = call(&Unwired, &["run", "--json", "--reach", "main"]);
+    let (code, out, _) = call(&NoGit, &["run", "--json", "--reach", "main"]);
     assert_eq!(code, 2);
     assert_eq!(
         out,
@@ -82,17 +101,17 @@ fn a_json_run_has_no_line_and_carries_saved() {
 }
 
 #[test]
-fn an_unwired_verb_exits_3_with_a_next_step_and_no_line() {
-    let (code, out, err) = call(&Unwired, &["status"]);
+fn a_verb_that_cannot_finish_exits_3_with_a_next_step_and_no_line() {
+    let (code, out, err) = call(&NoGit, &["status"]);
     assert_eq!(code, 3);
-    assert!(out.ends_with("\nnext: tn status needs the receipts crate's API; this build cannot run it\n"));
+    assert_eq!(out, "tn: status cannot finish: git is not installed\nnext: install git\n");
     assert!(!out.contains("[tensile]"));
     assert_eq!(err, "");
 }
 
 #[test]
 fn version_prints_one_line_and_exits_0() {
-    let (code, out, _) = call(&Unwired, &["--version"]);
+    let (code, out, _) = call(&NoGit, &["--version"]);
     assert_eq!(code, 0);
     assert_eq!(out, format!("tn {}\n", env!("CARGO_PKG_VERSION")));
 }

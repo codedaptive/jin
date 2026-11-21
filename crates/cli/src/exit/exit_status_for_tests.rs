@@ -1,5 +1,6 @@
 use super::{exit_status_for, ExitStatus};
 use crate::report::{CheckReport, Problem, Report, Verdict};
+use receipts::Verdict as R;
 
 fn check(id: &str, verdict: Verdict) -> CheckReport {
     CheckReport { id: id.to_string(), kind: "test".to_string(), verdict, ..Default::default() }
@@ -15,43 +16,43 @@ fn report(verdicts: &[Verdict]) -> Report {
 
 #[test]
 fn a_failure_beats_a_break() {
-    assert_eq!(exit_status_for(&report(&[Verdict::Broken, Verdict::Failed])) as u8, 1);
+    assert_eq!(exit_status_for(&report(&[Verdict::Receipt(R::Broken), Verdict::Receipt(R::Failed)])) as u8, 1);
 }
 
 #[test]
 fn a_break_beats_a_missing_tool() {
-    assert_eq!(exit_status_for(&report(&[Verdict::NotAvailable, Verdict::Broken])) as u8, 5);
+    assert_eq!(exit_status_for(&report(&[Verdict::Receipt(R::NotAvailable), Verdict::Receipt(R::Broken)])) as u8, 5);
 }
 
 #[test]
 fn a_hang_is_a_break() {
-    assert_eq!(exit_status_for(&report(&[Verdict::Proven, Verdict::Hung])), ExitStatus::Broke);
+    assert_eq!(exit_status_for(&report(&[Verdict::Receipt(R::Proven), Verdict::Receipt(R::Hung)])), ExitStatus::Broke);
 }
 
 #[test]
 fn a_missing_tool_beats_no_tests() {
-    assert_eq!(exit_status_for(&report(&[Verdict::NoTests, Verdict::NotAvailable])) as u8, 3);
+    assert_eq!(exit_status_for(&report(&[Verdict::Receipt(R::NoTests), Verdict::Receipt(R::NotAvailable)])) as u8, 3);
 }
 
 #[test]
 fn no_tests_beats_unproven() {
-    assert_eq!(exit_status_for(&report(&[Verdict::Unproven, Verdict::NoTests])) as u8, 4);
+    assert_eq!(exit_status_for(&report(&[Verdict::Unproven, Verdict::Receipt(R::NoTests)])) as u8, 4);
 }
 
 #[test]
 fn unproven_is_six() {
-    assert_eq!(exit_status_for(&report(&[Verdict::Proven, Verdict::Unproven])) as u8, 6);
+    assert_eq!(exit_status_for(&report(&[Verdict::Receipt(R::Proven), Verdict::Unproven])) as u8, 6);
 }
 
 #[test]
 fn a_partial_run_that_passed_is_six() {
-    let r = Report { partial: true, ..report(&[Verdict::Proven, Verdict::Proven]) };
+    let r = Report { partial: true, ..report(&[Verdict::Receipt(R::Proven), Verdict::Receipt(R::Proven)]) };
     assert_eq!(exit_status_for(&r) as u8, 6);
 }
 
 #[test]
 fn a_partial_run_with_a_failure_is_one() {
-    let r = Report { partial: true, ..report(&[Verdict::Proven, Verdict::Failed]) };
+    let r = Report { partial: true, ..report(&[Verdict::Receipt(R::Proven), Verdict::Receipt(R::Failed)]) };
     assert_eq!(exit_status_for(&r) as u8, 1);
 }
 
@@ -59,7 +60,7 @@ fn a_partial_run_with_a_failure_is_one() {
 fn problems_beat_everything() {
     let r = Report {
         problems: vec![Problem { file: "tensile.toml".to_string(), line: 3, col: 1, ..Default::default() }],
-        ..report(&[Verdict::Failed, Verdict::Broken, Verdict::NotAvailable, Verdict::NoTests, Verdict::Unproven])
+        ..report(&[Verdict::Receipt(R::Failed), Verdict::Receipt(R::Broken), Verdict::Receipt(R::NotAvailable), Verdict::Receipt(R::NoTests), Verdict::Unproven])
     };
     assert_eq!(exit_status_for(&r) as u8, 2);
 }
@@ -71,7 +72,7 @@ fn no_checks_is_a_usage_error() {
 
 #[test]
 fn every_check_proven_is_zero() {
-    assert_eq!(exit_status_for(&report(&[Verdict::Proven, Verdict::Proven])) as u8, 0);
+    assert_eq!(exit_status_for(&report(&[Verdict::Receipt(R::Proven), Verdict::Receipt(R::Proven)])) as u8, 0);
 }
 
 fn checks_report(verdicts: &[Verdict]) -> Report {
@@ -85,14 +86,14 @@ fn checks_with_sound_unproven_checks_is_zero() {
 
 #[test]
 fn checks_with_a_missing_program_is_three() {
-    assert_eq!(exit_status_for(&checks_report(&[Verdict::Unproven, Verdict::NotAvailable])) as u8, 3);
+    assert_eq!(exit_status_for(&checks_report(&[Verdict::Unproven, Verdict::Receipt(R::NotAvailable)])) as u8, 3);
 }
 
 #[test]
 fn checks_with_a_problem_is_two() {
     let r = Report {
         problems: vec![Problem { file: "tensile.toml".to_string(), line: 4, col: 9, ..Default::default() }],
-        ..checks_report(&[Verdict::NotAvailable, Verdict::Unproven])
+        ..checks_report(&[Verdict::Receipt(R::NotAvailable), Verdict::Unproven])
     };
     assert_eq!(exit_status_for(&r) as u8, 2);
 }
@@ -104,7 +105,7 @@ fn checks_with_no_check_is_two() {
 
 #[test]
 fn checks_keeps_the_order_for_a_failure() {
-    assert_eq!(exit_status_for(&checks_report(&[Verdict::Unproven, Verdict::Failed])) as u8, 1);
+    assert_eq!(exit_status_for(&checks_report(&[Verdict::Unproven, Verdict::Receipt(R::Failed)])) as u8, 1);
 }
 
 #[test]

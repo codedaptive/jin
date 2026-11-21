@@ -1,16 +1,17 @@
 //! check_detail: the part of a check's first line after its kind and any verdict word, which depends on the verb.
 use super::{verdict_word, CheckReport, TestCounts, Verdict};
+use receipts::Verdict as R;
 
 /// The detail for `verb` ("run", "status", "proven" or "checks"), shown after the check's kind and verdict word; for
 /// `checks` the verdict word appears only when the check is not available. Empty when there is nothing to say.
 pub(crate) fn check_detail(c: &CheckReport, verb: &str) -> String {
     match (verb, c.verdict) {
         ("checks", _) => c.reason.clone().unwrap_or_default(),
-        ("run", Verdict::Proven | Verdict::Failed) if c.answered => answered_detail(c),
-        ("run", Verdict::Proven | Verdict::Failed) => ran_detail(c),
-        (_, Verdict::Proven | Verdict::Failed) => on_this_code_detail(c),
+        ("run", Verdict::Receipt(R::Proven) | Verdict::Receipt(R::Failed)) if c.answered => answered_detail(c),
+        ("run", Verdict::Receipt(R::Proven) | Verdict::Receipt(R::Failed)) => ran_detail(c),
+        (_, Verdict::Receipt(R::Proven) | Verdict::Receipt(R::Failed)) => on_this_code_detail(c),
         (_, Verdict::Unproven) => unproven_detail(c),
-        (_, Verdict::NotAvailable) => c
+        (_, Verdict::Receipt(R::NotAvailable)) => c
             .reason
             .clone()
             .unwrap_or_else(|| format!("{} is not installed", c.missing_tool.as_deref().unwrap_or_default())),

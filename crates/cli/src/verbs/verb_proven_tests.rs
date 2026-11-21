@@ -3,6 +3,7 @@ use crate::args::{ProvenArgs, RunArgs, StatusArgs};
 use crate::report::{CheckReport, Verdict};
 use crate::seam::{Proving, RunOutcome, SeamError};
 use std::path::Path;
+use receipts::Verdict as R;
 
 /// A seam whose proven answers with fixed checks or an error; the other verbs are not asked here.
 struct Fake(Result<Vec<CheckReport>, SeamError>);
@@ -28,7 +29,7 @@ fn head() -> ProvenArgs {
 
 #[test]
 fn the_report_names_the_commit_asked_about() {
-    let world = Fake(Ok(vec![CheckReport { id: "unit".into(), verdict: Verdict::Proven, ..Default::default() }]));
+    let world = Fake(Ok(vec![CheckReport { id: "unit".into(), verdict: Verdict::Receipt(R::Proven), ..Default::default() }]));
     let a = verb_proven(&head(), &world, Path::new("/r"));
     assert_eq!(a.code, 0);
     assert!(a.stdout.starts_with("{\"verb\":\"proven\",\"commit\":\"HEAD\","));

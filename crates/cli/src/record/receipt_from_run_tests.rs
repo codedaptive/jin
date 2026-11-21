@@ -1,0 +1,226 @@
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use checks::{Check, Cover, Kind};
+use receipts::{
+    test_list_hash, CheckPart, CodePart, CoverEntry, EntryContent, FailingTest, LogPart, Outcome, Receipt, RunScope,
+    ScrubContext, TestsPart, TimePart, Verdict,
+};
+use runners::{CheckRun, CoveredCode, TestEntry, TestOutcome};
+use serde_json::{json, Value};
+
+use super::fixture_check::check;
+use super::{definition_json, receipt_from_run, RunInputs};
+
+fn file(path: &str, bytes: &str) -> CoverEntry {
+    CoverEntry { path: path.into(), content: EntryContent::File { executable: false, bytes: bytes.into() } }
+}
+
+fn covered(hash: &str) -> CoveredCode {
+    CoveredCode { entries: vec![file("Cargo.lock", "lock"), file("docs/x.md", "x"), file("src/a.rs", "a")], hash: hash.into() }
+}
+
+fn names(list: &[&str]) -> Vec<String> {
+    list.iter().map(|name| name.to_string()).collect()
+}
+
+fn inputs(scope: RunScope, tools: &[(&str, &str)], log: &[u8]) -> RunInputs {
+    RunInputs {
+        scope,
+        started_ms: 1_700_000_000_000,
+        platform: "linux-x86_64".into(),
+        machine: "a1b2c3d4e5f6".into(),
+        tools: tools.iter().map(|(tool, version)| (tool.to_string(), version.to_string())).collect(),
+        commit: Some("9f3e".into()),
+        clean: Some(true),
+        sealed: false,
+        earlier_list: Some("1111222233334444".into()),
+        log: log.to_vec(),
+        scrub: ScrubContext { repo_root: PathBuf::from("/repo"), host_name: "box".into(), env_values: Vec::new() },
+    }
+}
+
+fn run(outcome: Outcome, entries: Vec<TestEntry>, report: Option<(u64, Option<u64>)>) -> CheckRun {
+    CheckRun {
+        outcome,
+        entries,
+        report: report.map(|(wall_ms, cpu_ms)| procio::RunReport {
+            outcome: procio::Outcome::Exited { code: 101 },
+            wall: Duration::from_millis(wall_ms),
+            cpu: cpu_ms.map(Duration::from_millis),
+        }),
+        code_before: Some("c0de".into()),
+        code_after: Some("c1de".into()),
+        missing: Vec::new(),
+        results_file: None,
+    }
+}
+
+fn failing(name: &str, place: &str, message: &str) -> TestEntry {
+    TestEntry { place: Some(place.into()), message: Some(message.into()), ..TestEntry::new(name, TestOutcome::Failed) }
+}
+
+/// The receipt a row expects, with no id: what the fixture check, its covered code and `inputs` give.
+fn expected(check: &Check, code: CodePart, outcome: Outcome, tests: TestsPart, wall: f64, cpu: f64, log: LogPart) -> Receipt {
+    Receipt {
+        id: String::new(),
+        check: CheckPart {
+            id: "unit".into(),
+            kind: checks::kind_word(check.kind).into(),
+            level: check.level.clone(),
+            definition: definition_json(check),
+            definition_hash: receipts::check_definition_hash(check),
+        },
+        code,
+        platform: "linux-x86_64".into(),
+        tools: BTreeMap::new(),
+        machine: "a1b2c3d4e5f6".into(),
+        outcome,
+        tests,
+        selection: "all".into(),
+        time: TimePart { started_ms: 1_700_000_000_000, wall_seconds: wall, cpu_seconds: cpu, build_seconds: None, load: None },
+        log,
+    }
+}
+
+fn code(before: &str, after: &str, cover: &str, paths: &[&str], files: &[(&str, &str)]) -> CodePart {
+    CodePart {
+        before: before.into(),
+        after: after.into(),
+        cover: cover.into(),
+        paths: names(paths),
+        files: files.iter().map(|(path, digest)| (path.to_string(), digest.to_string())).collect(),
+        commit: Some("9f3e".into()),
+        clean: Some(true),
+        sealed: false,
+    }
+}
+
+fn no_tests(list: &str) -> TestsPart {
+    TestsPart {
+        passed: 0,
+        failed: 0,
+        skipped: 0,
+        failures: Vec::new(),
+        list: list.into(),
+        earlier_list: Some("1111222233334444".into()),
+        missing: Vec::new(),
+    }
+}
+
+// printf 'file\0a' | shasum -a 256, and the same for `lock` and `x`.
+const DIGEST_A: &str = "d5834bf5e9240aff241ad460d1c4309eb13805b19f46b78fd9085263f570216d";
+const DIGEST_LOCK: &str = "830d5d7bc0e0eb56b411be600c0068f1a4d198f1a21a8d71fe630c22511bb4fb";
+const DIGEST_X: &str = "24e5fa83ea3d78ba97ff36665723f0df9e3d179e110965a34b679ad5ad27eaab";
+
+/// A row: its name, the check, the run, the inputs, the receipt (no id), the test names and the results.
+type Row<'a> = (&'a str, Check, CheckRun, RunInputs, Receipt, Vec<String>, Value);
+
+#[test]
+fn receipt_from_run_records_the_run() {
+    let cargo = Check {
+        kind: Kind::Test,
+        runner: Some("cargo".into()),
+        level: Some("unit".into()),
+        cover: Cover::Paths(vec!["src".into()]),
+        ..check()
+    };
+    let entries = vec![
+        TestEntry::new("t_pass", TestOutcome::Passed),
+        failing("password=hunter2", "/repo/src/a.rs:3", "left 1 right 2"),
+        TestEntry::new("t_skip", TestOutcome::Skipped),
+    ];
+    let failed = Outcome { verdict: Verdict::Failed, reason: "1 test failed".into(), exit_code: Some(101) };
+    // printf 'password=hunter2' | shasum -a 256: the first 16 hex.
+    let scrubbed = names(&["t_pass", "secret-42c842031e73fa74", "t_skip"]);
+    let cargo_tests = TestsPart {
+        passed: 1,
+        failed: 1,
+        skipped: 1,
+        failures: vec![FailingTest {
+            name: "secret-42c842031e73fa74".into(),
+            place: "src/a.rs:3".into(),
+            message: "left 1 right 2".into(),
+        }],
+        missing: names(&["t_gone"]),
+        ..no_tests(&test_list_hash(&scrubbed))
+    };
+    let missing = Outcome { verdict: Verdict::NotAvailable, reason: "docker".into(), exit_code: None };
+    let not_started = CheckRun { code_before: None, code_after: None, ..run(missing.clone(), Vec::new(), None) };
+    let package = Check { cover: Cover::Package(Some("store".into())), ..check() };
+    let proven = Outcome { verdict: Verdict::Proven, reason: String::new(), exit_code: Some(0) };
+    let every_file = [("Cargo.lock", DIGEST_LOCK), ("docs/x.md", DIGEST_X), ("src/a.rs", DIGEST_A)];
+    let rows: Vec<Row> = vec![
+        (
+            "a failed cargo run: counts, a scrubbed failure, the gone test, the tool's version scrubbed",
+            cargo.clone(),
+            CheckRun { missing: names(&["t_gone"]), ..run(failed.clone(), entries, Some((2500, Some(1250)))) },
+            inputs(RunScope::Whole, &[("cargo", "cargo 1.80.0 (/home/me/.cargo)")], "h\u{e9}llo\n".as_bytes()),
+            Receipt {
+                tools: [("cargo".to_string(), "cargo 1.80.0 ([path])".to_string())].into_iter().collect(),
+                ..expected(
+                    &cargo,
+                    code("c0de", "c1de", "declared", &["src"], &[("Cargo.lock", DIGEST_LOCK), ("src/a.rs", DIGEST_A)]),
+                    failed,
+                    cargo_tests,
+                    2.5,
+                    1.25,
+                    // printf 'h\303\251llo\n' | shasum -a 256: 7 bytes, 6 characters.
+                    LogPart { chars: 6, hash: "b95becd154aa095f76c4ca47a5aeb8350d6dfcb838404edfc9dae06628de938d".into() },
+                )
+            },
+            scrubbed,
+            json!([
+                { "name": "t_pass", "outcome": "passed", "place": null, "message": null },
+                { "name": "password=hunter2", "outcome": "failed", "place": "/repo/src/a.rs:3", "message": "left 1 right 2" },
+                { "name": "t_skip", "outcome": "skipped", "place": null, "message": null },
+            ]),
+        ),
+        (
+            "a command that never started: the covered hash before and after, no report, an empty log",
+            check(),
+            not_started,
+            inputs(RunScope::NoCheckFile, &[], b""),
+            expected(
+                &check(),
+                code("feed", "feed", "whole", &[], &every_file),
+                missing,
+                no_tests(&test_list_hash(&[])),
+                0.0,
+                0.0,
+                LogPart { chars: 0, hash: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855".into() },
+            ),
+            Vec::new(),
+            json!([]),
+        ),
+        (
+            "a package cover, no hash after the run, no CPU reading, a log that is not UTF-8",
+            package.clone(),
+            CheckRun { code_after: None, ..run(proven.clone(), Vec::new(), Some((1000, None))) },
+            inputs(RunScope::Failed, &[], b"a\xffb"),
+            expected(
+                &package,
+                code("c0de", "c0de", "package", &[], &every_file),
+                proven,
+                no_tests(&test_list_hash(&[])),
+                1.0,
+                0.0,
+                // printf 'a\377b' | shasum -a 256: the bad byte reads as one character.
+                LogPart { chars: 3, hash: "01ce0241d2a0e71a4fecd5a8d71157fe2787197732fc15d889cbcf36c38e3c68".into() },
+            ),
+            Vec::new(),
+            json!([]),
+        ),
+    ];
+    for (name, check, run, inputs, receipt, test_names, results) in rows {
+        let (scope, log) = (inputs.scope, inputs.log.clone());
+        let out = receipt_from_run(&check, &covered("feed"), &run, inputs);
+        let id = out.sealed.receipt.id.clone();
+        assert!(id.len() == 16 && id.chars().all(|c| c.is_ascii_hexdigit()), "{name}: id {id}");
+        assert!(out.sealed.text.contains(&format!("\"id\": \"{id}\"")), "{name}: the text holds the id");
+        assert_eq!(Receipt { id: String::new(), ..out.sealed.receipt }, receipt, "{name}");
+        assert_eq!(out.test_names, test_names, "{name}");
+        assert_eq!((out.scope, out.log, out.results), (scope, log, results), "{name}");
+    }
+}
