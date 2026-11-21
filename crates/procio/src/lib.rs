@@ -1,10 +1,10 @@
-//! procio: the one place Tensile runs another program. It links Temperare's procio v0.2.0 unchanged, re-exported
-//! here (all but `tracked_files`) so the crates above use it through this one, and adds the logged run: the whole
-//! output to a log, the hang watch, the wall-clock limit and the stop of the process tree (spec s11, s22 item 5).
+//! procio: the one place Tensile runs another program. It links Temperare's procio v0.2.0 unchanged, re-exports its
+//! whole public API so the crates above use it through this one, and adds the logged run: the whole output to a log,
+//! the hang watch, the wall-clock limit and the stop of the process tree (spec s11, s22 item 5).
 
 pub use temperare_procio::{
-    added_lines, blob_at, changed_files, rev_parse, run, toplevel, untracked_files, which, Cmd, GitError, Oid, Output,
-    ProcError,
+    added_lines, blob_at, changed_files, rev_parse, run, toplevel, tracked_files, untracked_files, which, Cmd, GitError,
+    Oid, Output, ProcError,
 };
 
 mod alive_line;
