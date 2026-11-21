@@ -8,6 +8,6 @@ pub enum Cover {
     Repository,
     /// The listed paths, repository-relative and normalised, in the order written.
     Paths(Vec<String>),
-    /// `covers = "package"`, with `package` when given. Recorded as written; never resolved against a manifest here.
+    /// `covers = "package"`, with `package` when given. Recorded as written; `package_cover` resolves it against the manifests.
     Package(Option<String>),
 }
