@@ -1,18 +1,23 @@
 //! receipts: one receipt per run, never changed afterwards, and the answer from one.
 //!
-//! The covered-code hash and the key (`cover`, `key`), the receipt and its id (`receipt`), the list of test
-//! names (`test_names`), the scrub of what a shared receipt may hold (`scrub`), the shared directory
-//! `validation/tensile/` (`directory`), the local store `.tensile/` (`store`), one run at a time per folder
-//! (`process`, `lock`, `run`) and which receipt answers a key (`lookup`). Nothing here runs another program.
+//! The covered-code hash and the key (`cover`, `key`), the git layer that reads a repository's trees and blobs
+//! (`git`), the covered entries from a commit (`entries`), the proof at a commit
+//! (`proof`), the receipt and its id (`receipt`), the list of test names (`test_names`), the scrub of what a shared
+//! receipt may hold (`scrub`), the shared directory `validation/tensile/` (`directory`), the local store
+//! `.tensile/` (`store`), one run at a time per folder (`process`, `lock`, `run`) and which receipt answers a key
+//! (`lookup`). git is the one program run here, always through procio.
 
 mod cover;
 mod digest;
 mod directory;
+mod entries;
+mod git;
 mod key;
 mod lock;
 mod lookup;
 mod platform;
 mod process;
+mod proof;
 mod receipt;
 mod run;
 mod scrub;
@@ -20,18 +25,20 @@ mod store;
 mod test_names;
 
 pub use cover::{
-    code_hash, covered_entries, entry_digest, file_digests, ignore_matches, is_tensile_path, CoverEntry,
-    CoverRules, EntryContent,
+    check_cover_paths, check_cover_rules, code_hash, covered_entries, entry_digest, file_digests, ignore_matches,
+    CoverEntry, CoverRules, EntryContent,
 };
 pub use digest::sha256_hex;
 pub use directory::{
     check_dir, directory_fingerprint, read_directory, read_test_list, write_atomic, DirectoryListing,
 };
-pub use key::{make_key, DefinitionHash, KeyError, ReceiptKey};
+pub use entries::{commit_entries, EntriesError};
+pub use key::{check_definition_hash, check_key, make_key, DefinitionHash, KeyError, ReceiptKey};
 pub use lock::{acquire_lock, LockHeld, RunLock};
 pub use lookup::{answer_for_key, changed_since, Answer, ChangeKind, FileChange};
 pub use platform::{current_platform, now_ms};
 pub use process::process_alive;
+pub use proof::{proof_at_commit, CheckProof, CommitProof, ProofError};
 pub use receipt::{
     key_of, read_receipt_file, receipt_id, receipt_text_without_id, seal_receipt, verdict_answers, verdict_label,
     CheckPart, CodePart, FailingTest, LogPart, Outcome, Receipt, ReceiptFileError, RunScope, SealedReceipt,

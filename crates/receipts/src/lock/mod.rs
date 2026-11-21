@@ -8,14 +8,6 @@ pub use acquire_lock::acquire_lock;
 pub use lock_held::LockHeld;
 pub use run_lock::RunLock;
 
-// Tests on real files, processes or the clock run in the integration group: their module name ends in
-// `integration`, which the unit run skips (scripts/test_one.sh).
-#[cfg(test)]
-#[path = "acquire_lock_tests.rs"]
-mod acquire_lock_integration;
-#[cfg(test)]
-#[path = "lock_held_tests.rs"]
-mod lock_held_integration;
-#[cfg(test)]
-#[path = "run_lock_tests.rs"]
-mod run_lock_integration;
+// Their tests run in a test binary of their own (tests/lock/main.rs): a process another test of the library's binary
+// starts holds a copy of every open file, a lock file too, until it execs, so there the locks could stay taken a
+// moment after they are dropped.

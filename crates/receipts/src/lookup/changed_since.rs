@@ -1,4 +1,6 @@
-use crate::cover::{file_digests, is_tensile_path, CoverEntry, CoverRules};
+use checks::is_never_covered;
+
+use crate::cover::{file_digests, CoverEntry, CoverRules};
 use crate::receipt::Receipt;
 
 use super::{ChangeKind, FileChange};
@@ -10,7 +12,7 @@ pub fn changed_since(receipt: &Receipt, entries: &[CoverEntry], rules: &CoverRul
     let then = &receipt.code.files;
     let mut changes: Vec<FileChange> = then
         .iter()
-        .filter(|(path, _)| !is_tensile_path(path))
+        .filter(|(path, _)| !is_never_covered(path))
         .filter_map(|(path, digest)| {
             let change = match now.get(path) {
                 None => ChangeKind::Removed,

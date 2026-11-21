@@ -50,6 +50,8 @@ mod message_limit_tests;
 #[cfg(test)]
 mod remove_secrets_tests;
 #[cfg(test)]
+mod scrub_context_tests;
+#[cfg(test)]
 mod scrub_message_tests;
 #[cfg(test)]
 mod scrub_receipt_tests;

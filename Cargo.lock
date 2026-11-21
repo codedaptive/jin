@@ -200,6 +200,7 @@ version = "0.1.0"
 dependencies = [
  "checks",
  "libc",
+ "procio 0.1.0",
  "serde",
  "serde_json",
  "sha2",
