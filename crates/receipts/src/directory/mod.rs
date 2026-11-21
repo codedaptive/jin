@@ -1,0 +1,55 @@
+//! The shared directory `validation/tensile/<check>/`: receipt files, test lists and atomic writes.
+
+mod check_dir;
+mod directory_fingerprint;
+mod directory_listing;
+mod directory_root;
+mod is_json_file;
+mod read_directory;
+mod read_test_list;
+mod sorted_entries;
+mod test_list_name;
+mod write_atomic;
+
+pub use check_dir::check_dir;
+pub use directory_fingerprint::directory_fingerprint;
+pub use directory_listing::DirectoryListing;
+use directory_root::directory_root;
+pub(crate) use is_json_file::is_json_file;
+pub use read_directory::read_directory;
+pub use read_test_list::read_test_list;
+pub(crate) use sorted_entries::sorted_entries;
+pub(crate) use test_list_name::test_list_name;
+pub use write_atomic::write_atomic;
+
+#[cfg(test)]
+mod test_receipt;
+#[cfg(test)]
+pub(crate) use test_receipt::test_receipt;
+
+#[cfg(test)]
+mod check_dir_tests;
+// Tests on real files, processes or the clock run in the integration group: their module name ends in
+// `integration`, which the unit run skips (scripts/test_one.sh).
+#[cfg(test)]
+#[path = "directory_fingerprint_tests.rs"]
+mod directory_fingerprint_integration;
+#[cfg(test)]
+mod directory_root_tests;
+#[cfg(test)]
+#[path = "is_json_file_tests.rs"]
+mod is_json_file_integration;
+#[cfg(test)]
+#[path = "read_directory_tests.rs"]
+mod read_directory_integration;
+#[cfg(test)]
+#[path = "read_test_list_tests.rs"]
+mod read_test_list_integration;
+#[cfg(test)]
+#[path = "sorted_entries_tests.rs"]
+mod sorted_entries_integration;
+#[cfg(test)]
+mod test_list_name_tests;
+#[cfg(test)]
+#[path = "write_atomic_tests.rs"]
+mod write_atomic_integration;
