@@ -8,6 +8,7 @@ mod machine_label;
 mod message_limit;
 mod remove_secrets;
 mod scrub_context;
+mod scrub_full_receipt;
 mod scrub_message;
 mod scrub_receipt;
 mod scrub_test_name;
@@ -24,6 +25,7 @@ pub use machine_label::machine_label;
 pub use message_limit::MESSAGE_LIMIT;
 pub use remove_secrets::remove_secrets;
 pub use scrub_context::ScrubContext;
+pub use scrub_full_receipt::scrub_full_receipt;
 pub use scrub_message::scrub_message;
 pub use scrub_receipt::scrub_receipt;
 pub use scrub_test_name::scrub_test_name;
@@ -51,6 +53,8 @@ mod message_limit_tests;
 mod remove_secrets_tests;
 #[cfg(test)]
 mod scrub_context_tests;
+#[cfg(test)]
+mod scrub_full_receipt_tests;
 #[cfg(test)]
 mod scrub_message_tests;
 #[cfg(test)]

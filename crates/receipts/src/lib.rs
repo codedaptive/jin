@@ -2,10 +2,13 @@
 //!
 //! The covered-code hash and the key (`cover`, `key`), the git layer that reads a repository's trees and blobs
 //! (`git`), the covered entries from a commit (`entries`), the proof at a commit
-//! (`proof`), the receipt and its id (`receipt`), the list of test names (`test_names`), the scrub of what a shared
+//! (`proof`), the receipt and its id (`receipt`), whether a second run agrees with a receipt or a claim
+//! (`reproduce`), the list of test names (`test_names`), the scrub of what a shared
 //! receipt may hold (`scrub`), the shared directory `validation/tensile/` (`directory`), the local store
-//! `.tensile/` (`store`), one run at a time per folder (`process`, `lock`, `run`) and which receipt answers a key
-//! (`lookup`). git is the one program run here, always through procio.
+//! `.tensile/` (`store`), one run at a time per folder (`process`, `lock`, `run`), the platform and tools a receipt
+//! was made with (`platform`), which receipt answers a key, where a check stands on it and whether its receipts
+//! disagree (`lookup`), and the trusted keys from `validation/tensile.pub` at a trusted ref with the answer for
+//! each receipt's `.minisig` (`signature`). git is the one program run here, always through procio.
 
 mod cover;
 mod digest;
@@ -19,8 +22,10 @@ mod platform;
 mod process;
 mod proof;
 mod receipt;
+mod reproduce;
 mod run;
 mod scrub;
+mod signature;
 mod store;
 mod test_names;
 
@@ -35,19 +40,29 @@ pub use directory::{
 pub use entries::{commit_entries, EntriesError};
 pub use key::{check_definition_hash, check_key, make_key, DefinitionHash, KeyError, ReceiptKey};
 pub use lock::{acquire_lock, LockHeld, RunLock};
-pub use lookup::{answer_for_key, changed_since, Answer, ChangeKind, FileChange};
-pub use platform::{current_platform, now_ms};
+pub use lookup::{
+    answer_for_key, changed_since, check_rules_of, dispute_for_key, disputed_tests, standing_for_key, Answer,
+    ChangeKind, CheckRules, Dispute, FileChange, Narrowing, Standing,
+};
+pub use platform::{current_platform, now_ms, Here};
 pub use process::process_alive;
-pub use proof::{proof_at_commit, CheckProof, CommitProof, PackageProblem, ProofError};
+pub use proof::{
+    proof_at_commit, proof_at_commit_with, CheckProof, CommitProof, NarrowedProof, PackageProblem, ProofError,
+};
 pub use receipt::{
-    key_of, read_receipt_file, receipt_id, receipt_text_without_id, seal_receipt, verdict_answers, verdict_label,
-    CheckPart, CodePart, FailingTest, LogPart, Outcome, Receipt, ReceiptFileError, RunScope, SealedReceipt,
-    StoredReceipt, TestsPart, TimePart, Verdict,
+    key_of, read_full_receipt_file, read_receipt_file, receipt_id, receipt_text_without_id, seal_full_receipt,
+    seal_receipt, verdict_answers, verdict_label, CheckPart, CodePart, FailingTest, FullReceipt, LogPart, NotFinite,
+    Number, Outcome, Receipt, ReceiptFileError, Repeated, ReproducesPart, RunScope, SealedReceipt, StoredReceipt,
+    TestsPart, TimePart, Verdict,
+};
+pub use reproduce::{
+    claim_agrees, number_agrees, receipt_agrees, reproducible_at_commit, verdict_agrees, DEFAULT_TOLERANCE,
 };
 pub use run::{run_exclusive, RunAnswer, RunError, RunOutput};
 pub use scrub::{
-    host_name, looks_secret, machine_label, remove_secrets, scrub_message, scrub_receipt, scrub_test_name,
-    scrub_text, ScrubContext, MESSAGE_LIMIT,
+    host_name, looks_secret, machine_label, remove_secrets, scrub_full_receipt, scrub_message, scrub_receipt,
+    scrub_test_name, scrub_text, ScrubContext, MESSAGE_LIMIT,
 };
+pub use signature::{read_trusted_keys, verify_receipt, SignatureError, SignatureStatus, TrustedKeys};
 pub use store::{open_store, PublishError, Published, StartMark, Store};
 pub use test_names::{missing_tests, test_list_hash, test_list_text};

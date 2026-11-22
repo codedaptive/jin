@@ -8,7 +8,7 @@ use super::{CheckPart, CodePart, LogPart, Outcome, TestsPart, TimePart};
 /// is. The field names are its JSON keys.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Receipt {
-    /// The first 16 hex of the SHA-256 of the text without `id`; set by `seal_receipt`.
+    /// The first 16 hex of the SHA-256 of the text without `id`; set by `seal_receipt` or `seal_full_receipt`.
     pub id: String,
     pub check: CheckPart,
     pub code: CodePart,

@@ -12,7 +12,7 @@ pub struct PackageProblem {
     pub line: usize,
     /// The column, from 1, where the check's `id` value starts (as `checks::Check::col`).
     pub col: usize,
-    /// Why the package could not be resolved: `checks::package_cover`'s text, which usually names its fix.
+    /// Why the package could not be resolved: `checks::resolve_package_cover`'s error, which usually names its fix.
     pub why: String,
 }
 

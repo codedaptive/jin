@@ -1,12 +1,19 @@
-//! The receipt: its parts, its JSON text and id, the sealed file and reading one back.
+//! The receipt: its parts, its JSON text and id, the sealed file and reading one back; the full receipt with the
+//! parts added after milestone 1 (numbers, reproduces, replaces), sealed and read the same way.
 
 mod check_part;
+mod checked_receipt_value;
 mod code_part;
 mod failing_test;
+mod full_receipt;
+mod full_receipt_from_bytes;
 mod id_of_text;
 mod key_of;
 mod log_part;
+mod not_finite;
+mod number;
 mod outcome;
+mod read_full_receipt_file;
 mod read_receipt_file;
 // The file is named after the type it holds; the module of that name is allowed.
 #[allow(clippy::module_inception)]
@@ -16,7 +23,10 @@ mod receipt_from_bytes;
 mod receipt_id;
 mod receipt_text_without_id;
 mod receipt_value;
+mod repeated;
+mod reproduces_part;
 mod run_scope;
+mod seal_full_receipt;
 mod seal_receipt;
 mod sealed_receipt;
 mod stored_receipt;
@@ -28,13 +38,19 @@ mod verdict_answers;
 mod verdict_label;
 
 pub use check_part::CheckPart;
+use checked_receipt_value::checked_receipt_value;
 pub use code_part::CodePart;
 pub use failing_test::FailingTest;
+pub use full_receipt::FullReceipt;
+use full_receipt_from_bytes::full_receipt_from_bytes;
 use id_of_text::id_of_text;
 pub(crate) use id_of_text::ID_DIGITS;
 pub use key_of::key_of;
 pub use log_part::LogPart;
+pub use not_finite::NotFinite;
+pub use number::Number;
 pub use outcome::Outcome;
+pub use read_full_receipt_file::read_full_receipt_file;
 pub use read_receipt_file::read_receipt_file;
 pub use receipt::Receipt;
 pub use receipt_file_error::ReceiptFileError;
@@ -42,7 +58,10 @@ pub(crate) use receipt_from_bytes::receipt_from_bytes;
 pub use receipt_id::receipt_id;
 pub use receipt_text_without_id::receipt_text_without_id;
 use receipt_value::receipt_value;
+pub use repeated::Repeated;
+pub use reproduces_part::ReproducesPart;
 pub use run_scope::RunScope;
+pub use seal_full_receipt::seal_full_receipt;
 pub use seal_receipt::seal_receipt;
 pub use sealed_receipt::SealedReceipt;
 pub use stored_receipt::StoredReceipt;
@@ -59,15 +78,25 @@ mod fixture_receipt;
 #[cfg(test)]
 mod check_part_tests;
 #[cfg(test)]
+mod checked_receipt_value_tests;
+#[cfg(test)]
 mod code_part_tests;
 #[cfg(test)]
 mod failing_test_tests;
+#[cfg(test)]
+mod full_receipt_from_bytes_tests;
+#[cfg(test)]
+mod full_receipt_tests;
 #[cfg(test)]
 mod id_of_text_tests;
 #[cfg(test)]
 mod key_of_tests;
 #[cfg(test)]
 mod log_part_tests;
+#[cfg(test)]
+mod not_finite_tests;
+#[cfg(test)]
+mod number_tests;
 #[cfg(test)]
 mod outcome_tests;
 // Tests on real files, processes or the clock run in the integration group: their module name ends in
@@ -88,7 +117,13 @@ mod receipt_text_without_id_tests;
 #[cfg(test)]
 mod receipt_value_tests;
 #[cfg(test)]
+mod repeated_tests;
+#[cfg(test)]
+mod reproduces_part_tests;
+#[cfg(test)]
 mod run_scope_tests;
+#[cfg(test)]
+mod seal_full_receipt_tests;
 #[cfg(test)]
 mod seal_receipt_tests;
 #[cfg(test)]
