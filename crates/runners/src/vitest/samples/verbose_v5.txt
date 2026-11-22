@@ -1,0 +1,36 @@
+
+ RUN  v5.1.1 /private/tmp/vitest-plain.SLmwAc
+
+ ✓ src/sum.test.ts > sum > adds 1 + 2 = 3 1ms
+ × src/sum.test.ts > sum > subtracts 4ms
+   → expected 1 to be 2 // Object.is equality
+ ↓ src/sum.test.ts > sum > divides
+ □ src/sum.test.ts > sum > multiplies
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/sum.test.ts > sum > subtracts
+AssertionError: expected 1 to be 2 // Object.is equality
+
+- Expected
++ Received
+
+- 2
++ 1
+
+ ❯ src/sum.test.ts:6:19
+      4|   })
+      5|   it('subtracts', () => {
+      6|     expect(2 - 1).toBe(2)
+       |                   ^
+      7|   })
+      8|   it.skip('divides', () => {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed | 1 skipped | 1 todo (4)
+   Start at  21:33:22
+   Duration  3.96s (transform 82%, import 17%)
+

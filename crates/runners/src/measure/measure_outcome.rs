@@ -1,9 +1,7 @@
 //! `measure_outcome`: a plain measure's outcome from the numbers its run printed (spec s15).
 
 use checks::MeasureNumber;
-use receipts::{Outcome, Verdict};
-
-use super::PrintedNumber;
+use receipts::{Number, Outcome, Verdict};
 
 /// The outcome of a measure's run that exited, from `outcome` (the run read as a command: its exit code and
 /// `broken_when` phrases), its logged `output` and the numbers the check names, and the named numbers it printed
@@ -21,15 +19,15 @@ pub(crate) fn measure_outcome(
     outcome: Outcome,
     output: &str,
     named: &[MeasureNumber],
-) -> (Outcome, Vec<PrintedNumber>) {
+) -> (Outcome, Vec<Number>) {
     let printed: Vec<Option<(&str, &str)>> =
         named.iter().map(|number| output.lines().find_map(|line| printed_as(line, &number.name))).collect();
-    let numbers: Vec<PrintedNumber> = named
+    let numbers: Vec<Number> = named
         .iter()
         .zip(&printed)
         .filter_map(|(number, printed)| {
             let (value, unit) = (*printed)?;
-            Some(PrintedNumber { name: number.name.clone(), value: finite(value)?, unit: unit.to_string() })
+            Some(Number { name: number.name.clone(), value: finite(value)?, unit: unit.to_string() })
         })
         .collect();
     if outcome.verdict == Verdict::Broken {
@@ -47,7 +45,7 @@ pub(crate) fn measure_outcome(
 fn measure_reason(
     named: &[MeasureNumber],
     printed: &[Option<(&str, &str)>],
-    numbers: &[PrintedNumber],
+    numbers: &[Number],
 ) -> Option<(Verdict, String)> {
     let missing: Vec<&str> =
         named.iter().zip(printed).filter(|(_, printed)| printed.is_none()).map(|(n, _)| n.name.as_str()).collect();
@@ -78,7 +76,7 @@ fn finite(text: &str) -> Option<f64> {
 }
 
 /// Why `printed` is past `number`'s limit, when it is below its `min` or above its `max`.
-fn past_limit(number: &MeasureNumber, printed: &PrintedNumber) -> Option<String> {
+fn past_limit(number: &MeasureNumber, printed: &Number) -> Option<String> {
     let shown = format!("{} {}", printed.value, printed.unit);
     let shown = shown.trim_end();
     if let Some(min) = number.min.filter(|min| printed.value < *min) {

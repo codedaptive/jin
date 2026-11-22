@@ -1,5 +1,7 @@
 //! `run_check_with`: one run of a declared check, start to outcome (spec s8, s9, s10, s11), with the program started
-//! by the caller's `start`: it runs the `RunSpec` built here. Each caller passes its own `start`.
+//! by the caller's `start`: it runs the `RunSpec` built here. Each caller passes its own `start`:
+//! `run_check_and_versions` (which `run_check` reaches it through), reproduce's `reproduce` and measure's
+//! `run_measure`.
 //!
 //! No sibling unit tests: it starts real programs and moves real files, which a unit test may not. Its decisions
 //! are its pure parts' (`reader_for`, `run_command`, `missing_tool`, `outcome_verdict`, `exited_verdict`,

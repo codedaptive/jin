@@ -1,9 +1,12 @@
 // samples/failed_default.txt is real recorded vitest 4.1.11 output (default reporter, colour codes kept; local
 // paths shortened to /tmp): passing and failing per-file lines, three failing it.each rows of one test and one
 // other failure under `Failed Tests 9` (an excerpt of the nine). samples/verbose.txt and samples/failed_suite.txt are
-// written from vitest 4.1.12's reporter source (VerboseReporter, printErrorsSummary): no recorded log has the
+// written from vitest 4.1.12's reporter source (VerboseReporter, printErrorsSummary): no recorded vitest 4 log has the
 // verbose reporter or a file that failed to load. The merged-error rows are written from printTaskErrors, which
-// prints one error under the FAIL lines of every test that threw the same error.
+// prints one error under the FAIL lines of every test that threw the same error. samples/verbose_v5.txt is real
+// recorded vitest 5.1.1 output (`CI=1 vitest run --globals --reporter=verbose`, no colour since its output was not a
+// terminal; its throwaway folder's path kept): one passing, one failing, one it.skip and one it.todo test in a
+// describe, the verbose lines followed by the `Failed Tests` section.
 
 use super::read_tests;
 use crate::{TestEntry, TestOutcome};
@@ -29,7 +32,22 @@ fn one_entry_per_test_and_row() {
         let message = format!("AssertionError: ✗ /tmp/codegraph-line-drift-{dir}/project {NOT_GIT}");
         entry(&format!("{DRIFT}{row}"), Failed, Some("__tests__/cli-line-drift.test.ts:80:38"), Some(&message))
     };
-    let rows: [(&str, &str, Vec<TestEntry>); 4] = [
+    let rows: [(&str, &str, Vec<TestEntry>); 5] = [
+        (
+            "verbose reporter, recorded vitest 5",
+            include_str!("samples/verbose_v5.txt"),
+            vec![
+                entry(&sum("adds 1 + 2 = 3"), Passed, None, None),
+                entry(
+                    &sum("subtracts"),
+                    Failed,
+                    Some("src/sum.test.ts:6:19"),
+                    Some("expected 1 to be 2 // Object.is equality"),
+                ),
+                entry(&sum("divides"), Skipped, None, None),
+                entry(&sum("multiplies"), Skipped, None, None),
+            ],
+        ),
         (
             "verbose reporter",
             include_str!("samples/verbose.txt"),

@@ -21,6 +21,6 @@ pub mod vitest;
 
 pub use cover::CoveredCode;
 pub use entry::{TestEntry, TestOutcome};
-pub use run::{pinning_files_for, tool_versions, CheckRun, RunOptions, Watch};
+pub use run::{pinning_files_for, skipped_names, tool_versions, CheckRun, RunOptions, Watch};
 #[cfg(unix)]
 pub use run::{run_check, run_check_and_versions};

@@ -6,7 +6,6 @@
 #[cfg(unix)]
 mod measure_outcome;
 mod measure_run;
-mod printed_number;
 #[cfg(unix)]
 mod run_measure;
 
@@ -14,6 +13,5 @@ mod run_measure;
 mod measure_outcome_tests;
 
 pub use measure_run::MeasureRun;
-pub use printed_number::PrintedNumber;
 #[cfg(unix)]
 pub use run_measure::run_measure;

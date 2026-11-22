@@ -6,8 +6,9 @@ use crate::{TestEntry, TestOutcome};
 ///
 /// The name is `{classname}.{name}` when `classname` is there and not empty, else `name`; a testcase with no `name`
 /// is an error. A direct `<failure>` or `<error>` child makes it Failed, whatever else it holds; otherwise a direct
-/// `<skipped>` child makes it Skipped; otherwise it Passed. Other children (`<system-out>`, `<system-err>`,
-/// `<properties>`) say nothing about the outcome.
+/// `<skipped>` child makes it Skipped, whatever its `type`: pytest writes an expected failure as
+/// `<skipped type="pytest.xfail">`, and an xfail counts with the skipped; otherwise it Passed. Other children
+/// (`<system-out>`, `<system-err>`, `<properties>`) say nothing about the outcome.
 pub(crate) fn testcase_entry(attrs: &[(String, String)], body: &[XmlEvent]) -> Result<TestEntry, String> {
     let name = attr(attrs, "name").ok_or_else(|| "a <testcase> has no name attribute".to_string())?;
     let name = match attr(attrs, "classname") {

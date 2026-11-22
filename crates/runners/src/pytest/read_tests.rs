@@ -6,12 +6,16 @@ use crate::{TestEntry, TestOutcome};
 /// One entry per pytest node id (`test_a.py::test_x[2-3]`) in pytest output, colour stripped first, in the order
 /// each is first seen; each `@pytest.mark.parametrize` row has a node id of its own, so it is its own entry. Two
 /// kinds of line name a test: `-v`'s per-test line `<node id> <STATUS>[ (reason)]   [ NN%]`, and the short summary's
-/// `<STATUS> <node id>[ - <message>]`; pytest-xdist's `[gwN] [ NN%] ` before either is passed over. PASSED, XFAIL
-/// and XPASS are passed (the test ran and the run did not fail it; a strict XPASS prints FAILED), FAILED and ERROR
-/// (a test's setup or teardown raised) failed, SKIPPED skipped. A node id named again is the same entry: a later
-/// failure (a teardown ERROR after PASSED) makes it failed, and a summary's message becomes a failed entry's
-/// message. A line with no node id (`SKIPPED [1] test_a.py:5: no`, a collection error `ERROR test_b.py`) is not an
-/// entry. Without `-v` or `-rA` pytest names only its failures and errors, so only those are entries.
+/// `<STATUS> <node id>[ - <message>]`; pytest-xdist's `[gwN] [ NN%] ` before either is passed over. PASSED and
+/// XPASS (an xfail test whose assertions held; a strict one prints FAILED) are passed, FAILED and ERROR (a test's
+/// setup or teardown raised) failed, SKIPPED and XFAIL skipped: an expected failure shows nothing passing, and
+/// pytest's junitxml files it as skipped. A node id named again is the same entry: a later failure (a teardown
+/// ERROR after PASSED) makes it failed, and a summary's message becomes a failed entry's message. A line with no
+/// node id (`SKIPPED [1] test_a.py:5: no`, a collection error `ERROR test_b.py`) is not an entry. `-rA` names
+/// passed and xfailed tests by node id but a skipped test only by its file and line; without `-v` or `-rA` pytest
+/// names only its failures and errors, so only those are entries. The runner adds `-v` to a run that starts pytest,
+/// itself or through a Python launcher, and sets no verbosity (`report_command`), so a check written plainly is read
+/// from its `-v` lines.
 pub fn read_tests(output: &str) -> Vec<TestEntry> {
     let plain = strip_colour(output);
     let mut entries: Vec<TestEntry> = Vec::new();
@@ -78,9 +82,9 @@ fn is_node_id(name: &str) -> bool {
 /// The outcome a pytest status word stands for.
 fn status_outcome(word: &str) -> Option<TestOutcome> {
     match word {
-        "PASSED" | "XFAIL" | "XPASS" => Some(TestOutcome::Passed),
+        "PASSED" | "XPASS" => Some(TestOutcome::Passed),
         "FAILED" | "ERROR" => Some(TestOutcome::Failed),
-        "SKIPPED" => Some(TestOutcome::Skipped),
+        "SKIPPED" | "XFAIL" => Some(TestOutcome::Skipped),
         _ => None,
     }
 }

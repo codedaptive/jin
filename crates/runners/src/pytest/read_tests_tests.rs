@@ -24,8 +24,23 @@ fn one_entry_per_node_id_each_row_its_own() {
             vec![entry("test_a.py::test_x[2-3]", Failed, Some("assert 2 == 3"))],
         ),
         ("-q passing: no test named", PASS_QUIET, vec![]),
+        (
+            "the plain form with the added -v: every test named",
+            PLAIN_REPORTED,
+            vec![
+                entry("test_a.py::test_pass", Passed, None),
+                entry("test_a.py::test_fail", Failed, Some("assert 1 == 2")),
+                entry("test_a.py::test_skip", Skipped, None),
+                entry("test_a.py::test_known", Skipped, None),
+            ],
+        ),
         ("a skip's summary line has no node id", SKIP_VERBOSE, vec![entry("test_a.py::test_s", Skipped, None)]),
-        ("xfail is passed", XFAIL_VERBOSE, vec![entry("test_a.py::test_known", Passed, None)]),
+        ("xfail is skipped", XFAIL_VERBOSE, vec![entry("test_a.py::test_known", Skipped, None)]),
+        (
+            "an xfail beside a pass",
+            XFAIL_BESIDE_PASS,
+            vec![entry("test_a.py::test_pass", Passed, None), entry("test_a.py::test_known", Skipped, None)],
+        ),
         (
             "setup error failed, xpass passed",
             SETUP_ERROR_VERBOSE,

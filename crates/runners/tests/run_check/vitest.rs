@@ -1,7 +1,8 @@
-// These zone tests run only what works offline. Vitest need not be installed here, and its package runners could
-// download it, so no test starts vitest. A check running `sh -c` prints vitest-format output instead; the
-// not-available case uses vitest absent from PATH. Each test returns early when node is not on PATH (the runner
-// needs it, so the verdict would name node), and the not-available case also when vitest is on PATH.
+// The sh fixtures check verbose rows and a named default-reporter failure. The missing-program case gives the
+// check a PATH with node but no vitest. The real-run cases start the global vitest offline with --globals, checking
+// passing and failing entries; their home, temp and caches point to scratch removed with the throwaway project,
+// which carries its own package.json so vitest's module cache stays in its node_modules.
+// All cases return early if node is absent; the real runs also return early if vitest is absent.
 
 use super::support::{check, TempDir};
 use checks::Kind;
@@ -67,13 +68,82 @@ AssertionError: expected 4 to be 5 // Object.is equality
 
 #[test]
 fn absent_vitest_program_is_not_available() {
-    // Never start vitest, and isolate its absence from the runner's node requirement.
-    if procio::which("vitest").is_some() || procio::which("node").is_none() {
+    let Some(node) = procio::which("node") else {
         return;
-    }
+    };
     let dir = TempDir::new();
-    let result = dir.run(&check(Kind::Test, Some("vitest"), &["vitest", "run"]));
+    fs::create_dir(dir.outside("bin")).unwrap();
+    std::os::unix::fs::symlink(node, dir.outside("bin/node")).unwrap();
+    let mut check = check(Kind::Test, Some("vitest"), &["vitest", "run"]);
+    check.env.insert("PATH".into(), dir.outside("bin").to_str().unwrap().into());
+    let result = dir.run(&check);
 
     assert_eq!(result.outcome.verdict, Verdict::NotAvailable, "{}", result.outcome.reason);
     assert!(result.outcome.reason.contains("vitest"), "{}", result.outcome.reason);
+}
+
+fn scratch_env(dir: &TempDir) -> std::collections::BTreeMap<String, String> {
+    [
+        ("HOME", "home"),
+        ("TMPDIR", "tmp"),
+        ("XDG_CONFIG_HOME", "config"),
+        ("XDG_CACHE_HOME", "cache"),
+        ("XDG_DATA_HOME", "data"),
+        ("XDG_STATE_HOME", "state"),
+        ("npm_config_cache", "npm-cache"),
+        ("NODE_COMPILE_CACHE", "node-cache"),
+    ]
+    .into_iter()
+    .map(|(name, folder)| {
+        let path = dir.outside(folder);
+        fs::create_dir(&path).unwrap();
+        (name.into(), path.to_str().unwrap().into())
+    })
+    .collect()
+}
+
+fn real_vitest(failing: bool) {
+    // The real runs need both the global offline vitest and node on the inherited PATH.
+    if procio::which("vitest").is_none() || procio::which("node").is_none() {
+        return;
+    }
+    let dir = TempDir::new();
+    // vitest keeps its caches in `node_modules` at the nearest package root above the project, so the project is
+    // a package of its own: without it they land in any package folder above (a home folder's, for one).
+    fs::write(dir.path("package.json"), "{ \"private\": true }\n").unwrap();
+    fs::write(dir.path(".gitignore"), "node_modules/\n").unwrap();
+    let expected = if failing { 5 } else { 4 };
+    fs::write(dir.path("sum.test.js"), format!(r#"
+        describe('sum', () => {{
+            it('adds one and two', () => expect(1 + 2).toBe(3));
+            it.each([[2, 2, {expected}], [3, 2, 5]])('adds %i and %i to %i', (a, b, result) => {{
+                expect(a + b).toBe(result);
+            }});
+        }});
+    "#)).unwrap();
+    let mut check = check(Kind::Test, Some("vitest"), &["vitest", "run", "--globals"]);
+    check.env = scratch_env(&dir);
+    let result = dir.run(&check);
+    let log = fs::read_to_string(dir.outside("output.log")).unwrap();
+    eprintln!("vitest output:\n{log}");
+    assert_eq!(result.outcome.verdict, if failing { Verdict::Failed } else { Verdict::Proven },
+        "{}\n{log}", result.outcome.reason);
+    let mut entries: Vec<_> = result.entries.iter().map(|entry| (entry.name.as_str(), entry.outcome)).collect();
+    entries.sort_unstable_by_key(|entry| entry.0);
+    let row_name = if failing { "sum.test.js > sum > adds 2 and 2 to 5" } else { "sum.test.js > sum > adds 2 and 2 to 4" };
+    assert_eq!(entries, vec![
+        (row_name, if failing { TestOutcome::Failed } else { TestOutcome::Passed }),
+        ("sum.test.js > sum > adds 3 and 2 to 5", TestOutcome::Passed),
+        ("sum.test.js > sum > adds one and two", TestOutcome::Passed),
+    ], "{log}");
+}
+
+#[test]
+fn real_vitest_passing_entries() {
+    real_vitest(false);
+}
+
+#[test]
+fn real_vitest_failing_entry() {
+    real_vitest(true);
 }

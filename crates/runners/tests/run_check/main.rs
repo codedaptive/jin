@@ -8,6 +8,7 @@ mod item20;
 mod missing;
 mod results_aside;
 mod submodule_key;
+mod submodule_pin;
 mod package_cover;
 mod sealed_submodule;
 mod sealed_versions;

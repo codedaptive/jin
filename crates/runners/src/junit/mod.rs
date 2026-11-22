@@ -1,6 +1,6 @@
 //! The junit runner (spec s10): its place in the seam (`RUNNER`), its reading of a JUnit XML results file's
 //! recorded text, and the outcome of a run whose results are that file. The XML reader is a small well-formedness
-//! reader written here, enough for results files.
+//! reader written here, enough for results files. A results file names each skipped test by its `<skipped>` child.
 
 mod close_index;
 mod decode_entities;

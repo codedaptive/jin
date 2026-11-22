@@ -91,3 +91,96 @@ fn an_empty_run_gives_an_empty_program() {
     assert_eq!(cmd.program, OsString::new());
     assert_eq!(cmd.args, Vec::<OsString>::new());
 }
+
+/// One case of the reporting flag: the check's runner, words and named tests, and the program and args expected.
+struct Reported {
+    case: &'static str,
+    runner: &'static str,
+    run: &'static [&'static str],
+    named: &'static [&'static str],
+    program: &'static str,
+    args: &'static [&'static str],
+}
+
+#[test]
+fn a_pytest_go_or_vitest_check_is_given_its_reporting_flag_after_the_narrowing() {
+    let rows = [
+        Reported {
+            case: "plain pytest gets -v",
+            runner: "pytest",
+            run: &["pytest", "search/tests"],
+            named: &[],
+            program: "pytest",
+            args: &["-v", "search/tests"],
+        },
+        Reported {
+            case: "pytest -v is not doubled",
+            runner: "pytest",
+            run: &["pytest", "-v", "tests"],
+            named: &[],
+            program: "pytest",
+            args: &["-v", "tests"],
+        },
+        Reported {
+            case: "a narrowed pytest run gets -v before its node ids",
+            runner: "pytest",
+            run: &["python3", "-m", "pytest", "-k", "slow", "tests"],
+            named: &["tests/test_a.py::test_x"],
+            program: "python3",
+            args: &["-m", "pytest", "-v", "tests/test_a.py::test_x"],
+        },
+        Reported {
+            case: "plain go test gets -v",
+            runner: "go",
+            run: &["go", "test", "./..."],
+            named: &[],
+            program: "go",
+            args: &["test", "-v", "./..."],
+        },
+        Reported {
+            case: "a narrowed go run gets -v after test, ahead of its -run pattern",
+            runner: "go",
+            run: &["go", "test", "./..."],
+            named: &["TestPass"],
+            program: "go",
+            args: &["test", "-v", "-run=^(TestPass)$", "./..."],
+        },
+        Reported {
+            case: "go test -json is kept",
+            runner: "go",
+            run: &["go", "test", "-json", "./..."],
+            named: &[],
+            program: "go",
+            args: &["test", "-json", "./..."],
+        },
+        Reported {
+            case: "plain vitest gets the verbose reporter",
+            runner: "vitest",
+            run: &["npx", "vitest", "run"],
+            named: &[],
+            program: "npx",
+            args: &["vitest", "run", "--reporter=verbose"],
+        },
+        Reported {
+            case: "a narrowed vitest run gets the verbose reporter after its file and pattern",
+            runner: "vitest",
+            run: &["npx", "vitest", "run"],
+            named: &["src/a.test.ts > sum > adds"],
+            program: "npx",
+            args: &["vitest", "run", "src/a.test.ts", "-t", "(?:^| )(?:sum adds)$", "--reporter=verbose"],
+        },
+        Reported {
+            case: "cargo is unchanged",
+            runner: "cargo",
+            run: &["cargo", "test"],
+            named: &[],
+            program: "cargo",
+            args: &["test"],
+        },
+    ];
+    for row in rows {
+        let cmd = run_command(&check(Kind::Test, Some(row.runner), row.run), Path::new("/repo"), &names(row.named));
+        assert_eq!(cmd.program, OsString::from(row.program), "{}", row.case);
+        assert_eq!(cmd.args, words(row.args), "{}", row.case);
+    }
+}
