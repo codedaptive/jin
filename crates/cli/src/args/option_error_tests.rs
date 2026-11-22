@@ -13,7 +13,7 @@ fn an_option_not_in_this_build_is_named_with_its_fix() {
 
 #[test]
 fn an_option_not_in_this_build_drops_its_inline_value() {
-    assert_eq!(option_error("--trust=main", "proven"), usage("--trust is not in this build of tn", "run without --trust"));
+    assert_eq!(option_error("--trust=main", "run"), usage("--trust is not in this build of tn", "run without --trust"));
 }
 
 #[test]

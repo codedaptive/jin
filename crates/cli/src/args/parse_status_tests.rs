@@ -23,9 +23,9 @@ fn double_dash_is_an_unknown_option() {
 }
 
 #[test]
-fn here_and_max_age_anywhere_and_the_last_max_age_wins() {
+fn here_max_age_and_trust_anywhere_and_the_last_max_age_wins() {
     let unit = || strings(&["unit"]);
-    let rows: [(&[&str], Result<StatusArgs, UsageError>); 5] = [
+    let rows: [(&[&str], Result<StatusArgs, UsageError>); 8] = [
         (&["unit", "--here"], Ok(StatusArgs { selectors: unit(), here: true, ..StatusArgs::default() })),
         (
             &["--max-age", "30m", "unit"],
@@ -39,6 +39,18 @@ fn here_and_max_age_anywhere_and_the_last_max_age_wins() {
         (
             &["--max-age"],
             Err(UsageError { what: "--max-age needs a value".to_string(), fix: "tn status --max-age 1h".to_string() }),
+        ),
+        (
+            &["unit", "--trust", "release"],
+            Ok(StatusArgs { selectors: unit(), trust: Some("release".to_string()), ..StatusArgs::default() }),
+        ),
+        (
+            &["--trust=v1", "--here"],
+            Ok(StatusArgs { here: true, trust: Some("v1".to_string()), ..StatusArgs::default() }),
+        ),
+        (
+            &["--trust", "--json"],
+            Err(UsageError { what: "--trust needs a value".to_string(), fix: "tn status --trust <ref>".to_string() }),
         ),
     ];
     for (words, expected) in rows {

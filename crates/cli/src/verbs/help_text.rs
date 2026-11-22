@@ -8,8 +8,8 @@ pub fn help_text() -> &'static str {
 usage:
   tn run [<check or path>...] [--json] [--failed] [--fresh] [--sealed] [--live] [--level <label>]
   tn run [--json] -- <command>...
-  tn status [<check or path>...] [--json] [--level <label>] [--here] [--max-age <time>]
-  tn proven <commit> [--json] [--sealed] [--here] [--max-age <time>]
+  tn status [<check or path>...] [--json] [--level <label>] [--here] [--max-age <time>] [--trust <ref>]
+  tn proven <commit> [--json] [--sealed] [--here] [--max-age <time>] [--trust <ref>]
   tn show <receipt-id or check> [--json] [--log] [--tests]
   tn checks [--json]
   tn install [--no-place] [--short-name] [--target claude,codex,cursor] [--mode skill] [--location local] [-y] [--json]
@@ -19,8 +19,8 @@ usage:
 
 verbs:
   run        each selected check proven, failed or not: answered from a receipt where one holds, run where none does
-  status     what is proven on the code as it stands, and what changed for the rest; starts nothing
-  proven     whether a commit is proven, check by check, from the commit's own receipts; starts nothing
+  status     what is proven on the code as it stands, and what changed for the rest; runs no check (--here asks each tool its version)
+  proven     whether a commit is proven, check by check, from the commit's own receipts; runs no check (--here asks each tool its version)
   show       one receipt: verdict, code, command, platform, tools, each failing test; starts nothing
   checks     reads and checks every tensile.toml: each check and what it covers
   install    places tensile in ~/.local/bin, links tn to it unless another program owns tn, offers the agent skill
@@ -29,7 +29,8 @@ verbs:
 this build:
   tn run answers, for declared checks and for -- <command>.
   tn status and tn checks answer.
-  tn proven answers at any commit, read from the commit alone.
+  tn proven answers at any commit, read from the commit alone; the trusted keys of signed checks are read at
+  the trusted ref (--trust, else main).
   tn show answers by receipt id or by check.
   tn run accepts --live, but this build passes no run output through.
   tn install and tn uninstall answer.
@@ -46,12 +47,14 @@ options:
   --level <label>  select the checks of one level
   --here           status, proven: count only receipts made on this machine's platform with its tool versions
   --max-age <time> status, proven: count a fresh check's receipt no older than <time>, e.g. 1h (s, m, h, d)
+  --trust <ref>    status, proven: trust the keys in validation/tensile.pub at <ref> for signed checks (default main)
   --log            show: print the receipt's whole output, where its log is on this machine
   --tests          show: list the receipt's tests, one entry per test the tool reports
   -- <command>     run one command as a check, with no check file
 
 exit codes (the first that applies):
-  2  usage error, a problem in a check file, no check matches, not a git repository, a commit that does not resolve
+  2  usage error, a problem in a check file or in validation/tensile.pub, a receipt of a signed check without a
+     trusted signature (tn checks), no check matches, not a git repository, a commit that does not resolve
   1  at least one check failed
   5  a run hung or broke, or install could not write
   3  a check's runner or tool is not available

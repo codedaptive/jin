@@ -1,10 +1,11 @@
-//! Wired: the seam of this build. It answers `checks` from the tracked check files and the files refused as receipts
-//! under validation/tensile/, `status` from the receipts the store knows of (under `--here`, with this machine's tool versions asked likewise), `proven` at any commit from that commit
-//! alone (under `--here`, with this machine's tool versions asked from the working folder), `run` by running each check through the runners crate and keeping its receipt through the receipts
+//! Wired: the seam of this build. It answers `checks` from the tracked check files, the files refused as receipts
+//! under validation/tensile/ and the receipts of signed checks there with no trusted signature, `status` from the receipts the store knows of (under `--here`, with this machine's tool versions asked likewise), `proven` at any commit from that commit
+//! alone but for the keys of signed checks, read at the trusted ref (under `--here`, with this machine's tool versions asked from the working folder), `run` by running each check through the runners crate and keeping its receipt through the receipts
 //! crate, where no receipt answers, and `show` from validation/tensile/ or the store, by receipt id or by check (the
 //! receipt standing for its code now), with its test names when asked.
 use super::checks_answer::checks_answer;
 use super::declared_checks::declared_checks;
+use super::signature_problems::signature_problems;
 use super::wired_proven::wired_proven;
 use super::wired_run::wired_run;
 use super::wired_show::wired_show;
@@ -22,11 +23,15 @@ impl Proving for Wired {
     /// Every check in the tensile.toml files git tracks anywhere in the repository holding `folder`; an untracked
     /// check file is not read. A file a check names counts as in the repository when git tracks it or lists it as
     /// untracked and not ignored. Each .json file in a check's folder under validation/tensile/ that is not a
-    /// receipt is a problem naming that file (spec s7); the directory is only read, and no store is opened.
+    /// receipt is a problem naming that file (spec s7), and so is each receipt there of a check marked `signed`
+    /// whose `.minisig` does not verify under the keys in validation/tensile.pub at main (spec s7 guard 4), which are
+    /// read only when some check is signed. The directory is only read, and no store is opened.
     fn checks(&self, folder: &Path) -> Result<Vec<CheckReport>, SeamError> {
         let mut d = declared_checks(folder)?;
         let refused = receipts::read_directory(&d.top).refused;
         d.checked.problems.extend(refused.iter().map(|e| problem_from_refused(&d.top, e)));
+        let keys = || receipts::read_trusted_keys(&d.top, None);
+        d.checked.problems.extend(signature_problems(&d.top, &d.checked.checks, &keys));
         d.checked.problems.sort_by(|a, b| (&a.file, a.line, a.col).cmp(&(&b.file, b.line, b.col)));
         checks_answer(&d.checked, &|p| procio::which(p).is_some())
     }

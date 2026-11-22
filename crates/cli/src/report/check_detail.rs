@@ -42,9 +42,10 @@ fn failed_reason(c: &CheckReport) -> Option<String> {
     Some(reason.replace('\n', "; "))
 }
 
-/// `on this code  receipt {receipt}`, then `  ({level}; {platform}; covers {covers joined ", "}; made here; {age} old)`
-/// from the ones present (`made here` when the answer counted only this machine's receipts, the age when it depends
-/// on it), with no parentheses when none is.
+/// `on this code  receipt {receipt}`, then
+/// `  ({level}; {platform}; covers {covers joined ", "}; made here; {age} old; {signature})` from the ones present
+/// (`made here` when the answer counted only this machine's receipts, the age when it depends on it, the signature
+/// word for a signed check), with no parentheses when none is.
 fn on_this_code_detail(c: &CheckReport) -> String {
     let receipt = format!("on this code  receipt {}", c.receipt.as_deref().unwrap_or_default());
     let covers = (!c.covers.is_empty()).then(|| format!("covers {}", c.covers.join(", ")));
@@ -55,6 +56,7 @@ fn on_this_code_detail(c: &CheckReport) -> String {
         covers.as_deref(),
         c.here.then_some("made here"),
         age.as_deref(),
+        c.signature.as_deref(),
     ]
     .into_iter()
     .flatten()

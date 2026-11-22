@@ -13,7 +13,7 @@ pub struct Shown {
     /// logs stay on the machine that ran the check.
     pub log: Option<Vec<u8>>,
     /// The names of the receipt's tests, one per test the tool reports: `Some` only when they were asked for and
-    /// the receipt's test list is in validation/tensile/, where a shared receipt keeps it.
+    /// are here, in the receipt's test list in validation/tensile/ or in the run's results in this machine's store.
     pub tests: Option<Vec<String>>,
     /// The receipt was found as the one standing for a check on its code now, not by its id.
     pub for_check: bool,

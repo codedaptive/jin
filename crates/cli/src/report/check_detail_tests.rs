@@ -159,7 +159,7 @@ fn checks_verb_gives_the_reason_only() {
 }
 
 #[test]
-fn on_this_code_names_made_here_and_the_age_last() {
+fn on_this_code_names_made_here_the_age_and_the_signature_last() {
     let base = CheckReport {
         verdict: Verdict::Receipt(R::Proven),
         receipt: Some("3fa9c2e1b07d55a0".to_string()),
@@ -177,7 +177,11 @@ fn on_this_code_names_made_here_and_the_age_last() {
         ("here", CheckReport { here: true, ..base.clone() }, "on this code  receipt 3fa9c2e1b07d55a0  (made here)"),
         ("age", CheckReport { age_seconds: Some(90), ..base.clone() }, "on this code  receipt 3fa9c2e1b07d55a0  (1 min old)"),
         ("here and age", CheckReport { here: true, age_seconds: Some(0), ..base.clone() }, "on this code  receipt 3fa9c2e1b07d55a0  (made here; 0 s old)"),
-        ("all", full, "on this code  receipt 3fa9c2e1b07d55a0  (unit; macos-arm64; covers store/; made here; 2 h old)"),
+        ("all", full.clone(), "on this code  receipt 3fa9c2e1b07d55a0  (unit; macos-arm64; covers store/; made here; 2 h old)"),
+        ("signature alone", CheckReport { signature: Some("unsigned".to_string()), ..base.clone() }, "on this code  receipt 3fa9c2e1b07d55a0  (unsigned)"),
+        ("signature after the age", CheckReport { age_seconds: Some(90), signature: Some("signed".to_string()), ..base.clone() }, "on this code  receipt 3fa9c2e1b07d55a0  (1 min old; signed)"),
+        ("all and a signature", CheckReport { signature: Some("bad signature: no such key".to_string()), ..full }, "on this code  receipt 3fa9c2e1b07d55a0  (unit; macos-arm64; covers store/; made here; 2 h old; bad signature: no such key)"),
+        ("failed, signature", CheckReport { verdict: Verdict::Receipt(R::Failed), signature: Some("untrusted key".to_string()), ..base.clone() }, "on this code  receipt 3fa9c2e1b07d55a0  (untrusted key)"),
         ("neither", base, "on this code  receipt 3fa9c2e1b07d55a0"),
     ];
     let mut failures = Vec::new();

@@ -1,8 +1,8 @@
-//! check_status: what `tn status` says of one check from the receipts it is given (spec s8); it starts nothing.
+//! check_status: what `tn status` says of one check from the receipts it is given (spec s8); it runs no check.
 use checks::{Check, CheckFile};
 use receipts::{
-    changed_since, check_cover_rules, check_definition_hash_with, check_rules_of, code_hash, make_key, standing_for_key,
-    verdict_label, DefinitionHash, Narrowing, Receipt, StoredReceipt,
+    changed_since, check_cover_rules, check_definition_hash_with, check_rules_of, code_hash, make_key,
+    signed_standing_for_key, verdict_label, DefinitionHash, Narrowing, Receipt, SignatureStatus, StoredReceipt,
 };
 use runners::CoveredCode;
 
@@ -11,12 +11,14 @@ use crate::report::{CheckReport, Verdict};
 
 /// `base` answered for `check` on the code it covers now, `covered`, or why that code could not be read, under the
 /// caller's `narrowing` (`--here`, `--max-age`). Its key's definition hash is made with `files`, the check files it
-/// was read from, so a measure's numbers are in it. Where the check stands on its key (`standing_for_key`, under the
-/// check's own rules) decides it when it can (`standing_report`): only a receipt in the shared directory that
-/// answers proves or fails it, and a fresh check's receipt counts only under `--max-age`. Every other case is
-/// unproven, with the receipt it nearly had and why it does not answer: the receipt the check stands on, when the
-/// receipts do not disagree (so under `--here` it is one made here), else the check's latest receipt of this
-/// definition, else the newest receipt at all.
+/// was read from, so a measure's numbers are in it. Where the check stands on its key (`signed_standing_for_key`,
+/// under the check's own rules, counting every receipt whatever its signature) decides it when it can
+/// (`standing_report`): only a receipt in the shared directory that answers proves or fails it, and a fresh check's
+/// receipt counts only under `--max-age`. Every other case is unproven, with the receipt it nearly had and why it does
+/// not answer: the receipt the check stands on, when the receipts do not disagree (so under `--here` it is one made
+/// here), else the check's latest receipt of this definition, else the newest receipt at all. For a check marked
+/// `signed`, an answer that names the standing receipt carries its signature word, as `signature` gives it; an
+/// answer naming another receipt carries none.
 pub fn check_status(
     check: &Check,
     files: &[CheckFile],
@@ -24,6 +26,7 @@ pub fn check_status(
     covered: Result<&CoveredCode, &str>,
     candidates: &[StoredReceipt],
     narrowing: &Narrowing,
+    signature: &dyn Fn(&StoredReceipt) -> SignatureStatus,
 ) -> CheckReport {
     let base = CheckReport { here: narrowing.here.is_some(), ..base };
     let covered = match covered {
@@ -35,12 +38,18 @@ pub fn check_status(
         Ok(key) => key,
         Err(error) => return unproven(base, Some(format!("tn cannot make this check's key: {error}"))),
     };
-    let standing = standing_for_key(candidates, &key, &check_rules_of(check), narrowing);
-    if let Some(report) = standing_report(base.clone(), &standing, narrowing) {
+    let signed = signed_standing_for_key(candidates, &key, &check_rules_of(check), narrowing, signature, false);
+    // The standing receipt's signature word, for the answers that name that receipt.
+    let stood_base = CheckReport {
+        signature: signed.signature.as_ref().filter(|_| check.signed).map(ToString::to_string),
+        ..base.clone()
+    };
+    let standing = signed.standing;
+    if let Some(report) = standing_report(stood_base.clone(), &standing, narrowing) {
         return report;
     }
     match (&standing.dispute, &standing.receipt) {
-        (None, Some(stood)) => changed(base, &stood.receipt, check, covered),
+        (None, Some(stood)) => changed(stood_base, &stood.receipt, check, covered),
         _ => match latest_receipt(candidates, &definition) {
             Some(latest) => changed(base, &latest.receipt, check, covered),
             None => definition_changed(base, candidates),

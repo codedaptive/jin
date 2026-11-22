@@ -165,6 +165,43 @@ fn m2_fixture(platforms: bool, local: bool, foreign: bool, fresh: bool, age_ms: 
     (repo, other)
 }
 
+macro_rules! m2_signed_status_cases {
+    ($( $name:ident: $signed:expr, $json:expr, $signature:expr; )*) => {
+        $(
+            #[test]
+            fn $name() {
+                let repo = Scratch::repo();
+                assert_eq!(repo.git(&["branch", "-M", "main"]).code, Some(0));
+                let check = format!("{CHECK}{}", if $signed { "signed = true\n" } else { "" });
+                repo.write("tensile.toml", &check);
+                repo.write("src/a.txt", "one\n");
+                repo.commit("fixture");
+                let id = publish_receipt(&repo.0, &check, Verdict::Proven, &[]);
+                let args: &[&str] = if $json { &["status", "--json"] } else { &["status"] };
+                let (code, out, err) = repo.run(args);
+                assert_eq!(code, 0, "{out} {err}");
+                if $json {
+                    let json: serde_json::Value = serde_json::from_str(&out).unwrap();
+                    let check = &json["checks"][0];
+                    assert_eq!(check["id"], "demo", "{out}");
+                    assert_eq!(check["verdict"], "proven", "{out}");
+                    assert_eq!(check.get("signature"), Some(&serde_json::json!($signature)), "{out}");
+                } else {
+                    let line = out.lines().find(|line| line.contains("demo")).unwrap();
+                    assert!(line.split_whitespace().any(|word| word == "proven"), "{line}");
+                    assert!(line.contains(&id) && line.contains("unsigned"), "{line}");
+                }
+            }
+        )*
+    };
+}
+
+m2_signed_status_cases! {
+    m2_signed_status_text: true, false, Some("unsigned");
+    m2_signed_status_json: true, true, Some("unsigned");
+    m2_signed_status_json_unrestricted: false, true, None::<&str>;
+}
+
 // Each table row becomes its own libtest case, so a failure does not hide later rows.
 macro_rules! m2_cases {
     ($( $name:ident: ($platforms:expr, $local:expr, $foreign:expr, $fresh:expr, $age:expr $(, $tool:expr)?),

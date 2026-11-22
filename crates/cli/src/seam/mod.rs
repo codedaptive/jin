@@ -10,6 +10,7 @@ mod narrowing_for;
 mod narrowings_by_here;
 mod not_run_by_name;
 mod problem_from_checks;
+mod problem_from_signature;
 mod proof_by_narrowing;
 mod proving;
 mod run_inputs_for;
@@ -26,6 +27,8 @@ mod run_scratch_drop;
 mod seam_error;
 mod seam_error_from_git;
 mod shown;
+mod signature_problems;
+mod stored_test_names;
 mod tracked_paths;
 mod unrun_names;
 mod wired;
@@ -62,6 +65,8 @@ mod not_run_by_name_tests;
 #[cfg(test)]
 mod problem_from_checks_tests;
 #[cfg(test)]
+mod problem_from_signature_tests;
+#[cfg(test)]
 mod proof_by_narrowing_tests;
 // It runs git, so it is in the integration group: the unit run skips paths holding `integration::`.
 #[cfg(test)]
@@ -85,6 +90,13 @@ mod run_scratch_integration;
 mod run_scratch_drop_integration;
 #[cfg(test)]
 mod seam_error_from_git_tests;
+// It reads receipt files from a folder it makes, so it is in the integration group: the unit run skips paths holding
+// `integration::`.
+#[cfg(test)]
+#[path = "signature_problems_tests.rs"]
+mod signature_problems_integration;
+#[cfg(test)]
+mod stored_test_names_tests;
 #[cfg(test)]
 mod tracked_paths_tests;
 #[cfg(test)]

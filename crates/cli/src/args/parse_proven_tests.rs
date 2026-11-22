@@ -24,9 +24,14 @@ fn three_commits_are_refused() {
 }
 
 #[test]
-fn here_and_max_age_anywhere_and_the_last_max_age_wins() {
+fn here_max_age_and_trust_anywhere_and_the_last_max_age_wins() {
     let hour = || ProvenArgs { commit: "HEAD".to_string(), max_age_ms: Some(3_600_000), ..ProvenArgs::default() };
-    let rows: [(&[&str], Result<ProvenArgs, UsageError>); 5] = [
+    let trusting = |reference: &str| ProvenArgs {
+        commit: "HEAD".to_string(),
+        trust: Some(reference.to_string()),
+        ..ProvenArgs::default()
+    };
+    let rows: [(&[&str], Result<ProvenArgs, UsageError>); 8] = [
         (&["--here", "HEAD"], Ok(ProvenArgs { commit: "HEAD".to_string(), here: true, ..ProvenArgs::default() })),
         (&["HEAD", "--max-age", "1h"], Ok(hour())),
         (&["--max-age=1h", "HEAD"], Ok(hour())),
@@ -40,6 +45,12 @@ fn here_and_max_age_anywhere_and_the_last_max_age_wins() {
                 what: "--max-age takes a number and a unit (s, m, h or d), not soon".to_string(),
                 fix: "tn proven --max-age 1h".to_string(),
             }),
+        ),
+        (&["HEAD", "--trust", "release"], Ok(trusting("release"))),
+        (&["--trust=origin/main", "HEAD", "--here"], Ok(ProvenArgs { here: true, ..trusting("origin/main") })),
+        (
+            &["HEAD", "--trust"],
+            Err(UsageError { what: "--trust needs a value".to_string(), fix: "tn proven --trust <ref>".to_string() }),
         ),
     ];
     for (words, expected) in rows {

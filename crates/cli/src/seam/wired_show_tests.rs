@@ -7,8 +7,8 @@ use crate::args::ShowArgs;
 use crate::integration::scratch_repo::{Scratch, CHECK};
 use receipts::{CheckPart, CodePart, LogPart, Outcome, Receipt, RunScope, TestsPart, TimePart, Verdict};
 
-fn publish(repo: &Scratch, scope: RunScope) -> String {
-    let names = vec!["t_alpha".to_string()];
+fn publish(repo: &Scratch, scope: RunScope, names: &[&str], results: serde_json::Value) -> String {
+    let names: Vec<String> = names.iter().map(|name| (*name).to_string()).collect();
     let receipt = Receipt {
         id: String::new(),
         check: CheckPart {
@@ -33,7 +33,7 @@ fn publish(repo: &Scratch, scope: RunScope) -> String {
     };
     let sealed = receipts::seal_receipt(receipt);
     receipts::open_store(&repo.0).unwrap()
-        .publish(&sealed, &names, scope, b"fixture log\n", &Default::default()).unwrap();
+        .publish(&sealed, &names, scope, b"fixture log\n", &results).unwrap();
     sealed.receipt.id
 }
 
@@ -46,7 +46,7 @@ macro_rules! found_case {
                 repo.write("tensile.toml", check);
                 repo.add("tensile.toml");
             }
-            let id = publish(&repo, $scope);
+            let id = publish(&repo, $scope, &["t_alpha"], serde_json::Value::Null);
             if $remove_store {
                 fs::remove_dir_all(repo.0.join(".tensile")).unwrap();
             }
@@ -77,7 +77,7 @@ fn wired_show_answers_none_for_an_id_no_receipt_has() {
     let repo = Scratch::repo();
     repo.write("tensile.toml", CHECK);
     repo.add("tensile.toml");
-    publish(&repo, RunScope::Whole);
+    publish(&repo, RunScope::Whole, &["t_alpha"], serde_json::Value::Null);
     // unknown, traversal, uppercase, wrong length
     for id in ["0000000000000000", "../x", "ABCDEF0123456789", "0123456789abcde"] {
         let result = wired_show(&repo.0, &ShowArgs { target: id.into(), log: true, json: false, tests: false }).unwrap();
@@ -102,12 +102,34 @@ fn wired_show_reads_shared_test_names_when_requested() {
         let repo = Scratch::repo();
         repo.write("tensile.toml", CHECK);
         repo.add("tensile.toml");
-        let id = publish(&repo, scope);
+        let id = publish(&repo, scope, &["t_alpha"], serde_json::Value::Null);
         let args = ShowArgs { target: id, log: false, json: false, tests };
         let shown = wired_show(&repo.0, &args).unwrap().unwrap();
         assert_eq!(shown.tests, expected, "tests={tests}");
         assert!(!shown.for_check);
         assert!(!shown.disputed);
+    }
+}
+
+#[test]
+fn wired_show_reads_store_test_names_for_a_store_only_receipt() {
+    for (case, names, results, expected) in [
+        ("null results", vec!["t_alpha"], serde_json::Value::Null, None),
+        ("list hash mismatch", vec!["t_alpha"], serde_json::json!([
+            {"name": "t_other", "outcome": "passed", "place": null, "message": null}
+        ]), None),
+        ("malformed results", vec!["t_alpha"], serde_json::json!([1]), None),
+        ("matching results", vec!["t_beta", "t_alpha"], serde_json::json!([
+            {"name": "t_beta", "outcome": "failed", "place": "test.rs:1", "message": "failed"},
+            {"name": "t_alpha", "outcome": "passed", "place": null, "message": null},
+            {"name": "t_alpha", "outcome": "passed", "place": null, "message": null}
+        ]), Some(vec!["t_alpha".to_string(), "t_beta".to_string()])),
+    ] {
+        let repo = Scratch::repo();
+        let id = publish(&repo, RunScope::Failed, &names, results);
+        let args = ShowArgs { target: id, log: false, json: false, tests: true };
+        let shown = wired_show(&repo.0, &args).unwrap().unwrap();
+        assert_eq!(shown.tests, expected, "{case}");
     }
 }
 

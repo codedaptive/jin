@@ -1,21 +1,33 @@
 //! proof_report: one check's report as the proof at a commit answers it.
-use receipts::{CheckProof, Narrowing, Standing};
+use receipts::{CheckProof, Narrowing, SignedStanding};
 
-use super::{receipt_report, standing_report};
+use super::{receipt_report, signature_report, standing_report};
 use crate::report::{CheckReport, Verdict};
 
-/// The report of `proof`, where the check stands at the commit under the caller's `narrowing`, over a base of the
-/// check's id and the standing receipt's kind and level. With `sealed`, a counted receipt that is not of a sealed run
-/// does not count: the check is unproven, saying how to make one that does. Else the standing decides it
-/// (`standing_report`); where it does not, a counted receipt that does not answer (broken, hung) shows as itself, and
-/// with none the check is unproven and only its id, kind and level are known, since the proof carries no declaration.
-pub fn proof_report(proof: &CheckProof, standing: &Standing, narrowing: &Narrowing, sealed: bool) -> CheckReport {
+/// The report of `proof`, where the check stands at the commit under the caller's `narrowing` (`signed`, with the
+/// standing receipt's signature), over a base of the check's id and the standing receipt's kind and level. With
+/// `sealed`, a counted receipt that is not of a sealed run does not count: the check is unproven, saying how to make
+/// one that does. For a check marked signed (`check_signed`), a receipt shown without a trusted signature keeps it
+/// unproven (`signature_report`, naming `trust`, the ref the trusted keys are read at), and every answer carries the
+/// shown receipt's signature word. Else the standing decides it (`standing_report`); where it does not, a counted
+/// receipt that does not answer (broken, hung) shows as itself, and with none the check is unproven and only its id,
+/// kind and level are known, since the proof carries no declaration.
+pub fn proof_report(
+    proof: &CheckProof,
+    signed: &SignedStanding,
+    narrowing: &Narrowing,
+    sealed: bool,
+    check_signed: bool,
+    trust: &str,
+) -> CheckReport {
+    let standing = &signed.standing;
     let shown = standing.receipt.as_ref().map(|stood| &stood.receipt);
     let base = CheckReport {
         id: proof.check.clone(),
         kind: shown.map(|receipt| receipt.check.kind.clone()).unwrap_or_default(),
         level: shown.and_then(|receipt| receipt.check.level.clone()),
         here: narrowing.here.is_some(),
+        signature: signed.signature.as_ref().filter(|_| check_signed).map(ToString::to_string),
         ..CheckReport::default()
     };
     if let Some(receipt) = proof.receipt.as_ref().filter(|receipt| sealed && !receipt.code.sealed) {
@@ -24,6 +36,9 @@ pub fn proof_report(proof: &CheckProof, standing: &Standing, narrowing: &Narrowi
             reason: Some(format!("receipt {} is not of a sealed run: tn run --sealed {}", receipt.id, proof.check)),
             ..base
         };
+    }
+    if let Some(report) = check_signed.then(|| signature_report(base.clone(), signed, trust)).flatten() {
+        return report;
     }
     if let Some(report) = standing_report(base.clone(), standing, narrowing) {
         return report;
