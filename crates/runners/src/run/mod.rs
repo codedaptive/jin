@@ -4,13 +4,22 @@
 //! missing.
 
 mod check_run;
+mod env_starts;
 mod exited_verdict;
+mod launched_at;
 mod missing_for;
 mod missing_tool;
 #[cfg(unix)]
 mod move_results_aside;
+mod node_starts;
+mod npm_starts;
+mod npx_starts;
+mod option_words;
 mod outcome_verdict;
 mod pinning_files_for;
+mod pipx_starts;
+mod pnpm_starts;
+mod python_starts;
 #[cfg(unix)]
 mod read_exited;
 mod reader;
@@ -20,39 +29,62 @@ mod reader_report_command;
 mod reader_runner;
 #[cfg(unix)]
 mod results_path;
-mod run_command;
 #[cfg(unix)]
 mod run_check;
 #[cfg(unix)]
 mod run_check_and_versions;
 #[cfg(unix)]
 mod run_check_with;
+mod run_command;
 mod run_options;
+mod rustup_starts;
 mod skipped_names;
 mod stood_still;
 mod tool_at;
 mod tool_versions;
+mod uv_starts;
 mod version_output;
 mod version_probe;
 mod versions_for;
 mod versions_from;
 mod watch;
 mod watch_default;
+mod xcrun_starts;
 
 #[cfg(test)]
+mod env_starts_tests;
+#[cfg(test)]
 mod exited_verdict_tests;
+#[cfg(test)]
+mod launched_at_tests;
 #[cfg(test)]
 mod missing_for_tests;
 #[cfg(test)]
 mod missing_tool_tests;
 #[cfg(test)]
+mod node_starts_tests;
+#[cfg(test)]
+mod npm_starts_tests;
+#[cfg(test)]
+mod npx_starts_tests;
+#[cfg(test)]
+mod option_words_tests;
+#[cfg(test)]
 mod outcome_verdict_tests;
 #[cfg(test)]
 mod pinning_files_for_tests;
 #[cfg(test)]
+mod pipx_starts_tests;
+#[cfg(test)]
+mod pnpm_starts_tests;
+#[cfg(test)]
+mod python_starts_tests;
+#[cfg(test)]
 mod reader_for_tests;
 #[cfg(test)]
 mod run_command_tests;
+#[cfg(test)]
+mod rustup_starts_tests;
 #[cfg(test)]
 mod skipped_names_tests;
 #[cfg(test)]
@@ -62,11 +94,15 @@ mod test_check;
 #[cfg(test)]
 mod tool_at_tests;
 #[cfg(test)]
+mod uv_starts_tests;
+#[cfg(test)]
 mod version_probe_tests;
 #[cfg(test)]
 mod versions_from_tests;
 #[cfg(test)]
 mod watch_default_tests;
+#[cfg(test)]
+mod xcrun_starts_tests;
 
 pub use check_run::CheckRun;
 pub use pinning_files_for::pinning_files_for;

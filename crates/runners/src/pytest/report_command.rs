@@ -3,10 +3,11 @@ use crate::run::tool_at;
 
 /// The check's `run` words with `-v` added right after the pytest word, so a check written plainly names every test
 /// it ran, one `-v` line each. The pytest word is the program (the first word) when its base name is `pytest`
-/// (`pytest`, `.venv/bin/pytest`); else, when the program is a Python launcher (`is_python_launcher`), the first
-/// later word whose base name is `pytest` (`python -m pytest`, `uv run --frozen pytest`); the rule is `tool_at`'s.
-/// Under any other program a `pytest` word is not pytest: `make pytest` is a make target
-/// and `tox -e pytest` a tox environment; given `-v`, make would read it as `--version` and run no test.
+/// (`pytest`, `.venv/bin/pytest`); else, when the program is a Python launcher (`is_python_launcher`), the word the
+/// launcher starts, when its base name is `pytest` (`python -m pytest`, `uv run --frozen pytest`); the rule is
+/// `tool_at`'s. Any other `pytest` word is not pytest: `make pytest` is a make target, `tox -e pytest` a tox
+/// environment and `python script.py pytest` an argument of the script; given `-v`, make would read it as
+/// `--version` and run no test.
 /// `-v`, not `-rA`: `-rA` names a skipped test only by its file and line, so its name would be lost.
 /// The words come back unchanged when there is no pytest word, or when a word after it already sets the verbosity:
 /// one that is `-` and then only `v`s or only `q`s (`-v`, `-vv`, `-q`, `-qq`), `--verbose`, `--quiet`,

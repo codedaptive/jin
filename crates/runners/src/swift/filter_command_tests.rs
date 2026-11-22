@@ -43,6 +43,7 @@ fn narrows_only_a_run_that_starts_swift() {
         (&["xcrun", "swift", "test"], Some(&["xcrun", "swift", "test", "--filter", "addFails\\(\\)"])),
         (&["env", "X=1", "swift", "test"], Some(&["env", "X=1", "swift", "test", "--filter", "addFails\\(\\)"])),
         (&[toolchain, "test"], Some(&[toolchain, "test", "--filter", "addFails\\(\\)"])),
+        (&["env", "make", "swift", "test"], None),
     ];
     for (run, expected) in rows {
         assert_eq!(filter_command(&words(run), &words(&["addFails()"])), expected.map(words), "{run:?}");

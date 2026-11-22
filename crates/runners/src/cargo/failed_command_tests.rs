@@ -94,6 +94,7 @@ fn narrows_only_a_run_that_starts_cargo() {
         ("rustup run stable cargo test", Some("rustup run stable cargo test -- tests::a --exact")),
         ("env RUST_BACKTRACE=1 cargo test", Some("env RUST_BACKTRACE=1 cargo test -- tests::a --exact")),
         ("/home/u/.cargo/bin/cargo test", Some("/home/u/.cargo/bin/cargo test -- tests::a --exact")),
+        ("env make cargo test", None),
     ];
     for (run, expected) in rows {
         assert_eq!(failed_command(&words(run), &words("tests::a")), expected.map(words), "{run}");
