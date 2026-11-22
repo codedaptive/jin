@@ -30,7 +30,7 @@ fn run_one_answers_from_the_directory_and_runs_otherwise() {
         ("a store-only receipt never answers a declared check", RunArgs::default(), false, false, true),
     ];
     for (name, args, local, answered, shared) in steps {
-        let (report, count) = run_one(&check, &repo.0, &mut store, &args, local);
+        let (report, count) = run_one(&check, &[], &repo.0, &mut store, &args, local);
         assert_eq!(report.verdict, Verdict::Receipt(receipts::Verdict::Proven), "{name}: {report:?}");
         assert_eq!(report.answered, answered, "{name}");
         assert_eq!(report.local, local, "{name}");
@@ -50,11 +50,11 @@ fn run_one_failed_with_no_failing_tests_on_record_runs_nothing() {
     let mut store = receipts::open_store(&repo.0).unwrap();
     let failed = RunArgs { failed: true, ..RunArgs::default() };
     for name in ["no receipt at all", "a receipt with no failing test"] {
-        let (report, count) = run_one(&passing_check(), &repo.0, &mut store, &failed, false);
+        let (report, count) = run_one(&passing_check(), &[], &repo.0, &mut store, &failed, false);
         assert_eq!(report.verdict, Verdict::Unproven, "{name}");
         assert_eq!(report.reason.as_deref(), Some("no failing tests on record: tn run demo"), "{name}");
         assert_eq!(count, None, "{name}");
-        run_one(&passing_check(), &repo.0, &mut store, &RunArgs::default(), false);
+        run_one(&passing_check(), &[], &repo.0, &mut store, &RunArgs::default(), false);
     }
     // The one whole run's receipt; neither --failed call kept one.
     let receipts = std::fs::read_dir(repo.0.join(".tensile/receipts/demo")).unwrap();

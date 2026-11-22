@@ -48,7 +48,7 @@ fn standing_for_check(folder: &Path, store: &Store, id: &str) -> Result<Option<S
     };
     let covered = runners::cover::read_covered_code(check, &d.top)
         .map_err(|why| SeamError::Broke(format!("the code check {id} covers cannot be read: {why}")))?;
-    let key = receipts::make_key(&covered.hash, DefinitionHash::Hex(&receipts::check_definition_hash(check)))
+    let key = receipts::make_key(&covered.hash, DefinitionHash::Hex(&receipts::check_definition_hash_with(check, &d.files)))
         .map_err(|e| SeamError::Broke(format!("tn cannot make check {id}'s key: {e}")))?;
     let narrowing = Narrowing { here: None, max_age_ms: None, now_ms: receipts::now_ms() };
     let standing =

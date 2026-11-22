@@ -33,7 +33,7 @@ pub(crate) fn wired_status(folder: &Path, args: &StatusArgs) -> Result<Vec<Check
         .map(|c| {
             let covered = runners::cover::read_covered_code(c, &d.top);
             let narrowing = narrowing_for(c,&versions, args.here, args.max_age_ms, now);
-            check_status(c, check_base(c), covered.as_ref().map_err(String::as_str), &store.receipts(&c.id), &narrowing)
+            check_status(c, &d.files, check_base(c), covered.as_ref().map_err(String::as_str), &store.receipts(&c.id), &narrowing)
         })
         .collect())
 }

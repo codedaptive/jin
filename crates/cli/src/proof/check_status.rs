@@ -1,7 +1,7 @@
 //! check_status: what `tn status` says of one check from the receipts it is given (spec s8); it starts nothing.
-use checks::Check;
+use checks::{Check, CheckFile};
 use receipts::{
-    changed_since, check_cover_rules, check_definition_hash, check_rules_of, code_hash, make_key, standing_for_key,
+    changed_since, check_cover_rules, check_definition_hash_with, check_rules_of, code_hash, make_key, standing_for_key,
     verdict_label, DefinitionHash, Narrowing, Receipt, StoredReceipt,
 };
 use runners::CoveredCode;
@@ -10,7 +10,8 @@ use super::{cover_of, latest_receipt, standing_report};
 use crate::report::{CheckReport, Verdict};
 
 /// `base` answered for `check` on the code it covers now, `covered`, or why that code could not be read, under the
-/// caller's `narrowing` (`--here`, `--max-age`). Where the check stands on its key (`standing_for_key`, under the
+/// caller's `narrowing` (`--here`, `--max-age`). Its key's definition hash is made with `files`, the check files it
+/// was read from, so a measure's numbers are in it. Where the check stands on its key (`standing_for_key`, under the
 /// check's own rules) decides it when it can (`standing_report`): only a receipt in the shared directory that
 /// answers proves or fails it, and a fresh check's receipt counts only under `--max-age`. Every other case is
 /// unproven, with the receipt it nearly had and why it does not answer: the receipt the check stands on, when the
@@ -18,6 +19,7 @@ use crate::report::{CheckReport, Verdict};
 /// definition, else the newest receipt at all.
 pub fn check_status(
     check: &Check,
+    files: &[CheckFile],
     base: CheckReport,
     covered: Result<&CoveredCode, &str>,
     candidates: &[StoredReceipt],
@@ -28,7 +30,7 @@ pub fn check_status(
         Ok(covered) => covered,
         Err(why) => return unproven(base, Some(why.to_string())),
     };
-    let definition = check_definition_hash(check);
+    let definition = check_definition_hash_with(check, files);
     let key = match make_key(&covered.hash, DefinitionHash::Hex(&definition)) {
         Ok(key) => key,
         Err(error) => return unproven(base, Some(format!("tn cannot make this check's key: {error}"))),

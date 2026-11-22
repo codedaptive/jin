@@ -24,6 +24,18 @@ const LIB: (&str, &str) = ("src/lib.rs", "");
 const PY_IGNORE: (&str, &str) = (".gitignore", "target/\nout/\n__pycache__/\n.pytest_cache/\n");
 const PY_TEST: (&str, &str) = ("test_sum.py", "def test_sum():\n    assert 2 + 2 == WANT\n");
 
+/// The folders under the world's home the swift check's env names; SwiftPM falls back to /tmp when TMPDIR is not an
+/// existing folder, so they are made before any check runs.
+const SWIFT_DIRS: &[&str] = &[
+    "swift/home",
+    "swift/tmp",
+    "swift/home/.cache",
+    "swift/home/.config",
+    "swift/home/.local/share",
+    "swift/home/.local/state",
+    "swift/clang-module-cache",
+];
+
 const RUNNERS: &[Runner] = &[
     Runner { name: "cargo", tools: &[], test: "t_sum", files: &[
         ("tensile.toml", "[[check]]\nid = \"unit\"\nrun = \"cargo test\"\n"),
@@ -32,7 +44,11 @@ const RUNNERS: &[Runner] = &[
     Runner { name: "swift", tools: &["swift"], test: "testSum", files: &[
         LIB,
         (".gitignore", "target/\nout/\n.build/\n.swiftpm/\n"),
-        ("tensile.toml", "[[check]]\nid = \"unit\"\nrun = \"swift test\"\n"),
+        // The native build system, so swift-frontend uses this TMPDIR (Swift Build gives compile steps their own
+        // environment). The caches, config, security, home, XDG homes and clang module cache are folders under the
+        // world's home (SWIFT_DIRS makes all but the cache, config and security ones, which SwiftPM makes itself), so
+        // nothing lands in the user temp area or ~/Library/Caches/org.swift.swiftpm.
+        ("tensile.toml", "[[check]]\nid = \"unit\"\nrun = \"swift test --build-system native --cache-path WORLD_HOME/swift/cache --config-path WORLD_HOME/swift/config --security-path WORLD_HOME/swift/security\"\nenv = { HOME = \"WORLD_HOME/swift/home\", TMPDIR = \"WORLD_HOME/swift/tmp\", XDG_CACHE_HOME = \"WORLD_HOME/swift/home/.cache\", XDG_CONFIG_HOME = \"WORLD_HOME/swift/home/.config\", XDG_DATA_HOME = \"WORLD_HOME/swift/home/.local/share\", XDG_STATE_HOME = \"WORLD_HOME/swift/home/.local/state\", CLANG_MODULE_CACHE_PATH = \"WORLD_HOME/swift/clang-module-cache\" }\n"),
         ("Package.swift", "// swift-tools-version:5.5\nimport PackageDescription\n\nlet package = Package(name: \"Demo\", targets: [.target(name: \"Demo\"), .testTarget(name: \"DemoTests\", dependencies: [\"Demo\"])])\n"),
         ("Sources/Demo/Sum.swift", "public func sum(_ a: Int, _ b: Int) -> Int { a + b }\n"),
         ("Tests/DemoTests/SumTests.swift", "import XCTest\n@testable import Demo\n\nfinal class SumTests: XCTestCase {\n    func testSum() { XCTAssertEqual(sum(2, 2), WANT) }\n}\n"),
@@ -77,6 +93,10 @@ const RUNNERS: &[Runner] = &[
 #[ignore = "acceptance: make accept"]
 fn item_17_each_runner_passes_and_fails() {
     run_case(17, |w, c| {
+        for dir in SWIFT_DIRS {
+            let path = w.home.join(dir);
+            fs::create_dir_all(&path).unwrap_or_else(|e| panic!("mkdir {}: {e}", path.display()));
+        }
         for r in RUNNERS {
             if let Some(missing) = link_tools(w, r.tools) {
                 c.check(false, &format!("{}: not run, {missing} is not on this machine", r.name));

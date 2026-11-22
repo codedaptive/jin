@@ -16,8 +16,10 @@ use std::path::Path;
 /// Any problem in the check files is the answer, and no check selected is an empty answer: in both nothing is
 /// opened or written. Otherwise the store `.tensile/` is opened, made when missing.
 pub(crate) fn wired_run(folder: &Path, args: &RunArgs) -> Result<RunOutcome, SeamError> {
-    let (top, selected, local) = match &args.adhoc {
-        Some(words) => (procio::toplevel(folder).map_err(|e| seam_error_from_git(&e))?, vec![adhoc_check(words)], true),
+    let (top, selected, files, local) = match &args.adhoc {
+        Some(words) => {
+            (procio::toplevel(folder).map_err(|e| seam_error_from_git(&e))?, vec![adhoc_check(words)], Vec::new(), true)
+        }
         None => {
             let d = declared_checks(folder)?;
             if !d.checked.problems.is_empty() {
@@ -25,7 +27,7 @@ pub(crate) fn wired_run(folder: &Path, args: &RunArgs) -> Result<RunOutcome, Sea
             }
             let selected: Vec<Check> =
                 select_checks(&d.checked.checks, &args.selectors, args.level.as_deref()).into_iter().cloned().collect();
-            (d.top, selected, false)
+            (d.top, selected, d.files, false)
         }
     };
     if selected.is_empty() {
@@ -35,7 +37,7 @@ pub(crate) fn wired_run(folder: &Path, args: &RunArgs) -> Result<RunOutcome, Sea
         .map_err(|e| SeamError::Broke(format!("the store .tensile/ cannot be opened: {e}")))?;
     let mut outcome = RunOutcome::default();
     for check in &selected {
-        let (report, count) = run_one(check, &top, &mut store, args, local);
+        let (report, count) = run_one(check, &files, &top, &mut store, args, local);
         outcome.reports.push(report);
         outcome.counts.extend(count);
     }
