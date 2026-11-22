@@ -26,6 +26,8 @@ pub struct RunInputs {
     pub sealed: bool,
     /// The hash of the earlier list of test names this run was compared with; `None` when there was none.
     pub earlier_list: Option<String>,
+    /// The ids of the disputed receipts this run settles (spec s9, `replaces`); empty for any other run.
+    pub replaces: Vec<String>,
     /// The run's whole output, as its log holds it.
     pub log: Vec<u8>,
     /// What the scrub takes out of the receipt before it is sealed.

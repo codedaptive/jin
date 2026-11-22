@@ -1,12 +1,14 @@
 //! receipt_from_run: one run of a check turned into its sealed, scrubbed receipt and the output publishing takes.
 use checks::{kind_word, Check, CheckFile, Cover};
 use receipts::{
-    check_cover_rules, check_definition_hash_with, file_digests, scrub_receipt, scrub_test_name, seal_receipt,
-    sha256_hex, test_list_hash, CheckPart, CodePart, FailingTest, LogPart, Receipt, RunOutput, TestsPart, TimePart,
+    check_cover_rules, check_definition_hash_with, file_digests, scrub_full_receipt, scrub_test_name,
+    seal_full_receipt, sha256_hex, test_list_hash, CheckPart, CodePart, FailingTest, FullReceipt, LogPart, Receipt,
+    RunOutput, TestsPart, TimePart,
 };
 use runners::{CheckRun, CoveredCode, TestEntry, TestOutcome};
 use serde_json::{json, Value};
 
+use super::skipped_names::skipped_names;
 use super::{definition_json, RunInputs};
 use crate::proof::cover_of;
 
@@ -17,7 +19,8 @@ use crate::proof::cover_of;
 /// `Cover::Paths` check (else none), and the digest of each file `cover_of` names (`receipts::file_digests` with the
 /// check's cover rules). `tests` counts the entries by outcome, lists each failing one with its place and message
 /// (`""` where the output gave none), names the list by `receipts::test_list_hash` of the scrubbed names, and carries
-/// the run's missing tests. `time` takes the wall and CPU seconds from the run's report (0 when there is none), and
+/// the run's missing tests; the receipt also names the skipped tests (`skipped_names`) and the receipts
+/// `inputs.replaces` names, each left out of its text when empty. `time` takes the wall and CPU seconds from the run's report (0 when there is none), and
 /// `log` the log's length in characters (of its bytes read as UTF-8, a bad sequence counting as one) and its SHA-256.
 /// The output's results are one object per entry: `name`, `outcome` (`passed`, `failed` or `skipped`), `place` and
 /// `message` (`null` where absent).
@@ -52,8 +55,16 @@ pub fn receipt_from_run(
             hash: sha256_hex(&inputs.log),
         },
     };
+    let full = FullReceipt {
+        receipt,
+        numbers: Vec::new(),
+        reproduces: None,
+        replaces: inputs.replaces,
+        skipped_tests: skipped_names(&run.entries),
+    };
     Ok(RunOutput {
-        sealed: seal_receipt(scrub_receipt(receipt, &inputs.scrub)),
+        // Only a number, a claim or a tolerance can be refused as not finite, and this receipt holds none.
+        sealed: seal_full_receipt(scrub_full_receipt(full, &inputs.scrub)).map_err(|error| error.to_string())?,
         test_names: names,
         scope: inputs.scope,
         results: Value::Array(run.entries.iter().map(result_json).collect()),

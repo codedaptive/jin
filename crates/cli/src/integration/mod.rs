@@ -2,6 +2,7 @@
 //! and `tn run`, `tn checks`, `tn status`, and `tn proven` through `Wired` in a git repository each test makes.
 
 mod checks_verb_tests;
+mod disputed_verb_tests;
 mod install_verb_tests;
 mod proven_verb_tests;
 mod publish_receipt;

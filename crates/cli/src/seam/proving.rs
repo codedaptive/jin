@@ -16,8 +16,9 @@ pub trait Proving {
     /// (REQ-RECEIPTS).
     fn status(&self, folder: &Path, args: &StatusArgs) -> Result<Vec<CheckReport>, SeamError>;
 
-    /// The proof at `args.commit`, from that commit's own receipts. `Wired` reads any commit from the commit alone,
-    /// through the receipts crate's proof at a commit; under `--here` it asks this machine's tools their versions,
+    /// The proof at `args.commit`, from that commit's own receipts. `Wired` reads any commit from the commit alone
+    /// (but for the keys of a `signed` check, read from validation/tensile.pub at the trusted ref, `--trust` else
+    /// main), through the receipts crate's proof at a commit; under `--here` it asks this machine's tools their versions,
     /// from the working folder (REQ-RECEIPTS).
     fn proven(&self, folder: &Path, args: &ProvenArgs) -> Result<Vec<CheckReport>, SeamError>;
 

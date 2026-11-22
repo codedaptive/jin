@@ -3,7 +3,8 @@ use super::{verdict_word, CheckReport, FailingTest, TestCounts};
 use crate::json::{json_count, JsonValue};
 
 /// Every `CheckReport` field in declared order under its own name: a verdict as its word, a missing value as null,
-/// tests as `{passed, failed, skipped}`, failures as `[{name, place, message}]`, gone as an array of names.
+/// tests as `{passed, failed, skipped}`, failures as `[{name, place, message}]`, gone and disputed as arrays of test
+/// names, replaces as an array of receipt ids.
 pub fn check_json(c: &CheckReport) -> JsonValue {
     JsonValue::Obj(vec![
         member("id", text(&c.id)),
@@ -27,6 +28,8 @@ pub fn check_json(c: &CheckReport) -> JsonValue {
         member("age_seconds", c.age_seconds.map_or(JsonValue::Null, json_count)),
         member("here", JsonValue::Bool(c.here)),
         member("signature", optional_text(&c.signature)),
+        member("disputed", JsonValue::Arr(c.disputed.iter().map(|t| text(t)).collect())),
+        member("replaces", JsonValue::Arr(c.replaces.iter().map(|id| text(id)).collect())),
     ])
 }
 

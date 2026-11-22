@@ -1,0 +1,116 @@
+use std::collections::BTreeSet;
+use std::fs;
+
+use receipts::{FailingTest, Verdict};
+use serde_json::Value;
+
+use super::publish_receipt::publish_receipt;
+use super::scratch_repo::{Scratch, CHECK};
+
+fn receipt_ids(repo: &Scratch) -> BTreeSet<String> {
+    fs::read_dir(repo.0.join("validation/tensile/demo")).unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
+        .map(|path| path.file_stem().unwrap().to_str().unwrap().to_owned())
+        .collect()
+}
+
+fn merged_receipts(verdict: Verdict, named_failure: bool) -> (Scratch, String, String) {
+    let repo = Scratch::fixture();
+    let older = publish_receipt(&repo.0, CHECK, Verdict::Proven, &[]);
+    let dir = repo.0.join("validation/tensile/demo");
+    let mut receipt = receipts::read_receipt_file(&dir.join(format!("{older}.json"))).unwrap();
+    assert!(dir.join(format!("tests-{}.txt", receipt.tests.list)).is_file());
+    assert_eq!(fs::read_to_string(dir.join(format!("tests-{}.txt", receipt.tests.list))).unwrap(), "t_alpha\n");
+    receipt.time.started_ms += 1;
+    receipt.outcome.verdict = verdict;
+    if verdict == Verdict::Failed {
+        receipt.outcome.exit_code = Some(1);
+        receipt.tests.passed = 0;
+        receipt.tests.failed = 1;
+        if named_failure {
+            receipt.tests.failures.push(FailingTest { name: "t_alpha".into(), place: String::new(), message: String::new() });
+        }
+    }
+    let sealed = receipts::seal_receipt(receipt);
+    let newer = sealed.receipt.id;
+    fs::write(dir.join(format!("{newer}.json")), sealed.text).unwrap();
+    assert_eq!(receipt_ids(&repo), BTreeSet::from([older.clone(), newer.clone()]));
+    (repo, older, newer)
+}
+
+macro_rules! disputed_status_cases {
+    ($( $name:ident: $named:expr, $expected:expr; )*) => {
+        $(
+            #[test]
+            fn $name() {
+                let (repo, _, _) = merged_receipts(Verdict::Failed, $named);
+                let (code, out, err) = repo.run(&["status"]);
+                assert_eq!(code, 5, "{out} {err}");
+                assert!(out.contains("disputed"), "{out}");
+                if $named { assert!(out.contains("t_alpha"), "{out}"); }
+                let last = out.lines().last().unwrap();
+                assert!(last.starts_with("next: ") && last.ends_with("tn run demo --fresh"), "{out}");
+                let (code, out, err) = repo.run(&["status", "--json"]);
+                assert_eq!(code, 5, "{out} {err}");
+                assert!(out.contains("\"verdict\":\"disputed\""), "{out}");
+                assert!(out.contains($expected), "{out}");
+                assert!(out.contains("\"exit\":5"), "{out}");
+            }
+        )*
+    };
+}
+
+disputed_status_cases! {
+    status_disputed_names_failed_test: true, "\"disputed\":[\"t_alpha\"]";
+    status_disputed_without_named_failure: false, "\"disputed\":[]";
+}
+
+#[test]
+fn run_disputed_does_not_run_or_replace_receipts() {
+    let (repo, older, newer) = merged_receipts(Verdict::Failed, true);
+    let (code, out, err) = repo.run(&["run"]);
+    assert_eq!(code, 5, "{out} {err}");
+    assert!(out.contains("disputed"), "{out}");
+    assert_eq!(receipt_ids(&repo), BTreeSet::from([older, newer]));
+}
+
+#[test]
+fn fresh_run_settles_dispute_and_later_answers_remember_it() {
+    let (repo, older, newer) = merged_receipts(Verdict::Failed, true);
+    let (code, out, err) = repo.run(&["run", "--fresh"]);
+    assert_eq!(code, 0, "{out} {err}");
+    let ids = receipt_ids(&repo);
+    assert_eq!(ids.len(), 1, "{ids:?}");
+    let id = ids.iter().next().unwrap();
+    assert_ne!(id, &older);
+    assert_ne!(id, &newer);
+    let json: Value = serde_json::from_slice(&fs::read(repo.0.join(format!("validation/tensile/demo/{id}.json"))).unwrap()).unwrap();
+    assert!(json["replaces"].is_array(), "{json}");
+    let replaces = json["replaces"].as_array().unwrap();
+    assert_eq!(replaces.len(), 2, "{json}");
+    assert!(replaces.contains(&Value::String(older.clone())) && replaces.contains(&Value::String(newer.clone())), "{json}");
+    let (code, out, err) = repo.run(&["status"]);
+    assert_eq!(code, 0, "{out} {err}");
+    assert!(out.contains("once disputed"), "{out}");
+    let (code, out, err) = repo.run(&["status", "--json"]);
+    assert_eq!(code, 0, "{out} {err}");
+    assert!(out.contains("\"replaces\":["), "{out}");
+    let json: Value = serde_json::from_str(&out).unwrap();
+    let replaces = json["checks"][0]["replaces"].as_array().unwrap();
+    assert_eq!(replaces.len(), 2, "{json}");
+    assert!(replaces.contains(&Value::String(older)) && replaces.contains(&Value::String(newer)), "{json}");
+    let (code, out, err) = repo.run(&["run"]);
+    assert_eq!(code, 0, "{out} {err}");
+    assert!(out.contains("once disputed"), "{out}");
+}
+
+#[test]
+fn run_answering_from_agreeing_receipts_removes_older() {
+    let (repo, older, newer) = merged_receipts(Verdict::Proven, false);
+    let (code, out, err) = repo.run(&["run"]);
+    assert_eq!(code, 0, "{out} {err}");
+    assert!(out.contains(&newer), "{out}");
+    assert!(!repo.0.join(format!("validation/tensile/demo/{older}.json")).exists());
+    assert!(repo.0.join(format!("validation/tensile/demo/{newer}.json")).is_file());
+}

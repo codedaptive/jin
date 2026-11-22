@@ -11,8 +11,8 @@ use std::path::Path;
 /// cannot say), whether the folder is clean (no tracked file differs from HEAD and no file is untracked; `None` when
 /// git cannot say), and the scrub of `top`, the host name and the caller's environment values (all passed; the scrub
 /// replaces those of 8 or more characters, and the values of USER, LOGNAME and HOME whatever their length). The
-/// run's own facts are left for the caller to set: scope `Whole`, start 0, not sealed, no earlier list and an empty
-/// log.
+/// run's own facts are left for the caller to set: scope `Whole`, start 0, not sealed, no earlier list, no receipts
+/// replaced and an empty log.
 ///
 /// The tools are read under `top` for a sealed run too: runners makes the sealed copy inside `run_check` and removes
 /// it before returning, and the copy holds every entry git sees in `top` (tracked or untracked, not ignored), so the
@@ -32,6 +32,7 @@ pub(crate) fn run_inputs_for(top: &Path, check: &Check) -> RunInputs {
         },
         sealed: false,
         earlier_list: None,
+        replaces: Vec::new(),
         log: Vec::new(),
         scrub: ScrubContext {
             repo_root: top.to_path_buf(),

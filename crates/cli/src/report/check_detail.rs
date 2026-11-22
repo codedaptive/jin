@@ -10,6 +10,7 @@ pub(crate) fn check_detail(c: &CheckReport, verb: &str) -> String {
         ("run", Verdict::Receipt(R::Proven) | Verdict::Receipt(R::Failed)) if c.answered => answered_detail(c),
         ("run", Verdict::Receipt(R::Proven) | Verdict::Receipt(R::Failed)) => ran_detail(c),
         (_, Verdict::Receipt(R::Proven) | Verdict::Receipt(R::Failed)) => on_this_code_detail(c),
+        (_, Verdict::Disputed) => disputed_detail(c),
         (_, Verdict::Unproven) => unproven_detail(c),
         (_, Verdict::Receipt(R::NotAvailable)) => c
             .reason
@@ -19,20 +20,42 @@ pub(crate) fn check_detail(c: &CheckReport, verb: &str) -> String {
     }
 }
 
-/// `{counts}  {failed reason}  receipt {receipt}{, platform}; nothing it covers has changed; not run again`, the
-/// counts and reason only when present.
+/// `{counts}  {failed reason}  receipt {receipt}{, platform}; nothing it covers has changed; not run again  once
+/// disputed`, the counts, reason and `once disputed` only when present.
 fn answered_detail(c: &CheckReport) -> String {
     let platform = c.platform.as_deref().map(|p| format!(", {p}")).unwrap_or_default();
     let receipt = format!(
         "receipt {}{platform}; nothing it covers has changed; not run again",
         c.receipt.as_deref().unwrap_or_default()
     );
-    join_present(&[c.tests.map(counts_text), failed_reason(c), Some(receipt)])
+    join_present(&[c.tests.map(counts_text), failed_reason(c), Some(receipt), once_disputed(c).map(String::from)])
 }
 
-/// `{counts}  {failed reason}  ran {ran_seconds} s`, each part only when known.
+/// `{counts}  {failed reason}  ran {ran_seconds} s  once disputed`, each part only when known.
 fn ran_detail(c: &CheckReport) -> String {
-    join_present(&[c.tests.map(counts_text), failed_reason(c), c.ran_seconds.map(|s| format!("ran {s} s"))])
+    join_present(&[
+        c.tests.map(counts_text),
+        failed_reason(c),
+        c.ran_seconds.map(|s| format!("ran {s} s")),
+        once_disputed(c).map(String::from),
+    ])
+}
+
+/// `{names joined ", "} passed and failed on this code`, or `no test both passed and failed` when none is named,
+/// then the reason when there is one.
+fn disputed_detail(c: &CheckReport) -> String {
+    let tests = if c.disputed.is_empty() {
+        "no test both passed and failed".to_string()
+    } else {
+        format!("{} passed and failed on this code", c.disputed.join(", "))
+    };
+    join_present(&[Some(tests), c.reason.clone()])
+}
+
+/// `once disputed` when the shown receipt replaced others in settling a dispute (spec s9): a proven or failed answer that
+/// shows it says so (`tn run` and `tn status` fill it in).
+fn once_disputed(c: &CheckReport) -> Option<&'static str> {
+    (!c.replaces.is_empty()).then_some("once disputed")
 }
 
 /// A failed check's non-empty reason, kept on one line: a newline in it shows as `; `, the separator the runners
@@ -43,9 +66,10 @@ fn failed_reason(c: &CheckReport) -> Option<String> {
 }
 
 /// `on this code  receipt {receipt}`, then
-/// `  ({level}; {platform}; covers {covers joined ", "}; made here; {age} old; {signature})` from the ones present
-/// (`made here` when the answer counted only this machine's receipts, the age when it depends on it, the signature
-/// word for a signed check), with no parentheses when none is.
+/// `  ({level}; {platform}; covers {covers joined ", "}; made here; {age} old; {signature}; once disputed)` from the
+/// ones present (`made here` when the answer counted only this machine's receipts, the age when it depends on it, the
+/// signature word for a signed check, `once disputed` when the receipt settled a dispute), with no parentheses when
+/// none is.
 fn on_this_code_detail(c: &CheckReport) -> String {
     let receipt = format!("on this code  receipt {}", c.receipt.as_deref().unwrap_or_default());
     let covers = (!c.covers.is_empty()).then(|| format!("covers {}", c.covers.join(", ")));
@@ -57,6 +81,7 @@ fn on_this_code_detail(c: &CheckReport) -> String {
         c.here.then_some("made here"),
         age.as_deref(),
         c.signature.as_deref(),
+        once_disputed(c),
     ]
     .into_iter()
     .flatten()

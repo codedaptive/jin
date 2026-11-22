@@ -49,6 +49,7 @@ fn inputs(scope: RunScope, tools: &[(&str, &str)], log: &[u8]) -> RunInputs {
         clean: Some(true),
         sealed: false,
         earlier_list: Some("1111222233334444".into()),
+        replaces: Vec::new(),
         log: log.to_vec(),
         scrub: ScrubContext { repo_root: PathBuf::from("/repo"), host_name: "box".into(), env_values: Vec::new() },
     }
@@ -130,9 +131,11 @@ const DIGEST_X: &str = "24e5fa83ea3d78ba97ff36665723f0df9e3d179e110965a34b679ad5
 const DIGEST_STORE_TOML: &str = "d9e3f5f3f28e816116ebd1e7e20dd44fef2c21f675b5a41581145dbc55ebb4cb";
 const DIGEST_STORE_LIB: &str = "532ffc74b3f01d8f3af6f4709d50afeb726319f0805dbbe3fde4f23d871dd2c8";
 
-/// A row: its name, the check, its covered code, the run, the inputs, the receipt (no id), the test names and the
-/// results.
-type Row<'a> = (&'a str, Check, CoveredCode, CheckRun, RunInputs, Receipt, Vec<String>, Value);
+/// A row: its name, the check, its covered code, the run, the inputs, the receipt (no id), the test names, the
+/// results, and the sealed text's `replaces` and `tests.skipped_names` (`None` where the text has no such key).
+type Row<'a> = (&'a str, Check, CoveredCode, CheckRun, RunInputs, Receipt, Vec<String>, Value, Added);
+
+type Added = (Option<Value>, Option<Value>);
 
 #[test]
 fn receipt_from_run_records_the_run() {
@@ -194,6 +197,7 @@ fn receipt_from_run_records_the_run() {
                 { "name": "password=hunter2", "outcome": "failed", "place": "/repo/src/a.rs:3", "message": "left 1 right 2" },
                 { "name": "t_skip", "outcome": "skipped", "place": null, "message": null },
             ]),
+            (None, Some(json!(["t_skip"]))),
         ),
         (
             "a command that never started: the covered hash before and after, no report, an empty log",
@@ -212,13 +216,14 @@ fn receipt_from_run_records_the_run() {
             ),
             Vec::new(),
             json!([]),
+            (None, None),
         ),
         (
             "a package cover, no hash after the run, no CPU reading, a log that is not UTF-8",
             package.clone(),
             two_packages("feed"),
             CheckRun { code_after: None, ..run(proven.clone(), Vec::new(), Some((1000, None))) },
-            inputs(RunScope::Failed, &[], b"a\xffb"),
+            RunInputs { replaces: names(&["0123456789abcdef", "fedcba9876543210"]), ..inputs(RunScope::Failed, &[], b"a\xffb") },
             expected(
                 &package,
                 code(
@@ -241,14 +246,19 @@ fn receipt_from_run_records_the_run() {
             ),
             Vec::new(),
             json!([]),
+            (Some(json!(["0123456789abcdef", "fedcba9876543210"])), None),
         ),
     ];
-    for (name, check, covered, run, inputs, receipt, test_names, results) in rows {
+    for (name, check, covered, run, inputs, receipt, test_names, results, added) in rows {
         let (scope, log) = (inputs.scope, inputs.log.clone());
         let out = receipt_from_run(&check, &[], &covered, &run, inputs).expect(name);
         let id = out.sealed.receipt.id.clone();
         assert!(id.len() == 16 && id.chars().all(|c| c.is_ascii_hexdigit()), "{name}: id {id}");
         assert!(out.sealed.text.contains(&format!("\"id\": \"{id}\"")), "{name}: the text holds the id");
+        let text: Value = serde_json::from_str(&out.sealed.text).expect(name);
+        assert_eq!((text.get("replaces").cloned(), text["tests"].get("skipped_names").cloned()), added, "{name}");
+        // A receipt with neither added part keeps the id of the milestone-1 receipt; either part changes it.
+        assert_eq!(id == receipts::receipt_id(&out.sealed.receipt), added == (None, None), "{name}: id {id}");
         assert_eq!(Receipt { id: String::new(), ..out.sealed.receipt }, receipt, "{name}");
         assert_eq!(out.test_names, test_names, "{name}");
         assert_eq!((out.scope, out.log, out.results), (scope, log, results), "{name}");

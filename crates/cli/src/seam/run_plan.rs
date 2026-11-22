@@ -18,4 +18,6 @@ pub(super) struct RunPlan<'a> {
     pub sealed: bool,
     /// The hash of the test list of the check's latest whole-run receipt, when it has one.
     pub last_list: Option<String>,
+    /// The ids of the disputed receipts this run settles, which its receipt names in `replaces`; empty otherwise.
+    pub replaces: Vec<String>,
 }

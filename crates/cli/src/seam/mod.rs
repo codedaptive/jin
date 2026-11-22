@@ -5,6 +5,7 @@ mod check_report_from_check;
 mod checks_answer;
 mod declared;
 mod declared_checks;
+mod disputed_names;
 mod is_check_file;
 mod narrowing_for;
 mod narrowings_by_here;
@@ -13,6 +14,9 @@ mod problem_from_checks;
 mod problem_from_signature;
 mod proof_by_narrowing;
 mod proving;
+// It takes the run lock with run_locked's interval, so it is built where run_locked is.
+#[cfg(unix)]
+mod remove_agreeing_locked;
 mod run_inputs_for;
 #[cfg(unix)]
 mod run_locked;
@@ -24,6 +28,8 @@ mod run_outcome;
 mod run_plan;
 mod run_scratch;
 mod run_scratch_drop;
+#[cfg(unix)]
+mod say_waiting;
 mod seam_error;
 mod seam_error_from_git;
 mod shown;
@@ -37,6 +43,7 @@ mod wired_proven;
 mod wired_run;
 mod wired_show;
 mod wired_status;
+mod with_replaces;
 
 pub use proving::Proving;
 pub use run_outcome::RunOutcome;

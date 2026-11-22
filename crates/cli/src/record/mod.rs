@@ -7,6 +7,7 @@ mod receipt_from_run;
 mod report_from_run;
 mod run_count_of;
 mod run_inputs;
+mod skipped_names;
 
 pub use adhoc_check::adhoc_check;
 pub use definition_json::definition_json;
@@ -30,3 +31,5 @@ mod receipt_from_run_tests;
 mod report_from_run_tests;
 #[cfg(test)]
 mod run_count_of_tests;
+#[cfg(test)]
+mod skipped_names_tests;

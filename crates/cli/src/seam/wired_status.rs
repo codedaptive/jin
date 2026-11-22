@@ -1,12 +1,14 @@
 //! wired_status: what `tn status` answers through the checks, receipts and runners crates (spec s8).
 use super::check_base::check_base;
 use super::declared_checks::declared_checks;
+use super::disputed_names::disputed_names;
 use super::narrowing_for::narrowing_for;
 use super::problem_from_checks::problem_from_checks;
 use super::problem_from_signature::problem_from_signature;
+use super::with_replaces::with_replaces;
 use super::SeamError;
 use crate::args::StatusArgs;
-use crate::proof::{check_status, select_checks};
+use crate::proof::{check_status, select_checks, StatusReads};
 use crate::report::CheckReport;
 use std::path::Path;
 
@@ -17,8 +19,11 @@ use std::path::Path;
 /// rebuilds a missing or stale index from validation/tensile/ (item 5); a receipt in the store alone never proves
 /// (spec s7). When a selected check is marked `signed`, the keys in validation/tensile.pub at the trusted ref
 /// (`--trust`, else main) are read once, and each answer naming a signed check's standing receipt says whether it is
-/// signed by one; keys that cannot be read are a problem in that file naming its fix. Any problem in the check files
-/// is the answer; no check selected is an empty answer.
+/// signed by one; keys that cannot be read are a problem in that file naming its fix. A check whose receipts in the
+/// directory disagree on its code is disputed, naming the tests that both passed and failed as their lists and
+/// skipped names in validation/tensile/ and the store give them; an answer whose receipt settled a dispute names the
+/// receipts it replaced (once disputed). Any problem in the check files is the answer; no check selected is an empty
+/// answer.
 pub(crate) fn wired_status(folder: &Path, args: &StatusArgs) -> Result<Vec<CheckReport>, SeamError> {
     let d = declared_checks(folder)?;
     if !d.checked.problems.is_empty() {
@@ -42,6 +47,8 @@ pub(crate) fn wired_status(folder: &Path, args: &StatusArgs) -> Result<Vec<Check
             .and_then(|k| store.signature_status(&s.receipt.id, k))
             .unwrap_or(receipts::SignatureStatus::Unsigned)
     };
+    let disputed_tests = |dispute: &receipts::Dispute| disputed_names(&d.top, &store, dispute);
+    let reads = StatusReads { signature: &signature, disputed_tests: &disputed_tests };
     let now = receipts::now_ms();
     let versions = |c: &checks::Check| runners::tool_versions(c, &d.top);
     Ok(selected
@@ -50,7 +57,8 @@ pub(crate) fn wired_status(folder: &Path, args: &StatusArgs) -> Result<Vec<Check
             let covered = runners::cover::read_covered_code(c, &d.top);
             let narrowing = narrowing_for(c, &versions, args.here, args.max_age_ms, now);
             let covered = covered.as_ref().map_err(String::as_str);
-            check_status(c, &d.files, check_base(c), covered, &store.receipts(&c.id), &narrowing, &signature)
+            let report = check_status(c, &d.files, check_base(c), covered, &store.receipts(&c.id), &narrowing, &reads);
+            with_replaces(report, &store)
         })
         .collect())
 }
