@@ -3,13 +3,15 @@ use serde_json::Value;
 use super::{id_of_text, value_text_without_id, FullReceipt, NotFinite, Repeated, SealedReceipt};
 
 /// Sets the receipt's id and writes its file text as `seal_receipt` does, over the full receipt: the id is the
-/// first 16 hex of the SHA-256 of the compact text without `id`, keys sorted, numbers, reproduces and replaces included.
+/// first 16 hex of the SHA-256 of the compact text without `id`, keys sorted, numbers, reproduces, replaces and the
+/// skipped names (`tests.skipped_names`) included.
 /// Refuses a number, a claim's value or the tolerance that is not finite, naming it (the tolerance as
 /// `tolerance`); the `Receipt`'s own floats are not checked here. The caller scrubs first
 /// (`scrub_full_receipt`), then seals.
 pub fn seal_full_receipt(mut full: FullReceipt) -> Result<SealedReceipt, NotFinite> {
     check_finite(&full)?;
-    // Turning it into a `Value` cannot fail: every map has string keys and every impl is derived.
+    // Turning it into a `Value` cannot fail: every map has string keys, every part's impl is derived, and
+    // `FullReceipt`'s own impl only adds an array of strings to that derived text.
     let mut value = serde_json::to_value(&full).unwrap_or(Value::Null);
     let id = id_of_text(&value_text_without_id(&value));
     value["id"] = Value::String(id.clone());

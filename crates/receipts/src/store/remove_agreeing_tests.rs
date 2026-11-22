@@ -81,9 +81,11 @@ fn disputed_receipts_are_preserved_and_report_only_previously_passed_tests() {
         assert!(answer_for_key(&candidates, &key).is_none(), "{case}");
         let dispute = dispute_for_key(&candidates, &key).unwrap_or_else(|| panic!("{case}: no dispute"));
         assert_eq!(
-            crate::lookup::disputed_tests(&dispute, |receipt| {
-                crate::directory::read_test_list(repo.path(), &receipt.check.id, &receipt.tests.list)
-            }),
+            crate::lookup::disputed_tests(
+                &dispute,
+                |receipt| crate::directory::read_test_list(repo.path(), &receipt.check.id, &receipt.tests.list),
+                |receipt| store.full_receipt(&receipt.id).map(|full| full.skipped_tests),
+            ),
             expected_tests,
             "{case}"
         );

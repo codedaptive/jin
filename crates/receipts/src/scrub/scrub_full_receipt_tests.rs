@@ -22,11 +22,12 @@ fn full(reason: &str, numbers: Vec<Number>, repeats: Repeated) -> FullReceipt {
         numbers,
         reproduces: Some(ReproducesPart { repeats, tolerance: 0.1, agreed: true }),
         replaces: vec![],
+        skipped_tests: vec![],
     }
 }
 
 #[test]
-fn the_receipt_and_each_name_and_unit_are_scrubbed_and_values_stay() {
+fn the_receipt_each_name_and_unit_and_the_skipped_names_are_scrubbed_and_values_stay() {
     let rows = [
         (
             "numbers and a claim",
@@ -45,6 +46,18 @@ fn the_receipt_and_each_name_and_unit_are_scrubbed_and_values_stay() {
             "a repeated receipt's id",
             full("done", vec![], Repeated::Receipt("0123456789abcdef".into())),
             full("done", vec![], Repeated::Receipt("0123456789abcdef".into())),
+        ),
+        (
+            "skipped names, as scrub_test_name scrubs them",
+            FullReceipt {
+                skipped_tests: vec!["t::slow".into(), "token=ghp_16C7e42F292c6912E7710c838347Ae178B4a".into()],
+                ..full("done", vec![], Repeated::Receipt("0123456789abcdef".into()))
+            },
+            // printf '%s' 'token=ghp_16C7e42F292c6912E7710c838347Ae178B4a' | shasum -a 256
+            FullReceipt {
+                skipped_tests: vec!["t::slow".into(), "secret-d444f7a93c01db1a".into()],
+                ..full("done", vec![], Repeated::Receipt("0123456789abcdef".into()))
+            },
         ),
     ];
     for (case, input, expected) in rows {

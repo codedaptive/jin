@@ -11,6 +11,7 @@ fn full(verdict: Verdict, numbers: &[(&str, f64)]) -> FullReceipt {
             .collect(),
         reproduces: None,
         replaces: vec![],
+        skipped_tests: vec![],
     }
 }
 

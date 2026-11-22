@@ -24,6 +24,7 @@ mod refused_line;
 mod remove_agreeing;
 mod remove_if_present;
 mod remove_unnamed_lists;
+mod results;
 mod save_index;
 mod share_receipt;
 mod signature_status;
@@ -100,6 +101,9 @@ mod receipt_integration;
 #[cfg(test)]
 #[path = "receipts_tests.rs"]
 mod receipts_integration;
+#[cfg(test)]
+#[path = "results_tests.rs"]
+mod results_integration;
 #[cfg(test)]
 #[path = "refresh_tests.rs"]
 mod refresh_integration;

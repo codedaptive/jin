@@ -11,12 +11,19 @@ fn full(numbers: Vec<Number>, repeats: Repeated, tolerance: f64) -> FullReceipt 
         numbers,
         reproduces: Some(ReproducesPart { repeats, tolerance, agreed: true }),
         replaces: vec![],
+        skipped_tests: vec![],
     }
 }
 
 #[test]
 fn sealing_sets_the_id_over_the_added_parts() {
-    let plain = FullReceipt { receipt: fixture_receipt(), numbers: vec![], reproduces: None, replaces: vec![] };
+    let plain = FullReceipt {
+        receipt: fixture_receipt(),
+        numbers: vec![],
+        reproduces: None,
+        replaces: vec![],
+        skipped_tests: vec![],
+    };
     let sealed = seal_full_receipt(plain.clone()).unwrap();
     assert_eq!(sealed, seal_receipt(fixture_receipt()), "no added parts");
     assert_eq!(sealed.receipt.id, FIXTURE_ID, "no added parts");
@@ -29,8 +36,13 @@ fn sealing_sets_the_id_over_the_added_parts() {
         ),
         (
             "with replaces",
-            FullReceipt { replaces: vec!["0123456789abcdef".into(), "fedcba9876543210".into()], ..plain },
+            FullReceipt { replaces: vec!["0123456789abcdef".into(), "fedcba9876543210".into()], ..plain.clone() },
             "\n  \"replaces\": [\n    \"0123456789abcdef\",\n    \"fedcba9876543210\"\n  ],\n",
+        ),
+        (
+            "with skipped names",
+            FullReceipt { skipped_tests: vec!["t::slow".into()], ..plain },
+            "\n    \"skipped\": 2,\n    \"skipped_names\": [\n      \"t::slow\"\n    ]\n  },\n",
         ),
     ];
     for (case, full, part) in rows {

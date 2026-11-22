@@ -38,6 +38,7 @@ fn full_receipt_reads_shared_and_store_only_receipts_by_id() {
             ],
             reproduces: Some(ReproducesPart { repeats, tolerance: 0.1, agreed: true }),
             replaces: vec![],
+            skipped_tests: vec!["t::slow".into()],
         };
         let mut expected = full.clone();
         let ctx = ScrubContext { repo_root: repo.path().into(), host_name: "buildbox".into(), env_values: vec![] };

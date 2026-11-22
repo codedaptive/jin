@@ -1,7 +1,10 @@
 use std::path::Path;
 
 use super::fixture_receipt::{fixture_receipt, FIXTURE_ID};
-use super::{full_receipt_from_bytes, seal_full_receipt, seal_receipt, FullReceipt, Number, Repeated, ReproducesPart};
+use super::{
+    full_receipt_from_bytes, receipt_from_bytes, seal_full_receipt, seal_receipt, FullReceipt, Number, Repeated,
+    ReproducesPart,
+};
 
 fn number(name: &str, value: f64) -> Number {
     Number { name: name.into(), value, unit: "s".into() }
@@ -17,7 +20,13 @@ fn sealed(full: FullReceipt) -> (String, String, FullReceipt) {
 
 #[test]
 fn sealed_full_and_milestone_one_receipts_read_back() {
-    let with = |numbers, reproduces| FullReceipt { receipt: fixture_receipt(), numbers, reproduces, replaces: vec![] };
+    let with = |numbers, reproduces| FullReceipt {
+        receipt: fixture_receipt(),
+        numbers,
+        reproduces,
+        replaces: vec![],
+        skipped_tests: vec![],
+    };
     let mut fixture = fixture_receipt();
     fixture.id = FIXTURE_ID.into();
     let reproduces = ReproducesPart { repeats: Repeated::Claim(number("rss", 300.0)), tolerance: 0.1, agreed: false };
@@ -25,12 +34,13 @@ fn sealed_full_and_milestone_one_receipts_read_back() {
     let rows = [
         ("full", sealed(with(vec![number("latency", 12.5)], Some(reproduces)))),
         ("replaces", sealed(FullReceipt { replaces, ..with(vec![], None) })),
+        ("skipped names", sealed(FullReceipt { skipped_tests: vec!["t::slow".into()], ..with(vec![], None) })),
         (
             "milestone 1",
             (
                 format!("validation/tensile/unit/{FIXTURE_ID}.json"),
                 seal_receipt(fixture_receipt()).text,
-                FullReceipt { receipt: fixture, numbers: vec![], reproduces: None, replaces: vec![] },
+                FullReceipt { receipt: fixture, ..with(vec![], None) },
             ),
         ),
         // f64 equality is bit equality for these finite, non-zero values.
@@ -39,6 +49,9 @@ fn sealed_full_and_milestone_one_receipts_read_back() {
         ("1e-300", sealed(with(vec![number("x", 1e-300)], None))),
     ];
     for (case, (path, text, expected)) in rows {
+        // The milestone-1 view reads every one of them too, ignoring the parts it does not hold.
+        let receipt = expected.receipt.clone();
+        assert_eq!(receipt_from_bytes(Path::new(&path), text.as_bytes()), Ok(receipt), "{case}");
         assert_eq!(full_receipt_from_bytes(Path::new(&path), text.as_bytes()), Ok(expected), "{case}");
     }
 }
