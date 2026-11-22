@@ -8,9 +8,9 @@ pub fn help_text() -> &'static str {
 usage:
   tn run [<check or path>...] [--json] [--failed] [--fresh] [--sealed] [--live] [--level <label>]
   tn run [--json] -- <command>...
-  tn status [<check or path>...] [--json] [--level <label>]
-  tn proven <commit> [--json] [--sealed]
-  tn show <receipt-id> [--json] [--log]
+  tn status [<check or path>...] [--json] [--level <label>] [--here] [--max-age <time>]
+  tn proven <commit> [--json] [--sealed] [--here] [--max-age <time>]
+  tn show <receipt-id or check> [--json] [--log] [--tests]
   tn checks [--json]
   tn install [--no-place] [--short-name] [--target claude,codex,cursor] [--mode skill] [--location local] [-y] [--json]
   tn uninstall [--json]
@@ -30,7 +30,7 @@ this build:
   tn run answers, for declared checks and for -- <command>.
   tn status and tn checks answer.
   tn proven answers at any commit, read from the commit alone.
-  tn show answers by receipt id; --tests is not in this build.
+  tn show answers by receipt id or by check.
   tn run accepts --live, but this build passes no run output through.
   tn install and tn uninstall answer.
   tensile is the same program as tn and answers every verb, where tn is not linked.
@@ -44,7 +44,10 @@ options:
   --sealed         run in a clean checkout of exactly the code that was hashed (proven: count only sealed runs)
   --live           also pass the run's output through, for a person watching
   --level <label>  select the checks of one level
+  --here           status, proven: count only receipts made on this machine's platform with its tool versions
+  --max-age <time> status, proven: count a fresh check's receipt no older than <time>, e.g. 1h (s, m, h, d)
   --log            show: print the receipt's whole output, where its log is on this machine
+  --tests          show: list the receipt's tests, one entry per test the tool reports
   -- <command>     run one command as a check, with no check file
 
 exit codes (the first that applies):

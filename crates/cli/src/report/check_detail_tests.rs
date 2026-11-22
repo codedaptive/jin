@@ -7,6 +7,24 @@ fn counts(passed: u64, failed: u64, skipped: u64) -> Option<TestCounts> {
 }
 
 #[test]
+fn check_detail_shows_failed_run_reasons() {
+    let rows = [
+        ("ran", CheckReport { verdict: Verdict::Receipt(R::Failed), reason: Some("the build failed: error: x".into()), ran_seconds: Some(3), ..CheckReport::default() }, "the build failed: error: x  ran 3 s"),
+        ("counts", CheckReport { verdict: Verdict::Receipt(R::Failed), tests: counts(0, 1, 0), reason: Some("the build failed: error: x".into()), ran_seconds: Some(1), ..CheckReport::default() }, "1 test, 1 failed  the build failed: error: x  ran 1 s"),
+        ("newline", CheckReport { verdict: Verdict::Receipt(R::Failed), reason: Some("the build failed: a\nb".into()), ran_seconds: Some(3), ..CheckReport::default() }, "the build failed: a; b  ran 3 s"),
+        ("answered", CheckReport { verdict: Verdict::Receipt(R::Failed), reason: Some("the build failed: error: x".into()), receipt: Some("8b21d04c7e11a3f2".into()), answered: true, ..CheckReport::default() }, "the build failed: error: x  receipt 8b21d04c7e11a3f2; nothing it covers has changed; not run again"),
+    ];
+    let mut failures = Vec::new();
+    for (name, check, expected) in rows {
+        let got = check_detail(&check, "run");
+        if got != expected {
+            failures.push(format!("{name}: got {got:?}, expected {expected:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
 fn run_answered_from_a_receipt() {
     let c = CheckReport {
         verdict: Verdict::Receipt(R::Proven),
@@ -138,4 +156,36 @@ fn checks_verb_gives_the_reason_only() {
         ..CheckReport::default()
     };
     assert_eq!(check_detail(&c, "checks"), "cargo is installed");
+}
+
+#[test]
+fn on_this_code_names_made_here_and_the_age_last() {
+    let base = CheckReport {
+        verdict: Verdict::Receipt(R::Proven),
+        receipt: Some("3fa9c2e1b07d55a0".to_string()),
+        ..CheckReport::default()
+    };
+    let full = CheckReport {
+        level: Some("unit".to_string()),
+        platform: Some("macos-arm64".to_string()),
+        covers: vec!["store/".to_string()],
+        here: true,
+        age_seconds: Some(7200),
+        ..base.clone()
+    };
+    let rows = [
+        ("here", CheckReport { here: true, ..base.clone() }, "on this code  receipt 3fa9c2e1b07d55a0  (made here)"),
+        ("age", CheckReport { age_seconds: Some(90), ..base.clone() }, "on this code  receipt 3fa9c2e1b07d55a0  (1 min old)"),
+        ("here and age", CheckReport { here: true, age_seconds: Some(0), ..base.clone() }, "on this code  receipt 3fa9c2e1b07d55a0  (made here; 0 s old)"),
+        ("all", full, "on this code  receipt 3fa9c2e1b07d55a0  (unit; macos-arm64; covers store/; made here; 2 h old)"),
+        ("neither", base, "on this code  receipt 3fa9c2e1b07d55a0"),
+    ];
+    let mut failures = Vec::new();
+    for (name, check, expected) in rows {
+        let got = check_detail(&check, "status");
+        if got != expected {
+            failures.push(format!("{name}: got {got:?}, expected {expected:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

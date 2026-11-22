@@ -24,6 +24,8 @@ pub fn check_json(c: &CheckReport) -> JsonValue {
         member("platform", optional_text(&c.platform)),
         member("covers", JsonValue::Arr(c.covers.iter().map(|p| text(p)).collect())),
         member("local", JsonValue::Bool(c.local)),
+        member("age_seconds", c.age_seconds.map_or(JsonValue::Null, json_count)),
+        member("here", JsonValue::Bool(c.here)),
     ])
 }
 

@@ -92,7 +92,12 @@ fn level_without_a_value_is_refused() {
 
 #[test]
 fn status_takes_json_level_and_selectors() {
-    let expected = StatusArgs { selectors: strings(&["unit", "docs"]), json: true, level: Some("fast".to_string()) };
+    let expected = StatusArgs {
+        selectors: strings(&["unit", "docs"]),
+        json: true,
+        level: Some("fast".to_string()),
+        ..StatusArgs::default()
+    };
     assert_eq!(parse(&["status", "unit", "--json", "--level", "fast", "docs"]), Ok(Command::Status(expected)));
     let equals = StatusArgs { level: Some("fast".to_string()), ..StatusArgs::default() };
     assert_eq!(parse(&["status", "--level=fast"]), Ok(Command::Status(equals)));
@@ -105,7 +110,7 @@ fn status_refuses_run_only_flags() {
 
 #[test]
 fn proven_takes_one_commit_and_its_flags() {
-    let expected = ProvenArgs { commit: "abc123".to_string(), json: true, sealed: true };
+    let expected = ProvenArgs { commit: "abc123".to_string(), json: true, sealed: true, ..ProvenArgs::default() };
     assert_eq!(parse(&["proven", "--json", "abc123", "--sealed"]), Ok(Command::Proven(expected)));
 }
 
@@ -122,7 +127,7 @@ fn proven_with_two_commits_is_refused() {
 
 #[test]
 fn show_routes_to_show_with_its_receipt_id() {
-    let expected = ShowArgs { receipt: "8b21d04c7e11a3f2".to_string(), log: false, json: false };
+    let expected = ShowArgs { target: "8b21d04c7e11a3f2".to_string(), log: false, json: false, tests: false };
     assert_eq!(parse(&["show", "8b21d04c7e11a3f2"]), Ok(Command::Show(expected)));
 }
 
@@ -140,9 +145,11 @@ fn checks_with_an_extra_word_is_refused() {
 
 #[test]
 fn options_not_in_this_build_are_refused_by_name_on_every_verb() {
-    let options = ["--reach", "--only", "--here", "--reach-ok", "--max-age", "--signed", "--trust"];
+    let every_verb = ["--reach", "--only", "--reach-ok", "--signed", "--trust"];
+    let run_and_checks = ["--here", "--max-age"];
     for verb in ["run", "status", "proven", "checks"] {
-        for option in options {
+        let only_here = if matches!(verb, "run" | "checks") { &run_and_checks[..] } else { &[] };
+        for &option in every_verb.iter().chain(only_here) {
             let what = format!("{option} is not in this build of tn");
             let fix = format!("run without {option}");
             assert_eq!(parse(&[verb, option]), usage(&what, &fix), "{verb} {option}");

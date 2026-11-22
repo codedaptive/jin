@@ -9,7 +9,8 @@ fn every_none_is_null_and_keys_keep_the_declared_order() {
         concat!(
             r#"{"id":"","kind":"","level":null,"verdict":"unproven","tests":null,"receipt":null,"#,
             r#""receipt_file":null,"answered":false,"ran_seconds":null,"failures":[],"gone":[],"reason":null,"#,
-            r#""missing_tool":null,"changed":[],"receipt_verdict":null,"platform":null,"covers":[],"local":false}"#
+            r#""missing_tool":null,"changed":[],"receipt_verdict":null,"platform":null,"covers":[],"local":false,"#,
+            r#""age_seconds":null,"here":false}"#
         )
     );
 }
@@ -39,6 +40,8 @@ fn every_field_present() {
         platform: Some("macos-arm64".to_string()),
         covers: vec!["store/".to_string(), "Cargo.lock".to_string()],
         local: true,
+        age_seconds: Some(3600),
+        here: true,
     };
     assert_eq!(
         json_text(&check_json(&c)),
@@ -49,7 +52,8 @@ fn every_field_present() {
             r#""ran_seconds":41,"failures":[{"name":"t","place":"a.py:5","message":"assert 3 == 4"}],"#,
             r#""gone":["t_beta","t_gamma"],"#,
             r#""reason":"why","missing_tool":"docker","changed":["a.py","b.py"],"receipt_verdict":"no tests","#,
-            r#""platform":"macos-arm64","covers":["store/","Cargo.lock"],"local":true}"#
+            r#""platform":"macos-arm64","covers":["store/","Cargo.lock"],"local":true,"#,
+            r#""age_seconds":3600,"here":true}"#
         )
     );
 }

@@ -1,22 +1,27 @@
 //! wired_proven: what `tn proven` answers through the receipts crate's proof at a commit (spec s12).
+use super::narrowings_by_here::narrowings_by_here;
 use super::problem_from_checks::problem_from_checks;
+use super::proof_by_narrowing::proof_by_narrowing;
 use super::seam_error_from_git::seam_error_from_git;
 use super::SeamError;
 use crate::args::ProvenArgs;
 use crate::proof::{pinning_for, problem_from_refused, proof_report};
 use crate::report::{CheckReport, Problem};
-use receipts::{PackageProblem, ProofError};
+use checks::Check;
+use receipts::{NarrowedProof, Narrowing, PackageProblem, ProofError};
+use std::cell::RefCell;
 use std::path::Path;
 
 /// Every check's proof at `args.commit`, from that commit alone: its check files, its covered code and its own
-/// receipts under validation/tensile/, read from git. No store is opened, nothing is checked out and nothing in the
-/// working folder is read, so any commit answers, and every clone gives the same answer. With `args.sealed`, only
-/// sealed receipts count. The commit's check-file problems, a package cover that cannot be resolved (as a check-file
-/// problem naming its fix) and the files under validation/tensile/ that are not receipts are answered as problems; a
-/// commit with no tensile.toml has nothing to prove.
+/// receipts under validation/tensile/, read from git, under `args`' `--sealed`, `--here` and `--max-age`. No store
+/// is opened and nothing is checked out, so any commit answers, and without `--here` every clone gives the same
+/// answer. The working folder is read only to find the repository, and under `--here` for this machine's tools'
+/// versions, asked there for each of the commit's checks, and then the answer depends on who asks. The commit's check-file problems, a package
+/// cover that cannot be resolved (as a check-file problem naming its fix) and the files under validation/tensile/
+/// that are not receipts are answered as problems; a commit with no tensile.toml has nothing to prove.
 pub(crate) fn wired_proven(folder: &Path, args: &ProvenArgs) -> Result<Vec<CheckReport>, SeamError> {
     let top = procio::toplevel(folder).map_err(|e| seam_error_from_git(&e))?;
-    let proof = receipts::proof_at_commit(&top, &args.commit, &pinning_for).map_err(|e| match e {
+    let (NarrowedProof { proof, standings }, narrowings) = narrowed_proof(&top, args).map_err(|e| match e {
         ProofError::NoSuchCommit(rev) => SeamError::CommitUnresolved(rev),
         ProofError::Package(problem) => SeamError::Problems(vec![problem_from_package(&problem)]),
         other => SeamError::Broke(other.to_string()),
@@ -30,7 +35,40 @@ pub(crate) fn wired_proven(folder: &Path, args: &ProvenArgs) -> Result<Vec<Check
     if !proof.has_check_file {
         return Err(SeamError::NoCheckFileAt(proof.commit));
     }
-    Ok(proof.checks.iter().map(|check| proof_report(check, args.sealed)).collect())
+    Ok(proof
+        .checks
+        .iter()
+        .zip(&standings)
+        .zip(&narrowings)
+        .map(|((check, standing), narrowing)| proof_report(check, standing, narrowing, args.sealed))
+        .collect())
+}
+
+/// The proof at `args.commit` and the narrowing each of its checks was asked under (`narrowings[i]` for
+/// `proof.checks[i]`), with one time asked. Without `--here` one read answers every check. Under `--here` the
+/// commit's checks are known only once it is read, so a first read records each check the pinning is asked for; the
+/// checks are then grouped by their own tools' versions on this machine (`narrowings_by_here`), the proof is read
+/// once per group, and each check takes its standing from the read made under its own narrowing (`proof_by_narrowing`).
+fn narrowed_proof(top: &Path, args: &ProvenArgs) -> Result<(NarrowedProof, Vec<Narrowing>), ProofError> {
+    let plain = Narrowing { here: None, max_age_ms: args.max_age_ms, now_ms: receipts::now_ms() };
+    let seen: RefCell<Vec<Check>> = RefCell::new(Vec::new());
+    let recording = |c: &Check| {
+        seen.borrow_mut().push(c.clone());
+        pinning_for(c)
+    };
+    let base = receipts::proof_at_commit_with(top, &args.commit, &recording, &plain)?;
+    if !args.here {
+        return Ok(proof_by_narrowing(base, &plain, Vec::new()));
+    }
+    let versions = |c: &Check| runners::tool_versions(c, top);
+    let reads = narrowings_by_here(&seen.into_inner(), &versions, plain.max_age_ms, plain.now_ms)
+        .into_iter()
+        .map(|(narrowing, ids)| {
+            let read = receipts::proof_at_commit_with(top, &args.commit, &pinning_for, &narrowing)?;
+            Ok((narrowing, ids, read))
+        })
+        .collect::<Result<Vec<_>, ProofError>>()?;
+    Ok(proof_by_narrowing(base, &plain, reads))
 }
 
 /// A package cover that cannot be resolved, as a problem where the check that names the package is declared: its

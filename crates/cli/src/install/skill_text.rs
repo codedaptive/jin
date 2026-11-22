@@ -26,7 +26,8 @@ that could change the answer has changed, and it never edits code.
 - `tensile status [<check or path>...] [--json] [--level <label>]`: what is proven on the code as it stands, and what
   changed for the rest; starts nothing.
 - `tensile proven <commit> [--json] [--sealed]`: whether a commit is proven, check by check; starts nothing.
-- `tensile show <receipt-id> [--json] [--log]`: one receipt: verdict, code, command, tools, each failing test.
+- `tensile show <receipt-id or check> [--json] [--log] [--tests]`: one receipt: verdict, code, command, tools, each
+  failing test.
 - `tensile checks [--json]`: read and check every `tensile.toml`: each check and what it covers.
 - `tensile help`: the commands, options and exit codes of this build.
 

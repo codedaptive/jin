@@ -48,9 +48,10 @@ const RUNNERS: &[Runner] = &[
         ("go.mod", "module demo\n\ngo 1.21\n"),
         ("sum.go", "package demo\n\nfunc Sum(a, b int) int { return a + b }\n"),
         ("sum_test.go", "package demo\n\nimport \"testing\"\n\nfunc TestSum(t *testing.T) {\n\tif Sum(2, 2) != WANT {\n\t\tt.Fatal(\"Sum(2, 2)\")\n\t}\n}\n"),
-        // GOTOOLCHAIN=local and GOPROXY=off: go never fetches a toolchain or a module; the caches live under the
-        // world's home.
-        ("tensile.toml", "[[check]]\nid = \"unit\"\nrun = \"go test ./...\"\nenv = { GOTOOLCHAIN = \"local\", GOPROXY = \"off\", GOFLAGS = \"-mod=mod\", GOCACHE = \"WORLD_HOME/go-cache\", GOPATH = \"WORLD_HOME/go\" }\n"),
+        // GOTOOLCHAIN=local and GOPROXY=off: go never fetches a toolchain or a module. The build cache, GOPATH (and
+        // the module cache in it) and HOME, under which go keeps its telemetry and env file, are all folders under
+        // the world's home, so those caches, its telemetry and its env file stay inside the throwaway world.
+        ("tensile.toml", "[[check]]\nid = \"unit\"\nrun = \"go test ./...\"\nenv = { GOTOOLCHAIN = \"local\", GOPROXY = \"off\", GOFLAGS = \"-mod=mod\", GOCACHE = \"WORLD_HOME/go-cache\", GOPATH = \"WORLD_HOME/go\", HOME = \"WORLD_HOME/go-home\" }\n"),
     ] },
     Runner { name: "vitest", tools: &["vitest", "node"], test: "sum_adds", files: &[
         LIB,

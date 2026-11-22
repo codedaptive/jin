@@ -1,32 +1,35 @@
 //! proof_report: one check's report as the proof at a commit answers it.
-use receipts::CheckProof;
+use receipts::{CheckProof, Narrowing, Standing};
 
-use super::receipt_report;
+use super::{receipt_report, standing_report};
 use crate::report::{CheckReport, Verdict};
 
-/// The report of `proof`: the governing receipt's facts over a base of the check's id and the receipt's kind and
-/// level. With `sealed`, a receipt that is not of a sealed run does not count: the check is unproven, saying how
-/// to make one that does. With no receipt the check is unproven and only its id is known, since the proof carries
-/// no declaration.
-pub fn proof_report(proof: &CheckProof, sealed: bool) -> CheckReport {
-    let Some(receipt) = &proof.receipt else {
-        return CheckReport { id: proof.check.clone(), ..CheckReport::default() };
-    };
+/// The report of `proof`, where the check stands at the commit under the caller's `narrowing`, over a base of the
+/// check's id and the standing receipt's kind and level. With `sealed`, a counted receipt that is not of a sealed run
+/// does not count: the check is unproven, saying how to make one that does. Else the standing decides it
+/// (`standing_report`); where it does not, a counted receipt that does not answer (broken, hung) shows as itself, and
+/// with none the check is unproven and only its id, kind and level are known, since the proof carries no declaration.
+pub fn proof_report(proof: &CheckProof, standing: &Standing, narrowing: &Narrowing, sealed: bool) -> CheckReport {
+    let shown = standing.receipt.as_ref().map(|stood| &stood.receipt);
     let base = CheckReport {
         id: proof.check.clone(),
-        kind: receipt.check.kind.clone(),
-        level: receipt.check.level.clone(),
+        kind: shown.map(|receipt| receipt.check.kind.clone()).unwrap_or_default(),
+        level: shown.and_then(|receipt| receipt.check.level.clone()),
+        here: narrowing.here.is_some(),
         ..CheckReport::default()
     };
-    if sealed && !receipt.code.sealed {
+    if let Some(receipt) = proof.receipt.as_ref().filter(|receipt| sealed && !receipt.code.sealed) {
         return CheckReport {
             verdict: Verdict::Unproven,
-            reason: Some(format!(
-                "receipt {} is not of a sealed run: tn run --sealed {}",
-                receipt.id, proof.check
-            )),
+            reason: Some(format!("receipt {} is not of a sealed run: tn run --sealed {}", receipt.id, proof.check)),
             ..base
         };
     }
-    receipt_report(base, receipt)
+    if let Some(report) = standing_report(base.clone(), standing, narrowing) {
+        return report;
+    }
+    match &proof.receipt {
+        Some(receipt) => receipt_report(base, receipt),
+        None => CheckReport { verdict: Verdict::Unproven, ..base },
+    }
 }

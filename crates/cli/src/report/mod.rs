@@ -1,4 +1,5 @@
 //! report: the facts of one answer, and their plain and JSON forms.
+mod age_text;
 mod check_detail;
 mod check_json;
 mod check_lines;
@@ -15,6 +16,7 @@ mod test_counts;
 mod verdict;
 mod verdict_word;
 
+pub use age_text::age_text;
 pub use check_json::check_json;
 pub use check_lines::check_lines;
 pub use check_report::CheckReport;
@@ -29,6 +31,8 @@ pub use test_counts::TestCounts;
 pub use verdict::Verdict;
 pub use verdict_word::verdict_word;
 
+#[cfg(test)]
+mod age_text_tests;
 #[cfg(test)]
 mod check_detail_tests;
 #[cfg(test)]

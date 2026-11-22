@@ -6,4 +6,8 @@ pub struct ProvenArgs {
     pub json: bool,
     /// Count only sealed runs.
     pub sealed: bool,
+    /// `--here`: count only receipts made on this machine's platform with its tool versions.
+    pub here: bool,
+    /// `--max-age <time>`, in milliseconds: a fresh check's receipt counts when no older than this.
+    pub max_age_ms: Option<u64>,
 }
