@@ -27,6 +27,8 @@ pub(crate) struct Runner {
     pub(crate) read_run: Option<ReadRun>,
     /// Whether the run is read from the check's `results` file (moved aside before the run) rather than its output.
     pub(crate) results_file: bool,
-    /// s10 duty 6: the command for a named set of tests (`--failed`, `--reach`, `--only`); `None` runs `run` whole.
+    /// s10 duty 6: the command for a named set of tests (`--failed`, `--reach`, `--only`); `None` runs `run` whole,
+    /// as does the command's own None, which covers a run that does not start the runner's tool (`make test`,
+    /// `env make go test`).
     pub(crate) named_command: Option<NamedCommand>,
 }

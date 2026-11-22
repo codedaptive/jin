@@ -13,8 +13,8 @@ const VALUED: &[&str] = &[
 
 /// The check's `run` words narrowed to the named tests (spec s20 item 11, `--failed`; also `--reach`, `--only`), or
 /// None when no test is named, the run does not start pytest, or a word cannot be told apart as an option's value or
-/// a path; None runs the check whole. The run starts pytest when its program is pytest or a Python launcher
-/// (`is_python_launcher`) runs a later pytest word (`tool_at`). Under any other program a `pytest` word is a make
+/// a path; None runs the check whole. The run starts pytest when its program is pytest or the word a Python launcher
+/// (`is_python_launcher`) starts is pytest (`tool_at`). Under any other program a `pytest` word is a make
 /// target, a tox environment or a just recipe (`make pytest`, `tox -e pytest`), and node ids added to it would be
 /// more targets, so that run is run whole. The names are pytest node ids (`tests/test_a.py::test_x[2-3]`); pytest
 /// given node ids and no other path runs exactly those, so `--failed` runs exactly the failing rows. The words up to

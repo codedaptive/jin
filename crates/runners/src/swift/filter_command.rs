@@ -1,6 +1,7 @@
 use crate::run::tool_at;
 
-/// Programs that start another program named later in the run: `xcrun swift test`, `env X=1 swift test`.
+/// Programs that start the program a later word names, each read by `launched_at`: `xcrun swift test`,
+/// `env X=1 swift test`.
 const LAUNCHERS: &[&str] = &["env", "xcrun"];
 
 /// The characters a `--filter` pattern, a regular expression, gives a meaning of their own.
@@ -9,8 +10,8 @@ const SPECIAL: &[char] = &['\\', '.', '+', '*', '?', '(', ')', '[', ']', '{', '}
 /// The check's `run` words narrowed to the named tests (spec s20 item 11, `--failed`), or None when no test is
 /// named, the run does not start swift, or a name is a display name only (`"Adds wrongly"`, quotes kept); None runs
 /// the check whole. `--filter` does not match display names, so that set cannot be narrowed. The run starts swift
-/// when its program is swift by base name (a toolchain's `.../usr/bin/swift`) or one of `LAUNCHERS` runs a later
-/// swift word (`tool_at`); under any other program (`make test`) `--filter` would be that program's argument. Each
+/// when its program is swift by base name (a toolchain's `.../usr/bin/swift`) or the word one of `LAUNCHERS` starts
+/// is swift (`tool_at`); under any other program (`make test`) `--filter` would be that program's argument. Each
 /// distinct test, in the order first named, adds `--filter` and its name with the regular expression's special
 /// characters escaped. An argument row `<fn> [<args>]` filters by `<fn>`, since `swift test` cannot pick one
 /// argument, so it reruns the function's every row. The patterns are not anchored: Swift Testing's `--filter`

@@ -63,6 +63,7 @@ fn narrows_run_to_the_named_node_ids() {
             vec!["tests/t.py::test_x[a b]".into()],
             Some(vec!["pytest".into(), "tests/t.py::test_x[a b]".into()]),
         ),
+        ("python starts a script, not pytest", words("python script.py pytest"), one.clone(), None),
     ];
     for (case, run, names, expected) in rows {
         assert_eq!(failed_command(&run, &names), expected, "{case}");

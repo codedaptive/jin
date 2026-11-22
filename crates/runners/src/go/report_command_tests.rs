@@ -6,7 +6,7 @@ fn words(text: &[&str]) -> Vec<String> {
 
 #[test]
 fn report_command_adds_v_after_go_test_unless_per_test_lines_are_asked_for() {
-    let rows: [(&[&str], &[&str]); 13] = [
+    let rows: [(&[&str], &[&str]); 14] = [
         (&["make", "test"], &["make", "test"]),
         (&["make", "test", "./..."], &["make", "test", "./..."]),
         (&["/usr/local/go/bin/go", "test", "./..."], &["/usr/local/go/bin/go", "test", "-v", "./..."]),
@@ -23,6 +23,7 @@ fn report_command_adds_v_after_go_test_unless_per_test_lines_are_asked_for() {
             &["env", "CGO_ENABLED=0", "go", "test", "./..."],
             &["env", "CGO_ENABLED=0", "go", "test", "-v", "./..."],
         ),
+        (&["env", "make", "go", "test", "./..."], &["env", "make", "go", "test", "./..."]),
     ];
     for (run, expected) in rows {
         assert_eq!(report_command(&words(run)), words(expected), "{run:?}");

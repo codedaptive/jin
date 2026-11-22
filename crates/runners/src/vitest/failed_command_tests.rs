@@ -17,7 +17,7 @@ type Row<'a> = (&'a str, &'a str, &'a [&'a str], Option<&'a [&'a str]>);
 
 #[test]
 fn narrows_the_run_to_the_named_tests() {
-    let rows: [Row; 13] = [
+    let rows: [Row; 14] = [
         ("no name", "npx vitest run", &[], None),
         ("no vitest name", "npx vitest run", &["adds"], None),
         ("-t already set", "npx vitest run -t sum", &["src/a.test.ts > a > b"], None),
@@ -67,6 +67,7 @@ fn narrows_the_run_to_the_named_tests() {
             &[r"src/re.test.ts > re > a\b^c$d.e*f+g?h(i)j[k]l{m}n|o"],
             Some(&["vitest", "run", "src/re.test.ts", "-t", r"(?:^| )(?:re a\\b\^c\$d\.e\*f\+g\?h\(i\)j\[k\]l\{m\}n\|o)$"]),
         ),
+        ("env starts make, not vitest", "env make vitest run", &["src/a.test.ts > sum > adds"], None),
     ];
     for (case, run, names, expected) in rows {
         assert_eq!(failed_command(&words(run), &strings(names)), expected.map(strings), "{case}");

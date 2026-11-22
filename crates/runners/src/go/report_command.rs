@@ -6,11 +6,12 @@ const REPORT_FLAGS: &[&str] = &["v", "test.v", "json"];
 
 /// The check's `run` words with `-v` right after the first word that is exactly `test` after the go word, so a plainly
 /// written `go test` names every test it ran, not only the failed ones. The go word is the program (the first word)
-/// when its base name is `go` (`go`, `/usr/local/go/bin/go`), or a later go word when the program is `env`
-/// (`env GOFLAGS=x go test ./...`); the rule is `tool_at`'s with `is_go_launcher`. Any other program is left as
-/// written: `make test` given `-v` would be `make test -v`, and make reads `-v` as `--version`, prints it and runs no
-/// test. Unchanged too when no word after the go word is `test`, or when a word before `-args` already asks for
-/// per-test lines: `-v`, `-test.v` or `-json`, alone or with `=<value>`, after one dash or two (go accepts both).
+/// when its base name is `go` (`go`, `/usr/local/go/bin/go`), or the word `env` starts when that is go
+/// (`env GOFLAGS=x go test ./...`, not `env make go test`); the rule is `tool_at`'s with `is_go_launcher`. Any other
+/// program is left as written: `make test` given `-v` would be `make test -v`, and make reads `-v` as `--version`,
+/// prints it and runs no test. Unchanged too when no word after the go word is `test`, or when a word before `-args`
+/// already asks for per-test lines: `-v`, `-test.v` or `-json`, alone or with `=<value>`, after one dash or two (go
+/// accepts both).
 /// Words after `-args` go to the test binary, so they are not looked at.
 pub(crate) fn report_command(run: &[String]) -> Vec<String> {
     let args_at = run.iter().position(|word| word == "-args").unwrap_or(run.len());

@@ -9,7 +9,7 @@ const REGEX_SPECIAL: &[char] = &['\\', '^', '$', '.', '*', '+', '?', '(', ')', '
 /// The check's `run` words narrowed to the named tests (spec s20 item 11, `--failed`), or None when they cannot be, and
 /// None runs the check whole: no name is given, no name is a vitest name `<file> > ... > <test>`, the run does not
 /// start vitest, or `run` already sets a pattern (`-t`, `--testNamePattern`, either with `=`). The run starts vitest
-/// when its program is vitest or a JavaScript launcher (`is_js_launcher`) runs a later vitest word (`tool_at`). Under
+/// when its program is vitest or the word a JavaScript launcher (`is_js_launcher`) starts is vitest (`tool_at`). Under
 /// any other program (`make test`, `make vitest`) or through a package script (`npm test`) the added words would not
 /// reach vitest: make reads `-t` as touch, exits 0 and runs no test. Each named file, in first-seen order, is added as
 /// a positional filter, then `-t` and one pattern matching any of the names: `(?:^| )(?:<a>|<b>)$`, each alternative

@@ -7,7 +7,7 @@ const RUN_FLAGS: &[&str] = &["-run", "--run", "-test.run"];
 
 /// The check's `run` words narrowed to the tests `names` names, or None when they cannot be, and the check is rerun
 /// whole: `run_pattern` has no pattern for them, the run does not start go, or no word after the go word is exactly
-/// `test`. The run starts go when its program is go or `env` runs a later go word (`tool_at`, `is_go_launcher`).
+/// `test`. The run starts go when its program is go or the word `env` starts is go (`tool_at`, `is_go_launcher`).
 /// Under any other program a `test` word is a make target or a just recipe (`make test`), and make would read
 /// `-run=...` as flags (`-n` a dry run, which runs no test). Before a `-args` word, any `-run`, `--run` or
 /// `-test.run` word with the value word after it, and any `-run=...`, `--run=...` or `-test.run=...` word, is

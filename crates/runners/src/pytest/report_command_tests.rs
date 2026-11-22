@@ -26,6 +26,7 @@ fn adds_v_after_pytest_unless_verbosity_is_set() {
         ("uv run with an option", "uv run --frozen pytest", "uv run --frozen pytest -v"),
         ("uv run after --", "uv run -- pytest", "uv run -- pytest -v"),
         ("env with a variable", "env X=1 pytest", "env X=1 pytest -v"),
+        ("python starts a script, not pytest", "python script.py pytest", "python script.py pytest"),
     ];
     for (case, run, expected) in rows {
         assert_eq!(report_command(&words(run)), words(expected), "{case}");

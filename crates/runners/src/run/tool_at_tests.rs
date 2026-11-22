@@ -9,18 +9,25 @@ fn launches(name: &str) -> bool {
     name == "uv" || name.starts_with("python")
 }
 
+type Row = (&'static str, Vec<String>, &'static str, fn(&str) -> bool, Option<usize>);
+
 #[test]
 fn finds_the_tool_only_where_the_run_starts_it() {
-    let rows: Vec<(&str, Vec<String>, Option<usize>)> = vec![
-        ("program is the tool", words("pytest -q"), Some(0)),
-        ("path to the tool", words(".venv/bin/pytest tests"), Some(0)),
-        ("launcher then tool", words("python3 -m pytest"), Some(2)),
-        ("launcher with options before tool", words("uv run --frozen .venv/bin/pytest -x"), Some(3)),
-        ("launcher with no tool word", words("uv run tests"), None),
-        ("other program with a tool word", words("make pytest"), None),
-        ("empty run", vec![], None),
+    let rows: Vec<Row> = vec![
+        ("program is the tool", words("pytest -q"), "pytest", launches, Some(0)),
+        ("path to the tool", words(".venv/bin/pytest tests"), "pytest", launches, Some(0)),
+        ("launcher then tool", words("python3 -m pytest"), "pytest", launches, Some(2)),
+        ("launcher with options before tool", words("uv run --frozen .venv/bin/pytest -x"), "pytest", launches, Some(3)),
+        ("launcher with no tool word", words("uv run tests"), "pytest", launches, None),
+        ("other program with a tool word", words("make pytest"), "pytest", launches, None),
+        ("empty run", vec![], "pytest", launches, None),
+        ("env starts make, not go", words("env make go test"), "go", |name| name == "env", None),
+        ("python starts a script, not pytest", words("python script.py pytest"), "pytest", launches, None),
+        ("launcher starts a launcher", words("env uv run pytest"), "pytest", |name| name == "env" || name == "uv", Some(3)),
+        ("launcher form not read for certain", words("python -c pytest"), "pytest", launches, None),
+        ("launcher with no reader", words("hatch run pytest"), "pytest", |name| name == "hatch", None),
     ];
-    for (case, run, expected) in rows {
-        assert_eq!(tool_at(&run, "pytest", launches), expected, "{case}");
+    for (case, run, tool, launcher, expected) in rows {
+        assert_eq!(tool_at(&run, tool, launcher), expected, "{case}");
     }
 }
