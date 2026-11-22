@@ -22,6 +22,7 @@ mod refresh;
 mod refused;
 mod refused_line;
 mod remove_agreeing;
+mod remove_agreeing_locked;
 mod remove_if_present;
 mod remove_unnamed_lists;
 mod results;
@@ -116,6 +117,9 @@ mod refused_integration;
 #[cfg(test)]
 #[path = "remove_agreeing_tests.rs"]
 mod remove_agreeing_integration;
+#[cfg(test)]
+#[path = "remove_agreeing_locked_tests.rs"]
+mod remove_agreeing_locked_integration;
 #[cfg(test)]
 #[path = "remove_if_present_tests.rs"]
 mod remove_if_present_integration;

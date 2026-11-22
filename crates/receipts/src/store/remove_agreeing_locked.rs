@@ -1,0 +1,34 @@
+use std::io;
+use std::time::Duration;
+
+use crate::key::ReceiptKey;
+use crate::lock::acquire_lock;
+use crate::lookup::agreeing_older;
+
+use super::Store;
+
+impl Store {
+    /// Removes `check_id`'s receipts that a newer agreeing one makes redundant for `key` (`remove_agreeing`)
+    /// under the folder's run lock, and returns their ids. It first asks, without the lock, whether
+    /// `agreeing_older` finds anything to remove; that early answer reads the store's index as loaded (or last
+    /// refreshed). When nothing would be removed it returns no ids at once: it takes no lock, waits behind no
+    /// running check and writes nothing. Otherwise it takes the lock, reads the index again when another caller
+    /// held the lock first, and calls `remove_agreeing`, which checks again under the lock. The lock is let go on
+    /// return. The caller passes its wait-report `interval` and `on_wait` callback, as for `acquire_lock`.
+    pub fn remove_agreeing_locked(
+        &mut self,
+        check_id: &str,
+        key: &ReceiptKey,
+        interval: Duration,
+        on_wait: &mut dyn FnMut(Duration),
+    ) -> io::Result<Vec<String>> {
+        if agreeing_older(&self.receipts(check_id), key).is_empty() {
+            return Ok(Vec::new());
+        }
+        let held = acquire_lock(&self.lock_path(), interval, on_wait)?;
+        if held.waited {
+            self.refresh()?;
+        }
+        self.remove_agreeing(check_id, key)
+    }
+}

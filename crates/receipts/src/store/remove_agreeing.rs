@@ -14,7 +14,8 @@ impl Store {
     /// `publish` does. Returns the ids removed. Receipts that disagree are kept. When none is redundant it returns
     /// at once and touches nothing: lists are files `directory_fingerprint` hashes, so removing one would leave
     /// the saved index stale, and a list this call did not orphan is left to `publish`'s `share_receipt`, which
-    /// clears unnamed lists too. The caller holds the folder's lock, as for `publish`.
+    /// clears unnamed lists too. The caller holds the folder's lock, as for `publish`: `remove_agreeing_locked`
+    /// takes that lock before calling it, and skips both lock and call when nothing would be removed.
     pub fn remove_agreeing(&mut self, check_id: &str, key: &ReceiptKey) -> io::Result<Vec<String>> {
         let candidates = self.receipts(check_id);
         let folder = check_dir(&self.root, check_id);
