@@ -22,10 +22,11 @@ fn trusted_case(signed_check: bool, signature: &str, trust: Option<&str>, no_mai
         git(repo, &["checkout", "-b", "judged"]);
         write(repo, "validation/tensile.pub", &format!("{}\n{}\n", main_signer.key_file_text(), branch_signer.key_file_text()));
     }
-    let read = checks::read_checks(&[checks::CheckFile { path: "tensile.toml".into(), text }], &|_| true);
+    let files = [checks::CheckFile { path: "tensile.toml".into(), text }];
+    let read = checks::read_checks(&files, &|_| true);
     assert!(read.problems.is_empty(), "{:?}", read.problems);
     let covered = [CoverEntry { path: "src/main.txt".into(), content: EntryContent::File { executable: false, bytes: b"app\n".to_vec() } }];
-    let key = check_key(&covered, &read.checks[0]).unwrap();
+    let key = check_key(&covered, &read.checks[0], &files).unwrap();
     let mut receipt = fixture_receipt("app", &key.code, "linux-x86_64", 1_000, Verdict::Proven);
     receipt.check.definition_hash = key.definition;
     let sealed = seal_receipt(receipt);

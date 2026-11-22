@@ -40,12 +40,13 @@ pub(crate) fn read_commit(
     let checks = checked
         .checks
         .iter()
-        .map(|check| check_read(repo, &commit, &listed, check, &pinning(check), &receipts))
+        .map(|check| check_read(repo, &commit, &listed, check, &check_files, &pinning(check), &receipts))
         .collect::<Result<_, _>>()?;
     Ok(CommitRead { commit, has_check_file: !check_files.is_empty(), checks, problems: checked.problems, refused })
 }
 
-/// One check's key at `commit` and the commit's receipts of it. A package cover is resolved over `listed`, the
+/// One check's key at `commit`, its definition part taken with a measure's numbers from `check_files` (the commit's
+/// check files), and the commit's receipts of it. A package cover is resolved over `listed`, the
 /// commit's whole tree with its gitlinks, so the package's paths are the ones the commit holds; a package that
 /// cannot be resolved is a `ProofError::Package` carrying the check's file, line and column, and git failing to read
 /// a `Cargo.toml` is `ProofError::Entries`. Every other cover gives its paths from the check alone.
@@ -54,6 +55,7 @@ fn check_read(
     commit: &str,
     listed: &[TreeEntry],
     check: &Check,
+    check_files: &[CheckFile],
     pinning: &[String],
     receipts: &[CommitReceipt],
 ) -> Result<CheckRead, ProofError> {
@@ -65,7 +67,7 @@ fn check_read(
         _ => check_cover_paths(check, pinning),
     };
     let entries = commit_entries(repo, commit, under.as_deref())?;
-    let key = check_key(&entries, check)?;
+    let key = check_key(&entries, check, check_files)?;
     let receipts = receipts.iter().filter(|read| read.receipt.check.id == check.id).cloned().collect();
     Ok(CheckRead { check: check.clone(), key, receipts })
 }

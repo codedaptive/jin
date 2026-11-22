@@ -50,9 +50,11 @@ pub fn check(text: &str) -> Check {
     result.checks.into_iter().next().unwrap()
 }
 
-/// The key of the check over the committed tree at HEAD.
+/// The key of the check over the committed tree at HEAD, a measure's numbers read from HEAD's copy of the check's
+/// file, as a proof at HEAD reads them.
 pub fn key(repo: &Path, check: &Check) -> ReceiptKey {
-    check_key(&commit_entries(repo, "HEAD", check_cover_paths(check, &[]).as_deref()).unwrap(), check).unwrap()
+    let files = [CheckFile { path: check.file.clone(), text: git(repo, &["show", &format!("HEAD:{}", check.file)]) }];
+    check_key(&commit_entries(repo, "HEAD", check_cover_paths(check, &[]).as_deref()).unwrap(), check, &files).unwrap()
 }
 
 pub fn matching(key: &ReceiptKey, check: &Check, started: u64) -> (SealedReceipt, Vec<String>) {
