@@ -6,7 +6,7 @@ use super::{fixture_receipt, proof_at_commit};
 use crate::git::test_repo::{git, repo_with, write};
 use crate::receipt::{seal_receipt, Verdict};
 use crate::signature::test_signer::TestSigner;
-use crate::{check_definition_hash, check_key, code_hash, CoverEntry, CoverRules, EntryContent};
+use crate::{check_definition_hash_with, check_key, code_hash, CoverEntry, CoverRules, EntryContent};
 
 const ROOT_CHECK: &str = "[[check]]\nid = \"app\"\nrun = \"cargo test\"\ncovers = [\"src\"]\n";
 const PKG_CHECK: &str = "[[check]]\nid = \"lib\"\nrun = \"cargo test\"\ncovers = [\"src\"]\n";
@@ -19,10 +19,11 @@ fn signed_check_counts_only_a_receipt_signed_by_main() {
     let text = format!("{ROOT_CHECK}signed = true\n");
     repo_with(repo, &[("tensile.toml", &text), ("src/main.txt", "app\n"),
         ("validation/tensile.pub", &signer.key_file_text())]);
-    let read = checks::read_checks(&[checks::CheckFile { path: "tensile.toml".into(), text }], &|_| true);
+    let files = [checks::CheckFile { path: "tensile.toml".into(), text }];
+    let read = checks::read_checks(&files, &|_| true);
     assert!(read.problems.is_empty(), "{:?}", read.problems);
     let covered = [CoverEntry { path: "src/main.txt".into(), content: EntryContent::File { executable: false, bytes: b"app\n".to_vec() } }];
-    let key = check_key(&covered, &read.checks[0]).unwrap();
+    let key = check_key(&covered, &read.checks[0], &files).unwrap();
     let mut receipt = fixture_receipt("app", &key.code, "linux", 100, Verdict::Proven);
     receipt.check.definition_hash = key.definition;
     let sealed = seal_receipt(receipt);
@@ -65,7 +66,7 @@ fn two_check_files_one_check_proven_one_not() {
         path: "src/main.txt".into(),
         content: EntryContent::File { executable: false, bytes: b"app\n".to_vec() },
     }];
-    let key = check_key(&covered, app).unwrap();
+    let key = check_key(&covered, app, &files).unwrap();
     let mut receipt = fixture_receipt("app", &key.code, "linux", 100, Verdict::Proven);
     receipt.check.definition_hash = key.definition.clone();
     let sealed = seal_receipt(receipt);
@@ -92,10 +93,8 @@ fn results_file_inside_cover_does_not_change_proof_key() {
     let repo = dir.path();
     let check_text = "[[check]]\nid = \"app\"\nrun = \"junit-run\"\nrunner = \"junit\"\ncovers = [\"src\"]\nresults = \"src/report.xml\"\n";
     repo_with(repo, &[("tensile.toml", check_text), ("src/main.txt", "app\n"), ("src/report.xml", "<testsuite/>\n")]);
-    let read = checks::read_checks(
-        &[checks::CheckFile { path: "tensile.toml".into(), text: check_text.into() }],
-        &|path| repo.join(path).is_file(),
-    );
+    let files = [checks::CheckFile { path: "tensile.toml".into(), text: check_text.into() }];
+    let read = checks::read_checks(&files, &|path| repo.join(path).is_file());
     assert!(read.problems.is_empty(), "{:?}", read.problems);
     let covered = [CoverEntry {
         path: "src/main.txt".into(),
@@ -103,7 +102,7 @@ fn results_file_inside_cover_does_not_change_proof_key() {
     }];
     let code = code_hash(&covered, &CoverRules::default());
     let mut receipt = fixture_receipt("app", &code, "linux", 100, Verdict::Proven);
-    receipt.check.definition_hash = check_definition_hash(&read.checks[0]);
+    receipt.check.definition_hash = check_definition_hash_with(&read.checks[0], &files);
     let sealed = seal_receipt(receipt);
     write(repo, &format!("validation/tensile/app/{}.json", sealed.receipt.id), &sealed.text);
     git(repo, &["add", "--all"]);
@@ -132,12 +131,13 @@ fn package_cover_receipt_is_proven_at_its_commit() {
     ];
     let files = [covered.as_slice(), &[("README.md", "readme\n"), ("other/notes.txt", "before\n")]].concat();
     repo_with(repo, &files);
-    let read = checks::read_checks(&[checks::CheckFile { path: "app/tensile.toml".into(), text: check_text.into() }], &|_| true);
+    let check_files = [checks::CheckFile { path: "app/tensile.toml".into(), text: check_text.into() }];
+    let read = checks::read_checks(&check_files, &|_| true);
     let entries: Vec<CoverEntry> = covered.iter().map(|(path, text)| CoverEntry {
         path: (*path).into(),
         content: EntryContent::File { executable: false, bytes: text.as_bytes().to_vec() },
     }).collect();
-    let key = check_key(&entries, &read.checks[0]).unwrap();
+    let key = check_key(&entries, &read.checks[0], &check_files).unwrap();
     let mut receipt = fixture_receipt("app", &key.code, "linux", 100, Verdict::Proven);
     receipt.check.definition_hash = key.definition.clone();
     let sealed = seal_receipt(receipt);

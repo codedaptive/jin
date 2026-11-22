@@ -2,15 +2,16 @@ use checks::{read_checks, Check, CheckFile};
 
 use crate::cover::{CoverEntry, EntryContent};
 
-use super::{check_key, ReceiptKey};
+use super::{check_definition_hash, check_key, ReceiptKey};
 
 const BASE: &str = "[[check]]\nid = \"a\"\nrun = \"cargo test\"\ncovers = [\"src/\"]\nignore = [\"Cargo.lock\"]\n\
     env = { MODE = \"fast\" }\nlevel = \"unit\"\n";
 
-fn check(text: &str) -> Check {
-    let read = read_checks(&[CheckFile { path: "tensile.toml".into(), text: text.into() }], &|_| true);
-    assert_eq!(read.problems, Vec::new());
-    read.checks.into_iter().next().unwrap()
+fn check(text: &str) -> (Check, Vec<CheckFile>) {
+    let files = vec![CheckFile { path: "tensile.toml".into(), text: text.into() }];
+    let read = read_checks(&files, &|_| true);
+    assert_eq!(read.problems, Vec::new(), "{text}");
+    (read.checks.into_iter().next().unwrap(), files)
 }
 
 fn file(path: &str, bytes: &str) -> CoverEntry {
@@ -22,7 +23,8 @@ fn entries() -> Vec<CoverEntry> {
 }
 
 fn key(entries: &[CoverEntry], text: &str) -> ReceiptKey {
-    check_key(entries, &check(text)).unwrap()
+    let (check, files) = check(text);
+    check_key(entries, &check, &files).unwrap()
 }
 
 /// Over the same entries, the check in `text` keys a different definition and the same code as the base check.
@@ -56,6 +58,21 @@ fn a_changed_covers_changes_the_definition_only() {
 #[test]
 fn a_changed_level_changes_the_definition_only() {
     assert_definition_alone_changes(&BASE.replace("\"unit\"", "\"integration\""));
+}
+
+#[test]
+fn a_changed_measure_limit_changes_the_definition_only() {
+    let measure = "[[check]]\nid = \"m\"\nrun = \"bench.sh\"\nkind = \"measure\"\nnumbers = { p50_ms = { max = 40 } }\n";
+    let before = key(&entries(), measure);
+    let after = key(&entries(), &measure.replace("max = 40", "max = 50"));
+    assert_ne!(after.definition, before.definition);
+    assert_eq!(after.code, before.code);
+}
+
+#[test]
+fn a_non_measure_keys_its_plain_definition_hash() {
+    let (check, files) = check(BASE);
+    assert_eq!(check_key(&entries(), &check, &files).unwrap().definition, check_definition_hash(&check));
 }
 
 #[test]

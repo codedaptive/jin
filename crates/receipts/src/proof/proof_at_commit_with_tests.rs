@@ -11,13 +11,14 @@ use crate::{check_key, CoverEntry, EntryContent, Here, Narrowing};
 fn setup(repo: &Path, rules: &str) -> crate::ReceiptKey {
     let text = format!("[[check]]\nid = \"app\"\nrun = \"cargo test\"\ncovers = [\"src\"]\n{rules}");
     repo_with(repo, &[("tensile.toml", &text), ("src/main.txt", "app\n")]);
-    let read = checks::read_checks(&[checks::CheckFile { path: "tensile.toml".into(), text }], &|_| true);
+    let files = [checks::CheckFile { path: "tensile.toml".into(), text }];
+    let read = checks::read_checks(&files, &|_| true);
     assert!(read.problems.is_empty(), "{:?}", read.problems);
     let covered = [CoverEntry {
         path: "src/main.txt".into(),
         content: EntryContent::File { executable: false, bytes: b"app\n".to_vec() },
     }];
-    check_key(&covered, &read.checks[0]).unwrap()
+    check_key(&covered, &read.checks[0], &files).unwrap()
 }
 
 fn commit_receipt(repo: &Path, receipt: Receipt) -> String {
