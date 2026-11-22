@@ -9,9 +9,14 @@
 //! (`is_js_launcher`: `npx`, `pnpm exec`, `pnpx`, `npm exec`, `node` and `env`), and names no reporter
 //! (`report_command`), so a check written plainly is read from the verbose reporter's lines; a run that names its own
 //! reporter is read as that reporter prints. A run that starts vitest through a package script (`npm test`,
-//! `pnpm vitest`) or a launcher `is_js_launcher` does not list (`yarn`, `bunx`) is left as written, so it is read from
-//! the default reporter, which names failed tests, and skipped ones only on indented lines under a failed file, which
-//! the reader does not read.
+//! `pnpm vitest`) or a launcher `is_js_launcher` does not list is left as written, so it is read from the default
+//! reporter, which names failed tests, and skipped ones only on indented lines under a failed file, which the reader
+//! does not read.
+//!
+//! Known gap: a run started through `yarn`, `bun` or `bunx` has no reader in `launched_at`, so it is left as written: it
+//! runs whole, with no reporting flag and no `--failed` narrowing, and its receipt carries no per-test names beyond
+//! what the default reporter prints for failures. A launcher's reader is added only once that tool is installed here to
+//! check it against.
 //!
 //! The verbose reporter names each skipped (`↓`) and todo (`□`) test, so they are skipped entries. The default
 //! reporter gives skipped tests as a count in its `Tests` summary, and names them only on the indented lines under a
