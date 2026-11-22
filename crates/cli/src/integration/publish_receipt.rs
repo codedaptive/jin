@@ -23,8 +23,9 @@ fn collect(repo: &Path, dir: &Path, entries: &mut Vec<CoverEntry>) {
 }
 
 pub(super) fn publish_receipt(repo: &Path, check_text: &str, verdict: receipts::Verdict, missing: &[&str]) -> String {
-    let check = checks::read_checks(&[checks::CheckFile { path: "tensile.toml".into(), text: check_text.into() }], &|_| true).checks.remove(0);
-    let definition_hash = receipts::check_definition_hash(&check);
+    let files = [checks::CheckFile { path: "tensile.toml".into(), text: check_text.into() }];
+    let check = checks::read_checks(&files, &|_| true).checks.remove(0);
+    let definition_hash = receipts::check_definition_hash_with(&check, &files);
     let mut entries = Vec::new();
     collect(repo, repo, &mut entries);
     let rules = CoverRules::default();

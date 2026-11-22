@@ -9,4 +9,6 @@ pub(crate) struct Declared {
     /// The checks crate's reading of every tracked tensile.toml. Its problems, the not-UTF-8-path problems among
     /// them, are sorted by file, line and column.
     pub checked: checks::Checked,
+    /// The check files read, the slice given to `read_checks`, kept so a measure's numbers reach its key.
+    pub files: Vec<checks::CheckFile>,
 }

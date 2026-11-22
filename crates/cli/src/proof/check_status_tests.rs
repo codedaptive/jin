@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
-use checks::{Check, Cover, Kind};
+use checks::{Check, CheckFile, Cover, Kind};
 use receipts::{
-    check_definition_hash, code_hash, file_digests, CheckPart, CodePart, CoverEntry, CoverRules, EntryContent, Here,
+    check_definition_hash_with, code_hash, file_digests, CheckPart, CodePart, CoverEntry, CoverRules, EntryContent, Here,
     LogPart, Narrowing, Outcome, Receipt, RunScope, StoredReceipt, TestsPart, TimePart,
 };
 use runners::CoveredCode;
@@ -83,9 +83,10 @@ fn stored(id: &str, started_ms: u64, verdict: receipts::Verdict, code: &[CoverEn
     }
 }
 
-/// A case: its name, the check, its covered code or why it could not be read, its receipts, the narrowing asked
-/// under, the answer.
-type Row<'a> = (&'a str, Check, Result<&'a CoveredCode, &'a str>, Vec<StoredReceipt>, Narrowing, CheckReport);
+/// A case: its name, the check, the check files it was read from, its covered code or why it could not be read, its
+/// receipts, the narrowing asked under, the answer.
+type Row<'a> =
+    (&'a str, Check, &'a [CheckFile], Result<&'a CoveredCode, &'a str>, Vec<StoredReceipt>, Narrowing, CheckReport);
 
 /// Nothing narrowed, asked 45 s after a receipt that starts at 100 ms.
 fn plain() -> Narrowing {
@@ -110,7 +111,7 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
     let disagrees = CoveredCode { entries: folder.clone(), hash: code_hash(&folder, &CoverRules::default()) };
     let unreadable = "could not list the folder's files: git is not installed";
     let before = [file("src/a.rs", b"old"), file("src/gone.rs", b"gone")];
-    let def = check_definition_hash(&check());
+    let def = check_definition_hash_with(&check(), &[]);
     let other_def = "ff".repeat(32);
     let proven_now = stored("1111111111111111", 100, receipts::Verdict::Proven, &now, &def);
     let unproven = |reason: Option<&str>| CheckReport { reason: reason.map(String::from), ..base() };
@@ -123,9 +124,9 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
     two_packages.push(file("crates/other/Cargo.toml", b"[package]\nname = \"other\"\n"));
     two_packages.push(file("crates/other/src/lib.rs", b"other"));
     let package_covered = CoveredCode { entries: two_packages, hash: code_hash(&app_now, &CoverRules::default()) };
-    let package_def = check_definition_hash(&package);
+    let package_def = check_definition_hash_with(&package, &[]);
     let two_platforms = Check { platforms: vec!["macos-aarch64".into(), "linux-x86_64".into()], ..check() };
-    let two_platforms_def = check_definition_hash(&two_platforms);
+    let two_platforms_def = check_definition_hash_with(&two_platforms, &[]);
     let elsewhere = Narrowing {
         here: Some(Here { platform: "linux-x86_64".into(), tools: BTreeMap::new() }),
         ..plain()
@@ -134,12 +135,22 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
         here: Some(Here { platform: "macos-aarch64".into(), tools: BTreeMap::new() }),
         ..plain()
     };
+    // A measure with numbers, read from real check file text: its key's definition hash carries the numbers. A
+    // measure is fresh, so its receipt counts only under --max-age.
+    let measure_text = "[[check]]\nid = \"unit\"\nrun = \"bench.sh\"\nkind = \"measure\"\n\
+                        numbers = { p50_ms = { max = 40 } }\n";
+    let measure_files = [CheckFile { path: "tensile.toml".into(), text: measure_text.into() }];
+    let measure = checks::read_checks(&measure_files, &|_| true).checks.remove(0);
+    let measure_def = check_definition_hash_with(&measure, &measure_files);
+    // The hash with no numbers: SHA-256 of the measure's definition alone.
+    let measure_plain_def = receipts::sha256_hex(&checks::definition(&measure));
     let foreign_proven =
         Receipt { platform: "linux-x86_64".into(), ..stored("9999999999999999", 200, R::Proven, &now, &def) };
     let rows: Vec<Row> = vec![
         (
             "a: a fresh check's receipt, with no --max-age",
             Check { fresh: Some(true), ..check() },
+            &[],
             Ok(&covered),
             vec![whole(proven_now.clone(), true)],
             plain(),
@@ -156,6 +167,7 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
         (
             "a: under --here, the receipt was made on another platform",
             check(),
+            &[],
             Ok(&covered),
             vec![whole(proven_now.clone(), true)],
             elsewhere,
@@ -169,6 +181,7 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
         (
             "a: a check naming two platforms, proven on one",
             two_platforms.clone(),
+            &[],
             Ok(&covered),
             vec![whole(stored("7777777777777777", 100, receipts::Verdict::Proven, &now, &two_platforms_def), true)],
             plain(),
@@ -177,6 +190,7 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
         (
             "b: the covered code cannot be read",
             check(),
+            &[],
             Err(unreadable),
             Vec::new(),
             plain(),
@@ -185,6 +199,7 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
         (
             "d: a shared receipt of the key",
             check(),
+            &[],
             Ok(&covered),
             vec![whole(proven_now.clone(), true)],
             plain(),
@@ -200,6 +215,7 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
         (
             "e: a receipt of the key in the store only",
             check(),
+            &[],
             Ok(&covered),
             vec![whole(proven_now.clone(), false)],
             plain(),
@@ -214,6 +230,7 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
         (
             "f: the code changed since the latest receipt",
             check(),
+            &[],
             Ok(&covered),
             vec![whole(stored("2222222222222222", 100, receipts::Verdict::Proven, &before, &def), true)],
             plain(),
@@ -228,6 +245,7 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
         (
             "f: tn's reading of the cover and the runners crate's hash disagree",
             check(),
+            &[],
             Ok(&disagrees),
             vec![whole(stored("2222222222222222", 100, receipts::Verdict::Proven, &before, &def), true)],
             plain(),
@@ -244,6 +262,7 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
         (
             "f: a package check names what changed in its own package",
             package.clone(),
+            &[],
             Ok(&package_covered),
             vec![whole(stored("6666666666666666", 100, receipts::Verdict::Proven, &app_before, &package_def), true)],
             plain(),
@@ -258,6 +277,7 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
         (
             "f: the latest receipt's verdict does not answer",
             check(),
+            &[],
             Ok(&covered),
             vec![
                 whole(proven_now.clone(), true),
@@ -274,6 +294,7 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
         (
             "f: under --here, the receipt made here is hung and a newer one made elsewhere is proven",
             check(),
+            &[],
             Ok(&covered),
             vec![
                 whole(stored("8888888888888888", 100, receipts::Verdict::Hung, &now, &def), true),
@@ -291,6 +312,7 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
         (
             "g: the definition changed",
             check(),
+            &[],
             Ok(&covered),
             vec![
                 whole(stored("4444444444444444", 300, receipts::Verdict::Proven, &now, &other_def), true),
@@ -302,9 +324,29 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
                 ..unproven(Some("the check's definition changed since receipt 4444444444444444"))
             },
         ),
-        ("h: no receipt", check(), Ok(&covered), Vec::new(), plain(), unproven(None)),
+        (
+            "d: a measure's receipt keyed with its numbers answers; one keyed without them does not",
+            measure.clone(),
+            &measure_files,
+            Ok(&covered),
+            vec![
+                whole(stored("aaaaaaaaaaaaaaaa", 100, receipts::Verdict::Proven, &now, &measure_def), true),
+                whole(stored("bbbbbbbbbbbbbbbb", 200, receipts::Verdict::Proven, &now, &measure_plain_def), true),
+            ],
+            Narrowing { max_age_ms: Some(60_000), ..plain() },
+            CheckReport {
+                age_seconds: Some(45),
+                verdict: Verdict::Receipt(R::Proven),
+                tests: Some(TestCounts { passed: 3, failed: 0, skipped: 0 }),
+                receipt: Some("aaaaaaaaaaaaaaaa".into()),
+                platform: Some("macos-aarch64".into()),
+                covers: vec!["src".into()],
+                ..base()
+            },
+        ),
+        ("h: no receipt", check(), &[], Ok(&covered), Vec::new(), plain(), unproven(None)),
     ];
-    for (name, check, covered, candidates, narrowing, expected) in rows {
-        assert_eq!(check_status(&check, base(), covered, &candidates, &narrowing), expected, "{name}");
+    for (name, check, files, covered, candidates, narrowing, expected) in rows {
+        assert_eq!(check_status(&check, files, base(), covered, &candidates, &narrowing), expected, "{name}");
     }
 }

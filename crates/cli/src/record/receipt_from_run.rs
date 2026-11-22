@@ -1,7 +1,7 @@
 //! receipt_from_run: one run of a check turned into its sealed, scrubbed receipt and the output publishing takes.
-use checks::{kind_word, Check, Cover};
+use checks::{kind_word, Check, CheckFile, Cover};
 use receipts::{
-    check_cover_rules, check_definition_hash, file_digests, scrub_receipt, scrub_test_name, seal_receipt,
+    check_cover_rules, check_definition_hash_with, file_digests, scrub_receipt, scrub_test_name, seal_receipt,
     sha256_hex, test_list_hash, CheckPart, CodePart, FailingTest, LogPart, Receipt, RunOutput, TestsPart, TimePart,
 };
 use runners::{CheckRun, CoveredCode, TestEntry, TestOutcome};
@@ -11,18 +11,20 @@ use super::{definition_json, RunInputs};
 use crate::proof::cover_of;
 
 /// The receipt of `run` (spec s7), scrubbed with `inputs.scrub` and then sealed, in the `RunOutput` the store
-/// publishes. `check` holds the check's id, kind word, level, `definition_json` and `check_definition_hash`. `code`
-/// holds the run's hash before it (else `covered.hash`) and after it (else the hash before), the cover word
-/// (`whole`, `declared` or `package`), the declared paths of a `Cover::Paths` check (else none), and the digest of
-/// each file `cover_of` names (`receipts::file_digests` with the check's cover rules). `tests` counts the
-/// entries by outcome, lists each failing one with its place and message (`""` where the output gave none), names
-/// the list by `receipts::test_list_hash` of the scrubbed names, and carries the run's missing tests. `time` takes
-/// the wall and CPU seconds from the run's report (0 when there is none), and `log` the log's length in characters
-/// (of its bytes read as UTF-8, a bad sequence counting as one) and its SHA-256. The output's results are one object
-/// per entry: `name`, `outcome` (`passed`, `failed` or `skipped`), `place` and `message` (`null` where absent).
+/// publishes. `check` holds the check's id, kind word, level, `definition_json` and `check_definition_hash_with`
+/// over `files`, the check files it was read from. `code` holds the run's hash before it (else `covered.hash`) and
+/// after it (else the hash before), the cover word (`whole`, `declared` or `package`), the declared paths of a
+/// `Cover::Paths` check (else none), and the digest of each file `cover_of` names (`receipts::file_digests` with the
+/// check's cover rules). `tests` counts the entries by outcome, lists each failing one with its place and message
+/// (`""` where the output gave none), names the list by `receipts::test_list_hash` of the scrubbed names, and carries
+/// the run's missing tests. `time` takes the wall and CPU seconds from the run's report (0 when there is none), and
+/// `log` the log's length in characters (of its bytes read as UTF-8, a bad sequence counting as one) and its SHA-256.
+/// The output's results are one object per entry: `name`, `outcome` (`passed`, `failed` or `skipped`), `place` and
+/// `message` (`null` where absent).
 /// When `cover_of` cannot read the cover (a package it cannot resolve), its error is returned and no receipt is made.
 pub fn receipt_from_run(
     check: &Check,
+    files: &[CheckFile],
     covered: &CoveredCode,
     run: &CheckRun,
     inputs: RunInputs,
@@ -35,7 +37,7 @@ pub fn receipt_from_run(
             kind: kind_word(check.kind).to_string(),
             level: check.level.clone(),
             definition: definition_json(check),
-            definition_hash: check_definition_hash(check),
+            definition_hash: check_definition_hash_with(check, files),
         },
         code: code_part(check, covered, run, &inputs)?,
         platform: inputs.platform.clone(),

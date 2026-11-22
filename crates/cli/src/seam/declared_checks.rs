@@ -31,7 +31,7 @@ pub(crate) fn declared_checks(folder: &Path) -> Result<Declared, SeamError> {
     let mut checked = checks::read_checks(&files, &|p| in_repo.contains(p));
     checked.problems.extend(problems);
     checked.problems.sort_by(|a, b| (&a.file, a.line, a.col).cmp(&(&b.file, b.line, b.col)));
-    Ok(Declared { top, checked })
+    Ok(Declared { top, checked, files })
 }
 
 /// A tracked check file whose path is not UTF-8, named by its lossy text: tn cannot name it to the checks crate.

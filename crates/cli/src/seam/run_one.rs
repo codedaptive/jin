@@ -9,11 +9,12 @@ use crate::proof::latest_receipt;
 use crate::record::{report_from_run, run_count_of};
 use crate::report::{CheckReport, Verdict};
 use crate::savings::RunCount;
-use checks::Check;
-use receipts::{answer_for_key, check_definition_hash, make_key, DefinitionHash, RunAnswer, RunScope, Store};
+use checks::{Check, CheckFile};
+use receipts::{answer_for_key, check_definition_hash_with, make_key, DefinitionHash, RunAnswer, RunScope, Store};
 use std::path::Path;
 
-/// `check`'s report and its share of the saving, for the repository whose top is `top` and its open `store`.
+/// `check`'s report and its share of the saving, for the repository whose top is `top` and its open `store`. Its
+/// definition hash is made with `files`, the check files it was read from, so a measure's numbers are in its key.
 /// `local` is a run with no check file (`tn run -- <command>`): its report is marked local and its scope is "no
 /// check file".
 ///
@@ -29,6 +30,7 @@ use std::path::Path;
 /// one with nothing to run, does not.
 pub(crate) fn run_one(
     check: &Check,
+    files: &[CheckFile],
     top: &Path,
     store: &mut Store,
     args: &RunArgs,
@@ -39,7 +41,7 @@ pub(crate) fn run_one(
         Ok(covered) => covered,
         Err(why) => return (broken(base, why), None),
     };
-    let definition = check_definition_hash(check);
+    let definition = check_definition_hash_with(check, files);
     let key = match make_key(&covered.hash, DefinitionHash::Hex(&definition)) {
         Ok(key) => key,
         Err(error) => return (broken(base, format!("tn cannot make this check's key: {error}")), None),
@@ -61,6 +63,7 @@ pub(crate) fn run_one(
     }
     let plan = RunPlan {
         check,
+        files,
         top,
         covered,
         names,

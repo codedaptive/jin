@@ -25,7 +25,7 @@ pub(super) fn run_locked(store: &mut Store, key: &ReceiptKey, plan: RunPlan<'_>)
     let mut unrun = Vec::new();
     let check = plan.check;
     let answer = run_exclusive(store, &check.id, key, WAIT_LINE_EVERY, &mut on_wait, || {
-        let RunPlan { check, top, covered, names, scope, sealed, last_list } = plan;
+        let RunPlan { check, files, top, covered, names, scope, sealed, last_list } = plan;
         let scratch = RunScratch::new().map_err(|error| format!("tn cannot make the run's scratch folder: {error}"))?;
         let last_tests = last_list.as_deref().and_then(|list| read_test_list(top, &check.id, list));
         let earlier_list = last_list.filter(|_| last_tests.is_some());
@@ -40,7 +40,7 @@ pub(super) fn run_locked(store: &mut Store, key: &ReceiptKey, plan: RunPlan<'_>)
             Err(error) => return Err(format!("the run's log cannot be read: {error}")),
         };
         let inputs = RunInputs { scope, started_ms, sealed, earlier_list, log, ..run_inputs_for(top, check) };
-        receipt_from_run(check, &covered, &run, inputs)
+        receipt_from_run(check, files, &covered, &run, inputs)
     });
     (answer, unrun)
 }

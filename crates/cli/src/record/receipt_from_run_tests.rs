@@ -83,7 +83,7 @@ fn expected(check: &Check, code: CodePart, outcome: Outcome, tests: TestsPart, w
             kind: checks::kind_word(check.kind).into(),
             level: check.level.clone(),
             definition: definition_json(check),
-            definition_hash: receipts::check_definition_hash(check),
+            definition_hash: receipts::check_definition_hash_with(check, &[]),
         },
         code,
         platform: "linux-x86_64".into(),
@@ -245,7 +245,7 @@ fn receipt_from_run_records_the_run() {
     ];
     for (name, check, covered, run, inputs, receipt, test_names, results) in rows {
         let (scope, log) = (inputs.scope, inputs.log.clone());
-        let out = receipt_from_run(&check, &covered, &run, inputs).expect(name);
+        let out = receipt_from_run(&check, &[], &covered, &run, inputs).expect(name);
         let id = out.sealed.receipt.id.clone();
         assert!(id.len() == 16 && id.chars().all(|c| c.is_ascii_hexdigit()), "{name}: id {id}");
         assert!(out.sealed.text.contains(&format!("\"id\": \"{id}\"")), "{name}: the text holds the id");
