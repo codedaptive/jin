@@ -1,3 +1,6 @@
+use super::is_python_launcher::is_python_launcher;
+use crate::run::tool_at;
+
 /// pytest's options that take their value as the next word. Any other short option is a flag (`-q`, `-x`).
 const VALUED: &[&str] = &[
     "-c", "-o", "-p", "-r", "-W", "--rootdir", "--basetemp", "--confcutdir", "--junitxml", "--junit-xml",
@@ -9,19 +12,21 @@ const VALUED: &[&str] = &[
 ];
 
 /// The check's `run` words narrowed to the named tests (spec s20 item 11, `--failed`; also `--reach`, `--only`), or
-/// None when no test is named, no word starts pytest, or a word cannot be told apart as an option's value or a path.
-/// The names are pytest node ids (`tests/test_a.py::test_x[2-3]`); pytest given node ids and no other path runs
-/// exactly those, so `--failed` runs exactly the failing rows. The words up to and including the first whose base
-/// name is `pytest` (`python3 -X dev -m pytest`, `uv run pytest`) are kept as they are. After it, options are kept
-/// with their values, `-k` and `-m` are dropped with theirs (the node ids name the set exactly), and paths are
-/// dropped, else pytest would run each whole path too. An unknown long option followed by a word not starting
-/// with `-` is a value or a path, so None runs `run` whole rather than a wrong set. Then the names are added.
+/// None when no test is named, the run does not start pytest, or a word cannot be told apart as an option's value or
+/// a path; None runs the check whole. The run starts pytest when its program is pytest or a Python launcher
+/// (`is_python_launcher`) runs a later pytest word (`tool_at`). Under any other program a `pytest` word is a make
+/// target, a tox environment or a just recipe (`make pytest`, `tox -e pytest`), and node ids added to it would be
+/// more targets, so that run is run whole. The names are pytest node ids (`tests/test_a.py::test_x[2-3]`); pytest
+/// given node ids and no other path runs exactly those, so `--failed` runs exactly the failing rows. The words up to
+/// and including the pytest word (`python3 -X dev -m pytest`, `uv run pytest`) are kept as they are. After it,
+/// options are kept with their values, `-k` and `-m` are dropped with theirs (the node ids name the set exactly), and
+/// paths are dropped, else pytest would run each whole path too. An unknown long option followed by a word not
+/// starting with `-` is a value or a path, so None runs `run` whole rather than a wrong set. Then the names are added.
 pub fn failed_command(run: &[String], names: &[String]) -> Option<Vec<String>> {
     if names.is_empty() {
         return None;
     }
-    let is_pytest = |word: &String| word.rsplit_once('/').map_or(word.as_str(), |(_, base)| base) == "pytest";
-    let start = run.iter().position(is_pytest)? + 1;
+    let start = tool_at(run, "pytest", is_python_launcher)? + 1;
     let mut words = run[..start].to_vec();
     let mut rest = run[start..].iter().peekable();
     while let Some(word) = rest.next() {

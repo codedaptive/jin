@@ -1,20 +1,26 @@
+use super::is_js_launcher::is_js_launcher;
+use crate::run::tool_at;
+
 /// vitest's options that set the test name pattern; it takes one, so a run that sets it cannot be narrowed safely.
 const PATTERN_FLAGS: &[&str] = &["-t", "--testNamePattern"];
 /// The characters a JavaScript regular expression gives a meaning, escaped in a name.
 const REGEX_SPECIAL: &[char] = &['\\', '^', '$', '.', '*', '+', '?', '(', ')', '[', ']', '{', '}', '|'];
 
-/// The check's `run` words narrowed to the named tests (spec s20 item 11, `--failed`), or None when they cannot be:
-/// no name is given, no name is a vitest name `<file> > ... > <test>`, or `run` already sets a pattern (`-t`,
-/// `--testNamePattern`, either with `=`). Each named file, in first-seen order, is added as a positional filter,
-/// then `-t` and one pattern matching any of the names: `(?:^| )(?:<a>|<b>)$`, each alternative the name after its
-/// file with ` > ` turned into a space, since vitest matches `-t` against the suite and test names joined by
-/// spaces, and with the regular expression's special characters escaped. The pattern also matches a longer name
-/// that ends the same way after a space, so the run may hold a little more than named, never less.
+/// The check's `run` words narrowed to the named tests (spec s20 item 11, `--failed`), or None when they cannot be, and
+/// None runs the check whole: no name is given, no name is a vitest name `<file> > ... > <test>`, the run does not
+/// start vitest, or `run` already sets a pattern (`-t`, `--testNamePattern`, either with `=`). The run starts vitest
+/// when its program is vitest or a JavaScript launcher (`is_js_launcher`) runs a later vitest word (`tool_at`). Under
+/// any other program (`make test`, `make vitest`) or through a package script (`npm test`) the added words would not
+/// reach vitest: make reads `-t` as touch, exits 0 and runs no test. Each named file, in first-seen order, is added as
+/// a positional filter, then `-t` and one pattern matching any of the names: `(?:^| )(?:<a>|<b>)$`, each alternative
+/// the name after its file with ` > ` turned into a space, since vitest matches `-t` against the suite and test names
+/// joined by spaces, and with the regular expression's special characters escaped. The pattern also matches a longer
+/// name that ends the same way after a space, so the run may hold a little more than named, never less.
 pub fn failed_command(run: &[String], names: &[String]) -> Option<Vec<String>> {
     let sets_pattern = |word: &String| {
         PATTERN_FLAGS.iter().any(|flag| word == flag || word.strip_prefix(flag).is_some_and(|rest| rest.starts_with('=')))
     };
-    if run.iter().any(sets_pattern) {
+    if tool_at(run, "vitest", is_js_launcher).is_none() || run.iter().any(sets_pattern) {
         return None;
     }
     let mut files: Vec<&str> = Vec::new();

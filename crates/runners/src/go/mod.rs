@@ -16,6 +16,7 @@ mod go_read;
 mod go_verdict;
 mod go_version_probe;
 mod go_versions;
+mod is_go_launcher;
 mod json_entries;
 mod named_command;
 mod parse_event;

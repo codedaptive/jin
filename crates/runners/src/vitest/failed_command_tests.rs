@@ -17,13 +17,23 @@ type Row<'a> = (&'a str, &'a str, &'a [&'a str], Option<&'a [&'a str]>);
 
 #[test]
 fn narrows_the_run_to_the_named_tests() {
-    let rows: [Row; 9] = [
+    let rows: [Row; 13] = [
         ("no name", "npx vitest run", &[], None),
         ("no vitest name", "npx vitest run", &["adds"], None),
         ("-t already set", "npx vitest run -t sum", &["src/a.test.ts > a > b"], None),
         ("--testNamePattern already set", "vitest run --testNamePattern sum", &["src/a.test.ts > a > b"], None),
         ("-t= already set", "vitest run -t=sum", &["src/a.test.ts > a > b"], None),
         ("--testNamePattern= already set", "vitest run --testNamePattern=sum", &["src/a.test.ts > a > b"], None),
+        // Make reads `-t` as touch: it would exit 0 and run no test, so these runs are run whole.
+        ("make target", "make test", &["src/a.test.ts > sum > adds"], None),
+        ("make target named vitest", "make vitest", &["src/a.test.ts > sum > adds"], None),
+        ("npm script", "npm test", &["src/a.test.ts > sum > adds"], None),
+        (
+            "vitest itself",
+            "vitest run",
+            &["src/a.test.ts > sum > adds"],
+            Some(&["vitest", "run", "src/a.test.ts", "-t", "(?:^| )(?:sum adds)$"]),
+        ),
         (
             "one test",
             "npx vitest run",

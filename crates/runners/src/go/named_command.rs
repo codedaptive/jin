@@ -1,16 +1,22 @@
+use super::is_go_launcher::is_go_launcher;
 use super::run_pattern::run_pattern;
+use crate::run::tool_at;
 
 /// go's flags that choose which tests run, each given its value as the next word or after `=`.
 const RUN_FLAGS: &[&str] = &["-run", "--run", "-test.run"];
 
-/// The check's `run` words narrowed to the tests `names` names, or None when they cannot be: `run_pattern` has no
-/// pattern for them, or no word of `run` is exactly `test`. Before a `-args` word, any `-run`, `--run` or
+/// The check's `run` words narrowed to the tests `names` names, or None when they cannot be, and the check is rerun
+/// whole: `run_pattern` has no pattern for them, the run does not start go, or no word after the go word is exactly
+/// `test`. The run starts go when its program is go or `env` runs a later go word (`tool_at`, `is_go_launcher`).
+/// Under any other program a `test` word is a make target or a just recipe (`make test`), and make would read
+/// `-run=...` as flags (`-n` a dry run, which runs no test). Before a `-args` word, any `-run`, `--run` or
 /// `-test.run` word with the value word after it, and any `-run=...`, `--run=...` or `-test.run=...` word, is
-/// removed, since the named set replaces it; `-run=<pattern>` goes right after the first `test` word. Words after
-/// `-args` go to the test binary and are left as they are.
+/// removed, since the named set replaces it; `-run=<pattern>` goes right after the first `test` word after the go
+/// word. Words after `-args` go to the test binary and are left as they are.
 pub(crate) fn named_command(run: &[String], names: &[String]) -> Option<Vec<String>> {
     let pattern = run_pattern(names)?;
-    let test_at = run.iter().position(|word| word == "test")?;
+    let go_at = tool_at(run, "go", is_go_launcher)?;
+    let test_at = run.iter().skip(go_at + 1).position(|word| word == "test")? + go_at + 1;
     let args_at = run.iter().position(|word| word == "-args").unwrap_or(run.len());
     let mut words = Vec::with_capacity(run.len() + 1);
     let mut skip_value = false;
