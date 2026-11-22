@@ -22,12 +22,15 @@ mod run_command;
 #[cfg(unix)]
 mod run_check;
 #[cfg(unix)]
+mod run_check_and_versions;
+#[cfg(unix)]
 mod run_check_with;
 mod run_options;
 mod stood_still;
 mod tool_versions;
 mod version_output;
 mod version_probe;
+mod versions_for;
 mod versions_from;
 mod watch;
 mod watch_default;
@@ -61,6 +64,8 @@ pub use check_run::CheckRun;
 pub use pinning_files_for::pinning_files_for;
 #[cfg(unix)]
 pub use run_check::run_check;
+#[cfg(unix)]
+pub use run_check_and_versions::run_check_and_versions;
 #[cfg(unix)]
 pub(crate) use run_check_with::run_check_with;
 pub use run_options::RunOptions;

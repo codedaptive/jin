@@ -3,17 +3,82 @@ use checks::{Check, Kind};
 use receipts::Verdict;
 use runners::TestOutcome;
 use std::fs;
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::time::{SystemTime, UNIX_EPOCH};
 
-fn go_available() -> bool {
-    let available = Command::new("go")
-        .arg("version")
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success());
+static NEXT_SCRATCH: AtomicU64 = AtomicU64::new(0);
+static SCRATCH: Mutex<Weak<GoScratch>> = Mutex::new(Weak::new());
+static GO_RUN: Mutex<()> = Mutex::new(());
+
+struct GoScratch {
+    root: PathBuf,
+}
+
+impl Drop for GoScratch {
+    fn drop(&mut self) {
+        if let Err(error) = fs::remove_dir_all(&self.root) {
+            eprintln!("could not remove go scratch {}: {error}", self.root.display());
+        }
+    }
+}
+
+fn go_scratch() -> Arc<GoScratch> {
+    let mut shared = SCRATCH.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(scratch) = shared.upgrade() {
+        return scratch;
+    }
+    let name = format!(
+        "tensile-runners-go-{}-{}-{}",
+        std::process::id(),
+        SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos(),
+        NEXT_SCRATCH.fetch_add(1, Ordering::Relaxed)
+    );
+    let scratch = Arc::new(GoScratch { root: std::env::temp_dir().join(name) });
+    for dir in ["home", "tmp", "gocache", "gomodcache", "gopath"] {
+        fs::create_dir_all(scratch.root.join(dir)).unwrap();
+    }
+    // Rust tests have no global teardown. Tests that overlap share one scratch, so only the first
+    // build is cold; the last holder removes it, unless the binary is killed, as with TempDir.
+    *shared = Arc::downgrade(&scratch);
+    scratch
+}
+
+fn go_env(scratch: &GoScratch) -> Vec<(&'static str, String)> {
+    let path = |name: &str| scratch.root.join(name).to_string_lossy().into_owned();
+    // go writes telemetry under HOME (it ignores GOTELEMETRY=off) and its build work folder under
+    // TMPDIR/GOTMPDIR; GOENV=off reads no config file; -modcacherw keeps the module cache removable.
+    vec![
+        ("HOME", path("home")),
+        ("TMPDIR", path("tmp")),
+        ("GOTMPDIR", path("tmp")),
+        ("XDG_CONFIG_HOME", path("home/.config")),
+        ("XDG_CACHE_HOME", path("home/.cache")),
+        ("GOCACHE", path("gocache")),
+        ("GOMODCACHE", path("gomodcache")),
+        ("GOPATH", path("gopath")),
+        ("GOENV", "off".into()),
+        ("GOPROXY", "off".into()),
+        ("GOFLAGS", "-mod=mod -modcacherw".into()),
+        ("GOTOOLCHAIN", "local".into()),
+    ]
+}
+
+fn go_available(scratch: &GoScratch) -> bool {
+    let available = {
+        let _run = GO_RUN.lock().unwrap_or_else(PoisonError::into_inner);
+        Command::new("go")
+            .arg("version")
+            .envs(go_env(scratch))
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+    };
     if !available {
-        eprintln!("skipping go runner test: go version could not run successfully");
+        eprintln!("skipping go runner test: go version could not run successfully in scratch");
     }
     available
 }
@@ -22,28 +87,16 @@ fn go_module(dir: &TempDir) {
     fs::write(dir.path("go.mod"), "module example.com/m\n\ngo 1.21\n").unwrap();
 }
 
-fn go_check(dir: &TempDir, command: &[&str]) -> Check {
+fn go_check(scratch: &GoScratch, command: &[&str]) -> Check {
     let mut check = check(Kind::Test, Some("go"), command);
-    // Reuse the machine's Go build cache to avoid recompiling the standard library for every test.
-    let cache = Command::new("go").args(["env", "GOCACHE"]).output().ok()
-        .filter(|output| output.status.success())
-        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
-        .filter(|path| !path.is_empty())
-        .unwrap_or_else(|| dir.outside("gocache").to_string_lossy().into_owned());
-    for (name, value) in [
-        ("GOPROXY", "off"),
-        ("GOFLAGS", "-mod=mod"),
-        ("GOTOOLCHAIN", "local"),
-        ("GOCACHE", cache.as_str()),
-        ("GOPATH", dir.outside("gopath").to_str().unwrap()),
-    ] {
-        check.env.insert(name.into(), value.into());
+    for (name, value) in go_env(scratch) {
+        check.env.insert(name.into(), value);
     }
     check
 }
 
-fn table_test(flag: &str) {
-    if !go_available() {
+fn table_test(scratch: &GoScratch, flag: &str) {
+    if !go_available(scratch) {
         return;
     }
     let dir = TempDir::new();
@@ -53,8 +106,11 @@ fn table_test(flag: &str) {
         "package m\n\nimport \"testing\"\n\nfunc TestPass(t *testing.T) {}\nfunc TestTable(t *testing.T) {\n    for _, name := range []string{\"case 1\", \"case_2\"} {\n        t.Run(name, func(t *testing.T) {\n            if name == \"case_2\" {\n                t.Fatal(\"bad row\")\n            }\n        })\n    }\n}\n",
     )
     .unwrap();
-    let check = go_check(&dir, &["go", "test", flag, "./..."]);
-    let result = dir.run(&check);
+    let check = go_check(scratch, &["go", "test", flag, "./..."]);
+    let result = {
+        let _run = GO_RUN.lock().unwrap_or_else(PoisonError::into_inner);
+        dir.run(&check)
+    };
     assert_eq!(result.outcome.verdict, Verdict::Failed, "{}", result.outcome.reason);
     let entries: Vec<_> = result.entries.iter().map(|entry| (entry.name.as_str(), entry.outcome)).collect();
     assert_eq!(entries.len(), 4, "{entries:?}");
@@ -75,49 +131,63 @@ fn table_test(flag: &str) {
 
 #[test]
 fn json_table_entries_and_failure_details() {
-    table_test("-json");
+    let scratch = go_scratch();
+    table_test(&scratch, "-json");
 }
 
 #[test]
 fn verbose_table_entries() {
-    table_test("-v");
+    let scratch = go_scratch();
+    table_test(&scratch, "-v");
 }
 
 #[test]
 fn only_skipped_tests_are_no_tests() {
-    if !go_available() {
+    let scratch = go_scratch();
+    if !go_available(&scratch) {
         return;
     }
     let dir = TempDir::new();
     go_module(&dir);
     fs::write(dir.path("skip_test.go"), "package m\nimport \"testing\"\nfunc TestSkip(t *testing.T) { t.Skip(\"not here\") }\n").unwrap();
-    let check = go_check(&dir, &["go", "test", "-json", "./..."]);
-    let result = dir.run(&check);
+    let check = go_check(&scratch, &["go", "test", "-json", "./..."]);
+    let result = {
+        let _run = GO_RUN.lock().unwrap_or_else(PoisonError::into_inner);
+        dir.run(&check)
+    };
     assert_eq!(result.outcome.verdict, Verdict::NoTests, "{}", result.outcome.reason);
 }
 
 #[test]
 fn compile_failure_is_failed_without_entries() {
-    if !go_available() {
+    let scratch = go_scratch();
+    if !go_available(&scratch) {
         return;
     }
     let dir = TempDir::new();
     go_module(&dir);
     fs::write(dir.path("broken.go"), "package m\nfunc Broken() int { return \"x\" }\n").unwrap();
-    let check = go_check(&dir, &["go", "test", "-json", "./..."]);
-    let result = dir.run(&check);
+    let check = go_check(&scratch, &["go", "test", "-json", "./..."]);
+    let result = {
+        let _run = GO_RUN.lock().unwrap_or_else(PoisonError::into_inner);
+        dir.run(&check)
+    };
     assert_eq!(result.outcome.verdict, Verdict::Failed, "{}", result.outcome.reason);
     assert!(result.entries.is_empty(), "{:?}", result.entries);
 }
 
 #[test]
 fn go_tool_version_has_no_go_prefix() {
-    if !go_available() {
+    let scratch = go_scratch();
+    if !go_available(&scratch) {
         return;
     }
     let dir = TempDir::new();
     go_module(&dir);
-    let check = go_check(&dir, &["go", "test", "-json", "./..."]);
-    let versions = runners::tool_versions(&check, &dir.path(""));
+    let check = go_check(&scratch, &["go", "test", "-json", "./..."]);
+    let versions = {
+        let _run = GO_RUN.lock().unwrap_or_else(PoisonError::into_inner);
+        runners::tool_versions(&check, &dir.path(""))
+    };
     assert!(versions.get("go").is_some_and(|version| version.starts_with("1.")), "{versions:?}");
 }

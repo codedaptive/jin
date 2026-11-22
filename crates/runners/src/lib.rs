@@ -23,4 +23,4 @@ pub use cover::CoveredCode;
 pub use entry::{TestEntry, TestOutcome};
 pub use run::{pinning_files_for, tool_versions, CheckRun, RunOptions, Watch};
 #[cfg(unix)]
-pub use run::run_check;
+pub use run::{run_check, run_check_and_versions};

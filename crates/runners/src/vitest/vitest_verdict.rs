@@ -13,7 +13,7 @@ use crate::TestOutcome;
 /// run in which no test ran and vitest's own guard printed `No test files found`, which it ends with exit 1; a run
 /// in which no test ran is `no tests` (spec s20 item 8: a run of only skipped tests is one); anything else is
 /// `proven`. The reason: `broken` gives its line (or the signal), a failed build `the build failed: ` and its first
-/// errors one per line, anything else is empty. The outcome carries `exit_code` as given.
+/// errors joined by `; ` on one line, anything else is empty. The outcome carries `exit_code` as given.
 /// `hung` and `not available` are decided by `run_check`, which knows it stopped the run or could not start the
 /// tool; this reads only a run that ended.
 pub fn vitest_verdict(output: &str, exit_code: Option<i32>, broken_when: &[String]) -> Outcome {
@@ -25,7 +25,7 @@ pub fn vitest_verdict(output: &str, exit_code: Option<i32>, broken_when: &[Strin
         return outcome(Verdict::Broken, "the run was killed by a signal".to_string());
     };
     if let Some(errors) = build_errors(output) {
-        return outcome(Verdict::Failed, format!("the build failed: {}", errors.join("\n")));
+        return outcome(Verdict::Failed, format!("the build failed: {}", errors.join("; ")));
     }
     if read_tests(output).iter().any(|entry| entry.outcome == TestOutcome::Failed) {
         return outcome(Verdict::Failed, String::new());
