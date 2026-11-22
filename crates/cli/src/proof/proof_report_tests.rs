@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use receipts::{
-    Answer, CheckPart, CheckProof, CodePart, LogPart, Narrowing, Outcome, Receipt, ReceiptKey, SignatureStatus,
+    Answer, CheckPart, CheckProof, CodePart, Dispute, LogPart, Narrowing, Outcome, Receipt, ReceiptKey, SignatureStatus,
     SignedStanding, Standing, TestsPart, TimePart,
 };
 
@@ -72,6 +72,17 @@ fn hung() -> Receipt {
     Receipt { outcome: Outcome { verdict: R::Hung, reason: "time limit".into(), exit_code: None }, ..receipt(false) }
 }
 
+/// `signed` with its receipts in dispute: `receipt(false)` and a failed receipt `fedcba9876543210` of the same code.
+fn disputed(signed: SignedStanding) -> SignedStanding {
+    let failed = Receipt {
+        id: "fedcba9876543210".into(),
+        outcome: Outcome { verdict: R::Failed, reason: String::new(), exit_code: Some(1) },
+        ..receipt(false)
+    };
+    let dispute = Dispute { receipts: vec![receipt(false), failed] };
+    SignedStanding { standing: Standing { dispute: Some(dispute), ..signed.standing }, ..signed }
+}
+
 fn proven() -> CheckReport {
     CheckReport {
         id: "unit".into(),
@@ -129,24 +140,41 @@ fn proof_report_answers_from_the_receipt_that_counts() {
         ..CheckReport::default()
     };
     let signed_proven = CheckReport { signature: Some("signed".into()), ..proven() };
+    let disputed_over = |names: Vec<String>| CheckReport {
+        id: "unit".into(),
+        kind: "test".into(),
+        level: Some("unit".into()),
+        verdict: Verdict::Disputed,
+        disputed: names,
+        reason: Some(
+            "receipts 0123456789abcdef (proven, linux-x86_64), fedcba9876543210 (failed, linux-x86_64) disagree on \
+             this code"
+                .into(),
+        ),
+        ..CheckReport::default()
+    };
     let unsigned = || Some(SignatureStatus::Unsigned);
     let valid = || Some(SignatureStatus::Valid);
-    // name, proof, standing, sealed asked, check marked signed, answer
+    let alpha = || vec!["t_alpha".to_string()];
+    // name, proof, standing, sealed asked, check marked signed, the tests the reads name for a dispute, answer
     let rows = [
-        ("unsealed receipt, any run counts", proof(Some(receipt(false))), standing(Some(receipt(false)), true, None), false, false, proven()),
-        ("sealed receipt, sealed asked", proof(Some(receipt(true))), standing(Some(receipt(true)), true, None), true, false, proven()),
-        ("unsealed receipt, sealed asked", proof(Some(receipt(false))), standing(Some(receipt(false)), true, None), true, false, not_sealed),
-        ("no receipt", proof(None), standing(None, false, None), false, false, no_receipt.clone()),
-        ("no receipt, sealed asked", proof(None), standing(None, false, None), true, false, no_receipt),
-        ("a fresh check's receipt that does not count", proof(None), standing(Some(receipt(false)), false, None), false, false, too_old.clone()),
-        ("a counted hung receipt shows as hung", proof(Some(hung())), standing(Some(hung()), true, None), false, false, shows_hung),
-        ("signed check, unsigned receipt shown", proof(None), standing(Some(receipt(false)), false, unsigned()), false, true, not_signed_in_trust),
-        ("signed check, validly signed receipt", proof(Some(receipt(false))), standing(Some(receipt(false)), true, valid()), false, true, signed_proven),
-        ("check not signed, unsigned receipt answers", proof(Some(receipt(false))), standing(Some(receipt(false)), true, unsigned()), false, false, proven()),
-        ("check not signed, unsigned receipt does not count", proof(None), standing(Some(receipt(false)), false, unsigned()), false, false, too_old),
+        ("unsealed receipt, any run counts", proof(Some(receipt(false))), standing(Some(receipt(false)), true, None), false, false, alpha(), proven()),
+        ("sealed receipt, sealed asked", proof(Some(receipt(true))), standing(Some(receipt(true)), true, None), true, false, alpha(), proven()),
+        ("unsealed receipt, sealed asked", proof(Some(receipt(false))), standing(Some(receipt(false)), true, None), true, false, alpha(), not_sealed),
+        ("no receipt", proof(None), standing(None, false, None), false, false, alpha(), no_receipt.clone()),
+        ("no receipt, sealed asked", proof(None), standing(None, false, None), true, false, alpha(), no_receipt),
+        ("a fresh check's receipt that does not count", proof(None), standing(Some(receipt(false)), false, None), false, false, alpha(), too_old.clone()),
+        ("a counted hung receipt shows as hung", proof(Some(hung())), standing(Some(hung()), true, None), false, false, alpha(), shows_hung),
+        ("signed check, unsigned receipt shown", proof(None), standing(Some(receipt(false)), false, unsigned()), false, true, alpha(), not_signed_in_trust),
+        ("signed check, validly signed receipt", proof(Some(receipt(false))), standing(Some(receipt(false)), true, valid()), false, true, alpha(), signed_proven),
+        ("check not signed, unsigned receipt answers", proof(Some(receipt(false))), standing(Some(receipt(false)), true, unsigned()), false, false, alpha(), proven()),
+        ("check not signed, unsigned receipt does not count", proof(None), standing(Some(receipt(false)), false, unsigned()), false, false, alpha(), too_old),
+        ("disputed, sealed asked, signed check, reads name t_alpha", proof(Some(receipt(false))), disputed(standing(Some(receipt(false)), true, valid())), true, true, alpha(), disputed_over(alpha())),
+        ("disputed, reads name none", proof(Some(receipt(false))), disputed(standing(Some(receipt(false)), true, None)), false, false, Vec::new(), disputed_over(Vec::new())),
     ];
     let narrowing = Narrowing { here: None, max_age_ms: None, now_ms: 7_200_001 };
-    for (name, proof, signed, sealed, check_signed, want) in rows {
-        assert_eq!(proof_report(&proof, &signed, &narrowing, sealed, check_signed, "main"), want, "{name}");
+    for (name, proof, signed, sealed, check_signed, names, want) in rows {
+        let reads = |_: &Dispute| names.clone();
+        assert_eq!(proof_report(&proof, &signed, &narrowing, sealed, check_signed, "main", &reads), want, "{name}");
     }
 }

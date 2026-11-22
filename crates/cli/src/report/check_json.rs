@@ -1,10 +1,11 @@
 //! check_json: one check's answer as a JSON object, the same facts as its plain lines.
 use super::{verdict_word, CheckReport, FailingTest, TestCounts};
 use crate::json::{json_count, JsonValue};
+use receipts::Number;
 
 /// Every `CheckReport` field in declared order under its own name: a verdict as its word, a missing value as null,
 /// tests as `{passed, failed, skipped}`, failures as `[{name, place, message}]`, gone and disputed as arrays of test
-/// names, replaces as an array of receipt ids.
+/// names, replaces as an array of receipt ids, numbers as `[{name, value, unit}]` with the value a JSON number.
 pub fn check_json(c: &CheckReport) -> JsonValue {
     JsonValue::Obj(vec![
         member("id", text(&c.id)),
@@ -30,6 +31,15 @@ pub fn check_json(c: &CheckReport) -> JsonValue {
         member("signature", optional_text(&c.signature)),
         member("disputed", JsonValue::Arr(c.disputed.iter().map(|t| text(t)).collect())),
         member("replaces", JsonValue::Arr(c.replaces.iter().map(|id| text(id)).collect())),
+        member("numbers", JsonValue::Arr(c.numbers.iter().map(number_json).collect())),
+    ])
+}
+
+fn number_json(n: &Number) -> JsonValue {
+    JsonValue::Obj(vec![
+        member("name", text(&n.name)),
+        member("value", JsonValue::Num(n.value)),
+        member("unit", text(&n.unit)),
     ])
 }
 

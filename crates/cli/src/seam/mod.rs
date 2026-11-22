@@ -43,7 +43,7 @@ mod wired_proven;
 mod wired_run;
 mod wired_show;
 mod wired_status;
-mod with_replaces;
+mod with_receipt_parts;
 
 pub use proving::Proving;
 pub use run_outcome::RunOutcome;

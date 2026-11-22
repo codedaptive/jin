@@ -6,7 +6,7 @@ use super::not_run_by_name::not_run_by_name;
 use super::remove_agreeing_locked::remove_agreeing_locked;
 use super::run_locked::run_locked;
 use super::run_plan::RunPlan;
-use super::with_replaces::with_replaces;
+use super::with_receipt_parts::with_receipt_parts;
 use crate::args::RunArgs;
 use crate::proof::{disputed_report, latest_receipt};
 use crate::record::{report_from_run, run_count_of};
@@ -38,8 +38,8 @@ use std::path::Path;
 /// `--sealed` only a sealed run's receipt answers (spec s8). An answer first removes, under the folder's lock, the
 /// older receipts in validation/tensile/ that the newer agreeing one makes redundant (spec s7); when it cannot, it
 /// says so on stderr and the answer stands. Any other case runs under the folder's lock. The report of a check that
-/// ran or was answered names the disputed receipts its receipt replaced, and the check counts toward the saving; a
-/// broken or disputed one, or one with nothing to run, does not count.
+/// ran or was answered names the disputed receipts its receipt replaced and the numbers a measure printed, and the
+/// check counts toward the saving; a broken or disputed one, or one with nothing to run, does not count.
 pub(crate) fn run_one(
     check: &Check,
     files: &[CheckFile],
@@ -98,7 +98,7 @@ pub(crate) fn run_one(
         (Ok(RunAnswer::Ran { receipt, published }), unrun) => {
             let file = published.shared.then(|| format!("validation/tensile/{}/{}.json", receipt.check.id, receipt.id));
             let report = not_run_by_name(report_from_run(base, &receipt, false, file), &unrun, &check.id);
-            (with_replaces(report, store), Some(run_count_of(&receipt, true)))
+            (with_receipt_parts(report, store), Some(run_count_of(&receipt, true)))
         }
         (Ok(RunAnswer::AnsweredByFirst(receipt)), _) => answered(base, &receipt, store, &check.id, &key),
         (Err(error), _) => (broken(base, error.to_string()), None),
@@ -117,7 +117,7 @@ fn answered(
         // A line that cannot be written to stderr changes nothing about the answer.
         let _ = writeln!(std::io::stderr(), "tn: cannot remove the receipts the answer makes redundant: {error}");
     }
-    (with_replaces(report_from_run(base, receipt, true, None), store), Some(run_count_of(receipt, false)))
+    (with_receipt_parts(report_from_run(base, receipt, true, None), store), Some(run_count_of(receipt, false)))
 }
 
 /// The check broken before anything ran, with why.
