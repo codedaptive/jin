@@ -12,7 +12,7 @@ const ONLY_SKIPPED: &str = " Test Files  1 skipped (1)\n      Tests  4 skipped (
 const KILLED: &str = "the run was killed by a signal";
 const ENOSPC: &str = "Error: ENOSPC: no space left on device, write";
 const FAILED_LOAD: &str = "the build failed: FAIL  src/broken.test.ts [ src/broken.test.ts ] Error: Failed to load url \
-                           ./missing (resolved id: ./missing) in /tmp/app/src/broken.test.ts. Does the file exist?\n\
+                           ./missing (resolved id: ./missing) in /tmp/app/src/broken.test.ts. Does the file exist?; \
                            FAIL  |engine| src/parse.test.ts [ src/parse.test.ts ] SyntaxError: Unexpected token '}'";
 const FAILED_START: &str = "the build failed: Error: Cannot find module 'vitest-plugin-missing'";
 
