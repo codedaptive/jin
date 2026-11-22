@@ -14,6 +14,7 @@ mod cover;
 mod cover_error;
 mod cover_error_display;
 mod definition;
+mod definition_with_numbers;
 mod entry_kind;
 mod find_package;
 mod folder_entry;
@@ -70,6 +71,8 @@ mod cover_error_display_tests;
 mod cover_error_tests;
 #[cfg(test)]
 mod definition_tests;
+#[cfg(test)]
+mod definition_with_numbers_tests;
 #[cfg(test)]
 mod find_package_tests;
 #[cfg(test)]
@@ -139,6 +142,7 @@ pub use checked::Checked;
 pub use cover::Cover;
 pub use cover_error::CoverError;
 pub use definition::definition;
+pub use definition_with_numbers::definition_with_numbers;
 pub use entry_kind::EntryKind;
 pub use folder_entry::FolderEntry;
 pub use is_never_covered::is_never_covered;
