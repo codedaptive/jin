@@ -1,25 +1,41 @@
-//! verb_show: `tn show <receipt-id>`, one receipt's facts or its whole log; starts nothing.
-use super::{seam_answer, show_json, show_plain, Answer};
+//! verb_show: `tn show <receipt-id or check>`, one receipt's facts, its whole log or its test names; starts nothing.
+use super::show_test_list::TESTS_NOTE;
+use super::{seam_answer, show_json, show_plain, show_test_list, Answer};
 use crate::args::ShowArgs;
 use crate::exit::ExitStatus;
 use crate::json::{json_text, JsonValue};
 use crate::seam::{Proving, Shown};
+use receipts::Verdict;
 use std::path::Path;
 
 type Members = Vec<(String, JsonValue)>;
 
-/// The receipt `args.receipt` through `world`: its facts, or with `--log` its log where this machine kept one. An id
-/// no receipt has is a usage error (2). No saving: the tokens-saved line is `tn run`'s alone (spec s16).
+/// What one view of a found receipt prints: its text, its next step, and whether it found what was asked for here.
+struct View {
+    plain: String,
+    next: String,
+    here: bool,
+}
+
+/// The receipt `args.target` names through `world`: its facts, or with `--log` its log, or with `--tests` its test
+/// names, where this machine has them. A target nothing answers for is a usage error (2). Every found receipt, by id
+/// or by check, exits with its verdict's code (spec s9); a check whose receipts disagree exits 5, with the step that
+/// settles it. A log not here exits 0 with the step that gets it, unless the check is disputed; test names not here
+/// keep their next step and the verdict's code.
+/// No saving: the tokens-saved line is `tn run`'s alone (spec s16).
 pub fn verb_show(args: &ShowArgs, world: &dyn Proving, folder: &Path) -> Answer {
     match world.show(folder, args) {
         Err(e) => seam_answer(&e, "show", args.json),
         Ok(None) => {
-            let id = &args.receipt;
+            let target = &args.target;
             answer(
                 args.json,
                 ExitStatus::Usage,
-                format!("tn: no receipt {id} in validation/tensile/ or the store\n"),
-                vec![("error".to_string(), JsonValue::Str(format!("no receipt {id}")))],
+                format!(
+                    "tn: no receipt and no check {target} answers: neither validation/tensile/ nor the store has a \
+                     receipt for it\n"
+                ),
+                vec![("error".to_string(), JsonValue::Str(format!("nothing answers for {target}")))],
                 "tn status names each check's receipt",
             )
         }
@@ -27,34 +43,86 @@ pub fn verb_show(args: &ShowArgs, world: &dyn Proving, folder: &Path) -> Answer 
     }
 }
 
-/// The answer for a receipt that was found: its facts, its log, or why its log is not here. Each exits 0, since the
-/// receipt answered; its verdict is in the facts.
+/// The answer for a receipt that was found, in the view `args` asks for.
 fn found(args: &ShowArgs, shown: &Shown) -> Answer {
     let receipt = &shown.receipt;
     let mut members = show_json(receipt, shown.shared);
-    if !args.log {
-        let next = format!("the whole output: tn show {} --log", receipt.id);
-        return answer(args.json, ExitStatus::Proven, show_plain(receipt, shown.shared), members, &next);
+    if shown.for_check {
+        members.push(("for_check".to_string(), JsonValue::Bool(true)));
+        members.push(("disputed".to_string(), JsonValue::Bool(shown.disputed)));
     }
-    match &shown.log {
-        Some(bytes) => {
-            let mut text = String::from_utf8_lossy(bytes).into_owned();
-            members.push(("log_text".to_string(), JsonValue::Str(text.clone())));
-            if !text.ends_with('\n') {
-                text.push('\n');
-            }
-            answer(args.json, ExitStatus::Proven, text, members, &format!("the receipt's facts: tn show {}", receipt.id))
-        }
-        None => {
-            members.push(("log_text".to_string(), JsonValue::Null));
-            let plain = format!(
-                "tn: the log of receipt {} is not on this machine: a log stays in the store of the machine that ran \
-                 the check\n",
-                receipt.id
-            );
-            let next = format!("run it here to keep its log: tn run {} --fresh", receipt.check.id);
-            answer(args.json, ExitStatus::Proven, plain, members, &next)
-        }
+    let view = if args.log {
+        log_view(shown, &mut members)
+    } else if args.tests {
+        tests_view(shown, &mut members)
+    } else {
+        let next = format!("the whole output: tn show {} --log", receipt.id);
+        View { plain: show_plain(receipt, shown.shared), next, here: true }
+    };
+    // Only a log not here overrides the verdict's code with 0 (ruling 7); a disputed check is never answered as
+    // proven, even then.
+    let status = if !view.here && args.log && !shown.disputed { ExitStatus::Proven } else { status_of(shown) };
+    let next = if shown.disputed {
+        format!("receipts disagree on this code: tn run {} --fresh settles it", receipt.check.id)
+    } else {
+        view.next
+    };
+    answer(args.json, status, view.plain, members, &next)
+}
+
+/// The receipt's whole log where this machine kept it, else why it is not here.
+fn log_view(shown: &Shown, members: &mut Members) -> View {
+    let receipt = &shown.receipt;
+    let Some(bytes) = &shown.log else {
+        members.push(("log_text".to_string(), JsonValue::Null));
+        let plain = format!(
+            "tn: the log of receipt {} is not on this machine: a log stays in the store of the machine that ran the \
+             check\n",
+            receipt.id
+        );
+        let next = format!("run it here to keep its log: tn run {} --fresh", receipt.check.id);
+        return View { plain, next, here: false };
+    };
+    let mut plain = String::from_utf8_lossy(bytes).into_owned();
+    members.push(("log_text".to_string(), JsonValue::Str(plain.clone())));
+    if !plain.ends_with('\n') {
+        plain.push('\n');
+    }
+    View { plain, next: format!("the receipt's facts: tn show {}", receipt.id), here: true }
+}
+
+/// The receipt's test names, each failing one marked, where its test list is here, else why it is not.
+fn tests_view(shown: &Shown, members: &mut Members) -> View {
+    let receipt = &shown.receipt;
+    let note = ("tests_note".to_string(), JsonValue::Str(TESTS_NOTE.to_string()));
+    let Some(names) = &shown.tests else {
+        members.extend([("test_names".to_string(), JsonValue::Null), note]);
+        let plain = format!(
+            "tn: the names of receipt {}'s tests are not here: they are kept in validation/tensile/ with a shared \
+             receipt\n",
+            receipt.id
+        );
+        let next = format!("run it here to list them: tn run {} --fresh", receipt.check.id);
+        return View { plain, next, here: false };
+    };
+    let listed = JsonValue::Arr(names.iter().map(|n| JsonValue::Str(n.clone())).collect());
+    members.extend([("test_names".to_string(), listed), note]);
+    let plain = show_test_list(names, &receipt.tests.failures);
+    View { plain, next: format!("the receipt's facts: tn show {}", receipt.id), here: true }
+}
+
+/// The code the receipt's verdict earns (spec s9), by id or by check; 5 when the check's receipts disagree, which is
+/// only ever so by check.
+fn status_of(shown: &Shown) -> ExitStatus {
+    if shown.disputed {
+        return ExitStatus::Broke;
+    }
+    match shown.receipt.outcome.verdict {
+        Verdict::Proven => ExitStatus::Proven,
+        Verdict::Failed => ExitStatus::Failed,
+        Verdict::Hung | Verdict::Broken => ExitStatus::Broke,
+        Verdict::NotAvailable => ExitStatus::NotAvailable,
+        Verdict::NoTests => ExitStatus::NoTests,
     }
 }
 

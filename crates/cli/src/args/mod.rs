@@ -3,6 +3,7 @@ mod checks_args;
 mod command;
 mod install_args;
 mod level_value;
+mod max_age_value;
 mod option_error;
 mod parse_args;
 mod parse_checks;
@@ -34,6 +35,8 @@ pub use usage_error::UsageError;
 
 #[cfg(test)]
 mod level_value_tests;
+#[cfg(test)]
+mod max_age_value_tests;
 #[cfg(test)]
 mod option_error_tests;
 #[cfg(test)]

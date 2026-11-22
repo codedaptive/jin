@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use checks::{Check, Cover, Kind};
 use receipts::{
-    check_definition_hash, code_hash, file_digests, CheckPart, CodePart, CoverEntry, CoverRules, EntryContent, LogPart,
-    Outcome, Receipt, RunScope, StoredReceipt, TestsPart, TimePart,
+    check_definition_hash, code_hash, file_digests, CheckPart, CodePart, CoverEntry, CoverRules, EntryContent, Here,
+    LogPart, Narrowing, Outcome, Receipt, RunScope, StoredReceipt, TestsPart, TimePart,
 };
 use runners::CoveredCode;
 
@@ -83,8 +83,14 @@ fn stored(id: &str, started_ms: u64, verdict: receipts::Verdict, code: &[CoverEn
     }
 }
 
-/// A case: its name, the check, its covered code or why it could not be read, its receipts, the answer.
-type Row<'a> = (&'a str, Check, Result<&'a CoveredCode, &'a str>, Vec<StoredReceipt>, CheckReport);
+/// A case: its name, the check, its covered code or why it could not be read, its receipts, the narrowing asked
+/// under, the answer.
+type Row<'a> = (&'a str, Check, Result<&'a CoveredCode, &'a str>, Vec<StoredReceipt>, Narrowing, CheckReport);
+
+/// Nothing narrowed, asked 45 s after a receipt that starts at 100 ms.
+fn plain() -> Narrowing {
+    Narrowing { here: None, max_age_ms: None, now_ms: 45_100 }
+}
 
 fn whole(receipt: Receipt, in_directory: bool) -> StoredReceipt {
     StoredReceipt { receipt, scope: RunScope::Whole, in_directory }
@@ -118,19 +124,62 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
     two_packages.push(file("crates/other/src/lib.rs", b"other"));
     let package_covered = CoveredCode { entries: two_packages, hash: code_hash(&app_now, &CoverRules::default()) };
     let package_def = check_definition_hash(&package);
+    let two_platforms = Check { platforms: vec!["macos-aarch64".into(), "linux-x86_64".into()], ..check() };
+    let two_platforms_def = check_definition_hash(&two_platforms);
+    let elsewhere = Narrowing {
+        here: Some(Here { platform: "linux-x86_64".into(), tools: BTreeMap::new() }),
+        ..plain()
+    };
+    let made_here = Narrowing {
+        here: Some(Here { platform: "macos-aarch64".into(), tools: BTreeMap::new() }),
+        ..plain()
+    };
+    let foreign_proven =
+        Receipt { platform: "linux-x86_64".into(), ..stored("9999999999999999", 200, R::Proven, &now, &def) };
     let rows: Vec<Row> = vec![
         (
-            "a: a fresh check",
+            "a: a fresh check's receipt, with no --max-age",
             Check { fresh: Some(true), ..check() },
             Ok(&covered),
             vec![whole(proven_now.clone(), true)],
-            unproven(Some("a fresh check is never proven by an earlier run: tn run runs it")),
+            plain(),
+            CheckReport {
+                receipt: Some("1111111111111111".into()),
+                platform: Some("macos-aarch64".into()),
+                receipt_verdict: Some(Verdict::Receipt(R::Proven)),
+                age_seconds: Some(45),
+                ..unproven(Some(
+                    "a fresh check counts its receipt only under --max-age: receipt 1111111111111111 is 45 s old",
+                ))
+            },
+        ),
+        (
+            "a: under --here, the receipt was made on another platform",
+            check(),
+            Ok(&covered),
+            vec![whole(proven_now.clone(), true)],
+            elsewhere,
+            CheckReport {
+                here: true,
+                ..unproven(Some(
+                    "no receipt for this code made here (linux-x86_64, with this machine's tool versions)",
+                ))
+            },
+        ),
+        (
+            "a: a check naming two platforms, proven on one",
+            two_platforms.clone(),
+            Ok(&covered),
+            vec![whole(stored("7777777777777777", 100, receipts::Verdict::Proven, &now, &two_platforms_def), true)],
+            plain(),
+            unproven(Some("no proof from linux-x86_64: each platform the check names needs its own receipt")),
         ),
         (
             "b: the covered code cannot be read",
             check(),
             Err(unreadable),
             Vec::new(),
+            plain(),
             unproven(Some(unreadable)),
         ),
         (
@@ -138,6 +187,7 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
             check(),
             Ok(&covered),
             vec![whole(proven_now.clone(), true)],
+            plain(),
             CheckReport {
                 verdict: Verdict::Receipt(R::Proven),
                 tests: Some(TestCounts { passed: 3, failed: 0, skipped: 0 }),
@@ -152,6 +202,7 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
             check(),
             Ok(&covered),
             vec![whole(proven_now.clone(), false)],
+            plain(),
             CheckReport {
                 receipt: Some("1111111111111111".into()),
                 platform: Some("macos-aarch64".into()),
@@ -165,6 +216,7 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
             check(),
             Ok(&covered),
             vec![whole(stored("2222222222222222", 100, receipts::Verdict::Proven, &before, &def), true)],
+            plain(),
             CheckReport {
                 receipt: Some("2222222222222222".into()),
                 platform: Some("macos-aarch64".into()),
@@ -178,6 +230,7 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
             check(),
             Ok(&disagrees),
             vec![whole(stored("2222222222222222", 100, receipts::Verdict::Proven, &before, &def), true)],
+            plain(),
             CheckReport {
                 receipt: Some("2222222222222222".into()),
                 platform: Some("macos-aarch64".into()),
@@ -193,6 +246,7 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
             package.clone(),
             Ok(&package_covered),
             vec![whole(stored("6666666666666666", 100, receipts::Verdict::Proven, &app_before, &package_def), true)],
+            plain(),
             CheckReport {
                 receipt: Some("6666666666666666".into()),
                 platform: Some("macos-aarch64".into()),
@@ -209,11 +263,29 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
                 whole(proven_now.clone(), true),
                 whole(stored("3333333333333333", 200, receipts::Verdict::Hung, &now, &def), true),
             ],
+            plain(),
             CheckReport {
                 receipt: Some("3333333333333333".into()),
                 platform: Some("macos-aarch64".into()),
                 receipt_verdict: Some(Verdict::Receipt(R::Hung)),
                 ..unproven(Some("receipt 3333333333333333 is hung, which does not answer: tn run runs the check again"))
+            },
+        ),
+        (
+            "f: under --here, the receipt made here is hung and a newer one made elsewhere is proven",
+            check(),
+            Ok(&covered),
+            vec![
+                whole(stored("8888888888888888", 100, receipts::Verdict::Hung, &now, &def), true),
+                whole(foreign_proven, true),
+            ],
+            made_here,
+            CheckReport {
+                here: true,
+                receipt: Some("8888888888888888".into()),
+                platform: Some("macos-aarch64".into()),
+                receipt_verdict: Some(Verdict::Receipt(R::Hung)),
+                ..unproven(Some("receipt 8888888888888888 is hung, which does not answer: tn run runs the check again"))
             },
         ),
         (
@@ -224,14 +296,15 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
                 whole(stored("4444444444444444", 300, receipts::Verdict::Proven, &now, &other_def), true),
                 whole(stored("5555555555555555", 100, receipts::Verdict::Proven, &now, &other_def), true),
             ],
+            plain(),
             CheckReport {
                 receipt: Some("4444444444444444".into()),
                 ..unproven(Some("the check's definition changed since receipt 4444444444444444"))
             },
         ),
-        ("h: no receipt", check(), Ok(&covered), Vec::new(), unproven(None)),
+        ("h: no receipt", check(), Ok(&covered), Vec::new(), plain(), unproven(None)),
     ];
-    for (name, check, covered, candidates, expected) in rows {
-        assert_eq!(check_status(&check, base(), covered, &candidates), expected, "{name}");
+    for (name, check, covered, candidates, narrowing, expected) in rows {
+        assert_eq!(check_status(&check, base(), covered, &candidates, &narrowing), expected, "{name}");
     }
 }

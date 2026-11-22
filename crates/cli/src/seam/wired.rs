@@ -1,7 +1,8 @@
 //! Wired: the seam of this build. It answers `checks` from the tracked check files and the files refused as receipts
-//! under validation/tensile/, `status` from the receipts the store knows of, `proven` at any commit from that commit
-//! alone, `run` by running each check through the runners crate and keeping its receipt through the receipts
-//! crate, where no receipt answers, and `show` from validation/tensile/ or the store.
+//! under validation/tensile/, `status` from the receipts the store knows of (under `--here`, with this machine's tool versions asked likewise), `proven` at any commit from that commit
+//! alone (under `--here`, with this machine's tool versions asked from the working folder), `run` by running each check through the runners crate and keeping its receipt through the receipts
+//! crate, where no receipt answers, and `show` from validation/tensile/ or the store, by receipt id or by check (the
+//! receipt standing for its code now), with its test names when asked.
 use super::checks_answer::checks_answer;
 use super::declared_checks::declared_checks;
 use super::wired_proven::wired_proven;

@@ -32,13 +32,20 @@ fn check(runner: Option<&str>) -> Check {
 }
 
 #[test]
-fn pinning_for_names_the_cargo_runners_files_only() {
-    let rows: [(Option<&str>, &[&str]); 3] = [
+fn pinning_for_names_each_runners_files() {
+    let rows: [(Option<&str>, &[&str]); 5] = [
         (Some("cargo"), &["Cargo.lock", "rust-toolchain.toml", "rust-toolchain"]),
-        (Some("pytest"), &[]),
+        (Some("pytest"), &[".python-version", "requirements.txt", "poetry.lock", "uv.lock", "Pipfile.lock"]),
+        (Some("go"), &["go.mod", "go.sum", "go.work", "go.work.sum"]),
+        (Some("junit"), &[]),
         (None, &[]),
     ];
+    let mut failures = Vec::new();
     for (runner, want) in rows {
-        assert_eq!(pinning_for(&check(runner)), want.to_vec(), "runner {runner:?}");
+        let got = pinning_for(&check(runner));
+        if got != want {
+            failures.push(format!("runner {runner:?}: got {got:?}, expected {want:?}"));
+        }
     }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

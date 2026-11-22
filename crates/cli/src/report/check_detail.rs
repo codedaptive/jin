@@ -1,5 +1,5 @@
 //! check_detail: the part of a check's first line after its kind and any verdict word, which depends on the verb.
-use super::{verdict_word, CheckReport, TestCounts, Verdict};
+use super::{age_text, verdict_word, CheckReport, TestCounts, Verdict};
 use receipts::Verdict as R;
 
 /// The detail for `verb` ("run", "status", "proven" or "checks"), shown after the check's kind and verdict word; for
@@ -19,28 +19,46 @@ pub(crate) fn check_detail(c: &CheckReport, verb: &str) -> String {
     }
 }
 
-/// `{counts}  receipt {receipt}{, platform}; nothing it covers has changed; not run again`
+/// `{counts}  {failed reason}  receipt {receipt}{, platform}; nothing it covers has changed; not run again`, the
+/// counts and reason only when present.
 fn answered_detail(c: &CheckReport) -> String {
     let platform = c.platform.as_deref().map(|p| format!(", {p}")).unwrap_or_default();
     let receipt = format!(
         "receipt {}{platform}; nothing it covers has changed; not run again",
         c.receipt.as_deref().unwrap_or_default()
     );
-    join_present(&[c.tests.map(counts_text), Some(receipt)])
+    join_present(&[c.tests.map(counts_text), failed_reason(c), Some(receipt)])
 }
 
-/// `{counts}  ran {ran_seconds} s`, each part only when known.
+/// `{counts}  {failed reason}  ran {ran_seconds} s`, each part only when known.
 fn ran_detail(c: &CheckReport) -> String {
-    join_present(&[c.tests.map(counts_text), c.ran_seconds.map(|s| format!("ran {s} s"))])
+    join_present(&[c.tests.map(counts_text), failed_reason(c), c.ran_seconds.map(|s| format!("ran {s} s"))])
 }
 
-/// `on this code  receipt {receipt}`, then `  ({level}; {platform}; covers {covers joined ", "})` from the ones
-/// present, with no parentheses when none is.
+/// A failed check's non-empty reason, kept on one line: a newline in it shows as `; `, the separator the runners
+/// put between a build's first errors.
+fn failed_reason(c: &CheckReport) -> Option<String> {
+    let reason = c.reason.as_deref().filter(|r| c.verdict == Verdict::Receipt(R::Failed) && !r.is_empty())?;
+    Some(reason.replace('\n', "; "))
+}
+
+/// `on this code  receipt {receipt}`, then `  ({level}; {platform}; covers {covers joined ", "}; made here; {age} old)`
+/// from the ones present (`made here` when the answer counted only this machine's receipts, the age when it depends
+/// on it), with no parentheses when none is.
 fn on_this_code_detail(c: &CheckReport) -> String {
     let receipt = format!("on this code  receipt {}", c.receipt.as_deref().unwrap_or_default());
     let covers = (!c.covers.is_empty()).then(|| format!("covers {}", c.covers.join(", ")));
-    let known: Vec<&str> =
-        [c.level.as_deref(), c.platform.as_deref(), covers.as_deref()].into_iter().flatten().collect();
+    let age = c.age_seconds.map(|s| format!("{} old", age_text(s)));
+    let known: Vec<&str> = [
+        c.level.as_deref(),
+        c.platform.as_deref(),
+        covers.as_deref(),
+        c.here.then_some("made here"),
+        age.as_deref(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
     if known.is_empty() {
         return receipt;
     }

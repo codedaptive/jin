@@ -26,13 +26,13 @@ pub struct CheckReport {
     /// The tests that ran in the check's earlier run and did not run in this one, by name (spec s9): a fact, never a
     /// change to the verdict or the exit code.
     pub gone: Vec<String>,
-    /// Why: the broken or hung reason, the not-available text, or the unproven reason.
+    /// Why: the broken or hung reason, the not-available text, the unproven reason, or a failed build's first errors.
     pub reason: Option<String>,
     /// The tool to install, when a missing tool stopped the check.
     pub missing_tool: Option<String>,
     /// The covered files changed since the receipt (status).
     pub changed: Vec<String>,
-    /// The old receipt's verdict (status, unproven).
+    /// The verdict of the receipt shown on an unproven check (status, proven).
     pub receipt_verdict: Option<Verdict>,
     /// The platform the receipt was made on, when known.
     pub platform: Option<String>,
@@ -41,4 +41,9 @@ pub struct CheckReport {
     pub covers: Vec<String>,
     /// Run with no check file: the receipt is kept in the store only.
     pub local: bool,
+    /// How long before the question the shown receipt started, in whole seconds, when the answer depends on its age:
+    /// under `--max-age`, or when a fresh check's receipt does not count.
+    pub age_seconds: Option<u64>,
+    /// The answer counted only receipts made on this machine's platform with its tool versions (`--here`).
+    pub here: bool,
 }

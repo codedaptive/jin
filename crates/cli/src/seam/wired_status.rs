@@ -1,6 +1,7 @@
 //! wired_status: what `tn status` answers through the checks, receipts and runners crates (spec s8).
 use super::check_base::check_base;
 use super::declared_checks::declared_checks;
+use super::narrowing_for::narrowing_for;
 use super::problem_from_checks::problem_from_checks;
 use super::SeamError;
 use crate::args::StatusArgs;
@@ -10,9 +11,10 @@ use std::path::Path;
 
 /// The checks `args` selects in the repository holding `folder`, each answered from the receipts the store
 /// `.tensile/` knows of on the code it covers as it stands now; a check whose code cannot be read is unproven,
-/// with why. It starts nothing. Opening the store rebuilds a missing or stale index from validation/tensile/
-/// (item 5); a receipt in the store alone never proves (spec s7). Any problem in the check files is the answer;
-/// no check selected is an empty answer.
+/// with why, all under `args`' `--here` and `--max-age`, with one time asked for every check. It starts no check;
+/// under `--here` it asks each selected check's tools their versions, as that check's run would. Opening the store
+/// rebuilds a missing or stale index from validation/tensile/ (item 5); a receipt in the store alone never proves
+/// (spec s7). Any problem in the check files is the answer; no check selected is an empty answer.
 pub(crate) fn wired_status(folder: &Path, args: &StatusArgs) -> Result<Vec<CheckReport>, SeamError> {
     let d = declared_checks(folder)?;
     if !d.checked.problems.is_empty() {
@@ -24,11 +26,14 @@ pub(crate) fn wired_status(folder: &Path, args: &StatusArgs) -> Result<Vec<Check
     }
     let store = receipts::open_store(&d.top)
         .map_err(|e| SeamError::Broke(format!("the store .tensile/ cannot be opened: {e}")))?;
+    let now = receipts::now_ms();
+    let versions = |c: &checks::Check| runners::tool_versions(c, &d.top);
     Ok(selected
         .into_iter()
         .map(|c| {
             let covered = runners::cover::read_covered_code(c, &d.top);
-            check_status(c, check_base(c), covered.as_ref().map_err(String::as_str), &store.receipts(&c.id))
+            let narrowing = narrowing_for(c,&versions, args.here, args.max_age_ms, now);
+            check_status(c, check_base(c), covered.as_ref().map_err(String::as_str), &store.receipts(&c.id), &narrowing)
         })
         .collect())
 }

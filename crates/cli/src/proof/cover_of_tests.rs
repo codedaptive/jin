@@ -95,6 +95,7 @@ fn cover_of_selects_what_the_check_covers() {
     ];
     let results = |c: Check| Check { results: Some("out/results.xml".into()), ..c };
     let workspace = workspace();
+    let pytest_entries: Vec<CoverEntry> = ["tests/test_a.py", ".python-version", "src/x.py"].into_iter().map(file).collect();
     let app = Check { runner: Some("cargo".into()), ..check(Cover::Package(Some("app".into()))) };
     let app_files = vec![
         "Cargo.toml",
@@ -134,6 +135,12 @@ fn cover_of_selects_what_the_check_covers() {
     let mut rows: Vec<Row> =
         paths_rows.into_iter().map(|(name, check, expected)| (name, check, entries.as_slice(), Ok(expected))).collect();
     rows.extend([
+        (
+            "pytest pinning files",
+            Check { runner: Some("pytest".into()), ..check(paths(&["tests"])) },
+            pytest_entries.as_slice(),
+            Ok(vec!["tests/test_a.py", ".python-version"]),
+        ),
         ("a named package, its path dependency and the top files", app.clone(), workspace.as_slice(), Ok(app_files)),
         (
             "the results file, package",

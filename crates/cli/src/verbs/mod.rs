@@ -7,6 +7,7 @@ mod help_text;
 mod seam_answer;
 mod show_json;
 mod show_plain;
+mod show_test_list;
 mod usage_answer;
 mod verb_checks;
 mod verb_install;
@@ -23,6 +24,7 @@ pub use help_text::help_text;
 pub use seam_answer::seam_answer;
 pub use show_json::show_json;
 pub use show_plain::show_plain;
+pub use show_test_list::show_test_list;
 pub(crate) use usage_answer::usage_answer;
 pub use verb_checks::verb_checks;
 pub use verb_install::verb_install;
@@ -48,6 +50,8 @@ mod show_fixture;
 mod show_json_tests;
 #[cfg(test)]
 mod show_plain_tests;
+#[cfg(test)]
+mod show_test_list_tests;
 #[cfg(test)]
 mod verb_checks_tests;
 #[cfg(test)]

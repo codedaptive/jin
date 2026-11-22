@@ -1,7 +1,8 @@
 //! Shown: what `tn show` answers about one receipt.
 //! No sibling test: it only declares a plain struct, which has no behaviour a test could fail on.
 
-/// One receipt found by its id, where it was found, and its log when asked for.
+/// One receipt found by its id or as the receipt standing for a check, where it was found, and its log or its test
+/// names when asked for.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Shown {
     pub receipt: receipts::Receipt,
@@ -11,4 +12,11 @@ pub struct Shown {
     /// The whole log this machine kept for the receipt: `Some` only when it was asked for and is kept here, since
     /// logs stay on the machine that ran the check.
     pub log: Option<Vec<u8>>,
+    /// The names of the receipt's tests, one per test the tool reports: `Some` only when they were asked for and
+    /// the receipt's test list is in validation/tensile/, where a shared receipt keeps it.
+    pub tests: Option<Vec<String>>,
+    /// The receipt was found as the one standing for a check on its code now, not by its id.
+    pub for_check: bool,
+    /// Found for a check, and the receipts that count for that code disagree, so the receipt shown answers nothing.
+    pub disputed: bool,
 }

@@ -4,6 +4,7 @@ use crate::args::{ProvenArgs, RunArgs, ShowArgs, StatusArgs};
 use crate::report::CheckReport;
 use crate::seam::{Proving, RunOutcome, SeamError, Shown};
 use std::path::Path;
+use receipts::Verdict;
 
 /// A seam whose show answers with a fixed result; the other verbs are not asked here.
 struct Fake(Result<Option<Shown>, SeamError>);
@@ -28,7 +29,7 @@ impl Proving for Fake {
 
 /// The fixture's proven receipt, from this machine's store, with `log` as the log the seam found.
 fn found(log: Option<&str>) -> Result<Option<Shown>, SeamError> {
-    Ok(Some(Shown { receipt: show_fixture(true), shared: false, log: log.map(|l| l.as_bytes().to_vec()) }))
+    Ok(Some(Shown { receipt: show_fixture(true), shared: false, log: log.map(|l| l.as_bytes().to_vec()), tests: None, for_check: false, disputed: false }))
 }
 
 /// The proven fixture's facts as `show_plain` writes them (store only).
@@ -76,7 +77,7 @@ fn verb_show_answers_each_outcome_of_the_seam() {
             false,
             false,
             2,
-            "tn: no receipt 0123456789abcdef in validation/tensile/ or the store\n\
+            "tn: no receipt and no check 0123456789abcdef answers: neither validation/tensile/ nor the store has a receipt for it\n\
              next: tn status names each check's receipt\n"
                 .into(),
         ),
@@ -86,7 +87,7 @@ fn verb_show_answers_each_outcome_of_the_seam() {
             false,
             true,
             2,
-            "{\"verb\":\"show\",\"error\":\"no receipt 0123456789abcdef\",\"exit\":2,\
+            "{\"verb\":\"show\",\"error\":\"nothing answers for 0123456789abcdef\",\"exit\":2,\
              \"next\":\"tn status names each check's receipt\"}\n"
                 .into(),
         ),
@@ -157,8 +158,110 @@ fn verb_show_answers_each_outcome_of_the_seam() {
         ),
     ];
     for (name, seam, log, json, code, stdout) in rows {
-        let args = ShowArgs { receipt: "0123456789abcdef".into(), log, json };
+        let args = ShowArgs { target: "0123456789abcdef".into(), log, json, tests: false };
         let expected = Answer { stdout, code, ..Answer::default() };
         assert_eq!(verb_show(&args, &Fake(seam), Path::new("/r")), expected, "row: {name}");
     }
+
+    let verdicts = [
+        ("proven", Verdict::Proven, true, false, 0),
+        ("failed", Verdict::Failed, true, false, 1),
+        ("hung", Verdict::Hung, true, false, 5),
+        ("broken", Verdict::Broken, true, false, 5),
+        ("not available", Verdict::NotAvailable, true, false, 3),
+        ("no tests", Verdict::NoTests, true, false, 4),
+        ("disputed", Verdict::Proven, true, true, 5),
+        ("failed by id", Verdict::Failed, false, false, 1),
+        ("hung by id", Verdict::Hung, false, false, 5),
+        ("broken by id", Verdict::Broken, false, false, 5),
+        ("not available by id", Verdict::NotAvailable, false, false, 3),
+        ("no tests by id", Verdict::NoTests, false, false, 4),
+    ];
+    for (name, verdict, for_check, disputed, code) in verdicts {
+        let mut shown = found(None).unwrap().unwrap();
+        shown.receipt.outcome.verdict = verdict;
+        shown.for_check = for_check;
+        shown.disputed = disputed;
+        let target = if for_check { "search-unit" } else { "0123456789abcdef" };
+        let args = ShowArgs { target: target.into(), log: false, json: false, tests: false };
+        let answer = verb_show(&args, &Fake(Ok(Some(shown))), Path::new("/r"));
+        assert_eq!(answer.code, code, "{name}");
+        if name == "proven" {
+            assert_eq!(answer.stdout, format!("{FACTS}next: the whole output: tn show 0123456789abcdef --log\n"));
+        }
+        let next = if disputed {
+            "next: receipts disagree on this code: tn run search-unit --fresh settles it\n"
+        } else {
+            "next: the whole output: tn show 0123456789abcdef --log\n"
+        };
+        assert!(answer.stdout.ends_with(next), "{name}: {}", answer.stdout);
+    }
+
+    let rows = [
+        ("by check json", false, true, false, true, 0,
+         format!("{{\"verb\":\"show\",{MEMBERS},\"for_check\":true,\"disputed\":false,\"exit\":0,\"next\":\"the whole output: tn show 0123456789abcdef --log\"}}\n")),
+        ("disputed json", false, true, true, true, 5,
+         format!("{{\"verb\":\"show\",{MEMBERS},\"for_check\":true,\"disputed\":true,\"exit\":5,\"next\":\"receipts disagree on this code: tn run search-unit --fresh settles it\"}}\n")),
+        ("missing log by check", true, false, false, true, 0,
+         format!("{GONE}next: run it here to keep its log: tn run search-unit --fresh\n")),
+        ("missing log by disputed check", true, false, true, true, 5,
+         format!("{GONE}next: receipts disagree on this code: tn run search-unit --fresh settles it\n")),
+    ];
+    for (name, log, json, disputed, for_check, code, stdout) in rows {
+        let mut shown = found(None).unwrap().unwrap();
+        shown.for_check = for_check;
+        shown.disputed = disputed;
+        let args = ShowArgs { target: "search-unit".into(), log, json, tests: false };
+        assert_eq!(verb_show(&args, &Fake(Ok(Some(shown))), Path::new("/r")), Answer { stdout, code, ..Answer::default() }, "{name}");
+    }
+
+    let rows = [
+        ("names plain", Some(vec!["t_alpha".to_string(), "t_beta".to_string()]), false, false, 0,
+         "t_alpha\nt_beta\none entry per test the tool reports; a loop inside a test is one entry\nnext: the receipt's facts: tn show 0123456789abcdef\n".to_string()),
+        ("names by failed check", Some(vec!["t_alpha".to_string()]), false, true, 1,
+         "t_alpha\none entry per test the tool reports; a loop inside a test is one entry\nnext: the receipt's facts: tn show 0123456789abcdef\n".to_string()),
+        ("names with failure", Some(vec!["t_alpha".to_string(), "t_quiet".to_string()]), false, false, 0,
+         "t_alpha\nt_quiet  failed\none entry per test the tool reports; a loop inside a test is one entry\nnext: the receipt's facts: tn show 0123456789abcdef\n".to_string()),
+        ("names json", Some(vec!["t_alpha".to_string(), "t_beta".to_string()]), true, false, 0,
+         format!("{{\"verb\":\"show\",{MEMBERS},\"test_names\":[\"t_alpha\",\"t_beta\"],\"tests_note\":\"one entry per test the tool reports; a loop inside a test is one entry\",\"exit\":0,\"next\":\"the receipt's facts: tn show 0123456789abcdef\"}}\n")),
+        ("names json by check", Some(vec!["t_alpha".to_string()]), true, true, 0,
+         format!("{{\"verb\":\"show\",{MEMBERS},\"for_check\":true,\"disputed\":false,\"test_names\":[\"t_alpha\"],\"tests_note\":\"one entry per test the tool reports; a loop inside a test is one entry\",\"exit\":0,\"next\":\"the receipt's facts: tn show 0123456789abcdef\"}}\n")),
+        ("names unavailable by check", None, false, true, 1,
+         "tn: the names of receipt 0123456789abcdef's tests are not here: they are kept in validation/tensile/ with a shared receipt\nnext: run it here to list them: tn run search-unit --fresh\n".to_string()),
+        ("names unavailable json", None, true, false, 0,
+         format!("{{\"verb\":\"show\",{MEMBERS},\"test_names\":null,\"tests_note\":\"one entry per test the tool reports; a loop inside a test is one entry\",\"exit\":0,\"next\":\"run it here to list them: tn run search-unit --fresh\"}}\n")),
+    ];
+    for (name, tests, json, for_check, code, stdout) in rows {
+        let mut shown = found(None).unwrap().unwrap();
+        shown.tests = tests;
+        if name == "names with failure" { shown.receipt.tests.failures = show_fixture(false).tests.failures; }
+        shown.for_check = for_check;
+        if for_check && name != "names json by check" { shown.receipt.outcome.verdict = Verdict::Failed; }
+        let args = ShowArgs { target: "search-unit".into(), log: false, json, tests: true };
+        assert_eq!(verb_show(&args, &Fake(Ok(Some(shown))), Path::new("/r")), Answer { stdout, code, ..Answer::default() }, "{name}");
+    }
+
+    // names unavailable by disputed check: a disputed check never exits 0, even when its names are not here
+    let mut shown = found(None).unwrap().unwrap();
+    shown.for_check = true;
+    shown.disputed = true;
+    let args = ShowArgs { target: "search-unit".into(), log: false, json: false, tests: true };
+    let stdout = "tn: the names of receipt 0123456789abcdef's tests are not here: they are kept in validation/tensile/ with a shared receipt\n\
+                  next: receipts disagree on this code: tn run search-unit --fresh settles it\n".to_string();
+    assert_eq!(verb_show(&args, &Fake(Ok(Some(shown))), Path::new("/r")), Answer { stdout, code: 5, ..Answer::default() });
+
+    // names unavailable by id on a failed receipt: test names not here keep the verdict's code
+    let mut shown = found(None).unwrap().unwrap();
+    shown.receipt.outcome.verdict = Verdict::Failed;
+    let args = ShowArgs { target: "0123456789abcdef".into(), log: false, json: false, tests: true };
+    let stdout = "tn: the names of receipt 0123456789abcdef's tests are not here: they are kept in validation/tensile/ with a shared receipt\n\
+                  next: run it here to list them: tn run search-unit --fresh\n".to_string();
+    assert_eq!(verb_show(&args, &Fake(Ok(Some(shown))), Path::new("/r")), Answer { stdout, code: 1, ..Answer::default() });
+
+    // missing log by id on a failed receipt: a log not here exits 0 with the step that gets it
+    let mut shown = found(None).unwrap().unwrap();
+    shown.receipt.outcome.verdict = Verdict::Failed;
+    let args = ShowArgs { target: "0123456789abcdef".into(), log: true, json: false, tests: false };
+    let stdout = format!("{GONE}next: run it here to keep its log: tn run search-unit --fresh\n");
+    assert_eq!(verb_show(&args, &Fake(Ok(Some(shown))), Path::new("/r")), Answer { stdout, code: 0, ..Answer::default() });
 }

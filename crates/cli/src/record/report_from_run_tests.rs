@@ -46,9 +46,22 @@ fn report_from_run_adds_how_the_run_answered() {
             CheckReport { answered: true, ..from_receipt(R::Proven) },
         ),
         (
-            "a failed run keeps no reason",
+            "a failed build says why",
             R::Failed,
-            "1 test failed",
+            "the build failed: error[E0425]: cannot find value `x` in this scope",
+            2.4,
+            false,
+            Some(file),
+            CheckReport {
+                receipt_file: Some(file.into()), ran_seconds: Some(2),
+                reason: Some("the build failed: error[E0425]: cannot find value `x` in this scope".into()),
+                ..from_receipt(R::Failed)
+            },
+        ),
+        (
+            "failed tests with no reason have none",
+            R::Failed,
+            "",
             2.4,
             false,
             Some(file),

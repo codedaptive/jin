@@ -15,9 +15,9 @@ fn names_each_verb_of_this_build_and_its_options() {
     let usage = [
         "  tn run [<check or path>...] [--json] [--failed] [--fresh] [--sealed] [--live] [--level <label>]",
         "  tn run [--json] -- <command>...",
-        "  tn status [<check or path>...] [--json] [--level <label>]",
-        "  tn proven <commit> [--json] [--sealed]",
-        "  tn show <receipt-id> [--json] [--log]",
+        "  tn status [<check or path>...] [--json] [--level <label>] [--here] [--max-age <time>]",
+        "  tn proven <commit> [--json] [--sealed] [--here] [--max-age <time>]",
+        "  tn show <receipt-id or check> [--json] [--log] [--tests]",
         "  tn checks [--json]",
         "  tn install [--no-place] [--short-name] [--target claude,codex,cursor] [--mode skill] [--location local] [-y] \
          [--json]",
@@ -30,6 +30,15 @@ fn names_each_verb_of_this_build_and_its_options() {
         let opens = format!("  {option}  ");
         assert!(help_text().lines().any(|l| l.starts_with(&opens)), "help lacks the option line for {option}");
     }
+    for option in ["--here", "--max-age <time>"] {
+        let opens = format!("  {option} ");
+        let line = help_text().lines().find(|l| l.starts_with(&opens));
+        assert!(line.is_some_and(|l| l.contains("status, proven:")), "help lacks the option line for {option}");
+    }
+    assert!(help_text().contains(concat!(
+        "  --log            show: print the receipt's whole output, where its log is on this machine\n",
+        "  --tests          show: list the receipt's tests, one entry per test the tool reports\n",
+    )));
     let verbs = [
         ("show", "one receipt"),
         ("install", "~/.local/bin"),
@@ -86,7 +95,7 @@ fn says_which_verbs_answer_in_this_build() {
         "  tn status and tn checks answer.",
         "  tn proven answers at any commit, read from the commit alone.",
         "  tn run accepts --live, but this build passes no run output through.",
-        "  tn show answers by receipt id; --tests is not in this build.",
+        "  tn show answers by receipt id or by check.",
         "  tn install and tn uninstall answer.",
     ];
     for line in lines {

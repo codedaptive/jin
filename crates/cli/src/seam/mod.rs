@@ -6,8 +6,11 @@ mod checks_answer;
 mod declared;
 mod declared_checks;
 mod is_check_file;
+mod narrowing_for;
+mod narrowings_by_here;
 mod not_run_by_name;
 mod problem_from_checks;
+mod proof_by_narrowing;
 mod proving;
 mod run_inputs_for;
 #[cfg(unix)]
@@ -51,9 +54,15 @@ mod declared_checks_integration;
 #[cfg(test)]
 mod is_check_file_tests;
 #[cfg(test)]
+mod narrowing_for_tests;
+#[cfg(test)]
+mod narrowings_by_here_tests;
+#[cfg(test)]
 mod not_run_by_name_tests;
 #[cfg(test)]
 mod problem_from_checks_tests;
+#[cfg(test)]
+mod proof_by_narrowing_tests;
 // It runs git, so it is in the integration group: the unit run skips paths holding `integration::`.
 #[cfg(test)]
 #[path = "run_inputs_for_tests.rs"]

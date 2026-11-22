@@ -1,26 +1,29 @@
 //! check_status: what `tn status` says of one check from the receipts it is given (spec s8); it starts nothing.
 use checks::Check;
 use receipts::{
-    answer_for_key, changed_since, check_cover_rules, check_definition_hash, code_hash, make_key, verdict_label,
-    DefinitionHash, Receipt, StoredReceipt,
+    changed_since, check_cover_rules, check_definition_hash, check_rules_of, code_hash, make_key, standing_for_key,
+    verdict_label, DefinitionHash, Narrowing, Receipt, StoredReceipt,
 };
 use runners::CoveredCode;
 
-use super::{cover_of, latest_receipt, receipt_report};
+use super::{cover_of, latest_receipt, standing_report};
 use crate::report::{CheckReport, Verdict};
 
-/// `base` answered for `check` on the code it covers now, `covered`, or why that code could not be read. Only a
-/// receipt in the shared directory that answers the check's key proves or fails it; every other case is
-/// unproven, with the receipt it nearly had and why it does not answer.
+/// `base` answered for `check` on the code it covers now, `covered`, or why that code could not be read, under the
+/// caller's `narrowing` (`--here`, `--max-age`). Where the check stands on its key (`standing_for_key`, under the
+/// check's own rules) decides it when it can (`standing_report`): only a receipt in the shared directory that
+/// answers proves or fails it, and a fresh check's receipt counts only under `--max-age`. Every other case is
+/// unproven, with the receipt it nearly had and why it does not answer: the receipt the check stands on, when the
+/// receipts do not disagree (so under `--here` it is one made here), else the check's latest receipt of this
+/// definition, else the newest receipt at all.
 pub fn check_status(
     check: &Check,
     base: CheckReport,
     covered: Result<&CoveredCode, &str>,
     candidates: &[StoredReceipt],
+    narrowing: &Narrowing,
 ) -> CheckReport {
-    if check.fresh == Some(true) {
-        return unproven(base, Some("a fresh check is never proven by an earlier run: tn run runs it".to_string()));
-    }
+    let base = CheckReport { here: narrowing.here.is_some(), ..base };
     let covered = match covered {
         Ok(covered) => covered,
         Err(why) => return unproven(base, Some(why.to_string())),
@@ -30,10 +33,13 @@ pub fn check_status(
         Ok(key) => key,
         Err(error) => return unproven(base, Some(format!("tn cannot make this check's key: {error}"))),
     };
-    match answer_for_key(candidates, &key) {
-        Some(answer) if answer.in_directory => receipt_report(base, &answer.receipt),
-        Some(answer) => store_only(base, &answer.receipt),
-        None => match latest_receipt(candidates, &definition) {
+    let standing = standing_for_key(candidates, &key, &check_rules_of(check), narrowing);
+    if let Some(report) = standing_report(base.clone(), &standing, narrowing) {
+        return report;
+    }
+    match (&standing.dispute, &standing.receipt) {
+        (None, Some(stood)) => changed(base, &stood.receipt, check, covered),
+        _ => match latest_receipt(candidates, &definition) {
             Some(latest) => changed(base, &latest.receipt, check, covered),
             None => definition_changed(base, candidates),
         },
@@ -42,21 +48,6 @@ pub fn check_status(
 
 fn unproven(base: CheckReport, reason: Option<String>) -> CheckReport {
     CheckReport { verdict: Verdict::Unproven, reason, ..base }
-}
-
-/// Spec s7: status never answers from this folder's store alone.
-fn store_only(base: CheckReport, receipt: &Receipt) -> CheckReport {
-    CheckReport {
-        receipt: Some(receipt.id.clone()),
-        platform: Some(receipt.platform.clone()),
-        ..unproven(
-            base,
-            Some(format!(
-                "receipt {} is in this folder's store only: tn run writes it into validation/tensile/",
-                receipt.id
-            )),
-        )
-    }
 }
 
 /// The check's latest receipt does not answer: its code changed (the changed paths say which), or its verdict

@@ -50,7 +50,7 @@ macro_rules! found_case {
             if $remove_store {
                 fs::remove_dir_all(repo.0.join(".tensile")).unwrap();
             }
-            let shown = wired_show(&repo.0, &ShowArgs { receipt: id.clone(), log: $log, json: false }).unwrap();
+            let shown = wired_show(&repo.0, &ShowArgs { target: id.clone(), log: $log, json: false, tests: false }).unwrap();
             assert!(shown.is_some(), "receipt {id} should be found");
             let shown = shown.unwrap();
             assert_eq!(shown.receipt.id, id);
@@ -58,6 +58,9 @@ macro_rules! found_case {
             assert_eq!(shown.receipt.outcome.reason, "fixture passed");
             assert_eq!(shown.shared, $shared);
             assert_eq!(shown.log.as_deref(), $expected_log);
+            assert_eq!(shown.tests, None);
+            assert!(!shown.for_check);
+            assert!(!shown.disputed);
         }
     };
 }
@@ -77,7 +80,7 @@ fn wired_show_answers_none_for_an_id_no_receipt_has() {
     publish(&repo, RunScope::Whole);
     // unknown, traversal, uppercase, wrong length
     for id in ["0000000000000000", "../x", "ABCDEF0123456789", "0123456789abcde"] {
-        let result = wired_show(&repo.0, &ShowArgs { receipt: id.into(), log: true, json: false }).unwrap();
+        let result = wired_show(&repo.0, &ShowArgs { target: id.into(), log: true, json: false, tests: false }).unwrap();
         assert!(result.is_none(), "id {id:?}: expected None");
     }
 }
@@ -85,6 +88,65 @@ fn wired_show_answers_none_for_an_id_no_receipt_has() {
 #[test]
 fn wired_show_outside_git() {
     let outside = Scratch::new();
-    let args = ShowArgs { receipt: "0000000000000000".into(), log: false, json: false };
+    let args = ShowArgs { target: "0000000000000000".into(), log: false, json: false, tests: false };
     assert!(matches!(wired_show(&outside.0, &args), Err(SeamError::NotGitRepo)));
+}
+
+#[test]
+fn wired_show_reads_shared_test_names_when_requested() {
+    for (scope, tests, expected) in [
+        (RunScope::Whole, true, Some(vec!["t_alpha".to_string()])),
+        (RunScope::Whole, false, None),
+        (RunScope::Failed, true, None),
+    ] {
+        let repo = Scratch::repo();
+        repo.write("tensile.toml", CHECK);
+        repo.add("tensile.toml");
+        let id = publish(&repo, scope);
+        let args = ShowArgs { target: id, log: false, json: false, tests };
+        let shown = wired_show(&repo.0, &args).unwrap().unwrap();
+        assert_eq!(shown.tests, expected, "tests={tests}");
+        assert!(!shown.for_check);
+        assert!(!shown.disputed);
+    }
+}
+
+#[test]
+fn wired_show_finds_current_receipt_by_check() {
+    for (change, found) in [(false, true), (true, false)] {
+        let repo = Scratch::repo();
+        repo.write("tensile.toml", CHECK);
+        repo.write("src/a.txt", "one\n");
+        repo.add("tensile.toml");
+        repo.add("src/a.txt");
+        let args = vec!["run".to_string(), "demo".to_string()];
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        assert_eq!(crate::run_main(&args, &crate::seam::Wired, &repo.0, None, 0, &mut out, &mut err), 0,
+            "stdout: {:?}, stderr: {:?}", String::from_utf8_lossy(&out), String::from_utf8_lossy(&err));
+        if change { repo.write("src/a.txt", "two\n"); }
+        let args = ShowArgs { target: "demo".into(), log: false, json: false, tests: false };
+        let shown = wired_show(&repo.0, &args).unwrap();
+        assert_eq!(shown.is_some(), found, "changed={change}");
+        if let Some(shown) = shown {
+            assert!(shown.for_check);
+            assert!(!shown.disputed);
+            assert!(shown.shared);
+            assert_eq!(shown.receipt.check.id, "demo");
+            assert_eq!(shown.receipt.outcome.verdict, Verdict::Proven);
+        }
+    }
+}
+
+#[test]
+fn wired_show_unknown_check_without_and_with_check_file() {
+    for check_file in [false, true] {
+        let repo = Scratch::repo();
+        if check_file {
+            repo.write("tensile.toml", CHECK);
+            repo.add("tensile.toml");
+        }
+        let args = ShowArgs { target: "nosuch".into(), log: false, json: false, tests: false };
+        assert!(wired_show(&repo.0, &args).unwrap().is_none(), "check_file={check_file}");
+    }
 }
