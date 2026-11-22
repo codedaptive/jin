@@ -5,8 +5,7 @@ use receipts::{Number, Repeated};
 
 /// One compact object and a newline, its members in this order: verb, check, repeats (`{"receipt": id}` or
 /// `{"claim": {name, value, unit}}`), tolerance as a fraction, agreed, past (`[{name, first, second}]`, each value as
-/// `{value, unit}`, a missing second as null), cannot (null when it can), unkept (null when the receipt was
-/// written), exit (`code`) and next.
+/// `{value, unit}`, a missing second as null), cannot (null when it can), exit (`code`) and next.
 pub fn reproduce_json(r: &ReproduceReport, code: u8, next: &str) -> String {
     let repeats = match &r.repeats {
         Repeated::Receipt(id) => obj(vec![("receipt", text(id))]),
@@ -23,7 +22,6 @@ pub fn reproduce_json(r: &ReproduceReport, code: u8, next: &str) -> String {
         ("agreed", JsonValue::Bool(r.agreed)),
         ("past", JsonValue::Arr(r.past.iter().map(past_json).collect())),
         ("cannot", r.cannot.as_deref().map_or(JsonValue::Null, text)),
-        ("unkept", r.unkept.as_deref().map_or(JsonValue::Null, text)),
         ("exit", JsonValue::Int(i64::from(code))),
         ("next", text(next)),
     ]);

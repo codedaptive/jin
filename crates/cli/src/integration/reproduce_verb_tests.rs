@@ -118,10 +118,17 @@ fn reproduce_verb_repeats_receipts_and_claims() {
                 }
             }
             if let Some((validation_before, store_before)) = other_before {
-                assert!(out.lines().any(|line| line.starts_with("  receipt not kept: ")
-                    && line.len() > "  receipt not kept: ".len()), "{label}: {out}");
+                assert!(!out.lines().any(|line| line.starts_with("  receipt not kept")), "{label}: {out}");
                 assert_eq!(snapshot(dir), validation_before, "{label}: validation receipts changed");
-                assert_eq!(snapshot(".tensile/receipts/speed"), store_before, "{label}: store receipts changed");
+                let store_after = snapshot(".tensile/receipts/speed");
+                assert!(store_before.iter().all(|entry| store_after.contains(entry)), "{label}: existing store receipts changed");
+                let new: Vec<_> = receipt_paths(&repo, ".tensile/receipts/speed")
+                    .into_iter().filter(|path| !local_before.contains(path)).collect();
+                assert_eq!(new.len(), 1, "{label}: {new:?}");
+                let new_id = new[0].file_stem().unwrap().to_str().unwrap();
+                let (code, out, err) = invoke(&repo, &home, &["show", new_id]);
+                assert_eq!(code, 0, "{label}: {out} {err}");
+                assert!(out.contains(new_id), "{label}: {out}");
                 return;
             }
             if json_output {
