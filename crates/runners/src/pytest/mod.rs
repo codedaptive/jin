@@ -8,6 +8,10 @@
 //! but for an xfail (skipped too), which `-rA` also names by node id: `-rA` names a skipped test as
 //! `SKIPPED [1] <file>:<line>: <reason>`, with no node id, and a run without `-v` does not name it. A check written
 //! plainly is given `-v`, so it is read from the `-v` lines; a run that sets `-q` is not.
+//!
+//! Known gap: a run started through `poetry`, `pipenv`, `pdm`, `hatch`, `rye` or `py` has no reader in `launched_at`,
+//! so it is left as written: it runs whole, with no `-v` and no `--failed` narrowing, and its receipt carries no
+//! per-test names. A launcher's reader is added only once that tool is installed here to check it against.
 
 mod broken_phrases;
 mod collection_errors;
