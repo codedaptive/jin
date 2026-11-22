@@ -13,12 +13,15 @@ fn dispute_for_key_counts_only_receipts_that_may_answer_the_key() {
     failed_only.scope = RunScope::Failed;
     let mut no_check_file = at("a2", LINUX, 20, Failed);
     no_check_file.scope = RunScope::NoCheckFile;
+    let mut reproduce = at("a2", LINUX, 20, Failed);
+    reproduce.scope = RunScope::Reproduce;
     // Each row: name, the receipt beside a proven a1, expected disputed ids.
     let rows = [
         ("a failure of this key", at("a2", LINUX, 20, Failed), Some(vec!["a1", "a2"])),
         ("a run with no check file", no_check_file, Some(vec!["a1", "a2"])),
         ("a failure of another key", other_key, None),
         ("a run of the failed tests alone", failed_only, None),
+        ("a reproduce run of other code", reproduce, None),
         ("not available", at("a2", LINUX, 20, NotAvailable), None),
     ];
     for (name, beside, expected) in rows {

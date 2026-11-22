@@ -75,3 +75,32 @@ fn the_next_whole_run_on_the_platform_replaces_the_earlier_in_the_directory_only
     assert!(seen.contains(&(first.receipt.id.clone(), false)));
     assert_eq!(seen.len(), 2);
 }
+
+#[test]
+fn a_reproduce_run_stays_in_the_store_and_is_found_by_id() {
+    let repo = TempDir::new().unwrap();
+    let mut store = open_store(repo.path()).unwrap();
+    let (whole, names) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &["t::a", "t::b"]);
+    store.publish(&whole, &names, RunScope::Whole, b"", &json!({})).unwrap();
+    let (sealed, names) = test_receipt("unit", "linux-x86_64", 2, Verdict::Proven, &["t::c"]);
+    let results = json!([{"name": "t::c", "outcome": "passed"}]);
+    let published = store.publish(&sealed, &names, RunScope::Reproduce, b"the log", &results).unwrap();
+    assert_eq!(published, Published { shared: false, removed: Vec::new() });
+    let id = &sealed.receipt.id;
+    let base = repo.path().join(".tensile");
+    assert_eq!(fs::read_to_string(base.join(format!("receipts/unit/{id}.json"))).unwrap(), sealed.text);
+    assert_eq!(fs::read_to_string(base.join(format!("receipts/unit/{id}.scope"))).unwrap(), "\"reproduce\"");
+    assert_eq!(fs::read(base.join(format!("logs/{id}.log"))).unwrap(), b"the log");
+    assert!(base.join(format!("results/{id}.json")).exists());
+    let shared = repo.path().join("validation/tensile/unit");
+    let mut files: Vec<String> =
+        fs::read_dir(&shared).unwrap().map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
+    files.sort();
+    // `printf 't::a\nt::b\n' | shasum -a 256`, first 16 hex.
+    assert_eq!(files, [format!("{}.json", whole.receipt.id), "tests-f8e08e6e40014a40.txt".to_owned()]);
+    assert_eq!(fs::read_to_string(shared.join(format!("{}.json", whole.receipt.id))).unwrap(), whole.text);
+    let stored = store.receipt(id).unwrap();
+    assert_eq!((stored.scope, stored.in_directory), (RunScope::Reproduce, false));
+    assert_eq!(store.results(id), Some(results));
+    assert_eq!(store.test_names(id), Some(vec!["t::c".to_owned()]));
+}

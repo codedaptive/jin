@@ -24,6 +24,12 @@ fn a_failed_scope_run_does_not_count() {
 }
 
 #[test]
+fn a_reproduce_run_does_not_count() {
+    let stored = StoredReceipt { scope: RunScope::Reproduce, ..fixture_stored("a1", LINUX, 10, Verdict::Proven) };
+    assert!(!counts_for_key(&stored, &fixture_key()));
+}
+
+#[test]
 fn a_not_available_receipt_does_not_count() {
     assert!(!counts_for_key(&fixture_stored("a1", LINUX, 10, Verdict::NotAvailable), &fixture_key()));
 }
