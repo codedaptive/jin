@@ -10,8 +10,9 @@
 //! plainly is given `-v`, so it is read from the `-v` lines; a run that sets `-q` is not.
 //!
 //! Known gap: a run started through `poetry`, `pipenv`, `pdm`, `hatch`, `rye` or `py` has no reader in `launched_at`,
-//! so it is left as written: it runs whole, with no `-v` and no `--failed` narrowing, and its receipt carries no
-//! per-test names. A launcher's reader is added only once that tool is installed here to check it against.
+//! so it is left as written: it runs whole, with no added `-v` and no `--failed` narrowing, so its receipt carries only
+//! the test names the run itself prints: the failed and errored node ids of pytest's short summary, and the tests a
+//! `-v` or `-rA` in the check's own command names. A launcher's reader is added only once that tool is installed here to check it against.
 
 mod broken_phrases;
 mod collection_errors;
