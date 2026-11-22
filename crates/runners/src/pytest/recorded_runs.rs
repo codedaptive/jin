@@ -244,3 +244,42 @@ INTERNALERROR> RuntimeError: hook broke
 
 ============================ no tests ran in 0.02s =============================
 "#;
+
+/// `test_pass`, `test_fail` (`assert 1 == 2`), `test_skip` skipped (reason `no`) and `test_known` marked `xfail`
+/// that fails, `-v` alone: the plain form with the `-v` `report_command` adds (Python 3.15.2; the rootdir was a
+/// `mktemp -d` folder, written here as a fixed path); exit 1.
+pub(crate) const PLAIN_REPORTED: &str = r#"============================= test session starts ==============================
+platform darwin -- Python 3.15.2, pytest-9.1.1, pluggy-1.7.0 -- /opt/homebrew/opt/python@3.15/bin/python3.15
+rootdir: /private/tmp/tn-pytest-cap/plain
+collecting ... collected 4 items
+
+test_a.py::test_pass PASSED                                              [ 25%]
+test_a.py::test_fail FAILED                                              [ 50%]
+test_a.py::test_skip SKIPPED (no)                                        [ 75%]
+test_a.py::test_known XFAIL                                              [100%]
+
+=================================== FAILURES ===================================
+__________________________________ test_fail ___________________________________
+
+    def test_fail():
+>       assert 1 == 2
+E       assert 1 == 2
+
+test_a.py:9: AssertionError
+=========================== short test summary info ============================
+FAILED test_a.py::test_fail - assert 1 == 2
+============== 1 failed, 1 passed, 1 skipped, 1 xfailed in 0.20s ===============
+"#;
+
+/// `test_pass` and `test_known`, the latter marked `xfail` (reason `known`) and failing, `-v` alone (Python 3.15.2;
+/// the rootdir was a `mktemp -d` folder, written here as a fixed path); exit 0.
+pub(crate) const XFAIL_BESIDE_PASS: &str = r#"============================= test session starts ==============================
+platform darwin -- Python 3.15.2, pytest-9.1.1, pluggy-1.7.0 -- /opt/homebrew/opt/python@3.15/bin/python3.15
+rootdir: /private/tmp/tn-pytest-cap/xfpass
+collecting ... collected 2 items
+
+test_a.py::test_pass PASSED                                              [ 50%]
+test_a.py::test_known XFAIL (known)                                      [100%]
+
+========================= 1 passed, 1 xfailed in 0.86s =========================
+"#;

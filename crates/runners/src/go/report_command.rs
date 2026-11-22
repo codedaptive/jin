@@ -1,0 +1,33 @@
+/// go's flags that make `go test` print a line for every test, each also taking a value after `=`.
+const REPORT_FLAGS: &[&str] = &["v", "test.v", "json"];
+
+/// The check's `run` words with `-v` right after the first word that is exactly `test`, when the program (the first
+/// word) has the base name `go` (`go`, `/usr/local/go/bin/go`), so a plainly written `go test` names every test it
+/// ran, not only the failed ones. Any other program is left as written: `make test` given `-v` would be
+/// `make test -v`, and make reads `-v` as `--version`, prints it and runs no test. Unchanged too when no word is
+/// `test`, or when a word before `-args` already asks for per-test lines: `-v`, `-test.v` or `-json`, alone or with
+/// `=<value>`, after one dash or two (go accepts both). Words after `-args` go to the test binary, so they are not
+/// looked at.
+pub(crate) fn report_command(run: &[String]) -> Vec<String> {
+    let runs_go = run.first().is_some_and(|program| program.rsplit('/').next() == Some("go"));
+    let args_at = run.iter().position(|word| word == "-args").unwrap_or(run.len());
+    let test_at = run.iter().position(|word| word == "test");
+    match test_at {
+        Some(at) if runs_go && !run[..args_at].iter().any(|word| asks_per_test(word)) => {
+            let mut words = run.to_vec();
+            words.insert(at + 1, "-v".to_string());
+            words
+        }
+        _ => run.to_vec(),
+    }
+}
+
+/// Whether the word is one of `REPORT_FLAGS` after one or two dashes, alone or with `=<value>`.
+fn asks_per_test(word: &str) -> bool {
+    let Some(flag) = word.strip_prefix('-') else {
+        return false;
+    };
+    let flag = flag.strip_prefix('-').unwrap_or(flag);
+    let name = flag.split_once('=').map_or(flag, |(name, _)| name);
+    REPORT_FLAGS.contains(&name)
+}

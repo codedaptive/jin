@@ -1,8 +1,7 @@
 use checks::MeasureNumber;
-use receipts::{Outcome, Verdict};
+use receipts::{Number, Outcome, Verdict};
 
 use super::measure_outcome::measure_outcome;
-use super::PrintedNumber;
 
 const PRINTED: &str = "p50_ms=12.5 ms\nqps=950 req/s\nextra=42 widgets\nnoise line\n  depth=3\nqps=1 again\n";
 
@@ -14,8 +13,8 @@ fn outcome(verdict: Verdict, reason: &str, exit_code: Option<i32>) -> Outcome {
     Outcome { verdict, reason: reason.to_string(), exit_code }
 }
 
-fn number(name: &str, value: f64, unit: &str) -> PrintedNumber {
-    PrintedNumber { name: name.to_string(), value, unit: unit.to_string() }
+fn number(name: &str, value: f64, unit: &str) -> Number {
+    Number { name: name.to_string(), value, unit: unit.to_string() }
 }
 
 /// One case: its label, the command's outcome, the run's output, the numbers named, and the outcome and numbers
@@ -25,7 +24,7 @@ struct Row {
     given: Outcome,
     output: &'static str,
     named: Vec<MeasureNumber>,
-    want: (Outcome, Vec<PrintedNumber>),
+    want: (Outcome, Vec<Number>),
 }
 
 #[test]

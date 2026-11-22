@@ -57,6 +57,20 @@ fn reads_a_pytest_style_file() {
 }
 
 #[test]
+fn reads_pytest_skip_xfail_and_xpass_as_recorded() {
+    // Recorded from pytest 9.1.1 --junitxml; the path, hostname and timestamp are replaced with fixed text.
+    assert_eq!(
+        read_junit(include_str!("testdata/pytest-skips.xml")),
+        Ok(vec![
+            TestEntry::new("test_skips.test_pass", TestOutcome::Passed),
+            TestEntry::new("test_skips.test_skip", TestOutcome::Skipped),
+            TestEntry::new("test_skips.test_xfail", TestOutcome::Skipped),
+            TestEntry::new("test_skips.test_xpass", TestOutcome::Passed),
+        ])
+    );
+}
+
+#[test]
 fn reads_testcases_in_nested_suites_in_document_order() {
     let xml = r#"<testsuites><testsuite name="outer"><testcase name="one"/><testsuite name="inner"><testcase name="two"/></testsuite><testcase name="three"/></testsuite></testsuites>"#;
     let names: Vec<String> = read_junit(xml).unwrap().into_iter().map(|entry| entry.name).collect();

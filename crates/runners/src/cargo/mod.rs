@@ -1,5 +1,9 @@
 //! The cargo runner (spec s10): its place in the seam (`RUNNER`) and its reading of a `cargo test` or
 //! `cargo nextest` run's recorded output, and of `cargo --version` and `rustc --version` output.
+//!
+//! An ignored test is a skipped entry wherever the output names it: libtest's `test <name> ... ignored` line, and
+//! nextest's `SKIP` line. `cargo test -q` prints an ignored test as one `i` with no name, and nextest at its default
+//! status level prints no `SKIP` line, only a count (`1 skipped`), so neither run names a skipped test.
 
 mod binary_header;
 mod broken_phrases;

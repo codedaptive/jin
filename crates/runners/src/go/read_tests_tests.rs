@@ -25,6 +25,40 @@ fn read_tests_reads_json_and_plain_runs_alike() {
     assert_eq!(outcomes(TABLE_V), table);
 }
 
+/// `go test -v ./...` recorded with go 1.27.3 in a throwaway module: a plainly written `go test ./...` with the `-v`
+/// that `report_command` adds. Verbatim.
+const PLAIN_WITH_V: &str = concat!(
+    "=== RUN   TestPass\n",
+    "--- PASS: TestPass (0.00s)\n",
+    "=== RUN   TestFail\n",
+    "    m_test.go:8: want 2, got 3\n",
+    "--- FAIL: TestFail (0.00s)\n",
+    "=== RUN   TestSkip\n",
+    "    m_test.go:12: not here\n",
+    "--- SKIP: TestSkip (0.00s)\n",
+    "=== RUN   TestSub\n",
+    "=== RUN   TestSub/case_one\n",
+    "--- PASS: TestSub (0.00s)\n",
+    "    --- PASS: TestSub/case_one (0.00s)\n",
+    "FAIL\n",
+    "FAIL\texample.com/m\t0.093s\n",
+    "FAIL\n",
+);
+
+#[test]
+fn read_tests_of_a_plain_check_with_the_added_v_gives_every_test() {
+    assert_eq!(
+        read_tests(PLAIN_WITH_V),
+        vec![
+            entry("TestPass", Passed, None, None),
+            entry("TestFail", Failed, Some("m_test.go:8"), Some("want 2, got 3")),
+            entry("TestSkip", Skipped, None, None),
+            entry("TestSub", Passed, None, None),
+            entry("TestSub/case_one", Passed, None, None),
+        ]
+    );
+}
+
 #[test]
 fn read_tests_of_a_plain_run_without_v_gives_only_the_failures() {
     assert_eq!(

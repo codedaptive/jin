@@ -1,8 +1,19 @@
 //! The vitest runner (spec s10): its place in the seam (`RUNNER`) and its reading of a vitest run's logged output,
 //! from the verbose reporter (one line per test) and the default reporter (its `Failed Tests` and `Failed Suites`
-//! sections and its `Tests` summary), as vitest 4 prints them, and of `node --version` and
-//! `vitest --version` output. The test data under `samples/` is real recorded vitest 4.1.11 or 4.1.12 output where a
-//! recorded log had the case, and written from vitest 4.1.12's reporter source where none did; each test file says which.
+//! sections and its `Tests` summary), as vitest 4 prints them and vitest 5.1.1's verbose reporter prints the same
+//! lines, and of `node --version` and `vitest --version` output. The test data under `samples/` is real recorded
+//! vitest 4.1.11, 4.1.12 or 5.1.1 output where a recorded log had the case, and written from vitest 4.1.12's reporter
+//! source where none did; each test file says which.
+//!
+//! The runner adds `--reporter=verbose` to a run that starts vitest by name, itself or through a JavaScript launcher
+//! (`npx`, `pnpm`, `yarn`, `node`), and names no reporter (`report_command`), so a check written plainly is read from
+//! the verbose reporter's lines; a run that names its own reporter is read as that reporter prints. A run that starts
+//! vitest through a package script (`npm test`) is left as written, so it is read from the default reporter, which
+//! names failed tests, and skipped ones only on indented lines under a failed file, which the reader does not read.
+//!
+//! The verbose reporter names each skipped (`↓`) and todo (`□`) test, so they are skipped entries. The default
+//! reporter gives skipped tests as a count in its `Tests` summary, and names them only on the indented lines under a
+//! failed file, by their own name, which the reader does not read; so a default run gives no skipped entries.
 
 mod broken_phrases;
 mod build_errors;
@@ -10,6 +21,7 @@ mod failed_command;
 mod pinning_files;
 mod ran_no_tests;
 mod read_tests;
+mod report_command;
 mod runner;
 mod test_name;
 mod vitest_read;
@@ -30,6 +42,8 @@ mod ran_no_tests_tests;
 #[cfg(test)]
 mod read_tests_tests;
 #[cfg(test)]
+mod report_command_tests;
+#[cfg(test)]
 mod test_name_tests;
 #[cfg(test)]
 mod vitest_verdict_tests;
@@ -44,5 +58,6 @@ pub use failed_command::failed_command;
 pub use pinning_files::pinning_files;
 pub use ran_no_tests::ran_no_tests;
 pub use read_tests::read_tests;
+pub(crate) use report_command::report_command;
 pub(crate) use runner::RUNNER;
 pub use vitest_verdict::vitest_verdict;

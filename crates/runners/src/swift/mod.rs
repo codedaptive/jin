@@ -4,6 +4,10 @@
 //! Under `swift test --parallel`, XCTest prints `[i/n] Testing` progress lines for skipped tests too, so the reader
 //! does not count them as passes (`xctest_entries.rs`); a parallel run whose only tests are passing XCTests
 //! therefore reads as `no tests` (`ran_no_tests.rs`).
+//!
+//! Without `--parallel`, XCTest's `Test Case '<test>' skipped` line names a skipped test; with it, XCTest prints no
+//! such line, so a parallel run gives no skipped XCTest entries. Swift Testing prints `Test <name> skipped` in
+//! either run, so its skipped tests are skipped entries.
 
 mod broken_phrases;
 mod build_errors;

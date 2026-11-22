@@ -14,7 +14,10 @@ use crate::{TestEntry, TestOutcome};
 /// of the error printed under it, the place the error's first `❯ <file>:<line>:<col>` line, the error ending at the
 /// next `⎯` divider or `FAIL` line. vitest prints several `FAIL` lines over one error they share. A name seen again
 /// fills the place and message its entry left empty, and a failure is never hidden by an earlier line of the same
-/// name. Each `it.each`/`test.each` row is named by its own title, so it is its own entry.
+/// name. Each `it.each`/`test.each` row is named by its own title, so it is its own entry. The runner adds
+/// `--reporter=verbose` to a run that starts vitest by name and names no reporter (`report_command`), so a check
+/// written plainly is read from the verbose lines; a run through a package script (`npm test`) is read from the
+/// default reporter's lines.
 pub fn read_tests(output: &str) -> Vec<TestEntry> {
     let plain = strip_colour(output);
     let lines: Vec<&str> = plain.lines().collect();

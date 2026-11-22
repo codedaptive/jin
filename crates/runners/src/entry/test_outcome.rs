@@ -5,6 +5,7 @@ pub enum TestOutcome {
     Passed,
     /// The test ran and failed.
     Failed,
-    /// The test did not run: ignored, skipped or todo, whatever the tool calls it.
+    /// The tool reports the test as skipped: ignored, skipped or todo, whatever it calls it. An expected failure
+    /// (pytest's xfail) is one too: it ran, but neither passed nor failed.
     Skipped,
 }

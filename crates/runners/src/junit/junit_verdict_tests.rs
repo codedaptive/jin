@@ -1,6 +1,7 @@
 use receipts::{Outcome, Verdict};
 
 use super::junit_verdict::junit_verdict;
+use super::read_junit::read_junit;
 use crate::{TestEntry, TestOutcome};
 
 fn read(outcomes: &[TestOutcome]) -> Result<Vec<TestEntry>, String> {
@@ -79,4 +80,17 @@ fn output_with_no_broken_when_phrase_is_not_broken() {
         junit_verdict(&read(&[PASSED]), Some(0), "test t0 ok\n", &when),
         outcome(Verdict::Proven, "", Some(0))
     );
+}
+
+#[test]
+fn pytest_xfails_count_with_the_skipped() {
+    let only_xfail = r#"<testsuite><testcase classname="test_a" name="test_known"><skipped type="pytest.xfail" message="known" /></testcase></testsuite>"#;
+    // (case, the results file's text, the verdict expected)
+    let rows = [
+        ("pass, skip, xfail and xpass", include_str!("testdata/pytest-skips.xml"), Verdict::Proven),
+        ("only an xfail", only_xfail, Verdict::NoTests),
+    ];
+    for (case, xml, verdict) in rows {
+        assert_eq!(junit_verdict(&read_junit(xml), Some(0), "", &[]), outcome(verdict, "", Some(0)), "{case}");
+    }
 }

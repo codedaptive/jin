@@ -16,9 +16,9 @@ use super::{CheckRun, RunOptions, Watch};
 /// whole environment, its home included, and gives its tool versions (spec s7, the receipt's `tools`), asked just
 /// before the program starts, in the folder and with the environment the run uses: the check's folder in the sealed
 /// copy for a sealed run, while the copy still exists, else under `repo_root`. The run's command serves as the
-/// probe's base because a runner's narrowing to named tests keeps the program and a leading `+<toolchain>`, the
-/// words a version probe reads, and changes only words after them. A run that never starts (a missing tool, no
-/// runner, the covered code unreadable, the copy not made, no results file) gives an empty map.
+/// probe's base because a runner's narrowing to named tests and its reporting flag keep the program and a leading
+/// `+<toolchain>`, the words a version probe reads, and change only words after them. A run that never starts (a
+/// missing tool, no runner, the covered code unreadable, the copy not made, no results file) gives an empty map.
 pub fn run_check_and_versions(
     check: &Check,
     repo_root: &Path,

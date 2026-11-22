@@ -3,8 +3,9 @@ use crate::{TestEntry, TestOutcome};
 
 /// One entry per line of a plain `go test` transcript which, trimmed, is `--- PASS: <name> (<secs>)`,
 /// `--- FAIL: ...` or `--- SKIP: ...`, in order, named `<name>`. Without `-v` only failed tests print such a line,
-/// so a passed or skipped test has no entry. A failed entry's place and message are the first
-/// `failure_detail` found in:
+/// so a passed or skipped test has no entry; the runner adds `-v` to a `go test` run that asks for no per-test
+/// lines (`report_command`), so a plainly written check prints one for every test. A failed entry's place and
+/// message are the first `failure_detail` found in:
 /// 1. the lines after its `--- FAIL:` line indented deeper than it, where output without `-v` puts them (a
 ///    parent's deeper lines hold its subtests' blocks, so a parent shows its first failed subtest's detail);
 /// 2. the lines between the last `=== RUN`, `=== NAME` or `=== CONT` line for its name and its `--- FAIL:` line,

@@ -142,6 +142,34 @@ fn verbose_table_entries() {
 }
 
 #[test]
+fn plain_form_entries() {
+    let scratch = go_scratch();
+    if !go_available(&scratch) {
+        return;
+    }
+    let dir = TempDir::new();
+    go_module(&dir);
+    fs::write(
+        dir.path("t_test.go"),
+        "package m\nimport \"testing\"\nfunc TestPass(t *testing.T) {}\nfunc TestSkip(t *testing.T) { t.Skip(\"not here\") }\n",
+    ).unwrap();
+    let check = go_check(&scratch, &["go", "test", "./..."]);
+    let result = {
+        let _run = GO_RUN.lock().unwrap_or_else(PoisonError::into_inner);
+        dir.run(&check)
+    };
+    assert_eq!(result.outcome.verdict, Verdict::Proven, "{}", result.outcome.reason);
+    for (name, outcome) in [
+        ("TestPass", TestOutcome::Passed),
+        ("TestSkip", TestOutcome::Skipped),
+    ] {
+        let entries: Vec<_> = result.entries.iter().filter(|entry| entry.name == name).collect();
+        assert_eq!(entries.len(), 1, "{name}");
+        assert_eq!(entries[0].outcome, outcome, "{name}");
+    }
+}
+
+#[test]
 fn only_skipped_tests_are_no_tests() {
     let scratch = go_scratch();
     if !go_available(&scratch) {

@@ -6,9 +6,29 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
+fn swift_env(dir: &TempDir) -> Vec<(&'static str, String)> {
+    let path = |name: &str| dir.outside(name).to_string_lossy().into_owned();
+    // swift and SwiftPM put their file locks and TemporaryDirectory folders under TMPDIR and per-user
+    // state under HOME; the check's env is set on top of the inherited environment, so these point into
+    // the TempDir. The check uses the native build system: Swift Build gives compile tasks its own
+    // environment, so swift-frontend would not see this TMPDIR.
+    vec![
+        ("HOME", path("home")),
+        ("TMPDIR", path("tmp")),
+        ("XDG_CONFIG_HOME", path("home/.config")),
+        ("XDG_CACHE_HOME", path("home/.cache")),
+        ("CLANG_MODULE_CACHE_PATH", path("clang-module-cache")),
+    ]
+}
+
 #[test]
 fn swift_reports_tests_and_reruns_failed_names() {
-    let found = match Command::new("xcrun").args(["--find", "swift"]).output() {
+    let dir = TempDir::new();
+    let env = swift_env(&dir);
+    for (_, folder) in &env {
+        fs::create_dir_all(folder).unwrap();
+    }
+    let found = match Command::new("xcrun").args(["--find", "swift"]).envs(env.clone()).output() {
         Ok(output) if output.status.success() => output,
         Ok(output) => {
             eprintln!("xcrun could not find swift: {}", String::from_utf8_lossy(&output.stderr));
@@ -23,7 +43,6 @@ fn swift_reports_tests_and_reruns_failed_names() {
     let swift = swift.trim();
     eprintln!("swift toolchain: {swift}");
 
-    let dir = TempDir::new();
     fs::create_dir_all(dir.path("Tests/SmokeTests")).unwrap();
     fs::write(dir.path("Package.swift"), r#"// swift-tools-version:6.0
 import PackageDescription
@@ -44,10 +63,13 @@ class XC: XCTestCase {
     let config = dir.outside("swiftpm-config");
     let security = dir.outside("swiftpm-security");
     let mut check = check(Kind::Test, Some("swift"), &[
-        swift, "test", "--disable-sandbox", "--scratch-path", build.to_str().unwrap(),
+        swift, "test", "--build-system", "native", "--disable-sandbox", "--scratch-path", build.to_str().unwrap(),
         "--cache-path", cache.to_str().unwrap(), "--config-path", config.to_str().unwrap(),
         "--security-path", security.to_str().unwrap(),
     ]);
+    for (name, value) in env {
+        check.env.insert(name.into(), value);
+    }
     check.env.insert("PATH".into(), format!("{}:/usr/bin:/bin:/usr/sbin:/sbin", Path::new(swift).parent().unwrap().display()));
 
     let result = dir.run(&check);

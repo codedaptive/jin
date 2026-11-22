@@ -15,12 +15,12 @@ const NO_TESTS_COLLECTED: i32 = 5;
 /// (`collection_errors`) joined by `; `, even when a test failed too (`--continue-on-collection-errors`); a failed
 /// test (a failed entry, or a stats line counting failed tests) is `failed` whatever the exit code; an exit code
 /// other than 0 is `failed`, except pytest's 5 ("no tests collected") in a run in which no test ran; a run in which
-/// no test ran is `no tests` (spec s20 item 8: only skipped tests is `no tests`); anything else is `proven`. Only
-/// `broken` and a failed collection carry a reason: the receipt and `tn show` keep it, so it is how the line that
-/// broke the run, or the first errors of a collection that failed, reach the user. A failed test's own entries
-/// say what failed, so its reason is empty. The outcome carries `exit_code` as `Some(code)`. A run killed by a
-/// signal, `hung` and `not available` are decided by `run_check`, which knows it stopped the run or could not
-/// start the tool; this reads only a run that exited.
+/// no test ran is `no tests` (spec s20 item 8: only skipped tests is `no tests`, an xfail counting as skipped);
+/// anything else is `proven`. Only `broken` and a failed collection carry a reason: the receipt and `tn show` keep
+/// it, so it is how the line that broke the run, or the first errors of a collection that failed, reach the user. A
+/// failed test's own entries say what failed, so its reason is empty. The outcome carries `exit_code` as
+/// `Some(code)`. A run killed by a signal, `hung` and `not available` are decided by `run_check`, which knows it
+/// stopped the run or could not start the tool; this reads only a run that exited.
 pub fn pytest_verdict(output: &str, code: i32, broken_when: &[String]) -> Outcome {
     let outcome = |verdict, reason: String| Outcome { verdict, reason, exit_code: Some(code) };
     if let Some(reason) = find_broken(output, BROKEN_PHRASES, broken_when) {
