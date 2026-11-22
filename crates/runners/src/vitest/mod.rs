@@ -14,8 +14,9 @@
 //! does not read.
 //!
 //! Known gap: a run started through `yarn`, `bun` or `bunx` has no reader in `launched_at`, so it is left as written: it
-//! runs whole, with no reporting flag and no `--failed` narrowing, and its receipt carries no per-test names beyond
-//! what the default reporter prints for failures. A launcher's reader is added only once that tool is installed here to
+//! runs whole, with no added reporting flag and no `--failed` narrowing, so its receipt carries only the test names
+//! the run itself prints: the failed tests the default reporter names, or what a reporter the check's own command
+//! names prints. A launcher's reader is added only once that tool is installed here to
 //! check it against.
 //!
 //! The verbose reporter names each skipped (`↓`) and todo (`□`) test, so they are skipped entries. The default
