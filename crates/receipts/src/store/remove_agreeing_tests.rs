@@ -71,12 +71,17 @@ fn disputed_receipts_are_preserved_and_report_only_previously_passed_tests() {
         fs::write(&older_file, &older.text).unwrap();
         fs::write(&older_list, proven_list).unwrap();
         store.refresh().unwrap();
+        let index_file = repo.path().join(".tensile/index.json");
+        fs::write(&index_file, b"stale index").unwrap();
+        let stray_list = folder.join(format!("tests-{}.txt", "f".repeat(64)));
+        fs::write(&stray_list, "t::stray\n").unwrap();
         let key = ReceiptKey { code: "c0de".into(), definition: "ab12".into() };
 
         assert_eq!(store.remove_agreeing("unit", &key).unwrap(), Vec::<String>::new(), "{case}");
-        for path in [&older_file, &failed_file, &older_list, &failed_list] {
+        for path in [&older_file, &failed_file, &older_list, &failed_list, &stray_list] {
             assert!(path.is_file(), "{case}: {}", path.display());
         }
+        assert_eq!(fs::read(&index_file).unwrap(), b"stale index", "{case}");
         let candidates = store.receipts("unit");
         assert!(answer_for_key(&candidates, &key).is_none(), "{case}");
         let dispute = dispute_for_key(&candidates, &key).unwrap_or_else(|| panic!("{case}: no dispute"));

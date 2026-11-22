@@ -11,8 +11,10 @@ impl Store {
     /// Removes from `check_id`'s folder of the directory each receipt that a newer one agreeing with it makes
     /// redundant for `key` (`agreeing_older`; spec s7: `tn run` keeps the newer and removes the other when it
     /// answers), then each list no remaining receipt there names; then builds the index again and saves it, as
-    /// `publish` does. Returns the ids removed. Receipts that disagree are kept. The caller holds the folder's
-    /// lock, as for `publish`.
+    /// `publish` does. Returns the ids removed. Receipts that disagree are kept. When none is redundant it returns
+    /// at once and touches nothing: lists are files `directory_fingerprint` hashes, so removing one would leave
+    /// the saved index stale, and a list this call did not orphan is left to `publish`'s `share_receipt`, which
+    /// clears unnamed lists too. The caller holds the folder's lock, as for `publish`.
     pub fn remove_agreeing(&mut self, check_id: &str, key: &ReceiptKey) -> io::Result<Vec<String>> {
         let candidates = self.receipts(check_id);
         let folder = check_dir(&self.root, check_id);
@@ -20,6 +22,9 @@ impl Store {
         for stored in agreeing_older(&candidates, key) {
             fs::remove_file(folder.join(format!("{}.json", stored.receipt.id)))?;
             removed.push(stored.receipt.id.clone());
+        }
+        if removed.is_empty() {
+            return Ok(removed);
         }
         remove_unnamed_lists(&folder)?;
         let index = rebuild_index(&self.root, &self.base, directory_fingerprint(&self.root));
