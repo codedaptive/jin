@@ -10,8 +10,9 @@ use crate::{CoverError, EntryKind, RepoReader};
 /// gave, so it lives only for the call to `read`.
 ///
 /// The reader failing to list `folder` is a read failure carrying the reader's text as it is; failing to read the
-/// file is a read failure naming the file and the fix. A `Cargo.toml` that is a link or a submodule rather than a
-/// file, is not UTF-8, or is not valid TOML is unresolved, naming the file and the fix.
+/// file is a read failure naming the file and saying to check that git can read the repository and run again. A
+/// `Cargo.toml` that is a link or a submodule rather than a file, is not UTF-8, or is not valid TOML is unresolved,
+/// naming the file and the cover fix.
 pub(crate) fn read_manifest<R>(
     reader: &dyn RepoReader,
     folder: &str,
@@ -22,14 +23,20 @@ pub(crate) fn read_manifest<R>(
         return Ok(None);
     };
     let path = manifest_path(folder);
-    let unreadable = |why: &str| format!("{path} {why}: name the paths in covers, or add them with also");
-    let unresolved = |why: &str| CoverError::unresolved(unreadable(why));
+    let unreadable = |why: &str, fix: &str| format!("{path} {why}: {fix}");
+    let unresolved =
+        |why: &str| CoverError::unresolved(unreadable(why, "name the paths in covers, or add them with also"));
     if entry.kind != EntryKind::File {
         return Err(unresolved("is a link or a submodule, not a file, so the package cover cannot read it"));
     }
     let bytes = reader
         .read_file(&path)
-        .map_err(|why| CoverError::read_failure(unreadable(&format!("could not be read ({why})"))))?;
+        .map_err(|why| {
+            CoverError::read_failure(unreadable(
+                &format!("could not be read ({why})"),
+                "check that git can read the repository, then run again",
+            ))
+        })?;
     let text = String::from_utf8(bytes).map_err(|_| unresolved("is not UTF-8, so the package cover cannot read it"))?;
     match DeTable::parse(&text) {
         Ok(table) => Ok(Some(read(table.get_ref()))),
