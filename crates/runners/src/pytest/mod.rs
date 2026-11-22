@@ -12,6 +12,7 @@
 mod broken_phrases;
 mod collection_errors;
 mod failed_command;
+mod is_python_launcher;
 mod parse_version;
 mod pinning_files;
 mod pytest_read;

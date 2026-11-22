@@ -33,3 +33,18 @@ fn narrows_the_run_to_the_named_tests() {
         assert_eq!(filter_command(&run, &words(names)), expected.map(words), "{label}");
     }
 }
+
+#[test]
+fn narrows_only_a_run_that_starts_swift() {
+    let toolchain = "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift";
+    let rows: &[(&[&str], Option<&[&str]>)] = &[
+        (&["make", "test"], None),
+        (&["just", "test"], None),
+        (&["xcrun", "swift", "test"], Some(&["xcrun", "swift", "test", "--filter", "addFails\\(\\)"])),
+        (&["env", "X=1", "swift", "test"], Some(&["env", "X=1", "swift", "test", "--filter", "addFails\\(\\)"])),
+        (&[toolchain, "test"], Some(&[toolchain, "test", "--filter", "addFails\\(\\)"])),
+    ];
+    for (run, expected) in rows {
+        assert_eq!(filter_command(&words(run), &words(&["addFails()"])), expected.map(words), "{run:?}");
+    }
+}

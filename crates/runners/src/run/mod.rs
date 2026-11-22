@@ -30,6 +30,7 @@ mod run_check_with;
 mod run_options;
 mod skipped_names;
 mod stood_still;
+mod tool_at;
 mod tool_versions;
 mod version_output;
 mod version_probe;
@@ -59,6 +60,8 @@ mod stood_still_tests;
 #[cfg(test)]
 mod test_check;
 #[cfg(test)]
+mod tool_at_tests;
+#[cfg(test)]
 mod version_probe_tests;
 #[cfg(test)]
 mod versions_from_tests;
@@ -75,6 +78,7 @@ pub use run_check_and_versions::run_check_and_versions;
 pub(crate) use run_check_with::run_check_with;
 pub use run_options::RunOptions;
 pub use skipped_names::skipped_names;
+pub(crate) use tool_at::tool_at;
 pub use tool_versions::tool_versions;
 pub(crate) use version_probe::version_probe;
 pub use watch::Watch;

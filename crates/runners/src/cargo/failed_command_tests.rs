@@ -84,3 +84,18 @@ fn row_run_keeps_test_threads_then_paths_then_exact() {
         Some(words("cargo test -- --test-threads=1 tests::adds::case_1 tests::adds::case_10 --exact"))
     );
 }
+
+#[test]
+fn narrows_only_a_run_that_starts_cargo() {
+    let rows: &[(&str, Option<&str>)] = &[
+        ("make test", None),
+        ("just test", None),
+        ("cargo +nightly test", Some("cargo +nightly test -- tests::a --exact")),
+        ("rustup run stable cargo test", Some("rustup run stable cargo test -- tests::a --exact")),
+        ("env RUST_BACKTRACE=1 cargo test", Some("env RUST_BACKTRACE=1 cargo test -- tests::a --exact")),
+        ("/home/u/.cargo/bin/cargo test", Some("/home/u/.cargo/bin/cargo test -- tests::a --exact")),
+    ];
+    for (run, expected) in rows {
+        assert_eq!(failed_command(&words(run), &words("tests::a")), expected.map(words), "{run}");
+    }
+}
