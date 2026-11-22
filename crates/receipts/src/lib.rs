@@ -38,9 +38,7 @@ pub use directory::{
     check_dir, directory_fingerprint, read_directory, read_test_list, write_atomic, DirectoryListing,
 };
 pub use entries::{commit_entries, EntriesError};
-pub use key::{
-    check_definition_hash, check_definition_hash_with, check_key, make_key, DefinitionHash, KeyError, ReceiptKey,
-};
+pub use key::{check_definition_hash_with, check_key, make_key, DefinitionHash, KeyError, ReceiptKey};
 pub use lock::{acquire_lock, LockHeld, RunLock};
 pub use lookup::{
     answer_for_key, changed_since, check_rules_of, dispute_for_key, disputed_tests, signed_standing_for_key,

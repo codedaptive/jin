@@ -1,8 +1,9 @@
-use checks::{read_checks, Check, CheckFile};
+use checks::{definition_with_numbers, read_checks, Check, CheckFile};
+use sha2::{Digest, Sha256};
 
 use crate::cover::{CoverEntry, EntryContent};
 
-use super::{check_definition_hash, check_key, ReceiptKey};
+use super::{check_key, ReceiptKey};
 
 const BASE: &str = "[[check]]\nid = \"a\"\nrun = \"cargo test\"\ncovers = [\"src/\"]\nignore = [\"Cargo.lock\"]\n\
     env = { MODE = \"fast\" }\nlevel = \"unit\"\n";
@@ -72,7 +73,9 @@ fn a_changed_measure_limit_changes_the_definition_only() {
 #[test]
 fn a_non_measure_keys_its_plain_definition_hash() {
     let (check, files) = check(BASE);
-    assert_eq!(check_key(&entries(), &check, &files).unwrap().definition, check_definition_hash(&check));
+    let digest = Sha256::digest(definition_with_numbers(&check, &[]));
+    let expected = digest.iter().map(|b| format!("{b:02x}")).collect::<String>();
+    assert_eq!(check_key(&entries(), &check, &files).unwrap().definition, expected);
 }
 
 #[test]
