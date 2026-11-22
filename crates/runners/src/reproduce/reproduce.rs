@@ -1,17 +1,17 @@
 //! `reproduce`: a check run again at a named commit in a clean checkout (spec s14).
 //!
-//! No sibling unit tests: it runs git and the check, and makes and removes real folders, which a unit test may not.
-//! Its pure parts (`commit_arg`, `reproduce_env`) have their own; it is proved by `tests/run_check/reproduce.rs`.
+//! No sibling unit tests: it runs git and the check (through `checkout_at` and `run_check_with`), and removes real
+//! folders, which a unit test may not. Its pure part `reproduce_env` has its own; it is proved by
+//! `tests/run_check/reproduce.rs`.
 
 use std::path::Path;
 
 use checks::Check;
 use procio::CleanRun;
-use receipts::{Outcome, Verdict};
 
-use super::commit_arg::commit_arg;
+use super::checkout_at::checkout_at;
+use super::not_run::not_run;
 use super::reproduce_env::reproduce_env;
-use super::scratch_checkout::ScratchCheckout;
 use crate::run::{run_check_with, CheckRun, RunOptions, Watch};
 
 /// Runs `check` at `commit` of the repository at `repo_root` in a clean checkout made in a new folder under
@@ -30,12 +30,7 @@ use crate::run::{run_check_with, CheckRun, RunOptions, Watch};
 /// does not have, or a checkout that cannot be made is `broken` with the reason, and nothing runs (`report` `None`).
 /// Never `proven` without a run.
 pub fn reproduce(check: &Check, repo_root: &Path, commit: &str, log: &Path, scratch: &Path, watch: &Watch) -> CheckRun {
-    let made = commit_arg(commit).and_then(|commit| match procio::rev_parse(repo_root, commit) {
-        Ok(Some(oid)) => ScratchCheckout::make(repo_root, &oid, scratch),
-        Ok(None) => Err(format!("no commit {commit} in the repository")),
-        Err(error) => Err(error.to_string()),
-    });
-    let made = match made {
+    let made = match checkout_at(repo_root, commit, scratch) {
         Ok(made) => made,
         Err(reason) => return not_run(reason),
     };
@@ -51,17 +46,4 @@ pub fn reproduce(check: &Check, repo_root: &Path, commit: &str, log: &Path, scra
     );
     drop(made);
     CheckRun { results_file: None, ..run }
-}
-
-/// A reproduction that stopped before the run: `broken` with `reason`, nothing started.
-fn not_run(reason: String) -> CheckRun {
-    CheckRun {
-        outcome: Outcome { verdict: Verdict::Broken, reason, exit_code: None },
-        entries: Vec::new(),
-        report: None,
-        code_before: None,
-        code_after: None,
-        missing: Vec::new(),
-        results_file: None,
-    }
 }
