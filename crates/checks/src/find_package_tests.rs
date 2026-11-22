@@ -53,6 +53,7 @@ fn find_package_finds_the_named_or_nearest_package_or_names_the_fix() {
     ];
     let broken = file("crates/broken/Cargo.toml", &[0xff, 0xfe]);
     let fix = "name the paths in covers, or add them with also";
+    let read_fix = "check that git can read the repository, then run again";
     let app_test = "crates/app/tests/tensile.toml";
     let tools = "tools/tensile.toml";
     let rows: [Row; 8] = [
@@ -108,7 +109,7 @@ fn find_package_finds_the_named_or_nearest_package_or_names_the_fix() {
             tools,
             false,
             &["crates/core/Cargo.toml"],
-            Err((format!("crates/core/Cargo.toml could not be read (refused): {fix}"), true)),
+            Err((format!("crates/core/Cargo.toml could not be read (refused): {read_fix}"), true)),
         ),
     ];
     let mut failures = Vec::new();

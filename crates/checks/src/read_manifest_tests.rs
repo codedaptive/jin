@@ -31,6 +31,7 @@ fn read_manifest_reads_the_folders_cargo_toml_or_names_the_fix() {
         refused: vec!["refused/Cargo.toml"],
     };
     let fix = "name the paths in covers, or add them with also";
+    let read_fix = "check that git can read the repository, then run again";
     let not_a_file = "is a link or a submodule, not a file, so the package cover cannot read it";
     let rows: [Row; 8] = [
         (".", Ok(Some("top"))),
@@ -39,7 +40,7 @@ fn read_manifest_reads_the_folders_cargo_toml_or_names_the_fix() {
         ("bin", Err((format!("bin/Cargo.toml is not UTF-8, so the package cover cannot read it: {fix}"), false))),
         ("link", Err((format!("link/Cargo.toml {not_a_file}: {fix}"), false))),
         ("sub", Err((format!("sub/Cargo.toml {not_a_file}: {fix}"), false))),
-        ("refused", Err((format!("refused/Cargo.toml could not be read (refused): {fix}"), true))),
+        ("refused", Err((format!("refused/Cargo.toml could not be read (refused): {read_fix}"), true))),
         ("bad", Err((String::new(), false))),
     ];
     let mut failures = Vec::new();

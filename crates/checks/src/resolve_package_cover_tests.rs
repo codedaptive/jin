@@ -76,14 +76,15 @@ type Row = (&'static str, Option<&'static str>, &'static str, &'static str, &'st
 #[test]
 fn resolve_package_cover_says_whether_an_error_is_a_read_failure() {
     let fix = "name the paths in covers, or add them with also";
+    let read_fix = "check that git can read the repository, then run again";
     let app = "[package]\nname = \"app\"\n[dependencies]\nmid = { path = \"../mid\" }\n";
     let rows: [Row; 8] = [
         ("own manifest refused", None, "cargo", app, "crates/app/Cargo.toml", None,
-            format!("crates/app/Cargo.toml could not be read (refused): {fix}"), true),
+            format!("crates/app/Cargo.toml could not be read (refused): {read_fix}"), true),
         ("path dependency unlisted", None, "cargo", app, "", Some("crates/mid"), "could not list crates/mid".into(), true),
         ("top unlisted", None, "cargo", app, "", Some("."), "could not list .".into(), true),
         ("named scan meets a refused manifest", Some("mid"), "cargo", app, "crates/leaf/Cargo.toml", None,
-            format!("crates/leaf/Cargo.toml could not be read (refused): {fix}"), true),
+            format!("crates/leaf/Cargo.toml could not be read (refused): {read_fix}"), true),
         ("missing package", Some("gone"), "cargo", app, "", None,
             format!("no Cargo.toml git sees has a package named `gone`: {fix}"), false),
         ("bad TOML on the way", None, "cargo", "[package\n", "", None, "crates/app/Cargo.toml is not valid TOML (".into(), false),
