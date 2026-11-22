@@ -1,4 +1,5 @@
-//! Tests of `definition`: expected bytes are written out by hand from the format in its doc comment.
+//! Tests of `definition`: expected bytes are written out by hand from the format in `definition_with_numbers`'s doc
+//! comment.
 
 use std::collections::BTreeMap;
 
@@ -48,7 +49,7 @@ fn changed(edit: impl FnOnce(&mut Check)) -> Vec<u8> {
     definition(&check)
 }
 
-const BASE: &str = "tensile-check-definition 1\nkind test\nrunner -\nlevel -\nrun 2 5:cargo 4:test\n\
+const BASE: &str = "tensile-check-definition 2\nkind test\nrunner -\nlevel -\nrun 2 5:cargo 4:test\n\
 cover repository\nstarts -\nalso 0\nenv 0\n";
 
 #[test]
@@ -67,7 +68,7 @@ fn every_part_present_is_the_whole_literal() {
     check.starts = Some("scripts/t.sh".to_string());
     check.also = words(&["tests/fx", "data"]);
     check.env = env(&[("RUST_LOG", "debug"), ("CI", "1")]);
-    let expected = "tensile-check-definition 1\nkind command\nrunner 5:junit\nlevel 4:unit\n\
+    let expected = "tensile-check-definition 2\nkind command\nrunner 5:junit\nlevel 4:unit\n\
 run 3 4:make 5:check 7:DIR=src\ncover paths 2 3:lib 3:src\nstarts 12:scripts/t.sh\n\
 also 2 4:data 8:tests/fx\nenv 2 2:CI 1:1 8:RUST_LOG 5:debug\n";
     assert_eq!(String::from_utf8(definition(&check)).unwrap(), expected);
