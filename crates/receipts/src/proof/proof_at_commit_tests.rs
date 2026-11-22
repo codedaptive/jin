@@ -1,12 +1,45 @@
+use std::fs;
+
 use tempfile::tempdir;
 
 use super::{fixture_receipt, proof_at_commit};
 use crate::git::test_repo::{git, repo_with, write};
 use crate::receipt::{seal_receipt, Verdict};
+use crate::signature::test_signer::TestSigner;
 use crate::{check_definition_hash, check_key, code_hash, CoverEntry, CoverRules, EntryContent};
 
 const ROOT_CHECK: &str = "[[check]]\nid = \"app\"\nrun = \"cargo test\"\ncovers = [\"src\"]\n";
 const PKG_CHECK: &str = "[[check]]\nid = \"lib\"\nrun = \"cargo test\"\ncovers = [\"src\"]\n";
+
+#[test]
+fn signed_check_counts_only_a_receipt_signed_by_main() {
+    let dir = tempdir().unwrap();
+    let repo = dir.path();
+    let signer = TestSigner::new();
+    let text = format!("{ROOT_CHECK}signed = true\n");
+    repo_with(repo, &[("tensile.toml", &text), ("src/main.txt", "app\n"),
+        ("validation/tensile.pub", &signer.key_file_text())]);
+    let read = checks::read_checks(&[checks::CheckFile { path: "tensile.toml".into(), text }], &|_| true);
+    assert!(read.problems.is_empty(), "{:?}", read.problems);
+    let covered = [CoverEntry { path: "src/main.txt".into(), content: EntryContent::File { executable: false, bytes: b"app\n".to_vec() } }];
+    let key = check_key(&covered, &read.checks[0]).unwrap();
+    let mut receipt = fixture_receipt("app", &key.code, "linux", 100, Verdict::Proven);
+    receipt.check.definition_hash = key.definition;
+    let sealed = seal_receipt(receipt);
+    let path = format!("validation/tensile/app/{}.json", sealed.receipt.id);
+    write(repo, &path, &sealed.text);
+    for signed in [false, true] {
+        if signed {
+            fs::write(repo.join(format!("{path}.minisig")), signer.sign(sealed.text.as_bytes())).unwrap();
+        }
+        git(repo, &["add", "--all"]);
+        git(repo, &["commit", "-m", "receipt"]);
+        let proof = proof_at_commit(repo, "HEAD", &|_| vec![]).unwrap();
+        assert_eq!(proof.checks.len(), 1);
+        assert_eq!(proof.checks[0].receipt.as_ref().map(|r| r.id.as_str()),
+            if signed { Some(sealed.receipt.id.as_str()) } else { None }, "signed={signed}");
+    }
+}
 
 #[test]
 fn two_check_files_one_check_proven_one_not() {

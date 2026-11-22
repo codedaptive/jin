@@ -1,0 +1,48 @@
+use crate::receipt::StoredReceipt;
+use crate::receipt::Verdict::{Failed, Hung, Proven};
+use crate::signature::SignatureStatus::{Unsigned, Valid};
+
+use super::{fixture_key, fixture_stored as at, signed_standing_for_key, CheckRules, Narrowing};
+
+const LINUX: &str = "linux-x86_64";
+const MAC: &str = "macos-arm64";
+
+#[test]
+fn signed_standing_for_key_rows() {
+    // An id starting with `s` is validly signed; any other is unsigned.
+    let signature = |stored: &StoredReceipt| if stored.receipt.id.starts_with('s') { Valid } else { Unsigned };
+    let narrowing = Narrowing { here: None, max_age_ms: None, now_ms: 100 };
+    // Each row: case, receipts, require_signed, expected (answer, receipt, age, counts, signature).
+    let rows = [
+        ("not required: as standing_for_key, the standing receipt's signature",
+            vec![at("s1", LINUX, 10, Proven), at("u2", MAC, 20, Hung)], false,
+            (Some("s1"), Some("s1"), Some(90), true, Some(Valid))),
+        ("not required: an unsigned pass answers", vec![at("u1", LINUX, 10, Proven)], false,
+            (Some("u1"), Some("u1"), Some(90), true, Some(Unsigned))),
+        ("required: a valid older pass stands over a newer unsigned failure",
+            vec![at("s1", LINUX, 10, Proven), at("u2", LINUX, 20, Failed)], true,
+            (Some("s1"), Some("s1"), Some(90), true, Some(Valid))),
+        ("required: an unsigned failure elsewhere does not dispute a signed pass",
+            vec![at("s1", LINUX, 10, Proven), at("u2", MAC, 20, Failed)], true,
+            (Some("s1"), Some("s1"), Some(90), true, Some(Valid))),
+        ("required: only unsigned is shown and does not count", vec![at("u1", LINUX, 10, Proven)], true,
+            (None, Some("u1"), Some(90), false, Some(Unsigned))),
+        ("required: no receipts", vec![], true, (None, None, None, false, None)),
+        ("not required: no receipts", vec![], false, (None, None, None, false, None)),
+    ];
+    for (case, stored, require_signed, expected) in rows {
+        let got = signed_standing_for_key(
+            &stored,
+            &fixture_key(),
+            &CheckRules::default(),
+            &narrowing,
+            &signature,
+            require_signed,
+        );
+        let id = |answer: Option<super::Answer>| answer.map(|answer| answer.receipt.id);
+        let seen = (id(got.standing.answer), id(got.standing.receipt), got.standing.age_ms, got.standing.counts);
+        let (answer, receipt, age, counts, status) = expected;
+        assert_eq!(seen, (answer.map(String::from), receipt.map(String::from), age, counts), "{case}");
+        assert_eq!(got.signature, status, "{case}");
+    }
+}

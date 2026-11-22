@@ -1,34 +1,27 @@
 use std::path::Path;
 
-use super::{remove_secrets, ScrubContext};
+use super::{person_values, remove_secrets, replace_env_values, ScrubContext};
 
 const PATH: &str = "[path]";
 const HOST: &str = "[host]";
-const ENV: &str = "[env]";
-
-/// The shortest environment value that is replaced: shorter ones (`1`, `true`, `en_US`) are ordinary words that
-/// would wipe out unrelated text and say nothing about the caller.
-const MIN_ENV_CHARS: usize = 8;
 
 /// Characters that end a path inside text: quotes and brackets around it, and list separators.
 const PATH_STOPS: &str = "\"'`()<>[]{},;";
 
 /// `text` safe to share: a path under `repo_root` is written from the repository's top (`<repo_root>/x` -> `x`),
 /// any other absolute path (`/` and a non-space, `~/`, or a drive such as `C:\`) becomes `[path]`, the host name
-/// `[host]` and each environment value of at least 8 characters `[env]`; then `remove_secrets`.
+/// `[host]`, and each environment value of at least 8 characters `[env]` wherever it appears; then `remove_secrets`.
+/// The values of `USER`, `LOGNAME` and `HOME` in this process's environment become `[env]` whatever their length,
+/// a shorter one where it stands as a word of its own, but only when `ctx.env_values` holds them (the context
+/// decides which values are the caller's) and they hold a letter or digit (`HOME=/` names nobody).
 pub fn scrub_text(text: &str, ctx: &ScrubContext) -> String {
     let mut out = replace_absolute_paths(&relative_to_root(text, &ctx.repo_root));
     if !ctx.host_name.is_empty() {
         out = out.replace(&ctx.host_name, HOST);
     }
-    let mut values: Vec<&String> =
-        ctx.env_values.iter().filter(|value| value.chars().count() >= MIN_ENV_CHARS).collect();
-    // Longest first, so a value that contains a shorter one is replaced whole.
-    values.sort_by_key(|value| std::cmp::Reverse(value.len()));
-    for value in values {
-        out = out.replace(value.as_str(), ENV);
-    }
-    remove_secrets(&out)
+    let mut person = person_values(|name| std::env::var(name).ok());
+    person.retain(|value| ctx.env_values.contains(value));
+    remove_secrets(&replace_env_values(&out, &ctx.env_values, &person))
 }
 
 /// `text` with the `<repo_root>/` prefix taken off each path that starts with it.

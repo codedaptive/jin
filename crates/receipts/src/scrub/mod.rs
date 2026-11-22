@@ -6,7 +6,9 @@ mod is_token_char;
 mod looks_secret;
 mod machine_label;
 mod message_limit;
+mod person_values;
 mod remove_secrets;
+mod replace_env_values;
 mod scrub_context;
 mod scrub_full_receipt;
 mod scrub_message;
@@ -23,7 +25,9 @@ use is_token_char::is_token_char;
 pub use looks_secret::looks_secret;
 pub use machine_label::machine_label;
 pub use message_limit::MESSAGE_LIMIT;
+use person_values::person_values;
 pub use remove_secrets::remove_secrets;
+use replace_env_values::replace_env_values;
 pub use scrub_context::ScrubContext;
 pub use scrub_full_receipt::scrub_full_receipt;
 pub use scrub_message::scrub_message;
@@ -40,6 +44,9 @@ use word_core::word_core;
 #[path = "host_name_tests.rs"]
 mod host_name_integration;
 #[cfg(test)]
+#[path = "scrub_text_env_tests.rs"]
+mod scrub_text_env_integration;
+#[cfg(test)]
 mod is_separator_tests;
 #[cfg(test)]
 mod is_token_char_tests;
@@ -50,7 +57,11 @@ mod machine_label_tests;
 #[cfg(test)]
 mod message_limit_tests;
 #[cfg(test)]
+mod person_values_tests;
+#[cfg(test)]
 mod remove_secrets_tests;
+#[cfg(test)]
+mod replace_env_values_tests;
 #[cfg(test)]
 mod scrub_context_tests;
 #[cfg(test)]

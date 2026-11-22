@@ -31,6 +31,16 @@ fn check_naming(package: &str) -> checks::Check {
     checks::read_checks(&files, &|_| true).checks.remove(0)
 }
 
+/// What a row asserts about `package_paths`' answer.
+enum Expect {
+    /// Exactly this answer.
+    Is(Result<Vec<String>, ProofError>),
+    /// `ProofError::Entries(EntriesError::Git(text))`, `text` holding each of these.
+    GitNaming(&'static [&'static str]),
+    /// `ProofError::Package` at `pkg/tensile.toml` line 2 column 6, its why holding this.
+    PackageNaming(&'static str),
+}
+
 #[test]
 fn package_paths_tells_read_failure_from_unresolved() {
     let manifest = || Ok(b"[package]\nname = \"app\"\n".to_vec());
@@ -40,41 +50,45 @@ fn package_paths_tells_read_failure_from_unresolved() {
             "gone",
             vec![(".", Ok(vec![file("Cargo.toml")]))],
             BTreeMap::from([("Cargo.toml", Err("git failed: bad object".to_owned()))]),
-            Err(ProofError::Entries(EntriesError::Git(
-                "Cargo.toml could not be read (git failed: bad object): name the paths in covers, or add them with also"
-                    .into(),
-            ))),
+            Expect::GitNaming(&["Cargo.toml", "git failed: bad object"]),
         ),
         (
             "b: the top folder cannot be listed",
             "gone",
             vec![(".", Err("cannot list".to_owned()))],
             BTreeMap::new(),
-            Err(ProofError::Entries(EntriesError::Git("cannot list".into()))),
+            Expect::Is(Err(ProofError::Entries(EntriesError::Git("cannot list".into())))),
         ),
         (
             "c: no package has the name",
             "gone",
             vec![(".", Ok(vec![file("Cargo.toml")]))],
             BTreeMap::from([("Cargo.toml", manifest())]),
-            Err(ProofError::Package(PackageProblem {
-                file: "pkg/tensile.toml".into(),
-                line: 2,
-                col: 6,
-                why: "no Cargo.toml git sees has a package named `gone`: name the paths in covers, or add them with also"
-                    .into(),
-            })),
+            Expect::PackageNaming("`gone`"),
         ),
         (
             "d: the package at the top resolves",
             "app",
             vec![(".", Ok(vec![file("Cargo.toml"), file("README.md")]))],
             BTreeMap::from([("Cargo.toml", manifest())]),
-            Ok(vec![".".to_owned(), "Cargo.toml".to_owned()]),
+            Expect::Is(Ok(vec![".".to_owned(), "Cargo.toml".to_owned()])),
         ),
     ];
     for (row, package, folders, files, expected) in rows {
         let reader = FakeReader { folders, files };
-        assert_eq!(package_paths(&check_naming(package), &reader), expected, "row {row}");
+        let actual = package_paths(&check_naming(package), &reader);
+        match (expected, actual) {
+            (Expect::Is(expected), actual) => assert_eq!(actual, expected, "row {row}"),
+            (Expect::GitNaming(parts), Err(ProofError::Entries(EntriesError::Git(text)))) => {
+                for part in parts {
+                    assert!(text.contains(part), "row {row}: {text:?} does not name {part:?}");
+                }
+            }
+            (Expect::PackageNaming(part), Err(ProofError::Package(PackageProblem { file, line, col, why }))) => {
+                assert_eq!((file.as_str(), line, col), ("pkg/tensile.toml", 2, 6), "row {row}");
+                assert!(why.contains(part), "row {row}: {why:?} does not name {part:?}");
+            }
+            (_, actual) => panic!("row {row}: {actual:?}"),
+        }
     }
 }

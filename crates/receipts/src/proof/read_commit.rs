@@ -3,18 +3,18 @@ use std::path::Path;
 
 use checks::{Check, CheckFile, Cover};
 
-use super::{commit_receipts, package_paths, CheckRead, CommitRead, ProofError};
+use super::{commit_receipts, package_paths, CheckRead, CommitRead, CommitReceipt, ProofError};
 use crate::check_cover_paths;
 use crate::cover::cover_paths;
 use crate::entries::{commit_entries, EntriesError};
 use crate::git::{list_tree, read_blobs, CommitReader, TreeEntry};
 use crate::key::check_key;
-use crate::receipt::Receipt;
 
 /// What commit `rev` holds for its proof (spec s12), from the commit alone: no store, no checkout, nothing written,
 /// so every clone gives the same answer. The check files are the commit's `tensile.toml` files at any depth; each
 /// sound check's key is taken over the commit's covered entries (its cover paths plus what `pinning` adds for it,
-/// less its own results file), and its receipts are the commit's own receipts of that check. A package cover is
+/// less its own results file), and its receipts are the commit's own receipts of that check, each with its bytes
+/// and the bytes of the `.minisig` beside it. A package cover is
 /// resolved to its paths over the commit's tree (`package_paths`); a package that cannot be resolved is a
 /// `ProofError::Package` for the whole read, carrying the check's file, line and column and why, and git failing to
 /// read a `Cargo.toml` is `ProofError::Entries`: the read could not finish.
@@ -55,7 +55,7 @@ fn check_read(
     listed: &[TreeEntry],
     check: &Check,
     pinning: &[String],
-    receipts: &[Receipt],
+    receipts: &[CommitReceipt],
 ) -> Result<CheckRead, ProofError> {
     let under = match &check.cover {
         Cover::Package(_) => {
@@ -66,7 +66,7 @@ fn check_read(
     };
     let entries = commit_entries(repo, commit, under.as_deref())?;
     let key = check_key(&entries, check)?;
-    let receipts = receipts.iter().filter(|receipt| receipt.check.id == check.id).cloned().collect();
+    let receipts = receipts.iter().filter(|read| read.receipt.check.id == check.id).cloned().collect();
     Ok(CheckRead { check: check.clone(), key, receipts })
 }
 

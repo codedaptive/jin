@@ -39,6 +39,18 @@ fn governing_receipt_rows() {
             key("c0de"),
             Some("unit-macos-100"),
         ),
+        (
+            "a pass and a failure on one platform: none governs",
+            vec![r("c0de", "linux", 100, Verdict::Proven), r("c0de", "linux", 200, Verdict::Failed)],
+            key("c0de"),
+            None,
+        ),
+        (
+            "a pass on linux and a failure on macos: none governs",
+            vec![r("c0de", "linux", 100, Verdict::Proven), r("c0de", "macos", 200, Verdict::Failed)],
+            key("c0de"),
+            None,
+        ),
         ("not available never shows", vec![r("c0de", "linux", 100, Verdict::NotAvailable)], key("c0de"), None),
         ("another key gives none", vec![r("c0de", "linux", 100, Verdict::Proven)], key("beef"), None),
         ("no receipts", Vec::new(), key("c0de"), None),

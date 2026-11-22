@@ -1,7 +1,5 @@
-use crate::directory::check_dir;
 use crate::receipt::{read_full_receipt_file, FullReceipt};
 
-use super::layout::RECEIPTS;
 use super::Store;
 
 impl Store {
@@ -12,11 +10,7 @@ impl Store {
     /// of each receipt. An unknown or malformed id, or a file that no longer reads back, gives `None`.
     pub fn full_receipt(&self, id: &str) -> Option<FullReceipt> {
         let stored = self.receipt(id)?;
-        let folder = if stored.in_directory {
-            check_dir(&self.root, &stored.receipt.check.id)
-        } else {
-            self.base.join(RECEIPTS).join(&stored.receipt.check.id)
-        };
+        let folder = self.receipt_folder(&stored);
         read_full_receipt_file(&folder.join(format!("{id}.json"))).ok()
     }
 }
