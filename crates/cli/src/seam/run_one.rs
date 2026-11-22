@@ -35,11 +35,12 @@ use std::path::Path;
 /// reason. Otherwise, unless `--fresh`, the check's `fresh` or a run of it on this key that never finished says to
 /// run, a receipt that answers the key answers the check and nothing starts: for a declared check only one in validation/tensile/ (spec s7: never an
 /// answer from the store alone), for a local one one in the store, where its receipts are kept (spec s4); under
-/// `--sealed` only a sealed run's receipt answers (spec s8). An answer first removes, under the folder's lock, the
-/// older receipts in validation/tensile/ that the newer agreeing one makes redundant (spec s7); when it cannot, it
-/// says so on stderr and the answer stands. Any other case runs under the folder's lock. The report of a check that
-/// ran or was answered names the disputed receipts its receipt replaced and the numbers a measure printed, and the
-/// check counts toward the saving; a broken or disputed one, or one with nothing to run, does not count.
+/// `--sealed` only a sealed run's receipt answers (spec s8). An answer first removes the older receipts in
+/// validation/tensile/ that the newer agreeing one makes redundant (spec s7), under the folder's lock when there may be
+/// any; when it cannot, it says so on stderr and the answer stands. Any other case runs under the folder's lock. The
+/// report of a check that ran or was answered names the disputed receipts its receipt replaced and the numbers a
+/// measure printed, and the check counts toward the saving; a broken or disputed one, or one with nothing to run,
+/// does not count.
 pub(crate) fn run_one(
     check: &Check,
     files: &[CheckFile],
@@ -105,7 +106,7 @@ pub(crate) fn run_one(
     }
 }
 
-/// `receipt` answering the check, after the older agreeing receipts for `key` are removed under the folder's lock.
+/// `receipt` answering the check, after any older agreeing receipts for `key` are removed under the folder's lock.
 fn answered(
     base: CheckReport,
     receipt: &Receipt,

@@ -1,19 +1,21 @@
 //! Wired: the seam of this build. It answers `checks` from the tracked check files, the files refused as receipts
 //! under validation/tensile/ and the receipts of signed checks there with no trusted signature, `status` from the receipts the store knows of (under `--here`, with this machine's tool versions asked likewise), `proven` at any commit from that commit
 //! alone but for the keys of signed checks, read at the trusted ref (under `--here`, with this machine's tool versions asked from the working folder), `run` by running each check through the runners crate and keeping its receipt through the receipts
-//! crate, where no receipt answers, and `show` from validation/tensile/ or the store, by receipt id or by check (the
-//! receipt standing for its code now), with its test names when asked.
+//! crate, where no receipt answers, `show` from validation/tensile/ or the store, by receipt id or by check (the
+//! receipt standing for its code now), with its test names when asked, and `reproduce` by running a check again at a
+//! commit in a clean checkout and keeping the receipt that says what it repeated.
 use super::checks_answer::checks_answer;
 use super::declared_checks::declared_checks;
 use super::signature_problems::signature_problems;
 use super::wired_proven::wired_proven;
+use super::wired_reproduce::wired_reproduce;
 use super::wired_run::wired_run;
 use super::wired_show::wired_show;
 use super::wired_status::wired_status;
 use super::{Proving, RunOutcome, SeamError, Shown};
-use crate::args::{ProvenArgs, RunArgs, ShowArgs, StatusArgs};
+use crate::args::{ProvenArgs, ReproduceArgs, RunArgs, ShowArgs, StatusArgs};
 use crate::proof::problem_from_refused;
-use crate::report::CheckReport;
+use crate::report::{CheckReport, ReproduceReport};
 use std::path::Path;
 
 /// The seam `tn` runs with.
@@ -50,5 +52,9 @@ impl Proving for Wired {
 
     fn show(&self, folder: &Path, args: &ShowArgs) -> Result<Option<Shown>, SeamError> {
         wired_show(folder, args)
+    }
+
+    fn reproduce(&self, folder: &Path, args: &ReproduceArgs) -> Result<ReproduceReport, SeamError> {
+        wired_reproduce(folder, args)
     }
 }

@@ -1,0 +1,16 @@
+use super::ClaimArg;
+
+/// `tn reproduce`'s options: a receipt to run again, or a check run at a commit against a claimed number.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ReproduceArgs {
+    /// The receipt id whose run is repeated; set only without `check`, `at` and `claim`.
+    pub receipt: Option<String>,
+    /// The check id run for a claim.
+    pub check: Option<String>,
+    /// The commit the claim's check runs at.
+    pub at: Option<String>,
+    pub claim: Option<ClaimArg>,
+    /// How far a number may move and still agree, as a fraction (0.6 for 60%); `None` takes receipts' default.
+    pub tolerance: Option<f64>,
+    pub json: bool,
+}

@@ -1,7 +1,6 @@
 //! wired_show: what `tn show` answers through the receipts crate.
 use super::declared_checks::declared_checks;
 use super::seam_error_from_git::seam_error_from_git;
-use super::stored_test_names::stored_test_names;
 use super::{SeamError, Shown};
 use crate::args::ShowArgs;
 use receipts::{DefinitionHash, Narrowing, Store};
@@ -32,9 +31,8 @@ pub(crate) fn wired_show(folder: &Path, args: &ShowArgs) -> Result<Option<Shown>
             .map_err(|e| SeamError::Broke(format!("the log of receipt {} cannot be read: {e}", receipt.id)))?;
     }
     if args.tests {
-        shown.tests = receipts::read_test_list(&top, &receipt.check.id, &receipt.tests.list).or_else(|| {
-            store.results(&receipt.id).and_then(|results| stored_test_names(&results, &receipt.tests.list))
-        });
+        shown.tests =
+            receipts::read_test_list(&top, &receipt.check.id, &receipt.tests.list).or_else(|| store.test_names(&receipt.id));
     }
     Ok(Some(shown))
 }

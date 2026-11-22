@@ -96,3 +96,14 @@ fn a_commit_with_no_check_file_is_unproven_with_nothing_to_prove() {
         "{\"verb\":\"proven\",\"error\":\"no check file\",\"exit\":6,\"next\":\"add a tensile.toml, then: tn run\"}\n"
     );
 }
+
+#[test]
+fn nothing_to_reproduce_is_a_usage_exit_with_its_fix() {
+    let e = SeamError::CannotReproduce {
+        what: "no receipt 0123456789abcdef here".into(),
+        fix: "tn show 0123456789abcdef".into(),
+    };
+    let a = seam_answer(&e, "reproduce", false);
+    assert_eq!(a.code, 2);
+    assert_eq!(a.stdout, "tn: no receipt 0123456789abcdef here\nnext: tn show 0123456789abcdef\n");
+}

@@ -1,5 +1,5 @@
-//! cli: the verbs of `tn` and `tensile`, one program under two names (run, status, proven, show, checks, install,
-//! uninstall; `run_process` is either binary's whole run), their report in plain text and
+//! cli: the verbs of `tn` and `tensile`, one program under two names (run, status, proven, show, reproduce, checks,
+//! install, uninstall; `run_process` is either binary's whole run), their report in plain text and
 //! JSON, the exit codes and next steps, and the tokens-saved line. The verbs reach the lower crates only through the
 //! `seam::Proving` trait; `proof` maps what the checks, receipts and runners crates answer onto the report; `record`
 //! turns one run into its receipt, report and savings count; `install` places the binary, the `tn` link and the
