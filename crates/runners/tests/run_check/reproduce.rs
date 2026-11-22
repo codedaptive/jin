@@ -1,7 +1,7 @@
 use super::support::{check, TempDir};
-use checks::Kind;
+use checks::{Kind, MeasureNumber};
 use receipts::Verdict;
-use runners::{reproduce::reproduce, Watch};
+use runners::{reproduce::{reproduce, reproduce_measure}, Watch};
 use std::fs;
 use std::process::Command;
 use std::time::Duration;
@@ -46,6 +46,46 @@ fn reproduces_the_named_commit_and_removes_scratch() {
         assert_eq!(result.outcome.verdict, verdict, "{revision}: {}", result.outcome.reason);
         assert!(fs::read_to_string(dir.outside("output.log")).unwrap().contains(output));
         assert_eq!(fs::read_dir(dir.outside("scratch")).unwrap().count(), 0, "{revision}");
+    }
+}
+
+#[test]
+fn reproduces_measure_at_named_commit_and_removes_scratch() {
+    let dir = TempDir::new();
+    fixture(&dir, "echo speed=50 ops\n");
+    let a = commit(&dir);
+    fs::write(dir.path("check.sh"), "echo speed=5 ops\n").unwrap();
+    let b = commit(&dir);
+    fs::write(dir.path("check.sh"), "echo speed=999 ops\n").unwrap();
+    let check = check(Kind::Measure, None, &["sh", "check.sh"]);
+    let numbers = [MeasureNumber { name: "speed".into(), min: Some(10.0), max: None }];
+
+    for (revision, verdict, value) in [(&a, Verdict::Proven, 50.0), (&b, Verdict::Failed, 5.0)] {
+        let result = reproduce_measure(&check, &numbers, &dir.path(""), revision, &dir.outside("output.log"), &dir.outside("scratch"), &watch());
+        assert_eq!(result.run.outcome.verdict, verdict, "{revision}: {}", result.run.outcome.reason);
+        assert_eq!(result.numbers.len(), 1, "{revision}");
+        assert_eq!(result.numbers[0].name, "speed", "{revision}");
+        assert_eq!(result.numbers[0].value, value, "{revision}");
+        assert_eq!(result.numbers[0].unit, "ops", "{revision}");
+        assert!(result.run.results_file.is_none(), "{revision}");
+        assert_eq!(fs::read_dir(dir.outside("scratch")).unwrap().count(), 0, "{revision}");
+    }
+}
+
+#[test]
+fn measure_with_bad_commit_is_broken_and_removes_scratch() {
+    let dir = TempDir::new();
+    fixture(&dir, "echo speed=50 ops\n");
+    commit(&dir);
+    let check = check(Kind::Measure, None, &["sh", "check.sh"]);
+    let numbers = [MeasureNumber { name: "speed".into(), min: Some(10.0), max: None }];
+
+    for revision in ["0000000000000000000000000000000000000000", "no-such-ref", "-x", ""] {
+        let result = reproduce_measure(&check, &numbers, &dir.path(""), revision, &dir.outside("output.log"), &dir.outside("scratch"), &watch());
+        assert_eq!(result.run.outcome.verdict, Verdict::Broken, "{revision:?}: {}", result.run.outcome.reason);
+        assert!(result.numbers.is_empty(), "{revision:?}");
+        assert!(result.run.report.is_none(), "{revision:?}");
+        assert_eq!(fs::read_dir(dir.outside("scratch")).unwrap().count(), 0, "{revision:?}");
     }
 }
 
