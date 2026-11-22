@@ -53,7 +53,8 @@ The first that applies:
   trusted signature (`tensile checks`), no check matches, not a git repository, or a commit that does not resolve.
   The `next:` line says what to type instead.
 - 1: at least one check failed. Fix it; the `next:` line names the rerun.
-- 5: a run hung or broke. Run again.
+- 5: a run hung or broke, or a check is disputed. Run again; settle a disputed check with a new whole run,
+  `tensile run <check> --fresh`.
 - 3: a check's runner or tool is not available. Install it.
 - 4: a check ran no test. Look at its command.
 - 6: a check is unproven, or a `--failed` run passed, which does not prove the check. Run it whole.

@@ -56,7 +56,7 @@ exit codes (the first that applies):
   2  usage error, a problem in a check file or in validation/tensile.pub, a receipt of a signed check without a
      trusted signature (tn checks), no check matches, not a git repository, a commit that does not resolve
   1  at least one check failed
-  5  a run hung or broke, or install could not write
+  5  a run hung or broke, a check is disputed, or install could not write
   3  a check's runner or tool is not available
   4  a check ran no test
   6  a check is unproven, or a --failed run passed, which does not prove the check

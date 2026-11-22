@@ -16,7 +16,7 @@ pub enum ExitStatus {
     NotAvailable = 3,
     /// A check ran no test.
     NoTests = 4,
-    /// A run hung or broke, or git failed.
+    /// A run hung or broke, a check is disputed, or git failed.
     Broke = 5,
     /// A check is unproven, a commit has no check file, or a partial (`--failed`) run passed, which does not prove
     /// the check.

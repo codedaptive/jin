@@ -9,15 +9,7 @@ pub fn next_step(r: &Report, s: ExitStatus) -> String {
         ExitStatus::Failed => after_failure(&r.checks),
         ExitStatus::NotAvailable => after_missing_tool(&r.checks),
         ExitStatus::NoTests => "this check ran no test: see its command".to_string(),
-        ExitStatus::Broke => match r
-            .checks
-            .iter()
-            .filter(|c| matches!(c.verdict, Verdict::Receipt(R::Hung) | Verdict::Receipt(R::Broken)))
-            .find_map(|c| c.reason.as_deref())
-        {
-            Some(reason) => format!("the run broke: {reason}; run again"),
-            None => "the run broke; run again".to_string(),
-        },
+        ExitStatus::Broke => after_break(&r.checks),
         ExitStatus::Unproven if r.partial => {
             format!("those tests pass; now the whole check: tn run {}", ids(r.checks.iter()))
         }
@@ -44,6 +36,26 @@ fn after_failure(checks: &[CheckReport]) -> String {
         0 => format!("fix the failure above, then run: tn run {f}"),
         1 => format!("fix the 1 failing test above, then run: tn run {f} --failed"),
         _ => format!("fix the {n} failing tests above, then run: tn run {f} --failed"),
+    }
+}
+
+/// Exit 5: with any check disputed, settle the disputed checks with a new whole run (spec s9); else run again,
+/// naming the first hang's or break's reason.
+fn after_break(checks: &[CheckReport]) -> String {
+    let disputed: Vec<&CheckReport> = checks.iter().filter(|c| c.verdict == Verdict::Disputed).collect();
+    if !disputed.is_empty() {
+        return format!(
+            "the receipts disagree: settle it with a new whole run: tn run {} --fresh",
+            ids(disputed.into_iter())
+        );
+    }
+    match checks
+        .iter()
+        .filter(|c| matches!(c.verdict, Verdict::Receipt(R::Hung) | Verdict::Receipt(R::Broken)))
+        .find_map(|c| c.reason.as_deref())
+    {
+        Some(reason) => format!("the run broke: {reason}; run again"),
+        None => "the run broke; run again".to_string(),
     }
 }
 

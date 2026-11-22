@@ -26,7 +26,8 @@ pub struct CheckReport {
     /// The tests that ran in the check's earlier run and did not run in this one, by name (spec s9): a fact, never a
     /// change to the verdict or the exit code.
     pub gone: Vec<String>,
-    /// Why: the broken or hung reason, the not-available text, the unproven reason, or a failed build's first errors.
+    /// Why: the broken or hung reason, the not-available text, the unproven reason, the disputed receipts, or a
+    /// failed build's first errors.
     pub reason: Option<String>,
     /// The tool to install, when a missing tool stopped the check.
     pub missing_tool: Option<String>,
@@ -49,4 +50,9 @@ pub struct CheckReport {
     /// The signature of the receipt shown, as the receipts crate's `SignatureStatus` words it (`signed`, `unsigned`,
     /// `bad signature: <why>`, `untrusted key`); set only for a check marked `signed`.
     pub signature: Option<String>,
+    /// The tests that both passed and failed on this code, by name (spec s9), on a disputed check.
+    pub disputed: Vec<String>,
+    /// The ids of the receipts the shown receipt replaced when it settled a dispute (spec s9): the answer says
+    /// `once disputed`.
+    pub replaces: Vec<String>,
 }

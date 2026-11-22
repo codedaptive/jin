@@ -20,6 +20,7 @@ fn one_check_is_singular() {
 fn verdicts_in_verdict_order_whatever_the_check_order() {
     let checks = with(&[
         Verdict::Unproven,
+        Verdict::Disputed,
         Verdict::Receipt(R::NotAvailable),
         Verdict::Receipt(R::Broken),
         Verdict::Receipt(R::Proven),
@@ -30,6 +31,6 @@ fn verdicts_in_verdict_order_whatever_the_check_order() {
     ]);
     assert_eq!(
         summary_line(&checks),
-        "8 checks: 2 proven, 1 failed, 1 no tests, 1 hung, 1 broken, 1 not available, 1 unproven"
+        "9 checks: 2 proven, 1 failed, 1 no tests, 1 hung, 1 broken, 1 not available, 1 disputed, 1 unproven"
     );
 }

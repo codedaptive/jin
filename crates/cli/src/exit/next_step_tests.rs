@@ -164,3 +164,21 @@ fn status_with_no_check_matched_still_points_at_tn_checks() {
     let r = Report { verb: "status", ..report(vec![]) };
     assert_eq!(next_step(&r, ExitStatus::Usage), "no check matches: see tn checks");
 }
+
+#[test]
+fn a_disputed_check_is_settled_with_a_fresh_run_before_any_break() {
+    let broken = CheckReport { reason: Some("no disk space".to_string()), ..check("b", Verdict::Receipt(R::Broken)) };
+    let rows = [
+        ("one disputed", vec![check("demo", Verdict::Disputed)], "the receipts disagree: settle it with a new whole run: tn run demo --fresh"),
+        ("disputed after a break", vec![broken.clone(), check("x", Verdict::Disputed), check("p", Verdict::Receipt(R::Proven)), check("y", Verdict::Disputed)], "the receipts disagree: settle it with a new whole run: tn run x y --fresh"),
+        ("no dispute", vec![check("p", Verdict::Receipt(R::Proven)), broken], "the run broke: no disk space; run again"),
+    ];
+    let mut failures = Vec::new();
+    for (name, checks, expected) in rows {
+        let got = next_step(&report(checks), ExitStatus::Broke);
+        if got != expected {
+            failures.push(format!("{name}: got {got:?}, expected {expected:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

@@ -193,3 +193,33 @@ fn on_this_code_names_made_here_the_age_and_the_signature_last() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+#[test]
+fn disputed_names_its_tests_and_a_settled_answer_says_once_disputed() {
+    let why = "receipts 1111111111111111 (proven, macos-arm64), 2222222222222222 (failed, macos-arm64) disagree on this code";
+    let disputed = CheckReport { verdict: Verdict::Disputed, reason: Some(why.to_string()), ..CheckReport::default() };
+    let settled = CheckReport {
+        verdict: Verdict::Receipt(R::Proven),
+        receipt: Some("3fa9c2e1b07d55a0".to_string()),
+        replaces: vec!["1111111111111111".to_string(), "2222222222222222".to_string()],
+        ..CheckReport::default()
+    };
+    let rows = [
+        ("two named", "status", CheckReport { disputed: vec!["t_alpha".into(), "t_beta".into()], ..disputed.clone() }, "t_alpha, t_beta passed and failed on this code  receipts 1111111111111111 (proven, macos-arm64), 2222222222222222 (failed, macos-arm64) disagree on this code"),
+        ("one named, no reason", "run", CheckReport { disputed: vec!["t_alpha".into()], reason: None, ..disputed.clone() }, "t_alpha passed and failed on this code"),
+        ("none named", "run", CheckReport { reason: Some("why".into()), ..disputed.clone() }, "no test both passed and failed  why"),
+        ("none named, no reason", "status", CheckReport { reason: None, ..disputed }, "no test both passed and failed"),
+        ("on this code alone", "status", settled.clone(), "on this code  receipt 3fa9c2e1b07d55a0  (once disputed)"),
+        ("on this code, last", "proven", CheckReport { platform: Some("macos-arm64".into()), signature: Some("signed".into()), ..settled.clone() }, "on this code  receipt 3fa9c2e1b07d55a0  (macos-arm64; signed; once disputed)"),
+        ("answered", "run", CheckReport { tests: counts(214, 0, 0), platform: Some("macos-arm64".into()), answered: true, ..settled.clone() }, "214 tests  receipt 3fa9c2e1b07d55a0, macos-arm64; nothing it covers has changed; not run again  once disputed"),
+        ("ran", "run", CheckReport { tests: counts(3, 0, 2), ran_seconds: Some(7), receipt: None, ..settled }, "5 tests  ran 7 s  once disputed"),
+    ];
+    let mut failures = Vec::new();
+    for (name, verb, check, expected) in rows {
+        let got = check_detail(&check, verb);
+        if got != expected {
+            failures.push(format!("{name}: got {got:?}, expected {expected:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

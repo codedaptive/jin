@@ -22,7 +22,17 @@ fn run_locked_names_the_tests_asked_for_that_did_not_run() {
         ("--failed names a command check cannot run", vec!["t_b".into()], RunScope::Failed, vec!["t_b".into()], false),
     ];
     for (name, names, scope, unrun, shared) in rows {
-        let plan = RunPlan { check: &check, files: &[], top: &repo.0, covered: covered.clone(), names, scope, sealed: false, last_list: None };
+        let plan = RunPlan {
+            check: &check,
+            files: &[],
+            top: &repo.0,
+            covered: covered.clone(),
+            names,
+            scope,
+            sealed: false,
+            last_list: None,
+            replaces: Vec::new(),
+        };
         let (answer, found) = run_locked(&mut store, &key, plan);
         assert_eq!(found, unrun, "{name}");
         match answer {

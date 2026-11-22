@@ -10,7 +10,7 @@ fn every_none_is_null_and_keys_keep_the_declared_order() {
             r#"{"id":"","kind":"","level":null,"verdict":"unproven","tests":null,"receipt":null,"#,
             r#""receipt_file":null,"answered":false,"ran_seconds":null,"failures":[],"gone":[],"reason":null,"#,
             r#""missing_tool":null,"changed":[],"receipt_verdict":null,"platform":null,"covers":[],"local":false,"#,
-            r#""age_seconds":null,"here":false,"signature":null}"#
+            r#""age_seconds":null,"here":false,"signature":null,"disputed":[],"replaces":[]}"#
         )
     );
 }
@@ -43,6 +43,8 @@ fn every_field_present() {
         age_seconds: Some(3600),
         here: true,
         signature: Some("bad signature: no such key".to_string()),
+        disputed: vec!["t_alpha".to_string(), "t_delta".to_string()],
+        replaces: vec!["3fa9c2e1b07d55a0".to_string(), "8b21d04c7e11a3f2".to_string()],
     };
     assert_eq!(
         json_text(&check_json(&c)),
@@ -54,7 +56,8 @@ fn every_field_present() {
             r#""gone":["t_beta","t_gamma"],"#,
             r#""reason":"why","missing_tool":"docker","changed":["a.py","b.py"],"receipt_verdict":"no tests","#,
             r#""platform":"macos-arm64","covers":["store/","Cargo.lock"],"local":true,"#,
-            r#""age_seconds":3600,"here":true,"signature":"bad signature: no such key"}"#
+            r#""age_seconds":3600,"here":true,"signature":"bad signature: no such key","#,
+            r#""disputed":["t_alpha","t_delta"],"replaces":["3fa9c2e1b07d55a0","8b21d04c7e11a3f2"]}"#
         )
     );
 }

@@ -2,14 +2,16 @@
 use super::{verdict_word, CheckReport, Verdict};
 use receipts::Verdict as R;
 
-/// The verdicts in the order the summary counts them (the order `receipts::Verdict` declares, then `Unproven`).
-const ORDER: [Verdict; 7] = [
+/// The verdicts in the order the summary counts them, spec s9's table order: the order `receipts::Verdict` declares,
+/// then `Disputed`, then `Unproven`.
+const ORDER: [Verdict; 8] = [
     Verdict::Receipt(R::Proven),
     Verdict::Receipt(R::Failed),
     Verdict::Receipt(R::NoTests),
     Verdict::Receipt(R::Hung),
     Verdict::Receipt(R::Broken),
     Verdict::Receipt(R::NotAvailable),
+    Verdict::Disputed,
     Verdict::Unproven,
 ];
 

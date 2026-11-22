@@ -7,7 +7,7 @@ use receipts::{
 };
 use runners::CoveredCode;
 
-use super::check_status;
+use super::{check_status, StatusReads};
 use crate::report::{CheckReport, TestCounts, Verdict};
 use receipts::Verdict as R;
 
@@ -148,7 +148,13 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
         Receipt { platform: "linux-x86_64".into(), ..stored("9999999999999999", 200, R::Proven, &now, &def) };
     let signed = Check { signed: true, ..check() };
     let signed_def = check_definition_hash_with(&signed, &[]);
-    // A disputed pair on the key, so the latest receipt, on older code, is named instead of the one that stands.
+    // A disputed pair on one platform, whose tests the reads name none of.
+    let disputed_one_platform = vec![
+        whole(stored("1212121212121212", 100, receipts::Verdict::Proven, &now, &def), true),
+        whole(stored("1313131313131313", 200, receipts::Verdict::Failed, &now, &def), true),
+    ];
+    // A proven and a failed receipt in the directory on the key, on two platforms, and a later one on older code: the
+    // dispute decides it, not the latest receipt.
     let disputed_then_changed = vec![
         whole(stored("dddddddddddddddd", 100, receipts::Verdict::Proven, &now, &signed_def), true),
         whole(
@@ -393,24 +399,70 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
             },
         ),
         (
-            "s: a signed check naming a receipt other than the one that stands shows no signature",
-            signed,
+            "s: a signed check naming its latest receipt, on code since changed, shows no signature",
+            signed.clone(),
             &[],
             Ok(&covered),
-            disputed_then_changed,
+            vec![whole(stored("abababababababab", 100, receipts::Verdict::Proven, &before, &signed_def), true)],
             plain(),
             CheckReport {
-                receipt: Some("ffffffffffffffff".into()),
+                receipt: Some("abababababababab".into()),
                 platform: Some("macos-aarch64".into()),
                 receipt_verdict: Some(Verdict::Receipt(R::Proven)),
                 changed: vec!["src/a.rs".into(), "src/gone.rs".into()],
                 ..unproven(None)
             },
         ),
+        (
+            "i: a signed check whose receipts on the key disagree is disputed, with the tests the reads name and no \
+             signature",
+            signed,
+            &[],
+            Ok(&covered),
+            disputed_then_changed,
+            plain(),
+            CheckReport {
+                verdict: Verdict::Disputed,
+                disputed: vec!["t_alpha".into()],
+                reason: Some(
+                    "receipts dddddddddddddddd (proven, macos-aarch64), eeeeeeeeeeeeeeee (failed, linux-x86_64) \
+                     disagree on this code"
+                        .into(),
+                ),
+                ..base()
+            },
+        ),
+        (
+            "i: a dispute whose receipts the reads name no test of",
+            check(),
+            &[],
+            Ok(&covered),
+            disputed_one_platform,
+            plain(),
+            CheckReport {
+                verdict: Verdict::Disputed,
+                reason: Some(
+                    "receipts 1212121212121212 (proven, macos-aarch64), 1313131313131313 (failed, macos-aarch64) \
+                     disagree on this code"
+                        .into(),
+                ),
+                ..base()
+            },
+        ),
     ];
-    // Every receipt is asked of its signature, and answers unsigned.
-    let signature = |_: &StoredReceipt| SignatureStatus::Unsigned;
+    // Receipt abababababababab is signed by a trusted key, so its word would show if it leaked; every other receipt
+    // is unsigned. The reads name `t_alpha` for the dispute that starts with receipt dddddddddddddddd, and no test
+    // for any other.
+    let signature = |stored: &StoredReceipt| match stored.receipt.id.as_str() {
+        "abababababababab" => SignatureStatus::Valid,
+        _ => SignatureStatus::Unsigned,
+    };
+    let disputed_tests = |dispute: &receipts::Dispute| match dispute.receipts.first() {
+        Some(first) if first.id == "dddddddddddddddd" => vec!["t_alpha".to_string()],
+        _ => Vec::new(),
+    };
+    let reads = StatusReads { signature: &signature, disputed_tests: &disputed_tests };
     for (name, check, files, covered, candidates, narrowing, expected) in rows {
-        assert_eq!(check_status(&check, files, base(), covered, &candidates, &narrowing, &signature), expected, "{name}");
+        assert_eq!(check_status(&check, files, base(), covered, &candidates, &narrowing, &reads), expected, "{name}");
     }
 }

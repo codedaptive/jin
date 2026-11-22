@@ -112,3 +112,23 @@ fn checks_keeps_the_order_for_a_failure() {
 fn a_run_with_an_unproven_check_is_still_six() {
     assert_eq!(exit_status_for(&report(&[Verdict::Unproven])) as u8, 6);
 }
+
+#[test]
+fn a_disputed_check_is_five_after_a_failure_and_before_the_rest() {
+    let rows = [
+        ("disputed alone", vec![Verdict::Disputed], 5),
+        ("disputed beside proven", vec![Verdict::Receipt(R::Proven), Verdict::Disputed], 5),
+        ("a failure beats it", vec![Verdict::Disputed, Verdict::Receipt(R::Failed)], 1),
+        ("it beats a missing tool", vec![Verdict::Receipt(R::NotAvailable), Verdict::Disputed], 5),
+        ("it beats no tests", vec![Verdict::Receipt(R::NoTests), Verdict::Disputed], 5),
+        ("it beats unproven", vec![Verdict::Unproven, Verdict::Disputed], 5),
+    ];
+    let mut failures = Vec::new();
+    for (name, verdicts, expected) in rows {
+        let got = exit_status_for(&report(&verdicts)) as u8;
+        if got != expected {
+            failures.push(format!("{name}: got {got}, expected {expected}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
