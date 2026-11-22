@@ -23,9 +23,11 @@ that could change the answer has changed, and it never edits code.
 - `tensile run [<check or path>...] [--json] [--failed] [--fresh] [--sealed] [--level <label>]`: each selected
   check proven, failed or not, answered from a receipt where one holds, run where none does.
 - `tensile run [--json] -- <command>...`: run one command as a check, with no check file.
-- `tensile status [<check or path>...] [--json] [--level <label>]`: what is proven on the code as it stands, and what
-  changed for the rest; starts nothing.
-- `tensile proven <commit> [--json] [--sealed]`: whether a commit is proven, check by check; starts nothing.
+- `tensile status [<check or path>...] [--json] [--level <label>] [--here] [--max-age <time>] [--trust <ref>]`: what
+  is proven on the code as it stands, and what changed for the rest; runs no check (`--here` asks each tool its
+  version).
+- `tensile proven <commit> [--json] [--sealed] [--here] [--max-age <time>] [--trust <ref>]`: whether a commit is
+  proven, check by check; runs no check (`--here` asks each tool its version).
 - `tensile show <receipt-id or check> [--json] [--log] [--tests]`: one receipt: verdict, code, command, tools, each
   failing test.
 - `tensile checks [--json]`: read and check every `tensile.toml`: each check and what it covers.
@@ -47,8 +49,9 @@ such line across your tensile calls. With `--json` there is no line: the object 
 
 The first that applies:
 
-- 2: a usage error, a problem in a check file, no check matches, not a git repository, or a commit that does not
-  resolve. The `next:` line says what to type instead.
+- 2: a usage error, a problem in a check file or in `validation/tensile.pub`, a receipt of a signed check without a
+  trusted signature (`tensile checks`), no check matches, not a git repository, or a commit that does not resolve.
+  The `next:` line says what to type instead.
 - 1: at least one check failed. Fix it; the `next:` line names the rerun.
 - 5: a run hung or broke. Run again.
 - 3: a check's runner or tool is not available. Install it.

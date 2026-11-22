@@ -17,7 +17,18 @@ fn carries_each_command_exit_code_and_the_savings_switch() {
     for code in 0..=6 {
         assert!(SKILL_TEXT.contains(&format!("- {code}: ")), "{code}");
     }
-    for token in ["`tn`", "--json", "`saved`", "savings_line = false", "~/.config/tensile/config.toml"] {
+    let tokens = [
+        "`tn`",
+        "--json",
+        "--here",
+        "--max-age <time>",
+        "--trust <ref>",
+        "validation/tensile.pub",
+        "`saved`",
+        "savings_line = false",
+        "~/.config/tensile/config.toml",
+    ];
+    for token in tokens {
         assert!(SKILL_TEXT.contains(token), "{token}");
     }
 }

@@ -15,8 +15,8 @@ fn names_each_verb_of_this_build_and_its_options() {
     let usage = [
         "  tn run [<check or path>...] [--json] [--failed] [--fresh] [--sealed] [--live] [--level <label>]",
         "  tn run [--json] -- <command>...",
-        "  tn status [<check or path>...] [--json] [--level <label>] [--here] [--max-age <time>]",
-        "  tn proven <commit> [--json] [--sealed] [--here] [--max-age <time>]",
+        "  tn status [<check or path>...] [--json] [--level <label>] [--here] [--max-age <time>] [--trust <ref>]",
+        "  tn proven <commit> [--json] [--sealed] [--here] [--max-age <time>] [--trust <ref>]",
         "  tn show <receipt-id or check> [--json] [--log] [--tests]",
         "  tn checks [--json]",
         "  tn install [--no-place] [--short-name] [--target claude,codex,cursor] [--mode skill] [--location local] [-y] \
@@ -30,7 +30,7 @@ fn names_each_verb_of_this_build_and_its_options() {
         let opens = format!("  {option}  ");
         assert!(help_text().lines().any(|l| l.starts_with(&opens)), "help lacks the option line for {option}");
     }
-    for option in ["--here", "--max-age <time>"] {
+    for option in ["--here", "--max-age <time>", "--trust <ref>"] {
         let opens = format!("  {option} ");
         let line = help_text().lines().find(|l| l.starts_with(&opens));
         assert!(line.is_some_and(|l| l.contains("status, proven:")), "help lacks the option line for {option}");
@@ -40,6 +40,8 @@ fn names_each_verb_of_this_build_and_its_options() {
         "  --tests          show: list the receipt's tests, one entry per test the tool reports\n",
     )));
     let verbs = [
+        ("status", "--here"),
+        ("proven", "--here"),
         ("show", "one receipt"),
         ("install", "~/.local/bin"),
         ("uninstall", "what install placed"),
@@ -55,7 +57,8 @@ fn names_each_verb_of_this_build_and_its_options() {
 fn lists_every_exit_code() {
     let codes = [
         "exit codes (the first that applies):",
-        "  2  usage error, a problem in a check file, no check matches, not a git repository, a commit that does not resolve",
+        "  2  usage error, a problem in a check file or in validation/tensile.pub, a receipt of a signed check without a",
+        "     trusted signature (tn checks), no check matches, not a git repository, a commit that does not resolve",
         "  1  at least one check failed",
         "  5  a run hung or broke, or install could not write",
         "  3  a check's runner or tool is not available",
@@ -93,7 +96,6 @@ fn says_which_verbs_answer_in_this_build() {
     let lines = [
         "  tn run answers, for declared checks and for -- <command>.",
         "  tn status and tn checks answer.",
-        "  tn proven answers at any commit, read from the commit alone.",
         "  tn run accepts --live, but this build passes no run output through.",
         "  tn show answers by receipt id or by check.",
         "  tn install and tn uninstall answer.",
@@ -101,6 +103,15 @@ fn says_which_verbs_answer_in_this_build() {
     for line in lines {
         assert!(has_line(line), "help lacks the line: {line}");
     }
+    let lines: Vec<&str> = help_text().lines().collect();
+    let proven = lines
+        .iter()
+        .position(|l| l.starts_with("  tn proven answers"))
+        .map(|at| lines[at..=at + 1].join(" "));
+    assert!(
+        proven.is_some_and(|p| p.contains("--trust") && p.contains("main")),
+        "help lacks the tn proven line naming --trust and main"
+    );
 }
 
 #[test]

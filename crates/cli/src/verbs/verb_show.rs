@@ -91,7 +91,8 @@ fn log_view(shown: &Shown, members: &mut Members) -> View {
     View { plain, next: format!("the receipt's facts: tn show {}", receipt.id), here: true }
 }
 
-/// The receipt's test names, each failing one marked, where its test list is here, else why it is not.
+/// The receipt's test names, each failing one marked, where they are here (its shared test list, else its results
+/// in the store), else why not.
 fn tests_view(shown: &Shown, members: &mut Members) -> View {
     let receipt = &shown.receipt;
     let note = ("tests_note".to_string(), JsonValue::Str(TESTS_NOTE.to_string()));

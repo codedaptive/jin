@@ -26,6 +26,7 @@ pub fn check_json(c: &CheckReport) -> JsonValue {
         member("local", JsonValue::Bool(c.local)),
         member("age_seconds", c.age_seconds.map_or(JsonValue::Null, json_count)),
         member("here", JsonValue::Bool(c.here)),
+        member("signature", optional_text(&c.signature)),
     ])
 }
 

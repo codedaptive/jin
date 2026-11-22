@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 
-use receipts::{CheckProof, CommitProof, Here, NarrowedProof, Narrowing, ReceiptKey, Standing};
+use receipts::{
+    CheckProof, CommitProof, Here, Narrowing, ReceiptKey, SignatureStatus, SignedProof, SignedStanding, Standing,
+};
 
 use super::proof_by_narrowing::proof_by_narrowing;
 
@@ -13,8 +15,8 @@ fn plain() -> Narrowing {
     Narrowing { here: None, max_age_ms: None, now_ms: 7 }
 }
 
-/// A check `id` whose key's code is `code`, standing with `counts` at `age_ms`.
-fn entry(id: &str, code: &str, counts: bool, age_ms: u64) -> (CheckProof, Standing) {
+/// A check `id` whose key's code is `code`, standing with `counts` at `age_ms`, signed by a trusted key when it counts.
+fn entry(id: &str, code: &str, counts: bool, age_ms: u64) -> (CheckProof, SignedStanding) {
     let key = ReceiptKey { code: code.into(), definition: "d".into() };
     let standing = Standing {
         answer: None,
@@ -24,10 +26,11 @@ fn entry(id: &str, code: &str, counts: bool, age_ms: u64) -> (CheckProof, Standi
         missing_platforms: Vec::new(),
         dispute: None,
     };
-    (CheckProof { check: id.into(), key, receipt: None }, standing)
+    let signature = Some(if counts { SignatureStatus::Valid } else { SignatureStatus::Unsigned });
+    (CheckProof { check: id.into(), key, receipt: None }, SignedStanding { standing, signature })
 }
 
-fn read(entries: Vec<(CheckProof, Standing)>) -> NarrowedProof {
+fn read(entries: Vec<(CheckProof, SignedStanding)>) -> SignedProof {
     let (checks, standings) = entries.into_iter().unzip();
     let proof = CommitProof {
         commit: "c0ffee".into(),
@@ -36,10 +39,13 @@ fn read(entries: Vec<(CheckProof, Standing)>) -> NarrowedProof {
         problems: Vec::new(),
         refused: Vec::new(),
     };
-    NarrowedProof { proof, standings }
+    SignedProof { proof, standings }
 }
 
-fn want((proof, standing): (CheckProof, Standing), narrowing: Narrowing) -> (CheckProof, Standing, Narrowing) {
+fn want(
+    (proof, standing): (CheckProof, SignedStanding),
+    narrowing: Narrowing,
+) -> (CheckProof, SignedStanding, Narrowing) {
     (proof, standing, narrowing)
 }
 
@@ -48,7 +54,7 @@ fn ids(names: &[&str]) -> Vec<String> {
 }
 
 /// A case: its name, the reads per group, and per check in the commit's order its proof, standing and narrowing.
-type Row = (&'static str, Vec<(Narrowing, Vec<String>, NarrowedProof)>, Vec<(CheckProof, Standing, Narrowing)>);
+type Row = (&'static str, Vec<(Narrowing, Vec<String>, SignedProof)>, Vec<(CheckProof, SignedStanding, Narrowing)>);
 
 #[test]
 fn proof_by_narrowing_takes_each_check_from_its_own_group() {

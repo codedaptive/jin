@@ -4,7 +4,8 @@ use super::problem_from_checks::problem_from_checks;
 use super::SeamError;
 use crate::report::CheckReport;
 
-/// Any problem in the check files is the answer, every one in `checked`'s order; else one report per check, in its
+/// Any problem in `checked` (the check files' own, and what the caller added for receipt files and signatures) is the
+/// answer, every one in `checked`'s order; else one report per check, in its
 /// order. `installed` says whether a program can be found.
 pub(crate) fn checks_answer(
     checked: &checks::Checked,

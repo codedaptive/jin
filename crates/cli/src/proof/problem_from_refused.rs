@@ -4,6 +4,8 @@ use std::path::Path;
 use checks::Problem;
 use receipts::ReceiptFileError;
 
+use super::repo_relative;
+
 /// The problem for `error`, naming the file relative to `top` (`/`-separated), or as given when it is not under
 /// `top`, at line 1, column 1.
 pub fn problem_from_refused(top: &Path, error: &ReceiptFileError) -> Problem {
@@ -16,14 +18,8 @@ pub fn problem_from_refused(top: &Path, error: &ReceiptFileError) -> Problem {
         ),
         ReceiptFileError::BadShape { path, detail } => (path, format!("is not a receipt: {detail}")),
     };
-    let file = match path.strip_prefix(top) {
-        Ok(relative) => {
-            relative.components().map(|part| part.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/")
-        }
-        Err(_) => path.to_string_lossy().into_owned(),
-    };
     Problem {
-        file,
+        file: repo_relative(top, path),
         line: 1,
         col: 1,
         what,

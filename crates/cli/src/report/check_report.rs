@@ -46,4 +46,7 @@ pub struct CheckReport {
     pub age_seconds: Option<u64>,
     /// The answer counted only receipts made on this machine's platform with its tool versions (`--here`).
     pub here: bool,
+    /// The signature of the receipt shown, as the receipts crate's `SignatureStatus` words it (`signed`, `unsigned`,
+    /// `bad signature: <why>`, `untrusted key`); set only for a check marked `signed`.
+    pub signature: Option<String>,
 }
