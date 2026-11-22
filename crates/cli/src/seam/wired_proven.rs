@@ -9,7 +9,7 @@ use crate::args::ProvenArgs;
 use crate::proof::{pinning_for, problem_from_refused, proof_report};
 use crate::report::{CheckReport, Problem};
 use checks::Check;
-use receipts::{Narrowing, PackageProblem, ProofError, SignedProof};
+use receipts::{Dispute, FullReceipt, Narrowing, PackageProblem, ProofError, SignedProof};
 use std::cell::RefCell;
 use std::path::Path;
 
@@ -22,7 +22,8 @@ use std::path::Path;
 /// (`--trust`, else main), never at the commit judged, so a key the commit adds does not vouch for it; keys that
 /// cannot be read there are a problem in that file naming its fix. The commit's check-file problems, a package
 /// cover that cannot be resolved (as a check-file problem naming its fix) and the files under validation/tensile/
-/// that are not receipts are answered as problems; a commit with no tensile.toml has nothing to prove.
+/// that are not receipts are answered as problems; a commit with no tensile.toml has nothing to prove. Receipts that
+/// disagree on a check's code answer disputed, naming the tests from the commit's own files (`disputed_at_commit`).
 pub(crate) fn wired_proven(folder: &Path, args: &ProvenArgs) -> Result<Vec<CheckReport>, SeamError> {
     let top = procio::toplevel(folder).map_err(|e| seam_error_from_git(&e))?;
     let (SignedProof { proof, standings }, narrowings, declared) = narrowed_proof(&top, args).map_err(|e| match e {
@@ -44,13 +45,14 @@ pub(crate) fn wired_proven(folder: &Path, args: &ProvenArgs) -> Result<Vec<Check
     }
     let trust = args.trust.as_deref().unwrap_or(DEFAULT_TRUST_REF);
     let signed = |id: &str| declared.iter().any(|check| check.id == id && check.signed);
+    let disputed = |dispute: &Dispute| disputed_at_commit(&top, &proof.commit, dispute);
     Ok(proof
         .checks
         .iter()
         .zip(&standings)
         .zip(&narrowings)
         .map(|((check, standing), narrowing)| {
-            proof_report(check, standing, narrowing, args.sealed, signed(&check.check), trust)
+            proof_report(check, standing, narrowing, args.sealed, signed(&check.check), trust, &disputed)
         })
         .collect())
 }
@@ -85,6 +87,25 @@ fn narrowed_proof(top: &Path, args: &ProvenArgs) -> Result<(SignedProof, Vec<Nar
         .collect::<Result<Vec<_>, ProofError>>()?;
     let (proof, narrowings) = proof_by_narrowing(base, &plain, reads);
     Ok((proof, narrowings, declared))
+}
+
+/// The tests `dispute` is about (`receipts::disputed_tests`), read from `commit` alone: each receipt's list of names
+/// at validation/tensile/<check>/tests-<list>.txt there, and its skipped names from its own `<id>.json` there. That
+/// file is read only for its skipped names; its id is not checked again here, since the proof already read and
+/// checked that receipt. A git error, a missing file or one that does not read gives that receipt nothing.
+fn disputed_at_commit(top: &Path, commit: &str, dispute: &Dispute) -> Vec<String> {
+    let blob = |path: String| procio::blob_at(top, commit, Path::new(&path)).ok().flatten();
+    receipts::disputed_tests(
+        dispute,
+        |r| {
+            let list = blob(format!("validation/tensile/{}/tests-{}.txt", r.check.id, r.tests.list))?;
+            Some(String::from_utf8(list).ok()?.lines().map(str::to_owned).collect())
+        },
+        |r| {
+            let bytes = blob(format!("validation/tensile/{}/{}.json", r.check.id, r.id))?;
+            serde_json::from_slice::<FullReceipt>(&bytes).ok().map(|full| full.skipped_tests)
+        },
+    )
 }
 
 /// A package cover that cannot be resolved, as a problem where the check that names the package is declared: its

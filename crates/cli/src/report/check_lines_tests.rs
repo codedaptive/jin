@@ -1,5 +1,7 @@
 use super::{check_lines, CheckReport, FailingTest, TestCounts, Verdict};
-use receipts::Verdict as R;
+use receipts::{Number, Verdict as R};
+
+const RECEIPT_LINE: &str = "  receipt: validation/tensile/search-unit/8b21d04c7e11a3f2.json";
 
 fn failed_run() -> CheckReport {
     CheckReport {
@@ -55,6 +57,22 @@ fn gone_tests_follow_the_failures_and_precede_the_receipt_file() {
             "  receipt: validation/tensile/search-unit/8b21d04c7e11a3f2.json",
         ]
     );
+}
+
+#[test]
+fn numbers_follow_the_gone_line_and_precede_the_receipt_file() {
+    let n = |name: &str, value: f64, unit: &str| Number { name: name.to_string(), value, unit: unit.to_string() };
+    let gone = vec!["t_beta".to_string()];
+    let rows = [
+        (vec![n("speed", 100.0, "ops")], "  numbers: speed=100 ops"),
+        (vec![n("speed", 2.5, "ms"), n("hits", 0.0, "")], "  numbers: speed=2.5 ms, hits=0"),
+        (vec![n("drift", -0.25, "%")], "  numbers: drift=-0.25 %"),
+    ];
+    for (numbers, line) in rows {
+        let c = CheckReport { gone: gone.clone(), numbers, ..failed_run() };
+        let lines = check_lines(&c, "run", 17);
+        assert_eq!(lines[5..], ["  gone since the last run: t_beta", line, RECEIPT_LINE], "{line}");
+    }
 }
 
 #[test]

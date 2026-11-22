@@ -15,6 +15,15 @@ fn scalars_are_written_bare() {
 }
 
 #[test]
+fn finite_numbers_are_written_as_rust_shows_them() {
+    let rows: [(f64, &str); 5] =
+        [(100.0, "100"), (2.5, "2.5"), (-0.25, "-0.25"), (0.0, "0"), (1e21, "1000000000000000000000")];
+    for (value, expected) in rows {
+        assert_eq!(json_text(&JsonValue::Num(value)), expected, "Num({value:?})");
+    }
+}
+
+#[test]
 fn string_escapes_quote_backslash_and_short_controls() {
     assert_eq!(json_text(&s("a\"b\\c")), r#""a\"b\\c""#);
     assert_eq!(json_text(&s("\n\r\t")), r#""\n\r\t""#);

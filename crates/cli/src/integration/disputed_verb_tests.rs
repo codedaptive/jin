@@ -17,6 +17,7 @@ fn receipt_ids(repo: &Scratch) -> BTreeSet<String> {
 
 fn merged_receipts(verdict: Verdict, named_failure: bool) -> (Scratch, String, String) {
     let repo = Scratch::fixture();
+    repo.write(".gitignore", "/.tensile/\n");
     let older = publish_receipt(&repo.0, CHECK, Verdict::Proven, &[]);
     let dir = repo.0.join("validation/tensile/demo");
     let mut receipt = receipts::read_receipt_file(&dir.join(format!("{older}.json"))).unwrap();
@@ -39,19 +40,25 @@ fn merged_receipts(verdict: Verdict, named_failure: bool) -> (Scratch, String, S
     (repo, older, newer)
 }
 
-macro_rules! disputed_status_cases {
-    ($( $name:ident: $named:expr, $expected:expr; )*) => {
+macro_rules! disputed_verb_cases {
+    ($( $name:ident: $verb:literal, $named:expr, $expected:expr; )*) => {
         $(
             #[test]
             fn $name() {
                 let (repo, _, _) = merged_receipts(Verdict::Failed, $named);
-                let (code, out, err) = repo.run(&["status"]);
+                let mut args = vec![$verb];
+                if $verb == "proven" {
+                    repo.commit("disputed receipts");
+                    args.push("HEAD");
+                }
+                let (code, out, err) = repo.run(&args);
                 assert_eq!(code, 5, "{out} {err}");
                 assert!(out.contains("disputed"), "{out}");
                 if $named { assert!(out.contains("t_alpha"), "{out}"); }
                 let last = out.lines().last().unwrap();
                 assert!(last.starts_with("next: ") && last.ends_with("tn run demo --fresh"), "{out}");
-                let (code, out, err) = repo.run(&["status", "--json"]);
+                args.push("--json");
+                let (code, out, err) = repo.run(&args);
                 assert_eq!(code, 5, "{out} {err}");
                 assert!(out.contains("\"verdict\":\"disputed\""), "{out}");
                 assert!(out.contains($expected), "{out}");
@@ -61,9 +68,11 @@ macro_rules! disputed_status_cases {
     };
 }
 
-disputed_status_cases! {
-    status_disputed_names_failed_test: true, "\"disputed\":[\"t_alpha\"]";
-    status_disputed_without_named_failure: false, "\"disputed\":[]";
+disputed_verb_cases! {
+    status_disputed_names_failed_test: "status", true, "\"disputed\":[\"t_alpha\"]";
+    status_disputed_without_named_failure: "status", false, "\"disputed\":[]";
+    proven_disputed_names_failed_test: "proven", true, "\"disputed\":[\"t_alpha\"]";
+    proven_disputed_without_named_failure: "proven", false, "\"disputed\":[]";
 }
 
 #[test]

@@ -19,9 +19,10 @@ use crate::proof::cover_of;
 /// `Cover::Paths` check (else none), and the digest of each file `cover_of` names (`receipts::file_digests` with the
 /// check's cover rules). `tests` counts the entries by outcome, lists each failing one with its place and message
 /// (`""` where the output gave none), names the list by `receipts::test_list_hash` of the scrubbed names, and carries
-/// the run's missing tests; the receipt also names the skipped tests (`skipped_names`) and the receipts
-/// `inputs.replaces` names, each left out of its text when empty. `time` takes the wall and CPU seconds from the run's report (0 when there is none), and
-/// `log` the log's length in characters (of its bytes read as UTF-8, a bad sequence counting as one) and its SHA-256.
+/// the run's missing tests; the receipt also names the skipped tests (`skipped_names`), the receipts
+/// `inputs.replaces` names and the numbers a measure printed (`inputs.numbers`), each left out of its text when
+/// empty. `time` takes the wall and CPU seconds from the run's report (0 when there is none), and `log` the log's
+/// length in characters (of its bytes read as UTF-8, a bad sequence counting as one) and its SHA-256.
 /// The output's results are one object per entry: `name`, `outcome` (`passed`, `failed` or `skipped`), `place` and
 /// `message` (`null` where absent).
 /// When `cover_of` cannot read the cover (a package it cannot resolve), its error is returned and no receipt is made.
@@ -57,13 +58,14 @@ pub fn receipt_from_run(
     };
     let full = FullReceipt {
         receipt,
-        numbers: Vec::new(),
+        numbers: inputs.numbers,
         reproduces: None,
         replaces: inputs.replaces,
         skipped_tests: skipped_names(&run.entries),
     };
     Ok(RunOutput {
-        // Only a number, a claim or a tolerance can be refused as not finite, and this receipt holds none.
+        // The seal refuses a number that is not finite; runners gives a measure's numbers finite only, and this
+        // receipt holds no claim or tolerance.
         sealed: seal_full_receipt(scrub_full_receipt(full, &inputs.scrub)).map_err(|error| error.to_string())?,
         test_names: names,
         scope: inputs.scope,

@@ -5,7 +5,7 @@ use super::disputed_names::disputed_names;
 use super::narrowing_for::narrowing_for;
 use super::problem_from_checks::problem_from_checks;
 use super::problem_from_signature::problem_from_signature;
-use super::with_replaces::with_replaces;
+use super::with_receipt_parts::with_receipt_parts;
 use super::SeamError;
 use crate::args::StatusArgs;
 use crate::proof::{check_status, select_checks, StatusReads};
@@ -22,8 +22,8 @@ use std::path::Path;
 /// signed by one; keys that cannot be read are a problem in that file naming its fix. A check whose receipts in the
 /// directory disagree on its code is disputed, naming the tests that both passed and failed as their lists and
 /// skipped names in validation/tensile/ and the store give them; an answer whose receipt settled a dispute names the
-/// receipts it replaced (once disputed). Any problem in the check files is the answer; no check selected is an empty
-/// answer.
+/// receipts it replaced (once disputed), and one of a measure shows the numbers its receipt holds. Any problem in
+/// the check files is the answer; no check selected is an empty answer.
 pub(crate) fn wired_status(folder: &Path, args: &StatusArgs) -> Result<Vec<CheckReport>, SeamError> {
     let d = declared_checks(folder)?;
     if !d.checked.problems.is_empty() {
@@ -58,7 +58,7 @@ pub(crate) fn wired_status(folder: &Path, args: &StatusArgs) -> Result<Vec<Check
             let narrowing = narrowing_for(c, &versions, args.here, args.max_age_ms, now);
             let covered = covered.as_ref().map_err(String::as_str);
             let report = check_status(c, &d.files, check_base(c), covered, &store.receipts(&c.id), &narrowing, &reads);
-            with_replaces(report, &store)
+            with_receipt_parts(report, &store)
         })
         .collect())
 }

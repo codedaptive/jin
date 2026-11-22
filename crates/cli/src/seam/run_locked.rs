@@ -6,6 +6,7 @@ use super::say_waiting::say_waiting;
 use super::unrun_names::unrun_names;
 use crate::record::{receipt_from_run, RunInputs};
 use receipts::{now_ms, read_test_list, run_exclusive, ReceiptKey, RunAnswer, RunError, Store};
+use runners::measure::{run_measure, MeasureRun};
 use runners::{RunOptions, Watch};
 use std::io::ErrorKind;
 use std::time::Duration;
@@ -16,9 +17,12 @@ pub(super) const WAIT_LINE_EVERY: Duration = Duration::from_secs(10);
 /// Runs the plan's check through `receipts::run_exclusive`: one run at a time in the folder, a waiting caller
 /// answered by the first run's receipt for the same key and told on stderr at each interval that it waits. The run
 /// is keyed on the covered code already read, and compared with the test list of the latest receipt where
-/// validation/tensile/ still holds it; its log and scratch are in a `RunScratch`; its receipt names the plan's
-/// `replaces`. With the answer come the names of
-/// the plan that did not run (`unrun_names`), empty when this call did not run the check.
+/// validation/tensile/ still holds it; its log and scratch are in a `RunScratch`. The check runs through
+/// `runners::measure::run_measure` with the numbers `checks::measure_numbers` reads for it from `files`: a check that
+/// is not a measure gets `run_check`'s run and no numbers; a measure is run as a command and its verdict read from
+/// the numbers it printed (spec s15: proven, failed past a limit, broken when one is missing). Its receipt names the
+/// plan's `replaces` and the numbers a measure printed. With the answer come the names of the plan that did not run
+/// (`unrun_names`), empty when this call did not run the check.
 pub(super) fn run_locked(store: &mut Store, key: &ReceiptKey, plan: RunPlan<'_>) -> (Result<RunAnswer, RunError>, Vec<String>) {
     let mut unrun = Vec::new();
     let check = plan.check;
@@ -29,7 +33,15 @@ pub(super) fn run_locked(store: &mut Store, key: &ReceiptKey, plan: RunPlan<'_>)
         let earlier_list = last_list.filter(|_| last_tests.is_some());
         let options = RunOptions { names, sealed, last_tests, before: Some(covered.clone()) };
         let started_ms = now_ms();
-        let run = runners::run_check(check, top, &scratch.log, &scratch.scratch, &Watch::default(), &options);
+        let MeasureRun { run, numbers } = run_measure(
+            check,
+            &checks::measure_numbers(files, check),
+            top,
+            &scratch.log,
+            &scratch.scratch,
+            &Watch::default(),
+            &options,
+        );
         unrun = unrun_names(&options.names, &run.entries);
         let log = match std::fs::read(&scratch.log) {
             Ok(log) => log,
@@ -37,7 +49,8 @@ pub(super) fn run_locked(store: &mut Store, key: &ReceiptKey, plan: RunPlan<'_>)
             Err(error) if error.kind() == ErrorKind::NotFound => Vec::new(),
             Err(error) => return Err(format!("the run's log cannot be read: {error}")),
         };
-        let inputs = RunInputs { scope, started_ms, sealed, earlier_list, replaces, log, ..run_inputs_for(top, check) };
+        let inputs =
+            RunInputs { scope, started_ms, sealed, earlier_list, replaces, numbers, log, ..run_inputs_for(top, check) };
         receipt_from_run(check, files, &covered, &run, inputs)
     });
     (answer, unrun)

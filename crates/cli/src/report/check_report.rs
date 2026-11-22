@@ -55,4 +55,6 @@ pub struct CheckReport {
     /// The ids of the receipts the shown receipt replaced when it settled a dispute (spec s9): the answer says
     /// `once disputed`.
     pub replaces: Vec<String>,
+    /// The named numbers the shown receipt holds (spec s15), in the receipt's order; empty for any other check.
+    pub numbers: Vec<receipts::Number>,
 }
