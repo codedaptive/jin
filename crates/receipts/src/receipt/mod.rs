@@ -1,12 +1,15 @@
 //! The receipt: its parts, its JSON text and id, the sealed file and reading one back; the full receipt with the
-//! parts added after milestone 1 (numbers, reproduces, replaces), sealed and read the same way.
+//! parts added after milestone 1 (numbers, reproduces, replaces, skipped names), its JSON text written and read
+//! through a mirror of the milestone-1 layout, sealed and read the same way.
 
 mod check_part;
 mod checked_receipt_value;
 mod code_part;
+mod deserialize_full_receipt;
 mod failing_test;
 mod full_receipt;
 mod full_receipt_from_bytes;
+mod full_receipt_text;
 mod id_of_text;
 mod key_of;
 mod log_part;
@@ -29,6 +32,7 @@ mod run_scope;
 mod seal_full_receipt;
 mod seal_receipt;
 mod sealed_receipt;
+mod serialize_full_receipt;
 mod stored_receipt;
 mod tests_part;
 mod time_part;

@@ -2,7 +2,8 @@ use serde::{Deserialize, Serialize};
 
 use super::FailingTest;
 
-/// What the tests did: counts, failures, the list of names by hash and the names that went missing.
+/// What the tests did: counts, failures, the list of names by hash and the names that went missing. The skipped
+/// names are `FullReceipt`'s: its text puts them in `tests` as `skipped_names`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TestsPart {
     pub passed: u64,

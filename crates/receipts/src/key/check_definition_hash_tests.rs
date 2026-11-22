@@ -1,4 +1,5 @@
-use checks::{read_checks, Check, CheckFile};
+use checks::{definition, read_checks, Check, CheckFile};
+use sha2::{Digest, Sha256};
 
 use super::check_definition_hash;
 
@@ -10,11 +11,17 @@ fn check(text: &str) -> Check {
 
 #[test]
 fn the_hash_is_sha256_of_the_definition_bytes() {
-    // The definition, written out by hand from the version 1 format:
-    // "tensile-check-definition 1\nkind test\nrunner 5:cargo\nlevel -\nrun 2 5:cargo 4:test\ncover repository\n
-    //  starts -\nalso 0\nenv 0\n", hashed with `shasum -a 256`.
-    let check = check("[[check]]\nid = \"a\"\nrun = \"cargo test\"\nrunner = \"cargo\"\n");
-    assert_eq!(check_definition_hash(&check), "f668a9ea6bb9025f0ec674847f006a1a2f80968fef8c1182ffbbd3ca01c70776");
+    // Pins of the definition format belong to the checks crate's own tests; this test proves the hash is the
+    // SHA-256 of whatever bytes checks::definition writes. For reference only, not asserted: the `short` fixture
+    // hashes to f668a9ea6bb9025f0ec674847f006a1a2f80968fef8c1182ffbbd3ca01c70776 in format 1 and to
+    // 0822773da23e72a2c00b621c085df763b0c572a4d84070e3d48edde195969417 in format 2.
+    let short = check("[[check]]\nid = \"a\"\nrun = \"cargo test\"\nrunner = \"cargo\"\n");
+    let all = check("[[check]]\nid = \"a\"\nrun = \"cargo test --all\"\nrunner = \"cargo\"\n");
+    for check in [&short, &all] {
+        let expected = Sha256::digest(definition(check)).iter().map(|b| format!("{b:02x}")).collect::<String>();
+        assert_eq!(check_definition_hash(check), expected);
+    }
+    assert_ne!(check_definition_hash(&short), check_definition_hash(&all));
 }
 
 #[test]
