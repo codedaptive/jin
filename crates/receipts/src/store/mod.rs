@@ -34,6 +34,7 @@ mod start_mark;
 mod store;
 mod store_index;
 mod store_receipts;
+mod test_names;
 mod unfinished;
 
 use dead_marks::dead_marks;
@@ -137,6 +138,9 @@ mod signature_status_integration;
 #[cfg(test)]
 #[path = "store_tests.rs"]
 mod store_integration;
+#[cfg(test)]
+#[path = "test_names_tests.rs"]
+mod test_names_integration;
 #[cfg(test)]
 #[path = "unfinished_tests.rs"]
 mod unfinished_integration;
