@@ -1,5 +1,5 @@
-//! Test support for the git layer's integration tests: a throwaway repository and git run on it through procio,
-//! with no system or user configuration and a fixed author.
+//! Test support for the integration tests of the git layer, entries, proof and signature: a throwaway repository and
+//! git run on it through procio, with no system or user configuration and a fixed author.
 
 mod git;
 mod repo_with;

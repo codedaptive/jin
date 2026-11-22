@@ -16,6 +16,7 @@ mod publish_error;
 mod published;
 mod rebuild_index;
 mod receipt;
+mod receipt_folder;
 mod receipts;
 mod refresh;
 mod refused;
@@ -25,6 +26,7 @@ mod remove_if_present;
 mod remove_unnamed_lists;
 mod save_index;
 mod share_receipt;
+mod signature_status;
 mod start_mark;
 // The file is named after the type it holds; the module of that name is allowed.
 #[allow(clippy::module_inception)]
@@ -125,6 +127,9 @@ mod store_index_tests;
 #[cfg(test)]
 #[path = "store_receipts_tests.rs"]
 mod store_receipts_integration;
+#[cfg(test)]
+#[path = "signature_status_tests.rs"]
+mod signature_status_integration;
 #[cfg(test)]
 #[path = "store_tests.rs"]
 mod store_integration;

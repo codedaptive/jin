@@ -41,13 +41,14 @@ pub use entries::{commit_entries, EntriesError};
 pub use key::{check_definition_hash, check_key, make_key, DefinitionHash, KeyError, ReceiptKey};
 pub use lock::{acquire_lock, LockHeld, RunLock};
 pub use lookup::{
-    answer_for_key, changed_since, check_rules_of, dispute_for_key, disputed_tests, standing_for_key, Answer,
-    ChangeKind, CheckRules, Dispute, FileChange, Narrowing, Standing,
+    answer_for_key, changed_since, check_rules_of, dispute_for_key, disputed_tests, signed_standing_for_key,
+    standing_for_key, Answer, ChangeKind, CheckRules, Dispute, FileChange, Narrowing, SignedStanding, Standing,
 };
 pub use platform::{current_platform, now_ms, Here};
 pub use process::process_alive;
 pub use proof::{
-    proof_at_commit, proof_at_commit_with, CheckProof, CommitProof, NarrowedProof, PackageProblem, ProofError,
+    proof_at_commit, proof_at_commit_trusted, proof_at_commit_with, CheckProof, CommitProof, NarrowedProof,
+    PackageProblem, ProofError, SignedProof,
 };
 pub use receipt::{
     key_of, read_full_receipt_file, read_receipt_file, receipt_id, receipt_text_without_id, seal_full_receipt,
@@ -63,6 +64,9 @@ pub use scrub::{
     host_name, looks_secret, machine_label, remove_secrets, scrub_full_receipt, scrub_message, scrub_receipt,
     scrub_test_name, scrub_text, ScrubContext, MESSAGE_LIMIT,
 };
-pub use signature::{read_trusted_keys, verify_receipt, SignatureError, SignatureStatus, TrustedKeys};
+pub use signature::{
+    check_signatures, read_trusted_keys, verify_receipt, ReceiptSignature, SignatureError, SignatureStatus,
+    TrustedKeys,
+};
 pub use store::{open_store, PublishError, Published, StartMark, Store};
 pub use test_names::{missing_tests, test_list_hash, test_list_text};
