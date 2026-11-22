@@ -3,9 +3,10 @@
 use super::check_base::check_base;
 use super::disputed_names::disputed_names;
 use super::not_run_by_name::not_run_by_name;
-use super::remove_agreeing_locked::remove_agreeing_locked;
 use super::run_locked::run_locked;
+use super::run_locked::WAIT_LINE_EVERY;
 use super::run_plan::RunPlan;
+use super::say_waiting::say_waiting;
 use super::with_receipt_parts::with_receipt_parts;
 use crate::args::RunArgs;
 use crate::proof::{disputed_report, latest_receipt};
@@ -114,7 +115,7 @@ fn answered(
     check_id: &str,
     key: &ReceiptKey,
 ) -> (CheckReport, Option<RunCount>) {
-    if let Err(error) = remove_agreeing_locked(store, check_id, key) {
+    if let Err(error) = store.remove_agreeing_locked(check_id, key, WAIT_LINE_EVERY, &mut say_waiting) {
         // A line that cannot be written to stderr changes nothing about the answer.
         let _ = writeln!(std::io::stderr(), "tn: cannot remove the receipts the answer makes redundant: {error}");
     }

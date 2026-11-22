@@ -22,9 +22,6 @@ mod proof_by_narrowing;
 mod proving;
 #[cfg(unix)]
 mod publish_locked;
-// It takes the run lock with run_locked's interval, so it is built where run_locked is.
-#[cfg(unix)]
-mod remove_agreeing_locked;
 #[cfg(unix)]
 mod reproduce_receipt;
 #[cfg(unix)]

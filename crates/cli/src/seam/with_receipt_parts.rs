@@ -1,7 +1,7 @@
 //! with_receipt_parts: a report with the parts of its shown receipt that only the full receipt holds: the ids it
 //! replaced when it settled a dispute (spec s9) and its named numbers (spec s15).
 //! No sibling unit test: it needs a real store. The ZITs integration::disputed_verb_tests (replaces) and
-//! integration::run_verb_tests::run_verb_measure_records_and_reports_numbers (numbers) cover it.
+//! integration::run_verb_measure_tests::run_verb_measure_records_and_reports_numbers (numbers) cover it.
 use receipts::Store;
 
 use crate::report::CheckReport;
