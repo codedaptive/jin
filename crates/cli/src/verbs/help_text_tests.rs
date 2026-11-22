@@ -22,6 +22,8 @@ fn names_each_verb_of_this_build_and_its_options() {
         "  tn install [--no-place] [--short-name] [--target claude,codex,cursor] [--mode skill] [--location local] [-y] \
          [--json]",
         "  tn uninstall [--json]",
+        "  tn reproduce <receipt> [--tolerance <p>%] [--json]",
+        "  tn reproduce --check <id> --at <commit> --claim <name>=<value> [--tolerance <p>%] [--json]",
     ];
     for line in usage {
         assert!(has_line(line), "help lacks the usage line: {line}");
@@ -30,6 +32,8 @@ fn names_each_verb_of_this_build_and_its_options() {
         let opens = format!("  {option}  ");
         assert!(help_text().lines().any(|l| l.starts_with(&opens)), "help lacks the option line for {option}");
     }
+    let tolerance = help_text().lines().find(|l| l.starts_with("  --tolerance <p>% "));
+    assert!(tolerance.is_some_and(|l| l.contains("reproduce:")), "help lacks the option line for --tolerance");
     for option in ["--here", "--max-age <time>", "--trust <ref>"] {
         let opens = format!("  {option} ");
         let line = help_text().lines().find(|l| l.starts_with(&opens));
@@ -45,6 +49,7 @@ fn names_each_verb_of_this_build_and_its_options() {
         ("show", "one receipt"),
         ("install", "~/.local/bin"),
         ("uninstall", "what install placed"),
+        ("reproduce", "clean checkout"),
     ];
     for (verb, token) in verbs {
         let opens = format!("  {verb}  ");
@@ -99,6 +104,7 @@ fn says_which_verbs_answer_in_this_build() {
         "  tn run accepts --live, but this build passes no run output through.",
         "  tn show answers by receipt id or by check.",
         "  tn install and tn uninstall answer.",
+        "  tn reproduce answers, for a receipt and for a claim at a commit.",
     ];
     for line in lines {
         assert!(has_line(line), "help lacks the line: {line}");
@@ -125,7 +131,7 @@ fn states_when_a_savings_line_is_logged() {
 #[test]
 fn names_the_verbs_not_in_this_build() {
     for line in [
-        "  reproduce, init and clean are not in this build.",
+        "  init and clean are not in this build.",
         "  Each answers exit 2, \"tn <verb> is not in this build\".",
     ] {
         assert!(has_line(line), "help lacks the line: {line}");

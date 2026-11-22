@@ -5,10 +5,14 @@ mod check_json;
 mod check_lines;
 mod check_report;
 mod failing_test;
+mod past_number;
 mod problem;
 mod problem_line;
 mod render_json;
 mod render_plain;
+mod reproduce_json;
+mod reproduce_plain;
+mod reproduce_report;
 #[allow(clippy::module_inception)]
 mod report;
 mod summary_line;
@@ -21,10 +25,14 @@ pub use check_json::check_json;
 pub use check_lines::check_lines;
 pub use check_report::CheckReport;
 pub use failing_test::FailingTest;
+pub use past_number::PastNumber;
 pub use problem::Problem;
 pub use problem_line::problem_line;
 pub use render_json::render_json;
 pub use render_plain::render_plain;
+pub use reproduce_json::reproduce_json;
+pub use reproduce_plain::reproduce_plain;
+pub use reproduce_report::ReproduceReport;
 pub use report::Report;
 pub use summary_line::summary_line;
 pub use test_counts::TestCounts;
@@ -45,6 +53,10 @@ mod problem_line_tests;
 mod render_json_tests;
 #[cfg(test)]
 mod render_plain_tests;
+#[cfg(test)]
+mod reproduce_json_tests;
+#[cfg(test)]
+mod reproduce_plain_tests;
 #[cfg(test)]
 mod summary_line_tests;
 #[cfg(test)]

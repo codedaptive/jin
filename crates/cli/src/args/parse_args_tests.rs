@@ -1,5 +1,6 @@
 use super::{
-    parse_args, ChecksArgs, Command, InstallArgs, ProvenArgs, RunArgs, ShowArgs, StatusArgs, UninstallArgs, UsageError,
+    parse_args, ChecksArgs, Command, InstallArgs, ProvenArgs, ReproduceArgs, RunArgs, ShowArgs, StatusArgs,
+    UninstallArgs, UsageError,
 };
 
 fn parse(words: &[&str]) -> Result<Command, UsageError> {
@@ -173,8 +174,14 @@ fn install_and_uninstall_route_to_their_parsers() {
 }
 
 #[test]
+fn reproduce_routes_to_reproduce_with_its_receipt_id() {
+    let expected = ReproduceArgs { receipt: Some("8b21d04c".to_string()), ..ReproduceArgs::default() };
+    assert_eq!(parse(&["reproduce", "8b21d04c"]), Ok(Command::Reproduce(expected)));
+}
+
+#[test]
 fn verbs_not_in_this_build_are_refused_by_name() {
-    for verb in ["reproduce", "init", "clean"] {
+    for verb in ["init", "clean"] {
         let what = format!("tn {verb} is not in this build");
         assert_eq!(parse(&[verb]), usage(&what, "tn help"), "{verb}");
     }

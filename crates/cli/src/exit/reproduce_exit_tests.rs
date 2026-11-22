@@ -1,0 +1,69 @@
+use super::{reproduce_exit, ExitStatus};
+use crate::report::{CheckReport, ReproduceReport, Verdict};
+use receipts::{Repeated, Verdict as R};
+
+fn report(verdict: R, agreed: bool) -> ReproduceReport {
+    ReproduceReport {
+        check: CheckReport { id: "speed".to_string(), verdict: Verdict::Receipt(verdict), ..CheckReport::default() },
+        repeats: Repeated::Receipt("aaaabbbbccccdddd".to_string()),
+        tolerance: 0.1,
+        agreed,
+        past: Vec::new(),
+        cannot: None,
+        unkept: None,
+    }
+}
+
+fn with_reason(mut r: ReproduceReport, reason: &str) -> ReproduceReport {
+    r.check.reason = Some(reason.to_string());
+    r
+}
+
+#[test]
+fn reproduce_exit_gives_the_first_status_that_applies_and_its_next_step() {
+    let cannot = ReproduceReport { cannot: Some("the code differs".to_string()), ..report(R::Broken, true) };
+    let missing = ReproduceReport {
+        check: CheckReport { missing_tool: Some("hyperfine".to_string()), ..report(R::NotAvailable, false).check },
+        ..report(R::NotAvailable, false)
+    };
+    let unkept = |agreed| ReproduceReport { unkept: Some("the code differs".to_string()), ..report(R::Proven, agreed) };
+    let rows = [
+        (
+            "cannot, before a break",
+            cannot,
+            ExitStatus::Broke,
+            "it cannot be reproduced from its commit: the code differs",
+        ),
+        (
+            "broken with a reason",
+            with_reason(report(R::Broken, true), "disk full"),
+            ExitStatus::Broke,
+            "the run broke: disk full; run again",
+        ),
+        ("hung with no reason", report(R::Hung, true), ExitStatus::Broke, "the run broke; run again"),
+        ("a missing tool", missing, ExitStatus::NotAvailable, "install hyperfine"),
+        ("no tests", report(R::NoTests, true), ExitStatus::NoTests, "this check ran no test: see its command"),
+        (
+            "agreed",
+            report(R::Proven, true),
+            ExitStatus::Proven,
+            "it reproduced: save the receipt file under validation/tensile/ with your work",
+        ),
+        ("did not agree", report(R::Proven, false), ExitStatus::Failed, "it did not reproduce: see the numbers above"),
+        (
+            "agreed, no receipt kept",
+            unkept(true),
+            ExitStatus::Proven,
+            "it reproduced; no receipt was kept: the code it ran is not this folder's code now",
+        ),
+        (
+            "did not agree, no receipt kept",
+            unkept(false),
+            ExitStatus::Failed,
+            "it did not reproduce: see the numbers above",
+        ),
+    ];
+    for (name, r, status, next) in rows {
+        assert_eq!(reproduce_exit(&r), (status, next.to_string()), "row: {name}");
+    }
+}

@@ -14,6 +14,8 @@ usage:
   tn checks [--json]
   tn install [--no-place] [--short-name] [--target claude,codex,cursor] [--mode skill] [--location local] [-y] [--json]
   tn uninstall [--json]
+  tn reproduce <receipt> [--tolerance <p>%] [--json]
+  tn reproduce --check <id> --at <commit> --claim <name>=<value> [--tolerance <p>%] [--json]
   tn help
   tn --version
 
@@ -25,6 +27,8 @@ verbs:
   checks     reads and checks every tensile.toml: each check and what it covers
   install    places tensile in ~/.local/bin, links tn to it unless another program owns tn, offers the agent skill
   uninstall  removes exactly what install placed; receipts are never touched
+  reproduce  runs a receipt's check again at its commit in a clean checkout, or a check against a claimed number,
+             and says whether the numbers agree within the tolerance; writes a receipt saying what it repeated
 
 this build:
   tn run answers, for declared checks and for -- <command>.
@@ -34,8 +38,9 @@ this build:
   tn show answers by receipt id or by check.
   tn run accepts --live, but this build passes no run output through.
   tn install and tn uninstall answer.
+  tn reproduce answers, for a receipt and for a claim at a commit.
   tensile is the same program as tn and answers every verb, where tn is not linked.
-  reproduce, init and clean are not in this build.
+  init and clean are not in this build.
   Each answers exit 2, \"tn <verb> is not in this build\".
 
 options:
@@ -48,6 +53,7 @@ options:
   --here           status, proven: count only receipts made on this machine's platform with its tool versions
   --max-age <time> status, proven: count a fresh check's receipt no older than <time>, e.g. 1h (s, m, h, d)
   --trust <ref>    status, proven: trust the keys in validation/tensile.pub at <ref> for signed checks (default main)
+  --tolerance <p>% reproduce: how far a number may move from the first and still agree (default 10%)
   --log            show: print the receipt's whole output, where its log is on this machine
   --tests          show: list the receipt's tests, one entry per test the tool reports
   -- <command>     run one command as a check, with no check file

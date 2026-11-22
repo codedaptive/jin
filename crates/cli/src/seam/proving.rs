@@ -1,8 +1,8 @@
 //! Proving: the seam between the verbs and the lower crates. tn owns this trait: `Wired` answers every verb through
 //! the checks, receipts and runners crates.
 use super::{RunOutcome, SeamError, Shown};
-use crate::args::{ProvenArgs, RunArgs, ShowArgs, StatusArgs};
-use crate::report::CheckReport;
+use crate::args::{ProvenArgs, ReproduceArgs, RunArgs, ShowArgs, StatusArgs};
+use crate::report::{CheckReport, ReproduceReport};
 use std::path::Path;
 
 /// Everything the verbs need from the lower crates, for the repository holding `folder`.
@@ -32,4 +32,13 @@ pub trait Proving {
     /// when no receipt has that id and no check's receipt stands. It starts nothing. `Wired` answers it through the
     /// receipts crate's directory, store and standing (REQ-RECEIPTS).
     fn show(&self, folder: &Path, args: &ShowArgs) -> Result<Option<Shown>, SeamError>;
+
+    /// Runs one check again at a commit, in a clean checkout, and compares it with the receipt `args.receipt` names
+    /// or with `args.claim`, writing a receipt that says what it repeated, unless the receipt cannot be reproduced from
+    /// its commit (spec s14). `Wired` overrides it through the
+    /// runners crate's reproduce and the receipts crate's store; by default a seam does not reproduce and answers
+    /// `SeamError::Broke`.
+    fn reproduce(&self, _folder: &Path, _args: &ReproduceArgs) -> Result<ReproduceReport, SeamError> {
+        Err(SeamError::Broke("this seam does not reproduce".to_string()))
+    }
 }

@@ -1,6 +1,7 @@
 //! remove_agreeing_locked: the older receipts a newer agreeing one makes redundant, removed under the folder's run
 //! lock (spec s7, s11).
-//! No sibling test: it needs the real lock and store; integration::disputed_verb_tests covers it.
+//! No sibling test: it needs the real lock and store; integration::disputed_verb_tests and
+//! integration::run_verb_tests cover it.
 use super::run_locked::WAIT_LINE_EVERY;
 use super::say_waiting::say_waiting;
 use receipts::{acquire_lock, key_of, ReceiptKey, RunScope, Store, Verdict};
@@ -29,8 +30,8 @@ fn shares_a_platform(store: &Store, check_id: &str, key: &ReceiptKey) -> bool {
     store
         .receipts(check_id)
         .into_iter()
-        // receipts' `counts_for_key` rule, which that crate keeps to itself: a whole run's receipt for this key
-        // whose verdict is not `not available`.
+        // Mirrors receipts' `counts_for_key` until receipts exposes it (REQ-RECEIPTS-10, then REQ-CLI-9): a receipt
+        // of a whole or no-check-file run for this key whose verdict is not `not available`.
         .filter(|stored| {
             stored.in_directory
                 && matches!(stored.scope, RunScope::Whole | RunScope::NoCheckFile)

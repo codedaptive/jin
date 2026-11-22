@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use super::publish_receipt::publish_receipt;
 use super::scratch_repo::{Scratch, CHECK};
@@ -209,6 +209,31 @@ fn run_verb_measure_records_and_reports_numbers() {
         }
     }
     assert!(failures.is_empty(), "measure cases failed: {failures:?}");
+}
+
+// A receipt answer does not wait for the run lock; integration uses the real lock and store.
+#[test]
+fn run_verb_answer_does_not_wait_for_a_held_folder_lock() {
+    let repo = Scratch::fixture();
+    let home = Scratch::new();
+    repo.write(".gitignore", "/.tensile/\n");
+    let id = publish_receipt(&repo.0, CHECK, receipts::Verdict::Proven, &[]);
+    let held = receipts::acquire_lock(&receipts::open_store(&repo.0).unwrap().lock_path(), Duration::from_secs(60), &mut |_| {}).unwrap();
+    let result = std::thread::scope(|scope| {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let repo = &repo;
+        let home = &home;
+        scope.spawn(move || {
+            let _ = sender.send(invoke(repo, home, &["run"]));
+        });
+        let result = receiver.recv_timeout(Duration::from_secs(30));
+        drop(held);
+        result
+    });
+    assert!(result.is_ok(), "the receipt answer waited for the folder lock: {result:?}");
+    let (code, out, err) = result.unwrap();
+    assert_eq!(code, 0, "{out} {err}");
+    assert!(word(&out, &id), "{out}");
 }
 
 #[test]

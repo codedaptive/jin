@@ -3,9 +3,15 @@
 mod check_base;
 mod check_report_from_check;
 mod checks_answer;
+// commit_checks, folder_key, publish_locked, reproduce_receipt, reproduce_target and wired_reproduce answer
+// `tn reproduce`, which runs the check through the runners crate's reproduce, built on unix alone.
+#[cfg(unix)]
+mod commit_checks;
 mod declared;
 mod declared_checks;
 mod disputed_names;
+#[cfg(unix)]
+mod folder_key;
 mod is_check_file;
 mod narrowing_for;
 mod narrowings_by_here;
@@ -14,9 +20,15 @@ mod problem_from_checks;
 mod problem_from_signature;
 mod proof_by_narrowing;
 mod proving;
+#[cfg(unix)]
+mod publish_locked;
 // It takes the run lock with run_locked's interval, so it is built where run_locked is.
 #[cfg(unix)]
 mod remove_agreeing_locked;
+#[cfg(unix)]
+mod reproduce_receipt;
+#[cfg(unix)]
+mod reproduce_target;
 mod run_inputs_for;
 #[cfg(unix)]
 mod run_locked;
@@ -34,11 +46,12 @@ mod seam_error;
 mod seam_error_from_git;
 mod shown;
 mod signature_problems;
-mod stored_test_names;
 mod tracked_paths;
 mod unrun_names;
 mod wired;
 mod wired_proven;
+#[cfg(unix)]
+mod wired_reproduce;
 #[cfg(unix)]
 mod wired_run;
 mod wired_show;
@@ -102,8 +115,6 @@ mod seam_error_from_git_tests;
 #[cfg(test)]
 #[path = "signature_problems_tests.rs"]
 mod signature_problems_integration;
-#[cfg(test)]
-mod stored_test_names_tests;
 #[cfg(test)]
 mod tracked_paths_tests;
 #[cfg(test)]

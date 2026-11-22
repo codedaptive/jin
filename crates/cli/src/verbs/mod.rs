@@ -12,6 +12,7 @@ mod usage_answer;
 mod verb_checks;
 mod verb_install;
 mod verb_proven;
+mod verb_reproduce;
 mod verb_run;
 mod verb_show;
 mod verb_status;
@@ -29,6 +30,7 @@ pub(crate) use usage_answer::usage_answer;
 pub use verb_checks::verb_checks;
 pub use verb_install::verb_install;
 pub use verb_proven::verb_proven;
+pub use verb_reproduce::verb_reproduce;
 pub use verb_run::verb_run;
 pub use verb_show::verb_show;
 pub use verb_status::verb_status;
@@ -56,6 +58,8 @@ mod show_test_list_tests;
 mod verb_checks_tests;
 #[cfg(test)]
 mod verb_proven_tests;
+#[cfg(test)]
+mod verb_reproduce_tests;
 #[cfg(test)]
 mod verb_run_tests;
 #[cfg(test)]

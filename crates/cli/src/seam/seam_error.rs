@@ -16,6 +16,10 @@ pub enum SeamError {
     Problems(Vec<Problem>),
     /// A program tn needs (`tool`) is not installed: the verb cannot finish.
     NotAvailable { tool: String },
+    /// `tn reproduce` has nothing to run again (a usage error): no receipt of that id, a receipt that names no
+    /// commit, no check of that id at the commit, or arguments of neither form.
+    /// `what` says which; `fix` is the next step.
+    CannotReproduce { what: String, fix: String },
     /// A program tn ran failed in a way that says nothing about the checks; the text says how.
     Broke(String),
 }
