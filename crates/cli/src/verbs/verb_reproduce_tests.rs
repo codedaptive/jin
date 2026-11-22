@@ -46,7 +46,6 @@ fn report(agreed: bool, past: Vec<PastNumber>) -> ReproduceReport {
         agreed,
         past,
         cannot: None,
-        unkept: None,
     }
 }
 

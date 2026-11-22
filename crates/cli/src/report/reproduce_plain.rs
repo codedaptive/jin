@@ -3,17 +3,14 @@ use super::{check_lines, ReproduceReport};
 use receipts::{Number, Repeated};
 
 /// The second run's check lines, then `  past the tolerance: <name> <first> then <second>` for each number past the
-/// tolerance (`then not printed` when the second run printed none), then `  receipt not kept: <reason>` when its
-/// receipt was not written, then `  cannot reproduce: <reason>` when it cannot, then the outcome against the receipt
-/// or the claim (with the tolerance as a percentage, `percent`, unless it cannot), then `next: <next>`.
+/// tolerance (`then not printed` when the second run printed none), then `  cannot reproduce: <reason>` when it
+/// cannot, then the outcome against the receipt or the claim (with the tolerance as a percentage, `percent`, unless
+/// it cannot), then `next: <next>`.
 pub fn reproduce_plain(r: &ReproduceReport, next: &str) -> String {
     let mut lines = check_lines(&r.check, "reproduce", r.check.id.len());
     for p in &r.past {
         let second = p.second.as_ref().map_or("not printed".to_string(), value_text);
         lines.push(format!("  past the tolerance: {} {} then {second}", p.first.name, value_text(&p.first)));
-    }
-    if let Some(reason) = &r.unkept {
-        lines.push(format!("  receipt not kept: {reason}"));
     }
     let target = match &r.repeats {
         Repeated::Receipt(id) => format!("receipt {id}"),

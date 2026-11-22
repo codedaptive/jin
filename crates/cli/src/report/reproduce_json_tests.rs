@@ -19,7 +19,6 @@ fn report(repeats: Repeated) -> ReproduceReport {
         agreed: false,
         past: Vec::new(),
         cannot: None,
-        unkept: None,
     }
 }
 
@@ -45,10 +44,6 @@ fn reproduce_json_writes_one_object_with_its_members_in_order() {
         cannot: Some("no commit".to_string()),
         ..report(Repeated::Claim(number("speed", 100.0, "ops")))
     };
-    let unkept = ReproduceReport {
-        unkept: Some("not this folder's code".to_string()),
-        ..report(Repeated::Receipt("aaaabbbbccccdddd".to_string()))
-    };
     let rows = [
         (
             "a receipt with numbers past the tolerance",
@@ -58,7 +53,7 @@ fn reproduce_json_writes_one_object_with_its_members_in_order() {
                 "{{\"verb\":\"reproduce\",\"check\":{CHECK},\"repeats\":{{\"receipt\":\"aaaabbbbccccdddd\"}},\
                  \"tolerance\":0.1,\"agreed\":false,\"past\":[{{\"name\":\"speed\",\"first\":{{\"value\":100,\
                  \"unit\":\"ops\"}},\"second\":{{\"value\":50.5,\"unit\":\"ops\"}}}},{{\"name\":\"count\",\
-                 \"first\":{{\"value\":3,\"unit\":\"\"}},\"second\":null}}],\"cannot\":null,\"unkept\":null,\"exit\":1,\
+                 \"first\":{{\"value\":3,\"unit\":\"\"}},\"second\":null}}],\"cannot\":null,\"exit\":1,\
                  \"next\":\"N\"}}\n"
             ),
         ),
@@ -69,17 +64,7 @@ fn reproduce_json_writes_one_object_with_its_members_in_order() {
             format!(
                 "{{\"verb\":\"reproduce\",\"check\":{CHECK},\"repeats\":{{\"claim\":{{\"name\":\"speed\",\
                  \"value\":100,\"unit\":\"ops\"}}}},\"tolerance\":0.6,\"agreed\":true,\"past\":[],\
-                 \"cannot\":\"no commit\",\"unkept\":null,\"exit\":5,\"next\":\"N\"}}\n"
-            ),
-        ),
-        (
-            "a receipt not kept, with why",
-            unkept,
-            1,
-            format!(
-                "{{\"verb\":\"reproduce\",\"check\":{CHECK},\"repeats\":{{\"receipt\":\"aaaabbbbccccdddd\"}},\
-                 \"tolerance\":0.1,\"agreed\":false,\"past\":[],\"cannot\":null,\
-                 \"unkept\":\"not this folder's code\",\"exit\":1,\"next\":\"N\"}}\n"
+                 \"cannot\":\"no commit\",\"exit\":5,\"next\":\"N\"}}\n"
             ),
         ),
     ];

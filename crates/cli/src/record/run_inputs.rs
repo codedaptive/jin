@@ -8,7 +8,8 @@ use receipts::{RunScope, ScrubContext};
 /// `receipt_from_run` reads no clock, no disk and no program.
 #[derive(Debug, Clone)]
 pub struct RunInputs {
-    /// What kind of run it was: whole, `--failed`, or with no check file.
+    /// What kind of run it was: whole, `--failed`, with no check file, or a `tn reproduce` of code that is not the
+    /// folder's own.
     pub scope: RunScope,
     /// When the run started, in milliseconds since the Unix epoch.
     pub started_ms: u64,

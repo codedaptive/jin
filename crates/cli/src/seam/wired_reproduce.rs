@@ -5,7 +5,7 @@ use std::io::ErrorKind;
 use std::path::Path;
 
 use checks::Check;
-use receipts::{key_of, now_ms, reproducible_at_commit, Repeated, DEFAULT_TOLERANCE};
+use receipts::{key_of, now_ms, reproducible_at_commit, Repeated, RunOutput, RunScope, DEFAULT_TOLERANCE};
 use runners::reproduce::reproduce_measure;
 use runners::{CoveredCode, Watch};
 
@@ -27,14 +27,6 @@ use crate::report::{CheckReport, ReproduceReport, Verdict};
 /// What the reason of a receipt that cannot be reproduced from its commit says (spec s14).
 const NOT_CLEAN: &str = "the receipt's folder was not clean and its commit's covered code is not what ran";
 
-/// Why a reproduce's receipt was not written. The receipts crate has no scope for a receipt kept in the store
-/// alone, and a whole run's receipt goes into validation/tensile/ too, replacing the check's receipt there; so this
-/// build keeps a reproduce receipt only when it answers for the folder's own code now (spec s14).
-const NOT_KEPT: &str = concat!(
-    "the code it ran is not this folder's code now, ",
-    "and this build keeps a reproduce receipt only for the folder's own code"
-);
-
 /// Runs the check `args` names again at its commit and compares it with the receipt it repeats or the claim, in the
 /// repository holding `folder`, opening the store `.tensile/` (made when missing). The check is read from the
 /// commit's own check files (`commit_checks`); one of that id missing there is `CannotReproduce`. It runs through
@@ -42,11 +34,12 @@ const NOT_KEPT: &str = concat!(
 /// A run whose covered code was never read wrote nothing and broke, with the run's reason. A repeated receipt
 /// `receipts::reproducible_at_commit` refuses for the code that ran writes no receipt: the answer carries the run's
 /// verdict and why it cannot be reproduced. Otherwise the run's receipt names the commit, a clean folder, the
-/// numbers it printed and what it repeated (`reproduce_receipt`). When its key is the key of the folder's declared
-/// check of that id over the folder's code now (`folder_key`), it is published as a whole run under the folder's
-/// lock (`publish_locked`) into validation/tensile/ and the store, and the answer is its report, with the agreement.
-/// Otherwise nothing is written: the answer carries the run's report with no receipt, the agreement and why it was
-/// not kept. The tolerance is `args.tolerance`, else `receipts::DEFAULT_TOLERANCE`.
+/// numbers it printed and what it repeated (`reproduce_receipt`). It is published under the folder's lock
+/// (`publish_locked`) and always kept in the store: as a whole run, so also in validation/tensile/, when its key is
+/// the key of the folder's declared check of that id over the folder's code now (`folder_key`), else as a
+/// `RunScope::Reproduce` run, in the store only (spec s14). The answer is its report, with its receipt file only
+/// when it went into validation/tensile/, and the agreement. The tolerance is `args.tolerance`, else
+/// `receipts::DEFAULT_TOLERANCE`.
 pub(crate) fn wired_reproduce(folder: &Path, args: &ReproduceArgs) -> Result<ReproduceReport, SeamError> {
     let top = procio::toplevel(folder).map_err(|e| seam_error_from_git(&e))?;
     let mut store = receipts::open_store(&top)
@@ -87,17 +80,13 @@ pub(crate) fn wired_reproduce(folder: &Path, args: &ReproduceArgs) -> Result<Rep
     let covered = CoveredCode { entries, hash: code_before };
     let (output, repeats, agreed, past) =
         reproduce_receipt(check, &files, &covered, &measure, inputs, against, tolerance)?;
-    let receipt = &output.sealed.receipt;
-    if folder_key(folder, &check.id) != Some(key_of(receipt)) {
-        let ran = report_from_run(check_base(check), receipt, false, None);
-        let report = CheckReport { receipt: None, numbers: measure.numbers, ..ran };
-        let unkept = Some(NOT_KEPT.to_string());
-        return Ok(ReproduceReport { check: report, repeats, tolerance, agreed, past, cannot: None, unkept });
-    }
+    let own = folder_key(folder, &check.id) == Some(key_of(&output.sealed.receipt));
+    let output = RunOutput { scope: if own { RunScope::Whole } else { RunScope::Reproduce }, ..output };
     let published = publish_locked(&mut store, &output)?;
+    let receipt = &output.sealed.receipt;
     let file = published.shared.then(|| format!("validation/tensile/{}/{}.json", receipt.check.id, receipt.id));
     let report = with_receipt_parts(report_from_run(check_base(check), receipt, false, file), &store);
-    Ok(ReproduceReport { check: report, repeats, tolerance, agreed, past, cannot: None, unkept: None })
+    Ok(ReproduceReport { check: report, repeats, tolerance, agreed, past, cannot: None })
 }
 
 /// The answer for a receipt that cannot be reproduced from its commit: the run's verdict, no receipt, not agreed.
@@ -109,7 +98,6 @@ fn cannot(check: &Check, verdict: Verdict, repeats: Repeated, tolerance: f64) ->
         agreed: false,
         past: Vec::new(),
         cannot: Some(NOT_CLEAN.to_string()),
-        unkept: None,
     }
 }
 

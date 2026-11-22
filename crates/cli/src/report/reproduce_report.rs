@@ -17,7 +17,4 @@ pub struct ReproduceReport {
     pub past: Vec<PastNumber>,
     /// Why the receipt cannot be reproduced from its commit, when it cannot: the run wrote no receipt.
     pub cannot: Option<String>,
-    /// Why the run's receipt was not written, when it was not: the code it ran is not the folder's code now, and
-    /// this build keeps a reproduce receipt only then.
-    pub unkept: Option<String>,
 }

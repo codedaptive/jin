@@ -10,7 +10,6 @@ fn report(verdict: R, agreed: bool) -> ReproduceReport {
         agreed,
         past: Vec::new(),
         cannot: None,
-        unkept: None,
     }
 }
 
@@ -26,7 +25,11 @@ fn reproduce_exit_gives_the_first_status_that_applies_and_its_next_step() {
         check: CheckReport { missing_tool: Some("hyperfine".to_string()), ..report(R::NotAvailable, false).check },
         ..report(R::NotAvailable, false)
     };
-    let unkept = |agreed| ReproduceReport { unkept: Some("the code differs".to_string()), ..report(R::Proven, agreed) };
+    let store_only = |agreed| {
+        let r = report(R::Proven, agreed);
+        let check = CheckReport { receipt: Some("1111222233334444".to_string()), receipt_file: None, ..r.check };
+        ReproduceReport { check, ..r }
+    };
     let rows = [
         (
             "cannot, before a break",
@@ -51,14 +54,14 @@ fn reproduce_exit_gives_the_first_status_that_applies_and_its_next_step() {
         ),
         ("did not agree", report(R::Proven, false), ExitStatus::Failed, "it did not reproduce: see the numbers above"),
         (
-            "agreed, no receipt kept",
-            unkept(true),
+            "agreed, receipt kept in the store only",
+            store_only(true),
             ExitStatus::Proven,
-            "it reproduced; no receipt was kept: the code it ran is not this folder's code now",
+            "it reproduced: its receipt is kept in the store: tn show 1111222233334444",
         ),
         (
-            "did not agree, no receipt kept",
-            unkept(false),
+            "did not agree, receipt kept in the store only",
+            store_only(false),
             ExitStatus::Failed,
             "it did not reproduce: see the numbers above",
         ),
