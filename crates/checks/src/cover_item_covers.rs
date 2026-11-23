@@ -1,5 +1,6 @@
 //! Says whether one item of a `covers` list covers a repository-relative path.
 
+use crate::folder_prefixes::folder_prefixes;
 use crate::glob_matches::glob_matches;
 use crate::is_cover_glob::is_cover_glob;
 
@@ -13,9 +14,4 @@ pub fn cover_item_covers(item: &str, path: &str) -> bool {
     item.is_empty()
         || item == "."
         || path.strip_prefix(item).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-}
-
-/// The path cut after each of its components: `a`, `a/b`, `a/b/c` for `a/b/c`.
-fn folder_prefixes(path: &str) -> impl Iterator<Item = &str> {
-    path.match_indices('/').map(|(at, _)| &path[..at]).chain(std::iter::once(path))
 }
