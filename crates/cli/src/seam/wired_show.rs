@@ -1,18 +1,19 @@
 //! wired_show: what `tn show` answers through the receipts crate.
 use super::declared_checks::declared_checks;
+use super::disputed_names::disputed_names;
 use super::seam_error_from_git::seam_error_from_git;
 use super::{SeamError, Shown};
 use crate::args::ShowArgs;
-use receipts::{CheckAnswer, CheckRules, DefinitionHash, Narrowing, ReceiptKey, Store, StoredReceipt};
+use receipts::{CheckAnswer, CheckRules, DefinitionHash, ReceiptKey, Store, StoredReceipt};
 use std::path::Path;
 
 /// The receipt `args.target` names in the repository holding `folder`. First by id, in validation/tensile/ (shared)
 /// or the store `.tensile/`: any check's receipt, declared or not, with or without a check file. Else, when a
 /// declared check has that id (`standing_for_check`): for a `fresh` check, its newest receipt in validation/tensile/
-/// on the code it covers now, with its age, a record that answers nothing; for any other, the receipt
-/// `answer_on_platform` gives on this platform for that code when it is in validation/tensile/ (a receipt in the store
-/// alone answers nothing, spec s7): what `tn run` answers from, except where `tn run` runs anyway, a run of this key
-/// that never finished. `None` when neither gives a receipt, or the id is malformed and no check has it.
+/// on the code it covers now, with its age and any dispute there, a record that answers nothing; for any other, the
+/// receipt `answer_on_platform` gives on this platform for that code when it is in validation/tensile/ (a receipt in
+/// the store alone answers nothing, spec s7): what `tn run` answers from, except where `tn run` runs anyway, a run of
+/// this key that never finished. `None` when neither gives a receipt, or the id is malformed and no check has it.
 /// The answer comes from the index `open_store` has just loaded, so no refresh is needed. The log is read only when
 /// asked, through the store, which checks the id's form before it builds any path; the test names only when asked,
 /// from the receipt's test list in validation/tensile/, else from the run's results in the store. It starts nothing.
@@ -41,10 +42,11 @@ pub(crate) fn wired_show(folder: &Path, args: &ShowArgs) -> Result<Option<Shown>
 }
 
 /// What `tn show` finds for the declared check `id` on the code it covers now. A `fresh` check first: its newest
-/// receipt's record and age (`fresh_record`), which answers nothing. Else the receipt `answer_on_platform` gives when
-/// asked on this platform (a counted platform's undisputed failure first, else this platform's proven, or with no
-/// platforms named the latest proven) when it is in validation/tensile/ (a receipt in the store alone answers nothing,
-/// spec s7), with the named platforms still owed a proof. With no answer but a dispute among the receipts that count,
+/// receipt's record and age, with the dispute and its tests when its shared receipts disagree (`fresh_record`), which
+/// answers nothing. Else the receipt `answer_on_platform` gives when asked on this platform (a counted platform's
+/// undisputed failure first, else this platform's proven, or with no platforms named the latest proven) when it is in
+/// validation/tensile/ (a receipt in the store alone answers nothing, spec s7), with the named platforms still owed a
+/// proof. With no answer but a dispute among the receipts that count,
 /// the newest disputing receipt, marked disputed: a dispute holds only receipts in validation/tensile/, oldest first,
 /// so it is shared. `None` when there is no check file, no check `id`, or nothing answers and nothing disputes.
 fn standing_for_check(folder: &Path, store: &Store, id: &str) -> Result<Option<Shown>, SeamError> {
@@ -62,7 +64,7 @@ fn standing_for_check(folder: &Path, store: &Store, id: &str) -> Result<Option<S
     let stored = store.receipts(id);
     let rules = receipts::check_rules_of(check);
     if rules.fresh {
-        return Ok(fresh_record(&stored, &key, &rules));
+        return Ok(fresh_record(&d.top, store, &stored, &key, &rules));
     }
     let CheckAnswer { answer, owed } = receipts::answer_on_platform(&stored, &key, &rules, &receipts::current_platform());
     if let Some(answer) = answer.filter(|a| a.in_directory) {
@@ -72,29 +74,28 @@ fn standing_for_check(folder: &Path, store: &Store, id: &str) -> Result<Option<S
     Ok(newest.map(|receipt| Shown { for_check: true, disputed: true, owed, ..bare(receipt, true) }))
 }
 
-/// A fresh check's record on `key`: the newest receipt in validation/tensile/ that counts on this code, by start time
-/// (ties: the larger id), whatever its verdict and whichever platform made it, with its age now (spec s12). A receipt
-/// in this machine's store alone is never named; with platforms named, only theirs count (spec s12). Whether a receipt
-/// counts on `key` (a whole run of this key, not `not available`) is receipts' own rule, so `standing_for_key` is asked
-/// of each receipt alone with no platforms named: given one receipt, it stands on that receipt exactly when it counts,
-/// whatever its verdict. Asked of them all at once, it would rank a failure first instead of the newest. `None` when
-/// no shared receipt counts.
-fn fresh_record(stored: &[StoredReceipt], key: &ReceiptKey, rules: &CheckRules) -> Option<Shown> {
-    let narrowing = Narrowing { here: None, max_age_ms: None, now_ms: receipts::now_ms() };
-    let alone = CheckRules { platforms: Vec::new(), ..rules.clone() };
-    let named = |s: &&StoredReceipt| rules.platforms.is_empty() || rules.platforms.contains(&s.receipt.platform);
-    let (record, age_ms) = stored
-        .iter()
-        .filter(|s| s.in_directory)
-        .filter(named)
-        .filter_map(|s| {
-            let standing = receipts::standing_for_key(std::slice::from_ref(s), key, &alone, &narrowing);
-            standing.receipt.zip(standing.age_ms)
-        })
-        .max_by(|(a, _), (b, _)| {
-            (a.receipt.time.started_ms, &a.receipt.id).cmp(&(b.receipt.time.started_ms, &b.receipt.id))
-        })?;
-    Some(Shown { for_check: true, fresh_age_ms: Some(age_ms), ..bare(record.receipt, true) })
+/// A fresh check's record on `key`: among the receipts in validation/tensile/, the newest that counts on this code
+/// (`receipts::newest_counting`: by start time, whatever its verdict, with platforms named only theirs), with its age
+/// now (spec s12). A receipt in this machine's store alone is never named. When those shared receipts disagree
+/// (`receipts::dispute_for_check`), the dispute and the tests it is about, read under `top` and from `store` (spec s9:
+/// a disagreement is a verdict). `None` when no shared receipt counts.
+fn fresh_record(
+    top: &Path,
+    store: &Store,
+    stored: &[StoredReceipt],
+    key: &ReceiptKey,
+    rules: &CheckRules,
+) -> Option<Shown> {
+    let shared: Vec<StoredReceipt> = stored.iter().filter(|s| s.in_directory).cloned().collect();
+    let newest = receipts::newest_counting(&shared, key, rules)?;
+    let dispute = receipts::dispute_for_check(&shared, key, rules);
+    Some(Shown {
+        for_check: true,
+        fresh_age_ms: Some(receipts::now_ms().saturating_sub(newest.receipt.time.started_ms)),
+        disputed_tests: dispute.as_ref().map(|d| disputed_names(top, store, d)).unwrap_or_default(),
+        dispute,
+        ..bare(newest.receipt, true)
+    })
 }
 
 /// A receipt found by its id, with neither its log nor its test names read yet.
@@ -108,5 +109,7 @@ fn bare(receipt: receipts::Receipt, shared: bool) -> Shown {
         disputed: false,
         owed: Vec::new(),
         fresh_age_ms: None,
+        dispute: None,
+        disputed_tests: Vec::new(),
     }
 }

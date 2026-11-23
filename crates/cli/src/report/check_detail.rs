@@ -1,5 +1,5 @@
 //! check_detail: the part of a check's first line after its kind and any verdict word, which depends on the verb.
-use super::{age_text, verdict_word, CheckReport, TestCounts, Verdict};
+use super::{age_text, disputed_tests_text, verdict_word, CheckReport, TestCounts, Verdict};
 use receipts::Verdict as R;
 
 /// The detail for `verb` ("run", "status", "proven" or "checks"), shown after the check's kind and verdict word; for
@@ -41,15 +41,9 @@ fn ran_detail(c: &CheckReport) -> String {
     ])
 }
 
-/// `{names joined ", "} passed and failed on this code`, or `no test both passed and failed` when none is named,
-/// then the reason when there is one.
+/// The disputed tests (`disputed_tests_text`), then the reason when there is one.
 fn disputed_detail(c: &CheckReport) -> String {
-    let tests = if c.disputed.is_empty() {
-        "no test both passed and failed".to_string()
-    } else {
-        format!("{} passed and failed on this code", c.disputed.join(", "))
-    };
-    join_present(&[Some(tests), c.reason.clone()])
+    join_present(&[Some(disputed_tests_text(&c.disputed)), c.reason.clone()])
 }
 
 /// `once disputed` when the shown receipt replaced others in settling a dispute (spec s9): a proven or failed answer that

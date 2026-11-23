@@ -19,7 +19,8 @@ struct View {
 
 /// The receipt `args.target` names through `world`: its facts, or with `--log` its log, or with `--tests` its test
 /// names, where this machine has them. A target nothing answers for is a usage error (2), and so is a fresh check
-/// given by name, in every view: it names its newest receipt and that receipt's age, and the step is `tn run <check>`.
+/// given by name, in every view: it names its newest receipt and that receipt's age, and when its receipts disagree the
+/// dispute and the disputed tests, and the step is `tn run <check>`.
 /// Every other found receipt, by id or by check, exits with its verdict's code (spec s9); a check whose receipts
 /// disagree exits 5, with the step that settles it. A log not here exits 0 with the step that gets it, unless the
 /// check is disputed; test names not here keep their next step and the verdict's code.
@@ -40,8 +41,8 @@ pub fn verb_show(args: &ShowArgs, world: &dyn Proving, folder: &Path) -> Answer 
 /// any; they leave the exit code as it is.
 fn found(args: &ShowArgs, shown: &Shown) -> Answer {
     let receipt = &shown.receipt;
-    if let Some(age_ms) = shown.fresh_age_ms {
-        let (plain, members, next) = nothing_answers(&args.target, Some((&receipt.id, age_ms)));
+    if shown.fresh_age_ms.is_some() {
+        let (plain, members, next) = nothing_answers(&args.target, Some(shown));
         return answer(args.json, ExitStatus::Usage, plain, members, &next);
     }
     let mut members = show_json(receipt, shown.shared);
