@@ -77,6 +77,9 @@ fn governing_receipt_rows() {
         ("both platforms named, only linux passes", vec![r("c0de", "linux", 100, Verdict::Proven)],
             vec!["linux", "macos"], false, None),
         ("a fresh check's pass", vec![r("c0de", "linux", 100, Verdict::Proven)], vec![], true, None),
+        ("linux dispute beside a mac failure", vec![r("c0de", "linux", 100, Verdict::Proven),
+            r("c0de", "linux", 200, Verdict::Failed), r("c0de", "macos", 300, Verdict::Failed)],
+            vec!["linux", "macos"], false, Some(("unit-macos-300", "macos"))),
     ];
     for (case, receipts, platforms, fresh, expected) in ruled {
         let rules = crate::lookup::CheckRules { platforms: platforms.into_iter().map(String::from).collect(), fresh };

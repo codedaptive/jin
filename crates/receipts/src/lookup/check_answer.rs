@@ -1,0 +1,13 @@
+use super::Answer;
+
+/// What `answer_on_platform` says of a check on one key: the receipt that answers a run, if one does, and the named
+/// platforms still owed a proof.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CheckAnswer {
+    /// The receipt that answers, if one does: a counted platform's undisputed newest `failed`, else, with no dispute,
+    /// a `proven` one (any platform's when the check names none, else the asking platform's own).
+    pub answer: Option<Answer>,
+    /// The named platforms, in the order named and each once, whose newest attempt is absent or does not answer;
+    /// empty when the check names none.
+    pub owed: Vec<String>,
+}

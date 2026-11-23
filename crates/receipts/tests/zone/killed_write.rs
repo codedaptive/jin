@@ -1,7 +1,7 @@
 use std::{fs, time::Duration};
 
 use receipts::{
-    answer_for_key, key_of, open_store, read_directory, run_exclusive, RunAnswer, RunOutput,
+    answer_for_check, key_of, open_store, read_directory, run_exclusive, CheckRules, RunAnswer, RunOutput,
     RunScope, StartMark, Verdict,
 };
 use serde_json::json;
@@ -25,7 +25,7 @@ fn killed_write_and_dead_mark_cannot_answer_and_finished_run_clears_mark() {
     let mut store = open_store(repo.path()).unwrap();
     assert_eq!(fs::read_dir(repo.path().join(".tensile/tmp")).unwrap().count(), 0);
     assert!(read_directory(repo.path()).receipts.is_empty());
-    assert!(answer_for_key(&store.receipts("unit"), &key).is_none());
+    assert!(answer_for_check(&store.receipts("unit"), &key, &CheckRules::default()).is_none());
 
     let dead = StartMark {
         check: "unit".into(),
@@ -40,5 +40,5 @@ fn killed_write_and_dead_mark_cannot_answer_and_finished_run_clears_mark() {
     }).unwrap();
     assert!(matches!(answer, RunAnswer::Ran { .. }));
     assert!(!store.unfinished("unit", &key));
-    assert!(answer_for_key(&store.receipts("unit"), &key).is_some());
+    assert!(answer_for_check(&store.receipts("unit"), &key, &CheckRules::default()).is_some());
 }
