@@ -41,3 +41,20 @@ Bob's rulings for Tensile, newest last. Decisions made without Bob are MOOT fact
   `swift test` output from either build system (Swift Build is the default on Swift 6.4.2; native is deprecated). A
   run that exits 0 with none of the lines the reader knows is `broken`, never `no tests` or `proven`, and its reason
   says what was not recognised. The native-only gap and the `--build-system native` fix are out of s10.
+- 2026-11-23 (Bob, via creator #1615, on questions-for-bob-2026-11-23.md: "I agree with the list"). All thirteen, as
+  the designer recommended. Spec amended to match.
+  1. Milestone 4 order: `--reach` first, then drive, measure, model; done when each is accepted with its own cases.
+  2. The launchers (#1007 item 7) are milestone 5.
+  3. `tn show <check>` exits 6 when a platform the check names is still owed a proof; a receipt named by its id
+     keeps its verdict code (s6).
+  4. `tn reproduce <receipt> --at <commit>` reproduces at a commit whose covered code is what ran (s14).
+  5. `covers` takes globs (s4).
+  6. Write-back restores a stored `--reach` receipt for the same base and code (s7).
+  7. The repository goes public later, on Bob's word.
+  8. s9's exit-6 next step names the owed platforms; `tn show` on a dispute with nothing answering gives 5 (s6, s9).
+  9. s20 item 8: an earlier pass does not answer "on the same code" (S-115).
+  10. `tn init`'s exit codes: 0 written, kept or no shape; 2 id clash, unresolvable build file, not a repository;
+      5 disk failure (s9).
+  11. s7's merge line: keep the newer, or call a dispute, only on the same platform.
+  12. s7: a declared tool whose version cannot be read is recorded as `(unreadable)`.
+  13. tn's `--json` members are listed in a cli zone doc, not the spec.
