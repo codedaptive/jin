@@ -1,6 +1,6 @@
-//! The lookup: which receipt answers a key, where a check stands on it under its rules and the caller's narrowing
-//! (with the standing receipt's signature, and, for a signed check, only validly signed receipts counting), whether
-//! its receipts disagree, and what changed since a receipt.
+//! The lookup: which receipt answers a key, the newest that counts whatever its verdict, where a check stands on it
+//! under its rules and the caller's narrowing (with the standing receipt's signature, and, for a signed check, only
+//! validly signed receipts counting), whether its receipts disagree, and what changed since a receipt.
 
 mod agreeing_older;
 mod answer;
@@ -20,6 +20,7 @@ mod file_change;
 mod missing_platforms;
 mod narrowing;
 mod newest_by_platform;
+mod newest_counting;
 mod signed_standing;
 mod signed_standing_for_key;
 mod standing;
@@ -45,6 +46,7 @@ pub use file_change::FileChange;
 pub(crate) use missing_platforms::missing_platforms;
 pub use narrowing::Narrowing;
 pub(crate) use newest_by_platform::newest_by_platform;
+pub use newest_counting::newest_counting;
 pub use signed_standing::SignedStanding;
 pub use signed_standing_for_key::signed_standing_for_key;
 pub use standing::Standing;
@@ -93,6 +95,8 @@ mod file_change_tests;
 mod missing_platforms_tests;
 #[cfg(test)]
 mod newest_by_platform_tests;
+#[cfg(test)]
+mod newest_counting_tests;
 #[cfg(test)]
 mod signed_standing_for_key_tests;
 #[cfg(test)]
