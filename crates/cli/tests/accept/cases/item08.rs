@@ -1,6 +1,7 @@
 //! Item 8: a run of only skipped tests is `no tests`, exit 4; a run that prints a broken phrase is `broken`, exit 5.
-//! Neither answers a later run, and each replaces the check's older receipt, so an earlier pass does not answer
-//! either. A missing tool is `not available`, exit 3, and writes nothing to the directory.
+//! Neither answers a later run, and each replaces the check's older receipt in validation/tensile/; when the code
+//! returns to the earlier pass's code, that pass answers again, written back from the store (spec s7), with no run.
+//! A missing tool is `not available`, exit 3, and writes nothing to the directory.
 use std::fs;
 use std::path::Path;
 
@@ -46,7 +47,8 @@ fn item_08_no_tests_broken_and_not_available() {
     });
 }
 
-/// demo passes; with its only test ignored it is `no tests` (exit 4) twice, each a run; restored, it runs again.
+/// demo passes; with its only test ignored it is `no tests` (exit 4) twice, each a run; restored, the old pass
+/// answers again, written back.
 fn no_tests(c: &mut Checks, w: &World, repo: &Path) {
     let (ran, _) = run_check(w, repo, "demo");
     c.check(ran.code == Some(0), &format!("demo passes first (exit 0), saw {}", ran.shown()));
@@ -62,12 +64,18 @@ fn no_tests(c: &mut Checks, w: &World, repo: &Path) {
     c.check(again, &format!("{want}, saw {started} cargo test calls, {}", ran.shown()));
     write_file(repo, "src/lib.rs", LIB);
     let (ran, started) = run_check(w, repo, "demo");
-    let rerun = ran.code == Some(0) && started >= 1;
-    let want = "test restored: the old pass does not answer, runs again, exit 0";
-    c.check(rerun, &format!("{want}, saw {started} cargo test calls, {}", ran.shown()));
+    let ids = receipt_ids(repo, "demo");
+    let answered = ran.code == Some(0) && started == 0 && ids.contains(&pass_id);
+    let want = "test restored: the old pass answers, written back, exit 0, no cargo test calls, its receipt back in \
+                validation/tensile/demo/";
+    c.check(
+        answered,
+        &format!("{want}, saw {started} cargo test calls, receipts {ids:?} (pass {pass_id:?}), {}", ran.shown()),
+    );
 }
 
-/// brk passes; with BREAK it is `broken` (exit 5) twice, each a run; with BREAK gone, it runs again.
+/// brk passes; with BREAK it is `broken` (exit 5) twice, each a run; with BREAK gone, the old pass answers again,
+/// written back.
 fn broken(c: &mut Checks, w: &World, repo: &Path) {
     let (ran, _) = run_check(w, repo, "brk");
     c.check(ran.code == Some(0), &format!("brk passes first (exit 0), saw {}", ran.shown()));
@@ -84,9 +92,14 @@ fn broken(c: &mut Checks, w: &World, repo: &Path) {
     let removed = fs::remove_file(repo.join("BREAK"));
     c.check(removed.is_ok(), &format!("BREAK is there to remove, saw {removed:?}"));
     let (ran, started) = run_check(w, repo, "brk");
-    let rerun = ran.code == Some(0) && started >= 1;
-    let want = "BREAK gone: the old pass does not answer, runs again, exit 0";
-    c.check(rerun, &format!("{want}, saw {started} cargo test calls, {}", ran.shown()));
+    let ids = receipt_ids(repo, "brk");
+    let answered = ran.code == Some(0) && started == 0 && ids.contains(&pass_id);
+    let want = "BREAK gone: the old pass answers, written back, exit 0, no cargo test calls, its receipt back in \
+                validation/tensile/brk/";
+    c.check(
+        answered,
+        &format!("{want}, saw {started} cargo test calls, receipts {ids:?} (pass {pass_id:?}), {}", ran.shown()),
+    );
 }
 
 /// na needs a missing tool: exit 3, "not available", and validation/tensile/ is left as it was.
@@ -111,7 +124,12 @@ fn run_check(w: &World, repo: &Path, check: &str) -> (Ran, usize) {
 
 /// The check's folder holds one receipt, and it is not `old`: the new run replaced the earlier receipt.
 fn replaced(c: &mut Checks, repo: &Path, check: &str, old: &str) {
-    let ids: Vec<String> = receipt_files(repo, check).iter().map(|f| receipt_id(f)).collect();
+    let ids = receipt_ids(repo, check);
     let ok = ids.len() == 1 && !old.is_empty() && ids[0] != old;
     c.check(ok, &format!("one receipt in validation/tensile/{check}/, replacing {old:?}, saw {ids:?}"));
+}
+
+/// The ids of the receipts in validation/tensile/<check>/.
+fn receipt_ids(repo: &Path, check: &str) -> Vec<String> {
+    receipt_files(repo, check).iter().map(|f| receipt_id(f)).collect()
 }
