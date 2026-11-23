@@ -63,6 +63,52 @@ fn writes_back_and_replaces_other_code_of_the_same_platform() {
 }
 
 #[test]
+fn unreadable_names_take_no_lock() {
+    let mut failures = Vec::new();
+    for (case, remove_results) in [("results absent", true), ("names do not hash", false)] {
+        let result = std::thread::spawn(move || {
+            let repo = TempDir::new().unwrap();
+            let mut store = open_store(repo.path()).unwrap();
+            let current = current_platform();
+            let (a, names) = test_receipt("unit", &current, 1, Verdict::Proven, &["t::a"]);
+            let results = if remove_results { json!([{"name": "t::a"}]) } else { json!([{"name": "t::other"}]) };
+            store.publish(&a, &names, RunScope::Whole, b"", &results).unwrap();
+            let (b, names) = test_receipt("unit", &current, 2, Verdict::Proven, &["t::b"]);
+            let mut receipt = b.receipt;
+            receipt.code.before = "d1ff".into();
+            receipt.code.after = "d1ff".into();
+            let b = seal_receipt(receipt);
+            store.publish(&b, &names, RunScope::Whole, b"", &json!([{"name": "t::b"}])).unwrap();
+            if remove_results {
+                fs::remove_file(repo.path().join(".tensile/results").join(format!("{}.json", a.receipt.id))).unwrap();
+            }
+            assert!(!store.receipt(&a.receipt.id).unwrap().in_directory, "{case}: setup");
+            let directory = repo.path().join("validation/tensile");
+            let index = repo.path().join(".tensile/index.json");
+            let before = snapshot(&directory);
+            let index_before = fs::read(&index).unwrap();
+            assert!(!store.lock_path().exists(), "{case}: setup");
+            let mut waits = 0;
+
+            assert!(
+                !store.write_back_locked(&a.receipt.id, Duration::from_millis(10), &mut |_| waits += 1).unwrap(),
+                "{case}"
+            );
+
+            assert!(!store.lock_path().exists(), "{case}: lock file was created");
+            assert_eq!(waits, 0, "{case}");
+            assert_eq!(snapshot(&directory), before, "{case}");
+            assert_eq!(fs::read(index).unwrap(), index_before, "{case}");
+        })
+        .join();
+        if result.is_err() {
+            failures.push(case);
+        }
+    }
+    assert!(failures.is_empty(), "failed cases: {failures:?}");
+}
+
+#[test]
 fn later_receipt_of_the_same_key_stands() {
     let repo = TempDir::new().unwrap();
     let mut store = open_store(repo.path()).unwrap();
