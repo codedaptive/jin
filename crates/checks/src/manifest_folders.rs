@@ -1,5 +1,6 @@
 //! `manifest_folders`: every folder of the repository that holds a `Cargo.toml`.
 
+use crate::folder_file::folder_file;
 use crate::{EntryKind, RepoReader};
 
 /// The repository-relative folders (`.` is the top), sorted, whose listing has an entry named `Cargo.toml` of any
@@ -14,7 +15,7 @@ pub(crate) fn manifest_folders(reader: &dyn RepoReader) -> Result<Vec<String>, S
                 found.push(folder.clone());
             }
             if entry.kind == EntryKind::Folder {
-                waiting.push(if folder == "." { entry.name } else { format!("{folder}/{}", entry.name) });
+                waiting.push(folder_file(&folder, &entry.name));
             }
         }
     }

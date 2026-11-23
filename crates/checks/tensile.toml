@@ -1,0 +1,6 @@
+# checks' checks, as scripts/test_one.sh's unit group. It has no integration tests, so no zone check.
+[[check]]
+id     = "checks-unit"
+run    = "cargo test --manifest-path Cargo.toml --lib -- --skip integration::"
+covers = "package"
+level  = "unit"
