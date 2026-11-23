@@ -52,7 +52,10 @@ pub(crate) fn wired_reproduce(folder: &Path, args: &ReproduceArgs) -> Result<Rep
     })?;
     let scratch =
         RunScratch::new().map_err(|e| SeamError::Broke(format!("tn cannot make the run's scratch folder: {e}")))?;
-    let base = run_inputs_for(&top, check);
+    let base = run_inputs_for(&top);
+    // reproduce_measure gives no versions, so the tools are asked under the repo top with tn's own environment (the
+    // check's `env` on top), not in the run's clean checkout with its clean environment.
+    let tools = runners::tool_versions(check, &top);
     let started_ms = now_ms();
     let measure = reproduce_measure(
         check,
@@ -76,7 +79,8 @@ pub(crate) fn wired_reproduce(folder: &Path, args: &ReproduceArgs) -> Result<Rep
         (None, Some(c)) => Against::Claim(claim_number(&c.name, c.value, c.unit.as_deref(), &measure.numbers)),
         (None, None) => return Err(SeamError::Broke("tn reproduce has neither a receipt nor a claim".to_string())),
     };
-    let inputs = RunInputs { started_ms, log: run_log(&scratch.log)?, commit: Some(oid), clean: Some(true), ..base };
+    let inputs =
+        RunInputs { started_ms, log: run_log(&scratch.log)?, commit: Some(oid), clean: Some(true), tools, ..base };
     let covered = CoveredCode { entries, hash: code_before };
     let (output, repeats, agreed, past) =
         reproduce_receipt(check, &files, &covered, &measure, inputs, against, tolerance)?;

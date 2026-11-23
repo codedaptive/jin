@@ -4,6 +4,53 @@ use super::run_verb_support_tests::{cargo_repo, invoke, shared_receipt, snapshot
 use super::scratch_repo::Scratch;
 
 #[test]
+fn run_verb_receipt_records_the_tools_the_run_asked() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let cases: [(&str, &[&str], u8, Option<&str>); 3] = [
+        ("sealed", &["run", "--sealed"], 0, Some("2.0.0")),
+        ("unsealed", &["run"], 0, Some("1.0.0")),
+        ("never starts", &["run"], 3, None),
+    ];
+    let mut failures = Vec::new();
+    for (name, args, expected_code, version) in cases {
+        let result = std::panic::catch_unwind(|| {
+            let repo = Scratch::repo();
+            let home = Scratch::new();
+            let shim = Scratch::new();
+            let path = shim.0.join("probe-tool");
+            shim.write("probe-tool", &format!(
+                "#!/bin/sh\nif [ \"$(pwd -P)\" = '{}' ]; then echo 'probe-tool 1.0.0'; else echo 'probe-tool 2.0.0'; fi\n",
+                repo.0.canonicalize().unwrap().display()
+            ));
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+            let tool = if version.is_some() { path.to_str().unwrap() } else { "tn-zit-no-such-tool" };
+            repo.write("tensile.toml", &format!(
+                "[[check]]\nid = \"demo\"\nkind = \"command\"\nrun = \"sh -c 'exit 0'\"\ntools = [\"{tool}\"]\n"
+            ));
+            repo.commit("version fixture");
+            let (code, out, err) = invoke(&repo, &home, args);
+            assert_eq!(code, expected_code, "{name}: {out} {err}");
+            let actual = if version.is_some() {
+                serde_json::to_value(shared_receipt(&repo).tools).unwrap()
+            } else {
+                let files: Vec<_> = fs::read_dir(repo.0.join(".tensile/receipts/demo")).unwrap()
+                    .map(|entry| entry.unwrap().path())
+                    .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
+                    .collect();
+                assert_eq!(files.len(), 1, "{name}: {files:?}");
+                let receipt: serde_json::Value = serde_json::from_slice(&fs::read(&files[0]).unwrap()).unwrap();
+                receipt["tools"].clone()
+            };
+            let expected = version.map_or_else(|| serde_json::json!({}), |v| serde_json::json!({(tool): v}));
+            assert_eq!(actual, expected, "{name}");
+        });
+        if result.is_err() { failures.push(name); }
+    }
+    assert!(failures.is_empty(), "version cases failed: {failures:?}");
+}
+
+#[test]
 fn run_verb_failed_check_writes_shared_receipt_and_log() {
     let repo = cargo_repo(FAILING);
     let home = Scratch::new();
