@@ -43,7 +43,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "checks"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "toml",
 ]
@@ -60,12 +60,12 @@ dependencies = [
 
 [[package]]
 name = "cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64",
  "checks",
  "ed25519-dalek",
- "procio 0.1.0",
+ "procio 0.2.0",
  "receipts",
  "runners",
  "serde_json",
@@ -390,7 +390,7 @@ dependencies = [
 
 [[package]]
 name = "procio"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "procio 0.3.0",
 ]
@@ -426,13 +426,13 @@ dependencies = [
 
 [[package]]
 name = "receipts"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "checks",
  "libc",
  "minisign",
  "minisign-verify",
- "procio 0.1.0",
+ "procio 0.2.0",
  "serde",
  "serde_json",
  "sha2",
@@ -462,10 +462,10 @@ dependencies = [
 
 [[package]]
 name = "runners"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "checks",
- "procio 0.1.0",
+ "procio 0.2.0",
  "receipts",
 ]
 
