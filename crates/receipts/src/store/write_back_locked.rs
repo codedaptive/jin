@@ -19,12 +19,13 @@ impl Store {
     /// `not available`. Where a receipt of the same check, platform and key that started later is already in the
     /// directory, that one stands (spec s7): nothing is written and the answer is false, since `id` is not in the
     /// directory and the caller must not answer from it. A receipt of other code on the platform is still replaced.
-    /// The first answer comes from the index as loaded (or last refreshed); only when there is something to write
-    /// does it take `.tensile/lock`, read the index again under it and decide again, since another run may have
-    /// written the receipt, or a later one, first. The file is copied byte for byte from the store, with the test names
-    /// from its results (`test_names`); without them nothing is written and the answer is false. The caller answers
-    /// from the receipt when this returns true. The caller passes its wait-report `interval` and `on_wait` callback,
-    /// as for `acquire_lock`.
+    /// The first answer comes from the index as loaded (or last refreshed). The test names from its results
+    /// (`test_names`) are read next, before the lock; they hash to the receipt's own list, so they are right under it
+    /// too. When they cannot be read, or do not hash to it, nothing is written, the answer is false and the lock is not
+    /// taken. Only when there is something to write does it take `.tensile/lock`, read the index again under it and
+    /// decide again, since another run may have written the receipt, or a later one, first. The file is copied byte
+    /// for byte from the store, with those names. The caller answers from the receipt when this returns true. The
+    /// caller passes its wait-report `interval` and `on_wait` callback, as for `acquire_lock`.
     pub fn write_back_locked(
         &mut self,
         id: &str,
@@ -34,14 +35,14 @@ impl Store {
         if let ControlFlow::Break(answer) = decide(self, id) {
             return Ok(answer);
         }
+        let Some(names) = self.test_names(id) else {
+            return Ok(false);
+        };
         let _held = acquire_lock(&self.lock_path(), interval, on_wait)?;
         self.refresh()?;
         let stored = match decide(self, id) {
             ControlFlow::Break(answer) => return Ok(answer),
             ControlFlow::Continue(stored) => stored,
-        };
-        let Some(names) = self.test_names(id) else {
-            return Ok(false);
         };
         // The stored file's exact text: re-sealing the index's receipt would drop parts and change its id.
         let text = fs::read_to_string(self.receipt_folder(&stored).join(format!("{id}.json")))?;
