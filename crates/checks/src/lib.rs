@@ -17,6 +17,7 @@ mod cover;
 mod cover_error;
 mod cover_error_display;
 mod cover_item_covers;
+mod cover_positions;
 mod definition_with_numbers;
 mod entry_kind;
 mod find_package;
@@ -71,6 +72,7 @@ mod split_command;
 mod to_problem;
 mod unknown_keys;
 mod value_error;
+mod with_check_table;
 
 #[cfg(test)]
 mod as_bool_tests;
@@ -92,6 +94,8 @@ mod cover_error_display_tests;
 mod cover_error_tests;
 #[cfg(test)]
 mod cover_item_covers_tests;
+#[cfg(test)]
+mod cover_positions_tests;
 #[cfg(test)]
 mod definition_with_numbers_tests;
 #[cfg(test)]
@@ -180,6 +184,8 @@ mod test_reader;
 mod to_problem_tests;
 #[cfg(test)]
 mod unknown_keys_tests;
+#[cfg(test)]
+mod with_check_table_tests;
 
 pub use check::Check;
 pub use check_file::CheckFile;
@@ -187,6 +193,7 @@ pub use checked::Checked;
 pub use cover::Cover;
 pub use cover_error::CoverError;
 pub use cover_item_covers::cover_item_covers;
+pub use cover_positions::cover_positions;
 pub use definition_with_numbers::definition_with_numbers;
 pub use entry_kind::EntryKind;
 pub use folder_entry::FolderEntry;
