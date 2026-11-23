@@ -37,6 +37,7 @@ mod store_index;
 mod store_receipts;
 mod test_names;
 mod unfinished;
+mod write_back_locked;
 
 use dead_marks::dead_marks;
 use is_receipt_id::is_receipt_id;
@@ -148,3 +149,6 @@ mod test_names_integration;
 #[cfg(test)]
 #[path = "unfinished_tests.rs"]
 mod unfinished_integration;
+#[cfg(test)]
+#[path = "write_back_locked_tests.rs"]
+mod write_back_locked_integration;

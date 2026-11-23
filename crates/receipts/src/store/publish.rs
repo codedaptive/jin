@@ -13,9 +13,9 @@ use super::{rebuild_index, save_index, share_receipt, PublishError, Published, S
 impl Store {
     /// Keeps a sealed receipt (spec s7, "read from the store, write to both"). `test_names` are the run's names,
     /// already scrubbed, and must hash to the list the receipt names. The store always gets the receipt (with its
-    /// scope), the log and the full results. The directory gets it only from a `Whole` run whose verdict is not
-    /// `not available` (item 11), replacing the same check's earlier receipt for the platform; a run of any other
-    /// scope, a `Reproduce` run of code that is not the folder's own included (s14), is kept in the store only.
+    /// scope), the log and the full results. The directory gets it here only from a `Whole` run whose verdict is not
+    /// `not available` (spec s20 item 8), replacing the same check's earlier receipt for the platform; a run of any
+    /// other scope, a `Reproduce` run of code that is not the folder's own included (s14), is kept in the store only.
     /// Then the index is built again and saved.
     pub fn publish(
         &mut self,
