@@ -1,6 +1,6 @@
 use std::fs;
 
-use receipts::{answer_for_check, check_dir, key_of, open_store, CheckRules, RunScope, Verdict};
+use receipts::{answer_on_platform, check_dir, current_platform, key_of, open_store, CheckRules, RunScope, Verdict};
 use serde_json::json;
 use tempfile::TempDir;
 
@@ -13,7 +13,7 @@ fn store_rebuilds_and_notices_directory_changes() {
     let key = key_of(&first.receipt);
     let mut store = open_store(repo.path()).unwrap();
     assert!(store.publish(&first, &names, scope, b"log", &json!({})).unwrap().shared);
-    assert_eq!(answer_for_check(&store.receipts("unit"), &key, &CheckRules::default()).unwrap().receipt.id, first.receipt.id);
+    assert_eq!(answer_on_platform(&store.receipts("unit"), &key, &CheckRules::default(), &current_platform()).answer.unwrap().receipt.id, first.receipt.id);
     let log = repo.path().join(".tensile/logs").join(format!("{}.log", first.receipt.id));
     assert_eq!(fs::read(&log).unwrap(), b"log");
     drop(store);
@@ -23,7 +23,7 @@ fn store_rebuilds_and_notices_directory_changes() {
     let rebuilt = store.receipts("unit");
     assert_eq!(rebuilt.len(), 1);
     assert!(rebuilt[0].in_directory);
-    assert_eq!(answer_for_check(&rebuilt, &key, &CheckRules::default()).unwrap().receipt.id, first.receipt.id);
+    assert_eq!(answer_on_platform(&rebuilt, &key, &CheckRules::default(), &current_platform()).answer.unwrap().receipt.id, first.receipt.id);
     assert!(!log.exists());
     drop(store);
 
@@ -39,5 +39,5 @@ fn store_rebuilds_and_notices_directory_changes() {
     let receipts = store.receipts("unit");
     assert!(receipts.iter().any(|r| r.receipt.id == second.receipt.id && r.in_directory));
     assert!(!receipts.iter().any(|r| r.receipt.id == first.receipt.id && r.in_directory));
-    assert_eq!(answer_for_check(&receipts, &key, &CheckRules::default()).unwrap().receipt.id, second.receipt.id);
+    assert_eq!(answer_on_platform(&receipts, &key, &CheckRules::default(), &current_platform()).answer.unwrap().receipt.id, second.receipt.id);
 }
