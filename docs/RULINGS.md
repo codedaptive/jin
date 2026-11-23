@@ -58,3 +58,8 @@ Bob's rulings for Tensile, newest last. Decisions made without Bob are MOOT fact
   11. s7's merge line: keep the newer, or call a dispute, only on the same platform.
   12. s7: a declared tool whose version cannot be read is recorded as `(unreadable)`.
   13. tn's `--json` members are listed in a cli zone doc, not the spec.
+- 2026-11-23 (Bob, via creator #1620, on signing): set up minisign, and store the key in a platform-independent way:
+  "this is a rust program that has to work on PCs and Linux as well as Mac." The Keychain design is out. tn signs as
+  well as verifies, in pure Rust, with no OS key store required. The secret key is kept password-encrypted in the
+  user's config folder, and its password comes from the landing service's environment or a terminal prompt (s6, s7
+  guard 4; the designer's mechanics are in D-signing-tn.md).
