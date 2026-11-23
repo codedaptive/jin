@@ -1,7 +1,8 @@
 //! procio: the one place Tensile runs another program. It links Temperare's procio v0.3.0 unchanged, re-exports its
 //! whole public API so the crates above use it through this one, and adds the logged run: the whole output to a log,
-//! the hang watch, the wall-clock limit and the stop of the process tree (spec s11, s22 item 5), and the clean run:
-//! an allowed list of inherited variables and a scratch home removed after the run (spec s14).
+//! the hang watch, the wall-clock limit and the stop of the process tree (spec s11, s22 item 5), the clean run: an
+//! allowed list of inherited variables and a scratch home removed after the run (spec s14), and the index listing:
+//! every path in the git index and where each one's file stands in the work tree.
 
 pub use temperare_procio::{
     added_lines, blob_at, changed_files, git_cmd, rev_parse, run, toplevel, tracked_files, untracked_files, which, Cmd,
@@ -20,12 +21,17 @@ mod group_kill_cmd;
 mod hang_watch;
 mod hang_watch_new;
 mod hang_watch_observe;
+mod index_entry;
+#[cfg(unix)]
+mod index_files;
 #[cfg(unix)]
 mod kept_env;
 #[cfg(unix)]
 mod make_scratch_home;
 mod outcome;
 mod parse_cpu_time;
+#[cfg(unix)]
+mod parse_index_entries;
 mod parse_process_table;
 mod process_row;
 mod ps_cmd;
@@ -56,8 +62,12 @@ mod stop_tree;
 mod tree_of;
 #[cfg(unix)]
 mod watch_run;
+mod work_tree_state;
 
 pub use clean_run::CleanRun;
+pub use index_entry::IndexEntry;
+#[cfg(unix)]
+pub use index_files::index_files;
 pub use outcome::Outcome;
 pub use run_report::RunReport;
 #[cfg(unix)]
@@ -65,6 +75,7 @@ pub use run_clean::run_clean;
 #[cfg(unix)]
 pub use run_logged::run_logged;
 pub use run_spec::RunSpec;
+pub use work_tree_state::WorkTreeState;
 
 #[cfg(test)]
 mod alive_line_tests;
@@ -86,6 +97,8 @@ mod hang_watch_observe_tests;
 mod kept_env_tests;
 #[cfg(test)]
 mod parse_cpu_time_tests;
+#[cfg(all(test, unix))]
+mod parse_index_entries_tests;
 #[cfg(test)]
 mod parse_process_table_tests;
 #[cfg(test)]
