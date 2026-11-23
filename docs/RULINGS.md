@@ -37,3 +37,7 @@ Bob's rulings for Tensile, newest last. Decisions made without Bob are MOOT fact
   7. Launchers are supported after Milestone 2: yarn and bun; poetry, pipenv, pdm, hatch and rye, each checked
      against the real tool once installed (creator asked for the installs). `py` waits for a Windows target. An
      unknown launcher runs the check whole and says it could not narrow (s10, #798).
+- 2026-11-22 (Bob, #1025, T-swift-build; replaces item 5 of #1007, whose premise was wrong): the swift runner reads
+  `swift test` output from either build system (Swift Build is the default on Swift 6.4.2; native is deprecated). A
+  run that exits 0 with none of the lines the reader knows is `broken`, never `no tests` or `proven`, and its reason
+  says what was not recognised. The native-only gap and the `--build-system native` fix are out of s10.

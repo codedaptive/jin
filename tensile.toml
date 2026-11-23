@@ -1,3 +1,12 @@
-# Tensile's own check file (SPEC-tensile-2026-11-20 section 4). No checks yet: the first ones come with tn's
-# first working run. It is here now because every folder a check runs in needs tensile.toml and validation/tensile/
-# (spec section 7, Sparse folders; Bob 2026-11-20, #7423).
+# Tensile's root check (SPEC-tensile-2026-11-20 s4). Each crate declares its own checks in crates/<crate>/tensile.toml,
+# so tn run --level <level> crates/<crate> selects them (S-103). Levels (rule 11): unit = ZUT, zone = ZIT,
+# integration = the acceptance drive across every crate. signed is set when the landing step signs (milestone 3,
+# item 6).
+
+# test_one.sh's own path tests (make script-test); no cargo, no test entries.
+[[check]]
+id     = "scripts-unit"
+kind   = "command"
+run    = "sh scripts/test_one_tests.sh"
+covers = ["scripts/"]
+level  = "unit"
