@@ -4,6 +4,7 @@ mod check_detail;
 mod check_json;
 mod check_lines;
 mod check_report;
+mod disputed_tests_text;
 mod failing_test;
 mod past_number;
 mod problem;
@@ -24,6 +25,7 @@ pub use age_text::age_text;
 pub use check_json::check_json;
 pub use check_lines::check_lines;
 pub use check_report::CheckReport;
+pub use disputed_tests_text::disputed_tests_text;
 pub use failing_test::FailingTest;
 pub use past_number::PastNumber;
 pub use problem::Problem;
@@ -47,6 +49,8 @@ mod check_detail_tests;
 mod check_json_tests;
 #[cfg(test)]
 mod check_lines_tests;
+#[cfg(test)]
+mod disputed_tests_text_tests;
 #[cfg(test)]
 mod problem_line_tests;
 #[cfg(test)]

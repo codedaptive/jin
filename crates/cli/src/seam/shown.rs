@@ -16,11 +16,18 @@ pub struct Shown {
     pub tests: Option<Vec<String>>,
     /// The receipt was found for a check on its code here, not by its id.
     pub for_check: bool,
-    /// Found for a check, and the receipts that count for that code disagree, so the receipt shown answers nothing.
+    /// Found for a check answered from its receipts, and the receipts that count for that code disagree, so the
+    /// receipt shown answers nothing. A fresh check's dispute is in `dispute` instead.
     pub disputed: bool,
     /// Found for a check, the named platforms with no proof of their own, in the order named; empty otherwise.
     pub owed: Vec<String>,
     /// Found for a fresh check: how long before the question its newest receipt on this code started, in ms. That
     /// receipt is a record, not an answer. `None` otherwise.
     pub fresh_age_ms: Option<u64>,
+    /// Found for a fresh check whose receipts in validation/tensile/ that count on this code disagree: those
+    /// receipts, oldest first (spec s9: a disagreement is a verdict). `None` otherwise.
+    pub dispute: Option<receipts::Dispute>,
+    /// The tests `dispute` is about, each one a failed receipt of it failed and a proven receipt on the same platform
+    /// passed; empty without one.
+    pub disputed_tests: Vec<String>,
 }

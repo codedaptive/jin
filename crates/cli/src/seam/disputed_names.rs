@@ -1,5 +1,6 @@
 //! disputed_names: the tests a dispute in this folder is about (spec s9).
-//! No sibling test: it needs the real directory and store; integration::disputed_verb_tests covers it.
+//! No sibling test: it needs the real directory and store; integration::disputed_verb_tests and
+//! integration::show_verb_fresh_dispute_tests cover it.
 use receipts::{disputed_tests, read_test_list, Dispute, Store};
 use std::path::Path;
 

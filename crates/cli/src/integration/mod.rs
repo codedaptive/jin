@@ -17,5 +17,6 @@ mod run_verb_measure_tests;
 mod run_verb_support_tests;
 mod run_verb_tests;
 pub(crate) mod scratch_repo;
+mod show_verb_fresh_dispute_tests;
 mod show_verb_fresh_tests;
 mod status_verb_tests;
