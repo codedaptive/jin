@@ -6,9 +6,9 @@
 //! (`reproduce`), the list of test names (`test_names`), the scrub of what a shared
 //! receipt may hold (`scrub`), the shared directory `validation/tensile/` (`directory`), the local store
 //! `.tensile/` (`store`), one run at a time per folder (`process`, `lock`, `run`), the platform and tools a receipt
-//! was made with (`platform`), which receipt answers a key, where a check stands on it and whether its receipts
-//! disagree (`lookup`), and the trusted keys from `validation/tensile.pub` at a trusted ref with the answer for
-//! each receipt's `.minisig` (`signature`). git is the one program run here, always through procio.
+//! was made with (`platform`), which receipt answers a key, the newest that counts, where a check stands on it and
+//! whether its receipts disagree (`lookup`), and the trusted keys from `validation/tensile.pub` at a trusted ref with
+//! the answer for each receipt's `.minisig` (`signature`). git is the one program run here, always through procio.
 
 mod cover;
 mod digest;
@@ -41,9 +41,9 @@ pub use entries::{commit_entries, EntriesError};
 pub use key::{check_definition_hash_with, check_key, make_key, DefinitionHash, KeyError, ReceiptKey};
 pub use lock::{acquire_lock, LockHeld, RunLock};
 pub use lookup::{
-    answer_on_platform, changed_since, check_rules_of, dispute_for_check, disputed_tests, signed_standing_for_key,
-    standing_for_key, Answer, ChangeKind, CheckAnswer, CheckRules, Dispute, FileChange, Narrowing, SignedStanding,
-    Standing,
+    answer_on_platform, changed_since, check_rules_of, dispute_for_check, disputed_tests, newest_counting,
+    signed_standing_for_key, standing_for_key, Answer, ChangeKind, CheckAnswer, CheckRules, Dispute, FileChange,
+    Narrowing, SignedStanding, Standing,
 };
 pub use platform::{current_platform, now_ms, Here};
 pub use process::process_alive;

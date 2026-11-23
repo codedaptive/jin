@@ -22,8 +22,9 @@ use super::{
 /// `platform` is read only when the check names platforms. `owed` lists the named platforms whose newest attempt is
 /// absent or does not answer (`missing_platforms`), so a caller can say which still need a proof.
 ///
-/// `fresh` is not applied here: the cli drops the answer of a `fresh` check and runs it instead. Where the check
-/// stands under every rule, `fresh` included, is `standing_for_key`.
+/// `fresh` is not applied here: `tn run` drops the answer of a `fresh` check and runs it instead. Where the check
+/// stands under every rule, `fresh` included, is `standing_for_key`; the newest receipt that counts, whatever its
+/// verdict, is `newest_counting`.
 pub fn answer_on_platform(
     candidates: &[StoredReceipt],
     key: &ReceiptKey,
