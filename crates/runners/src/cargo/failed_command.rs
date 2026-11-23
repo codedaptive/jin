@@ -2,7 +2,7 @@ use crate::run::tool_at;
 
 /// Programs that start the program a later word names, each read by `launched_at`: `rustup run stable cargo test`,
 /// `env X=1 cargo test`.
-const LAUNCHERS: &[&str] = &["env", "rustup"];
+pub(super) const LAUNCHERS: &[&str] = &["env", "rustup"];
 
 /// The check's `run` words narrowed to the named tests (spec s20 item 11, `--failed`), or None when no test is
 /// named or the run does not start cargo; None runs the check whole. The run starts cargo when its program is cargo

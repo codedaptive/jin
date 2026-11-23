@@ -1,20 +1,21 @@
 //! `in_cover`: whether a check covers one path of its folder.
 
-use checks::{Check, Cover};
+use checks::{cover_item_covers, is_never_covered, Check, Cover};
 
 use crate::run::pinning_files_for;
 
 /// Whether `check` covers the repository-relative `path`, where `package` holds the paths its package cover stands
 /// for (`checks::package_cover`; read only for `Cover::Package`).
 ///
-/// The check's own results file is never covered: the run writes it, and it is moved aside before the run, so it is the
-/// run's output and not code. `Cover::Repository` covers every other path. `Cover::Paths` covers a path at or under one
-/// of its paths, and `Cover::Package` one at or under one of `package`'s paths; both also cover a path at or under one
-/// of `also` (`""` and `"."` are the whole repository), the file `starts` names, and the pinning files of the runner
-/// the check names, whatever its kind, read through the seam (`pinning_files_for`: each runner names its own, none for
-/// a check with no runner).
+/// The never-covered paths (`checks::is_never_covered`: `validation/tensile/` and `.tensile/`) and the check's own
+/// results file are never covered: they hold what runs write, not code. `Cover::Repository` covers every other path.
+/// `Cover::Paths` items, `Cover::Package`'s paths and `also` are matched by `checks::cover_item_covers`: a path covers
+/// itself and what is under it, `""` and `"."` the whole repository, and a glob what it matches and what is under a
+/// folder it matches. `Cover::Paths` and `Cover::Package` also cover the file `starts` names and the pinning files of
+/// the runner the check names, whatever its kind, read through the seam (`pinning_files_for`: each runner names its
+/// own, none for a check with no runner).
 pub(crate) fn in_cover(path: &str, check: &Check, package: &[String]) -> bool {
-    if check.results.as_deref() == Some(path) {
+    if is_never_covered(path) || check.results.as_deref() == Some(path) {
         return false;
     }
     match &check.cover {
@@ -25,16 +26,7 @@ pub(crate) fn in_cover(path: &str, check: &Check, package: &[String]) -> bool {
 }
 
 fn in_bases(path: &str, check: &Check, bases: &[String]) -> bool {
-    bases.iter().chain(&check.also).any(|base| is_at_or_under(path, base))
+    bases.iter().chain(&check.also).any(|base| cover_item_covers(base, path))
         || check.starts.as_deref() == Some(path)
         || pinning_files_for(check.runner.as_deref()).contains(&path)
-}
-
-/// `/`-bounded: `src` covers `src` and `src/a`, not `srcx`.
-fn is_at_or_under(path: &str, base: &str) -> bool {
-    let base = base.trim_end_matches('/');
-    if base.is_empty() || base == "." {
-        return true;
-    }
-    path.strip_prefix(base).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }

@@ -1,6 +1,7 @@
 //! The go runner (spec s10): its place in the seam (`RUNNER`) and its reading of a `go test` run's output, plain,
 //! `-v` or `-json`: one entry per test and subtest it names, no tests, a failed build, and go's broken
-//! phrases; the `-run` command for a named set; the command with `-v` added (`report_command`); go's version from
+//! phrases; the `-run` command for a named set; the package command for a set of test files (`reach_command`) and
+//! the files go reads by name (`reach_unplaced`); the command with `-v` added (`report_command`); go's version from
 //! `go version`; and go's module pins.
 //!
 //! `-json` and `-v` name every passed and skipped test (a `pass` or `skip` event, a `--- PASS:` or `--- SKIP:`
@@ -24,6 +25,8 @@ mod parse_go_version;
 mod pinning_files;
 mod plain_entries;
 mod ran_no_tests;
+mod reach_command;
+mod reach_unplaced;
 mod read_tests;
 mod report_command;
 mod run_pattern;
@@ -54,6 +57,8 @@ mod pinning_files_tests;
 mod plain_entries_tests;
 #[cfg(test)]
 mod ran_no_tests_tests;
+#[cfg(test)]
+mod reach_command_tests;
 #[cfg(test)]
 mod read_tests_tests;
 #[cfg(test)]

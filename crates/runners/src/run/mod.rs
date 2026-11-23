@@ -2,6 +2,8 @@
 //! the watch over the run through procio, the outcome and test entries the check's reader gives what the run left,
 //! the names of the tests it skipped, whether the covered code stood still during the run, and the tests that went
 //! missing.
+//! Past the 150-line limit because it is the module's bridge: declarations and re-exports only, one or two lines
+//! per file of the module.
 
 mod bun_starts;
 mod check_run;
@@ -144,6 +146,7 @@ pub use check_run::CheckRun;
 #[cfg(unix)]
 pub(crate) use clean_version_output::clean_version_output;
 pub use pinning_files_for::pinning_files_for;
+pub(crate) use reader_for::reader_for;
 #[cfg(unix)]
 pub use run_check::run_check;
 #[cfg(unix)]

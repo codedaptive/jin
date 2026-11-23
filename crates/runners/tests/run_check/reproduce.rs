@@ -1,7 +1,7 @@
 use super::support::{check, TempDir};
 use checks::{Kind, MeasureNumber};
 use receipts::Verdict;
-use runners::{reproduce::{reproduce, reproduce_measure, reproduce_measure_and_versions}, Watch};
+use runners::{reproduce::reproduce_measure_and_versions, Watch};
 use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -35,23 +35,6 @@ fn watch() -> Watch {
 }
 
 #[test]
-fn reproduces_the_named_commit_and_removes_scratch() {
-    let dir = TempDir::new();
-    fixture(&dir, "echo from-A\nexit 0\n");
-    let a = commit(&dir);
-    fs::write(dir.path("check.sh"), "echo from-B\nexit 1\n").unwrap();
-    let b = commit(&dir);
-    let check = check(Kind::Command, None, &["sh", "check.sh"]);
-
-    for (revision, verdict, output) in [(&a, Verdict::Proven, "from-A"), (&b, Verdict::Failed, "from-B")] {
-        let result = reproduce(&check, &dir.path(""), revision, &dir.outside("output.log"), &dir.outside("scratch"), &watch());
-        assert_eq!(result.outcome.verdict, verdict, "{revision}: {}", result.outcome.reason);
-        assert!(fs::read_to_string(dir.outside("output.log")).unwrap().contains(output));
-        assert_eq!(fs::read_dir(dir.outside("scratch")).unwrap().count(), 0, "{revision}");
-    }
-}
-
-#[test]
 fn reproduces_measure_at_named_commit_and_removes_scratch() {
     let dir = TempDir::new();
     fixture(&dir, "echo speed=50 ops\n");
@@ -63,7 +46,7 @@ fn reproduces_measure_at_named_commit_and_removes_scratch() {
     let numbers = [MeasureNumber { name: "speed".into(), min: Some(10.0), max: None }];
 
     for (revision, verdict, value) in [(&a, Verdict::Proven, 50.0), (&b, Verdict::Failed, 5.0)] {
-        let result = reproduce_measure(&check, &numbers, &dir.path(""), revision, &dir.outside("output.log"), &dir.outside("scratch"), &watch());
+        let (result, _) = reproduce_measure_and_versions(&check, &numbers, &dir.path(""), revision, &dir.outside("output.log"), &dir.outside("scratch"), &watch());
         assert_eq!(result.run.outcome.verdict, verdict, "{revision}: {}", result.run.outcome.reason);
         assert_eq!(result.numbers.len(), 1, "{revision}");
         assert_eq!(result.numbers[0].name, "speed", "{revision}");
@@ -83,7 +66,7 @@ fn measure_with_bad_commit_is_broken_and_removes_scratch() {
     let numbers = [MeasureNumber { name: "speed".into(), min: Some(10.0), max: None }];
 
     for revision in ["0000000000000000000000000000000000000000", "no-such-ref", "-x", ""] {
-        let result = reproduce_measure(&check, &numbers, &dir.path(""), revision, &dir.outside("output.log"), &dir.outside("scratch"), &watch());
+        let (result, _) = reproduce_measure_and_versions(&check, &numbers, &dir.path(""), revision, &dir.outside("output.log"), &dir.outside("scratch"), &watch());
         assert_eq!(result.run.outcome.verdict, Verdict::Broken, "{revision:?}: {}", result.run.outcome.reason);
         assert!(result.numbers.is_empty(), "{revision:?}");
         assert!(result.run.report.is_none(), "{revision:?}");
@@ -128,23 +111,8 @@ fn checkout_excludes_untracked_and_ignored_files() {
     fs::write(dir.path("ignored.txt"), "ignored").unwrap();
     let check = check(Kind::Command, None, &["sh", "check.sh"]);
 
-    let result = reproduce(&check, &dir.path(""), &revision, &dir.outside("output.log"), &dir.outside("scratch"), &watch());
-    assert_eq!(result.outcome.verdict, Verdict::Proven, "{}", result.outcome.reason);
-}
-
-#[test]
-fn unknown_or_invalid_commit_is_broken_and_removes_scratch() {
-    let dir = TempDir::new();
-    fixture(&dir, "exit 0\n");
-    commit(&dir);
-    let check = check(Kind::Command, None, &["sh", "check.sh"]);
-
-    for revision in ["0000000000000000000000000000000000000000", "no-such-ref", "-x", ""] {
-        let result = reproduce(&check, &dir.path(""), revision, &dir.outside("output.log"), &dir.outside("scratch"), &watch());
-        assert_eq!(result.outcome.verdict, Verdict::Broken, "{revision:?}: {}", result.outcome.reason);
-        assert!(result.report.is_none(), "{revision:?}");
-        assert_eq!(fs::read_dir(dir.outside("scratch")).unwrap().count(), 0, "{revision:?}");
-    }
+    let (result, _) = reproduce_measure_and_versions(&check, &[], &dir.path(""), &revision, &dir.outside("output.log"), &dir.outside("scratch"), &watch());
+    assert_eq!(result.run.outcome.verdict, Verdict::Proven, "{}", result.run.outcome.reason);
 }
 
 #[test]
@@ -158,6 +126,6 @@ fn check_runs_with_only_listed_variables_and_a_scratch_home() {
     let revision = commit(&dir);
     let check = check(Kind::Command, None, &["sh", "check.sh"]);
 
-    let result = reproduce(&check, &dir.path(""), &revision, &dir.outside("output.log"), &dir.outside("scratch"), &watch());
-    assert_eq!(result.outcome.verdict, Verdict::Proven, "{}", result.outcome.reason);
+    let (result, _) = reproduce_measure_and_versions(&check, &[], &dir.path(""), &revision, &dir.outside("output.log"), &dir.outside("scratch"), &watch());
+    assert_eq!(result.run.outcome.verdict, Verdict::Proven, "{}", result.run.outcome.reason);
 }

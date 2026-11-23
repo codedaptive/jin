@@ -19,12 +19,19 @@ mod cargo_version_probe;
 mod cargo_versions;
 mod failed_command;
 mod failure_details;
+mod has_doc_test;
 mod libtest_line;
 mod libtest_summary;
+mod manifest_entries;
+mod package_lib;
+mod package_name;
 mod parse_rustc_version;
 mod parse_version;
 mod pinning_files;
 mod ran_no_tests;
+mod reach_command;
+mod reach_unplaced;
+mod reach_words;
 mod read_tests;
 mod runner;
 mod unread_results;
@@ -42,9 +49,15 @@ mod failed_command_tests;
 #[cfg(test)]
 mod failure_details_tests;
 #[cfg(test)]
+mod has_doc_test_tests;
+#[cfg(test)]
 mod libtest_line_tests;
 #[cfg(test)]
 mod libtest_summary_tests;
+#[cfg(test)]
+mod package_lib_tests;
+#[cfg(test)]
+mod package_name_tests;
 #[cfg(test)]
 mod parse_rustc_version_tests;
 #[cfg(test)]
@@ -53,6 +66,8 @@ mod parse_version_tests;
 mod pinning_files_tests;
 #[cfg(test)]
 mod ran_no_tests_tests;
+#[cfg(test)]
+mod reach_words_tests;
 #[cfg(test)]
 mod read_tests_tests;
 #[cfg(test)]

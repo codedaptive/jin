@@ -48,7 +48,7 @@ fn repository_and_path_covers_ignore_the_package_paths() {
 }
 
 #[test]
-fn the_results_file_is_never_covered() {
+fn the_never_covered_paths_and_the_results_file_are_never_covered() {
     let package = ["out".to_owned()];
     for cover in [Cover::Repository, Cover::Package(None), paths(&["out"])] {
         let mut check = cover_check(cover, None);
@@ -56,25 +56,11 @@ fn the_results_file_is_never_covered() {
         assert!(!in_cover("out/results.xml", &check, &package));
         assert!(in_cover("out/other.xml", &check, &package));
     }
-}
-
-#[test]
-fn a_path_cover_covers_the_path_and_under_it_on_a_slash_boundary() {
-    let check = cover_check(paths(&["src", "docs/"]), None);
-    assert!(in_cover("src", &check, &[]));
-    assert!(in_cover("src/a.rs", &check, &[]));
-    assert!(in_cover("docs/x.md", &check, &[]));
-    assert!(!in_cover("srcx", &check, &[]));
-    assert!(!in_cover("srcx/a.rs", &check, &[]));
-    assert!(!in_cover("README", &check, &[]));
-}
-
-#[test]
-fn an_empty_or_dot_path_covers_the_whole_repository() {
-    for whole in ["", "."] {
-        let check = cover_check(paths(&[whole]), None);
-        assert!(in_cover("README", &check, &[]), "{whole:?}");
-        assert!(in_cover("a/b/c", &check, &[]), "{whole:?}");
+    let checks = [("*", cover_check(paths(&["*"]), None)), ("repository", cover_check(Cover::Repository, None))];
+    for (name, check) in &checks {
+        for path in ["validation/tensile/r", ".tensile/x"] {
+            assert!(!in_cover(path, check, &[]), "{name} covers {path}");
+        }
     }
 }
 

@@ -20,4 +20,7 @@ pub(crate) const RUNNER: Runner = Runner {
     read_run: Some(swift_read),
     results_file: false,
     named_command: Some(filter_command),
+    reach_command: None,
+    reach_filter: None,
+    reach_unplaced: &[],
 };

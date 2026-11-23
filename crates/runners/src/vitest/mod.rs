@@ -5,6 +5,9 @@
 //! vitest 4.1.11, 4.1.12 or 5.1.1 output where a recorded log had the case, and written from vitest 4.1.12's reporter
 //! source where none did; each test file says which.
 //!
+//! For s13 `--reach` it gives the command for a set of test files (`reach_command`: the files as positional filters)
+//! and the files vitest reads by name (`reach_unplaced`).
+//!
 //! The runner adds `--reporter=verbose` to a run that starts vitest by name, itself or through a JavaScript launcher
 //! (`is_js_launcher`: `npx`, `pnpm exec`, `pnpx`, `npm exec`, `yarn`, `bunx` / `bun x`, `node` and `env`), and names
 //! no reporter (`report_command`), so a check written plainly is read from the verbose reporter's lines; a run that
@@ -31,6 +34,8 @@ mod failed_command;
 mod is_js_launcher;
 mod pinning_files;
 mod ran_no_tests;
+mod reach_command;
+mod reach_unplaced;
 mod read_tests;
 mod report_command;
 mod runner;
@@ -50,6 +55,8 @@ mod failed_command_tests;
 mod pinning_files_tests;
 #[cfg(test)]
 mod ran_no_tests_tests;
+#[cfg(test)]
+mod reach_command_tests;
 #[cfg(test)]
 mod read_tests_tests;
 #[cfg(test)]

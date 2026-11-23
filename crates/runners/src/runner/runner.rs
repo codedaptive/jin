@@ -1,15 +1,17 @@
-//! `Runner`: one runner's answers to the seven duties of spec s10, as function pointers and constant tables.
+//! `Runner`: one runner's answers to the seven duties of spec s10 and to s13 `--reach`, as function pointers and
+//! constant tables.
 //!
 //! No sibling unit tests: it holds no logic. Each runner's values are proved by the tests of the functions it names
 //! and by the run tests that read it through the registry (`Reader::runner`).
 
 use super::named_command::NamedCommand;
+use super::reach_command::ReachCommand;
 use super::read_run::ReadRun;
 use super::version_probe::VersionProbe;
 use super::versions::Versions;
 
-/// One runner: what a check with `runner = "<name>"` gets for each duty of spec s10. A duty left `None` or empty
-/// is one the runner does not have.
+/// One runner: what a check with `runner = "<name>"` gets for each duty of spec s10 and for s13 `--reach`. A duty
+/// left `None` or empty is one the runner does not have.
 pub(crate) struct Runner {
     /// The check's `runner` value that picks this runner.
     pub(crate) name: &'static str,
@@ -29,8 +31,21 @@ pub(crate) struct Runner {
     pub(crate) read_run: Option<ReadRun>,
     /// Whether the run is read from the check's `results` file (moved aside before the run) rather than its output.
     pub(crate) results_file: bool,
-    /// s10 duty 6: the command for a named set of tests (`--failed`, `--reach`, `--only`); `None` runs `run` whole,
-    /// as does the command's own None, which covers a run that does not start the runner's tool (`make test`,
-    /// `env make go test`).
+    /// s10 duty 6: the command for a named set of tests (`--failed`, `--only`); `None` runs `run` whole, as does the
+    /// command's own None, which covers a run that does not start the runner's tool (`make test`, `env make go test`).
     pub(crate) named_command: Option<NamedCommand>,
+    /// s13 `--reach`: the command for a set of test files Tessera named; `None`: the runner cannot run one, so a reach
+    /// run runs whole.
+    pub(crate) reach_command: Option<ReachCommand>,
+    /// s13 `--reach`: the one glob `ts affected --filter` is given for this runner's test files; `None` where
+    /// Tessera's own test-file rule already finds them (pytest, go, vitest), where Tessera cannot place the unit
+    /// tests (cargo, whose reach run is `--bins --examples`, `--lib` when the package has a library, plus the `--test`
+    /// target of each reached `tests/<t>.rs` or `tests/<t>/main.rs`, and runs whole when unsure of the package or the
+    /// package holds a doc test), or where there is no reach command (swift, junit).
+    pub(crate) reach_filter: Option<&'static str>,
+    /// s13 `--reach`: globs of files the runner's tool reads by name, with no import naming them, so Tessera cannot
+    /// place a change to one and the reach run runs whole; the pinning files are not repeated here. A glob with no
+    /// `/` matches a file name at any depth, one with `/` that path at any depth; `*` stays within a segment, `**`
+    /// crosses them.
+    pub(crate) reach_unplaced: &'static [&'static str],
 }
