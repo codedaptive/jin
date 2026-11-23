@@ -48,3 +48,29 @@ fn also_never_brings_back_a_tensile_path() {
     let covered = covered_entries(&entries, &rules(&[], &["validation/tensile"]));
     assert_eq!(paths(&covered), ["src/a.rs"]);
 }
+
+#[test]
+fn also_items_are_read_as_cover_items() {
+    // checks refuses globs in `also`; the glob rows prove covered_entries' reading of what a CoverRules holds, not a
+    // check file's.
+    let rows: [(&str, &str, &[&str], &[&str]); 4] = [
+        ("src/*.rs", "*", &["src/a.rs", "src/sub/c.rs", "README"], &["src/a.rs"]),
+        ("nope/*.rs", "*", &["src/a.rs", "README"], &[]),
+        (
+            "*",
+            "*",
+            &["README", "src/a.rs", "validation/tensile/unit/r.json", ".tensile/index.json"],
+            &["README", "src/a.rs"],
+        ),
+        (".", "*.md", &["notes.md", "src/a.rs"], &["notes.md", "src/a.rs"]),
+    ];
+    let wrong: Vec<String> = rows
+        .iter()
+        .filter_map(|(also, ignore, input, expected)| {
+            let entries: Vec<CoverEntry> = input.iter().map(|path| file(path)).collect();
+            let actual = paths(&covered_entries(&entries, &rules(&[*ignore], &[*also])));
+            (actual != *expected).then(|| format!("also {also:?}, ignore {ignore:?}: {actual:?}, want {expected:?}"))
+        })
+        .collect();
+    assert!(wrong.is_empty(), "rows wrong: {wrong:#?}");
+}

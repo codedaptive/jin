@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The check as run: enough to repeat the run from the receipt alone.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct CheckPart {
     pub id: String,
     /// The grade of the evidence (spec s9).

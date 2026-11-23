@@ -8,7 +8,8 @@
 //! `.tensile/` (`store`), one run at a time per folder (`process`, `lock`, `run`), the platform and tools a receipt
 //! was made with (`platform`), which receipt answers a key, the newest that counts, where a check stands on it and
 //! whether its receipts disagree (`lookup`), and the trusted keys from `validation/tensile.pub` at a trusted ref with
-//! the answer for each receipt's `.minisig` (`signature`). git is the one program run here, always through procio.
+//! the answer for each receipt's `.minisig`, a receipt's signing and a new key pair (`signature`). git is the one
+//! program run here, always through procio.
 
 mod cover;
 mod digest;
@@ -66,8 +67,8 @@ pub use scrub::{
     scrub_test_name, scrub_text, ScrubContext, MESSAGE_LIMIT,
 };
 pub use signature::{
-    check_signatures, read_trusted_keys, verify_receipt, ReceiptSignature, SignatureError, SignatureStatus,
-    TrustedKeys,
+    check_signatures, key_path_allowed, new_key_pair, read_trusted_keys, sign_receipt, verify_receipt, PublicLine,
+    ReceiptSignature, SignatureError, SignatureStatus, SigningKey, SigningKeyError, TrustedKeys,
 };
 pub use store::{open_store, PublishError, Published, StartMark, Store};
 pub use test_names::{missing_tests, test_list_hash, test_list_text};

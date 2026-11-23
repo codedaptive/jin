@@ -94,6 +94,8 @@ mod file_change_tests;
 #[cfg(test)]
 mod missing_platforms_tests;
 #[cfg(test)]
+mod narrowing_tests;
+#[cfg(test)]
 mod newest_by_platform_tests;
 #[cfg(test)]
 mod newest_counting_tests;

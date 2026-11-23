@@ -1,9 +1,8 @@
-/// Whether `path` is listed by `under`: `None` lists everything; otherwise some prefix is `.` (the whole
-/// repository), equals `path`, or is a folder `path` is inside (`src` lists `src/a.rs`, never `srcx/a.rs`). A
-/// trailing `/` on a prefix is ignored.
+/// Whether `path` is listed by `under`: `None` lists everything; otherwise some item covers it, read as
+/// `checks::cover_item_covers` reads a cover item (a path covers itself and what is under it, `.` the whole
+/// repository; a glob covers what it matches and everything under a folder it matches). A trailing `/` on an item
+/// is ignored.
 pub(crate) fn is_under(path: &str, under: Option<&[String]>) -> bool {
     let Some(prefixes) = under else { return true };
-    prefixes.iter().map(|prefix| prefix.trim_end_matches('/')).any(|prefix| {
-        prefix == "." || path.strip_prefix(prefix).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-    })
+    prefixes.iter().any(|prefix| checks::cover_item_covers(prefix.trim_end_matches('/'), path))
 }

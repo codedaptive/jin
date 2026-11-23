@@ -1,3 +1,4 @@
+mod cover_globs;
 mod git_support;
 mod rekey_on_change;
 mod store_from_pull;
