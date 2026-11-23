@@ -1,4 +1,5 @@
-//! checks: reads the check file a repository declares, and works out what a package cover stands for.
+//! checks: reads the check file a repository declares, works out what a package cover stands for, and proposes a
+//! check file for a repository's top.
 //! Over 150 lines: one `mod` line per file of the crate and its `pub use` lines; a bridge holds no logic to split.
 
 mod as_bool;
@@ -7,6 +8,8 @@ mod as_limit;
 mod as_paths;
 mod as_string;
 mod as_strings;
+mod cargo_package;
+mod cargo_packages;
 mod check;
 mod check_file;
 mod checked;
@@ -17,6 +20,8 @@ mod definition_with_numbers;
 mod entry_kind;
 mod find_package;
 mod folder_entry;
+mod folder_file;
+mod has_pytest;
 mod is_never_covered;
 mod kind;
 mod kind_word;
@@ -25,11 +30,16 @@ mod measure_number;
 mod measure_numbers;
 mod manifest_folders;
 mod manifest_path;
+mod member_folders;
 mod package_cover;
 mod parent_folder;
 mod path_dependencies;
 mod problem;
 mod problem_display;
+mod propose_check_file;
+mod proposal;
+mod proposal_text;
+mod read_cargo_package;
 mod read_check;
 mod read_checks;
 mod read_cover;
@@ -41,12 +51,16 @@ mod read_kind;
 mod read_manifest;
 mod read_numbers;
 mod read_platforms;
+mod read_repo_file;
 mod read_run;
 mod read_starts;
+mod read_toml_file;
+mod render_check_file;
 mod repo_reader;
 mod resolve_package_cover;
 mod resolve_path;
 mod runner_from_run;
+mod shape;
 mod split_command;
 mod to_problem;
 mod unknown_keys;
@@ -65,6 +79,8 @@ mod as_string_tests;
 #[cfg(test)]
 mod as_strings_tests;
 #[cfg(test)]
+mod cargo_packages_tests;
+#[cfg(test)]
 mod cover_error_display_tests;
 #[cfg(test)]
 mod cover_error_tests;
@@ -72,6 +88,10 @@ mod cover_error_tests;
 mod definition_with_numbers_tests;
 #[cfg(test)]
 mod find_package_tests;
+#[cfg(test)]
+mod folder_file_tests;
+#[cfg(test)]
+mod has_pytest_tests;
 #[cfg(test)]
 mod is_never_covered_tests;
 #[cfg(test)]
@@ -85,6 +105,8 @@ mod measure_numbers_tests;
 #[cfg(test)]
 mod manifest_path_tests;
 #[cfg(test)]
+mod member_folders_tests;
+#[cfg(test)]
 mod package_cover_tests;
 #[cfg(test)]
 mod parent_folder_tests;
@@ -92,6 +114,10 @@ mod parent_folder_tests;
 mod path_dependencies_tests;
 #[cfg(test)]
 mod problem_display_tests;
+#[cfg(test)]
+mod propose_check_file_tests;
+#[cfg(test)]
+mod read_cargo_package_tests;
 #[cfg(test)]
 mod read_check_tests;
 #[cfg(test)]
@@ -115,9 +141,15 @@ mod read_numbers_tests;
 #[cfg(test)]
 mod read_platforms_tests;
 #[cfg(test)]
+mod read_repo_file_tests;
+#[cfg(test)]
 mod read_run_tests;
 #[cfg(test)]
 mod read_starts_tests;
+#[cfg(test)]
+mod read_toml_file_tests;
+#[cfg(test)]
+mod render_check_file_tests;
 #[cfg(test)]
 mod resolve_package_cover_tests;
 #[cfg(test)]
@@ -148,7 +180,10 @@ pub use measure_number::MeasureNumber;
 pub use measure_numbers::measure_numbers;
 pub use package_cover::package_cover;
 pub use problem::Problem;
+pub use propose_check_file::propose_check_file;
+pub use proposal::Proposal;
 pub use read_checks::read_checks;
 pub use repo_reader::RepoReader;
 pub use resolve_package_cover::resolve_package_cover;
 pub use runner_from_run::runner_from_run;
+pub use shape::Shape;
