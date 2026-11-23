@@ -11,4 +11,7 @@ pub(crate) struct Declared {
     pub checked: checks::Checked,
     /// The check files read, the slice given to `read_checks`, kept so a measure's numbers reach its key.
     pub files: Vec<checks::CheckFile>,
+    /// The UTF-8 paths procio lists in the repository: tracked files on disk and not
+    /// skip-worktree, then untracked files not ignored. What a cover glob may match.
+    pub paths: Vec<String>,
 }

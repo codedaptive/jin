@@ -30,7 +30,7 @@ Used by `checks`, `run`, `status`, `proven` (in `checks`) and `reproduce` (as `c
 | `changed` | array of strings | the covered files changed since the receipt (status) |
 | `receipt_verdict` | string or null | the verdict word of the receipt shown on an unproven check (status, proven) |
 | `platform` | string or null | the platform the receipt was made on, when known |
-| `covers` | array of strings | the paths the check covers, repository-relative: as the receipt records them when one answered, else as the check declares them |
+| `covers` | array of strings | the paths and globs the check covers, repository-relative: as the receipt records them when one answered, else as the check declares them |
 | `local` | bool | run with no check file: the receipt is kept in the store only |
 | `in_store_only` | bool | the receipt that would answer is in this folder's store only, not in validation/tensile/ (status) |
 | `age_seconds` | number or null | whole seconds before the question the shown receipt started, when the answer depends on its age (`--max-age`, or a fresh check's receipt that does not count) |
