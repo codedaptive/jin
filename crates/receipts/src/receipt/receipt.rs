@@ -6,7 +6,7 @@ use super::{CheckPart, CodePart, LogPart, Outcome, TestsPart, TimePart};
 
 /// One receipt (spec s7): what ran, against which code, with which tools, the verdict and where the evidence
 /// is. The field names are its JSON keys.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Receipt {
     /// The first 16 hex of the SHA-256 of the text without `id`; set by `seal_receipt` or `seal_full_receipt`.
     pub id: String,

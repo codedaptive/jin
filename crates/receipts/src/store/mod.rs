@@ -36,6 +36,7 @@ mod store;
 mod store_index;
 mod store_receipts;
 mod test_names;
+mod tmp_dir;
 mod unfinished;
 mod write_back_locked;
 
@@ -146,6 +147,9 @@ mod store_integration;
 #[cfg(test)]
 #[path = "test_names_tests.rs"]
 mod test_names_integration;
+#[cfg(test)]
+#[path = "tmp_dir_tests.rs"]
+mod tmp_dir_integration;
 #[cfg(test)]
 #[path = "unfinished_tests.rs"]
 mod unfinished_integration;

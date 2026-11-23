@@ -1,7 +1,9 @@
 use crate::platform::Here;
 
-/// What the caller narrows the answer by (spec s6, s12), and when it asks.
-#[derive(Clone, Debug, PartialEq)]
+/// What the caller narrows the answer by (spec s6, s12), and when it asks. The default's `now_ms` 0 is not a
+/// time: a caller that sets `max_age_ms` must set `now_ms` too, or every receipt's age comes out 0 and counts as
+/// fresh (`standing_for_key`).
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Narrowing {
     /// `--here`: only receipts made on this platform with these tool versions count.
     pub here: Option<Here>,

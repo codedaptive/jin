@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 /// When the run started and what it cost.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct TimePart {
     /// Milliseconds since the Unix epoch; the latest start on a platform governs.
     pub started_ms: u64,
