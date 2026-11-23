@@ -4,6 +4,7 @@
 mod covered_code;
 mod covered_hash;
 mod entries_reader;
+mod folder_listing;
 #[cfg(unix)]
 mod git_stdout;
 mod in_cover;
@@ -38,6 +39,8 @@ mod covered_hash_tests;
 #[cfg(test)]
 mod entries_reader_tests;
 #[cfg(test)]
+mod folder_listing_tests;
+#[cfg(test)]
 mod in_cover_tests;
 #[cfg(test)]
 mod parse_gitlinks_tests;
@@ -49,6 +52,8 @@ mod same_folder_tests;
 mod uncommitted_bytes_tests;
 
 pub use covered_code::CoveredCode;
+pub use entries_reader::EntriesReader;
+pub use folder_listing::folder_listing;
 #[cfg(unix)]
 pub(crate) use list_gitlinks::list_gitlinks;
 #[cfg(unix)]

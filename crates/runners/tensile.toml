@@ -1,9 +1,9 @@
-# runners' checks. Most zone tests start real programs; three use a shell stand-in for cargo and rustc
-# (measure.rs, sealed_versions.rs, reproduce_rustc). Every test tool is declared; POSIX base utilities are assumed. A machine without a
-# test tool gets "not available", never a receipt that proves tests that did not run: the pytest and go tests skip
-# without their tool, the swift ones without swift or xcrun, the vitest ones without node (and real_vitest without
-# vitest), and the git ones fail. cargo is not declared: the cargo runner adds it, and the check runs under it. xcrun is
-# macOS only, so on Linux this check is not available.
+# runners' checks. Most zone tests start real programs; the ones in measure.rs, sealed_versions.rs, reproduce.rs
+# and reproduce_rustc use a shell stand-in for cargo or rustc. Every test tool is declared; POSIX base utilities are
+# assumed. A machine without a test tool gets "not available", never a receipt that proves tests that did not run:
+# the pytest and go tests skip without their tool, the swift test without swift or xcrun, the vitest ones without
+# node (and real_vitest without vitest), and the git ones fail. cargo is not declared: the cargo runner adds it, and
+# the check runs under it. xcrun is macOS only, so on Linux this check is not available.
 # runners has no integration:: module in its library. --skip integration:: matches nothing, kept as test_one.sh:43 has
 # it; test_one.sh:48's --lib integration:: run would find nothing, so the zone check leaves it out. A library
 # integration:: module added later gets a zone check of its own.

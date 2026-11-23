@@ -19,7 +19,7 @@ pub mod swift;
 pub mod text;
 pub mod vitest;
 
-pub use cover::CoveredCode;
+pub use cover::{folder_listing, CoveredCode, EntriesReader};
 pub use entry::{TestEntry, TestOutcome};
 pub use run::{pinning_files_for, skipped_names, tool_versions, CheckRun, RunOptions, Watch};
 #[cfg(unix)]

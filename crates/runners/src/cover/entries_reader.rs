@@ -1,19 +1,20 @@
 //! `EntriesReader`: the cover entries of a folder read as a repository.
 
+use super::folder_listing::folder_listing;
 use checks::{EntryKind, FolderEntry, RepoReader};
 use receipts::{CoverEntry, EntryContent};
 
-/// The entries `read_covered_code` built for a folder, read through `checks::RepoReader`. A folder's listing is
-/// worked out from the entries' paths: an entry directly in it lists by its own kind (a submodule as a `Folder`),
-/// and a deeper one makes its first path component a `Folder`. A submodule has no entries under it, so it lists
-/// as empty.
-pub(crate) struct EntriesReader<'a> {
+/// A `checks::RepoReader` over `receipts::CoverEntry`s, as `read_covered_code` lists them. `read_file` gives a
+/// `File` entry's bytes; a link or submodule at the path is the error "<path> is not a file", and no entry at it is
+/// "no file at <path>". `list_folder` is `folder_listing` over the entries' paths: an entry directly in the folder
+/// lists by its own kind (a submodule as a `Folder`), and a submodule, having no entries under it, lists as empty.
+pub struct EntriesReader<'a> {
     entries: &'a [CoverEntry],
 }
 
 impl<'a> EntriesReader<'a> {
     /// A reader over `entries`, whose paths are repository-relative with `/`.
-    pub(crate) fn new(entries: &'a [CoverEntry]) -> Self {
+    pub fn new(entries: &'a [CoverEntry]) -> Self {
         Self { entries }
     }
 }
@@ -28,21 +29,9 @@ impl RepoReader for EntriesReader<'_> {
     }
 
     fn list_folder(&self, folder: &str) -> Result<Vec<FolderEntry>, String> {
-        let prefix = if folder == "." { String::new() } else { format!("{folder}/") };
-        let mut listed: Vec<FolderEntry> = Vec::new();
-        for entry in self.entries {
-            let Some(rest) = entry.path.strip_prefix(&prefix) else {
-                continue;
-            };
-            let (name, kind) = match rest.split_once('/') {
-                Some((first, _)) => (first, EntryKind::Folder),
-                None => (rest, own_kind(&entry.content)),
-            };
-            if !listed.iter().any(|listed| listed.name == name) {
-                listed.push(FolderEntry { name: name.to_owned(), kind });
-            }
-        }
-        Ok(listed)
+        folder_listing(self.entries.iter().map(|e| (e.path.as_str(), &e.content)), folder, &|content| {
+            Ok(own_kind(content))
+        })
     }
 }
 
