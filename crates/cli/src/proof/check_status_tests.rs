@@ -205,7 +205,10 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
             Ok(&covered),
             vec![whole(stored("7777777777777777", 100, receipts::Verdict::Proven, &now, &two_platforms_def), true)],
             plain(),
-            unproven(Some("no proof from linux-x86_64: each platform the check names needs its own receipt")),
+            CheckReport {
+                owed: vec!["linux-x86_64".into()],
+                ..unproven(Some("no proof from linux-x86_64: each platform the check names needs its own receipt"))
+            },
         ),
         (
             "b: the covered code cannot be read",
@@ -242,6 +245,7 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
             CheckReport {
                 receipt: Some("1111111111111111".into()),
                 platform: Some("macos-aarch64".into()),
+                in_store_only: true,
                 ..unproven(Some(
                     "receipt 1111111111111111 is in this folder's store only: tn run writes it into validation/tensile/",
                 ))
@@ -464,8 +468,8 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
                 covers: vec!["src".into()],
                 disputed: vec!["t_alpha".into()],
                 reason: Some(
-                    "receipts 1414141414141414 (proven, macos-aarch64), 1515151515151515 (failed, macos-aarch64) \
-                     disagree on this code"
+                    "t_alpha passed and failed on this code  receipts 1414141414141414 (proven, macos-aarch64), \
+                     1515151515151515 (failed, macos-aarch64) disagree on this code"
                         .into(),
                 ),
                 ..base()

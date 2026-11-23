@@ -70,6 +70,43 @@ macro_rules! platform_verb_cases {
                 let id = &ids[$answer];
                 let platform = &platforms[$platform];
                 let verdict = $verdict;
+                if verdict == "show_none" {
+                    assert_eq!(code, 2, "{out} {err}");
+                    assert_eq!(out.lines().find(|line| line.starts_with("receipt  ")), None, "{out}");
+                    return;
+                }
+                if verdict == "show_disputed" {
+                    assert_eq!(code, 5, "{out} {err}");
+                    assert_eq!(out.lines().find(|line| line.starts_with("receipt  ")), Some(format!("receipt  {id}  in validation/tensile/demo/").as_str()), "{out}");
+                    let owed = format!("owed     {}", platforms[1]);
+                    assert_eq!(out.lines().filter(|line| line.starts_with("owed ")).collect::<Vec<_>>(), vec![owed.as_str()], "{out}");
+                    assert_eq!(out.lines().last(), Some("next: receipts disagree on this code: tn run demo --fresh settles it"), "{out}");
+                    return;
+                }
+                if args.contains(&"--json") {
+                    let json: serde_json::Value = serde_json::from_str(&out).unwrap();
+                    match verdict {
+                        "unproven" => {
+                            assert_eq!(code, 6, "{out} {err}");
+                            assert_eq!(json["checks"][0]["owed"], serde_json::json!([platforms[1], platforms[2]]));
+                            assert_eq!(json["next"], format!("each platform the check names needs its own receipt: on {} and {}, run: tn run demo", platforms[1], platforms[2]));
+                        }
+                        "failed_dispute" => {
+                            assert_eq!(code, 1, "{out} {err}");
+                            assert_eq!(json["checks"][0]["reason"], format!("t_alpha passed and failed on this code  receipts {} (proven, {}), {} (failed, {}) disagree on this code", ids[0], platforms[0], ids[1], platforms[0]));
+                            assert_eq!(json["checks"][0]["disputed"], serde_json::json!(["t_alpha"]));
+                            assert_eq!(json["checks"][0]["owed"], serde_json::json!([]));
+                        }
+                        "show_owed" => {
+                            assert_eq!(code, 0, "{out} {err}");
+                            assert_eq!(json["owed"], serde_json::json!([platforms[1], platforms[2]]));
+                            assert_eq!(json["receipt"], ids[0]);
+                            assert_eq!(json["platform"], platforms[0]);
+                        }
+                        _ => unreachable!(),
+                    }
+                    return;
+                }
                 let after = receipt_ids(&repo);
                 let new_ids: Vec<_> = after.difference(&before).collect();
                 if args[0] == "run" {
@@ -84,8 +121,8 @@ macro_rules! platform_verb_cases {
                         let receipt = receipts::read_receipt_file(&path).unwrap();
                         format!("demo  command  proven  0 tests  ran {} s", receipt.time.wall_seconds.round())
                     },
-                    ("run", "failed_dispute") => format!("demo  command  failed  1 test, 1 failed  receipts {} (proven, {}), {} (failed, {}) disagree on this code  receipt {id}, {platform}; nothing it covers has changed; not run again", ids[0], platforms[0], ids[1], platforms[0]),
-                    (_, "failed_dispute") => format!("demo  command  failed  on this code  receipt {id}  ({platform})  receipts {} (proven, {}), {} (failed, {}) disagree on this code", ids[0], platforms[0], ids[1], platforms[0]),
+                    ("run", "failed_dispute") => format!("demo  command  failed  1 test, 1 failed  t_alpha passed and failed on this code  receipts {} (proven, {}), {} (failed, {}) disagree on this code  receipt {id}, {platform}; nothing it covers has changed; not run again", ids[0], platforms[0], ids[1], platforms[0]),
+                    (_, "failed_dispute") => format!("demo  command  failed  on this code  receipt {id}  ({platform})  t_alpha passed and failed on this code  receipts {} (proven, {}), {} (failed, {}) disagree on this code", ids[0], platforms[0], ids[1], platforms[0]),
                     ("run", "failed") => format!("demo  command  failed  1 test, 1 failed  receipt {id}, {platform}; nothing it covers has changed; not run again"),
                     ("run", _) => format!("demo  command  proven  1 test  receipt {id}, {platform}; nothing it covers has changed; not run again"),
                     _ => format!("demo  command  {verdict}  on this code  receipt {id}  ({platform})"),
@@ -93,9 +130,20 @@ macro_rules! platform_verb_cases {
                 let line = out.lines().find(|line| if args[0] == "show" { line.starts_with("platform ") } else { line.starts_with("demo  ") });
                 assert_eq!(line, Some(expected.as_str()), "{out} {err}");
                 assert_eq!(code, match verdict { "failed" | "failed_dispute" => 1, "unproven" | "ran_unproven" => 6, _ => 0 }, "{out} {err}");
+                if matches!(verdict, "unproven" | "ran_unproven") {
+                    let owed: Vec<_> = platforms.iter().take($named).skip($platform).cloned().collect();
+                    let places = if owed.len() == 1 { owed[0].clone() } else { format!("{} and {}", owed[0], owed[1]) };
+                    assert_eq!(out.lines().last(), Some(format!("next: each platform the check names needs its own receipt: on {places}, run: tn run demo").as_str()), "{out}");
+                }
                 if args[0] == "show" {
                     assert_eq!(out.lines().find(|line| line.starts_with("receipt  ")), Some(format!("receipt  {id}  in validation/tensile/demo/").as_str()), "{out}");
                     assert_eq!(out.lines().find(|line| line.starts_with("verdict  ")), Some(if verdict == "failed" { "verdict  failed  exit code 1" } else { "verdict  proven  exit code 0" }), "{out}");
+                    if verdict == "show_owed" {
+                        let owed = format!("owed     {}, {}", platforms[1], platforms[2]);
+                        assert_eq!(out.lines().filter(|line| line.starts_with("owed ")).collect::<Vec<_>>(), vec![owed.as_str()], "{out}");
+                        assert!(out.find("tests    ").unwrap() < out.find(&owed).unwrap(), "{out}");
+                        assert!(out.find(&owed).unwrap() < out.find("next:").unwrap(), "{out}");
+                    }
                 }
             }
         )*
@@ -109,6 +157,7 @@ const E: &[(usize, Verdict)] = &[(0, Verdict::Proven), (2, Verdict::Failed)];
 const OWED: &[(usize, Verdict)] = &[(0, Verdict::Proven)];
 const OTHER_ONLY: &[(usize, Verdict)] = &[(1, Verdict::Proven)];
 const FAILED_DISPUTE: &[(usize, Verdict)] = &[(0, Verdict::Proven), (0, Verdict::Failed), (1, Verdict::Failed)];
+const LOCAL_DISPUTE: &[(usize, Verdict)] = &[(0, Verdict::Failed), (0, Verdict::Proven)];
 
 platform_verb_cases! {
     platform_verb_a_run: 2, A, &["run"], 1, 1, "failed";
@@ -118,7 +167,8 @@ platform_verb_cases! {
     platform_verb_b_run: 2, B, &["run"], 0, 0, "proven";
     platform_verb_b_status: 2, B, &["status"], 1, 1, "proven";
     platform_verb_b_proven: 2, B, &["proven", "HEAD"], 1, 1, "proven";
-    platform_verb_b_show: 2, B, &["show", "demo"], 1, 1, "proven";
+    // Another platform's newer pass must not replace this platform's answer.
+    platform_verb_b_show: 2, B, &["show", "demo"], 0, 0, "proven";
     platform_verb_c_run: 2, C, &["run"], 0, 0, "proven";
     platform_verb_c_status: 2, C, &["status"], 1, 1, "proven";
     platform_verb_c_proven: 2, C, &["proven", "HEAD"], 1, 1, "proven";
@@ -130,10 +180,16 @@ platform_verb_cases! {
     platform_verb_e_run: 2, E, &["run"], 0, 1, "unproven";
     platform_verb_e_status: 2, E, &["status"], 0, 1, "unproven";
     platform_verb_owed_run: 3, OWED, &["run"], 0, 1, "unproven";
+    platform_verb_owed_run_json: 3, OWED, &["run", "--json"], 0, 1, "unproven";
     platform_verb_owed_status: 3, OWED, &["status"], 0, 1, "unproven";
+    platform_verb_owed_show: 3, OWED, &["show", "demo"], 0, 0, "show_owed";
+    platform_verb_owed_show_json: 3, OWED, &["show", "demo", "--json"], 0, 0, "show_owed";
     platform_verb_other_only_run: 2, OTHER_ONLY, &["run"], 0, 0, "ran";
+    platform_verb_other_only_show: 2, OTHER_ONLY, &["show", "demo"], 0, 0, "show_none";
+    platform_verb_dispute_show: 2, LOCAL_DISPUTE, &["show", "demo"], 1, 0, "show_disputed";
     platform_verb_ran_owed_run: 3, OTHER_ONLY, &["run"], 0, 2, "ran_unproven";
     platform_verb_failed_dispute_run: 2, FAILED_DISPUTE, &["run"], 2, 1, "failed_dispute";
     platform_verb_failed_dispute_status: 2, FAILED_DISPUTE, &["status"], 2, 1, "failed_dispute";
+    platform_verb_failed_dispute_status_json: 2, FAILED_DISPUTE, &["status", "--json"], 2, 1, "failed_dispute";
     platform_verb_failed_dispute_proven: 2, FAILED_DISPUTE, &["proven", "HEAD"], 2, 1, "failed_dispute";
 }

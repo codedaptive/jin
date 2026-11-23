@@ -71,14 +71,21 @@ fn failed_beside_dispute_keeps_the_failure_and_names_the_dispute() {
     let why = "receipts 1111111111111111 (proven, macos-arm64), 2222222222222222 (failed, macos-arm64) disagree on \
                this code";
     let rows = [
-        ("no reason, one test", failed(None), vec!["t_alpha".to_string()], why.to_string()),
+        (
+            "no reason, one test",
+            failed(None),
+            vec!["t_alpha".to_string()],
+            "t_alpha passed and failed on this code  receipts 1111111111111111 (proven, macos-arm64), \
+             2222222222222222 (failed, macos-arm64) disagree on this code"
+                .to_string(),
+        ),
         ("an empty reason, no test", failed(Some("")), Vec::new(), why.to_string()),
         (
-            "a failed build's first errors kept before the dispute",
+            "a failed build's first errors kept before the tests and the dispute",
             failed(Some("the build failed: error: x")),
             vec!["t_alpha".to_string(), "t_beta".to_string()],
-            "the build failed: error: x  receipts 1111111111111111 (proven, macos-arm64), 2222222222222222 (failed, \
-             macos-arm64) disagree on this code"
+            "the build failed: error: x  t_alpha, t_beta passed and failed on this code  receipts 1111111111111111 \
+             (proven, macos-arm64), 2222222222222222 (failed, macos-arm64) disagree on this code"
                 .to_string(),
         ),
     ];

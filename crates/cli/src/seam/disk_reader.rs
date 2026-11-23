@@ -1,7 +1,7 @@
 //! DiskReader: the checks crate's view of a repository's working folder, limited to the paths git sees.
 //! No sibling unit test: it reads the disk. The ZIT integration::init_verb_tests covers it.
-use crate::proof::folder_listing;
 use checks::{EntryKind, FolderEntry, RepoReader};
+use runners::folder_listing;
 use std::path::{Path, PathBuf};
 
 /// The working folder at `top`, seen through `paths`: the repository-relative paths git sees there (tracked, and
@@ -22,7 +22,7 @@ impl RepoReader for DiskReader {
         std::fs::read(self.top.join(path)).map_err(|e| format!("{path} cannot be read: {e}"))
     }
 
-    /// The direct entries of `folder`, `proof::folder_listing` over the paths: a deeper path makes its first segment
+    /// The direct entries of `folder`, `runners::folder_listing` over the paths: a deeper path makes its first segment
     /// a `Folder`, and a direct path takes its kind from the disk, links not followed. A submodule is a folder git
     /// lists as one path with nothing under it, so it lists as empty.
     fn list_folder(&self, folder: &str) -> Result<Vec<FolderEntry>, String> {

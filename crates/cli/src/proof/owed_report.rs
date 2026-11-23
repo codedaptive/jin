@@ -3,13 +3,14 @@ use receipts::Receipt;
 
 use crate::report::{CheckReport, Verdict};
 
-/// `base` unproven because each platform in `owed` has no proof of its own, naming `receipt` and the platform it was
-/// made on when one is given:
+/// `base` unproven because each platform in `owed` has no proof of its own, with `owed` kept as the report's own,
+/// naming `receipt` and the platform it was made on when one is given:
 /// `no proof from <owed joined ", ">: each platform the check names needs its own receipt`.
 pub fn owed_report(base: CheckReport, receipt: Option<&Receipt>, owed: &[String]) -> CheckReport {
     let report = CheckReport {
         verdict: Verdict::Unproven,
         reason: Some(format!("no proof from {}: each platform the check names needs its own receipt", owed.join(", "))),
+        owed: owed.to_vec(),
         ..base
     };
     match receipt {

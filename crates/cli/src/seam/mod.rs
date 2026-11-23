@@ -1,5 +1,8 @@
 //! seam: what the verbs need from the lower crates, as a trait tn owns, and `Wired`, the seam that answers it
 //! through the checks, receipts and runners crates.
+//! Over 150 lines: it only declares the folder's modules and test modules, and re-exports.
+#[cfg(unix)]
+mod answer_written_back;
 mod check_base;
 mod check_file_outcome;
 mod check_report_from_check;
@@ -11,6 +14,8 @@ mod commit_checks;
 mod declared;
 mod declared_checks;
 mod disk_reader;
+#[cfg(unix)]
+mod dispute_reply;
 mod disputed_names;
 #[cfg(unix)]
 mod folder_key;
@@ -27,6 +32,8 @@ mod proving;
 #[cfg(unix)]
 mod publish_locked;
 #[cfg(unix)]
+mod ran_reply;
+#[cfg(unix)]
 mod reply_with_receipt;
 #[cfg(unix)]
 mod reproduce_receipt;
@@ -41,6 +48,8 @@ mod run_one;
 mod run_outcome;
 #[cfg(unix)]
 mod run_plan;
+#[cfg(unix)]
+mod run_plan_for;
 mod run_scratch;
 mod run_scratch_drop;
 #[cfg(unix)]
@@ -49,6 +58,8 @@ mod seam_error;
 mod seam_error_from_git;
 mod shown;
 mod signature_problems;
+#[cfg(unix)]
+mod standing_answer;
 mod tracked_paths;
 mod unrun_names;
 mod wired;
@@ -71,6 +82,10 @@ pub use seam_error::SeamError;
 pub use shown::Shown;
 pub use wired::Wired;
 
+// It opens the store and writes receipt files, so it is in the integration group.
+#[cfg(all(test, unix))]
+#[path = "answer_written_back_tests.rs"]
+mod answer_written_back_integration;
 #[cfg(test)]
 mod check_base_tests;
 #[cfg(test)]
@@ -109,6 +124,8 @@ mod run_locked_integration;
 #[cfg(all(test, unix))]
 #[path = "run_one_tests.rs"]
 mod run_one_integration;
+#[cfg(all(test, unix))]
+mod run_plan_for_tests;
 // It makes and removes folders, so it is in the integration group: the unit run skips paths holding `integration::`.
 #[cfg(test)]
 #[path = "run_scratch_tests.rs"]

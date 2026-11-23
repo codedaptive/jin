@@ -13,7 +13,7 @@ pub fn next_step(r: &Report, s: ExitStatus) -> String {
         ExitStatus::Unproven if r.partial => {
             format!("those tests pass; now the whole check: tn run {}", ids(r.checks.iter()))
         }
-        ExitStatus::Unproven => "tn run".to_string(),
+        ExitStatus::Unproven => after_unproven(&r.checks),
         ExitStatus::Usage => match r.problems.first() {
             Some(p) => p.fix.clone(),
             None if r.verb == "checks" => "add a [[check]] table to a tracked tensile.toml".to_string(),
@@ -56,6 +56,34 @@ fn after_break(checks: &[CheckReport]) -> String {
     {
         Some(reason) => format!("the run broke: {reason}; run again"),
         None => "the run broke; run again".to_string(),
+    }
+}
+
+/// Exit 6, whole: with any check owed a platform's proof (spec s12), each such check in report order is to be run on
+/// each platform it is owed, after a run here of the unproven checks owed nothing; with none owed, a run.
+fn after_unproven(checks: &[CheckReport]) -> String {
+    let clauses: Vec<String> = checks
+        .iter()
+        .filter(|c| !c.owed.is_empty())
+        .map(|c| format!("on {}, run: tn run {}", platforms(&c.owed), c.id))
+        .collect();
+    if clauses.is_empty() {
+        return "tn run".to_string();
+    }
+    let step = format!("each platform the check names needs its own receipt: {}", clauses.join("; "));
+    let here: Vec<&CheckReport> =
+        checks.iter().filter(|c| c.verdict == Verdict::Unproven && c.owed.is_empty()).collect();
+    if here.is_empty() {
+        return step;
+    }
+    format!("tn run {}; {step}", ids(here.into_iter()))
+}
+
+/// `platforms` joined ", ", with " and " before the last.
+fn platforms(platforms: &[String]) -> String {
+    match platforms {
+        [rest @ .., last] if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        _ => platforms.join(", "),
     }
 }
 

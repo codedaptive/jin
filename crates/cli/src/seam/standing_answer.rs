@@ -1,0 +1,24 @@
+//! standing_answer: the receipt that answers one check of `tn run`, once it stands where its answer is read from
+//! (spec s4, s7). No sibling unit test: it takes the open store a write-back writes into; its tests are the
+//! integration group's seam::run_one_integration and integration::run_verb_answer_tests.
+use super::answer_written_back::answer_written_back;
+use receipts::{Answer, CheckRules, ReceiptKey, Store};
+
+/// `answer`, with the file it was written to when it is written here. A receipt in validation/tensile/, or any
+/// receipt of a `local` run (whose receipts are kept in the store), answers as it is, with no file and nothing
+/// written. A declared check's receipt in the store alone answers only once `answer_written_back` has it in the
+/// directory, or with what answers in its place there (asked on `key` under `rules`, `sealed` for `--sealed`);
+/// `None` when nothing does, and the caller runs the check or says it is disputed.
+pub(super) fn standing_answer(
+    store: &mut Store,
+    answer: Answer,
+    local: bool,
+    key: &ReceiptKey,
+    rules: &CheckRules,
+    sealed: bool,
+) -> Option<(Answer, Option<String>)> {
+    if answer.in_directory || local {
+        return Some((answer, None));
+    }
+    answer_written_back(store, answer, key, rules, sealed)
+}

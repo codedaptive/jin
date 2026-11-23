@@ -5,6 +5,7 @@ use receipts::{FailingTest, Verdict};
 use serde_json::Value;
 
 use super::publish_receipt::publish_receipt;
+use super::run_verb_support_tests::snapshot;
 use super::scratch_repo::{Scratch, CHECK};
 
 fn receipt_ids(repo: &Scratch) -> BTreeSet<String> {
@@ -82,6 +83,43 @@ fn run_disputed_does_not_run_or_replace_receipts() {
     assert_eq!(code, 5, "{out} {err}");
     assert!(out.contains("disputed"), "{out}");
     assert_eq!(receipt_ids(&repo), BTreeSet::from([older, newer]));
+}
+
+#[test]
+fn run_writes_store_only_failure_beside_other_platform_dispute() {
+    let repo = Scratch::fixture();
+    repo.write(".gitignore", "/.tensile/\n");
+    let id = publish_receipt(&repo.0, CHECK, Verdict::Failed, &[]);
+    let file = format!("validation/tensile/demo/{id}.json");
+    let mut receipt = receipts::read_receipt_file(&repo.0.join(&file)).unwrap();
+    fs::remove_file(repo.0.join(&file)).unwrap();
+
+    let platform = format!("{}-other", receipts::current_platform());
+    receipt.platform = platform.clone();
+    receipt.outcome.verdict = Verdict::Proven;
+    let proven = receipts::seal_receipt(receipt.clone());
+    repo.write(&format!("validation/tensile/demo/{}.json", proven.receipt.id), &proven.text);
+    receipt.time.started_ms += 1;
+    receipt.outcome.verdict = Verdict::Failed;
+    receipt.outcome.exit_code = Some(1);
+    receipt.tests.passed = 0;
+    receipt.tests.failed = 1;
+    receipt.tests.failures.push(FailingTest { name: "t_alpha".into(), place: String::new(), message: String::new() });
+    let failed = receipts::seal_receipt(receipt);
+    repo.write(&format!("validation/tensile/demo/{}.json", failed.receipt.id), &failed.text);
+
+    let before = snapshot(&repo.0.join(".tensile/receipts"));
+    let (code, out, err) = repo.run(&["run", "--json"]);
+    assert_eq!(code, 1, "{out} {err}");
+    let json: Value = serde_json::from_str(&out).unwrap();
+    let check = &json["checks"][0];
+    assert_eq!(check["verdict"], "failed", "{out}");
+    assert_eq!(check["receipt"], id, "{out}");
+    assert_eq!(check["receipt_file"], file, "{out}");
+    assert_eq!(check["disputed"], serde_json::json!(["t_alpha"]), "{out}");
+    assert_eq!(check["reason"], format!("t_alpha passed and failed on this code  receipts {} (proven, {platform}), {} (failed, {platform}) disagree on this code", proven.receipt.id, failed.receipt.id), "{out}");
+    assert!(repo.0.join(&file).is_file(), "{out} {err}");
+    assert_eq!(snapshot(&repo.0.join(".tensile/receipts")), before);
 }
 
 #[test]

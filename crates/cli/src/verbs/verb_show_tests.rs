@@ -29,7 +29,7 @@ impl Proving for Fake {
 
 /// The fixture's proven receipt, from this machine's store, with `log` as the log the seam found.
 fn found(log: Option<&str>) -> Result<Option<Shown>, SeamError> {
-    Ok(Some(Shown { receipt: show_fixture(true), shared: false, log: log.map(|l| l.as_bytes().to_vec()), tests: None, for_check: false, disputed: false }))
+    Ok(Some(Shown { receipt: show_fixture(true), shared: false, log: log.map(|l| l.as_bytes().to_vec()), tests: None, for_check: false, disputed: false, owed: vec![], fresh_age_ms: None }))
 }
 
 /// The proven fixture's facts as `show_plain` writes them (store only).
@@ -77,7 +77,7 @@ fn verb_show_answers_each_outcome_of_the_seam() {
             false,
             false,
             2,
-            "tn: no receipt and no check 0123456789abcdef answers: neither validation/tensile/ nor the store has a receipt for it\n\
+            "tn: nothing answers for 0123456789abcdef: no receipt has that id, and no receipt answers for a check of that name on its code here\n\
              next: tn status names each check's receipt\n"
                 .into(),
         ),
@@ -199,9 +199,9 @@ fn verb_show_answers_each_outcome_of_the_seam() {
 
     let rows = [
         ("by check json", false, true, false, true, 0,
-         format!("{{\"verb\":\"show\",{MEMBERS},\"for_check\":true,\"disputed\":false,\"exit\":0,\"next\":\"the whole output: tn show 0123456789abcdef --log\"}}\n")),
+         format!("{{\"verb\":\"show\",{MEMBERS},\"for_check\":true,\"disputed\":false,\"owed\":[],\"exit\":0,\"next\":\"the whole output: tn show 0123456789abcdef --log\"}}\n")),
         ("disputed json", false, true, true, true, 5,
-         format!("{{\"verb\":\"show\",{MEMBERS},\"for_check\":true,\"disputed\":true,\"exit\":5,\"next\":\"receipts disagree on this code: tn run search-unit --fresh settles it\"}}\n")),
+         format!("{{\"verb\":\"show\",{MEMBERS},\"for_check\":true,\"disputed\":true,\"owed\":[],\"exit\":5,\"next\":\"receipts disagree on this code: tn run search-unit --fresh settles it\"}}\n")),
         ("missing log by check", true, false, false, true, 0,
          format!("{GONE}next: run it here to keep its log: tn run search-unit --fresh\n")),
         ("missing log by disputed check", true, false, true, true, 5,
@@ -215,6 +215,24 @@ fn verb_show_answers_each_outcome_of_the_seam() {
         assert_eq!(verb_show(&args, &Fake(Ok(Some(shown))), Path::new("/r")), Answer { stdout, code, ..Answer::default() }, "{name}");
     }
 
+    // found for a check with platforms owed: one plain line after the facts in the facts view only, an array in
+    // JSON; the verdict's code stands
+    let rows = [
+        ("owed plain", false, None,
+         format!("{FACTS}owed     linux-x86_64, freebsd-x86_64\nnext: the whole output: tn show 0123456789abcdef --log\n")),
+        ("owed json", true, None,
+         format!("{{\"verb\":\"show\",{MEMBERS},\"for_check\":true,\"disputed\":false,\"owed\":[\"linux-x86_64\",\"freebsd-x86_64\"],\"exit\":0,\"next\":\"the whole output: tn show 0123456789abcdef --log\"}}\n")),
+        ("owed with log", false, Some("test result: ok\n"),
+         "test result: ok\nnext: the receipt's facts: tn show 0123456789abcdef\n".to_string()),
+    ];
+    for (name, json, log, stdout) in rows {
+        let mut shown = found(log).unwrap().unwrap();
+        shown.for_check = true;
+        shown.owed = vec!["linux-x86_64".to_string(), "freebsd-x86_64".to_string()];
+        let args = ShowArgs { target: "search-unit".into(), log: log.is_some(), json, tests: false };
+        assert_eq!(verb_show(&args, &Fake(Ok(Some(shown))), Path::new("/r")), Answer { stdout, code: 0, ..Answer::default() }, "{name}");
+    }
+
     let rows = [
         ("names plain", Some(vec!["t_alpha".to_string(), "t_beta".to_string()]), false, false, 0,
          "t_alpha\nt_beta\none entry per test the tool reports; a loop inside a test is one entry\nnext: the receipt's facts: tn show 0123456789abcdef\n".to_string()),
@@ -225,7 +243,7 @@ fn verb_show_answers_each_outcome_of_the_seam() {
         ("names json", Some(vec!["t_alpha".to_string(), "t_beta".to_string()]), true, false, 0,
          format!("{{\"verb\":\"show\",{MEMBERS},\"test_names\":[\"t_alpha\",\"t_beta\"],\"tests_note\":\"one entry per test the tool reports; a loop inside a test is one entry\",\"exit\":0,\"next\":\"the receipt's facts: tn show 0123456789abcdef\"}}\n")),
         ("names json by check", Some(vec!["t_alpha".to_string()]), true, true, 0,
-         format!("{{\"verb\":\"show\",{MEMBERS},\"for_check\":true,\"disputed\":false,\"test_names\":[\"t_alpha\"],\"tests_note\":\"one entry per test the tool reports; a loop inside a test is one entry\",\"exit\":0,\"next\":\"the receipt's facts: tn show 0123456789abcdef\"}}\n")),
+         format!("{{\"verb\":\"show\",{MEMBERS},\"for_check\":true,\"disputed\":false,\"owed\":[],\"test_names\":[\"t_alpha\"],\"tests_note\":\"one entry per test the tool reports; a loop inside a test is one entry\",\"exit\":0,\"next\":\"the receipt's facts: tn show 0123456789abcdef\"}}\n")),
         ("names unavailable by check", None, false, true, 1,
          "tn: the names of receipt 0123456789abcdef's tests are not here: they are kept in validation/tensile/ with a shared receipt\nnext: run it here to list them: tn run search-unit --fresh\n".to_string()),
         ("names unavailable json", None, true, false, 0,

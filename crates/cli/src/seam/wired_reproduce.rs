@@ -1,12 +1,13 @@
 //! wired_reproduce: what `tn reproduce` does through the checks, runners and receipts crates (spec s7, s11, s14).
-//! No sibling unit test: it runs git and the check and writes a real store. The ZIT
-//! integration::reproduce_verb_tests::reproduce_verb_repeats_receipts_and_claims covers it.
+//! No sibling unit test: it runs git and the check and writes a real store. The ZITs
+//! integration::reproduce_verb_tests::reproduce_verb_repeats_receipts_and_claims and
+//! reproduce_verb_receipt_records_the_checkout_tool_versions cover it.
 use std::io::ErrorKind;
 use std::path::Path;
 
 use checks::Check;
 use receipts::{key_of, now_ms, reproducible_at_commit, Repeated, RunOutput, RunScope, DEFAULT_TOLERANCE};
-use runners::reproduce::reproduce_measure;
+use runners::reproduce::reproduce_measure_and_versions;
 use runners::{CoveredCode, Watch};
 
 use super::check_base::check_base;
@@ -30,7 +31,9 @@ const NOT_CLEAN: &str = "the receipt's folder was not clean and its commit's cov
 /// Runs the check `args` names again at its commit and compares it with the receipt it repeats or the claim, in the
 /// repository holding `folder`, opening the store `.tensile/` (made when missing). The check is read from the
 /// commit's own check files (`commit_checks`); one of that id missing there is `CannotReproduce`. It runs through
-/// `runners::reproduce::reproduce_measure` in a clean checkout of the commit, its log and scratch in a `RunScratch`.
+/// `runners::reproduce::reproduce_measure_and_versions` in a clean checkout of the commit, its log and scratch in a
+/// `RunScratch`; the receipt's tools are the versions that run asked in the clean checkout at the commit (none when
+/// the run never starts).
 /// A run whose covered code was never read wrote nothing and broke, with the run's reason. A repeated receipt
 /// `receipts::reproducible_at_commit` refuses for the code that ran writes no receipt: the answer carries the run's
 /// verdict and why it cannot be reproduced. Otherwise the run's receipt names the commit, a clean folder, the
@@ -53,11 +56,8 @@ pub(crate) fn wired_reproduce(folder: &Path, args: &ReproduceArgs) -> Result<Rep
     let scratch =
         RunScratch::new().map_err(|e| SeamError::Broke(format!("tn cannot make the run's scratch folder: {e}")))?;
     let base = run_inputs_for(&top);
-    // reproduce_measure gives no versions, so the tools are asked under the repo top with tn's own environment (the
-    // check's `env` on top), not in the run's clean checkout with its clean environment.
-    let tools = runners::tool_versions(check, &top);
     let started_ms = now_ms();
-    let measure = reproduce_measure(
+    let (measure, tools) = reproduce_measure_and_versions(
         check,
         &checks::measure_numbers(&files, check),
         &top,
