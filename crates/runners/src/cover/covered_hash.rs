@@ -8,8 +8,8 @@ use super::in_cover::in_cover;
 
 /// `receipts::code_hash` over the entries `in_cover` keeps for `check`, with the check's `ignore` and `also` as
 /// the rules (so an ignored file drops out unless `also` names it, and Tensile's own folders always drop out).
-/// A package cover is first resolved by `checks::package_cover`, reading through an `EntriesReader` over these
-/// entries; its error is returned as it is.
+/// A package cover is first resolved by `checks::package_cover`, reading through an `EntriesReader` over all of
+/// `entries`; its error is returned as it is.
 pub(crate) fn covered_hash(entries: &[CoverEntry], check: &Check) -> Result<String, String> {
     let package = match check.cover {
         Cover::Package(_) => checks::package_cover(check, &EntriesReader::new(entries))?,
