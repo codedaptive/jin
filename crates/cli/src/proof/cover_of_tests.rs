@@ -95,6 +95,11 @@ fn cover_of_selects_what_the_check_covers() {
     ];
     let results = |c: Check| Check { results: Some("out/results.xml".into()), ..c };
     let workspace = workspace();
+    let own_entries: Vec<CoverEntry> =
+        ["src/a.rs", "validation/tensile/receipts/r.json", ".tensile/lock", "validation/run.sh"]
+            .into_iter()
+            .map(file)
+            .collect();
     let pytest_entries: Vec<CoverEntry> = ["tests/test_a.py", ".python-version", "src/x.py"].into_iter().map(file).collect();
     let app = Check { runner: Some("cargo".into()), ..check(Cover::Package(Some("app".into()))) };
     let app_files = vec![
@@ -109,7 +114,6 @@ fn cover_of_selects_what_the_check_covers() {
     let paths_rows: Vec<(&str, Check, Vec<&str>)> = vec![
         ("repository", check(Cover::Repository), all.clone()),
         ("a folder", check(paths(&["src"])), vec!["src/b/c.rs", "src/a.rs"]),
-        ("a folder with a slash", check(paths(&["src/"])), vec!["src/b/c.rs", "src/a.rs"]),
         ("one file", check(paths(&["src/a.rs"])), vec!["src/a.rs"]),
         ("the top as .", check(paths(&["."])), all.clone()),
         ("also the top as .", Check { also: vec![".".into()], ..check(paths(&["src"])) }, all.clone()),
@@ -135,6 +139,18 @@ fn cover_of_selects_what_the_check_covers() {
     let mut rows: Vec<Row> =
         paths_rows.into_iter().map(|(name, check, expected)| (name, check, entries.as_slice(), Ok(expected))).collect();
     rows.extend([
+        (
+            "Tensile's own folders, repository",
+            check(Cover::Repository),
+            own_entries.as_slice(),
+            Ok(vec!["src/a.rs", "validation/run.sh"]),
+        ),
+        (
+            "Tensile's own folders, the top as .",
+            check(paths(&["."])),
+            own_entries.as_slice(),
+            Ok(vec!["src/a.rs", "validation/run.sh"]),
+        ),
         (
             "pytest pinning files",
             Check { runner: Some("pytest".into()), ..check(paths(&["tests"])) },

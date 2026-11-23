@@ -17,6 +17,7 @@ mod disk_reader;
 #[cfg(unix)]
 mod dispute_reply;
 mod disputed_names;
+mod glob_problems;
 #[cfg(unix)]
 mod folder_key;
 mod init_outcome;
@@ -96,6 +97,8 @@ mod checks_answer_tests;
 #[cfg(test)]
 #[path = "declared_checks_tests.rs"]
 mod declared_checks_integration;
+#[cfg(test)]
+mod glob_problems_tests;
 #[cfg(test)]
 mod is_check_file_tests;
 #[cfg(test)]

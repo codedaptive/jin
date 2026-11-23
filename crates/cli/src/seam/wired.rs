@@ -1,5 +1,5 @@
-//! Wired: the seam of this build. It answers `checks` from the tracked check files, the files refused as receipts
-//! under validation/tensile/ and the receipts of signed checks there with no trusted signature, `status` from the receipts the store knows of (under `--here`, with this machine's tool versions asked likewise), `proven` at any commit from that commit
+//! Wired: the seam of this build. It answers `checks` from the tracked check files, the paths procio lists (for cover
+//! globs that match no file), the files refused as receipts under validation/tensile/ and the receipts of signed checks there with no trusted signature, `status` from the receipts the store knows of (under `--here`, with this machine's tool versions asked likewise), `proven` at any commit from that commit
 //! alone but for the keys of signed checks, read at the trusted ref (under `--here`, with this machine's tool versions asked from the working folder), `run` by running each check through the runners crate and keeping its receipt through the receipts
 //! crate, where no receipt answers, `show` from validation/tensile/ or the store, by receipt id or by check (the
 //! receipt standing for its code now), with its test names when asked, `reproduce` by running a check again at a
@@ -8,6 +8,7 @@
 //! .gitattributes line `validation/tensile/** -diff`.
 use super::checks_answer::checks_answer;
 use super::declared_checks::declared_checks;
+use super::glob_problems::glob_problems;
 use super::signature_problems::signature_problems;
 use super::wired_init::wired_init;
 use super::wired_proven::wired_proven;
@@ -30,13 +31,16 @@ impl Proving for Wired {
     /// untracked and not ignored. Each .json file in a check's folder under validation/tensile/ that is not a
     /// receipt is a problem naming that file (spec s7), and so is each receipt there of a check marked `signed`
     /// whose `.minisig` does not verify under the keys in validation/tensile.pub at main (spec s7 guard 4), which are
-    /// read only when some check is signed. The directory is only read, and no store is opened.
+    /// read only when some check is signed. Each glob item of a check's `covers` that matches no path procio lists there
+    /// (tracked files on disk, not skip-worktree, and untracked files not ignored), outside validation/tensile/ and
+    /// .tensile/, is a problem at the check's id. The directory is only read, and no store is opened.
     fn checks(&self, folder: &Path) -> Result<Vec<CheckReport>, SeamError> {
         let mut d = declared_checks(folder)?;
         let refused = receipts::read_directory(&d.top).refused;
         d.checked.problems.extend(refused.iter().map(|e| problem_from_refused(&d.top, e)));
         let keys = || receipts::read_trusted_keys(&d.top, None);
         d.checked.problems.extend(signature_problems(&d.top, &d.checked.checks, &keys));
+        d.checked.problems.extend(glob_problems(&d.checked.checks, &d.paths));
         d.checked.problems.sort_by(|a, b| (&a.file, a.line, a.col).cmp(&(&b.file, b.line, b.col)));
         checks_answer(&d.checked, &|p| procio::which(p).is_some())
     }

@@ -1,5 +1,5 @@
 //! cover_of: the entries a check covers out of every entry git sees in its folder.
-use checks::{package_cover, Check, Cover};
+use checks::{cover_item_covers, is_never_covered, package_cover, Check, Cover};
 use receipts::{check_cover_paths, CoverEntry};
 use runners::EntriesReader;
 
@@ -8,12 +8,15 @@ use super::pinning_for;
 /// The entries of `entries` (every entry git sees, as `runners::cover::read_covered_code` reads them) that `check`
 /// covers, in the given order, before receipts applies the ignore and also rules. The covered-code hash comes from the
 /// runners crate; this subset only names which files changed since a receipt, so it must be the set that hash was taken
-/// over, which `check_status` checks before it names any. The paths are receipts' `check_cover_paths` with
-/// `pinning_for`'s files, `/`-bounded; none (the whole repository) covers every entry, submodules included. A package
-/// cover is first resolved to its paths by `checks::package_cover`, read from `entries` through
-/// `runners::EntriesReader`, and then covered as those paths are: a package at the top of the repository is the whole
-/// repository. The resolver's error (a runner other than cargo, a package it cannot find) is returned as it is. The
-/// check's results file is never covered: the run writes it, so it is output, not code.
+/// over, which `check_status` checks before it names any. Tensile's own folders (`checks::is_never_covered`) are never
+/// covered, whatever the cover, the whole repository included: receipts live there. The paths are receipts'
+/// `check_cover_paths` with `pinning_for`'s files, each matched as `checks::cover_item_covers` says: a glob from
+/// `covers` covers a path it matches and everything under a folder it matches, any other path covers itself and
+/// everything under it, `/`-bounded, and `""` or `"."` is the whole repository. None (the whole repository) covers
+/// every other entry, submodules included. A package cover is first resolved to its paths by `checks::package_cover`,
+/// read from `entries` through `runners::EntriesReader`, and then covered as those paths are: a package at the top of
+/// the repository is the whole repository. The resolver's error (a runner other than cargo, a package it cannot find)
+/// is returned as it is. The check's results file is never covered: the run writes it, so it is output, not code.
 pub fn cover_of(check: &Check, entries: &[CoverEntry]) -> Result<Vec<CoverEntry>, String> {
     let pinning = pinning_for(check);
     let paths = match &check.cover {
@@ -25,17 +28,12 @@ pub fn cover_of(check: &Check, entries: &[CoverEntry]) -> Result<Vec<CoverEntry>
     };
     Ok(entries
         .iter()
+        .filter(|entry| !is_never_covered(&entry.path))
         .filter(|entry| check.results.as_deref() != Some(entry.path.as_str()))
-        .filter(|entry| paths.as_ref().is_none_or(|paths| paths.iter().any(|base| at_or_under(&entry.path, base))))
+        .filter(|entry| {
+            paths.as_ref().is_none_or(|paths| paths.iter().any(|base| cover_item_covers(base, &entry.path)))
+        })
         .cloned()
         .collect())
 }
 
-/// `/`-bounded: `src` covers `src` and `src/a`, not `srcx`. `""` and `"."` are the top of the repository, as the
-/// runners crate reads them, which holds every path (a `"."` in `also` reaches here).
-fn at_or_under(path: &str, base: &str) -> bool {
-    let base = base.trim_end_matches('/');
-    base.is_empty()
-        || base == "."
-        || path.strip_prefix(base).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-}

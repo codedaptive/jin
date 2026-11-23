@@ -3,6 +3,7 @@
 //! `tn reproduce` (with and without `--at`) through `Wired` in a git repository each test makes.
 
 mod checks_verb_tests;
+mod covers_glob_tests;
 mod disputed_verb_tests;
 mod init_verb_tests;
 mod install_verb_tests;

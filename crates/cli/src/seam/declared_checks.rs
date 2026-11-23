@@ -12,7 +12,8 @@ use std::path::Path;
 /// Every check in the tensile.toml files git tracks anywhere in the repository holding `folder`; an untracked
 /// check file is not read. A file a check names counts as in the repository when git tracks it or lists it as
 /// untracked and not ignored. The tracked files are procio's `tracked_files`, which leaves out a tracked file missing
-/// from the disk and every skip-worktree entry, so a skip-worktree tensile.toml is not read.
+/// from the disk and every skip-worktree entry, so a skip-worktree tensile.toml is not read. The UTF-8 paths of both
+/// kinds, tracked then untracked, are kept as the declaration's `paths`.
 pub(crate) fn declared_checks(folder: &Path) -> Result<Declared, SeamError> {
     let top = procio::toplevel(folder).map_err(|e| seam_error_from_git(&e))?;
     let (tracked, not_text) =
@@ -27,11 +28,12 @@ pub(crate) fn declared_checks(folder: &Path) -> Result<Declared, SeamError> {
     if files.is_empty() && problems.is_empty() {
         return Err(SeamError::NoCheckFile);
     }
-    let in_repo: HashSet<&str> = tracked.iter().chain(&untracked).map(String::as_str).collect();
+    let paths: Vec<String> = tracked.into_iter().chain(untracked).collect();
+    let in_repo: HashSet<&str> = paths.iter().map(String::as_str).collect();
     let mut checked = checks::read_checks(&files, &|p| in_repo.contains(p));
     checked.problems.extend(problems);
     checked.problems.sort_by(|a, b| (&a.file, a.line, a.col).cmp(&(&b.file, b.line, b.col)));
-    Ok(Declared { top, checked, files })
+    Ok(Declared { top, checked, files, paths })
 }
 
 /// A tracked check file whose path is not UTF-8, named by its lossy text: tn cannot name it to the checks crate.
