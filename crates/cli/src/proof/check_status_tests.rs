@@ -153,17 +153,11 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
         whole(stored("1212121212121212", 100, receipts::Verdict::Proven, &now, &def), true),
         whole(stored("1313131313131313", 200, receipts::Verdict::Failed, &now, &def), true),
     ];
-    // A proven and a failed receipt in the directory on the key, on two platforms, and a later one on older code: the
+    // A proven and a failed receipt in the directory on the key, on one platform, and a later one on older code: the
     // dispute decides it, not the latest receipt.
     let disputed_then_changed = vec![
         whole(stored("dddddddddddddddd", 100, receipts::Verdict::Proven, &now, &signed_def), true),
-        whole(
-            Receipt {
-                platform: "linux-x86_64".into(),
-                ..stored("eeeeeeeeeeeeeeee", 150, receipts::Verdict::Failed, &now, &signed_def)
-            },
-            true,
-        ),
+        whole(stored("eeeeeeeeeeeeeeee", 150, receipts::Verdict::Failed, &now, &signed_def), true),
         whole(stored("ffffffffffffffff", 300, receipts::Verdict::Proven, &before, &signed_def), true),
     ];
     let rows: Vec<Row> = vec![
@@ -425,7 +419,7 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
                 verdict: Verdict::Disputed,
                 disputed: vec!["t_alpha".into()],
                 reason: Some(
-                    "receipts dddddddddddddddd (proven, macos-aarch64), eeeeeeeeeeeeeeee (failed, linux-x86_64) \
+                    "receipts dddddddddddddddd (proven, macos-aarch64), eeeeeeeeeeeeeeee (failed, macos-aarch64) \
                      disagree on this code"
                         .into(),
                 ),

@@ -15,8 +15,8 @@ use crate::report::{CheckReport, Verdict};
 use crate::savings::RunCount;
 use checks::{Check, CheckFile};
 use receipts::{
-    answer_for_key, check_definition_hash_with, dispute_for_key, make_key, DefinitionHash, Receipt, ReceiptKey,
-    RunAnswer, RunScope, Store,
+    answer_for_check, check_definition_hash_with, check_rules_of, dispute_for_check, make_key, DefinitionHash, Receipt,
+    ReceiptKey, RunAnswer, RunScope, Store,
 };
 use std::io::Write;
 use std::path::Path;
@@ -26,15 +26,16 @@ use std::path::Path;
 /// `local` is a run with no check file (`tn run -- <command>`): its report is marked local and its scope is "no
 /// check file".
 ///
-/// The covered code is read first; when it cannot be, the check is broken and nothing starts. When the receipts
-/// that may answer its key dispute (spec s9), the check is disputed, naming the tests they disagree on, and nothing
+/// The covered code is read first; when it cannot be, the check is broken and nothing starts. Only receipts that count
+/// for the check (from the platforms it names, any platform when it names none) dispute or answer. When two of one
+/// platform dispute on its key (spec s9), the check is disputed, naming the tests they disagree on, and nothing
 /// runs or is written, unless the run settles it: a whole run under `--fresh`, or of a check marked `fresh`, runs,
 /// and its receipt names the disputed receipts it replaces, oldest first. With `--failed`, the failing tests of the check's latest
 /// whole-run receipt of this definition are run, never answered from a receipt; with none on record the check is
 /// unproven and nothing runs. When a test asked for by name did not run (a runner that cannot run tests by name, or
 /// a name the receipt hid), a proven run is unproven, naming them; any other verdict keeps its own verdict and
 /// reason. Otherwise, unless `--fresh`, the check's `fresh` or a run of it on this key that never finished says to
-/// run, a receipt that answers the key answers the check and nothing starts: for a declared check only one in validation/tensile/ (spec s7: never an
+/// run, a counted receipt that answers the key answers the check and nothing starts: for a declared check only one in validation/tensile/ (spec s7: never an
 /// answer from the store alone), for a local one one in the store, where its receipts are kept (spec s4); under
 /// `--sealed` only a sealed run's receipt answers (spec s8). An answer first removes the older receipts in
 /// validation/tensile/ that the newer agreeing one makes redundant (spec s7), under the folder's lock when there may be
@@ -63,7 +64,8 @@ pub(crate) fn run_one(
     let stored = store.receipts(&check.id);
     // A `--failed` run's receipt stays in the store and replaces nothing in the directory, so it never settles.
     let settles = !args.failed && (args.fresh || check.fresh == Some(true));
-    let dispute = dispute_for_key(&stored, &key);
+    let rules = check_rules_of(check);
+    let dispute = dispute_for_check(&stored, &key, &rules);
     if let (false, Some(dispute)) = (settles, &dispute) {
         return (disputed_report(base, dispute, disputed_names(top, store, dispute)), None);
     }
@@ -78,7 +80,9 @@ pub(crate) fn run_one(
     }
     let may_answer = !(args.failed || args.fresh || check.fresh == Some(true) || store.unfinished(&check.id, &key));
     let answers = |sealed: bool, in_directory: bool| may_answer && (sealed || !args.sealed) && (in_directory || local);
-    if let Some(answer) = answer_for_key(&stored, &key).filter(|a| answers(a.receipt.code.sealed, a.in_directory)) {
+    if let Some(answer) =
+        answer_for_check(&stored, &key, &rules).filter(|a| answers(a.receipt.code.sealed, a.in_directory))
+    {
         return answered(base, &answer.receipt, store, &check.id, &key);
     }
     let plan = RunPlan {
