@@ -13,8 +13,8 @@ tools  = ["git"]
 level  = "zone"
 
 # The library's *_integration modules (45 modules, about 130 tests): test_one.sh's integration group runs them with
-# --lib integration::, and receipts-unit's --skip integration:: leaves them out. Their own check, so the cargo runner
-# reads one entry per test and --failed can narrow it.
+# --lib integration::, and receipts-unit's --skip integration:: leaves them out. Their own check, so their receipt and
+# any --failed rerun are separate from receipts-zone's.
 [[check]]
 id     = "receipts-zone-lib"
 run    = "cargo test --manifest-path Cargo.toml --lib -- integration::"
