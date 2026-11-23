@@ -41,8 +41,9 @@ pub use entries::{commit_entries, EntriesError};
 pub use key::{check_definition_hash_with, check_key, make_key, DefinitionHash, KeyError, ReceiptKey};
 pub use lock::{acquire_lock, LockHeld, RunLock};
 pub use lookup::{
-    answer_for_key, changed_since, check_rules_of, dispute_for_key, disputed_tests, signed_standing_for_key,
-    standing_for_key, Answer, ChangeKind, CheckRules, Dispute, FileChange, Narrowing, SignedStanding, Standing,
+    answer_for_check, answer_for_key, changed_since, check_rules_of, dispute_for_check, dispute_for_key,
+    disputed_tests, signed_standing_for_key, standing_for_key, Answer, ChangeKind, CheckRules, Dispute, FileChange,
+    Narrowing, SignedStanding, Standing,
 };
 pub use platform::{current_platform, now_ms, Here};
 pub use process::process_alive;

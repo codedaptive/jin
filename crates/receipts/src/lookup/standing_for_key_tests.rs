@@ -97,8 +97,10 @@ fn standing_for_key_shows_a_disputed_receipt_without_counting_it() {
         ("disputed: shown, neither counts nor answers", vec![at("a1", LINUX, 10, Proven), at("a2", LINUX, 20, Failed)],
             &[][..], ids(None, Some("a2"), Some(80), false, &[]), Some(vec!["a1", "a2"])),
         ("two named, a failure on one and a pass on the other", vec![at("a1", LINUX, 10, Failed),
-            at("a2", MAC, 20, Proven)], &[MAC, LINUX][..], ids(None, Some("a1"), Some(90), false, &[]),
-            Some(vec!["a1", "a2"])),
+            at("a2", MAC, 20, Proven)], &[MAC, LINUX][..], ids(Some("a1"), Some("a1"), Some(90), true, &[]),
+            None),
+        ("no platforms, a failure on one and a newer pass on the other", vec![at("a1", LINUX, 10, Failed),
+            at("a2", MAC, 20, Proven)], &[][..], ids(Some("a1"), Some("a1"), Some(90), true, &[]), None),
         ("a dispute on an unnamed platform is ignored", vec![at("a1", LINUX, 10, Proven), at("a2", MAC, 20, Proven),
             at("a3", MAC, 30, Failed)], &[LINUX][..], ids(Some("a1"), Some("a1"), Some(90), true, &[]), None),
         ("a pass in the store alone is not a dispute", vec![store_only, at("a2", LINUX, 20, Failed)], &[][..],
@@ -108,7 +110,12 @@ fn standing_for_key_shows_a_disputed_receipt_without_counting_it() {
     for (name, stored, platforms, expected, disputed) in rows {
         assert_eq!(seen(&stored, platforms, false, &narrowing), expected, "{name}");
         let rules = CheckRules { platforms: platforms.iter().map(|p| (*p).into()).collect(), fresh: false };
-        let dispute = standing_for_key(&stored, &fixture_key(), &rules, &narrowing).dispute;
+        let standing = standing_for_key(&stored, &fixture_key(), &rules, &narrowing);
+        if name.contains("a failure on one") {
+            assert_eq!(standing.answer.as_ref().map(|a| a.receipt.platform.as_str()), Some(LINUX), "{name}");
+            assert_eq!(standing.receipt.as_ref().map(|a| a.receipt.platform.as_str()), Some(LINUX), "{name}");
+        }
+        let dispute = standing.dispute;
         let got = dispute.map(|dispute| dispute.receipts.into_iter().map(|receipt| receipt.id).collect::<Vec<_>>());
         assert_eq!(got, disputed.map(|ids| ids.into_iter().map(String::from).collect()), "{name}");
     }

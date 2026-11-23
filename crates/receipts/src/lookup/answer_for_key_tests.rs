@@ -94,7 +94,6 @@ fn a_receipt_of_another_key_is_passed_over() {
 
 #[test]
 fn among_platforms_that_answer_the_latest_started_wins() {
-    // The platforms agree: a proven on one and a failed on another would dispute.
     let linux = fixture_stored("a1", LINUX, 30, Verdict::Proven);
     let mac = fixture_stored("a2", MAC, 20, Verdict::Proven);
     assert_eq!(answering_id(&[mac.clone(), linux.clone()]).as_deref(), Some("a1"));
@@ -124,21 +123,22 @@ fn the_answer_carries_whether_it_is_in_the_directory() {
 fn a_disputed_key_answers_nothing() {
     let mut store_only_failed = fixture_stored("a2", LINUX, 20, Verdict::Failed);
     store_only_failed.in_directory = false;
-    // Each row: name, receipts, expected answering id.
+    // Each row: name, receipts, expected answering (id, platform).
     let rows = [
         ("a pass and a failure on one platform",
             vec![fixture_stored("a1", LINUX, 10, Verdict::Proven), fixture_stored("a2", LINUX, 20, Verdict::Failed)],
             None),
         ("a pass on one platform and a failure on another",
-            vec![fixture_stored("a1", LINUX, 10, Verdict::Proven), fixture_stored("a2", MAC, 20, Verdict::Failed)],
-            None),
+            vec![fixture_stored("a1", LINUX, 20, Verdict::Proven), fixture_stored("a2", MAC, 10, Verdict::Failed)],
+            Some(("a2", MAC))),
         ("a dispute on one platform silences the other",
             vec![fixture_stored("a1", LINUX, 10, Verdict::Proven), fixture_stored("a2", LINUX, 20, Verdict::Failed),
                 fixture_stored("a3", MAC, 30, Verdict::Proven)], None),
         ("a failure in the store alone is not a dispute",
-            vec![fixture_stored("a1", LINUX, 10, Verdict::Proven), store_only_failed], Some("a2")),
+            vec![fixture_stored("a1", LINUX, 10, Verdict::Proven), store_only_failed], Some(("a2", LINUX))),
     ];
     for (name, stored, expected) in rows {
-        assert_eq!(answering_id(&stored).as_deref(), expected, "{name}");
+        let answer = answer_for_key(&stored, &fixture_key());
+        assert_eq!(answer.as_ref().map(|a| (a.receipt.id.as_str(), a.receipt.platform.as_str())), expected, "{name}");
     }
 }
