@@ -7,8 +7,8 @@ use crate::lookup::Narrowing;
 
 /// What commit `rev` proves under the caller's `narrowing` (spec s12): `proof_at_commit_trusted` with the keys trusted
 /// at `main`, without the signatures. Each sound check stands on its key among the commit's own receipts of it: a
-/// check naming platforms needs a proof from each (l.348); `--here` counts only receipts made on this platform with
-/// these tool versions, and a `fresh` check's receipt counts only when `--max-age` covers its age (l.361-363); a check
+/// check naming platforms needs a proof from each (spec s12); `--here` counts only receipts made on this platform with
+/// these tool versions, and a `fresh` check's receipt counts only when `--max-age` covers its age (spec s12); a check
 /// marked `signed` counts only receipts validly signed by a key trusted at `main`. A check's `receipt` in the proof is
 /// its standing receipt when that counts, else `None`.
 pub fn proof_at_commit_with(

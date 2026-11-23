@@ -34,7 +34,7 @@ fn proven(id: &str, platform: &str, skipped: u64) -> Receipt {
 fn disputed_tests_names_what_a_failure_failed_and_a_pass_passed() {
     let rows: [Row; 10] = [
         ("failed in one, passed in the other", vec![proven("p1", LINUX, 0), failed("f1", MAC, &["t::a"])],
-            &[("p1", &["t::a", "t::b"])], &[], &["t::a"]),
+            &[("p1", &["t::a", "t::b"])], &[], &[]),
         ("a failure the proven run never ran", vec![proven("p1", LINUX, 0), failed("f1", LINUX, &["t::a", "t::new"])],
             &[("p1", &["t::a"])], &[], &["t::a"]),
         ("skipped tests, their names unknown", vec![proven("p1", LINUX, 1), failed("f1", LINUX, &["t::a"])],
@@ -47,10 +47,10 @@ fn disputed_tests_names_what_a_failure_failed_and_a_pass_passed() {
             &[], &[("p1", &["t::s"])], &[]),
         ("a list that cannot be read", vec![proven("p1", LINUX, 0), failed("f1", LINUX, &["t::a"])], &[], &[], &[]),
         ("two failures: each name once, sorted", vec![proven("p1", LINUX, 0), failed("f1", LINUX, &["t::c", "t::a"]),
-            failed("f2", MAC, &["t::a", "t::b"])], &[("p1", &["t::a", "t::b", "t::c"])], &[], &["t::a", "t::b", "t::c"]),
+            failed("f2", MAC, &["t::a", "t::b"])], &[("p1", &["t::a", "t::b", "t::c"])], &[], &["t::a", "t::c"]),
         ("the passes of every proven run", vec![proven("p1", LINUX, 0), proven("p2", MAC, 0),
             failed("f1", LINUX, &["t::a", "t::b", "t::c"])], &[("p1", &["t::a"]), ("p2", &["t::b"])], &[],
-            &["t::a", "t::b"]),
+            &["t::a"]),
         ("a failed run's own list is not a pass", vec![proven("p1", LINUX, 0), failed("f1", LINUX, &["t::a"])],
             &[("p1", &["t::b"]), ("f1", &["t::a"])], &[], &[]),
     ];

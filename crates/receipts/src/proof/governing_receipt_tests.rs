@@ -6,6 +6,9 @@ fn key(code: &str) -> ReceiptKey {
     ReceiptKey { code: code.into(), definition: "ab12".into() }
 }
 
+/// A row under the check's rules: case, receipts, named platforms, fresh, the (id, platform) expected to govern.
+type RuledRow = (&'static str, Vec<Receipt>, Vec<&'static str>, bool, Option<(&'static str, &'static str)>);
+
 #[test]
 fn governing_receipt_rows() {
     let r = |code: &str, platform: &str, started: u64, verdict: Verdict| -> Receipt {
@@ -46,17 +49,38 @@ fn governing_receipt_rows() {
             None,
         ),
         (
-            "a pass on linux and a failure on macos: none governs",
-            vec![r("c0de", "linux", 100, Verdict::Proven), r("c0de", "macos", 200, Verdict::Failed)],
+            "a pass on linux and a failure on macos: failure governs",
+            vec![r("c0de", "linux", 200, Verdict::Proven), r("c0de", "macos", 100, Verdict::Failed)],
             key("c0de"),
-            None,
+            Some("unit-macos-100"),
         ),
         ("not available never shows", vec![r("c0de", "linux", 100, Verdict::NotAvailable)], key("c0de"), None),
         ("another key gives none", vec![r("c0de", "linux", 100, Verdict::Proven)], key("beef"), None),
         ("no receipts", Vec::new(), key("c0de"), None),
     ];
     for (case, receipts, key, expected) in rows {
-        let governing = governing_receipt(&receipts, &key);
+        let governing = governing_receipt(&receipts, &key, &crate::lookup::CheckRules::default());
         assert_eq!(governing.as_ref().map(|receipt| receipt.id.as_str()), expected, "{case}");
+        if case == "a pass on linux and a failure on macos: failure governs" {
+            assert_eq!(governing.as_ref().map(|receipt| receipt.platform.as_str()), Some("macos"), "{case}");
+        }
+    }
+    let pass_beside_failure = vec![r("c0de", "linux", 200, Verdict::Proven), r("c0de", "macos", 100, Verdict::Failed)];
+    let ruled: Vec<RuledRow> = vec![
+        ("both platforms named", pass_beside_failure.clone(), vec!["linux", "macos"], false,
+            Some(("unit-macos-100", "macos"))),
+        ("failure on an uncounted platform", pass_beside_failure, vec!["linux"], false,
+            Some(("unit-linux-200", "linux"))),
+        ("fallback ignores uncounted and unavailable receipts", vec![r("c0de", "linux", 100, Verdict::Broken),
+            r("c0de", "linux", 300, Verdict::NotAvailable), r("c0de", "macos", 200, Verdict::Hung)], vec!["linux"],
+            false, Some(("unit-linux-100", "linux"))),
+        ("both platforms named, only linux passes", vec![r("c0de", "linux", 100, Verdict::Proven)],
+            vec!["linux", "macos"], false, None),
+        ("a fresh check's pass", vec![r("c0de", "linux", 100, Verdict::Proven)], vec![], true, None),
+    ];
+    for (case, receipts, platforms, fresh, expected) in ruled {
+        let rules = crate::lookup::CheckRules { platforms: platforms.into_iter().map(String::from).collect(), fresh };
+        let governing = governing_receipt(&receipts, &key("c0de"), &rules);
+        assert_eq!(governing.as_ref().map(|receipt| (receipt.id.as_str(), receipt.platform.as_str())), expected, "{case}");
     }
 }

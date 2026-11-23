@@ -23,6 +23,7 @@ fn dispute_for_key_counts_only_receipts_that_may_answer_the_key() {
         ("a run of the failed tests alone", failed_only, None),
         ("a reproduce run of other code", reproduce, None),
         ("not available", at("a2", LINUX, 20, NotAvailable), None),
+        ("failure on another platform", at("a2", "macos-arm64", 20, Failed), None),
     ];
     for (name, beside, expected) in rows {
         let got = dispute_for_key(&[at("a1", LINUX, 10, Proven), beside], &fixture_key())

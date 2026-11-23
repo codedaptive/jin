@@ -22,7 +22,7 @@ fn dispute_among_finds_a_pass_and_a_failure_in_the_directory() {
         ("a pass and a failure on one platform", vec![at("a1", LINUX, 20, Proven), at("a2", LINUX, 10, Failed)],
             Some(&["a2", "a1"])),
         ("a pass and a failure on platforms that differ", vec![at("a1", LINUX, 10, Proven), at("a2", MAC, 20, Failed)],
-            Some(&["a1", "a2"])),
+            None),
         ("passes alone", vec![at("a1", LINUX, 10, Proven), at("a2", MAC, 20, Proven)], None),
         ("failures alone", vec![at("a1", LINUX, 10, Failed), at("a2", MAC, 20, Failed)], None),
         ("broken or hung beside a pass", vec![at("a1", LINUX, 10, Proven), at("a2", LINUX, 20, Broken),
@@ -30,9 +30,9 @@ fn dispute_among_finds_a_pass_and_a_failure_in_the_directory() {
         ("a failure in the store alone", vec![at("a1", LINUX, 10, Proven), store_only(at("a2", LINUX, 20, Failed))],
             None),
         ("a pass in the store alone", vec![store_only(at("a1", LINUX, 10, Proven)), at("a2", MAC, 20, Failed)], None),
-        ("every pass and failure on every platform, nothing else", vec![at("a5", MAC, 50, Proven),
+        ("only receipts of a disputed platform", vec![at("a5", MAC, 50, Proven),
             at("a1", LINUX, 10, Proven), at("a2", MAC, 20, Failed), at("a3", WINDOWS, 30, Broken),
-            at("a4", WINDOWS, 40, Proven)], Some(&["a1", "a2", "a4", "a5"])),
+            at("a4", WINDOWS, 40, Proven)], Some(&["a2", "a5"])),
     ];
     for (name, stored, expected) in rows {
         let got = dispute_among(&stored)

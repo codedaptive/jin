@@ -1,22 +1,11 @@
 use crate::key::ReceiptKey;
-use crate::receipt::{verdict_answers, StoredReceipt};
+use crate::receipt::StoredReceipt;
 
-use super::{counts_for_key, dispute_for_key, newest_by_platform, started_order, Answer};
+use super::{answer_for_check, Answer, CheckRules};
 
-/// The receipt that answers `key`, if one does (spec s8).
-///
-/// Only receipts of a whole run (scope `Whole` or `NoCheckFile`) with this key count, and never a `not available`
-/// one. On each platform the newest attempt governs: the one that started last (ties: the larger id). It answers
-/// only if its verdict is `proven` or `failed`, so a newer `broken` or `hung` run hides an older pass on that
-/// platform. Among the platforms that answer, the one that started last wins. Receipts that disagree answer
-/// nothing, on one platform or across platforms: when the key is disputed (`dispute_for_key`) there is no answer.
+/// The receipt that answers `key` when the check names no platforms, so every platform counts (spec s8):
+/// `answer_for_check` with the default rules. A dispute is within one platform, and a newest `failed` receipt on any
+/// platform answers before a pass. A caller that has the check's rules calls `answer_for_check`.
 pub fn answer_for_key(candidates: &[StoredReceipt], key: &ReceiptKey) -> Option<Answer> {
-    if dispute_for_key(candidates, key).is_some() {
-        return None;
-    }
-    newest_by_platform(candidates.iter().filter(|stored| counts_for_key(stored, key)))
-        .into_values()
-        .filter(|stored| verdict_answers(stored.receipt.outcome.verdict))
-        .max_by(|a, b| started_order(a, b))
-        .map(|stored| Answer { receipt: stored.receipt.clone(), in_directory: stored.in_directory })
+    answer_for_check(candidates, key, &CheckRules::default())
 }

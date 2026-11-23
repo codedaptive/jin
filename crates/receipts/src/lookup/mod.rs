@@ -4,14 +4,17 @@
 
 mod agreeing_older;
 mod answer;
+mod answer_for_check;
 mod answer_for_key;
 mod change_kind;
 mod changed_since;
 mod check_rules;
 mod check_rules_of;
+mod counts_for_check;
 mod counts_for_key;
 mod dispute;
 mod dispute_among;
+mod dispute_for_check;
 mod dispute_for_key;
 mod disputed_tests;
 mod file_change;
@@ -25,14 +28,17 @@ mod started_order;
 
 pub(crate) use agreeing_older::agreeing_older;
 pub use answer::Answer;
+pub use answer_for_check::answer_for_check;
 pub use answer_for_key::answer_for_key;
 pub use change_kind::ChangeKind;
 pub use changed_since::changed_since;
 pub use check_rules::CheckRules;
 pub use check_rules_of::check_rules_of;
+pub(crate) use counts_for_check::counts_for_check;
 pub(crate) use counts_for_key::counts_for_key;
 pub use dispute::Dispute;
 pub(crate) use dispute_among::dispute_among;
+pub use dispute_for_check::dispute_for_check;
 pub use dispute_for_key::dispute_for_key;
 pub use disputed_tests::disputed_tests;
 pub use file_change::FileChange;
@@ -60,6 +66,8 @@ use fixture_stored::fixture_stored;
 #[cfg(test)]
 mod agreeing_older_tests;
 #[cfg(test)]
+mod answer_for_check_tests;
+#[cfg(test)]
 mod answer_for_key_tests;
 #[cfg(test)]
 mod answer_tests;
@@ -70,9 +78,13 @@ mod changed_since_tests;
 #[cfg(test)]
 mod check_rules_of_tests;
 #[cfg(test)]
+mod counts_for_check_tests;
+#[cfg(test)]
 mod counts_for_key_tests;
 #[cfg(test)]
 mod dispute_among_tests;
+#[cfg(test)]
+mod dispute_for_check_tests;
 #[cfg(test)]
 mod dispute_for_key_tests;
 #[cfg(test)]

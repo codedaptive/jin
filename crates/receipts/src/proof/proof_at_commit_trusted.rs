@@ -9,10 +9,10 @@ use crate::signature::{verify_receipt, SignatureStatus, TrustedKeys};
 
 /// What commit `rev` proves under the caller's `narrowing` (spec s12) and the keys trusted at `trust` (spec s7 guard
 /// 4; `main` when `None`), from the commit alone (`read_commit`). Each sound check stands on its key among the
-/// commit's own receipts of it (`signed_standing_for_key`): a check naming platforms needs a proof from each (l.348);
-/// `--here` counts only receipts made on this platform with these tool versions, and a `fresh` check's receipt counts
-/// only when `--max-age` covers its age (l.361-363). A check marked `signed` counts only receipts whose `.minisig` in
-/// the commit verifies over the receipt's bytes under a trusted key. A check's `receipt` in the proof is its standing
+/// commit's own receipts of it (`signed_standing_for_key`): a check naming platforms needs a proof from each; `--here`
+/// counts only receipts made on this platform with these tool versions, and a `fresh` check's receipt counts only
+/// when `--max-age` covers its age (spec s12). A check marked `signed` counts only receipts whose `.minisig` in the
+/// commit verifies over the receipt's bytes under a trusted key. A check's `receipt` in the proof is its standing
 /// receipt when that counts, else `None`.
 ///
 /// The trusted keys are read once, and only when some check is signed; then each standing carries its receipt's

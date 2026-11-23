@@ -13,7 +13,7 @@ fn agreeing_older_returns_what_a_newer_agreeing_receipt_makes_redundant() {
     let mut other_key = at("a1", LINUX, 10, Proven);
     other_key.receipt.check.definition_hash = "cd34".into();
     // Each row: name, receipts, expected ids returned.
-    let rows: [(&str, Vec<StoredReceipt>, &[&str]); 9] = [
+    let rows: [(&str, Vec<StoredReceipt>, &[&str]); 10] = [
         ("one receipt", vec![at("a1", LINUX, 10, Proven)], &[]),
         ("two passes", vec![at("a2", LINUX, 20, Proven), at("a1", LINUX, 10, Proven)], &["a1"]),
         ("three failures", vec![at("a3", LINUX, 30, Failed), at("a1", LINUX, 10, Failed), at("a2", LINUX, 20, Failed)],
@@ -25,8 +25,10 @@ fn agreeing_older_returns_what_a_newer_agreeing_receipt_makes_redundant() {
         ("an older broken run is not agreeing", vec![at("a1", LINUX, 10, Broken), at("a2", LINUX, 20, Proven)], &[]),
         ("each platform on its own", vec![at("a4", MAC, 40, Proven), at("a1", LINUX, 10, Proven),
             at("a2", LINUX, 20, Proven), at("a3", MAC, 30, Proven)], &["a1", "a3"]),
-        ("a dispute across platforms keeps all", vec![at("a4", MAC, 40, Failed), at("a1", LINUX, 10, Proven),
-            at("a2", LINUX, 20, Proven), at("a3", MAC, 30, Failed)], &[]),
+        ("different platforms prune their older agreeing receipts", vec![at("a4", MAC, 40, Failed), at("a1", LINUX, 10, Proven),
+            at("a2", LINUX, 20, Proven), at("a3", MAC, 30, Failed)], &["a1", "a3"]),
+        ("one platform disputes while another agrees", vec![at("a1", LINUX, 10, Proven), at("a2", LINUX, 20, Failed),
+            at("a3", MAC, 30, Proven), at("a4", MAC, 40, Proven)], &["a3"]),
         ("store alone or another key", vec![store_only, other_key, at("a2", LINUX, 20, Proven)], &[]),
     ];
     for (name, stored, expected) in rows {
