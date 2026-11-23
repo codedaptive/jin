@@ -57,6 +57,10 @@ const MEMBERS: &str = concat!(
 const GONE: &str = "tn: the log of receipt 0123456789abcdef is not on this machine: a log stays in the store of the \
                     machine that ran the check\n";
 
+/// tn run's step for search-unit owed linux-x86_64 and freebsd-x86_64.
+const OWED: &str =
+    "each platform the check names needs its own receipt: on linux-x86_64 and freebsd-x86_64, run: tn run search-unit";
+
 /// One row: its name, what the seam answers, `--log`, `--json`, the exit code and stdout expected.
 type Row = (&'static str, Result<Option<Shown>, SeamError>, bool, bool, u8, String);
 
@@ -163,40 +167,6 @@ fn verb_show_answers_each_outcome_of_the_seam() {
         assert_eq!(verb_show(&args, &Fake(seam), Path::new("/r")), expected, "row: {name}");
     }
 
-    let verdicts = [
-        ("proven", Verdict::Proven, true, false, 0),
-        ("failed", Verdict::Failed, true, false, 1),
-        ("hung", Verdict::Hung, true, false, 5),
-        ("broken", Verdict::Broken, true, false, 5),
-        ("not available", Verdict::NotAvailable, true, false, 3),
-        ("no tests", Verdict::NoTests, true, false, 4),
-        ("disputed", Verdict::Proven, true, true, 5),
-        ("failed by id", Verdict::Failed, false, false, 1),
-        ("hung by id", Verdict::Hung, false, false, 5),
-        ("broken by id", Verdict::Broken, false, false, 5),
-        ("not available by id", Verdict::NotAvailable, false, false, 3),
-        ("no tests by id", Verdict::NoTests, false, false, 4),
-    ];
-    for (name, verdict, for_check, disputed, code) in verdicts {
-        let mut shown = found(None).unwrap().unwrap();
-        shown.receipt.outcome.verdict = verdict;
-        shown.for_check = for_check;
-        shown.disputed = disputed;
-        let target = if for_check { "search-unit" } else { "0123456789abcdef" };
-        let args = ShowArgs { target: target.into(), log: false, json: false, tests: false };
-        let answer = verb_show(&args, &Fake(Ok(Some(shown))), Path::new("/r"));
-        assert_eq!(answer.code, code, "{name}");
-        if name == "proven" {
-            assert_eq!(answer.stdout, format!("{FACTS}next: the whole output: tn show 0123456789abcdef --log\n"));
-        }
-        let next = if disputed {
-            "next: receipts disagree on this code: tn run search-unit --fresh settles it\n"
-        } else {
-            "next: the whole output: tn show 0123456789abcdef --log\n"
-        };
-        assert!(answer.stdout.ends_with(next), "{name}: {}", answer.stdout);
-    }
-
     let rows = [
         ("by check json", false, true, false, true, 0,
          format!("{{\"verb\":\"show\",{MEMBERS},\"for_check\":true,\"disputed\":false,\"owed\":[],\"exit\":0,\"next\":\"the whole output: tn show 0123456789abcdef --log\"}}\n")),
@@ -215,22 +185,24 @@ fn verb_show_answers_each_outcome_of_the_seam() {
         assert_eq!(verb_show(&args, &Fake(Ok(Some(shown))), Path::new("/r")), Answer { stdout, code, ..Answer::default() }, "{name}");
     }
 
-    // found for a check with platforms owed: one plain line after the facts in the facts view only, an array in
-    // JSON; the verdict's code stands
+    // found for a check with platforms owed beside a proven receipt: one plain line after the facts in the facts view
+    // only, an array in JSON; in every view the code is 6 and the next step is tn run's owed step
     let rows = [
-        ("owed plain", false, None,
-         format!("{FACTS}owed     linux-x86_64, freebsd-x86_64\nnext: the whole output: tn show 0123456789abcdef --log\n")),
-        ("owed json", true, None,
-         format!("{{\"verb\":\"show\",{MEMBERS},\"for_check\":true,\"disputed\":false,\"owed\":[\"linux-x86_64\",\"freebsd-x86_64\"],\"exit\":0,\"next\":\"the whole output: tn show 0123456789abcdef --log\"}}\n")),
-        ("owed with log", false, Some("test result: ok\n"),
-         "test result: ok\nnext: the receipt's facts: tn show 0123456789abcdef\n".to_string()),
+        ("owed plain", false, false, None, 6,
+         format!("{FACTS}owed     linux-x86_64, freebsd-x86_64\nnext: {OWED}\n")),
+        ("owed json", true, false, None, 6,
+         format!("{{\"verb\":\"show\",{MEMBERS},\"for_check\":true,\"disputed\":false,\"owed\":[\"linux-x86_64\",\"freebsd-x86_64\"],\"exit\":6,\"next\":\"{OWED}\"}}\n")),
+        ("owed with log", false, true, Some("test result: ok\n"), 6,
+         format!("test result: ok\nnext: {OWED}\n")),
+        ("owed, log not here", false, true, None, 6,
+         format!("{GONE}next: {OWED}\n")),
     ];
-    for (name, json, log, stdout) in rows {
-        let mut shown = found(log).unwrap().unwrap();
+    for (name, json, log, seam_log, code, stdout) in rows {
+        let mut shown = found(seam_log).unwrap().unwrap();
         shown.for_check = true;
         shown.owed = vec!["linux-x86_64".to_string(), "freebsd-x86_64".to_string()];
-        let args = ShowArgs { target: "search-unit".into(), log: log.is_some(), json, tests: false };
-        assert_eq!(verb_show(&args, &Fake(Ok(Some(shown))), Path::new("/r")), Answer { stdout, code: 0, ..Answer::default() }, "{name}");
+        let args = ShowArgs { target: "search-unit".into(), log, json, tests: false };
+        assert_eq!(verb_show(&args, &Fake(Ok(Some(shown))), Path::new("/r")), Answer { stdout, code, ..Answer::default() }, "{name}");
     }
 
     let rows = [

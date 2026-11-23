@@ -1,15 +1,18 @@
 //! reproduce_target: what `tn reproduce` runs again, from its arguments and the store (spec s14).
-//! No sibling unit test: it reads a real store. The ZIT
-//! integration::reproduce_verb_tests::reproduce_verb_repeats_receipts_and_claims covers it.
+//! No sibling unit test: it reads a real store. The ZITs
+//! integration::reproduce_verb_tests::reproduce_verb_repeats_receipts_and_claims and
+//! integration::reproduce_at_verb_tests::reproduce_verb_at_reproduces_where_the_commit_holds_the_receipts_code
+//! cover it.
 use receipts::{FullReceipt, Store};
 
 use super::SeamError;
 use crate::args::{ClaimArg, ReproduceArgs};
 
 /// The check id, the commit to run it at, the receipt it repeats and the claim it is compared with. A receipt id
-/// (`args.receipt`) is looked up in `store` (validation/tensile/ or the store alone) and gives its check, its commit
-/// and itself; `--check`, `--at` and `--claim` give the check, the commit and the claim. A receipt the store does
-/// not know, or one that names no commit, is `CannotReproduce`, and so are arguments of neither form.
+/// (`args.receipt`) is looked up in `store` (validation/tensile/ or the store alone) and gives its check, the commit
+/// (`--at` when given, else the receipt's own) and itself; `--check`, `--at` and `--claim` give the check, the commit
+/// and the claim. A receipt the store does not know, or one that names no commit when `--at` is not given, is
+/// `CannotReproduce`, and so are arguments of neither form.
 pub(super) fn reproduce_target(
     args: &ReproduceArgs,
     store: &Store,
@@ -20,7 +23,7 @@ pub(super) fn reproduce_target(
                 .full_receipt(id)
                 .ok_or_else(|| cannot(format!("no receipt {id} here"), "tn show <check> names a check's receipt"))?;
             let check = first.receipt.check.id.clone();
-            let Some(commit) = first.receipt.code.commit.clone() else {
+            let Some(commit) = args.at.clone().or_else(|| first.receipt.code.commit.clone()) else {
                 let fix = format!("it cannot be reproduced: run the check again: tn run {check}");
                 return Err(cannot(format!("receipt {id} names no commit"), &fix));
             };
@@ -28,8 +31,10 @@ pub(super) fn reproduce_target(
         }
         (None, Some(check), Some(at), Some(claim)) => Ok((check.clone(), at.clone(), None, Some(claim.clone()))),
         _ => Err(cannot(
-            "tn reproduce needs a receipt id, or --check <id> --at <commit> --claim <name>=<value>".to_string(),
-            "tn reproduce <receipt>",
+            "tn reproduce needs a receipt id, with --at <commit> if wanted, or --check <id> --at <commit> --claim \
+             <name>=<value>"
+                .to_string(),
+            "tn reproduce <receipt> [--at <commit>]",
         )),
     }
 }

@@ -1,11 +1,10 @@
 //! verb_show: `tn show <receipt-id or check>`, one receipt's facts, its whole log or its test names; starts nothing.
 use super::show_test_list::TESTS_NOTE;
-use super::{nothing_answers, seam_answer, show_json, show_plain, show_test_list, Answer};
+use super::{nothing_answers, seam_answer, show_json, show_plain, show_standing, show_test_list, Answer};
 use crate::args::ShowArgs;
 use crate::exit::ExitStatus;
 use crate::json::{json_text, JsonValue};
 use crate::seam::{Proving, Shown};
-use receipts::Verdict;
 use std::path::Path;
 
 type Members = Vec<(String, JsonValue)>;
@@ -22,8 +21,10 @@ struct View {
 /// given by name, in every view: it names its newest receipt and that receipt's age, and when its receipts disagree the
 /// dispute and the disputed tests, and the step is `tn run <check>`.
 /// Every other found receipt, by id or by check, exits with its verdict's code (spec s9); a check whose receipts
-/// disagree exits 5, with the step that settles it. A log not here exits 0 with the step that gets it, unless the
-/// check is disputed; test names not here keep their next step and the verdict's code.
+/// disagree exits 5, with the step that settles it; a check proven here and still owed another platform's proof exits
+/// 6, with `tn run`'s step that names each owed platform. A log not here exits 0 with the step that gets it, unless the
+/// check is disputed or proven and owed; test names not here keep the code the receipt earns, and their next step
+/// unless the check is disputed or proven and owed.
 /// No saving: the tokens-saved line is `tn run`'s alone (spec s16).
 pub fn verb_show(args: &ShowArgs, world: &dyn Proving, folder: &Path) -> Answer {
     match world.show(folder, args) {
@@ -38,7 +39,8 @@ pub fn verb_show(args: &ShowArgs, world: &dyn Proving, folder: &Path) -> Answer 
 
 /// The answer for a receipt that was found, in the view `args` asks for; a fresh check's record answers nothing (2).
 /// Found for a check, it names the platforms still owed a proof: in JSON always, in the facts view when there are
-/// any; they leave the exit code as it is.
+/// any; beside a proven receipt of an undisputed check they make the code 6 and the owed step the next step, in every
+/// view.
 fn found(args: &ShowArgs, shown: &Shown) -> Answer {
     let receipt = &shown.receipt;
     if shown.fresh_age_ms.is_some() {
@@ -62,14 +64,11 @@ fn found(args: &ShowArgs, shown: &Shown) -> Answer {
         }
         View { plain, next: format!("the whole output: tn show {} --log", receipt.id), here: true }
     };
-    // Only a log not here overrides the verdict's code with 0 (ruling 7); a disputed check is never answered as
-    // proven, even then.
-    let status = if !view.here && args.log && !shown.disputed { ExitStatus::Proven } else { status_of(shown) };
-    let next = if shown.disputed {
-        format!("receipts disagree on this code: tn run {} --fresh settles it", receipt.check.id)
-    } else {
-        view.next
-    };
+    let (status, step) = show_standing(shown);
+    // A log not here answers 0 with the step that gets it (spec s6, the tn show row), unless the standing gives a
+    // step of its own.
+    let status = if !view.here && args.log && step.is_none() { ExitStatus::Proven } else { status };
+    let next = step.unwrap_or(view.next);
     answer(args.json, status, view.plain, members, &next)
 }
 
@@ -113,21 +112,6 @@ fn tests_view(shown: &Shown, members: &mut Members) -> View {
     members.extend([("test_names".to_string(), listed), note]);
     let plain = show_test_list(names, &receipt.tests.failures);
     View { plain, next: format!("the receipt's facts: tn show {}", receipt.id), here: true }
-}
-
-/// The code the receipt's verdict earns (spec s9), by id or by check; 5 when the check's receipts disagree, which is
-/// only ever so by check.
-fn status_of(shown: &Shown) -> ExitStatus {
-    if shown.disputed {
-        return ExitStatus::Broke;
-    }
-    match shown.receipt.outcome.verdict {
-        Verdict::Proven => ExitStatus::Proven,
-        Verdict::Failed => ExitStatus::Failed,
-        Verdict::Hung | Verdict::Broken => ExitStatus::Broke,
-        Verdict::NotAvailable => ExitStatus::NotAvailable,
-        Verdict::NoTests => ExitStatus::NoTests,
-    }
 }
 
 /// Text is `plain` then the `next:` line; JSON is one object: verb, `members`, exit, next.

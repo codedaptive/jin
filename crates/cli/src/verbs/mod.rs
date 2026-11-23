@@ -13,6 +13,7 @@ mod seam_answer;
 mod shape_word;
 mod show_json;
 mod show_plain;
+mod show_standing;
 mod show_test_list;
 mod usage_answer;
 mod verb_checks;
@@ -33,6 +34,7 @@ pub(crate) use nothing_answers::nothing_answers;
 pub use seam_answer::seam_answer;
 pub use show_json::show_json;
 pub use show_plain::show_plain;
+pub(crate) use show_standing::show_standing;
 pub use show_test_list::show_test_list;
 pub(crate) use usage_answer::usage_answer;
 pub use verb_checks::verb_checks;
@@ -73,6 +75,8 @@ mod show_fixture;
 mod show_json_tests;
 #[cfg(test)]
 mod show_plain_tests;
+#[cfg(test)]
+mod show_standing_tests;
 #[cfg(test)]
 mod show_test_list_tests;
 #[cfg(test)]
