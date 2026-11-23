@@ -8,6 +8,8 @@ use super::go_version_probe::go_version_probe;
 use super::go_versions::go_versions;
 use super::named_command::named_command;
 use super::pinning_files::pinning_files;
+use super::reach_command::reach_command;
+use super::reach_unplaced::reach_unplaced;
 use crate::runner::Runner;
 
 /// A `go test` check: its output is read, plain or `-json`, it needs `go`, and it records go's version.
@@ -20,4 +22,7 @@ pub(crate) const RUNNER: Runner = Runner {
     read_run: Some(go_read),
     results_file: false,
     named_command: Some(named_command),
+    reach_command: Some(reach_command),
+    reach_filter: None,
+    reach_unplaced: reach_unplaced(),
 };

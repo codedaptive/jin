@@ -17,4 +17,7 @@ pub(crate) const RUNNER: Runner = Runner {
     read_run: Some(junit_read),
     results_file: true,
     named_command: None,
+    reach_command: None,
+    reach_filter: None,
+    reach_unplaced: &[],
 };

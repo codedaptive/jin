@@ -5,6 +5,8 @@
 
 use super::failed_command::failed_command;
 use super::pinning_files::pinning_files;
+use super::reach_command::reach_command;
+use super::reach_unplaced::reach_unplaced;
 use super::vitest_read::vitest_read;
 use super::vitest_version_probe::vitest_version_probe;
 use super::vitest_versions::vitest_versions;
@@ -22,4 +24,7 @@ pub(crate) const RUNNER: Runner = Runner {
     read_run: Some(vitest_read),
     results_file: false,
     named_command: Some(failed_command),
+    reach_command: Some(reach_command),
+    reach_filter: None,
+    reach_unplaced: reach_unplaced(),
 };

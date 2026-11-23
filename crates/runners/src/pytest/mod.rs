@@ -1,7 +1,9 @@
 //! The pytest runner (spec s10): pytest, and unittest through it. Its place in the seam (`RUNNER`), its pins, its
-//! reading of `pytest --version` output, its command for a named set of tests, the `-v` it adds to a run that starts
-//! pytest, itself or through a Python launcher, and sets no verbosity (`report_command`; a `pytest` word under any
-//! other program, like `make pytest`, is not pytest), and its reading of a run's output: one entry per node id,
+//! reading of `pytest --version` output, its command for a named set of tests (`failed_command`), which serves s13
+//! `--reach` too, given the test files as node ids, the files pytest reads by name (`reach_unplaced`), the `-v` it adds
+//! to a run that starts pytest, itself or through a Python launcher, and sets no verbosity (`report_command`; a
+//! `pytest` word under any other program, like `make pytest`, is not pytest), and its reading of a run's output: one
+//! entry per node id,
 //! whether no test ran, the collection errors, the broken phrases and the verdict.
 //!
 //! Only `-v` names a skipped test by its node id (`<node id> SKIPPED`), so only a `-v` run gives skipped entries,
@@ -35,6 +37,7 @@ mod pytest_verdict;
 mod pytest_version_probe;
 mod pytest_versions;
 mod ran_no_tests;
+mod reach_unplaced;
 mod read_tests;
 mod report_command;
 mod runner;

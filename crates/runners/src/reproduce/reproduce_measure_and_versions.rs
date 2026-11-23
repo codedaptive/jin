@@ -18,17 +18,24 @@ use super::reproduce_env::reproduce_env;
 use crate::measure::{run_measure_with, MeasureRun};
 use crate::run::{clean_version_output, versions_with, CheckRun, RunOptions, Watch};
 
-/// Runs `check` at `commit` of the repository at `repo_root` as `reproduce` does, reads the `numbers` it names from
-/// what the run printed, and gives its tool versions (spec s7, the receipt's `tools`).
+/// Runs `check` at `commit` of the repository at `repo_root` in a clean checkout made in a new folder under `scratch`,
+/// its whole output logged to `log`, watched as `watch` says and stopped at the check's limit; reads the `numbers` it
+/// names from what the run printed, and gives its tool versions (spec s7, the receipt's `tools`).
 ///
-/// As for `reproduce`: the run happens in a clean checkout of the commit made in a new folder under `scratch`, keeping
-/// only the variables `reproduce_env` lists, with a scratch home; the log is the caller's and stays; the folder is
-/// removed whatever the outcome, so `results_file` is always `None`. A commit `reproduce` refuses, or a checkout that
-/// cannot be made, is `broken` with the reason, nothing runs (`report` `None`), and there are no numbers and no
+/// The clean checkout is a `git clone --shared` of `repo_root` (its objects borrowed from the source repository
+/// through alternates for the run's length) with the commit checked out: that commit's tracked files only, so nothing
+/// untracked, ignored or uncommitted in the working folder reaches the run. Submodules are not initialised (that
+/// could reach the network), so a cover holding a submodule sees it not checked out. The program keeps only the
+/// variables `reproduce_env` lists, and gets a scratch home from procio (`HOME`, the `XDG_*` homes, `TMPDIR`).
+///
+/// The log is the caller's and stays. The folder made under `scratch` is removed whatever the outcome, and with it
+/// any JUnit results file the run wrote in the checkout, so `results_file` is always `None`. A commit that is empty,
+/// starts with `-` or holds whitespace or a control character, one the repository does not have, or a checkout that
+/// cannot be made is `broken` with the reason, nothing runs (`report` `None`), and there are no numbers and no
 /// versions. Never `proven` without a run.
 ///
 /// A measure is run as a `command` check, and when it exits `measure_outcome` reads the outcome and the numbers from
-/// its log. A check of another kind runs as `reproduce` would run it, with no numbers.
+/// its log. A check of another kind runs as `run_check` would run it, with no numbers.
 ///
 /// The versions are asked just before the program starts, in the checkout and the way the run is started: each probe
 /// is a clean run of its own, with the same kept variables, a scratch home of its own and the run's environment plus

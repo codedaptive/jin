@@ -9,6 +9,7 @@ use super::pinning_files::pinning_files;
 use super::pytest_read::pytest_read;
 use super::pytest_version_probe::pytest_version_probe;
 use super::pytest_versions::pytest_versions;
+use super::reach_unplaced::reach_unplaced;
 use crate::runner::Runner;
 
 /// A pytest check (`pytest`, `python -m pytest`, unittest through pytest). It names no tool that must be installed:
@@ -23,4 +24,7 @@ pub(crate) const RUNNER: Runner = Runner {
     read_run: Some(pytest_read),
     results_file: false,
     named_command: Some(failed_command),
+    reach_command: Some(|run, files, _folder, _at_top| failed_command(run, files)),
+    reach_filter: None,
+    reach_unplaced: reach_unplaced(),
 };

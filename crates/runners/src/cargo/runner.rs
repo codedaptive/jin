@@ -9,6 +9,8 @@ use super::cargo_version_probe::cargo_version_probe;
 use super::cargo_versions::cargo_versions;
 use super::failed_command::failed_command;
 use super::pinning_files::pinning_files;
+use super::reach_command::reach_command;
+use super::reach_unplaced::reach_unplaced;
 use crate::runner::Runner;
 
 /// A `cargo test` or `cargo nextest` check: its output is read, it needs `cargo`, and it records cargo's and rustc's
@@ -22,4 +24,7 @@ pub(crate) const RUNNER: Runner = Runner {
     read_run: Some(cargo_read),
     results_file: false,
     named_command: Some(failed_command),
+    reach_command: Some(reach_command),
+    reach_filter: None,
+    reach_unplaced: reach_unplaced(),
 };
