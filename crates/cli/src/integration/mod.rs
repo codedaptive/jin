@@ -1,6 +1,6 @@
 //! Zone integration tests of tn across its modules: run_main with a fake seam and a HOME each test makes,
-//! and `tn init`, `tn run`, `tn checks`, `tn status`, `tn proven`, `tn show` and `tn reproduce` through `Wired` in a git
-//! repository each test makes.
+//! and `tn init`, `tn run`, `tn checks`, `tn status`, `tn proven`, `tn show` and
+//! `tn reproduce` (with and without `--at`) through `Wired` in a git repository each test makes.
 
 mod checks_verb_tests;
 mod disputed_verb_tests;
@@ -9,6 +9,7 @@ mod install_verb_tests;
 mod platform_verb_tests;
 mod proven_verb_tests;
 pub(crate) mod publish_receipt;
+mod reproduce_at_verb_tests;
 mod reproduce_verb_support_tests;
 mod reproduce_verb_tests;
 mod run_main_tests;

@@ -15,7 +15,7 @@ usage:
   tn init [--json]
   tn install [--no-place] [--short-name] [--target claude,codex,cursor] [--mode skill] [--location local] [-y] [--json]
   tn uninstall [--json]
-  tn reproduce <receipt> [--tolerance <p>%] [--json]
+  tn reproduce <receipt> [--at <commit>] [--tolerance <p>%] [--json]
   tn reproduce --check <id> --at <commit> --claim <name>=<value> [--tolerance <p>%] [--json]
   tn help
   tn --version
@@ -57,6 +57,7 @@ options:
   --max-age <time> status, proven: count a fresh check's receipt no older than <time>, e.g. 1h (s, m, h, d)
   --trust <ref>    status, proven: trust the keys in validation/tensile.pub at <ref> for signed checks (default main)
   --tolerance <p>% reproduce: how far a number may move from the first and still agree (default 10%)
+  --at <commit>    reproduce: run a receipt's check at <commit>, which must hold the receipt's covered code
   --log            show: print the receipt's whole output, where its log is on this machine
   --tests          show: list the receipt's tests, one entry per test the tool reports
   -- <command>     run one command as a check, with no check file

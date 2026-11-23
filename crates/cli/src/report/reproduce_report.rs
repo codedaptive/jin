@@ -15,6 +15,7 @@ pub struct ReproduceReport {
     pub agreed: bool,
     /// Each first number the second run did not reproduce within the tolerance, in the first's order.
     pub past: Vec<PastNumber>,
-    /// Why the receipt cannot be reproduced from its commit, when it cannot: the run wrote no receipt.
+    /// Why the receipt cannot be reproduced from its commit or at the `--at` commit, when it cannot:
+    /// the run wrote no receipt.
     pub cannot: Option<String>,
 }

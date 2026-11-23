@@ -1,0 +1,175 @@
+# tn --json answers
+
+What this file is: every member of the JSON each `tn` verb prints under `--json`, with its type as emitted and what it
+holds. The JSON carries the same facts as the plain answer, plus `exit` and `next` (spec s16). Each answer is one
+object on one line, then a newline; members are written in the order listed. The member names are pinned by cli's
+tests (`*_json_tests.rs`, `verb_*_tests.rs`).
+
+Types: string, string or null, bool, number, array of X, object. "number" is an integer unless marked "(fraction)"
+or "(decimal)". Every verb's `exit` is a number (the exit code, spec s9) and `next` a string (the next step).
+
+## check_json: one check object
+
+Used by `checks`, `run`, `status`, `proven` (in `checks`) and `reproduce` (as `check`). Always all members, in this order:
+
+| Member | Type | Holds |
+|---|---|---|
+| `id` | string | the check's id |
+| `kind` | string | the check's kind |
+| `level` | string or null | the check's level, when it has one |
+| `verdict` | string | proven, failed, no tests, hung, broken, not available, disputed or unproven |
+| `tests` | object or null | the test counts, when the run reported them: `passed`, `failed`, `skipped` (numbers) |
+| `receipt` | string or null | the id (16 hex) of the receipt that answered or was written |
+| `receipt_file` | string or null | the repo-relative path of the receipt this run wrote |
+| `answered` | bool | answered from a receipt: nothing ran |
+| `ran_seconds` | number or null | the run's wall seconds, when it ran |
+| `failures` | array of objects | the failing tests the run named: `name` (string), `place` (string, `path:line`), `message` (string) |
+| `gone` | array of strings | names of tests that ran in the check's earlier run and did not run in this one; never changes the verdict or exit |
+| `reason` | string or null | why: the broken or hung reason, the not-available text, the unproven reason, the disputed receipts, or a failed build's first errors |
+| `missing_tool` | string or null | the tool to install, when a missing tool stopped the check |
+| `changed` | array of strings | the covered files changed since the receipt (status) |
+| `receipt_verdict` | string or null | the verdict word of the receipt shown on an unproven check (status, proven) |
+| `platform` | string or null | the platform the receipt was made on, when known |
+| `covers` | array of strings | the paths the check covers, repository-relative: as the receipt records them when one answered, else as the check declares them |
+| `local` | bool | run with no check file: the receipt is kept in the store only |
+| `in_store_only` | bool | the receipt that would answer is in this folder's store only, not in validation/tensile/ (status) |
+| `age_seconds` | number or null | whole seconds before the question the shown receipt started, when the answer depends on its age (`--max-age`, or a fresh check's receipt that does not count) |
+| `here` | bool | the answer counted only receipts made on this machine's platform with its tool versions (`--here`) |
+| `signature` | string or null | the shown receipt's signature as the receipts crate words it (`signed`, `unsigned`, `bad signature: <why>`, `untrusted key`); set only for a check marked `signed` |
+| `disputed` | array of strings | names of tests that both passed and failed on this code, on a disputed check |
+| `owed` | array of strings | the named platforms with no proof of their own, in the order named, on an unproven answer; empty otherwise |
+| `replaces` | array of strings | ids of the receipts the shown receipt replaced when it settled a dispute |
+| `numbers` | array of objects | the named numbers the shown receipt holds, in its order; empty for any other check: `name` (string), `value` (decimal), `unit` (string) |
+
+## run, status, proven, checks
+
+One object: `verb`, `commit`, `checks`, `problems`, `partial`, `exit`, `next`, and `saved` last, only for `run`.
+
+| Member | Type | Holds |
+|---|---|---|
+| `verb` | string | the verb answered: `run`, `status`, `proven` or `checks` |
+| `commit` | string or null | the commit `tn proven` was asked about; null for the other verbs |
+| `checks` | array of objects | one check object (above) per check answered, in the order answered |
+| `problems` | array of objects | the problems found, in the check file for one; each: `file` (string), `line` (number), `col` (number), `what` (string, what is wrong), `fix` (string, what to do about it) |
+| `partial` | bool | a `--failed` run: only the tests that had failed were run; false for the other verbs |
+| `exit` | number | the exit code |
+| `next` | string | the next step |
+| `saved` | object | `run` only: present when at least one run was made or answered and the exit is not 2; the tokens-saved count (below) |
+
+A check file's problems found while `show`, `init` or `reproduce` run are answered in this same shape, with that verb's
+name in `verb` (see the seam error).
+
+### saved (tn run)
+
+| Member | Type | Holds |
+|---|---|---|
+| `counted` | array of objects | one per run made or receipt that answered, in order: `check` (string, the check's id), `chars` (number, characters of the run's raw output, or the length of the answering receipt's log), `ran` (bool, true when this call ran the check, false when a receipt answered it) |
+| `runs` | number | K: runs made plus receipts that answered |
+| `runs_made` | number | runs this call made |
+| `runs_answered` | number | checks a receipt answered, with nothing run |
+| `baseline_chars` | number | characters of the raw output of all K runs |
+| `output_chars` | number | characters of what tn printed (the object without `saved`) |
+| `baseline_tokens` | number | B: tokens of the raw output |
+| `output_tokens` | number | X: tokens of what tn printed |
+| `tokens_saved` | number | N: B - X, never below 0 |
+| `percent` | number | P: N * 100 / B, rounded down; 0 when B is 0 |
+| `seconds_saved` | number | wall seconds of the receipted runs that answered instead of running again |
+
+## show
+
+`tn show <receipt-id or check>`. One object: `verb` (string, `show`), then the receipt's facts, then the view's members,
+then `exit` and `next`. A receipt found by id or by check:
+
+| Member | Type | Holds |
+|---|---|---|
+| `receipt` | string | the receipt's id |
+| `shared` | bool | the receipt is in validation/tensile/, shared with everyone who has the repository; false when in this machine's store alone |
+| `check` | object | `id` (string), `kind` (string, the grade of the evidence), `level` (string or null) |
+| `verdict` | string | the verdict word (proven, failed, no tests, hung, broken, not available) |
+| `reason` | string | why the verdict |
+| `exit_code` | number or null | the exit code of the check's command, where it had one |
+| `code` | object | the code the run was about, members below |
+| `command` | array of strings or null | the words of the check definition's `run` member; null when it is not an array of strings |
+| `platform` | string | `<os>-<arch>` the receipt was made on |
+| `machine` | string | the configured machine name, or a short hash of the host name |
+| `tools` | object | each tool name to its version (string) |
+| `tests` | object | what the tests did, members below |
+| `log` | object | `chars` (number): the log's length in characters |
+
+`code` members: `before` (string, the covered-code hash before the run), `after` (string, the hash after; differs from
+`before` when the code moved under the run), `commit` (string or null, the commit the folder stood on), `clean` (bool or
+null, whether the folder was clean), `sealed` (bool), `cover` (string, how the cover was decided: `whole`, `declared` or
+`package`), `paths` (array of strings, the covered paths).
+
+`tests` members: `passed`, `failed`, `skipped` (numbers), `failures` (array of `name`, `place`, `message` strings),
+`gone` (array of strings, names in the earlier list that did not run in this one).
+
+Added after those, only when the receipt was found for a check on its code here (not by id): `for_check` (bool, always
+true), `disputed` (bool, the receipts that count for that code disagree, so the receipt shown answers nothing), `owed`
+(array of strings, the named platforms with no proof of their own, in the order named).
+
+Then, with `--log`: `log_text` (string or null: the receipt's whole log, null when it is not on this machine).
+With `--tests`: `test_names` (array of strings or null: the receipt's test names, null when not here) and `tests_note`
+(string: what one entry is, "one entry per test the tool reports; a loop inside a test is one entry").
+
+`exit` is the verdict's code, 5 when the check's receipts disagree, 6 when a proven receipt is found for an undisputed
+check with `owed` not empty (`next` is then `tn run`'s step naming those platforms); a log not here exits 0 unless one of those two holds.
+
+### show: nothing answers (exit 2)
+
+A target nothing answers for: `verb`, `error` (string, `nothing answers for <target>`), `exit`, `next`.
+
+A fresh check given by name (always run; its newest receipt is a record with an age, not an answer): `verb`, `error`
+(same string), `fresh` (bool, true), `receipt` (string, the newest receipt's id), `age_seconds` (number, how long before
+the question that receipt started), then, only when its receipts that count on this code disagree: `disputed` (bool, true),
+`disputed_tests` (array of strings, the tests the dispute is about), `dispute` (string, the reason naming the receipts
+that disagree), then `exit`, `next`.
+
+## reproduce
+
+`tn reproduce`: one check run again and compared with a receipt or a claim. Members in order:
+
+| Member | Type | Holds |
+|---|---|---|
+| `verb` | string | `reproduce` |
+| `check` | object | the check object (above): the second run's answer for the check |
+| `repeats` | object | what the run repeated: `{"receipt": <id string>}` or `{"claim": {name (string), value (decimal), unit (string)}}` |
+| `tolerance` | number (fraction) | how far apart two numbers may be, as a fraction: 0.1 is 10% |
+| `agreed` | bool | whether the second run agreed with what it repeated |
+| `past` | array of objects | each first number the second run did not reproduce within the tolerance, in the first's order: `name` (string), `first` and `second` (each an object `value` (decimal), `unit` (string); `second` is null when the second run printed none) |
+| `cannot` | string or null | why the receipt cannot be reproduced from its commit, or at the `--at` commit when given, when it cannot (the run wrote no receipt); null when it can |
+| `exit` | number | the exit code |
+| `next` | string | the next step |
+
+## init
+
+`tn init`. Members in order:
+
+| Member | Type | Holds |
+|---|---|---|
+| `verb` | string | `init` |
+| `check_file` | string | what it did about the tensile.toml at the repository's top: `written`, `kept` or `no shape` |
+| `shapes` | array of strings | the shapes the checks were proposed from (`cargo workspace`, `pytest`); empty unless `written` |
+| `checks` | array of strings | the written check ids in file order; empty unless `written` |
+| `why` | string or null | the text of why no shape was found; null unless `no shape` |
+| `folder` | string | `made` if it made validation/tensile/, else `there` |
+| `gitattributes` | string | `added` if it added the line `validation/tensile/** -diff` to .gitattributes, else `there` |
+| `changed` | bool | whether it changed any path (tensile.toml, validation/tensile, .gitattributes) |
+| `exit` | number | 0 |
+| `next` | string | the next step |
+
+## seam error and usage error
+
+When the seam cannot give a verb its checks, the verb answers one object: `verb` (string, the verb), the error members
+below, `exit`, `next`.
+
+| Case | Error members | exit |
+|---|---|---|
+| a needed program is not installed | `error` (string, `not available`), `tool` (string, the missing program) | 3 |
+| a program tn ran failed | `error` (string, `broken`), `reason` (string) | 5 |
+| a commit with no check file | `error` (string, `no check file`) | 6 |
+| not a git repository, a commit that does not resolve, no check file here, nothing to reproduce, no proposal for `init` | `error` (string, the message itself, e.g. `not a git repository`) | 2 |
+| the check files have problems | not this shape: answered as the report above, `problems` filled | per the report |
+
+A command line tn cannot act on has no `verb`: `error` (string, `usage`), `what` (string, what is wrong), `fix` (string,
+what to do), `exit` (number, 2), `next` (string, the same text as `fix`).

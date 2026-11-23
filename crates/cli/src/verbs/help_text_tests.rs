@@ -23,7 +23,7 @@ fn names_each_verb_of_this_build_and_its_options() {
         "  tn install [--no-place] [--short-name] [--target claude,codex,cursor] [--mode skill] [--location local] [-y] \
          [--json]",
         "  tn uninstall [--json]",
-        "  tn reproduce <receipt> [--tolerance <p>%] [--json]",
+        "  tn reproduce <receipt> [--at <commit>] [--tolerance <p>%] [--json]",
         "  tn reproduce --check <id> --at <commit> --claim <name>=<value> [--tolerance <p>%] [--json]",
     ];
     for line in usage {
@@ -35,6 +35,8 @@ fn names_each_verb_of_this_build_and_its_options() {
     }
     let tolerance = help_text().lines().find(|l| l.starts_with("  --tolerance <p>% "));
     assert!(tolerance.is_some_and(|l| l.contains("reproduce:")), "help lacks the option line for --tolerance");
+    let at = help_text().lines().find(|l| l.starts_with("  --at <commit> "));
+    assert!(at.is_some_and(|l| l.contains("reproduce:")), "help lacks the option line for --at");
     for option in ["--here", "--max-age <time>", "--trust <ref>"] {
         let opens = format!("  {option} ");
         let line = help_text().lines().find(|l| l.starts_with(&opens));

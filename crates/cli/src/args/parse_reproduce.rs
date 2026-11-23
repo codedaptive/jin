@@ -5,8 +5,13 @@ use super::{
     UsageError,
 };
 
-/// `tn reproduce`'s words after the verb: one receipt id alone, or `--check`, `--at` and `--claim` together with no
-/// receipt id; `--tolerance` and `--json` go with either. Each option's value may follow it or be joined with `=`.
+/// The forms `tn reproduce` takes: the fix of each refusal of its words.
+const FORMS: &str =
+    "tn reproduce <receipt> [--at <commit>], or tn reproduce --check <id> --at <commit> --claim <name>=<value>";
+
+/// `tn reproduce`'s words after the verb: one receipt id with an optional `--at`, or `--check`, `--at` and `--claim`
+/// together with no receipt id; `--tolerance` and `--json` go with either. Each option's value may follow it or be
+/// joined with `=`.
 pub(crate) fn parse_reproduce(words: &[String]) -> Result<ReproduceArgs, UsageError> {
     let mut args = ReproduceArgs::default();
     let mut receipts = Vec::new();
@@ -23,12 +28,13 @@ pub(crate) fn parse_reproduce(words: &[String]) -> Result<ReproduceArgs, UsageEr
         }
     }
     match (receipts.as_slice(), &args.check, &args.at, &args.claim) {
-        ([receipt], None, None, None) => Ok(ReproduceArgs { receipt: Some(receipt.clone()), ..args }),
+        ([receipt], None, _, None) => Ok(ReproduceArgs { receipt: Some(receipt.clone()), ..args }),
         ([], Some(_), Some(_), Some(_)) => Ok(args),
         _ => Err(UsageError {
-            what: "tn reproduce needs a receipt id, or --check <id> --at <commit> --claim <name>=<value>".to_string(),
-            fix: "tn reproduce <receipt>, or tn reproduce --check <id> --at <commit> --claim <name>=<value>"
+            what: "tn reproduce needs a receipt id, with --at <commit> if wanted, or --check <id> --at <commit> --claim \
+                   <name>=<value>"
                 .to_string(),
+            fix: FORMS.to_string(),
         }),
     }
 }
@@ -45,6 +51,6 @@ fn option_value<'a>(
     };
     value.filter(|value| !value.is_empty()).ok_or_else(|| UsageError {
         what: format!("{name} needs a value"),
-        fix: "tn reproduce --check <id> --at <commit> --claim <name>=<value>".to_string(),
+        fix: FORMS.to_string(),
     })
 }
