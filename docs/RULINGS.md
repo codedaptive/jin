@@ -23,3 +23,17 @@ Bob's rulings for Tensile, newest last. Decisions made without Bob are MOOT fact
   7. `tn show <check>` shows the receipt answering for the check's code now, in milestone 2; `tn show` exits with the
      shown receipt's verdict code, 2 for no such receipt, 0 with a next step when `--log` finds no local log
      (s6, #395).
+- 2026-11-22 (Bob, #1007, sent by his chat session; his word stands where he says otherwise): the second
+  next-review list, all seven. Spec amended to match.
+  1. s8's definition names `also` and the file the command starts (`starts`) beside `numbers` (#642).
+  2. s9: a run of only expected failures is `no tests` (S-92).
+  3. s6: `tn status` and `tn proven` start no check; `--here` asks each tool its version (#756).
+  4. s14: a claim with no unit takes the unit the check printed; one that writes a unit is compared with it (S-95).
+  5. Swift: native build system only in the first build, a listed gap; output the runner cannot read is `broken`
+     with the reason and the fix (`--build-system native`), never `proven` or `no tests` (#714).
+  6. Disputes are only between receipts of the same platform. Across platforms each platform's newest receipt
+     stands, and a `failed` one on any platform that counts makes the check `failed`, naming the platform, never
+     `proven`. S-86 is reversed. s4, s8, s9, s12 changed; item 19 stands (#876).
+  7. Launchers are supported after Milestone 2: yarn and bun; poetry, pipenv, pdm, hatch and rye, each checked
+     against the real tool once installed (creator asked for the installs). `py` waits for a Windows target. An
+     unknown launcher runs the check whole and says it could not narrow (s10, #798).
