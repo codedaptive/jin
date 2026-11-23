@@ -6,7 +6,8 @@
 pub enum Cover {
     /// The whole repository: the default when `covers` is absent.
     Repository,
-    /// The listed paths, repository-relative and normalised, in the order written.
+    /// The listed items, paths and globs together, in the order written: each repository-relative and normalised,
+    /// globs resolved from the file's folder the same way as paths. `cover_item_covers` says what each item covers.
     Paths(Vec<String>),
     /// `covers = "package"`, with `package` when given. Recorded as written; `package_cover` resolves it against the manifests.
     Package(Option<String>),

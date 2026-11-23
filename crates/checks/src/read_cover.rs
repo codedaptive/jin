@@ -9,7 +9,8 @@ use crate::value_error::ValueError;
 use crate::Cover;
 
 /// The check's cover: `Repository` when `covers` is absent, `Package` for `covers = "package"` (with `package` when
-/// given), else the listed paths resolved from the file's folder `dir`; `"."` is that folder itself (`.` at the root).
+/// given), else the listed paths and globs resolved from the file's folder `dir`; `"."` is that folder itself (`.` at
+/// the root).
 /// An empty list is a problem: it would cover nothing, so its receipts would answer for any code. Problems go onto
 /// `errors`; the cover returned with a problem is a stand-in, since a check with a problem is dropped.
 pub(crate) fn read_cover(table: &DeTable<'_>, dir: &str, errors: &mut Vec<ValueError>) -> Cover {
@@ -42,7 +43,7 @@ pub(crate) fn read_cover(table: &DeTable<'_>, dir: &str, errors: &mut Vec<ValueE
             });
             Cover::Repository
         }
-        Some(_) => read_field(table, "covers", errors, |v, f| as_paths(v, f, dir, false, true))
+        Some(_) => read_field(table, "covers", errors, |v, f| as_paths(v, f, dir, false, true, true))
             .map_or(Cover::Repository, Cover::Paths),
     }
 }
