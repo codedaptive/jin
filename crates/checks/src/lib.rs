@@ -22,6 +22,7 @@ mod entry_kind;
 mod find_package;
 mod folder_entry;
 mod folder_file;
+mod folder_prefixes;
 mod glob_matches;
 mod has_pytest;
 mod is_cover_glob;
@@ -97,6 +98,8 @@ mod definition_with_numbers_tests;
 mod find_package_tests;
 #[cfg(test)]
 mod folder_file_tests;
+#[cfg(test)]
+mod folder_prefixes_tests;
 #[cfg(test)]
 mod glob_matches_tests;
 #[cfg(test)]
@@ -187,6 +190,7 @@ pub use cover_item_covers::cover_item_covers;
 pub use definition_with_numbers::definition_with_numbers;
 pub use entry_kind::EntryKind;
 pub use folder_entry::FolderEntry;
+pub use folder_prefixes::folder_prefixes;
 pub use glob_matches::glob_matches;
 pub use is_cover_glob::is_cover_glob;
 pub use is_never_covered::is_never_covered;
