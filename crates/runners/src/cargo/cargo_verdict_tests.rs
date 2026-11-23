@@ -21,8 +21,28 @@ fn outcome(verdict: Verdict, reason: &str, exit_code: Option<i32>) -> Outcome {
 }
 
 #[test]
+fn a_summary_that_counts_more_results_than_were_read_is_broken() {
+    assert_eq!(
+        cargo_verdict(include_str!("testdata/accept-unread.out"), Some(0), &[]),
+        outcome(
+            Verdict::Broken,
+            "results that could not be read: accept-b23a967983435fa5 tests/accept/main.rs: the summary counts 43 passed and 0 failed, the test lines 42 passed and 0 failed",
+            Some(0)
+        )
+    );
+}
+
+#[test]
 fn a_run_that_ran_tests_and_passed_is_proven() {
     assert_eq!(cargo_verdict(PASSED, Some(0), &[]), outcome(Verdict::Proven, "", Some(0)));
+}
+
+#[test]
+fn a_run_that_waited_for_the_cargo_lock_and_passed_is_proven() {
+    for label in ["package cache", "build directory"] {
+        let output = format!("    Blocking waiting for file lock on {label}\n{PASSED}");
+        assert_eq!(cargo_verdict(&output, Some(0), &[]), outcome(Verdict::Proven, "", Some(0)), "{label}");
+    }
 }
 
 #[test]
@@ -125,9 +145,10 @@ fn the_checks_own_broken_when_phrase_is_broken() {
 
 #[test]
 fn a_broken_phrase_outranks_a_build_failure() {
-    let output = format!("    Blocking waiting for file lock on build directory\n{BUILD_FAILED}");
+    let reason = "error: failed to write /tmp/target/debug/deps/libadder.rlib: No space left on device (os error 28)";
+    let output = format!("{reason}\n{BUILD_FAILED}");
     assert_eq!(
         cargo_verdict(&output, Some(101), &[]),
-        outcome(Verdict::Broken, "Blocking waiting for file lock on build directory", Some(101))
+        outcome(Verdict::Broken, reason, Some(101))
     );
 }

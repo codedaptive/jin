@@ -17,7 +17,7 @@ type Row<'a> = (&'a str, &'a str, &'a [&'a str], Option<&'a [&'a str]>);
 
 #[test]
 fn narrows_the_run_to_the_named_tests() {
-    let rows: [Row; 14] = [
+    let rows: [Row; 21] = [
         ("no name", "npx vitest run", &[], None),
         ("no vitest name", "npx vitest run", &["adds"], None),
         ("-t already set", "npx vitest run -t sum", &["src/a.test.ts > a > b"], None),
@@ -67,6 +67,25 @@ fn narrows_the_run_to_the_named_tests() {
             &[r"src/re.test.ts > re > a\b^c$d.e*f+g?h(i)j[k]l{m}n|o"],
             Some(&["vitest", "run", "src/re.test.ts", "-t", r"(?:^| )(?:re a\\b\^c\$d\.e\*f\+g\?h\(i\)j\[k\]l\{m\}n\|o)$"]),
         ),
+        (
+            "yarn vitest run", "yarn vitest run", &["src/a.test.ts > sum > adds"],
+            Some(&["yarn", "vitest", "run", "src/a.test.ts", "-t", "(?:^| )(?:sum adds)$"]),
+        ),
+        (
+            "yarn run vitest", "yarn run vitest", &["src/a.test.ts > sum > adds"],
+            Some(&["yarn", "run", "vitest", "src/a.test.ts", "-t", "(?:^| )(?:sum adds)$"]),
+        ),
+        (
+            "bunx", "bunx vitest run", &["src/a.test.ts > sum > adds"],
+            Some(&["bunx", "vitest", "run", "src/a.test.ts", "-t", "(?:^| )(?:sum adds)$"]),
+        ),
+        (
+            "bun x", "bun x vitest run", &["src/a.test.ts > sum > adds"],
+            Some(&["bun", "x", "vitest", "run", "src/a.test.ts", "-t", "(?:^| )(?:sum adds)$"]),
+        ),
+        ("yarn exec", "yarn exec vitest", &["src/a.test.ts > sum > adds"], None),
+        ("bun bare", "bun vitest", &["src/a.test.ts > sum > adds"], None),
+        ("bun run", "bun run vitest", &["src/a.test.ts > sum > adds"], None),
         ("env starts make, not vitest", "env make vitest run", &["src/a.test.ts > sum > adds"], None),
     ];
     for (case, run, names, expected) in rows {

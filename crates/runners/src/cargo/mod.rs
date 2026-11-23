@@ -1,6 +1,11 @@
 //! The cargo runner (spec s10): its place in the seam (`RUNNER`) and its reading of a `cargo test` or
 //! `cargo nextest` run's recorded output, and of `cargo --version` and `rustc --version` output.
 //!
+//! Each test's result is read from its per-test line. Running one test at a time, libtest prints `test <name> ... `
+//! before the test and its status after, so a test's child process can write onto that line and the status comes
+//! alone on a later line; that status is paired with the name. The counts in libtest's `test result:` summary are
+//! compared with the results read, and a gap makes the run broken.
+//!
 //! An ignored test is a skipped entry wherever the output names it: libtest's `test <name> ... ignored` line, and
 //! nextest's `SKIP` line. `cargo test -q` prints an ignored test as one `i` with no name, and nextest at its default
 //! status level prints no `SKIP` line, only a count (`1 skipped`), so neither run names a skipped test.
@@ -14,12 +19,15 @@ mod cargo_version_probe;
 mod cargo_versions;
 mod failed_command;
 mod failure_details;
+mod libtest_line;
+mod libtest_summary;
 mod parse_rustc_version;
 mod parse_version;
 mod pinning_files;
 mod ran_no_tests;
 mod read_tests;
 mod runner;
+mod unread_results;
 
 #[cfg(test)]
 mod binary_header_tests;
@@ -34,6 +42,10 @@ mod failed_command_tests;
 #[cfg(test)]
 mod failure_details_tests;
 #[cfg(test)]
+mod libtest_line_tests;
+#[cfg(test)]
+mod libtest_summary_tests;
+#[cfg(test)]
 mod parse_rustc_version_tests;
 #[cfg(test)]
 mod parse_version_tests;
@@ -43,6 +55,8 @@ mod pinning_files_tests;
 mod ran_no_tests_tests;
 #[cfg(test)]
 mod read_tests_tests;
+#[cfg(test)]
+mod unread_results_tests;
 
 pub use broken_phrases::BROKEN_PHRASES;
 pub use build_errors::build_errors;

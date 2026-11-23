@@ -1,0 +1,74 @@
+     Running tests/accept/main.rs (target/debug/deps/accept-b23a967983435fa5)
+
+running 43 tests
+test cases::item01::item_01_a_run_leaves_a_receipt_and_its_log ... item 01 PASS checks completed
+ok
+test cases::item02::item_02_a_second_run_is_answered_from_the_receipt ... item 02 PASS checks completed
+ok
+test cases::item03::item_03_what_makes_a_check_run_again ... item 03 PASS checks completed
+ok
+test cases::item04::item_04_a_fresh_clone_gives_the_same_answers ... item 04 PASS checks completed
+ok
+test cases::item05::item_05_the_store_is_built_again_from_the_directory ... item 05 PASS checks completed
+ok
+test cases::item06::item_06_a_rebase_keeps_the_proof ... item 06 PASS checks completed
+ok
+test cases::item07::item_07_a_failing_check_lists_each_failure ... item 07 PASS checks completedok
+test cases::item08::item_08_no_tests_broken_and_not_available ... item 08 PASS checks completed
+ok
+test cases::item09::item_09_an_idle_run_is_stopped_as_hung ... accept item 09: waiting for the idle check
+idle check started
+waiting for completion
+idle check finished
+ok
+test cases::item10::item_10_a_killed_run_leaves_nothing_and_two_callers_share_one_run ... item 10 PASS checks completed
+ok
+test cases::item11::item_11_failed_runs_only_the_failing_tests ... item 11 PASS checks completed
+ok
+test cases::item12::item_12_a_test_gone_since_the_last_run_is_named_in_a_clone ... item 12 PASS checks completed
+ok
+test cases::item13::item_13_reproduce_reports_a_number_past_the_tolerance ... item 13 PASS checks completed
+ok
+test cases::item14::item_14_the_saving_equals_a_hand_count ... item 14 PASS checks completed
+ok
+test cases::item15::item_15_install_and_uninstall_place_and_remove_exactly_their_files ... item 15 PASS checks completed
+ok
+test cases::item16::item_16_status_names_the_change_and_checks_finds_bad_files ... item 16 PASS checks completed
+ok
+test cases::item17::item_17_each_runner_passes_and_fails ... item 17 PASS checks completed
+ok
+test cases::item18::item_18_edits_during_a_run_mode_bits_submodules_and_sealed_runs ... item 18 PASS checks completed
+ok
+test cases::item19::item_19_merged_receipts_that_disagree_are_disputed_until_a_fresh_run ... item 19 PASS checks completed
+ok
+test cases::item20::item_20_a_stale_results_file_is_broken ... item 20 PASS checks completed
+ok
+test cases::item21::item_21_platforms_here_and_the_toolchain_pin ... item 21 PASS checks completed
+ok
+test cases::item22::item_22_a_shared_receipt_is_scrubbed ... item 22 PASS checks completed
+ok
+test cases::item23::item_23_a_signed_check_counts_only_a_trusted_signature ... item 23 PASS checks completed
+ok
+test cases::item24::item_24_a_fresh_check_is_unproven_without_max_age ... item 24 PASS checks completed
+ok
+test support::cmd_env_tests::a_child_sees_the_worlds_homes_offline_cargo_and_no_caller_variable ... ok
+test support::git_tests::a_failing_git_panics - should panic ... ok
+test support::git_tests::git_runs_in_the_folder_and_returns_stdout ... ok
+test support::install_cargo_shim_tests::the_shim_logs_test_calls_only_and_runs_the_real_cargo ... ok
+test support::new_repo_tests::a_given_manifest_is_kept ... ok
+test support::new_repo_tests::the_repo_has_one_commit_a_lockfile_and_an_empty_receipts_folder ... ok
+test support::run_case_tests::a_body_that_checks_nothing_fails ... ok
+test support::run_case_tests::a_failing_check_gives_a_fail_line ... ok
+test support::run_case_tests::a_panicking_body_is_a_harness_failure ... ok
+test support::run_case_tests::a_passing_body_gives_a_pass_line ... ok
+test support::spawn_tn_tests::spawning_tn_gives_a_child_that_exits ... ok
+test support::tn_tests::tn_in_a_bare_folder_returns_with_a_code ... ok
+test support::wait_for_mark_tests::false_after_the_limit_when_too_few ... ok
+test support::wait_for_mark_tests::true_when_the_lines_are_there ... ok
+test support::wait_ran_tests::a_child_past_the_limit_is_killed_with_no_code ... ok
+test support::wait_ran_tests::a_finished_child_gives_its_code_and_output ... ok
+test support::world_tests::a_setup_that_fails_after_the_root_is_made_removes_the_root ... ok
+test support::world_tests::new_makes_the_folders_and_the_shim_and_drop_removes_them ... ok
+test support::world_tests::two_worlds_get_two_folders ... ok
+
+test result: ok. 43 passed; 0 failed; 0 ignored; 0 measured; 64 filtered out; finished in 995.37s

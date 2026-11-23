@@ -32,6 +32,59 @@ test result: FAILED. 1 passed; 1 failed; 2 ignored; 0 measured; 0 filtered out; 
 error: test failed, to rerun pass `--lib`\n";
 
 #[test]
+fn reads_a_result_printed_after_a_childs_output_on_its_own_line() {
+    let names = [
+        "cases::item01::item_01_a_run_leaves_a_receipt_and_its_log",
+        "cases::item02::item_02_a_second_run_is_answered_from_the_receipt",
+        "cases::item03::item_03_what_makes_a_check_run_again",
+        "cases::item04::item_04_a_fresh_clone_gives_the_same_answers",
+        "cases::item05::item_05_the_store_is_built_again_from_the_directory",
+        "cases::item06::item_06_a_rebase_keeps_the_proof",
+        "cases::item07::item_07_a_failing_check_lists_each_failure",
+        "cases::item08::item_08_no_tests_broken_and_not_available",
+        "cases::item09::item_09_an_idle_run_is_stopped_as_hung",
+        "cases::item10::item_10_a_killed_run_leaves_nothing_and_two_callers_share_one_run",
+        "cases::item11::item_11_failed_runs_only_the_failing_tests",
+        "cases::item12::item_12_a_test_gone_since_the_last_run_is_named_in_a_clone",
+        "cases::item13::item_13_reproduce_reports_a_number_past_the_tolerance",
+        "cases::item14::item_14_the_saving_equals_a_hand_count",
+        "cases::item15::item_15_install_and_uninstall_place_and_remove_exactly_their_files",
+        "cases::item16::item_16_status_names_the_change_and_checks_finds_bad_files",
+        "cases::item17::item_17_each_runner_passes_and_fails",
+        "cases::item18::item_18_edits_during_a_run_mode_bits_submodules_and_sealed_runs",
+        "cases::item19::item_19_merged_receipts_that_disagree_are_disputed_until_a_fresh_run",
+        "cases::item20::item_20_a_stale_results_file_is_broken",
+        "cases::item21::item_21_platforms_here_and_the_toolchain_pin",
+        "cases::item22::item_22_a_shared_receipt_is_scrubbed",
+        "cases::item23::item_23_a_signed_check_counts_only_a_trusted_signature",
+        "cases::item24::item_24_a_fresh_check_is_unproven_without_max_age",
+        "support::cmd_env_tests::a_child_sees_the_worlds_homes_offline_cargo_and_no_caller_variable",
+        "support::git_tests::a_failing_git_panics - should panic",
+        "support::git_tests::git_runs_in_the_folder_and_returns_stdout",
+        "support::install_cargo_shim_tests::the_shim_logs_test_calls_only_and_runs_the_real_cargo",
+        "support::new_repo_tests::a_given_manifest_is_kept",
+        "support::new_repo_tests::the_repo_has_one_commit_a_lockfile_and_an_empty_receipts_folder",
+        "support::run_case_tests::a_body_that_checks_nothing_fails",
+        "support::run_case_tests::a_failing_check_gives_a_fail_line",
+        "support::run_case_tests::a_panicking_body_is_a_harness_failure",
+        "support::run_case_tests::a_passing_body_gives_a_pass_line",
+        "support::spawn_tn_tests::spawning_tn_gives_a_child_that_exits",
+        "support::tn_tests::tn_in_a_bare_folder_returns_with_a_code",
+        "support::wait_for_mark_tests::false_after_the_limit_when_too_few",
+        "support::wait_for_mark_tests::true_when_the_lines_are_there",
+        "support::wait_ran_tests::a_child_past_the_limit_is_killed_with_no_code",
+        "support::wait_ran_tests::a_finished_child_gives_its_code_and_output",
+        "support::world_tests::a_setup_that_fails_after_the_root_is_made_removes_the_root",
+        "support::world_tests::new_makes_the_folders_and_the_shim_and_drop_removes_them",
+        "support::world_tests::two_worlds_get_two_folders",
+    ];
+    assert_eq!(
+        read_tests(include_str!("testdata/accept-interleaved.out")),
+        names.iter().map(|name| entry(name, TestOutcome::Passed)).collect::<Vec<_>>()
+    );
+}
+
+#[test]
 fn reads_each_libtest_line_with_the_failures_place_and_message() {
     assert_eq!(
         read_tests(LIBTEST_RUN),

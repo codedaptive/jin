@@ -24,6 +24,8 @@ fn versions_come_from_the_cargo_and_rustc_lines_of_a_cargo_check() {
     let both: &[&str] = &["cargo", "rustc"];
     let mut command_with_tool = check(Kind::Command, None, &["make", "lint"]);
     command_with_tool.tools = vec!["docker".into()];
+    let mut command_with_go = check(Kind::Command, None, &["make", "lint"]);
+    command_with_go.tools = vec!["go".into()];
     let mut cargo_with_tool = cargo();
     cargo_with_tool.tools = vec!["jq".into()];
     let mut measure_with_tool = check(Kind::Measure, None, &["probe"]);
@@ -75,6 +77,13 @@ fn versions_come_from_the_cargo_and_rustc_lines_of_a_cargo_check() {
             outputs: &[("docker", Some("Docker version 24.0.6, build ed223bc\n"))],
             expected: &[("docker", "24.0.6")],
             asked: &["docker"],
+        },
+        Row {
+            name: "declared go on a command check read from go version output",
+            check: command_with_go,
+            outputs: &[("go", Some("go version go1.23.4 darwin/arm64\n"))],
+            expected: &[("go", "1.23.4")],
+            asked: &["go"],
         },
         Row {
             name: "cargo check with a declared tool",

@@ -12,10 +12,11 @@ use super::run_command::run_command;
 use super::versions_for::versions_for;
 
 /// Tool name to version for `check`'s run (spec s7, the receipt's `tools`), as the check's runner says (s10 duty
-/// 2); a runner with no `version_probe` asks `<tool> --version`. A cargo check records `cargo` and `rustc`, a swift
+/// 2); a tool with a `tool_form` row (go) is asked its row's way whatever the runner, and a runner with no
+/// `version_probe` asks any other tool `<tool> --version`. A cargo check records `cargo` and `rustc`, a swift
 /// check `swift`, and every check its declared `tools`, each asked its version from the folder and with the check's
 /// `env` the check runs with (the check file's folder under `root`, as given), so a rust-toolchain file there is
-/// honoured. A sealed run's versions come from `run_check_and_versions`, which asks them inside the copy. For a
+/// honoured. A sealed run's versions come from `run_check_and_versions` and `run_measure_and_versions`, which ask them inside the copy. For a
 /// cargo check a leading `+<toolchain>` selector of the check's command is kept for both tools, so they answer for
 /// the toolchain the check uses; an explicit `RUSTC` path (the check's, else the inherited one) is asked without it.
 /// A runner's tool that cannot be run or read is left out; a declared one is recorded as `(unreadable)`.

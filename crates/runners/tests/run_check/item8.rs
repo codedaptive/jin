@@ -14,7 +14,7 @@ fn only_ignored_cargo_tests_are_no_tests() {
     fs::write(dir.path("src/lib.rs"), "#[test]\n#[ignore]\nfn ignored_one() {}\n#[test]\n#[ignore]\nfn ignored_two() {}\n").unwrap();
     let mut check = check(Kind::Test, Some("cargo"), &["cargo", "test", "--offline"]);
     // The inner cargo gets its own build folder and cargo home outside the cover, and no compiler wrapper, so it
-    // shares no lock with another cargo on the machine: one waiting on a lock prints a broken phrase.
+    // shares no lock with another cargo on the machine and never waits on one.
     check.env.insert("CARGO_TARGET_DIR".into(), dir.outside("target").to_str().unwrap().into());
     check.env.insert("CARGO_HOME".into(), dir.outside("cargo-home").to_str().unwrap().into());
     check.env.insert("RUSTC_WRAPPER".into(), String::new());

@@ -1,0 +1,38 @@
+//! `versions_with`: a check's tool versions, each asked through the caller's `ask`.
+//!
+//! Pure given its two closures, so its sibling tests prove it.
+
+use std::collections::BTreeMap;
+use std::ffi::{OsStr, OsString};
+
+use checks::Check;
+use procio::Cmd;
+
+use super::reader_for::reader_for;
+use super::tool_form::tool_form;
+use super::versions_from::versions_from;
+
+/// What asks a program its version: given the run's command, the program and its arguments, what it printed.
+type Ask<'a> = dyn Fn(&Cmd, &OsStr, &[OsString]) -> Option<String> + 'a;
+
+/// Tool name to version for `check`'s run (spec s7), each tool asked by `ask` given `base`, the program and its
+/// arguments: a tool with a `tool_form` row gets them from that row's probe, whichever runner the check uses; any
+/// other tool from the check's runner's `version_probe`, reading Tensile's environment through `inherited`, or, with
+/// no runner or no `version_probe`, they are `<tool> --version`. `ask` gives what the program printed, or None when
+/// it could not be run or read. A runner's tool that cannot be run or read is left out; a declared one is recorded
+/// as `(unreadable)`.
+pub(crate) fn versions_with(
+    check: &Check,
+    base: &Cmd,
+    inherited: &dyn Fn(&str) -> Option<OsString>,
+    ask: &Ask<'_>,
+) -> BTreeMap<String, String> {
+    let probe = reader_for(check).ok().and_then(|reader| reader.runner()?.version_probe);
+    versions_from(check, &|tool| {
+        let (program, args) = match tool_form(tool).map(|(form_probe, _)| form_probe).or(probe) {
+            Some(probe) => probe(tool, base, inherited),
+            None => (tool.into(), vec!["--version".into()]),
+        };
+        ask(base, &program, &args)
+    })
+}

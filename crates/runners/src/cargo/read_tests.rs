@@ -2,16 +2,21 @@ use std::collections::HashMap;
 
 use super::binary_header::binary_header;
 use super::failure_details::failure_details;
+use super::libtest_line::libtest_line;
+use super::libtest_summary::libtest_summary;
 use crate::text::strip_colour;
 use crate::{TestEntry, TestOutcome};
 
 /// One entry per test from `cargo test` or `cargo nextest` output, colour stripped first, in the order each test
 /// is first seen. A test is its binary and its name, so two binaries' tests of one name are two entries; a later
 /// line for the same test replaces its outcome, so a nextest retry that passes leaves the test passed. libtest's
-/// `test <name> ... ok | FAILED | ignored[, reason]` lines are read (bench lines and the `test result:` summary
-/// are not entries), each in the binary of the section it is in (`binary_header`). So are nextest's status lines
-/// `PASS [   0.004s] <binary-id> <name>`, whose binary is the id and whose name is the last word, the test's path
-/// as libtest prints it. A failed entry carries the place and message of the first panic the output gives for
+/// per-test results are read with `libtest_line` (bench lines and the `test result:` summary are not entries),
+/// each in the binary of the section it is in (`binary_header`): `test <name> ... ok | FAILED | ignored[, reason]`,
+/// and, when tests run one at a time, a result a test's child process pushed down by writing onto its
+/// `test <name> ... ` line, whose status comes alone on a later line and is paired with that name. A section
+/// header or a summary line ends a test waiting for its status. nextest's status lines
+/// `PASS [   0.004s] <binary-id> <name>` are read too, their binary the id and their name the last word, the test's
+/// path as libtest prints it. A failed entry carries the place and message of the first panic the output gives for
 /// its name in its binary.
 pub fn read_tests(output: &str) -> Vec<TestEntry> {
     let plain = strip_colour(output);
@@ -19,22 +24,29 @@ pub fn read_tests(output: &str) -> Vec<TestEntry> {
     let mut binaries: Vec<String> = Vec::new();
     let mut seen: HashMap<(String, String), usize> = HashMap::new();
     let mut section = String::new();
+    let mut pending: Option<String> = None;
     for line in plain.lines() {
         if let Some(header) = binary_header(line) {
             section = header;
+            pending = None;
             continue;
         }
-        let read = libtest_line(line)
-            .map(|(name, outcome)| (section.as_str(), name, outcome))
-            .or_else(|| nextest_line(line));
+        if libtest_summary(line).is_some() {
+            pending = None;
+            continue;
+        }
+        let read = match libtest_line(line, &mut pending) {
+            Some((name, outcome)) => Some((section.clone(), name, outcome)),
+            None => nextest_line(line).map(|(binary, name, outcome)| (binary.to_string(), name.to_string(), outcome)),
+        };
         let Some((binary, name, outcome)) = read else { continue };
-        let key = (binary.to_string(), name.to_string());
+        let key = (binary, name);
         match seen.get(&key) {
             Some(&index) => entries[index].outcome = outcome,
             None => {
-                seen.insert(key, entries.len());
-                binaries.push(binary.to_string());
-                entries.push(TestEntry::new(name, outcome));
+                entries.push(TestEntry::new(key.1.as_str(), outcome));
+                binaries.push(key.0.clone());
+                seen.insert(key, entries.len() - 1);
             }
         }
     }
@@ -53,18 +65,6 @@ fn add_failure_details(entries: &mut [TestEntry], binaries: &[String], plain: &s
             entry.message = Some(message.clone());
         }
     }
-}
-
-/// A libtest per-test line: `test tests::adds ... ok`.
-fn libtest_line(line: &str) -> Option<(&str, TestOutcome)> {
-    let (name, status) = line.trim().strip_prefix("test ")?.split_once(" ... ")?;
-    let outcome = match status.trim() {
-        "ok" => TestOutcome::Passed,
-        "FAILED" => TestOutcome::Failed,
-        status if status.starts_with("ignored") => TestOutcome::Skipped,
-        _ => return None,
-    };
-    Some((name.trim(), outcome))
 }
 
 /// A nextest status line, as (binary id, test path, outcome): the status word (after `TRY n` or as `FLAKY n/m`),

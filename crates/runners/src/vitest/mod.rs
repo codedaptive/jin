@@ -6,18 +6,20 @@
 //! source where none did; each test file says which.
 //!
 //! The runner adds `--reporter=verbose` to a run that starts vitest by name, itself or through a JavaScript launcher
-//! (`is_js_launcher`: `npx`, `pnpm exec`, `pnpx`, `npm exec`, `node` and `env`), and names no reporter
-//! (`report_command`), so a check written plainly is read from the verbose reporter's lines; a run that names its own
-//! reporter is read as that reporter prints. A run that starts vitest through a package script (`npm test`,
-//! `pnpm vitest`) or a launcher `is_js_launcher` does not list is left as written, so it is read from the default
-//! reporter, which names failed tests, and skipped ones only on indented lines under a failed file, which the reader
-//! does not read.
+//! (`is_js_launcher`: `npx`, `pnpm exec`, `pnpx`, `npm exec`, `yarn`, `bunx` / `bun x`, `node` and `env`), and names
+//! no reporter (`report_command`), so a check written plainly is read from the verbose reporter's lines; a run that
+//! names its own reporter is read as that reporter prints. A run that starts vitest through a package script
+//! (`npm test`, `pnpm vitest`) or a launcher `is_js_launcher` does not list is left as written, so it is read from the
+//! default reporter, which names failed tests, and skipped ones only on indented lines under a failed file, which the
+//! reader does not read.
 //!
-//! Known gap: a run started through `yarn`, `bun` or `bunx` has no reader in `launched_at`, so it is left as written: it
-//! runs whole, with no added reporting flag and no `--failed` narrowing, so its receipt carries only the test names
-//! the run itself prints: the failed tests the default reporter names, or what a reporter the check's own command
-//! names prints. A launcher's reader is added only once that tool is installed here to
-//! check it against.
+//! `yarn <name>` and `yarn run <name>` are read as starting the named word, since yarn 1 has no form that starts only
+//! the program and passes the words through: where the project has a package script of that name, the script runs
+//! first and is given the added words (seen live with yarn 1.22.22). `yarn exec` is left as written, because yarn's
+//! own option parser takes the tool's options after it. `bun run <name>` and a bare `bun <name>` are left as written,
+//! because a package script of that name runs first; `bunx` and `bun x` start only the program and are the certain
+//! form. A run through any other launcher with no reader in `launched_at` runs whole, with no added reporting flag and
+//! no `--failed` narrowing, so its receipt carries only the test names the run itself prints.
 //!
 //! The verbose reporter names each skipped (`↓`) and todo (`□`) test, so they are skipped entries. The default
 //! reporter gives skipped tests as a count in its `Tests` summary, and names them only on the indented lines under a

@@ -8,12 +8,19 @@ fn words(text: &str) -> Vec<String> {
 
 #[test]
 fn adds_the_verbose_reporter_to_a_vitest_run_unless_one_is_named() {
-    let rows: [(&str, &str, &str); 17] = [
+    let rows: [(&str, &str, &str); 24] = [
         ("a make target named vitest", "make vitest", "make vitest"),
         ("a just recipe named vitest", "just vitest", "just vitest"),
         ("vitest itself", "vitest run", "vitest run --reporter=verbose"),
         ("pnpm exec", "pnpm exec vitest", "pnpm exec vitest --reporter=verbose"),
-        ("yarn has no reader", "yarn vitest", "yarn vitest"),
+        ("yarn bare", "yarn vitest", "yarn vitest --reporter=verbose"),
+        ("yarn vitest run", "yarn vitest run", "yarn vitest run --reporter=verbose"),
+        ("yarn run vitest", "yarn run vitest", "yarn run vitest --reporter=verbose"),
+        ("bunx", "bunx vitest run", "bunx vitest run --reporter=verbose"),
+        ("bun x", "bun x vitest run", "bun x vitest run --reporter=verbose"),
+        ("yarn exec", "yarn exec vitest", "yarn exec vitest"),
+        ("bun bare", "bun vitest", "bun vitest"),
+        ("bun run", "bun run vitest", "bun run vitest"),
         ("node runs vitest's file", "node node_modules/.bin/vitest run", "node node_modules/.bin/vitest run --reporter=verbose"),
         ("make target", "make test", "make test"),
         ("npm script", "npm test", "npm test"),

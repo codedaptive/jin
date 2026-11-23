@@ -2,8 +2,6 @@
 pub const BROKEN_PHRASES: &[&str] = &[
     // The disk filled: the build or a test could not write.
     "No space left on device",
-    // Another build holds the build folder or the package cache, so this one waited rather than ran.
-    "Blocking waiting for file lock",
     // The dependencies would not resolve.
     "failed to select a version for",
     "no matching package named",

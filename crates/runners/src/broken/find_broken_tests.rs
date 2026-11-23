@@ -1,6 +1,6 @@
 use super::find_broken;
 
-const CARGO_LIKE: &[&str] = &["No space left on device", "Blocking waiting for file lock"];
+const CARGO_LIKE: &[&str] = &["No space left on device", "failed to download"];
 
 #[test]
 fn returns_the_line_with_a_builtin_phrase() {
@@ -23,11 +23,11 @@ fn returns_the_line_with_an_extra_phrase() {
 
 #[test]
 fn ignores_case_of_line_and_phrase() {
-    let output = "BLOCKING WAITING FOR FILE LOCK on build directory\n";
+    let output = "ERROR: FAILED TO DOWNLOAD from `https://static.crates.io/crates/serde/1.0.210/download`\n";
     let extra = vec!["DISK QUOTA".to_string()];
     assert_eq!(
         find_broken(output, CARGO_LIKE, &extra),
-        Some("BLOCKING WAITING FOR FILE LOCK on build directory".to_string())
+        Some("ERROR: FAILED TO DOWNLOAD from `https://static.crates.io/crates/serde/1.0.210/download`".to_string())
     );
     assert_eq!(
         find_broken("error: disk quota exceeded\n", &[], &extra),
@@ -37,10 +37,10 @@ fn ignores_case_of_line_and_phrase() {
 
 #[test]
 fn the_first_matching_line_in_output_order_wins() {
-    let output = "    Blocking waiting for file lock on package cache\nNo space left on device\n";
+    let output = "    error: failed to download from `https://static.crates.io/crates/serde/1.0.210/download`\nNo space left on device\n";
     assert_eq!(
         find_broken(output, CARGO_LIKE, &[]),
-        Some("Blocking waiting for file lock on package cache".to_string())
+        Some("error: failed to download from `https://static.crates.io/crates/serde/1.0.210/download`".to_string())
     );
 }
 

@@ -6,7 +6,8 @@
 // prints one error under the FAIL lines of every test that threw the same error. samples/verbose_v5.txt is real
 // recorded vitest 5.1.1 output (`CI=1 vitest run --globals --reporter=verbose`, no colour since its output was not a
 // terminal; its throwaway folder's path kept): one passing, one failing, one it.skip and one it.todo test in a
-// describe, the verbose lines followed by the `Failed Tests` section.
+// describe, the verbose lines followed by the `Failed Tests` section. samples/yarn_verbose_v5.txt is real yarn
+// 1.22.22 output around a replay of verbose_v5.txt.
 
 use super::read_tests;
 use crate::{TestEntry, TestOutcome};
@@ -32,10 +33,25 @@ fn one_entry_per_test_and_row() {
         let message = format!("AssertionError: ✗ /tmp/codegraph-line-drift-{dir}/project {NOT_GIT}");
         entry(&format!("{DRIFT}{row}"), Failed, Some("__tests__/cli-line-drift.test.ts:80:38"), Some(&message))
     };
-    let rows: [(&str, &str, Vec<TestEntry>); 5] = [
+    let rows: [(&str, &str, Vec<TestEntry>); 6] = [
         (
             "verbose reporter, recorded vitest 5",
             include_str!("samples/verbose_v5.txt"),
+            vec![
+                entry(&sum("adds 1 + 2 = 3"), Passed, None, None),
+                entry(
+                    &sum("subtracts"),
+                    Failed,
+                    Some("src/sum.test.ts:6:19"),
+                    Some("expected 1 to be 2 // Object.is equality"),
+                ),
+                entry(&sum("divides"), Skipped, None, None),
+                entry(&sum("multiplies"), Skipped, None, None),
+            ],
+        ),
+        (
+            "verbose reporter through yarn",
+            include_str!("samples/yarn_verbose_v5.txt"),
             vec![
                 entry(&sum("adds 1 + 2 = 3"), Passed, None, None),
                 entry(
