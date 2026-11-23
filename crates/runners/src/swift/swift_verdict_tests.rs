@@ -10,6 +10,8 @@ type Row<'a> = (&'a str, &'a str, Option<i32>, &'a [&'a str], Verdict, &'a str);
 
 const WAITING: &str = "Another instance of SwiftPM is already running using '/src/.build', waiting until that \
 process has finished execution...";
+const REASON: &str = "the output has none of the lines the swift runner reads: XCTest's 'Executed N tests', \
+Swift Testing's 'Test run with N tests' or 'No matching test cases were run'";
 
 #[test]
 fn gives_each_run_its_verdict() {
@@ -30,6 +32,7 @@ error: use of 'add' refers to instance method rather than global function 'add' 
         ("only skipped", SKIPS, Some(0), &[], NoTests, ""),
         ("no tests", EMPTY, Some(0), &[], NoTests, ""),
         ("no filter match", FILTER_NO_MATCH, Some(0), &[], NoTests, ""),
+        ("no line the reader knows", NO_TEST_LINES, Some(0), &[], Broken, REASON),
         ("parallel, a failure", PARALLEL, Some(1), &[], Failed, ""),
         ("parallel, all passed", PARALLEL_PASS, Some(0), &[], Proven, ""),
         ("swiftpm waited on another", &waiting, Some(0), &[], Broken, WAITING),

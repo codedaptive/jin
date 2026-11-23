@@ -1,5 +1,7 @@
 //! The swift runner (spec s10): its place in the seam (`RUNNER`) and its reading of a `swift test` run's recorded
-//! output, XCTest's and Swift Testing's, and of `swift --version` output.
+//! output, XCTest's and Swift Testing's, and of `swift --version` output. It reads `swift test` output from either
+//! SwiftPM build system (native or Swift Build); a run that exits 0 with none of the lines it knows is `broken`
+//! (`swift_verdict.rs`).
 //!
 //! Under `swift test --parallel`, XCTest prints `[i/n] Testing` progress lines for skipped tests too, so the reader
 //! does not count them as passes (`xctest_entries.rs`); a parallel run whose only tests are passing XCTests

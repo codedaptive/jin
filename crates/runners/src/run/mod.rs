@@ -117,4 +117,6 @@ pub use skipped_names::skipped_names;
 pub(crate) use tool_at::tool_at;
 pub use tool_versions::tool_versions;
 pub(crate) use version_probe::version_probe;
+#[cfg(unix)]
+pub(crate) use versions_for::versions_for;
 pub use watch::Watch;

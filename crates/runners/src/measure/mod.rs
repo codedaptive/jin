@@ -9,6 +9,8 @@ mod measure_run;
 #[cfg(unix)]
 mod run_measure;
 #[cfg(unix)]
+mod run_measure_and_versions;
+#[cfg(unix)]
 mod run_measure_with;
 
 #[cfg(all(test, unix))]
@@ -17,5 +19,7 @@ mod measure_outcome_tests;
 pub use measure_run::MeasureRun;
 #[cfg(unix)]
 pub use run_measure::run_measure;
+#[cfg(unix)]
+pub use run_measure_and_versions::run_measure_and_versions;
 #[cfg(unix)]
 pub(crate) use run_measure_with::run_measure_with;
