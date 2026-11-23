@@ -1,4 +1,4 @@
-# procio's checks. cargo, not make (S-101); each mirrors scripts/test_one.sh's group for this crate.
+# procio's checks. cargo itself, so tn's cargo runner reads the run (spec s10); each mirrors scripts/test_one.sh's group.
 [[check]]
 id     = "procio-unit"
 run    = "cargo test --manifest-path Cargo.toml --lib -- --skip integration::"
@@ -9,4 +9,4 @@ level  = "unit"
 id     = "procio-zone"
 run    = "cargo test --manifest-path Cargo.toml --test run_clean_env --test run_clean_home --test run_logged"
 covers = "package"
-level  = "zone"
+level  = "zone"            # its tests start only POSIX base utilities, which are assumed
