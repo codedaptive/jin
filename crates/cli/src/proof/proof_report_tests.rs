@@ -178,6 +178,11 @@ fn proof_report_answers_from_the_receipt_that_counts() {
         platform: Some("macos-aarch64".into()),
         covers: vec!["src".into()],
         signature: Some("signed".into()),
+        reason: Some(
+            "t_alpha passed and failed on this code  receipts 0123456789abcdef (proven, linux-x86_64), \
+             fedcba9876543210 (failed, linux-x86_64) disagree on this code"
+                .into(),
+        ),
         ..disputed_over(names)
     };
     let (beside_proof, beside_signed) = failed_beside(Some(SignatureStatus::Valid));

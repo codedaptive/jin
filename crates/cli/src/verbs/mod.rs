@@ -8,6 +8,7 @@ mod init_changed;
 mod init_json;
 mod init_next;
 mod init_plain;
+mod nothing_answers;
 mod seam_answer;
 mod shape_word;
 mod show_json;
@@ -28,6 +29,7 @@ pub use answer::Answer;
 pub use answer_from_report::answer_from_report;
 pub use dispatch::dispatch;
 pub use help_text::help_text;
+pub(crate) use nothing_answers::nothing_answers;
 pub use seam_answer::seam_answer;
 pub use show_json::show_json;
 pub use show_plain::show_plain;
@@ -59,6 +61,8 @@ mod init_json_tests;
 mod init_next_tests;
 #[cfg(test)]
 mod init_plain_tests;
+#[cfg(test)]
+mod nothing_answers_tests;
 #[cfg(test)]
 mod seam_answer_tests;
 #[cfg(test)]

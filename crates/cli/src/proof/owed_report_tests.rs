@@ -60,6 +60,7 @@ fn owed_report_names_each_owed_platform() {
             CheckReport {
                 verdict: Verdict::Unproven,
                 reason: Some("no proof from linux-x86_64: each platform the check names needs its own receipt".into()),
+                owed: vec!["linux-x86_64".to_string()],
                 ..base()
             },
         ),
@@ -75,6 +76,7 @@ fn owed_report_names_each_owed_platform() {
                     "no proof from linux-x86_64, windows-x86_64: each platform the check names needs its own receipt"
                         .into(),
                 ),
+                owed: vec!["linux-x86_64".to_string(), "windows-x86_64".to_string()],
                 ..base()
             },
         ),

@@ -27,7 +27,7 @@ fn run_one_answers_from_the_directory_and_runs_otherwise() {
         ("--fresh runs where a receipt answers", fresh.clone(), false, false, true),
         ("a local run keeps its receipt in the store", fresh, true, false, false),
         ("the store answers a local run", RunArgs::default(), true, true, false),
-        ("a store-only receipt never answers a declared check", RunArgs::default(), false, false, true),
+        ("a local run's receipt is never written back: the declared check runs", RunArgs::default(), false, false, true),
     ];
     for (name, args, local, answered, shared) in steps {
         let (report, count) = run_one(&check, &[], &repo.0, &mut store, &args, local);

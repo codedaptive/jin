@@ -42,6 +42,8 @@ pub struct CheckReport {
     pub covers: Vec<String>,
     /// Run with no check file: the receipt is kept in the store only.
     pub local: bool,
+    /// The receipt that would answer is in this folder's store only, not in validation/tensile/ (status).
+    pub in_store_only: bool,
     /// How long before the question the shown receipt started, in whole seconds, when the answer depends on its age:
     /// under `--max-age`, or when a fresh check's receipt does not count.
     pub age_seconds: Option<u64>,
@@ -52,6 +54,9 @@ pub struct CheckReport {
     pub signature: Option<String>,
     /// The tests that both passed and failed on this code, by name (spec s9), on a disputed check.
     pub disputed: Vec<String>,
+    /// The named platforms with no proof of their own, in the order named, on an unproven answer (spec s12); empty
+    /// otherwise.
+    pub owed: Vec<String>,
     /// The ids of the receipts the shown receipt replaced when it settled a dispute (spec s9): the answer says
     /// `once disputed`.
     pub replaces: Vec<String>,

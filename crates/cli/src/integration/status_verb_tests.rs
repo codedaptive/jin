@@ -4,6 +4,35 @@ use super::publish_receipt::publish_receipt;
 use super::scratch_repo::{Scratch, CHECK};
 use receipts::Verdict;
 
+macro_rules! store_only_status_case {
+    ($name:ident, $args:expr, $json:expr) => {
+        #[test]
+        fn $name() {
+            let repo = Scratch::fixture();
+            let id = publish_receipt(&repo.0, CHECK, Verdict::Proven, &[]);
+            fs::remove_file(repo.0.join(format!("validation/tensile/demo/{id}.json"))).unwrap();
+            let directory = repo.0.join("validation/tensile");
+            let receipts = repo.0.join(".tensile/receipts");
+            let before = (super::run_verb_support_tests::snapshot(&directory), super::run_verb_support_tests::snapshot(&receipts));
+            let (code, out, err) = repo.run($args);
+            assert_eq!(code, 6, "{out} {err}");
+            assert_eq!((super::run_verb_support_tests::snapshot(&directory), super::run_verb_support_tests::snapshot(&receipts)), before);
+            assert!(!directory.join(format!("demo/{id}.json")).exists());
+            let reason = format!("receipt {id} is in this folder's store only: tn run writes it into validation/tensile/");
+            if $json {
+                let value: serde_json::Value = serde_json::from_str(&out).unwrap();
+                assert_eq!(value["checks"][0]["reason"], reason);
+                assert!(out.contains("\"local\":false,\"in_store_only\":true"), "{out}");
+            } else {
+                assert!(out.lines().any(|line| line == format!("demo  command  unproven  {reason}")), "{out}");
+            }
+        }
+    };
+}
+
+store_only_status_case!(status_store_only_plain, &["status"], false);
+store_only_status_case!(status_store_only_json, &["status", "--json"], true);
+
 #[test]
 fn status_names_changed_pytest_python_pin() {
     let repo = Scratch::repo();

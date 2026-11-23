@@ -112,9 +112,12 @@ fn standing_report_answers_where_the_standing_decides() {
             "answers from the store only",
             standing(stood(R::Proven, false), stood(R::Proven, false), true, 45_000),
             asked(false, None),
-            Some(named(
-                "receipt 1111111111111111 is in this folder's store only: tn run writes it into validation/tensile/",
-            )),
+            Some(CheckReport {
+                in_store_only: true,
+                ..named(
+                    "receipt 1111111111111111 is in this folder's store only: tn run writes it into validation/tensile/",
+                )
+            }),
         ),
         (
             "fresh, no --max-age",
@@ -140,17 +143,23 @@ fn standing_report_answers_where_the_standing_decides() {
             "a named platform without proof, no receipt stands",
             missing(None),
             asked(false, None),
-            Some(unproven(
-                "no proof from linux-x86_64, windows-x86_64: each platform the check names needs its own receipt",
-            )),
+            Some(CheckReport {
+                owed: vec!["linux-x86_64".into(), "windows-x86_64".into()],
+                ..unproven(
+                    "no proof from linux-x86_64, windows-x86_64: each platform the check names needs its own receipt",
+                )
+            }),
         ),
         (
             "a named platform without proof, a broken receipt stands",
             missing(stood(R::Broken, true)),
             asked(false, None),
-            Some(named(
-                "no proof from linux-x86_64, windows-x86_64: each platform the check names needs its own receipt",
-            )),
+            Some(CheckReport {
+                owed: vec!["linux-x86_64".into(), "windows-x86_64".into()],
+                ..named(
+                    "no proof from linux-x86_64, windows-x86_64: each platform the check names needs its own receipt",
+                )
+            }),
         ),
         (
             "nothing made here",

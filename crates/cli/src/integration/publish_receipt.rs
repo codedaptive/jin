@@ -22,7 +22,7 @@ fn collect(repo: &Path, dir: &Path, entries: &mut Vec<CoverEntry>) {
     }
 }
 
-pub(super) fn publish_receipt(repo: &Path, check_text: &str, verdict: receipts::Verdict, missing: &[&str]) -> String {
+pub(crate) fn publish_receipt(repo: &Path, check_text: &str, verdict: receipts::Verdict, missing: &[&str]) -> String {
     let files = [checks::CheckFile { path: "tensile.toml".into(), text: check_text.into() }];
     let check = checks::read_checks(&files, &|_| true).checks.remove(0);
     let definition_hash = receipts::check_definition_hash_with(&check, &files);
@@ -45,6 +45,6 @@ pub(super) fn publish_receipt(repo: &Path, check_text: &str, verdict: receipts::
         log: LogPart { chars: 3, hash: "00".into() },
     };
     let sealed = receipts::seal_receipt(receipt);
-    receipts::open_store(repo).unwrap().publish(&sealed, &names, RunScope::Whole, b"log", &Default::default()).unwrap();
+    receipts::open_store(repo).unwrap().publish(&sealed, &names, RunScope::Whole, b"log", &serde_json::json!([{ "name": "t_alpha" }])).unwrap();
     sealed.receipt.id
 }

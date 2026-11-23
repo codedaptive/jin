@@ -101,6 +101,45 @@ fn unproven_asks_for_a_run() {
 }
 
 #[test]
+fn an_owed_check_is_run_on_each_owed_platform() {
+    let owed = |id: &str, platforms: &[&str]| CheckReport {
+        owed: platforms.iter().map(|p| p.to_string()).collect(),
+        ..check(id, Verdict::Unproven)
+    };
+    let rows = [
+        (
+            "one owed check, one platform",
+            vec![owed("demo", &["P2"])],
+            "each platform the check names needs its own receipt: on P2, run: tn run demo",
+        ),
+        (
+            "one owed check, two platforms",
+            vec![owed("demo", &["P2", "P3"])],
+            "each platform the check names needs its own receipt: on P2 and P3, run: tn run demo",
+        ),
+        (
+            "two owed checks, three platforms on the second",
+            vec![owed("demo", &["P2"]), check("p", Verdict::Receipt(R::Proven)), owed("unit", &["P1", "P2", "P3"])],
+            "each platform the check names needs its own receipt: on P2, run: tn run demo; on P1, P2 and P3, run: tn run \
+             unit",
+        ),
+        (
+            "owed beside plain unproven checks",
+            vec![check("a", Verdict::Unproven), owed("demo", &["P2", "P3"]), check("b", Verdict::Unproven)],
+            "tn run a b; each platform the check names needs its own receipt: on P2 and P3, run: tn run demo",
+        ),
+    ];
+    let mut failures = Vec::new();
+    for (name, checks, expected) in rows {
+        let got = next_step(&report(checks), ExitStatus::Unproven);
+        if got != expected {
+            failures.push(format!("{name}: got {got:?}, expected {expected:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
 fn a_problem_gives_its_fix() {
     let r = Report {
         problems: vec![

@@ -1,0 +1,81 @@
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use super::run_plan_for::run_plan_for;
+use crate::args::RunArgs;
+use crate::record::adhoc_check;
+use checks::Check;
+use receipts::{
+    CheckPart, CodePart, Dispute, FailingTest, LogPart, Outcome, Receipt, RunScope, TestsPart, TimePart,
+};
+use runners::CoveredCode;
+
+fn receipt(id: &str, failing: &[&str]) -> Receipt {
+    let failure = |name: &&str| FailingTest { name: name.to_string(), place: String::new(), message: String::new() };
+    Receipt {
+        id: id.into(),
+        check: CheckPart {
+            id: "demo".into(),
+            kind: "test".into(),
+            level: None,
+            definition: Default::default(),
+            definition_hash: "d1".into(),
+        },
+        code: CodePart {
+            before: "c0de".into(),
+            after: "c0de".into(),
+            cover: "whole".into(),
+            paths: Vec::new(),
+            files: BTreeMap::new(),
+            commit: None,
+            clean: None,
+            sealed: false,
+        },
+        platform: "macos-aarch64".into(),
+        tools: BTreeMap::new(),
+        machine: "m1".into(),
+        outcome: Outcome { verdict: receipts::Verdict::Proven, reason: String::new(), exit_code: None },
+        tests: TestsPart {
+            passed: 0,
+            failed: 0,
+            skipped: 0,
+            failures: failing.iter().map(failure).collect(),
+            list: format!("list-{id}"),
+            earlier_list: None,
+            missing: Vec::new(),
+        },
+        selection: "all".into(),
+        time: TimePart { started_ms: 100, wall_seconds: 1.0, cpu_seconds: 1.0, build_seconds: None, load: None },
+        log: LogPart { chars: 0, hash: "00".into() },
+    }
+}
+
+// A row: its name, the options, whether it is local, the latest receipt and the dispute, then the plan's names,
+// scope, last list and replaced ids.
+type Row<'a> = (&'a str, &'a RunArgs, bool, Option<&'a Receipt>, Option<Dispute>, Plan<'a>);
+type Plan<'a> = (&'a [&'a str], RunScope, Option<&'a str>, &'a [&'a str]);
+
+#[test]
+fn run_plan_for_runs_the_failing_tests_or_the_whole_check() {
+    let check = Check { id: "demo".into(), ..adhoc_check(&["true".to_string()]) };
+    let failing = receipt("r1", &["t_a", "t_b"]);
+    let dispute = Dispute { receipts: vec![receipt("d1", &[]), receipt("d2", &["t_a"])] };
+    let failed = RunArgs { failed: true, ..RunArgs::default() };
+    let plain = RunArgs::default();
+    let rows: Vec<Row> = vec![
+        ("--failed runs the latest receipt's failing tests", &failed, false, Some(&failing), None,
+            (&["t_a", "t_b"], RunScope::Failed, Some("list-r1"), &[])),
+        ("a declared check runs whole and settles the dispute", &plain, false, Some(&failing), Some(dispute),
+            (&[], RunScope::Whole, Some("list-r1"), &["d1", "d2"])),
+        ("a local run has no check file", &plain, true, None, None, (&[], RunScope::NoCheckFile, None, &[])),
+    ];
+    for (name, args, local, latest, dispute, (names, scope, last_list, replaces)) in rows {
+        let covered = CoveredCode { entries: Vec::new(), hash: "c0de".into() };
+        let plan = run_plan_for(&check, &[], Path::new("/top"), covered, latest, dispute, args, local)
+            .unwrap_or_else(|reason| panic!("{name}: {reason}"));
+        assert_eq!(plan.names, names, "{name}");
+        assert_eq!(plan.scope, scope, "{name}");
+        assert_eq!(plan.last_list.as_deref(), last_list, "{name}");
+        assert_eq!(plan.replaces, replaces, "{name}");
+    }
+}

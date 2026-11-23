@@ -28,9 +28,10 @@ pub trait Proving {
     fn run(&self, folder: &Path, args: &RunArgs) -> Result<RunOutcome, SeamError>;
 
     /// One receipt for `args.target`: by its id, from validation/tensile/ or the store, or, for a declared check of
-    /// that id, the receipt standing for the check's code now; its log or its test names only when asked. `None`
-    /// when no receipt has that id and no check's receipt stands. It starts nothing. `Wired` answers it through the
-    /// receipts crate's directory, store and standing (REQ-RECEIPTS).
+    /// that id, the receipt standing for the check's code now (for a `fresh` check, its newest receipt with its age,
+    /// which answers nothing); its log or its test names only when asked. `None` when no receipt has that id and no
+    /// check's receipt stands. It starts nothing. `Wired` answers it through the receipts crate's directory, store
+    /// and standing (REQ-RECEIPTS).
     fn show(&self, folder: &Path, args: &ShowArgs) -> Result<Option<Shown>, SeamError>;
 
     /// Runs one check again at a commit, in a clean checkout, and compares it with the receipt `args.receipt` names

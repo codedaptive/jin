@@ -4,6 +4,36 @@ use super::publish_receipt::publish_receipt;
 use super::run_verb_support_tests::{cargo_repo, invoke, json_member, shared_receipt, snapshot, word, FAILING};
 use super::scratch_repo::{Scratch, CHECK};
 
+macro_rules! store_only_run_case {
+    ($name:ident, $args:expr, $json:expr) => {
+        #[test]
+        fn $name() {
+            let repo = Scratch::fixture();
+            let id = publish_receipt(&repo.0, CHECK, receipts::Verdict::Proven, &[]);
+            std::fs::remove_file(repo.0.join(format!("validation/tensile/demo/{id}.json"))).unwrap();
+            let file = format!("validation/tensile/demo/{id}.json");
+            let before = snapshot(&repo.0.join(".tensile/receipts"));
+            let (code, out, err) = repo.run($args);
+            assert_eq!(code, 0, "{out} {err}");
+            assert!(repo.0.join(&file).is_file(), "{out} {err}");
+            assert_eq!(snapshot(&repo.0.join(".tensile/receipts")), before);
+            if $json {
+                let value: serde_json::Value = serde_json::from_str(&out).unwrap();
+                assert_eq!(value["checks"][0]["receipt"], id);
+                assert_eq!(value["checks"][0]["receipt_file"], file);
+                assert_eq!(value["checks"][0]["answered"], true);
+            } else {
+                let first = format!("demo  command  proven  1 test  receipt {id}, {}; nothing it covers has changed; not run again", receipts::current_platform());
+                assert!(out.lines().any(|line| line == first), "{out}");
+                assert!(out.lines().any(|line| line == format!("  receipt: {file}")), "{out}");
+            }
+        }
+    };
+}
+
+store_only_run_case!(run_verb_store_only_plain, &["run"], false);
+store_only_run_case!(run_verb_store_only_json, &["run", "--json"], true);
+
 #[test]
 fn run_verb_cached_failure_does_not_write_and_reports_savings() {
     let repo = cargo_repo(FAILING);
@@ -23,7 +53,7 @@ fn run_verb_cached_failure_does_not_write_and_reports_savings() {
     assert!(json_member(&out, "baseline_chars", receipt.log.chars), "{out}");
 }
 
-// A receipt answer does not wait for the run lock; integration uses the real lock and store.
+// An answer from the directory does not wait for the run lock; integration uses the real lock and store.
 #[test]
 fn run_verb_answer_does_not_wait_for_a_held_folder_lock() {
     let repo = Scratch::fixture();

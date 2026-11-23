@@ -6,6 +6,32 @@ use super::reproduce_verb_support_tests::{invoke, receipt_paths, CHECK};
 use super::scratch_repo::Scratch;
 
 #[test]
+fn reproduce_verb_receipt_records_the_checkout_tool_versions() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let repo = Scratch::repo();
+    let home = Scratch::new();
+    let shim = Scratch::new();
+    let path = shim.0.join("probe-tool");
+    shim.write("probe-tool", &format!(
+        "#!/bin/sh\nif [ \"$(pwd -P)\" = '{}' ]; then echo 'probe-tool 1.0.0'; else echo 'probe-tool 2.0.0'; fi\n",
+        repo.0.canonicalize().unwrap().display()
+    ));
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    let tool = path.to_str().unwrap();
+    repo.write("tensile.toml", &format!(
+        "[[check]]\nid = \"speed\"\nkind = \"measure\"\nnumbers = {{ speed = {{}} }}\nrun = [\"sh\", \"-c\", \"echo 'speed=50 ops'\"]\ntools = [\"{tool}\"]\n"
+    ));
+    repo.commit("version fixture");
+    let (code, out, err) = invoke(&repo, &home, &["reproduce", "--check", "speed", "--at", "HEAD", "--claim", "speed=50"]);
+    assert_eq!(code, 0, "{out} {err}");
+    let paths = receipt_paths(&repo, "validation/tensile/speed");
+    assert_eq!(paths.len(), 1, "{paths:?}");
+    let receipt: serde_json::Value = serde_json::from_slice(&fs::read(&paths[0]).unwrap()).unwrap();
+    assert_eq!(receipt["tools"], json!({(tool): "2.0.0"}));
+}
+
+#[test]
 fn reproduce_verb_repeats_receipts_and_claims() {
     let cases = [
         ("receipt default", None, None, false, 1, false),
