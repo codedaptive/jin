@@ -32,6 +32,8 @@ mod manifest_folders;
 mod manifest_path;
 mod member_folders;
 mod package_cover;
+mod package_from_run;
+mod package_in_run;
 mod parent_folder;
 mod path_dependencies;
 mod problem;
@@ -108,6 +110,8 @@ mod manifest_path_tests;
 mod member_folders_tests;
 #[cfg(test)]
 mod package_cover_tests;
+#[cfg(test)]
+mod package_from_run_tests;
 #[cfg(test)]
 mod parent_folder_tests;
 #[cfg(test)]

@@ -43,6 +43,8 @@ fn propose_check_file_proposes_checks_that_read_back_and_resolve() {
                 file("crates/beta/tests/suite/main.rs", b""),
                 file("crates/empty/Cargo.toml", b"[package]\nname = \"empty\"\n"),
                 file("crates/empty/README.md", b""),
+                file("crates/my tool/Cargo.toml", b"[package]\nname = \"tool\"\n"),
+                file("crates/my tool/src/lib.rs", b""),
                 file("crates/old/Cargo.toml", b"[package\n"),
                 file("tools/gen/Cargo.toml", b"[package]\nname = \"gen\"\n"),
                 file("tools/gen/src/main.rs", b""),
@@ -52,11 +54,28 @@ fn propose_check_file_proposes_checks_that_read_back_and_resolve() {
             Want::File(
                 vec![Shape::CargoWorkspace],
                 vec![
-                    ("alpha-unit", Some("crates/alpha"), &["cargo", "test", "-p", "alpha", "--lib"]),
-                    ("alpha-integration", Some("crates/alpha"), &["cargo", "test", "-p", "alpha", "--test", "*"]),
-                    ("beta-unit", Some("crates/beta"), &["cargo", "test", "-p", "beta", "--lib", "--bins"]),
-                    ("beta-integration", Some("crates/beta"), &["cargo", "test", "-p", "beta", "--test", "*"]),
-                    ("gen-unit", Some("tools/gen"), &["cargo", "test", "-p", "gen", "--bins"]),
+                    ("alpha-unit", Some("crates/alpha"), &["cargo", "test", "--manifest-path", "crates/alpha/Cargo.toml", "--lib"]),
+                    (
+                        "alpha-integration",
+                        Some("crates/alpha"),
+                        &["cargo", "test", "--manifest-path", "crates/alpha/Cargo.toml", "--test", "*"],
+                    ),
+                    (
+                        "beta-unit",
+                        Some("crates/beta"),
+                        &["cargo", "test", "--manifest-path", "crates/beta/Cargo.toml", "--lib", "--bins"],
+                    ),
+                    (
+                        "beta-integration",
+                        Some("crates/beta"),
+                        &["cargo", "test", "--manifest-path", "crates/beta/Cargo.toml", "--test", "*"],
+                    ),
+                    ("gen-unit", Some("tools/gen"), &["cargo", "test", "--manifest-path", "tools/gen/Cargo.toml", "--bins"]),
+                    (
+                        "tool-unit",
+                        Some("crates/my tool"),
+                        &["cargo", "test", "--manifest-path", "crates/my tool/Cargo.toml", "--lib"],
+                    ),
                 ],
             ),
         ),
@@ -71,8 +90,8 @@ fn propose_check_file_proposes_checks_that_read_back_and_resolve() {
             Want::File(
                 vec![Shape::CargoWorkspace],
                 vec![
-                    ("solo-unit", Some("."), &["cargo", "test", "-p", "solo", "--lib"]),
-                    ("solo-integration", Some("."), &["cargo", "test", "-p", "solo", "--test", "*"]),
+                    ("solo-unit", Some("."), &["cargo", "test", "--manifest-path", "Cargo.toml", "--lib"]),
+                    ("solo-integration", Some("."), &["cargo", "test", "--manifest-path", "Cargo.toml", "--test", "*"]),
                 ],
             ),
         ),
@@ -93,7 +112,7 @@ fn propose_check_file_proposes_checks_that_read_back_and_resolve() {
             Want::File(
                 vec![Shape::CargoWorkspace, Shape::Pytest],
                 vec![
-                    ("mixed-unit", Some("."), &["cargo", "test", "-p", "mixed", "--lib"]),
+                    ("mixed-unit", Some("."), &["cargo", "test", "--manifest-path", "Cargo.toml", "--lib"]),
                     ("pytest", None, &["pytest"]),
                 ],
             ),
@@ -155,8 +174,8 @@ fn propose_check_file_proposes_checks_that_read_back_and_resolve() {
 }
 
 /// What is wrong with `text` read back as `tensile.toml` against the expected checks, or `None` when nothing is: a
-/// problem, a different id or run, a package check whose cover does not resolve to hold its folder, or a cover of
-/// another kind than expected.
+/// problem, a different id or run, a package check whose cover names a package or does not resolve to hold its
+/// folder, or a cover of another kind than expected.
 fn reads_back(reader: &TestReader, text: &str, expected: &[Proposed]) -> Option<String> {
     let in_repo = |path: &str| reader.entries.iter().any(|(entry, kind, _)| entry == path && *kind == EntryKind::File);
     let checked = read_checks(&[CheckFile { path: "tensile.toml".into(), text: text.to_owned() }], &in_repo);
@@ -173,7 +192,7 @@ fn reads_back(reader: &TestReader, text: &str, expected: &[Proposed]) -> Option<
             return Some(format!("{id} runs {:?}", check.run));
         }
         let cover = match (&check.cover, folder) {
-            (Cover::Package(_), Some(folder)) => package_cover(check, reader).map(|paths| paths.iter().any(|p| p == folder)),
+            (Cover::Package(None), Some(folder)) => package_cover(check, reader).map(|paths| paths.iter().any(|p| p == folder)),
             (Cover::Repository, None) => Ok(true),
             _ => Ok(false),
         };
