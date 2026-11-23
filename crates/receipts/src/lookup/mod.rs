@@ -4,7 +4,6 @@
 
 mod agreeing_older;
 mod answer;
-mod answer_for_check;
 mod answer_on_platform;
 mod change_kind;
 mod changed_since;
@@ -30,7 +29,6 @@ mod undisputed_failure;
 
 pub(crate) use agreeing_older::agreeing_older;
 pub use answer::Answer;
-pub use answer_for_check::answer_for_check;
 pub use answer_on_platform::answer_on_platform;
 pub use change_kind::ChangeKind;
 pub use changed_since::changed_since;
@@ -69,8 +67,6 @@ use fixture_stored::fixture_stored;
 
 #[cfg(test)]
 mod agreeing_older_tests;
-#[cfg(test)]
-mod answer_for_check_tests;
 #[cfg(test)]
 mod answer_on_platform_tests;
 #[cfg(test)]

@@ -1,8 +1,8 @@
 use std::fs;
 
 use receipts::{
-    answer_for_check, check_dir, key_of, open_store, read_receipt_file, CheckRules, ReceiptFileError, RunScope,
-    Verdict,
+    answer_on_platform, check_dir, current_platform, key_of, open_store, read_receipt_file, CheckRules,
+    ReceiptFileError, RunScope, Verdict,
 };
 use serde_json::{json, Value};
 use tempfile::TempDir;
@@ -35,7 +35,7 @@ fn mismatched_receipts_are_refused_and_partial_or_unavailable_stay_local() {
     let refused = store.refused().join("\n");
     assert!(refused.contains("wrong-id.json"));
     assert!(refused.contains(&format!("{}.json", valid.receipt.id)));
-    assert!(answer_for_check(&store.receipts("unit"), &key, &CheckRules::default()).is_none());
+    assert!(answer_on_platform(&store.receipts("unit"), &key, &CheckRules::default(), &current_platform()).answer.is_none());
 
     let (partial, scope, names) = receipt(RunScope::Failed, "linux-x86_64", 200, Verdict::Proven);
     assert!(!store.publish(&partial, &names, scope, b"", &json!({})).unwrap().shared);
@@ -47,7 +47,7 @@ fn mismatched_receipts_are_refused_and_partial_or_unavailable_stay_local() {
         assert!(!directory.join(format!("{id}.json")).exists());
         assert!(repo.path().join(".tensile/receipts/unit").join(format!("{id}.json")).exists());
     }
-    assert!(answer_for_check(&stored, &key, &CheckRules::default()).is_none());
+    assert!(answer_on_platform(&stored, &key, &CheckRules::default(), &current_platform()).answer.is_none());
     assert!(wrong_name.exists());
     assert!(valid_path.exists());
 }

@@ -35,7 +35,7 @@ fn standing_for_key_applies_platforms_and_fresh() {
     // Each row: name, receipts, named platforms, (fresh, max-age, now), expected standing.
     let rows = [
         ("no receipts", vec![], any, PLAIN, ids(None, None, None, false, &[])),
-        ("no platforms: as answer_for_check", vec![linux.clone(), at("a2", MAC, 20, Broken)], any, PLAIN,
+        ("no platforms: as answer_on_platform", vec![linux.clone(), at("a2", MAC, 20, Broken)], any, PLAIN,
             ids(Some("a1"), Some("a1"), Some(90), true, &[])),
         ("no platforms, none answers", vec![at("a1", LINUX, 10, Hung), at("a2", MAC, 20, Broken)], any, PLAIN,
             ids(None, Some("a2"), Some(80), true, &[])),

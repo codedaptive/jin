@@ -5,7 +5,8 @@ use tempfile::TempDir;
 
 use crate::directory::test_receipt;
 use crate::key::ReceiptKey;
-use crate::lookup::{answer_for_check, dispute_for_check, CheckRules};
+use crate::lookup::{answer_on_platform, dispute_for_check, CheckRules};
+use crate::platform::current_platform;
 use crate::receipt::{seal_receipt, FailingTest, RunScope, SealedReceipt, Verdict};
 use crate::store::{open_store, Store};
 
@@ -98,7 +99,7 @@ fn a_disputing_platform_keeps_its_receipts_and_names_only_tests_a_pass_passed() 
     let (repo, store, older, failed, key) =
         failure_beside_pass(&["t::old"], "t::old\n", &crate::platform::current_platform());
     let candidates = store.receipts("unit");
-    assert!(answer_for_check(&candidates, &key, &CheckRules::default()).is_none());
+    assert!(answer_on_platform(&candidates, &key, &CheckRules::default(), &current_platform()).answer.is_none());
     let dispute = dispute_for_check(&candidates, &key, &CheckRules::default()).unwrap_or_else(|| panic!("no dispute"));
     assert_eq!(
         crate::lookup::disputed_tests(
@@ -119,7 +120,7 @@ fn a_failure_beside_a_pass_on_another_platform_is_kept_and_answers() {
     let (_repo, store, _older, failed, key) =
         failure_beside_pass(&["t::flaky", "t::other"], "t::flaky\nt::other\n", other);
     let candidates = store.receipts("unit");
-    let answer = answer_for_check(&candidates, &key, &CheckRules::default()).unwrap_or_else(|| panic!("no answer"));
+    let answer = answer_on_platform(&candidates, &key, &CheckRules::default(), &current_platform()).answer.unwrap_or_else(|| panic!("no answer"));
     assert_eq!(
         (answer.receipt.id.as_str(), answer.receipt.platform.as_str()),
         (failed.receipt.id.as_str(), other)
