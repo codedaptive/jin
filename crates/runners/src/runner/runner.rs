@@ -17,7 +17,8 @@ pub(crate) struct Runner {
     pub(crate) pinning_files: &'static [&'static str],
     /// s10 duty 2: the tools that must be installed before the run starts.
     pub(crate) tools: &'static [&'static str],
-    /// s10 duty 2: the tool versions the receipt records; `None` records none.
+    /// s10 duty 2: the tool versions the receipt records; `None` records none of the runner's own. The check's
+    /// declared tools are recorded whatever it says.
     pub(crate) versions: Option<Versions>,
     /// s10 duty 2: how each tool is asked its version; `None` asks `<tool> --version`.
     pub(crate) version_probe: Option<VersionProbe>,

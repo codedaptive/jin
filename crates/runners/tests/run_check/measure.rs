@@ -79,8 +79,13 @@ fn run_measure_and_versions_gives_the_versions_of_the_run() {
         let cargo = dir.outside("cargo");
         let mut check = check(Kind::Test, Some("cargo"), &[cargo.to_str().unwrap(), "--version"]);
         check.env.insert("RUSTC".into(), dir.outside("rustc").to_str().unwrap().into());
+        let probe = dir.outside("probe-tool");
         if missing {
             check.tools = vec!["tensile-no-such-tool".into()];
+        } else {
+            fs::write(&probe, "#!/bin/sh\n[ \"$COREPACK_ENABLE_NETWORK\" = 0 ] || exit 1\nprintf 'probe-tool 2.5.0\\n'\n").unwrap();
+            fs::set_permissions(&probe, fs::Permissions::from_mode(0o755)).unwrap();
+            check.tools = vec![probe.to_str().unwrap().to_owned()];
         }
         let watch = Watch {
             hang_window: Watch::default().hang_window,
@@ -103,6 +108,7 @@ fn run_measure_and_versions_gives_the_versions_of_the_run() {
             assert_eq!(versions, BTreeMap::from([
                 ("cargo".to_owned(), "1.99.0".to_owned()),
                 ("rustc".to_owned(), "1.99.0".to_owned()),
+                (probe.to_str().unwrap().to_owned(), "2.5.0".to_owned()),
             ]), "{label}");
             let cwds = fs::read_to_string(dir.outside("cwds")).unwrap();
             let lines: Vec<_> = cwds.lines().collect();
