@@ -1,4 +1,5 @@
-# procio's checks. cargo itself, so tn's cargo runner reads the run (spec s10); each mirrors scripts/test_one.sh's group.
+# procio's checks. cargo itself, so tn's cargo runner reads the run (spec s10); each mirrors scripts/test_one.sh's
+# group.
 [[check]]
 id     = "procio-unit"
 run    = "cargo test --manifest-path Cargo.toml --lib -- --skip integration::"
