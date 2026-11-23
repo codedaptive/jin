@@ -19,6 +19,7 @@ fn names_each_verb_of_this_build_and_its_options() {
         "  tn proven <commit> [--json] [--sealed] [--here] [--max-age <time>] [--trust <ref>]",
         "  tn show <receipt-id or check> [--json] [--log] [--tests]",
         "  tn checks [--json]",
+        "  tn init [--json]",
         "  tn install [--no-place] [--short-name] [--target claude,codex,cursor] [--mode skill] [--location local] [-y] \
          [--json]",
         "  tn uninstall [--json]",
@@ -47,6 +48,7 @@ fn names_each_verb_of_this_build_and_its_options() {
         ("status", "--here"),
         ("proven", "--here"),
         ("show", "one receipt"),
+        ("init", "validation/tensile/"),
         ("install", "~/.local/bin"),
         ("uninstall", "what install placed"),
         ("reproduce", "clean checkout"),
@@ -63,9 +65,11 @@ fn lists_every_exit_code() {
     let codes = [
         "exit codes (the first that applies):",
         "  2  usage error, a problem in a check file or in validation/tensile.pub, a receipt of a signed check without a",
-        "     trusted signature (tn checks), no check matches, not a git repository, a commit that does not resolve",
+        "     trusted signature (tn checks), no check matches, not a git repository, a commit that does not resolve, a \
+         check",
+        "     file tn init cannot propose (a build file it cannot resolve, or a clash with a check file)",
         "  1  at least one check failed",
-        "  5  a run hung or broke, a check is disputed, or install could not write",
+        "  5  a run hung or broke, a check is disputed, install could not write, or init could not read or write",
         "  3  a check's runner or tool is not available",
         "  4  a check ran no test",
         "  6  a check is unproven, or a --failed run passed, which does not prove the check",
@@ -101,6 +105,7 @@ fn says_which_verbs_answer_in_this_build() {
     let lines = [
         "  tn run answers, for declared checks and for -- <command>.",
         "  tn status and tn checks answer.",
+        "  tn init answers.",
         "  tn run accepts --live, but this build passes no run output through.",
         "  tn show answers by receipt id or by check.",
         "  tn install and tn uninstall answer.",
@@ -130,10 +135,7 @@ fn states_when_a_savings_line_is_logged() {
 
 #[test]
 fn names_the_verbs_not_in_this_build() {
-    for line in [
-        "  init and clean are not in this build.",
-        "  Each answers exit 2, \"tn <verb> is not in this build\".",
-    ] {
+    for line in ["  clean is not in this build.", "  It answers exit 2, \"tn clean is not in this build\"."] {
         assert!(has_line(line), "help lacks the line: {line}");
     }
 }

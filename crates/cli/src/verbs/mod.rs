@@ -4,12 +4,18 @@ mod answer_from_report;
 mod command_words;
 mod dispatch;
 mod help_text;
+mod init_changed;
+mod init_json;
+mod init_next;
+mod init_plain;
 mod seam_answer;
+mod shape_word;
 mod show_json;
 mod show_plain;
 mod show_test_list;
 mod usage_answer;
 mod verb_checks;
+mod verb_init;
 mod verb_install;
 mod verb_proven;
 mod verb_reproduce;
@@ -28,6 +34,7 @@ pub use show_plain::show_plain;
 pub use show_test_list::show_test_list;
 pub(crate) use usage_answer::usage_answer;
 pub use verb_checks::verb_checks;
+pub use verb_init::verb_init;
 pub use verb_install::verb_install;
 pub use verb_proven::verb_proven;
 pub use verb_reproduce::verb_reproduce;
@@ -45,7 +52,17 @@ mod dispatch_tests;
 #[cfg(test)]
 mod help_text_tests;
 #[cfg(test)]
+mod init_changed_tests;
+#[cfg(test)]
+mod init_json_tests;
+#[cfg(test)]
+mod init_next_tests;
+#[cfg(test)]
+mod init_plain_tests;
+#[cfg(test)]
 mod seam_answer_tests;
+#[cfg(test)]
+mod shape_word_tests;
 #[cfg(test)]
 mod show_fixture;
 #[cfg(test)]
@@ -56,6 +73,8 @@ mod show_plain_tests;
 mod show_test_list_tests;
 #[cfg(test)]
 mod verb_checks_tests;
+#[cfg(test)]
+mod verb_init_tests;
 #[cfg(test)]
 mod verb_proven_tests;
 #[cfg(test)]

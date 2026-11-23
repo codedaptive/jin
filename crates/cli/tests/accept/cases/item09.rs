@@ -1,10 +1,11 @@
 //! Item 9: a run that goes silent and idle is stopped as `hung`, with every process under it gone.
 use std::fs;
+use std::io;
 use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
-use crate::support::{new_repo, receipt_files, run_case, spawn_tn, wait_ran};
+use crate::support::{new_repo, receipt_files, run_case, spawn_tn, wait_ran, Heartbeat};
 
 /// A command check whose shell starts a sleep that prints nothing and uses no CPU, writes both process ids to
 /// $TN_ACCEPT_PIDS, and waits for it.
@@ -17,9 +18,15 @@ run = ["sh", "-c", "sleep 100000 & echo $$ $! > \"$TN_ACCEPT_PIDS\"; wait"]
 /// The text every process the check started has in its command line; nothing else on the machine is killed.
 const OURS: &str = "sleep 100000";
 
-/// The spec's idle window is 600 s plus 15 s of grace before the kill, with no setting to shorten it; the rest is room
-/// for the build-free start and the report.
+/// The inner tn run's idle window is the spec's 600 s plus 15 s of grace before the kill, with no setting to shorten
+/// it; the rest is room for the build-free start and the report.
 const TN_LIMIT: Duration = Duration::from_secs(1200);
+
+/// How often the case says it is alive while it waits. The outer tn that runs accept applies the same hang rule to
+/// this test process, so a line on the test process's own stderr every minute, well inside its 600 s window, keeps it
+/// from seeing accept as silent; only the inner run stays silent. Written to stderr directly so libtest's capture does
+/// not hide it.
+const BEAT: Duration = Duration::from_secs(60);
 
 #[test]
 #[ignore = "acceptance: make accept"]
@@ -29,7 +36,14 @@ fn item_09_an_idle_run_is_stopped_as_hung() {
         let repo = new_repo(w, "nine", &[("tensile.toml", CHECK_FILE), ("src/lib.rs", "")]);
         // Kills what the check started on every way out of this body, a panic included.
         let _reaper = Reaper { pids: &w.pids };
-        let ran = wait_ran(spawn_tn(w, &repo, &["run"]), TN_LIMIT);
+        let ran = {
+            let _beat = Heartbeat::start(
+                BEAT,
+                "accept item 09: waiting for tn to stop its idle check as hung".to_string(),
+                io::stderr(),
+            );
+            wait_ran(spawn_tn(w, &repo, &["run"]), TN_LIMIT)
+        };
         c.check(ran.code == Some(5), &format!("tn run exits 5 (hung), saw {}", ran.shown()));
         c.check(ran.stdout.contains("hung"), &format!("stdout says hung, saw {}", ran.shown()));
 

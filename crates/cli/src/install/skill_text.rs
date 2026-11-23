@@ -31,6 +31,8 @@ that could change the answer has changed, and it never edits code.
 - `tensile show <receipt-id or check> [--json] [--log] [--tests]`: one receipt: verdict, code, command, tools, each
   failing test.
 - `tensile checks [--json]`: read and check every `tensile.toml`: each check and what it covers.
+- `tensile init [--json]`: propose a `tensile.toml` from the build files (never over one), make `validation/tensile/`
+  and add `validation/tensile/** -diff` to `.gitattributes`; safe to run again.
 - `tensile help`: the commands, options and exit codes of this build.
 
 `--json` prints one JSON object with the same facts, plus `exit` and `next`. Every answer ends with the next step:

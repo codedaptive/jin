@@ -1,11 +1,11 @@
 use super::{
-    parse_checks::parse_checks, parse_install_args, parse_proven::parse_proven, parse_reproduce::parse_reproduce,
-    parse_run::parse_run, parse_show::parse_show, parse_status::parse_status, parse_uninstall_args, Command,
-    UsageError,
+    parse_checks::parse_checks, parse_init::parse_init, parse_install_args, parse_proven::parse_proven,
+    parse_reproduce::parse_reproduce, parse_run::parse_run, parse_show::parse_show, parse_status::parse_status,
+    parse_uninstall_args, Command, UsageError,
 };
 
 /// Verbs spec s6 gives `tn` that this build does not have; refused by name, as the options are.
-const NOT_IN_THIS_BUILD: [&str; 2] = ["init", "clean"];
+const NOT_IN_THIS_BUILD: [&str; 1] = ["clean"];
 
 /// The command line, without the program name, as the `Command` it asks for.
 pub fn parse_args(args: &[String]) -> Result<Command, UsageError> {
@@ -21,6 +21,7 @@ pub fn parse_args(args: &[String]) -> Result<Command, UsageError> {
         "show" => parse_show(rest).map(Command::Show),
         "reproduce" => parse_reproduce(rest).map(Command::Reproduce),
         "checks" => parse_checks(rest).map(Command::Checks),
+        "init" => parse_init(rest).map(Command::Init),
         "install" => parse_install_args(rest).map(Command::Install),
         "uninstall" => parse_uninstall_args(rest).map(Command::Uninstall),
         v if NOT_IN_THIS_BUILD.contains(&v) => Err(UsageError {

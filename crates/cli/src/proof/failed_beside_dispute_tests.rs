@@ -1,0 +1,94 @@
+use std::collections::BTreeMap;
+
+use receipts::{CheckPart, CodePart, Dispute, LogPart, Outcome, Receipt, TestsPart, TimePart};
+
+use super::failed_beside_dispute;
+use crate::report::{CheckReport, TestCounts, Verdict};
+use receipts::Verdict as R;
+
+fn receipt(id: &str, verdict: R, platform: &str) -> Receipt {
+    Receipt {
+        id: id.into(),
+        check: CheckPart {
+            id: "demo".into(),
+            kind: "test".into(),
+            level: None,
+            definition: Default::default(),
+            definition_hash: "ab12".into(),
+        },
+        code: CodePart {
+            before: "c0de".into(),
+            after: "c0de".into(),
+            cover: "declared".into(),
+            paths: vec!["src".into()],
+            files: BTreeMap::new(),
+            commit: None,
+            clean: None,
+            sealed: false,
+        },
+        platform: platform.into(),
+        tools: BTreeMap::new(),
+        machine: "m1".into(),
+        outcome: Outcome { verdict, reason: String::new(), exit_code: Some(0) },
+        tests: TestsPart {
+            passed: 3,
+            failed: 0,
+            skipped: 0,
+            failures: Vec::new(),
+            list: "00".into(),
+            earlier_list: None,
+            missing: Vec::new(),
+        },
+        selection: "all".into(),
+        time: TimePart { started_ms: 1, wall_seconds: 1.0, cpu_seconds: 1.0, build_seconds: None, load: None },
+        log: LogPart { chars: 0, hash: "00".into() },
+    }
+}
+
+/// The failed answer of receipt 3333333333333333 on linux-x86_64, with `reason`.
+fn failed(reason: Option<&str>) -> CheckReport {
+    CheckReport {
+        id: "demo".into(),
+        kind: "test".into(),
+        verdict: Verdict::Receipt(R::Failed),
+        tests: Some(TestCounts { passed: 2, failed: 1, skipped: 0 }),
+        receipt: Some("3333333333333333".into()),
+        platform: Some("linux-x86_64".into()),
+        covers: vec!["src".into()],
+        reason: reason.map(String::from),
+        ..CheckReport::default()
+    }
+}
+
+#[test]
+fn failed_beside_dispute_keeps_the_failure_and_names_the_dispute() {
+    let dispute = Dispute {
+        receipts: vec![
+            receipt("1111111111111111", R::Proven, "macos-arm64"),
+            receipt("2222222222222222", R::Failed, "macos-arm64"),
+        ],
+    };
+    let why = "receipts 1111111111111111 (proven, macos-arm64), 2222222222222222 (failed, macos-arm64) disagree on \
+               this code";
+    let rows = [
+        ("no reason, one test", failed(None), vec!["t_alpha".to_string()], why.to_string()),
+        ("an empty reason, no test", failed(Some("")), Vec::new(), why.to_string()),
+        (
+            "a failed build's first errors kept before the dispute",
+            failed(Some("the build failed: error: x")),
+            vec!["t_alpha".to_string(), "t_beta".to_string()],
+            "the build failed: error: x  receipts 1111111111111111 (proven, macos-arm64), 2222222222222222 (failed, \
+             macos-arm64) disagree on this code"
+                .to_string(),
+        ),
+    ];
+    let mut failures = Vec::new();
+    for (name, report, tests, reason) in rows {
+        let expected = CheckReport { disputed: tests.clone(), reason: Some(reason), ..failed(None) };
+        let got = failed_beside_dispute(report, &dispute, tests);
+        if got != expected {
+            failures.push(format!("{name}: got {got:?}, expected {expected:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

@@ -107,3 +107,15 @@ fn nothing_to_reproduce_is_a_usage_exit_with_its_fix() {
     assert_eq!(a.code, 2);
     assert_eq!(a.stdout, "tn: no receipt 0123456789abcdef here\nnext: tn show 0123456789abcdef\n");
 }
+
+#[test]
+fn no_proposal_is_a_usage_exit_saying_write_it_by_hand() {
+    let e = SeamError::NoProposal("Cargo.toml:3:1  expected a table  fix the table".into());
+    let a = seam_answer(&e, "init", false);
+    assert_eq!(a.code, 2);
+    assert_eq!(
+        a.stdout,
+        "tn: no tensile.toml proposed: Cargo.toml:3:1  expected a table  fix the table\n\
+         next: write tensile.toml by hand\n"
+    );
+}

@@ -1,4 +1,6 @@
-use super::{ChecksArgs, InstallArgs, ProvenArgs, ReproduceArgs, RunArgs, ShowArgs, StatusArgs, UninstallArgs};
+use super::{
+    ChecksArgs, InitArgs, InstallArgs, ProvenArgs, ReproduceArgs, RunArgs, ShowArgs, StatusArgs, UninstallArgs,
+};
 
 /// What the command line asks `tn` to do.
 #[derive(Debug, Clone, PartialEq)]
@@ -9,6 +11,7 @@ pub enum Command {
     Show(ShowArgs),
     Reproduce(ReproduceArgs),
     Checks(ChecksArgs),
+    Init(InitArgs),
     Install(InstallArgs),
     Uninstall(UninstallArgs),
     Help,

@@ -160,6 +160,12 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
         whole(stored("eeeeeeeeeeeeeeee", 150, receipts::Verdict::Failed, &now, &signed_def), true),
         whole(stored("ffffffffffffffff", 300, receipts::Verdict::Proven, &before, &signed_def), true),
     ];
+    // A disputed pair on one platform beside a newer failure on another, which does not dispute: the failure answers.
+    let failed_beside_dispute = vec![
+        whole(stored("1414141414141414", 100, receipts::Verdict::Proven, &now, &def), true),
+        whole(stored("1515151515151515", 200, receipts::Verdict::Failed, &now, &def), true),
+        whole(Receipt { platform: "linux-x86_64".into(), ..stored("1616161616161616", 300, R::Failed, &now, &def) }, true),
+    ];
     let rows: Vec<Row> = vec![
         (
             "a: a fresh check's receipt, with no --max-age",
@@ -443,16 +449,38 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
                 ..base()
             },
         ),
+        (
+            "i: a failure on another platform beside a dispute answers failed and still names the dispute",
+            check(),
+            &[],
+            Ok(&covered),
+            failed_beside_dispute,
+            plain(),
+            CheckReport {
+                verdict: Verdict::Receipt(R::Failed),
+                tests: Some(TestCounts { passed: 3, failed: 0, skipped: 0 }),
+                receipt: Some("1616161616161616".into()),
+                platform: Some("linux-x86_64".into()),
+                covers: vec!["src".into()],
+                disputed: vec!["t_alpha".into()],
+                reason: Some(
+                    "receipts 1414141414141414 (proven, macos-aarch64), 1515151515151515 (failed, macos-aarch64) \
+                     disagree on this code"
+                        .into(),
+                ),
+                ..base()
+            },
+        ),
     ];
     // Receipt abababababababab is signed by a trusted key, so its word would show if it leaked; every other receipt
-    // is unsigned. The reads name `t_alpha` for the dispute that starts with receipt dddddddddddddddd, and no test
-    // for any other.
+    // is unsigned. The reads name `t_alpha` for the disputes that start with receipt dddddddddddddddd or
+    // 1414141414141414, and no test for any other.
     let signature = |stored: &StoredReceipt| match stored.receipt.id.as_str() {
         "abababababababab" => SignatureStatus::Valid,
         _ => SignatureStatus::Unsigned,
     };
     let disputed_tests = |dispute: &receipts::Dispute| match dispute.receipts.first() {
-        Some(first) if first.id == "dddddddddddddddd" => vec!["t_alpha".to_string()],
+        Some(first) if ["dddddddddddddddd", "1414141414141414"].contains(&first.id.as_str()) => vec!["t_alpha".to_string()],
         _ => Vec::new(),
     };
     let reads = StatusReads { signature: &signature, disputed_tests: &disputed_tests };

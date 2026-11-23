@@ -1,19 +1,20 @@
 //! standing_report: one check's report where its standing on a key decides it (spec s12, what a caller can narrow).
 use receipts::{Narrowing, Receipt, Standing};
 
-use super::receipt_report;
+use super::{owed_report, receipt_report};
 use crate::report::{age_text, CheckReport, Verdict};
 
 /// `base` answered from `standing` under `narrowing`, or `None` where the standing does not decide it and the
-/// caller answers with its own fallback: when the receipts disagree, when a receipt stands that counts and does not
-/// answer (broken, hung, no tests) and no named platform lacks proof, and when none stands and `--here` is not asked.
-/// Every answer says whether it counted only receipts
+/// caller answers with its own fallback: when the receipts disagree and no undisputed counted failure answers beside
+/// them, when a receipt stands that counts and does not answer (broken, hung, no tests) and no named platform lacks
+/// proof, and when none stands and `--here` is not asked. A failure that answers beside a dispute answers here as any
+/// answer does; reporting the dispute beside it is the caller's. Every answer says whether it counted only receipts
 /// made here, and carries the shown receipt's age when the answer depends on it: under `--max-age`, or when the
 /// receipt does not count. In order: the receipt that answers (unproven when it is in this folder's store only, spec
-/// s7); a fresh check's receipt that its age keeps from counting; the named platforms with no proof; under
-/// `--here`, no receipt made here.
+/// s7); a fresh check's receipt that its age keeps from counting; the named platforms with no proof (`owed_report`);
+/// under `--here`, no receipt made here.
 pub fn standing_report(base: CheckReport, standing: &Standing, narrowing: &Narrowing) -> Option<CheckReport> {
-    if standing.dispute.is_some() {
+    if standing.dispute.is_some() && standing.answer.is_none() {
         return None;
     }
     let shown = standing.receipt.as_ref().map(|stood| &stood.receipt);
@@ -44,14 +45,7 @@ pub fn standing_report(base: CheckReport, standing: &Standing, narrowing: &Narro
         });
     }
     if !standing.missing_platforms.is_empty() {
-        let why = format!(
-            "no proof from {}: each platform the check names needs its own receipt",
-            standing.missing_platforms.join(", ")
-        );
-        return Some(match shown {
-            Some(receipt) => named(base, receipt, why),
-            None => unproven(base, why),
-        });
+        return Some(owed_report(base, shown, &standing.missing_platforms));
     }
     match (shown, &narrowing.here) {
         (None, Some(here)) => Some(unproven(

@@ -6,20 +6,22 @@ use receipts::{
 };
 use runners::CoveredCode;
 
-use super::{cover_of, disputed_report, latest_receipt, standing_report, StatusReads};
+use super::{cover_of, disputed_report, failed_beside_dispute, latest_receipt, standing_report, StatusReads};
 use crate::report::{CheckReport, Verdict};
 
 /// `base` answered for `check` on the code it covers now, `covered`, or why that code could not be read, under the
 /// caller's `narrowing` (`--here`, `--max-age`). Its key's definition hash is made with `files`, the check files it
 /// was read from, so a measure's numbers are in it. Where the check stands on its key (`signed_standing_for_key`,
 /// under the check's own rules, counting every receipt whatever its signature) decides it when it can: receipts in
-/// the shared directory that disagree on the key answer disputed (`disputed_report`), with the tests
-/// `reads.disputed_tests` names and no signature word, since no single receipt stands; else only a receipt in the
-/// shared directory that answers proves or fails it (`standing_report`), and a fresh check's receipt counts only
-/// under `--max-age`. Every other case is unproven, with the receipt it nearly had and why it does not answer: the
-/// receipt the check stands on (so under `--here` it is one made here), else the check's latest receipt of this
-/// definition, else the newest receipt at all. For a check marked `signed`, an answer that names the standing receipt
-/// carries its signature word, as `reads.signature` gives it; an answer naming another receipt carries none.
+/// the shared directory that disagree on the key, with no undisputed counted failure beside them, answer disputed
+/// (`disputed_report`), with the tests `reads.disputed_tests` names and no signature word, since no single receipt
+/// stands; else only a receipt in the shared directory that answers proves or fails it (`standing_report`), and a
+/// fresh check's receipt counts only under `--max-age`. A failure that answers beside a dispute on another platform
+/// still reports the dispute, with the same tests (`failed_beside_dispute`). Every other case is unproven, with the
+/// receipt it nearly had and why it does not answer: the receipt the check stands on (so under `--here` it is one
+/// made here), else the check's latest receipt of this definition, else the newest receipt at all. For a check marked
+/// `signed`, an answer that names the standing receipt carries its signature word, as `reads.signature` gives it; an
+/// answer naming another receipt carries none.
 pub fn check_status(
     check: &Check,
     files: &[CheckFile],
@@ -46,11 +48,14 @@ pub fn check_status(
         ..base.clone()
     };
     let standing = signed.standing;
-    if let Some(dispute) = &standing.dispute {
+    if let (Some(dispute), None) = (&standing.dispute, &standing.answer) {
         return disputed_report(base, dispute, (reads.disputed_tests)(dispute));
     }
     if let Some(report) = standing_report(stood_base.clone(), &standing, narrowing) {
-        return report;
+        return match &standing.dispute {
+            Some(dispute) => failed_beside_dispute(report, dispute, (reads.disputed_tests)(dispute)),
+            None => report,
+        };
     }
     match &standing.receipt {
         Some(stood) => changed(stood_base, &stood.receipt, check, covered),
