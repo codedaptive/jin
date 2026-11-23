@@ -25,7 +25,7 @@ fn finds_the_tool_only_where_the_run_starts_it() {
         ("python starts a script, not pytest", words("python script.py pytest"), "pytest", launches, None),
         ("launcher starts a launcher", words("env uv run pytest"), "pytest", |name| name == "env" || name == "uv", Some(3)),
         ("launcher form not read for certain", words("python -c pytest"), "pytest", launches, None),
-        ("launcher with no reader", words("hatch run pytest"), "pytest", |name| name == "hatch", None),
+        ("launcher with no reader", words("nox run pytest"), "pytest", |name| name == "nox", None),
     ];
     for (case, run, tool, launcher, expected) in rows {
         assert_eq!(tool_at(&run, tool, launcher), expected, "{case}");

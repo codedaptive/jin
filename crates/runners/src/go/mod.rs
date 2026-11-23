@@ -63,5 +63,7 @@ mod run_pattern_tests;
 #[cfg(test)]
 mod transcript_tests;
 
+pub(crate) use go_version_probe::go_version_probe;
+pub(crate) use parse_go_version::parse_go_version;
 pub(crate) use report_command::report_command;
 pub(crate) use runner::RUNNER;

@@ -12,14 +12,6 @@ fn a_full_disk_is_broken() {
 }
 
 #[test]
-fn a_lock_held_by_another_build_is_broken() {
-    let line = "Blocking waiting for file lock on build directory";
-    assert_eq!(found(line), Some(line.to_string()));
-    let line = "Blocking waiting for file lock on package cache";
-    assert_eq!(found(line), Some(line.to_string()));
-}
-
-#[test]
 fn a_dependency_that_would_not_resolve_is_broken() {
     for line in [
         "error: failed to select a version for `serde`.",

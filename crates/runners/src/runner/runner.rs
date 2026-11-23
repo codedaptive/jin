@@ -20,7 +20,8 @@ pub(crate) struct Runner {
     /// s10 duty 2: the tool versions the receipt records; `None` records none of the runner's own. The check's
     /// declared tools are recorded whatever it says.
     pub(crate) versions: Option<Versions>,
-    /// s10 duty 2: how each tool is asked its version; `None` asks `<tool> --version`.
+    /// s10 duty 2: how each tool is asked its version, except a tool with a `tool_form` row, which is asked its row's
+    /// way; `None` asks `<tool> --version`.
     pub(crate) version_probe: Option<VersionProbe>,
     /// s10 duties 3, 4, 5 and 7: one entry per test, no test ran, a failed build told from failed tests with its
     /// first errors, and the phrases that mean the run broke. `None`: the runner is not filled, so its checks are

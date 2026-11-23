@@ -1,3 +1,4 @@
+use super::libtest_summary::libtest_summary;
 use super::read_tests;
 use crate::text::strip_colour;
 use crate::TestOutcome;
@@ -10,18 +11,10 @@ use crate::TestOutcome;
 /// empty part (a binary with `running 0 tests`) never outweighs another part that ran.
 pub fn ran_no_tests(output: &str) -> bool {
     let plain = strip_colour(output);
-    let summary_ran = plain.lines().any(|line| libtest_summary_ran(line) || nextest_summary_ran(line));
+    let summary_ran = plain.lines().any(|line| {
+        libtest_summary(line).is_some_and(|(passed, failed)| passed + failed > 0) || nextest_summary_ran(line)
+    });
     !summary_ran && read_tests(&plain).iter().all(|entry| entry.outcome == TestOutcome::Skipped)
-}
-
-/// `test result: ok. 3 passed; 0 failed; 1 ignored; ...` with a passed or failed count above 0.
-fn libtest_summary_ran(line: &str) -> bool {
-    let Some(counts) = line.trim().strip_prefix("test result:") else { return false };
-    let words: Vec<&str> = counts.split_whitespace().collect();
-    words.windows(2).any(|pair| {
-        let label = pair[1].trim_end_matches([';', ',', '.']);
-        (label == "passed" || label == "failed") && pair[0].parse::<u64>().is_ok_and(|count| count > 0)
-    })
 }
 
 /// `Summary [   0.010s] 3 tests run: 2 passed, 1 failed` (or `1 test run:`) with a count above 0.

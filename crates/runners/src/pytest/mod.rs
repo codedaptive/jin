@@ -9,10 +9,20 @@
 //! `SKIPPED [1] <file>:<line>: <reason>`, with no node id, and a run without `-v` does not name it. A check written
 //! plainly is given `-v`, so it is read from the `-v` lines; a run that sets `-q` is not.
 //!
-//! Known gap: a run started through `poetry`, `pipenv`, `pdm`, `hatch`, `rye` or `py` has no reader in `launched_at`,
-//! so it is left as written: it runs whole, with no added `-v` and no `--failed` narrowing, so its receipt carries only
-//! the test names the run itself prints: the failed and errored node ids of pytest's short summary, and the tests a
-//! `-v` or `-rA` in the check's own command names. A launcher's reader is added only once that tool is installed here to check it against.
+//! The Python launchers read (`is_python_launcher`, each with its reader in `launched_at`): `python`, `uv` and `uvx`,
+//! `pipx`, `env`, `poetry`, `pipenv`, `pdm`, `hatch` and `rye`. A run through one of them, in a form its reader reads,
+//! is given the `-v` and the narrowing to the failed node ids (`failed_command`) as a plain `pytest` run is.
+//!
+//! Known gaps. `py` waits for a Windows target: a run through it, like one through any launcher with no reader, is
+//! left as written and runs whole, with no added `-v` and no narrowing, so its receipt carries only the test names the
+//! run itself prints: the failed and errored node ids of pytest's short summary, and the tests a `-v` or `-rA` in the
+//! check's own command names. `hatch run env:pytest` runs whole the same way: its one word names the environment and
+//! the command. `poetry`, `pipenv`, `pdm` and `hatch` look a project script of the command's name up first, so
+//! a project script named `pytest` runs instead and is given the added words; `rye` does so only where its
+//! virtualenv holds no program of that name. The receipt records no pytest version
+//! for a run through a launcher other than `python`: the probe asks the launcher itself `--version`, which
+//! `parse_version` does not read as pytest's, and never `<launcher> run pytest --version`, which could create an
+//! environment.
 
 mod broken_phrases;
 mod collection_errors;

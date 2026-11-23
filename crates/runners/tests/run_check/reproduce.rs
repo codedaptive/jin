@@ -1,8 +1,10 @@
 use super::support::{check, TempDir};
 use checks::{Kind, MeasureNumber};
 use receipts::Verdict;
-use runners::{reproduce::{reproduce, reproduce_measure}, Watch};
+use runners::{reproduce::{reproduce, reproduce_measure, reproduce_measure_and_versions}, Watch};
+use std::collections::BTreeMap;
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 use std::time::Duration;
 
@@ -86,6 +88,33 @@ fn measure_with_bad_commit_is_broken_and_removes_scratch() {
         assert!(result.numbers.is_empty(), "{revision:?}");
         assert!(result.run.report.is_none(), "{revision:?}");
         assert_eq!(fs::read_dir(dir.outside("scratch")).unwrap().count(), 0, "{revision:?}");
+    }
+}
+
+#[test]
+fn reproduce_measure_and_versions_records_the_checkouts_tool_version() {
+    let dir = TempDir::new();
+    fixture(&dir, "exit 0\n");
+    let home = std::env::var("HOME").unwrap().replace('\'', "'\\''");
+    fs::write(dir.path("rustc.sh"), format!(
+        "#!/bin/sh\n[ \"$HOME\" != '{home}' ] || exit 1\nprintf 'rustc 1.70.0 (shim)\\n'\n"
+    )).unwrap();
+    fs::set_permissions(dir.path("rustc.sh"), fs::Permissions::from_mode(0o755)).unwrap();
+    let commit = commit(&dir);
+    fs::write(dir.path("rustc.sh"), "#!/bin/sh\nprintf 'rustc 1.99.0 (shim)\\n'\n").unwrap();
+    let mut check = check(Kind::Test, Some("cargo"), &["sh", "check.sh"]);
+    check.env.insert("RUSTC".into(), "./rustc.sh".into());
+
+    for (label, revision, expected, started) in [
+        ("committed shim", commit.as_str(), BTreeMap::from([("rustc".to_owned(), "1.70.0".to_owned())]), true),
+        ("missing commit", "0000000000000000000000000000000000000000", BTreeMap::new(), false),
+    ] {
+        let (result, versions) = reproduce_measure_and_versions(
+            &check, &[], &dir.path(""), revision, &dir.outside("output.log"), &dir.outside("scratch"), &watch(),
+        );
+        assert_eq!(versions, expected, "{label}");
+        assert_eq!(result.run.report.is_some(), started, "{label}");
+        assert_eq!(fs::read_dir(dir.outside("scratch")).unwrap().count(), 0, "{label}");
     }
 }
 

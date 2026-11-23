@@ -1,7 +1,7 @@
 use super::support::{check, TempDir};
 use checks::{Kind, MeasureNumber};
 use receipts::Verdict;
-use runners::{measure::{run_measure, run_measure_and_versions}, RunOptions, Watch};
+use runners::{measure::run_measure_and_versions, RunOptions, Watch};
 use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -38,10 +38,10 @@ fn measure_reports_named_numbers_and_verdicts() {
             kill_grace: Duration::from_secs(1),
             alive_every: None,
         };
-        let result = run_measure(
+        let result = run_measure_and_versions(
             &check, &numbers, &dir.path(""), &dir.outside("output.log"),
             &dir.outside("scratch"), &watch, &RunOptions::default(),
-        );
+        ).0;
         assert_eq!(&result.run.outcome.verdict, verdict, "{label}: {}", result.run.outcome.reason);
         assert_eq!(result.run.outcome.exit_code, Some(0), "{label}");
         for part in *reason_parts {

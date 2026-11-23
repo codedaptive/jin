@@ -12,6 +12,7 @@ fn each_broken_phrase_is_found_in_a_run() {
         "Error: [vitest-pool]: Timeout starting forks runner.",
         "Error: [vitest-pool]: Failed to start threads worker for test files /tmp/app/src/sum.test.ts.",
         "npm error could not determine executable to run",
+        "error Command \"vitest\" not found.",
         "npm ERR! network request to https://registry.npmjs.org/vitest failed",
         "npm error network request to https://registry.npmjs.org/vitest failed, reason: getaddrinfo EAI_AGAIN",
         "Error: getaddrinfo EAI_AGAIN registry.npmjs.org",

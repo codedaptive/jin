@@ -3,9 +3,14 @@
 //! the names of the tests it skipped, whether the covered code stood still during the run, and the tests that went
 //! missing.
 
+mod bun_starts;
 mod check_run;
+#[cfg(unix)]
+mod clean_version_output;
+mod command_word;
 mod env_starts;
 mod exited_verdict;
+mod hatch_starts;
 mod launched_at;
 mod missing_for;
 mod missing_tool;
@@ -16,9 +21,13 @@ mod npm_starts;
 mod npx_starts;
 mod option_words;
 mod outcome_verdict;
+mod pdm_starts;
 mod pinning_files_for;
+mod pipenv_starts;
 mod pipx_starts;
 mod pnpm_starts;
+mod poetry_starts;
+mod probe_cmd;
 mod python_starts;
 #[cfg(unix)]
 mod read_exited;
@@ -38,23 +47,34 @@ mod run_check_with;
 mod run_command;
 mod run_options;
 mod rustup_starts;
+mod rye_starts;
 mod skipped_names;
 mod stood_still;
 mod tool_at;
+mod tool_form;
 mod tool_versions;
 mod uv_starts;
+mod version_limit;
 mod version_output;
 mod version_probe;
 mod versions_for;
 mod versions_from;
+mod versions_with;
 mod watch;
 mod watch_default;
 mod xcrun_starts;
+mod yarn_starts;
 
+#[cfg(test)]
+mod bun_starts_tests;
+#[cfg(test)]
+mod command_word_tests;
 #[cfg(test)]
 mod env_starts_tests;
 #[cfg(test)]
 mod exited_verdict_tests;
+#[cfg(test)]
+mod hatch_starts_tests;
 #[cfg(test)]
 mod launched_at_tests;
 #[cfg(test)]
@@ -72,11 +92,19 @@ mod option_words_tests;
 #[cfg(test)]
 mod outcome_verdict_tests;
 #[cfg(test)]
+mod pdm_starts_tests;
+#[cfg(test)]
 mod pinning_files_for_tests;
+#[cfg(test)]
+mod pipenv_starts_tests;
 #[cfg(test)]
 mod pipx_starts_tests;
 #[cfg(test)]
 mod pnpm_starts_tests;
+#[cfg(test)]
+mod poetry_starts_tests;
+#[cfg(test)]
+mod probe_cmd_tests;
 #[cfg(test)]
 mod python_starts_tests;
 #[cfg(test)]
@@ -86,6 +114,8 @@ mod run_command_tests;
 #[cfg(test)]
 mod rustup_starts_tests;
 #[cfg(test)]
+mod rye_starts_tests;
+#[cfg(test)]
 mod skipped_names_tests;
 #[cfg(test)]
 mod stood_still_tests;
@@ -94,17 +124,25 @@ mod test_check;
 #[cfg(test)]
 mod tool_at_tests;
 #[cfg(test)]
+mod tool_form_tests;
+#[cfg(test)]
 mod uv_starts_tests;
 #[cfg(test)]
 mod version_probe_tests;
 #[cfg(test)]
 mod versions_from_tests;
 #[cfg(test)]
+mod versions_with_tests;
+#[cfg(test)]
 mod watch_default_tests;
 #[cfg(test)]
 mod xcrun_starts_tests;
+#[cfg(test)]
+mod yarn_starts_tests;
 
 pub use check_run::CheckRun;
+#[cfg(unix)]
+pub(crate) use clean_version_output::clean_version_output;
 pub use pinning_files_for::pinning_files_for;
 #[cfg(unix)]
 pub use run_check::run_check;
@@ -119,4 +157,6 @@ pub use tool_versions::tool_versions;
 pub(crate) use version_probe::version_probe;
 #[cfg(unix)]
 pub(crate) use versions_for::versions_for;
+#[cfg(unix)]
+pub(crate) use versions_with::versions_with;
 pub use watch::Watch;

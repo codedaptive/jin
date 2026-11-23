@@ -11,3 +11,4 @@ mod versions;
 
 pub(crate) use run_left::RunLeft;
 pub(crate) use runner::Runner;
+pub(crate) use version_probe::VersionProbe;
