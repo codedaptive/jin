@@ -2,17 +2,20 @@
 //! under validation/tensile/ and the receipts of signed checks there with no trusted signature, `status` from the receipts the store knows of (under `--here`, with this machine's tool versions asked likewise), `proven` at any commit from that commit
 //! alone but for the keys of signed checks, read at the trusted ref (under `--here`, with this machine's tool versions asked from the working folder), `run` by running each check through the runners crate and keeping its receipt through the receipts
 //! crate, where no receipt answers, `show` from validation/tensile/ or the store, by receipt id or by check (the
-//! receipt standing for its code now), with its test names when asked, and `reproduce` by running a check again at a
-//! commit in a clean checkout and keeping the receipt that says what it repeated.
+//! receipt standing for its code now), with its test names when asked, `reproduce` by running a check again at a
+//! commit in a clean checkout and keeping the receipt that says what it repeated, and `init` by proposing a
+//! tensile.toml from the build files when none is at the top, making validation/tensile/ and adding the
+//! .gitattributes line `validation/tensile/** -diff`.
 use super::checks_answer::checks_answer;
 use super::declared_checks::declared_checks;
 use super::signature_problems::signature_problems;
+use super::wired_init::wired_init;
 use super::wired_proven::wired_proven;
 use super::wired_reproduce::wired_reproduce;
 use super::wired_run::wired_run;
 use super::wired_show::wired_show;
 use super::wired_status::wired_status;
-use super::{Proving, RunOutcome, SeamError, Shown};
+use super::{InitOutcome, Proving, RunOutcome, SeamError, Shown};
 use crate::args::{ProvenArgs, ReproduceArgs, RunArgs, ShowArgs, StatusArgs};
 use crate::proof::problem_from_refused;
 use crate::report::{CheckReport, ReproduceReport};
@@ -56,5 +59,9 @@ impl Proving for Wired {
 
     fn reproduce(&self, folder: &Path, args: &ReproduceArgs) -> Result<ReproduceReport, SeamError> {
         wired_reproduce(folder, args)
+    }
+
+    fn init(&self, folder: &Path) -> Result<InitOutcome, SeamError> {
+        wired_init(folder)
     }
 }

@@ -1,12 +1,15 @@
 //! The acceptance cases' helpers: a throwaway world, running tn and git in it, reading what they left, making the
 //! receipts and minisign keys and signatures a case needs (with the BLAKE2b-512 hash they use), finding a real tool
-//! program on PATH, and the report.
+//! program on PATH, a heartbeat and the report.
 mod append_report;
 mod blake2b512;
 mod cargo_runs;
 mod checks;
 mod cmd_env;
 mod git;
+mod heartbeat;
+mod heartbeat_drop;
+mod heartbeat_start;
 mod install_cargo_shim;
 mod json;
 mod json_parse;
@@ -41,6 +44,7 @@ pub use cargo_runs::cargo_runs;
 pub use checks::Checks;
 pub use cmd_env::cmd_env;
 pub use git::git;
+pub use heartbeat::Heartbeat;
 pub use install_cargo_shim::install_cargo_shim;
 pub use json::Json;
 pub use marks::marks;
@@ -79,6 +83,8 @@ mod checks_tests;
 mod cmd_env_tests;
 #[cfg(test)]
 mod git_tests;
+#[cfg(test)]
+mod heartbeat_start_tests;
 #[cfg(test)]
 mod install_cargo_shim_tests;
 #[cfg(test)]

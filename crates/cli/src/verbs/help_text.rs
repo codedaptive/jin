@@ -12,6 +12,7 @@ usage:
   tn proven <commit> [--json] [--sealed] [--here] [--max-age <time>] [--trust <ref>]
   tn show <receipt-id or check> [--json] [--log] [--tests]
   tn checks [--json]
+  tn init [--json]
   tn install [--no-place] [--short-name] [--target claude,codex,cursor] [--mode skill] [--location local] [-y] [--json]
   tn uninstall [--json]
   tn reproduce <receipt> [--tolerance <p>%] [--json]
@@ -25,6 +26,7 @@ verbs:
   proven     whether a commit is proven, check by check, from the commit's own receipts; runs no check (--here asks each tool its version)
   show       one receipt: verdict, code, command, platform, tools, each failing test; starts nothing
   checks     reads and checks every tensile.toml: each check and what it covers
+  init       proposes a tensile.toml from the build files (never over one), makes validation/tensile/, adds its line to .gitattributes
   install    places tensile in ~/.local/bin, links tn to it unless another program owns tn, offers the agent skill
   uninstall  removes exactly what install placed; receipts are never touched
   reproduce  runs a receipt's check again at its commit in a clean checkout, or a check against a claimed number,
@@ -33,6 +35,7 @@ verbs:
 this build:
   tn run answers, for declared checks and for -- <command>.
   tn status and tn checks answer.
+  tn init answers.
   tn proven answers at any commit, read from the commit alone; the trusted keys of signed checks are read at
   the trusted ref (--trust, else main).
   tn show answers by receipt id or by check.
@@ -40,8 +43,8 @@ this build:
   tn install and tn uninstall answer.
   tn reproduce answers, for a receipt and for a claim at a commit.
   tensile is the same program as tn and answers every verb, where tn is not linked.
-  init and clean are not in this build.
-  Each answers exit 2, \"tn <verb> is not in this build\".
+  clean is not in this build.
+  It answers exit 2, \"tn clean is not in this build\".
 
 options:
   --json           one JSON object with the same facts, plus exit and next
@@ -60,9 +63,10 @@ options:
 
 exit codes (the first that applies):
   2  usage error, a problem in a check file or in validation/tensile.pub, a receipt of a signed check without a
-     trusted signature (tn checks), no check matches, not a git repository, a commit that does not resolve
+     trusted signature (tn checks), no check matches, not a git repository, a commit that does not resolve, a check
+     file tn init cannot propose (a build file it cannot resolve, or a clash with a check file)
   1  at least one check failed
-  5  a run hung or broke, a check is disputed, or install could not write
+  5  a run hung or broke, a check is disputed, install could not write, or init could not read or write
   3  a check's runner or tool is not available
   4  a check ran no test
   6  a check is unproven, or a --failed run passed, which does not prove the check

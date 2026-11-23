@@ -1,5 +1,5 @@
 use super::{
-    parse_args, ChecksArgs, Command, InstallArgs, ProvenArgs, ReproduceArgs, RunArgs, ShowArgs, StatusArgs,
+    parse_args, ChecksArgs, Command, InitArgs, InstallArgs, ProvenArgs, ReproduceArgs, RunArgs, ShowArgs, StatusArgs,
     UninstallArgs, UsageError,
 };
 
@@ -180,11 +180,13 @@ fn reproduce_routes_to_reproduce_with_its_receipt_id() {
 }
 
 #[test]
+fn init_routes_to_its_parser() {
+    assert_eq!(parse(&["init", "--json"]), Ok(Command::Init(InitArgs { json: true })));
+}
+
+#[test]
 fn verbs_not_in_this_build_are_refused_by_name() {
-    for verb in ["init", "clean"] {
-        let what = format!("tn {verb} is not in this build");
-        assert_eq!(parse(&[verb]), usage(&what, "tn help"), "{verb}");
-    }
+    assert_eq!(parse(&["clean"]), usage("tn clean is not in this build", "tn help"));
 }
 
 #[test]

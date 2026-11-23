@@ -3,12 +3,14 @@ mod checks_args;
 mod claim_arg;
 mod claim_value;
 mod command;
+mod init_args;
 mod install_args;
 mod level_value;
 mod max_age_value;
 mod option_error;
 mod parse_args;
 mod parse_checks;
+mod parse_init;
 mod parse_install_args;
 mod parse_proven;
 mod parse_reproduce;
@@ -29,6 +31,7 @@ mod usage_error;
 pub use checks_args::ChecksArgs;
 pub use claim_arg::ClaimArg;
 pub use command::Command;
+pub use init_args::InitArgs;
 pub use install_args::InstallArgs;
 pub use parse_args::parse_args;
 pub use parse_install_args::parse_install_args;
@@ -53,6 +56,8 @@ mod option_error_tests;
 mod parse_args_tests;
 #[cfg(test)]
 mod parse_checks_tests;
+#[cfg(test)]
+mod parse_init_tests;
 #[cfg(test)]
 mod parse_install_args_tests;
 #[cfg(test)]

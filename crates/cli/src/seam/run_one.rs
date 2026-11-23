@@ -3,22 +3,20 @@
 use super::check_base::check_base;
 use super::disputed_names::disputed_names;
 use super::not_run_by_name::not_run_by_name;
+use super::reply_with_receipt::reply_with_receipt;
 use super::run_locked::run_locked;
-use super::run_locked::WAIT_LINE_EVERY;
 use super::run_plan::RunPlan;
-use super::say_waiting::say_waiting;
 use super::with_receipt_parts::with_receipt_parts;
 use crate::args::RunArgs;
-use crate::proof::{disputed_report, latest_receipt};
-use crate::record::{report_from_run, run_count_of};
+use crate::proof::{disputed_report, failed_beside_dispute, latest_receipt};
+use crate::record::report_from_run;
 use crate::report::{CheckReport, Verdict};
 use crate::savings::RunCount;
 use checks::{Check, CheckFile};
 use receipts::{
-    answer_for_check, check_definition_hash_with, check_rules_of, dispute_for_check, make_key, DefinitionHash, Receipt,
-    ReceiptKey, RunAnswer, RunScope, Store,
+    answer_on_platform, check_definition_hash_with, check_rules_of, current_platform, dispute_for_check, make_key,
+    Answer, CheckAnswer, DefinitionHash, RunAnswer, RunScope, Store,
 };
-use std::io::Write;
 use std::path::Path;
 
 /// `check`'s report and its share of the saving, for the repository whose top is `top` and its open `store`. Its
@@ -30,19 +28,21 @@ use std::path::Path;
 /// for the check (from the platforms it names, any platform when it names none) dispute or answer. When two of one
 /// platform dispute on its key (spec s9), the check is disputed, naming the tests they disagree on, and nothing
 /// runs or is written, unless the run settles it: a whole run under `--fresh`, or of a check marked `fresh`, runs,
-/// and its receipt names the disputed receipts it replaces, oldest first. With `--failed`, the failing tests of the check's latest
-/// whole-run receipt of this definition are run, never answered from a receipt; with none on record the check is
-/// unproven and nothing runs. When a test asked for by name did not run (a runner that cannot run tests by name, or
-/// a name the receipt hid), a proven run is unproven, naming them; any other verdict keeps its own verdict and
-/// reason. Otherwise, unless `--fresh`, the check's `fresh` or a run of it on this key that never finished says to
-/// run, a counted receipt that answers the key answers the check and nothing starts: for a declared check only one in validation/tensile/ (spec s7: never an
+/// and its receipt names the disputed receipts it replaces, oldest first. Beside a dispute it does not settle, an
+/// undisputed counted failure that may answer (below) answers instead: the check is failed, the dispute named. With
+/// `--failed`, the failing tests of the check's latest whole-run receipt of this definition are run, never answered
+/// from a receipt; with none on record the check is unproven and nothing runs. When a test asked for by name did not
+/// run (a runner that cannot run tests by name, or a name the receipt hid), a proven run is unproven, naming them;
+/// any other verdict keeps its own verdict and reason. Otherwise, unless `--fresh`, the check's `fresh` or a run of it
+/// on this key that never finished says to run, the receipt `answer_on_platform` gives when asked on this platform
+/// answers the check and nothing starts: for a declared check only one in validation/tensile/ (spec s7: never an
 /// answer from the store alone), for a local one one in the store, where its receipts are kept (spec s4); under
-/// `--sealed` only a sealed run's receipt answers (spec s8). An answer first removes the older receipts in
-/// validation/tensile/ that the newer agreeing one makes redundant (spec s7), under the folder's lock when there may be
-/// any; when it cannot, it says so on stderr and the answer stands. Any other case runs under the folder's lock. The
-/// report of a check that ran or was answered names the disputed receipts its receipt replaced and the numbers a
-/// measure printed, and the check counts toward the saving; a broken or disputed one, or one with nothing to run,
-/// does not count.
+/// `--sealed` only a sealed run's receipt answers (spec s8). Any other case runs under the folder's lock. What the
+/// answer, or the run's receipt, then says is `reply_with_receipt`'s: a proven one while another platform the check
+/// names has no proof of its own leaves the check unproven, naming each such platform (spec s12). The report of a
+/// check that ran or was answered names the disputed receipts its receipt replaced and the numbers a measure
+/// printed, and the check counts toward the saving; a broken or disputed one, one with nothing to run, or an answer
+/// left unproven for an owed platform does not count.
 pub(crate) fn run_one(
     check: &Check,
     files: &[CheckFile],
@@ -66,8 +66,19 @@ pub(crate) fn run_one(
     let settles = !args.failed && (args.fresh || check.fresh == Some(true));
     let rules = check_rules_of(check);
     let dispute = dispute_for_check(&stored, &key, &rules);
+    let may_answer = !(args.failed || args.fresh || check.fresh == Some(true) || store.unfinished(&check.id, &key));
+    let answers = |a: &Answer| may_answer && (a.receipt.code.sealed || !args.sealed) && (a.in_directory || local);
+    let CheckAnswer { answer, owed } = answer_on_platform(&stored, &key, &rules, &current_platform());
+    let answer = answer.filter(answers);
     if let (false, Some(dispute)) = (settles, &dispute) {
-        return (disputed_report(base, dispute, disputed_names(top, store, dispute)), None);
+        let names = disputed_names(top, store, dispute);
+        return match answer.filter(|a| a.receipt.outcome.verdict == receipts::Verdict::Failed) {
+            Some(failed) => {
+                let (report, count) = reply_with_receipt(base, &failed.receipt, None, &owed, store, &key);
+                (failed_beside_dispute(report, dispute, names), count)
+            }
+            None => (disputed_report(base, dispute, names), None),
+        };
     }
     let latest = latest_receipt(&stored, &definition).map(|stored| &stored.receipt);
     let names: Vec<String> = match (args.failed, latest) {
@@ -78,12 +89,8 @@ pub(crate) fn run_one(
         let reason = format!("no failing tests on record: tn run {}", check.id);
         return (CheckReport { verdict: Verdict::Unproven, reason: Some(reason), ..base }, None);
     }
-    let may_answer = !(args.failed || args.fresh || check.fresh == Some(true) || store.unfinished(&check.id, &key));
-    let answers = |sealed: bool, in_directory: bool| may_answer && (sealed || !args.sealed) && (in_directory || local);
-    if let Some(answer) =
-        answer_for_check(&stored, &key, &rules).filter(|a| answers(a.receipt.code.sealed, a.in_directory))
-    {
-        return answered(base, &answer.receipt, store, &check.id, &key);
+    if let Some(answer) = answer {
+        return reply_with_receipt(base, &answer.receipt, None, &owed, store, &key);
     }
     let plan = RunPlan {
         check,
@@ -103,27 +110,13 @@ pub(crate) fn run_one(
     match run_locked(store, &key, plan) {
         (Ok(RunAnswer::Ran { receipt, published }), unrun) => {
             let file = published.shared.then(|| format!("validation/tensile/{}/{}.json", receipt.check.id, receipt.id));
-            let report = not_run_by_name(report_from_run(base, &receipt, false, file), &unrun, &check.id);
-            (with_receipt_parts(report, store), Some(run_count_of(&receipt, true)))
+            let report = not_run_by_name(report_from_run(base.clone(), &receipt, false, file), &unrun, &check.id);
+            let ran = with_receipt_parts(report, store);
+            reply_with_receipt(base, &receipt, Some(ran), &owed, store, &key)
         }
-        (Ok(RunAnswer::AnsweredByFirst(receipt)), _) => answered(base, &receipt, store, &check.id, &key),
+        (Ok(RunAnswer::AnsweredByFirst(receipt)), _) => reply_with_receipt(base, &receipt, None, &owed, store, &key),
         (Err(error), _) => (broken(base, error.to_string()), None),
     }
-}
-
-/// `receipt` answering the check, after any older agreeing receipts for `key` are removed under the folder's lock.
-fn answered(
-    base: CheckReport,
-    receipt: &Receipt,
-    store: &mut Store,
-    check_id: &str,
-    key: &ReceiptKey,
-) -> (CheckReport, Option<RunCount>) {
-    if let Err(error) = store.remove_agreeing_locked(check_id, key, WAIT_LINE_EVERY, &mut say_waiting) {
-        // A line that cannot be written to stderr changes nothing about the answer.
-        let _ = writeln!(std::io::stderr(), "tn: cannot remove the receipts the answer makes redundant: {error}");
-    }
-    (with_receipt_parts(report_from_run(base, receipt, true, None), store), Some(run_count_of(receipt, false)))
 }
 
 /// The check broken before anything ran, with why.

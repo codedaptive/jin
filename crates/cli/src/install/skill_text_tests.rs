@@ -11,7 +11,7 @@ fn front_matter_names_the_skill() {
 
 #[test]
 fn carries_each_command_exit_code_and_the_savings_switch() {
-    for verb in ["run", "status", "proven", "show", "checks"] {
+    for verb in ["run", "status", "proven", "show", "checks", "init"] {
         assert!(SKILL_TEXT.contains(&format!("`tensile {verb} ")), "{verb}");
     }
     for code in 0..=6 {

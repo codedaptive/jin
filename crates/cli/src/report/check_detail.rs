@@ -69,7 +69,7 @@ fn failed_reason(c: &CheckReport) -> Option<String> {
 /// `  ({level}; {platform}; covers {covers joined ", "}; made here; {age} old; {signature}; once disputed)` from the
 /// ones present (`made here` when the answer counted only this machine's receipts, the age when it depends on it, the
 /// signature word for a signed check, `once disputed` when the receipt settled a dispute), with no parentheses when
-/// none is.
+/// none is; then a failed check's reason, two spaces before it (a dispute on another platform beside the failure).
 fn on_this_code_detail(c: &CheckReport) -> String {
     let receipt = format!("on this code  receipt {}", c.receipt.as_deref().unwrap_or_default());
     let covers = (!c.covers.is_empty()).then(|| format!("covers {}", c.covers.join(", ")));
@@ -86,10 +86,8 @@ fn on_this_code_detail(c: &CheckReport) -> String {
     .into_iter()
     .flatten()
     .collect();
-    if known.is_empty() {
-        return receipt;
-    }
-    format!("{receipt}  ({})", known.join("; "))
+    let line = if known.is_empty() { receipt } else { format!("{receipt}  ({})", known.join("; ")) };
+    join_present(&[Some(line), failed_reason(c)])
 }
 
 /// What changed since the old receipt, or why the check is unproven.

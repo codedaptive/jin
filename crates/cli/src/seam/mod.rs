@@ -1,6 +1,7 @@
 //! seam: what the verbs need from the lower crates, as a trait tn owns, and `Wired`, the seam that answers it
 //! through the checks, receipts and runners crates.
 mod check_base;
+mod check_file_outcome;
 mod check_report_from_check;
 mod checks_answer;
 // commit_checks, folder_key, publish_locked, reproduce_receipt, reproduce_target and wired_reproduce answer
@@ -9,9 +10,11 @@ mod checks_answer;
 mod commit_checks;
 mod declared;
 mod declared_checks;
+mod disk_reader;
 mod disputed_names;
 #[cfg(unix)]
 mod folder_key;
+mod init_outcome;
 mod is_check_file;
 mod narrowing_for;
 mod narrowings_by_here;
@@ -19,9 +22,12 @@ mod not_run_by_name;
 mod problem_from_checks;
 mod problem_from_signature;
 mod proof_by_narrowing;
+mod proposal_problems;
 mod proving;
 #[cfg(unix)]
 mod publish_locked;
+#[cfg(unix)]
+mod reply_with_receipt;
 #[cfg(unix)]
 mod reproduce_receipt;
 #[cfg(unix)]
@@ -46,6 +52,7 @@ mod signature_problems;
 mod tracked_paths;
 mod unrun_names;
 mod wired;
+mod wired_init;
 mod wired_proven;
 #[cfg(unix)]
 mod wired_reproduce;
@@ -54,7 +61,10 @@ mod wired_run;
 mod wired_show;
 mod wired_status;
 mod with_receipt_parts;
+mod with_receipts_line;
 
+pub use check_file_outcome::CheckFileOutcome;
+pub use init_outcome::InitOutcome;
 pub use proving::Proving;
 pub use run_outcome::RunOutcome;
 pub use seam_error::SeamError;
@@ -85,6 +95,8 @@ mod problem_from_checks_tests;
 mod problem_from_signature_tests;
 #[cfg(test)]
 mod proof_by_narrowing_tests;
+#[cfg(test)]
+mod proposal_problems_tests;
 // It runs git, so it is in the integration group: the unit run skips paths holding `integration::`.
 #[cfg(test)]
 #[path = "run_inputs_for_tests.rs"]
@@ -136,3 +148,5 @@ mod wired_status_integration;
 #[cfg(all(test, unix))]
 #[path = "wired_run_tests.rs"]
 mod wired_run_integration;
+#[cfg(test)]
+mod with_receipts_line_tests;

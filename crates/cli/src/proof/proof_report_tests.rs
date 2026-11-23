@@ -72,15 +72,33 @@ fn hung() -> Receipt {
     Receipt { outcome: Outcome { verdict: R::Hung, reason: "time limit".into(), exit_code: None }, ..receipt(false) }
 }
 
-/// `signed` with its receipts in dispute: `receipt(false)` and a failed receipt `fedcba9876543210` of the same code.
-fn disputed(signed: SignedStanding) -> SignedStanding {
-    let failed = Receipt {
+/// The failed receipt `fedcba9876543210` of `receipt(false)`'s code and platform.
+fn failed() -> Receipt {
+    Receipt {
         id: "fedcba9876543210".into(),
         outcome: Outcome { verdict: R::Failed, reason: String::new(), exit_code: Some(1) },
         ..receipt(false)
-    };
-    let dispute = Dispute { receipts: vec![receipt(false), failed] };
-    SignedStanding { standing: Standing { dispute: Some(dispute), ..signed.standing }, ..signed }
+    }
+}
+
+/// `signed` with its receipts in dispute, `receipt(false)` and `failed()`, and no other platform failing: as
+/// `standing_for_key` gives it, the failure stands on the larger id (their start times are equal), and it neither
+/// counts nor answers.
+fn disputed(signed: SignedStanding) -> SignedStanding {
+    let dispute = Dispute { receipts: vec![receipt(false), failed()] };
+    let stood = Answer { receipt: failed(), in_directory: true };
+    let standing = Standing { answer: None, receipt: Some(stood), counts: false, dispute: Some(dispute), ..signed.standing };
+    SignedStanding { standing, ..signed }
+}
+
+/// `disputed`'s dispute on linux-x86_64 beside a failed receipt `5555555555555555` on macos-aarch64, which counts
+/// and answers; `signature` is that receipt's.
+fn failed_beside(signature: Option<SignatureStatus>) -> (CheckProof, SignedStanding) {
+    let other = Receipt { id: "5555555555555555".into(), platform: "macos-aarch64".into(), ..failed() };
+    let disputed = disputed(standing(Some(other.clone()), true, signature));
+    let stood = Answer { receipt: other.clone(), in_directory: true };
+    let standing = Standing { answer: Some(stood.clone()), receipt: Some(stood), counts: true, ..disputed.standing };
+    (proof(Some(other)), SignedStanding { standing, ..disputed })
 }
 
 fn proven() -> CheckReport {
@@ -153,6 +171,16 @@ fn proof_report_answers_from_the_receipt_that_counts() {
         ),
         ..CheckReport::default()
     };
+    let failed_beside_dispute = |names: Vec<String>| CheckReport {
+        verdict: Verdict::Receipt(R::Failed),
+        tests: Some(TestCounts { passed: 3, failed: 0, skipped: 0 }),
+        receipt: Some("5555555555555555".into()),
+        platform: Some("macos-aarch64".into()),
+        covers: vec!["src".into()],
+        signature: Some("signed".into()),
+        ..disputed_over(names)
+    };
+    let (beside_proof, beside_signed) = failed_beside(Some(SignatureStatus::Valid));
     let unsigned = || Some(SignatureStatus::Unsigned);
     let valid = || Some(SignatureStatus::Valid);
     let alpha = || vec!["t_alpha".to_string()];
@@ -171,6 +199,7 @@ fn proof_report_answers_from_the_receipt_that_counts() {
         ("check not signed, unsigned receipt does not count", proof(None), standing(Some(receipt(false)), false, unsigned()), false, false, alpha(), too_old),
         ("disputed, sealed asked, signed check, reads name t_alpha", proof(Some(receipt(false))), disputed(standing(Some(receipt(false)), true, valid())), true, true, alpha(), disputed_over(alpha())),
         ("disputed, reads name none", proof(Some(receipt(false))), disputed(standing(Some(receipt(false)), true, None)), false, false, Vec::new(), disputed_over(Vec::new())),
+        ("a failure on another platform beside a dispute, signed check, reads name t_alpha", beside_proof, beside_signed, false, true, alpha(), failed_beside_dispute(alpha())),
     ];
     let narrowing = Narrowing { here: None, max_age_ms: None, now_ms: 7_200_001 };
     for (name, proof, signed, sealed, check_signed, names, want) in rows {

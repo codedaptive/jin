@@ -182,6 +182,7 @@ fn on_this_code_names_made_here_the_age_and_the_signature_last() {
         ("signature after the age", CheckReport { age_seconds: Some(90), signature: Some("signed".to_string()), ..base.clone() }, "on this code  receipt 3fa9c2e1b07d55a0  (1 min old; signed)"),
         ("all and a signature", CheckReport { signature: Some("bad signature: no such key".to_string()), ..full }, "on this code  receipt 3fa9c2e1b07d55a0  (unit; macos-arm64; covers store/; made here; 2 h old; bad signature: no such key)"),
         ("failed, signature", CheckReport { verdict: Verdict::Receipt(R::Failed), signature: Some("untrusted key".to_string()), ..base.clone() }, "on this code  receipt 3fa9c2e1b07d55a0  (untrusted key)"),
+        ("failed, its reason last", CheckReport { verdict: Verdict::Receipt(R::Failed), platform: Some("linux-x86_64".to_string()), reason: Some("receipts 1111111111111111 (proven, macos-arm64), 2222222222222222 (failed, macos-arm64) disagree on this code".to_string()), ..base.clone() }, "on this code  receipt 3fa9c2e1b07d55a0  (linux-x86_64)  receipts 1111111111111111 (proven, macos-arm64), 2222222222222222 (failed, macos-arm64) disagree on this code"),
         ("neither", base, "on this code  receipt 3fa9c2e1b07d55a0"),
     ];
     let mut failures = Vec::new();

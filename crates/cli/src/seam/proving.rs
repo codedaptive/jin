@@ -1,6 +1,6 @@
 //! Proving: the seam between the verbs and the lower crates. tn owns this trait: `Wired` answers every verb through
 //! the checks, receipts and runners crates.
-use super::{RunOutcome, SeamError, Shown};
+use super::{InitOutcome, RunOutcome, SeamError, Shown};
 use crate::args::{ProvenArgs, ReproduceArgs, RunArgs, ShowArgs, StatusArgs};
 use crate::report::{CheckReport, ReproduceReport};
 use std::path::Path;
@@ -40,5 +40,12 @@ pub trait Proving {
     /// `SeamError::Broke`.
     fn reproduce(&self, _folder: &Path, _args: &ReproduceArgs) -> Result<ReproduceReport, SeamError> {
         Err(SeamError::Broke("this seam does not reproduce".to_string()))
+    }
+
+    /// Sets up the repository holding `folder` for tn: a tensile.toml proposed from its build files when none is at
+    /// its top, validation/tensile/ and the .gitattributes line `validation/tensile/** -diff`. `Wired` overrides it
+    /// through the checks crate's proposal; by default a seam does not init and answers `SeamError::Broke`.
+    fn init(&self, _folder: &Path) -> Result<InitOutcome, SeamError> {
+        Err(SeamError::Broke("this seam does not init".to_string()))
     }
 }

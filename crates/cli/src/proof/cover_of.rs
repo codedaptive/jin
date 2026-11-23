@@ -2,7 +2,7 @@
 use checks::{package_cover, Check, Cover, EntryKind, FolderEntry, RepoReader};
 use receipts::{check_cover_paths, CoverEntry, EntryContent};
 
-use super::pinning_for;
+use super::{folder_listing, pinning_for};
 
 /// The entries of `entries` (every entry git sees, as `runners::cover::read_covered_code` reads them) that `check`
 /// covers, in the given order, before receipts applies the ignore and also rules. The covered-code hash comes from
@@ -39,9 +39,9 @@ fn at_or_under(path: &str, base: &str) -> bool {
         || path.strip_prefix(base).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
-/// The folder's entries as a repository for `package_cover`: a folder's listing is worked out from the paths, an
-/// entry directly in it listed with its own kind and a deeper one making its first segment a `Folder`. A submodule
-/// is a `Folder` that lists as empty, since no entry sits under it.
+/// The folder's entries as a repository for `package_cover`: a folder's listing is `folder_listing` over the entries'
+/// paths, an entry directly in it listed with its own kind and a deeper one making its first segment a `Folder`. A
+/// submodule is a `Folder` that lists as empty, since no entry sits under it.
 struct EntriesReader<'a>(&'a [CoverEntry]);
 
 impl RepoReader for EntriesReader<'_> {
@@ -53,21 +53,8 @@ impl RepoReader for EntriesReader<'_> {
     }
 
     fn list_folder(&self, folder: &str) -> Result<Vec<FolderEntry>, String> {
-        let prefix = if folder == "." { String::new() } else { format!("{folder}/") };
-        let mut listed: Vec<FolderEntry> = Vec::new();
-        for entry in self.0 {
-            let Some(rest) = entry.path.strip_prefix(&prefix) else {
-                continue;
-            };
-            let (name, kind) = match rest.split_once('/') {
-                Some((first, _)) => (first, EntryKind::Folder),
-                None => (rest, kind_of(&entry.content)),
-            };
-            if !listed.iter().any(|listed| listed.name == name) {
-                listed.push(FolderEntry { name: name.to_owned(), kind });
-            }
-        }
-        Ok(listed)
+        let items = self.0.iter().map(|entry| (entry.path.as_str(), &entry.content));
+        folder_listing(items, folder, &|content| Ok(kind_of(content)))
     }
 }
 

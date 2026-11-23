@@ -20,6 +20,9 @@ pub enum SeamError {
     /// commit, no check of that id at the commit, or arguments of neither form.
     /// `what` says which; `fix` is the next step.
     CannotReproduce { what: String, fix: String },
+    /// `tn init`: the checks crate could not propose a check file from the build files (an unresolved
+    /// `checks::CoverError`). The text is that error's message, which names the file or member and gives its fix.
+    NoProposal(String),
     /// A program tn ran failed in a way that says nothing about the checks; the text says how.
     Broke(String),
 }

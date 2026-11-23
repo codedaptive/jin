@@ -9,7 +9,8 @@ type Members = Vec<(String, JsonValue)>;
 
 /// The answer for `e` stopping `verb`. A program tn needs that is not installed is "could not finish" (3), never a
 /// pass and not a usage error; a program tn ran that failed is a broken run (5); no repository, a commit that does not
-/// resolve, no check file in the repository and nothing for `tn reproduce` to run again are usage errors (2), as are
+/// resolve, no check file in the repository, nothing for `tn reproduce` to run again and a check file `tn init` could
+/// not propose (next: write tensile.toml by hand) are usage errors (2), as are
 /// the check files' problems, which are answered as a report of them. A commit with no check file has nothing to
 /// prove, so it is unproven (6, spec s12).
 /// Text ends with a `next: ` line; JSON is one object with `exit` and `next`.
@@ -35,6 +36,7 @@ pub fn seam_answer(e: &SeamError, verb: &'static str, json: bool) -> Answer {
             usage("no tensile.toml here".to_string(), "add a tensile.toml, or run one command: tn run -- <command>")
         }
         SeamError::CannotReproduce { what, fix } => usage(what.clone(), fix),
+        SeamError::NoProposal(what) => usage(format!("no tensile.toml proposed: {what}"), "write tensile.toml by hand"),
         SeamError::NoCheckFileAt(c) => (
             ExitStatus::Unproven,
             format!("commit {c} has no tensile.toml: nothing to prove"),
