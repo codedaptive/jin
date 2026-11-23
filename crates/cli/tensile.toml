@@ -1,0 +1,22 @@
+# cli's checks (S-101). accept is make accept's test step (spec s20, all 24 items) on throwaway repositories; cargo
+# builds tn for the test target itself (CARGO_BIN_EXE_tn), and the report goes to target/accept/report.txt, outside
+# every cover.
+[[check]]
+id     = "cli-unit"
+run    = "cargo test --manifest-path Cargo.toml --lib -- --skip integration::"
+covers = "package"
+level  = "unit"
+
+[[check]]
+id     = "cli-zone"
+run    = "cargo test --manifest-path Cargo.toml --lib -- integration::"
+covers = "package"
+tools  = ["git"]
+level  = "zone"
+
+[[check]]
+id     = "accept"
+run    = "cargo test --manifest-path Cargo.toml --test accept -- --ignored --test-threads=1"
+covers = "package"
+tools  = ["git", "swift", "pytest", "python3", "go", "node", "vitest"]
+level  = "integration"
