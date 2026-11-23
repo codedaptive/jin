@@ -9,8 +9,9 @@ use crate::receipt::{Receipt, RunScope, StoredReceipt};
 ///
 /// So only a platform the check counts takes part; a check naming platforms needs a proof from each, and while one
 /// is absent or does not answer, only an attempt that is not proven can govern. A dispute is within one platform:
-/// when one platform holds a `proven` and a `failed` receipt, none governs. Across platforms a newest `failed` on any
-/// counted platform governs before any pass, naming its platform. When none answers, the newest attempt that does
+/// when one platform holds a `proven` and a `failed` receipt, none governs, unless a counted platform that does not
+/// dispute has a newest attempt that failed: that one governs, naming its platform. Across platforms such a newest
+/// `failed` governs before any pass, naming its platform. When none answers, the newest attempt that does
 /// not answer governs, so a `broken` or `hung` run shows as such; a `not available` receipt never does. A `fresh`
 /// check is never governed by an old run: with no `--max-age` here, its receipt never counts.
 pub(crate) fn governing_receipt(receipts: &[Receipt], key: &ReceiptKey, rules: &CheckRules) -> Option<Receipt> {

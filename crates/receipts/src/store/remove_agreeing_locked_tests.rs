@@ -18,7 +18,7 @@ fn key() -> ReceiptKey {
 fn nothing_to_remove_returns_at_once_without_the_lock() {
     let repo = TempDir::new().unwrap();
     let mut store = open_store(repo.path()).unwrap();
-    let (newer, names) = test_receipt("unit", "linux-x86_64", 3, Verdict::Proven, &["t::new"]);
+    let (newer, names) = test_receipt("unit", &crate::platform::current_platform(), 3, Verdict::Proven, &["t::new"]);
     store.publish(&newer, &names, RunScope::Whole, b"", &json!({})).unwrap();
     let newer_file = repo.path().join(format!("validation/tensile/unit/{}.json", newer.receipt.id));
     let index_file = repo.path().join(".tensile/index.json");
@@ -38,8 +38,8 @@ fn nothing_to_remove_returns_at_once_without_the_lock() {
 fn an_older_agreeing_receipt_is_removed_under_the_lock() {
     let repo = TempDir::new().unwrap();
     let mut store = open_store(repo.path()).unwrap();
-    let (older, _) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &["t::old"]);
-    let (newer, names) = test_receipt("unit", "linux-x86_64", 3, Verdict::Proven, &["t::new"]);
+    let (older, _) = test_receipt("unit", &crate::platform::current_platform(), 1, Verdict::Proven, &["t::old"]);
+    let (newer, names) = test_receipt("unit", &crate::platform::current_platform(), 3, Verdict::Proven, &["t::new"]);
     store.publish(&newer, &names, RunScope::Whole, b"", &json!({})).unwrap();
     let folder = repo.path().join("validation/tensile/unit");
     let older_file = folder.join(format!("{}.json", older.receipt.id));
@@ -68,8 +68,8 @@ fn an_older_agreeing_receipt_is_removed_under_the_lock() {
 fn two_receipts_on_one_platform_with_nothing_agreeing_take_no_lock() {
     let repo = TempDir::new().unwrap();
     let mut store = open_store(repo.path()).unwrap();
-    let (older, _) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &["t::old"]);
-    let (failed, names) = test_receipt("unit", "linux-x86_64", 2, Verdict::Failed, &["t::flaky"]);
+    let (older, _) = test_receipt("unit", &crate::platform::current_platform(), 1, Verdict::Proven, &["t::old"]);
+    let (failed, names) = test_receipt("unit", &crate::platform::current_platform(), 2, Verdict::Failed, &["t::flaky"]);
     let mut receipt = failed.receipt;
     receipt.tests.passed = 0;
     receipt.tests.failed = 1;

@@ -35,7 +35,7 @@ fn standing_for_key_applies_platforms_and_fresh() {
     // Each row: name, receipts, named platforms, (fresh, max-age, now), expected standing.
     let rows = [
         ("no receipts", vec![], any, PLAIN, ids(None, None, None, false, &[])),
-        ("no platforms: as answer_for_key", vec![linux.clone(), at("a2", MAC, 20, Broken)], any, PLAIN,
+        ("no platforms: as answer_for_check", vec![linux.clone(), at("a2", MAC, 20, Broken)], any, PLAIN,
             ids(Some("a1"), Some("a1"), Some(90), true, &[])),
         ("no platforms, none answers", vec![at("a1", LINUX, 10, Hung), at("a2", MAC, 20, Broken)], any, PLAIN,
             ids(None, Some("a2"), Some(80), true, &[])),
@@ -89,7 +89,7 @@ fn standing_for_key_under_here_counts_only_receipts_made_here() {
 }
 
 #[test]
-fn standing_for_key_shows_a_disputed_receipt_without_counting_it() {
+fn standing_for_key_reports_disputes_and_counted_failures() {
     let mut store_only = at("a1", LINUX, 10, Proven);
     store_only.in_directory = false;
     // Each row: name, receipts, named platforms, expected standing, expected disputed ids.
@@ -105,16 +105,18 @@ fn standing_for_key_shows_a_disputed_receipt_without_counting_it() {
             at("a3", MAC, 30, Failed)], &[LINUX][..], ids(Some("a1"), Some("a1"), Some(90), true, &[]), None),
         ("a pass in the store alone is not a dispute", vec![store_only, at("a2", LINUX, 20, Failed)], &[][..],
             ids(Some("a2"), Some("a2"), Some(80), true, &[]), None),
+        ("linux dispute beside a mac failure", vec![at("a1", LINUX, 10, Proven), at("a2", LINUX, 20, Failed),
+            at("a3", MAC, 30, Failed)], &[LINUX, MAC][..],
+            ids(Some("a3"), Some("a3"), Some(70), true, &[]), Some(vec!["a1", "a2"])),
+        ("a newer disputed failure beside another platform's failure", vec![at("a1", LINUX, 10, Proven),
+            at("a2", LINUX, 40, Failed), at("a3", MAC, 30, Failed)], &[LINUX, MAC][..],
+            ids(Some("a3"), Some("a3"), Some(70), true, &[]), Some(vec!["a1", "a2"])),
     ];
     let narrowing = Narrowing { here: None, max_age_ms: None, now_ms: 100 };
     for (name, stored, platforms, expected, disputed) in rows {
         assert_eq!(seen(&stored, platforms, false, &narrowing), expected, "{name}");
         let rules = CheckRules { platforms: platforms.iter().map(|p| (*p).into()).collect(), fresh: false };
         let standing = standing_for_key(&stored, &fixture_key(), &rules, &narrowing);
-        if name.contains("a failure on one") {
-            assert_eq!(standing.answer.as_ref().map(|a| a.receipt.platform.as_str()), Some(LINUX), "{name}");
-            assert_eq!(standing.receipt.as_ref().map(|a| a.receipt.platform.as_str()), Some(LINUX), "{name}");
-        }
         let dispute = standing.dispute;
         let got = dispute.map(|dispute| dispute.receipts.into_iter().map(|receipt| receipt.id).collect::<Vec<_>>());
         assert_eq!(got, disputed.map(|ids| ids.into_iter().map(String::from).collect()), "{name}");

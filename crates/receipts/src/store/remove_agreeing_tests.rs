@@ -5,45 +5,55 @@ use tempfile::TempDir;
 
 use crate::directory::test_receipt;
 use crate::key::ReceiptKey;
-use crate::lookup::{answer_for_key, dispute_for_key};
+use crate::lookup::{answer_for_check, dispute_for_check, CheckRules};
 use crate::receipt::{seal_receipt, FailingTest, RunScope, SealedReceipt, Verdict};
 use crate::store::{open_store, Store};
 
 #[test]
-fn agreeing_receipts_remove_the_older_one_and_its_unreferenced_list() {
+fn removes_only_this_platforms_older_receipt_and_its_unreferenced_list() {
     let repo = TempDir::new().unwrap();
     let mut store = open_store(repo.path()).unwrap();
-    let (older, _) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &["t::old"]);
-    let (newer, names) = test_receipt("unit", "linux-x86_64", 3, Verdict::Proven, &["t::new"]);
+    let current = crate::platform::current_platform();
+    let other = if current == "linux-x86_64" { "macos-arm64" } else { "linux-x86_64" };
+    let (older, _) = test_receipt("unit", &current, 1, Verdict::Proven, &["t::old"]);
+    let (newer, names) = test_receipt("unit", &current, 3, Verdict::Proven, &["t::new"]);
     store.publish(&newer, &names, RunScope::Whole, b"", &json!({})).unwrap();
-    let (mac, names) = test_receipt("unit", "macos-arm64", 2, Verdict::Proven, &["t::mac"]);
-    store.publish(&mac, &names, RunScope::Whole, b"", &json!({})).unwrap();
+    let (other_older, _) = test_receipt("unit", other, 2, Verdict::Proven, &["t::other_old"]);
+    let (other_newer, names) = test_receipt("unit", other, 4, Verdict::Proven, &["t::other_new"]);
+    store.publish(&other_newer, &names, RunScope::Whole, b"", &json!({})).unwrap();
 
     let folder = repo.path().join("validation/tensile/unit");
     let older_file = folder.join(format!("{}.json", older.receipt.id));
     let newer_file = folder.join(format!("{}.json", newer.receipt.id));
-    let mac_file = folder.join(format!("{}.json", mac.receipt.id));
+    let other_older_file = folder.join(format!("{}.json", other_older.receipt.id));
+    let other_newer_file = folder.join(format!("{}.json", other_newer.receipt.id));
     let older_list = folder.join(format!("tests-{}.txt", older.receipt.tests.list));
+    let other_older_list = folder.join(format!("tests-{}.txt", other_older.receipt.tests.list));
     fs::write(&older_file, &older.text).unwrap();
     fs::write(&older_list, "t::old\n").unwrap();
+    fs::write(&other_older_file, &other_older.text).unwrap();
+    fs::write(&other_older_list, "t::other_old\n").unwrap();
     store.refresh().unwrap();
     let key = ReceiptKey { code: "c0de".into(), definition: "ab12".into() };
 
     assert_eq!(store.remove_agreeing("unit", &key).unwrap(), vec![older.receipt.id.clone()]);
     assert!(!older_file.exists());
     assert!(newer_file.is_file());
-    assert!(mac_file.is_file());
+    assert!(other_older_file.is_file());
+    assert!(other_newer_file.is_file());
     assert!(!older_list.exists());
+    assert!(other_older_list.is_file());
     assert!(folder.join(format!("tests-{}.txt", newer.receipt.tests.list)).is_file());
-    assert!(folder.join(format!("tests-{}.txt", mac.receipt.tests.list)).is_file());
+    assert!(folder.join(format!("tests-{}.txt", other_newer.receipt.tests.list)).is_file());
     let ids: Vec<_> = store.receipts("unit").into_iter().map(|stored| stored.receipt.id).collect();
-    assert_eq!(ids.len(), 2);
+    assert_eq!(ids.len(), 3);
     assert!(ids.contains(&newer.receipt.id));
-    assert!(ids.contains(&mac.receipt.id));
+    assert!(ids.contains(&other_older.receipt.id));
+    assert!(ids.contains(&other_newer.receipt.id));
     assert!(!ids.contains(&older.receipt.id));
 }
 
-/// A store holding a linux pass that ran `proven_names` (its list `proven_list`) and a failure of `t::flaky` on
+/// A store holding a current-platform pass that ran `proven_names` (its list `proven_list`) and a failure of `t::flaky` on
 /// `failed_platform`, after `remove_agreeing` has run; it asserts that call removed and touched nothing.
 fn failure_beside_pass(
     proven_names: &[&str],
@@ -52,7 +62,7 @@ fn failure_beside_pass(
 ) -> (TempDir, Store, SealedReceipt, SealedReceipt, ReceiptKey) {
     let repo = TempDir::new().unwrap();
     let mut store = open_store(repo.path()).unwrap();
-    let (older, _) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, proven_names);
+    let (older, _) = test_receipt("unit", &crate::platform::current_platform(), 1, Verdict::Proven, proven_names);
     let (failed, names) = test_receipt("unit", failed_platform, 2, Verdict::Failed, &["t::flaky"]);
     let mut receipt = failed.receipt;
     receipt.tests.passed = 0;
@@ -85,10 +95,11 @@ fn failure_beside_pass(
 
 #[test]
 fn a_disputing_platform_keeps_its_receipts_and_names_only_tests_a_pass_passed() {
-    let (repo, store, older, failed, key) = failure_beside_pass(&["t::old"], "t::old\n", "linux-x86_64");
+    let (repo, store, older, failed, key) =
+        failure_beside_pass(&["t::old"], "t::old\n", &crate::platform::current_platform());
     let candidates = store.receipts("unit");
-    assert!(answer_for_key(&candidates, &key).is_none());
-    let dispute = dispute_for_key(&candidates, &key).unwrap_or_else(|| panic!("no dispute"));
+    assert!(answer_for_check(&candidates, &key, &CheckRules::default()).is_none());
+    let dispute = dispute_for_check(&candidates, &key, &CheckRules::default()).unwrap_or_else(|| panic!("no dispute"));
     assert_eq!(
         crate::lookup::disputed_tests(
             &dispute,
@@ -103,13 +114,15 @@ fn a_disputing_platform_keeps_its_receipts_and_names_only_tests_a_pass_passed() 
 
 #[test]
 fn a_failure_beside_a_pass_on_another_platform_is_kept_and_answers() {
+    let current = crate::platform::current_platform();
+    let other = if current == "linux-x86_64" { "macos-arm64" } else { "linux-x86_64" };
     let (_repo, store, _older, failed, key) =
-        failure_beside_pass(&["t::flaky", "t::other"], "t::flaky\nt::other\n", "macos-arm64");
+        failure_beside_pass(&["t::flaky", "t::other"], "t::flaky\nt::other\n", other);
     let candidates = store.receipts("unit");
-    let answer = answer_for_key(&candidates, &key).unwrap_or_else(|| panic!("no answer"));
+    let answer = answer_for_check(&candidates, &key, &CheckRules::default()).unwrap_or_else(|| panic!("no answer"));
     assert_eq!(
         (answer.receipt.id.as_str(), answer.receipt.platform.as_str()),
-        (failed.receipt.id.as_str(), "macos-arm64")
+        (failed.receipt.id.as_str(), other)
     );
-    assert!(dispute_for_key(&candidates, &key).is_none());
+    assert!(dispute_for_check(&candidates, &key, &CheckRules::default()).is_none());
 }
