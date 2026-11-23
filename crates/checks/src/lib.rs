@@ -16,12 +16,15 @@ mod checked;
 mod cover;
 mod cover_error;
 mod cover_error_display;
+mod cover_item_covers;
 mod definition_with_numbers;
 mod entry_kind;
 mod find_package;
 mod folder_entry;
 mod folder_file;
+mod glob_matches;
 mod has_pytest;
+mod is_cover_glob;
 mod is_never_covered;
 mod kind;
 mod kind_word;
@@ -87,13 +90,19 @@ mod cover_error_display_tests;
 #[cfg(test)]
 mod cover_error_tests;
 #[cfg(test)]
+mod cover_item_covers_tests;
+#[cfg(test)]
 mod definition_with_numbers_tests;
 #[cfg(test)]
 mod find_package_tests;
 #[cfg(test)]
 mod folder_file_tests;
 #[cfg(test)]
+mod glob_matches_tests;
+#[cfg(test)]
 mod has_pytest_tests;
+#[cfg(test)]
+mod is_cover_glob_tests;
 #[cfg(test)]
 mod is_never_covered_tests;
 #[cfg(test)]
@@ -174,9 +183,12 @@ pub use check_file::CheckFile;
 pub use checked::Checked;
 pub use cover::Cover;
 pub use cover_error::CoverError;
+pub use cover_item_covers::cover_item_covers;
 pub use definition_with_numbers::definition_with_numbers;
 pub use entry_kind::EntryKind;
 pub use folder_entry::FolderEntry;
+pub use glob_matches::glob_matches;
+pub use is_cover_glob::is_cover_glob;
 pub use is_never_covered::is_never_covered;
 pub use kind::Kind;
 pub use kind_word::kind_word;

@@ -81,10 +81,10 @@ pub(crate) fn read_check(
         runner,
         cover: read_cover(table, dir, &mut errors),
         starts: run.as_deref().and_then(|words| read_starts(words, dir, in_repo)),
-        also: read_field(table, "also", &mut errors, |v, f| as_paths(v, f, dir, false, true)).unwrap_or_default(),
-        outside: read_field(table, "outside", &mut errors, |v, f| as_paths(v, f, dir, true, false))
+        also: read_field(table, "also", &mut errors, |v, f| as_paths(v, f, dir, false, true, false)).unwrap_or_default(),
+        outside: read_field(table, "outside", &mut errors, |v, f| as_paths(v, f, dir, true, false, false))
             .unwrap_or_default(),
-        ignore: read_field(table, "ignore", &mut errors, |v, f| as_paths(v, f, dir, false, false))
+        ignore: read_field(table, "ignore", &mut errors, |v, f| as_paths(v, f, dir, false, false, false))
             .unwrap_or_default(),
         env: read_field(table, "env", &mut errors, as_env).unwrap_or_default(),
         tools: read_field(table, "tools", &mut errors, as_strings).unwrap_or_default(),
