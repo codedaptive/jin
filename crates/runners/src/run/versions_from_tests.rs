@@ -9,12 +9,11 @@ use super::versions_from::versions_from;
 const CARGO_LINE: &str = "cargo 1.82.0 (8f40fc59f 2024-08-21)\n";
 const RUSTC_LINE: &str = "rustc 1.82.0 (f6e511eec 2024-10-15)\n";
 
-/// One case: the check, what `cargo --version` and `rustc --version` give, the expected map and the tools asked.
+/// One case: the check, each tool's output, the expected map and the tools asked.
 struct Row<'a> {
     name: &'a str,
     check: Check,
-    cargo: Option<&'a str>,
-    rustc: Option<&'a str>,
+    outputs: &'a [(&'a str, Option<&'a str>)],
     expected: &'a [(&'a str, &'a str)],
     asked: &'a [&'a str],
 }
@@ -23,63 +22,106 @@ struct Row<'a> {
 fn versions_come_from_the_cargo_and_rustc_lines_of_a_cargo_check() {
     let cargo = || check(Kind::Test, Some("cargo"), &["cargo", "test"]);
     let both: &[&str] = &["cargo", "rustc"];
+    let mut command_with_tool = check(Kind::Command, None, &["make", "lint"]);
+    command_with_tool.tools = vec!["docker".into()];
+    let mut cargo_with_tool = cargo();
+    cargo_with_tool.tools = vec!["jq".into()];
+    let mut measure_with_tool = check(Kind::Measure, None, &["probe"]);
+    measure_with_tool.tools = vec!["probe".into()];
+    let mut cargo_declared_twice = cargo();
+    cargo_declared_twice.tools = vec!["cargo".into(), "cargo".into()];
+    let mut cargo_declaring_rustc = cargo();
+    cargo_declaring_rustc.tools = vec!["rustc".into()];
     let rows = [
         Row {
             name: "both read",
             check: cargo(),
-            cargo: Some(CARGO_LINE),
-            rustc: Some(RUSTC_LINE),
+            outputs: &[("cargo", Some(CARGO_LINE)), ("rustc", Some(RUSTC_LINE))],
             expected: &[("cargo", "1.82.0"), ("rustc", "1.82.0")],
             asked: both,
         },
         Row {
             name: "no cargo output",
             check: cargo(),
-            cargo: None,
-            rustc: Some(RUSTC_LINE),
+            outputs: &[("cargo", None), ("rustc", Some(RUSTC_LINE))],
             expected: &[("rustc", "1.82.0")],
             asked: both,
         },
         Row {
             name: "unreadable rustc",
             check: cargo(),
-            cargo: Some(CARGO_LINE),
-            rustc: Some("error: no such toolchain\n"),
+            outputs: &[("cargo", Some(CARGO_LINE)), ("rustc", Some("error: no such toolchain\n"))],
             expected: &[("cargo", "1.82.0")],
             asked: both,
         },
-        Row { name: "neither", check: cargo(), cargo: None, rustc: None, expected: &[], asked: both },
+        Row { name: "neither", check: cargo(), outputs: &[], expected: &[], asked: both },
         Row {
             name: "command check",
             check: check(Kind::Command, None, &["make", "lint"]),
-            cargo: Some(CARGO_LINE),
-            rustc: Some(RUSTC_LINE),
+            outputs: &[("cargo", Some(CARGO_LINE)), ("rustc", Some(RUSTC_LINE))],
             expected: &[],
             asked: &[],
         },
         Row {
             name: "junit check",
             check: check(Kind::Test, Some("junit"), &["pytest"]),
-            cargo: Some(CARGO_LINE),
-            rustc: Some(RUSTC_LINE),
+            outputs: &[("cargo", Some(CARGO_LINE)), ("rustc", Some(RUSTC_LINE))],
             expected: &[],
             asked: &[],
         },
+        Row {
+            name: "declared tool on a command check",
+            check: command_with_tool,
+            outputs: &[("docker", Some("Docker version 24.0.6, build ed223bc\n"))],
+            expected: &[("docker", "24.0.6")],
+            asked: &["docker"],
+        },
+        Row {
+            name: "cargo check with a declared tool",
+            check: cargo_with_tool,
+            outputs: &[("cargo", Some(CARGO_LINE)), ("rustc", Some(RUSTC_LINE)), ("jq", Some("jq-1.7.1\n"))],
+            expected: &[("cargo", "1.82.0"), ("rustc", "1.82.0"), ("jq", "jq-1.7.1")],
+            asked: &["cargo", "rustc", "jq"],
+        },
+        Row {
+            name: "unreadable declared tool on a measure",
+            check: measure_with_tool,
+            outputs: &[("probe", None)],
+            expected: &[("probe", "(unreadable)")],
+            asked: &["probe"],
+        },
+        Row {
+            name: "declared runner tool the runner could not read",
+            check: cargo_declared_twice,
+            outputs: &[("cargo", None), ("rustc", Some(RUSTC_LINE))],
+            expected: &[("cargo", "(unreadable)"), ("rustc", "1.82.0")],
+            asked: both,
+        },
+        Row {
+            name: "a declared runner tool the runner could not read is not asked again",
+            check: cargo_declaring_rustc,
+            outputs: &[("cargo", Some(CARGO_LINE)), ("rustc", Some("rustc-custom 1.9.0\n"))],
+            expected: &[("cargo", "1.82.0"), ("rustc", "(unreadable)")],
+            asked: both,
+        },
     ];
+    let mut failures = Vec::new();
     for row in rows {
         let asked = RefCell::new(Vec::new());
         let output = |tool: &str| {
             asked.borrow_mut().push(tool.to_string());
-            match tool {
-                "cargo" => row.cargo.map(str::to_string),
-                "rustc" => row.rustc.map(str::to_string),
-                _ => None,
-            }
+            row.outputs.iter().find(|(name, _)| *name == tool).and_then(|(_, output)| output.map(str::to_string))
         };
         let versions = versions_from(&row.check, &output);
         let expected: BTreeMap<String, String> =
             row.expected.iter().map(|(tool, version)| (tool.to_string(), version.to_string())).collect();
-        assert_eq!(versions, expected, "row: {}", row.name);
-        assert_eq!(asked.into_inner(), row.asked, "row: {}", row.name);
+        if versions != expected {
+            failures.push(format!("row: {}: versions {versions:?}, expected {expected:?}", row.name));
+        }
+        let asked = asked.into_inner();
+        if asked != row.asked {
+            failures.push(format!("row: {}: asked {asked:?}, expected {:?}", row.name, row.asked));
+        }
     }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

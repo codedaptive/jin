@@ -13,8 +13,8 @@ use super::version_output::version_output;
 use super::versions_from::versions_from;
 
 /// Tool name to version for `check`'s run (spec s7), each tool asked from `base`'s folder and with `base`'s
-/// environment, by the check's runner's `version_probe` or, with none, as `<tool> --version`. A tool that cannot be
-/// run or read is left out.
+/// environment, by the check's runner's `version_probe` or, with none, as `<tool> --version`. A runner's tool that
+/// cannot be run or read is left out; a declared one is recorded as `(unreadable)`.
 pub(crate) fn versions_for(check: &Check, base: &procio::Cmd) -> BTreeMap<String, String> {
     let probe = reader_for(check).ok().and_then(|reader| reader.runner()?.version_probe);
     versions_from(check, &|tool| {
