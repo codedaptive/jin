@@ -31,6 +31,8 @@ pub(crate) fn publish_receipt(repo: &Path, check_text: &str, verdict: receipts::
     let rules = CoverRules::default();
     let hash = receipts::code_hash(&entries, &rules);
     let names = vec!["t_alpha".to_string()];
+    // Every field is set today; the base keeps this literal building when receipts adds a field.
+    #[allow(clippy::needless_update)]
     let receipt = Receipt {
         id: String::new(),
         check: CheckPart { id: check.id, kind: "command".into(), level: None, definition: Default::default(), definition_hash },
@@ -43,6 +45,7 @@ pub(crate) fn publish_receipt(repo: &Path, check_text: &str, verdict: receipts::
         selection: "all".into(),
         time: TimePart { started_ms: receipts::now_ms(), wall_seconds: 1.0, cpu_seconds: 1.0, build_seconds: None, load: None },
         log: LogPart { chars: 3, hash: "00".into() },
+        ..Default::default()
     };
     let sealed = receipts::seal_receipt(receipt);
     receipts::open_store(repo).unwrap().publish(&sealed, &names, RunScope::Whole, b"log", &serde_json::json!([{ "name": "t_alpha" }])).unwrap();

@@ -15,6 +15,8 @@ pub(crate) fn show_fixture(proven: bool) -> Receipt {
 }
 
 /// The spec's example: a failed receipt with two failing tests (one without a message) and gone tests.
+// Every field is set today; the base keeps this literal building when receipts adds a field.
+#[allow(clippy::needless_update)]
 fn failed() -> Receipt {
     Receipt {
         id: "8b21d04c7e11a3f2".into(),
@@ -58,6 +60,7 @@ fn failed() -> Receipt {
         selection: "all".into(),
         time: TimePart { started_ms: 1, wall_seconds: 1.0, cpu_seconds: 1.0, build_seconds: None, load: None },
         log: LogPart { chars: 5120, hash: "ffee".into() },
+        ..Default::default()
     }
 }
 

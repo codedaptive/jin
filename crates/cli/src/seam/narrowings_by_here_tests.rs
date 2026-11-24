@@ -4,11 +4,14 @@ use receipts::{Here, Narrowing};
 use super::narrowing_for_tests::{check, tools};
 use super::narrowings_by_here::narrowings_by_here;
 
+// Every field is set today; the base keeps this literal building when receipts adds a field.
+#[allow(clippy::needless_update)]
 fn here_with(pairs: &[(&str, &str)]) -> Narrowing {
     Narrowing {
         here: Some(Here { platform: receipts::current_platform(), tools: tools(pairs) }),
         max_age_ms: Some(60_000),
         now_ms: 7,
+        ..Default::default()
     }
 }
 

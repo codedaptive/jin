@@ -7,6 +7,8 @@ use std::collections::BTreeMap;
 /// The narrowing `check` is asked under at `now_ms`: `--max-age` as `max_age_ms`, and under `--here` (`here`) this
 /// machine's platform with the tools `check` uses at the versions `versions` gives for it, so a receipt of the check
 /// counts as made here by that check's own tools alone. Without `--here`, `versions` is never asked.
+// Every field is set today; the base keeps this literal building when receipts adds a field.
+#[allow(clippy::needless_update)]
 pub(crate) fn narrowing_for(
     check: &Check,
     versions: &dyn Fn(&Check) -> BTreeMap<String, String>,
@@ -15,5 +17,5 @@ pub(crate) fn narrowing_for(
     now_ms: u64,
 ) -> Narrowing {
     let here = here.then(|| Here { platform: receipts::current_platform(), tools: versions(check) });
-    Narrowing { here, max_age_ms, now_ms }
+    Narrowing { here, max_age_ms, now_ms, ..Default::default() }
 }

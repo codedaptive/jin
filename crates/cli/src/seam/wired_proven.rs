@@ -64,7 +64,9 @@ pub(crate) fn wired_proven(folder: &Path, args: &ProvenArgs) -> Result<Vec<Check
 /// machine (`narrowings_by_here`), the proof is read once per group, and each check takes its standing from the read
 /// made under its own narrowing (`proof_by_narrowing`).
 fn narrowed_proof(top: &Path, args: &ProvenArgs) -> Result<(SignedProof, Vec<Narrowing>, Vec<Check>), ProofError> {
-    let plain = Narrowing { here: None, max_age_ms: args.max_age_ms, now_ms: receipts::now_ms() };
+    // Every field is set today; the base keeps this literal building when receipts adds a field.
+    #[allow(clippy::needless_update)]
+    let plain = Narrowing { here: None, max_age_ms: args.max_age_ms, now_ms: receipts::now_ms(), ..Default::default() };
     let trust = args.trust.as_deref();
     let seen: RefCell<Vec<Check>> = RefCell::new(Vec::new());
     let recording = |c: &Check| {

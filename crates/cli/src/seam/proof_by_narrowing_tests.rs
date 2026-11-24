@@ -6,13 +6,22 @@ use receipts::{
 
 use super::proof_by_narrowing::proof_by_narrowing;
 
+// Every field is set today; the base keeps this literal building when receipts adds a field.
+#[allow(clippy::needless_update)]
 fn narrowing(cargo: &str) -> Narrowing {
     let tools = BTreeMap::from([("cargo".to_string(), cargo.to_string())]);
-    Narrowing { here: Some(Here { platform: "macos-arm64".into(), tools }), max_age_ms: None, now_ms: 7 }
+    Narrowing {
+        here: Some(Here { platform: "macos-arm64".into(), tools }),
+        max_age_ms: None,
+        now_ms: 7,
+        ..Default::default()
+    }
 }
 
+// Every field is set today; the base keeps this literal building when receipts adds a field.
+#[allow(clippy::needless_update)]
 fn plain() -> Narrowing {
-    Narrowing { here: None, max_age_ms: None, now_ms: 7 }
+    Narrowing { here: None, max_age_ms: None, now_ms: 7, ..Default::default() }
 }
 
 /// A check `id` whose key's code is `code`, standing with `counts` at `age_ms`, signed by a trusted key when it counts.

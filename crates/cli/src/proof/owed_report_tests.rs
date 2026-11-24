@@ -6,6 +6,8 @@ use super::owed_report;
 use crate::report::{CheckReport, Verdict};
 use receipts::Verdict as R;
 
+// Every field is set today; the base keeps this literal building when receipts adds a field.
+#[allow(clippy::needless_update)]
 fn broken() -> Receipt {
     Receipt {
         id: "1111111111111111".into(),
@@ -42,6 +44,7 @@ fn broken() -> Receipt {
         selection: "all".into(),
         time: TimePart { started_ms: 1, wall_seconds: 1.0, cpu_seconds: 1.0, build_seconds: None, load: None },
         log: LogPart { chars: 0, hash: "00".into() },
+        ..Default::default()
     }
 }
 

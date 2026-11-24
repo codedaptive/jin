@@ -10,6 +10,8 @@ use receipts::{
 };
 use runners::CoveredCode;
 
+// Every field is set today; the base keeps this literal building when receipts adds a field.
+#[allow(clippy::needless_update)]
 fn receipt(id: &str, failing: &[&str]) -> Receipt {
     let failure = |name: &&str| FailingTest { name: name.to_string(), place: String::new(), message: String::new() };
     Receipt {
@@ -47,6 +49,7 @@ fn receipt(id: &str, failing: &[&str]) -> Receipt {
         selection: "all".into(),
         time: TimePart { started_ms: 100, wall_seconds: 1.0, cpu_seconds: 1.0, build_seconds: None, load: None },
         log: LogPart { chars: 0, hash: "00".into() },
+        ..Default::default()
     }
 }
 

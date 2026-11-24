@@ -30,6 +30,8 @@ pub fn full_receipt_from_run(
     inputs: &RunInputs,
 ) -> Result<FullReceipt, String> {
     let names: Vec<String> = run.entries.iter().map(|entry| scrub_test_name(&entry.name)).collect();
+    // Every field is set today; the base keeps this literal building when receipts adds a field.
+    #[allow(clippy::needless_update)]
     let receipt = Receipt {
         id: String::new(),
         check: CheckPart {
@@ -51,6 +53,7 @@ pub fn full_receipt_from_run(
             chars: u64::try_from(String::from_utf8_lossy(&inputs.log).chars().count()).unwrap_or(u64::MAX),
             hash: sha256_hex(&inputs.log),
         },
+        ..Default::default()
     };
     Ok(FullReceipt {
         receipt,
