@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 /// gitlink: a nested repository), with the revision its object names, sorted by path, each once. An unmerged path
 /// appears once per stage; it keeps the object of stage 0, else of its lowest stage. Failed, naming the record, for
 /// a record with no tab or without its three fields, or a gitlink whose path is not UTF-8: an answer that cannot be
-/// read whole is not given in part. Reproduces Tensile's runners `parse_gitlinks`
-/// (crates/runners/src/cover/parse_gitlinks.rs).
+/// read whole is not given in part. Reproduces how Tensile's runners read
+/// the same listing (their `parse_gitlinks`).
 pub(crate) fn parse_nested_pins(stdout: &[u8]) -> Result<Vec<NestedPin>, VcsError> {
     // Each path's (stage, object) kept so far; stages are one digit, so text order is number order.
     let mut staged: BTreeMap<String, (String, String)> = BTreeMap::new();

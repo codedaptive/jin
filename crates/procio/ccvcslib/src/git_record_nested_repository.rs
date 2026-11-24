@@ -1,6 +1,6 @@
 //! `git_record_nested_repository`: a nested repository pinned in the index at one revision, without its folder.
 
-use super::git_run::git_run;
+use super::git_run_unlimited::git_run_unlimited;
 use super::is_revision_id::is_revision_id;
 use super::reply_bytes::reply_bytes;
 use super::{GitEnvPolicy, Revision, VcsError};
@@ -10,7 +10,8 @@ use std::path::Path;
 /// `git -c core.autocrlf=false update-index --add --cacheinfo 160000,<revision>,<path>` in `dir`: a gitlink at
 /// `path` (relative to `dir`) in the index, whether or not a folder is there. `path` travels inside the one
 /// `--cacheinfo` argument, so it never reaches git as an option. A git failure is Failed with git's words.
-/// Answers Tensile's runners `write_sealed_copy.rs:58`.
+/// It writes the index, so it runs with no time limit (`git_run_unlimited`). Replaces Tensile's runners pinning a
+/// nested repository in a sealed copy's index.
 pub(crate) fn git_record_nested_repository(
     policy: GitEnvPolicy,
     dir: &Path,
@@ -25,5 +26,5 @@ pub(crate) fn git_record_nested_repository(
     }
     let cacheinfo = format!("160000,{},{path}", revision.0);
     let args = ["-c", "core.autocrlf=false", "update-index", "--add", "--cacheinfo", &cacheinfo];
-    reply_bytes(git_run(dir, &args, policy)).map(drop)
+    reply_bytes(git_run_unlimited(dir, &args, policy)).map(drop)
 }

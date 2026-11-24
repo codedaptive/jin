@@ -8,18 +8,19 @@ use std::ffi::OsString;
 use std::fs::File;
 use std::io;
 use std::path::Path;
-use std::process::Child;
+use std::process::{Child, Stdio};
 
 use crate::command_for::command_for;
 use crate::outcome::Outcome;
 use crate::spawn_error_outcome::spawn_error_outcome;
 use crate::Cmd;
 
-/// Creates or truncates `log` and starts `cmd` with stdout and stderr both on it. The two share one file
-/// description, so their lines interleave in the order written. The processes the program starts inherit both, so
-/// every one that keeps the inherited stdout and stderr writes into the log too; one that points them elsewhere
-/// does not. `kept` and `extra` shape the environment as `command_for` says. A log that cannot be opened is
-/// `CouldNotStart` naming it; a spawn error is read by `spawn_error_outcome`.
+/// Creates or truncates `log` and starts `cmd` with stdin null and stdout and stderr both on the log. The two share
+/// one file description, so their lines interleave in the order written. The processes the program starts inherit
+/// both, so every one that keeps the inherited stdout and stderr writes into the log too; one that points them
+/// elsewhere does not. `kept` and `extra` shape the environment as `command_for` says. The program leads a process
+/// group of its own, so the tree can also be stopped as a group when a stop by pid misses one. A log that cannot be
+/// opened is `CouldNotStart` naming it; a spawn error is read by `spawn_error_outcome`.
 pub(crate) fn spawn_logged(
     cmd: &Cmd,
     log: &Path,
@@ -31,7 +32,8 @@ pub(crate) fn spawn_logged(
     };
     let stdout = File::create(log).map_err(could_not_open)?;
     let stderr = stdout.try_clone().map_err(could_not_open)?;
-    command_for(cmd, kept, extra)
+    command_for(cmd, kept, extra, true)
+        .stdin(Stdio::null())
         .stdout(stdout)
         .stderr(stderr)
         .spawn()

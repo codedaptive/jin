@@ -1,6 +1,6 @@
 #![cfg(unix)]
 
-use procio::{git_cmd, index_files, run, IndexEntry, WorkTreeState};
+use procio::{git_cmd, index_files, run, GitError, IndexEntry, WorkTreeState};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -42,6 +42,13 @@ fn git(repo: &Path, args: &[&str]) -> String {
     let output = run(&cmd).unwrap();
     assert_eq!(output.code, Some(0), "git {args:?}: {}", String::from_utf8_lossy(&output.stderr));
     String::from_utf8(output.stdout).unwrap()
+}
+
+#[test]
+fn index_files_outside_a_repository_is_not_a_repository() {
+    let dir = TempDir::new();
+    let result = index_files(&dir.0);
+    assert!(matches!(&result, Err(GitError::NotARepository { repo }) if repo == &dir.0), "got {result:?}");
 }
 
 #[test]

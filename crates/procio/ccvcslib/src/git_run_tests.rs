@@ -76,6 +76,53 @@ fn child_answers_from_its_cwd_despite_inherited_git_variables() {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn child_sees_safe_git_environment_for_both_policies() {
+    if std::env::var_os("CCVCSLIB_GIT_RUN_ENV_CHILD").is_none() {
+        return;
+    }
+    let tmp = TempDir::new("grun-safe-env");
+    let repo = init_repo(&tmp.join("repo"));
+    let mut failures = Vec::new();
+    for policy in [GitEnvPolicy::Lifecycle, GitEnvPolicy::Hook] {
+        let reply = git_run(&repo, &["-c", "alias.showenv=!env", "showenv"], policy);
+        let GitReply::Ok(stdout) = reply else {
+            panic!("{policy:?}: {reply:?}");
+        };
+        let stdout = String::from_utf8(stdout).expect("utf-8 environment");
+        for expected in ["GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0"] {
+            if !stdout.lines().any(|line| line == expected) {
+                failures.push(format!("{policy:?}: missing {expected}"));
+            }
+        }
+        if stdout.lines().any(|line| line.starts_with("GIT_GLOB_PATHSPECS=")) {
+            failures.push(format!("{policy:?}: GIT_GLOB_PATHSPECS was inherited"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[cfg(unix)]
+#[test]
+fn inherited_git_controls_are_sanitized_in_a_child_process() {
+    let out = Command::new(std::env::current_exe().expect("test binary"))
+        .args([
+            "--exact",
+            "git_run_integration::child_sees_safe_git_environment_for_both_policies",
+            "--test-threads=1",
+        ])
+        .env("CCVCSLIB_GIT_RUN_ENV_CHILD", "1")
+        .env("GIT_TERMINAL_PROMPT", "1")
+        .env("GIT_OPTIONAL_LOCKS", "1")
+        .env("GIT_GLOB_PATHSPECS", "1")
+        .output()
+        .expect("child runs");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "{stdout}{}", String::from_utf8_lossy(&out.stderr));
+    assert!(stdout.contains("1 passed"), "{stdout}");
+}
+
 #[test]
 fn inherited_git_variables_are_removed_in_a_child_process() {
     let tmp = TempDir::new("grun-env");

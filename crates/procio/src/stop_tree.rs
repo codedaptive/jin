@@ -7,7 +7,7 @@
 //! the fresh read that precedes the KILL gets SIGTERM only.
 //!
 //! No sibling unit tests: it signals real processes, which a unit test may not. Its pure parts (`tree_of`,
-//! `signal_cmd`, `group_kill_cmd`) have their own; it is proved by the integration tests in `tests/run_logged.rs`.
+//! `signal_cmd`, `kill_group_cmd`) have their own; it is proved by the integration tests in `tests/run_logged.rs`.
 
 use std::io;
 use std::num::NonZeroU32;
@@ -15,18 +15,22 @@ use std::process::{Child, ExitStatus};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::group_kill_cmd::group_kill_cmd;
+use crate::kill_group_cmd::kill_group_cmd;
 use crate::process_row::ProcessRow;
 use crate::read_process_table::read_process_table;
-use crate::run;
 use crate::signal::Signal;
 use crate::signal_cmd::signal_cmd;
 use crate::tree_of::tree_of;
+use crate::{run, Cmd};
+
+/// The group kill's time limit. `kill` gets no input and ends at once; the bound only stops a stuck `kill` from
+/// holding the stop, since `run` waits forever without one. 10 s is far longer than it needs.
+const KILL_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Sends SIGTERM to every process of `child`'s tree in a first snapshot, children first, then to `child`; waits up
 /// to `grace`, polling every `tick`, for all of them to end. Then SIGKILLs the tree as a second snapshot shows it
 /// (children first, alive ones only), then `child`, then the child's process group (its id is the child's pid:
-/// `command_for` makes the child a group leader). When that second snapshot cannot be read, only `child` and the
+/// `spawn_logged` makes the child a group leader). When that second snapshot cannot be read, only `child` and the
 /// group are killed. Returns the child's exit status once reaped. A tree with nothing alive (a zombie child and no
 /// leftovers) skips the wait.
 ///
@@ -50,7 +54,7 @@ pub(crate) fn stop_tree(child: &mut Child, grace: Duration, tick: Duration) -> i
     kill.push(root);
     signal_each(&kill, Signal::Kill);
     if let Some(pgid) = NonZeroU32::new(root) {
-        let _ = run(&group_kill_cmd(pgid));
+        let _ = run(&Cmd { timeout: Some(KILL_TIMEOUT), ..kill_group_cmd(pgid) });
     }
     child.wait()
 }

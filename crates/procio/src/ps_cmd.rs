@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use crate::Cmd;
 
-/// `ps` reads the table and ends at once; the limit is there because Temperare's `run` waits forever without one,
+/// `ps` reads the table and ends at once; the limit is there because procio's `run` waits forever without one,
 /// and 10 s is far longer than it needs.
 const PS_TIMEOUT: Duration = Duration::from_secs(10);
 

@@ -1,12 +1,14 @@
 //! ccvcslib, the Code Chi VCS library, copied from Tessera's crates/vcs at eb05b2ae2: a leaf crate that answers the
 //! questions Code Chi tools ask the version control system. It holds the trait `Vcs` (methods answering its
-//! questions, in neutral words) and its one implementation, `GitVcs`, whose methods each make at most three bounded git
-//! calls (`git_run`, over the spawn `git_run_with_input`; `uncommitted_paths` up to three: status, top level,
+//! questions, in neutral words) and its one implementation, `GitVcs`, whose methods each make at most three git calls,
+//! bounded for reads and with no time limit for the copies and writes of a working copy (`git_run` and
+//! `git_run_unlimited`, over the spawn `git_run_with_input`; `uncommitted_paths` up to three: status, top level,
 //! hash-object; `uncommitted_diff` up to three: rev-parse, hash-object, diff; `own_repository` and `mid_rewrite`
 //! none, reading the files; `track_paths` and `stored_contents` none when given nothing), with
 //! `GitVcs`'s own git-only methods off the trait (`hooks_dir`, `release_tags`). The spawn (`git_run_with_input`,
-//! `git_run` over it) and its no-progress wait (`wait_bounded`, `read_child_activity`) are crate-private, so
-//! no caller runs a git command of its own choosing. Public are the environment policy (`GitEnvPolicy`,
+//! `git_run` and `git_run_unlimited` over it), its environment (`git_env_sets`), its time limit (`GitLimit`,
+//! `git_limit_bounds`) and its no-progress wait (`wait_bounded`, `read_child_activity`) are crate-private, so no
+//! caller runs a git command of its own choosing or picks its limit. Public are the environment policy (`GitEnvPolicy`,
 //! `git_env_removes`) and the types the questions answer with.
 //! Past the charter's 150 lines because it is the bridge of a flat crate: one declaration per file and nothing else.
 
@@ -31,6 +33,7 @@ mod git_common_ancestor;
 mod git_dirty_paths;
 mod git_env_policy;
 mod git_env_removes;
+mod git_env_sets;
 mod git_file_at_revision;
 mod git_files;
 mod git_files_at_revision;
@@ -45,7 +48,10 @@ mod git_resolve_revision;
 mod git_revision;
 mod git_revision_distance;
 mod git_run;
+mod git_run_unlimited;
 mod git_run_with_input;
+mod git_limit;
+mod git_limit_bounds;
 mod git_shared_store;
 mod git_top_level;
 mod git_make_working_copy_at;
@@ -201,6 +207,10 @@ mod rule_files_in_order_tests;
 mod rule_files_reply_tests;
 #[cfg(test)]
 mod git_env_removes_tests;
+#[cfg(test)]
+mod git_env_sets_tests;
+#[cfg(test)]
+mod git_limit_bounds_tests;
 #[cfg(test)]
 mod git_vcs_default_tests;
 #[cfg(test)]

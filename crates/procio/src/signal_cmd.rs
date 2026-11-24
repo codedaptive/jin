@@ -6,7 +6,7 @@ use std::time::Duration;
 use crate::signal::Signal;
 use crate::Cmd;
 
-/// `kill` gets no input and ends at once; the limit is there because Temperare's `run` waits forever without one,
+/// `kill` gets no input and ends at once; the limit is there because procio's `run` waits forever without one,
 /// and 10 s is far longer than it needs.
 const KILL_TIMEOUT: Duration = Duration::from_secs(10);
 

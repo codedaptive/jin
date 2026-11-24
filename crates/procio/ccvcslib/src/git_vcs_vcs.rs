@@ -56,7 +56,7 @@ impl Vcs for GitVcs {
         git_tracked_entries(self.policy, dir)
     }
 
-    /// `git_make_working_copy_at`; replaces the clone and checkout of Tensile's runners `ScratchCheckout::make`.
+    /// `git_make_working_copy_at`; replaces the clone and checkout Tensile's runners make for a scratch checkout.
     fn make_working_copy_at(&self, dir: &Path, revision: &Revision, into: &Path) -> Result<(), VcsError> {
         git_make_working_copy_at(self.policy, dir, revision, into)
     }
@@ -159,12 +159,12 @@ impl Vcs for GitVcs {
         git_uncommitted_paths(self.policy, dir)
     }
 
-    /// `git_files_at_revision`; replaces Tensile's receipts `list_tree` (crates/receipts/src/git/list_tree.rs).
+    /// `git_files_at_revision`; replaces Tensile's receipts `list_tree`.
     fn files_at_revision(&self, dir: &Path, revision: &Revision) -> Result<Vec<RevisionEntry>, VcsError> {
         git_files_at_revision(self.policy, dir, revision)
     }
 
-    /// `git_stored_contents`; replaces Tensile's receipts `read_blobs` (crates/receipts/src/git/read_blobs.rs).
+    /// `git_stored_contents`; replaces Tensile's receipts `read_blobs`.
     fn stored_contents(&self, dir: &Path, ids: &[String]) -> Result<Vec<Vec<u8>>, VcsError> {
         git_stored_contents(self.policy, dir, ids)
     }
@@ -184,37 +184,37 @@ impl Vcs for GitVcs {
         git_added_lines(self.policy, dir, base, paths)
     }
 
-    /// `git_nested_repository_pins`; answers Tensile's runners `list_gitlinks`.
+    /// `git_nested_repository_pins`; answers what Tensile's runners ask git for an index's nested repositories.
     fn nested_repository_pins(&self, dir: &Path) -> Result<Vec<NestedPin>, VcsError> {
         git_nested_repository_pins(self.policy, dir)
     }
 
-    /// `git_uncommitted_diff`; answers Tensile's runners `repository_changes`.
+    /// `git_uncommitted_diff`; answers what Tensile's runners ask git for tracked changes.
     fn uncommitted_diff(&self, dir: &Path) -> Result<Vec<u8>, VcsError> {
         git_uncommitted_diff(self.policy, dir)
     }
 
-    /// `git_make_repository`; answers Tensile's runners `write_sealed_copy` and `write_submodule`.
+    /// `git_make_repository`; no time limit; answers Tensile's runners making a sealed copy and its submodules.
     fn make_repository(&self, dir: &Path) -> Result<(), VcsError> {
         git_make_repository(self.policy, dir)
     }
 
-    /// `git_record_nested_repository`; answers Tensile's runners `write_sealed_copy`.
+    /// `git_record_nested_repository`; no time limit; answers Tensile's runners recording a submodule.
     fn record_nested_repository(&self, dir: &Path, path: &str, revision: &Revision) -> Result<(), VcsError> {
         git_record_nested_repository(self.policy, dir, path, revision)
     }
 
-    /// `git_track_paths`; answers Tensile's runners `write_sealed_copy`.
+    /// `git_track_paths`; no time limit; answers Tensile's runners adding a sealed copy's files.
     fn track_paths(&self, dir: &Path, paths: &[String]) -> Result<(), VcsError> {
         git_track_paths(self.policy, dir, paths)
     }
 
-    /// `git_copy_repository_at`; answers Tensile's runners `copy_submodule`.
+    /// `git_copy_repository_at`; no time limit; answers Tensile's runners copying a submodule.
     fn copy_repository_at(&self, dir: &Path, revision: &Revision, into: &Path) -> Result<(), VcsError> {
         git_copy_repository_at(self.policy, dir, revision, into)
     }
 
-    /// `git_untracked_paths`; answers Tensile's runners `repository_changes` and `list_folder`.
+    /// `git_untracked_paths`; answers what Tensile's runners ask git for untracked paths and a folder's listing.
     fn untracked_paths(&self, dir: &Path) -> Result<Vec<String>, VcsError> {
         git_untracked_paths(self.policy, dir)
     }
