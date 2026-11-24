@@ -245,6 +245,102 @@ fn running_process_emits_alive_line_on_stderr() {
 }
 
 #[test]
+fn logged_output_passes_through_to_stderr_when_enabled() {
+    use std::io::{BufRead, BufReader};
+    use std::process::Stdio;
+    use std::sync::mpsc;
+
+    if let Some(enabled) = std::env::var_os("TENSILE_PASSTHROUGH_CHILD") {
+        let dir = TempDir::new();
+        let gate = PathBuf::from(std::env::var_os("TENSILE_PASSTHROUGH_GATE").unwrap());
+        let mut cmd = shell(
+            concat!(
+                "printf 'procio-live-a91-stdout-before\\n'; ",
+                "printf 'procio-live-b82-stderr-before\\n' >&2; ",
+                "while [ ! -e \"$1\" ]; do sleep 0.05; done; ",
+                "printf 'procio-live-c73-stdout-after\\n'; ",
+                "printf 'procio-live-d64-stderr-final\\n' >&2; exit 0"
+            ),
+            Some(&gate),
+        );
+        cmd.cwd = Some(dir.0.clone());
+        let mut run_spec = spec(cmd, &dir);
+        run_spec.hang_window = Duration::from_secs(45);
+        run_spec.pass_through = enabled == "on";
+        assert_eq!(
+            run_logged(&run_spec).outcome,
+            Outcome::Exited { code: 0 },
+            "child did not exit normally"
+        );
+        fs::copy(dir.path("output.log"), std::env::var_os("TENSILE_PASSTHROUGH_LOG").unwrap()).unwrap();
+        return;
+    }
+
+    let dir = TempDir::new();
+    for enabled in ["on", "off"] {
+        let log_path = dir.path(&format!("{enabled}.log"));
+        let gate = dir.path(&format!("{enabled}.gate"));
+        if enabled == "off" {
+            fs::write(&gate, b"").unwrap();
+        }
+        let mut child = ChildGuard(
+            Command::new(std::env::current_exe().unwrap())
+                .args(["logged_output_passes_through_to_stderr_when_enabled", "--exact", "--nocapture"])
+                .env("TENSILE_PASSTHROUGH_CHILD", enabled)
+                .env("TENSILE_PASSTHROUGH_LOG", &log_path)
+                .env("TENSILE_PASSTHROUGH_GATE", &gate)
+                .current_dir(&dir.0)
+                .stdout(Stdio::null())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap(),
+        );
+        let (sender, receiver) = mpsc::channel();
+        let stderr = child.0.stderr.take().unwrap();
+        let reader = thread::spawn(move || {
+            let mut reader = BufReader::new(stderr);
+            let mut output = Vec::new();
+            let mut line = Vec::new();
+            while reader.read_until(b'\n', &mut line).unwrap() != 0 {
+                if line == b"procio-live-a91-stdout-before\n" {
+                    let _ = sender.send(());
+                }
+                output.extend_from_slice(&line);
+                line.clear();
+            }
+            output
+        });
+        let early = enabled == "off" || receiver.recv_timeout(Duration::from_secs(30)).is_ok();
+        fs::write(&gate, b"").unwrap();
+        let stderr = reader.join().unwrap();
+        let status = child.0.wait().unwrap();
+        assert!(
+            early,
+            "early line did not reach stderr while the run was going: {}",
+            String::from_utf8_lossy(&stderr)
+        );
+        assert!(status.success(), "{enabled}: child failed: {}", String::from_utf8_lossy(&stderr));
+        let log = fs::read(log_path).unwrap();
+        assert_eq!(
+            log.as_slice(),
+            concat!(
+                "procio-live-a91-stdout-before\n",
+                "procio-live-b82-stderr-before\n",
+                "procio-live-c73-stdout-after\n",
+                "procio-live-d64-stderr-final\n"
+            )
+            .as_bytes(),
+            "{enabled}: incomplete or changed log"
+        );
+        if enabled == "on" {
+            assert_eq!(stderr, log, "stderr differs from log: {}", String::from_utf8_lossy(&stderr));
+        } else {
+            assert!(stderr.is_empty(), "pass-through disabled: {}", String::from_utf8_lossy(&stderr));
+        }
+    }
+}
+
+#[test]
 fn silent_busy_process_is_over_limit_not_hung_and_reports_cpu() {
     let dir = TempDir::new();
     let mut run_spec = spec(shell("while :; do :; done", None), &dir);

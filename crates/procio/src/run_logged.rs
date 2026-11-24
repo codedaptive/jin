@@ -25,6 +25,8 @@ use crate::RunSpec;
 ///   table cannot show the program at that moment (it cannot be read, or has no row for it), the leftovers are not
 ///   stopped (see `watch_run`).
 /// - Every `spec.alive_every`, one alive line goes to stderr.
+/// - With `spec.pass_through`, the output is also copied to stderr on each tick that keeps the run going and once
+///   more when the run ends; a write to stderr that fails is skipped. The log is the same either way.
 ///
 /// The wall time runs until the run returns, so it includes a leftover stop and its grace. The CPU time is the
 /// tree's as sampled from the process table, so a process that lived less than a tick may not be counted; `None`
