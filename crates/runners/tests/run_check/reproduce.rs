@@ -31,6 +31,7 @@ fn watch() -> Watch {
         tick: Duration::from_millis(100),
         kill_grace: Duration::from_secs(1),
         alive_every: None,
+        pass_through: false,
     }
 }
 

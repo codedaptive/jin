@@ -26,6 +26,7 @@ fn pytest_reach_runs_only_selected_file_without_missing_tests() {
         tick: Duration::from_millis(100),
         kill_grace: Duration::from_secs(1),
         alive_every: None,
+        pass_through: false,
     };
     let (result, _) = run_reach_and_versions(
         &check,
