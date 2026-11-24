@@ -82,13 +82,12 @@ pub(crate) fn run_check_with(
         Err(reason) => return not_started(broken(reason, None), code_before),
     };
     let spec = RunSpec {
-        cmd,
-        log: log.to_path_buf(),
         limit: check.limit_secs.map(Duration::from_secs),
         hang_window: watch.hang_window,
         kill_grace: watch.kill_grace,
         tick: watch.tick,
         alive_every: watch.alive_every,
+        ..RunSpec::new(cmd, log.to_path_buf())
     };
     let report = start(&spec);
     let (outcome, entries, results_file) = match &report.outcome {
