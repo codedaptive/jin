@@ -6,7 +6,7 @@ use tempfile::TempDir;
 use crate::directory::test_receipt;
 use crate::receipt::{RunScope, SealedReceipt, Verdict};
 
-use super::rebuild_index;
+use super::{rebuild_index, test_reach_receipt};
 
 fn put(folder: &Path, sealed: &SealedReceipt, scope: Option<&str>) {
     fs::create_dir_all(folder).unwrap();
@@ -45,4 +45,17 @@ fn a_directory_file_that_is_not_a_receipt_gets_a_refused_line() {
     let index = rebuild_index(repo.path(), &repo.path().join(".tensile"), "fp".into());
     assert!(index.receipts.is_empty());
     assert_eq!(index.refused, vec!["validation/tensile/unit/bad.json: not JSON".to_owned()]);
+}
+
+#[test]
+fn a_reach_receipt_in_the_directory_is_indexed_as_reach() {
+    let repo = TempDir::new().unwrap();
+    let (plain, _) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &["a"]);
+    let reach = test_reach_receipt(&plain, "b45e");
+    put(&repo.path().join("validation/tensile/unit"), &reach, None);
+
+    let index = rebuild_index(repo.path(), &repo.path().join(".tensile"), "fp".into());
+    let seen: Vec<_> =
+        index.receipts.iter().map(|stored| (stored.receipt.id.clone(), stored.scope, stored.in_directory)).collect();
+    assert_eq!(seen, vec![(reach.receipt.id.clone(), RunScope::Reach, true)]);
 }

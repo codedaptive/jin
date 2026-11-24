@@ -1,4 +1,6 @@
-use crate::receipt::{RunScope, StoredReceipt};
+use serde_json::json;
+
+use crate::receipt::{Reach, RunScope, StoredReceipt};
 use crate::receipt::Verdict::{Broken, Failed, NotAvailable, Proven};
 
 use super::{fixture_key, fixture_receipt, fixture_stored as at, newest_counting, CheckRules};
@@ -16,6 +18,10 @@ fn newest_counting_picks_the_newest_receipt_that_counts() {
     };
     let mut store_only = at("a2", "linux", 20, Proven);
     store_only.in_directory = false;
+    let mut reach = at("a1", "linux", 10, Proven);
+    reach.scope = RunScope::Reach;
+    reach.receipt.selection = "reach".into();
+    reach.receipt.reach = Some(Reach { base: "ba5e".into(), tests: Vec::new(), base_receipt: json!({}) });
     let rows: Vec<Row> = vec![
         ("no receipts", vec![], vec![], false, None),
         ("another key", vec![at("a1", "linux", 10, Proven), other_key], vec![], false, Some(("a1", true))),
@@ -33,6 +39,7 @@ fn newest_counting_picks_the_newest_receipt_that_counts() {
         ("larger id breaks tie", vec![at("a2", "linux", 10, Proven), at("a1", "linux", 10, Proven)],
             vec![], false, Some(("a2", true))),
         ("store only", vec![at("a1", "linux", 10, Proven), store_only], vec![], false, Some(("a2", false))),
+        ("a reach receipt alone", vec![reach], vec![], false, None),
     ];
     for (name, stored, platforms, fresh, expected) in rows {
         let rules = CheckRules { platforms: platforms.into_iter().map(String::from).collect(), fresh };

@@ -39,7 +39,10 @@ pub(super) fn fixture_receipt(id: &str, platform: &str, started_ms: u64, verdict
             missing: Vec::new(),
         },
         selection: "all".into(),
+        reach: None,
         time: TimePart { started_ms, wall_seconds: 1.0, cpu_seconds: 1.0, build_seconds: None, load: None },
         log: LogPart { chars: 0, hash: "00".into() },
+        build: None,
+        signature: None,
     }
 }

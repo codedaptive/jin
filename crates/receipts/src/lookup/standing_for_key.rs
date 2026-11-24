@@ -5,15 +5,19 @@ use crate::platform::made_here;
 use crate::receipt::{verdict_answers, StoredReceipt, Verdict};
 
 use super::{
-    counts_for_check, dispute_among, missing_platforms, newest_by_platform, started_order, undisputed_failure, Answer,
-    CheckRules, Narrowing, Standing,
+    counts_for_check, dispute_among, missing_platforms, narrowing_admits, newest_by_platform, reach_counts,
+    started_order, undisputed_failure, Answer, CheckRules, Narrowing, Standing,
 };
 
 /// Where the check stands on `key`, under the check's `rules` and the caller's `narrowing` (spec s8, s12).
 ///
 /// The receipts that count are those `counts_for_check` accepts under `rules` (when the check names `platforms`,
-/// only those from a named platform), and under `--here` only those made on this platform with these tool versions
-/// (spec s6). On each platform the newest attempt governs, whatever its verdict.
+/// only those from a named platform), and under `--reach-ok` (`narrowing.reach_ok`) also each sound reach receipt,
+/// counted with the base receipt it carries (`reach_counts`, spec s13). Without `--reach-ok` a reach receipt never
+/// counts, and the caller can tell one exists by asking again with `reach_ok`. Under `--here` only those made on this
+/// platform with these tool versions count (spec s6). Under `require_signature` a receipt without a valid build
+/// signature counts as absent, so it neither answers nor disputes; under `build` only that build's validly signed
+/// receipts count (`narrowing_admits`). On each platform the newest attempt governs, whatever its verdict.
 ///
 /// Across platforms each platform's newest attempt stands on its own. A newest attempt that failed on a counted
 /// platform that does not dispute stands first (`undisputed_failure`, the latest such), so the check is never
@@ -37,8 +41,9 @@ pub fn standing_for_key(
     narrowing: &Narrowing,
 ) -> Standing {
     let narrowed = |stored: &&StoredReceipt| {
-        counts_for_check(stored, key, rules)
+        (counts_for_check(stored, key, rules) || (narrowing.reach_ok && reach_counts(stored, key, rules)))
             && narrowing.here.as_ref().is_none_or(|here| made_here(&stored.receipt, here))
+            && narrowing_admits(&stored.receipt, narrowing)
     };
     let newest = newest_by_platform(candidates.iter().filter(narrowed));
     let dispute = dispute_among(candidates.iter().filter(narrowed));

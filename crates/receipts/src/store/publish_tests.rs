@@ -6,7 +6,7 @@ use tempfile::TempDir;
 use crate::directory::test_receipt;
 use crate::receipt::{RunScope, Verdict};
 
-use super::{open_store, PublishError, Published};
+use super::{open_store, test_reach_receipt, PublishError, Published};
 
 #[test]
 fn names_that_do_not_hash_to_the_receipts_list_are_refused_and_nothing_is_written() {
@@ -103,4 +103,43 @@ fn a_reproduce_run_stays_in_the_store_and_is_found_by_id() {
     assert_eq!((stored.scope, stored.in_directory), (RunScope::Reproduce, false));
     assert_eq!(store.results(id), Some(results));
     assert_eq!(store.test_names(id), Some(vec!["t::c".to_owned()]));
+}
+
+#[test]
+fn a_reach_receipt_is_shared_from_a_whole_or_reach_run_and_any_other_run_stays_in_the_store_with_its_scope() {
+    // Each row: case, whether the receipt carries a reach member, the scope passed, whether it is shared, the scope
+    // kept in the store and its scope file's text.
+    let rows = [
+        ("a reach receipt run as Reach", true, RunScope::Reach, true, RunScope::Reach, "\"reach\""),
+        ("a reach receipt run as Whole", true, RunScope::Whole, true, RunScope::Reach, "\"reach\""),
+        ("a plain receipt run as Reach", false, RunScope::Reach, false, RunScope::Reach, "\"reach\""),
+        ("a reach receipt run as Failed", true, RunScope::Failed, false, RunScope::Failed, "\"failed\""),
+        ("a reach receipt run as Reproduce", true, RunScope::Reproduce, false, RunScope::Reproduce, "\"reproduce\""),
+    ];
+    for (case, reach, scope, shared, kept, scope_text) in rows {
+        let repo = TempDir::new().unwrap();
+        let mut store = open_store(repo.path()).unwrap();
+        let (earlier, names) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &["t::a"]);
+        store.publish(&earlier, &names, RunScope::Whole, b"", &json!({})).unwrap();
+        let (plain, names) = test_receipt("unit", "linux-x86_64", 2, Verdict::Proven, &["t::a"]);
+        let sealed = if reach { test_reach_receipt(&plain, "b45e") } else { plain };
+        let id = sealed.receipt.id.clone();
+
+        let published = store.publish(&sealed, &names, scope, b"", &json!({})).unwrap();
+
+        let removed = if shared { vec![earlier.receipt.id.clone()] } else { Vec::new() };
+        assert_eq!(published, Published { shared, removed }, "{case}");
+        let base = repo.path().join(".tensile");
+        assert_eq!(fs::read_to_string(base.join(format!("receipts/unit/{id}.scope"))).unwrap(), scope_text, "{case}");
+        assert_eq!(repo.path().join(format!("validation/tensile/unit/{id}.json")).exists(), shared, "{case}");
+        let stored = store.receipt(&id).unwrap();
+        assert_eq!((stored.scope, stored.in_directory), (kept, shared), "{case}");
+
+        let (later, names) = test_receipt("unit", "linux-x86_64", 3, Verdict::Proven, &["t::b"]);
+        let published = store.publish(&later, &names, RunScope::Whole, b"", &json!({})).unwrap();
+        let replaced = if shared { id.clone() } else { earlier.receipt.id.clone() };
+        assert_eq!(published, Published { shared: true, removed: vec![replaced] }, "{case}: later whole run");
+        let stored = store.receipt(&id).unwrap();
+        assert_eq!((stored.scope, stored.in_directory), (kept, false), "{case}: later whole run");
+    }
 }

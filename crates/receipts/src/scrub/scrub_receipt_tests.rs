@@ -3,7 +3,9 @@ use std::path::PathBuf;
 
 use serde_json::json;
 
-use crate::receipt::{CheckPart, CodePart, FailingTest, LogPart, Outcome, Receipt, TestsPart, TimePart, Verdict};
+use crate::receipt::{
+    CheckPart, CodePart, FailingTest, LogPart, Outcome, Reach, Receipt, TestsPart, TimePart, Verdict,
+};
 
 use super::{scrub_receipt, ScrubContext};
 
@@ -60,8 +62,11 @@ fn unscrubbed() -> Receipt {
             missing: vec!["tests::fine".into(), "password=hunter2".into()],
         },
         selection: "all".into(),
+        reach: None,
         time: TimePart { started_ms: 1000, wall_seconds: 1.5, cpu_seconds: 0.25, build_seconds: None, load: None },
         log: LogPart { chars: 10, hash: "ffee".into() },
+        build: None,
+        signature: None,
     }
 }
 
@@ -95,4 +100,21 @@ fn a_long_reason_is_cut() {
     let mut receipt = unscrubbed();
     receipt.outcome.reason = "x ".repeat(1500);
     assert_eq!(scrub_receipt(receipt, &ctx()).outcome.reason, format!("{}…", "x ".repeat(1000)));
+}
+
+#[test]
+fn a_reach_runs_test_names_are_scrubbed_and_its_base_and_base_receipt_stay_as_given() {
+    let base_receipt = json!({"machine": "buildbox-7", "tests": {"missing": [TOKEN_NAME]}});
+    let mut receipt = unscrubbed();
+    receipt.reach = Some(Reach {
+        base: "a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0".into(),
+        tests: vec!["tests/a.rs".into(), TOKEN_NAME.into()],
+        base_receipt: base_receipt.clone(),
+    });
+    let expected = Reach {
+        base: "a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0".into(),
+        tests: vec!["tests/a.rs".into(), TOKEN_NAME_HASH.into()],
+        base_receipt,
+    };
+    assert_eq!(scrub_receipt(receipt, &ctx()).reach, Some(expected));
 }

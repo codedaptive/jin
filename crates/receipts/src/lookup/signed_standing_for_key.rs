@@ -4,7 +4,7 @@ use crate::signature::SignatureStatus;
 
 use super::{standing_for_key, CheckRules, Narrowing, SignedStanding, Standing};
 
-/// Where the check stands on `key` (`standing_for_key`), with the signature of the receipt that stands, as
+/// Where the check stands on `key` (`standing_for_key`), with the `.minisig` signature of the receipt that stands, as
 /// `signature` gives it (spec s7 guard 4).
 ///
 /// Without `require_signed` the standing is `standing_for_key` over every candidate, and `signature` is asked of the

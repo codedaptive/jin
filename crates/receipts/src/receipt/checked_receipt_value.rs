@@ -5,8 +5,9 @@ use serde_json::Value;
 use super::{id_of_text, value_text_without_id, ReceiptFileError};
 
 /// A receipt file's bytes as a JSON value, once its name is checked. `path` names the file in every error, and
-/// its stem is the name that must agree with the `id` field and the id the text hashes to, or the bytes are
-/// refused as `NameMismatch`; a file whose name does not match its text is not a receipt (spec s7, item 16).
+/// its stem is the name that must agree with the `id` field and the id the text without `id` and `signature`
+/// hashes to, or the bytes are refused as `NameMismatch`; a file whose name does not match its text is not a
+/// receipt (spec s7, item 16).
 pub(super) fn checked_receipt_value(path: &Path, bytes: &[u8]) -> Result<Value, ReceiptFileError> {
     let value: Value =
         serde_json::from_slice(bytes).map_err(|_| ReceiptFileError::NotJson { path: path.to_path_buf() })?;
