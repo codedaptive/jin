@@ -12,6 +12,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::alive_line::alive_line;
+use crate::copy_log_to_stderr::copy_log_to_stderr;
 use crate::cpu_ledger::CpuLedger;
 use crate::exit_outcome::exit_outcome;
 use crate::hang_watch::HangWatch;
@@ -27,7 +28,9 @@ use crate::stop_tree::stop_tree;
 /// Every `spec.tick`, reads the process table once. When the child's row shows it has exited (a zombie), stops
 /// what it left running with `stop_tree`, which reaps it after. While it runs: samples the tree's CPU and the log's
 /// length, stops the tree when the hang watch calls it hung or the run passes `spec.limit` (hung is checked
-/// first), and prints the alive line to stderr every `spec.alive_every`. Returns the outcome and the tree's CPU
+/// first), and prints the alive line to stderr every `spec.alive_every`. With `spec.pass_through`, each tick that
+/// keeps the run going (the child is not found ended) copies what the log gained since the last copy to stderr,
+/// before any stop, and once the loop ends one last copy drains the rest. Returns the outcome and the tree's CPU
 /// time, `None` when no tree sample was taken.
 ///
 /// The outcome is the program's own exit or signal; a leftover stop never makes it `Hung` or `OverLimit`. When the
@@ -43,6 +46,7 @@ pub(crate) fn watch_run(spec: &RunSpec, child: &mut Child, start: Instant) -> (O
     let mut watch = HangWatch::new(spec.hang_window);
     let mut table_read = false;
     let mut output_len = 0;
+    let mut copied = 0u64;
     let mut alive_at = Duration::ZERO;
     let (status, stopped) = loop {
         let rows = read_process_table();
@@ -54,6 +58,9 @@ pub(crate) fn watch_run(spec: &RunSpec, child: &mut Child, start: Instant) -> (O
         table_read |= tree_cpu.is_some();
         // An unreadable log keeps the last length, so a failed read is never taken for output.
         output_len = fs::metadata(&spec.log).map_or(output_len, |meta| meta.len());
+        if spec.pass_through {
+            copied = copy_log_to_stderr(&spec.log, copied);
+        }
         if let Some(cause) = stop_cause(spec, &mut watch, elapsed, output_len, tree_cpu) {
             break (stop_tree(child, spec.kill_grace, spec.tick), Some(cause));
         }
@@ -65,6 +72,11 @@ pub(crate) fn watch_run(spec: &RunSpec, child: &mut Child, start: Instant) -> (O
         }
         thread::sleep(spec.tick);
     };
+    // The last copying tick misses what the program wrote after it, and what it or its leftovers wrote while being
+    // stopped; this copy takes the log to its last byte as the run ends.
+    if spec.pass_through {
+        copy_log_to_stderr(&spec.log, copied);
+    }
     let outcome = match status {
         Ok(status) => exit_outcome(status.code(), status.signal(), stopped),
         Err(error) => Outcome::CouldNotStart { reason: format!("could not wait for {program}: {error}") },

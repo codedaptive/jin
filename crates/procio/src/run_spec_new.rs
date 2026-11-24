@@ -18,8 +18,8 @@ const TICK: Duration = Duration::from_secs(1);
 const ALIVE_EVERY: Duration = Duration::from_secs(60);
 
 impl RunSpec {
-    /// A run of `cmd` logged to `log`, with no wall-clock limit and the default hang window, grace, tick and alive
-    /// interval.
+    /// A run of `cmd` logged to `log`, with no wall-clock limit, the default hang window, grace, tick and alive
+    /// interval, and pass-through off.
     pub fn new(cmd: Cmd, log: PathBuf) -> Self {
         RunSpec {
             cmd,
@@ -29,6 +29,7 @@ impl RunSpec {
             kill_grace: KILL_GRACE,
             tick: TICK,
             alive_every: Some(ALIVE_EVERY),
+            pass_through: false,
         }
     }
 }

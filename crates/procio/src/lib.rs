@@ -12,6 +12,12 @@ pub use temperare_procio::{
 mod alive_line;
 mod clean_run;
 mod command_for;
+// Only the Unix logged run calls it so far; the Windows path will.
+#[cfg_attr(not(unix), allow(dead_code))]
+mod copy_log_to_stderr;
+// Only the Unix logged run calls it so far; the Windows path will.
+#[cfg_attr(not(unix), allow(dead_code))]
+mod copy_new_output;
 mod cpu_ledger;
 mod cpu_ledger_record;
 mod cpu_ledger_total;
@@ -89,6 +95,10 @@ pub use work_tree_state::WorkTreeState;
 mod alive_line_tests;
 #[cfg(test)]
 mod command_for_tests;
+#[cfg(test)]
+mod copy_log_to_stderr_tests;
+#[cfg(test)]
+mod copy_new_output_tests;
 #[cfg(test)]
 mod cpu_ledger_record_tests;
 #[cfg(test)]
