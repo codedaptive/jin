@@ -9,10 +9,10 @@ impl HangWatch {
     /// `None` when it could not be read. True when the output has not changed for a whole window and the CPU used
     /// across that window is under 1% of it.
     ///
-    /// The CPU is measured across the window, not per sample: Linux reads CPU in whole seconds, so a per-sample
-    /// rate would read a busy process as idle between its steps. Output growth and an unreadable CPU both clear the
-    /// samples, so quiet starts again at `at` (at the next readable sample if the CPU was unreadable), and a run
-    /// whose CPU cannot be read is never called hung.
+    /// The CPU is measured across the window, not per sample: a sample's CPU can step in coarse units (whole seconds
+    /// in some `ps` output), so a per-sample rate would read a busy process as idle between its steps. Output growth
+    /// and an unreadable CPU both clear the samples, so quiet starts again at `at` (at the next readable sample if
+    /// the CPU was unreadable), and a run whose CPU cannot be read is never called hung.
     pub(crate) fn observe(&mut self, at: Duration, output_len: u64, tree_cpu: Option<Duration>) -> bool {
         if self.output_len != Some(output_len) {
             self.output_len = Some(output_len);

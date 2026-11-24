@@ -1,4 +1,4 @@
-//! `ProcessRow`: one row of the process table, as `ps -A -o pid=,ppid=,pgid=,stat=,time=` prints it.
+//! `ProcessRow`: one row of the process table, read from `ps` or, on Linux, from `/proc`.
 
 use std::time::Duration;
 

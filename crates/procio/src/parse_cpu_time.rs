@@ -2,8 +2,8 @@
 
 use std::time::Duration;
 
-/// Reads `[[D-]H:]M:S[.frac]`. macOS prints `115:47.33` (minutes past 59, no hours) and `0:00.03`; Linux procps
-/// prints `00:01:02` and `1-02:03:04`. Anything else is `None`.
+/// Reads `[[D-]H:]M:S[.frac]`: macOS's `115:47.33` (minutes past 59, no hours) and `0:00.03`, and procps's
+/// `00:01:02` and `1-02:03:04`. Anything else is `None`.
 pub(crate) fn parse_cpu_time(s: &str) -> Option<Duration> {
     let (days, clock) = match s.split_once('-') {
         Some((days, clock)) => (Some(digits(days)?), clock),
