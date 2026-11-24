@@ -1,55 +1,45 @@
-use super::check_report_from_check_tests::check;
 use super::glob_problems::glob_problems;
-use checks::{Check, Cover, Problem};
+use super::unmatched_globs_tests::{one_check, read};
+use checks::Problem;
 
-/// A check at `file:line:6` covering `cover`.
-fn covering(file: &str, line: usize, cover: Cover) -> Check {
-    Check { file: file.into(), line, cover, ..check("demo", &["make", "test"], &[]) }
-}
-
-fn items(items: &[&str]) -> Cover {
-    Cover::Paths(items.iter().map(|i| (*i).to_string()).collect())
-}
-
-/// The problem at `file:line:6` saying `what`.
-fn unmatched(file: &str, line: usize, what: &str) -> Problem {
-    Problem { file: file.into(), line, col: 6, what: what.into(), fix: "check the pattern".into() }
+/// The problem at tensile.toml:`line`:`col` for the glob `item`.
+fn unmatched(line: usize, col: usize, item: &str) -> Problem {
+    Problem {
+        file: "tensile.toml".into(),
+        line,
+        col,
+        what: format!("covers \"{item}\" matches no file"),
+        fix: "check the pattern".into(),
+    }
 }
 
 #[test]
 fn glob_problems_names_each_glob_matching_no_file() {
     let paths: Vec<String> =
         ["tensile.toml", "src/a.rs", "gen1/x.txt", "validation/tensile/demo/r.json"].map(String::from).to_vec();
-    // the case, the checks, and the problems they give against `paths`.
-    let rows: [(&str, Vec<Check>, Vec<Problem>); 7] = [
-        ("a glob matching a file", vec![covering("tensile.toml", 2, items(&["src/*.rs"]))], vec![]),
-        ("a glob matching a folder with files under it", vec![covering("tensile.toml", 2, items(&["gen?"]))], vec![]),
+    let not_checked_out: Vec<String> = paths.iter().cloned().chain(["out/a.rs".to_string()]).collect();
+    let two = "[[check]]\nid = \"a\"\nrun = \"cargo test\"\ncovers = [\"b/*.rs\", \"c/*\"]\n\
+               [[check]]\nid = \"b\"\nrun = \"cargo test\"\ncovers = [\"a/*.rs\"]\n";
+    // the case, the check file's text, and the problems it gives against `paths` and `not_checked_out`.
+    let rows: [(&str, String, Vec<Problem>); 7] = [
+        ("a glob matching a checked-out file", one_check(r#"["src/*.rs"]"#), vec![]),
+        ("a glob matching only a path not checked out", one_check(r#"["out/*.rs"]"#), vec![]),
+        ("a glob matching nothing", one_check(r#"["src/*.rs", "none/*.rs"]"#), vec![unmatched(4, 23, "none/*.rs")]),
         (
-            "a glob matching nothing",
-            vec![covering("sub/tensile.toml", 3, items(&["src/*.rs", "sub/*.rs"]))],
-            vec![unmatched("sub/tensile.toml", 3, "covers \"sub/*.rs\" matches no file")],
+            "only a path under validation/tensile/",
+            one_check(r#"["validation/*/demo"]"#),
+            vec![unmatched(4, 11, "validation/*/demo")],
         ),
-        (
-            "a glob matching only a path under validation/tensile/",
-            vec![covering("tensile.toml", 2, items(&["validation/*/demo"]))],
-            vec![unmatched("tensile.toml", 2, "covers \"validation/*/demo\" matches no file")],
-        ),
-        ("a path item matching nothing", vec![covering("tensile.toml", 2, items(&["nothing"]))], vec![]),
-        ("the whole repository", vec![covering("tensile.toml", 2, Cover::Repository)], vec![]),
+        ("a path item matching nothing", one_check(r#"["nothing"]"#), vec![]),
+        ("the whole repository", "[[check]]\nid = \"a\"\nrun = \"cargo test\"\n".to_string(), vec![]),
         (
             "two checks in order",
-            vec![
-                covering("tensile.toml", 7, items(&["b/*.rs", "c/*"])),
-                covering("tensile.toml", 2, items(&["a/*.rs"])),
-            ],
-            vec![
-                unmatched("tensile.toml", 7, "covers \"b/*.rs\" matches no file"),
-                unmatched("tensile.toml", 7, "covers \"c/*\" matches no file"),
-                unmatched("tensile.toml", 2, "covers \"a/*.rs\" matches no file"),
-            ],
+            two.to_string(),
+            vec![unmatched(4, 11, "b/*.rs"), unmatched(4, 21, "c/*"), unmatched(8, 11, "a/*.rs")],
         ),
     ];
-    for (case, checks, want) in rows {
-        assert_eq!(glob_problems(&checks, &paths), want, "{case}");
+    for (case, text, want) in rows {
+        let (files, checks) = read(&text);
+        assert_eq!(glob_problems(&checks, &files, &paths, &not_checked_out), want, "{case}");
     }
 }

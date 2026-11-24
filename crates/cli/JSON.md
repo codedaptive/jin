@@ -40,6 +40,7 @@ Used by `checks`, `run`, `status`, `proven` (in `checks`) and `reproduce` (as `c
 | `owed` | array of strings | the named platforms with no proof of their own, in the order named, on an unproven answer; empty otherwise |
 | `replaces` | array of strings | ids of the receipts the shown receipt replaced when it settled a dispute |
 | `numbers` | array of objects | the named numbers the shown receipt holds, in its order; empty for any other check: `name` (string), `value` (decimal), `unit` (string) |
+| `notes` | array of strings | notes on the check that never change the verdict or exit: for `checks`, a covers glob that matches only files in git's index that are not checked out (outside a sparse cone, or deleted) |
 
 ## run, status, proven, checks
 

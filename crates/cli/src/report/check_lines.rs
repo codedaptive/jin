@@ -8,7 +8,7 @@ use receipts::{Number, Verdict as R};
 /// `not available`), then each failure's place and name with its message below, then
 /// `  gone since the last run: ` and the gone tests' names when there are any, then `  numbers: ` and the shown
 /// receipt's numbers as `name=value unit` (`name=value` when the unit is empty), comma-separated, when there are any,
-/// then the receipt file this run wrote.
+/// then the receipt file this run wrote, then `  note: ` and each note, one line each.
 pub fn check_lines(c: &CheckReport, verb: &str, id_width: usize) -> Vec<String> {
     let mut first = format!("{:<id_width$}  {}", c.id, c.kind);
     if verb != "checks" || c.verdict == Verdict::Receipt(R::NotAvailable) {
@@ -35,6 +35,7 @@ pub fn check_lines(c: &CheckReport, verb: &str, id_width: usize) -> Vec<String> 
     if let Some(file) = &c.receipt_file {
         lines.push(format!("  receipt: {file}"));
     }
+    lines.extend(c.notes.iter().map(|note| format!("  note: {note}")));
     lines
 }
 
