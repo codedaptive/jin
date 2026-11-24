@@ -5,12 +5,12 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use super::git_stdout::git_stdout;
-use super::parse_gitlinks::parse_gitlinks;
+use ccvcslib::{GitVcs, Vcs};
 
 /// The path of every gitlink (a declared submodule) in the index of the repository at `repo_root`, relative to
-/// its top (`--full-name` with the `:/` pathspec), the same form `list_folder` lists them in, with the commit the
-/// index pins it at, as `parse_gitlinks` reads them.
+/// its top, the same form `list_folder` lists them in, with the commit the index pins it at, as
+/// `nested_repository_pins` gives them.
 pub(crate) fn list_gitlinks(repo_root: &Path) -> Result<BTreeMap<String, String>, String> {
-    parse_gitlinks(&git_stdout(repo_root, &["ls-files", "-z", "-s", "--full-name", "--", ":/"])?)
+    let pins = GitVcs::default().nested_repository_pins(repo_root).map_err(|err| err.to_string())?;
+    Ok(pins.into_iter().map(|pin| (pin.path, pin.revision.0)).collect())
 }

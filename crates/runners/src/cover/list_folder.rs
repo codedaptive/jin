@@ -2,19 +2,23 @@
 //!
 //! It starts git, so it has no unit tests; tests/run_check proves it.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use super::git_stdout::git_stdout;
-use super::parse_listing::parse_listing;
+use ccvcslib::{GitVcs, Vcs};
 
-/// Every path git sees in the work tree of `repo_root`: tracked (`--cached`, so a tracked file deleted from the
-/// folder is still listed) and untracked but not ignored (`--others --exclude-standard`), each relative to the top
-/// of the repository (`--full-name` with the `:/` pathspec), sorted, each once. A submodule is listed as its path,
-/// and an untracked nested repository as its path with a trailing `/`.
+use super::listed_paths::listed_paths;
+
+/// Every path git sees in the work tree of `repo_root`: tracked (a tracked file deleted from the folder is still
+/// listed) and untracked but not ignored, each relative to the top of the repository (untracked ones are relative to
+/// `repo_root`, so it must be the top), sorted, each once. A submodule is listed as its path, and an untracked
+/// nested repository as its path with a trailing `/`.
 pub(crate) fn list_folder(repo_root: &Path) -> Result<Vec<String>, String> {
-    let stdout = git_stdout(
-        repo_root,
-        &["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--full-name", "--", ":/"],
-    )?;
-    parse_listing(&stdout)
+    let vcs = GitVcs::default();
+    let tracked: Vec<PathBuf> = vcs
+        .tracked_entries(repo_root)
+        .map_err(|err| err.to_string())?
+        .into_iter()
+        .map(|entry| entry.path)
+        .collect();
+    listed_paths(&tracked, vcs.untracked_paths(repo_root).map_err(|err| err.to_string())?)
 }

@@ -1,8 +1,8 @@
 //! `write_sealed_copy`: every entry git sees, as read for the before hash, written out into a new scratch folder
 //! for a sealed run (spec s8).
 //!
-//! No sibling unit tests: it writes real files and runs git, so it is proved by the integration tests in
-//! `tests/run_check`. Its pure part, `sealed_refusal`, has its own.
+//! No sibling unit tests: it writes real files and runs git, so the zone integration tests (ZITs) in
+//! `tests/run_check` prove it. Its pure part, `sealed_refusal`, has its own.
 
 use std::fs;
 use std::io::ErrorKind;
@@ -11,10 +11,10 @@ use std::path::{Path, PathBuf};
 use std::process;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use ccvcslib::{GitVcs, Revision, Vcs, VcsError};
 use receipts::{CoverEntry, EntryContent};
 
 use super::sealed_copy::SealedCopy;
-use super::sealed_git::sealed_git;
 use super::sealed_refusal::sealed_refusal;
 use super::write_submodule::write_submodule;
 use crate::cover::list_gitlinks;
@@ -30,10 +30,11 @@ static NEXT_COPY: AtomicU64 = AtomicU64::new(0);
 /// reason, and nothing is made.
 ///
 /// The copy is then made a git work tree whose index holds what the original's does, so the covered-code hash taken
-/// after the run (from `git ls-files --cached --others --exclude-standard`) lists the same paths as the hash taken
-/// before it, plus anything new the run wrote that is not ignored: files, links and checked-out declared submodules
-/// are added (a submodule as a gitlink), a declared submodule not checked out is recorded at its pin, and a nested
-/// repository is left untracked, as it is in the original. Any failure after the folder is made removes it.
+/// after the run (from the covered code's listing: its tracked entries and its untracked entries that are not
+/// ignored) lists the same paths as the hash taken before it, plus anything new the run wrote that is not ignored:
+/// files, links and checked-out declared submodules are added (a submodule as a gitlink), a declared submodule not
+/// checked out is recorded at its pin, and a nested repository is left untracked, as it is in the original. Any
+/// failure after the folder is made removes it.
 pub(crate) fn write_sealed_copy(
     entries: &[CoverEntry],
     repo_root: &Path,
@@ -48,21 +49,19 @@ pub(crate) fn write_sealed_copy(
     for entry in entries {
         let pin = gitlinks.get(&entry.path);
         if write_entry(&copy.root, repo_root, entry, pin.is_some())? {
-            added.push(entry.path.as_str());
+            added.push(entry.path.clone());
         } else if let Some(pin) = pin {
-            pinned.push(format!("160000,{pin},{}", entry.path));
+            pinned.push((entry.path.as_str(), Revision(pin.clone())));
         }
     }
-    sealed_git(&copy.root, &["init", "-q"], Vec::new())?;
-    for cacheinfo in &pinned {
-        sealed_git(&copy.root, &["update-index", "--add", "--cacheinfo", cacheinfo], Vec::new())?;
+    let vcs = GitVcs::default();
+    let failed = |err: VcsError| format!("could not make the sealed copy: {err}");
+    vcs.make_repository(&copy.root).map_err(failed)?;
+    for (path, pin) in &pinned {
+        vcs.record_nested_repository(&copy.root, path, pin).map_err(failed)?;
     }
-    if !added.is_empty() {
-        let paths = added.join("\0");
-        // Each path is a file name, never a pattern: `[id].tsx` or `a*b` must name only themselves.
-        let add = ["--literal-pathspecs", "add", "-f", "--pathspec-from-file=-", "--pathspec-file-nul"];
-        sealed_git(&copy.root, &add, paths.into_bytes())?;
-    }
+    // `track_paths` takes each path as a file name, never a pattern: `[id].tsx` or `a*b` name only themselves.
+    vcs.track_paths(&copy.root, &added).map_err(failed)?;
     Ok(copy)
 }
 

@@ -5,8 +5,6 @@
 mod copy_submodule;
 mod sealed_copy;
 mod sealed_copy_drop;
-#[cfg(unix)]
-mod sealed_git;
 mod sealed_refusal;
 #[cfg(unix)]
 mod write_sealed_copy;

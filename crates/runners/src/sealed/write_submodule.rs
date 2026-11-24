@@ -1,15 +1,16 @@
 //! `write_submodule`: one clean submodule entry (a declared submodule or a nested repository) written into the
 //! sealed copy as the state it was read in.
 //!
-//! No sibling unit tests: it makes real folders and runs git, so it is proved by the integration tests in
-//! `tests/run_check`.
+//! No sibling unit tests: it makes real folders and runs git, so the zone integration tests (ZITs) in
+//! `tests/run_check` prove it.
 
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
+use ccvcslib::{GitVcs, Vcs};
+
 use super::copy_submodule::copy_submodule;
-use super::sealed_git::sealed_git;
 use crate::cover::own_top;
 
 /// Writes the entry read from `source` at `dest` with `commit` (its commit, or a declared one's pin) and returns
@@ -31,7 +32,7 @@ pub(crate) fn write_submodule(source: &Path, dest: &Path, commit: &str, declared
         fs::create_dir(dest).map_err(|err| format!("could not make {}: {err}", dest.display()))?;
     }
     if !declared {
-        sealed_git(dest, &["init", "-q"], Vec::new())?;
+        GitVcs::default().make_repository(dest).map_err(|err| format!("could not make the sealed copy: {err}"))?;
     }
     Ok(false)
 }

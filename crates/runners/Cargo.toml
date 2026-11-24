@@ -7,5 +7,6 @@ publish.workspace = true
 
 [dependencies]
 procio = { path = "../procio" }
+ccvcslib = { path = "../procio/ccvcslib" }
 checks = { path = "../checks" }
 receipts = { path = "../receipts" }

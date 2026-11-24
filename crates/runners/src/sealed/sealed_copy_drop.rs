@@ -1,7 +1,7 @@
 //! `impl Drop for SealedCopy`: the copy is removed when its holder is done with it.
 //!
-//! No sibling unit tests: dropping a copy removes a real folder, so it is proved by the integration tests in
-//! `tests/run_check`.
+//! No sibling unit tests: dropping a copy removes a real folder, so the zone integration tests (ZITs) in
+//! `tests/run_check` prove it.
 
 use std::fs;
 

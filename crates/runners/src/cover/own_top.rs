@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use procio::GitError;
+use ccvcslib::{GitVcs, Vcs, VcsError};
 
 use super::same_folder::same_folder;
 
@@ -13,9 +13,9 @@ use super::same_folder::same_folder;
 /// enclosing repository, and git run there would answer for that one. A `dir` in no repository is not its own top;
 /// any other error from git or the file system is an error.
 pub(crate) fn own_top(dir: &Path) -> Result<bool, String> {
-    let top = match procio::toplevel(dir) {
+    let top = match GitVcs::default().working_copy_root(dir) {
         Ok(top) => top,
-        Err(GitError::NotARepository { .. }) => return Ok(false),
+        Err(VcsError::NotAWorkingCopy) => return Ok(false),
         Err(err) => return Err(err.to_string()),
     };
     let canonical = |path: &Path| std::fs::canonicalize(path).map_err(|err| format!("{}: {err}", path.display()));
