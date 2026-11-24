@@ -2,6 +2,7 @@
 //! receipts a case needs, finding a real tool program on PATH, a heartbeat and the report.
 mod append_report;
 mod cargo_runs;
+mod checkout_build_id;
 mod checks;
 mod cmd_env;
 mod git;
@@ -36,6 +37,7 @@ mod write_file;
 
 pub use append_report::append_report;
 pub use cargo_runs::cargo_runs;
+pub use checkout_build_id::checkout_build_id;
 pub use checks::Checks;
 pub use cmd_env::cmd_env;
 pub use git::git;
@@ -68,6 +70,8 @@ pub use write_file::write_file;
 mod append_report_tests;
 #[cfg(test)]
 mod cargo_runs_tests;
+#[cfg(test)]
+mod checkout_build_id_tests;
 #[cfg(test)]
 mod checks_tests;
 #[cfg(test)]
