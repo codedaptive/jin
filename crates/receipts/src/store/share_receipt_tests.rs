@@ -13,7 +13,7 @@ fn folder(repo: &TempDir) -> std::path::PathBuf {
 }
 
 fn share(repo: &TempDir, sealed: &SealedReceipt, names: &[String]) -> Vec<String> {
-    share_receipt(repo.path(), &repo.path().join(".tensile/tmp"), sealed, names, &|_| true).unwrap()
+    share_receipt(repo.path(), &repo.path().join(".tensile/tmp"), sealed, names).unwrap()
 }
 
 fn names_in(dir: &Path) -> Vec<String> {

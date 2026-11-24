@@ -10,24 +10,22 @@ const BASE: &str = "a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0";
 const BUILD: &str = "build-one";
 
 #[test]
-fn write_back_reach_narrowed_locked_writes_only_admitted_receipts() {
+fn write_back_reach_narrowed_locked_leaves_one_receipt_for_the_check_and_platform() {
     let key = ReceiptKey { code: "c0de".into(), definition: "ab12".into() };
     let right_build = || Narrowing { build: Some(BUILD.into()), ..Default::default() };
     let signed = || Narrowing { require_signature: true, ..Default::default() };
-    // Each row: case, narrowing, whether the carried base is a signed receipt, answer, other kept. The reach receipt is
-    // signed by BUILD; a signed base is signed by another build, which is enough: its build is not compared. An
-    // unsigned base is a plain sealed receipt, so its rows refuse for the missing signature, not for a base that does
-    // not parse. "Other kept" is whether the unsigned receipt of other code stays in the directory: the write replaces
-    // it only where the narrowing admits it (the defaults), and a false answer writes nothing.
+    // Each row: case, narrowing, whether the carried base is signed, and answer. The reach receipt is
+    // signed by BUILD; a signed base is signed by another build, which is enough because its build is not compared.
+    // An admitted write replaces the unsigned receipt of other code; a refused write leaves it untouched.
     let rows = [
-        ("defaults", Narrowing::default(), false, true, false),
-        ("right build", right_build(), true, true, true),
-        ("right build, unsigned base", right_build(), false, false, true),
-        ("wrong build", Narrowing { build: Some("build-two".into()), ..Default::default() }, true, false, true),
-        ("require_signature, signed base", signed(), true, true, true),
-        ("require_signature, unsigned base", signed(), false, false, true),
+        ("defaults", Narrowing::default(), false, true),
+        ("right build", right_build(), true, true),
+        ("right build, unsigned base", right_build(), false, false),
+        ("wrong build", Narrowing { build: Some("build-two".into()), ..Default::default() }, true, false),
+        ("require_signature, signed base", signed(), true, true),
+        ("require_signature, unsigned base", signed(), false, false),
     ];
-    for (case, narrowing, signed_base, answer, other_kept) in rows {
+    for (case, narrowing, signed_base, answer) in rows {
         let repo = TempDir::new().unwrap();
         let mut store = open_store(repo.path()).unwrap();
         let current = current_platform();
@@ -69,6 +67,13 @@ fn write_back_reach_narrowed_locked_writes_only_admitted_receipts() {
         assert_eq!(got.unwrap(), answer, "{case}");
         assert_eq!(repo.path().join(".tensile/lock").exists(), answer, "{case}: lock taken");
         assert_eq!(file.exists(), answer, "{case}: written");
-        assert_eq!(other_file.exists(), other_kept, "{case}: other kept");
+        assert_eq!(other_file.exists(), !answer, "{case}: other replaced only when written");
+        if answer {
+            let json_files: Vec<_> = std::fs::read_dir(repo.path().join("validation/tensile/unit")).unwrap()
+                .map(|entry| entry.unwrap().path())
+                .filter(|path| path.is_file() && path.extension().is_some_and(|ext| ext == "json"))
+                .collect();
+            assert_eq!(json_files, vec![file], "{case}: only reach receipt remains");
+        }
     }
 }

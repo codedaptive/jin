@@ -3,22 +3,20 @@ use std::io;
 use std::path::Path;
 
 use crate::directory::{check_dir, is_json_file, sorted_entries, test_list_name, write_atomic};
-use crate::receipt::{read_receipt_file, Receipt, SealedReceipt};
+use crate::receipt::{read_receipt_file, SealedReceipt};
 use crate::test_names::test_list_text;
 
 use super::remove_unnamed_lists;
 
 /// Puts a shared receipt into its check's folder of the directory (spec s7) and returns the ids it replaced.
 /// In order: the list `tests-<hash>.txt` if absent; `<id>.json`, the commit point; then the same check's other
-/// receipts for the same platform that `removable` accepts removed; then each list no remaining receipt names
-/// removed. Files that are not receipts, receipts of other platforms and receipts `removable` refuses are left as
-/// they are.
+/// receipts for the same platform removed; then each list no remaining receipt names removed. Files that are not
+/// receipts and receipts of other platforms are left as they are.
 pub(super) fn share_receipt(
     repo_root: &Path,
     tmp: &Path,
     sealed: &SealedReceipt,
     test_names: &[String],
-    removable: &dyn Fn(&Receipt) -> bool,
 ) -> io::Result<Vec<String>> {
     let receipt = &sealed.receipt;
     let folder = check_dir(repo_root, &receipt.check.id);
@@ -32,11 +30,7 @@ pub(super) fn share_receipt(
         let Ok(other) = read_receipt_file(path) else {
             continue;
         };
-        if other.id != receipt.id
-            && other.check.id == receipt.check.id
-            && other.platform == receipt.platform
-            && removable(&other)
-        {
+        if other.id != receipt.id && other.check.id == receipt.check.id && other.platform == receipt.platform {
             fs::remove_file(path)?;
             removed.push(other.id);
         }
