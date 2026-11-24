@@ -12,6 +12,7 @@ mod cargo_package;
 mod cargo_packages;
 mod check;
 mod check_file;
+mod check_new;
 mod checked;
 mod cover;
 mod cover_error;
@@ -88,6 +89,8 @@ mod as_string_tests;
 mod as_strings_tests;
 #[cfg(test)]
 mod cargo_packages_tests;
+#[cfg(test)]
+mod check_new_tests;
 #[cfg(test)]
 mod cover_error_display_tests;
 #[cfg(test)]

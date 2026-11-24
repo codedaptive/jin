@@ -29,28 +29,16 @@ fn strings(items: &[&str]) -> Vec<String> {
 /// The check `[[check]] id = "a" run = "cargo test"` gives in `tensile.toml`, with every default.
 fn minimal() -> Check {
     Check {
-        id: "a".to_string(),
-        file: "tensile.toml".to_string(),
         line: 2,
         col: 6,
-        run: strings(&["cargo", "test"]),
-        kind: Kind::Test,
         runner: Some("cargo".to_string()),
-        cover: Cover::Repository,
-        starts: None,
-        also: Vec::new(),
-        outside: Vec::new(),
-        ignore: Vec::new(),
-        env: BTreeMap::new(),
-        tools: Vec::new(),
-        level: None,
-        limit_secs: None,
-        results: None,
-        broken_when: Vec::new(),
-        platforms: Vec::new(),
-        fresh: None,
-        parallel: false,
-        signed: false,
+        ..Check::new(
+            "a".to_string(),
+            "tensile.toml".to_string(),
+            strings(&["cargo", "test"]),
+            Kind::Test,
+            Cover::Repository,
+        )
     }
 }
 
@@ -110,7 +98,7 @@ fn every_field_is_read_and_kept() {
         results = \"out/r.xml\"\n\
         broken_when = [\"connection refused\"]\n\
         signed = true\n";
-    let expected = Check {
+    let mut expected = Check {
         id: "search-unit".to_string(),
         run: strings(&["pytest", "search/tests"]),
         kind: Kind::Command,
@@ -131,9 +119,9 @@ fn every_field_is_read_and_kept() {
         parallel: true,
         results: Some("out/r.xml".to_string()),
         broken_when: strings(&["connection refused"]),
-        signed: true,
         ..minimal()
     };
+    expected.signed = true;
     assert_eq!(read("tensile.toml", text, false, &always), Ok(expected));
 }
 

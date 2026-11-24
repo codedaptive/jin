@@ -5,57 +5,23 @@ use std::collections::BTreeMap;
 use crate::{definition_with_numbers, Check, Cover, Kind, MeasureNumber};
 
 fn base() -> Check {
-    Check {
-        id: "speed".to_string(),
-        file: "tensile.toml".to_string(),
-        line: 1,
-        col: 1,
-        run: vec!["cargo".to_string(), "test".to_string()],
-        kind: Kind::Measure,
-        runner: None,
-        cover: Cover::Repository,
-        starts: None,
-        also: Vec::new(),
-        outside: Vec::new(),
-        ignore: Vec::new(),
-        env: BTreeMap::new(),
-        tools: Vec::new(),
-        level: None,
-        limit_secs: None,
-        results: None,
-        broken_when: Vec::new(),
-        platforms: Vec::new(),
-        fresh: None,
-        parallel: false,
-        signed: false,
-    }
+    Check::new(
+        "speed".to_string(),
+        "tensile.toml".to_string(),
+        vec!["cargo".to_string(), "test".to_string()],
+        Kind::Measure,
+        Cover::Repository,
+    )
 }
 
 fn test_base() -> Check {
-    Check {
-        id: "unit".to_string(),
-        file: "tensile.toml".to_string(),
-        line: 1,
-        col: 1,
-        run: vec!["cargo".to_string(), "test".to_string()],
-        kind: Kind::Test,
-        runner: None,
-        cover: Cover::Repository,
-        starts: None,
-        also: Vec::new(),
-        outside: Vec::new(),
-        ignore: Vec::new(),
-        env: BTreeMap::new(),
-        tools: Vec::new(),
-        level: None,
-        limit_secs: None,
-        results: None,
-        broken_when: Vec::new(),
-        platforms: Vec::new(),
-        fresh: None,
-        parallel: false,
-        signed: false,
-    }
+    Check::new(
+        "unit".to_string(),
+        "tensile.toml".to_string(),
+        vec!["cargo".to_string(), "test".to_string()],
+        Kind::Test,
+        Cover::Repository,
+    )
 }
 
 fn number(name: &str, min: Option<f64>, max: Option<f64>) -> MeasureNumber {

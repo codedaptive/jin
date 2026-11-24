@@ -1,0 +1,39 @@
+//! A check built from the five fields every check has; the other fields start empty, false or None.
+
+use std::collections::BTreeMap;
+
+use crate::{Check, Cover, Kind};
+
+impl Check {
+    /// A check built in code rather than read from a file, for tests and other crates. It keeps `id`, `file`, `run`,
+    /// `kind` and `cover` as given; `line` and `col` are 1, the file's start. Every other field is empty, false or
+    /// `None`: the lists and `env` are empty, the options are `None`, and `parallel` and `signed` are false. Nothing
+    /// is worked out from the given fields, unlike a check read from a file: `runner` and `starts` stay `None`
+    /// whatever `run` says, and `fresh` stays `None` for a measure.
+    pub fn new(id: String, file: String, run: Vec<String>, kind: Kind, cover: Cover) -> Check {
+        Check {
+            id,
+            file,
+            line: 1,
+            col: 1,
+            run,
+            kind,
+            runner: None,
+            cover,
+            starts: None,
+            also: Vec::new(),
+            outside: Vec::new(),
+            ignore: Vec::new(),
+            env: BTreeMap::new(),
+            tools: Vec::new(),
+            level: None,
+            limit_secs: None,
+            results: None,
+            broken_when: Vec::new(),
+            platforms: Vec::new(),
+            fresh: None,
+            parallel: false,
+            signed: false,
+        }
+    }
+}
