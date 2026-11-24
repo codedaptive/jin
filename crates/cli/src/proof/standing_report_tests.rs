@@ -8,6 +8,8 @@ use super::standing_report;
 use crate::report::{CheckReport, TestCounts, Verdict};
 use receipts::Verdict as R;
 
+// Every field is set today; the base keeps this literal building when receipts adds a field.
+#[allow(clippy::needless_update)]
 fn receipt(verdict: R) -> Receipt {
     Receipt {
         id: "1111111111111111".into(),
@@ -44,6 +46,7 @@ fn receipt(verdict: R) -> Receipt {
         selection: "all".into(),
         time: TimePart { started_ms: 1, wall_seconds: 1.0, cpu_seconds: 1.0, build_seconds: None, load: None },
         log: LogPart { chars: 0, hash: "00".into() },
+        ..Default::default()
     }
 }
 
@@ -57,9 +60,11 @@ fn standing(answer: Option<Answer>, receipt: Option<Answer>, counts: bool, age_m
     Standing { answer, receipt, age_ms, counts, missing_platforms: Vec::new(), dispute: None }
 }
 
+// Every field is set today; the base keeps this literal building when receipts adds a field.
+#[allow(clippy::needless_update)]
 fn asked(here: bool, max_age_ms: Option<u64>) -> Narrowing {
     let here = here.then(|| Here { platform: "linux-x86_64".into(), tools: BTreeMap::new() });
-    Narrowing { here, max_age_ms, now_ms: 10_000_000 }
+    Narrowing { here, max_age_ms, now_ms: 10_000_000, ..Default::default() }
 }
 
 fn base() -> CheckReport {

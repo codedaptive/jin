@@ -5,6 +5,8 @@ use receipts::{CheckPart, CodePart, LogPart, Outcome, Receipt, RunScope, StoredR
 use super::latest_receipt;
 
 fn stored(id: &str, started_ms: u64, definition_hash: &str, scope: RunScope) -> StoredReceipt {
+    // Every field is set today; the base keeps this literal building when receipts adds a field.
+    #[allow(clippy::needless_update)]
     let receipt = Receipt {
         id: id.into(),
         check: CheckPart {
@@ -40,6 +42,7 @@ fn stored(id: &str, started_ms: u64, definition_hash: &str, scope: RunScope) -> 
         selection: "all".into(),
         time: TimePart { started_ms, wall_seconds: 1.0, cpu_seconds: 1.0, build_seconds: None, load: None },
         log: LogPart { chars: 0, hash: "00".into() },
+        ..Default::default()
     };
     StoredReceipt { receipt, scope, in_directory: true }
 }

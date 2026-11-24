@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 use receipts::{CheckPart, CodePart, LogPart, Outcome, Receipt, TestsPart, TimePart, Verdict};
 
 /// A sealed-looking receipt of check `unit` with the given verdict, reason, wall seconds and log length.
+// Every field is set today; the base keeps this literal building when receipts adds a field.
+#[allow(clippy::needless_update)]
 pub(super) fn receipt(verdict: Verdict, reason: &str, wall_seconds: f64, log_chars: u64) -> Receipt {
     Receipt {
         id: "0123456789abcdef".into(),
@@ -40,5 +42,6 @@ pub(super) fn receipt(verdict: Verdict, reason: &str, wall_seconds: f64, log_cha
         selection: "all".into(),
         time: TimePart { started_ms: 1, wall_seconds, cpu_seconds: 1.0, build_seconds: None, load: None },
         log: LogPart { chars: log_chars, hash: "00".into() },
+        ..Default::default()
     }
 }

@@ -9,6 +9,8 @@ use receipts::{CheckPart, CodePart, LogPart, Outcome, Receipt, RunScope, TestsPa
 
 fn publish(repo: &Scratch, scope: RunScope, names: &[&str], results: serde_json::Value) -> String {
     let names: Vec<String> = names.iter().map(|name| (*name).to_string()).collect();
+    // Every field is set today; the base keeps this literal building when receipts adds a field.
+    #[allow(clippy::needless_update)]
     let receipt = Receipt {
         id: String::new(),
         check: CheckPart {
@@ -30,6 +32,7 @@ fn publish(repo: &Scratch, scope: RunScope, names: &[&str], results: serde_json:
         selection: "all".into(),
         time: TimePart { started_ms: 1, wall_seconds: 1.0, cpu_seconds: 1.0, build_seconds: None, load: None },
         log: LogPart { chars: 12, hash: "00".into() },
+        ..Default::default()
     };
     let sealed = receipts::seal_receipt(receipt);
     receipts::open_store(&repo.0).unwrap()

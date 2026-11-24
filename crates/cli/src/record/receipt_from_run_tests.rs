@@ -77,6 +77,8 @@ fn failing(name: &str, place: &str, message: &str) -> TestEntry {
 }
 
 /// The receipt a row expects, with no id: what the fixture check, its covered code and `inputs` give.
+// Every field is set today; the base keeps this literal building when receipts adds a field.
+#[allow(clippy::needless_update)]
 fn expected(check: &Check, code: CodePart, outcome: Outcome, tests: TestsPart, wall: f64, cpu: f64, log: LogPart) -> Receipt {
     Receipt {
         id: String::new(),
@@ -96,6 +98,7 @@ fn expected(check: &Check, code: CodePart, outcome: Outcome, tests: TestsPart, w
         selection: "all".into(),
         time: TimePart { started_ms: 1_700_000_000_000, wall_seconds: wall, cpu_seconds: cpu, build_seconds: None, load: None },
         log,
+        ..Default::default()
     }
 }
 

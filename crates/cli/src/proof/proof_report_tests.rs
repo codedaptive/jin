@@ -9,6 +9,8 @@ use super::proof_report;
 use crate::report::{CheckReport, TestCounts, Verdict};
 use receipts::Verdict as R;
 
+// Every field is set today; the base keeps this literal building when receipts adds a field.
+#[allow(clippy::needless_update)]
 fn receipt(sealed: bool) -> Receipt {
     Receipt {
         id: "0123456789abcdef".into(),
@@ -45,6 +47,7 @@ fn receipt(sealed: bool) -> Receipt {
         selection: "all".into(),
         time: TimePart { started_ms: 1, wall_seconds: 1.0, cpu_seconds: 1.0, build_seconds: None, load: None },
         log: LogPart { chars: 0, hash: "00".into() },
+        ..Default::default()
     }
 }
 
@@ -206,7 +209,9 @@ fn proof_report_answers_from_the_receipt_that_counts() {
         ("disputed, reads name none", proof(Some(receipt(false))), disputed(standing(Some(receipt(false)), true, None)), false, false, Vec::new(), disputed_over(Vec::new())),
         ("a failure on another platform beside a dispute, signed check, reads name t_alpha", beside_proof, beside_signed, false, true, alpha(), failed_beside_dispute(alpha())),
     ];
-    let narrowing = Narrowing { here: None, max_age_ms: None, now_ms: 7_200_001 };
+    // Every field is set today; the base keeps this literal building when receipts adds a field.
+    #[allow(clippy::needless_update)]
+    let narrowing = Narrowing { here: None, max_age_ms: None, now_ms: 7_200_001, ..Default::default() };
     for (name, proof, signed, sealed, check_signed, names, want) in rows {
         let reads = |_: &Dispute| names.clone();
         assert_eq!(proof_report(&proof, &signed, &narrowing, sealed, check_signed, "main", &reads), want, "{name}");

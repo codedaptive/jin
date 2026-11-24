@@ -43,6 +43,8 @@ fn file(path: &str, bytes: &[u8]) -> CoverEntry {
 }
 
 /// A receipt made on `code` (the entries it covered) for the definition hash `definition`.
+// Every field is set today; the base keeps this literal building when receipts adds a field.
+#[allow(clippy::needless_update)]
 fn stored(id: &str, started_ms: u64, verdict: receipts::Verdict, code: &[CoverEntry], definition: &str) -> Receipt {
     let rules = CoverRules::default();
     Receipt {
@@ -80,6 +82,7 @@ fn stored(id: &str, started_ms: u64, verdict: receipts::Verdict, code: &[CoverEn
         selection: "all".into(),
         time: TimePart { started_ms, wall_seconds: 1.0, cpu_seconds: 1.0, build_seconds: None, load: None },
         log: LogPart { chars: 0, hash: "00".into() },
+        ..Default::default()
     }
 }
 
@@ -89,8 +92,10 @@ type Row<'a> =
     (&'a str, Check, &'a [CheckFile], Result<&'a CoveredCode, &'a str>, Vec<StoredReceipt>, Narrowing, CheckReport);
 
 /// Nothing narrowed, asked 45 s after a receipt that starts at 100 ms.
+// Every field is set today; the base keeps this literal building when receipts adds a field.
+#[allow(clippy::needless_update)]
 fn plain() -> Narrowing {
-    Narrowing { here: None, max_age_ms: None, now_ms: 45_100 }
+    Narrowing { here: None, max_age_ms: None, now_ms: 45_100, ..Default::default() }
 }
 
 fn whole(receipt: Receipt, in_directory: bool) -> StoredReceipt {
