@@ -1,4 +1,5 @@
 //! The local store `.tensile/`: the index, logs, results, local receipts and start marks.
+//! Over 150 lines: a bridge that only declares, mounts and re-exports this folder's files.
 
 mod clear_dead_marks;
 mod clear_mark;
@@ -39,6 +40,10 @@ mod test_names;
 mod tmp_dir;
 mod unfinished;
 mod write_back_locked;
+mod write_back_narrowed_locked;
+mod write_back_reach_locked;
+mod write_back_reach_narrowed_locked;
+mod write_back_when;
 
 use dead_marks::dead_marks;
 use is_receipt_id::is_receipt_id;
@@ -56,6 +61,10 @@ pub use start_mark::StartMark;
 pub use store::Store;
 use store_index::StoreIndex;
 use store_receipts::store_receipts;
+#[cfg(test)]
+mod test_reach_receipt;
+#[cfg(test)]
+use test_reach_receipt::test_reach_receipt;
 
 // Tests on real files, processes or the clock run in the integration group: their module name ends in
 // `integration`, which the unit run skips (scripts/test_one.sh).
@@ -156,3 +165,6 @@ mod unfinished_integration;
 #[cfg(test)]
 #[path = "write_back_locked_tests.rs"]
 mod write_back_locked_integration;
+#[cfg(test)]
+#[path = "write_back_reach_locked_tests.rs"]
+mod write_back_reach_locked_integration;

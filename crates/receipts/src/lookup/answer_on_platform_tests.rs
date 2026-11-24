@@ -1,6 +1,8 @@
 use crate::key::ReceiptKey;
 use crate::platform::current_platform;
-use crate::receipt::{RunScope, Verdict};
+use serde_json::json;
+
+use crate::receipt::{Reach, RunScope, Verdict};
 
 use super::{answer_on_platform, fixture_key, fixture_stored, fixture_stored as at, CheckRules};
 
@@ -67,6 +69,10 @@ fn answer_on_platform_selects_an_answer_with_no_platforms_named() {
     store_only.in_directory = false;
     let mut store_only_failed = at("a2", LINUX, 20, Verdict::Failed);
     store_only_failed.in_directory = false;
+    // A proven reach receipt on the key, stored with scope `Whole`: the reach member alone keeps it from answering.
+    let mut reach = at("a1", LINUX, 10, Verdict::Proven);
+    reach.receipt.selection = "reach".into();
+    reach.receipt.reach = Some(Reach { base: "ba5e".into(), tests: Vec::new(), base_receipt: json!({}) });
     // Each row: name, receipts, key, expected (id, platform, in_directory); every row runs under
     // CheckRules::default(), so no platforms are named.
     let rows = [
@@ -90,6 +96,7 @@ fn answer_on_platform_selects_an_answer_with_no_platforms_named() {
         ("directory answer carries directory status", vec![at("a2", LINUX, 10, Verdict::Proven)], fixture_key(), Some(("a2", LINUX, true))),
         ("a dispute on one platform silences the other", vec![at("a1", LINUX, 10, Verdict::Proven), at("a2", LINUX, 20, Verdict::Failed), at("a3", MAC, 30, Verdict::Proven)], fixture_key(), None),
         ("a failure in the store alone is not a dispute", vec![at("a1", LINUX, 10, Verdict::Proven), store_only_failed], fixture_key(), Some(("a2", LINUX, false))),
+        ("a reach receipt alone never answers", vec![reach], fixture_key(), None),
     ];
     for (name, stored, key, expected) in rows {
         let answer = answer_on_platform(&stored, &key, &CheckRules::default(), &current_platform()).answer;

@@ -11,4 +11,12 @@ pub struct Narrowing {
     pub max_age_ms: Option<u64>,
     /// The time the question is asked, in ms since the epoch; a receipt's age is measured to it.
     pub now_ms: u64,
+    /// `--reach-ok`: a reach receipt counts together with the base receipt it carries (spec s13); false = only
+    /// whole runs count.
+    pub reach_ok: bool,
+    /// Only receipts made by this build and validly signed by it count (a caller asking for one build's answer
+    /// passes that build; a reach receipt's carried base may be signed by any build); `None`: any build counts.
+    pub build: Option<String>,
+    /// A receipt without a valid build signature (`signature_valid`) counts as absent.
+    pub require_signature: bool,
 }

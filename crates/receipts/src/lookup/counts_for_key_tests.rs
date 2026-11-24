@@ -1,5 +1,7 @@
 use crate::key::ReceiptKey;
-use crate::receipt::{RunScope, StoredReceipt, Verdict};
+use serde_json::json;
+
+use crate::receipt::{Reach, RunScope, StoredReceipt, Verdict};
 
 use super::counts_for_key;
 use super::{fixture_key, fixture_stored};
@@ -38,4 +40,15 @@ fn a_not_available_receipt_does_not_count() {
 fn a_receipt_with_another_key_does_not_count() {
     let other = ReceiptKey { code: "beef".into(), definition: "ab12".into() };
     assert!(!counts_for_key(&fixture_stored("a1", LINUX, 10, Verdict::Proven), &other));
+}
+
+#[test]
+fn a_reach_receipt_does_not_count_whatever_its_scope() {
+    // Each row: case, the scope it was stored under; each a proven receipt on the key with a reach member.
+    for (case, scope) in [("stored as Reach", RunScope::Reach), ("stored as Whole", RunScope::Whole)] {
+        let mut stored = StoredReceipt { scope, ..fixture_stored("a1", LINUX, 10, Verdict::Proven) };
+        stored.receipt.selection = "reach".into();
+        stored.receipt.reach = Some(Reach { base: "ba5e".into(), tests: Vec::new(), base_receipt: json!({}) });
+        assert!(!counts_for_key(&stored, &fixture_key()), "{case}");
+    }
 }

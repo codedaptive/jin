@@ -2,10 +2,12 @@ use crate::key::ReceiptKey;
 use crate::receipt::{key_of, RunScope, StoredReceipt, Verdict};
 
 /// Whether `stored` can answer `key` (spec s7, s8): a receipt of a whole run (scope `Whole` or `NoCheckFile`)
-/// with this key and a verdict other than `not available`. A `--failed` run proves nothing about the whole check,
-/// and a `not available` receipt never answers.
+/// with this key, a verdict other than `not available` and no reach member. A `--failed` run proves nothing about
+/// the whole check, a `not available` receipt never answers, and a reach receipt never answers a whole run, whatever
+/// scope it was stored under (s13).
 pub(crate) fn counts_for_key(stored: &StoredReceipt, key: &ReceiptKey) -> bool {
     matches!(stored.scope, RunScope::Whole | RunScope::NoCheckFile)
         && stored.receipt.outcome.verdict != Verdict::NotAvailable
         && key_of(&stored.receipt) == *key
+        && stored.receipt.reach.is_none()
 }

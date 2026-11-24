@@ -1,6 +1,9 @@
 //! The lookup: which receipt answers a key, the newest that counts whatever its verdict, where a check stands on it
-//! under its rules and the caller's narrowing (with the standing receipt's signature, and, for a signed check, only
-//! validly signed receipts counting), whether its receipts disagree, and what changed since a receipt.
+//! under its rules and the caller's narrowing (with the standing receipt's `.minisig` signature, and, for a signed
+//! check, only validly signed receipts counting; under `--reach-ok`, a sound reach receipt with its base; only one
+//! build's receipts, or only those with a valid build signature, when the narrowing asks), the candidates a
+//! narrowing's build and build-signature rules admit (`narrowed_candidates`), which reach receipt answers a later
+//! reach run from the same base, whether its receipts disagree, and what changed since a receipt.
 
 mod agreeing_older;
 mod answer;
@@ -18,9 +21,13 @@ mod dispute_for_check;
 mod disputed_tests;
 mod file_change;
 mod missing_platforms;
+mod narrowed_candidates;
 mod narrowing;
+mod narrowing_admits;
 mod newest_by_platform;
 mod newest_counting;
+mod reach_answer;
+mod reach_counts;
 mod signed_standing;
 mod signed_standing_for_key;
 mod standing;
@@ -44,9 +51,13 @@ pub use dispute_for_check::dispute_for_check;
 pub use disputed_tests::disputed_tests;
 pub use file_change::FileChange;
 pub(crate) use missing_platforms::missing_platforms;
+pub use narrowed_candidates::narrowed_candidates;
 pub use narrowing::Narrowing;
+pub(crate) use narrowing_admits::narrowing_admits;
 pub(crate) use newest_by_platform::newest_by_platform;
 pub use newest_counting::newest_counting;
+pub use reach_answer::reach_answer;
+pub(crate) use reach_counts::reach_counts;
 pub use signed_standing::SignedStanding;
 pub use signed_standing_for_key::signed_standing_for_key;
 pub use standing::Standing;
@@ -55,13 +66,21 @@ pub(crate) use started_order::started_order;
 pub(crate) use undisputed_failure::undisputed_failure;
 
 #[cfg(test)]
+mod fixture_base;
+#[cfg(test)]
 mod fixture_key;
+#[cfg(test)]
+mod fixture_reach;
 #[cfg(test)]
 mod fixture_receipt;
 #[cfg(test)]
 mod fixture_stored;
 #[cfg(test)]
+use fixture_base::fixture_base;
+#[cfg(test)]
 use fixture_key::fixture_key;
+#[cfg(test)]
+use fixture_reach::fixture_reach;
 #[cfg(test)]
 use fixture_receipt::fixture_receipt;
 #[cfg(test)]
@@ -94,11 +113,19 @@ mod file_change_tests;
 #[cfg(test)]
 mod missing_platforms_tests;
 #[cfg(test)]
+mod narrowed_candidates_tests;
+#[cfg(test)]
+mod narrowing_admits_tests;
+#[cfg(test)]
 mod narrowing_tests;
 #[cfg(test)]
 mod newest_by_platform_tests;
 #[cfg(test)]
 mod newest_counting_tests;
+#[cfg(test)]
+mod reach_answer_tests;
+#[cfg(test)]
+mod reach_counts_tests;
 #[cfg(test)]
 mod signed_standing_for_key_tests;
 #[cfg(test)]

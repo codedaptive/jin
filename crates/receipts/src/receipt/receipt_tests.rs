@@ -29,3 +29,13 @@ fn its_json_has_the_contract_keys_and_reads_back_whole() {
     let back: Receipt = serde_json::from_value(expected).unwrap();
     assert_eq!(back, receipt);
 }
+
+#[test]
+fn build_and_signature_are_left_out_when_none_and_written_when_set() {
+    let unsigned = serde_json::to_value(fixture_receipt()).unwrap();
+    assert!(unsigned.get("build").is_none() && unsigned.get("signature").is_none(), "{unsigned}");
+    let signed = Receipt { build: Some("b1".into()), signature: Some("s1".into()), ..fixture_receipt() };
+    let value = serde_json::to_value(&signed).unwrap();
+    assert_eq!((&value["build"], &value["signature"]), (&serde_json::json!("b1"), &serde_json::json!("s1")));
+    assert_eq!(serde_json::from_value::<Receipt>(value).unwrap(), signed);
+}

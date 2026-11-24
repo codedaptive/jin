@@ -10,7 +10,7 @@ use super::{
 
 /// What answers the check on `key` under `rules`, asked on `platform` (spec s4, s8, s12).
 ///
-/// Only the receipts `counts_for_check` accepts count: a whole run (scope `Whole` or `NoCheckFile`) with this key,
+/// Only the receipts `counts_for_check` accepts count: a whole run (scope `Whole` or `NoCheckFile`, no reach member) with this key,
 /// never a `not available` one, and, when the check names `platforms`, only from a named platform. On each platform
 /// the newest attempt governs: the one that started last (ties: the larger id), so a newer `broken` or `hung` run
 /// hides an older pass on that platform. A dispute is within one platform (`dispute_for_check`).

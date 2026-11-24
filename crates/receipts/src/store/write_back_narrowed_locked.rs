@@ -1,0 +1,40 @@
+use std::io;
+use std::time::Duration;
+
+use crate::lookup::{narrowing_admits, Narrowing};
+use crate::receipt::{RunScope, StoredReceipt, Verdict};
+
+use super::Store;
+
+impl Store {
+    /// `write_back_locked` for a receipt `narrowing`'s build and signature rules admit (`narrowing_admits`): receipt
+    /// `id` from the store is written into `validation/tensile/` as `write_back_locked` writes it, and the answer is
+    /// whether it is in the directory afterwards. A receipt the narrowing refuses, or an unknown id, answers false
+    /// without the lock, even when it is already in the directory, so the caller never answers from another build's
+    /// receipt or an unsigned one. A later receipt of the same key in the directory that the narrowing refuses counts
+    /// as absent: it does not stand over `id`. With the narrowing's build and `require_signature` off it answers as
+    /// `write_back_locked`. The caller passes its wait-report `interval` and `on_wait` callback, as for `acquire_lock`.
+    pub fn write_back_narrowed_locked(
+        &mut self,
+        id: &str,
+        narrowing: &Narrowing,
+        interval: Duration,
+        on_wait: &mut dyn FnMut(Duration),
+    ) -> io::Result<bool> {
+        if !self.receipt(id).is_some_and(|stored| narrowing_admits(&stored.receipt, narrowing)) {
+            return Ok(false);
+        }
+        let admits = |stored: &StoredReceipt| narrowing_admits(&stored.receipt, narrowing);
+        self.write_back_when(
+            id,
+            interval,
+            on_wait,
+            &|stored| {
+                stored.scope == RunScope::Whole
+                    && stored.receipt.outcome.verdict != Verdict::NotAvailable
+                    && admits(stored)
+            },
+            &admits,
+        )
+    }
+}

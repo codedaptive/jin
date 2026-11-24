@@ -81,8 +81,11 @@ fn receipt(check: &str, i: usize, started_ms: u64) -> (SealedReceipt, Vec<String
             missing: Vec::new(),
         },
         selection: "all".into(),
+        reach: None,
         time: TimePart { started_ms, wall_seconds: 1.0, cpu_seconds: 0.5, build_seconds: None, load: None },
         log: LogPart { chars: 3, hash: "abcd".into() },
+        build: None,
+        signature: None,
     };
     (seal_receipt(receipt), names)
 }

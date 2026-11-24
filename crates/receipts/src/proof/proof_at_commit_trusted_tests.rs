@@ -4,11 +4,13 @@ use tempfile::tempdir;
 
 use super::{fixture_receipt, ProofError};
 use crate::git::test_repo::{git, repo_with, write};
-use crate::receipt::{seal_receipt, Verdict};
+use crate::receipt::{seal_receipt, Reach, Verdict};
 use crate::signature::test_signer::TestSigner;
 use crate::{check_key, proof_at_commit_trusted, CoverEntry, EntryContent, Narrowing, SignatureError, SignatureStatus};
 
-fn trusted_case(signed_check: bool, signature: &str, trust: Option<&str>, no_main: bool, counts: bool) {
+/// One commit holding one receipt of check `app` on its key, as a reach receipt when `reach`, judged with `reach_ok`
+/// false.
+fn trusted_case(signed_check: bool, signature: &str, trust: Option<&str>, no_main: bool, counts: bool, reach: bool) {
     let dir = tempdir().unwrap();
     let repo = dir.path();
     let main_signer = TestSigner::new();
@@ -29,6 +31,10 @@ fn trusted_case(signed_check: bool, signature: &str, trust: Option<&str>, no_mai
     let key = check_key(&covered, &read.checks[0], &files).unwrap();
     let mut receipt = fixture_receipt("app", &key.code, "linux-x86_64", 1_000, Verdict::Proven);
     receipt.check.definition_hash = key.definition;
+    if reach {
+        receipt.selection = "reach".into();
+        receipt.reach = Some(Reach { base: "b45e".into(), tests: vec!["src".into()], base_receipt: serde_json::json!({}) });
+    }
     let sealed = seal_receipt(receipt);
     let path = format!("validation/tensile/app/{}.json", sealed.receipt.id);
     write(repo, &path, &sealed.text);
@@ -44,7 +50,14 @@ fn trusted_case(signed_check: bool, signature: &str, trust: Option<&str>, no_mai
     }
     git(repo, &["add", "--all"]);
     git(repo, &["commit", "-m", "receipt"]);
-    let narrowing = Narrowing { here: None, max_age_ms: None, now_ms: 61_000 };
+    let narrowing = Narrowing {
+        here: None,
+        max_age_ms: None,
+        now_ms: 61_000,
+        reach_ok: false,
+        build: None,
+        require_signature: false,
+    };
     let result = proof_at_commit_trusted(repo, "HEAD", &|_| vec![], &narrowing, trust);
     if trust == Some("no-such-ref") {
         assert!(matches!(result, Err(ProofError::Signature(SignatureError::Read(_)))));
@@ -56,7 +69,9 @@ fn trusted_case(signed_check: bool, signature: &str, trust: Option<&str>, no_mai
     assert_eq!(result.proof.checks[0].receipt.as_ref().map(|r| r.id.as_str()),
         if counts { Some(sealed.receipt.id.as_str()) } else { None });
     let standing = &result.standings[0];
-    assert_eq!(standing.standing.receipt.as_ref().map(|a| a.receipt.id.as_str()), Some(sealed.receipt.id.as_str()));
+    // Without `reach_ok` a reach receipt is not a candidate at all, so nothing stands.
+    assert_eq!(standing.standing.receipt.as_ref().map(|a| a.receipt.id.as_str()),
+        if reach { None } else { Some(sealed.receipt.id.as_str()) });
     assert_eq!(standing.standing.counts, counts);
     if signed_check {
         match signature {
@@ -69,18 +84,19 @@ fn trusted_case(signed_check: bool, signature: &str, trust: Option<&str>, no_mai
 }
 
 macro_rules! trusted_cases {
-    ($( $name:ident: ($signed:expr, $signature:expr, $trust:expr, $no_main:expr, $counts:expr) ),+ $(,)?) => {
-        $(#[test] fn $name() { trusted_case($signed, $signature, $trust, $no_main, $counts); })+
+    ($( $name:ident: ($signed:expr, $signature:expr, $trust:expr, $no_main:expr, $counts:expr, $reach:expr) ),+ $(,)?) => {
+        $(#[test] fn $name() { trusted_case($signed, $signature, $trust, $no_main, $counts, $reach); })+
     };
 }
 
 trusted_cases! {
-    main_key_counts: (true, "main", None, false, true),
-    unsigned_does_not_count: (true, "unsigned", None, false, false),
-    judged_key_is_not_trusted: (true, "branch", None, false, false),
-    selected_branch_key_counts: (true, "branch", Some("judged"), false, true),
-    bad_signature_does_not_count: (true, "bad", None, false, false),
-    unsigned_check_still_counts: (false, "unsigned", None, false, true),
-    unsigned_check_needs_no_main: (false, "unsigned", None, true, true),
-    missing_trust_ref_is_an_error: (true, "main", Some("no-such-ref"), false, false),
+    main_key_counts: (true, "main", None, false, true, false),
+    unsigned_does_not_count: (true, "unsigned", None, false, false, false),
+    judged_key_is_not_trusted: (true, "branch", None, false, false, false),
+    selected_branch_key_counts: (true, "branch", Some("judged"), false, true, false),
+    bad_signature_does_not_count: (true, "bad", None, false, false, false),
+    unsigned_check_still_counts: (false, "unsigned", None, false, true, false),
+    unsigned_check_needs_no_main: (false, "unsigned", None, true, true, false),
+    missing_trust_ref_is_an_error: (true, "main", Some("no-such-ref"), false, false, false),
+    reach_receipt_is_not_the_checks_receipt: (false, "unsigned", None, false, false, true),
 }

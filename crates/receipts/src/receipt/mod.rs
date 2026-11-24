@@ -1,6 +1,8 @@
-//! The receipt: its parts, its JSON text and id, the sealed file and reading one back; the full receipt with the
-//! parts added after milestone 1 (numbers, reproduces, replaces, skipped names), its JSON text written and read
-//! through a mirror of the milestone-1 layout, sealed and read the same way.
+//! The receipt: its parts, its JSON text and id, the sealed file and reading one back; the full receipt with the parts
+//! added after milestone 1 (numbers, reproduces, replaces, skipped names), its JSON text written and read through a
+//! mirror of the milestone-1 layout, sealed and read the same way; either sealed by a build and signed; a reach run's
+//! member and the scope of a receipt read from the directory or a commit.
+//! Over 150 lines: a bridge that only declares, mounts and re-exports this folder's files.
 
 mod check_part;
 mod checked_receipt_value;
@@ -10,12 +12,14 @@ mod failing_test;
 mod full_receipt;
 mod full_receipt_from_bytes;
 mod full_receipt_text;
+mod id_matches_text;
 mod id_of_text;
 mod key_of;
 mod log_part;
 mod not_finite;
 mod number;
 mod outcome;
+mod reach;
 mod read_full_receipt_file;
 mod read_receipt_file;
 // The file is named after the type it holds; the module of that name is allowed.
@@ -30,9 +34,12 @@ mod repeated;
 mod reproduces_part;
 mod run_scope;
 mod seal_full_receipt;
+mod seal_full_receipt_built;
 mod seal_receipt;
+mod seal_receipt_built;
 mod sealed_receipt;
 mod serialize_full_receipt;
+mod shared_scope;
 mod stored_receipt;
 mod tests_part;
 mod time_part;
@@ -47,13 +54,15 @@ pub use code_part::CodePart;
 pub use failing_test::FailingTest;
 pub use full_receipt::FullReceipt;
 use full_receipt_from_bytes::full_receipt_from_bytes;
-use id_of_text::id_of_text;
+pub(crate) use id_matches_text::id_matches_text;
+pub(crate) use id_of_text::id_of_text;
 pub(crate) use id_of_text::ID_DIGITS;
 pub use key_of::key_of;
 pub use log_part::LogPart;
 pub use not_finite::NotFinite;
 pub use number::Number;
 pub use outcome::Outcome;
+pub use reach::Reach;
 pub use read_full_receipt_file::read_full_receipt_file;
 pub use read_receipt_file::read_receipt_file;
 pub use receipt::Receipt;
@@ -66,12 +75,15 @@ pub use repeated::Repeated;
 pub use reproduces_part::ReproducesPart;
 pub use run_scope::RunScope;
 pub use seal_full_receipt::seal_full_receipt;
+pub use seal_full_receipt_built::seal_full_receipt_built;
 pub use seal_receipt::seal_receipt;
+pub use seal_receipt_built::seal_receipt_built;
 pub use sealed_receipt::SealedReceipt;
+pub(crate) use shared_scope::shared_scope;
 pub use stored_receipt::StoredReceipt;
 pub use tests_part::TestsPart;
 pub use time_part::TimePart;
-use value_text_without_id::value_text_without_id;
+pub(crate) use value_text_without_id::value_text_without_id;
 pub use verdict::Verdict;
 pub use verdict_answers::verdict_answers;
 pub use verdict_label::verdict_label;
@@ -92,6 +104,8 @@ mod full_receipt_from_bytes_tests;
 #[cfg(test)]
 mod full_receipt_tests;
 #[cfg(test)]
+mod id_matches_text_tests;
+#[cfg(test)]
 mod id_of_text_tests;
 #[cfg(test)]
 mod key_of_tests;
@@ -103,6 +117,8 @@ mod not_finite_tests;
 mod number_tests;
 #[cfg(test)]
 mod outcome_tests;
+#[cfg(test)]
+mod reach_tests;
 // Tests on real files, processes or the clock run in the integration group: their module name ends in
 // `integration`, which the unit run skips (scripts/test_one.sh).
 #[cfg(test)]
@@ -127,11 +143,17 @@ mod reproduces_part_tests;
 #[cfg(test)]
 mod run_scope_tests;
 #[cfg(test)]
+mod seal_full_receipt_built_tests;
+#[cfg(test)]
 mod seal_full_receipt_tests;
+#[cfg(test)]
+mod seal_receipt_built_tests;
 #[cfg(test)]
 mod seal_receipt_tests;
 #[cfg(test)]
 mod sealed_receipt_tests;
+#[cfg(test)]
+mod shared_scope_tests;
 #[cfg(test)]
 mod stored_receipt_tests;
 #[cfg(test)]

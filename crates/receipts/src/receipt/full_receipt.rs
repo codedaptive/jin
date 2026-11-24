@@ -1,7 +1,7 @@
 use super::{Number, Receipt, ReproducesPart};
 
-/// The receipt with the parts added after milestone 1, kept beside `Receipt` so callers that build a `Receipt`
-/// keep compiling. In its JSON text the receipt's keys sit at the top level beside the added ones, and the
+/// The receipt with the parts added after milestone 1, kept beside `Receipt`, which they leave unchanged. In its
+/// JSON text the receipt's keys sit at the top level beside the added ones, and the
 /// skipped names inside `tests` as `skipped_names` (`serialize_full_receipt`, `deserialize_full_receipt`). With no
 /// numbers, no reproduces, no replaces and no skipped names its text is exactly the `Receipt`'s, so receipts
 /// written before keep their ids. Later parts are added here the same way: optional, and left out of the text

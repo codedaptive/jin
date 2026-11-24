@@ -1,10 +1,13 @@
 use std::collections::BTreeMap;
 
 use crate::platform::Here;
-use crate::receipt::{StoredReceipt, Verdict};
+use crate::receipt::{seal_receipt_built, StoredReceipt, Verdict};
 use crate::receipt::Verdict::{Broken, Failed, Hung, Proven};
 
-use super::{fixture_key, fixture_stored as at, standing_for_key, CheckRules, Narrowing};
+use super::{
+    fixture_base, fixture_key, fixture_reach, fixture_receipt, fixture_stored as at, standing_for_key, CheckRules,
+    Narrowing,
+};
 
 const LINUX: &str = "linux-x86_64";
 const MAC: &str = "macos-arm64";
@@ -60,7 +63,14 @@ fn standing_for_key_applies_platforms_and_fresh() {
             ids(Some("a1"), Some("a1"), Some(0), true, &[])),
     ];
     for (name, stored, platforms, (fresh, max_age_ms, now_ms), expected) in rows {
-        let narrowing = Narrowing { here: None, max_age_ms, now_ms };
+        let narrowing = Narrowing {
+            here: None,
+            max_age_ms,
+            now_ms,
+            reach_ok: false,
+            build: None,
+            require_signature: false,
+        };
         assert_eq!(seen(&stored, platforms, fresh, &narrowing), expected, "{name}");
     }
 }
@@ -82,7 +92,14 @@ fn standing_for_key_under_here_counts_only_receipts_made_here() {
             ids(Some("a3"), Some("a3"), Some(90), true, &[])),
     ];
     let here = Here { platform: MAC.into(), tools: BTreeMap::from([("cargo".into(), "1.80".into())]) };
-    let narrowing = Narrowing { here: Some(here), max_age_ms: None, now_ms: 100 };
+    let narrowing = Narrowing {
+        here: Some(here),
+        max_age_ms: None,
+        now_ms: 100,
+        reach_ok: false,
+        build: None,
+        require_signature: false,
+    };
     for (name, stored, expected) in rows {
         assert_eq!(seen(&stored, &[], false, &narrowing), expected, "{name}");
     }
@@ -112,7 +129,14 @@ fn standing_for_key_reports_disputes_and_counted_failures() {
             at("a2", LINUX, 40, Failed), at("a3", MAC, 30, Failed)], &[LINUX, MAC][..],
             ids(Some("a3"), Some("a3"), Some(70), true, &[]), Some(vec!["a1", "a2"])),
     ];
-    let narrowing = Narrowing { here: None, max_age_ms: None, now_ms: 100 };
+    let narrowing = Narrowing {
+        here: None,
+        max_age_ms: None,
+        now_ms: 100,
+        reach_ok: false,
+        build: None,
+        require_signature: false,
+    };
     for (name, stored, platforms, expected, disputed) in rows {
         assert_eq!(seen(&stored, platforms, false, &narrowing), expected, "{name}");
         let rules = CheckRules { platforms: platforms.iter().map(|p| (*p).into()).collect(), fresh: false };
@@ -120,5 +144,59 @@ fn standing_for_key_reports_disputes_and_counted_failures() {
         let dispute = standing.dispute;
         let got = dispute.map(|dispute| dispute.receipts.into_iter().map(|receipt| receipt.id).collect::<Vec<_>>());
         assert_eq!(got, disputed.map(|ids| ids.into_iter().map(String::from).collect()), "{name}");
+    }
+}
+
+#[test]
+fn standing_for_key_counts_a_sound_reach_receipt_only_under_reach_ok() {
+    let sound_base = fixture_base(fixture_receipt("base", LINUX, 5, Proven));
+    let sound = fixture_reach("r1", LINUX, 10, Proven, sound_base.clone());
+    let unsound = fixture_reach("r1", LINUX, 10, Proven, fixture_base(fixture_receipt("base", LINUX, 5, Failed)));
+    // Replaced in the directory by the newer whole run, so it is held in the store only.
+    let mut replaced = sound.clone();
+    replaced.in_directory = false;
+    // Each row: name, receipts, reach_ok, expected standing.
+    let rows = [
+        ("a sound reach receipt without reach_ok", vec![sound.clone()], false, ids(None, None, None, false, &[])),
+        ("a sound reach receipt with reach_ok", vec![sound], true, ids(Some("r1"), Some("r1"), Some(90), true, &[])),
+        ("an unsound reach receipt (base failed) with reach_ok", vec![unsound], true,
+            ids(None, None, None, false, &[])),
+        ("a newer failed whole run beside a sound older reach receipt", vec![replaced, at("f2", LINUX, 20, Failed)],
+            true, ids(Some("f2"), Some("f2"), Some(80), true, &[])),
+    ];
+    let wrong: Vec<(&str, Seen)> = rows
+        .into_iter()
+        .map(|(name, stored, reach_ok, expected)| {
+            let narrowing = Narrowing {
+                here: None,
+                max_age_ms: None,
+                now_ms: 100,
+                reach_ok,
+                build: None,
+                require_signature: false,
+            };
+            (name, seen(&stored, &[], false, &narrowing), expected)
+        })
+        .filter(|(_, got, expected)| got != expected)
+        .map(|(name, got, _)| (name, got))
+        .collect();
+    assert!(wrong.is_empty(), "rows with the wrong standing: {wrong:?}");
+}
+
+#[test]
+fn standing_for_key_under_require_signature_counts_only_signed_receipts() {
+    let mut signed = at("a1", LINUX, 10, Proven);
+    signed.receipt = seal_receipt_built(signed.receipt, "build-one").receipt;
+    let signed_id = signed.receipt.id.clone();
+    let stored = vec![signed, at("a2", LINUX, 20, Proven)];
+    // Each row: name, require_signature, expected standing.
+    let rows = [
+        ("defaults: the newer unsigned stands", false, ids(Some("a2"), Some("a2"), Some(80), true, &[])),
+        ("require_signature: the older signed stands", true,
+            ids(Some(&signed_id), Some(&signed_id), Some(90), true, &[])),
+    ];
+    for (name, require_signature, expected) in rows {
+        let narrowing = Narrowing { now_ms: 100, require_signature, ..Default::default() };
+        assert_eq!(seen(&stored, &[], false, &narrowing), expected, "{name}");
     }
 }

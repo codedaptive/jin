@@ -5,7 +5,9 @@ use serde_json::{json, Value};
 use tempfile::TempDir;
 
 use super::fixture_receipt::{fixture_receipt, FIXTURE_ID};
-use super::{read_receipt_file, seal_receipt, ReceiptFileError};
+use super::{
+    read_full_receipt_file, read_receipt_file, seal_full_receipt, seal_receipt, FullReceipt, Reach, ReceiptFileError,
+};
 
 fn write(dir: &TempDir, name: &str, text: &str) -> PathBuf {
     let path = dir.path().join(name);
@@ -18,6 +20,25 @@ fn a_sealed_receipt_under_its_id_reads_back() {
     let dir = TempDir::new().unwrap();
     let sealed = seal_receipt(fixture_receipt());
     let path = write(&dir, "6eaa04fe3e6e095c.json", &sealed.text);
+    assert_eq!(read_receipt_file(&path).unwrap(), sealed.receipt);
+}
+
+#[test]
+fn a_sealed_full_receipt_with_a_reach_member_reads_back_whole_under_its_id() {
+    let dir = TempDir::new().unwrap();
+    let mut receipt = fixture_receipt();
+    receipt.selection = "reach".into();
+    receipt.reach = Some(Reach {
+        base: "a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0".into(),
+        tests: vec!["tests/a.rs".into()],
+        base_receipt: json!({"id": "6eaa04fe3e6e095c", "time": {"wall_seconds": 1.25}}),
+    });
+    let full = FullReceipt { receipt, numbers: vec![], reproduces: None, replaces: vec![], skipped_tests: vec![] };
+    let sealed = seal_full_receipt(full.clone()).unwrap();
+    let path = write(&dir, &format!("{}.json", sealed.receipt.id), &sealed.text);
+    let back = read_full_receipt_file(&path).unwrap();
+    assert_eq!(back, FullReceipt { receipt: sealed.receipt.clone(), ..full });
+    assert_eq!(back.receipt.reach.unwrap().base_receipt["time"]["wall_seconds"], json!(1.25));
     assert_eq!(read_receipt_file(&path).unwrap(), sealed.receipt);
 }
 

@@ -1,0 +1,45 @@
+use std::{fs, time::Duration};
+
+use receipts::{current_platform, open_store, seal_receipt, seal_receipt_built, Narrowing, RunScope, Verdict};
+use serde_json::json;
+use tempfile::TempDir;
+
+use crate::support::receipt;
+
+const BUILD: &str = "build-one";
+
+#[test]
+fn write_back_narrowed_locked_writes_only_admitted_receipts() {
+    let rows = [
+        ("require_signature, unsigned", false, Narrowing { require_signature: true, ..Default::default() }, false),
+        ("later same-key receipt refused by build", true, Narrowing { build: Some(BUILD.into()), ..Default::default() }, true),
+    ];
+    for (case, built, narrowing, answer) in rows {
+        let repo = TempDir::new().unwrap();
+        let mut store = open_store(repo.path()).unwrap();
+        let current = current_platform();
+        let (plain, _, names) = receipt(RunScope::Whole, &current, 1, Verdict::Proven);
+        let a = if built { seal_receipt_built(plain.receipt, BUILD) } else { plain };
+        store.publish(&a, &names, RunScope::Whole, b"", &json!([{"name": "suite::one"}, {"name": "suite::two"}])).unwrap();
+        let (plain_b, _, names) = receipt(RunScope::Whole, &current, 2, Verdict::Proven);
+        let b = if built {
+            seal_receipt_built(plain_b.receipt, "other-build")
+        } else {
+            let mut other = plain_b.receipt;
+            other.code.before = "d1ff".into();
+            other.code.after = "d1ff".into();
+            seal_receipt(other)
+        };
+        store.publish(&b, &names, RunScope::Whole, b"", &json!([{"name": "suite::one"}, {"name": "suite::two"}])).unwrap();
+        let folder = repo.path().join("validation/tensile/unit");
+        let file = folder.join(format!("{}.json", a.receipt.id));
+        assert!(!file.exists(), "{case}: A absent before write-back");
+        assert!(folder.join(format!("{}.json", b.receipt.id)).exists(), "{case}: B present before write-back");
+
+        let got = store.write_back_narrowed_locked(&a.receipt.id, &narrowing, Duration::from_millis(10), &mut |_| {});
+
+        assert_eq!(got.unwrap(), answer, "{case}");
+        assert_eq!(repo.path().join(".tensile/lock").exists(), answer, "{case}: lock taken");
+        assert_eq!(fs::read(&file).ok(), answer.then(|| a.text.clone().into_bytes()), "{case}: written");
+    }
+}

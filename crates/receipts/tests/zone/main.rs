@@ -1,5 +1,11 @@
+mod base_receipt_at_narrowed;
+mod build_signature;
+mod write_back_narrowed_locked;
+mod write_back_reach_narrowed_locked;
 mod cover_globs;
 mod git_support;
+mod reach_flow;
+mod reach_never_whole;
 mod rekey_on_change;
 mod store_from_pull;
 mod run_in_repo_folder;

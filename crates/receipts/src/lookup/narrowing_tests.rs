@@ -9,5 +9,7 @@ fn its_default_narrows_nothing_and_struct_update_keeps_what_is_set() {
     for (row, narrowing, max_age_ms) in rows {
         assert!(narrowing.here.is_none(), "{row}: here");
         assert_eq!(narrowing.max_age_ms, max_age_ms, "{row}: max_age_ms");
+        assert_eq!(narrowing.build, None, "{row}: build");
+        assert!(!narrowing.require_signature, "{row}: require_signature");
     }
 }
