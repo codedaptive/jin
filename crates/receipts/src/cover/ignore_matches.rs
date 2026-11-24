@@ -1,4 +1,4 @@
-use checks::glob_matches;
+use checks::{folder_prefixes, glob_matches};
 
 /// Whether an `ignore` pattern matches a repo-relative path.
 ///
@@ -13,9 +13,4 @@ pub fn ignore_matches(pattern: &str, path: &str) -> bool {
         None if pattern.contains('/') => glob_matches(pattern, path),
         None => path.rsplit('/').next().is_some_and(|last| glob_matches(pattern, last)),
     }
-}
-
-/// The path cut after each of its components: `a`, `a/b`, `a/b/c` for `a/b/c`.
-fn folder_prefixes(path: &str) -> impl Iterator<Item = &str> {
-    path.match_indices('/').map(|(at, _)| &path[..at]).chain(std::iter::once(path))
 }
