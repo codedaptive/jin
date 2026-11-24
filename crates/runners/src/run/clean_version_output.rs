@@ -30,13 +30,12 @@ pub(crate) fn clean_version_output(
     let mut wrapped: Vec<OsString> = vec!["-c".into(), "exec \"$0\" \"$@\" 2>/dev/null".into(), probe.program];
     wrapped.extend(probe.args);
     let spec = RunSpec {
-        cmd: Cmd { args: wrapped, cwd: probe.cwd, env: probe.env, ..Cmd::new("/bin/sh") },
-        log: log.to_path_buf(),
         limit: probe.timeout,
         hang_window: VERSION_LIMIT,
         kill_grace: Duration::from_secs(1),
         tick: Duration::from_millis(100),
         alive_every: None,
+        ..RunSpec::new(Cmd { args: wrapped, cwd: probe.cwd, env: probe.env, ..Cmd::new("/bin/sh") }, log.to_path_buf())
     };
     match procio::run_clean(&spec, clean).outcome {
         Outcome::Exited { code: 0 } => std::fs::read(log).ok().map(|out| String::from_utf8_lossy(&out).into_owned()),
