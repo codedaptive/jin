@@ -6,7 +6,7 @@ use receipts::Number;
 /// Every `CheckReport` field in declared order under its own name: a verdict as its word, a missing value as null,
 /// tests as `{passed, failed, skipped}`, failures as `[{name, place, message}]`, gone and disputed as arrays of test
 /// names, owed as an array of platforms, replaces as an array of receipt ids, numbers as `[{name, value, unit}]` with
-/// the value a JSON number.
+/// the value a JSON number, notes as an array of strings.
 pub fn check_json(c: &CheckReport) -> JsonValue {
     JsonValue::Obj(vec![
         member("id", text(&c.id)),
@@ -35,6 +35,7 @@ pub fn check_json(c: &CheckReport) -> JsonValue {
         member("owed", JsonValue::Arr(c.owed.iter().map(|p| text(p)).collect())),
         member("replaces", JsonValue::Arr(c.replaces.iter().map(|id| text(id)).collect())),
         member("numbers", JsonValue::Arr(c.numbers.iter().map(number_json).collect())),
+        member("notes", JsonValue::Arr(c.notes.iter().map(|n| text(n)).collect())),
     ])
 }
 

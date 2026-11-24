@@ -17,6 +17,7 @@ mod disk_reader;
 #[cfg(unix)]
 mod dispute_reply;
 mod disputed_names;
+mod glob_notes;
 mod glob_problems;
 #[cfg(unix)]
 mod folder_key;
@@ -24,6 +25,7 @@ mod init_outcome;
 mod is_check_file;
 mod narrowing_for;
 mod narrowings_by_here;
+mod not_checked_out_paths;
 mod not_run_by_name;
 mod problem_from_checks;
 mod problem_from_signature;
@@ -62,6 +64,7 @@ mod signature_problems;
 #[cfg(unix)]
 mod standing_answer;
 mod tracked_paths;
+mod unmatched_globs;
 mod unrun_names;
 mod wired;
 mod wired_init;
@@ -97,6 +100,8 @@ mod checks_answer_tests;
 #[cfg(test)]
 #[path = "declared_checks_tests.rs"]
 mod declared_checks_integration;
+#[cfg(test)]
+mod glob_notes_tests;
 #[cfg(test)]
 mod glob_problems_tests;
 #[cfg(test)]
@@ -144,8 +149,15 @@ mod seam_error_from_git_tests;
 #[cfg(test)]
 #[path = "signature_problems_tests.rs"]
 mod signature_problems_integration;
+// It runs git, so it is in the integration group: the unit run skips paths holding `integration::`. procio lists the
+// index on unix alone.
+#[cfg(all(test, unix))]
+#[path = "not_checked_out_paths_tests.rs"]
+mod not_checked_out_paths_integration;
 #[cfg(test)]
 mod tracked_paths_tests;
+#[cfg(test)]
+mod unmatched_globs_tests;
 #[cfg(test)]
 mod unrun_names_tests;
 // It runs git, so it is in the integration group: the unit run skips paths holding `integration::`.

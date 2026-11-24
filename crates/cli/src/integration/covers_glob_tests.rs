@@ -51,9 +51,34 @@ macro_rules! checks_glob_cases {
 
 checks_glob_cases! {
     checks_unmatched_root_glob: "tensile.toml", "[\"src/*.rs\", \"nothing/*.rs\"]",
-        ["src/a.rs"], 2, Some("tensile.toml:2:6  covers \"nothing/*.rs\" matches no file  check the pattern");
+        ["src/a.rs"], 2, Some("tensile.toml:5:23  covers \"nothing/*.rs\" matches no file  check the pattern");
     checks_unmatched_nested_glob: "sub/tensile.toml", "[\"*.rs\"]",
-        ["sub/a.txt"], 2, Some("sub/tensile.toml:2:6  covers \"sub/*.rs\" matches no file  check the pattern");
+        ["sub/a.txt"], 2, Some("sub/tensile.toml:5:11  covers \"sub/*.rs\" matches no file  check the pattern");
     checks_matching_folder_glob: "tensile.toml", "[\"src/*.rs\", \"gen?\"]",
         ["src/a.rs", "gen1/x.txt"], 0, None::<&str>;
+}
+
+#[test]
+fn checks_covers_glob_matching_only_missing_files_is_a_note() {
+    for sparse in [true, false] {
+        let repo = Scratch::repo();
+        repo.write("tensile.toml", &format!("{CHECK}covers = [\"out/*.rs\"]\n"));
+        repo.write("in/a.rs", "content\n");
+        repo.write("out/a.rs", "content\n");
+        repo.commit("fixture");
+        if sparse {
+            let result = repo.git(&["sparse-checkout", "set", "in"]);
+            assert_eq!(result.code, Some(0), "{result:?}");
+        } else {
+            std::fs::remove_file(repo.0.join("out/a.rs")).unwrap();
+        }
+        assert!(!repo.0.join("out/a.rs").exists());
+
+        let (code, out, err) = repo.run(&["checks"]);
+        assert_eq!(code, 0, "sparse={sparse}: {out} {err}");
+        let lines: Vec<_> = out.lines().collect();
+        let note = "  note: tensile.toml:5:11  covers \"out/*.rs\" matches no checked-out file";
+        assert_eq!(lines.iter().filter(|line| line.contains("matches no checked-out file")).count(), 1, "sparse={sparse}: {out}");
+        assert!(lines.windows(2).any(|pair| pair[0].starts_with("demo") && pair[1] == note), "sparse={sparse}: {out}");
+    }
 }

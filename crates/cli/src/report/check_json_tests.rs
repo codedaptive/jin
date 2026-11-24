@@ -11,7 +11,7 @@ fn every_none_is_null_and_keys_keep_the_declared_order() {
             r#""receipt_file":null,"answered":false,"ran_seconds":null,"failures":[],"gone":[],"reason":null,"#,
             r#""missing_tool":null,"changed":[],"receipt_verdict":null,"platform":null,"covers":[],"local":false,"#,
             r#""in_store_only":false,"age_seconds":null,"here":false,"signature":null,"disputed":[],"owed":[],"#,
-            r#""replaces":[],"numbers":[]}"#
+            r#""replaces":[],"numbers":[],"notes":[]}"#
         )
     );
 }
@@ -49,6 +49,7 @@ fn every_field_present() {
         owed: vec!["linux-x86_64".to_string(), "windows-x86_64".to_string()],
         replaces: vec!["3fa9c2e1b07d55a0".to_string(), "8b21d04c7e11a3f2".to_string()],
         numbers: vec![Number { name: "speed".to_string(), value: 2.5, unit: "ms".to_string() }],
+        notes: vec!["tensile.toml:5:11  covers \"out/*.rs\" matches no checked-out file".to_string()],
     };
     assert_eq!(
         json_text(&check_json(&c)),
@@ -63,7 +64,8 @@ fn every_field_present() {
             r#""in_store_only":true,"age_seconds":3600,"here":true,"signature":"bad signature: no such key","#,
             r#""disputed":["t_alpha","t_delta"],"owed":["linux-x86_64","windows-x86_64"],"#,
             r#""replaces":["3fa9c2e1b07d55a0","8b21d04c7e11a3f2"],"#,
-            r#""numbers":[{"name":"speed","value":2.5,"unit":"ms"}]}"#
+            r#""numbers":[{"name":"speed","value":2.5,"unit":"ms"}],"#,
+            r#""notes":["tensile.toml:5:11  covers \"out/*.rs\" matches no checked-out file"]}"#
         )
     );
 }

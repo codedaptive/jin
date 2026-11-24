@@ -8,7 +8,10 @@ use std::io::ErrorKind;
 use std::path::Path;
 
 use checks::Check;
-use receipts::{key_of, now_ms, reproducible_at_commit, CodePart, Repeated, RunOutput, RunScope, DEFAULT_TOLERANCE};
+use receipts::{
+    key_of, now_ms, ran_on_commit_code, reproducible_at_commit, CodePart, Repeated, RunOutput, RunScope,
+    DEFAULT_TOLERANCE,
+};
 use runners::reproduce::reproduce_measure_and_versions;
 use runners::{CoveredCode, Watch};
 
@@ -40,8 +43,9 @@ const NOT_AT: &str = "the covered code at the --at commit is not what the receip
 /// the run never starts).
 /// A run whose covered code was never read wrote nothing and broke, with the run's reason. A repeated receipt
 /// `receipts::reproducible_at_commit` refuses for the code that ran writes no receipt: the answer carries the run's
-/// verdict and why it cannot be reproduced. With `--at`, only a receipt whose covered code hashes to the commit's is
-/// reproduced, clean folder or not (`refusal`). Otherwise the run's receipt names the commit, a clean folder, the
+/// verdict and why it cannot be reproduced. With `--at`, `receipts::ran_on_commit_code` decides instead: only a
+/// receipt whose covered code hashes to the commit's is reproduced, clean folder or not (`refusal`). Otherwise the
+/// run's receipt names the commit, a clean folder, the
 /// numbers it printed and what it repeated (`reproduce_receipt`). It is published under the folder's lock
 /// (`publish_locked`) and always kept in the store: as a whole run, so also in validation/tensile/, when its key is
 /// the key of the folder's declared check of that id over the folder's code now (`folder_key`), else as a
@@ -117,7 +121,7 @@ fn cannot(check: &Check, verdict: Verdict, repeats: Repeated, tolerance: f64, re
 /// it can. At an `--at` commit (`at`) the hashes alone decide: a clean receipt's folder stood at its own commit.
 fn refusal(code: &CodePart, at: bool, commit_code: &str) -> Option<&'static str> {
     if at {
-        return (!reproducible_at_commit(&CodePart { clean: None, ..code.clone() }, commit_code)).then_some(NOT_AT);
+        return (!ran_on_commit_code(code, commit_code)).then_some(NOT_AT);
     }
     (!reproducible_at_commit(code, commit_code)).then_some(NOT_CLEAN)
 }

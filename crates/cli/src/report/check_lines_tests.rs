@@ -125,3 +125,13 @@ fn an_unproven_status_line_keeps_its_verdict_word() {
     let c = CheckReport { id: "lint".to_string(), kind: "test".to_string(), ..CheckReport::default() };
     assert_eq!(check_lines(&c, "status", 4), ["lint  test  unproven  no receipt for this code"]);
 }
+
+#[test]
+fn notes_come_last_one_line_each() {
+    let notes = vec!["tensile.toml:5:11  covers \"out/*.rs\" matches no checked-out file".to_string(), "b".to_string()];
+    let c = CheckReport { notes, ..failed_run() };
+    assert_eq!(
+        check_lines(&c, "run", 17)[5..],
+        [RECEIPT_LINE, "  note: tensile.toml:5:11  covers \"out/*.rs\" matches no checked-out file", "  note: b"]
+    );
+}

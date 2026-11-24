@@ -62,4 +62,7 @@ pub struct CheckReport {
     pub replaces: Vec<String>,
     /// The named numbers the shown receipt holds (spec s15), in the receipt's order; empty for any other check.
     pub numbers: Vec<receipts::Number>,
+    /// Notes on the check that change neither the verdict nor the exit code: for `checks`, a covers glob that matches
+    /// only files in git's index that are not checked out (outside a sparse cone, or deleted).
+    pub notes: Vec<String>,
 }
