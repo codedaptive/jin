@@ -1,5 +1,6 @@
 # The one place that runs another program (mission, Layout). Tensile's procio links Temperare's procio v0.3.0
-# unchanged and adds the run log, the hang watch and the process-tree stop (spec s22 item 5).
+# unchanged and adds the run log, the hang watch and the process-tree stop (spec s22 item 5). It also depends on
+# ccvcslib, the Code Chi VCS library in ccvcslib/ (a workspace member through this path dependency).
 [package]
 name = "procio"
 version.workspace = true
@@ -7,4 +8,5 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+ccvcslib = { path = "ccvcslib" }
 temperare_procio = { package = "procio", git = "https://github.com/codedaptive/temperare", tag = "v0.3.0" }

@@ -19,12 +19,12 @@ pub struct RunSpec {
     pub hang_window: Duration,
     /// How long a process has after SIGTERM before it gets SIGKILL.
     pub kill_grace: Duration,
-    /// How often the run is sampled: the log's length, the process table, the limit; each tick that keeps the run
-    /// going also copies the new output to stderr when `pass_through` is on.
+    /// How often the run is sampled: the log's length, the process table, the limit; each tick that finds the child
+    /// not ended also copies the new output to stderr when `pass_through` is on.
     pub tick: Duration,
     /// How often the alive line goes to stderr; `None` prints none.
     pub alive_every: Option<Duration>,
-    /// When true, the program's output is also copied to stderr on each tick that keeps the run going, and once
-    /// at the run's end; the log is unchanged. Off by default.
+    /// When true, the program's output is also copied to stderr on each tick that finds the child not ended (the
+    /// tick that stops the run too), and once more after the loop; the log is unchanged. Off by default.
     pub pass_through: bool,
 }

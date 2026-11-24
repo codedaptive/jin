@@ -29,9 +29,9 @@ use crate::stop_tree::stop_tree;
 /// what it left running with `stop_tree`, which reaps it after. While it runs: samples the tree's CPU and the log's
 /// length, stops the tree when the hang watch calls it hung or the run passes `spec.limit` (hung is checked
 /// first), and prints the alive line to stderr every `spec.alive_every`. With `spec.pass_through`, each tick that
-/// keeps the run going (the child is not found ended) copies what the log gained since the last copy to stderr,
-/// before any stop, and once the loop ends one last copy drains the rest. Returns the outcome and the tree's CPU
-/// time, `None` when no tree sample was taken.
+/// finds the child not ended copies what the log gained since the last copy to stderr, before the stop check (so
+/// the tick that stops the run copies too), and once the loop ends one last copy drains the rest. Returns the outcome
+/// and the tree's CPU time, `None` when no tree sample was taken.
 ///
 /// The outcome is the program's own exit or signal; a leftover stop never makes it `Hung` or `OverLimit`. When the
 /// table shows the child, it is not reaped before the leftover stop, so the tree is found while the child's pid and
