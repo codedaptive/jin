@@ -32,7 +32,6 @@ impl Store {
             interval,
             on_wait,
             &|stored| stored.scope == RunScope::Whole && stored.receipt.outcome.verdict != Verdict::NotAvailable,
-            &|_| true,
         )
     }
 }

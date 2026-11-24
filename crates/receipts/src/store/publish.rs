@@ -41,7 +41,7 @@ impl Store {
         keep_local(&self.base, sealed, scope, log, results)?;
         let shared = whole_or_reach && scope == kind && receipt.outcome.verdict != Verdict::NotAvailable;
         let removed = if shared {
-            share_receipt(&self.root, &self.base.join(TMP), sealed, test_names, &|_| true)?
+            share_receipt(&self.root, &self.base.join(TMP), sealed, test_names)?
         } else {
             Vec::new()
         };
