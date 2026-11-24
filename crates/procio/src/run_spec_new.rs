@@ -11,7 +11,8 @@ const HANG_WINDOW: Duration = Duration::from_secs(600);
 /// Time for a process to clean up after SIGTERM before SIGKILL (spec s11): long enough to flush and exit, short
 /// enough that a stuck tree does not hold up the stop.
 const KILL_GRACE: Duration = Duration::from_secs(15);
-/// One sample a second: a stop is noticed within a second, and `ps` runs rarely enough to cost little.
+/// One sample a second: a stop is noticed within a second, and the process table is read rarely enough to cost
+/// little.
 const TICK: Duration = Duration::from_secs(1);
 /// One alive line a minute: a watcher sees the run is moving without its stderr filling up.
 const ALIVE_EVERY: Duration = Duration::from_secs(60);

@@ -58,7 +58,7 @@ fn just_under_one_percent_across_the_window_is_hung() {
 
 #[test]
 fn whole_second_cpu_steps_averaging_above_one_percent_are_not_hung() {
-    // Linux reads CPU in whole seconds: 1 s every 50 s is 2%, yet most samples show no change from the last.
+    // procps `ps` prints CPU in whole seconds: 1 s every 50 s is 2%, yet most samples show no change from the last.
     let mut watch = HangWatch::new(secs(100));
     let mut hung = false;
     for at in 0..=300 {

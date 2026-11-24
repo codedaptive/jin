@@ -26,16 +26,21 @@ mod index_entry;
 mod index_files;
 #[cfg(unix)]
 mod kept_env;
+#[cfg(any(target_os = "linux", test))]
+mod linux;
 #[cfg(unix)]
 mod make_scratch_home;
 mod outcome;
+#[cfg(all(unix, not(target_os = "linux")))]
 mod parse_cpu_time;
 #[cfg(unix)]
 mod parse_index_entries;
+#[cfg(all(unix, not(target_os = "linux")))]
 mod parse_process_table;
 mod process_row;
+#[cfg(all(unix, not(target_os = "linux")))]
 mod ps_cmd;
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "linux")))]
 mod read_process_table;
 #[cfg(unix)]
 mod remove_scratch_home;
@@ -63,6 +68,9 @@ mod tree_of;
 #[cfg(unix)]
 mod watch_run;
 mod work_tree_state;
+
+#[cfg(target_os = "linux")]
+use linux::read_process_table;
 
 pub use clean_run::CleanRun;
 pub use index_entry::IndexEntry;
@@ -95,13 +103,13 @@ mod hang_watch_new_tests;
 mod hang_watch_observe_tests;
 #[cfg(all(test, unix))]
 mod kept_env_tests;
-#[cfg(test)]
+#[cfg(all(test, unix, not(target_os = "linux")))]
 mod parse_cpu_time_tests;
 #[cfg(all(test, unix))]
 mod parse_index_entries_tests;
-#[cfg(test)]
+#[cfg(all(test, unix, not(target_os = "linux")))]
 mod parse_process_table_tests;
-#[cfg(test)]
+#[cfg(all(test, unix, not(target_os = "linux")))]
 mod ps_cmd_tests;
 #[cfg(test)]
 mod root_state_of_tests;
