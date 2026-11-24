@@ -59,7 +59,8 @@ pub use receipt::{
     TestsPart, TimePart, Verdict,
 };
 pub use reproduce::{
-    claim_agrees, number_agrees, receipt_agrees, reproducible_at_commit, verdict_agrees, DEFAULT_TOLERANCE,
+    claim_agrees, number_agrees, ran_on_commit_code, receipt_agrees, reproducible_at_commit, verdict_agrees,
+    DEFAULT_TOLERANCE,
 };
 pub use run::{run_exclusive, RunAnswer, RunError, RunOutput};
 pub use scrub::{
