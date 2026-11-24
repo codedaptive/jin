@@ -13,8 +13,8 @@ use std::path::Path;
 /// under `dir`, paths relative to it, in its own order; a nested repository is one entry ending in `/`. Not
 /// `git_files`' untracked list, which decodes paths lossily: this answer is byte-faithful and fails on a path that
 /// is not UTF-8, as runners' listing does. Answers
-/// Tensile's runners `repository_changes` (crates/runners/src/cover/repository_changes.rs:46) and, with
-/// `tracked_entries`, `list_folder` (crates/runners/src/cover/list_folder.rs:15).
+/// what Tensile's runners `repository_changes` asks git for untracked paths and, with `tracked_entries`, what
+/// their `list_folder` asks for a folder's listing.
 pub(crate) fn git_untracked_paths(policy: GitEnvPolicy, dir: &Path) -> Result<Vec<String>, VcsError> {
     let args = ["ls-files", "-z", "-o", "--exclude-standard"];
     parse_utf8_paths(&reply_bytes(git_run(dir, &args, policy))?)

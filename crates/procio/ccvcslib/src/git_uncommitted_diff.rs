@@ -3,6 +3,7 @@
 //! No sibling unit tests: it runs git, which a unit test may not, and has no parse of its own; it is proved by the
 //! integration test in `tests/vcs/git_vcs_runner_reads.rs`.
 
+use super::git_limit::GitLimit;
 use super::git_reply::GitReply;
 use super::git_run::git_run;
 use super::git_run_with_input::git_run_with_input;
@@ -17,8 +18,8 @@ use std::path::Path;
 /// context lines) pinned, so neither the repository's nor the user's git configuration changes them.
 /// `core.fileMode=true` makes a chmod show even where the repository's own configuration turned file modes off;
 /// `--binary` writes binary changes as applicable patches, with full object names on those files only (a text
-/// file's `index` line keeps abbreviated ones). As Tensile's runners
-/// `repository_changes` pins them (crates/runners/src/cover/repository_changes.rs:17-36).
+/// file's `index` line keeps abbreviated ones). They are the flags Tensile's runners pinned on the diff of a
+/// repository's changes.
 const DIFF: [&str; 18] = [
     "-c",
     "core.quotepath=off",
@@ -45,14 +46,14 @@ const DIFF: [&str; 18] = [
 /// nothing: HEAD is unborn) it is the empty tree, asked of git (`hash-object -t tree --stdin` given no input, so it
 /// is right for SHA-1 and SHA-256 repositories alike and needs no `/dev/null`). Any other rev-parse failure is
 /// Failed with git's words, "not a git repository" included: a folder that is no repository must not pass for one
-/// with no commit and be diffed against the empty tree. At most three git calls. Answers Tensile's runners
-/// `repository_changes` (crates/runners/src/cover/repository_changes.rs:45 and :57).
+/// with no commit and be diffed against the empty tree. At most three git calls, each bounded. Replaces Tensile's
+/// runners finding a repository's base revision and diffing its tracked changes against it.
 pub(crate) fn git_uncommitted_diff(policy: GitEnvPolicy, dir: &Path) -> Result<Vec<u8>, VcsError> {
     let base = match git_run(dir, &["rev-parse", "-q", "--verify", "HEAD^{commit}"], policy) {
         GitReply::Ok(stdout) => String::from_utf8_lossy(&stdout).trim().to_string(),
         GitReply::Exit { status: Some(1), .. } => {
             let tree = ["hash-object", "-t", "tree", "--stdin"];
-            reply_text(git_run_with_input(dir, &tree, policy, Some(&[])))?.trim().to_string()
+            reply_text(git_run_with_input(dir, &tree, policy, Some(&[]), GitLimit::Bounded))?.trim().to_string()
         }
         GitReply::Exit { stderr, .. } => return Err(VcsError::Failed(stderr.trim().to_string())),
         unavailable @ GitReply::Unavailable => return Err(reply_error(unavailable)),

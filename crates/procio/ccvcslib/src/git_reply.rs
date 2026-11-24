@@ -8,6 +8,7 @@ pub(crate) enum GitReply {
     Ok(Vec<u8>),
     /// A non-zero exit (`status` is None when a signal ended it), with stderr read as lossy UTF-8.
     Exit { status: Option<i32>, stderr: String },
-    /// Git could not be started, its output could not be read, or `wait_bounded` gave up on it.
+    /// Git could not be started, its output could not be read, its wait failed, or (bounded calls only)
+    /// `wait_bounded` gave up on it.
     Unavailable,
 }

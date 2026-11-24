@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use crate::process_row::ProcessRow;
 
-/// Every process in `root`'s process group (`pgid == root`: `command_for` makes the root a group leader), plus every
+/// Every process in `root`'s process group (`pgid == root`: `spawn_logged` makes the root a group leader), plus every
 /// process under `root` or under one of those by parent id; `root` itself excluded. A child always comes before its
 /// parent, so stopping in this order stops children first. The group is what finds a backgrounded process whose
 /// parent has exited: it is reparented (its parent id becomes 1) but keeps the run's group.

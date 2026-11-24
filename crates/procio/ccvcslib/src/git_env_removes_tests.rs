@@ -1,7 +1,7 @@
 use super::{git_env_removes, GitEnvPolicy};
 
 #[test]
-fn lifecycle_removes_the_repository_redirects_config_injections_and_literal_pathspecs() {
+fn lifecycle_removes_the_repository_redirects_config_injections_prefix_and_pathspec_controls() {
     for name in [
         "GIT_DIR",
         "GIT_WORK_TREE",
@@ -17,7 +17,11 @@ fn lifecycle_removes_the_repository_redirects_config_injections_and_literal_path
         "GIT_CONFIG",
         "GIT_CONFIG_KEY_0",
         "GIT_CONFIG_VALUE_12",
+        "GIT_PREFIX",
         "GIT_LITERAL_PATHSPECS",
+        "GIT_GLOB_PATHSPECS",
+        "GIT_NOGLOB_PATHSPECS",
+        "GIT_ICASE_PATHSPECS",
     ] {
         assert!(git_env_removes(GitEnvPolicy::Lifecycle, name), "{name}");
     }
@@ -49,6 +53,10 @@ fn hook_removes_every_git_variable_but_the_exec_path() {
         "GIT_AUTHOR_NAME",
         "git_dir",
         "Git_Config_Count",
+        "GIT_PREFIX",
+        "GIT_GLOB_PATHSPECS",
+        "GIT_NOGLOB_PATHSPECS",
+        "GIT_ICASE_PATHSPECS",
     ] {
         assert!(git_env_removes(GitEnvPolicy::Hook, name), "{name}");
     }

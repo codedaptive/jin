@@ -1,6 +1,6 @@
 //! `git_copy_repository_at`: a new repository with its own copy of another's objects, detached at one revision.
 
-use super::git_run::git_run;
+use super::git_run_unlimited::git_run_unlimited;
 use super::git_top_level::git_top_level;
 use super::is_revision_id::is_revision_id;
 use super::reply_bytes::reply_bytes;
@@ -14,7 +14,9 @@ use std::path::Path;
 /// parent (objects copied: no hard links and no alternates, so nothing done in `into` reaches `dir`) and
 /// `git -c core.autocrlf=false -c advice.detachedHead=false checkout --quiet --detach <revision>` in `into`: the
 /// revision's tracked files, on no branch. A git failure is Failed with git's words; a copy whose checkout failed
-/// is left where it was made, for the caller to remove. Answers Tensile's runners `copy_submodule.rs:23-24`.
+/// is left where it was made, for the caller to remove. The clone and checkout run with no time limit
+/// (`git_run_unlimited`): a copy takes as long as the repository needs; the `git_top_level` read stays bounded.
+/// Replaces Tensile's runners copying a nested repository at its pinned revision.
 pub(crate) fn git_copy_repository_at(
     policy: GitEnvPolicy,
     dir: &Path,
@@ -47,8 +49,8 @@ pub(crate) fn git_copy_repository_at(
         &top.to_string_lossy(),
         target,
     ];
-    reply_bytes(git_run(parent, &clone, policy))?;
+    reply_bytes(git_run_unlimited(parent, &clone, policy))?;
     let checkout =
         ["-c", "core.autocrlf=false", "-c", "advice.detachedHead=false", "checkout", "--quiet", "--detach", &revision.0];
-    reply_bytes(git_run(&into, &checkout, policy)).map(drop)
+    reply_bytes(git_run_unlimited(&into, &checkout, policy)).map(drop)
 }
