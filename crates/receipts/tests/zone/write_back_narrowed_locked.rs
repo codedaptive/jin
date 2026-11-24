@@ -43,3 +43,41 @@ fn write_back_narrowed_locked_writes_only_admitted_receipts() {
         assert_eq!(fs::read(&file).ok(), answer.then(|| a.text.clone().into_bytes()), "{case}: written");
     }
 }
+
+#[test]
+fn write_back_narrowed_locked_keeps_refused_and_replaces_admitted() {
+    let repo = TempDir::new().unwrap();
+    let mut store = open_store(repo.path()).unwrap();
+    let current = current_platform();
+    let (plain_a, _, names) = receipt(RunScope::Whole, &current, 1, Verdict::Proven);
+    let a = seal_receipt_built(plain_a.receipt, BUILD);
+    let results = json!([{"name": "suite::one"}, {"name": "suite::two"}]);
+    store.publish(&a, &names, RunScope::Whole, b"", &results).unwrap();
+
+    let (plain_c, _, _) = receipt(RunScope::Whole, &current, 2, Verdict::Proven);
+    let mut other_code = plain_c.receipt;
+    other_code.code.before = "d1ff".into();
+    other_code.code.after = "d1ff".into();
+    let c = seal_receipt_built(other_code, BUILD);
+    store.publish(&c, &names, RunScope::Whole, b"", &results).unwrap();
+
+    let (plain_b, _, _) = receipt(RunScope::Whole, &current, 3, Verdict::Proven);
+    let b = seal_receipt_built(plain_b.receipt, "other-build");
+    let folder = repo.path().join("validation/tensile/unit");
+    let a_file = folder.join(format!("{}.json", a.receipt.id));
+    let b_file = folder.join(format!("{}.json", b.receipt.id));
+    let c_file = folder.join(format!("{}.json", c.receipt.id));
+    fs::write(&b_file, &b.text).unwrap();
+    store.refresh().unwrap();
+    assert!(!a_file.exists());
+    assert!(b_file.exists());
+    assert!(c_file.exists());
+
+    let narrowing = Narrowing { build: Some(BUILD.into()), ..Default::default() };
+    let answer = store.write_back_narrowed_locked(&a.receipt.id, &narrowing, Duration::from_millis(10), &mut |_| {});
+
+    assert!(answer.unwrap());
+    assert_eq!(fs::read(&a_file).unwrap(), a.text.as_bytes());
+    assert!(!c_file.exists(), "admitted receipt should be replaced");
+    assert!(b_file.exists(), "other build's receipt should be kept");
+}

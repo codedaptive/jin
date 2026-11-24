@@ -40,8 +40,11 @@ impl Store {
         let scope = if kind == RunScope::Reach && whole_or_reach { kind } else { scope };
         keep_local(&self.base, sealed, scope, log, results)?;
         let shared = whole_or_reach && scope == kind && receipt.outcome.verdict != Verdict::NotAvailable;
-        let removed =
-            if shared { share_receipt(&self.root, &self.base.join(TMP), sealed, test_names)? } else { Vec::new() };
+        let removed = if shared {
+            share_receipt(&self.root, &self.base.join(TMP), sealed, test_names, &|_| true)?
+        } else {
+            Vec::new()
+        };
         let index = rebuild_index(&self.root, &self.base, directory_fingerprint(&self.root));
         save_index(&self.base, &index)?;
         self.index = index;

@@ -1,10 +1,10 @@
-//! The run lock's tests and run_exclusive's, from their sibling files in src/lock/ and src/run/, in a binary where no
+//! The run lock's, run_exclusive's and run_exclusive_narrowed's tests, from their sibling files, in a binary where no
 //! test starts another process: a child holds a copy of every open file of its parent until it execs, so a lock
 //! dropped while one starts stays taken for a moment, and these tests count exactly when the lock comes free.
 //!
 //! The modules below give the included files the `crate::` paths they use, from the public API.
 
-use receipts::{acquire_lock, run_exclusive, RunAnswer, RunError, RunOutput};
+use receipts::{acquire_lock, run_exclusive, run_exclusive_narrowed, RunAnswer, RunError, RunOutput};
 
 /// `test_receipt` is test-only in the library, so its source is included here.
 #[path = "../../src/directory"]
@@ -18,10 +18,13 @@ mod key {
 mod lock {
     pub use receipts::acquire_lock;
 }
+mod lookup {
+    pub use receipts::Narrowing;
+}
 mod receipt {
     pub use receipts::{
-        seal_receipt, CheckPart, CodePart, LogPart, Outcome, Receipt, RunScope, SealedReceipt, TestsPart, TimePart,
-        Verdict,
+        seal_receipt, seal_receipt_built, CheckPart, CodePart, LogPart, Outcome, Receipt, RunScope, SealedReceipt,
+        TestsPart, TimePart, Verdict,
     };
 }
 mod store {
@@ -39,3 +42,5 @@ mod lock_held_cases;
 mod run_lock_cases;
 #[path = "../../src/run/run_exclusive_tests.rs"]
 mod run_exclusive_cases;
+#[path = "../../src/run/run_exclusive_narrowed_tests.rs"]
+mod run_exclusive_narrowed_cases;
