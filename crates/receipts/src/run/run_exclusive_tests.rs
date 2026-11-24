@@ -9,20 +9,21 @@ use tempfile::TempDir;
 use crate::directory::test_receipt;
 use crate::key::ReceiptKey;
 use crate::lock::acquire_lock;
+use crate::lookup::Narrowing;
 use crate::receipt::{RunScope, Verdict};
 use crate::store::{open_store, Published};
 
-use super::{run_exclusive, RunAnswer, RunError, RunOutput};
+use super::{run_exclusive, run_exclusive_narrowed, RunAnswer, RunError, RunOutput};
 
 /// A few milliseconds, so a call that waits is let go at its first report.
-const INTERVAL: Duration = Duration::from_millis(2);
+pub(crate) const INTERVAL: Duration = Duration::from_millis(2);
 
 /// The key every `test_receipt` has.
-fn key() -> ReceiptKey {
+pub(crate) fn key() -> ReceiptKey {
     ReceiptKey { code: "c0de".into(), definition: "ab12".into() }
 }
 
-fn output(started_ms: u64) -> RunOutput {
+pub(crate) fn output(started_ms: u64) -> RunOutput {
     let (sealed, test_names) = test_receipt("unit", "linux-x86_64", started_ms, Verdict::Proven, &["t::a"]);
     RunOutput { sealed, test_names, scope: RunScope::Whole, log: b"log".to_vec(), results: json!({}) }
 }
@@ -116,8 +117,9 @@ fn a_caller_that_waited_runs_itself_when_the_holder_published_nothing() {
 }
 
 /// Holds the lock while `holder_output` is published from another store, then lets the lock go, and returns what a
-/// waiting caller whose own run makes a receipt started at 9 answers, with how many times its run was called.
-fn waiter_after(holder_output: RunOutput) -> (RunAnswer, String, usize) {
+/// waiting caller under `narrowing`, whose own run makes a receipt started at 9, answers, with how many times its run
+/// was called. The default narrowing is run_exclusive's own answer.
+pub(crate) fn waiter_after(holder_output: RunOutput, narrowing: &Narrowing) -> (RunAnswer, String, usize) {
     let repo = TempDir::new().unwrap();
     let mut store = open_store(repo.path()).unwrap();
     let mut holder = Some(acquire_lock(&store.lock_path(), INTERVAL, &mut |_| {}).unwrap());
@@ -130,7 +132,7 @@ fn waiter_after(holder_output: RunOutput) -> (RunAnswer, String, usize) {
     let own = output(9);
     let own_id = own.sealed.receipt.id.clone();
     let calls = Cell::new(0);
-    let answer = run_exclusive(&mut store, "unit", &key(), INTERVAL, &mut |_| publish(), || {
+    let answer = run_exclusive_narrowed(&mut store, "unit", &key(), narrowing, INTERVAL, &mut |_| publish(), || {
         calls.set(calls.get() + 1);
         Ok(own)
     })
@@ -141,7 +143,7 @@ fn waiter_after(holder_output: RunOutput) -> (RunAnswer, String, usize) {
 #[test]
 fn a_caller_that_waited_runs_itself_when_the_holder_made_a_failed_scope_run() {
     let holder_output = RunOutput { scope: RunScope::Failed, ..output(1) };
-    let (answer, own_id, calls) = waiter_after(holder_output);
+    let (answer, own_id, calls) = waiter_after(holder_output, &Narrowing::default());
     assert_eq!(calls, 1);
     assert!(matches!(answer, RunAnswer::Ran { receipt, .. } if receipt.id == own_id));
 }
@@ -150,7 +152,7 @@ fn a_caller_that_waited_runs_itself_when_the_holder_made_a_failed_scope_run() {
 fn a_caller_that_waited_runs_itself_when_the_holders_receipt_is_not_available() {
     let (sealed, test_names) = test_receipt("unit", "linux-x86_64", 1, Verdict::NotAvailable, &["t::a"]);
     let holder_output = RunOutput { sealed, test_names, scope: RunScope::Whole, log: b"log".to_vec(), results: json!({}) };
-    let (answer, own_id, calls) = waiter_after(holder_output);
+    let (answer, own_id, calls) = waiter_after(holder_output, &Narrowing::default());
     assert_eq!(calls, 1);
     assert!(matches!(answer, RunAnswer::Ran { receipt, .. } if receipt.id == own_id));
 }

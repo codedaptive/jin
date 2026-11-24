@@ -64,7 +64,7 @@ pub use reproduce::{
     claim_agrees, number_agrees, ran_on_commit_code, receipt_agrees, reproducible_at_commit, verdict_agrees,
     DEFAULT_TOLERANCE,
 };
-pub use run::{run_exclusive, RunAnswer, RunError, RunOutput};
+pub use run::{run_exclusive, run_exclusive_narrowed, RunAnswer, RunError, RunOutput};
 pub use scrub::{
     host_name, looks_secret, machine_label, remove_secrets, scrub_full_receipt, scrub_message, scrub_receipt,
     scrub_test_name, scrub_text, ScrubContext, MESSAGE_LIMIT,

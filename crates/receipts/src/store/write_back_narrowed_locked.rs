@@ -2,7 +2,7 @@ use std::io;
 use std::time::Duration;
 
 use crate::lookup::{narrowing_admits, Narrowing};
-use crate::receipt::{RunScope, StoredReceipt, Verdict};
+use crate::receipt::{Receipt, RunScope, Verdict};
 
 use super::Store;
 
@@ -12,8 +12,11 @@ impl Store {
     /// whether it is in the directory afterwards. A receipt the narrowing refuses, or an unknown id, answers false
     /// without the lock, even when it is already in the directory, so the caller never answers from another build's
     /// receipt or an unsigned one. A later receipt of the same key in the directory that the narrowing refuses counts
-    /// as absent: it does not stand over `id`. With the narrowing's build and `require_signature` off it answers as
-    /// `write_back_locked`. The caller passes its wait-report `interval` and `on_wait` callback, as for `acquire_lock`.
+    /// as absent: it does not stand over `id`. The write replaces only the directory's receipts of the check and
+    /// platform the narrowing admits; those it refuses are left as they are: a refused receipt is not this build's to
+    /// replace, and another build's signed receipt is still proof. With the narrowing's build and `require_signature`
+    /// off it answers as `write_back_locked`. The caller passes its wait-report `interval` and `on_wait` callback, as
+    /// for `acquire_lock`.
     pub fn write_back_narrowed_locked(
         &mut self,
         id: &str,
@@ -24,7 +27,7 @@ impl Store {
         if !self.receipt(id).is_some_and(|stored| narrowing_admits(&stored.receipt, narrowing)) {
             return Ok(false);
         }
-        let admits = |stored: &StoredReceipt| narrowing_admits(&stored.receipt, narrowing);
+        let admits = |receipt: &Receipt| narrowing_admits(receipt, narrowing);
         self.write_back_when(
             id,
             interval,
@@ -32,7 +35,7 @@ impl Store {
             &|stored| {
                 stored.scope == RunScope::Whole
                     && stored.receipt.outcome.verdict != Verdict::NotAvailable
-                    && admits(stored)
+                    && admits(&stored.receipt)
             },
             &admits,
         )
