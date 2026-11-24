@@ -54,7 +54,8 @@ pub fn check(text: &str) -> Check {
 /// file, as a proof at HEAD reads them.
 pub fn key(repo: &Path, check: &Check) -> ReceiptKey {
     let files = [CheckFile { path: check.file.clone(), text: git(repo, &["show", &format!("HEAD:{}", check.file)]) }];
-    check_key(&commit_entries(repo, "HEAD", check_cover_paths(check, &[]).as_deref()).unwrap(), check, &files).unwrap()
+    let head = git(repo, &["rev-parse", "HEAD"]);
+    check_key(&commit_entries(repo, &head, check_cover_paths(check, &[]).as_deref()).unwrap(), check, &files).unwrap()
 }
 
 pub fn matching(key: &ReceiptKey, check: &Check, started: u64) -> (SealedReceipt, Vec<String>) {

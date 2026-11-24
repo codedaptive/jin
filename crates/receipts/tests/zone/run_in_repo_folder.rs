@@ -1,5 +1,5 @@
 use std::{fs, sync::{atomic::{AtomicUsize, Ordering}, mpsc, Arc}, thread, time::Duration};
-use receipts::{open_store, run_exclusive, RunAnswer, RunOutput, RunScope, StartMark};
+use receipts::{open_store, run_exclusive_narrowed, Narrowing, RunAnswer, RunOutput, RunScope, StartMark};
 use serde_json::json;
 use tempfile::tempdir;
 use crate::git_support::{check, init, key, matching, CHECK};
@@ -14,13 +14,13 @@ fn two_callers_in_git_folder_run_once_and_share_the_answer() {
     let calls = Arc::new(AtomicUsize::new(0)); let first_calls = Arc::clone(&calls);
     let first_key = k.clone(); let (started_tx, started_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel();
-    let first = thread::spawn(move || run_exclusive(&mut first_store, "unit", &first_key, Duration::from_millis(20), &mut |_| {}, || {
+    let first = thread::spawn(move || run_exclusive_narrowed(&mut first_store, "unit", &first_key, &Narrowing::default(), Duration::from_millis(20), &mut |_| {}, || {
         first_calls.fetch_add(1, Ordering::SeqCst); started_tx.send(()).unwrap(); release_rx.recv().unwrap();
         Ok(RunOutput { sealed, test_names: names, scope: RunScope::Whole, log: vec![], results: json!({}) })
     }).unwrap());
     started_rx.recv_timeout(Duration::from_secs(10)).unwrap();
     let (wait_tx, wait_rx) = mpsc::channel(); let second_calls = Arc::clone(&calls);
-    let second = thread::spawn(move || run_exclusive(&mut second_store, "unit", &k, Duration::from_millis(20), &mut |_| { let _ = wait_tx.send(()); }, || {
+    let second = thread::spawn(move || run_exclusive_narrowed(&mut second_store, "unit", &k, &Narrowing::default(), Duration::from_millis(20), &mut |_| { let _ = wait_tx.send(()); }, || {
         second_calls.fetch_add(1, Ordering::SeqCst); Err("second caller must not run".into())
     }).unwrap());
     wait_rx.recv_timeout(Duration::from_secs(10)).unwrap(); release_tx.send(()).unwrap();

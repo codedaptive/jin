@@ -1,7 +1,7 @@
 use std::{fs, time::Duration};
 
 use receipts::{
-    answer_on_platform, current_platform, narrowed_candidates, open_store, proof_at_commit_trusted,
+    answer_on_platform, current_platform, narrowed_candidates, open_store, proof_at_commit_with,
     read_receipt_file, seal_receipt, seal_receipt_built, signature_valid, standing_for_key,
     CheckRules, Narrowing, RunScope,
 };
@@ -39,7 +39,7 @@ fn require_signature_in_lookup_and_proof() {
         assert_eq!(standing.answer.as_ref().map(|a| a.receipt.id.as_str()), counts.then_some(sealed.receipt.id.as_str()), "{kind}");
         drop(store);
         commit(repo, "receipt proof");
-        let proof = proof_at_commit_trusted(repo, "HEAD", &|_| vec![], &narrowing, None).unwrap();
+        let proof = proof_at_commit_with(repo, "HEAD", &|_| vec![], &narrowing).unwrap();
         assert_eq!(proof.proof.checks.len(), 1, "{kind}");
         assert_eq!(proof.proof.checks[0].receipt.as_ref().map(|r| r.id.as_str()), counts.then_some(sealed.receipt.id.as_str()), "{kind}");
     }
@@ -110,7 +110,7 @@ fn default_narrowing_preserves_answers_and_write_back() {
     }
     drop(store);
     commit(repo, "signed and unsigned proofs");
-    let proof = proof_at_commit_trusted(repo, "HEAD", &|_| vec![], &narrowing, None).unwrap();
+    let proof = proof_at_commit_with(repo, "HEAD", &|_| vec![], &narrowing).unwrap();
     assert_eq!(proof.proof.checks.len(), 1);
     assert_eq!(proof.proof.checks[0].receipt.as_ref().unwrap().id, signed.receipt.id);
 

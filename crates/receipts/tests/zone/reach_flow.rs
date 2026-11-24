@@ -1,7 +1,7 @@
 use std::{fs, time::Duration};
 
 use receipts::{
-    answer_on_platform, base_receipt_at, current_platform, open_store, proof_at_commit_trusted,
+    answer_on_platform, base_receipt_at, current_platform, open_store, proof_at_commit_with,
     reach_answer, seal_receipt, standing_for_key, CheckRules, Narrowing, Reach, RunScope,
 };
 use serde_json::json;
@@ -69,7 +69,7 @@ fn reach_flow_from_base_to_proof_and_write_back() {
     commit(repo, "reach proof");
     for (reach_ok, expected) in [(false, None), (true, Some(id.as_str()))] {
         let narrowing = Narrowing { reach_ok, now_ms: 300, ..Default::default() };
-        let proof = proof_at_commit_trusted(repo, "HEAD", &|_| vec![], &narrowing, None).unwrap();
+        let proof = proof_at_commit_with(repo, "HEAD", &|_| vec![], &narrowing).unwrap();
         assert_eq!(proof.proof.checks.len(), 1);
         assert_eq!(proof.proof.checks[0].receipt.as_ref().map(|receipt| receipt.id.as_str()), expected, "reach_ok={reach_ok}");
     }

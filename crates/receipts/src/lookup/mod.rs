@@ -1,6 +1,5 @@
 //! The lookup: which receipt answers a key, the newest that counts whatever its verdict, where a check stands on it
-//! under its rules and the caller's narrowing (with the standing receipt's `.minisig` signature, and, for a signed
-//! check, only validly signed receipts counting; under `--reach-ok`, a sound reach receipt with its base; when the
+//! under its rules and the caller's narrowing (under `--reach-ok`, a sound reach receipt with its base; when the
 //! narrowing names a build or a valid build signature, the newest attempt stands and answers only if it is admitted),
 //! the candidates a narrowing's build and build-signature rules leave once a later refused attempt shadows the older
 //! (`narrowed_candidates`), which reach receipt answers a later reach run from the same base, whether its receipts
@@ -29,8 +28,6 @@ mod newest_by_platform;
 mod newest_counting;
 mod reach_answer;
 mod reach_counts;
-mod signed_standing;
-mod signed_standing_for_key;
 mod standing;
 mod standing_for_key;
 mod started_order;
@@ -59,8 +56,6 @@ pub(crate) use newest_by_platform::newest_by_platform;
 pub use newest_counting::newest_counting;
 pub use reach_answer::reach_answer;
 pub(crate) use reach_counts::reach_counts;
-pub use signed_standing::SignedStanding;
-pub use signed_standing_for_key::signed_standing_for_key;
 pub use standing::Standing;
 pub use standing_for_key::standing_for_key;
 pub(crate) use started_order::started_order;
@@ -127,8 +122,6 @@ mod newest_counting_tests;
 mod reach_answer_tests;
 #[cfg(test)]
 mod reach_counts_tests;
-#[cfg(test)]
-mod signed_standing_for_key_tests;
 #[cfg(test)]
 mod standing_for_key_tests;
 #[cfg(test)]

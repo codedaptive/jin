@@ -4,7 +4,7 @@ use std::path::Path;
 use tempfile::tempdir;
 
 use super::{fixture_receipt, proof_at_commit_with, NarrowedProof};
-use crate::git::test_repo::{git, repo_with, write};
+use crate::test_repo::{git, repo_with, write};
 use crate::receipt::{seal_receipt, Receipt, Verdict};
 use crate::{check_key, CoverEntry, EntryContent, Here, Narrowing};
 
