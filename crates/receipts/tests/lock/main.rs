@@ -21,6 +21,9 @@ mod lock {
 mod lookup {
     pub use receipts::Narrowing;
 }
+mod platform {
+    pub use receipts::Here;
+}
 mod receipt {
     pub use receipts::{
         seal_receipt, seal_receipt_built, CheckPart, CodePart, LogPart, Outcome, Receipt, RunScope, SealedReceipt,

@@ -13,8 +13,8 @@ use crate::signature::{verify_receipt, SignatureStatus, TrustedKeys};
 /// a check naming platforms needs a proof from each; `--here` counts only receipts made on this platform with these
 /// tool versions, a `fresh` check's receipt counts only when `--max-age` covers its age (spec s12), and a reach
 /// receipt counts only when `narrowing.reach_ok` admits it through the standing (spec s13); under
-/// `narrowing.require_signature` a receipt without a valid build signature counts as absent, and `narrowing.build`
-/// keeps only that build's validly signed receipts (`narrowing_admits`). A check marked `signed` counts only receipts whose `.minisig`
+/// `narrowing.require_signature` or `narrowing.build`, a platform whose newest attempt `narrowing_admits` refuses is
+/// absent, and its older receipts are not reached. A check marked `signed` counts only receipts whose `.minisig`
 /// in the commit verifies over the receipt's bytes under a trusted key. A check's `receipt` in the proof is its
 /// standing receipt when that counts, else `None`.
 ///

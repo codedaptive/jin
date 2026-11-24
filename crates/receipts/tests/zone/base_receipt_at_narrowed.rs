@@ -10,7 +10,6 @@ const CHECK: &str = "[[check]]\nid = \"app\"\nrun = \"cargo test\"\ncovers = [\"
 /// Which of the base's two proven receipts the narrowing should carry.
 #[derive(Debug)]
 enum Want {
-    Signed,
     Unsigned,
     Nothing,
 }
@@ -52,13 +51,12 @@ fn base_receipt_at_narrowed_rows() {
     let signing = Narrowing { require_signature: true, ..Default::default() };
     let rows = [
         ("no build rule: the newer governs", Narrowing::default(), Want::Unsigned),
-        ("require_signature: the signed one governs", signing, Want::Signed),
+        ("require_signature: newer unsigned shadows older signed", signing, Want::Nothing),
         ("another build: none", Narrowing { build: Some("other".into()), ..Default::default() }, Want::Nothing),
     ];
     for (case, narrowing, want) in rows {
         let reach = base_receipt_at_narrowed(repo, "HEAD~1", &check, &key.definition, &|_| vec![], &narrowing).unwrap();
         let id = match want {
-            Want::Signed => Some(json!(signed.receipt.id)),
             Want::Unsigned => Some(json!(unsigned.receipt.id)),
             Want::Nothing => None,
         };

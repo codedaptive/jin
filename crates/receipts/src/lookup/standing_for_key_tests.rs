@@ -184,16 +184,45 @@ fn standing_for_key_counts_a_sound_reach_receipt_only_under_reach_ok() {
 }
 
 #[test]
+fn standing_for_key_newest_attempt_under_build_narrowing() {
+    let signed = |id, started, verdict, build| {
+        let mut stored = at(id, LINUX, started, verdict);
+        stored.receipt = seal_receipt_built(stored.receipt, build).receipt;
+        stored
+    };
+    let mut older = signed("older", 10, Proven, "build-one");
+    older.in_directory = false;
+    let refused = signed("later", 20, Failed, "build-two");
+    let admitted = signed("later", 20, Failed, "build-one");
+    let refused_id = refused.receipt.id.clone();
+    let admitted_id = admitted.receipt.id.clone();
+    let build = Narrowing { now_ms: 100, build: Some("build-one".into()), ..Default::default() };
+    let rows = [
+        ("later other build shadows pass", vec![older.clone(), refused.clone()], build.clone(),
+            ids(None, None, None, false, &[])),
+        ("later same build failure stands", vec![older.clone(), admitted], build,
+            ids(Some(&admitted_id), Some(&admitted_id), Some(80), true, &[])),
+        ("default narrowing: later failure stands", vec![older, refused],
+            Narrowing { now_ms: 100, ..Default::default() },
+            ids(Some(&refused_id), Some(&refused_id), Some(80), true, &[])),
+    ];
+    let wrong: Vec<_> = rows.into_iter().filter_map(|(name, stored, narrowing, expected)| {
+        let got = seen(&stored, &[], false, &narrowing);
+        (got != expected).then_some((name, got, expected))
+    }).collect();
+    assert!(wrong.is_empty(), "wrong rows: {wrong:?}");
+}
+
+#[test]
 fn standing_for_key_under_require_signature_counts_only_signed_receipts() {
     let mut signed = at("a1", LINUX, 10, Proven);
     signed.receipt = seal_receipt_built(signed.receipt, "build-one").receipt;
-    let signed_id = signed.receipt.id.clone();
     let stored = vec![signed, at("a2", LINUX, 20, Proven)];
     // Each row: name, require_signature, expected standing.
     let rows = [
         ("defaults: the newer unsigned stands", false, ids(Some("a2"), Some("a2"), Some(80), true, &[])),
-        ("require_signature: the older signed stands", true,
-            ids(Some(&signed_id), Some(&signed_id), Some(90), true, &[])),
+        ("require_signature: newer unsigned shadows older signed", true,
+            ids(None, None, None, false, &[])),
     ];
     for (name, require_signature, expected) in rows {
         let narrowing = Narrowing { now_ms: 100, require_signature, ..Default::default() };

@@ -17,8 +17,9 @@ use crate::receipt::{Reach, Receipt, Verdict};
 /// The receipt governs among the base's receipts of the check from this platform only, under the check's rules with
 /// its named platforms set aside (the base is this platform's own run; a check naming other platforms does not hide
 /// it), on the check's key at the base (`governing_receipt`), with only `narrowing`'s `build` and
-/// `require_signature` applied: under `require_signature` only a validly build-signed base receipt can govern, and
-/// with `build` set only a receipt of that build, validly signed. So a reach run that counting will narrow the same
+/// `require_signature` applied: the base governs only when the newest base receipt on this platform is admitted
+/// (`narrowing_admits`: validly build-signed, and of that build when `build` is set); a refused newest one leaves no
+/// base, and older ones are not reached. So a reach run that counting will narrow the same
 /// way carries a base `narrowing_admits` accepts, never an unsigned one it would refuse on every later run. A reach
 /// receipt never governs, a `fresh` check's receipt never counts there, and a governing receipt that is not `proven`
 /// gives `None`. `Ok(None)` also when the base holds no sound check with `check.id`. The base receipt's `.minisig`
