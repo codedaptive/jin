@@ -3,6 +3,7 @@ use std::fs;
 use super::publish_receipt::publish_receipt;
 use super::run_verb_support_tests::invoke;
 use super::scratch_repo::{Scratch, CHECK};
+use crate::build_id::this_build;
 use receipts::{RunScope, Verdict};
 
 fn fixture(measure: bool, shared: bool, newest: bool, declared: bool) -> (Scratch, String) {
@@ -27,7 +28,7 @@ fn fixture(measure: bool, shared: bool, newest: bool, declared: bool) -> (Scratc
         older.platform = if receipts::current_platform() == "linux-x86_64" { "macos-arm64" } else { "linux-x86_64" }.to_string();
         older.outcome.verdict = Verdict::Failed;
         older.time.started_ms = now - 10_800_000;
-        let sealed = receipts::seal_receipt(older);
+        let sealed = receipts::seal_receipt_built(older, this_build());
         let published = receipts::open_store(&repo.0).unwrap().publish(
             &sealed, &["t_alpha".to_string()], RunScope::Whole, b"log", &Default::default(),
         ).unwrap();
@@ -35,7 +36,7 @@ fn fixture(measure: bool, shared: bool, newest: bool, declared: bool) -> (Scratc
     }
     receipt.platform = receipts::current_platform();
     receipt.time.started_ms = now - 7_200_000;
-    let sealed = receipts::seal_receipt(receipt);
+    let sealed = receipts::seal_receipt_built(receipt, this_build());
     let scope = if shared { RunScope::Whole } else { RunScope::NoCheckFile };
     let published = receipts::open_store(&repo.0).unwrap().publish(
         &sealed, &["t_alpha".to_string()], scope, b"log", &Default::default(),

@@ -8,9 +8,8 @@ pub enum ExitStatus {
     Proven = 0,
     /// At least one check failed.
     Failed = 1,
-    /// A usage error, a problem in a check file, in validation/tensile.pub or in a receipt file (`tn checks` names a
-    /// signed check's receipt that has no trusted signature), no check matches, not a git repository, a commit that does not
-    /// resolve.
+    /// A usage error, a problem in a check file or in a receipt file, no check matches, not a git repository, a commit
+    /// that does not resolve.
     Usage = 2,
     /// A check's runner or tool, or git, is not available.
     NotAvailable = 3,

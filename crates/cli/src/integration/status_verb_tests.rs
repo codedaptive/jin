@@ -137,6 +137,24 @@ fn status_selects_check_by_id() {
 }
 
 #[test]
+fn status_counts_no_receipt_without_a_build_signature() {
+    let repo = Scratch::fixture();
+    let id = publish_receipt(&repo.0, CHECK, Verdict::Proven, &[]);
+    let path = repo.0.join(format!("validation/tensile/demo/{id}.json"));
+    let receipt: receipts::Receipt = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    fs::remove_file(path).unwrap();
+    fs::remove_dir_all(repo.0.join(".tensile")).unwrap();
+    let unsigned = receipts::seal_receipt(receipts::Receipt { build: None, signature: None, ..receipt });
+    receipts::open_store(&repo.0).unwrap().publish(
+        &unsigned, &["t_alpha".to_string()], receipts::RunScope::Whole, b"log", &Default::default(),
+    ).unwrap();
+    let (code, out, err) = repo.run(&["status"]);
+    assert_eq!(code, 6, "{out} {err}");
+    assert!(out.lines().any(|line| line.starts_with("demo  command  unproven")), "{out}");
+    assert!(!out.contains(&unsigned.receipt.id), "{out}");
+}
+
+#[test]
 fn status_names_changed_definition() {
     let repo = Scratch::fixture();
     let id = publish_receipt(&repo.0, CHECK, Verdict::Proven, &[]);
@@ -185,50 +203,13 @@ fn m2_fixture(platforms: bool, local: bool, foreign: bool, fresh: bool, age_ms: 
     }
     for platform in [local.then_some(current.as_str()), foreign.then_some(other)].into_iter().flatten() {
         receipt.platform = platform.to_string();
-        let sealed = receipts::seal_receipt(receipt.clone());
+        let sealed = receipts::seal_receipt_built(receipt.clone(), crate::build_id::this_build());
         receipts::open_store(&repo.0).unwrap().publish(
             &sealed, &["t_alpha".to_string()], receipts::RunScope::Whole, b"log", &Default::default(),
         ).unwrap();
     }
     repo.commit("receipts");
     (repo, other)
-}
-
-macro_rules! m2_signed_status_cases {
-    ($( $name:ident: $signed:expr, $json:expr, $signature:expr; )*) => {
-        $(
-            #[test]
-            fn $name() {
-                let repo = Scratch::repo();
-                assert_eq!(repo.git(&["branch", "-M", "main"]).code, Some(0));
-                let check = format!("{CHECK}{}", if $signed { "signed = true\n" } else { "" });
-                repo.write("tensile.toml", &check);
-                repo.write("src/a.txt", "one\n");
-                repo.commit("fixture");
-                let id = publish_receipt(&repo.0, &check, Verdict::Proven, &[]);
-                let args: &[&str] = if $json { &["status", "--json"] } else { &["status"] };
-                let (code, out, err) = repo.run(args);
-                assert_eq!(code, 0, "{out} {err}");
-                if $json {
-                    let json: serde_json::Value = serde_json::from_str(&out).unwrap();
-                    let check = &json["checks"][0];
-                    assert_eq!(check["id"], "demo", "{out}");
-                    assert_eq!(check["verdict"], "proven", "{out}");
-                    assert_eq!(check.get("signature"), Some(&serde_json::json!($signature)), "{out}");
-                } else {
-                    let line = out.lines().find(|line| line.contains("demo")).unwrap();
-                    assert!(line.split_whitespace().any(|word| word == "proven"), "{line}");
-                    assert!(line.contains(&id) && line.contains("unsigned"), "{line}");
-                }
-            }
-        )*
-    };
-}
-
-m2_signed_status_cases! {
-    m2_signed_status_text: true, false, Some("unsigned");
-    m2_signed_status_json: true, true, Some("unsigned");
-    m2_signed_status_json_unrestricted: false, true, None::<&str>;
 }
 
 // Each table row becomes its own libtest case, so a failure does not hide later rows.

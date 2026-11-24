@@ -58,6 +58,15 @@ impl Scratch {
         repo
     }
 
+    /// A repository holding one committed file, `crates/a/src/lib.rs`, and its commit: the build id's tests' start.
+    pub(crate) fn committed_crate() -> (Self, String) {
+        let repo = Self::repo();
+        repo.write("crates/a/src/lib.rs", "one\n");
+        repo.commit("c");
+        let head = repo.head();
+        (repo, head)
+    }
+
     pub(crate) fn write(&self, path: &str, text: &str) {
         let path = self.0.join(path);
         fs::create_dir_all(path.parent().unwrap()).unwrap();

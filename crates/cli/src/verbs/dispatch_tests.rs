@@ -1,5 +1,6 @@
 use super::{dispatch, help_text};
 use crate::args::{ChecksArgs, Command, InitArgs, ProvenArgs, RunArgs, ShowArgs, StatusArgs};
+use crate::build_id::this_build;
 use crate::report::CheckReport;
 use crate::seam::{InitOutcome, Proving, RunOutcome, SeamError, Shown};
 use std::path::Path;
@@ -42,7 +43,7 @@ fn help_prints_the_help_and_exits_0() {
 fn version_is_one_line_naming_tn() {
     let a = dispatch(&Command::Version, &Named, Path::new("/r"));
     assert_eq!(a.code, 0);
-    assert_eq!(a.stdout, format!("tn {}\n", env!("CARGO_PKG_VERSION")));
+    assert_eq!(a.stdout, format!("tn {} (build {})\n", env!("CARGO_PKG_VERSION"), this_build()));
 }
 
 #[test]

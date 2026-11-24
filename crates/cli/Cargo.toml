@@ -24,9 +24,7 @@ runners = { path = "../runners" }
 # are shared across the build, so this holds for the receipts crate in tn as well.
 serde_json = { version = "1", features = ["float_roundtrip"] }
 
-# The acceptance drive signs receipts as the record-keeping step would (SPEC-tensile s7 guard 4, s20 item 23):
-# ed25519-dalek makes Ed25519 keys from fixed seeds and signs, base64 writes the minisign key and signature lines.
-# Test code only; tn itself has no signing verb.
-[dev-dependencies]
-ed25519-dalek = "2.2"
-base64 = "0.22"
+# build.rs names the build (CCJIN_BUILD): git through procio, the hashes through receipts' sha256_hex.
+[build-dependencies]
+procio = { path = "../procio" }
+receipts = { path = "../receipts" }

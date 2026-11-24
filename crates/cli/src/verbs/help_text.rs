@@ -8,8 +8,8 @@ pub fn help_text() -> &'static str {
 usage:
   tn run [<check or path>...] [--json] [--failed] [--fresh] [--sealed] [--live] [--level <label>]
   tn run [--json] -- <command>...
-  tn status [<check or path>...] [--json] [--level <label>] [--here] [--max-age <time>] [--trust <ref>]
-  tn proven <commit> [--json] [--sealed] [--here] [--max-age <time>] [--trust <ref>]
+  tn status [<check or path>...] [--json] [--level <label>] [--here] [--max-age <time>]
+  tn proven <commit> [--json] [--sealed] [--here] [--max-age <time>]
   tn show <receipt-id or check> [--json] [--log] [--tests]
   tn checks [--json]
   tn init [--json]
@@ -36,10 +36,8 @@ this build:
   tn run answers, for declared checks and for -- <command>.
   tn status and tn checks answer.
   tn init answers.
-  tn proven answers at any commit, read from the commit alone; the trusted keys of signed checks are read at
-  the trusted ref (--trust, else main).
+  tn proven answers at any commit, read from the commit alone.
   tn show answers by receipt id or by check.
-  tn run accepts --live, but this build passes no run output through.
   tn install and tn uninstall answer.
   tn reproduce answers, for a receipt and for a claim at a commit.
   tensile is the same program as tn and answers every verb, where tn is not linked.
@@ -55,7 +53,6 @@ options:
   --level <label>  select the checks of one level
   --here           status, proven: count only receipts made on this machine's platform with its tool versions
   --max-age <time> status, proven: count a fresh check's receipt no older than <time>, e.g. 1h (s, m, h, d)
-  --trust <ref>    status, proven: trust the keys in validation/tensile.pub at <ref> for signed checks (default main)
   --tolerance <p>% reproduce: how far a number may move from the first and still agree (default 10%)
   --at <commit>    reproduce: run a receipt's check at <commit>, which must hold the receipt's covered code
   --log            show: print the receipt's whole output, where its log is on this machine
@@ -63,9 +60,8 @@ options:
   -- <command>     run one command as a check, with no check file
 
 exit codes (the first that applies):
-  2  usage error, a problem in a check file or in validation/tensile.pub, a receipt of a signed check without a
-     trusted signature (tn checks), no check matches, not a git repository, a commit that does not resolve, a check
-     file tn init cannot propose (a build file it cannot resolve, or a clash with a check file)
+  2  usage error, a problem in a check file, no check matches, not a git repository, a commit that does not resolve,
+     a check file tn init cannot propose (a build file it cannot resolve, or a clash with a check file)
   1  at least one check failed
   5  a run hung or broke, a check is disputed, install could not write, or init could not read or write
   3  a check's runner or tool is not available

@@ -1,5 +1,6 @@
 //! run_main with no HOME, so nothing is read or written on disk; the HOME cases are the zone integration tests.
 use crate::args::{ProvenArgs, RunArgs, ShowArgs, StatusArgs};
+use crate::build_id::this_build;
 use crate::report::{CheckReport, Verdict};
 use crate::run_main;
 use crate::savings::RunCount;
@@ -119,5 +120,5 @@ fn a_verb_that_cannot_finish_exits_3_with_a_next_step_and_no_line() {
 fn version_prints_one_line_and_exits_0() {
     let (code, out, _) = call(&NoGit, &["--version"]);
     assert_eq!(code, 0);
-    assert_eq!(out, format!("tn {}\n", env!("CARGO_PKG_VERSION")));
+    assert_eq!(out, format!("tn {} (build {})\n", env!("CARGO_PKG_VERSION"), this_build()));
 }

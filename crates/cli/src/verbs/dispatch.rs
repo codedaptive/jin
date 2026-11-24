@@ -4,6 +4,7 @@ use super::{
     verb_uninstall, Answer,
 };
 use crate::args::Command;
+use crate::build_id::this_build;
 use crate::seam::Proving;
 use std::path::Path;
 
@@ -21,6 +22,8 @@ pub fn dispatch(cmd: &Command, world: &dyn Proving, folder: &Path) -> Answer {
         Command::Install(args) => verb_install(args, folder),
         Command::Uninstall(args) => verb_uninstall(args, folder),
         Command::Help => Answer { stdout: help_text().to_string(), ..Answer::default() },
-        Command::Version => Answer { stdout: format!("tn {}\n", env!("CARGO_PKG_VERSION")), ..Answer::default() },
+        Command::Version => {
+            Answer { stdout: format!("tn {} (build {})\n", env!("CARGO_PKG_VERSION"), this_build()), ..Answer::default() }
+        }
     }
 }

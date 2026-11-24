@@ -30,7 +30,6 @@ pub fn check_json(c: &CheckReport) -> JsonValue {
         member("in_store_only", JsonValue::Bool(c.in_store_only)),
         member("age_seconds", c.age_seconds.map_or(JsonValue::Null, json_count)),
         member("here", JsonValue::Bool(c.here)),
-        member("signature", optional_text(&c.signature)),
         member("disputed", JsonValue::Arr(c.disputed.iter().map(|t| text(t)).collect())),
         member("owed", JsonValue::Arr(c.owed.iter().map(|p| text(p)).collect())),
         member("replaces", JsonValue::Arr(c.replaces.iter().map(|id| text(id)).collect())),

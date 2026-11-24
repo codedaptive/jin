@@ -28,7 +28,6 @@ mod narrowings_by_here;
 mod not_checked_out_paths;
 mod not_run_by_name;
 mod problem_from_checks;
-mod problem_from_signature;
 mod proof_by_narrowing;
 mod proposal_problems;
 mod proving;
@@ -45,6 +44,9 @@ mod reproduce_target;
 mod run_inputs_for;
 #[cfg(unix)]
 mod run_locked;
+// Its callers, run_one, run_locked and the write-back test, are on unix alone.
+#[cfg(unix)]
+mod run_narrowing;
 // It reads the covered code and runs the check through the runners crate, which do so on unix alone.
 #[cfg(unix)]
 mod run_one;
@@ -60,7 +62,6 @@ mod say_waiting;
 mod seam_error;
 mod seam_error_from_git;
 mod shown;
-mod signature_problems;
 #[cfg(unix)]
 mod standing_answer;
 mod tracked_paths;
@@ -115,8 +116,6 @@ mod not_run_by_name_tests;
 #[cfg(test)]
 mod problem_from_checks_tests;
 #[cfg(test)]
-mod problem_from_signature_tests;
-#[cfg(test)]
 mod proof_by_narrowing_tests;
 #[cfg(test)]
 mod proposal_problems_tests;
@@ -133,6 +132,8 @@ mod run_locked_integration;
 #[path = "run_one_tests.rs"]
 mod run_one_integration;
 #[cfg(all(test, unix))]
+mod run_narrowing_tests;
+#[cfg(all(test, unix))]
 mod run_plan_for_tests;
 // It makes and removes folders, so it is in the integration group: the unit run skips paths holding `integration::`.
 #[cfg(test)]
@@ -144,11 +145,6 @@ mod run_scratch_integration;
 mod run_scratch_drop_integration;
 #[cfg(test)]
 mod seam_error_from_git_tests;
-// It reads receipt files from a folder it makes, so it is in the integration group: the unit run skips paths holding
-// `integration::`.
-#[cfg(test)]
-#[path = "signature_problems_tests.rs"]
-mod signature_problems_integration;
 // It runs git, so it is in the integration group: the unit run skips paths holding `integration::`. procio lists the
 // index on unix alone.
 #[cfg(all(test, unix))]

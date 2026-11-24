@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use checks::{Check, CheckFile, Cover, Kind};
 use receipts::{
     check_definition_hash_with, code_hash, file_digests, CheckPart, CodePart, CoverEntry, CoverRules, EntryContent, Here,
-    LogPart, Narrowing, Outcome, Receipt, RunScope, SignatureStatus, StoredReceipt, TestsPart, TimePart,
+    LogPart, Narrowing, Outcome, Receipt, RunScope, StoredReceipt, TestsPart, TimePart,
 };
 use runners::CoveredCode;
 
@@ -151,8 +151,6 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
     let measure_plain_def = receipts::sha256_hex(&checks::definition_with_numbers(&measure, &[]));
     let foreign_proven =
         Receipt { platform: "linux-x86_64".into(), ..stored("9999999999999999", 200, R::Proven, &now, &def) };
-    let signed = Check { signed: true, ..check() };
-    let signed_def = check_definition_hash_with(&signed, &[]);
     // A disputed pair on one platform, whose tests the reads name none of.
     let disputed_one_platform = vec![
         whole(stored("1212121212121212", 100, receipts::Verdict::Proven, &now, &def), true),
@@ -161,9 +159,9 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
     // A proven and a failed receipt in the directory on the key, on one platform, and a later one on older code: the
     // dispute decides it, not the latest receipt.
     let disputed_then_changed = vec![
-        whole(stored("dddddddddddddddd", 100, receipts::Verdict::Proven, &now, &signed_def), true),
-        whole(stored("eeeeeeeeeeeeeeee", 150, receipts::Verdict::Failed, &now, &signed_def), true),
-        whole(stored("ffffffffffffffff", 300, receipts::Verdict::Proven, &before, &signed_def), true),
+        whole(stored("dddddddddddddddd", 100, receipts::Verdict::Proven, &now, &def), true),
+        whole(stored("eeeeeeeeeeeeeeee", 150, receipts::Verdict::Failed, &now, &def), true),
+        whole(stored("ffffffffffffffff", 300, receipts::Verdict::Proven, &before, &def), true),
     ];
     // A disputed pair on one platform beside a newer failure on another, which does not dispute: the failure answers.
     let failed_beside_dispute = vec![
@@ -375,57 +373,8 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
         ),
         ("h: no receipt", check(), &[], Ok(&covered), Vec::new(), plain(), unproven(None)),
         (
-            "s: a signed check answered by an unsigned receipt shows its signature",
-            signed.clone(),
-            &[],
-            Ok(&covered),
-            vec![whole(stored("cccccccccccccccc", 100, receipts::Verdict::Proven, &now, &signed_def), true)],
-            plain(),
-            CheckReport {
-                verdict: Verdict::Receipt(R::Proven),
-                tests: Some(TestCounts { passed: 3, failed: 0, skipped: 0 }),
-                receipt: Some("cccccccccccccccc".into()),
-                platform: Some("macos-aarch64".into()),
-                covers: vec!["src".into()],
-                signature: Some("unsigned".into()),
-                ..base()
-            },
-        ),
-        (
-            "s: the same check not signed shows none",
+            "i: a check whose receipts on the key disagree is disputed, with the tests the reads name",
             check(),
-            &[],
-            Ok(&covered),
-            vec![whole(stored("cccccccccccccccc", 100, receipts::Verdict::Proven, &now, &def), true)],
-            plain(),
-            CheckReport {
-                verdict: Verdict::Receipt(R::Proven),
-                tests: Some(TestCounts { passed: 3, failed: 0, skipped: 0 }),
-                receipt: Some("cccccccccccccccc".into()),
-                platform: Some("macos-aarch64".into()),
-                covers: vec!["src".into()],
-                ..base()
-            },
-        ),
-        (
-            "s: a signed check naming its latest receipt, on code since changed, shows no signature",
-            signed.clone(),
-            &[],
-            Ok(&covered),
-            vec![whole(stored("abababababababab", 100, receipts::Verdict::Proven, &before, &signed_def), true)],
-            plain(),
-            CheckReport {
-                receipt: Some("abababababababab".into()),
-                platform: Some("macos-aarch64".into()),
-                receipt_verdict: Some(Verdict::Receipt(R::Proven)),
-                changed: vec!["src/a.rs".into(), "src/gone.rs".into()],
-                ..unproven(None)
-            },
-        ),
-        (
-            "i: a signed check whose receipts on the key disagree is disputed, with the tests the reads name and no \
-             signature",
-            signed,
             &[],
             Ok(&covered),
             disputed_then_changed,
@@ -481,18 +430,13 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
             },
         ),
     ];
-    // Receipt abababababababab is signed by a trusted key, so its word would show if it leaked; every other receipt
-    // is unsigned. The reads name `t_alpha` for the disputes that start with receipt dddddddddddddddd or
-    // 1414141414141414, and no test for any other.
-    let signature = |stored: &StoredReceipt| match stored.receipt.id.as_str() {
-        "abababababababab" => SignatureStatus::Valid,
-        _ => SignatureStatus::Unsigned,
-    };
+    // The reads name `t_alpha` for the disputes that start with receipt dddddddddddddddd or 1414141414141414, and no
+    // test for any other.
     let disputed_tests = |dispute: &receipts::Dispute| match dispute.receipts.first() {
         Some(first) if ["dddddddddddddddd", "1414141414141414"].contains(&first.id.as_str()) => vec!["t_alpha".to_string()],
         _ => Vec::new(),
     };
-    let reads = StatusReads { signature: &signature, disputed_tests: &disputed_tests };
+    let reads = StatusReads { disputed_tests: &disputed_tests };
     for (name, check, files, covered, candidates, narrowing, expected) in rows {
         assert_eq!(check_status(&check, files, base(), covered, &candidates, &narrowing, &reads), expected, "{name}");
     }

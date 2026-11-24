@@ -11,6 +11,7 @@ use runners::{CheckRun, CoveredCode, TestEntry, TestOutcome};
 use serde_json::{json, Value};
 
 use super::fixture_check::check;
+use crate::build_id::this_build;
 use super::{definition_json, receipt_from_run, RunInputs};
 
 fn file(path: &str, bytes: &str) -> CoverEntry {
@@ -327,7 +328,10 @@ fn receipt_from_run_records_the_run() {
         assert_eq!((text.get("replaces").cloned(), skipped, text.get("numbers").cloned()), added, "{name}");
         // A receipt with no added part keeps the id of the milestone-1 receipt; any one part changes it.
         assert_eq!(id == receipts::receipt_id(&out.sealed.receipt), added == (None, None, None), "{name}: id {id}");
-        assert_eq!(Receipt { id: String::new(), ..out.sealed.receipt }, receipt, "{name}");
+        // Made by this build, and signed by it over the id.
+        assert!(receipts::signature_valid(&out.sealed.receipt), "{name}: signed by its build");
+        let built = Receipt { build: Some(this_build().into()), ..receipt };
+        assert_eq!(Receipt { id: String::new(), signature: None, ..out.sealed.receipt }, built, "{name}");
         assert_eq!(out.test_names, test_names, "{name}");
         assert_eq!((out.scope, out.log, out.results), (scope, log, results), "{name}");
     }

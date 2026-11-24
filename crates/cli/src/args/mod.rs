@@ -24,7 +24,6 @@ mod run_args;
 mod show_args;
 mod status_args;
 mod tolerance_value;
-mod trust_value;
 mod uninstall_args;
 mod usage_error;
 
@@ -74,5 +73,3 @@ mod parse_status_tests;
 mod parse_uninstall_args_tests;
 #[cfg(test)]
 mod tolerance_value_tests;
-#[cfg(test)]
-mod trust_value_tests;

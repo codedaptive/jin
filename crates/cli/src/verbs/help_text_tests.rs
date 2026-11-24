@@ -15,8 +15,8 @@ fn names_each_verb_of_this_build_and_its_options() {
     let usage = [
         "  tn run [<check or path>...] [--json] [--failed] [--fresh] [--sealed] [--live] [--level <label>]",
         "  tn run [--json] -- <command>...",
-        "  tn status [<check or path>...] [--json] [--level <label>] [--here] [--max-age <time>] [--trust <ref>]",
-        "  tn proven <commit> [--json] [--sealed] [--here] [--max-age <time>] [--trust <ref>]",
+        "  tn status [<check or path>...] [--json] [--level <label>] [--here] [--max-age <time>]",
+        "  tn proven <commit> [--json] [--sealed] [--here] [--max-age <time>]",
         "  tn show <receipt-id or check> [--json] [--log] [--tests]",
         "  tn checks [--json]",
         "  tn init [--json]",
@@ -37,7 +37,7 @@ fn names_each_verb_of_this_build_and_its_options() {
     assert!(tolerance.is_some_and(|l| l.contains("reproduce:")), "help lacks the option line for --tolerance");
     let at = help_text().lines().find(|l| l.starts_with("  --at <commit> "));
     assert!(at.is_some_and(|l| l.contains("reproduce:")), "help lacks the option line for --at");
-    for option in ["--here", "--max-age <time>", "--trust <ref>"] {
+    for option in ["--here", "--max-age <time>"] {
         let opens = format!("  {option} ");
         let line = help_text().lines().find(|l| l.starts_with(&opens));
         assert!(line.is_some_and(|l| l.contains("status, proven:")), "help lacks the option line for {option}");
@@ -66,10 +66,9 @@ fn names_each_verb_of_this_build_and_its_options() {
 fn lists_every_exit_code() {
     let codes = [
         "exit codes (the first that applies):",
-        "  2  usage error, a problem in a check file or in validation/tensile.pub, a receipt of a signed check without a",
-        "     trusted signature (tn checks), no check matches, not a git repository, a commit that does not resolve, a \
-         check",
-        "     file tn init cannot propose (a build file it cannot resolve, or a clash with a check file)",
+        "  2  usage error, a problem in a check file, no check matches, not a git repository, a commit that does not \
+         resolve,",
+        "     a check file tn init cannot propose (a build file it cannot resolve, or a clash with a check file)",
         "  1  at least one check failed",
         "  5  a run hung or broke, a check is disputed, install could not write, or init could not read or write",
         "  3  a check's runner or tool is not available",
@@ -108,23 +107,16 @@ fn says_which_verbs_answer_in_this_build() {
         "  tn run answers, for declared checks and for -- <command>.",
         "  tn status and tn checks answer.",
         "  tn init answers.",
-        "  tn run accepts --live, but this build passes no run output through.",
         "  tn show answers by receipt id or by check.",
         "  tn install and tn uninstall answer.",
         "  tn reproduce answers, for a receipt and for a claim at a commit.",
+        "  tn proven answers at any commit, read from the commit alone.",
     ];
     for line in lines {
         assert!(has_line(line), "help lacks the line: {line}");
     }
-    let lines: Vec<&str> = help_text().lines().collect();
-    let proven = lines
-        .iter()
-        .position(|l| l.starts_with("  tn proven answers"))
-        .map(|at| lines[at..=at + 1].join(" "));
-    assert!(
-        proven.is_some_and(|p| p.contains("--trust") && p.contains("main")),
-        "help lacks the tn proven line naming --trust and main"
-    );
+    assert!(!help_text().contains("--trust"), "help names --trust");
+    assert!(!help_text().contains("passes no run output through"), "help says --live passes nothing through");
 }
 
 #[test]

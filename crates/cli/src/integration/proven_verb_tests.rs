@@ -89,49 +89,6 @@ fn proven_committed_without_receipt() {
     assert_eq!(code, 6, "{out} {err}");
 }
 
-macro_rules! m2_signed_proven_cases {
-    ($( $name:ident: $signed:expr, $garbage:expr, $args:expr, $code:expr, $word:expr; )*) => {
-        $(
-            #[test]
-            fn $name() {
-                let repo = Scratch::repo();
-                assert_eq!(repo.git(&["branch", "-M", "main"]).code, Some(0));
-                let check = format!("{CHECK}{}", if $signed { "signed = true\n" } else { "" });
-                repo.write("tensile.toml", &check);
-                repo.write(".gitignore", "/.tensile/\n");
-                repo.write("src/a.txt", "one\n");
-                repo.commit("fixture");
-                let (code, out, err) = repo.run(&["run"]);
-                assert_eq!(code, 0, "{out} {err}");
-                let path = fs::read_dir(repo.0.join("validation/tensile/demo")).unwrap()
-                    .map(|entry| entry.unwrap().path())
-                    .find(|path| path.extension().is_some_and(|ext| ext == "json")).unwrap();
-                let id = path.file_stem().unwrap().to_str().unwrap();
-                if $garbage {
-                    repo.write(&format!("validation/tensile/demo/{id}.json.minisig"), "garbage\n");
-                }
-                repo.commit("receipt");
-                let (code, out, err) = repo.run($args);
-                assert_eq!(code, $code, "{out} {err}");
-                if let Some(word) = $word {
-                    assert!(out.contains(word), "missing {word:?}: {out} {err}");
-                } else {
-                    assert!(out.contains(id), "{out} {err}");
-                    assert!(!out.contains("unsigned"), "{out} {err}");
-                }
-            }
-        )*
-    };
-}
-
-m2_signed_proven_cases! {
-    m2_signed_proven_unsigned: true, false, &["proven", "HEAD"], 6, Some("unsigned");
-    m2_signed_proven_bad_signature: true, true, &["proven", "HEAD"], 6, Some("bad signature");
-    m2_signed_proven_missing_trust: true, false, &["proven", "HEAD", "--trust", "nosuchref"], 2, Some("validation/tensile.pub");
-    m2_signed_proven_existing_trust: true, false, &["proven", "HEAD", "--trust", "main"], 6, Some("unsigned");
-    m2_signed_proven_unrestricted: false, false, &["proven", "HEAD"], 0, None::<&str>;
-}
-
 #[test]
 fn m2_proven_package_manifest_blob_read_failure_is_broken() {
     let repo = Scratch::repo();

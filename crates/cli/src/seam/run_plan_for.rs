@@ -44,5 +44,6 @@ pub(super) fn run_plan_for<'a>(
         sealed: args.sealed,
         last_list: latest.map(|latest| latest.tests.list.clone()),
         replaces: dispute.map_or_else(Vec::new, |dispute| dispute.receipts.into_iter().map(|r| r.id).collect()),
+        live: args.live,
     })
 }

@@ -32,6 +32,7 @@ fn run_locked_names_the_tests_asked_for_that_did_not_run() {
             sealed: false,
             last_list: None,
             replaces: Vec::new(),
+            live: false,
         };
         let (answer, found) = run_locked(&mut store, &key, plan);
         assert_eq!(found, unrun, "{name}");

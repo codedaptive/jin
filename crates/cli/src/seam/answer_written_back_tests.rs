@@ -1,6 +1,8 @@
 use std::fs;
 
 use super::answer_written_back::answer_written_back;
+use super::run_narrowing::run_narrowing;
+use crate::build_id::this_build;
 use crate::integration::publish_receipt;
 use crate::integration::scratch_repo::{Scratch, CHECK};
 use receipts::{Answer, CheckRules, RunScope, Verdict};
@@ -18,13 +20,25 @@ macro_rules! write_back_case {
             let path = repo.0.join(format!("validation/tensile/demo/{id}.json"));
             let receipt = receipts::read_receipt_file(&path).unwrap();
             fs::remove_file(&path).unwrap();
-            let mut store = receipts::open_store(&repo.0).unwrap();
-            let answer = Answer { receipt, in_directory: false };
+            let mut answer = Answer { receipt, in_directory: false };
             let mut expected_later = None;
-            if $case == "later" {
+            let mut other_path = None;
+            if $case == "another build" {
+                let sealed = receipts::seal_receipt_built(answer.receipt.clone(), "another-build");
+                receipts::open_store(&repo.0).unwrap().publish(
+                    &sealed, &["t_alpha".to_string()], RunScope::Whole, b"log", &Default::default(),
+                ).unwrap();
+                let other = repo.0.join(format!("validation/tensile/demo/{}.json", sealed.receipt.id));
+                fs::remove_file(&other).unwrap();
+                other_path = Some(other);
+                answer.receipt = sealed.receipt;
+            }
+            let mut store = receipts::open_store(&repo.0).unwrap();
+            if $case == "later" || $case == "later another build" {
                 let mut later = answer.receipt.clone();
                 later.time.started_ms += 1;
-                let sealed = receipts::seal_receipt(later);
+                let build = if $case == "later" { this_build() } else { "another-build" };
+                let sealed = receipts::seal_receipt_built(later, build);
                 receipts::open_store(&repo.0).unwrap().publish(
                     &sealed, &["t_alpha".to_string()], RunScope::Whole, b"log", &Default::default(),
                 ).unwrap();
@@ -32,7 +46,7 @@ macro_rules! write_back_case {
             }
             let refused_id = answer.receipt.id.clone();
             let key = receipts::key_of(&answer.receipt);
-            let result = answer_written_back(&mut store, answer, &key, &CheckRules::default(), false);
+            let result = answer_written_back(&mut store, answer, &key, &CheckRules::default(), &run_narrowing(), false);
             match $case {
                 "written" => {
                     let (found, file) = result.unwrap();
@@ -48,6 +62,14 @@ macro_rules! write_back_case {
                     assert_eq!(file, None);
                     assert!(!path.exists());
                 }
+                "later another build" => {
+                    assert_eq!(result, None);
+                    assert!(!path.exists());
+                }
+                "another build" => {
+                    assert_eq!(result, None);
+                    assert!(!other_path.unwrap().exists());
+                }
                 _ => unreachable!(),
             }
         }
@@ -56,3 +78,5 @@ macro_rules! write_back_case {
 
 write_back_case!(answer_written_back_writes_receipt, "written");
 write_back_case!(answer_written_back_uses_later_receipt, "later");
+write_back_case!(answer_written_back_refuses_another_builds_receipt, "another build");
+write_back_case!(answer_written_back_another_builds_later_receipt_stops_the_older, "later another build");

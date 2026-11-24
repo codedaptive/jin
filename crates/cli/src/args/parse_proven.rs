@@ -1,6 +1,4 @@
-use super::{
-    max_age_value::max_age_value, option_error::option_error, trust_value::trust_value, ProvenArgs, UsageError,
-};
+use super::{max_age_value::max_age_value, option_error::option_error, ProvenArgs, UsageError};
 
 /// `tn proven`'s words after the verb: exactly one commit.
 pub(crate) fn parse_proven(words: &[String]) -> Result<ProvenArgs, UsageError> {
@@ -14,9 +12,6 @@ pub(crate) fn parse_proven(words: &[String]) -> Result<ProvenArgs, UsageError> {
             "--here" => args.here = true,
             w if w == "--max-age" || w.starts_with("--max-age=") => {
                 args.max_age_ms = Some(max_age_value(w, &mut rest, "proven")?)
-            }
-            w if w == "--trust" || w.starts_with("--trust=") => {
-                args.trust = Some(trust_value(w, &mut rest, "proven")?)
             }
             w if w.starts_with('-') => return Err(option_error(w, "proven")),
             _ => commits.push(word.clone()),

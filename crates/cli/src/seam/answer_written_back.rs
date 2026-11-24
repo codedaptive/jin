@@ -3,30 +3,32 @@
 //! seam::answer_written_back_integration (answer_written_back_tests.rs).
 use super::run_locked::WAIT_LINE_EVERY;
 use super::say_waiting::say_waiting;
-use receipts::{answer_on_platform, current_platform, Answer, CheckRules, ReceiptKey, Store};
+use receipts::{answer_on_platform, current_platform, narrowed_candidates, Answer, CheckRules, Narrowing, ReceiptKey, Store};
 use std::io::Write;
 
-/// `answer`, a receipt in the store that is not in validation/tensile/, once `write_back_locked` finds it there
-/// (written by it, or by another run first), with its file (`validation/tensile/<check>/<id>.json`). When nothing is
-/// written (a store-only kind, test names that cannot be read, or a later receipt of the same key and platform
-/// already in the directory), the index is read again and what answers now answers, with no file: the receipt
-/// `answer_on_platform` gives on `key` under `rules` on this platform, a sealed run's only when `sealed`
-/// (`--sealed`), when it is in the directory and is not the refused receipt. Otherwise `None`, and the caller runs
+/// `answer`, a receipt in the store that is not in validation/tensile/, once `write_back_narrowed_locked` finds it
+/// there under `narrowing` (written by it, or by another run first), with its file
+/// (`validation/tensile/<check>/<id>.json`). When nothing is written (a receipt `narrowing` refuses, a store-only
+/// kind, test names that cannot be read, or a later receipt of the same key and platform, of any build, already in
+/// the directory), the index is read again and what answers now answers, with no file: among the receipts `narrowing`
+/// admits, the receipt `answer_on_platform` gives on `key` under `rules` on this platform, a sealed run's only when
+/// `sealed` (`--sealed`), when it is in the directory and is not the refused receipt. Otherwise `None`, and the caller runs
 /// the check; a write or read that fails says so on stderr first. The refused receipt never answers.
 pub(super) fn answer_written_back(
     store: &mut Store,
     answer: Answer,
     key: &ReceiptKey,
     rules: &CheckRules,
+    narrowing: &Narrowing,
     sealed: bool,
 ) -> Option<(Answer, Option<String>)> {
     let id = &answer.receipt.id;
-    match store.write_back_locked(id, WAIT_LINE_EVERY, &mut say_waiting) {
+    match store.write_back_narrowed_locked(id, narrowing, WAIT_LINE_EVERY, &mut say_waiting) {
         Ok(true) => {
             let file = format!("validation/tensile/{}/{id}.json", answer.receipt.check.id);
             Some((Answer { in_directory: true, ..answer }, Some(file)))
         }
-        Ok(false) => later_answer(store, &answer, key, rules, sealed),
+        Ok(false) => later_answer(store, &answer, key, rules, narrowing, sealed),
         Err(error) => {
             // A line that cannot be written to stderr changes nothing: no answer is given.
             let _ = writeln!(std::io::stderr(), "tn: cannot write receipt {id} into validation/tensile/: {error}");
@@ -35,13 +37,14 @@ pub(super) fn answer_written_back(
     }
 }
 
-/// What answers `refused`'s check on `key` once the store's index is read again, when it is in the directory and is
-/// not `refused`.
+/// What answers `refused`'s check on `key`, among the receipts `narrowing` admits, once the store's index is read
+/// again, when it is in the directory and is not `refused`.
 fn later_answer(
     store: &mut Store,
     refused: &Answer,
     key: &ReceiptKey,
     rules: &CheckRules,
+    narrowing: &Narrowing,
     sealed: bool,
 ) -> Option<(Answer, Option<String>)> {
     if let Err(error) = store.refresh() {
@@ -49,7 +52,7 @@ fn later_answer(
         let _ = writeln!(std::io::stderr(), "tn: cannot read the receipt index again: {error}");
         return None;
     }
-    let receipts = store.receipts(&refused.receipt.check.id);
+    let receipts = narrowed_candidates(&store.receipts(&refused.receipt.check.id), narrowing);
     answer_on_platform(&receipts, key, rules, &current_platform())
         .answer
         .filter(|it| (it.receipt.code.sealed || !sealed) && it.in_directory && it.receipt.id != refused.receipt.id)

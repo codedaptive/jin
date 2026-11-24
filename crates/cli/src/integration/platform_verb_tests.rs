@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 use std::fs;
 
+use crate::build_id::this_build;
 use receipts::{FailingTest, RunScope, Verdict};
 
 use super::publish_receipt::publish_receipt;
@@ -44,7 +45,7 @@ fn platform_fixture(named: usize, rows: &[(usize, Verdict)]) -> (Scratch, Vec<St
             receipt.tests.failed = 1;
             receipt.tests.failures = vec![FailingTest { name: "t_alpha".into(), place: String::new(), message: String::new() }];
         }
-        let sealed = receipts::seal_receipt(receipt.clone());
+        let sealed = receipts::seal_receipt_built(receipt.clone(), this_build());
         ids.push(sealed.receipt.id.clone());
         if rows[..index].iter().any(|(earlier, _)| earlier == platform) {
             fs::write(dir.join(format!("{}.json", sealed.receipt.id)), sealed.text).unwrap();
