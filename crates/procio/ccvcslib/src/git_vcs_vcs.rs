@@ -29,6 +29,14 @@ use super::git_untracked_folders::git_untracked_folders;
 use super::git_working_copy_root::git_working_copy_root;
 use super::git_make_working_copy_at::git_make_working_copy_at;
 use super::git_tracked_entries::git_tracked_entries;
+use super::git_copy_repository_at::git_copy_repository_at;
+use super::git_make_repository::git_make_repository;
+use super::git_nested_repository_pins::git_nested_repository_pins;
+use super::git_record_nested_repository::git_record_nested_repository;
+use super::git_track_paths::git_track_paths;
+use super::git_uncommitted_diff::git_uncommitted_diff;
+use super::git_untracked_paths::git_untracked_paths;
+use super::NestedPin;
 use super::TrackedEntry;
 use super::{
     ChangedPath, Changes, ChangesSince, GitVcs, OwnRepository, Revision, SiblingWorkingCopy,
@@ -174,5 +182,40 @@ impl Vcs for GitVcs {
     /// `git_added_lines`; Temperare's `added_lines`.
     fn added_lines(&self, dir: &Path, base: &Revision, paths: &[String]) -> Result<Vec<AddedLines>, VcsError> {
         git_added_lines(self.policy, dir, base, paths)
+    }
+
+    /// `git_nested_repository_pins`; answers Tensile's runners `list_gitlinks`.
+    fn nested_repository_pins(&self, dir: &Path) -> Result<Vec<NestedPin>, VcsError> {
+        git_nested_repository_pins(self.policy, dir)
+    }
+
+    /// `git_uncommitted_diff`; answers Tensile's runners `repository_changes`.
+    fn uncommitted_diff(&self, dir: &Path) -> Result<Vec<u8>, VcsError> {
+        git_uncommitted_diff(self.policy, dir)
+    }
+
+    /// `git_make_repository`; answers Tensile's runners `write_sealed_copy` and `write_submodule`.
+    fn make_repository(&self, dir: &Path) -> Result<(), VcsError> {
+        git_make_repository(self.policy, dir)
+    }
+
+    /// `git_record_nested_repository`; answers Tensile's runners `write_sealed_copy`.
+    fn record_nested_repository(&self, dir: &Path, path: &str, revision: &Revision) -> Result<(), VcsError> {
+        git_record_nested_repository(self.policy, dir, path, revision)
+    }
+
+    /// `git_track_paths`; answers Tensile's runners `write_sealed_copy`.
+    fn track_paths(&self, dir: &Path, paths: &[String]) -> Result<(), VcsError> {
+        git_track_paths(self.policy, dir, paths)
+    }
+
+    /// `git_copy_repository_at`; answers Tensile's runners `copy_submodule`.
+    fn copy_repository_at(&self, dir: &Path, revision: &Revision, into: &Path) -> Result<(), VcsError> {
+        git_copy_repository_at(self.policy, dir, revision, into)
+    }
+
+    /// `git_untracked_paths`; answers Tensile's runners `repository_changes` and `list_folder`.
+    fn untracked_paths(&self, dir: &Path) -> Result<Vec<String>, VcsError> {
+        git_untracked_paths(self.policy, dir)
     }
 }

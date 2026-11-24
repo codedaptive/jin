@@ -1,8 +1,9 @@
 //! ccvcslib, the Code Chi VCS library, copied from Tessera's crates/vcs at eb05b2ae2: a leaf crate that answers the
 //! questions Code Chi tools ask the version control system. It holds the trait `Vcs` (methods answering its
-//! questions, in neutral words) and its one implementation, `GitVcs`, whose methods each make one to three bounded git
+//! questions, in neutral words) and its one implementation, `GitVcs`, whose methods each make at most three bounded git
 //! calls (`git_run`, over the spawn `git_run_with_input`; `uncommitted_paths` up to three: status, top level,
-//! hash-object; `own_repository` and `mid_rewrite` none, reading the files), with
+//! hash-object; `uncommitted_diff` up to three: rev-parse, hash-object, diff; `own_repository` and `mid_rewrite`
+//! none, reading the files; `track_paths` and `stored_contents` none when given nothing), with
 //! `GitVcs`'s own git-only methods off the trait (`hooks_dir`, `release_tags`). The spawn (`git_run_with_input`,
 //! `git_run` over it) and its no-progress wait (`wait_bounded`, `read_child_activity`) are crate-private, so
 //! no caller runs a git command of its own choosing. Public are the environment policy (`GitEnvPolicy`,
@@ -49,6 +50,16 @@ mod git_shared_store;
 mod git_top_level;
 mod git_make_working_copy_at;
 mod git_tracked_entries;
+mod git_copy_repository_at;
+mod git_make_repository;
+mod git_nested_repository_pins;
+mod git_record_nested_repository;
+mod git_track_paths;
+mod git_uncommitted_diff;
+mod git_untracked_paths;
+mod nested_pin;
+mod parse_nested_pins;
+mod parse_utf8_paths;
 mod parse_tracked_entries;
 mod git_sibling_working_copies;
 mod git_stored_contents;
@@ -117,6 +128,7 @@ pub use git_env_policy::GitEnvPolicy;
 pub use git_env_removes::git_env_removes;
 pub use git_vcs::GitVcs;
 pub use line_range::LineRange;
+pub use nested_pin::NestedPin;
 pub use own_repository::OwnRepository;
 pub use path_content::PathContent;
 pub use revision::Revision;
@@ -147,6 +159,16 @@ mod vcs_tests;
 mod git_make_working_copy_at_tests;
 #[cfg(test)]
 mod parse_tracked_entries_tests;
+#[cfg(test)]
+mod parse_nested_pins_tests;
+#[cfg(test)]
+mod parse_utf8_paths_tests;
+#[cfg(test)]
+mod git_record_nested_repository_tests;
+#[cfg(test)]
+mod git_track_paths_tests;
+#[cfg(test)]
+mod git_copy_repository_at_tests;
 #[cfg(test)]
 mod stdin_path_line_tests;
 #[cfg(test)]

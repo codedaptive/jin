@@ -14,7 +14,12 @@ fn tracked_entries_gives_each_path_and_its_work_tree_state() {
     let unusual = {
         use std::os::unix::ffi::OsStringExt;
         let path = std::path::PathBuf::from(std::ffi::OsString::from_vec(b"odd\xff".to_vec()));
-        fs::write(repo.join(&path), "bytes\n").ok().map(|()| path)
+        match fs::write(repo.join(&path), "bytes\n") {
+            Ok(()) => Some(path),
+            // APFS refuses a name that is not UTF-8 (EILSEQ, 92 on macOS); only that refusal leaves the case out.
+            Err(err) if cfg!(target_os = "macos") && err.raw_os_error() == Some(92) => None,
+            Err(err) => panic!("could not write the odd-byte file: {err}"),
+        }
     };
     let base = commit_all(&repo, "base");
     fs::write(repo.join("conflict"), "ours\n").unwrap();
