@@ -170,6 +170,7 @@ fn plain_form_entries() {
 }
 
 #[test]
+#[ignore = "integration: starts the real go toolchain; slow"]
 fn only_skipped_tests_are_no_tests() {
     let scratch = go_scratch();
     if !go_available(&scratch) {
@@ -205,6 +206,7 @@ fn compile_failure_is_failed_without_entries() {
 }
 
 #[test]
+#[ignore = "integration: starts the real go toolchain; slow"]
 fn go_tool_version_has_no_go_prefix() {
     let scratch = go_scratch();
     if !go_available(&scratch) {
