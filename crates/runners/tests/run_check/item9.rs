@@ -21,6 +21,7 @@ fn silent_idle_tree_is_hung_and_recorded_processes_are_gone() {
         tick: Duration::from_millis(100),
         kill_grace: Duration::from_secs(1),
         alive_every: None,
+        pass_through: false,
     };
 
     let result = dir.run_watched(&check, &RunOptions::default(), &watch);

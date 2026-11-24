@@ -37,6 +37,7 @@ fn measure_reports_named_numbers_and_verdicts() {
             tick: Duration::from_millis(100),
             kill_grace: Duration::from_secs(1),
             alive_every: None,
+            pass_through: false,
         };
         let result = run_measure_and_versions(
             &check, &numbers, &dir.path(""), &dir.outside("output.log"),
@@ -92,6 +93,7 @@ fn run_measure_and_versions_gives_the_versions_of_the_run() {
             tick: Duration::from_millis(100),
             kill_grace: Duration::from_secs(1),
             alive_every: None,
+            pass_through: false,
         };
         let (result, versions) = run_measure_and_versions(
             &check, &[], &dir.path(""), &dir.outside("output.log"), &dir.outside("scratch"), &watch,

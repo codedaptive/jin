@@ -87,6 +87,7 @@ pub(crate) fn run_check_with(
         kill_grace: watch.kill_grace,
         tick: watch.tick,
         alive_every: watch.alive_every,
+        pass_through: watch.pass_through,
         ..RunSpec::new(cmd, log.to_path_buf())
     };
     let report = start(&spec);

@@ -39,6 +39,7 @@ fn run_check_and_versions_probes_the_run_folder() {
             tick: Duration::from_millis(100),
             kill_grace: Duration::from_secs(1),
             alive_every: None,
+            pass_through: false,
         };
         let (_, versions) = runners::run_check_and_versions(
             &check, &dir.path(""), &dir.outside("output.log"), &dir.outside("scratch"), &watch,
