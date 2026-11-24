@@ -1,6 +1,5 @@
 use checks::{Check, Cover, Kind};
 use runners::{run_check, CheckRun, RunOptions, Watch};
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
@@ -70,32 +69,18 @@ impl Drop for TempDir {
 }
 
 pub fn check(kind: Kind, runner: Option<&str>, command: &[&str]) -> Check {
-    Check {
-        id: "example".into(),
-        file: "tensile.toml".into(),
-        line: 1,
-        col: 1,
-        run: command.iter().map(|word| (*word).into()).collect(),
+    let mut check = Check::new(
+        "example".into(),
+        "tensile.toml".into(),
+        command.iter().map(|word| (*word).into()).collect(),
         kind,
-        runner: runner.map(str::to_owned),
-        cover: Cover::Repository,
-        starts: None,
-        also: vec![],
-        outside: vec![],
-        ignore: vec![],
-        env: BTreeMap::new(),
-        tools: vec![],
-        level: None,
-        // A run past its limit is recorded as hung, so the limit matches the hang window: a working build on a
-        // loaded machine is not stopped, and a stuck one still ends.
-        limit_secs: Some(600),
-        results: None,
-        broken_when: vec![],
-        platforms: vec![],
-        fresh: None,
-        parallel: false,
-        signed: false,
-    }
+        Cover::Repository,
+    );
+    check.runner = runner.map(str::to_owned);
+    // A run past its limit is recorded as hung, so the limit matches the hang window: a working build on a
+    // loaded machine is not stopped, and a stuck one still ends.
+    check.limit_secs = Some(600);
+    check
 }
 
 pub fn junit_check(script: &str) -> Check {

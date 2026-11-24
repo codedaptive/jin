@@ -5,19 +5,17 @@ mod covered_code;
 mod covered_hash;
 mod entries_reader;
 mod folder_listing;
-#[cfg(unix)]
-mod git_stdout;
 mod in_cover;
 #[cfg(unix)]
 mod list_folder;
 #[cfg(unix)]
 mod list_gitlinks;
 #[cfg(unix)]
+mod listed_paths;
+#[cfg(unix)]
 mod nested_repository;
 #[cfg(unix)]
 mod own_top;
-mod parse_gitlinks;
-mod parse_listing;
 #[cfg(unix)]
 mod read_covered_code;
 #[cfg(unix)]
@@ -42,10 +40,8 @@ mod entries_reader_tests;
 mod folder_listing_tests;
 #[cfg(test)]
 mod in_cover_tests;
-#[cfg(test)]
-mod parse_gitlinks_tests;
-#[cfg(test)]
-mod parse_listing_tests;
+#[cfg(all(test, unix))]
+mod listed_paths_tests;
 #[cfg(test)]
 mod same_folder_tests;
 #[cfg(test)]

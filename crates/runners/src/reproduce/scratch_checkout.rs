@@ -2,9 +2,8 @@
 //! scratch folder.
 //!
 //! No sibling unit tests: it makes real folders and runs git, which a unit test may not. It is proved by
-//! `tests/run_check/reproduce.rs`.
+//! `tests/run_check/reproduce.rs` and `tests/run_check/reproduce_failed_checkout.rs`.
 
-use std::ffi::OsString;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -12,7 +11,7 @@ use std::process;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use procio::Oid;
+use ccvcslib::{GitVcs, Revision, Vcs};
 
 /// Numbers the folders this process makes, so two reproduced runs at once never share one.
 static NEXT_FOLDER: AtomicU64 = AtomicU64::new(0);
@@ -28,18 +27,16 @@ pub(crate) struct ScratchCheckout {
 
 impl ScratchCheckout {
     /// Creates a new folder `reproduce-<pid>-<nanos>-<n>` under `scratch` (which must exist; it is never made or
-    /// reused here), clones `repo_root` into it with `git clone --shared --no-checkout` (objects borrowed through
-    /// alternates, none copied) and checks out `oid` detached: the commit's tracked files and nothing else.
-    /// Submodules are not initialised. Any failure is an error with its reason, and the folder is removed (the drop).
-    pub(crate) fn make(repo_root: &Path, oid: &Oid, scratch: &Path) -> Result<ScratchCheckout, String> {
-        let source = std::path::absolute(repo_root)
-            .map_err(|err| format!("could not read the path {}: {err}", repo_root.display()))?;
+    /// reused here) and makes the checkout there with ccvcslib's `make_working_copy_at`: a shared clone of the
+    /// repository `repo_root` is in (objects borrowed, none copied) with `revision` checked out detached, its tracked
+    /// files and nothing else. Nested repositories are not filled in. Any failure is an error with its reason, and
+    /// the folder is removed (the drop).
+    pub(crate) fn make(repo_root: &Path, revision: &Revision, scratch: &Path) -> Result<ScratchCheckout, String> {
         let root = new_folder(scratch)?;
         let made = ScratchCheckout { checkout: root.join("checkout"), root };
-        let clone = ["clone", "--quiet", "--shared", "--no-checkout", "--"].map(OsString::from);
-        git(&made.root, clone.into_iter().chain([source.into_os_string(), "checkout".into()]).collect())?;
-        let detach = ["-c", "advice.detachedHead=false", "checkout", "--quiet", "--detach", oid.as_str()];
-        git(&made.checkout, detach.map(OsString::from).to_vec())?;
+        GitVcs::default()
+            .make_working_copy_at(repo_root, revision, &made.checkout)
+            .map_err(|err| format!("could not make the clean checkout: {err}"))?;
         Ok(made)
     }
 }
@@ -57,18 +54,4 @@ fn new_folder(scratch: &Path) -> Result<PathBuf, String> {
             Err(err) => return Err(failed(err)),
         }
     }
-}
-
-/// Runs `git -C <dir> <args>` (a relative path in `args` is read from `dir`) through procio's `git_cmd`, which clears
-/// the variables that would point git at another repository, index or object store. A git that could not start or
-/// exited other than 0 is an error in git's words.
-fn git(dir: &Path, args: Vec<OsString>) -> Result<(), String> {
-    let cmd = procio::git_cmd(dir, args);
-    let out = procio::run(&cmd).map_err(|err| format!("could not make the clean checkout: {err}"))?;
-    if out.code == Some(0) {
-        return Ok(());
-    }
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    let code = out.code.map_or("by a signal".to_owned(), |code| code.to_string());
-    Err(format!("could not make the clean checkout: git exited {code}: {}", stderr.trim()))
 }

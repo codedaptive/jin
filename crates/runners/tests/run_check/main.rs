@@ -21,4 +21,5 @@ mod reach;
 mod go;
 mod vitest;
 mod reproduce;
+mod reproduce_failed_checkout;
 mod measure;

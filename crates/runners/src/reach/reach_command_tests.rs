@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::path::Path;
 
 use checks::{Check, Cover, Kind};
@@ -8,30 +7,9 @@ use super::reach_command::reach_command;
 /// A check of `kind` run by `runner` with the words of `run`, declared in `file`, every other field at its plainest.
 /// The reach tests share it: `run/test_check.rs` is private to `run`.
 pub(super) fn check(kind: Kind, runner: Option<&str>, file: &str, run: &str) -> Check {
-    Check {
-        id: "example".into(),
-        file: file.into(),
-        line: 1,
-        col: 1,
-        run: words(run),
-        kind,
-        runner: runner.map(str::to_owned),
-        cover: Cover::Repository,
-        starts: None,
-        also: vec![],
-        outside: vec![],
-        ignore: vec![],
-        env: BTreeMap::new(),
-        tools: vec![],
-        level: None,
-        limit_secs: None,
-        results: None,
-        broken_when: vec![],
-        platforms: vec![],
-        fresh: None,
-        parallel: false,
-        signed: false,
-    }
+    let mut check = Check::new("example".into(), file.into(), words(run), kind, Cover::Repository);
+    check.runner = runner.map(str::to_owned);
+    check
 }
 
 fn words(text: &str) -> Vec<String> {
