@@ -1,11 +1,11 @@
 //! `Vcs`: the questions Code Chi tools ask the version-control system.
 //! Past the charter's 150 lines because the trait is one declaration: its questions cannot be split across files.
 
-use super::{AddedLines, ChangedPath, Changes, ChangesSince, OwnRepository, Revision, RevisionEntry};
+use super::{AddedLines, ChangedPath, Changes, ChangesSince, NestedPin, OwnRepository, Revision, RevisionEntry};
 use super::{SiblingWorkingCopy, TrackedEntry, UncommittedPath, VcsError, WorkingCopyFiles};
 use std::path::{Path, PathBuf};
 
-/// The questions of R-24.5 / S-98: eight questions plus questions 9 to 19, 16 left out (the
+/// The questions of R-24.5 / S-98: eight questions plus questions 9 to 26, 16 left out (the
 /// untracked files over the whole working copy are `files`' untracked entries asked at its top); a question may have
 /// more than one method.
 /// Every method runs in `dir` as given (no walk up to the nearest existing folder; `uncommitted_paths` gives its
@@ -226,6 +226,67 @@ pub trait Vcs {
     /// runners `ScratchCheckout::make` (crates/runners/src/reproduce/scratch_checkout.rs:39-42, run through its `git`
     /// helper at :65-74).
     fn make_working_copy_at(&self, _dir: &Path, _revision: &Revision, _into: &Path) -> Result<(), VcsError> {
+        Err(VcsError::Unavailable)
+    }
+
+    /// 20. Every nested repository the index of `dir`'s working copy records, whatever folder of it `dir` is, each
+    /// once, sorted by path, path from the top of the working copy, with the revision it pins (an unmerged one: the
+    /// revision of its merged entry, else of its lowest stage). A system that cannot answer keeps this default,
+    /// Unavailable. Answers Tensile's runners `list_gitlinks` (crates/runners/src/cover/list_gitlinks.rs:15).
+    fn nested_repository_pins(&self, _dir: &Path) -> Result<Vec<NestedPin>, VcsError> {
+        Err(VcsError::Unavailable)
+    }
+
+    /// 21. The exact bytes of the tracked diff, staged or not, of the repository checked out at `dir` against its
+    /// checked-out revision, or against the empty tree when it has none; empty when nothing tracked changed. Its
+    /// quoting, file modes, colour, external drivers, text conversion, rename detection, path prefixes and hunk shape
+    /// are pinned against the repository's and the user's configuration; `core.abbrev` still sets the length of a text
+    /// file's `index` ids, as it does in runners. A folder that is no repository is Failed, never a diff against the
+    /// empty tree. A system that cannot answer keeps this default, Unavailable. Answers Tensile's runners
+    /// `repository_changes` (crates/runners/src/cover/repository_changes.rs:45 and :57).
+    fn uncommitted_diff(&self, _dir: &Path) -> Result<Vec<u8>, VcsError> {
+        Err(VcsError::Unavailable)
+    }
+
+    /// 22. Makes an empty repository in the existing folder `dir`. A system that cannot answer keeps this default,
+    /// Unavailable. Answers Tensile's runners `write_sealed_copy` (crates/runners/src/sealed/write_sealed_copy.rs:56)
+    /// and `write_submodule` (crates/runners/src/sealed/write_submodule.rs:34).
+    fn make_repository(&self, _dir: &Path) -> Result<(), VcsError> {
+        Err(VcsError::Unavailable)
+    }
+
+    /// 23. Records in `dir`'s index a nested repository at `path` (relative to `dir`, not empty) pinned at
+    /// `revision`, which must be an object id, without needing its folder; Failed before anything runs otherwise.
+    /// A system that cannot answer keeps this default, Unavailable. Answers Tensile's runners `write_sealed_copy`
+    /// (crates/runners/src/sealed/write_sealed_copy.rs:58).
+    fn record_nested_repository(&self, _dir: &Path, _path: &str, _revision: &Revision) -> Result<(), VcsError> {
+        Err(VcsError::Unavailable)
+    }
+
+    /// 24. Adds each of `paths` (relative to `dir`) to the index as a literal name, ignore rules overridden; no paths
+    /// is Ok without running anything, and a path holding NUL is Failed before anything runs. A system that cannot
+    /// answer keeps this default, Unavailable. Answers Tensile's runners `write_sealed_copy`
+    /// (crates/runners/src/sealed/write_sealed_copy.rs:64).
+    fn track_paths(&self, _dir: &Path, _paths: &[String]) -> Result<(), VcsError> {
+        Err(VcsError::Unavailable)
+    }
+
+    /// 25. Makes a new repository at `into`, which must not exist (its parent must), with its own copy of the stored
+    /// objects of `dir`'s repository, so nothing done in `into` reaches `dir`, and `revision` checked out and not on
+    /// any branch. Refused before anything runs as `make_working_copy_at` refuses; Failed with the system's words when
+    /// it cannot make the copy. A system that cannot answer keeps this default, Unavailable. Answers Tensile's runners
+    /// `copy_submodule` (crates/runners/src/sealed/copy_submodule.rs:23-24).
+    fn copy_repository_at(&self, _dir: &Path, _revision: &Revision, _into: &Path) -> Result<(), VcsError> {
+        Err(VcsError::Unavailable)
+    }
+
+    /// 26. The untracked, not-ignored paths under `dir`, relative to `dir`, in the system's order: a nested
+    /// repository is one entry ending in `/`; a path that is not UTF-8 is Failed (not `files(dir).untracked`, which
+    /// decodes paths lossily, while this answer is byte-faithful as runners' listing is). A system that cannot answer keeps
+    /// this default, Unavailable. Answers Tensile's runners `repository_changes`
+    /// (crates/runners/src/cover/repository_changes.rs:46) and, with `tracked_entries`, `list_folder`
+    /// (crates/runners/src/cover/list_folder.rs:15).
+    fn untracked_paths(&self, _dir: &Path) -> Result<Vec<String>, VcsError> {
         Err(VcsError::Unavailable)
     }
 }
