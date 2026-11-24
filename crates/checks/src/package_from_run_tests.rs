@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use crate::package_from_run::package_from_run;
 use crate::package_in_run::PackageInRun;
 use crate::{Check, Cover, Kind};
@@ -7,28 +5,14 @@ use crate::{Check, Cover, Kind};
 /// A cargo check declared in `file` with no `package`, running `run`.
 fn run_check(file: &str, run: &[&str]) -> Check {
     Check {
-        id: "example".into(),
-        file: file.into(),
-        line: 1,
-        col: 1,
-        run: run.iter().map(|word| (*word).to_owned()).collect(),
-        kind: Kind::Test,
         runner: Some("cargo".into()),
-        cover: Cover::Package(None),
-        starts: None,
-        also: vec![],
-        outside: vec![],
-        ignore: vec![],
-        env: BTreeMap::new(),
-        tools: vec![],
-        level: None,
-        limit_secs: None,
-        results: None,
-        broken_when: vec![],
-        platforms: vec![],
-        fresh: None,
-        parallel: false,
-        signed: false,
+        ..Check::new(
+            "example".into(),
+            file.into(),
+            run.iter().map(|word| (*word).to_owned()).collect(),
+            Kind::Test,
+            Cover::Package(None),
+        )
     }
 }
 

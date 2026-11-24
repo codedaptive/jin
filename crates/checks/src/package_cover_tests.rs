@@ -1,35 +1,13 @@
-use std::collections::BTreeMap;
-
 use crate::test_reader::TestReader;
 use crate::{package_cover, Check, Cover, EntryKind, Kind};
 
 type Entry = (String, EntryKind, Vec<u8>);
 
-/// A check with only its id, file, cover and runner set.
+/// A check with its id, file, cover and runner set, run `true` and kind test; the rest as `Check::new` leaves them.
 fn cover_check(cover: Cover, runner: Option<&str>, file: &str) -> Check {
     Check {
-        id: "example".into(),
-        file: file.into(),
-        line: 1,
-        col: 1,
-        run: vec!["true".into()],
-        kind: Kind::Test,
         runner: runner.map(str::to_owned),
-        cover,
-        starts: None,
-        also: vec![],
-        outside: vec![],
-        ignore: vec![],
-        env: BTreeMap::new(),
-        tools: vec![],
-        level: None,
-        limit_secs: None,
-        results: None,
-        broken_when: vec![],
-        platforms: vec![],
-        fresh: None,
-        parallel: false,
-        signed: false,
+        ..Check::new("example".into(), file.into(), vec!["true".into()], Kind::Test, cover)
     }
 }
 
