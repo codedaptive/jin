@@ -6,7 +6,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-procio = { path = "../procio" } # git, run through procio's run
+ccvcslib = { path = "../procio/ccvcslib" } # the git questions (a name's commit, a commit's tree, stored contents)
 checks = { path = "../checks" }   # the check's definition bytes for its key, and the folders no check covers
 libc = "0.2"                      # gethostname and kill(pid, 0); the run lock is std's
 serde = { version = "1", features = ["derive"] }
@@ -14,10 +14,9 @@ serde = { version = "1", features = ["derive"] }
 # float_roundtrip: the time fields (wall_seconds, cpu_seconds, build_seconds, load) read back bit for bit, so a receipt's name keeps matching its text.
 serde_json = { version = "1", features = ["float_roundtrip"] }
 sha2 = "0.10"
-minisign-verify = "0.2" # check a receipt's .minisig against the trusted keys; pure Rust, no dependencies
-minisign = "0.7" # sign receipts and make key pairs; the tests' throwaway keys too
 
 [dev-dependencies]
+procio = { path = "../procio" } # the test fixtures' git, run through procio, the one place that runs another program
 tempfile = "3"
 
 [[test]]

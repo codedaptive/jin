@@ -4,7 +4,7 @@ use std::{
     time::Duration,
 };
 
-use receipts::{key_of, open_store, run_exclusive, RunAnswer, RunOutput, RunScope, Verdict};
+use receipts::{key_of, open_store, run_exclusive_narrowed, Narrowing, RunAnswer, RunOutput, RunScope, Verdict};
 use serde_json::json;
 use tempfile::TempDir;
 
@@ -24,7 +24,7 @@ fn concurrent_callers_wait_for_one_run_and_receive_one_receipt() {
     let (started_tx, started_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel();
     let first = thread::spawn(move || {
-        run_exclusive(&mut first_store, "unit", &first_key, Duration::from_millis(20), &mut |_| {}, || {
+        run_exclusive_narrowed(&mut first_store, "unit", &first_key, &Narrowing::default(), Duration::from_millis(20), &mut |_| {}, || {
             first_calls.fetch_add(1, Ordering::SeqCst);
             started_tx.send(()).unwrap();
             release_rx.recv().unwrap();
@@ -37,7 +37,7 @@ fn concurrent_callers_wait_for_one_run_and_receive_one_receipt() {
     let second_calls = Arc::clone(&calls);
     let second = thread::spawn(move || {
         let (sealed, scope, names) = receipt(RunScope::Whole, "linux-x86_64", 200, Verdict::Proven);
-        run_exclusive(&mut second_store, "unit", &key, Duration::from_millis(20), &mut |_| {
+        run_exclusive_narrowed(&mut second_store, "unit", &key, &Narrowing::default(), Duration::from_millis(20), &mut |_| {
             let _ = waiting_tx.send(());
         }, || {
             second_calls.fetch_add(1, Ordering::SeqCst);

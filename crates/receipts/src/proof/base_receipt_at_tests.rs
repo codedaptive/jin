@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 use tempfile::tempdir;
 
 use super::{base_receipt_at, fixture_receipt, ProofError};
-use crate::git::test_repo::{git, repo_with, write};
+use crate::test_repo::{git, repo_with, write};
 use crate::receipt::{seal_full_receipt, FullReceipt, Reach, Verdict};
 use crate::{check_key, current_platform, CoverEntry, EntryContent, ReceiptKey};
 

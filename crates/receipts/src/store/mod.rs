@@ -29,7 +29,6 @@ mod remove_unnamed_lists;
 mod results;
 mod save_index;
 mod share_receipt;
-mod signature_status;
 mod start_mark;
 // The file is named after the type it holds; the module of that name is allowed.
 #[allow(clippy::module_inception)]
@@ -37,7 +36,6 @@ mod store;
 mod store_index;
 mod store_receipts;
 mod test_names;
-mod tmp_dir;
 mod unfinished;
 mod write_back_locked;
 mod write_back_narrowed_locked;
@@ -148,17 +146,11 @@ mod store_index_tests;
 #[path = "store_receipts_tests.rs"]
 mod store_receipts_integration;
 #[cfg(test)]
-#[path = "signature_status_tests.rs"]
-mod signature_status_integration;
-#[cfg(test)]
 #[path = "store_tests.rs"]
 mod store_integration;
 #[cfg(test)]
 #[path = "test_names_tests.rs"]
 mod test_names_integration;
-#[cfg(test)]
-#[path = "tmp_dir_tests.rs"]
-mod tmp_dir_integration;
 #[cfg(test)]
 #[path = "unfinished_tests.rs"]
 mod unfinished_integration;

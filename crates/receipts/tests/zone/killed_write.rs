@@ -1,8 +1,8 @@
 use std::{fs, time::Duration};
 
 use receipts::{
-    answer_on_platform, current_platform, key_of, open_store, read_directory, run_exclusive, CheckRules, RunAnswer,
-    RunOutput, RunScope, StartMark, Verdict,
+    answer_on_platform, current_platform, key_of, open_store, read_directory, run_exclusive_narrowed, CheckRules,
+    Narrowing, RunAnswer, RunOutput, RunScope, StartMark, Verdict,
 };
 use serde_json::json;
 use tempfile::TempDir;
@@ -35,7 +35,7 @@ fn killed_write_and_dead_mark_cannot_answer_and_finished_run_clears_mark() {
     };
     fs::write(repo.path().join(".tensile/marks/dead.json"), serde_json::to_vec(&dead).unwrap()).unwrap();
     assert!(store.unfinished("unit", &key));
-    let answer = run_exclusive(&mut store, "unit", &key, Duration::from_millis(20), &mut |_| {}, || {
+    let answer = run_exclusive_narrowed(&mut store, "unit", &key, &Narrowing::default(), Duration::from_millis(20), &mut |_| {}, || {
         Ok(RunOutput { sealed, test_names: names, scope, log: b"log".to_vec(), results: json!({}) })
     }).unwrap();
     assert!(matches!(answer, RunAnswer::Ran { .. }));

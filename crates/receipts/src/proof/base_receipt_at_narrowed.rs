@@ -22,10 +22,9 @@ use crate::receipt::{Reach, Receipt, Verdict};
 /// base, and older ones are not reached. So a reach run that counting will narrow the same
 /// way carries a base `narrowing_admits` accepts, never an unsigned one it would refuse on every later run. A reach
 /// receipt never governs, a `fresh` check's receipt never counts there, and a governing receipt that is not `proven`
-/// gives `None`. `Ok(None)` also when the base holds no sound check with `check.id`. The base receipt's `.minisig`
-/// is not checked here: a reach receipt's own signatures cover the base receipt it carries. A read error passes
-/// through: `ProofError::NoSuchCommit` when `base` names no commit, else git, a check's key or a package cover failing
-/// at the base.
+/// gives `None`. `Ok(None)` also when the base holds no sound check with `check.id`. A read error passes through:
+/// `ProofError::NoSuchCommit` when `base` names no commit, else git, a check's key or a package cover failing at the
+/// base.
 pub fn base_receipt_at_narrowed(
     repo: &Path,
     base: &str,

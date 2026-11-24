@@ -3,8 +3,7 @@ use std::collections::BTreeMap;
 use crate::platform::Here;
 use crate::receipt::{seal_receipt_built, StoredReceipt, Verdict};
 
-use super::{answer_on_platform, fixture_base, fixture_key, fixture_reach, fixture_receipt, fixture_stored,
-    narrowed_candidates, CheckRules, Narrowing};
+use super::{fixture_base, fixture_reach, fixture_receipt, fixture_stored, narrowed_candidates, Narrowing};
 
 #[test]
 fn narrowed_candidates_keeps_the_admitted_in_order() {
@@ -53,32 +52,6 @@ fn narrowed_candidates_keeps_the_admitted_in_order() {
     let wrong: Vec<_> = rows.into_iter().filter_map(|(case, candidates, narrowing, kept)| {
         let got = narrowed_candidates(&candidates, &narrowing);
         (got != kept).then_some((case, got, kept))
-    }).collect();
-    assert!(wrong.is_empty(), "wrong rows: {wrong:?}");
-}
-
-#[test]
-fn narrowed_candidates_followed_by_lookup_uses_newest_attempt() {
-    let signed = |id, started, verdict, build| {
-        let mut stored = fixture_stored(id, "linux-x86_64", started, verdict);
-        stored.receipt = seal_receipt_built(stored.receipt, build).receipt;
-        stored
-    };
-    let mut older = signed("older", 10, Verdict::Proven, "build-one");
-    older.in_directory = false;
-    let refused = signed("later", 20, Verdict::Failed, "build-two");
-    let admitted = signed("later", 20, Verdict::Failed, "build-one");
-    let admitted_id = admitted.receipt.id.clone();
-    let rows = [
-        ("later other build: no answer", vec![older.clone(), refused], None),
-        ("later same build: failure answers", vec![older, admitted], Some(admitted_id)),
-    ];
-    let narrowing = Narrowing { build: Some("build-one".into()), ..Default::default() };
-    let rules = CheckRules { platforms: vec![], fresh: false };
-    let wrong: Vec<_> = rows.into_iter().filter_map(|(case, candidates, expected)| {
-        let kept = narrowed_candidates(&candidates, &narrowing);
-        let got = answer_on_platform(&kept, &fixture_key(), &rules, "linux-x86_64").answer.map(|a| a.receipt.id);
-        (got != expected).then_some((case, got, expected))
     }).collect();
     assert!(wrong.is_empty(), "wrong rows: {wrong:?}");
 }

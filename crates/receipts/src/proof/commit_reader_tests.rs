@@ -1,11 +1,12 @@
 use std::path::Path;
 
+use ccvcslib::RevisionEntry;
 use checks::{EntryKind, FolderEntry, RepoReader};
 
-use super::{CommitReader, TreeEntry};
+use super::CommitReader;
 
-fn entry(mode: &str, path: &str) -> TreeEntry {
-    TreeEntry { mode: mode.into(), oid: "0123456789abcdef0123456789abcdef01234567".into(), path: path.into() }
+fn entry(mode: &str, path: &str) -> RevisionEntry {
+    RevisionEntry { mode: mode.into(), id: "0123456789abcdef0123456789abcdef01234567".into(), path: path.into() }
 }
 
 fn listed(name: &str, kind: EntryKind) -> FolderEntry {

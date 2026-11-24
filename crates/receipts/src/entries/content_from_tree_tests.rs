@@ -1,11 +1,13 @@
-use super::{content_from_tree, TreeEntry};
+use ccvcslib::RevisionEntry;
+
+use super::content_from_tree;
 use crate::entries::EntriesError;
 use crate::EntryContent;
 
 const OID: &str = "3b18e512dba79e4c8300dd08aeb37f8e728b8dad";
 
-fn entry(mode: &str) -> TreeEntry {
-    TreeEntry { mode: mode.into(), oid: OID.into(), path: "p".into() }
+fn entry(mode: &str) -> RevisionEntry {
+    RevisionEntry { mode: mode.into(), id: OID.into(), path: "p".into() }
 }
 
 #[test]

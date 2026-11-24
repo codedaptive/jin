@@ -21,7 +21,7 @@ fn commit_case(under: Option<&str>, expected: &[&str]) {
         Some(item) => Some(vec![item.to_string()]),
         None => check_cover_paths(&check(CHECK), &[]),
     };
-    let entries = commit_entries(repo, "HEAD", paths.as_deref()).unwrap();
+    let entries = commit_entries(repo, &git(repo, &["rev-parse", "HEAD"]), paths.as_deref()).unwrap();
     let actual: Vec<&str> = entries.iter().map(|entry| entry.path.as_str()).collect();
     assert_eq!(actual, expected);
 }

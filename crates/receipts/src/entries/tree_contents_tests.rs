@@ -1,14 +1,15 @@
+use ccvcslib::RevisionEntry;
 use tempfile::tempdir;
 
-use super::test_repo::repo_with;
-use super::{tree_contents, TreeEntry};
+use super::tree_contents;
+use crate::test_repo::repo_with;
 use crate::{CoverEntry, EntryContent};
 
 const HELLO: &str = "ce013625030ba8dba906f756967f9e9ca394464a";
 const SUB: &str = "3b18e512dba79e4c8300dd08aeb37f8e728b8dad";
 
-fn entry(mode: &str, oid: &str, path: &str) -> TreeEntry {
-    TreeEntry { mode: mode.into(), oid: oid.into(), path: path.into() }
+fn entry(mode: &str, id: &str, path: &str) -> RevisionEntry {
+    RevisionEntry { mode: mode.into(), id: id.into(), path: path.into() }
 }
 
 #[test]
