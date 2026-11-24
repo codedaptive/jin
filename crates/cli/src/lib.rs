@@ -5,6 +5,7 @@
 //! turns one run into its receipt, report and savings count; `install` places the binary, the `tn` link and the
 //! harness skill under HOME, and removes what it placed.
 pub mod args;
+pub mod build_id;
 pub mod exit;
 pub mod home;
 pub mod install;

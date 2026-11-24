@@ -24,33 +24,6 @@ fn checks_rejects_tampered_receipt_and_accepts_restored_text() {
     assert_eq!(code, 0, "{out} {err}");
 }
 
-macro_rules! m2_signed_checks_cases {
-    ($( $name:ident: $signed:expr, $code:expr; )*) => {
-        $(
-            #[test]
-            fn $name() {
-                let repo = Scratch::repo();
-                assert_eq!(repo.git(&["branch", "-M", "main"]).code, Some(0));
-                let check = format!("{CHECK}{}", if $signed { "signed = true\n" } else { "" });
-                repo.write("tensile.toml", &check);
-                repo.write("src/a.txt", "one\n");
-                repo.commit("fixture");
-                let id = publish_receipt(&repo.0, &check, receipts::Verdict::Proven, &[]);
-                let (code, out, err) = repo.run(&["checks"]);
-                assert_eq!(code, $code, "{out} {err}");
-                if $signed {
-                    assert!(out.contains(&id) && out.contains("unsigned"), "{out} {err}");
-                }
-            }
-        )*
-    };
-}
-
-m2_signed_checks_cases! {
-    m2_signed_checks_unsigned: true, 2;
-    m2_signed_checks_unrestricted: false, 0;
-}
-
 fn checks(folder: &Path, json: bool) -> (u8, String, String) {
     let args = if json { vec!["checks".into(), "--json".into()] } else { vec!["checks".into()] };
     let mut out = Vec::new();

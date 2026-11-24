@@ -41,8 +41,6 @@ pub(super) fn tools(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
 type Row<'a> = (&'a str, bool, Option<u64>, Narrowing, usize);
 
 #[test]
-// Every field is set today; the base keeps this literal building when receipts adds a field.
-#[allow(clippy::needless_update)]
 fn narrowing_for_takes_the_checks_own_tools_under_here() {
     let asked = Cell::new(0);
     let versions = |_: &Check| {
@@ -54,7 +52,13 @@ fn narrowing_for_takes_the_checks_own_tools_under_here() {
             "no --here: no tools asked",
             false,
             Some(3_600_000),
-            Narrowing { here: None, max_age_ms: Some(3_600_000), now_ms: 42, ..Default::default() },
+            Narrowing {
+                here: None,
+                max_age_ms: Some(3_600_000),
+                now_ms: 42,
+                require_signature: true,
+                ..Default::default()
+            },
             0,
         ),
         (
@@ -68,6 +72,7 @@ fn narrowing_for_takes_the_checks_own_tools_under_here() {
                 }),
                 max_age_ms: None,
                 now_ms: 42,
+                require_signature: true,
                 ..Default::default()
             },
             1,

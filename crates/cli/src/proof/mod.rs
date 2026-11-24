@@ -2,9 +2,8 @@
 //! names, which of the entries the runners crate read each covers and the files its runner pins, a refused receipt file
 //! as a problem, a check's report where its standing on a key decides it, a check's report when the receipts matching
 //! its code disagree and the sentence that names them, a failed check's report with a dispute on another platform
-//! beside it, a check's report when a platform it names has no proof, a signed check's report where the receipt shown
-//! has no trusted signature, what `tn status` says of a check from the receipts it is given, and what `tn proven`
-//! says of one from the proof at a commit.
+//! beside it, a check's report when a platform it names has no proof, what `tn status` says of a check from the
+//! receipts it is given, and what `tn proven` says of one from the proof at a commit.
 //! It reads nothing from the disk.
 mod check_status;
 mod cover_of;
@@ -19,7 +18,6 @@ mod proof_report;
 mod receipt_report;
 mod repo_relative;
 mod select_checks;
-mod signature_report;
 mod standing_report;
 mod status_reads;
 
@@ -36,7 +34,6 @@ pub use proof_report::proof_report;
 pub use receipt_report::receipt_report;
 pub use repo_relative::repo_relative;
 pub use select_checks::select_checks;
-pub use signature_report::signature_report;
 pub use standing_report::standing_report;
 pub use status_reads::StatusReads;
 
@@ -66,7 +63,5 @@ mod receipt_report_tests;
 mod repo_relative_tests;
 #[cfg(test)]
 mod select_checks_tests;
-#[cfg(test)]
-mod signature_report_tests;
 #[cfg(test)]
 mod standing_report_tests;

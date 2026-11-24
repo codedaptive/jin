@@ -146,8 +146,8 @@ fn checks_with_an_extra_word_is_refused() {
 
 #[test]
 fn options_not_in_this_build_are_refused_by_name_on_every_verb() {
-    let every_verb = ["--reach", "--only", "--reach-ok", "--signed"];
-    let run_and_checks = ["--here", "--max-age", "--trust"];
+    let every_verb = ["--reach", "--only", "--reach-ok"];
+    let run_and_checks = ["--here", "--max-age"];
     for verb in ["run", "status", "proven", "checks"] {
         let only_here = if matches!(verb, "run" | "checks") { &run_and_checks[..] } else { &[] };
         for &option in every_verb.iter().chain(only_here) {

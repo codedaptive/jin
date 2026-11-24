@@ -1,15 +1,15 @@
 //! proof_by_narrowing: each check of a `tn proven --here` call, taken from the proof read under its own narrowing.
-use receipts::{Narrowing, SignedProof};
+use receipts::{NarrowedProof, Narrowing};
 
 /// `base`, the proof read under `plain`, with each check named in a group of `reads` (a narrowing, the ids of the
-/// checks asked under it, and the proof read under it) given its CheckProof and SignedStanding, signature included,
-/// from its own group's read, matched by id. Returns the proof in `base`'s check order and the narrowing each check was asked under
+/// checks asked under it, and the proof read under it) given its CheckProof and Standing from its own group's read,
+/// matched by id. Returns the proof in `base`'s check order and the narrowing each check was asked under
 /// (`narrowings[i]` for `proof.checks[i]`); a check in no group keeps its read under `plain`.
 pub(crate) fn proof_by_narrowing(
-    mut base: SignedProof,
+    mut base: NarrowedProof,
     plain: &Narrowing,
-    reads: Vec<(Narrowing, Vec<String>, SignedProof)>,
-) -> (SignedProof, Vec<Narrowing>) {
+    reads: Vec<(Narrowing, Vec<String>, NarrowedProof)>,
+) -> (NarrowedProof, Vec<Narrowing>) {
     let mut narrowings = vec![plain.clone(); base.proof.checks.len()];
     for (narrowing, ids, read) in reads {
         for (check, standing) in read.proof.checks.into_iter().zip(read.standings) {

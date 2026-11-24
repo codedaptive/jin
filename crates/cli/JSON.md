@@ -35,7 +35,6 @@ Used by `checks`, `run`, `status`, `proven` (in `checks`) and `reproduce` (as `c
 | `in_store_only` | bool | the receipt that would answer is in this folder's store only, not in validation/tensile/ (status) |
 | `age_seconds` | number or null | whole seconds before the question the shown receipt started, when the answer depends on its age (`--max-age`, or a fresh check's receipt that does not count) |
 | `here` | bool | the answer counted only receipts made on this machine's platform with its tool versions (`--here`) |
-| `signature` | string or null | the shown receipt's signature as the receipts crate words it (`signed`, `unsigned`, `bad signature: <why>`, `untrusted key`); set only for a check marked `signed` |
 | `disputed` | array of strings | names of tests that both passed and failed on this code, on a disputed check |
 | `owed` | array of strings | the named platforms with no proof of their own, in the order named, on an unproven answer; empty otherwise |
 | `replaces` | array of strings | ids of the receipts the shown receipt replaced when it settled a dispute |

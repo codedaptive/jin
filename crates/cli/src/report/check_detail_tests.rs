@@ -159,7 +159,7 @@ fn checks_verb_gives_the_reason_only() {
 }
 
 #[test]
-fn on_this_code_names_made_here_the_age_and_the_signature_last() {
+fn on_this_code_names_made_here_and_the_age_last() {
     let base = CheckReport {
         verdict: Verdict::Receipt(R::Proven),
         receipt: Some("3fa9c2e1b07d55a0".to_string()),
@@ -177,11 +177,7 @@ fn on_this_code_names_made_here_the_age_and_the_signature_last() {
         ("here", CheckReport { here: true, ..base.clone() }, "on this code  receipt 3fa9c2e1b07d55a0  (made here)"),
         ("age", CheckReport { age_seconds: Some(90), ..base.clone() }, "on this code  receipt 3fa9c2e1b07d55a0  (1 min old)"),
         ("here and age", CheckReport { here: true, age_seconds: Some(0), ..base.clone() }, "on this code  receipt 3fa9c2e1b07d55a0  (made here; 0 s old)"),
-        ("all", full.clone(), "on this code  receipt 3fa9c2e1b07d55a0  (unit; macos-arm64; covers store/; made here; 2 h old)"),
-        ("signature alone", CheckReport { signature: Some("unsigned".to_string()), ..base.clone() }, "on this code  receipt 3fa9c2e1b07d55a0  (unsigned)"),
-        ("signature after the age", CheckReport { age_seconds: Some(90), signature: Some("signed".to_string()), ..base.clone() }, "on this code  receipt 3fa9c2e1b07d55a0  (1 min old; signed)"),
-        ("all and a signature", CheckReport { signature: Some("bad signature: no such key".to_string()), ..full }, "on this code  receipt 3fa9c2e1b07d55a0  (unit; macos-arm64; covers store/; made here; 2 h old; bad signature: no such key)"),
-        ("failed, signature", CheckReport { verdict: Verdict::Receipt(R::Failed), signature: Some("untrusted key".to_string()), ..base.clone() }, "on this code  receipt 3fa9c2e1b07d55a0  (untrusted key)"),
+        ("all", full, "on this code  receipt 3fa9c2e1b07d55a0  (unit; macos-arm64; covers store/; made here; 2 h old)"),
         ("failed, its reason last", CheckReport { verdict: Verdict::Receipt(R::Failed), platform: Some("linux-x86_64".to_string()), reason: Some("receipts 1111111111111111 (proven, macos-arm64), 2222222222222222 (failed, macos-arm64) disagree on this code".to_string()), ..base.clone() }, "on this code  receipt 3fa9c2e1b07d55a0  (linux-x86_64)  receipts 1111111111111111 (proven, macos-arm64), 2222222222222222 (failed, macos-arm64) disagree on this code"),
         ("neither", base, "on this code  receipt 3fa9c2e1b07d55a0"),
     ];
@@ -211,7 +207,7 @@ fn disputed_names_its_tests_and_a_settled_answer_says_once_disputed() {
         ("none named", "run", CheckReport { reason: Some("why".into()), ..disputed.clone() }, "no test both passed and failed  why"),
         ("none named, no reason", "status", CheckReport { reason: None, ..disputed }, "no test both passed and failed"),
         ("on this code alone", "status", settled.clone(), "on this code  receipt 3fa9c2e1b07d55a0  (once disputed)"),
-        ("on this code, last", "proven", CheckReport { platform: Some("macos-arm64".into()), signature: Some("signed".into()), ..settled.clone() }, "on this code  receipt 3fa9c2e1b07d55a0  (macos-arm64; signed; once disputed)"),
+        ("on this code, last", "proven", CheckReport { platform: Some("macos-arm64".into()), ..settled.clone() }, "on this code  receipt 3fa9c2e1b07d55a0  (macos-arm64; once disputed)"),
         ("answered", "run", CheckReport { tests: counts(214, 0, 0), platform: Some("macos-arm64".into()), answered: true, ..settled.clone() }, "214 tests  receipt 3fa9c2e1b07d55a0, macos-arm64; nothing it covers has changed; not run again  once disputed"),
         ("ran", "run", CheckReport { tests: counts(3, 0, 2), ran_seconds: Some(7), receipt: None, ..settled }, "5 tests  ran 7 s  once disputed"),
     ];

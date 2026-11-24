@@ -22,8 +22,6 @@ fn carries_each_command_exit_code_and_the_savings_switch() {
         "--json",
         "--here",
         "--max-age <time>",
-        "--trust <ref>",
-        "validation/tensile.pub",
         "`saved`",
         "savings_line = false",
         "~/.config/tensile/config.toml",

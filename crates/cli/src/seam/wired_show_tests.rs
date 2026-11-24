@@ -5,6 +5,7 @@ use super::wired_show::wired_show;
 use super::SeamError;
 use crate::args::ShowArgs;
 use crate::integration::scratch_repo::{Scratch, CHECK};
+use crate::build_id::this_build;
 use receipts::{CheckPart, CodePart, LogPart, Outcome, Receipt, RunScope, TestsPart, TimePart, Verdict};
 
 fn publish(repo: &Scratch, scope: RunScope, names: &[&str], results: serde_json::Value) -> String {
@@ -34,7 +35,7 @@ fn publish(repo: &Scratch, scope: RunScope, names: &[&str], results: serde_json:
         log: LogPart { chars: 12, hash: "00".into() },
         ..Default::default()
     };
-    let sealed = receipts::seal_receipt(receipt);
+    let sealed = receipts::seal_receipt_built(receipt, this_build());
     receipts::open_store(&repo.0).unwrap()
         .publish(&sealed, &names, scope, b"fixture log\n", &results).unwrap();
     sealed.receipt.id

@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use receipts::{read_receipt_file, seal_receipt};
+use receipts::{read_receipt_file, seal_receipt, seal_receipt_built};
 
 use super::receipt_files;
 
@@ -16,7 +16,10 @@ pub fn other_platform_receipt(repo: &Path, check: &str, platform: &str) -> PathB
     };
     let mut receipt = read_receipt_file(file).unwrap_or_else(|e| panic!("read {}: {e:?}", file.display()));
     receipt.platform = platform.to_string();
-    let sealed = seal_receipt(receipt);
+    let sealed = match receipt.build.clone() {
+        Some(build) => seal_receipt_built(receipt, &build),
+        None => seal_receipt(receipt),
+    };
     let path = repo.join("validation/tensile").join(check).join(format!("{}.json", sealed.receipt.id));
     fs::write(&path, &sealed.text).unwrap_or_else(|e| panic!("write {}: {e}", path.display()));
     path

@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 use std::fs;
 
+use crate::build_id::this_build;
 use receipts::{FailingTest, Verdict};
 use serde_json::Value;
 
@@ -34,7 +35,7 @@ fn merged_receipts(verdict: Verdict, named_failure: bool) -> (Scratch, String, S
             receipt.tests.failures.push(FailingTest { name: "t_alpha".into(), place: String::new(), message: String::new() });
         }
     }
-    let sealed = receipts::seal_receipt(receipt);
+    let sealed = receipts::seal_receipt_built(receipt, this_build());
     let newer = sealed.receipt.id;
     fs::write(dir.join(format!("{newer}.json")), sealed.text).unwrap();
     assert_eq!(receipt_ids(&repo), BTreeSet::from([older.clone(), newer.clone()]));
@@ -97,7 +98,7 @@ fn run_writes_store_only_failure_beside_other_platform_dispute() {
     let platform = format!("{}-other", receipts::current_platform());
     receipt.platform = platform.clone();
     receipt.outcome.verdict = Verdict::Proven;
-    let proven = receipts::seal_receipt(receipt.clone());
+    let proven = receipts::seal_receipt_built(receipt.clone(), this_build());
     repo.write(&format!("validation/tensile/demo/{}.json", proven.receipt.id), &proven.text);
     receipt.time.started_ms += 1;
     receipt.outcome.verdict = Verdict::Failed;
@@ -105,7 +106,7 @@ fn run_writes_store_only_failure_beside_other_platform_dispute() {
     receipt.tests.passed = 0;
     receipt.tests.failed = 1;
     receipt.tests.failures.push(FailingTest { name: "t_alpha".into(), place: String::new(), message: String::new() });
-    let failed = receipts::seal_receipt(receipt);
+    let failed = receipts::seal_receipt_built(receipt, this_build());
     repo.write(&format!("validation/tensile/demo/{}.json", failed.receipt.id), &failed.text);
 
     let before = snapshot(&repo.0.join(".tensile/receipts"));

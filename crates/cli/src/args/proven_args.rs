@@ -10,7 +10,4 @@ pub struct ProvenArgs {
     pub here: bool,
     /// `--max-age <time>`, in milliseconds: a fresh check's receipt counts when no older than this.
     pub max_age_ms: Option<u64>,
-    /// `--trust <ref>`: the ref whose validation/tensile.pub holds the trusted keys for signed checks; `None` means
-    /// main.
-    pub trust: Option<String>,
 }

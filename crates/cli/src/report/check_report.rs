@@ -49,9 +49,6 @@ pub struct CheckReport {
     pub age_seconds: Option<u64>,
     /// The answer counted only receipts made on this machine's platform with its tool versions (`--here`).
     pub here: bool,
-    /// The signature of the receipt shown, as the receipts crate's `SignatureStatus` words it (`signed`, `unsigned`,
-    /// `bad signature: <why>`, `untrusted key`); set only for a check marked `signed`.
-    pub signature: Option<String>,
     /// The tests that both passed and failed on this code, by name (spec s9), on a disputed check.
     pub disputed: Vec<String>,
     /// The named platforms with no proof of their own, in the order named, on an unproven answer (spec s12); empty

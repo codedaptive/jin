@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
+use crate::build_id::this_build;
 use receipts::{CheckPart, CodePart, CoverEntry, CoverRules, EntryContent, LogPart, Outcome, Receipt, RunScope, TestsPart, TimePart};
 
 fn collect(repo: &Path, dir: &Path, entries: &mut Vec<CoverEntry>) {
@@ -47,7 +48,7 @@ pub(crate) fn publish_receipt(repo: &Path, check_text: &str, verdict: receipts::
         log: LogPart { chars: 3, hash: "00".into() },
         ..Default::default()
     };
-    let sealed = receipts::seal_receipt(receipt);
+    let sealed = receipts::seal_receipt_built(receipt, this_build());
     receipts::open_store(repo).unwrap().publish(&sealed, &names, RunScope::Whole, b"log", &serde_json::json!([{ "name": "t_alpha" }])).unwrap();
     sealed.receipt.id
 }

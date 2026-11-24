@@ -1,5 +1,6 @@
 use std::fs;
 
+use crate::build_id::this_build;
 use receipts::{FailingTest, Verdict};
 
 use super::publish_receipt::publish_receipt;
@@ -28,7 +29,7 @@ fn fixture() -> (Scratch, String, String, String) {
 
     receipt.time.started_ms = receipts::now_ms() - 7_200_001;
     let platform = receipt.platform.clone();
-    let older = receipts::seal_receipt(receipt.clone());
+    let older = receipts::seal_receipt_built(receipt.clone(), this_build());
     fs::write(dir.join(format!("{}.json", older.receipt.id)), &older.text).unwrap();
     receipt.time.started_ms += 1;
     receipt.outcome.verdict = Verdict::Failed;
@@ -36,7 +37,7 @@ fn fixture() -> (Scratch, String, String, String) {
     receipt.tests.passed = 0;
     receipt.tests.failed = 1;
     receipt.tests.failures.push(FailingTest { name: "t_alpha".into(), place: String::new(), message: String::new() });
-    let newer = receipts::seal_receipt(receipt);
+    let newer = receipts::seal_receipt_built(receipt, this_build());
     fs::write(dir.join(format!("{}.json", newer.receipt.id)), &newer.text).unwrap();
     (repo, older.receipt.id, newer.receipt.id, platform)
 }

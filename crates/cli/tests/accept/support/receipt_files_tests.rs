@@ -7,7 +7,7 @@ fn lists_only_the_json_files_of_that_check_sorted() {
     write_file(&w.root, &format!("{dir}/bbbbbbbbbbbbbbbb.json"), "{}");
     write_file(&w.root, &format!("{dir}/aaaaaaaaaaaaaaaa.json"), "{}");
     write_file(&w.root, &format!("{dir}/tests-0123.txt"), "t\n");
-    write_file(&w.root, &format!("{dir}/aaaaaaaaaaaaaaaa.json.minisig"), "sig");
+    write_file(&w.root, &format!("{dir}/notes.log"), "not a receipt");
     write_file(&w.root, &format!("{dir}/nested/cccccccccccccccc.json"), "{}");
     write_file(&w.root, "validation/tensile/other/dddddddddddddddd.json", "{}");
 
