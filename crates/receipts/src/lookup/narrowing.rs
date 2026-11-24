@@ -14,9 +14,11 @@ pub struct Narrowing {
     /// `--reach-ok`: a reach receipt counts together with the base receipt it carries (spec s13); false = only
     /// whole runs count.
     pub reach_ok: bool,
-    /// Only receipts made by this build and validly signed by it count (a caller asking for one build's answer
-    /// passes that build; a reach receipt's carried base may be signed by any build); `None`: any build counts.
+    /// Only receipts made by this build and validly signed by it may answer (a caller asking for one build's answer
+    /// passes that build; a reach receipt's carried base may be signed by any build); the newest attempt stands on its
+    /// platform, so a newer receipt of another build on that platform leaves no answer there; `None`: any build counts.
     pub build: Option<String>,
-    /// A receipt without a valid build signature (`signature_valid`) counts as absent.
+    /// Only receipts with a valid build signature (`signature_valid`) may answer; the newest attempt stands on its
+    /// platform, so a newer unsigned one on that platform leaves no answer there.
     pub require_signature: bool,
 }

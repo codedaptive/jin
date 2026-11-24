@@ -5,11 +5,11 @@ use crate::receipt::{shared_scope, Receipt, StoredReceipt};
 /// The receipt that governs `key` among a commit's receipts, under the check's `rules` and only the build rules of
 /// `narrowing` (spec s12): its `build` and `require_signature`; its `here`, `max_age_ms`, `now_ms` and `reach_ok` are
 /// not read, so no platform, age or reach narrowing applies. With both build rules off, no receipt is refused for
-/// its build or signature; with one on, a receipt `narrowing_admits` refuses is absent. The governing receipt is the one the check stands on
-/// (`standing_for_key`) when that counts, else none. Each receipt
-/// is taken in the directory with the scope its own text gives (`shared_scope`): a reach receipt (selection `reach`
-/// or a reach member) has scope `Reach` and, with no `reach_ok` here, never counts, so it never governs; every other
-/// is a whole run.
+/// its build or signature; with one on, a platform whose newest attempt `narrowing_admits` refuses is absent, and its
+/// older receipts are not reached. The governing receipt is the one the check stands on (`standing_for_key`) when
+/// that counts, else none. Each receipt is taken in the directory with the scope its own text gives (`shared_scope`):
+/// a reach receipt (selection `reach` or a reach member) has scope `Reach` and, with no `reach_ok` here, never
+/// counts, so it never governs; every other is a whole run.
 ///
 /// So only a platform the check counts takes part; a check naming platforms needs a proof from each, and while one
 /// is absent or does not answer, only an attempt that is not proven can govern. A dispute is within one platform:

@@ -116,17 +116,18 @@ fn a_caller_that_waited_runs_itself_when_the_holder_published_nothing() {
     assert!(matches!(answer, RunAnswer::Ran { receipt, .. } if receipt.id == id));
 }
 
-/// Holds the lock while `holder_output` is published from another store, then lets the lock go, and returns what a
-/// waiting caller under `narrowing`, whose own run makes a receipt started at 9, answers, with how many times its run
-/// was called. The default narrowing is run_exclusive's own answer.
-pub(crate) fn waiter_after(holder_output: RunOutput, narrowing: &Narrowing) -> (RunAnswer, String, usize) {
+/// Holds the lock while each of `holder_outputs` is published in order from another store, then lets the lock go, and
+/// returns what a waiting caller under `narrowing`, whose own run makes a receipt started at 9, answers, with how many
+/// times its run was called. The default narrowing is run_exclusive's own answer.
+pub(crate) fn waiter_after(holder_outputs: &[RunOutput], narrowing: &Narrowing) -> (RunAnswer, String, usize) {
     let repo = TempDir::new().unwrap();
     let mut store = open_store(repo.path()).unwrap();
     let mut holder = Some(acquire_lock(&store.lock_path(), INTERVAL, &mut |_| {}).unwrap());
     let mut publish = || {
         let mut other = open_store(repo.path()).unwrap();
-        let out = &holder_output;
-        other.publish(&out.sealed, &out.test_names, out.scope, &out.log, &out.results).unwrap();
+        for out in holder_outputs {
+            other.publish(&out.sealed, &out.test_names, out.scope, &out.log, &out.results).unwrap();
+        }
         drop(holder.take());
     };
     let own = output(9);
@@ -143,7 +144,7 @@ pub(crate) fn waiter_after(holder_output: RunOutput, narrowing: &Narrowing) -> (
 #[test]
 fn a_caller_that_waited_runs_itself_when_the_holder_made_a_failed_scope_run() {
     let holder_output = RunOutput { scope: RunScope::Failed, ..output(1) };
-    let (answer, own_id, calls) = waiter_after(holder_output, &Narrowing::default());
+    let (answer, own_id, calls) = waiter_after(&[holder_output], &Narrowing::default());
     assert_eq!(calls, 1);
     assert!(matches!(answer, RunAnswer::Ran { receipt, .. } if receipt.id == own_id));
 }
@@ -152,7 +153,7 @@ fn a_caller_that_waited_runs_itself_when_the_holder_made_a_failed_scope_run() {
 fn a_caller_that_waited_runs_itself_when_the_holders_receipt_is_not_available() {
     let (sealed, test_names) = test_receipt("unit", "linux-x86_64", 1, Verdict::NotAvailable, &["t::a"]);
     let holder_output = RunOutput { sealed, test_names, scope: RunScope::Whole, log: b"log".to_vec(), results: json!({}) };
-    let (answer, own_id, calls) = waiter_after(holder_output, &Narrowing::default());
+    let (answer, own_id, calls) = waiter_after(&[holder_output], &Narrowing::default());
     assert_eq!(calls, 1);
     assert!(matches!(answer, RunAnswer::Ran { receipt, .. } if receipt.id == own_id));
 }
