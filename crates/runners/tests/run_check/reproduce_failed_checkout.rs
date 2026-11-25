@@ -16,7 +16,12 @@ fn git(dir: &Path, args: &[&str]) -> String {
 fn failed_checkout_is_broken_and_removes_scratch() {
     let dir = TempDir::new();
     let repo = dir.path("");
-    fs::write(dir.path("check.sh"), "echo speed=50 ops\n").unwrap();
+    let (run, file, script): (&[&str], &str, &str) = if cfg!(windows) {
+        (&["cmd", "/C", "check.cmd"], "check.cmd", "echo speed=50 ops\r\n")
+    } else {
+        (&["sh", "check.sh"], "check.sh", "echo speed=50 ops\n")
+    };
+    fs::write(dir.path(file), script).unwrap();
     git(&repo, &["add", "-A"]);
     git(&repo, &["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "fixture"]);
     let revision = git(&repo, &["rev-parse", "HEAD"]);
@@ -29,7 +34,7 @@ fn failed_checkout_is_broken_and_removes_scratch() {
     let checkout = Command::new("git").args(["checkout", "--quiet", "--detach", &revision]).current_dir(&clone).output().unwrap();
     assert_eq!(checkout.status.code(), Some(128), "{}", String::from_utf8_lossy(&checkout.stderr));
 
-    let check = check(Kind::Measure, None, &["sh", "check.sh"]);
+    let check = check(Kind::Measure, None, run);
     let numbers = [MeasureNumber { name: "speed".into(), min: Some(10.0), max: None }];
     let (result, _) = reproduce_measure_and_versions(
         &check, &numbers, &repo, &revision, &dir.outside("output.log"), &dir.outside("scratch"), &Watch::default(),

@@ -10,11 +10,16 @@ use std::time::Duration;
 fn silent_idle_tree_is_hung_and_recorded_processes_are_gone() {
     let dir = TempDir::new();
     fs::write(dir.path(".gitignore"), "pids\n").unwrap();
-    let check = check(
-        Kind::Command,
-        None,
-        &["sh", "-c", "sleep 30 & echo $$ > pids; echo $! >> pids; sleep 30"],
-    );
+    // On Windows, PowerShell records its own id and its idle child's (a second PowerShell, started in the run's job
+    // and silent), one per line, then sleeps.
+    let script = "$c = Start-Process -FilePath powershell -ArgumentList '-NoProfile','-Command','Start-Sleep 30' \
+        -NoNewWindow -PassThru; Set-Content -Path pids -Value $PID,$c.Id -Encoding ASCII; Start-Sleep 30";
+    let words: &[&str] = if cfg!(windows) {
+        &["powershell", "-NoProfile", "-Command", script]
+    } else {
+        &["sh", "-c", "sleep 30 & echo $$ > pids; echo $! >> pids; sleep 30"]
+    };
+    let check = check(Kind::Command, None, words);
     // A 2 s window, far below the script's 30 s sleeps, so the silent, idle tree is stopped by the hang watch.
     let watch = Watch {
         hang_window: Duration::from_secs(2),

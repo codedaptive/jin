@@ -28,6 +28,7 @@ mod pipx_starts;
 mod pnpm_starts;
 mod poetry_starts;
 mod probe_cmd;
+mod program_in_folder;
 mod python_starts;
 mod read_exited;
 mod reader;
@@ -100,6 +101,8 @@ mod pnpm_starts_tests;
 mod poetry_starts_tests;
 #[cfg(test)]
 mod probe_cmd_tests;
+#[cfg(test)]
+mod program_in_folder_tests;
 #[cfg(test)]
 mod python_starts_tests;
 #[cfg(test)]

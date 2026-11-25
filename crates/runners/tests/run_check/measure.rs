@@ -1,11 +1,10 @@
-use super::support::{check, TempDir};
+use super::support::{check, cwd_shims, folder_forms, script, shell, TempDir};
 use checks::{Kind, MeasureNumber};
 use receipts::Verdict;
 use runners::{measure::run_measure_and_versions, RunOptions, Watch};
 use std::collections::BTreeMap;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
@@ -26,9 +25,10 @@ fn measure_reports_named_numbers_and_verdicts() {
 
     for (label, named, verdict, reason_parts) in rows {
         let dir = TempDir::new();
-        let check = check(Kind::Measure, None, &[
-            "sh", "-c", "printf 'p50_ms=12.5 ms\nqps=950 req/s\nextra=42 widgets\nnoise line\n'",
-        ]);
+        let check = check(Kind::Measure, None, &shell(
+            "printf 'p50_ms=12.5 ms\nqps=950 req/s\nextra=42 widgets\nnoise line\n'",
+            "echo p50_ms=12.5 ms& echo qps=950 req/s& echo extra=42 widgets& echo noise line",
+        ));
         let numbers: Vec<MeasureNumber> = named.iter().map(|(name, min, max)| MeasureNumber {
             name: (*name).into(), min: *min, max: *max,
         }).collect();
@@ -64,12 +64,7 @@ fn measure_reports_named_numbers_and_verdicts() {
 fn run_measure_and_versions_gives_the_versions_of_the_run() {
     for (label, missing) in [("ran", false), ("never starts", true)] {
         let dir = TempDir::new();
-        for (tool, version) in [("cargo", "cargo 1.99.0 (shim)"), ("rustc", "rustc 1.99.0 (shim)")] {
-            let shim = dir.outside(tool);
-            let cwds = dir.outside("cwds").to_str().unwrap().replace('\'', "'\\''");
-            fs::write(&shim, format!("#!/bin/sh\npwd -P >> '{cwds}'\nprintf '%s\\n' '{version}'\n")).unwrap();
-            fs::set_permissions(&shim, fs::Permissions::from_mode(0o755)).unwrap();
-        }
+        cwd_shims(&dir);
         fs::write(dir.path("README"), "tracked\n").unwrap();
         for args in [&["add", "."][..], &["commit", "-qm", "initial"][..]] {
             let output = Command::new("git")
@@ -84,8 +79,11 @@ fn run_measure_and_versions_gives_the_versions_of_the_run() {
         if missing {
             check.tools = vec!["tensile-no-such-tool".into()];
         } else {
-            fs::write(&probe, "#!/bin/sh\n[ \"$COREPACK_ENABLE_NETWORK\" = 0 ] || exit 1\nprintf 'probe-tool 2.5.0\\n'\n").unwrap();
-            fs::set_permissions(&probe, fs::Permissions::from_mode(0o755)).unwrap();
+            script(
+                &probe,
+                "[ \"$COREPACK_ENABLE_NETWORK\" = 0 ] || exit 1\nprintf 'probe-tool 2.5.0\\n'\n",
+                "if not \"%COREPACK_ENABLE_NETWORK%\"==\"0\" exit /b 1\r\necho probe-tool 2.5.0\r\n",
+            );
             check.tools = vec![probe.to_str().unwrap().to_owned()];
         }
         let watch = Watch {
@@ -115,11 +113,12 @@ fn run_measure_and_versions_gives_the_versions_of_the_run() {
             let cwds = fs::read_to_string(dir.outside("cwds")).unwrap();
             let lines: Vec<_> = cwds.lines().collect();
             assert!(lines.len() >= 2, "{label}: expected probe cwd records: {cwds:?}");
-            let repo = fs::canonicalize(dir.path("")).unwrap();
-            let scratch = fs::canonicalize(dir.outside("scratch")).unwrap();
+            let repo = folder_forms(&dir.path(""));
+            let scratch = folder_forms(&dir.outside("scratch"));
             for cwd in lines {
                 let cwd = Path::new(cwd);
-                assert!(cwd.starts_with(&scratch) && !cwd.starts_with(&repo), "{label}: {cwd:?}");
+                let under = |forms: &[PathBuf]| forms.iter().any(|form| cwd.starts_with(form));
+                assert!(under(&scratch) && !under(&repo), "{label}: {cwd:?}");
             }
         }
     }

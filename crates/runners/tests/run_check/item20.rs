@@ -7,7 +7,7 @@ use std::fs;
 fn stale_results_are_moved_aside_and_missing_new_results_break_the_run() {
     let dir = TempDir::new();
     fs::write(dir.path("results.xml"), PASSING_XML).unwrap();
-    let check = junit_check("true");
+    let check = junit_check("true", "exit 0");
 
     let result = dir.run(&check);
     assert_eq!(result.outcome.verdict, Verdict::Broken, "{}", result.outcome.reason);
@@ -24,7 +24,7 @@ fn identical_fresh_results_are_read_and_proven() {
     let dir = TempDir::new();
     fs::write(dir.path("results.xml"), PASSING_XML).unwrap();
     fs::write(dir.path("fixture.xml"), PASSING_XML).unwrap();
-    let check = junit_check("cp fixture.xml results.xml");
+    let check = junit_check("cp fixture.xml results.xml", "copy /Y fixture.xml results.xml >nul");
 
     let result = dir.run(&check);
     assert_eq!(result.outcome.verdict, Verdict::Proven, "{}", result.outcome.reason);

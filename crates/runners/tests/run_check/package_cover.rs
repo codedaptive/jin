@@ -1,4 +1,4 @@
-use super::support::{check, TempDir};
+use super::support::{check, shell, TempDir};
 use checks::{Check, Cover, Kind};
 use receipts::Verdict;
 use runners::cover::read_covered_code;
@@ -21,7 +21,7 @@ fn workspace() -> (TempDir, Check) {
         fs::write(dir.path(&format!("crates/{name}/src/lib.rs")), "// before\n").unwrap();
     }
     fs::write(dir.path("crates/app/tensile.toml"), "# app check\n").unwrap();
-    let mut check = check(Kind::Command, Some("cargo"), &["sh", "-c", "true"]);
+    let mut check = check(Kind::Command, Some("cargo"), &shell("true", "exit 0"));
     check.cover = Cover::Package(None);
     check.file = "crates/app/tensile.toml".into();
     (dir, check)

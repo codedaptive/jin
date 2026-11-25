@@ -1,4 +1,4 @@
-use super::support::{check, TempDir};
+use super::support::{check, shell, TempDir};
 use checks::Kind;
 use procio::Outcome;
 use receipts::Verdict;
@@ -29,7 +29,7 @@ fn only_ignored_cargo_tests_are_no_tests() {
 #[test]
 fn broken_phrase_in_command_output_breaks_the_run() {
     let dir = TempDir::new();
-    let mut check = check(Kind::Command, None, &["sh", "-c", "echo 'disk quota exceeded'"]);
+    let mut check = check(Kind::Command, None, &shell("echo 'disk quota exceeded'", "echo disk quota exceeded"));
     check.broken_when.push("disk quota exceeded".into());
 
     let result = dir.run(&check);
@@ -43,7 +43,7 @@ fn broken_phrase_in_command_output_breaks_the_run() {
 fn missing_declared_tool_starts_nothing() {
     let dir = TempDir::new();
     let tool = format!("tensile-no-such-tool-{}", dir.0.file_name().unwrap().to_str().unwrap());
-    let mut check = check(Kind::Command, None, &["sh", "-c", "touch marker"]);
+    let mut check = check(Kind::Command, None, &shell("touch marker", "type nul>marker"));
     check.tools.push(tool.clone());
 
     let result = dir.run(&check);

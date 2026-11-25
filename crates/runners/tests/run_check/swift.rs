@@ -71,7 +71,10 @@ class XC: XCTestCase {
     for (name, value) in env {
         check.env.insert(name.into(), value);
     }
-    check.env.insert("PATH".into(), format!("{}:/usr/bin:/bin:/usr/sbin:/sbin", Path::new(swift).parent().unwrap().display()));
+    let path = std::env::join_paths(
+        [Path::new(swift).parent().unwrap(), Path::new("/usr/bin"), Path::new("/bin"), Path::new("/usr/sbin"), Path::new("/sbin")],
+    ).unwrap();
+    check.env.insert("PATH".into(), path.into_string().unwrap());
 
     let result = dir.run(&check);
     assert_eq!(result.outcome.verdict, Verdict::Failed, "reason: {}; entries: {:?}", result.outcome.reason, result.entries);

@@ -1,5 +1,5 @@
 use std::ffi::OsString;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use checks::Kind;
 
@@ -92,6 +92,14 @@ fn the_probe_keeps_a_leading_toolchain_selector_unless_rustc_is_a_path() {
             cargo: ("cargo", &["+nightly", "--version"]),
             rustc: ("/opt/rustc", &["--version"]),
         },
+        Row {
+            name: "check RUSTC relative path is joined to the run's folder",
+            run: &["cargo", "+nightly", "test"],
+            check_rustc: Some("./rustc.sh"),
+            inherited_rustc: None,
+            cargo: ("cargo", &["+nightly", "--version"]),
+            rustc: ("/repo/./rustc.sh", &["--version"]),
+        },
     ];
     for row in rows {
         let mut check = check(Kind::Test, Some("cargo"), row.run);
@@ -100,9 +108,10 @@ fn the_probe_keeps_a_leading_toolchain_selector_unless_rustc_is_a_path() {
         }
         let base = run_command(&check, Path::new("/repo"), &[]);
         for (tool, (program, args)) in [("cargo", row.cargo), ("rustc", row.rustc)] {
-            let expected: (OsString, Vec<OsString>) = (program.into(), args.iter().map(Into::into).collect());
-            let probe = version_probe(tool, &base, row.inherited_rustc.map(Into::into));
-            assert_eq!(probe, expected, "{}: {tool}", row.name);
+            // Programs compare as paths: a joined one carries the platform's separator.
+            let expected: (PathBuf, Vec<OsString>) = (program.into(), args.iter().map(Into::into).collect());
+            let (probe_program, probe_args) = version_probe(tool, &base, row.inherited_rustc.map(Into::into));
+            assert_eq!((PathBuf::from(probe_program), probe_args), expected, "{}: {tool}", row.name);
         }
     }
 }

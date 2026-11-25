@@ -1,4 +1,4 @@
-use super::support::{check, TempDir};
+use super::support::{check, shell, TempDir};
 use checks::Kind;
 use receipts::Verdict;
 use runners::RunOptions;
@@ -38,7 +38,7 @@ macro_rules! sealed_cases {
                 if $dirty {
                     fs::write(dir.path("sub/file.txt"), "edited\n").unwrap();
                 }
-                let check = check(Kind::Command, None, &["sh", "-c", "grep -q hello sub/file.txt"]);
+                let check = check(Kind::Command, None, &shell("grep -q hello sub/file.txt", "findstr /C:hello sub\\file.txt >nul"));
                 let options = RunOptions { sealed: true, ..RunOptions::default() };
                 let result = dir.run_with(&check, &options);
                 if $dirty {
@@ -87,8 +87,12 @@ fn sealed_repository_case(case: &str) {
         }
         _ => unreachable!(),
     }
-    let script = if case == "committed_nested" { "grep -q hello nested/file.txt" } else { "true" };
-    let check = check(Kind::Command, None, &["sh", "-c", script]);
+    let (unix, windows) = if case == "committed_nested" {
+        ("grep -q hello nested/file.txt", "findstr /C:hello nested\\file.txt >nul")
+    } else {
+        ("true", "exit 0")
+    };
+    let check = check(Kind::Command, None, &shell(unix, windows));
     let options = RunOptions { sealed: true, ..RunOptions::default() };
     let result = dir.run_with(&check, &options);
     if case == "dirty_nested" {

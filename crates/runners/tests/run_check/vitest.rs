@@ -1,10 +1,10 @@
-// The sh fixtures check verbose rows and a named default-reporter failure. The missing-program case gives the
+// The shell fixtures check verbose rows and a named default-reporter failure. The missing-program case gives the
 // check a PATH with node but no vitest. The real-run cases start the global vitest offline with --globals, checking
 // passing and failing entries; their home, temp and caches point to scratch removed with the throwaway project,
 // which carries its own package.json so vitest's module cache stays in its node_modules.
 // All cases return early if node is absent; the real runs also return early if vitest is absent.
 
-use super::support::{check, TempDir};
+use super::support::{check, shell, TempDir};
 use checks::Kind;
 use receipts::Verdict;
 use runners::TestOutcome;
@@ -12,7 +12,7 @@ use std::fs;
 
 #[test]
 fn verbose_each_rows_are_separate_passing_entries() {
-    // The runner requires node even though this fixture is printed by sh.
+    // The runner requires node even though this fixture is printed by the shell.
     if procio::which("node").is_none() {
         return;
     }
@@ -24,7 +24,7 @@ fn verbose_each_rows_are_separate_passing_entries() {
  Test Files  1 passed (1)
       Tests  3 passed (3)
 ").unwrap();
-    let result = dir.run(&check(Kind::Test, Some("vitest"), &["sh", "-c", "cat vitest-out.txt"]));
+    let result = dir.run(&check(Kind::Test, Some("vitest"), &shell("cat vitest-out.txt", "type vitest-out.txt")));
 
     assert_eq!(result.outcome.verdict, Verdict::Proven, "{}", result.outcome.reason);
     let mut names: Vec<_> = result.entries.iter().map(|entry| entry.name.as_str()).collect();
@@ -39,7 +39,7 @@ fn verbose_each_rows_are_separate_passing_entries() {
 
 #[test]
 fn default_reporter_failure_has_named_failed_entry() {
-    // The runner requires node even though this fixture is printed by sh.
+    // The runner requires node even though this fixture is printed by the shell.
     if procio::which("node").is_none() {
         return;
     }
@@ -58,7 +58,7 @@ AssertionError: expected 4 to be 5 // Object.is equality
  Test Files  1 failed (1)
       Tests  1 failed | 2 passed (3)
 ").unwrap();
-    let result = dir.run(&check(Kind::Test, Some("vitest"), &["sh", "-c", "cat vitest-out.txt; exit 1"]));
+    let result = dir.run(&check(Kind::Test, Some("vitest"), &shell("cat vitest-out.txt; exit 1", "type vitest-out.txt & exit 1")));
 
     assert_eq!(result.outcome.verdict, Verdict::Failed, "{}", result.outcome.reason);
     assert!(result.entries.iter().any(|entry| {
@@ -73,7 +73,11 @@ fn absent_vitest_program_is_not_available() {
     };
     let dir = TempDir::new();
     fs::create_dir(dir.outside("bin")).unwrap();
+    #[cfg(unix)]
     std::os::unix::fs::symlink(node, dir.outside("bin/node")).unwrap();
+    // Off Unix a `node.cmd` that starts node: a test cannot assume the privilege Windows needs to create a symlink.
+    #[cfg(windows)]
+    super::support::script(&dir.outside("bin/node"), "", &format!("\"{}\" %*\r\n", node.display()));
     let mut check = check(Kind::Test, Some("vitest"), &["vitest", "run"]);
     check.env.insert("PATH".into(), dir.outside("bin").to_str().unwrap().into());
     let result = dir.run(&check);
