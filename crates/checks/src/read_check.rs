@@ -28,18 +28,16 @@ use crate::{Check, CheckFile, Kind};
 /// field lists them.
 const FIELDS: &[&str] = &[
     "id", "run", "kind", "runner", "covers", "package", "also", "outside", "ignore", "env", "tools", "platforms",
-    "level", "fresh", "limit", "parallel", "results", "broken_when", "signed", "numbers",
+    "level", "fresh", "limit", "parallel", "results", "broken_when", "numbers",
 ];
 
 /// The check the table declares, or every problem in it. `at` is the byte offset of the table's start (the `[[`
-/// of its header, or the `{` of an inline table), where a missing required field is reported;
-/// `signed` is the file's top-level value, taken when the check does not set its own; `in_repo` says whether a
-/// repository-relative path is a file in the repository.
+/// of its header, or the `{` of an inline table), where a missing required field is reported; `in_repo` says
+/// whether a repository-relative path is a file in the repository.
 pub(crate) fn read_check(
     table: &DeTable<'_>,
     at: usize,
     file: &CheckFile,
-    signed: bool,
     in_repo: &dyn Fn(&str) -> bool,
 ) -> Result<Check, Vec<ValueError>> {
     // Paths are written relative to the check file's folder.
@@ -97,7 +95,6 @@ pub(crate) fn read_check(
         platforms: read_platforms(table, &mut errors),
         fresh: read_fresh(table, kind, &mut errors),
         parallel: read_field(table, "parallel", &mut errors, as_bool).unwrap_or(false),
-        signed: read_field(table, "signed", &mut errors, as_bool).unwrap_or(signed),
     };
     // Without errors both required fields were read; with any, the check is dropped and its problems reported.
     let (Some((id, id_at)), Some(run), true) = (id, run, errors.is_empty()) else {

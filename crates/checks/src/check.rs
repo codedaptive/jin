@@ -50,6 +50,4 @@ pub struct Check {
     pub fresh: Option<bool>,
     /// The check may run while another check runs in the same folder.
     pub parallel: bool,
-    /// Counted only on a signed receipt: the check's own value, else the file's top-level `signed`, else false.
-    pub signed: bool,
 }

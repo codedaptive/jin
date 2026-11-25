@@ -3,9 +3,7 @@
 use toml::de::{DeTable, DeValue};
 use toml::Spanned;
 
-use crate::as_bool::as_bool;
 use crate::read_check::read_check;
-use crate::read_field::read_field;
 use crate::to_problem::to_problem;
 use crate::unknown_keys::unknown_keys;
 use crate::value_error::ValueError;
@@ -25,15 +23,14 @@ pub(crate) fn read_file(file: &CheckFile, in_repo: &dyn Fn(&str) -> bool) -> (Ve
             return (Vec::new(), vec![to_problem(&file.path, &file.text, syntax)]);
         }
     };
-    let mut errors = unknown_keys(&root, &["check", "signed"]);
-    let signed = read_field(&root, "signed", &mut errors, as_bool).unwrap_or(false);
+    let mut errors = unknown_keys(&root, &["check"]);
     let mut checks = Vec::new();
     for item in check_items(&root, &mut errors) {
         let Some(table) = item.get_ref().as_table() else {
             errors.push(not_tables(item));
             continue;
         };
-        match read_check(table, item.span().start, file, signed, in_repo) {
+        match read_check(table, item.span().start, file, in_repo) {
             Ok(check) => checks.push(check),
             Err(found) => errors.extend(found),
         }

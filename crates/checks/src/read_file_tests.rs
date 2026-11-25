@@ -23,9 +23,16 @@ fn a_toml_syntax_error_is_one_problem_at_its_place_and_no_checks() {
 }
 
 #[test]
-fn an_unknown_top_level_key_is_a_problem_listing_check_and_signed() {
-    let expected = problem(1, 1, "unknown field `name`", "remove it, or use one of: check, signed");
-    assert_eq!(read("name = \"x\"\n"), (Vec::new(), vec![expected]));
+fn an_unknown_top_level_key_is_a_problem_listing_check() {
+    let rows: [(&str, &str, Vec<&str>); 2] = [
+        ("name", "name = \"x\"\n", Vec::new()),
+        ("signed", "signed = true\n[[check]]\nid = \"a\"\nrun = \"cargo test\"\n", vec!["a"]),
+    ];
+    for (key, text, expected_ids) in rows {
+        let (checks, problems) = read(text);
+        let expected = problem(1, 1, &format!("unknown field `{key}`"), "remove it, or use one of: check");
+        assert_eq!((ids(&checks), problems), (expected_ids, vec![expected]), "key {key}");
+    }
 }
 
 #[test]
@@ -44,24 +51,9 @@ fn an_inline_array_of_tables_reads_as_checks() {
 
 #[test]
 fn a_missing_field_is_reported_at_the_check_table_header() {
-    let (_, problems) = read("signed = true\n\n[[check]]\nrun = \"cargo test\"\n");
+    // The header is not the file's start, so a problem placed at byte 0 would show as line 1.
+    let (_, problems) = read("# the checks\n\n[[check]]\nrun = \"cargo test\"\n");
     assert_eq!(problems, vec![problem(3, 1, "the check has no id", "add id = ...")]);
-}
-
-#[test]
-fn the_top_level_signed_is_inherited_by_checks_that_do_not_set_their_own() {
-    let text = "signed = true\n\
-        [[check]]\nid = \"a\"\nrun = \"cargo test\"\n\
-        [[check]]\nid = \"b\"\nrun = \"cargo test\"\nsigned = false\n";
-    let (checks, problems) = read(text);
-    let signed: Vec<(&str, bool)> = checks.iter().map(|c| (c.id.as_str(), c.signed)).collect();
-    assert_eq!((signed, problems), (vec![("a", true), ("b", false)], Vec::new()));
-}
-
-#[test]
-fn a_top_level_signed_that_is_not_a_boolean_is_a_problem() {
-    let expected = problem(1, 10, "`signed` is not true or false", "write signed = true or signed = false");
-    assert_eq!(read("signed = \"yes\"\n").1, vec![expected]);
 }
 
 #[test]

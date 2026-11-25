@@ -236,7 +236,6 @@ fn fields_outside_the_definition_do_not_change_the_bytes() {
         ("platforms", Box::new(|c| c.platforms = words(&["macos"]))),
         ("fresh", Box::new(|c| c.fresh = Some(true))),
         ("parallel", Box::new(|c| c.parallel = true)),
-        ("signed", Box::new(|c| c.signed = true)),
     ];
     for (field, edit) in edits {
         assert_eq!(changed(edit), TEST_BASE.as_bytes(), "{field} changed the definition");
