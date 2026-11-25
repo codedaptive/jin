@@ -55,17 +55,17 @@ fn an_executable_bit_flip_alone_is_a_modification() {
 }
 
 #[test]
-fn tensile_paths_are_never_reported() {
+fn jin_paths_are_never_reported() {
     let rules = CoverRules::default();
     let then = [file("src/a.rs", b"a")];
     let now = [
         file("src/a.rs", b"a"),
-        file("validation/tensile/unit/0011223344556677.json", b"{}"),
-        file(".tensile/index.json", b"{}"),
+        file("validation/jin/unit/0011223344556677.json", b"{}"),
+        file(".jin/index.json", b"{}"),
     ];
     let mut made = receipt_of(&then, &rules);
-    made.code.files.insert(".tensile/lock".into(), "d1".into());
-    made.code.files.insert("validation/tensile/unit/tests-00.txt".into(), "d2".into());
+    made.code.files.insert(".jin/lock".into(), "d1".into());
+    made.code.files.insert("validation/jin/unit/tests-00.txt".into(), "d2".into());
     assert_eq!(changed_since(&made, &now, &rules), Vec::new());
 }
 

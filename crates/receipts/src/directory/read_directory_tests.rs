@@ -17,7 +17,7 @@ fn receipts_of_every_check_are_read_and_other_files_skipped() {
     let repo = TempDir::new().unwrap();
     let (unit, _) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &["a"]);
     let (lint, _) = test_receipt("lint", "linux-x86_64", 2, Verdict::Failed, &["b"]);
-    let top = repo.path().join("validation/tensile");
+    let top = repo.path().join("validation/jin");
     for (check, sealed) in [("unit", &unit), ("lint", &lint)] {
         fs::create_dir_all(top.join(check)).unwrap();
         fs::write(top.join(check).join(format!("{}.json", sealed.receipt.id)), &sealed.text).unwrap();
@@ -39,7 +39,7 @@ fn receipts_of_every_check_are_read_and_other_files_skipped() {
 #[test]
 fn a_file_that_is_not_a_receipt_is_refused_and_named() {
     let repo = TempDir::new().unwrap();
-    let folder = repo.path().join("validation/tensile/unit");
+    let folder = repo.path().join("validation/jin/unit");
     fs::create_dir_all(&folder).unwrap();
     fs::write(folder.join("0000000000000000.json"), "{ half").unwrap();
     let listing = read_directory(repo.path());

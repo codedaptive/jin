@@ -5,7 +5,7 @@ fn each_covered_path_maps_to_its_entry_digest() {
     let entries = [
         CoverEntry { path: "src/a".into(), content: EntryContent::File { executable: false, bytes: b"abc".to_vec() } },
         CoverEntry { path: "bin/run".into(), content: EntryContent::File { executable: true, bytes: b"abc".to_vec() } },
-        CoverEntry { path: ".tensile/index.json".into(), content: EntryContent::Link { target: "x".into() } },
+        CoverEntry { path: ".jin/index.json".into(), content: EntryContent::Link { target: "x".into() } },
         CoverEntry { path: "notes.md".into(), content: EntryContent::Link { target: "x".into() } },
     ];
     let rules = CoverRules { ignore: vec!["*.md".into()], also: Vec::new() };

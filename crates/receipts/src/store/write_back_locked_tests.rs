@@ -45,7 +45,7 @@ fn writes_back_and_replaces_other_code_of_the_same_platform() {
     store.publish(&b, &names, RunScope::Whole, b"", &json!([{"name": "t::b"}])).unwrap();
     let (c, names) = test_receipt("unit", other, 3, Verdict::Proven, &["t::c"]);
     store.publish(&c, &names, RunScope::Whole, b"", &json!([{"name": "t::c"}])).unwrap();
-    let folder = repo.path().join("validation/tensile/unit");
+    let folder = repo.path().join("validation/jin/unit");
     assert!(!store.receipt(&a.receipt.id).unwrap().in_directory);
     assert!(!folder.join(format!("tests-{}.txt", a.receipt.tests.list)).exists());
     assert!(folder.join(format!("{}.json", b.receipt.id)).is_file());
@@ -80,11 +80,11 @@ fn unreadable_names_take_no_lock() {
             let b = seal_receipt(receipt);
             store.publish(&b, &names, RunScope::Whole, b"", &json!([{"name": "t::b"}])).unwrap();
             if remove_results {
-                fs::remove_file(repo.path().join(".tensile/results").join(format!("{}.json", a.receipt.id))).unwrap();
+                fs::remove_file(repo.path().join(".jin/results").join(format!("{}.json", a.receipt.id))).unwrap();
             }
             assert!(!store.receipt(&a.receipt.id).unwrap().in_directory, "{case}: setup");
-            let directory = repo.path().join("validation/tensile");
-            let index = repo.path().join(".tensile/index.json");
+            let directory = repo.path().join("validation/jin");
+            let index = repo.path().join(".jin/index.json");
             let before = snapshot(&directory);
             let index_before = fs::read(&index).unwrap();
             assert!(!store.lock_path().exists(), "{case}: setup");
@@ -117,9 +117,9 @@ fn later_receipt_of_the_same_key_stands() {
     store.publish(&a, &names, RunScope::Whole, b"", &json!([{"name": "t::a"}])).unwrap();
     let (b, names) = test_receipt("unit", &current, 2, Verdict::Proven, &["t::b"]);
     store.publish(&b, &names, RunScope::Whole, b"", &json!([{"name": "t::b"}])).unwrap();
-    let directory = repo.path().join("validation/tensile");
+    let directory = repo.path().join("validation/jin");
     let folder = directory.join("unit");
-    let index = repo.path().join(".tensile/index.json");
+    let index = repo.path().join(".jin/index.json");
     assert_ne!(a.receipt.id, b.receipt.id);
     assert!(!folder.join(format!("{}.json", a.receipt.id)).exists());
     assert!(folder.join(format!("{}.json", b.receipt.id)).is_file());
@@ -141,8 +141,8 @@ fn already_shared_receipt_writes_nothing() {
     let mut store = open_store(repo.path()).unwrap();
     let (a, names) = test_receipt("unit", &current_platform(), 1, Verdict::Proven, &["t::a"]);
     store.publish(&a, &names, RunScope::Whole, b"", &json!([{"name": "t::a"}])).unwrap();
-    let directory = repo.path().join("validation/tensile");
-    let index = repo.path().join(".tensile/index.json");
+    let directory = repo.path().join("validation/jin");
+    let index = repo.path().join(".jin/index.json");
     let before = snapshot(&directory);
     let index_before = fs::read(&index).unwrap();
 
@@ -182,8 +182,8 @@ fn unknown_id_is_not_written() {
     let mut store = open_store(repo.path()).unwrap();
     let (a, names) = test_receipt("unit", &current_platform(), 1, Verdict::Proven, &["t::a"]);
     store.publish(&a, &names, RunScope::Whole, b"", &json!([{"name": "t::a"}])).unwrap();
-    let directory = repo.path().join("validation/tensile");
-    let index = repo.path().join(".tensile/index.json");
+    let directory = repo.path().join("validation/jin");
+    let index = repo.path().join(".jin/index.json");
     let before = snapshot(&directory);
     let index_before = fs::read(&index).unwrap();
 

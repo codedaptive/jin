@@ -14,7 +14,7 @@ fn the_default_listing_holds_no_receipts_and_no_refused_files() {
 #[test]
 fn a_listing_holds_the_receipts_and_refused_files_it_was_given() {
     let (sealed, _) = test_receipt("unit", "linux-x86_64", 10, Verdict::Proven, &["t::a"]);
-    let refused = ReceiptFileError::NotJson { path: PathBuf::from("validation/tensile/unit/x.json") };
+    let refused = ReceiptFileError::NotJson { path: PathBuf::from("validation/jin/unit/x.json") };
     let listing = DirectoryListing { receipts: vec![sealed.receipt.clone()], refused: vec![refused.clone()] };
     assert_eq!(listing.receipts, vec![sealed.receipt]);
     assert_eq!(listing.refused, vec![refused]);
@@ -28,7 +28,7 @@ fn listings_with_other_receipts_or_other_refused_files_differ() {
     let other_receipt = DirectoryListing { receipts: vec![second.receipt], refused: Vec::new() };
     let other_refused = DirectoryListing {
         receipts: vec![first.receipt],
-        refused: vec![ReceiptFileError::NotJson { path: PathBuf::from("validation/tensile/unit/x.json") }],
+        refused: vec![ReceiptFileError::NotJson { path: PathBuf::from("validation/jin/unit/x.json") }],
     };
     assert_ne!(base, other_receipt);
     assert_ne!(base, other_refused);
@@ -40,7 +40,7 @@ fn a_cloned_listing_equals_the_original() {
     let (sealed, _) = test_receipt("unit", "linux-x86_64", 10, Verdict::Proven, &["t::a"]);
     let listing = DirectoryListing {
         receipts: vec![sealed.receipt],
-        refused: vec![ReceiptFileError::NotJson { path: PathBuf::from("validation/tensile/unit/x.json") }],
+        refused: vec![ReceiptFileError::NotJson { path: PathBuf::from("validation/jin/unit/x.json") }],
     };
     let copy = listing.clone();
     assert_eq!(copy, listing);

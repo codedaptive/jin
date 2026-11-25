@@ -55,7 +55,7 @@ fn build_narrows_answer_and_write_back() {
     let (plain, names) = matching(&key, &check, 100);
     let sealed = seal_receipt_built(plain.receipt, BUILD);
     let id = &sealed.receipt.id;
-    let directory_file = repo.join(format!("validation/tensile/unit/{id}.json"));
+    let directory_file = repo.join(format!("validation/jin/unit/{id}.json"));
     let results = json!([{ "name": names[0] }, { "name": names[1] }]);
     let mut store = open_store(repo).unwrap();
     assert!(store.publish(&sealed, &names, RunScope::Whole, b"", &results).unwrap().shared);
@@ -87,8 +87,8 @@ fn built_receipt_round_trips_store_and_directory() {
     let (plain, names) = matching(&key, &check, 100);
     let sealed = seal_receipt_built(plain.receipt, BUILD);
     let id = &sealed.receipt.id;
-    let local_file = repo.join(format!(".tensile/receipts/unit/{id}.json"));
-    let directory_file = repo.join(format!("validation/tensile/unit/{id}.json"));
+    let local_file = repo.join(format!(".jin/receipts/unit/{id}.json"));
+    let directory_file = repo.join(format!("validation/jin/unit/{id}.json"));
     let mut store = open_store(repo).unwrap();
     assert!(store.publish(&sealed, &names, RunScope::Whole, b"", &json!({})).unwrap().shared);
     assert_eq!(fs::read(&local_file).unwrap(), sealed.text.as_bytes());
@@ -101,14 +101,14 @@ fn built_receipt_round_trips_store_and_directory() {
     assert_eq!(candidates[0].receipt.build.as_deref(), Some(BUILD));
     assert!(signature_valid(&candidates[0].receipt));
     drop(store);
-    fs::remove_file(repo.join(".tensile/index.json")).unwrap();
+    fs::remove_file(repo.join(".jin/index.json")).unwrap();
     let store = open_store(repo).unwrap();
     let candidates = store.receipts("unit");
     assert_eq!(candidates.len(), 1);
     assert_eq!(candidates[0].receipt.build.as_deref(), Some(BUILD));
     assert!(signature_valid(&candidates[0].receipt));
     drop(store);
-    fs::remove_dir_all(repo.join(".tensile")).unwrap();
+    fs::remove_dir_all(repo.join(".jin")).unwrap();
     let store = open_store(repo).unwrap();
     let candidates = store.receipts("unit");
     assert_eq!(candidates.len(), 1);
@@ -134,6 +134,6 @@ fn unsigned_receipt_keeps_id_and_omits_new_members() {
     assert!(value.get("signature").is_none());
     let mut store = open_store(repo).unwrap();
     assert!(store.publish(&sealed, &names, RunScope::Whole, b"", &json!({})).unwrap().shared);
-    let file = repo.join(format!("validation/tensile/unit/{}.json", sealed.receipt.id));
+    let file = repo.join(format!("validation/jin/unit/{}.json", sealed.receipt.id));
     assert_eq!(read_receipt_file(&file).unwrap().id, sealed.receipt.id);
 }

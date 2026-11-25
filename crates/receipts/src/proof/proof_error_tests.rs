@@ -13,7 +13,7 @@ fn proof_error_display_and_from() {
         ),
         (
             ProofError::Package(PackageProblem {
-                file: "tensile.toml".into(),
+                file: "jin.toml".into(),
                 line: 2,
                 col: 6,
                 why: "no Cargo.toml git sees has a package named `gone`: name the paths in covers, or add them with also"

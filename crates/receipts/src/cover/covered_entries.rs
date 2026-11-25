@@ -2,7 +2,7 @@ use checks::{cover_item_covers, is_never_covered};
 
 use super::{ignore_matches, CoverEntry, CoverRules};
 
-/// The entries a check covers, sorted by path: Tensile's own folders always dropped, entries an `ignore`
+/// The entries a check covers, sorted by path: ccjin's own folders always dropped, entries an `ignore`
 /// pattern matches dropped unless an `also` item covers them (`also` wins). An `also` item is a path, read as
 /// `checks::cover_item_covers` reads a path: it covers itself and what is under it, `.` the whole repository; a
 /// trailing `/` is ignored.

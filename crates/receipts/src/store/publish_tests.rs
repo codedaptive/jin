@@ -18,7 +18,7 @@ fn names_that_do_not_hash_to_the_receipts_list_are_refused_and_nothing_is_writte
     let expected =
         PublishError::ListMismatch { expected: sealed.receipt.tests.list.clone(), got: "7e4fa2eb8c7ac089".into() };
     assert_eq!(error, expected);
-    assert!(!repo.path().join(".tensile/receipts/unit").exists());
+    assert!(!repo.path().join(".jin/receipts/unit").exists());
     assert!(!repo.path().join("validation").exists());
 }
 
@@ -31,13 +31,13 @@ fn a_whole_run_goes_to_the_store_and_the_directory() {
     let published = store.publish(&sealed, &names, RunScope::Whole, b"the log", &results).unwrap();
     assert_eq!(published, Published { shared: true, removed: Vec::new() });
     let id = &sealed.receipt.id;
-    let base = repo.path().join(".tensile");
+    let base = repo.path().join(".jin");
     assert_eq!(fs::read_to_string(base.join(format!("receipts/unit/{id}.json"))).unwrap(), sealed.text);
     assert_eq!(fs::read_to_string(base.join(format!("receipts/unit/{id}.scope"))).unwrap(), "\"whole\"");
     assert_eq!(fs::read(base.join(format!("logs/{id}.log"))).unwrap(), b"the log");
     let kept: Value = serde_json::from_slice(&fs::read(base.join(format!("results/{id}.json"))).unwrap()).unwrap();
     assert_eq!(kept, results);
-    let shared = repo.path().join(format!("validation/tensile/unit/{id}.json"));
+    let shared = repo.path().join(format!("validation/jin/unit/{id}.json"));
     assert_eq!(fs::read_to_string(shared).unwrap(), sealed.text);
     assert_eq!(fs::read_dir(base.join("tmp")).unwrap().count(), 0);
 }
@@ -54,10 +54,10 @@ fn a_failed_scope_run_and_a_not_available_one_stay_in_the_store_and_replace_noth
         let published = store.publish(sealed, &names, scope, b"", &json!({})).unwrap();
         assert_eq!(published, Published { shared: false, removed: Vec::new() });
         let id = &sealed.receipt.id;
-        assert!(!repo.path().join(format!("validation/tensile/unit/{id}.json")).exists());
-        assert!(repo.path().join(format!(".tensile/receipts/unit/{id}.json")).exists());
+        assert!(!repo.path().join(format!("validation/jin/unit/{id}.json")).exists());
+        assert!(repo.path().join(format!(".jin/receipts/unit/{id}.json")).exists());
     }
-    assert!(repo.path().join(format!("validation/tensile/unit/{}.json", first.receipt.id)).exists());
+    assert!(repo.path().join(format!("validation/jin/unit/{}.json", first.receipt.id)).exists());
 }
 
 #[test]
@@ -87,12 +87,12 @@ fn a_reproduce_run_stays_in_the_store_and_is_found_by_id() {
     let published = store.publish(&sealed, &names, RunScope::Reproduce, b"the log", &results).unwrap();
     assert_eq!(published, Published { shared: false, removed: Vec::new() });
     let id = &sealed.receipt.id;
-    let base = repo.path().join(".tensile");
+    let base = repo.path().join(".jin");
     assert_eq!(fs::read_to_string(base.join(format!("receipts/unit/{id}.json"))).unwrap(), sealed.text);
     assert_eq!(fs::read_to_string(base.join(format!("receipts/unit/{id}.scope"))).unwrap(), "\"reproduce\"");
     assert_eq!(fs::read(base.join(format!("logs/{id}.log"))).unwrap(), b"the log");
     assert!(base.join(format!("results/{id}.json")).exists());
-    let shared = repo.path().join("validation/tensile/unit");
+    let shared = repo.path().join("validation/jin/unit");
     let mut files: Vec<String> =
         fs::read_dir(&shared).unwrap().map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
     files.sort();
@@ -129,9 +129,9 @@ fn a_reach_receipt_is_shared_from_a_whole_or_reach_run_and_any_other_run_stays_i
 
         let removed = if shared { vec![earlier.receipt.id.clone()] } else { Vec::new() };
         assert_eq!(published, Published { shared, removed }, "{case}");
-        let base = repo.path().join(".tensile");
+        let base = repo.path().join(".jin");
         assert_eq!(fs::read_to_string(base.join(format!("receipts/unit/{id}.scope"))).unwrap(), scope_text, "{case}");
-        assert_eq!(repo.path().join(format!("validation/tensile/unit/{id}.json")).exists(), shared, "{case}");
+        assert_eq!(repo.path().join(format!("validation/jin/unit/{id}.json")).exists(), shared, "{case}");
         let stored = store.receipt(&id).unwrap();
         assert_eq!((stored.scope, stored.in_directory), (kept, shared), "{case}");
 

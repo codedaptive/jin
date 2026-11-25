@@ -18,7 +18,7 @@ pub enum RunScope {
     /// when its receipt is a reach receipt.
     #[serde(rename = "reach")]
     Reach,
-    /// A `tn reproduce` run of code that is not the folder's own; kept in the store only (spec s14).
+    /// A `ccjin reproduce` run of code that is not the folder's own; kept in the store only (spec s14).
     #[serde(rename = "reproduce")]
     Reproduce,
 }

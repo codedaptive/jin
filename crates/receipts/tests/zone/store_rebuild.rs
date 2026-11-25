@@ -14,11 +14,11 @@ fn store_rebuilds_and_notices_directory_changes() {
     let mut store = open_store(repo.path()).unwrap();
     assert!(store.publish(&first, &names, scope, b"log", &json!({})).unwrap().shared);
     assert_eq!(answer_on_platform(&store.receipts("unit"), &key, &CheckRules::default(), &current_platform()).answer.unwrap().receipt.id, first.receipt.id);
-    let log = repo.path().join(".tensile/logs").join(format!("{}.log", first.receipt.id));
+    let log = repo.path().join(".jin/logs").join(format!("{}.log", first.receipt.id));
     assert_eq!(fs::read(&log).unwrap(), b"log");
     drop(store);
 
-    fs::remove_dir_all(repo.path().join(".tensile")).unwrap();
+    fs::remove_dir_all(repo.path().join(".jin")).unwrap();
     let store = open_store(repo.path()).unwrap();
     let rebuilt = store.receipts("unit");
     assert_eq!(rebuilt.len(), 1);

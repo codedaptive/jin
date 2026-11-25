@@ -4,7 +4,7 @@ use sha2::{Digest, Sha256};
 use super::check_definition_hash_with;
 
 fn check(text: &str) -> (Check, Vec<CheckFile>) {
-    let files = vec![CheckFile { path: "tensile.toml".into(), text: text.into() }];
+    let files = vec![CheckFile { path: "jin.toml".into(), text: text.into() }];
     let read = read_checks(&files, &|_| true);
     assert_eq!(read.problems, Vec::new(), "{text}");
     (read.checks.into_iter().next().unwrap(), files)

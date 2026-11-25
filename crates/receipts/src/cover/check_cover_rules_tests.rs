@@ -3,7 +3,7 @@ use checks::{read_checks, Check, CheckFile};
 use super::check_cover_rules;
 
 fn check(text: &str) -> Check {
-    let read = read_checks(&[CheckFile { path: "tensile.toml".into(), text: text.into() }], &|_| true);
+    let read = read_checks(&[CheckFile { path: "jin.toml".into(), text: text.into() }], &|_| true);
     assert_eq!(read.problems, Vec::new());
     read.checks.into_iter().next().unwrap()
 }

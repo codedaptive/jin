@@ -1,8 +1,8 @@
 use super::layout::{GITIGNORE, GITIGNORE_TEXT, INDEX_FILE, LOCK_FILE, LOGS, MARKS, RECEIPTS, RESULTS, STORE_DIR, TMP};
 
 #[test]
-fn the_store_is_dot_tensile_and_ignores_everything_in_it() {
-    assert_eq!(STORE_DIR, ".tensile");
+fn the_store_is_dot_jin_and_ignores_everything_in_it() {
+    assert_eq!(STORE_DIR, ".jin");
     assert_eq!(GITIGNORE, ".gitignore");
     assert_eq!(GITIGNORE_TEXT, "*\n");
 }

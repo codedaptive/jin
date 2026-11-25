@@ -11,11 +11,11 @@ fn commit_case(under: Option<&str>, expected: &[&str]) {
     for path in [
         "README", "src/a.rs", "src/b.rs", "src/sub/c.rs", "crates/x/src/lib.rs",
         "crates/x/src/deep/m.rs", "crates/x/tests/t.rs", "crates/y/src/lib.rs",
-        "validation/tensile/unit/r.json", ".tensile/index.json",
+        "validation/jin/unit/r.json", ".jin/index.json",
     ] {
         write(repo, path, "content\n");
     }
-    write(repo, "tensile.toml", CHECK);
+    write(repo, "jin.toml", CHECK);
     commit(repo, "tree");
     let paths = match under {
         Some(item) => Some(vec![item.to_string()]),
@@ -41,7 +41,7 @@ commit_rows! {
     commit_plain_path: Some("src") => ["src/a.rs", "src/b.rs", "src/sub/c.rs"];
     commit_star: Some("*") => [
         "README", "crates/x/src/deep/m.rs", "crates/x/src/lib.rs", "crates/x/tests/t.rs",
-        "crates/y/src/lib.rs", "src/a.rs", "src/b.rs", "src/sub/c.rs", "tensile.toml"
+        "crates/y/src/lib.rs", "jin.toml", "src/a.rs", "src/b.rs", "src/sub/c.rs"
     ];
     commit_check_listing: None => ["src/a.rs", "src/b.rs"];
 }

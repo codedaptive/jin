@@ -14,8 +14,8 @@ fn rebuilt_store(selection: &str, answers: bool) {
     changed.selection = selection.into();
     let sealed = seal_receipt(changed);
     let key = key_of(&sealed.receipt);
-    write(dir.path(), &format!("validation/tensile/unit/{}.json", sealed.receipt.id), &sealed.text);
-    write(dir.path(), &format!("validation/tensile/unit/tests-{}.txt", sealed.receipt.tests.list), &test_list_text(&names));
+    write(dir.path(), &format!("validation/jin/unit/{}.json", sealed.receipt.id), &sealed.text);
+    write(dir.path(), &format!("validation/jin/unit/tests-{}.txt", sealed.receipt.tests.list), &test_list_text(&names));
 
     let store = open_store(dir.path()).unwrap();
     let candidates = store.receipts("unit");
@@ -39,8 +39,8 @@ fn committed_proof(selection: &str, answers: bool) {
     let mut changed = sealed.receipt.clone();
     changed.selection = selection.into();
     let sealed = seal_receipt_built(changed, "build-one");
-    write(dir.path(), &format!("validation/tensile/unit/{}.json", sealed.receipt.id), &sealed.text);
-    write(dir.path(), &format!("validation/tensile/unit/tests-{}.txt", sealed.receipt.tests.list), &test_list_text(&names));
+    write(dir.path(), &format!("validation/jin/unit/{}.json", sealed.receipt.id), &sealed.text);
+    write(dir.path(), &format!("validation/jin/unit/tests-{}.txt", sealed.receipt.tests.list), &test_list_text(&names));
     commit(dir.path(), "receipt");
 
     let proof = proof_at_commit(dir.path(), "HEAD", &|_| vec![]).unwrap();

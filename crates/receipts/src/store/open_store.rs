@@ -8,7 +8,7 @@ use crate::process::process_alive;
 use super::layout::{GITIGNORE, GITIGNORE_TEXT, LOGS, MARKS, RECEIPTS, RESULTS, STORE_DIR, TMP};
 use super::{load_index, remove_if_present, Store};
 
-/// Opens the store `<repo_root>/.tensile/`, making it and its parts when missing, with a `.gitignore` holding
+/// Opens the store `<repo_root>/.jin/`, making it and its parts when missing, with a `.gitignore` holding
 /// `*`. Empties `tmp/` of what earlier writes left there, keeping the file of a write still under way in a live
 /// process, then loads the index, building it again from the
 /// directory and the store's own receipts when it is missing, unreadable, or the directory changed (item 5).

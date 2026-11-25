@@ -42,8 +42,8 @@ fn reach_flow_from_base_to_proof_and_write_back() {
     receipt.reach = Some(Reach { tests: vec!["tests/unit.rs".into()], ..reach });
     let sealed = seal_receipt_built(receipt, BUILD);
     let id = &sealed.receipt.id;
-    let directory_file = repo.join(format!("validation/tensile/unit/{id}.json"));
-    let store_file = repo.join(format!(".tensile/receipts/unit/{id}.json"));
+    let directory_file = repo.join(format!("validation/jin/unit/{id}.json"));
+    let store_file = repo.join(format!(".jin/receipts/unit/{id}.json"));
     let results = json!([{ "name": names[0] }, { "name": names[1] }]);
     let rules = CheckRules::default();
     let mut store = open_store(repo).unwrap();
@@ -53,7 +53,7 @@ fn reach_flow_from_base_to_proof_and_write_back() {
     assert!(answer_on_platform(&store.receipts("unit"), &new_key, &rules, &current_platform()).answer.is_none());
     drop(store);
 
-    fs::remove_dir_all(repo.join(".tensile")).unwrap();
+    fs::remove_dir_all(repo.join(".jin")).unwrap();
     let mut store = open_store(repo).unwrap();
     let candidates = store.receipts("unit");
     assert!(answer_on_platform(&candidates, &new_key, &rules, &current_platform()).answer.is_none());

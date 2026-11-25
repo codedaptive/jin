@@ -10,8 +10,8 @@ use crate::{check_key, CoverEntry, EntryContent, Here, Narrowing};
 
 fn setup(repo: &Path, rules: &str) -> crate::ReceiptKey {
     let text = format!("[[check]]\nid = \"app\"\nrun = \"cargo test\"\ncovers = [\"src\"]\n{rules}");
-    repo_with(repo, &[("tensile.toml", &text), ("src/main.txt", "app\n")]);
-    let files = [checks::CheckFile { path: "tensile.toml".into(), text }];
+    repo_with(repo, &[("jin.toml", &text), ("src/main.txt", "app\n")]);
+    let files = [checks::CheckFile { path: "jin.toml".into(), text }];
     let read = checks::read_checks(&files, &|_| true);
     assert!(read.problems.is_empty(), "{:?}", read.problems);
     let covered = [CoverEntry {
@@ -23,7 +23,7 @@ fn setup(repo: &Path, rules: &str) -> crate::ReceiptKey {
 
 fn commit_receipt(repo: &Path, receipt: Receipt) -> String {
     let sealed = seal_receipt_built(receipt, "fixture-build");
-    write(repo, &format!("validation/tensile/app/{}.json", sealed.receipt.id), &sealed.text);
+    write(repo, &format!("validation/jin/app/{}.json", sealed.receipt.id), &sealed.text);
     git(repo, &["add", "--all"]);
     git(repo, &["commit", "-m", "receipt"]);
     sealed.receipt.id

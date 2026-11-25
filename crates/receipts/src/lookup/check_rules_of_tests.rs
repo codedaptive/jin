@@ -15,7 +15,7 @@ fn check_rules_of_copies_platforms_and_defaults_fresh_by_kind() {
         ("a measure is fresh by default", "kind = \"measure\"\nnumbers = { wall = { max = 10 } }\n", &[][..], true),
     ];
     for (name, extra, platforms, fresh) in rows {
-        let read = read_checks(&[CheckFile { path: "tensile.toml".into(), text: format!("{HEAD}{extra}") }], &|_| true);
+        let read = read_checks(&[CheckFile { path: "jin.toml".into(), text: format!("{HEAD}{extra}") }], &|_| true);
         assert!(read.problems.is_empty(), "{name}: {:?}", read.problems);
         let expected = CheckRules { platforms: platforms.iter().map(|p| (*p).into()).collect(), fresh };
         assert_eq!(check_rules_of(&read.checks[0]), expected, "{name}");

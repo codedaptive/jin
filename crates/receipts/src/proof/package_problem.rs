@@ -5,7 +5,7 @@ use std::fmt;
 /// A package cover that could not be resolved, with the place of the check that names it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PackageProblem {
-    /// The repository-relative path of the `tensile.toml` that declares the check.
+    /// The repository-relative path of the `jin.toml` that declares the check.
     pub file: String,
     /// The line, from 1, where the check's `id` value starts (as `checks::Check::line`).
     pub line: usize,

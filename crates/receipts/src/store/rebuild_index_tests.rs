@@ -19,10 +19,10 @@ fn put(folder: &Path, sealed: &SealedReceipt, scope: Option<&str>) {
 #[test]
 fn directory_and_store_receipts_are_both_known_once_each() {
     let repo = TempDir::new().unwrap();
-    let base = repo.path().join(".tensile");
+    let base = repo.path().join(".jin");
     let (shared, _) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &["a"]);
     let (local, _) = test_receipt("unit", "linux-x86_64", 2, Verdict::Proven, &["a"]);
-    put(&repo.path().join("validation/tensile/unit"), &shared, None);
+    put(&repo.path().join("validation/jin/unit"), &shared, None);
     put(&base.join("receipts/unit"), &shared, Some("\"whole\""));
     put(&base.join("receipts/unit"), &local, Some("\"failed\""));
 
@@ -39,12 +39,12 @@ fn directory_and_store_receipts_are_both_known_once_each() {
 #[test]
 fn a_directory_file_that_is_not_a_receipt_gets_a_refused_line() {
     let repo = TempDir::new().unwrap();
-    let folder = repo.path().join("validation/tensile/unit");
+    let folder = repo.path().join("validation/jin/unit");
     fs::create_dir_all(&folder).unwrap();
     fs::write(folder.join("bad.json"), "nope").unwrap();
-    let index = rebuild_index(repo.path(), &repo.path().join(".tensile"), "fp".into());
+    let index = rebuild_index(repo.path(), &repo.path().join(".jin"), "fp".into());
     assert!(index.receipts.is_empty());
-    assert_eq!(index.refused, vec!["validation/tensile/unit/bad.json: not JSON".to_owned()]);
+    assert_eq!(index.refused, vec!["validation/jin/unit/bad.json: not JSON".to_owned()]);
 }
 
 #[test]
@@ -52,9 +52,9 @@ fn a_reach_receipt_in_the_directory_is_indexed_as_reach() {
     let repo = TempDir::new().unwrap();
     let (plain, _) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &["a"]);
     let reach = test_reach_receipt(&plain, "b45e");
-    put(&repo.path().join("validation/tensile/unit"), &reach, None);
+    put(&repo.path().join("validation/jin/unit"), &reach, None);
 
-    let index = rebuild_index(repo.path(), &repo.path().join(".tensile"), "fp".into());
+    let index = rebuild_index(repo.path(), &repo.path().join(".jin"), "fp".into());
     let seen: Vec<_> =
         index.receipts.iter().map(|stored| (stored.receipt.id.clone(), stored.scope, stored.in_directory)).collect();
     assert_eq!(seen, vec![(reach.receipt.id.clone(), RunScope::Reach, true)]);

@@ -52,7 +52,7 @@ fn writes_back_only_the_reach_receipt_of_the_base_and_key() {
             let other = seal_receipt(receipt);
             store.publish(&other, &names, RunScope::Whole, b"", &json!([{"name": "t::o"}])).unwrap();
             let id = if reach_id { reach.receipt.id.clone() } else { whole.receipt.id.clone() };
-            let folder = repo.path().join("validation/tensile/unit");
+            let folder = repo.path().join("validation/jin/unit");
             assert!(!folder.join(format!("{id}.json")).exists(), "{case}: setup");
             assert!(!store.lock_path().exists(), "{case}: setup");
 
@@ -68,7 +68,7 @@ fn writes_back_only_the_reach_receipt_of_the_base_and_key() {
             assert_eq!(store.lock_path().exists(), written, "{case}: lock taken");
             assert_eq!(folder.join(format!("{}.json", other.receipt.id)).exists(), !written, "{case}: other code");
             let shared = fs::read(folder.join(format!("{id}.json"))).ok();
-            let kept = fs::read(repo.path().join(format!(".tensile/receipts/unit/{id}.json"))).unwrap();
+            let kept = fs::read(repo.path().join(format!(".jin/receipts/unit/{id}.json"))).unwrap();
             assert_eq!(shared, written.then_some(kept), "{case}: directory copy");
             assert_eq!(store.receipt(&id).unwrap().in_directory, written, "{case}: index");
         })

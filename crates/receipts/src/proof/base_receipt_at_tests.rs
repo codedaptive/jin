@@ -29,8 +29,8 @@ enum Want {
 /// The base commit: the check, its code and `held` sealed and signed as a full receipt with one skipped name; then one
 /// more commit on top, so the base is `HEAD~1`. Gives the check, its key and the receipt's id and file text.
 fn base_repo(repo: &Path, held: Option<&Held>) -> (checks::Check, ReceiptKey, Option<(String, String)>) {
-    repo_with(repo, &[("tensile.toml", CHECK), ("src/main.txt", "app\n")]);
-    let files = [checks::CheckFile { path: "tensile.toml".into(), text: CHECK.into() }];
+    repo_with(repo, &[("jin.toml", CHECK), ("src/main.txt", "app\n")]);
+    let files = [checks::CheckFile { path: "jin.toml".into(), text: CHECK.into() }];
     let read = checks::read_checks(&files, &|_| true);
     assert!(read.problems.is_empty(), "{:?}", read.problems);
     let covered = [CoverEntry {
@@ -54,7 +54,7 @@ fn base_repo(repo: &Path, held: Option<&Held>) -> (checks::Check, ReceiptKey, Op
             skipped_tests: vec!["tests::skipped_one".into()],
         };
         let sealed = seal_full_receipt_built(full, "fixture-build").unwrap();
-        write(repo, &format!("validation/tensile/app/{}.json", sealed.receipt.id), &sealed.text);
+        write(repo, &format!("validation/jin/app/{}.json", sealed.receipt.id), &sealed.text);
         git(repo, &["add", "--all"]);
         git(repo, &["commit", "-m", "receipt"]);
         (sealed.receipt.id, sealed.text)

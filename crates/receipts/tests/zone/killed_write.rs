@@ -20,10 +20,10 @@ fn killed_write_and_dead_mark_cannot_answer_and_finished_run_clears_mark() {
     store.clear_mark(&live_mark).unwrap();
     drop(store);
 
-    fs::write(repo.path().join(".tensile/tmp/stray"), b"unfinished").unwrap();
-    fs::write(repo.path().join(".tensile/tmp/partial.json"), b"{\"id\":").unwrap();
+    fs::write(repo.path().join(".jin/tmp/stray"), b"unfinished").unwrap();
+    fs::write(repo.path().join(".jin/tmp/partial.json"), b"{\"id\":").unwrap();
     let mut store = open_store(repo.path()).unwrap();
-    assert_eq!(fs::read_dir(repo.path().join(".tensile/tmp")).unwrap().count(), 0);
+    assert_eq!(fs::read_dir(repo.path().join(".jin/tmp")).unwrap().count(), 0);
     assert!(read_directory(repo.path()).receipts.is_empty());
     assert!(answer_on_platform(&store.receipts("unit"), &key, &CheckRules::default(), &current_platform()).answer.is_none());
 
@@ -33,7 +33,7 @@ fn killed_write_and_dead_mark_cannot_answer_and_finished_run_clears_mark() {
         pid: u32::try_from(i32::MAX).unwrap(),
         started_ms: 1,
     };
-    fs::write(repo.path().join(".tensile/marks/dead.json"), serde_json::to_vec(&dead).unwrap()).unwrap();
+    fs::write(repo.path().join(".jin/marks/dead.json"), serde_json::to_vec(&dead).unwrap()).unwrap();
     assert!(store.unfinished("unit", &key));
     let answer = run_exclusive_narrowed(&mut store, "unit", &key, &Narrowing::default(), Duration::from_millis(20), &mut |_| {}, || {
         Ok(RunOutput { sealed, test_names: names, scope, log: b"log".to_vec(), results: json!({}) })

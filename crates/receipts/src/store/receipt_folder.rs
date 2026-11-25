@@ -8,7 +8,7 @@ use super::Store;
 
 impl Store {
     /// The folder a stored receipt's file is in: its check's folder in the shared directory (`check_dir`) when it
-    /// was indexed there, else its check's folder in the store, `.tensile/receipts/<check_folder_name>`. When
+    /// was indexed there, else its check's folder in the store, `.jin/receipts/<check_folder_name>`. When
     /// `<receipt id>.json` is not a file there but is in the check's `legacy_check_folder`, that folder instead.
     pub fn receipt_folder(&self, stored: &StoredReceipt) -> PathBuf {
         let check_id = &stored.receipt.check.id;

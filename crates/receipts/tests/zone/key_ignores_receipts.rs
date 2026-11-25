@@ -51,7 +51,7 @@ fn publishing_receipt_does_not_change_cover_but_file_mode_and_content_do() {
     let (sealed, scope, names) = receipt(RunScope::Whole, "linux-x86_64", 100, Verdict::Proven);
     let mut store = open_store(root).unwrap();
     assert!(store.publish(&sealed, &names, scope, b"log", &json!({})).unwrap().shared);
-    assert!(root.join(".tensile").is_dir());
+    assert!(root.join(".jin").is_dir());
     assert!(check_dir(root, "unit").join(format!("{}.json", sealed.receipt.id)).is_file());
     assert_eq!(read_test_list(root, "unit", &sealed.receipt.tests.list), Some(names));
     assert_eq!(hash_tree(root, &rules), original);

@@ -4,7 +4,7 @@ use super::check_cover_paths;
 
 fn check(fields: &str) -> Check {
     let text = format!("[[check]]\nid = \"a\"\n{fields}");
-    let read = read_checks(&[CheckFile { path: "tensile.toml".into(), text }], &|_| true);
+    let read = read_checks(&[CheckFile { path: "jin.toml".into(), text }], &|_| true);
     assert_eq!(read.problems, Vec::new());
     read.checks.into_iter().next().unwrap()
 }

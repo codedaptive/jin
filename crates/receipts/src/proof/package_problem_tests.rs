@@ -3,7 +3,7 @@ use super::PackageProblem;
 #[test]
 fn package_problem_gives_its_why_as_text() {
     let problem = PackageProblem {
-        file: "pkg/tensile.toml".into(),
+        file: "pkg/jin.toml".into(),
         line: 2,
         col: 6,
         why: "no Cargo.toml git sees has a package named `gone`: name the paths in covers, or add them with also".into(),

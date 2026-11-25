@@ -13,7 +13,7 @@ const GITLINK: &str = "3b18e512dba79e4c8300dd08aeb37f8e728b8dad";
 #[test]
 fn a_commit_is_its_tree_whatever_the_folder_holds() {
     let dir = tempdir().unwrap();
-    repo_with(dir.path(), &[("src/b.rs", "b\n"), ("src/a.rs", "a\n"), ("validation/tensile/unit/r.json", "{}")]);
+    repo_with(dir.path(), &[("src/b.rs", "b\n"), ("src/a.rs", "a\n"), ("validation/jin/unit/r.json", "{}")]);
     let first = git(dir.path(), &["rev-parse", "HEAD"]);
     write(dir.path(), "src/a.rs", "second\n");
     git(dir.path(), &["commit", "-am", "second"]);

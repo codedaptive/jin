@@ -35,7 +35,7 @@ fn dead_process_mark_without_receipt_is_unfinished() {
     let dir = tempdir().unwrap(); init(dir.path());
     let k = key(dir.path(), &check(CHECK)); let store = open_store(dir.path()).unwrap();
     let mark = StartMark { check: "unit".into(), key: k.clone(), pid: i32::MAX as u32, started_ms: 1 };
-    fs::write(dir.path().join(".tensile/marks/dead.json"), serde_json::to_vec(&mark).unwrap()).unwrap();
+    fs::write(dir.path().join(".jin/marks/dead.json"), serde_json::to_vec(&mark).unwrap()).unwrap();
     assert!(store.receipts("unit").is_empty());
     assert!(store.unfinished("unit", &k));
 }

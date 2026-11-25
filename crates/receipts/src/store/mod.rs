@@ -1,4 +1,4 @@
-//! The local store `.tensile/`: the index, logs, results, local receipts and start marks.
+//! The local store `.jin/`: the index, logs, results, local receipts and start marks.
 //! Over 150 lines: a bridge that only declares, mounts and re-exports this folder's files.
 
 mod clear_dead_marks;

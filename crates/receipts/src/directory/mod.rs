@@ -1,4 +1,4 @@
-//! The shared directory `validation/tensile/<check folder>/`, each check's folder named by `check_folder_name`:
+//! The shared directory `validation/jin/<check folder>/`, each check's folder named by `check_folder_name`:
 //! receipt files, test lists and atomic writes.
 
 mod check_dir;

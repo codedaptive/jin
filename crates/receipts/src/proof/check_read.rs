@@ -8,6 +8,6 @@ use super::CommitReceipt;
 pub(crate) struct CheckRead {
     pub(crate) check: checks::Check,
     pub(crate) key: ReceiptKey,
-    /// The receipts under the commit's `validation/tensile/` whose check id is this check's, any key.
+    /// The receipts under the commit's `validation/jin/` whose check id is this check's, any key.
     pub(crate) receipts: Vec<CommitReceipt>,
 }

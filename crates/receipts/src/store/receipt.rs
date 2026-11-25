@@ -4,7 +4,7 @@ use super::is_receipt_id;
 use super::Store;
 
 impl Store {
-    /// The receipt with id `id`, of any check, from the shared directory `validation/tensile/` or the store.
+    /// The receipt with id `id`, of any check, from the shared directory `validation/jin/` or the store.
     /// When the same id is in both, the directory's entry comes back (`in_directory` true); the texts are the
     /// same, since a receipt is never changed and its id is the hash of its text. A file that does not read back
     /// as a receipt is not in the index, so it gives `None` (a directory one shows as a refused line instead).

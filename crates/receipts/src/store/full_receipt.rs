@@ -4,7 +4,7 @@ use super::Store;
 
 impl Store {
     /// The receipt with id `id` with the parts added after milestone 1, of any check, from the shared directory
-    /// `validation/tensile/` or the store. When the same id is in both, the directory's file is read. The id is
+    /// `validation/jin/` or the store. When the same id is in both, the directory's file is read. The id is
     /// found in the index loaded at `open_store` or the last refresh, as `receipt` finds it: call `refresh()` to
     /// see another process's receipts. Its file is then read again, because the index holds the milestone-1 view
     /// of each receipt. An unknown or malformed id, or a file that no longer reads back, gives `None`.

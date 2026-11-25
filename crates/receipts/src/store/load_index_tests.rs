@@ -10,7 +10,7 @@ use super::{load_index, save_index, StoreIndex};
 #[test]
 fn a_saved_index_for_the_directory_as_it_stands_is_used_as_it_is() {
     let repo = TempDir::new().unwrap();
-    let base = repo.path().join(".tensile");
+    let base = repo.path().join(".jin");
     let saved = StoreIndex {
         fingerprint: directory_fingerprint(repo.path()),
         receipts: Vec::new(),
@@ -23,10 +23,10 @@ fn a_saved_index_for_the_directory_as_it_stands_is_used_as_it_is() {
 #[test]
 fn a_stale_fingerprint_rebuilds_from_the_directory_and_saves() {
     let repo = TempDir::new().unwrap();
-    let base = repo.path().join(".tensile");
+    let base = repo.path().join(".jin");
     save_index(&base, &StoreIndex { fingerprint: "old".into(), ..StoreIndex::default() }).unwrap();
     let (sealed, _) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &["a"]);
-    let folder = repo.path().join("validation/tensile/unit");
+    let folder = repo.path().join("validation/jin/unit");
     fs::create_dir_all(&folder).unwrap();
     fs::write(folder.join(format!("{}.json", sealed.receipt.id)), &sealed.text).unwrap();
 
@@ -41,7 +41,7 @@ fn a_stale_fingerprint_rebuilds_from_the_directory_and_saves() {
 #[test]
 fn an_unreadable_index_is_rebuilt() {
     let repo = TempDir::new().unwrap();
-    let base = repo.path().join(".tensile");
+    let base = repo.path().join(".jin");
     fs::create_dir_all(&base).unwrap();
     fs::write(base.join("index.json"), "{ torn").unwrap();
     let index = load_index(repo.path(), &base).unwrap();

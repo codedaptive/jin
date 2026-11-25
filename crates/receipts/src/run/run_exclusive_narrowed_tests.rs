@@ -32,7 +32,7 @@ fn output(started_ms: u64) -> RunOutput {
 }
 
 fn marks(repo: &Path) -> usize {
-    fs::read_dir(repo.join(".tensile/marks")).map(|entries| entries.count()).unwrap_or(0)
+    fs::read_dir(repo.join(".jin/marks")).map(|entries| entries.count()).unwrap_or(0)
 }
 
 #[test]
@@ -55,7 +55,7 @@ fn an_uncontended_call_runs_once_and_publishes() {
         }
         RunAnswer::AnsweredByFirst(_) => panic!("an uncontended call runs"),
     }
-    assert!(repo.path().join(format!("validation/tensile/unit/{id}.json")).is_file());
+    assert!(repo.path().join(format!("validation/jin/unit/{id}.json")).is_file());
     assert_eq!(store.receipts("unit").len(), 1);
     assert_eq!(marks(repo.path()), 0);
 }

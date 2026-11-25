@@ -10,7 +10,7 @@ use super::directory_fingerprint;
 const EMPTY: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
 fn put(repo: &Path, relative: &str, bytes: &[u8], mtime_seconds: u64) {
-    let path = repo.join("validation/tensile").join(relative);
+    let path = repo.join("validation/jin").join(relative);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(&path, bytes).unwrap();
     File::options()
@@ -46,7 +46,7 @@ fn adding_a_file_changes_it_and_removing_it_changes_it_back() {
     put(repo.path(), "unit/b.json", b"z", 5);
     let added = directory_fingerprint(repo.path());
     assert_ne!(added, before);
-    fs::remove_file(repo.path().join("validation/tensile/unit/b.json")).unwrap();
+    fs::remove_file(repo.path().join("validation/jin/unit/b.json")).unwrap();
     assert_eq!(directory_fingerprint(repo.path()), before);
 }
 
@@ -65,7 +65,7 @@ fn a_file_outside_the_directory_does_not_change_it() {
     put(repo.path(), "unit/a.json", b"xy", 5);
     let before = directory_fingerprint(repo.path());
     fs::write(repo.path().join("README"), b"elsewhere").unwrap();
-    fs::create_dir_all(repo.path().join(".tensile")).unwrap();
-    fs::write(repo.path().join(".tensile/index.json"), b"{}").unwrap();
+    fs::create_dir_all(repo.path().join(".jin")).unwrap();
+    fs::write(repo.path().join(".jin/index.json"), b"{}").unwrap();
     assert_eq!(directory_fingerprint(repo.path()), before);
 }

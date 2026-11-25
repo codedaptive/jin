@@ -36,7 +36,7 @@ pub fn init(repo: &Path) {
     write(repo, "src/main.txt", "original\n");
     write(repo, "src/ignored.txt", "ignored\n");
     write(repo, "other/outside.txt", "outside\n");
-    write(repo, "tensile.toml", CHECK);
+    write(repo, "jin.toml", CHECK);
     commit(repo, "initial");
 }
 
@@ -46,7 +46,7 @@ pub fn commit(repo: &Path, message: &str) {
 }
 
 pub fn check(text: &str) -> Check {
-    let result = checks::read_checks(&[CheckFile { path: "tensile.toml".into(), text: text.into() }], &|_| true);
+    let result = checks::read_checks(&[CheckFile { path: "jin.toml".into(), text: text.into() }], &|_| true);
     assert!(result.problems.is_empty(), "{:?}", result.problems);
     assert_eq!(result.checks.len(), 1);
     result.checks.into_iter().next().unwrap()

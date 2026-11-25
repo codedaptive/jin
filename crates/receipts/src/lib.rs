@@ -4,8 +4,8 @@
 //! key (`cover`, `key`), the covered entries from a commit (`entries`), the proof at a commit and a reach run's base
 //! receipt (`proof`), the receipt and its id
 //! (`receipt`), whether a second run agrees with a receipt or a claim (`reproduce`), the list of test names
-//! (`test_names`), the scrub of what a shared receipt may hold (`scrub`), the shared directory `validation/tensile/`
-//! (`directory`), the local store `.tensile/` (`store`), one run at a time per folder (`process`, `lock`, `run`), the
+//! (`test_names`), the scrub of what a shared receipt may hold (`scrub`), the shared directory `validation/jin/`
+//! (`directory`), the local store `.jin/` (`store`), one run at a time per folder (`process`, `lock`, `run`), the
 //! platform and tools a receipt was made with (`platform`), and which receipt answers a key, the newest that counts,
 //! where a check stands on it and whether its receipts disagree (`lookup`). Its questions about a commit (which
 //! commit a name is, what the commit's tree holds, the stored contents of its blobs) are asked through ccvcslib.

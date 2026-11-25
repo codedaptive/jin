@@ -3,7 +3,7 @@ use std::path::Path;
 use crate::receipt::ReceiptFileError;
 
 /// One line naming a directory file that is not a receipt, repo-relative, and why (item 16):
-/// `validation/tensile/unit/x.json: not JSON`.
+/// `validation/jin/unit/x.json: not JSON`.
 pub(super) fn refused_line(repo_root: &Path, error: &ReceiptFileError) -> String {
     let path = match error {
         ReceiptFileError::Io { path, .. }

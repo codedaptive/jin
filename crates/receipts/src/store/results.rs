@@ -5,8 +5,8 @@ use super::layout::RESULTS;
 use super::Store;
 
 impl Store {
-    /// The full results of run `id`: `.tensile/results/<id>.json` exactly as `publish` wrote them (spec s7). Their
-    /// shape is the caller's own (cli writes one object per test: name, outcome, place, message), so `tn show
+    /// The full results of run `id`: `.jin/results/<id>.json` exactly as `publish` wrote them (spec s7). Their
+    /// shape is the caller's own (cli writes one object per test: name, outcome, place, message), so `ccjin show
     /// --tests` can list the tests of a receipt kept only in the store. `None` when `id` is not a receipt id's form
     /// (it is never joined into a path, so it cannot reach a file outside `results/`), and when the file is missing
     /// or is not JSON.

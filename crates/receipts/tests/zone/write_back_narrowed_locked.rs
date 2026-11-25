@@ -34,7 +34,7 @@ fn write_back_narrowed_locked_writes_only_admitted_receipts() {
             seal_receipt(other)
         };
         store.publish(&b, &names, RunScope::Whole, b"", &json!([{"name": "suite::one"}, {"name": "suite::two"}])).unwrap();
-        let folder = repo.path().join("validation/tensile/unit");
+        let folder = repo.path().join("validation/jin/unit");
         let file = folder.join(format!("{}.json", a.receipt.id));
         assert!(!file.exists(), "{case}: A absent before write-back");
         assert!(folder.join(format!("{}.json", b.receipt.id)).exists(), "{case}: B present before write-back");
@@ -42,7 +42,7 @@ fn write_back_narrowed_locked_writes_only_admitted_receipts() {
         let got = store.write_back_narrowed_locked(&a.receipt.id, &narrowing, Duration::from_millis(10), &mut |_| {});
 
         assert_eq!(got.unwrap(), answer, "{case}");
-        assert_eq!(repo.path().join(".tensile/lock").exists(), answer, "{case}: lock taken");
+        assert_eq!(repo.path().join(".jin/lock").exists(), answer, "{case}: lock taken");
         assert_eq!(fs::read(&file).ok(), answer.then(|| a.text.clone().into_bytes()), "{case}: written");
         // An admitted write-back leaves one receipt for the check and platform, so B goes; a refused one leaves it.
         assert_eq!(folder.join(format!("{}.json", b.receipt.id)).exists(), !answer, "{case}: B remains unless replaced");
@@ -68,7 +68,7 @@ fn write_back_narrowed_locked_leaves_one_receipt_for_the_check_and_platform() {
 
     let (plain_b, _, _) = receipt(RunScope::Whole, &current, 1, Verdict::Proven);
     let b = seal_receipt_built(plain_b.receipt, "other-build");
-    let folder = repo.path().join("validation/tensile/unit");
+    let folder = repo.path().join("validation/jin/unit");
     let a_file = folder.join(format!("{}.json", a.receipt.id));
     let b_file = folder.join(format!("{}.json", b.receipt.id));
     let c_file = folder.join(format!("{}.json", c.receipt.id));

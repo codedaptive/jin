@@ -3,7 +3,7 @@ use std::path::Path;
 use super::fixture_receipt::{fixture_receipt, FIXTURE_ID};
 use super::{receipt_from_bytes, seal_receipt, ReceiptFileError};
 
-const NAMED: &str = "validation/tensile/unit/6eaa04fe3e6e095c.json";
+const NAMED: &str = "validation/jin/unit/6eaa04fe3e6e095c.json";
 
 #[test]
 fn sealed_bytes_under_their_id_read_back() {
@@ -33,7 +33,7 @@ fn float_times_round_trip() {
         fixture.time.wall_seconds = value;
         fixture.time.cpu_seconds = value;
         let sealed = seal_receipt(fixture);
-        let path = format!("validation/tensile/unit/{}.json", sealed.receipt.id);
+        let path = format!("validation/jin/unit/{}.json", sealed.receipt.id);
         match receipt_from_bytes(Path::new(&path), sealed.text.as_bytes()) {
             Ok(receipt) if receipt.id == sealed.receipt.id
                 && receipt.time.wall_seconds.to_bits() == value.to_bits()
@@ -47,7 +47,7 @@ fn float_times_round_trip() {
 #[test]
 fn a_matching_name_on_the_wrong_shape_is_a_bad_shape() {
     // The id of {"foo":1}: printf '{"foo":1}' | shasum -a 256, first 16 hex.
-    let path = Path::new("validation/tensile/unit/37a76343c8e3c695.json");
+    let path = Path::new("validation/jin/unit/37a76343c8e3c695.json");
     let got = receipt_from_bytes(path, br#"{"id":"37a76343c8e3c695","foo":1}"#);
     assert!(matches!(&got, Err(ReceiptFileError::BadShape { path: named, .. }) if named == path), "{got:?}");
 }

@@ -48,7 +48,7 @@ fn long_check_id_publish_share_and_reopen() {
     assert!(store.receipts(&check_id).iter().any(|item| item.receipt.id == sealed.receipt.id && item.in_directory));
     assert_eq!(store.full_receipt(&sealed.receipt.id).unwrap().receipt.id, sealed.receipt.id);
     assert_eq!(read_test_list(repo.path(), &check_id, &sealed.receipt.tests.list), Some(names));
-    for parent in ["validation/tensile", ".tensile/receipts"] {
+    for parent in ["validation/jin", ".jin/receipts"] {
         let folder = only_folder(&repo.path().join(parent));
         let name = folder.file_name().unwrap().to_str().unwrap();
         assert_eq!(name, check_folder_name(&check_id));
@@ -63,9 +63,9 @@ fn long_check_id_finds_old_store_folder() {
     assert!(!store.publish(&sealed, &names, RunScope::NoCheckFile, b"", &json!({})).unwrap().shared);
     drop(store);
 
-    let raw = move_to_raw_name(&repo.path().join(".tensile/receipts"), "cargo test");
+    let raw = move_to_raw_name(&repo.path().join(".jin/receipts"), "cargo test");
     assert!(raw.join(format!("{}.scope", sealed.receipt.id)).is_file());
-    fs::remove_file(repo.path().join(".tensile/index.json")).unwrap();
+    fs::remove_file(repo.path().join(".jin/index.json")).unwrap();
     let store = open_store(repo.path()).unwrap();
     assert_eq!(store.full_receipt(&sealed.receipt.id).unwrap().receipt.id, sealed.receipt.id);
 }
@@ -76,7 +76,7 @@ fn legacy_shared_receipt() -> (TempDir, PathBuf, SealedReceipt, Vec<String>) {
     let mut store = open_store(repo.path()).unwrap();
     assert!(store.publish(&old, &names, RunScope::Whole, b"", &json!({})).unwrap().shared);
     drop(store);
-    let raw = move_to_raw_name(&repo.path().join("validation/tensile"), "Unit");
+    let raw = move_to_raw_name(&repo.path().join("validation/jin"), "Unit");
     (repo, raw, old, names)
 }
 

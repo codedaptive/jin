@@ -12,7 +12,7 @@ fn key(code: &str) -> ReceiptKey {
 }
 
 fn put_dead(repo: &TempDir, name: &str, key: ReceiptKey) -> PathBuf {
-    let path = repo.path().join(".tensile/marks").join(name);
+    let path = repo.path().join(".jin/marks").join(name);
     let mark = StartMark { check: "unit".into(), key, pid: i32::MAX as u32, started_ms: 1 };
     fs::write(&path, serde_json::to_vec(&mark).unwrap()).unwrap();
     path

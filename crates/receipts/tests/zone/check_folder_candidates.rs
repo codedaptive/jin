@@ -12,8 +12,8 @@ fn check_folder_candidates_read_committed_lists_in_receipts_order() {
     let id = "cargo test";
     let hash = test_list_hash(&["suite::legacy".to_owned()]);
     let name = test_list_name(&hash);
-    let raw = "validation/tensile/cargo test".to_owned();
-    let hashed = format!("validation/tensile/{}", check_folder_name(id));
+    let raw = "validation/jin/cargo test".to_owned();
+    let hashed = format!("validation/jin/{}", check_folder_name(id));
 
     for (folder, text, expected) in [
         (&raw, "suite::legacy\n", "suite::legacy"),
