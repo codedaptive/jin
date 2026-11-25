@@ -22,7 +22,7 @@ pub struct Cmd {
     pub stdin: Vec<u8>,
     /// How long all of `run` may take: the spawn, the program's exit, writing its stdin and reading both outputs.
     /// Past it the program is killed; on unix its process group too (what it started, unless that left the group),
-    /// when the system's `kill` succeeds. `None` waits for as long as it runs and its pipes stay open; the caller
-    /// chooses.
+    /// by the system's `kill`, whose result is not checked; on Windows its job too (its whole tree). `None` waits for
+    /// as long as it runs and its pipes stay open; the caller chooses.
     pub timeout: Option<Duration>,
 }
