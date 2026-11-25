@@ -34,11 +34,15 @@ targets=$(git -C "$repo" ls-tree -r --name-only "$sha" crates \
   | grep -v '^validation$' | sort -u | sed 's/^/--test /' | tr '\n' ' ')
 suite="cargo test --workspace --locked --lib --bins $targets"
 
-# Pushed by URL, not by the remote's name, so no remote-tracking ref is made here: in a jj request folder an import
-# of that ref, and of its deletion, abandoned the request's own commits (procio #2774).
-git -C "$repo" push -q "$url" "$sha:$ref" || exit 2
+# Pushed from a throwaway bare repository that borrows this one's objects (alternates), so the push and the delete
+# write nothing in the shared repository: a push from it, even by URL, was followed by a jj import in an open request
+# folder abandoning that request's commits (procio #2774, cli #2802).
 stage=$(mktemp -d)
-trap 'rm -rf "$stage"; git -C "$repo" push -q "$url" ":$ref" || echo "windows_run: could not delete $ref on origin"' EXIT
+trap 'git -C "$stage/push.git" push -q "$url" ":$ref" || echo "windows_run: could not delete $ref on origin"; rm -rf "$stage"' EXIT
+objects=$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir)/objects
+git init -q --bare "$stage/push.git"
+printf '%s\n' "$objects" > "$stage/push.git/objects/info/alternates"
+git -C "$stage/push.git" push -q "$url" "$sha:$ref" || exit 2
 
 # The steps on the machine, in PowerShell 5.1. cmd /c does the redirections, which PowerShell 5.1 would write as
 # UTF-16.
