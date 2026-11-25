@@ -16,7 +16,7 @@ pub(crate) fn outcome_verdict(outcome: &ProcOutcome, program: &str) -> Outcome {
         ProcOutcome::Hung => (Verdict::Hung, "no output and almost no CPU for a whole hang window".to_string()),
         ProcOutcome::OverLimit => (Verdict::Hung, "the run passed the check's limit".to_string()),
         ProcOutcome::KilledByOther { signal } => {
-            (Verdict::Broken, format!("the run was killed by signal {signal}, which Tensile did not send"))
+            (Verdict::Broken, format!("the run was killed by signal {signal}, which ccjin did not send"))
         }
         ProcOutcome::NotInstalled => (Verdict::NotAvailable, program.to_string()),
         ProcOutcome::CouldNotStart { reason } => (Verdict::Broken, format!("the run could not start: {reason}")),

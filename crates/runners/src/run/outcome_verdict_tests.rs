@@ -39,7 +39,7 @@ fn over_the_limit_is_hung_naming_the_limit() {
 fn a_signal_from_elsewhere_is_broken_naming_the_signal() {
     assert_eq!(
         outcome_verdict(&ProcOutcome::KilledByOther { signal: 9 }, "cargo"),
-        outcome(Verdict::Broken, "the run was killed by signal 9, which Tensile did not send", None)
+        outcome(Verdict::Broken, "the run was killed by signal 9, which ccjin did not send", None)
     );
 }
 

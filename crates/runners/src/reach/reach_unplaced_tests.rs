@@ -31,7 +31,7 @@ fn reach_unplaced_gives_the_files_each_runner_reads_by_name() {
     let wrong: Vec<String> = rows
         .into_iter()
         .filter_map(|(kind, runner, run, expected)| {
-            let got = reach_unplaced(&check(kind, runner, "tensile.toml", run));
+            let got = reach_unplaced(&check(kind, runner, "jin.toml", run));
             (got != expected).then(|| format!("{runner:?} {kind:?} ({run}) gave {got:?}"))
         })
         .collect();

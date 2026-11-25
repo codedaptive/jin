@@ -8,7 +8,7 @@ fn workspace() -> (TempDir, Check) {
     let dir = TempDir::new();
     fs::write(dir.path("Cargo.toml"), "[workspace]\nmembers = [\"crates/*\"]\n[workspace.dependencies]\nmid = { path = \"crates/mid\" }\n").unwrap();
     fs::write(dir.path("README.md"), "before\n").unwrap();
-    fs::write(dir.path("tensile.toml"), "# root check\n").unwrap();
+    fs::write(dir.path("jin.toml"), "# root check\n").unwrap();
     for (name, dependencies) in [
         ("app", "[dependencies]\nmid = { workspace = true }\n"),
         ("mid", "[dependencies]\nleaf = { path = \"../leaf\" }\n"),
@@ -20,10 +20,10 @@ fn workspace() -> (TempDir, Check) {
             format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n{dependencies}")).unwrap();
         fs::write(dir.path(&format!("crates/{name}/src/lib.rs")), "// before\n").unwrap();
     }
-    fs::write(dir.path("crates/app/tensile.toml"), "# app check\n").unwrap();
+    fs::write(dir.path("crates/app/jin.toml"), "# app check\n").unwrap();
     let mut check = check(Kind::Command, Some("cargo"), &shell("true", "exit 0"));
     check.cover = Cover::Package(None);
-    check.file = "crates/app/tensile.toml".into();
+    check.file = "crates/app/jin.toml".into();
     (dir, check)
 }
 
@@ -54,7 +54,7 @@ fn req3_package_named_matches_folder() {
     let (dir, mut check) = workspace();
     let folder_hash = read_covered_code(&check, &dir.path("")).unwrap().hash;
     check.cover = Cover::Package(Some("app".into()));
-    check.file = "tensile.toml".into();
+    check.file = "jin.toml".into();
     let named_hash = read_covered_code(&check, &dir.path("")).unwrap().hash;
     assert_eq!(named_hash, folder_hash);
 }

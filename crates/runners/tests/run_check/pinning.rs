@@ -15,13 +15,13 @@ macro_rules! pinning_cases {
                 fs::write(dir.path("Cargo.toml"), "[workspace]\nmembers = [\"crates/*\"]\n").unwrap();
                 fs::write(dir.path("crates/app/Cargo.toml"), "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2021\"\n").unwrap();
                 fs::write(dir.path("crates/app/src/lib.rs"), "// app source\n").unwrap();
-                fs::write(dir.path("crates/app/tensile.toml"), "# app check\n").unwrap();
+                fs::write(dir.path("crates/app/jin.toml"), "# app check\n").unwrap();
                 for path in ["Cargo.lock", "rust-toolchain.toml", "README.md"] {
                     fs::write(dir.path(path), "before\n").unwrap();
                 }
                 let mut check = check(Kind::Test, Some("cargo"), &["cargo", "test"]);
                 check.cover = $cover;
-                check.file = "crates/app/tensile.toml".into();
+                check.file = "crates/app/jin.toml".into();
                 let before = read_covered_code(&check, &dir.path("")).unwrap().hash;
                 fs::write(dir.path($path), "after\n").unwrap();
                 let after = read_covered_code(&check, &dir.path("")).unwrap().hash;

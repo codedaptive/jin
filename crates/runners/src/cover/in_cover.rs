@@ -7,7 +7,7 @@ use crate::run::pinning_files_for;
 /// Whether `check` covers the repository-relative `path`, where `package` holds the paths its package cover stands
 /// for (`checks::package_cover`; read only for `Cover::Package`).
 ///
-/// The never-covered paths (`checks::is_never_covered`: `validation/tensile/` and `.tensile/`) and the check's own
+/// The never-covered paths (`checks::is_never_covered`: `validation/jin/` and `.jin/`) and the check's own
 /// results file are never covered: they hold what runs write, not code. `Cover::Repository` covers every other path.
 /// `Cover::Paths` items, `Cover::Package`'s paths and `also` are matched by `checks::cover_item_covers`: a path covers
 /// itself and what is under it, `""` and `"."` the whole repository, and a glob what it matches and what is under a

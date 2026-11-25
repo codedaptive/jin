@@ -58,7 +58,7 @@ fn the_never_covered_paths_and_the_results_file_are_never_covered() {
     }
     let checks = [("*", cover_check(paths(&["*"]), None)), ("repository", cover_check(Cover::Repository, None))];
     for (name, check) in &checks {
-        for path in ["validation/tensile/r", ".tensile/x"] {
+        for path in ["validation/jin/r", ".jin/x"] {
             assert!(!in_cover(path, check, &[]), "{name} covers {path}");
         }
     }
