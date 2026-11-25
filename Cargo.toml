@@ -1,6 +1,8 @@
 # Tensile workspace: one crate per lane, one binary crate (cli, bin tn) on top (mission, Layout).
 [workspace]
-members = ["crates/*"]
+# crates/procio/ccvcslib is named for the switch only: once no crate has a path dependency on it, the [patch] below
+# still builds it, and it inherits this workspace's package fields. It goes with the [patch].
+members = ["crates/*", "crates/procio/ccvcslib"]
 resolver = "2"
 
 [workspace.package]
@@ -8,8 +10,8 @@ version = "0.2.0"
 edition = "2021"
 publish = false
 
-# The Code Chi VCS library, pinned by tag (CHARTER-ccvcslib: each tool pins a tagged version). Each crate names it with
-# `ccvcslib.workspace = true`.
+# The Code Chi VCS library, pinned by tag (CHARTER-ccvcslib: each tool pins a tagged version). The switch is intended:
+# each crate is to name it with `ccvcslib.workspace = true`; until it does, it keeps its local path dependency.
 [workspace.dependencies]
 ccvcslib = { git = "https://github.com/codedaptive/ccvcslib", tag = "v0.1.0" }
 
