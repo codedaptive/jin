@@ -1,15 +1,11 @@
 # The one place that runs another program (mission, Layout). Tensile's procio holds its own runner, copied from
-# Temperare's procio v0.3.0, and adds the run log, the hang watch and the process-tree stop (spec s22 item 5). No
-# procio source uses ccvcslib, the Code Chi VCS library in ccvcslib/; the path dependency stays so that ccvcslib,
-# outside the `crates/*` members glob, is a workspace member together with this crate.
+# Temperare's procio v0.3.0 (spec s22 item 5), and adds the run log, the hang watch and the process-tree stop. No
+# procio source uses ccvcslib, the Code Chi VCS library in ccvcslib/.
 [package]
 name = "procio"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
-
-[dependencies]
-ccvcslib = { path = "ccvcslib" }
 
 [target.'cfg(windows)'.dependencies]
 # Win32_Foundation: HANDLE and CloseHandle; Win32_Security: CreateJobObjectW's attributes;
