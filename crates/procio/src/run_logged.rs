@@ -2,8 +2,8 @@
 //! hangs and the wall-clock limit (spec s11).
 //!
 //! No sibling unit tests: it starts a real program (through `run_clean`), which a unit test may not.
-//! `run_clean`'s parts have their own; it is proved by the integration tests in `tests/run_logged.rs`, and on
-//! Windows `tests/run_logged_windows.rs`.
+//! `run_clean`'s parts have their own; it is proved by the integration tests in `tests/run_logged.rs`, which run on
+//! Windows too, and `tests/run_logged_windows.rs`.
 
 use crate::clean_run::CleanRun;
 use crate::run_clean::run_clean;

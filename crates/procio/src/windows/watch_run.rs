@@ -2,8 +2,9 @@
 //! it left running by terminating the job.
 //!
 //! No sibling unit tests: it runs and stops a real process tree, which a unit test may not. Its decisions
-//! (`HangWatch`, `StopCause::now`, `exit_outcome`, `alive_line`, `job_cpu_time`) have their own; it is proved by
-//! the integration tests in `tests/run_logged_windows.rs` on a Windows run.
+//! (`HangWatch`, `StopCause::now`, `exit_outcome`, `alive_line`, `job_cpu_time`) have their own; it is proved on
+//! Windows by the integration tests in `tests/run_logged.rs`, `tests/run_clean_*.rs` and
+//! `tests/run_logged_windows.rs`.
 
 use std::io::{self, Write};
 use std::process::Child;

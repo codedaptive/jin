@@ -1,46 +1,24 @@
 //! Zone integration tests for logged runs, outcomes, and process-tree cleanup.
 //! These start real throwaway processes, so they are not unit tests.
-#![cfg(unix)]
+mod common;
 
+use common::{shell, unix_text, TempDir};
+#[cfg(windows)]
+use common::batch;
 use procio::{run_logged, Cmd, Outcome, RunSpec};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Child, Command};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
-static NEXT_DIR: AtomicU64 = AtomicU64::new(0);
-
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new() -> Self {
-        let name = format!(
-            "tensile-procio-{}-{}-{}",
-            std::process::id(),
-            SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos(),
-            NEXT_DIR.fetch_add(1, Ordering::Relaxed)
-        );
-        let path = std::env::temp_dir().join(name);
-        fs::create_dir(&path).unwrap();
-        Self(path)
-    }
-
-    fn path(&self, name: &str) -> PathBuf {
-        self.0.join(name)
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).unwrap();
-    }
-}
-
-fn spec(cmd: Cmd, dir: &TempDir) -> RunSpec {
+fn spec(mut cmd: Cmd, dir: &TempDir) -> RunSpec {
+    cmd.cwd = Some(dir.0.clone());
     let mut spec = RunSpec::new(cmd, dir.path("output.log"));
-    spec.hang_window = Duration::from_secs(2);
+    // On Windows the CPU of starting cmd and ping counts against Hung's 1% rule, so the window is long enough for
+    // the idle tree's start-up to slide out of it, and for the ticker parent, silent while it waits for its writer's
+    // first tick, not to be Hung before it exits.
+    spec.hang_window = Duration::from_secs(if cfg!(windows) { 10 } else { 2 });
     spec.limit = Some(Duration::from_secs(60));
     spec.kill_grace = Duration::from_secs(1);
     spec.tick = Duration::from_millis(100);
@@ -48,15 +26,40 @@ fn spec(cmd: Cmd, dir: &TempDir) -> RunSpec {
     spec
 }
 
-fn shell(script: &str, path: Option<&Path>) -> Cmd {
-    let mut args = vec!["-c".to_owned(), script.to_owned()];
-    if let Some(path) = path {
-        args.push("sh".to_owned());
-        args.push(path.to_str().unwrap().to_owned());
-    }
-    Cmd { args: args.into_iter().map(Into::into).collect(), ..Cmd::new("sh") }
+#[cfg(windows)]
+fn ticker_run(dir: &TempDir, exit_code: i32) -> Cmd {
+    batch(dir, "writer", &[":again", "echo tick>>%1", "ping -n 2 127.0.0.1 >nul", "goto again"]);
+    let exit = format!("exit /b {exit_code}");
+    batch(dir, "parent", &[
+        "start /b cmd /c writer.cmd tick1.txt",
+        ":wait1",
+        "if not exist tick1.txt (ping -n 2 127.0.0.1 >nul & goto wait1)",
+        &exit,
+    ])
 }
 
+// The idle tree starts no process once running, so its CPU stays under Hung's 1% rule: each sleeper marks its
+// start, waits in one ping, and marks its end only if that ping finished.
+#[cfg(windows)]
+fn idle_tree(dir: &TempDir) -> Cmd {
+    batch(dir, "sleeper", &["echo started>%1.start", "ping -n 30 127.0.0.1 >nul", "echo done>%1.done"]);
+    batch(dir, "parent", &[
+        "start /b cmd /c sleeper.cmd one",
+        "start /b cmd /c sleeper.cmd two",
+        "ping -n 60 127.0.0.1 >nul",
+    ])
+}
+
+#[cfg(windows)]
+fn assert_ticker_stopped(dir: &TempDir, name: &str) {
+    let path = dir.path(name);
+    let length = fs::metadata(&path).unwrap().len();
+    assert!(length > 0);
+    thread::sleep(Duration::from_secs(3));
+    assert_eq!(fs::metadata(path).unwrap().len(), length);
+}
+
+#[cfg(unix)]
 fn assert_gone(pid: &str) {
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
@@ -73,8 +76,10 @@ fn assert_gone(pid: &str) {
     }
 }
 
+#[cfg(unix)]
 struct LeftoverGuard(Option<String>);
 
+#[cfg(unix)]
 impl Drop for LeftoverGuard {
     fn drop(&mut self) {
         if let Some(pid) = &self.0 {
@@ -95,35 +100,52 @@ impl Drop for ChildGuard {
 #[test]
 fn leftover_after_success_is_stopped() {
     let dir = TempDir::new();
-    let pidfile = dir.path("pid");
-    let cmd = shell("sleep 60 & echo $! > \"$1\"; exit 0", Some(&pidfile));
+    #[cfg(unix)]
+    let cmd = shell("sleep 60 & echo $! > pid; exit 0", "");
+    #[cfg(windows)]
+    let cmd = ticker_run(&dir, 0);
     let report = run_logged(&spec(cmd, &dir));
-    let mut pid = LeftoverGuard(Some(fs::read_to_string(pidfile).unwrap()));
+    #[cfg(unix)]
+    let mut pid = LeftoverGuard(Some(fs::read_to_string(dir.path("pid")).unwrap()));
     assert_eq!(report.outcome, Outcome::Exited { code: 0 });
-    assert_gone(pid.0.as_deref().unwrap().trim());
-    pid.0 = None;
+    #[cfg(unix)]
+    {
+        assert_gone(pid.0.as_deref().unwrap().trim());
+        pid.0 = None;
+    }
+    // On Windows, a stopped ticker proves the leftover is gone.
+    #[cfg(windows)]
+    assert_ticker_stopped(&dir, "tick1.txt");
 }
 
 #[test]
 fn leftover_after_failure_is_stopped_and_exit_code_is_preserved() {
     let dir = TempDir::new();
-    let pidfile = dir.path("pid");
-    let cmd = shell("sleep 60 & echo $! > \"$1\"; exit 7", Some(&pidfile));
+    #[cfg(unix)]
+    let cmd = shell("sleep 60 & echo $! > pid; exit 7", "");
+    #[cfg(windows)]
+    let cmd = ticker_run(&dir, 7);
     let report = run_logged(&spec(cmd, &dir));
-    let mut pid = LeftoverGuard(Some(fs::read_to_string(pidfile).unwrap()));
+    #[cfg(unix)]
+    let mut pid = LeftoverGuard(Some(fs::read_to_string(dir.path("pid")).unwrap()));
     assert_eq!(report.outcome, Outcome::Exited { code: 7 });
-    assert_gone(pid.0.as_deref().unwrap().trim());
-    pid.0 = None;
+    #[cfg(unix)]
+    {
+        assert_gone(pid.0.as_deref().unwrap().trim());
+        pid.0 = None;
+    }
+    // On Windows, a stopped ticker proves the leftover is gone.
+    #[cfg(windows)]
+    assert_ticker_stopped(&dir, "tick1.txt");
 }
 
+// SIGTERM traps are Unix-only; Windows terminates the job immediately.
+#[cfg(unix)]
 #[test]
 fn leftover_ignoring_term_is_killed_after_grace() {
     let dir = TempDir::new();
     let pidfile = dir.path("pid");
-    let cmd = shell(
-        "(trap \"\" TERM; while :; do sleep 1; done) & echo $! > \"$1\"; exit 0",
-        Some(&pidfile),
-    );
+    let cmd = shell("(trap \"\" TERM; while :; do sleep 1; done) & echo $! > pid; exit 0", "");
     let mut run_spec = spec(cmd, &dir);
     run_spec.kill_grace = Duration::from_secs(1);
     let report = run_logged(&run_spec);
@@ -137,35 +159,54 @@ fn leftover_ignoring_term_is_killed_after_grace() {
 #[test]
 fn leftover_cleanup_leaves_unrelated_process_alive() {
     let dir = TempDir::new();
-    let unrelated = ChildGuard(Command::new("sleep").arg("60").spawn().unwrap());
-    let pidfile = dir.path("pid");
-    let cmd = shell("sleep 60 & echo $! > \"$1\"; exit 0", Some(&pidfile));
+    #[cfg(unix)]
+    let mut unrelated = ChildGuard(Command::new("sleep").arg("60").spawn().unwrap());
+    #[cfg(windows)]
+    let mut unrelated = ChildGuard(
+        Command::new("ping").args(["-n", "60", "127.0.0.1"]).stdout(std::process::Stdio::null()).spawn().unwrap(),
+    );
+    #[cfg(unix)]
+    let cmd = shell("sleep 60 & echo $! > pid; exit 0", "");
+    #[cfg(windows)]
+    let cmd = ticker_run(&dir, 0);
     let report = run_logged(&spec(cmd, &dir));
-    let _pid = LeftoverGuard(Some(fs::read_to_string(pidfile).unwrap()));
+    #[cfg(unix)]
+    let _pid = LeftoverGuard(Some(fs::read_to_string(dir.path("pid")).unwrap()));
     assert_eq!(report.outcome, Outcome::Exited { code: 0 });
-    let state = Command::new("ps")
-        .args(["-o", "stat=", "-p", &unrelated.0.id().to_string()])
-        .output()
-        .unwrap();
-    let state = String::from_utf8(state.stdout).unwrap();
-    assert!(!state.trim().is_empty() && !state.trim_start().starts_with('Z'), "{state}");
+    // On Windows, a stopped ticker proves the leftover is gone.
+    #[cfg(windows)]
+    assert_ticker_stopped(&dir, "tick1.txt");
+    assert!(matches!(unrelated.0.try_wait(), Ok(None)));
 }
 
 #[test]
 fn silent_idle_tree_is_hung_and_every_process_is_gone() {
     let dir = TempDir::new();
-    let pids = dir.path("pids");
-    let cmd = shell(
-        "sleep 60 & echo $! >> \"$1\"; sleep 60 & echo $! >> \"$1\"; echo $$ >> \"$1\"; wait",
-        Some(&pids),
-    );
+    #[cfg(unix)]
+    let cmd = shell("sleep 60 & echo $! >> pids; sleep 60 & echo $! >> pids; echo $$ >> pids; wait", "");
+    #[cfg(windows)]
+    let cmd = idle_tree(&dir);
+    #[cfg(windows)]
+    let started = Instant::now();
     let report = run_logged(&spec(cmd, &dir));
     assert_eq!(report.outcome, Outcome::Hung);
-    let recorded = fs::read_to_string(pids).unwrap();
-    let pids: Vec<_> = recorded.lines().collect();
-    assert_eq!(pids.len(), 3);
-    for pid in pids {
-        assert_gone(pid);
+    #[cfg(unix)]
+    {
+        let recorded = fs::read_to_string(dir.path("pids")).unwrap();
+        let pids: Vec<_> = recorded.lines().collect();
+        assert_eq!(pids.len(), 3);
+        for pid in pids {
+            assert_gone(pid);
+        }
+    }
+    // On Windows, a sleeper that started but never wrote its .done file was ended before its 29 s ping finished.
+    #[cfg(windows)]
+    {
+        thread::sleep(Duration::from_secs(35).saturating_sub(started.elapsed()));
+        for name in ["one", "two"] {
+            assert!(dir.path(&format!("{name}.start")).exists(), "sleeper {name} never started");
+            assert!(!dir.path(&format!("{name}.done")).exists(), "sleeper {name} outlived the run");
+        }
     }
 }
 
@@ -175,17 +216,19 @@ fn missing_program_and_missing_path_are_not_installed() {
     let unique = dir.0.file_name().unwrap().to_str().unwrap();
     for program in [
         format!("tensile-no-such-program-{unique}"),
-        format!("/nonexistent-dir-{unique}/tool"),
+        dir.path("nonexistent-dir").join("tool").to_string_lossy().into_owned(),
     ] {
         assert_eq!(run_logged(&spec(Cmd::new(&program), &dir)).outcome, Outcome::NotInstalled);
     }
 }
 
+// Windows has no external Unix signals and terminates the job instead.
+#[cfg(unix)]
 #[test]
 fn external_signal_is_distinct_from_exit_code() {
     let dir = TempDir::new();
     let pidfile = dir.path("pid");
-    let cmd = shell("echo $$ > \"$1\"; exec sleep 60", Some(&pidfile));
+    let cmd = shell("echo $$ > pid; exec sleep 60", "");
     let run_spec = spec(cmd, &dir);
     let handle = thread::spawn(move || run_logged(&run_spec));
     let deadline = Instant::now() + Duration::from_secs(60);
@@ -201,20 +244,20 @@ fn external_signal_is_distinct_from_exit_code() {
     };
     assert!(Command::new("kill").args(["-TERM", pid.trim()]).status().unwrap().success());
     assert_eq!(handle.join().unwrap().outcome, Outcome::KilledByOther { signal: 15 });
-    assert_eq!(run_logged(&spec(shell("exit 15", None), &dir)).outcome, Outcome::Exited { code: 15 });
+    assert_eq!(run_logged(&spec(shell("exit 15", "exit 15"), &dir)).outcome, Outcome::Exited { code: 15 });
 }
 
 #[test]
 fn exit_codes_pass_through() {
     let dir = TempDir::new();
-    assert_eq!(run_logged(&spec(shell("exit 3", None), &dir)).outcome, Outcome::Exited { code: 3 });
-    assert_eq!(run_logged(&spec(Cmd::new("true"), &dir)).outcome, Outcome::Exited { code: 0 });
+    assert_eq!(run_logged(&spec(shell("exit 3", "exit 3"), &dir)).outcome, Outcome::Exited { code: 3 });
+    assert_eq!(run_logged(&spec(shell("true", "exit 0"), &dir)).outcome, Outcome::Exited { code: 0 });
 }
 
 #[test]
 fn stdout_and_stderr_are_written_to_the_log() {
     let dir = TempDir::new();
-    let cmd = shell("echo out-line; echo err-line >&2", None);
+    let cmd = shell("echo out-line; echo err-line >&2", "echo out-line& (echo err-line)1>&2");
     assert_eq!(run_logged(&spec(cmd, &dir)).outcome, Outcome::Exited { code: 0 });
     let log = fs::read_to_string(dir.path("output.log")).unwrap();
     assert!(log.lines().any(|line| line == "out-line"), "{log}");
@@ -225,7 +268,7 @@ fn stdout_and_stderr_are_written_to_the_log() {
 fn running_process_emits_alive_line_on_stderr() {
     if std::env::var_os("TENSILE_ALIVE_CHILD").is_some() {
         let dir = TempDir::new();
-        let mut run_spec = spec(shell("sleep 1", None), &dir);
+        let mut run_spec = spec(shell("sleep 1", "ping -n 2 127.0.0.1 >nul"), &dir);
         run_spec.alive_every = Some(Duration::from_millis(200));
         assert_eq!(run_logged(&run_spec).outcome, Outcome::Exited { code: 0 });
         return;
@@ -253,6 +296,7 @@ fn logged_output_passes_through_to_stderr_when_enabled() {
     if let Some(enabled) = std::env::var_os("TENSILE_PASSTHROUGH_CHILD") {
         let dir = TempDir::new();
         let gate = PathBuf::from(std::env::var_os("TENSILE_PASSTHROUGH_GATE").unwrap());
+        #[cfg(unix)]
         let mut cmd = shell(
             concat!(
                 "printf 'procio-live-a91-stdout-before\\n'; ",
@@ -261,9 +305,21 @@ fn logged_output_passes_through_to_stderr_when_enabled() {
                 "printf 'procio-live-c73-stdout-after\\n'; ",
                 "printf 'procio-live-d64-stderr-final\\n' >&2; exit 0"
             ),
-            Some(&gate),
+            "",
         );
-        cmd.cwd = Some(dir.0.clone());
+        #[cfg(unix)]
+        cmd.args.push("sh".into());
+        #[cfg(windows)]
+        let mut cmd = batch(&dir, "passthrough", &[
+            "echo procio-live-a91-stdout-before",
+            "(echo procio-live-b82-stderr-before)1>&2",
+            ":wait",
+            "if not exist %1 (ping -n 1 -w 50 127.0.0.1 >nul & goto wait)",
+            "echo procio-live-c73-stdout-after",
+            "(echo procio-live-d64-stderr-final)1>&2",
+            "exit /b 0",
+        ]);
+        cmd.args.push(gate.into_os_string());
         let mut run_spec = spec(cmd, &dir);
         run_spec.hang_window = Duration::from_secs(45);
         run_spec.pass_through = enabled == "on";
@@ -302,7 +358,7 @@ fn logged_output_passes_through_to_stderr_when_enabled() {
             let mut output = Vec::new();
             let mut line = Vec::new();
             while reader.read_until(b'\n', &mut line).unwrap() != 0 {
-                if line == b"procio-live-a91-stdout-before\n" {
+                if unix_text(&String::from_utf8_lossy(&line)) == "procio-live-a91-stdout-before\n" {
                     let _ = sender.send(());
                 }
                 output.extend_from_slice(&line);
@@ -322,14 +378,13 @@ fn logged_output_passes_through_to_stderr_when_enabled() {
         assert!(status.success(), "{enabled}: child failed: {}", String::from_utf8_lossy(&stderr));
         let log = fs::read(log_path).unwrap();
         assert_eq!(
-            log.as_slice(),
+            unix_text(&String::from_utf8_lossy(&log)),
             concat!(
                 "procio-live-a91-stdout-before\n",
                 "procio-live-b82-stderr-before\n",
                 "procio-live-c73-stdout-after\n",
                 "procio-live-d64-stderr-final\n"
-            )
-            .as_bytes(),
+            ),
             "{enabled}: incomplete or changed log"
         );
         if enabled == "on" {
@@ -343,7 +398,11 @@ fn logged_output_passes_through_to_stderr_when_enabled() {
 #[test]
 fn silent_busy_process_is_over_limit_not_hung_and_reports_cpu() {
     let dir = TempDir::new();
-    let mut run_spec = spec(shell("while :; do :; done", None), &dir);
+    #[cfg(unix)]
+    let cmd = shell("while :; do :; done", "");
+    #[cfg(windows)]
+    let cmd = batch(&dir, "busy", &[":loop", "goto loop"]);
+    let mut run_spec = spec(cmd, &dir);
     run_spec.limit = Some(Duration::from_secs(4));
     let report = run_logged(&run_spec);
     assert_eq!(report.outcome, Outcome::OverLimit);
@@ -351,13 +410,15 @@ fn silent_busy_process_is_over_limit_not_hung_and_reports_cpu() {
     assert!(report.wall >= Duration::from_secs(4));
 }
 
+// TERM then KILL after grace is Unix-only; Windows terminates the job immediately.
+#[cfg(unix)]
 #[test]
 fn term_ignoring_process_is_killed_after_grace() {
     let dir = TempDir::new();
     let pidfile = dir.path("pid");
     let cmd = shell(
-        "trap '' TERM; echo $$ > \"$1\"; while :; do sleep 1 & echo $! >> \"$1\"; wait $!; done",
-        Some(&pidfile),
+        "trap '' TERM; echo $$ > pid; while :; do sleep 1 & echo $! >> pid; wait $!; done",
+        "",
     );
     let mut run_spec = spec(cmd, &dir);
     run_spec.limit = Some(Duration::from_secs(1));
@@ -374,6 +435,9 @@ fn term_ignoring_process_is_killed_after_grace() {
 #[test]
 fn noisy_idle_process_exits_instead_of_being_hung() {
     let dir = TempDir::new();
-    let cmd = shell("for i in 1 2 3 4 5 6; do echo tick; sleep 0.5; done", None);
+    let cmd = shell(
+        "for i in 1 2 3 4 5 6; do echo tick; sleep 0.5; done",
+        "for /l %i in (1,1,6) do @(echo tick & ping -n 2 127.0.0.1 >nul)",
+    );
     assert_eq!(run_logged(&spec(cmd, &dir)).outcome, Outcome::Exited { code: 0 });
 }

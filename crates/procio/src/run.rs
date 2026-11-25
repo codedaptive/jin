@@ -1,7 +1,7 @@
 //! `run`: start a program, feed its stdin, capture both outputs, wait for its exit.
 //!
 //! No sibling unit tests: any test of `run` starts a process, which a unit test may not, so the runner is
-//! proved by the integration tests in `tests/run.rs` and, on Windows, `tests/run_windows.rs`. Its parts
+//! proved by the integration tests in `tests/run.rs`, which runs on Windows too, and `tests/run_windows.rs`. Its parts
 //! (`command_for`, `kill_group_cmd`, `poll_exit_after_pipes`, `spawn_error`, `spawn_reader`, `spawn_writer`,
 //! `wait_deadline`) each have their own unit tests.
 

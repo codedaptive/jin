@@ -1,7 +1,8 @@
 //! `Job::start`: put a suspended program in a new kill-on-close job object, then let it run.
 //!
 //! No sibling unit tests: it makes a real job object and resumes a real process, which a unit test may not. It is
-//! proved by the Windows integration tests in `tests/run_logged_windows.rs`.
+//! proved on Windows by the integration tests in `tests/run_logged.rs`, `tests/run_clean_*.rs` and
+//! `tests/run_logged_windows.rs`.
 
 use std::ffi::c_void;
 use std::io;

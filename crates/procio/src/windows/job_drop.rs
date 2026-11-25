@@ -1,8 +1,8 @@
 //! `Drop for Job`: close the job's handle, which ends what is still in the job.
 //!
 //! No sibling unit tests: it closes a real job object, which a unit test may not make. Every Windows run's end drops
-//! the job, so the Windows integration tests in `tests/run_logged_windows.rs` exercise the close; none asserts that
-//! leftovers die with it.
+//! the job, so on Windows the leftover tests in `tests/run_logged.rs` exercise the close: each ends with a ticker file
+//! that has stopped growing. The watch also terminates the job before the drop, so none isolates the close itself.
 
 use windows_sys::Win32::Foundation::CloseHandle;
 

@@ -2,8 +2,7 @@
 //!
 //! No sibling unit tests: it starts the program, which a unit test may not. Its parts (`command_for`,
 //! `spawn_error_outcome`) have their own; it is proved by the integration tests in `tests/run_logged.rs`,
-//! `tests/run_clean_env.rs`, `tests/run_clean_home.rs` and `tests/run_clean_stderr_log.rs`, and on Windows
-//! `tests/run_logged_windows.rs`.
+//! `tests/run_clean_env.rs`, `tests/run_clean_home.rs` and `tests/run_clean_stderr_log.rs`, which run on Windows too.
 
 use std::ffi::OsString;
 use std::fs::File;

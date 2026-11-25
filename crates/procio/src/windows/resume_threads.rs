@@ -1,7 +1,8 @@
 //! `resume_threads`: resume every thread of a process started suspended.
 //!
 //! No sibling unit tests: it reads the real thread table and resumes a real process, which a unit test may not. It
-//! is proved by the Windows integration tests in `tests/run_logged_windows.rs`.
+//! is proved on Windows by every integration test that starts a logged run, in `tests/run_logged.rs`,
+//! `tests/run_clean_*.rs` and `tests/run_logged_windows.rs`.
 
 use std::io;
 
