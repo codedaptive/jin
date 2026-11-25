@@ -3,8 +3,8 @@
 //! JSON, the exit codes and next steps, and the tokens-saved line. The verbs reach the lower crates only through the
 //! `seam::Proving` trait; `proof` maps what the checks, receipts and runners crates answer onto the report; `record`
 //! turns one run into its receipt, report and savings count; `install` places the `ccjin` binary and the
-//! harness skill under HOME, and removes what it placed; `check_folder` is a check's mapped shared folder as text, read
-//! at a commit by `ccjin proven`; `slash_text` is a path as the '/'-separated text the verbs print and read from git.
+//! harness skill under HOME, and removes what it placed; `slash_text` is a path as the '/'-separated text the verbs
+//! print.
 pub mod args;
 pub mod build_id;
 pub mod exit;
@@ -18,17 +18,13 @@ pub mod savings;
 pub mod seam;
 pub mod verbs;
 
-mod check_folder;
 mod run_main;
 mod run_process;
 mod slash_text;
-pub(crate) use check_folder::check_folder;
 pub use run_main::run_main;
 pub use run_process::run_process;
 pub(crate) use slash_text::slash_text;
 
-#[cfg(test)]
-mod check_folder_tests;
 #[cfg(test)]
 mod integration;
 #[cfg(test)]

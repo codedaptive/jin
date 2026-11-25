@@ -5,7 +5,6 @@ use super::proof_by_narrowing::proof_by_narrowing;
 use super::seam_error_from_git::seam_error_from_git;
 use super::SeamError;
 use crate::args::ProvenArgs;
-use crate::{check_folder, slash_text};
 use crate::proof::{pinning_for, problem_from_refused, proof_report};
 use crate::report::{CheckReport, Problem};
 use ccvcslib::{GitVcs, Revision, Vcs};
@@ -86,7 +85,7 @@ fn narrowed_proof(top: &Path, args: &ProvenArgs) -> Result<(NarrowedProof, Vec<N
 
 /// The tests `dispute` is about (`receipts::disputed_tests`), read from `commit` alone: each receipt's list of names
 /// in its test list there (`receipts::test_list_name`), and its skipped names from its own `<id>.json` there, each
-/// from the check's folder or else its legacy folder (`check_at_commit`). That file is read only for its skipped
+/// from the first of the check's folders that holds it (`check_at_commit`). That file is read only for its skipped
 /// names; its id is not checked again here, since the proof already read and checked that receipt. A git error, a
 /// missing file or one that does not read gives that receipt nothing.
 fn disputed_at_commit(top: &Path, commit: &str, dispute: &Dispute) -> Vec<String> {
@@ -104,18 +103,11 @@ fn disputed_at_commit(top: &Path, commit: &str, dispute: &Dispute) -> Vec<String
     )
 }
 
-/// The file `name` of check `check_id` at `revision`: from the check's folder (`check_folder`), else from its
-/// legacy folder, the one named by the raw id beside it, which receipts still reads (`receipts::legacy_check_folder`;
-/// none for an id that is not a plain name, or names the same folder). The first found wins; a git error counts as
-/// not found.
+/// The file `name` of check `check_id` at `revision`, from the first of the check's folders in receipts' read order
+/// (`receipts::check_folder_candidates`) that holds it; a git error counts as not found.
 fn check_at_commit(top: &Path, revision: &Revision, check_id: &str, name: &str) -> Option<Vec<u8>> {
-    let mapped = check_folder(check_id);
-    let read = |folder: &str| {
+    receipts::check_folder_candidates(check_id).into_iter().find_map(|folder| {
         GitVcs::default().file_bytes_at_revision(top, revision, &format!("{folder}/{name}")).ok().flatten()
-    };
-    read(&mapped).or_else(|| {
-        let legacy = receipts::legacy_check_folder(Path::new(&mapped), check_id).map(|p| slash_text(&p))?;
-        read(&legacy)
     })
 }
 
