@@ -22,8 +22,9 @@ pub trait Proving {
     fn proven(&self, folder: &Path, args: &ProvenArgs) -> Result<Vec<CheckReport>, SeamError>;
 
     /// Runs the selected checks, or the ad-hoc command in `args.adhoc`, where no receipt answers, writing a
-    /// receipt per run. `Wired` runs each through the runners crate and keeps its receipt through the receipts
-    /// crate's store and directory, one run at a time in the folder (REQ-RUNNERS, REQ-RECEIPTS).
+    /// receipt per run. On unix `Wired` runs each through the runners crate and keeps its receipt through the receipts
+    /// crate's store and directory, one run at a time in the folder; elsewhere it answers `SeamError::Broke`
+    /// (REQ-RUNNERS, REQ-RECEIPTS).
     fn run(&self, folder: &Path, args: &RunArgs) -> Result<RunOutcome, SeamError>;
 
     /// One receipt for `args.target`: by its id, from validation/tensile/ or the store, or, for a declared check of
@@ -35,8 +36,8 @@ pub trait Proving {
 
     /// Runs one check again at a commit, in a clean checkout, and compares it with the receipt `args.receipt` names
     /// or with `args.claim`, writing a receipt that says what it repeated, unless the receipt cannot be reproduced from
-    /// its commit (spec s14). `Wired` overrides it through the
-    /// runners crate's reproduce and the receipts crate's store; by default a seam does not reproduce and answers
+    /// its commit (spec s14). On unix `Wired` overrides it through the runners crate's reproduce and the receipts
+    /// crate's store, elsewhere it answers `SeamError::Broke`; by default a seam does not reproduce and answers
     /// `SeamError::Broke`.
     fn reproduce(&self, _folder: &Path, _args: &ReproduceArgs) -> Result<ReproduceReport, SeamError> {
         Err(SeamError::Broke("this seam does not reproduce".to_string()))

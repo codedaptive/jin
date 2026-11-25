@@ -6,6 +6,7 @@ use super::reproduce_verb_support_tests::{invoke, receipt_paths, CHECK};
 use super::scratch_repo::Scratch;
 
 #[test]
+#[cfg(unix)]
 fn reproduce_verb_receipt_records_the_checkout_tool_versions() {
     use std::os::unix::fs::PermissionsExt;
 

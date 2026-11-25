@@ -4,6 +4,7 @@ use super::run_verb_support_tests::{cargo_repo, invoke, shared_receipt, snapshot
 use super::scratch_repo::Scratch;
 
 #[test]
+#[cfg(unix)]
 fn run_verb_receipt_records_the_tools_the_run_asked() {
     use std::os::unix::fs::PermissionsExt;
 

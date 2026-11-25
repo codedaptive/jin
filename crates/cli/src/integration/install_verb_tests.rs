@@ -1,6 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use super::scratch_repo::Scratch;
@@ -51,7 +50,12 @@ impl Fixture {
 fn executable(path: &Path, contents: &[u8]) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, contents).unwrap();
-    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    // Windows has no exec bit to set.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -146,15 +150,15 @@ fn install_verb_keeps_foreign_tn_on_path() {
     let mut f = Fixture::new();
     let foreign = f.root.0.join("foreign/tn");
     executable(&foreign, b"#!/bin/sh\nexit 0\n");
-    let mode = fs::metadata(&foreign).unwrap().permissions().mode();
+    let perms = fs::metadata(&foreign).unwrap().permissions();
     f.host.path_var = Some(std::env::join_paths([foreign.parent().unwrap(), &f.host.home.join(".local/bin")]).unwrap());
     success(&f.install(false));
     assert!(fs::symlink_metadata(f.host.home.join(".local/bin/tn")).is_err());
     assert_eq!(fs::read(&foreign).unwrap(), b"#!/bin/sh\nexit 0\n");
-    assert_eq!(fs::metadata(&foreign).unwrap().permissions().mode(), mode);
+    assert_eq!(fs::metadata(&foreign).unwrap().permissions(), perms);
     success(&f.uninstall(false));
     assert_eq!(fs::read(&foreign).unwrap(), b"#!/bin/sh\nexit 0\n");
-    assert_eq!(fs::metadata(&foreign).unwrap().permissions().mode(), mode);
+    assert_eq!(fs::metadata(&foreign).unwrap().permissions(), perms);
 }
 
 #[test]

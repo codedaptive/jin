@@ -1,6 +1,7 @@
 //! Zone integration tests of tn across its modules: run_main with a fake seam and a HOME each test makes,
 //! and `tn init`, `tn run`, `tn checks`, `tn status`, `tn proven`, `tn show` and
-//! `tn reproduce` (with and without `--at`) through `Wired` in a git repository each test makes.
+//! `tn reproduce` (with and without `--at`) through `Wired` in a git repository each test makes. Off unix `Wired`
+//! answers `run` and `reproduce` with `SeamError::Broke`, so the tests that run a check or a reproduce fail there.
 
 mod checks_verb_tests;
 mod covers_glob_tests;

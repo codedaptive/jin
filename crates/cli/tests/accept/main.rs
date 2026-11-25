@@ -5,5 +5,9 @@
 //! `cargo test -p cli --test accept -- --ignored --test-threads=1` and prints the report, and the check file's accept
 //! check runs them with `cargo test --manifest-path Cargo.toml --test accept -- --ignored --test-threads=1`. The pure
 //! helpers' own tests are not ignored; the helper tests that start a program are.
+//! Unix alone: the cases run the built `tn`'s run and reproduce, which answer on unix alone in this build, on sh
+//! scripts with exec bits.
+#[cfg(unix)]
 mod cases;
+#[cfg(unix)]
 mod support;
