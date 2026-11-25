@@ -47,6 +47,6 @@ fn parse_tree_listing_fails_on_bad_records() {
         not_utf8,
     ] {
         let result = parse_tree_listing(&out);
-        assert!(matches!(&result, Err(VcsError::Failed(why)) if why.starts_with("ls-tree record")), "{out:?}: {result:?}");
+        assert!(matches!(&result, Err(VcsError::Failed(why)) if why.message.starts_with("ls-tree record")), "{out:?}: {result:?}");
     }
 }

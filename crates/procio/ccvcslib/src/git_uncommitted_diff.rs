@@ -10,7 +10,7 @@ use super::git_run_with_input::git_run_with_input;
 use super::reply_bytes::reply_bytes;
 use super::reply_error::reply_error;
 use super::reply_text::reply_text;
-use super::{GitEnvPolicy, VcsError};
+use super::{GitEnvPolicy, VcsError, VcsFailure};
 use std::path::Path;
 
 /// The tracked diff's flags, the base it diffs against left off: its quoting, file modes, colour, external drivers,
@@ -45,9 +45,10 @@ const DIFF: [&str; 18] = [
 /// The base is the checked-out revision (`rev-parse -q --verify HEAD^{commit}`); when that exits 1 (`-q` prints
 /// nothing: HEAD is unborn) it is the empty tree, asked of git (`hash-object -t tree --stdin` given no input, so it
 /// is right for SHA-1 and SHA-256 repositories alike and needs no `/dev/null`). Any other rev-parse failure is
-/// Failed with git's words, "not a git repository" included: a folder that is no repository must not pass for one
-/// with no commit and be diffed against the empty tree. At most three git calls, each bounded. Answers what
-/// Tensile's runners ask git for a repository's tracked changes against its base revision.
+/// Failed with git's words and its exit status carried, "not a git repository" included: a folder that is no
+/// repository must not pass for one with no commit and be diffed against the empty tree. At most three git calls,
+/// each bounded. Answers what Tensile's runners ask git for a repository's tracked changes against its base
+/// revision.
 pub(crate) fn git_uncommitted_diff(policy: GitEnvPolicy, dir: &Path) -> Result<Vec<u8>, VcsError> {
     let base = match git_run(dir, &["rev-parse", "-q", "--verify", "HEAD^{commit}"], policy) {
         GitReply::Ok(stdout) => String::from_utf8_lossy(&stdout).trim().to_string(),
@@ -55,7 +56,9 @@ pub(crate) fn git_uncommitted_diff(policy: GitEnvPolicy, dir: &Path) -> Result<V
             let tree = ["hash-object", "-t", "tree", "--stdin"];
             reply_text(git_run_with_input(dir, &tree, policy, Some(&[]), GitLimit::Bounded))?.trim().to_string()
         }
-        GitReply::Exit { stderr, .. } => return Err(VcsError::Failed(stderr.trim().to_string())),
+        GitReply::Exit { status, stderr } => {
+            return Err(VcsError::Failed(VcsFailure { message: stderr.trim().to_string(), exit_status: status }))
+        }
         unavailable @ GitReply::Unavailable => return Err(reply_error(unavailable)),
     };
     reply_bytes(git_run(dir, &[&DIFF[..], &[base.as_str()]].concat(), policy))

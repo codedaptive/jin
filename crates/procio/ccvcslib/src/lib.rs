@@ -9,7 +9,8 @@
 //! `git_run` and `git_run_unlimited` over it), its environment (`git_env_sets`), its time limit (`GitLimit`,
 //! `git_limit_bounds`) and its no-progress wait (`wait_bounded`, `read_child_activity`) are crate-private, so no
 //! caller runs a git command of its own choosing or picks its limit. Public are the environment policy (`GitEnvPolicy`,
-//! `git_env_removes`) and the types the questions answer with.
+//! `git_env_removes`, and `git_env_removed`, which applies it to a list of names) and the types the questions answer
+//! with.
 //! Past the charter's 150 lines because it is the bridge of a flat crate: one declaration per file and nothing else.
 
 mod added_lines;
@@ -32,6 +33,7 @@ mod git_changes;
 mod git_common_ancestor;
 mod git_dirty_paths;
 mod git_env_policy;
+mod git_env_removed;
 mod git_env_removes;
 mod git_env_sets;
 mod git_file_at_revision;
@@ -123,6 +125,12 @@ mod vcs;
 mod vcs_error;
 mod vcs_error_display;
 mod vcs_error_error;
+mod vcs_failure;
+mod vcs_failure_display;
+mod vcs_failure_from_str;
+mod vcs_failure_from_string;
+mod revision_entry_kind;
+mod revision_entry_kind_of;
 mod wait_bounded;
 mod work_tree_state;
 mod working_copy_files;
@@ -132,6 +140,7 @@ pub use changed_path::ChangedPath;
 pub use changes::Changes;
 pub use changes_since::ChangesSince;
 pub use git_env_policy::GitEnvPolicy;
+pub use git_env_removed::git_env_removed;
 pub use git_env_removes::git_env_removes;
 pub use git_vcs::GitVcs;
 pub use line_range::LineRange;
@@ -140,11 +149,13 @@ pub use own_repository::OwnRepository;
 pub use path_content::PathContent;
 pub use revision::Revision;
 pub use revision_entry::RevisionEntry;
+pub use revision_entry_kind::RevisionEntryKind;
 pub use sibling_working_copy::SiblingWorkingCopy;
 pub use tracked_entry::TrackedEntry;
 pub use uncommitted_path::UncommittedPath;
 pub use vcs::Vcs;
 pub use vcs_error::VcsError;
+pub use vcs_failure::VcsFailure;
 pub use work_tree_state::WorkTreeState;
 pub use working_copy_files::WorkingCopyFiles;
 use child_activity::ChildActivity;
@@ -236,6 +247,16 @@ mod reply_text_tests;
 mod reply_utf8_line_tests;
 #[cfg(test)]
 mod vcs_error_display_tests;
+#[cfg(test)]
+mod vcs_failure_display_tests;
+#[cfg(test)]
+mod vcs_failure_from_str_tests;
+#[cfg(test)]
+mod vcs_failure_from_string_tests;
+#[cfg(test)]
+mod revision_entry_kind_of_tests;
+#[cfg(test)]
+mod git_env_removed_tests;
 #[cfg(test)]
 mod is_option_like_tests;
 #[cfg(test)]

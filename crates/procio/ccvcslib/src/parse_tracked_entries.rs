@@ -20,7 +20,7 @@ pub(crate) fn parse_tracked_entries(stdout: &[u8]) -> Result<Vec<TrackedEntry>, 
             [b'H' | b'M', b' ', path @ ..] if !path.is_empty() => (WorkTreeState::CheckedOut, path),
             [b'S', b' ', path @ ..] if !path.is_empty() => (WorkTreeState::LeftOut, path),
             [b'R', b' ', path @ ..] if !path.is_empty() => (WorkTreeState::Missing, path),
-            _ => return Err(VcsError::Failed("ls-files gave an entry that cannot be read".to_string())),
+            _ => return Err(VcsError::Failed("ls-files gave an entry that cannot be read".into())),
         };
         match place.get(path) {
             Some(&at) => entries[at].state = stronger(entries[at].state, state),

@@ -16,8 +16,6 @@ use super::GitEnvPolicy;
 /// - the four pathspec-reading variables (`GIT_LITERAL_PATHSPECS`, `GIT_GLOB_PATHSPECS`, `GIT_NOGLOB_PATHSPECS`,
 ///   `GIT_ICASE_PATHSPECS`): the `:/` pathspec `tracked_entries` passes and the literal names `track_paths` passes
 ///   must read as the crate means them, not as magic, globs or case-folded names.
-///
-/// It holds all twelve variables Temperare's procio `git_cmd` clears.
 const LIFECYCLE_REMOVED: [&str; 17] = [
     "GIT_DIR",
     "GIT_WORK_TREE",

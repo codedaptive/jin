@@ -13,7 +13,7 @@ pub(crate) fn parse_nested_pins(stdout: &[u8]) -> Result<Vec<NestedPin>, VcsErro
     // Each path's (stage, object) kept so far; stages are one digit, so text order is number order.
     let mut staged: BTreeMap<String, (String, String)> = BTreeMap::new();
     for record in stdout.split(|byte| *byte == 0).filter(|record| !record.is_empty()) {
-        let failed = |why: &str| VcsError::Failed(format!("the index record {} {why}", String::from_utf8_lossy(record)));
+        let failed = |why: &str| VcsError::Failed(format!("the index record {} {why}", String::from_utf8_lossy(record)).into());
         let at = record.iter().position(|byte| *byte == b'\t').ok_or_else(|| failed("has no tab"))?;
         let (meta, path) = (&record[..at], &record[at + 1..]);
         let fields: Vec<&str> = std::str::from_utf8(meta).map(|meta| meta.split(' ').collect()).unwrap_or_default();

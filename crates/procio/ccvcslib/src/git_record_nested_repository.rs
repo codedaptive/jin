@@ -19,10 +19,10 @@ pub(crate) fn git_record_nested_repository(
     revision: &Revision,
 ) -> Result<(), VcsError> {
     if !is_revision_id(&revision.0) {
-        return Err(VcsError::Failed("not a revision id".to_string()));
+        return Err(VcsError::Failed("not a revision id".into()));
     }
     if path.is_empty() {
-        return Err(VcsError::Failed("empty nested repository path".to_string()));
+        return Err(VcsError::Failed("empty nested repository path".into()));
     }
     let cacheinfo = format!("160000,{},{path}", revision.0);
     let args = ["-c", "core.autocrlf=false", "update-index", "--add", "--cacheinfo", &cacheinfo];

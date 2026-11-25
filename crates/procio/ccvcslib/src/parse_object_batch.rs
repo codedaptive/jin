@@ -36,5 +36,5 @@ fn object(bytes: &[u8]) -> Result<(&[u8], &[u8]), VcsError> {
 
 /// Failed naming what in cat-file's answer could not be read.
 fn bad(what: &str) -> VcsError {
-    VcsError::Failed(format!("cat-file: {what}"))
+    VcsError::Failed(format!("cat-file: {what}").into())
 }

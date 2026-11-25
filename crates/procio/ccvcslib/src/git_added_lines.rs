@@ -20,7 +20,7 @@ pub(crate) fn git_added_lines(
     paths: &[String],
 ) -> Result<Vec<AddedLines>, VcsError> {
     if !is_revision_id(&base.0) {
-        return Err(VcsError::Failed("not a revision id".to_string()));
+        return Err(VcsError::Failed("not a revision id".into()));
     }
     let mut args = vec![
         "diff",

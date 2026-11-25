@@ -8,7 +8,7 @@ impl fmt::Display for VcsError {
         match self {
             VcsError::NotAWorkingCopy => f.write_str("not a working copy"),
             VcsError::Unavailable => f.write_str("version control unavailable"),
-            VcsError::Failed(message) => f.write_str(message),
+            VcsError::Failed(failure) => failure.fmt(f),
         }
     }
 }

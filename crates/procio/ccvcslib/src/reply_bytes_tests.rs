@@ -2,7 +2,7 @@
 
 use crate::git_reply::GitReply;
 use crate::reply_bytes::reply_bytes;
-use crate::VcsError;
+use crate::{VcsError, VcsFailure};
 
 #[test]
 fn a_success_is_its_bytes_untouched() {
@@ -18,6 +18,6 @@ fn failures_use_error_mapping() {
     );
     assert_eq!(
         reply_bytes(GitReply::Exit { status: Some(2), stderr: " bad \n".into() }),
-        Err(VcsError::Failed("bad".into()))
+        Err(VcsError::Failed(VcsFailure { message: "bad".into(), exit_status: Some(2) }))
     );
 }

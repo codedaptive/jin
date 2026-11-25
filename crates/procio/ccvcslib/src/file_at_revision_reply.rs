@@ -10,7 +10,7 @@ const MAX_FILE_BYTES: usize = 64 * 1024 * 1024;
 /// the fork's utf8 decoding does, and Failed past `MAX_FILE_BYTES`.
 pub(crate) fn file_at_revision_reply(bytes: Vec<u8>) -> Result<String, VcsError> {
     if bytes.len() > MAX_FILE_BYTES {
-        return Err(VcsError::Failed("file larger than 64 MiB".to_string()));
+        return Err(VcsError::Failed("file larger than 64 MiB".into()));
     }
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }

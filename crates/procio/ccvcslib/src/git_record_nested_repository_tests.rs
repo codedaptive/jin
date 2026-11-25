@@ -21,7 +21,7 @@ fn record_nested_repository_refuses_before_git_runs() {
             &Revision(revision.into()),
         );
         match (reply, message) {
-            (Err(VcsError::Failed(got)), Some(want)) => assert_eq!(got, want, "{revision:?} {path:?}"),
+            (Err(VcsError::Failed(got)), Some(want)) => assert_eq!(got, want.into(), "{revision:?} {path:?}"),
             (Err(VcsError::Failed(_)), None) => {}
             (other, _) => panic!("{revision:?} {path:?}: {other:?}"),
         }

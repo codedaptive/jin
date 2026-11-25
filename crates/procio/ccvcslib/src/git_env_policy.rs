@@ -13,8 +13,8 @@ pub enum GitEnvPolicy {
     /// hooks and aliases, it shifts relative paths) and the four pathspec-reading
     /// variables (`GIT_LITERAL_PATHSPECS`, `GIT_GLOB_PATHSPECS`, `GIT_NOGLOB_PATHSPECS`, `GIT_ICASE_PATHSPECS`), so
     /// `:/` and literal names read as the crate means them. The user's own config files (`GIT_CONFIG_GLOBAL`,
-    /// `GIT_CONFIG_SYSTEM`, `GIT_CONFIG_NOSYSTEM`) stay. The fork's `gitEnv`, plus every variable Temperare's
-    /// procio `git_cmd` clears.
+    /// `GIT_CONFIG_SYSTEM`, `GIT_CONFIG_NOSYSTEM`) stay. The fork's `gitEnv`, plus `GIT_PREFIX` and the four
+    /// pathspec variables.
     Lifecycle,
     /// The worktree hook's call: removes every `GIT_*` variable except `GIT_EXEC_PATH`, which some installs need
     /// to run `rev-parse` at all; that takes in every Lifecycle name too. A fixed list would miss the next variable

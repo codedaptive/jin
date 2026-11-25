@@ -7,7 +7,7 @@ use super::VcsError;
 pub(crate) fn hash_ids_reply(text: &str, expected: usize) -> Result<Vec<String>, VcsError> {
     let ids: Vec<String> = text.trim().split('\n').map(|line| line.trim().to_string()).collect();
     if ids.len() != expected {
-        return Err(VcsError::Failed(format!("hash-object printed {} ids for {expected} paths", ids.len())));
+        return Err(VcsError::Failed(format!("hash-object printed {} ids for {expected} paths", ids.len()).into()));
     }
     Ok(ids)
 }

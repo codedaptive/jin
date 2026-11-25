@@ -7,10 +7,10 @@ fn changed_between(from: &str, to: &str) -> Result<Vec<crate::ChangedPath>, VcsE
 
 #[test]
 fn a_bad_from_is_refused_before_git_runs() {
-    assert_eq!(changed_between("--all", "abcd"), Err(VcsError::Failed("not a revision id".to_string())));
+    assert_eq!(changed_between("--all", "abcd"), Err(VcsError::Failed("not a revision id".into())));
 }
 
 #[test]
 fn a_bad_to_is_refused_before_git_runs() {
-    assert_eq!(changed_between("abcd", "HEAD"), Err(VcsError::Failed("not a revision id".to_string())));
+    assert_eq!(changed_between("abcd", "HEAD"), Err(VcsError::Failed("not a revision id".into())));
 }

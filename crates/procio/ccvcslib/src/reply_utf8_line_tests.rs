@@ -1,12 +1,12 @@
 use crate::git_reply::GitReply;
 use crate::reply_utf8_line::reply_utf8_line;
-use crate::VcsError;
+use crate::{VcsError, VcsFailure};
 
 #[test]
 fn an_answer_that_is_not_utf8_is_a_failure() {
     assert_eq!(
         reply_utf8_line(GitReply::Ok(b"/r/x\xff\n".to_vec())),
-        Err(VcsError::Failed("answer is not UTF-8".to_string()))
+        Err(VcsError::Failed("answer is not UTF-8".into()))
     );
 }
 
@@ -17,7 +17,7 @@ fn only_one_trailing_line_feed_is_stripped() {
         ("spaces kept", b"  /r/wt \n", Ok("  /r/wt ".to_string())),
         ("only one LF", b"/r/wt\n\n", Ok("/r/wt\n".to_string())),
         ("no LF", b"/r/wt", Ok("/r/wt".to_string())),
-        ("LF alone", b"\n", Err(VcsError::Failed("empty answer".to_string()))),
+        ("LF alone", b"\n", Err(VcsError::Failed("empty answer".into()))),
         ("a space is an answer", b" \n", Ok(" ".to_string())),
     ];
     for (name, stdout, expected) in rows {
@@ -40,7 +40,7 @@ fn outside_a_repository_is_not_a_working_copy() {
 fn another_exit_is_failed_with_stderr_trimmed() {
     assert_eq!(
         reply_utf8_line(GitReply::Exit { status: Some(1), stderr: "boom\n".to_string() }),
-        Err(VcsError::Failed("boom".to_string()))
+        Err(VcsError::Failed(VcsFailure { message: "boom".into(), exit_status: Some(1) }))
     );
 }
 

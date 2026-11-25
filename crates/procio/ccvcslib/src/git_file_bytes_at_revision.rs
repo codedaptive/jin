@@ -18,7 +18,7 @@ pub(crate) fn git_file_bytes_at_revision(
     path: &str,
 ) -> Result<Option<Vec<u8>>, VcsError> {
     if !is_revision_id(&revision.0) {
-        return Err(VcsError::Failed("not a revision id".to_string()));
+        return Err(VcsError::Failed("not a revision id".into()));
     }
     if is_option_like(path) {
         return Ok(None);

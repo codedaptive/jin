@@ -12,7 +12,7 @@ fn entry(path: &str, state: WorkTreeState) -> TrackedEntry {
 
 #[test]
 fn parse_tracked_entries_reads_ls_files_tagged_output() {
-    let unreadable = Err(VcsError::Failed("ls-files gave an entry that cannot be read".to_string()));
+    let unreadable = Err(VcsError::Failed("ls-files gave an entry that cannot be read".into()));
     let rows: Vec<Row> = vec![
         ("empty input", b"", Ok(vec![])),
         ("cached entries keep order", b"H b\0H a/c\0", Ok(vec![entry("b", CheckedOut), entry("a/c", CheckedOut)])),

@@ -17,7 +17,7 @@ pub(crate) fn git_stored_contents(policy: GitEnvPolicy, dir: &Path, ids: &[Strin
         return Ok(Vec::new());
     }
     if !ids.iter().all(|id| is_revision_id(id)) {
-        return Err(VcsError::Failed("not a revision id".to_string()));
+        return Err(VcsError::Failed("not a revision id".into()));
     }
     let input: Vec<u8> = ids.iter().flat_map(|id| [id.as_bytes(), b"\n"]).flatten().copied().collect();
     let reply = git_run_with_input(dir, &["cat-file", "--batch"], policy, Some(&input), GitLimit::Bounded);

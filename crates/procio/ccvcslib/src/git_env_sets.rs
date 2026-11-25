@@ -2,8 +2,7 @@
 
 use super::GitEnvPolicy;
 
-/// The `(name, value)` pairs a git call under `policy` sets, the same three for both policies, as Temperare's
-/// procio `git_cmd` sets them:
+/// The `(name, value)` pairs a git call under `policy` sets, the same three for both policies:
 /// - `LC_ALL=C`: git's stderr reads in English, so the replies that read its words read the same in every locale;
 /// - `GIT_TERMINAL_PROMPT=0`: git never waits on a terminal prompt for credentials, which would hold the call (a
 ///   bounded one until its bound, an unlimited one for good);

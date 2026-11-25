@@ -1,6 +1,6 @@
 use crate::file_bytes_at_revision_reply::file_bytes_at_revision_reply;
 use crate::git_reply::GitReply;
-use crate::VcsError;
+use crate::{VcsError, VcsFailure};
 
 type Row = (GitReply, Result<Option<Vec<u8>>, VcsError>);
 
@@ -17,10 +17,13 @@ fn file_bytes_at_revision_reply_reads_each_reply() {
         (exit(Some(128), "fatal: path 'absent.txt' does not exist in 'abcd'\n"), Ok(None)),
         (exit(Some(128), "fatal: path 'new.txt' exists on disk, but not in 'abcd'\n"), Ok(None)),
         (exit(Some(128), "fatal: path 'sub/sub/a.txt' exists, but not 'sub/a.txt'\n"), Ok(None)),
-        (exit(Some(1), "path 'x' does not exist in 'abcd'"), Err(VcsError::Failed("path 'x' does not exist in 'abcd'".into()))),
+        (
+            exit(Some(1), "path 'x' does not exist in 'abcd'"),
+            Err(VcsError::Failed(VcsFailure { message: "path 'x' does not exist in 'abcd'".into(), exit_status: Some(1) })),
+        ),
         (
             exit(Some(128), "fatal: invalid object name 'deadbeef'.\n"),
-            Err(VcsError::Failed("fatal: invalid object name 'deadbeef'.".into())),
+            Err(VcsError::Failed(VcsFailure { message: "fatal: invalid object name 'deadbeef'.".into(), exit_status: Some(128) })),
         ),
         (exit(Some(128), "fatal: not a git repository\n"), Err(VcsError::NotAWorkingCopy)),
         (GitReply::Unavailable, Err(VcsError::Unavailable)),
