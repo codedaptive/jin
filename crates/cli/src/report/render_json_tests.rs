@@ -13,7 +13,7 @@ fn small() -> Report {
             ..CheckReport::default()
         }],
         problems: vec![Problem {
-            file: "tensile.toml".to_string(),
+            file: "jin.toml".to_string(),
             line: 3,
             col: 7,
             what: "unknown key cmd".to_string(),
@@ -37,20 +37,20 @@ fn one_line_in_the_contract_order_without_saved() {
     let expected = format!(
         concat!(
             r#"{{"verb":"proven","commit":"HEAD","checks":[{}],"#,
-            r#""problems":[{{"file":"tensile.toml","line":3,"col":7,"what":"unknown key cmd","fix":"use command"}}],"#,
-            r#""partial":true,"exit":1,"next":"tn run a"}}"#,
+            r#""problems":[{{"file":"jin.toml","line":3,"col":7,"what":"unknown key cmd","fix":"use command"}}],"#,
+            r#""partial":true,"exit":1,"next":"ccjin run a"}}"#,
             "\n"
         ),
         CHECK_A
     );
-    assert_eq!(render_json(&small(), 1, "tn run a", None), expected);
+    assert_eq!(render_json(&small(), 1, "ccjin run a", None), expected);
 }
 
 #[test]
 fn saved_comes_last_when_given() {
     let saved = JsonValue::Obj(vec![("runs".to_string(), JsonValue::Int(2))]);
-    let text = render_json(&small(), 0, "tn status", Some(saved));
-    assert!(text.ends_with(concat!(r#","exit":0,"next":"tn status","saved":{"runs":2}}"#, "\n")));
+    let text = render_json(&small(), 0, "ccjin status", Some(saved));
+    assert!(text.ends_with(concat!(r#","exit":0,"next":"ccjin status","saved":{"runs":2}}"#, "\n")));
     assert_eq!(text.matches('\n').count(), 1);
 }
 
@@ -58,7 +58,7 @@ fn saved_comes_last_when_given() {
 fn an_empty_report_has_a_null_commit_and_empty_lists() {
     let r = Report { verb: "checks", ..Report::default() };
     assert_eq!(
-        render_json(&r, 0, "tn run", None),
-        "{\"verb\":\"checks\",\"commit\":null,\"checks\":[],\"problems\":[],\"partial\":false,\"exit\":0,\"next\":\"tn run\"}\n"
+        render_json(&r, 0, "ccjin run", None),
+        "{\"verb\":\"checks\",\"commit\":null,\"checks\":[],\"problems\":[],\"partial\":false,\"exit\":0,\"next\":\"ccjin run\"}\n"
     );
 }

@@ -3,14 +3,14 @@ use std::path::Path;
 use super::unfit_for_record::unfit_for_record;
 
 #[test]
-fn a_record_separator_is_unfit_and_other_text_is_fit() {
+fn a_line_break_is_unfit_and_other_text_is_fit() {
     let rows = [
         ("/h/a\nfile /victim", true),
         ("/h/a\r", true),
-        ("\t/h/a", true),
-        ("/h/.local/bin/tensile", false),
-        ("/h/my bin/te\u{1}ns\u{b}ile", false),
-        ("/h/caf\u{e9}/tensile", false),
+        ("\t/h/a", false),
+        ("/h/.local/bin/ccjin", false),
+        ("/h/my bin/cc\u{1}ji\u{b}n", false),
+        ("/h/caf\u{e9}/ccjin", false),
     ];
     for (path, want) in rows {
         assert_eq!(unfit_for_record(Path::new(path)), want, "{path:?}");

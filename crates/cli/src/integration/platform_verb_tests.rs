@@ -8,7 +8,7 @@ use super::publish_receipt::publish_receipt;
 use super::scratch_repo::{Scratch, CHECK};
 
 fn receipt_ids(repo: &Scratch) -> BTreeSet<String> {
-    fs::read_dir(repo.0.join("validation/tensile/demo")).unwrap()
+    fs::read_dir(repo.0.join("validation/jin/demo")).unwrap()
         .map(|entry| entry.unwrap().path())
         .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
         .map(|path| path.file_stem().unwrap().to_str().unwrap().to_owned())
@@ -26,14 +26,14 @@ fn platform_fixture(named: usize, rows: &[(usize, Verdict)]) -> (Scratch, Vec<St
         let listed = platforms[..named].iter().map(|platform| format!("\"{platform}\"")).collect::<Vec<_>>().join(", ");
         format!("{CHECK}platforms = [{listed}]\n")
     };
-    repo.write("tensile.toml", &check);
+    repo.write("jin.toml", &check);
     repo.write("src/a.txt", "one\n");
     let initial = publish_receipt(&repo.0, &check, Verdict::Proven, &[]);
-    let dir = repo.0.join("validation/tensile/demo");
+    let dir = repo.0.join("validation/jin/demo");
     let path = dir.join(format!("{initial}.json"));
     let mut receipt = receipts::read_receipt_file(&path).unwrap();
     fs::remove_file(path).unwrap();
-    fs::remove_dir_all(repo.0.join(".tensile")).unwrap();
+    fs::remove_dir_all(repo.0.join(".jin")).unwrap();
     let mut ids = Vec::new();
     for (index, (platform, verdict)) in rows.iter().enumerate() {
         receipt.platform = platforms[*platform].clone();
@@ -78,10 +78,10 @@ macro_rules! platform_verb_cases {
                 }
                 if verdict == "show_disputed" {
                     assert_eq!(code, 5, "{out} {err}");
-                    assert_eq!(out.lines().find(|line| line.starts_with("receipt  ")), Some(format!("receipt  {id}  in validation/tensile/demo/").as_str()), "{out}");
+                    assert_eq!(out.lines().find(|line| line.starts_with("receipt  ")), Some(format!("receipt  {id}  in validation/jin/demo/").as_str()), "{out}");
                     let owed = format!("owed     {}", platforms[1]);
                     assert_eq!(out.lines().filter(|line| line.starts_with("owed ")).collect::<Vec<_>>(), vec![owed.as_str()], "{out}");
-                    assert_eq!(out.lines().last(), Some("next: receipts disagree on this code: tn run demo --fresh settles it"), "{out}");
+                    assert_eq!(out.lines().last(), Some("next: receipts disagree on this code: ccjin run demo --fresh settles it"), "{out}");
                     return;
                 }
                 if args.contains(&"--json") {
@@ -90,7 +90,7 @@ macro_rules! platform_verb_cases {
                         "unproven" => {
                             assert_eq!(code, 6, "{out} {err}");
                             assert_eq!(json["checks"][0]["owed"], serde_json::json!([platforms[1], platforms[2]]));
-                            assert_eq!(json["next"], format!("each platform the check names needs its own receipt: on {} and {}, run: tn run demo", platforms[1], platforms[2]));
+                            assert_eq!(json["next"], format!("each platform the check names needs its own receipt: on {} and {}, run: ccjin run demo", platforms[1], platforms[2]));
                         }
                         "failed_dispute" => {
                             assert_eq!(code, 1, "{out} {err}");
@@ -103,7 +103,7 @@ macro_rules! platform_verb_cases {
                             assert_eq!(json["owed"], serde_json::json!([platforms[1], platforms[2]]));
                             assert_eq!(json["receipt"], ids[0]);
                             assert_eq!(json["platform"], platforms[0]);
-                            assert_eq!(json["next"], format!("each platform the check names needs its own receipt: on {} and {}, run: tn run demo", platforms[1], platforms[2]));
+                            assert_eq!(json["next"], format!("each platform the check names needs its own receipt: on {} and {}, run: ccjin run demo", platforms[1], platforms[2]));
                         }
                         _ => unreachable!(),
                     }
@@ -119,7 +119,7 @@ macro_rules! platform_verb_cases {
                     ("show", _) => format!("platform {platform}  machine zit"),
                     (_, "unproven" | "ran_unproven") => format!("demo  command  unproven  no proof from {}: each platform the check names needs its own receipt", platforms.iter().take($named).skip($platform).cloned().collect::<Vec<_>>().join(", ")),
                     ("run", "ran") => {
-                        let path = repo.0.join("validation/tensile/demo").join(format!("{}.json", new_ids[0]));
+                        let path = repo.0.join("validation/jin/demo").join(format!("{}.json", new_ids[0]));
                         let receipt = receipts::read_receipt_file(&path).unwrap();
                         format!("demo  command  proven  0 tests  ran {} s", receipt.time.wall_seconds.round())
                     },
@@ -135,17 +135,17 @@ macro_rules! platform_verb_cases {
                 if matches!(verdict, "unproven" | "ran_unproven") {
                     let owed: Vec<_> = platforms.iter().take($named).skip($platform).cloned().collect();
                     let places = if owed.len() == 1 { owed[0].clone() } else { format!("{} and {}", owed[0], owed[1]) };
-                    assert_eq!(out.lines().last(), Some(format!("next: each platform the check names needs its own receipt: on {places}, run: tn run demo").as_str()), "{out}");
+                    assert_eq!(out.lines().last(), Some(format!("next: each platform the check names needs its own receipt: on {places}, run: ccjin run demo").as_str()), "{out}");
                 }
                 if args[0] == "show" {
-                    assert_eq!(out.lines().find(|line| line.starts_with("receipt  ")), Some(format!("receipt  {id}  in validation/tensile/demo/").as_str()), "{out}");
+                    assert_eq!(out.lines().find(|line| line.starts_with("receipt  ")), Some(format!("receipt  {id}  in validation/jin/demo/").as_str()), "{out}");
                     assert_eq!(out.lines().find(|line| line.starts_with("verdict  ")), Some(if verdict == "failed" { "verdict  failed  exit code 1" } else { "verdict  proven  exit code 0" }), "{out}");
                     if verdict == "show_owed" {
                         let owed = format!("owed     {}, {}", platforms[1], platforms[2]);
                         assert_eq!(out.lines().filter(|line| line.starts_with("owed ")).collect::<Vec<_>>(), vec![owed.as_str()], "{out}");
                         assert!(out.find("tests    ").unwrap() < out.find(&owed).unwrap(), "{out}");
                         assert!(out.find(&owed).unwrap() < out.find("next:").unwrap(), "{out}");
-                        assert_eq!(out.lines().last(), Some(format!("next: each platform the check names needs its own receipt: on {} and {}, run: tn run demo", platforms[1], platforms[2]).as_str()), "{out}");
+                        assert_eq!(out.lines().last(), Some(format!("next: each platform the check names needs its own receipt: on {} and {}, run: ccjin run demo", platforms[1], platforms[2]).as_str()), "{out}");
                     }
                 }
             }
@@ -158,7 +158,7 @@ fn platform_verb_owed_show_by_id() {
     let (repo, ids, _) = platform_fixture(3, OWED);
     let (code, out, err) = repo.run(&["show", &ids[0]]);
     assert_eq!(code, 0, "{out} {err}");
-    assert_eq!(out.lines().last(), Some(format!("next: the whole output: tn show {} --log", ids[0]).as_str()), "{out}");
+    assert_eq!(out.lines().last(), Some(format!("next: the whole output: ccjin show {} --log", ids[0]).as_str()), "{out}");
 }
 
 const A: &[(usize, Verdict)] = &[(0, Verdict::Proven), (1, Verdict::Failed)];

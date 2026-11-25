@@ -9,7 +9,7 @@ use crate::install::Harness;
 /// detected harnesses, each kept once in the order given. Any token that is neither is none, with a line on `out`
 /// naming it: a wrong answer wires nothing rather than a guess. Write errors on `out` are ignored.
 pub fn pick_harnesses(detected: &[Harness], input: &mut dyn BufRead, out: &mut dyn Write) -> Vec<Harness> {
-    let _ = writeln!(out, "Wire the tensile skill into which harnesses?");
+    let _ = writeln!(out, "Wire the ccjin skill into which harnesses?");
     for (number, harness) in detected.iter().enumerate() {
         let _ = writeln!(out, "  {}. {}", number + 1, harness.name());
     }

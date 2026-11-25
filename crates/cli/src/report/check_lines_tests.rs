@@ -1,7 +1,7 @@
 use super::{check_lines, CheckReport, FailingTest, TestCounts, Verdict};
 use receipts::{Number, Verdict as R};
 
-const RECEIPT_LINE: &str = "  receipt: validation/tensile/search-unit/8b21d04c7e11a3f2.json";
+const RECEIPT_LINE: &str = "  receipt: validation/jin/search-unit/8b21d04c7e11a3f2.json";
 
 fn failed_run() -> CheckReport {
     CheckReport {
@@ -9,7 +9,7 @@ fn failed_run() -> CheckReport {
         kind: "test".to_string(),
         verdict: Verdict::Receipt(R::Failed),
         tests: Some(TestCounts { passed: 86, failed: 2, skipped: 0 }),
-        receipt_file: Some("validation/tensile/search-unit/8b21d04c7e11a3f2.json".to_string()),
+        receipt_file: Some("validation/jin/search-unit/8b21d04c7e11a3f2.json".to_string()),
         ran_seconds: Some(41),
         failures: vec![
             FailingTest {
@@ -37,7 +37,7 @@ fn a_failed_run_lists_each_failure_then_the_receipt_file() {
             "    assert 3 == 4",
             "  search/tests/test_filters.py:91  test_empty_query_matches_all",
             "    IndexError: list index out of range",
-            "  receipt: validation/tensile/search-unit/8b21d04c7e11a3f2.json",
+            "  receipt: validation/jin/search-unit/8b21d04c7e11a3f2.json",
         ]
     );
 }
@@ -54,7 +54,7 @@ fn gone_tests_follow_the_failures_and_precede_the_receipt_file() {
             "  search/tests/test_filters.py:91  test_empty_query_matches_all",
             "    IndexError: list index out of range",
             "  gone since the last run: t_beta, t_gamma",
-            "  receipt: validation/tensile/search-unit/8b21d04c7e11a3f2.json",
+            "  receipt: validation/jin/search-unit/8b21d04c7e11a3f2.json",
         ]
     );
 }
@@ -80,7 +80,7 @@ fn a_local_run_marks_its_first_line_only() {
     let c = CheckReport { local: true, ..failed_run() };
     let lines = check_lines(&c, "run", 11);
     assert_eq!(lines[0], "search-unit  test  failed  88 tests, 2 failed  ran 41 s  (local)");
-    assert_eq!(lines[5], "  receipt: validation/tensile/search-unit/8b21d04c7e11a3f2.json");
+    assert_eq!(lines[5], "  receipt: validation/jin/search-unit/8b21d04c7e11a3f2.json");
 }
 
 #[test]
@@ -128,10 +128,10 @@ fn an_unproven_status_line_keeps_its_verdict_word() {
 
 #[test]
 fn notes_come_last_one_line_each() {
-    let notes = vec!["tensile.toml:5:11  covers \"out/*.rs\" matches no checked-out file".to_string(), "b".to_string()];
+    let notes = vec!["jin.toml:5:11  covers \"out/*.rs\" matches no checked-out file".to_string(), "b".to_string()];
     let c = CheckReport { notes, ..failed_run() };
     assert_eq!(
         check_lines(&c, "run", 17)[5..],
-        [RECEIPT_LINE, "  note: tensile.toml:5:11  covers \"out/*.rs\" matches no checked-out file", "  note: b"]
+        [RECEIPT_LINE, "  note: jin.toml:5:11  covers \"out/*.rs\" matches no checked-out file", "  note: b"]
     );
 }

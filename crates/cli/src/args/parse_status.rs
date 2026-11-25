@@ -1,6 +1,6 @@
 use super::{level_value::level_value, max_age_value::max_age_value, option_error::option_error, StatusArgs, UsageError};
 
-/// `tn status`'s words after the verb.
+/// `ccjin status`'s words after the verb.
 pub(crate) fn parse_status(words: &[String]) -> Result<StatusArgs, UsageError> {
     let mut args = StatusArgs::default();
     let mut rest = words.iter();

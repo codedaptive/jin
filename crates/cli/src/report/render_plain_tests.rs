@@ -25,7 +25,7 @@ fn s5_run() -> Report {
                 verdict: Verdict::Receipt(R::Failed),
                 tests: Some(TestCounts { passed: 86, failed: 2, skipped: 0 }),
                 receipt: Some("8b21d04c7e11a3f2".to_string()),
-                receipt_file: Some("validation/tensile/search-unit/8b21d04c7e11a3f2.json".to_string()),
+                receipt_file: Some("validation/jin/search-unit/8b21d04c7e11a3f2.json".to_string()),
                 ran_seconds: Some(41),
                 failures: vec![
                     failure("search/tests/test_filters.py:57", "test_date_range_is_inclusive", "assert 3 == 4"),
@@ -52,7 +52,7 @@ fn s5_run() -> Report {
 
 #[test]
 fn s5_run_example_line_by_line() {
-    let text = render_plain(&s5_run(), "fix the 2 failing tests above, then run: tn run search-unit --failed");
+    let text = render_plain(&s5_run(), "fix the 2 failing tests above, then run: ccjin run search-unit --failed");
     let expected = [
         "store-unit         test  proven  214 tests  receipt 3fa9c2e1b07d55a0, macos-arm64; nothing it covers has changed; not run again",
         "search-unit        test  failed  88 tests, 2 failed  ran 41 s",
@@ -60,11 +60,11 @@ fn s5_run_example_line_by_line() {
         "    assert 3 == 4",
         "  search/tests/test_filters.py:91  test_empty_query_matches_all",
         "    IndexError: list index out of range",
-        "  receipt: validation/tensile/search-unit/8b21d04c7e11a3f2.json",
+        "  receipt: validation/jin/search-unit/8b21d04c7e11a3f2.json",
         "notes-integration  test  not available  it names the tool docker, which is not installed",
         "",
         "3 checks: 1 proven, 1 failed, 1 not available",
-        "next: fix the 2 failing tests above, then run: tn run search-unit --failed",
+        "next: fix the 2 failing tests above, then run: ccjin run search-unit --failed",
     ];
     assert_eq!(text.lines().collect::<Vec<_>>(), expected);
     assert!(text.ends_with("--failed\n"));
@@ -97,10 +97,10 @@ fn s5_status_example_has_no_summary() {
         ..Report::default()
     };
     assert_eq!(
-        render_plain(&r, "tn run"),
+        render_plain(&r, "ccjin run"),
         "store-unit   test  proven  on this code  receipt 3fa9c2e1b07d55a0  (unit; macos-arm64)\n\
          search-unit  test  unproven  search/filters.py changed since receipt 8b21d04c7e11a3f2 (failed)\n\
-         next: tn run\n"
+         next: ccjin run\n"
     );
 }
 
@@ -109,7 +109,7 @@ fn problems_come_first_and_a_run_with_no_checks_has_no_summary() {
     let r = Report {
         verb: "run",
         problems: vec![Problem {
-            file: "tensile.toml".to_string(),
+            file: "jin.toml".to_string(),
             line: 4,
             col: 1,
             what: "unknown key cmd".to_string(),
@@ -118,8 +118,8 @@ fn problems_come_first_and_a_run_with_no_checks_has_no_summary() {
         ..Report::default()
     };
     assert_eq!(
-        render_plain(&r, "fix tensile.toml, then run: tn checks"),
-        "tensile.toml:4:1  unknown key cmd  use command\nnext: fix tensile.toml, then run: tn checks\n"
+        render_plain(&r, "fix jin.toml, then run: ccjin checks"),
+        "jin.toml:4:1  unknown key cmd  use command\nnext: fix jin.toml, then run: ccjin checks\n"
     );
 }
 
@@ -137,5 +137,5 @@ fn a_single_check_run_says_one_check() {
         }],
         ..Report::default()
     };
-    assert_eq!(render_plain(&r, "tn status"), "a  test  proven  1 test  ran 2 s\n\n1 check: 1 proven\nnext: tn status\n");
+    assert_eq!(render_plain(&r, "ccjin status"), "a  test  proven  1 test  ran 2 s\n\n1 check: 1 proven\nnext: ccjin status\n");
 }

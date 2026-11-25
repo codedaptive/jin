@@ -9,15 +9,15 @@ macro_rules! store_only_run_case {
         #[test]
         fn $name() {
             let repo = Scratch::fixture();
-            repo.write("tensile.toml", $check);
+            repo.write("jin.toml", $check);
             let id = publish_receipt(&repo.0, $check, receipts::Verdict::Proven, &[]);
             let file = format!("{}/{id}.json", $folder);
             std::fs::remove_file(repo.0.join(&file)).unwrap();
-            let before = snapshot(&repo.0.join(".tensile/receipts"));
+            let before = snapshot(&repo.0.join(".jin/receipts"));
             let (code, out, err) = repo.run($args);
             assert_eq!(code, 0, "{out} {err}");
             assert!(repo.0.join(&file).is_file(), "{out} {err}");
-            assert_eq!(snapshot(&repo.0.join(".tensile/receipts")), before);
+            assert_eq!(snapshot(&repo.0.join(".jin/receipts")), before);
             if $json {
                 let value: serde_json::Value = serde_json::from_str(&out).unwrap();
                 assert_eq!(value["checks"][0]["receipt"], id);
@@ -32,27 +32,27 @@ macro_rules! store_only_run_case {
     };
 }
 
-store_only_run_case!(run_verb_store_only_plain, &["run"], false, CHECK, "validation/tensile/demo");
-store_only_run_case!(run_verb_store_only_json, &["run", "--json"], true, CHECK, "validation/tensile/demo");
+store_only_run_case!(run_verb_store_only_plain, &["run"], false, CHECK, "validation/jin/demo");
+store_only_run_case!(run_verb_store_only_json, &["run", "--json"], true, CHECK, "validation/jin/demo");
 store_only_run_case!(
     run_verb_store_only_unit_json, &["run", "--json"], true,
     "[[check]]\nid = \"Unit\"\nkind = \"command\"\nrun = \"git status\"\n",
-    "validation/tensile/unit-4e545960f1bffc13"
+    "validation/jin/unit-4e545960f1bffc13"
 );
 
 #[test]
 fn run_verb_ran_unit_json_reports_mapped_receipt_file() {
     let repo = Scratch::repo();
-    repo.write("tensile.toml", "[[check]]\nid = \"Unit\"\nkind = \"command\"\nrun = \"git status\"\n");
+    repo.write("jin.toml", "[[check]]\nid = \"Unit\"\nkind = \"command\"\nrun = \"git status\"\n");
     repo.write("src/a.txt", "one\n");
-    repo.add("tensile.toml");
+    repo.add("jin.toml");
     repo.add("src/a.txt");
     let (code, out, err) = repo.run(&["run", "--json"]);
     assert_eq!(code, 0, "{out} {err}");
     let value: serde_json::Value = serde_json::from_str(&out).unwrap();
     assert_eq!(value["checks"][0]["answered"], false);
     let id = value["checks"][0]["receipt"].as_str().unwrap();
-    let file = format!("validation/tensile/unit-4e545960f1bffc13/{id}.json");
+    let file = format!("validation/jin/unit-4e545960f1bffc13/{id}.json");
     assert_eq!(value["checks"][0]["receipt_file"], file);
     assert!(repo.0.join(&file).is_file(), "{out}");
 }
@@ -81,7 +81,7 @@ fn run_verb_cached_failure_does_not_write_and_reports_savings() {
 fn run_verb_answer_does_not_wait_for_a_held_folder_lock() {
     let repo = Scratch::fixture();
     let home = Scratch::new();
-    repo.write(".gitignore", "/.tensile/\n");
+    repo.write(".gitignore", "/.jin/\n");
     let id = publish_receipt(&repo.0, CHECK, receipts::Verdict::Proven, &[]);
     let held = receipts::acquire_lock(&receipts::open_store(&repo.0).unwrap().lock_path(), Duration::from_secs(60), &mut |_| {}).unwrap();
     let result = std::thread::scope(|scope| {

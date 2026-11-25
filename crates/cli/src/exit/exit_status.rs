@@ -1,10 +1,10 @@
-//! ExitStatus: the fixed exit codes of `tn` (spec s9).
+//! ExitStatus: the fixed exit codes of `ccjin` (spec s9).
 
 /// What an answer exits with. The code is `status as u8`; the values are fixed, so callers can rely on them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum ExitStatus {
-    /// Every selected check is proven; for `tn checks`, every check file is sound.
+    /// Every selected check is proven; for `ccjin checks`, every check file is sound.
     Proven = 0,
     /// At least one check failed.
     Failed = 1,

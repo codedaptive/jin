@@ -23,6 +23,6 @@ pub fn problem_from_refused(top: &Path, error: &ReceiptFileError) -> Problem {
         line: 1,
         col: 1,
         what,
-        fix: "only tn writes under validation/tensile/: restore the file from git, or remove it".to_string(),
+        fix: "only ccjin writes under validation/jin/: restore the file from git, or remove it".to_string(),
     }
 }

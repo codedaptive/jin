@@ -1,4 +1,4 @@
-//! wired_run: what `tn run` does through the checks, runners and receipts crates (spec s6 `tn run`, s7, s8, s11).
+//! wired_run: what `ccjin run` does through the checks, runners and receipts crates (spec s6 `ccjin run`, s7, s8, s11).
 use super::declared_checks::declared_checks;
 use super::problem_from_checks::problem_from_checks;
 use super::run_one::run_one;
@@ -12,10 +12,10 @@ use checks::Check;
 use std::path::Path;
 
 /// The checks `args` selects in the repository holding `folder`, each answered or run in order (`run_one`), with
-/// one report each and the saving's counts. `tn run -- <command>` runs that command alone as a check covering the
+/// one report each and the saving's counts. `ccjin run -- <command>` runs that command alone as a check covering the
 /// whole repository, which needs no check file and is not read from one; its receipt stays in the store (spec s4).
 /// Any problem in the check files is the answer, and no check selected is an empty answer: in both nothing is
-/// opened or written. Otherwise the store `.tensile/` is opened, made when missing.
+/// opened or written. Otherwise the store `.jin/` is opened, made when missing.
 pub(crate) fn wired_run(folder: &Path, args: &RunArgs) -> Result<RunOutcome, SeamError> {
     let (top, selected, files, local) = match &args.adhoc {
         Some(words) => (
@@ -38,7 +38,7 @@ pub(crate) fn wired_run(folder: &Path, args: &RunArgs) -> Result<RunOutcome, Sea
         return Ok(RunOutcome::default());
     }
     let mut store = receipts::open_store(&top)
-        .map_err(|e| SeamError::Broke(format!("the store .tensile/ cannot be opened: {e}")))?;
+        .map_err(|e| SeamError::Broke(format!("the store .jin/ cannot be opened: {e}")))?;
     let mut outcome = RunOutcome::default();
     for check in &selected {
         let (report, count) = run_one(check, &files, &top, &mut store, args, local);

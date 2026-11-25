@@ -5,7 +5,7 @@ use receipts::Verdict as R;
 
 /// The status for `r`, tried in the spec's order: problems or no checks (2), a failure (1), a hang, a break or a
 /// disputed check (5), a missing tool (3), no tests (4), unproven or a partial run that passed (6), else proven (0).
-/// For `tn checks` nothing ran, so its checks are unproven by nature and that alone never gives 6: a sound set of
+/// For `ccjin checks` nothing ran, so its checks are unproven by nature and that alone never gives 6: a sound set of
 /// check files is 0.
 pub fn exit_status_for(r: &Report) -> ExitStatus {
     if !r.problems.is_empty() || r.checks.is_empty() {

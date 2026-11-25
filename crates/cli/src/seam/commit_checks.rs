@@ -19,9 +19,9 @@ use super::SeamError;
 type AtCommit = (String, Vec<CoverEntry>, Vec<CheckFile>, Vec<Check>);
 
 /// `commit` resolved to its full id, the covered entries its tree holds (`receipts::commit_entries` over the whole
-/// repository, read once), its check files and their sound checks. The check files are the tensile.toml files among
+/// repository, read once), its check files and their sound checks. The check files are the jin.toml files among
 /// those entries, with the bytes the commit holds; a file a check names is in the repository when the commit holds
-/// it. A commit that does not resolve is `CommitUnresolved`, one with no tensile.toml `NoCheckFileAt`, and problems
+/// it. A commit that does not resolve is `CommitUnresolved`, one with no jin.toml `NoCheckFileAt`, and problems
 /// in its check files are `Problems`; git failing otherwise broke the read.
 pub(super) fn commit_checks(top: &Path, commit: &str) -> Result<AtCommit, SeamError> {
     let oid = GitVcs::default()

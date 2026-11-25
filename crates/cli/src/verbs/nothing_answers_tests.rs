@@ -13,7 +13,7 @@ fn fresh(id: &str, age_ms: u64, dispute: Option<Dispute>, disputed_tests: Vec<St
     receipt.id = id.into();
     Shown {
         receipt,
-        folder: Some("validation/tensile/demo".into()),
+        folder: Some("validation/jin/demo".into()),
         log: None,
         tests: None,
         for_check: true,
@@ -27,7 +27,7 @@ fn fresh(id: &str, age_ms: u64, dispute: Option<Dispute>, disputed_tests: Vec<St
 
 #[test]
 fn nothing_answers_names_a_fresh_checks_newest_receipt_with_its_age() {
-    let fresh_line = "tn: nothing answers for demo: a fresh check is always run; its receipt is a record with an age, \
+    let fresh_line = "ccjin: nothing answers for demo: a fresh check is always run; its receipt is a record with an age, \
                       not an answer\n";
     let error = ("error", JsonValue::Str("nothing answers for demo".into()));
     let dispute = Dispute { receipts: vec![show_fixture(true), show_fixture(false)] };
@@ -43,7 +43,7 @@ fn nothing_answers_names_a_fresh_checks_newest_receipt_with_its_age() {
                 ("receipt", JsonValue::Str("0123456789abcdef".into())),
                 ("age_seconds", JsonValue::Int(7200)),
             ],
-            "newest receipt 0123456789abcdef, 2 h old: tn run demo",
+            "newest receipt 0123456789abcdef, 2 h old: ccjin run demo",
         ),
         (
             fresh("fedcba9876543210", 59_000, None, vec![]),
@@ -54,11 +54,11 @@ fn nothing_answers_names_a_fresh_checks_newest_receipt_with_its_age() {
                 ("receipt", JsonValue::Str("fedcba9876543210".into())),
                 ("age_seconds", JsonValue::Int(59)),
             ],
-            "newest receipt fedcba9876543210, 59 s old: tn run demo",
+            "newest receipt fedcba9876543210, 59 s old: ccjin run demo",
         ),
         (
             fresh("8b21d04c7e11a3f2", 7_200_000, Some(dispute), vec!["t_alpha".into(), "t_beta".into()]),
-            "tn: nothing answers for demo: a fresh check is always run; its receipt is a record with an age, not an \
+            "ccjin: nothing answers for demo: a fresh check is always run; its receipt is a record with an age, not an \
              answer\ndisputed: t_alpha, t_beta passed and failed on this code  receipts 0123456789abcdef (proven, \
              macos-arm64), 8b21d04c7e11a3f2 (failed, macos-arm64) disagree on this code\n",
             vec![
@@ -70,7 +70,7 @@ fn nothing_answers_names_a_fresh_checks_newest_receipt_with_its_age() {
                 ("disputed_tests", JsonValue::Arr(vec![JsonValue::Str("t_alpha".into()), JsonValue::Str("t_beta".into())])),
                 ("dispute", JsonValue::Str(reason.into())),
             ],
-            "newest receipt 8b21d04c7e11a3f2, 2 h old: tn run demo",
+            "newest receipt 8b21d04c7e11a3f2, 2 h old: ccjin run demo",
         ),
     ];
     for (shown, plain, members, next) in rows {

@@ -1,4 +1,4 @@
-//! `uninstall_answer`: `tensile uninstall` from the install record to its answer.
+//! `uninstall_answer`: `ccjin uninstall` from the install record to its answer.
 //!
 //! No sibling ZUT: it removes from the disk, which a unit test may not (rule 11), so the ZIT install_verb_tests.rs
 //! proves it on a temporary HOME. The removal order (uninstall_order) and its text (install_reply,
@@ -16,19 +16,18 @@ use crate::exit::ExitStatus;
 use crate::verbs::Answer;
 
 /// The next step while the record is still there to uninstall again from.
-const AGAIN: &str = "fix the cause above and run tensile uninstall again";
+const AGAIN: &str = "fix the cause above and run ccjin uninstall again";
 
-/// Removes what the record at `.local/state/tensile/installed` names (`apply_uninstall`: files by path, the `tn`
-/// link only while it still points where install pointed it, folders install made once they are empty), one line per
-/// removal, all on stdout with the next step last (`install_reply`; under `--json` one object whose `removed` is
-/// each path removed, in order), in `uninstall_order`'s two stages. The first removes the files, the link, the
-/// folders that do not hold the record and then the record itself: a failure there leaves the record, and the next
-/// step is to run uninstall again. The second removes the folders that hold the record: a failure there comes after
-/// the record is gone, and the next step (`leftover_folders_next`) names every folder of this stage still there,
-/// else the state folder, to remove by hand only if it is empty. A folder that still holds something (the savings
-/// log in the state folder) stays. No record: nothing is removed, a line says so, exit 0. The record is read through
-/// `read_record_text`, so anything at its path that is not a plain file is refused and nothing is removed. Exit 0
-/// when done; 5 when the record is refused or cannot be read or a removal fails.
+/// Removes what the record at `.local/state/ccjin/installed` names (`apply_uninstall`: files by path, folders install
+/// made once they are empty), one line per removal, all on stdout with the next step last (`install_reply`; under
+/// `--json` one object whose `removed` is each path removed, in order), in `uninstall_order`'s two stages. The first
+/// removes the files, the folders that do not hold the record and then the record itself: a failure there leaves the
+/// record, and the next step is to run uninstall again. The second removes the folders that hold the record: a failure
+/// there comes after the record is gone, and the next step (`leftover_folders_next`) names every folder of this stage
+/// still there, else the state folder, to remove by hand only if it is empty. A folder that still holds something (the
+/// savings log in the state folder) stays. No record: nothing is removed, a line says so, exit 0. The record is read
+/// through `read_record_text`, so anything at its path that is not a plain file is refused and nothing is removed.
+/// Exit 0 when done; 5 when the record is refused or cannot be read or a removal fails.
 pub fn uninstall_answer(args: &UninstallArgs, host: &InstallHost) -> Answer {
     let paths = InstallPaths::under(&host.home);
     let mut lines = Vec::new();
@@ -53,7 +52,7 @@ pub fn uninstall_answer(args: &UninstallArgs, host: &InstallHost) -> Answer {
         return reply(&lines, &removed, ExitStatus::Broke, AGAIN);
     }
     let Err(e) = apply_uninstall(&second, &mut lines, &mut removed) else {
-        return reply(&lines, &removed, ExitStatus::Proven, "tensile install puts it back");
+        return reply(&lines, &removed, ExitStatus::Proven, "ccjin install puts it back");
     };
     let mut left = left_folders(&second);
     if left.is_empty() {
@@ -76,7 +75,7 @@ fn left_folders(second: &[RecordEntry]) -> Vec<&Path> {
         .collect()
 }
 
-/// `tn: cannot uninstall: <what>`.
+/// `ccjin: cannot uninstall: <what>`.
 fn cannot(what: &str) -> String {
-    format!("tn: cannot uninstall: {what}")
+    format!("ccjin: cannot uninstall: {what}")
 }

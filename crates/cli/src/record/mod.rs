@@ -1,4 +1,4 @@
-//! record: one run turned into what it leaves: the check `tn run -- <command>` runs, the check's definition as a
+//! record: one run turned into what it leaves: the check `ccjin run -- <command>` runs, the check's definition as a
 //! receipt holds it, the receipt and run output from a run and what the machine said of it, the check's report
 //! from a receipt, and its share of the tokens-saved count. It runs nothing and reads nothing from the disk.
 mod adhoc_check;

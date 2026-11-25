@@ -1,4 +1,4 @@
-//! answer_written_back: a declared check's store-only answer, written into validation/tensile/ before it answers
+//! answer_written_back: a declared check's store-only answer, written into validation/jin/ before it answers
 //! (spec s7). No sibling unit test: it writes into a real store and directory; its tests are the integration group's
 //! seam::answer_written_back_integration (answer_written_back_tests.rs).
 use super::run_locked::WAIT_LINE_EVERY;
@@ -8,7 +8,7 @@ use receipts::{answer_on_platform, current_platform, narrowed_candidates, Answer
 use std::io::Write;
 use std::path::Path;
 
-/// `answer`, a receipt in the store that is not in validation/tensile/, once `write_back_narrowed_locked` finds it
+/// `answer`, a receipt in the store that is not in validation/jin/, once `write_back_narrowed_locked` finds it
 /// there under `narrowing` (written by it, or by another run first), with its file (`<folder>/<id>.json`, relative to
 /// `top`, the repository root the store was opened at, in the folder `shared_folder` finds it in). When nothing is
 /// written (a receipt `narrowing` refuses, a store-only kind, test names that cannot be read, or a later receipt of
@@ -35,7 +35,7 @@ pub(super) fn answer_written_back(
         Ok(false) => later_answer(store, &answer, key, rules, narrowing, sealed),
         Err(error) => {
             // A line that cannot be written to stderr changes nothing: no answer is given.
-            let _ = writeln!(std::io::stderr(), "tn: cannot write receipt {id} into validation/tensile/: {error}");
+            let _ = writeln!(std::io::stderr(), "ccjin: cannot write receipt {id} into validation/jin/: {error}");
             None
         }
     }
@@ -53,7 +53,7 @@ fn later_answer(
 ) -> Option<(Answer, Option<String>)> {
     if let Err(error) = store.refresh() {
         // A line that cannot be written to stderr changes nothing: no answer is given.
-        let _ = writeln!(std::io::stderr(), "tn: cannot read the receipt index again: {error}");
+        let _ = writeln!(std::io::stderr(), "ccjin: cannot read the receipt index again: {error}");
         return None;
     }
     let receipts = narrowed_candidates(&store.receipts(&refused.receipt.check.id), narrowing);

@@ -20,7 +20,7 @@ pub(super) const WAIT_LINE_EVERY: Duration = Duration::from_secs(10);
 /// (`run_narrowing`; another build's or an unsigned receipt leaves the caller to run itself), and told on stderr at
 /// each interval that it waits. The run
 /// is keyed on the covered code already read, and compared with the test list of the latest receipt where
-/// validation/tensile/ still holds it; its log and scratch are in a `RunScratch`. The check runs through
+/// validation/jin/ still holds it; its log and scratch are in a `RunScratch`. The check runs through
 /// `runners::measure::run_measure_and_versions` with the numbers `checks::measure_numbers` reads for it from `files`:
 /// a check that is not a measure gets `run_check`'s run and no numbers; a measure is run as a command and its verdict
 /// read from the numbers it printed (spec s15: proven, failed past a limit, broken when one is missing). Its receipt
@@ -33,7 +33,7 @@ pub(super) fn run_locked(store: &mut Store, key: &ReceiptKey, plan: RunPlan<'_>)
     let check = plan.check;
     let answer = run_exclusive_narrowed(store, &check.id, key, &run_narrowing(), WAIT_LINE_EVERY, &mut say_waiting, || {
         let RunPlan { check, files, top, covered, names, scope, sealed, last_list, replaces, live } = plan;
-        let scratch = RunScratch::new().map_err(|error| format!("tn cannot make the run's scratch folder: {error}"))?;
+        let scratch = RunScratch::new().map_err(|error| format!("ccjin cannot make the run's scratch folder: {error}"))?;
         let last_tests = last_list.as_deref().and_then(|list| read_test_list(top, &check.id, list));
         let earlier_list = last_list.filter(|_| last_tests.is_some());
         let options = RunOptions { names, sealed, last_tests, before: Some(covered.clone()) };

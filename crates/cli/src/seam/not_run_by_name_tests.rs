@@ -8,7 +8,7 @@ type Row = (&'static str, Verdict, Option<&'static str>, Vec<String>, Verdict, O
 #[test]
 fn not_run_by_name_unproves_a_pass_alone() {
     let unrun = vec!["t_b".to_string(), "t_c".to_string()];
-    let said = "--failed could not run t_b, t_c by name: run the whole check: tn run demo";
+    let said = "--failed could not run t_b, t_c by name: run the whole check: ccjin run demo";
     let rows: Vec<Row> = vec![
         ("a pass with tests not run", Verdict::Receipt(R::Proven), None, unrun.clone(), Verdict::Unproven, Some(said)),
         ("a pass with every test run", Verdict::Receipt(R::Proven), None, Vec::new(), Verdict::Receipt(R::Proven), None),

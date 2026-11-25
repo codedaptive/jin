@@ -11,17 +11,17 @@ pub fn next_step(r: &Report, s: ExitStatus) -> String {
         ExitStatus::NoTests => "this check ran no test: see its command".to_string(),
         ExitStatus::Broke => after_break(&r.checks),
         ExitStatus::Unproven if r.partial => {
-            format!("those tests pass; now the whole check: tn run {}", ids(r.checks.iter()))
+            format!("those tests pass; now the whole check: ccjin run {}", ids(r.checks.iter()))
         }
         ExitStatus::Unproven => after_unproven(&r.checks),
         ExitStatus::Usage => match r.problems.first() {
             Some(p) => p.fix.clone(),
-            None if r.verb == "checks" => "add a [[check]] table to a tracked tensile.toml".to_string(),
-            None => "no check matches: see tn checks".to_string(),
+            None if r.verb == "checks" => "add a [[check]] table to a tracked jin.toml".to_string(),
+            None => "no check matches: see ccjin checks".to_string(),
         },
-        ExitStatus::Proven if r.verb == "checks" => "every check file reads clean; to prove the checks: tn run".to_string(),
+        ExitStatus::Proven if r.verb == "checks" => "every check file reads clean; to prove the checks: ccjin run".to_string(),
         ExitStatus::Proven if r.checks.iter().any(|c| c.receipt_file.is_some()) => {
-            "save the receipt files under validation/tensile/ with your work".to_string()
+            "save the receipt files under validation/jin/ with your work".to_string()
         }
         ExitStatus::Proven => "nothing to do: every selected check is proven".to_string(),
     }
@@ -33,9 +33,9 @@ fn after_failure(checks: &[CheckReport]) -> String {
     let n: usize = failed.iter().map(|c| c.failures.len()).sum();
     let f = ids(failed.into_iter());
     match n {
-        0 => format!("fix the failure above, then run: tn run {f}"),
-        1 => format!("fix the 1 failing test above, then run: tn run {f} --failed"),
-        _ => format!("fix the {n} failing tests above, then run: tn run {f} --failed"),
+        0 => format!("fix the failure above, then run: ccjin run {f}"),
+        1 => format!("fix the 1 failing test above, then run: ccjin run {f} --failed"),
+        _ => format!("fix the {n} failing tests above, then run: ccjin run {f} --failed"),
     }
 }
 
@@ -45,7 +45,7 @@ fn after_break(checks: &[CheckReport]) -> String {
     let disputed: Vec<&CheckReport> = checks.iter().filter(|c| c.verdict == Verdict::Disputed).collect();
     if !disputed.is_empty() {
         return format!(
-            "the receipts disagree: settle it with a new whole run: tn run {} --fresh",
+            "the receipts disagree: settle it with a new whole run: ccjin run {} --fresh",
             ids(disputed.into_iter())
         );
     }
@@ -65,10 +65,10 @@ fn after_unproven(checks: &[CheckReport]) -> String {
     let clauses: Vec<String> = checks
         .iter()
         .filter(|c| !c.owed.is_empty())
-        .map(|c| format!("on {}, run: tn run {}", platforms(&c.owed), c.id))
+        .map(|c| format!("on {}, run: ccjin run {}", platforms(&c.owed), c.id))
         .collect();
     if clauses.is_empty() {
-        return "tn run".to_string();
+        return "ccjin run".to_string();
     }
     let step = format!("each platform the check names needs its own receipt: {}", clauses.join("; "));
     let here: Vec<&CheckReport> =
@@ -76,7 +76,7 @@ fn after_unproven(checks: &[CheckReport]) -> String {
     if here.is_empty() {
         return step;
     }
-    format!("tn run {}; {step}", ids(here.into_iter()))
+    format!("ccjin run {}; {step}", ids(here.into_iter()))
 }
 
 /// `platforms` joined ", ", with " and " before the last.
@@ -100,7 +100,7 @@ fn after_missing_tool(checks: &[CheckReport]) -> String {
         }
     }
     if tools.is_empty() {
-        return "install what the check needs: see tn checks".to_string();
+        return "install what the check needs: see ccjin checks".to_string();
     }
     format!("install {}", tools.join(", "))
 }

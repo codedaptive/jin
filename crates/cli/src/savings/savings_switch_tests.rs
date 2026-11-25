@@ -26,7 +26,7 @@ fn spaces_around_equals_are_optional() {
 
 #[test]
 fn blank_and_comment_lines_are_accepted() {
-    assert_eq!(switch_of("# my tensile settings\n\n   \n  # indented comment\nsavings_line = false\n"), (false, None));
+    assert_eq!(switch_of("# my ccjin settings\n\n   \n  # indented comment\nsavings_line = false\n"), (false, None));
 }
 
 #[test]
@@ -43,7 +43,7 @@ fn an_empty_file_is_on() {
 fn an_unknown_key_is_ignored_with_its_name() {
     assert_eq!(
         switch_of("savings_line = false\ncolour = true\n"),
-        (true, Some("tn: ignoring ~/.config/tensile/config.toml: unknown key colour".to_owned()))
+        (true, Some("ccjin: ignoring ~/.config/ccjin/config.toml: unknown key colour".to_owned()))
     );
 }
 
@@ -51,7 +51,7 @@ fn an_unknown_key_is_ignored_with_its_name() {
 fn a_line_without_equals_does_not_parse() {
     assert_eq!(
         switch_of("# settings\nsavings_line false\n"),
-        (true, Some("tn: ignoring ~/.config/tensile/config.toml: line 2 does not parse".to_owned()))
+        (true, Some("ccjin: ignoring ~/.config/ccjin/config.toml: line 2 does not parse".to_owned()))
     );
 }
 
@@ -59,7 +59,7 @@ fn a_line_without_equals_does_not_parse() {
 fn a_value_other_than_true_or_false_does_not_parse() {
     assert_eq!(
         switch_of("savings_line = \"false\"\n"),
-        (true, Some("tn: ignoring ~/.config/tensile/config.toml: line 1 does not parse".to_owned()))
+        (true, Some("ccjin: ignoring ~/.config/ccjin/config.toml: line 1 does not parse".to_owned()))
     );
 }
 
@@ -67,6 +67,6 @@ fn a_value_other_than_true_or_false_does_not_parse() {
 fn a_table_header_does_not_parse() {
     assert_eq!(
         switch_of("\n\n[savings]\n"),
-        (true, Some("tn: ignoring ~/.config/tensile/config.toml: line 3 does not parse".to_owned()))
+        (true, Some("ccjin: ignoring ~/.config/ccjin/config.toml: line 3 does not parse".to_owned()))
     );
 }

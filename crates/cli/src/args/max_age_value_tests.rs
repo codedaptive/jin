@@ -6,7 +6,7 @@ fn strings(words: &[&str]) -> Vec<String> {
 }
 
 fn refused(what: &str, verb: &str) -> Result<u64, UsageError> {
-    Err(UsageError { what: what.to_string(), fix: format!("tn {verb} --max-age 1h") })
+    Err(UsageError { what: what.to_string(), fix: format!("ccjin {verb} --max-age 1h") })
 }
 
 fn not_a_time(value: &str) -> String {

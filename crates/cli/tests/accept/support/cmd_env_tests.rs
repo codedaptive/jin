@@ -37,7 +37,7 @@ fn a_child_sees_the_worlds_homes_offline_cargo_and_no_caller_variable() {
     assert!(w.cargo_home.starts_with(&w.root), "cargo home {} outside the world", w.cargo_home.display());
     assert!(lines.contains(&"CARGO_NET_OFFLINE=true"), "{text}");
     assert!(lines.contains(&"GIT_CONFIG_NOSYSTEM=1"), "{text}");
-    assert!(lines.contains(&format!("TN_ACCEPT_MARK={}", w.marks.display()).as_str()), "{text}");
+    assert!(lines.contains(&format!("CCJIN_ACCEPT_MARK={}", w.marks.display()).as_str()), "{text}");
     assert!(lines.iter().any(|l| l.starts_with(&format!("PATH={}", bin_first.to_string_lossy()))), "{text}");
     assert!(!lines.iter().any(|l| l.starts_with("CODETEAM_")), "{text}");
     assert!(!lines.iter().any(|l| l.starts_with("CARGO_TARGET_DIR=")), "{text}");

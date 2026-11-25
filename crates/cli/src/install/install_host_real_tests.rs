@@ -7,7 +7,7 @@ use super::InstallHost;
 use crate::args::UsageError;
 
 fn exe() -> io::Result<PathBuf> {
-    Ok(PathBuf::from("/opt/tools/tensile"))
+    Ok(PathBuf::from("/opt/tools/ccjin"))
 }
 
 fn gone() -> io::Result<PathBuf> {
@@ -32,7 +32,7 @@ fn every_value_lands_in_its_field() {
         Ok(InstallHost {
             home: PathBuf::from(HOME),
             path_var: os("/usr/bin:/bin"),
-            exe: PathBuf::from("/opt/tools/tensile"),
+            exe: PathBuf::from("/opt/tools/ccjin"),
             cwd: PathBuf::from("/work/project"),
             prefixes: vec![PathBuf::from("/opt/homebrew"), PathBuf::from("/usr/local")],
             interactive: true,
@@ -56,7 +56,7 @@ fn each_cause_has_its_what_and_fix_home_first() {
     };
     let missing = UsageError {
         what: "cannot find the running binary: gone".to_string(),
-        fix: "run tensile from its file (not through a deleted or moved path), then try again".to_string(),
+        fix: "run ccjin from its file (not through a deleted or moved path), then try again".to_string(),
     };
     let rows = [
         (None, exe(), &unset),

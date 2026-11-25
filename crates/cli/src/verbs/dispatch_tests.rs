@@ -40,24 +40,24 @@ fn help_prints_the_help_and_exits_0() {
 }
 
 #[test]
-fn version_is_one_line_naming_tn() {
+fn version_is_one_line_naming_ccjin() {
     let a = dispatch(&Command::Version, &Named, Path::new("/r"));
     assert_eq!(a.code, 0);
-    assert_eq!(a.stdout, format!("tn {} (build {})\n", env!("CARGO_PKG_VERSION"), this_build()));
+    assert_eq!(a.stdout, format!("ccjin {} (build {})\n", env!("CARGO_PKG_VERSION"), this_build()));
 }
 
 #[test]
 fn each_verb_reaches_its_own_seam_method() {
     let cases = [
-        (Command::Run(RunArgs::default()), "tn: run cannot finish: run-method is not installed\n"),
-        (Command::Status(StatusArgs::default()), "tn: status cannot finish: status-method is not installed\n"),
+        (Command::Run(RunArgs::default()), "ccjin: run cannot finish: run-method is not installed\n"),
+        (Command::Status(StatusArgs::default()), "ccjin: status cannot finish: status-method is not installed\n"),
         (
             Command::Proven(ProvenArgs { commit: "HEAD".into(), ..Default::default() }),
-            "tn: proven cannot finish: proven-method is not installed\n",
+            "ccjin: proven cannot finish: proven-method is not installed\n",
         ),
-        (Command::Checks(ChecksArgs::default()), "tn: checks cannot finish: checks-method is not installed\n"),
-        (Command::Show(ShowArgs::default()), "tn: show cannot finish: show-method is not installed\n"),
-        (Command::Init(InitArgs::default()), "tn: init cannot finish: init-method is not installed\n"),
+        (Command::Checks(ChecksArgs::default()), "ccjin: checks cannot finish: checks-method is not installed\n"),
+        (Command::Show(ShowArgs::default()), "ccjin: show cannot finish: show-method is not installed\n"),
+        (Command::Init(InitArgs::default()), "ccjin: init cannot finish: init-method is not installed\n"),
     ];
     for (cmd, start) in cases {
         let a = dispatch(&cmd, &Named, Path::new("/r"));

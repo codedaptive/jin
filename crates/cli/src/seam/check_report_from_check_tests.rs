@@ -4,7 +4,7 @@ use checks::{Check, Cover, Kind};
 use receipts::Verdict as R;
 
 pub(super) fn check(id: &str, run: &[&str], tools: &[&str]) -> Check {
-    let mut c = Check::new(id.into(), "tensile.toml".into(), run.iter().map(|w| (*w).to_string()).collect(), Kind::Test, Cover::Repository);
+    let mut c = Check::new(id.into(), "jin.toml".into(), run.iter().map(|w| (*w).to_string()).collect(), Kind::Test, Cover::Repository);
     c.line = 2;
     c.col = 6;
     c.tools = tools.iter().map(|w| (*w).to_string()).collect();

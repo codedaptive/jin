@@ -4,13 +4,13 @@ use super::{
     parse_uninstall_args, Command, UsageError,
 };
 
-/// Verbs spec s6 gives `tn` that this build does not have; refused by name, as the options are.
+/// Verbs spec s6 gives `ccjin` that this build does not have; refused by name, as the options are.
 const NOT_IN_THIS_BUILD: [&str; 1] = ["clean"];
 
 /// The command line, without the program name, as the `Command` it asks for.
 pub fn parse_args(args: &[String]) -> Result<Command, UsageError> {
     let Some((verb, rest)) = args.split_first() else {
-        return Err(UsageError { what: "no verb".to_string(), fix: "tn help".to_string() });
+        return Err(UsageError { what: "no verb".to_string(), fix: "ccjin help".to_string() });
     };
     match verb.as_str() {
         "help" | "--help" | "-h" => Ok(Command::Help),
@@ -25,9 +25,9 @@ pub fn parse_args(args: &[String]) -> Result<Command, UsageError> {
         "install" => parse_install_args(rest).map(Command::Install),
         "uninstall" => parse_uninstall_args(rest).map(Command::Uninstall),
         v if NOT_IN_THIS_BUILD.contains(&v) => Err(UsageError {
-            what: format!("tn {v} is not in this build"),
-            fix: "tn help".to_string(),
+            what: format!("ccjin {v} is not in this build"),
+            fix: "ccjin help".to_string(),
         }),
-        v => Err(UsageError { what: format!("unknown verb {v}"), fix: "tn help".to_string() }),
+        v => Err(UsageError { what: format!("unknown verb {v}"), fix: "ccjin help".to_string() }),
     }
 }

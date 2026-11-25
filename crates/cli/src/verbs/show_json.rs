@@ -1,4 +1,4 @@
-//! show_json: one receipt's facts as JSON members, for `tn show --json` (spec s6, s7).
+//! show_json: one receipt's facts as JSON members, for `ccjin show --json` (spec s6, s7).
 use receipts::{verdict_label, Receipt};
 
 use super::command_words::command_words;

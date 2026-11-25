@@ -17,13 +17,13 @@ fn wired_run_opens_nothing_when_nothing_is_to_run() {
     ];
     for (name, file, args, problems) in rows {
         let repo = Scratch::repo();
-        repo.write("tensile.toml", file);
-        repo.add("tensile.toml");
+        repo.write("jin.toml", file);
+        repo.add("jin.toml");
         match wired_run(&repo.0, &args) {
             Err(SeamError::Problems(found)) => assert!(problems && !found.is_empty(), "{name}: {found:?}"),
             answer => assert_eq!(answer, Ok(RunOutcome::default()), "{name}"),
         }
-        assert!(!repo.0.join(".tensile").exists(), "{name}");
+        assert!(!repo.0.join(".jin").exists(), "{name}");
     }
 }
 

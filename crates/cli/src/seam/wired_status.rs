@@ -1,4 +1,4 @@
-//! wired_status: what `tn status` answers through the checks, receipts and runners crates (spec s8).
+//! wired_status: what `ccjin status` answers through the checks, receipts and runners crates (spec s8).
 use super::check_base::check_base;
 use super::declared_checks::declared_checks;
 use super::disputed_names::disputed_names;
@@ -12,15 +12,15 @@ use crate::report::CheckReport;
 use std::path::Path;
 
 /// The checks `args` selects in the repository holding `folder`, each answered from the receipts the store
-/// `.tensile/` knows of on the code it covers as it stands now; a check whose code cannot be read is unproven,
+/// `.jin/` knows of on the code it covers as it stands now; a check whose code cannot be read is unproven,
 /// with why, all under `args`' `--here` and `--max-age`, with one time asked for every check. It starts no check;
 /// under `--here` it asks each selected check's tools their versions, as that check's run would. Opening the store
-/// rebuilds a missing or stale index from validation/tensile/ (item 5); a receipt in the store alone never proves
+/// rebuilds a missing or stale index from validation/jin/ (item 5); a receipt in the store alone never proves
 /// (spec s7). A receipt without a valid signature by the build that made it, whatever that build (receipts' lookup),
 /// is dropped before the check is answered (`narrowed_candidates`), with any older receipt of its key and platform it
 /// shadows, so neither is shown,
 /// not even as the receipt the check nearly had. A check whose receipts in the directory disagree on its code is disputed, naming the tests
-/// that both passed and failed as their lists and skipped names in validation/tensile/ and the store give them; an
+/// that both passed and failed as their lists and skipped names in validation/jin/ and the store give them; an
 /// answer whose receipt settled a dispute names the receipts it replaced (once disputed), and one of a measure shows
 /// the numbers its receipt holds. Any problem in the check files is the answer; no check selected is an empty
 /// answer.
@@ -34,7 +34,7 @@ pub(crate) fn wired_status(folder: &Path, args: &StatusArgs) -> Result<Vec<Check
         return Ok(Vec::new());
     }
     let store = receipts::open_store(&d.top)
-        .map_err(|e| SeamError::Broke(format!("the store .tensile/ cannot be opened: {e}")))?;
+        .map_err(|e| SeamError::Broke(format!("the store .jin/ cannot be opened: {e}")))?;
     let disputed_tests = |dispute: &receipts::Dispute| disputed_names(&d.top, &store, dispute);
     let reads = StatusReads { disputed_tests: &disputed_tests };
     let now = receipts::now_ms();

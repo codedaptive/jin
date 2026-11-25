@@ -1,8 +1,8 @@
-//! ReproduceReport: the facts of one `tn reproduce` answer.
+//! ReproduceReport: the facts of one `ccjin reproduce` answer.
 //! No sibling test: it only declares a plain struct, which has no behaviour a test could fail on.
 use super::{CheckReport, PastNumber};
 
-/// What `tn reproduce` answers (spec s14): the second run's check answer and how it compared with what it repeated.
+/// What `ccjin reproduce` answers (spec s14): the second run's check answer and how it compared with what it repeated.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ReproduceReport {
     /// The second run's answer for the check: its verdict, numbers and the receipt it wrote, if any.

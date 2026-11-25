@@ -1,4 +1,5 @@
-//! verb_proven: `tn proven <commit>`, the proof at a commit from its own receipts; starts no check (under `--here` the seam asks this machine's tools their versions).
+//! verb_proven: `ccjin proven <commit>`, the proof at a commit from its own receipts; starts no check
+//! (under `--here` the seam asks this machine's tools their versions).
 use super::{answer_from_report, seam_answer, Answer};
 use crate::args::ProvenArgs;
 use crate::report::Report;

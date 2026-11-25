@@ -17,7 +17,7 @@ fn strings(words: &[&str]) -> Vec<String> {
 
 #[test]
 fn empty_args_ask_for_a_verb() {
-    assert_eq!(parse(&[]), usage("no verb", "tn help"));
+    assert_eq!(parse(&[]), usage("no verb", "ccjin help"));
 }
 
 #[test]
@@ -73,22 +73,22 @@ fn run_double_dash_takes_the_rest_as_the_command() {
 
 #[test]
 fn run_double_dash_without_a_command_is_refused() {
-    assert_eq!(parse(&["run", "--"]), usage("tn run -- needs a command", "tn run -- <command>"));
+    assert_eq!(parse(&["run", "--"]), usage("ccjin run -- needs a command", "ccjin run -- <command>"));
 }
 
 #[test]
 fn run_selectors_and_double_dash_are_refused() {
-    let expected = usage("a check and -- <command> cannot be combined", "tn run <check>, or tn run -- <command>");
+    let expected = usage("a check and -- <command> cannot be combined", "ccjin run <check>, or ccjin run -- <command>");
     assert_eq!(parse(&["run", "unit", "--", "make", "test"]), expected);
 }
 
 #[test]
 fn level_without_a_value_is_refused() {
-    let run = usage("--level needs a value", "tn run --level <label>");
+    let run = usage("--level needs a value", "ccjin run --level <label>");
     assert_eq!(parse(&["run", "--level"]), run);
     assert_eq!(parse(&["run", "--level="]), run);
     assert_eq!(parse(&["run", "--level", "--json"]), run);
-    assert_eq!(parse(&["status", "--level"]), usage("--level needs a value", "tn status --level <label>"));
+    assert_eq!(parse(&["status", "--level"]), usage("--level needs a value", "ccjin status --level <label>"));
 }
 
 #[test]
@@ -106,7 +106,7 @@ fn status_takes_json_level_and_selectors() {
 
 #[test]
 fn status_refuses_run_only_flags() {
-    assert_eq!(parse(&["status", "--fresh"]), usage("unknown option --fresh for tn status", "tn help"));
+    assert_eq!(parse(&["status", "--fresh"]), usage("unknown option --fresh for ccjin status", "ccjin help"));
 }
 
 #[test]
@@ -117,13 +117,13 @@ fn proven_takes_one_commit_and_its_flags() {
 
 #[test]
 fn proven_with_no_commit_is_refused() {
-    assert_eq!(parse(&["proven"]), usage("tn proven needs a commit", "tn proven HEAD"));
-    assert_eq!(parse(&["proven", "--json"]), usage("tn proven needs a commit", "tn proven HEAD"));
+    assert_eq!(parse(&["proven"]), usage("ccjin proven needs a commit", "ccjin proven HEAD"));
+    assert_eq!(parse(&["proven", "--json"]), usage("ccjin proven needs a commit", "ccjin proven HEAD"));
 }
 
 #[test]
 fn proven_with_two_commits_is_refused() {
-    assert_eq!(parse(&["proven", "HEAD", "main"]), usage("tn proven takes one commit", "tn proven <commit>"));
+    assert_eq!(parse(&["proven", "HEAD", "main"]), usage("ccjin proven takes one commit", "ccjin proven <commit>"));
 }
 
 #[test]
@@ -140,8 +140,8 @@ fn checks_takes_json() {
 
 #[test]
 fn checks_with_an_extra_word_is_refused() {
-    assert_eq!(parse(&["checks", "unit"]), usage("tn checks takes no argument", "tn checks"));
-    assert_eq!(parse(&["checks", "--level", "x"]), usage("unknown option --level for tn checks", "tn help"));
+    assert_eq!(parse(&["checks", "unit"]), usage("ccjin checks takes no argument", "ccjin checks"));
+    assert_eq!(parse(&["checks", "--level", "x"]), usage("unknown option --level for ccjin checks", "ccjin help"));
 }
 
 #[test]
@@ -151,7 +151,7 @@ fn options_not_in_this_build_are_refused_by_name_on_every_verb() {
     for verb in ["run", "status", "proven", "checks"] {
         let only_here = if matches!(verb, "run" | "checks") { &run_and_checks[..] } else { &[] };
         for &option in every_verb.iter().chain(only_here) {
-            let what = format!("{option} is not in this build of tn");
+            let what = format!("{option} is not in this build of ccjin");
             let fix = format!("run without {option}");
             assert_eq!(parse(&[verb, option]), usage(&what, &fix), "{verb} {option}");
         }
@@ -162,7 +162,7 @@ fn options_not_in_this_build_are_refused_by_name_on_every_verb() {
 fn an_option_not_in_this_build_with_equals_is_named_without_its_value() {
     assert_eq!(
         parse(&["run", "--reach=main"]),
-        usage("--reach is not in this build of tn", "run without --reach")
+        usage("--reach is not in this build of ccjin", "run without --reach")
     );
 }
 
@@ -186,16 +186,16 @@ fn init_routes_to_its_parser() {
 
 #[test]
 fn verbs_not_in_this_build_are_refused_by_name() {
-    assert_eq!(parse(&["clean"]), usage("tn clean is not in this build", "tn help"));
+    assert_eq!(parse(&["clean"]), usage("ccjin clean is not in this build", "ccjin help"));
 }
 
 #[test]
 fn unknown_option_names_the_option_and_verb() {
-    assert_eq!(parse(&["run", "--quick"]), usage("unknown option --quick for tn run", "tn help"));
-    assert_eq!(parse(&["proven", "HEAD", "-x"]), usage("unknown option -x for tn proven", "tn help"));
+    assert_eq!(parse(&["run", "--quick"]), usage("unknown option --quick for ccjin run", "ccjin help"));
+    assert_eq!(parse(&["proven", "HEAD", "-x"]), usage("unknown option -x for ccjin proven", "ccjin help"));
 }
 
 #[test]
 fn unknown_verb_is_refused() {
-    assert_eq!(parse(&["prove"]), usage("unknown verb prove", "tn help"));
+    assert_eq!(parse(&["prove"]), usage("unknown verb prove", "ccjin help"));
 }

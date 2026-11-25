@@ -3,7 +3,7 @@
 use std::fs;
 use std::process::Command;
 
-use crate::support::{new_repo, receipt_files, run_case, snapshot, tn};
+use crate::support::{ccjin, new_repo, receipt_files, run_case, snapshot};
 
 const CHECK_FILE: &str = "[[check]]\nid = \"demo\"\nrun = \"cargo test\"\n";
 
@@ -26,13 +26,13 @@ fn t_token_leak() {
 fn item_22_a_shared_receipt_is_scrubbed() {
     run_case(22, |w, c| {
         let lib = LIB.replace("TOKEN", TOKEN);
-        let repo = new_repo(w, "twentytwo", &[("tensile.toml", CHECK_FILE), ("src/lib.rs", &lib)]);
-        let ran = tn(w, &repo, &["run"]);
-        c.check(ran.code == Some(1), &format!("tn run exits 1 (a test failed), saw {}", ran.shown()));
+        let repo = new_repo(w, "twentytwo", &[("jin.toml", CHECK_FILE), ("src/lib.rs", &lib)]);
+        let ran = ccjin(w, &repo, &["run"]);
+        c.check(ran.code == Some(1), &format!("ccjin run exits 1 (a test failed), saw {}", ran.shown()));
 
         let files = receipt_files(&repo, "demo");
         let [file] = files.as_slice() else {
-            return c.check(false, &format!("one receipt in validation/tensile/demo, saw {files:?}"));
+            return c.check(false, &format!("one receipt in validation/jin/demo, saw {files:?}"));
         };
         let receipt = fs::read_to_string(file).unwrap_or_default();
         c.check(receipt.contains("t_token_leak"), "the receipt names the failing test t_token_leak");
@@ -49,14 +49,14 @@ fn item_22_a_shared_receipt_is_scrubbed() {
         ];
         banned.extend(host_names().into_iter().map(|name| ("the host name", name)));
         // Every shared file: the receipt and the lists of test names beside it.
-        let shared = snapshot(&repo.join("validation/tensile"));
+        let shared = snapshot(&repo.join("validation/jin"));
         for (what, value) in &banned {
             let holders: Vec<&String> = shared
                 .iter()
                 .filter(|(_, bytes)| String::from_utf8_lossy(bytes).contains(value.as_str()))
                 .map(|(rel, _)| rel)
                 .collect();
-            let want = format!("no file under validation/tensile/ holds {what} ({value})");
+            let want = format!("no file under validation/jin/ holds {what} ({value})");
             c.check(holders.is_empty(), &format!("{want}, saw it in {holders:?}"));
         }
     });

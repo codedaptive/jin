@@ -25,7 +25,7 @@ type Row<'a> = (&'a str, R, &'a str, f64, bool, Option<&'a str>, CheckReport);
 
 #[test]
 fn report_from_run_adds_how_the_run_answered() {
-    let file = "validation/tensile/unit/0123456789abcdef.json";
+    let file = "validation/jin/unit/0123456789abcdef.json";
     let rows: Vec<Row> = vec![
         (
             "a proven run that wrote its file",

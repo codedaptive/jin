@@ -42,7 +42,7 @@ pub struct CheckReport {
     pub covers: Vec<String>,
     /// Run with no check file: the receipt is kept in the store only.
     pub local: bool,
-    /// The receipt that would answer is in this folder's store only, not in validation/tensile/ (status).
+    /// The receipt that would answer is in this folder's store only, not in validation/jin/ (status).
     pub in_store_only: bool,
     /// How long before the question the shown receipt started, in whole seconds, when the answer depends on its age:
     /// under `--max-age`, or when a fresh check's receipt does not count.

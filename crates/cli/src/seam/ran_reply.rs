@@ -1,4 +1,4 @@
-//! ran_reply: what `tn run` says of a check it runs under the folder's lock (spec s7, s11). No sibling unit test:
+//! ran_reply: what `ccjin run` says of a check it runs under the folder's lock (spec s7, s11). No sibling unit test:
 //! it runs the check and writes its receipt into a real store; its tests are the integration group's
 //! seam::run_one_integration and integration::run_verb_answer_tests.
 use super::not_run_by_name::not_run_by_name;
@@ -13,7 +13,7 @@ use crate::savings::RunCount;
 use receipts::{ReceiptKey, RunAnswer, Store};
 
 /// The reply once `plan` runs on `key` (`run_locked`), over `base`. A run of this call reports its receipt, the file
-/// it wrote in validation/tensile/ when it was shared there (relative to `plan.top`, in the folder `shared_folder`
+/// it wrote in validation/jin/ when it was shared there (relative to `plan.top`, in the folder `shared_folder`
 /// finds), and the tests asked for by name that did not run (`not_run_by_name`); the first run's receipt answers a
 /// caller that waited for it. Either goes through `reply_with_receipt`, with `owed`. A run that cannot be made leaves the check broken, with why, and no count.
 pub(super) fn ran_reply(

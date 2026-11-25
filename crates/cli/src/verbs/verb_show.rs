@@ -1,4 +1,4 @@
-//! verb_show: `tn show <receipt-id or check>`, one receipt's facts, its whole log or its test names; starts nothing.
+//! verb_show: `ccjin show <receipt-id or check>`, one receipt's facts, its whole log or its test names; starts nothing.
 use super::show_test_list::TESTS_NOTE;
 use super::{nothing_answers, seam_answer, show_json, show_plain, show_standing, show_test_list, Answer};
 use crate::args::ShowArgs;
@@ -19,13 +19,13 @@ struct View {
 /// The receipt `args.target` names through `world`: its facts, or with `--log` its log, or with `--tests` its test
 /// names, where this machine has them. A target nothing answers for is a usage error (2), and so is a fresh check
 /// given by name, in every view: it names its newest receipt and that receipt's age, and when its receipts disagree the
-/// dispute and the disputed tests, and the step is `tn run <check>`.
+/// dispute and the disputed tests, and the step is `ccjin run <check>`.
 /// Every other found receipt, by id or by check, exits with its verdict's code (spec s9); a check whose receipts
 /// disagree exits 5, with the step that settles it; a check proven here and still owed another platform's proof exits
-/// 6, with `tn run`'s step that names each owed platform. A log not here exits 0 with the step that gets it, unless the
-/// check is disputed or proven and owed; test names not here keep the code the receipt earns, and their next step
-/// unless the check is disputed or proven and owed.
-/// No saving: the tokens-saved line is `tn run`'s alone (spec s16).
+/// 6, with `ccjin run`'s step that names each owed platform. A log not here exits 0 with the step that gets it,
+/// unless the check is disputed or proven and owed; test names not here keep the code the receipt earns, and their
+/// next step unless the check is disputed or proven and owed.
+/// No saving: the tokens-saved line is `ccjin run`'s alone (spec s16).
 pub fn verb_show(args: &ShowArgs, world: &dyn Proving, folder: &Path) -> Answer {
     match world.show(folder, args) {
         Err(e) => seam_answer(&e, "show", args.json),
@@ -62,10 +62,10 @@ fn found(args: &ShowArgs, shown: &Shown) -> Answer {
         if shown.for_check && !shown.owed.is_empty() {
             plain.push_str(&format!("owed     {}\n", shown.owed.join(", ")));
         }
-        View { plain, next: format!("the whole output: tn show {} --log", receipt.id), here: true }
+        View { plain, next: format!("the whole output: ccjin show {} --log", receipt.id), here: true }
     };
     let (status, step) = show_standing(shown);
-    // A log not here answers 0 with the step that gets it (spec s6, the tn show row), unless the standing gives a
+    // A log not here answers 0 with the step that gets it (spec s6, the ccjin show row), unless the standing gives a
     // step of its own.
     let status = if !view.here && args.log && step.is_none() { ExitStatus::Proven } else { status };
     let next = step.unwrap_or(view.next);
@@ -78,11 +78,11 @@ fn log_view(shown: &Shown, members: &mut Members) -> View {
     let Some(bytes) = &shown.log else {
         members.push(("log_text".to_string(), JsonValue::Null));
         let plain = format!(
-            "tn: the log of receipt {} is not on this machine: a log stays in the store of the machine that ran the \
+            "ccjin: the log of receipt {} is not on this machine: a log stays in the store of the machine that ran the \
              check\n",
             receipt.id
         );
-        let next = format!("run it here to keep its log: tn run {} --fresh", receipt.check.id);
+        let next = format!("run it here to keep its log: ccjin run {} --fresh", receipt.check.id);
         return View { plain, next, here: false };
     };
     let mut plain = String::from_utf8_lossy(bytes).into_owned();
@@ -90,7 +90,7 @@ fn log_view(shown: &Shown, members: &mut Members) -> View {
     if !plain.ends_with('\n') {
         plain.push('\n');
     }
-    View { plain, next: format!("the receipt's facts: tn show {}", receipt.id), here: true }
+    View { plain, next: format!("the receipt's facts: ccjin show {}", receipt.id), here: true }
 }
 
 /// The receipt's test names, each failing one marked, where they are here (its shared test list, else its results
@@ -101,17 +101,17 @@ fn tests_view(shown: &Shown, members: &mut Members) -> View {
     let Some(names) = &shown.tests else {
         members.extend([("test_names".to_string(), JsonValue::Null), note]);
         let plain = format!(
-            "tn: the names of receipt {}'s tests are not here: they are kept in validation/tensile/ with a shared \
+            "ccjin: the names of receipt {}'s tests are not here: they are kept in validation/jin/ with a shared \
              receipt\n",
             receipt.id
         );
-        let next = format!("run it here to list them: tn run {} --fresh", receipt.check.id);
+        let next = format!("run it here to list them: ccjin run {} --fresh", receipt.check.id);
         return View { plain, next, here: false };
     };
     let listed = JsonValue::Arr(names.iter().map(|n| JsonValue::Str(n.clone())).collect());
     members.extend([("test_names".to_string(), listed), note]);
     let plain = show_test_list(names, &receipt.tests.failures);
-    View { plain, next: format!("the receipt's facts: tn show {}", receipt.id), here: true }
+    View { plain, next: format!("the receipt's facts: ccjin show {}", receipt.id), here: true }
 }
 
 /// Text is `plain` then the `next:` line; JSON is one object: verb, `members`, exit, next.

@@ -17,14 +17,14 @@ fn init_json_is_one_object_in_key_order() {
             "{\"verb\":\"init\",\"check_file\":\"written\",\"shapes\":[\"cargo workspace\"],\
              \"checks\":[\"core-unit\",\"core-integration\"],\"why\":null,\"folder\":\"made\",\
              \"gitattributes\":\"added\",\"changed\":true,\"exit\":0,\
-             \"next\":\"git add tensile.toml validation/tensile .gitattributes, then: tn checks\"}\n",
+             \"next\":\"git add jin.toml validation/jin .gitattributes, then: ccjin checks\"}\n",
         ),
         (
             CheckFileOutcome::Kept { tracked: true },
             false,
             false,
             "{\"verb\":\"init\",\"check_file\":\"kept\",\"shapes\":[],\"checks\":[],\"why\":null,\
-             \"folder\":\"there\",\"gitattributes\":\"there\",\"changed\":false,\"exit\":0,\"next\":\"tn checks\"}\n",
+             \"folder\":\"there\",\"gitattributes\":\"there\",\"changed\":false,\"exit\":0,\"next\":\"ccjin checks\"}\n",
         ),
         (
             no_shape,
@@ -32,7 +32,7 @@ fn init_json_is_one_object_in_key_order() {
             false,
             "{\"verb\":\"init\",\"check_file\":\"no shape\",\"shapes\":[],\"checks\":[],\
              \"why\":\"no \\\"Cargo.toml\\\" here\",\"folder\":\"made\",\"gitattributes\":\"there\",\
-             \"changed\":true,\"exit\":0,\"next\":\"write tensile.toml by hand\"}\n",
+             \"changed\":true,\"exit\":0,\"next\":\"write jin.toml by hand\"}\n",
         ),
     ];
     for (check_file, made_folder, added_line, expected) in rows {

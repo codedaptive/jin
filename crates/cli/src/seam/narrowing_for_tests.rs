@@ -7,7 +7,7 @@ use receipts::{Here, Narrowing};
 use super::narrowing_for::narrowing_for;
 
 pub(super) fn check(id: &str) -> Check {
-    Check::new(id.into(), "tensile.toml".into(), vec!["make".into(), "test".into()], Kind::Test, Cover::Paths(vec!["src".into()]))
+    Check::new(id.into(), "jin.toml".into(), vec!["make".into(), "test".into()], Kind::Test, Cover::Paths(vec!["src".into()]))
 }
 
 pub(super) fn tools(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {

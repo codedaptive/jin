@@ -1,5 +1,5 @@
-//! wired_init: `tn init` through git and the checks crate: a tensile.toml proposed from the build files,
-//! validation/tensile/ and the .gitattributes line for receipts.
+//! wired_init: `ccjin init` through git and the checks crate: a jin.toml proposed from the build files,
+//! validation/jin/ and the .gitattributes line for receipts.
 //! No sibling unit test: it writes files and runs git. The ZIT integration::init_verb_tests covers it.
 use super::checked_out_paths::checked_out_paths;
 use super::declared_checks::declared_checks;
@@ -18,16 +18,16 @@ use std::fs::OpenOptions;
 use std::io::{ErrorKind, Write};
 use std::path::Path;
 
-/// Sets up the repository holding `folder` for tn. A tensile.toml at its top (any kind of entry) is kept, noting
+/// Sets up the repository holding `folder` for ccjin. A jin.toml at its top (any kind of entry) is kept, noting
 /// whether git tracks it; else the checks crate proposes one from the files git sees, tracked or untracked and not
-/// ignored, and tn writes it only when it reads cleanly beside the tracked check files and no tensile.toml has appeared
-/// meanwhile. Then validation/tensile/ is made, with an empty .gitkeep, when it is missing or holds no entry, and
-/// `validation/tensile/** -diff` is added to the top .gitattributes when no line equals it. Every error of the
+/// ignored, and ccjin writes it only when it reads cleanly beside the tracked check files and no jin.toml has appeared
+/// meanwhile. Then validation/jin/ is made, with an empty .gitkeep, when it is missing or holds no entry, and
+/// `validation/jin/** -diff` is added to the top .gitattributes when no line equals it. Every error of the
 /// proposal returns before anything is written.
 pub(super) fn wired_init(folder: &Path) -> Result<InitOutcome, SeamError> {
     let top = GitVcs::default().working_copy_root(folder).map_err(|e| seam_error_from_git(&e))?;
-    let check_file = if std::fs::symlink_metadata(top.join("tensile.toml")).is_ok() {
-        CheckFileOutcome::Kept { tracked: tracked(&top)?.iter().any(|path| path == "tensile.toml") }
+    let check_file = if std::fs::symlink_metadata(top.join("jin.toml")).is_ok() {
+        CheckFileOutcome::Kept { tracked: tracked(&top)?.iter().any(|path| path == "jin.toml") }
     } else {
         propose(folder, &top)?
     };
@@ -63,32 +63,32 @@ fn propose(folder: &Path, top: &Path) -> Result<CheckFileOutcome, SeamError> {
     write_proposal(top, &text, shapes, ids)
 }
 
-/// Writes `text` as a new top tensile.toml, never over one: a tensile.toml made since tn looked is kept and taken as
-/// untracked, since it appeared after tn found none at the top.
+/// Writes `text` as a new top jin.toml, never over one: a jin.toml made since ccjin looked is kept and taken as
+/// untracked, since it appeared after ccjin found none at the top.
 fn write_proposal(top: &Path, text: &str, shapes: Vec<Shape>, ids: Vec<String>) -> Result<CheckFileOutcome, SeamError> {
-    match OpenOptions::new().write(true).create_new(true).open(top.join("tensile.toml")) {
+    match OpenOptions::new().write(true).create_new(true).open(top.join("jin.toml")) {
         Err(e) if e.kind() == ErrorKind::AlreadyExists => Ok(CheckFileOutcome::Kept { tracked: false }),
-        Err(e) => Err(cannot("write tensile.toml", &e)),
+        Err(e) => Err(cannot("write jin.toml", &e)),
         Ok(mut file) => {
-            file.write_all(text.as_bytes()).map_err(|e| cannot("write tensile.toml", &e))?;
+            file.write_all(text.as_bytes()).map_err(|e| cannot("write jin.toml", &e))?;
             Ok(CheckFileOutcome::Written { shapes, ids })
         }
     }
 }
 
-/// Makes validation/tensile/ with an empty .gitkeep when it is missing or holds no entry, so git keeps the folder;
+/// Makes validation/jin/ with an empty .gitkeep when it is missing or holds no entry, so git keeps the folder;
 /// whether it did.
 fn make_folder(top: &Path) -> Result<bool, SeamError> {
-    let dir = top.join("validation/tensile");
+    let dir = top.join("validation/jin");
     if std::fs::read_dir(&dir).is_ok_and(|mut entries| entries.next().is_some()) {
         return Ok(false);
     }
-    std::fs::create_dir_all(&dir).map_err(|e| cannot("make validation/tensile/", &e))?;
-    std::fs::write(dir.join(".gitkeep"), "").map_err(|e| cannot("write validation/tensile/.gitkeep", &e))?;
+    std::fs::create_dir_all(&dir).map_err(|e| cannot("make validation/jin/", &e))?;
+    std::fs::write(dir.join(".gitkeep"), "").map_err(|e| cannot("write validation/jin/.gitkeep", &e))?;
     Ok(true)
 }
 
-/// Adds `validation/tensile/** -diff` to the top .gitattributes, made when missing, unless a line equals it; whether
+/// Adds `validation/jin/** -diff` to the top .gitattributes, made when missing, unless a line equals it; whether
 /// it did.
 fn add_line(top: &Path) -> Result<bool, SeamError> {
     let path = top.join(".gitattributes");
@@ -104,7 +104,7 @@ fn add_line(top: &Path) -> Result<bool, SeamError> {
     Ok(true)
 }
 
-/// A broken run: tn could not do `what` on the disk, for the reason `e` gives.
+/// A broken run: ccjin could not do `what` on the disk, for the reason `e` gives.
 fn cannot(what: &str, e: &std::io::Error) -> SeamError {
     SeamError::Broke(format!("could not {what}: {e}"))
 }

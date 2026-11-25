@@ -1,4 +1,4 @@
-//! reproduce_exit: the exit code and next step of a `tn reproduce` answer, the first that applies (spec s9, s14).
+//! reproduce_exit: the exit code and next step of a `ccjin reproduce` answer, the first that applies (spec s9, s14).
 use super::ExitStatus;
 use crate::report::{ReproduceReport, Verdict};
 use receipts::Verdict as R;
@@ -21,18 +21,18 @@ pub fn reproduce_exit(r: &ReproduceReport) -> (ExitStatus, String) {
         },
         (Verdict::Receipt(R::NotAvailable), ..) => match &c.missing_tool {
             Some(tool) => (ExitStatus::NotAvailable, format!("install {tool}")),
-            // The same step `tn run` gives when no tool is named.
-            None => (ExitStatus::NotAvailable, "install what the check needs: see tn checks".to_string()),
+            // The same step `ccjin run` gives when no tool is named.
+            None => (ExitStatus::NotAvailable, "install what the check needs: see ccjin checks".to_string()),
         },
         (Verdict::Receipt(R::NoTests), ..) => {
             (ExitStatus::NoTests, "this check ran no test: see its command".to_string())
         }
         (_, Some(id), None) if r.agreed => {
-            (ExitStatus::Proven, format!("it reproduced: its receipt is kept in the store: tn show {id}"))
+            (ExitStatus::Proven, format!("it reproduced: its receipt is kept in the store: ccjin show {id}"))
         }
         _ if r.agreed => (
             ExitStatus::Proven,
-            "it reproduced: save the receipt file under validation/tensile/ with your work".to_string(),
+            "it reproduced: save the receipt file under validation/jin/ with your work".to_string(),
         ),
         _ => (ExitStatus::Failed, "it did not reproduce: see the numbers above".to_string()),
     }

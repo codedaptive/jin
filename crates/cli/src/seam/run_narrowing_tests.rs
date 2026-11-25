@@ -44,7 +44,7 @@ fn stored(receipt: Receipt) -> StoredReceipt {
 fn run_narrowing_keeps_only_this_builds_signed_receipts() {
     let mut forged = seal_receipt_built(receipt(4), this_build()).receipt;
     forged.signature = Some("0".repeat(64));
-    // Each row: case, the receipt, whether `tn run` may answer from it.
+    // Each row: case, the receipt, whether `ccjin run` may answer from it.
     let rows: [(&str, Receipt, bool); 4] = [
         ("this build, validly signed", seal_receipt_built(receipt(1), this_build()).receipt, true),
         ("another build, validly signed", seal_receipt_built(receipt(2), "another-build").receipt, false),

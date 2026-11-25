@@ -1,4 +1,4 @@
-//! verb_run: `tn run`, its answer and its saving (spec s5, s16).
+//! verb_run: `ccjin run`, its answer and its saving (spec s5, s16).
 use super::{answer_from_report, seam_answer, Answer};
 use crate::args::RunArgs;
 use crate::exit::{exit_status_for, next_step};
@@ -8,7 +8,7 @@ use crate::seam::Proving;
 use std::path::Path;
 
 /// Runs the selected checks through `world` and answers them. When at least one run was made or answered (K >= 1)
-/// and the exit is not 2, the answer carries the saving: X counts the characters of what tn prints, in text the
+/// and the exit is not 2, the answer carries the saving: X counts the characters of what ccjin prints, in text the
 /// whole stdout after the line, in JSON the object without `saved`, which is then printed with `saved`.
 pub fn verb_run(args: &RunArgs, world: &dyn Proving, folder: &Path) -> Answer {
     let outcome = match world.run(folder, args) {

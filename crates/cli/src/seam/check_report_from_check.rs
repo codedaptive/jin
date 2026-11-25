@@ -1,4 +1,4 @@
-//! check_report_from_check: what `tn checks` says of one declared check, before anything has run.
+//! check_report_from_check: what `ccjin checks` says of one declared check, before anything has run.
 use super::check_base::check_base;
 use crate::report::{CheckReport, Verdict};
 use checks::{Check, Cover};

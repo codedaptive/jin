@@ -3,7 +3,7 @@ use crate::report::Problem;
 
 fn checks_problem(line: usize, col: usize) -> checks::Problem {
     checks::Problem {
-        file: "crates/x/tensile.toml".into(),
+        file: "crates/x/jin.toml".into(),
         line,
         col,
         what: "the check has no run".into(),
@@ -16,7 +16,7 @@ fn keeps_file_place_what_and_fix() {
     assert_eq!(
         problem_from_checks(&checks_problem(4, 7)),
         Problem {
-            file: "crates/x/tensile.toml".into(),
+            file: "crates/x/jin.toml".into(),
             line: 4,
             col: 7,
             what: "the check has no run".into(),

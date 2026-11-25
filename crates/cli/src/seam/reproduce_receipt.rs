@@ -26,7 +26,7 @@ pub(super) fn reproduce_receipt(
 ) -> Result<(RunOutput, Repeated, bool, Vec<PastNumber>), SeamError> {
     let inputs = RunInputs { numbers: measure.numbers.clone(), ..inputs };
     let mut full = full_receipt_from_run(check, files, covered, &measure.run, &inputs)
-        .map_err(|error| SeamError::Broke(format!("tn cannot make the receipt: {error}")))?;
+        .map_err(|error| SeamError::Broke(format!("ccjin cannot make the receipt: {error}")))?;
     let (agreed, past) = agreement(&full, &against, tolerance);
     let repeats = match against {
         Against::Receipt(first) => Repeated::Receipt(first.receipt.id),
@@ -34,6 +34,6 @@ pub(super) fn reproduce_receipt(
     };
     full.reproduces = Some(ReproducesPart { repeats: repeats.clone(), tolerance, agreed });
     let output = run_output_from(full, &measure.run, inputs)
-        .map_err(|error| SeamError::Broke(format!("tn cannot seal the receipt: {error}")))?;
+        .map_err(|error| SeamError::Broke(format!("ccjin cannot seal the receipt: {error}")))?;
     Ok((output, repeats, agreed, past))
 }

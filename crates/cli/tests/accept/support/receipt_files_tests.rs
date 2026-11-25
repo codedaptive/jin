@@ -3,13 +3,13 @@ use super::{receipt_files, write_file, World};
 #[test]
 fn lists_only_the_json_files_of_that_check_sorted() {
     let w = World::new();
-    let dir = "validation/tensile/demo";
+    let dir = "validation/jin/demo";
     write_file(&w.root, &format!("{dir}/bbbbbbbbbbbbbbbb.json"), "{}");
     write_file(&w.root, &format!("{dir}/aaaaaaaaaaaaaaaa.json"), "{}");
     write_file(&w.root, &format!("{dir}/tests-0123.txt"), "t\n");
     write_file(&w.root, &format!("{dir}/notes.log"), "not a receipt");
     write_file(&w.root, &format!("{dir}/nested/cccccccccccccccc.json"), "{}");
-    write_file(&w.root, "validation/tensile/other/dddddddddddddddd.json", "{}");
+    write_file(&w.root, "validation/jin/other/dddddddddddddddd.json", "{}");
 
     let names: Vec<String> = receipt_files(&w.root, "demo")
         .iter()

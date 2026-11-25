@@ -9,13 +9,13 @@ macro_rules! show_receipt_folder_cases {
         fn $name() {
             let repo = Scratch::repo();
             let check = "[[check]]\nid = \"Unit\"\nkind = \"command\"\nrun = \"git status\"\n";
-            repo.write("tensile.toml", check);
+            repo.write("jin.toml", check);
             repo.write("src/a.txt", "one\n");
             let id = publish_receipt(&repo.0, check, receipts::Verdict::Proven, &[]);
             if $legacy {
                 fs::rename(
-                    repo.0.join("validation/tensile/unit-4e545960f1bffc13"),
-                    repo.0.join("validation/tensile/Unit"),
+                    repo.0.join("validation/jin/unit-4e545960f1bffc13"),
+                    repo.0.join("validation/jin/Unit"),
                 ).unwrap();
             }
             let (code, out, err) = repo.run(&["show", &id]);
@@ -26,6 +26,6 @@ macro_rules! show_receipt_folder_cases {
 }
 
 show_receipt_folder_cases! {
-    show_receipt_folder_mapped: false, "validation/tensile/unit-4e545960f1bffc13";
-    show_receipt_folder_legacy: true, "validation/tensile/Unit";
+    show_receipt_folder_mapped: false, "validation/jin/unit-4e545960f1bffc13";
+    show_receipt_folder_legacy: true, "validation/jin/Unit";
 }

@@ -11,12 +11,12 @@ use super::SeamError;
 /// `WAIT_LINE_EVERY` that it waits while another run holds it, after reading the store's index again, since another
 /// run may have published while it waited. The run itself happened in a clean checkout outside the folder, so only
 /// the publish takes the folder's lock (spec s11). It publishes with `output.scope`: a whole run's receipt goes into
-/// validation/tensile/ too, replacing the check's receipt there for the platform; a `RunScope::Reproduce` one stays
+/// validation/jin/ too, replacing the check's receipt there for the platform; a `RunScope::Reproduce` one stays
 /// in the store (spec s14). A lock, index or publish that fails broke the run.
 pub(super) fn publish_locked(store: &mut Store, output: &RunOutput) -> Result<Published, SeamError> {
     let _held = acquire_lock(&store.lock_path(), WAIT_LINE_EVERY, &mut say_waiting)
         .map_err(|error| SeamError::Broke(format!("the folder's run lock cannot be taken: {error}")))?;
-    store.refresh().map_err(|error| SeamError::Broke(format!("the store .tensile/ cannot be read: {error}")))?;
+    store.refresh().map_err(|error| SeamError::Broke(format!("the store .jin/ cannot be read: {error}")))?;
     store
         .publish(&output.sealed, &output.test_names, output.scope, &output.log, &output.results)
         .map_err(|error| SeamError::Broke(format!("the receipt cannot be kept: {error}")))

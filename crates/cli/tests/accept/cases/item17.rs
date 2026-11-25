@@ -6,7 +6,7 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::support::{new_repo, real_tool, receipt_files, run_case, tn, Json, Ran, World};
+use crate::support::{ccjin, new_repo, real_tool, receipt_files, run_case, Json, Ran, World};
 
 struct Runner {
     name: &'static str,
@@ -45,7 +45,7 @@ const COMMAND_CHECK: &str = "[[check]]\nid = \"unit\"\nkind = \"command\"\nrun =
 
 const RUNNERS: &[Runner] = &[
     Runner { name: "cargo", tools: &[], test: "t_sum", files: &[
-        ("tensile.toml", "[[check]]\nid = \"unit\"\nrun = \"cargo test\"\n"),
+        ("jin.toml", "[[check]]\nid = \"unit\"\nrun = \"cargo test\"\n"),
         ("src/lib.rs", "#[test]\nfn t_sum() {\n    assert_eq!(2 + 2, WANT);\n}\n"),
     ] },
     Runner { name: "swift", tools: &["swift"], test: "testSum", files: &[
@@ -55,7 +55,7 @@ const RUNNERS: &[Runner] = &[
         // environment). The caches, config, security, home, XDG homes and clang module cache are folders under the
         // world's home (SWIFT_DIRS makes all but the cache, config and security ones, which SwiftPM makes itself), so
         // nothing lands in the user temp area or ~/Library/Caches/org.swift.swiftpm.
-        ("tensile.toml", "[[check]]\nid = \"unit\"\nrun = \"swift test --build-system native --cache-path WORLD_HOME/swift/cache --config-path WORLD_HOME/swift/config --security-path WORLD_HOME/swift/security\"\nenv = { HOME = \"WORLD_HOME/swift/home\", TMPDIR = \"WORLD_HOME/swift/tmp\", XDG_CACHE_HOME = \"WORLD_HOME/swift/home/.cache\", XDG_CONFIG_HOME = \"WORLD_HOME/swift/home/.config\", XDG_DATA_HOME = \"WORLD_HOME/swift/home/.local/share\", XDG_STATE_HOME = \"WORLD_HOME/swift/home/.local/state\", CLANG_MODULE_CACHE_PATH = \"WORLD_HOME/swift/clang-module-cache\" }\n"),
+        ("jin.toml", "[[check]]\nid = \"unit\"\nrun = \"swift test --build-system native --cache-path WORLD_HOME/swift/cache --config-path WORLD_HOME/swift/config --security-path WORLD_HOME/swift/security\"\nenv = { HOME = \"WORLD_HOME/swift/home\", TMPDIR = \"WORLD_HOME/swift/tmp\", XDG_CACHE_HOME = \"WORLD_HOME/swift/home/.cache\", XDG_CONFIG_HOME = \"WORLD_HOME/swift/home/.config\", XDG_DATA_HOME = \"WORLD_HOME/swift/home/.local/share\", XDG_STATE_HOME = \"WORLD_HOME/swift/home/.local/state\", CLANG_MODULE_CACHE_PATH = \"WORLD_HOME/swift/clang-module-cache\" }\n"),
         ("Package.swift", "// swift-tools-version:5.5\nimport PackageDescription\n\nlet package = Package(name: \"Demo\", targets: [.target(name: \"Demo\"), .testTarget(name: \"DemoTests\", dependencies: [\"Demo\"])])\n"),
         ("Sources/Demo/Sum.swift", "public func sum(_ a: Int, _ b: Int) -> Int { a + b }\n"),
         ("Tests/DemoTests/SumTests.swift", "import XCTest\n@testable import Demo\n\nfinal class SumTests: XCTestCase {\n    func testSum() { XCTAssertEqual(sum(2, 2), WANT) }\n}\n"),
@@ -64,7 +64,7 @@ const RUNNERS: &[Runner] = &[
         LIB,
         PY_IGNORE,
         PY_TEST,
-        ("tensile.toml", "[[check]]\nid = \"unit\"\nrun = \"pytest -p no:cacheprovider\"\nenv = { PYTHONDONTWRITEBYTECODE = \"1\" }\n"),
+        ("jin.toml", "[[check]]\nid = \"unit\"\nrun = \"pytest -p no:cacheprovider\"\nenv = { PYTHONDONTWRITEBYTECODE = \"1\" }\n"),
     ] },
     Runner { name: "go", tools: &["go"], test: "TestSum", files: &[
         LIB,
@@ -74,25 +74,25 @@ const RUNNERS: &[Runner] = &[
         // GOTOOLCHAIN=local and GOPROXY=off: go never fetches a toolchain or a module. The build cache, GOPATH (and
         // the module cache in it) and HOME, under which go keeps its telemetry and env file, are all folders under
         // the world's home, so those caches, its telemetry and its env file stay inside the throwaway world.
-        ("tensile.toml", "[[check]]\nid = \"unit\"\nrun = \"go test ./...\"\nenv = { GOTOOLCHAIN = \"local\", GOPROXY = \"off\", GOFLAGS = \"-mod=mod\", GOCACHE = \"WORLD_HOME/go-cache\", GOPATH = \"WORLD_HOME/go\", HOME = \"WORLD_HOME/go-home\" }\n"),
+        ("jin.toml", "[[check]]\nid = \"unit\"\nrun = \"go test ./...\"\nenv = { GOTOOLCHAIN = \"local\", GOPROXY = \"off\", GOFLAGS = \"-mod=mod\", GOCACHE = \"WORLD_HOME/go-cache\", GOPATH = \"WORLD_HOME/go\", HOME = \"WORLD_HOME/go-home\" }\n"),
     ] },
     Runner { name: "vitest", tools: &["vitest", "node"], test: "sum_adds", files: &[
         LIB,
         (".gitignore", "target/\nout/\nnode_modules/\n"),
         ("package.json", "{ \"name\": \"demo\", \"private\": true, \"type\": \"module\" }\n"),
         ("sum.test.js", "test('sum_adds', () => {\n  expect(2 + 2).toBe(WANT);\n});\n"),
-        ("tensile.toml", "[[check]]\nid = \"unit\"\nrun = \"vitest run --globals\"\n"),
+        ("jin.toml", "[[check]]\nid = \"unit\"\nrun = \"vitest run --globals\"\n"),
     ] },
     Runner { name: "junit", tools: &["pytest", "python3"], test: "test_sum", files: &[
         LIB,
         PY_IGNORE,
         PY_TEST,
-        ("tensile.toml", "[[check]]\nid = \"unit\"\nrun = \"pytest -p no:cacheprovider --junitxml=out/results.xml\"\nrunner = \"junit\"\nresults = \"out/results.xml\"\nenv = { PYTHONDONTWRITEBYTECODE = \"1\" }\n"),
+        ("jin.toml", "[[check]]\nid = \"unit\"\nrun = \"pytest -p no:cacheprovider --junitxml=out/results.xml\"\nrunner = \"junit\"\nresults = \"out/results.xml\"\nenv = { PYTHONDONTWRITEBYTECODE = \"1\" }\n"),
     ] },
     Runner { name: "command", tools: &[], test: "", files: &[
         LIB,
         ("answer.txt", "WANT\n"),
-        ("tensile.toml", COMMAND_CHECK),
+        ("jin.toml", COMMAND_CHECK),
     ] },
 ];
 
@@ -109,14 +109,14 @@ fn item_17_each_runner_passes_and_fails() {
                 c.check(false, &format!("{}: not run, {missing} is not on this machine", r.name));
                 continue;
             }
-            let ran = tn(w, &repo(w, r, "pass", "4"), &["run", "unit"]);
+            let ran = ccjin(w, &repo(w, r, "pass", "4"), &["run", "unit"]);
             let passed = tests_passed(&w.root.join(format!("{}-pass", r.name)));
             let counted = r.test.is_empty() || passed.is_some_and(|n| n >= 1.0);
             let ok = ran.code == Some(0) && line(&ran).contains("proven") && counted;
             let want = "want exit 0, proven, tests passed >= 1";
             c.check(ok, &format!("{} pass: {}{want}; saw passed {passed:?}, {}", r.name, gap(&ran), saw(&ran)));
 
-            let ran = tn(w, &repo(w, r, "fail", "5"), &["run", "unit"]);
+            let ran = ccjin(w, &repo(w, r, "fail", "5"), &["run", "unit"]);
             let ok = ran.code == Some(1) && line(&ran).contains("failed") && ran.stdout.contains(r.test);
             let want = format!("want exit 1, failed, names {:?}", r.test);
             c.check(ok, &format!("{} fail: {}{want}; saw {}", r.name, gap(&ran), saw(&ran)));
@@ -174,7 +174,7 @@ fn line(ran: &Ran) -> &str {
     ran.stdout.lines().find(|l| l.starts_with("unit")).unwrap_or("")
 }
 
-/// The reason first when tn has no runner for the check: exit 3 is a runner gap, not a pass.
+/// The reason first when ccjin has no runner for the check: exit 3 is a runner gap, not a pass.
 fn gap(ran: &Ran) -> &'static str {
     if ran.code == Some(3) { "runner gap (not available, exit 3): " } else { "" }
 }

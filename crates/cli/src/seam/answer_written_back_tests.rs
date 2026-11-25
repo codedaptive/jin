@@ -12,15 +12,15 @@ const UNIT_CHECK: &str = "[[check]]\nid = \"Unit\"\nkind = \"command\"\nrun = \"
 
 macro_rules! write_back_case {
     ($name:ident, $case:literal) => {
-        write_back_case!($name, $case, CHECK, "validation/tensile/demo");
+        write_back_case!($name, $case, CHECK, "validation/jin/demo");
     };
     ($name:ident, $case:literal, $check:expr, $folder:literal) => {
         #[test]
         fn $name() {
             let repo = Scratch::repo();
-            repo.write("tensile.toml", $check);
+            repo.write("jin.toml", $check);
             repo.write("src/a.txt", "one\n");
-            repo.add("tensile.toml");
+            repo.add("jin.toml");
             repo.add("src/a.txt");
             let id = publish_receipt::publish_receipt(&repo.0, $check, Verdict::Proven, &[]);
             let path = repo.0.join(format!("{}/{id}.json", $folder));
@@ -90,5 +90,5 @@ write_back_case!(
     answer_written_back_writes_receipt_in_the_mapped_folder,
     "written",
     UNIT_CHECK,
-    "validation/tensile/unit-4e545960f1bffc13"
+    "validation/jin/unit-4e545960f1bffc13"
 );

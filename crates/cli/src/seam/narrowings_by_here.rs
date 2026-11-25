@@ -1,4 +1,4 @@
-//! narrowings_by_here: the checks of a `tn proven --here` call grouped by the narrowing each is asked under.
+//! narrowings_by_here: the checks of a `ccjin proven --here` call grouped by the narrowing each is asked under.
 use checks::Check;
 use receipts::Narrowing;
 use std::collections::BTreeMap;

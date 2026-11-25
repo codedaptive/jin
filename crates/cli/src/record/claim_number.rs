@@ -1,4 +1,4 @@
-//! claim_number: a claim given to `tn reproduce` as the number it compares.
+//! claim_number: a claim given to `ccjin reproduce` as the number it compares.
 use receipts::Number;
 
 /// The claim `name=value` as a `Number` (S-95): its unit is `unit` when the claim wrote one, else the unit of the

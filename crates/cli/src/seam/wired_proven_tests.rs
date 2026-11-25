@@ -31,7 +31,7 @@ fn wired_proven_commit_with_no_check_file_has_nothing_to_prove() {
     let repo = Scratch::repo();
     repo.write("src/a.txt", "one\n");
     let first = commit_all(&repo);
-    repo.write("tensile.toml", "[[check]]\nid = \"demo\"\nkind = \"command\"\nrun = \"true\"\n");
+    repo.write("jin.toml", "[[check]]\nid = \"demo\"\nkind = \"command\"\nrun = \"true\"\n");
     commit_all(&repo);
     assert_eq!(proven_at(&repo, "HEAD~1"), Err(SeamError::NoCheckFileAt(first)));
 }
@@ -39,15 +39,15 @@ fn wired_proven_commit_with_no_check_file_has_nothing_to_prove() {
 #[test]
 fn wired_proven_a_file_that_is_not_a_receipt_is_a_problem() {
     let repo = Scratch::repo();
-    repo.write("tensile.toml", "[[check]]\nid = \"demo\"\nkind = \"command\"\nrun = \"true\"\n");
-    repo.write("validation/tensile/demo/0123456789abcdef.json", "not json\n");
+    repo.write("jin.toml", "[[check]]\nid = \"demo\"\nkind = \"command\"\nrun = \"true\"\n");
+    repo.write("validation/jin/demo/0123456789abcdef.json", "not json\n");
     commit_all(&repo);
     let problem = Problem {
-        file: "validation/tensile/demo/0123456789abcdef.json".into(),
+        file: "validation/jin/demo/0123456789abcdef.json".into(),
         line: 1,
         col: 1,
         what: "is not JSON, so it is not a receipt".into(),
-        fix: "only tn writes under validation/tensile/: restore the file from git, or remove it".into(),
+        fix: "only ccjin writes under validation/jin/: restore the file from git, or remove it".into(),
     };
     assert_eq!(proven_at(&repo, "HEAD"), Err(SeamError::Problems(vec![problem])));
 }
@@ -78,11 +78,11 @@ macro_rules! disputed_folder_cases {
         fn $name() {
             let repo = Scratch::repo();
             let check = "[[check]]\nid = \"Unit\"\nkind = \"command\"\nrun = \"git status\"\n";
-            repo.write(".gitignore", "/.tensile/\n");
-            repo.write("tensile.toml", check);
+            repo.write(".gitignore", "/.jin/\n");
+            repo.write("jin.toml", check);
             repo.write("src/a.txt", "one\n");
             let older = publish_receipt(&repo.0, check, Verdict::Proven, &[]);
-            let dir = repo.0.join("validation/tensile/unit-4e545960f1bffc13");
+            let dir = repo.0.join("validation/jin/unit-4e545960f1bffc13");
             assert!(dir.is_dir());
             let mut receipt = receipts::read_receipt_file(&dir.join(format!("{older}.json"))).unwrap();
             assert!(dir.join(format!("tests-{}.txt", receipt.tests.list)).is_file());
@@ -95,7 +95,7 @@ macro_rules! disputed_folder_cases {
             let sealed = receipts::seal_receipt_built(receipt, crate::build_id::this_build());
             fs::write(dir.join(format!("{}.json", sealed.receipt.id)), sealed.text).unwrap();
             if $legacy {
-                fs::rename(&dir, repo.0.join("validation/tensile/Unit")).unwrap();
+                fs::rename(&dir, repo.0.join("validation/jin/Unit")).unwrap();
             }
             commit_all(&repo);
             let reports = proven_at(&repo, "HEAD").unwrap();
@@ -110,5 +110,5 @@ disputed_folder_cases! {
     wired_proven_disputed_tests_legacy: true;
 }
 
-package_problem_case!(wired_proven_an_unresolvable_package_cover_is_a_check_file_problem, "tensile.toml");
-package_problem_case!(wired_proven_nested_unresolvable_package_cover_is_a_check_file_problem, "sub/tensile.toml");
+package_problem_case!(wired_proven_an_unresolvable_package_cover_is_a_check_file_problem, "jin.toml");
+package_problem_case!(wired_proven_nested_unresolvable_package_cover_is_a_check_file_problem, "sub/jin.toml");

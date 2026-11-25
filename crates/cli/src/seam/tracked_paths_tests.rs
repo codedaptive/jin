@@ -13,7 +13,7 @@ fn paths(list: &[&str]) -> Vec<PathBuf> {
 fn tracked_paths_keeps_the_utf8_paths_in_order() {
     // input paths, then the UTF-8 paths the answer must carry.
     let rows: [(&[&str], &[&str]); 3] = [
-        (&["b.rs", "a/tensile.toml", "tensile.toml"], &["b.rs", "a/tensile.toml", "tensile.toml"]),
+        (&["b.rs", "a/jin.toml", "jin.toml"], &["b.rs", "a/jin.toml", "jin.toml"]),
         (&[], &[]),
         (&["a b", "c\nd"], &["a b", "c\nd"]),
     ];
@@ -28,9 +28,9 @@ fn tracked_paths_keeps_a_path_that_is_not_utf8_apart_as_lossy_text() {
     use std::ffi::OsStr;
     use std::os::unix::ffi::OsStrExt;
     let raw = |bytes: &[u8]| PathBuf::from(OsStr::from_bytes(bytes));
-    let input = vec![raw(b"ok/tensile.toml"), raw(b"bad\xff/tensile.toml"), raw(b"c"), raw(b"x\xfe")];
+    let input = vec![raw(b"ok/jin.toml"), raw(b"bad\xff/jin.toml"), raw(b"c"), raw(b"x\xfe")];
     assert_eq!(
         tracked_paths(input),
-        (strings(&["ok/tensile.toml", "c"]), strings(&["bad\u{fffd}/tensile.toml", "x\u{fffd}"]))
+        (strings(&["ok/jin.toml", "c"]), strings(&["bad\u{fffd}/jin.toml", "x\u{fffd}"]))
     );
 }

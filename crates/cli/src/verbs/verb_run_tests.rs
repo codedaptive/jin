@@ -52,10 +52,10 @@ fn text_run_counts_the_answered_runs_and_carries_the_line() {
     assert_eq!(s.baseline_tokens, 10_000);
     assert_eq!(s.seconds_saved, 30);
     let line = a.line.unwrap();
-    assert!(line.starts_with("[tensile] tokens saved ≈ "));
+    assert!(line.starts_with("[ccjin] tokens saved ≈ "));
     assert!(line.contains("vs the raw output of 1 run(s) ≈ 10,000 tok (estimate)."));
     assert!(!line.contains('\n'));
-    assert!(!a.stdout.contains("[tensile]"));
+    assert!(!a.stdout.contains("[ccjin]"));
     assert!(a.stdout.ends_with("next: nothing to do: every selected check is proven\n"));
 }
 
@@ -107,7 +107,7 @@ fn exit_2_has_no_saving() {
 fn a_failed_only_run_is_partial() {
     let a = verb_run(&RunArgs { failed: true, ..Default::default() }, &outcome(), Path::new("/r"));
     assert_eq!(a.code, 6);
-    assert!(a.stdout.ends_with("next: those tests pass; now the whole check: tn run unit\n"));
+    assert!(a.stdout.ends_with("next: those tests pass; now the whole check: ccjin run unit\n"));
 }
 
 #[test]
@@ -116,5 +116,5 @@ fn a_seam_error_is_answered_without_saving() {
     let a = verb_run(&RunArgs::default(), &world, Path::new("/r"));
     assert_eq!(a.code, 3);
     assert_eq!(a.savings, None);
-    assert!(a.stdout.starts_with("tn: run cannot finish: git is not installed\n"));
+    assert!(a.stdout.starts_with("ccjin: run cannot finish: git is not installed\n"));
 }

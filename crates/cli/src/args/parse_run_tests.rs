@@ -25,5 +25,5 @@ fn flags_after_selectors_still_count() {
 #[test]
 fn double_dash_with_nothing_after_is_refused_even_after_a_selector() {
     let err = parse_run(&strings(&["unit", "--"])).map(|_| ()).map_err(|e| e.what);
-    assert_eq!(err, Err("tn run -- needs a command".to_string()));
+    assert_eq!(err, Err("ccjin run -- needs a command".to_string()));
 }

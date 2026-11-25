@@ -1,15 +1,15 @@
 use super::unmatched_globs::unmatched_globs;
 use checks::{Check, CheckFile, Cover};
 
-/// The check files of `text` at tensile.toml, and the checks read from them, each path item counted as in the repo.
+/// The check files of `text` at jin.toml, and the checks read from them, each path item counted as in the repo.
 pub(super) fn read(text: &str) -> (Vec<CheckFile>, Vec<Check>) {
-    let files = vec![CheckFile { path: "tensile.toml".into(), text: text.into() }];
+    let files = vec![CheckFile { path: "jin.toml".into(), text: text.into() }];
     let checked = checks::read_checks(&files, &|_| true);
     assert!(checked.problems.is_empty(), "{:?}", checked.problems);
     (files, checked.checks)
 }
 
-/// One check `a` at tensile.toml:2:6 covering `covers`, its list at line 4.
+/// One check `a` at jin.toml:2:6 covering `covers`, its list at line 4.
 pub(super) fn one_check(covers: &str) -> String {
     format!("[[check]]\nid = \"a\"\nrun = \"cargo test\"\ncovers = {covers}\n")
 }

@@ -4,7 +4,7 @@ use super::receipt_id;
 
 #[test]
 fn the_id_is_the_file_stem() {
-    assert_eq!(receipt_id(Path::new("/r/validation/tensile/demo/3fa9c2e1b07d55a0.json")), "3fa9c2e1b07d55a0");
+    assert_eq!(receipt_id(Path::new("/r/validation/jin/demo/3fa9c2e1b07d55a0.json")), "3fa9c2e1b07d55a0");
 }
 
 #[test]

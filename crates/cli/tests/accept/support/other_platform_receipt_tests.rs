@@ -52,12 +52,12 @@ fn receipt() -> Receipt {
 fn the_copy_is_named_by_its_id_and_carries_the_platform_asked() {
     let w = World::new();
     let sealed = seal_receipt(receipt());
-    let original = format!("validation/tensile/demo/{}.json", sealed.receipt.id);
+    let original = format!("validation/jin/demo/{}.json", sealed.receipt.id);
     write_file(&w.root, &original, &sealed.text);
 
     let path = other_platform_receipt(&w.root, "demo", "linux-x86_64");
 
-    assert_eq!(path.parent(), Some(w.root.join("validation/tensile/demo").as_path()));
+    assert_eq!(path.parent(), Some(w.root.join("validation/jin/demo").as_path()));
     let text = fs::read_to_string(&path).unwrap();
     let json = Json::parse(&text).unwrap();
     assert_eq!(json.get("id").and_then(Json::as_str), Some(receipt_id(&path).as_str()));

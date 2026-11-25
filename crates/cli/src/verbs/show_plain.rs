@@ -1,10 +1,10 @@
-//! show_plain: one receipt's facts as plain lines, for `tn show` (spec s6, s7).
+//! show_plain: one receipt's facts as plain lines, for `ccjin show` (spec s6, s7).
 use receipts::{verdict_label, CodePart, Receipt};
 
 use super::command_words::command_words;
 
 /// The receipt's facts as lines, each ending "\n", labels padded to 9 characters; `folder` is the folder in the
-/// repository's `validation/tensile/` that holds the receipt's file, as repo-relative text, or `None` when it is only
+/// repository's `validation/jin/` that holds the receipt's file, as repo-relative text, or `None` when it is only
 /// in this machine's store. No `next:` line: the verb adds it.
 pub fn show_plain(receipt: &Receipt, folder: Option<&str>) -> String {
     let check = &receipt.check;

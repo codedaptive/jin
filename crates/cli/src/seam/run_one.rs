@@ -1,4 +1,4 @@
-//! run_one: one selected check of `tn run`, answered from a receipt or run under the folder's lock (spec s7, s8,
+//! run_one: one selected check of `ccjin run`, answered from a receipt or run under the folder's lock (spec s7, s8,
 //! s11, s13 `--failed`).
 use super::check_base::check_base;
 use super::dispute_reply::dispute_reply;
@@ -21,7 +21,7 @@ use std::path::Path;
 
 /// `check`'s report and its share of the saving, for the repository whose top is `top` and its open `store`. Its
 /// definition hash is made with `files`, the check files it was read from, so a measure's numbers are in its key.
-/// `local` is a run with no check file (`tn run -- <command>`): its report is marked local and its scope is "no
+/// `local` is a run with no check file (`ccjin run -- <command>`): its report is marked local and its scope is "no
 /// check file".
 ///
 /// The covered code is read first; when it cannot be, the check is broken and nothing starts. Only receipts this build
@@ -30,7 +30,7 @@ use std::path::Path;
 /// platform when it names none) dispute or answer. Unless `--failed`, `--fresh`, the check's `fresh` or a run of it on
 /// this key that never finished says to run, the receipt `answer_on_platform` gives when asked on this platform may
 /// answer; under `--sealed` only a sealed run's receipt does (spec s8). A local check's answer is in the store, where
-/// its receipts are kept (spec s4). A declared check answers only from validation/tensile/ (spec s7): an answer in the
+/// its receipts are kept (spec s4). A declared check answers only from validation/jin/ (spec s7): an answer in the
 /// store alone is written back there first when it is a whole run's receipt of a check file
 /// (`write_back_narrowed_locked`, under the same narrowing, writes no store-only kind), and the report names the file;
 /// where it is not written, a later receipt of its key standing in the directory answers, and otherwise nothing
@@ -102,7 +102,7 @@ fn covered_and_key(
     let covered = runners::cover::read_covered_code(check, top)?;
     let definition = check_definition_hash_with(check, files);
     let key = make_key(&covered.hash, DefinitionHash::Hex(&definition))
-        .map_err(|error| format!("tn cannot make this check's key: {error}"))?;
+        .map_err(|error| format!("ccjin cannot make this check's key: {error}"))?;
     Ok((covered, definition, key))
 }
 

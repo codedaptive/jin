@@ -1,4 +1,5 @@
-//! verb_reproduce: `tn reproduce`, one check run again at a commit and compared with a receipt or a claim (spec s14).
+//! verb_reproduce: `ccjin reproduce`, one check run again at a commit and compared with a receipt or a
+//! claim (spec s14).
 use super::{seam_answer, Answer};
 use crate::args::ReproduceArgs;
 use crate::exit::reproduce_exit;

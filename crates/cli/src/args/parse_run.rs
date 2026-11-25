@@ -1,6 +1,6 @@
 use super::{level_value::level_value, option_error::option_error, RunArgs, UsageError};
 
-/// `tn run`'s words after the verb. `--` ends the options: every word after it is the ad-hoc command.
+/// `ccjin run`'s words after the verb. `--` ends the options: every word after it is the ad-hoc command.
 pub(crate) fn parse_run(words: &[String]) -> Result<RunArgs, UsageError> {
     let mut args = RunArgs::default();
     let mut rest = words.iter();
@@ -21,12 +21,12 @@ pub(crate) fn parse_run(words: &[String]) -> Result<RunArgs, UsageError> {
     }
     match &args.adhoc {
         Some(command) if command.is_empty() => Err(UsageError {
-            what: "tn run -- needs a command".to_string(),
-            fix: "tn run -- <command>".to_string(),
+            what: "ccjin run -- needs a command".to_string(),
+            fix: "ccjin run -- <command>".to_string(),
         }),
         Some(_) if !args.selectors.is_empty() => Err(UsageError {
             what: "a check and -- <command> cannot be combined".to_string(),
-            fix: "tn run <check>, or tn run -- <command>".to_string(),
+            fix: "ccjin run <check>, or ccjin run -- <command>".to_string(),
         }),
         _ => Ok(args),
     }

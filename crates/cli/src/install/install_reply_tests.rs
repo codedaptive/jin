@@ -10,17 +10,17 @@ fn answer(stdout: &str, code: u8) -> Answer {
 
 #[test]
 fn plain_lines_then_next_or_one_json_object() {
-    let lines = vec!["placed /h/.local/bin/tensile".to_string(), "tn: cannot install: \"x\"".to_string()];
-    let paths = vec![PathBuf::from("/h/.local/bin/tensile")];
+    let lines = vec!["placed /h/.local/bin/ccjin".to_string(), "ccjin: cannot install: \"x\"".to_string()];
+    let paths = vec![PathBuf::from("/h/.local/bin/ccjin")];
     assert_eq!(
         install_reply("install", false, &lines, "placed", &paths, ExitStatus::Broke, "run again"),
-        answer("placed /h/.local/bin/tensile\ntn: cannot install: \"x\"\nnext: run again\n", 5)
+        answer("placed /h/.local/bin/ccjin\nccjin: cannot install: \"x\"\nnext: run again\n", 5)
     );
     assert_eq!(
         install_reply("install", true, &lines, "placed", &paths, ExitStatus::Broke, "run again"),
         answer(
-            "{\"verb\":\"install\",\"lines\":[\"placed /h/.local/bin/tensile\",\"tn: cannot install: \\\"x\\\"\"],\
-             \"placed\":[\"/h/.local/bin/tensile\"],\"exit\":5,\"next\":\"run again\"}\n",
+            "{\"verb\":\"install\",\"lines\":[\"placed /h/.local/bin/ccjin\",\"ccjin: cannot install: \\\"x\\\"\"],\
+             \"placed\":[\"/h/.local/bin/ccjin\"],\"exit\":5,\"next\":\"run again\"}\n",
             5
         )
     );
@@ -29,7 +29,7 @@ fn plain_lines_then_next_or_one_json_object() {
         answer("next: nothing to do\n", 0)
     );
     assert_eq!(
-        install_reply("uninstall", true, &[], "removed", &[], ExitStatus::Usage, "tn help"),
-        answer("{\"verb\":\"uninstall\",\"lines\":[],\"removed\":[],\"exit\":2,\"next\":\"tn help\"}\n", 2)
+        install_reply("uninstall", true, &[], "removed", &[], ExitStatus::Usage, "ccjin help"),
+        answer("{\"verb\":\"uninstall\",\"lines\":[],\"removed\":[],\"exit\":2,\"next\":\"ccjin help\"}\n", 2)
     );
 }

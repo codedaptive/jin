@@ -1,6 +1,6 @@
-const IGNORING: &str = "tn: ignoring ~/.config/tensile/config.toml";
+const IGNORING: &str = "ccjin: ignoring ~/.config/ccjin/config.toml";
 
-/// Whether the tokens-saved line is on, from the text of `~/.config/tensile/config.toml` (None: no file), and the
+/// Whether the tokens-saved line is on, from the text of `~/.config/ccjin/config.toml` (None: no file), and the
 /// one warning for stderr when the file is ignored. The file holds one key, so this reads only what that key needs:
 /// blank lines, `#` comments and `savings_line = true|false` with an optional trailing comment. An unknown key or a
 /// line that does not parse ignores the whole file and keeps the default, on, so the user sees why their switch did

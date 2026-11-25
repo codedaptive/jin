@@ -1,6 +1,6 @@
 //! Item 7: a failing check exits 1 and lists each failing test with its place and its message (spec s5: one line
 //! holding the place and the test name, the message on the lines under it).
-use crate::support::{new_repo, run_case, tn};
+use crate::support::{ccjin, new_repo, run_case};
 
 const CHECK_FILE: &str = "[[check]]\nid = \"demo\"\nrun = \"cargo test\"\n";
 
@@ -27,9 +27,9 @@ const FAILURES: [(&str, &str, &str); 2] =
 #[ignore = "acceptance: make accept"]
 fn item_07_a_failing_check_lists_each_failure() {
     run_case(7, |w, c| {
-        let repo = new_repo(w, "seven", &[("tensile.toml", CHECK_FILE), ("src/lib.rs", LIB)]);
-        let ran = tn(w, &repo, &["run"]);
-        c.check(ran.code == Some(1), &format!("tn run exits 1 (a test failed), saw {}", ran.shown()));
+        let repo = new_repo(w, "seven", &[("jin.toml", CHECK_FILE), ("src/lib.rs", LIB)]);
+        let ran = ccjin(w, &repo, &["run"]);
+        c.check(ran.code == Some(1), &format!("ccjin run exits 1 (a test failed), saw {}", ran.shown()));
         let lines: Vec<&str> = ran.stdout.lines().collect();
         for (name, place, message) in FAILURES {
             let head = lines.iter().position(|line| line.contains(name) && names_place(line, place));

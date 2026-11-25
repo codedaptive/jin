@@ -1,4 +1,4 @@
-//! proof_by_narrowing: each check of a `tn proven --here` call, taken from the proof read under its own narrowing.
+//! proof_by_narrowing: each check of a `ccjin proven --here` call, taken from the proof read under its own narrowing.
 use receipts::{NarrowedProof, Narrowing};
 
 /// `base`, the proof read under `plain`, with each check named in a group of `reads` (a narrowing, the ids of the

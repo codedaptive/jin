@@ -1,48 +1,47 @@
-//! help_text: what `tn help` prints.
+//! help_text: what `ccjin help` prints.
 
 /// The verbs of this build and their options, what this build does not have, the exit codes (spec s9), the
 /// tokens-saved paragraph (s16), and a next step as the last line.
 pub fn help_text() -> &'static str {
-    "tn: Tensile runs the checks a repository declares and keeps one receipt per run.
+    "ccjin runs the checks a repository declares and keeps one receipt per run.
 
 usage:
-  tn run [<check or path>...] [--json] [--failed] [--fresh] [--sealed] [--live] [--level <label>]
-  tn run [--json] -- <command>...
-  tn status [<check or path>...] [--json] [--level <label>] [--here] [--max-age <time>]
-  tn proven <commit> [--json] [--sealed] [--here] [--max-age <time>]
-  tn show <receipt-id or check> [--json] [--log] [--tests]
-  tn checks [--json]
-  tn init [--json]
-  tn install [--no-place] [--short-name] [--target claude,codex,cursor] [--mode skill] [--location local] [-y] [--json]
-  tn uninstall [--json]
-  tn reproduce <receipt> [--at <commit>] [--tolerance <p>%] [--json]
-  tn reproduce --check <id> --at <commit> --claim <name>=<value> [--tolerance <p>%] [--json]
-  tn help
-  tn --version
+  ccjin run [<check or path>...] [--json] [--failed] [--fresh] [--sealed] [--live] [--level <label>]
+  ccjin run [--json] -- <command>...
+  ccjin status [<check or path>...] [--json] [--level <label>] [--here] [--max-age <time>]
+  ccjin proven <commit> [--json] [--sealed] [--here] [--max-age <time>]
+  ccjin show <receipt-id or check> [--json] [--log] [--tests]
+  ccjin checks [--json]
+  ccjin init [--json]
+  ccjin install [--no-place] [--target claude,codex,cursor] [--mode skill] [--location local] [-y] [--json]
+  ccjin uninstall [--json]
+  ccjin reproduce <receipt> [--at <commit>] [--tolerance <p>%] [--json]
+  ccjin reproduce --check <id> --at <commit> --claim <name>=<value> [--tolerance <p>%] [--json]
+  ccjin help
+  ccjin --version
 
 verbs:
   run        each selected check proven, failed or not: answered from a receipt where one holds, run where none does
   status     what is proven on the code as it stands, and what changed for the rest; runs no check (--here asks each tool its version)
   proven     whether a commit is proven, check by check, from the commit's own receipts; runs no check (--here asks each tool its version)
   show       one receipt: verdict, code, command, platform, tools, each failing test; starts nothing
-  checks     reads and checks every tensile.toml: each check and what it covers
-  init       proposes a tensile.toml from the build files (never over one), makes validation/tensile/, adds its line to .gitattributes
-  install    places tensile in ~/.local/bin, links tn to it unless another program owns tn, offers the agent skill
+  checks     reads and checks every jin.toml: each check and what it covers
+  init       proposes a jin.toml from the build files (never over one), makes validation/jin/, adds its line to .gitattributes
+  install    places ccjin in ~/.local/bin and offers the agent skill
   uninstall  removes exactly what install placed; receipts are never touched
   reproduce  runs a receipt's check again at its commit in a clean checkout, or a check against a claimed number,
              and says whether the numbers agree within the tolerance; writes a receipt saying what it repeated
 
 this build:
-  tn run answers, for declared checks and for -- <command>.
-  tn status and tn checks answer.
-  tn init answers.
-  tn proven answers at any commit, read from the commit alone.
-  tn show answers by receipt id or by check.
-  tn install and tn uninstall answer.
-  tn reproduce answers, for a receipt and for a claim at a commit.
-  tensile is the same program as tn and answers every verb, where tn is not linked.
+  ccjin run answers, for declared checks and for -- <command>.
+  ccjin status and ccjin checks answer.
+  ccjin init answers.
+  ccjin proven answers at any commit, read from the commit alone.
+  ccjin show answers by receipt id or by check.
+  ccjin install and ccjin uninstall answer.
+  ccjin reproduce answers, for a receipt and for a claim at a commit.
   clean is not in this build.
-  It answers exit 2, \"tn clean is not in this build\".
+  It answers exit 2, \"ccjin clean is not in this build\".
 
 options:
   --json           one JSON object with the same facts, plus exit and next
@@ -61,7 +60,7 @@ options:
 
 exit codes (the first that applies):
   2  usage error, a problem in a check file, no check matches, not a git repository, a commit that does not resolve,
-     a check file tn init cannot propose (a build file it cannot resolve, or a clash with a check file)
+     a check file ccjin init cannot propose (a build file it cannot resolve, or a clash with a check file)
   1  at least one check failed
   5  a run hung or broke, a check is disputed, install could not write, or init could not read or write
   3  a check's runner or tool is not available
@@ -70,12 +69,12 @@ exit codes (the first that applies):
   0  every selected check is proven
 
 tokens saved:
-  When at least one run was made or a receipt answered, the text output of tn run opens with an estimate of the
+  When at least one run was made or a receipt answered, the text output of ccjin run opens with an estimate of the
   tokens saved against the raw output of those runs, at characters / 4. It is an upper bound: the saving against
-  reading that output whole. savings_line = false in ~/.config/tensile/config.toml turns the line and its ask
-  off; saved in --json stays. A tn run call appends one line to ~/.local/state/tensile/savings.jsonl when at
+  reading that output whole. savings_line = false in ~/.config/ccjin/config.toml turns the line and its ask
+  off; saved in --json stays. A ccjin run call appends one line to ~/.local/state/ccjin/savings.jsonl when at
   least one run was made or a receipt answered, and the exit is not 2.
 
-next: tn checks
+next: ccjin checks
 "
 }

@@ -1,9 +1,9 @@
-//! Item 13: `tn reproduce` repeats a receipt in a clean checkout and reports a number past the tolerance. With
+//! Item 13: `ccjin reproduce` repeats a receipt in a clean checkout and reports a number past the tolerance. With
 //! `--claim`, it does the same for a number claimed elsewhere, with no receipt to start from.
 use std::fs;
 use std::path::Path;
 
-use crate::support::{git, new_repo, only_receipt_id, receipt_files, receipt_id, run_case, tn, Checks, Json, World};
+use crate::support::{ccjin, git, new_repo, only_receipt_id, receipt_files, receipt_id, run_case, Checks, Json, World};
 
 /// A plain `measure` (s15) naming one number, speed, with no limit, as the check file's `numbers` table does. The
 /// command prints speed=100 where the git-ignored local.txt is, as in the folder that made the receipt, and speed=50
@@ -47,12 +47,12 @@ fn item_13_reproduce_reports_a_number_past_the_tolerance() {
 /// A receipt made with local.txt (speed=100), repeated in a clean checkout (speed=50): past the default tolerance;
 /// with `--tolerance 60%` it agrees.
 fn from_receipt(c: &mut Checks, w: &World) {
-    let files = [("tensile.toml", CHECK_FILE), (".gitignore", IGNORE), ("local.txt", "here only\n"), LIB];
+    let files = [("jin.toml", CHECK_FILE), (".gitignore", IGNORE), ("local.txt", "here only\n"), LIB];
     let repo = new_repo(w, "thirteen", &files);
-    let ran = tn(w, &repo, &["run"]);
+    let ran = ccjin(w, &repo, &["run"]);
     let id = only_receipt_id(&repo, "speed");
     let made = ran.code == Some(0) && !id.is_empty();
-    c.check(made, &format!("tn run of the measure: exit 0 and one receipt, saw {}", ran.shown()));
+    c.check(made, &format!("ccjin run of the measure: exit 0 and one receipt, saw {}", ran.shown()));
     if !made {
         return;
     }
@@ -66,7 +66,7 @@ fn from_receipt(c: &mut Checks, w: &World) {
 /// No receipt: a claim of speed=100 against the 50 the check prints is past the tolerance; a claim of 52 agrees
 /// (|52 - 50| / 52 is under 10%).
 fn from_claim(c: &mut Checks, w: &World) {
-    let repo = new_repo(w, "thirteen-claim", &[("tensile.toml", CHECK_FILE), (".gitignore", IGNORE), LIB]);
+    let repo = new_repo(w, "thirteen-claim", &[("jin.toml", CHECK_FILE), (".gitignore", IGNORE), LIB]);
     let none = receipt_files(&repo, "speed");
     c.check(none.is_empty(), &format!("the claim's repository starts with no receipt, saw {none:?}"));
     let claim = ["reproduce", "--check", "speed", "--at", "HEAD", "--claim"];
@@ -75,13 +75,13 @@ fn from_claim(c: &mut Checks, w: &World) {
     }
 }
 
-/// Runs `tn <args>` in `repo` and checks the receipt it writes to validation/tensile/speed/: its `reproduces` member
+/// Runs `ccjin <args>` in `repo` and checks the receipt it writes to validation/jin/speed/: its `reproduces` member
 /// says whether it agreed, and `agrees` is what is wanted. A disagreement also names speed and both values in the
-/// report. False when tn refused the verb or a flag (exit 2), so the steps after it are not tried.
+/// report. False when ccjin refused the verb or a flag (exit 2), so the steps after it are not tried.
 fn reproduce(c: &mut Checks, w: &World, repo: &Path, args: &[&str], agrees: bool) -> bool {
-    let label = format!("tn {}", args.join(" "));
+    let label = format!("ccjin {}", args.join(" "));
     let before: Vec<String> = receipt_files(repo, "speed").iter().map(|f| receipt_id(f)).collect();
-    let ran = tn(w, repo, args);
+    let ran = ccjin(w, repo, args);
     if ran.code == Some(2) {
         c.check(false, &format!("{label} runs (wanted a reproduce, not a usage error), saw {}", ran.shown()));
         return false;
@@ -93,7 +93,7 @@ fn reproduce(c: &mut Checks, w: &World, repo: &Path, args: &[&str], agrees: bool
     }
     let new: Vec<_> = receipt_files(repo, "speed").into_iter().filter(|f| !before.contains(&receipt_id(f))).collect();
     let [file] = new.as_slice() else {
-        c.check(false, &format!("{label} writes one new receipt in validation/tensile/speed/, saw {new:?}"));
+        c.check(false, &format!("{label} writes one new receipt in validation/jin/speed/, saw {new:?}"));
         return true;
     };
     let text = fs::read_to_string(file).unwrap_or_default();

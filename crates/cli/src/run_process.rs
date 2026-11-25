@@ -1,4 +1,4 @@
-//! run_process: one run of the program, built as `tn` or as `tensile`, from the process to its exit code.
+//! run_process: one run of the program `ccjin`, from the process to its exit code.
 //!
 //! No sibling ZUT: it reads the process environment (arguments, working folder, HOME, clock, stdout, stderr);
 //! run_main, which it calls with them, has its own tests.

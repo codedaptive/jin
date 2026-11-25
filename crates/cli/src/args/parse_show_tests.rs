@@ -10,12 +10,12 @@ fn parse_show_takes_one_receipt_id_and_its_flags() {
         (&["--log", "abc", "--json"], shown("abc", true, true, false)),
         (&["not/an id!"], shown("not/an id!", false, false, false)),
         (&["a", "--tests"], shown("a", false, false, true)),
-        (&[], usage("tn show needs a receipt id or a check", "tn status names each check's receipt")),
-        (&["--log", "--tests"], usage("tn show needs a receipt id or a check", "tn status names each check's receipt")),
-        (&["a", "b"], usage("tn show takes one receipt id or check", "tn show <receipt-id or check>")),
-        (&["a", "b", "--log", "--tests"], usage("tn show takes one receipt id or check", "tn show <receipt-id or check>")),
-        (&["a", "--log", "--tests"], usage("--log and --tests cannot be combined", "tn show <receipt-id or check> --tests")),
-        (&["a", "--level", "x"], usage("unknown option --level for tn show", "tn help")),
+        (&[], usage("ccjin show needs a receipt id or a check", "ccjin status names each check's receipt")),
+        (&["--log", "--tests"], usage("ccjin show needs a receipt id or a check", "ccjin status names each check's receipt")),
+        (&["a", "b"], usage("ccjin show takes one receipt id or check", "ccjin show <receipt-id or check>")),
+        (&["a", "b", "--log", "--tests"], usage("ccjin show takes one receipt id or check", "ccjin show <receipt-id or check>")),
+        (&["a", "--log", "--tests"], usage("--log and --tests cannot be combined", "ccjin show <receipt-id or check> --tests")),
+        (&["a", "--level", "x"], usage("unknown option --level for ccjin show", "ccjin help")),
     ];
     for (words, expected) in rows {
         let words: Vec<String> = words.iter().map(|w| w.to_string()).collect();

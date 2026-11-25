@@ -1,4 +1,4 @@
-//! init_json: `tn init`'s JSON answer.
+//! init_json: `ccjin init`'s JSON answer.
 use super::{init_changed::init_changed, init_next::init_next, shape_word::shape_word};
 use crate::json::{json_text, JsonValue};
 use crate::seam::{CheckFileOutcome, InitOutcome};

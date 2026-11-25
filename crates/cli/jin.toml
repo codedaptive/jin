@@ -1,6 +1,6 @@
 # cli's checks. accept is make accept's test step (spec s20 items 1 to 25 and 30, plus item 31, the built id's shape,
-# which s20 does not name yet) on throwaway repositories; cargo builds tn for the test target itself
-# (CARGO_BIN_EXE_tn), and the report goes to the workspace root's
+# added to s20 on 2026-11-25) on throwaway repositories; cargo builds ccjin for the test target itself
+# (CARGO_BIN_EXE_ccjin), and the report goes to the workspace root's
 # target/accept/report.txt, outside every cover. The two zone checks are test_one.sh's integration group: the
 # library's integration:: and *_integration modules, and the accept target's tests that are not ignored (the
 # helpers' own tests, which start no program; the helper tests that start one are ignored and run with accept).

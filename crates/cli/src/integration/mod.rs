@@ -1,6 +1,6 @@
-//! Zone integration tests of tn across its modules: run_main with a fake seam and a HOME each test makes,
-//! and `tn init`, `tn run`, `tn checks`, `tn status`, `tn proven`, `tn show` and
-//! `tn reproduce` (with and without `--at`) through `Wired` in a git repository each test makes.
+//! Zone integration tests of ccjin across its modules: run_main with a fake seam and a HOME each test makes,
+//! and `ccjin init`, `ccjin run`, `ccjin checks`, `ccjin status`, `ccjin proven`, `ccjin show` and
+//! `ccjin reproduce` (with and without `--at`) through `Wired` in a git repository each test makes.
 
 mod checks_verb_tests;
 mod covers_glob_tests;

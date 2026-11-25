@@ -2,7 +2,7 @@ use super::pick_harnesses;
 use crate::install::Harness;
 
 const BOTH: [Harness; 2] = [Harness::Claude, Harness::Cursor];
-const PROMPT: &str = "Wire the tensile skill into which harnesses?\n  1. claude\n  2. cursor\n\
+const PROMPT: &str = "Wire the ccjin skill into which harnesses?\n  1. claude\n  2. cursor\n\
                       Numbers or names, separated by commas; all; or Enter for none: ";
 
 fn answer(input: &str) -> (Vec<Harness>, String) {

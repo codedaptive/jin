@@ -1,4 +1,4 @@
-//! Proving: the seam between the verbs and the lower crates. tn owns this trait: `Wired` answers every verb through
+//! Proving: the seam between the verbs and the lower crates. ccjin owns this trait: `Wired` answers every verb through
 //! the checks, receipts and runners crates.
 use super::{InitOutcome, RunOutcome, SeamError, Shown};
 use crate::args::{ProvenArgs, ReproduceArgs, RunArgs, ShowArgs, StatusArgs};
@@ -8,7 +8,7 @@ use std::path::Path;
 /// Everything the verbs need from the lower crates, for the repository holding `folder`.
 pub trait Proving {
     /// Every check declared in the repository holding `folder`, or the problems in its check files. `Wired` reads
-    /// and checks every tracked tensile.toml with the checks crate (REQ-CHECKS).
+    /// and checks every tracked jin.toml with the checks crate (REQ-CHECKS).
     fn checks(&self, folder: &Path) -> Result<Vec<CheckReport>, SeamError>;
 
     /// The selected checks' answers from their receipts, with what changed since each; no check runs. `Wired`
@@ -26,7 +26,7 @@ pub trait Proving {
     /// crate's store and directory, one run at a time in the folder (REQ-RUNNERS, REQ-RECEIPTS).
     fn run(&self, folder: &Path, args: &RunArgs) -> Result<RunOutcome, SeamError>;
 
-    /// One receipt for `args.target`: by its id, from validation/tensile/ or the store, or, for a declared check of
+    /// One receipt for `args.target`: by its id, from validation/jin/ or the store, or, for a declared check of
     /// that id, the receipt standing for the check's code now (for a `fresh` check, its newest receipt with its age,
     /// which answers nothing); its log or its test names only when asked. `None` when no receipt has that id and no
     /// check's receipt stands. It starts nothing. `Wired` answers it through the receipts crate's directory, store
@@ -41,8 +41,8 @@ pub trait Proving {
         Err(SeamError::Broke("this seam does not reproduce".to_string()))
     }
 
-    /// Sets up the repository holding `folder` for tn: a tensile.toml proposed from its build files when none is at
-    /// its top, validation/tensile/ and the .gitattributes line `validation/tensile/** -diff`. `Wired` overrides it
+    /// Sets up the repository holding `folder` for ccjin: a jin.toml proposed from its build files when none is at
+    /// its top, validation/jin/ and the .gitattributes line `validation/jin/** -diff`. `Wired` overrides it
     /// through the checks crate's proposal; by default a seam does not init and answers `SeamError::Broke`.
     fn init(&self, _folder: &Path) -> Result<InitOutcome, SeamError> {
         Err(SeamError::Broke("this seam does not init".to_string()))

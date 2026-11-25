@@ -3,7 +3,7 @@ use super::scratch_repo::{Scratch, CHECK};
 #[test]
 fn cover_of_matches_files_and_folders() {
     let repo = Scratch::repo();
-    repo.write("tensile.toml", &format!("{CHECK}covers = [\"src/*.rs\", \"gen?\"]\n"));
+    repo.write("jin.toml", &format!("{CHECK}covers = [\"src/*.rs\", \"gen?\"]\n"));
     for path in [
         "src/a.rs", "src/b.txt", "src/sub/b.rs", "gen1/x.txt", "gen1/deep/y.txt", "gen22/z.txt", "README",
     ] {
@@ -12,8 +12,8 @@ fn cover_of_matches_files_and_folders() {
     repo.commit("fixture");
     let checked = checks::read_checks(
         &[checks::CheckFile {
-            path: "tensile.toml".into(),
-            text: std::fs::read_to_string(repo.0.join("tensile.toml")).unwrap(),
+            path: "jin.toml".into(),
+            text: std::fs::read_to_string(repo.0.join("jin.toml")).unwrap(),
         }],
         &|path| repo.0.join(path).is_file(),
     );
@@ -50,11 +50,11 @@ macro_rules! checks_glob_cases {
 }
 
 checks_glob_cases! {
-    checks_unmatched_root_glob: "tensile.toml", "[\"src/*.rs\", \"nothing/*.rs\"]",
-        ["src/a.rs"], 2, Some("tensile.toml:5:23  covers \"nothing/*.rs\" matches no file  check the pattern");
-    checks_unmatched_nested_glob: "sub/tensile.toml", "[\"*.rs\"]",
-        ["sub/a.txt"], 2, Some("sub/tensile.toml:5:11  covers \"sub/*.rs\" matches no file  check the pattern");
-    checks_matching_folder_glob: "tensile.toml", "[\"src/*.rs\", \"gen?\"]",
+    checks_unmatched_root_glob: "jin.toml", "[\"src/*.rs\", \"nothing/*.rs\"]",
+        ["src/a.rs"], 2, Some("jin.toml:5:23  covers \"nothing/*.rs\" matches no file  check the pattern");
+    checks_unmatched_nested_glob: "sub/jin.toml", "[\"*.rs\"]",
+        ["sub/a.txt"], 2, Some("sub/jin.toml:5:11  covers \"sub/*.rs\" matches no file  check the pattern");
+    checks_matching_folder_glob: "jin.toml", "[\"src/*.rs\", \"gen?\"]",
         ["src/a.rs", "gen1/x.txt"], 0, None::<&str>;
 }
 
@@ -62,7 +62,7 @@ checks_glob_cases! {
 fn checks_covers_glob_matching_only_missing_files_is_a_note() {
     for sparse in [true, false] {
         let repo = Scratch::repo();
-        repo.write("tensile.toml", &format!("{CHECK}covers = [\"out/*.rs\"]\n"));
+        repo.write("jin.toml", &format!("{CHECK}covers = [\"out/*.rs\"]\n"));
         repo.write("in/a.rs", "content\n");
         repo.write("out/a.rs", "content\n");
         repo.commit("fixture");
@@ -77,7 +77,7 @@ fn checks_covers_glob_matching_only_missing_files_is_a_note() {
         let (code, out, err) = repo.run(&["checks"]);
         assert_eq!(code, 0, "sparse={sparse}: {out} {err}");
         let lines: Vec<_> = out.lines().collect();
-        let note = "  note: tensile.toml:5:11  covers \"out/*.rs\" matches no checked-out file";
+        let note = "  note: jin.toml:5:11  covers \"out/*.rs\" matches no checked-out file";
         assert_eq!(lines.iter().filter(|line| line.contains("matches no checked-out file")).count(), 1, "sparse={sparse}: {out}");
         assert!(lines.windows(2).any(|pair| pair[0].starts_with("demo") && pair[1] == note), "sparse={sparse}: {out}");
     }

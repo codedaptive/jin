@@ -9,10 +9,9 @@ impl InstallPaths {
     /// the savings log, which install neither writes nor records.
     pub fn under(home: &Path) -> InstallPaths {
         let bin_dir = home.join(".local").join("bin");
-        let state_dir = home.join(".local").join("state").join("tensile");
+        let state_dir = home.join(".local").join("state").join("ccjin");
         InstallPaths {
-            binary: bin_dir.join("tensile"),
-            link: bin_dir.join("tn"),
+            binary: bin_dir.join("ccjin"),
             record: state_dir.join("installed"),
             bin_dir,
             state_dir,

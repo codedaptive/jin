@@ -7,7 +7,7 @@ use receipts::{check_definition_hash_with, make_key, DefinitionHash, ReceiptKey}
 
 use super::declared_checks::declared_checks;
 
-/// The key of the check `check_id` declared in the repository holding `folder`, made as `tn run` makes it: the
+/// The key of the check `check_id` declared in the repository holding `folder`, made as `ccjin run` makes it: the
 /// covered-code hash of the folder now (`runners::cover::read_covered_code`) and the definition hash over the
 /// folder's check files. `None` when the folder declares no sound check of that id, or its check files, its
 /// covered code or the key cannot be read: the folder then has no key a receipt could match.

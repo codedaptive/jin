@@ -37,10 +37,10 @@ fn verb_init_answers_the_outcome_or_the_seam_error() {
             false,
             Ok(kept.clone()),
             0,
-            "tensile.toml is there already: not changed\n\
-             made validation/tensile/\n\
-             .gitattributes has validation/tensile/** -diff already\n\
-             next: git add validation/tensile, then: tn checks\n",
+            "jin.toml is there already: not changed\n\
+             made validation/jin/\n\
+             .gitattributes has validation/jin/** -diff already\n\
+             next: git add validation/jin, then: ccjin checks\n",
         ),
         (
             true,
@@ -48,13 +48,13 @@ fn verb_init_answers_the_outcome_or_the_seam_error() {
             0,
             "{\"verb\":\"init\",\"check_file\":\"kept\",\"shapes\":[],\"checks\":[],\"why\":null,\
              \"folder\":\"made\",\"gitattributes\":\"there\",\"changed\":true,\"exit\":0,\
-             \"next\":\"git add validation/tensile, then: tn checks\"}\n",
+             \"next\":\"git add validation/jin, then: ccjin checks\"}\n",
         ),
         (
             false,
             Err(SeamError::NoProposal("Cargo.toml:1:1  cannot read  fix it".into())),
             2,
-            "tn: no tensile.toml proposed: Cargo.toml:1:1  cannot read  fix it\nnext: write tensile.toml by hand\n",
+            "ccjin: no jin.toml proposed: Cargo.toml:1:1  cannot read  fix it\nnext: write jin.toml by hand\n",
         ),
     ];
     for (json, outcome, code, stdout) in rows {

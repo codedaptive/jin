@@ -54,7 +54,7 @@ impl ScratchHome {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
         let path = std::env::temp_dir().join(format!(
-            "tensile-main-test-{}-{nanos}-{}",
+            "ccjin-main-test-{}-{nanos}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
@@ -63,11 +63,11 @@ impl ScratchHome {
     }
 
     fn log(&self) -> PathBuf {
-        self.0.join(".local/state/tensile/savings.jsonl")
+        self.0.join(".local/state/ccjin/savings.jsonl")
     }
 
     fn config(&self, text: &str) {
-        let dir = self.0.join(".config/tensile");
+        let dir = self.0.join(".config/ccjin");
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("config.toml"), text).unwrap();
     }
@@ -107,7 +107,7 @@ fn text_run_prints_savings_first_next_last_and_logs_the_run() {
     assert_eq!(code, 0);
     assert!(err.is_empty());
     let first = out.lines().next().unwrap();
-    assert!(first.starts_with("[tensile] tokens saved ≈ "));
+    assert!(first.starts_with("[ccjin] tokens saved ≈ "));
     assert!(first.contains("vs the raw output of 1 run(s) ≈ 10,000 tok"));
     assert!(out.lines().last().unwrap().starts_with("next: "));
     let log = only_log_line(&home);
@@ -122,7 +122,7 @@ fn switched_off_text_savings_still_logs() {
     home.config("savings_line = false\n");
     let (code, out, _) = invoke(&home, &["run"]);
     assert_eq!(code, 0);
-    assert!(!out.contains("[tensile]"));
+    assert!(!out.contains("[ccjin]"));
     only_log_line(&home);
 }
 
@@ -132,10 +132,10 @@ fn invalid_config_warns_once_and_keeps_default_and_exit() {
     home.config("savings_line = maybe\n");
     let (code, out, err) = invoke(&home, &["run"]);
     assert_eq!(code, 0);
-    assert!(out.lines().next().unwrap().starts_with("[tensile] tokens saved ≈ "));
+    assert!(out.lines().next().unwrap().starts_with("[ccjin] tokens saved ≈ "));
     assert_eq!(err.lines().count(), 1);
     assert!(err.ends_with('\n'));
-    assert!(err.starts_with("tn: ignoring ~/.config/tensile/config.toml: "));
+    assert!(err.starts_with("ccjin: ignoring ~/.config/ccjin/config.toml: "));
 }
 
 #[test]
@@ -144,7 +144,7 @@ fn json_run_contains_savings_and_logs_without_text_line() {
     let (code, out, err) = invoke(&home, &["run", "--json"]);
     assert_eq!(code, 0);
     assert!(err.is_empty());
-    assert!(!out.contains("[tensile]"));
+    assert!(!out.contains("[ccjin]"));
     assert_eq!(out.lines().count(), 1);
     assert!(out.starts_with('{'));
     assert!(out.ends_with("}\n"));

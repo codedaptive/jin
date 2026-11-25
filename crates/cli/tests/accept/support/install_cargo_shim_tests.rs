@@ -22,7 +22,7 @@ fn shim_and_echo(bin: &Path) -> (PathBuf, PathBuf) {
 const NL: &str = if cfg!(windows) { "\r\n" } else { "\n" };
 
 fn shim_call(w: &World, shim: &Path, args: &[&str]) -> String {
-    let out = Command::new(shim).args(args).env("TN_ACCEPT_MARK", &w.marks).output().unwrap();
+    let out = Command::new(shim).args(args).env("CCJIN_ACCEPT_MARK", &w.marks).output().unwrap();
     assert!(out.status.success(), "shim exit {:?}", out.status);
     String::from_utf8_lossy(&out.stdout).into_owned()
 }

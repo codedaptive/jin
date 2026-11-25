@@ -1,9 +1,9 @@
-//! proof: the mapping from the checks, receipts and runners crates' answers onto tn's report: which checks a call
+//! proof: the mapping from the checks, receipts and runners crates' answers onto ccjin's report: which checks a call
 //! names, which of the entries the runners crate read each covers and the files its runner pins, a refused receipt file
 //! as a problem, a check's report where its standing on a key decides it, a check's report when the receipts matching
 //! its code disagree and the sentence that names them, a failed check's report with a dispute on another platform
-//! beside it, a check's report when a platform it names has no proof, what `tn status` says of a check from the
-//! receipts it is given, and what `tn proven` says of one from the proof at a commit.
+//! beside it, a check's report when a platform it names has no proof, what `ccjin status` says of a check from the
+//! receipts it is given, and what `ccjin proven` says of one from the proof at a commit.
 //! It reads nothing from the disk.
 mod check_status;
 mod cover_of;

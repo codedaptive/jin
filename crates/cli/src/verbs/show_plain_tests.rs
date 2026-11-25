@@ -15,9 +15,9 @@ fn show_plain_writes_each_fact_on_its_labelled_line() {
         (
             "shared failed receipt",
             show_fixture(false),
-            Some("validation/tensile/search-unit"),
+            Some("validation/jin/search-unit"),
             concat!(
-                "receipt  8b21d04c7e11a3f2  in validation/tensile/search-unit/\n",
+                "receipt  8b21d04c7e11a3f2  in validation/jin/search-unit/\n",
                 "check    search-unit  test  level unit\n",
                 "verdict  failed: 2 tests failed  exit code 101\n",
                 "code     c0de  commit abc123  clean  not sealed\n",
@@ -36,9 +36,9 @@ fn show_plain_writes_each_fact_on_its_labelled_line() {
         (
             "shared in the legacy folder named by the raw id",
             legacy,
-            Some("validation/tensile/Unit"),
+            Some("validation/jin/Unit"),
             concat!(
-                "receipt  0123456789abcdef  in validation/tensile/Unit/\n",
+                "receipt  0123456789abcdef  in validation/jin/Unit/\n",
                 "check    Unit  test\n",
                 "verdict  proven\n",
                 "code     c0de  commit none  clean unknown  sealed  changed during the run\n",

@@ -1,6 +1,6 @@
 /// Whether a version line names a checkout commit, optionally followed by its dirty-tree hash.
 pub fn checkout_build_id(version_line: &str) -> bool {
-    let Some(line) = version_line.strip_prefix("tn ") else { return false };
+    let Some(line) = version_line.strip_prefix("ccjin ") else { return false };
     let Some((version, id)) = line.split_once(" (build ") else { return false };
     let Some(id) = id.strip_suffix(')') else { return false };
     if version.is_empty() || version.chars().any(char::is_whitespace) {

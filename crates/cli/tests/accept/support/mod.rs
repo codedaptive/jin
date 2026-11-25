@@ -1,8 +1,9 @@
-//! The acceptance cases' helpers: a throwaway world, running tn and git in it, reading what they left, making the
+//! The acceptance cases' helpers: a throwaway world, running ccjin and git in it, reading what they left, making the
 //! receipts a case needs, finding a real tool program on PATH, reading a process's command line, a heartbeat and the
 //! report.
 mod append_report;
 mod cargo_runs;
+mod ccjin;
 mod checkout_build_id;
 mod checks;
 mod cmd_env;
@@ -28,8 +29,7 @@ mod run_case;
 mod savings_line;
 mod snapshot;
 mod snapshot_diff;
-mod spawn_tn;
-mod tn;
+mod spawn_ccjin;
 mod tokens;
 mod wait_for_mark;
 mod wait_ran;
@@ -39,6 +39,7 @@ mod write_file;
 
 pub use append_report::append_report;
 pub use cargo_runs::cargo_runs;
+pub use ccjin::ccjin;
 pub use checkout_build_id::checkout_build_id;
 pub use checks::Checks;
 pub use cmd_env::cmd_env;
@@ -60,8 +61,7 @@ pub use run_case::run_case;
 pub use savings_line::SavingsLine;
 pub use snapshot::snapshot;
 pub use snapshot_diff::snapshot_diff;
-pub use spawn_tn::spawn_tn;
-pub use tn::tn;
+pub use spawn_ccjin::spawn_ccjin;
 pub use tokens::tokens;
 pub use wait_for_mark::wait_for_mark;
 pub use wait_ran::wait_ran;
@@ -73,6 +73,8 @@ pub use write_file::write_file;
 mod append_report_tests;
 #[cfg(test)]
 mod cargo_runs_tests;
+#[cfg(test)]
+mod ccjin_tests;
 #[cfg(test)]
 mod checkout_build_id_tests;
 #[cfg(test)]
@@ -120,9 +122,7 @@ mod snapshot_diff_tests;
 #[cfg(test)]
 mod snapshot_tests;
 #[cfg(test)]
-mod spawn_tn_tests;
-#[cfg(test)]
-mod tn_tests;
+mod spawn_ccjin_tests;
 #[cfg(test)]
 mod tokens_tests;
 #[cfg(test)]

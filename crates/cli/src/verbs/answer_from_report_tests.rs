@@ -25,7 +25,7 @@ fn unproven_json_is_one_object_with_exit_6_and_no_saved() {
     let a = answer_from_report(&one(Verdict::Unproven), true);
     assert_eq!(a.code, 6);
     assert!(a.stdout.starts_with("{\"verb\":\"status\""));
-    assert!(a.stdout.ends_with(",\"exit\":6,\"next\":\"tn run\"}\n"));
+    assert!(a.stdout.ends_with(",\"exit\":6,\"next\":\"ccjin run\"}\n"));
     assert!(!a.stdout.contains("\"saved\""));
     assert_eq!(a.stdout.lines().count(), 1);
 }
@@ -34,12 +34,12 @@ fn unproven_json_is_one_object_with_exit_6_and_no_saved() {
 fn no_checks_is_a_usage_exit_with_its_next_step() {
     let a = answer_from_report(&Report { verb: "run", ..Default::default() }, false);
     assert_eq!(a.code, 2);
-    assert_eq!(a.stdout, "next: no check matches: see tn checks\n");
+    assert_eq!(a.stdout, "next: no check matches: see ccjin checks\n");
 }
 
 #[test]
 fn a_failure_exits_1() {
     let a = answer_from_report(&one(Verdict::Receipt(R::Failed)), false);
     assert_eq!(a.code, 1);
-    assert!(a.stdout.ends_with("next: fix the failure above, then run: tn run unit\n"));
+    assert!(a.stdout.ends_with("next: fix the failure above, then run: ccjin run unit\n"));
 }

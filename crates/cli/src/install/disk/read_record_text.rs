@@ -34,9 +34,9 @@ pub(crate) fn read_record_text(record: &Path) -> io::Result<Option<String>> {
     Ok(Some(text))
 }
 
-/// `<record> <what>, not the install record tensile install writes`.
+/// `<record> <what>, not the install record ccjin install writes`.
 fn refusal(record: &Path, what: &str) -> io::Error {
-    io::Error::other(format!("{} {what}, not the install record tensile install writes", record.display()))
+    io::Error::other(format!("{} {what}, not the install record ccjin install writes", record.display()))
 }
 
 /// Whether the opened handle is the file looked at: the same device and inode.

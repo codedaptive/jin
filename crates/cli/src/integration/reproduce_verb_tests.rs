@@ -13,14 +13,14 @@ fn reproduce_verb_receipt_records_the_checkout_tool_versions() {
     let shim = Scratch::new();
     let path = probe_tool(&shim, &repo);
     let tool = path.to_str().unwrap();
-    repo.write("tensile.toml", &format!(
+    repo.write("jin.toml", &format!(
         "[[check]]\nid = \"speed\"\nkind = \"measure\"\nnumbers = {{ speed = {{}} }}\nrun = {:?}\ntools = ['{tool}']\n",
         shell_words("echo 'speed=50 ops'", "echo speed=50 ops")
     ));
     repo.commit("version fixture");
     let (code, out, err) = invoke(&repo, &home, &["reproduce", "--check", "speed", "--at", "HEAD", "--claim", "speed=50"]);
     assert_eq!(code, 0, "{out} {err}");
-    let paths = receipt_paths(&repo, "validation/tensile/speed");
+    let paths = receipt_paths(&repo, "validation/jin/speed");
     assert_eq!(paths.len(), 1, "{paths:?}");
     let receipt: serde_json::Value = serde_json::from_slice(&fs::read(&paths[0]).unwrap()).unwrap();
     assert_eq!(receipt["tools"], json!({(tool): "2.0.0"}));
@@ -30,8 +30,8 @@ fn reproduce_verb_receipt_records_the_checkout_tool_versions() {
 fn reproduce_verb_unit_json_reports_mapped_receipt_file() {
     let repo = Scratch::repo();
     let home = Scratch::new();
-    repo.write("tensile.toml", &check().replace("id = \"speed\"", "id = \"Unit\""));
-    repo.write(".gitignore", "/.tensile/\n/validation/tensile/\n");
+    repo.write("jin.toml", &check().replace("id = \"speed\"", "id = \"Unit\""));
+    repo.write(".gitignore", "/.jin/\n/validation/jin/\n");
     repo.commit("measure fixture");
     let (code, out, err) = invoke(&repo, &home, &[
         "reproduce", "--check", "Unit", "--at", "HEAD", "--claim", "speed=50", "--json",
@@ -39,7 +39,7 @@ fn reproduce_verb_unit_json_reports_mapped_receipt_file() {
     assert_eq!(code, 0, "{out} {err}");
     let value: serde_json::Value = serde_json::from_str(&out).unwrap();
     let id = value["check"]["receipt"].as_str().unwrap();
-    let file = format!("validation/tensile/unit-4e545960f1bffc13/{id}.json");
+    let file = format!("validation/jin/unit-4e545960f1bffc13/{id}.json");
     assert_eq!(value["check"]["receipt_file"], file);
     assert!(repo.0.join(&file).is_file(), "{out}");
 }
@@ -61,7 +61,7 @@ fn reproduce_verb_repeats_receipts_and_claims() {
         let result = std::panic::catch_unwind(|| {
             let repo = Scratch::repo();
             let home = Scratch::new();
-            repo.write("tensile.toml", &check());
+            repo.write("jin.toml", &check());
             repo.write(".gitignore", "target/\nout/\nlocal.txt\n");
             if label == "other code" {
                 repo.write("src/lib.rs", "pub fn value() -> u8 { 1 }\n");
@@ -70,7 +70,7 @@ fn reproduce_verb_repeats_receipts_and_claims() {
                 repo.write("local.txt", "here only\n");
             }
             repo.commit("measure fixture");
-            let dir = "validation/tensile/speed";
+            let dir = "validation/jin/speed";
             let id = if claim.is_none() && label != "missing receipt" {
                 let (code, out, err) = invoke(&repo, &home, &["run"]);
                 assert_eq!(code, 0, "{label}: {out} {err}");
@@ -87,7 +87,7 @@ fn reproduce_verb_repeats_receipts_and_claims() {
                 repo.commit("change covered code");
             }
             let before = receipt_paths(&repo, dir);
-            let local_before = receipt_paths(&repo, ".tensile/receipts/speed");
+            let local_before = receipt_paths(&repo, ".jin/receipts/speed");
             let snapshot = |dir: &str| {
                 let path = repo.0.join(dir);
                 let mut files = if path.exists() {
@@ -102,7 +102,7 @@ fn reproduce_verb_repeats_receipts_and_claims() {
                 files
             };
             let other_before = (label == "other code").then(|| {
-                (snapshot(dir), snapshot(".tensile/receipts/speed"))
+                (snapshot(dir), snapshot(".jin/receipts/speed"))
             });
             let mut args = vec!["reproduce"];
             if let Some(claim) = claim {
@@ -120,7 +120,7 @@ fn reproduce_verb_repeats_receipts_and_claims() {
             assert_eq!(code, expected_code, "{label}: {out} {err}");
             if label == "missing receipt" {
                 assert_eq!(receipt_paths(&repo, dir), before);
-                assert_eq!(receipt_paths(&repo, ".tensile/receipts/speed"), local_before);
+                assert_eq!(receipt_paths(&repo, ".jin/receipts/speed"), local_before);
                 return;
             }
             if label == "receipt default" || label == "other code" {
@@ -134,9 +134,9 @@ fn reproduce_verb_repeats_receipts_and_claims() {
             if let Some((validation_before, store_before)) = other_before {
                 assert!(!out.lines().any(|line| line.starts_with("  receipt not kept")), "{label}: {out}");
                 assert_eq!(snapshot(dir), validation_before, "{label}: validation receipts changed");
-                let store_after = snapshot(".tensile/receipts/speed");
+                let store_after = snapshot(".jin/receipts/speed");
                 assert!(store_before.iter().all(|entry| store_after.contains(entry)), "{label}: existing store receipts changed");
-                let new: Vec<_> = receipt_paths(&repo, ".tensile/receipts/speed")
+                let new: Vec<_> = receipt_paths(&repo, ".jin/receipts/speed")
                     .into_iter().filter(|path| !local_before.contains(path)).collect();
                 assert_eq!(new.len(), 1, "{label}: {new:?}");
                 let new_id = new[0].file_stem().unwrap().to_str().unwrap();

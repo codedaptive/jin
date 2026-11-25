@@ -19,13 +19,13 @@ fn fixture(measure: bool, shared: bool, newest: bool, declared: bool) -> (Scratc
     } else {
         format!("{CHECK}fresh = true\n")
     };
-    repo.write("tensile.toml", &check);
+    repo.write("jin.toml", &check);
     repo.write("src/a.txt", "one\n");
     let id = publish_receipt(&repo.0, &check, Verdict::Proven, &[]);
-    let path = repo.0.join(format!("validation/tensile/demo/{id}.json"));
+    let path = repo.0.join(format!("validation/jin/demo/{id}.json"));
     let mut receipt: receipts::Receipt = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     fs::remove_file(path).unwrap();
-    fs::remove_dir_all(repo.0.join(".tensile")).unwrap();
+    fs::remove_dir_all(repo.0.join(".jin")).unwrap();
     let now = receipts::now_ms();
     if newest {
         let mut older = receipt.clone();
@@ -66,23 +66,23 @@ macro_rules! show_verb_fresh_cases {
                 match stringify!($view) {
                     "id" => {
                         assert_eq!(code, 0, "{out}");
-                        assert_eq!(out.lines().next(), Some(format!("receipt  {id}  in validation/tensile/demo/").as_str()));
-                        assert_eq!(out.lines().last(), Some(format!("next: the whole output: tn show {id} --log").as_str()));
+                        assert_eq!(out.lines().next(), Some(format!("receipt  {id}  in validation/jin/demo/").as_str()));
+                        assert_eq!(out.lines().last(), Some(format!("next: the whole output: ccjin show {id} --log").as_str()));
                     }
                     "local" | "declared" => {
                         assert_eq!(code, 2, "{out}");
-                        assert_eq!(out, "tn: nothing answers for demo: no receipt has that id, and no receipt answers for a check of that name on its code here\nnext: tn status names each check's receipt\n");
+                        assert_eq!(out, "ccjin: nothing answers for demo: no receipt has that id, and no receipt answers for a check of that name on its code here\nnext: ccjin status names each check's receipt\n");
                     }
                     "json" => {
                         assert_eq!(code, 2, "{out}");
                         let value: serde_json::Value = serde_json::from_str(&out).unwrap();
                         let age = value["age_seconds"].as_u64().unwrap();
                         assert!((7200..7260).contains(&age), "age: {age}; {out}");
-                        assert_eq!(out, format!("{{\"verb\":\"show\",\"error\":\"nothing answers for demo\",\"fresh\":true,\"receipt\":\"{id}\",\"age_seconds\":{age},\"exit\":2,\"next\":\"newest receipt {id}, 2 h old: tn run demo\"}}\n"));
+                        assert_eq!(out, format!("{{\"verb\":\"show\",\"error\":\"nothing answers for demo\",\"fresh\":true,\"receipt\":\"{id}\",\"age_seconds\":{age},\"exit\":2,\"next\":\"newest receipt {id}, 2 h old: ccjin run demo\"}}\n"));
                     }
                     _ => {
                         assert_eq!(code, 2, "{out}");
-                        assert_eq!(out, format!("tn: nothing answers for demo: a fresh check is always run; its receipt is a record with an age, not an answer\nnext: newest receipt {id}, 2 h old: tn run demo\n"));
+                        assert_eq!(out, format!("ccjin: nothing answers for demo: a fresh check is always run; its receipt is a record with an age, not an answer\nnext: newest receipt {id}, 2 h old: ccjin run demo\n"));
                     }
                 }
             }

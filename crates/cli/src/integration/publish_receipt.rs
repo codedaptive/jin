@@ -9,7 +9,7 @@ fn collect(repo: &Path, dir: &Path, entries: &mut Vec<CoverEntry>) {
     for item in fs::read_dir(dir).unwrap() {
         let path = item.unwrap().path();
         let relative = path.strip_prefix(repo).unwrap();
-        if relative == Path::new(".git") || relative == Path::new(".tensile") || relative == Path::new("validation/tensile") {
+        if relative == Path::new(".git") || relative == Path::new(".jin") || relative == Path::new("validation/jin") {
             continue;
         }
         if path.is_dir() {
@@ -24,7 +24,7 @@ fn collect(repo: &Path, dir: &Path, entries: &mut Vec<CoverEntry>) {
 }
 
 pub(crate) fn publish_receipt(repo: &Path, check_text: &str, verdict: receipts::Verdict, missing: &[&str]) -> String {
-    let files = [checks::CheckFile { path: "tensile.toml".into(), text: check_text.into() }];
+    let files = [checks::CheckFile { path: "jin.toml".into(), text: check_text.into() }];
     let check = checks::read_checks(&files, &|_| true).checks.remove(0);
     let definition_hash = receipts::check_definition_hash_with(&check, &files);
     let mut entries = Vec::new();

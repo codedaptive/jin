@@ -32,7 +32,7 @@ fn two_worlds_get_two_folders() {
 #[test]
 #[ignore = "acceptance: make accept"]
 fn a_setup_that_fails_after_the_root_is_made_removes_the_root() {
-    let root = std::env::temp_dir().join(format!("tn-accept-failing-setup-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("ccjin-accept-failing-setup-{}", std::process::id()));
     fs::create_dir_all(&root).unwrap();
     // A file where the world's bin folder goes: making bin fails after home is made.
     fs::write(root.join("bin"), "not a folder").unwrap();

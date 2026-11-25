@@ -19,7 +19,7 @@ fn run_one_answers_from_the_directory_and_runs_otherwise() {
     let fresh = RunArgs { fresh: true, ..RunArgs::default() };
     let sealed = RunArgs { sealed: true, ..RunArgs::default() };
     // Each step in order: its name, its options, whether it is local, then whether a receipt answered and whether
-    // the receipt went into validation/tensile/.
+    // the receipt went into validation/jin/.
     let steps: Vec<(&str, RunArgs, bool, bool, bool)> = vec![
         ("the first run runs and shares its receipt", RunArgs::default(), false, false, true),
         ("nothing changed: the directory's receipt answers", RunArgs::default(), false, true, false),
@@ -38,9 +38,9 @@ fn run_one_answers_from_the_directory_and_runs_otherwise() {
         let count = count.unwrap_or_else(|| panic!("{name}: no count"));
         assert_eq!((count.check.as_str(), count.ran), ("demo", !answered), "{name}");
         let receipt = report.receipt.clone().unwrap_or_else(|| panic!("{name}: no receipt"));
-        let file = shared.then(|| format!("validation/tensile/demo/{receipt}.json"));
+        let file = shared.then(|| format!("validation/jin/demo/{receipt}.json"));
         assert_eq!(report.receipt_file, file, "{name}");
-        assert_eq!(repo.0.join(format!("validation/tensile/demo/{receipt}.json")).is_file(), !local, "{name}");
+        assert_eq!(repo.0.join(format!("validation/jin/demo/{receipt}.json")).is_file(), !local, "{name}");
     }
 }
 
@@ -53,12 +53,12 @@ fn run_one_failed_with_no_failing_tests_on_record_runs_nothing() {
     for name in ["no receipt at all", "a receipt with no failing test"] {
         let (report, count) = run_one(&passing_check(), &[], &repo.0, &mut store, &failed, false);
         assert_eq!(report.verdict, Verdict::Unproven, "{name}");
-        assert_eq!(report.reason.as_deref(), Some("no failing tests on record: tn run demo"), "{name}");
+        assert_eq!(report.reason.as_deref(), Some("no failing tests on record: ccjin run demo"), "{name}");
         assert_eq!(count, None, "{name}");
         run_one(&passing_check(), &[], &repo.0, &mut store, &RunArgs::default(), false);
     }
     // The one whole run's receipt; neither --failed call kept one.
-    let receipts = std::fs::read_dir(repo.0.join(".tensile/receipts/demo")).unwrap();
+    let receipts = std::fs::read_dir(repo.0.join(".jin/receipts/demo")).unwrap();
     let kept = receipts.filter(|entry| entry.as_ref().unwrap().path().extension().is_some_and(|e| e == "json"));
     assert_eq!(kept.count(), 1);
 }

@@ -8,7 +8,7 @@ fn claim(name: &str, value: f64, unit: Option<&str>) -> Result<ClaimArg, UsageEr
 fn refused(text: &str) -> Result<ClaimArg, UsageError> {
     Err(UsageError {
         what: format!("--claim takes <name>=<value>, not {text}"),
-        fix: "tn reproduce --check <id> --at <commit> --claim <name>=<value>".to_string(),
+        fix: "ccjin reproduce --check <id> --at <commit> --claim <name>=<value>".to_string(),
     })
 }
 

@@ -11,8 +11,8 @@ fn declared_checks_reads_the_repository() {
     assert_eq!(declared_checks(&empty.0).unwrap_err(), SeamError::NoCheckFile);
 
     let repo = Scratch::repo();
-    repo.write("tensile.toml", CHECK);
-    repo.add("tensile.toml");
+    repo.write("jin.toml", CHECK);
+    repo.add("jin.toml");
     repo.write("src/a.txt", "one\n");
     let d = declared_checks(&repo.0).unwrap();
     let ids: Vec<&str> = d.checked.checks.iter().map(|c| c.id.as_str()).collect();

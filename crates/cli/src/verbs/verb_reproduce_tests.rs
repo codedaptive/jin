@@ -53,7 +53,7 @@ fn report(agreed: bool, past: Vec<PastNumber>) -> ReproduceReport {
 fn verb_reproduce_answers_with_the_exit_and_next_step_of_the_seams_answer() {
     let past = vec![PastNumber { first: number(100.0), second: Some(number(50.0)) }];
     let no_receipt =
-        SeamError::CannotReproduce { what: "no receipt abc here".to_string(), fix: "tn show abc".to_string() };
+        SeamError::CannotReproduce { what: "no receipt abc here".to_string(), fix: "ccjin show abc".to_string() };
     let rows = [
         (
             "agreed",
@@ -61,7 +61,7 @@ fn verb_reproduce_answers_with_the_exit_and_next_step_of_the_seams_answer() {
             false,
             0,
             "reproduced receipt aaaabbbbccccdddd within 10%\n\
-             next: it reproduced: save the receipt file under validation/tensile/ with your work\n",
+             next: it reproduced: save the receipt file under validation/jin/ with your work\n",
         ),
         (
             "past the tolerance",
@@ -72,7 +72,7 @@ fn verb_reproduce_answers_with_the_exit_and_next_step_of_the_seams_answer() {
              next: it did not reproduce: see the numbers above\n",
         ),
         ("agreed, as JSON", Fake(Ok(report(true, Vec::new()))), true, 0, ",\"exit\":0,\"next\":\"it reproduced: "),
-        ("no receipt to repeat", Fake(Err(no_receipt)), false, 2, "tn: no receipt abc here\nnext: tn show abc\n"),
+        ("no receipt to repeat", Fake(Err(no_receipt)), false, 2, "ccjin: no receipt abc here\nnext: ccjin show abc\n"),
     ];
     for (name, world, json, code, says) in rows {
         let args = ReproduceArgs { receipt: Some("aaaabbbbccccdddd".to_string()), json, ..ReproduceArgs::default() };

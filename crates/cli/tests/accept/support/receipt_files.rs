@@ -1,10 +1,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// The receipt files of one check in a repository: every `*.json` directly under `validation/tensile/<check>/`,
+/// The receipt files of one check in a repository: every `*.json` directly under `validation/jin/<check>/`,
 /// sorted ([] when the folder is missing). Non-JSON files beside them are not receipts.
 pub fn receipt_files(repo: &Path, check: &str) -> Vec<PathBuf> {
-    let Ok(entries) = fs::read_dir(repo.join("validation/tensile").join(check)) else {
+    let Ok(entries) = fs::read_dir(repo.join("validation/jin").join(check)) else {
         return Vec::new();
     };
     let mut files: Vec<PathBuf> = entries

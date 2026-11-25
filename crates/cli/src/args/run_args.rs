@@ -1,4 +1,4 @@
-/// `tn run`'s options: the checks it selects, or one ad-hoc command, and how it runs them.
+/// `ccjin run`'s options: the checks it selects, or one ad-hoc command, and how it runs them.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct RunArgs {
     /// Check ids or paths named on the line; empty selects every check.
