@@ -23,7 +23,7 @@ script-test:
 test:
 	@$(MAKE) --no-print-directory test-group GROUP=$(GROUP)
 
-# The acceptance drive (mission, Done), on throwaway repositories: builds tn, runs the cli package's ignored tests in
+# The acceptance drive (mission, Done), on throwaway repositories: builds ccjin, runs the cli package's ignored tests in
 # the test target accept (crates/cli/tests/accept) one at a time, and prints the report at $(ACCEPT_REPORT). Exits
 # with cargo test's status, or 1 when the Windows item fails. Its last item, "Windows run green at the commit", is
 # scripts/windows_run.sh at the checkout's HEAD (PLAN-finish-jin step 1); it adds its line to the report. make accept
