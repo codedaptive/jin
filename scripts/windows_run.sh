@@ -1,16 +1,17 @@
 #!/bin/sh
-# windows_run.sh: Tensile's whole test suite run for real on the Windows machine, from this Mac (PLAN-finish-jin
-# step 1). Usage: sh scripts/windows_run.sh [<commit>] (default develop).
+# windows_run.sh: Tensile's unit and integration suite run for real on the Windows machine, from this Mac
+# (PLAN-finish-jin step 1). Usage: sh scripts/windows_run.sh [<commit>] (default develop). Below, <short> is the
+# commit's first 12 hex digits.
 #
 # The machine clones from GitHub (Bob-chat-session #2725): the commit is pushed to origin under a ref of its own,
-# refs/windows-run/<commit>, so a commit on no branch (a request's) can be tested too; the ref is deleted after the
-# run. The machine clones tensile at the commit into C:\Users\thatc\jin-ci\<commit>\ and cargo fetches ccvcslib by
+# refs/windows-run/<short>, so a commit on no branch (a request's) can be tested too; the ref is deleted after the
+# run. The machine clones tensile at the commit into C:\Users\thatc\jin-ci\<short>\ and cargo fetches ccvcslib by
 # the tag Cargo.lock pins, through the git CLI. There it runs
 #   1. cargo test --workspace --locked over the unit and integration groups (not validation, which measures and runs
 #      in release on the quiet machine: scripts/test_one.sh);
 #   2. the tn it just built, on the same suite (tn run -- <the same command> --offline), so a Windows receipt is made
 #      and the hang watch and process-tree stop run for real.
-# It brings back both outputs, both exit codes and the receipts into target/windows-run/<commit>/, prints the failing
+# It brings back both outputs, both exit codes and the receipts into target/windows-run/<short>/out/, prints the failing
 # test names, and deletes the folder on the machine. Nothing else there is touched: cargo's home is inside the folder.
 #
 # Exit 0 when both runs exit 0; 1 when either does not; 2 when the run could not be made (no machine, no push).
