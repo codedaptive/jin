@@ -11,9 +11,10 @@ const PATH_STOPS: &str = "\"'`()<>[]{},;";
 /// `text` safe to share: a path under `repo_root` is written from the repository's top (`<repo_root>/x` -> `x`),
 /// any other absolute path (`/` and a non-space, `~/`, or a drive such as `C:\`) becomes `[path]`, the host name
 /// `[host]`, and each environment value of at least 8 characters `[env]` wherever it appears; then `remove_secrets`.
-/// The values of `USER`, `LOGNAME` and `HOME` in this process's environment become `[env]` whatever their length,
-/// a shorter one where it stands as a word of its own, but only when `ctx.env_values` holds them (the context
-/// decides which values are the caller's) and they hold a letter or digit (`HOME=/` names nobody).
+/// The values of `USER`, `LOGNAME`, `HOME`, `USERNAME` and `USERPROFILE` in this process's environment become
+/// `[env]` whatever their length, a shorter one where it stands as a word of its own, but only when `ctx.env_values`
+/// holds them (the context decides which values are the caller's) and they hold a letter or digit (`HOME=/` names
+/// nobody).
 pub fn scrub_text(text: &str, ctx: &ScrubContext) -> String {
     let mut out = replace_absolute_paths(&relative_to_root(text, &ctx.repo_root));
     if !ctx.host_name.is_empty() {
