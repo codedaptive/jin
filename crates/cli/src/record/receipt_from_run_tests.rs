@@ -87,7 +87,7 @@ fn expected(check: &Check, code: CodePart, outcome: Outcome, tests: TestsPart, w
             id: "unit".into(),
             kind: checks::kind_word(check.kind).into(),
             level: check.level.clone(),
-            definition: definition_json(check),
+            definition: definition_json(check, &[]),
             definition_hash: check_definition_hash_with(check, &[]),
         },
         code,
@@ -186,8 +186,13 @@ fn receipt_from_run_records_the_run() {
     let measure_hash = check_definition_hash_with(&measure, &measure_files);
     // The fixture is only worth its rows if its numbers change the hash (Kong #784).
     assert_ne!(measure_hash, check_definition_hash_with(&measure, &[]));
+    let measure_definition = definition_json(&measure, &measure_files);
     let measured = |receipt: Receipt| Receipt {
-        check: CheckPart { definition_hash: measure_hash.clone(), ..receipt.check },
+        check: CheckPart {
+            definition: measure_definition.clone(),
+            definition_hash: measure_hash.clone(),
+            ..receipt.check
+        },
         ..receipt
     };
     let over = Outcome { verdict: Verdict::Failed, reason: "speed 100 is above its max 10".into(), exit_code: Some(0) };
