@@ -182,7 +182,7 @@ fn proof_report_answers_from_the_receipt_that_counts() {
         ("a failure on another platform beside a dispute, reads name t_alpha", beside_proof, beside_standing, false, alpha(), failed_beside_dispute(alpha())),
     ];
     #[allow(clippy::needless_update)]
-    let narrowing = Narrowing { here: None, max_age_ms: None, now_ms: 7_200_001, require_signature: true, ..Default::default() };
+    let narrowing = Narrowing { here: None, max_age_ms: None, now_ms: 7_200_001, ..Default::default() };
     for (name, proof, standing, sealed, names, want) in rows {
         let reads = |_: &Dispute| names.clone();
         assert_eq!(proof_report(&proof, &standing, &narrowing, sealed, &reads), want, "{name}");

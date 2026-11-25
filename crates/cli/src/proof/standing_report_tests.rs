@@ -62,7 +62,7 @@ fn standing(answer: Option<Answer>, receipt: Option<Answer>, counts: bool, age_m
 #[allow(clippy::needless_update)]
 fn asked(here: bool, max_age_ms: Option<u64>) -> Narrowing {
     let here = here.then(|| Here { platform: "linux-x86_64".into(), tools: BTreeMap::new() });
-    Narrowing { here, max_age_ms, now_ms: 10_000_000, require_signature: true, ..Default::default() }
+    Narrowing { here, max_age_ms, now_ms: 10_000_000, ..Default::default() }
 }
 
 fn base() -> CheckReport {

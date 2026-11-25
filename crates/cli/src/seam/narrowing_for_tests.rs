@@ -33,7 +33,6 @@ fn narrowing_for_takes_the_checks_own_tools_under_here() {
                 here: None,
                 max_age_ms: Some(3_600_000),
                 now_ms: 42,
-                require_signature: true,
                 ..Default::default()
             },
             0,
@@ -49,7 +48,6 @@ fn narrowing_for_takes_the_checks_own_tools_under_here() {
                 }),
                 max_age_ms: None,
                 now_ms: 42,
-                require_signature: true,
                 ..Default::default()
             },
             1,

@@ -50,7 +50,7 @@ pub(crate) fn wired_proven(folder: &Path, args: &ProvenArgs) -> Result<Vec<Check
 }
 
 /// The proof at `args.commit` and the narrowing each of its checks was asked under (`narrowings[i]` for
-/// `proof.checks[i]`), with one time asked and a valid build signature required of every receipt (any build). Without
+/// `proof.checks[i]`), with one time asked; receipts' lookup requires a valid build signature of every receipt (any build). Without
 /// `--here` one read answers every check. Under `--here` the commit's checks, recorded from the pinning that first
 /// read asks for each, are grouped by their own tools' versions on this machine (`narrowings_by_here`), the proof is
 /// read once per group, and each check takes its standing from the read made under its own narrowing
@@ -60,7 +60,6 @@ fn narrowed_proof(top: &Path, args: &ProvenArgs) -> Result<(NarrowedProof, Vec<N
         here: None,
         max_age_ms: args.max_age_ms,
         now_ms: receipts::now_ms(),
-        require_signature: true,
         ..Default::default()
     };
     let seen: RefCell<Vec<Check>> = RefCell::new(Vec::new());
