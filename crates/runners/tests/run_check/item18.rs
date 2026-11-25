@@ -57,6 +57,45 @@ fn sealed_run_passes_on_saved_copy_despite_original_edit() {
 }
 
 #[test]
+fn sealed_index_preserves_kinds_with_git_modes_disabled() {
+    let dir = TempDir::new();
+    fs::create_dir(dir.outside("template")).unwrap();
+    fs::write(dir.outside("kinds.cfg"), "[core]\n\tfileMode = false\n\tsymlinks = false\n").unwrap();
+    fs::write(dir.outside("template/config"), format!("[core]\n[include]\n\tpath = {}\n", dir.outside("kinds.cfg").display())).unwrap();
+    fs::write(dir.outside("global.cfg"), format!("[init]\n\ttemplateDir = {}\n", dir.outside("template").display())).unwrap();
+    let child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "item18::sealed_index_kinds_inner", "--ignored", "--nocapture"])
+        .env("GIT_CONFIG_GLOBAL", dir.outside("global.cfg"))
+        .output().unwrap();
+    assert!(child.status.success(), "{}\n{}", String::from_utf8_lossy(&child.stdout), String::from_utf8_lossy(&child.stderr));
+    assert!(String::from_utf8_lossy(&child.stdout).contains("1 passed"));
+}
+
+#[test]
+#[ignore = "run in a child with isolated Git configuration"]
+fn sealed_index_kinds_inner() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+    let dir = TempDir::new();
+    fs::write(dir.path("run.sh"), "#!/bin/sh\n").unwrap();
+    fs::set_permissions(dir.path("run.sh"), fs::Permissions::from_mode(0o755)).unwrap();
+    symlink("run.sh", dir.path("link")).unwrap();
+    let mut check = check(Kind::Command, None, &["sh", "-c", "git config --get core.fileMode > \"$OUT\" && git config --get core.symlinks >> \"$OUT\" && git ls-files -s >> \"$OUT\""]);
+    check.env.insert("OUT".into(), dir.outside("index.txt").to_str().unwrap().into());
+    let result = dir.run_with(&check, &RunOptions { sealed: true, ..RunOptions::default() });
+    let index = fs::read_to_string(dir.outside("index.txt")).unwrap();
+    let mut lines = index.lines();
+    assert_eq!(lines.next(), Some("false"));
+    assert_eq!(lines.next(), Some("false"));
+    let records: Vec<Vec<&str>> = lines.map(|line| line.split_whitespace().collect()).collect();
+    for (path, mode) in [("link", "120000"), ("run.sh", "100755")] {
+        assert_eq!(records.iter().find(|record| record[3] == path).unwrap()[0], mode, "{path}");
+    }
+    assert_eq!(result.outcome.verdict, Verdict::Proven, "{}", result.outcome.reason);
+    assert!(result.code_before.is_some());
+    assert_eq!(result.code_before, result.code_after);
+}
+
+#[test]
 fn sealed_run_fails_on_saved_copy_despite_original_edit() {
     let dir = TempDir::new();
     fs::write(dir.path("value.txt"), "bad\n").unwrap();
