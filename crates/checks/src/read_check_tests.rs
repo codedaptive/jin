@@ -7,11 +7,11 @@ use crate::value_error::ValueError;
 use crate::{Check, CheckFile, Cover, Kind};
 
 /// Reads the first `[[check]]` table of `text`, as the file `path`.
-fn read(path: &str, text: &str, signed: bool, in_repo: &dyn Fn(&str) -> bool) -> Result<Check, Vec<ValueError>> {
+fn read(path: &str, text: &str, in_repo: &dyn Fn(&str) -> bool) -> Result<Check, Vec<ValueError>> {
     let file = CheckFile { path: path.to_string(), text: text.to_string() };
     let doc = DeTable::parse(text).unwrap();
     let item = &doc.get_ref().get("check").unwrap().get_ref().as_array().unwrap()[0];
-    read_check(item.get_ref().as_table().unwrap(), item.span().start, &file, signed, in_repo)
+    read_check(item.get_ref().as_table().unwrap(), item.span().start, &file, in_repo)
 }
 
 fn never(_: &str) -> bool {
@@ -46,7 +46,7 @@ const MINIMAL: &str = "[[check]]\nid = \"a\"\nrun = \"cargo test\"\n";
 
 #[test]
 fn a_minimal_check_takes_every_default_and_an_empty_ignore() {
-    assert_eq!(read("tensile.toml", MINIMAL, false, &never), Ok(minimal()));
+    assert_eq!(read("tensile.toml", MINIMAL, &never), Ok(minimal()));
 }
 
 #[test]
@@ -74,7 +74,7 @@ fn the_spec_example_in_a_nested_file_resolves_its_paths_from_that_folder() {
         level: Some("integration".to_string()),
         ..minimal()
     };
-    assert_eq!(read("notes/tensile.toml", text, false, &in_repo), Ok(expected));
+    assert_eq!(read("notes/tensile.toml", text, &in_repo), Ok(expected));
 }
 
 #[test]
@@ -96,9 +96,8 @@ fn every_field_is_read_and_kept() {
         limit = \"10m\"\n\
         parallel = true\n\
         results = \"out/r.xml\"\n\
-        broken_when = [\"connection refused\"]\n\
-        signed = true\n";
-    let mut expected = Check {
+        broken_when = [\"connection refused\"]\n";
+    let expected = Check {
         id: "search-unit".to_string(),
         run: strings(&["pytest", "search/tests"]),
         kind: Kind::Command,
@@ -121,8 +120,7 @@ fn every_field_is_read_and_kept() {
         broken_when: strings(&["connection refused"]),
         ..minimal()
     };
-    expected.signed = true;
-    assert_eq!(read("tensile.toml", text, false, &always), Ok(expected));
+    assert_eq!(read("tensile.toml", text, &always), Ok(expected));
 }
 
 #[test]
@@ -131,7 +129,7 @@ fn missing_id_and_run_are_errors_at_the_table_start() {
         ValueError { at: 0, what: "the check has no id".to_string(), fix: "add id = ...".to_string() },
         ValueError { at: 0, what: "the check has no run".to_string(), fix: "add run = ...".to_string() },
     ];
-    assert_eq!(read("tensile.toml", "[[check]]\nkind = \"test\"\n", false, &never), Err(expected));
+    assert_eq!(read("tensile.toml", "[[check]]\nkind = \"test\"\n", &never), Err(expected));
 }
 
 #[test]
@@ -143,21 +141,21 @@ fn a_test_check_whose_runner_cannot_be_worked_out_is_an_error_at_its_run() {
         what: "the runner of this test check cannot be worked out from its command".to_string(),
         fix: "name the runner, or make the check a command".to_string(),
     };
-    assert_eq!(read("tensile.toml", text, false, &never), Err(vec![expected]));
+    assert_eq!(read("tensile.toml", text, &never), Err(vec![expected]));
 }
 
 #[test]
 fn a_command_check_or_a_named_runner_needs_no_worked_out_runner() {
     let command = "[[check]]\nid = \"a\"\nrun = \"scripts/x.sh\"\nkind = \"command\"\n";
-    assert_eq!(read("tensile.toml", command, false, &never).map(|c| c.runner), Ok(None));
+    assert_eq!(read("tensile.toml", command, &never).map(|c| c.runner), Ok(None));
     let named = "[[check]]\nid = \"a\"\nrun = \"scripts/x.sh\"\nrunner = \"tap\"\n";
-    assert_eq!(read("tensile.toml", named, false, &never).map(|c| c.runner), Ok(Some("tap".to_string())));
+    assert_eq!(read("tensile.toml", named, &never).map(|c| c.runner), Ok(Some("tap".to_string())));
 }
 
 #[test]
 fn every_problem_of_the_table_is_reported_not_the_first_only() {
     let text = "[[check]]\nid = \".x\"\nrun = \"ls *\"\nkind = \"unit\"\nlimit = \"soon\"\nbogus = 1\n";
-    let mut whats: Vec<String> = read("tensile.toml", text, false, &never).unwrap_err().into_iter().map(|e| e.what).collect();
+    let mut whats: Vec<String> = read("tensile.toml", text, &never).unwrap_err().into_iter().map(|e| e.what).collect();
     whats.sort();
     let expected = strings(&[
         "limit is not a time",
@@ -171,29 +169,27 @@ fn every_problem_of_the_table_is_reported_not_the_first_only() {
 
 #[test]
 fn an_unknown_field_lists_the_fields_of_a_check() {
-    // `[[check]]\n` (10) + `id = "a"\n` (9) + `run = "cargo test"\n` (19): `colour` starts at 38.
-    let text = "[[check]]\nid = \"a\"\nrun = \"cargo test\"\ncolour = \"red\"\n";
-    let expected = ValueError {
-        at: 38,
-        what: "unknown field `colour`".to_string(),
-        fix: "remove it, or use one of: id, run, kind, runner, covers, package, also, outside, ignore, env, tools, \
-              platforms, level, fresh, limit, parallel, results, broken_when, signed, numbers"
-            .to_string(),
-    };
-    assert_eq!(read("tensile.toml", text, false, &never), Err(vec![expected]));
-}
-
-#[test]
-fn signed_is_the_check_own_value_else_the_file_value() {
-    assert_eq!(read("tensile.toml", MINIMAL, true, &never).map(|c| c.signed), Ok(true));
-    let own = "[[check]]\nid = \"a\"\nrun = \"cargo test\"\nsigned = false\n";
-    assert_eq!(read("tensile.toml", own, true, &never).map(|c| c.signed), Ok(false));
+    // `[[check]]\n` (10) + `id = "a"\n` (9) + `run = "cargo test"\n` (19): the unknown key starts at 38.
+    let rows = [
+        ("colour", "[[check]]\nid = \"a\"\nrun = \"cargo test\"\ncolour = \"red\"\n"),
+        ("signed", "[[check]]\nid = \"a\"\nrun = \"cargo test\"\nsigned = true\n"),
+    ];
+    for (key, text) in rows {
+        let expected = ValueError {
+            at: 38,
+            what: format!("unknown field `{key}`"),
+            fix: "remove it, or use one of: id, run, kind, runner, covers, package, also, outside, ignore, env, tools, \
+                  platforms, level, fresh, limit, parallel, results, broken_when, numbers"
+                .to_string(),
+        };
+        assert_eq!(read("tensile.toml", text, &never), Err(vec![expected]), "key {key}");
+    }
 }
 
 #[test]
 fn the_started_script_is_kept_whatever_the_check_covers() {
     let text = "[[check]]\nid = \"a\"\nrun = \"tools/check.sh\"\nkind = \"command\"\ncovers = [\"src\"]\n";
-    let check = read("tensile.toml", text, false, &always).unwrap();
+    let check = read("tensile.toml", text, &always).unwrap();
     assert_eq!(check.cover, Cover::Paths(strings(&["src"])));
     assert_eq!(check.starts, Some("tools/check.sh".to_string()));
 }
@@ -207,14 +203,14 @@ fn a_results_path_must_stay_in_the_repository() {
         what: "the path leaves the repository".to_string(),
         fix: "name a path inside the repository, or list it in outside".to_string(),
     };
-    assert_eq!(read("tensile.toml", text, false, &never), Err(vec![expected]));
+    assert_eq!(read("tensile.toml", text, &never), Err(vec![expected]));
 }
 
 #[test]
 fn a_measure_is_fresh_unless_the_file_says_and_a_test_is_not() {
     let measure = "[[check]]\nid = \"a\"\nrun = \"bench.sh\"\nkind = \"measure\"\nnumbers = { qps = {} }\n";
-    assert_eq!(read("tensile.toml", measure, false, &never).map(|c| c.fresh), Ok(Some(true)));
-    assert_eq!(read("tensile.toml", MINIMAL, false, &never).map(|c| c.fresh), Ok(None));
+    assert_eq!(read("tensile.toml", measure, &never).map(|c| c.fresh), Ok(Some(true)));
+    assert_eq!(read("tensile.toml", MINIMAL, &never).map(|c| c.fresh), Ok(None));
 }
 
 #[test]
@@ -226,5 +222,5 @@ fn a_measure_with_no_numbers_is_an_error_at_its_kind() {
         what: "a measure names no numbers".to_string(),
         fix: "add numbers = { <name> = {} }, with min or max for a limit".to_string(),
     };
-    assert_eq!(read("tensile.toml", text, false, &never), Err(vec![expected]));
+    assert_eq!(read("tensile.toml", text, &never), Err(vec![expected]));
 }
