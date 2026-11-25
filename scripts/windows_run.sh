@@ -34,9 +34,11 @@ targets=$(git -C "$repo" ls-tree -r --name-only "$sha" crates \
   | grep -v '^validation$' | sort -u | sed 's/^/--test /' | tr '\n' ' ')
 suite="cargo test --workspace --locked --lib --bins $targets"
 
-git -C "$repo" push -q origin "$sha:$ref" || exit 2
+# Pushed by URL, not by the remote's name, so no remote-tracking ref is made here: in a jj request folder an import
+# of that ref, and of its deletion, abandoned the request's own commits (procio #2774).
+git -C "$repo" push -q "$url" "$sha:$ref" || exit 2
 stage=$(mktemp -d)
-trap 'rm -rf "$stage"; git -C "$repo" push -q origin ":$ref" || echo "windows_run: could not delete $ref on origin"' EXIT
+trap 'rm -rf "$stage"; git -C "$repo" push -q "$url" ":$ref" || echo "windows_run: could not delete $ref on origin"' EXIT
 
 # The steps on the machine, in PowerShell 5.1. cmd /c does the redirections, which PowerShell 5.1 would write as
 # UTF-16.
@@ -61,15 +63,17 @@ if (Test-Path .tensile\\receipts) { Copy-Item -Recurse .tensile\\receipts ..\\ou
 Set-Content -Encoding ascii -Path ..\\out\\exits.txt -Value "cargo_test=\$test", "tn_run=\$tn"
 EOF
 
-# Ship the steps, run, fetch, delete. The machine's folder goes even when a step fails.
-ssh -o BatchMode=yes "$host" "New-Item -ItemType Directory -Force -Path '$remote' | Out-Null" || exit 2
-COPYFILE_DISABLE=1 tar -c -f - -C "$stage" run.ps1 | ssh -o BatchMode=yes "$host" "tar -x -f - -C '$remote'" || exit 2
+# Ship the steps, run, fetch, delete. The machine's folder goes even when a step fails. A machine that does not
+# answer in 20 s, or stops answering for 2 minutes, ends the run with exit 2 rather than hanging (receipts #2775).
+ssh_opts="-o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=30 -o ServerAliveCountMax=4"
+ssh $ssh_opts "$host" "New-Item -ItemType Directory -Force -Path '$remote' | Out-Null" || exit 2
+COPYFILE_DISABLE=1 tar -c -f - -C "$stage" run.ps1 | ssh $ssh_opts "$host" "tar -x -f - -C '$remote'" || exit 2
 rc=0
-ssh -o BatchMode=yes "$host" "powershell -NoProfile -ExecutionPolicy Bypass -File '$remote\\run.ps1'" || rc=2
+ssh $ssh_opts "$host" "powershell -NoProfile -ExecutionPolicy Bypass -File '$remote\\run.ps1'" || rc=2
 rm -rf "$out"
 mkdir -p "$out"
-ssh -o BatchMode=yes "$host" "tar -c -f - -C '$remote' out" | tar -x -f - -C "$out" || rc=2
-ssh -o BatchMode=yes "$host" "Remove-Item -Recurse -Force '$remote'" || echo "windows_run: could not remove $remote on $host"
+ssh $ssh_opts "$host" "tar -c -f - -C '$remote' out" | tar -x -f - -C "$out" || rc=2
+ssh $ssh_opts "$host" "Remove-Item -Recurse -Force '$remote'" || echo "windows_run: could not remove $remote on $host"
 
 exits="$out/out/exits.txt"
 if [ ! -f "$exits" ]; then
