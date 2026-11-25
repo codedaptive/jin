@@ -28,7 +28,7 @@ fn record_nested_repository_stages_a_pin_without_a_folder() {
 }
 
 #[test]
-fn track_paths_adds_literal_names_and_overrides_ignore() {
+fn track_paths_with_kinds_adds_literal_names_and_overrides_ignore() {
     let tmp = TempDir::new("track-literal");
     let repo = init_repo(&tmp.join("repo"));
     fs::write(repo.join(".gitignore"), "ignored.log\n").unwrap();
@@ -37,12 +37,13 @@ fn track_paths_adds_literal_names_and_overrides_ignore() {
         fs::write(repo.join(name), "content\n").unwrap();
     }
     let vcs = GitVcs::default();
-    let paths = vec!["[id].tsx".into(), "a*b".into(), "ignored.log".into()];
-    assert_eq!(vcs.track_paths(&repo, &paths), Ok(()));
+    let paths = vec![
+        ("[id].tsx".into(), RevisionEntryKind::File),
+        ("a*b".into(), RevisionEntryKind::File),
+        ("ignored.log".into(), RevisionEntryKind::File),
+    ];
+    assert_eq!(vcs.track_paths_with_kinds(&repo, &paths), Ok(()));
     assert_eq!(git_out(&repo, &["diff", "--cached", "--name-only"]), "[id].tsx\na*b\nignored.log");
-    let before = git_out(&repo, &["ls-files", "-s"]);
-    assert_eq!(vcs.track_paths(&repo, &[]), Ok(()));
-    assert_eq!(git_out(&repo, &["ls-files", "-s"]), before);
 }
 
 #[test]

@@ -14,8 +14,8 @@ use super::GitEnvPolicy;
 /// - `GIT_CONFIG`: it names a config file git reads in place of the repository's own;
 /// - `GIT_PREFIX`: git sets it in hooks and aliases, and it shifts the relative paths git is given;
 /// - the four pathspec-reading variables (`GIT_LITERAL_PATHSPECS`, `GIT_GLOB_PATHSPECS`, `GIT_NOGLOB_PATHSPECS`,
-///   `GIT_ICASE_PATHSPECS`): the `:/` pathspec `tracked_entries` passes and the literal names `track_paths` passes
-///   must read as the crate means them, not as magic, globs or case-folded names.
+///   `GIT_ICASE_PATHSPECS`): the `:/` pathspec `tracked_entries` passes and the literal names
+///   `track_paths_with_kinds` passes must read as the crate means them, not as magic, globs or case-folded names.
 const LIFECYCLE_REMOVED: [&str; 17] = [
     "GIT_DIR",
     "GIT_WORK_TREE",

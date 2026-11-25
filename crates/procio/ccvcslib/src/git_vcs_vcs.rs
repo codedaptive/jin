@@ -33,7 +33,6 @@ use super::git_copy_repository_at::git_copy_repository_at;
 use super::git_make_repository::git_make_repository;
 use super::git_nested_repository_pins::git_nested_repository_pins;
 use super::git_record_nested_repository::git_record_nested_repository;
-use super::git_track_paths::git_track_paths;
 use super::git_track_paths_with_kinds::git_track_paths_with_kinds;
 use super::git_uncommitted_diff::git_uncommitted_diff;
 use super::git_untracked_entries::git_untracked_entries;
@@ -204,11 +203,6 @@ impl Vcs for GitVcs {
     /// `git_record_nested_repository`; no time limit; answers Tensile's runners recording a submodule.
     fn record_nested_repository(&self, dir: &Path, path: &str, revision: &Revision) -> Result<(), VcsError> {
         git_record_nested_repository(self.policy, dir, path, revision)
-    }
-
-    /// `git_track_paths`; no time limit; answers Tensile's runners adding a sealed copy's files.
-    fn track_paths(&self, dir: &Path, paths: &[String]) -> Result<(), VcsError> {
-        git_track_paths(self.policy, dir, paths)
     }
 
     /// `git_track_paths_with_kinds`; its prefix read bounded, its add, listing and index write with no time limit;
