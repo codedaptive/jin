@@ -37,7 +37,7 @@ pub fn proof_report(
         .filter(|receipt| sealed && !receipt.code.sealed)
         .map(|receipt| CheckReport {
             verdict: Verdict::Unproven,
-            reason: Some(format!("receipt {} is not of a sealed run: tn run --sealed {}", receipt.id, proof.check)),
+            reason: Some(format!("receipt {} is not of a sealed run: ccjin run --sealed {}", receipt.id, proof.check)),
             ..base.clone()
         })
         .or_else(|| standing_report(base.clone(), standing, narrowing))

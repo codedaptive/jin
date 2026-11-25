@@ -1,4 +1,4 @@
-//! Report: the facts of one answer of `tn`, rendered as plain text or JSON.
+//! Report: the facts of one answer of `ccjin`, rendered as plain text or JSON.
 use super::{CheckReport, Problem};
 
 /// One verb's answer.
@@ -12,6 +12,6 @@ pub struct Report {
     pub problems: Vec<Problem>,
     /// A `--failed` run: only the tests that had failed were run.
     pub partial: bool,
-    /// The commit `tn proven` was asked about.
+    /// The commit `ccjin proven` was asked about.
     pub commit: Option<String>,
 }

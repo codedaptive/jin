@@ -1,4 +1,4 @@
-//! run_plan_for: how one check of `tn run` is to run, when a run is what it needs (spec s9, s13 `--failed`).
+//! run_plan_for: how one check of `ccjin run` is to run, when a run is what it needs (spec s9, s13 `--failed`).
 use super::run_plan::RunPlan;
 use crate::args::RunArgs;
 use checks::{Check, CheckFile};
@@ -28,7 +28,7 @@ pub(super) fn run_plan_for<'a>(
         _ => Vec::new(),
     };
     if args.failed && names.is_empty() {
-        return Err(format!("no failing tests on record: tn run {}", check.id));
+        return Err(format!("no failing tests on record: ccjin run {}", check.id));
     }
     Ok(RunPlan {
         check,

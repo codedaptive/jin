@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::support::{cmd_env, git, new_repo, receipt_files, receipt_id, run_case, tn, Checks, Json, World};
+use crate::support::{ccjin, cmd_env, git, new_repo, receipt_files, receipt_id, run_case, Checks, Json, World};
 
 const CHECK_FILE: &str = "[[check]]\nid = \"demo\"\nrun = \"cargo test\"\n";
 
@@ -24,21 +24,21 @@ mod tests {
 #[ignore = "acceptance: make accept"]
 fn item_19_merged_receipts_that_disagree_are_disputed_until_a_fresh_run() {
     run_case(19, |w, c| {
-        let base = new_repo(w, "nineteen", &[("tensile.toml", CHECK_FILE), ("src/lib.rs", LIB)]);
+        let base = new_repo(w, "nineteen", &[("jin.toml", CHECK_FILE), ("src/lib.rs", LIB)]);
         let a = clone(w, &base, "nineteen-a");
         let b = clone(w, &base, "nineteen-b");
-        let ran = tn(w, &a, &["run"]);
-        c.check(ran.code == Some(0), &format!("tn run in folder a exits 0 (proven), saw {}", ran.shown()));
-        let ran = tn(w, &b, &["run"]);
-        c.check(ran.code == Some(1), &format!("tn run in folder b exits 1 (failed), saw {}", ran.shown()));
+        let ran = ccjin(w, &a, &["run"]);
+        c.check(ran.code == Some(0), &format!("ccjin run in folder a exits 0 (proven), saw {}", ran.shown()));
+        let ran = ccjin(w, &b, &["run"]);
+        c.check(ran.code == Some(1), &format!("ccjin run in folder b exits 1 (failed), saw {}", ran.shown()));
         let ids: Vec<String> = [&a, &b].iter().flat_map(|dir| ids_in(dir)).collect();
         c.check(ids.len() == 2, &format!("one receipt in each folder, saw {ids:?}"));
         for dir in [&a, &b] {
             git(w, dir, &["add", "-A"]);
             git(w, dir, &["commit", "-q", "--allow-empty", "-m", "receipts"]);
         }
-        let status = tn(w, &a, &["status"]);
-        c.check(status.code == Some(0), &format!("before the merge tn status in a exits 0, saw {}", status.shown()));
+        let status = ccjin(w, &a, &["status"]);
+        c.check(status.code == Some(0), &format!("before the merge ccjin status in a exits 0, saw {}", status.shown()));
 
         let merged = merge(w, &a, &b);
         c.check(merged.is_ok(), &format!("git pull of b into a exits 0 with no conflict, saw {merged:?}"));
@@ -46,18 +46,18 @@ fn item_19_merged_receipts_that_disagree_are_disputed_until_a_fresh_run() {
         let both = ids.iter().all(|id| now.contains(id));
         c.check(both && !ids.is_empty(), &format!("both receipts {ids:?} are in a after the merge, saw {now:?}"));
 
-        let status = tn(w, &a, &["status"]);
+        let status = ccjin(w, &a, &["status"]);
         let disputed = status.code == Some(5) && status.stdout.contains("disputed");
-        c.check(disputed, &format!("after the merge tn status exits 5 and says disputed, saw {}", status.shown()));
-        c.check(status.stdout.contains("t_folder"), &format!("tn status names t_folder, saw {}", status.shown()));
+        c.check(disputed, &format!("after the merge ccjin status exits 5 and says disputed, saw {}", status.shown()));
+        c.check(status.stdout.contains("t_folder"), &format!("ccjin status names t_folder, saw {}", status.shown()));
         settled(c, w, &a, &now);
     });
 }
 
-/// `tn run --fresh` in a passes, and the one new receipt's `replaces` names both receipts `before`.
+/// `ccjin run --fresh` in a passes, and the one new receipt's `replaces` names both receipts `before`.
 fn settled(c: &mut Checks, w: &World, a: &Path, before: &[String]) {
-    let ran = tn(w, a, &["run", "--fresh"]);
-    c.check(ran.code == Some(0), &format!("tn run --fresh in a exits 0 (proven), saw {}", ran.shown()));
+    let ran = ccjin(w, a, &["run", "--fresh"]);
+    c.check(ran.code == Some(0), &format!("ccjin run --fresh in a exits 0 (proven), saw {}", ran.shown()));
     let new: Vec<_> = receipt_files(a, "demo").into_iter().filter(|f| !before.contains(&receipt_id(f))).collect();
     let [file] = new.as_slice() else {
         return c.check(false, &format!("one new receipt beside {before:?} after the fresh run, saw {new:?}"));
@@ -76,8 +76,8 @@ fn settled(c: &mut Checks, w: &World, a: &Path, before: &[String]) {
 fn clone(w: &World, base: &Path, name: &str) -> PathBuf {
     let dir = w.root.join(name);
     git(w, &w.root, &["clone", "-q", &base.to_string_lossy(), &dir.to_string_lossy()]);
-    git(w, &dir, &["config", "user.name", "tn accept"]);
-    git(w, &dir, &["config", "user.email", "accept@tensile.invalid"]);
+    git(w, &dir, &["config", "user.name", "ccjin accept"]);
+    git(w, &dir, &["config", "user.email", "accept@ccjin.invalid"]);
     git(w, &dir, &["config", "commit.gpgsign", "false"]);
     dir
 }
@@ -95,7 +95,7 @@ fn merge(w: &World, a: &Path, b: &Path) -> Result<(), String> {
     Err(format!("exit {:?}: {}", out.status.code(), said.chars().take(200).collect::<String>()))
 }
 
-/// The ids of the receipts in `dir`'s validation/tensile/demo/.
+/// The ids of the receipts in `dir`'s validation/jin/demo/.
 fn ids_in(dir: &Path) -> Vec<String> {
     receipt_files(dir, "demo").iter().map(|f| receipt_id(f)).collect()
 }

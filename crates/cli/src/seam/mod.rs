@@ -1,4 +1,4 @@
-//! seam: what the verbs need from the lower crates, as a trait tn owns, and `Wired`, the seam that answers it
+//! seam: what the verbs need from the lower crates, as a trait ccjin owns, and `Wired`, the seam that answers it
 //! through the checks, receipts and runners crates.
 //! Over 150 lines: it only declares the folder's modules and test modules, and re-exports.
 mod answer_written_back;

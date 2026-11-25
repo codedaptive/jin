@@ -1,6 +1,6 @@
 use super::{max_age_value::max_age_value, option_error::option_error, ProvenArgs, UsageError};
 
-/// `tn proven`'s words after the verb: exactly one commit.
+/// `ccjin proven`'s words after the verb: exactly one commit.
 pub(crate) fn parse_proven(words: &[String]) -> Result<ProvenArgs, UsageError> {
     let mut args = ProvenArgs::default();
     let mut commits = Vec::new();
@@ -20,12 +20,12 @@ pub(crate) fn parse_proven(words: &[String]) -> Result<ProvenArgs, UsageError> {
     match commits.as_slice() {
         [commit] => Ok(ProvenArgs { commit: commit.clone(), ..args }),
         [] => Err(UsageError {
-            what: "tn proven needs a commit".to_string(),
-            fix: "tn proven HEAD".to_string(),
+            what: "ccjin proven needs a commit".to_string(),
+            fix: "ccjin proven HEAD".to_string(),
         }),
         _ => Err(UsageError {
-            what: "tn proven takes one commit".to_string(),
-            fix: "tn proven <commit>".to_string(),
+            what: "ccjin proven takes one commit".to_string(),
+            fix: "ccjin proven <commit>".to_string(),
         }),
     }
 }

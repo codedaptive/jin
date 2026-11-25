@@ -7,7 +7,7 @@ use super::fixture_check::check;
 fn every_field() -> Check {
     let mut check = Check::new(
         "search-unit".into(),
-        "search/tensile.toml".into(),
+        "search/jin.toml".into(),
         vec!["pytest".into(), "tests".into()],
         Kind::Test,
         Cover::Paths(vec!["search".into(), "store/schema".into()]),
@@ -34,7 +34,7 @@ fn every_field() -> Check {
 /// The definition of `fixture_check::check()` written out, with `cover` as given.
 fn empty_fields(cover: Value) -> Value {
     json!({
-        "id": "unit", "file": "tensile.toml", "run": ["make", "test"], "kind": "command", "runner": null,
+        "id": "unit", "file": "jin.toml", "run": ["make", "test"], "kind": "command", "runner": null,
         "level": null, "cover": cover, "starts": null, "also": [], "outside": [], "ignore": [], "env": {},
         "tools": [], "limit_secs": null, "results": null, "broken_when": [], "platforms": [], "fresh": null,
         "parallel": false, "numbers": [],
@@ -47,7 +47,7 @@ const MEASURE_FILE: &str = "[[check]]\nid = \"unit\"\nrun = [\"bench.sh\"]\nkind
                             = 10 }, latency = { min = 1.5, max = 20 }, errors = { min = -0.0 } }\n";
 
 fn measure_files() -> Vec<CheckFile> {
-    vec![CheckFile { path: "tensile.toml".into(), text: MEASURE_FILE.into() }]
+    vec![CheckFile { path: "jin.toml".into(), text: MEASURE_FILE.into() }]
 }
 
 fn measure() -> Check {
@@ -57,7 +57,7 @@ fn measure() -> Check {
 /// The definition of `measure()` written out, with `numbers` as given; a measure is always fresh.
 fn measure_fields(numbers: Value) -> Value {
     json!({
-        "id": "unit", "file": "tensile.toml", "run": ["bench.sh"], "kind": "measure", "runner": null,
+        "id": "unit", "file": "jin.toml", "run": ["bench.sh"], "kind": "measure", "runner": null,
         "level": null, "cover": "repository", "starts": null, "also": [], "outside": [], "ignore": [], "env": {},
         "tools": [], "limit_secs": null, "results": null, "broken_when": [], "platforms": [], "fresh": true,
         "parallel": false, "numbers": numbers,
@@ -73,7 +73,7 @@ fn definition_json_holds_the_whole_definition() {
             every_field(),
             &[],
             json!({
-                "id": "search-unit", "file": "search/tensile.toml", "run": ["pytest", "tests"], "kind": "test",
+                "id": "search-unit", "file": "search/jin.toml", "run": ["pytest", "tests"], "kind": "test",
                 "runner": "pytest", "level": "unit", "cover": ["search", "store/schema"], "starts": "search/run.sh",
                 "also": ["fixtures/queries"], "outside": ["../data"], "ignore": ["Cargo.lock"],
                 "env": { "SEARCH_BACKEND": "sqlite" }, "tools": ["docker"], "limit_secs": 600,

@@ -1,4 +1,4 @@
-//! reproduce_json: the JSON answer of `tn reproduce` (spec s14), the same facts as its plain answer.
+//! reproduce_json: the JSON answer of `ccjin reproduce` (spec s14), the same facts as its plain answer.
 use super::{check_json, PastNumber, ReproduceReport};
 use crate::json::{json_text, JsonValue};
 use receipts::{Number, Repeated};

@@ -5,15 +5,15 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
-use crate::support::{command_line, new_repo, receipt_files, run_case, spawn_tn, wait_ran, Heartbeat};
+use crate::support::{command_line, new_repo, receipt_files, run_case, spawn_ccjin, wait_ran, Heartbeat};
 
 /// A command check whose shell starts a sleep that prints nothing and uses no CPU, writes both process ids to
-/// $TN_ACCEPT_PIDS, and waits for it.
+/// $CCJIN_ACCEPT_PIDS, and waits for it.
 #[cfg(not(windows))]
 const CHECK_FILE: &str = r#"[[check]]
 id = "idle"
 kind = "command"
-run = ["sh", "-c", "sleep 100000 & echo $$ $! > \"$TN_ACCEPT_PIDS\"; wait"]
+run = ["sh", "-c", "sleep 100000 & echo $$ $! > \"$CCJIN_ACCEPT_PIDS\"; wait"]
 "#;
 
 /// Windows' form: PowerShell starts a second PowerShell that only sleeps, in the same console so it opens no window,
@@ -22,7 +22,7 @@ run = ["sh", "-c", "sleep 100000 & echo $$ $! > \"$TN_ACCEPT_PIDS\"; wait"]
 const CHECK_FILE: &str = r#"[[check]]
 id = "idle"
 kind = "command"
-run = ["powershell", "-NoProfile", "-Command", "$p = Start-Process powershell -ArgumentList '-NoProfile','-Command','Start-Sleep -Seconds 100000' -NoNewWindow -PassThru; ($PID, $p.Id) -join ' ' | Out-File -Encoding ascii $env:TN_ACCEPT_PIDS; Wait-Process -Id $p.Id"]
+run = ["powershell", "-NoProfile", "-Command", "$p = Start-Process powershell -ArgumentList '-NoProfile','-Command','Start-Sleep -Seconds 100000' -NoNewWindow -PassThru; ($PID, $p.Id) -join ' ' | Out-File -Encoding ascii $env:CCJIN_ACCEPT_PIDS; Wait-Process -Id $p.Id"]
 "#;
 
 /// The text every process the check started has in its command line; nothing else on the machine is killed.
@@ -31,11 +31,11 @@ const OURS: &str = "sleep 100000";
 #[cfg(windows)]
 const OURS: &str = "Start-Sleep -Seconds 100000";
 
-/// The inner tn run's idle window is the spec's 600 s plus 15 s of grace before the kill, with no setting to shorten
+/// The inner ccjin run's idle window is the spec's 600 s plus 15 s of grace before the kill, with no setting to shorten
 /// it; the rest is room for the build-free start and the report.
-const TN_LIMIT: Duration = Duration::from_secs(1200);
+const CCJIN_LIMIT: Duration = Duration::from_secs(1200);
 
-/// How often the case says it is alive while it waits. The outer tn that runs accept applies the same hang rule to
+/// How often the case says it is alive while it waits. The outer ccjin that runs accept applies the same hang rule to
 /// this test process, so a line on the test process's own stderr every minute, well inside its 600 s window, keeps it
 /// from seeing accept as silent; only the inner run stays silent. Written to stderr directly so libtest's capture does
 /// not hide it.
@@ -46,18 +46,18 @@ const BEAT: Duration = Duration::from_secs(60);
 fn item_09_an_idle_run_is_stopped_as_hung() {
     run_case(9, |w, c| {
         // The empty lib is there only so the repository is a crate cargo can make a lockfile for.
-        let repo = new_repo(w, "nine", &[("tensile.toml", CHECK_FILE), ("src/lib.rs", "")]);
+        let repo = new_repo(w, "nine", &[("jin.toml", CHECK_FILE), ("src/lib.rs", "")]);
         // Kills what the check started on every way out of this body, a panic included.
         let _reaper = Reaper { pids: &w.pids };
         let ran = {
             let _beat = Heartbeat::start(
                 BEAT,
-                "accept item 09: waiting for tn to stop its idle check as hung".to_string(),
+                "accept item 09: waiting for ccjin to stop its idle check as hung".to_string(),
                 io::stderr(),
             );
-            wait_ran(spawn_tn(w, &repo, &["run"]), TN_LIMIT)
+            wait_ran(spawn_ccjin(w, &repo, &["run"]), CCJIN_LIMIT)
         };
-        c.check(ran.code == Some(5), &format!("tn run exits 5 (hung), saw {}", ran.shown()));
+        c.check(ran.code == Some(5), &format!("ccjin run exits 5 (hung), saw {}", ran.shown()));
         c.check(ran.stdout.contains("hung"), &format!("stdout says hung, saw {}", ran.shown()));
 
         let pids = recorded(&w.pids);
@@ -69,7 +69,7 @@ fn item_09_an_idle_run_is_stopped_as_hung() {
         let texts: Vec<String> = files.iter().map(|f| fs::read_to_string(f).unwrap_or_default()).collect();
         c.check(
             texts.len() == 1 && texts[0].contains("hung"),
-            &format!("one receipt in validation/tensile/idle/ that says hung, saw {} files", texts.len()),
+            &format!("one receipt in validation/jin/idle/ that says hung, saw {} files", texts.len()),
         );
     });
 }

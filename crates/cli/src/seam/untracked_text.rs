@@ -1,4 +1,4 @@
-//! untracked_text: the untracked, not-ignored files git lists in a repository, as the text tn names paths by.
+//! untracked_text: the untracked, not-ignored files git lists in a repository, as the text ccjin names paths by.
 //! No sibling unit test: it runs git. The ZITs untracked_text_integration (untracked_text_tests.rs) and
 //! integration::init_verb_tests cover it.
 use super::seam_error_from_git::seam_error_from_git;

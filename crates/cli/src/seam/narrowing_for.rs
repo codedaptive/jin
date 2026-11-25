@@ -1,5 +1,5 @@
-//! narrowing_for: what a `tn status` or `tn proven` call narrows one check's answer by (spec s12, what a caller can
-//! narrow).
+//! narrowing_for: what a `ccjin status` or `ccjin proven` call narrows one check's answer by (spec s12, what a
+//! caller can narrow).
 use checks::Check;
 use receipts::{Here, Narrowing};
 use std::collections::BTreeMap;

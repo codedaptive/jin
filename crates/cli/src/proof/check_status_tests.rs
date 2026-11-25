@@ -12,7 +12,7 @@ use crate::report::{CheckReport, TestCounts, Verdict};
 use receipts::Verdict as R;
 
 fn check() -> Check {
-    Check::new("unit".into(), "tensile.toml".into(), vec!["make".into(), "test".into()], Kind::Test, Cover::Paths(vec!["src".into()]))
+    Check::new("unit".into(), "jin.toml".into(), vec!["make".into(), "test".into()], Kind::Test, Cover::Paths(vec!["src".into()]))
 }
 
 fn file(path: &str, bytes: &[u8]) -> CoverEntry {
@@ -125,7 +125,7 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
     // measure is fresh, so its receipt counts only under --max-age.
     let measure_text = "[[check]]\nid = \"unit\"\nrun = \"bench.sh\"\nkind = \"measure\"\n\
                         numbers = { p50_ms = { max = 40 } }\n";
-    let measure_files = [CheckFile { path: "tensile.toml".into(), text: measure_text.into() }];
+    let measure_files = [CheckFile { path: "jin.toml".into(), text: measure_text.into() }];
     let measure = checks::read_checks(&measure_files, &|_| true).checks.remove(0);
     let measure_def = check_definition_hash_with(&measure, &measure_files);
     // The hash with no numbers: SHA-256 of the measure's definition alone.
@@ -231,7 +231,7 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
                 platform: Some("macos-aarch64".into()),
                 in_store_only: true,
                 ..unproven(Some(
-                    "receipt 1111111111111111 is in this folder's store only: tn run writes it into validation/tensile/",
+                    "receipt 1111111111111111 is in this folder's store only: ccjin run writes it into validation/jin/",
                 ))
             },
         ),
@@ -251,7 +251,7 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
             },
         ),
         (
-            "f: tn's reading of the cover and the runners crate's hash disagree",
+            "f: ccjin's reading of the cover and the runners crate's hash disagree",
             check(),
             &[],
             Ok(&disagrees),
@@ -262,7 +262,7 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
                 platform: Some("macos-aarch64".into()),
                 receipt_verdict: Some(Verdict::Receipt(R::Proven)),
                 ..unproven(Some(
-                    "tn cannot name what changed since receipt 2222222222222222: its reading of the cover and the \
+                    "ccjin cannot name what changed since receipt 2222222222222222: its reading of the cover and the \
                      runners crate's disagree",
                 ))
             },
@@ -296,7 +296,7 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
                 receipt: Some("3333333333333333".into()),
                 platform: Some("macos-aarch64".into()),
                 receipt_verdict: Some(Verdict::Receipt(R::Hung)),
-                ..unproven(Some("receipt 3333333333333333 is hung, which does not answer: tn run runs the check again"))
+                ..unproven(Some("receipt 3333333333333333 is hung, which does not answer: ccjin run runs the check again"))
             },
         ),
         (
@@ -314,7 +314,7 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
                 receipt: Some("8888888888888888".into()),
                 platform: Some("macos-aarch64".into()),
                 receipt_verdict: Some(Verdict::Receipt(R::Hung)),
-                ..unproven(Some("receipt 8888888888888888 is hung, which does not answer: tn run runs the check again"))
+                ..unproven(Some("receipt 8888888888888888 is hung, which does not answer: ccjin run runs the check again"))
             },
         ),
         (

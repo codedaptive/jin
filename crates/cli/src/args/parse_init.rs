@@ -1,6 +1,6 @@
 use super::{option_error::option_error, InitArgs, UsageError};
 
-/// `tn init`'s words after the verb: `--json` only.
+/// `ccjin init`'s words after the verb: `--json` only.
 pub(crate) fn parse_init(words: &[String]) -> Result<InitArgs, UsageError> {
     let mut args = InitArgs::default();
     for word in words {
@@ -9,8 +9,8 @@ pub(crate) fn parse_init(words: &[String]) -> Result<InitArgs, UsageError> {
             w if w.starts_with('-') => return Err(option_error(w, "init")),
             _ => {
                 return Err(UsageError {
-                    what: "tn init takes no argument".to_string(),
-                    fix: "tn init".to_string(),
+                    what: "ccjin init takes no argument".to_string(),
+                    fix: "ccjin init".to_string(),
                 })
             }
         }

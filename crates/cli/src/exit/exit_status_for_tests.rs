@@ -59,7 +59,7 @@ fn a_partial_run_with_a_failure_is_one() {
 #[test]
 fn problems_beat_everything() {
     let r = Report {
-        problems: vec![Problem { file: "tensile.toml".to_string(), line: 3, col: 1, ..Default::default() }],
+        problems: vec![Problem { file: "jin.toml".to_string(), line: 3, col: 1, ..Default::default() }],
         ..report(&[Verdict::Receipt(R::Failed), Verdict::Receipt(R::Broken), Verdict::Receipt(R::NotAvailable), Verdict::Receipt(R::NoTests), Verdict::Unproven])
     };
     assert_eq!(exit_status_for(&r) as u8, 2);
@@ -92,7 +92,7 @@ fn checks_with_a_missing_program_is_three() {
 #[test]
 fn checks_with_a_problem_is_two() {
     let r = Report {
-        problems: vec![Problem { file: "tensile.toml".to_string(), line: 4, col: 9, ..Default::default() }],
+        problems: vec![Problem { file: "jin.toml".to_string(), line: 4, col: 9, ..Default::default() }],
         ..checks_report(&[Verdict::Receipt(R::NotAvailable), Verdict::Unproven])
     };
     assert_eq!(exit_status_for(&r) as u8, 2);

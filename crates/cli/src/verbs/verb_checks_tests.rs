@@ -38,8 +38,8 @@ fn the_checks_are_answered_as_the_checks_verb() {
 #[test]
 fn check_file_problems_exit_2_with_the_first_fix_next() {
     let p =
-        Problem { file: "tensile.toml".into(), line: 2, col: 3, what: "no command".into(), fix: "add command".into() };
+        Problem { file: "jin.toml".into(), line: 2, col: 3, what: "no command".into(), fix: "add command".into() };
     let a = verb_checks(&ChecksArgs { json: false }, &Fake(Err(SeamError::Problems(vec![p]))), Path::new("/r"));
     assert_eq!(a.code, 2);
-    assert_eq!(a.stdout, "tensile.toml:2:3  no command  add command\nnext: add command\n");
+    assert_eq!(a.stdout, "jin.toml:2:3  no command  add command\nnext: add command\n");
 }

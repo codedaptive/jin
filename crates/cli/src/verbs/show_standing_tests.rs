@@ -5,9 +5,9 @@ use receipts::Verdict;
 
 #[test]
 fn show_standing_gives_each_verdicts_code_and_step() {
-    let settle = || Some("receipts disagree on this code: tn run search-unit --fresh settles it".to_string());
+    let settle = || Some("receipts disagree on this code: ccjin run search-unit --fresh settles it".to_string());
     let owed_step = Some(
-        "each platform the check names needs its own receipt: on linux-x86_64 and freebsd-x86_64, run: tn run search-unit"
+        "each platform the check names needs its own receipt: on linux-x86_64 and freebsd-x86_64, run: ccjin run search-unit"
             .to_string(),
     );
     // name, verdict, for_check, disputed, owed (linux-x86_64 and freebsd-x86_64), code, step

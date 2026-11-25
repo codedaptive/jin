@@ -11,7 +11,7 @@ const BAD: &str = "[[check]]\nid = \"demo\"\n";
 fn checks_rejects_tampered_receipt_and_accepts_restored_text() {
     let repo = Scratch::fixture();
     let id = publish_receipt(&repo.0, CHECK, receipts::Verdict::Proven, &[]);
-    let relative = format!("validation/tensile/demo/{id}.json");
+    let relative = format!("validation/jin/demo/{id}.json");
     let path = repo.0.join(&relative);
     let original = fs::read_to_string(&path).unwrap();
     assert!(original.contains("\"proven\""));
@@ -35,25 +35,25 @@ fn checks(folder: &Path, json: bool) -> (u8, String, String) {
 #[test]
 fn malformed_file_reports_exact_place_problem_and_fix() {
     let repo = Scratch::repo();
-    repo.write("tensile.toml", BAD);
-    repo.add("tensile.toml");
+    repo.write("jin.toml", BAD);
+    repo.add("jin.toml");
     let (code, out, _) = checks(&repo.0, false);
     assert_eq!(code, 2);
-    assert_eq!(out, "tensile.toml:1:1  the check has no run  add run = ...\nnext: add run = ...\n");
+    assert_eq!(out, "jin.toml:1:1  the check has no run  add run = ...\nnext: add run = ...\n");
 }
 
 #[test]
 fn duplicate_ids_in_two_tracked_files_name_both_places() {
     let repo = Scratch::repo();
-    repo.write("tensile.toml", SOUND);
-    repo.write("nested/tensile.toml", SOUND);
-    repo.add("tensile.toml");
-    repo.add("nested/tensile.toml");
+    repo.write("jin.toml", SOUND);
+    repo.write("nested/jin.toml", SOUND);
+    repo.add("jin.toml");
+    repo.add("nested/jin.toml");
     let (code, out, _) = checks(&repo.0, false);
     assert_eq!(code, 2);
     let line = out.lines().find(|line| line.contains("used twice")).unwrap();
-    assert!(line.contains("nested/tensile.toml:2:6"), "{line}");
-    assert!(line.starts_with("tensile.toml:2:6") || line.contains(" at tensile.toml:2:6"), "{line}");
+    assert!(line.contains("nested/jin.toml:2:6"), "{line}");
+    assert!(line.starts_with("jin.toml:2:6") || line.contains(" at jin.toml:2:6"), "{line}");
     assert_eq!(out.lines().last(), Some("next: give each check its own id"));
 }
 
@@ -62,28 +62,28 @@ fn no_tracked_check_file_is_a_usage_error() {
     let repo = Scratch::repo();
     let (code, out, _) = checks(&repo.0, false);
     assert_eq!(code, 2);
-    assert!(out.lines().any(|line| line == "tn: no tensile.toml here"), "{out}");
+    assert!(out.lines().any(|line| line == "ccjin: no jin.toml here"), "{out}");
 }
 
 #[test]
 fn untracked_check_file_is_not_read() {
     let repo = Scratch::repo();
-    repo.write("tensile.toml", BAD);
+    repo.write("jin.toml", BAD);
     let (code, out, _) = checks(&repo.0, false);
     assert_eq!(code, 2);
-    assert!(out.lines().any(|line| line == "tn: no tensile.toml here"), "{out}");
+    assert!(out.lines().any(|line| line == "ccjin: no jin.toml here"), "{out}");
     assert!(!out.contains("the check has no run"), "{out}");
 }
 
 #[test]
 fn subfolder_finds_tracked_files_across_the_repository() {
     let repo = Scratch::repo();
-    repo.write("elsewhere/tensile.toml", BAD);
-    repo.add("elsewhere/tensile.toml");
+    repo.write("elsewhere/jin.toml", BAD);
+    repo.add("elsewhere/jin.toml");
     fs::create_dir(repo.0.join("working")).unwrap();
     let (code, out, _) = checks(&repo.0.join("working"), false);
     assert_eq!(code, 2);
-    assert!(out.lines().any(|line| line == "elsewhere/tensile.toml:1:1  the check has no run  add run = ..."), "{out}");
+    assert!(out.lines().any(|line| line == "elsewhere/jin.toml:1:1  the check has no run  add run = ..."), "{out}");
 }
 
 #[test]
@@ -96,14 +96,14 @@ fn outside_git_reports_not_a_repository() {
     );
     let (code, out, _) = checks(&folder.0, false);
     assert_eq!(code, 2);
-    assert!(out.lines().any(|line| line == "tn: not a git repository"), "{out}");
+    assert!(out.lines().any(|line| line == "ccjin: not a git repository"), "{out}");
 }
 
 #[test]
 fn sound_check_reports_id_and_kind_without_claiming_proof() {
     let repo = Scratch::repo();
-    repo.write("tensile.toml", SOUND);
-    repo.add("tensile.toml");
+    repo.write("jin.toml", SOUND);
+    repo.add("jin.toml");
     let (code, out, _) = checks(&repo.0, false);
     assert_eq!(code, 0, "{out}");
     let line = out.lines().find(|line| line.starts_with("demo")).unwrap();
@@ -115,8 +115,8 @@ fn sound_check_reports_id_and_kind_without_claiming_proof() {
 #[test]
 fn missing_tool_exits_unavailable_and_suggests_install() {
     let repo = Scratch::repo();
-    repo.write("tensile.toml", &format!("{SOUND}tools = [\"tensile-no-such-tool-zit\"]\n"));
-    repo.add("tensile.toml");
+    repo.write("jin.toml", &format!("{SOUND}tools = [\"tensile-no-such-tool-zit\"]\n"));
+    repo.add("jin.toml");
     let (code, out, _) = checks(&repo.0, false);
     assert_eq!(code, 3, "{out}");
     assert!(out.lines().any(|line| line.starts_with("demo") && line.contains("not available")), "{out}");
@@ -126,8 +126,8 @@ fn missing_tool_exits_unavailable_and_suggests_install() {
 #[test]
 fn sound_check_json_is_one_object_with_verb_and_exit() {
     let repo = Scratch::repo();
-    repo.write("tensile.toml", SOUND);
-    repo.add("tensile.toml");
+    repo.write("jin.toml", SOUND);
+    repo.add("jin.toml");
     let (code, out, _) = checks(&repo.0, true);
     assert_eq!(code, 0, "{out}");
     assert_eq!(out.lines().count(), 1);

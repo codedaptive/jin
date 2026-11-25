@@ -6,7 +6,7 @@ fn strings(words: &[&str]) -> Vec<String> {
 }
 
 fn refused(what: &str) -> Result<f64, UsageError> {
-    Err(UsageError { what: what.to_string(), fix: "tn reproduce <receipt> --tolerance <p>%".to_string() })
+    Err(UsageError { what: what.to_string(), fix: "ccjin reproduce <receipt> --tolerance <p>%".to_string() })
 }
 
 fn not_a_percentage(value: &str) -> String {

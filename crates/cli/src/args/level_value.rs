@@ -16,7 +16,7 @@ pub(crate) fn level_value<'a>(
         Some(label) if !label.is_empty() => Ok(label),
         _ => Err(UsageError {
             what: "--level needs a value".to_string(),
-            fix: format!("tn {verb} --level <label>"),
+            fix: format!("ccjin {verb} --level <label>"),
         }),
     }
 }

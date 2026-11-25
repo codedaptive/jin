@@ -10,9 +10,9 @@ pub(crate) struct Scratch(pub(crate) PathBuf);
 impl Scratch {
     pub(super) fn fixture() -> Self {
         let repo = Self::repo();
-        repo.write("tensile.toml", CHECK);
+        repo.write("jin.toml", CHECK);
         repo.write("src/a.txt", "one\n");
-        repo.add("tensile.toml");
+        repo.add("jin.toml");
         repo.add("src/a.txt");
         repo
     }

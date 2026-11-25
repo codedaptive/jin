@@ -70,7 +70,7 @@ fn call(world: &dyn Proving, args: &[&str]) -> (u8, String, String) {
 fn a_usage_error_prints_what_and_the_fix_as_next() {
     let (code, out, err) = call(&NoGit, &["frobnicate"]);
     assert_eq!(code, 2);
-    assert_eq!(out, "tn: unknown verb frobnicate\nnext: tn help\n");
+    assert_eq!(out, "ccjin: unknown verb frobnicate\nnext: ccjin help\n");
     assert_eq!(err, "");
 }
 
@@ -80,7 +80,7 @@ fn a_usage_error_under_json_is_one_object() {
     assert_eq!(code, 2);
     assert_eq!(
         out,
-        "{\"error\":\"usage\",\"what\":\"--reach is not in this build of tn\",\"fix\":\"run without --reach\",\
+        "{\"error\":\"usage\",\"what\":\"--reach is not in this build of ccjin\",\"fix\":\"run without --reach\",\
          \"exit\":2,\"next\":\"run without --reach\"}\n"
     );
 }
@@ -91,7 +91,7 @@ fn a_text_run_puts_the_line_first_and_the_answer_after_it() {
     assert_eq!(code, 0);
     assert_eq!(err, "");
     let (first, rest) = out.split_once('\n').unwrap();
-    assert!(first.starts_with("[tensile] tokens saved ≈ "));
+    assert!(first.starts_with("[ccjin] tokens saved ≈ "));
     assert!(first.contains("vs the raw output of 1 run(s) ≈ 1,000 tok (estimate)."));
     assert!(rest.starts_with("unit  test  proven"));
     assert!(rest.ends_with("next: nothing to do: every selected check is proven\n"));
@@ -103,7 +103,7 @@ fn a_json_run_has_no_line_and_carries_saved() {
     assert_eq!(code, 0);
     assert!(out.starts_with("{\"verb\":\"run\","));
     assert!(out.contains(",\"saved\":{\"counted\":[{\"check\":\"unit\",\"chars\":4000,\"ran\":false}]"));
-    assert!(!out.contains("[tensile]"));
+    assert!(!out.contains("[ccjin]"));
     assert_eq!(out.lines().count(), 1);
 }
 
@@ -111,8 +111,8 @@ fn a_json_run_has_no_line_and_carries_saved() {
 fn a_verb_that_cannot_finish_exits_3_with_a_next_step_and_no_line() {
     let (code, out, err) = call(&NoGit, &["status"]);
     assert_eq!(code, 3);
-    assert_eq!(out, "tn: status cannot finish: git is not installed\nnext: install git\n");
-    assert!(!out.contains("[tensile]"));
+    assert_eq!(out, "ccjin: status cannot finish: git is not installed\nnext: install git\n");
+    assert!(!out.contains("[ccjin]"));
     assert_eq!(err, "");
 }
 
@@ -120,5 +120,5 @@ fn a_verb_that_cannot_finish_exits_3_with_a_next_step_and_no_line() {
 fn version_prints_one_line_and_exits_0() {
     let (code, out, _) = call(&NoGit, &["--version"]);
     assert_eq!(code, 0);
-    assert_eq!(out, format!("tn {} (build {})\n", env!("CARGO_PKG_VERSION"), this_build()));
+    assert_eq!(out, format!("ccjin {} (build {})\n", env!("CARGO_PKG_VERSION"), this_build()));
 }

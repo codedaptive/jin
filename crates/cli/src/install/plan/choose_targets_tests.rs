@@ -30,7 +30,7 @@ fn targets_yes_and_no_terminal_without_the_picker() {
             &BOTH,
             false,
             vec![],
-            vec!["no terminal to ask which harnesses to wire, so none was; to wire them, run tensile install \
+            vec!["no terminal to ask which harnesses to wire, so none was; to wire them, run ccjin install \
                   --target claude,cursor -y"],
         ),
         (

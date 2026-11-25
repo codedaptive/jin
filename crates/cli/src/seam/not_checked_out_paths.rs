@@ -1,4 +1,4 @@
-//! not_checked_out_paths: the paths in git's index that are not checked out, as the text tn names paths by.
+//! not_checked_out_paths: the paths in git's index that are not checked out, as the text ccjin names paths by.
 use super::seam_error_from_git::seam_error_from_git;
 use super::SeamError;
 use ccvcslib::{GitVcs, Vcs, WorkTreeState};

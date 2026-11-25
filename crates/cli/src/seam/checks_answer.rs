@@ -1,4 +1,4 @@
-//! checks_answer: what `tn checks` answers from the checks crate's reading of the check files.
+//! checks_answer: what `ccjin checks` answers from the checks crate's reading of the check files.
 use super::check_report_from_check::check_report_from_check;
 use super::problem_from_checks::problem_from_checks;
 use super::SeamError;

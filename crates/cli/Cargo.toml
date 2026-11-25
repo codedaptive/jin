@@ -1,4 +1,4 @@
-# The binaries: tensile, and tn (creator #7261 default, the mission's Command), one program under two names.
+# The binary: ccjin, one program under one name; integration tests reach it as CARGO_BIN_EXE_ccjin.
 [package]
 name = "cli"
 version.workspace = true
@@ -6,12 +6,8 @@ edition.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "tn"
+name = "ccjin"
 path = "src/main.rs"
-
-[[bin]]
-name = "tensile"
-path = "src/tensile_main.rs"
 
 [dependencies]
 procio = { path = "../procio" }
@@ -22,7 +18,7 @@ runners = { path = "../runners" }
 # receipts' RunOutput.results and CheckPart.definition are serde_json values. Never the preserve_order feature: a
 # receipt's keys are written in sorted order and its id depends on it. float_roundtrip: without it a receipt's
 # wall_seconds or cpu_seconds can read back one bit off, and the receipt's id no longer matches its text; features
-# are shared across the build, so this holds for the receipts crate in tn as well.
+# are shared across the build, so this holds for the receipts crate in ccjin as well.
 serde_json = { version = "1", features = ["float_roundtrip"] }
 
 # build.rs names the build (CCJIN_BUILD): git through ccvcslib, the hashes through receipts' sha256_hex.

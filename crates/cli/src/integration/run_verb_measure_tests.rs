@@ -16,7 +16,7 @@ fn run_verb_measure_records_and_reports_numbers() {
         let result = std::panic::catch_unwind(|| {
             let repo = Scratch::repo();
             let home = Scratch::new();
-            repo.write("tensile.toml", &format!(
+            repo.write("jin.toml", &format!(
                 "[[check]]\nid = \"demo\"\nkind = \"measure\"\nnumbers = {{ speed = {limit} }}\nrun = {:?}\n",
                 shell_words(&format!("echo '{printed}'"), &format!("echo {printed}"))
             ));
@@ -25,7 +25,7 @@ fn run_verb_measure_records_and_reports_numbers() {
             assert_eq!(code, expected_code, "{verdict}: {out} {err}");
             assert!(word(&out, verdict), "{verdict}: {out}");
 
-            let paths: Vec<_> = fs::read_dir(repo.0.join("validation/tensile/demo")).unwrap()
+            let paths: Vec<_> = fs::read_dir(repo.0.join("validation/jin/demo")).unwrap()
                 .map(|entry| entry.unwrap().path())
                 .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
                 .collect();

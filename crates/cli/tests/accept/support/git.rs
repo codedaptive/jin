@@ -4,7 +4,7 @@ use std::process::Command;
 use super::{cmd_env, World};
 
 /// Runs git with `args` in `dir`, with the world's environment, and returns its stdout. A git that fails is a fault
-/// in the case's set-up, not a finding about tn, so it panics with git's stderr (run_case reports it as harness).
+/// in the case's set-up, not a finding about ccjin, so it panics with git's stderr (run_case reports it as harness).
 pub fn git(w: &World, dir: &Path, args: &[&str]) -> String {
     let mut cmd = Command::new("git");
     cmd.args(args).current_dir(dir);

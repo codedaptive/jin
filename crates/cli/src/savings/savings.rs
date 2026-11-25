@@ -1,4 +1,4 @@
-/// The tokens-saved count of one `tn run` call (spec s16): the raw output of its runs against what tn printed.
+/// The tokens-saved count of one `ccjin run` call (spec s16): the raw output of its runs against what ccjin printed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Savings {
     /// K: runs made plus receipts that answered.
@@ -9,11 +9,11 @@ pub struct Savings {
     pub runs_answered: u64,
     /// Characters of the raw output of all K runs.
     pub baseline_chars: u64,
-    /// Characters of what tn printed.
+    /// Characters of what ccjin printed.
     pub output_chars: u64,
     /// B: tokens of the raw output.
     pub baseline_tokens: u64,
-    /// X: tokens of what tn printed.
+    /// X: tokens of what ccjin printed.
     pub output_tokens: u64,
     /// N: B - X, never below 0.
     pub tokens_saved: u64,

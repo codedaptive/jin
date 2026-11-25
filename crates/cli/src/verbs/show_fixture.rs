@@ -1,4 +1,4 @@
-//! show_fixture: a test fixture, not product code. The receipts the `tn show` tests print: one failed, one proven
+//! show_fixture: a test fixture, not product code. The receipts the `ccjin show` tests print: one failed, one proven
 //! with every optional fact left out.
 use std::collections::BTreeMap;
 

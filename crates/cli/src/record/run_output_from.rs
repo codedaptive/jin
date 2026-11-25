@@ -13,7 +13,7 @@ use crate::build_id::this_build;
 pub fn run_output_from(full: FullReceipt, run: &CheckRun, inputs: RunInputs) -> Result<RunOutput, String> {
     Ok(RunOutput {
         // The seal refuses a number, a claim's value or a tolerance that is not finite; runners gives a measure's
-        // numbers finite only, and the arguments of `tn reproduce` refuse a claim or a tolerance that is not.
+        // numbers finite only, and the arguments of `ccjin reproduce` refuse a claim or a tolerance that is not.
         sealed: seal_full_receipt_built(scrub_full_receipt(full, &inputs.scrub), this_build()).map_err(|error| error.to_string())?,
         test_names: run.entries.iter().map(|entry| scrub_test_name(&entry.name)).collect(),
         scope: inputs.scope,

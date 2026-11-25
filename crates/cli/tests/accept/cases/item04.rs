@@ -1,6 +1,6 @@
-//! Item 4: a fresh clone of the commit, with a clean folder and no store, gives the same `tn status` and `tn proven`
-//! answers as the clean folder that ran the check, and starts nothing.
-use crate::support::{cargo_runs, git, new_repo, only_receipt_id, run_case, tn, Checks, Ran};
+//! Item 4: a fresh clone of the commit, with a clean folder and no store, gives the same `ccjin status` and
+//! `ccjin proven` answers as the clean folder that ran the check, and starts nothing.
+use crate::support::{cargo_runs, ccjin, git, new_repo, only_receipt_id, run_case, Checks, Ran};
 
 const CHECK_FILE: &str = "[[check]]\nid = \"demo\"\nrun = \"cargo test\"\n";
 
@@ -21,24 +21,24 @@ mod tests {
 #[ignore = "acceptance: make accept"]
 fn item_04_a_fresh_clone_gives_the_same_answers() {
     run_case(4, |w, c| {
-        let repo = new_repo(w, "four", &[("tensile.toml", CHECK_FILE), ("src/lib.rs", LIB)]);
-        let ran = tn(w, &repo, &["run"]);
-        c.check(ran.code == Some(0), &format!("tn run exits 0 (proven), saw {}", ran.shown()));
+        let repo = new_repo(w, "four", &[("jin.toml", CHECK_FILE), ("src/lib.rs", LIB)]);
+        let ran = ccjin(w, &repo, &["run"]);
+        c.check(ran.code == Some(0), &format!("ccjin run exits 0 (proven), saw {}", ran.shown()));
         git(w, &repo, &["add", "-A"]);
-        // Empty allowed: a tn that wrote no receipt still leaves a commit the later steps can ask about.
+        // Empty allowed: a ccjin that wrote no receipt still leaves a commit the later steps can ask about.
         git(w, &repo, &["commit", "-q", "--allow-empty", "-m", "receipts"]);
         let id = only_receipt_id(&repo, "demo");
-        c.check(!id.is_empty(), "the run leaves one receipt in validation/tensile/demo/, saw none or several");
+        c.check(!id.is_empty(), "the run leaves one receipt in validation/jin/demo/, saw none or several");
 
         let runs = cargo_runs(w);
-        let status_a = tn(w, &repo, &["status"]);
-        let proven_a = tn(w, &repo, &["proven", "HEAD"]);
+        let status_a = ccjin(w, &repo, &["status"]);
+        let proven_a = ccjin(w, &repo, &["proven", "HEAD"]);
         let clone = w.root.join("four-clone");
         git(w, &w.root, &["clone", "-q", &repo.display().to_string(), &clone.display().to_string()]);
-        let status_b = tn(w, &clone, &["status"]);
-        let proven_b = tn(w, &clone, &["proven", "HEAD"]);
+        let status_b = ccjin(w, &clone, &["status"]);
+        let proven_b = ccjin(w, &clone, &["proven", "HEAD"]);
 
-        for (verb, a, b) in [("tn status", &status_a, &status_b), ("tn proven HEAD", &proven_a, &proven_b)] {
+        for (verb, a, b) in [("ccjin status", &status_a, &status_b), ("ccjin proven HEAD", &proven_a, &proven_b)] {
             answers(c, &format!("{verb} in the folder that ran"), a, &id);
             answers(c, &format!("{verb} in the fresh clone"), b, &id);
             c.check(a.code == b.code, &format!("{verb} exits the same in both, saw {:?} and {:?}", a.code, b.code));

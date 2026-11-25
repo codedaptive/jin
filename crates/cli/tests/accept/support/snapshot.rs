@@ -4,7 +4,7 @@ use std::path::Path;
 
 /// Every file under `dir`, by its path from `dir` ('/'-separated) to its bytes; a link maps to its target's path.
 /// The top-level `.git/` and `target/` are skipped: git's own records and the build move on every call, and neither
-/// is what tn writes. A missing `dir` gives an empty map.
+/// is what ccjin writes. A missing `dir` gives an empty map.
 pub fn snapshot(dir: &Path) -> BTreeMap<String, Vec<u8>> {
     let mut files = BTreeMap::new();
     walk(dir, "", &mut files);

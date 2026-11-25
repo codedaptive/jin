@@ -1,21 +1,21 @@
-//! Item 10: if tn is killed part-way there is no receipt, and the next run on that machine is a full run. Two callers
-//! at once in one folder make one run and get one answer.
+//! Item 10: if ccjin is killed part-way there is no receipt, and the next run on that machine is a full run. Two
+//! callers at once in one folder make one run and get one answer.
 use std::fs;
 use std::path::Path;
 use std::process::{Child, Command};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::support::{command_line, marks, new_repo, receipt_files, receipt_id, run_case, spawn_tn, tn, wait_ran};
+use crate::support::{ccjin, command_line, marks, new_repo, receipt_files, receipt_id, run_case, spawn_ccjin, wait_ran};
 use crate::support::{write_file, Ran, World};
 
-/// The check's shell writes its pid to $TN_ACCEPT_PIDS, marks `started`, sleeps so tn can be killed mid-run, runs the
-/// tests and marks `done`.
+/// The check's shell writes its pid to $CCJIN_ACCEPT_PIDS, marks `started`, sleeps so ccjin can be killed mid-run,
+/// runs the tests and marks `done`.
 #[cfg(not(windows))]
 const CHECK_FILE: &str = r#"[[check]]
 id = "slow"
 runner = "cargo"
-run = ["sh", "-c", "echo $$ >> \"$TN_ACCEPT_PIDS\"; echo started >> \"$TN_ACCEPT_MARK\"; sleep 3; cargo test; echo done >> \"$TN_ACCEPT_MARK\""]
+run = ["sh", "-c", "echo $$ >> \"$CCJIN_ACCEPT_PIDS\"; echo started >> \"$CCJIN_ACCEPT_MARK\"; sleep 3; cargo test; echo done >> \"$CCJIN_ACCEPT_MARK\""]
 "#;
 
 /// Windows' form, with PowerShell for sh.
@@ -23,7 +23,7 @@ run = ["sh", "-c", "echo $$ >> \"$TN_ACCEPT_PIDS\"; echo started >> \"$TN_ACCEPT
 const CHECK_FILE: &str = r#"[[check]]
 id = "slow"
 runner = "cargo"
-run = ["powershell", "-NoProfile", "-Command", "$PID | Out-File -Append -Encoding ascii $env:TN_ACCEPT_PIDS; 'started' | Out-File -Append -Encoding ascii $env:TN_ACCEPT_MARK; Start-Sleep -Seconds 3; cargo test; 'done' | Out-File -Append -Encoding ascii $env:TN_ACCEPT_MARK"]
+run = ["powershell", "-NoProfile", "-Command", "$PID | Out-File -Append -Encoding ascii $env:CCJIN_ACCEPT_PIDS; 'started' | Out-File -Append -Encoding ascii $env:CCJIN_ACCEPT_MARK; Start-Sleep -Seconds 3; cargo test; 'done' | Out-File -Append -Encoding ascii $env:CCJIN_ACCEPT_MARK"]
 "#;
 
 const LIB: &str = "#[test]\nfn t_pass() {\n    assert_eq!(1 + 1, 2);\n}\n";
@@ -31,53 +31,53 @@ const LIB: &str = "#[test]\nfn t_pass() {\n    assert_eq!(1 + 1, 2);\n}\n";
 const LIB_EDITED: &str = "pub fn two() -> u32 {\n    2\n}\n\n#[test]\nfn t_pass() {\n    assert_eq!(1 + 1, 2);\n}\n";
 
 /// The text in the check's own shell's command line; a process without it is not killed.
-const OURS: &str = "TN_ACCEPT_MARK";
+const OURS: &str = "CCJIN_ACCEPT_MARK";
 /// Room for a first build of a small crate and its tests.
 const MARK_LIMIT: Duration = Duration::from_secs(120);
-const TN_LIMIT: Duration = Duration::from_secs(300);
+const CCJIN_LIMIT: Duration = Duration::from_secs(300);
 
 #[test]
 #[ignore = "acceptance: make accept"]
 fn item_10_a_killed_run_leaves_nothing_and_two_callers_share_one_run() {
     run_case(10, |w, c| {
-        let repo = new_repo(w, "ten", &[("tensile.toml", CHECK_FILE), ("src/lib.rs", LIB)]);
+        let repo = new_repo(w, "ten", &[("jin.toml", CHECK_FILE), ("src/lib.rs", LIB)]);
         // Kills the check's shells and everything under them on every way out of this body, a panic included.
         let _reaper = Reaper { pids: &w.pids };
-        let mut child = spawn_tn(w, &repo, &["run"]);
+        let mut child = spawn_ccjin(w, &repo, &["run"]);
         let started = started_or_exited(w, &mut child);
         let killed = wait_ran(child, Duration::ZERO);
-        c.check(started, &format!("the check's command marks started while tn runs, saw {}", killed.shown()));
-        // On unix the check outlives the killed tn (the kill reaches tn alone); the case waits for it to finish.
+        c.check(started, &format!("the check's command marks started while ccjin runs, saw {}", killed.shown()));
+        // On unix the check outlives the killed ccjin (the kill reaches ccjin alone); the case waits for it to finish.
         #[cfg(not(windows))]
         if started {
             let done = crate::support::wait_for_mark(w, "done", 1, MARK_LIMIT);
-            c.check(done, &format!("the command tn left behind marks done within 120 s, saw marks {:?}", marks(w)));
+            c.check(done, &format!("the command ccjin left behind marks done within 120 s, saw marks {:?}", marks(w)));
         }
-        // On Windows procio runs the check in a job object that ends it with tn: its shell is gone.
+        // On Windows procio runs the check in a job object that ends it with ccjin: its shell is gone.
         #[cfg(windows)]
         if started {
             let left = shells_left(&w.pids);
-            c.check(left.is_empty(), &format!("the job object ends the check with tn within 30 s, saw alive {left:?}"));
+            c.check(left.is_empty(), &format!("the job object ends the check with ccjin within 30 s, saw alive {left:?}"));
         }
         let left = receipt_files(&repo, "slow");
-        c.check(left.is_empty(), &format!("no receipt in validation/tensile/slow/ after tn was killed, saw {left:?}"));
+        c.check(left.is_empty(), &format!("no receipt in validation/jin/slow/ after ccjin was killed, saw {left:?}"));
 
-        let ran = tn(w, &repo, &["run"]);
-        c.check(ran.code == Some(0), &format!("the next tn run exits 0, saw {}", ran.shown()));
+        let ran = ccjin(w, &repo, &["run"]);
+        c.check(ran.code == Some(0), &format!("the next ccjin run exits 0, saw {}", ran.shown()));
         let n = count(&marks(w), "started");
         c.check(n == 2, &format!("the next run is a full run (started count 2), saw {n}"));
         let files = receipt_files(&repo, "slow");
-        c.check(files.len() == 1, &format!("one receipt in validation/tensile/slow/, saw {files:?}"));
+        c.check(files.len() == 1, &format!("one receipt in validation/jin/slow/, saw {files:?}"));
 
         write_file(&repo, "src/lib.rs", LIB_EDITED);
-        let (a, b) = (spawn_tn(w, &repo, &["run"]), spawn_tn(w, &repo, &["run"]));
+        let (a, b) = (spawn_ccjin(w, &repo, &["run"]), spawn_ccjin(w, &repo, &["run"]));
         let (a, b) = both(a, b);
         c.check(a.code == Some(0), &format!("the first of two callers exits 0, saw {}", a.shown()));
         c.check(b.code == Some(0), &format!("the second of two callers exits 0, saw {}", b.shown()));
         let n = count(&marks(w), "started");
         c.check(n == 3, &format!("two callers make one run (started count 3), saw {n}"));
         let files = receipt_files(&repo, "slow");
-        c.check(files.len() == 1, &format!("one receipt in validation/tensile/slow/, saw {files:?}"));
+        c.check(files.len() == 1, &format!("one receipt in validation/jin/slow/, saw {files:?}"));
         if let [file] = files.as_slice() {
             let id = receipt_id(file);
             let named = a.stdout.contains(&id) && b.stdout.contains(&id);
@@ -86,7 +86,7 @@ fn item_10_a_killed_run_leaves_nothing_and_two_callers_share_one_run() {
     });
 }
 
-/// Waits until the marks file has a `started` line (true) or tn exits first or the limit passes (false).
+/// Waits until the marks file has a `started` line (true) or ccjin exits first or the limit passes (false).
 fn started_or_exited(w: &World, child: &mut Child) -> bool {
     let begun = Instant::now();
     while begun.elapsed() < MARK_LIMIT {
@@ -101,14 +101,14 @@ fn started_or_exited(w: &World, child: &mut Child) -> bool {
     false
 }
 
-/// Waits for two tn calls side by side, each read on its own thread so neither's pipes fill while the other runs.
+/// Waits for two ccjin calls side by side, each read on its own thread so neither's pipes fill while the other runs.
 fn both(a: Child, b: Child) -> (Ran, Ran) {
-    let second = thread::spawn(move || wait_ran(b, TN_LIMIT));
-    let first = wait_ran(a, TN_LIMIT);
+    let second = thread::spawn(move || wait_ran(b, CCJIN_LIMIT));
+    let first = wait_ran(a, CCJIN_LIMIT);
     (first, second.join().expect("the second caller's wait"))
 }
 
-/// How long the job object may take to end the check after tn is killed.
+/// How long the job object may take to end the check after ccjin is killed.
 #[cfg(windows)]
 const GONE_LIMIT: Duration = Duration::from_secs(30);
 

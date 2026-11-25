@@ -7,11 +7,11 @@ use crate::seam::SeamError;
 
 type Members = Vec<(String, JsonValue)>;
 
-/// The answer for `e` stopping `verb`. A program tn needs that is not installed is "could not finish" (3), never a
-/// pass and not a usage error; a program tn ran that failed is a broken run (5); no repository, a commit that does not
-/// resolve, no check file in the repository, nothing for `tn reproduce` to run again and a check file `tn init` could
-/// not propose (next: write tensile.toml by hand) are usage errors (2), as are
-/// the check files' problems, which are answered as a report of them. A commit with no check file has nothing to
+/// The answer for `e` stopping `verb`. A program ccjin needs that is not installed is "could not finish" (3), never a
+/// pass and not a usage error; a program ccjin ran that failed is a broken run (5); no repository, a commit that does
+/// not resolve, no check file in the repository, nothing for `ccjin reproduce` to run again and a check file
+/// `ccjin init` could not propose (next: write jin.toml by hand) are usage errors (2), as are the check files'
+/// problems, which are answered as a report of them. A commit with no check file has nothing to
 /// prove, so it is unproven (6, spec s12).
 /// Text ends with a `next: ` line; JSON is one object with `exit` and `next`.
 pub fn seam_answer(e: &SeamError, verb: &'static str, json: bool) -> Answer {
@@ -28,19 +28,19 @@ pub fn seam_answer(e: &SeamError, verb: &'static str, json: bool) -> Answer {
             format!("the run broke: {reason}; run again"),
             vec![member("error", "broken"), member("reason", reason)],
         ),
-        SeamError::NotGitRepo => usage("not a git repository".to_string(), "run tn inside a git repository"),
+        SeamError::NotGitRepo => usage("not a git repository".to_string(), "run ccjin inside a git repository"),
         SeamError::CommitUnresolved(c) => {
             usage(format!("commit {c} does not resolve"), "name a commit that resolves: git log")
         }
         SeamError::NoCheckFile => {
-            usage("no tensile.toml here".to_string(), "add a tensile.toml, or run one command: tn run -- <command>")
+            usage("no jin.toml here".to_string(), "add a jin.toml, or run one command: ccjin run -- <command>")
         }
         SeamError::CannotReproduce { what, fix } => usage(what.clone(), fix),
-        SeamError::NoProposal(what) => usage(format!("no tensile.toml proposed: {what}"), "write tensile.toml by hand"),
+        SeamError::NoProposal(what) => usage(format!("no jin.toml proposed: {what}"), "write jin.toml by hand"),
         SeamError::NoCheckFileAt(c) => (
             ExitStatus::Unproven,
-            format!("commit {c} has no tensile.toml: nothing to prove"),
-            "add a tensile.toml, then: tn run".to_string(),
+            format!("commit {c} has no jin.toml: nothing to prove"),
+            "add a jin.toml, then: ccjin run".to_string(),
             vec![member("error", "no check file")],
         ),
         SeamError::Problems(p) => {
@@ -55,7 +55,7 @@ pub fn seam_answer(e: &SeamError, verb: &'static str, json: bool) -> Answer {
         members.push(member("next", &next));
         format!("{}\n", json_text(&JsonValue::Obj(members)))
     } else {
-        format!("tn: {what}\nnext: {next}\n")
+        format!("ccjin: {what}\nnext: {next}\n")
     };
     Answer { stdout, code, ..Answer::default() }
 }

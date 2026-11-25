@@ -14,9 +14,9 @@ fn missing_file_has_no_config() {
 }
 
 #[test]
-fn reads_config_text_from_tensile_config_directory() {
+fn reads_config_text_from_ccjin_config_directory() {
     let home = ScratchHome::new();
-    let dir = home.0.join(".config/tensile");
+    let dir = home.0.join(".config/ccjin");
     fs::create_dir_all(&dir).unwrap();
     fs::write(dir.join("config.toml"), "# preference\nsavings_line = false\n").unwrap();
 

@@ -14,39 +14,39 @@ fn init_plain_says_what_init_did_line_by_line() {
             cargo,
             true,
             true,
-            "wrote tensile.toml (cargo workspace, pytest): core-unit, core-integration, pytest\n\
-             made validation/tensile/\n\
-             added validation/tensile/** -diff to .gitattributes\n\
-             next: git add tensile.toml validation/tensile .gitattributes, then: tn checks\n",
+            "wrote jin.toml (cargo workspace, pytest): core-unit, core-integration, pytest\n\
+             made validation/jin/\n\
+             added validation/jin/** -diff to .gitattributes\n\
+             next: git add jin.toml validation/jin .gitattributes, then: ccjin checks\n",
         ),
         (
             CheckFileOutcome::Kept { tracked: true },
             false,
             false,
-            "tensile.toml is there already: not changed\n\
-             validation/tensile/ is there already\n\
-             .gitattributes has validation/tensile/** -diff already\n\
+            "jin.toml is there already: not changed\n\
+             validation/jin/ is there already\n\
+             .gitattributes has validation/jin/** -diff already\n\
              nothing changed\n\
-             next: tn checks\n",
+             next: ccjin checks\n",
         ),
         (
             CheckFileOutcome::Kept { tracked: true },
             false,
             true,
-            "tensile.toml is there already: not changed\n\
-             validation/tensile/ is there already\n\
-             added validation/tensile/** -diff to .gitattributes\n\
-             next: git add .gitattributes, then: tn checks\n",
+            "jin.toml is there already: not changed\n\
+             validation/jin/ is there already\n\
+             added validation/jin/** -diff to .gitattributes\n\
+             next: git add .gitattributes, then: ccjin checks\n",
         ),
         (
             no_shape,
             false,
             false,
-            "wrote no tensile.toml: no Cargo.toml at the top of the repository\n\
-             validation/tensile/ is there already\n\
-             .gitattributes has validation/tensile/** -diff already\n\
+            "wrote no jin.toml: no Cargo.toml at the top of the repository\n\
+             validation/jin/ is there already\n\
+             .gitattributes has validation/jin/** -diff already\n\
              nothing changed\n\
-             next: write tensile.toml by hand\n",
+             next: write jin.toml by hand\n",
         ),
     ];
     for (check_file, made_folder, added_line, expected) in rows {

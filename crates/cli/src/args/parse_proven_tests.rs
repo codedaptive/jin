@@ -14,13 +14,13 @@ fn one_commit_alone() {
 #[test]
 fn level_is_not_an_option_of_proven() {
     let err = parse_proven(&strings(&["HEAD", "--level", "x"])).map_err(|e| e.what);
-    assert_eq!(err, Err("unknown option --level for tn proven".to_string()));
+    assert_eq!(err, Err("unknown option --level for ccjin proven".to_string()));
 }
 
 #[test]
 fn three_commits_are_refused() {
     let err = parse_proven(&strings(&["a", "b", "c"])).map_err(|e| (e.what, e.fix));
-    assert_eq!(err, Err(("tn proven takes one commit".to_string(), "tn proven <commit>".to_string())));
+    assert_eq!(err, Err(("ccjin proven takes one commit".to_string(), "ccjin proven <commit>".to_string())));
 }
 
 #[test]
@@ -38,7 +38,7 @@ fn here_and_max_age_anywhere_and_the_last_max_age_wins() {
             &["HEAD", "--max-age", "soon"],
             Err(UsageError {
                 what: "--max-age takes a number and a unit (s, m, h or d), not soon".to_string(),
-                fix: "tn proven --max-age 1h".to_string(),
+                fix: "ccjin proven --max-age 1h".to_string(),
             }),
         ),
     ];

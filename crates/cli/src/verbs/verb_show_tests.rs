@@ -54,12 +54,12 @@ const MEMBERS: &str = concat!(
     r#""tests":{"passed":3,"failed":0,"skipped":1,"failures":[],"gone":[]},"log":{"chars":0}"#,
 );
 
-const GONE: &str = "tn: the log of receipt 0123456789abcdef is not on this machine: a log stays in the store of the \
+const GONE: &str = "ccjin: the log of receipt 0123456789abcdef is not on this machine: a log stays in the store of the \
                     machine that ran the check\n";
 
-/// tn run's step for search-unit owed linux-x86_64 and freebsd-x86_64.
+/// ccjin run's step for search-unit owed linux-x86_64 and freebsd-x86_64.
 const OWED: &str =
-    "each platform the check names needs its own receipt: on linux-x86_64 and freebsd-x86_64, run: tn run search-unit";
+    "each platform the check names needs its own receipt: on linux-x86_64 and freebsd-x86_64, run: ccjin run search-unit";
 
 /// One row: its name, what the seam answers, `--log`, `--json`, the exit code and stdout expected.
 type Row = (&'static str, Result<Option<Shown>, SeamError>, bool, bool, u8, String);
@@ -73,7 +73,7 @@ fn verb_show_answers_each_outcome_of_the_seam() {
             false,
             false,
             3,
-            "tn: show cannot finish: git is not installed\nnext: install git\n".into(),
+            "ccjin: show cannot finish: git is not installed\nnext: install git\n".into(),
         ),
         (
             "no such receipt",
@@ -81,8 +81,8 @@ fn verb_show_answers_each_outcome_of_the_seam() {
             false,
             false,
             2,
-            "tn: nothing answers for 0123456789abcdef: no receipt has that id, and no receipt answers for a check of that name on its code here\n\
-             next: tn status names each check's receipt\n"
+            "ccjin: nothing answers for 0123456789abcdef: no receipt has that id, and no receipt answers for a check of that name on its code here\n\
+             next: ccjin status names each check's receipt\n"
                 .into(),
         ),
         (
@@ -92,7 +92,7 @@ fn verb_show_answers_each_outcome_of_the_seam() {
             true,
             2,
             "{\"verb\":\"show\",\"error\":\"nothing answers for 0123456789abcdef\",\"exit\":2,\
-             \"next\":\"tn status names each check's receipt\"}\n"
+             \"next\":\"ccjin status names each check's receipt\"}\n"
                 .into(),
         ),
         (
@@ -101,7 +101,7 @@ fn verb_show_answers_each_outcome_of_the_seam() {
             false,
             false,
             0,
-            format!("{FACTS}next: the whole output: tn show 0123456789abcdef --log\n"),
+            format!("{FACTS}next: the whole output: ccjin show 0123456789abcdef --log\n"),
         ),
         (
             "facts, json",
@@ -111,7 +111,7 @@ fn verb_show_answers_each_outcome_of_the_seam() {
             0,
             format!(
                 "{{\"verb\":\"show\",{MEMBERS},\"exit\":0,\
-                 \"next\":\"the whole output: tn show 0123456789abcdef --log\"}}\n"
+                 \"next\":\"the whole output: ccjin show 0123456789abcdef --log\"}}\n"
             ),
         ),
         (
@@ -120,7 +120,7 @@ fn verb_show_answers_each_outcome_of_the_seam() {
             true,
             false,
             0,
-            "running 1 test\ntest result: ok\nnext: the receipt's facts: tn show 0123456789abcdef\n".into(),
+            "running 1 test\ntest result: ok\nnext: the receipt's facts: ccjin show 0123456789abcdef\n".into(),
         ),
         (
             "log ending in a newline",
@@ -128,7 +128,7 @@ fn verb_show_answers_each_outcome_of_the_seam() {
             true,
             false,
             0,
-            "test result: ok\nnext: the receipt's facts: tn show 0123456789abcdef\n".into(),
+            "test result: ok\nnext: the receipt's facts: ccjin show 0123456789abcdef\n".into(),
         ),
         (
             "log, json",
@@ -138,7 +138,7 @@ fn verb_show_answers_each_outcome_of_the_seam() {
             0,
             format!(
                 "{{\"verb\":\"show\",{MEMBERS},\"log_text\":\"test result: ok\",\"exit\":0,\
-                 \"next\":\"the receipt's facts: tn show 0123456789abcdef\"}}\n"
+                 \"next\":\"the receipt's facts: ccjin show 0123456789abcdef\"}}\n"
             ),
         ),
         (
@@ -147,7 +147,7 @@ fn verb_show_answers_each_outcome_of_the_seam() {
             true,
             false,
             0,
-            format!("{GONE}next: run it here to keep its log: tn run search-unit --fresh\n"),
+            format!("{GONE}next: run it here to keep its log: ccjin run search-unit --fresh\n"),
         ),
         (
             "log not on this machine, json",
@@ -157,7 +157,7 @@ fn verb_show_answers_each_outcome_of_the_seam() {
             0,
             format!(
                 "{{\"verb\":\"show\",{MEMBERS},\"log_text\":null,\"exit\":0,\
-                 \"next\":\"run it here to keep its log: tn run search-unit --fresh\"}}\n"
+                 \"next\":\"run it here to keep its log: ccjin run search-unit --fresh\"}}\n"
             ),
         ),
     ];
@@ -169,13 +169,13 @@ fn verb_show_answers_each_outcome_of_the_seam() {
 
     let rows = [
         ("by check json", false, true, false, true, 0,
-         format!("{{\"verb\":\"show\",{MEMBERS},\"for_check\":true,\"disputed\":false,\"owed\":[],\"exit\":0,\"next\":\"the whole output: tn show 0123456789abcdef --log\"}}\n")),
+         format!("{{\"verb\":\"show\",{MEMBERS},\"for_check\":true,\"disputed\":false,\"owed\":[],\"exit\":0,\"next\":\"the whole output: ccjin show 0123456789abcdef --log\"}}\n")),
         ("disputed json", false, true, true, true, 5,
-         format!("{{\"verb\":\"show\",{MEMBERS},\"for_check\":true,\"disputed\":true,\"owed\":[],\"exit\":5,\"next\":\"receipts disagree on this code: tn run search-unit --fresh settles it\"}}\n")),
+         format!("{{\"verb\":\"show\",{MEMBERS},\"for_check\":true,\"disputed\":true,\"owed\":[],\"exit\":5,\"next\":\"receipts disagree on this code: ccjin run search-unit --fresh settles it\"}}\n")),
         ("missing log by check", true, false, false, true, 0,
-         format!("{GONE}next: run it here to keep its log: tn run search-unit --fresh\n")),
+         format!("{GONE}next: run it here to keep its log: ccjin run search-unit --fresh\n")),
         ("missing log by disputed check", true, false, true, true, 5,
-         format!("{GONE}next: receipts disagree on this code: tn run search-unit --fresh settles it\n")),
+         format!("{GONE}next: receipts disagree on this code: ccjin run search-unit --fresh settles it\n")),
     ];
     for (name, log, json, disputed, for_check, code, stdout) in rows {
         let mut shown = found(None).unwrap().unwrap();
@@ -186,7 +186,7 @@ fn verb_show_answers_each_outcome_of_the_seam() {
     }
 
     // found for a check with platforms owed beside a proven receipt: one plain line after the facts in the facts view
-    // only, an array in JSON; in every view the code is 6 and the next step is tn run's owed step
+    // only, an array in JSON; in every view the code is 6 and the next step is ccjin run's owed step
     let rows = [
         ("owed plain", false, false, None, 6,
          format!("{FACTS}owed     linux-x86_64, freebsd-x86_64\nnext: {OWED}\n")),
@@ -207,19 +207,19 @@ fn verb_show_answers_each_outcome_of_the_seam() {
 
     let rows = [
         ("names plain", Some(vec!["t_alpha".to_string(), "t_beta".to_string()]), false, false, 0,
-         "t_alpha\nt_beta\none entry per test the tool reports; a loop inside a test is one entry\nnext: the receipt's facts: tn show 0123456789abcdef\n".to_string()),
+         "t_alpha\nt_beta\none entry per test the tool reports; a loop inside a test is one entry\nnext: the receipt's facts: ccjin show 0123456789abcdef\n".to_string()),
         ("names by failed check", Some(vec!["t_alpha".to_string()]), false, true, 1,
-         "t_alpha\none entry per test the tool reports; a loop inside a test is one entry\nnext: the receipt's facts: tn show 0123456789abcdef\n".to_string()),
+         "t_alpha\none entry per test the tool reports; a loop inside a test is one entry\nnext: the receipt's facts: ccjin show 0123456789abcdef\n".to_string()),
         ("names with failure", Some(vec!["t_alpha".to_string(), "t_quiet".to_string()]), false, false, 0,
-         "t_alpha\nt_quiet  failed\none entry per test the tool reports; a loop inside a test is one entry\nnext: the receipt's facts: tn show 0123456789abcdef\n".to_string()),
+         "t_alpha\nt_quiet  failed\none entry per test the tool reports; a loop inside a test is one entry\nnext: the receipt's facts: ccjin show 0123456789abcdef\n".to_string()),
         ("names json", Some(vec!["t_alpha".to_string(), "t_beta".to_string()]), true, false, 0,
-         format!("{{\"verb\":\"show\",{MEMBERS},\"test_names\":[\"t_alpha\",\"t_beta\"],\"tests_note\":\"one entry per test the tool reports; a loop inside a test is one entry\",\"exit\":0,\"next\":\"the receipt's facts: tn show 0123456789abcdef\"}}\n")),
+         format!("{{\"verb\":\"show\",{MEMBERS},\"test_names\":[\"t_alpha\",\"t_beta\"],\"tests_note\":\"one entry per test the tool reports; a loop inside a test is one entry\",\"exit\":0,\"next\":\"the receipt's facts: ccjin show 0123456789abcdef\"}}\n")),
         ("names json by check", Some(vec!["t_alpha".to_string()]), true, true, 0,
-         format!("{{\"verb\":\"show\",{MEMBERS},\"for_check\":true,\"disputed\":false,\"owed\":[],\"test_names\":[\"t_alpha\"],\"tests_note\":\"one entry per test the tool reports; a loop inside a test is one entry\",\"exit\":0,\"next\":\"the receipt's facts: tn show 0123456789abcdef\"}}\n")),
+         format!("{{\"verb\":\"show\",{MEMBERS},\"for_check\":true,\"disputed\":false,\"owed\":[],\"test_names\":[\"t_alpha\"],\"tests_note\":\"one entry per test the tool reports; a loop inside a test is one entry\",\"exit\":0,\"next\":\"the receipt's facts: ccjin show 0123456789abcdef\"}}\n")),
         ("names unavailable by check", None, false, true, 1,
-         "tn: the names of receipt 0123456789abcdef's tests are not here: they are kept in validation/tensile/ with a shared receipt\nnext: run it here to list them: tn run search-unit --fresh\n".to_string()),
+         "ccjin: the names of receipt 0123456789abcdef's tests are not here: they are kept in validation/jin/ with a shared receipt\nnext: run it here to list them: ccjin run search-unit --fresh\n".to_string()),
         ("names unavailable json", None, true, false, 0,
-         format!("{{\"verb\":\"show\",{MEMBERS},\"test_names\":null,\"tests_note\":\"one entry per test the tool reports; a loop inside a test is one entry\",\"exit\":0,\"next\":\"run it here to list them: tn run search-unit --fresh\"}}\n")),
+         format!("{{\"verb\":\"show\",{MEMBERS},\"test_names\":null,\"tests_note\":\"one entry per test the tool reports; a loop inside a test is one entry\",\"exit\":0,\"next\":\"run it here to list them: ccjin run search-unit --fresh\"}}\n")),
     ];
     for (name, tests, json, for_check, code, stdout) in rows {
         let mut shown = found(None).unwrap().unwrap();
@@ -236,22 +236,22 @@ fn verb_show_answers_each_outcome_of_the_seam() {
     shown.for_check = true;
     shown.disputed = true;
     let args = ShowArgs { target: "search-unit".into(), log: false, json: false, tests: true };
-    let stdout = "tn: the names of receipt 0123456789abcdef's tests are not here: they are kept in validation/tensile/ with a shared receipt\n\
-                  next: receipts disagree on this code: tn run search-unit --fresh settles it\n".to_string();
+    let stdout = "ccjin: the names of receipt 0123456789abcdef's tests are not here: they are kept in validation/jin/ with a shared receipt\n\
+                  next: receipts disagree on this code: ccjin run search-unit --fresh settles it\n".to_string();
     assert_eq!(verb_show(&args, &Fake(Ok(Some(shown))), Path::new("/r")), Answer { stdout, code: 5, ..Answer::default() });
 
     // names unavailable by id on a failed receipt: test names not here keep the verdict's code
     let mut shown = found(None).unwrap().unwrap();
     shown.receipt.outcome.verdict = Verdict::Failed;
     let args = ShowArgs { target: "0123456789abcdef".into(), log: false, json: false, tests: true };
-    let stdout = "tn: the names of receipt 0123456789abcdef's tests are not here: they are kept in validation/tensile/ with a shared receipt\n\
-                  next: run it here to list them: tn run search-unit --fresh\n".to_string();
+    let stdout = "ccjin: the names of receipt 0123456789abcdef's tests are not here: they are kept in validation/jin/ with a shared receipt\n\
+                  next: run it here to list them: ccjin run search-unit --fresh\n".to_string();
     assert_eq!(verb_show(&args, &Fake(Ok(Some(shown))), Path::new("/r")), Answer { stdout, code: 1, ..Answer::default() });
 
     // missing log by id on a failed receipt: a log not here exits 0 with the step that gets it
     let mut shown = found(None).unwrap().unwrap();
     shown.receipt.outcome.verdict = Verdict::Failed;
     let args = ShowArgs { target: "0123456789abcdef".into(), log: true, json: false, tests: false };
-    let stdout = format!("{GONE}next: run it here to keep its log: tn run search-unit --fresh\n");
+    let stdout = format!("{GONE}next: run it here to keep its log: ccjin run search-unit --fresh\n");
     assert_eq!(verb_show(&args, &Fake(Ok(Some(shown))), Path::new("/r")), Answer { stdout, code: 0, ..Answer::default() });
 }

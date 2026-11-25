@@ -8,7 +8,7 @@ use super::pinning_for;
 /// The entries of `entries` (every entry git sees, as `runners::cover::read_covered_code` reads them) that `check`
 /// covers, in the given order, before receipts applies the ignore and also rules. The covered-code hash comes from the
 /// runners crate; this subset only names which files changed since a receipt, so it must be the set that hash was taken
-/// over, which `check_status` checks before it names any. Tensile's own folders (`checks::is_never_covered`) are never
+/// over, which `check_status` checks before it names any. ccjin's own folders (`checks::is_never_covered`) are never
 /// covered, whatever the cover, the whole repository included: receipts live there. The paths are receipts'
 /// `check_cover_paths` with `pinning_for`'s files, each matched as `checks::cover_item_covers` says: a glob from
 /// `covers` covers a path it matches and everything under a folder it matches, any other path covers itself and

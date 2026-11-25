@@ -1,4 +1,4 @@
-//! `tensile install` and `uninstall`: the harnesses, the machine as input (`InstallHost`), the install paths, the
+//! `ccjin install` and `uninstall`: the harnesses, the machine as input (`InstallHost`), the install paths, the
 //! plan and its record, the skill text, and each verb's answer; the pure plan in plan/, the disk steps in disk/.
 
 mod disk;
@@ -57,9 +57,7 @@ pub use record_entry::RecordEntry;
 pub use skill_text::SKILL_TEXT;
 pub use uninstall_answer::uninstall_answer;
 
-use disk::{
-    apply_install, apply_uninstall, detect_harnesses, make_dirs, read_record_text, tn_owner, write_through_temp,
-};
+use disk::{apply_install, apply_uninstall, detect_harnesses, make_dirs, read_record_text, write_through_temp};
 use plan::{
     bin_on_path, choose_targets, parse_record, plan_install, record_text, uninstall_order, unrecordable_path,
 };

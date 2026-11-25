@@ -181,7 +181,7 @@ fn receipt_from_run_records_the_run() {
     let package = Check { cover: Cover::Package(Some("store".into())), runner: Some("cargo".into()), ..check() };
     let proven = Outcome { verdict: Verdict::Proven, reason: String::new(), exit_code: Some(0) };
     let every_file = [("Cargo.lock", DIGEST_LOCK), ("docs/x.md", DIGEST_X), ("src/a.rs", DIGEST_A)];
-    let measure_files = vec![CheckFile { path: "tensile.toml".into(), text: MEASURE_FILE.into() }];
+    let measure_files = vec![CheckFile { path: "jin.toml".into(), text: MEASURE_FILE.into() }];
     let measure = read_checks(&measure_files, &|_| false).checks.into_iter().next().expect("the measure reads");
     let measure_hash = check_definition_hash_with(&measure, &measure_files);
     // The fixture is only worth its rows if its numbers change the hash (Kong #784).

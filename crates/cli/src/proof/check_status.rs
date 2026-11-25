@@ -1,4 +1,4 @@
-//! check_status: what `tn status` says of one check from the receipts it is given (spec s8); it runs no check.
+//! check_status: what `ccjin status` says of one check from the receipts it is given (spec s8); it runs no check.
 use checks::{Check, CheckFile};
 use receipts::{
     changed_since, check_cover_rules, check_definition_hash_with, check_rules_of, code_hash, make_key, standing_for_key,
@@ -37,7 +37,7 @@ pub fn check_status(
     let definition = check_definition_hash_with(check, files);
     let key = match make_key(&covered.hash, DefinitionHash::Hex(&definition)) {
         Ok(key) => key,
-        Err(error) => return unproven(base, Some(format!("tn cannot make this check's key: {error}"))),
+        Err(error) => return unproven(base, Some(format!("ccjin cannot make this check's key: {error}"))),
     };
     let standing = standing_for_key(candidates, &key, &check_rules_of(check), narrowing);
     if let (Some(dispute), None) = (&standing.dispute, &standing.answer) {
@@ -63,7 +63,7 @@ fn unproven(base: CheckReport, reason: Option<String>) -> CheckReport {
 }
 
 /// The check's latest receipt does not answer: its code changed (the changed paths say which), or its verdict
-/// is one that never answers. The changed paths are named only when tn's reading of the cover (`cover_of`) hashes
+/// is one that never answers. The changed paths are named only when ccjin's reading of the cover (`cover_of`) hashes
 /// to the runners crate's hash: otherwise the list would be taken over other files than the key was. When
 /// `cover_of` cannot read the cover (a package it cannot resolve), the reason says so with its error.
 fn changed(base: CheckReport, receipt: &Receipt, check: &Check, covered: &CoveredCode) -> CheckReport {
@@ -76,13 +76,13 @@ fn changed(base: CheckReport, receipt: &Receipt, check: &Check, covered: &Covere
     let cover = match cover_of(check, &covered.entries) {
         Ok(cover) => cover,
         Err(why) => {
-            return unproven(named, Some(format!("tn cannot name what changed since receipt {}: {why}", receipt.id)))
+            return unproven(named, Some(format!("ccjin cannot name what changed since receipt {}: {why}", receipt.id)))
         }
     };
     let rules = check_cover_rules(check);
     if code_hash(&cover, &rules) != covered.hash {
         let why = format!(
-            "tn cannot name what changed since receipt {}: its reading of the cover and the runners crate's disagree",
+            "ccjin cannot name what changed since receipt {}: its reading of the cover and the runners crate's disagree",
             receipt.id
         );
         return unproven(named, Some(why));
@@ -90,7 +90,7 @@ fn changed(base: CheckReport, receipt: &Receipt, check: &Check, covered: &Covere
     let changed: Vec<String> = changed_since(receipt, &cover, &rules).into_iter().map(|change| change.path).collect();
     let reason = changed.is_empty().then(|| {
         format!(
-            "receipt {} is {}, which does not answer: tn run runs the check again",
+            "receipt {} is {}, which does not answer: ccjin run runs the check again",
             receipt.id,
             verdict_label(receipt.outcome.verdict)
         )

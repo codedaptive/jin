@@ -10,7 +10,7 @@ fn of_receipt_at(id: &str, at: &str, json: bool) -> Result<ReproduceArgs, UsageE
 }
 
 const FORMS: &str =
-    "tn reproduce <receipt> [--at <commit>], or tn reproduce --check <id> --at <commit> --claim <name>=<value>";
+    "ccjin reproduce <receipt> [--at <commit>], or ccjin reproduce --check <id> --at <commit> --claim <name>=<value>";
 
 fn of_claim(tolerance: Option<f64>, json: bool) -> Result<ReproduceArgs, UsageError> {
     Ok(ReproduceArgs {
@@ -25,7 +25,7 @@ fn of_claim(tolerance: Option<f64>, json: bool) -> Result<ReproduceArgs, UsageEr
 
 fn refused() -> Result<ReproduceArgs, UsageError> {
     Err(UsageError {
-        what: "tn reproduce needs a receipt id, with --at <commit> if wanted, or --check <id> --at <commit> --claim \
+        what: "ccjin reproduce needs a receipt id, with --at <commit> if wanted, or --check <id> --at <commit> --claim \
                <name>=<value>"
             .to_string(),
         fix: FORMS.to_string(),
@@ -61,8 +61,8 @@ fn parse_reproduce_takes_a_receipt_or_a_claim() {
         (vec!["8b21d04c", "--at", "--json"], needs_a_value("--at")),
         (vec!["--check", "--json"], needs_a_value("--check")),
         (vec!["8b21d04c", "--level", "x"], Err(UsageError {
-            what: "unknown option --level for tn reproduce".to_string(),
-            fix: "tn help".to_string(),
+            what: "unknown option --level for ccjin reproduce".to_string(),
+            fix: "ccjin help".to_string(),
         })),
     ];
     for (words, expected) in rows {

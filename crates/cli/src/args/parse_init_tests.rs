@@ -8,8 +8,8 @@ fn parse_init_takes_json_only() {
         (&[], Ok(InitArgs { json: false })),
         (&["--json"], Ok(InitArgs { json: true })),
         (&["--json", "--json"], Ok(InitArgs { json: true })),
-        (&["--json", "rust"], usage("tn init takes no argument", "tn init")),
-        (&["--force"], usage("unknown option --force for tn init", "tn help")),
+        (&["--json", "rust"], usage("ccjin init takes no argument", "ccjin init")),
+        (&["--force"], usage("unknown option --force for ccjin init", "ccjin help")),
     ];
     for (words, expected) in rows {
         let words: Vec<String> = words.iter().map(|w| w.to_string()).collect();

@@ -2,10 +2,10 @@ use super::glob_problems::glob_problems;
 use super::unmatched_globs_tests::{one_check, read};
 use checks::Problem;
 
-/// The problem at tensile.toml:`line`:`col` for the glob `item`.
+/// The problem at jin.toml:`line`:`col` for the glob `item`.
 fn unmatched(line: usize, col: usize, item: &str) -> Problem {
     Problem {
-        file: "tensile.toml".into(),
+        file: "jin.toml".into(),
         line,
         col,
         what: format!("covers \"{item}\" matches no file"),
@@ -16,7 +16,7 @@ fn unmatched(line: usize, col: usize, item: &str) -> Problem {
 #[test]
 fn glob_problems_names_each_glob_matching_no_file() {
     let paths: Vec<String> =
-        ["tensile.toml", "src/a.rs", "gen1/x.txt", "validation/tensile/demo/r.json"].map(String::from).to_vec();
+        ["jin.toml", "src/a.rs", "gen1/x.txt", "validation/jin/demo/r.json"].map(String::from).to_vec();
     let not_checked_out: Vec<String> = paths.iter().cloned().chain(["out/a.rs".to_string()]).collect();
     let two = "[[check]]\nid = \"a\"\nrun = \"cargo test\"\ncovers = [\"b/*.rs\", \"c/*\"]\n\
                [[check]]\nid = \"b\"\nrun = \"cargo test\"\ncovers = [\"a/*.rs\"]\n";
@@ -26,7 +26,7 @@ fn glob_problems_names_each_glob_matching_no_file() {
         ("a glob matching only a path not checked out", one_check(r#"["out/*.rs"]"#), vec![]),
         ("a glob matching nothing", one_check(r#"["src/*.rs", "none/*.rs"]"#), vec![unmatched(4, 23, "none/*.rs")]),
         (
-            "only a path under validation/tensile/",
+            "only a path under validation/jin/",
             one_check(r#"["validation/*/demo"]"#),
             vec![unmatched(4, 11, "validation/*/demo")],
         ),

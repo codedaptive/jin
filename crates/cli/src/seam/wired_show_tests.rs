@@ -42,7 +42,7 @@ fn publish(repo: &Scratch, scope: RunScope, names: &[&str], results: serde_json:
 }
 
 /// Where the scratch check `demo`'s shared receipts are, under the repository root.
-const SHARED: Option<&str> = Some("validation/tensile/demo");
+const SHARED: Option<&str> = Some("validation/jin/demo");
 
 macro_rules! found_case {
     ($name:ident, $check:expr, $scope:expr, $remove_store:expr, $log:expr, $folder:expr, $expected_log:expr) => {
@@ -50,12 +50,12 @@ macro_rules! found_case {
         fn $name() {
             let repo = Scratch::repo();
             if let Some(check) = $check {
-                repo.write("tensile.toml", check);
-                repo.add("tensile.toml");
+                repo.write("jin.toml", check);
+                repo.add("jin.toml");
             }
             let id = publish(&repo, $scope, &["t_alpha"], serde_json::Value::Null);
             if $remove_store {
-                fs::remove_dir_all(repo.0.join(".tensile")).unwrap();
+                fs::remove_dir_all(repo.0.join(".jin")).unwrap();
             }
             let shown = wired_show(&repo.0, &ShowArgs { target: id.clone(), log: $log, json: false, tests: false }).unwrap();
             assert!(shown.is_some(), "receipt {id} should be found");
@@ -82,8 +82,8 @@ found_case!(wired_show_local_for_removed_check, Some("[[check]]\nid = \"other\"\
 #[test]
 fn wired_show_answers_none_for_an_id_no_receipt_has() {
     let repo = Scratch::repo();
-    repo.write("tensile.toml", CHECK);
-    repo.add("tensile.toml");
+    repo.write("jin.toml", CHECK);
+    repo.add("jin.toml");
     publish(&repo, RunScope::Whole, &["t_alpha"], serde_json::Value::Null);
     // unknown, traversal, uppercase, wrong length
     for id in ["0000000000000000", "../x", "ABCDEF0123456789", "0123456789abcde"] {
@@ -107,8 +107,8 @@ fn wired_show_reads_shared_test_names_when_requested() {
         (RunScope::Failed, true, None),
     ] {
         let repo = Scratch::repo();
-        repo.write("tensile.toml", CHECK);
-        repo.add("tensile.toml");
+        repo.write("jin.toml", CHECK);
+        repo.add("jin.toml");
         let id = publish(&repo, scope, &["t_alpha"], serde_json::Value::Null);
         let args = ShowArgs { target: id, log: false, json: false, tests };
         let shown = wired_show(&repo.0, &args).unwrap().unwrap();
@@ -144,9 +144,9 @@ fn wired_show_reads_store_test_names_for_a_store_only_receipt() {
 fn wired_show_finds_current_receipt_by_check() {
     for (change, found) in [(false, true), (true, false)] {
         let repo = Scratch::repo();
-        repo.write("tensile.toml", CHECK);
+        repo.write("jin.toml", CHECK);
         repo.write("src/a.txt", "one\n");
-        repo.add("tensile.toml");
+        repo.add("jin.toml");
         repo.add("src/a.txt");
         let args = vec!["run".to_string(), "demo".to_string()];
         let mut out = Vec::new();
@@ -172,8 +172,8 @@ fn wired_show_unknown_check_without_and_with_check_file() {
     for check_file in [false, true] {
         let repo = Scratch::repo();
         if check_file {
-            repo.write("tensile.toml", CHECK);
-            repo.add("tensile.toml");
+            repo.write("jin.toml", CHECK);
+            repo.add("jin.toml");
         }
         let args = ShowArgs { target: "nosuch".into(), log: false, json: false, tests: false };
         assert!(wired_show(&repo.0, &args).unwrap().is_none(), "check_file={check_file}");

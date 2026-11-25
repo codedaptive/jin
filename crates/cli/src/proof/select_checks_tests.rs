@@ -14,10 +14,10 @@ type Row<'a> = (&'a str, &'a [&'a str], Option<&'a str>, &'a [&'a str]);
 #[test]
 fn select_checks_keeps_the_named_checks_in_order() {
     let checks = [
-        check("unit", "tensile.toml", Some("unit")),
-        check("api", "crates/api/tensile.toml", Some("integration")),
-        check("core", "crates/core/tensile.toml", Some("unit")),
-        check("other", "crates-x/tensile.toml", None),
+        check("unit", "jin.toml", Some("unit")),
+        check("api", "crates/api/jin.toml", Some("integration")),
+        check("core", "crates/core/jin.toml", Some("unit")),
+        check("other", "crates-x/jin.toml", None),
     ];
     let rows: [Row; 12] = [
         ("nothing named", &[], None, &["unit", "api", "core", "other"]),

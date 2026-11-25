@@ -7,7 +7,7 @@ pub(crate) fn claim_value(text: &str) -> Result<ClaimArg, UsageError> {
     let text = text.trim();
     let refused = || UsageError {
         what: format!("--claim takes <name>=<value>, not {text}"),
-        fix: "tn reproduce --check <id> --at <commit> --claim <name>=<value>".to_string(),
+        fix: "ccjin reproduce --check <id> --at <commit> --claim <name>=<value>".to_string(),
     };
     let (name, after) = text.split_once('=').ok_or_else(refused)?;
     if name.is_empty() || name.contains(char::is_whitespace) {

@@ -1,16 +1,16 @@
-//! show_standing: the exit code a found receipt earns for `tn show`, and the step that replaces the view's own.
+//! show_standing: the exit code a found receipt earns for `ccjin show`, and the step that replaces the view's own.
 use crate::exit::{exit_status_for, next_step, ExitStatus};
 use crate::report::{CheckReport, Report, Verdict};
 use crate::seam::Shown;
 
 /// When the check's receipts disagree (only ever so by check), 5 and the step that settles it. Otherwise the receipt
-/// is answered as `tn run` answers one check: its code from the receipt's verdict (spec s9), by id or by check, with
+/// is answered as `ccjin run` answers one check: its code from the receipt's verdict (spec s9), by id or by check, with
 /// no step of its own; but a proven receipt found for a check still owed another platform's proof (spec s12) is
-/// unproven, 6, with `tn run`'s step that names each owed platform. Owed counts only beside a proven receipt, so a
+/// unproven, 6, with `ccjin run`'s step that names each owed platform. Owed counts only beside a proven receipt, so a
 /// failed one keeps its own code.
 pub(crate) fn show_standing(shown: &Shown) -> (ExitStatus, Option<String>) {
     if shown.disputed {
-        let step = format!("receipts disagree on this code: tn run {} --fresh settles it", shown.receipt.check.id);
+        let step = format!("receipts disagree on this code: ccjin run {} --fresh settles it", shown.receipt.check.id);
         return (ExitStatus::Broke, Some(step));
     }
     let verdict = shown.receipt.outcome.verdict;

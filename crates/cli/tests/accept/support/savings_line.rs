@@ -1,5 +1,5 @@
-/// The numbers in tn's tokens-saved line (SPEC-savings, "The line", tagged [tensile]):
-/// `[tensile] tokens saved ≈ N (P%) — this output ≈ X tok vs the raw output of K run(s) ≈ B tok (estimate).`
+/// The numbers in ccjin's tokens-saved line (SPEC-savings, "The line", tagged [ccjin]):
+/// `[ccjin] tokens saved ≈ N (P%) — this output ≈ X tok vs the raw output of K run(s) ≈ B tok (estimate).`
 /// followed by the ask. Numbers carry thousands commas.
 #[derive(Debug, PartialEq, Eq)]
 pub struct SavingsLine {
@@ -17,7 +17,7 @@ pub struct SavingsLine {
 
 /// The literal text before each number, in order, and the text that ends the measured part of the line.
 const PARTS: [&str; 5] = [
-    "[tensile] tokens saved ≈ ",
+    "[ccjin] tokens saved ≈ ",
     " (",
     "%) — this output ≈ ",
     " tok vs the raw output of ",

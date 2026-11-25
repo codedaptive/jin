@@ -4,10 +4,10 @@
 use std::io::Write;
 use std::time::Duration;
 
-/// Writes `tn: waiting for the run already going in this folder` to stderr. Its callers hand it to the lock's wait
+/// Writes `ccjin: waiting for the run already going in this folder` to stderr. Its callers hand it to the lock's wait
 /// (`run_exclusive_narrowed`, `write_back_narrowed_locked`, `acquire_lock`), which calls it once per `WAIT_LINE_EVERY` while another run holds the lock, so
 /// nothing above takes the wait for a hang.
 pub(super) fn say_waiting(_waited: Duration) {
     // A line that cannot be written to stderr changes nothing about the run.
-    let _ = writeln!(std::io::stderr(), "tn: waiting for the run already going in this folder");
+    let _ = writeln!(std::io::stderr(), "ccjin: waiting for the run already going in this folder");
 }

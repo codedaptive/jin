@@ -1,6 +1,6 @@
 use super::{option_error::option_error, ShowArgs, UsageError};
 
-/// `tn show`'s words after the verb: exactly one receipt id or check, passed through as written. `--log` and
+/// `ccjin show`'s words after the verb: exactly one receipt id or check, passed through as written. `--log` and
 /// `--tests` each replace the facts, so the two together are refused once the target is known to be one.
 pub(crate) fn parse_show(words: &[String]) -> Result<ShowArgs, UsageError> {
     let mut args = ShowArgs::default();
@@ -16,11 +16,11 @@ pub(crate) fn parse_show(words: &[String]) -> Result<ShowArgs, UsageError> {
     }
     let target = match targets.as_slice() {
         [target] => target.clone(),
-        [] => return Err(usage("tn show needs a receipt id or a check", "tn status names each check's receipt")),
-        _ => return Err(usage("tn show takes one receipt id or check", "tn show <receipt-id or check>")),
+        [] => return Err(usage("ccjin show needs a receipt id or a check", "ccjin status names each check's receipt")),
+        _ => return Err(usage("ccjin show takes one receipt id or check", "ccjin show <receipt-id or check>")),
     };
     if args.log && args.tests {
-        return Err(usage("--log and --tests cannot be combined", "tn show <receipt-id or check> --tests"));
+        return Err(usage("--log and --tests cannot be combined", "ccjin show <receipt-id or check> --tests"));
     }
     Ok(ShowArgs { target, ..args })
 }

@@ -1,9 +1,9 @@
-//! Item 1: a declared check runs and leaves a receipt file under validation/tensile/ with its verdict, its failing
+//! Item 1: a declared check runs and leaves a receipt file under validation/jin/ with its verdict, its failing
 //! tests and the hash of its log; the log is in the store.
 use std::fs;
 use std::path::Path;
 
-use crate::support::{new_repo, receipt_files, receipt_id, run_case, snapshot, tn, Checks, Json};
+use crate::support::{ccjin, new_repo, receipt_files, receipt_id, run_case, snapshot, Checks, Json};
 
 const CHECK_FILE: &str = "[[check]]\nid = \"demo\"\nrun = \"cargo test\"\n";
 
@@ -32,11 +32,11 @@ mod tests {
 #[ignore = "acceptance: make accept"]
 fn item_01_a_run_leaves_a_receipt_and_its_log() {
     run_case(1, |w, c| {
-        let repo = new_repo(w, "one", &[("tensile.toml", CHECK_FILE), ("src/lib.rs", LIB)]);
-        let ran = tn(w, &repo, &["run"]);
-        c.check(ran.code == Some(1), &format!("tn run exits 1 (a test failed), saw {}", ran.shown()));
+        let repo = new_repo(w, "one", &[("jin.toml", CHECK_FILE), ("src/lib.rs", LIB)]);
+        let ran = ccjin(w, &repo, &["run"]);
+        c.check(ran.code == Some(1), &format!("ccjin run exits 1 (a test failed), saw {}", ran.shown()));
 
-        let store = snapshot(&repo.join(".tensile"));
+        let store = snapshot(&repo.join(".jin"));
         let logs: Vec<&[u8]> =
             store.values().map(Vec::as_slice).filter(|bytes| contains(bytes, b"ACCEPT-ONE-MSG")).collect();
 
@@ -44,14 +44,14 @@ fn item_01_a_run_leaves_a_receipt_and_its_log() {
         let names: Vec<String> = files.iter().map(|f| receipt_id(f)).collect();
         c.check(
             files.len() == 1 && is_hex(&names[0], 16, 16),
-            &format!("one receipt validation/tensile/demo/<16 hex>.json, saw {names:?}"),
+            &format!("one receipt validation/jin/demo/<16 hex>.json, saw {names:?}"),
         );
         if let [file] = files.as_slice() {
             receipt_checks(c, file, &logs);
             only_receipt_and_lists(c, &repo, file);
         }
 
-        let want = "a file under .tensile/ holds ACCEPT-ONE-MSG (the log)";
+        let want = "a file under .jin/ holds ACCEPT-ONE-MSG (the log)";
         c.check(!logs.is_empty(), &format!("{want}, saw {} files there", store.len()));
     });
 }
@@ -101,7 +101,7 @@ fn log_length_check(c: &mut Checks, lengths: &[f64], logs: &[&[u8]]) {
 /// The check's folder holds the receipt and lists of test names (tests-<hash>.txt), nothing else.
 fn only_receipt_and_lists(c: &mut Checks, repo: &Path, file: &Path) {
     let receipt = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let others: Vec<String> = fs::read_dir(repo.join("validation/tensile/demo"))
+    let others: Vec<String> = fs::read_dir(repo.join("validation/jin/demo"))
         .map(|entries| {
             entries
                 .flatten()
@@ -110,7 +110,7 @@ fn only_receipt_and_lists(c: &mut Checks, repo: &Path, file: &Path) {
                 .collect()
         })
         .unwrap_or_default();
-    let want = "validation/tensile/demo holds only the receipt and tests-*.txt";
+    let want = "validation/jin/demo holds only the receipt and tests-*.txt";
     c.check(others.is_empty(), &format!("{want}, saw also {others:?}"));
 }
 

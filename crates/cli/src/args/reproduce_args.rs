@@ -1,6 +1,6 @@
 use super::ClaimArg;
 
-/// `tn reproduce`'s options: a receipt to run again, or a check run at a commit against a claimed number.
+/// `ccjin reproduce`'s options: a receipt to run again, or a check run at a commit against a claimed number.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ReproduceArgs {
     /// The receipt id whose run is repeated; set only without `check` and `claim`.

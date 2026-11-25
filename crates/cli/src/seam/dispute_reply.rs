@@ -1,4 +1,4 @@
-//! dispute_reply: what `tn run` says of a check that two receipts of one platform dispute on its key (spec s9).
+//! dispute_reply: what `ccjin run` says of a check that two receipts of one platform dispute on its key (spec s9).
 //! No sibling unit test: it reads the disputed receipts' test lists from a real directory and store.
 //! integration::disputed_verb_tests covers the disputed report and, in
 //! run_writes_store_only_failure_beside_other_platform_dispute, a store-only failure written back beside a dispute;

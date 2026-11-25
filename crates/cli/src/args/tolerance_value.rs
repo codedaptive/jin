@@ -15,7 +15,7 @@ pub(crate) fn tolerance_value<'a>(
         None => rest.next_if(|next| !next.starts_with("--")).cloned(),
     }
     .filter(|value| !value.is_empty());
-    let fix = "tn reproduce <receipt> --tolerance <p>%".to_string();
+    let fix = "ccjin reproduce <receipt> --tolerance <p>%".to_string();
     let Some(value) = value else {
         return Err(UsageError { what: "--tolerance needs a value".to_string(), fix });
     };

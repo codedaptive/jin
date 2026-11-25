@@ -1,4 +1,4 @@
-//! wired_proven: what `tn proven` answers through the receipts crate's proof at a commit (spec s12).
+//! wired_proven: what `ccjin proven` answers through the receipts crate's proof at a commit (spec s12).
 use super::narrowings_by_here::narrowings_by_here;
 use super::problem_from_checks::problem_from_checks;
 use super::proof_by_narrowing::proof_by_narrowing;
@@ -15,14 +15,14 @@ use std::cell::RefCell;
 use std::path::Path;
 
 /// Every check's proof at `args.commit`, from that commit alone: its check files, its covered code and its own
-/// receipts under validation/tensile/, read from git, under `args`' `--sealed`, `--here` and `--max-age`. No store
+/// receipts under validation/jin/, read from git, under `args`' `--sealed`, `--here` and `--max-age`. No store
 /// is opened and nothing is checked out, so any commit answers, and without `--here` every clone gives the same
 /// answer. The working folder is read only to find the repository, and under `--here` for this machine's tools'
 /// versions, asked there for each of the commit's checks, and then the answer depends on who asks. Only a receipt
 /// validly signed by the build that made it counts, whatever that build; any other leaves its platform absent, an older receipt on it not reached, so it leaves
 /// the check unproven, never failed. The commit's check-file problems, a package cover that cannot be resolved (as a
-/// check-file problem naming its fix) and the files under validation/tensile/ that are not receipts are answered as
-/// problems; a commit with no tensile.toml has nothing to prove. Receipts that disagree on a check's code answer
+/// check-file problem naming its fix) and the files under validation/jin/ that are not receipts are answered as
+/// problems; a commit with no jin.toml has nothing to prove. Receipts that disagree on a check's code answer
 /// disputed, naming the tests from the commit's own files (`disputed_at_commit`).
 pub(crate) fn wired_proven(folder: &Path, args: &ProvenArgs) -> Result<Vec<CheckReport>, SeamError> {
     let top = GitVcs::default().working_copy_root(folder).map_err(|e| seam_error_from_git(&e))?;

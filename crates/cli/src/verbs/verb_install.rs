@@ -1,4 +1,4 @@
-//! verb_install: `tn install` on the machine running it.
+//! verb_install: `ccjin install` on the machine running it.
 //!
 //! No sibling ZUT: reads the real environment (HOME, PATH, the running binary); the ZIT install_verb_tests.rs proves
 //! install_answer/uninstall_answer and accept case 15 drives the binary.

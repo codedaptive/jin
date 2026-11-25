@@ -5,11 +5,11 @@ use super::repo_relative;
 #[test]
 fn repo_relative_names_a_path_under_top_with_slashes_and_others_as_given() {
     let rows = [
-        ("under top", "/repo/tensile.toml", "tensile.toml"),
+        ("under top", "/repo/jin.toml", "jin.toml"),
         (
             "nested",
-            "/repo/validation/tensile/unit/0123456789abcdef.json",
-            "validation/tensile/unit/0123456789abcdef.json",
+            "/repo/validation/jin/unit/0123456789abcdef.json",
+            "validation/jin/unit/0123456789abcdef.json",
         ),
         ("not under top", "/elsewhere/x.json", "/elsewhere/x.json"),
     ];

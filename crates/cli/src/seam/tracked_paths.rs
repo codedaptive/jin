@@ -1,4 +1,4 @@
-//! tracked_paths: git's tracked paths as the text tn names them by.
+//! tracked_paths: git's tracked paths as the text ccjin names them by.
 use std::path::PathBuf;
 
 /// `paths` in their order, split in two: the UTF-8 paths, and the lossy text of each path that is not UTF-8 (kept,

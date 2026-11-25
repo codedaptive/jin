@@ -5,7 +5,7 @@ use super::SeamError;
 use ccvcslib::VcsError;
 
 /// `e` as `seam_error_from_vcs` says it. ccvcslib's `Unavailable` covers both git missing and git that could not be
-/// run or was stopped before it answered; tn answers the first "not installed" (exit 3) and the second a broken run
+/// run or was stopped before it answered; ccjin answers the first "not installed" (exit 3) and the second a broken run
 /// (exit 5), so for that error alone git is looked up on PATH to tell them apart.
 pub(crate) fn seam_error_from_git(e: &VcsError) -> SeamError {
     let git_installed = matches!(e, VcsError::Unavailable) && procio::which("git").is_some();

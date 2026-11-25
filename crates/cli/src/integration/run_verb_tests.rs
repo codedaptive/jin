@@ -19,8 +19,8 @@ fn run_verb_receipt_records_the_tools_the_run_asked() {
             let home = Scratch::new();
             let shim = Scratch::new();
             let path = probe_tool(&shim, &repo);
-            let tool = if version.is_some() { path.to_str().unwrap() } else { "tn-zit-no-such-tool" };
-            repo.write("tensile.toml", &format!(
+            let tool = if version.is_some() { path.to_str().unwrap() } else { "ccjin-zit-no-such-tool" };
+            repo.write("jin.toml", &format!(
                 "[[check]]\nid = \"demo\"\nkind = \"command\"\nrun = {:?}\ntools = ['{tool}']\n",
                 shell_words("exit 0", "exit 0")
             ));
@@ -30,7 +30,7 @@ fn run_verb_receipt_records_the_tools_the_run_asked() {
             let actual = if version.is_some() {
                 serde_json::to_value(shared_receipt(&repo).tools).unwrap()
             } else {
-                let files: Vec<_> = fs::read_dir(repo.0.join(".tensile/receipts/demo")).unwrap()
+                let files: Vec<_> = fs::read_dir(repo.0.join(".jin/receipts/demo")).unwrap()
                     .map(|entry| entry.unwrap().path())
                     .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
                     .collect();
@@ -54,7 +54,7 @@ fn run_verb_failed_check_writes_shared_receipt_and_log() {
     assert_eq!(code, 1, "{out} {err}");
     let receipt = shared_receipt(&repo);
     assert_eq!(receipt.outcome.verdict, receipts::Verdict::Failed, "{out} {err}");
-    let log = fs::read(repo.0.join(format!(".tensile/logs/{}.log", receipt.id))).unwrap();
+    let log = fs::read(repo.0.join(format!(".jin/logs/{}.log", receipt.id))).unwrap();
     assert_eq!(String::from_utf8_lossy(&log).chars().count() as u64, receipt.log.chars);
 }
 
@@ -64,13 +64,13 @@ fn run_verb_failed_selection_keeps_partial_receipt_local() {
     let home = Scratch::new();
     let (code, out, err) = invoke(&repo, &home, &["run"]);
     assert_eq!(code, 1, "{out} {err}");
-    let shared = snapshot(&repo.0.join("validation/tensile"));
-    let local = snapshot(&repo.0.join(".tensile/receipts/demo"));
+    let shared = snapshot(&repo.0.join("validation/jin"));
+    let local = snapshot(&repo.0.join(".jin/receipts/demo"));
     repo.write("src/lib.rs", PASSING);
     let (code, out, err) = invoke(&repo, &home, &["run", "demo", "--failed"]);
     assert_eq!(code, 6, "{out} {err}");
-    assert_eq!(snapshot(&repo.0.join("validation/tensile")), shared);
-    let after = snapshot(&repo.0.join(".tensile/receipts/demo"));
+    assert_eq!(snapshot(&repo.0.join("validation/jin")), shared);
+    let after = snapshot(&repo.0.join(".jin/receipts/demo"));
     assert!(after.keys().any(|p| p.extension().is_some_and(|e| e == "json") && !local.contains_key(p)), "{after:?}");
 }
 
@@ -96,22 +96,22 @@ fn run_verb_adhoc_command_keeps_only_local_receipt() {
     args.extend(shell_words("exit 0", "exit 0"));
     let (code, out, err) = invoke(&repo, &home, &args.iter().map(String::as_str).collect::<Vec<_>>());
     assert_eq!(code, 0, "{out} {err}");
-    assert!(!repo.0.join("validation/tensile").exists());
-    assert!(snapshot(&repo.0.join(".tensile/receipts")).keys().any(|p| p.extension().is_some_and(|e| e == "json")));
+    assert!(!repo.0.join("validation/jin").exists());
+    assert!(snapshot(&repo.0.join(".jin/receipts")).keys().any(|p| p.extension().is_some_and(|e| e == "json")));
 }
 
 #[test]
 fn run_verb_missing_tool_does_not_publish_shared_receipt() {
     let repo = Scratch::repo();
     let home = Scratch::new();
-    repo.write("tensile.toml", &format!(
-        "[[check]]\nid = \"demo\"\nkind = \"command\"\nrun = {:?}\ntools = [\"tn-zit-no-such-tool\"]\n",
+    repo.write("jin.toml", &format!(
+        "[[check]]\nid = \"demo\"\nkind = \"command\"\nrun = {:?}\ntools = [\"ccjin-zit-no-such-tool\"]\n",
         shell_words("exit 0", "exit 0")
     ));
-    repo.add("tensile.toml");
-    let before = snapshot(&repo.0.join("validation/tensile"));
+    repo.add("jin.toml");
+    let before = snapshot(&repo.0.join("validation/jin"));
     let (code, out, err) = invoke(&repo, &home, &["run"]);
     assert_eq!(code, 3, "{out} {err}");
-    assert!(word(&out, "tn-zit-no-such-tool"), "{out}");
-    assert_eq!(snapshot(&repo.0.join("validation/tensile")), before);
+    assert!(word(&out, "ccjin-zit-no-such-tool"), "{out}");
+    assert_eq!(snapshot(&repo.0.join("validation/jin")), before);
 }

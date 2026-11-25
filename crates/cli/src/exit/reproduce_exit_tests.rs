@@ -50,14 +50,14 @@ fn reproduce_exit_gives_the_first_status_that_applies_and_its_next_step() {
             "agreed",
             report(R::Proven, true),
             ExitStatus::Proven,
-            "it reproduced: save the receipt file under validation/tensile/ with your work",
+            "it reproduced: save the receipt file under validation/jin/ with your work",
         ),
         ("did not agree", report(R::Proven, false), ExitStatus::Failed, "it did not reproduce: see the numbers above"),
         (
             "agreed, receipt kept in the store only",
             store_only(true),
             ExitStatus::Proven,
-            "it reproduced: its receipt is kept in the store: tn show 1111222233334444",
+            "it reproduced: its receipt is kept in the store: ccjin show 1111222233334444",
         ),
         (
             "did not agree, receipt kept in the store only",

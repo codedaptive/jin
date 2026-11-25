@@ -1,4 +1,4 @@
-//! reproduce_plain: the plain answer of `tn reproduce` (spec s14).
+//! reproduce_plain: the plain answer of `ccjin reproduce` (spec s14).
 use super::{check_lines, ReproduceReport};
 use receipts::{Number, Repeated};
 

@@ -10,22 +10,22 @@ use super::scratch_repo::{Scratch, CHECK};
 fn fixture() -> (Scratch, String, String, String) {
     let repo = Scratch::fixture();
     let check_text = format!("{CHECK}fresh = true\n");
-    repo.write("tensile.toml", &check_text);
-    repo.write(".gitignore", "/.tensile/\n");
+    repo.write("jin.toml", &check_text);
+    repo.write(".gitignore", "/.jin/\n");
     repo.commit("fresh check");
 
     let id = publish_receipt(&repo.0, &check_text, Verdict::Proven, &[]);
-    let dir = repo.0.join("validation/tensile/demo");
+    let dir = repo.0.join("validation/jin/demo");
     let path = dir.join(format!("{id}.json"));
     let mut receipt = receipts::read_receipt_file(&path).unwrap();
     let files = [checks::CheckFile {
-        path: "tensile.toml".into(),
-        text: fs::read_to_string(repo.0.join("tensile.toml")).unwrap(),
+        path: "jin.toml".into(),
+        text: fs::read_to_string(repo.0.join("jin.toml")).unwrap(),
     }];
     let check = checks::read_checks(&files, &|_| true).checks.remove(0);
     assert_eq!(receipt.check.definition_hash, receipts::check_definition_hash_with(&check, &files));
     fs::remove_file(path).unwrap();
-    fs::remove_dir_all(repo.0.join(".tensile")).unwrap();
+    fs::remove_dir_all(repo.0.join(".jin")).unwrap();
 
     receipt.time.started_ms = receipts::now_ms() - 7_200_001;
     let platform = receipt.platform.clone();
@@ -58,9 +58,9 @@ macro_rules! fresh_dispute_cases {
                     let value: serde_json::Value = serde_json::from_str(&out).unwrap();
                     let age = value["age_seconds"].as_u64().unwrap();
                     assert!((7200..7260).contains(&age), "age: {age}; {out}");
-                    assert_eq!(out, format!("{{\"verb\":\"show\",\"error\":\"nothing answers for demo\",\"fresh\":true,\"receipt\":\"{newer}\",\"age_seconds\":{age},\"disputed\":true,\"disputed_tests\":[\"t_alpha\"],\"dispute\":\"{dispute}\",\"exit\":2,\"next\":\"newest receipt {newer}, 2 h old: tn run demo\"}}\n"));
+                    assert_eq!(out, format!("{{\"verb\":\"show\",\"error\":\"nothing answers for demo\",\"fresh\":true,\"receipt\":\"{newer}\",\"age_seconds\":{age},\"disputed\":true,\"disputed_tests\":[\"t_alpha\"],\"dispute\":\"{dispute}\",\"exit\":2,\"next\":\"newest receipt {newer}, 2 h old: ccjin run demo\"}}\n"));
                 } else {
-                    assert_eq!(out, format!("tn: nothing answers for demo: a fresh check is always run; its receipt is a record with an age, not an answer\ndisputed: t_alpha passed and failed on this code  {dispute}\nnext: newest receipt {newer}, 2 h old: tn run demo\n"));
+                    assert_eq!(out, format!("ccjin: nothing answers for demo: a fresh check is always run; its receipt is a record with an age, not an answer\ndisputed: t_alpha passed and failed on this code  {dispute}\nnext: newest receipt {newer}, 2 h old: ccjin run demo\n"));
                 }
             }
         )*

@@ -1,4 +1,4 @@
-//! verb_init: `tn init`, setting up the repository for tn.
+//! verb_init: `ccjin init`, setting up the repository for ccjin.
 use super::{init_json::init_json, init_plain::init_plain, seam_answer, Answer};
 use crate::args::InitArgs;
 use crate::seam::Proving;

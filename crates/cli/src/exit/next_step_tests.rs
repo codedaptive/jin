@@ -22,7 +22,7 @@ fn two_failing_tests_are_counted_and_rerun_with_failed() {
     ]);
     assert_eq!(
         next_step(&r, ExitStatus::Failed),
-        "fix the 2 failing tests above, then run: tn run search-unit --failed"
+        "fix the 2 failing tests above, then run: ccjin run search-unit --failed"
     );
 }
 
@@ -31,7 +31,7 @@ fn one_failing_test_is_singular() {
     let r = report(vec![CheckReport { failures: failing(1), ..check("search-unit", Verdict::Receipt(R::Failed)) }]);
     assert_eq!(
         next_step(&r, ExitStatus::Failed),
-        "fix the 1 failing test above, then run: tn run search-unit --failed"
+        "fix the 1 failing test above, then run: ccjin run search-unit --failed"
     );
 }
 
@@ -41,13 +41,13 @@ fn failures_are_summed_over_every_failed_check() {
         CheckReport { failures: failing(1), ..check("a", Verdict::Receipt(R::Failed)) },
         CheckReport { failures: failing(2), ..check("b", Verdict::Receipt(R::Failed)) },
     ]);
-    assert_eq!(next_step(&r, ExitStatus::Failed), "fix the 3 failing tests above, then run: tn run a b --failed");
+    assert_eq!(next_step(&r, ExitStatus::Failed), "fix the 3 failing tests above, then run: ccjin run a b --failed");
 }
 
 #[test]
 fn a_failure_with_no_named_test_reruns_without_failed() {
     let r = report(vec![check("lint", Verdict::Receipt(R::Failed)), check("unit", Verdict::Receipt(R::Proven))]);
-    assert_eq!(next_step(&r, ExitStatus::Failed), "fix the failure above, then run: tn run lint");
+    assert_eq!(next_step(&r, ExitStatus::Failed), "fix the failure above, then run: ccjin run lint");
 }
 
 #[test]
@@ -61,9 +61,9 @@ fn missing_tools_are_named_once_each() {
 }
 
 #[test]
-fn no_named_tool_points_at_tn_checks() {
+fn no_named_tool_points_at_ccjin_checks() {
     let r = report(vec![check("a", Verdict::Receipt(R::NotAvailable))]);
-    assert_eq!(next_step(&r, ExitStatus::NotAvailable), "install what the check needs: see tn checks");
+    assert_eq!(next_step(&r, ExitStatus::NotAvailable), "install what the check needs: see ccjin checks");
 }
 
 #[test]
@@ -91,13 +91,13 @@ fn a_break_with_no_reason() {
 #[test]
 fn a_partial_pass_asks_for_the_whole_check() {
     let r = Report { partial: true, ..report(vec![check("search-unit", Verdict::Receipt(R::Proven)), check("b", Verdict::Receipt(R::Proven))]) };
-    assert_eq!(next_step(&r, ExitStatus::Unproven), "those tests pass; now the whole check: tn run search-unit b");
+    assert_eq!(next_step(&r, ExitStatus::Unproven), "those tests pass; now the whole check: ccjin run search-unit b");
 }
 
 #[test]
 fn unproven_asks_for_a_run() {
     let r = Report { verb: "status", ..report(vec![check("a", Verdict::Unproven)]) };
-    assert_eq!(next_step(&r, ExitStatus::Unproven), "tn run");
+    assert_eq!(next_step(&r, ExitStatus::Unproven), "ccjin run");
 }
 
 #[test]
@@ -110,23 +110,23 @@ fn an_owed_check_is_run_on_each_owed_platform() {
         (
             "one owed check, one platform",
             vec![owed("demo", &["P2"])],
-            "each platform the check names needs its own receipt: on P2, run: tn run demo",
+            "each platform the check names needs its own receipt: on P2, run: ccjin run demo",
         ),
         (
             "one owed check, two platforms",
             vec![owed("demo", &["P2", "P3"])],
-            "each platform the check names needs its own receipt: on P2 and P3, run: tn run demo",
+            "each platform the check names needs its own receipt: on P2 and P3, run: ccjin run demo",
         ),
         (
             "two owed checks, three platforms on the second",
             vec![owed("demo", &["P2"]), check("p", Verdict::Receipt(R::Proven)), owed("unit", &["P1", "P2", "P3"])],
-            "each platform the check names needs its own receipt: on P2, run: tn run demo; on P1, P2 and P3, run: tn run \
+            "each platform the check names needs its own receipt: on P2, run: ccjin run demo; on P1, P2 and P3, run: ccjin run \
              unit",
         ),
         (
             "owed beside plain unproven checks",
             vec![check("a", Verdict::Unproven), owed("demo", &["P2", "P3"]), check("b", Verdict::Unproven)],
-            "tn run a b; each platform the check names needs its own receipt: on P2 and P3, run: tn run demo",
+            "ccjin run a b; each platform the check names needs its own receipt: on P2 and P3, run: ccjin run demo",
         ),
     ];
     let mut failures = Vec::new();
@@ -153,7 +153,7 @@ fn a_problem_gives_its_fix() {
 
 #[test]
 fn no_check_matched() {
-    assert_eq!(next_step(&report(vec![]), ExitStatus::Usage), "no check matches: see tn checks");
+    assert_eq!(next_step(&report(vec![]), ExitStatus::Usage), "no check matches: see ccjin checks");
 }
 
 #[test]
@@ -161,11 +161,11 @@ fn a_written_receipt_is_to_be_saved() {
     let r = report(vec![
         check("a", Verdict::Receipt(R::Proven)),
         CheckReport {
-            receipt_file: Some("validation/tensile/b/8b21d04c7e11a3f2.json".to_string()),
+            receipt_file: Some("validation/jin/b/8b21d04c7e11a3f2.json".to_string()),
             ..check("b", Verdict::Receipt(R::Proven))
         },
     ]);
-    assert_eq!(next_step(&r, ExitStatus::Proven), "save the receipt files under validation/tensile/ with your work");
+    assert_eq!(next_step(&r, ExitStatus::Proven), "save the receipt files under validation/jin/ with your work");
 }
 
 #[test]
@@ -177,7 +177,7 @@ fn all_proven_from_receipts_has_nothing_to_do() {
 #[test]
 fn clean_check_files_point_at_a_run() {
     let r = Report { verb: "checks", ..report(vec![check("a", Verdict::Unproven), check("b", Verdict::Unproven)]) };
-    assert_eq!(next_step(&r, ExitStatus::Proven), "every check file reads clean; to prove the checks: tn run");
+    assert_eq!(next_step(&r, ExitStatus::Proven), "every check file reads clean; to prove the checks: ccjin run");
 }
 
 #[test]
@@ -195,21 +195,21 @@ fn checks_with_a_missing_program_asks_to_install_it() {
 #[test]
 fn checks_with_no_declared_check_asks_for_one() {
     let r = Report { verb: "checks", ..report(vec![]) };
-    assert_eq!(next_step(&r, ExitStatus::Usage), "add a [[check]] table to a tracked tensile.toml");
+    assert_eq!(next_step(&r, ExitStatus::Usage), "add a [[check]] table to a tracked jin.toml");
 }
 
 #[test]
-fn status_with_no_check_matched_still_points_at_tn_checks() {
+fn status_with_no_check_matched_still_points_at_ccjin_checks() {
     let r = Report { verb: "status", ..report(vec![]) };
-    assert_eq!(next_step(&r, ExitStatus::Usage), "no check matches: see tn checks");
+    assert_eq!(next_step(&r, ExitStatus::Usage), "no check matches: see ccjin checks");
 }
 
 #[test]
 fn a_disputed_check_is_settled_with_a_fresh_run_before_any_break() {
     let broken = CheckReport { reason: Some("no disk space".to_string()), ..check("b", Verdict::Receipt(R::Broken)) };
     let rows = [
-        ("one disputed", vec![check("demo", Verdict::Disputed)], "the receipts disagree: settle it with a new whole run: tn run demo --fresh"),
-        ("disputed after a break", vec![broken.clone(), check("x", Verdict::Disputed), check("p", Verdict::Receipt(R::Proven)), check("y", Verdict::Disputed)], "the receipts disagree: settle it with a new whole run: tn run x y --fresh"),
+        ("one disputed", vec![check("demo", Verdict::Disputed)], "the receipts disagree: settle it with a new whole run: ccjin run demo --fresh"),
+        ("disputed after a break", vec![broken.clone(), check("x", Verdict::Disputed), check("p", Verdict::Receipt(R::Proven)), check("y", Verdict::Disputed)], "the receipts disagree: settle it with a new whole run: ccjin run x y --fresh"),
         ("no dispute", vec![check("p", Verdict::Receipt(R::Proven)), broken], "the run broke: no disk space; run again"),
     ];
     let mut failures = Vec::new();

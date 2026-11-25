@@ -39,5 +39,5 @@ fn a_seam_error_names_the_status_verb() {
     let world = Fake(Err(SeamError::NotAvailable { tool: "git".into() }));
     let a = verb_status(&StatusArgs::default(), &world, Path::new("/r"));
     assert_eq!(a.code, 3);
-    assert!(a.stdout.starts_with("tn: status cannot finish: git is not installed\n"));
+    assert!(a.stdout.starts_with("ccjin: status cannot finish: git is not installed\n"));
 }

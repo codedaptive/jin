@@ -1,4 +1,4 @@
-//! `install_reply`: the answer of `tn install` or `tn uninstall` from its lines, paths, exit and next step.
+//! `install_reply`: the answer of `ccjin install` or `ccjin uninstall` from its lines, paths, exit and next step.
 
 use std::path::PathBuf;
 

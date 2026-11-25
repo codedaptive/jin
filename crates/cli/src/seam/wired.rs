@@ -1,14 +1,14 @@
 //! Wired: the seam of this build. It answers `checks` from the tracked check files, the paths git lists and the
 //! paths in git's index that are not checked out (for cover globs that match no file, or only files not checked out)
-//! and the files refused as receipts under validation/tensile/, `status` from the receipts the store knows of (under
+//! and the files refused as receipts under validation/jin/, `status` from the receipts the store knows of (under
 //! `--here`, with this machine's tool versions asked likewise), `proven` at any commit from that commit alone (under
 //! `--here`, with this machine's tool versions asked from the working folder), both counting only receipts validly
 //! signed by the build that made them, `run` by running each check through the runners crate and keeping its
-//! receipt through the receipts crate, where no receipt answers, `show` from validation/tensile/ or the store, by
+//! receipt through the receipts crate, where no receipt answers, `show` from validation/jin/ or the store, by
 //! receipt id or by check (the receipt standing for its code now), with its test names when asked, `reproduce` by
 //! running a check again at a commit in a clean checkout and keeping the receipt that says what it repeated,
-//! and `init` by proposing a tensile.toml from the build files when none is at the top, making validation/tensile/
-//! and adding the .gitattributes line `validation/tensile/** -diff`.
+//! and `init` by proposing a jin.toml from the build files when none is at the top, making validation/jin/
+//! and adding the .gitattributes line `validation/jin/** -diff`.
 use super::checks_answer::checks_answer;
 use super::declared_checks::declared_checks;
 use super::glob_notes::glob_notes;
@@ -26,16 +26,16 @@ use crate::proof::problem_from_refused;
 use crate::report::{CheckReport, ReproduceReport};
 use std::path::Path;
 
-/// The seam `tn` runs with.
+/// The seam `ccjin` runs with.
 pub struct Wired;
 
 impl Proving for Wired {
-    /// Every check in the tensile.toml files git tracks anywhere in the repository holding `folder`; an untracked
+    /// Every check in the jin.toml files git tracks anywhere in the repository holding `folder`; an untracked
     /// check file is not read. A file a check names counts as in the repository when git tracks it or lists it as
-    /// untracked and not ignored. Each .json file in a check's folder under validation/tensile/ that is not a
+    /// untracked and not ignored. Each .json file in a check's folder under validation/jin/ that is not a
     /// receipt is a problem naming that file (spec s7). Each glob item of a check's `covers` that matches no path
     /// git lists there (tracked files on disk, not skip-worktree, and untracked files not ignored) and no path in
-    /// git's index, outside validation/tensile/ and .tensile/, is a problem at the item; one that matches only paths
+    /// git's index, outside validation/jin/ and .jin/, is a problem at the item; one that matches only paths
     /// in git's index that are not checked out (skip-worktree or missing: outside a sparse cone, or deleted) is a note
     /// on its check's report, which changes neither verdict nor exit. The directory is only read, and no store is opened.
     fn checks(&self, folder: &Path) -> Result<Vec<CheckReport>, SeamError> {

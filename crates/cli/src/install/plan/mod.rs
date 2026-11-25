@@ -1,5 +1,5 @@
 //! The install plan, decided before anything is written and with no I/O of its own: which harnesses to wire, what
-//! to place and link, the picker's dialogue on given streams, the paths the install record cannot hold, and the
+//! to place, the picker's dialogue on given streams, the paths the install record cannot hold, and the
 //! install record's text and removal order.
 
 mod bin_on_path;

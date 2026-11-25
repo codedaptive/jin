@@ -1,6 +1,6 @@
 //! Item 20: a JUnit results file left by an earlier run, with a command that now writes none, is `broken`; a run that
 //! writes the same results as before is read normally.
-use crate::support::{new_repo, receipt_files, run_case, tn, write_file};
+use crate::support::{ccjin, new_repo, receipt_files, run_case, write_file};
 
 /// The junit runner reads out/results.xml, which the command copies from the fixture.
 #[cfg(not(windows))]
@@ -54,30 +54,30 @@ const LIB: &str = "pub fn one() -> u32 {\n    1\n}\n";
 #[ignore = "acceptance: make accept"]
 fn item_20_a_stale_results_file_is_broken() {
     run_case(20, |w, c| {
-        let files = [("tensile.toml", COPYING), ("fixtures/pass.xml", PASS_XML), ("src/lib.rs", LIB)];
+        let files = [("jin.toml", COPYING), ("fixtures/pass.xml", PASS_XML), ("src/lib.rs", LIB)];
         let repo = new_repo(w, "twenty", &files);
-        let ran = tn(w, &repo, &["run"]);
+        let ran = ccjin(w, &repo, &["run"]);
         c.check(
             ran.code == Some(0) && ran.stdout.split_whitespace().any(|w| w == "proven"),
-            &format!("tn run of the copying check exits 0, proven, saw {}", ran.shown()),
+            &format!("ccjin run of the copying check exits 0, proven, saw {}", ran.shown()),
         );
 
         // The results file an earlier run left, written here so it is there whatever the first run did.
         write_file(&repo, "out/results.xml", PASS_XML);
-        write_file(&repo, "tensile.toml", WRITES_NONE);
-        let ran = tn(w, &repo, &["run"]);
+        write_file(&repo, "jin.toml", WRITES_NONE);
+        let ran = ccjin(w, &repo, &["run"]);
         c.check(
             ran.code == Some(5) && ran.stdout.contains("broken"),
-            &format!("tn run with a command that writes no results exits 5, broken, saw {}", ran.shown()),
+            &format!("ccjin run with a command that writes no results exits 5, broken, saw {}", ran.shown()),
         );
         let receipts = receipt_files(&repo, "j");
-        c.check(receipts.len() == 1, &format!("one receipt in validation/tensile/j, saw {receipts:?}"));
+        c.check(receipts.len() == 1, &format!("one receipt in validation/jin/j, saw {receipts:?}"));
 
-        write_file(&repo, "tensile.toml", COPYING);
-        let ran = tn(w, &repo, &["run", "--fresh"]);
+        write_file(&repo, "jin.toml", COPYING);
+        let ran = ccjin(w, &repo, &["run", "--fresh"]);
         c.check(
             ran.code == Some(0) && ran.stdout.split_whitespace().any(|w| w == "proven"),
-            &format!("tn run --fresh writing the same results again exits 0, proven, saw {}", ran.shown()),
+            &format!("ccjin run --fresh writing the same results again exits 0, proven, saw {}", ran.shown()),
         );
     });
 }

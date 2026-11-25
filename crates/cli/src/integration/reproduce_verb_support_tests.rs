@@ -1,5 +1,5 @@
-//! Fixture and helpers of the `tn reproduce` integration test: a measure check, run_main and receipt paths, and the
-//! tool shim it and the `tn run` test ask for a version.
+//! Fixture and helpers of the `ccjin reproduce` integration test: a measure check, run_main and receipt paths, and the
+//! tool shim it and the `ccjin run` test ask for a version.
 use std::fs;
 use std::path::PathBuf;
 

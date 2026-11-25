@@ -1,5 +1,5 @@
 //! The command words of a check that runs a short script, one form per platform: `sh -c` where there is a POSIX
-//! shell, `cmd /C` on Windows, which has no `sh` on the limited PATH tn runs checks with. A test states both scripts
+//! shell, `cmd /C` on Windows, which has no `sh` on the limited PATH ccjin runs checks with. A test states both scripts
 //! side by side, so each one says the same thing in its own shell.
 
 /// The words that run `unix` with `sh -c`, or on Windows `windows` with `cmd /C`. Each script is one word: Rust

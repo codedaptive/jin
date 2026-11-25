@@ -47,7 +47,7 @@ fn disputed_detail(c: &CheckReport) -> String {
 }
 
 /// `once disputed` when the shown receipt replaced others in settling a dispute (spec s9): a proven or failed answer that
-/// shows it says so (`tn run` and `tn status` fill it in).
+/// shows it says so (`ccjin run` and `ccjin status` fill it in).
 fn once_disputed(c: &CheckReport) -> Option<&'static str> {
     (!c.replaces.is_empty()).then_some("once disputed")
 }

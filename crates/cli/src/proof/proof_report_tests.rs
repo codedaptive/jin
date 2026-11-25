@@ -121,7 +121,7 @@ fn proof_report_answers_from_the_receipt_that_counts() {
         kind: "test".into(),
         level: Some("unit".into()),
         verdict: Verdict::Unproven,
-        reason: Some("receipt 0123456789abcdef is not of a sealed run: tn run --sealed unit".into()),
+        reason: Some("receipt 0123456789abcdef is not of a sealed run: ccjin run --sealed unit".into()),
         ..CheckReport::default()
     };
     let no_receipt = CheckReport { id: "unit".into(), verdict: Verdict::Unproven, ..CheckReport::default() };

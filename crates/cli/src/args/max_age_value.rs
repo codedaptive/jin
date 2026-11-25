@@ -13,7 +13,7 @@ pub(crate) fn max_age_value<'a>(
         None => rest.next().filter(|next| !next.starts_with("--")).cloned(),
     }
     .filter(|value| !value.is_empty());
-    let fix = format!("tn {verb} --max-age 1h");
+    let fix = format!("ccjin {verb} --max-age 1h");
     let Some(value) = value else {
         return Err(UsageError { what: "--max-age needs a value".to_string(), fix });
     };

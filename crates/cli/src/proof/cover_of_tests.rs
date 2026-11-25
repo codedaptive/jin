@@ -4,7 +4,7 @@ use receipts::{CoverEntry, EntryContent};
 use super::cover_of;
 
 fn check(cover: Cover) -> Check {
-    Check::new("unit".into(), "tensile.toml".into(), vec!["make".into(), "test".into()], Kind::Test, cover)
+    Check::new("unit".into(), "jin.toml".into(), vec!["make".into(), "test".into()], Kind::Test, cover)
 }
 
 fn file(path: &str) -> CoverEntry {
@@ -71,7 +71,7 @@ fn cover_of_selects_what_the_check_covers() {
     let results = |c: Check| Check { results: Some("out/results.xml".into()), ..c };
     let workspace = workspace();
     let own_entries: Vec<CoverEntry> =
-        ["src/a.rs", "validation/tensile/receipts/r.json", ".tensile/lock", "validation/run.sh"]
+        ["src/a.rs", "validation/jin/receipts/r.json", ".jin/lock", "validation/run.sh"]
             .into_iter()
             .map(file)
             .collect();
@@ -115,13 +115,13 @@ fn cover_of_selects_what_the_check_covers() {
         paths_rows.into_iter().map(|(name, check, expected)| (name, check, entries.as_slice(), Ok(expected))).collect();
     rows.extend([
         (
-            "Tensile's own folders, repository",
+            "ccjin's own folders, repository",
             check(Cover::Repository),
             own_entries.as_slice(),
             Ok(vec!["src/a.rs", "validation/run.sh"]),
         ),
         (
-            "Tensile's own folders, the top as .",
+            "ccjin's own folders, the top as .",
             check(paths(&["."])),
             own_entries.as_slice(),
             Ok(vec!["src/a.rs", "validation/run.sh"]),

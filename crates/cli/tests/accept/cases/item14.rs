@@ -2,7 +2,7 @@
 use std::fs;
 use std::path::Path;
 
-use crate::support::{new_repo, receipt_files, run_case, tn, tokens, without_member, Checks, Json, SavingsLine};
+use crate::support::{ccjin, new_repo, receipt_files, run_case, tokens, without_member, Checks, Json, SavingsLine};
 
 const CHECK_FILE: &str = "[[check]]\nid = \"demo\"\nrun = \"cargo test\"\n";
 
@@ -16,12 +16,12 @@ const KEYS: [&str; 7] =
 #[ignore = "acceptance: make accept"]
 fn item_14_the_saving_equals_a_hand_count() {
     run_case(14, |w, c| {
-        let repo = new_repo(w, "fourteen", &[("tensile.toml", CHECK_FILE), ("src/lib.rs", LIB)]);
-        let ran = tn(w, &repo, &["run", "--json", "demo"]);
-        c.check(ran.code == Some(0), &format!("tn run --json demo exits 0, saw {}", ran.shown()));
+        let repo = new_repo(w, "fourteen", &[("jin.toml", CHECK_FILE), ("src/lib.rs", LIB)]);
+        let ran = ccjin(w, &repo, &["run", "--json", "demo"]);
+        c.check(ran.code == Some(0), &format!("ccjin run --json demo exits 0, saw {}", ran.shown()));
         let log_chars = log_chars(c, &repo);
         let printed = ran.stdout.trim();
-        // X counts the JSON object without `saved`, as tn writes it, its closing newline included: cut `saved` from
+        // X counts the JSON object without `saved`, as ccjin writes it, its closing newline included: cut `saved` from
         // the untrimmed stdout.
         let rest = without_member(&ran.stdout, "saved");
         c.check(rest.is_some(), &format!("stdout is one JSON object with a saved member, saw {}", ran.shown()));
@@ -33,7 +33,7 @@ fn item_14_the_saving_equals_a_hand_count() {
         }
 
         // Answered from the receipt: K is 1 and B is that receipt's log, as in the JSON run.
-        let ran = tn(w, &repo, &["run", "demo"]);
+        let ran = ccjin(w, &repo, &["run", "demo"]);
         let (first, after) = ran.stdout.split_once('\n').unwrap_or((&ran.stdout, ""));
         let line = SavingsLine::parse(first);
         let x = tokens(after.chars().count());
@@ -60,7 +60,7 @@ fn saving(b: u64, x: u64) -> (u64, u64) {
 fn log_chars(c: &mut Checks, repo: &Path) -> Option<usize> {
     let files = receipt_files(repo, "demo");
     let [file] = files.as_slice() else {
-        c.check(false, &format!("one receipt in validation/tensile/demo/, saw {files:?}"));
+        c.check(false, &format!("one receipt in validation/jin/demo/, saw {files:?}"));
         return None;
     };
     let json = Json::parse(&fs::read_to_string(file).unwrap_or_default());

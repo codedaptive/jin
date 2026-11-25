@@ -5,11 +5,11 @@ use super::{
     UsageError,
 };
 
-/// The forms `tn reproduce` takes: the fix of each refusal of its words.
+/// The forms `ccjin reproduce` takes: the fix of each refusal of its words.
 const FORMS: &str =
-    "tn reproduce <receipt> [--at <commit>], or tn reproduce --check <id> --at <commit> --claim <name>=<value>";
+    "ccjin reproduce <receipt> [--at <commit>], or ccjin reproduce --check <id> --at <commit> --claim <name>=<value>";
 
-/// `tn reproduce`'s words after the verb: one receipt id with an optional `--at`, or `--check`, `--at` and `--claim`
+/// `ccjin reproduce`'s words after the verb: one receipt id with an optional `--at`, or `--check`, `--at` and `--claim`
 /// together with no receipt id; `--tolerance` and `--json` go with either. Each option's value may follow it or be
 /// joined with `=`.
 pub(crate) fn parse_reproduce(words: &[String]) -> Result<ReproduceArgs, UsageError> {
@@ -31,7 +31,7 @@ pub(crate) fn parse_reproduce(words: &[String]) -> Result<ReproduceArgs, UsageEr
         ([receipt], None, _, None) => Ok(ReproduceArgs { receipt: Some(receipt.clone()), ..args }),
         ([], Some(_), Some(_), Some(_)) => Ok(args),
         _ => Err(UsageError {
-            what: "tn reproduce needs a receipt id, with --at <commit> if wanted, or --check <id> --at <commit> --claim \
+            what: "ccjin reproduce needs a receipt id, with --at <commit> if wanted, or --check <id> --at <commit> --claim \
                    <name>=<value>"
                 .to_string(),
             fix: FORMS.to_string(),

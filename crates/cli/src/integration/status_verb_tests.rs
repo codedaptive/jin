@@ -11,15 +11,15 @@ macro_rules! store_only_status_case {
         fn $name() {
             let repo = Scratch::fixture();
             let id = publish_receipt(&repo.0, CHECK, Verdict::Proven, &[]);
-            fs::remove_file(repo.0.join(format!("validation/tensile/demo/{id}.json"))).unwrap();
-            let directory = repo.0.join("validation/tensile");
-            let receipts = repo.0.join(".tensile/receipts");
+            fs::remove_file(repo.0.join(format!("validation/jin/demo/{id}.json"))).unwrap();
+            let directory = repo.0.join("validation/jin");
+            let receipts = repo.0.join(".jin/receipts");
             let before = (super::run_verb_support_tests::snapshot(&directory), super::run_verb_support_tests::snapshot(&receipts));
             let (code, out, err) = repo.run($args);
             assert_eq!(code, 6, "{out} {err}");
             assert_eq!((super::run_verb_support_tests::snapshot(&directory), super::run_verb_support_tests::snapshot(&receipts)), before);
             assert!(!directory.join(format!("demo/{id}.json")).exists());
-            let reason = format!("receipt {id} is in this folder's store only: tn run writes it into validation/tensile/");
+            let reason = format!("receipt {id} is in this folder's store only: ccjin run writes it into validation/jin/");
             if $json {
                 let value: serde_json::Value = serde_json::from_str(&out).unwrap();
                 assert_eq!(value["checks"][0]["reason"], reason);
@@ -37,11 +37,11 @@ store_only_status_case!(status_store_only_json, &["status", "--json"], true);
 #[test]
 fn status_names_changed_pytest_python_pin() {
     let repo = Scratch::repo();
-    repo.write("tensile.toml", &format!(
+    repo.write("jin.toml", &format!(
         "[[check]]\nid = \"demo\"\nkind = \"test\"\nrunner = \"pytest\"\ncovers = [\"tests\"]\nrun = {:?}\ntools = []\n",
         shell_words("printf \"1 passed in 0.03s\\n\"", "echo 1 passed in 0.03s")
     ));
-    repo.write(".gitignore", "/.tensile/\n");
+    repo.write(".gitignore", "/.jin/\n");
     repo.write("tests/test_a.py", "def test_a(): pass\n");
     repo.write(".python-version", "3.12\n");
     repo.commit("fixture");
@@ -49,7 +49,7 @@ fn status_names_changed_pytest_python_pin() {
     let (code, out, err) = repo.run(&["run"]);
     assert_eq!(code, 0, "{out} {err}");
     assert_eq!(repo.git(&["status", "--porcelain", "--", "tests"]).stdout, before.stdout);
-    let path = fs::read_dir(repo.0.join("validation/tensile/demo")).unwrap().map(|e| e.unwrap().path())
+    let path = fs::read_dir(repo.0.join("validation/jin/demo")).unwrap().map(|e| e.unwrap().path())
         .find(|p| p.extension().is_some_and(|e| e == "json")).unwrap();
     let id = path.file_stem().unwrap().to_str().unwrap();
     repo.write(".python-version", "3.13\n");
@@ -80,7 +80,7 @@ fn status_names_changed_and_untracked_files() {
     let (code, out, err) = repo.run(&["status"]);
     assert_eq!(code, 6, "{out} {err}");
     assert!(out.contains(&format!("src/a.txt changed since receipt {id} (proven)")), "{out}");
-    assert_eq!(out.lines().last(), Some("next: tn run"));
+    assert_eq!(out.lines().last(), Some("next: ccjin run"));
     let (code, out, err) = repo.run(&["status", "--json"]);
     assert_eq!(code, 6, "{out} {err}");
     assert!(out.contains("\"changed\":[\"src/a.txt\"]") && out.contains("\"exit\":6"), "{out}");
@@ -94,11 +94,11 @@ fn status_names_changed_and_untracked_files() {
 fn status_rebuilds_deleted_store() {
     let repo = Scratch::fixture();
     let id = publish_receipt(&repo.0, CHECK, Verdict::Proven, &[]);
-    fs::remove_dir_all(repo.0.join(".tensile")).unwrap();
+    fs::remove_dir_all(repo.0.join(".jin")).unwrap();
     let (code, out, err) = repo.run(&["status"]);
     assert_eq!(code, 0, "{out} {err}");
     assert!(out.contains(&id), "{out}");
-    assert!(repo.0.join(".tensile").is_dir());
+    assert!(repo.0.join(".jin").is_dir());
 }
 
 #[test]
@@ -144,10 +144,10 @@ fn status_selects_check_by_id() {
 fn status_counts_no_receipt_without_a_build_signature() {
     let repo = Scratch::fixture();
     let id = publish_receipt(&repo.0, CHECK, Verdict::Proven, &[]);
-    let path = repo.0.join(format!("validation/tensile/demo/{id}.json"));
+    let path = repo.0.join(format!("validation/jin/demo/{id}.json"));
     let receipt: receipts::Receipt = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     fs::remove_file(path).unwrap();
-    fs::remove_dir_all(repo.0.join(".tensile")).unwrap();
+    fs::remove_dir_all(repo.0.join(".jin")).unwrap();
     let unsigned = receipts::seal_receipt(receipts::Receipt { build: None, signature: None, ..receipt });
     receipts::open_store(&repo.0).unwrap().publish(
         &unsigned, &["t_alpha".to_string()], receipts::RunScope::Whole, b"log", &Default::default(),
@@ -162,7 +162,7 @@ fn status_counts_no_receipt_without_a_build_signature() {
 fn status_names_changed_definition() {
     let repo = Scratch::fixture();
     let id = publish_receipt(&repo.0, CHECK, Verdict::Proven, &[]);
-    repo.write("tensile.toml", &CHECK.replace("git status", "git log"));
+    repo.write("jin.toml", &CHECK.replace("git status", "git log"));
     let (code, out, err) = repo.run(&["status"]);
     assert_eq!(code, 6, "{out} {err}");
     assert!(out.contains(&format!("definition changed since receipt {id}")), "{out}");
@@ -183,13 +183,13 @@ fn m2_fixture(platforms: bool, local: bool, foreign: bool, fresh: bool, age_ms: 
     if fresh {
         check.push_str("fresh = true\n");
     }
-    repo.write("tensile.toml", &check);
+    repo.write("jin.toml", &check);
     repo.write("src/a.txt", "one\n");
     let id = publish_receipt(&repo.0, &check, Verdict::Proven, &[]);
-    let path = repo.0.join("validation/tensile/demo").join(format!("{id}.json"));
+    let path = repo.0.join("validation/jin/demo").join(format!("{id}.json"));
     let mut receipt: receipts::Receipt = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     fs::remove_file(path).unwrap();
-    fs::remove_dir_all(repo.0.join(".tensile")).unwrap();
+    fs::remove_dir_all(repo.0.join(".jin")).unwrap();
     receipt.time.started_ms = receipts::now_ms() - age_ms;
     if let Some(matching) = tool {
         let version = if matching {

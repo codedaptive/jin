@@ -1,6 +1,6 @@
 use super::{tokens_for_chars, RunCount, Savings};
 
-/// The saving of one call: the raw output of every counted run (B) against `output_chars` of what tn printed (X).
+/// The saving of one call: the raw output of every counted run (B) against `output_chars` of what ccjin printed (X).
 pub fn savings_from(counts: &[RunCount], output_chars: u64) -> Savings {
     let runs_made: u64 = counts.iter().map(|c| u64::from(c.ran)).sum();
     let runs_answered: u64 = counts.iter().map(|c| u64::from(!c.ran)).sum();

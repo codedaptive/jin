@@ -17,11 +17,11 @@ fn problem(file: &str, line: u32, what: &str) -> Problem {
 fn problems_are_the_answer_in_their_order() {
     let checked = Checked {
         checks: vec![check("a", &["make"], &[])],
-        problems: vec![checks_problem("a/tensile.toml", 3, "first"), checks_problem("tensile.toml", 1, "second")],
+        problems: vec![checks_problem("a/jin.toml", 3, "first"), checks_problem("jin.toml", 1, "second")],
     };
     assert_eq!(
         checks_answer(&checked, &|_| true),
-        Err(SeamError::Problems(vec![problem("a/tensile.toml", 3, "first"), problem("tensile.toml", 1, "second")]))
+        Err(SeamError::Problems(vec![problem("a/jin.toml", 3, "first"), problem("jin.toml", 1, "second")]))
     );
 }
 

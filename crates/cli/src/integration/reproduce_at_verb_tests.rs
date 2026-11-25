@@ -19,10 +19,10 @@ fn reproduce_verb_at_reproduces_where_the_commit_holds_the_receipts_code() {
         let result = std::panic::catch_unwind(|| {
             let repo = Scratch::repo();
             let home = Scratch::new();
-            repo.write("tensile.toml", &check);
+            repo.write("jin.toml", &check);
             repo.write("src/speed.txt", "speed=40 ops\n");
             if label != "no commit + --at" {
-                repo.write(".gitignore", ".tensile/\nvalidation/tensile/\n");
+                repo.write(".gitignore", ".jin/\nvalidation/jin/\n");
             }
             repo.commit("commit A");
             let a = repo.head();
@@ -34,7 +34,7 @@ fn reproduce_verb_at_reproduces_where_the_commit_holds_the_receipts_code() {
             } else {
                 let (code, out, err) = invoke(&repo, &home, &["run"]);
                 assert_eq!(code, 0, "{label}: {out} {err}");
-                let paths = receipt_paths(&repo, ".tensile/receipts/speed");
+                let paths = receipt_paths(&repo, ".jin/receipts/speed");
                 assert_eq!(paths.len(), 1, "{label}: {paths:?}");
                 let receipt: serde_json::Value = serde_json::from_slice(&fs::read(&paths[0]).unwrap()).unwrap();
                 assert_eq!(receipt["code"]["commit"], a, "{label}: {receipt}");
@@ -48,8 +48,8 @@ fn reproduce_verb_at_reproduces_where_the_commit_holds_the_receipts_code() {
                 repo.commit("commit B");
             }
             let b = repo.head();
-            let store = ".tensile/receipts/speed";
-            let shared = "validation/tensile/speed";
+            let store = ".jin/receipts/speed";
+            let shared = "validation/jin/speed";
             let before_store = receipt_paths(&repo, store);
             let before_shared = receipt_paths(&repo, shared);
             if label == "no commit + --at" {

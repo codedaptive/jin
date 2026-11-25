@@ -1,7 +1,7 @@
-//! ShowArgs: `tn show`'s options.
+//! ShowArgs: `ccjin show`'s options.
 //! No sibling test: it only declares a plain struct, which has no behaviour a test could fail on.
 
-/// `tn show`'s options: the receipt or check it is asked about and how it answers.
+/// `ccjin show`'s options: the receipt or check it is asked about and how it answers.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ShowArgs {
     /// A receipt id or a check id, as written on the line, passed through unchanged; the receipts crate checks a

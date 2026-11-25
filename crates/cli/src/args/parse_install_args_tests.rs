@@ -13,12 +13,11 @@ fn error(what: &str, fix: &str) -> Result<InstallArgs, UsageError> {
 fn each_flag_sets_its_field() {
     assert_eq!(parse(&[]), Ok(InstallArgs::default()));
     assert_eq!(parse(&["--mode", "skill"]), Ok(InstallArgs::default()));
-    let words = ["--no-place", "--short-name", "-y", "--json", "--target", "cursor,claude", "--mode", "skill"];
+    let words = ["--no-place", "-y", "--json", "--target", "cursor,claude", "--mode", "skill"];
     assert_eq!(
         parse(&[&words[..], &["--location", "local"]].concat()),
         Ok(InstallArgs {
             no_place: true,
-            short_name: true,
             targets: Some(vec![Harness::Cursor, Harness::Claude]),
             local: true,
             yes: true,
@@ -31,19 +30,20 @@ fn each_flag_sets_its_field() {
 
 #[test]
 fn usage_errors_name_the_word_and_the_fix() {
-    let target_fix = "tn install --target with claude, codex or cursor, commas between them";
-    let rows: [(&[&str], &str, &str); 11] = [
+    let target_fix = "ccjin install --target with claude, codex or cursor, commas between them";
+    let rows: [(&[&str], &str, &str); 12] = [
         (&["--target", "claude,vscode"], "unknown harness 'vscode' in --target", target_fix),
         (&["--target", "claude,,codex"], "unknown harness '' in --target", target_fix),
         (&["--target", "Claude"], "unknown harness 'Claude' in --target", target_fix),
-        (&["--target"], "--target needs a value", "tn install --target claude,codex,cursor"),
-        (&["--mode", "-y"], "--mode needs a value", "tn install --mode skill"),
-        (&["--location"], "--location needs a value", "tn install --location local"),
-        (&["--mode", "mcp"], "--mode mcp is not supported", "tn install --mode skill"),
-        (&["--location", "global"], "--location global is not supported", "tn install --location local"),
-        (&["--yes"], "unknown option --yes for tn install", "tn help"),
-        (&["claude"], "unexpected argument claude for tn install", "tn help"),
-        (&["-y", "x"], "unexpected argument x for tn install", "tn help"),
+        (&["--target"], "--target needs a value", "ccjin install --target claude,codex,cursor"),
+        (&["--mode", "-y"], "--mode needs a value", "ccjin install --mode skill"),
+        (&["--location"], "--location needs a value", "ccjin install --location local"),
+        (&["--mode", "mcp"], "--mode mcp is not supported", "ccjin install --mode skill"),
+        (&["--location", "global"], "--location global is not supported", "ccjin install --location local"),
+        (&["--yes"], "unknown option --yes for ccjin install", "ccjin help"),
+        (&["--short-name"], "unknown option --short-name for ccjin install", "ccjin help"),
+        (&["claude"], "unexpected argument claude for ccjin install", "ccjin help"),
+        (&["-y", "x"], "unexpected argument x for ccjin install", "ccjin help"),
     ];
     for (words, what, fix) in rows {
         assert_eq!(parse(words), error(what, fix), "{words:?}");

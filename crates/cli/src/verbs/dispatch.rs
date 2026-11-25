@@ -23,7 +23,7 @@ pub fn dispatch(cmd: &Command, world: &dyn Proving, folder: &Path) -> Answer {
         Command::Uninstall(args) => verb_uninstall(args, folder),
         Command::Help => Answer { stdout: help_text().to_string(), ..Answer::default() },
         Command::Version => {
-            Answer { stdout: format!("tn {} (build {})\n", env!("CARGO_PKG_VERSION"), this_build()), ..Answer::default() }
+            Answer { stdout: format!("ccjin {} (build {})\n", env!("CARGO_PKG_VERSION"), this_build()), ..Answer::default() }
         }
     }
 }

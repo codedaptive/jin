@@ -1,4 +1,4 @@
-//! reply_with_receipt: what `tn run` says of a check that a receipt stands for (spec s7, s12).
+//! reply_with_receipt: what `ccjin run` says of a check that a receipt stands for (spec s7, s12).
 use super::run_locked::WAIT_LINE_EVERY;
 use super::say_waiting::say_waiting;
 use super::with_receipt_parts::with_receipt_parts;
@@ -45,7 +45,7 @@ fn answered(
 ) -> (CheckReport, Option<RunCount>) {
     if let Err(error) = store.remove_agreeing_locked(&receipt.check.id, key, WAIT_LINE_EVERY, &mut say_waiting) {
         // A line that cannot be written to stderr changes nothing about the answer.
-        let _ = writeln!(std::io::stderr(), "tn: cannot remove the receipts the answer makes redundant: {error}");
+        let _ = writeln!(std::io::stderr(), "ccjin: cannot remove the receipts the answer makes redundant: {error}");
     }
     (with_receipt_parts(report_from_run(base, receipt, true, None), store), Some(run_count_of(receipt, false)))
 }

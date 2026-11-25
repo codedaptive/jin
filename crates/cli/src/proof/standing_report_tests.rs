@@ -118,7 +118,7 @@ fn standing_report_answers_where_the_standing_decides() {
             Some(CheckReport {
                 in_store_only: true,
                 ..named(
-                    "receipt 1111111111111111 is in this folder's store only: tn run writes it into validation/tensile/",
+                    "receipt 1111111111111111 is in this folder's store only: ccjin run writes it into validation/jin/",
                 )
             }),
         ),

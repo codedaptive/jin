@@ -1,4 +1,4 @@
-/// `tn status`'s options: the checks it selects and how it answers.
+/// `ccjin status`'s options: the checks it selects and how it answers.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct StatusArgs {
     /// Check ids or paths named on the line; empty selects every check.

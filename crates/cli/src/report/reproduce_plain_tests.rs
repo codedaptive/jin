@@ -19,7 +19,7 @@ fn check(receipt_file: Option<&str>) -> CheckReport {
 
 fn report(repeats: Repeated, tolerance: f64, agreed: bool) -> ReproduceReport {
     ReproduceReport {
-        check: check(Some("validation/tensile/speed/1111222233334444.json")),
+        check: check(Some("validation/jin/speed/1111222233334444.json")),
         repeats,
         tolerance,
         agreed,
@@ -33,7 +33,7 @@ fn first_receipt() -> Repeated {
 }
 
 const CHECK_LINES: &str = "speed  measure  proven  on this code  receipt 1111222233334444\n  numbers: speed=50 ops\n  \
-                           receipt: validation/tensile/speed/1111222233334444.json\n";
+                           receipt: validation/jin/speed/1111222233334444.json\n";
 
 #[test]
 fn reproduce_plain_writes_the_check_then_the_comparison_then_next() {

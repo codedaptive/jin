@@ -67,6 +67,6 @@ fn named(base: CheckReport, receipt: &Receipt, reason: String) -> CheckReport {
 
 /// Spec s7: a receipt in this folder's store alone never answers: unproven, marked `in_store_only`, none written.
 fn store_only(base: CheckReport, receipt: &Receipt) -> CheckReport {
-    let why = format!("receipt {} is in this folder's store only: tn run writes it into validation/tensile/", receipt.id);
+    let why = format!("receipt {} is in this folder's store only: ccjin run writes it into validation/jin/", receipt.id);
     CheckReport { in_store_only: true, ..named(base, receipt, why) }
 }

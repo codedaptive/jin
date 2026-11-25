@@ -1,10 +1,10 @@
-//! usage_answer: the answer to a command line tn cannot act on. Tested through run_main_tests.rs.
+//! usage_answer: the answer to a command line ccjin cannot act on. Tested through run_main_tests.rs.
 use super::Answer;
 use crate::args::UsageError;
 use crate::exit::ExitStatus;
 use crate::json::{json_text, JsonValue};
 
-/// A command line tn cannot act on: exit 2, the fix as the next step.
+/// A command line ccjin cannot act on: exit 2, the fix as the next step.
 pub(crate) fn usage_answer(e: &UsageError, json: bool) -> Answer {
     let code = ExitStatus::Usage as u8;
     let stdout = if json {
@@ -18,7 +18,7 @@ pub(crate) fn usage_answer(e: &UsageError, json: bool) -> Answer {
         ]);
         format!("{}\n", json_text(&object))
     } else {
-        format!("tn: {}\nnext: {}\n", e.what, e.fix)
+        format!("ccjin: {}\nnext: {}\n", e.what, e.fix)
     };
     Answer { stdout, code, ..Answer::default() }
 }

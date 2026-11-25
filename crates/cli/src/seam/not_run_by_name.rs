@@ -8,6 +8,6 @@ pub(crate) fn not_run_by_name(report: CheckReport, unrun: &[String], id: &str) -
     if unrun.is_empty() || report.verdict != Verdict::Receipt(receipts::Verdict::Proven) {
         return report;
     }
-    let reason = format!("--failed could not run {} by name: run the whole check: tn run {id}", unrun.join(", "));
+    let reason = format!("--failed could not run {} by name: run the whole check: ccjin run {id}", unrun.join(", "));
     CheckReport { verdict: Verdict::Unproven, reason: Some(reason), ..report }
 }

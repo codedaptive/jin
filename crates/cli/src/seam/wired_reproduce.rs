@@ -1,4 +1,4 @@
-//! wired_reproduce: what `tn reproduce` does through the checks, runners and receipts crates (spec s7, s11, s14).
+//! wired_reproduce: what `ccjin reproduce` does through the checks, runners and receipts crates (spec s7, s11, s14).
 //! No sibling unit test: it runs git and the check and writes a real store. The ZITs
 //! integration::reproduce_verb_tests::reproduce_verb_repeats_receipts_and_claims and
 //! reproduce_verb_receipt_records_the_checkout_tool_versions, and
@@ -38,7 +38,7 @@ const NOT_CLEAN: &str = "the receipt's folder was not clean and its commit's cov
 const NOT_AT: &str = "the covered code at the --at commit is not what the receipt ran";
 
 /// Runs the check `args` names again at its commit and compares it with the receipt it repeats or the claim, in the
-/// repository holding `folder`, opening the store `.tensile/` (made when missing). The check is read from the
+/// repository holding `folder`, opening the store `.jin/` (made when missing). The check is read from the
 /// commit's own check files (`commit_checks`); one of that id missing there is `CannotReproduce`. It runs through
 /// `runners::reproduce::reproduce_measure_and_versions` in a clean checkout of the commit, its log and scratch in a
 /// `RunScratch`; the receipt's tools are the versions that run asked in the clean checkout at the commit (none when
@@ -49,23 +49,23 @@ const NOT_AT: &str = "the covered code at the --at commit is not what the receip
 /// receipt whose covered code hashes to the commit's is reproduced, clean folder or not (`refusal`). Otherwise the
 /// run's receipt names the commit, a clean folder, the
 /// numbers it printed and what it repeated (`reproduce_receipt`). It is published under the folder's lock
-/// (`publish_locked`) and always kept in the store: as a whole run, so also in validation/tensile/, when its key is
+/// (`publish_locked`) and always kept in the store: as a whole run, so also in validation/jin/, when its key is
 /// the key of the folder's declared check of that id over the folder's code now (`folder_key`), else as a
 /// `RunScope::Reproduce` run, in the store only (spec s14). The answer is its report, with its receipt file only
-/// when it went into validation/tensile/, and the agreement. The tolerance is `args.tolerance`, else
+/// when it went into validation/jin/, and the agreement. The tolerance is `args.tolerance`, else
 /// `receipts::DEFAULT_TOLERANCE`.
 pub(crate) fn wired_reproduce(folder: &Path, args: &ReproduceArgs) -> Result<ReproduceReport, SeamError> {
     let top = GitVcs::default().working_copy_root(folder).map_err(|e| seam_error_from_git(&e))?;
     let mut store = receipts::open_store(&top)
-        .map_err(|e| SeamError::Broke(format!("the store .tensile/ cannot be opened: {e}")))?;
+        .map_err(|e| SeamError::Broke(format!("the store .jin/ cannot be opened: {e}")))?;
     let (check_id, commit, first, claim) = reproduce_target(args, &store)?;
     let (oid, entries, files, checks) = commit_checks(&top, &commit)?;
     let check = checks.iter().find(|check| check.id == check_id).ok_or_else(|| SeamError::CannotReproduce {
         what: format!("no check {check_id} at {commit}"),
-        fix: "tn checks".to_string(),
+        fix: "ccjin checks".to_string(),
     })?;
     let scratch =
-        RunScratch::new().map_err(|e| SeamError::Broke(format!("tn cannot make the run's scratch folder: {e}")))?;
+        RunScratch::new().map_err(|e| SeamError::Broke(format!("ccjin cannot make the run's scratch folder: {e}")))?;
     let base = run_inputs_for(&top);
     let started_ms = now_ms();
     let (measure, tools) = reproduce_measure_and_versions(
@@ -90,7 +90,7 @@ pub(crate) fn wired_reproduce(folder: &Path, args: &ReproduceArgs) -> Result<Rep
             None => Against::Receipt(Box::new(first)),
         },
         (None, Some(c)) => Against::Claim(claim_number(&c.name, c.value, c.unit.as_deref(), &measure.numbers)),
-        (None, None) => return Err(SeamError::Broke("tn reproduce has neither a receipt nor a claim".to_string())),
+        (None, None) => return Err(SeamError::Broke("ccjin reproduce has neither a receipt nor a claim".to_string())),
     };
     let inputs =
         RunInputs { started_ms, log: run_log(&scratch.log)?, commit: Some(oid), clean: Some(true), tools, ..base };

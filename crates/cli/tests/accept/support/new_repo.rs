@@ -9,24 +9,24 @@ const MANIFEST: &str = "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition
 
 /// Makes the git repository `w.root/<name>` with one commit, "base", on main: Cargo.toml (MANIFEST unless `files`
 /// has one), a .gitignore for target/ and out/, the .gitattributes line that keeps receipts out of diffs, then
-/// `files`, and a Cargo.lock from the real cargo offline. validation/tensile/ is made and left empty: any other file
-/// there is not a receipt, which tn refuses.
+/// `files`, and a Cargo.lock from the real cargo offline. validation/jin/ is made and left empty: any other file
+/// there is not a receipt, which ccjin refuses.
 pub fn new_repo(w: &World, name: &str, files: &[(&str, &str)]) -> PathBuf {
     let repo = w.root.join(name);
     if !files.iter().any(|(rel, _)| *rel == "Cargo.toml") {
         write_file(&repo, "Cargo.toml", MANIFEST);
     }
     write_file(&repo, ".gitignore", "target/\nout/\n");
-    write_file(&repo, ".gitattributes", "validation/tensile/** -diff\n");
+    write_file(&repo, ".gitattributes", "validation/jin/** -diff\n");
     for (rel, text) in files {
         write_file(&repo, rel, text);
     }
-    let receipts = repo.join("validation/tensile");
+    let receipts = repo.join("validation/jin");
     fs::create_dir_all(&receipts).unwrap_or_else(|e| panic!("make {}: {e}", receipts.display()));
     generate_lockfile(w, &repo);
     git(w, &repo, &["init", "-b", "main"]);
-    git(w, &repo, &["config", "user.name", "tn accept"]);
-    git(w, &repo, &["config", "user.email", "accept@tensile.invalid"]);
+    git(w, &repo, &["config", "user.name", "ccjin accept"]);
+    git(w, &repo, &["config", "user.email", "accept@ccjin.invalid"]);
     git(w, &repo, &["config", "commit.gpgsign", "false"]);
     git(w, &repo, &["add", "-A"]);
     git(w, &repo, &["commit", "-q", "-m", "base"]);

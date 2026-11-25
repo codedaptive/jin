@@ -3,11 +3,11 @@ use super::unmatched_globs_tests::{one_check, read};
 
 #[test]
 fn glob_notes_names_each_glob_matching_only_files_not_checked_out() {
-    let paths: Vec<String> = ["tensile.toml", "src/a.rs"].map(String::from).to_vec();
-    let not_checked_out: Vec<String> = ["tensile.toml", "src/a.rs", "out/a.rs", "out/b.txt"].map(String::from).to_vec();
+    let paths: Vec<String> = ["jin.toml", "src/a.rs"].map(String::from).to_vec();
+    let not_checked_out: Vec<String> = ["jin.toml", "src/a.rs", "out/a.rs", "out/b.txt"].map(String::from).to_vec();
     let two = "[[check]]\nid = \"a\"\nrun = \"cargo test\"\ncovers = [\"src/*.rs\"]\n\
                [[check]]\nid = \"b\"\nrun = \"cargo test\"\ncovers = [\"out/*.rs\"]\n";
-    let note = |place: &str, item: &str| format!("tensile.toml:{place}  covers \"{item}\" matches no checked-out file");
+    let note = |place: &str, item: &str| format!("jin.toml:{place}  covers \"{item}\" matches no checked-out file");
     // the case, the check file's text, and the notes of each check against `paths` and `not_checked_out`.
     let rows: [(&str, String, Vec<Vec<String>>); 5] = [
         ("only not checked out", one_check(r#"["out/*.rs"]"#), vec![vec![note("4:11", "out/*.rs")]]),

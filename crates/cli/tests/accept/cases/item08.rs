@@ -1,12 +1,12 @@
 //! Item 8: a run of only skipped tests is `no tests`, exit 4; a run that prints a broken phrase is `broken`, exit 5.
-//! Neither answers a later run, and each replaces the check's older receipt in validation/tensile/; when the code
+//! Neither answers a later run, and each replaces the check's older receipt in validation/jin/; when the code
 //! returns to the earlier pass's code, that pass answers again, written back from the store (spec s7), with no run.
 //! A missing tool is `not available`, exit 3, and writes nothing to the directory.
 use std::fs;
 use std::path::Path;
 
 use crate::support::{
-    cargo_runs, new_repo, only_receipt_id, receipt_files, receipt_id, run_case, snapshot, snapshot_diff, tn, write_file,
+    cargo_runs, ccjin, new_repo, only_receipt_id, receipt_files, receipt_id, run_case, snapshot, snapshot_diff, write_file,
     Checks, Ran, World,
 };
 
@@ -25,7 +25,7 @@ broken_when = ["ACCEPT-BROKEN-PHRASE"]
 [[check]]
 id = "na"
 run = "cargo test"
-tools = ["tensile-accept-no-such-tool"]
+tools = ["ccjin-accept-no-such-tool"]
 "#;
 
 /// Windows' form, with PowerShell for sh: `brk` exits with cargo's code, as sh's exec does.
@@ -43,7 +43,7 @@ broken_when = ["ACCEPT-BROKEN-PHRASE"]
 [[check]]
 id = "na"
 run = "cargo test"
-tools = ["tensile-accept-no-such-tool"]
+tools = ["ccjin-accept-no-such-tool"]
 "#;
 
 const LIB: &str = r#"#[cfg(test)]
@@ -59,7 +59,7 @@ mod tests {
 #[ignore = "acceptance: make accept"]
 fn item_08_no_tests_broken_and_not_available() {
     run_case(8, |w, c| {
-        let repo = new_repo(w, "eight", &[("tensile.toml", CHECK_FILE), ("src/lib.rs", LIB)]);
+        let repo = new_repo(w, "eight", &[("jin.toml", CHECK_FILE), ("src/lib.rs", LIB)]);
         no_tests(c, w, &repo);
         broken(c, w, &repo);
         not_available(c, w, &repo);
@@ -86,7 +86,7 @@ fn no_tests(c: &mut Checks, w: &World, repo: &Path) {
     let ids = receipt_ids(repo, "demo");
     let answered = ran.code == Some(0) && started == 0 && ids.contains(&pass_id);
     let want = "test restored: the old pass answers, written back, exit 0, no cargo test calls, its receipt back in \
-                validation/tensile/demo/";
+                validation/jin/demo/";
     c.check(
         answered,
         &format!("{want}, saw {started} cargo test calls, receipts {ids:?} (pass {pass_id:?}), {}", ran.shown()),
@@ -114,30 +114,30 @@ fn broken(c: &mut Checks, w: &World, repo: &Path) {
     let ids = receipt_ids(repo, "brk");
     let answered = ran.code == Some(0) && started == 0 && ids.contains(&pass_id);
     let want = "BREAK gone: the old pass answers, written back, exit 0, no cargo test calls, its receipt back in \
-                validation/tensile/brk/";
+                validation/jin/brk/";
     c.check(
         answered,
         &format!("{want}, saw {started} cargo test calls, receipts {ids:?} (pass {pass_id:?}), {}", ran.shown()),
     );
 }
 
-/// na needs a missing tool: exit 3, "not available", and validation/tensile/ is left as it was.
+/// na needs a missing tool: exit 3, "not available", and validation/jin/ is left as it was.
 fn not_available(c: &mut Checks, w: &World, repo: &Path) {
-    let dir = repo.join("validation/tensile");
+    let dir = repo.join("validation/jin");
     let before = snapshot(&dir);
     let (ran, _) = run_check(w, repo, "na");
     let missing = ran.code == Some(3) && ran.stdout.contains("not available");
     c.check(missing, &format!("a missing tool: exit 3 and \"not available\", saw {}", ran.shown()));
     let diff = snapshot_diff(&before, &snapshot(&dir));
-    c.check(diff.is_none(), &format!("not available writes nothing under validation/tensile/, saw {diff:?}"));
+    c.check(diff.is_none(), &format!("not available writes nothing under validation/jin/, saw {diff:?}"));
     let files = receipt_files(repo, "na");
-    c.check(files.is_empty(), &format!("no receipt in validation/tensile/na/, saw {files:?}"));
+    c.check(files.is_empty(), &format!("no receipt in validation/jin/na/, saw {files:?}"));
 }
 
-/// `tn run <check>` and how many cargo test calls it started.
+/// `ccjin run <check>` and how many cargo test calls it started.
 fn run_check(w: &World, repo: &Path, check: &str) -> (Ran, usize) {
     let before = cargo_runs(w);
-    let ran = tn(w, repo, &["run", check]);
+    let ran = ccjin(w, repo, &["run", check]);
     (ran, cargo_runs(w) - before)
 }
 
@@ -145,10 +145,10 @@ fn run_check(w: &World, repo: &Path, check: &str) -> (Ran, usize) {
 fn replaced(c: &mut Checks, repo: &Path, check: &str, old: &str) {
     let ids = receipt_ids(repo, check);
     let ok = ids.len() == 1 && !old.is_empty() && ids[0] != old;
-    c.check(ok, &format!("one receipt in validation/tensile/{check}/, replacing {old:?}, saw {ids:?}"));
+    c.check(ok, &format!("one receipt in validation/jin/{check}/, replacing {old:?}, saw {ids:?}"));
 }
 
-/// The ids of the receipts in validation/tensile/<check>/.
+/// The ids of the receipts in validation/jin/<check>/.
 fn receipt_ids(repo: &Path, check: &str) -> Vec<String> {
     receipt_files(repo, check).iter().map(|f| receipt_id(f)).collect()
 }

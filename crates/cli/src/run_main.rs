@@ -1,4 +1,4 @@
-//! run_main: one call of `tn`, from its arguments to what it prints, logs and exits with.
+//! run_main: one call of `ccjin`, from its arguments to what it prints, logs and exits with.
 use crate::args::parse_args;
 use crate::home::{append_savings_log, read_user_config};
 use crate::savings::{savings_log_line, savings_switch};

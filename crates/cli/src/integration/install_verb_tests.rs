@@ -7,7 +7,7 @@ use crate::args::{InstallArgs, UninstallArgs};
 use crate::install::{install_answer, uninstall_answer, InstallHost};
 use crate::verbs::Answer;
 
-const EXE: &[u8] = b"fake tensile executable\n";
+const EXE: &[u8] = b"fake ccjin executable\n";
 
 struct Fixture {
     root: Scratch,
@@ -19,7 +19,7 @@ impl Fixture {
         let root = Scratch::new();
         let home = root.0.join("home");
         let cwd = root.0.join("cwd");
-        let exe = root.0.join("source/tensile");
+        let exe = root.0.join("source/ccjin");
         fs::create_dir(&home).unwrap();
         fs::create_dir(&cwd).unwrap();
         executable(&exe, EXE);
@@ -36,7 +36,7 @@ impl Fixture {
 
     fn install(&self, json: bool) -> Answer {
         install_answer(
-            &InstallArgs { no_place: false, short_name: false, targets: None, local: false, yes: true, json },
+            &InstallArgs { no_place: false, targets: None, local: false, yes: true, json },
             &self.host,
             &mut |_| panic!("unexpected picker"),
         )
@@ -102,27 +102,20 @@ fn install_verb_places_exact_tree_and_is_repeatable() {
         assert_eq!(after.get(path), Some(entry), "{}", path.display());
     }
     let added: BTreeSet<PathBuf> = after.keys().filter(|path| !before.contains_key(*path)).cloned().collect();
-    let mut expected = vec![
-        ".local", ".local/bin", ".local/bin/tensile",
-        ".local/state", ".local/state/tensile", ".local/state/tensile/installed",
-        ".claude/skills", ".claude/skills/tensile", ".claude/skills/tensile/SKILL.md",
+    let expected = [
+        ".local", ".local/bin", ".local/bin/ccjin",
+        ".local/state", ".local/state/ccjin", ".local/state/ccjin/installed",
+        ".claude/skills", ".claude/skills/ccjin", ".claude/skills/ccjin/SKILL.md",
     ];
-    // tn is a link, and install makes links on unix only.
-    if cfg!(unix) {
-        expected.push(".local/bin/tn");
-    }
     assert_eq!(added.len(), expected.len(), "{added:?}");
     for path in expected {
         assert!(added.contains(Path::new(path)), "missing {path}");
     }
-    for path in [".local", ".local/bin", ".local/state", ".local/state/tensile", ".claude/skills", ".claude/skills/tensile"] {
+    for path in [".local", ".local/bin", ".local/state", ".local/state/ccjin", ".claude/skills", ".claude/skills/ccjin"] {
         assert_eq!(after.get(Path::new(path)), Some(&Entry::Dir));
     }
-    assert_eq!(after.get(Path::new(".local/bin/tensile")), Some(&Entry::File(EXE.to_vec())));
-    if cfg!(unix) {
-        assert_eq!(after.get(Path::new(".local/bin/tn")), Some(&Entry::Link(f.host.home.join(".local/bin/tensile"))));
-    }
-    for path in [".local/state/tensile/installed", ".claude/skills/tensile/SKILL.md"] {
+    assert_eq!(after.get(Path::new(".local/bin/ccjin")), Some(&Entry::File(EXE.to_vec())));
+    for path in [".local/state/ccjin/installed", ".claude/skills/ccjin/SKILL.md"] {
         assert!(matches!(after.get(Path::new(path)), Some(Entry::File(_))), "{path}");
     }
     success(&f.install(false));
@@ -133,10 +126,10 @@ fn install_verb_places_exact_tree_and_is_repeatable() {
 fn install_verb_uninstall_restores_tree_and_keeps_evidence() {
     let f = Fixture::new();
     fs::create_dir(f.host.home.join(".claude")).unwrap();
-    let receipt = "repo/validation/tensile/demo/0123456789abcdef.json";
-    let savings = ".local/state/tensile/savings.jsonl";
-    f.root.write("home/repo/validation/tensile/demo/0123456789abcdef.json", "receipt bytes\n");
-    f.root.write("home/.local/state/tensile/savings.jsonl", "savings bytes\n");
+    let receipt = "repo/validation/jin/demo/0123456789abcdef.json";
+    let savings = ".local/state/ccjin/savings.jsonl";
+    f.root.write("home/repo/validation/jin/demo/0123456789abcdef.json", "receipt bytes\n");
+    f.root.write("home/.local/state/ccjin/savings.jsonl", "savings bytes\n");
     let before = snapshot(&f.host.home);
     success(&f.install(false));
     assert_eq!(fs::read(f.host.home.join(receipt)).unwrap(), b"receipt bytes\n");
@@ -152,38 +145,19 @@ fn install_verb_uninstall_restores_tree_and_keeps_evidence() {
 }
 
 #[test]
-fn install_verb_keeps_foreign_tn_on_path() {
-    let mut f = Fixture::new();
-    let foreign = f.root.0.join("foreign/tn");
-    executable(&foreign, b"#!/bin/sh\nexit 0\n");
-    let perms = fs::metadata(&foreign).unwrap().permissions();
-    f.host.path_var = Some(std::env::join_paths([foreign.parent().unwrap(), &f.host.home.join(".local/bin")]).unwrap());
-    let answer = f.install(false);
-    success(&answer);
-    // The owner as install names it, on every platform: its PATH folder joined with `tn`.
-    let owner = f.root.0.join("foreign").join("tn");
-    assert!(answer.stdout.contains(&format!("tn not linked: {}", owner.display())), "{}", answer.stdout);
-    assert!(fs::symlink_metadata(f.host.home.join(".local/bin/tn")).is_err());
-    assert_eq!(fs::read(&foreign).unwrap(), b"#!/bin/sh\nexit 0\n");
-    assert_eq!(fs::metadata(&foreign).unwrap().permissions(), perms);
-    success(&f.uninstall(false));
-    assert_eq!(fs::read(&foreign).unwrap(), b"#!/bin/sh\nexit 0\n");
-    assert_eq!(fs::metadata(&foreign).unwrap().permissions(), perms);
-}
-
-#[test]
-fn install_verb_keeps_foreign_tn_in_bin() {
+fn install_verb_keeps_foreign_ccjin_in_bin() {
     let f = Fixture::new();
-    let foreign = f.host.home.join(".local/bin/tn");
-    executable(&foreign, b"foreign tn\n");
+    let foreign = f.host.home.join(".local/bin/ccjin");
+    executable(&foreign, b"foreign ccjin\n");
     let answer = f.install(false);
     success(&answer);
-    // The link path as install names it, on every platform: HOME joined with `.local`, `bin` and `tn`.
-    let link = f.host.home.join(".local").join("bin").join("tn");
-    assert!(answer.stdout.contains(&format!("kept {}: it is not a link to", link.display())), "{}", answer.stdout);
-    assert_eq!(fs::read(&foreign).unwrap(), b"foreign tn\n");
+    // The binary path as install names it, on every platform: HOME joined with `.local`, `bin` and `ccjin`.
+    let binary = f.host.home.join(".local").join("bin").join("ccjin");
+    let kept = format!("kept {}: it was not placed by ccjin install", binary.display());
+    assert!(answer.stdout.contains(&kept), "{}", answer.stdout);
+    assert_eq!(fs::read(&foreign).unwrap(), b"foreign ccjin\n");
     success(&f.uninstall(false));
-    assert_eq!(fs::read(&foreign).unwrap(), b"foreign tn\n");
+    assert_eq!(fs::read(&foreign).unwrap(), b"foreign ccjin\n");
 }
 
 #[test]

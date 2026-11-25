@@ -1,10 +1,10 @@
-//! cli: the verbs of `tn` and `tensile`, one program under two names (run, status, proven, show, reproduce, checks,
-//! install, uninstall; `run_process` is either binary's whole run), their report in plain text and
+//! cli: the verbs of `ccjin` (run, status, proven, show, reproduce, checks, install, uninstall; `run_process` is the
+//! binary's whole run), their report in plain text and
 //! JSON, the exit codes and next steps, and the tokens-saved line. The verbs reach the lower crates only through the
 //! `seam::Proving` trait; `proof` maps what the checks, receipts and runners crates answer onto the report; `record`
-//! turns one run into its receipt, report and savings count; `install` places the binary, the `tn` link and the
+//! turns one run into its receipt, report and savings count; `install` places the `ccjin` binary and the
 //! harness skill under HOME, and removes what it placed; `check_folder` is a check's mapped shared folder as text, read
-//! at a commit by `tn proven`; `slash_text` is a path as the '/'-separated text the verbs print and read from git.
+//! at a commit by `ccjin proven`; `slash_text` is a path as the '/'-separated text the verbs print and read from git.
 pub mod args;
 pub mod build_id;
 pub mod exit;

@@ -1,4 +1,4 @@
-//! home: the user's files tn reads and writes under HOME (the config switch and the savings log).
+//! home: the user's files ccjin reads and writes under HOME (the config switch and the savings log).
 mod append_savings_log;
 mod read_user_config;
 

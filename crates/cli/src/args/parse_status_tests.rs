@@ -19,7 +19,7 @@ fn the_last_level_given_wins() {
 #[test]
 fn double_dash_is_an_unknown_option() {
     let err = parse_status(&strings(&["--", "make"])).map_err(|e| e.what);
-    assert_eq!(err, Err("unknown option -- for tn status".to_string()));
+    assert_eq!(err, Err("unknown option -- for ccjin status".to_string()));
 }
 
 #[test]
@@ -38,7 +38,7 @@ fn here_and_max_age_anywhere_and_the_last_max_age_wins() {
         ),
         (
             &["--max-age"],
-            Err(UsageError { what: "--max-age needs a value".to_string(), fix: "tn status --max-age 1h".to_string() }),
+            Err(UsageError { what: "--max-age needs a value".to_string(), fix: "ccjin status --max-age 1h".to_string() }),
         ),
     ];
     for (words, expected) in rows {

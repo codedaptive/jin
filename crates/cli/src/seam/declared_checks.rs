@@ -12,10 +12,10 @@ use std::collections::HashSet;
 use std::io::ErrorKind;
 use std::path::Path;
 
-/// Every check in the tensile.toml files git tracks anywhere in the repository holding `folder`; an untracked
+/// Every check in the jin.toml files git tracks anywhere in the repository holding `folder`; an untracked
 /// check file is not read. A file a check names counts as in the repository when git tracks it or lists it as
 /// untracked and not ignored. The tracked files are `checked_out_paths`, which leaves out a tracked file missing from
-/// the disk and every skip-worktree entry, so a skip-worktree tensile.toml is not read.
+/// the disk and every skip-worktree entry, so a skip-worktree jin.toml is not read.
 /// The UTF-8 paths of both kinds, tracked then untracked (`untracked_text`), are kept as the declaration's `paths`.
 pub(crate) fn declared_checks(folder: &Path) -> Result<Declared, SeamError> {
     let top = GitVcs::default().working_copy_root(folder).map_err(|e| seam_error_from_git(&e))?;
@@ -34,13 +34,13 @@ pub(crate) fn declared_checks(folder: &Path) -> Result<Declared, SeamError> {
     Ok(Declared { top, checked, files, paths })
 }
 
-/// A tracked check file whose path is not UTF-8, named by its lossy text: tn cannot name it to the checks crate.
+/// A tracked check file whose path is not UTF-8, named by its lossy text: ccjin cannot name it to the checks crate.
 fn not_utf8_path(lossy: &str) -> Problem {
     Problem {
         file: lossy.to_string(),
         line: 1,
         col: 1,
-        what: "the path is not UTF-8, so tn cannot read this check file".to_string(),
+        what: "the path is not UTF-8, so ccjin cannot read this check file".to_string(),
         fix: "rename it, or the folder holding it, to a UTF-8 name".to_string(),
     }
 }

@@ -1,4 +1,4 @@
-//! verb_checks: `tn checks`, every declared check or the problems in the check files.
+//! verb_checks: `ccjin checks`, every declared check or the problems in the check files.
 use super::{answer_from_report, seam_answer, Answer};
 use crate::args::ChecksArgs;
 use crate::report::Report;

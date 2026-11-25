@@ -45,7 +45,7 @@ fn base() -> CheckReport {
         id: "unit".into(),
         kind: "test".into(),
         level: Some("unit".into()),
-        receipt_file: Some("validation/tensile/unit/x.json".into()),
+        receipt_file: Some("validation/jin/unit/x.json".into()),
         answered: true,
         ran_seconds: Some(7),
         reason: Some("kept".into()),

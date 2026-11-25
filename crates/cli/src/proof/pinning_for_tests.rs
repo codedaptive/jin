@@ -3,7 +3,7 @@ use checks::{Check, Cover, Kind};
 use super::pinning_for;
 
 fn check(runner: Option<&str>) -> Check {
-    let mut c = Check::new("unit".into(), "tensile.toml".into(), vec!["make".into(), "test".into()], Kind::Test, Cover::Repository);
+    let mut c = Check::new("unit".into(), "jin.toml".into(), vec!["make".into(), "test".into()], Kind::Test, Cover::Repository);
     c.runner = runner.map(str::to_string);
     c
 }

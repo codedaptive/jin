@@ -6,7 +6,7 @@ fn strings(words: &[&str]) -> Vec<String> {
 }
 
 fn missing(verb: &str) -> Result<String, UsageError> {
-    Err(UsageError { what: "--level needs a value".to_string(), fix: format!("tn {verb} --level <label>") })
+    Err(UsageError { what: "--level needs a value".to_string(), fix: format!("ccjin {verb} --level <label>") })
 }
 
 #[test]

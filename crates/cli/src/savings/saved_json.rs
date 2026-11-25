@@ -1,4 +1,4 @@
-//! saved_json: the `saved` member of `tn run --json` (spec s16).
+//! saved_json: the `saved` member of `ccjin run --json` (spec s16).
 use super::{RunCount, Savings};
 use crate::json::{json_count, JsonValue};
 

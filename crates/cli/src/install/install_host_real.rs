@@ -8,10 +8,10 @@ use super::{InstallHost, PACKAGE_PREFIXES};
 use crate::args::UsageError;
 
 impl InstallHost {
-    /// HOME, PATH, the running binary (links resolved, so `tn` reads as the file it points at), `cwd`, the
-    /// package-manager prefixes, and interactive when stdin and stderr are both terminals: the harness picker reads
-    /// its answer on stdin and asks on stderr. A `UsageError` when HOME is unset, empty or not absolute, or the
-    /// running binary cannot be found; `host_from` decides.
+    /// HOME, PATH, the running binary (links resolved, so the placed-binary and package-prefix tests see its real
+    /// path), `cwd`, the package-manager prefixes, and interactive when stdin and stderr are both terminals: the
+    /// harness picker reads its answer on stdin and asks on stderr. A `UsageError` when HOME is unset, empty or not
+    /// absolute, or the running binary cannot be found; `host_from` decides.
     pub fn real(cwd: &Path) -> Result<InstallHost, UsageError> {
         host_from(
             std::env::var_os("HOME"),
@@ -45,7 +45,7 @@ pub(super) fn host_from(
     }
     let exe = exe.map_err(|e| UsageError {
         what: format!("cannot find the running binary: {e}"),
-        fix: "run tensile from its file (not through a deleted or moved path), then try again".to_string(),
+        fix: "run ccjin from its file (not through a deleted or moved path), then try again".to_string(),
     })?;
     Ok(InstallHost {
         home,
