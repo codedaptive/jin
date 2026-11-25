@@ -21,7 +21,7 @@ use super::uncommitted_bytes::uncommitted_bytes;
 pub(crate) fn repository_changes(dir: &Path) -> Result<Vec<u8>, String> {
     let vcs = GitVcs::default();
     let diff = vcs.uncommitted_diff(dir).map_err(|err| err.to_string())?;
-    let listed = listed_paths(&[], vcs.untracked_paths(dir).map_err(|err| err.to_string())?)?;
+    let listed = listed_paths(&[], &vcs.untracked_entries(dir).map_err(|err| err.to_string())?)?;
     let mut untracked = Vec::new();
     for path in &listed {
         untracked.extend(read_untracked(dir, path)?);
