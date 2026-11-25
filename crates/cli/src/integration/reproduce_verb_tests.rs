@@ -27,6 +27,24 @@ fn reproduce_verb_receipt_records_the_checkout_tool_versions() {
 }
 
 #[test]
+fn reproduce_verb_unit_json_reports_mapped_receipt_file() {
+    let repo = Scratch::repo();
+    let home = Scratch::new();
+    repo.write("tensile.toml", &check().replace("id = \"speed\"", "id = \"Unit\""));
+    repo.write(".gitignore", "/.tensile/\n/validation/tensile/\n");
+    repo.commit("measure fixture");
+    let (code, out, err) = invoke(&repo, &home, &[
+        "reproduce", "--check", "Unit", "--at", "HEAD", "--claim", "speed=50", "--json",
+    ]);
+    assert_eq!(code, 0, "{out} {err}");
+    let value: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let id = value["check"]["receipt"].as_str().unwrap();
+    let file = format!("validation/tensile/unit-4e545960f1bffc13/{id}.json");
+    assert_eq!(value["check"]["receipt_file"], file);
+    assert!(repo.0.join(&file).is_file(), "{out}");
+}
+
+#[test]
 fn reproduce_verb_repeats_receipts_and_claims() {
     let cases = [
         ("receipt default", None, None, false, 1, false),

@@ -47,7 +47,7 @@ fn found(args: &ShowArgs, shown: &Shown) -> Answer {
         let (plain, members, next) = nothing_answers(&args.target, Some(shown));
         return answer(args.json, ExitStatus::Usage, plain, members, &next);
     }
-    let mut members = show_json(receipt, shown.shared);
+    let mut members = show_json(receipt, shown.folder.is_some());
     if shown.for_check {
         members.push(("for_check".to_string(), JsonValue::Bool(true)));
         members.push(("disputed".to_string(), JsonValue::Bool(shown.disputed)));
@@ -58,7 +58,7 @@ fn found(args: &ShowArgs, shown: &Shown) -> Answer {
     } else if args.tests {
         tests_view(shown, &mut members)
     } else {
-        let mut plain = show_plain(receipt, shown.shared);
+        let mut plain = show_plain(receipt, shown.folder.as_deref());
         if shown.for_check && !shown.owed.is_empty() {
             plain.push_str(&format!("owed     {}\n", shown.owed.join(", ")));
         }

@@ -9,13 +9,13 @@ fn show_plain_writes_each_fact_on_its_labelled_line() {
     not_clean.code.clean = Some(false);
     not_clean.code.after = "c0de".into();
     not_clean.code.sealed = false;
-    let mut mapped = show_fixture(true);
-    mapped.check.id = "Unit".into();
-    let rows: Vec<(&str, Receipt, bool, &str)> = vec![
+    let mut legacy = show_fixture(true);
+    legacy.check.id = "Unit".into();
+    let rows: Vec<(&str, Receipt, Option<&str>, &str)> = vec![
         (
             "shared failed receipt",
             show_fixture(false),
-            true,
+            Some("validation/tensile/search-unit"),
             concat!(
                 "receipt  8b21d04c7e11a3f2  in validation/tensile/search-unit/\n",
                 "check    search-unit  test  level unit\n",
@@ -34,11 +34,11 @@ fn show_plain_writes_each_fact_on_its_labelled_line() {
             ),
         ),
         (
-            "shared mapped check folder",
-            mapped,
-            true,
+            "shared in the legacy folder named by the raw id",
+            legacy,
+            Some("validation/tensile/Unit"),
             concat!(
-                "receipt  0123456789abcdef  in validation/tensile/unit-4e545960f1bffc13/\n",
+                "receipt  0123456789abcdef  in validation/tensile/Unit/\n",
                 "check    Unit  test\n",
                 "verdict  proven\n",
                 "code     c0de  commit none  clean unknown  sealed  changed during the run\n",
@@ -52,7 +52,7 @@ fn show_plain_writes_each_fact_on_its_labelled_line() {
         (
             "store-only proven receipt, code moved",
             show_fixture(true),
-            false,
+            None,
             concat!(
                 "receipt  0123456789abcdef  in this machine's store only\n",
                 "check    search-unit  test\n",
@@ -68,7 +68,7 @@ fn show_plain_writes_each_fact_on_its_labelled_line() {
         (
             "not clean, not sealed, code unmoved",
             not_clean,
-            false,
+            None,
             concat!(
                 "receipt  0123456789abcdef  in this machine's store only\n",
                 "check    search-unit  test\n",
@@ -82,7 +82,7 @@ fn show_plain_writes_each_fact_on_its_labelled_line() {
             ),
         ),
     ];
-    for (name, receipt, shared, expected) in rows {
-        assert_eq!(show_plain(&receipt, shared), expected, "row: {name}");
+    for (name, receipt, folder, expected) in rows {
+        assert_eq!(show_plain(&receipt, folder), expected, "row: {name}");
     }
 }

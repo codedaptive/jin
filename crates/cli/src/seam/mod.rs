@@ -44,6 +44,7 @@ mod say_waiting;
 mod seam_error;
 mod seam_error_from_git;
 mod seam_error_from_vcs;
+mod shared_folder;
 mod shown;
 mod standing_answer;
 mod tracked_paths;

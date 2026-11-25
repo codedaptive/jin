@@ -2,6 +2,7 @@
 use super::declared_checks::declared_checks;
 use super::disputed_names::disputed_names;
 use super::seam_error_from_git::seam_error_from_git;
+use super::shared_folder::shared_folder;
 use super::{SeamError, Shown};
 use crate::args::ShowArgs;
 use ccvcslib::{GitVcs, Vcs};
@@ -15,6 +16,7 @@ use std::path::Path;
 /// record that answers nothing; for any other, the receipt `answer_on_platform` gives on this platform for that code
 /// when it is in validation/tensile/ (a receipt in the store alone answers nothing, spec s7): what `tn run` answers
 /// from when that receipt is this build's, except where `tn run` runs anyway, a run of this key that never finished. `None` when neither gives a receipt, or the id is malformed and no check has it.
+/// A shared receipt carries the folder its file is in (`shared_folder`).
 /// The answer comes from the index `open_store` has just loaded, so no refresh is needed. The log is read only when
 /// asked, through the store, which checks the id's form before it builds any path; the test names only when asked,
 /// from the receipt's test list in validation/tensile/, else from the run's results in the store. It starts nothing.
@@ -23,12 +25,13 @@ pub(crate) fn wired_show(folder: &Path, args: &ShowArgs) -> Result<Option<Shown>
     let store = receipts::open_store(&top)
         .map_err(|e| SeamError::Broke(format!("the store .tensile/ cannot be opened: {e}")))?;
     let found = match store.receipt(&args.target) {
-        Some(stored) => Some(bare(stored.receipt, stored.in_directory)),
+        Some(stored) => Some(bare(stored.receipt)),
         None => standing_for_check(folder, &store, &args.target)?,
     };
     let Some(mut shown) = found else {
         return Ok(None);
     };
+    shown.folder = shared_folder(&store, &top, &shown.receipt.id);
     let receipt = &shown.receipt;
     if args.log {
         shown.log = store
@@ -71,10 +74,10 @@ fn standing_for_check(folder: &Path, store: &Store, id: &str) -> Result<Option<S
     }
     let CheckAnswer { answer, owed } = receipts::answer_on_platform(&stored, &key, &rules, &receipts::current_platform());
     if let Some(answer) = answer.filter(|a| a.in_directory) {
-        return Ok(Some(Shown { for_check: true, owed, ..bare(answer.receipt, true) }));
+        return Ok(Some(Shown { for_check: true, owed, ..bare(answer.receipt) }));
     }
     let newest = receipts::dispute_for_check(&stored, &key, &rules).and_then(|dispute| dispute.receipts.last().cloned());
-    Ok(newest.map(|receipt| Shown { for_check: true, disputed: true, owed, ..bare(receipt, true) }))
+    Ok(newest.map(|receipt| Shown { for_check: true, disputed: true, owed, ..bare(receipt) }))
 }
 
 /// A fresh check's record on `key`: among the receipts in validation/tensile/ (of `stored`, which the caller has
@@ -98,15 +101,15 @@ fn fresh_record(
         fresh_age_ms: Some(receipts::now_ms().saturating_sub(newest.receipt.time.started_ms)),
         disputed_tests: dispute.as_ref().map(|d| disputed_names(top, store, d)).unwrap_or_default(),
         dispute,
-        ..bare(newest.receipt, true)
+        ..bare(newest.receipt)
     })
 }
 
-/// A receipt found by its id, with neither its log nor its test names read yet.
-fn bare(receipt: receipts::Receipt, shared: bool) -> Shown {
+/// A receipt found by its id, with neither its folder, its log nor its test names read yet.
+fn bare(receipt: receipts::Receipt) -> Shown {
     Shown {
         receipt,
-        shared,
+        folder: None,
         log: None,
         tests: None,
         for_check: false,

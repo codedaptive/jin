@@ -52,7 +52,7 @@ macro_rules! write_back_case {
             }
             let refused_id = answer.receipt.id.clone();
             let key = receipts::key_of(&answer.receipt);
-            let result = answer_written_back(&mut store, answer, &key, &CheckRules::default(), &run_narrowing(), false);
+            let result = answer_written_back(&mut store, &repo.0, answer, &key, &CheckRules::default(), &run_narrowing(), false);
             match $case {
                 "written" => {
                     let (found, file) = result.unwrap();

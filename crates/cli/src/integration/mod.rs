@@ -23,4 +23,5 @@ pub(crate) mod scratch_repo;
 pub(crate) mod shell_words;
 mod show_verb_fresh_dispute_tests;
 mod show_verb_fresh_tests;
+mod show_verb_legacy_tests;
 mod status_verb_tests;

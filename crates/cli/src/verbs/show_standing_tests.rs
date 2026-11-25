@@ -30,7 +30,7 @@ fn show_standing_gives_each_verdicts_code_and_step() {
     ];
     for (name, verdict, for_check, disputed, owed, code, step) in rows {
         let owed = if owed { vec!["linux-x86_64".to_string(), "freebsd-x86_64".to_string()] } else { vec![] };
-        let mut shown = Shown { receipt: show_fixture(true), shared: false, log: None, tests: None, for_check, disputed, owed, fresh_age_ms: None, dispute: None, disputed_tests: vec![] };
+        let mut shown = Shown { receipt: show_fixture(true), folder: None, log: None, tests: None, for_check, disputed, owed, fresh_age_ms: None, dispute: None, disputed_tests: vec![] };
         shown.receipt.outcome.verdict = verdict;
         let (status, got) = show_standing(&shown);
         assert_eq!((status as u8, got), (code, step), "{name}");

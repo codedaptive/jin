@@ -78,7 +78,7 @@ pub(crate) fn run_one(
     let CheckAnswer { answer, owed } = answer_on_platform(&stored, &key, &rules, &current_platform());
     let (answer, file) = answer
         .filter(|a| may_answer && (a.receipt.code.sealed || !args.sealed))
-        .and_then(|a| standing_answer(store, a, local, &key, &rules, &narrowing, args.sealed))
+        .and_then(|a| standing_answer(store, top, a, local, &key, &rules, &narrowing, args.sealed))
         .unzip();
     let latest = latest_receipt(&all, &definition).map(|stored| &stored.receipt);
     let (report, count) = match (dispute.as_ref().filter(|_| !settles), answer) {
