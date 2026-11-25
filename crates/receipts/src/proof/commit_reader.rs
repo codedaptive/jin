@@ -2,14 +2,9 @@ use std::path::Path;
 
 use checks::{EntryKind, FolderEntry, RepoReader};
 
-use ccvcslib::{GitVcs, RevisionEntry, Vcs};
+use ccvcslib::{GitVcs, RevisionEntry, RevisionEntryKind, Vcs};
 
 use crate::entries::EntriesError;
-
-/// git's mode for a symbolic link.
-const LINK_MODE: &str = "120000";
-/// git's mode for a gitlink: a submodule's commit, which has no blob to read.
-const GITLINK_MODE: &str = "160000";
 
 /// A `checks::RepoReader` over one commit's tree, as `files_at_revision` listed it (gitlinks included). Files are read
 /// from `repo`'s object store by their blob ids; folders are worked out from the tree's paths, so a gitlink is a `Folder`
@@ -25,7 +20,7 @@ impl RepoReader for CommitReader<'_> {
     /// The blob of the tree entry at `path`, read with one `stored_contents` question. A gitlink, or no entry at
     /// `path`, is no file.
     fn read_file(&self, path: &str) -> Result<Vec<u8>, String> {
-        let entry = self.tree.iter().find(|entry| entry.path == path && entry.mode != GITLINK_MODE);
+        let entry = self.tree.iter().find(|entry| entry.path == path && kind_of(entry) != EntryKind::Folder);
         let Some(entry) = entry else {
             return Err(format!("no file at {path} in the commit"));
         };
@@ -36,7 +31,7 @@ impl RepoReader for CommitReader<'_> {
     }
 
     /// The entries directly in `folder`, in the tree's order, each name once: an entry directly in it takes its kind
-    /// from its mode, and a deeper path makes its first folder a `Folder`.
+    /// from `kind_of`, and a deeper path makes its first folder a `Folder`.
     fn list_folder(&self, folder: &str) -> Result<Vec<FolderEntry>, String> {
         let prefix = if folder == "." { String::new() } else { format!("{folder}/") };
         let mut listed: Vec<FolderEntry> = Vec::new();
@@ -46,7 +41,7 @@ impl RepoReader for CommitReader<'_> {
             };
             let (name, kind) = match rest.split_once('/') {
                 Some((first, _)) => (first, EntryKind::Folder),
-                None => (rest, kind_of(&entry.mode)),
+                None => (rest, kind_of(entry)),
             };
             if !listed.iter().any(|seen| seen.name == name) {
                 listed.push(FolderEntry { name: name.to_owned(), kind });
@@ -56,11 +51,12 @@ impl RepoReader for CommitReader<'_> {
     }
 }
 
-/// The kind a tree entry's mode stands for.
-fn kind_of(mode: &str) -> EntryKind {
-    match mode {
-        LINK_MODE => EntryKind::Link,
-        GITLINK_MODE => EntryKind::Folder,
-        _ => EntryKind::File,
+/// The kind `entry` lists as: a link is a `Link`, a gitlink (a submodule's commit, which has no blob to read) is a
+/// `Folder`, and a file, executable or not, is a `File`.
+fn kind_of(entry: &RevisionEntry) -> EntryKind {
+    match entry.kind() {
+        RevisionEntryKind::Link => EntryKind::Link,
+        RevisionEntryKind::NestedRepository => EntryKind::Folder,
+        RevisionEntryKind::File | RevisionEntryKind::ExecutableFile => EntryKind::File,
     }
 }
