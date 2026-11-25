@@ -14,7 +14,6 @@ use std::path::Path;
 /// (`H`) one; `--deleted` adds an `R` entry for each one missing from the working tree; `--full-name` and the `:/`
 /// pathspec (top magic) cover the whole working copy from any folder of it, paths from its top. Both policies
 /// remove an inherited `GIT_LITERAL_PATHSPECS`, which would make git read `:/` as a file name.
-/// Replaces Tensile's procio `index_files`.
 pub(crate) fn git_tracked_entries(policy: GitEnvPolicy, dir: &Path) -> Result<Vec<TrackedEntry>, VcsError> {
     let args = ["ls-files", "-z", "-t", "--cached", "--deleted", "--full-name", "--", ":/"];
     parse_tracked_entries(&reply_bytes(git_run(dir, &args, policy))?)

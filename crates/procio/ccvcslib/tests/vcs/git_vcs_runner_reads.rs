@@ -1,7 +1,7 @@
 //! Runner-facing reads from real git repositories.
 
 use std::fs;
-use ccvcslib::{GitVcs, NestedPin, Revision, Vcs, VcsError};
+use ccvcslib::{GitVcs, NestedPin, Revision, Vcs, VcsError, VcsFailure};
 use crate::git_fixture::git_out;
 use crate::test_repo::{git, init_repo, TempDir};
 
@@ -61,5 +61,6 @@ fn uncommitted_diff_covers_head_unborn_clean_and_non_repository() {
     assert!(diff.starts_with("diff --git a/first b/first\n"), "{diff}");
     assert!(diff.contains("new file mode 100644\n"), "{diff}");
     assert!(diff.contains("+first\n"), "{diff}");
-    assert!(matches!(vcs.uncommitted_diff(&tmp.path), Err(VcsError::Failed(_))));
+    // Outside a repository rev-parse exits 128, and the failure carries that code.
+    assert!(matches!(vcs.uncommitted_diff(&tmp.path), Err(VcsError::Failed(VcsFailure { exit_status: Some(128), .. }))));
 }

@@ -1,6 +1,6 @@
 use crate::git_reply::GitReply;
 use crate::rule_files_reply::rule_files_reply;
-use crate::VcsError;
+use crate::{VcsError, VcsFailure};
 use std::path::{Path, PathBuf};
 
 #[test]
@@ -58,7 +58,7 @@ fn failed_and_unavailable_replies_keep_their_errors() {
     );
     assert_eq!(
         rule_files_reply(GitReply::Exit { status: Some(2), stderr: "boom\n".into() }, None),
-        Err(VcsError::Failed("boom".into()))
+        Err(VcsError::Failed(VcsFailure { message: "boom".into(), exit_status: Some(2) }))
     );
     assert_eq!(rule_files_reply(GitReply::Unavailable, None), Err(VcsError::Unavailable));
 }

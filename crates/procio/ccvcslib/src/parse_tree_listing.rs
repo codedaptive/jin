@@ -12,7 +12,7 @@ pub(crate) fn parse_tree_listing(stdout: &[u8]) -> Result<Vec<RevisionEntry>, Vc
 
 /// One record as its entry.
 fn entry(bytes: &[u8]) -> Result<RevisionEntry, VcsError> {
-    let bad = || VcsError::Failed(format!("ls-tree record {:?}", String::from_utf8_lossy(bytes)));
+    let bad = || VcsError::Failed(format!("ls-tree record {:?}", String::from_utf8_lossy(bytes)).into());
     let tab = bytes.iter().position(|byte| *byte == b'\t').ok_or_else(bad)?;
     let header = std::str::from_utf8(&bytes[..tab]).map_err(|_| bad())?;
     let path = std::str::from_utf8(&bytes[tab + 1..]).map_err(|_| bad())?;

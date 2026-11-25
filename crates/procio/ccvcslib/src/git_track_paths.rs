@@ -17,7 +17,7 @@ pub(crate) fn git_track_paths(policy: GitEnvPolicy, dir: &Path, paths: &[String]
         return Ok(());
     }
     if let Some(path) = paths.iter().find(|path| path.contains('\0')) {
-        return Err(VcsError::Failed(format!("path contains NUL: {path:?}")));
+        return Err(VcsError::Failed(format!("path contains NUL: {path:?}").into()));
     }
     let args = [
         "-c",

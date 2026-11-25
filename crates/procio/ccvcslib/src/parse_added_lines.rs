@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 /// malformed (a bad hunk header, a bad quoted path, or a hunk body cut short) or a path is not one
 /// (`path_from_bytes`).
 pub(crate) fn parse_added_lines(diff: &[u8]) -> Result<Vec<AddedLines>, VcsError> {
-    let files = read_files(diff).ok_or_else(|| VcsError::Failed("diff output not readable".to_string()))?;
+    let files = read_files(diff).ok_or_else(|| VcsError::Failed("diff output not readable".into()))?;
     let mut listed = files
         .into_iter()
         .map(|(name, lines)| Ok(AddedLines { path: path_from_bytes(&name)?, lines }))

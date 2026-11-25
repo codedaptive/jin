@@ -9,7 +9,7 @@ fn pin(path: &str, object: &str) -> NestedPin {
 }
 
 fn failed(message: &str) -> Result<Vec<NestedPin>, VcsError> {
-    Err(VcsError::Failed(message.to_string()))
+    Err(VcsError::Failed(message.into()))
 }
 
 #[test]

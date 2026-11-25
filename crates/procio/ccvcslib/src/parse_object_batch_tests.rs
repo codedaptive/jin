@@ -34,6 +34,6 @@ fn parse_object_batch_fails_on_missing_short_or_miscounted_records() {
     ];
     for (out, count) in rows {
         let result = parse_object_batch(out.as_bytes(), count);
-        assert!(matches!(&result, Err(VcsError::Failed(why)) if why.starts_with("cat-file: ")), "{out:?} {count}: {result:?}");
+        assert!(matches!(&result, Err(VcsError::Failed(why)) if why.message.starts_with("cat-file: ")), "{out:?} {count}: {result:?}");
     }
 }

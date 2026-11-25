@@ -5,13 +5,13 @@ use super::git_env_sets::git_env_sets;
 use super::git_limit::GitLimit;
 use super::git_limit_bounds::git_limit_bounds;
 use super::git_reply::GitReply;
-use super::{git_env_removes, wait_bounded, GitEnvPolicy};
+use super::{git_env_removed, wait_bounded, GitEnvPolicy};
 use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{ChildStdin, Command, Stdio};
 use std::thread::JoinHandle;
 
-/// Runs `git <args>` in `cwd` with the variables `policy` names removed from the inherited environment and then
+/// Runs `git <args>` in `cwd` with the inherited variables `git_env_removed` picks under `policy` removed and then
 /// `git_env_sets`' pairs set. The pairs are set after the removal: a command keeps the last write per name, and
 /// under Hook the removal takes every inherited `GIT_*` name, so a pair set before it would be erased. Stdin is
 /// closed when `input` is None; otherwise `input` is written to it on a thread of its own and the pipe closed after
@@ -34,12 +34,8 @@ pub(crate) fn git_run_with_input(
         .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    for (name, _) in std::env::vars_os() {
-        if let Some(text) = name.to_str() {
-            if git_env_removes(policy, text) {
-                command.env_remove(&name);
-            }
-        }
+    for name in git_env_removed(policy, std::env::vars_os().map(|(name, _)| name)) {
+        command.env_remove(name);
     }
     command.envs(git_env_sets(policy));
     let Ok(mut child) = command.spawn() else {

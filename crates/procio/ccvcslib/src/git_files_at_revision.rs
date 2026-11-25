@@ -17,7 +17,7 @@ pub(crate) fn git_files_at_revision(
     revision: &Revision,
 ) -> Result<Vec<RevisionEntry>, VcsError> {
     if !is_revision_id(&revision.0) {
-        return Err(VcsError::Failed("not a revision id".to_string()));
+        return Err(VcsError::Failed("not a revision id".into()));
     }
     let args = ["ls-tree", "-r", "-z", "--full-tree", &revision.0];
     parse_tree_listing(&reply_bytes(git_run(dir, &args, policy))?)

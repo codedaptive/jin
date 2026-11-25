@@ -21,7 +21,7 @@ use std::path::Path;
 pub(crate) fn git_changes(policy: GitEnvPolicy, dir: &Path, since: &ChangesSince) -> Result<Option<Changes>, VcsError> {
     let range = match since {
         ChangesSince::Revision(id) if is_revision_id(&id.0) => id.0.as_str(),
-        ChangesSince::Revision(_) => return Err(VcsError::Failed("not a revision id".to_string())),
+        ChangesSince::Revision(_) => return Err(VcsError::Failed("not a revision id".into())),
         ChangesSince::LastRevision => match git_resolve_revision(policy, dir, "HEAD~1")? {
             Some(_) => "HEAD~1...HEAD",
             None => return Ok(None),

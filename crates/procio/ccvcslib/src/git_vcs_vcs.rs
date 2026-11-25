@@ -52,7 +52,7 @@ impl Vcs for GitVcs {
         git_revision(self.policy, dir)
     }
 
-    /// `git_tracked_entries`; replaces Tensile's procio `index_files`.
+    /// `git_tracked_entries`; call sites on `Vcs::tracked_entries`.
     fn tracked_entries(&self, dir: &Path) -> Result<Vec<TrackedEntry>, VcsError> {
         git_tracked_entries(self.policy, dir)
     }

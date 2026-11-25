@@ -23,18 +23,18 @@ pub(crate) fn git_make_working_copy_at(
     into: &Path,
 ) -> Result<(), VcsError> {
     if !is_revision_id(&revision.0) {
-        return Err(VcsError::Failed("not a revision id".to_string()));
+        return Err(VcsError::Failed("not a revision id".into()));
     }
-    let into = std::path::absolute(into).map_err(|err| VcsError::Failed(format!("{}: {err}", into.display())))?;
+    let into = std::path::absolute(into).map_err(|err| VcsError::Failed(format!("{}: {err}", into.display()).into()))?;
     if into.symlink_metadata().is_ok() {
-        return Err(VcsError::Failed(format!("{} already exists", into.display())));
+        return Err(VcsError::Failed(format!("{} already exists", into.display()).into()));
     }
     let Some(parent) = into.parent() else {
-        return Err(VcsError::Failed(format!("{} has no parent folder", into.display())));
+        return Err(VcsError::Failed(format!("{} has no parent folder", into.display()).into()));
     };
     // git takes its arguments as text here; a lossy `into` would make a different folder than the one asked for.
     let Some(target) = into.to_str() else {
-        return Err(VcsError::Failed(format!("{} is not valid UTF-8", into.display())));
+        return Err(VcsError::Failed(format!("{} is not valid UTF-8", into.display()).into()));
     };
     let top = git_top_level(policy, dir)?;
     let clone = ["clone", "--quiet", "--shared", "--no-checkout", "--", &top.to_string_lossy(), target];

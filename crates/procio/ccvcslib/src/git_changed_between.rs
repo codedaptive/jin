@@ -18,7 +18,7 @@ pub(crate) fn git_changed_between(
     to: &Revision,
 ) -> Result<Vec<ChangedPath>, VcsError> {
     if !is_revision_id(&from.0) || !is_revision_id(&to.0) {
-        return Err(VcsError::Failed("not a revision id".to_string()));
+        return Err(VcsError::Failed("not a revision id".into()));
     }
     let args = ["diff", "--name-status", "-z", "--no-renames", &from.0, &to.0, "--"];
     reply_text(git_run(dir, &args, policy)).map(|output| parse_name_status(&output))

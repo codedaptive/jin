@@ -19,7 +19,7 @@ pub(crate) fn git_revision_distance(
     b: &Revision,
 ) -> Result<u64, VcsError> {
     if !is_revision_id(&a.0) || !is_revision_id(&b.0) {
-        return Err(VcsError::Failed("not a revision id".to_string()));
+        return Err(VcsError::Failed("not a revision id".into()));
     }
     let range = format!("{}...{}", a.0, b.0);
     parse_revision_count(&reply_text(git_run(dir, &["rev-list", "--count", &range], policy))?)

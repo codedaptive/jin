@@ -1,6 +1,6 @@
 use crate::git_reply::GitReply;
 use crate::optional_revision_reply::optional_revision_reply;
-use crate::{Revision, VcsError};
+use crate::{Revision, VcsError, VcsFailure};
 
 #[test]
 fn unit_a_success_trims_revision() {
@@ -44,12 +44,13 @@ fn unit_a_other_exits_fail_with_trimmed_stderr() {
     for status in [Some(2), Some(128), None] {
         assert_eq!(
             optional_revision_reply(GitReply::Exit { status, stderr: "  bad revision\n".into() }),
-            Err(VcsError::Failed("bad revision".into()))
+            Err(VcsError::Failed(VcsFailure { message: "bad revision".into(), exit_status: status })),
+            "{status:?}"
         );
     }
     assert_eq!(
         optional_revision_reply(GitReply::Exit { status: Some(2), stderr: "not a git repository".into() }),
-        Err(VcsError::Failed("not a git repository".into()))
+        Err(VcsError::Failed(VcsFailure { message: "not a git repository".into(), exit_status: Some(2) }))
     );
 }
 

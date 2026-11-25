@@ -43,7 +43,7 @@ version = "0.2.0"
 dependencies = [
  "ccvcslib",
  "checks",
- "procio 0.2.0",
+ "procio",
  "receipts",
  "runners",
  "serde_json",
@@ -181,13 +181,7 @@ name = "procio"
 version = "0.2.0"
 dependencies = [
  "ccvcslib",
- "procio 0.3.0",
 ]
-
-[[package]]
-name = "procio"
-version = "0.3.0"
-source = "git+https://github.com/codedaptive/temperare?tag=v0.3.0#bae02aaebefddb6dafa78649cc6ee0a48ffccd94"
 
 [[package]]
 name = "quote"
@@ -211,7 +205,7 @@ dependencies = [
  "ccvcslib",
  "checks",
  "libc",
- "procio 0.2.0",
+ "procio",
  "serde",
  "serde_json",
  "sha2",
@@ -225,7 +219,7 @@ version = "0.2.0"
 dependencies = [
  "ccvcslib",
  "checks",
- "procio 0.2.0",
+ "procio",
  "receipts",
 ]
 

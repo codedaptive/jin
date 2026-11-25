@@ -1,6 +1,6 @@
 use crate::git_reply::GitReply;
 use crate::release_tags_reply::release_tags_reply;
-use crate::VcsError;
+use crate::{VcsError, VcsFailure};
 
 #[test]
 fn successful_output_is_trimmed_without_losing_inner_lines() {
@@ -32,11 +32,11 @@ fn exit_reports_status_and_only_first_stderr_line() {
             status: Some(128),
             stderr: "fatal: 'origin' does not appear to be a git repository\nfatal: Could not read\n".into(),
         }),
-        Err(VcsError::Failed("128: fatal: 'origin' does not appear to be a git repository".into()))
+        Err(VcsError::Failed(VcsFailure { message: "128: fatal: 'origin' does not appear to be a git repository".into(), exit_status: Some(128) }))
     );
     assert_eq!(
         release_tags_reply(GitReply::Exit { status: Some(2), stderr: "".into() }),
-        Err(VcsError::Failed("2: ".into()))
+        Err(VcsError::Failed(VcsFailure { message: "2: ".into(), exit_status: Some(2) }))
     );
 }
 
@@ -55,6 +55,6 @@ fn not_a_git_repository_is_still_a_failed_remote_query() {
             status: Some(128),
             stderr: "fatal: not a git repository (or any parent)\n".into(),
         }),
-        Err(VcsError::Failed("128: fatal: not a git repository (or any parent)".into()))
+        Err(VcsError::Failed(VcsFailure { message: "128: fatal: not a git repository (or any parent)".into(), exit_status: Some(128) }))
     );
 }

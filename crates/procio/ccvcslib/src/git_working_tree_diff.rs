@@ -19,7 +19,7 @@ use std::path::Path;
 /// under load would leave the build id that hashes it unknown.
 pub(crate) fn git_working_tree_diff(policy: GitEnvPolicy, dir: &Path, base: &Revision) -> Result<Vec<u8>, VcsError> {
     if !is_revision_id(&base.0) {
-        return Err(VcsError::Failed("not a revision id".to_string()));
+        return Err(VcsError::Failed("not a revision id".into()));
     }
     reply_bytes(git_run_unlimited(dir, &["diff", "--no-ext-diff", "--binary", &base.0, "--"], policy))
 }

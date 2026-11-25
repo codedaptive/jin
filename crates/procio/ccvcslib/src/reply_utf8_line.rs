@@ -13,7 +13,7 @@ pub(crate) fn reply_utf8_line(reply: GitReply) -> Result<String, VcsError> {
     let GitReply::Ok(bytes) = reply else {
         return Err(reply_error(reply));
     };
-    let mut line = String::from_utf8(bytes).map_err(|_| VcsError::Failed("answer is not UTF-8".to_string()))?;
+    let mut line = String::from_utf8(bytes).map_err(|_| VcsError::Failed("answer is not UTF-8".into()))?;
     if line.ends_with('\n') {
         line.pop();
     }
