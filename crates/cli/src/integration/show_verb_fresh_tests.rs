@@ -3,13 +3,17 @@ use std::fs;
 use super::publish_receipt::publish_receipt;
 use super::run_verb_support_tests::invoke;
 use super::scratch_repo::{Scratch, CHECK};
+use super::shell_words::shell_words;
 use crate::build_id::this_build;
 use receipts::{RunScope, Verdict};
 
 fn fixture(measure: bool, shared: bool, newest: bool, declared: bool) -> (Scratch, String) {
     let repo = Scratch::repo();
     let check = if measure {
-        "[[check]]\nid = \"demo\"\nkind = \"measure\"\nnumbers = { speed = {} }\nrun = [\"sh\", \"-c\", \"echo 'speed=100 ops'\"]\n".to_string()
+        format!(
+            "[[check]]\nid = \"demo\"\nkind = \"measure\"\nnumbers = {{ speed = {{}} }}\nrun = {:?}\n",
+            shell_words("echo 'speed=100 ops'", "echo speed=100 ops")
+        )
     } else if declared {
         CHECK.to_string()
     } else {

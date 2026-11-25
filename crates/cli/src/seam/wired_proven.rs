@@ -5,6 +5,7 @@ use super::proof_by_narrowing::proof_by_narrowing;
 use super::seam_error_from_git::seam_error_from_git;
 use super::SeamError;
 use crate::args::ProvenArgs;
+use crate::check_folder;
 use crate::proof::{pinning_for, problem_from_refused, proof_report};
 use crate::report::{CheckReport, Problem};
 use ccvcslib::{GitVcs, Revision, Vcs};
@@ -84,23 +85,35 @@ fn narrowed_proof(top: &Path, args: &ProvenArgs) -> Result<(NarrowedProof, Vec<N
 }
 
 /// The tests `dispute` is about (`receipts::disputed_tests`), read from `commit` alone: each receipt's list of names
-/// at validation/tensile/<check>/tests-<list>.txt there, and its skipped names from its own `<id>.json` there. That
+/// in `tests-<list>.txt` there, and its skipped names from its own `<id>.json` there, each from the check's folder
+/// (`check_folder`) or else from the folder named by the raw check id beside it (`check_at_commit`). That
 /// file is read only for its skipped names; its id is not checked again here, since the proof already read and
 /// checked that receipt. A git error, a missing file or one that does not read gives that receipt nothing.
 fn disputed_at_commit(top: &Path, commit: &str, dispute: &Dispute) -> Vec<String> {
     let revision = Revision(commit.to_string());
-    let blob = |path: String| GitVcs::default().file_bytes_at_revision(top, &revision, &path).ok().flatten();
     receipts::disputed_tests(
         dispute,
         |r| {
-            let list = blob(format!("validation/tensile/{}/tests-{}.txt", r.check.id, r.tests.list))?;
+            let list = check_at_commit(top, &revision, &r.check.id, &format!("tests-{}.txt", r.tests.list))?;
             Some(String::from_utf8(list).ok()?.lines().map(str::to_owned).collect())
         },
         |r| {
-            let bytes = blob(format!("validation/tensile/{}/{}.json", r.check.id, r.id))?;
+            let bytes = check_at_commit(top, &revision, &r.check.id, &format!("{}.json", r.id))?;
             serde_json::from_slice::<FullReceipt>(&bytes).ok().map(|full| full.skipped_tests)
         },
     )
+}
+
+/// The file `name` of check `check_id` at `revision`: from the check's folder (`check_folder`), else from the
+/// folder named by the raw id beside it, which receipts still reads; that second folder is not asked when it is the
+/// same folder. The first found wins; a git error counts as not found.
+fn check_at_commit(top: &Path, revision: &Revision, check_id: &str, name: &str) -> Option<Vec<u8>> {
+    let mapped = check_folder(check_id);
+    let legacy = format!("{}/{check_id}", mapped.rsplit_once('/').map_or("", |(root, _)| root));
+    let read = |folder: &str| {
+        GitVcs::default().file_bytes_at_revision(top, revision, &format!("{folder}/{name}")).ok().flatten()
+    };
+    read(&mapped).or_else(|| (legacy != mapped).then(|| read(&legacy)).flatten())
 }
 
 /// A package cover that cannot be resolved, as a problem where the check that names the package is declared: its

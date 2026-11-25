@@ -5,23 +5,21 @@ use serde_json::json;
 use super::publish_receipt::publish_receipt;
 use super::reproduce_verb_support_tests::{invoke, receipt_paths};
 use super::scratch_repo::Scratch;
-
-const CHECK: &str = r#"[[check]]
-id = "speed"
-kind = "measure"
-numbers = { speed = {} }
-run = ["sh", "-c", "cat src/speed.txt"]
-"#;
+use super::shell_words::shell_words;
 
 #[test]
 fn reproduce_verb_at_reproduces_where_the_commit_holds_the_receipts_code() {
+    let check = format!(
+        "[[check]]\nid = \"speed\"\nkind = \"measure\"\nnumbers = {{ speed = {{}} }}\nrun = {:?}\n",
+        shell_words("cat src/speed.txt", "type src\\speed.txt")
+    );
     let cases = ["match", "mismatch", "clean receipt elsewhere", "absent", "no commit + --at"];
     let mut failures = Vec::new();
     for label in cases {
         let result = std::panic::catch_unwind(|| {
             let repo = Scratch::repo();
             let home = Scratch::new();
-            repo.write("tensile.toml", CHECK);
+            repo.write("tensile.toml", &check);
             repo.write("src/speed.txt", "speed=40 ops\n");
             if label != "no commit + --at" {
                 repo.write(".gitignore", ".tensile/\nvalidation/tensile/\n");
@@ -32,7 +30,7 @@ fn reproduce_verb_at_reproduces_where_the_commit_holds_the_receipts_code() {
                 repo.write("src/speed.txt", "speed=50 ops\n");
             }
             let id = if label == "no commit + --at" {
-                publish_receipt(&repo.0, CHECK, receipts::Verdict::Proven, &[])
+                publish_receipt(&repo.0, &check, receipts::Verdict::Proven, &[])
             } else {
                 let (code, out, err) = invoke(&repo, &home, &["run"]);
                 assert_eq!(code, 0, "{label}: {out} {err}");

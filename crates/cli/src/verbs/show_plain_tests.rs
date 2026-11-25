@@ -9,6 +9,8 @@ fn show_plain_writes_each_fact_on_its_labelled_line() {
     not_clean.code.clean = Some(false);
     not_clean.code.after = "c0de".into();
     not_clean.code.sealed = false;
+    let mut mapped = show_fixture(true);
+    mapped.check.id = "Unit".into();
     let rows: Vec<(&str, Receipt, bool, &str)> = vec![
         (
             "shared failed receipt",
@@ -29,6 +31,22 @@ fn show_plain_writes_each_fact_on_its_labelled_line() {
                 "  search/lib.rs:9  t_quiet\n",
                 "gone     t_old, t_older\n",
                 "log      5120 characters\n",
+            ),
+        ),
+        (
+            "shared mapped check folder",
+            mapped,
+            true,
+            concat!(
+                "receipt  0123456789abcdef  in validation/tensile/unit-4e545960f1bffc13/\n",
+                "check    Unit  test\n",
+                "verdict  proven\n",
+                "code     c0de  commit none  clean unknown  sealed  changed during the run\n",
+                "covers   whole\n",
+                "platform macos-arm64  machine m-1a2b\n",
+                "tools    none\n",
+                "tests    3 passed, 0 failed, 1 skipped\n",
+                "log      0 characters\n",
             ),
         ),
         (

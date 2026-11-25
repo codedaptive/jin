@@ -1,8 +1,11 @@
 use super::wired_proven::wired_proven;
 use super::SeamError;
 use crate::args::ProvenArgs;
+use crate::integration::publish_receipt::publish_receipt;
 use crate::integration::scratch_repo::Scratch;
 use crate::report::Problem;
+use receipts::{FailingTest, Verdict};
+use std::fs;
 
 fn proven_at(repo: &Scratch, commit: &str) -> Result<Vec<crate::report::CheckReport>, SeamError> {
     wired_proven(&repo.0, &ProvenArgs { commit: commit.to_string(), ..Default::default() })
@@ -67,6 +70,44 @@ macro_rules! package_problem_case {
             assert_eq!(proven_at(&repo, "HEAD"), Err(SeamError::Problems(vec![problem])));
         }
     };
+}
+
+macro_rules! disputed_folder_cases {
+    ($( $name:ident: $legacy:expr; )*) => {$(
+        #[test]
+        fn $name() {
+            let repo = Scratch::repo();
+            let check = "[[check]]\nid = \"Unit\"\nkind = \"command\"\nrun = \"git status\"\n";
+            repo.write(".gitignore", "/.tensile/\n");
+            repo.write("tensile.toml", check);
+            repo.write("src/a.txt", "one\n");
+            let older = publish_receipt(&repo.0, check, Verdict::Proven, &[]);
+            let dir = repo.0.join("validation/tensile/unit-4e545960f1bffc13");
+            assert!(dir.is_dir());
+            let mut receipt = receipts::read_receipt_file(&dir.join(format!("{older}.json"))).unwrap();
+            assert!(dir.join(format!("tests-{}.txt", receipt.tests.list)).is_file());
+            receipt.time.started_ms += 1;
+            receipt.outcome.verdict = Verdict::Failed;
+            receipt.outcome.exit_code = Some(1);
+            receipt.tests.passed = 0;
+            receipt.tests.failed = 1;
+            receipt.tests.failures.push(FailingTest { name: "t_alpha".into(), place: String::new(), message: String::new() });
+            let sealed = receipts::seal_receipt_built(receipt, crate::build_id::this_build());
+            fs::write(dir.join(format!("{}.json", sealed.receipt.id)), sealed.text).unwrap();
+            if $legacy {
+                fs::rename(&dir, repo.0.join("validation/tensile/Unit")).unwrap();
+            }
+            commit_all(&repo);
+            let reports = proven_at(&repo, "HEAD").unwrap();
+            let report = reports.iter().find(|report| report.id == "Unit").unwrap();
+            assert_eq!(report.disputed, vec!["t_alpha"]);
+        }
+    )*};
+}
+
+disputed_folder_cases! {
+    wired_proven_disputed_tests_mapped: false;
+    wired_proven_disputed_tests_legacy: true;
 }
 
 package_problem_case!(wired_proven_an_unresolvable_package_cover_is_a_check_file_problem, "tensile.toml");

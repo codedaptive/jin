@@ -2,6 +2,7 @@ use std::fs;
 
 use super::run_verb_support_tests::{invoke, word};
 use super::scratch_repo::Scratch;
+use super::shell_words::shell_words;
 
 #[test]
 fn run_verb_measure_records_and_reports_numbers() {
@@ -16,8 +17,8 @@ fn run_verb_measure_records_and_reports_numbers() {
             let repo = Scratch::repo();
             let home = Scratch::new();
             repo.write("tensile.toml", &format!(
-                "[[check]]\nid = \"demo\"\nkind = \"measure\"\nnumbers = {{ speed = {limit} }}\n\
-                 run = [\"sh\", \"-c\", \"echo '{printed}'\"]\n"
+                "[[check]]\nid = \"demo\"\nkind = \"measure\"\nnumbers = {{ speed = {limit} }}\nrun = {:?}\n",
+                shell_words(&format!("echo '{printed}'"), &format!("echo {printed}"))
             ));
             repo.commit("measure fixture");
             let (code, out, err) = invoke(&repo, &home, &["run"]);

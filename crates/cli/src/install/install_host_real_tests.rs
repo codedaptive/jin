@@ -14,17 +14,23 @@ fn gone() -> io::Result<PathBuf> {
     Err(io::Error::new(io::ErrorKind::NotFound, "gone"))
 }
 
+// An absolute HOME in the platform's form: on Windows a path needs a drive to be absolute.
+#[cfg(windows)]
+const HOME: &str = "C:/home/ann";
+#[cfg(not(windows))]
+const HOME: &str = "/home/ann";
+
 fn os(text: &str) -> Option<OsString> {
     Some(OsString::from(text))
 }
 
 #[test]
 fn every_value_lands_in_its_field() {
-    let host = host_from(os("/home/ann"), os("/usr/bin:/bin"), exe(), Path::new("/work/project"), true);
+    let host = host_from(os(HOME), os("/usr/bin:/bin"), exe(), Path::new("/work/project"), true);
     assert_eq!(
         host,
         Ok(InstallHost {
-            home: PathBuf::from("/home/ann"),
+            home: PathBuf::from(HOME),
             path_var: os("/usr/bin:/bin"),
             exe: PathBuf::from("/opt/tools/tensile"),
             cwd: PathBuf::from("/work/project"),
@@ -32,9 +38,9 @@ fn every_value_lands_in_its_field() {
             interactive: true,
         })
     );
-    let unset = host_from(os("/home/ann"), None, exe(), Path::new("/w"), false).map(|h| h.path_var);
+    let unset = host_from(os(HOME), None, exe(), Path::new("/w"), false).map(|h| h.path_var);
     assert_eq!(unset, Ok(None));
-    let empty = host_from(os("/home/ann"), os(""), exe(), Path::new("/w"), false).map(|h| h.path_var);
+    let empty = host_from(os(HOME), os(""), exe(), Path::new("/w"), false).map(|h| h.path_var);
     assert_eq!(empty, Ok(os("")));
 }
 
@@ -58,7 +64,7 @@ fn each_cause_has_its_what_and_fix_home_first() {
         (None, gone(), &unset),
         (os("home/ann"), exe(), &relative),
         (os("home/ann"), gone(), &relative),
-        (os("/home/ann"), gone(), &missing),
+        (os(HOME), gone(), &missing),
     ];
     for (home, exe, want) in rows {
         let label = format!("{home:?} {exe:?}");

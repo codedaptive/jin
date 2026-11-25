@@ -2,12 +2,16 @@ use std::fs;
 
 use super::publish_receipt::publish_receipt;
 use super::scratch_repo::{Scratch, CHECK};
+use super::shell_words::shell_words;
 use receipts::Verdict;
 
 #[test]
 fn proven_finds_pytest_receipt_at_head_with_python_pin() {
     let repo = Scratch::repo();
-    repo.write("tensile.toml", "[[check]]\nid = \"demo\"\nkind = \"test\"\nrunner = \"pytest\"\ncovers = [\"tests\"]\nrun = \"sh -c 'printf \\\"1 passed in 0.03s\\\\n\\\"'\"\ntools = []\n");
+    repo.write("tensile.toml", &format!(
+        "[[check]]\nid = \"demo\"\nkind = \"test\"\nrunner = \"pytest\"\ncovers = [\"tests\"]\nrun = {:?}\ntools = []\n",
+        shell_words("printf \"1 passed in 0.03s\\n\"", "echo 1 passed in 0.03s")
+    ));
     repo.write(".gitignore", "/.tensile/\n");
     repo.write("tests/test_a.py", "def test_a(): pass\n");
     repo.write(".python-version", "3.12\n");

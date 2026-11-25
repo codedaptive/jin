@@ -1,6 +1,7 @@
 use super::run_locked::run_locked;
 use super::run_plan::RunPlan;
 use crate::integration::scratch_repo::Scratch;
+use crate::integration::shell_words::shell_words;
 use crate::record::adhoc_check;
 use checks::Check;
 use receipts::{check_definition_hash_with, make_key, DefinitionHash, RunAnswer, RunScope};
@@ -13,7 +14,7 @@ fn run_locked_names_the_tests_asked_for_that_did_not_run() {
     let repo = Scratch::repo();
     repo.write("a.txt", "one\n");
     // A command check runs whole and reads no tests, so no name asked for runs.
-    let check = Check { id: "demo".into(), ..adhoc_check(&["sh".to_string(), "-c".to_string(), "exit 0".to_string()]) };
+    let check = Check { id: "demo".into(), ..adhoc_check(&shell_words("exit 0", "exit 0")) };
     let covered = runners::cover::read_covered_code(&check, &repo.0).unwrap();
     let key = make_key(&covered.hash, DefinitionHash::Hex(&check_definition_hash_with(&check, &[]))).unwrap();
     let mut store = receipts::open_store(&repo.0).unwrap();

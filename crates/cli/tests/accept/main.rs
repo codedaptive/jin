@@ -5,8 +5,8 @@
 //! `cargo test -p cli --test accept -- --ignored --test-threads=1` and prints the report, and the check file's accept
 //! check runs them with `cargo test --manifest-path Cargo.toml --test accept -- --ignored --test-threads=1`. The pure
 //! helpers' own tests are not ignored; the helper tests that start a program are.
-//! The drive builds on every platform. Unix alone, each gated where it is: the world's cargo shim (a sh script with an
-//! exec bit), item 17 (it links the runners' tools into the world with symlinks and finds them by their exec bit),
-//! item 15's exec-bit check in `version_runs` and item 18's exec-bit step.
+//! The drive builds on every platform. Unix alone, each gated where it is: the cargo shim's mode 0755, item
+//! 15's exec-bit check in `version_runs`, item 18's exec-bit step, item 17's symlinks of the runners' tools into the
+//! world, and item 10's wait for the check tn's kill left behind (on Windows the job object ends it with tn).
 mod cases;
 mod support;

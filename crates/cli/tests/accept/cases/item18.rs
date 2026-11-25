@@ -12,9 +12,18 @@ use crate::support::{
 };
 
 /// Marks `started`, then sleeps, so the case can edit the folder while the run goes on.
+#[cfg(not(windows))]
 const CHECK_FILE: &str = r#"[[check]]
 id = "slow"
 run = ["sh", "-c", "echo started >> \"$TN_ACCEPT_MARK\"; sleep 3; exec cargo test"]
+runner = "cargo"
+"#;
+
+/// Windows' form, with PowerShell for sh: it exits with cargo's code, as sh's exec does.
+#[cfg(windows)]
+const CHECK_FILE: &str = r#"[[check]]
+id = "slow"
+run = ["powershell", "-NoProfile", "-Command", "'started' | Out-File -Append -Encoding ascii $env:TN_ACCEPT_MARK; Start-Sleep -Seconds 3; cargo test; exit $LASTEXITCODE"]
 runner = "cargo"
 "#;
 

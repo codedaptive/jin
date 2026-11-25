@@ -4,14 +4,14 @@
 //! machine is a failed check "not run", never a pass.
 use std::env;
 use std::fs;
-use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
 use crate::support::{new_repo, real_tool, receipt_files, run_case, tn, Json, Ran, World};
 
 struct Runner {
     name: &'static str,
-    /// The programs linked from the test process's PATH into the world's bin; cargo is the world's shim already.
+    /// The programs the check needs from the test process's PATH (see `link_tools`); cargo is the world's shim
+    /// already.
     tools: &'static [&'static str],
     /// The repository's files; WANT is the answer the test expects, WORLD_HOME the world's home folder.
     files: &'static [(&'static str, &'static str)],
@@ -35,6 +35,13 @@ const SWIFT_DIRS: &[&str] = &[
     "swift/home/.local/state",
     "swift/clang-module-cache",
 ];
+
+/// The command check: it passes when answer.txt's one line is 4.
+#[cfg(not(windows))]
+const COMMAND_CHECK: &str = "[[check]]\nid = \"unit\"\nkind = \"command\"\nrun = \"grep -qx 4 answer.txt\"\n";
+/// Windows' form, with PowerShell for grep, which Windows does not have.
+#[cfg(windows)]
+const COMMAND_CHECK: &str = "[[check]]\nid = \"unit\"\nkind = \"command\"\nrun = [\"powershell\", \"-NoProfile\", \"-Command\", \"if ((Get-Content answer.txt) -ne '4') { exit 1 }\"]\n";
 
 const RUNNERS: &[Runner] = &[
     Runner { name: "cargo", tools: &[], test: "t_sum", files: &[
@@ -85,7 +92,7 @@ const RUNNERS: &[Runner] = &[
     Runner { name: "command", tools: &[], test: "", files: &[
         LIB,
         ("answer.txt", "WANT\n"),
-        ("tensile.toml", "[[check]]\nid = \"unit\"\nkind = \"command\"\nrun = \"grep -qx 4 answer.txt\"\n"),
+        ("tensile.toml", COMMAND_CHECK),
     ] },
 ];
 
@@ -117,22 +124,38 @@ fn item_17_each_runner_passes_and_fails() {
     });
 }
 
-/// Links each tool's real program into the world's bin; the first tool not on this machine, if any.
+/// Finds each tool's real program on the test process's PATH and links it into the world's bin; the first tool not on
+/// this machine, if any.
 fn link_tools(w: &World, tools: &[&str]) -> Option<String> {
     let path = env::var_os("PATH").unwrap_or_default();
     for tool in tools {
         let Some(found) = real_tool(tool, &path) else { return Some(tool.to_string()) };
-        let link: PathBuf = w.bin.join(tool);
-        if !link.exists() {
-            symlink(&found, &link).unwrap_or_else(|e| panic!("link {}: {e}", link.display()));
-        }
+        link(w, tool, &found);
     }
     None
 }
 
+/// A symlink `bin/<tool>` to the real program, so the check runs it and not a codeteam slot shim earlier on PATH.
+#[cfg(not(windows))]
+fn link(w: &World, tool: &str, found: &Path) {
+    let link: PathBuf = w.bin.join(tool);
+    if !link.exists() {
+        std::os::unix::fs::symlink(found, &link).unwrap_or_else(|e| panic!("link {}: {e}", link.display()));
+    }
+}
+
+/// Nothing on Windows: a symlink there needs a privilege the test may not have, and a copy of a program can lose the
+/// files beside it that it loads. The check's PATH ends with the test process's PATH, where `found` is, and a slot
+/// shim, a sh script with no PATHEXT extension, is never a program there.
+#[cfg(windows)]
+fn link(_: &World, _: &str, _: &Path) {}
+
 /// The repository `<runner>-<label>`, its files with WANT and WORLD_HOME filled in.
 fn repo(w: &World, r: &Runner, label: &str, want: &str) -> PathBuf {
     let home = w.home.display().to_string();
+    // A backslash in a TOML string starts an escape: Windows' paths go in with forward slashes, which it reads too.
+    #[cfg(windows)]
+    let home = home.replace('\\', "/");
     let files: Vec<(&str, String)> =
         r.files.iter().map(|(rel, text)| (*rel, text.replace("WANT", want).replace("WORLD_HOME", &home))).collect();
     let files: Vec<(&str, &str)> = files.iter().map(|(rel, text)| (*rel, text.as_str())).collect();

@@ -5,12 +5,16 @@ use super::plan_install;
 use crate::args::InstallArgs;
 use crate::install::{Harness, InstallHost, InstallPlan};
 
+// The bin folder as plan_install names it: HOME joined with `.local` and `bin` by the platform's separator.
+#[cfg(windows)]
+const OFF_PATH: &str = "/home/ann\\.local\\bin is not on PATH; add it to run tensile and tn by name";
+#[cfg(not(windows))]
 const OFF_PATH: &str = "/home/ann/.local/bin is not on PATH; add it to run tensile and tn by name";
 
 fn host() -> InstallHost {
     InstallHost {
         home: PathBuf::from("/home/ann"),
-        path_var: Some(OsString::from("/usr/bin:/home/ann/.local/bin")),
+        path_var: Some(std::env::join_paths(["/usr/bin", "/home/ann/.local/bin"]).unwrap()),
         exe: PathBuf::from("/tmp/dl/tensile"),
         cwd: PathBuf::from("/work/project"),
         prefixes: vec![PathBuf::from("/opt/homebrew"), PathBuf::from("/usr/local")],

@@ -3,17 +3,19 @@
 //! seam::answer_written_back_integration (answer_written_back_tests.rs).
 use super::run_locked::WAIT_LINE_EVERY;
 use super::say_waiting::say_waiting;
+use crate::check_folder;
 use receipts::{answer_on_platform, current_platform, narrowed_candidates, Answer, CheckRules, Narrowing, ReceiptKey, Store};
 use std::io::Write;
 
 /// `answer`, a receipt in the store that is not in validation/tensile/, once `write_back_narrowed_locked` finds it
 /// there under `narrowing` (written by it, or by another run first), with its file
-/// (`validation/tensile/<check>/<id>.json`). When nothing is written (a receipt `narrowing` refuses, a store-only
-/// kind, test names that cannot be read, or a later receipt of the same key and platform, of any build, already in
-/// the directory), the index is read again and what answers now answers, with no file: among the receipts `narrowing`
-/// admits, the receipt `answer_on_platform` gives on `key` under `rules` on this platform, a sealed run's only when
-/// `sealed` (`--sealed`), when it is in the directory and is not the refused receipt. Otherwise `None`, and the caller runs
-/// the check; a write or read that fails says so on stderr first. The refused receipt never answers.
+/// (`<check folder>/<id>.json`, the check's folder from `check_folder`). When nothing is written (a receipt
+/// `narrowing` refuses, a store-only kind, test names that cannot be read, or a later receipt of the same key and
+/// platform, of any build, already in the directory), the index is read again and what answers now answers, with no
+/// file: among the receipts `narrowing` admits, the receipt `answer_on_platform` gives on `key` under `rules` on this
+/// platform, a sealed run's only when `sealed` (`--sealed`), when it is in the directory and is not the refused
+/// receipt. Otherwise `None`, and the caller runs the check; a write or read that fails says so on stderr first. The
+/// refused receipt never answers.
 pub(super) fn answer_written_back(
     store: &mut Store,
     answer: Answer,
@@ -25,7 +27,7 @@ pub(super) fn answer_written_back(
     let id = &answer.receipt.id;
     match store.write_back_narrowed_locked(id, narrowing, WAIT_LINE_EVERY, &mut say_waiting) {
         Ok(true) => {
-            let file = format!("validation/tensile/{}/{id}.json", answer.receipt.check.id);
+            let file = format!("{}/{id}.json", check_folder(&answer.receipt.check.id));
             Some((Answer { in_directory: true, ..answer }, Some(file)))
         }
         Ok(false) => later_answer(store, &answer, key, rules, narrowing, sealed),

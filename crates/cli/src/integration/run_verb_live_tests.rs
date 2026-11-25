@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use super::scratch_repo::Scratch;
+use super::shell_words::shell_words;
 
 const MARKER: &str = "tn-live-marker-7f3a";
 
@@ -25,7 +26,10 @@ macro_rules! live_case {
 
             let repo = Scratch::repo();
             let home = Scratch::new();
-            repo.write("tensile.toml", "[[check]]\nid = \"demo\"\nkind = \"command\"\nrun = \"sh -c 'echo tn-live-marker-7f3a'\"\n");
+            repo.write("tensile.toml", &format!(
+                "[[check]]\nid = \"demo\"\nkind = \"command\"\nrun = {:?}\n",
+                shell_words("echo tn-live-marker-7f3a", "echo tn-live-marker-7f3a")
+            ));
             repo.commit("live fixture");
             // libtest names a test by its path inside the crate, without the crate's own name.
             let (_, inside) = module_path!().split_once("::").unwrap();
