@@ -111,12 +111,53 @@ fn timeout_kills_and_reaps_the_child() {
     assert!(!alive.success(), "child {pid} still exists after TimedOut");
 }
 
-/// True when `pid` no longer runs: `ps` finds no such process, or finds a zombie. A grandchild killed with the
-/// child's group is reparented to init and stays a zombie until init reaps it, so a zombie counts as gone.
-fn is_gone(pid: &str) -> bool {
+/// `pid`'s state from `ps`: `Some(true)` for a zombie, `Some(false)` once no such process is listed, `None` while
+/// it still runs.
+fn exit_state(pid: &str) -> Option<bool> {
     let out = Command::new("ps").args(["-o", "stat=", "-p", pid]).output().unwrap();
     let stat = String::from_utf8_lossy(&out.stdout);
-    !out.status.success() || stat.trim().is_empty() || stat.trim_start().starts_with('Z')
+    if !out.status.success() || stat.trim().is_empty() {
+        Some(false)
+    } else if stat.trim_start().starts_with('Z') {
+        Some(true)
+    } else {
+        None
+    }
+}
+
+/// An exited child stays unreaped while a grandchild holds its stdout open.
+#[test]
+fn an_exited_child_stays_unreaped_while_a_grandchild_holds_stdout() {
+    let dir = scratch("exited_child_unreaped");
+    let cmd = Cmd {
+        cwd: Some(dir.clone()),
+        timeout: Some(Duration::from_secs(60)),
+        ..sh("sleep 60 & echo \"$$ $!\" > tmp; mv tmp pids; exit 0")
+    };
+    let runner = std::thread::spawn(move || run(&cmd));
+    let pids = (0..600).find_map(|_| {
+        std::thread::sleep(Duration::from_millis(100));
+        fs::read_to_string(dir.join("pids")).ok()
+    }).unwrap_or_default();
+    let mut pids = pids.split_whitespace();
+    let child = pids.next();
+    let grandchild = pids.next();
+    let zombie = child.is_some_and(|pid| {
+        (0..600).find_map(|_| {
+            let state = exit_state(pid);
+            if state.is_none() {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            state
+        }).unwrap_or(false)
+    });
+    if let Some(pid) = grandchild {
+        Command::new("kill").args(["-KILL", pid]).status().unwrap();
+    }
+    let result = runner.join();
+    fs::remove_dir_all(&dir).unwrap();
+    assert!(zombie, "the child was reaped while a grandchild held its stdout");
+    assert_eq!(result.unwrap().unwrap().code, Some(0));
 }
 
 #[test]
@@ -128,9 +169,10 @@ fn timeout_kills_a_grandchild_holding_stdout() {
     let cmd = Cmd { timeout: Some(Duration::from_secs(3)), ..sh(&script) };
     let result = run(&cmd);
     let pid = fs::read_to_string(&pid_file).unwrap().trim().to_string();
-    // Waits for an event, not a duration: up to 600 polls of 100 ms for the grandchild to go.
+    // Waits for an event, not a duration: up to 600 polls of 100 ms for the grandchild to go. A grandchild killed
+    // with the child's group is reparented to init and stays a zombie until init reaps it, so a zombie counts as gone.
     let gone = (0..600).any(|_| {
-        if is_gone(&pid) {
+        if exit_state(&pid).is_some() {
             return true;
         }
         std::thread::sleep(Duration::from_millis(100));

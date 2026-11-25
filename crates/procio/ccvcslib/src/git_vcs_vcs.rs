@@ -35,7 +35,6 @@ use super::git_nested_repository_pins::git_nested_repository_pins;
 use super::git_record_nested_repository::git_record_nested_repository;
 use super::git_track_paths::git_track_paths;
 use super::git_uncommitted_diff::git_uncommitted_diff;
-use super::git_untracked_paths::git_untracked_paths;
 use super::git_untracked_entries::git_untracked_entries;
 use super::git_working_tree_diff::git_working_tree_diff;
 use super::NestedPin;
@@ -216,17 +215,12 @@ impl Vcs for GitVcs {
         git_copy_repository_at(self.policy, dir, revision, into)
     }
 
-    /// `git_untracked_paths`; answers what Tensile's runners ask git for untracked paths and a folder's listing.
-    fn untracked_paths(&self, dir: &Path) -> Result<Vec<String>, VcsError> {
-        git_untracked_paths(self.policy, dir)
-    }
-
-    /// `git_untracked_entries`; answers Tensile's build id's untracked files.
+    /// `git_untracked_entries`; no time limit; answers Tensile's runners' listings and its build id's untracked files.
     fn untracked_entries(&self, dir: &Path) -> Result<Vec<PathBuf>, VcsError> {
         git_untracked_entries(self.policy, dir)
     }
 
-    /// `git_working_tree_diff`; answers what Tensile's build id asks git for the working tree's changes.
+    /// `git_working_tree_diff`; no time limit; answers what Tensile's build id asks git for the working tree's changes.
     fn working_tree_diff(&self, dir: &Path, base: &Revision) -> Result<Vec<u8>, VcsError> {
         git_working_tree_diff(self.policy, dir, base)
     }

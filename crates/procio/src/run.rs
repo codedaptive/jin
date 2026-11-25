@@ -2,7 +2,8 @@
 //!
 //! No sibling unit tests: any test of `run` starts a process, which a unit test may not, so the runner is
 //! proved by the integration tests in `tests/run.rs`. Its parts (`command_for`,
-//! `kill_group_cmd`, `spawn_error`, `spawn_reader`, `spawn_writer`, `wait_deadline`) each have their own unit tests.
+//! `kill_group_cmd`, `poll_exit_after_pipes`, `spawn_error`, `spawn_reader`, `spawn_writer`, `wait_deadline`) each
+//! have their own unit tests.
 
 use std::io;
 #[cfg(unix)]
@@ -16,6 +17,7 @@ use crate::command_for::command_for;
 use crate::kill_group_cmd::kill_group_cmd;
 #[cfg(unix)]
 use crate::kill_timeout::KILL_TIMEOUT;
+use crate::poll_exit_after_pipes::poll_exit_after_pipes;
 use crate::spawn_error::spawn_error;
 use crate::spawn_reader::spawn_reader;
 use crate::spawn_writer::spawn_writer;
@@ -69,10 +71,10 @@ fn wait(child: &mut Child, cmd: &Cmd) -> Result<ExitStatus, ProcError> {
     })
 }
 
-/// The child's exit status once it has exited and `pipes_done` says the pipe threads have ended, waiting at most
-/// `left` for both. The status is kept from the first poll that gives it, so later polls only wait on the pipes.
-/// On a timeout (reported with the caller's `after`) or a poll error the child is stopped before the error is
-/// returned.
+/// The child's exit status once `pipes_done` says the pipe threads have ended and the child has exited, waiting at
+/// most `left` for both. procio reaps the child only once the pipes are done, so on a timeout procio has not reaped
+/// it before `stop`'s group kill (a reaper outside procio can; see `stop`). On a timeout (reported with the caller's
+/// `after`) or a poll error the child is stopped before the error is returned.
 fn wait_bounded(
     child: &mut Child,
     cmd: &Cmd,
@@ -80,14 +82,7 @@ fn wait_bounded(
     left: Duration,
     pipes_done: impl Fn() -> bool,
 ) -> Result<ExitStatus, ProcError> {
-    let mut status = None;
-    let poll = || -> io::Result<Option<ExitStatus>> {
-        if status.is_none() {
-            status = child.try_wait()?;
-        }
-        Ok(status.filter(|_| pipes_done()))
-    };
-    let error = match wait_deadline(poll, left) {
+    let error = match wait_deadline(|| poll_exit_after_pipes(&pipes_done, || child.try_wait()), left) {
         Ok(Some(status)) => return Ok(status),
         Ok(None) => ProcError::TimedOut { program: cmd.program.clone(), after },
         Err(io) => spawn_failed(cmd, io),
@@ -96,8 +91,10 @@ fn wait_bounded(
     Err(error)
 }
 
-/// Kills and reaps the child; with a timeout set, its process group first (the group id is the child's pid, and
-/// stays valid while any member of the group lives). Every result is dropped: this runs only on a path that is
+/// Kills and reaps the child; with a timeout set, its process group first. The group id is the child's pid, and
+/// procio does not reap the child before the group kill, so procio itself never frees that pid for reuse first. A
+/// reaper outside procio (a host process that ignores SIGCHLD, or calls `waitpid(-1)`) can reap the child earlier
+/// and free the pid; procio cannot guard against that. Every result is dropped: this runs only on a path that is
 /// returning an error of its own, and the child may have exited already.
 fn stop(child: &mut Child, cmd: &Cmd) {
     if cmd.timeout.is_some() {

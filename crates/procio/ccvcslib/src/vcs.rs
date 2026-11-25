@@ -5,9 +5,9 @@ use super::{AddedLines, ChangedPath, Changes, ChangesSince, NestedPin, OwnReposi
 use super::{SiblingWorkingCopy, TrackedEntry, UncommittedPath, VcsError, WorkingCopyFiles};
 use std::path::{Path, PathBuf};
 
-/// The questions of R-24.5 / S-98: eight questions plus questions 9 to 28, 16 left out (the
-/// untracked files over the whole working copy are `files`' untracked entries asked at its top); a question may have
-/// more than one method.
+/// The questions of R-24.5 / S-98: eight questions plus questions 9 to 28, 16 and 26 left out (the untracked files
+/// over the whole working copy are `files`' untracked entries asked at its top; 26's untracked listing is question
+/// 27's, `untracked_entries`); a question may have more than one method.
 /// Every method runs in `dir` as given (no walk up to the nearest existing folder; `uncommitted_paths` gives its
 /// paths relative to the root of `dir`'s working copy) and returns paths as the version-control system prints them,
 /// not canonicalized (`working_copy_root` and `shared_store` strip exactly one trailing line feed; `shared_store`'s answer is joined onto `dir`):
@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 /// it reproduces, where there is one (paths from the repository root; `fork :N` is 4fdda779 src/extraction/index.ts:N;
 /// `blast/diff.ts`, `orphans/index.ts` and `shared/git.ts` are under 4fdda779 src/extensions/queries/).
 /// Git's calls are bounded (10 s stuck, 60 s in all), except the copy and write calls of questions 19, 22, 23, 24 and
-/// 25, which have no time limit (the top-level read inside 19 and 25 is still bounded).
+/// 25 and the reads of 27 and 28, which have no time limit (the top-level read inside 19 and 25 is still bounded).
 // Each method's doc opens with its question's number ("6. ..."), which markdown reads as a list item and the lint
 // then wants the doc's later lines indented under it; the number is the method's question, not a list.
 #[allow(clippy::doc_lazy_continuation)]
@@ -283,21 +283,12 @@ pub trait Vcs {
         Err(VcsError::Unavailable)
     }
 
-    /// 26. The untracked, not-ignored paths under `dir`, relative to `dir`, in the system's order: a nested
-    /// repository is one entry ending in `/`; a path that is not UTF-8 is Failed (not `files(dir).untracked`, which
-    /// decodes paths lossily, while this answer is byte-faithful as runners' listing is). A system that cannot
-    /// answer keeps this default, Unavailable. Answers what Tensile's runners ask git for a repository's untracked
-    /// paths and, with `tracked_entries`, for the listing of a folder.
-    fn untracked_paths(&self, _dir: &Path) -> Result<Vec<String>, VcsError> {
-        Err(VcsError::Unavailable)
-    }
-
     /// 27. The untracked, not-ignored entries under `dir`, relative to `dir`, in the system's order: a nested
-    /// repository is one entry ending in `/`. The same listing as `untracked_paths`, but each name is kept as the
-    /// system printed it where `untracked_paths` is Failed on a name that is not UTF-8; off unix such a name is
-    /// Failed here too. Never decoded lossily, unlike `files(dir).untracked`. A caller that needs text and a failure
-    /// on a non-UTF-8 name asks `untracked_paths`. A system that cannot answer keeps this default, Unavailable.
-    /// Answers what Tensile's build id asks for the untracked files it hashes.
+    /// repository is one entry ending in `/`. Each name is kept as the system printed it; off unix one name that is
+    /// not UTF-8 makes the whole listing Failed. Never decoded lossily, unlike `files(dir).untracked`. Runs with no
+    /// time limit: a build id that hashes this listing would be unknown were it stopped. A system that cannot answer
+    /// keeps this default, Unavailable. Answers what Tensile's runners ask for a folder's listing and a repository's
+    /// untracked paths, and what Tensile's build id asks for the untracked files it hashes.
     fn untracked_entries(&self, _dir: &Path) -> Result<Vec<PathBuf>, VcsError> {
         Err(VcsError::Unavailable)
     }
@@ -305,8 +296,9 @@ pub trait Vcs {
     /// 28. The exact bytes of the system's plain diff of the working tree (staged and unstaged tracked changes,
     /// untracked left out) against `base`, which must be an object id (Failed otherwise, before anything runs);
     /// external diff tools off, binary changes included; empty when nothing differs. A caller holding a name resolves
-    /// it first (`revision` for the checked-out one, `resolve_revision` for a name). A system that cannot answer
-    /// keeps this default, Unavailable. Answers what Tensile's build id asks git for the working tree's changes.
+    /// it first (`revision` for the checked-out one, `resolve_revision` for a name). Runs with no time limit: a build
+    /// id that hashes this diff would be unknown were it stopped. A system that cannot answer keeps this default,
+    /// Unavailable. Answers what Tensile's build id asks git for the working tree's changes.
     fn working_tree_diff(&self, _dir: &Path, _base: &Revision) -> Result<Vec<u8>, VcsError> {
         Err(VcsError::Unavailable)
     }

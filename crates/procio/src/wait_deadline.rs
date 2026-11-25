@@ -4,8 +4,9 @@ use std::io;
 use std::thread;
 use std::time::{Duration, Instant};
 
-/// The longest sleep between polls. std's `Child` has no wait-with-timeout, so `run`, with a timeout, polls
-/// `try_wait`; 10 ms keeps a finished child's answer prompt without spinning.
+/// The longest sleep between polls. std's `Child` has no wait-with-timeout, so `run` polls `try_wait`: on the child
+/// once its pipes are done, and on the group kill's helper; 10 ms keeps a finished process's answer prompt without
+/// spinning.
 const POLL_STEP: Duration = Duration::from_millis(10);
 
 /// Calls `poll` until it gives `Some` (`Ok(Some)`) or, after a poll, `timeout` has passed since the call
