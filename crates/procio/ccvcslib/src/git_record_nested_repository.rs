@@ -10,8 +10,8 @@ use std::path::Path;
 /// `git -c core.autocrlf=false update-index --add --cacheinfo 160000,<revision>,<path>` in `dir`: a gitlink at
 /// `path` (relative to `dir`) in the index, whether or not a folder is there. `path` travels inside the one
 /// `--cacheinfo` argument, so it never reaches git as an option. A git failure is Failed with git's words.
-/// It writes the index, so it runs with no time limit (`git_run_unlimited`). Replaces Tensile's runners pinning a
-/// nested repository in a sealed copy's index.
+/// It writes the index, so it runs with no time limit (`git_run_unlimited`). Answers what Tensile's runners ask git
+/// when they pin a nested repository in a sealed copy's index.
 pub(crate) fn git_record_nested_repository(
     policy: GitEnvPolicy,
     dir: &Path,

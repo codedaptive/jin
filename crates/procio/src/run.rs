@@ -14,6 +14,8 @@ use std::time::{Duration, Instant};
 use crate::command_for::command_for;
 #[cfg(unix)]
 use crate::kill_group_cmd::kill_group_cmd;
+#[cfg(unix)]
+use crate::kill_timeout::KILL_TIMEOUT;
 use crate::spawn_error::spawn_error;
 use crate::spawn_reader::spawn_reader;
 use crate::spawn_writer::spawn_writer;
@@ -24,7 +26,8 @@ use crate::{which, Cmd, Output, ProcError};
 /// The stdin writer and both output readers start before the wait, so no pipe can fill and block the child.
 /// Without a timeout, `run` waits for the child's exit, then for both readers and the stdin writer, which end when
 /// every holder of the pipes (a grandchild too) has closed them. With one, the timeout bounds all of that, counted
-/// from before the spawn: a grandchild holding a pipe open cannot keep `run` past it.
+/// from before the spawn: a grandchild holding a pipe open cannot keep `run` past it. On unix, on a timeout, the
+/// child's group is killed; if that kill is itself stuck, `run` waits up to `KILL_TIMEOUT` (10 s) more for it.
 pub fn run(cmd: &Cmd) -> Result<Output, ProcError> {
     let start = Instant::now();
     let mut child = command_for(cmd, None, &[], cmd.timeout.is_some())
@@ -104,11 +107,21 @@ fn stop(child: &mut Child, cmd: &Cmd) {
     let _ = child.wait();
 }
 
-/// Kills every process in the child's group: the child started one of its own because the timeout is set.
+/// Kills every process in the child's group: the child started one of its own because the timeout is set. The
+/// kill is spawned here, in the caller's group, not through `run`: its `Cmd` has a timeout, so `run` would give it
+/// a group of its own and, were it stuck, stop it with another timed kill, and so on. Here a stuck kill is killed
+/// alone, with no second stop. The wait for it is bounded by `KILL_TIMEOUT`. Every result is dropped.
 #[cfg(unix)]
 fn kill_group(child: &Child) {
-    if let Some(pgid) = NonZeroU32::new(child.id()) {
-        let _ = run(&kill_group_cmd(pgid));
+    let Some(pgid) = NonZeroU32::new(child.id()) else { return };
+    let kill = kill_group_cmd(pgid);
+    if let Ok(mut k) =
+        command_for(&kill, None, &[], false).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()
+    {
+        if !matches!(wait_deadline(|| k.try_wait(), KILL_TIMEOUT), Ok(Some(_))) {
+            let _ = k.kill();
+        }
+        let _ = k.wait();
     }
 }
 

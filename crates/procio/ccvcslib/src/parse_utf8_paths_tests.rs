@@ -8,6 +8,7 @@ type Row = (&'static str, &'static [u8], Result<Vec<String>, VcsError>);
 fn parse_utf8_paths_splits_on_nul_keeping_order_and_repeats() {
     let rows: Vec<Row> = vec![
         ("empty input", b"", Ok(vec![])),
+        ("no trailing NUL", b"a\0b", Ok(vec!["a".into(), "b".into()])),
         (
             "order and repeats kept, empty pieces dropped",
             b"b\0\0a/x\0nested/\0b\0",

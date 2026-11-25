@@ -1,9 +1,10 @@
 //! Integration tests of `GitVcs` against real git in temp repositories (rule 11): every `Vcs` question but `own_repository` and `mid_rewrite` (file reads, tested in the library)
 //! (`uncommitted_paths` hashing through stdin), including revision contents, tracked entries, file bytes and working
-//! copies at a revision, runner reads and writes, plus `hooks_dir` and `release_tags` (`git_vcs_*`, with `git_fixture`
-//! and `test_repo`). The git spawn itself is crate-private; its tests are the library's `*_integration` modules.
+//! copies at a revision, build and runner reads and writes, plus `hooks_dir` and `release_tags` (`git_vcs_*`, with
+//! `git_fixture` and `test_repo`). The git spawn itself is crate-private; its tests are the library's `*_integration` modules.
 
 mod git_fixture;
+mod git_vcs_build_reads;
 mod git_vcs_changes;
 mod git_vcs_file_at_revision;
 mod git_vcs_file_bytes;

@@ -9,7 +9,8 @@ use std::path::Path;
 
 /// `git init -q` run in `dir`, which must exist. A git failure is Failed with git's words; git that cannot start
 /// (or a `dir` it cannot run in) is Unavailable. A write, so it runs with no time limit (`git_run_unlimited`).
-/// Replaces Tensile's runners making the repository of a sealed copy and of a nested repository's copy.
+/// Answers what Tensile's runners ask git when they make the repository of a sealed copy and of a nested
+/// repository's copy.
 pub(crate) fn git_make_repository(policy: GitEnvPolicy, dir: &Path) -> Result<(), VcsError> {
     reply_bytes(git_run_unlimited(dir, &["init", "-q"], policy)).map(drop)
 }

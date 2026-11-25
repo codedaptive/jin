@@ -10,8 +10,8 @@ use std::path::Path;
 /// separates the paths git reads. Then `git -c core.autocrlf=false --literal-pathspecs add -f
 /// --pathspec-from-file=- --pathspec-file-nul` in `dir`, given the paths (relative to `dir`) joined by NUL on stdin:
 /// each names only itself (`[id].tsx`, `a*b`), and an ignored path is added too. A git failure is Failed with
-/// git's words. It writes the index, so it runs with no time limit: it takes as long as the paths need. Replaces
-/// Tensile's runners adding a sealed copy's files to its index.
+/// git's words. It writes the index, so it runs with no time limit: it takes as long as the paths need. Answers
+/// what Tensile's runners ask git when they add a sealed copy's files to its index.
 pub(crate) fn git_track_paths(policy: GitEnvPolicy, dir: &Path, paths: &[String]) -> Result<(), VcsError> {
     if paths.is_empty() {
         return Ok(());

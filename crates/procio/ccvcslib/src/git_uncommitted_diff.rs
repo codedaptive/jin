@@ -18,7 +18,7 @@ use std::path::Path;
 /// context lines) pinned, so neither the repository's nor the user's git configuration changes them.
 /// `core.fileMode=true` makes a chmod show even where the repository's own configuration turned file modes off;
 /// `--binary` writes binary changes as applicable patches, with full object names on those files only (a text
-/// file's `index` line keeps abbreviated ones). They are the flags Tensile's runners pinned on the diff of a
+/// file's `index` line keeps abbreviated ones). They are the flags Tensile's runners pin on the diff of a
 /// repository's changes.
 const DIFF: [&str; 18] = [
     "-c",
@@ -46,8 +46,8 @@ const DIFF: [&str; 18] = [
 /// nothing: HEAD is unborn) it is the empty tree, asked of git (`hash-object -t tree --stdin` given no input, so it
 /// is right for SHA-1 and SHA-256 repositories alike and needs no `/dev/null`). Any other rev-parse failure is
 /// Failed with git's words, "not a git repository" included: a folder that is no repository must not pass for one
-/// with no commit and be diffed against the empty tree. At most three git calls, each bounded. Replaces Tensile's
-/// runners finding a repository's base revision and diffing its tracked changes against it.
+/// with no commit and be diffed against the empty tree. At most three git calls, each bounded. Answers what
+/// Tensile's runners ask git for a repository's tracked changes against its base revision.
 pub(crate) fn git_uncommitted_diff(policy: GitEnvPolicy, dir: &Path) -> Result<Vec<u8>, VcsError> {
     let base = match git_run(dir, &["rev-parse", "-q", "--verify", "HEAD^{commit}"], policy) {
         GitReply::Ok(stdout) => String::from_utf8_lossy(&stdout).trim().to_string(),

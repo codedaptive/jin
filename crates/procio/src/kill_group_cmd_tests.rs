@@ -1,5 +1,6 @@
 use std::ffi::OsString;
 use std::num::NonZeroU32;
+use std::time::Duration;
 
 use crate::kill_group_cmd::kill_group_cmd;
 
@@ -22,9 +23,9 @@ fn group_id_one_and_the_largest_are_written_whole() {
 }
 
 #[test]
-fn has_no_timeout_cwd_environment_or_stdin() {
+fn has_a_10_s_timeout_and_no_cwd_environment_or_stdin() {
     let cmd = kill_group_cmd(pgid(4242));
-    assert_eq!(cmd.timeout, None);
+    assert_eq!(cmd.timeout, Some(Duration::from_secs(10)));
     assert_eq!(cmd.cwd, None);
     assert!(cmd.env.is_empty());
     assert!(cmd.env_remove.is_empty());

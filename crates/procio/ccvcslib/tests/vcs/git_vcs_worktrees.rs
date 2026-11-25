@@ -14,6 +14,19 @@ fn working_copy_root_from_a_subfolder() {
     let repo = init_repo(&tmp.join("repo"));
     assert_eq!(GitVcs::default().working_copy_root(&repo.join("src/deep/sub")), Ok(repo.clone()));
     assert_eq!(GitVcs::default().working_copy_root(&tmp.path), Err(VcsError::NotAWorkingCopy));
+
+    #[cfg(unix)]
+    for name in [" lead", "trail ", "  both  "] {
+        let repo = init_repo(&tmp.join(name));
+        let sub = repo.join("src/deep/sub");
+        let vcs = GitVcs::default();
+        assert_eq!(vcs.working_copy_root(&sub), Ok(repo.clone()), "{name:?}");
+        assert_eq!(
+            vcs.shared_store(&sub).unwrap().canonicalize().unwrap(),
+            repo.join(".git").canonicalize().unwrap(),
+            "{name:?}"
+        );
+    }
 }
 
 #[test]

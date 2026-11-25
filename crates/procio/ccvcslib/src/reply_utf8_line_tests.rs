@@ -11,13 +11,18 @@ fn an_answer_that_is_not_utf8_is_a_failure() {
 }
 
 #[test]
-fn a_one_line_answer_is_trimmed() {
-    assert_eq!(reply_utf8_line(GitReply::Ok(b"  /r/wt \n".to_vec())), Ok("/r/wt".to_string()));
-}
-
-#[test]
-fn a_blank_answer_is_an_empty_answer_failure() {
-    assert_eq!(reply_utf8_line(GitReply::Ok(b" \n".to_vec())), Err(VcsError::Failed("empty answer".to_string())));
+fn only_one_trailing_line_feed_is_stripped() {
+    let rows: [(&str, &[u8], Result<String, VcsError>); 6] = [
+        ("one LF", b"/r/wt\n", Ok("/r/wt".to_string())),
+        ("spaces kept", b"  /r/wt \n", Ok("  /r/wt ".to_string())),
+        ("only one LF", b"/r/wt\n\n", Ok("/r/wt\n".to_string())),
+        ("no LF", b"/r/wt", Ok("/r/wt".to_string())),
+        ("LF alone", b"\n", Err(VcsError::Failed("empty answer".to_string()))),
+        ("a space is an answer", b" \n", Ok(" ".to_string())),
+    ];
+    for (name, stdout, expected) in rows {
+        assert_eq!(reply_utf8_line(GitReply::Ok(stdout.to_vec())), expected, "{name}");
+    }
 }
 
 #[test]
