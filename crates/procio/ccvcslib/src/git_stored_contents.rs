@@ -11,7 +11,7 @@ use std::path::Path;
 /// The contents of the objects `ids` names, in that order, from one `git cat-file --batch` in `dir` that reads the
 /// ids on its stdin one per line, read by `parse_object_batch`. No ids runs nothing. Every id must be an object id
 /// (`is_revision_id`), checked before git runs, so none can reach git as a revision expression. Bounded (10 s
-/// stuck, 60 s in all). Replaces Tensile's receipts reading stored blobs by id.
+/// stuck, 60 s in all). Tensile's receipts read stored files' bytes through it.
 pub(crate) fn git_stored_contents(policy: GitEnvPolicy, dir: &Path, ids: &[String]) -> Result<Vec<Vec<u8>>, VcsError> {
     if ids.is_empty() {
         return Ok(Vec::new());

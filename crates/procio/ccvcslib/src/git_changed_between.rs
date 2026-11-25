@@ -9,8 +9,8 @@ use std::path::Path;
 
 /// `git diff --name-status -z --no-renames <from> <to> --` in `dir`, read by `parse_name_status`: paths relative to
 /// the working copy's root. Both revisions must be object ids (`is_revision_id`), checked before git runs, as
-/// `git_revision_distance` does, so neither can reach git as an option or a revision expression. Asked by the
-/// overlay's `overlay_changes` (crates/index/src/overlay/overlay_changes.rs); R-24.5 names the question.
+/// `git_revision_distance` does, so neither can reach git as an option or a revision expression. No Tensile
+/// call site today (R-24.5 names the question).
 pub(crate) fn git_changed_between(
     policy: GitEnvPolicy,
     dir: &Path,

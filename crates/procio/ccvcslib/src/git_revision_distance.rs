@@ -10,8 +10,7 @@ use std::path::Path;
 /// `git rev-list --count <a>...<b>` in `dir`, read by `parse_revision_count`. Both revisions must be object ids
 /// (`is_revision_id`), checked before git runs, so neither can reach git as an option or a revision expression.
 /// Same command as the fork's `commitDistance` (4fdda779
-/// src/extensions/host/worktree-lifecycle/git.ts:261); asked at
-/// crates/repo-state/src/worktree/git_commit_distance_distance.rs:12, whose walk-up at :11 stays with the caller.
+/// src/extensions/host/worktree-lifecycle/git.ts:261); it makes no walk up to an existing folder.
 pub(crate) fn git_revision_distance(
     policy: GitEnvPolicy,
     dir: &Path,
