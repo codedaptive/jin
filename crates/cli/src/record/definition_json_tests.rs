@@ -1,4 +1,4 @@
-use checks::{Check, Cover, Kind};
+use checks::{read_checks, Check, CheckFile, Cover, Kind};
 use serde_json::{json, Value};
 
 use super::definition_json;
@@ -37,34 +37,79 @@ fn empty_fields(cover: Value) -> Value {
         "id": "unit", "file": "tensile.toml", "run": ["make", "test"], "kind": "command", "runner": null,
         "level": null, "cover": cover, "starts": null, "also": [], "outside": [], "ignore": [], "env": {},
         "tools": [], "limit_secs": null, "results": null, "broken_when": [], "platforms": [], "fresh": null,
-        "parallel": false,
+        "parallel": false, "numbers": [],
+    })
+}
+
+/// A measure naming three numbers out of name order: `speed` with a max only, `latency` with both limits, and
+/// `errors` with a min of -0.0.
+const MEASURE_FILE: &str = "[[check]]\nid = \"unit\"\nrun = [\"bench.sh\"]\nkind = \"measure\"\nnumbers = { speed = { max \
+                            = 10 }, latency = { min = 1.5, max = 20 }, errors = { min = -0.0 } }\n";
+
+fn measure_files() -> Vec<CheckFile> {
+    vec![CheckFile { path: "tensile.toml".into(), text: MEASURE_FILE.into() }]
+}
+
+fn measure() -> Check {
+    read_checks(&measure_files(), &|_| false).checks.into_iter().next().expect("the measure reads")
+}
+
+/// The definition of `measure()` written out, with `numbers` as given; a measure is always fresh.
+fn measure_fields(numbers: Value) -> Value {
+    json!({
+        "id": "unit", "file": "tensile.toml", "run": ["bench.sh"], "kind": "measure", "runner": null,
+        "level": null, "cover": "repository", "starts": null, "also": [], "outside": [], "ignore": [], "env": {},
+        "tools": [], "limit_secs": null, "results": null, "broken_when": [], "platforms": [], "fresh": true,
+        "parallel": false, "numbers": numbers,
     })
 }
 
 #[test]
 fn definition_json_holds_the_whole_definition() {
-    let rows: Vec<(&str, Check, Value)> = vec![
+    let files = measure_files();
+    let rows: Vec<(&str, Check, &[CheckFile], Value)> = vec![
         (
             "every field set",
             every_field(),
+            &[],
             json!({
                 "id": "search-unit", "file": "search/tensile.toml", "run": ["pytest", "tests"], "kind": "test",
                 "runner": "pytest", "level": "unit", "cover": ["search", "store/schema"], "starts": "search/run.sh",
                 "also": ["fixtures/queries"], "outside": ["../data"], "ignore": ["Cargo.lock"],
                 "env": { "SEARCH_BACKEND": "sqlite" }, "tools": ["docker"], "limit_secs": 600,
                 "results": "out/itest.xml", "broken_when": ["database is locked"],
-                "platforms": ["macos-arm64", "linux-x86_64"], "fresh": true, "parallel": true,
+                "platforms": ["macos-arm64", "linux-x86_64"], "fresh": true, "parallel": true, "numbers": [],
             }),
         ),
-        ("every optional field empty", check(), empty_fields(json!("repository"))),
+        ("every optional field empty", check(), &[], empty_fields(json!("repository"))),
         (
             "a named package",
             Check { cover: Cover::Package(Some("store".into())), ..check() },
+            &[],
             empty_fields(json!({ "package": "store" })),
         ),
-        ("a package not named", Check { cover: Cover::Package(None), ..check() }, empty_fields(json!({ "package": null }))),
+        (
+            "a package not named",
+            Check { cover: Cover::Package(None), ..check() },
+            &[],
+            empty_fields(json!({ "package": null })),
+        ),
+        (
+            "a measure: its numbers in file order, a -0.0 limit stored as 0.0",
+            measure(),
+            &files,
+            measure_fields(json!([
+                { "name": "speed", "min": null, "max": 10.0 },
+                { "name": "latency", "min": 1.5, "max": 20.0 },
+                { "name": "errors", "min": 0.0, "max": null },
+            ])),
+        ),
+        ("a measure given no check files", measure(), &[], measure_fields(json!([]))),
     ];
-    for (name, given, expected) in rows {
-        assert_eq!(definition_json(&given), expected, "{name}");
+    for (name, given, files, expected) in rows {
+        // Compared as text too: a JSON value holding -0.0 equals one holding 0.0, but prints `-0.0`.
+        let got = definition_json(&given, files);
+        assert_eq!(got.to_string(), expected.to_string(), "{name}");
+        assert_eq!(got, expected, "{name}");
     }
 }

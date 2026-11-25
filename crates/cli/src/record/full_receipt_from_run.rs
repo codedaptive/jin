@@ -11,10 +11,10 @@ use super::{definition_json, RunInputs};
 use crate::proof::cover_of;
 
 /// The full receipt of `run` (spec s7), with no id and nothing scrubbed, and no `reproduces` part: a reproduce sets
-/// that after comparing. `check` holds the check's id, kind word, level, `definition_json` and
-/// `check_definition_hash_with` over `files`, the check files it was read from. `code` holds the run's hash before it
-/// (else `covered.hash`) and after it (else the hash before), the cover word (`whole`, `declared` or `package`), the
-/// declared paths of a `Cover::Paths` check (else none), and the digest of each file `cover_of` names
+/// that after comparing. `check` holds the check's id, kind word, level, and `definition_json` and
+/// `check_definition_hash_with`, both over `files`, the check files it was read from. `code` holds the run's hash
+/// before it (else `covered.hash`) and after it (else the hash before), the cover word (`whole`, `declared` or
+/// `package`), the declared paths of a `Cover::Paths` check (else none), and the digest of each file `cover_of` names
 /// (`receipts::file_digests` with the check's cover rules). `tests` counts the entries by outcome, lists each failing
 /// one with its place and message (`""` where the output gave none), names the list by `receipts::test_list_hash` of
 /// the scrubbed names, and carries the run's missing tests; the receipt also names the skipped tests
@@ -38,7 +38,7 @@ pub fn full_receipt_from_run(
             id: check.id.clone(),
             kind: kind_word(check.kind).to_string(),
             level: check.level.clone(),
-            definition: definition_json(check),
+            definition: definition_json(check, files),
             definition_hash: check_definition_hash_with(check, files),
         },
         code: code_part(check, covered, run, inputs)?,
