@@ -1,14 +1,12 @@
-//! check_folder: a check's shared folder as repo-relative text, for printed paths and git tree paths.
+//! check_folder: a check's mapped shared folder as repo-relative text, for reading its files at a commit.
 use std::path::Path;
 
+use crate::slash_text;
+
 /// The folder of `check_id`'s receipts and test lists, relative to the repository root and '/'-separated on every
-/// platform (`validation/tensile/<folder>`). The folder's name is receipts' (`receipts::check_dir`), never worked
-/// out here; the components are joined with '/' because the text is printed and read as a git tree path, where a
-/// Windows path's '\' would not do.
+/// platform (`validation/tensile/<folder>`), as `wired_proven` reads it from git at a commit. The folder's name is
+/// receipts' (`receipts::check_dir`), never worked out here. Where a stored receipt's file is now is receipts'
+/// `Store::receipt_folder`, not this.
 pub(crate) fn check_folder(check_id: &str) -> String {
-    receipts::check_dir(Path::new(""), check_id)
-        .components()
-        .map(|part| part.as_os_str().to_string_lossy().into_owned())
-        .collect::<Vec<_>>()
-        .join("/")
+    slash_text(&receipts::check_dir(Path::new(""), check_id))
 }

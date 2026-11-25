@@ -25,10 +25,10 @@ use super::reproduce_target::reproduce_target;
 use super::run_inputs_for::run_inputs_for;
 use super::run_scratch::RunScratch;
 use super::seam_error_from_git::seam_error_from_git;
+use super::shared_folder::shared_folder;
 use super::with_receipt_parts::with_receipt_parts;
 use super::SeamError;
 use crate::args::ReproduceArgs;
-use crate::check_folder;
 use crate::record::{claim_number, report_from_run, Against, RunInputs};
 use crate::report::{CheckReport, ReproduceReport, Verdict};
 
@@ -101,7 +101,11 @@ pub(crate) fn wired_reproduce(folder: &Path, args: &ReproduceArgs) -> Result<Rep
     let output = RunOutput { scope: if own { RunScope::Whole } else { RunScope::Reproduce }, ..output };
     let published = publish_locked(&mut store, &output)?;
     let receipt = &output.sealed.receipt;
-    let file = published.shared.then(|| format!("{}/{}.json", check_folder(&receipt.check.id), receipt.id));
+    let file = published
+        .shared
+        .then(|| shared_folder(&store, &top, &receipt.id))
+        .flatten()
+        .map(|folder| format!("{folder}/{}.json", receipt.id));
     let report = with_receipt_parts(report_from_run(check_base(check), receipt, false, file), &store);
     Ok(ReproduceReport { check: report, repeats, tolerance, agreed, past, cannot: None })
 }

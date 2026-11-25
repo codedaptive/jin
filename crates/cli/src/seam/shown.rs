@@ -5,9 +5,10 @@
 #[derive(Debug, Clone, PartialEq)]
 pub struct Shown {
     pub receipt: receipts::Receipt,
-    /// The receipt is in validation/tensile/, shared with everyone who has the repository; false when it is in
-    /// this machine's store alone.
-    pub shared: bool,
+    /// The folder the receipt's file is in under validation/tensile/, shared with everyone who has the repository,
+    /// as repo-relative '/'-separated text from receipts (its check's folder, or the legacy folder named by the raw
+    /// check id); `None` when it is in this machine's store alone.
+    pub folder: Option<String>,
     /// The whole log this machine kept for the receipt: `Some` only when it was asked for and is kept here, since
     /// logs stay on the machine that ran the check.
     pub log: Option<Vec<u8>>,

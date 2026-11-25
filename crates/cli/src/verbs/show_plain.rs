@@ -2,21 +2,16 @@
 use receipts::{verdict_label, CodePart, Receipt};
 
 use super::command_words::command_words;
-use crate::check_folder;
 
-/// The receipt's facts as lines, each ending "\n", labels padded to 9 characters; `shared` says whether the
-/// receipt is in the repository's `validation/tensile/` or only in this machine's store. No `next:` line: the
-/// verb adds it.
-pub fn show_plain(receipt: &Receipt, shared: bool) -> String {
+/// The receipt's facts as lines, each ending "\n", labels padded to 9 characters; `folder` is the folder in the
+/// repository's `validation/tensile/` that holds the receipt's file, as repo-relative text, or `None` when it is only
+/// in this machine's store. No `next:` line: the verb adds it.
+pub fn show_plain(receipt: &Receipt, folder: Option<&str>) -> String {
     let check = &receipt.check;
     let outcome = &receipt.outcome;
     let tests = &receipt.tests;
     let mut out = String::new();
-    let place = if shared {
-        format!("in {}/", check_folder(&check.id))
-    } else {
-        "in this machine's store only".to_owned()
-    };
+    let place = folder.map_or_else(|| "in this machine's store only".to_owned(), |folder| format!("in {folder}/"));
     line(&mut out, "receipt", &format!("{}  {place}", receipt.id));
     let level = check.level.as_ref().map(|l| format!("  level {l}")).unwrap_or_default();
     line(&mut out, "check", &format!("{}  {}{level}", check.id, check.kind));

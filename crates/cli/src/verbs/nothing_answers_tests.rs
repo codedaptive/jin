@@ -13,7 +13,7 @@ fn fresh(id: &str, age_ms: u64, dispute: Option<Dispute>, disputed_tests: Vec<St
     receipt.id = id.into();
     Shown {
         receipt,
-        shared: true,
+        folder: Some("validation/tensile/demo".into()),
         log: None,
         tests: None,
         for_check: true,
