@@ -1,4 +1,5 @@
 use std::{ffi::OsString, fs, path::Path};
+use ccvcslib::{git_env_removes, GitEnvPolicy};
 use checks::{Check, CheckFile};
 use receipts::{check_cover_paths, check_key, commit_entries, seal_receipt, ReceiptKey, RunScope, SealedReceipt, Verdict};
 use crate::support::receipt;
@@ -15,8 +16,12 @@ pub fn git(repo: &Path, args: &[&str]) -> String {
         ("GIT_COMMITTER_NAME", "Test"), ("GIT_COMMITTER_EMAIL", "test@example.invalid"),
         ("GIT_TERMINAL_PROMPT", "0"),
     ].iter().map(|(k, v)| (OsString::from(*k), OsString::from(*v))).collect();
-    // The variables `procio::git_cmd` clears, so a run from inside a git hook still works on this repository.
-    let env_remove = procio::git_cmd(repo, Vec::new()).env_remove;
+    // The inherited git variables ccvcslib's Lifecycle policy removes (`git_env_removes`), so a run from inside a git
+    // hook still works on this throwaway repository.
+    let env_remove = std::env::vars_os()
+        .map(|(name, _)| name)
+        .filter(|name| name.to_str().is_some_and(|name| git_env_removes(GitEnvPolicy::Lifecycle, name)))
+        .collect();
     let out = procio::run(&procio::Cmd { args: all, cwd: Some(repo.to_path_buf()), env, env_remove, ..procio::Cmd::new("git") }).unwrap();
     assert_eq!(out.code, Some(0), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
     String::from_utf8(out.stdout).unwrap().trim().to_owned()
