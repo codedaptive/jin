@@ -15,7 +15,7 @@ path = "src/tensile_main.rs"
 
 [dependencies]
 procio = { path = "../procio" }
-ccvcslib = { path = "../procio/ccvcslib" }
+ccvcslib.workspace = true
 checks = { path = "../checks" }
 receipts = { path = "../receipts" }
 runners = { path = "../runners" }
@@ -27,5 +27,5 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 
 # build.rs names the build (CCJIN_BUILD): git through ccvcslib, the hashes through receipts' sha256_hex.
 [build-dependencies]
-ccvcslib = { path = "../procio/ccvcslib" }
+ccvcslib.workspace = true
 receipts = { path = "../receipts" }
