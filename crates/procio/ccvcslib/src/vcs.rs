@@ -5,13 +5,12 @@ use super::{AddedLines, ChangedPath, Changes, ChangesSince, NestedPin, OwnReposi
 use super::{SiblingWorkingCopy, TrackedEntry, UncommittedPath, VcsError, WorkingCopyFiles};
 use std::path::{Path, PathBuf};
 
-/// The questions of R-24.5 / S-98: eight questions plus questions 9 to 26, 16 left out (the
+/// The questions of R-24.5 / S-98: eight questions plus questions 9 to 28, 16 left out (the
 /// untracked files over the whole working copy are `files`' untracked entries asked at its top); a question may have
 /// more than one method.
 /// Every method runs in `dir` as given (no walk up to the nearest existing folder; `uncommitted_paths` gives its
 /// paths relative to the root of `dir`'s working copy) and returns paths as the version-control system prints them,
-/// not canonicalized (`working_copy_root` and `shared_store` trim surrounding whitespace, as the fork's
-/// worktree-lifecycle `gitAsync` does; `shared_store`'s answer is joined onto `dir`):
+/// not canonicalized (`working_copy_root` and `shared_store` strip exactly one trailing line feed; `shared_store`'s answer is joined onto `dir`):
 /// callers keep their own walk-up and canonical step. Each method's doc names the callers that ask its question and the fork code
 /// it reproduces, where there is one (paths from the repository root; `fork :N` is 4fdda779 src/extraction/index.ts:N;
 /// `blast/diff.ts`, `orphans/index.ts` and `shared/git.ts` are under 4fdda779 src/extensions/queries/).
@@ -119,9 +118,9 @@ pub trait Vcs {
     /// (src/extensions/host/worktree-lifecycle/git.ts:228-231).
     fn sibling_working_copies(&self, dir: &Path) -> Result<Vec<SiblingWorkingCopy>, VcsError>;
 
-    /// 8. The root of the working copy `dir` is in, as git prints it trimmed of surrounding whitespace (the fork's
-    /// `gitAsync`, src/extensions/host/worktree-lifecycle/git.ts:126-140; not joined onto `dir`); Failed when the
-    /// answer is not valid UTF-8, since such a path cannot be given back faithfully. Asked at
+    /// 8. The root of the working copy `dir` is in, as git prints it less exactly one trailing line feed (not joined
+    /// onto `dir`); Failed when the answer is not valid UTF-8, since such a path cannot be given back faithfully.
+    /// Asked at
     /// crates/repo-state/src/worktree/git_worktree_root.rs:12, crates/shared/src/git/git_worktree_root.rs:12,
     /// crates/source-files/src/discover/git/git_visible_files.rs:20 and
     /// crates/index/src/hooks/block_owner_owns.rs:14; the fork's `gitWorktreeRootAsync`
@@ -174,23 +173,23 @@ pub trait Vcs {
 
     /// 13. Every file, link and nested repository `revision` holds, whatever folder of the working copy `dir` is,
     /// paths from the top of the working copy, in the system's order. `revision` must be an object id (Failed
-    /// otherwise, before anything runs). A system that cannot answer keeps this default, Unavailable. Replaces
-    /// Tensile's receipts `list_tree`.
+    /// otherwise, before anything runs). A system that cannot answer keeps this default, Unavailable. Answers
+    /// what Tensile's receipts ask git for the files a revision holds.
     fn files_at_revision(&self, _dir: &Path, _revision: &Revision) -> Result<Vec<RevisionEntry>, VcsError> {
         Err(VcsError::Unavailable)
     }
 
     /// 14. The bytes of the stored objects `ids` names, in that order, repeats kept. Each id must be an object id
     /// (Failed otherwise, before anything runs); no ids is an empty answer without running anything; an id with no
-    /// object is Failed. A system that cannot answer keeps this default, Unavailable. Replaces Tensile's receipts
-    /// `read_blobs`.
+    /// object is Failed. A system that cannot answer keeps this default, Unavailable. Answers what Tensile's receipts
+    /// ask git for stored objects' bytes.
     fn stored_contents(&self, _dir: &Path, _ids: &[String]) -> Result<Vec<Vec<u8>>, VcsError> {
         Err(VcsError::Unavailable)
     }
 
     /// 15. Every path the working copy tracks, whatever folder of it `dir` is, each once, relative to the top of the
     /// working copy, in the system's order, with where its file stands. A system that cannot answer keeps this
-    /// default, Unavailable. Replaces Tensile's procio `index_files`.
+    /// default, Unavailable. Answers what Tensile asks git for the index listing.
     /// Temperare's `tracked_files` is its CheckedOut entries.
     fn tracked_entries(&self, _dir: &Path) -> Result<Vec<TrackedEntry>, VcsError> {
         Err(VcsError::Unavailable)
@@ -225,7 +224,7 @@ pub trait Vcs {
     /// the revision's tracked files and nothing else, nested repositories not filled in. `revision` must be an
     /// object id (Failed otherwise, before anything runs); Failed with the system's words when it cannot make the
     /// copy. Runs with no time limit: a copy of a working copy takes as long as the repository needs. A system that
-    /// cannot answer keeps this default, Unavailable. Replaces the clone and checkout Tensile's runners make for a
+    /// cannot answer keeps this default, Unavailable. Answers what Tensile's runners ask git when they make a
     /// scratch checkout.
     fn make_working_copy_at(&self, _dir: &Path, _revision: &Revision, _into: &Path) -> Result<(), VcsError> {
         Err(VcsError::Unavailable)
@@ -290,6 +289,25 @@ pub trait Vcs {
     /// answer keeps this default, Unavailable. Answers what Tensile's runners ask git for a repository's untracked
     /// paths and, with `tracked_entries`, for the listing of a folder.
     fn untracked_paths(&self, _dir: &Path) -> Result<Vec<String>, VcsError> {
+        Err(VcsError::Unavailable)
+    }
+
+    /// 27. The untracked, not-ignored entries under `dir`, relative to `dir`, in the system's order: a nested
+    /// repository is one entry ending in `/`. The same listing as `untracked_paths`, but each name is kept as the
+    /// system printed it where `untracked_paths` is Failed on a name that is not UTF-8; off unix such a name is
+    /// Failed here too. Never decoded lossily, unlike `files(dir).untracked`. A caller that needs text and a failure
+    /// on a non-UTF-8 name asks `untracked_paths`. A system that cannot answer keeps this default, Unavailable.
+    /// Answers what Tensile's build id asks for the untracked files it hashes.
+    fn untracked_entries(&self, _dir: &Path) -> Result<Vec<PathBuf>, VcsError> {
+        Err(VcsError::Unavailable)
+    }
+
+    /// 28. The exact bytes of the system's plain diff of the working tree (staged and unstaged tracked changes,
+    /// untracked left out) against `base`, which must be an object id (Failed otherwise, before anything runs);
+    /// external diff tools off, binary changes included; empty when nothing differs. A caller holding a name resolves
+    /// it first (`revision` for the checked-out one, `resolve_revision` for a name). A system that cannot answer
+    /// keeps this default, Unavailable. Answers what Tensile's build id asks git for the working tree's changes.
+    fn working_tree_diff(&self, _dir: &Path, _base: &Revision) -> Result<Vec<u8>, VcsError> {
         Err(VcsError::Unavailable)
     }
 }

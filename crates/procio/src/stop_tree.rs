@@ -18,14 +18,10 @@ use std::time::{Duration, Instant};
 use crate::kill_group_cmd::kill_group_cmd;
 use crate::process_row::ProcessRow;
 use crate::read_process_table::read_process_table;
+use crate::run;
 use crate::signal::Signal;
 use crate::signal_cmd::signal_cmd;
 use crate::tree_of::tree_of;
-use crate::{run, Cmd};
-
-/// The group kill's time limit. `kill` gets no input and ends at once; the bound only stops a stuck `kill` from
-/// holding the stop, since `run` waits forever without one. 10 s is far longer than it needs.
-const KILL_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Sends SIGTERM to every process of `child`'s tree in a first snapshot, children first, then to `child`; waits up
 /// to `grace`, polling every `tick`, for all of them to end. Then SIGKILLs the tree as a second snapshot shows it
@@ -54,7 +50,7 @@ pub(crate) fn stop_tree(child: &mut Child, grace: Duration, tick: Duration) -> i
     kill.push(root);
     signal_each(&kill, Signal::Kill);
     if let Some(pgid) = NonZeroU32::new(root) {
-        let _ = run(&Cmd { timeout: Some(KILL_TIMEOUT), ..kill_group_cmd(pgid) });
+        let _ = run(&kill_group_cmd(pgid));
     }
     child.wait()
 }

@@ -4,7 +4,7 @@
 //! variables and a scratch home removed after the run (spec s14), and the index listing: every path in the git index
 //! and where each one's file stands in the work tree.
 //!
-//! The runner is copied from Temperare's procio v0.3.0. The git functions, `GitError`, `Oid` and `ProcError` are
+//! The runner is copied from Temperare's procio v0.3.0. The git functions, `GitError` and `ProcError` are
 //! still re-exported from it, so the crates above use them through this one: `ProcError` because `GitError::Run`
 //! holds it.
 //!
@@ -12,7 +12,7 @@
 //! attributes, the re-exports, and one private `use`.
 
 pub use temperare_procio::{
-    added_lines, blob_at, changed_files, rev_parse, toplevel, tracked_files, untracked_files, GitError, Oid, ProcError,
+    added_lines, blob_at, changed_files, rev_parse, toplevel, tracked_files, untracked_files, GitError, ProcError,
 };
 
 mod alive_line;
@@ -41,6 +41,7 @@ mod index_files;
 mod kept_env;
 #[cfg(unix)]
 mod kill_group_cmd;
+mod kill_timeout;
 #[cfg(any(target_os = "linux", test))]
 mod linux;
 #[cfg(unix)]

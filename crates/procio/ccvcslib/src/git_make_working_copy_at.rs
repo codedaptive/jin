@@ -14,8 +14,8 @@ use std::path::Path;
 /// `git -c advice.detachedHead=false checkout --quiet --detach <revision>` in `into`: the revision's tracked files
 /// and nothing else, nested repositories not filled in. A git failure is Failed with git's words; a copy whose
 /// checkout failed is left where it was made. The clone and checkout run with no time limit (`git_run_unlimited`):
-/// a copy takes as long as the repository needs; the `git_top_level` read stays bounded. Replaces Tensile's runners
-/// making a scratch checkout of a revision.
+/// a copy takes as long as the repository needs; the `git_top_level` read stays bounded. Answers what Tensile's runners
+/// ask git when they make a scratch checkout of a revision.
 pub(crate) fn git_make_working_copy_at(
     policy: GitEnvPolicy,
     dir: &Path,
