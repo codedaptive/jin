@@ -7,7 +7,6 @@
 mod reach_command;
 mod reach_filter;
 mod reach_unplaced;
-#[cfg(unix)]
 mod run_reach_and_versions;
 
 #[cfg(test)]
@@ -20,5 +19,4 @@ mod reach_unplaced_tests;
 pub use reach_command::reach_command;
 pub use reach_filter::reach_filter;
 pub use reach_unplaced::reach_unplaced;
-#[cfg(unix)]
 pub use run_reach_and_versions::run_reach_and_versions;

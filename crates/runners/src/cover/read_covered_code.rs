@@ -23,12 +23,13 @@ use super::CoveredCode;
 /// `repo_root` must be the repository's top folder: the listed paths are relative to the repository top, and a
 /// package cover takes its folder from `check.file`, a repository-relative path.
 pub fn read_covered_code(check: &Check, repo_root: &Path) -> Result<CoveredCode, String> {
-    let paths = list_folder(repo_root).map_err(|err| format!("could not list the folder's files: {err}"))?;
+    let (paths, kinds) = list_folder(repo_root).map_err(|err| format!("could not list the folder's files: {err}"))?;
     let gitlinks = list_gitlinks(repo_root).map_err(|err| format!("could not list the folder's submodules: {err}"))?;
     let mut entries = Vec::with_capacity(paths.len());
     for path in &paths {
-        let pin = gitlinks.get(path.strip_suffix('/').unwrap_or(path)).map(String::as_str);
-        entries.extend(read_entry(repo_root, path, pin)?);
+        let key = path.strip_suffix('/').unwrap_or(path);
+        let pin = gitlinks.get(key).map(String::as_str);
+        entries.extend(read_entry(repo_root, path, pin, kinds.get(key).copied())?);
     }
     // Stripping a nested repository's trailing '/' can move it in the order: "a/" sorts after "a.txt", "a" before.
     entries.sort_by(|left, right| left.path.cmp(&right.path));
