@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use receipts::{
-    current_platform, key_of, open_store, read_test_list, seal_receipt_built, test_list_hash,
-    test_list_text, RunScope, SealedReceipt, Verdict,
+    check_folder_name, current_platform, key_of, open_store, read_test_list, seal_receipt_built,
+    test_list_hash, test_list_text, RunScope, SealedReceipt, Verdict,
 };
 use serde_json::json;
 use tempfile::TempDir;
@@ -51,7 +51,7 @@ fn long_check_id_publish_share_and_reopen() {
     for parent in ["validation/tensile", ".tensile/receipts"] {
         let folder = only_folder(&repo.path().join(parent));
         let name = folder.file_name().unwrap().to_str().unwrap();
-        assert!(name.len() <= 64 && !name.contains(' ') && !name.contains('/'), "{name}");
+        assert_eq!(name, check_folder_name(&check_id));
     }
 }
 

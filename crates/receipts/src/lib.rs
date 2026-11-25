@@ -37,7 +37,7 @@ pub use cover::{
 };
 pub use digest::sha256_hex;
 pub use directory::{
-    check_dir, directory_fingerprint, read_directory, read_test_list, write_atomic, DirectoryListing,
+    check_dir, check_folder_name, directory_fingerprint, read_directory, read_test_list, write_atomic, DirectoryListing,
 };
 pub use entries::{commit_entries, EntriesError};
 pub use key::{check_definition_hash_with, check_key, make_key, DefinitionHash, KeyError, ReceiptKey};
