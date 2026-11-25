@@ -9,14 +9,14 @@ const NESTED: &str = "[[check]]\nid = \"b\"\nrun = \"cargo test\"\nlevel = \"nes
 #[test]
 fn with_check_table_reads_the_table_each_check_was_read_from() {
     let files = [
-        CheckFile { path: "tensile.toml".into(), text: ROOT.into() },
-        CheckFile { path: "x/tensile.toml".into(), text: NESTED.into() },
+        CheckFile { path: "jin.toml".into(), text: ROOT.into() },
+        CheckFile { path: "x/jin.toml".into(), text: NESTED.into() },
     ];
     let checked = read_checks(&files, &|_| false);
     assert_eq!(checked.problems, Vec::new());
     let cases = [
-        ("a", "tensile.toml", Some("root")),
-        ("b", "x/tensile.toml", Some("nested")),
+        ("a", "jin.toml", Some("root")),
+        ("b", "x/jin.toml", Some("nested")),
         ("a", "y.toml", None),
     ];
     for (id, file, level) in cases {

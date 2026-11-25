@@ -1,6 +1,6 @@
 //! The code a check's receipt stands for (spec s4 `covers`).
 
-/// What a check covers. Whatever the variant, `validation/tensile/` and `.tensile/` are never part of it (spec s4):
+/// What a check covers. Whatever the variant, `validation/jin/` and `.jin/` are never part of it (spec s4):
 /// whoever hashes a cover leaves out every path `is_never_covered` names, `.` and the default included.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Cover {

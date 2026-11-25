@@ -72,7 +72,7 @@ fn cargo_packages_reads_the_top_manifest_and_its_members_sorted_by_name() {
             vec![file("Cargo.toml", b"[workspace\n")],
             Want::Unresolved(
                 "Cargo.toml is not valid TOML (",
-                "), so the check file proposal cannot read it: fix it, or write tensile.toml by hand",
+                "), so the check file proposal cannot read it: fix it, or write jin.toml by hand",
             ),
         ),
     ];

@@ -38,6 +38,6 @@ fn a_path_that_leaves_the_repository_or_is_absolute_is_not_started_and_not_an_er
 
 #[test]
 fn a_script_in_the_receipt_folders_is_never_covered() {
-    assert_eq!(read_starts(&words(&["validation/tensile/x.sh"]), ".", &always), None);
-    assert_eq!(read_starts(&words(&[".tensile/x.sh"]), ".", &always), None);
+    assert_eq!(read_starts(&words(&["validation/jin/x.sh"]), ".", &always), None);
+    assert_eq!(read_starts(&words(&[".jin/x.sh"]), ".", &always), None);
 }

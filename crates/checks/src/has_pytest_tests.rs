@@ -21,7 +21,7 @@ type Row = (&'static str, Vec<(String, EntryKind, Vec<u8>)>, Vec<&'static str>, 
 
 #[test]
 fn has_pytest_finds_any_one_marker_at_the_top() {
-    let pyproject_end = "), so the check file proposal cannot read it: fix it, or write tensile.toml by hand";
+    let pyproject_end = "), so the check file proposal cannot read it: fix it, or write jin.toml by hand";
     let rows: Vec<Row> = vec![
         (
             "pyproject table",

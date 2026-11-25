@@ -9,7 +9,7 @@ use crate::{Cover, Kind};
 pub struct Check {
     /// The check's name in every report and the name of its folder of receipts.
     pub id: String,
-    /// The repository-relative path of the `tensile.toml` that declares it.
+    /// The repository-relative path of the `jin.toml` that declares it.
     pub file: String,
     /// Line, from 1, where the `id` value starts.
     pub line: usize,

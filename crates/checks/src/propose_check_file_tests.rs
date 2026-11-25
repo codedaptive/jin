@@ -21,7 +21,7 @@ enum Want {
 }
 
 /// How an unresolved message about a file that is not valid TOML ends, after the parser's own text.
-const NOT_TOML_END: &str = "), so the check file proposal cannot read it: fix it, or write tensile.toml by hand";
+const NOT_TOML_END: &str = "), so the check file proposal cannot read it: fix it, or write jin.toml by hand";
 
 /// A row's name, the repository's entries, the paths whose read is refused, and what `propose_check_file` gives.
 type Row = (&'static str, Vec<(String, EntryKind, Vec<u8>)>, Vec<&'static str>, Want);
@@ -173,12 +173,12 @@ fn propose_check_file_proposes_checks_that_read_back_and_resolve() {
     assert!(failures.is_empty(), "{failures:#?}");
 }
 
-/// What is wrong with `text` read back as `tensile.toml` against the expected checks, or `None` when nothing is: a
+/// What is wrong with `text` read back as `jin.toml` against the expected checks, or `None` when nothing is: a
 /// problem, a different id or run, a package check whose cover names a package or does not resolve to hold its
 /// folder, or a cover of another kind than expected.
 fn reads_back(reader: &TestReader, text: &str, expected: &[Proposed]) -> Option<String> {
     let in_repo = |path: &str| reader.entries.iter().any(|(entry, kind, _)| entry == path && *kind == EntryKind::File);
-    let checked = read_checks(&[CheckFile { path: "tensile.toml".into(), text: text.to_owned() }], &in_repo);
+    let checked = read_checks(&[CheckFile { path: "jin.toml".into(), text: text.to_owned() }], &in_repo);
     if !checked.problems.is_empty() {
         return Some(format!("problems {:?}", checked.problems));
     }

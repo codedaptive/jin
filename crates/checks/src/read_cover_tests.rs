@@ -57,10 +57,10 @@ fn a_covers_string_other_than_package_is_an_error_at_covers() {
 
 #[test]
 fn covers_may_not_name_the_receipt_folders() {
-    let (_, errors) = read("covers = [\".tensile/x\"]", ".");
+    let (_, errors) = read("covers = [\".jin/x\"]", ".");
     let expected = ValueError {
         at: 10,
-        what: "validation/tensile/ and .tensile/ are never covered".to_string(),
+        what: "validation/jin/ and .jin/ are never covered".to_string(),
         fix: "remove this path".to_string(),
     };
     assert_eq!(errors, vec![expected]);

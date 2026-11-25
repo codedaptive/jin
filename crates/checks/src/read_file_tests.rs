@@ -2,11 +2,11 @@ use crate::read_file::read_file;
 use crate::{Check, CheckFile, Problem};
 
 fn read(text: &str) -> (Vec<Check>, Vec<Problem>) {
-    read_file(&CheckFile { path: "tensile.toml".to_string(), text: text.to_string() }, &|_| false)
+    read_file(&CheckFile { path: "jin.toml".to_string(), text: text.to_string() }, &|_| false)
 }
 
 fn problem(line: usize, col: usize, what: &str, fix: &str) -> Problem {
-    Problem { file: "tensile.toml".to_string(), line, col, what: what.to_string(), fix: fix.to_string() }
+    Problem { file: "jin.toml".to_string(), line, col, what: what.to_string(), fix: fix.to_string() }
 }
 
 fn ids(checks: &[Check]) -> Vec<&str> {
@@ -18,7 +18,7 @@ fn a_toml_syntax_error_is_one_problem_at_its_place_and_no_checks() {
     let (checks, problems) = read("[[check]]\nid = \"a\nrun = \"cargo test\"\n");
     assert_eq!(checks, Vec::new());
     assert_eq!(problems.len(), 1);
-    assert_eq!((problems[0].file.as_str(), problems[0].line), ("tensile.toml", 2));
+    assert_eq!((problems[0].file.as_str(), problems[0].line), ("jin.toml", 2));
     assert_eq!(problems[0].fix, "fix the TOML syntax");
 }
 

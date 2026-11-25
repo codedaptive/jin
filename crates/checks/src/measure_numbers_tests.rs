@@ -17,7 +17,7 @@ const NESTED: &str = "[[check]]\nid = \"d\"\nrun = \"bench.sh\"\nkind = \"measur
 
 #[test]
 fn measure_numbers_gives_the_numbers_of_each_check_read_checks_returned() {
-    let files = [file("tensile.toml", ROOT), file("x/tensile.toml", NESTED)];
+    let files = [file("jin.toml", ROOT), file("x/jin.toml", NESTED)];
     let checked = read_checks(&files, &|_| false);
     assert_eq!(checked.problems, Vec::new());
     let cases = [

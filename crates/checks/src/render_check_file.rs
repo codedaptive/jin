@@ -1,4 +1,4 @@
-//! `render_check_file`: the text of a proposed `tensile.toml`.
+//! `render_check_file`: the text of a proposed `jin.toml`.
 
 use crate::cargo_package::CargoPackage;
 use crate::folder_file::folder_file;
@@ -16,7 +16,7 @@ id  = \"pytest\"
 run = \"pytest\"
 ";
 
-/// The whole `tensile.toml` text: the header, then each package's checks in the order given, then the pytest check
+/// The whole `jin.toml` text: the header, then each package's checks in the order given, then the pytest check
 /// when `pytest`. Ends with one newline.
 ///
 /// Each cargo check runs `cargo test --manifest-path <M>`, where `<M>` is the package's `Cargo.toml` relative to the

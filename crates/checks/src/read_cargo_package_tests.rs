@@ -59,20 +59,20 @@ fn read_cargo_package_reads_the_name_and_finds_each_kind_of_target() {
         ("its", Ok(("its", false, false, true))),
         ("itx", Ok(("itx", false, true, false))),
         ("e2e", Ok(("e2e", false, false, true))),
-        ("noname", Err("noname/Cargo.toml has no [package] name: fix it, or write tensile.toml by hand")),
+        ("noname", Err("noname/Cargo.toml has no [package] name: fix it, or write jin.toml by hand")),
         (
             "badname",
             Err("badname/Cargo.toml names the package `my pkg`, which is not ASCII letters, digits, `-` and `_` \
-                 (Cargo's package-name rule): fix it, or write tensile.toml by hand"),
+                 (Cargo's package-name rule): fix it, or write jin.toml by hand"),
         ),
         (
             "emptyname",
             Err("emptyname/Cargo.toml names the package ``, which is not ASCII letters, digits, `-` and `_` \
-                 (Cargo's package-name rule): fix it, or write tensile.toml by hand"),
+                 (Cargo's package-name rule): fix it, or write jin.toml by hand"),
         ),
         (
             "missing",
-            Err("the workspace member `missing` has no Cargo.toml: fix the members list, or write tensile.toml by hand"),
+            Err("the workspace member `missing` has no Cargo.toml: fix the members list, or write jin.toml by hand"),
         ),
     ];
     let mut failures = Vec::new();

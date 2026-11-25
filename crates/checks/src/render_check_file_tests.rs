@@ -34,8 +34,8 @@ level  = "unit"
 "#;
     let both_targets = r#"
 [[check]]
-id     = "tn-unit"
-run    = "cargo test --manifest-path crates/tn/Cargo.toml --lib --bins"
+id     = "ccjin-unit"
+run    = "cargo test --manifest-path crates/ccjin/Cargo.toml --lib --bins"
 covers = "package"
 level  = "unit"
 "#;
@@ -69,7 +69,7 @@ run = "pytest"
         ("pytest only", vec![], true, format!("{HEADER}{pytest}")),
         (
             "packages in the order given, then pytest",
-            vec![package("tn", true, true, false), package("empty", false, false, false), package("app", false, true, false)],
+            vec![package("ccjin", true, true, false), package("empty", false, false, false), package("app", false, true, false)],
             true,
             format!("{HEADER}{both_targets}{app_bins_only}{pytest}"),
         ),

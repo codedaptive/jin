@@ -6,14 +6,14 @@ use crate::{Check, Cover, Kind};
 fn new_keeps_the_given_fields_and_defaults_the_rest() {
     let check = Check::new(
         "unit".into(),
-        "sub/tensile.toml".into(),
+        "sub/jin.toml".into(),
         vec!["cargo".into(), "test".into()],
         Kind::Command,
         Cover::Paths(vec!["src".into()]),
     );
 
     assert_eq!(check.id, "unit");
-    assert_eq!(check.file, "sub/tensile.toml");
+    assert_eq!(check.file, "sub/jin.toml");
     assert_eq!(check.line, 1);
     assert_eq!(check.col, 1);
     assert_eq!(check.run, vec!["cargo", "test"]);
@@ -38,7 +38,7 @@ fn new_keeps_the_given_fields_and_defaults_the_rest() {
     // does not, and a runner is left unset as well.
     let measure = Check::new(
         "speed".into(),
-        "tensile.toml".into(),
+        "jin.toml".into(),
         vec!["scripts/itest.sh".into()],
         Kind::Measure,
         Cover::Repository,

@@ -44,7 +44,7 @@ fn member_folders_resolves_members_and_globs_minus_exclude() {
             "a member outside the repository",
             &["crates/*", "../other"],
             &[],
-            Err(("the workspace member `../other` is outside the repository: fix the members list, or write tensile.toml by hand", false)),
+            Err(("the workspace member `../other` is outside the repository: fix the members list, or write jin.toml by hand", false)),
         ),
         ("no members", &[], &[], Ok(&[])),
     ];

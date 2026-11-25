@@ -45,7 +45,7 @@ fn workspace(app_manifest: &str) -> Vec<Entry> {
     vec![
         file("Cargo.toml", "[workspace]\nmembers = [\"crates/*\"]\n"),
         file("crates/app/Cargo.toml", app_manifest),
-        file("crates/app/tests/tensile.toml", ""),
+        file("crates/app/tests/jin.toml", ""),
         file("crates/leaf/Cargo.toml", "[package]\nname = \"leaf\"\n"),
         file("crates/mid/Cargo.toml", "[package]\nname = \"mid\"\n"),
         file("new/twin/Cargo.toml", "[package]\nname = \"twin\"\n"),
@@ -81,7 +81,7 @@ fn resolve_package_cover_says_whether_an_error_is_a_read_failure() {
     for (name, package, runner, app_manifest, refused, unlisted, message, read_failure) in rows {
         let inner = TestReader { entries: workspace(app_manifest), refused: vec![refused] };
         let reader = UnlistingReader { inner, unlisted };
-        let got = resolve_package_cover(&cover_check(package, runner, "crates/app/tests/tensile.toml"), &reader);
+        let got = resolve_package_cover(&cover_check(package, runner, "crates/app/tests/jin.toml"), &reader);
         let ok = match &got {
             Err(e) if message.ends_with('(') => e.to_string().starts_with(&message) && e.is_read_failure() == read_failure,
             Err(e) => e.to_string() == message && e.is_read_failure() == read_failure,

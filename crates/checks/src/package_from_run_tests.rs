@@ -22,8 +22,8 @@ type Row = (&'static str, &'static str, &'static [&'static str], Result<Option<(
 
 #[test]
 fn package_from_run_reads_the_name_and_manifest_or_names_the_fix() {
-    let top = "tensile.toml";
-    let app = "crates/app/tensile.toml";
+    let top = "jin.toml";
+    let app = "crates/app/jin.toml";
     let rows: [Row; 19] = [
         ("none", top, &["cargo", "test", "--lib"], Ok(None)),
         ("-p", top, &["cargo", "test", "-p", "app"], Ok(Some((Some("app"), None)))),

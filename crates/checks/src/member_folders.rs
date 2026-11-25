@@ -24,7 +24,7 @@ pub(crate) fn member_folders(
         let path = normalise(member);
         if path.split('/').any(|segment| segment == "..") {
             return Err(CoverError::unresolved(format!(
-                "the workspace member `{member}` is outside the repository: fix the members list, or write tensile.toml by hand"
+                "the workspace member `{member}` is outside the repository: fix the members list, or write jin.toml by hand"
             )));
         }
         found.extend(resolve(reader, &path)?);
