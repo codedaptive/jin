@@ -6,9 +6,9 @@ use crate::Cmd;
 
 #[test]
 fn program_and_args_are_passed_as_given() {
-    let cmd = Cmd { args: vec!["-c".into(), "echo a b".into()], ..Cmd::new("sh") };
+    let cmd = Cmd { args: vec!["-c".into(), "echo a b".into()], ..Cmd::new("procio-no-such-program") };
     let command = command_for(&cmd, None, &[], false);
-    assert_eq!(command.get_program(), OsStr::new("sh"));
+    assert_eq!(command.get_program(), OsStr::new("procio-no-such-program"));
     let args: Vec<&OsStr> = command.get_args().collect();
     assert_eq!(args, [OsStr::new("-c"), OsStr::new("echo a b")]);
 }

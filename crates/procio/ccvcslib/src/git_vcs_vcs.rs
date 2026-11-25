@@ -34,6 +34,7 @@ use super::git_make_repository::git_make_repository;
 use super::git_nested_repository_pins::git_nested_repository_pins;
 use super::git_record_nested_repository::git_record_nested_repository;
 use super::git_track_paths::git_track_paths;
+use super::git_track_paths_with_kinds::git_track_paths_with_kinds;
 use super::git_uncommitted_diff::git_uncommitted_diff;
 use super::git_untracked_entries::git_untracked_entries;
 use super::git_working_tree_diff::git_working_tree_diff;
@@ -44,6 +45,7 @@ use super::{
     UncommittedPath, Vcs, VcsError, WorkingCopyFiles,
 };
 use super::RevisionEntry;
+use super::RevisionEntryKind;
 use std::path::{Path, PathBuf};
 
 impl Vcs for GitVcs {
@@ -207,6 +209,12 @@ impl Vcs for GitVcs {
     /// `git_track_paths`; no time limit; answers Tensile's runners adding a sealed copy's files.
     fn track_paths(&self, dir: &Path, paths: &[String]) -> Result<(), VcsError> {
         git_track_paths(self.policy, dir, paths)
+    }
+
+    /// `git_track_paths_with_kinds`; its prefix read bounded, its add, listing and index write with no time limit;
+    /// answers Tensile's runners adding a sealed copy's files with their kinds.
+    fn track_paths_with_kinds(&self, dir: &Path, paths: &[(String, RevisionEntryKind)]) -> Result<(), VcsError> {
+        git_track_paths_with_kinds(self.policy, dir, paths)
     }
 
     /// `git_copy_repository_at`; no time limit; answers Tensile's runners copying a submodule.

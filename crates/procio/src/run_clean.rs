@@ -2,7 +2,8 @@
 //!
 //! No sibling unit tests: it starts a real program and makes and removes real folders, which a unit test may not.
 //! Its pure parts (`kept_env`, `scratch_env`, `command_for`) have their own; it is proved by the integration tests
-//! in `tests/run_clean_env.rs` and `tests/run_clean_home.rs`, and on Windows `tests/run_logged_windows.rs`.
+//! in `tests/run_clean_env.rs`, `tests/run_clean_home.rs` and `tests/run_clean_stderr_log.rs`, and on Windows
+//! `tests/run_logged_windows.rs`.
 
 use std::io::{self, Write};
 use std::time::Instant;
@@ -30,7 +31,8 @@ use crate::RunSpec;
 /// tree by then (on unix all but leftovers it could not find, see its doc; on Windows the whole job), so nothing of
 /// the run should still write there.
 /// A home that cannot be removed is named in one line on stderr and the run's report is still returned.
-/// The log is the caller's path, never inside the scratch home, so the evidence outlives the cleanup.
+/// The log and the stderr log are the caller's paths, never inside the scratch home, so the evidence outlives the
+/// cleanup.
 pub fn run_clean(spec: &RunSpec, clean: &CleanRun) -> RunReport {
     let start = Instant::now();
     let home = if clean.scratch_home {
@@ -46,7 +48,8 @@ pub fn run_clean(spec: &RunSpec, clean: &CleanRun) -> RunReport {
     };
     let kept = clean.keep_env.as_ref().map(|keep| kept_env(keep, std::env::vars_os(), cfg!(windows)));
     let extra = home.as_deref().map(scratch_env).unwrap_or_default();
-    let (outcome, cpu) = match spawn_logged(&spec.cmd, &spec.log, kept.as_deref(), &extra) {
+    let (outcome, cpu) = match spawn_logged(&spec.cmd, &spec.log, spec.stderr_log.as_deref(), kept.as_deref(), &extra)
+    {
         Ok(mut child) => watch_run(spec, &mut child, start),
         Err(outcome) => (outcome, None),
     };

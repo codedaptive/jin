@@ -1,9 +1,9 @@
 //! `run`: start a program, feed its stdin, capture both outputs, wait for its exit.
 //!
 //! No sibling unit tests: any test of `run` starts a process, which a unit test may not, so the runner is
-//! proved by the integration tests in `tests/run.rs`. Its parts (`command_for`,
-//! `kill_group_cmd`, `poll_exit_after_pipes`, `spawn_error`, `spawn_reader`, `spawn_writer`, `wait_deadline`) each
-//! have their own unit tests.
+//! proved by the integration tests in `tests/run.rs` and, on Windows, `tests/run_windows.rs`. Its parts
+//! (`command_for`, `kill_group_cmd`, `poll_exit_after_pipes`, `spawn_error`, `spawn_reader`, `spawn_writer`,
+//! `wait_deadline`) each have their own unit tests.
 
 use std::io;
 #[cfg(unix)]
@@ -13,6 +13,8 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use crate::command_for::command_for;
+#[cfg(windows)]
+use crate::{is_executable::is_executable, resolve_program::resolve_program};
 #[cfg(unix)]
 use crate::kill_group_cmd::kill_group_cmd;
 #[cfg(unix)]
@@ -22,7 +24,9 @@ use crate::spawn_error::spawn_error;
 use crate::spawn_reader::spawn_reader;
 use crate::spawn_writer::spawn_writer;
 use crate::wait_deadline::wait_deadline;
-use crate::{which, Cmd, Output, ProcError};
+#[cfg(not(windows))]
+use crate::which;
+use crate::{Cmd, Output, ProcError};
 
 /// Runs `cmd` to its end. Any exit code is `Ok`: a non-zero exit is the program's answer, not an error.
 /// The stdin writer and both output readers start before the wait, so no pipe can fill and block the child.
@@ -37,7 +41,7 @@ pub fn run(cmd: &Cmd) -> Result<Output, ProcError> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|io| spawn_error(&cmd.program, io, which(&cmd.program).is_some()))?;
+        .map_err(|io| spawn_error(&cmd.program, io, found(cmd)))?;
     let (Some(stdin), Some(stdout), Some(stderr)) = (child.stdin.take(), child.stdout.take(), child.stderr.take())
     else {
         stop(&mut child, cmd);
@@ -130,6 +134,15 @@ fn kill_group(_child: &Child) {}
 /// A pipe thread's result; a thread that panicked becomes an io error.
 fn joined<T>(handle: JoinHandle<io::Result<T>>) -> io::Result<T> {
     handle.join().unwrap_or_else(|_| Err(io::Error::other("a pipe thread panicked")))
+}
+
+/// Whether the spawn's own lookup finds the program (on Windows `command_for`'s), so NotFound means not found.
+fn found(cmd: &Cmd) -> bool {
+    #[cfg(windows)]
+    let found = resolve_program(cmd, None, &[], |name| std::env::var_os(name), is_executable);
+    #[cfg(not(windows))]
+    let found = which(&cmd.program);
+    found.is_some()
 }
 
 fn spawn_failed(cmd: &Cmd, io: io::Error) -> ProcError {

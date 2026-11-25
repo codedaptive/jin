@@ -7,10 +7,10 @@ use crate::run_spec::RunSpec;
 use crate::stop_cause::StopCause;
 
 impl StopCause {
-    /// Gives `watch` this sample (`elapsed` since the start, the log's `output_len`, the tree's CPU or `None` when
-    /// it could not be read) and says why the tree must be stopped now, if it must: `Hung` when the watch calls it
-    /// hung, else `OverLimit` when `elapsed` is at or past `spec.limit`, else `None`. Hung is checked first, so a
-    /// run that is both is reported hung.
+    /// Gives `watch` this sample (`elapsed` since the start, `output_len` the bytes in the log and the stderr log
+    /// together, the tree's CPU or `None` when it could not be read) and says why the tree must be stopped now, if it
+    /// must: `Hung` when the watch calls it hung, else `OverLimit` when `elapsed` is at or past `spec.limit`, else
+    /// `None`. Hung is checked first, so a run that is both is reported hung.
     pub(crate) fn now(
         spec: &RunSpec,
         watch: &mut HangWatch,

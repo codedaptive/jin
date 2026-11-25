@@ -1,4 +1,5 @@
-//! `run_logged`: run a program with its whole output to a log, watched for hangs and the wall-clock limit (spec s11).
+//! `run_logged`: run a program with its whole output to a log (or stdout and stderr to a log each), watched for
+//! hangs and the wall-clock limit (spec s11).
 //!
 //! No sibling unit tests: it starts a real program (through `run_clean`), which a unit test may not.
 //! `run_clean`'s parts have their own; it is proved by the integration tests in `tests/run_logged.rs`, and on
@@ -9,12 +10,13 @@ use crate::run_clean::run_clean;
 use crate::run_report::RunReport;
 use crate::RunSpec;
 
-/// Runs `spec.cmd` with stdin null and stdout and stderr both written whole to `spec.log`, and every `spec.tick`
-/// samples the log's length and the tree's CPU. It is `run_clean` with the default `CleanRun`: the program inherits
-/// the whole environment, its home included.
+/// Runs `spec.cmd` with stdin null and stdout and stderr both written whole to `spec.log`, or, with
+/// `spec.stderr_log` set, stdout to `spec.log` and stderr to the stderr log, and every `spec.tick` samples the
+/// output's length (both files' bytes) and the tree's CPU. It is `run_clean` with the default `CleanRun`: the program
+/// inherits the whole environment, its home included.
 ///
-/// - Hung: the log has not grown for `spec.hang_window` and the tree used under 1% CPU across it. A run whose tree
-///   CPU cannot be read is never called hung.
+/// - Hung: the output (the log and the stderr log, when set) has not grown for `spec.hang_window` and the tree used
+///   under 1% CPU across it. A run whose tree CPU cannot be read is never called hung.
 /// - Over the limit: the run has gone `spec.limit` or longer.
 /// - Stop, on unix: either one stops the tree by pid (the tree is the program's process group and every process
 ///   under the program or a group member; a process that left the group and was reparented to init can be missed,
@@ -30,8 +32,9 @@ use crate::RunSpec;
 ///   `OverLimit`, even when leftovers were stopped.
 /// - Every `spec.alive_every`, one alive line goes to stderr.
 /// - With `spec.pass_through`, the output is also copied to stderr on each tick that finds the child not ended (the
-///   tick that stops the run too) and once more when the run ends; a write to stderr that fails is skipped. The
-///   log is the same either way.
+///   tick that stops the run too) and once more when the run ends: the log's new bytes, then the stderr log's when
+///   set, so the order between the two streams within a tick is not kept. A write to stderr that fails is skipped.
+///   The files are the same either way.
 ///
 /// The wall time runs until the run returns, so it includes a leftover stop and, on unix, its grace. On unix the CPU
 /// time is the tree's as sampled from the process table, so a process that lived less than a tick may not be

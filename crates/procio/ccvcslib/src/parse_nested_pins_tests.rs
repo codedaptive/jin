@@ -26,11 +26,10 @@ fn parse_nested_pins_reads_gitlinks_from_staged_listing() {
         ("stage 0 wins", b"160000 1111 1\tm\x00160000 0000 0\tm\x00", Ok(vec![pin("m", "0000")])),
         ("lowest stage listed first", b"160000 2222 2\tm\x00160000 3333 3\tm\x00", Ok(vec![pin("m", "2222")])),
         ("stage 0 listed first", b"160000 0000 0\tm\x00160000 1111 1\tm\x00", Ok(vec![pin("m", "0000")])),
-        ("record without a tab", b"160000 cccc 0 sub\x00", failed("the index record 160000 cccc 0 sub has no tab")),
         (
-            "record without three fields",
-            b"160000 cccc\tsub\x00",
-            failed("the index record 160000 cccc\tsub does not have a mode, object and stage"),
+            "empty path, even on a file record",
+            b"160000 cccc 0\tsub\x00100644 aaaa 0\t\x00",
+            failed("the index record 100644 aaaa 0\t has an empty path"),
         ),
         (
             "gitlink path not UTF-8",

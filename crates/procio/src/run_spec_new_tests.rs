@@ -12,6 +12,7 @@ fn defaults_follow_the_spec() {
         RunSpec {
             cmd: Cmd::new("cargo"),
             log: PathBuf::from("/tmp/out.log"),
+            stderr_log: None,
             limit: None,
             hang_window: Duration::from_secs(600),
             kill_grace: Duration::from_secs(15),

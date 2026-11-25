@@ -49,6 +49,18 @@ fn shell(script: &str) -> Cmd {
 }
 
 #[test]
+fn stdout_alone_reaches_the_log_with_stderr_noise() {
+    let dir = TempDir::new();
+    let mut run_spec = spec(shell("echo noise 1>&2 & echo 1.2.3"), &dir);
+    run_spec.stderr_log = Some(dir.path("stderr.log"));
+    let report = run_clean(&run_spec, &CleanRun::default());
+    assert_eq!(report.outcome, Outcome::Exited { code: 0 });
+    let log = fs::read_to_string(dir.path("output.log")).unwrap();
+    assert_eq!(log.lines().next().unwrap().trim_end_matches('\r'), "1.2.3");
+    assert!(fs::read_to_string(dir.path("stderr.log")).unwrap().contains("noise"));
+}
+
+#[test]
 fn exit_code_passes_through() {
     let dir = TempDir::new();
     assert_eq!(run_logged(&spec(shell("exit 3"), &dir)).outcome, Outcome::Exited { code: 3 });

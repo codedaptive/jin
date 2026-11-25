@@ -1,9 +1,10 @@
 //! Runner-facing writes to real git repositories.
 
 use std::fs;
-use ccvcslib::{GitVcs, Revision, Vcs, VcsError};
+use std::path::PathBuf;
+use ccvcslib::{GitVcs, Revision, RevisionEntryKind, Vcs, VcsError};
 use crate::git_fixture::{commit_all, git_out};
-use crate::test_repo::{init_repo, TempDir};
+use crate::test_repo::{git, init_repo, TempDir};
 
 #[test]
 fn make_repository_initializes_the_existing_folder() {
@@ -42,6 +43,67 @@ fn track_paths_adds_literal_names_and_overrides_ignore() {
     let before = git_out(&repo, &["ls-files", "-s"]);
     assert_eq!(vcs.track_paths(&repo, &[]), Ok(()));
     assert_eq!(git_out(&repo, &["ls-files", "-s"]), before);
+}
+
+#[test]
+fn track_paths_with_kinds_records_each_kind_whatever_the_config() {
+    let tmp = TempDir::new("track-kinds");
+    let repo = init_repo(&tmp.join("repo"));
+    git(&repo, &["config", "core.fileMode", "false"]);
+    git(&repo, &["config", "core.symlinks", "false"]);
+    // Every file plain, no exec bit, the link a file holding its target: git alone would record each as 100644.
+    fs::write(repo.join("run.sh"), "#!/bin/sh\n").unwrap();
+    fs::write(repo.join("link"), "target").unwrap();
+    fs::write(repo.join("plain.txt"), "plain\n").unwrap();
+    fs::create_dir(repo.join("sub")).unwrap();
+    fs::write(repo.join("sub/f.txt"), "f\n").unwrap();
+    let vcs = GitVcs::default();
+    let top = [
+        ("run.sh".to_string(), RevisionEntryKind::ExecutableFile),
+        ("link".to_string(), RevisionEntryKind::Link),
+        ("plain.txt".to_string(), RevisionEntryKind::File),
+    ];
+    assert_eq!(vcs.track_paths_with_kinds(&repo, &top), Ok(()));
+    // From a subfolder the name is relative to it; the entry lands at sub/f.txt, with no top-level f.txt.
+    assert_eq!(vcs.track_paths_with_kinds(&repo.join("sub"), &[("f.txt".into(), RevisionEntryKind::File)]), Ok(()));
+    let listed: Vec<(PathBuf, RevisionEntryKind)> =
+        vcs.tracked_entries(&repo).unwrap().into_iter().map(|entry| (entry.path, entry.kind)).collect();
+    let expected = [
+        ("README.md", RevisionEntryKind::File),
+        ("link", RevisionEntryKind::Link),
+        ("plain.txt", RevisionEntryKind::File),
+        ("run.sh", RevisionEntryKind::ExecutableFile),
+        ("src/deep/sub/leaf.ts", RevisionEntryKind::File),
+        ("sub/f.txt", RevisionEntryKind::File),
+    ];
+    let expected: Vec<(PathBuf, RevisionEntryKind)> = expected.iter().map(|(p, k)| (PathBuf::from(p), *k)).collect();
+    assert_eq!(listed, expected);
+    // The blob of "target" (`printf target | git hash-object --stdin`).
+    assert_eq!(git_out(&repo, &["ls-files", "-s", "link"]), "120000 1de565933b05f74c75ff9a6520af5f9f8a5a2f1d 0\tlink");
+    // A real link to "target", added under core.symlinks=false, is stored as the same blob.
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink("target", repo.join("real-link")).unwrap();
+        assert_eq!(vcs.track_paths_with_kinds(&repo, &[("real-link".into(), RevisionEntryKind::Link)]), Ok(()));
+        assert_eq!(
+            git_out(&repo, &["ls-files", "-s", "real-link"]),
+            "120000 1de565933b05f74c75ff9a6520af5f9f8a5a2f1d 0\treal-link",
+        );
+    }
+
+    // A kind the index cannot hold is refused before anything is recorded with a kind: two.txt stays as add left it.
+    fs::write(repo.join("two.txt"), "two\n").unwrap();
+    fs::write(repo.join("other.txt"), "other\n").unwrap();
+    let mismatch = [
+        ("two.txt".to_string(), RevisionEntryKind::ExecutableFile),
+        ("other.txt".to_string(), RevisionEntryKind::NestedRepository),
+    ];
+    assert!(matches!(vcs.track_paths_with_kinds(&repo, &mismatch), Err(VcsError::Failed(_))));
+    assert_eq!(
+        git_out(&repo, &["ls-files", "-s", "two.txt", "other.txt"]),
+        "100644 e45c9c2666d44e0327c1f9c239a74c508336053e 0\tother.txt\n\
+         100644 f719efd430d52bcfc8566a43b2eb655688d38871 0\ttwo.txt",
+    );
 }
 
 #[test]
