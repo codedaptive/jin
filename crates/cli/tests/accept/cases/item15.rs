@@ -3,8 +3,6 @@
 //! every check names which. HOME is the world's empty home holding one bystander file, and stdin is null, so the
 //! skill offer must not wait for an answer. The bin folder install picks is read from what it placed.
 use std::collections::BTreeMap;
-use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -87,9 +85,14 @@ fn verb(c: &mut Checks, w: &World, dir: &Path, (program, how): (&Path, &str), na
     ok
 }
 
-/// True when `file` is an executable file and `file --version` exits 0.
+/// True when `file` is an executable file (on unix, one with an exec bit) and `file --version` exits 0.
 fn version_runs(w: &World, file: &Path) -> bool {
-    let executable = fs::metadata(file).is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0);
+    let executable = file.is_file();
+    #[cfg(unix)]
+    let executable = executable && {
+        use std::os::unix::fs::PermissionsExt;
+        file.metadata().is_ok_and(|meta| meta.permissions().mode() & 0o111 != 0)
+    };
     executable && run(w, &w.root, file, &["--version"]).code == Some(0)
 }
 

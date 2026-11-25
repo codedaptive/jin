@@ -1,8 +1,7 @@
 //! Item 18: a covered file edited while the run goes on gives `broken`, exit 5, and a receipt that answers nothing;
-//! a change to a covered file's executable bit alone, or an uncommitted edit inside a submodule, makes the check run
-//! again; a `--sealed` run passes on the hashed code whatever is edited meanwhile.
+//! a change to a covered file's executable bit alone (on unix), or an uncommitted edit inside a submodule, makes the
+//! check run again; a `--sealed` run passes on the hashed code whatever is edited meanwhile.
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Child;
 use std::time::{Duration, Instant};
@@ -35,6 +34,7 @@ fn item_18_edits_during_a_run_mode_bits_submodules_and_sealed_runs() {
     run_case(18, |w, c| {
         let repo = new_repo(w, "eighteen", &[("tensile.toml", CHECK_FILE), ("src/lib.rs", LIB)]);
         edited_during_run(w, c, &repo);
+        #[cfg(unix)]
         exec_bit(w, c, &repo);
         submodule_edit(w, c, &repo);
         sealed_run(w, c, &repo);
@@ -71,8 +71,10 @@ fn receipt_verdict(file: &Path) -> Result<String, String> {
         .ok_or_else(|| format!("{} has no outcome.verdict string", file.display()))
 }
 
-/// (b) chmod +x src/lib.rs and nothing else: the check runs again.
+/// (b) chmod +x src/lib.rs and nothing else: the check runs again. Unix alone: other systems keep no exec bit.
+#[cfg(unix)]
 fn exec_bit(w: &World, c: &mut Checks, repo: &Path) {
+    use std::os::unix::fs::PermissionsExt;
     let lib = repo.join("src/lib.rs");
     let set_mode = |mode| fs::set_permissions(&lib, fs::Permissions::from_mode(mode));
     set_mode(0o755).unwrap_or_else(|e| panic!("chmod +x {}: {e}", lib.display()));
