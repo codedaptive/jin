@@ -1,8 +1,8 @@
 //! `Job::cpu`: the CPU time the job's processes have used, read from the job's accounting.
 //!
 //! No sibling unit tests: it queries a real job object, which a unit test may not make. The Windows watch calls it
-//! each tick; no test asserts its value, which only a Windows run can check. Its arithmetic, `job_cpu_time`, has
-//! its own tests.
+//! each tick; on Windows `silent_busy_process_is_over_limit_not_hung_and_reports_cpu` in `tests/run_logged.rs`
+//! asserts the reported CPU is above zero. Its arithmetic, `job_cpu_time`, has its own tests.
 
 use std::ffi::c_void;
 use std::ptr;

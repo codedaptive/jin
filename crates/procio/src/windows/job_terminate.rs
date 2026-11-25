@@ -1,7 +1,7 @@
 //! `Job::terminate`: end every process in the job at once.
 //!
-//! No sibling unit tests: it ends real processes, which a unit test may not. It is proved by the Windows integration
-//! tests in `tests/run_logged_windows.rs`.
+//! No sibling unit tests: it ends real processes, which a unit test may not. It is proved on Windows by the
+//! integration tests in `tests/run_logged.rs` and `tests/run_logged_windows.rs`.
 
 use windows_sys::Win32::System::JobObjects::TerminateJobObject;
 

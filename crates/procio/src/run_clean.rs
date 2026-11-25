@@ -2,8 +2,8 @@
 //!
 //! No sibling unit tests: it starts a real program and makes and removes real folders, which a unit test may not.
 //! Its pure parts (`kept_env`, `scratch_env`, `command_for`) have their own; it is proved by the integration tests
-//! in `tests/run_clean_env.rs`, `tests/run_clean_home.rs` and `tests/run_clean_stderr_log.rs`, and on Windows
-//! `tests/run_logged_windows.rs`.
+//! in `tests/run_clean_env.rs`, `tests/run_clean_home.rs` and `tests/run_clean_stderr_log.rs`, which run on Windows
+//! too.
 
 use std::io::{self, Write};
 use std::time::Instant;

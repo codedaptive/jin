@@ -1,9 +1,9 @@
 //! `which`: where a program would be found on PATH (and PATHEXT on Windows). Looks at files only; runs nothing.
 //!
 //! No sibling unit tests: it reads this process's PATH and PATHEXT. Its lookup has its own: `which_in` in
-//! `which_in_tests.rs` and the candidate names (`path_candidates`) in `path_candidates_tests.rs`. On unix `which` is
-//! proved by `which_finds_sh` and `which_misses_an_absent_program` in `tests/run.rs`; no test reaches its Windows
-//! PATHEXT branch.
+//! `which_in_tests.rs` and the candidate names (`path_candidates`) in `path_candidates_tests.rs`. `which` is proved by
+//! `which_finds_sh` and `which_misses_an_absent_program` in `tests/run.rs`; on Windows `which_finds_sh` looks up
+//! `cmd` and so reaches the PATHEXT branch.
 
 use std::env;
 use std::ffi::OsStr;

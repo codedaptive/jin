@@ -1,32 +1,26 @@
-#![cfg(unix)]
-
 //! procio's integration tests for the runner: `run` and `which` on real programs, with a throwaway dir
 //! where a test needs files.
 
+mod common;
+
 use std::ffi::OsString;
 use std::fs;
-use std::path::PathBuf;
+#[cfg(unix)]
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
+use common::{shell, unix_text, TempDir};
 use procio::{run, which, Cmd, ProcError};
 
 const MISSING: &str = "procio-no-such-program-zit";
 
-/// A fresh, empty dir under the temp dir, unique to this process and test; the test removes it at its end.
-fn scratch(test: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("procio-zit-{}-{test}", std::process::id()));
-    fs::create_dir(&dir).unwrap();
-    dir
-}
-
-fn sh(script: &str) -> Cmd {
-    Cmd { args: vec!["-c".into(), script.into()], ..Cmd::new("sh") }
-}
-
 #[test]
 fn true_exits_zero_with_empty_output() {
-    let out = run(&Cmd::new("true")).unwrap();
+    #[cfg(unix)]
+    let command = Cmd::new("true");
+    #[cfg(windows)]
+    let command = shell("", "exit 0");
+    let out = run(&command).unwrap();
     assert_eq!(out.code, Some(0));
     assert_eq!(out.stdout, b"");
     assert_eq!(out.stderr, b"");
@@ -34,7 +28,11 @@ fn true_exits_zero_with_empty_output() {
 
 #[test]
 fn false_is_an_answer_not_an_error() {
-    let out = run(&Cmd::new("false")).unwrap();
+    #[cfg(unix)]
+    let command = Cmd::new("false");
+    #[cfg(windows)]
+    let command = shell("", "exit 1");
+    let out = run(&command).unwrap();
     assert_eq!(out.code, Some(1));
 }
 
@@ -48,11 +46,9 @@ fn missing_program_on_path_is_not_found() {
 
 #[test]
 fn missing_absolute_path_is_not_found() {
-    let dir = scratch("missing_absolute_path");
-    let path = dir.join("absent-program");
-    let result = run(&Cmd::new(path.clone()));
-    fs::remove_dir_all(&dir).unwrap();
-    match result {
+    let dir = TempDir::new();
+    let path = dir.path("absent-program");
+    match run(&Cmd::new(path.clone())) {
         Err(ProcError::NotFound { program }) => assert_eq!(program, path.into_os_string()),
         other => panic!("expected NotFound, got {other:?}"),
     }
@@ -60,30 +56,46 @@ fn missing_absolute_path_is_not_found() {
 
 #[test]
 fn missing_cwd_with_existing_program_is_spawn() {
-    // Never created: the program exists, so the failure is the spawn, not NotFound.
-    let cwd = std::env::temp_dir().join(format!("procio-zit-{}-missing-cwd", std::process::id()));
-    match run(&Cmd { cwd: Some(cwd), ..Cmd::new("true") }) {
-        Err(ProcError::Spawn { program, .. }) => assert_eq!(program, OsString::from("true")),
+    let dir = TempDir::new();
+    let program = if cfg!(windows) { "cmd" } else { "true" };
+    match run(&Cmd { cwd: Some(dir.path("absent")), ..Cmd::new(program) }) {
+        Err(ProcError::Spawn { program: actual, .. }) => assert_eq!(actual, OsString::from(program)),
         other => panic!("expected Spawn, got {other:?}"),
     }
 }
 
 #[test]
 fn stdin_is_echoed_through_cat() {
-    let out = run(&Cmd { stdin: b"hello\nprocio\n".to_vec(), ..Cmd::new("cat") }).unwrap();
+    #[cfg(unix)]
+    let command = Cmd::new("cat");
+    #[cfg(windows)]
+    let dir = TempDir::new();
+    #[cfg(windows)]
+    let command = common::batch(&dir, "stdin", &[r#"findstr /r "^""#]);
+    // Windows input uses CRLF, the line ending findstr reads and writes, so no record is left unterminated.
+    let input: &[u8] = if cfg!(windows) { b"hello\r\nprocio\r\n" } else { b"hello\nprocio\n" };
+    let out = run(&Cmd { stdin: input.to_vec(), ..command }).unwrap();
     assert_eq!(out.code, Some(0));
+    #[cfg(unix)]
     assert_eq!(out.stdout, b"hello\nprocio\n");
+    #[cfg(windows)]
+    assert_eq!(unix_text(&String::from_utf8(out.stdout).unwrap()), "hello\nprocio\n");
 }
 
 #[test]
 fn large_output_on_both_pipes_does_not_deadlock() {
-    // 1 MiB on each pipe is far past a pipe buffer: reading one pipe after the other would block the child.
-    // The timeout only turns a deadlock into TimedOut instead of a hang; no duration is asserted.
-    let cmd = Cmd {
-        timeout: Some(Duration::from_secs(120)),
-        ..sh("head -c 1048576 /dev/zero; head -c 1048576 /dev/zero >&2")
+    #[cfg(unix)]
+    let command = shell("head -c 1048576 /dev/zero; head -c 1048576 /dev/zero >&2", "");
+    #[cfg(windows)]
+    let dir = TempDir::new();
+    #[cfg(windows)]
+    fs::write(dir.path("payload"), vec![b'a'; 1_048_576]).unwrap();
+    #[cfg(windows)]
+    let command = Cmd {
+        cwd: Some(dir.0.clone()),
+        ..common::batch(&dir, "large-output", &["type payload", "type payload 1>&2"])
     };
-    let out = run(&cmd).unwrap();
+    let out = run(&Cmd { timeout: Some(Duration::from_secs(120)), ..command }).unwrap();
     assert_eq!(out.code, Some(0));
     assert_eq!(out.stdout.len(), 1_048_576);
     assert_eq!(out.stderr.len(), 1_048_576);
@@ -91,28 +103,47 @@ fn large_output_on_both_pipes_does_not_deadlock() {
 
 #[test]
 fn timeout_kills_and_reaps_the_child() {
-    let dir = scratch("timeout_kills_and_reaps");
-    let pid_file = dir.join("pid");
-    let script = format!("echo $$ > '{}'; exec sleep 30", pid_file.display());
-    let cmd = Cmd { timeout: Some(Duration::from_secs(5)), ..sh(&script) };
-    let result = run(&cmd);
-    let pid = fs::read_to_string(&pid_file).unwrap().trim().to_string();
-    fs::remove_dir_all(&dir).unwrap();
+    let dir = TempDir::new();
+    #[cfg(unix)]
+    let pid_file = dir.path("pid");
+    #[cfg(unix)]
+    let command = shell(&format!("echo $$ > '{}'; exec sleep 30", pid_file.display()), "");
+    #[cfg(unix)]
+    let expected = OsString::from("sh");
+    // A ticker: appends a line about once a second for as long as its cmd lives.
+    #[cfg(windows)]
+    let command = Cmd {
+        cwd: Some(dir.0.clone()),
+        ..common::batch(&dir, "ticker", &[":tick", "echo tick>>ticks", "ping -n 2 127.0.0.1 >nul", "goto tick"])
+    };
+    #[cfg(windows)]
+    let expected = dir.path("ticker.cmd").into_os_string();
+    let result = run(&Cmd { timeout: Some(Duration::from_secs(5)), ..command });
     match result {
         Err(ProcError::TimedOut { program, after }) => {
-            assert_eq!(program, OsString::from("sh"));
+            assert_eq!(program, expected);
             assert_eq!(after, Duration::from_secs(5));
         }
         other => panic!("expected TimedOut, got {other:?}"),
     }
-    // A zombie still answers kill -0, so a failure here proves the child was killed and reaped. Its "No such
-    // process" on stderr is that expected answer, so stderr is discarded.
-    let alive = Command::new("kill").args(["-0", &pid]).stderr(Stdio::null()).status().unwrap();
-    assert!(!alive.success(), "child {pid} still exists after TimedOut");
+    // The killed cmd ran the loop; its ping grandchild writes nothing, so the file stops growing.
+    #[cfg(windows)]
+    {
+        let before = fs::metadata(dir.path("ticks")).unwrap().len();
+        assert!(before > 0, "the ticker never ticked");
+        std::thread::sleep(Duration::from_secs(3));
+        assert_eq!(fs::metadata(dir.path("ticks")).unwrap().len(), before, "the ticker still ticks after TimedOut");
+    }
+    // Unix zombies still answer kill -0 until reaped.
+    #[cfg(unix)]
+    {
+        let pid = fs::read_to_string(&pid_file).unwrap().trim().to_string();
+        let alive = Command::new("kill").args(["-0", &pid]).stderr(Stdio::null()).status().unwrap();
+        assert!(!alive.success(), "child {pid} still exists after TimedOut");
+    }
 }
 
-/// `pid`'s state from `ps`: `Some(true)` for a zombie, `Some(false)` once no such process is listed, `None` while
-/// it still runs.
+#[cfg(unix)]
 fn exit_state(pid: &str) -> Option<bool> {
     let out = Command::new("ps").args(["-o", "stat=", "-p", pid]).output().unwrap();
     let stat = String::from_utf8_lossy(&out.stdout);
@@ -125,19 +156,20 @@ fn exit_state(pid: &str) -> Option<bool> {
     }
 }
 
-/// An exited child stays unreaped while a grandchild holds its stdout open.
+// Zombies and reaping are Unix notions.
+#[cfg(unix)]
 #[test]
 fn an_exited_child_stays_unreaped_while_a_grandchild_holds_stdout() {
-    let dir = scratch("exited_child_unreaped");
+    let dir = TempDir::new();
     let cmd = Cmd {
-        cwd: Some(dir.clone()),
+        cwd: Some(dir.0.clone()),
         timeout: Some(Duration::from_secs(60)),
-        ..sh("sleep 60 & echo \"$$ $!\" > tmp; mv tmp pids; exit 0")
+        ..shell("sleep 60 & echo \"$$ $!\" > tmp; mv tmp pids; exit 0", "")
     };
     let runner = std::thread::spawn(move || run(&cmd));
     let pids = (0..600).find_map(|_| {
         std::thread::sleep(Duration::from_millis(100));
-        fs::read_to_string(dir.join("pids")).ok()
+        fs::read_to_string(dir.path("pids")).ok()
     }).unwrap_or_default();
     let mut pids = pids.split_whitespace();
     let child = pids.next();
@@ -155,23 +187,22 @@ fn an_exited_child_stays_unreaped_while_a_grandchild_holds_stdout() {
         Command::new("kill").args(["-KILL", pid]).status().unwrap();
     }
     let result = runner.join();
-    fs::remove_dir_all(&dir).unwrap();
     assert!(zombie, "the child was reaped while a grandchild held its stdout");
     assert_eq!(result.unwrap().unwrap().code, Some(0));
 }
 
+// Unix process groups are killed on timeout; Windows stops only the direct child.
+#[cfg(unix)]
 #[test]
 fn timeout_kills_a_grandchild_holding_stdout() {
-    let dir = scratch("timeout_kills_a_grandchild");
-    let pid_file = dir.join("pid");
-    // The child exits at once; only the backgrounded sleep, which inherits stdout, keeps the pipe open.
+    let dir = TempDir::new();
+    let pid_file = dir.path("pid");
     let script = format!("sleep 60 & echo $! > '{}'; exit 0", pid_file.display());
-    let cmd = Cmd { timeout: Some(Duration::from_secs(3)), ..sh(&script) };
+    let cmd = Cmd { timeout: Some(Duration::from_secs(3)), ..shell(&script, "") };
     let result = run(&cmd);
     let pid = fs::read_to_string(&pid_file).unwrap().trim().to_string();
-    // Waits for an event, not a duration: up to 600 polls of 100 ms for the grandchild to go. A grandchild killed
-    // with the child's group is reparented to init and stays a zombie until init reaps it, so a zombie counts as gone.
     let gone = (0..600).any(|_| {
+        // A zombie counts as gone: it no longer runs and holds no pipe.
         if exit_state(&pid).is_some() {
             return true;
         }
@@ -181,7 +212,6 @@ fn timeout_kills_a_grandchild_holding_stdout() {
     if !gone {
         Command::new("kill").args(["-KILL", &pid]).status().unwrap();
     }
-    fs::remove_dir_all(&dir).unwrap();
     match result {
         Err(ProcError::TimedOut { program, after }) => {
             assert_eq!(program, OsString::from("sh"));
@@ -194,26 +224,36 @@ fn timeout_kills_a_grandchild_holding_stdout() {
 
 #[test]
 fn cwd_env_add_and_env_remove_apply() {
-    let dir = scratch("cwd_env");
+    let dir = TempDir::new();
+    #[cfg(unix)]
+    let command = shell(r#"pwd -P; echo "$PROCIO_TEST_A"; echo "${HOME-unset}""#, "");
+    #[cfg(windows)]
+    let command = common::batch(&dir, "cwd-env", &["cd", "echo %PROCIO_TEST_A%", "if defined USERPROFILE (echo set) else (echo unset)"]);
     let cmd = Cmd {
-        cwd: Some(dir.clone()),
+        cwd: Some(dir.0.clone()),
         env: vec![("PROCIO_TEST_A".into(), "yes".into())],
-        env_remove: vec!["HOME".into()],
-        ..sh(r#"pwd -P; echo "$PROCIO_TEST_A"; echo "${HOME-unset}""#)
+        env_remove: vec![if cfg!(windows) { "USERPROFILE" } else { "HOME" }.into()],
+        ..command
     };
-    let result = run(&cmd);
-    let real = fs::canonicalize(&dir).unwrap();
-    fs::remove_dir_all(&dir).unwrap();
-    let out = result.unwrap();
+    let out = run(&cmd).unwrap();
     assert_eq!(out.code, Some(0));
-    let expected = format!("{}\nyes\nunset\n", real.display());
-    assert_eq!(String::from_utf8(out.stdout).unwrap(), expected);
+    let text = unix_text(&String::from_utf8(out.stdout).unwrap());
+    let mut lines = text.lines();
+    let cwd = lines.next().unwrap();
+    #[cfg(unix)]
+    assert_eq!(cwd, fs::canonicalize(&dir.0).unwrap().to_str().unwrap());
+    #[cfg(windows)]
+    assert!(cwd.eq_ignore_ascii_case(dir.0.to_str().unwrap()), "unexpected cwd: {cwd}");
+    assert_eq!(lines.collect::<Vec<_>>(), ["yes", "unset"]);
 }
 
 #[test]
 fn which_finds_sh() {
-    let found = which("sh").unwrap();
+    let found = which(if cfg!(windows) { "cmd" } else { "sh" }).unwrap();
+    #[cfg(unix)]
     assert_eq!(found.file_name().unwrap(), "sh");
+    #[cfg(windows)]
+    assert!(found.file_name().unwrap().to_string_lossy().eq_ignore_ascii_case("cmd.exe"));
     assert!(found.exists());
 }
 
