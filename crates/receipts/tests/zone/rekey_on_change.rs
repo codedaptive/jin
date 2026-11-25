@@ -33,7 +33,7 @@ fn committed_outside_cover_edit_does_not_rekey() {
 fn committed_shared_receipt_does_not_rekey_whole_repository() {
     let dir = tempdir().unwrap(); init(dir.path());
     let c = check(&CHECK.replace("covers = [\"src\"]\n", "")); let before = key(dir.path(), &c);
-    write(dir.path(), "validation/tensile/unit/new.json", "new receipt"); commit(dir.path(), "new receipt");
+    write(dir.path(), "validation/jin/unit/new.json", "new receipt"); commit(dir.path(), "new receipt");
     assert_eq!(before, key(dir.path(), &c));
 }
 

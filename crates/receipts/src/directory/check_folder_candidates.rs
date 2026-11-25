@@ -1,7 +1,7 @@
 use super::check_folder_names;
 use super::directory_root::DIRECTORY;
 
-/// The repo-relative paths of `check_id`'s folders under `validation/tensile/`, in the order receipts reads them
+/// The repo-relative paths of `check_id`'s folders under `validation/jin/`, in the order receipts reads them
 /// (`read_test_list` among others): the folder named by `check_folder_name`, then the raw-id folder when
 /// `legacy_check_folder` gives one (the id is one plain name that differs). Each is joined with `/` on every
 /// platform, Windows included, as git wants a path at a revision, so each can be passed to git as it is. A `\` in

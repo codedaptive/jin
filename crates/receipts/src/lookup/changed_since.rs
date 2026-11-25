@@ -6,7 +6,7 @@ use crate::receipt::Receipt;
 use super::{ChangeKind, FileChange};
 
 /// The covered files that differ from the receipt's record of them, sorted by path: added, removed or modified.
-/// Tensile's own folders are never reported, even where a receipt's record names them.
+/// ccjin's own folders are never reported, even where a receipt's record names them.
 pub fn changed_since(receipt: &Receipt, entries: &[CoverEntry], rules: &CoverRules) -> Vec<FileChange> {
     let now = file_digests(entries, rules);
     let then = &receipt.code.files;

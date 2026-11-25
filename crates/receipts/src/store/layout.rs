@@ -1,7 +1,7 @@
-//! Where each part of the store lives (spec s7): `.tensile/` at the top of the working folder, ignored by git
+//! Where each part of the store lives (spec s7): `.jin/` at the top of the working folder, ignored by git
 //! through its own `.gitignore`.
 
-pub(super) const STORE_DIR: &str = ".tensile";
+pub(super) const STORE_DIR: &str = ".jin";
 /// The store's `.gitignore`: it ignores everything in the store, itself included, so the repository's own
 /// ignore file is never touched.
 pub(super) const GITIGNORE: &str = ".gitignore";

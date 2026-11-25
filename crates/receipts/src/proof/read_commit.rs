@@ -11,7 +11,7 @@ use crate::entries::{commit_entries, EntriesError};
 use crate::key::check_key;
 
 /// What commit `rev` holds for its proof (spec s12), from the commit alone: no store, no checkout, nothing written,
-/// so every clone gives the same answer. The check files are the commit's `tensile.toml` files at any depth; each
+/// so every clone gives the same answer. The check files are the commit's `jin.toml` files at any depth; each
 /// sound check's key is taken over the commit's covered entries (its cover paths plus what `pinning` adds for it,
 /// less its own results file), and its receipts are the commit's own receipts of that check, each with its bytes.
 /// A package cover is
@@ -38,7 +38,7 @@ pub(crate) fn read_commit(
         .collect();
     let blob_paths: BTreeSet<&str> = tree.iter().map(|entry| entry.path.as_str()).collect();
     let checked = checks::read_checks(&check_files, &|path| blob_paths.contains(path));
-    let (receipts, refused) = commit_receipts(&read_files(repo, &tree, |path| path.starts_with("validation/tensile/"))?);
+    let (receipts, refused) = commit_receipts(&read_files(repo, &tree, |path| path.starts_with("validation/jin/"))?);
     let checks = checked
         .checks
         .iter()
@@ -89,5 +89,5 @@ fn read_files(
 }
 
 fn is_check_file(path: &str) -> bool {
-    path.rsplit('/').next() == Some("tensile.toml")
+    path.rsplit('/').next() == Some("jin.toml")
 }

@@ -14,7 +14,7 @@ fn clone_pull_and_store_rebuild_follow_shared_receipts() {
     drop(store); commit(&a, "first receipt");
     let remote = format!("file://{}", a.display());
     git(dir.path(), &["clone", &remote, "b"]);
-    let b = dir.path().join("b"); assert!(!b.join(".tensile").exists());
+    let b = dir.path().join("b"); assert!(!b.join(".jin").exists());
     assert_eq!(key(&b, &c), k);
     let store = open_store(&b).unwrap();
     assert_eq!(answer_on_platform(&store.receipts("unit"), &k, &CheckRules::default(), &current_platform()).answer.unwrap().receipt.id, first.receipt.id);
@@ -26,7 +26,7 @@ fn clone_pull_and_store_rebuild_follow_shared_receipts() {
     git(&b, &["pull", "--ff-only"]);
     let store = open_store(&b).unwrap();
     assert_eq!(answer_on_platform(&store.receipts("unit"), &k, &CheckRules::default(), &current_platform()).answer.unwrap().receipt.id, second.receipt.id);
-    drop(store); fs::remove_dir_all(b.join(".tensile")).unwrap();
+    drop(store); fs::remove_dir_all(b.join(".jin")).unwrap();
     let store = open_store(&b).unwrap();
     assert_eq!(answer_on_platform(&store.receipts("unit"), &k, &CheckRules::default(), &current_platform()).answer.unwrap().receipt.id, second.receipt.id);
 }

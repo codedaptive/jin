@@ -47,9 +47,9 @@ fn write_back_reach_narrowed_locked_leaves_one_receipt_for_the_check_and_platfor
         receipt.code.before = "d1ff".into();
         receipt.code.after = "d1ff".into();
         let other = seal_receipt(receipt);
-        let other_file = repo.path().join(format!("validation/tensile/unit/{}.json", other.receipt.id));
+        let other_file = repo.path().join(format!("validation/jin/unit/{}.json", other.receipt.id));
         store.publish(&other, &names, RunScope::Whole, b"", &json!([{"name": "suite::one"}, {"name": "suite::two"}])).unwrap();
-        let file = repo.path().join(format!("validation/tensile/unit/{}.json", reach.receipt.id));
+        let file = repo.path().join(format!("validation/jin/unit/{}.json", reach.receipt.id));
         assert!(!file.exists(), "{case}: setup");
         assert!(other_file.exists(), "{case}: setup, other published");
 
@@ -63,11 +63,11 @@ fn write_back_reach_narrowed_locked_leaves_one_receipt_for_the_check_and_platfor
         );
 
         assert_eq!(got.unwrap(), answer, "{case}");
-        assert_eq!(repo.path().join(".tensile/lock").exists(), answer, "{case}: lock taken");
+        assert_eq!(repo.path().join(".jin/lock").exists(), answer, "{case}: lock taken");
         assert_eq!(file.exists(), answer, "{case}: written");
         assert_eq!(other_file.exists(), !answer, "{case}: other replaced only when written");
         if answer {
-            let json_files: Vec<_> = std::fs::read_dir(repo.path().join("validation/tensile/unit")).unwrap()
+            let json_files: Vec<_> = std::fs::read_dir(repo.path().join("validation/jin/unit")).unwrap()
                 .map(|entry| entry.unwrap().path())
                 .filter(|path| path.is_file() && path.extension().is_some_and(|ext| ext == "json"))
                 .collect();

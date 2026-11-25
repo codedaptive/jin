@@ -3,7 +3,7 @@ use crate::receipt::{key_of, verdict_answers, RunScope, StoredReceipt, Verdict};
 
 use super::{started_order, Answer, CheckRules};
 
-/// What answers a later `tn run --reach <base>` of the check on `key` under `rules` (spec s7, s13): only a reach
+/// What answers a later `ccjin run --reach <base>` of the check on `key` under `rules` (spec s7, s13): only a reach
 /// receipt counts here, one stored with scope `Reach` that carries a reach member whose `base` is `base`, the
 /// resolved commit id, with this key, a verdict other than `not available`, and, when the check names `platforms`,
 /// from one of them. A whole run's receipt never answers, nor does a reach member stored under any other scope (a

@@ -7,7 +7,7 @@ use crate::digest::sha256_hex;
 use super::{directory_root, sorted_entries};
 
 /// A hash of what the shared directory holds: SHA-256 over one line `<path>\0<length>\0<mtime nanos>\n` per file
-/// under `validation/tensile/` (path relative to it, `/`-separated), lines sorted. A pull, merge or checkout that
+/// under `validation/jin/` (path relative to it, `/`-separated), lines sorted. A pull, merge or checkout that
 /// adds, removes or rewrites a file there changes it, so the store knows to read the directory again. No
 /// directory gives the hash of empty input.
 pub fn directory_fingerprint(repo_root: &Path) -> String {

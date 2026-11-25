@@ -5,7 +5,7 @@ use super::layout::LOGS;
 use super::Store;
 
 impl Store {
-    /// The log this machine kept for receipt `id`: the whole of `.tensile/logs/<id>.log` (spec s7, the store
+    /// The log this machine kept for receipt `id`: the whole of `.jin/logs/<id>.log` (spec s7, the store
     /// keeps each run's log). `None` when there is no log here, since logs stay on the machine that ran the
     /// check, and when `id` is not a receipt id's form. The id comes from a user's command line, so its form is
     /// checked before any path is built: a malformed id (empty, a `/` or `..`, NUL, uppercase, the wrong length)

@@ -45,7 +45,7 @@ fn mismatched_receipts_are_refused_and_partial_or_unavailable_stay_local() {
     for id in [&partial.receipt.id, &unavailable.receipt.id] {
         assert!(stored.iter().any(|r| &r.receipt.id == id && !r.in_directory));
         assert!(!directory.join(format!("{id}.json")).exists());
-        assert!(repo.path().join(".tensile/receipts/unit").join(format!("{id}.json")).exists());
+        assert!(repo.path().join(".jin/receipts/unit").join(format!("{id}.json")).exists());
     }
     assert!(answer_on_platform(&stored, &key, &CheckRules::default(), &current_platform()).answer.is_none());
     assert!(wrong_name.exists());

@@ -10,7 +10,7 @@ use super::Store;
 impl Store {
     /// `write_back_reach_locked` for a reach receipt `narrowing_admits` admits (validly build-signed, of `build` when
     /// set, and carrying a validly build-signed base receipt): the stored reach receipt `id` of `base` and `key` is
-    /// written into `validation/tensile/` as `write_back_reach_locked` writes it, and the answer is whether it is in
+    /// written into `validation/jin/` as `write_back_reach_locked` writes it, and the answer is whether it is in
     /// the directory afterwards. A receipt the narrowing refuses, or an unknown id, answers false without the lock, even when it is already in the directory.
     /// A later receipt of the same key on the platform in the directory stands over `id` whatever its build or
     /// signature (spec s7, the newest attempt stands): when `id` is not itself in the directory, nothing is written and

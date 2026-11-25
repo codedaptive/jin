@@ -44,12 +44,12 @@ fn the_order_of_the_entries_does_not_matter() {
 }
 
 #[test]
-fn tensile_entries_do_not_change_it() {
+fn jin_entries_do_not_change_it() {
     let rules = CoverRules::default();
     let base = vec![file("src/a", false, b"abc")];
     let mut with_receipts = base.clone();
-    with_receipts.push(file("validation/tensile/unit/0123456789abcdef.json", false, b"{}"));
-    with_receipts.push(file(".tensile/index.json", false, b"{}"));
+    with_receipts.push(file("validation/jin/unit/0123456789abcdef.json", false, b"{}"));
+    with_receipts.push(file(".jin/index.json", false, b"{}"));
     assert_eq!(code_hash(&with_receipts, &rules), code_hash(&base, &rules));
 }
 

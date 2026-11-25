@@ -9,7 +9,7 @@ const BASE: &str = "[[check]]\nid = \"a\"\nrun = \"cargo test\"\ncovers = [\"src
     env = { MODE = \"fast\" }\nlevel = \"unit\"\n";
 
 fn check(text: &str) -> (Check, Vec<CheckFile>) {
-    let files = vec![CheckFile { path: "tensile.toml".into(), text: text.into() }];
+    let files = vec![CheckFile { path: "jin.toml".into(), text: text.into() }];
     let read = read_checks(&files, &|_| true);
     assert_eq!(read.problems, Vec::new(), "{text}");
     (read.checks.into_iter().next().unwrap(), files)
@@ -98,8 +98,8 @@ fn a_new_covered_entry_changes_the_code() {
 #[test]
 fn entries_under_the_receipt_folders_leave_the_key_unchanged() {
     let mut changed = entries();
-    changed.push(file("validation/tensile/a/6eaa04fe3e6e095c.json", "{}"));
-    changed.push(file(".tensile/lock", "1"));
+    changed.push(file("validation/jin/a/6eaa04fe3e6e095c.json", "{}"));
+    changed.push(file(".jin/lock", "1"));
     let (before, after) = key_with(changed);
     assert_eq!(after, before);
 }

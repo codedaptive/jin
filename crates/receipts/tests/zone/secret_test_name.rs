@@ -27,7 +27,7 @@ fn secret_test_name_is_hashed_in_shared_list_and_never_shared_raw() {
     let list_hash = r.tests.list.clone(); let sealed = seal_receipt(r);
     let mut store = open_store(dir.path()).unwrap();
     assert!(store.publish(&sealed, &names, RunScope::Whole, b"", &json!({})).unwrap().shared);
-    let shared = dir.path().join("validation/tensile");
+    let shared = dir.path().join("validation/jin");
     let list = fs::read_to_string(shared.join("unit").join(format!("tests-{list_hash}.txt"))).unwrap();
     assert_eq!(list, "secret-faaa7b43e631a9e9\n");
     assert_no_secret(&shared, secret);

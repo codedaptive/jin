@@ -4,7 +4,7 @@ use super::check_dir;
 
 #[test]
 fn a_check_has_its_own_folder_under_the_directory() {
-    assert_eq!(check_dir(Path::new("/repo"), "unit"), PathBuf::from("/repo/validation/tensile/unit"));
+    assert_eq!(check_dir(Path::new("/repo"), "unit"), PathBuf::from("/repo/validation/jin/unit"));
 }
 
 #[test]

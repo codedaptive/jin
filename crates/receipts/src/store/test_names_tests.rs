@@ -31,7 +31,7 @@ fn test_names_returns_the_scrubbed_names_only_when_they_hash_to_the_receipts_lis
         store.publish(&sealed, &listed, RunScope::Failed, b"", &results).unwrap();
         let id = sealed.receipt.id;
         if remove_results {
-            fs::remove_file(repo.path().join(format!(".tensile/results/{id}.json"))).unwrap();
+            fs::remove_file(repo.path().join(format!(".jin/results/{id}.json"))).unwrap();
         }
         assert_eq!(store.test_names(&id), expected, "{case}");
     }

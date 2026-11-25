@@ -46,8 +46,8 @@ fn full_receipt_reads_shared_and_store_only_receipts_by_id() {
         expected.receipt.id = sealed.receipt.id.clone();
         store.publish(&sealed, &names, scope, b"", &json!({})).unwrap();
         let id = &sealed.receipt.id;
-        let shared = repo.path().join(format!("validation/tensile/unit/{id}.json"));
-        let local = repo.path().join(format!(".tensile/receipts/unit/{id}.json"));
+        let shared = repo.path().join(format!("validation/jin/unit/{id}.json"));
+        let local = repo.path().join(format!(".jin/receipts/unit/{id}.json"));
         assert!(local.exists(), "{case}: store copy");
         assert_eq!(shared.exists(), scope == RunScope::Whole, "{case}: shared copy");
         if scope == RunScope::Whole {

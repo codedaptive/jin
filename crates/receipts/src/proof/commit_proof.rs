@@ -8,12 +8,12 @@ use super::CheckProof;
 pub struct CommitProof {
     /// The commit's id, lowercase hex.
     pub commit: String,
-    /// Whether the commit holds at least one `tensile.toml`.
+    /// Whether the commit holds at least one `jin.toml`.
     pub has_check_file: bool,
     /// The sound checks, in the order `checks::read_checks` gives them (check files sorted by path).
     pub checks: Vec<CheckProof>,
     /// The problems in the commit's check files.
     pub problems: Vec<checks::Problem>,
-    /// The commit's files under `validation/tensile/` that look like receipts and are not; none of them answers.
+    /// The commit's files under `validation/jin/` that look like receipts and are not; none of them answers.
     pub refused: Vec<ReceiptFileError>,
 }

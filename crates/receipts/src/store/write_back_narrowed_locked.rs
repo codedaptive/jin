@@ -8,7 +8,7 @@ use super::Store;
 
 impl Store {
     /// `write_back_locked` for a receipt `narrowing_admits` admits (validly build-signed, of `build` when set): receipt
-    /// `id` from the store is written into `validation/tensile/` as `write_back_locked` writes it, and the answer is
+    /// `id` from the store is written into `validation/jin/` as `write_back_locked` writes it, and the answer is
     /// whether it is in the directory afterwards. A receipt the narrowing refuses, or an unknown id, answers false
     /// without the lock, even when it is already in the directory, so the caller never answers from another build's
     /// receipt or an unsigned one. A later receipt of the same key on the platform in the directory stands over `id`

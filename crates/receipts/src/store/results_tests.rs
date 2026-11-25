@@ -28,7 +28,7 @@ fn results_returns_published_values_only_for_readable_receipt_ids() {
             (sealed.receipt.id, Some(results))
         } else {
             // A traversal would find valid JSON here if the malformed id were not rejected.
-            fs::write(repo.path().join(".tensile/x.json"), b"[]").unwrap();
+            fs::write(repo.path().join(".jin/x.json"), b"[]").unwrap();
             (missing_id.to_owned(), None)
         };
         assert_eq!(store.results(&id), expected, "{case}");

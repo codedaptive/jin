@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use super::Repeated;
 
-/// A `tn reproduce` run's part (spec s7, s14): what it repeated, the tolerance it used and whether it agreed.
+/// A `ccjin reproduce` run's part (spec s7, s14): what it repeated, the tolerance it used and whether it agreed.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ReproducesPart {
     pub repeats: Repeated,

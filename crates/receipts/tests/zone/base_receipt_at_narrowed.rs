@@ -11,10 +11,10 @@ fn base_receipt_at_narrowed_rows() {
     let dir = tempdir().unwrap();
     let repo = dir.path();
     git(repo, &["init"]);
-    write(repo, "tensile.toml", CHECK);
+    write(repo, "jin.toml", CHECK);
     write(repo, "src/main.txt", "app\n");
     commit(repo, "initial");
-    let files = [checks::CheckFile { path: "tensile.toml".into(), text: CHECK.into() }];
+    let files = [checks::CheckFile { path: "jin.toml".into(), text: CHECK.into() }];
     let check = checks::read_checks(&files, &|_| true).checks[0].clone();
     let covered = [CoverEntry {
         path: "src/main.txt".into(),
@@ -35,7 +35,7 @@ fn base_receipt_at_narrowed_rows() {
     let unsigned = seal_receipt(proven(2_000));
     let other = seal_receipt_built(proven(3_000), "other");
     for (sealed, message) in [(&signed, None), (&unsigned, Some("receipts")), (&other, Some("other build"))] {
-        write(repo, &format!("validation/tensile/app/{}.json", sealed.receipt.id), &sealed.text);
+        write(repo, &format!("validation/jin/app/{}.json", sealed.receipt.id), &sealed.text);
         if let Some(message) = message {
             git(repo, &["add", "--all"]);
             git(repo, &["commit", "-m", message]);

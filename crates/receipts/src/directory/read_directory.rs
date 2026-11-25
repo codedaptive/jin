@@ -4,7 +4,7 @@ use crate::receipt::read_receipt_file;
 
 use super::{directory_root, is_json_file, sorted_entries, DirectoryListing};
 
-/// Reads every `validation/tensile/<folder>/*.json` through `read_receipt_file`, in path order, under any folder
+/// Reads every `validation/jin/<folder>/*.json` through `read_receipt_file`, in path order, under any folder
 /// name (each check's is named by `check_folder_name`; the check id is read from the receipt). Test lists,
 /// dotfiles, other names and files at the top of the directory are skipped; no directory gives an empty listing.
 pub fn read_directory(repo_root: &Path) -> DirectoryListing {

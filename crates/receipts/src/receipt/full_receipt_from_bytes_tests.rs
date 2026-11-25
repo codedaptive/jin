@@ -15,7 +15,7 @@ fn sealed(full: FullReceipt) -> (String, String, FullReceipt) {
     let sealed = seal_full_receipt(full.clone()).unwrap();
     let mut expected = full;
     expected.receipt.id = sealed.receipt.id.clone();
-    (format!("validation/tensile/unit/{}.json", sealed.receipt.id), sealed.text, expected)
+    (format!("validation/jin/unit/{}.json", sealed.receipt.id), sealed.text, expected)
 }
 
 #[test]
@@ -38,7 +38,7 @@ fn sealed_full_and_milestone_one_receipts_read_back() {
         (
             "milestone 1",
             (
-                format!("validation/tensile/unit/{FIXTURE_ID}.json"),
+                format!("validation/jin/unit/{FIXTURE_ID}.json"),
                 seal_receipt(fixture_receipt()).text,
                 FullReceipt { receipt: fixture, ..with(vec![], None) },
             ),

@@ -14,7 +14,7 @@ fn a_receipt_comes_back_by_id_from_the_directory_first_then_the_store() {
     store.publish(&whole, &names, RunScope::Whole, b"", &json!({})).unwrap();
     let (failed, names) = test_receipt("lint", "linux-x86_64", 2, Verdict::Failed, &["l"]);
     store.publish(&failed, &names, RunScope::Failed, b"", &json!({})).unwrap();
-    let store_copy = repo.path().join(".tensile/receipts/unit").join(format!("{}.json", whole.receipt.id));
+    let store_copy = repo.path().join(".jin/receipts/unit").join(format!("{}.json", whole.receipt.id));
     assert!(store_copy.exists(), "the store keeps its own copy of the directory receipt");
 
     let rows = [

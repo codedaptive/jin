@@ -16,11 +16,11 @@ fn rules(ignore: &[&str], also: &[&str]) -> CoverRules {
 }
 
 #[test]
-fn tensile_paths_are_dropped_and_the_rest_sorted() {
+fn jin_paths_are_dropped_and_the_rest_sorted() {
     let entries = [
         file("src/b.rs"),
-        file("validation/tensile/unit/0123456789abcdef.json"),
-        file(".tensile/index.json"),
+        file("validation/jin/unit/0123456789abcdef.json"),
+        file(".jin/index.json"),
         file("README"),
         file("src/a.rs"),
     ];
@@ -43,9 +43,9 @@ fn also_beats_ignore_for_the_path_and_under_it() {
 }
 
 #[test]
-fn also_never_brings_back_a_tensile_path() {
-    let entries = [file("validation/tensile/unit/a.json"), file("src/a.rs")];
-    let covered = covered_entries(&entries, &rules(&[], &["validation/tensile"]));
+fn also_never_brings_back_a_jin_path() {
+    let entries = [file("validation/jin/unit/a.json"), file("src/a.rs")];
+    let covered = covered_entries(&entries, &rules(&[], &["validation/jin"]));
     assert_eq!(paths(&covered), ["src/a.rs"]);
 }
 
@@ -59,7 +59,7 @@ fn also_items_are_read_as_cover_items() {
         (
             "*",
             "*",
-            &["README", "src/a.rs", "validation/tensile/unit/r.json", ".tensile/index.json"],
+            &["README", "src/a.rs", "validation/jin/unit/r.json", ".jin/index.json"],
             &["README", "src/a.rs"],
         ),
         (".", "*.md", &["notes.md", "src/a.rs"], &["notes.md", "src/a.rs"]),

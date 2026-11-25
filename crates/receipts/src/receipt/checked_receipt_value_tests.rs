@@ -6,8 +6,8 @@ use super::checked_receipt_value;
 use super::fixture_receipt::{fixture_receipt, FIXTURE_ID};
 use super::{seal_receipt, ReceiptFileError};
 
-const NAMED: &str = "validation/tensile/unit/6eaa04fe3e6e095c.json";
-const OTHER: &str = "validation/tensile/unit/0000000000000000.json";
+const NAMED: &str = "validation/jin/unit/6eaa04fe3e6e095c.json";
+const OTHER: &str = "validation/jin/unit/0000000000000000.json";
 // The fixture's text without `id` with the verdict `proven`, through shasum -a 256, first 16 hex.
 const EDITED_ID: &str = "462ed51f3e0e9582";
 

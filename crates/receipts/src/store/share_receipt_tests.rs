@@ -9,11 +9,11 @@ use crate::receipt::{SealedReceipt, Verdict};
 use super::share_receipt;
 
 fn folder(repo: &TempDir) -> std::path::PathBuf {
-    repo.path().join("validation/tensile/unit")
+    repo.path().join("validation/jin/unit")
 }
 
 fn share(repo: &TempDir, sealed: &SealedReceipt, names: &[String]) -> Vec<String> {
-    share_receipt(repo.path(), &repo.path().join(".tensile/tmp"), sealed, names).unwrap()
+    share_receipt(repo.path(), &repo.path().join(".jin/tmp"), sealed, names).unwrap()
 }
 
 fn names_in(dir: &Path) -> Vec<String> {

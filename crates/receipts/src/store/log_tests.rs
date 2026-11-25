@@ -16,8 +16,8 @@ fn the_log_comes_back_whole_only_for_a_kept_receipt_id_of_the_right_form() {
     store.publish(&sealed, &names, RunScope::Whole, b"line one\nline two\n", &json!({})).unwrap();
     // Real files where the escape, empty, slash and absolute-path ids would land if joined into a path: the rows
     // for those ids pass only because the id is refused first.
-    let logs = repo.path().join(".tensile").join("logs");
-    fs::write(repo.path().join(".tensile").join("escape.log"), b"outside logs").unwrap();
+    let logs = repo.path().join(".jin").join("logs");
+    fs::write(repo.path().join(".jin").join("escape.log"), b"outside logs").unwrap();
     fs::write(logs.join(".log"), b"empty id").unwrap();
     fs::create_dir(logs.join("a")).unwrap();
     fs::write(logs.join("a").join("b.log"), b"nested").unwrap();

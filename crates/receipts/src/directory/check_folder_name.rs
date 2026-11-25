@@ -9,7 +9,7 @@ const HASH_DIGITS: usize = 16;
 /// `com` and `lpt` with one digit are checked in `is_device_name`.
 const DEVICE_NAMES: [&str; 4] = ["con", "prn", "aux", "nul"];
 
-/// The name of `check_id`'s folder under `validation/tensile/` and `.tensile/receipts/`, hashed or not, the same on
+/// The name of `check_id`'s folder under `validation/jin/` and `.jin/receipts/`, hashed or not, the same on
 /// every platform and for every run.
 ///
 /// An id is kept as it is when it is already a safe name, so the folders of short ids (`unit`, `demo`) are named

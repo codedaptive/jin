@@ -29,7 +29,7 @@ fn removes_only_this_platforms_older_receipt_and_its_unreferenced_list() {
     let other_newer = seal_receipt_built(other_newer.receipt, BUILD);
     store.publish(&other_newer, &names, RunScope::Whole, b"", &json!({})).unwrap();
 
-    let folder = repo.path().join("validation/tensile/unit");
+    let folder = repo.path().join("validation/jin/unit");
     let older_file = folder.join(format!("{}.json", older.receipt.id));
     let newer_file = folder.join(format!("{}.json", newer.receipt.id));
     let other_older_file = folder.join(format!("{}.json", other_older.receipt.id));
@@ -79,7 +79,7 @@ fn failure_beside_pass(
         vec![FailingTest { name: "t::flaky".into(), place: "src/lib.rs:1".into(), message: "failed".into() }];
     let failed = seal_receipt_built(receipt, BUILD);
     store.publish(&failed, &names, RunScope::Whole, b"", &json!({"t::flaky": "failed"})).unwrap();
-    let folder = repo.path().join("validation/tensile/unit");
+    let folder = repo.path().join("validation/jin/unit");
     let older_file = folder.join(format!("{}.json", older.receipt.id));
     let failed_file = folder.join(format!("{}.json", failed.receipt.id));
     let older_list = folder.join(format!("tests-{}.txt", older.receipt.tests.list));
@@ -87,7 +87,7 @@ fn failure_beside_pass(
     fs::write(&older_file, &older.text).unwrap();
     fs::write(&older_list, proven_list).unwrap();
     store.refresh().unwrap();
-    let index_file = repo.path().join(".tensile/index.json");
+    let index_file = repo.path().join(".jin/index.json");
     fs::write(&index_file, b"stale index").unwrap();
     let stray_list = folder.join(format!("tests-{}.txt", "f".repeat(64)));
     fs::write(&stray_list, "t::stray\n").unwrap();

@@ -12,7 +12,7 @@ use tempfile::TempDir;
 pub(crate) const CHECKS: usize = 100;
 pub(crate) const PER_CHECK: usize = 20;
 
-/// Fills `<repo>/validation/tensile/` with 2,000 receipts written by receipts' own writer: 100 checks
+/// Fills `<repo>/validation/jin/` with 2,000 receipts written by receipts' own writer: 100 checks
 /// (`v1-check-000` to `v1-check-099`) of 20 proven receipts each, every receipt of a check on one key. Returns
 /// check `v1-check-000`'s key and the id of its newest receipt (`started_ms` 1_019), the one expected to answer.
 ///

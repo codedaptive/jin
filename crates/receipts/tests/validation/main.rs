@@ -1,5 +1,5 @@
-//! Validation V-1 (Orc #1623): the time of an index rebuild (`open_store` on a repository with no `.tensile/`) plus
-//! one answer (`store.receipts` then `answer_on_platform`), over 2,000 receipts in `validation/tensile/` (100 checks
+//! Validation V-1 (Orc #1623): the time of an index rebuild (`open_store` on a repository with no `.jin/`) plus
+//! one answer (`store.receipts` then `answer_on_platform`), over 2,000 receipts in `validation/jin/` (100 checks
 //! x 20). After each run, outside the timed span, it asserts the answer and that the rebuilt store holds all 2,000.
 //! It prints the median of 5 runs, then fails (panics) when the median exceeds the threshold:
 //! threshold 436 ms = 1.5 x 290.7 ms, the first benchmark record (receipts #1682, 2026-11-23, make zone-test-one
@@ -22,10 +22,10 @@ const THRESHOLD_MS: f64 = 436.0;
 fn main() {
     let repo = TempDir::new().unwrap();
     let (key, expected) = seed_directory(repo.path());
-    let store_dir = repo.path().join(".tensile");
+    let store_dir = repo.path().join(".jin");
     let mut durations = Vec::with_capacity(RUNS);
     for _ in 0..RUNS {
-        // Outside the timed span: with no `.tensile/`, `open_store` rebuilds the index from the directory.
+        // Outside the timed span: with no `.jin/`, `open_store` rebuilds the index from the directory.
         if store_dir.exists() {
             fs::remove_dir_all(&store_dir).unwrap();
         }

@@ -27,7 +27,7 @@ fn file(name: &str) -> FolderEntry {
 
 fn check_naming(package: &str) -> checks::Check {
     let text = format!("[[check]]\nid = \"app\"\nrun = \"cargo test\"\ncovers = \"package\"\npackage = \"{package}\"\n");
-    let files = [checks::CheckFile { path: "pkg/tensile.toml".into(), text }];
+    let files = [checks::CheckFile { path: "pkg/jin.toml".into(), text }];
     checks::read_checks(&files, &|_| true).checks.remove(0)
 }
 
@@ -37,7 +37,7 @@ enum Expect {
     Is(Result<Vec<String>, ProofError>),
     /// `ProofError::Entries(EntriesError::Git(text))`, `text` holding each of these.
     GitNaming(&'static [&'static str]),
-    /// `ProofError::Package` at `pkg/tensile.toml` line 2 column 6, its why holding this.
+    /// `ProofError::Package` at `pkg/jin.toml` line 2 column 6, its why holding this.
     PackageNaming(&'static str),
 }
 
@@ -85,7 +85,7 @@ fn package_paths_tells_read_failure_from_unresolved() {
                 }
             }
             (Expect::PackageNaming(part), Err(ProofError::Package(PackageProblem { file, line, col, why }))) => {
-                assert_eq!((file.as_str(), line, col), ("pkg/tensile.toml", 2, 6), "row {row}");
+                assert_eq!((file.as_str(), line, col), ("pkg/jin.toml", 2, 6), "row {row}");
                 assert!(why.contains(part), "row {row}: {why:?} does not name {part:?}");
             }
             (_, actual) => panic!("row {row}: {actual:?}"),

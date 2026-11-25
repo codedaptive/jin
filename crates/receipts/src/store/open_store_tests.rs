@@ -16,7 +16,7 @@ const DEAD_PID: i32 = i32::MAX;
 fn the_store_and_its_parts_are_made_with_a_gitignore_holding_star() {
     let repo = TempDir::new().unwrap();
     open_store(repo.path()).unwrap();
-    let base = repo.path().join(".tensile");
+    let base = repo.path().join(".jin");
     assert_eq!(fs::read_to_string(base.join(".gitignore")).unwrap(), "*\n");
     for part in ["tmp", "receipts", "logs", "results", "marks"] {
         assert!(base.join(part).is_dir(), "{part}");
@@ -27,7 +27,7 @@ fn the_store_and_its_parts_are_made_with_a_gitignore_holding_star() {
 #[test]
 fn opening_empties_tmp_of_leftovers_and_keeps_a_live_writers_file() {
     let repo = TempDir::new().unwrap();
-    let tmp = repo.path().join(".tensile/tmp");
+    let tmp = repo.path().join(".jin/tmp");
     fs::create_dir_all(tmp.join("leftover-folder")).unwrap();
     fs::write(tmp.join("stray"), b"x").unwrap();
     fs::write(tmp.join("partial.json"), b"{\"id\":").unwrap();
@@ -44,7 +44,7 @@ fn a_receipt_added_to_the_directory_is_seen_on_the_next_open() {
     let repo = TempDir::new().unwrap();
     assert!(open_store(repo.path()).unwrap().receipts("unit").is_empty());
     let (sealed, _) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &["a"]);
-    let folder = repo.path().join("validation/tensile/unit");
+    let folder = repo.path().join("validation/jin/unit");
     fs::create_dir_all(&folder).unwrap();
     fs::write(folder.join(format!("{}.json", sealed.receipt.id)), &sealed.text).unwrap();
     let receipts = open_store(repo.path()).unwrap().receipts("unit");
@@ -58,11 +58,11 @@ fn a_saved_index_is_used_until_it_is_deleted() {
     let repo = TempDir::new().unwrap();
     open_store(repo.path()).unwrap();
     let (sealed, _) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &["a"]);
-    let folder = repo.path().join(".tensile/receipts/unit");
+    let folder = repo.path().join(".jin/receipts/unit");
     fs::create_dir_all(&folder).unwrap();
     fs::write(folder.join(format!("{}.json", sealed.receipt.id)), &sealed.text).unwrap();
     assert!(open_store(repo.path()).unwrap().receipts("unit").is_empty());
-    fs::remove_file(repo.path().join(".tensile/index.json")).unwrap();
+    fs::remove_file(repo.path().join(".jin/index.json")).unwrap();
     assert_eq!(open_store(repo.path()).unwrap().receipts("unit").len(), 1);
 }
 
@@ -74,9 +74,9 @@ fn deleting_the_store_gives_the_same_shared_receipts_and_loses_the_log() {
     store.publish(&sealed, &names, RunScope::Whole, b"the log", &json!({"a": "passed"})).unwrap();
     let before = store.receipts("unit");
     drop(store);
-    fs::remove_dir_all(repo.path().join(".tensile")).unwrap();
+    fs::remove_dir_all(repo.path().join(".jin")).unwrap();
     let after = open_store(repo.path()).unwrap().receipts("unit");
     assert_eq!(after, before);
     assert!(after[0].in_directory);
-    assert!(!repo.path().join(format!(".tensile/logs/{}.log", sealed.receipt.id)).exists());
+    assert!(!repo.path().join(format!(".jin/logs/{}.log", sealed.receipt.id)).exists());
 }
