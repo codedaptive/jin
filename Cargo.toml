@@ -7,3 +7,13 @@ resolver = "2"
 version = "0.2.0"
 edition = "2021"
 publish = false
+
+# The Code Chi VCS library, pinned by tag (CHARTER-ccvcslib: each tool pins a tagged version). Each crate names it with
+# `ccvcslib.workspace = true`.
+[workspace.dependencies]
+ccvcslib = { git = "https://github.com/codedaptive/ccvcslib", tag = "v0.1.0" }
+
+# For the switch only: until every crate names the pin above, it resolves to the in-tree copy, so no build ever holds
+# two ccvcslibs whose types would not match. Removed once every crate is on the pin; then crates/procio/ccvcslib goes.
+[patch."https://github.com/codedaptive/ccvcslib"]
+ccvcslib = { path = "crates/procio/ccvcslib" }
