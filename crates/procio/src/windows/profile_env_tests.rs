@@ -8,15 +8,15 @@ fn profile_env_points_the_windows_homes_into_the_home() {
     for (name, home, expected) in [
         (
             "home on a drive gets all seven",
-            r"C:\Users\bob\AppData\Local\Temp\tensile-home-1",
+            r"C:\Users\bob\AppData\Local\Temp\jin-home-1",
             vec![
-                ("USERPROFILE", r"C:\Users\bob\AppData\Local\Temp\tensile-home-1"),
-                ("APPDATA", r"C:\Users\bob\AppData\Local\Temp\tensile-home-1\AppData\Roaming"),
-                ("LOCALAPPDATA", r"C:\Users\bob\AppData\Local\Temp\tensile-home-1\AppData\Local"),
-                ("TEMP", r"C:\Users\bob\AppData\Local\Temp\tensile-home-1\tmp"),
-                ("TMP", r"C:\Users\bob\AppData\Local\Temp\tensile-home-1\tmp"),
+                ("USERPROFILE", r"C:\Users\bob\AppData\Local\Temp\jin-home-1"),
+                ("APPDATA", r"C:\Users\bob\AppData\Local\Temp\jin-home-1\AppData\Roaming"),
+                ("LOCALAPPDATA", r"C:\Users\bob\AppData\Local\Temp\jin-home-1\AppData\Local"),
+                ("TEMP", r"C:\Users\bob\AppData\Local\Temp\jin-home-1\tmp"),
+                ("TMP", r"C:\Users\bob\AppData\Local\Temp\jin-home-1\tmp"),
                 ("HOMEDRIVE", "C:"),
-                ("HOMEPATH", r"\Users\bob\AppData\Local\Temp\tensile-home-1"),
+                ("HOMEPATH", r"\Users\bob\AppData\Local\Temp\jin-home-1"),
             ],
         ),
         (

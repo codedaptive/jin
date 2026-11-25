@@ -1,4 +1,4 @@
-# procio's checks. cargo itself, so tn's cargo runner reads the run (spec s10). They mirror scripts/test_one.sh's
+# procio's checks. cargo itself, so ccjin's cargo runner reads the run (spec s10). They mirror scripts/test_one.sh's
 # groups: procio-unit its unit group; procio-zone (the tests/ targets) and procio-zone-lib (the library's
 # integration:: modules) its integration group between them.
 [[check]]

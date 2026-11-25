@@ -215,7 +215,7 @@ fn missing_program_and_missing_path_are_not_installed() {
     let dir = TempDir::new();
     let unique = dir.0.file_name().unwrap().to_str().unwrap();
     for program in [
-        format!("tensile-no-such-program-{unique}"),
+        format!("jin-no-such-program-{unique}"),
         dir.path("nonexistent-dir").join("tool").to_string_lossy().into_owned(),
     ] {
         assert_eq!(run_logged(&spec(Cmd::new(&program), &dir)).outcome, Outcome::NotInstalled);

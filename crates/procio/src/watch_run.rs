@@ -69,8 +69,8 @@ pub(crate) fn watch_run(spec: &RunSpec, child: &mut Child, start: Instant) -> (O
             break (stop_tree(child, spec.kill_grace, spec.tick), Some(cause));
         }
         if spec.alive_every.is_some_and(|every| elapsed - alive_at >= every) {
-            // Not `eprintln!`: it panics when stderr is closed (`tn ... 2>&1 | head` after head exits), and the panic
-            // would leave the running tree unwatched and never stopped. A lost alive line costs nothing.
+            // Not `eprintln!`: it panics when stderr is closed (`ccjin ... 2>&1 | head` after head exits), and the
+            // panic would leave the running tree unwatched and never stopped. A lost alive line costs nothing.
             let _ = writeln!(io::stderr(), "{}", alive_line(&program, elapsed, output_len));
             alive_at = elapsed;
         }

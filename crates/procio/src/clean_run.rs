@@ -2,7 +2,7 @@
 
 use std::ffi::OsString;
 
-/// How clean a logged run is (spec s14, `tn reproduce`). The default is a run that inherits everything, as
+/// How clean a logged run is (spec s14, the `reproduce` verb). The default is a run that inherits everything, as
 /// `run_logged` does.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CleanRun {

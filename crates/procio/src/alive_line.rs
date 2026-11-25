@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-/// One line, no newline: `tn: cargo still running, 2m05s, 12345 bytes of output`. Elapsed reads `<m>m<ss>s`,
+/// One line, no newline: `ccjin: cargo still running, 2m05s, 12345 bytes of output`. Elapsed reads `<m>m<ss>s`,
 /// and `<h>h<mm>m<ss>s` from an hour on. `output_len` is the run's output in bytes: the log's, plus the stderr
 /// log's when the run has one.
 pub(crate) fn alive_line(program: &str, elapsed: Duration, output_len: u64) -> String {
@@ -13,5 +13,5 @@ pub(crate) fn alive_line(program: &str, elapsed: Duration, output_len: u64) -> S
     } else {
         format!("{minutes}m{seconds:02}s")
     };
-    format!("tn: {program} still running, {clock}, {output_len} bytes of output")
+    format!("ccjin: {program} still running, {clock}, {output_len} bytes of output")
 }
