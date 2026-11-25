@@ -8,9 +8,10 @@ use std::path::{Path, PathBuf};
 /// Every path `program` could name, in lookup order; an empty program has none.
 ///
 /// A program holding a path separator is a path: the candidates are its expanded names, unjoined, and PATH is not
-/// read; `resolve_program` places a relative one against `cmd.cwd`; `which` checks it against this process's folder.
-/// Otherwise each PATH entry, in order, joined with each expanded name. Empty entries are skipped (POSIX reads them
-/// as the current directory, so this lookup does not add it); an explicit entry such as `.` is kept as written.
+/// read; `find_program` (behind `resolve_program` and `which_for`) places it under `cmd.cwd`; `which` checks a
+/// relative one against this process's folder. Otherwise each PATH entry, in order, joined with each expanded
+/// name. Empty entries are skipped (POSIX reads them as the current directory, so this lookup does not add it); an
+/// explicit entry such as `.` is kept as written.
 ///
 /// Expansion: with no PATHEXT, the name as given. With one, its `;`-separated extensions (empty entries skipped): a
 /// name whose extension is among them (ignoring ASCII case) is tried as given; any other name is tried with each

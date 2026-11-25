@@ -1,7 +1,7 @@
 //! `is_executable`: whether a path is a program that can be started. Looks at the file only; runs nothing.
 //!
-//! No sibling unit tests: it reads the filesystem. It is proved (on unix) by the tests in
-//! `which_in_tests.rs`.
+//! No sibling unit tests: it reads the filesystem. It is proved by the tests in `which_in_tests.rs` and
+//! `tests/which_for.rs`.
 
 use std::path::Path;
 

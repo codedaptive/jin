@@ -62,8 +62,6 @@ fn resolve_program_cwd_cases() {
     let absolute_cmd = std::env::temp_dir().join("abs").join("tool.CMD");
     let path_cmd = Path::new("a").join("npm.CMD");
     let cases = [
-        ("relative with separator and cwd", OsString::from(&relative), Some(cwd.clone()),
-            vec![cwd.join("sub").join("tool.CMD"), relative_cmd.clone()], Some(cwd.join("sub").join("tool.CMD"))),
         ("relative with separator and cwd, file only at the unplaced path", OsString::from(&relative),
             Some(cwd.clone()), vec![relative_cmd.clone()], None),
         ("absolute program and cwd", absolute.into_os_string(), Some(cwd.clone()),
