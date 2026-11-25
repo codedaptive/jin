@@ -18,6 +18,7 @@ fn finds_the_command_uv_starts() {
         ("global option before run", "uv --directory api -q run pytest", 0, Some(5)),
         ("uv tool run", "uv tool run --from pytest pytest", 0, Some(5)),
         ("uvx plain", "uvx pytest", 0, Some(1)),
+        ("Windows uvx path", "C:\\x\\uvx.exe pytest", 0, Some(1)),
         ("uvx by path", ".venv/bin/uvx --with x pytest", 0, Some(3)),
         ("uv not first", "env uv run pytest", 1, Some(3)),
         ("uvx valued option run lists not", "uvx --group test pytest", 0, None),

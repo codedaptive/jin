@@ -21,8 +21,9 @@ type Row<'a> = (&'a str, &'a [&'a str], (&'a str, &'a [&'a str]));
 
 #[test]
 fn go_version_probe_asks_go_version_of_the_go_the_run_starts() {
-    let rows: [Row<'_>; 3] = [
+    let rows: [Row<'_>; 4] = [
         ("go", &["/opt/homebrew/bin/go", "test", "./..."], ("/opt/homebrew/bin/go", &["version"])),
+        ("go", &["C:\\go\\bin\\go.exe", "test", "./..."], ("C:\\go\\bin\\go.exe", &["version"])),
         ("go", &["sh", "-c", "go test ./..."], ("go", &["version"])),
         ("gofmt", &["go", "test", "./..."], ("gofmt", &["--version"])),
     ];

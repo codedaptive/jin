@@ -30,6 +30,10 @@ fn a_test_check_with_no_runner_names_its_programs_base_name() {
         reader_for(&check(Kind::Test, None, &["tools/bin/pytest", "-q"])),
         Err("a test runner for pytest".to_string())
     );
+    assert_eq!(
+        reader_for(&check(Kind::Test, None, &["C:\\x\\vitest.cmd", "-q"])),
+        Err("a test runner for vitest".to_string())
+    );
 }
 
 #[test]

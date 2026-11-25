@@ -28,6 +28,7 @@ mod pipx_starts;
 mod pnpm_starts;
 mod poetry_starts;
 mod probe_cmd;
+mod program_base_name;
 mod program_in_folder;
 mod python_starts;
 mod read_exited;
@@ -102,6 +103,8 @@ mod poetry_starts_tests;
 #[cfg(test)]
 mod probe_cmd_tests;
 #[cfg(test)]
+mod program_base_name_tests;
+#[cfg(test)]
 mod program_in_folder_tests;
 #[cfg(test)]
 mod python_starts_tests;
@@ -141,6 +144,7 @@ mod yarn_starts_tests;
 pub use check_run::CheckRun;
 pub(crate) use clean_version_output::clean_version_output;
 pub use pinning_files_for::pinning_files_for;
+pub(crate) use program_base_name::program_base_name;
 pub(crate) use reader_for::reader_for;
 pub use run_check::run_check;
 pub use run_check_and_versions::run_check_and_versions;

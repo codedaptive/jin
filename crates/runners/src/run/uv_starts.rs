@@ -2,6 +2,7 @@
 //! `uv tool run --help` matches); a list per section keeps them checkable against it.
 
 use super::option_words::option_words;
+use super::program_base_name::program_base_name;
 
 /// `uv [OPTIONS] <COMMAND>`: the options `uv --help` lists, which every subcommand also takes.
 const GLOBAL_VALUED: &[&str] =
@@ -44,7 +45,7 @@ const TOOL_FLAGS: &[&str] = &["--lfs"];
 /// attached without `=`), or a run that names no command.
 pub(crate) fn uv_starts(run: &[String], at: usize) -> Option<usize> {
     let tool_run = |from| command_at(run, from, &[GLOBAL, SHARED, (TOOL_FLAGS, TOOL_VALUED)]);
-    if run.get(at)?.rsplit('/').next() == Some("uvx") {
+    if program_base_name(run.get(at)?) == "uvx" {
         return tool_run(at + 1);
     }
     let subcommand = command_at(run, at + 1, &[GLOBAL])?;

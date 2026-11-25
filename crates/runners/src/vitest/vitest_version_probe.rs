@@ -1,7 +1,8 @@
 use std::ffi::OsString;
-use std::path::Path;
 
 use procio::Cmd;
+
+use crate::run::program_base_name;
 
 /// The program and arguments that ask `tool` its version for a run of `base`. vitest is asked through the program
 /// the run starts, by its base name: `vitest` itself, `npx --no-install vitest`, `pnpm exec vitest`,
@@ -21,13 +22,13 @@ pub(crate) fn vitest_version_probe(
         return (tool.into(), args(&["--version"]));
     }
     let program = base.program.clone();
-    match Path::new(&base.program).file_name().and_then(|name| name.to_str()) {
-        Some("vitest") => (program, args(&["--version"])),
-        Some("npx") => (program, args(&["--no-install", "vitest", "--version"])),
-        Some("pnpm") => (program, args(&["exec", "vitest", "--version"])),
-        Some("yarn") => (program, args(&["--silent", "exec", "--", "vitest", "--version"])),
-        Some("bunx") => (program, args(&["--no-install", "vitest", "--version"])),
-        Some("bun") => (program, args(&["x", "--no-install", "vitest", "--version"])),
+    match program_base_name(&base.program.to_string_lossy()) {
+        "vitest" => (program, args(&["--version"])),
+        "npx" => (program, args(&["--no-install", "vitest", "--version"])),
+        "pnpm" => (program, args(&["exec", "vitest", "--version"])),
+        "yarn" => (program, args(&["--silent", "exec", "--", "vitest", "--version"])),
+        "bunx" => (program, args(&["--no-install", "vitest", "--version"])),
+        "bun" => (program, args(&["x", "--no-install", "vitest", "--version"])),
         _ => ("vitest".into(), args(&["--version"])),
     }
 }
