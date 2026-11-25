@@ -6,7 +6,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-ccvcslib = { path = "../procio/ccvcslib" } # the git questions (a name's commit, a commit's tree, stored contents)
+ccvcslib.workspace = true # the git questions (a name's commit, a commit's tree, stored contents)
 checks = { path = "../checks" }   # the check's definition bytes for its key, and the folders no check covers
 serde = { version = "1", features = ["derive"] }
 # Never the preserve_order feature: a receipt's keys are written in BTreeMap order and its id depends on it.
