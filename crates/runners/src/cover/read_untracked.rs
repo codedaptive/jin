@@ -1,4 +1,4 @@
-//! `read_untracked`: one untracked path listed in a repository (by `untracked_paths`), read from disk.
+//! `read_untracked`: one untracked path listed in a repository (by `untracked_entries`), read from disk.
 //!
 //! It reads real files and starts git for a nested repository, so it has no unit tests; tests/run_check proves it.
 

@@ -20,5 +20,5 @@ pub(crate) fn list_folder(repo_root: &Path) -> Result<Vec<String>, String> {
         .into_iter()
         .map(|entry| entry.path)
         .collect();
-    listed_paths(&tracked, vcs.untracked_paths(repo_root).map_err(|err| err.to_string())?)
+    listed_paths(&tracked, &vcs.untracked_entries(repo_root).map_err(|err| err.to_string())?)
 }
