@@ -2,7 +2,9 @@
 //! receipt files, test lists and atomic writes.
 
 mod check_dir;
+mod check_folder_candidates;
 mod check_folder_name;
+mod check_folder_names;
 mod directory_fingerprint;
 mod directory_listing;
 mod directory_root;
@@ -15,10 +17,12 @@ mod test_list_name;
 mod write_atomic;
 
 pub use check_dir::check_dir;
+pub use check_folder_candidates::check_folder_candidates;
 pub use check_folder_name::check_folder_name;
+pub(crate) use check_folder_names::check_folder_names;
 pub use directory_fingerprint::directory_fingerprint;
 pub use directory_listing::DirectoryListing;
-use directory_root::directory_root;
+pub(crate) use directory_root::directory_root;
 pub(crate) use is_json_file::is_json_file;
 pub use legacy_check_folder::legacy_check_folder;
 pub use read_directory::read_directory;
@@ -35,7 +39,11 @@ pub(crate) use test_receipt::test_receipt;
 #[cfg(test)]
 mod check_dir_tests;
 #[cfg(test)]
+mod check_folder_candidates_tests;
+#[cfg(test)]
 mod check_folder_name_tests;
+#[cfg(test)]
+mod check_folder_names_tests;
 // Tests on real files, processes or the clock run in the integration group: their module name ends in
 // `integration`, which the unit run skips (scripts/test_one.sh).
 #[cfg(test)]
