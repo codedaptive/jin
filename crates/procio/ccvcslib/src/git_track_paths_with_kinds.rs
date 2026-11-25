@@ -1,5 +1,5 @@
-//! `git_track_paths_with_kinds`: paths added to the index as `git_track_paths` adds them, each then recorded with the
-//! mode of the kind its caller names.
+//! `git_track_paths_with_kinds`: paths added to the index by their literal names, ignore rules overridden, each then
+//! recorded with the mode of the kind its caller names.
 //!
 //! Its sibling tests cover what it answers before git runs; its parse (`parse_index_records`) has its own; what git
 //! records is proved by the integration test in `tests/vcs/git_vcs_runner_writes.rs`.
@@ -8,7 +8,6 @@ use super::git_limit::GitLimit;
 use super::git_run::git_run;
 use super::git_run_unlimited::git_run_unlimited;
 use super::git_run_with_input::git_run_with_input;
-use super::git_track_paths::git_track_paths;
 use super::index_record::IndexRecord;
 use super::parse_index_records::parse_index_records;
 use super::reply_bytes::reply_bytes;
@@ -16,20 +15,21 @@ use super::{GitEnvPolicy, RevisionEntryKind, VcsError};
 use std::collections::HashMap;
 use std::path::Path;
 
-/// Ok without running git when `paths` is empty. Otherwise four git calls in `dir`: `git_track_paths` with the
-/// paths' names (relative to `dir`; its NUL refusal and `add -f` with literal pathspecs); `git rev-parse
+/// Ok without running git when `paths` is empty. Refuses, before git runs, a path containing NUL, since NUL
+/// separates the paths git reads. Otherwise four git calls in `dir`: `git -c core.autocrlf=false --literal-pathspecs
+/// add -f --pathspec-from-file=- --pathspec-file-nul`, given the paths' names (relative to `dir`) joined by NUL on
+/// stdin, so each names only itself (`[id].tsx`, `a*b`) and an ignored path is added too; `git rev-parse
 /// --show-prefix` for `dir`'s folder within the working copy; `git ls-files -s -z` with no pathspec, which lists the
 /// index entries under `dir` with paths relative to it, so they match the caller's names; then `git update-index -z
 /// --index-info`, given `<mode> SP <object> TAB <prefix><name> NUL` for every path, its mode the kind's (File 100644,
 /// ExecutableFile 100755, Link 120000, NestedRepository 160000) and its object the one the listing shows, whatever
 /// `core.fileMode` and `core.symlinks` made `add` record. `--index-info` reads its paths from the top of the working
 /// copy, not from the folder git runs in, so each name gets the prefix; and `ls-files` reads no pathspec file, so the
-/// listing is the whole of `dir`'s subtree rather than only the names. Failed before the index write when a path
-/// is not in the listing, when the index holds a gitlink and the kind is not NestedRepository, or when the kind is
-/// NestedRepository and the index entry is not a gitlink; the add has already run, so every path stays in the index
-/// as `git add` recorded it. The prefix read is bounded; the listing and the write
-/// run with no time limit, as the add does. Answers what Tensile's runners ask git when they add a sealed copy's
-/// files whose kinds the disk cannot show.
+/// listing is the whole of `dir`'s subtree rather than only the names. A git failure is Failed with git's words.
+/// Failed before the index write when a path is not in the listing, when the index holds a gitlink and the kind is
+/// not NestedRepository, or when the kind is NestedRepository and the index entry is not a gitlink; the add has
+/// already run, so every path stays in the index as `git add` recorded it. The prefix read is bounded; the add, the
+/// listing and the write run with no time limit. For files whose kinds the disk cannot show.
 pub(crate) fn git_track_paths_with_kinds(
     policy: GitEnvPolicy,
     dir: &Path,
@@ -38,7 +38,25 @@ pub(crate) fn git_track_paths_with_kinds(
     if paths.is_empty() {
         return Ok(());
     }
-    git_track_paths(policy, dir, &paths.iter().map(|(name, _)| name.clone()).collect::<Vec<_>>())?;
+    if let Some((path, _)) = paths.iter().find(|(path, _)| path.contains('\0')) {
+        return Err(VcsError::Failed(format!("path contains NUL: {path:?}").into()));
+    }
+    let names = paths.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>().join("\0");
+    reply_bytes(git_run_with_input(
+        dir,
+        &[
+            "-c",
+            "core.autocrlf=false",
+            "--literal-pathspecs",
+            "add",
+            "-f",
+            "--pathspec-from-file=-",
+            "--pathspec-file-nul",
+        ],
+        policy,
+        Some(names.as_bytes()),
+        GitLimit::Unlimited,
+    ))?;
     let mut prefix = reply_bytes(git_run(dir, &["rev-parse", "--show-prefix"], policy))?;
     if prefix.last() == Some(&b'\n') {
         prefix.pop();

@@ -12,8 +12,8 @@ use std::path::{Path, PathBuf};
 /// Every method runs in `dir` as given (no walk up to the nearest existing folder; `uncommitted_paths` gives its
 /// paths relative to the root of `dir`'s working copy) and returns paths as the version-control system prints them,
 /// not canonicalized (`working_copy_root` and `shared_store` strip exactly one trailing line feed; `shared_store`'s answer is joined onto `dir`):
-/// callers keep their own walk-up and canonical step. Each method's doc names the callers that ask its question and the fork code
-/// it reproduces, where there is one (paths from the repository root; `fork :N` is 4fdda779 src/extraction/index.ts:N;
+/// callers keep their own walk-up and canonical step. A method's doc may name the callers that ask its question, and names
+/// the fork code it reproduces, where there is one (paths from the repository root; `fork :N` is 4fdda779 src/extraction/index.ts:N;
 /// `blast/diff.ts`, `orphans/index.ts` and `shared/git.ts` are under 4fdda779 src/extensions/queries/).
 /// Git's calls are bounded (10 s stuck, 60 s in all), except the copy and write calls of questions 19, 22, 23, 24 and
 /// 25 and the reads of 27 and 28, which have no time limit (the top-level read inside 19 and 25 is still bounded).
@@ -252,26 +252,17 @@ pub trait Vcs {
         Err(VcsError::Unavailable)
     }
 
-    /// 24. Adds each of `paths` (relative to `dir`) to the index as a literal name, ignore rules overridden; no paths
-    /// is Ok without running anything, and a path holding NUL is Failed before anything runs. Runs with no time
-    /// limit: a write of a working copy takes as long as the repository needs. A system that cannot answer keeps
-    /// this default, Unavailable. Answers what Tensile's runners ask git when they add a sealed copy's files. A
-    /// caller that knows each path's kind asks `track_paths_with_kinds` instead.
-    fn track_paths(&self, _dir: &Path, _paths: &[String]) -> Result<(), VcsError> {
-        Err(VcsError::Unavailable)
-    }
-
-    /// 24a. Adds each of `paths` (relative to `dir`) as `track_paths` does, then records it in the index with the
-    /// mode of its kind (File 100644, ExecutableFile 100755, Link 120000, NestedRepository 160000), whatever the
-    /// system's settings for exec bits and links (git's `core.fileMode`, `core.symlinks`) made the add record: on a
-    /// file system that cannot show the kind, the caller says it. A Link's file is a real link or a plain file
-    /// holding the target; both give the same stored contents. No paths is Ok without running anything; a path
-    /// holding NUL is Failed before anything runs; Failed, with no path recorded with its kind, when a path is not
+    /// 24. Adds each of `paths` (relative to `dir`) to the index as a literal name, ignore rules overridden, then
+    /// records it there with the mode of its kind (File 100644, ExecutableFile 100755, Link 120000, NestedRepository
+    /// 160000), whatever the system's settings for exec bits and links (git's `core.fileMode`, `core.symlinks`) made
+    /// the add record: on a file system that cannot show the kind, the caller says it. A Link's file is a real link or
+    /// a plain file holding the target; both give the same stored contents. No paths is Ok without running anything; a
+    /// path holding NUL is Failed before anything runs; Failed, with no path recorded with its kind, when a path is not
     /// in the index after the add, or when the index holds a nested repository there and the kind is not
     /// NestedRepository, or the kind is NestedRepository and the index holds none: the add has already run, so every
-    /// path stays in the index as `git add` recorded it. Its prefix read is bounded (10 s stuck, 60 s in all); its
-    /// add, listing and index write run with no time limit, as `track_paths`. A system that cannot answer keeps this default, Unavailable. Answers what Tensile's runners ask
-    /// git when they add a sealed copy's files.
+    /// path stays in the index as `git add` recorded it. Its prefix read is bounded (10 s stuck, 60 s in all); its add,
+    /// listing and index write run with no time limit: a write of a working copy takes as long as the repository
+    /// needs. A system that cannot answer keeps this default, Unavailable.
     fn track_paths_with_kinds(&self, _dir: &Path, _paths: &[(String, RevisionEntryKind)]) -> Result<(), VcsError> {
         Err(VcsError::Unavailable)
     }

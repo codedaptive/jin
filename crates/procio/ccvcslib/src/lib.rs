@@ -7,7 +7,7 @@
 //! `track_paths_with_kinds`' add, listing and index write; its prefix read stays bounded; `git_run` and
 //! `git_run_unlimited`, over the spawn `git_run_with_input`; `uncommitted_paths` up to three: status, top level,
 //! hash-object; `uncommitted_diff` up to three: rev-parse, hash-object, diff; `own_repository` and `mid_rewrite`
-//! none, reading the files; `track_paths`, `track_paths_with_kinds` and `stored_contents` none when given nothing), with
+//! none, reading the files; `track_paths_with_kinds` and `stored_contents` none when given nothing), with
 //! `GitVcs`'s own git-only methods off the trait (`hooks_dir`, `release_tags`). The spawn (`git_run_with_input`,
 //! `git_run` and `git_run_unlimited` over it), its environment (`git_env_sets`), its time limit (`GitLimit`,
 //! `git_limit_bounds`) and its no-progress wait (`wait_bounded`, `read_child_activity`) are crate-private, so no
@@ -64,7 +64,6 @@ mod git_copy_repository_at;
 mod git_make_repository;
 mod git_nested_repository_pins;
 mod git_record_nested_repository;
-mod git_track_paths;
 mod git_track_paths_with_kinds;
 mod index_record;
 mod parse_index_records;
@@ -194,8 +193,6 @@ mod parse_untracked_entries_tests;
 mod git_working_tree_diff_tests;
 #[cfg(test)]
 mod git_record_nested_repository_tests;
-#[cfg(test)]
-mod git_track_paths_tests;
 #[cfg(test)]
 mod git_track_paths_with_kinds_tests;
 #[cfg(test)]
