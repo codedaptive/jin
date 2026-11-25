@@ -1,6 +1,5 @@
 # The one place that runs another program (mission, Layout). Tensile's procio holds its own runner, copied from
-# Temperare's procio v0.3.0 (spec s22 item 5), and adds the run log, the hang watch and the process-tree stop. No
-# procio source uses ccvcslib, the Code Chi VCS library in ccvcslib/.
+# Temperare's procio v0.3.0 (spec s22 item 5), and adds the run log, the hang watch and the process-tree stop.
 [package]
 name = "procio"
 version.workspace = true
