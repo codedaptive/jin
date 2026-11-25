@@ -180,7 +180,6 @@ dependencies = [
 name = "procio"
 version = "0.2.0"
 dependencies = [
- "ccvcslib",
  "windows-sys",
 ]
 
