@@ -1,8 +1,9 @@
 //! `git_run_unlimited`: the crate's git spawn with stdin closed and no time limit, for the questions that copy or
-//! write a working copy.
+//! write a working copy and for the build id's two reads (`working_tree_diff`, `untracked_entries`).
 //!
 //! No sibling unit tests: it runs git, which a unit test may not; its ZITs are the write questions' tests in
-//! `tests/vcs/git_vcs_runner_writes.rs` and `tests/vcs/git_vcs_working_copy_at.rs`.
+//! `tests/vcs/git_vcs_runner_writes.rs` and `tests/vcs/git_vcs_working_copy_at.rs`, and the build id's reads' tests
+//! in `tests/vcs/git_vcs_build_reads.rs`.
 
 use super::git_limit::GitLimit;
 use super::git_reply::GitReply;

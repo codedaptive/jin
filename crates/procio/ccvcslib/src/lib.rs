@@ -1,7 +1,7 @@
 //! ccvcslib, the Code Chi VCS library, copied from Tessera's crates/vcs at eb05b2ae2: a leaf crate that answers the
 //! questions Code Chi tools ask the version control system. It holds the trait `Vcs` (methods answering its
 //! questions, in neutral words) and its one implementation, `GitVcs`, whose methods each make at most three git calls,
-//! bounded for reads and with no time limit for the copies and writes of a working copy (`git_run` and
+//! bounded but for the build id's two reads and the copies and writes, which have no time limit (`git_run` and
 //! `git_run_unlimited`, over the spawn `git_run_with_input`; `uncommitted_paths` up to three: status, top level,
 //! hash-object; `uncommitted_diff` up to three: rev-parse, hash-object, diff; `own_repository` and `mid_rewrite`
 //! none, reading the files; `track_paths` and `stored_contents` none when given nothing), with
@@ -62,12 +62,10 @@ mod git_nested_repository_pins;
 mod git_record_nested_repository;
 mod git_track_paths;
 mod git_uncommitted_diff;
-mod git_untracked_paths;
 mod git_untracked_entries;
 mod git_working_tree_diff;
 mod nested_pin;
 mod parse_nested_pins;
-mod parse_utf8_paths;
 mod parse_untracked_entries;
 mod parse_tracked_entries;
 mod git_sibling_working_copies;
@@ -170,8 +168,6 @@ mod git_make_working_copy_at_tests;
 mod parse_tracked_entries_tests;
 #[cfg(test)]
 mod parse_nested_pins_tests;
-#[cfg(test)]
-mod parse_utf8_paths_tests;
 #[cfg(test)]
 mod parse_untracked_entries_tests;
 #[cfg(test)]

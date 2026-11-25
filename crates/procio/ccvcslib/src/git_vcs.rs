@@ -9,9 +9,10 @@ use super::GitEnvPolicy;
 /// everything else Lifecycle). Its own methods off the trait (`hooks_dir`, `release_tags`) are one call each. Each
 /// call runs the command of the call it reproduces (the fork's, where the fork has one) with that call's output
 /// handling; `git_run_with_input` sets the environment and the wait. Reads are bounded (10 s stuck, 60 s in all,
-/// `git_limit_bounds`); the calls that copy or write a working copy (`make_working_copy_at`, `copy_repository_at`,
-/// `track_paths`, `make_repository`, `record_nested_repository`) run their copy or write with no time limit (the
-/// top-level read inside the first two stays bounded).
+/// `git_limit_bounds`), except the build id's two (named last); the calls that copy or write a working copy
+/// (`make_working_copy_at`, `copy_repository_at`, `track_paths`, `make_repository`, `record_nested_repository`) run
+/// their copy or write with no time limit (the top-level read inside the first two stays bounded), as do the build
+/// id's reads `working_tree_diff` and `untracked_entries`.
 #[derive(Debug, Clone, Copy)]
 pub struct GitVcs {
     pub policy: GitEnvPolicy,

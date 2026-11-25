@@ -1,4 +1,5 @@
-//! `git_run`: the crate's bounded git spawn with stdin closed, for the read questions.
+//! `git_run`: the crate's bounded git spawn with stdin closed, for the read questions except the build id's two reads
+//! (`working_tree_diff`, `untracked_entries`), which run with no time limit.
 
 use super::git_limit::GitLimit;
 use super::git_reply::GitReply;

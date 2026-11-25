@@ -52,6 +52,7 @@ mod output;
 mod parse_cpu_time;
 #[cfg(all(unix, not(target_os = "linux")))]
 mod parse_process_table;
+mod poll_exit_after_pipes;
 mod process_row;
 #[cfg(all(unix, not(target_os = "linux")))]
 mod ps_cmd;
@@ -146,6 +147,8 @@ mod output_tests;
 mod parse_cpu_time_tests;
 #[cfg(all(test, unix, not(target_os = "linux")))]
 mod parse_process_table_tests;
+#[cfg(test)]
+mod poll_exit_after_pipes_tests;
 #[cfg(all(test, unix, not(target_os = "linux")))]
 mod ps_cmd_tests;
 #[cfg(test)]

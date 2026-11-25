@@ -63,18 +63,3 @@ fn uncommitted_diff_covers_head_unborn_clean_and_non_repository() {
     assert!(diff.contains("+first\n"), "{diff}");
     assert!(matches!(vcs.uncommitted_diff(&tmp.path), Err(VcsError::Failed(_))));
 }
-
-#[test]
-fn untracked_paths_are_relative_and_exclude_ignored_and_tracked() {
-    let tmp = TempDir::new("runner-untracked");
-    let repo = init_repo(&tmp.join("repo"));
-    let dir = repo.join("src");
-    fs::write(repo.join(".gitignore"), "*.ignored\n").unwrap();
-    fs::write(dir.join("visible"), "visible\n").unwrap();
-    fs::write(dir.join("hidden.ignored"), "ignored\n").unwrap();
-    init_repo(&dir.join("nested"));
-    assert_eq!(
-        GitVcs::default().untracked_paths(&dir),
-        Ok(vec!["nested/".into(), "visible".into()]),
-    );
-}
