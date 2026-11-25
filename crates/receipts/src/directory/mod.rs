@@ -15,7 +15,7 @@ mod test_list_name;
 mod write_atomic;
 
 pub use check_dir::check_dir;
-pub(crate) use check_folder_name::check_folder_name;
+pub use check_folder_name::check_folder_name;
 pub use directory_fingerprint::directory_fingerprint;
 pub use directory_listing::DirectoryListing;
 use directory_root::directory_root;
