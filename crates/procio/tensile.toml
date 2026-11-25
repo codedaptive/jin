@@ -9,7 +9,7 @@ level  = "unit"
 
 [[check]]
 id     = "procio-zone"
-run    = "cargo test --manifest-path Cargo.toml --test run_clean_env --test run_clean_home --test run_logged --test run"
+run    = "cargo test --manifest-path Cargo.toml --test run_clean_env --test run_clean_home --test run_logged --test run_logged_windows --test run"
 covers = "package"
 level  = "zone"            # its tests start only POSIX base utilities, git and their own test binary, which are assumed
 

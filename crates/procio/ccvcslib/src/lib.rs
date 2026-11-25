@@ -9,8 +9,7 @@
 //! `git_run` and `git_run_unlimited` over it), its environment (`git_env_sets`), its time limit (`GitLimit`,
 //! `git_limit_bounds`) and its no-progress wait (`wait_bounded`, `read_child_activity`) are crate-private, so no
 //! caller runs a git command of its own choosing or picks its limit. Public are the environment policy (`GitEnvPolicy`,
-//! `git_env_removes`, and `git_env_removed`, which applies it to a list of names) and the types the questions answer
-//! with.
+//! and `git_env_removed`, which applies it to a list of names) and the types the questions answer with.
 //! Past the charter's 150 lines because it is the bridge of a flat crate: one declaration per file and nothing else.
 
 mod added_lines;
@@ -131,7 +130,6 @@ mod vcs_failure_display;
 mod vcs_failure_from_str;
 mod vcs_failure_from_string;
 mod revision_entry_kind;
-mod revision_entry_kind_of;
 mod revision_entry_new;
 mod revision_entry_get_kind;
 mod wait_bounded;
@@ -144,7 +142,6 @@ pub use changes::Changes;
 pub use changes_since::ChangesSince;
 pub use git_env_policy::GitEnvPolicy;
 pub use git_env_removed::git_env_removed;
-pub use git_env_removes::git_env_removes;
 pub use git_vcs::GitVcs;
 pub use line_range::LineRange;
 pub use nested_pin::NestedPin;
@@ -162,6 +159,7 @@ pub use vcs_failure::VcsFailure;
 pub use work_tree_state::WorkTreeState;
 pub use working_copy_files::WorkingCopyFiles;
 use child_activity::ChildActivity;
+use git_env_removes::git_env_removes;
 use read_child_activity::read_child_activity;
 use wait_bounded::wait_bounded;
 #[cfg(test)]
@@ -260,8 +258,6 @@ mod vcs_failure_from_str_tests;
 mod vcs_failure_from_string_tests;
 #[cfg(test)]
 mod revision_entry_new_tests;
-#[cfg(test)]
-mod revision_entry_get_kind_tests;
 #[cfg(test)]
 mod git_env_removed_tests;
 #[cfg(test)]

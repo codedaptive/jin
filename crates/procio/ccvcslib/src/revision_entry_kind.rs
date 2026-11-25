@@ -1,6 +1,7 @@
-//! `RevisionEntryKind`: what a `RevisionEntry` is, read from its mode by `RevisionEntryKind::of`.
+//! `RevisionEntryKind`: what a `RevisionEntry` is.
 
-/// The kind of entry a revision holds, one per mode `git ls-tree -r` prints.
+/// The kind of entry a revision holds, one per mode `git ls-tree -r` prints; `parse_tree_listing` gives each listed
+/// entry its kind from git's mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RevisionEntryKind {
     /// Mode 100644: a file.

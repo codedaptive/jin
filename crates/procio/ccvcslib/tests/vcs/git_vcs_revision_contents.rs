@@ -2,7 +2,8 @@
 
 use std::fs;
 
-use ccvcslib::{GitVcs, Revision, RevisionEntry, Vcs, VcsError};
+use ccvcslib::RevisionEntryKind::{File, NestedRepository};
+use ccvcslib::{GitVcs, Revision, RevisionEntry, RevisionEntryKind, Vcs, VcsError};
 use crate::git_fixture::{commit_all, git_out};
 use crate::test_repo::{git, init_repo, TempDir};
 
@@ -17,14 +18,14 @@ fn files_at_revision_lists_the_whole_tree_at_each_revision() {
     #[cfg(unix)]
     std::os::unix::fs::symlink("README.md", repo.join("link")).unwrap();
     let new = Revision(commit_all(&repo, "new entries"));
-    let entry = |rev: &Revision, mode: &str, path: &str| RevisionEntry {
-        mode: mode.into(), id: git_out(&repo, &["rev-parse", &format!("{}:{path}", rev.0)]), path: path.into(),
+    let entry = |rev: &Revision, kind: RevisionEntryKind, path: &str| {
+        RevisionEntry::new(kind, git_out(&repo, &["rev-parse", &format!("{}:{path}", rev.0)]), path)
     };
-    let old_entries = vec![entry(&old, "100644", "README.md"), entry(&old, "100644", "src/deep/sub/leaf.ts")];
-    let mut new_entries = vec![entry(&new, "100644", "README.md"), entry(&new, "100644", "binary")];
+    let old_entries = vec![entry(&old, File, "README.md"), entry(&old, File, "src/deep/sub/leaf.ts")];
+    let mut new_entries = vec![entry(&new, File, "README.md"), entry(&new, File, "binary")];
     #[cfg(unix)]
-    new_entries.push(entry(&new, "120000", "link"));
-    new_entries.extend([entry(&new, "160000", "nested"), entry(&new, "100644", "src/deep/sub/leaf.ts")]);
+    new_entries.push(entry(&new, RevisionEntryKind::Link, "link"));
+    new_entries.extend([entry(&new, NestedRepository, "nested"), entry(&new, File, "src/deep/sub/leaf.ts")]);
     for (revision, expected) in [(&old, old_entries), (&new, new_entries)] {
         assert_eq!(GitVcs::default().files_at_revision(&repo.join("src"), revision), Ok(expected), "{}", revision.0);
     }
