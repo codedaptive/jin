@@ -1,34 +1,11 @@
-use std::collections::BTreeMap;
-
 use checks::{Check, Cover, Kind};
 
 use super::select_checks;
 
 fn check(id: &str, file: &str, level: Option<&str>) -> Check {
-    Check {
-        id: id.into(),
-        file: file.into(),
-        line: 1,
-        col: 1,
-        run: vec!["make".into(), "test".into()],
-        kind: Kind::Test,
-        runner: None,
-        cover: Cover::Repository,
-        starts: None,
-        also: Vec::new(),
-        outside: Vec::new(),
-        ignore: Vec::new(),
-        env: BTreeMap::new(),
-        tools: Vec::new(),
-        level: level.map(String::from),
-        limit_secs: None,
-        results: None,
-        broken_when: Vec::new(),
-        platforms: Vec::new(),
-        fresh: None,
-        parallel: false,
-        signed: false,
-    }
+    let mut c = Check::new(id.into(), file.into(), vec!["make".into(), "test".into()], Kind::Test, Cover::Repository);
+    c.level = level.map(String::from);
+    c
 }
 
 /// A row: its name, the selectors, the level and the ids expected.

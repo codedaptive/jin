@@ -4,6 +4,7 @@ use super::disputed_names::disputed_names;
 use super::seam_error_from_git::seam_error_from_git;
 use super::{SeamError, Shown};
 use crate::args::ShowArgs;
+use ccvcslib::{GitVcs, Vcs};
 use receipts::{CheckAnswer, CheckRules, DefinitionHash, Narrowing, ReceiptKey, Store, StoredReceipt};
 use std::path::Path;
 
@@ -18,7 +19,7 @@ use std::path::Path;
 /// asked, through the store, which checks the id's form before it builds any path; the test names only when asked,
 /// from the receipt's test list in validation/tensile/, else from the run's results in the store. It starts nothing.
 pub(crate) fn wired_show(folder: &Path, args: &ShowArgs) -> Result<Option<Shown>, SeamError> {
-    let top = procio::toplevel(folder).map_err(|e| seam_error_from_git(&e))?;
+    let top = GitVcs::default().working_copy_root(folder).map_err(|e| seam_error_from_git(&e))?;
     let store = receipts::open_store(&top)
         .map_err(|e| SeamError::Broke(format!("the store .tensile/ cannot be opened: {e}")))?;
     let found = match store.receipt(&args.target) {

@@ -1,4 +1,4 @@
-//! Wired: the seam of this build. It answers `checks` from the tracked check files, the paths procio lists and the
+//! Wired: the seam of this build. It answers `checks` from the tracked check files, the paths git lists and the
 //! paths in git's index that are not checked out (for cover globs that match no file, or only files not checked out)
 //! and the files refused as receipts under validation/tensile/, `status` from the receipts the store knows of (under
 //! `--here`, with this machine's tool versions asked likewise), `proven` at any commit from that commit alone (under
@@ -34,7 +34,7 @@ impl Proving for Wired {
     /// check file is not read. A file a check names counts as in the repository when git tracks it or lists it as
     /// untracked and not ignored. Each .json file in a check's folder under validation/tensile/ that is not a
     /// receipt is a problem naming that file (spec s7). Each glob item of a check's `covers` that matches no path
-    /// procio lists there (tracked files on disk, not skip-worktree, and untracked files not ignored) and no path in
+    /// git lists there (tracked files on disk, not skip-worktree, and untracked files not ignored) and no path in
     /// git's index, outside validation/tensile/ and .tensile/, is a problem at the item; one that matches only paths
     /// in git's index that are not checked out (skip-worktree or missing: outside a sparse cone, or deleted) is a note
     /// on its check's report, which changes neither verdict nor exit. The directory is only read, and no store is opened.

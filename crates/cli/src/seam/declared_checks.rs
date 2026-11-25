@@ -1,9 +1,12 @@
 //! declared_checks: read what the repository holding a folder declares, through git and the checks crate.
+use super::checked_out_paths::checked_out_paths;
 use super::declared::Declared;
 use super::is_check_file::is_check_file;
 use super::seam_error_from_git::seam_error_from_git;
 use super::tracked_paths::tracked_paths;
+use super::untracked_text::untracked_text;
 use super::SeamError;
+use ccvcslib::{GitVcs, Vcs};
 use checks::{CheckFile, Problem};
 use std::collections::HashSet;
 use std::io::ErrorKind;
@@ -11,18 +14,13 @@ use std::path::Path;
 
 /// Every check in the tensile.toml files git tracks anywhere in the repository holding `folder`; an untracked
 /// check file is not read. A file a check names counts as in the repository when git tracks it or lists it as
-/// untracked and not ignored. The tracked files are procio's `tracked_files`, which leaves out a tracked file missing
-/// from the disk and every skip-worktree entry, so a skip-worktree tensile.toml is not read. The UTF-8 paths of both
-/// kinds, tracked then untracked, are kept as the declaration's `paths`.
+/// untracked and not ignored. The tracked files are `checked_out_paths`, which leaves out a tracked file missing from
+/// the disk and every skip-worktree entry, so a skip-worktree tensile.toml is not read.
+/// The UTF-8 paths of both kinds, tracked then untracked (`untracked_text`), are kept as the declaration's `paths`.
 pub(crate) fn declared_checks(folder: &Path) -> Result<Declared, SeamError> {
-    let top = procio::toplevel(folder).map_err(|e| seam_error_from_git(&e))?;
-    let (tracked, not_text) =
-        tracked_paths(procio::tracked_files(&top, &[] as &[&str]).map_err(|e| seam_error_from_git(&e))?);
-    let untracked: Vec<String> = procio::untracked_files(&top)
-        .map_err(|e| seam_error_from_git(&e))?
-        .into_iter()
-        .filter_map(|p| p.into_os_string().into_string().ok())
-        .collect();
+    let top = GitVcs::default().working_copy_root(folder).map_err(|e| seam_error_from_git(&e))?;
+    let (tracked, not_text) = tracked_paths(checked_out_paths(&top)?);
+    let untracked = untracked_text(&top)?;
     let (files, mut problems) = read_check_files(&top, &tracked);
     problems.extend(not_text.iter().filter(|p| is_check_file(p)).map(|p| not_utf8_path(p)));
     if files.is_empty() && problems.is_empty() {

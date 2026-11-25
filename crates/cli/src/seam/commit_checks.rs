@@ -6,6 +6,7 @@
 use std::collections::HashSet;
 use std::path::Path;
 
+use ccvcslib::{GitVcs, Vcs};
 use checks::{Check, CheckFile};
 use receipts::{CoverEntry, EntryContent};
 
@@ -23,11 +24,11 @@ type AtCommit = (String, Vec<CoverEntry>, Vec<CheckFile>, Vec<Check>);
 /// it. A commit that does not resolve is `CommitUnresolved`, one with no tensile.toml `NoCheckFileAt`, and problems
 /// in its check files are `Problems`; git failing otherwise broke the read.
 pub(super) fn commit_checks(top: &Path, commit: &str) -> Result<AtCommit, SeamError> {
-    let oid = procio::rev_parse(top, commit)
+    let oid = GitVcs::default()
+        .resolve_revision(top, commit)
         .map_err(|e| seam_error_from_git(&e))?
         .ok_or_else(|| SeamError::CommitUnresolved(commit.to_string()))?
-        .as_str()
-        .to_string();
+        .0;
     let entries = receipts::commit_entries(top, &oid, None)
         .map_err(|e| SeamError::Broke(format!("the code at {oid} cannot be read: {e}")))?;
     let files: Vec<CheckFile> = entries
