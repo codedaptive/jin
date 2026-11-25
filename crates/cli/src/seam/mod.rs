@@ -161,6 +161,10 @@ mod unmatched_globs_tests;
 mod unrun_names_tests;
 // It runs git, so it is in the integration group: the unit run skips paths holding `integration::`.
 #[cfg(test)]
+#[path = "untracked_text_tests.rs"]
+mod untracked_text_integration;
+// It runs git, so it is in the integration group: the unit run skips paths holding `integration::`.
+#[cfg(test)]
 #[path = "wired_tests.rs"]
 mod wired_integration;
 // It runs git, so it is in the integration group: the unit run skips paths holding `integration::`.

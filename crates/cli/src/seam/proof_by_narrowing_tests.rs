@@ -11,14 +11,13 @@ fn narrowing(cargo: &str) -> Narrowing {
         here: Some(Here { platform: "macos-arm64".into(), tools }),
         max_age_ms: None,
         now_ms: 7,
-        require_signature: true,
         ..Default::default()
     }
 }
 
 #[allow(clippy::needless_update)]
 fn plain() -> Narrowing {
-    Narrowing { here: None, max_age_ms: None, now_ms: 7, require_signature: true, ..Default::default() }
+    Narrowing { here: None, max_age_ms: None, now_ms: 7, ..Default::default() }
 }
 
 /// A check `id` whose key's code is `code`, standing with `counts` at `age_ms`.

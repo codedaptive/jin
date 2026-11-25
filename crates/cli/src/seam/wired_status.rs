@@ -16,7 +16,7 @@ use std::path::Path;
 /// with why, all under `args`' `--here` and `--max-age`, with one time asked for every check. It starts no check;
 /// under `--here` it asks each selected check's tools their versions, as that check's run would. Opening the store
 /// rebuilds a missing or stale index from validation/tensile/ (item 5); a receipt in the store alone never proves
-/// (spec s7). A receipt without a valid signature by the build that made it, whatever that build (`narrowing_for`),
+/// (spec s7). A receipt without a valid signature by the build that made it, whatever that build (receipts' lookup),
 /// is dropped before the check is answered (`narrowed_candidates`), with any older receipt of its key and platform it
 /// shadows, so neither is shown,
 /// not even as the receipt the check nearly had. A check whose receipts in the directory disagree on its code is disputed, naming the tests

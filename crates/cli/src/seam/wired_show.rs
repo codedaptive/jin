@@ -43,8 +43,9 @@ pub(crate) fn wired_show(folder: &Path, args: &ShowArgs) -> Result<Option<Shown>
 }
 
 /// What `tn show` finds for the declared check `id` on the code it covers now, among its receipts validly signed by
-/// any build (`signed_only`; an unsigned one, or one whose signature does not match its build, is dropped with any older receipt of its key
-/// and platform it shadows, as for `tn status`). A `fresh` check first: its newest receipt's record and age, with the dispute and its tests when
+/// the build that made them, any build (receipts' lookup admits no other: an unsigned one, or one whose signature
+/// does not match its build, is dropped with any older receipt of its key and platform it shadows, as for
+/// `tn status`). A `fresh` check first: its newest receipt's record and age, with the dispute and its tests when
 /// its shared receipts disagree (`fresh_record`), which answers nothing. Else the receipt `answer_on_platform` gives
 /// when asked on this platform (a counted platform's undisputed failure first, else this platform's proven, or with no
 /// platforms named the latest proven) when it is in validation/tensile/ (a receipt in the store alone answers nothing,
@@ -63,7 +64,7 @@ fn standing_for_check(folder: &Path, store: &Store, id: &str) -> Result<Option<S
         .map_err(|why| SeamError::Broke(format!("the code check {id} covers cannot be read: {why}")))?;
     let key = receipts::make_key(&covered.hash, DefinitionHash::Hex(&receipts::check_definition_hash_with(check, &d.files)))
         .map_err(|e| SeamError::Broke(format!("tn cannot make check {id}'s key: {e}")))?;
-    let stored = receipts::narrowed_candidates(&store.receipts(id), &signed_only());
+    let stored = receipts::narrowed_candidates(&store.receipts(id), &Narrowing::default());
     let rules = receipts::check_rules_of(check);
     if rules.fresh {
         return Ok(fresh_record(&d.top, store, &stored, &key, &rules));
@@ -99,11 +100,6 @@ fn fresh_record(
         dispute,
         ..bare(newest.receipt, true)
     })
-}
-
-/// Any build's receipt counts for `tn show` by check, when its build signature is valid.
-fn signed_only() -> Narrowing {
-    Narrowing { require_signature: true, ..Default::default() }
 }
 
 /// A receipt found by its id, with neither its log nor its test names read yet.

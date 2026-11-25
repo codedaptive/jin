@@ -25,9 +25,7 @@ runners = { path = "../runners" }
 # are shared across the build, so this holds for the receipts crate in tn as well.
 serde_json = { version = "1", features = ["float_roundtrip"] }
 
-# build.rs names the build (CCJIN_BUILD): the top and HEAD through ccvcslib, the diff and the untracked files through
-# procio, the hashes through receipts' sha256_hex.
+# build.rs names the build (CCJIN_BUILD): git through ccvcslib, the hashes through receipts' sha256_hex.
 [build-dependencies]
 ccvcslib = { path = "../procio/ccvcslib" }
-procio = { path = "../procio" }
 receipts = { path = "../receipts" }

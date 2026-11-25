@@ -10,7 +10,7 @@ use super::{cover_of, disputed_report, failed_beside_dispute, latest_receipt, st
 use crate::report::{CheckReport, Verdict};
 
 /// `base` answered for `check` on the code it covers now, `covered`, or why that code could not be read, under the
-/// caller's `narrowing` (`--here`, `--max-age`, and the build signature it requires). Its key's definition hash is
+/// caller's `narrowing` (`--here` and `--max-age`; receipts' lookup also requires a valid build signature of every receipt). Its key's definition hash is
 /// made with `files`, the check files it was read from, so a measure's numbers are in it. Where the check stands on
 /// its key (`standing_for_key`, under the check's own rules and `narrowing`) decides it when it can: receipts in the
 /// shared directory that disagree on the key, with no undisputed counted failure beside them, answer disputed

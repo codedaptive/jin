@@ -73,10 +73,10 @@ fn stored(id: &str, started_ms: u64, verdict: receipts::Verdict, code: &[CoverEn
 type Row<'a> =
     (&'a str, Check, &'a [CheckFile], Result<&'a CoveredCode, &'a str>, Vec<StoredReceipt>, Narrowing, CheckReport);
 
-/// Nothing narrowed but the signature required, asked 45 s after a receipt that starts at 100 ms.
+/// Nothing narrowed, asked 45 s after a receipt that starts at 100 ms.
 #[allow(clippy::needless_update)]
 fn plain() -> Narrowing {
-    Narrowing { here: None, max_age_ms: None, now_ms: 45_100, require_signature: true, ..Default::default() }
+    Narrowing { here: None, max_age_ms: None, now_ms: 45_100, ..Default::default() }
 }
 
 fn whole(receipt: Receipt, in_directory: bool) -> StoredReceipt {

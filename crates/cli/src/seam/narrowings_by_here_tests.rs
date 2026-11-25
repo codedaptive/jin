@@ -9,7 +9,6 @@ fn here_with(pairs: &[(&str, &str)]) -> Narrowing {
         here: Some(Here { platform: receipts::current_platform(), tools: tools(pairs) }),
         max_age_ms: Some(60_000),
         now_ms: 7,
-        require_signature: true,
         ..Default::default()
     }
 }

@@ -1,15 +1,16 @@
 //! untracked_text: the untracked, not-ignored files git lists in a repository, as the text tn names paths by.
-//! No sibling unit test: it runs git. The ZITs integration::init_verb_tests and declared_checks_integration
-//! (declared_checks_tests.rs) cover it.
+//! No sibling unit test: it runs git. The ZITs untracked_text_integration (untracked_text_tests.rs) and
+//! integration::init_verb_tests cover it.
 use super::seam_error_from_git::seam_error_from_git;
 use super::SeamError;
 use ccvcslib::{GitVcs, Vcs};
 use std::path::Path;
 
-/// The untracked, not-ignored entries ccvcslib's `files` lists at `top`, in its order, less every entry holding
-/// U+FFFD. ccvcslib decodes the listing lossily, and a name that is not UTF-8 cannot be named to the checks crate, so
-/// it is dropped; a name that really holds U+FFFD is dropped with them.
+/// The untracked, not-ignored entries ccvcslib's `untracked_entries` lists at `top`, in its order, less (on unix) every name
+/// that is not valid UTF-8: such a name cannot be named to the checks crate. A name that really holds U+FFFD is kept.
+/// Off unix a non-UTF-8 name fails `untracked_entries` whole, and `seam_error_from_git` makes that Broke (exit 5), so
+/// the verb stops rather than leave the file out.
 pub(crate) fn untracked_text(top: &Path) -> Result<Vec<String>, SeamError> {
-    let files = GitVcs::default().files(top).map_err(|e| seam_error_from_git(&e))?;
-    Ok(files.untracked.into_iter().filter(|path| !path.contains('\u{FFFD}')).collect())
+    let entries = GitVcs::default().untracked_entries(top).map_err(|e| seam_error_from_git(&e))?;
+    Ok(entries.into_iter().filter_map(|path| path.into_os_string().into_string().ok()).collect())
 }
