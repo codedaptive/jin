@@ -5,7 +5,7 @@ use crate::outcome::Outcome;
 use crate::spawn_error_outcome::spawn_error_outcome;
 use crate::Cmd;
 
-const MISSING: &str = "/tensile-procio-unit-test-no-such-folder/inner";
+const MISSING: &str = "/jin-procio-unit-test-no-such-folder/inner";
 
 #[test]
 fn not_found_with_no_cwd_is_not_installed() {
@@ -25,7 +25,7 @@ fn not_found_with_a_missing_cwd_names_the_folder() {
     assert_eq!(
         spawn_error_outcome(&cmd, &Error::from(ErrorKind::NotFound)),
         Outcome::CouldNotStart {
-            reason: "the working folder /tensile-procio-unit-test-no-such-folder/inner does not exist".to_owned()
+            reason: "the working folder /jin-procio-unit-test-no-such-folder/inner does not exist".to_owned()
         }
     );
 }

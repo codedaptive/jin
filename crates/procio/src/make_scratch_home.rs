@@ -13,7 +13,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 static NEXT_HOME: AtomicU64 = AtomicU64::new(0);
 
-/// Makes `tensile-home-<pid>-<nanos>-<counter>` under the system temp folder, and its `tmp` subfolder (the run's
+/// Makes `jin-home-<pid>-<nanos>-<counter>` under the system temp folder, and its `tmp` subfolder (the run's
 /// TMPDIR, and TEMP and TMP on Windows). On unix both are mode 0700 so no other user can read or plant files in
 /// them. On Windows no mode is set: the temp folder is normally the user's own (under their profile), and the new
 /// folders inherit its access list. The folder is made with `create`, never `create_all`, so an existing folder is
@@ -21,7 +21,7 @@ static NEXT_HOME: AtomicU64 = AtomicU64::new(0);
 /// again before the error is returned.
 pub(crate) fn make_scratch_home() -> io::Result<PathBuf> {
     let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_nanos());
-    let name = format!("tensile-home-{}-{nanos}-{}", std::process::id(), NEXT_HOME.fetch_add(1, Ordering::Relaxed));
+    let name = format!("jin-home-{}-{nanos}-{}", std::process::id(), NEXT_HOME.fetch_add(1, Ordering::Relaxed));
     let home = std::env::temp_dir().join(name);
     // Only unix sets a mode, so on Windows the builder is never changed after it is made.
     #[cfg_attr(not(unix), allow(unused_mut))]
