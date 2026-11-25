@@ -3,29 +3,22 @@
 
 mod covered_code;
 mod covered_hash;
+mod disk_executable;
 mod entries_reader;
+mod file_content;
 mod folder_listing;
 mod in_cover;
-#[cfg(unix)]
+mod link_target_bytes;
 mod list_folder;
-#[cfg(unix)]
 mod list_gitlinks;
-#[cfg(unix)]
 mod listed_paths;
-#[cfg(unix)]
 mod nested_repository;
-#[cfg(unix)]
 mod own_top;
-#[cfg(unix)]
 mod read_covered_code;
-#[cfg(unix)]
 mod read_entry;
-#[cfg(unix)]
 mod read_untracked;
-#[cfg(unix)]
 mod repository_changes;
 mod same_folder;
-#[cfg(unix)]
 mod submodule_content;
 mod uncommitted_bytes;
 mod untracked_path;
@@ -37,10 +30,14 @@ mod covered_hash_tests;
 #[cfg(test)]
 mod entries_reader_tests;
 #[cfg(test)]
+mod file_content_tests;
+#[cfg(test)]
 mod folder_listing_tests;
 #[cfg(test)]
 mod in_cover_tests;
-#[cfg(all(test, unix))]
+#[cfg(test)]
+mod link_target_bytes_tests;
+#[cfg(test)]
 mod listed_paths_tests;
 #[cfg(test)]
 mod same_folder_tests;
@@ -50,9 +47,6 @@ mod uncommitted_bytes_tests;
 pub use covered_code::CoveredCode;
 pub use entries_reader::EntriesReader;
 pub use folder_listing::folder_listing;
-#[cfg(unix)]
 pub(crate) use list_gitlinks::list_gitlinks;
-#[cfg(unix)]
 pub(crate) use own_top::own_top;
-#[cfg(unix)]
 pub use read_covered_code::read_covered_code;

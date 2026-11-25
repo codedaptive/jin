@@ -1,7 +1,7 @@
 //! `clean_version_output`: what a program prints when asked its version, run as a clean run runs its check.
 //!
 //! It starts a program, so it has no unit tests; the command it wraps is `probe_cmd`'s, tested there.
-//! tests/run_check/reproduce.rs proves it.
+//! tests/run_check/reproduce.rs proves it on unix.
 
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
@@ -16,7 +16,7 @@ use super::version_limit::VERSION_LIMIT;
 /// the environment the check gets: the clean run's kept variables, then `base`'s environment, with
 /// `COREPACK_ENABLE_NETWORK=0` added and a scratch home of its own. Its stdout is written to `log`,
 /// and given back when it exits 0. None when it could not start, ran past the limit, exited otherwise or `log` cannot
-/// be read.
+/// be read, and None at once off unix, where nothing is run.
 pub(crate) fn clean_version_output(
     base: &Cmd,
     program: &OsStr,
@@ -24,6 +24,11 @@ pub(crate) fn clean_version_output(
     clean: &CleanRun,
     log: &Path,
 ) -> Option<String> {
+    // Keeping stderr out of the log needs /bin/sh, which Windows lacks; read merged, a warning on stderr could be taken
+    // for the version, so off unix the tool's version is recorded unreadable instead.
+    if cfg!(not(unix)) {
+        return None;
+    }
     let probe = probe_cmd(base, program, args);
     // procio's logged run writes stdout and stderr to the one log, and a version is read from stdout alone, so a
     // shell starts the probe with its stderr sent to /dev/null; `exec` leaves the probe in the shell's place.

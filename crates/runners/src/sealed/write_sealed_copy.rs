@@ -2,11 +2,10 @@
 //! for a sealed run (spec s8).
 //!
 //! No sibling unit tests: it writes real files and runs git, so the zone integration tests (ZITs) in
-//! `tests/run_check` prove it. Its pure part, `sealed_refusal`, has its own.
+//! `tests/run_check` prove it on unix. Its pure part, `sealed_refusal`, has its own.
 
 use std::fs;
-use std::io::ErrorKind;
-use std::os::unix::fs::{symlink, PermissionsExt};
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::process;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -34,7 +33,10 @@ static NEXT_COPY: AtomicU64 = AtomicU64::new(0);
 /// ignored) lists the same paths as the hash taken before it, plus anything new the run wrote that is not ignored:
 /// files, links and checked-out declared submodules are added (a submodule as a gitlink), a declared submodule not
 /// checked out is recorded at its pin, and a nested repository is left untracked, as it is in the original. Any
-/// failure after the folder is made removes it.
+/// failure after the folder is made removes it. On Windows an executable file or a link is such a failure: with
+/// `core.fileMode` off (for the exec bit) or `core.symlinks` off (for links), Git for Windows' default, the copy's
+/// `git add` records the file as 100644, so the after hash would differ from the before hash and the run would read
+/// as changed during it; refusing makes the run one that could not finish.
 pub(crate) fn write_sealed_copy(
     entries: &[CoverEntry],
     repo_root: &Path,
@@ -81,9 +83,12 @@ fn new_folder(scratch: &Path) -> Result<PathBuf, String> {
 }
 
 /// Writes one entry at its path under `root`, making its parent folders, and returns whether the copy's `git add`
-/// takes it. A file gets mode 0o755 when executable, else 0o644. A submodule entry is written by `write_submodule`
-/// from the same path under `repo_root`, and is added only when it is `declared` and now a checkout: adding a nested
-/// repository would make it a gitlink, and git cannot add an absent path or a repository with no commit.
+/// takes it. A file gets mode 0o755 when executable, else 0o644, and a link is written as a symlink; on Windows an
+/// executable file or a link is an error, since the copy's `git add` would record it as 100644 with `core.fileMode` or
+/// `core.symlinks` off, Git for Windows' default (see `write_sealed_copy`). A submodule entry
+/// is written by `write_submodule` from the same path under `repo_root`, and is added only when it is `declared` and
+/// now a checkout: adding a nested repository would make it a gitlink, and git cannot add an absent path or a
+/// repository with no commit.
 fn write_entry(root: &Path, repo_root: &Path, entry: &CoverEntry, declared: bool) -> Result<bool, String> {
     let path = root.join(&entry.path);
     let failed = |err: std::io::Error| format!("could not write {} into the sealed copy: {err}", entry.path);
@@ -93,13 +98,43 @@ fn write_entry(root: &Path, repo_root: &Path, entry: &CoverEntry, declared: bool
     match &entry.content {
         EntryContent::File { executable, bytes } => {
             fs::write(&path, bytes).map_err(failed)?;
-            let mode = if *executable { 0o755 } else { 0o644 };
-            fs::set_permissions(&path, fs::Permissions::from_mode(mode)).map_err(failed)?;
+            set_executable(&path, *executable).map_err(failed)?;
         }
-        EntryContent::Link { target } => symlink(target, &path).map_err(failed)?,
+        EntryContent::Link { target } => write_link(target, &path).map_err(failed)?,
         EntryContent::Submodule { commit, .. } => {
             return Ok(write_submodule(&repo_root.join(&entry.path), &path, commit, declared)? && declared)
         }
     }
     Ok(true)
+}
+
+/// Gives the written file at `path` mode 0o755 when `executable`, else 0o644.
+#[cfg(unix)]
+fn set_executable(path: &Path, executable: bool) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(path, fs::Permissions::from_mode(if executable { 0o755 } else { 0o644 }))
+}
+
+/// A file that is not executable needs nothing; an executable one is refused: with `core.fileMode` off, Git for
+/// Windows' default, the copy's `git add` records it as 100644, so the after hash would differ from the before hash;
+/// refusing makes the run one that could not finish.
+#[cfg(not(unix))]
+fn set_executable(_path: &Path, executable: bool) -> io::Result<()> {
+    if executable {
+        return Err(io::Error::new(ErrorKind::Unsupported, "a sealed copy cannot keep an executable bit on Windows"));
+    }
+    Ok(())
+}
+
+/// Writes a symlink at `path` pointing at `target`.
+#[cfg(unix)]
+fn write_link(target: &str, path: &Path) -> io::Result<()> {
+    std::os::unix::fs::symlink(target, path)
+}
+
+/// Refused: with `core.symlinks` off, Git for Windows' default, the copy's `git add` records the link as a 100644
+/// file, so the after hash would differ from the before hash; refusing makes the run one that could not finish.
+#[cfg(not(unix))]
+fn write_link(_target: &str, _path: &Path) -> io::Result<()> {
+    Err(io::Error::new(ErrorKind::Unsupported, "a sealed copy cannot hold a link on Windows"))
 }

@@ -7,7 +7,6 @@
 
 mod bun_starts;
 mod check_run;
-#[cfg(unix)]
 mod clean_version_output;
 mod command_word;
 mod env_starts;
@@ -16,7 +15,6 @@ mod hatch_starts;
 mod launched_at;
 mod missing_for;
 mod missing_tool;
-#[cfg(unix)]
 mod move_results_aside;
 mod node_starts;
 mod npm_starts;
@@ -31,20 +29,15 @@ mod pnpm_starts;
 mod poetry_starts;
 mod probe_cmd;
 mod python_starts;
-#[cfg(unix)]
 mod read_exited;
 mod reader;
 mod reader_for;
 mod reader_named;
 mod reader_report_command;
 mod reader_runner;
-#[cfg(unix)]
 mod results_path;
-#[cfg(unix)]
 mod run_check;
-#[cfg(unix)]
 mod run_check_and_versions;
-#[cfg(unix)]
 mod run_check_with;
 mod run_command;
 mod run_options;
@@ -143,23 +136,17 @@ mod xcrun_starts_tests;
 mod yarn_starts_tests;
 
 pub use check_run::CheckRun;
-#[cfg(unix)]
 pub(crate) use clean_version_output::clean_version_output;
 pub use pinning_files_for::pinning_files_for;
 pub(crate) use reader_for::reader_for;
-#[cfg(unix)]
 pub use run_check::run_check;
-#[cfg(unix)]
 pub use run_check_and_versions::run_check_and_versions;
-#[cfg(unix)]
 pub(crate) use run_check_with::run_check_with;
 pub use run_options::RunOptions;
 pub use skipped_names::skipped_names;
 pub(crate) use tool_at::tool_at;
 pub use tool_versions::tool_versions;
 pub(crate) use version_probe::version_probe;
-#[cfg(unix)]
 pub(crate) use versions_for::versions_for;
-#[cfg(unix)]
 pub(crate) use versions_with::versions_with;
 pub use watch::Watch;

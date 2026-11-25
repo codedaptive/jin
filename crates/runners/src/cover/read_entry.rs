@@ -1,20 +1,26 @@
 //! `read_entry`: one listed path of a folder, read from disk.
 //!
 //! It reads real files and starts git for a directory (a submodule, a nested repository or neither), so it has no
-//! unit tests; tests/run_check proves it.
+//! unit tests; tests/run_check proves it on unix.
 
 use std::io::ErrorKind;
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
+use ccvcslib::RevisionEntryKind;
 use receipts::{CoverEntry, EntryContent};
 
+use super::disk_executable::disk_executable;
+use super::file_content::file_content;
+use super::link_target_bytes::link_target_bytes;
 use super::nested_repository::nested_repository;
 use super::own_top::own_top;
 use super::submodule_content::submodule_content;
 
 /// The entry at `path` under `repo_root` (its path without the trailing `/` git lists a nested repository with),
-/// as it stands on disk now: a link by its target, a file by its executable bit and bytes. A directory that is the
+/// as it stands on disk now: a link by its target (off unix with `\` turned to `/`), a file by its executable bit and
+/// bytes. On unix the exec bit comes from disk; off unix a file's exec bit comes from `kind`, its index kind (`None`
+/// when untracked), and a file whose index kind is a link (a link checked out as a plain file) keys as that link
+/// with its bytes as the target. A directory that is the
 /// top of its own repository (`own_top`) is read by its commit and uncommitted changes: a declared one (with a `pin`,
 /// the commit its gitlink holds in the index) as a submodule's checkout, an error when it has no commit; any other
 /// (an untracked nested repository, or a tracked file replaced by one) by `nested_repository`, with an empty commit
@@ -29,7 +35,12 @@ use super::submodule_content::submodule_content;
 /// lists its files one by one, and they key as files. A path that is not on disk is `None` (a tracked file deleted
 /// from the folder is not code), except a declared one: a submodule whose folder is absent is not checked out, and
 /// keys by its pin with no changes like an empty folder.
-pub(crate) fn read_entry(repo_root: &Path, path: &str, pin: Option<&str>) -> Result<Option<CoverEntry>, String> {
+pub(crate) fn read_entry(
+    repo_root: &Path,
+    path: &str,
+    pin: Option<&str>,
+    kind: Option<RevisionEntryKind>,
+) -> Result<Option<CoverEntry>, String> {
     let path = path.strip_suffix('/').unwrap_or(path);
     let full = repo_root.join(path);
     let cannot = |err: &dyn std::fmt::Display| format!("could not read {path}: {err}");
@@ -42,8 +53,9 @@ pub(crate) fn read_entry(repo_root: &Path, path: &str, pin: Option<&str>) -> Res
         Err(err) => return Err(cannot(&err)),
     };
     let content = if meta.file_type().is_symlink() {
-        let target = std::fs::read_link(&full).map_err(|err| cannot(&err))?;
-        let target = target.to_str().ok_or_else(|| cannot(&"its link target is not UTF-8"))?.to_owned();
+        let target = link_target_bytes(&std::fs::read_link(&full).map_err(|err| cannot(&err))?)
+            .and_then(|bytes| String::from_utf8(bytes).ok())
+            .ok_or_else(|| cannot(&"its link target is not UTF-8"))?;
         EntryContent::Link { target }
     } else if meta.is_dir() {
         let read = match (pin, own_top(&full).map_err(|err| cannot(&err))?) {
@@ -56,7 +68,7 @@ pub(crate) fn read_entry(repo_root: &Path, path: &str, pin: Option<&str>) -> Res
         EntryContent::Submodule { commit, uncommitted }
     } else {
         let bytes = std::fs::read(&full).map_err(|err| cannot(&err))?;
-        EntryContent::File { executable: meta.permissions().mode() & 0o111 != 0, bytes }
+        file_content(bytes, disk_executable(&meta), kind).map_err(|err| cannot(&err))?
     };
     Ok(Some(CoverEntry { path: path.to_owned(), content }))
 }

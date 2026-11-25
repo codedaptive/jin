@@ -27,7 +27,8 @@ use crate::run::{clean_version_output, versions_with, CheckRun, RunOptions, Watc
 /// files only, so nothing untracked, ignored or uncommitted in the working folder reaches the run. Submodules are
 /// not initialised (that could reach the network), so a cover holding a submodule sees it not checked out. The
 /// program keeps only the variables `reproduce_env` lists, and gets a scratch home from procio (`HOME`, the `XDG_*`
-/// homes, `TMPDIR`).
+/// homes, `TMPDIR`, and on Windows `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `TEMP`, `TMP` and, for a home on a
+/// drive, `HOMEDRIVE` and `HOMEPATH`).
 ///
 /// The log is the caller's and stays. The folder made under `scratch` is removed whatever the outcome, and with it
 /// any JUnit results file the run wrote in the checkout, so `results_file` is always `None`. A commit that is empty,
@@ -57,7 +58,7 @@ pub fn reproduce_measure_and_versions(
         Ok(made) => made,
         Err(reason) => return (MeasureRun { run: not_run(reason), numbers: Vec::new() }, BTreeMap::new()),
     };
-    let keep = reproduce_env();
+    let keep = reproduce_env(cfg!(windows));
     let inherited = |name: &str| kept_inherited(&keep, name, &|name| std::env::var_os(name));
     let clean = CleanRun { keep_env: Some(keep.clone()), scratch_home: true };
     // Inside the folder removed with the checkout, outside the checkout itself, so the run never sees it.
