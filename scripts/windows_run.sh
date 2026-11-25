@@ -9,7 +9,7 @@
 # the tag Cargo.lock pins, through the git CLI. There it runs
 #   1. cargo test --workspace --locked over the unit and integration groups (not validation, which measures and runs
 #      in release on the quiet machine: scripts/test_one.sh);
-#   2. the tn it just built, on the same suite (tn run -- <the same command> --offline), so a Windows receipt is made
+#   2. the ccjin it just built, on the same suite (ccjin run -- <the same command> --offline), so a Windows receipt is made
 #      and the hang watch and process-tree stop run for real.
 # It brings back both outputs, both exit codes and the receipts into target/windows-run/<short>/out/, prints the failing
 # test names, and deletes the folder on the machine. Nothing else there is touched: cargo's home is inside the folder.
@@ -60,11 +60,11 @@ git -C src checkout -q $sha 2>&1 | Out-Null
 Set-Location src
 cmd /c "$suite --no-fail-fast > ..\\out\\cargo-test.txt 2>&1"
 \$test = \$LASTEXITCODE
-cmd /c "target\\debug\\tn.exe run --json -- $suite --offline > ..\\out\\tn-run.json 2> ..\\out\\tn-run.err"
-\$tn = \$LASTEXITCODE
-if (Test-Path validation\\tensile) { Copy-Item -Recurse validation\\tensile ..\\out\\receipts }
-if (Test-Path .tensile\\receipts) { Copy-Item -Recurse .tensile\\receipts ..\\out\\store-receipts }
-Set-Content -Encoding ascii -Path ..\\out\\exits.txt -Value "cargo_test=\$test", "tn_run=\$tn"
+cmd /c "target\\debug\\ccjin.exe run --json -- $suite --offline > ..\\out\\ccjin-run.json 2> ..\\out\\ccjin-run.err"
+\$jin = \$LASTEXITCODE
+if (Test-Path validation\\jin) { Copy-Item -Recurse validation\\jin ..\\out\\receipts }
+if (Test-Path .jin\\receipts) { Copy-Item -Recurse .jin\\receipts ..\\out\\store-receipts }
+Set-Content -Encoding ascii -Path ..\\out\\exits.txt -Value "cargo_test=\$test", "ccjin_run=\$jin"
 EOF
 
 # Ship the steps, run, fetch, delete. The machine's folder goes even when a step fails. A machine that does not
@@ -77,18 +77,20 @@ ssh $ssh_opts "$host" "powershell -NoProfile -ExecutionPolicy Bypass -File '$rem
 rm -rf "$out"
 mkdir -p "$out"
 ssh $ssh_opts "$host" "tar -c -f - -C '$remote' out" | tar -x -f - -C "$out" || rc=2
-ssh $ssh_opts "$host" "Remove-Item -Recurse -Force '$remote'" || echo "windows_run: could not remove $remote on $host"
+# Messages go through printf '%s': sh's echo reads the \t in C:\Users\thatc as a tab.
+ssh $ssh_opts "$host" "Remove-Item -Recurse -Force '$remote'" ||
+  printf '%s\n' "windows_run: could not remove $remote on $host"
 
 exits="$out/out/exits.txt"
 if [ ! -f "$exits" ]; then
-  echo "windows_run: $short on $host: no result came back"
+  printf '%s\n' "windows_run: $short on $host: no result came back"
   exit 2
 fi
 test_rc=$(sed -n 's/^cargo_test=//p' "$exits" | tr -d '\r')
-tn_rc=$(sed -n 's/^tn_run=//p' "$exits" | tr -d '\r')
-echo "windows_run: $short on $host: cargo test exit $test_rc, tn run exit $tn_rc"
+jin_rc=$(sed -n 's/^ccjin_run=//p' "$exits" | tr -d '\r')
+printf '%s\n' "windows_run: $short on $host: cargo test exit $test_rc, ccjin run exit $jin_rc"
 grep -a '^test .* FAILED' "$out/out/cargo-test.txt" | tr -d '\r' || true
-echo "windows_run: outputs and receipts in $out/out"
+printf '%s\n' "windows_run: outputs and receipts in $out/out"
 [ "$rc" = 0 ] || exit "$rc"
-[ "$test_rc" = 0 ] && [ "$tn_rc" = 0 ] && exit 0
+[ "$test_rc" = 0 ] && [ "$jin_rc" = 0 ] && exit 0
 exit 1
