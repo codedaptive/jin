@@ -31,6 +31,14 @@ fn public_folder_helpers_shared_and_legacy() {
     let store = open_store(repo.path()).unwrap();
     let stored = store.receipts(id).into_iter().find(|item| item.in_directory).unwrap();
     assert_eq!(store.receipt_folder(&stored), raw);
+    drop(store);
+
+    let file = format!("{}.json", sealed.receipt.id);
+    fs::create_dir_all(&shared).unwrap();
+    fs::copy(raw.join(&file), shared.join(&file)).unwrap();
+    let store = open_store(repo.path()).unwrap();
+    let stored = store.receipts(id).into_iter().find(|item| item.in_directory).unwrap();
+    assert_eq!(store.receipt_folder(&stored), shared);
     assert_eq!(legacy_check_folder(&check_dir(repo.path(), id), id), Some(raw));
 }
 
