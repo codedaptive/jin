@@ -1,6 +1,7 @@
 //! The build script: sets `CCJIN_BUILD`, the id of this build (`src/build_id/build_id_at.rs` makes it). It never
 //! fails the build: whatever it cannot read falls through to the next way of naming the build. git is read through
-//! `git_build_inputs`, procio's cross-platform functions only, so the script works on every OS the binary builds on.
+//! `git_build_inputs` (ccvcslib, and procio for the diff and the untracked files), cross-platform calls only, so the
+//! script works on every OS the binary builds on.
 use std::fs;
 use std::path::{Path, PathBuf};
 

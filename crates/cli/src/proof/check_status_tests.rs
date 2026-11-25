@@ -12,38 +12,18 @@ use crate::report::{CheckReport, TestCounts, Verdict};
 use receipts::Verdict as R;
 
 fn check() -> Check {
-    Check {
-        id: "unit".into(),
-        file: "tensile.toml".into(),
-        line: 1,
-        col: 1,
-        run: vec!["make".into(), "test".into()],
-        kind: Kind::Test,
-        runner: None,
-        cover: Cover::Paths(vec!["src".into()]),
-        starts: None,
-        also: Vec::new(),
-        outside: Vec::new(),
-        ignore: Vec::new(),
-        env: BTreeMap::new(),
-        tools: Vec::new(),
-        level: None,
-        limit_secs: None,
-        results: None,
-        broken_when: Vec::new(),
-        platforms: Vec::new(),
-        fresh: None,
-        parallel: false,
-        signed: false,
-    }
+    Check::new("unit".into(), "tensile.toml".into(), vec!["make".into(), "test".into()], Kind::Test, Cover::Paths(vec!["src".into()]))
 }
 
 fn file(path: &str, bytes: &[u8]) -> CoverEntry {
     CoverEntry { path: path.into(), content: EntryContent::File { executable: false, bytes: bytes.to_vec() } }
 }
 
-/// A receipt made on `code` (the entries it covered) for the definition hash `definition`.
-// Every field is set today; the base keeps this literal building when receipts adds a field.
+/// The build that signs every receipt `stored` makes.
+const BUILD: &str = "test-build";
+
+/// A receipt made on `code` (the entries it covered) for the definition hash `definition`, signed by `BUILD` over
+/// `id`, with no reach.
 #[allow(clippy::needless_update)]
 fn stored(id: &str, started_ms: u64, verdict: receipts::Verdict, code: &[CoverEntry], definition: &str) -> Receipt {
     let rules = CoverRules::default();
@@ -82,6 +62,8 @@ fn stored(id: &str, started_ms: u64, verdict: receipts::Verdict, code: &[CoverEn
         selection: "all".into(),
         time: TimePart { started_ms, wall_seconds: 1.0, cpu_seconds: 1.0, build_seconds: None, load: None },
         log: LogPart { chars: 0, hash: "00".into() },
+        build: Some(BUILD.into()),
+        signature: Some(receipts::sign(id, BUILD)),
         ..Default::default()
     }
 }
@@ -91,11 +73,10 @@ fn stored(id: &str, started_ms: u64, verdict: receipts::Verdict, code: &[CoverEn
 type Row<'a> =
     (&'a str, Check, &'a [CheckFile], Result<&'a CoveredCode, &'a str>, Vec<StoredReceipt>, Narrowing, CheckReport);
 
-/// Nothing narrowed, asked 45 s after a receipt that starts at 100 ms.
-// Every field is set today; the base keeps this literal building when receipts adds a field.
+/// Nothing narrowed but the signature required, asked 45 s after a receipt that starts at 100 ms.
 #[allow(clippy::needless_update)]
 fn plain() -> Narrowing {
-    Narrowing { here: None, max_age_ms: None, now_ms: 45_100, ..Default::default() }
+    Narrowing { here: None, max_age_ms: None, now_ms: 45_100, require_signature: true, ..Default::default() }
 }
 
 fn whole(receipt: Receipt, in_directory: bool) -> StoredReceipt {

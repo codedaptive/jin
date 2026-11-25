@@ -1,34 +1,14 @@
 use super::check_report_from_check::check_report_from_check;
 use crate::report::{CheckReport, Verdict};
 use checks::{Check, Cover, Kind};
-use std::collections::BTreeMap;
 use receipts::Verdict as R;
 
 pub(super) fn check(id: &str, run: &[&str], tools: &[&str]) -> Check {
-    Check {
-        id: id.into(),
-        file: "tensile.toml".into(),
-        line: 2,
-        col: 6,
-        run: run.iter().map(|w| (*w).to_string()).collect(),
-        kind: Kind::Test,
-        runner: None,
-        cover: Cover::Repository,
-        starts: None,
-        also: Vec::new(),
-        outside: Vec::new(),
-        ignore: Vec::new(),
-        env: BTreeMap::new(),
-        tools: tools.iter().map(|w| (*w).to_string()).collect(),
-        level: None,
-        limit_secs: None,
-        results: None,
-        broken_when: Vec::new(),
-        platforms: Vec::new(),
-        fresh: None,
-        parallel: false,
-        signed: false,
-    }
+    let mut c = Check::new(id.into(), "tensile.toml".into(), run.iter().map(|w| (*w).to_string()).collect(), Kind::Test, Cover::Repository);
+    c.line = 2;
+    c.col = 6;
+    c.tools = tools.iter().map(|w| (*w).to_string()).collect();
+    c
 }
 
 fn all_installed(_: &str) -> bool {

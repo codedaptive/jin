@@ -7,6 +7,7 @@ use super::{RunOutcome, SeamError};
 use crate::args::RunArgs;
 use crate::proof::select_checks;
 use crate::record::adhoc_check;
+use ccvcslib::{GitVcs, Vcs};
 use checks::Check;
 use std::path::Path;
 
@@ -17,9 +18,12 @@ use std::path::Path;
 /// opened or written. Otherwise the store `.tensile/` is opened, made when missing.
 pub(crate) fn wired_run(folder: &Path, args: &RunArgs) -> Result<RunOutcome, SeamError> {
     let (top, selected, files, local) = match &args.adhoc {
-        Some(words) => {
-            (procio::toplevel(folder).map_err(|e| seam_error_from_git(&e))?, vec![adhoc_check(words)], Vec::new(), true)
-        }
+        Some(words) => (
+            GitVcs::default().working_copy_root(folder).map_err(|e| seam_error_from_git(&e))?,
+            vec![adhoc_check(words)],
+            Vec::new(),
+            true,
+        ),
         None => {
             let d = declared_checks(folder)?;
             if !d.checked.problems.is_empty() {

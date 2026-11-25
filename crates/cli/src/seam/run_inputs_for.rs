@@ -1,6 +1,7 @@
 //! run_inputs_for: what a run's receipt needs from this machine and the repository (spec s7 `code`, `platform`,
-//! `machine`), read through procio and the receipts crate.
+//! `machine`), read through ccvcslib and the receipts crate.
 use crate::record::RunInputs;
+use ccvcslib::{GitVcs, Vcs};
 use receipts::{current_platform, host_name, machine_label, RunScope, ScrubContext};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -14,15 +15,16 @@ use std::path::Path;
 /// no receipts replaced, no numbers and an empty log.
 pub(crate) fn run_inputs_for(top: &Path) -> RunInputs {
     let host = host_name();
+    let vcs = GitVcs::default();
     RunInputs {
         scope: RunScope::Whole,
         started_ms: 0,
         platform: current_platform(),
         machine: machine_label(None, &host),
         tools: BTreeMap::new(),
-        commit: procio::rev_parse(top, "HEAD").ok().flatten().map(|oid| oid.as_str().to_string()),
-        clean: match (procio::changed_files(top, "HEAD"), procio::untracked_files(top)) {
-            (Ok(changed), Ok(untracked)) => Some(changed.is_empty() && untracked.is_empty()),
+        commit: vcs.revision(top).ok().map(|revision| revision.0),
+        clean: match (vcs.tracked_changes(top), vcs.files(top)) {
+            (Ok(changed), Ok(files)) => Some(!changed && files.untracked.is_empty()),
             _ => None,
         },
         sealed: false,

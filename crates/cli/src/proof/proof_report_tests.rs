@@ -181,9 +181,8 @@ fn proof_report_answers_from_the_receipt_that_counts() {
         ("disputed, reads name none", proof(Some(receipt(false))), disputed(standing(Some(receipt(false)), true)), false, Vec::new(), disputed_over(Vec::new())),
         ("a failure on another platform beside a dispute, reads name t_alpha", beside_proof, beside_standing, false, alpha(), failed_beside_dispute(alpha())),
     ];
-    // Every field is set today; the base keeps this literal building when receipts adds a field.
     #[allow(clippy::needless_update)]
-    let narrowing = Narrowing { here: None, max_age_ms: None, now_ms: 7_200_001, ..Default::default() };
+    let narrowing = Narrowing { here: None, max_age_ms: None, now_ms: 7_200_001, require_signature: true, ..Default::default() };
     for (name, proof, standing, sealed, names, want) in rows {
         let reads = |_: &Dispute| names.clone();
         assert_eq!(proof_report(&proof, &standing, &narrowing, sealed, &reads), want, "{name}");

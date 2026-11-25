@@ -1,14 +1,17 @@
 //! wired_init: `tn init` through git and the checks crate: a tensile.toml proposed from the build files,
 //! validation/tensile/ and the .gitattributes line for receipts.
 //! No sibling unit test: it writes files and runs git. The ZIT integration::init_verb_tests covers it.
+use super::checked_out_paths::checked_out_paths;
 use super::declared_checks::declared_checks;
 use super::disk_reader::DiskReader;
 use super::problem_from_checks::problem_from_checks;
 use super::proposal_problems::proposal_problems;
 use super::seam_error_from_git::seam_error_from_git;
 use super::tracked_paths::tracked_paths;
+use super::untracked_text::untracked_text;
 use super::with_receipts_line::with_receipts_line;
 use super::{CheckFileOutcome, InitOutcome, SeamError};
+use ccvcslib::{GitVcs, Vcs};
 use checks::{Proposal, Shape};
 use std::collections::HashSet;
 use std::fs::OpenOptions;
@@ -22,7 +25,7 @@ use std::path::Path;
 /// `validation/tensile/** -diff` is added to the top .gitattributes when no line equals it. Every error of the
 /// proposal returns before anything is written.
 pub(super) fn wired_init(folder: &Path) -> Result<InitOutcome, SeamError> {
-    let top = procio::toplevel(folder).map_err(|e| seam_error_from_git(&e))?;
+    let top = GitVcs::default().working_copy_root(folder).map_err(|e| seam_error_from_git(&e))?;
     let check_file = if std::fs::symlink_metadata(top.join("tensile.toml")).is_ok() {
         CheckFileOutcome::Kept { tracked: tracked(&top)?.iter().any(|path| path == "tensile.toml") }
     } else {
@@ -31,11 +34,10 @@ pub(super) fn wired_init(folder: &Path) -> Result<InitOutcome, SeamError> {
     Ok(InitOutcome { check_file, made_folder: make_folder(&top)?, added_line: add_line(&top)? })
 }
 
-/// The UTF-8 paths, from `top`, of the files git tracks in the repository: procio's `tracked_files`, which leaves out
-/// a tracked file missing from the disk and every skip-worktree entry.
+/// The UTF-8 paths, from `top`, of the files git tracks in the repository: `checked_out_paths`, which leaves out a
+/// tracked file missing from the disk and every skip-worktree entry.
 fn tracked(top: &Path) -> Result<Vec<String>, SeamError> {
-    let (tracked, _) =
-        tracked_paths(procio::tracked_files(top, &[] as &[&str]).map_err(|e| seam_error_from_git(&e))?);
+    let (tracked, _) = tracked_paths(checked_out_paths(top)?);
     Ok(tracked)
 }
 
@@ -43,11 +45,7 @@ fn tracked(top: &Path) -> Result<Vec<String>, SeamError> {
 /// when it reads cleanly. A path git gives that is not UTF-8 cannot be named to the checks crate, so it is not seen.
 fn propose(folder: &Path, top: &Path) -> Result<CheckFileOutcome, SeamError> {
     let tracked = tracked(top)?;
-    let untracked = procio::untracked_files(top).map_err(|e| seam_error_from_git(&e))?;
-    let paths: Vec<String> = tracked
-        .into_iter()
-        .chain(untracked.into_iter().filter_map(|p| p.into_os_string().into_string().ok()))
-        .collect();
+    let paths: Vec<String> = tracked.into_iter().chain(untracked_text(top)?).collect();
     let (shapes, text) = match checks::propose_check_file(&DiskReader { top: top.to_path_buf(), paths: paths.clone() }) {
         Err(e) if e.is_read_failure() => return Err(SeamError::Broke(e.to_string())),
         Err(e) => return Err(SeamError::NoProposal(e.to_string())),

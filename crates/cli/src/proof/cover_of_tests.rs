@@ -1,35 +1,10 @@
-use std::collections::BTreeMap;
-
 use checks::{Check, Cover, Kind};
 use receipts::{CoverEntry, EntryContent};
 
 use super::cover_of;
 
 fn check(cover: Cover) -> Check {
-    Check {
-        id: "unit".into(),
-        file: "tensile.toml".into(),
-        line: 1,
-        col: 1,
-        run: vec!["make".into(), "test".into()],
-        kind: Kind::Test,
-        runner: None,
-        cover,
-        starts: None,
-        also: Vec::new(),
-        outside: Vec::new(),
-        ignore: Vec::new(),
-        env: BTreeMap::new(),
-        tools: Vec::new(),
-        level: None,
-        limit_secs: None,
-        results: None,
-        broken_when: Vec::new(),
-        platforms: Vec::new(),
-        fresh: None,
-        parallel: false,
-        signed: false,
-    }
+    Check::new("unit".into(), "tensile.toml".into(), vec!["make".into(), "test".into()], Kind::Test, cover)
 }
 
 fn file(path: &str) -> CoverEntry {

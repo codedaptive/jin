@@ -7,6 +7,7 @@
 use std::io::ErrorKind;
 use std::path::Path;
 
+use ccvcslib::{GitVcs, Vcs};
 use checks::Check;
 use receipts::{
     key_of, now_ms, ran_on_commit_code, reproducible_at_commit, CodePart, Repeated, RunOutput, RunScope,
@@ -53,7 +54,7 @@ const NOT_AT: &str = "the covered code at the --at commit is not what the receip
 /// when it went into validation/tensile/, and the agreement. The tolerance is `args.tolerance`, else
 /// `receipts::DEFAULT_TOLERANCE`.
 pub(crate) fn wired_reproduce(folder: &Path, args: &ReproduceArgs) -> Result<ReproduceReport, SeamError> {
-    let top = procio::toplevel(folder).map_err(|e| seam_error_from_git(&e))?;
+    let top = GitVcs::default().working_copy_root(folder).map_err(|e| seam_error_from_git(&e))?;
     let mut store = receipts::open_store(&top)
         .map_err(|e| SeamError::Broke(format!("the store .tensile/ cannot be opened: {e}")))?;
     let (check_id, commit, first, claim) = reproduce_target(args, &store)?;

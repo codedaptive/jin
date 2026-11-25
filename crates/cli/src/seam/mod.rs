@@ -5,6 +5,7 @@
 mod answer_written_back;
 mod check_base;
 mod check_file_outcome;
+mod checked_out_paths;
 mod check_report_from_check;
 mod checks_answer;
 // commit_checks, folder_key, publish_locked, reproduce_receipt, reproduce_target and wired_reproduce answer
@@ -61,12 +62,14 @@ mod run_scratch_drop;
 mod say_waiting;
 mod seam_error;
 mod seam_error_from_git;
+mod seam_error_from_vcs;
 mod shown;
 #[cfg(unix)]
 mod standing_answer;
 mod tracked_paths;
 mod unmatched_globs;
 mod unrun_names;
+mod untracked_text;
 mod wired;
 mod wired_init;
 mod wired_proven;
@@ -144,9 +147,9 @@ mod run_scratch_integration;
 #[path = "run_scratch_drop_tests.rs"]
 mod run_scratch_drop_integration;
 #[cfg(test)]
-mod seam_error_from_git_tests;
-// It runs git, so it is in the integration group: the unit run skips paths holding `integration::`. procio lists the
-// index on unix alone.
+mod seam_error_from_vcs_tests;
+// It runs git, so it is in the integration group: the unit run skips paths holding `integration::`. Unix alone: off
+// unix not_checked_out_paths does not ask ccvcslib and answers empty.
 #[cfg(all(test, unix))]
 #[path = "not_checked_out_paths_tests.rs"]
 mod not_checked_out_paths_integration;
