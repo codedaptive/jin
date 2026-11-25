@@ -1,5 +1,5 @@
 use std::fs;
-use receipts::{open_store, proof_at_commit, ProofError, ReceiptFileError, RunScope, Verdict};
+use receipts::{open_store, proof_at_commit, seal_receipt_built, ProofError, ReceiptFileError, RunScope, Verdict};
 use serde_json::json;
 use tempfile::tempdir;
 use crate::git_support::{check, commit, git, init, key, matching, write, CHECK};
@@ -8,7 +8,8 @@ use crate::git_support::{check, commit, git, init, key, matching, write, CHECK};
 fn committed_proof_travels_to_clone_and_survives_rebase_but_not_covered_edit() {
     let dir = tempdir().unwrap(); let repo = dir.path().join("repo"); init(&repo);
     git(&repo, &["checkout", "-b", "feature"]);
-    let c = check(CHECK); let k = key(&repo, &c); let (sealed, names) = matching(&k, &c, 100);
+    let c = check(CHECK); let k = key(&repo, &c); let (plain, names) = matching(&k, &c, 100);
+    let sealed = seal_receipt_built(plain.receipt, "build-one");
     let mut store = open_store(&repo).unwrap();
     store.publish(&sealed, &names, RunScope::Whole, b"", &json!({})).unwrap();
     drop(store); commit(&repo, "proof");

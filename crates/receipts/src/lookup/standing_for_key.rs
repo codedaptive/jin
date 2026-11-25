@@ -17,9 +17,9 @@ use super::{
 /// counted with the base receipt it carries (`reach_counts`, spec s13). Without `--reach-ok` a reach receipt never
 /// counts, and the caller can tell one exists by asking again with `reach_ok`. Under `--here` only those made on this
 /// platform with these tool versions count (spec s6). On each platform the newest counted attempt is picked first,
-/// whatever its build, signature or verdict, and it governs. Under `require_signature` or `build`, when
-/// `narrowing_admits` refuses it that platform has no attempt (absent, so the check runs), and no older receipt on it
-/// is reached (spec s7, the newest attempt stands).
+/// whatever its build, signature or verdict, and it governs. When `narrowing_admits` refuses it (not validly
+/// build-signed, or not of `build` when set), that platform has no attempt (absent, so the check runs), and no
+/// older receipt on it is reached (spec s7, the newest attempt stands).
 ///
 /// Across platforms each platform's newest attempt stands on its own. A newest attempt that failed on a counted
 /// platform that does not dispute stands first (`undisputed_failure`, the latest such), so the check is never
@@ -66,7 +66,7 @@ pub fn standing_for_key(
 
 /// The `counted` receipts `narrowing_admits` accepts and that no later-started refused receipt on the same platform
 /// shadows, so a refused newest attempt hides every older one on its platform. Each receipt is judged once, since
-/// judging may verify a signature. With both build rules off every receipt is admitted and all are kept.
+/// judging may verify a signature.
 fn unshadowed<'a>(
     counted: impl Iterator<Item = &'a StoredReceipt>,
     narrowing: &Narrowing,

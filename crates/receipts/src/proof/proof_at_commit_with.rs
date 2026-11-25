@@ -11,8 +11,8 @@ use crate::receipt::{shared_scope, StoredReceipt};
 /// own text gives (`shared_scope`): a check naming platforms needs a proof from each (spec s12); `--here` counts only
 /// receipts made on this platform with these tool versions, and a `fresh` check's receipt counts only when
 /// `--max-age` covers its age (spec s12); a reach receipt counts only when `narrowing.reach_ok` admits it (spec s13);
-/// under `narrowing.require_signature` or `narrowing.build`, a platform whose newest attempt `narrowing_admits`
-/// refuses is absent, and its older receipts are not reached. A check's `receipt` in the proof is its standing
+/// a platform whose newest attempt `narrowing_admits` refuses (not validly build-signed, or not of `narrowing.build`
+/// when set) is absent, and its older receipts are not reached. A check's `receipt` in the proof is its standing
 /// receipt when that counts, else `None`.
 pub fn proof_at_commit_with(
     repo: &Path,

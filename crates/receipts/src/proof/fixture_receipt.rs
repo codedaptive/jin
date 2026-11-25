@@ -2,12 +2,16 @@ use std::collections::BTreeMap;
 
 use serde_json::json;
 
+use crate::build::sign;
 use crate::receipt::{CheckPart, CodePart, LogPart, Outcome, Receipt, TestsPart, TimePart, Verdict};
 
-/// A receipt of check `check` for the key `{code, definition: "ab12"}`, for the proof's tests.
+/// A receipt of check `check` for the key `{code, definition: "ab12"}`, for the proof's tests, made by
+/// `fixture-build` and signed by it over its given id, so every narrowing without a `build` admits it.
 pub(crate) fn fixture_receipt(check: &str, code: &str, platform: &str, started_ms: u64, verdict: Verdict) -> Receipt {
+    let id = format!("{check}-{platform}-{started_ms}");
     Receipt {
-        id: format!("{check}-{platform}-{started_ms}"),
+        signature: Some(sign(&id, "fixture-build")),
+        id,
         check: CheckPart {
             id: check.into(),
             kind: "test".into(),
@@ -42,7 +46,6 @@ pub(crate) fn fixture_receipt(check: &str, code: &str, platform: &str, started_m
         reach: None,
         time: TimePart { started_ms, wall_seconds: 1.0, cpu_seconds: 1.0, build_seconds: None, load: None },
         log: LogPart { chars: 0, hash: "00".into() },
-        build: None,
-        signature: None,
+        build: Some("fixture-build".into()),
     }
 }

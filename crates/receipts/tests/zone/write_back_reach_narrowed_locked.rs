@@ -13,17 +13,15 @@ const BUILD: &str = "build-one";
 fn write_back_reach_narrowed_locked_leaves_one_receipt_for_the_check_and_platform() {
     let key = ReceiptKey { code: "c0de".into(), definition: "ab12".into() };
     let right_build = || Narrowing { build: Some(BUILD.into()), ..Default::default() };
-    let signed = || Narrowing { require_signature: true, ..Default::default() };
     // Each row: case, narrowing, whether the carried base is signed, and answer. The reach receipt is
     // signed by BUILD; a signed base is signed by another build, which is enough because its build is not compared.
     // An admitted write replaces the unsigned receipt of other code; a refused write leaves it untouched.
     let rows = [
-        ("defaults", Narrowing::default(), false, true),
+        ("defaults, unsigned base", Narrowing::default(), false, false),
+        ("defaults, signed base", Narrowing::default(), true, true),
         ("right build", right_build(), true, true),
         ("right build, unsigned base", right_build(), false, false),
         ("wrong build", Narrowing { build: Some("build-two".into()), ..Default::default() }, true, false),
-        ("require_signature, signed base", signed(), true, true),
-        ("require_signature, unsigned base", signed(), false, false),
     ];
     for (case, narrowing, signed_base, answer) in rows {
         let repo = TempDir::new().unwrap();

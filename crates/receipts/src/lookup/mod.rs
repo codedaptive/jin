@@ -1,9 +1,9 @@
 //! The lookup: which receipt answers a key, the newest that counts whatever its verdict, where a check stands on it
-//! under its rules and the caller's narrowing (under `--reach-ok`, a sound reach receipt with its base; when the
-//! narrowing names a build or a valid build signature, the newest attempt stands and answers only if it is admitted),
-//! the candidates a narrowing's build and build-signature rules leave once a later refused attempt shadows the older
-//! (`narrowed_candidates`), which reach receipt answers a later reach run from the same base, whether its receipts
-//! disagree, and what changed since a receipt.
+//! under its rules and the caller's narrowing (under `--reach-ok`, a sound reach receipt with its base; the newest
+//! attempt stands and answers only if it is validly build-signed, and of the build the narrowing names, if any),
+//! the candidates a narrowing's build rule leaves (a valid build signature is always required), once a later refused
+//! attempt shadows the older (`narrowed_candidates`), which reach receipt answers a later reach run from the same
+//! base, whether its receipts disagree, and what changed since a receipt.
 
 mod agreeing_older;
 mod answer;

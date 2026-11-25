@@ -1,5 +1,5 @@
 use std::{fs, sync::{atomic::{AtomicUsize, Ordering}, mpsc, Arc}, thread, time::Duration};
-use receipts::{open_store, run_exclusive_narrowed, Narrowing, RunAnswer, RunOutput, RunScope, StartMark};
+use receipts::{open_store, run_exclusive_narrowed, seal_receipt_built, Narrowing, RunAnswer, RunOutput, RunScope, StartMark};
 use serde_json::json;
 use tempfile::tempdir;
 use crate::git_support::{check, init, key, matching, CHECK};
@@ -8,7 +8,7 @@ use crate::git_support::{check, init, key, matching, CHECK};
 fn two_callers_in_git_folder_run_once_and_share_the_answer() {
     let dir = tempdir().unwrap(); init(dir.path());
     let c = check(CHECK); let k = key(dir.path(), &c);
-    let (sealed, names) = matching(&k, &c, 100); let expected = sealed.receipt.id.clone();
+    let (plain, names) = matching(&k, &c, 100); let sealed = seal_receipt_built(plain.receipt, "build-one"); let expected = sealed.receipt.id.clone();
     let mut first_store = open_store(dir.path()).unwrap();
     let mut second_store = open_store(dir.path()).unwrap();
     let calls = Arc::new(AtomicUsize::new(0)); let first_calls = Arc::clone(&calls);

@@ -5,7 +5,7 @@ use tempfile::tempdir;
 
 use super::{fixture_receipt, proof_at_commit_with, NarrowedProof};
 use crate::test_repo::{git, repo_with, write};
-use crate::receipt::{seal_receipt, Receipt, Verdict};
+use crate::receipt::{seal_receipt_built, Receipt, Verdict};
 use crate::{check_key, CoverEntry, EntryContent, Here, Narrowing};
 
 fn setup(repo: &Path, rules: &str) -> crate::ReceiptKey {
@@ -22,7 +22,7 @@ fn setup(repo: &Path, rules: &str) -> crate::ReceiptKey {
 }
 
 fn commit_receipt(repo: &Path, receipt: Receipt) -> String {
-    let sealed = seal_receipt(receipt);
+    let sealed = seal_receipt_built(receipt, "fixture-build");
     write(repo, &format!("validation/tensile/app/{}.json", sealed.receipt.id), &sealed.text);
     git(repo, &["add", "--all"]);
     git(repo, &["commit", "-m", "receipt"]);
@@ -37,14 +37,7 @@ fn platforms_require_a_proven_receipt_on_each_platform() {
     let mut linux = fixture_receipt("app", &key.code, "linux-x86_64", 1_000, Verdict::Proven);
     linux.check.definition_hash = key.definition.clone();
     commit_receipt(repo, linux);
-    let narrowing = Narrowing {
-        here: None,
-        max_age_ms: None,
-        now_ms: 61_000,
-        reach_ok: false,
-        build: None,
-        require_signature: false,
-    };
+    let narrowing = Narrowing { now_ms: 61_000, ..Default::default() };
 
     let result: NarrowedProof = proof_at_commit_with(repo, "HEAD", &|_| vec![], &narrowing).unwrap();
     assert_eq!(result.proof.checks.len(), 1);
@@ -84,14 +77,7 @@ fn here_requires_matching_platform_and_recorded_tools() {
             platform: platform.into(),
             tools: BTreeMap::from([("cargo".into(), version.into())]),
         });
-        let narrowing = Narrowing {
-            here,
-            max_age_ms: None,
-            now_ms: 61_000,
-            reach_ok: false,
-            build: None,
-            require_signature: false,
-        };
+        let narrowing = Narrowing { here, now_ms: 61_000, ..Default::default() };
         let result = proof_at_commit_with(repo, "HEAD", &|_| vec![], &narrowing).unwrap();
         assert_eq!(result.proof.checks.len(), 1);
         assert_eq!(result.proof.checks[0].receipt.as_ref().map(|r| r.id.as_str()),
@@ -109,14 +95,7 @@ fn fresh_receipt_counts_only_with_sufficient_max_age() {
     let id = commit_receipt(repo, receipt);
 
     for (max_age_ms, counts) in [(None, false), (Some(60_000), true), (Some(59_999), false)] {
-        let narrowing = Narrowing {
-            here: None,
-            max_age_ms,
-            now_ms: 61_000,
-            reach_ok: false,
-            build: None,
-            require_signature: false,
-        };
+        let narrowing = Narrowing { max_age_ms, now_ms: 61_000, ..Default::default() };
         let result = proof_at_commit_with(repo, "HEAD", &|_| vec![], &narrowing).unwrap();
         assert_eq!(result.proof.checks.len(), 1);
         assert_eq!(result.standings.len(), 1);

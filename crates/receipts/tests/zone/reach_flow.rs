@@ -2,12 +2,14 @@ use std::{fs, time::Duration};
 
 use receipts::{
     answer_on_platform, base_receipt_at, current_platform, open_store, proof_at_commit_with,
-    reach_answer, seal_receipt, standing_for_key, CheckRules, Narrowing, Reach, RunScope,
+    reach_answer, seal_receipt_built, standing_for_key, CheckRules, Narrowing, Reach, RunScope,
 };
 use serde_json::json;
 use tempfile::tempdir;
 
 use crate::git_support::{check, commit, git, init, key, matching, write, CHECK};
+
+const BUILD: &str = "build-one";
 
 #[test]
 fn reach_flow_from_base_to_proof_and_write_back() {
@@ -19,7 +21,7 @@ fn reach_flow_from_base_to_proof_and_write_back() {
     let (whole, names) = matching(&base_key, &check, 100);
     let mut whole_receipt = whole.receipt;
     whole_receipt.platform = current_platform();
-    let whole = seal_receipt(whole_receipt);
+    let whole = seal_receipt_built(whole_receipt, BUILD);
     let mut store = open_store(repo).unwrap();
     assert!(store.publish(&whole, &names, RunScope::Whole, b"", &json!({})).unwrap().shared);
     drop(store);
@@ -38,7 +40,7 @@ fn reach_flow_from_base_to_proof_and_write_back() {
     receipt.platform = current_platform();
     receipt.selection = "reach".into();
     receipt.reach = Some(Reach { tests: vec!["tests/unit.rs".into()], ..reach });
-    let sealed = seal_receipt(receipt);
+    let sealed = seal_receipt_built(receipt, BUILD);
     let id = &sealed.receipt.id;
     let directory_file = repo.join(format!("validation/tensile/unit/{id}.json"));
     let store_file = repo.join(format!(".tensile/receipts/unit/{id}.json"));

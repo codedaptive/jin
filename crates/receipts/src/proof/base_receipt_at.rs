@@ -15,12 +15,12 @@ use crate::receipt::Reach;
 ///
 /// The receipt governs among the base's receipts of the check from this platform only, under the check's rules with
 /// its named platforms set aside (the base is this platform's own run; a check naming other platforms does not hide
-/// it), on the check's key at the base (`governing_receipt`), with no build rule; `base_receipt_at_narrowed` applies
+/// it), on the check's key at the base (`governing_receipt`), with no `build`; `base_receipt_at_narrowed` applies
 /// one. A reach receipt never governs, a `fresh` check's receipt never counts there, and a governing receipt that is
-/// not `proven` gives `None`. `Ok(None)` also when the base holds no sound check with `check.id`. Its build
-/// signature is not checked here: under `require_signature` counting (`narrowing_admits`) asks the carried base's
-/// build signature. A read error passes through: `ProofError::NoSuchCommit` when `base` names no commit, else git, a
-/// check's key or a package cover failing at the base.
+/// not `proven` gives `None`, as does a newest base receipt without a valid build signature (`narrowing_admits`).
+/// `Ok(None)` also when the base holds no sound check with `check.id`. A read error passes through:
+/// `ProofError::NoSuchCommit` when `base` names no commit, else git, a check's key or a package cover failing at the
+/// base.
 pub fn base_receipt_at(
     repo: &Path,
     base: &str,

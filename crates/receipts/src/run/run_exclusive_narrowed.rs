@@ -12,8 +12,8 @@ use super::{RunAnswer, RunError, RunOutput};
 
 /// Runs `run` for `check_id` and `key` while holding the folder's run lock (spec s11, one run at a time in a
 /// folder). A caller that had to wait is answered by the newest receipt for this check and key published meanwhile,
-/// if it is a whole run's and not `not available`, `narrowing`'s build and signature rules admit it
-/// (`narrowed_candidates`) and, under `narrowing.here`, it was made on this platform with these tool versions
+/// if it is a whole run's and not `not available`, `narrowing`'s `build` and a valid build signature
+/// admit it (`narrowed_candidates`) and, under `narrowing.here`, it was made on this platform with these tool versions
 /// (`made_here`, spec s6 `--here`), and does not run; with no such receipt (the holder's run failed, was a `--failed`
 /// run, was not available, was made elsewhere under `--here`, or a newer receipt the narrowing refuses shadows it) it
 /// runs itself. The run is marked started before `run` is called and the mark cleared once it is published, so a run

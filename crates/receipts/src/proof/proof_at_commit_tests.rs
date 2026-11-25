@@ -2,7 +2,7 @@ use tempfile::tempdir;
 
 use super::{fixture_receipt, proof_at_commit};
 use crate::test_repo::{git, repo_with, write};
-use crate::receipt::{seal_receipt, Verdict};
+use crate::receipt::{seal_receipt_built, Verdict};
 use crate::{check_definition_hash_with, check_key, code_hash, CoverEntry, CoverRules, EntryContent};
 
 const ROOT_CHECK: &str = "[[check]]\nid = \"app\"\nrun = \"cargo test\"\ncovers = [\"src\"]\n";
@@ -35,7 +35,7 @@ fn two_check_files_one_check_proven_one_not() {
     let key = check_key(&covered, app, &files).unwrap();
     let mut receipt = fixture_receipt("app", &key.code, "linux", 100, Verdict::Proven);
     receipt.check.definition_hash = key.definition.clone();
-    let sealed = seal_receipt(receipt);
+    let sealed = seal_receipt_built(receipt, "fixture-build");
     write(repo, &format!("validation/tensile/app/{}.json", sealed.receipt.id), &sealed.text);
     git(repo, &["add", "--all"]);
     git(repo, &["commit", "-m", "proof"]);
@@ -69,7 +69,7 @@ fn results_file_inside_cover_does_not_change_proof_key() {
     let code = code_hash(&covered, &CoverRules::default());
     let mut receipt = fixture_receipt("app", &code, "linux", 100, Verdict::Proven);
     receipt.check.definition_hash = check_definition_hash_with(&read.checks[0], &files);
-    let sealed = seal_receipt(receipt);
+    let sealed = seal_receipt_built(receipt, "fixture-build");
     write(repo, &format!("validation/tensile/app/{}.json", sealed.receipt.id), &sealed.text);
     git(repo, &["add", "--all"]);
     git(repo, &["commit", "-m", "proof"]);
@@ -106,7 +106,7 @@ fn package_cover_receipt_is_proven_at_its_commit() {
     let key = check_key(&entries, &read.checks[0], &check_files).unwrap();
     let mut receipt = fixture_receipt("app", &key.code, "linux", 100, Verdict::Proven);
     receipt.check.definition_hash = key.definition.clone();
-    let sealed = seal_receipt(receipt);
+    let sealed = seal_receipt_built(receipt, "fixture-build");
     write(repo, &format!("validation/tensile/app/{}.json", sealed.receipt.id), &sealed.text);
     git(repo, &["add", "--all"]);
     git(repo, &["commit", "-m", "proof"]);

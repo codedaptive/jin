@@ -10,8 +10,8 @@ use crate::receipt::Receipt;
 /// commit's code, governed by the commit's own receipts of that check under its rules (`governing_receipt`: only a
 /// platform the check counts takes part, a check naming platforms needs a proof from each, a dispute is within one
 /// platform, a newest `failed` on a counted platform that does not dispute governs before a pass, a `fresh`
-/// check is never governed by an old run, and a reach receipt never governs). A package cover that cannot be
-/// resolved is a `ProofError::Package` for the whole proof; git failing to read a `Cargo.toml` is
+/// check is never governed by an old run, a reach receipt never governs, and neither does a newest attempt without a
+/// valid build signature). A package cover that cannot be resolved is a `ProofError::Package` for the whole proof; git failing to read a `Cargo.toml` is
 /// `ProofError::Entries`: the proof could not finish.
 pub fn proof_at_commit(
     repo: &Path,

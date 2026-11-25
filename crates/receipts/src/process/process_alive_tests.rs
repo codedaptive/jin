@@ -22,6 +22,7 @@ fn a_pid_past_i32_max_is_not_alive() {
     assert!(!process_alive(i32::MAX as u32 + 1));
 }
 
+#[cfg(unix)]
 #[test]
 fn a_process_of_another_user_is_alive() {
     // Pid 1 (init or launchd) always runs and belongs to root: kill answers EPERM to anyone else, which is alive.
