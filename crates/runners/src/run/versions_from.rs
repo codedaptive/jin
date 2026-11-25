@@ -9,7 +9,7 @@ use super::reader_for::reader_for;
 use super::tool_form::tool_form;
 
 /// The version recorded for a declared tool that could not be read. In parentheses so it is never a digit-led
-/// version word, and so it reads as `name (unreadable)` in `tn show`.
+/// version word, and so it reads as `name (unreadable)` in `ccjin show`.
 const UNREADABLE: &str = "(unreadable)";
 
 /// Tool name to version for `check`, from `version_output(tool)`, the tool's version output or None when it could

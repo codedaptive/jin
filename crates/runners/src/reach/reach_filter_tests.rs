@@ -18,7 +18,7 @@ fn reach_filter_gives_no_glob_for_any_runner() {
     let wrong: Vec<String> = rows
         .into_iter()
         .filter_map(|(kind, runner, run)| {
-            let got = reach_filter(&check(kind, runner, "tensile.toml", run));
+            let got = reach_filter(&check(kind, runner, "jin.toml", run));
             got.map(|glob| format!("{runner:?} {kind:?} ({run}) gave {glob}"))
         })
         .collect();

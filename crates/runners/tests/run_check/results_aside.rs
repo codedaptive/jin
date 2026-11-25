@@ -23,7 +23,7 @@ fn command_runs_in_the_check_files_folder() {
     fs::create_dir(dir.path("sub")).unwrap();
     fs::write(dir.path(".gitignore"), "sub/marker\n").unwrap();
     let mut check = check(Kind::Command, None, &shell("echo here > marker", "echo here>marker"));
-    check.file = "sub/tensile.toml".into();
+    check.file = "sub/jin.toml".into();
 
     let result = dir.run(&check);
     assert_eq!(result.outcome.verdict, Verdict::Proven, "{}", result.outcome.reason);
@@ -42,7 +42,7 @@ fn subfolder_junit_moves_only_its_repository_relative_results() {
     fs::write(dir.path("sub/out/results.xml"), FAILING_XML).unwrap();
     fs::write(dir.path("results.xml"), "root results\n").unwrap();
     let mut check = junit_check("cp fixture.xml out/results.xml", "copy /Y fixture.xml out\\results.xml >nul");
-    check.file = "sub/tensile.toml".into();
+    check.file = "sub/jin.toml".into();
     check.results = Some("sub/out/results.xml".into());
 
     let result = dir.run(&check);

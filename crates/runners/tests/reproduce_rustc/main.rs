@@ -15,7 +15,7 @@ fn reproduction_does_not_inherit_tensiles_rustc() {
     let (run, file): (&[&str], &str) =
         if cfg!(windows) { (&["cmd", "/C", "check.cmd"], "check.cmd") } else { (&["sh", "check.sh"], "check.sh") };
     let words = run.iter().map(|word| format!("'{word}'")).collect::<Vec<_>>().join(", ");
-    fs::write(dir.path("tensile.toml"), format!("[[check]]\nid = 'example'\nkind = 'command'\nrun = [{words}]\n")).unwrap();
+    fs::write(dir.path("jin.toml"), format!("[[check]]\nid = 'example'\nkind = 'command'\nrun = [{words}]\n")).unwrap();
     fs::write(dir.path(file), "exit 0\n").unwrap();
     for args in [
         &["add", "-A"][..],

@@ -29,14 +29,14 @@ fn a_top_level_check_runs_from_the_repository_root_with_its_words() {
 #[test]
 fn a_nested_check_runs_from_its_files_folder() {
     let mut nested = check(Kind::Command, None, &["make"]);
-    nested.file = "crates/app/tensile.toml".into();
+    nested.file = "crates/app/jin.toml".into();
     assert_eq!(run_command(&nested, Path::new("/repo"), &[]).cwd, Some(PathBuf::from("/repo/crates/app")));
 }
 
 #[test]
 fn a_relative_program_path_is_joined_to_the_check_folder() {
     let mut nested = check(Kind::Command, None, &["./scripts/lint.sh", "--all"]);
-    nested.file = "sub/tensile.toml".into();
+    nested.file = "sub/jin.toml".into();
     let cmd = run_command(&nested, Path::new("/repo"), &[]);
     // Compared as paths: the join's separator is the platform's (`\` on Windows), and both mean the same file.
     assert_eq!(PathBuf::from(&cmd.program), PathBuf::from("/repo/sub/./scripts/lint.sh"));

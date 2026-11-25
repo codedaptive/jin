@@ -26,26 +26,26 @@ type Row<'a> = (Kind, Option<&'a str>, &'a str, &'a str, &'a str, Option<&'a str
 #[test]
 fn reach_command_narrows_the_run_to_the_files_under_the_checks_folder() {
     let rows: [Row<'_>; 13] = [
-        (Kind::Test, Some("cargo"), "tensile.toml", "cargo test", "tests/x.rs", None),
-        (Kind::Test, Some("pytest"), "tensile.toml", "pytest -q", "tests/test_a.py", Some("pytest -q tests/test_a.py")),
+        (Kind::Test, Some("cargo"), "jin.toml", "cargo test", "tests/x.rs", None),
+        (Kind::Test, Some("pytest"), "jin.toml", "pytest -q", "tests/test_a.py", Some("pytest -q tests/test_a.py")),
         (
             Kind::Test,
             Some("pytest"),
-            "py/tensile.toml",
+            "py/jin.toml",
             "pytest -q",
             "py/tests/test_a.py other/test_b.py",
             Some("pytest -q tests/test_a.py"),
         ),
-        (Kind::Test, Some("pytest"), "py/tensile.toml", "pytest -q", "pyx/tests/test_a.py", None),
-        (Kind::Test, Some("pytest"), "py/tensile.toml", "pytest -q", "tests/test_a.py", None),
-        (Kind::Test, Some("go"), "go/tensile.toml", "go test ./...", "go/pkg/a_test.go", Some("go test ./pkg")),
-        (Kind::Test, Some("vitest"), "web/tensile.toml", "vitest run", "web/a.test.ts", Some("vitest run a.test.ts")),
-        (Kind::Test, Some("go"), "tensile.toml", "go test ./...", "pkg/a_test.go", Some("go test ./pkg")),
-        (Kind::Test, Some("vitest"), "tensile.toml", "vitest run", "web/a.test.ts", Some("vitest run web/a.test.ts")),
-        (Kind::Test, Some("swift"), "tensile.toml", "swift test", "Tests/AT/AT.swift", None),
-        (Kind::Test, Some("junit"), "tensile.toml", "./gradlew test", "src/test/java/ATest.java", None),
-        (Kind::Command, None, "tensile.toml", "cargo test", "tests/x.rs", None),
-        (Kind::Measure, None, "tensile.toml", "cargo bench", "benches/b.rs", None),
+        (Kind::Test, Some("pytest"), "py/jin.toml", "pytest -q", "pyx/tests/test_a.py", None),
+        (Kind::Test, Some("pytest"), "py/jin.toml", "pytest -q", "tests/test_a.py", None),
+        (Kind::Test, Some("go"), "go/jin.toml", "go test ./...", "go/pkg/a_test.go", Some("go test ./pkg")),
+        (Kind::Test, Some("vitest"), "web/jin.toml", "vitest run", "web/a.test.ts", Some("vitest run a.test.ts")),
+        (Kind::Test, Some("go"), "jin.toml", "go test ./...", "pkg/a_test.go", Some("go test ./pkg")),
+        (Kind::Test, Some("vitest"), "jin.toml", "vitest run", "web/a.test.ts", Some("vitest run web/a.test.ts")),
+        (Kind::Test, Some("swift"), "jin.toml", "swift test", "Tests/AT/AT.swift", None),
+        (Kind::Test, Some("junit"), "jin.toml", "./gradlew test", "src/test/java/ATest.java", None),
+        (Kind::Command, None, "jin.toml", "cargo test", "tests/x.rs", None),
+        (Kind::Measure, None, "jin.toml", "cargo bench", "benches/b.rs", None),
     ];
     let wrong: Vec<String> = rows
         .into_iter()

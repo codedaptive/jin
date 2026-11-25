@@ -15,7 +15,7 @@ macro_rules! hash_edit_cases {
                     "README.md",
                     "crates/app/src/lib.rs",
                     "crates/app/Cargo.toml",
-                    "validation/tensile/r",
+                    "validation/jin/r",
                 ] {
                     let file = dir.path(path);
                     fs::create_dir_all(file.parent().unwrap()).unwrap();
@@ -38,6 +38,6 @@ hash_edit_cases! {
     nonmatching_root_file: "src/*.rs", "README.md" => false,
     matching_folder_descendant: "crates/*/src", "crates/app/src/lib.rs" => true,
     outside_matching_folder: "crates/*/src", "crates/app/Cargo.toml" => false,
-    never_covered: "*", "validation/tensile/r" => false,
+    never_covered: "*", "validation/jin/r" => false,
     matching_root_file: "*", "README.md" => true,
 }

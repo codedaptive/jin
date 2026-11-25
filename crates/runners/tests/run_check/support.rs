@@ -71,7 +71,7 @@ impl Drop for TempDir {
 pub fn check(kind: Kind, runner: Option<&str>, command: &[&str]) -> Check {
     let mut check = Check::new(
         "example".into(),
-        "tensile.toml".into(),
+        "jin.toml".into(),
         command.iter().map(|word| (*word).into()).collect(),
         kind,
         Cover::Repository,

@@ -46,7 +46,7 @@ fn write_check(dir: &TempDir, unix: &str, windows: &str) {
 
 fn fixture(dir: &TempDir, unix: &str, windows: &str) {
     let words = run().iter().map(|word| format!("'{word}'")).collect::<Vec<_>>().join(", ");
-    fs::write(dir.path("tensile.toml"), format!("[[check]]\nid = 'example'\nkind = 'command'\nrun = [{words}]\n")).unwrap();
+    fs::write(dir.path("jin.toml"), format!("[[check]]\nid = 'example'\nkind = 'command'\nrun = [{words}]\n")).unwrap();
     write_check(dir, unix, windows);
 }
 
