@@ -31,7 +31,7 @@ struct Declared {
 pub(crate) fn read_cargo_package(reader: &dyn RepoReader, folder: &str) -> Result<CargoPackage, CoverError> {
     let Some(declared) = read_toml_file(reader, folder, "Cargo.toml", PROPOSAL_READER, PROPOSAL_FIX, declared)? else {
         return Err(CoverError::unresolved(format!(
-            "the workspace member `{folder}` has no Cargo.toml: fix the members list, or write tensile.toml by hand"
+            "the workspace member `{folder}` has no Cargo.toml: fix the members list, or write jin.toml by hand"
         )));
     };
     let path = manifest_path(folder);

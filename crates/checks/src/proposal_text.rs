@@ -6,4 +6,4 @@
 pub(crate) const PROPOSAL_READER: &str = "the check file proposal";
 
 /// What the user does when a file the proposal reads is wrong.
-pub(crate) const PROPOSAL_FIX: &str = "fix it, or write tensile.toml by hand";
+pub(crate) const PROPOSAL_FIX: &str = "fix it, or write jin.toml by hand";

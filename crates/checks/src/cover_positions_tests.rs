@@ -37,8 +37,8 @@ covers = [ "nested" ]
 #[test]
 fn cover_positions_gives_the_positions_of_each_check_read_checks_returned() {
     let files = [
-        CheckFile { path: "tensile.toml".into(), text: ROOT.into() },
-        CheckFile { path: "x/tensile.toml".into(), text: NESTED.into() },
+        CheckFile { path: "jin.toml".into(), text: ROOT.into() },
+        CheckFile { path: "x/jin.toml".into(), text: NESTED.into() },
     ];
     let checked = read_checks(&files, &|_| false);
     assert_eq!(checked.problems, Vec::new());

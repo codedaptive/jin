@@ -7,7 +7,7 @@ use crate::{definition_with_numbers, Check, Cover, Kind, MeasureNumber};
 fn base() -> Check {
     Check::new(
         "speed".to_string(),
-        "tensile.toml".to_string(),
+        "jin.toml".to_string(),
         vec!["cargo".to_string(), "test".to_string()],
         Kind::Measure,
         Cover::Repository,
@@ -17,7 +17,7 @@ fn base() -> Check {
 fn test_base() -> Check {
     Check::new(
         "unit".to_string(),
-        "tensile.toml".to_string(),
+        "jin.toml".to_string(),
         vec!["cargo".to_string(), "test".to_string()],
         Kind::Test,
         Cover::Repository,
@@ -140,7 +140,7 @@ also 2 4:data 8:tests/fx\nenv 2 2:CI 1:1 8:RUST_LOG 5:debug\n";
 #[test]
 fn each_package_cover_and_empty_run_has_its_line() {
     let cases: [(Edit, &str); 3] = [
-        (Box::new(|c| c.cover = Cover::Package(Some("tn".to_string()))), "\ncover package 2:tn\n"),
+        (Box::new(|c| c.cover = Cover::Package(Some("ccjin".to_string()))), "\ncover package 5:ccjin\n"),
         (Box::new(|c| c.cover = Cover::Package(None)), "\ncover package -\n"),
         (Box::new(|c| c.run = Vec::new()), "\nrun 0\n"),
     ];
@@ -170,9 +170,9 @@ fn each_part_in_the_definition_changes_the_bytes() {
 
 #[test]
 fn package_named_and_unnamed_differ_and_paths_differ_from_package() {
-    let named = changed(|c| c.cover = Cover::Package(Some("tn".to_string())));
+    let named = changed(|c| c.cover = Cover::Package(Some("ccjin".to_string())));
     let unnamed = changed(|c| c.cover = Cover::Package(None));
-    let paths = changed(|c| c.cover = Cover::Paths(words(&["tn"])));
+    let paths = changed(|c| c.cover = Cover::Paths(words(&["ccjin"])));
     assert_ne!(named, unnamed);
     assert_ne!(named, paths);
 }
@@ -224,7 +224,7 @@ fn env_inserted_in_another_order_is_equal() {
 fn fields_outside_the_definition_do_not_change_the_bytes() {
     let edits: Vec<(&str, Edit)> = vec![
         ("id", Box::new(|c| c.id = "other".to_string())),
-        ("file", Box::new(|c| c.file = "sub/tensile.toml".to_string())),
+        ("file", Box::new(|c| c.file = "sub/jin.toml".to_string())),
         ("line", Box::new(|c| c.line = 40)),
         ("col", Box::new(|c| c.col = 7)),
         ("tools", Box::new(|c| c.tools = words(&["cargo"]))),

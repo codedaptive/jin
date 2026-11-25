@@ -30,13 +30,13 @@ fn workspace() -> Vec<Entry> {
         file("README.md", "r"),
         ("config".into(), EntryKind::Link, b"crates/app".to_vec()),
         package("crates/app", "[dependencies]\nmid = { path = \"../mid\" }\n"),
-        file("crates/app/tests/tensile.toml", ""),
+        file("crates/app/tests/jin.toml", ""),
         package("crates/leaf", "[dev-dependencies]\nmid = { path = \"../mid\" }\n"),
         package("crates/mid", "[build-dependencies]\nleaf = { path = \"../leaf\" }\n"),
         package("crates/other", ""),
         file("docs/guide.md", "g"),
         ("vendor".into(), EntryKind::Folder, vec![]),
-        file("tensile.toml", ""),
+        file("jin.toml", ""),
     ]
 }
 
@@ -45,7 +45,7 @@ type Row = (&'static str, Cover, Option<&'static str>, &'static str, Vec<Entry>,
 
 #[test]
 fn package_cover_is_the_package_its_path_dependencies_and_the_top_files() {
-    let top = ["Cargo.lock", "Cargo.toml", "config", "tensile.toml"];
+    let top = ["Cargo.lock", "Cargo.toml", "config", "jin.toml"];
     let with_top = |folders: &[&'static str]| -> Vec<String> {
         let mut all: Vec<String> = folders.iter().chain(&top).map(|p| (*p).to_owned()).collect();
         all.sort();
@@ -71,7 +71,7 @@ fn package_cover_is_the_package_its_path_dependencies_and_the_top_files() {
             "the nearest package, its chain of path deps",
             Cover::Package(None),
             Some("cargo"),
-            "crates/app/tests/tensile.toml",
+            "crates/app/tests/jin.toml",
             workspace(),
             Ok(with_top(&["crates/app", "crates/leaf", "crates/mid"])),
         ),
@@ -79,7 +79,7 @@ fn package_cover_is_the_package_its_path_dependencies_and_the_top_files() {
             "a single package by name",
             Cover::Package(Some("other".into())),
             Some("cargo"),
-            "tensile.toml",
+            "jin.toml",
             workspace(),
             Ok(with_top(&["crates/other"])),
         ),
@@ -87,7 +87,7 @@ fn package_cover_is_the_package_its_path_dependencies_and_the_top_files() {
             "a missing package",
             Cover::Package(Some("gone".into())),
             Some("cargo"),
-            "tensile.toml",
+            "jin.toml",
             workspace(),
             Err(format!("no Cargo.toml git sees has a package named `gone`: {fix}")),
         ),
@@ -95,7 +95,7 @@ fn package_cover_is_the_package_its_path_dependencies_and_the_top_files() {
             "an unreadable manifest on the way",
             Cover::Package(None),
             Some("cargo"),
-            "crates/app/tests/tensile.toml",
+            "crates/app/tests/jin.toml",
             broken,
             Err(String::from("crates/other/Cargo.toml is not valid TOML (")),
         ),
@@ -103,7 +103,7 @@ fn package_cover_is_the_package_its_path_dependencies_and_the_top_files() {
             "a runner other than cargo",
             Cover::Package(None),
             Some("junit"),
-            "crates/app/tests/tensile.toml",
+            "crates/app/tests/jin.toml",
             workspace(),
             Err("check `example` has covers = \"package\", which only the cargo runner can read: use a path cover".into()),
         ),
@@ -111,7 +111,7 @@ fn package_cover_is_the_package_its_path_dependencies_and_the_top_files() {
             "a package at the top",
             Cover::Package(None),
             Some("cargo"),
-            "tensile.toml",
+            "jin.toml",
             vec![file("Cargo.toml", "[package]\nname = \"top\"\n"), file("README.md", "r")],
             Ok(vec![".".into(), "Cargo.toml".into()]),
         ),
@@ -119,16 +119,16 @@ fn package_cover_is_the_package_its_path_dependencies_and_the_top_files() {
             "a .md name in any case is left out, .mdx is kept",
             Cover::Package(None),
             Some("cargo"),
-            "tensile.toml",
+            "jin.toml",
             top_package(&["README.MD", "Notes.Md", "notes.mdx"]),
             Ok(vec![".".into(), "Cargo.toml".into(), "notes.mdx".into()]),
         ),
-        ("a repository cover", Cover::Repository, Some("cargo"), "tensile.toml", workspace(), Err(not_package.into())),
+        ("a repository cover", Cover::Repository, Some("cargo"), "jin.toml", workspace(), Err(not_package.into())),
         (
             "a path cover",
             Cover::Paths(vec!["crates/app".into()]),
             Some("cargo"),
-            "tensile.toml",
+            "jin.toml",
             workspace(),
             Err(not_package.into()),
         ),
@@ -136,7 +136,7 @@ fn package_cover_is_the_package_its_path_dependencies_and_the_top_files() {
             "a path cover with another runner",
             Cover::Paths(vec!["crates/app".into()]),
             Some("junit"),
-            "tensile.toml",
+            "jin.toml",
             workspace(),
             Err(not_package.into()),
         ),

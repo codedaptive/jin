@@ -3,10 +3,10 @@ use crate::parent_folder::parent_folder;
 #[test]
 fn parent_folder_is_the_part_before_the_last_slash_or_the_top() {
     let rows = [
-        ("tensile.toml", "."),
+        ("jin.toml", "."),
         ("crates", "."),
         ("crates/app", "crates"),
-        ("crates/app/tests/tensile.toml", "crates/app/tests"),
+        ("crates/app/tests/jin.toml", "crates/app/tests"),
     ];
     let failures: Vec<String> = rows
         .iter()

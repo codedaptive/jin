@@ -32,18 +32,18 @@ fn find_package_finds_the_named_or_nearest_package_or_names_the_fix() {
     let readable = [
         file("Cargo.toml", b"[workspace]\nmembers = [\"crates/*\"]\n"),
         file("crates/app/Cargo.toml", b"[package]\nname = \"app\"\n"),
-        file("crates/app/tests/tensile.toml", b""),
+        file("crates/app/tests/jin.toml", b""),
         file("crates/core/Cargo.toml", b"[package]\nname = \"core\"\n"),
         file("new/core/Cargo.toml", b"[package]\nname = \"twin\"\n"),
         file("old/core/Cargo.toml", b"[package]\nname = \"twin\"\n"),
-        file("tools/tensile.toml", b""),
+        file("tools/jin.toml", b""),
     ];
     let broken = file("crates/broken/Cargo.toml", &[0xff, 0xfe]);
     let fix = "name the paths in covers, or add them with also";
     let read_fix = "check that git can read the repository, then run again";
-    let app_test = "crates/app/tests/tensile.toml";
-    let tools = "tools/tensile.toml";
-    let top = "tensile.toml";
+    let app_test = "crates/app/tests/jin.toml";
+    let tools = "tools/jin.toml";
+    let top = "jin.toml";
     let run_fix = "name the package with `package`, or fix the command";
     let rows: [Row; 18] = [
         ("named core, from anywhere", Some("core"), tools, PLAIN, false, &[], Ok("crates/core")),
@@ -74,7 +74,7 @@ fn find_package_finds_the_named_or_nearest_package_or_names_the_fix() {
             false,
             &[],
             Err((
-                "no Cargo.toml with a [package] at or above tools/tensile.toml: name the package with `package`, -p \
+                "no Cargo.toml with a [package] at or above tools/jin.toml: name the package with `package`, -p \
                  or --manifest-path, or use a path cover"
                     .into(),
                 false,

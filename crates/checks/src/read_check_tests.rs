@@ -26,7 +26,7 @@ fn strings(items: &[&str]) -> Vec<String> {
     items.iter().map(|s| s.to_string()).collect()
 }
 
-/// The check `[[check]] id = "a" run = "cargo test"` gives in `tensile.toml`, with every default.
+/// The check `[[check]] id = "a" run = "cargo test"` gives in `jin.toml`, with every default.
 fn minimal() -> Check {
     Check {
         line: 2,
@@ -34,7 +34,7 @@ fn minimal() -> Check {
         runner: Some("cargo".to_string()),
         ..Check::new(
             "a".to_string(),
-            "tensile.toml".to_string(),
+            "jin.toml".to_string(),
             strings(&["cargo", "test"]),
             Kind::Test,
             Cover::Repository,
@@ -46,7 +46,7 @@ const MINIMAL: &str = "[[check]]\nid = \"a\"\nrun = \"cargo test\"\n";
 
 #[test]
 fn a_minimal_check_takes_every_default_and_an_empty_ignore() {
-    assert_eq!(read("tensile.toml", MINIMAL, &never), Ok(minimal()));
+    assert_eq!(read("jin.toml", MINIMAL, &never), Ok(minimal()));
 }
 
 #[test]
@@ -62,7 +62,7 @@ fn the_spec_example_in_a_nested_file_resolves_its_paths_from_that_folder() {
     let in_repo = |p: &str| p == "notes/scripts/itest.sh";
     let expected = Check {
         id: "notes-integration".to_string(),
-        file: "notes/tensile.toml".to_string(),
+        file: "notes/jin.toml".to_string(),
         line: 2,
         col: 13,
         run: strings(&["scripts/itest.sh"]),
@@ -74,7 +74,7 @@ fn the_spec_example_in_a_nested_file_resolves_its_paths_from_that_folder() {
         level: Some("integration".to_string()),
         ..minimal()
     };
-    assert_eq!(read("notes/tensile.toml", text, &in_repo), Ok(expected));
+    assert_eq!(read("notes/jin.toml", text, &in_repo), Ok(expected));
 }
 
 #[test]
@@ -120,7 +120,7 @@ fn every_field_is_read_and_kept() {
         broken_when: strings(&["connection refused"]),
         ..minimal()
     };
-    assert_eq!(read("tensile.toml", text, &always), Ok(expected));
+    assert_eq!(read("jin.toml", text, &always), Ok(expected));
 }
 
 #[test]
@@ -129,7 +129,7 @@ fn missing_id_and_run_are_errors_at_the_table_start() {
         ValueError { at: 0, what: "the check has no id".to_string(), fix: "add id = ...".to_string() },
         ValueError { at: 0, what: "the check has no run".to_string(), fix: "add run = ...".to_string() },
     ];
-    assert_eq!(read("tensile.toml", "[[check]]\nkind = \"test\"\n", &never), Err(expected));
+    assert_eq!(read("jin.toml", "[[check]]\nkind = \"test\"\n", &never), Err(expected));
 }
 
 #[test]
@@ -141,21 +141,21 @@ fn a_test_check_whose_runner_cannot_be_worked_out_is_an_error_at_its_run() {
         what: "the runner of this test check cannot be worked out from its command".to_string(),
         fix: "name the runner, or make the check a command".to_string(),
     };
-    assert_eq!(read("tensile.toml", text, &never), Err(vec![expected]));
+    assert_eq!(read("jin.toml", text, &never), Err(vec![expected]));
 }
 
 #[test]
 fn a_command_check_or_a_named_runner_needs_no_worked_out_runner() {
     let command = "[[check]]\nid = \"a\"\nrun = \"scripts/x.sh\"\nkind = \"command\"\n";
-    assert_eq!(read("tensile.toml", command, &never).map(|c| c.runner), Ok(None));
+    assert_eq!(read("jin.toml", command, &never).map(|c| c.runner), Ok(None));
     let named = "[[check]]\nid = \"a\"\nrun = \"scripts/x.sh\"\nrunner = \"tap\"\n";
-    assert_eq!(read("tensile.toml", named, &never).map(|c| c.runner), Ok(Some("tap".to_string())));
+    assert_eq!(read("jin.toml", named, &never).map(|c| c.runner), Ok(Some("tap".to_string())));
 }
 
 #[test]
 fn every_problem_of_the_table_is_reported_not_the_first_only() {
     let text = "[[check]]\nid = \".x\"\nrun = \"ls *\"\nkind = \"unit\"\nlimit = \"soon\"\nbogus = 1\n";
-    let mut whats: Vec<String> = read("tensile.toml", text, &never).unwrap_err().into_iter().map(|e| e.what).collect();
+    let mut whats: Vec<String> = read("jin.toml", text, &never).unwrap_err().into_iter().map(|e| e.what).collect();
     whats.sort();
     let expected = strings(&[
         "limit is not a time",
@@ -182,14 +182,14 @@ fn an_unknown_field_lists_the_fields_of_a_check() {
                   platforms, level, fresh, limit, parallel, results, broken_when, numbers"
                 .to_string(),
         };
-        assert_eq!(read("tensile.toml", text, &never), Err(vec![expected]), "key {key}");
+        assert_eq!(read("jin.toml", text, &never), Err(vec![expected]), "key {key}");
     }
 }
 
 #[test]
 fn the_started_script_is_kept_whatever_the_check_covers() {
     let text = "[[check]]\nid = \"a\"\nrun = \"tools/check.sh\"\nkind = \"command\"\ncovers = [\"src\"]\n";
-    let check = read("tensile.toml", text, &always).unwrap();
+    let check = read("jin.toml", text, &always).unwrap();
     assert_eq!(check.cover, Cover::Paths(strings(&["src"])));
     assert_eq!(check.starts, Some("tools/check.sh".to_string()));
 }
@@ -203,14 +203,14 @@ fn a_results_path_must_stay_in_the_repository() {
         what: "the path leaves the repository".to_string(),
         fix: "name a path inside the repository, or list it in outside".to_string(),
     };
-    assert_eq!(read("tensile.toml", text, &never), Err(vec![expected]));
+    assert_eq!(read("jin.toml", text, &never), Err(vec![expected]));
 }
 
 #[test]
 fn a_measure_is_fresh_unless_the_file_says_and_a_test_is_not() {
     let measure = "[[check]]\nid = \"a\"\nrun = \"bench.sh\"\nkind = \"measure\"\nnumbers = { qps = {} }\n";
-    assert_eq!(read("tensile.toml", measure, &never).map(|c| c.fresh), Ok(Some(true)));
-    assert_eq!(read("tensile.toml", MINIMAL, &never).map(|c| c.fresh), Ok(None));
+    assert_eq!(read("jin.toml", measure, &never).map(|c| c.fresh), Ok(Some(true)));
+    assert_eq!(read("jin.toml", MINIMAL, &never).map(|c| c.fresh), Ok(None));
 }
 
 #[test]
@@ -222,5 +222,5 @@ fn a_measure_with_no_numbers_is_an_error_at_its_kind() {
         what: "a measure names no numbers".to_string(),
         fix: "add numbers = { <name> = {} }, with min or max for a limit".to_string(),
     };
-    assert_eq!(read("tensile.toml", text, &never), Err(vec![expected]));
+    assert_eq!(read("jin.toml", text, &never), Err(vec![expected]));
 }

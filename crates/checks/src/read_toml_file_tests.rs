@@ -40,7 +40,7 @@ fn read_toml_file_reads_the_named_file_or_names_the_readers_fix() {
             "bad",
             Want::Unresolved(
                 "bad/pyproject.toml is not valid TOML (",
-                "), so the check file proposal cannot read it: fix it, or write tensile.toml by hand",
+                "), so the check file proposal cannot read it: fix it, or write jin.toml by hand",
             ),
         ),
         (
@@ -53,14 +53,14 @@ fn read_toml_file_reads_the_named_file_or_names_the_readers_fix() {
             "link",
             Want::UnresolvedWhole(
                 "link/pyproject.toml is a link or a submodule, not a file, so the check file proposal cannot read it: \
-                 fix it, or write tensile.toml by hand",
+                 fix it, or write jin.toml by hand",
             ),
         ),
         (
             "latin",
             Want::UnresolvedWhole(
                 "latin/pyproject.toml is not UTF-8, so the check file proposal cannot read it: fix it, or write \
-                 tensile.toml by hand",
+                 jin.toml by hand",
             ),
         ),
     ];
@@ -71,7 +71,7 @@ fn read_toml_file_reads_the_named_file_or_names_the_readers_fix() {
             folder,
             "pyproject.toml",
             "the check file proposal",
-            "fix it, or write tensile.toml by hand",
+            "fix it, or write jin.toml by hand",
             |t| t["project"].get_ref()["name"].get_ref().as_str().unwrap_or("").to_owned(),
         );
         let matches = match (&got, &want) {

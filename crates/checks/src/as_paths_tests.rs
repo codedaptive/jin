@@ -28,18 +28,18 @@ fn globs_follow_covering_and_field_rules() {
             }),
         ),
         (
-            "receipt glob refused", "p = [\"validation/tensile/*.json\"]", ".", true, true,
+            "receipt glob refused", "p = [\"validation/jin/*.json\"]", ".", true, true,
             Err(ValueError {
                 at: 5,
-                what: "validation/tensile/ and .tensile/ are never covered".to_string(),
+                what: "validation/jin/ and .jin/ are never covered".to_string(),
                 fix: "remove this path".to_string(),
             }),
         ),
         (
-            "resolved receipt glob refused", "p = [\"tensile/*\"]", "validation", true, true,
+            "resolved receipt glob refused", "p = [\"jin/*\"]", "validation", true, true,
             Err(ValueError {
                 at: 5,
-                what: "validation/tensile/ and .tensile/ are never covered".to_string(),
+                what: "validation/jin/ and .jin/ are never covered".to_string(),
                 fix: "remove this path".to_string(),
             }),
         ),
@@ -99,19 +99,19 @@ fn with_may_leave_paths_may_leave_the_repository_or_be_absolute() {
 fn covering_paths_may_not_name_the_receipt_folders() {
     let expected = ValueError {
         at: 5,
-        what: "validation/tensile/ and .tensile/ are never covered".to_string(),
+        what: "validation/jin/ and .jin/ are never covered".to_string(),
         fix: "remove this path".to_string(),
     };
-    assert_eq!(read("p = [\"validation/tensile/r\"]", ".", false, true, true), Err(expected.clone()));
-    assert_eq!(read("p = [\".tensile\"]", ".", false, true, true), Err(expected.clone()));
-    // Resolved first: `tensile` in the folder `validation` is validation/tensile.
-    assert_eq!(read("p = [\"tensile/\"]", "validation", false, true, true), Err(expected));
+    assert_eq!(read("p = [\"validation/jin/r\"]", ".", false, true, true), Err(expected.clone()));
+    assert_eq!(read("p = [\".jin\"]", ".", false, true, true), Err(expected.clone()));
+    // Resolved first: `jin` in the folder `validation` is validation/jin.
+    assert_eq!(read("p = [\"jin/\"]", "validation", false, true, true), Err(expected));
 }
 
 #[test]
 fn paths_that_do_not_cover_may_name_the_receipt_folders() {
-    let got = read("p = [\"validation/tensile/r\", \".tensile\"]", ".", false, false, false);
-    assert_eq!(got, Ok(strings(&["validation/tensile/r", ".tensile"])));
+    let got = read("p = [\"validation/jin/r\", \".jin\"]", ".", false, false, false);
+    assert_eq!(got, Ok(strings(&["validation/jin/r", ".jin"])));
 }
 
 #[test]

@@ -1,4 +1,4 @@
-//! `propose_check_file`: a `tensile.toml` proposed for a repository's top, from the shapes found there.
+//! `propose_check_file`: a `jin.toml` proposed for a repository's top, from the shapes found there.
 
 use crate::cargo_packages::cargo_packages;
 use crate::has_pytest::has_pytest;
