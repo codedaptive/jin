@@ -7,8 +7,10 @@ use crate::directory::test_receipt;
 use crate::key::ReceiptKey;
 use crate::lookup::{answer_on_platform, dispute_for_check, CheckRules};
 use crate::platform::current_platform;
-use crate::receipt::{seal_receipt, FailingTest, RunScope, SealedReceipt, Verdict};
+use crate::receipt::{seal_receipt_built, FailingTest, RunScope, SealedReceipt, Verdict};
 use crate::store::{open_store, Store};
+
+const BUILD: &str = "build-one";
 
 #[test]
 fn removes_only_this_platforms_older_receipt_and_its_unreferenced_list() {
@@ -17,10 +19,14 @@ fn removes_only_this_platforms_older_receipt_and_its_unreferenced_list() {
     let current = crate::platform::current_platform();
     let other = if current == "linux-x86_64" { "macos-arm64" } else { "linux-x86_64" };
     let (older, _) = test_receipt("unit", &current, 1, Verdict::Proven, &["t::old"]);
+    let older = seal_receipt_built(older.receipt, BUILD);
     let (newer, names) = test_receipt("unit", &current, 3, Verdict::Proven, &["t::new"]);
+    let newer = seal_receipt_built(newer.receipt, BUILD);
     store.publish(&newer, &names, RunScope::Whole, b"", &json!({})).unwrap();
     let (other_older, _) = test_receipt("unit", other, 2, Verdict::Proven, &["t::other_old"]);
+    let other_older = seal_receipt_built(other_older.receipt, BUILD);
     let (other_newer, names) = test_receipt("unit", other, 4, Verdict::Proven, &["t::other_new"]);
+    let other_newer = seal_receipt_built(other_newer.receipt, BUILD);
     store.publish(&other_newer, &names, RunScope::Whole, b"", &json!({})).unwrap();
 
     let folder = repo.path().join("validation/tensile/unit");
@@ -64,13 +70,14 @@ fn failure_beside_pass(
     let repo = TempDir::new().unwrap();
     let mut store = open_store(repo.path()).unwrap();
     let (older, _) = test_receipt("unit", &crate::platform::current_platform(), 1, Verdict::Proven, proven_names);
+    let older = seal_receipt_built(older.receipt, BUILD);
     let (failed, names) = test_receipt("unit", failed_platform, 2, Verdict::Failed, &["t::flaky"]);
     let mut receipt = failed.receipt;
     receipt.tests.passed = 0;
     receipt.tests.failed = 1;
     receipt.tests.failures =
         vec![FailingTest { name: "t::flaky".into(), place: "src/lib.rs:1".into(), message: "failed".into() }];
-    let failed = seal_receipt(receipt);
+    let failed = seal_receipt_built(receipt, BUILD);
     store.publish(&failed, &names, RunScope::Whole, b"", &json!({"t::flaky": "failed"})).unwrap();
     let folder = repo.path().join("validation/tensile/unit");
     let older_file = folder.join(format!("{}.json", older.receipt.id));

@@ -12,8 +12,9 @@ impl Store {
     /// Removes from `check_id`'s folder of the directory each receipt of this platform (`current_platform`) that a
     /// newer agreeing one of this platform makes redundant for `key` (`agreeing_older`; spec s7: a whole run
     /// replaces only its own platform's receipt), then each list no remaining receipt there names; then builds the
-    /// index again and saves it, as `publish` does. Returns the ids removed. This platform's disputed receipts are
-    /// all kept, and other platforms' receipts are never removed. When none is redundant
+    /// index again and saves it, as `publish` does. Returns the ids removed. Only receipts whose build signature
+    /// checks take part: one that does not is never removed and makes nothing redundant. This platform's disputed
+    /// receipts are all kept, and other platforms' receipts are never removed. When none is redundant
     /// it returns at once and touches nothing: lists are files `directory_fingerprint` hashes, so removing one would
     /// leave the saved index stale, and a list this call did not orphan is left to `publish`'s `share_receipt`,
     /// which clears unnamed lists too. The caller holds the folder's lock, as for `publish`:
