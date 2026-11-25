@@ -9,7 +9,7 @@ level  = "unit"
 
 [[check]]
 id     = "procio-zone"
-run    = "cargo test --manifest-path Cargo.toml --test run_clean_env --test run_clean_home --test run_clean_stderr_log --test run_logged --test run_logged_windows --test run_windows --test run"
+run    = "cargo test --manifest-path Cargo.toml --test run_clean_env --test run_clean_home --test run_clean_stderr_log --test run_logged --test run_logged_windows --test run_windows --test run_windows_cwd --test run"
 covers = "package"
 level  = "zone"            # its tests start only base utilities (POSIX; on Windows cmd, ping, findstr) and
                             # their own test binary, which are assumed

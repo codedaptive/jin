@@ -12,10 +12,12 @@ use crate::Cmd;
 /// The program run directly (no shell) with its arguments, folder and environment. The environment is built in
 /// this order, a later step winning over an earlier one: with `kept` given, the inherited environment is cleared and
 /// only `kept` is set (with `None`, the whole environment is inherited); then `extra`; then `cmd.env_remove`; then
-/// `cmd.env`. So a name in both `env_remove` and `env` ends with `env`'s value. On unix, with `own_group` set, the
-/// program leads a new process group of its own (group id = its pid), so it can be stopped with every process in
-/// that group; without it the program stays in the caller's group, so a Ctrl-C at the caller's terminal still
-/// reaches it. No standard stream is set: the caller points stdin, stdout and stderr where it needs them.
+/// `cmd.env`. So a name in both `env_remove` and `env` ends with `env`'s value. `own_tree` asks for a tree the caller
+/// can stop whole. On unix the program then leads a new process group of its own (group id = its pid), so it can be
+/// stopped with every process in that group; without it the program stays in the caller's group, so a Ctrl-C at the
+/// caller's terminal still reaches it. On Windows the program then starts suspended (`CREATE_SUSPENDED`): the caller
+/// puts it in a job object and resumes it (`Job::start`), so it cannot start a process outside the job. No standard
+/// stream is set: the caller points stdin, stdout and stderr where it needs them.
 ///
 /// On Windows the program is first resolved (`resolve_program`) on the PATH the command will see (none when its
 /// kept list has none or it removes PATH), and its PATHEXT (the command's, else this process's, else Windows'
@@ -27,7 +29,7 @@ pub(crate) fn command_for(
     cmd: &Cmd,
     kept: Option<&[(OsString, OsString)]>,
     extra: &[(OsString, OsString)],
-    #[cfg_attr(not(unix), allow(unused_variables))] own_group: bool,
+    #[cfg_attr(not(any(unix, windows)), allow(unused_variables))] own_tree: bool,
 ) -> Command {
     #[cfg(windows)]
     let program = resolve_program(cmd, kept, extra, |name| std::env::var_os(name), is_executable)
@@ -50,9 +52,14 @@ pub(crate) fn command_for(
         command.env(name, value);
     }
     #[cfg(unix)]
-    if own_group {
+    if own_tree {
         use std::os::unix::process::CommandExt;
         command.process_group(0);
+    }
+    #[cfg(windows)]
+    if own_tree {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(windows_sys::Win32::System::Threading::CREATE_SUSPENDED);
     }
     command
 }

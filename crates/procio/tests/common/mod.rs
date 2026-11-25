@@ -60,6 +60,10 @@ pub fn batch(dir: &TempDir, name: &str, lines: &[&str]) -> Cmd {
     Cmd::new(path)
 }
 
+// Normalize CRLF on Windows; preserve text unchanged elsewhere.
 pub fn unix_text(s: &str) -> String {
-    s.replace("\r\n", "\n")
+    #[cfg(windows)]
+    { s.replace("\r\n", "\n") }
+    #[cfg(not(windows))]
+    { s.to_owned() }
 }

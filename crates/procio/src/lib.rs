@@ -35,6 +35,8 @@ mod is_executable;
 mod kept_env;
 // Signals and process groups: on Windows the job holds the tree, and terminating the job stops it.
 #[cfg(unix)]
+mod kill_group;
+#[cfg(unix)]
 mod kill_group_cmd;
 // Signals: the kill command and its time limit; Windows terminates the job instead.
 #[cfg(unix)]

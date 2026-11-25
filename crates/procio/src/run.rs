@@ -2,12 +2,10 @@
 //!
 //! No sibling unit tests: any test of `run` starts a process, which a unit test may not, so the runner is
 //! proved by the integration tests in `tests/run.rs`, which runs on Windows too, and `tests/run_windows.rs`. Its parts
-//! (`command_for`, `kill_group_cmd`, `poll_exit_after_pipes`, `spawn_error`, `spawn_reader`, `spawn_writer`,
-//! `wait_deadline`) each have their own unit tests.
+//! (`command_for`, `poll_exit_after_pipes`, `spawn_error`, `spawn_reader`, `spawn_writer`, `wait_deadline`) each have
+//! their own unit tests; `kill_group` has none, for the same reason as `run`.
 
 use std::io;
-#[cfg(unix)]
-use std::num::NonZeroU32;
 use std::process::{Child, ExitStatus, Stdio};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -16,9 +14,7 @@ use crate::command_for::command_for;
 #[cfg(windows)]
 use crate::{is_executable::is_executable, resolve_program::resolve_program};
 #[cfg(unix)]
-use crate::kill_group_cmd::kill_group_cmd;
-#[cfg(unix)]
-use crate::kill_timeout::KILL_TIMEOUT;
+use crate::kill_group::kill_group;
 use crate::poll_exit_after_pipes::poll_exit_after_pipes;
 use crate::spawn_error::spawn_error;
 use crate::spawn_reader::spawn_reader;
@@ -26,14 +22,27 @@ use crate::spawn_writer::spawn_writer;
 use crate::wait_deadline::wait_deadline;
 #[cfg(not(windows))]
 use crate::which;
+#[cfg(windows)]
+use crate::windows::job::Job;
 use crate::{Cmd, Output, ProcError};
+
+/// What `stop` ends before the child: on Windows the job holding a timed run's tree; elsewhere whether a timeout is
+/// set, so the child leads a process group of its own.
+#[cfg(windows)]
+type Tree = Option<Job>;
+#[cfg(not(windows))]
+type Tree = bool;
 
 /// Runs `cmd` to its end. Any exit code is `Ok`: a non-zero exit is the program's answer, not an error.
 /// The stdin writer and both output readers start before the wait, so no pipe can fill and block the child.
 /// Without a timeout, `run` waits for the child's exit, then for both readers and the stdin writer, which end when
 /// every holder of the pipes (a grandchild too) has closed them. With one, the timeout bounds all of that, counted
-/// from before the spawn: a grandchild holding a pipe open cannot keep `run` past it. On unix, on a timeout, the
-/// child's group is killed; if that kill is itself stuck, `run` waits up to `KILL_TIMEOUT` (10 s) more for it.
+/// from before the spawn: a grandchild holding a pipe open cannot keep `run` past it. On unix the child's group is
+/// killed only when a timeout is set and `run` returns an error (a stuck kill is waited on up to `KILL_TIMEOUT`,
+/// 10 s), so a leftover holding no pipe outlives an `Ok` return. On Windows a timed run starts suspended in a
+/// kill-on-close job held for the whole call (`Job::start`; one that cannot be made is a Spawn error): the timeout
+/// terminates it, and any return, `Ok` included, ends what is left of the tree, since Tensile removes what it
+/// started. An untimed run holds no job, as on unix, so its detached helpers (git's background gc, for one) live on.
 pub fn run(cmd: &Cmd) -> Result<Output, ProcError> {
     let start = Instant::now();
     let mut child = command_for(cmd, None, &[], cmd.timeout.is_some())
@@ -42,22 +51,30 @@ pub fn run(cmd: &Cmd) -> Result<Output, ProcError> {
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|io| spawn_error(&cmd.program, io, found(cmd)))?;
+    #[cfg(windows)]
+    let tree = cmd.timeout.map(|_| Job::start(&child)).transpose().map_err(|io| {
+        stop(&mut child, &None);
+        spawn_failed(cmd, io)
+    })?;
+    #[cfg(not(windows))]
+    let tree = cmd.timeout.is_some();
     let (Some(stdin), Some(stdout), Some(stderr)) = (child.stdin.take(), child.stdout.take(), child.stderr.take())
     else {
-        stop(&mut child, cmd);
+        stop(&mut child, &tree);
         return Err(spawn_failed(cmd, io::Error::other("a standard stream was not piped")));
     };
     let writer = spawn_writer(stdin, cmd.stdin.clone());
     let out = spawn_reader(stdout);
     let err = spawn_reader(stderr);
     // On an error the three handles drop unjoined and the output read so far is dropped with them. The threads end
-    // once the pipes close: on unix with a timeout, the child's group has just been killed, which closes them unless
-    // a process left the group or the kill failed; otherwise when the last holder (a grandchild too) closes them.
+    // once the pipes close: with a timeout, on unix the child's group has just been killed, which closes them unless a
+    // process left the group or the kill failed, and on Windows the job, the whole tree, has just been terminated;
+    // otherwise when the last holder (a grandchild too) closes them.
     let status = match cmd.timeout {
-        None => wait(&mut child, cmd)?,
+        None => wait(&mut child, cmd, &tree)?,
         Some(after) => {
             let pipes_done = || out.is_finished() && err.is_finished() && writer.is_finished();
-            wait_bounded(&mut child, cmd, after, after.saturating_sub(start.elapsed()), pipes_done)?
+            wait_bounded(&mut child, cmd, &tree, after, after.saturating_sub(start.elapsed()), pipes_done)?
         }
     };
     let stdout = joined(out).map_err(|io| spawn_failed(cmd, io))?;
@@ -68,20 +85,21 @@ pub fn run(cmd: &Cmd) -> Result<Output, ProcError> {
 
 /// The child's exit status, waiting for as long as it runs. On a wait error the child is killed and reaped before
 /// the error is returned.
-fn wait(child: &mut Child, cmd: &Cmd) -> Result<ExitStatus, ProcError> {
+fn wait(child: &mut Child, cmd: &Cmd, tree: &Tree) -> Result<ExitStatus, ProcError> {
     child.wait().map_err(|io| {
-        stop(child, cmd);
+        stop(child, tree);
         spawn_failed(cmd, io)
     })
 }
 
 /// The child's exit status once `pipes_done` says the pipe threads have ended and the child has exited, waiting at
 /// most `left` for both. procio reaps the child only once the pipes are done, so on a timeout procio has not reaped
-/// it before `stop`'s group kill (a reaper outside procio can; see `stop`). On a timeout (reported with the caller's
-/// `after`) or a poll error the child is stopped before the error is returned.
+/// it before `stop`'s unix group kill (a reaper outside procio can; see `stop`). On a timeout (reported with the
+/// caller's `after`) or a poll error the child is stopped before the error is returned.
 fn wait_bounded(
     child: &mut Child,
     cmd: &Cmd,
+    tree: &Tree,
     after: Duration,
     left: Duration,
     pipes_done: impl Fn() -> bool,
@@ -91,45 +109,27 @@ fn wait_bounded(
         Ok(None) => ProcError::TimedOut { program: cmd.program.clone(), after },
         Err(io) => spawn_failed(cmd, io),
     };
-    stop(child, cmd);
+    stop(child, tree);
     Err(error)
 }
 
-/// Kills and reaps the child; with a timeout set, its process group first. The group id is the child's pid, and
-/// procio does not reap the child before the group kill, so procio itself never frees that pid for reuse first. A
-/// reaper outside procio (a host process that ignores SIGCHLD, or calls `waitpid(-1)`) can reap the child earlier
-/// and free the pid; procio cannot guard against that. Every result is dropped: this runs only on a path that is
-/// returning an error of its own, and the child may have exited already.
-fn stop(child: &mut Child, cmd: &Cmd) {
-    if cmd.timeout.is_some() {
+/// Kills and reaps the child, first ending its `tree`: the job, if held, on Windows; the process group, with a
+/// timeout set, on unix. The group id is the child's pid, and procio does not reap the child before the group kill,
+/// so procio itself never frees that pid for reuse first. A reaper outside procio (a host process that ignores
+/// SIGCHLD, or calls `waitpid(-1)`) can reap it earlier and free the pid; procio cannot guard against that. Every
+/// result is dropped: this runs only on a path that is returning an error of its own; the child may have exited.
+fn stop(child: &mut Child, #[cfg_attr(not(any(unix, windows)), allow(unused_variables))] tree: &Tree) {
+    #[cfg(windows)]
+    if let Some(job) = tree {
+        job.terminate();
+    }
+    #[cfg(unix)]
+    if *tree {
         kill_group(child);
     }
     let _ = child.kill();
     let _ = child.wait();
 }
-
-/// Kills every process in the child's group: the child started one of its own because the timeout is set. The
-/// kill is spawned here, in the caller's group, not through `run`: its `Cmd` has a timeout, so `run` would give it
-/// a group of its own and, were it stuck, stop it with another timed kill, and so on. Here a stuck kill is killed
-/// alone, with no second stop. The wait for it is bounded by `KILL_TIMEOUT`. Every result is dropped.
-#[cfg(unix)]
-fn kill_group(child: &Child) {
-    let Some(pgid) = NonZeroU32::new(child.id()) else { return };
-    let kill = kill_group_cmd(pgid);
-    if let Ok(mut k) =
-        command_for(&kill, None, &[], false).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()
-    {
-        if !matches!(wait_deadline(|| k.try_wait(), KILL_TIMEOUT), Ok(Some(_))) {
-            let _ = k.kill();
-        }
-        let _ = k.wait();
-    }
-}
-
-/// Off unix the child has no group of its own, so only the child is killed (by `stop`). The timeout still bounds
-/// `run`, as the pipe threads are dropped unjoined, but a grandchild the child started may outlive it.
-#[cfg(not(unix))]
-fn kill_group(_child: &Child) {}
 
 /// A pipe thread's result; a thread that panicked becomes an io error.
 fn joined<T>(handle: JoinHandle<io::Result<T>>) -> io::Result<T> {

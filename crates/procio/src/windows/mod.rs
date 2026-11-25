@@ -1,4 +1,5 @@
-//! windows: the Windows logged run: the Job Object start and stop, the job's CPU, and the Windows names of home.
+//! windows: the Windows logged and timed runs: the Job Object start and stop, the job's CPU, and the Windows names
+//! of home.
 
 #[cfg(windows)]
 pub(crate) mod job;

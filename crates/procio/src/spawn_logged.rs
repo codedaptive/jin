@@ -22,9 +22,9 @@ use crate::Cmd;
 /// processes the program starts inherit both, so every one that keeps the inherited stdout and stderr writes into
 /// the same files; one that points them elsewhere does not. `kept` and `extra` shape the environment as
 /// `command_for` says. On unix the program leads a process group of its own, so the tree can also be stopped as a
-/// group when a stop by pid misses one. On Windows it starts suspended: the Windows `watch_run` puts it in a job
-/// object, then resumes it, so it cannot start a process outside the job. A log or stderr log that cannot be opened
-/// is `CouldNotStart` naming it; a spawn error is read by `spawn_error_outcome`.
+/// group when a stop by pid misses one. On Windows `command_for` starts it suspended: the Windows `watch_run` puts
+/// it in a job object, then resumes it, so it cannot start a process outside the job. A log or stderr log that
+/// cannot be opened is `CouldNotStart` naming it; a spawn error is read by `spawn_error_outcome`.
 pub(crate) fn spawn_logged(
     cmd: &Cmd,
     log: &Path,
@@ -44,13 +44,7 @@ pub(crate) fn spawn_logged(
         Some(path) => File::create(path).map_err(|error| could_not_open("the stderr log", path, error))?,
         None => stdout.try_clone().map_err(|error| could_not_open("the log", log, error))?,
     };
-    let mut command = command_for(cmd, kept, extra, true);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(windows_sys::Win32::System::Threading::CREATE_SUSPENDED);
-    }
-    command
+    command_for(cmd, kept, extra, true)
         .stdin(Stdio::null())
         .stdout(stdout)
         .stderr(stderr)

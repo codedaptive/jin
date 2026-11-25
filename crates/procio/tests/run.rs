@@ -9,7 +9,9 @@ use std::fs;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use common::{shell, unix_text, TempDir};
+use common::{shell, TempDir};
+#[cfg(windows)]
+use common::unix_text;
 use procio::{run, which, Cmd, ProcError};
 
 const MISSING: &str = "procio-no-such-program-zit";
@@ -191,16 +193,29 @@ fn an_exited_child_stays_unreaped_while_a_grandchild_holds_stdout() {
     assert_eq!(result.unwrap().unwrap().code, Some(0));
 }
 
-// Unix process groups are killed on timeout; Windows stops only the direct child.
-#[cfg(unix)]
+// A grandchild holding stdout must stop when the run times out.
 #[test]
 fn timeout_kills_a_grandchild_holding_stdout() {
     let dir = TempDir::new();
+    #[cfg(unix)]
     let pid_file = dir.path("pid");
+    #[cfg(unix)]
     let script = format!("sleep 60 & echo $! > '{}'; exit 0", pid_file.display());
+    #[cfg(unix)]
     let cmd = Cmd { timeout: Some(Duration::from_secs(3)), ..shell(&script, "") };
+    #[cfg(windows)]
+    let cmd = {
+        common::batch(&dir, "looper", &[":tick", "echo tick>>ticks", "ping -n 2 127.0.0.1 >nul", "goto tick"]);
+        Cmd {
+            cwd: Some(dir.0.clone()),
+            timeout: Some(Duration::from_secs(5)),
+            ..common::batch(&dir, "grand", &["start /b cmd /c looper.cmd", "exit 0"])
+        }
+    };
     let result = run(&cmd);
+    #[cfg(unix)]
     let pid = fs::read_to_string(&pid_file).unwrap().trim().to_string();
+    #[cfg(unix)]
     let gone = (0..600).any(|_| {
         // A zombie counts as gone: it no longer runs and holds no pipe.
         if exit_state(&pid).is_some() {
@@ -209,17 +224,34 @@ fn timeout_kills_a_grandchild_holding_stdout() {
         std::thread::sleep(Duration::from_millis(100));
         false
     });
+    #[cfg(unix)]
     if !gone {
         Command::new("kill").args(["-KILL", &pid]).status().unwrap();
     }
     match result {
         Err(ProcError::TimedOut { program, after }) => {
+            #[cfg(unix)]
             assert_eq!(program, OsString::from("sh"));
+            #[cfg(windows)]
+            assert_eq!(program, dir.path("grand.cmd").into_os_string());
+            #[cfg(unix)]
             assert_eq!(after, Duration::from_secs(3));
+            #[cfg(windows)]
+            assert_eq!(after, Duration::from_secs(5));
         }
         other => panic!("expected TimedOut, got {other:?}"),
     }
+    #[cfg(unix)]
     assert!(gone, "grandchild {pid} still running after TimedOut");
+    #[cfg(windows)]
+    {
+        // TerminateJobObject returns before its processes have necessarily stopped.
+        std::thread::sleep(Duration::from_secs(1));
+        let before = fs::metadata(dir.path("ticks")).unwrap().len();
+        assert!(before > 0, "the grandchild never ticked");
+        std::thread::sleep(Duration::from_secs(3));
+        assert_eq!(fs::metadata(dir.path("ticks")).unwrap().len(), before, "the grandchild still ticks after TimedOut");
+    }
 }
 
 #[test]
@@ -237,14 +269,16 @@ fn cwd_env_add_and_env_remove_apply() {
     };
     let out = run(&cmd).unwrap();
     assert_eq!(out.code, Some(0));
-    let text = unix_text(&String::from_utf8(out.stdout).unwrap());
-    let mut lines = text.lines();
-    let cwd = lines.next().unwrap();
     #[cfg(unix)]
-    assert_eq!(cwd, fs::canonicalize(&dir.0).unwrap().to_str().unwrap());
+    assert_eq!(String::from_utf8(out.stdout).unwrap(), format!("{}\nyes\nunset\n", fs::canonicalize(&dir.0).unwrap().display()));
     #[cfg(windows)]
-    assert!(cwd.eq_ignore_ascii_case(dir.0.to_str().unwrap()), "unexpected cwd: {cwd}");
-    assert_eq!(lines.collect::<Vec<_>>(), ["yes", "unset"]);
+    {
+        let text = unix_text(&String::from_utf8(out.stdout).unwrap());
+        let mut lines = text.lines();
+        let cwd = lines.next().unwrap();
+        assert!(cwd.eq_ignore_ascii_case(dir.0.to_str().unwrap()), "unexpected cwd: {cwd}");
+        assert_eq!(lines.collect::<Vec<_>>(), ["yes", "unset"]);
+    }
 }
 
 #[test]
