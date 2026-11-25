@@ -33,6 +33,7 @@ mod start_mark;
 // The file is named after the type it holds; the module of that name is allowed.
 #[allow(clippy::module_inception)]
 mod store;
+mod store_check_dir;
 mod store_index;
 mod store_receipts;
 mod test_names;
@@ -57,6 +58,7 @@ use save_index::save_index;
 use share_receipt::share_receipt;
 pub use start_mark::StartMark;
 pub use store::Store;
+use store_check_dir::store_check_dir;
 use store_index::StoreIndex;
 use store_receipts::store_receipts;
 #[cfg(test)]
@@ -140,6 +142,8 @@ mod save_index_integration;
 mod share_receipt_integration;
 #[cfg(test)]
 mod start_mark_tests;
+#[cfg(test)]
+mod store_check_dir_tests;
 #[cfg(test)]
 mod store_index_tests;
 #[cfg(test)]

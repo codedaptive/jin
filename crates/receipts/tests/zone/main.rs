@@ -13,6 +13,7 @@ mod proof_at_commit;
 mod secret_test_name;
 mod killed_write;
 mod key_ignores_receipts;
+mod long_check_id;
 mod name_mismatch;
 mod store_rebuild;
 mod support;

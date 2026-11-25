@@ -7,8 +7,8 @@ use crate::directory::{directory_fingerprint, write_atomic};
 use crate::receipt::{shared_scope, RunScope, SealedReceipt, Verdict};
 use crate::test_names::test_list_hash;
 
-use super::layout::{LOGS, RECEIPTS, RESULTS, SCOPE_EXTENSION, TMP};
-use super::{rebuild_index, save_index, share_receipt, PublishError, Published, Store};
+use super::layout::{LOGS, RESULTS, SCOPE_EXTENSION, TMP};
+use super::{rebuild_index, save_index, share_receipt, store_check_dir, PublishError, Published, Store};
 
 impl Store {
     /// Keeps a sealed receipt (spec s7, "read from the store, write to both"). `test_names` are the run's names,
@@ -18,10 +18,10 @@ impl Store {
     /// as `Failed`, `NoCheckFile` or `Reproduce` keeps that scope. The store always gets the receipt (with its scope),
     /// the log and the full results. The directory gets it here only when `scope` is `Whole` or `Reach`, the kept
     /// scope is its kind and its verdict is not `not available` (spec s20 item 8; s7, s13), replacing the same check's
-    /// earlier receipt for the platform, of either kind. Any other run, a `Reach` run of a receipt with selection
-    /// `all` and a `Reproduce` run of code that is not the folder's own (s14) included, is kept in the store only, so
-    /// a receipt read back from the directory always has the scope it was kept with. Then the index is built again
-    /// and saved.
+    /// earlier receipt for the platform, of either kind, in the check's folder or its legacy folder
+    /// (`share_receipt`). Any other run, a `Reach` run of a receipt with selection `all` and a `Reproduce` run of
+    /// code that is not the folder's own (s14) included, is kept in the store only, so a receipt read back from the
+    /// directory always has the scope it was kept with. Then the index is built again and saved.
     pub fn publish(
         &mut self,
         sealed: &SealedReceipt,
@@ -52,12 +52,12 @@ impl Store {
     }
 }
 
-/// The store's copy: `receipts/<check>/<id>.scope` before `<id>.json`, so a receipt is never there without its
-/// scope; then `logs/<id>.log` and `results/<id>.json`.
+/// The store's copy: `<id>.scope` before `<id>.json` in the check's folder (`store_check_dir`), so a receipt is never
+/// there without its scope; then `logs/<id>.log` and `results/<id>.json`.
 fn keep_local(base: &Path, sealed: &SealedReceipt, scope: RunScope, log: &[u8], results: &Value) -> io::Result<()> {
     let tmp = base.join(TMP);
     let id = &sealed.receipt.id;
-    let folder = base.join(RECEIPTS).join(&sealed.receipt.check.id);
+    let folder = store_check_dir(base, &sealed.receipt.check.id);
     write_atomic(&folder.join(format!("{id}.{SCOPE_EXTENSION}")), &serde_json::to_vec(&scope)?, &tmp)?;
     write_atomic(&folder.join(format!("{id}.json")), sealed.text.as_bytes(), &tmp)?;
     write_atomic(&base.join(LOGS).join(format!("{id}.log")), log, &tmp)?;

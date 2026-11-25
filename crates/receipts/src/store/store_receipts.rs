@@ -6,7 +6,8 @@ use crate::receipt::{read_receipt_file, RunScope, StoredReceipt};
 
 use super::layout::{RECEIPTS, SCOPE_EXTENSION};
 
-/// The store's own receipts, `<base>/receipts/<check>/<id>.json`, each with the scope in its `<id>.scope` file,
+/// The store's own receipts, `<base>/receipts/<folder>/<id>.json` under any folder name (each check's is named by
+/// `check_folder_name`; the check id is read from the receipt), each with the scope in its `<id>.scope` file,
 /// marked as not in the directory. A file that does not read back as a receipt is skipped. A receipt whose scope
 /// cannot be read counts as `Failed`, the scope that never answers, so a lost scope never lets a partial run
 /// answer for a whole one.

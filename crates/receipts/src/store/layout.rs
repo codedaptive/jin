@@ -8,7 +8,8 @@ pub(super) const GITIGNORE: &str = ".gitignore";
 pub(super) const GITIGNORE_TEXT: &str = "*\n";
 /// Temporary files of `write_atomic`, on the same filesystem as every target.
 pub(super) const TMP: &str = "tmp";
-/// `receipts/<check>/<id>.json`, each beside `<id>.scope` holding its run scope as JSON.
+/// `receipts/<check folder>/<id>.json`, the folder named by `check_folder_name`, each file beside `<id>.scope`
+/// holding its run scope as JSON.
 pub(super) const RECEIPTS: &str = "receipts";
 pub(super) const SCOPE_EXTENSION: &str = "scope";
 pub(super) const LOGS: &str = "logs";

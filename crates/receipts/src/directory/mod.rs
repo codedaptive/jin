@@ -1,10 +1,13 @@
-//! The shared directory `validation/tensile/<check>/`: receipt files, test lists and atomic writes.
+//! The shared directory `validation/tensile/<check folder>/`, each check's folder named by `check_folder_name`:
+//! receipt files, test lists and atomic writes.
 
 mod check_dir;
+mod check_folder_name;
 mod directory_fingerprint;
 mod directory_listing;
 mod directory_root;
 mod is_json_file;
+mod legacy_check_folder;
 mod read_directory;
 mod read_test_list;
 mod sorted_entries;
@@ -12,10 +15,12 @@ mod test_list_name;
 mod write_atomic;
 
 pub use check_dir::check_dir;
+pub(crate) use check_folder_name::check_folder_name;
 pub use directory_fingerprint::directory_fingerprint;
 pub use directory_listing::DirectoryListing;
 use directory_root::directory_root;
 pub(crate) use is_json_file::is_json_file;
+pub(crate) use legacy_check_folder::legacy_check_folder;
 pub use read_directory::read_directory;
 pub use read_test_list::read_test_list;
 pub(crate) use sorted_entries::sorted_entries;
@@ -29,6 +34,8 @@ pub(crate) use test_receipt::test_receipt;
 
 #[cfg(test)]
 mod check_dir_tests;
+#[cfg(test)]
+mod check_folder_name_tests;
 // Tests on real files, processes or the clock run in the integration group: their module name ends in
 // `integration`, which the unit run skips (scripts/test_one.sh).
 #[cfg(test)]
@@ -41,6 +48,8 @@ mod directory_root_tests;
 #[cfg(test)]
 #[path = "is_json_file_tests.rs"]
 mod is_json_file_integration;
+#[cfg(test)]
+mod legacy_check_folder_tests;
 #[cfg(test)]
 #[path = "read_directory_tests.rs"]
 mod read_directory_integration;
