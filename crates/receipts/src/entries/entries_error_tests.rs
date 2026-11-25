@@ -6,8 +6,8 @@ use super::EntriesError;
 fn display_says_what_failed_for_each_variant() {
     assert_eq!(EntriesError::Git("git ls-tree: exit 128".into()).to_string(), "git failed: git ls-tree: exit 128");
     assert_eq!(
-        EntriesError::BadOutput("ls-tree record without a tab".into()).to_string(),
-        "unexpected git output: ls-tree record without a tab"
+        EntriesError::BadOutput("no blob read for src/a.rs".into()).to_string(),
+        "unexpected git output: no blob read for src/a.rs"
     );
     assert_eq!(EntriesError::NotUtf8Path("src/a\u{fffd}.rs".into()).to_string(), "path is not UTF-8: src/a\u{fffd}.rs");
 }

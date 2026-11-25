@@ -1,4 +1,4 @@
-use ccvcslib::{git_env_removes, GitEnvPolicy};
+use ccvcslib::{git_env_removed, GitEnvPolicy};
 use std::ffi::OsString;
 use std::path::Path;
 
@@ -19,12 +19,9 @@ pub(crate) fn git(repo: &Path, args: &[&str]) -> String {
     .iter()
     .map(|(k, v)| (OsString::from(k), OsString::from(v)))
     .collect();
-    // The inherited git variables ccvcslib's Lifecycle policy removes (`git_env_removes`), so a run from inside a git
-    // hook still works on this throwaway repository.
-    let env_remove = std::env::vars_os()
-        .map(|(name, _)| name)
-        .filter(|name| name.to_str().is_some_and(|name| git_env_removes(GitEnvPolicy::Lifecycle, name)))
-        .collect();
+    // The inherited variables ccvcslib's Lifecycle policy removes (`git_env_removed`), so a run from inside a git hook
+    // still works on this throwaway repository.
+    let env_remove = git_env_removed(GitEnvPolicy::Lifecycle, std::env::vars_os().map(|(name, _)| name));
     let cmd = procio::Cmd { args: all, cwd: Some(repo.to_path_buf()), env, env_remove, ..procio::Cmd::new("git") };
     let out = procio::run(&cmd).unwrap();
     assert_eq!(out.code, Some(0), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));

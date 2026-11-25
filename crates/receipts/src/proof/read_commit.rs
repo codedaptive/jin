@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use ccvcslib::{GitVcs, Revision, RevisionEntry, Vcs};
+use ccvcslib::{GitVcs, Revision, RevisionEntry, RevisionEntryKind, Vcs};
 use checks::{Check, CheckFile, Cover};
 
 use super::{commit_receipts, package_paths, CheckRead, CommitRead, CommitReader, CommitReceipt, ProofError};
@@ -30,7 +30,8 @@ pub(crate) fn read_commit(
         .map_err(EntriesError::from)?
         .ok_or_else(|| ProofError::NoSuchCommit(rev.to_owned()))?;
     let listed = vcs.files_at_revision(repo, &Revision(commit.clone())).map_err(EntriesError::from)?;
-    let tree: Vec<RevisionEntry> = listed.iter().filter(|entry| entry.mode != "160000").cloned().collect();
+    let tree: Vec<RevisionEntry> =
+        listed.iter().filter(|entry| entry.kind() != RevisionEntryKind::NestedRepository).cloned().collect();
     let check_files: Vec<CheckFile> = read_files(repo, &tree, is_check_file)?
         .into_iter()
         .map(|(path, bytes)| CheckFile { path, text: String::from_utf8_lossy(&bytes).into_owned() })

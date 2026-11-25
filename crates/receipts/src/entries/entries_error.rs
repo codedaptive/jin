@@ -8,7 +8,7 @@ pub enum EntriesError {
     /// git could not be run or exited with an error, or ccvcslib refused the question (a name where an object id is
     /// asked for) or could not read git's reply, a tracked path that is not UTF-8 included: what it said.
     Git(String),
-    /// A tree entry whose mode is not a file, link or submodule, or whose blob was not read: which entry.
+    /// A file or link entry whose blob was not read: which entry.
     BadOutput(String),
     /// A link's target that is not UTF-8, written lossily. Entries are keyed by UTF-8 text, so the read fails with
     /// this.

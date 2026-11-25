@@ -1,12 +1,12 @@
 use std::path::Path;
 
-use ccvcslib::RevisionEntry;
+use ccvcslib::{RevisionEntry, RevisionEntryKind};
 use checks::{EntryKind, FolderEntry, RepoReader};
 
 use super::CommitReader;
 
-fn entry(mode: &str, path: &str) -> RevisionEntry {
-    RevisionEntry { mode: mode.into(), id: "0123456789abcdef0123456789abcdef01234567".into(), path: path.into() }
+fn entry(kind: RevisionEntryKind, path: &str) -> RevisionEntry {
+    RevisionEntry::new(kind, "0123456789abcdef0123456789abcdef01234567", path)
 }
 
 fn listed(name: &str, kind: EntryKind) -> FolderEntry {
@@ -16,12 +16,12 @@ fn listed(name: &str, kind: EntryKind) -> FolderEntry {
 #[test]
 fn list_folder_lists_what_is_directly_in_the_folder() {
     let tree = vec![
-        entry("100644", "README"),
-        entry("120000", "latest"),
-        entry("100644", "src/lib.rs"),
-        entry("100755", "src/bin/run"),
-        entry("100644", "src/bin/other"),
-        entry("160000", "vendor"),
+        entry(RevisionEntryKind::File, "README"),
+        entry(RevisionEntryKind::Link, "latest"),
+        entry(RevisionEntryKind::File, "src/lib.rs"),
+        entry(RevisionEntryKind::ExecutableFile, "src/bin/run"),
+        entry(RevisionEntryKind::File, "src/bin/other"),
+        entry(RevisionEntryKind::NestedRepository, "vendor"),
     ];
     let reader = CommitReader { repo: Path::new("unused"), tree: &tree };
     let rows: [(&str, Vec<FolderEntry>); 5] = [
