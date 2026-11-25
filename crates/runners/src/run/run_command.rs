@@ -1,10 +1,11 @@
 //! `run_command`: the command a check's run starts.
 
-use std::path::{is_separator, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 use checks::Check;
 use procio::Cmd;
 
+use super::program_in_folder::program_in_folder;
 use super::reader::Reader;
 use super::reader_for::reader_for;
 
@@ -19,8 +20,8 @@ use super::reader_for::reader_for;
 /// is pytest or the word a Python launcher starts is pytest; go when the program's base name is `go` or the word `env`
 /// starts is go; vitest when the program is vitest or the word a JavaScript launcher starts is vitest (`tool_at`). Any
 /// other run (`make test`, `env make go test`) is left as written. A relative program holding a path separator is
-/// joined to that folder, so it does not depend on Tensile's own folder; a bare name is looked up on PATH. An empty
-/// `run` gives an empty program, which is never found.
+/// joined to that folder, so it does not depend on Tensile's own folder; a bare name is looked up on PATH
+/// (`program_in_folder`). An empty `run` gives an empty program, which is never found.
 pub(crate) fn run_command(check: &Check, repo_root: &Path, names: &[String]) -> Cmd {
     let reader = reader_for(check).ok();
     let narrowed = reader
@@ -32,12 +33,7 @@ pub(crate) fn run_command(check: &Check, repo_root: &Path, names: &[String]) -> 
         None => narrowed,
     };
     let cwd = check_folder(check, repo_root);
-    let program = words.first().map(String::as_str).unwrap_or("");
-    let program = if program.chars().any(is_separator) && Path::new(program).is_relative() {
-        cwd.join(program).into_os_string()
-    } else {
-        program.into()
-    };
+    let program = program_in_folder(words.first().map(String::as_str).unwrap_or("").as_ref(), &cwd);
     Cmd {
         args: words.iter().skip(1).map(Into::into).collect(),
         cwd: Some(cwd),

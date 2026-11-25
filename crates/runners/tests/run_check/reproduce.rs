@@ -1,10 +1,9 @@
-use super::support::{check, TempDir};
+use super::support::{check, script, TempDir};
 use checks::{Kind, MeasureNumber};
 use receipts::Verdict;
 use runners::{reproduce::reproduce_measure_and_versions, Watch};
 use std::collections::BTreeMap;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 use std::time::Duration;
 
@@ -20,9 +19,35 @@ fn commit(dir: &TempDir) -> String {
     git(dir, &["rev-parse", "HEAD"])
 }
 
-fn fixture(dir: &TempDir, script: &str) {
-    fs::write(dir.path("tensile.toml"), "[[check]]\nid = 'example'\nkind = 'command'\nrun = ['sh', 'check.sh']\n").unwrap();
-    fs::write(dir.path("check.sh"), script).unwrap();
+/// This user's own home as a check would see it in HOME: the test process's HOME, or its USERPROFILE on Windows,
+/// which often sets no HOME.
+fn own_home() -> String {
+    std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).unwrap()
+}
+
+/// This user's own USERPROFILE; empty when unset, as outside Windows, where only the Windows script reads it.
+fn own_profile() -> String {
+    std::env::var("USERPROFILE").unwrap_or_default()
+}
+
+/// The check's words: `sh check.sh`, or `cmd /C check.cmd` on Windows.
+fn run() -> &'static [&'static str] {
+    if cfg!(windows) { &["cmd", "/C", "check.cmd"] } else { &["sh", "check.sh"] }
+}
+
+/// Writes the check's script: `unix` as `check.sh`, or `windows` as `check.cmd` on Windows.
+fn write_check(dir: &TempDir, unix: &str, windows: &str) {
+    if cfg!(windows) {
+        fs::write(dir.path("check.cmd"), windows).unwrap();
+    } else {
+        fs::write(dir.path("check.sh"), unix).unwrap();
+    }
+}
+
+fn fixture(dir: &TempDir, unix: &str, windows: &str) {
+    let words = run().iter().map(|word| format!("'{word}'")).collect::<Vec<_>>().join(", ");
+    fs::write(dir.path("tensile.toml"), format!("[[check]]\nid = 'example'\nkind = 'command'\nrun = [{words}]\n")).unwrap();
+    write_check(dir, unix, windows);
 }
 
 fn watch() -> Watch {
@@ -38,12 +63,12 @@ fn watch() -> Watch {
 #[test]
 fn reproduces_measure_at_named_commit_and_removes_scratch() {
     let dir = TempDir::new();
-    fixture(&dir, "echo speed=50 ops\n");
+    fixture(&dir, "echo speed=50 ops\n", "echo speed=50 ops\r\n");
     let a = commit(&dir);
-    fs::write(dir.path("check.sh"), "echo speed=5 ops\n").unwrap();
+    write_check(&dir, "echo speed=5 ops\n", "echo speed=5 ops\r\n");
     let b = commit(&dir);
-    fs::write(dir.path("check.sh"), "echo speed=999 ops\n").unwrap();
-    let check = check(Kind::Measure, None, &["sh", "check.sh"]);
+    write_check(&dir, "echo speed=999 ops\n", "echo speed=999 ops\r\n");
+    let check = check(Kind::Measure, None, run());
     let numbers = [MeasureNumber { name: "speed".into(), min: Some(10.0), max: None }];
 
     for (revision, verdict, value) in [(&a, Verdict::Proven, 50.0), (&b, Verdict::Failed, 5.0)] {
@@ -61,9 +86,9 @@ fn reproduces_measure_at_named_commit_and_removes_scratch() {
 #[test]
 fn measure_with_bad_commit_is_broken_and_removes_scratch() {
     let dir = TempDir::new();
-    fixture(&dir, "echo speed=50 ops\n");
+    fixture(&dir, "echo speed=50 ops\n", "echo speed=50 ops\r\n");
     commit(&dir);
-    let check = check(Kind::Measure, None, &["sh", "check.sh"]);
+    let check = check(Kind::Measure, None, run());
     let numbers = [MeasureNumber { name: "speed".into(), min: Some(10.0), max: None }];
 
     for revision in ["0000000000000000000000000000000000000000", "no-such-ref", "-x", ""] {
@@ -78,15 +103,18 @@ fn measure_with_bad_commit_is_broken_and_removes_scratch() {
 #[test]
 fn reproduce_measure_and_versions_records_the_checkouts_tool_version() {
     let dir = TempDir::new();
-    fixture(&dir, "exit 0\n");
-    let home = std::env::var("HOME").unwrap().replace('\'', "'\\''");
-    fs::write(dir.path("rustc.sh"), format!(
-        "#!/bin/sh\n[ \"$HOME\" != '{home}' ] || exit 1\nprintf 'rustc 1.70.0 (shim)\\n'\n"
-    )).unwrap();
-    fs::set_permissions(dir.path("rustc.sh"), fs::Permissions::from_mode(0o755)).unwrap();
+    fixture(&dir, "exit 0\n", "exit 0\r\n");
+    let (home, profile) = (own_home(), own_profile());
+    script(
+        &dir.path("rustc.sh"),
+        &format!("[ \"$HOME\" != '{}' ] || exit 1\nprintf 'rustc 1.70.0 (shim)\\n'\n", home.replace('\'', "'\\''")),
+        &format!(
+            "if /I \"%HOME%\"==\"{home}\" exit /b 1\r\nif /I \"%USERPROFILE%\"==\"{profile}\" exit /b 1\r\necho rustc 1.70.0 (shim)\r\n"
+        ),
+    );
     let commit = commit(&dir);
-    fs::write(dir.path("rustc.sh"), "#!/bin/sh\nprintf 'rustc 1.99.0 (shim)\\n'\n").unwrap();
-    let mut check = check(Kind::Test, Some("cargo"), &["sh", "check.sh"]);
+    script(&dir.path("rustc.sh"), "printf 'rustc 1.99.0 (shim)\\n'\n", "echo rustc 1.99.0 (shim)\r\n");
+    let mut check = check(Kind::Test, Some("cargo"), run());
     check.env.insert("RUSTC".into(), "./rustc.sh".into());
 
     for (label, revision, expected, started) in [
@@ -105,12 +133,16 @@ fn reproduce_measure_and_versions_records_the_checkouts_tool_version() {
 #[test]
 fn checkout_excludes_untracked_and_ignored_files() {
     let dir = TempDir::new();
-    fixture(&dir, "test ! -e untracked.txt && test ! -e ignored.txt\n");
+    fixture(
+        &dir,
+        "test ! -e untracked.txt && test ! -e ignored.txt\n",
+        "if exist untracked.txt exit /b 1\r\nif exist ignored.txt exit /b 1\r\nexit /b 0\r\n",
+    );
     fs::write(dir.path(".gitignore"), "ignored.txt\n").unwrap();
     let revision = commit(&dir);
     fs::write(dir.path("untracked.txt"), "untracked").unwrap();
     fs::write(dir.path("ignored.txt"), "ignored").unwrap();
-    let check = check(Kind::Command, None, &["sh", "check.sh"]);
+    let check = check(Kind::Command, None, run());
 
     let (result, _) = reproduce_measure_and_versions(&check, &[], &dir.path(""), &revision, &dir.outside("output.log"), &dir.outside("scratch"), &watch());
     assert_eq!(result.run.outcome.verdict, Verdict::Proven, "{}", result.run.outcome.reason);
@@ -120,12 +152,21 @@ fn checkout_excludes_untracked_and_ignored_files() {
 fn check_runs_with_only_listed_variables_and_a_scratch_home() {
     let dir = TempDir::new();
     assert!(std::env::var_os("CARGO_PKG_NAME").is_some(), "cargo must provide CARGO_PKG_NAME");
-    let home = std::env::var("HOME").unwrap().replace('\'', "'\\''");
-    fixture(&dir, &format!(
-        "test -d \"$HOME\" && test \"$HOME\" != '{home}' && test -z \"${{CARGO_PKG_NAME+set}}\"\n"
-    ));
+    let (home, profile) = (own_home(), own_profile());
+    // The check fails when HOME is unset or not a folder (`test -d`; `if not defined` and `cd /d` on Windows), when
+    // HOME is this user's own home, on Windows also when USERPROFILE is this user's own, and when CARGO_PKG_NAME is set.
+    fixture(
+        &dir,
+        &format!(
+            "test -d \"$HOME\" && test \"$HOME\" != '{}' && test -z \"${{CARGO_PKG_NAME+set}}\"\n",
+            home.replace('\'', "'\\''")
+        ),
+        &format!(
+            "if not defined HOME exit /b 1\r\ncd /d \"%HOME%\" || exit /b 1\r\nif /I \"%HOME%\"==\"{home}\" exit /b 1\r\nif /I \"%USERPROFILE%\"==\"{profile}\" exit /b 1\r\nif defined CARGO_PKG_NAME exit /b 1\r\nexit /b 0\r\n"
+        ),
+    );
     let revision = commit(&dir);
-    let check = check(Kind::Command, None, &["sh", "check.sh"]);
+    let check = check(Kind::Command, None, run());
 
     let (result, _) = reproduce_measure_and_versions(&check, &[], &dir.path(""), &revision, &dir.outside("output.log"), &dir.outside("scratch"), &watch());
     assert_eq!(result.run.outcome.verdict, Verdict::Proven, "{}", result.run.outcome.reason);

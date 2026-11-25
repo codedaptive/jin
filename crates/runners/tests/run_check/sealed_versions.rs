@@ -1,10 +1,9 @@
-use super::support::{check, TempDir};
+use super::support::{check, cwd_shims, folder_forms, TempDir};
 use checks::Kind;
 use runners::{RunOptions, Watch};
 use std::collections::BTreeMap;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
@@ -13,12 +12,7 @@ fn run_check_and_versions_probes_the_run_folder() {
     for (label, sealed) in [("sealed", true), ("unsealed", false)] {
         let dir = TempDir::new();
         // Only one installed toolchain is assumed; the shims' working folders prove where probes ran.
-        for (tool, version) in [("cargo", "cargo 1.99.0 (shim)"), ("rustc", "rustc 1.99.0 (shim)")] {
-            let shim = dir.outside(tool);
-            let cwds = dir.outside("cwds").to_str().unwrap().replace('\'', "'\\''");
-            fs::write(&shim, format!("#!/bin/sh\npwd -P >> '{cwds}'\nprintf '%s\\n' '{version}'\n")).unwrap();
-            fs::set_permissions(&shim, fs::Permissions::from_mode(0o755)).unwrap();
-        }
+        cwd_shims(&dir);
         fs::write(dir.path("README"), "tracked\n").unwrap();
         fs::write(dir.path(".gitignore"), "rust-toolchain.toml\n").unwrap();
         fs::write(dir.path("rust-toolchain.toml"), "[toolchain]\nchannel = \"nightly-2000-01-01\"\n").unwrap();
@@ -52,14 +46,15 @@ fn run_check_and_versions_probes_the_run_folder() {
         let cwds = fs::read_to_string(dir.outside("cwds")).unwrap();
         let lines: Vec<_> = cwds.lines().collect();
         assert!(lines.len() >= 2, "{label}: expected at least two cwd records: {cwds:?}");
-        let repo = fs::canonicalize(dir.path("")).unwrap();
-        let scratch = fs::canonicalize(dir.outside("scratch")).unwrap();
+        let repo = folder_forms(&dir.path(""));
+        let scratch = folder_forms(&dir.outside("scratch"));
         for cwd in lines {
             let cwd = Path::new(cwd);
+            let under = |forms: &[PathBuf]| forms.iter().any(|form| cwd.starts_with(form));
             if sealed {
-                assert!(cwd.starts_with(&scratch) && !cwd.starts_with(&repo), "{label}: {cwd:?}");
+                assert!(under(&scratch) && !under(&repo), "{label}: {cwd:?}");
             } else {
-                assert_eq!(cwd, repo, "{label}");
+                assert!(repo.iter().any(|form| cwd == form), "{label}: {cwd:?} is not {repo:?}");
             }
         }
     }

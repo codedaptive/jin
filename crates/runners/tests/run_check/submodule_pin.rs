@@ -28,7 +28,9 @@ fn m2c_absent_empty_and_clean_submodule_share_the_pin() {
     git(&dir.path(""), &["-c", "protocol.file.allow=always", "submodule", "add", source.to_str().unwrap(), "sub"]);
     git(&dir.path(""), &["commit", "-qm", "add submodule"]);
 
-    let check = check(Kind::Command, None, &["true"]);
+    // The sealed run starts this command, and Windows has no `true` program.
+    let command: &[&str] = if cfg!(windows) { &["cmd", "/C", "exit 0"] } else { &["true"] };
+    let check = check(Kind::Command, None, command);
     let expected = runners::cover::read_covered_code(&check, &dir.path("")).unwrap().hash;
     let options = RunOptions { sealed: true, ..RunOptions::default() };
     for state in ["clean", "empty", "absent"] {

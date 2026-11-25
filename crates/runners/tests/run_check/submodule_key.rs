@@ -1,7 +1,8 @@
-use super::support::{check, TempDir};
+use super::support::{check, shell, TempDir};
 use checks::{Cover, Kind};
 use receipts::Verdict;
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::Path;
 use std::process::Command;
@@ -16,6 +17,8 @@ fn checked_out_submodule() -> TempDir {
     fs::create_dir(&source).unwrap();
     git(&source, &["init", "-q"]);
     fs::write(source.join("file.txt"), "hello\n").unwrap();
+    // Unix only: the mode the chmod row changes from; off Unix no mode bits are read from disk.
+    #[cfg(unix)]
     fs::set_permissions(source.join("file.txt"), fs::Permissions::from_mode(0o644)).unwrap();
     git(&source, &["add", "file.txt"]);
     git(&source, &["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "initial"]);
@@ -48,7 +51,9 @@ fn submodule_case(case: &str) {
             git(&dir.path("sub/nested"), &["init", "-q"]);
             fs::write(dir.path("sub/nested/file.txt"), "nested\n").unwrap();
         }
+        #[cfg(unix)]
         "dangling" => symlink("missing-target", dir.path("sub/dangling")).unwrap(),
+        #[cfg(unix)]
         "chmod" => fs::set_permissions(dir.path("sub/file.txt"), fs::Permissions::from_mode(0o755)).unwrap(),
         "nested_edit" => fs::write(dir.path("sub/inner/file.txt"), "after\n").unwrap(),
         "nested_add" => fs::write(dir.path("sub/inner/second.txt"), "second\n").unwrap(),
@@ -59,8 +64,8 @@ fn submodule_case(case: &str) {
 }
 
 macro_rules! submodule_cases {
-    ($($name:ident: $case:literal),+ $(,)?) => {
-        $(#[test] fn $name() { submodule_case($case); })+
+    ($($(#[$attr:meta])* $name:ident: $case:literal),+ $(,)?) => {
+        $($(#[$attr])* #[test] fn $name() { submodule_case($case); })+
     };
 }
 
@@ -68,12 +73,18 @@ submodule_cases! {
     req4_tracked_submodule_edit: "tracked",
     req4_untracked_submodule_file: "untracked",
     req4_nested_repository: "nested",
+    // Unix only: a test cannot assume the privilege Windows needs to create a symlink.
+    #[cfg(unix)]
     req4_dangling_symlink: "dangling",
+    // Unix only: off Unix no exec bit is read from disk.
+    #[cfg(unix)]
     req4_submodule_chmod_with_filemode_disabled: "chmod",
     req4_nested_repository_edit: "nested_edit",
     req4_nested_repository_without_commit_add_file: "nested_add",
 }
 
+// Unix only: off Unix no exec bit is read from disk.
+#[cfg(unix)]
 #[test]
 fn req4_executable_bit_with_filemode_disabled() {
     let dir = TempDir::new();
@@ -103,7 +114,7 @@ fn req4fix_top_level_nested_repository_without_commit() {
     let dir = committed_outer_repo();
     git(&dir.path(""), &["init", "-q", "nested"]);
     fs::write(dir.path("nested/file.txt"), "before\n").unwrap();
-    let check = check(Kind::Command, None, &["sh", "-c", "true"]);
+    let check = check(Kind::Command, None, &shell("true", "exit 0"));
     let before = runners::cover::read_covered_code(&check, &dir.path(""));
     assert!(before.is_ok(), "covered code should be readable: {:?}", before.as_ref().err());
     let before = before.unwrap().hash;
@@ -121,7 +132,7 @@ fn req4fix_top_level_nested_repository_with_commit() {
     fs::write(dir.path("nested/file.txt"), "before\n").unwrap();
     git(&dir.path("nested"), &["add", "file.txt"]);
     git(&dir.path("nested"), &["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "initial"]);
-    let check = check(Kind::Command, None, &["sh", "-c", "true"]);
+    let check = check(Kind::Command, None, &shell("true", "exit 0"));
     let before = runners::cover::read_covered_code(&check, &dir.path("")).unwrap().hash;
     fs::write(dir.path("nested/file.txt"), "after\n").unwrap();
     let after = runners::cover::read_covered_code(&check, &dir.path("")).unwrap().hash;
@@ -133,7 +144,7 @@ fn req4fix_declared_submodule_without_commit_errors() {
     let dir = committed_outer_repo();
     git(&dir.path(""), &["init", "-q", "sub"]);
     git(&dir.path(""), &["update-index", "--add", "--cacheinfo", "160000,1111111111111111111111111111111111111111,sub"]);
-    let check = check(Kind::Command, None, &["sh", "-c", "true"]);
+    let check = check(Kind::Command, None, &shell("true", "exit 0"));
     let error = runners::cover::read_covered_code(&check, &dir.path("")).unwrap_err();
     assert!(error.contains("no commit at HEAD"), "{error}");
 }
@@ -144,7 +155,7 @@ fn req4fix_staged_file_in_nested_repository_without_commit() {
     git(&dir.path(""), &["init", "-q", "nested"]);
     fs::write(dir.path("nested/a.txt"), "one\n").unwrap();
     git(&dir.path("nested"), &["add", "a.txt"]);
-    let check = check(Kind::Command, None, &["sh", "-c", "true"]);
+    let check = check(Kind::Command, None, &shell("true", "exit 0"));
     let before = runners::cover::read_covered_code(&check, &dir.path("")).unwrap().hash;
     fs::write(dir.path("nested/a.txt"), "two\n").unwrap();
     let after = runners::cover::read_covered_code(&check, &dir.path("")).unwrap().hash;
@@ -235,6 +246,8 @@ fn req4fix3_submodule_folder_replaced_by_file() {
     assert_ne!(before, after);
 }
 
+// Unix only: a test cannot assume the privilege Windows needs to create a symlink.
+#[cfg(unix)]
 #[test]
 fn req4fix3_submodule_folder_replaced_by_symlink() {
     let dir = checked_out_submodule();

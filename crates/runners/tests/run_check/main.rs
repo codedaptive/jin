@@ -1,5 +1,3 @@
-#![cfg(unix)]
-
 mod support;
 mod item8;
 mod item9;

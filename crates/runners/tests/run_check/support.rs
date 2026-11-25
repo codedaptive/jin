@@ -1,7 +1,7 @@
 use checks::{Check, Cover, Kind};
 use runners::{run_check, CheckRun, RunOptions, Watch};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
@@ -83,21 +83,84 @@ pub fn check(kind: Kind, runner: Option<&str>, command: &[&str]) -> Check {
     check
 }
 
-pub fn junit_check(script: &str) -> Check {
-    let mut check = check(Kind::Test, Some("junit"), &["sh", "-c", script]);
+/// The words that run `unix` with `sh -c`, or `windows` with `cmd /C` on Windows.
+pub fn shell<'a>(unix: &'a str, windows: &'a str) -> [&'a str; 3] {
+    if cfg!(windows) { ["cmd", "/C", windows] } else { ["sh", "-c", unix] }
+}
+
+/// Writes a script and returns its path: on Unix `path` itself, `#!/bin/sh` then `unix`, mode 0o755; on Windows
+/// `path` with `.cmd` appended, `@echo off` then `windows`, so the name as written still finds it through PATHEXT.
+pub fn script(path: &Path, unix: &str, windows: &str) -> PathBuf {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = windows;
+        fs::write(path, format!("#!/bin/sh\n{unix}")).unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+        path.to_path_buf()
+    }
+    #[cfg(windows)]
+    {
+        let _ = unix;
+        let mut name = path.as_os_str().to_owned();
+        name.push(".cmd");
+        fs::write(&name, format!("@echo off\r\n{windows}")).unwrap();
+        PathBuf::from(name)
+    }
+}
+
+/// A junit check whose command is `shell(unix, windows)` and whose results file is `results.xml`.
+pub fn junit_check(unix: &str, windows: &str) -> Check {
+    let mut check = check(Kind::Test, Some("junit"), &shell(unix, windows));
     check.results = Some("results.xml".into());
     check
 }
 
 pub fn assert_gone(pid: &str) {
     let deadline = Instant::now() + Duration::from_secs(5);
-    loop {
-        let output = Command::new("ps").args(["-o", "stat=", "-p", pid]).output().unwrap();
-        let state = String::from_utf8(output.stdout).unwrap();
-        if state.trim().is_empty() || state.trim_start().starts_with('Z') {
-            return;
-        }
-        assert!(Instant::now() < deadline, "process {pid} still exists: {state}");
+    while let Some(listed) = still_listed(pid) {
+        assert!(Instant::now() < deadline, "process {pid} still exists: {listed}");
         thread::sleep(Duration::from_millis(100));
     }
+}
+
+/// What the system lists for `pid` while it still runs; `None` once it is gone (on Unix a zombie runs nothing, so it
+/// counts as gone).
+fn still_listed(pid: &str) -> Option<String> {
+    #[cfg(unix)]
+    {
+        let output = Command::new("ps").args(["-o", "stat=", "-p", pid]).output().unwrap();
+        let state = String::from_utf8(output.stdout).unwrap();
+        (!state.trim().is_empty() && !state.trim_start().starts_with('Z')).then_some(state)
+    }
+    #[cfg(windows)]
+    {
+        let output = Command::new("tasklist").args(["/FI", &format!("PID eq {pid}"), "/NH"]).output().unwrap();
+        let listed = String::from_utf8_lossy(&output.stdout).into_owned();
+        listed.split_whitespace().any(|word| word == pid).then_some(listed)
+    }
+}
+
+/// Writes `cargo` and `rustc` shims beside the repository that each add the folder they run in to `cwds` and print
+/// `<tool> 1.99.0 (shim)`: `pwd -P` on Unix, `cd` (which prints the folder) on Windows.
+pub fn cwd_shims(dir: &TempDir) {
+    let cwds = dir.outside("cwds").to_str().unwrap().to_owned();
+    for (tool, version) in [("cargo", "cargo 1.99.0 (shim)"), ("rustc", "rustc 1.99.0 (shim)")] {
+        script(
+            &dir.outside(tool),
+            &format!("pwd -P >> '{}'\nprintf '%s\\n' '{version}'\n", cwds.replace('\'', "'\\''")),
+            &format!("cd>>\"{cwds}\"\r\necho {version}\r\n"),
+        );
+    }
+}
+
+/// The forms a folder `path` takes in a line a shim wrote: its canonical form on Unix, as `pwd -P` prints. On Windows
+/// both the path as given and its canonical form without the `\\?\` prefix, because the form `cd` prints is not fixed.
+pub fn folder_forms(path: &Path) -> Vec<PathBuf> {
+    let canonical = fs::canonicalize(path).unwrap();
+    if !cfg!(windows) {
+        return vec![canonical];
+    }
+    let plain = canonical.to_str().unwrap().strip_prefix(r"\\?\").map(PathBuf::from);
+    vec![path.to_path_buf(), plain.unwrap_or(canonical)]
 }

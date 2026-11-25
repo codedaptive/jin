@@ -50,7 +50,7 @@ fn go_env(scratch: &GoScratch) -> Vec<(&'static str, String)> {
     let path = |name: &str| scratch.root.join(name).to_string_lossy().into_owned();
     // go writes telemetry under HOME (it ignores GOTELEMETRY=off) and its build work folder under
     // TMPDIR/GOTMPDIR; GOENV=off reads no config file; -modcacherw keeps the module cache removable.
-    vec![
+    let mut env = vec![
         ("HOME", path("home")),
         ("TMPDIR", path("tmp")),
         ("GOTMPDIR", path("tmp")),
@@ -63,7 +63,19 @@ fn go_env(scratch: &GoScratch) -> Vec<(&'static str, String)> {
         ("GOPROXY", "off".into()),
         ("GOFLAGS", "-mod=mod -modcacherw".into()),
         ("GOTOOLCHAIN", "local".into()),
-    ]
+    ];
+    // On Windows go takes its config folder (and so telemetry) from APPDATA, its home from USERPROFILE and its temp
+    // folder from TMP or TEMP, so `go version` run outside a check stays in the scratch too.
+    if cfg!(windows) {
+        env.extend([
+            ("USERPROFILE", path("home")),
+            ("APPDATA", path("home/AppData/Roaming")),
+            ("LOCALAPPDATA", path("home/AppData/Local")),
+            ("TMP", path("tmp")),
+            ("TEMP", path("tmp")),
+        ]);
+    }
+    env
 }
 
 fn go_available(scratch: &GoScratch) -> bool {

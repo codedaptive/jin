@@ -38,7 +38,8 @@ fn a_relative_program_path_is_joined_to_the_check_folder() {
     let mut nested = check(Kind::Command, None, &["./scripts/lint.sh", "--all"]);
     nested.file = "sub/tensile.toml".into();
     let cmd = run_command(&nested, Path::new("/repo"), &[]);
-    assert_eq!(cmd.program, OsString::from("/repo/sub/./scripts/lint.sh"));
+    // Compared as paths: the join's separator is the platform's (`\` on Windows), and both mean the same file.
+    assert_eq!(PathBuf::from(&cmd.program), PathBuf::from("/repo/sub/./scripts/lint.sh"));
     assert_eq!(cmd.args, words(&["--all"]));
 }
 
