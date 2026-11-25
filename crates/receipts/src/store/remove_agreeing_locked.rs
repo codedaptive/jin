@@ -9,10 +9,11 @@ use crate::platform::current_platform;
 use super::Store;
 
 impl Store {
-    /// Removes `check_id`'s receipts of this platform (`current_platform`) that a newer agreeing one of this
+    /// Removes `check_id`'s receipts of this platform (`current_platform`) that a newer valid one of this
     /// platform makes redundant for `key` (`remove_agreeing`) under the folder's run lock, and returns their ids.
-    /// Only receipts whose build signature checks take part, so one whose signature does not check is never removed.
-    /// This platform's disputed receipts are kept and other platforms' receipts are never removed. It first asks,
+    /// A receipt whose build signature does not check never makes another redundant, and is removed when it is older
+    /// than the valid newest kept. When this platform's valid receipts dispute, no newest is kept and nothing is
+    /// removed. A reach receipt is never removed, nor are other platforms' receipts. It first asks,
     /// without the lock, whether `agreeing_older` finds anything to remove; that early answer reads the store's
     /// index as loaded (or last refreshed). When nothing would be removed it returns no ids at once: it takes no
     /// lock, waits behind no running check and writes nothing. Otherwise it takes the lock, reads the index again

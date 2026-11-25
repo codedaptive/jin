@@ -14,16 +14,20 @@ fn at(id: &str, platform: &str, started_ms: u64, verdict: Verdict) -> StoredRece
     stored
 }
 
+fn with_mismatched_signature(id: &str, started_ms: u64, verdict: Verdict) -> StoredReceipt {
+    let mut stored = at(id, LINUX, started_ms, verdict);
+    stored.receipt.signature = Some(crate::build::sign(id, "another-build"));
+    stored
+}
+
 #[test]
 fn agreeing_older_returns_what_a_newer_agreeing_receipt_makes_redundant() {
     let mut store_only = at("a1", LINUX, 10, Proven);
     store_only.in_directory = false;
     let mut other_key = at("a1", LINUX, 10, Proven);
     other_key.receipt.check.definition_hash = "cd34".into();
-    let mut mismatched = at("a2", LINUX, 20, Proven);
-    mismatched.receipt.signature = Some(crate::build::sign("a2", "another-build"));
     // Each row: name, asking platform, receipts, expected ids returned.
-    let rows: [(&str, &str, Vec<StoredReceipt>, &[&str]); 17] = [
+    let rows: [(&str, &str, Vec<StoredReceipt>, &[&str]); 22] = [
         ("one receipt", LINUX, vec![at("a1", LINUX, 10, Proven)], &[]),
         ("same platform removes its older pass", LINUX, vec![at("a2", LINUX, 20, Proven), at("a1", LINUX, 10, Proven)], &["a1"]),
         ("three failures", LINUX, vec![at("a3", LINUX, 30, Failed), at("a1", LINUX, 10, Failed), at("a2", LINUX, 20, Failed)],
@@ -46,13 +50,24 @@ fn agreeing_older_returns_what_a_newer_agreeing_receipt_makes_redundant() {
         ("store alone or another key", LINUX, vec![store_only, other_key, at("a2", LINUX, 20, Proven)], &[]),
         ("newer unsigned receipt is absent", LINUX, vec![at("a1", LINUX, 10, Proven),
             fixture_stored("a2", LINUX, 20, Proven)], &[]),
-        ("newer mismatched signature is absent", LINUX, vec![at("a1", LINUX, 10, Proven), mismatched], &[]),
+        ("newer mismatched signature is absent", LINUX, vec![at("a1", LINUX, 10, Proven),
+            with_mismatched_signature("a2", 20, Proven)], &[]),
         ("newer signed receipt removes older signed receipt", LINUX, vec![at("a1", LINUX, 10, Proven),
             at("a2", LINUX, 20, Proven)], &["a1"]),
-        ("older unsigned receipt is untouched", LINUX, vec![fixture_stored("a1", LINUX, 10, Proven),
-            at("a2", LINUX, 20, Proven)], &[]),
+        ("older unsigned receipt goes with a signed newest", LINUX, vec![fixture_stored("a1", LINUX, 10, Proven),
+            at("a2", LINUX, 20, Proven)], &["a1"]),
         ("unsigned failure does not dispute signed passes", LINUX, vec![at("a1", LINUX, 10, Proven),
-            fixture_stored("a2", LINUX, 20, Failed), at("a3", LINUX, 30, Proven)], &["a1"]),
+            fixture_stored("a2", LINUX, 20, Failed), at("a3", LINUX, 30, Proven)], &["a1", "a2"]),
+        ("older mismatched failure goes with a signed newer pass", LINUX, vec![with_mismatched_signature("a1", 10, Failed),
+            at("a2", LINUX, 20, Proven)], &["a1"]),
+        ("only invalid receipts: nothing removed", LINUX, vec![fixture_stored("a1", LINUX, 10, Proven),
+            fixture_stored("a2", LINUX, 20, Proven), with_mismatched_signature("a3", 30, Proven)], &[]),
+        ("a dispute among valid ones removes nothing, invalid included", LINUX, vec![fixture_stored("a0", LINUX, 5, Proven),
+            at("a1", LINUX, 10, Proven), at("a2", LINUX, 20, Failed)], &[]),
+        ("an older invalid broken run goes", LINUX, vec![fixture_stored("a1", LINUX, 10, Broken),
+            at("a2", LINUX, 20, Proven)], &["a1"]),
+        ("another platform's older invalid receipt stays", LINUX, vec![fixture_stored("a1", MAC, 10, Proven),
+            at("a2", LINUX, 20, Proven)], &[]),
     ];
     for (name, platform, stored, expected) in rows {
         let older = agreeing_older(&stored, &fixture_key(), platform);
