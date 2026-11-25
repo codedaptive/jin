@@ -1,5 +1,5 @@
 //! `copy_log_to_stderr`: copy what a run's log gained since an offset onto stderr, for the pass-through of a logged
-//! run. Plain std, nothing Unix-only, so the Windows logged run will use it as it is.
+//! run, on unix and on Windows alike: it is plain std.
 //!
 //! Its sibling's integration test covers a log that cannot be opened. The copy of a real log onto the real stderr is
 //! proved by the integration test `logged_output_passes_through_to_stderr_when_enabled` in `tests/run_logged.rs`.

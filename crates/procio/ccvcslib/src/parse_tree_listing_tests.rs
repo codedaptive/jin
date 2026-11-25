@@ -44,6 +44,9 @@ fn parse_tree_listing_fails_on_bad_records() {
         format!("100644 blob {A} extra\ta.txt\0").into_bytes(),
         format!("100644 blob {A}\t\0").into_bytes(),
         format!(" blob {A}\ta.txt\0").into_bytes(),
+        format!("040000 tree {A}\tdir\0").into_bytes(),
+        format!("100664 blob {A}\ta.txt\0").into_bytes(),
+        format!("abc blob {A}\ta.txt\0").into_bytes(),
         not_utf8,
     ] {
         let result = parse_tree_listing(&out);

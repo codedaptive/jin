@@ -1,17 +1,13 @@
 //! `RevisionEntryKind::of`: an entry's kind, from its mode.
 
+use super::kind_of_mode::kind_of_mode;
 use super::{RevisionEntry, RevisionEntryKind};
 
 impl RevisionEntryKind {
-    /// The kind `entry`'s mode names: 100644, 100755, 120000 or 160000. Any other mode is None: `git ls-tree -r`
-    /// prints only those four, since git normalises modes when it reads a tree.
+    /// The kind `entry`'s mode names, by `kind_of_mode`: 100644, 100755, 120000 or 160000. Any other mode is None:
+    /// git writes only these four modes, so its listings print them for every entry git wrote; a tree or index
+    /// another tool wrote can hold another mode, and this gives None for it.
     pub fn of(entry: &RevisionEntry) -> Option<RevisionEntryKind> {
-        match entry.mode.as_str() {
-            "100644" => Some(RevisionEntryKind::File),
-            "100755" => Some(RevisionEntryKind::ExecutableFile),
-            "120000" => Some(RevisionEntryKind::Link),
-            "160000" => Some(RevisionEntryKind::NestedRepository),
-            _ => None,
-        }
+        kind_of_mode(&entry.mode)
     }
 }

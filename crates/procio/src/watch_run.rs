@@ -1,8 +1,8 @@
 //! `watch_run`: watch a started run until it ends or Tensile stops it, then stop what it left running.
 //!
 //! No sibling unit tests: it waits on and signals a real process, which a unit test may not. Its decisions
-//! (`HangWatch`, `RootState`, `exit_outcome`, `alive_line`) have their own; it is proved by the integration tests in
-//! `tests/run_logged.rs`.
+//! (`HangWatch`, `StopCause::now`, `RootState`, `exit_outcome`, `alive_line`) have their own; it is proved by the
+//! integration tests in `tests/run_logged.rs`.
 
 use std::fs;
 use std::io::{self, Write};
@@ -61,7 +61,7 @@ pub(crate) fn watch_run(spec: &RunSpec, child: &mut Child, start: Instant) -> (O
         if spec.pass_through {
             copied = copy_log_to_stderr(&spec.log, copied);
         }
-        if let Some(cause) = stop_cause(spec, &mut watch, elapsed, output_len, tree_cpu) {
+        if let Some(cause) = StopCause::now(spec, &mut watch, elapsed, output_len, tree_cpu) {
             break (stop_tree(child, spec.kill_grace, spec.tick), Some(cause));
         }
         if spec.alive_every.is_some_and(|every| elapsed - alive_at >= every) {
@@ -94,18 +94,4 @@ fn ended(spec: &RunSpec, child: &mut Child, rows: Option<&[ProcessRow]>) -> Opti
         Some(RootState::Ended) => Some(stop_tree(child, spec.kill_grace, spec.tick)),
         None | Some(RootState::Missing) => child.try_wait().transpose(),
     }
-}
-
-/// Why the tree must be stopped now, if it must: hung first, then over the limit.
-fn stop_cause(
-    spec: &RunSpec,
-    watch: &mut HangWatch,
-    elapsed: Duration,
-    output_len: u64,
-    tree_cpu: Option<Duration>,
-) -> Option<StopCause> {
-    if watch.observe(elapsed, output_len, tree_cpu) {
-        return Some(StopCause::Hung);
-    }
-    spec.limit.is_some_and(|limit| elapsed >= limit).then_some(StopCause::OverLimit)
 }

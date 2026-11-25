@@ -17,9 +17,10 @@ pub struct RunSpec {
     pub limit: Option<Duration>,
     /// No output and under 1% CPU for this long, and Tensile stops the tree as `Hung`.
     pub hang_window: Duration,
-    /// How long a process has after SIGTERM before it gets SIGKILL.
+    /// On unix, how long a process has after SIGTERM before it gets SIGKILL. Not used on Windows, where a stop
+    /// terminates the run's job object at once.
     pub kill_grace: Duration,
-    /// How often the run is sampled: the log's length, the process table, the limit; each tick that finds the child
+    /// How often the run is sampled: the log's length, the tree's CPU, the limit; each tick that finds the child
     /// not ended also copies the new output to stderr when `pass_through` is on.
     pub tick: Duration,
     /// How often the alive line goes to stderr; `None` prints none.

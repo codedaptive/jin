@@ -10,3 +10,10 @@ publish.workspace = true
 
 [dependencies]
 ccvcslib = { path = "ccvcslib" }
+
+[target.'cfg(windows)'.dependencies]
+# Win32_Foundation: HANDLE and CloseHandle; Win32_Security: CreateJobObjectW's attributes;
+# Win32_System_JobObjects: the job object, its kill-on-close limit, accounting and termination;
+# Win32_System_Threading: CREATE_SUSPENDED, OpenThread and ResumeThread;
+# Win32_System_Diagnostics_ToolHelp: the thread snapshot that finds the suspended program's threads
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp"] }

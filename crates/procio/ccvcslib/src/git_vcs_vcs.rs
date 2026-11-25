@@ -160,7 +160,7 @@ impl Vcs for GitVcs {
         git_uncommitted_paths(self.policy, dir)
     }
 
-    /// `git_files_at_revision`; replaces Tensile's receipts `list_tree`.
+    /// `git_files_at_revision`: every file, link and nested repository `revision` holds.
     fn files_at_revision(&self, dir: &Path, revision: &Revision) -> Result<Vec<RevisionEntry>, VcsError> {
         git_files_at_revision(self.policy, dir, revision)
     }
@@ -175,12 +175,13 @@ impl Vcs for GitVcs {
         git_file_at_revision(self.policy, dir, revision, path)
     }
 
-    /// `git_file_bytes_at_revision`; Temperare's `blob_at`.
+    /// `git_file_bytes_at_revision`: the bytes of `path` at `revision` as git stores them; None when the revision has
+    /// nothing there.
     fn file_bytes_at_revision(&self, dir: &Path, revision: &Revision, path: &str) -> Result<Option<Vec<u8>>, VcsError> {
         git_file_bytes_at_revision(self.policy, dir, revision, path)
     }
 
-    /// `git_added_lines`; Temperare's `added_lines`.
+    /// `git_added_lines`: the lines each file gained in the working tree against `base`.
     fn added_lines(&self, dir: &Path, base: &Revision, paths: &[String]) -> Result<Vec<AddedLines>, VcsError> {
         git_added_lines(self.policy, dir, base, paths)
     }

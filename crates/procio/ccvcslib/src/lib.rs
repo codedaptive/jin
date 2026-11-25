@@ -86,6 +86,7 @@ mod hash_ids_reply;
 mod info_exclude_file;
 mod is_option_like;
 mod is_revision_id;
+mod kind_of_mode;
 mod line_range;
 mod listed_entries;
 mod optional_revision_reply;
@@ -131,6 +132,8 @@ mod vcs_failure_from_str;
 mod vcs_failure_from_string;
 mod revision_entry_kind;
 mod revision_entry_kind_of;
+mod revision_entry_new;
+mod revision_entry_get_kind;
 mod wait_bounded;
 mod work_tree_state;
 mod working_copy_files;
@@ -230,6 +233,8 @@ mod git_vcs_default_tests;
 #[cfg(test)]
 mod is_revision_id_tests;
 #[cfg(test)]
+mod kind_of_mode_tests;
+#[cfg(test)]
 mod parse_name_status_tests;
 #[cfg(test)]
 mod parse_porcelain_status_tests;
@@ -254,7 +259,9 @@ mod vcs_failure_from_str_tests;
 #[cfg(test)]
 mod vcs_failure_from_string_tests;
 #[cfg(test)]
-mod revision_entry_kind_of_tests;
+mod revision_entry_new_tests;
+#[cfg(test)]
+mod revision_entry_get_kind_tests;
 #[cfg(test)]
 mod git_env_removed_tests;
 #[cfg(test)]
