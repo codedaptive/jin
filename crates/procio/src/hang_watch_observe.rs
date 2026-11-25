@@ -5,9 +5,9 @@ use std::time::Duration;
 use crate::hang_watch::HangWatch;
 
 impl HangWatch {
-    /// `at` is the time since the run started, `output_len` the log's length, `tree_cpu` the tree's CPU time or
-    /// `None` when it could not be read. True when the output has not changed for a whole window and the CPU used
-    /// across that window is under 1% of it.
+    /// `at` is the time since the run started, `output_len` the output's length in bytes (the log's, plus the stderr
+    /// log's when the run has one), `tree_cpu` the tree's CPU time or `None` when it could not be read. True when the
+    /// output has not changed for a whole window and the CPU used across that window is under 1% of it.
     ///
     /// The CPU is measured across the window, not per sample: a sample's CPU can step in coarse units (whole seconds
     /// in some `ps` output), so a per-sample rate would read a busy process as idle between its steps. Output growth

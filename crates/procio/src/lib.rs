@@ -1,9 +1,9 @@
 //! procio: the one place Tensile runs another program. It holds the runner (`run`, `Cmd`, `Output`, `which`,
-//! `ProcError` and their helpers), and adds the logged run: the whole output to a log, the hang watch, the
-//! wall-clock limit and the stop of the process tree (spec s11, s22 item 5), and the clean run: an allowed list of
-//! inherited variables and a scratch home removed after the run (spec s14). On unix the tree is found in the process
-//! table and stopped by signals; on Windows it runs in a job object, which is terminated whole and whose accounting
-//! gives the tree's CPU.
+//! `ProcError` and their helpers), and adds the logged run: the whole output to a log (or stdout and stderr to a
+//! log each), the hang watch, the wall-clock limit and the stop of the process tree (spec s11, s22 item 5), and the
+//! clean run: an allowed list of inherited variables and a scratch home removed after the run (spec s14). On unix
+//! the tree is found in the process table and stopped by signals; on Windows it runs in a job object, which is
+//! terminated whole and whose accounting gives the tree's CPU.
 //!
 //! The runner is copied from Temperare's procio v0.3.0.
 //!
@@ -30,6 +30,7 @@ mod exit_outcome;
 mod hang_watch;
 mod hang_watch_new;
 mod hang_watch_observe;
+mod is_executable;
 #[cfg(any(unix, windows))]
 mod kept_env;
 // Signals and process groups: on Windows the job holds the tree, and terminating the job stops it.
@@ -44,10 +45,13 @@ mod linux;
 mod make_scratch_home;
 mod outcome;
 mod output;
+#[cfg(any(unix, windows))]
+mod output_bytes;
 #[cfg(all(unix, not(target_os = "linux")))]
 mod parse_cpu_time;
 #[cfg(all(unix, not(target_os = "linux")))]
 mod parse_process_table;
+mod path_candidates;
 mod poll_exit_after_pipes;
 mod proc_error;
 mod proc_error_display;
@@ -62,6 +66,9 @@ mod ps_cmd;
 mod read_process_table;
 #[cfg(any(unix, windows))]
 mod remove_scratch_home;
+// Only Windows resolves a program before the spawn: std's Command there searches PATH for `.exe` alone.
+#[cfg(any(windows, test))]
+mod resolve_program;
 // Process-table readers and the tree they find: on Windows the job's accounting gives the CPU and the job holds
 // the tree.
 #[cfg(unix)]
@@ -163,6 +170,8 @@ mod parse_cpu_time_tests;
 #[cfg(all(test, unix, not(target_os = "linux")))]
 mod parse_process_table_tests;
 #[cfg(test)]
+mod path_candidates_tests;
+#[cfg(test)]
 mod poll_exit_after_pipes_tests;
 #[cfg(test)]
 mod proc_error_display_tests;
@@ -170,6 +179,8 @@ mod proc_error_display_tests;
 mod proc_error_source_tests;
 #[cfg(all(test, unix, not(target_os = "linux")))]
 mod ps_cmd_tests;
+#[cfg(test)]
+mod resolve_program_tests;
 #[cfg(all(test, unix))]
 mod root_state_of_tests;
 #[cfg(test)]

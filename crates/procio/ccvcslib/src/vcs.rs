@@ -2,6 +2,7 @@
 //! Past the charter's 150 lines because the trait is one declaration: its questions cannot be split across files.
 
 use super::{AddedLines, ChangedPath, Changes, ChangesSince, NestedPin, OwnRepository, Revision, RevisionEntry};
+use super::RevisionEntryKind;
 use super::{SiblingWorkingCopy, TrackedEntry, UncommittedPath, VcsError, WorkingCopyFiles};
 use std::path::{Path, PathBuf};
 
@@ -254,8 +255,24 @@ pub trait Vcs {
     /// 24. Adds each of `paths` (relative to `dir`) to the index as a literal name, ignore rules overridden; no paths
     /// is Ok without running anything, and a path holding NUL is Failed before anything runs. Runs with no time
     /// limit: a write of a working copy takes as long as the repository needs. A system that cannot answer keeps
-    /// this default, Unavailable. Answers what Tensile's runners ask git when they add a sealed copy's files.
+    /// this default, Unavailable. Answers what Tensile's runners ask git when they add a sealed copy's files. A
+    /// caller that knows each path's kind asks `track_paths_with_kinds` instead.
     fn track_paths(&self, _dir: &Path, _paths: &[String]) -> Result<(), VcsError> {
+        Err(VcsError::Unavailable)
+    }
+
+    /// 24a. Adds each of `paths` (relative to `dir`) as `track_paths` does, then records it in the index with the
+    /// mode of its kind (File 100644, ExecutableFile 100755, Link 120000, NestedRepository 160000), whatever the
+    /// system's settings for exec bits and links (git's `core.fileMode`, `core.symlinks`) made the add record: on a
+    /// file system that cannot show the kind, the caller says it. A Link's file is a real link or a plain file
+    /// holding the target; both give the same stored contents. No paths is Ok without running anything; a path
+    /// holding NUL is Failed before anything runs; Failed, with no path recorded with its kind, when a path is not
+    /// in the index after the add, or when the index holds a nested repository there and the kind is not
+    /// NestedRepository, or the kind is NestedRepository and the index holds none: the add has already run, so every
+    /// path stays in the index as `git add` recorded it. Its prefix read is bounded (10 s stuck, 60 s in all); its
+    /// add, listing and index write run with no time limit, as `track_paths`. A system that cannot answer keeps this default, Unavailable. Answers what Tensile's runners ask
+    /// git when they add a sealed copy's files.
+    fn track_paths_with_kinds(&self, _dir: &Path, _paths: &[(String, RevisionEntryKind)]) -> Result<(), VcsError> {
         Err(VcsError::Unavailable)
     }
 

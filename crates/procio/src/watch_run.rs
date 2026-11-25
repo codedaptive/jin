@@ -4,7 +4,6 @@
 //! (`HangWatch`, `StopCause::now`, `RootState`, `exit_outcome`, `alive_line`) have their own; it is proved by the
 //! integration tests in `tests/run_logged.rs`.
 
-use std::fs;
 use std::io::{self, Write};
 use std::os::unix::process::ExitStatusExt;
 use std::process::{Child, ExitStatus};
@@ -17,6 +16,7 @@ use crate::cpu_ledger::CpuLedger;
 use crate::exit_outcome::exit_outcome;
 use crate::hang_watch::HangWatch;
 use crate::outcome::Outcome;
+use crate::output_bytes::output_bytes;
 use crate::process_row::ProcessRow;
 use crate::read_process_table::read_process_table;
 use crate::root_state::RootState;
@@ -26,12 +26,14 @@ use crate::stop_cause::StopCause;
 use crate::stop_tree::stop_tree;
 
 /// Every `spec.tick`, reads the process table once. When the child's row shows it has exited (a zombie), stops
-/// what it left running with `stop_tree`, which reaps it after. While it runs: samples the tree's CPU and the log's
-/// length, stops the tree when the hang watch calls it hung or the run passes `spec.limit` (hung is checked
-/// first), and prints the alive line to stderr every `spec.alive_every`. With `spec.pass_through`, each tick that
-/// finds the child not ended copies what the log gained since the last copy to stderr, before the stop check (so
-/// the tick that stops the run copies too), and once the loop ends one last copy drains the rest. Returns the outcome
-/// and the tree's CPU time, `None` when no tree sample was taken.
+/// what it left running with `stop_tree`, which reaps it after. While it runs: samples the tree's CPU and the
+/// output's length (the bytes in the log and the stderr log together, see `output_bytes`), stops the tree when the
+/// hang watch calls it hung or the run passes `spec.limit` (hung is checked first), and prints the alive line to
+/// stderr every `spec.alive_every`. With `spec.pass_through`, each tick that finds the child not ended copies what
+/// the log gained since the last copy to stderr, then what the stderr log gained, before the stop check (so the tick
+/// that stops the run copies too), and once the loop ends one last copy drains the rest; with a stderr log, the
+/// order between the two streams within a tick is not kept. Returns the outcome and the tree's CPU time, `None` when
+/// no tree sample was taken.
 ///
 /// The outcome is the program's own exit or signal; a leftover stop never makes it `Hung` or `OverLimit`. When the
 /// table shows the child, it is not reaped before the leftover stop, so the tree is found while the child's pid and
@@ -45,8 +47,9 @@ pub(crate) fn watch_run(spec: &RunSpec, child: &mut Child, start: Instant) -> (O
     let mut ledger = CpuLedger::default();
     let mut watch = HangWatch::new(spec.hang_window);
     let mut table_read = false;
-    let mut output_len = 0;
+    let mut lens = (0, 0);
     let mut copied = 0u64;
+    let mut copied_err = 0u64;
     let mut alive_at = Duration::ZERO;
     let (status, stopped) = loop {
         let rows = read_process_table();
@@ -56,10 +59,11 @@ pub(crate) fn watch_run(spec: &RunSpec, child: &mut Child, start: Instant) -> (O
         let elapsed = start.elapsed();
         let tree_cpu = rows.map(|rows| sample_tree_cpu(&mut ledger, &rows, root));
         table_read |= tree_cpu.is_some();
-        // An unreadable log keeps the last length, so a failed read is never taken for output.
-        output_len = fs::metadata(&spec.log).map_or(output_len, |meta| meta.len());
+        lens = output_bytes(&spec.log, spec.stderr_log.as_deref(), lens);
+        let output_len = lens.0.saturating_add(lens.1);
         if spec.pass_through {
             copied = copy_log_to_stderr(&spec.log, copied);
+            copied_err = spec.stderr_log.as_deref().map_or(0, |path| copy_log_to_stderr(path, copied_err));
         }
         if let Some(cause) = StopCause::now(spec, &mut watch, elapsed, output_len, tree_cpu) {
             break (stop_tree(child, spec.kill_grace, spec.tick), Some(cause));
@@ -73,9 +77,12 @@ pub(crate) fn watch_run(spec: &RunSpec, child: &mut Child, start: Instant) -> (O
         thread::sleep(spec.tick);
     };
     // The last copying tick misses what the program wrote after it, and what it or its leftovers wrote while being
-    // stopped; this copy takes the log to its last byte as the run ends.
+    // stopped; this copy takes the log, then the stderr log, to its last byte as the run ends.
     if spec.pass_through {
         copy_log_to_stderr(&spec.log, copied);
+        if let Some(path) = spec.stderr_log.as_deref() {
+            copy_log_to_stderr(path, copied_err);
+        }
     }
     let outcome = match status {
         Ok(status) => exit_outcome(status.code(), status.signal(), stopped),
