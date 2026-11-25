@@ -9,8 +9,7 @@ use std::path::Path;
 
 /// `git ls-tree -r -z --full-tree <revision>` in `dir`, read by `parse_tree_listing`: `--full-tree` lists from the
 /// top of the working copy whatever folder `dir` is. The revision must be an object id (`is_revision_id`), checked
-/// before git runs, so it cannot reach git as an option or a revision expression. Replaces Tensile's
-/// receipts `list_tree`.
+/// before git runs, so it cannot reach git as an option or a revision expression.
 pub(crate) fn git_files_at_revision(
     policy: GitEnvPolicy,
     dir: &Path,

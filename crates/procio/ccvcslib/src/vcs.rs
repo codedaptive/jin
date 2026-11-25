@@ -173,8 +173,9 @@ pub trait Vcs {
 
     /// 13. Every file, link and nested repository `revision` holds, whatever folder of the working copy `dir` is,
     /// paths from the top of the working copy, in the system's order. `revision` must be an object id (Failed
-    /// otherwise, before anything runs). A system that cannot answer keeps this default, Unavailable. Answers
-    /// what Tensile's receipts ask git for the files a revision holds.
+    /// otherwise, before anything runs). An entry whose mode is not 100644, 100755, 120000 or 160000 makes the
+    /// answer Failed (git ls-tree -r never prints one). A system that cannot answer keeps this default,
+    /// Unavailable. Answers what Tensile's receipts ask git for the files a revision holds.
     fn files_at_revision(&self, _dir: &Path, _revision: &Revision) -> Result<Vec<RevisionEntry>, VcsError> {
         Err(VcsError::Unavailable)
     }
@@ -188,9 +189,10 @@ pub trait Vcs {
     }
 
     /// 15. Every path the working copy tracks, whatever folder of it `dir` is, each once, relative to the top of the
-    /// working copy, in the system's order, with where its file stands. A system that cannot answer keeps this
-    /// default, Unavailable. Answers what Tensile asks git for the index listing.
-    /// Temperare's `tracked_files` is its CheckedOut entries.
+    /// working copy, in the system's order, with where its file stands and its kind, from the mode the system records
+    /// for the path (so an exec bit or a link holds where the working tree cannot show one). A system that cannot
+    /// answer keeps this default, Unavailable. Answers what Tensile asks git for the index listing.
+    /// Its CheckedOut entries are the tracked files neither left out of the working copy nor missing from it.
     fn tracked_entries(&self, _dir: &Path) -> Result<Vec<TrackedEntry>, VcsError> {
         Err(VcsError::Unavailable)
     }
@@ -199,7 +201,7 @@ pub trait Vcs {
     /// id (Failed otherwise, before anything runs), exactly as stored; None when the revision has nothing there,
     /// and None without running anything for a path beginning with `-`. A path naming a folder in the revision
     /// answers the bytes of the system's listing of that folder (as in `file_at_revision`), not a file's. The bytes form of `file_at_revision`. A
-    /// system that cannot answer keeps this default, Unavailable. Temperare's `blob_at`.
+    /// system that cannot answer keeps this default, Unavailable.
     fn file_bytes_at_revision(
         &self,
         _dir: &Path,
@@ -214,7 +216,7 @@ pub trait Vcs {
     /// `base` must be an object id (Failed otherwise, before anything runs). A file with only removed lines is
     /// listed with no runs; deleted files and files shown without a text difference (binary, mode-only, new and
     /// empty) are absent. Empty `paths` covers the whole working copy; otherwise only those paths, relative to
-    /// `dir`. A system that cannot answer keeps this default, Unavailable. Temperare's `added_lines`.
+    /// `dir`. A system that cannot answer keeps this default, Unavailable.
     fn added_lines(&self, _dir: &Path, _base: &Revision, _paths: &[String]) -> Result<Vec<AddedLines>, VcsError> {
         Err(VcsError::Unavailable)
     }

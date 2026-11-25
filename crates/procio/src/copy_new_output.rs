@@ -1,5 +1,5 @@
 //! `copy_new_output`: copy what a log gained since an offset to a writer, for the pass-through of a logged run.
-//! Plain std reads and writes, nothing Unix-only, so the Windows logged run will use it as it is.
+//! Plain std reads and writes, so the unix and the Windows logged runs both use it.
 
 use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
 

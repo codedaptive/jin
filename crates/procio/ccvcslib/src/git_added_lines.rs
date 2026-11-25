@@ -12,7 +12,7 @@ use std::path::Path;
 /// object id (`is_revision_id`), checked before git runs; `paths` follow `--`, so git reads them as paths relative
 /// to `dir`, never as options. `--no-prefix` keeps `diff.noprefix` and `diff.mnemonicPrefix` from changing the header
 /// paths; `--no-relative` keeps the user's `diff.relative` from making them relative to `dir` and dropping files
-/// outside it; `--no-textconv` keeps a textconv driver from changing the line numbers. Temperare's `added_lines`.
+/// outside it; `--no-textconv` keeps a textconv driver from changing the line numbers.
 pub(crate) fn git_added_lines(
     policy: GitEnvPolicy,
     dir: &Path,

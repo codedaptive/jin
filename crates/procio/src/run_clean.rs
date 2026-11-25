@@ -2,7 +2,7 @@
 //!
 //! No sibling unit tests: it starts a real program and makes and removes real folders, which a unit test may not.
 //! Its pure parts (`kept_env`, `scratch_env`, `command_for`) have their own; it is proved by the integration tests
-//! in `tests/run_clean_env.rs` and `tests/run_clean_home.rs`.
+//! in `tests/run_clean_env.rs` and `tests/run_clean_home.rs`, and on Windows `tests/run_logged_windows.rs`.
 
 use std::io::{self, Write};
 use std::time::Instant;
@@ -20,13 +20,15 @@ use crate::RunSpec;
 
 /// Runs `spec` as [`run_logged`](crate::run_logged) does (the log, the hang watch, the limit, the tree stop, the
 /// report), with the environment `clean` asks for. The program's environment is built in this order: the inherited
-/// variables on `clean.keep_env` (all of them when it is `None`), then the scratch-home variables (`HOME`, the
-/// `XDG_*` homes and `TMPDIR`, see `scratch_env`) when `clean.scratch_home` is set, then `cmd.env_remove`, then
-/// `cmd.env`; a later step wins over an earlier one.
+/// variables on `clean.keep_env` (all of them when it is `None`; on Windows names match ignoring ASCII case), then the
+/// scratch-home variables (`HOME`, the `XDG_*` homes and `TMPDIR`, and on Windows `USERPROFILE` and the other
+/// profile variables, see `scratch_env`) when `clean.scratch_home` is set, then `cmd.env_remove`, then `cmd.env`;
+/// a later step wins over an earlier one.
 ///
 /// The scratch home is made before the program starts; one that cannot be made is `CouldNotStart` naming the error,
 /// and nothing runs. It is removed when the run returns, whatever the outcome: `watch_run` has already stopped the
-/// tree by then (all but leftovers it could not find, see its doc), so nothing of the run should still write there.
+/// tree by then (on unix all but leftovers it could not find, see its doc; on Windows the whole job), so nothing of
+/// the run should still write there.
 /// A home that cannot be removed is named in one line on stderr and the run's report is still returned.
 /// The log is the caller's path, never inside the scratch home, so the evidence outlives the cleanup.
 pub fn run_clean(spec: &RunSpec, clean: &CleanRun) -> RunReport {
@@ -42,7 +44,7 @@ pub fn run_clean(spec: &RunSpec, clean: &CleanRun) -> RunReport {
     } else {
         None
     };
-    let kept = clean.keep_env.as_ref().map(|keep| kept_env(keep, std::env::vars_os()));
+    let kept = clean.keep_env.as_ref().map(|keep| kept_env(keep, std::env::vars_os(), cfg!(windows)));
     let extra = home.as_deref().map(scratch_env).unwrap_or_default();
     let (outcome, cpu) = match spawn_logged(&spec.cmd, &spec.log, kept.as_deref(), &extra) {
         Ok(mut child) => watch_run(spec, &mut child, start),
