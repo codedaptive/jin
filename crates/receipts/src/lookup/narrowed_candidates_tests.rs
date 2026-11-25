@@ -37,10 +37,10 @@ fn narrowed_candidates_keeps_the_admitted_in_order() {
     let here_build = Narrowing { here: Some(here), build: Some("build-one".into()), ..Default::default() };
     // Each row: case, candidates, narrowing, candidates kept.
     let rows: Vec<(&str, Vec<StoredReceipt>, Narrowing, Vec<StoredReceipt>)> = vec![
-        ("defaults keep all", candidates.clone(), Narrowing::default(), candidates.clone()),
-        ("later unsigned shadows earlier same-platform receipts", candidates.clone(), build.clone(), vec![]),
-        ("require signature: later unsigned shadows earlier receipts", candidates,
-            Narrowing { require_signature: true, ..Default::default() }, vec![]),
+        ("defaults keep every signed receipt, of any build", vec![one.clone(), two.clone(), three.clone()],
+            Narrowing::default(), vec![one.clone(), two, three]),
+        ("defaults: later unsigned shadows earlier signed receipts", candidates.clone(), Narrowing::default(), vec![]),
+        ("later unsigned shadows earlier same-platform receipts", candidates, build.clone(), vec![]),
         ("other-build failure shadows admitted pass", vec![one.clone(), later_failure], build.clone(), vec![]),
         ("not available has no class", vec![one.clone(), not_available], build.clone(), vec![one.clone()]),
         ("another platform does not shadow", vec![one.clone(), other_platform], build.clone(), vec![one.clone()]),

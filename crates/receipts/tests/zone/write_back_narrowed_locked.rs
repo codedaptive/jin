@@ -11,18 +11,21 @@ const BUILD: &str = "build-one";
 #[test]
 fn write_back_narrowed_locked_writes_only_admitted_receipts() {
     let rows = [
-        ("require_signature, unsigned", false, Narrowing { require_signature: true, ..Default::default() }, false),
-        ("a later same-key receipt of another build stands", true, Narrowing { build: Some(BUILD.into()), ..Default::default() }, false),
+        // (case, A signed by BUILD, B is a later same-key receipt of another build, narrowing, answer); a B that is
+        // not of another build is a later receipt of other code.
+        ("defaults, unsigned", false, false, Narrowing::default(), false),
+        ("defaults, signed", true, false, Narrowing::default(), true),
+        ("a later same-key receipt of another build stands", true, true, Narrowing { build: Some(BUILD.into()), ..Default::default() }, false),
     ];
-    for (case, built, narrowing, answer) in rows {
+    for (case, signed, other_build, narrowing, answer) in rows {
         let repo = TempDir::new().unwrap();
         let mut store = open_store(repo.path()).unwrap();
         let current = current_platform();
         let (plain, _, names) = receipt(RunScope::Whole, &current, 1, Verdict::Proven);
-        let a = if built { seal_receipt_built(plain.receipt, BUILD) } else { plain };
+        let a = if signed { seal_receipt_built(plain.receipt, BUILD) } else { plain };
         store.publish(&a, &names, RunScope::Whole, b"", &json!([{"name": "suite::one"}, {"name": "suite::two"}])).unwrap();
         let (plain_b, _, names) = receipt(RunScope::Whole, &current, 2, Verdict::Failed);
-        let b = if built {
+        let b = if other_build {
             seal_receipt_built(plain_b.receipt, "other-build")
         } else {
             let mut other = plain_b.receipt;
@@ -41,7 +44,8 @@ fn write_back_narrowed_locked_writes_only_admitted_receipts() {
         assert_eq!(got.unwrap(), answer, "{case}");
         assert_eq!(repo.path().join(".tensile/lock").exists(), answer, "{case}: lock taken");
         assert_eq!(fs::read(&file).ok(), answer.then(|| a.text.clone().into_bytes()), "{case}: written");
-        assert!(folder.join(format!("{}.json", b.receipt.id)).exists(), "{case}: B remains");
+        // An admitted write-back leaves one receipt for the check and platform, so B goes; a refused one leaves it.
+        assert_eq!(folder.join(format!("{}.json", b.receipt.id)).exists(), !answer, "{case}: B remains unless replaced");
     }
 }
 

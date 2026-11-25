@@ -2,12 +2,12 @@ use crate::key::ReceiptKey;
 use crate::lookup::{standing_for_key, CheckRules, Narrowing};
 use crate::receipt::{shared_scope, Receipt, StoredReceipt};
 
-/// The receipt that governs `key` among a commit's receipts, under the check's `rules` and only the build rules of
-/// `narrowing` (spec s12): its `build` and `require_signature`; its `here`, `max_age_ms`, `now_ms` and `reach_ok` are
-/// not read, so no platform, age or reach narrowing applies. With both build rules off, no receipt is refused for
-/// its build or signature; with one on, a platform whose newest attempt `narrowing_admits` refuses is absent, and its
-/// older receipts are not reached. The governing receipt is the one the check stands on (`standing_for_key`) when
-/// that counts, else none. Each receipt is taken in the directory with the scope its own text gives (`shared_scope`):
+/// The receipt that governs `key` among a commit's receipts, under the check's `rules` and only the `build` of
+/// `narrowing` (spec s12): its `here`, `max_age_ms`, `now_ms` and `reach_ok` are not read, so no
+/// platform, age or reach narrowing applies. A platform whose newest attempt `narrowing_admits` refuses (not validly
+/// build-signed, or not of `build` when set) is absent, and its older receipts are not reached. The governing receipt
+/// is the one the check stands on (`standing_for_key`) when that counts, else none. Each receipt is taken in the
+/// directory with the scope its own text gives (`shared_scope`):
 /// a reach receipt (selection `reach` or a reach member) has scope `Reach` and, with no `reach_ok` here, never
 /// counts, so it never governs; every other is a whole run.
 ///
@@ -28,8 +28,7 @@ pub(crate) fn governing_receipt(
         .iter()
         .map(|receipt| StoredReceipt { receipt: receipt.clone(), scope: shared_scope(receipt), in_directory: true })
         .collect();
-    let build_rules =
-        Narrowing { build: narrowing.build.clone(), require_signature: narrowing.require_signature, ..Default::default() };
+    let build_rules = Narrowing { build: narrowing.build.clone(), ..Default::default() };
     let standing = standing_for_key(&stored, key, rules, &build_rules);
     standing.receipt.filter(|_| standing.counts).map(|stood| stood.receipt)
 }

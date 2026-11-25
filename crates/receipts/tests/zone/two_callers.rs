@@ -4,7 +4,7 @@ use std::{
     time::Duration,
 };
 
-use receipts::{key_of, open_store, run_exclusive_narrowed, Narrowing, RunAnswer, RunOutput, RunScope, Verdict};
+use receipts::{key_of, open_store, run_exclusive_narrowed, seal_receipt_built, Narrowing, RunAnswer, RunOutput, RunScope, Verdict};
 use serde_json::json;
 use tempfile::TempDir;
 
@@ -15,7 +15,8 @@ fn concurrent_callers_wait_for_one_run_and_receive_one_receipt() {
     let repo = TempDir::new().unwrap();
     let mut first_store = open_store(repo.path()).unwrap();
     let mut second_store = open_store(repo.path()).unwrap();
-    let (first_receipt, scope, names) = receipt(RunScope::Whole, "linux-x86_64", 100, Verdict::Proven);
+    let (plain, scope, names) = receipt(RunScope::Whole, "linux-x86_64", 100, Verdict::Proven);
+    let first_receipt = seal_receipt_built(plain.receipt, "build-one");
     let key = key_of(&first_receipt.receipt);
     let expected_id = first_receipt.receipt.id.clone();
     let first_key = key.clone();

@@ -18,7 +18,7 @@ pub struct Narrowing {
     /// passes that build; a reach receipt's carried base may be signed by any build); the newest attempt stands on its
     /// platform, so a newer receipt of another build on that platform leaves no answer there; `None`: any build counts.
     pub build: Option<String>,
-    /// Only receipts with a valid build signature (`signature_valid`) may answer; the newest attempt stands on its
-    /// platform, so a newer unsigned one on that platform leaves no answer there.
+    /// Ignored, and to be removed: every lookup that takes a narrowing requires a valid build signature
+    /// (`narrowing_admits`), whatever this says.
     pub require_signature: bool,
 }

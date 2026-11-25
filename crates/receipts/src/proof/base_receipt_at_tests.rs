@@ -5,7 +5,7 @@ use tempfile::tempdir;
 
 use super::{base_receipt_at, fixture_receipt, ProofError};
 use crate::test_repo::{git, repo_with, write};
-use crate::receipt::{seal_full_receipt, FullReceipt, Reach, Verdict};
+use crate::receipt::{seal_full_receipt_built, FullReceipt, Reach, Verdict};
 use crate::{check_key, current_platform, CoverEntry, EntryContent, ReceiptKey};
 
 const CHECK: &str = "[[check]]\nid = \"app\"\nrun = \"cargo test\"\ncovers = [\"src\"]\n";
@@ -26,8 +26,8 @@ enum Want {
     NoSuchCommit,
 }
 
-/// The base commit: the check, its code and `held` sealed as a full receipt with one skipped name; then one more
-/// commit on top, so the base is `HEAD~1`. Gives the check, its key and the receipt's id and file text.
+/// The base commit: the check, its code and `held` sealed and signed as a full receipt with one skipped name; then one
+/// more commit on top, so the base is `HEAD~1`. Gives the check, its key and the receipt's id and file text.
 fn base_repo(repo: &Path, held: Option<&Held>) -> (checks::Check, ReceiptKey, Option<(String, String)>) {
     repo_with(repo, &[("tensile.toml", CHECK), ("src/main.txt", "app\n")]);
     let files = [checks::CheckFile { path: "tensile.toml".into(), text: CHECK.into() }];
@@ -53,7 +53,7 @@ fn base_repo(repo: &Path, held: Option<&Held>) -> (checks::Check, ReceiptKey, Op
             replaces: Vec::new(),
             skipped_tests: vec!["tests::skipped_one".into()],
         };
-        let sealed = seal_full_receipt(full).unwrap();
+        let sealed = seal_full_receipt_built(full, "fixture-build").unwrap();
         write(repo, &format!("validation/tensile/app/{}.json", sealed.receipt.id), &sealed.text);
         git(repo, &["add", "--all"]);
         git(repo, &["commit", "-m", "receipt"]);

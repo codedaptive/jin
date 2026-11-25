@@ -1,19 +1,39 @@
 use std::collections::BTreeMap;
 
+use serde_json::Value;
+
+use crate::build::sign;
 use crate::platform::Here;
 use crate::receipt::{seal_receipt_built, StoredReceipt, Verdict};
 use crate::receipt::Verdict::{Broken, Failed, Hung, Proven};
 
-use super::{
-    fixture_base, fixture_key, fixture_reach, fixture_receipt, fixture_stored as at, standing_for_key, CheckRules,
-    Narrowing,
-};
+use super::{fixture_key, fixture_reach, fixture_receipt, fixture_stored, standing_for_key, CheckRules, Narrowing};
 
 const LINUX: &str = "linux-x86_64";
 const MAC: &str = "macos-arm64";
 const WINDOWS: &str = "windows-x86_64";
 /// Not fresh, no max-age, asked at 100 ms.
 const PLAIN: (bool, Option<u64>, u64) = (false, None, 100);
+
+/// The build the receipts below are signed by, so the default narrowing admits them; not a build a narrowing names.
+const BUILD: &str = "fixture-build";
+
+/// `stored` made by `BUILD` and signed by it over its given id.
+fn signed(mut stored: StoredReceipt) -> StoredReceipt {
+    stored.receipt.build = Some(BUILD.into());
+    stored.receipt.signature = Some(sign(&stored.receipt.id, BUILD));
+    stored
+}
+
+/// A whole run's receipt (`fixture_stored`), signed.
+fn at(id: &str, platform: &str, started_ms: u64, verdict: Verdict) -> StoredReceipt {
+    signed(fixture_stored(id, platform, started_ms, verdict))
+}
+
+/// A base receipt with `verdict`, sealed and signed, as the JSON a reach receipt carries.
+fn signed_base(verdict: Verdict) -> Value {
+    serde_json::from_str(&seal_receipt_built(fixture_receipt("base", LINUX, 5, verdict), BUILD).text).unwrap()
+}
 
 /// The standing as ids: (answer, receipt, age, counts, missing platforms).
 type Seen = (Option<String>, Option<String>, Option<u64>, bool, Vec<String>);
@@ -63,14 +83,7 @@ fn standing_for_key_applies_platforms_and_fresh() {
             ids(Some("a1"), Some("a1"), Some(0), true, &[])),
     ];
     for (name, stored, platforms, (fresh, max_age_ms, now_ms), expected) in rows {
-        let narrowing = Narrowing {
-            here: None,
-            max_age_ms,
-            now_ms,
-            reach_ok: false,
-            build: None,
-            require_signature: false,
-        };
+        let narrowing = Narrowing { max_age_ms, now_ms, ..Default::default() };
         assert_eq!(seen(&stored, platforms, fresh, &narrowing), expected, "{name}");
     }
 }
@@ -92,14 +105,7 @@ fn standing_for_key_under_here_counts_only_receipts_made_here() {
             ids(Some("a3"), Some("a3"), Some(90), true, &[])),
     ];
     let here = Here { platform: MAC.into(), tools: BTreeMap::from([("cargo".into(), "1.80".into())]) };
-    let narrowing = Narrowing {
-        here: Some(here),
-        max_age_ms: None,
-        now_ms: 100,
-        reach_ok: false,
-        build: None,
-        require_signature: false,
-    };
+    let narrowing = Narrowing { here: Some(here), now_ms: 100, ..Default::default() };
     for (name, stored, expected) in rows {
         assert_eq!(seen(&stored, &[], false, &narrowing), expected, "{name}");
     }
@@ -129,14 +135,7 @@ fn standing_for_key_reports_disputes_and_counted_failures() {
             at("a2", LINUX, 40, Failed), at("a3", MAC, 30, Failed)], &[LINUX, MAC][..],
             ids(Some("a3"), Some("a3"), Some(70), true, &[]), Some(vec!["a1", "a2"])),
     ];
-    let narrowing = Narrowing {
-        here: None,
-        max_age_ms: None,
-        now_ms: 100,
-        reach_ok: false,
-        build: None,
-        require_signature: false,
-    };
+    let narrowing = Narrowing { now_ms: 100, ..Default::default() };
     for (name, stored, platforms, expected, disputed) in rows {
         assert_eq!(seen(&stored, platforms, false, &narrowing), expected, "{name}");
         let rules = CheckRules { platforms: platforms.iter().map(|p| (*p).into()).collect(), fresh: false };
@@ -149,9 +148,8 @@ fn standing_for_key_reports_disputes_and_counted_failures() {
 
 #[test]
 fn standing_for_key_counts_a_sound_reach_receipt_only_under_reach_ok() {
-    let sound_base = fixture_base(fixture_receipt("base", LINUX, 5, Proven));
-    let sound = fixture_reach("r1", LINUX, 10, Proven, sound_base.clone());
-    let unsound = fixture_reach("r1", LINUX, 10, Proven, fixture_base(fixture_receipt("base", LINUX, 5, Failed)));
+    let sound = signed(fixture_reach("r1", LINUX, 10, Proven, signed_base(Proven)));
+    let unsound = signed(fixture_reach("r1", LINUX, 10, Proven, signed_base(Failed)));
     // Replaced in the directory by the newer whole run, so it is held in the store only.
     let mut replaced = sound.clone();
     replaced.in_directory = false;
@@ -167,14 +165,7 @@ fn standing_for_key_counts_a_sound_reach_receipt_only_under_reach_ok() {
     let wrong: Vec<(&str, Seen)> = rows
         .into_iter()
         .map(|(name, stored, reach_ok, expected)| {
-            let narrowing = Narrowing {
-                here: None,
-                max_age_ms: None,
-                now_ms: 100,
-                reach_ok,
-                build: None,
-                require_signature: false,
-            };
+            let narrowing = Narrowing { now_ms: 100, reach_ok, ..Default::default() };
             (name, seen(&stored, &[], false, &narrowing), expected)
         })
         .filter(|(_, got, expected)| got != expected)
@@ -202,6 +193,9 @@ fn standing_for_key_newest_attempt_under_build_narrowing() {
             ids(None, None, None, false, &[])),
         ("later same build failure stands", vec![older.clone(), admitted], build,
             ids(Some(&admitted_id), Some(&admitted_id), Some(80), true, &[])),
+        ("default narrowing: later unsigned shadows signed pass",
+            vec![older.clone(), fixture_stored("unsigned", LINUX, 20, Proven)],
+            Narrowing { now_ms: 100, ..Default::default() }, ids(None, None, None, false, &[])),
         ("default narrowing: later failure stands", vec![older, refused],
             Narrowing { now_ms: 100, ..Default::default() },
             ids(Some(&refused_id), Some(&refused_id), Some(80), true, &[])),
@@ -211,21 +205,4 @@ fn standing_for_key_newest_attempt_under_build_narrowing() {
         (got != expected).then_some((name, got, expected))
     }).collect();
     assert!(wrong.is_empty(), "wrong rows: {wrong:?}");
-}
-
-#[test]
-fn standing_for_key_under_require_signature_counts_only_signed_receipts() {
-    let mut signed = at("a1", LINUX, 10, Proven);
-    signed.receipt = seal_receipt_built(signed.receipt, "build-one").receipt;
-    let stored = vec![signed, at("a2", LINUX, 20, Proven)];
-    // Each row: name, require_signature, expected standing.
-    let rows = [
-        ("defaults: the newer unsigned stands", false, ids(Some("a2"), Some("a2"), Some(80), true, &[])),
-        ("require_signature: newer unsigned shadows older signed", true,
-            ids(None, None, None, false, &[])),
-    ];
-    for (name, require_signature, expected) in rows {
-        let narrowing = Narrowing { now_ms: 100, require_signature, ..Default::default() };
-        assert_eq!(seen(&stored, &[], false, &narrowing), expected, "{name}");
-    }
 }

@@ -1,6 +1,6 @@
 use receipts::{
     answer_on_platform, current_platform, key_of, newest_counting, open_store, proof_at_commit,
-    seal_receipt, test_list_text, CheckRules, RunScope, Verdict,
+    seal_receipt, seal_receipt_built, test_list_text, CheckRules, RunScope, Verdict,
 };
 use tempfile::tempdir;
 
@@ -38,7 +38,7 @@ fn committed_proof(selection: &str, answers: bool) {
     let (sealed, names) = matching(&key, &check, 100);
     let mut changed = sealed.receipt.clone();
     changed.selection = selection.into();
-    let sealed = seal_receipt(changed);
+    let sealed = seal_receipt_built(changed, "build-one");
     write(dir.path(), &format!("validation/tensile/unit/{}.json", sealed.receipt.id), &sealed.text);
     write(dir.path(), &format!("validation/tensile/unit/tests-{}.txt", sealed.receipt.tests.list), &test_list_text(&names));
     commit(dir.path(), "receipt");

@@ -1,4 +1,3 @@
-use serde_json::json;
 use tempfile::tempdir;
 
 use receipts::{base_receipt_at_narrowed, check_key, current_platform, seal_receipt, seal_receipt_built, CoverEntry, EntryContent, Narrowing, RunScope, Verdict};
@@ -6,13 +5,6 @@ use crate::git_support::{commit, git, write};
 use crate::support::receipt;
 
 const CHECK: &str = "[[check]]\nid = \"app\"\nrun = \"cargo test\"\ncovers = [\"src\"]\n";
-
-/// Which of the base's two proven receipts the narrowing should carry.
-#[derive(Debug)]
-enum Want {
-    Unsigned,
-    Nothing,
-}
 
 #[test]
 fn base_receipt_at_narrowed_rows() {
@@ -37,29 +29,29 @@ fn base_receipt_at_narrowed_rows() {
         receipt.check.definition_hash = key.definition.clone();
         receipt
     };
-    // The older receipt is signed by build `ci`; the newer one carries no build and no signature.
+    // At the first receipts commit the older receipt is signed by build `ci` and the newer one carries no build
+    // and no signature; the next commit adds a still newer receipt signed by build `other`.
     let signed = seal_receipt_built(proven(1_000), "ci");
     let unsigned = seal_receipt(proven(2_000));
-    for sealed in [&signed, &unsigned] {
+    let other = seal_receipt_built(proven(3_000), "other");
+    for (sealed, message) in [(&signed, None), (&unsigned, Some("receipts")), (&other, Some("other build"))] {
         write(repo, &format!("validation/tensile/app/{}.json", sealed.receipt.id), &sealed.text);
+        if let Some(message) = message {
+            git(repo, &["add", "--all"]);
+            git(repo, &["commit", "-m", message]);
+        }
     }
-    git(repo, &["add", "--all"]);
-    git(repo, &["commit", "-m", "receipts"]);
     write(repo, "README", "later\n");
     git(repo, &["add", "--all"]);
     git(repo, &["commit", "-m", "later"]);
-    let signing = Narrowing { require_signature: true, ..Default::default() };
+    let other_id = Some(serde_json::Value::from(other.receipt.id.clone()));
     let rows = [
-        ("no build rule: the newer governs", Narrowing::default(), Want::Unsigned),
-        ("require_signature: newer unsigned shadows older signed", signing, Want::Nothing),
-        ("another build: none", Narrowing { build: Some("other".into()), ..Default::default() }, Want::Nothing),
+        ("newer unsigned shadows older signed", "HEAD~2", Narrowing::default(), None),
+        ("newest of the asked build answers", "HEAD~1", Narrowing { build: Some("other".into()), ..Default::default() }, other_id),
+        ("newer attempt of another build stands", "HEAD~1", Narrowing { build: Some("ci".into()), ..Default::default() }, None),
     ];
-    for (case, narrowing, want) in rows {
-        let reach = base_receipt_at_narrowed(repo, "HEAD~1", &check, &key.definition, &|_| vec![], &narrowing).unwrap();
-        let id = match want {
-            Want::Unsigned => Some(json!(unsigned.receipt.id)),
-            Want::Nothing => None,
-        };
-        assert_eq!(reach.map(|reach| reach.base_receipt["id"].clone()), id, "{case}");
+    for (case, base, narrowing, expected) in rows {
+        let reach = base_receipt_at_narrowed(repo, base, &check, &key.definition, &|_| vec![], &narrowing).unwrap();
+        assert_eq!(reach.map(|reach| reach.base_receipt["id"].clone()), expected, "{case}");
     }
 }

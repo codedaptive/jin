@@ -25,18 +25,17 @@ fn narrowing_admits_by_build_and_signature() {
     let mut edited_base = signed_base.clone();
     edited_base["machine"] = "m2".into();
     let unsigned_base = fixture_base(plain.clone());
-    let off = Narrowing::default();
-    let signature = Narrowing { require_signature: true, ..Default::default() };
+    let default = Narrowing::default();
     let build = |name: &str| Narrowing { build: Some(name.into()), ..Default::default() };
     // Each row: case, receipt, narrowing, admitted.
     let rows = [
-        ("both off: unsigned", plain.clone(), off, true),
-        ("require_signature: unsigned", plain.clone(), signature.clone(), false),
-        ("require_signature: signed", signed.receipt.clone(), signature.clone(), true),
-        ("require_signature: reach with a signed base", reach_on(signed_base), signature.clone(), true),
-        ("require_signature: reach with an unsigned base", reach_on(unsigned_base), signature.clone(), false),
-        ("require_signature: reach with a signed base edited, id and signature kept", reach_on(edited_base), signature.clone(), false),
-        ("require_signature: reach with a base that is no receipt", reach_on(Value::Null), signature, false),
+        ("default: unsigned", plain.clone(), default.clone(), false),
+        ("default: signature does not match", resealed.clone(), default.clone(), false),
+        ("default: signed", signed.receipt.clone(), default.clone(), true),
+        ("default: reach with an unsigned base", reach_on(unsigned_base), default.clone(), false),
+        ("default: reach with a signed base", reach_on(signed_base), default.clone(), true),
+        ("default: reach with a signed base edited, id and signature kept", reach_on(edited_base), default.clone(), false),
+        ("default: reach with a base that is no receipt", reach_on(Value::Null), default, false),
         ("build: the same build", signed.receipt.clone(), build(BUILD), true),
         ("build: another build", signed.receipt, build("build-two"), false),
         ("build: a receipt without a build", plain, build(BUILD), false),

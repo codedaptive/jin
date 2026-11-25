@@ -12,7 +12,7 @@ use crate::key::ReceiptKey;
 use crate::lock::acquire_lock;
 use crate::lookup::Narrowing;
 use crate::platform::Here;
-use crate::receipt::{seal_receipt, seal_receipt_built, RunScope, Verdict};
+use crate::receipt::{seal_receipt, seal_receipt_built, Receipt, RunScope, Verdict};
 use crate::store::{open_store, Published};
 
 use super::{run_exclusive_narrowed, RunAnswer, RunError, RunOutput};
@@ -25,9 +25,10 @@ fn key() -> ReceiptKey {
     ReceiptKey { code: "c0de".into(), definition: "ab12".into() }
 }
 
+/// A whole run's output, its receipt signed by `fixture-build`, a build no narrowing below names.
 fn output(started_ms: u64) -> RunOutput {
     let (sealed, test_names) = test_receipt("unit", "linux-x86_64", started_ms, Verdict::Proven, &["t::a"]);
-    RunOutput { sealed, test_names, scope: RunScope::Whole, log: b"log".to_vec(), results: json!({}) }
+    RunOutput { sealed: seal_receipt_built(sealed.receipt, "fixture-build"), test_names, scope: RunScope::Whole, log: b"log".to_vec(), results: json!({}) }
 }
 
 fn marks(repo: &Path) -> usize {
@@ -160,21 +161,23 @@ fn a_caller_that_waited_runs_itself_when_the_holders_receipt_is_not_available() 
     assert!(matches!(answer, RunAnswer::Ran { receipt, .. } if receipt.id == own_id));
 }
 
-/// The shared output, its receipt sealed with `build` when one is given.
+/// The shared output, its receipt sealed with `build` when one is given, else sealed with no build or signature.
 fn holder(started: u64, build: Option<&str>) -> RunOutput {
     let mut out = output(started);
-    if let Some(build) = build {
-        out.sealed = seal_receipt_built(out.sealed.receipt, build);
-    }
+    let receipt = out.sealed.receipt;
+    out.sealed = match build {
+        Some(build) => seal_receipt_built(receipt, build),
+        None => seal_receipt(Receipt { build: None, signature: None, ..receipt }),
+    };
     out
 }
 
-/// The shared output (platform `linux-x86_64`), its unsigned receipt recording cargo at `cargo`.
+/// The shared output (platform `linux-x86_64`), its receipt recording cargo at `cargo`, signed by `fixture-build`.
 fn holder_with_cargo(started: u64, cargo: &str) -> RunOutput {
     let mut out = output(started);
     let mut receipt = out.sealed.receipt;
     receipt.tools = BTreeMap::from([("cargo".to_owned(), cargo.to_owned())]);
-    out.sealed = seal_receipt(receipt);
+    out.sealed = seal_receipt_built(receipt, "fixture-build");
     out
 }
 
@@ -191,7 +194,7 @@ fn waiting_caller_only_accepts_a_holder_receipt_admitted_by_narrowing() {
         ("different build", vec![holder(1, Some("build-two"))], build_one.clone(), false),
         ("unsigned under build", vec![holder(1, None)], build_one.clone(), false),
         ("matching build", vec![holder(1, Some("build-one"))], build_one.clone(), true),
-        ("unsigned under default", vec![holder(1, None)], Narrowing::default(), true),
+        ("unsigned under default", vec![holder(1, None)], Narrowing::default(), false),
         ("newer refused build shadows admitted holder", vec![holder(1, Some("build-one")),
             holder(2, Some("build-two"))], build_one, false),
         ("here with other tool versions", vec![holder_with_cargo(1, "1.80.0")], here_with_cargo("1.81.0"), false),
