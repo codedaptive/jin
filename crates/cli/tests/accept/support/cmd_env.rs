@@ -4,9 +4,9 @@ use std::process::Command;
 
 use super::World;
 
-/// Gives `cmd` the environment every program a case runs gets: PATH is the world's bin (the cargo shim), then the
-/// real cargo's folder, then the test process's PATH; HOME is the world's empty home and CARGO_HOME the world's empty
-/// cargo home, so cargo writes nothing under the real home; RUSTUP_HOME is the test process's, or the real home's
+/// Gives `cmd` the environment every program a case runs gets: PATH is the world's bin (the cargo shim on unix), then
+/// the real cargo's folder, then the test process's PATH; HOME is the world's empty home and CARGO_HOME the world's
+/// empty cargo home, so cargo writes nothing under the real home; RUSTUP_HOME is the test process's, or the real home's
 /// .rustup (the toolchain is only read); RUSTUP_TOOLCHAIN and TMPDIR pass through when set; cargo stays offline, git
 /// reads no system config, and TN_ACCEPT_MARK and TN_ACCEPT_PIDS name the world's files. env_clear comes first, so no
 /// CODETEAM_*, CARGO_TARGET_DIR or any caller variable other than those set here reaches tn.

@@ -1,26 +1,20 @@
 //! seam: what the verbs need from the lower crates, as a trait tn owns, and `Wired`, the seam that answers it
 //! through the checks, receipts and runners crates.
 //! Over 150 lines: it only declares the folder's modules and test modules, and re-exports.
-#[cfg(unix)]
 mod answer_written_back;
 mod check_base;
 mod check_file_outcome;
 mod checked_out_paths;
 mod check_report_from_check;
 mod checks_answer;
-// commit_checks, folder_key, publish_locked, reproduce_receipt, reproduce_target and wired_reproduce answer
-// `tn reproduce`, which runs the check through the runners crate's reproduce, built on unix alone.
-#[cfg(unix)]
 mod commit_checks;
 mod declared;
 mod declared_checks;
 mod disk_reader;
-#[cfg(unix)]
 mod dispute_reply;
 mod disputed_names;
 mod glob_notes;
 mod glob_problems;
-#[cfg(unix)]
 mod folder_key;
 mod init_outcome;
 mod is_check_file;
@@ -32,39 +26,25 @@ mod problem_from_checks;
 mod proof_by_narrowing;
 mod proposal_problems;
 mod proving;
-#[cfg(unix)]
 mod publish_locked;
-#[cfg(unix)]
 mod ran_reply;
-#[cfg(unix)]
 mod reply_with_receipt;
-#[cfg(unix)]
 mod reproduce_receipt;
-#[cfg(unix)]
 mod reproduce_target;
 mod run_inputs_for;
-#[cfg(unix)]
 mod run_locked;
-// Its callers, run_one, run_locked and the write-back test, are on unix alone.
-#[cfg(unix)]
 mod run_narrowing;
-// It reads the covered code and runs the check through the runners crate, which do so on unix alone.
-#[cfg(unix)]
 mod run_one;
 mod run_outcome;
-#[cfg(unix)]
 mod run_plan;
-#[cfg(unix)]
 mod run_plan_for;
 mod run_scratch;
 mod run_scratch_drop;
-#[cfg(unix)]
 mod say_waiting;
 mod seam_error;
 mod seam_error_from_git;
 mod seam_error_from_vcs;
 mod shown;
-#[cfg(unix)]
 mod standing_answer;
 mod tracked_paths;
 mod unmatched_globs;
@@ -73,9 +53,7 @@ mod untracked_text;
 mod wired;
 mod wired_init;
 mod wired_proven;
-#[cfg(unix)]
 mod wired_reproduce;
-#[cfg(unix)]
 mod wired_run;
 mod wired_show;
 mod wired_status;
@@ -91,7 +69,7 @@ pub use shown::Shown;
 pub use wired::Wired;
 
 // It opens the store and writes receipt files, so it is in the integration group.
-#[cfg(all(test, unix))]
+#[cfg(test)]
 #[path = "answer_written_back_tests.rs"]
 mod answer_written_back_integration;
 #[cfg(test)]
@@ -127,16 +105,16 @@ mod proposal_problems_tests;
 #[path = "run_inputs_for_tests.rs"]
 mod run_inputs_for_integration;
 // It runs checks and git, so it is in the integration group: the unit run skips paths holding `integration::`.
-#[cfg(all(test, unix))]
+#[cfg(test)]
 #[path = "run_locked_tests.rs"]
 mod run_locked_integration;
 // It runs checks and git, so it is in the integration group: the unit run skips paths holding `integration::`.
-#[cfg(all(test, unix))]
+#[cfg(test)]
 #[path = "run_one_tests.rs"]
 mod run_one_integration;
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod run_narrowing_tests;
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod run_plan_for_tests;
 // It makes and removes folders, so it is in the integration group: the unit run skips paths holding `integration::`.
 #[cfg(test)]
@@ -180,7 +158,7 @@ mod wired_show_integration;
 #[path = "wired_status_tests.rs"]
 mod wired_status_integration;
 // It runs checks and git, so it is in the integration group: the unit run skips paths holding `integration::`.
-#[cfg(all(test, unix))]
+#[cfg(test)]
 #[path = "wired_run_tests.rs"]
 mod wired_run_integration;
 #[cfg(test)]

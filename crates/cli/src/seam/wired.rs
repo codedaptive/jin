@@ -3,10 +3,10 @@
 //! and the files refused as receipts under validation/tensile/, `status` from the receipts the store knows of (under
 //! `--here`, with this machine's tool versions asked likewise), `proven` at any commit from that commit alone (under
 //! `--here`, with this machine's tool versions asked from the working folder), both counting only receipts validly
-//! signed by the build that made them, `run` on unix by running each check through the runners crate and keeping its
+//! signed by the build that made them, `run` by running each check through the runners crate and keeping its
 //! receipt through the receipts crate, where no receipt answers, `show` from validation/tensile/ or the store, by
-//! receipt id or by check (the receipt standing for its code now), with its test names when asked, `reproduce` on
-//! unix by running a check again at a commit in a clean checkout and keeping the receipt that says what it repeated,
+//! receipt id or by check (the receipt standing for its code now), with its test names when asked, `reproduce` by
+//! running a check again at a commit in a clean checkout and keeping the receipt that says what it repeated,
 //! and `init` by proposing a tensile.toml from the build files when none is at the top, making validation/tensile/
 //! and adding the .gitattributes line `validation/tensile/** -diff`.
 use super::checks_answer::checks_answer;
@@ -16,9 +16,7 @@ use super::glob_problems::glob_problems;
 use super::not_checked_out_paths::not_checked_out_paths;
 use super::wired_init::wired_init;
 use super::wired_proven::wired_proven;
-#[cfg(unix)]
 use super::wired_reproduce::wired_reproduce;
-#[cfg(unix)]
 use super::wired_run::wired_run;
 use super::wired_show::wired_show;
 use super::wired_status::wired_status;
@@ -63,30 +61,16 @@ impl Proving for Wired {
         wired_proven(folder, args)
     }
 
-    #[cfg(unix)]
     fn run(&self, folder: &Path, args: &RunArgs) -> Result<RunOutcome, SeamError> {
         wired_run(folder, args)
-    }
-
-    // The runners crate runs checks on unix alone.
-    #[cfg(not(unix))]
-    fn run(&self, _folder: &Path, _args: &RunArgs) -> Result<RunOutcome, SeamError> {
-        Err(SeamError::Broke("tn runs checks on unix alone in this build".to_string()))
     }
 
     fn show(&self, folder: &Path, args: &ShowArgs) -> Result<Option<Shown>, SeamError> {
         wired_show(folder, args)
     }
 
-    #[cfg(unix)]
     fn reproduce(&self, folder: &Path, args: &ReproduceArgs) -> Result<ReproduceReport, SeamError> {
         wired_reproduce(folder, args)
-    }
-
-    // The runners crate reproduces checks on unix alone.
-    #[cfg(not(unix))]
-    fn reproduce(&self, _folder: &Path, _args: &ReproduceArgs) -> Result<ReproduceReport, SeamError> {
-        Err(SeamError::Broke("tn reproduces checks on unix alone in this build".to_string()))
     }
 
     fn init(&self, folder: &Path) -> Result<InitOutcome, SeamError> {

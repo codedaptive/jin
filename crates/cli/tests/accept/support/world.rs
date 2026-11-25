@@ -1,13 +1,12 @@
 use std::env;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use super::install_cargo_shim;
-
 /// One case's throwaway world: a unique folder under the system temp folder holding the repositories the case makes,
-/// a home and a cargo home for the programs it runs, the cargo shim and the marks file. Dropping it removes the folder.
+/// a home and a cargo home for the programs it runs, the cargo shim on unix and the marks file. Dropping it removes the
+/// folder.
 pub struct World {
     /// The world's folder, canonicalized, so paths compare with what tn and git print.
     pub root: PathBuf,
@@ -20,7 +19,8 @@ pub struct World {
     pub marks: PathBuf,
     /// A file a check command may write a process id into ($TN_ACCEPT_PIDS); not made here.
     pub pids: PathBuf,
-    /// The folder put first on the children's PATH; holds the cargo shim.
+    /// The folder put first on the children's PATH; holds the cargo shim on unix (a sh script), and starts empty
+    /// elsewhere, where the children run the real cargo.
     pub bin: PathBuf,
     /// The test process's HOME when the world was made: where the real ~/.rustup is.
     pub real_home: PathBuf,
@@ -54,7 +54,8 @@ impl World {
             fs::create_dir_all(dir).unwrap_or_else(|e| panic!("make {}: {e}", dir.display()));
         }
         fs::write(&world.marks, "").unwrap_or_else(|e| panic!("make {}: {e}", world.marks.display()));
-        install_cargo_shim(&world.bin, Path::new(env!("CARGO")));
+        #[cfg(unix)]
+        super::install_cargo_shim(&world.bin, std::path::Path::new(env!("CARGO")));
         world
     }
 }

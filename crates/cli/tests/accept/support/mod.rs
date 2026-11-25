@@ -9,6 +9,7 @@ mod git;
 mod heartbeat;
 mod heartbeat_drop;
 mod heartbeat_start;
+#[cfg(unix)]
 mod install_cargo_shim;
 mod json;
 mod json_parse;
@@ -18,6 +19,7 @@ mod new_repo;
 mod only_receipt_id;
 mod other_platform_receipt;
 mod ran;
+#[cfg(unix)]
 mod real_tool;
 mod receipt_files;
 mod receipt_id;
@@ -42,6 +44,7 @@ pub use checks::Checks;
 pub use cmd_env::cmd_env;
 pub use git::git;
 pub use heartbeat::Heartbeat;
+#[cfg(unix)]
 pub use install_cargo_shim::install_cargo_shim;
 pub use json::Json;
 pub use marks::marks;
@@ -49,6 +52,7 @@ pub use new_repo::new_repo;
 pub use only_receipt_id::only_receipt_id;
 pub use other_platform_receipt::other_platform_receipt;
 pub use ran::Ran;
+#[cfg(unix)]
 pub use real_tool::real_tool;
 pub use receipt_files::receipt_files;
 pub use receipt_id::receipt_id;
@@ -80,7 +84,7 @@ mod cmd_env_tests;
 mod git_tests;
 #[cfg(test)]
 mod heartbeat_start_tests;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod install_cargo_shim_tests;
 #[cfg(test)]
 mod json_parse_tests;
@@ -98,7 +102,7 @@ mod only_receipt_id_tests;
 mod other_platform_receipt_tests;
 #[cfg(test)]
 mod ran_tests;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod real_tool_tests;
 #[cfg(test)]
 mod receipt_files_tests;
