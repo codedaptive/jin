@@ -126,9 +126,8 @@ mod run_scratch_integration;
 mod run_scratch_drop_integration;
 #[cfg(test)]
 mod seam_error_from_vcs_tests;
-// It runs git, so it is in the integration group: the unit run skips paths holding `integration::`. Unix alone: off
-// unix not_checked_out_paths does not ask ccvcslib and answers empty.
-#[cfg(all(test, unix))]
+// It runs git, so it is in the integration group: the unit run skips paths holding `integration::`.
+#[cfg(test)]
 #[path = "not_checked_out_paths_tests.rs"]
 mod not_checked_out_paths_integration;
 #[cfg(test)]

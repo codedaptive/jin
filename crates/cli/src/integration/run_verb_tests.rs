@@ -1,13 +1,12 @@
 use std::fs;
 
+use super::reproduce_verb_support_tests::probe_tool;
 use super::run_verb_support_tests::{cargo_repo, invoke, shared_receipt, snapshot, word, FAILING, PASSING};
 use super::scratch_repo::Scratch;
+use super::shell_words::shell_words;
 
 #[test]
-#[cfg(unix)]
 fn run_verb_receipt_records_the_tools_the_run_asked() {
-    use std::os::unix::fs::PermissionsExt;
-
     let cases: [(&str, &[&str], u8, Option<&str>); 3] = [
         ("sealed", &["run", "--sealed"], 0, Some("2.0.0")),
         ("unsealed", &["run"], 0, Some("1.0.0")),
@@ -19,15 +18,11 @@ fn run_verb_receipt_records_the_tools_the_run_asked() {
             let repo = Scratch::repo();
             let home = Scratch::new();
             let shim = Scratch::new();
-            let path = shim.0.join("probe-tool");
-            shim.write("probe-tool", &format!(
-                "#!/bin/sh\nif [ \"$(pwd -P)\" = '{}' ]; then echo 'probe-tool 1.0.0'; else echo 'probe-tool 2.0.0'; fi\n",
-                repo.0.canonicalize().unwrap().display()
-            ));
-            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+            let path = probe_tool(&shim, &repo);
             let tool = if version.is_some() { path.to_str().unwrap() } else { "tn-zit-no-such-tool" };
             repo.write("tensile.toml", &format!(
-                "[[check]]\nid = \"demo\"\nkind = \"command\"\nrun = \"sh -c 'exit 0'\"\ntools = [\"{tool}\"]\n"
+                "[[check]]\nid = \"demo\"\nkind = \"command\"\nrun = {:?}\ntools = ['{tool}']\n",
+                shell_words("exit 0", "exit 0")
             ));
             repo.commit("version fixture");
             let (code, out, err) = invoke(&repo, &home, args);
@@ -97,7 +92,9 @@ fn run_verb_reports_gone_test_in_output_and_receipt() {
 fn run_verb_adhoc_command_keeps_only_local_receipt() {
     let repo = Scratch::repo();
     let home = Scratch::new();
-    let (code, out, err) = invoke(&repo, &home, &["run", "--", "sh", "-c", "exit 0"]);
+    let mut args = vec!["run".to_owned(), "--".to_owned()];
+    args.extend(shell_words("exit 0", "exit 0"));
+    let (code, out, err) = invoke(&repo, &home, &args.iter().map(String::as_str).collect::<Vec<_>>());
     assert_eq!(code, 0, "{out} {err}");
     assert!(!repo.0.join("validation/tensile").exists());
     assert!(snapshot(&repo.0.join(".tensile/receipts")).keys().any(|p| p.extension().is_some_and(|e| e == "json")));
@@ -107,7 +104,10 @@ fn run_verb_adhoc_command_keeps_only_local_receipt() {
 fn run_verb_missing_tool_does_not_publish_shared_receipt() {
     let repo = Scratch::repo();
     let home = Scratch::new();
-    repo.write("tensile.toml", "[[check]]\nid = \"demo\"\nkind = \"command\"\nrun = \"sh -c 'exit 0'\"\ntools = [\"tn-zit-no-such-tool\"]\n");
+    repo.write("tensile.toml", &format!(
+        "[[check]]\nid = \"demo\"\nkind = \"command\"\nrun = {:?}\ntools = [\"tn-zit-no-such-tool\"]\n",
+        shell_words("exit 0", "exit 0")
+    ));
     repo.add("tensile.toml");
     let before = snapshot(&repo.0.join("validation/tensile"));
     let (code, out, err) = invoke(&repo, &home, &["run"]);

@@ -51,17 +51,26 @@ fn one_line_per_entry_in_order_each_once() {
     }
 }
 
+// parse_record keeps absolute paths only, and on Windows a path needs a drive to be absolute: every path here,
+// the injected ones too, is absolute on the platform, so only the injection guard can keep a line out.
+#[cfg(windows)]
+const ROOT: &str = "C:";
+#[cfg(not(windows))]
+const ROOT: &str = "";
+
 #[test]
 fn an_injected_line_does_not_come_back_from_parse_record() {
     let injected = [
-        file("/h/a\nfile /victim"),
-        dir("/h/a\rdir /victim"),
-        link("/h/tn", "/t\nfile /victim"),
-        link("/h/tn\nfile /victim", "/t"),
+        file(&format!("{ROOT}/h/a\nfile {ROOT}/victim")),
+        dir(&format!("{ROOT}/h/a\rdir {ROOT}/victim")),
+        link(&format!("{ROOT}/h/tn"), &format!("{ROOT}/t\nfile {ROOT}/victim")),
+        link(&format!("{ROOT}/h/tn\nfile {ROOT}/victim"), &format!("{ROOT}/t")),
     ];
+    let ok = file(&format!("{ROOT}/h/ok"));
+    let d = dir(&format!("{ROOT}/h/d"));
     for entry in injected {
-        let entries = [file("/h/ok"), entry.clone(), dir("/h/d")];
-        assert_eq!(parse_record(&record_text(&entries)), vec![file("/h/ok"), dir("/h/d")], "{entry:?}");
+        let entries = [ok.clone(), entry.clone(), d.clone()];
+        assert_eq!(parse_record(&record_text(&entries)), vec![ok.clone(), d.clone()], "{entry:?}");
     }
 }
 

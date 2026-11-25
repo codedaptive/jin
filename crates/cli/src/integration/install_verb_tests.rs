@@ -102,11 +102,15 @@ fn install_verb_places_exact_tree_and_is_repeatable() {
         assert_eq!(after.get(path), Some(entry), "{}", path.display());
     }
     let added: BTreeSet<PathBuf> = after.keys().filter(|path| !before.contains_key(*path)).cloned().collect();
-    let expected = [
-        ".local", ".local/bin", ".local/bin/tensile", ".local/bin/tn",
+    let mut expected = vec![
+        ".local", ".local/bin", ".local/bin/tensile",
         ".local/state", ".local/state/tensile", ".local/state/tensile/installed",
         ".claude/skills", ".claude/skills/tensile", ".claude/skills/tensile/SKILL.md",
     ];
+    // tn is a link, and install makes links on unix only.
+    if cfg!(unix) {
+        expected.push(".local/bin/tn");
+    }
     assert_eq!(added.len(), expected.len(), "{added:?}");
     for path in expected {
         assert!(added.contains(Path::new(path)), "missing {path}");
@@ -115,7 +119,9 @@ fn install_verb_places_exact_tree_and_is_repeatable() {
         assert_eq!(after.get(Path::new(path)), Some(&Entry::Dir));
     }
     assert_eq!(after.get(Path::new(".local/bin/tensile")), Some(&Entry::File(EXE.to_vec())));
-    assert_eq!(after.get(Path::new(".local/bin/tn")), Some(&Entry::Link(f.host.home.join(".local/bin/tensile"))));
+    if cfg!(unix) {
+        assert_eq!(after.get(Path::new(".local/bin/tn")), Some(&Entry::Link(f.host.home.join(".local/bin/tensile"))));
+    }
     for path in [".local/state/tensile/installed", ".claude/skills/tensile/SKILL.md"] {
         assert!(matches!(after.get(Path::new(path)), Some(Entry::File(_))), "{path}");
     }
@@ -152,7 +158,11 @@ fn install_verb_keeps_foreign_tn_on_path() {
     executable(&foreign, b"#!/bin/sh\nexit 0\n");
     let perms = fs::metadata(&foreign).unwrap().permissions();
     f.host.path_var = Some(std::env::join_paths([foreign.parent().unwrap(), &f.host.home.join(".local/bin")]).unwrap());
-    success(&f.install(false));
+    let answer = f.install(false);
+    success(&answer);
+    // The owner as install names it, on every platform: its PATH folder joined with `tn`.
+    let owner = f.root.0.join("foreign").join("tn");
+    assert!(answer.stdout.contains(&format!("tn not linked: {}", owner.display())), "{}", answer.stdout);
     assert!(fs::symlink_metadata(f.host.home.join(".local/bin/tn")).is_err());
     assert_eq!(fs::read(&foreign).unwrap(), b"#!/bin/sh\nexit 0\n");
     assert_eq!(fs::metadata(&foreign).unwrap().permissions(), perms);
@@ -166,7 +176,11 @@ fn install_verb_keeps_foreign_tn_in_bin() {
     let f = Fixture::new();
     let foreign = f.host.home.join(".local/bin/tn");
     executable(&foreign, b"foreign tn\n");
-    success(&f.install(false));
+    let answer = f.install(false);
+    success(&answer);
+    // The link path as install names it, on every platform: HOME joined with `.local`, `bin` and `tn`.
+    let link = f.host.home.join(".local").join("bin").join("tn");
+    assert!(answer.stdout.contains(&format!("kept {}: it is not a link to", link.display())), "{}", answer.stdout);
     assert_eq!(fs::read(&foreign).unwrap(), b"foreign tn\n");
     success(&f.uninstall(false));
     assert_eq!(fs::read(&foreign).unwrap(), b"foreign tn\n");

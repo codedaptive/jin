@@ -4,12 +4,23 @@ use std::path::Path;
 
 use crate::support::{git, marks, new_repo, run_case, tn, write_file, Checks, Ran, World};
 
-/// A command check that needs nothing beyond sh (as item 9's does): it appends RAN to $TN_ACCEPT_MARK,
-/// so the case counts the runs tn started. `src/*.rs` matches src/a.rs and src/lib.rs, not src/sub/b.rs or README.
+/// A command check that needs nothing beyond the platform's shell (as item 9's does): it appends RAN to
+/// $TN_ACCEPT_MARK, so the case counts the runs tn started. `src/*.rs` matches src/a.rs and src/lib.rs, not
+/// src/sub/b.rs or README.
+#[cfg(not(windows))]
 const CHECK_FILE: &str = r#"[[check]]
 id = "globs"
 kind = "command"
 run = ["sh", "-c", "echo item25-ran >> \"$TN_ACCEPT_MARK\""]
+covers = ["src/*.rs"]
+"#;
+
+/// Windows' form, with PowerShell for sh.
+#[cfg(windows)]
+const CHECK_FILE: &str = r#"[[check]]
+id = "globs"
+kind = "command"
+run = ["powershell", "-NoProfile", "-Command", "'item25-ran' | Out-File -Append -Encoding ascii $env:TN_ACCEPT_MARK"]
 covers = ["src/*.rs"]
 "#;
 

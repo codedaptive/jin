@@ -7,17 +7,23 @@ use crate::integration::publish_receipt;
 use crate::integration::scratch_repo::{Scratch, CHECK};
 use receipts::{Answer, CheckRules, RunScope, Verdict};
 
+/// The scratch check with id `Unit`, whose receipts sit in a folder its id maps to, not one named by the raw id.
+const UNIT_CHECK: &str = "[[check]]\nid = \"Unit\"\nkind = \"command\"\nrun = \"git status\"\n";
+
 macro_rules! write_back_case {
     ($name:ident, $case:literal) => {
+        write_back_case!($name, $case, CHECK, "validation/tensile/demo");
+    };
+    ($name:ident, $case:literal, $check:expr, $folder:literal) => {
         #[test]
         fn $name() {
             let repo = Scratch::repo();
-            repo.write("tensile.toml", CHECK);
+            repo.write("tensile.toml", $check);
             repo.write("src/a.txt", "one\n");
             repo.add("tensile.toml");
             repo.add("src/a.txt");
-            let id = publish_receipt::publish_receipt(&repo.0, CHECK, Verdict::Proven, &[]);
-            let path = repo.0.join(format!("validation/tensile/demo/{id}.json"));
+            let id = publish_receipt::publish_receipt(&repo.0, $check, Verdict::Proven, &[]);
+            let path = repo.0.join(format!("{}/{id}.json", $folder));
             let receipt = receipts::read_receipt_file(&path).unwrap();
             fs::remove_file(&path).unwrap();
             let mut answer = Answer { receipt, in_directory: false };
@@ -28,7 +34,7 @@ macro_rules! write_back_case {
                 receipts::open_store(&repo.0).unwrap().publish(
                     &sealed, &["t_alpha".to_string()], RunScope::Whole, b"log", &Default::default(),
                 ).unwrap();
-                let other = repo.0.join(format!("validation/tensile/demo/{}.json", sealed.receipt.id));
+                let other = repo.0.join(format!("{}/{}.json", $folder, sealed.receipt.id));
                 fs::remove_file(&other).unwrap();
                 other_path = Some(other);
                 answer.receipt = sealed.receipt;
@@ -52,7 +58,7 @@ macro_rules! write_back_case {
                     let (found, file) = result.unwrap();
                     assert_eq!(found.receipt.id, refused_id);
                     assert!(found.in_directory);
-                    assert_eq!(file.as_deref(), Some(format!("validation/tensile/demo/{id}.json").as_str()));
+                    assert_eq!(file.as_deref(), Some(format!("{}/{id}.json", $folder).as_str()));
                     assert!(path.is_file());
                 }
                 "later" => {
@@ -80,3 +86,9 @@ write_back_case!(answer_written_back_writes_receipt, "written");
 write_back_case!(answer_written_back_uses_later_receipt, "later");
 write_back_case!(answer_written_back_refuses_another_builds_receipt, "another build");
 write_back_case!(answer_written_back_another_builds_later_receipt_stops_the_older, "later another build");
+write_back_case!(
+    answer_written_back_writes_receipt_in_the_mapped_folder,
+    "written",
+    UNIT_CHECK,
+    "validation/tensile/unit-4e545960f1bffc13"
+);

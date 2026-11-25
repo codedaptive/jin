@@ -9,11 +9,21 @@ use crate::support::{git, new_repo, only_receipt_id, receipt_files, receipt_id, 
 /// command prints speed=100 where the git-ignored local.txt is, as in the folder that made the receipt, and speed=50
 /// in a clean checkout, which has only what git tracks: ignored files are not hashed, so the receipt's commit's
 /// covered code is exactly what ran.
+#[cfg(not(windows))]
 const CHECK_FILE: &str = r#"[[check]]
 id = "speed"
 kind = "measure"
 numbers = { speed = {} }
 run = ["sh", "-c", "if [ -f local.txt ]; then echo 'speed=100 ops'; else echo 'speed=50 ops'; fi"]
+"#;
+
+/// Windows' form, with PowerShell for sh.
+#[cfg(windows)]
+const CHECK_FILE: &str = r#"[[check]]
+id = "speed"
+kind = "measure"
+numbers = { speed = {} }
+run = ["powershell", "-NoProfile", "-Command", "if (Test-Path local.txt) { 'speed=100 ops' } else { 'speed=50 ops' }"]
 "#;
 
 const IGNORE: &str = "target/\nout/\nlocal.txt\n";

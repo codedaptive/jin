@@ -11,6 +11,7 @@ use crate::support::{
 };
 
 /// `demo` plain; `brk` prints its broken phrase while the file BREAK exists; `na` needs a tool no machine has.
+#[cfg(not(windows))]
 const CHECK_FILE: &str = r#"[[check]]
 id = "demo"
 run = "cargo test"
@@ -18,6 +19,24 @@ run = "cargo test"
 [[check]]
 id = "brk"
 run = ["sh", "-c", "if [ -f BREAK ]; then echo ACCEPT-BROKEN-PHRASE; fi; exec cargo test"]
+runner = "cargo"
+broken_when = ["ACCEPT-BROKEN-PHRASE"]
+
+[[check]]
+id = "na"
+run = "cargo test"
+tools = ["tensile-accept-no-such-tool"]
+"#;
+
+/// Windows' form, with PowerShell for sh: `brk` exits with cargo's code, as sh's exec does.
+#[cfg(windows)]
+const CHECK_FILE: &str = r#"[[check]]
+id = "demo"
+run = "cargo test"
+
+[[check]]
+id = "brk"
+run = ["powershell", "-NoProfile", "-Command", "if (Test-Path BREAK) { 'ACCEPT-BROKEN-PHRASE' }; cargo test; exit $LASTEXITCODE"]
 runner = "cargo"
 broken_when = ["ACCEPT-BROKEN-PHRASE"]
 

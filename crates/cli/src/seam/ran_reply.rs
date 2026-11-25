@@ -6,6 +6,7 @@ use super::reply_with_receipt::reply_with_receipt;
 use super::run_locked::run_locked;
 use super::run_plan::RunPlan;
 use super::with_receipt_parts::with_receipt_parts;
+use crate::check_folder;
 use crate::record::report_from_run;
 use crate::report::{CheckReport, Verdict};
 use crate::savings::RunCount;
@@ -25,7 +26,7 @@ pub(super) fn ran_reply(
     let check = plan.check;
     match run_locked(store, key, plan) {
         (Ok(RunAnswer::Ran { receipt, published }), unrun) => {
-            let file = published.shared.then(|| format!("validation/tensile/{}/{}.json", receipt.check.id, receipt.id));
+            let file = published.shared.then(|| format!("{}/{}.json", check_folder(&receipt.check.id), receipt.id));
             let report = not_run_by_name(report_from_run(base.clone(), &receipt, false, file), &unrun, &check.id);
             let ran = with_receipt_parts(report, store);
             reply_with_receipt(base, &receipt, Some(ran), owed, store, key)

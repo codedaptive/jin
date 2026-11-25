@@ -16,7 +16,7 @@ fn collect(repo: &Path, dir: &Path, entries: &mut Vec<CoverEntry>) {
             collect(repo, &path, entries);
         } else {
             entries.push(CoverEntry {
-                path: relative.to_str().unwrap().to_string(),
+                path: crate::proof::repo_relative(repo, &path),
                 content: EntryContent::File { executable: false, bytes: fs::read(&path).unwrap() },
             });
         }

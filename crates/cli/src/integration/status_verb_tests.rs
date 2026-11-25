@@ -2,6 +2,7 @@ use std::fs;
 
 use super::publish_receipt::publish_receipt;
 use super::scratch_repo::{Scratch, CHECK};
+use super::shell_words::shell_words;
 use receipts::Verdict;
 
 macro_rules! store_only_status_case {
@@ -36,7 +37,10 @@ store_only_status_case!(status_store_only_json, &["status", "--json"], true);
 #[test]
 fn status_names_changed_pytest_python_pin() {
     let repo = Scratch::repo();
-    repo.write("tensile.toml", "[[check]]\nid = \"demo\"\nkind = \"test\"\nrunner = \"pytest\"\ncovers = [\"tests\"]\nrun = \"sh -c 'printf \\\"1 passed in 0.03s\\\\n\\\"'\"\ntools = []\n");
+    repo.write("tensile.toml", &format!(
+        "[[check]]\nid = \"demo\"\nkind = \"test\"\nrunner = \"pytest\"\ncovers = [\"tests\"]\nrun = {:?}\ntools = []\n",
+        shell_words("printf \"1 passed in 0.03s\\n\"", "echo 1 passed in 0.03s")
+    ));
     repo.write(".gitignore", "/.tensile/\n");
     repo.write("tests/test_a.py", "def test_a(): pass\n");
     repo.write(".python-version", "3.12\n");

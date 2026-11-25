@@ -3,16 +3,37 @@ use std::path::PathBuf;
 use super::{parse_record, record_text};
 use crate::install::RecordEntry;
 
+// parse_record keeps absolute paths only, and on Windows a path needs a drive to be absolute.
+#[cfg(windows)]
+const ROOT: &str = "C:";
+#[cfg(not(windows))]
+const ROOT: &str = "";
+
+/// `text` with ROOT put before each `/` that starts it or follows a space, tab or line break: the unix-form
+/// literals below as the platform's absolute paths.
+fn rooted(text: &str) -> String {
+    let mut out = String::new();
+    let mut before = '\n';
+    for c in text.chars() {
+        if c == '/' && matches!(before, ' ' | '\t' | '\n' | '\r') {
+            out.push_str(ROOT);
+        }
+        out.push(c);
+        before = c;
+    }
+    out
+}
+
 fn file(path: &str) -> RecordEntry {
-    RecordEntry::File(PathBuf::from(path))
+    RecordEntry::File(PathBuf::from(rooted(path)))
 }
 
 fn link(path: &str, target: &str) -> RecordEntry {
-    RecordEntry::Link(PathBuf::from(path), PathBuf::from(target))
+    RecordEntry::Link(PathBuf::from(rooted(path)), PathBuf::from(rooted(target)))
 }
 
 fn dir(path: &str) -> RecordEntry {
-    RecordEntry::Dir(PathBuf::from(path))
+    RecordEntry::Dir(PathBuf::from(rooted(path)))
 }
 
 #[test]
@@ -39,7 +60,7 @@ fn each_line_form_reads_back_and_other_lines_are_skipped() {
         ("dir /h/d", vec![dir("/h/d")]),
     ];
     for (text, want) in rows {
-        assert_eq!(parse_record(text), want, "{text:?}");
+        assert_eq!(parse_record(&rooted(text)), want, "{text:?}");
     }
 }
 

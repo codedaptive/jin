@@ -3,6 +3,7 @@
 use crate::support::{new_repo, receipt_files, run_case, tn, write_file};
 
 /// The junit runner reads out/results.xml, which the command copies from the fixture.
+#[cfg(not(windows))]
 const COPYING: &str = r#"[[check]]
 id = "j"
 runner = "junit"
@@ -10,12 +11,31 @@ results = "out/results.xml"
 run = ["sh", "-c", "mkdir -p out && cp fixtures/pass.xml out/results.xml"]
 "#;
 
+/// Windows' form, with PowerShell for sh; a failed copy exits 1.
+#[cfg(windows)]
+const COPYING: &str = r#"[[check]]
+id = "j"
+runner = "junit"
+results = "out/results.xml"
+run = ["powershell", "-NoProfile", "-Command", "New-Item -ItemType Directory -Force out | Out-Null; Copy-Item fixtures/pass.xml out/results.xml"]
+"#;
+
 /// The same check with a command that writes no results.
+#[cfg(not(windows))]
 const WRITES_NONE: &str = r#"[[check]]
 id = "j"
 runner = "junit"
 results = "out/results.xml"
 run = ["sh", "-c", "true"]
+"#;
+
+/// Windows' form, with PowerShell for sh.
+#[cfg(windows)]
+const WRITES_NONE: &str = r#"[[check]]
+id = "j"
+runner = "junit"
+results = "out/results.xml"
+run = ["powershell", "-NoProfile", "-Command", "exit 0"]
 "#;
 
 /// One suite of one passing test case.

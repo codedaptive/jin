@@ -5,18 +5,31 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
-use crate::support::{new_repo, receipt_files, run_case, spawn_tn, wait_ran, Heartbeat};
+use crate::support::{command_line, new_repo, receipt_files, run_case, spawn_tn, wait_ran, Heartbeat};
 
 /// A command check whose shell starts a sleep that prints nothing and uses no CPU, writes both process ids to
 /// $TN_ACCEPT_PIDS, and waits for it.
+#[cfg(not(windows))]
 const CHECK_FILE: &str = r#"[[check]]
 id = "idle"
 kind = "command"
 run = ["sh", "-c", "sleep 100000 & echo $$ $! > \"$TN_ACCEPT_PIDS\"; wait"]
 "#;
 
+/// Windows' form: PowerShell starts a second PowerShell that only sleeps, in the same console so it opens no window,
+/// writes its own and the sleeper's ids, and waits for the sleeper.
+#[cfg(windows)]
+const CHECK_FILE: &str = r#"[[check]]
+id = "idle"
+kind = "command"
+run = ["powershell", "-NoProfile", "-Command", "$p = Start-Process powershell -ArgumentList '-NoProfile','-Command','Start-Sleep -Seconds 100000' -NoNewWindow -PassThru; ($PID, $p.Id) -join ' ' | Out-File -Encoding ascii $env:TN_ACCEPT_PIDS; Wait-Process -Id $p.Id"]
+"#;
+
 /// The text every process the check started has in its command line; nothing else on the machine is killed.
+#[cfg(not(windows))]
 const OURS: &str = "sleep 100000";
+#[cfg(windows)]
+const OURS: &str = "Start-Sleep -Seconds 100000";
 
 /// The inner tn run's idle window is the spec's 600 s plus 15 s of grace before the kill, with no setting to shorten
 /// it; the rest is room for the build-free start and the report.
@@ -68,10 +81,24 @@ struct Reaper<'a> {
 
 impl Drop for Reaper<'_> {
     fn drop(&mut self) {
-        for pid in recorded(self.pids).iter().filter(|pid| ours(pid)) {
-            let _ = Command::new("kill").args(["-9", pid]).status();
+        for pid in recorded(self.pids).iter().filter(|pid| command_line(pid).contains(OURS)) {
+            let _ = kill(pid).status();
         }
     }
+}
+
+#[cfg(not(windows))]
+fn kill(pid: &str) -> Command {
+    let mut cmd = Command::new("kill");
+    cmd.args(["-9", pid]);
+    cmd
+}
+
+#[cfg(windows)]
+fn kill(pid: &str) -> Command {
+    let mut cmd = Command::new("taskkill");
+    cmd.args(["/F", "/PID", pid]);
+    cmd
 }
 
 /// The process ids in the pids file ([] when the check never wrote it).
@@ -80,14 +107,14 @@ fn recorded(pids: &Path) -> Vec<String> {
 }
 
 /// `kill -0` succeeds: a process with that id exists.
+#[cfg(not(windows))]
 fn alive(pid: &str) -> bool {
     Command::new("kill").args(["-0", pid]).output().is_ok_and(|out| out.status.success())
 }
 
-/// The process with that id is alive and is one the check started, not a later process that reused the id.
-fn ours(pid: &str) -> bool {
-    Command::new("ps")
-        .args(["-o", "command=", "-p", pid])
-        .output()
-        .is_ok_and(|out| String::from_utf8_lossy(&out.stdout).contains(OURS))
+/// tasklist lists a process with that id: its CSV row holds the id quoted; with none, it prints only a message.
+#[cfg(windows)]
+fn alive(pid: &str) -> bool {
+    let out = Command::new("tasklist").args(["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"]).output();
+    out.is_ok_and(|out| String::from_utf8_lossy(&out.stdout).contains(&format!("\"{pid}\"")))
 }

@@ -2,6 +2,7 @@ use super::wired_run::wired_run;
 use super::{RunOutcome, SeamError};
 use crate::args::RunArgs;
 use crate::integration::scratch_repo::Scratch;
+use crate::integration::shell_words::shell_words;
 
 #[test]
 fn wired_run_opens_nothing_when_nothing_is_to_run() {
@@ -29,11 +30,12 @@ fn wired_run_opens_nothing_when_nothing_is_to_run() {
 #[test]
 fn wired_run_runs_an_adhoc_command_with_no_check_file() {
     let repo = Scratch::repo();
-    let args = RunArgs { adhoc: Some(vec!["sh".into(), "-c".into(), "exit 0".into()]), ..RunArgs::default() };
+    let id = if cfg!(windows) { "cmd /C exit 0" } else { "sh -c exit 0" };
+    let args = RunArgs { adhoc: Some(shell_words("exit 0", "exit 0")), ..RunArgs::default() };
     let outcome = wired_run(&repo.0, &args).unwrap();
     assert_eq!(outcome.reports.len(), 1);
     let report = &outcome.reports[0];
-    assert_eq!((report.id.as_str(), report.kind.as_str(), report.local), ("sh -c exit 0", "command", true));
+    assert_eq!((report.id.as_str(), report.kind.as_str(), report.local), (id, "command", true));
     assert_eq!(report.receipt_file, None);
     assert_eq!(outcome.counts.len(), 1);
     assert!(outcome.counts[0].ran);

@@ -2,6 +2,7 @@
 use receipts::{verdict_label, CodePart, Receipt};
 
 use super::command_words::command_words;
+use crate::check_folder;
 
 /// The receipt's facts as lines, each ending "\n", labels padded to 9 characters; `shared` says whether the
 /// receipt is in the repository's `validation/tensile/` or only in this machine's store. No `next:` line: the
@@ -12,7 +13,7 @@ pub fn show_plain(receipt: &Receipt, shared: bool) -> String {
     let tests = &receipt.tests;
     let mut out = String::new();
     let place = if shared {
-        format!("in validation/tensile/{}/", check.id)
+        format!("in {}/", check_folder(&check.id))
     } else {
         "in this machine's store only".to_owned()
     };

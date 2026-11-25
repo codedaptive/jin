@@ -6,15 +6,24 @@ use std::process::{Child, Command};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::support::{marks, new_repo, receipt_files, receipt_id, run_case, spawn_tn, tn, wait_for_mark, wait_ran};
+use crate::support::{command_line, marks, new_repo, receipt_files, receipt_id, run_case, spawn_tn, tn, wait_ran};
 use crate::support::{write_file, Ran, World};
 
 /// The check's shell writes its pid to $TN_ACCEPT_PIDS, marks `started`, sleeps so tn can be killed mid-run, runs the
 /// tests and marks `done`.
+#[cfg(not(windows))]
 const CHECK_FILE: &str = r#"[[check]]
 id = "slow"
 runner = "cargo"
 run = ["sh", "-c", "echo $$ >> \"$TN_ACCEPT_PIDS\"; echo started >> \"$TN_ACCEPT_MARK\"; sleep 3; cargo test; echo done >> \"$TN_ACCEPT_MARK\""]
+"#;
+
+/// Windows' form, with PowerShell for sh.
+#[cfg(windows)]
+const CHECK_FILE: &str = r#"[[check]]
+id = "slow"
+runner = "cargo"
+run = ["powershell", "-NoProfile", "-Command", "$PID | Out-File -Append -Encoding ascii $env:TN_ACCEPT_PIDS; 'started' | Out-File -Append -Encoding ascii $env:TN_ACCEPT_MARK; Start-Sleep -Seconds 3; cargo test; 'done' | Out-File -Append -Encoding ascii $env:TN_ACCEPT_MARK"]
 "#;
 
 const LIB: &str = "#[test]\nfn t_pass() {\n    assert_eq!(1 + 1, 2);\n}\n";
@@ -38,9 +47,17 @@ fn item_10_a_killed_run_leaves_nothing_and_two_callers_share_one_run() {
         let started = started_or_exited(w, &mut child);
         let killed = wait_ran(child, Duration::ZERO);
         c.check(started, &format!("the check's command marks started while tn runs, saw {}", killed.shown()));
+        // On unix the check outlives the killed tn (the kill reaches tn alone); the case waits for it to finish.
+        #[cfg(not(windows))]
         if started {
-            let done = wait_for_mark(w, "done", 1, MARK_LIMIT);
+            let done = crate::support::wait_for_mark(w, "done", 1, MARK_LIMIT);
             c.check(done, &format!("the command tn left behind marks done within 120 s, saw marks {:?}", marks(w)));
+        }
+        // On Windows procio runs the check in a job object that ends it with tn: its shell is gone.
+        #[cfg(windows)]
+        if started {
+            let left = shells_left(&w.pids);
+            c.check(left.is_empty(), &format!("the job object ends the check with tn within 30 s, saw alive {left:?}"));
         }
         let left = receipt_files(&repo, "slow");
         c.check(left.is_empty(), &format!("no receipt in validation/tensile/slow/ after tn was killed, saw {left:?}"));
@@ -91,6 +108,25 @@ fn both(a: Child, b: Child) -> (Ran, Ran) {
     (first, second.join().expect("the second caller's wait"))
 }
 
+/// How long the job object may take to end the check after tn is killed.
+#[cfg(windows)]
+const GONE_LIMIT: Duration = Duration::from_secs(30);
+
+/// The recorded shell pids whose process is still alive once GONE_LIMIT has passed; [] as soon as none is.
+#[cfg(windows)]
+fn shells_left(pids: &Path) -> Vec<String> {
+    let begun = Instant::now();
+    loop {
+        let shells = fs::read_to_string(pids).unwrap_or_default();
+        let left: Vec<String> =
+            shells.split_whitespace().filter(|pid| !command_line(pid).is_empty()).map(str::to_string).collect();
+        if left.is_empty() || begun.elapsed() >= GONE_LIMIT {
+            return left;
+        }
+        thread::sleep(Duration::from_millis(200));
+    }
+}
+
 fn count(text: &str, line: &str) -> usize {
     text.lines().filter(|l| *l == line).count()
 }
@@ -103,28 +139,32 @@ struct Reaper<'a> {
 impl Drop for Reaper<'_> {
     fn drop(&mut self) {
         let shells = fs::read_to_string(self.pids).unwrap_or_default();
-        for shell in shells.split_whitespace().filter(|pid| ours(pid)) {
-            // The whole tree is listed before any kill: a killed parent's children move to init and drop out of it.
-            let mut tree = vec![shell.to_string()];
-            let mut at = 0;
-            while let Some(pid) = tree.get(at).cloned() {
-                tree.extend(children(&pid));
-                at += 1;
-            }
-            let _ = Command::new("kill").arg("-9").args(&tree).status();
+        for shell in shells.split_whitespace().filter(|pid| command_line(pid).contains(OURS)) {
+            kill_tree(shell);
         }
     }
 }
 
+#[cfg(not(windows))]
+fn kill_tree(shell: &str) {
+    // The whole tree is listed before any kill: a killed parent's children move to init and drop out of it.
+    let mut tree = vec![shell.to_string()];
+    let mut at = 0;
+    while let Some(pid) = tree.get(at).cloned() {
+        tree.extend(children(&pid));
+        at += 1;
+    }
+    let _ = Command::new("kill").arg("-9").args(&tree).status();
+}
+
+/// taskkill's /T ends the process and every process it started.
+#[cfg(windows)]
+fn kill_tree(shell: &str) {
+    let _ = Command::new("taskkill").args(["/F", "/T", "/PID", shell]).status();
+}
+
+#[cfg(not(windows))]
 fn children(pid: &str) -> Vec<String> {
     let out = Command::new("pgrep").args(["-P", pid]).output();
     out.map(|o| String::from_utf8_lossy(&o.stdout).split_whitespace().map(str::to_string).collect()).unwrap_or_default()
-}
-
-/// The process with that id is alive and is the check's shell, not a later process that reused the id.
-fn ours(pid: &str) -> bool {
-    Command::new("ps")
-        .args(["-o", "command=", "-p", pid])
-        .output()
-        .is_ok_and(|out| String::from_utf8_lossy(&out.stdout).contains(OURS))
 }

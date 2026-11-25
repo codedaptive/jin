@@ -1,12 +1,13 @@
 use super::run_one::run_one;
 use crate::args::RunArgs;
 use crate::integration::scratch_repo::Scratch;
+use crate::integration::shell_words::shell_words;
 use crate::record::adhoc_check;
 use crate::report::Verdict;
 use checks::Check;
 
 fn passing_check() -> Check {
-    Check { id: "demo".into(), ..adhoc_check(&["sh".to_string(), "-c".to_string(), "exit 0".to_string()]) }
+    Check { id: "demo".into(), ..adhoc_check(&shell_words("exit 0", "exit 0")) }
 }
 
 #[test]
