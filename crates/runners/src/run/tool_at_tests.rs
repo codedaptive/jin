@@ -16,6 +16,8 @@ fn finds_the_tool_only_where_the_run_starts_it() {
     let rows: Vec<Row> = vec![
         ("program is the tool", words("pytest -q"), "pytest", launches, Some(0)),
         ("path to the tool", words(".venv/bin/pytest tests"), "pytest", launches, Some(0)),
+        ("Windows path to the tool", words("C:\\x\\.venv\\Scripts\\pytest.exe -q"), "pytest", launches, Some(0)),
+        ("Windows launcher path", words("C:\\x\\uv.exe run pytest"), "pytest", launches, Some(2)),
         ("launcher then tool", words("python3 -m pytest"), "pytest", launches, Some(2)),
         ("launcher with options before tool", words("uv run --frozen .venv/bin/pytest -x"), "pytest", launches, Some(3)),
         ("launcher with no tool word", words("uv run tests"), "pytest", launches, None),

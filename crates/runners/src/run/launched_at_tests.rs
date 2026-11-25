@@ -10,6 +10,8 @@ fn reads_each_launcher_by_its_name() {
         ("env", "env A=1 go test", 0, Some(2)),
         ("python by path", "/usr/bin/python3 -m pytest", 0, Some(2)),
         ("uv", "uv run pytest", 0, Some(2)),
+        ("Windows uv", "uv.exe run pytest", 0, Some(2)),
+        ("Windows npx path", "C:\\x\\npx.cmd vitest run", 0, Some(1)),
         ("uvx", "uvx pytest", 0, Some(1)),
         ("pipx", "pipx run pytest", 0, Some(2)),
         ("rustup", "rustup run stable cargo test", 0, Some(3)),

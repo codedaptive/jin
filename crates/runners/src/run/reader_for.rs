@@ -1,9 +1,8 @@
 //! `reader_for`: which reader a check's run gets.
 
-use std::path::Path;
-
 use checks::{Check, Kind};
 
+use super::program_base_name::program_base_name;
 use super::reader::Reader;
 use super::reader_named::reader_named;
 
@@ -26,12 +25,7 @@ pub(crate) fn reader_for(check: &Check) -> Result<Reader, String> {
     }
 }
 
-/// The base name of the check's program, `run`'s first word; empty when `run` is empty.
+/// The base name (`program_base_name`) of the check's program, `run`'s first word; empty when `run` is empty.
 fn program_name(check: &Check) -> String {
-    check
-        .run
-        .first()
-        .and_then(|word| Path::new(word).file_name())
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default()
+    check.run.first().map(|word| program_base_name(word).to_string()).unwrap_or_default()
 }

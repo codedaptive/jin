@@ -15,6 +15,7 @@ fn finds_the_word_pnpm_starts() {
         ("pnpm dlx --package=foo bar", 0, Some(3)),
         ("pnpm dlx --allow-build esbuild vitest", 0, Some(4)),
         ("pnpx vitest run", 0, Some(1)),
+        ("pnpx.cmd vitest", 0, Some(1)),
         ("/opt/bin/pnpx --package foo bar", 0, Some(3)),
         ("env CI=1 pnpm exec vitest", 2, Some(4)),
         ("pnpm vitest", 0, None),

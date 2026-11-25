@@ -9,6 +9,7 @@ use super::pipenv_starts::pipenv_starts;
 use super::pipx_starts::pipx_starts;
 use super::pnpm_starts::pnpm_starts;
 use super::poetry_starts::poetry_starts;
+use super::program_base_name::program_base_name;
 use super::python_starts::python_starts;
 use super::rustup_starts::rustup_starts;
 use super::rye_starts::rye_starts;
@@ -20,8 +21,7 @@ use super::yarn_starts::yarn_starts;
 /// from that launcher's own help, man page or source (each reader's doc says which); None for a program with no reader
 /// here, or a form its reader cannot read for certain.
 pub(crate) fn launched_at(run: &[String], at: usize) -> Option<usize> {
-    let word = run.get(at)?;
-    let name = word.rsplit_once('/').map_or(word.as_str(), |(_, base)| base);
+    let name = program_base_name(run.get(at)?);
     let reader: fn(&[String], usize) -> Option<usize> = match name {
         "env" => env_starts,
         _ if name.starts_with("python") => python_starts,

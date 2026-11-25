@@ -1,7 +1,8 @@
 use std::ffi::OsString;
-use std::path::Path;
 
 use procio::Cmd;
+
+use crate::run::program_base_name;
 
 /// The program and arguments that ask `tool` its version for a run of `base`. For `pytest`: the program the run
 /// itself starts, so the version recorded is the pytest that ran. A program whose base name starts with `python`
@@ -15,9 +16,10 @@ pub(crate) fn pytest_version_probe(
     if tool != "pytest" {
         return (tool.into(), vec!["--version".into()]);
     }
-    let python = Path::new(&base.program)
-        .file_name()
-        .is_some_and(|name| name.to_string_lossy().starts_with("python"));
-    let args: &[&str] = if python { &["-m", "pytest", "--version"] } else { &["--version"] };
+    let args: &[&str] = if program_base_name(&base.program.to_string_lossy()).starts_with("python") {
+        &["-m", "pytest", "--version"]
+    } else {
+        &["--version"]
+    };
     (base.program.clone(), args.iter().map(OsString::from).collect())
 }

@@ -18,6 +18,7 @@
 //! `-c`/`--shell-mode` runs a command string through a shell, so it gives None too.
 
 use super::option_words::option_words;
+use super::program_base_name::program_base_name;
 
 const GLOBAL_FLAGS: &[&str] = &[
     "-r",
@@ -59,7 +60,7 @@ const DLX_VALUED: &[&str] = &["--allow-build", "--package", "--reporter"];
 /// run a script), a shell command (`-c`), an option word the help does not list, no command word, or a command word
 /// after `exec` that starts with `-`.
 pub(crate) fn pnpm_starts(run: &[String], at: usize) -> Option<usize> {
-    if run[at].ends_with("pnpx") {
+    if program_base_name(&run[at]) == "pnpx" {
         return dlx_command(run, at + 1);
     }
     let mut next = at + 1;

@@ -9,6 +9,7 @@ fn words(text: &str) -> Vec<String> {
 fn finds_the_word_bun_starts() {
     let rows: Vec<(&str, usize, Option<usize>)> = vec![
         ("bunx vitest run", 0, Some(1)),
+        ("bunx.exe vitest", 0, Some(1)),
         ("bunx --bun vitest", 0, Some(2)),
         ("bunx -p vitest vitest run", 0, Some(3)),
         ("bunx --cwd=app vitest", 0, Some(2)),
