@@ -20,11 +20,11 @@ pub use directory_fingerprint::directory_fingerprint;
 pub use directory_listing::DirectoryListing;
 use directory_root::directory_root;
 pub(crate) use is_json_file::is_json_file;
-pub(crate) use legacy_check_folder::legacy_check_folder;
+pub use legacy_check_folder::legacy_check_folder;
 pub use read_directory::read_directory;
 pub use read_test_list::read_test_list;
 pub(crate) use sorted_entries::sorted_entries;
-pub(crate) use test_list_name::test_list_name;
+pub use test_list_name::test_list_name;
 pub use write_atomic::write_atomic;
 
 #[cfg(test)]
