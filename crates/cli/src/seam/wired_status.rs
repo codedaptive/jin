@@ -1,7 +1,6 @@
 //! wired_status: what `ccjin status` answers through the checks, receipts and runners crates (spec s8).
 use super::check_base::check_base;
 use super::declared_checks::declared_checks;
-use super::disputed_names::disputed_names;
 use super::narrowing_for::narrowing_for;
 use super::problem_from_checks::problem_from_checks;
 use super::with_receipt_parts::with_receipt_parts;
@@ -35,7 +34,7 @@ pub(crate) fn wired_status(folder: &Path, args: &StatusArgs) -> Result<Vec<Check
     }
     let store = receipts::open_store(&d.top)
         .map_err(|e| SeamError::Broke(format!("the store .jin/ cannot be opened: {e}")))?;
-    let disputed_tests = |dispute: &receipts::Dispute| disputed_names(&d.top, &store, dispute);
+    let disputed_tests = |dispute: &receipts::Dispute| store.disputed_tests_in_folder(dispute);
     let reads = StatusReads { disputed_tests: &disputed_tests };
     let now = receipts::now_ms();
     let versions = |c: &checks::Check| runners::tool_versions(c, &d.top);
