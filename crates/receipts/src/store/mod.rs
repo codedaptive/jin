@@ -4,6 +4,7 @@
 mod clear_dead_marks;
 mod clear_mark;
 mod dead_marks;
+mod disputed_tests_in_folder;
 mod full_receipt;
 mod is_receipt_id;
 mod layout;
