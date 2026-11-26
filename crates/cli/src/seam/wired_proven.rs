@@ -7,9 +7,9 @@ use super::SeamError;
 use crate::args::ProvenArgs;
 use crate::proof::{pinning_for, problem_from_refused, proof_report};
 use crate::report::{CheckReport, Problem};
-use ccvcslib::{GitVcs, Revision, Vcs};
+use ccvcslib::{GitVcs, Vcs};
 use checks::Check;
-use receipts::{Dispute, FullReceipt, NarrowedProof, Narrowing, PackageProblem, ProofError};
+use receipts::{Dispute, NarrowedProof, Narrowing, PackageProblem, ProofError};
 use std::cell::RefCell;
 use std::path::Path;
 
@@ -22,7 +22,7 @@ use std::path::Path;
 /// the check unproven, never failed. The commit's check-file problems, a package cover that cannot be resolved (as a
 /// check-file problem naming its fix) and the files under validation/jin/ that are not receipts are answered as
 /// problems; a commit with no jin.toml has nothing to prove. Receipts that disagree on a check's code answer
-/// disputed, naming the tests from the commit's own files (`disputed_at_commit`).
+/// disputed, naming the tests from the commit's own files (`receipts::disputed_tests_at_commit`).
 pub(crate) fn wired_proven(folder: &Path, args: &ProvenArgs) -> Result<Vec<CheckReport>, SeamError> {
     let top = GitVcs::default().working_copy_root(folder).map_err(|e| seam_error_from_git(&e))?;
     let (NarrowedProof { proof, standings }, narrowings) = narrowed_proof(&top, args).map_err(|e| match e {
@@ -39,7 +39,7 @@ pub(crate) fn wired_proven(folder: &Path, args: &ProvenArgs) -> Result<Vec<Check
     if !proof.has_check_file {
         return Err(SeamError::NoCheckFileAt(proof.commit));
     }
-    let disputed = |dispute: &Dispute| disputed_at_commit(&top, &proof.commit, dispute);
+    let disputed = |dispute: &Dispute| receipts::disputed_tests_at_commit(&top, &proof.commit, dispute);
     Ok(proof
         .checks
         .iter()
@@ -81,34 +81,6 @@ fn narrowed_proof(top: &Path, args: &ProvenArgs) -> Result<(NarrowedProof, Vec<N
         })
         .collect::<Result<Vec<_>, ProofError>>()?;
     Ok(proof_by_narrowing(base, &plain, reads))
-}
-
-/// The tests `dispute` is about (`receipts::disputed_tests`), read from `commit` alone: each receipt's list of names
-/// in its test list there (`receipts::test_list_name`), and its skipped names from its own `<id>.json` there, each
-/// from the first of the check's folders that holds it (`check_at_commit`). That file is read only for its skipped
-/// names; its id is not checked again here, since the proof already read and checked that receipt. A git error, a
-/// missing file or one that does not read gives that receipt nothing.
-fn disputed_at_commit(top: &Path, commit: &str, dispute: &Dispute) -> Vec<String> {
-    let revision = Revision(commit.to_string());
-    receipts::disputed_tests(
-        dispute,
-        |r| {
-            let list = check_at_commit(top, &revision, &r.check.id, &receipts::test_list_name(&r.tests.list))?;
-            Some(String::from_utf8(list).ok()?.lines().map(str::to_owned).collect())
-        },
-        |r| {
-            let bytes = check_at_commit(top, &revision, &r.check.id, &format!("{}.json", r.id))?;
-            serde_json::from_slice::<FullReceipt>(&bytes).ok().map(|full| full.skipped_tests)
-        },
-    )
-}
-
-/// The file `name` of check `check_id` at `revision`, from the first of the check's folders in receipts' read order
-/// (`receipts::check_folder_candidates`) that holds it; a git error counts as not found.
-fn check_at_commit(top: &Path, revision: &Revision, check_id: &str, name: &str) -> Option<Vec<u8>> {
-    receipts::check_folder_candidates(check_id).into_iter().find_map(|folder| {
-        GitVcs::default().file_bytes_at_revision(top, revision, &format!("{folder}/{name}")).ok().flatten()
-    })
 }
 
 /// A package cover that cannot be resolved, as a problem where the check that names the package is declared: its
