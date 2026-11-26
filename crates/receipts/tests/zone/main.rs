@@ -2,6 +2,7 @@ mod base_receipt_at_narrowed;
 mod build_signature;
 mod check_folder_candidates;
 mod disputed_tests_at_commit;
+mod disputed_tests_in_folder;
 mod write_back_narrowed_locked;
 mod write_back_reach_narrowed_locked;
 mod cover_globs;
