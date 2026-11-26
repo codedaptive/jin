@@ -1,4 +1,6 @@
 //! `which`: where a program would be found on PATH (and PATHEXT on Windows). Looks at files only; runs nothing.
+//! It reads this process's PATH and ignores any `Cmd`; for the program a `Cmd` would start (its env and cwd), use
+//! `which_for`.
 //!
 //! No sibling unit tests: it reads this process's PATH and PATHEXT. Its lookup has its own: `which_in` in
 //! `which_in_tests.rs` and the candidate names (`path_candidates`) in `path_candidates_tests.rs`. `which` is proved by

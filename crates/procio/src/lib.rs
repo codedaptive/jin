@@ -1,9 +1,9 @@
 //! procio: the one place Tensile runs another program. It holds the runner (`run`, `Cmd`, `Output`, `which`,
-//! `ProcError` and their helpers), and adds the logged run: the whole output to a log (or stdout and stderr to a
-//! log each), the hang watch, the wall-clock limit and the stop of the process tree (spec s11, s22 item 5), and the
-//! clean run: an allowed list of inherited variables and a scratch home removed after the run (spec s14). On unix
-//! the tree is found in the process table and stopped by signals; on Windows it runs in a job object, which is
-//! terminated whole and whose accounting gives the tree's CPU.
+//! `which_for`, `ProcError` and their helpers), and adds the logged run: the whole output to a log (or stdout and
+//! stderr to a log each), the hang watch, the wall-clock limit and the stop of the process tree (spec s11, s22 item
+//! 5), and the clean run: an allowed list of inherited variables and a scratch home removed after the run (spec s14).
+//! On unix the tree is found in the process table and stopped by signals; on Windows it runs in a job object, which
+//! is terminated whole and whose accounting gives the tree's CPU.
 //!
 //! The runner is copied from Temperare's procio v0.3.0.
 //!
@@ -27,6 +27,7 @@ mod cpu_ledger_record;
 #[cfg(unix)]
 mod cpu_ledger_total;
 mod exit_outcome;
+mod find_program;
 mod hang_watch;
 mod hang_watch_new;
 mod hang_watch_observe;
@@ -116,6 +117,7 @@ mod wait_deadline;
 #[cfg(unix)]
 mod watch_run;
 mod which;
+mod which_for;
 mod which_in;
 #[cfg(any(windows, test))]
 mod windows;
@@ -138,6 +140,7 @@ pub use run_clean::run_clean;
 pub use run_logged::run_logged;
 pub use run_spec::RunSpec;
 pub use which::which;
+pub use which_for::which_for;
 
 #[cfg(test)]
 mod alive_line_tests;
@@ -157,6 +160,8 @@ mod cpu_ledger_record_tests;
 mod cpu_ledger_total_tests;
 #[cfg(test)]
 mod exit_outcome_tests;
+#[cfg(test)]
+mod find_program_tests;
 #[cfg(test)]
 mod hang_watch_new_tests;
 #[cfg(test)]

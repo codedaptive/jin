@@ -229,7 +229,10 @@ fn external_signal_is_distinct_from_exit_code() {
     let dir = TempDir::new();
     let pidfile = dir.path("pid");
     let cmd = shell("echo $$ > pid; exec sleep 60", "");
-    let run_spec = spec(cmd, &dir);
+    let mut run_spec = spec(cmd, &dir);
+    // The run is silent by design; a loaded machine can delay the kill below, so the window is wide enough that the
+    // kill, sent as soon as the pid file appears, lands before the run could be called Hung.
+    run_spec.hang_window = Duration::from_secs(5);
     let handle = thread::spawn(move || run_logged(&run_spec));
     let deadline = Instant::now() + Duration::from_secs(60);
     let pid = loop {
@@ -270,6 +273,9 @@ fn running_process_emits_alive_line_on_stderr() {
         let dir = TempDir::new();
         let mut run_spec = spec(shell("sleep 1", "ping -n 2 127.0.0.1 >nul"), &dir);
         run_spec.alive_every = Some(Duration::from_millis(200));
+        // The run is silent for its whole second; on unix a loaded machine can stretch that, so the window is 5 s,
+        // wider than spec()'s 2 s. Windows keeps 10 s.
+        run_spec.hang_window = Duration::from_secs(if cfg!(windows) { 10 } else { 5 });
         assert_eq!(run_logged(&run_spec).outcome, Outcome::Exited { code: 0 });
         return;
     }
@@ -436,8 +442,14 @@ fn term_ignoring_process_is_killed_after_grace() {
 fn noisy_idle_process_exits_instead_of_being_hung() {
     let dir = TempDir::new();
     let cmd = shell(
-        "for i in 1 2 3 4 5 6; do echo tick; sleep 0.5; done",
-        "for /l %i in (1,1,6) do @(echo tick & ping -n 2 127.0.0.1 >nul)",
+        "i=0; while [ $i -lt 16 ]; do echo tick; sleep 0.5; i=$((i+1)); done",
+        "ping -n 30 127.0.0.1",
     );
-    assert_eq!(run_logged(&spec(cmd, &dir)).outcome, Outcome::Exited { code: 0 });
+    let mut run_spec = spec(cmd, &dir);
+    // On unix a loaded machine can starve the writer for a second or more, so the window is 5 s, wider than spec()'s
+    // 2 s; the unix writer runs about 8 s, so the run would be Hung if its output did not count. On Windows the writer
+    // is one ping process printing a reply about once a second, so the tree's CPU stays under Hung's 1% rule and only
+    // its output growth keeps the run from Hung; it runs about 29 s against the 10 s window.
+    run_spec.hang_window = Duration::from_secs(if cfg!(windows) { 10 } else { 5 });
+    assert_eq!(run_logged(&run_spec).outcome, Outcome::Exited { code: 0 });
 }
