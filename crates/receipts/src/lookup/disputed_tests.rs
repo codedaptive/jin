@@ -15,8 +15,8 @@ use super::Dispute;
 /// receipt that counts skipped tests but names none, or one that cannot be read, passes nothing.
 ///
 /// In a folder, `ran` is `|r| read_test_list(root, &r.check.id, &r.tests.list)` and `skipped` is
-/// `|r| store.full_receipt(&r.id).map(|full| full.skipped_tests)`; at a commit the caller reads the commit's list
-/// and receipt file.
+/// `|r| store.full_receipt(&r.id).map(|full| full.skipped_tests)`; at a commit `disputed_tests_at_commit` reads the
+/// commit's list and receipt file.
 pub fn disputed_tests(
     dispute: &Dispute,
     ran: impl Fn(&Receipt) -> Option<Vec<String>>,

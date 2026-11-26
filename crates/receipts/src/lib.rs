@@ -1,8 +1,8 @@
 //! receipts: one receipt per run, never changed afterwards, and the answer from one.
 //!
 //! The build signature that tells receipts made by a given build from others (`build`), the covered-code hash and the
-//! key (`cover`, `key`), the covered entries from a commit (`entries`), the proof at a commit and a reach run's base
-//! receipt (`proof`), the receipt and its id
+//! key (`cover`, `key`), the covered entries from a commit (`entries`), the proof at a commit, a reach run's base
+//! receipt and the tests a dispute is about at a commit (`proof`), the receipt and its id
 //! (`receipt`), whether a second run agrees with a receipt or a claim (`reproduce`), the list of test names
 //! (`test_names`), the scrub of what a shared receipt may hold (`scrub`), the shared directory `validation/jin/`
 //! (`directory`), the local store `.jin/` (`store`), one run at a time per folder (`process`, `lock`, `run`), the
@@ -51,8 +51,8 @@ pub use lookup::{
 pub use platform::{current_platform, now_ms, Here};
 pub use process::process_alive;
 pub use proof::{
-    base_receipt_at, base_receipt_at_narrowed, proof_at_commit, proof_at_commit_with, CheckProof, CommitProof,
-    NarrowedProof, PackageProblem, ProofError,
+    base_receipt_at, base_receipt_at_narrowed, disputed_tests_at_commit, proof_at_commit, proof_at_commit_with,
+    CheckProof, CommitProof, NarrowedProof, PackageProblem, ProofError,
 };
 pub use receipt::{
     key_of, read_full_receipt_file, read_receipt_file, receipt_id, receipt_text_without_id, seal_full_receipt,
