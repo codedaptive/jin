@@ -11,8 +11,6 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use crate::command_for::command_for;
-#[cfg(windows)]
-use crate::{is_executable::is_executable, resolve_program::resolve_program};
 #[cfg(unix)]
 use crate::kill_group::kill_group;
 use crate::poll_exit_after_pipes::poll_exit_after_pipes;
@@ -20,8 +18,7 @@ use crate::spawn_error::spawn_error;
 use crate::spawn_reader::spawn_reader;
 use crate::spawn_writer::spawn_writer;
 use crate::wait_deadline::wait_deadline;
-#[cfg(not(windows))]
-use crate::which;
+use crate::which_for::which_for;
 #[cfg(windows)]
 use crate::windows::job::Job;
 use crate::{Cmd, Output, ProcError};
@@ -136,13 +133,10 @@ fn joined<T>(handle: JoinHandle<io::Result<T>>) -> io::Result<T> {
     handle.join().unwrap_or_else(|_| Err(io::Error::other("a pipe thread panicked")))
 }
 
-/// Whether the spawn's own lookup finds the program (on Windows `command_for`'s), so NotFound means not found.
+/// Whether `which_for`, the lookup that matches what `run` starts (the Cmd's own PATH and cwd), finds the program,
+/// so NotFound means not found.
 fn found(cmd: &Cmd) -> bool {
-    #[cfg(windows)]
-    let found = resolve_program(cmd, None, &[], |name| std::env::var_os(name), is_executable);
-    #[cfg(not(windows))]
-    let found = which(&cmd.program);
-    found.is_some()
+    which_for(cmd).is_some()
 }
 
 fn spawn_failed(cmd: &Cmd, io: io::Error) -> ProcError {

@@ -1,6 +1,7 @@
 //! `find_program`: the file a command's program names, found on the PATH (and on Windows the PATHEXT) the command
 //! itself will see, under the platform's rules. Pure: the inherited environment and the "is a program" check are
-//! given, and it reads nothing else except the process's current folder, to make a relative cwd absolute.
+//! given, and it reads nothing else except the process's current folder, to make a relative cwd absolute and, on
+//! Windows with a cwd set, a relative PATH entry.
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
@@ -20,10 +21,13 @@ const DEFAULT_PATHEXT: &str = ".COM;.EXE;.BAT;.CMD";
 /// run, not where the run may look, so a clean run whose kept list leaves PATHEXT out still finds `npm.cmd`.
 /// Elsewhere PATHEXT is never read and the name is tried as given.
 ///
-/// A program holding a path separator, with `cmd.cwd` set, is joined onto that cwd (see `placed`; an absolute
-/// program keeps its own path): the child runs there, so a relative program names a file under it, as the OS does on
-/// unix after the chdir. `is_program` is asked about the joined path and the function returns it. A bare name reads
-/// PATH and never the cwd.
+/// With `cmd.cwd` set, a relative candidate is placed (see `placement`; an absolute one keeps its own path), and
+/// `is_program` is asked about the placed path, which the function returns. A program holding a path separator is
+/// joined onto that cwd: the child runs there, so it names a file under it, as the OS does on unix after the chdir.
+/// A bare name found through a relative PATH entry is joined onto the cwd under unix rules, since std's unix spawn
+/// changes to the cwd before it searches PATH (proved by `a_relative_path_entry_is_searched_under_the_cwd` in
+/// tests/run.rs); under Windows rules it is made absolute against this process's folder, where CreateProcess
+/// resolves it. Without a cwd every candidate is returned as found.
 pub(crate) fn find_program(
     cmd: &Cmd,
     kept: Option<&[(OsString, OsString)]>,
@@ -38,14 +42,24 @@ pub(crate) fn find_program(
             .unwrap_or_else(|| OsString::from(DEFAULT_PATHEXT))
     });
     let path = seen("PATH", cmd, kept, extra, &inherited, windows);
-    let in_cwd = cmd.cwd.as_deref().filter(|_| cmd.program.to_string_lossy().chars().any(std::path::is_separator));
+    let separator = cmd.program.to_string_lossy().chars().any(std::path::is_separator);
     path_candidates(&cmd.program, path.as_deref(), pathext.as_deref())
         .into_iter()
-        .map(|candidate| match in_cwd {
-            Some(cwd) => placed(cwd, &candidate),
-            None => candidate,
-        })
+        .map(|candidate| placement(cmd.cwd.as_deref(), separator, windows, candidate))
         .find(|candidate| is_program(candidate))
+}
+
+/// Where the spawn will look for `candidate` when the child runs in `cwd`. Under `cwd` (see `placed`) for a program
+/// holding a separator, and under unix rules for a bare one too. A bare name under Windows rules: absolute against
+/// this process's folder (kept as is if that fails), because `command_for` starts the returned path, and one
+/// absolute path keeps cmd.exe, which would read a relative .cmd against the child's cwd, on the file checked here.
+fn placement(cwd: Option<&Path>, separator: bool, windows: bool, candidate: PathBuf) -> PathBuf {
+    match cwd {
+        None => candidate,
+        Some(_) if candidate.is_absolute() => candidate,
+        Some(cwd) if separator || !windows => placed(cwd, &candidate),
+        Some(_) => std::path::absolute(&candidate).unwrap_or(candidate),
+    }
 }
 
 /// `candidate` under `cwd`, made absolute when a relative cwd leaves it relative (kept as joined if that fails).

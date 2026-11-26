@@ -38,10 +38,27 @@ fn find_program_cases() {
             exists: vec!["a/make".into(), "b/make".into()], expected: Some("a/make".into()) },
         Case { label: "unix ignores PATHEXT", program: "make".into(), cwd: None, env: vec![],
             pathext: Some(".CMD"), windows: false, exists: vec!["a/make.CMD".into()], expected: None },
+        Case { label: "unix relative PATH entry under cwd", program: "tool".into(), cwd: Some(cwd.clone()),
+            env: vec![("PATH".into(), "bin".into())], pathext: None, windows: false,
+            exists: vec![cwd.join("bin/tool")], expected: Some(cwd.join("bin/tool")) },
+        Case { label: "unix relative PATH entry only under the parent", program: "tool".into(), cwd: Some(cwd.clone()),
+            env: vec![("PATH".into(), "bin".into())], pathext: None, windows: false,
+            exists: vec!["bin/tool".into()], expected: None },
+        Case { label: "unix relative PATH entry without cwd", program: "tool".into(), cwd: None,
+            env: vec![("PATH".into(), "bin".into())], pathext: None, windows: false,
+            exists: vec!["bin/tool".into()], expected: Some("bin/tool".into()) },
+        Case { label: "windows relative PATH entry is the parent's", program: "tool".into(), cwd: Some(cwd.clone()),
+            env: vec![("PATH".into(), "bin".into())], pathext: Some(".CMD"), windows: true,
+            exists: vec![std::env::current_dir().unwrap().join("bin").join("tool.CMD")],
+            expected: Some(std::env::current_dir().unwrap().join("bin").join("tool.CMD")) },
+        Case { label: "windows relative PATH entry is not under cwd", program: "tool".into(), cwd: Some(cwd.clone()),
+            env: vec![("PATH".into(), "bin".into())], pathext: Some(".CMD"), windows: true,
+            exists: vec![cwd.join("bin/tool.CMD")], expected: None },
         Case { label: "windows separator and PATHEXT", program: windows_program.into(), cwd: Some(cwd), env: vec![],
             pathext: Some(".CMD"), windows: true, exists: vec![windows_result.clone()], expected: Some(windows_result) },
     ];
 
+    let mut failures = Vec::new();
     for case in cases {
         let cmd = Cmd { cwd: case.cwd, env: case.env, ..Cmd::new(case.program) };
         let actual = find_program(&cmd, None, &[], |name: &OsStr| {
@@ -53,6 +70,9 @@ fn find_program_cases() {
                 None
             }
         }, |path: &Path| case.exists.iter().any(|candidate| candidate == path), case.windows);
-        assert_eq!(actual, case.expected, "{}", case.label);
+        if actual != case.expected {
+            failures.push(format!("{}: left: {:?}, right: {:?}", case.label, actual, case.expected));
+        }
     }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

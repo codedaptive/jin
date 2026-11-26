@@ -13,13 +13,14 @@ use crate::is_executable::is_executable;
 use crate::Cmd;
 
 /// The executable file the program of `cmd` names, found the way the run will look for it, on every platform;
-/// `None` when there is none. A relative PATH entry is checked against this process's folder.
+/// `None` when there is none. With `cmd.cwd` set, a relative PATH entry is looked in under that cwd on unix (where
+/// the system searches after changing to it) and against this process's folder on Windows (as the spawn resolves it).
 ///
 /// PATH is the Cmd's own: `cmd.env` over `cmd.env_remove` over this process's, compared ignoring case on Windows. On
 /// Windows PATHEXT's extensions are tried (the command's, else this process's, else the default). A program holding
 /// a separator, with `cmd.cwd` set, is looked for under that cwd (made absolute when the cwd is relative); a bare
-/// name never reads the cwd. With no PATH a bare name gives `None`, though the system may still search its own
-/// default path when the program starts.
+/// name reads the cwd only through a relative PATH entry on unix (above). With no PATH a bare name gives `None`,
+/// though the system may still search its own default path when the program starts.
 pub fn which_for(cmd: &Cmd) -> Option<PathBuf> {
     find_program(cmd, None, &[], |name| std::env::var_os(name), is_executable, cfg!(windows))
 }

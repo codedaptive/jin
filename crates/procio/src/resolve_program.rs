@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use crate::find_program::find_program;
 use crate::Cmd;
 
-/// The program `cmd` starts under Windows' rules (names ignoring case, PATHEXT tried): the one lookup `command_for`
-/// uses for the spawn and `run` uses for its NotFound and Spawn errors there. See `find_program`.
+/// The program `cmd` starts under Windows' rules (names ignoring case, PATHEXT tried): the lookup `command_for`
+/// uses for the spawn there. See `find_program`.
 pub(crate) fn resolve_program(
     cmd: &Cmd,
     kept: Option<&[(OsString, OsString)]>,
