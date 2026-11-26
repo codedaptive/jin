@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 use checks::Check;
 use procio::Cmd;
 
-use super::program_in_folder::program_in_folder;
 use super::reader::Reader;
 use super::reader_for::reader_for;
 
@@ -19,9 +18,9 @@ use super::reader_for::reader_for;
 /// plainly names each test it ran (spec s10 duty 3). The runner decides what starts the tool: pytest when the program
 /// is pytest or the word a Python launcher starts is pytest; go when the program's base name is `go` or the word `env`
 /// starts is go; vitest when the program is vitest or the word a JavaScript launcher starts is vitest (`tool_at`). Any
-/// other run (`make test`, `env make go test`) is left as written. A relative program holding a path separator is
-/// joined to that folder, so it does not depend on Tensile's own folder; a bare name is looked up on PATH
-/// (`program_in_folder`). An empty `run` gives an empty program, which is never found.
+/// other run (`make test`, `env make go test`) is left as written. The program is passed as written: a relative
+/// program holding a path separator is found by procio under the run's folder (the `cwd`), and a bare name is looked
+/// up on PATH. An empty `run` gives an empty program, which is never found.
 pub(crate) fn run_command(check: &Check, repo_root: &Path, names: &[String]) -> Cmd {
     let reader = reader_for(check).ok();
     let narrowed = reader
@@ -32,13 +31,11 @@ pub(crate) fn run_command(check: &Check, repo_root: &Path, names: &[String]) -> 
         Some(report) => report(&narrowed),
         None => narrowed,
     };
-    let cwd = check_folder(check, repo_root);
-    let program = program_in_folder(words.first().map(String::as_str).unwrap_or("").as_ref(), &cwd);
     Cmd {
         args: words.iter().skip(1).map(Into::into).collect(),
-        cwd: Some(cwd),
+        cwd: Some(check_folder(check, repo_root)),
         env: check.env.iter().map(|(name, value)| (name.into(), value.into())).collect(),
-        ..Cmd::new(program)
+        ..Cmd::new(words.first().map(String::as_str).unwrap_or(""))
     }
 }
 

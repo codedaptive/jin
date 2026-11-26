@@ -19,5 +19,6 @@ mod reach;
 mod go;
 mod vitest;
 mod reproduce;
+mod relative_program;
 mod reproduce_failed_checkout;
 mod measure;
