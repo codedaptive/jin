@@ -5,7 +5,7 @@
 #
 # The machine clones from GitHub (Bob-chat-session #2725): the commit is pushed to origin as a throwaway branch,
 # ci/<short> (#2739), so a commit on no branch (a request's) can be tested too; the branch is deleted after the
-# run. The machine clones tensile at the commit into C:\Users\thatc\jin-ci\<short>\ and cargo fetches ccvcslib by
+# run. The machine clones tensile at the commit into <home>\jin-ci\<short>\, under the home of the user ssh logs in as, and cargo fetches ccvcslib by
 # the tag Cargo.lock pins, through the git CLI. There it runs
 #   1. cargo test --workspace --locked over the unit and integration groups (not validation, which measures and runs
 #      in release on the quiet machine: scripts/test_one.sh);
@@ -24,7 +24,13 @@ sha=$(git -C "$repo" rev-parse --verify "${1:-develop}^{commit}") || exit 2
 short=$(printf '%s' "$sha" | cut -c1-12)
 url=$(git -C "$repo" remote get-url origin) || exit 2
 ref="refs/heads/ci/$short"
-remote="C:\\Users\\thatc\\jin-ci\\$short"
+# A machine that does not answer in 20 s, or stops answering for 2 minutes, ends the run with exit 2 rather than
+# hanging (receipts #2775).
+ssh_opts="-o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=30 -o ServerAliveCountMax=4"
+# The folder goes under the home of the user ssh logs in as, which the machine names, so no user name is written here.
+home=$(ssh $ssh_opts "$host" 'Write-Output $env:USERPROFILE' | tr -d '\r') || exit 2
+[ -n "$home" ] || exit 2
+remote="$home\\jin-ci\\$short"
 out="$repo/target/windows-run/$short"
 
 # The unit and integration groups: every crate's library and binaries, and each test target in a crate's tests/
@@ -67,9 +73,7 @@ if (Test-Path .jin\\receipts) { Copy-Item -Recurse .jin\\receipts ..\\out\\store
 Set-Content -Encoding ascii -Path ..\\out\\exits.txt -Value "cargo_test=\$test", "ccjin_run=\$jin"
 EOF
 
-# Ship the steps, run, fetch, delete. The machine's folder goes even when a step fails. A machine that does not
-# answer in 20 s, or stops answering for 2 minutes, ends the run with exit 2 rather than hanging (receipts #2775).
-ssh_opts="-o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=30 -o ServerAliveCountMax=4"
+# Ship the steps, run, fetch, delete. The machine's folder goes even when a step fails.
 ssh $ssh_opts "$host" "New-Item -ItemType Directory -Force -Path '$remote' | Out-Null" || exit 2
 COPYFILE_DISABLE=1 tar -c -f - -C "$stage" run.ps1 | ssh $ssh_opts "$host" "tar -x -f - -C '$remote'" || exit 2
 rc=0
@@ -77,7 +81,7 @@ ssh $ssh_opts "$host" "powershell -NoProfile -ExecutionPolicy Bypass -File '$rem
 rm -rf "$out"
 mkdir -p "$out"
 ssh $ssh_opts "$host" "tar -c -f - -C '$remote' out" | tar -x -f - -C "$out" || rc=2
-# Messages go through printf '%s': sh's echo reads the \t in C:\Users\thatc as a tab.
+# Messages go through printf '%s': sh's echo reads a Windows path's backslashes as escapes (\t as a tab).
 ssh $ssh_opts "$host" "Remove-Item -Recurse -Force '$remote'" ||
   printf '%s\n' "windows_run: could not remove $remote on $host"
 
