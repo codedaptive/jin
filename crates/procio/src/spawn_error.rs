@@ -5,7 +5,8 @@ use std::io;
 
 use crate::ProcError;
 
-/// `NotFound` when the OS said "no such file" and the program was not found by `which`; `Spawn` otherwise.
+/// `NotFound` when the OS said "no such file" and `which_for`, the lookup that matches what `run` starts, did not find
+/// the program; `Spawn` otherwise.
 ///
 /// `found` is needed because a missing cwd also fails with "no such file": a program that exists must then stay
 /// `Spawn`, or callers would report a present program as not found.

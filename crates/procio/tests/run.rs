@@ -57,6 +57,51 @@ fn missing_absolute_path_is_not_found() {
 }
 
 #[test]
+fn a_relative_program_under_a_cwd_without_it_is_not_found() {
+    let dir = TempDir::new();
+    let program = if cfg!(windows) { ".\\x.exe" } else { "./x.sh" };
+    let cmd = Cmd { cwd: Some(dir.0.clone()), ..Cmd::new(program) };
+    match run(&cmd) {
+        Err(ProcError::NotFound { program: actual }) => assert_eq!(actual, OsString::from(program)),
+        other => panic!("expected NotFound, got {other:?}"),
+    }
+}
+
+// Windows also searches its system folders, so spawn could still find a program absent from PATH.
+#[cfg(unix)]
+#[test]
+fn a_program_only_on_this_processs_path_is_not_found() {
+    let dir = TempDir::new();
+    let cmd = Cmd { env: vec![("PATH".into(), dir.0.clone().into())], ..Cmd::new("sh") };
+    match run(&cmd) {
+        Err(ProcError::NotFound { program }) => assert_eq!(program, OsString::from("sh")),
+        other => panic!("expected NotFound, got {other:?}"),
+    }
+}
+
+// Windows starts what find_program resolves against this process's folder, a different rule.
+#[cfg(unix)]
+#[test]
+fn a_relative_path_entry_is_searched_under_the_cwd() {
+    use std::os::unix::fs::PermissionsExt;
+
+    assert!(!std::path::Path::new("bin/tool").exists());
+    let dir = TempDir::new();
+    fs::create_dir(dir.path("bin")).unwrap();
+    let tool = dir.path("bin/tool");
+    fs::write(&tool, "#!/bin/sh\necho under-cwd\nexit 0\n").unwrap();
+    fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
+    let cmd = Cmd {
+        cwd: Some(dir.0.clone()),
+        env: vec![("PATH".into(), "bin".into())],
+        ..Cmd::new("tool")
+    };
+    let out = run(&cmd).unwrap();
+    assert_eq!(out.code, Some(0));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("under-cwd"));
+}
+
+#[test]
 fn missing_cwd_with_existing_program_is_spawn() {
     let dir = TempDir::new();
     let program = if cfg!(windows) { "cmd" } else { "true" };
