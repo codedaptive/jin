@@ -8,15 +8,15 @@ use crate::{check_folder_candidates, disputed_tests, test_list_name, Dispute, Fu
 
 /// The tests `dispute` is about (`disputed_tests`), read from `commit` alone: each proven receipt's names from its test
 /// list there (`test_list_name`), and, when it skipped tests, its skipped names from its own `<id>.json` there, each
-/// file from the first of the check's folders that holds it, the hashed folder else the legacy one
-/// (`check_folder_candidates`). Everything is read through the commit's tree, listed once; no store and no checkout
-/// are touched.
+/// file from the first of the check's folders that holds it (hashed, else legacy: `check_folder_candidates`).
+/// Everything is read through the commit's tree, listed once; no store and no checkout are touched.
 ///
 /// `commit` is an object id, as the proof gives it (`CommitProof::commit`): `files_at_revision` refuses a name such as
-/// `HEAD`. A git error, a missing list or one that is not UTF-8, or, for a receipt that skipped tests, a missing
-/// `<id>.json` or one that does not parse, gives that receipt nothing; a receipt that skipped none never reads its
-/// file. A directory or gitlink at the path reads as not found. The receipt file is read only for its skipped names:
-/// its id is not checked against the file name.
+/// `HEAD`. A list there that is not UTF-8 gives nothing, and a file that cannot be read counts as not found: a
+/// directory or gitlink at the path reads as not found. A git error, a list in none of the folders, or, for a receipt
+/// that skipped tests, a missing `<id>.json` or one that does not parse, gives that receipt nothing; a receipt that
+/// skipped none never reads its file. The receipt file is read only for its skipped names: its id is not checked
+/// against the file name.
 pub fn disputed_tests_at_commit(repo: &Path, commit: &str, dispute: &Dispute) -> Vec<String> {
     let tree = GitVcs::default().files_at_revision(repo, &Revision(commit.to_owned())).unwrap_or_default();
     let reader = CommitReader { repo, tree: &tree };

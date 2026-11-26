@@ -15,7 +15,7 @@ type Row = (&'static str, Option<&'static [u8]>, Option<&'static [u8]>, &'static
 
 #[test]
 fn disputed_tests_at_commit_reads_only_the_commit() {
-    let rows: [Row; 13] = [
+    let rows: [Row; 14] = [
         ("hashed folder", Some(b"suite::two\nsuite::one\n"), None, "normal", &["suite::one", "suite::two"]),
         ("legacy folder", None, Some(b"suite::two\nsuite::one\n"), "normal", &["suite::one", "suite::two"]),
         ("both folders", Some(b"suite::two\n"), Some(b"suite::one\n"), "normal", &["suite::two"]),
@@ -26,6 +26,7 @@ fn disputed_tests_at_commit_reads_only_the_commit() {
         ("unreadable json", Some(b"suite::one\nsuite::two\n"), None, "unreadable", &[]),
         ("different json id", Some(b"suite::one\nsuite::two\n"), None, "different id", &["suite::two"]),
         ("non-utf8 list", Some(b"suite::one\n\xff"), None, "normal", &[]),
+        ("non-utf8 hashed list beside a good legacy list", Some(b"suite::one\n\xff"), Some(b"suite::one\nsuite::two\n"), "normal", &[]),
         ("uncommitted list", Some(b"suite::one\nsuite::two\n"), None, "uncommitted", &[]),
         ("missing commit", Some(b"suite::one\nsuite::two\n"), None, "missing commit", &[]),
         ("not a repository", Some(b"suite::one\nsuite::two\n"), None, "not a repository", &[]),
