@@ -29,7 +29,6 @@ mod pnpm_starts;
 mod poetry_starts;
 mod probe_cmd;
 mod program_base_name;
-mod program_in_folder;
 mod python_starts;
 mod read_exited;
 mod reader;
@@ -104,8 +103,6 @@ mod poetry_starts_tests;
 mod probe_cmd_tests;
 #[cfg(test)]
 mod program_base_name_tests;
-#[cfg(test)]
-mod program_in_folder_tests;
 #[cfg(test)]
 mod python_starts_tests;
 #[cfg(test)]

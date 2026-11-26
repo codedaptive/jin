@@ -10,7 +10,8 @@ pub(super) const MIXED_VERBOSE: &str = include_str!("testdata/mixed-verbose.out"
 pub(super) const BUILD_FAILED: &str = include_str!("testdata/build-failed.out");
 /// Everything passes; the two rows print only `started`. Exit 0.
 pub(super) const PASS: &str = include_str!("testdata/pass.out");
-/// `PASS`'s package with `--verbose`. Exit 0.
+/// `PASS`'s package with `--verbose`; the `TemporaryDirectory.*` paths on its first two lines are rewritten under
+/// `/tmp/`. Exit 0.
 pub(super) const PASS_VERBOSE: &str = include_str!("testdata/pass-verbose.out");
 /// Only skipped tests, one XCTest and one Swift Testing. Exit 0.
 pub(super) const SKIPS: &str = include_str!("testdata/skips.out");

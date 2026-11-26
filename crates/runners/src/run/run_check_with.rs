@@ -74,7 +74,11 @@ pub(crate) fn run_check_with(
     let root = copy.as_ref().map_or(repo_root, |copy| copy.root.as_path());
     let cmd = run_command(check, root, &options.names);
     let program = cmd.program.to_string_lossy().into_owned();
-    if let Some(tool) = missing_tool(&check.tools, reader, &program, |tool| procio::which(tool).is_some()) {
+    // The program is looked for the way the run will start it (its cwd, its PATH); the other tools on this PATH.
+    let found = |tool: &str| {
+        if tool == program { procio::which_for(&cmd).is_some() } else { procio::which(tool).is_some() }
+    };
+    if let Some(tool) = missing_tool(&check.tools, reader, &program, found) {
         return not_started(not_available(tool), code_before);
     }
     let results = match results_path(check, reader, root, scratch) {
