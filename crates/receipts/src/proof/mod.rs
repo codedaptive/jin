@@ -1,5 +1,6 @@
 //! The proof at a commit (spec s12): each check's key over the commit's own code and the receipt the commit holds
-//! for it, read from git alone. From the same reading, the base receipt a `--reach` run carries (spec s13).
+//! for it, read from git alone. From the same reading, the base receipt a `--reach` run carries (spec s13). From the
+//! commit's tree alone, the tests a dispute is about.
 
 mod base_receipt_at;
 mod base_receipt_at_narrowed;
@@ -10,6 +11,7 @@ mod commit_read;
 mod commit_reader;
 mod commit_receipt;
 mod commit_receipts;
+mod disputed_tests_at_commit;
 mod governing_receipt;
 mod narrowed_proof;
 mod package_paths;
@@ -28,6 +30,7 @@ pub(crate) use commit_read::CommitRead;
 use commit_reader::CommitReader;
 use commit_receipt::CommitReceipt;
 use commit_receipts::commit_receipts;
+pub use disputed_tests_at_commit::disputed_tests_at_commit;
 use governing_receipt::governing_receipt;
 pub use narrowed_proof::NarrowedProof;
 use package_paths::package_paths;
