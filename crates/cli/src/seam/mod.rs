@@ -12,7 +12,6 @@ mod declared;
 mod declared_checks;
 mod disk_reader;
 mod dispute_reply;
-mod disputed_names;
 mod glob_notes;
 mod glob_problems;
 mod folder_key;

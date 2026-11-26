@@ -82,7 +82,7 @@ pub(crate) fn run_one(
         .unzip();
     let latest = latest_receipt(&all, &definition).map(|stored| &stored.receipt);
     let (report, count) = match (dispute.as_ref().filter(|_| !settles), answer) {
-        (Some(unsettled), answer) => dispute_reply(base, unsettled, answer.as_ref(), &owed, top, store, &key),
+        (Some(unsettled), answer) => dispute_reply(base, unsettled, answer.as_ref(), &owed, store, &key),
         (None, Some(answer)) => reply_with_receipt(base, &answer.receipt, None, &owed, store, &key),
         (None, None) => match run_plan_for(check, files, top, covered, latest, dispute, args, local) {
             Ok(plan) => ran_reply(base, plan, &owed, store, &key),

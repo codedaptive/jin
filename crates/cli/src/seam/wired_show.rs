@@ -1,6 +1,5 @@
 //! wired_show: what `ccjin show` answers through the receipts crate.
 use super::declared_checks::declared_checks;
-use super::disputed_names::disputed_names;
 use super::seam_error_from_git::seam_error_from_git;
 use super::shared_folder::shared_folder;
 use super::{SeamError, Shown};
@@ -71,7 +70,7 @@ fn standing_for_check(folder: &Path, store: &Store, id: &str) -> Result<Option<S
     let stored = receipts::narrowed_candidates(&store.receipts(id), &Narrowing::default());
     let rules = receipts::check_rules_of(check);
     if rules.fresh {
-        return Ok(fresh_record(&d.top, store, &stored, &key, &rules));
+        return Ok(fresh_record(store, &stored, &key, &rules));
     }
     let CheckAnswer { answer, owed } = receipts::answer_on_platform(&stored, &key, &rules, &receipts::current_platform());
     if let Some(answer) = answer.filter(|a| a.in_directory) {
@@ -85,10 +84,10 @@ fn standing_for_check(folder: &Path, store: &Store, id: &str) -> Result<Option<S
 /// narrowed to validly signed ones), the newest that counts on this code
 /// (`receipts::newest_counting`: by start time, whatever its verdict, with platforms named only theirs), with its age
 /// now (spec s12). A receipt in this machine's store alone is never named. When those shared receipts disagree
-/// (`receipts::dispute_for_check`), the dispute and the tests it is about, read under `top` and from `store` (spec s9:
-/// a disagreement is a verdict). `None` when no shared receipt counts.
+/// (`receipts::dispute_for_check`), the dispute and the tests it is about, read from validation/jin/ under the
+/// store's root and the skipped names through `store` (`Store::disputed_tests_in_folder`; spec s9: a disagreement
+/// is a verdict). `None` when no shared receipt counts.
 fn fresh_record(
-    top: &Path,
     store: &Store,
     stored: &[StoredReceipt],
     key: &ReceiptKey,
@@ -100,7 +99,7 @@ fn fresh_record(
     Some(Shown {
         for_check: true,
         fresh_age_ms: Some(receipts::now_ms().saturating_sub(newest.receipt.time.started_ms)),
-        disputed_tests: dispute.as_ref().map(|d| disputed_names(top, store, d)).unwrap_or_default(),
+        disputed_tests: dispute.as_ref().map(|d| store.disputed_tests_in_folder(d)).unwrap_or_default(),
         dispute,
         ..bare(newest.receipt)
     })
