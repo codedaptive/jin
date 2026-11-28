@@ -61,6 +61,11 @@ fn unscrubbed() -> Receipt {
             earlier_list: Some("0022".into()),
             missing: vec!["tests::fine".into(), "password=hunter2".into()],
         },
+        flaky: vec![FailingTest {
+            name: TOKEN_NAME.into(),
+            place: "/work/repo/src/flaky.rs:7".into(),
+            message: "read /Users/someone/y with s3cr3tvalue".into(),
+        }],
         selection: "all".into(),
         reach: None,
         time: TimePart { started_ms: 1000, wall_seconds: 1.5, cpu_seconds: 0.25, build_seconds: None, load: None },
@@ -71,11 +76,16 @@ fn unscrubbed() -> Receipt {
 }
 
 #[test]
-fn failures_missing_names_reason_and_tools_are_scrubbed_and_nothing_else() {
+fn failures_flaky_missing_names_reason_and_tools_are_scrubbed_and_nothing_else() {
     let mut expected = unscrubbed();
     expected.tests.failures = vec![FailingTest {
         name: TOKEN_NAME_HASH.into(),
         place: "src/a.rs:3".into(),
+        message: "read [path] with [env]".into(),
+    }];
+    expected.flaky = vec![FailingTest {
+        name: TOKEN_NAME_HASH.into(),
+        place: "src/flaky.rs:7".into(),
         message: "read [path] with [env]".into(),
     }];
     expected.tests.missing = vec!["tests::fine".into(), PASSWORD_NAME_HASH.into()];

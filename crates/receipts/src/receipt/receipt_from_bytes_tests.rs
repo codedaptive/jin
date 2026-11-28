@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use super::fixture_receipt::{fixture_receipt, FIXTURE_ID};
+use super::fixture_receipt::{fixture_receipt, FIXTURE_ID, FIXTURE_TEXT};
 use super::{receipt_from_bytes, seal_receipt, ReceiptFileError};
 
 const NAMED: &str = "validation/jin/unit/6eaa04fe3e6e095c.json";
@@ -11,6 +11,18 @@ fn sealed_bytes_under_their_id_read_back() {
     let receipt = receipt_from_bytes(Path::new(NAMED), sealed.text.as_bytes()).unwrap();
     assert_eq!(receipt.id, FIXTURE_ID);
     assert_eq!(receipt, sealed.receipt);
+}
+
+#[test]
+fn old_text_without_flaky_keeps_its_id() {
+    let text = FIXTURE_TEXT.replace(r#""log":{"#, &format!(r#""id":"{FIXTURE_ID}","log":{{"#));
+    let mut expected = fixture_receipt();
+    expected.id = FIXTURE_ID.into();
+
+    let receipt = receipt_from_bytes(Path::new(NAMED), text.as_bytes()).unwrap();
+    assert_eq!(receipt.id, FIXTURE_ID);
+    assert!(receipt.flaky.is_empty());
+    assert_eq!(receipt, expected);
 }
 
 #[test]

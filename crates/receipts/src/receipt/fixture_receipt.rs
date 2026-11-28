@@ -38,6 +38,7 @@ pub(super) fn fixture_receipt() -> Receipt {
             earlier_list: None,
             missing: vec!["t::gone".into()],
         },
+        flaky: Vec::new(),
         selection: "all".into(),
         reach: None,
         time: TimePart { started_ms: 1000, wall_seconds: 1.5, cpu_seconds: 0.25, build_seconds: None, load: Some(2.0) },

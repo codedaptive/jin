@@ -45,6 +45,7 @@ pub fn receipt(
             earlier_list: None,
             missing: Vec::new(),
         },
+        flaky: Vec::new(),
         selection: "all".into(),
         reach: None,
         time: TimePart {

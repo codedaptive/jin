@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::{CheckPart, CodePart, LogPart, Outcome, Reach, TestsPart, TimePart};
+use super::{CheckPart, CodePart, FailingTest, LogPart, Outcome, Reach, TestsPart, TimePart};
 
 /// One receipt (spec s7): what ran, against which code, with which tools, the verdict and where the evidence
 /// is. The field names are its JSON keys.
@@ -21,6 +21,11 @@ pub struct Receipt {
     pub machine: String,
     pub outcome: Outcome,
     pub tests: TestsPart,
+    /// The tests that failed and then passed on a rerun, each with the name, place and message from its first
+    /// failing run; left out of the text when empty, so a receipt without it keeps its id. Never read to decide a
+    /// verdict or an answer: the check is still proven.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub flaky: Vec<FailingTest>,
     /// `all` for a whole run, `reach` for a reach run, which then also carries `reach`.
     pub selection: String,
     /// A reach run's base, selected tests and base receipt; left out of the text when `None`, so a receipt without
