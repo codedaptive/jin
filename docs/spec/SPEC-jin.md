@@ -1,14 +1,14 @@
-# SPEC: Tensile, the proving tool
+# SPEC: Jin, the proving tool
 
 Bob, 2026-11-20: "The proving tool is Tensile". Later that day he asked "Where is the tensile spec", pointed to the page "Four tools for teams of coding agents" (`agent-tools/index.html`), and ordered a team: "we need a new jj team tensile to implement this spec; nothing has been created yet." (as `creator` relayed it, codeteam-jj #7262, which names the mission as the spec). This document is the product spec under that mission. It describes the finished tool, in the page's words: zone, request, folder, squash, batch, integration, proven code.
 
 **Bob's rulings on where receipts live, 2026-11-20.** A first draft kept them in a store beside git. Of that: "A database that store different records that don't auto build to be the same is a very dangerous practice." Then: "store them in a directory in the repo root /validation/tensile and build the database on the fly from that and put it in .tensile and git ignore the store; use the store for speed and the directory for sharing. read from store; write to both." And: "the receipts would go forward with the validation folder. similar to other things like minisign they improve confidence". Sections 7, 8 and 12 are built on those lines.
 
-Only the quoted lines are Bob's. Every other line is his Claude chat session's proposal: the file names inside that directory, the verbs, the words for a verdict, and each rule. The mission governs. Where this goes past it, section 19 says so. Bob, 2026-11-20: "please decide and make sure there are nothing left here undecided because it will never surface again". At that direction the session decided those points; they stand as written, and nothing in this spec is left open (section 22). Designer-Tensile rules on the mechanics. Nothing here is built. The examples of output show the shape asked for; none is a capture.
+Only the quoted lines are Bob's. Every other line is his Claude chat session's proposal: the file names inside that directory, the verbs, the words for a verdict, and each rule. The mission governs. Where this goes past it, section 19 says so. Bob, 2026-11-20: "please decide and make sure there are nothing left here undecided because it will never surface again". At that direction the session decided those points; they stand as written, and nothing in this spec is left open (section 22). Designer-Jin rules on the mechanics. Nothing here is built. The examples of output show the shape asked for; none is a capture.
 
 team-tensile was set up by codeteam-jj on 2026-11-20: repository `~/devlop/tensile`, crates `procio`, `checks`, `receipts`, `runners` and `cli`, binary `tn`. It was still halted when this was written.
 
-**The name, 2026-11-25.** The tool is `ccjin` (PLAN-finish-jin step 2): the binary, the check file `jin.toml`, the directory `validation/jin/` and the store `.jin/`, with no second name (Bob, 2026-11-24: "the tools change as they land"). Bob's quotes and the history above keep the old names as he wrote them. Tensile stays the name of the repository and the team.
+**The name, 2026-11-25.** The tool is `ccjin` (PLAN-finish-jin step 2): the binary, the check file `jin.toml`, the directory `validation/jin/` and the store `.jin/`, with no second name (Bob, 2026-11-24: "the tools change as they land"). Bob's quotes and the history above keep the old names as he wrote them. Tensile is no longer a name of anything: the product, the repository and the team are Jin (Bob, 2026-11-28: "tensile no longer exists as a product name").
 
 It rests on `MISSION-tensile-2026-11-20.md` and on the working logic in codeteam-jj's `bin/zone-tool`, read in full on 2026-11-20 at `7e16b3b5`. An independent review (codex, read-only) attacked the drafts for cases of false proof; it was run three times, the last on the design with receipts in the repository; its corrections are in sections 4 to 14.
 
@@ -19,13 +19,13 @@ Changed the same day for the test study (`25-PLAN-test-economy-2026-11-20.md`): 
 | Command | Tool | Job |
 |---|---|---|
 | `ts` | Tessera | reads the code |
-| `tm` | Temperare | checks the code |
+| `cctao` | Tao | checks the code |
 | `mr` | Mortar | writes the history |
-| `ccjin` | Tensile | proves the code |
+| `ccjin` | Jin | proves the code |
 
-**Tensile: the tests, already run.** It runs the checks a repository declares, keeps a receipt for every run, and answers from the receipt when nothing the check covers has changed. An agent stops saying "the tests pass" and shows the receipt. Nobody runs the same tests on the same code twice.
+**Jin: the tests, already run.** It runs the checks a repository declares, keeps a receipt for every run, and answers from the receipt when nothing the check covers has changed. An agent stops saying "the tests pass" and shows the receipt. Nobody runs the same tests on the same code twice.
 
-The page calls the main branch proven code: "holds only code that has passed its tests". Tensile is the tool that says, for any commit and any folder, what is proven and what is not, and by which run.
+The page calls the main branch proven code: "holds only code that has passed its tests". Jin is the tool that says, for any commit and any folder, what is proven and what is not, and by which run.
 
 ## 2. The problem it answers
 
@@ -38,7 +38,7 @@ The page's fourth problem is "Testing is too much or too little": "Running every
 
 Running a test command, reading its result, and knowing whether an earlier result still holds are mechanical work with one right answer. They belong in a program, not in a model's context.
 
-| Without Tensile, the agent has to | With Tensile |
+| Without Jin, the agent has to | With Jin |
 |---|---|
 | Know each project's test command, its flags and its filters | Run one command: `ccjin run` |
 | Run everything, or guess which tests a change needs | Only the checks whose covered code changed are run; with Tessera, only the tests the change reaches |
@@ -50,10 +50,10 @@ Running a test command, reading its result, and knowing whether an earlier resul
 ## 3. How it works
 
 1. **One file declares the checks.** `jin.toml`, at the top of a repository or in a package. Each check names a command, what code it covers, and what kind of proof it is.
-2. **Tensile runs each check as a program** and keeps everything the program printed.
+2. **Jin runs each check as a program** and keeps everything the program printed.
 3. **Every whole run leaves one receipt, never changed afterwards.** It is a small file in the repository, under `validation/jin/`: the check, the code it ran against, the command, the platform and the tools, the verdict, and the failing tests.
 4. **Receipts travel with the code.** They are saved, pushed and pulled like any other file. A commit carries the proof of its own code, and every clone reads the same receipts.
-5. **A local store makes it fast.** `.jin/`, which git ignores, is an index built from that directory, with the logs beside it. It can be deleted at any time and no answer changes. Tensile reads from the store and writes to both.
+5. **A local store makes it fast.** `.jin/`, which git ignores, is an index built from that directory, with the logs beside it. It can be deleted at any time and no answer changes. Jin reads from the store and writes to both.
 6. **A receipt answers a later run** only when nothing that could change the answer has changed: the covered code and the check's own definition.
 7. **It says what a receipt does not show:** what the check covers and what it leaves out, where and with which tools it ran, tests that were skipped, tests that ran last time and did not run this time, and a run on the same code that disagreed.
 
@@ -97,7 +97,7 @@ level     = "integration"
 | `also` | Paths in the repository that the run reads and that are outside `covers`: fixtures, test scripts. `also` wins over `ignore` | none |
 | `outside` | What the run depends on that is not in the repository: a file git ignores, a checkout beside the repository. Its state is recorded in the receipt (section 8) | none |
 | `ignore` | File names a build rewrites that are not a code change. Naming a lockfile here trades safety for fewer runs, and `ccjin checks` says so | none |
-| `env` | Variables Tensile sets for the run, with their values. They are part of the check's definition. Nothing is read from the caller's environment into the key | none |
+| `env` | Variables Jin sets for the run, with their values. They are part of the check's definition. Nothing is read from the caller's environment into the key | none |
 | `tools` | Programs the check needs. A missing one makes the check `not available`. The version of each is recorded in the receipt. The runner adds its own | per runner |
 | `platforms` | Platforms that must each have a proof of their own, by operating system and architecture | one proof, from any platform, is enough, unless another platform's newest receipt failed (section 8) |
 | `level` | A label: `unit`, `zone`, `integration`, `full`, or any word. A receipt of one level never answers for another | none |
@@ -110,13 +110,13 @@ level     = "integration"
 
 There is no `signed` field: every receipt is signed (section 7), and the reader refuses the field with its fix (`CHARTER-jin.md`).
 
-**Rules for the file.** Every `jin.toml` that git knows in the repository is read. An id is unique across the repository; a second use is an error that names both places. A `test` check whose runner cannot be worked out is an error too, with the fix: name the runner, or make the check a `command`. Paths are relative to the file's folder. A `covers` item with `*` or `?` is a glob, anchored at the file's folder like a path: `*` matches any run of characters but `/`, `?` one character but `/`, and a glob covers each path it matches and everything under it. `**` is refused, since a glob already reaches every depth under what it matches, and `ccjin checks` names a glob that matches no path git tracks. A glob whose tracked paths are none of them checked out in the folder (a sparse folder, or files removed from disk) gets the note "matches no checked-out file" instead, and the exit code is unchanged (Bob, 2026-11-24). The file that `run` starts, when it is in the repository, is always covered; Tensile adds no other folder by itself, so a folder of test scripts is named in `also`. `validation/jin/` and `.jin/` are never part of what any check covers.
+**Rules for the file.** Every `jin.toml` that git knows in the repository is read. An id is unique across the repository; a second use is an error that names both places. A `test` check whose runner cannot be worked out is an error too, with the fix: name the runner, or make the check a `command`. Paths are relative to the file's folder. A `covers` item with `*` or `?` is a glob, anchored at the file's folder like a path: `*` matches any run of characters but `/`, `?` one character but `/`, and a glob covers each path it matches and everything under it. `**` is refused, since a glob already reaches every depth under what it matches, and `ccjin checks` names a glob that matches no path git tracks. A glob whose tracked paths are none of them checked out in the folder (a sparse folder, or files removed from disk) gets the note "matches no checked-out file" instead, and the exit code is unchanged (Bob, 2026-11-24). The file that `run` starts, when it is in the repository, is always covered; Jin adds no other folder by itself, so a folder of test scripts is named in `also`. `validation/jin/` and `.jin/` are never part of what any check covers.
 
 **A repository takes up shared receipts by having a check file.** `ccjin init` reads the repository's build files and proposes a `jin.toml`, never overwriting one. It makes `validation/jin/`, and adds one line to `.gitattributes` that keeps receipts out of diffs.
 
 **With no file,** `ccjin run -- <command>` runs that command as a check that covers the whole repository; its id is the command's own words. Its receipt is kept in the store only, and `ccjin status` lists it from there. It saves a second run on this machine and proves nothing to anyone else; `ccjin status` lists it apart and marks it local.
 
-Tensile runs only what the file declares, as the user who called it. That is the same trust as running the project's own test command.
+Jin runs only what the file declares, as the user who called it. That is the same trust as running the project's own test command.
 
 ## 5. What the agent sees
 
@@ -167,7 +167,7 @@ Every verb is safe to repeat. `ccjin run` twice is one run and one answer, excep
 
 **The directory: `validation/jin/`, at the top of the repository.** One file for each receipt, `validation/jin/<folder>/<id>.json`, tracked by git. It is the record, and it is all another machine needs. A check's folder is named after its id when the id is already a safe name on every platform: 1 to 64 bytes of lowercase letters, digits, `.`, `_` and `-`, not starting or ending with `.`, the part before the first `.` not a Windows device name (`con`, `prn`, `aux`, `nul`, `com0`–`com9`, `lpt0`–`lpt9`), and not ending in `-` and 16 hex digits. Any other id gets `<prefix>-<hash>`: the id lowercased with every other character made `-` (dots included), each run of `-` made one, none left first, cut to 40 bytes, none left last, and `check` when nothing is left (so `cargo test --workspace` becomes `cargo-test-workspace-<hash>`); then the first 16 hex digits of the SHA-256 of the id. The name is the same on every platform and for every run.
 
-**The store: `.jin/`, at the top of the working folder, ignored by git.** An index of the directory, the logs, each run's full list of test results, the locks, and the receipts that are not shared (below). Tensile makes the folder ignore itself, with a `.gitignore` inside it, so the repository's own ignore file is not touched. Delete the store and no answer changes: the index is built again from the directory on the next call, and `ccjin status` and `ccjin proven` say what they said before. What goes with the store is local and is not part of any answer: the logs, the full test results, partial receipts, and the marks of runs that never finished.
+**The store: `.jin/`, at the top of the working folder, ignored by git.** An index of the directory, the logs, each run's full list of test results, the locks, and the receipts that are not shared (below). Jin makes the folder ignore itself, with a `.gitignore` inside it, so the repository's own ignore file is not touched. Delete the store and no answer changes: the index is built again from the directory on the next call, and `ccjin status` and `ccjin proven` say what they said before. What goes with the store is local and is not part of any answer: the logs, the full test results, partial receipts, and the marks of runs that never finished.
 
 **Read from the store, write to both.** Every answer is looked up in the store. Every whole run of a declared check writes its receipt to the store and to the directory. The store notices when the directory has changed under it, after a pull, a merge or a checkout, and reads it again. If the store holds a receipt for this code that is not in the directory, such as one made before an edit was undone, `ccjin run` writes that file into the directory before it answers. A `--reach` receipt in the store for the same base and code is written back the same way, so a batch made smaller after it was proven by reach keeps that proof (Bob, 2026-11-23). `ccjin status` never writes: it calls such a check unproven and says a run will bring the receipt back. So no answer is ever given from the store alone, and what `ccjin status` says depends only on what is in the folder.
 
@@ -191,7 +191,7 @@ Every verb is safe to repeat. `ccjin run` twice is one run and one answer, excep
 
 | Part | Holds |
 |---|---|
-| `id` | The first 16 hex digits of the SHA-256 of the receipt's text with the `id` and `signature` fields left out, keys sorted (Bob, 2026-11-24). It is the file's name. A file whose name does not match its text is not a receipt: Tensile refuses it and names it |
+| `id` | The first 16 hex digits of the SHA-256 of the receipt's text with the `id` and `signature` fields left out, keys sorted (Bob, 2026-11-24). It is the file's name. A file whose name does not match its text is not a receipt: Jin refuses it and names it |
 | `build`, `signature` | The build id of the `ccjin` that wrote it, and the signature over the receipt's id with the key made from that build id (section 7, guard 4) |
 | `check` | Its id, its kind, its level, and its whole definition as run, with the definition's hash, so the run can be repeated from the receipt alone: the fields from the check file and, for a `measure`, its numbers with their limits, exactly what the hash counts (section 8). The hashed text begins with the header `tensile-check-definition 2`, which keeps its old name through the rename so that committed receipts still match; it appears in no output. The kind is the grade of the evidence (section 9) |
 | `code` | The hash of the covered code before the run and after it, the covered paths, how the cover was decided (`whole`, `declared`, `package`), the commit the folder stood on and whether the folder was clean, whether the run was sealed, and the state of anything named in `outside` |
@@ -215,7 +215,7 @@ Every verb is safe to repeat. `ccjin run` twice is one run and one answer, excep
 
 1. The name is the hash of the text. That shows a receipt changed by mistake or by a careless hand. It does not stop one made up with care, since whoever writes the text can work out the name.
 2. `ccjin checks` checks every receipt file and exits 2 on one whose name and text do not agree. A harness can run it at any gate.
-3. Only `ccjin` writes under `validation/jin/`. Tensile cannot hold that rule from inside; a harness holds it with a hook, or Temperare with a rule.
+3. Only `ccjin` writes under `validation/jin/`. Jin cannot hold that rule from inside; a harness holds it with a hook, or Tao with a rule.
 4. Signing with a key built in (`CHARTER-jin.md`; Bob, 2026-11-24). Every build of `ccjin` has a build id, made when it is compiled: the full commit it was built from; that commit and `+` and 12 hex digits of a hash of the changes, when the tree was not clean; and with no git at hand, the commit the packager names in `CCJIN_BUILD_COMMIT`, or else `src+` and a hash of the sources. `ccjin --version` prints it. The key is the SHA-256 of a fixed tag and the build id, so nothing is stored and nothing is set up, on any platform. Every receipt carries its `build` and a `signature`, the HMAC-SHA256 of its id with that key; the id is the hash of the whole text but the signature, so the signature covers every byte. A receipt with no signature, or one that does not match its build, counts as absent everywhere (section 7). `ccjin status` and `ccjin proven` accept a receipt from any build whose signature matches; `ccjin run` answers only from a receipt this same build wrote, so a new build runs each check once more. Anyone who knows a build id can work out its key. That is accepted (Bob: "a 0.00001% chance"): the guard stops a receipt made by hand or copied carelessly, not a determined forger.
 5. `ccjin reproduce` is the check on any single receipt, and a landing step that wants more asks for sealed runs (section 8).
 
@@ -223,9 +223,9 @@ Every verb is safe to repeat. `ccjin run` twice is one run and one answer, excep
 
 **Sparse folders.** `jin.toml` and `validation/jin/` have to be present in every folder a check runs in. Where they are not checked out, `ccjin run` refuses with the fix.
 
-**A run that never finished.** If Tensile itself is killed or interrupted there is no receipt. A run that Tensile stops because it hung does leave one, with the verdict `hung`. Each attempt is marked in the store when it starts, with its key and its process. A mark whose process is gone and that has no receipt is a run that never finished: on that machine `ccjin run` runs the check again, whatever the directory holds. The mark changes what `ccjin run` does there, not what `ccjin status` or `ccjin proven` say, and it goes if the store is deleted.
+**A run that never finished.** If Jin itself is killed or interrupted there is no receipt. A run that Jin stops because it hung does leave one, with the verdict `hung`. Each attempt is marked in the store when it starts, with its key and its process. A mark whose process is gone and that has no receipt is a run that never finished: on that machine `ccjin run` runs the check again, whatever the directory holds. The mark changes what `ccjin run` does there, not what `ccjin status` or `ccjin proven` say, and it goes if the store is deleted.
 
-**Evidence outlives cleanup.** Tensile stops what it started and removes nothing else. In the directory it replaces only the receipts of the check it just ran, and the lists of test names that no receipt refers to any more. Logs in the store are removed only by `ccjin clean`.
+**Evidence outlives cleanup.** Jin stops what it started and removes nothing else. In the directory it replaces only the receipts of the check it just ran, and the lists of test names that no receipt refers to any more. Logs in the store are removed only by `ccjin clean`.
 
 ## 8. When a receipt answers
 
@@ -267,7 +267,7 @@ The rows about commits and about folders are the ones that change a team's day. 
 
 **How wide the cover is.** Three choices, each narrower than the last, and each receipt records which was used.
 
-1. **The whole repository** (the default), apart from Tensile's own two folders. Any change to a file git sees makes the receipt stale. It is the safe choice.
+1. **The whole repository** (the default), apart from Jin's own two folders. Any change to a file git sees makes the receipt stale. It is the safe choice.
 2. **Declared paths.** The receipt stands until something under them changes. It is as right as the list.
 3. **`"package"`.** The runner reads the build manifest: the package that holds the tests, every local package it depends on by path, followed through, and the files at the top of the repository other than its `.md` files. It adds what it can find out: a path outside the package that a test's source names by a relative path. zone-tool does all of this today for Cargo and Swift packages, and adds the folder that holds the test scripts. What the runner cannot find out has to be named in `also`.
 
@@ -279,15 +279,15 @@ The hash is taken from git's tree plus the folder's own edits, so a sparse folde
 
 ## 9. Verdicts and exit codes
 
-**Never falsely proven.** Temperare's rule is "Never falsely clean". Tensile's is the same rule for runs.
+**Never falsely proven.** Tao's rule is "Never falsely clean". Jin's is the same rule for runs.
 
 | Verdict | Meaning | Answers later runs |
 |---|---|---|
 | `proven` | The check ran to its end and passed. For a `test`, at least one test ran. For a `command`, the exit code was 0 | Yes |
 | `failed` | The check ran to its end and failed. This says something about the code | Yes |
 | `no tests` | The run ended well and ran no test. A run of only skipped tests, or of only expected failures, is this | No |
-| `hung` | No output, and the process tree used almost no CPU, for a whole window; or the run passed the check's own `limit`. Tensile stopped it | No |
-| `broken` | The run says nothing about the code as it stands: no disk space, a dependency that would not resolve, a build folder held by another build, a run that something other than Tensile killed, results that could not be read, covered code that changed during the run | No |
+| `hung` | No output, and the process tree used almost no CPU, for a whole window; or the run passed the check's own `limit`. Jin stopped it | No |
+| `broken` | The run says nothing about the code as it stands: no disk space, a dependency that would not resolve, a build folder held by another build, a run that something other than Jin killed, results that could not be read, covered code that changed during the run | No |
 | `not available` | The runner or a tool the check needs is not installed | No |
 | `disputed` | Two receipts from the same platform match this code, one `proven` and one `failed`. The tests that both passed and failed are named | No |
 | `unproven` | (`ccjin status` and `ccjin proven` only) No receipt answers for this code | |
@@ -320,7 +320,7 @@ A `--reach` run that passes on a valid base exits 0 and says "proven by reach": 
 
 ## 10. Runners
 
-A runner is the adapter for one test tool, as an engine is for one linter in Temperare. Bob, 2026-11-20, of Temperare: "We are building a general purpose tool so leaving linters for common language out is a short fall". The same holds for test tools.
+A runner is the adapter for one test tool, as an engine is for one linter in Tao. Bob, 2026-11-20, of Tao: "We are building a general purpose tool so leaving linters for common language out is a short fall". The same holds for test tools.
 
 An adapter does seven things: names the files that pin its toolchain and its dependencies, which go into every cover; says whether its tool is installed and at what version; reads the run's results into one entry per test, where each row of a table test is an entry of its own wherever the test tool reports it as one (pytest's parametrize, Go's subtests, Swift Testing's arguments, Rust's `rstest` or `test-case`), so that folding many test functions into one table loses nothing there and `--failed` runs the failing rows; a plain loop inside one test is one entry, which `ccjin show --tests` and the docs say once, in general: "one entry per test the tool reports; a loop inside a test is one entry" (Bob, 2026-11-21); says when no test ran; tells a build that failed from tests that failed, and gives the first errors of the build; builds the command that runs a named set of tests, for `--failed`, `--reach` and `--only`; and names the phrases that mean the run broke.
 
@@ -334,24 +334,24 @@ An adapter does seven things: names the files that pin its toolchain and its dep
 | `junit` | Any tool that writes JUnit XML: Maven, Gradle, `dotnet test`, PHPUnit, RSpec, CTest, GoogleTest |
 | `tap` | Any tool that writes TAP |
 
-A check whose tool has none of these is of kind `command`: the exit code is the verdict, there are no test entries, and Tensile cannot tell that no test ran. The report says so on every line for that check.
+A check whose tool has none of these is of kind `command`: the exit code is the verdict, there are no test entries, and Jin cannot tell that no test ran. The report says so on every line for that check.
 
 **Swift's build systems.** The swift runner reads `swift test` output from either of SwiftPM's build systems, Swift Build (the default) and native: the test lines come from XCTest and Swift Testing under both. A run that exits 0 with none of the lines the reader knows is `broken`, never `no tests` and never `proven`, and its reason says what was not recognised (Bob, 2026-11-22, #1025).
 
 **Launchers.** A launcher wraps a test tool a runner already reads: `yarn` and `bun` for JavaScript; `poetry`, `pipenv`, `pdm`, `hatch` and `rye` for Python. The reader is the tool's. What belongs to the launcher is how the test tool is found behind it and how a named set of tests is passed through it; each is checked against the real tool. Windows' `py` launcher waits for a Windows target. Under a launcher the runner does not know, the check runs whole and the report says it could not narrow (Bob, 2026-11-22).
 
-**A results file must be this run's.** For `junit` and `tap`, Tensile moves any file already at the path named in `results` out of the way before the run, into its own scratch folder. Whatever is there afterwards was written by the run. No file, or one that cannot be read, makes the run `broken`, never `proven`. A command that writes a false report is outside what Tensile guards against: the check's command is trusted as the project's own.
+**A results file must be this run's.** For `junit` and `tap`, Jin moves any file already at the path named in `results` out of the way before the run, into its own scratch folder. Whatever is there afterwards was written by the run. No file, or one that cannot be read, makes the run `broken`, never `proven`. A command that writes a false report is outside what Jin guards against: the check's command is trusted as the project's own.
 
 codeteam-jj already reads four of these by pattern (`share/lane_ran_no_tests.py`, `lane_count_lines.py`, `lane_failing_files.py`): cargo, swift and xcodebuild, pytest, vitest. Their rules are the first test cases: a count of files is not a count of tests; a run of only skipped tests ran nothing; one empty part of a run does not outweigh another part that ran.
 
 ## 11. How a run is made
 
-- **One place starts a program,** the `procio` crate, Tensile's own; git alone is run by ccvcslib, which Tensile pins (section 22, item 5). The run's output goes whole to the log in the store, not to the caller. While a run goes on, Tensile prints one short line at intervals on stderr, so whatever called it can see it is alive. stdout carries only the report. `--live` passes the output through on stderr as well.
-- **No wall-clock limit unless the check sets one.** A run is `hung` when it prints nothing and its whole process tree uses under 1% of a CPU for a full window (600 seconds by default). If CPU use cannot be read, the run is not called hung. Tensile then stops the tree: the children first, a polite signal, and after 15 seconds a kill.
+- **One place starts a program,** the `procio` crate, Jin's own; git alone is run by ccvcslib, which Jin pins (section 22, item 5). The run's output goes whole to the log in the store, not to the caller. While a run goes on, Jin prints one short line at intervals on stderr, so whatever called it can see it is alive. stdout carries only the report. `--live` passes the output through on stderr as well.
+- **No wall-clock limit unless the check sets one.** A run is `hung` when it prints nothing and its whole process tree uses under 1% of a CPU for a full window (600 seconds by default). If CPU use cannot be read, the run is not called hung. Jin then stops the tree: the children first, a polite signal, and after 15 seconds a kill.
 - **It stops what it started,** by process, never by name.
 - **One run at a time in a folder.** A second caller waits, says that it is waiting at intervals so nothing above it takes the wait for a hang, and is then answered by the first run's receipt if the key is the same. A check marked `parallel = true` does not wait for other checks in its folder.
 - **The caller's environment is passed to the run,** so its tools work as they do by hand, with the variables in the check's `env` set on top. None of the caller's environment goes into the key or into the receipt.
-- **A flaky test is rerun once, and recorded** (charter "always true" 2; Bob, 2026-11-28, #3278: "my rule about flakey test was to avoid lopping and deferrals"). When a test check's run reports failing tests, the runner runs those tests once more, alone, in the same run, through the command it builds for a named set (section 10). If every one passes, the check is `proven`, and its receipt holds a `flaky` list: each test's name, place and message from the first failing run. If any fails again, the check is `failed` and the receipt shows the second run's output for it. A run that broke, hung, crashed or reported no results is never rerun; nor is a `command` check, which names no tests. A failing test whose name the runner cannot narrow to (Swift's quoted names, Vitest names without ` > `, Go subtests of uneven depth) is not rerun and stays failed. The rerun's output follows the first run's in the log. A test is flaky only when every rerun test passed: a test missing from the rerun, or one that passed while another failed again, keeps its first-run entry and is not listed as flaky. There is never a second rerun, and Tensile files no request about a flaky test: what repeated flaky records lead to is codeteam-jj's. `ccjin status`, `ccjin show` and `ccjin run` list a check's flaky tests, each with its place and name; `--json` carries the same list as a `flaky` member, `[{name, place, message}]`, always present and empty when none (on each check object; for `show`, inside `tests`; `ccjin reproduce --json` carries it too). A proven receipt that is owed another platform's proof still lists its flaky tests.
+- **A flaky test is rerun once, and recorded** (charter "always true" 2; Bob, 2026-11-28, #3278: "my rule about flakey test was to avoid lopping and deferrals"). When a test check's run reports failing tests, the runner runs those tests once more, alone, in the same run, through the command it builds for a named set (section 10). If every one passes, the check is `proven`, and its receipt holds a `flaky` list: each test's name, place and message from the first failing run. If any fails again, the check is `failed` and the receipt shows the second run's output for it. A run that broke, hung, crashed or reported no results is never rerun; nor is a `command` check, which names no tests. A failing test whose name the runner cannot narrow to (Swift's quoted names, Vitest names without ` > `, Go subtests of uneven depth) is not rerun and stays failed. The rerun's output follows the first run's in the log. A test is flaky only when every rerun test passed: a test missing from the rerun, or one that passed while another failed again, keeps its first-run entry and is not listed as flaky. There is never a second rerun, and Jin files no request about a flaky test: what repeated flaky records lead to is codeteam-jj's. `ccjin status`, `ccjin show` and `ccjin run` list a check's flaky tests, each with its place and name; `--json` carries the same list as a `flaky` member, `[{name, place, message}]`, always present and empty when none (on each check object; for `show`, inside `tests`; `ccjin reproduce --json` carries it too). A proven receipt that is owed another platform's proof still lists its flaky tests.
 - **Time is recorded so it can be compared:** CPU seconds as well as wall seconds, and the machine's load at the start. Build time is kept apart from test time where the runner can tell.
 
 ## 12. Proof at a commit
@@ -378,7 +378,7 @@ A `fresh` check is never proven by an old run. `ccjin status` and `ccjin proven`
 ## 13. Running less
 
 - **`--failed`.** After a failed run, only the failing tests are run, through the runner's own filter. Their passing gives a partial receipt, kept in the store only, and exit 6. It does not prove the check: the next whole run does, and it is one run.
-- **`--reach <base>`, with Tessera.** Tensile asks Tessera which tests reach what changed since `<base>` (`ts affected`, with no limit on how far it follows callers, and counting as a test every file in which the runner's tool can hold one), runs those, and writes a receipt that says so: which tests ran, the base commit, and a copy of the whole-run receipt in that commit that the rest stand on. That receipt must be `proven`, with the same definition. Everything runs instead when there is no such receipt; when something changed since `<base>` that Tessera cannot place in the code, such as a fixture, a build file or a path under `also`; when Tessera's index is not current for the folder, or Tessera cannot answer; when a changed path is one the test tool reads with no import naming it, such as pytest's `conftest.py` or Cargo's `build.rs`; or when the runner cannot run the set by name. The page says this of landing today: "Tessera names the changed functions and the code that calls them, and the integration tests run for those."
+- **`--reach <base>`, with Tessera.** Jin asks Tessera which tests reach what changed since `<base>` (`ts affected`, with no limit on how far it follows callers, and counting as a test every file in which the runner's tool can hold one), runs those, and writes a receipt that says so: which tests ran, the base commit, and a copy of the whole-run receipt in that commit that the rest stand on. That receipt must be `proven`, with the same definition. Everything runs instead when there is no such receipt; when something changed since `<base>` that Tessera cannot place in the code, such as a fixture, a build file or a path under `also`; when Tessera's index is not current for the folder, or Tessera cannot answer; when a changed path is one the test tool reads with no import naming it, such as pytest's `conftest.py` or Cargo's `build.rs`; or when the runner cannot run the set by name. The page says this of landing today: "Tessera names the changed functions and the code that calls them, and the integration tests run for those."
 - **`--only`.** The caller names the tests. The receipt records the list and is kept in the store only.
 
 A partial receipt always says it is partial, in the report and in `--json`. It never answers a whole run. `ccjin status` and `ccjin proven` call a check proven only on a whole-run receipt. They count a reach receipt, together with the whole-run receipt it stands on, only when the caller asks with `--reach-ok`; The reach receipt carries that base receipt whole, so `ccjin proven` needs nothing but the commit, even after a squash has left the base commit behind. Without `--reach-ok` the check is `unproven` and the line says a reach receipt exists. So whether proof by reach is enough at a given step is the caller's choice, made in the open.
@@ -420,24 +420,24 @@ run    = "target/release/notes"
 cases  = "tests/cases.toml"
 ```
 
-The first follows pstack's sections: launch, a readiness check, the drive, evidence, cleanup. Tensile starts the product, waits until it is ready, runs the drive, keeps the evidence in the store and its hash in the receipt, and stops what it launched. The second is Forge v1's case table: each case gives the input and the output, exit code and crash markers to expect. A drive that could not start is `broken`, never `failed`.
+The first follows pstack's sections: launch, a readiness check, the drive, evidence, cleanup. Jin starts the product, waits until it is ready, runs the drive, keeps the evidence in the store and its hash in the receipt, and stops what it launched. The second is Forge v1's case table: each case gives the input and the output, exit code and crash markers to expect. A drive that could not start is `broken`, never `failed`.
 
-**`measure`, in full.** Tensile runs the check several times (five by default), keeps every value, the middle value and the spread, and compares with a limit or with an earlier receipt. A measure is always run fresh. The receipt carries CPU seconds and the machine's load, so two numbers can be compared fairly.
+**`measure`, in full.** Jin runs the check several times (five by default), keeps every value, the middle value and the spread, and compares with a limit or with an earlier receipt. A measure is always run fresh. The receipt carries CPU seconds and the machine's load, so two numbers can be compared fairly.
 
-**`model`: a formal check.** Tensile runs the checker and keeps the receipt. A model has one field more, `describes`: the code the model is about. When that code has changed since the model last did, the status says so, even though the model still passes. pstack's warning is the reason: a check that describes code can go stale and keep passing.
+**`model`: a formal check.** Jin runs the checker and keeps the receipt. A model has one field more, `describes`: the code the model is about. When that code has changed since the model last did, the status says so, even though the model still passes. pstack's warning is the reason: a check that describes code can go stale and keep passing.
 
 **No hunt for code no test reaches.** An earlier draft ran a mutation tool as a measure with a limit. It is out. The test study of 2026-11-20 (`test-bloat-study/HANDOFF-for-planning-model.md`, F4) shows what such a hunt does to a suite: reviewers went looking for guards no test turned red, and the tests followed the branches of the code, not what the work order asked for.
 
-Writing the drive, the cases, the benchmark or the model is an agent's work. Tensile keeps the receipt that shows it was run.
+Writing the drive, the cases, the benchmark or the model is an agent's work. Jin keeps the receipt that shows it was run.
 
 ## 16. The agent surface, the saving, and install
 
 These follow the contracts the other three tools already have.
 
 - **Surface.** Plain text whose last line is the next step, except `ccjin --version` and `ccjin help`: `--version` prints one line, `ccjin <semver> (build <id>)`, for machines and scripts to read, and help is the reference itself; `--json` with the same facts plus `exit` and `next`, and nothing else on stdout; fixed exit codes; safe to repeat.
-- **The saving.** Exactly Temperare's contract (R-2; `SPEC-savings.md` in Designer-Temperare's reports), with "engine run" read as "run" and the names changed: the first line of `ccjin run`, `[ccjin] tokens saved ≈ N (P%) — this output ≈ X tok vs the raw output of K run(s) ≈ B tok (estimate).` and the same ask; characters / 4 rounded half up; no line when K is 0, at exit 2 or under `--json`; `saved` in `--json`; `savings_line = false` in `~/.config/ccjin/config.toml`; one line per call in `~/.local/state/ccjin/savings.jsonl`. Two differences, both the session's. K counts the runs this call made and the runs whose receipts answered it, and B is the raw output of both, from each receipt's log length. And `saved` also carries the seconds of the runs that were answered and not run: the union of those runs' measured walls, so overlapping walls count once, rounded once (MISSIONS-from-gortex-2026-11-28.md, Jin item 4: overlapping walls are never summed).
+- **The saving.** Exactly Tao's contract (R-2; `docs/spec/SPEC-savings.md` in the tao repository), with "engine run" read as "run" and the names changed: the first line of `ccjin run`, `[ccjin] tokens saved ≈ N (P%) — this output ≈ X tok vs the raw output of K run(s) ≈ B tok (estimate).` and the same ask; characters / 4 rounded half up; no line when K is 0, at exit 2 or under `--json`; `saved` in `--json`; `savings_line = false` in `~/.config/ccjin/config.toml`; one line per call in `~/.local/state/ccjin/savings.jsonl`. Two differences, both the session's. K counts the runs this call made and the runs whose receipts answered it, and B is the raw output of both, from each receipt's log length. And `saved` also carries the seconds of the runs that were answered and not run: the union of those runs' measured walls, so overlapping walls count once, rounded once (MISSIONS-from-gortex-2026-11-28.md, Jin item 4: overlapping walls are never summed).
 - **What is credited** (Gortex's count, MISSIONS-from-gortex-2026-11-28.md, last section; Bob, 2026-11-28, #3278). With `CODETEAM_SESSION` unset nothing is counted: no line, no `saved` member and no line in `savings.jsonl`. Each (session name, check id, receipt id) is credited once, as an empty marker file in `.jin/credits/` at the working copy's top; a ledger that cannot be read or written counts as empty and never fails the call, and deleting `.jin/` forgets the credits. At most 8 checks count per call: the first 8 not yet credited. The baseline is each counted check's raw output, not the whole repository's. Exit 2 credits nothing.
-- **Install.** `ccjin install` as for `ts`, `mr` and `tm` (Bob, 2026-11-18): the file `ccjin` placed in the user's own bin folder, no link and no second name, and the agent's skill offered, never required. `ccjin uninstall` removes what install placed and leaves every receipt.
+- **Install.** `ccjin install` as for `ts`, `mr` and `cctao` (Bob, 2026-11-18): the file `ccjin` placed in the user's own bin folder, no link and no second name, and the agent's skill offered, never required. `ccjin uninstall` removes what install placed and leaves every receipt.
 
 ## 17. Alone, and in the family
 
@@ -445,31 +445,31 @@ These follow the contracts the other three tools already have.
 
 **With Tessera.** `--reach` (section 13). Tessera's report of what a test reaches (the clock, the network, the environment, a process; item T4 in `14-SUMMARY-tatertot-what-each-tool-owns.md`, in Tessera's mission for after its Done) lets `ccjin checks` warn that a check depends on more than code, so its receipt proves less than it seems. Tessera can also tell `ccjin checks` when a check's tests reach code outside the cover the file declares, which is the one way a declared cover gives a wrong answer.
 
-**With Temperare.** Temperare runs first and answers in seconds; Tensile runs what takes minutes. Neither calls the other. A Temperare rule can hold the line that only `ccjin` writes under `validation/jin/`. Both start programs through the same code, shared and not copied (section 22).
+**With Tao.** Tao runs first and answers in seconds; Jin runs what takes minutes. Neither calls the other. A Tao rule can hold the line that only `ccjin` writes under `validation/jin/`. Both start programs through the same code, shared and not copied (section 22).
 
 **With Mortar.** Receipts are files in the folder, so `mr save` keeps them with the work, a join carries them to the zone, and the zone's squash holds the proof of the zone's work. A join or a squash that leaves a check's covered code the same leaves it proven. Mortar's folders have to include `jin.toml` and `validation/jin/`.
 
 **In codeteam-jj.** The page's four kinds of test are four levels in the check file, and the page's "Each kind once" is what the receipt key enforces. Which level may be proven by reach and which must be a whole run is the harness's to say.
 
-| Today, in the harness | With Tensile |
+| Today, in the harness | With Jin |
 |---|---|
 | `zone-tool test --cached`, and a record file in each folder | `ccjin run`, and receipts in the repository that every folder and every clone reads |
 | `zone-tool test-status` and `covered` | `ccjin status` |
 | `zone-tool commit-record`, and a log of answers per folder | `ccjin proven <commit>`, read from the commit |
-| Patterns for each test tool's output in `share/lane_*.py` | Tensile's runners |
+| Patterns for each test tool's output in `share/lane_*.py` | Jin's runners |
 | The tests that reach a change, worked out at landing | `ccjin run --reach`, with Tessera |
 | A failing test matched to the squash that caused it | Still the harness's. It reads the failing tests from the receipt, in one shape for every test tool |
 | Validation re-runs each zone's own tests, one file after another | A run that asks for every level starts only the checks that have no receipt for that code. Where a unit or zone check covers its own zone's paths, its receipt in the published commit answers, so validation runs the tests between zones and the drive of the product, and any zone check whose code a merge did change |
 | The run on the validation host, started over ssh, its result read back by `codeteam-land` | Still started by the harness. How that host's receipts reach the repository is the harness's: saved there and fetched like any other commit |
 | Type-check first; the budget of whole runs and the coordinator's grant; the failing tests alone before the whole zone again; the build queue | Stay the harness's. They are rules about who may run what and when. They read receipts; they are not in the tool |
 
-zone-tool hands its record over when Tensile's `make accept` passes, and the test-runner seat goes with it. That is objective tatertot's Stage 5, decided on 2026-11-20; its item 5.2 takes up the first line of item 10 of Bob's loop draft (`request-lead-loop-draft.md` in the v5.5 catalog: "Tools, not agents, for steps with no judgement").
+zone-tool hands its record over when Jin's `make accept` passes, and the test-runner seat goes with it. That is objective tatertot's Stage 5, decided on 2026-11-20; its item 5.2 takes up the first line of item 10 of Bob's loop draft (`request-lead-loop-draft.md` in the v5.5 catalog: "Tools, not agents, for steps with no judgement").
 
 **The Backporter.** Receipts go forward with the validation folder (Bob), to `main` and to a public edition, as evidence a reader can check.
 
-**In Forge.** A neighbour with an adapter, as every neighbour has. Forge's gates and its run of the shipped artifact keep their meaning and call Tensile to run and to keep the receipt.
+**In Forge.** A neighbour with an adapter, as every neighbour has. Forge's gates and its run of the shipped artifact keep their meaning and call Jin to run and to keep the receipt.
 
-**For the page's last section,** "Start with one, add the next", Tensile's line would be: an agent that says the tests pass; `ccjin` Tensile; it shows the receipt, and nothing runs twice.
+**For the page's last section,** "Start with one, add the next", Jin's line would be: an agent that says the tests pass; `ccjin` Jin; it shows the receipt, and nothing runs twice.
 
 ## 18. Where each rule comes from
 
@@ -517,7 +517,7 @@ The rest is the session's. On 2026-11-20 Bob left what was open to the session t
 
 ## 20. Layout, tests and acceptance
 
-Rust, one Cargo workspace, one crate per lane, as the team was set up: `procio` (the one place that starts a program other than git, Tensile's own; git goes through the pinned `ccvcslib`, as section 22 says), `checks` (the file), `receipts` (the key, the directory, the store and the lookup), `runners`, and `cli` (the verbs, the report and the binary `ccjin`). Tests by rule 11: unit tests of the key, the verdict choice and each runner's reading of recorded output; zone tests against throwaway repositories; validation that runs the built `ccjin`.
+Rust, one Cargo workspace, one crate per lane, as the team was set up: `procio` (the one place that starts a program other than git, Jin's own; git goes through the pinned `ccvcslib`, as section 22 says), `checks` (the file), `receipts` (the key, the directory, the store and the lookup), `runners`, and `cli` (the verbs, the report and the binary `ccjin`). Tests by rule 11: unit tests of the key, the verdict choice and each runner's reading of recorded output; zone tests against throwaway repositories; validation that runs the built `ccjin`.
 
 `make accept` runs on throwaway repositories, with real test tools and no codeteam variable set, and Bob reads its report. It extends the mission's Done:
 
@@ -565,18 +565,18 @@ Added 2026-11-25 for the build id:
 
 - **Decide what a verdict blocks.** The caller's.
 - **Say who may run what, when, or how often.** The harness's: the build queue, type-check first, run budgets.
-- **Write or judge a test.** Whether a test can fail, and whether it tests behaviour, are an agent's and a reviewer's work. Rules about how tests are written and filed are Temperare's.
-- **Read the code.** What a change reaches is Tessera's answer; Tensile asks for it.
+- **Write or judge a test.** Whether a test can fail, and whether it tests behaviour, are an agent's and a reviewer's work. Rules about how tests are written and filed are Tao's.
+- **Read the code.** What a change reaches is Tessera's answer; Jin asks for it.
 - **Write git.** It never commits, stages, pushes or moves a branch. It writes receipt files under `validation/jin/` in the working folder and its own store in `.jin/`. Saving the receipts is the caller's, as for any file.
 
 ## 22. Decided
 
-Bob, 2026-11-20: "please decide and make sure there are nothing left here undecided because it will never surface again". These are the session's decisions, made at that direction. With every other decision of that day they are indexed in `24-DECISIONS-2026-11-20.md`. The mechanics stay Designer-Tensile's.
+Bob, 2026-11-20: "please decide and make sure there are nothing left here undecided because it will never surface again". These are the session's decisions, made at that direction. With every other decision of that day they are indexed in `24-DECISIONS-2026-11-20.md`. The mechanics stay Designer-Jin's.
 
 1. **The ten points of section 19** stand as written.
 2. **Replaced (`CHARTER-jin.md`, Bob, 2026-11-24).** Every receipt is signed with a key made from the build that wrote it (section 7, guard 4); there is no secret key to hold. Earlier text, for the record: signing is in the first build, and in the factory the landing step holds the secret key (objective tatertot, item 5.5).
 3. **The words for a verdict** stand. The file's name was `tensile.toml` until the rename of 2026-11-25; it is `jin.toml` (PLAN-finish-jin step 2).
-4. **zone-tool hands over its record** when Tensile's `make accept` passes (objective tatertot, item 5.1). Designer-CodeteamJJ's answer to item 4.4 supports it: `zone-tool test --cached` already runs in a plain repository with no codeteam variable set.
-5. **Reversed (Bob, 2026-11-24, #2089, #2112).** Git goes through the shared library ccvcslib (git behind a generic interface; `CHARTER-ccvcslib.md`), which runs git itself. Tensile built it from Tessera's `crates/vcs` and the git code it used from Temperare's `procio`; it is now `codedaptive/ccvcslib`, tagged v0.1.0, and the workspace `Cargo.toml` pins that tag for every git question. Tensile has no dependency on Temperare's `procio`: its own `procio` keeps a copy of the program-running part it used (`run`, `Cmd`, `Output`, `ProcError`, `which`), plus its own `which_for`: the program a `Cmd` would start, found the way the run will look for it (the Cmd's own PATH; on Windows PATHEXT; a program holding a separator under the Cmd's cwd), or none; it reads files only and runs nothing. The copy carries one provenance line and no duty to keep it in step, and runs every program but git. The text below is the earlier decision, kept for the record. ~~**Tensile and Temperare share the code that starts a program.**~~ Bob's standing rule, in the small-files charter: "When a second kit needs a function, it moves up a level instead of being copied." Temperare's `procio` holds that code today. Tensile links it, as Temperare links Tessera's measures crate, and Tensile's own `procio` crate keeps only what Temperare has no use for: the log, the hang watch and stopping a process tree. The same charter: "The orchestrator approves every promotion into shared code." So the two orchestrators approve the cut.
-6. **The licence is MIT,** as Tessera, Mortar and Temperare have, with a notices file for the logic ported from orchestrate and pstack, which are both MIT.
-7. **The four-tools page** is another session's work and is not edited from here. What it would say of Tensile is in sections 1 to 5 and in section 17's last line.
+4. **zone-tool hands over its record** when Jin's `make accept` passes (objective tatertot, item 5.1). Designer-CodeteamJJ's answer to item 4.4 supports it: `zone-tool test --cached` already runs in a plain repository with no codeteam variable set.
+5. **Reversed (Bob, 2026-11-24, #2089, #2112).** Git goes through the shared library ccvcslib (git behind a generic interface; `CHARTER-ccvcslib.md`), which runs git itself. Jin built it from Tessera's `crates/vcs` and the git code it used from Tao's `procio`; it is now `codedaptive/ccvcslib`, tagged v0.1.0, and the workspace `Cargo.toml` pins that tag for every git question. Jin has no dependency on Tao's `procio`: its own `procio` keeps a copy of the program-running part it used (`run`, `Cmd`, `Output`, `ProcError`, `which`), plus its own `which_for`: the program a `Cmd` would start, found the way the run will look for it (the Cmd's own PATH; on Windows PATHEXT; a program holding a separator under the Cmd's cwd), or none; it reads files only and runs nothing. The copy carries one provenance line and no duty to keep it in step, and runs every program but git. The text below is the earlier decision, kept for the record. ~~**Jin and Tao share the code that starts a program.**~~ Bob's standing rule, in the small-files charter: "When a second kit needs a function, it moves up a level instead of being copied." Tao's `procio` holds that code today. Jin links it, as Tao links Tessera's measures crate, and Jin's own `procio` crate keeps only what Tao has no use for: the log, the hang watch and stopping a process tree. The same charter: "The orchestrator approves every promotion into shared code." So the two orchestrators approve the cut.
+6. **The licence is MIT,** as Tessera, Mortar and Tao have, with a notices file for the logic ported from orchestrate and pstack, which are both MIT.
+7. **The four-tools page** is another session's work and is not edited from here. What it would say of Jin is in sections 1 to 5 and in section 17's last line.

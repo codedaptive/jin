@@ -1,4 +1,4 @@
-# Tensile workspace targets: test-one, test-group, check, test, accept and script-test (mortar's, 2026-11-20). A make
+# Jin workspace targets: test-one, test-group, check, test, accept and script-test (mortar's, 2026-11-20). A make
 # file named in MAKEFILES may add its own targets beside them.
 CARGO ?= cargo
 .PHONY: test-one test-group check test accept script-test

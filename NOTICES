@@ -1,7 +1,7 @@
 THIRD-PARTY NOTICES
 ================================================================================
 
-Tensile ports logic from the two projects below, both from Cursor's plugins
+Jin ports logic from the two projects below, both from Cursor's plugins
 repository (https://github.com/cursor/plugins), taken at commit aaeb0ea. No
 file is copied whole; the ported logic is rewritten in Rust. Each keeps its own
 license, reproduced here.
@@ -10,7 +10,7 @@ license, reproduced here.
 1. orchestrate (orchestrate/ in cursor/plugins)
 --------------------------------------------------------------------------------
 
-What Tensile takes from it: the claim rerun (scripts/measurements.ts: a fresh
+What Jin takes from it: the claim rerun (scripts/measurements.ts: a fresh
 checkout, an allowed list of variables, a scratch home, a time limit, and the
 10% tolerance on a number), scrubbing text before it is shared, and the grade of
 evidence by the kind of check.
@@ -41,7 +41,7 @@ evidence by the kind of check.
 2. pstack (pstack/ in cursor/plugins)
 --------------------------------------------------------------------------------
 
-What Tensile takes from it: the three verdicts behind its own words (verified,
+What Jin takes from it: the three verdicts behind its own words (verified,
 not verified, inconclusive), the drive's sections (launch, readiness check,
 drive, evidence, cleanup), stopping only what it started, and the stale-model
 warning.
@@ -72,5 +72,5 @@ warning.
 3. Rust crates
 --------------------------------------------------------------------------------
 
-Tensile builds against crates from crates.io, each under its own license.
+Jin builds against crates from crates.io, each under its own license.
 Cargo.lock names every crate and version.
