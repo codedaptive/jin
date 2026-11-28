@@ -55,11 +55,11 @@ pub use proof::{
     CheckProof, CommitProof, NarrowedProof, PackageProblem, ProofError,
 };
 pub use receipt::{
-    key_of, read_full_receipt_file, read_receipt_file, receipt_id, receipt_text_without_id, receipt_times,
-    seal_full_receipt, seal_full_receipt_built, seal_receipt, seal_receipt_built, verdict_answers, verdict_label,
-    CheckPart, CodePart, DurationWord, Durations, FailingTest, FullReceipt, LogPart, NotFinite, Number, Outcome, Reach,
-    Receipt, ReceiptFileError, Repeated, ReproducesPart, RunScope, SealedReceipt, StoredReceipt, TestsPart, TimeAnswer,
-    TimePart, Verdict,
+    duration_word_text, key_of, read_full_receipt_file, read_receipt_file, receipt_id, receipt_text_without_id,
+    receipt_times, seal_full_receipt, seal_full_receipt_built, seal_receipt, seal_receipt_built, verdict_answers,
+    verdict_label, CheckPart, CodePart, DurationWord, Durations, FailingTest, FullReceipt, LogPart, NotFinite, Number,
+    Outcome, Reach, Receipt, ReceiptFileError, Repeated, ReproducesPart, RunScope, SealedReceipt, StoredReceipt,
+    TestsPart, TimeAnswer, TimePart, Verdict,
 };
 pub use reproduce::{
     claim_agrees, number_agrees, ran_on_commit_code, receipt_agrees, reproducible_at_commit, verdict_agrees,

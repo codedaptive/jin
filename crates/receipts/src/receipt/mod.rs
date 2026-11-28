@@ -2,7 +2,7 @@
 //! added after milestone 1 (numbers, reproduces, replaces, skipped names), its JSON text written and read through a
 //! mirror of the milestone-1 layout, sealed and read the same way; either sealed by a build and signed; a reach run's
 //! member and the scope of a receipt read from the directory or a commit; the word for each of a receipt's times and
-//! the times it answers.
+//! its text, and the times it answers.
 //! Over 150 lines: a bridge that only declares, mounts and re-exports this folder's files.
 
 mod check_part;
@@ -11,6 +11,7 @@ mod code_part;
 mod deserialize_full_receipt;
 mod deserialize_receipt;
 mod duration_word;
+mod duration_word_text;
 mod durations;
 mod failing_test;
 mod full_receipt;
@@ -62,6 +63,7 @@ pub use check_part::CheckPart;
 use checked_receipt_value::checked_receipt_value;
 pub use code_part::CodePart;
 pub use duration_word::DurationWord;
+pub use duration_word_text::duration_word_text;
 pub use durations::Durations;
 pub use failing_test::FailingTest;
 pub use full_receipt::FullReceipt;
@@ -114,6 +116,8 @@ mod checked_receipt_value_tests;
 mod code_part_tests;
 #[cfg(test)]
 mod duration_word_tests;
+#[cfg(test)]
+mod duration_word_text_tests;
 #[cfg(test)]
 mod deserialize_receipt_tests;
 #[cfg(test)]
