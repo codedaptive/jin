@@ -5,7 +5,7 @@ use tempfile::TempDir;
 use crate::directory::{directory_fingerprint, test_receipt};
 use crate::receipt::Verdict;
 
-use super::{load_index, save_index, StoreIndex};
+use super::{load_index, open_store, save_index, StoreIndex};
 
 #[test]
 fn a_saved_index_for_the_directory_as_it_stands_is_used_as_it_is() {
@@ -42,8 +42,21 @@ fn a_stale_fingerprint_rebuilds_from_the_directory_and_saves() {
 fn an_unreadable_index_is_rebuilt() {
     let repo = TempDir::new().unwrap();
     let base = repo.path().join(".jin");
-    fs::create_dir_all(&base).unwrap();
-    fs::write(base.join("index.json"), "{ torn").unwrap();
-    let index = load_index(repo.path(), &base).unwrap();
-    assert_eq!(index, StoreIndex { fingerprint: directory_fingerprint(repo.path()), ..StoreIndex::default() });
+    open_store(repo.path()).unwrap();
+    let (sealed, _) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &["a"]);
+    let folder = repo.path().join("validation/jin/unit");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join(format!("{}.json", sealed.receipt.id)), &sealed.text).unwrap();
+    let expected = load_index(repo.path(), &base).unwrap();
+    assert_eq!(expected.receipts.len(), 1);
+    let mut malformed = serde_json::to_value(&expected).unwrap();
+    malformed["receipts"][0]["receipt"]["durations"] = serde_json::json!({"wall":"measured","cpu":"measured","build":"not_observed"});
+    malformed["receipts"][0]["receipt"]["time"].as_object_mut().unwrap().remove("wall_seconds");
+    for (case, text) in [("torn", "{ torn".to_owned()), ("measured without number", malformed.to_string())] {
+        fs::write(base.join("index.json"), text).unwrap();
+        let index = load_index(repo.path(), &base).unwrap();
+        assert_eq!(index, expected, "{case}");
+        let saved: StoreIndex = serde_json::from_slice(&fs::read(base.join("index.json")).unwrap()).unwrap();
+        assert_eq!(saved, expected, "{case}");
+    }
 }

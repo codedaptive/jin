@@ -3,7 +3,7 @@ use std::path::Path;
 use crate::build::signature_valid;
 
 use super::fixture_receipt::fixture_receipt;
-use super::{full_receipt_from_bytes, seal_full_receipt_built, FullReceipt, NotFinite, Number};
+use super::{full_receipt_from_bytes, id_matches_text, seal_full_receipt_built, DurationWord, Durations, FullReceipt, NotFinite, Number};
 
 /// The id and signature of the fixture sealed by build `b1` (`seal_receipt_built_tests`), worked out in the shell.
 const BUILT_ID: &str = "78d7482ae82b50fa";
@@ -39,6 +39,18 @@ fn seal_full_receipt_built_ids_the_full_text_and_signs_the_id() {
     let back = full_receipt_from_bytes(Path::new(&file), sealed.text.as_bytes()).unwrap();
     assert_eq!(back.numbers, [latency(12.5)]);
     assert_eq!(back.receipt, sealed.receipt);
+
+    let mut words = full(vec![latency(12.5)]);
+    words.receipt.time.wall_seconds = 9.0;
+    words.receipt.durations = Some(Durations { wall: DurationWord::Pending, cpu: DurationWord::Measured, build: DurationWord::NotObserved });
+    let sealed = seal_full_receipt_built(words, "b1").unwrap();
+    assert_eq!(sealed.receipt.time.wall_seconds, 0.0);
+    assert!(id_matches_text(&serde_json::from_str(&sealed.text).unwrap()));
+    assert!(signature_valid(&sealed.receipt));
+    let file = format!("{}.json", sealed.receipt.id);
+    let back = full_receipt_from_bytes(Path::new(&file), sealed.text.as_bytes()).unwrap();
+    assert_eq!(back.receipt, sealed.receipt);
+    assert_eq!(back.numbers, [latency(12.5)]);
 
     let refused = seal_full_receipt_built(full(vec![latency(f64::NAN)]), "b1");
     assert_eq!(refused, Err(NotFinite { name: "latency".into() }));

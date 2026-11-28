@@ -46,6 +46,7 @@ pub(crate) fn fixture_receipt(check: &str, code: &str, platform: &str, started_m
         selection: "all".into(),
         reach: None,
         time: TimePart { started_ms, wall_seconds: 1.0, cpu_seconds: 1.0, build_seconds: None, load: None },
+        durations: None,
         log: LogPart { chars: 0, hash: "00".into() },
         build: Some("fixture-build".into()),
     }

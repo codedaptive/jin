@@ -1,7 +1,7 @@
 use serde_json::Value;
 
 use super::fixture_receipt::{fixture_receipt, FIXTURE_ID, FIXTURE_TEXT};
-use super::{seal_receipt, Receipt};
+use super::{id_matches_text, seal_receipt, DurationWord, Durations, Receipt};
 
 #[test]
 fn sealing_sets_the_id() {
@@ -28,9 +28,16 @@ fn the_text_holds_the_id_and_otherwise_the_text_without_id() {
 
 #[test]
 fn the_text_reads_back_as_the_sealed_receipt() {
-    let sealed = seal_receipt(fixture_receipt());
-    let back: Receipt = serde_json::from_str(&sealed.text).unwrap();
-    assert_eq!(back, sealed.receipt);
+    let mut words = fixture_receipt();
+    words.time.wall_seconds = 9.0;
+    words.durations = Some(Durations { wall: DurationWord::Pending, cpu: DurationWord::Measured, build: DurationWord::NotObserved });
+    for (case, receipt, wall) in [("old", fixture_receipt(), 1.5), ("pending wall", words, 0.0)] {
+        let sealed = seal_receipt(receipt);
+        let back: Receipt = serde_json::from_str(&sealed.text).unwrap();
+        assert_eq!(sealed.receipt.time.wall_seconds, wall, "{case}");
+        assert_eq!(back, sealed.receipt, "{case}");
+        assert!(id_matches_text(&serde_json::from_str(&sealed.text).unwrap()), "{case}");
+    }
 }
 
 #[test]

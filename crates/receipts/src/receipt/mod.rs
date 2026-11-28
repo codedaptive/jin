@@ -1,13 +1,17 @@
 //! The receipt: its parts, its JSON text and id, the sealed file and reading one back; the full receipt with the parts
 //! added after milestone 1 (numbers, reproduces, replaces, skipped names), its JSON text written and read through a
 //! mirror of the milestone-1 layout, sealed and read the same way; either sealed by a build and signed; a reach run's
-//! member and the scope of a receipt read from the directory or a commit.
+//! member and the scope of a receipt read from the directory or a commit; the word for each of a receipt's times and
+//! the times it answers.
 //! Over 150 lines: a bridge that only declares, mounts and re-exports this folder's files.
 
 mod check_part;
 mod checked_receipt_value;
 mod code_part;
 mod deserialize_full_receipt;
+mod deserialize_receipt;
+mod duration_word;
+mod durations;
 mod failing_test;
 mod full_receipt;
 mod full_receipt_from_bytes;
@@ -16,6 +20,7 @@ mod id_matches_text;
 mod id_of_text;
 mod key_of;
 mod log_part;
+mod normalise_times;
 mod not_finite;
 mod number;
 mod outcome;
@@ -28,7 +33,9 @@ mod receipt;
 mod receipt_file_error;
 mod receipt_from_bytes;
 mod receipt_id;
+mod receipt_mirror;
 mod receipt_text_without_id;
+mod receipt_times;
 mod receipt_value;
 mod repeated;
 mod reproduces_part;
@@ -39,9 +46,12 @@ mod seal_receipt;
 mod seal_receipt_built;
 mod sealed_receipt;
 mod serialize_full_receipt;
+mod serialize_receipt;
 mod shared_scope;
 mod stored_receipt;
 mod tests_part;
+mod time_text;
+mod time_answer;
 mod time_part;
 mod value_text_without_id;
 mod verdict;
@@ -51,6 +61,8 @@ mod verdict_label;
 pub use check_part::CheckPart;
 use checked_receipt_value::checked_receipt_value;
 pub use code_part::CodePart;
+pub use duration_word::DurationWord;
+pub use durations::Durations;
 pub use failing_test::FailingTest;
 pub use full_receipt::FullReceipt;
 use full_receipt_from_bytes::full_receipt_from_bytes;
@@ -59,6 +71,7 @@ pub(crate) use id_of_text::id_of_text;
 pub(crate) use id_of_text::ID_DIGITS;
 pub use key_of::key_of;
 pub use log_part::LogPart;
+use normalise_times::normalise_times;
 pub use not_finite::NotFinite;
 pub use number::Number;
 pub use outcome::Outcome;
@@ -70,6 +83,7 @@ pub use receipt_file_error::ReceiptFileError;
 pub(crate) use receipt_from_bytes::receipt_from_bytes;
 pub use receipt_id::receipt_id;
 pub use receipt_text_without_id::receipt_text_without_id;
+pub use receipt_times::receipt_times;
 use receipt_value::receipt_value;
 pub use repeated::Repeated;
 pub use reproduces_part::ReproducesPart;
@@ -82,6 +96,7 @@ pub use sealed_receipt::SealedReceipt;
 pub(crate) use shared_scope::shared_scope;
 pub use stored_receipt::StoredReceipt;
 pub use tests_part::TestsPart;
+pub use time_answer::TimeAnswer;
 pub use time_part::TimePart;
 pub(crate) use value_text_without_id::value_text_without_id;
 pub use verdict::Verdict;
@@ -98,6 +113,12 @@ mod checked_receipt_value_tests;
 #[cfg(test)]
 mod code_part_tests;
 #[cfg(test)]
+mod duration_word_tests;
+#[cfg(test)]
+mod deserialize_receipt_tests;
+#[cfg(test)]
+mod durations_tests;
+#[cfg(test)]
 mod failing_test_tests;
 #[cfg(test)]
 mod full_receipt_from_bytes_tests;
@@ -111,6 +132,8 @@ mod id_of_text_tests;
 mod key_of_tests;
 #[cfg(test)]
 mod log_part_tests;
+#[cfg(test)]
+mod normalise_times_tests;
 #[cfg(test)]
 mod not_finite_tests;
 #[cfg(test)]
@@ -131,9 +154,13 @@ mod receipt_from_bytes_tests;
 #[cfg(test)]
 mod receipt_id_tests;
 #[cfg(test)]
+mod receipt_mirror_tests;
+#[cfg(test)]
 mod receipt_tests;
 #[cfg(test)]
 mod receipt_text_without_id_tests;
+#[cfg(test)]
+mod receipt_times_tests;
 #[cfg(test)]
 mod receipt_value_tests;
 #[cfg(test)]
@@ -153,6 +180,8 @@ mod seal_receipt_tests;
 #[cfg(test)]
 mod sealed_receipt_tests;
 #[cfg(test)]
+mod serialize_receipt_tests;
+#[cfg(test)]
 mod shared_scope_tests;
 #[cfg(test)]
 mod stored_receipt_tests;
@@ -160,6 +189,8 @@ mod stored_receipt_tests;
 mod tests_part_tests;
 #[cfg(test)]
 mod time_part_tests;
+#[cfg(test)]
+mod time_text_tests;
 #[cfg(test)]
 mod value_text_without_id_tests;
 #[cfg(test)]
