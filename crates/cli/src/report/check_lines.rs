@@ -5,7 +5,8 @@ use receipts::{Number, Verdict as R};
 
 /// The check's lines, without line ends: the first line (id padded to `id_width`, kind, verdict word, detail, two
 /// spaces between, `  (local)` last when local; for "checks", where nothing ran, the verdict word only when it is
-/// `not available`), then each failure's place and name with its message below, then
+/// `not available`), then each failure's place and name with its message below, then each flaky test as
+/// `  flaky  place  name` with its message below when it has one, then
 /// `  gone since the last run: ` and the gone tests' names when there are any, then `  numbers: ` and the shown
 /// receipt's numbers as `name=value unit` (`name=value` when the unit is empty), comma-separated, when there are any,
 /// then the receipt file this run wrote, then `  note: ` and each note, one line each.
@@ -25,6 +26,12 @@ pub fn check_lines(c: &CheckReport, verb: &str, id_width: usize) -> Vec<String> 
     for f in &c.failures {
         lines.push(format!("  {}  {}", f.place, f.name));
         lines.push(format!("    {}", f.message));
+    }
+    for f in &c.flaky {
+        lines.push(format!("  flaky  {}  {}", f.place, f.name));
+        if !f.message.is_empty() {
+            lines.push(format!("    {}", f.message));
+        }
     }
     if !c.gone.is_empty() {
         lines.push(format!("  gone since the last run: {}", c.gone.join(", ")));

@@ -1,5 +1,5 @@
 //! show_json: one receipt's facts as JSON members, for `ccjin show --json` (spec s6, s7).
-use receipts::{verdict_label, Receipt};
+use receipts::{verdict_label, FailingTest, Receipt};
 
 use super::command_words::command_words;
 use crate::json::{json_count, JsonValue};
@@ -24,16 +24,12 @@ pub fn show_json(receipt: &Receipt, shared: bool) -> Vec<(String, JsonValue)> {
         ("cover", text(&code.cover)),
         ("paths", texts(&code.paths)),
     ]);
-    let failures = tests
-        .failures
-        .iter()
-        .map(|f| obj(vec![("name", text(&f.name)), ("place", text(&f.place)), ("message", text(&f.message))]))
-        .collect();
     let tests_obj = obj(vec![
         ("passed", json_count(tests.passed)),
         ("failed", json_count(tests.failed)),
         ("skipped", json_count(tests.skipped)),
-        ("failures", JsonValue::Arr(failures)),
+        ("failures", failing(&tests.failures)),
+        ("flaky", failing(&receipt.flaky)),
         ("gone", texts(&tests.missing)),
     ]);
     let tools = receipt.tools.iter().map(|(name, version)| (name.clone(), text(version))).collect();
@@ -53,6 +49,14 @@ pub fn show_json(receipt: &Receipt, shared: bool) -> Vec<(String, JsonValue)> {
         ("log", obj(vec![("chars", json_count(receipt.log.chars))])),
     ];
     members.into_iter().map(|(key, value)| (key.to_owned(), value)).collect()
+}
+
+fn failing(list: &[FailingTest]) -> JsonValue {
+    JsonValue::Arr(
+        list.iter()
+            .map(|f| obj(vec![("name", text(&f.name)), ("place", text(&f.place)), ("message", text(&f.message))]))
+            .collect(),
+    )
 }
 
 fn text(s: &str) -> JsonValue {

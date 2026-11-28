@@ -8,9 +8,9 @@ fn every_none_is_null_and_keys_keep_the_declared_order() {
         json_text(&check_json(&CheckReport::default())),
         concat!(
             r#"{"id":"","kind":"","level":null,"verdict":"unproven","tests":null,"receipt":null,"#,
-            r#""receipt_file":null,"answered":false,"ran_seconds":null,"failures":[],"gone":[],"reason":null,"#,
-            r#""missing_tool":null,"changed":[],"receipt_verdict":null,"platform":null,"covers":[],"local":false,"#,
-            r#""in_store_only":false,"age_seconds":null,"here":false,"disputed":[],"owed":[],"#,
+            r#""receipt_file":null,"answered":false,"ran_seconds":null,"failures":[],"flaky":[],"gone":[],"#,
+            r#""reason":null,"missing_tool":null,"changed":[],"receipt_verdict":null,"platform":null,"covers":[],"#,
+            r#""local":false,"in_store_only":false,"age_seconds":null,"here":false,"disputed":[],"owed":[],"#,
             r#""replaces":[],"numbers":[],"notes":[]}"#
         )
     );
@@ -32,6 +32,11 @@ fn every_field_present() {
             name: "t".to_string(),
             place: "a.py:5".to_string(),
             message: "assert 3 == 4".to_string(),
+        }],
+        flaky: vec![FailingTest {
+            name: "u".to_string(),
+            place: "b.py:8".to_string(),
+            message: "timed out".to_string(),
         }],
         gone: vec!["t_beta".to_string(), "t_gamma".to_string()],
         reason: Some("why".to_string()),
@@ -57,7 +62,7 @@ fn every_field_present() {
             r#""tests":{"passed":86,"failed":2,"skipped":1},"receipt":"8b21d04c7e11a3f2","#,
             r#""receipt_file":"validation/jin/search-unit/8b21d04c7e11a3f2.json","answered":true,"#,
             r#""ran_seconds":41,"failures":[{"name":"t","place":"a.py:5","message":"assert 3 == 4"}],"#,
-            r#""gone":["t_beta","t_gamma"],"#,
+            r#""flaky":[{"name":"u","place":"b.py:8","message":"timed out"}],"gone":["t_beta","t_gamma"],"#,
             r#""reason":"why","missing_tool":"docker","changed":["a.py","b.py"],"receipt_verdict":"no tests","#,
             r#""platform":"macos-arm64","covers":["store/","Cargo.lock"],"local":true,"#,
             r#""in_store_only":true,"age_seconds":3600,"here":true,"#,

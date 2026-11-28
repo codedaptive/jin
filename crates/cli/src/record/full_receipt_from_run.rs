@@ -17,8 +17,9 @@ use crate::proof::cover_of;
 /// `package`), the declared paths of a `Cover::Paths` check (else none), and the digest of each file `cover_of` names
 /// (`receipts::file_digests` with the check's cover rules). `tests` counts the entries by outcome, lists each failing
 /// one with its place and message (`""` where the output gave none), names the list by `receipts::test_list_hash` of
-/// the scrubbed names, and carries the run's missing tests; the receipt also names the skipped tests
-/// (`skipped_names`), the receipts `inputs.replaces` names and the numbers a measure printed (`inputs.numbers`).
+/// the scrubbed names, and carries the run's missing tests. `flaky` lists the flaky entries in order, the same way;
+/// they count as passed. The outcome is the run's. The receipt also names the skipped tests (`skipped_names`), the
+/// receipts `inputs.replaces` names and the numbers a measure printed (`inputs.numbers`).
 /// `time` takes the wall and CPU seconds from the run's report (0 when there is none), and `log` the log's length in
 /// characters (of its bytes read as UTF-8, a bad sequence counting as one) and its SHA-256.
 /// When `cover_of` cannot read the cover (a package it cannot resolve), its error is returned and no receipt is made.
@@ -30,7 +31,8 @@ pub fn full_receipt_from_run(
     inputs: &RunInputs,
 ) -> Result<FullReceipt, String> {
     let names: Vec<String> = run.entries.iter().map(|entry| scrub_test_name(&entry.name)).collect();
-    // Every field is set today; the base keeps this literal building when receipts adds a field.
+    // `reach`, `build` and `signature` are not set here and keep their default; the base also keeps this literal
+    // building when receipts adds a field.
     #[allow(clippy::needless_update)]
     let receipt = Receipt {
         id: String::new(),
@@ -47,6 +49,7 @@ pub fn full_receipt_from_run(
         machine: inputs.machine.clone(),
         outcome: run.outcome.clone(),
         tests: tests_part(&run.entries, &names, inputs.earlier_list.clone(), run.missing.clone()),
+        flaky: run.entries.iter().filter(|entry| entry.flaky).map(failing_test).collect(),
         selection: "all".to_string(),
         time: time_part(run, inputs.started_ms),
         log: LogPart {
@@ -94,15 +97,20 @@ fn tests_part(entries: &[TestEntry], names: &[String], earlier_list: Option<Stri
         failures: entries
             .iter()
             .filter(|entry| entry.outcome == TestOutcome::Failed)
-            .map(|entry| FailingTest {
-                name: entry.name.clone(),
-                place: entry.place.clone().unwrap_or_default(),
-                message: entry.message.clone().unwrap_or_default(),
-            })
+            .map(failing_test)
             .collect(),
         list: test_list_hash(names),
         earlier_list,
         missing,
+    }
+}
+
+/// `entry` as a receipt's failing test, `""` where it has no place or message.
+fn failing_test(entry: &TestEntry) -> FailingTest {
+    FailingTest {
+        name: entry.name.clone(),
+        place: entry.place.clone().unwrap_or_default(),
+        message: entry.message.clone().unwrap_or_default(),
     }
 }
 

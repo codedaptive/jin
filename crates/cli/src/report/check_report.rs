@@ -23,6 +23,8 @@ pub struct CheckReport {
     pub ran_seconds: Option<u64>,
     /// The failing tests the run named.
     pub failures: Vec<FailingTest>,
+    /// The tests that failed and then passed on the one rerun (spec s11), with the first run's place and message.
+    pub flaky: Vec<FailingTest>,
     /// The tests that ran in the check's earlier run and did not run in this one, by name (spec s9): a fact, never a
     /// change to the verdict or the exit code.
     pub gone: Vec<String>,

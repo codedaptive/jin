@@ -24,6 +24,7 @@ Used by `checks`, `run`, `status`, `proven` (in `checks`) and `reproduce` (as `c
 | `answered` | bool | answered from a receipt: nothing ran |
 | `ran_seconds` | number or null | the run's wall seconds, when it ran |
 | `failures` | array of objects | the failing tests the run named: `name` (string), `place` (string, `path:line`), `message` (string) |
+| `flaky` | array of objects | the tests that failed and then passed on the one rerun of the failing tests (spec s11), with the first run's place and message: `name` (string), `place` (string), `message` (string); always present, empty when none |
 | `gone` | array of strings | names of tests that ran in the check's earlier run and did not run in this one; never changes the verdict or exit |
 | `reason` | string or null | why: the broken or hung reason, the not-available text, the unproven reason, the disputed receipts, or a failed build's first errors |
 | `missing_tool` | string or null | the tool to install, when a missing tool stopped the check |
@@ -107,6 +108,7 @@ null, whether the folder was clean), `sealed` (bool), `cover` (string, how the c
 `package`), `paths` (array of strings, the covered paths).
 
 `tests` members: `passed`, `failed`, `skipped` (numbers), `failures` (array of `name`, `place`, `message` strings),
+`flaky` (array of `name`, `place`, `message` strings: the tests that failed and then passed on the rerun, with the first run's place and message; empty when none),
 `gone` (array of strings, names in the earlier list that did not run in this one).
 
 Added after those, only when the receipt was found for a check on its code here (not by id): `for_check` (bool, always

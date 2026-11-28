@@ -1,15 +1,16 @@
-use receipts::Receipt;
+use receipts::{FailingTest, Receipt};
 
 use super::show_fixture::show_fixture;
 use super::show_json;
 use crate::json::{json_text, JsonValue};
 
 /// The fixture's failed receipt, its first failing test renamed to the short name and place this test's literal
-/// carries.
+/// carries, with one flaky test.
 fn failed() -> Receipt {
     let mut r = show_fixture(false);
     r.tests.failures[0].name = "t_range".into();
     r.tests.failures[0].place = "search/t.py:57".into();
+    r.flaky = vec![FailingTest { name: "t_flap".into(), place: "search/f.rs:3".into(), message: "timed out".into() }];
     r
 }
 
@@ -30,7 +31,9 @@ fn show_json_writes_the_facts_as_members_in_order() {
                 r#""tools":{"cargo":"1.80.0","rustc":"1.80.0"},"#,
                 r#""tests":{"passed":86,"failed":2,"skipped":0,"failures":["#,
                 r#"{"name":"t_range","place":"search/t.py:57","message":"assert 3 == 4"},"#,
-                r#"{"name":"t_quiet","place":"search/lib.rs:9","message":""}],"gone":["t_old","t_older"]},"#,
+                r#"{"name":"t_quiet","place":"search/lib.rs:9","message":""}],"#,
+                r#""flaky":[{"name":"t_flap","place":"search/f.rs:3","message":"timed out"}],"#,
+                r#""gone":["t_old","t_older"]},"#,
                 r#""log":{"chars":5120}}"#,
             ),
         ),
@@ -45,7 +48,7 @@ fn show_json_writes_the_facts_as_members_in_order() {
                 r#""code":{"before":"c0de","after":"beef","commit":null,"clean":null,"sealed":true,"#,
                 r#""cover":"whole","paths":[]},"#,
                 r#""command":null,"platform":"macos-arm64","machine":"m-1a2b","tools":{},"#,
-                r#""tests":{"passed":3,"failed":0,"skipped":1,"failures":[],"gone":[]},"#,
+                r#""tests":{"passed":3,"failed":0,"skipped":1,"failures":[],"flaky":[],"gone":[]},"#,
                 r#""log":{"chars":0}}"#,
             ),
         ),

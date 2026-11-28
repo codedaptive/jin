@@ -60,6 +60,33 @@ fn gone_tests_follow_the_failures_and_precede_the_receipt_file() {
 }
 
 #[test]
+fn flaky_tests_follow_the_failures_and_precede_the_gone_line() {
+    let flaky = vec![
+        FailingTest {
+            name: "test_cache_expires".to_string(),
+            place: "search/tests/test_cache.py:12".to_string(),
+            message: "assert False".to_string(),
+        },
+        FailingTest {
+            name: "test_ping".to_string(),
+            place: "search/tests/test_net.py:3".to_string(),
+            message: String::new(),
+        },
+    ];
+    let c = CheckReport { flaky, gone: vec!["t_beta".to_string()], ..failed_run() };
+    assert_eq!(
+        check_lines(&c, "run", 17)[5..],
+        [
+            "  flaky  search/tests/test_cache.py:12  test_cache_expires",
+            "    assert False",
+            "  flaky  search/tests/test_net.py:3  test_ping",
+            "  gone since the last run: t_beta",
+            RECEIPT_LINE,
+        ]
+    );
+}
+
+#[test]
 fn numbers_follow_the_gone_line_and_precede_the_receipt_file() {
     let n = |name: &str, value: f64, unit: &str| Number { name: name.to_string(), value, unit: unit.to_string() };
     let gone = vec!["t_beta".to_string()];

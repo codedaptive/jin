@@ -1,4 +1,4 @@
-use receipts::Receipt;
+use receipts::{FailingTest, Receipt};
 
 use super::show_fixture::show_fixture;
 use super::show_plain;
@@ -11,6 +11,11 @@ fn show_plain_writes_each_fact_on_its_labelled_line() {
     not_clean.code.sealed = false;
     let mut legacy = show_fixture(true);
     legacy.check.id = "Unit".into();
+    let mut flaky = show_fixture(true);
+    flaky.flaky = vec![
+        FailingTest { name: "t_flap".into(), place: "search/f.rs:3".into(), message: "timed out".into() },
+        FailingTest { name: "t_blink".into(), place: "search/g.rs:8".into(), message: String::new() },
+    ];
     let rows: Vec<(&str, Receipt, Option<&str>, &str)> = vec![
         (
             "shared failed receipt",
@@ -78,6 +83,25 @@ fn show_plain_writes_each_fact_on_its_labelled_line() {
                 "platform macos-arm64  machine m-1a2b\n",
                 "tools    none\n",
                 "tests    3 passed, 0 failed, 1 skipped\n",
+                "log      0 characters\n",
+            ),
+        ),
+        (
+            "proven receipt with two flaky tests, one without a message",
+            flaky,
+            None,
+            concat!(
+                "receipt  0123456789abcdef  in this machine's store only\n",
+                "check    search-unit  test\n",
+                "verdict  proven\n",
+                "code     c0de  commit none  clean unknown  sealed  changed during the run\n",
+                "covers   whole\n",
+                "platform macos-arm64  machine m-1a2b\n",
+                "tools    none\n",
+                "tests    3 passed, 0 failed, 1 skipped\n",
+                "flaky    search/f.rs:3  t_flap\n",
+                "    timed out\n",
+                "flaky    search/g.rs:8  t_blink\n",
                 "log      0 characters\n",
             ),
         ),

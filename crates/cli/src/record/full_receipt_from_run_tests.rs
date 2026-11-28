@@ -1,28 +1,32 @@
 use std::path::PathBuf;
 
-use receipts::{CoverEntry, EntryContent, Number, Outcome, RunScope, ScrubContext, Verdict};
-use runners::{CheckRun, CoveredCode};
+use receipts::{CoverEntry, EntryContent, FailingTest, Number, Outcome, RunScope, ScrubContext, Verdict};
+use runners::{CheckRun, CoveredCode, TestEntry, TestOutcome};
 
 use super::fixture_check::check;
 use super::{full_receipt_from_run, RunInputs};
 
-#[test]
-fn full_receipt_from_run_carries_the_numbers_and_replaces_and_no_reproduces() {
-    let covered = CoveredCode {
+fn covered() -> CoveredCode {
+    CoveredCode {
         entries: vec![CoverEntry { path: "src/a.rs".into(), content: EntryContent::File { executable: false, bytes: "a".into() } }],
         hash: "feed".into(),
-    };
-    let run = CheckRun {
+    }
+}
+
+fn proven_run(entries: Vec<TestEntry>, report: Option<procio::RunReport>) -> CheckRun {
+    CheckRun {
         outcome: Outcome { verdict: Verdict::Proven, reason: String::new(), exit_code: Some(0) },
-        entries: Vec::new(),
-        report: None,
+        entries,
+        report,
         code_before: Some("c0de".into()),
         code_after: Some("c0de".into()),
         missing: Vec::new(),
         results_file: None,
-    };
-    let speed = Number { name: "speed".into(), value: 100.0, unit: "ops".into() };
-    let inputs = RunInputs {
+    }
+}
+
+fn inputs(replaces: Vec<String>, numbers: Vec<Number>) -> RunInputs {
+    RunInputs {
         scope: RunScope::Whole,
         started_ms: 1_700_000_000_000,
         platform: "linux-x86_64".into(),
@@ -32,14 +36,51 @@ fn full_receipt_from_run_carries_the_numbers_and_replaces_and_no_reproduces() {
         clean: Some(true),
         sealed: false,
         earlier_list: None,
-        replaces: vec!["0123456789abcdef".into()],
-        numbers: vec![speed.clone()],
+        replaces,
+        numbers,
         log: b"speed=100 ops\n".to_vec(),
         scrub: ScrubContext { repo_root: PathBuf::from("/repo"), host_name: "box".into(), env_values: Vec::new() },
-    };
-    let full = full_receipt_from_run(&check(), &[], &covered, &run, &inputs).expect("the cover reads");
+    }
+}
+
+#[test]
+fn full_receipt_from_run_carries_the_numbers_and_replaces_and_no_reproduces() {
+    let speed = Number { name: "speed".into(), value: 100.0, unit: "ops".into() };
+    let inputs = inputs(vec!["0123456789abcdef".into()], vec![speed.clone()]);
+    let full = full_receipt_from_run(&check(), &[], &covered(), &proven_run(Vec::new(), None), &inputs).expect("the cover reads");
     assert_eq!(
         (full.numbers, full.replaces, full.reproduces, full.receipt.id),
         (vec![speed], vec!["0123456789abcdef".to_string()], None, String::new())
     );
+}
+
+#[test]
+fn full_receipt_from_run_lists_a_flaky_runs_flaky_tests_with_the_reruns_outcome() {
+    let entry = |name: &str, place: Option<&str>, message: Option<&str>, flaky| TestEntry {
+        name: name.into(),
+        outcome: TestOutcome::Passed,
+        place: place.map(Into::into),
+        message: message.map(Into::into),
+        flaky,
+    };
+    let entries = vec![
+        entry("a::first", Some("tests/a.rs:7"), Some("first mismatch"), true),
+        entry("a::second", None, None, true),
+        entry("a::plain", None, None, false),
+    ];
+    let first_failed =
+        procio::RunReport { outcome: procio::Outcome::Exited { code: 101 }, wall: Default::default(), cpu: None };
+    let run = proven_run(entries, Some(first_failed));
+    let receipt = full_receipt_from_run(&check(), &[], &covered(), &run, &inputs(Vec::new(), Vec::new()))
+        .expect("the cover reads")
+        .receipt;
+    assert_eq!(
+        receipt.flaky,
+        vec![
+            FailingTest { name: "a::first".into(), place: "tests/a.rs:7".into(), message: "first mismatch".into() },
+            FailingTest { name: "a::second".into(), place: String::new(), message: String::new() },
+        ]
+    );
+    assert_eq!(receipt.outcome, Outcome { verdict: Verdict::Proven, reason: String::new(), exit_code: Some(0) });
+    assert_eq!((receipt.tests.passed, receipt.tests.failed, receipt.tests.failures), (3, 0, Vec::new()));
 }
