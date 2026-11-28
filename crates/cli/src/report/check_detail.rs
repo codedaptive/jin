@@ -1,6 +1,6 @@
 //! check_detail: the part of a check's first line after its kind and any verdict word, which depends on the verb.
-use super::{age_text, disputed_tests_text, verdict_word, CheckReport, TestCounts, Verdict};
-use receipts::Verdict as R;
+use super::{age_text, disputed_tests_text, duration_word_text, verdict_word, CheckReport, TestCounts, Verdict};
+use receipts::{DurationWord, Verdict as R};
 
 /// The detail for `verb` ("run", "status", "proven" or "checks"), shown after the check's kind and verdict word; for
 /// `checks` the verdict word appears only when the check is not available. Empty when there is nothing to say.
@@ -31,14 +31,19 @@ fn answered_detail(c: &CheckReport) -> String {
     join_present(&[c.tests.map(counts_text), failed_reason(c), Some(receipt), once_disputed(c).map(String::from)])
 }
 
-/// `{counts}  {failed reason}  ran {ran_seconds} s  once disputed`, each part only when known.
+/// `{counts}  {failed reason}  {ran time}  once disputed`, each part only when known.
 fn ran_detail(c: &CheckReport) -> String {
-    join_present(&[
-        c.tests.map(counts_text),
-        failed_reason(c),
-        c.ran_seconds.map(|s| format!("ran {s} s")),
-        once_disputed(c).map(String::from),
-    ])
+    join_present(&[c.tests.map(counts_text), failed_reason(c), ran_time(c), once_disputed(c).map(String::from)])
+}
+
+/// `ran {ran_seconds} s`; with no seconds, `ran, wall time {word}` when the duration word says why (`not observed`);
+/// else nothing.
+fn ran_time(c: &CheckReport) -> Option<String> {
+    if let Some(s) = c.ran_seconds {
+        return Some(format!("ran {s} s"));
+    }
+    let word = c.ran_duration.filter(|w| *w != DurationWord::Measured)?;
+    Some(format!("ran, wall time {}", duration_word_text(word).replace('_', " ")))
 }
 
 /// The disputed tests (`disputed_tests_text`), then the reason when there is one.

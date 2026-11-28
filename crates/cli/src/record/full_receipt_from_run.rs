@@ -2,7 +2,7 @@
 use checks::{kind_word, Check, CheckFile, Cover};
 use receipts::{
     check_cover_rules, check_definition_hash_with, file_digests, scrub_test_name, sha256_hex, test_list_hash,
-    CheckPart, CodePart, FailingTest, FullReceipt, LogPart, Receipt, TestsPart, TimePart,
+    CheckPart, CodePart, DurationWord, Durations, FailingTest, FullReceipt, LogPart, Receipt, TestsPart, TimePart,
 };
 use runners::{CheckRun, CoveredCode, TestEntry, TestOutcome};
 
@@ -20,7 +20,9 @@ use crate::proof::cover_of;
 /// the scrubbed names, and carries the run's missing tests. `flaky` lists the flaky entries in order, the same way;
 /// they count as passed. The outcome is the run's. The receipt also names the skipped tests (`skipped_names`), the
 /// receipts `inputs.replaces` names and the numbers a measure printed (`inputs.numbers`).
-/// `time` takes the wall and CPU seconds from the run's report (0 when there is none), and `log` the log's length in
+/// `durations` says the wall time is measured when the run has a report and the CPU time when the report has one, each
+/// else not observed, and the build time is not observed (the run carries none); `time` keeps the measured seconds,
+/// and a time not measured has no number (its field holds the 0.0 sealing writes). `log` holds the log's length in
 /// characters (of its bytes read as UTF-8, a bad sequence counting as one) and its SHA-256.
 /// When `cover_of` cannot read the cover (a package it cannot resolve), its error is returned and no receipt is made.
 pub fn full_receipt_from_run(
@@ -31,6 +33,7 @@ pub fn full_receipt_from_run(
     inputs: &RunInputs,
 ) -> Result<FullReceipt, String> {
     let names: Vec<String> = run.entries.iter().map(|entry| scrub_test_name(&entry.name)).collect();
+    let (time, durations) = times(run, inputs.started_ms);
     // `reach`, `build` and `signature` are not set here and keep their default; the base also keeps this literal
     // building when receipts adds a field.
     #[allow(clippy::needless_update)]
@@ -51,7 +54,8 @@ pub fn full_receipt_from_run(
         tests: tests_part(&run.entries, &names, inputs.earlier_list.clone(), run.missing.clone()),
         flaky: run.entries.iter().filter(|entry| entry.flaky).map(failing_test).collect(),
         selection: "all".to_string(),
-        time: time_part(run, inputs.started_ms),
+        time,
+        durations: Some(durations),
         log: LogPart {
             chars: u64::try_from(String::from_utf8_lossy(&inputs.log).chars().count()).unwrap_or(u64::MAX),
             hash: sha256_hex(&inputs.log),
@@ -114,13 +118,17 @@ fn failing_test(entry: &TestEntry) -> FailingTest {
     }
 }
 
-fn time_part(run: &CheckRun, started_ms: u64) -> TimePart {
-    let report = run.report.as_ref();
-    TimePart {
-        started_ms,
-        wall_seconds: report.map_or(0.0, |report| report.wall.as_secs_f64()),
-        cpu_seconds: report.and_then(|report| report.cpu).map_or(0.0, |cpu| cpu.as_secs_f64()),
-        build_seconds: None,
-        load: None,
-    }
+/// The run's times and their words, both from one reading of its report.
+fn times(run: &CheckRun, started_ms: u64) -> (TimePart, Durations) {
+    // A time not measured holds 0.0 only as the placeholder sealing writes: its word says it was not measured, and
+    // the sealed text writes it as null.
+    let (wall, wall_seconds, cpu, cpu_seconds) = match &run.report {
+        None => (DurationWord::NotObserved, 0.0, DurationWord::NotObserved, 0.0),
+        Some(report) => match report.cpu {
+            None => (DurationWord::Measured, report.wall.as_secs_f64(), DurationWord::NotObserved, 0.0),
+            Some(cpu) => (DurationWord::Measured, report.wall.as_secs_f64(), DurationWord::Measured, cpu.as_secs_f64()),
+        },
+    };
+    let time = TimePart { started_ms, wall_seconds, cpu_seconds, build_seconds: None, load: None };
+    (time, Durations { wall, cpu, build: DurationWord::NotObserved })
 }

@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use checks::{read_checks, Check, CheckFile, Cover, Kind};
 use receipts::{
-    check_definition_hash_with, test_list_hash, CheckPart, CodePart, CoverEntry, EntryContent, FailingTest, LogPart,
-    Number, Outcome, Receipt, RunScope, ScrubContext, TestsPart, TimePart, Verdict,
+    check_definition_hash_with, test_list_hash, CheckPart, CodePart, CoverEntry, DurationWord, Durations, EntryContent,
+    FailingTest, LogPart, Number, Outcome, Receipt, RunScope, ScrubContext, TestsPart, TimePart, Verdict,
 };
 use runners::{CheckRun, CoveredCode, TestEntry, TestOutcome};
 use serde_json::{json, Value};
@@ -77,10 +77,15 @@ fn failing(name: &str, place: &str, message: &str) -> TestEntry {
     TestEntry { place: Some(place.into()), message: Some(message.into()), ..TestEntry::new(name, TestOutcome::Failed) }
 }
 
-/// The receipt a row expects, with no id: what the fixture check, its covered code and `inputs` give.
-// Every field is set today; the base keeps this literal building when receipts adds a field.
+/// A time the run measured, with its seconds; `None` for one it did not, whose seconds are the 0.0 sealing writes.
+type Measure = Option<f64>;
+
+/// The receipt a row expects, with no id: what the fixture check, its covered code and `inputs` give. The build time is
+/// never observed.
+// The base keeps this literal building when receipts adds a field.
 #[allow(clippy::needless_update)]
-fn expected(check: &Check, code: CodePart, outcome: Outcome, tests: TestsPart, wall: f64, cpu: f64, log: LogPart) -> Receipt {
+fn expected(check: &Check, code: CodePart, outcome: Outcome, tests: TestsPart, wall: Measure, cpu: Measure, log: LogPart) -> Receipt {
+    let word = |time: Measure| if time.is_some() { DurationWord::Measured } else { DurationWord::NotObserved };
     Receipt {
         id: String::new(),
         check: CheckPart {
@@ -97,7 +102,14 @@ fn expected(check: &Check, code: CodePart, outcome: Outcome, tests: TestsPart, w
         outcome,
         tests,
         selection: "all".into(),
-        time: TimePart { started_ms: 1_700_000_000_000, wall_seconds: wall, cpu_seconds: cpu, build_seconds: None, load: None },
+        time: TimePart {
+            started_ms: 1_700_000_000_000,
+            wall_seconds: wall.unwrap_or(0.0),
+            cpu_seconds: cpu.unwrap_or(0.0),
+            build_seconds: None,
+            load: None,
+        },
+        durations: Some(Durations { wall: word(wall), cpu: word(cpu), build: DurationWord::NotObserved }),
         log,
         ..Default::default()
     }
@@ -212,8 +224,8 @@ fn receipt_from_run_records_the_run() {
                     code("c0de", "c1de", "declared", &["src"], &[("Cargo.lock", DIGEST_LOCK), ("src/a.rs", DIGEST_A)]),
                     failed,
                     cargo_tests,
-                    2.5,
-                    1.25,
+                    Some(2.5),
+                    Some(1.25),
                     // printf 'h\303\251llo\n' | shasum -a 256: 7 bytes, 6 characters.
                     LogPart { chars: 6, hash: "b95becd154aa095f76c4ca47a5aeb8350d6dfcb838404edfc9dae06628de938d".into() },
                 )
@@ -238,8 +250,8 @@ fn receipt_from_run_records_the_run() {
                 code("feed", "feed", "whole", &[], &every_file),
                 missing.clone(),
                 no_tests(&test_list_hash(&[])),
-                0.0,
-                0.0,
+                None,
+                None,
                 empty_log(),
             ),
             Vec::new(),
@@ -268,8 +280,8 @@ fn receipt_from_run_records_the_run() {
                 ),
                 proven,
                 no_tests(&test_list_hash(&[])),
-                1.0,
-                0.0,
+                Some(1.0),
+                None,
                 // printf 'a\377b' | shasum -a 256: the bad byte reads as one character.
                 LogPart { chars: 3, hash: "01ce0241d2a0e71a4fecd5a8d71157fe2787197732fc15d889cbcf36c38e3c68".into() },
             ),
@@ -292,8 +304,8 @@ fn receipt_from_run_records_the_run() {
                 code("c0de", "c1de", "whole", &[], &every_file),
                 over,
                 no_tests(&test_list_hash(&[])),
-                1.0,
-                0.5,
+                Some(1.0),
+                Some(0.5),
                 // printf 'speed=100 ops\n' | shasum -a 256.
                 LogPart { chars: 14, hash: "f5c0244d412d11a47f6837b3765e393ddb16680df070ae526e1f27fa7c820b77".into() },
             )),
@@ -313,8 +325,8 @@ fn receipt_from_run_records_the_run() {
                 code("feed", "feed", "whole", &[], &every_file),
                 missing,
                 no_tests(&test_list_hash(&[])),
-                0.0,
-                0.0,
+                None,
+                None,
                 empty_log(),
             )),
             Vec::new(),
@@ -331,7 +343,8 @@ fn receipt_from_run_records_the_run() {
         let text: Value = serde_json::from_str(&out.sealed.text).expect(name);
         let skipped = text["tests"].get("skipped_names").cloned();
         assert_eq!((text.get("replaces").cloned(), skipped, text.get("numbers").cloned()), added, "{name}");
-        // A receipt with no added part keeps the id of the milestone-1 receipt; any one part changes it.
+        // A receipt with no added part (replaces, skipped names, numbers) has the id `receipt_id` gives its receipt
+        // alone, `durations` included, since that part is the receipt's own; any one added part changes it.
         assert_eq!(id == receipts::receipt_id(&out.sealed.receipt), added == (None, None, None), "{name}: id {id}");
         // Made by this build, and signed by it over the id.
         assert!(receipts::signature_valid(&out.sealed.receipt), "{name}: signed by its build");

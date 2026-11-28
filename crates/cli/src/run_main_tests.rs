@@ -33,7 +33,7 @@ impl Proving for OneAnswered {
                 answered: true,
                 ..Default::default()
             }],
-            counts: vec![RunCount { check: "unit".into(), chars: 4_000, seconds: 5, ran: false, ..Default::default() }],
+            counts: vec![RunCount { check: "unit".into(), chars: 4_000, wall_seconds: Some(5.0), ran: false, ..Default::default() }],
             ..Default::default()
         })
     }

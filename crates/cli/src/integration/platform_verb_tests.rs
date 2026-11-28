@@ -121,7 +121,10 @@ macro_rules! platform_verb_cases {
                     ("run", "ran") => {
                         let path = repo.0.join("validation/jin/demo").join(format!("{}.json", new_ids[0]));
                         let receipt = receipts::read_receipt_file(&path).unwrap();
-                        format!("demo  command  proven  0 tests  ran {} s", receipt.time.wall_seconds.round())
+                        let receipts::TimeAnswer::Measured(wall) = receipts::receipt_times(&receipt).wall else {
+                            panic!("the run's wall time was not measured: {:?}", receipts::receipt_times(&receipt).wall);
+                        };
+                        format!("demo  command  proven  0 tests  ran {} s", wall.round())
                     },
                     ("run", "failed_dispute") => format!("demo  command  failed  1 test, 1 failed  t_alpha passed and failed on this code  receipts {} (proven, {}), {} (failed, {}) disagree on this code  receipt {id}, {platform}; nothing it covers has changed; not run again", ids[0], platforms[0], ids[1], platforms[0]),
                     (_, "failed_dispute") => format!("demo  command  failed  on this code  receipt {id}  ({platform})  t_alpha passed and failed on this code  receipts {} (proven, {}), {} (failed, {}) disagree on this code", ids[0], platforms[0], ids[1], platforms[0]),
