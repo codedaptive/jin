@@ -11,6 +11,7 @@ fn failed(name: &str, place: &str, message: &str) -> TestEntry {
         outcome: TestOutcome::Failed,
         place: Some(place.to_string()),
         message: Some(message.to_string()),
+        flaky: false,
     }
 }
 

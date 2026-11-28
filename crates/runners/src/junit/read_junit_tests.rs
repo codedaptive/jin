@@ -7,6 +7,7 @@ fn failed(name: &str, place: Option<&str>, message: Option<&str>) -> TestEntry {
         outcome: TestOutcome::Failed,
         place: place.map(str::to_string),
         message: message.map(str::to_string),
+        flaky: false,
     }
 }
 

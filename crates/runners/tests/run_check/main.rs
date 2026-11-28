@@ -15,6 +15,7 @@ mod tool_versions;
 mod pinning;
 mod swift;
 mod pytest;
+mod flaky;
 mod reach;
 mod go;
 mod vitest;

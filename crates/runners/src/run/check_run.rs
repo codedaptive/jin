@@ -10,7 +10,8 @@ use crate::TestEntry;
 pub struct CheckRun {
     /// What the run says about the code: its verdict, the reason, and the exit code where it had one.
     pub outcome: receipts::Outcome,
-    /// One entry per test the reader found; empty for a `command` check and for a run that did not exit.
+    /// One entry per test the reader found, flaky where a test failed and then passed on the one rerun of the failing
+    /// tests; empty for a `command` check and for a run that did not exit.
     pub entries: Vec<TestEntry>,
     /// How the run ended, its wall and CPU time; `None` when nothing was started.
     pub report: Option<procio::RunReport>,

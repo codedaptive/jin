@@ -1,26 +1,31 @@
 //! `run_check_with`: one run of a declared check, start to outcome (spec s8, s9, s10, s11), with the program started
-//! by the caller's `start`: it runs the `RunSpec` built here. Each caller passes its own `start`:
-//! `run_check_and_versions` (which `run_check` reaches it through) and measure's `run_measure_with`, which passes on
-//! the `start` its own callers give: measure's `run_measure_and_versions` and reproduce's
-//! `reproduce_measure_and_versions`.
+//! by the caller's `start`: it runs the `RunSpec` built here. Each caller passes its own `start` and `rerun`:
+//! `run_check_and_versions_with` (which `run_check_and_versions`, `run_check` and reach's `run_reach_and_versions`
+//! reach it through) and measure's `run_measure_with`, which passes on the `start` and `rerun` its own callers give:
+//! measure's `run_measure_and_versions` and reproduce's `reproduce_measure_and_versions`.
 //!
 //! No sibling unit tests: it starts real programs and moves real files, which a unit test may not. Its decisions
 //! are its pure parts' (`reader_for`, `run_command`, `missing_tool`, `outcome_verdict`, `exited_verdict`,
-//! `stood_still`, `missing_for`), each with its own tests; it is proved by `tests/run_check`.
+//! `stood_still`, `missing_for`, and the rerun's `rerun_names` and `merge_rerun`), each with its own tests; it is
+//! proved by `tests/run_check`.
 
 use std::path::Path;
 use std::time::Duration;
 
 use checks::Check;
 use procio::{Outcome as ProcOutcome, RunReport, RunSpec};
-use receipts::{Outcome, Verdict};
+use receipts::Verdict;
 
+use super::broken::broken;
 use super::missing_for::missing_for;
 use super::missing_tool::missing_tool;
 use super::move_results_aside::move_results_aside;
+use super::not_available::not_available;
+use super::not_started::not_started;
 use super::outcome_verdict::outcome_verdict;
 use super::read_exited::read_exited;
 use super::reader_for::reader_for;
+use super::rerun_failed::rerun_failed;
 use super::results_path::results_path;
 use super::run_command::run_command;
 use super::stood_still::stood_still;
@@ -31,7 +36,7 @@ use crate::sealed::write_sealed_copy;
 /// Runs `check` from its file's folder, its whole output logged to `log`, watched as `watch` says and stopped at
 /// the check's limit, and gives its outcome, test entries, procio's report, the covered-code hash before and after
 /// the run, the tests of `options.last_tests` that did not run, and where the results file it read is. The program
-/// is started by `start`, given the `RunSpec` built for the run; its report is the run's.
+/// is started by `start`, given the `RunSpec` built for the run; its report is the first run's.
 ///
 /// `repo_root` must be the repository's top folder: the covered code's paths are relative to the repository top. The
 /// covered code is `options.before`, or read from `repo_root` first. Nothing is started, and the report is `None`, at
@@ -47,8 +52,12 @@ use crate::sealed::write_sealed_copy;
 /// results file it read is moved into `scratch` as `results-from-sealed-<name>` first (a move that fails leaves the
 /// outcome as it is and `results_file` `None`, and the file goes with the copy). Otherwise it happens in `repo_root`.
 /// `options.names` narrows a check whose runner has a named-set command to those tests. A run that exits is read by the
-/// check's reader from `log`, and for JUnit from its results file; any other end is procio's to say. The covered code
-/// is then read again where the run happened: a changed hash is `broken` (`stood_still`).
+/// check's reader from `log`, and for JUnit from its results file; any other end is procio's to say. With `rerun`, a
+/// run that exits and fails only because named tests failed has those tests run once more, alone, through `start`
+/// (`rerun_failed`): its output is appended to `log`, and a rerun where every one of them passes makes the outcome
+/// `proven` with those entries flaky. The missing tests are found after that. The covered code is then read again
+/// where the run happened, after any rerun: a changed hash is `broken` (`stood_still`).
+#[allow(clippy::too_many_arguments)] // each caller passes its own `start` and whether its run reruns failing tests
 pub(crate) fn run_check_with(
     check: &Check,
     repo_root: &Path,
@@ -56,6 +65,7 @@ pub(crate) fn run_check_with(
     scratch: &Path,
     watch: &Watch,
     options: &RunOptions,
+    rerun: bool,
     start: &dyn Fn(&RunSpec) -> RunReport,
 ) -> CheckRun {
     let before = match options.before.clone().map_or_else(|| read_covered_code(check, repo_root), Ok) {
@@ -96,7 +106,15 @@ pub(crate) fn run_check_with(
     };
     let report = start(&spec);
     let (outcome, entries, results_file) = match &report.outcome {
-        ProcOutcome::Exited { code } => read_exited(check, reader, *code, log, results),
+        ProcOutcome::Exited { code } => {
+            let (outcome, entries, results_file) = read_exited(check, reader, *code, log, results);
+            let (outcome, entries) = if rerun {
+                rerun_failed(check, reader, root, log, scratch, &spec, start, (outcome, entries))
+            } else {
+                (outcome, entries)
+            };
+            (outcome, entries, results_file)
+        }
         other => (outcome_verdict(other, &program), Vec::new(), None),
     };
     let read = matches!(outcome.verdict, Verdict::Proven | Verdict::Failed | Verdict::NoTests);
@@ -113,27 +131,4 @@ pub(crate) fn run_check_with(
         results_file
     };
     CheckRun { outcome, entries, report: Some(report), code_before, code_after, missing, results_file }
-}
-
-/// The `broken` outcome with `reason`, keeping `exit_code`.
-fn broken(reason: String, exit_code: Option<i32>) -> Outcome {
-    Outcome { verdict: Verdict::Broken, reason, exit_code }
-}
-
-/// The `not available` outcome naming `tool`.
-fn not_available(tool: String) -> Outcome {
-    Outcome { verdict: Verdict::NotAvailable, reason: tool, exit_code: None }
-}
-
-/// A run that never started, after the covered code was hashed to `code_before` or could not be.
-fn not_started(outcome: Outcome, code_before: Option<String>) -> CheckRun {
-    CheckRun {
-        outcome,
-        entries: Vec::new(),
-        report: None,
-        code_before,
-        code_after: None,
-        missing: Vec::new(),
-        results_file: None,
-    }
 }

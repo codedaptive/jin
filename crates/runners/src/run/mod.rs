@@ -1,10 +1,11 @@
 //! Running one declared check (spec s8, s9, s10, s11): the command it starts, the tools it needs and their versions,
 //! the watch over the run through procio, the outcome and test entries the check's reader gives what the run left,
-//! the names of the tests it skipped, whether the covered code stood still during the run, and the tests that went
-//! missing.
+//! the one rerun of a failed run's failing tests, the names of the tests it skipped, whether the covered code stood
+//! still during the run, and the tests that went missing.
 //! Past the 150-line limit because it is the module's bridge: declarations and re-exports only, one or two lines
 //! per file of the module.
 
+mod broken;
 mod bun_starts;
 mod check_run;
 mod clean_version_output;
@@ -13,10 +14,13 @@ mod env_starts;
 mod exited_verdict;
 mod hatch_starts;
 mod launched_at;
+mod merge_rerun;
 mod missing_for;
 mod missing_tool;
 mod move_results_aside;
 mod node_starts;
+mod not_available;
+mod not_started;
 mod npm_starts;
 mod npx_starts;
 mod option_words;
@@ -36,9 +40,12 @@ mod reader_for;
 mod reader_named;
 mod reader_report_command;
 mod reader_runner;
+mod rerun_failed;
+mod rerun_names;
 mod results_path;
 mod run_check;
 mod run_check_and_versions;
+mod run_check_and_versions_with;
 mod run_check_with;
 mod run_command;
 mod run_options;
@@ -74,6 +81,8 @@ mod hatch_starts_tests;
 #[cfg(test)]
 mod launched_at_tests;
 #[cfg(test)]
+mod merge_rerun_tests;
+#[cfg(test)]
 mod missing_for_tests;
 #[cfg(test)]
 mod missing_tool_tests;
@@ -107,6 +116,8 @@ mod program_base_name_tests;
 mod python_starts_tests;
 #[cfg(test)]
 mod reader_for_tests;
+#[cfg(test)]
+mod rerun_names_tests;
 #[cfg(test)]
 mod run_command_tests;
 #[cfg(test)]
@@ -145,6 +156,7 @@ pub(crate) use program_base_name::program_base_name;
 pub(crate) use reader_for::reader_for;
 pub use run_check::run_check;
 pub use run_check_and_versions::run_check_and_versions;
+pub(crate) use run_check_and_versions_with::run_check_and_versions_with;
 pub(crate) use run_check_with::run_check_with;
 pub use run_options::RunOptions;
 pub use skipped_names::skipped_names;

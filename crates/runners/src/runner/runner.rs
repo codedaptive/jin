@@ -31,8 +31,9 @@ pub(crate) struct Runner {
     pub(crate) read_run: Option<ReadRun>,
     /// Whether the run is read from the check's `results` file (moved aside before the run) rather than its output.
     pub(crate) results_file: bool,
-    /// s10 duty 6: the command for a named set of tests (`--failed`, `--only`); `None` runs `run` whole, as does the
-    /// command's own None, which covers a run that does not start the runner's tool (`make test`, `env make go test`).
+    /// s10 duty 6: the command for a named set of tests (`--failed`, `--only`, and the one rerun of a failed run's
+    /// failing tests); `None` runs `run` whole and reruns nothing, as does the command's own None, which covers a run
+    /// that does not start the runner's tool (`make test`, `env make go test`).
     pub(crate) named_command: Option<NamedCommand>,
     /// s13 `--reach`: the command for a set of test files Tessera named; `None`: the runner cannot run one, so a reach
     /// run runs whole.

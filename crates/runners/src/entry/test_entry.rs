@@ -11,4 +11,6 @@ pub struct TestEntry {
     pub place: Option<String>,
     /// The failure's message, when the output gives it.
     pub message: Option<String>,
+    /// Passed on the one rerun after failing the first run; its place and message are the first run's.
+    pub flaky: bool,
 }
