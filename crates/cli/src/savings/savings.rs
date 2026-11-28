@@ -19,6 +19,7 @@ pub struct Savings {
     pub tokens_saved: u64,
     /// P: N * 100 / B, rounded down; 0 when B is 0.
     pub percent: u64,
-    /// Wall seconds of the receipted runs that answered instead of running again.
+    /// Wall seconds of the receipted runs that answered instead of running again: the union of their measured
+    /// walls, so runs that overlapped count once, rounded half up to whole seconds; a wall not measured counts nothing.
     pub seconds_saved: u64,
 }

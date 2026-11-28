@@ -1,4 +1,4 @@
-use receipts::Verdict;
+use receipts::{DurationWord, Durations, Receipt, Verdict};
 
 use super::fixture_receipt::receipt;
 use super::run_count_of;
@@ -7,14 +7,29 @@ use crate::savings::RunCount;
 /// The id `fixture_receipt::receipt` gives every receipt it builds.
 const FIXTURE_ID: &str = "0123456789abcdef";
 
+/// `fixture_receipt::receipt` with durations whose wall is `wall` and whose other times are not observed.
+fn with_wall(wall: DurationWord, wall_seconds: f64, chars: u64) -> Receipt {
+    let durations = Durations { wall, cpu: DurationWord::NotObserved, build: DurationWord::NotObserved };
+    Receipt { durations: Some(durations), ..receipt(Verdict::Proven, "", wall_seconds, chars) }
+}
+
 #[test]
-fn run_count_of_counts_the_receipts_log_and_seconds() {
+fn run_count_of_counts_the_receipts_log_start_and_wall() {
+    let expected = |chars, wall_seconds, ran| RunCount {
+        check: "unit".into(),
+        chars,
+        started_ms: 1,
+        wall_seconds,
+        ran,
+        receipt: FIXTURE_ID.into(),
+    };
     let rows = [
-        ("a run this call made", 41.4, 1234, true, RunCount { check: "unit".into(), chars: 1234, seconds: 41, ran: true, receipt: FIXTURE_ID.into() }),
-        ("an answer, half rounds up", 2.5, 77, false, RunCount { check: "unit".into(), chars: 77, seconds: 3, ran: false, receipt: FIXTURE_ID.into() }),
-        ("an empty log", 0.0, 0, false, RunCount { check: "unit".into(), chars: 0, seconds: 0, ran: false, receipt: FIXTURE_ID.into() }),
+        ("no durations: the wall is measured", receipt(Verdict::Proven, "", 41.4, 1234), true, expected(1234, Some(41.4), true)),
+        ("an empty log", receipt(Verdict::Proven, "", 0.0, 0), false, expected(0, Some(0.0), false)),
+        ("wall not observed", with_wall(DurationWord::NotObserved, 9.0, 77), false, expected(77, None, false)),
+        ("wall pending", with_wall(DurationWord::Pending, 9.0, 77), false, expected(77, None, false)),
     ];
-    for (name, wall, chars, ran, expected) in rows {
-        assert_eq!(run_count_of(&receipt(Verdict::Proven, "", wall, chars), ran), expected, "{name}");
+    for (name, receipt, ran, expected) in rows {
+        assert_eq!(run_count_of(&receipt, ran), expected, "{name}");
     }
 }

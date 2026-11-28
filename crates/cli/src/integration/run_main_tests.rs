@@ -40,7 +40,7 @@ impl Proving for FakeWorld {
             counts: vec![RunCount {
                 check: "unit".into(),
                 chars: 40_000,
-                seconds: 30,
+                wall_seconds: Some(30.0),
                 ran: false,
                 ..Default::default()
             }],

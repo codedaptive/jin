@@ -80,9 +80,9 @@ fn rule_3_at_most_eight_counted_and_the_rest_not_claimed() {
 #[test]
 fn rule_4_kept_counts_are_unchanged_and_the_baseline_is_their_raw_output() {
     let counts = [
-        RunCount { check: "unit".into(), chars: 4_000, seconds: 30, ran: true, receipt: "r1".into() },
-        RunCount { check: "lint".into(), chars: 1_200, seconds: 7, ran: false, receipt: "r2".into() },
-        RunCount { check: "doc".into(), chars: 300, seconds: 2, ran: false, receipt: "r3".into() },
+        RunCount { check: "unit".into(), chars: 4_000, started_ms: 0, wall_seconds: Some(30.0), ran: true, receipt: "r1".into() },
+        RunCount { check: "lint".into(), chars: 1_200, started_ms: 0, wall_seconds: Some(7.0), ran: false, receipt: "r2".into() },
+        RunCount { check: "doc".into(), chars: 300, started_ms: 10_000, wall_seconds: Some(2.0), ran: false, receipt: "r3".into() },
     ];
     let (kept, _) = run(Some("s1"), &counts, &[key("s1", "lint", "r2")]);
     assert_eq!(kept, [counts[0].clone(), counts[2].clone()]);

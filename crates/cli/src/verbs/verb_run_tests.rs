@@ -31,12 +31,12 @@ fn check(id: &str) -> CheckReport {
     CheckReport { id: id.into(), kind: "test".into(), verdict: Verdict::Receipt(R::Proven), answered: true, ..Default::default() }
 }
 
-fn answered(id: &str, chars: u64, seconds: u64) -> RunCount {
-    RunCount { check: id.into(), chars, seconds, ran: false, ..Default::default() }
+fn answered(id: &str, chars: u64, wall_seconds: f64) -> RunCount {
+    RunCount { check: id.into(), chars, wall_seconds: Some(wall_seconds), ran: false, ..Default::default() }
 }
 
 fn outcome() -> Fake {
-    Fake(Ok(RunOutcome { reports: vec![check("unit")], counts: vec![answered("unit", 40_000, 30)], ..Default::default() }))
+    Fake(Ok(RunOutcome { reports: vec![check("unit")], counts: vec![answered("unit", 40_000, 30.0)], ..Default::default() }))
 }
 
 fn json() -> RunArgs {
@@ -61,7 +61,7 @@ fn text_run_counts_the_answered_runs_and_carries_the_line() {
 
 #[test]
 fn text_output_is_counted_in_characters_not_bytes() {
-    let world = Fake(Ok(RunOutcome { reports: vec![check("énoncé")], counts: vec![answered("énoncé", 4, 0)], ..Default::default() }));
+    let world = Fake(Ok(RunOutcome { reports: vec![check("énoncé")], counts: vec![answered("énoncé", 4, 0.0)], ..Default::default() }));
     let a = verb_run(&RunArgs::default(), &world, Path::new("/r"), Some("s"));
     let s = a.savings.unwrap();
     assert_ne!(a.stdout.len(), a.stdout.chars().count());
@@ -97,7 +97,7 @@ fn no_counted_run_has_no_saving() {
 
 #[test]
 fn exit_2_has_no_saving() {
-    let world = Fake(Ok(RunOutcome { counts: vec![answered("unit", 400, 1)], ..Default::default() }));
+    let world = Fake(Ok(RunOutcome { counts: vec![answered("unit", 400, 1.0)], ..Default::default() }));
     let a = verb_run(&RunArgs::default(), &world, Path::new("/r"), Some("s"));
     assert_eq!(a.code, 2);
     assert_eq!((a.savings, a.line), (None, None));

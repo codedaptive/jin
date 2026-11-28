@@ -5,8 +5,11 @@ pub struct RunCount {
     pub check: String,
     /// Characters of the run's raw output; for an answered check, the length of its receipt's log.
     pub chars: u64,
-    /// The run's wall seconds; for an answered check, the seconds the receipted run took, which this call saved.
-    pub seconds: u64,
+    /// When the receipted run started, in milliseconds since the epoch.
+    pub started_ms: u64,
+    /// The run's wall seconds when its receipt measured them; None when the receipt says the wall was not measured.
+    /// For an answered check, the time this call saved by not running it again.
+    pub wall_seconds: Option<f64>,
     /// True when this call ran the check; false when a receipt answered it.
     pub ran: bool,
     /// The id of the receipt the run wrote or that answered; the session ledger's key with the check id.

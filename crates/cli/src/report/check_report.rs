@@ -19,8 +19,11 @@ pub struct CheckReport {
     pub receipt_file: Option<String>,
     /// Answered from a receipt: nothing ran.
     pub answered: bool,
-    /// The run's wall seconds, when it ran.
+    /// The run's wall seconds, rounded to whole seconds, when it ran and its wall was measured.
     pub ran_seconds: Option<u64>,
+    /// What is known of the run's wall time, when it ran: `measured` beside `ran_seconds`, else the word that says
+    /// why there is no number; None when a receipt answered.
+    pub ran_duration: Option<receipts::DurationWord>,
     /// The failing tests the run named.
     pub failures: Vec<FailingTest>,
     /// The tests that failed and then passed on the one rerun (spec s11), with the first run's place and message.

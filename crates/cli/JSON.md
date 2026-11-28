@@ -22,7 +22,8 @@ Used by `checks`, `run`, `status`, `proven` (in `checks`) and `reproduce` (as `c
 | `receipt` | string or null | the id (16 hex) of the receipt that answered or was written |
 | `receipt_file` | string or null | the repo-relative path of the receipt this run wrote |
 | `answered` | bool | answered from a receipt: nothing ran |
-| `ran_seconds` | number or null | the run's wall seconds, when it ran |
+| `ran_seconds` | number or null | the run's wall seconds, rounded to whole seconds, when it ran and its wall was measured; null when a receipt answered or the wall was not measured (`ran_duration` says why) |
+| `ran_duration` | string or null | when the check ran, what is known of its wall time: `measured` (beside `ran_seconds`), `pending`, `not_observed`, `not_applicable` or `invalid_order`; null when a receipt answered |
 | `failures` | array of objects | the failing tests the run named: `name` (string), `place` (string, `path:line`), `message` (string) |
 | `flaky` | array of objects | the tests that failed and then passed on the one rerun of the failing tests (spec s11), with the first run's place and message: `name` (string), `place` (string), `message` (string); always present, empty when none |
 | `gone` | array of strings | names of tests that ran in the check's earlier run and did not run in this one; never changes the verdict or exit |
@@ -64,8 +65,8 @@ name in `verb` (see the seam error).
 
 A check is counted at most once per session for each receipt (keyed by session name, check id and receipt id; a new run
 or a new receipt counts again), and at most 8 checks per call: the first 8 not yet counted, in the order the call's runs
-and answers are listed. `counted` lists only those checks; `runs`, `runs_made`, `runs_answered`, `baseline_*` and
-`seconds_saved` are summed over them.
+and answers are listed. `counted` lists only those checks; `runs`, `runs_made`, `runs_answered` and `baseline_*` are
+summed over them, and `seconds_saved` is the union of their measured walls (below).
 
 | Member | Type | Holds |
 |---|---|---|
@@ -79,7 +80,7 @@ and answers are listed. `counted` lists only those checks; `runs`, `runs_made`, 
 | `output_tokens` | number | X: tokens of what ccjin printed |
 | `tokens_saved` | number | N: B - X, never below 0 |
 | `percent` | number | P: N * 100 / B, rounded down; 0 when B is 0 |
-| `seconds_saved` | number | wall seconds of the receipted runs that answered instead of running again |
+| `seconds_saved` | number | whole seconds of the counted receipted runs that answered instead of running again: the union of their measured walls (`started_ms` to `started_ms` + wall), so runs that overlapped or touched count once, rounded once, half up; a wall not measured counts nothing |
 
 ## show
 

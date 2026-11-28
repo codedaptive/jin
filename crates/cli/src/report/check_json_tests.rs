@@ -1,6 +1,6 @@
 use super::{check_json, CheckReport, FailingTest, TestCounts, Verdict};
 use crate::json::json_text;
-use receipts::{Number, Verdict as R};
+use receipts::{DurationWord, Number, Verdict as R};
 
 #[test]
 fn every_none_is_null_and_keys_keep_the_declared_order() {
@@ -8,10 +8,10 @@ fn every_none_is_null_and_keys_keep_the_declared_order() {
         json_text(&check_json(&CheckReport::default())),
         concat!(
             r#"{"id":"","kind":"","level":null,"verdict":"unproven","tests":null,"receipt":null,"#,
-            r#""receipt_file":null,"answered":false,"ran_seconds":null,"failures":[],"flaky":[],"gone":[],"#,
-            r#""reason":null,"missing_tool":null,"changed":[],"receipt_verdict":null,"platform":null,"covers":[],"#,
-            r#""local":false,"in_store_only":false,"age_seconds":null,"here":false,"disputed":[],"owed":[],"#,
-            r#""replaces":[],"numbers":[],"notes":[]}"#
+            r#""receipt_file":null,"answered":false,"ran_seconds":null,"ran_duration":null,"failures":[],"#,
+            r#""flaky":[],"gone":[],"reason":null,"missing_tool":null,"changed":[],"receipt_verdict":null,"#,
+            r#""platform":null,"covers":[],"local":false,"in_store_only":false,"age_seconds":null,"here":false,"#,
+            r#""disputed":[],"owed":[],"replaces":[],"numbers":[],"notes":[]}"#
         )
     );
 }
@@ -28,6 +28,7 @@ fn every_field_present() {
         receipt_file: Some("validation/jin/search-unit/8b21d04c7e11a3f2.json".to_string()),
         answered: true,
         ran_seconds: Some(41),
+        ran_duration: Some(DurationWord::Measured),
         failures: vec![FailingTest {
             name: "t".to_string(),
             place: "a.py:5".to_string(),
@@ -61,7 +62,8 @@ fn every_field_present() {
             r#"{"id":"search-unit","kind":"test","level":"unit","verdict":"not available","#,
             r#""tests":{"passed":86,"failed":2,"skipped":1},"receipt":"8b21d04c7e11a3f2","#,
             r#""receipt_file":"validation/jin/search-unit/8b21d04c7e11a3f2.json","answered":true,"#,
-            r#""ran_seconds":41,"failures":[{"name":"t","place":"a.py:5","message":"assert 3 == 4"}],"#,
+            r#""ran_seconds":41,"ran_duration":"measured","#,
+            r#""failures":[{"name":"t","place":"a.py:5","message":"assert 3 == 4"}],"#,
             r#""flaky":[{"name":"u","place":"b.py:8","message":"timed out"}],"gone":["t_beta","t_gamma"],"#,
             r#""reason":"why","missing_tool":"docker","changed":["a.py","b.py"],"receipt_verdict":"no tests","#,
             r#""platform":"macos-arm64","covers":["store/","Cargo.lock"],"local":true,"#,
