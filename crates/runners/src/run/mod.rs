@@ -1,11 +1,12 @@
 //! Running one declared check (spec s8, s9, s10, s11): the command it starts, the tools it needs and their versions,
 //! the watch over the run through procio, the outcome and test entries the check's reader gives what the run left,
-//! the one rerun of a failed run's failing tests, the names of the tests it skipped, whether the covered code stood
-//! still during the run, and the tests that went missing.
+//! the one rerun of a failed run's failing tests, the build time its log shows, the names of the tests it skipped,
+//! whether the covered code stood still during the run, and the tests that went missing.
 //! Past the 150-line limit because it is the module's bridge: declarations and re-exports only, one or two lines
 //! per file of the module.
 
 mod broken;
+mod build_time;
 mod bun_starts;
 mod check_run;
 mod clean_version_output;
@@ -68,6 +69,8 @@ mod watch_default;
 mod xcrun_starts;
 mod yarn_starts;
 
+#[cfg(test)]
+mod build_time_tests;
 #[cfg(test)]
 mod bun_starts_tests;
 #[cfg(test)]
@@ -149,6 +152,7 @@ mod xcrun_starts_tests;
 #[cfg(test)]
 mod yarn_starts_tests;
 
+pub use build_time::build_time;
 pub use check_run::CheckRun;
 pub(crate) use clean_version_output::clean_version_output;
 pub use pinning_files_for::pinning_files_for;

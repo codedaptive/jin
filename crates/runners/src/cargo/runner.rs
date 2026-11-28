@@ -4,6 +4,7 @@
 //! `run/missing_tool_tests.rs`, `run/versions_from_tests.rs` and `run/pinning_files_for_tests.rs` read it through the
 //! registry.
 
+use super::build_seconds::build_seconds;
 use super::cargo_read::cargo_read;
 use super::cargo_version_probe::cargo_version_probe;
 use super::cargo_versions::cargo_versions;
@@ -27,4 +28,5 @@ pub(crate) const RUNNER: Runner = Runner {
     reach_command: Some(reach_command),
     reach_filter: None,
     reach_unplaced: reach_unplaced(),
+    build_seconds: Some(build_seconds),
 };

@@ -27,4 +27,5 @@ pub(crate) const RUNNER: Runner = Runner {
     reach_command: Some(reach_command),
     reach_filter: None,
     reach_unplaced: reach_unplaced(),
+    build_seconds: None,
 };
