@@ -1,6 +1,6 @@
 use serde_json::Value;
 
-use crate::receipt::{receipt_id, seal_receipt, seal_receipt_built, Reach, Receipt, Verdict};
+use crate::receipt::{receipt_id, seal_receipt, seal_receipt_built, DurationWord, Durations, Reach, Receipt, Verdict};
 
 use super::{fixture_base, fixture_receipt, narrowing_admits, Narrowing};
 
@@ -22,6 +22,9 @@ fn narrowing_admits_by_build_and_signature() {
     let mut resealed = Receipt { machine: "m2".into(), ..signed.receipt.clone() };
     resealed.id = receipt_id(&resealed);
     let signed_base: Value = serde_json::from_str(&signed.text).unwrap();
+    let mut words = plain.clone();
+    words.durations = Some(Durations { wall: DurationWord::Pending, cpu: DurationWord::Measured, build: DurationWord::NotObserved });
+    let words_base: Value = serde_json::from_str(&seal_receipt_built(words, BUILD).text).unwrap();
     let mut edited_base = signed_base.clone();
     edited_base["machine"] = "m2".into();
     let unsigned_base = fixture_base(plain.clone());
@@ -34,6 +37,7 @@ fn narrowing_admits_by_build_and_signature() {
         ("default: signed", signed.receipt.clone(), default.clone(), true),
         ("default: reach with an unsigned base", reach_on(unsigned_base), default.clone(), false),
         ("default: reach with a signed base", reach_on(signed_base), default.clone(), true),
+        ("default: signed base with duration words", reach_on(words_base), default.clone(), true),
         ("default: reach with a signed base edited, id and signature kept", reach_on(edited_base), default.clone(), false),
         ("default: reach with a base that is no receipt", reach_on(Value::Null), default, false),
         ("build: the same build", signed.receipt.clone(), build(BUILD), true),

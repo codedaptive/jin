@@ -1,5 +1,5 @@
 use super::fixture_receipt::{fixture_receipt, FIXTURE_ID};
-use super::{seal_full_receipt, seal_receipt, FullReceipt, NotFinite, Number, Repeated, ReproducesPart};
+use super::{id_matches_text, seal_full_receipt, seal_receipt, DurationWord, Durations, FullReceipt, NotFinite, Number, Repeated, ReproducesPart};
 
 fn number(name: &str, value: f64) -> Number {
     Number { name: name.into(), value, unit: "ms".into() }
@@ -27,6 +27,15 @@ fn sealing_sets_the_id_over_the_added_parts() {
     let sealed = seal_full_receipt(plain.clone()).unwrap();
     assert_eq!(sealed, seal_receipt(fixture_receipt()), "no added parts");
     assert_eq!(sealed.receipt.id, FIXTURE_ID, "no added parts");
+    let mut words = fixture_receipt();
+    words.time.wall_seconds = 9.0;
+    words.durations = Some(Durations { wall: DurationWord::Pending, cpu: DurationWord::Measured, build: DurationWord::NotObserved });
+    let full_sealed = seal_full_receipt(FullReceipt { receipt: words.clone(), ..plain.clone() }).unwrap();
+    assert_eq!(full_sealed.text, seal_receipt(words).text, "duration words use the same id path");
+    assert_eq!(full_sealed.receipt.time.wall_seconds, 0.0);
+    assert!(id_matches_text(&serde_json::from_str(&full_sealed.text).unwrap()));
+    let back: FullReceipt = serde_json::from_str(&full_sealed.text).unwrap();
+    assert_eq!(back.receipt, full_sealed.receipt);
 
     let rows = [
         (

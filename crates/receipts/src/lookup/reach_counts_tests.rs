@@ -1,7 +1,7 @@
 use serde_json::{json, Value};
 
 use crate::receipt::Verdict::{Failed, Proven};
-use crate::receipt::{seal_full_receipt, FullReceipt, Reach, RunScope};
+use crate::receipt::{seal_full_receipt, DurationWord, Durations, FullReceipt, Reach, RunScope};
 
 use super::{fixture_base, fixture_key, fixture_reach, fixture_receipt, fixture_stored, reach_counts, CheckRules};
 
@@ -11,6 +11,9 @@ const MAC: &str = "macos-arm64";
 #[test]
 fn reach_counts_rows() {
     let sound_base = fixture_base(fixture_receipt("base", LINUX, 5, Proven));
+    let mut words = fixture_receipt("base", LINUX, 5, Proven);
+    words.durations = Some(Durations { wall: DurationWord::Pending, cpu: DurationWord::Measured, build: DurationWord::NotObserved });
+    let words_base = fixture_base(words);
     let reach = |id: &str, verdict, base_receipt| fixture_reach(id, LINUX, 10, verdict, base_receipt);
     let mut other_key = reach("r1", Proven, sound_base.clone());
     other_key.receipt.code.before = "c0dd".into();
@@ -45,6 +48,7 @@ fn reach_counts_rows() {
     // Each row: case, receipt, rules, expected.
     let rows = [
         ("sound", reach("r1", Proven, sound_base.clone()), &any, true),
+        ("base with duration words", reach("r1", Proven, words_base), &any, true),
         ("sound, its platform named", reach("r1", Proven, sound_base.clone()), &linux_only, true),
         ("sound, its base a full receipt with skipped names", reach("r1", Proven, full_base), &any, true),
         ("scope Failed with a sound member", failed_scope, &any, false),

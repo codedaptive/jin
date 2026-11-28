@@ -3,7 +3,7 @@ use std::path::Path;
 use super::fixture_receipt::{fixture_receipt, FIXTURE_ID};
 use super::{
     full_receipt_from_bytes, receipt_from_bytes, seal_full_receipt, seal_receipt, FailingTest, FullReceipt, Number,
-    Receipt, Repeated, ReproducesPart,
+    DurationWord, Durations, Receipt, Repeated, ReproducesPart,
 };
 
 fn number(name: &str, value: f64) -> Number {
@@ -31,7 +31,11 @@ fn sealed_full_and_milestone_one_receipts_read_back() {
     fixture.id = FIXTURE_ID.into();
     let reproduces = ReproducesPart { repeats: Repeated::Claim(number("rss", 300.0)), tolerance: 0.1, agreed: false };
     let replaces = vec!["0123456789abcdef".to_owned(), "fedcba9876543210".to_owned()];
+    let mut with_words = fixture_receipt();
+    with_words.time.wall_seconds = 0.0;
+    with_words.durations = Some(Durations { wall: DurationWord::Pending, cpu: DurationWord::Measured, build: DurationWord::NotObserved });
     let rows = [
+        ("duration words", sealed(FullReceipt { receipt: with_words, ..with(vec![], None) })),
         ("full", sealed(with(vec![number("latency", 12.5)], Some(reproduces)))),
         ("replaces", sealed(FullReceipt { replaces, ..with(vec![], None) })),
         ("skipped names", sealed(FullReceipt { skipped_tests: vec!["t::slow".into()], ..with(vec![], None) })),
@@ -58,6 +62,11 @@ fn sealed_full_and_milestone_one_receipts_read_back() {
         ("1e-300", sealed(with(vec![number("x", 1e-300)], None))),
     ];
     for (case, (path, text, expected)) in rows {
+        if case == "duration words" {
+            let value: serde_json::Value = serde_json::from_str(&text).unwrap();
+            assert_eq!(value["durations"], serde_json::json!({"wall":"pending","cpu":"measured","build":"not_observed"}));
+            assert_eq!(value["time"].get("wall_seconds"), Some(&serde_json::Value::Null), "{case}");
+        }
         // The milestone-1 view reads every one of them too, ignoring the parts it does not hold.
         let receipt = expected.receipt.clone();
         assert_eq!(receipt_from_bytes(Path::new(&path), text.as_bytes()), Ok(receipt), "{case}");
