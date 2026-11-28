@@ -2,7 +2,7 @@ use crate::key::ReceiptKey;
 use crate::platform::current_platform;
 use serde_json::json;
 
-use crate::receipt::{Reach, RunScope, Verdict};
+use crate::receipt::{FailingTest, Reach, RunScope, Verdict};
 
 use super::{answer_on_platform, fixture_key, fixture_stored, fixture_stored as at, CheckRules};
 
@@ -55,6 +55,15 @@ fn answer_on_platform_answers_from_the_asking_platform_and_lists_owed() {
 
 #[test]
 fn answer_on_platform_selects_an_answer_with_no_platforms_named() {
+    let mut flaky = at("a1", LINUX, 10, Verdict::Proven);
+    flaky.receipt.flaky = vec![FailingTest {
+        name: "t::flaky".into(), place: "src/a.rs:7".into(), message: "first failure".into(),
+    }];
+    assert_eq!(
+        answer_on_platform(&[flaky.clone()], &fixture_key(), &CheckRules::default(), &current_platform())
+            .answer.map(|answer| answer.receipt.outcome.verdict),
+        Some(Verdict::Proven),
+    );
     let mut older_failed = at("a1", LINUX, 10, Verdict::Failed);
     older_failed.in_directory = false;
     let mut failed_only = at("a2", LINUX, 20, Verdict::Failed);
@@ -76,6 +85,7 @@ fn answer_on_platform_selects_an_answer_with_no_platforms_named() {
     // Each row: name, receipts, key, expected (id, platform, in_directory); every row runs under
     // CheckRules::default(), so no platforms are named.
     let rows = [
+        ("proven with flaky answers", vec![flaky], fixture_key(), Some(("a1", LINUX, true))),
         ("failed answers", vec![at("a1", LINUX, 10, Verdict::Failed)], fixture_key(), Some(("a1", LINUX, true))),
         ("no tests never answers", vec![at("a1", LINUX, 10, Verdict::NoTests)], fixture_key(), None),
         ("hung never answers", vec![at("a1", LINUX, 10, Verdict::Hung)], fixture_key(), None),

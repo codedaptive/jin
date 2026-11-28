@@ -42,6 +42,7 @@ pub(crate) fn fixture_receipt(check: &str, code: &str, platform: &str, started_m
             earlier_list: None,
             missing: Vec::new(),
         },
+        flaky: Vec::new(),
         selection: "all".into(),
         reach: None,
         time: TimePart { started_ms, wall_seconds: 1.0, cpu_seconds: 1.0, build_seconds: None, load: None },

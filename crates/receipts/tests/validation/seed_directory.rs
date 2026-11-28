@@ -80,6 +80,7 @@ fn receipt(check: &str, i: usize, started_ms: u64) -> (SealedReceipt, Vec<String
             earlier_list: None,
             missing: Vec::new(),
         },
+        flaky: Vec::new(),
         selection: "all".into(),
         reach: None,
         time: TimePart { started_ms, wall_seconds: 1.0, cpu_seconds: 0.5, build_seconds: None, load: None },

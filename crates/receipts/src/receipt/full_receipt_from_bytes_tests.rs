@@ -2,8 +2,8 @@ use std::path::Path;
 
 use super::fixture_receipt::{fixture_receipt, FIXTURE_ID};
 use super::{
-    full_receipt_from_bytes, receipt_from_bytes, seal_full_receipt, seal_receipt, FullReceipt, Number, Repeated,
-    ReproducesPart,
+    full_receipt_from_bytes, receipt_from_bytes, seal_full_receipt, seal_receipt, FailingTest, FullReceipt, Number,
+    Receipt, Repeated, ReproducesPart,
 };
 
 fn number(name: &str, value: f64) -> Number {
@@ -35,6 +35,15 @@ fn sealed_full_and_milestone_one_receipts_read_back() {
         ("full", sealed(with(vec![number("latency", 12.5)], Some(reproduces)))),
         ("replaces", sealed(FullReceipt { replaces, ..with(vec![], None) })),
         ("skipped names", sealed(FullReceipt { skipped_tests: vec!["t::slow".into()], ..with(vec![], None) })),
+        ("flaky", sealed(FullReceipt {
+            receipt: Receipt {
+                flaky: vec![FailingTest {
+                    name: "t::flaky".into(), place: "src/a.rs:7".into(), message: "first failure".into(),
+                }],
+                ..fixture_receipt()
+            },
+            ..with(vec![], None)
+        })),
         (
             "milestone 1",
             (
