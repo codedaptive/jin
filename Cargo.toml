@@ -1,4 +1,4 @@
-# Tensile workspace: one crate per lane, one binary crate (cli, bin ccjin) on top (mission, Layout).
+# Jin workspace: one crate per lane, one binary crate (cli, bin ccjin) on top (mission, Layout).
 [workspace]
 members = ["crates/*"]
 resolver = "2"

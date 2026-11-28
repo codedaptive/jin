@@ -5,7 +5,7 @@
   absent, was decided by Orc-Jin. Recorded by Designer-Jin.
 
 ## What changed in the spec
-SPEC-tensile-2026-11-20.md section 7, the `time` row: an optional `durations` member `{wall, cpu, build}`, each
+docs/spec/SPEC-jin.md section 7, the `time` row: an optional `durations` member `{wall, cpu, build}`, each
 `measured`, `pending`, `not_observed`, `not_applicable` or `invalid_order`. With it present all three time keys are
 there, a number when measured (zero is valid) and null otherwise; without it wall and CPU are numbers. A text that
 breaks this is not a receipt. An answer shows a time that was not measured as its word, never as a number.
