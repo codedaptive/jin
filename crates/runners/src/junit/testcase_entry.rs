@@ -51,7 +51,7 @@ fn failed_entry(
         (Some(file), None) => Some(file.to_string()),
         (None, _) => None,
     };
-    TestEntry { name, outcome: TestOutcome::Failed, place, message }
+    TestEntry { name, outcome: TestOutcome::Failed, place, message, flaky: false }
 }
 
 fn first_line(events: &[XmlEvent]) -> Option<String> {

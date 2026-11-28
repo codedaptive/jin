@@ -50,6 +50,7 @@ fn a_failure_with_a_message_and_a_place() {
         outcome: TestOutcome::Failed,
         place: Some("src/a.py:12".to_string()),
         message: Some("boom".to_string()),
+        flaky: false,
     };
     assert_eq!(entry, Ok(expected));
 }
@@ -67,7 +68,8 @@ fn with_no_message_attribute_the_first_text_line_is_the_message() {
 fn a_failure_with_no_words_has_no_message_and_no_place_without_a_file() {
     let body = [open("failure", &[("message", "  ")]), close("failure")];
     let entry = testcase_entry(&attrs(&[("name", "t"), ("line", "3")]), &body).unwrap();
-    let expected = TestEntry { name: "t".to_string(), outcome: TestOutcome::Failed, place: None, message: None };
+    let expected =
+        TestEntry { name: "t".to_string(), outcome: TestOutcome::Failed, place: None, message: None, flaky: false };
     assert_eq!(entry, expected);
 }
 

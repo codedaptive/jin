@@ -37,7 +37,8 @@ use crate::run::{clean_version_output, versions_with, CheckRun, RunOptions, Watc
 /// versions. Never `proven` without a run.
 ///
 /// A measure is run as a `command` check, and when it exits `measure_outcome` reads the outcome and the numbers from
-/// its log. A check of another kind runs as `run_check` would run it, with no numbers.
+/// its log. A check of another kind runs as `run_check` would run it, its failing tests rerun once in the checkout,
+/// with no numbers.
 ///
 /// The versions are asked just before the program starts, in the checkout and the way the run is started: each probe
 /// is a clean run of its own, with the same kept variables, a scratch home of its own and the run's environment plus
@@ -72,6 +73,7 @@ pub fn reproduce_measure_and_versions(
         &made.root.join("scratch"),
         watch,
         &RunOptions::default(),
+        true,
         &|spec| {
             *versions.borrow_mut() = versions_with(check, &spec.cmd, &inherited, &|base, program, args| {
                 clean_version_output(base, program, args, &clean, &probe_log)

@@ -71,7 +71,13 @@ const NORUN_JSON: &str = r#"{"Time":"2026-11-21T14:21:53.170246-06:00","Action":
 
 /// An entry as `TestEntry` holds it: `place` and `message` given only for a failure the output explains.
 pub(crate) fn entry(name: &str, outcome: TestOutcome, place: Option<&str>, message: Option<&str>) -> TestEntry {
-    TestEntry { name: name.to_string(), outcome, place: place.map(str::to_string), message: message.map(str::to_string) }
+    TestEntry {
+        name: name.to_string(),
+        outcome,
+        place: place.map(str::to_string),
+        message: message.map(str::to_string),
+        flaky: false,
+    }
 }
 
 #[test]

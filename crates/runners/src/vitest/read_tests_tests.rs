@@ -22,7 +22,13 @@ const MERGED: &str = "\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯�
                       Error: fixture missing\n ❯ src/a.test.ts:3:9\n\n⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\n";
 
 fn entry(name: &str, outcome: TestOutcome, place: Option<&str>, message: Option<&str>) -> TestEntry {
-    TestEntry { name: name.to_string(), outcome, place: place.map(Into::into), message: message.map(Into::into) }
+    TestEntry {
+        name: name.to_string(),
+        outcome,
+        place: place.map(Into::into),
+        message: message.map(Into::into),
+        flaky: false,
+    }
 }
 
 #[test]
