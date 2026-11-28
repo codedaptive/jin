@@ -13,7 +13,8 @@ const WINDOWS_VARS: [&str; 7] = ["SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC
 /// home, so cargo writes nothing under the real home; RUSTUP_HOME is the test process's, or the real home's .rustup
 /// (the toolchain is only read); RUSTUP_TOOLCHAIN and TMPDIR pass through when set; cargo stays offline, git reads no
 /// system config, and CCJIN_ACCEPT_MARK and CCJIN_ACCEPT_PIDS name the world's files. env_clear comes first, so no
-/// CODETEAM_*, CARGO_TARGET_DIR or any caller variable other than those set here reaches ccjin.
+/// CODETEAM_*, CARGO_TARGET_DIR or any caller variable other than those set here reaches ccjin from the caller; a
+/// case that needs a session sets CODETEAM_SESSION itself, through `ccjin_in_session`.
 ///
 /// On Windows WINDOWS_VARS pass through too when set: what Windows needs to start a program (SYSTEMROOT for the system
 /// DLLs, SYSTEMDRIVE, WINDIR), what cmd and PowerShell need to find one (COMSPEC; PATHEXT, by which PowerShell finds

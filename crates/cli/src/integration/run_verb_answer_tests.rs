@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use super::publish_receipt::publish_receipt;
-use super::run_verb_support_tests::{cargo_repo, invoke, json_member, shared_receipt, snapshot, word, FAILING};
+use super::run_verb_support_tests::{cargo_repo, invoke, invoke_in, json_member, shared_receipt, snapshot, word, FAILING};
 use super::scratch_repo::{Scratch, CHECK};
 
 macro_rules! store_only_run_case {
@@ -69,7 +69,7 @@ fn run_verb_cached_failure_does_not_write_and_reports_savings() {
     assert_eq!(code, 1, "{out} {err}");
     assert!(word(&out, &receipt.id), "{out}");
     assert_eq!(snapshot(&repo.0), before);
-    let (code, out, err) = invoke(&repo, &home, &["run", "--json"]);
+    let (code, out, err) = invoke_in(&repo, &home, &["run", "--json"], Some("s"));
     assert_eq!(code, 1, "{out} {err}");
     assert!(out.contains("\"saved\":{"), "{out}");
     assert!(json_member(&out, "runs", 1), "{out}");

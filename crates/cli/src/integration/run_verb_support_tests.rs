@@ -26,10 +26,15 @@ pub(super) fn cargo_repo(tests: &str) -> Scratch {
 }
 
 pub(super) fn invoke(repo: &Scratch, home: &Scratch, args: &[&str]) -> (u8, String, String) {
+    invoke_in(repo, home, args, None)
+}
+
+/// `invoke` in `session`, for the tests that assert a saving.
+pub(super) fn invoke_in(repo: &Scratch, home: &Scratch, args: &[&str], session: Option<&str>) -> (u8, String, String) {
     let args: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
     let mut out = Vec::new();
     let mut err = Vec::new();
-    let code = crate::run_main(&args, &crate::seam::Wired, &repo.0, Some(&home.0), 0, &mut out, &mut err);
+    let code = crate::run_main(&args, &crate::seam::Wired, &repo.0, Some(&home.0), session, 0, &mut out, &mut err);
     (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
 }
 

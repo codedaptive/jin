@@ -151,7 +151,7 @@ fn wired_show_finds_current_receipt_by_check() {
         let args = vec!["run".to_string(), "demo".to_string()];
         let mut out = Vec::new();
         let mut err = Vec::new();
-        assert_eq!(crate::run_main(&args, &crate::seam::Wired, &repo.0, None, 0, &mut out, &mut err), 0,
+        assert_eq!(crate::run_main(&args, &crate::seam::Wired, &repo.0, None, None, 0, &mut out, &mut err), 0,
             "stdout: {:?}, stderr: {:?}", String::from_utf8_lossy(&out), String::from_utf8_lossy(&err));
         if change { repo.write("src/a.txt", "two\n"); }
         let args = ShowArgs { target: "demo".into(), log: false, json: false, tests: false };

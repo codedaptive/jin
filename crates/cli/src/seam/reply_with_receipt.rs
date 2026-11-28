@@ -11,10 +11,11 @@ use std::io::Write;
 
 /// The reply when `receipt` stands for the check on `key`: `ran` is the report of the run that wrote it, `None` when
 /// it answers. A proven receipt while a platform in `owed` other than this one has no proof is unproven, naming each
-/// (`owed_report`, over the run's report when it ran); a run keeps its count and its receipt, and an answer neither
-/// counts nor removes anything. Any other receipt gives `ran`, or answers after this platform's older agreeing
-/// receipts are removed under the folder's lock (spec s7); when they cannot be, it says so on stderr and the answer
-/// stands.
+/// (`owed_report`, over the run's report when it ran); in that case a run keeps its candidate count and its
+/// receipt, and an answer gives no count and removes nothing. Any other receipt gives `ran` with its candidate count,
+/// or answers with one (`ran` false) after this platform's older agreeing receipts are removed under the folder's
+/// lock (spec s7); when they cannot be, it says so on stderr and the answer stands. `verb_run` credits a candidate
+/// count once per session.
 pub(crate) fn reply_with_receipt(
     base: CheckReport,
     receipt: &Receipt,

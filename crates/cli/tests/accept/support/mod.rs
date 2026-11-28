@@ -4,6 +4,8 @@
 mod append_report;
 mod cargo_runs;
 mod ccjin;
+mod ccjin_command;
+mod ccjin_in_session;
 mod checkout_build_id;
 mod checks;
 mod cmd_env;
@@ -40,6 +42,7 @@ mod write_file;
 pub use append_report::append_report;
 pub use cargo_runs::cargo_runs;
 pub use ccjin::ccjin;
+pub use ccjin_in_session::ccjin_in_session;
 pub use checkout_build_id::checkout_build_id;
 pub use checks::Checks;
 pub use cmd_env::cmd_env;
@@ -73,6 +76,8 @@ pub use write_file::write_file;
 mod append_report_tests;
 #[cfg(test)]
 mod cargo_runs_tests;
+#[cfg(test)]
+mod ccjin_command_tests;
 #[cfg(test)]
 mod ccjin_tests;
 #[cfg(test)]

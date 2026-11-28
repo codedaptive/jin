@@ -17,6 +17,7 @@ mod run_main_tests;
 mod run_verb_answer_tests;
 mod run_verb_live_tests;
 mod run_verb_measure_tests;
+mod run_verb_session_tests;
 mod run_verb_support_tests;
 mod run_verb_tests;
 pub(crate) mod scratch_repo;

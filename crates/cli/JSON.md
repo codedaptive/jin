@@ -54,20 +54,25 @@ One object: `verb`, `commit`, `checks`, `problems`, `partial`, `exit`, `next`, a
 | `partial` | bool | a `--failed` run: only the tests that had failed were run; false for the other verbs |
 | `exit` | number | the exit code |
 | `next` | string | the next step |
-| `saved` | object | `run` only: present when at least one run was made or answered and the exit is not 2; the tokens-saved count (below) |
+| `saved` | object | `run` only: present when `CODETEAM_SESSION` is set and not empty, at least one check is counted, and the exit is not 2; the tokens-saved count (below) |
 
 A check file's problems found while `show`, `init` or `reproduce` run are answered in this same shape, with that verb's
 name in `verb` (see the seam error).
 
 ### saved (ccjin run)
 
+A check is counted at most once per session for each receipt (keyed by session name, check id and receipt id; a new run
+or a new receipt counts again), and at most 8 checks per call: the first 8 not yet counted, in the order the call's runs
+and answers are listed. `counted` lists only those checks; `runs`, `runs_made`, `runs_answered`, `baseline_*` and
+`seconds_saved` are summed over them.
+
 | Member | Type | Holds |
 |---|---|---|
-| `counted` | array of objects | one per run made or receipt that answered, in order: `check` (string, the check's id), `chars` (number, characters of the run's raw output, or the length of the answering receipt's log), `ran` (bool, true when this call ran the check, false when a receipt answered it) |
-| `runs` | number | K: runs made plus receipts that answered |
+| `counted` | array of objects | one per counted check, in order: `check` (string, the check's id), `chars` (number, characters of the run's raw output, or the length of the answering receipt's log), `ran` (bool, true when this call ran the check, false when a receipt answered it) |
+| `runs` | number | K: counted runs made plus counted receipts that answered |
 | `runs_made` | number | runs this call made |
 | `runs_answered` | number | checks a receipt answered, with nothing run |
-| `baseline_chars` | number | characters of the raw output of all K runs |
+| `baseline_chars` | number | characters of the raw output of the K counted runs |
 | `output_chars` | number | characters of what ccjin printed (the object without `saved`) |
 | `baseline_tokens` | number | B: tokens of the raw output |
 | `output_tokens` | number | X: tokens of what ccjin printed |

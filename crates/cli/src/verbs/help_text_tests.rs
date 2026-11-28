@@ -5,11 +5,6 @@ fn has_line(line: &str) -> bool {
     help_text().lines().any(|l| l == line)
 }
 
-/// The help with every run of whitespace made one space, so a sentence the source wraps matches whole.
-fn collapsed() -> String {
-    help_text().split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
 #[test]
 fn names_each_verb_of_this_build_and_its_options() {
     let usage = [
@@ -82,15 +77,17 @@ fn lists_every_exit_code() {
 
 #[test]
 fn has_the_savings_paragraph() {
-    let sentences = [
-        "When at least one run was made or a receipt answered, the text output of ccjin run opens with an estimate of \
-         the tokens saved against the raw output of those runs, at characters / 4.",
-        "It is an upper bound: the saving against reading that output whole.",
-        "savings_line = false in ~/.config/ccjin/config.toml turns the line and its ask off; saved in --json stays.",
+    let paragraph = help_text().split_once("\ntokens saved:\n").map(|(_, rest)| rest).unwrap_or_default();
+    let tokens = [
+        "CODETEAM_SESSION",
+        ".jin/credits",
+        "8 checks",
+        "savings_line = false",
+        "~/.config/ccjin/config.toml",
+        "~/.local/state/ccjin/savings.jsonl",
     ];
-    let h = collapsed();
-    for sentence in sentences {
-        assert!(h.contains(sentence), "help lacks: {sentence}");
+    for token in tokens {
+        assert!(paragraph.contains(token), "the tokens saved paragraph lacks: {token}");
     }
 }
 
@@ -117,14 +114,6 @@ fn says_which_verbs_answer_in_this_build() {
     }
     assert!(!help_text().contains("--trust"), "help names --trust");
     assert!(!help_text().contains("passes no run output through"), "help says --live passes nothing through");
-}
-
-#[test]
-fn states_when_a_savings_line_is_logged() {
-    let sentence = "A ccjin run call appends one line to ~/.local/state/ccjin/savings.jsonl when at least one run was \
-                    made or a receipt answered, and the exit is not 2.";
-    assert!(collapsed().contains(sentence), "help lacks: {sentence}");
-    assert!(!help_text().contains("Each such run"));
 }
 
 #[test]

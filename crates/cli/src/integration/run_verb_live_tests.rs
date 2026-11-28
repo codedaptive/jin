@@ -18,7 +18,7 @@ macro_rules! live_case {
                     args.push("--live".to_owned());
                 }
                 let code = crate::run_main(
-                    &args, &crate::seam::Wired, &repo, Some(&home), 0,
+                    &args, &crate::seam::Wired, &repo, Some(&home), None, 0,
                     &mut std::io::stdout(), &mut std::io::stderr(),
                 );
                 std::process::exit(i32::from(code));

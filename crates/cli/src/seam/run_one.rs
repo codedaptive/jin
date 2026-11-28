@@ -51,8 +51,9 @@ use std::path::Path;
 /// answer, or the run's receipt, then says is `reply_with_receipt`'s: a proven one while another platform the check
 /// names has no proof of its own leaves the check unproven, naming each such platform (spec s12). The report of a
 /// check that ran or was answered names the disputed receipts its receipt replaced and the numbers a measure
-/// printed, and the check counts toward the saving; a broken or disputed one, one with nothing to run, or an answer
-/// left unproven for an owed platform does not count.
+/// printed, and the check gives a candidate count toward the saving, which `verb_run` credits once per session; a
+/// broken one, one with nothing to run, or an answer left unproven for an owed platform gives none, and a disputed
+/// one gives none unless its undisputed failure answers, which counts as an answer does (`dispute_reply`).
 pub(crate) fn run_one(
     check: &Check,
     files: &[CheckFile],

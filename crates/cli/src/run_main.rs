@@ -7,22 +7,24 @@ use crate::verbs::{dispatch, usage_answer};
 use std::io::Write;
 use std::path::Path;
 
-/// Parses `args` (without the program name), answers through `world` for `folder`, writes the answer to `out` and
-/// `err`, and returns the exit code. When the answer carries a saving, the user's config under `home` decides
-/// whether the tokens-saved line goes first on `out` (a config it ignores is one warning line on `err`), and one
-/// line is appended to the savings log whatever the switch, stamped `now_unix`. Write failures are not reported:
-/// the exit code is the answer's.
+/// Parses `args` (without the program name), answers through `world` for `folder` in `session`, writes the answer
+/// to `out` and `err`, and returns the exit code. Only an answer that carries a saving, which needs a session (see
+/// `verb_run`), has the tokens-saved line, the warning and the log line: the user's config under `home` decides
+/// whether the line goes first on `out` (a config it ignores is one warning line on `err`), and one line is appended
+/// to the savings log whatever the switch, stamped `now_unix`. Write failures are not reported: the exit code is the
+/// answer's.
 pub fn run_main(
     args: &[String],
     world: &dyn Proving,
     folder: &Path,
     home: Option<&Path>,
+    session: Option<&str>,
     now_unix: u64,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
     let answer = match parse_args(args) {
-        Ok(cmd) => dispatch(&cmd, world, folder),
+        Ok(cmd) => dispatch(&cmd, world, folder, session),
         Err(e) => usage_answer(&e, args.iter().any(|a| a == "--json")),
     };
     if let Some(s) = answer.savings {

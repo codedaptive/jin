@@ -4,8 +4,8 @@ use crate::json::json_text;
 #[test]
 fn writes_counted_in_order_then_the_savings_in_contract_order() {
     let counts = [
-        RunCount { check: "unit".to_string(), chars: 4000, seconds: 7, ran: true },
-        RunCount { check: "lint \"x\"".to_string(), chars: 1200, seconds: 30, ran: false },
+        RunCount { check: "unit".to_string(), chars: 4000, seconds: 7, ran: true, receipt: "r1".to_string() },
+        RunCount { check: "lint \"x\"".to_string(), chars: 1200, seconds: 30, ran: false, receipt: "r2".to_string() },
     ];
     let s = Savings {
         runs: 2,

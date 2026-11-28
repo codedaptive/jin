@@ -69,11 +69,14 @@ exit codes (the first that applies):
   0  every selected check is proven
 
 tokens saved:
-  When at least one run was made or a receipt answered, the text output of ccjin run opens with an estimate of the
-  tokens saved against the raw output of those runs, at characters / 4. It is an upper bound: the saving against
-  reading that output whole. savings_line = false in ~/.config/ccjin/config.toml turns the line and its ask
-  off; saved in --json stays. A ccjin run call appends one line to ~/.local/state/ccjin/savings.jsonl when at
-  least one run was made or a receipt answered, and the exit is not 2.
+  ccjin counts a saving only in a session: CODETEAM_SESSION set and not empty. Without one there is no line, no
+  saved in --json and no log line. A receipt counts once per session; a new run or a new receipt counts again. The
+  marks of what counted are kept in .jin/credits at the working-copy root. At most 8 checks count per call.
+  When at least one check counts, the text output of ccjin run opens with an estimate of the tokens saved against
+  the raw output of those checks' runs, at characters / 4. It is an upper bound: the saving against reading that
+  output whole. savings_line = false in ~/.config/ccjin/config.toml turns the line and its ask off; saved in
+  --json stays. A ccjin run call appends one line to ~/.local/state/ccjin/savings.jsonl when it counted a check
+  and the exit is not 2.
 
 next: ccjin checks
 "
