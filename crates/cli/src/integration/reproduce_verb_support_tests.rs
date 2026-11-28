@@ -19,7 +19,7 @@ pub(super) fn invoke(repo: &Scratch, home: &Scratch, args: &[&str]) -> (u8, Stri
     let args: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
     let mut out = Vec::new();
     let mut err = Vec::new();
-    let code = crate::run_main(&args, &crate::seam::Wired, &repo.0, Some(&home.0), 0, &mut out, &mut err);
+    let code = crate::run_main(&args, &crate::seam::Wired, &repo.0, Some(&home.0), None, 0, &mut out, &mut err);
     (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
 }
 

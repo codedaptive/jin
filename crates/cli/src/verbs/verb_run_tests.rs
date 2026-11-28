@@ -32,11 +32,11 @@ fn check(id: &str) -> CheckReport {
 }
 
 fn answered(id: &str, chars: u64, seconds: u64) -> RunCount {
-    RunCount { check: id.into(), chars, seconds, ran: false }
+    RunCount { check: id.into(), chars, seconds, ran: false, ..Default::default() }
 }
 
 fn outcome() -> Fake {
-    Fake(Ok(RunOutcome { reports: vec![check("unit")], counts: vec![answered("unit", 40_000, 30)] }))
+    Fake(Ok(RunOutcome { reports: vec![check("unit")], counts: vec![answered("unit", 40_000, 30)], ..Default::default() }))
 }
 
 fn json() -> RunArgs {
@@ -45,7 +45,7 @@ fn json() -> RunArgs {
 
 #[test]
 fn text_run_counts_the_answered_runs_and_carries_the_line() {
-    let a = verb_run(&RunArgs::default(), &outcome(), Path::new("/r"));
+    let a = verb_run(&RunArgs::default(), &outcome(), Path::new("/r"), Some("s"));
     assert_eq!(a.code, 0);
     let s = a.savings.unwrap();
     assert_eq!((s.runs, s.runs_answered, s.runs_made), (1, 1, 0));
@@ -61,8 +61,8 @@ fn text_run_counts_the_answered_runs_and_carries_the_line() {
 
 #[test]
 fn text_output_is_counted_in_characters_not_bytes() {
-    let world = Fake(Ok(RunOutcome { reports: vec![check("énoncé")], counts: vec![answered("énoncé", 4, 0)] }));
-    let a = verb_run(&RunArgs::default(), &world, Path::new("/r"));
+    let world = Fake(Ok(RunOutcome { reports: vec![check("énoncé")], counts: vec![answered("énoncé", 4, 0)], ..Default::default() }));
+    let a = verb_run(&RunArgs::default(), &world, Path::new("/r"), Some("s"));
     let s = a.savings.unwrap();
     assert_ne!(a.stdout.len(), a.stdout.chars().count());
     assert_eq!(s.output_chars, a.stdout.chars().count() as u64);
@@ -70,7 +70,7 @@ fn text_output_is_counted_in_characters_not_bytes() {
 
 #[test]
 fn json_output_counts_the_object_without_saved_then_prints_saved_last() {
-    let a = verb_run(&json(), &outcome(), Path::new("/r"));
+    let a = verb_run(&json(), &outcome(), Path::new("/r"), Some("s"));
     assert_eq!(a.code, 0);
     assert_eq!(a.line, None);
     let s = a.savings.unwrap();
@@ -87,9 +87,9 @@ fn json_output_counts_the_object_without_saved_then_prints_saved_last() {
 
 #[test]
 fn no_counted_run_has_no_saving() {
-    let world = Fake(Ok(RunOutcome { reports: vec![check("unit")], counts: Vec::new() }));
+    let world = Fake(Ok(RunOutcome { reports: vec![check("unit")], ..Default::default() }));
     for args in [RunArgs::default(), json()] {
-        let a = verb_run(&args, &world, Path::new("/r"));
+        let a = verb_run(&args, &world, Path::new("/r"), Some("s"));
         assert_eq!((a.savings, a.line.as_deref()), (None, None));
         assert!(!a.stdout.contains("saved"));
     }
@@ -97,15 +97,15 @@ fn no_counted_run_has_no_saving() {
 
 #[test]
 fn exit_2_has_no_saving() {
-    let world = Fake(Ok(RunOutcome { reports: Vec::new(), counts: vec![answered("unit", 400, 1)] }));
-    let a = verb_run(&RunArgs::default(), &world, Path::new("/r"));
+    let world = Fake(Ok(RunOutcome { counts: vec![answered("unit", 400, 1)], ..Default::default() }));
+    let a = verb_run(&RunArgs::default(), &world, Path::new("/r"), Some("s"));
     assert_eq!(a.code, 2);
     assert_eq!((a.savings, a.line), (None, None));
 }
 
 #[test]
 fn a_failed_only_run_is_partial() {
-    let a = verb_run(&RunArgs { failed: true, ..Default::default() }, &outcome(), Path::new("/r"));
+    let a = verb_run(&RunArgs { failed: true, ..Default::default() }, &outcome(), Path::new("/r"), None);
     assert_eq!(a.code, 6);
     assert!(a.stdout.ends_with("next: those tests pass; now the whole check: ccjin run unit\n"));
 }
@@ -113,8 +113,19 @@ fn a_failed_only_run_is_partial() {
 #[test]
 fn a_seam_error_is_answered_without_saving() {
     let world = Fake(Err(SeamError::NotAvailable { tool: "git".into() }));
-    let a = verb_run(&RunArgs::default(), &world, Path::new("/r"));
+    let a = verb_run(&RunArgs::default(), &world, Path::new("/r"), Some("s"));
     assert_eq!(a.code, 3);
     assert_eq!(a.savings, None);
     assert!(a.stdout.starts_with("ccjin: run cannot finish: git is not installed\n"));
+}
+
+#[test]
+fn no_session_or_an_empty_one_has_no_saving() {
+    for (session, args) in [(None, RunArgs::default()), (None, json()), (Some(""), RunArgs::default()), (Some(""), json())] {
+        let a = verb_run(&args, &outcome(), Path::new("/r"), session);
+        assert_eq!(a.code, 0, "{session:?} json={}", args.json);
+        assert_eq!((a.savings, a.line.as_deref()), (None, None), "{session:?} json={}", args.json);
+        assert!(!a.stdout.contains("\"saved\""), "{session:?}: {}", a.stdout);
+        assert!(a.stdout.contains("unit"), "{session:?}: {}", a.stdout);
+    }
 }

@@ -15,7 +15,7 @@ use std::path::Path;
 /// one report each and the saving's counts. `ccjin run -- <command>` runs that command alone as a check covering the
 /// whole repository, which needs no check file and is not read from one; its receipt stays in the store (spec s4).
 /// Any problem in the check files is the answer, and no check selected is an empty answer: in both nothing is
-/// opened or written. Otherwise the store `.jin/` is opened, made when missing.
+/// opened or written. Otherwise the store `.jin/` is opened, made when missing, and the outcome names its root.
 pub(crate) fn wired_run(folder: &Path, args: &RunArgs) -> Result<RunOutcome, SeamError> {
     let (top, selected, files, local) = match &args.adhoc {
         Some(words) => (
@@ -45,5 +45,6 @@ pub(crate) fn wired_run(folder: &Path, args: &RunArgs) -> Result<RunOutcome, Sea
         outcome.reports.push(report);
         outcome.counts.extend(count);
     }
+    outcome.top = Some(top);
     Ok(outcome)
 }

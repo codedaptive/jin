@@ -9,7 +9,7 @@ pub struct Answer {
     pub stderr: String,
     /// The exit code (spec s9).
     pub code: u8,
-    /// The saving: Some only for `ccjin run` with at least one counted run and an exit other than 2.
+    /// The saving: Some only for `ccjin run` in a session with at least one counted check and an exit other than 2.
     pub savings: Option<Savings>,
     /// The tokens-saved line, without its newline: Some when `savings` is, except under `--json`.
     pub line: Option<String>,

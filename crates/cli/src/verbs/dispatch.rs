@@ -9,10 +9,11 @@ use crate::seam::Proving;
 use std::path::Path;
 
 /// The answer for `cmd`, asking `world` about the repository holding `folder`; install and uninstall read this
-/// machine instead, `folder` as their working folder.
-pub fn dispatch(cmd: &Command, world: &dyn Proving, folder: &Path) -> Answer {
+/// machine instead, `folder` as their working folder. `session` reaches `ccjin run` alone, which credits its saving
+/// to it.
+pub fn dispatch(cmd: &Command, world: &dyn Proving, folder: &Path, session: Option<&str>) -> Answer {
     match cmd {
-        Command::Run(args) => verb_run(args, world, folder),
+        Command::Run(args) => verb_run(args, world, folder, session),
         Command::Status(args) => verb_status(args, world, folder),
         Command::Proven(args) => verb_proven(args, world, folder),
         Command::Checks(args) => verb_checks(args, world, folder),

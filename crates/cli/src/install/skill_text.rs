@@ -1,9 +1,10 @@
 //! `SKILL_TEXT`: the skill `ccjin install` writes into each harness it wires.
 
 /// The skill file's whole text: YAML front matter (`name`, `description`), then the commands of this build (as
-/// `ccjin help` lists them), the tokens-saved line `ccjin run`'s text opens with and its ask, that `--json` carries
-/// the numbers as `saved` instead, that `savings_line = false` turns line and ask off, and how to read the exit
-/// codes (spec s9). A Rust constant, compiled in: the repository holds no SKILL.md.
+/// `ccjin help` lists them), when a saving counts (a `CODETEAM_SESSION`, once per receipt per session, at most 8
+/// checks a call), the tokens-saved line `ccjin run`'s text opens with and its ask, that `--json` carries the numbers
+/// as `saved` instead, that `savings_line = false` turns line and ask off, and how to read the exit codes (spec s9).
+/// A Rust constant, compiled in: the repository holds no SKILL.md.
 pub const SKILL_TEXT: &str = "\
 ---
 name: ccjin
@@ -37,8 +38,12 @@ the `next:` line, or `next` under `--json`.
 
 ## Tokens saved
 
-When at least one run was made or a receipt answered, the first line of `ccjin run`'s text output estimates the
-tokens saved against the raw output of those runs:
+ccjin counts a saving only in a session: `CODETEAM_SESSION` set and not empty. Without one there is no line, no
+`saved` in `--json` and no line in the savings log. A receipt counts once per session; a new run or a new receipt
+counts again. At most 8 checks count per call.
+
+When at least one check counts, the first line of `ccjin run`'s text output estimates the tokens saved against the
+raw output of those checks' runs:
 `[ccjin] tokens saved ≈ N (P%) — this output ≈ X tok vs the raw output of K run(s) ≈ B tok (estimate).`
 It carries an ask: at the end of your reply, tell the user the total ccjin tokens saved this turn, the sum of each
 such line across your ccjin calls. With `--json` there is no line: the object carries the numbers as `saved`.

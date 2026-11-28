@@ -1,8 +1,11 @@
-//! Item 14: the saving in `--json` equals a hand count, and the line matches it (SPEC-tensile s16, SPEC-savings).
+//! Item 14: in a session, the saving in `--json` equals a hand count and the line matches it; the same receipt in the
+//! same session counts once (SPEC-tensile s16, SPEC-savings).
 use std::fs;
 use std::path::Path;
 
-use crate::support::{ccjin, new_repo, receipt_files, run_case, tokens, without_member, Checks, Json, SavingsLine};
+use crate::support::{
+    ccjin_in_session, new_repo, receipt_files, run_case, tokens, without_member, Checks, Json, SavingsLine,
+};
 
 const CHECK_FILE: &str = "[[check]]\nid = \"demo\"\nrun = \"cargo test\"\n";
 
@@ -17,7 +20,7 @@ const KEYS: [&str; 7] =
 fn item_14_the_saving_equals_a_hand_count() {
     run_case(14, |w, c| {
         let repo = new_repo(w, "fourteen", &[("jin.toml", CHECK_FILE), ("src/lib.rs", LIB)]);
-        let ran = ccjin(w, &repo, &["run", "--json", "demo"]);
+        let ran = ccjin_in_session(w, &repo, &["run", "--json", "demo"], "item-14-json");
         c.check(ran.code == Some(0), &format!("ccjin run --json demo exits 0, saw {}", ran.shown()));
         let log_chars = log_chars(c, &repo);
         let printed = ran.stdout.trim();
@@ -32,8 +35,9 @@ fn item_14_the_saving_equals_a_hand_count() {
             json_checks(c, printed, &[1, log_chars as u64, out_chars as u64, b, x, n, p]);
         }
 
-        // Answered from the receipt: K is 1 and B is that receipt's log, as in the JSON run.
-        let ran = ccjin(w, &repo, &["run", "demo"]);
+        // Answered from the receipt, in a session that has not counted it: K is 1 and B is that receipt's log, as in
+        // the JSON run.
+        let ran = ccjin_in_session(w, &repo, &["run", "demo"], "item-14-text");
         let (first, after) = ran.stdout.split_once('\n').unwrap_or((&ran.stdout, ""));
         let line = SavingsLine::parse(first);
         let x = tokens(after.chars().count());
@@ -47,6 +51,14 @@ fn item_14_the_saving_equals_a_hand_count() {
         };
         let want = want.map_or("K 1".to_string(), |want| format!("{want:?}"));
         c.check(ok, &format!("the answered run's first line is the savings line with {want}, saw {line:?} from {first:?}"));
+
+        // The same receipt again in the same session counts nothing: no savings line.
+        let ran = ccjin_in_session(w, &repo, &["run", "demo"], "item-14-text");
+        let first = ran.stdout.lines().next().unwrap_or_default();
+        c.check(
+            SavingsLine::parse(first).is_none(),
+            &format!("a receipt this session counted gives no savings line, saw {first:?} ({})", ran.shown()),
+        );
     });
 }
 

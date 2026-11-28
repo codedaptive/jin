@@ -33,7 +33,8 @@ impl Proving for OneAnswered {
                 answered: true,
                 ..Default::default()
             }],
-            counts: vec![RunCount { check: "unit".into(), chars: 4_000, seconds: 5, ran: false }],
+            counts: vec![RunCount { check: "unit".into(), chars: 4_000, seconds: 5, ran: false, ..Default::default() }],
+            ..Default::default()
         })
     }
 }
@@ -59,16 +60,16 @@ impl Proving for NoGit {
     }
 }
 
-fn call(world: &dyn Proving, args: &[&str]) -> (u8, String, String) {
+fn call(world: &dyn Proving, args: &[&str], session: Option<&str>) -> (u8, String, String) {
     let args: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let code = run_main(&args, world, Path::new("/repo"), None, 0, &mut out, &mut err);
+    let code = run_main(&args, world, Path::new("/repo"), None, session, 0, &mut out, &mut err);
     (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
 }
 
 #[test]
 fn a_usage_error_prints_what_and_the_fix_as_next() {
-    let (code, out, err) = call(&NoGit, &["frobnicate"]);
+    let (code, out, err) = call(&NoGit, &["frobnicate"], None);
     assert_eq!(code, 2);
     assert_eq!(out, "ccjin: unknown verb frobnicate\nnext: ccjin help\n");
     assert_eq!(err, "");
@@ -76,7 +77,7 @@ fn a_usage_error_prints_what_and_the_fix_as_next() {
 
 #[test]
 fn a_usage_error_under_json_is_one_object() {
-    let (code, out, _) = call(&NoGit, &["run", "--json", "--reach", "main"]);
+    let (code, out, _) = call(&NoGit, &["run", "--json", "--reach", "main"], None);
     assert_eq!(code, 2);
     assert_eq!(
         out,
@@ -87,7 +88,7 @@ fn a_usage_error_under_json_is_one_object() {
 
 #[test]
 fn a_text_run_puts_the_line_first_and_the_answer_after_it() {
-    let (code, out, err) = call(&OneAnswered, &["run"]);
+    let (code, out, err) = call(&OneAnswered, &["run"], Some("s"));
     assert_eq!(code, 0);
     assert_eq!(err, "");
     let (first, rest) = out.split_once('\n').unwrap();
@@ -99,7 +100,7 @@ fn a_text_run_puts_the_line_first_and_the_answer_after_it() {
 
 #[test]
 fn a_json_run_has_no_line_and_carries_saved() {
-    let (code, out, _) = call(&OneAnswered, &["run", "--json"]);
+    let (code, out, _) = call(&OneAnswered, &["run", "--json"], Some("s"));
     assert_eq!(code, 0);
     assert!(out.starts_with("{\"verb\":\"run\","));
     assert!(out.contains(",\"saved\":{\"counted\":[{\"check\":\"unit\",\"chars\":4000,\"ran\":false}]"));
@@ -109,7 +110,7 @@ fn a_json_run_has_no_line_and_carries_saved() {
 
 #[test]
 fn a_verb_that_cannot_finish_exits_3_with_a_next_step_and_no_line() {
-    let (code, out, err) = call(&NoGit, &["status"]);
+    let (code, out, err) = call(&NoGit, &["status"], None);
     assert_eq!(code, 3);
     assert_eq!(out, "ccjin: status cannot finish: git is not installed\nnext: install git\n");
     assert!(!out.contains("[ccjin]"));
@@ -118,7 +119,7 @@ fn a_verb_that_cannot_finish_exits_3_with_a_next_step_and_no_line() {
 
 #[test]
 fn version_prints_one_line_and_exits_0() {
-    let (code, out, _) = call(&NoGit, &["--version"]);
+    let (code, out, _) = call(&NoGit, &["--version"], None);
     assert_eq!(code, 0);
     assert_eq!(out, format!("ccjin {} (build {})\n", env!("CARGO_PKG_VERSION"), this_build()));
 }

@@ -9,4 +9,6 @@ pub struct RunCount {
     pub seconds: u64,
     /// True when this call ran the check; false when a receipt answered it.
     pub ran: bool,
+    /// The id of the receipt the run wrote or that answered; the session ledger's key with the check id.
+    pub receipt: String,
 }

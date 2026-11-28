@@ -35,13 +35,13 @@ impl Proving for Named {
 
 #[test]
 fn help_prints_the_help_and_exits_0() {
-    let a = dispatch(&Command::Help, &Named, Path::new("/r"));
+    let a = dispatch(&Command::Help, &Named, Path::new("/r"), None);
     assert_eq!((a.stdout.as_str(), a.code), (help_text(), 0));
 }
 
 #[test]
 fn version_is_one_line_naming_ccjin() {
-    let a = dispatch(&Command::Version, &Named, Path::new("/r"));
+    let a = dispatch(&Command::Version, &Named, Path::new("/r"), None);
     assert_eq!(a.code, 0);
     assert_eq!(a.stdout, format!("ccjin {} (build {})\n", env!("CARGO_PKG_VERSION"), this_build()));
 }
@@ -60,7 +60,7 @@ fn each_verb_reaches_its_own_seam_method() {
         (Command::Init(InitArgs::default()), "ccjin: init cannot finish: init-method is not installed\n"),
     ];
     for (cmd, start) in cases {
-        let a = dispatch(&cmd, &Named, Path::new("/r"));
+        let a = dispatch(&cmd, &Named, Path::new("/r"), None);
         assert_eq!(a.code, 3);
         assert!(a.stdout.starts_with(start), "{cmd:?}: {}", a.stdout);
     }

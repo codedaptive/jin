@@ -1,7 +1,7 @@
 use super::{savings_from, RunCount, Savings};
 
 fn count(check: &str, chars: u64, seconds: u64, ran: bool) -> RunCount {
-    RunCount { check: check.to_owned(), chars, seconds, ran }
+    RunCount { check: check.to_owned(), chars, seconds, ran, ..Default::default() }
 }
 
 #[test]
