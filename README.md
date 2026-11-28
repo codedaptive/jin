@@ -1,7 +1,7 @@
 # Code Chi Jin
 
 Code Chi Jin (`ccjin`) runs what a repository declares as its checks-by-running and keeps a receipt for each run.
-Tessera reads the pieces, Mortar sets them, Temperare checks that they are true, and Jin shows what they hold under
+Tessera reads the pieces, Mortar sets them, Tao checks that they are true, and Jin shows what they hold under
 load, and keeps the record. A repository declares its checks in `jin.toml`; the receipts are committed under
 `validation/jin/`, and the local store is `.jin/`.
 
