@@ -5,7 +5,8 @@ use super::command_words::command_words;
 
 /// The receipt's facts as lines, each ending "\n", labels padded to 9 characters; `folder` is the folder in the
 /// repository's `validation/jin/` that holds the receipt's file, as repo-relative text, or `None` when it is only
-/// in this machine's store. No `next:` line: the verb adds it.
+/// in this machine's store. Each flaky test (failed, then passed on a rerun) gets a `flaky` line after the failing
+/// tests. No `next:` line: the verb adds it.
 pub fn show_plain(receipt: &Receipt, folder: Option<&str>) -> String {
     let check = &receipt.check;
     let outcome = &receipt.outcome;
@@ -34,6 +35,12 @@ pub fn show_plain(receipt: &Receipt, folder: Option<&str>) -> String {
         out.push_str(&format!("  {}  {}\n", failing.place, failing.name));
         if !failing.message.is_empty() {
             out.push_str(&format!("    {}\n", failing.message));
+        }
+    }
+    for flaky in &receipt.flaky {
+        line(&mut out, "flaky", &format!("{}  {}", flaky.place, flaky.name));
+        if !flaky.message.is_empty() {
+            out.push_str(&format!("    {}\n", flaky.message));
         }
     }
     if !tests.missing.is_empty() {

@@ -4,9 +4,9 @@ use crate::json::{json_count, JsonValue};
 use receipts::Number;
 
 /// Every `CheckReport` field in declared order under its own name: a verdict as its word, a missing value as null,
-/// tests as `{passed, failed, skipped}`, failures as `[{name, place, message}]`, gone and disputed as arrays of test
-/// names, owed as an array of platforms, replaces as an array of receipt ids, numbers as `[{name, value, unit}]` with
-/// the value a JSON number, notes as an array of strings.
+/// tests as `{passed, failed, skipped}`, failures and flaky as `[{name, place, message}]`, gone and disputed as arrays
+/// of test names, owed as an array of platforms, replaces as an array of receipt ids, numbers as
+/// `[{name, value, unit}]` with the value a JSON number, notes as an array of strings.
 pub fn check_json(c: &CheckReport) -> JsonValue {
     JsonValue::Obj(vec![
         member("id", text(&c.id)),
@@ -19,6 +19,7 @@ pub fn check_json(c: &CheckReport) -> JsonValue {
         member("answered", JsonValue::Bool(c.answered)),
         member("ran_seconds", c.ran_seconds.map_or(JsonValue::Null, json_count)),
         member("failures", JsonValue::Arr(c.failures.iter().map(failure_json).collect())),
+        member("flaky", JsonValue::Arr(c.flaky.iter().map(failure_json).collect())),
         member("gone", JsonValue::Arr(c.gone.iter().map(|g| text(g)).collect())),
         member("reason", optional_text(&c.reason)),
         member("missing_tool", optional_text(&c.missing_tool)),

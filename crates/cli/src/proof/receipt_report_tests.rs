@@ -6,7 +6,8 @@ use super::receipt_report;
 use crate::report::{CheckReport, FailingTest, TestCounts, Verdict};
 use receipts::Verdict as R;
 
-// Every field is set today; the base keeps this literal building when receipts adds a field.
+// `flaky`, `reach`, `build` and `signature` are not set here and keep their default; the base also keeps this
+// literal building when receipts adds a field.
 #[allow(clippy::needless_update)]
 fn receipt(verdict: receipts::Verdict, tests: TestsPart) -> Receipt {
     Receipt {
@@ -81,9 +82,11 @@ fn receipt_report_takes_the_receipts_facts_and_keeps_the_rest() {
         earlier_list: Some("aa".into()),
         missing: vec!["subtracts".into()],
     };
+    let rerun =
+        receipts::FailingTest { name: "waits".into(), place: "src/net.rs:4".into(), message: "timed out".into() };
     let rows = [
         (
-            receipt(receipts::Verdict::Proven, passed),
+            receipt(receipts::Verdict::Proven, passed.clone()),
             CheckReport {
                 verdict: Verdict::Receipt(R::Proven),
                 tests: Some(TestCounts { passed: 4, failed: 0, skipped: 1 }),
@@ -107,6 +110,22 @@ fn receipt_report_takes_the_receipts_facts_and_keeps_the_rest() {
                     message: "left 1, right 2".into(),
                 }],
                 gone: vec!["subtracts".into()],
+                ..base()
+            },
+        ),
+        (
+            Receipt { flaky: vec![rerun], ..receipt(receipts::Verdict::Proven, passed) },
+            CheckReport {
+                verdict: Verdict::Receipt(R::Proven),
+                tests: Some(TestCounts { passed: 4, failed: 0, skipped: 1 }),
+                receipt: Some("0123456789abcdef".into()),
+                platform: Some("linux-x86_64".into()),
+                covers: vec!["src".into(), "tests".into()],
+                flaky: vec![FailingTest {
+                    name: "waits".into(),
+                    place: "src/net.rs:4".into(),
+                    message: "timed out".into(),
+                }],
                 ..base()
             },
         ),
