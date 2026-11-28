@@ -1,6 +1,7 @@
 //! The runner seam (spec s10): the shape every runner fills in, one `const RUNNER: Runner` in its own folder, read
 //! through the registry `Reader::runner`.
 
+mod build_seconds;
 mod named_command;
 mod reach_command;
 mod read_run;

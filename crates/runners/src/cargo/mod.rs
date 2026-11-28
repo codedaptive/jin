@@ -13,6 +13,7 @@
 mod binary_header;
 mod broken_phrases;
 mod build_errors;
+mod build_seconds;
 mod cargo_read;
 mod cargo_verdict;
 mod cargo_version_probe;
@@ -42,6 +43,8 @@ mod binary_header_tests;
 mod broken_phrases_tests;
 #[cfg(test)]
 mod build_errors_tests;
+#[cfg(test)]
+mod build_seconds_tests;
 #[cfg(test)]
 mod cargo_verdict_tests;
 #[cfg(test)]

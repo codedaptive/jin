@@ -1,6 +1,7 @@
 //! runners: one declared check's run, started through procio and watched for hangs and its limit, and each
-//! runner's reading of what the run left: the outcome it gives (`receipts::Outcome`: verdict, reason, exit code)
-//! and the test entries it finds, each runner filling the seam in `runner` (spec s10) from its own folder.
+//! runner's reading of what the run left: the outcome it gives (`receipts::Outcome`: verdict, reason, exit code),
+//! the test entries it finds and the build time its log shows, each runner filling the seam in `runner` (spec s10)
+//! from its own folder.
 
 pub mod broken;
 pub mod cargo;
@@ -24,5 +25,5 @@ pub use cover::{folder_listing, CoveredCode, EntriesReader};
 pub use entry::{TestEntry, TestOutcome};
 pub use reach::run_reach_and_versions;
 pub use reach::{reach_command, reach_filter, reach_unplaced};
-pub use run::{pinning_files_for, skipped_names, tool_versions, CheckRun, RunOptions, Watch};
+pub use run::{build_time, pinning_files_for, skipped_names, tool_versions, CheckRun, RunOptions, Watch};
 pub use run::{run_check, run_check_and_versions};

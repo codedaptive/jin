@@ -27,4 +27,5 @@ pub(crate) const RUNNER: Runner = Runner {
     reach_command: Some(|run, files, _folder, _at_top| failed_command(run, files)),
     reach_filter: None,
     reach_unplaced: reach_unplaced(),
+    build_seconds: None,
 };

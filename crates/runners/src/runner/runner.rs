@@ -1,17 +1,18 @@
-//! `Runner`: one runner's answers to the seven duties of spec s10 and to s13 `--reach`, as function pointers and
-//! constant tables.
+//! `Runner`: one runner's answers to the seven duties of spec s10, to s13 `--reach` and to s7's build time, as
+//! function pointers and constant tables.
 //!
 //! No sibling unit tests: it holds no logic. Each runner's values are proved by the tests of the functions it names
 //! and by the run tests that read it through the registry (`Reader::runner`).
 
+use super::build_seconds::BuildSeconds;
 use super::named_command::NamedCommand;
 use super::reach_command::ReachCommand;
 use super::read_run::ReadRun;
 use super::version_probe::VersionProbe;
 use super::versions::Versions;
 
-/// One runner: what a check with `runner = "<name>"` gets for each duty of spec s10 and for s13 `--reach`. A duty
-/// left `None` or empty is one the runner does not have.
+/// One runner: what a check with `runner = "<name>"` gets for each duty of spec s10, for s13 `--reach` and for s7's
+/// build time. A duty left `None` or empty is one the runner does not have.
 pub(crate) struct Runner {
     /// The check's `runner` value that picks this runner.
     pub(crate) name: &'static str,
@@ -49,4 +50,7 @@ pub(crate) struct Runner {
     /// `/` matches a file name at any depth, one with `/` that path at any depth; `*` stays within a segment, `**`
     /// crosses them.
     pub(crate) reach_unplaced: &'static [&'static str],
+    /// s7 and s11's build time, kept apart from test time: the build seconds the run's log shows; `None`: the
+    /// runner's output shows no build time it can read, so it is not observed.
+    pub(crate) build_seconds: Option<BuildSeconds>,
 }

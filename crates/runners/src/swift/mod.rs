@@ -13,6 +13,7 @@
 
 mod broken_phrases;
 mod build_errors;
+mod build_seconds;
 mod filter_command;
 mod is_place;
 mod parse_swift_version;
@@ -29,6 +30,8 @@ mod xctest_entries;
 
 #[cfg(test)]
 mod build_errors_tests;
+#[cfg(test)]
+mod build_seconds_tests;
 #[cfg(test)]
 mod filter_command_tests;
 #[cfg(test)]
