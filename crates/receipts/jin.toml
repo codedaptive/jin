@@ -21,3 +21,10 @@ run    = "cargo test --manifest-path Cargo.toml --lib -- integration::"
 covers = "package"
 tools  = ["git"]
 level  = "zone"
+
+# V-1, the store rebuild+answer median: threshold 436 ms = 1.5 x 290.7 ms, from tests/validation/main.rs:5-6 (receipts #1682).
+[[check]]
+id     = "receipts-validation"
+run    = "cargo test --manifest-path Cargo.toml --release --test validation -- --nocapture"
+covers = "package"
+level  = "validation"

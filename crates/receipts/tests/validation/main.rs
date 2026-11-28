@@ -19,7 +19,8 @@ const RUNS: usize = 5;
 /// V-1's threshold for the median, in milliseconds (the header gives its source).
 const THRESHOLD_MS: f64 = 436.0;
 
-fn main() {
+#[test]
+fn v1_store_rebuild_and_answer() {
     let repo = TempDir::new().unwrap();
     let (key, expected) = seed_directory(repo.path());
     let store_dir = repo.path().join(".jin");

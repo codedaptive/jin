@@ -28,4 +28,3 @@ tempfile = "3"
 [[test]]
 name = "validation"
 path = "tests/validation/main.rs"
-harness = false # a plain program, so its V-1 line is not held by cargo test's output capture
