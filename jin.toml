@@ -1,6 +1,7 @@
 # The root check (SPEC-tensile-2026-11-20 s4). Each crate declares its own checks in crates/<crate>/jin.toml,
 # so ccjin run --level <level> crates/<crate> selects them (spec s6: a path selects the checks whose file is at or under
-# it). Levels (rule 11): unit = ZUT, zone = ZIT, integration = the acceptance drive across every crate.
+# it). Levels (rule 11): unit = ZUT, zone = ZIT, integration = the acceptance drive across every crate, validation =
+# a measure against its threshold (crates/receipts/jin.toml's receipts-validation).
 
 # test_one.sh's own path tests (make script-test); no cargo, no test entries.
 [[check]]
