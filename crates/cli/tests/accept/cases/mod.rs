@@ -1,5 +1,5 @@
-//! One acceptance case per SPEC-tensile s20 item built so far (1 to 25 and 30; 26 to 29 come with `--reach`), plus
-//! item 31 (the built id's shape, added to s20 on 2026-11-25), each in its own file.
+//! One acceptance case per docs/spec/SPEC-jin.md s20 item built so far (1 to 25, 30 and 31, item 31 being the built
+//! id's shape; 26 to 29 come with `--reach`), each in its own file.
 mod item01;
 mod item02;
 mod item03;
