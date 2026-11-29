@@ -18,8 +18,10 @@
 //! runs instead and is given the added words; only otherwise is the word started as a program. `pdm run` is pdm's
 //! only way to start a program in the project's environment, so the word is read as what starts.
 //!
-//! Checked from the help and the source, not run: `pdm run` can create an environment before it starts anything
-//! ("python.use_venv is on, creating a virtualenv for this project...", `project/core.py`).
+//! Environment creation is checked from the help and the source, not run: `pdm run` can create an environment before it
+//! starts anything ("python.use_venv is on, creating a virtualenv for this project...", `project/core.py`).
+//! tests/launchers/pdm.rs runs `pdm run pytest` with `PDM_USE_VENV=false`, where pdm reports that `__pypackages__` is
+//! detected and uses its PEP 582 mode.
 
 use super::command_word::command_word;
 

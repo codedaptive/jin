@@ -6,6 +6,7 @@
 
 use super::failed_command::failed_command;
 use super::pinning_files::pinning_files;
+use super::probe_starts_launcher::probe_starts_launcher;
 use super::pytest_read::pytest_read;
 use super::pytest_version_probe::pytest_version_probe;
 use super::pytest_versions::pytest_versions;
@@ -21,6 +22,7 @@ pub(crate) const RUNNER: Runner = Runner {
     tools: &[],
     versions: Some(pytest_versions),
     version_probe: Some(pytest_version_probe),
+    probe_starts_launcher: Some(probe_starts_launcher),
     read_run: Some(pytest_read),
     results_file: false,
     named_command: Some(failed_command),

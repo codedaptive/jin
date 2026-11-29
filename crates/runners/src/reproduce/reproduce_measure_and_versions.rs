@@ -77,7 +77,7 @@ pub fn reproduce_measure_and_versions(
         &|spec| {
             *versions.borrow_mut() = versions_with(check, &spec.cmd, &inherited, &|base, program, args| {
                 clean_version_output(base, program, args, &clean, &probe_log)
-            });
+            }, true);
             procio::run_clean(spec, &clean)
         },
     );

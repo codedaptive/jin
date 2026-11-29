@@ -168,7 +168,7 @@ fn a_pytest_go_or_vitest_check_is_given_its_reporting_flag_after_the_narrowing()
             run: &["npx", "vitest", "run"],
             named: &["src/a.test.ts > sum > adds"],
             program: "npx",
-            args: &["vitest", "run", "src/a.test.ts", "-t", "(?:^| )(?:sum adds)$", "--reporter=verbose"],
+            args: &["vitest", "run", "src/a.test.ts", "-t", "(?:^| )(?:sum(?: | > )adds)$", "--reporter=verbose"],
         },
         Reported {
             case: "cargo is unchanged",

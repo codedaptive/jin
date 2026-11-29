@@ -20,8 +20,9 @@
 //! if found") and only otherwise the word itself. `run` is pipenv's only way to start a program, so it is read as
 //! starting the named word: a project script named exactly that word runs instead, and is given the added words.
 //!
-//! Checked from the help and the source, not run: `do_run` calls `ensure_project`, which creates the virtualenv
-//! unless `--system` is given.
+//! Environment creation is checked from the help and the source, not run: `do_run` calls `ensure_project`, which
+//! creates the virtualenv unless `--system` is given. tests/launchers/pipenv.rs runs `pipenv run --system pytest` in a
+//! folder with a Pipfile, so it creates none.
 
 use super::command_word::command_word;
 

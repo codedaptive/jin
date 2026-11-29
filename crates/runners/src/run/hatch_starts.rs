@@ -20,8 +20,10 @@
 //! that name runs instead and is given the added words; only otherwise is the word started as a program. `hatch run`
 //! is hatch's way to start a program in a project environment, so the word is read as what starts.
 //!
-//! Checked from the help and the source, not run: `hatch run` prepares (creates if missing) the environment it
-//! targets before it starts anything (`Application.runner_context` calls `prepare_environment`).
+//! Environment creation is checked from the help and the source, not run: `hatch run` prepares (creates if missing)
+//! the environment it targets before it starts anything (`Application.runner_context` calls `prepare_environment`).
+//! tests/launchers/hatch.rs runs `hatch run pytest` in a project whose default environment sets
+//! `system-packages = true` and `skip-install = true`.
 
 use super::command_word::command_word;
 

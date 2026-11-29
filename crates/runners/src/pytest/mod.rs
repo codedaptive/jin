@@ -21,10 +21,11 @@
 //! check's own command names. `hatch run env:pytest` runs whole the same way: its one word names the environment and
 //! the command. `poetry`, `pipenv`, `pdm` and `hatch` look a project script of the command's name up first, so
 //! a project script named `pytest` runs instead and is given the added words; `rye` does so only where its
-//! virtualenv holds no program of that name. The receipt records no pytest version
-//! for a run through a launcher other than `python`: the probe asks the launcher itself `--version`, which
-//! `parse_version` does not read as pytest's, and never `<launcher> run pytest --version`, which could create an
-//! environment.
+//! virtualenv holds no program of that name. The pytest version probe (`pytest_version_probe`) asks through the run's
+//! own launcher words, `poetry run pytest --version`, so it can create the environment the launcher would create for
+//! the run; a check's `env` that stops the launcher doing so (`POETRY_VIRTUALENVS_CREATE=false`) applies to the probe
+//! too. Only a run asks that probe: `tool_versions`, which answers `ccjin status --here` and `ccjin proven --here`,
+//! starts no launcher (`probe_starts_launcher`), so there such a check's pytest version is unknown.
 
 mod broken_phrases;
 mod collection_errors;
@@ -32,6 +33,7 @@ mod failed_command;
 mod is_python_launcher;
 mod parse_version;
 mod pinning_files;
+mod probe_starts_launcher;
 mod pytest_read;
 mod pytest_verdict;
 mod pytest_version_probe;
@@ -53,6 +55,8 @@ mod failed_command_tests;
 mod parse_version_tests;
 #[cfg(test)]
 mod pinning_files_tests;
+#[cfg(test)]
+mod probe_starts_launcher_tests;
 #[cfg(test)]
 mod pytest_read_tests;
 #[cfg(test)]

@@ -19,6 +19,7 @@ pub(crate) const RUNNER: Runner = Runner {
     tools: &["go"],
     versions: Some(go_versions),
     version_probe: Some(go_version_probe),
+    probe_starts_launcher: None,
     read_run: Some(go_read),
     results_file: false,
     named_command: Some(named_command),

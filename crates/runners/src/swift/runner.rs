@@ -18,6 +18,7 @@ pub(crate) const RUNNER: Runner = Runner {
     tools: &["swift"],
     versions: Some(swift_versions),
     version_probe: None,
+    probe_starts_launcher: None,
     read_run: Some(swift_read),
     results_file: false,
     named_command: Some(filter_command),

@@ -30,7 +30,7 @@ pub fn run_measure_and_versions(
     let versions = RefCell::new(BTreeMap::new());
     let rerun = options.names.is_empty();
     let run = run_measure_with(check, numbers, repo_root, log, scratch, watch, options, rerun, &|spec| {
-        *versions.borrow_mut() = versions_for(check, &spec.cmd);
+        *versions.borrow_mut() = versions_for(check, &spec.cmd, true);
         procio::run_logged(spec)
     });
     (run, versions.into_inner())

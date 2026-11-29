@@ -1,7 +1,7 @@
 //! `run_check_and_versions`: one run of a declared check and the tool versions it ran with.
 //!
 //! It starts programs, so it has no unit tests; tests/run_check/sealed_versions.rs and tests/run_check/flaky.rs prove
-//! it.
+//! it, and tests/launchers runs it through yarn, bun, poetry, pipenv, pdm and hatch.
 
 use std::collections::BTreeMap;
 use std::path::Path;
