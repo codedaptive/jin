@@ -4,7 +4,7 @@ use crate::cargo_package::CargoPackage;
 use crate::folder_file::folder_file;
 
 const HEADER: &str = "\
-# Checks proposed from this repository's shape (SPEC-tensile-2026-11-20 s4). Edit them as the repository needs.
+# Checks proposed from this repository's shape (SPEC-jin s4). Edit them as the repository needs.
 # Each cargo check selects its package by its manifest path: covers = \"package\" stands for that package, the
 # packages it depends on by path, and the files at the top of the repository other than its .md files (s8).
 ";
