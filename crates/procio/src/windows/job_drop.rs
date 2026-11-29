@@ -11,7 +11,7 @@ use crate::windows::job::Job;
 
 impl Drop for Job {
     /// Closes the job's handle. The job is made with kill-on-close and this is its only handle, so closing it also
-    /// ends every process still in it: Tensile removes what it started even when the watch returns early.
+    /// ends every process still in it: Jin removes what it started even when the watch returns early.
     fn drop(&mut self) {
         // SAFETY: `self.0` is the job handle `Job::start` opened; this `Job` owns it alone and it is not used after
         // this call. A failed close leaves nothing to do, so its result is dropped.

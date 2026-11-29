@@ -17,10 +17,10 @@ fn spec(cmd: Cmd, dir: &TempDir) -> RunSpec {
 
 #[test]
 fn run_clean_filters_or_inherits_the_environment() {
-    std::env::set_var("TENSILE_ZIT_LISTED", "listed-value");
-    std::env::set_var("TENSILE_ZIT_UNLISTED", "unlisted-value");
+    std::env::set_var("JIN_ZIT_LISTED", "listed-value");
+    std::env::set_var("JIN_ZIT_UNLISTED", "unlisted-value");
 
-    let mut keep = vec!["PATH".into(), "TENSILE_ZIT_LISTED".into()];
+    let mut keep = vec!["PATH".into(), "JIN_ZIT_LISTED".into()];
     // On Windows the allowlist also keeps the variables cmd uses to find and run commands, so the list under test is
     // the only difference between the two runs.
     if cfg!(windows) {
@@ -37,19 +37,19 @@ fn run_clean_filters_or_inherits_the_environment() {
                 &dir,
                 "show_env",
                 &[
-                    "if defined TENSILE_ZIT_LISTED (echo %TENSILE_ZIT_LISTED%) else (echo unset)",
-                    "if defined TENSILE_ZIT_UNLISTED (echo %TENSILE_ZIT_UNLISTED%) else (echo unset)",
-                    "if defined TENSILE_ZIT_OWN (echo %TENSILE_ZIT_OWN%) else (echo unset)",
+                    "if defined JIN_ZIT_LISTED (echo %JIN_ZIT_LISTED%) else (echo unset)",
+                    "if defined JIN_ZIT_UNLISTED (echo %JIN_ZIT_UNLISTED%) else (echo unset)",
+                    "if defined JIN_ZIT_OWN (echo %JIN_ZIT_OWN%) else (echo unset)",
                 ],
             )
         } else {
             shell(
-                "printf '%s\\n' \"${TENSILE_ZIT_LISTED-unset}\" \"${TENSILE_ZIT_UNLISTED-unset}\" \"${TENSILE_ZIT_OWN-unset}\"",
+                "printf '%s\\n' \"${JIN_ZIT_LISTED-unset}\" \"${JIN_ZIT_UNLISTED-unset}\" \"${JIN_ZIT_OWN-unset}\"",
                 "",
             )
         };
         cmd.cwd = Some(dir.0.clone());
-        cmd.env.push(("TENSILE_ZIT_OWN".into(), "own-value".into()));
+        cmd.env.push(("JIN_ZIT_OWN".into(), "own-value".into()));
         let report = run_clean(&spec(cmd, &dir), &clean);
         assert_eq!(report.outcome, Outcome::Exited { code: 0 }, "{name}");
         assert_eq!(unix_text(&fs::read_to_string(dir.path("output.log")).unwrap()), expected, "{name}");

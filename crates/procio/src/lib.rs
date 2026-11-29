@@ -1,11 +1,11 @@
-//! procio: the one place Tensile runs another program. It holds the runner (`run`, `Cmd`, `Output`, `which`,
-//! `which_for`, `ProcError` and their helpers), and adds the logged run: the whole output to a log (or stdout and
-//! stderr to a log each), the hang watch, the wall-clock limit and the stop of the process tree (spec s11, s22 item
-//! 5), and the clean run: an allowed list of inherited variables and a scratch home removed after the run (spec s14).
-//! On unix the tree is found in the process table and stopped by signals; on Windows it runs in a job object, which
-//! is terminated whole and whose accounting gives the tree's CPU.
+//! procio: the one place Jin runs another program but git (git goes through ccvcslib). It holds the runner (`run`,
+//! `Cmd`, `Output`, `which`, `which_for`, `ProcError` and their helpers), and adds the logged run: the whole output to
+//! a log (or stdout and stderr to a log each), the hang watch, the wall-clock limit and the stop of the process tree
+//! (spec s11, s22 item 5), and the clean run: an allowed list of inherited variables and a scratch home removed after
+//! the run (spec s14). On unix the tree is found in the process table and stopped by signals; on Windows it runs in a
+//! job object, which is terminated whole and whose accounting gives the tree's CPU.
 //!
-//! The runner is copied from Temperare's procio v0.3.0.
+//! The runner is copied from Tao's procio v0.3.0.
 //!
 //! Past the charter's 150 lines because it is the crate's bridge: one declaration per file, with its cfg
 //! attributes, the `pub use` lines, and one private `use` per platform (linux's `read_process_table`, windows'

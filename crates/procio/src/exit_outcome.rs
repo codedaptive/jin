@@ -1,9 +1,9 @@
-//! `exit_outcome`: the outcome of a run that started, from its exit status and whether Tensile stopped it.
+//! `exit_outcome`: the outcome of a run that started, from its exit status and whether Jin stopped it.
 
 use crate::outcome::Outcome;
 use crate::stop_cause::StopCause;
 
-/// When Tensile stopped the tree, its cause decides, whatever the status says (the status then only shows Tensile's
+/// When Jin stopped the tree, its cause decides, whatever the status says (the status then only shows Jin's
 /// own signal). Otherwise an exit code is `Exited`, and a signal with no code is `KilledByOther`.
 pub(crate) fn exit_outcome(code: Option<i32>, signal: Option<i32>, stopped: Option<StopCause>) -> Outcome {
     match (stopped, code, signal) {

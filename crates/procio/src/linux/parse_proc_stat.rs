@@ -5,7 +5,7 @@ use std::time::Duration;
 use crate::process_row::ProcessRow;
 
 /// The length of one CPU tick in `/proc/<pid>/stat`, in milliseconds. The kernel reports times there at USER_HZ,
-/// its fixed user-facing tick rate of 100 per second on x86 and arm (alpha differs, and is not a Tensile target),
+/// its fixed user-facing tick rate of 100 per second on x86 and arm (alpha differs, and is not a Jin target),
 /// so no sysconf call or libc dependency is needed to read them.
 const TICK_MS: u64 = 10;
 

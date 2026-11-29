@@ -1,5 +1,5 @@
 //! `ProcError`: the ways `run` can fail to give an answer. A non-zero exit is not one of them.
-//! Copied from Temperare's procio v0.3.0.
+//! Copied from Tao's procio v0.3.0.
 
 use std::ffi::OsString;
 use std::time::Duration;

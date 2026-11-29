@@ -1,5 +1,5 @@
 //! `std::error::Error` for `ProcError`, so callers can use `?` into boxed errors and walk the cause.
-//! Copied from Temperare's procio v0.3.0.
+//! Copied from Tao's procio v0.3.0.
 
 use std::error::Error;
 

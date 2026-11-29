@@ -17,7 +17,7 @@ fn an_exit_code_is_exited() {
 }
 
 #[test]
-fn a_signal_tensile_did_not_send_is_killed_by_other() {
+fn a_signal_jin_did_not_send_is_killed_by_other() {
     assert_eq!(exit_outcome(None, Some(15), None), Outcome::KilledByOther { signal: 15 });
 }
 

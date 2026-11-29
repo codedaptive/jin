@@ -16,9 +16,9 @@ pub struct RunSpec {
     /// `None` (the default): stdout and stderr share `log`. `Some(path)`: stdout is written to `log` alone and stderr
     /// to `path`, created or truncated like `log`, so a caller can read stdout with no stderr mixed in.
     pub stderr_log: Option<PathBuf>,
-    /// At or past this, Tensile stops the tree and the outcome is `OverLimit`; `None` sets no limit.
+    /// At or past this, Jin stops the tree and the outcome is `OverLimit`; `None` sets no limit.
     pub limit: Option<Duration>,
-    /// No output and under 1% CPU for this long, and Tensile stops the tree as `Hung`.
+    /// No output and under 1% CPU for this long, and Jin stops the tree as `Hung`.
     pub hang_window: Duration,
     /// On unix, how long a process has after SIGTERM before it gets SIGKILL. Not used on Windows, where a stop
     /// terminates the run's job object at once.
