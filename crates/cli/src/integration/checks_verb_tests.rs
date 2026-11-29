@@ -115,12 +115,12 @@ fn sound_check_reports_id_and_kind_without_claiming_proof() {
 #[test]
 fn missing_tool_exits_unavailable_and_suggests_install() {
     let repo = Scratch::repo();
-    repo.write("jin.toml", &format!("{SOUND}tools = [\"tensile-no-such-tool-zit\"]\n"));
+    repo.write("jin.toml", &format!("{SOUND}tools = [\"jin-no-such-tool-zit\"]\n"));
     repo.add("jin.toml");
     let (code, out, _) = checks(&repo.0, false);
     assert_eq!(code, 3, "{out}");
     assert!(out.lines().any(|line| line.starts_with("demo") && line.contains("not available")), "{out}");
-    assert_eq!(out.lines().last(), Some("next: install tensile-no-such-tool-zit"));
+    assert_eq!(out.lines().last(), Some("next: install jin-no-such-tool-zit"));
 }
 
 #[test]

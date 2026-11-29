@@ -21,7 +21,7 @@ fn other_lines_are_none() {
     for line in [
         "",
         "demo  test  proven  2 tests",
-        "[temperare] tokens saved ≈ 1 (5%) — this output ≈ 1 tok vs the raw output of 1 engine run(s) ≈ 2 tok (estimate).",
+        "[cctao] tokens saved ≈ 1 (5%) — this output ≈ 1 tok vs the raw output of 1 engine run(s) ≈ 2 tok (estimate).",
         "[ccjin] tokens saved ≈ 1 (5%) — this output ≈ 1 tok vs the raw output of 1 run(s) ≈ 2 tok",
         "[ccjin] tokens saved ≈ (5%) — this output ≈ 1 tok vs the raw output of 1 run(s) ≈ 2 tok (estimate).",
         "[ccjin] tokens saved ≈ ,1 (5%) — this output ≈ 1 tok vs the raw output of 1 run(s) ≈ 2 tok (estimate).",

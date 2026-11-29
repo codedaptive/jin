@@ -1,6 +1,6 @@
 //! check_detail: the part of a check's first line after its kind and any verdict word, which depends on the verb.
-use super::{age_text, disputed_tests_text, duration_word_text, verdict_word, CheckReport, TestCounts, Verdict};
-use receipts::{DurationWord, Verdict as R};
+use super::{age_text, disputed_tests_text, verdict_word, CheckReport, TestCounts, Verdict};
+use receipts::{duration_word_text, DurationWord, Verdict as R};
 
 /// The detail for `verb` ("run", "status", "proven" or "checks"), shown after the check's kind and verdict word; for
 /// `checks` the verdict word appears only when the check is not available. Empty when there is nothing to say.

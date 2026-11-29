@@ -1,7 +1,7 @@
 //! check_json: one check's answer as a JSON object, the same facts as its plain lines.
-use super::{duration_word_text, verdict_word, CheckReport, FailingTest, TestCounts};
+use super::{verdict_word, CheckReport, FailingTest, TestCounts};
 use crate::json::{json_count, JsonValue};
-use receipts::Number;
+use receipts::{duration_word_text, Number};
 
 /// Every `CheckReport` field in declared order under its own name: a verdict as its word, a duration word as its
 /// text, a missing value as null, tests as `{passed, failed, skipped}`, failures and flaky as

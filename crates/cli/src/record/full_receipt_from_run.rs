@@ -2,9 +2,10 @@
 use checks::{kind_word, Check, CheckFile, Cover};
 use receipts::{
     check_cover_rules, check_definition_hash_with, file_digests, scrub_test_name, sha256_hex, test_list_hash,
-    CheckPart, CodePart, DurationWord, Durations, FailingTest, FullReceipt, LogPart, Receipt, TestsPart, TimePart,
+    CheckPart, CodePart, DurationWord, Durations, FailingTest, FullReceipt, LogPart, Receipt, TestsPart, TimeAnswer,
+    TimePart,
 };
-use runners::{CheckRun, CoveredCode, TestEntry, TestOutcome};
+use runners::{build_time, CheckRun, CoveredCode, TestEntry, TestOutcome};
 
 use super::skipped_names::skipped_names;
 use super::{definition_json, RunInputs};
@@ -21,9 +22,10 @@ use crate::proof::cover_of;
 /// they count as passed. The outcome is the run's. The receipt also names the skipped tests (`skipped_names`), the
 /// receipts `inputs.replaces` names and the numbers a measure printed (`inputs.numbers`).
 /// `durations` says the wall time is measured when the run has a report and the CPU time when the report has one, each
-/// else not observed, and the build time is not observed (the run carries none); `time` keeps the measured seconds,
-/// and a time not measured has no number (its field holds the 0.0 sealing writes). `log` holds the log's length in
-/// characters (of its bytes read as UTF-8, a bad sequence counting as one) and its SHA-256.
+/// else not observed, and the build time is measured when the check's runner reads one from the log
+/// (`runners::build_time`), else not observed; `time` keeps the measured seconds, and a time not measured has no
+/// number (a wall or CPU field holds the 0.0 sealing writes, `build_seconds` is `None`). `log` holds the log's length
+/// in characters (of its bytes read as UTF-8, a bad sequence counting as one) and its SHA-256.
 /// When `cover_of` cannot read the cover (a package it cannot resolve), its error is returned and no receipt is made.
 pub fn full_receipt_from_run(
     check: &Check,
@@ -33,7 +35,7 @@ pub fn full_receipt_from_run(
     inputs: &RunInputs,
 ) -> Result<FullReceipt, String> {
     let names: Vec<String> = run.entries.iter().map(|entry| scrub_test_name(&entry.name)).collect();
-    let (time, durations) = times(run, inputs.started_ms);
+    let (time, durations) = times(check, run, inputs.started_ms, &inputs.log);
     // `reach`, `build` and `signature` are not set here and keep their default; the base also keeps this literal
     // building when receipts adds a field.
     #[allow(clippy::needless_update)]
@@ -118,8 +120,9 @@ fn failing_test(entry: &TestEntry) -> FailingTest {
     }
 }
 
-/// The run's times and their words, both from one reading of its report.
-fn times(run: &CheckRun, started_ms: u64) -> (TimePart, Durations) {
+/// The run's times and their words: the wall and CPU times from one reading of its report, the build time from what
+/// the check's runner reads in `log` (`runners::build_time`), measured only when it reads one.
+fn times(check: &Check, run: &CheckRun, started_ms: u64, log: &[u8]) -> (TimePart, Durations) {
     // A time not measured holds 0.0 only as the placeholder sealing writes: its word says it was not measured, and
     // the sealed text writes it as null.
     let (wall, wall_seconds, cpu, cpu_seconds) = match &run.report {
@@ -129,6 +132,10 @@ fn times(run: &CheckRun, started_ms: u64) -> (TimePart, Durations) {
             Some(cpu) => (DurationWord::Measured, report.wall.as_secs_f64(), DurationWord::Measured, cpu.as_secs_f64()),
         },
     };
-    let time = TimePart { started_ms, wall_seconds, cpu_seconds, build_seconds: None, load: None };
-    (time, Durations { wall, cpu, build: DurationWord::NotObserved })
+    let (build, build_seconds) = match build_time(check, log) {
+        TimeAnswer::Measured(seconds) => (DurationWord::Measured, Some(seconds)),
+        _ => (DurationWord::NotObserved, None),
+    };
+    let time = TimePart { started_ms, wall_seconds, cpu_seconds, build_seconds, load: None };
+    (time, Durations { wall, cpu, build })
 }

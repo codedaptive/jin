@@ -1,5 +1,5 @@
 //! Item 14: in a session, the saving in `--json` equals a hand count and the line matches it; the same receipt in the
-//! same session counts once (SPEC-tensile s16, SPEC-savings).
+//! same session counts once (docs/spec/SPEC-jin.md s16, SPEC-savings).
 use std::fs;
 use std::path::Path;
 
@@ -11,7 +11,7 @@ const CHECK_FILE: &str = "[[check]]\nid = \"demo\"\nrun = \"cargo test\"\n";
 
 const LIB: &str = "#[test]\nfn t_pass() {\n    assert_eq!(1 + 1, 2);\n}\n";
 
-/// The members of `saved` the case reads: Temperare's names with "engine" dropped (`runs` for `engine_runs`).
+/// The members of `saved` the case reads: Tao's names with "engine" dropped (`runs` for `engine_runs`).
 const KEYS: [&str; 7] =
     ["runs", "baseline_chars", "output_chars", "baseline_tokens", "output_tokens", "tokens_saved", "percent"];
 

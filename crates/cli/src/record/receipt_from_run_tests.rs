@@ -80,8 +80,8 @@ fn failing(name: &str, place: &str, message: &str) -> TestEntry {
 /// A time the run measured, with its seconds; `None` for one it did not, whose seconds are the 0.0 sealing writes.
 type Measure = Option<f64>;
 
-/// The receipt a row expects, with no id: what the fixture check, its covered code and `inputs` give. The build time is
-/// never observed.
+/// The receipt a row expects, with no id: what the fixture check, its covered code and `inputs` give. No row's log
+/// holds a cargo `Finished` line, so the build is not observed.
 // The base keeps this literal building when receipts adds a field.
 #[allow(clippy::needless_update)]
 fn expected(check: &Check, code: CodePart, outcome: Outcome, tests: TestsPart, wall: Measure, cpu: Measure, log: LogPart) -> Receipt {

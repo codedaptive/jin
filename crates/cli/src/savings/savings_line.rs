@@ -1,7 +1,7 @@
 use super::Savings;
 
 /// The tokens-saved line of one `ccjin run` call (spec s16), one line with no newline; numbers carry thousands commas.
-/// The `~N` in the closing ask is literal: the agent fills in its own sum, as graft's and Temperare's lines ask.
+/// The `~N` in the closing ask is literal: the agent fills in its own sum, as graft's and Tao's lines ask.
 pub fn savings_line(s: &Savings) -> String {
     format!(
         "[ccjin] tokens saved ≈ {} ({}%) — this output ≈ {} tok vs the raw output of {} run(s) ≈ {} tok (estimate). \
