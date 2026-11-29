@@ -188,7 +188,7 @@ fn build_failure_is_not_rerun() {
     fs::write(dir.path("test_a.py"), r#"import os
 with open(os.environ['COUNTER'], 'a') as f:
     f.write('x')
-import tensile_no_such_module
+import jin_no_such_module
 "#).unwrap();
     let result = dir.run(&check);
     assert_eq!(result.outcome.verdict, Verdict::Failed, "{}", result.outcome.reason);

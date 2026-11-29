@@ -42,7 +42,7 @@ fn broken_phrase_in_command_output_breaks_the_run() {
 #[test]
 fn missing_declared_tool_starts_nothing() {
     let dir = TempDir::new();
-    let tool = format!("tensile-no-such-tool-{}", dir.0.file_name().unwrap().to_str().unwrap());
+    let tool = format!("jin-no-such-tool-{}", dir.0.file_name().unwrap().to_str().unwrap());
     let mut check = check(Kind::Command, None, &shell("touch marker", "type nul>marker"));
     check.tools.push(tool.clone());
 

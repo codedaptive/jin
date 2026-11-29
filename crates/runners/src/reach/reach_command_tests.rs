@@ -18,7 +18,7 @@ fn words(text: &str) -> Vec<String> {
 
 /// The repository top every row is given: a folder that does not exist, so cargo finds no Cargo.toml there and gives
 /// None. A cargo row that narrows needs a package on disk: tests/run_check/reach.rs has those.
-const NO_MANIFEST: &str = "/nonexistent/tensile-reach-root";
+const NO_MANIFEST: &str = "/nonexistent/jin-reach-root";
 
 /// (kind, runner, check file, run, files, run expected).
 type Row<'a> = (Kind, Option<&'a str>, &'a str, &'a str, &'a str, Option<&'a str>);

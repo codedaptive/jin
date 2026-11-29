@@ -19,7 +19,7 @@ pub struct TempDir(pub PathBuf);
 impl TempDir {
     pub fn new() -> Self {
         let name = format!(
-            "tensile-runners-{}-{}-{}",
+            "jin-runners-{}-{}-{}",
             std::process::id(),
             SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos(),
             NEXT_DIR.fetch_add(1, Ordering::Relaxed)

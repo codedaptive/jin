@@ -4,7 +4,7 @@ use procio::Outcome as ProcOutcome;
 use receipts::{Outcome, Verdict};
 
 /// The outcome procio's `outcome` gives on its own. Stopped for a hang or for reaching the limit is `hung`; a
-/// signal Tensile did not send and a program that could not start are `broken`; a program not installed is
+/// signal Jin did not send and a program that could not start are `broken`; a program not installed is
 /// `not available`, naming `program`. A run that exited is the reader's to decide, so `run_check` never brings
 /// one here; given one, it is `broken`, since nothing read it. The exit code is set only for that exited run.
 pub(crate) fn outcome_verdict(outcome: &ProcOutcome, program: &str) -> Outcome {

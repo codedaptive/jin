@@ -43,7 +43,7 @@ use crate::run::{clean_version_output, versions_with, CheckRun, RunOptions, Watc
 /// The versions are asked just before the program starts, in the checkout and the way the run is started: each probe
 /// is a clean run of its own, with the same kept variables, a scratch home of its own and the run's environment plus
 /// `COREPACK_ENABLE_NETWORK=0`, so the tools are looked for as the commit's run looks for them.
-/// A runner's probe reads only the kept variables of Tensile's environment, so Tensile's own `RUSTC`, which the run
+/// A runner's probe reads only the kept variables of Jin's environment, so Jin's own `RUSTC`, which the run
 /// does not keep, never names cargo's `rustc`; the check's own `RUSTC` still does. A check gets its runner's versions
 /// and its declared `tools`' versions, as `run_measure_and_versions` does; a run that never starts gives an empty map.
 pub fn reproduce_measure_and_versions(

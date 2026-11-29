@@ -7,7 +7,7 @@ use super::entries_reader::EntriesReader;
 use super::in_cover::in_cover;
 
 /// `receipts::code_hash` over the entries `in_cover` keeps for `check`, with the check's `ignore` and `also` as
-/// the rules (so an ignored file drops out unless `also` names it, and Tensile's own folders always drop out).
+/// the rules (so an ignored file drops out unless `also` names it, and Jin's own folders always drop out).
 /// A package cover is first resolved by `checks::package_cover`, reading through an `EntriesReader` over all of
 /// `entries`; its error is returned as it is.
 pub(crate) fn covered_hash(entries: &[CoverEntry], check: &Check) -> Result<String, String> {

@@ -31,7 +31,7 @@ fn go_scratch() -> Arc<GoScratch> {
         return scratch;
     }
     let name = format!(
-        "tensile-runners-go-{}-{}-{}",
+        "jin-runners-go-{}-{}-{}",
         std::process::id(),
         SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos(),
         NEXT_SCRATCH.fetch_add(1, Ordering::Relaxed)

@@ -6,7 +6,7 @@ use super::program_base_name::program_base_name;
 use super::reader::Reader;
 use super::reader_named::reader_named;
 
-/// The reader for `check`'s run, or the name of the runner Tensile does not have, which the `not available`
+/// The reader for `check`'s run, or the name of the runner Jin does not have, which the `not available`
 /// outcome carries as its reason: a `test` check whose runner is not registered (`Reader::RUNNERS`), or is
 /// registered but not filled (no `read_run`), names that runner; one with no runner names "a test runner for" its
 /// program's base name; a drive, measure or model names its runner.

@@ -10,7 +10,7 @@ use std::time::Duration;
 use support::{check, script, TempDir};
 
 #[test]
-fn reproduction_does_not_inherit_tensiles_rustc() {
+fn reproduction_does_not_inherit_jins_rustc() {
     let dir = TempDir::new();
     let (run, file): (&[&str], &str) =
         if cfg!(windows) { (&["cmd", "/C", "check.cmd"], "check.cmd") } else { (&["sh", "check.sh"], "check.sh") };
@@ -31,14 +31,14 @@ fn reproduction_does_not_inherit_tensiles_rustc() {
     // The cargo shim lets the run's missing-tool gate find the cargo runner's `cargo` on any machine; it is never run.
     script(&dir.outside("cargo"), "exit 0\n", "exit 0\r\n");
     script(&dir.outside("rustc"), "printf 'rustc 1.70.0 (safe-shim)\\n'\n", "echo rustc 1.70.0 (safe-shim)\r\n");
-    let tensile_rustc =
-        script(&dir.outside("tensile-rustc"), "printf 'rustc 1.99.0 (tensile-shim)\\n'\n", "echo rustc 1.99.0 (tensile-shim)\r\n");
+    let jin_rustc =
+        script(&dir.outside("jin-rustc"), "printf 'rustc 1.99.0 (jin-shim)\\n'\n", "echo rustc 1.99.0 (jin-shim)\r\n");
     let path = std::env::join_paths(
         std::iter::once(dir.outside("")).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
     ).unwrap();
-    // Tensile's own environment is set here because this binary holds this one test: no other test reads it.
+    // Jin's own environment is set here because this binary holds this one test: no other test reads it.
     std::env::set_var("PATH", path);
-    std::env::set_var("RUSTC", tensile_rustc);
+    std::env::set_var("RUSTC", jin_rustc);
     let check = check(Kind::Test, Some("cargo"), run);
     let watch = Watch {
         tick: Duration::from_millis(100),
@@ -49,6 +49,6 @@ fn reproduction_does_not_inherit_tensiles_rustc() {
         &check, &[], &dir.path(""), revision.trim(), &dir.outside("output.log"), &dir.outside("scratch"), &watch,
     );
     assert!(result.run.report.is_some(), "the check must start: {}", result.run.outcome.reason);
-    assert_ne!(versions.get("rustc").map(String::as_str), Some("1.99.0"), "Tensile's own RUSTC reached the probe");
+    assert_ne!(versions.get("rustc").map(String::as_str), Some("1.99.0"), "Jin's own RUSTC reached the probe");
     assert_eq!(versions.get("rustc").map(String::as_str), Some("1.70.0"));
 }

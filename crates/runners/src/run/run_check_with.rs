@@ -40,7 +40,7 @@ use crate::sealed::write_sealed_copy;
 ///
 /// `repo_root` must be the repository's top folder: the covered code's paths are relative to the repository top. The
 /// covered code is `options.before`, or read from `repo_root` first. Nothing is started, and the report is `None`, at
-/// the first of: the covered code cannot be read (`broken`); Tensile has no runner for the check (`not available`, the
+/// the first of: the covered code cannot be read (`broken`); Jin has no runner for the check (`not available`, the
 /// runner as the reason); a sealed run's copy cannot be made, as when a submodule or a nested repository has changes
 /// not yet committed (`broken`); a tool the run needs is not found (`not available`, the tool as the reason); a JUnit
 /// check names no results file or an earlier one cannot be moved into `scratch` (`broken`). `code_before` is set in all
