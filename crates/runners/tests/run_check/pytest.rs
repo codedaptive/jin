@@ -77,10 +77,10 @@ fn pytest_only_skipped() {
 
 #[test]
 fn pytest_collection_error() {
-    let Some(result) = run_pytest(Some(("test_b.py", "import tensile_no_such_module\n")), &["pytest", "-v", "-p", "no:cacheprovider"]) else { return };
+    let Some(result) = run_pytest(Some(("test_b.py", "import jin_no_such_module\n")), &["pytest", "-v", "-p", "no:cacheprovider"]) else { return };
     assert_eq!(result.outcome.verdict, Verdict::Failed, "{}", result.outcome.reason);
     assert!(result.outcome.reason.starts_with("the build failed: "), "{}", result.outcome.reason);
-    assert!(result.outcome.reason.contains("tensile_no_such_module"), "{}", result.outcome.reason);
+    assert!(result.outcome.reason.contains("jin_no_such_module"), "{}", result.outcome.reason);
 }
 
 #[test]

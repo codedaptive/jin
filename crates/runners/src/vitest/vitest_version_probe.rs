@@ -10,7 +10,7 @@ use crate::run::program_base_name;
 /// any other program, `vitest --version` from PATH. A probe never downloads: `--no-install` holds npx, bunx and
 /// `bun x` to what is installed, and pnpm exec and yarn exec run only installed binaries. It never runs a package
 /// script: each form starts the program alone, where `yarn vitest` would run a script named vitest first; `--silent`
-/// keeps yarn's own lines out, so vitest's line comes first. Any other tool is asked `<tool> --version`. Tensile's
+/// keeps yarn's own lines out, so vitest's line comes first. Any other tool is asked `<tool> --version`. Jin's
 /// own environment (`_inherited`) is not needed.
 pub(crate) fn vitest_version_probe(
     tool: &str,

@@ -11,7 +11,7 @@ use super::version_output::version_output;
 use super::versions_with::versions_with;
 
 /// Tool name to version for `check`'s run (spec s7), as `versions_with` gives it, each tool asked by `version_output`
-/// from `base`'s folder and with `base`'s environment on top of Tensile's own, which the runner's `version_probe`
+/// from `base`'s folder and with `base`'s environment on top of Jin's own, which the runner's `version_probe`
 /// also reads; a tool with a `tool_form` row (go) is asked its row's way whatever the runner. A runner's tool that
 /// cannot be run or read is left out; a declared one is recorded as `(unreadable)`.
 pub(crate) fn versions_for(check: &Check, base: &procio::Cmd) -> BTreeMap<String, String> {

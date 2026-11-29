@@ -77,7 +77,7 @@ fn run_measure_and_versions_gives_the_versions_of_the_run() {
         check.env.insert("RUSTC".into(), dir.outside("rustc").to_str().unwrap().into());
         let probe = dir.outside("probe-tool");
         if missing {
-            check.tools = vec!["tensile-no-such-tool".into()];
+            check.tools = vec!["jin-no-such-tool".into()];
         } else {
             script(
                 &probe,
@@ -99,7 +99,7 @@ fn run_measure_and_versions_gives_the_versions_of_the_run() {
         );
         if missing {
             assert_eq!(result.run.outcome.verdict, Verdict::NotAvailable, "{label}");
-            assert!(result.run.outcome.reason.contains("tensile-no-such-tool"), "{label}: {}", result.run.outcome.reason);
+            assert!(result.run.outcome.reason.contains("jin-no-such-tool"), "{label}: {}", result.run.outcome.reason);
             assert!(result.run.report.is_none(), "{label}");
             assert!(versions.is_empty(), "{label}: {versions:?}");
         } else {

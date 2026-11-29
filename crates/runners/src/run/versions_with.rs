@@ -17,7 +17,7 @@ type Ask<'a> = dyn Fn(&Cmd, &OsStr, &[OsString]) -> Option<String> + 'a;
 
 /// Tool name to version for `check`'s run (spec s7), each tool asked by `ask` given `base`, the program and its
 /// arguments: a tool with a `tool_form` row gets them from that row's probe, whichever runner the check uses; any
-/// other tool from the check's runner's `version_probe`, reading Tensile's environment through `inherited`, or, with
+/// other tool from the check's runner's `version_probe`, reading Jin's environment through `inherited`, or, with
 /// no runner or no `version_probe`, they are `<tool> --version`. `ask` gives what the program printed, or None when
 /// it could not be run or read. A runner's tool that cannot be run or read is left out; a declared one is recorded
 /// as `(unreadable)`.

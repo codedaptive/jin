@@ -9,7 +9,7 @@ use procio::Cmd;
 
 use crate::run::version_probe;
 
-/// The program and arguments that ask `tool` its version for a run of `base`, with Tensile's own `RUSTC`, read
+/// The program and arguments that ask `tool` its version for a run of `base`, with Jin's own `RUSTC`, read
 /// through `inherited`, as the fallback rustc.
 pub(crate) fn cargo_version_probe(
     tool: &str,

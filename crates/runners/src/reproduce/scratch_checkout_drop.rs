@@ -9,7 +9,7 @@ use super::scratch_checkout::ScratchCheckout;
 
 impl Drop for ScratchCheckout {
     /// Removes `root` and everything in it. `ScratchCheckout::make` holds only a folder it created, so this removes
-    /// what Tensile made and nothing else. A failure is named in one line on stderr; a drop has no caller to return
+    /// what Jin made and nothing else. A failure is named in one line on stderr; a drop has no caller to return
     /// it to.
     fn drop(&mut self) {
         if let Err(error) = fs::remove_dir_all(&self.root) {
