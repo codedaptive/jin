@@ -21,6 +21,7 @@ pub(crate) const RUNNER: Runner = Runner {
     tools: &["node"],
     versions: Some(vitest_versions),
     version_probe: Some(vitest_version_probe),
+    probe_starts_launcher: None,
     read_run: Some(vitest_read),
     results_file: false,
     named_command: Some(failed_command),

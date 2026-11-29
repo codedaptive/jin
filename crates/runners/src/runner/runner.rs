@@ -26,6 +26,10 @@ pub(crate) struct Runner {
     /// s10 duty 2: how each tool is asked its version, except a tool with a `tool_form` row, which is asked its row's
     /// way; `None` asks `<tool> --version`.
     pub(crate) version_probe: Option<VersionProbe>,
+    /// Whether asking a tool its version for a run of a command through `version_probe` starts a launcher (a
+    /// program that may make an environment or run a project script), which `tool_versions` must not do; `None`:
+    /// the runner's probe never does.
+    pub(crate) probe_starts_launcher: Option<fn(&str, &procio::Cmd) -> bool>,
     /// s10 duties 3, 4, 5 and 7: one entry per test, no test ran, a failed build told from failed tests with its
     /// first errors, and the phrases that mean the run broke. `None`: the runner is not filled, so its checks are
     /// `not available` naming it.

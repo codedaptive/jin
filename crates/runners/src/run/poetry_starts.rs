@@ -18,8 +18,9 @@
 //! it in the environment (`self.env.execute(*args)`). `run` is poetry's only way to start a program, so it is read as
 //! starting the named word: a project script named exactly that word runs instead, and is given the added words.
 //!
-//! Checked from the help and the source, not run: `poetry run` is an `EnvCommand`, and `Application.configure_env`
-//! creates the project's environment (`env_manager.create_venv()`) before any such command runs.
+//! Environment creation is checked from the help and the source, not run: `poetry run` is an `EnvCommand`, and
+//! `Application.configure_env` creates the project's environment (`env_manager.create_venv()`) before any such command
+//! runs. tests/launchers/poetry.rs runs `poetry run pytest` with `POETRY_VIRTUALENVS_CREATE=false`, so it creates none.
 
 use super::option_words::option_words;
 
