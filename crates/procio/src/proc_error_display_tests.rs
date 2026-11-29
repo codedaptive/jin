@@ -1,4 +1,4 @@
-//! Tests of `Display` for `ProcError`. Copied from Temperare's procio v0.3.0.
+//! Tests of `Display` for `ProcError`. Copied from Tao's procio v0.3.0.
 
 use std::io;
 use std::time::Duration;

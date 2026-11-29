@@ -1,4 +1,4 @@
-//! `watch_run`: watch a started run until it ends or Tensile stops it, then stop what it left running.
+//! `watch_run`: watch a started run until it ends or Jin stops it, then stop what it left running.
 //!
 //! No sibling unit tests: it waits on and signals a real process, which a unit test may not. Its decisions
 //! (`HangWatch`, `StopCause::now`, `RootState`, `exit_outcome`, `alive_line`) have their own; it is proved by the

@@ -1,5 +1,6 @@
-# The one place that runs another program (mission, Layout). Tensile's procio holds its own runner, copied from
-# Temperare's procio v0.3.0 (spec s22 item 5), and adds the run log, the hang watch and the process-tree stop.
+# The one place that runs another program but git (mission, Layout; git goes through ccvcslib, spec s11, s22 item 5).
+# Jin's procio holds its own runner, copied from Tao's procio v0.3.0 (spec s22 item 5), and adds the run log, the
+# hang watch and the process-tree stop.
 [package]
 name = "procio"
 version.workspace = true

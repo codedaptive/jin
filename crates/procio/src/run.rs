@@ -38,7 +38,7 @@ type Tree = bool;
 /// killed only when a timeout is set and `run` returns an error (a stuck kill is waited on up to `KILL_TIMEOUT`,
 /// 10 s), so a leftover holding no pipe outlives an `Ok` return. On Windows a timed run starts suspended in a
 /// kill-on-close job held for the whole call (`Job::start`; one that cannot be made is a Spawn error): the timeout
-/// terminates it, and any return, `Ok` included, ends what is left of the tree, since Tensile removes what it
+/// terminates it, and any return, `Ok` included, ends what is left of the tree, since Jin removes what it
 /// started. An untimed run holds no job, as on unix, so its detached helpers (git's background gc, for one) live on.
 pub fn run(cmd: &Cmd) -> Result<Output, ProcError> {
     let start = Instant::now();

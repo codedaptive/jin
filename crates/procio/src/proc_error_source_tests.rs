@@ -1,4 +1,4 @@
-//! Tests of `Error::source` for `ProcError`. Adapted from Temperare's procio v0.3.0.
+//! Tests of `Error::source` for `ProcError`. Adapted from Tao's procio v0.3.0.
 
 use std::error::Error;
 use std::io;

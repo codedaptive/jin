@@ -1,4 +1,4 @@
-//! `watch_run` on Windows: watch a started run in its job object until it ends or Tensile stops it, then end what
+//! `watch_run` on Windows: watch a started run in its job object until it ends or Jin stops it, then end what
 //! it left running by terminating the job.
 //!
 //! No sibling unit tests: it runs and stops a real process tree, which a unit test may not. Its decisions

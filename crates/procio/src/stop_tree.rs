@@ -1,6 +1,6 @@
 //! `stop_tree`: stop a run's whole process tree, by process id, never by name.
 //!
-//! It stops a run that Tensile ends (hung, over the limit) and the leftovers of a run whose program has exited (the
+//! It stops a run that Jin ends (hung, over the limit) and the leftovers of a run whose program has exited (the
 //! child is then a zombie, not yet reaped). The tree is found in a snapshot of the process table by `tree_of`: the
 //! child's process group and every process under the child or under a group member. Known limit: a process that left
 //! the group and was reparented to init before the first snapshot is not reached; one reparented after it but before

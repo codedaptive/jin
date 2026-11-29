@@ -6,11 +6,11 @@
 pub enum Outcome {
     /// The program exited by itself with this code.
     Exited { code: i32 },
-    /// Tensile stopped the tree: no output and under 1% CPU for the whole hang window.
+    /// Jin stopped the tree: no output and under 1% CPU for the whole hang window.
     Hung,
-    /// Tensile stopped the tree: it ran past the wall-clock limit.
+    /// Jin stopped the tree: it ran past the wall-clock limit.
     OverLimit,
-    /// The program was ended by this signal, which Tensile did not send.
+    /// The program was ended by this signal, which Jin did not send.
     KilledByOther { signal: i32 },
     /// The program was not found: not on PATH, or no file at the path given. Never an exit code.
     NotInstalled,

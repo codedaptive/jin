@@ -269,7 +269,7 @@ fn stdout_and_stderr_are_written_to_the_log() {
 
 #[test]
 fn running_process_emits_alive_line_on_stderr() {
-    if std::env::var_os("TENSILE_ALIVE_CHILD").is_some() {
+    if std::env::var_os("JIN_ALIVE_CHILD").is_some() {
         let dir = TempDir::new();
         let mut run_spec = spec(shell("sleep 1", "ping -n 2 127.0.0.1 >nul"), &dir);
         run_spec.alive_every = Some(Duration::from_millis(200));
@@ -282,7 +282,7 @@ fn running_process_emits_alive_line_on_stderr() {
 
     let output = Command::new(std::env::current_exe().unwrap())
         .args(["running_process_emits_alive_line_on_stderr", "--exact", "--nocapture"])
-        .env("TENSILE_ALIVE_CHILD", "1")
+        .env("JIN_ALIVE_CHILD", "1")
         .output()
         .unwrap();
     let stderr = String::from_utf8(output.stderr).unwrap();
@@ -299,9 +299,9 @@ fn logged_output_passes_through_to_stderr_when_enabled() {
     use std::process::Stdio;
     use std::sync::mpsc;
 
-    if let Some(enabled) = std::env::var_os("TENSILE_PASSTHROUGH_CHILD") {
+    if let Some(enabled) = std::env::var_os("JIN_PASSTHROUGH_CHILD") {
         let dir = TempDir::new();
-        let gate = PathBuf::from(std::env::var_os("TENSILE_PASSTHROUGH_GATE").unwrap());
+        let gate = PathBuf::from(std::env::var_os("JIN_PASSTHROUGH_GATE").unwrap());
         #[cfg(unix)]
         let mut cmd = shell(
             concat!(
@@ -334,7 +334,7 @@ fn logged_output_passes_through_to_stderr_when_enabled() {
             Outcome::Exited { code: 0 },
             "child did not exit normally"
         );
-        fs::copy(dir.path("output.log"), std::env::var_os("TENSILE_PASSTHROUGH_LOG").unwrap()).unwrap();
+        fs::copy(dir.path("output.log"), std::env::var_os("JIN_PASSTHROUGH_LOG").unwrap()).unwrap();
         return;
     }
 
@@ -348,9 +348,9 @@ fn logged_output_passes_through_to_stderr_when_enabled() {
         let mut child = ChildGuard(
             Command::new(std::env::current_exe().unwrap())
                 .args(["logged_output_passes_through_to_stderr_when_enabled", "--exact", "--nocapture"])
-                .env("TENSILE_PASSTHROUGH_CHILD", enabled)
-                .env("TENSILE_PASSTHROUGH_LOG", &log_path)
-                .env("TENSILE_PASSTHROUGH_GATE", &gate)
+                .env("JIN_PASSTHROUGH_CHILD", enabled)
+                .env("JIN_PASSTHROUGH_LOG", &log_path)
+                .env("JIN_PASSTHROUGH_GATE", &gate)
                 .current_dir(&dir.0)
                 .stdout(Stdio::null())
                 .stderr(Stdio::piped())

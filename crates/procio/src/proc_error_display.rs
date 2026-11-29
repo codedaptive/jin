@@ -1,5 +1,5 @@
 //! `Display` for `ProcError`: one line naming the program and what went wrong.
-//! Copied from Temperare's procio v0.3.0.
+//! Copied from Tao's procio v0.3.0.
 
 use std::fmt;
 
