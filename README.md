@@ -16,12 +16,13 @@ file), `receipts`, `runners`, and `cli` (the binary `ccjin`).
 The full rules are in `docs/spec/SPEC-jin.md` (section 4, the check file; section 6, the verbs; section 10, the
 runners). This is the short way in.
 
-**1. Draft, then split.** `ccjin init` at the top of the repository proposes a `jin.toml` from a top `Cargo.toml`
-(a unit and an integration check per package) and from pytest configuration (one `pytest` check), makes
-`validation/jin/` and adds `validation/jin/** -diff` to `.gitattributes`. It never overwrites a `jin.toml`. Commit
-all three. Then move each check into a `jin.toml` in the folder of the code it tests: `ccjin run <path>` and
-`ccjin status <path>` select the checks whose file is at or under the path, not the checks that cover it, so a
-check left in the top file is selected only by `.`, by its id or by `--level`.
+**1. Draft.** `ccjin init` at the top of the repository proposes a `jin.toml` from a top `Cargo.toml` (a unit and
+an integration check per package) and from pytest configuration (one `pytest` check), makes `validation/jin/` and
+adds `validation/jin/** -diff` to `.gitattributes`. It never overwrites a `jin.toml`. Commit all three. One top
+`jin.toml` works: `ccjin run <path>` and `ccjin status <path>` select the checks declared at or under the path and
+the checks whose cover takes in a file at or under it. A check with no `covers` is selected by a path only when it
+is declared at or under that path, so a narrow run never starts a whole suite. A `jin.toml` beside the code it tests
+is still the tidier shape for a large repository. Releases before 0.4.0 select only by where a check is declared.
 
 **2. One `[[check]]` per command and level.** `id` is unique across the repository. `run` is a command run from
 the file's folder with no shell (write `sh -c '...'` where one is needed). `level` is a label, and a receipt of one
