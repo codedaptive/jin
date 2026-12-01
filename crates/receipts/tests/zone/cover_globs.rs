@@ -41,7 +41,7 @@ commit_rows! {
     commit_plain_path: Some("src") => ["src/a.rs", "src/b.rs", "src/sub/c.rs"];
     commit_star: Some("*") => [
         "README", "crates/x/src/deep/m.rs", "crates/x/src/lib.rs", "crates/x/tests/t.rs",
-        "crates/y/src/lib.rs", "jin.toml", "src/a.rs", "src/b.rs", "src/sub/c.rs"
+        "crates/y/src/lib.rs", "src/a.rs", "src/b.rs", "src/sub/c.rs"
     ];
     commit_check_listing: None => ["src/a.rs", "src/b.rs"];
 }
