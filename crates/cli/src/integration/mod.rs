@@ -22,6 +22,7 @@ mod run_verb_session_tests;
 mod run_verb_support_tests;
 mod run_verb_tests;
 pub(crate) mod scratch_repo;
+mod select_by_cover_verb_tests;
 pub(crate) mod shell_words;
 mod show_verb_fresh_dispute_tests;
 mod show_verb_fresh_tests;

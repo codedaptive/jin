@@ -1,0 +1,95 @@
+use super::scratch_repo::Scratch;
+use super::shell_words::shell_words;
+
+fn fixture() -> Scratch {
+    let repo = Scratch::repo();
+    let run = shell_words("exit 0", "exit 0");
+    repo.write("jin.toml", &format!(r#"
+[[check]]
+id = "a"
+kind = "command"
+run = {run:?}
+covers = ["crates/a"]
+
+[[check]]
+id = "b"
+kind = "command"
+run = {run:?}
+covers = ["crates/b"]
+
+[[check]]
+id = "a-also"
+kind = "command"
+run = {run:?}
+covers = ["docs"]
+also = ["crates/a/src/lib.rs"]
+
+[[check]]
+id = "whole"
+kind = "command"
+run = {run:?}
+"#));
+    repo.write("crates/b/jin.toml", &format!(r#"
+[[check]]
+id = "b-local"
+kind = "command"
+run = {run:?}
+"#));
+    for path in ["crates/a/src/lib.rs", "crates/b/src/lib.rs", "docs/readme.txt"] {
+        repo.write(path, "tracked\n");
+    }
+    repo.commit("selection fixture");
+    repo.write("scratch.txt", "untracked\n");
+    repo
+}
+
+#[test]
+fn verbs_select_checks_by_tracked_cover() {
+    let cases: [(&str, &str, &[&str], u8); 7] = [
+        ("run", "crates/a", &["a", "a-also"], 0),
+        ("run", "crates/a/src/lib.rs", &["a", "a-also"], 0),
+        ("run", "crates", &["a", "a-also", "b", "b-local"], 0),
+        ("run", "b", &["b"], 0),
+        ("run", "crates/missing", &[], 2),
+        ("run", "scratch.txt", &[], 2),
+        ("status", "crates/b", &["b", "b-local"], 6),
+    ];
+    let mut failures = Vec::new();
+    for (verb, selector, expected_ids, expected_code) in cases {
+        let result = std::panic::catch_unwind(|| {
+            let repo = fixture();
+            let (code, out, err) = repo.run(&[verb, selector, "--json"]);
+            let json: serde_json::Value = serde_json::from_str(&out).unwrap();
+            let mut ids: Vec<_> = json["checks"].as_array().unwrap().iter()
+                .map(|check| check["id"].as_str().unwrap()).collect();
+            ids.sort_unstable();
+            assert_eq!(ids, expected_ids, "{verb} {selector}: {out} {err}");
+            assert_eq!(code, expected_code, "{verb} {selector}: {out} {err}");
+        });
+        if result.is_err() { failures.push((verb, selector)); }
+    }
+    assert!(failures.is_empty(), "selection cases failed: {failures:?}");
+}
+
+#[test]
+fn verbs_select_checks_by_skip_worktree_cover() {
+    let cases = [("run", 0), ("status", 6)];
+    let mut failures = Vec::new();
+    for (verb, expected_code) in cases {
+        let result = std::panic::catch_unwind(|| {
+            let repo = fixture();
+            let path = "crates/b/src/lib.rs";
+            let output = repo.git(&["update-index", "--skip-worktree", path]);
+            assert_eq!(output.code, Some(0), "{output:?}");
+            std::fs::remove_file(repo.0.join(path)).unwrap();
+            let (code, out, err) = repo.run(&[verb, path, "--json"]);
+            let json: serde_json::Value = serde_json::from_str(&out).unwrap();
+            let ids: Vec<_> = json["checks"].as_array().unwrap().iter()
+                .map(|check| check["id"].as_str().unwrap()).collect();
+            assert_eq!(ids, ["b"], "{verb} {path}: {out} {err}");
+            assert_eq!(code, expected_code, "{verb} {path}: {out} {err}");
+        });
+        if result.is_err() { failures.push(verb); }
+    }
+    assert!(failures.is_empty(), "selection cases failed: {failures:?}");
+}

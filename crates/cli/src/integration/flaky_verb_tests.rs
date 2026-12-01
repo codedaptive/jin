@@ -1,5 +1,4 @@
 use std::fs;
-use std::io::Write;
 
 use super::publish_receipt::publish_receipt;
 use super::scratch_repo::{Scratch, CHECK};
@@ -78,7 +77,7 @@ fn flaky_verb_answers() {
         if result.is_err() {
             failed.push(name);
         }
-        writeln!(std::io::stderr(), "{name}: {}", if result.is_ok() { "ok" } else { "FAILED" }).unwrap();
+        eprintln!("{name}: {}", if result.is_ok() { "ok" } else { "FAILED" });
     }
     assert!(failed.is_empty(), "failed cases: {failed:?}");
 }

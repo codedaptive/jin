@@ -1,22 +1,80 @@
-//! select_checks: the checks a call names, by id or by folder, and by level.
-use checks::Check;
+//! select_checks: the checks a call names, by id, by folder, by the code they cover, and by level (spec s6).
+use std::cell::OnceCell;
 
-/// The checks `selectors` and `level` name, in the given order. No selectors names every check; a selector names
-/// the check of that id and every check whose check file is in that folder or below it. A level, when given, keeps
-/// only the checks of that level.
-pub fn select_checks<'a>(checks: &'a [Check], selectors: &[String], level: Option<&str>) -> Vec<&'a Check> {
+use checks::{Check, Cover};
+
+use super::path_selects;
+
+/// The checks `selectors` and `level` name, in the given order. Selectors are repository-relative as written, and a
+/// trailing `/` is ignored. No selectors, `""` or `"."` names every check. A selector equal to a declared check's id
+/// names that check and every check whose check file is in a folder of that name or below it. Any other selector names
+/// checks only when it is a path git tracks (`tracked`, every path in git's index whether checked out or not, holds a
+/// file equal to it or under it): every check whose check file is in that folder or below it, and every check with a
+/// `covers` whose cover set, as `cover` gives it, the path reaches (`path_selects`): a set of `None`, the whole
+/// repository or a package cover that cannot be resolved, is reached by every tracked path that is or holds a file
+/// outside the folders no check covers (`is_never_covered`, spec s4). A check with no `covers` is named by a path
+/// through its check file's folder alone.
+/// Any other selector names nothing. `cover` is asked only for path selectors, once per check at most. A level, when
+/// given, keeps only the checks of that level.
+pub fn select_checks<'a>(
+    checks: &'a [Check],
+    selectors: &[String],
+    level: Option<&str>,
+    tracked: &[String],
+    cover: &dyn Fn(&Check) -> Option<Vec<String>>,
+) -> Vec<&'a Check> {
+    let selectors: Vec<(&str, Selector)> = selectors
+        .iter()
+        .map(|selector| selector.trim_end_matches('/'))
+        .map(|selector| (selector, selector_kind(selector, checks, tracked)))
+        .collect();
     checks
         .iter()
-        .filter(|check| selectors.is_empty() || selectors.iter().any(|selector| names(selector, check)))
+        .filter(|check| {
+            let cover_set = OnceCell::new();
+            selectors.is_empty()
+                || selectors.iter().any(|(selector, kind)| match kind {
+                    Selector::All => true,
+                    Selector::Id => *selector == check.id.as_str() || in_folder(selector, check),
+                    Selector::Path => {
+                        in_folder(selector, check)
+                            || (check.cover != Cover::Repository
+                                && path_selects(cover_set.get_or_init(|| cover(check)).as_deref(), tracked, selector))
+                    }
+                    Selector::Nothing => false,
+                })
+        })
         .filter(|check| level.is_none() || check.level.as_deref() == level)
         .collect()
 }
 
-fn names(selector: &str, check: &Check) -> bool {
+/// What one selector, its trailing `/` taken off, stands for.
+enum Selector {
+    All,
+    Id,
+    Path,
+    Nothing,
+}
+
+fn selector_kind(selector: &str, checks: &[Check], tracked: &[String]) -> Selector {
+    if selector.is_empty() || selector == "." {
+        Selector::All
+    } else if checks.iter().any(|check| check.id == selector) {
+        Selector::Id
+    } else if tracked.iter().any(|file| is_at_or_under(file, selector)) {
+        Selector::Path
+    } else {
+        Selector::Nothing
+    }
+}
+
+/// `check`'s check file is in the folder `selector` or below it.
+fn in_folder(selector: &str, check: &Check) -> bool {
     let folder = check.file.rsplit_once('/').map_or("", |(folder, _)| folder);
-    let selector = selector.trim_end_matches('/');
-    selector == check.id
-        || selector.is_empty()
-        || selector == "."
-        || folder.strip_prefix(selector).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    is_at_or_under(folder, selector)
+}
+
+/// `path` is `folder` or lies under it, matched on whole segments.
+fn is_at_or_under(path: &str, folder: &str) -> bool {
+    path.strip_prefix(folder).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
