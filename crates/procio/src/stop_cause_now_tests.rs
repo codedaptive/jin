@@ -30,7 +30,7 @@ fn now_says_hung_first_then_over_the_limit() {
         let spec = RunSpec { limit, hang_window: ms(10_000), ..RunSpec::new(Cmd::new("p"), PathBuf::from("log")) };
         let mut watch = HangWatch::new(spec.hang_window);
         for ((elapsed, output_len, cpu), expected) in samples {
-            let cause = StopCause::now(&spec, &mut watch, ms(elapsed), output_len, cpu.map(ms));
+            let cause = StopCause::now(&spec, &mut watch, ms(elapsed)..ms(elapsed), output_len, cpu.map(ms));
             assert_eq!(cause, expected, "{name} at {elapsed} ms");
         }
     }

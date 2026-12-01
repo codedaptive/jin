@@ -59,8 +59,9 @@ pub(crate) fn watch_run(spec: &RunSpec, child: &mut Child, start: Instant) -> (O
             job.terminate();
             break (status, None);
         }
-        let elapsed = start.elapsed();
+        let read_from = start.elapsed();
         let tree_cpu = job.cpu();
+        let elapsed = start.elapsed();
         last_cpu = tree_cpu.or(last_cpu);
         lens = output_bytes(&spec.log, spec.stderr_log.as_deref(), lens);
         let output_len = lens.0.saturating_add(lens.1);
@@ -68,7 +69,7 @@ pub(crate) fn watch_run(spec: &RunSpec, child: &mut Child, start: Instant) -> (O
             copied = copy_log_to_stderr(&spec.log, copied);
             copied_err = spec.stderr_log.as_deref().map_or(0, |path| copy_log_to_stderr(path, copied_err));
         }
-        if let Some(cause) = StopCause::now(spec, &mut watch, elapsed, output_len, tree_cpu) {
+        if let Some(cause) = StopCause::now(spec, &mut watch, read_from..elapsed, output_len, tree_cpu) {
             job.terminate();
             break (child.wait(), Some(cause));
         }

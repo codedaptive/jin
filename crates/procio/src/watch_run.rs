@@ -26,7 +26,8 @@ use crate::stop_cause::StopCause;
 use crate::stop_tree::stop_tree;
 
 /// Every `spec.tick`, reads the process table once. When the child's row shows it has exited (a zombie), stops
-/// what it left running with `stop_tree`, which reaps it after. While it runs: samples the tree's CPU and the
+/// what it left running with `stop_tree`, which reaps it after. While it runs: samples the tree's CPU (timed from
+/// just before the table read to just after the end check, the span the hang watch is given) and the
 /// output's length (the bytes in the log and the stderr log together, see `output_bytes`), stops the tree when the
 /// hang watch calls it hung or the run passes `spec.limit` (hung is checked first), and prints the alive line to
 /// stderr every `spec.alive_every`. With `spec.pass_through`, each tick that finds the child not ended copies what
@@ -52,6 +53,7 @@ pub(crate) fn watch_run(spec: &RunSpec, child: &mut Child, start: Instant) -> (O
     let mut copied_err = 0u64;
     let mut alive_at = Duration::ZERO;
     let (status, stopped) = loop {
+        let read_from = start.elapsed();
         let rows = read_process_table();
         if let Some(status) = ended(spec, child, rows.as_deref()) {
             break (status, None);
@@ -65,7 +67,7 @@ pub(crate) fn watch_run(spec: &RunSpec, child: &mut Child, start: Instant) -> (O
             copied = copy_log_to_stderr(&spec.log, copied);
             copied_err = spec.stderr_log.as_deref().map_or(0, |path| copy_log_to_stderr(path, copied_err));
         }
-        if let Some(cause) = StopCause::now(spec, &mut watch, elapsed, output_len, tree_cpu) {
+        if let Some(cause) = StopCause::now(spec, &mut watch, read_from..elapsed, output_len, tree_cpu) {
             break (stop_tree(child, spec.kill_grace, spec.tick), Some(cause));
         }
         if spec.alive_every.is_some_and(|every| elapsed - alive_at >= every) {
