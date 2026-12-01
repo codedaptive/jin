@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 
 use crate::find_package::find_package;
+use crate::is_never_covered::is_never_covered;
 use crate::path_dependencies::path_dependencies;
 use crate::read_manifest::read_manifest;
 use crate::{Check, Cover, CoverError, EntryKind, FolderEntry, RepoReader};
@@ -11,7 +12,7 @@ use crate::{Check, Cover, CoverError, EntryKind, FolderEntry, RepoReader};
 /// The repository-relative paths, sorted and unique, that `check`'s package cover stands for, read through
 /// `reader`: the folder of the package that holds its tests, the folder of every package it depends on by path,
 /// followed through each dependency's own manifest (a cycle ends where it meets a folder already taken), and every
-/// file or link at the top of the repository whose name does not end in `.md` (in any case).
+/// file or link at the top of the repository except `.md` files (the name ending in `.md` in any case) and `jin.toml`.
 ///
 /// A package at the top of the repository (folder `.`) stands for the whole repository. The runner's pinning files,
 /// `also` and `starts` are not added here: the caller adds them. There is no fall-back to the whole repository.
@@ -51,5 +52,7 @@ pub fn resolve_package_cover(check: &Check, reader: &dyn RepoReader) -> Result<V
 }
 
 fn is_top_level_kept(entry: &FolderEntry) -> bool {
-    matches!(entry.kind, EntryKind::File | EntryKind::Link) && !entry.name.to_ascii_lowercase().ends_with(".md")
+    matches!(entry.kind, EntryKind::File | EntryKind::Link)
+        && !entry.name.to_ascii_lowercase().ends_with(".md")
+        && !is_never_covered(&entry.name)
 }

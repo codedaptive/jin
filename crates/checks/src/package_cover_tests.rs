@@ -45,7 +45,7 @@ type Row = (&'static str, Cover, Option<&'static str>, &'static str, Vec<Entry>,
 
 #[test]
 fn package_cover_is_the_package_its_path_dependencies_and_the_top_files() {
-    let top = ["Cargo.lock", "Cargo.toml", "config", "jin.toml"];
+    let top = ["Cargo.lock", "Cargo.toml", "config"];
     let with_top = |folders: &[&'static str]| -> Vec<String> {
         let mut all: Vec<String> = folders.iter().chain(&top).map(|p| (*p).to_owned()).collect();
         all.sort();

@@ -11,7 +11,8 @@ use crate::value_error::ValueError;
 
 /// The list `value` as normalised repository-relative paths, in the order written; `dir` is the file's folder.
 /// `may_leave` lets a path be absolute or above the root (`outside`). With `covering` (`covers` and `also`) a path
-/// in `validation/jin/` or `.jin/` is an error, since receipts live there. With `globs` (`covers`) an item
+/// in `validation/jin/` or `.jin/`, where receipts live, or one whose last component is `jin.toml`, a check file
+/// already in each receipt's key, is an error. With `globs` (`covers`) an item
 /// may also be a glob, resolved from `dir` exactly like a path; a glob using `**` is an error.
 /// A covering list without `globs` (`also`) refuses a glob. Errors point at the item, or at the value when it is
 /// not a list.
@@ -52,5 +53,5 @@ fn refusal(word: &str, path: &str, covering: bool, globs: bool) -> Option<(&'sta
     if globs && word.contains("**") {
         return Some(("a glob may not use **", "a glob covers everything under what it matches; write crates/*/src"));
     }
-    is_never_covered(path).then_some(("validation/jin/ and .jin/ are never covered", "remove this path"))
+    is_never_covered(path).then_some(("validation/jin/, .jin/ and jin.toml are never covered", "remove this path"))
 }

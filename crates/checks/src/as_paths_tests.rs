@@ -31,7 +31,7 @@ fn globs_follow_covering_and_field_rules() {
             "receipt glob refused", "p = [\"validation/jin/*.json\"]", ".", true, true,
             Err(ValueError {
                 at: 5,
-                what: "validation/jin/ and .jin/ are never covered".to_string(),
+                what: "validation/jin/, .jin/ and jin.toml are never covered".to_string(),
                 fix: "remove this path".to_string(),
             }),
         ),
@@ -39,7 +39,15 @@ fn globs_follow_covering_and_field_rules() {
             "resolved receipt glob refused", "p = [\"jin/*\"]", "validation", true, true,
             Err(ValueError {
                 at: 5,
-                what: "validation/jin/ and .jin/ are never covered".to_string(),
+                what: "validation/jin/, .jin/ and jin.toml are never covered".to_string(),
+                fix: "remove this path".to_string(),
+            }),
+        ),
+        (
+            "check file glob refused", "p = [\"crates/*/jin.toml\"]", ".", true, true,
+            Err(ValueError {
+                at: 5,
+                what: "validation/jin/, .jin/ and jin.toml are never covered".to_string(),
                 fix: "remove this path".to_string(),
             }),
         ),
@@ -96,16 +104,18 @@ fn with_may_leave_paths_may_leave_the_repository_or_be_absolute() {
 }
 
 #[test]
-fn covering_paths_may_not_name_the_receipt_folders() {
+fn covering_paths_may_not_name_what_is_never_covered() {
     let expected = ValueError {
         at: 5,
-        what: "validation/jin/ and .jin/ are never covered".to_string(),
+        what: "validation/jin/, .jin/ and jin.toml are never covered".to_string(),
         fix: "remove this path".to_string(),
     };
     assert_eq!(read("p = [\"validation/jin/r\"]", ".", false, true, true), Err(expected.clone()));
     assert_eq!(read("p = [\".jin\"]", ".", false, true, true), Err(expected.clone()));
     // Resolved first: `jin` in the folder `validation` is validation/jin.
-    assert_eq!(read("p = [\"jin/\"]", "validation", false, true, true), Err(expected));
+    assert_eq!(read("p = [\"jin/\"]", "validation", false, true, true), Err(expected.clone()));
+    assert_eq!(read("p = [\"jin.toml\"]", ".", false, true, true), Err(expected.clone()));
+    assert_eq!(read("p = [\"tests/jin.toml\"]", "crates/x", false, true, true), Err(expected));
 }
 
 #[test]
