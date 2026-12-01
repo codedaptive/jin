@@ -18,7 +18,9 @@ pub struct RunSpec {
     pub stderr_log: Option<PathBuf>,
     /// At or past this, Jin stops the tree and the outcome is `OverLimit`; `None` sets no limit.
     pub limit: Option<Duration>,
-    /// No output and under 1% CPU for this long, and Jin stops the tree as `Hung`.
+    /// No output and under 1% CPU for this long, and Jin stops the tree as `Hung`. A zero window holds no CPU
+    /// measurement, so the run is never called hung (SPEC-jin s11); no check field sets the window, so zero only
+    /// comes from code.
     pub hang_window: Duration,
     /// On unix, how long a process has after SIGTERM before it gets SIGKILL. Not used on Windows, where a stop
     /// terminates the run's job object at once.

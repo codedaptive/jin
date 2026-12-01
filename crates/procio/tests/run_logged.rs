@@ -409,11 +409,16 @@ fn silent_busy_process_is_over_limit_not_hung_and_reports_cpu() {
     #[cfg(windows)]
     let cmd = batch(&dir, "busy", &[":loop", "goto loop"]);
     let mut run_spec = spec(cmd, &dir);
-    run_spec.limit = Some(Duration::from_secs(4));
+    // A loaded machine can starve a spinning shell for a second or more, so the window is 5 s, wider than spec()'s
+    // 2 s. The limit is twice the window, so the watch has several reads past a full window in which it could call
+    // the run Hung; that keeps the test from being vacuous on every platform, Windows included, where spec()'s
+    // window is 10 s.
+    run_spec.hang_window = Duration::from_secs(5);
+    run_spec.limit = Some(Duration::from_secs(10));
     let report = run_logged(&run_spec);
     assert_eq!(report.outcome, Outcome::OverLimit);
     assert!(report.cpu.unwrap() > Duration::ZERO);
-    assert!(report.wall >= Duration::from_secs(4));
+    assert!(report.wall >= Duration::from_secs(10));
 }
 
 // TERM then KILL after grace is Unix-only; Windows terminates the job immediately.
