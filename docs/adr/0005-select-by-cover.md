@@ -6,8 +6,9 @@
 
 ## What changed in the spec
 Section 6, `ccjin run`: a path selected only the checks declared at or under it. It now also selects the checks whose
-`covers` or `also` take in a file at or under it. A check with no `covers` covers the whole repository, so every
-path selects it. `ccjin status` and `ccjin proven` select the same way.
+`covers` or `also` take in a file at or under it. A check with no `covers` covers the whole repository, and a path
+selects it only when it is declared at or under that path (as amended below). `ccjin status` selects by path the
+same way; `ccjin proven` takes a commit, not paths, and is unchanged.
 
 ## Why
 The rollout asks each team to run the checks covering the paths it changed. `ccjin init` writes every check into
@@ -17,8 +18,8 @@ split its file by folder before path selection did anything.
 ## Detail (same day, Coord-cli #3656)
 The cover a path is matched against is the set the receipts hash: `covers`, `also`, the file `run` starts and the
 runner's pin files. A `"package"` cover that cannot be resolved keeps its check selected, so the `broken` report
-shows. Since a check with no `covers` is selected by every path, "a path matching nothing" no longer gives exit 2;
-a selector that is no check id and no path git tracks does.
+shows. "A path matching nothing" no longer gives exit 2; a selector that is no check id and no path git tracks
+does.
 
 ## Amended (same day, Orc-Jin #3663)
 A check with no `covers` is selected by a path only when it is declared at or under that path. Otherwise a whole-suite
