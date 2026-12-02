@@ -19,6 +19,8 @@ mod merge_rerun;
 mod missing_for;
 mod missing_tool;
 mod move_results_aside;
+mod narrowed_words;
+mod narrows;
 mod node_starts;
 mod not_available;
 mod not_started;
@@ -90,6 +92,8 @@ mod missing_for_tests;
 #[cfg(test)]
 mod missing_tool_tests;
 #[cfg(test)]
+mod narrows_tests;
+#[cfg(test)]
 mod node_starts_tests;
 #[cfg(test)]
 mod npm_starts_tests;
@@ -155,6 +159,7 @@ mod yarn_starts_tests;
 pub use build_time::build_time;
 pub use check_run::CheckRun;
 pub(crate) use clean_version_output::clean_version_output;
+pub use narrows::narrows;
 pub use pinning_files_for::pinning_files_for;
 pub(crate) use program_base_name::program_base_name;
 pub(crate) use reader_for::reader_for;

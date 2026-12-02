@@ -5,7 +5,7 @@
 pub struct RunOptions {
     /// Narrows a check to these tests when its runner has a named-set command (cargo's `failed_command`, swift's
     /// `filter_command`) and its run starts the tool; other checks, and a run that does not start its tool
-    /// (`make pytest`), run whole.
+    /// (`make pytest`), run whole. Whether a run narrowed is `narrows`.
     pub names: Vec<String>,
     /// Run in a copy of every entry git sees, as read for the before hash, rather than the working folder (spec s8
     /// `--sealed`).

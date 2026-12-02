@@ -3,7 +3,10 @@
 # without their #[ignore]d tests. The three tests that start a real go or swift toolchain and are slow
 # (go.rs's only_skipped_tests_are_no_tests and go_tool_version_has_no_go_prefix, swift.rs's
 # swift_reports_tests_and_reruns_failed_names) are #[ignore]d; runners-zone-slow, also level zone, runs them
-# with -- --ignored.
+# with -- --ignored. item18.rs's sealed_index_kinds_inner is #[ignore]d too, as a child only: its parent,
+# sealed_index_preserves_kinds_with_git_modes_disabled, runs it under runners-zone with the Git configuration it
+# expects. Run directly it reads the machine's own, so runners-zone-slow leaves it out with --skip item18::;
+# item18's other tests are not #[ignore]d, so --ignored would not run them anyway.
 # Every test tool a check runs is declared in its tools; POSIX base utilities are assumed. A machine without a
 # declared tool gets "not available", never a receipt that proves tests that did not run: the pytest and go tests
 # skip without their tool, the swift test (runners-zone-slow only) without swift or xcrun, the vitest ones
@@ -28,7 +31,7 @@ level  = "zone"
 
 [[check]]
 id     = "runners-zone-slow"
-run    = "cargo test --manifest-path Cargo.toml --test run_check -- --ignored"
+run    = "cargo test --manifest-path Cargo.toml --test run_check -- --ignored --skip item18::"
 covers = "package"
 tools  = ["git", "go", "xcrun", "swift"]
 level  = "zone"
