@@ -47,6 +47,7 @@ mod tracer;
 mod wide_call;
 mod wide_cstr;
 mod write_record;
+mod write_slot;
 
 use core::ffi::c_void;
 use std::sync::atomic::Ordering;
