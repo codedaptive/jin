@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="904" height="410" viewBox="0 0 904 410" role="img" aria-label="ccjin proven HEAD and ccjin show for one receipt">
+<title>ccjin proven HEAD and ccjin show for one receipt</title>
+<rect x="0.5" y="0.5" width="903" height="409" rx="9" fill="#0d1117" stroke="#30363d"/>
+<path d="M0.5 34.5 H903.5" stroke="#30363d"/>
+<circle cx="20" cy="17" r="5.5" fill="#484f58"/>
+<circle cx="38" cy="17" r="5.5" fill="#484f58"/>
+<circle cx="56" cy="17" r="5.5" fill="#484f58"/>
+<g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="14" fill="#e6edf3">
+<text x="22" y="66" textLength="163.4" lengthAdjust="spacing" xml:space="preserve"><tspan fill="#7ee787">$</tspan><tspan font-weight="bold"> ccjin proven HEAD</tspan></text>
+<text x="22" y="86" textLength="748.2" lengthAdjust="spacing" xml:space="preserve">invoice-unit  test  proven  on this code  receipt eb60a3d1b31a46e9  (unit; macos-arm64)</text>
+<text x="22" y="106" textLength="438.6" lengthAdjust="spacing" xml:space="preserve">next: nothing to do: every selected check is proven</text>
+<text x="22" y="146" textLength="215.0" lengthAdjust="spacing" xml:space="preserve"><tspan fill="#7ee787">$</tspan><tspan font-weight="bold"> ccjin show invoice-unit</tspan></text>
+<text x="22" y="166" textLength="498.8" lengthAdjust="spacing" xml:space="preserve">receipt  eb60a3d1b31a46e9  in validation/jin/invoice-unit/</text>
+<text x="22" y="186" textLength="335.4" lengthAdjust="spacing" xml:space="preserve">check    invoice-unit  test  level unit</text>
+<text x="22" y="206" textLength="240.8" lengthAdjust="spacing" xml:space="preserve">verdict  proven  exit code 0</text>
+<text x="22" y="226" textLength="860.0" lengthAdjust="spacing" xml:space="preserve">code     b1cf95b72a0b107cde3f276c0513e34705f475d7358d42ab724e37e9982d0eaf  commit c8bceae471550b40c0</text>
+<text x="22" y="246" textLength="352.6" lengthAdjust="spacing" xml:space="preserve">b9288813e02fa7246c6ffc  clean  not sealed</text>
+<text x="22" y="266" textLength="137.6" lengthAdjust="spacing" xml:space="preserve">covers   package</text>
+<text x="22" y="286" textLength="447.2" lengthAdjust="spacing" xml:space="preserve">command  cargo test --manifest-path Cargo.toml --lib</text>
+<text x="22" y="306" textLength="361.2" lengthAdjust="spacing" xml:space="preserve">platform macos-arm64  machine 33874ca7ef37</text>
+<text x="22" y="326" textLength="301.0" lengthAdjust="spacing" xml:space="preserve">tools    cargo 1.95.0, rustc 1.95.0</text>
+<text x="22" y="346" textLength="326.8" lengthAdjust="spacing" xml:space="preserve">tests    3 passed, 0 failed, 0 skipped</text>
+<text x="22" y="366" textLength="197.8" lengthAdjust="spacing" xml:space="preserve">log      496 characters</text>
+<text x="22" y="386" textLength="490.2" lengthAdjust="spacing" xml:space="preserve">next: the whole output: ccjin show eb60a3d1b31a46e9 --log</text>
+</g>
+</svg>

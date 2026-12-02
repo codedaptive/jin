@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="904" height="330" viewBox="0 0 904 330" role="img" aria-label="ccjin run, then ccjin run again answered from the receipt">
+<title>ccjin run, then ccjin run again answered from the receipt</title>
+<rect x="0.5" y="0.5" width="903" height="329" rx="9" fill="#0d1117" stroke="#30363d"/>
+<path d="M0.5 34.5 H903.5" stroke="#30363d"/>
+<circle cx="20" cy="17" r="5.5" fill="#484f58"/>
+<circle cx="38" cy="17" r="5.5" fill="#484f58"/>
+<circle cx="56" cy="17" r="5.5" fill="#484f58"/>
+<g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="14" fill="#e6edf3">
+<text x="22" y="66" textLength="94.6" lengthAdjust="spacing" xml:space="preserve"><tspan fill="#7ee787">$</tspan><tspan font-weight="bold"> ccjin run</tspan></text>
+<text x="22" y="86" textLength="387.0" lengthAdjust="spacing" xml:space="preserve">invoice-unit  test  proven  3 tests  ran 12 s</text>
+<text x="22" y="106" textLength="516.0" lengthAdjust="spacing" xml:space="preserve">  receipt: validation/jin/invoice-unit/eb60a3d1b31a46e9.json</text>
+<text x="22" y="146" textLength="146.2" lengthAdjust="spacing" xml:space="preserve">1 check: 1 proven</text>
+<text x="22" y="166" textLength="559.0" lengthAdjust="spacing" xml:space="preserve">next: save the receipt files under validation/jin/ with your work</text>
+<text x="22" y="206" textLength="94.6" lengthAdjust="spacing" xml:space="preserve"><tspan fill="#7ee787">$</tspan><tspan font-weight="bold"> ccjin run</tspan></text>
+<text x="22" y="226" textLength="860.0" lengthAdjust="spacing" xml:space="preserve">invoice-unit  test  proven  3 tests  receipt eb60a3d1b31a46e9, macos-arm64; nothing it covers has ch</text>
+<text x="22" y="246" textLength="172.0" lengthAdjust="spacing" xml:space="preserve">anged; not run again</text>
+<text x="22" y="286" textLength="146.2" lengthAdjust="spacing" xml:space="preserve">1 check: 1 proven</text>
+<text x="22" y="306" textLength="438.6" lengthAdjust="spacing" xml:space="preserve">next: nothing to do: every selected check is proven</text>
+</g>
+</svg>

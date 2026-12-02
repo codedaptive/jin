@@ -90,18 +90,66 @@ Cursor); `ccjin uninstall` removes exactly what install placed and never touches
 
 ## Quick start
 
-In a git repository:
+This is a small Rust library, `invoice`, with three tests, in a git repository. Every line of output below is what
+`ccjin` printed.
 
-```sh
-ccjin init       # proposes jin.toml from the build files, makes validation/jin/
-ccjin checks     # reads every jin.toml and prints each problem as file:line:col
-ccjin run        # runs each check that no receipt answers, and writes its receipt
-ccjin status     # what is proven on the code as it stands; runs nothing
+**1. Say what the checks are.** `ccjin init` proposes a check file from the build files:
+
+```console
+$ ccjin init
+wrote jin.toml (cargo workspace): invoice-unit
+made validation/jin/
+added validation/jin/** -diff to .gitattributes
+next: git add jin.toml validation/jin .gitattributes, then: ccjin checks
 ```
 
-Commit `jin.toml` and the receipts under `validation/jin/` with the change they prove. Run `ccjin run` again on
-the same code and it answers from the receipts. [Adopting ccjin](#adopting-ccjin) below has a check file for a Rust
-workspace, a Swift package and a Python repository.
+The file it wrote holds one check: the command, the code it covers and its level.
+
+```toml
+[[check]]
+id     = "invoice-unit"
+run    = "cargo test --manifest-path Cargo.toml --lib"
+covers = "package"
+level  = "unit"
+```
+
+`ccjin checks` reads every `jin.toml` that git tracks and says whether each reads clean:
+
+```console
+$ git add jin.toml validation/jin .gitattributes
+$ ccjin checks
+invoice-unit  test  runner cargo; covers its package
+next: every check file reads clean; to prove the checks: ccjin run
+```
+
+**2. Run, then ask again.** The first `ccjin run` runs the tests and writes a receipt. The second finds that nothing
+the check covers has changed, and answers from the receipt without running anything.
+
+![ccjin run runs three tests and writes a receipt; a second ccjin run answers from the receipt and does not run again](docs/assets/jin-run.svg)
+
+**3. Commit the receipt, and ask about the commit.** The receipt is a file under `validation/jin/`, committed with
+the change it proves. After that, `ccjin proven <commit>` answers in any clone from the commit alone, and
+`ccjin show` prints what the receipt holds: the command, the exact code, the tools and the counts.
+
+![ccjin proven HEAD answers proven from the commit's receipt; ccjin show prints the receipt's verdict, code hash, command, platform, tools and test counts](docs/assets/jin-proven.svg)
+
+**4. Change the code.** After an edit to `src/lib.rs`, `ccjin status` names the file that changed and the receipt
+that no longer answers. The run then names the failing test by file and line, and its last line is the next step.
+
+![ccjin status says src/lib.rs changed since the receipt; ccjin run reports one failed test at src/lib.rs:23 and the command to rerun it](docs/assets/jin-failed.svg)
+
+With the code fixed, `--failed` runs only the test that failed:
+
+```console
+$ ccjin run invoice-unit --failed
+invoice-unit  test  proven  1 test  ran 5 s
+
+1 check: 1 proven
+next: those tests pass; now the whole check: ccjin run invoice-unit
+```
+
+[Adopting ccjin](#adopting-ccjin) below has a check file for a Rust workspace, a Swift package and a Python
+repository.
 
 ## Commands
 
