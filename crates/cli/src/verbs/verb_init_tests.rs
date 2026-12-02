@@ -58,7 +58,7 @@ fn verb_init_answers_the_outcome_or_the_seam_error() {
         ),
     ];
     for (json, outcome, code, stdout) in rows {
-        let a = verb_init(&InitArgs { json }, &Fake(outcome), Path::new("/r"));
+        let a = verb_init(&InitArgs { json, ..InitArgs::default() }, &Fake(outcome), Path::new("/r"));
         assert_eq!((a.code, a.stdout.as_str()), (code, stdout), "json {json}");
         assert_eq!(a.savings, None);
     }

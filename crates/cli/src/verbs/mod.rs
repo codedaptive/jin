@@ -8,6 +8,7 @@ mod init_changed;
 mod init_json;
 mod init_next;
 mod init_plain;
+mod learn_report;
 mod nothing_answers;
 mod seam_answer;
 mod shape_word;
@@ -21,6 +22,7 @@ mod usage_answer;
 mod verb_checks;
 mod verb_init;
 mod verb_install;
+mod verb_learn;
 mod verb_proven;
 mod verb_reproduce;
 mod verb_run;
@@ -45,6 +47,7 @@ pub(crate) use usage_answer::usage_answer;
 pub use verb_checks::verb_checks;
 pub use verb_init::verb_init;
 pub use verb_install::verb_install;
+pub use verb_learn::verb_learn;
 pub use verb_proven::verb_proven;
 pub use verb_reproduce::verb_reproduce;
 pub use verb_run::verb_run;
@@ -95,6 +98,8 @@ mod verb_stats_tests;
 mod verb_checks_tests;
 #[cfg(test)]
 mod verb_init_tests;
+#[cfg(test)]
+mod learn_report_tests;
 #[cfg(test)]
 mod verb_proven_tests;
 #[cfg(test)]

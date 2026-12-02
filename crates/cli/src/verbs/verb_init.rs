@@ -4,10 +4,10 @@ use crate::args::InitArgs;
 use crate::seam::Proving;
 use std::path::Path;
 
-/// Sets up the repository holding `folder` through `world` and says what it did, exit 0; what stopped it is answered
-/// as the seam's error. No saving.
+/// Sets up the repository holding `folder` through `world`, with its options, and says what it did, exit 0; what
+/// stopped it is answered as the seam's error. No saving.
 pub fn verb_init(args: &InitArgs, world: &dyn Proving, folder: &Path) -> Answer {
-    match world.init(folder) {
+    match world.init_with(folder, args) {
         Ok(outcome) => {
             let stdout = if args.json { init_json(&outcome) } else { init_plain(&outcome) };
             Answer { stdout, ..Answer::default() }

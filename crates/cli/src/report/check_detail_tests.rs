@@ -67,7 +67,12 @@ fn one_test_is_singular_and_one_failed_is_named() {
 #[test]
 fn run_that_ran_without_counts() {
     let c = CheckReport { verdict: Verdict::Receipt(R::Proven), ran_seconds: Some(12), ..CheckReport::default() };
-    assert_eq!(check_detail(&c, "run"), "ran 12 s");
+    for (verb, check, expected) in [
+        ("run", c, "ran 12 s"),
+        ("learn", CheckReport { verdict: Verdict::Receipt(R::Proven), ran_seconds: Some(3), ..CheckReport::default() }, "ran 3 s"),
+    ] {
+        assert_eq!(check_detail(&check, verb), expected, "{verb}");
+    }
 }
 
 #[test]

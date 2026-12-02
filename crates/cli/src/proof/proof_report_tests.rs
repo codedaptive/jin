@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use receipts::{
-    Answer, CheckPart, CheckProof, CodePart, Dispute, LogPart, Narrowing, Outcome, Receipt, ReceiptKey, Standing,
-    TestsPart, TimePart,
+    standing_for_key, Answer, CheckPart, CheckProof, CheckRules, CodePart, Dispute, LogPart, Narrowing, Outcome,
+    Receipt, ReceiptKey, Standing, TestsPart, TimePart,
 };
 
 use super::proof_report;
@@ -60,14 +60,13 @@ fn proof(receipt: Option<Receipt>) -> CheckProof {
 fn standing(receipt: Option<Receipt>, counts: bool) -> Standing {
     let receipt = receipt.map(|receipt| Answer { receipt, in_directory: true });
     let answers = |stood: &Answer| counts && matches!(stood.receipt.outcome.verdict, R::Proven | R::Failed);
-    Standing {
-        answer: receipt.clone().filter(answers),
-        age_ms: receipt.as_ref().map(|_| 7_200_000),
-        receipt,
-        counts,
-        missing_platforms: Vec::new(),
-        dispute: None,
-    }
+    let key = ReceiptKey { code: "c0de".into(), definition: "ab12".into() };
+    let mut standing = standing_for_key(&[], &key, &CheckRules::default(), &Narrowing::default());
+    standing.answer = receipt.clone().filter(answers);
+    standing.age_ms = receipt.as_ref().map(|_| 7_200_000);
+    standing.receipt = receipt;
+    standing.counts = counts;
+    standing
 }
 
 fn hung() -> Receipt {
@@ -86,19 +85,24 @@ fn failed() -> Receipt {
 /// `standing` with its receipts in dispute, `receipt(false)` and `failed()`, and no other platform failing: as
 /// `standing_for_key` gives it, the failure stands on the larger id (their start times are equal), and it neither
 /// counts nor answers.
-fn disputed(standing: Standing) -> Standing {
-    let dispute = Dispute { receipts: vec![receipt(false), failed()] };
-    let stood = Answer { receipt: failed(), in_directory: true };
-    Standing { answer: None, receipt: Some(stood), counts: false, dispute: Some(dispute), ..standing }
+fn disputed(mut standing: Standing) -> Standing {
+    standing.answer = None;
+    standing.receipt = Some(Answer { receipt: failed(), in_directory: true });
+    standing.counts = false;
+    standing.dispute = Some(Dispute { receipts: vec![receipt(false), failed()] });
+    standing
 }
 
 /// `disputed`'s dispute on linux-x86_64 beside a failed receipt `5555555555555555` on macos-aarch64, which counts
 /// and answers.
 fn failed_beside() -> (CheckProof, Standing) {
     let other = Receipt { id: "5555555555555555".into(), platform: "macos-aarch64".into(), ..failed() };
-    let disputed = disputed(standing(Some(other.clone()), true));
+    let mut disputed = disputed(standing(Some(other.clone()), true));
     let stood = Answer { receipt: other.clone(), in_directory: true };
-    (proof(Some(other)), Standing { answer: Some(stood.clone()), receipt: Some(stood), counts: true, ..disputed })
+    disputed.answer = Some(stood.clone());
+    disputed.receipt = Some(stood);
+    disputed.counts = true;
+    (proof(Some(other)), disputed)
 }
 
 fn proven() -> CheckReport {

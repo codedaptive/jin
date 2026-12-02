@@ -202,7 +202,7 @@ Members in order:
 | `exit` | number | 0 |
 | `next` | string | `ccjin run` |
 
-The record: each `ccjin run` call appends one compact line to `runs.jsonl` in `~/.local/state/ccjin/` (on Windows
+The record: each `ccjin run` call that does not exit 2 appends one compact line to `runs.jsonl` in `~/.local/state/ccjin/` (on Windows
 `%LOCALAPPDATA%\ccjin`), unless `stats = false` is set in `~/.config/ccjin/config.toml`. Members in order: `time`
 (string, UTC), `top` (string or null, the repository's top folder; null when no store was opened), `folder` (string,
 the working folder), `session` (string, only when `CODETEAM_SESSION` is set and not empty) and `checks` (array of

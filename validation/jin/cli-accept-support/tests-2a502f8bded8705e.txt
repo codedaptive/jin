@@ -1,4 +1,5 @@
 cases::item25::item_25_covers_globs
+cases::item34::helper_reads_fixture
 secret-186cf0eb5523c99c
 secret-1aa974af86c8a176
 secret-1ba8155d559d161d
@@ -9,6 +10,7 @@ secret-3c75179e87f32cad
 secret-446248607d0a99fe
 secret-46c259ea795b72be
 secret-5c52567037c7586e
+secret-686b29ea3e670fc6
 secret-690687b7be56f26d
 secret-6b7ec91b3139a58d
 secret-71ce22d7bef4dab2

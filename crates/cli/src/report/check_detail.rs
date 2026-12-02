@@ -2,13 +2,14 @@
 use super::{age_text, disputed_tests_text, verdict_word, CheckReport, TestCounts, Verdict};
 use receipts::{duration_word_text, DurationWord, Verdict as R};
 
-/// The detail for `verb` ("run", "status", "proven" or "checks"), shown after the check's kind and verdict word; for
-/// `checks` the verdict word appears only when the check is not available. Empty when there is nothing to say.
+/// The detail for `verb` ("run", "learn", "status", "proven" or "checks"), shown after the check's kind and verdict
+/// word; for `checks` the verdict word appears only when the check is not available. A learning run's proven or failed
+/// check shows what it ran, as a run that ran does. Empty when there is nothing to say.
 pub(crate) fn check_detail(c: &CheckReport, verb: &str) -> String {
     match (verb, c.verdict) {
         ("checks", _) => c.reason.clone().unwrap_or_default(),
         ("run", Verdict::Receipt(R::Proven) | Verdict::Receipt(R::Failed)) if c.answered => answered_detail(c),
-        ("run", Verdict::Receipt(R::Proven) | Verdict::Receipt(R::Failed)) => ran_detail(c),
+        ("run" | "learn", Verdict::Receipt(R::Proven) | Verdict::Receipt(R::Failed)) => ran_detail(c),
         (_, Verdict::Receipt(R::Proven) | Verdict::Receipt(R::Failed)) => on_this_code_detail(c),
         (_, Verdict::Disputed) => disputed_detail(c),
         (_, Verdict::Unproven) => unproven_detail(c),
