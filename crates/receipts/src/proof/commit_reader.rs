@@ -1,3 +1,5 @@
+use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use checks::{EntryKind, FolderEntry, RepoReader};
@@ -8,26 +10,35 @@ use crate::entries::EntriesError;
 
 /// A `checks::RepoReader` over one commit's tree, as `files_at_revision` listed it (gitlinks included). Files are read
 /// from `repo`'s object store by their blob ids; folders are worked out from the tree's paths, so a gitlink is a `Folder`
-/// that lists as empty, the same as a submodule on disk.
+/// that lists as empty, the same as a submodule on disk. Each blob is asked of git once per reader: the bytes read are
+/// kept in `read`, by blob id, and a later read of the same blob is answered from there.
 pub(crate) struct CommitReader<'a> {
     /// The repository whose object store holds the tree's blobs.
     pub(crate) repo: &'a Path,
     /// Every file, link and gitlink of the commit's tree.
     pub(crate) tree: &'a [RevisionEntry],
+    /// The bytes of each blob read so far, by blob id.
+    pub(crate) read: RefCell<BTreeMap<String, Vec<u8>>>,
 }
 
 impl RepoReader for CommitReader<'_> {
-    /// The blob of the tree entry at `path`, read with one `stored_contents` question. A gitlink, or no entry at
-    /// `path`, is no file.
+    /// The blob of the tree entry at `path`: from `read` when this reader has read that blob before, else read with
+    /// one `stored_contents` question and kept. A gitlink, or no entry at `path`, is no file.
     fn read_file(&self, path: &str) -> Result<Vec<u8>, String> {
         let entry = self.tree.iter().find(|entry| entry.path == path && kind_of(entry) != EntryKind::Folder);
         let Some(entry) = entry else {
             return Err(format!("no file at {path} in the commit"));
         };
-        let mut blobs = GitVcs::default()
+        if let Some(bytes) = self.read.borrow().get(&entry.id) {
+            return Ok(bytes.clone());
+        }
+        let bytes = GitVcs::default()
             .stored_contents(self.repo, std::slice::from_ref(&entry.id))
-            .map_err(|error| EntriesError::from(error).to_string())?;
-        blobs.pop().ok_or_else(|| format!("git printed no object for {path}"))
+            .map_err(|error| EntriesError::from(error).to_string())?
+            .pop()
+            .ok_or_else(|| format!("git printed no object for {path}"))?;
+        self.read.borrow_mut().insert(entry.id.clone(), bytes.clone());
+        Ok(bytes)
     }
 
     /// The entries directly in `folder`, in the tree's order, each name once: an entry directly in it takes its kind

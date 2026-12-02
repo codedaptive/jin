@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
-use super::{covered_entries, entry_digest, CoverEntry, CoverRules};
+use super::{entry_digest, file_digests_with, CoverEntry, CoverRules};
 
 /// Each covered entry's path and its `entry_digest`.
 pub fn file_digests(entries: &[CoverEntry], rules: &CoverRules) -> BTreeMap<String, String> {
-    covered_entries(entries, rules).into_iter().map(|entry| (entry.path.clone(), entry_digest(entry))).collect()
+    file_digests_with(&entries.iter().collect::<Vec<_>>(), rules, &entry_digest)
 }
