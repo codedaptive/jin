@@ -39,6 +39,9 @@ pub(crate) const PTRACE_GETSIGINFO: c_int = 0x4202;
 /// Reads a register set by its `NT_*` type into an iovec.
 #[cfg(target_arch = "aarch64")]
 pub(crate) const PTRACE_GETREGSET: c_int = 0x4204;
+/// Writes the stopped call's `struct ptrace_syscall_info`, at most `addr` bytes of it, into `data`, and returns the
+/// size the whole struct would take. Linux 5.3 and later; before, it fails with EIO.
+pub(crate) const PTRACE_GET_SYSCALL_INFO: c_int = 0x420e;
 /// The general-registers set (`struct user_pt_regs` on aarch64).
 #[cfg(target_arch = "aarch64")]
 pub(crate) const NT_PRSTATUS: c_int = 1;

@@ -20,7 +20,9 @@ use crate::RunSpec;
 /// after, the hang watch, the limit, the tree stop), with the program started under ptrace and every process and
 /// thread it starts followed, recording each path one names. ptrace refused for the program is
 /// `Unseen { TraceForbidden }`, and the tracer unable to take it over is `Unseen { TracerCannotStart }`; either
-/// way the program is named and the run is watched untraced by `watch_run`, so its verdict is still known. On an
+/// way the program is named and the run is watched untraced by `watch_run`, so its verdict is still known. While
+/// traced, each program of the run that makes a 32-bit call is `Unseen { Compat32 }`, and each whose call could not
+/// be read while it was alive `Unseen { ReadLost }`, named by its `/proc/<pid>/exe` (`process <pid>` when that cannot be read), once per program and why. On an
 /// architecture whose syscall table the tracer does not read (neither x86_64 nor aarch64) the run is `run_clean`'s,
 /// unwatched, with `Unseen { TracerCannotStart }`.
 ///
@@ -72,21 +74,22 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> TracedRun {
     };
     let kept = clean.keep_env.as_ref().map(|keep| kept_env(keep, std::env::vars_os(), false));
     let extra = home.as_deref().map(scratch_env).unwrap_or_default();
-    let mut untraced = |why: UnseenWhy| unseen.push(Unseen { program: PathBuf::from(&spec.cmd.program), why });
+    let untraced = |why: UnseenWhy| Unseen { program: PathBuf::from(&spec.cmd.program), why };
     let (outcome, cpu) = match spawn_traced(spec, kept.as_deref(), &extra) {
         Err(outcome) => (outcome, None),
         Ok(TracedStart::Forbidden(mut child)) => {
-            untraced(UnseenWhy::TraceForbidden);
+            unseen.push(untraced(UnseenWhy::TraceForbidden));
             watch_run(spec, &mut child, start)
         }
         Ok(TracedStart::Traced(mut child)) => match Tracer::start(child.id() as i32) {
             Some(mut tracer) => {
                 let watched = watch_traced(spec, &mut tracer, start);
                 read = tracer.read;
+                unseen.append(&mut tracer.unseen);
                 watched
             }
             None => {
-                untraced(UnseenWhy::TracerCannotStart);
+                unseen.push(untraced(UnseenWhy::TracerCannotStart));
                 watch_run(spec, &mut child, start)
             }
         },

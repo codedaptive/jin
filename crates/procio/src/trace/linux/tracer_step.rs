@@ -19,17 +19,20 @@ use crate::trace::linux::sys::{
     SIGTTIN, SIGTTOU, WALL, WNOTHREAD,
 };
 use crate::trace::linux::traced_call_of::traced_call_of;
+use crate::trace::linux::tracee_unseen::tracee_unseen;
 use crate::trace::linux::tracer::Tracer;
 use crate::trace::linux::wait_event::WaitEvent;
 use crate::trace::linux::wait_event_of::wait_event_of;
 
 impl Tracer {
     /// Waits for any of this thread's tracees to change (`waitpid(-1, __WALL | __WNOTHREAD | flags)`; with `WNOHANG`
-    /// it does not block) and handles it. An end is noted (`root_end` for the root) and the tracee forgotten. A stop is resumed to the next syscall
-    /// stop once handled: a tracee not yet known is a new process or thread the options attached, at its first stop
-    /// (its SIGSTOP), which is swallowed; a syscall entry records the path the call names; an exec drops the thread
-    /// id it replaced, which reports no end of its own; a group stop is resumed with no signal; any other signal
-    /// stop is resumed with its signal, so the tracee gets it (the tracer's own SIGTERM too).
+    /// it does not block) and handles it. An end is noted (`root_end` for the root) and the tracee forgotten. A stop
+    /// is resumed to the next syscall stop once handled: a tracee not yet known is a new process or thread the
+    /// options attached, at its first stop (its SIGSTOP), which is swallowed; a syscall entry records the path the
+    /// call names, or names the program unseen when the call is a 32-bit one (`Compat32`) or its registers, path or
+    /// folder could not be read while it was alive (`ReadLost`); an exec drops the thread id it replaced, which
+    /// reports no end of its own; a group stop is resumed with no signal; any other signal stop is resumed with its
+    /// signal, so the tracee gets it (the tracer's own SIGTERM too).
     pub(crate) fn step(&mut self, flags: c_int) -> Step {
         let mut status: c_int = 0;
         // SAFETY: `status` is a live local the call writes once.
@@ -67,8 +70,7 @@ impl Tracer {
                 let inside = self.tracees.entry(pid).or_default();
                 *inside = !*inside;
                 if *inside {
-                    let call = get_regs(pid).and_then(|regs| traced_call_of(HOST, &regs));
-                    self.read.extend(call.and_then(|call| record_call(pid, call)));
+                    self.on_entry(pid);
                 }
                 0
             }
@@ -88,6 +90,24 @@ impl Tracer {
             WaitEvent::SignalStop { signal: SIGSTOP | SIGTSTP | SIGTTIN | SIGTTOU } if !has_siginfo(pid) => 0,
             WaitEvent::SignalStop { signal } => signal,
             _ => 0,
+        }
+    }
+
+    /// Records the path the call `pid` is entering names, or names its program unseen, once per program and why, when the
+    /// call is a 32-bit one or could not be read while `pid` was alive.
+    fn on_entry(&mut self, pid: i32) {
+        let seen = get_regs(pid).and_then(|regs| match regs.and_then(|regs| traced_call_of(HOST, &regs)) {
+            Some(call) => record_call(pid, call),
+            None => Ok(None),
+        });
+        match seen {
+            Ok(path) => self.read.extend(path),
+            Err(why) => {
+                let found = tracee_unseen(pid, why);
+                if !self.unseen.contains(&found) {
+                    self.unseen.push(found);
+                }
+            }
         }
     }
 }
