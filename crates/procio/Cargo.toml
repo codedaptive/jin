@@ -10,6 +10,9 @@ publish.workspace = true
 [target.'cfg(windows)'.dependencies]
 # Win32_Foundation: HANDLE and CloseHandle; Win32_Security: CreateJobObjectW's attributes;
 # Win32_System_JobObjects: the job object, its kill-on-close limit, accounting and termination;
-# Win32_System_Threading: CREATE_SUSPENDED, OpenThread and ResumeThread;
-# Win32_System_Diagnostics_ToolHelp: the thread snapshot that finds the suspended program's threads
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp"] }
+# Win32_System_Threading: CREATE_SUSPENDED, OpenThread and ResumeThread, and OpenProcess and
+# QueryFullProcessImageNameW, which name a traced run's process;
+# Win32_System_Diagnostics_ToolHelp: the thread snapshot that finds the suspended program's threads;
+# Win32_System_IO: the I/O completion port a traced run's job posts its new processes to;
+# Win32_System_SystemServices: JOB_OBJECT_MSG_NEW_PROCESS, the job's message for a process joining it
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp", "Win32_System_IO", "Win32_System_SystemServices"] }

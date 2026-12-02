@@ -16,8 +16,9 @@ use crate::Cmd;
 /// can stop whole. On unix the program then leads a new process group of its own (group id = its pid), so it can be
 /// stopped with every process in that group; without it the program stays in the caller's group, so a Ctrl-C at the
 /// caller's terminal still reaches it. On Windows the program then starts suspended (`CREATE_SUSPENDED`): the caller
-/// puts it in a job object and resumes it (`Job::start`), so it cannot start a process outside the job. No standard
-/// stream is set: the caller points stdin, stdout and stderr where it needs them.
+/// puts it in a job object and resumes it (`Job::start`; the traced run assigns it with `Job::assign`, loads its
+/// tracer library, then resumes it), so it cannot start a process outside the job. No standard stream is set: the
+/// caller points stdin, stdout and stderr where it needs them.
 ///
 /// On Windows the program is first resolved (`resolve_program`) on the PATH the command will see (none when its
 /// kept list has none or it removes PATH), and its PATHEXT (the command's, else this process's, else Windows'

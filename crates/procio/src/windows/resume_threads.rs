@@ -1,8 +1,8 @@
 //! `resume_threads`: resume every thread of a process started suspended.
 //!
 //! No sibling unit tests: it reads the real thread table and resumes a real process, which a unit test may not. It
-//! is proved on Windows by every integration test that starts a logged or timed run, in `tests/run.rs`,
-//! `tests/run_logged.rs`, `tests/run_clean_*.rs` and `tests/run_logged_windows.rs`.
+//! is proved on Windows by every integration test that starts a logged, timed or traced run, in `tests/run.rs`,
+//! `tests/run_logged.rs`, `tests/run_clean_*.rs`, `tests/run_logged_windows.rs` and `tests/trace_windows.rs`.
 
 use std::io;
 
@@ -13,9 +13,10 @@ use windows_sys::Win32::System::Diagnostics::ToolHelp::{
 use windows_sys::Win32::System::Threading::{OpenThread, ResumeThread, THREAD_SUSPEND_RESUME};
 
 /// Resumes every thread of process `pid` that a snapshot of the system's threads lists, and closes each thread
-/// handle and the snapshot. A logged or timed run's program is started suspended so that it is in its job before it
-/// can start a process of its own (a child started before the assignment would escape the job); std's `Child` does
-/// not expose the main thread's handle, so its threads are found in a snapshot. An error when the snapshot cannot be
+/// handle and the snapshot. A logged, timed or traced run's program is started suspended so that it is in its job
+/// (and, for a traced run, has the tracer's library loaded) before it can start a process of its own (a child
+/// started before the assignment would escape the job); std's `Child` does not expose the main thread's handle, so
+/// its threads are found in a snapshot. An error when the snapshot cannot be
 /// taken, or when no thread of `pid` was resumed (the program would stay suspended for ever).
 pub(crate) fn resume_threads(pid: u32) -> io::Result<()> {
     // SAFETY: plain flags in; the handle returned, if valid, is closed below.
