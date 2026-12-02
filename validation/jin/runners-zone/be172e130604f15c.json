@@ -10,10 +10,10 @@
       "env": {},
       "file": "crates/runners/jin.toml",
       "fresh": null,
-      "id": "runners-unit",
+      "id": "runners-zone",
       "ignore": [],
       "kind": "test",
-      "level": "unit",
+      "level": "zone",
       "limit_secs": null,
       "numbers": [],
       "outside": [],
@@ -25,25 +25,31 @@
         "test",
         "--manifest-path",
         "Cargo.toml",
-        "--lib",
-        "--",
-        "--skip",
-        "integration::"
+        "--test",
+        "run_check",
+        "--test",
+        "reproduce_rustc"
       ],
       "runner": "cargo",
       "starts": null,
-      "tools": []
+      "tools": [
+        "git",
+        "pytest",
+        "go",
+        "node",
+        "vitest"
+      ]
     },
-    "definition_hash": "40c92e869b68d2d73af0ada93e33a8e2902d15a4000132f97979990a27f6be39",
-    "id": "runners-unit",
+    "definition_hash": "db8f3774a7d8174cdec05e1520b52d21107f80c871d9f1f094cc7b54cfb844d3",
+    "id": "runners-zone",
     "kind": "test",
-    "level": "unit"
+    "level": "zone"
   },
   "code": {
-    "after": "d7758410eb6eb4bffb12fc5de28acbe136e7fc8bb0be2e4fb0ed5ded86a581b6",
-    "before": "d7758410eb6eb4bffb12fc5de28acbe136e7fc8bb0be2e4fb0ed5ded86a581b6",
+    "after": "3e8ca1ebdf6f109bf2544fc4109d8e99af7ce52d3f31afef80fdab323baffa04",
+    "before": "3e8ca1ebdf6f109bf2544fc4109d8e99af7ce52d3f31afef80fdab323baffa04",
     "clean": false,
-    "commit": "861da31e74bb3d1d5dbcf036e871618baea89c2a",
+    "commit": "553d68e80d8785cc36f2a5372cb5b8d431995cd9",
     "cover": "package",
     "files": {
       ".gitattributes": "c3cb1ed4eb581437f01e2fee5e040112d91c2f31e595a3608652183598fe8858",
@@ -172,8 +178,8 @@
       "crates/checks/src/resolve_package_cover_tests.rs": "913c156fcc98b8706ebf6590ec8ce8c4b53e38451bb15a906cacd1bf65cc61c8",
       "crates/checks/src/resolve_path.rs": "e09e5727d317ab7b9d84e894b4147afa2e6a25f0a9f26629ffd4895e37172684",
       "crates/checks/src/resolve_path_tests.rs": "32d12ae35895800c8a21a608205780e8479c8fcb591dff5f34d8c6b99014b26f",
-      "crates/checks/src/runner_from_run.rs": "b93eb128b27de068f36c14c7209e171fe1282d882f2bdd3fb33b123f4c237ee8",
-      "crates/checks/src/runner_from_run_tests.rs": "4087c71a087d664237bc850e7cda5af1f0e8f8b58fe9638f41ba763aedd6929c",
+      "crates/checks/src/runner_from_run.rs": "c4f296c18f2f1c748b1887ac76ba44b0d05613e443aeac5656cf00a68daa78d1",
+      "crates/checks/src/runner_from_run_tests.rs": "7173b1a292dce4a7e1e9b67f946a8fe6cd47a37dc3522777eb641148480e8afa",
       "crates/checks/src/shape.rs": "55b43dfb24015d6ca3eb9700916cde3cadea42fc42f66a52f6986b84aa72c25d",
       "crates/checks/src/split_command.rs": "c4d9f7d2752961d2e842b12c7f24d2f5eb257b042057b73016003c4a82dea3c7",
       "crates/checks/src/split_command_tests.rs": "eed9d0f2aa8b843c6707b20b1aaf0b36bfd9ca393c31d52bfb9fd44f23f70f6c",
@@ -1302,12 +1308,12 @@
     "paths": [],
     "sealed": false
   },
-  "id": "ccb4545cdead1702",
+  "id": "be172e130604f15c",
   "log": {
-    "chars": 34009,
-    "hash": "1d3b93f6aa8cd0e78fa2de78345116e51a2954b33f24a4caef78dcada68b1332"
+    "chars": 9543,
+    "hash": "f594996feebd20920b0df7ef1999c5a328535d394b86b9e4fbdc04f83cd08d60"
   },
-  "machine": "0d331ebc6d0e",
+  "machine": "33874ca7ef37",
   "outcome": {
     "exit_code": 0,
     "reason": "",
@@ -1315,25 +1321,36 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "cbc3f0dcba5e89b80af517e0ebf1a49d85122a40bae31e2c1e9c8daf3956bb46",
+  "signature": "9d4cde61b1191e042b8a68eb15259379ece78529d3a90e214467ba184ab1f8fa",
   "tests": {
-    "earlier_list": "b1cfc02b297b1d1d",
+    "earlier_list": "8253ba28490a1835",
     "failed": 0,
     "failures": [],
-    "list": "b1cfc02b297b1d1d",
+    "list": "8253ba28490a1835",
     "missing": [],
-    "passed": 401,
-    "skipped": 0
+    "passed": 115,
+    "skipped": 4,
+    "skipped_names": [
+      "go::go_tool_version_has_no_go_prefix",
+      "go::only_skipped_tests_are_no_tests",
+      "item18::sealed_index_kinds_inner",
+      "swift::swift_reports_tests_and_reruns_failed_names"
+    ]
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 3.12,
+    "cpu_seconds": 20.36,
     "load": null,
-    "started_ms": 1796189793416,
-    "wall_seconds": 8.195310334
+    "started_ms": 1796192944588,
+    "wall_seconds": 27.798960292
   },
   "tools": {
     "cargo": "1.95.0",
-    "rustc": "1.95.0"
+    "git": "2.56.0",
+    "go": "1.27.3",
+    "node": "v26.12.0",
+    "pytest": "9.1.1",
+    "rustc": "1.95.0",
+    "vitest": "vitest/5.1.1 darwin-arm64 node-v26.12.0"
   }
 }

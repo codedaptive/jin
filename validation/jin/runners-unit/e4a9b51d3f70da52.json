@@ -10,10 +10,10 @@
       "env": {},
       "file": "crates/runners/jin.toml",
       "fresh": null,
-      "id": "runners-zone-slow",
+      "id": "runners-unit",
       "ignore": [],
       "kind": "test",
-      "level": "zone",
+      "level": "unit",
       "limit_secs": null,
       "numbers": [],
       "outside": [],
@@ -25,32 +25,25 @@
         "test",
         "--manifest-path",
         "Cargo.toml",
-        "--test",
-        "run_check",
+        "--lib",
         "--",
-        "--ignored",
         "--skip",
-        "item18::"
+        "integration::"
       ],
       "runner": "cargo",
       "starts": null,
-      "tools": [
-        "git",
-        "go",
-        "xcrun",
-        "swift"
-      ]
+      "tools": []
     },
-    "definition_hash": "e12b8353fd33b212fa412fdf19c9cef7b2da638efd95b6b38029c76ff46598bd",
-    "id": "runners-zone-slow",
+    "definition_hash": "40c92e869b68d2d73af0ada93e33a8e2902d15a4000132f97979990a27f6be39",
+    "id": "runners-unit",
     "kind": "test",
-    "level": "zone"
+    "level": "unit"
   },
   "code": {
-    "after": "d7758410eb6eb4bffb12fc5de28acbe136e7fc8bb0be2e4fb0ed5ded86a581b6",
-    "before": "d7758410eb6eb4bffb12fc5de28acbe136e7fc8bb0be2e4fb0ed5ded86a581b6",
+    "after": "3e8ca1ebdf6f109bf2544fc4109d8e99af7ce52d3f31afef80fdab323baffa04",
+    "before": "3e8ca1ebdf6f109bf2544fc4109d8e99af7ce52d3f31afef80fdab323baffa04",
     "clean": false,
-    "commit": "861da31e74bb3d1d5dbcf036e871618baea89c2a",
+    "commit": "553d68e80d8785cc36f2a5372cb5b8d431995cd9",
     "cover": "package",
     "files": {
       ".gitattributes": "c3cb1ed4eb581437f01e2fee5e040112d91c2f31e595a3608652183598fe8858",
@@ -179,8 +172,8 @@
       "crates/checks/src/resolve_package_cover_tests.rs": "913c156fcc98b8706ebf6590ec8ce8c4b53e38451bb15a906cacd1bf65cc61c8",
       "crates/checks/src/resolve_path.rs": "e09e5727d317ab7b9d84e894b4147afa2e6a25f0a9f26629ffd4895e37172684",
       "crates/checks/src/resolve_path_tests.rs": "32d12ae35895800c8a21a608205780e8479c8fcb591dff5f34d8c6b99014b26f",
-      "crates/checks/src/runner_from_run.rs": "b93eb128b27de068f36c14c7209e171fe1282d882f2bdd3fb33b123f4c237ee8",
-      "crates/checks/src/runner_from_run_tests.rs": "4087c71a087d664237bc850e7cda5af1f0e8f8b58fe9638f41ba763aedd6929c",
+      "crates/checks/src/runner_from_run.rs": "c4f296c18f2f1c748b1887ac76ba44b0d05613e443aeac5656cf00a68daa78d1",
+      "crates/checks/src/runner_from_run_tests.rs": "7173b1a292dce4a7e1e9b67f946a8fe6cd47a37dc3522777eb641148480e8afa",
       "crates/checks/src/shape.rs": "55b43dfb24015d6ca3eb9700916cde3cadea42fc42f66a52f6986b84aa72c25d",
       "crates/checks/src/split_command.rs": "c4d9f7d2752961d2e842b12c7f24d2f5eb257b042057b73016003c4a82dea3c7",
       "crates/checks/src/split_command_tests.rs": "eed9d0f2aa8b843c6707b20b1aaf0b36bfd9ca393c31d52bfb9fd44f23f70f6c",
@@ -1309,12 +1302,12 @@
     "paths": [],
     "sealed": false
   },
-  "id": "efe077a150cca499",
+  "id": "e4a9b51d3f70da52",
   "log": {
-    "chars": 480,
-    "hash": "4b14762ae131db1a4c1167ecab0ff6565f45463315d3399c5e267fa3b14680ee"
+    "chars": 34009,
+    "hash": "8b1e4706ceee157c26564b25491c2139c70e1522fc8f489406d36725814304b1"
   },
-  "machine": "0d331ebc6d0e",
+  "machine": "33874ca7ef37",
   "outcome": {
     "exit_code": 0,
     "reason": "",
@@ -1322,29 +1315,25 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "617313ce8288d5316071f3e88f5aff1eee9a23d43ca3ccb08d783b725d258293",
+  "signature": "e6c86d12f2c51fd21fb6a64a6b2afda5c8ece3ee0b2c56b656672e7967da339c",
   "tests": {
-    "earlier_list": "4015c8966b4e287a",
+    "earlier_list": "b1cfc02b297b1d1d",
     "failed": 0,
     "failures": [],
-    "list": "4015c8966b4e287a",
+    "list": "b1cfc02b297b1d1d",
     "missing": [],
-    "passed": 3,
+    "passed": 401,
     "skipped": 0
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 22.59,
+    "cpu_seconds": 4.16,
     "load": null,
-    "started_ms": 1796189840939,
-    "wall_seconds": 37.13039225
+    "started_ms": 1796192935469,
+    "wall_seconds": 8.278398125
   },
   "tools": {
     "cargo": "1.95.0",
-    "git": "2.56.0",
-    "go": "1.27.3",
-    "rustc": "1.95.0",
-    "swift": "6.4.2",
-    "xcrun": "72."
+    "rustc": "1.95.0"
   }
 }
