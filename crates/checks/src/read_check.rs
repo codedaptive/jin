@@ -28,7 +28,7 @@ use crate::{Check, CheckFile, Kind};
 /// field lists them.
 const FIELDS: &[&str] = &[
     "id", "run", "kind", "runner", "covers", "package", "also", "outside", "ignore", "env", "tools", "platforms",
-    "level", "fresh", "limit", "parallel", "results", "broken_when", "numbers",
+    "level", "fresh", "flaky_ok", "limit", "parallel", "results", "broken_when", "numbers",
 ];
 
 /// The check the table declares, or every problem in it. `at` is the byte offset of the table's start (the `[[`
@@ -94,6 +94,7 @@ pub(crate) fn read_check(
         broken_when: read_field(table, "broken_when", &mut errors, as_strings).unwrap_or_default(),
         platforms: read_platforms(table, &mut errors),
         fresh: read_fresh(table, kind, &mut errors),
+        flaky_ok: read_field(table, "flaky_ok", &mut errors, as_bool).unwrap_or(false),
         parallel: read_field(table, "parallel", &mut errors, as_bool).unwrap_or(false),
     };
     // Without errors both required fields were read; with any, the check is dropped and its problems reported.

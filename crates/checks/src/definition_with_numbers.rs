@@ -35,7 +35,7 @@ use crate::{kind_word, Check, Cover, Kind, MeasureNumber};
 ///
 /// In it: the command (`run`), runner, kind, level, cover, starts, also and env, and for a measure its numbers with
 /// their min and max. Not in it: id, file, line, col, outside, ignore, tools, limit_secs, results, broken_when,
-/// platforms, fresh and parallel. It is built from the parsed `Check`, so TOML key order, whitespace and
+/// platforms, fresh, flaky_ok and parallel. It is built from the parsed `Check`, so TOML key order, whitespace and
 /// comments cannot change it.
 ///
 /// The format is a public value: every change to it, however small, comes with a new version number in

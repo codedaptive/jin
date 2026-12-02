@@ -93,3 +93,11 @@ fn resolve_package_cover_says_whether_an_error_is_a_read_failure() {
     }
     assert!(failures.is_empty(), "{failures:#?}");
 }
+
+#[test]
+fn resolve_package_cover_gives_the_package_its_path_dependencies_and_the_top_files() {
+    let app = "[package]\nname = \"app\"\n[dependencies]\nmid = { path = \"../mid\" }\n";
+    let reader = TestReader { entries: workspace(app), refused: vec![] };
+    let got = resolve_package_cover(&cover_check(None, "cargo", "crates/app/tests/jin.toml"), &reader);
+    assert_eq!(got, Ok(vec!["Cargo.toml".to_owned(), "crates/app".to_owned(), "crates/mid".to_owned()]));
+}

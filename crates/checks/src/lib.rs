@@ -37,7 +37,9 @@ mod measure_numbers;
 mod manifest_folders;
 mod manifest_path;
 mod member_folders;
+mod outside_members;
 mod package_cover;
+mod package_folders;
 mod package_from_run;
 mod package_in_run;
 mod parent_folder;
@@ -71,6 +73,7 @@ mod runner_from_run;
 mod shape;
 mod split_command;
 mod to_problem;
+mod top;
 mod unknown_keys;
 mod value_error;
 mod with_check_table;
@@ -128,7 +131,11 @@ mod manifest_path_tests;
 #[cfg(test)]
 mod member_folders_tests;
 #[cfg(test)]
+mod outside_members_tests;
+#[cfg(test)]
 mod package_cover_tests;
+#[cfg(test)]
+mod package_folders_tests;
 #[cfg(test)]
 mod package_from_run_tests;
 #[cfg(test)]
@@ -186,6 +193,8 @@ mod test_reader;
 #[cfg(test)]
 mod to_problem_tests;
 #[cfg(test)]
+mod top_tests;
+#[cfg(test)]
 mod unknown_keys_tests;
 #[cfg(test)]
 mod with_check_table_tests;
@@ -208,6 +217,7 @@ pub use kind::Kind;
 pub use kind_word::kind_word;
 pub use measure_number::MeasureNumber;
 pub use measure_numbers::measure_numbers;
+pub use outside_members::outside_members;
 pub use package_cover::package_cover;
 pub use problem::Problem;
 pub use propose_check_file::propose_check_file;
