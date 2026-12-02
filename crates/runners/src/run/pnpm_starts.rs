@@ -18,7 +18,7 @@
 //! `-c`/`--shell-mode` runs a command string through a shell, so it gives None too.
 
 use super::option_words::option_words;
-use super::program_base_name::program_base_name;
+use checks::program_base_name;
 
 const GLOBAL_FLAGS: &[&str] = &[
     "-r",

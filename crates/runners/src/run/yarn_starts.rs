@@ -23,21 +23,23 @@
 //! `node`, which `tool_at` follows through node's reader; a yarn command such as `install` gives its own index, which
 //! `tool_at` rejects as not the tool.
 
-use super::launcher_row::launcher_row;
 use super::option_words::option_words;
+use checks::launcher_for;
 
 /// The index of the word `yarn` at `run[at]` starts: the command word (read so by the row's `bare_name`), or the word
 /// after `run`; None when the form cannot be read for certain: `exec`, an option the help does not list or whose
 /// value is optional, no command word, a bare command word when the row's `bare_name` is false, `run` followed by an
 /// option or nothing, or a `--` anywhere after the started word.
 pub(crate) fn yarn_starts(run: &[String], at: usize) -> Option<usize> {
-    let row = launcher_row("yarn")?;
+    let row = launcher_for("yarn")?;
     let mut next = at + 1;
     let started = loop {
         let word = run.get(next)?;
         match word.as_str() {
             "exec" => return None,
-            "run" => break run.get(next + 1).filter(|name| !name.starts_with('-')).map(|_| next + 1)?,
+            _ if word == row.subcommand => {
+                break run.get(next + 1).filter(|name| !name.starts_with('-')).map(|_| next + 1)?
+            }
             _ if word.starts_with('-') => next += option_words(word, row.flags_before, row.valued_before)?,
             _ if row.bare_name => break next,
             _ => return None,

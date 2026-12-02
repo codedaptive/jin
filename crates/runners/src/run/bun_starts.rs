@@ -19,17 +19,17 @@
 //! `bun` is read: an option before it (`bun --bun x`) gives None.
 
 use super::command_word::command_word;
-use super::launcher_row::launcher_row;
-use super::program_base_name::program_base_name;
+use checks::launcher_for;
+use checks::program_base_name;
 
 /// The index of the word naming the program `bunx` or `bun x` at `run[at]` starts, or None when the form cannot be
 /// read for certain: any other `bun` form, an option `bun x --help` does not list, `--`, or no package word.
 pub(crate) fn bun_starts(run: &[String], at: usize) -> Option<usize> {
-    let row = launcher_row("bun")?;
+    let row = launcher_for("bun")?;
     let next = if program_base_name(&run[at]) == "bunx" {
         at + 1
     } else {
-        run.get(at + 1).filter(|word| *word == "x").map(|_| at + 2)?
+        run.get(at + 1).filter(|word| *word == row.subcommand).map(|_| at + 2)?
     };
     command_word(run, next, row.flags_after, row.valued_after)
 }

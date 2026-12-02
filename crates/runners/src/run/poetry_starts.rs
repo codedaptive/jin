@@ -23,17 +23,17 @@
 //! `Application.configure_env` creates the project's environment (`env_manager.create_venv()`) before any such command
 //! runs. tests/launchers/poetry.rs runs `poetry run pytest` with `POETRY_VIRTUALENVS_CREATE=false`, so it creates none.
 
-use super::launcher_row::launcher_row;
 use super::option_words::option_words;
+use checks::launcher_for;
 
 /// The index of the command word in `poetry [OPTIONS] run [OPTIONS] [--] <command> [args...]` for `run[at]` whose
 /// base name is `poetry`, or None when the form cannot be read for certain: any subcommand but `run`, an option the
 /// help does not list, no command word, a `--` after the command word when none stands right before it, or a `--`
 /// right before it when the row's `dash_dash` is false.
 pub(crate) fn poetry_starts(run: &[String], at: usize) -> Option<usize> {
-    let row = launcher_row("poetry")?;
+    let row = launcher_for("poetry")?;
     let subcommand = first_word(run, at + 1, row.flags_before, row.valued_before)?;
-    if run[subcommand] != "run" {
+    if run[subcommand] != row.subcommand {
         return None;
     }
     let command = first_word(run, subcommand + 1, row.flags_after, row.valued_after)?;

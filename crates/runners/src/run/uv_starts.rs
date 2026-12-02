@@ -2,7 +2,7 @@
 //! `uv tool run --help` matches); a list per section keeps them checkable against it.
 
 use super::option_words::option_words;
-use super::program_base_name::program_base_name;
+use checks::program_base_name;
 
 /// `uv [OPTIONS] <COMMAND>`: the options `uv --help` lists, which every subcommand also takes.
 const GLOBAL_VALUED: &[&str] =

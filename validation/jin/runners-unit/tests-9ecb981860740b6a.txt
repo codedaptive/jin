@@ -299,7 +299,6 @@ run::exited_verdict_tests::junit_results_that_could_not_be_read_are_broken_with_
 run::exited_verdict_tests::junit_with_no_results_read_is_broken
 run::hatch_starts_tests::finds_the_word_hatch_starts
 run::launched_at_tests::reads_each_launcher_by_its_name
-run::launcher_row_tests::finds_the_launcher_row
 run::merge_rerun_tests::merge_rerun_folds_the_one_rerun_into_the_first_run
 run::missing_for_tests::a_run_its_reader_did_not_decide_is_none_missing
 run::missing_for_tests::a_run_narrowed_by_names_is_none_missing
@@ -331,7 +330,6 @@ run::pipx_starts_tests::finds_the_app_pipx_runs
 run::pnpm_starts_tests::finds_the_word_pnpm_starts
 run::poetry_starts_tests::finds_the_word_poetry_starts
 run::probe_cmd_tests::probe_cmd_preserves_folder_and_environment_and_disables_corepack_network
-run::program_base_name_tests::extracts_program_base_name
 run::python_starts_tests::finds_what_python_starts
 run::reader_for_tests::a_cargo_test_check_is_read_by_cargo
 run::reader_for_tests::a_command_check_is_read_as_a_command

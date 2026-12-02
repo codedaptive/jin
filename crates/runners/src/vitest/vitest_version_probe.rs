@@ -2,7 +2,7 @@ use std::ffi::OsString;
 
 use procio::Cmd;
 
-use crate::run::program_base_name;
+use checks::program_base_name;
 
 /// The program and arguments that ask `tool` its version for a run of `base`. vitest is asked through the program
 /// the run starts, by its base name: `vitest` itself, `npx --no-install vitest`, `pnpm exec vitest`,

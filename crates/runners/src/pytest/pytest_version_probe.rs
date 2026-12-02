@@ -3,7 +3,8 @@ use std::ffi::OsString;
 use procio::Cmd;
 
 use super::is_python_launcher::is_python_launcher;
-use crate::run::{program_base_name, tool_at};
+use crate::run::tool_at;
+use checks::program_base_name;
 
 /// The program and arguments that ask `tool` its version for a run of `base`. For `pytest`: the pytest the run
 /// itself starts, so the version recorded is the pytest that ran. A program whose base name starts with `python`

@@ -25,15 +25,15 @@
 //! folder with a Pipfile, so it creates none.
 
 use super::command_word::command_word;
-use super::launcher_row::launcher_row;
+use checks::launcher_for;
 
 /// The index of the command word in `pipenv [OPTIONS] run [--system] <command> [args...]` for `run[at]` whose base
 /// name is `pipenv`, or None when the form cannot be read for certain: any subcommand but `run`, an option the help
 /// does not list, no command word, or a command word that starts with `-` or holds a `=`.
 pub(crate) fn pipenv_starts(run: &[String], at: usize) -> Option<usize> {
-    let row = launcher_row("pipenv")?;
+    let row = launcher_for("pipenv")?;
     let next = command_word(run, at + 1, row.flags_before, row.valued_before)?;
-    if run[next] != "run" {
+    if run[next] != row.subcommand {
         return None;
     }
     let skipped = run.get(next + 1).is_some_and(|word| row.flags_after.contains(&word.as_str()));

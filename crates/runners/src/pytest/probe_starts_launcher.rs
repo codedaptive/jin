@@ -3,7 +3,7 @@
 use procio::Cmd;
 
 use super::pytest_version_probe::pytest_version_probe;
-use crate::run::program_base_name;
+use checks::program_base_name;
 
 /// Whether `pytest_version_probe` asks `tool` its version for a run of `base` through a launcher, which can make an
 /// environment or run a project script: true exactly for `pytest` started by a Python launcher other than a `python`
