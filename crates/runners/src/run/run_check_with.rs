@@ -1,8 +1,9 @@
 //! `run_check_with`: one run of a declared check, start to outcome (spec s8, s9, s10, s11), with the program started
 //! by the caller's `start`: it runs the `RunSpec` built here. Each caller passes its own `start` and `rerun`:
 //! `run_check_and_versions_with` (which `run_check_and_versions`, `run_check` and reach's `run_reach_and_versions`
-//! reach it through) and measure's `run_measure_with`, which passes on the `start` and `rerun` its own callers give:
-//! measure's `run_measure_and_versions` and reproduce's `reproduce_measure_and_versions`.
+//! reach it through), measure's `run_measure_with`, which passes on the `start` and `rerun` its own callers give:
+//! measure's `run_measure_and_versions` and reproduce's `reproduce_measure_and_versions`, and learn's `learn_check`,
+//! which starts the program under `procio::run_traced` and passes `rerun` false.
 //!
 //! No sibling unit tests: it starts real programs and moves real files, which a unit test may not. Its decisions
 //! are its pure parts' (`reader_for`, `run_command`, `missing_tool`, `outcome_verdict`, `exited_verdict`,

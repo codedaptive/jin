@@ -22,7 +22,7 @@ fn way_finding_in_uses_the_registered_runner() {
         content: EntryContent::File { executable: false, bytes: text.as_bytes().to_vec() },
     })
     .collect();
-    let folder = FolderRead { entries };
+    let folder = FolderRead { entries, tracked: BTreeSet::new() };
     let rows: [(Option<&str>, Kind, BTreeSet<String>); 8] = [
         (Some("cargo"), Kind::Test, BTreeSet::from(["crates/beta/Cargo.toml".into(), "crates/leaf/Cargo.toml".into()])),
         (Some("junit"), Kind::Test, BTreeSet::new()),

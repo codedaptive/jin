@@ -261,6 +261,9 @@ junit::xml_events_tests::skips_comments_doctype_and_processing_instructions
 junit::xml_events_tests::text_after_the_root_is_an_error
 junit::xml_events_tests::text_before_the_root_is_an_error
 junit::xml_events_tests::unterminated_comment_cdata_and_attribute_are_errors
+learn::collapse_folders_tests::collapse_folders_uses_the_highest_fully_read_ancestor
+learn::repo_relative_tests::repo_relative_maps_reads_under_the_canonical_root
+learn::sort_reads_tests::sort_reads_classifies_tracked_reads
 measure::measure_outcome_tests::measure_outcome_reads_the_named_numbers
 pytest::broken_phrases_tests::finds_the_lines_that_mean_the_run_broke_and_no_other
 pytest::collection_errors_tests::gives_the_first_collection_errors_one_line_each
@@ -296,6 +299,7 @@ run::exited_verdict_tests::junit_results_that_could_not_be_read_are_broken_with_
 run::exited_verdict_tests::junit_with_no_results_read_is_broken
 run::hatch_starts_tests::finds_the_word_hatch_starts
 run::launched_at_tests::reads_each_launcher_by_its_name
+run::launcher_row_tests::finds_the_launcher_row
 run::merge_rerun_tests::merge_rerun_folds_the_one_rerun_into_the_first_run
 run::missing_for_tests::a_run_its_reader_did_not_decide_is_none_missing
 run::missing_for_tests::a_run_narrowed_by_names_is_none_missing

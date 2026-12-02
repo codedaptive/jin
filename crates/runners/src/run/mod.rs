@@ -15,6 +15,7 @@ mod env_starts;
 mod exited_verdict;
 mod hatch_starts;
 mod launched_at;
+mod launcher_row;
 mod merge_rerun;
 mod missing_for;
 mod missing_tool;
@@ -85,6 +86,8 @@ mod exited_verdict_tests;
 mod hatch_starts_tests;
 #[cfg(test)]
 mod launched_at_tests;
+#[cfg(test)]
+mod launcher_row_tests;
 #[cfg(test)]
 mod merge_rerun_tests;
 #[cfg(test)]
