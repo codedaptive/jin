@@ -26,19 +26,20 @@ use crate::trace::linux::sys::WNOHANG;
 use crate::trace::linux::tracer::Tracer;
 use crate::trace::linux::wait_event::WaitEvent;
 
-/// How long the loop sleeps when no tracee has changed. A tracee stopped at a syscall waits for the tracer to
-/// resume it, so the sleep is that short: a stop waits for the sleep at most this long (the tick's own work
-/// comes on top). The wait cannot block instead: a blocking `waitpid` has no time limit, and the hang watch and the
-/// limit must still be checked every tick.
+/// How long the watch loop, and `stop_traced`'s rounds, sleep when no tracee has changed. A tracee stopped at a
+/// syscall waits for the tracer to resume it, so the sleep is that short: a stop waits for the sleep at most this
+/// long (the tick's own work comes on top). The wait cannot block instead: a blocking `waitpid` has no time limit,
+/// and the hang watch and the limit must still be checked every tick.
 pub(crate) const IDLE: Duration = Duration::from_millis(1);
 
 /// The traced twin of `watch_run`: the same tick (every `spec.tick`: the process table read once, the tree's CPU
 /// sampled, the output's length, the pass-through copy, the hung and limit checks, the alive line), with the
 /// tracer stepping between ticks to handle and resume each tracee's stops. The loop ends when the root ends, when
 /// nothing is left to wait for, or when the tick stops the run; every tracee still left (the root's leftovers, or
-/// the whole tree on a stop) is then stopped with `stop_traced`, and one last copy drains the pass-through. The
-/// outcome is the root's own exit or signal as `exit_outcome` reads it (a stop's cause decides); a root whose end
-/// was never seen is `CouldNotStart`. Returns it and the tree's CPU time, `None` when no tree sample was taken.
+/// the whole tree on a stop) is then stopped with `stop_traced`, the alive line going on while it waits, and one
+/// last copy drains the pass-through. The outcome is the root's own exit or signal as `exit_outcome` reads it (a
+/// stop's cause decides); a root whose end was never seen is `CouldNotStart`. Returns it and the tree's CPU time,
+/// `None` when no tree sample was taken.
 pub(crate) fn watch_traced(spec: &RunSpec, tracer: &mut Tracer, start: Instant) -> (Outcome, Option<Duration>) {
     let program = spec.cmd.program.to_string_lossy();
     let mut tick = Tick {
@@ -71,7 +72,13 @@ pub(crate) fn watch_traced(spec: &RunSpec, tracer: &mut Tracer, start: Instant) 
         }
     };
     if !tracer.tracees.is_empty() {
-        stop_traced(tracer, spec.kill_grace);
+        // Called every stop round (about each `IDLE`), so it reads the output's length only when a line is due.
+        stop_traced(tracer, spec.kill_grace, || {
+            tick.alive(spec, &program, start.elapsed(), |tick| {
+                tick.lens = output_bytes(&spec.log, spec.stderr_log.as_deref(), tick.lens);
+                tick.lens.0.saturating_add(tick.lens.1)
+            })
+        });
     }
     // The last copying tick misses what the program wrote after it, and what it or its leftovers wrote while being
     // stopped; this copy takes the log, then the stderr log, to its last byte as the run ends.
@@ -116,12 +123,22 @@ impl Tick {
             self.copied_err = spec.stderr_log.as_deref().map_or(0, |path| copy_log_to_stderr(path, self.copied_err));
         }
         let cause = StopCause::now(spec, &mut self.watch, read_from..elapsed, output_len, tree_cpu);
-        if cause.is_none() && spec.alive_every.is_some_and(|every| elapsed - self.alive_at >= every) {
-            // Not `eprintln!`: it panics when stderr is closed (`ccjin ... 2>&1 | head` after head exits), and the
-            // panic would leave the running tree unwatched and never stopped. A lost alive line costs nothing.
-            let _ = writeln!(io::stderr(), "{}", alive_line(program, elapsed, output_len));
-            self.alive_at = elapsed;
+        if cause.is_none() {
+            self.alive(spec, program, elapsed, |_| output_len);
         }
         (cause, elapsed)
+    }
+
+    /// Prints the alive line when one is due at `elapsed` (`spec.alive_every` since the last), and returns whether
+    /// it printed. `len` gives the output's length, and is asked only when the line is due.
+    fn alive(&mut self, spec: &RunSpec, program: &str, elapsed: Duration, len: impl FnOnce(&mut Self) -> u64) -> bool {
+        if !spec.alive_every.is_some_and(|every| elapsed - self.alive_at >= every) {
+            return false;
+        }
+        // Not `eprintln!`: it panics when stderr is closed (`ccjin ... 2>&1 | head` after head exits), and the
+        // panic would leave the running tree unwatched and never stopped. A lost alive line costs nothing.
+        let _ = writeln!(io::stderr(), "{}", alive_line(program, elapsed, len(self)));
+        self.alive_at = elapsed;
+        true
     }
 }
