@@ -2,7 +2,6 @@ args::claim_value_tests::claim_value_reads_the_line_a_measure_prints
 args::level_value_tests::a_missing_or_empty_label_is_refused
 args::level_value_tests::equals_form_takes_its_own_value_and_leaves_the_next_word
 args::level_value_tests::spaced_form_takes_the_next_word_and_leaves_the_rest
-args::max_age_value_tests::max_age_value_reads_a_number_and_a_unit
 args::option_error_tests::an_option_not_in_this_build_drops_its_inline_value
 args::option_error_tests::an_option_not_in_this_build_is_named_with_its_fix
 args::option_error_tests::any_other_option_is_unknown_for_the_verb_as_typed
@@ -32,6 +31,7 @@ args::parse_args_tests::unknown_option_names_the_option_and_verb
 args::parse_args_tests::unknown_verb_is_refused
 args::parse_args_tests::verbs_not_in_this_build_are_refused_by_name
 args::parse_args_tests::version_forms_give_version
+args::parse_args_tests::wo_cli_67_parse_args_stats
 args::parse_checks_tests::a_word_after_json_is_refused
 args::parse_checks_tests::an_unknown_option_is_named
 args::parse_checks_tests::json_twice_is_still_json
@@ -48,11 +48,13 @@ args::parse_run_tests::double_dash_with_nothing_after_is_refused_even_after_a_se
 args::parse_run_tests::flags_after_selectors_still_count
 args::parse_run_tests::no_words_select_every_check
 args::parse_show_tests::parse_show_takes_one_receipt_id_and_its_flags
+args::parse_stats_tests::wo_cli_67_parse_stats
 args::parse_status_tests::double_dash_is_an_unknown_option
 args::parse_status_tests::here_and_max_age_anywhere_and_the_last_max_age_wins
 args::parse_status_tests::no_words_select_every_check
 args::parse_status_tests::the_last_level_given_wins
 args::parse_uninstall_args_tests::json_is_the_only_flag
+args::time_value_tests::wo_cli_67_time_value
 args::tolerance_value_tests::tolerance_value_leaves_the_next_word_after_its_value
 args::tolerance_value_tests::tolerance_value_reads_a_percentage_as_a_fraction
 build_id::build_id_of_tests::build_id_of_names_each_kind_of_build
@@ -98,6 +100,7 @@ exit::next_step_tests::status_with_no_check_matched_still_points_at_ccjin_checks
 exit::next_step_tests::two_failing_tests_are_counted_and_rerun_with_failed
 exit::next_step_tests::unproven_asks_for_a_run
 exit::reproduce_exit_tests::reproduce_exit_gives_the_first_status_that_applies_and_its_next_step
+home::state_dir_tests::wo_cli_67_state_dir
 install::harness_all_tests::all_lists_the_three_harnesses_in_order
 install::harness_folder_tests::each_harness_has_its_dot_folder
 install::harness_from_name_tests::from_name_reads_each_name_back_and_refuses_other_text
@@ -212,6 +215,8 @@ run_main_tests::a_json_run_has_no_line_and_carries_saved
 run_main_tests::a_text_run_puts_the_line_first_and_the_answer_after_it
 run_main_tests::a_usage_error_prints_what_and_the_fix_as_next
 run_main_tests::a_usage_error_under_json_is_one_object
+savings::runs_checks_from_tests::wo_cli_67_runs_checks_from
+savings::runs_line_tests::wo_cli_67_runs_line
 savings::saved_json_tests::no_counts_gives_an_empty_counted
 savings::saved_json_tests::writes_counted_in_order_then_the_savings_in_contract_order
 savings::savings_from_tests::counts_a_worked_example_by_hand
@@ -236,15 +241,19 @@ savings::savings_switch_tests::false_is_off
 savings::savings_switch_tests::no_file_is_on_without_warning
 savings::savings_switch_tests::spaces_around_equals_are_optional
 savings::savings_switch_tests::true_is_on
+savings::savings_switch_tests::wo_cli_67_savings_switch
+savings::stats_from_tests::wo_cli_67_stats_from
 savings::tokens_for_chars_tests::a_half_rounds_up
 savings::tokens_for_chars_tests::below_a_half_rounds_down
 savings::tokens_for_chars_tests::rounds_the_spec_example_half_up
 savings::tokens_for_chars_tests::whole_multiples_are_exact
+savings::unix_from_rfc3339_tests::wo_cli_67_unix_from_rfc3339
 savings::utc_rfc3339_tests::hours_minutes_and_seconds
 savings::utc_rfc3339_tests::new_year_2026
 savings::utc_rfc3339_tests::the_epoch
 savings::utc_rfc3339_tests::the_last_second_of_the_first_day
 savings::utc_rfc3339_tests::the_second_day
+savings::wall_union_ms_tests::wo_cli_67_wall_union_ms
 seam::check_base_tests::check_base_copies_the_declaration
 seam::check_report_from_check_tests::a_missing_program_is_not_available
 seam::check_report_from_check_tests::a_missing_tool_keeps_id_kind_and_level
@@ -335,6 +344,8 @@ verbs::show_json_tests::show_json_writes_the_facts_as_members_in_order
 verbs::show_plain_tests::show_plain_writes_each_fact_on_its_labelled_line
 verbs::show_standing_tests::show_standing_gives_each_verdicts_code_and_step
 verbs::show_test_list_tests::show_test_list_prints_names_failures_and_note
+verbs::stats_json_tests::renders_stats_json
+verbs::stats_plain_tests::renders_stats_plain
 verbs::verb_checks_tests::the_checks_are_answered_as_the_checks_verb
 verbs::verb_init_tests::verb_init_answers_the_outcome_or_the_seam_error
 verbs::verb_proven_tests::an_unresolved_commit_is_a_usage_exit
@@ -349,4 +360,5 @@ verbs::verb_run_tests::no_session_or_an_empty_one_has_no_saving
 verbs::verb_run_tests::text_output_is_counted_in_characters_not_bytes
 verbs::verb_run_tests::text_run_counts_the_answered_runs_and_carries_the_line
 verbs::verb_show_tests::verb_show_answers_each_outcome_of_the_seam
+verbs::verb_stats_tests::stats_window_and_output
 verbs::verb_status_tests::a_seam_error_names_the_status_verb

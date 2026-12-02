@@ -45,7 +45,13 @@ fn json() -> RunArgs {
 
 #[test]
 fn text_run_counts_the_answered_runs_and_carries_the_line() {
-    let a = verb_run(&RunArgs::default(), &outcome(), Path::new("/r"), Some("s"));
+    let world = Fake(Ok(RunOutcome {
+        reports: vec![CheckReport { receipt: Some("receipt1".into()), ..check("unit") }],
+        counts: vec![RunCount { check: "unit".into(), receipt: "receipt1".into(), started_ms: 1000, wall_seconds: Some(30.0), chars: 40_000, ..Default::default() }],
+        ..Default::default()
+    }));
+    let a = verb_run(&RunArgs::default(), &world, Path::new("/r"), Some("s"));
+    assert_eq!(a.runs, Some(crate::savings::RunsCall { top: None, checks: vec![crate::savings::RunsCheck { check: "unit".into(), receipt: Some("receipt1".into()), answered: true, verdict: "proven".into(), started_ms: Some(1000), wall_seconds: Some(30.0) }] }));
     assert_eq!(a.code, 0);
     let s = a.savings.unwrap();
     assert_eq!((s.runs, s.runs_answered, s.runs_made), (1, 1, 0));
@@ -100,6 +106,7 @@ fn exit_2_has_no_saving() {
     let world = Fake(Ok(RunOutcome { counts: vec![answered("unit", 400, 1.0)], ..Default::default() }));
     let a = verb_run(&RunArgs::default(), &world, Path::new("/r"), Some("s"));
     assert_eq!(a.code, 2);
+    assert_eq!(a.runs, Some(crate::savings::RunsCall { top: None, checks: vec![] }));
     assert_eq!((a.savings, a.line), (None, None));
 }
 
@@ -115,6 +122,7 @@ fn a_seam_error_is_answered_without_saving() {
     let world = Fake(Err(SeamError::NotAvailable { tool: "git".into() }));
     let a = verb_run(&RunArgs::default(), &world, Path::new("/r"), Some("s"));
     assert_eq!(a.code, 3);
+    assert_eq!(a.runs, Some(crate::savings::RunsCall { top: None, checks: vec![] }));
     assert_eq!(a.savings, None);
     assert!(a.stdout.starts_with("ccjin: run cannot finish: git is not installed\n"));
 }

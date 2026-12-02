@@ -1,3 +1,4 @@
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
 use checks::{Check, CheckFile, Cover, Kind};
@@ -69,10 +70,20 @@ fn stored(id: &str, started_ms: u64, verdict: receipts::Verdict, code: &[CoverEn
     }
 }
 
-/// A case: its name, the check, the check files it was read from, its covered code or why it could not be read, its
-/// receipts, the narrowing asked under, the answer.
-type Row<'a> =
-    (&'a str, Check, &'a [CheckFile], Result<&'a CoveredCode, &'a str>, Vec<StoredReceipt>, Narrowing, CheckReport);
+/// A case: its name, the check, the check files it was read from, its covered-code hash or why it could not be read,
+/// what `StatusReads::covered_code` gives, how many times check_status calls it, its receipts, the narrowing asked
+/// under, the answer.
+type Row<'a> = (
+    &'a str,
+    Check,
+    &'a [CheckFile],
+    Result<&'a str, &'a str>,
+    Result<&'a CoveredCode, &'a str>,
+    usize,
+    Vec<StoredReceipt>,
+    Narrowing,
+    CheckReport,
+);
 
 /// Nothing narrowed, asked 45 s after a receipt that starts at 100 ms.
 #[allow(clippy::needless_update)]
@@ -156,7 +167,9 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
             "a: a fresh check's receipt, with no --max-age",
             Check { fresh: Some(true), ..check() },
             &[],
+            Ok(covered.hash.as_str()),
             Ok(&covered),
+            0,
             vec![whole(proven_now.clone(), true)],
             plain(),
             CheckReport {
@@ -173,7 +186,9 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
             "a: under --here, the receipt was made on another platform",
             check(),
             &[],
+            Ok(covered.hash.as_str()),
             Ok(&covered),
+            0,
             vec![whole(proven_now.clone(), true)],
             elsewhere,
             CheckReport {
@@ -187,7 +202,9 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
             "a: a check naming two platforms, proven on one",
             two_platforms.clone(),
             &[],
+            Ok(covered.hash.as_str()),
             Ok(&covered),
+            0,
             vec![whole(stored("7777777777777777", 100, receipts::Verdict::Proven, &now, &two_platforms_def), true)],
             plain(),
             CheckReport {
@@ -200,6 +217,8 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
             check(),
             &[],
             Err(unreadable),
+            Err(unreadable),
+            0,
             Vec::new(),
             plain(),
             unproven(Some(unreadable)),
@@ -208,7 +227,9 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
             "d: a shared receipt of the key",
             check(),
             &[],
+            Ok(covered.hash.as_str()),
             Ok(&covered),
+            0,
             vec![whole(proven_now.clone(), true)],
             plain(),
             CheckReport {
@@ -224,7 +245,9 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
             "e: a receipt of the key in the store only",
             check(),
             &[],
+            Ok(covered.hash.as_str()),
             Ok(&covered),
+            0,
             vec![whole(proven_now.clone(), false)],
             plain(),
             CheckReport {
@@ -240,7 +263,9 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
             "f: the code changed since the latest receipt",
             check(),
             &[],
+            Ok(covered.hash.as_str()),
             Ok(&covered),
+            1,
             vec![whole(stored("2222222222222222", 100, receipts::Verdict::Proven, &before, &def), true)],
             plain(),
             CheckReport {
@@ -255,7 +280,9 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
             "f: ccjin's reading of the cover and the runners crate's hash disagree",
             check(),
             &[],
+            Ok(disagrees.hash.as_str()),
             Ok(&disagrees),
+            1,
             vec![whole(stored("2222222222222222", 100, receipts::Verdict::Proven, &before, &def), true)],
             plain(),
             CheckReport {
@@ -269,10 +296,31 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
             },
         ),
         (
+            "f: the folder's entries cannot be read to name what changed",
+            check(),
+            &[],
+            Ok(covered.hash.as_str()),
+            Err(unreadable),
+            1,
+            vec![whole(stored("2222222222222222", 100, receipts::Verdict::Proven, &before, &def), true)],
+            plain(),
+            CheckReport {
+                receipt: Some("2222222222222222".into()),
+                platform: Some("macos-aarch64".into()),
+                receipt_verdict: Some(Verdict::Receipt(R::Proven)),
+                ..unproven(Some(
+                    "ccjin cannot name what changed since receipt 2222222222222222: could not list the folder's \
+                     files: git is not installed",
+                ))
+            },
+        ),
+        (
             "f: a package check names what changed in its own package",
             package.clone(),
             &[],
+            Ok(package_covered.hash.as_str()),
             Ok(&package_covered),
+            1,
             vec![whole(stored("6666666666666666", 100, receipts::Verdict::Proven, &app_before, &package_def), true)],
             plain(),
             CheckReport {
@@ -287,7 +335,9 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
             "f: the latest receipt's verdict does not answer",
             check(),
             &[],
+            Ok(covered.hash.as_str()),
             Ok(&covered),
+            0,
             vec![
                 whole(proven_now.clone(), true),
                 whole(stored("3333333333333333", 200, receipts::Verdict::Hung, &now, &def), true),
@@ -304,7 +354,9 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
             "f: under --here, the receipt made here is hung and a newer one made elsewhere is proven",
             check(),
             &[],
+            Ok(covered.hash.as_str()),
             Ok(&covered),
+            0,
             vec![
                 whole(stored("8888888888888888", 100, receipts::Verdict::Hung, &now, &def), true),
                 whole(foreign_proven, true),
@@ -322,7 +374,9 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
             "g: the definition changed",
             check(),
             &[],
+            Ok(covered.hash.as_str()),
             Ok(&covered),
+            0,
             vec![
                 whole(stored("4444444444444444", 300, receipts::Verdict::Proven, &now, &other_def), true),
                 whole(stored("5555555555555555", 100, receipts::Verdict::Proven, &now, &other_def), true),
@@ -337,7 +391,9 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
             "d: a measure's receipt keyed with its numbers answers; one keyed without them does not",
             measure.clone(),
             &measure_files,
+            Ok(covered.hash.as_str()),
             Ok(&covered),
+            0,
             vec![
                 whole(stored("aaaaaaaaaaaaaaaa", 100, receipts::Verdict::Proven, &now, &measure_def), true),
                 whole(stored("bbbbbbbbbbbbbbbb", 200, receipts::Verdict::Proven, &now, &measure_plain_def), true),
@@ -353,12 +409,14 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
                 ..base()
             },
         ),
-        ("h: no receipt", check(), &[], Ok(&covered), Vec::new(), plain(), unproven(None)),
+        ("h: no receipt", check(), &[], Ok(covered.hash.as_str()), Ok(&covered), 0, Vec::new(), plain(), unproven(None)),
         (
             "i: a check whose receipts on the key disagree is disputed, with the tests the reads name",
             check(),
             &[],
+            Ok(covered.hash.as_str()),
             Ok(&covered),
+            0,
             disputed_then_changed,
             plain(),
             CheckReport {
@@ -376,7 +434,9 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
             "i: a dispute whose receipts the reads name no test of",
             check(),
             &[],
+            Ok(covered.hash.as_str()),
             Ok(&covered),
+            0,
             disputed_one_platform,
             plain(),
             CheckReport {
@@ -393,7 +453,9 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
             "i: a failure on another platform beside a dispute answers failed and still names the dispute",
             check(),
             &[],
+            Ok(covered.hash.as_str()),
             Ok(&covered),
+            0,
             failed_beside_dispute,
             plain(),
             CheckReport {
@@ -418,8 +480,18 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
         Some(first) if ["dddddddddddddddd", "1414141414141414"].contains(&first.id.as_str()) => vec!["t_alpha".to_string()],
         _ => Vec::new(),
     };
-    let reads = StatusReads { disputed_tests: &disputed_tests };
-    for (name, check, files, covered, candidates, narrowing, expected) in rows {
-        assert_eq!(check_status(&check, files, base(), covered, &candidates, &narrowing, &reads), expected, "{name}");
+    // The row's covered code, given to check_status through the reads, which count each call.
+    let read: RefCell<Result<CoveredCode, String>> = RefCell::new(Err(String::new()));
+    let calls = Cell::new(0);
+    let covered_code = |_: &Check| {
+        calls.set(calls.get() + 1);
+        read.borrow().clone()
+    };
+    let reads = StatusReads { disputed_tests: &disputed_tests, covered_code: &covered_code };
+    for (name, check, files, hash, covered, entries_read, candidates, narrowing, expected) in rows {
+        *read.borrow_mut() = covered.cloned().map_err(String::from);
+        calls.set(0);
+        assert_eq!(check_status(&check, files, base(), hash, &candidates, &narrowing, &reads), expected, "{name}");
+        assert_eq!(calls.get(), entries_read, "{name}: times the entries were read");
     }
 }

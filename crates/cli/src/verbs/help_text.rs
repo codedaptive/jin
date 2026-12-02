@@ -1,7 +1,7 @@
 //! help_text: what `ccjin help` prints.
 
 /// The verbs of this build and their options, what this build does not have, the exit codes (spec s9), the
-/// tokens-saved paragraph (s16), and a next step as the last line.
+/// tokens-saved paragraph with the record of runs that ccjin stats reads (s16), and a next step as the last line.
 pub fn help_text() -> &'static str {
     "ccjin runs the checks a repository declares and keeps one receipt per run.
 
@@ -17,6 +17,7 @@ usage:
   ccjin uninstall [--json]
   ccjin reproduce <receipt> [--at <commit>] [--tolerance <p>%] [--json]
   ccjin reproduce --check <id> --at <commit> --claim <name>=<value> [--tolerance <p>%] [--json]
+  ccjin stats [--since <time>] [--json]
   ccjin help
   ccjin --version
 
@@ -31,6 +32,7 @@ verbs:
   uninstall  removes exactly what install placed; receipts are never touched
   reproduce  runs a receipt's check again at its commit in a clean checkout, or a check against a claimed number,
              and says whether the numbers agree within the tolerance; writes a receipt saying what it repeated
+  stats      what ccjin run did on this machine: calls, checks run and answered, time spent and saved; starts no check
 
 this build:
   ccjin run answers, for declared checks and for -- <command>.
@@ -40,6 +42,7 @@ this build:
   ccjin show answers by receipt id or by check.
   ccjin install and ccjin uninstall answer.
   ccjin reproduce answers, for a receipt and for a claim at a commit.
+  ccjin stats answers.
   clean is not in this build.
   It answers exit 2, \"ccjin clean is not in this build\".
 
@@ -53,6 +56,7 @@ options:
   --here           status, proven: count only receipts made on this machine's platform with its tool versions
   --max-age <time> status, proven: count a fresh check's receipt no older than <time>, e.g. 1h (s, m, h, d)
   --tolerance <p>% reproduce: how far a number may move from the first and still agree (default 10%)
+  --since <time>   stats: the window's start, 7d unless told, e.g. 1h (s, m, h, d)
   --at <commit>    reproduce: run a receipt's check at <commit>, which must hold the receipt's covered code
   --log            show: print the receipt's whole output, where its log is on this machine
   --tests          show: list the receipt's tests, one entry per test the tool reports
@@ -76,7 +80,9 @@ tokens saved:
   the raw output of those checks' runs, at characters / 4. It is an upper bound: the saving against reading that
   output whole. savings_line = false in ~/.config/ccjin/config.toml turns the line and its ask off; saved in
   --json stays. A ccjin run call appends one line to ~/.local/state/ccjin/savings.jsonl when it counted a check
-  and the exit is not 2.
+  and the exit is not 2. Every ccjin run call, in a session or not, appends one line to
+  ~/.local/state/ccjin/runs.jsonl (on Windows the local application data folder), which ccjin stats reads;
+  stats = false in ~/.config/ccjin/config.toml stops it. The file holds local paths and stays on this machine.
 
 next: ccjin checks
 "

@@ -91,7 +91,7 @@ fn invoke(home: &ScratchHome, args: &[&str]) -> (u8, String, String) {
     let args: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
     let mut out = Vec::new();
     let mut err = Vec::new();
-    let code = crate::run_main(&args, &FakeWorld, &home.0, Some(&home.0), Some("s"), 86_400, &mut out, &mut err);
+    let code = crate::run_main(&args, &FakeWorld, &home.0, Some(&home.0), None, Some("s"), 86_400, &mut out, &mut err);
     (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
 }
 

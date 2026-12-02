@@ -1,12 +1,28 @@
 use super::savings_switch;
 
 fn switch_of(config: &str) -> (bool, Option<String>) {
-    savings_switch(Some(config))
+    savings_switch(Some(config), "savings_line")
+}
+
+#[test]
+fn wo_cli_67_savings_switch() {
+    let warning = Some("ccjin: ignoring ~/.config/ccjin/config.toml: unknown key colour".to_owned());
+    let rows = [
+        ("stats = false", "stats", (false, None)),
+        ("stats = false", "savings_line", (true, None)),
+        ("stats = false\nsavings_line = true", "stats", (false, None)),
+        ("stats = false\nsavings_line = true", "savings_line", (true, None)),
+        ("stats = false\nsavings_line = false\ncolour = true", "stats", (true, warning.clone())),
+        ("stats = false\nsavings_line = false\ncolour = true", "savings_line", (true, warning)),
+    ];
+    for (config, key, expected) in rows {
+        assert_eq!(savings_switch(Some(config), key), expected, "{config} {key}");
+    }
 }
 
 #[test]
 fn no_file_is_on_without_warning() {
-    assert_eq!(savings_switch(None), (true, None));
+    assert_eq!(savings_switch(None, "savings_line"), (true, None));
 }
 
 #[test]

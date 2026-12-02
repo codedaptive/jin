@@ -28,7 +28,7 @@ fn checks(folder: &Path, json: bool) -> (u8, String, String) {
     let args = if json { vec!["checks".into(), "--json".into()] } else { vec!["checks".into()] };
     let mut out = Vec::new();
     let mut err = Vec::new();
-    let code = crate::run_main(&args, &crate::seam::Wired, folder, None, None, 0, &mut out, &mut err);
+    let code = crate::run_main(&args, &crate::seam::Wired, folder, None, None, None, 0, &mut out, &mut err);
     (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
 }
 

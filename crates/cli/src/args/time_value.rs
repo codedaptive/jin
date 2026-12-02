@@ -1,24 +1,26 @@
 use super::UsageError;
 
-/// The age in milliseconds of a `--max-age <time>` or `--max-age=<time>` word; `rest` gives the next word for the
-/// spaced form. `<time>` is a positive whole number and one unit: `s`, `m`, `h` or `d`. A next word that starts
-/// with `--` is not taken as the value, so `--max-age --json` reports the missing value, as does `--max-age=`.
-pub(crate) fn max_age_value<'a>(
+/// The time in milliseconds of a `<flag> <time>` or `<flag>=<time>` word, for `--max-age` (status, proven) and
+/// `--since` (stats); `rest` gives the next word for the spaced form. `<time>` is a positive whole number and one
+/// unit: `s`, `m`, `h` or `d`. A next word that starts with `--` is not taken as the value, so `<flag> --json`
+/// reports the missing value, as does `<flag>=`.
+pub(crate) fn time_value<'a>(
+    flag: &str,
     word: &str,
     rest: &mut impl Iterator<Item = &'a String>,
     verb: &str,
 ) -> Result<u64, UsageError> {
-    let value = match word.strip_prefix("--max-age=") {
+    let value = match word.strip_prefix(flag).and_then(|tail| tail.strip_prefix('=')) {
         Some(inline) => Some(inline.to_string()),
         None => rest.next().filter(|next| !next.starts_with("--")).cloned(),
     }
     .filter(|value| !value.is_empty());
-    let fix = format!("ccjin {verb} --max-age 1h");
+    let fix = format!("ccjin {verb} {flag} 1h");
     let Some(value) = value else {
-        return Err(UsageError { what: "--max-age needs a value".to_string(), fix });
+        return Err(UsageError { what: format!("{flag} needs a value"), fix });
     };
     millis(&value).ok_or_else(|| UsageError {
-        what: format!("--max-age takes a number and a unit (s, m, h or d), not {value}"),
+        what: format!("{flag} takes a number and a unit (s, m, h or d), not {value}"),
         fix,
     })
 }

@@ -179,6 +179,36 @@ that disagree), then `exit`, `next`.
 | `exit` | number | the exit code: 0 done (skips included); 2 (install) a path the install record cannot hold; 5 the record could not be read or written, or a disk step failed |
 | `next` | string | the next step |
 
+## stats
+
+`ccjin stats [--since <time>]`: what the record of runs (runs.jsonl, below) says for the window from `since` to now; it
+starts no check. `--since` takes the `--max-age` grammar (a positive whole number and one of `s`, `m`, `h`, `d`) and
+defaults to 7 days; a `--since` that does not read is a usage error (see the seam error and usage error), exit 2.
+Members in order:
+
+| Member | Type | Holds |
+|---|---|---|
+| `verb` | string | `stats` |
+| `since` | string | the start of the window, UTC, `YYYY-MM-DDTHH:MM:SSZ` |
+| `record` | bool | false when runs.jsonl has no readable line (a line counts when it is JSON with a readable `time`, whatever its date); then every number is 0 |
+| `calls` | number | `ccjin run` calls recorded inside the window |
+| `checks_run` | number | checks those calls ran (a check with no receipt is neither run nor answered) |
+| `checks_answered` | number | checks a receipt answered. An answer counts once per session (per working folder where the line has no session), check and receipt, and only where its first appearance in the whole record is inside the window |
+| `share_answered` | number | `checks_answered` * 100 / (`checks_run` + `checks_answered`), rounded down; 0 when both are 0 |
+| `answered_unmeasured` | number | counted answers whose recorded line has no start or no wall |
+| `seconds_running` | number | the wall seconds of the runs: within one call, walls that overlap count once; the calls' milliseconds are summed and rounded once, half up |
+| `seconds_saved` | number | the same for the counted answers: the wall seconds the answering receipts' runs took |
+| `repositories` | array of objects | one per repository, sorted by name: `name` (string, the last folder name of the line's `top`), then `calls`, `checks_run`, `checks_answered`, `share_answered`, `answered_unmeasured`, `seconds_running`, `seconds_saved` (numbers, as above, over that repository's lines); a line with `top` null is in the totals only |
+| `exit` | number | 0 |
+| `next` | string | `ccjin run` |
+
+The record: each `ccjin run` call appends one compact line to `runs.jsonl` in `~/.local/state/ccjin/` (on Windows
+`%LOCALAPPDATA%\ccjin`), unless `stats = false` is set in `~/.config/ccjin/config.toml`. Members in order: `time`
+(string, UTC), `top` (string or null, the repository's top folder; null when no store was opened), `folder` (string,
+the working folder), `session` (string, only when `CODETEAM_SESSION` is set and not empty) and `checks` (array of
+objects: `id` (string), `receipt` (string or null), `answered` (bool), `verdict` (string), `started_ms` (number or
+null) and `wall_seconds` (number or null, null where unknown)).
+
 ## seam error and usage error
 
 When the seam cannot give a verb its checks, the verb answers one object: `verb` (string, the verb), the error members
