@@ -48,6 +48,9 @@ pub struct Check {
     /// Always run, never answered from a receipt, when `Some(true)`; `None` when the file does not say, except for a
     /// measure, which is `Some(true)`.
     pub fresh: Option<bool>,
+    /// A `flaky` verdict counts as proven for this check (spec s9); false when the file does not say. It changes how a
+    /// verdict is counted, not what runs, so it is not part of the definition.
+    pub flaky_ok: bool,
     /// The check may run while another check runs in the same folder.
     pub parallel: bool,
 }

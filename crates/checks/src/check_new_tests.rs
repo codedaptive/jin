@@ -33,6 +33,7 @@ fn new_keeps_the_given_fields_and_defaults_the_rest() {
     assert_eq!(check.platforms, Vec::<String>::new());
     assert_eq!(check.fresh, None);
     assert!(!check.parallel);
+    assert!(!check.flaky_ok);
 
     // A file would work out the started file from this run (if the repository has it) and make a measure fresh; new
     // does not, and a runner is left unset as well.

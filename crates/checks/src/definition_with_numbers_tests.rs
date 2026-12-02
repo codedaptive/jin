@@ -235,6 +235,7 @@ fn fields_outside_the_definition_do_not_change_the_bytes() {
         ("outside", Box::new(|c| c.outside = words(&["/usr/lib"]))),
         ("platforms", Box::new(|c| c.platforms = words(&["macos"]))),
         ("fresh", Box::new(|c| c.fresh = Some(true))),
+        ("flaky_ok", Box::new(|c| c.flaky_ok = true)),
         ("parallel", Box::new(|c| c.parallel = true)),
     ];
     for (field, edit) in edits {

@@ -93,6 +93,7 @@ fn every_field_is_read_and_kept() {
         platforms = [\"linux-x86_64\"]\n\
         level = \"unit\"\n\
         fresh = true\n\
+        flaky_ok = true\n\
         limit = \"10m\"\n\
         parallel = true\n\
         results = \"out/r.xml\"\n\
@@ -114,6 +115,7 @@ fn every_field_is_read_and_kept() {
         platforms: strings(&["linux-x86_64"]),
         level: Some("unit".to_string()),
         fresh: Some(true),
+        flaky_ok: true,
         limit_secs: Some(600),
         parallel: true,
         results: Some("out/r.xml".to_string()),
@@ -179,7 +181,7 @@ fn an_unknown_field_lists_the_fields_of_a_check() {
             at: 38,
             what: format!("unknown field `{key}`"),
             fix: "remove it, or use one of: id, run, kind, runner, covers, package, also, outside, ignore, env, tools, \
-                  platforms, level, fresh, limit, parallel, results, broken_when, numbers"
+                  platforms, level, fresh, flaky_ok, limit, parallel, results, broken_when, numbers"
                 .to_string(),
         };
         assert_eq!(read("jin.toml", text, &never), Err(vec![expected]), "key {key}");
@@ -223,4 +225,30 @@ fn a_measure_with_no_numbers_is_an_error_at_its_kind() {
         fix: "add numbers = { <name> = {} }, with min or max for a limit".to_string(),
     };
     assert_eq!(read("jin.toml", text, &never), Err(vec![expected]));
+}
+
+#[test]
+fn flaky_ok_is_read_as_true_or_false_and_defaults_to_false() {
+    let rows = [
+        ("absent", MINIMAL.to_string(), false),
+        ("false", format!("{MINIMAL}flaky_ok = false\n"), false),
+        ("true", format!("{MINIMAL}flaky_ok = true\n"), true),
+    ];
+    for (label, text, flaky_ok) in rows {
+        assert_eq!(read("jin.toml", &text, &never), Ok(Check { flaky_ok, ..minimal() }), "{label}");
+    }
+}
+
+#[test]
+fn a_flaky_ok_that_is_not_true_or_false_is_an_error_at_its_value() {
+    // MINIMAL (38) + `flaky_ok = ` (11): the value is at 49.
+    for value in ["\"yes\"", "1"] {
+        let text = format!("{MINIMAL}flaky_ok = {value}\n");
+        let expected = ValueError {
+            at: 49,
+            what: "`flaky_ok` is not true or false".into(),
+            fix: "write flaky_ok = true or flaky_ok = false".into(),
+        };
+        assert_eq!(read("jin.toml", &text, &never), Err(vec![expected]), "value {value}");
+    }
 }
