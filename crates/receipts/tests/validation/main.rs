@@ -4,7 +4,9 @@
 //! It prints the median of 5 runs, then fails (panics) when the median exceeds the threshold:
 //! threshold 436 ms = 1.5 x 290.7 ms, the first benchmark record (2026-11-23, make zone-test-one
 //! DIR=crates/receipts/tests/validation, busy queue).
+//! V-2, the time of a proof at a commit with many checks, is in `proven_many_checks`.
 
+mod proven_many_checks;
 mod seed_directory;
 
 use std::fs;

@@ -6,8 +6,8 @@
 //!
 //! No sibling unit tests: it starts real programs and moves real files, which a unit test may not. Its decisions
 //! are its pure parts' (`reader_for`, `run_command`, `missing_tool`, `outcome_verdict`, `exited_verdict`,
-//! `stood_still`, `missing_for`, and the rerun's `rerun_names` and `merge_rerun`), each with its own tests; it is
-//! proved by `tests/run_check`.
+//! `stood_still`, `narrows`, `missing_for`, and the rerun's `rerun_names` and `merge_rerun`), each with its own
+//! tests; it is proved by `tests/run_check`.
 
 use std::path::Path;
 use std::time::Duration;
@@ -20,6 +20,7 @@ use super::broken::broken;
 use super::missing_for::missing_for;
 use super::missing_tool::missing_tool;
 use super::move_results_aside::move_results_aside;
+use super::narrows::narrows;
 use super::not_available::not_available;
 use super::not_started::not_started;
 use super::outcome_verdict::outcome_verdict;
@@ -51,12 +52,13 @@ use crate::sealed::write_sealed_copy;
 /// empty one, a declared submodule not checked out as its pin and any folder), removed when the run is done; a JUnit
 /// results file it read is moved into `scratch` as `results-from-sealed-<name>` first (a move that fails leaves the
 /// outcome as it is and `results_file` `None`, and the file goes with the copy). Otherwise it happens in `repo_root`.
-/// `options.names` narrows a check whose runner has a named-set command to those tests. A run that exits is read by the
-/// check's reader from `log`, and for JUnit from its results file; any other end is procio's to say. With `rerun`, a
-/// run that exits and fails only because named tests failed has those tests run once more, alone, through `start`
-/// (`rerun_failed`): its output is appended to `log`, and a rerun where every one of them passes makes the outcome
-/// `proven` with those entries flaky. The missing tests are found after that. The covered code is then read again
-/// where the run happened, after any rerun: a changed hash is `broken` (`stood_still`).
+/// `options.names` narrows a check whose runner has a named-set command to those tests; when it cannot (`narrows` gives
+/// false), the check runs whole. A run that exits is read by the check's reader from `log`, and for JUnit from its
+/// results file; any other end is procio's to say. With `rerun`, a run that exits and fails only because named tests
+/// failed has those tests run once more, alone, through `start` (`rerun_failed`): its output is appended to `log`, and
+/// a rerun where every one of them passes makes the outcome `proven` with those entries flaky. The missing tests are
+/// found after that; a run that narrowed reports none. The covered code is then read again where the run happened,
+/// after any rerun: a changed hash is `broken` (`stood_still`).
 #[allow(clippy::too_many_arguments)] // each caller passes its own `start` and whether its run reruns failing tests
 pub(crate) fn run_check_with(
     check: &Check,
@@ -118,7 +120,7 @@ pub(crate) fn run_check_with(
         other => (outcome_verdict(other, &program), Vec::new(), None),
     };
     let read = matches!(outcome.verdict, Verdict::Proven | Verdict::Failed | Verdict::NoTests);
-    let missing = missing_for(options.last_tests.as_deref(), &options.names, read, &entries);
+    let missing = missing_for(options.last_tests.as_deref(), narrows(check, &options.names), read, &entries);
     let (outcome, code_after) = match read_covered_code(check, root) {
         Ok(after) => (stood_still(outcome, &before.hash, &after.hash), Some(after.hash)),
         Err(error) => {

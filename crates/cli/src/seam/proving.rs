@@ -12,8 +12,7 @@ pub trait Proving {
     fn checks(&self, folder: &Path) -> Result<Vec<CheckReport>, SeamError>;
 
     /// The selected checks' answers from their receipts, with what changed since each; no check runs. `Wired`
-    /// answers it from the receipts the store knows of; under `--here` it asks this machine's tools their versions
-    ///.
+    /// answers it from the receipts the store knows of; under `--here` it asks this machine's tools their versions.
     fn status(&self, folder: &Path, args: &StatusArgs) -> Result<Vec<CheckReport>, SeamError>;
 
     /// The proof at `args.commit`, from that commit's own receipts. `Wired` reads any commit from the commit alone,
@@ -23,7 +22,9 @@ pub trait Proving {
 
     /// Runs the selected checks, or the ad-hoc command in `args.adhoc`, where no receipt answers, writing a
     /// receipt per run. `Wired` runs each through the runners crate and keeps its receipt through the receipts
-    /// crate's store and directory, one run at a time in the folder.
+    /// crate's store and directory, one run at a time in the folder. A selected check
+    /// that covers a path the folder's sparse patterns leave out refuses the whole run with `SeamError::LeftOut`; an
+    /// ad-hoc command is never refused.
     fn run(&self, folder: &Path, args: &RunArgs) -> Result<RunOutcome, SeamError>;
 
     /// One receipt for `args.target`: by its id, from validation/jin/ or the store, or, for a declared check of

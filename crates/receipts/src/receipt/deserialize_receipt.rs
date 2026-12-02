@@ -26,6 +26,7 @@ impl<'de> Deserialize<'de> for Receipt {
             flaky: mirror.flaky,
             selection: mirror.selection,
             reach: mirror.reach,
+            only: mirror.only,
             time,
             durations: mirror.durations,
             log: mirror.log,

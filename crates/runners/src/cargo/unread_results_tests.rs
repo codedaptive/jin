@@ -20,6 +20,11 @@ const NEXTEST: &str = "        PASS [   0.004s] adder tests::a\n        FAIL [  
     \x20       PASS [   0.006s] adder tests::b\n";
 const FAILED_LOST: &str = "test x ... ok\ntest y ... child textFAILED\n\
     test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
+// Shaped on a cli-zone log: a test's own stderr line, written in pieces, around libtest's result line (only the glued
+// line and the lone `ok` come from the log).
+const GLUED_BEFORE: &str = "test p ... ok\n\
+    run_empty_json: test integration::platform_verb_tests::platform_verb_a_status ... ok\nok\n\
+    test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
 const COLOURED: &str = "test x ... ok\ntest y ... child textok\n\
     test result: \x1b[32mok\x1b[0m. \x1b[1m2\x1b[0m passed; 0 failed; 0 ignored; 0 measured\n";
 
@@ -28,7 +33,7 @@ fn names_each_section_whose_summary_counts_other_than_the_results_read() {
     let a_agrees = format!("{A_HEADER}{A_AGREES}");
     let b_disagrees = format!("{A_HEADER}{A_AGREES}{B_HEADER}{B_LOSES_ONE}");
     let both_disagree = format!("{A_HEADER}{B_LOSES_ONE}{B_HEADER}{B_LOSES_ONE}");
-    let rows: [(&str, &str, Option<&str>); 8] = [
+    let rows: [(&str, &str, Option<&str>); 9] = [
         ("agreeing single binary", &a_agrees, None),
         (
             "interleaved results and one unreadable, no header",
@@ -54,6 +59,11 @@ fn names_each_section_whose_summary_counts_other_than_the_results_read() {
             "a lost failed result",
             FAILED_LOST,
             Some("results that could not be read: the summary counts 1 passed and 1 failed, the test lines 1 passed and 0 failed"),
+        ),
+        (
+            "other text before a result line, its own status alone after",
+            GLUED_BEFORE,
+            Some("results that could not be read: the summary counts 2 passed and 0 failed, the test lines 1 passed and 0 failed"),
         ),
         (
             "coloured summary",

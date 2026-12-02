@@ -1,8 +1,9 @@
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use ccvcslib::{GitVcs, Revision, Vcs};
 
-use super::{is_under, tree_contents, EntriesError};
+use super::{is_under, tree_entries, EntriesError};
 use crate::CoverEntry;
 
 /// The covered entries as the tree of commit `commit` holds them, sorted by path; nothing is read from the folder, so
@@ -12,9 +13,6 @@ use crate::CoverEntry;
 /// repository); ccjin's own folders and every `jin.toml` are never entries (spec s4). A submodule is its commit with
 /// nothing uncommitted.
 pub fn commit_entries(repo: &Path, commit: &str, under: Option<&[String]>) -> Result<Vec<CoverEntry>, EntriesError> {
-    let mut tree = GitVcs::default().files_at_revision(repo, &Revision(commit.to_owned()))?;
-    tree.retain(|entry| is_under(&entry.path, under) && !checks::is_never_covered(&entry.path));
-    let mut entries = tree_contents(repo, &tree)?;
-    entries.sort_by(|a, b| a.path.cmp(&b.path));
-    Ok(entries)
+    let tree = GitVcs::default().files_at_revision(repo, &Revision(commit.to_owned()))?;
+    tree_entries(repo, &tree, |path| is_under(path, under), BTreeMap::new())
 }

@@ -45,7 +45,7 @@ pub(crate) fn rerun_failed(
     first: (Outcome, Vec<TestEntry>),
 ) -> (Outcome, Vec<TestEntry>) {
     let (outcome, entries) = first;
-    let Some(names) = rerun_names(check, reader, &outcome, &entries) else { return (outcome, entries) };
+    let Some(names) = rerun_names(check, &outcome, &entries) else { return (outcome, entries) };
     let rerun_log =
         scratch.join(format!("rerun-failed-{}-{}.log", process::id(), NEXT_LOG.fetch_add(1, Ordering::Relaxed)));
     let rerun = fs::create_dir_all(scratch).ok().and_then(|()| {

@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use ccvcslib::{RevisionEntry, RevisionEntryKind};
 use tempfile::tempdir;
 
@@ -22,7 +24,7 @@ fn files_get_their_blobs_and_gitlinks_their_commit_in_tree_order() {
         entry(RevisionEntryKind::File, HELLO, "h.txt"),
     ];
     assert_eq!(
-        tree_contents(dir.path(), &tree).unwrap(),
+        tree_contents(dir.path(), &tree, BTreeMap::new()).unwrap(),
         vec![
             CoverEntry { path: "bin/h".into(), content: EntryContent::File { executable: true, bytes: b"hello\n".to_vec() } },
             CoverEntry { path: "sub".into(), content: EntryContent::Submodule { commit: SUB.into(), uncommitted: Vec::new() } },
@@ -34,5 +36,5 @@ fn files_get_their_blobs_and_gitlinks_their_commit_in_tree_order() {
 #[test]
 fn an_empty_tree_is_no_entries() {
     let dir = tempdir().unwrap();
-    assert_eq!(tree_contents(dir.path(), &[]).unwrap(), Vec::<CoverEntry>::new());
+    assert_eq!(tree_contents(dir.path(), &[], BTreeMap::new()).unwrap(), Vec::<CoverEntry>::new());
 }

@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use checks::Check;
 use procio::Cmd;
 
+use super::narrowed_words::narrowed_words;
 use super::reader::Reader;
 use super::reader_for::reader_for;
 
@@ -12,22 +13,20 @@ use super::reader_for::reader_for;
 /// the check's `env` set on top of the inherited environment, empty stdin and no timeout (the run's limit is the
 /// check's `limit_secs`). For a check whose runner builds a named command (cargo, pytest, go, vitest, swift: the
 /// runner's `named_command`), `names` narrows the run to those tests; other checks ignore `names`, and a run that
-/// does not start its tool (`make pytest`) is run whole, not narrowed, and gets no reporting flag. After the
-/// narrowing, a run that starts the tool itself is given its runner's reporting flag (`Reader::report_command`:
-/// pytest's `-v`, go's `-v`, vitest's `--reporter=verbose`) unless its words already choose one, so a check written
-/// plainly names each test it ran (spec s10 duty 3). The runner decides what starts the tool: pytest when the program
-/// is pytest or the word a Python launcher starts is pytest; go when the program's base name is `go` or the word `env`
-/// starts is go; vitest when the program is vitest or the word a JavaScript launcher starts is vitest (`tool_at`). Any
+/// does not start its tool (`make pytest`) is run whole, not narrowed, and gets no reporting flag. Whether `names`
+/// narrowed the run is `narrows` (`crate::narrows`), which shares this decision; when it cannot, the check runs whole.
+/// After the narrowing, a run that starts the tool itself is given its runner's reporting flag
+/// (`Reader::report_command`: pytest's `-v`, go's `-v`, vitest's `--reporter=verbose`) unless its words already
+/// choose one, so a check written plainly names each test it ran (spec s10 duty 3). The runner decides what starts
+/// the tool: pytest when the program is pytest or the word a Python launcher starts is pytest; go when the program's
+/// base name is `go` or the word `env` starts is go; vitest when the program is vitest or the word a JavaScript
+/// launcher starts is vitest (`tool_at`). Any
 /// other run (`make test`, `env make go test`) is left as written. The program is passed as written: a relative
 /// program holding a path separator is found by procio under the run's folder (the `cwd`), and a bare name is looked
 /// up on PATH. An empty `run` gives an empty program, which is never found.
 pub(crate) fn run_command(check: &Check, repo_root: &Path, names: &[String]) -> Cmd {
-    let reader = reader_for(check).ok();
-    let narrowed = reader
-        .and_then(|reader| reader.runner()?.named_command)
-        .and_then(|named| named(&check.run, names))
-        .unwrap_or_else(|| check.run.clone());
-    let words = match reader.and_then(Reader::report_command) {
+    let narrowed = narrowed_words(check, names).unwrap_or_else(|| check.run.clone());
+    let words = match reader_for(check).ok().and_then(Reader::report_command) {
         Some(report) => report(&narrowed),
         None => narrowed,
     };

@@ -21,6 +21,7 @@ impl Serialize for Receipt {
             flaky: receipt.flaky,
             selection: receipt.selection,
             reach: receipt.reach,
+            only: receipt.only,
             time: time_text(&receipt.time, receipt.durations.as_ref()),
             durations: receipt.durations,
             log: receipt.log,

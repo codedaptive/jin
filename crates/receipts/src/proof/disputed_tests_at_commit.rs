@@ -19,7 +19,7 @@ use crate::{check_folder_candidates, disputed_tests, test_list_name, Dispute, Fu
 /// against the file name.
 pub fn disputed_tests_at_commit(repo: &Path, commit: &str, dispute: &Dispute) -> Vec<String> {
     let tree = GitVcs::default().files_at_revision(repo, &Revision(commit.to_owned())).unwrap_or_default();
-    let reader = CommitReader { repo, tree: &tree };
+    let reader = CommitReader { repo, tree: &tree, read: Default::default() };
     disputed_tests(
         dispute,
         |r| {

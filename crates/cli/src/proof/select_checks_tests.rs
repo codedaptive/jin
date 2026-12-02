@@ -12,17 +12,19 @@ fn paths(items: &[&str]) -> Cover {
     Cover::Paths(items.iter().map(|item| item.to_string()).collect())
 }
 
-/// Each check's cover set, by id, as the caller's `cover` gives it. `unit`, `lone` and `vj` have no covers; their
-/// `None` would select them by every tracked path, so a row that leaves them out proves they are never asked.
-fn cover_set(check: &Check) -> Option<Vec<String>> {
+/// Each check's cover set, by id, as the caller's `cover` gives it. `unit`, `lone` and `vj` have `Cover::Repository`,
+/// so `cover` is never asked for them; `whole`'s `.` comes back as `None`, the whole repository; `pkg`'s package
+/// cannot be resolved.
+fn cover_set(check: &Check) -> Result<Option<Vec<String>>, String> {
     let set: Option<&[&str]> = match check.id.as_str() {
         "api" => Some(&["crates/api"]),
         "core" => Some(&["crates/core/src", "docs/core.md"]),
         "other" => Some(&["crates-x"]),
         "sparse" => Some(&["sparse"]),
+        "pkg" => return Err("pkgs/Cargo.toml is not in the repository".into()),
         _ => None,
     };
-    set.map(|items| items.iter().map(|item| item.to_string()).collect())
+    Ok(set.map(|items| items.iter().map(|item| item.to_string()).collect()))
 }
 
 /// A row: its name, the selectors, the level and the ids expected.
@@ -76,12 +78,12 @@ fn select_checks_keeps_the_named_checks_in_order() {
         ("a path inside also", &["docs/core.md"], None, &["core", "whole", "pkg"]),
         ("a folder holding a file of also", &["docs"], None, &["core", "whole", "pkg"]),
         ("no covers, declared elsewhere", &["docs/guide.txt"], None, &["whole", "pkg"]),
-        ("no covers, declared under the path", &["crates/lone"], None, &["lone", "whole", "pkg"]),
+        ("a folder holding only its jin.toml: its declared check and an unresolvable package", &["crates/lone"], None, &["lone", "pkg"]),
         ("a path git does not track", &["crates/missing"], None, &[]),
         ("a name that is no id or path", &["nope"], None, &[]),
         ("part of a folder name", &["crates/ap"], None, &[]),
         ("a tracked path not checked out", &["sparse/x.rs"], None, &["whole", "pkg", "sparse"]),
-        ("a never-covered folder: its declared check only", &["validation/jin"], None, &["vj"]),
+        ("a never-covered folder: its declared check and an unresolvable package", &["validation/jin"], None, &["pkg", "vj"]),
         ("a level", &[], Some("unit"), &["unit", "core", "whole"]),
         ("a path and a level", &["crates"], Some("unit"), &["core", "whole"]),
     ];

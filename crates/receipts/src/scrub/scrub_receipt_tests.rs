@@ -68,6 +68,7 @@ fn unscrubbed() -> Receipt {
         }],
         selection: "all".into(),
         reach: None,
+        only: None,
         time: TimePart { started_ms: 1000, wall_seconds: 1.5, cpu_seconds: 0.25, build_seconds: None, load: None },
         durations: None,
         log: LogPart { chars: 10, hash: "ffee".into() },
@@ -128,4 +129,13 @@ fn a_reach_runs_test_names_are_scrubbed_and_its_base_and_base_receipt_stay_as_gi
         base_receipt,
     };
     assert_eq!(scrub_receipt(receipt, &ctx()).reach, Some(expected));
+}
+
+#[test]
+fn an_only_runs_test_names_are_scrubbed() {
+    let mut receipt = unscrubbed();
+    receipt.selection = "only".into();
+    receipt.only = Some(vec!["tests::fine".into(), TOKEN_NAME.into(), "password=hunter2".into()]);
+    let expected = vec!["tests::fine".to_owned(), TOKEN_NAME_HASH.to_owned(), PASSWORD_NAME_HASH.to_owned()];
+    assert_eq!(scrub_receipt(receipt, &ctx()).only, Some(expected));
 }

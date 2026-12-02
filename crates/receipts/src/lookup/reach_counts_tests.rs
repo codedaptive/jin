@@ -26,6 +26,11 @@ fn reach_counts_rows() {
     reach_selection.selection = "reach".into();
     let mut failed_scope = reach("r1", Proven, sound_base.clone());
     failed_scope.scope = RunScope::Failed;
+    let mut only_base = fixture_receipt("base", LINUX, 5, Proven);
+    only_base.selection = "only".into();
+    only_base.only = Some(vec!["t::a".into()]);
+    let mut with_only = reach("r1", Proven, sound_base.clone());
+    with_only.receipt.only = Some(vec!["t::a".into()]);
     // Sealed with a part `Receipt` does not hold, so its id matches only the carried JSON as it is.
     let full_base: Value = serde_json::from_str(
         &seal_full_receipt(FullReceipt {
@@ -61,6 +66,8 @@ fn reach_counts_rows() {
         ("base carries a reach member", reach("r1", Proven, fixture_base(nested_reach)), &any, false),
         ("base selection reach and no member", reach("r1", Proven, fixture_base(reach_selection)), &any, false),
         ("base id tampered", reach("r1", Proven, tampered), &any, false),
+        ("base an only run", reach("r1", Proven, fixture_base(only_base)), &any, false),
+        ("own only names beside a sound member", with_only, &any, false),
     ];
     let wrong: Vec<&str> = rows
         .iter()

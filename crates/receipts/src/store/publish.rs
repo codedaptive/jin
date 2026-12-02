@@ -12,16 +12,18 @@ use super::{rebuild_index, save_index, share_receipt, store_check_dir, PublishEr
 
 impl Store {
     /// Keeps a sealed receipt (spec s7, "read from the store, write to both"). `test_names` are the run's names,
-    /// already scrubbed, and must hash to the list the receipt names. The receipt's kind is `shared_scope`: `Reach`
-    /// when it carries a reach member or its selection is `reach`, else `Whole`. It is kept with scope `Reach` when
-    /// its kind is `Reach` and `scope` is `Whole` or `Reach`, else with `scope` as passed, so a reach receipt passed
-    /// as `Failed`, `NoCheckFile` or `Reproduce` keeps that scope. The store always gets the receipt (with its scope),
-    /// the log and the full results. The directory gets it here only when `scope` is `Whole` or `Reach`, the kept
-    /// scope is its kind and its verdict is not `not available` (spec s20 item 8; s7, s13), replacing the same check's
-    /// earlier receipt for the platform, of either kind, in the check's folder or its legacy folder
-    /// (`share_receipt`). Any other run, a `Reach` run of a receipt with selection `all` and a `Reproduce` run of
-    /// code that is not the folder's own (s14) included, is kept in the store only, so a receipt read back from the
-    /// directory always has the scope it was kept with. Then the index is built again and saved.
+    /// already scrubbed, and must hash to the list the receipt names. The receipt's kind is `shared_scope`: `Only`
+    /// when it carries `only` names or its selection is `only`, else `Reach` when it carries a reach member or its
+    /// selection is `reach`, else `Whole`. It is kept with scope `Only` when its kind is `Only`, whatever `scope` is
+    /// passed (spec s7 store table, s13: an `--only` run proves nothing); with scope `Reach` when its kind is `Reach`
+    /// and `scope` is `Whole` or `Reach`; else with `scope` as passed, so a reach receipt passed as `Failed`,
+    /// `NoCheckFile` or `Reproduce` keeps that scope. The store always gets the receipt (with its scope), the log and
+    /// the full results. The directory gets it here only when the kept scope is `Whole` or `Reach` and is its kind,
+    /// and its verdict is not `not available` (spec s20 item 8; s7, s13), replacing the same check's earlier receipt
+    /// for the platform, of either kind, in the check's folder or its legacy folder (`share_receipt`). Any other run,
+    /// an only receipt, a `Reach` run of a receipt with selection `all` and a `Reproduce` run of code that is not the
+    /// folder's own (s14) included, is kept in the store only, so a receipt read back from the directory always has
+    /// the scope it was kept with. Then the index is built again and saved.
     pub fn publish(
         &mut self,
         sealed: &SealedReceipt,
@@ -36,10 +38,14 @@ impl Store {
             return Err(PublishError::ListMismatch { expected: receipt.tests.list.clone(), got });
         }
         let kind = shared_scope(receipt);
-        let whole_or_reach = matches!(scope, RunScope::Whole | RunScope::Reach);
-        let scope = if kind == RunScope::Reach && whole_or_reach { kind } else { scope };
+        let scope = match (kind, scope) {
+            (RunScope::Only, _) | (RunScope::Reach, RunScope::Whole | RunScope::Reach) => kind,
+            _ => scope,
+        };
         keep_local(&self.base, sealed, scope, log, results)?;
-        let shared = whole_or_reach && scope == kind && receipt.outcome.verdict != Verdict::NotAvailable;
+        let shared = matches!(scope, RunScope::Whole | RunScope::Reach)
+            && scope == kind
+            && receipt.outcome.verdict != Verdict::NotAvailable;
         let removed = if shared {
             share_receipt(&self.root, &self.base.join(TMP), sealed, test_names)?
         } else {

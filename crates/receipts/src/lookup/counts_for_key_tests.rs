@@ -52,3 +52,18 @@ fn a_reach_receipt_does_not_count_whatever_its_scope() {
         assert!(!counts_for_key(&stored, &fixture_key()), "{case}");
     }
 }
+
+#[test]
+fn an_only_receipt_does_not_count_whatever_its_scope() {
+    // Each row: case, the scope it was stored under; each a proven receipt on the key of an `--only` run.
+    for (case, scope) in [
+        ("stored as Only", RunScope::Only),
+        ("stored as Whole", RunScope::Whole),
+        ("stored as NoCheckFile", RunScope::NoCheckFile),
+    ] {
+        let mut stored = StoredReceipt { scope, ..fixture_stored("a1", LINUX, 10, Verdict::Proven) };
+        stored.receipt.selection = "only".into();
+        stored.receipt.only = Some(vec!["t::a".into()]);
+        assert!(!counts_for_key(&stored, &fixture_key()), "{case}");
+    }
+}

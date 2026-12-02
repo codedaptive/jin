@@ -41,3 +41,38 @@ fn wired_run_runs_an_adhoc_command_with_no_check_file() {
     assert!(outcome.counts[0].ran);
     assert!(!repo.0.join("validation").exists());
 }
+
+#[test]
+fn wired_run_refuses_a_left_out_covered_path_but_runs_over_a_deleted_one() {
+    let path = "crates/b/src/lib.rs";
+    for left_out in [true, false] {
+        let repo = Scratch::repo();
+        let run = shell_words("exit 0", "exit 0");
+        repo.write("jin.toml", &format!("[[check]]\nid = \"b\"\nkind = \"command\"\nrun = {run:?}\ncovers = [\"crates/b\"]\n"));
+        repo.write(path, "tracked\n");
+        repo.add("jin.toml");
+        repo.add(path);
+        let output = repo.git(&["-c", "user.name=zit", "-c", "user.email=zit@example.invalid", "commit", "-q", "-m", "c"]);
+        assert_eq!(output.code, Some(0), "{output:?}");
+        if left_out {
+            let output = repo.git(&["update-index", "--skip-worktree", path]);
+            assert_eq!(output.code, Some(0), "{output:?}");
+        }
+        std::fs::remove_file(repo.0.join(path)).unwrap();
+        let answer = wired_run(&repo.0, &RunArgs::default());
+        if left_out {
+            match answer {
+                Err(SeamError::LeftOut { check, path: found, fix }) => {
+                    assert_eq!((check.as_str(), found.as_str()), ("b", path));
+                    assert!(fix == format!("mr need {path}") || fix == format!("git sparse-checkout add {path}"), "{fix}");
+                }
+                other => panic!("left out: {other:?}"),
+            }
+            assert!(!repo.0.join(".jin").exists());
+        } else {
+            let outcome = answer.unwrap();
+            let ids: Vec<_> = outcome.reports.iter().map(|r| r.id.as_str()).collect();
+            assert_eq!(ids, ["b"], "deleted");
+        }
+    }
+}

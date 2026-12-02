@@ -22,7 +22,7 @@ libc = "0.2" # gethostname and kill(pid, 0); the run lock is std's
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_SystemInformation"] }
 
 [dev-dependencies]
-procio = { path = "../procio" } # the test fixtures' git, run through procio, the one place that runs another program
+procio = { path = "../procio" } # runs git to build the throwaway repositories of the unit tests (test_repo) and the zone target (git_support), and V-2's in the validation target. The crate's own git questions go through ccvcslib
 tempfile = "3"
 
 [[test]]

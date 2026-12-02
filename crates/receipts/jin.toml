@@ -23,6 +23,7 @@ tools  = ["git"]
 level  = "zone"
 
 # V-1, the store rebuild+answer median: threshold 436 ms = 1.5 x 290.7 ms, from tests/validation/main.rs:5-6.
+# V-2, proof_at_commit over 1,000 checks and 5,000 files: threshold 30 s (tests/validation/proven_many_checks.rs).
 [[check]]
 id     = "receipts-validation"
 run    = "cargo test --manifest-path Cargo.toml --release --test validation -- --nocapture"

@@ -24,6 +24,10 @@ fn narrowed_candidates_keeps_the_admitted_in_order() {
     let base = fixture_base(fixture_receipt("base", "linux-x86_64", 1, Verdict::Proven));
     let mut reach = fixture_reach("reach", "linux-x86_64", 20, Verdict::Failed, base);
     reach.receipt = seal_receipt_built(reach.receipt, "build-two").receipt;
+    // A later other-build `--only` receipt stored as `Whole`, as a hand-placed scope file would say.
+    let mut only = signed("only", "linux-x86_64", 20, Verdict::Failed, "build-two");
+    only.receipt.selection = "only".into();
+    only.receipt.only = Some(vec!["t::a".into()]);
     let with_cargo = |id: &str, started: u64, verdict, build: &str, version: &str| {
         let mut stored = fixture_stored(id, "linux-x86_64", started, verdict);
         stored.receipt.tools = BTreeMap::from([("cargo".into(), version.into())]);
@@ -44,7 +48,8 @@ fn narrowed_candidates_keeps_the_admitted_in_order() {
         ("other-build failure shadows admitted pass", vec![one.clone(), later_failure], build.clone(), vec![]),
         ("not available has no class", vec![one.clone(), not_available], build.clone(), vec![one.clone()]),
         ("another platform does not shadow", vec![one.clone(), other_platform], build.clone(), vec![one.clone()]),
-        ("reach does not shadow whole", vec![one.clone(), reach], build, vec![one]),
+        ("reach does not shadow whole", vec![one.clone(), reach], build.clone(), vec![one.clone()]),
+        ("only does not shadow whole", vec![one.clone(), only], build, vec![one]),
         ("here: refused not made here shadows nothing", vec![here_pass.clone(), elsewhere_failure], here_build.clone(),
             vec![here_pass.clone()]),
         ("here: refused made here shadows", vec![here_pass, here_failure], here_build, vec![]),
