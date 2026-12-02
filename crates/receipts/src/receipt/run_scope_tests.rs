@@ -10,6 +10,7 @@ fn each_scope_is_written_by_its_contract_name_and_reads_back() {
         (RunScope::NoCheckFile, "no check file"),
         (RunScope::Reproduce, "reproduce"),
         (RunScope::Reach, "reach"),
+        (RunScope::Only, "only"),
     ] {
         assert_eq!(serde_json::to_value(scope).unwrap(), json!(name));
         assert_eq!(serde_json::from_value::<RunScope>(json!(name)).unwrap(), scope);

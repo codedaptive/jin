@@ -9,8 +9,9 @@ use super::{narrowing_admits, started_order, Narrowing};
 /// no candidate the narrowing refuses competes with it and started later (`started_order`). Two receipts compete when
 /// they share their key (`key_of`), platform and class: a whole run (scope `Whole` or `NoCheckFile`, no reach member,
 /// not `not available`: what `counts_for_key` counts, the key aside), or a reach run from one base (scope `Reach` with
-/// a reach member, not `not available`: what `reach_answer` counts, by base). A receipt of neither class competes with
-/// nothing. Even the default narrowing refuses a receipt without a valid build signature.
+/// a reach member, not `not available`: what `reach_answer` counts, by base). A receipt of neither class, an only
+/// receipt (`only` names) under any scope included, competes with nothing, so it never shadows (spec s13). Even the
+/// default narrowing refuses a receipt without a valid build signature.
 ///
 /// A caller applies it before a lookup that takes no narrowing. `answer_on_platform` finds the newest attempt of its
 /// kind on each platform first; `newest_counting` and `reach_answer` take the newest across the platforms that remain.
@@ -54,10 +55,11 @@ enum Class<'a> {
     Reach(&'a str),
 }
 
-/// A receipt's class; `None` for one no lookup counts: `not available`, a `--failed` or `reproduce` run, a reach
-/// member stored under another scope, or a `Reach` scope without a reach member.
+/// A receipt's class; `None` for one no lookup counts: `not available`, a `--failed`, `--only` or `reproduce` run, a
+/// receipt with `only` names under any scope, a reach member stored under another scope, or a `Reach` scope without a
+/// reach member.
 fn class(stored: &StoredReceipt) -> Option<Class<'_>> {
-    if stored.receipt.outcome.verdict == Verdict::NotAvailable {
+    if stored.receipt.outcome.verdict == Verdict::NotAvailable || stored.receipt.only.is_some() {
         return None;
     }
     match (&stored.scope, &stored.receipt.reach) {

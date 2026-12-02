@@ -8,8 +8,9 @@ use crate::receipt::{shared_scope, Receipt, StoredReceipt};
 /// build-signed, or not of `build` when set) is absent, and its older receipts are not reached. The governing receipt
 /// is the one the check stands on (`standing_for_key`) when that counts, else none. Each receipt is taken in the
 /// directory with the scope its own text gives (`shared_scope`):
-/// a reach receipt (selection `reach` or a reach member) has scope `Reach` and, with no `reach_ok` here, never
-/// counts, so it never governs; every other is a whole run.
+/// an only receipt (selection `only` or `only` names) has scope `Only` and never counts (spec s13); a reach receipt
+/// (selection `reach` or a reach member) has scope `Reach` and, with no `reach_ok` here, never counts; so neither ever
+/// governs, and every other is a whole run.
 ///
 /// So only a platform the check counts takes part; a check naming platforms needs a proof from each, and while one
 /// is absent or does not answer, only an attempt that is not proven can govern. A dispute is within one platform:

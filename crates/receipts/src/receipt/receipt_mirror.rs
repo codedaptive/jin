@@ -25,6 +25,9 @@ pub(super) struct ReceiptMirror {
     /// Left out when `None`, so a receipt without it keeps its id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) reach: Option<Reach>,
+    /// Left out when `None`, so a receipt without it keeps its id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) only: Option<Vec<String>>,
     pub(super) time: TimeText,
     /// Left out when `None`, so a receipt without it keeps its id; with it, `time` follows its words.
     #[serde(default, skip_serializing_if = "Option::is_none")]

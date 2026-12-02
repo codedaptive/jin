@@ -7,7 +7,8 @@ use crate::receipt::{shared_scope, StoredReceipt};
 use super::{refused_line, store_receipts, StoreIndex};
 
 /// Builds the index from what is on disk: every receipt in the shared directory, in the directory, with the scope
-/// its own text gives (`shared_scope`: `Reach` for a reach receipt, else `Whole`), then each of the store's own
+/// its own text gives (`shared_scope`: `Only` for an only receipt, `Reach` for a reach receipt, else `Whole`, so an
+/// only receipt placed in the directory by hand never counts as a whole run), then each of the store's own
 /// receipts not already among them, and a line for each directory file that is not a receipt. `fingerprint` is the directory's, taken before it was read.
 pub(super) fn rebuild_index(repo_root: &Path, base: &Path, fingerprint: String) -> StoreIndex {
     let listing = read_directory(repo_root);

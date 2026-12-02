@@ -22,6 +22,9 @@ fn governing_receipt_rows() {
             Some(Reach { base: "b45e".into(), tests: vec!["tests/a.rs".into()], base_receipt: serde_json::json!({}) });
         receipt
     };
+    let only = |code: &str, platform: &str, started: u64, verdict: Verdict| -> Receipt {
+        Receipt { selection: "only".into(), only: Some(vec!["t::a".into()]), ..r(code, platform, started, verdict) }
+    };
     // (case, receipts, key, the id expected to govern)
     let rows: Vec<(&str, Vec<Receipt>, ReceiptKey, Option<&str>)> = vec![
         ("one proven", vec![r("c0de", "linux", 100, Verdict::Proven)], key("c0de"), Some("unit-linux-100")),
@@ -74,6 +77,13 @@ fn governing_receipt_rows() {
         (
             "a proven reach receipt newer than a failed whole one: the whole one governs",
             vec![r("c0de", "linux", 100, Verdict::Failed), reach("c0de", "linux", 200, Verdict::Proven)],
+            key("c0de"),
+            Some("unit-linux-100"),
+        ),
+        ("a proven only receipt alone never governs", vec![only("c0de", "linux", 100, Verdict::Proven)], key("c0de"), None),
+        (
+            "a proven only receipt newer than a failed whole one: the whole one governs",
+            vec![r("c0de", "linux", 100, Verdict::Failed), only("c0de", "linux", 200, Verdict::Proven)],
             key("c0de"),
             Some("unit-linux-100"),
         ),
