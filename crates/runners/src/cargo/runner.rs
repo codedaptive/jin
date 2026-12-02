@@ -12,6 +12,7 @@ use super::failed_command::failed_command;
 use super::pinning_files::pinning_files;
 use super::reach_command::reach_command;
 use super::reach_unplaced::reach_unplaced;
+use super::way_finding::way_finding;
 use crate::runner::Runner;
 
 /// A `cargo test` or `cargo nextest` check: its output is read, it needs `cargo`, and it records cargo's and rustc's
@@ -30,4 +31,5 @@ pub(crate) const RUNNER: Runner = Runner {
     reach_filter: None,
     reach_unplaced: reach_unplaced(),
     build_seconds: Some(build_seconds),
+    way_finding: Some(way_finding),
 };

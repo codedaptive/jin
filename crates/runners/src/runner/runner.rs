@@ -1,5 +1,5 @@
-//! `Runner`: one runner's answers to the seven duties of spec s10, to s13 `--reach` and to s7's build time, as
-//! function pointers and constant tables.
+//! `Runner`: one runner's answers to the seven duties of spec s10, to s13 `--reach`, to s7's build time and to s8's
+//! learning run, as function pointers and constant tables.
 //!
 //! No sibling unit tests: it holds no logic. Each runner's values are proved by the tests of the functions it names
 //! and by the run tests that read it through the registry (`Reader::runner`).
@@ -10,9 +10,10 @@ use super::reach_command::ReachCommand;
 use super::read_run::ReadRun;
 use super::version_probe::VersionProbe;
 use super::versions::Versions;
+use super::way_finding::WayFinding;
 
-/// One runner: what a check with `runner = "<name>"` gets for each duty of spec s10, for s13 `--reach` and for s7's
-/// build time. A duty left `None` or empty is one the runner does not have.
+/// One runner: what a check with `runner = "<name>"` gets for each duty of spec s10, for s13 `--reach`, for s7's
+/// build time and for s8's learning run. A duty left `None` or empty is one the runner does not have.
 pub(crate) struct Runner {
     /// The check's `runner` value that picks this runner.
     pub(crate) name: &'static str,
@@ -57,4 +58,7 @@ pub(crate) struct Runner {
     /// s7 and s11's build time, kept apart from test time: the build seconds the run's log shows; `None`: the
     /// runner's output shows no build time it can read, so it is not observed.
     pub(crate) build_seconds: Option<BuildSeconds>,
+    /// s8's learning run: the files the runner's tool reads only to find its way, which it does not report; `None`:
+    /// the runner names none, so a learning run drops no path on its account.
+    pub(crate) way_finding: Option<WayFinding>,
 }

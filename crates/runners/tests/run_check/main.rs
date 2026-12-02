@@ -26,3 +26,5 @@ mod relative_program;
 mod reproduce_failed_checkout;
 mod measure;
 mod folder_read;
+mod outside_state;
+mod way_finding;

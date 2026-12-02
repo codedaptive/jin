@@ -10,6 +10,7 @@ mod run_left;
 mod runner;
 mod version_probe;
 mod versions;
+mod way_finding;
 
 pub(crate) use run_left::RunLeft;
 pub(crate) use runner::Runner;

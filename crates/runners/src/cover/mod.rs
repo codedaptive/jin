@@ -1,11 +1,13 @@
 //! The covered code of a check's folder (spec s8): every entry git sees, read from disk (from the index or the commit
-//! when the folder's sparse patterns leave it out), and the hash over the ones the check covers.
+//! when the folder's sparse patterns leave it out), and the hash over the ones the check covers; and the state of the
+//! inputs a check reads from outside the repository.
 
 mod absence;
 mod absence_of;
 mod absent_entry;
 mod absent_paths;
 mod blob_contents;
+mod checkout_state;
 mod covered_code;
 mod covered_code_in;
 mod covered_hash;
@@ -17,6 +19,7 @@ mod folder_absences;
 mod folder_listing;
 mod folder_read;
 mod in_cover;
+mod input_state;
 mod in_sparse_patterns;
 mod index_ids;
 mod jj_sparse;
@@ -26,6 +29,8 @@ mod list_folder;
 mod list_gitlinks;
 mod listed_paths;
 mod nested_repository;
+mod outside_state;
+mod outside_state_type;
 mod own_top;
 mod read_covered_code;
 mod read_entry;
@@ -35,12 +40,18 @@ mod repository_changes;
 mod same_folder;
 mod sparse_list_patterns;
 mod submodule_content;
+mod tree_digest;
 mod uncommitted_bytes;
 mod untracked_path;
+mod walk_folder;
 mod wanted_entries;
+mod way_finding_in;
+mod way_finding_reads;
 
 #[cfg(test)]
 mod absence_of_tests;
+#[cfg(test)]
+mod checkout_state_tests;
 #[cfg(test)]
 mod cover_check;
 #[cfg(test)]
@@ -70,9 +81,13 @@ mod same_folder_tests;
 #[cfg(test)]
 mod sparse_list_patterns_tests;
 #[cfg(test)]
+mod tree_digest_tests;
+#[cfg(test)]
 mod uncommitted_bytes_tests;
 #[cfg(test)]
 mod wanted_entries_tests;
+#[cfg(test)]
+mod way_finding_in_tests;
 
 pub use absence::Absence;
 pub use absent_paths::absent_paths;
@@ -82,7 +97,12 @@ pub use covered_hash_in::covered_hash_in;
 pub use entries_reader::EntriesReader;
 pub use folder_listing::folder_listing;
 pub use folder_read::FolderRead;
+pub use input_state::InputState;
 pub(crate) use list_gitlinks::list_gitlinks;
+pub use outside_state::outside_state;
+pub use outside_state_type::OutsideState;
 pub(crate) use own_top::own_top;
 pub use read_covered_code::read_covered_code;
 pub use read_folder::read_folder;
+pub use way_finding_in::way_finding_in;
+pub use way_finding_reads::way_finding_reads;

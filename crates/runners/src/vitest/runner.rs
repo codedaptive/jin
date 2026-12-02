@@ -29,4 +29,7 @@ pub(crate) const RUNNER: Runner = Runner {
     reach_filter: None,
     reach_unplaced: reach_unplaced(),
     build_seconds: None,
+    // its config and workspace files (vitest or vite config, a workspace file and each project's config,
+    // package.json, tsconfig) set how tests are found and transformed; which are only way-finding is unsure.
+    way_finding: None,
 };
