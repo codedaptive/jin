@@ -1,0 +1,52 @@
+//! `parse_report`: the records of one tracer report file.
+
+use std::ffi::OsStr;
+use std::os::unix::ffi::OsStrExt;
+use std::path::PathBuf;
+
+use crate::trace::macos::report_record::ReportRecord;
+
+/// The records of `bytes`, in order (format: `report_record`). Parsing stops at the first record it cannot read:
+/// an unknown kind byte, a pid that is not decimal, or a record cut short at the end of the file.
+pub(crate) fn parse_report(bytes: &[u8]) -> Vec<ReportRecord> {
+    let mut records = Vec::new();
+    let mut rest = bytes;
+    while let Some((&kind, after)) = rest.split_first() {
+        let Some((record, next)) = record(kind, after) else { break };
+        records.push(record);
+        rest = next;
+    }
+    records
+}
+
+/// The record of kind `kind` whose fields start `bytes`, and the bytes after it.
+fn record(kind: u8, bytes: &[u8]) -> Option<(ReportRecord, &[u8])> {
+    let count = match kind {
+        b'S' | b'R' => 2,
+        b'X' => 3,
+        b'F' => 0,
+        _ => return None,
+    };
+    let mut fields = Vec::with_capacity(count);
+    let mut rest = bytes;
+    for _ in 0..count {
+        let end = rest.iter().position(|byte| *byte == 0)?;
+        fields.push(&rest[..end]);
+        rest = &rest[end + 1..];
+    }
+    let path = |field: &[u8]| PathBuf::from(OsStr::from_bytes(field));
+    let record = match (kind, fields.as_slice()) {
+        (b'S', [ppid, exe]) => ReportRecord::Start { ppid: pid(ppid)?, exe: path(exe) },
+        (b'R', [base, read]) => ReportRecord::Read { base: path(base), path: path(read) },
+        (b'X', [runner, program, base]) => {
+            ReportRecord::Exec { pid: pid(runner)?, program: path(program), base: path(base) }
+        }
+        _ => ReportRecord::ExecFailed,
+    };
+    Some((record, rest))
+}
+
+/// A decimal pid field.
+fn pid(field: &[u8]) -> Option<u32> {
+    std::str::from_utf8(field).ok()?.parse().ok()
+}

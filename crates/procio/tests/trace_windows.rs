@@ -1,0 +1,88 @@
+#![cfg(windows)]
+
+mod common;
+
+use common::TempDir;
+use procio::{run_traced, CleanRun, Cmd, Outcome, RunSpec, UnseenWhy};
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+use std::time::Duration;
+
+fn normalized(path: &Path) -> String {
+    let path = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let text = path.to_string_lossy();
+    let text = text.strip_prefix(r"\\?\").unwrap_or(&text);
+    if let Some(unc) = text.strip_prefix(r"UNC\") {
+        format!(r"\\{unc}").to_lowercase()
+    } else {
+        text.to_lowercase()
+    }
+}
+
+fn spec(mut cmd: Cmd, dir: &TempDir) -> RunSpec {
+    cmd.cwd = Some(dir.0.clone());
+    let mut spec = RunSpec::new(cmd, dir.path("output.log"));
+    spec.limit = Some(Duration::from_secs(60));
+    spec.tick = Duration::from_millis(100);
+    spec.alive_every = None;
+    spec
+}
+
+#[test]
+#[ignore]
+fn trace_helper() {
+    match std::env::var("JIN_TRACE_HELPER").as_deref() {
+        Ok("parent") => {
+            fs::read("first.txt").unwrap();
+            fs::read("second.txt").unwrap();
+            let status = Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "trace_helper", "--ignored", "--nocapture"])
+                .env("JIN_TRACE_HELPER", "child")
+                .status()
+                .unwrap();
+            assert!(status.success(), "child helper failed: {status}");
+        }
+        Ok("child") => {
+            fs::read("third.txt").unwrap();
+        }
+        other => panic!("unexpected helper mode: {other:?}"),
+    }
+}
+
+#[test]
+fn traces_parent_and_child_reads() {
+    let dir = TempDir::new();
+    for name in ["first.txt", "second.txt", "third.txt"] {
+        fs::write(dir.path(name), "content").unwrap();
+    }
+    let mut cmd = Cmd::new(std::env::current_exe().unwrap());
+    cmd.args = ["--exact", "trace_helper", "--ignored", "--nocapture"].into_iter().map(Into::into).collect();
+    cmd.env.push(("JIN_TRACE_HELPER".into(), "parent".into()));
+    let traced = run_traced(&spec(cmd, &dir), &CleanRun::default());
+    assert_eq!(traced.report.outcome, Outcome::Exited { code: 0 });
+    let root = normalized(&dir.0);
+    let reads: BTreeSet<_> = traced.read.iter().map(|path| normalized(path)).filter(|path| {
+        Path::new(path).starts_with(&root)
+    }).collect();
+    let expected: BTreeSet<_> = ["first.txt", "second.txt", "third.txt"]
+        .into_iter().map(|name| normalized(&dir.path(name))).collect();
+    assert_eq!(reads, expected);
+    assert!(traced.unseen.is_empty(), "unexpected unseen processes: {:?}", traced.unseen);
+}
+
+#[test]
+fn names_a_program_that_cannot_be_injected() {
+    let dir = TempDir::new();
+    let program = Path::new(r"C:\Windows\SysWOW64\cmd.exe");
+    assert!(program.is_file(), "C:\\Windows\\SysWOW64\\cmd.exe does not exist");
+    let mut cmd = Cmd::new(program.as_os_str());
+    cmd.args = ["/d", "/c", "exit 0"].into_iter().map(Into::into).collect();
+    let traced = run_traced(&spec(cmd, &dir), &CleanRun::default());
+    assert_eq!(traced.report.outcome, Outcome::Exited { code: 0 });
+    assert!(traced.unseen.iter().any(|item| {
+        item.why == UnseenWhy::NotInjected
+            && item.program.file_name().is_some_and(|name| name.to_string_lossy().eq_ignore_ascii_case("cmd.exe"))
+    }), "32-bit cmd.exe was not reported as NotInjected: {:?}", traced.unseen);
+}

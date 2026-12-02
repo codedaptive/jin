@@ -1,0 +1,82 @@
+//! The hooks for `open`, `openat` and `opendir`.
+//!
+//! `open` and `openat` are C-variadic: `mode` follows `flags` only with `O_CREAT`. On Apple arm64 a variadic
+//! argument is passed on the stack, not in the next register, and stable Rust cannot define a C-variadic function.
+//! So the aarch64 replacements take dummy integer parameters for the registers left after the named ones (x2..x7
+//! for open, x3..x7 for openat) and `mode` as the next parameter, which the ABI reads from the first stack slot,
+//! where the caller put it. On x86_64 variadic arguments use the next register, so `mode` is the plain next
+//! parameter. Without `O_CREAT` the value read there is whatever the slot holds and is never passed on.
+
+use std::ffi::{c_char, c_int, c_uint, c_void};
+
+use crate::record_read::record_read;
+use crate::sys::AT_FDCWD;
+
+extern "C" {
+    pub(crate) fn open(path: *const c_char, flags: c_int, ...) -> c_int;
+    pub(crate) fn openat(fd: c_int, path: *const c_char, flags: c_int, ...) -> c_int;
+    #[cfg_attr(target_arch = "x86_64", link_name = "opendir$INODE64")]
+    pub(crate) fn opendir(path: *const c_char) -> *mut c_void;
+}
+
+/// The only flag that makes `open` read `mode`; 0x200 is its value in macOS's `<sys/fcntl.h>`.
+const O_CREAT: c_int = 0x200;
+
+#[cfg(target_arch = "aarch64")]
+#[allow(clippy::too_many_arguments)]
+pub(crate) unsafe extern "C" fn hook_open(
+    path: *const c_char, flags: c_int, _x2: usize, _x3: usize, _x4: usize, _x5: usize, _x6: usize, _x7: usize,
+    mode: c_uint,
+) -> c_int {
+    // SAFETY: the caller's own arguments, passed on to the call it made; `mode` only when it passed one.
+    let result = unsafe { real_open(path, flags, mode) };
+    record_read(AT_FDCWD, path);
+    result
+}
+
+#[cfg(target_arch = "x86_64")]
+pub(crate) unsafe extern "C" fn hook_open(path: *const c_char, flags: c_int, mode: c_uint) -> c_int {
+    // SAFETY: the caller's own arguments, passed on to the call it made; `mode` only when it passed one.
+    let result = unsafe { real_open(path, flags, mode) };
+    record_read(AT_FDCWD, path);
+    result
+}
+
+#[cfg(target_arch = "aarch64")]
+#[allow(clippy::too_many_arguments)]
+pub(crate) unsafe extern "C" fn hook_openat(
+    fd: c_int, path: *const c_char, flags: c_int, _x3: usize, _x4: usize, _x5: usize, _x6: usize, _x7: usize,
+    mode: c_uint,
+) -> c_int {
+    // SAFETY: the caller's own arguments, passed on to the call it made; `mode` only when it passed one.
+    let result = unsafe { real_openat(fd, path, flags, mode) };
+    record_read(fd, path);
+    result
+}
+
+#[cfg(target_arch = "x86_64")]
+pub(crate) unsafe extern "C" fn hook_openat(fd: c_int, path: *const c_char, flags: c_int, mode: c_uint) -> c_int {
+    // SAFETY: the caller's own arguments, passed on to the call it made; `mode` only when it passed one.
+    let result = unsafe { real_openat(fd, path, flags, mode) };
+    record_read(fd, path);
+    result
+}
+
+pub(crate) unsafe extern "C" fn hook_opendir(path: *const c_char) -> *mut c_void {
+    // SAFETY: the caller's own argument, passed on to the call it made.
+    let result = unsafe { opendir(path) };
+    record_read(AT_FDCWD, path);
+    result
+}
+
+/// The real `open`, given `mode` only with `O_CREAT`, as its caller did.
+unsafe fn real_open(path: *const c_char, flags: c_int, mode: c_uint) -> c_int {
+    // SAFETY: the caller's arguments; the variadic `mode` is passed exactly when `open` reads it.
+    unsafe { if flags & O_CREAT != 0 { open(path, flags, mode) } else { open(path, flags) } }
+}
+
+/// The real `openat`, given `mode` only with `O_CREAT`, as its caller did.
+unsafe fn real_openat(fd: c_int, path: *const c_char, flags: c_int, mode: c_uint) -> c_int {
+    // SAFETY: the caller's arguments; the variadic `mode` is passed exactly when `openat` reads it.
+    unsafe { if flags & O_CREAT != 0 { openat(fd, path, flags, mode) } else { openat(fd, path, flags) } }
+}

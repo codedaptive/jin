@@ -1,0 +1,15 @@
+//! `Config`: what the library read from its environment when it was loaded.
+
+use std::path::PathBuf;
+use std::sync::OnceLock;
+
+/// Where reports go and the library's own path, for the environment of every process it sees started.
+pub(crate) struct Config {
+    /// The first entry of `DYLD_INSERT_LIBRARIES` at load, which procio puts first: this library.
+    pub(crate) library: PathBuf,
+    /// `JIN_TRACE_DIR` at load: the folder of per-process report files.
+    pub(crate) reports: PathBuf,
+}
+
+/// Set once by the constructor when `JIN_TRACE_DIR` is set; unset, every hook passes its call straight through.
+pub(crate) static CONFIG: OnceLock<Config> = OnceLock::new();

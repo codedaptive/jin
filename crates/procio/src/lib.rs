@@ -2,8 +2,9 @@
 //! `Cmd`, `Output`, `which`, `which_for`, `ProcError` and their helpers), and adds the logged run: the whole output to
 //! a log (or stdout and stderr to a log each), the hang watch, the wall-clock limit and the stop of the process tree
 //! (spec s11, s22 item 5), and the clean run: an allowed list of inherited variables and a scratch home removed after
-//! the run (spec s14). On unix the tree is found in the process table and stopped by signals; on Windows it runs in a
-//! job object, which is terminated whole and whose accounting gives the tree's CPU.
+//! the run (spec s14), and the traced run: the clean run with Jin's tracer naming each path its processes read and
+//! each program it could not watch (spec s8). On unix the tree is found in the process table and stopped by signals;
+//! on Windows it runs in a job object, which is terminated whole and whose accounting gives the tree's CPU.
 //!
 //! The runner is copied from Tao's procio v0.3.0.
 //!
@@ -45,6 +46,8 @@ mod kill_timeout;
 #[cfg(any(target_os = "linux", test))]
 mod linux;
 #[cfg(any(unix, windows))]
+mod logged_command;
+#[cfg(any(unix, windows))]
 mod make_scratch_home;
 mod outcome;
 mod output;
@@ -82,10 +85,14 @@ mod run;
 #[cfg(any(unix, windows))]
 mod run_clean;
 #[cfg(any(unix, windows))]
+mod run_clean_watched;
+#[cfg(any(unix, windows))]
 mod run_logged;
 mod run_report;
 mod run_spec;
 mod run_spec_new;
+#[cfg(any(unix, windows))]
+mod run_traced;
 // Process-table readers and the tree they find: on Windows the job's accounting gives the CPU and the job holds
 // the tree.
 #[cfg(unix)]
@@ -108,10 +115,14 @@ mod stop_cause_now;
 // Signals and process groups: on Windows the job holds the tree, and terminating the job stops it.
 #[cfg(unix)]
 mod stop_tree;
+mod trace;
+mod traced_run;
 // Process-table readers and the tree they find: on Windows the job's accounting gives the CPU and the job holds
 // the tree.
 #[cfg(unix)]
 mod tree_of;
+mod unseen;
+mod unseen_why;
 mod wait_deadline;
 // The unix watch loop reads the process table and signals the tree; on Windows the job serves `windows::watch_run`.
 #[cfg(unix)]
@@ -139,6 +150,11 @@ pub use run_clean::run_clean;
 #[cfg(any(unix, windows))]
 pub use run_logged::run_logged;
 pub use run_spec::RunSpec;
+#[cfg(any(unix, windows))]
+pub use run_traced::run_traced;
+pub use traced_run::TracedRun;
+pub use unseen::Unseen;
+pub use unseen_why::UnseenWhy;
 pub use which::which;
 pub use which_for::which_for;
 

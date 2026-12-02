@@ -1,0 +1,21 @@
+//! `Tracer`: the state of a ptrace tracer following a run's whole process tree.
+//!
+//! No sibling unit tests: plain data. Its methods (`Tracer::start`, `Tracer::step`) drive live tracees and are
+//! proved by `tests/trace_linux.rs` on Linux.
+
+use std::collections::{BTreeSet, HashMap};
+use std::path::PathBuf;
+
+use crate::trace::linux::wait_event::WaitEvent;
+
+/// The processes and threads being traced, the paths they named, and how the run's program ended.
+pub(crate) struct Tracer {
+    /// The run's program: the root of the traced tree, and the child this process started.
+    pub(crate) root: i32,
+    /// Each tracee by thread id, and whether it is inside a syscall (its entry stop seen, its exit stop not yet).
+    pub(crate) tracees: HashMap<i32, bool>,
+    /// Every path a tracee opened, read, listed, ran or asked about, made absolute.
+    pub(crate) read: BTreeSet<PathBuf>,
+    /// How the root ended, once it has: an `Exited` or `Killed` event.
+    pub(crate) root_end: Option<WaitEvent>,
+}

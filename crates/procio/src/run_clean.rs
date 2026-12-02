@@ -1,21 +1,14 @@
-//! `run_clean`: a logged run with an allowed list of inherited variables and a scratch home (spec s14).
+//! `run_clean`: a logged run with an allowed list of inherited variables and a scratch home (spec s14). The run
+//! itself is `run_clean_watched`, given `watch_run` to watch the program.
 //!
 //! No sibling unit tests: it starts a real program and makes and removes real folders, which a unit test may not.
 //! Its pure parts (`kept_env`, `scratch_env`, `command_for`) have their own; it is proved by the integration tests
 //! in `tests/run_clean_env.rs`, `tests/run_clean_home.rs` and `tests/run_clean_stderr_log.rs`, which run on Windows
 //! too.
 
-use std::io::{self, Write};
-use std::time::Instant;
-
 use crate::clean_run::CleanRun;
-use crate::kept_env::kept_env;
-use crate::make_scratch_home::make_scratch_home;
-use crate::outcome::Outcome;
-use crate::remove_scratch_home::remove_scratch_home;
+use crate::run_clean_watched::run_clean_watched;
 use crate::run_report::RunReport;
-use crate::scratch_env::scratch_env;
-use crate::spawn_logged::spawn_logged;
 use crate::watch_run::watch_run;
 use crate::RunSpec;
 
@@ -34,30 +27,5 @@ use crate::RunSpec;
 /// The log and the stderr log are the caller's paths, never inside the scratch home, so the evidence outlives the
 /// cleanup.
 pub fn run_clean(spec: &RunSpec, clean: &CleanRun) -> RunReport {
-    let start = Instant::now();
-    let home = if clean.scratch_home {
-        match make_scratch_home() {
-            Ok(home) => Some(home),
-            Err(error) => {
-                let reason = format!("could not make the scratch home: {error}");
-                return RunReport { outcome: Outcome::CouldNotStart { reason }, wall: start.elapsed(), cpu: None };
-            }
-        }
-    } else {
-        None
-    };
-    let kept = clean.keep_env.as_ref().map(|keep| kept_env(keep, std::env::vars_os(), cfg!(windows)));
-    let extra = home.as_deref().map(scratch_env).unwrap_or_default();
-    let (outcome, cpu) = match spawn_logged(&spec.cmd, &spec.log, spec.stderr_log.as_deref(), kept.as_deref(), &extra)
-    {
-        Ok(mut child) => watch_run(spec, &mut child, start),
-        Err(outcome) => (outcome, None),
-    };
-    if let Some(home) = home {
-        if let Err(error) = remove_scratch_home(&home) {
-            // Not `eprintln!`: it panics when stderr is closed, and the report must still be returned.
-            let _ = writeln!(io::stderr(), "could not remove the scratch home {}: {error}", home.display());
-        }
-    }
-    RunReport { outcome, wall: start.elapsed(), cpu }
+    run_clean_watched(spec, clean, watch_run)
 }
