@@ -14,7 +14,7 @@ use super::read_entry::read_entry;
 use super::FolderRead;
 
 /// Every entry git sees in the folder at `repo_root`, tracked or untracked and not ignored, read from disk and sorted
-/// by path.
+/// by path, and every path git tracks there.
 ///
 /// A listed path no longer on disk is left out of the entries, with two exceptions. A path the index holds as a
 /// gitlink, a submodule whose folder is absent, keys by its pin. A path the folder's sparse patterns leave out, as
@@ -70,5 +70,5 @@ pub fn read_folder(repo_root: &Path) -> Result<FolderRead, String> {
     }
     // Stripping a nested repository's trailing '/' can move it in the order: "a/" sorts after "a.txt", "a" before.
     entries.sort_by(|left, right| left.path.cmp(&right.path));
-    Ok(FolderRead { entries })
+    Ok(FolderRead { entries, tracked: kinds.keys().cloned().collect() })
 }

@@ -97,6 +97,7 @@ pub use covered_hash_in::covered_hash_in;
 pub use entries_reader::EntriesReader;
 pub use folder_listing::folder_listing;
 pub use folder_read::FolderRead;
+pub(crate) use in_cover::in_cover;
 pub use input_state::InputState;
 pub(crate) use list_gitlinks::list_gitlinks;
 pub use outside_state::outside_state;

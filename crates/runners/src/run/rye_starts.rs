@@ -20,14 +20,16 @@
 //! have the minimal virtualenv": `sync(SyncOptions::python_only()...)`).
 
 use super::command_word::command_word;
+use super::launcher_row::launcher_row;
 
 /// The index of the command word in `rye [--env-file <file>] run [--pyproject <file>] <command> [args...]` for
 /// `run[at]` whose base name is `rye`, or None when the form cannot be read for certain: any subcommand but `run`, an
 /// option the help does not list (`-l` and `--` included), or no command word.
 pub(crate) fn rye_starts(run: &[String], at: usize) -> Option<usize> {
-    let subcommand = command_word(run, at + 1, &[], &["--env-file"])?;
+    let row = launcher_row("rye")?;
+    let subcommand = command_word(run, at + 1, row.flags_before, row.valued_before)?;
     if run[subcommand] != "run" {
         return None;
     }
-    command_word(run, subcommand + 1, &[], &["--pyproject"])
+    command_word(run, subcommand + 1, row.flags_after, row.valued_after)
 }

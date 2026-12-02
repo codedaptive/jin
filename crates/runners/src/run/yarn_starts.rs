@@ -1,10 +1,10 @@
 //! Where `yarn` starts a program, read from yarn 1.22.22 on this machine.
 //!
 //! `yarn --help`: "Usage: yarn [command] [flags]", with the commands `exec`, `node` and `run` ("Runs a defined
-//! package script", `yarn help run`) and the options read here: the flags listed in `FLAGS`, and `--cwd <cwd>`,
-//! `--cache-folder <path>`, `--mutex <type>[:specifier]`, `--registry <url>`, `--otp <otpcode>` and the rest of
-//! `VALUED`. `--emoji [bool]`, `--prod, --production [prod]` and `--scripts-prepend-node-path [bool]` take their value
-//! only sometimes, so they give None, as do `-v` and `-h`.
+//! package script", `yarn help run`) and the options read here, the `yarn` row of `checks::LAUNCHERS`: the flags in
+//! its `flags_before`, and `--cwd <cwd>`, `--cache-folder <path>`, `--mutex <type>[:specifier]`, `--registry <url>`,
+//! `--otp <otpcode>` and the rest of its `valued_before`. `--emoji [bool]`, `--prod, --production [prod]` and
+//! `--scripts-prepend-node-path [bool]` take their value only sometimes, so they give None, as do `-v` and `-h`.
 //!
 //! yarn's `lib/cli.js`: the caller splits argv at the first `--` and passes the words after it as `endArgs` (lines
 //! 89283-89288). `main()` (line 88703) takes the first word that is neither an option nor an option's value as the
@@ -23,70 +23,24 @@
 //! `node`, which `tool_at` follows through node's reader; a yarn command such as `install` gives its own index, which
 //! `tool_at` rejects as not the tool.
 
+use super::launcher_row::launcher_row;
 use super::option_words::option_words;
 
-const FLAGS: &[&str] = &[
-    "--no-default-rc",
-    "--verbose",
-    "--offline",
-    "--prefer-offline",
-    "--enable-pnp",
-    "--pnp",
-    "--disable-pnp",
-    "--strict-semver",
-    "--json",
-    "--ignore-scripts",
-    "--har",
-    "--ignore-platform",
-    "--ignore-engines",
-    "--ignore-optional",
-    "--force",
-    "--skip-integrity-check",
-    "--check-files",
-    "--no-bin-links",
-    "--flat",
-    "--no-lockfile",
-    "--pure-lockfile",
-    "--frozen-lockfile",
-    "--update-checksums",
-    "--link-duplicates",
-    "-s",
-    "--silent",
-    "--no-progress",
-    "--non-interactive",
-    "--no-node-version-check",
-    "--focus",
-];
-
-const VALUED: &[&str] = &[
-    "--use-yarnrc",
-    "--link-folder",
-    "--global-folder",
-    "--modules-folder",
-    "--preferred-cache-folder",
-    "--cache-folder",
-    "--mutex",
-    "--cwd",
-    "--proxy",
-    "--https-proxy",
-    "--registry",
-    "--network-concurrency",
-    "--network-timeout",
-    "--otp",
-];
-
-/// The index of the word `yarn` at `run[at]` starts: the command word, or the word after `run`; None when the form
-/// cannot be read for certain: `exec`, an option the help does not list or whose value is optional, no command word,
-/// `run` followed by an option or nothing, or a `--` anywhere after the started word.
+/// The index of the word `yarn` at `run[at]` starts: the command word (read so by the row's `bare_name`), or the word
+/// after `run`; None when the form cannot be read for certain: `exec`, an option the help does not list or whose
+/// value is optional, no command word, a bare command word when the row's `bare_name` is false, `run` followed by an
+/// option or nothing, or a `--` anywhere after the started word.
 pub(crate) fn yarn_starts(run: &[String], at: usize) -> Option<usize> {
+    let row = launcher_row("yarn")?;
     let mut next = at + 1;
     let started = loop {
         let word = run.get(next)?;
         match word.as_str() {
             "exec" => return None,
             "run" => break run.get(next + 1).filter(|name| !name.starts_with('-')).map(|_| next + 1)?,
-            _ if word.starts_with('-') => next += option_words(word, FLAGS, VALUED)?,
-            _ => break next,
+            _ if word.starts_with('-') => next += option_words(word, row.flags_before, row.valued_before)?,
+            _ if row.bare_name => break next,
+            _ => return None,
         }
     };
     (!run[started + 1..].iter().any(|word| word == "--")).then_some(started)
