@@ -9,7 +9,7 @@ pub enum ExitStatus {
     /// At least one check failed.
     Failed = 1,
     /// A usage error, a problem in a check file or in a receipt file, no check matches, not a git repository, a commit
-    /// that does not resolve, a covered path the folder left out (`ccjin run`).
+    /// that does not resolve, a covered path, or a check's own file or receipts, the folder left out (`ccjin run`).
     Usage = 2,
     /// A check's runner or tool, or git, is not available.
     NotAvailable = 3,

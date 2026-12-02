@@ -186,10 +186,11 @@ below, `exit`, `next`.
 
 | Case | Error members | exit |
 |---|---|---|
-| a needed program is not installed | `error` (string, `not available`), `tool` (string, the missing program) | 3 |
+| a needed program is not installed | `error` (string, `not available`), `tool` (string, the missing program; `jj` for a `.jj` folder where jj is not installed) | 3 |
 | a program ccjin ran failed | `error` (string, `broken`), `reason` (string) | 5 |
 | a commit with no check file | `error` (string, `no check file`) | 6 |
 | not a git repository, a commit that does not resolve, no check file here, nothing to reproduce, no proposal for `init` | `error` (string, the message itself, e.g. `not a git repository`) | 2 |
+| `ccjin run`: a selected check covers or also takes in a path, or the path is its own check file or under `validation/jin/`, and the folder left it out; nothing runs | `error` (string, `not checked out`), `check` (string, the check's id), `path` (string, the path left out); `next` is the fix: `jj sparse set --add <path>` in a jj folder, else `mr need <path>` where Mortar is installed, else `git sparse-checkout add <path>` | 2 |
 | the check files have problems | not this shape: answered as the report above, `problems` filled | per the report |
 
 A command line ccjin cannot act on has no `verb`: `error` (string, `usage`), `what` (string, what is wrong), `fix` (string,

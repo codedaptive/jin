@@ -94,7 +94,12 @@ fn verbs_select_checks_by_skip_worktree_cover() {
                     assert_eq!(json["exit"], 2);
                     assert!(json.get("checks").is_none());
                     let next = json["next"].as_str().unwrap();
-                    assert!(next == format!("mr need {path}") || next == format!("git sparse-checkout add {path}"));
+                    let expected = if procio::which("mr").is_some() {
+                        format!("mr need {path}")
+                    } else {
+                        format!("git sparse-checkout add {path}")
+                    };
+                    assert_eq!(next, expected);
                     assert!(!repo.0.join(".jin").exists());
                 }
                 "status" => {
