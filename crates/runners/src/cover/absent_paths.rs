@@ -11,7 +11,7 @@ use super::folder_absences::folder_absences;
 
 /// Each path the folder at `repo_root` (the repository's top) holds whose file is not on disk, `/`-separated, with
 /// whether the folder's sparse patterns leave it out or it is deleted, sorted by path. It is the same decision
-/// `read_covered_code` keys by: both call `folder_absences`. A `.jj` folder where jj cannot run is an error, never a
+/// `read_folder` keys by: both call `folder_absences`. A `.jj` folder where jj cannot run is an error, never a
 /// deletion.
 ///
 /// In a jj folder `@` is the folder's commit: a path `@` holds outside the patterns whose file is not on disk is
