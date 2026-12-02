@@ -31,6 +31,8 @@ mod is_cover_glob;
 mod is_never_covered;
 mod kind;
 mod kind_word;
+mod launcher;
+mod launchers;
 mod line_col;
 mod measure_number;
 mod measure_numbers;
@@ -120,6 +122,8 @@ mod is_cover_glob_tests;
 mod is_never_covered_tests;
 #[cfg(test)]
 mod kind_word_tests;
+#[cfg(test)]
+mod launchers_tests;
 #[cfg(test)]
 mod line_col_tests;
 #[cfg(test)]
@@ -215,6 +219,8 @@ pub use is_cover_glob::is_cover_glob;
 pub use is_never_covered::is_never_covered;
 pub use kind::Kind;
 pub use kind_word::kind_word;
+pub use launcher::Launcher;
+pub use launchers::LAUNCHERS;
 pub use measure_number::MeasureNumber;
 pub use measure_numbers::measure_numbers;
 pub use outside_members::outside_members;

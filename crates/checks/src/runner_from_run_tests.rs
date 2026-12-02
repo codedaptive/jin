@@ -96,6 +96,16 @@ fn python_launchers_without_run_pytest_are_none() {
 }
 
 #[test]
+fn launchers_pass_unlisted_options_over_and_only_python_launchers_give_pytest() {
+    assert_eq!(runner(&["poetry", "--foo", "run", "pytest"]), Some("pytest"));
+    assert_eq!(runner(&["pdm", "run", "--unlisted", "pytest"]), Some("pytest"));
+    assert_eq!(runner(&["hatch", "run", "-x", "pytest"]), Some("pytest"));
+    assert_eq!(runner(&["pipenv", "run", "--system", "--foo", "pytest"]), Some("pytest"));
+    assert_eq!(runner(&["bun", "--foo", "x", "pytest"]), None);
+    assert_eq!(runner(&["yarn", "run", "pytest"]), None);
+}
+
+#[test]
 fn bun_gives_jest_or_vitest_only_through_x() {
     assert_eq!(runner(&["bun", "x", "vitest", "run"]), Some("vitest"));
     assert_eq!(runner(&["bun", "x", "jest"]), Some("jest"));
