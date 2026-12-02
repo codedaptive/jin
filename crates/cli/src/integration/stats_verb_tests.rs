@@ -37,9 +37,7 @@ fn run_records_and_stats_without_a_session() {
     let (code, out, err) = invoke_in(&repo, &home, &["run", "no-such-check"], None);
     assert_eq!(code, 2, "{out} {err}");
     let text = fs::read_to_string(&log).unwrap();
-    assert_eq!(text.lines().count(), 4);
-    let last: serde_json::Value = serde_json::from_str(text.lines().last().unwrap()).unwrap();
-    assert_eq!(last["checks"], serde_json::json!([]));
+    assert_eq!(text.lines().count(), 3, "an exit-2 run writes no line");
     let config = home.0.join(".config/ccjin/config.toml");
     fs::create_dir_all(config.parent().unwrap()).unwrap();
     fs::write(config, "stats = false\n").unwrap();

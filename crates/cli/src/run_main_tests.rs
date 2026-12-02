@@ -87,6 +87,15 @@ fn a_usage_error_under_json_is_one_object() {
 }
 
 #[test]
+fn run_reach_usage_error_has_no_runs_line() {
+    let args = ["run".to_string(), "--reach".to_string(), "main".to_string()];
+    let error = crate::args::parse_args(&args).unwrap_err();
+    let answer = crate::verbs::usage_answer(&error, false);
+    assert_eq!(answer.code, 2);
+    assert_eq!(answer.runs, None);
+}
+
+#[test]
 fn a_text_run_puts_the_line_first_and_the_answer_after_it() {
     let (code, out, err) = call(&OneAnswered, &["run"], Some("s"));
     assert_eq!(code, 0);
