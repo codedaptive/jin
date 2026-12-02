@@ -10,7 +10,7 @@
       "env": {},
       "file": "crates/runners/jin.toml",
       "fresh": null,
-      "id": "runners-zone",
+      "id": "runners-zone-slow",
       "ignore": [],
       "kind": "test",
       "level": "zone",
@@ -27,36 +27,39 @@
         "Cargo.toml",
         "--test",
         "run_check",
-        "--test",
-        "reproduce_rustc"
+        "--",
+        "--ignored",
+        "--skip",
+        "item18::"
       ],
       "runner": "cargo",
       "starts": null,
       "tools": [
         "git",
-        "pytest",
         "go",
-        "node",
-        "vitest"
+        "xcrun",
+        "swift"
       ]
     },
-    "definition_hash": "db8f3774a7d8174cdec05e1520b52d21107f80c871d9f1f094cc7b54cfb844d3",
-    "id": "runners-zone",
+    "definition_hash": "e12b8353fd33b212fa412fdf19c9cef7b2da638efd95b6b38029c76ff46598bd",
+    "id": "runners-zone-slow",
     "kind": "test",
     "level": "zone"
   },
   "code": {
-    "after": "9c1811b71f52eb04747216a2723feec3314501c8a054238bca44b96141ef788e",
-    "before": "9c1811b71f52eb04747216a2723feec3314501c8a054238bca44b96141ef788e",
+    "after": "7557e5abc57a7250dd34257449c9ee41c1083d7294dd15a791c0771e398cfe84",
+    "before": "7557e5abc57a7250dd34257449c9ee41c1083d7294dd15a791c0771e398cfe84",
     "clean": false,
-    "commit": "c6495df3fff284c316e9f552357bbd2cf8215b4a",
+    "commit": "60e13ebc39fa4e7bbe68740fe6ee1f53e62ee176",
     "cover": "package",
     "files": {
-      ".cargo-gate.lock": "665b9b46b49bbf8a926dd2b17751fa203125e3efaf20830f005b29e5cc268ee5",
       ".gitattributes": "c3cb1ed4eb581437f01e2fee5e040112d91c2f31e595a3608652183598fe8858",
+      ".gitignore": "17df932fede18828af831c78feaae9d40681dd828539e951a092e53142424a26",
       "Cargo.lock": "161b95871e6ef63bb136c514594e2e5f93d15beeac7b0872065ac09d22842ea5",
       "Cargo.toml": "a59e19e1edd2acedf536495bf4ee7ca310eb8d6742bce060bcfae0cd786e308b",
+      "LICENSE": "08f841488dbb4297f2b9acba4370889ddd43605ea8395c9ff801001e4f188b7c",
       "Makefile": "694c0ccf224ba474655b14ef43a45ae14c07a185b31120f5b44499ee988acea4",
+      "NOTICES": "6ce582925ac5e43727d8c6bf32d9612c1e6087876f194a0304952988de1a4a4f",
       "crates/checks/Cargo.toml": "73264be49c1ab5a9220b4a818153e18ac9d26b33f76da193a13194bc2e88c326",
       "crates/checks/jin.toml": "25fd6b34b4983a08c615e0a3b0b00c13157bb6becf0805339a77830eda8f5b35",
       "crates/checks/src/as_bool.rs": "2b63ae527d71237820eec62a9ee272b287e4ff3de9cdfcebff5c76c62cfef6b9",
@@ -1288,10 +1291,10 @@
     "paths": [],
     "sealed": false
   },
-  "id": "c5711110fb6f3f04",
+  "id": "7bade395d25232b4",
   "log": {
-    "chars": 9447,
-    "hash": "96f05a34159ad191e7adfe85198c8bcc1cbfe3d3e581536f4a265a8f602ac983"
+    "chars": 480,
+    "hash": "3e835f54d2fbf2980fbf3fc9bd86d286b55b601b35794a0ec18b5f416aff030f"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -1301,36 +1304,29 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "1cda1aae736ddd1cb22cebdbcd83ad05df47fb1b42e8fc6b790bf52862203b90",
+  "signature": "f382490628af587c3fd928b894c13bd7ff9407c784ca9368c1fd813772198373",
   "tests": {
-    "earlier_list": "4345512695c5654e",
+    "earlier_list": "4015c8966b4e287a",
     "failed": 0,
     "failures": [],
-    "list": "4345512695c5654e",
+    "list": "4015c8966b4e287a",
     "missing": [],
-    "passed": 114,
-    "skipped": 4,
-    "skipped_names": [
-      "go::go_tool_version_has_no_go_prefix",
-      "go::only_skipped_tests_are_no_tests",
-      "item18::sealed_index_kinds_inner",
-      "swift::swift_reports_tests_and_reruns_failed_names"
-    ]
+    "passed": 3,
+    "skipped": 0
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 22.95,
+    "cpu_seconds": 22.96,
     "load": null,
-    "started_ms": 1796177232779,
-    "wall_seconds": 33.802780083
+    "started_ms": 1796183978442,
+    "wall_seconds": 36.488934375
   },
   "tools": {
     "cargo": "1.95.0",
     "git": "2.56.0",
     "go": "1.27.3",
-    "node": "v26.12.0",
-    "pytest": "9.1.1",
     "rustc": "1.95.0",
-    "vitest": "vitest/5.1.1 darwin-arm64 node-v26.12.0"
+    "swift": "6.4.2",
+    "xcrun": "72."
   }
 }
