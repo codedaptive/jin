@@ -1,6 +1,4 @@
 //! `narrowed_words`: the check's `run` words narrowed to a named set of tests, when its runner can build that set.
-//!
-//! No sibling unit tests: proved through narrows_tests and run_command_tests, its two callers' tests.
 
 use checks::Check;
 

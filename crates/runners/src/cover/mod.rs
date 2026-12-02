@@ -33,6 +33,7 @@ mod sparse_list_patterns;
 mod submodule_content;
 mod uncommitted_bytes;
 mod untracked_path;
+mod wanted_entries;
 
 #[cfg(test)]
 mod absence_of_tests;
@@ -62,6 +63,8 @@ mod same_folder_tests;
 mod sparse_list_patterns_tests;
 #[cfg(test)]
 mod uncommitted_bytes_tests;
+#[cfg(test)]
+mod wanted_entries_tests;
 
 pub use absence::Absence;
 pub use absent_paths::absent_paths;

@@ -17,9 +17,9 @@ use super::folder_absences::folder_absences;
 /// In a jj folder `@` is the folder's commit: a path `@` holds outside the patterns whose file is not on disk is
 /// `LeftOut`; a path git tracks that `@` does not hold, or that is missing inside the patterns, is `Deleted`.
 ///
-/// For cli's refusal: only a covered `LeftOut` path is "not checked out" in spec s8's sense, and is refused with the
-/// fix. A `Deleted` path is never refused: a deletion is the folder's own edit, and the hash keys it (spec s8: git's
-/// tree plus the folder's own edits).
+/// The contract cli's refusal (spec s8) reads: it refuses only a covered `LeftOut` path, as "not checked out", with the
+/// fix. A `Deleted` path is never refused: a deletion is the folder's own edit, and the hash has no entry for it (spec
+/// s8: git's tree plus the folder's own edits).
 pub fn absent_paths(repo_root: &Path) -> Result<Vec<(String, Absence)>, String> {
     let tracked = GitVcs::default().tracked_entries(repo_root).map_err(|err| err.to_string())?;
     Ok(folder_absences(repo_root, &tracked)?.into_iter().map(|entry| (entry.path, entry.absence)).collect())

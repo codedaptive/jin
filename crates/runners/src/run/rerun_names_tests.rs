@@ -125,7 +125,7 @@ fn rerun_names_gives_the_failed_tests_of_a_narrowable_failed_run() {
         let entries: Vec<TestEntry> =
             row.entries.iter().map(|(name, outcome)| TestEntry::new(*name, *outcome)).collect();
         let expected = row.expected.map(|names| names.iter().map(|name| (*name).to_string()).collect::<Vec<_>>());
-        let got = rerun_names(&check(Kind::Test, runner, row.run), row.reader, &outcome, &entries);
+        let got = rerun_names(&check(Kind::Test, runner, row.run), &outcome, &entries);
         assert_eq!(got, expected, "{}", row.case);
     }
 }

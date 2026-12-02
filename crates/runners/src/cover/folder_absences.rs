@@ -15,11 +15,11 @@ use super::absent_entry::AbsentEntry;
 use super::in_sparse_patterns::in_sparse_patterns;
 use super::jj_sparse::jj_sparse;
 
-/// The absent paths of the folder at `repo_root` (the repository's top), whose git `tracked` entries are given,
-/// sorted by path, each listed once. This is the one decision both `read_covered_code` (what it keys by the commit or
-/// the index) and `absent_paths` (what cli's refusal reads) use, so the hash and the refusal see the same paths (spec
-/// s8: a path the patterns leave out is hashed as the folder's commit holds it, and a tracked path missing inside the
-/// patterns is a deletion, the folder's own edit).
+/// The absent paths of the folder at `repo_root` (the repository's top), whose git `tracked` entries are given, sorted
+/// by path, each listed once. This is the one decision both `read_covered_code` (what it keys by the commit or the
+/// index) and `absent_paths` (what cli's refusal is to read) use, so the hash and the refusal are to see the same paths
+/// (spec s8: a path the patterns leave out is hashed as the folder's commit holds it, and a tracked path missing inside
+/// the patterns is a deletion, the folder's own edit).
 ///
 /// In a git folder (no `.jj`) each tracked entry that is not checked out is absent: skip-worktree, which sparse
 /// checkout sets, is left out and keys by its index entry; a missing file is a deletion.

@@ -92,6 +92,8 @@ mod missing_for_tests;
 #[cfg(test)]
 mod missing_tool_tests;
 #[cfg(test)]
+mod narrowed_words_tests;
+#[cfg(test)]
 mod narrows_tests;
 #[cfg(test)]
 mod node_starts_tests;
