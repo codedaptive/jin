@@ -1,29 +1,25 @@
 //! `watch_run`: watch a started run until it ends or Jin stops it, then stop what it left running.
 //!
 //! No sibling unit tests: it waits on and signals a real process, which a unit test may not. Its decisions
-//! (`HangWatch`, `StopCause::now`, `RootState`, `exit_outcome`, `alive_line`) have their own; it is proved by the
-//! integration tests in `tests/run_logged.rs`.
+//! (`HangWatch`, `StopCause::now`, `RootState`, `exit_outcome`, `alive_line`) have their own. Its tick is `Tick`'s
+//! (`sample`, `alive`, `finish`), shared with Linux's `watch_traced`; `Tick` has no unit tests of its own, since it
+//! reads the process table's rows, the clock and the log files and writes stderr. Both are proved by the integration
+//! tests in `tests/run_logged.rs`.
 
-use std::io::{self, Write};
+use std::io;
 use std::os::unix::process::ExitStatusExt;
 use std::process::{Child, ExitStatus};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::alive_line::alive_line;
-use crate::copy_log_to_stderr::copy_log_to_stderr;
-use crate::cpu_ledger::CpuLedger;
 use crate::exit_outcome::exit_outcome;
-use crate::hang_watch::HangWatch;
 use crate::outcome::Outcome;
-use crate::output_bytes::output_bytes;
 use crate::process_row::ProcessRow;
 use crate::read_process_table::read_process_table;
 use crate::root_state::RootState;
 use crate::run_spec::RunSpec;
-use crate::sample_tree_cpu::sample_tree_cpu;
-use crate::stop_cause::StopCause;
 use crate::stop_tree::stop_tree;
+use crate::tick::Tick;
 
 /// Every `spec.tick`, reads the process table once. When the child's row shows it has exited (a zombie), stops
 /// what it left running with `stop_tree`, which reaps it after. While it runs: samples the tree's CPU (timed from
@@ -45,52 +41,25 @@ use crate::stop_tree::stop_tree;
 pub(crate) fn watch_run(spec: &RunSpec, child: &mut Child, start: Instant) -> (Outcome, Option<Duration>) {
     let program = spec.cmd.program.to_string_lossy();
     let root = child.id();
-    let mut ledger = CpuLedger::default();
-    let mut watch = HangWatch::new(spec.hang_window);
-    let mut table_read = false;
-    let mut lens = (0, 0);
-    let mut copied = 0u64;
-    let mut copied_err = 0u64;
-    let mut alive_at = Duration::ZERO;
+    let mut tick = Tick::new(spec.hang_window);
     let (status, stopped) = loop {
         let read_from = start.elapsed();
         let rows = read_process_table();
         if let Some(status) = ended(spec, child, rows.as_deref()) {
             break (status, None);
         }
-        let elapsed = start.elapsed();
-        let tree_cpu = rows.map(|rows| sample_tree_cpu(&mut ledger, &rows, root));
-        table_read |= tree_cpu.is_some();
-        lens = output_bytes(&spec.log, spec.stderr_log.as_deref(), lens);
-        let output_len = lens.0.saturating_add(lens.1);
-        if spec.pass_through {
-            copied = copy_log_to_stderr(&spec.log, copied);
-            copied_err = spec.stderr_log.as_deref().map_or(0, |path| copy_log_to_stderr(path, copied_err));
-        }
-        if let Some(cause) = StopCause::now(spec, &mut watch, read_from..elapsed, output_len, tree_cpu) {
+        let (cause, _) = tick.sample(spec, &program, root, rows, read_from, start);
+        if let Some(cause) = cause {
             break (stop_tree(child, spec.kill_grace, spec.tick), Some(cause));
-        }
-        if spec.alive_every.is_some_and(|every| elapsed - alive_at >= every) {
-            // Not `eprintln!`: it panics when stderr is closed (`ccjin ... 2>&1 | head` after head exits), and the
-            // panic would leave the running tree unwatched and never stopped. A lost alive line costs nothing.
-            let _ = writeln!(io::stderr(), "{}", alive_line(&program, elapsed, output_len));
-            alive_at = elapsed;
         }
         thread::sleep(spec.tick);
     };
-    // The last copying tick misses what the program wrote after it, and what it or its leftovers wrote while being
-    // stopped; this copy takes the log, then the stderr log, to its last byte as the run ends.
-    if spec.pass_through {
-        copy_log_to_stderr(&spec.log, copied);
-        if let Some(path) = spec.stderr_log.as_deref() {
-            copy_log_to_stderr(path, copied_err);
-        }
-    }
+    let cpu = tick.finish(spec);
     let outcome = match status {
         Ok(status) => exit_outcome(status.code(), status.signal(), stopped),
         Err(error) => Outcome::CouldNotStart { reason: format!("could not wait for {program}: {error}") },
     };
-    (outcome, table_read.then(|| ledger.total()))
+    (outcome, cpu)
 }
 
 /// The child's exit status once it has ended, `None` while it runs. A zombie row in `rows` means it has exited:
