@@ -11,9 +11,10 @@ use super::path_selects;
 /// checks only when it is a path git tracks (`tracked`, every path in git's index whether checked out or not, holds a
 /// file equal to it or under it): every check whose check file is in that folder or below it, and every check with a
 /// `covers` whose cover set, as `cover` gives it, the path reaches (`path_selects`): a set of `None`, the whole
-/// repository or a package cover that cannot be resolved, is reached by every tracked path that is or holds a file
-/// outside the folders no check covers (`is_never_covered`, spec s4). A check with no `covers` is named by a path
-/// through its check file's folder alone.
+/// repository, is reached by every tracked path that is or holds a file outside the paths no check covers
+/// (`is_never_covered`, spec s4). A package cover that cannot be resolved (`cover` gives `Err`) is named by every
+/// tracked path, so its `broken` report shows. A check with no `covers` is named by a path through its check file's
+/// folder alone.
 /// Any other selector names nothing. `cover` is asked only for path selectors, once per check at most. A level, when
 /// given, keeps only the checks of that level.
 pub fn select_checks<'a>(
@@ -21,7 +22,7 @@ pub fn select_checks<'a>(
     selectors: &[String],
     level: Option<&str>,
     tracked: &[String],
-    cover: &dyn Fn(&Check) -> Option<Vec<String>>,
+    cover: &dyn Fn(&Check) -> CoverSet,
 ) -> Vec<&'a Check> {
     let selectors: Vec<(&str, Selector)> = selectors
         .iter()
@@ -39,7 +40,10 @@ pub fn select_checks<'a>(
                     Selector::Path => {
                         in_folder(selector, check)
                             || (check.cover != Cover::Repository
-                                && path_selects(cover_set.get_or_init(|| cover(check)).as_deref(), tracked, selector))
+                                && match cover_set.get_or_init(|| cover(check)) {
+                                    Ok(set) => path_selects(set.as_deref(), tracked, selector),
+                                    Err(_) => true,
+                                })
                     }
                     Selector::Nothing => false,
                 })
@@ -47,6 +51,9 @@ pub fn select_checks<'a>(
         .filter(|check| level.is_none() || check.level.as_deref() == level)
         .collect()
 }
+
+/// A check's cover set as `selection_cover` gives it: `None` the whole repository, `Err` a package it cannot resolve.
+type CoverSet = Result<Option<Vec<String>>, String>;
 
 /// What one selector, its trailing `/` taken off, stands for.
 enum Selector {
