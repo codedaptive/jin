@@ -1,4 +1,4 @@
-<!-- Hero image slot: docs/assets/jin-hero.png (the Code Chi family cover; not in the tree yet). -->
+<img src="docs/assets/jin-hero.png" alt="Code Chi Jin: never re-run a test that already passed. Proof of every run, saved in your repo." width="100%">
 
 <div align="center">
 
