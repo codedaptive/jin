@@ -1,6 +1,7 @@
 //! `left_out_contents`: what the index holds for the tracked paths a git folder's sparse checkout leaves out.
 //!
-//! It starts git, so it has no unit tests; tests/run_check/left_out_key.rs proves it on unix. The listing runs through
+//! It starts git, so tests/run_check/left_out_key.rs and tests/run_check/jj_left_out_key.rs prove it on unix; its pure
+//! part, which paths are read and by which ids, is `wanted_entries`, with sibling tests. The listing runs through
 //! procio because ccvcslib's `tracked_entries` gives no object id.
 
 use std::collections::BTreeMap;
@@ -14,31 +15,24 @@ use receipts::EntryContent;
 
 use super::blob_contents::blob_contents;
 use super::index_ids::index_ids;
+use super::wanted_entries::wanted_entries;
 
-/// ccvcslib's bound for a git read.
+/// The 60 s cap of ccvcslib's bound for a git read; its 10 s stall limit is not applied here.
 const GIT_READ_LIMIT: Duration = Duration::from_secs(60);
 
 /// Each path of `left_out` (a tracked path with skip-worktree set, which a git folder's sparse checkout sets, with
-/// its index kind) by the content its index entry holds: one `git ls-files -z -s` for the ids, then `blob_contents`.
-/// A nested repository is skipped, since it keys by its pin already; with nothing else to read, git is not run and the
-/// map is empty. A path the index holds no id for, or a git call that fails, is an error.
+/// its index kind) by the content its index entry holds: `wanted_entries` picks the paths and their ids from one
+/// `git ls-files -z -s`, then `blob_contents` reads them. A nested repository is skipped, since it keys by its pin
+/// already; with nothing else to read, git is not run and the map is empty. A path the index holds no id for, or a
+/// git call that fails, is an error.
 pub(crate) fn left_out_contents(
     repo_root: &Path,
     left_out: &[(String, RevisionEntryKind)],
 ) -> Result<BTreeMap<String, EntryContent>, String> {
-    let files: Vec<&(String, RevisionEntryKind)> =
-        left_out.iter().filter(|(_, kind)| *kind != RevisionEntryKind::NestedRepository).collect();
-    if files.is_empty() {
+    let wanted = wanted_entries(left_out, || index_ids(&index_listing(repo_root)?))?;
+    if wanted.is_empty() {
         return Ok(BTreeMap::new());
     }
-    let ids = index_ids(&index_listing(repo_root)?)?;
-    let wanted = files
-        .into_iter()
-        .map(|(path, kind)| match ids.get(path) {
-            Some(id) => Ok((path.clone(), *kind, id.clone())),
-            None => Err(format!("the index holds no entry for {path}")),
-        })
-        .collect::<Result<Vec<_>, String>>()?;
     blob_contents(repo_root, &wanted)
 }
 

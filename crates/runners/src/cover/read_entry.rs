@@ -17,7 +17,9 @@ use super::own_top::own_top;
 use super::submodule_content::submodule_content;
 
 /// The entry at `path` under `repo_root` (its path without the trailing `/` git lists a nested repository with),
-/// as it stands on disk now: a link by its target (off unix with `\` turned to `/`), a file by its executable bit and
+/// as it stands on disk now (or, for a left-out path whose file is not on disk, the entry the folder holds for it: the
+/// index entry in a git folder, the blob in `@` in a jj workspace): a link by its target
+/// (off unix with `\` turned to `/`), a file by its executable bit and
 /// bytes. On unix the exec bit comes from disk; off unix a file's exec bit comes from `kind`, its index kind (`None`
 /// when untracked), and a file whose index kind is a link (a link checked out as a plain file) keys as that link
 /// with its bytes as the target. A directory that is the

@@ -20,11 +20,12 @@ const NEXTEST: &str = "        PASS [   0.004s] adder tests::a\n        FAIL [  
     \x20       PASS [   0.006s] adder tests::b\n";
 const FAILED_LOST: &str = "test x ... ok\ntest y ... child textFAILED\n\
     test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
-// Recorded from a cli-zone log: a test's own stderr line, written in pieces, around libtest's result line.
+// Shaped on a cli-zone log: a test's own stderr line, written in pieces, around libtest's result line (only the glued
+// line and the lone `ok` come from the log).
 const GLUED_BEFORE: &str = "test p ... ok\n\
     run_empty_json: test integration::platform_verb_tests::platform_verb_a_status ... ok\nok\n\
     test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
-const COLOURED:&str = "test x ... ok\ntest y ... child textok\n\
+const COLOURED: &str = "test x ... ok\ntest y ... child textok\n\
     test result: \x1b[32mok\x1b[0m. \x1b[1m2\x1b[0m passed; 0 failed; 0 ignored; 0 measured\n";
 
 #[test]

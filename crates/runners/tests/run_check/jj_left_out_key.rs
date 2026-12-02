@@ -1,9 +1,9 @@
 //! Spec s8: a folder whose jj sparse patterns leave tracked paths out keys those paths as the commit holds them, so it
 //! gives the same hash as a full one; a tracked path missing inside the patterns is a deletion; and a folder holding
-//! `.jj` where jj cannot run could not be read, never a pass. `absent_paths`, the decision cli's refusal uses, tells
-//! the same left-out paths from the same deletion. jj's working-copy commit `@`, not git's index, says which paths
-//! there are: a path `@` holds outside the patterns is left out, and a path git's index holds that `@` does not is
-//! the folder's own deletion, inside the patterns or out.
+//! `.jj` where jj cannot run could not be read, never a pass. `absent_paths`, the decision cli's refusal is to read,
+//! tells the same left-out paths from the same deletion. jj's working-copy commit `@`, not git's index, says which
+//! paths there are: a path `@` holds outside the patterns whose file is not on disk is left out, and a path git's index
+//! holds that `@` does not is the folder's own deletion, inside the patterns or out.
 // Unix only: the full folder's expected entries read an exec bit and a link from disk.
 #![cfg(unix)]
 
@@ -105,7 +105,7 @@ fn a_path_deleted_inside_the_patterns_is_a_deletion() {
         if read.hash == full.hash || read.entries != expected {
             failures.push(format!("{case}: expected {expected:?}\n  read {:?}", read.entries));
         }
-        // cli's refusal decides by absent_paths: the same paths left out, and the deletion a deletion.
+        // cli's refusal is to decide by absent_paths: the same paths left out, and the deletion a deletion.
         check_absent(case, &dir, absent, &mut failures);
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));

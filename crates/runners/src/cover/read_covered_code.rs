@@ -21,11 +21,12 @@ use super::CoveredCode;
 ///
 /// A listed path no longer on disk is left out of the entries, with two exceptions. A path the index holds as a
 /// gitlink, a submodule whose folder is absent, keys by its pin. A path the folder's sparse patterns leave out, as
-/// `folder_absences` decides (the same decision cli's refusal reads through `absent_paths`), keys by what the folder
-/// holds for it: in a git folder a skip-worktree path by its index entry, and in a jj workspace a path outside its
-/// patterns by jj's working-copy commit, which also adds such a path git does not list. So a sparse folder and a full
-/// one give the same hash. A tracked path missing inside the patterns, and in a jj workspace a path its working-copy
-/// commit does not hold, inside the patterns or out, is a deletion, the folder's own edit, and is not hashed.
+/// `folder_absences` decides (the same decision `absent_paths` returns, which cli's refusal is to read), keys by what
+/// the folder holds for it: in a git folder a skip-worktree path by its index entry, and in a jj workspace a path
+/// outside its patterns by jj's working-copy commit, which also adds such a path git does not list. So a sparse folder
+/// and a full one give the same hash. A tracked path missing inside the patterns, and in a jj workspace a path its
+/// working-copy commit does not hold, inside the patterns or out, is a deletion, the folder's own edit, and is not
+/// hashed.
 ///
 /// A directory is a declared submodule when the index holds it as a gitlink. A directory's commit and changes are read
 /// only when it is the top of its own repository; a declared one that is not keys by the commit its gitlink pins, with
