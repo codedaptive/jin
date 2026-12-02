@@ -165,6 +165,7 @@ pub use narrows::narrows;
 pub use pinning_files_for::pinning_files_for;
 pub(crate) use program_base_name::program_base_name;
 pub(crate) use reader_for::reader_for;
+pub(crate) use reader_named::reader_named;
 pub use run_check::run_check;
 pub use run_check_and_versions::run_check_and_versions;
 pub(crate) use run_check_and_versions_with::run_check_and_versions_with;

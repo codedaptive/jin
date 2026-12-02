@@ -26,4 +26,7 @@ pub(crate) const RUNNER: Runner = Runner {
     reach_filter: None,
     reach_unplaced: &[],
     build_seconds: Some(build_seconds),
+    // SwiftPM reads Package.swift, Package.resolved and the manifests of the local packages it depends on;
+    // each of those shapes the build, so none is only way-finding.
+    way_finding: None,
 };

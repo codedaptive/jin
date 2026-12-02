@@ -21,8 +21,9 @@ pub mod swift;
 pub mod text;
 pub mod vitest;
 
-pub use cover::{absent_paths, covered_code_in, covered_hash_in, folder_listing, read_folder};
-pub use cover::{Absence, CoveredCode, EntriesReader, FolderRead};
+pub use cover::{absent_paths, covered_code_in, covered_hash_in, folder_listing, outside_state, read_folder};
+pub use cover::{way_finding_in, way_finding_reads};
+pub use cover::{Absence, CoveredCode, EntriesReader, FolderRead, InputState, OutsideState};
 pub use entry::{TestEntry, TestOutcome};
 pub use reach::run_reach_and_versions;
 pub use reach::{reach_command, reach_filter, reach_unplaced};

@@ -22,4 +22,7 @@ pub(crate) const RUNNER: Runner = Runner {
     reach_filter: None,
     reach_unplaced: &[],
     build_seconds: None,
+    // the runner reads a results file; the tool is whatever the check's command runs, so it knows of
+    // nothing that tool reads only to find its way.
+    way_finding: None,
 };

@@ -4,7 +4,7 @@ use receipts::Verdict;
 use runners::cover::read_covered_code;
 use std::fs;
 
-fn workspace() -> (TempDir, Check) {
+pub(super) fn workspace() -> (TempDir, Check) {
     let dir = TempDir::new();
     fs::write(dir.path("Cargo.toml"), "[workspace]\nmembers = [\"crates/*\"]\n[workspace.dependencies]\nmid = { path = \"crates/mid\" }\n").unwrap();
     fs::write(dir.path("README.md"), "before\n").unwrap();

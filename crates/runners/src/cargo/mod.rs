@@ -36,6 +36,7 @@ mod reach_words;
 mod read_tests;
 mod runner;
 mod unread_results;
+mod way_finding;
 
 #[cfg(test)]
 mod binary_header_tests;
@@ -75,6 +76,8 @@ mod reach_words_tests;
 mod read_tests_tests;
 #[cfg(test)]
 mod unread_results_tests;
+#[cfg(test)]
+mod way_finding_tests;
 
 pub use broken_phrases::BROKEN_PHRASES;
 pub use build_errors::build_errors;

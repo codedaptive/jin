@@ -30,4 +30,7 @@ pub(crate) const RUNNER: Runner = Runner {
     reach_filter: None,
     reach_unplaced: reach_unplaced(),
     build_seconds: None,
+    // what pytest reads to find its rootdir and config (pytest.ini, pyproject.toml, tox.ini, setup.cfg,
+    // conftest.py, the __init__.py files up the tree) configures or is imported by the tests: each is an input.
+    way_finding: None,
 };
