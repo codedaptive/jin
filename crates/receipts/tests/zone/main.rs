@@ -13,6 +13,7 @@ mod rekey_on_change;
 mod store_from_pull;
 mod run_in_repo_folder;
 mod proof_at_commit;
+mod proven_read_once;
 mod public_folder_helpers;
 mod secret_test_name;
 mod killed_write;
