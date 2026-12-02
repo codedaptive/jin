@@ -16,7 +16,8 @@ use std::path::Path;
 /// check file is not read. A file a check names counts as in the repository when git tracks it or lists it as
 /// untracked and not ignored. The tracked files are `checked_out_paths`, which leaves out a tracked file missing from
 /// the disk and every skip-worktree entry, so a skip-worktree jin.toml is not read.
-/// The UTF-8 paths of both kinds, tracked then untracked (`untracked_text`), are kept as the declaration's `paths`.
+/// The UTF-8 paths of both kinds, tracked then untracked (`untracked_text`), are kept as the declaration's `paths`,
+/// with the count of tracked ones as its `tracked`.
 pub(crate) fn declared_checks(folder: &Path) -> Result<Declared, SeamError> {
     let top = GitVcs::default().working_copy_root(folder).map_err(|e| seam_error_from_git(&e))?;
     let (tracked, not_text) = tracked_paths(checked_out_paths(&top)?);
@@ -26,12 +27,13 @@ pub(crate) fn declared_checks(folder: &Path) -> Result<Declared, SeamError> {
     if files.is_empty() && problems.is_empty() {
         return Err(SeamError::NoCheckFile);
     }
+    let tracked_count = tracked.len();
     let paths: Vec<String> = tracked.into_iter().chain(untracked).collect();
     let in_repo: HashSet<&str> = paths.iter().map(String::as_str).collect();
     let mut checked = checks::read_checks(&files, &|p| in_repo.contains(p));
     checked.problems.extend(problems);
     checked.problems.sort_by(|a, b| (&a.file, a.line, a.col).cmp(&(&b.file, b.line, b.col)));
-    Ok(Declared { top, checked, files, paths })
+    Ok(Declared { top, checked, files, paths, tracked: tracked_count })
 }
 
 /// A tracked check file whose path is not UTF-8, named by its lossy text: ccjin cannot name it to the checks crate.

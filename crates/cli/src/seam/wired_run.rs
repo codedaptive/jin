@@ -1,11 +1,13 @@
 //! wired_run: what `ccjin run` does through the checks, runners and receipts crates (spec s6 `ccjin run`, s7, s8, s11).
 use super::declared_checks::declared_checks;
+use super::disk_reader::DiskReader;
+use super::index_paths::index_paths;
 use super::problem_from_checks::problem_from_checks;
 use super::run_one::run_one;
 use super::seam_error_from_git::seam_error_from_git;
 use super::{RunOutcome, SeamError};
 use crate::args::RunArgs;
-use crate::proof::select_checks;
+use crate::proof::{select_checks, selection_cover};
 use crate::record::adhoc_check;
 use ccvcslib::{GitVcs, Vcs};
 use checks::Check;
@@ -29,8 +31,14 @@ pub(crate) fn wired_run(folder: &Path, args: &RunArgs) -> Result<RunOutcome, Sea
             if !d.checked.problems.is_empty() {
                 return Err(SeamError::Problems(d.checked.problems.iter().map(problem_from_checks).collect()));
             }
+            let index = index_paths(&d)?;
+            let reader = DiskReader { top: d.top.clone(), paths: d.paths.clone() };
+            let cover = |c: &Check| selection_cover(c, &reader);
             let selected: Vec<Check> =
-                select_checks(&d.checked.checks, &args.selectors, args.level.as_deref()).into_iter().cloned().collect();
+                select_checks(&d.checked.checks, &args.selectors, args.level.as_deref(), &index, &cover)
+                    .into_iter()
+                    .cloned()
+                    .collect();
             (d.top, selected, d.files, false)
         }
     };

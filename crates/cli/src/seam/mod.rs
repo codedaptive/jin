@@ -15,6 +15,7 @@ mod dispute_reply;
 mod glob_notes;
 mod glob_problems;
 mod folder_key;
+mod index_paths;
 mod init_outcome;
 mod is_check_file;
 mod narrowing_for;

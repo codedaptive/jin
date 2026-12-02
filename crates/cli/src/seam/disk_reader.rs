@@ -1,5 +1,6 @@
 //! DiskReader: the checks crate's view of a repository's working folder, limited to the paths git sees.
-//! No sibling unit test: it reads the disk. The ZIT integration::init_verb_tests covers it.
+//! No sibling unit test: it reads the disk. The ZIT integration::init_verb_tests covers it;
+//! integration::select_by_cover_verb_tests builds it through run and status, with no package cover to read through it.
 use checks::{EntryKind, FolderEntry, RepoReader};
 use runners::folder_listing;
 use std::path::{Path, PathBuf};

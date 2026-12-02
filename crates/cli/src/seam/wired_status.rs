@@ -1,12 +1,14 @@
 //! wired_status: what `ccjin status` answers through the checks, receipts and runners crates (spec s8).
 use super::check_base::check_base;
 use super::declared_checks::declared_checks;
+use super::disk_reader::DiskReader;
+use super::index_paths::index_paths;
 use super::narrowing_for::narrowing_for;
 use super::problem_from_checks::problem_from_checks;
 use super::with_receipt_parts::with_receipt_parts;
 use super::SeamError;
 use crate::args::StatusArgs;
-use crate::proof::{check_status, select_checks, StatusReads};
+use crate::proof::{check_status, select_checks, selection_cover, StatusReads};
 use crate::report::CheckReport;
 use std::path::Path;
 
@@ -28,7 +30,10 @@ pub(crate) fn wired_status(folder: &Path, args: &StatusArgs) -> Result<Vec<Check
     if !d.checked.problems.is_empty() {
         return Err(SeamError::Problems(d.checked.problems.iter().map(problem_from_checks).collect()));
     }
-    let selected = select_checks(&d.checked.checks, &args.selectors, args.level.as_deref());
+    let reader = DiskReader { top: d.top.clone(), paths: d.paths.clone() };
+    let cover = |c: &checks::Check| selection_cover(c, &reader);
+    let index = index_paths(&d)?;
+    let selected = select_checks(&d.checked.checks, &args.selectors, args.level.as_deref(), &index, &cover);
     if selected.is_empty() {
         return Ok(Vec::new());
     }

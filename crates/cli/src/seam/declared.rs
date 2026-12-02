@@ -14,4 +14,6 @@ pub(crate) struct Declared {
     /// The UTF-8 paths git lists in the repository (through ccvcslib): tracked files on disk and not
     /// skip-worktree, then untracked files not ignored. What a cover glob may match.
     pub paths: Vec<String>,
+    /// How many of `paths`, from the first, are the tracked files; the rest are untracked.
+    pub tracked: usize,
 }

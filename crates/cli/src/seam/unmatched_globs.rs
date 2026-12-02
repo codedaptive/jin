@@ -1,10 +1,10 @@
 //! unmatched_globs: the glob items of one check's `covers` that match none of the paths given, with their places.
 use checks::{Check, CheckFile, Cover};
 
-/// Each glob item of `check`'s `covers` list that covers none of `paths` outside the folders no check ever covers,
-/// in item order, with the 1-based line and column of its opening quote in `files` (as `checks::cover_positions`
-/// gives it), or the check's own line and column when the items cannot be placed. Path items and the other covers
-/// give none.
+/// Each glob item of `check`'s `covers` list that covers none of `paths` outside what `checks::is_never_covered`
+/// names (spec s4), in item order, with the 1-based line and
+/// column of its opening quote in `files` (as `checks::cover_positions` gives it), or the check's own line and column
+/// when the items cannot be placed. Path items and the other covers give none.
 pub(crate) fn unmatched_globs<'a>(
     check: &'a Check,
     files: &[CheckFile],
