@@ -1,0 +1,83 @@
+{
+  "build": "src+bdf968e91e01",
+  "check": {
+    "definition": {
+      "also": [],
+      "broken_when": [],
+      "cover": [
+        "scripts"
+      ],
+      "env": {},
+      "file": "jin.toml",
+      "fresh": null,
+      "id": "scripts-unit",
+      "ignore": [],
+      "kind": "command",
+      "level": "unit",
+      "limit_secs": null,
+      "numbers": [],
+      "outside": [],
+      "parallel": false,
+      "platforms": [],
+      "results": null,
+      "run": [
+        "sh",
+        "scripts/test_one_tests.sh"
+      ],
+      "runner": null,
+      "starts": null,
+      "tools": []
+    },
+    "definition_hash": "0d50017a743807291e6f8cb8bfe5a68ed0b83a165d78f03893a1d39d9664f317",
+    "id": "scripts-unit",
+    "kind": "command",
+    "level": "unit"
+  },
+  "code": {
+    "after": "d3d5b89772186f60414e1236be3f3a449da8a85e68b3673824c67ef2ce08088b",
+    "before": "d3d5b89772186f60414e1236be3f3a449da8a85e68b3673824c67ef2ce08088b",
+    "clean": false,
+    "commit": "ade756390ce1d4a2b4ff6f057e40e92162240a7c",
+    "cover": "declared",
+    "files": {
+      "scripts/test_one.sh": "469ac1ffe196afde69b8f9665e8e3a3b57c11803a8cec4c95135173914faf114",
+      "scripts/test_one_tests.sh": "60636cce2d2692d357cfc0bd6f77a7567ee758f47b4acbdc6cfa7205b44a1fdb",
+      "scripts/windows_run.sh": "d26c5d1d18a7c2b9e2307e0dba4b165075889cdccf45f9eeae8a36a6f05f0973"
+    },
+    "paths": [
+      "scripts"
+    ],
+    "sealed": false
+  },
+  "id": "8382fe15d1b0d54f",
+  "log": {
+    "chars": 412,
+    "hash": "44b942521b1cf5a3b3413695d42eafc8af2e2d0be18f04515e1d05101c375548"
+  },
+  "machine": "33874ca7ef37",
+  "outcome": {
+    "exit_code": 0,
+    "reason": "",
+    "verdict": "proven"
+  },
+  "platform": "macos-arm64",
+  "selection": "all",
+  "signature": "d958834e5887db8fc5fc497f1ced39cd1fc0a9563239f112603d97bb01ab94e6",
+  "tests": {
+    "earlier_list": null,
+    "failed": 0,
+    "failures": [],
+    "list": "e3b0c44298fc1c14",
+    "missing": [],
+    "passed": 0,
+    "skipped": 0
+  },
+  "time": {
+    "build_seconds": null,
+    "cpu_seconds": 0.02,
+    "load": null,
+    "started_ms": 1796182637416,
+    "wall_seconds": 1.559707875
+  },
+  "tools": {}
+}
