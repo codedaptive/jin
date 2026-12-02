@@ -1,0 +1,37 @@
+# Jin's unit and integration suite on Linux, macOS and Windows, on every push to develop and main and on each pull
+# request. The same suite scripts/windows_run.sh runs: every crate's library and binaries, and each test target in a
+# crate's tests/ except validation, which measures and runs on the quiet machine. Read results with 'gh run list'
+# and 'gh run view'.
+name: ci
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # The tests make throwaway git repositories and commit in them.
+      - name: git identity for the tests' repositories
+        run: |
+          git config --global user.name jin-ci
+          git config --global user.email jin-ci@users.noreply.github.com
+      - name: unit and integration tests
+        shell: bash
+        run: |
+          targets=$(git ls-files crates \
+            | sed -n -e 's|^crates/[^/]*/tests/\([^/]*\)\.rs$|\1|p' -e 's|^crates/[^/]*/tests/\([^/]*\)/main\.rs$|\1|p' \
+            | grep -v '^validation$' | sort -u | sed 's/^/--test /' | tr '\n' ' ')
+          cargo test --workspace --locked --lib --bins $targets --no-fail-fast
