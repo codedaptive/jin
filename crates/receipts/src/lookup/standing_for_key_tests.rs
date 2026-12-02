@@ -206,3 +206,31 @@ fn standing_for_key_newest_attempt_under_build_narrowing() {
     }).collect();
     assert!(wrong.is_empty(), "wrong rows: {wrong:?}");
 }
+
+#[test]
+fn standing_for_key_never_stands_on_an_only_receipt() {
+    // A signed proven receipt of an `--only` run stored as `Whole`, as a hand-placed scope file would say.
+    let only = |id: &str, started_ms: u64| {
+        let mut stored = at(id, LINUX, started_ms, Proven);
+        stored.receipt.selection = "only".into();
+        stored.receipt.only = Some(vec!["t::a".into()]);
+        stored
+    };
+    // Each row: name, receipts, reach_ok, expected standing.
+    let rows = [
+        ("an only receipt alone", vec![only("o1", 10)], false, ids(None, None, None, false, &[])),
+        ("an only receipt alone, reach_ok", vec![only("o1", 10)], true, ids(None, None, None, false, &[])),
+        ("a newer only receipt beside a whole pass", vec![at("a1", LINUX, 10, Proven), only("o2", 20)], false,
+            ids(Some("a1"), Some("a1"), Some(90), true, &[])),
+    ];
+    let wrong: Vec<(&str, Seen)> = rows
+        .into_iter()
+        .map(|(name, stored, reach_ok, expected)| {
+            let narrowing = Narrowing { now_ms: 100, reach_ok, ..Default::default() };
+            (name, seen(&stored, &[], false, &narrowing), expected)
+        })
+        .filter(|(_, got, expected)| got != expected)
+        .map(|(name, got, _)| (name, got))
+        .collect();
+    assert!(wrong.is_empty(), "rows with the wrong standing: {wrong:?}");
+}

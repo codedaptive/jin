@@ -48,6 +48,7 @@ pub fn receipt(
         flaky: Vec::new(),
         selection: "all".into(),
         reach: None,
+        only: None,
         time: TimePart {
             started_ms,
             wall_seconds: 1.0,
