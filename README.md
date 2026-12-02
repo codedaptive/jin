@@ -89,8 +89,8 @@ level  = "unit"
 ```
 
 Behind a launcher (`poetry run pytest`, or `pipenv`, `pdm`, `hatch`, `rye`; `yarn` and `bun` for JavaScript), ccjin
-0.4.0 works the runner out by itself. Releases before 0.4.0 cannot: there, add `runner = "pytest"`, which does no harm
-later.
+0.4.0 works the runner out by itself. Releases before 0.4.0 cannot: there, a Python check behind a launcher adds
+`runner = "pytest"`, which does no harm later.
 
 **A mixed repository:** each language's folder gets its own `jin.toml` as above. A test that crosses them is an
 `integration` check in the top `jin.toml`, covering every folder it exercises. A command whose output no runner reads
