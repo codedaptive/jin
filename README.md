@@ -43,7 +43,8 @@ own pin files to every cover by itself: `Cargo.lock` and `rust-toolchain.toml` f
 for pytest. With no `covers`, a check covers the whole repository and runs again after any change.
 
 **A Rust workspace:** one `jin.toml` beside each crate's `Cargo.toml`. `covers = "package"` is the package, the
-packages it depends on by path, and the files at the top of the repository other than `.md` files.
+packages it depends on by path, and the files at the top of the repository other than `.md` files and its
+`jin.toml`.
 
 ```toml
 # crates/store/jin.toml
@@ -87,8 +88,9 @@ also   = ["tests/conftest.py", "fixtures/"]
 level  = "unit"
 ```
 
-Behind a launcher (`poetry run pytest`, or `pipenv`, `pdm`, `hatch`, `rye`), add `runner = "pytest"`: ccjin 0.3.0
-cannot work the runner out through a launcher, and the line does no harm once a release can.
+Behind a launcher (`poetry run pytest`, or `pipenv`, `pdm`, `hatch`, `rye`; `yarn` and `bun` for JavaScript), ccjin
+0.4.0 works the runner out by itself. Releases before 0.4.0 cannot: there, add `runner = "pytest"`, which does no harm
+later.
 
 **A mixed repository:** each language's folder gets its own `jin.toml` as above. A test that crosses them is an
 `integration` check in the top `jin.toml`, covering every folder it exercises. A command whose output no runner reads
