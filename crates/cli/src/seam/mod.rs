@@ -19,6 +19,8 @@ mod folder_key;
 mod index_paths;
 mod init_outcome;
 mod is_check_file;
+mod learn_outcome;
+mod learn_outcome_from;
 mod left_out_fix;
 mod left_out_only;
 mod left_out_paths;
@@ -48,6 +50,7 @@ mod say_waiting;
 mod seam_error;
 mod seam_error_from_git;
 mod seam_error_from_vcs;
+mod selected_checks;
 mod shared_folder;
 mod shown;
 mod standing_answer;
@@ -57,6 +60,7 @@ mod unrun_names;
 mod untracked_text;
 mod wired;
 mod wired_init;
+mod wired_learn;
 mod wired_proven;
 mod wired_reproduce;
 mod wired_run;
@@ -67,6 +71,7 @@ mod with_receipts_line;
 
 pub use check_file_outcome::CheckFileOutcome;
 pub use init_outcome::InitOutcome;
+pub use learn_outcome::LearnOutcome;
 pub use proving::Proving;
 pub use run_outcome::RunOutcome;
 pub use seam_error::SeamError;
@@ -97,6 +102,8 @@ mod glob_problems_tests;
 mod is_check_file_tests;
 #[cfg(test)]
 mod left_out_fix_tests;
+#[cfg(test)]
+mod learn_outcome_from_tests;
 #[cfg(test)]
 mod left_out_only_tests;
 #[cfg(test)]

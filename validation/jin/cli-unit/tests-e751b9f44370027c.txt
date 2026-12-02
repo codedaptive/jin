@@ -38,6 +38,7 @@ args::parse_checks_tests::json_twice_is_still_json
 args::parse_init_tests::parse_init_takes_json_only
 args::parse_install_args_tests::each_flag_sets_its_field
 args::parse_install_args_tests::usage_errors_name_the_word_and_the_fix
+args::parse_learn_tests::parse_learn_selectors_and_options
 args::parse_proven_tests::here_and_max_age_anywhere_and_the_last_max_age_wins
 args::parse_proven_tests::level_is_not_an_option_of_proven
 args::parse_proven_tests::one_commit_alone
@@ -78,6 +79,8 @@ exit::exit_status_for_tests::no_tests_beats_unproven
 exit::exit_status_for_tests::problems_beat_everything
 exit::exit_status_for_tests::unproven_is_six
 exit::exit_status_tests::each_status_has_its_fixed_code
+exit::learn_exit_tests::learn_exit_precedence
+exit::learn_next_tests::learn_next_selects_the_first_applicable_action
 exit::next_step_tests::a_break_names_the_first_reason
 exit::next_step_tests::a_break_with_no_reason
 exit::next_step_tests::a_disputed_check_is_settled_with_a_fresh_run_before_any_break
@@ -208,6 +211,7 @@ report::reproduce_plain_tests::reproduce_plain_writes_the_check_then_the_compari
 report::summary_line_tests::one_check_is_singular
 report::summary_line_tests::s5_summary
 report::summary_line_tests::verdicts_in_verdict_order_whatever_the_check_order
+report::unseen_fix_tests::unseen_fix_names_the_action_for_each_reason
 report::verdict_tests::the_default_is_not_proven
 report::verdict_tests::the_default_is_unproven
 report::verdict_word_tests::each_verdict_has_its_word
@@ -275,6 +279,7 @@ seam::is_check_file_tests::a_longer_name_is_not_one
 seam::is_check_file_tests::a_nested_check_file
 seam::is_check_file_tests::case_counts
 seam::is_check_file_tests::the_top_check_file
+seam::learn_outcome_from_tests::learn_outcome_from_preserves_learning_facts
 seam::left_out_fix_tests::left_out_fix_names_the_folders_own_tool
 seam::left_out_only_tests::left_out_only_keeps_left_out_paths_or_names_why_the_listing_stopped
 seam::narrowing_for_tests::narrowing_for_takes_the_checks_own_tools_under_here
@@ -329,6 +334,7 @@ verbs::init_changed_tests::init_changed_lists_what_was_written_in_order
 verbs::init_json_tests::init_json_is_one_object_in_key_order
 verbs::init_next_tests::init_next_names_the_step_after_init
 verbs::init_plain_tests::init_plain_says_what_init_did_line_by_line
+verbs::learn_report_tests::learn_report_gathers_problems_and_extends_notes_in_order
 verbs::nothing_answers_tests::nothing_answers_names_a_fresh_checks_newest_receipt_with_its_age
 verbs::seam_answer_tests::a_broken_run_is_five_and_says_run_again
 verbs::seam_answer_tests::a_broken_run_json_carries_the_reason

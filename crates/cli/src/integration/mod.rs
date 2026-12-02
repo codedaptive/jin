@@ -8,6 +8,7 @@ mod disputed_verb_tests;
 mod flaky_verb_tests;
 mod init_verb_tests;
 mod install_verb_tests;
+mod learn_verb_tests;
 mod platform_verb_tests;
 mod proven_verb_tests;
 pub(crate) mod publish_receipt;

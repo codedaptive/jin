@@ -42,7 +42,13 @@ fn version_forms_give_version() {
 
 #[test]
 fn bare_run_selects_everything_with_no_options() {
-    assert_eq!(parse(&["run"]), Ok(Command::Run(RunArgs::default())));
+    let rows = [
+        ("run", Command::Run(RunArgs::default())),
+        ("learn", Command::Learn(super::LearnArgs::default())),
+    ];
+    for (verb, expected) in rows {
+        assert_eq!(parse(&[verb]), Ok(expected), "{verb}");
+    }
 }
 
 #[test]
@@ -187,7 +193,7 @@ fn reproduce_routes_to_reproduce_with_its_receipt_id() {
 
 #[test]
 fn init_routes_to_its_parser() {
-    assert_eq!(parse(&["init", "--json"]), Ok(Command::Init(InitArgs { json: true })));
+    assert_eq!(parse(&["init", "--json"]), Ok(Command::Init(InitArgs { json: true, no_learn: false })));
 }
 
 #[test]

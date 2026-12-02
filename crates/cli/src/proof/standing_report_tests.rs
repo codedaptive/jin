@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 
 use receipts::{
-    Answer, CheckPart, CodePart, Dispute, Here, LogPart, Narrowing, Outcome, Receipt, Standing, TestsPart, TimePart,
+    standing_for_key, Answer, CheckPart, CheckRules, CodePart, Dispute, Here, LogPart, Narrowing, Outcome, Receipt,
+    ReceiptKey, Standing, TestsPart, TimePart,
 };
 
 use super::standing_report;
@@ -56,8 +57,13 @@ fn stood(verdict: R, in_directory: bool) -> Option<Answer> {
 
 /// A standing whose receipt (if any) is `age_ms` old.
 fn standing(answer: Option<Answer>, receipt: Option<Answer>, counts: bool, age_ms: u64) -> Standing {
-    let age_ms = receipt.as_ref().map(|_| age_ms);
-    Standing { answer, receipt, age_ms, counts, missing_platforms: Vec::new(), dispute: None }
+    let key = ReceiptKey { code: "c0de".into(), definition: "ab12".into() };
+    let mut standing = standing_for_key(&[], &key, &CheckRules::default(), &Narrowing::default());
+    standing.age_ms = receipt.as_ref().map(|_| age_ms);
+    standing.answer = answer;
+    standing.receipt = receipt;
+    standing.counts = counts;
+    standing
 }
 
 #[allow(clippy::needless_update)]
@@ -97,11 +103,13 @@ fn named(reason: &str) -> CheckReport {
 fn standing_report_answers_where_the_standing_decides() {
     let proven_counts = standing(stood(R::Proven, true), stood(R::Proven, true), true, 45_000);
     let too_old = standing(None, stood(R::Proven, true), false, 7_200_000);
-    let missing = |receipt: Option<Answer>| Standing {
-        missing_platforms: vec!["linux-x86_64".into(), "windows-x86_64".into()],
-        ..standing(None, receipt, true, 45_000)
+    let missing = |receipt: Option<Answer>| {
+        let mut missing = standing(None, receipt, true, 45_000);
+        missing.missing_platforms = vec!["linux-x86_64".into(), "windows-x86_64".into()];
+        missing
     };
-    let disputed = Standing { dispute: Some(Dispute { receipts: vec![receipt(R::Proven)] }), ..too_old.clone() };
+    let mut disputed = too_old.clone();
+    disputed.dispute = Some(Dispute { receipts: vec![receipt(R::Proven)] });
     let rows: Vec<(&str, Standing, Narrowing, Option<CheckReport>)> = vec![
         ("disputed", disputed, asked(true, Some(3_600_000)), None),
         ("answers, nothing narrowed", proven_counts.clone(), asked(false, None), Some(proven())),

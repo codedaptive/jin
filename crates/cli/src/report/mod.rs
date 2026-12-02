@@ -18,6 +18,7 @@ mod reproduce_report;
 mod report;
 mod summary_line;
 mod test_counts;
+mod unseen_fix;
 mod verdict;
 mod verdict_word;
 
@@ -38,6 +39,7 @@ pub use reproduce_report::ReproduceReport;
 pub use report::Report;
 pub use summary_line::summary_line;
 pub use test_counts::TestCounts;
+pub use unseen_fix::unseen_fix;
 pub use verdict::Verdict;
 pub use verdict_word::verdict_word;
 
@@ -63,6 +65,8 @@ mod reproduce_json_tests;
 mod reproduce_plain_tests;
 #[cfg(test)]
 mod summary_line_tests;
+#[cfg(test)]
+mod unseen_fix_tests;
 #[cfg(test)]
 mod verdict_tests;
 #[cfg(test)]

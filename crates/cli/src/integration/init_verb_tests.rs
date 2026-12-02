@@ -157,17 +157,44 @@ fn init_verb_kept_untracked_check() {
     assert_eq!(fs::read(repo.0.join("jin.toml")).unwrap(), CHECK.as_bytes());
 }
 
-#[test]
-fn init_verb_clash_leaves_disk_unchanged() {
+/// A repository with a pytest configuration and one test file, `tests/test_a.py`, not yet committed.
+fn pytest_repo() -> Scratch {
     let repo = Scratch::repo();
     repo.write("pyproject.toml", "[tool.pytest.ini_options]\n");
     repo.write("tests/test_a.py", "def test_a(): pass\n");
+    repo
+}
+
+/// The line and column, from 1, of the value `"pytest"` of the `id` key in the jin.toml text `text`.
+fn pytest_id_at(text: &str) -> (usize, usize) {
+    text.lines()
+        .enumerate()
+        .find_map(|(index, line)| {
+            let value = line.strip_prefix("id")?.trim_start().strip_prefix('=')?.trim_start();
+            (value == "\"pytest\"").then(|| (index + 1, line.len() - value.len() + 1))
+        })
+        .unwrap_or_else(|| panic!("no id = \"pytest\" in {text}"))
+}
+
+#[test]
+fn init_verb_clash_leaves_disk_unchanged() {
+    // The pytest id's place comes from the jin.toml init writes where nothing clashes, so the header above it may
+    // change length.
+    let clean = pytest_repo();
+    clean.commit("fixture");
+    let (code, out, err) = clean.run(&["init"]);
+    assert_eq!(code, 0, "{out} {err}");
+    let (line, col) = pytest_id_at(&fs::read_to_string(clean.0.join("jin.toml")).unwrap());
+    let repo = pytest_repo();
     repo.write("sub/jin.toml", "[[check]]\nid = \"pytest\"\nkind = \"command\"\nrun = \"git status\"\n");
     repo.commit("fixture");
     let before = repo.git(&["status", "--porcelain"]);
     let (code, out, err) = repo.run(&["init"]);
     assert_eq!(code, 2, "{out} {err}");
-    assert!(out.lines().any(|line| line == "jin.toml:7:7  the id `pytest` is used twice: here and at sub/jin.toml:2:6  give each check its own id"), "{out}");
+    let clash = format!(
+        "jin.toml:{line}:{col}  the id `pytest` is used twice: here and at sub/jin.toml:2:6  give each check its own id"
+    );
+    assert!(out.lines().any(|l| l == clash), "{out}");
     assert!(!repo.0.join("jin.toml").exists());
     assert!(!repo.0.join("validation/jin").exists());
     assert!(!repo.0.join(".gitattributes").exists());

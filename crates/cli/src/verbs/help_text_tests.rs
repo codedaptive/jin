@@ -17,7 +17,7 @@ fn names_each_verb_of_this_build_and_its_options() {
         "  ccjin proven <commit> [--json] [--sealed] [--here] [--max-age <time>]",
         "  ccjin show <receipt-id or check> [--json] [--log] [--tests]",
         "  ccjin checks [--json]",
-        "  ccjin init [--json]",
+        "  ccjin init [--json] [--no-learn]",
         "  ccjin install [--no-place] [--target claude,codex,cursor] [--mode skill] [--location local] [-y] \
          [--json]",
         "  ccjin uninstall [--json]",

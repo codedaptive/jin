@@ -1,7 +1,8 @@
 //! help_text: what `ccjin help` prints.
 
-/// The verbs of this build and their options, what this build does not have, the exit codes (spec s9), the
-/// tokens-saved paragraph with the record of runs that ccjin stats reads (s16), and a next step as the last line.
+/// The verbs of this build and their options, what this build does not have, the exit codes (spec s9) and those of
+/// ccjin learn (s8), the tokens-saved paragraph with the record of runs that ccjin stats reads (s16), and a next step
+/// as the last line.
 pub fn help_text() -> &'static str {
     "ccjin runs the checks a repository declares and keeps one receipt per run.
 
@@ -12,7 +13,8 @@ usage:
   ccjin proven <commit> [--json] [--sealed] [--here] [--max-age <time>]
   ccjin show <receipt-id or check> [--json] [--log] [--tests]
   ccjin checks [--json]
-  ccjin init [--json]
+  ccjin init [--json] [--no-learn]
+  ccjin learn [<check or path>...] [--json]
   ccjin install [--no-place] [--target claude,codex,cursor] [--mode skill] [--location local] [-y] [--json]
   ccjin uninstall [--json]
   ccjin reproduce <receipt> [--at <commit>] [--tolerance <p>%] [--json]
@@ -28,6 +30,7 @@ verbs:
   show       one receipt: verdict, code, command, platform, tools, each failing test; starts nothing
   checks     reads and checks every jin.toml: each check and what it covers
   init       proposes a jin.toml from the build files (never over one), makes validation/jin/, adds its line to .gitattributes
+  learn      runs each selected check once under Jin's tracer and reports each tracked path it read that its cover leaves out, with the also line; writes no receipt
   install    places ccjin in ~/.local/bin and offers the agent skill
   uninstall  removes exactly what install placed; receipts are never touched
   reproduce  runs a receipt's check again at its commit in a clean checkout, or a check against a claimed number,
@@ -38,6 +41,7 @@ this build:
   ccjin run answers, for declared checks and for -- <command>.
   ccjin status and ccjin checks answer.
   ccjin init answers.
+  ccjin learn answers. ccjin init accepts --no-learn; its learning runs are not in this build.
   ccjin proven answers at any commit, read from the commit alone.
   ccjin show answers by receipt id or by check.
   ccjin install and ccjin uninstall answer.
@@ -57,6 +61,7 @@ options:
   --max-age <time> status, proven: count a fresh check's receipt no older than <time>, e.g. 1h (s, m, h, d)
   --tolerance <p>% reproduce: how far a number may move from the first and still agree (default 10%)
   --since <time>   stats: the window's start, 7d unless told, e.g. 1h (s, m, h, d)
+  --no-learn       init: make no learning run of the proposed checks
   --at <commit>    reproduce: run a receipt's check at <commit>, which must hold the receipt's covered code
   --log            show: print the receipt's whole output, where its log is on this machine
   --tests          show: list the receipt's tests, one entry per test the tool reports
@@ -71,6 +76,12 @@ exit codes (the first that applies):
   4  a check ran no test
   6  a check is unproven, or a --failed run passed, which does not prove the check
   0  every selected check is proven
+
+ccjin learn exits (the first that applies):
+  2  no check matches, or a check read a path its cover leaves out
+  5  a learning run hung or broke, or its reads cannot be sorted
+  3  part of a learning run could not be watched, the tracer cannot start, or a check's tool is not available
+  0  every selected check's cover holds what its run read; a check whose tests failed still ran to its end
 
 tokens saved:
   ccjin counts a saving only in a session: CODETEAM_SESSION set and not empty. Without one there is no line, no

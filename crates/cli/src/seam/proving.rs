@@ -1,7 +1,7 @@
 //! Proving: the seam between the verbs and the lower crates. ccjin owns this trait: `Wired` answers every verb through
 //! the checks, receipts and runners crates.
-use super::{InitOutcome, RunOutcome, SeamError, Shown};
-use crate::args::{ProvenArgs, ReproduceArgs, RunArgs, ShowArgs, StatusArgs};
+use super::{InitOutcome, LearnOutcome, RunOutcome, SeamError, Shown};
+use crate::args::{InitArgs, LearnArgs, ProvenArgs, ReproduceArgs, RunArgs, ShowArgs, StatusArgs};
 use crate::report::{CheckReport, ReproduceReport};
 use std::path::Path;
 
@@ -48,5 +48,19 @@ pub trait Proving {
     /// through the checks crate's proposal; by default a seam does not init and answers `SeamError::Broke`.
     fn init(&self, _folder: &Path) -> Result<InitOutcome, SeamError> {
         Err(SeamError::Broke("this seam does not init".to_string()))
+    }
+
+    /// `ccjin init` with its options. By default it is `init(folder)`: init makes no learning run, with or without
+    /// `--no-learn`.
+    fn init_with(&self, folder: &Path, _args: &InitArgs) -> Result<InitOutcome, SeamError> {
+        self.init(folder)
+    }
+
+    /// Runs each selected check once, whole, under the tracer, and answers one outcome per check: the paths it read
+    /// that its cover leaves out, the programs whose reads were not seen, and its verdict. It writes no receipt and
+    /// nothing in the repository. `Wired` overrides it through the runners crate's learning run; by default a seam
+    /// does not learn and answers `SeamError::Broke`.
+    fn learn(&self, _folder: &Path, _args: &LearnArgs) -> Result<Vec<LearnOutcome>, SeamError> {
+        Err(SeamError::Broke("this seam does not learn".to_string()))
     }
 }
