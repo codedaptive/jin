@@ -1,6 +1,7 @@
 use super::{
     parse_checks::parse_checks, parse_init::parse_init, parse_install_args, parse_proven::parse_proven,
-    parse_reproduce::parse_reproduce, parse_run::parse_run, parse_show::parse_show, parse_status::parse_status,
+    parse_reproduce::parse_reproduce, parse_run::parse_run, parse_show::parse_show, parse_stats::parse_stats,
+    parse_status::parse_status,
     parse_uninstall_args, Command, UsageError,
 };
 
@@ -24,6 +25,7 @@ pub fn parse_args(args: &[String]) -> Result<Command, UsageError> {
         "init" => parse_init(rest).map(Command::Init),
         "install" => parse_install_args(rest).map(Command::Install),
         "uninstall" => parse_uninstall_args(rest).map(Command::Uninstall),
+        "stats" => parse_stats(rest).map(Command::Stats),
         v if NOT_IN_THIS_BUILD.contains(&v) => Err(UsageError {
             what: format!("ccjin {v} is not in this build"),
             fix: "ccjin help".to_string(),

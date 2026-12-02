@@ -2,10 +2,10 @@ build_id::build_id_at_integration::build_id_at_names_the_build_from_the_reposito
 build_id::files_bytes_integration::files_bytes_writes_each_path_and_contents_in_path_order
 build_id::git_build_inputs_integration::git_build_inputs_reads_head_and_what_differs
 build_id::source_dirs_integration::source_dirs_lists_each_crates_src_folder
-home::integration::append_savings_log_tests::appends_a_second_line_in_order
-home::integration::append_savings_log_tests::creates_directories_and_writes_one_terminated_line
-home::integration::append_savings_log_tests::does_not_write_through_log_symlink
-home::integration::append_savings_log_tests::no_home_writes_nothing
+home::integration::append_state_log_tests::appends_a_second_line_in_order
+home::integration::append_state_log_tests::creates_directories_and_writes_one_terminated_line
+home::integration::append_state_log_tests::does_not_write_through_log_symlink
+home::integration::append_state_log_tests::no_home_writes_nothing
 home::integration::read_user_config_tests::missing_file_has_no_config
 home::integration::read_user_config_tests::no_home_has_no_config
 home::integration::read_user_config_tests::reads_config_text_from_ccjin_config_directory
@@ -128,6 +128,7 @@ integration::show_verb_fresh_tests::show_verb_fresh_plain
 integration::show_verb_fresh_tests::show_verb_fresh_store_only
 integration::show_verb_legacy_tests::show_receipt_folder_legacy
 integration::show_verb_legacy_tests::show_receipt_folder_mapped
+integration::stats_verb_tests::run_records_and_stats_without_a_session
 integration::status_verb_tests::m2_fresh_proven_bad_value
 integration::status_verb_tests::m2_fresh_proven_equals
 integration::status_verb_tests::m2_fresh_proven_missing_value
@@ -153,6 +154,7 @@ integration::status_verb_tests::status_counts_no_receipt_without_a_build_signatu
 integration::status_verb_tests::status_failed_receipt
 integration::status_verb_tests::status_names_changed_and_untracked_files
 integration::status_verb_tests::status_names_changed_definition
+integration::status_verb_tests::status_names_changed_for_overlapping_covers
 integration::status_verb_tests::status_names_changed_pytest_python_pin
 integration::status_verb_tests::status_proven_on_this_code_does_not_change_git_status
 integration::status_verb_tests::status_rebuilds_deleted_store

@@ -39,18 +39,22 @@ pub(crate) fn wired_status(folder: &Path, args: &StatusArgs) -> Result<Vec<Check
     }
     let store = receipts::open_store(&d.top)
         .map_err(|e| SeamError::Broke(format!("the store .jin/ cannot be opened: {e}")))?;
+    // One read of the folder answers every selected check: each takes its hash from it, and only a check whose
+    // receipt is on other covered code copies its entries (`covered_code`), to name what changed.
+    let folder = runners::read_folder(&d.top);
     let disputed_tests = |dispute: &receipts::Dispute| store.disputed_tests_in_folder(dispute);
-    let reads = StatusReads { disputed_tests: &disputed_tests };
+    let covered_code = |c: &checks::Check| folder.as_ref().map_err(Clone::clone).and_then(|f| runners::covered_code_in(f, c));
+    let reads = StatusReads { disputed_tests: &disputed_tests, covered_code: &covered_code };
     let now = receipts::now_ms();
     let versions = |c: &checks::Check| runners::tool_versions(c, &d.top);
     Ok(selected
         .into_iter()
         .map(|c| {
-            let covered = runners::cover::read_covered_code(c, &d.top);
+            let hash = folder.as_ref().map_err(Clone::clone).and_then(|f| runners::covered_hash_in(f, c));
             let narrowing = narrowing_for(c, &versions, args.here, args.max_age_ms, now);
-            let covered = covered.as_ref().map_err(String::as_str);
+            let hash = hash.as_deref().map_err(String::as_str);
             let candidates = receipts::narrowed_candidates(&store.receipts(&c.id), &narrowing);
-            let report = check_status(c, &d.files, check_base(c), covered, &candidates, &narrowing, &reads);
+            let report = check_status(c, &d.files, check_base(c), hash, &candidates, &narrowing, &reads);
             with_receipt_parts(report, &store)
         })
         .collect())

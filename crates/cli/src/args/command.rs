@@ -1,5 +1,5 @@
 use super::{
-    ChecksArgs, InitArgs, InstallArgs, ProvenArgs, ReproduceArgs, RunArgs, ShowArgs, StatusArgs, UninstallArgs,
+    ChecksArgs, InitArgs, InstallArgs, ProvenArgs, ReproduceArgs, RunArgs, ShowArgs, StatsArgs, StatusArgs, UninstallArgs,
 };
 
 /// What the command line asks `ccjin` to do.
@@ -14,6 +14,7 @@ pub enum Command {
     Init(InitArgs),
     Install(InstallArgs),
     Uninstall(UninstallArgs),
+    Stats(StatsArgs),
     Help,
     Version,
 }

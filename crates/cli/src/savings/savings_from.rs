@@ -1,4 +1,4 @@
-use super::{tokens_for_chars, RunCount, Savings};
+use super::{tokens_for_chars, wall_union_ms, RunCount, Savings};
 
 /// The saving of one call: the raw output of every counted run (B) against `output_chars` of what ccjin printed (X).
 pub fn savings_from(counts: &[RunCount], output_chars: u64) -> Savings {
@@ -25,26 +25,8 @@ pub fn savings_from(counts: &[RunCount], output_chars: u64) -> Savings {
 /// Whole seconds covered by the answered counts' measured walls, each `[started_ms, started_ms + wall * 1000]` in
 /// milliseconds: runs that overlapped or touched count once. Rounded once over the union, half up, so per-run rounding errors do not add up.
 fn answered_wall_union(counts: &[RunCount]) -> u64 {
-    let mut spans: Vec<(f64, f64)> = counts
-        .iter()
-        .filter(|c| !c.ran)
-        .filter_map(|c| c.wall_seconds.filter(|w| w.is_finite() && *w >= 0.0).map(|w| (c.started_ms as f64, w)))
-        .map(|(start, wall)| (start, start + wall * 1000.0))
-        .collect();
-    spans.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let mut total_ms = 0.0;
-    let mut open: Option<(f64, f64)> = None;
-    for (start, end) in spans {
-        open = match open {
-            Some((s, e)) if start <= e => Some((s, e.max(end))),
-            Some((s, e)) => {
-                total_ms += e - s;
-                Some((start, end))
-            }
-            None => Some((start, end)),
-        };
-    }
-    total_ms += open.map_or(0.0, |(s, e)| e - s);
+    let spans: Vec<(u64, f64)> =
+        counts.iter().filter(|c| !c.ran).filter_map(|c| c.wall_seconds.map(|w| (c.started_ms, w))).collect();
     // `as` is the one conversion from a float to an integer; it saturates, so no total overflows it.
-    (total_ms / 1000.0).round() as u64
+    (wall_union_ms(&spans) / 1000.0).round() as u64
 }

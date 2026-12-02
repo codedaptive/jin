@@ -15,6 +15,8 @@ mod show_json;
 mod show_plain;
 mod show_standing;
 mod show_test_list;
+mod stats_json;
+mod stats_plain;
 mod usage_answer;
 mod verb_checks;
 mod verb_init;
@@ -23,6 +25,7 @@ mod verb_proven;
 mod verb_reproduce;
 mod verb_run;
 mod verb_show;
+mod verb_stats;
 mod verb_status;
 mod verb_uninstall;
 
@@ -36,6 +39,8 @@ pub use show_json::show_json;
 pub use show_plain::show_plain;
 pub(crate) use show_standing::show_standing;
 pub use show_test_list::show_test_list;
+pub(crate) use stats_json::stats_json;
+pub(crate) use stats_plain::stats_plain;
 pub(crate) use usage_answer::usage_answer;
 pub use verb_checks::verb_checks;
 pub use verb_init::verb_init;
@@ -44,6 +49,7 @@ pub use verb_proven::verb_proven;
 pub use verb_reproduce::verb_reproduce;
 pub use verb_run::verb_run;
 pub use verb_show::verb_show;
+pub use verb_stats::verb_stats;
 pub use verb_status::verb_status;
 pub use verb_uninstall::verb_uninstall;
 
@@ -79,6 +85,12 @@ mod show_plain_tests;
 mod show_standing_tests;
 #[cfg(test)]
 mod show_test_list_tests;
+#[cfg(test)]
+mod stats_json_tests;
+#[cfg(test)]
+mod stats_plain_tests;
+#[cfg(test)]
+mod verb_stats_tests;
 #[cfg(test)]
 mod verb_checks_tests;
 #[cfg(test)]

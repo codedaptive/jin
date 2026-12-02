@@ -1,11 +1,11 @@
 use super::ScratchHome;
-use crate::home::append_savings_log;
+use crate::home::append_state_log;
 use std::fs;
 
 #[test]
 fn creates_directories_and_writes_one_terminated_line() {
     let home = ScratchHome::new();
-    append_savings_log(Some(&home.0), "first");
+    append_state_log(Some(&home.0.join(".local/state/ccjin")), "savings.jsonl", "first");
     assert_eq!(
         fs::read_to_string(home.0.join(".local/state/ccjin/savings.jsonl")).unwrap(),
         "first\n"
@@ -15,8 +15,8 @@ fn creates_directories_and_writes_one_terminated_line() {
 #[test]
 fn appends_a_second_line_in_order() {
     let home = ScratchHome::new();
-    append_savings_log(Some(&home.0), "first");
-    append_savings_log(Some(&home.0), "second");
+    append_state_log(Some(&home.0.join(".local/state/ccjin")), "savings.jsonl", "first");
+    append_state_log(Some(&home.0.join(".local/state/ccjin")), "savings.jsonl", "second");
     assert_eq!(
         fs::read_to_string(home.0.join(".local/state/ccjin/savings.jsonl")).unwrap(),
         "first\nsecond\n"
@@ -35,7 +35,7 @@ fn does_not_write_through_log_symlink() {
     fs::write(&target, "keep this\n").unwrap();
     symlink(&target, dir.join("savings.jsonl")).unwrap();
 
-    append_savings_log(Some(&home.0), "must not reach target");
+    append_state_log(Some(&home.0.join(".local/state/ccjin")), "savings.jsonl", "must not reach target");
     assert_eq!(fs::read_to_string(target).unwrap(), "keep this\n");
 }
 
@@ -43,6 +43,6 @@ fn does_not_write_through_log_symlink() {
 fn no_home_writes_nothing() {
     let log = std::path::Path::new(".local/state/ccjin/savings.jsonl");
     assert!(!log.exists(), "test requires no existing relative savings log");
-    append_savings_log(None, "x");
+    append_state_log(None, "savings.jsonl", "x");
     assert!(!log.exists(), "no home must not write a relative savings log");
 }

@@ -63,9 +63,10 @@ fn standing_for_check(folder: &Path, store: &Store, id: &str) -> Result<Option<S
     let Some(check) = d.checked.checks.iter().find(|c| c.id == id) else {
         return Ok(None);
     };
-    let covered = runners::cover::read_covered_code(check, &d.top)
+    let hash = runners::read_folder(&d.top)
+        .and_then(|f| runners::covered_hash_in(&f, check))
         .map_err(|why| SeamError::Broke(format!("the code check {id} covers cannot be read: {why}")))?;
-    let key = receipts::make_key(&covered.hash, DefinitionHash::Hex(&receipts::check_definition_hash_with(check, &d.files)))
+    let key = receipts::make_key(&hash, DefinitionHash::Hex(&receipts::check_definition_hash_with(check, &d.files)))
         .map_err(|e| SeamError::Broke(format!("ccjin cannot make check {id}'s key: {e}")))?;
     let stored = receipts::narrowed_candidates(&store.receipts(id), &Narrowing::default());
     let rules = receipts::check_rules_of(check);

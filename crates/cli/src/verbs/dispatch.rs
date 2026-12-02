@@ -1,17 +1,25 @@
 //! dispatch: one parsed command to its verb's answer.
 use super::{
-    help_text, verb_checks, verb_init, verb_install, verb_proven, verb_reproduce, verb_run, verb_show, verb_status,
-    verb_uninstall, Answer,
+    help_text, verb_checks, verb_init, verb_install, verb_proven, verb_reproduce, verb_run, verb_show, verb_stats,
+    verb_status, verb_uninstall, Answer,
 };
 use crate::args::Command;
 use crate::build_id::this_build;
+use crate::home::read_runs_log;
 use crate::seam::Proving;
 use std::path::Path;
 
 /// The answer for `cmd`, asking `world` about the repository holding `folder`; install and uninstall read this
 /// machine instead, `folder` as their working folder. `session` reaches `ccjin run` alone, which credits its saving
-/// to it.
-pub fn dispatch(cmd: &Command, world: &dyn Proving, folder: &Path, session: Option<&str>) -> Answer {
+/// to it. `ccjin stats` reads the record of runs in the state folder `state` for the window ending at `now_unix`.
+pub fn dispatch(
+    cmd: &Command,
+    world: &dyn Proving,
+    folder: &Path,
+    state: Option<&Path>,
+    session: Option<&str>,
+    now_unix: u64,
+) -> Answer {
     match cmd {
         Command::Run(args) => verb_run(args, world, folder, session),
         Command::Status(args) => verb_status(args, world, folder),
@@ -22,6 +30,7 @@ pub fn dispatch(cmd: &Command, world: &dyn Proving, folder: &Path, session: Opti
         Command::Reproduce(args) => verb_reproduce(args, world, folder),
         Command::Install(args) => verb_install(args, folder),
         Command::Uninstall(args) => verb_uninstall(args, folder),
+        Command::Stats(a) => verb_stats(a, read_runs_log(state).as_deref(), now_unix),
         Command::Help => Answer { stdout: help_text().to_string(), ..Answer::default() },
         Command::Version => {
             Answer { stdout: format!("ccjin {} (build {})\n", env!("CARGO_PKG_VERSION"), this_build()), ..Answer::default() }

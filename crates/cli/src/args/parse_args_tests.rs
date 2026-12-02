@@ -16,6 +16,12 @@ fn strings(words: &[&str]) -> Vec<String> {
 }
 
 #[test]
+fn wo_cli_67_parse_args_stats() {
+    let expected = super::StatsArgs { since_ms: Some(86_400_000), json: false };
+    assert_eq!(parse(&["stats", "--since", "1d"]), Ok(Command::Stats(expected)));
+}
+
+#[test]
 fn empty_args_ask_for_a_verb() {
     assert_eq!(parse(&[]), usage("no verb", "ccjin help"));
 }

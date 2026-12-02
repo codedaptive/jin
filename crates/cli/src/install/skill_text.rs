@@ -1,9 +1,9 @@
 //! `SKILL_TEXT`: the skill `ccjin install` writes into each harness it wires.
 
 /// The skill file's whole text: YAML front matter (`name`, `description`), then the commands of this build (as
-/// `ccjin help` lists them), when a saving counts (a `CODETEAM_SESSION`, once per receipt per session, at most 8
-/// checks a call), the tokens-saved line `ccjin run`'s text opens with and its ask, that `--json` carries the numbers
-/// as `saved` instead, that `savings_line = false` turns line and ask off, and how to read the exit codes (spec s9).
+/// `ccjin help` lists them, `ccjin stats` included), when a saving counts (a `CODETEAM_SESSION`, once per receipt
+/// per session, at most 8 checks a call), the tokens-saved line `ccjin run`'s text opens with and its ask, that
+/// `--json` carries the numbers as `saved` instead, that `savings_line = false` turns line and ask off, and how to read the exit codes (spec s9).
 /// A Rust constant, compiled in: the repository holds no SKILL.md.
 pub const SKILL_TEXT: &str = "\
 ---
@@ -31,6 +31,8 @@ that could change the answer has changed, and it never edits code.
 - `ccjin checks [--json]`: read and check every `jin.toml`: each check and what it covers.
 - `ccjin init [--json]`: propose a `jin.toml` from the build files (never over one), make `validation/jin/`
   and add `validation/jin/** -diff` to `.gitattributes`; safe to run again.
+- `ccjin stats [--since <time>] [--json]`: what `ccjin run` did on this machine since `<time>` (7d unless told):
+  calls, checks run and answered from a receipt, time spent running and time saved; starts no check.
 - `ccjin help`: the commands, options and exit codes of this build.
 
 `--json` prints one JSON object with the same facts, plus `exit` and `next`. Every answer ends with the next step:

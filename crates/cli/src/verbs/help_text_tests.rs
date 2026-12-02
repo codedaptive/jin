@@ -7,6 +7,9 @@ fn has_line(line: &str) -> bool {
 
 #[test]
 fn names_each_verb_of_this_build_and_its_options() {
+    for token in ["ccjin stats", "--since", "runs.jsonl", "stats = false"] {
+        assert!(help_text().contains(token), "help lacks {token}");
+    }
     let usage = [
         "  ccjin run [<check or path>...] [--json] [--failed] [--fresh] [--sealed] [--live] [--level <label>]",
         "  ccjin run [--json] -- <command>...",

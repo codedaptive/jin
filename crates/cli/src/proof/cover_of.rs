@@ -5,7 +5,7 @@ use runners::EntriesReader;
 
 use super::pinning_for;
 
-/// The entries of `entries` (every entry git sees, as `runners::cover::read_covered_code` reads them) that `check`
+/// The entries of `entries` (every entry git sees, as `runners::covered_code_in` takes them from one folder read) that `check`
 /// covers, in the given order, before receipts applies the ignore and also rules. The covered-code hash comes from the
 /// runners crate; this subset only names which files changed since a receipt, so it must be the set that hash was taken
 /// over, which `check_status` checks before it names any. What `checks::is_never_covered` names is never covered,

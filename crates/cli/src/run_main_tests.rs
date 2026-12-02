@@ -63,7 +63,7 @@ impl Proving for NoGit {
 fn call(world: &dyn Proving, args: &[&str], session: Option<&str>) -> (u8, String, String) {
     let args: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let code = run_main(&args, world, Path::new("/repo"), None, session, 0, &mut out, &mut err);
+    let code = run_main(&args, world, Path::new("/repo"), None, None, session, 0, &mut out, &mut err);
     (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
 }
 

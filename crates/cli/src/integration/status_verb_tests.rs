@@ -91,6 +91,58 @@ fn status_names_changed_and_untracked_files() {
 }
 
 #[test]
+fn status_names_changed_for_overlapping_covers() {
+    let repo = Scratch::repo();
+    let mut checks = String::new();
+    for (id, cover) in [
+        ("a", "covers = [\"src/a.txt\"]\n"),
+        ("ab", "covers = [\"src/a.txt\", \"src/b.txt\"]\n"),
+        ("ac", "covers = [\"src/a.txt\", \"src/c.txt\"]\n"),
+        ("b", "covers = [\"src/b.txt\"]\n"),
+        ("bc", "covers = [\"src/b.txt\", \"src/c.txt\"]\n"),
+        ("c", "covers = [\"src/c.txt\"]\n"),
+        ("all", ""),
+    ] {
+        checks.push_str(&format!("[[check]]\nid = \"{id}\"\nkind = \"command\"\nrun = \"git status\"\n{cover}"));
+    }
+    repo.write("jin.toml", &checks);
+    repo.write(".gitignore", "/.jin/\n");
+    for path in ["src/a.txt", "src/b.txt", "src/c.txt"] {
+        repo.write(path, "one\n");
+    }
+    repo.commit("fixture");
+    let (code, out, err) = repo.run(&["run"]);
+    assert_eq!(code, 0, "{out} {err}");
+    let (code, out, err) = repo.run(&["status", "--json"]);
+    assert_eq!(code, 0, "{out} {err}");
+    let before: serde_json::Value = serde_json::from_str(&out).unwrap();
+    repo.write("src/a.txt", "two\n");
+    let (code, out, err) = repo.run(&["status", "--json"]);
+    assert_eq!(code, 6, "{out} {err}");
+    let after: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let before = before["checks"].as_array().unwrap();
+    let after = after["checks"].as_array().unwrap();
+    assert_eq!(after.len(), 7, "{out}");
+    for (id, verdict, changed) in [
+        ("a", "unproven", vec!["src/a.txt"]),
+        ("ab", "unproven", vec!["src/a.txt"]),
+        ("ac", "unproven", vec!["src/a.txt"]),
+        ("b", "proven", vec![]),
+        ("bc", "proven", vec![]),
+        ("c", "proven", vec![]),
+        ("all", "unproven", vec!["src/a.txt"]),
+    ] {
+        let original = before.iter().find(|check| check["id"] == id).unwrap();
+        let answer = after.iter().find(|check| check["id"] == id).unwrap();
+        assert_eq!(original["verdict"], "proven", "{id}: {out}");
+        assert!(original["receipt"].is_string(), "{id}: {out}");
+        assert_eq!(answer["verdict"], verdict, "{id}: {out}");
+        assert_eq!(answer["changed"], serde_json::json!(changed), "{id}: {out}");
+        assert_eq!(answer["receipt"], original["receipt"], "{id}: {out}");
+    }
+}
+
+#[test]
 fn status_rebuilds_deleted_store() {
     let repo = Scratch::fixture();
     let id = publish_receipt(&repo.0, CHECK, Verdict::Proven, &[]);

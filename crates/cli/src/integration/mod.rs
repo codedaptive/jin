@@ -1,6 +1,6 @@
 //! Zone integration tests of ccjin across its modules: run_main with a fake seam and a HOME each test makes,
-//! and `ccjin init`, `ccjin run`, `ccjin checks`, `ccjin status`, `ccjin proven`, `ccjin show` and
-//! `ccjin reproduce` (with and without `--at`) through `Wired` in a git repository each test makes.
+//! and `ccjin init`, `ccjin run`, `ccjin checks`, `ccjin status`, `ccjin proven`, `ccjin show`,
+//! `ccjin stats` and `ccjin reproduce` (with and without `--at`) through `Wired` in a git repository each test makes.
 
 mod checks_verb_tests;
 mod covers_glob_tests;
@@ -27,4 +27,5 @@ pub(crate) mod shell_words;
 mod show_verb_fresh_dispute_tests;
 mod show_verb_fresh_tests;
 mod show_verb_legacy_tests;
+mod stats_verb_tests;
 mod status_verb_tests;
