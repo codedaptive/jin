@@ -20,8 +20,8 @@ const NEXTEST: &str = "        PASS [   0.004s] adder tests::a\n        FAIL [  
     \x20       PASS [   0.006s] adder tests::b\n";
 const FAILED_LOST: &str = "test x ... ok\ntest y ... child textFAILED\n\
     test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
-// Shaped on a cli-zone log: a test's own stderr line, written in pieces, around libtest's result line (only the glued
-// line and the lone `ok` come from the log).
+// A test's own stderr, written in pieces around libtest's result line: a result's `ok` lands glued after another line,
+// and a lone `ok` follows.
 const GLUED_BEFORE: &str = "test p ... ok\n\
     run_empty_json: test integration::platform_verb_tests::platform_verb_a_status ... ok\nok\n\
     test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";

@@ -2,7 +2,7 @@ use std::ffi::OsString;
 
 use procio::Cmd;
 
-use crate::run::program_base_name;
+use checks::program_base_name;
 
 /// The program and arguments that ask `tool` its version for a run of `base`. For `go`: the program `base` starts
 /// when its base name is `go` (`program_base_name`), else `go`, with the one argument `version`, since go has no

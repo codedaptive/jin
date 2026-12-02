@@ -15,7 +15,6 @@ mod env_starts;
 mod exited_verdict;
 mod hatch_starts;
 mod launched_at;
-mod launcher_row;
 mod merge_rerun;
 mod missing_for;
 mod missing_tool;
@@ -36,7 +35,6 @@ mod pipx_starts;
 mod pnpm_starts;
 mod poetry_starts;
 mod probe_cmd;
-mod program_base_name;
 mod python_starts;
 mod read_exited;
 mod reader;
@@ -87,8 +85,6 @@ mod hatch_starts_tests;
 #[cfg(test)]
 mod launched_at_tests;
 #[cfg(test)]
-mod launcher_row_tests;
-#[cfg(test)]
 mod merge_rerun_tests;
 #[cfg(test)]
 mod missing_for_tests;
@@ -122,8 +118,6 @@ mod pnpm_starts_tests;
 mod poetry_starts_tests;
 #[cfg(test)]
 mod probe_cmd_tests;
-#[cfg(test)]
-mod program_base_name_tests;
 #[cfg(test)]
 mod python_starts_tests;
 #[cfg(test)]
@@ -166,7 +160,6 @@ pub use check_run::CheckRun;
 pub(crate) use clean_version_output::clean_version_output;
 pub use narrows::narrows;
 pub use pinning_files_for::pinning_files_for;
-pub(crate) use program_base_name::program_base_name;
 pub(crate) use reader_for::reader_for;
 pub(crate) use reader_named::reader_named;
 pub use run_check::run_check;

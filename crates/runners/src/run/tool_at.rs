@@ -1,5 +1,5 @@
 use super::launched_at::launched_at;
-use super::program_base_name::program_base_name;
+use checks::program_base_name;
 
 /// Where `tool` is started in a check's `run` words: 0 when the program (the first word) is the tool by its base name
 /// (`program_base_name`: `pytest`, `.venv/bin/pytest`, `C:\x\pytest.exe`); else, when `is_launcher` holds for the

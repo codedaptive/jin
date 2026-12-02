@@ -24,14 +24,14 @@
 //! detected and uses its PEP 582 mode.
 
 use super::command_word::command_word;
-use super::launcher_row::launcher_row;
+use checks::launcher_for;
 
 /// The index of the script word in `pdm [OPTIONS] run [OPTIONS] <script> [args...]` for the `pdm` at `run[at]`, or
 /// None for another subcommand, an option the help does not list or whose value is optional, or no script word.
 pub(crate) fn pdm_starts(run: &[String], at: usize) -> Option<usize> {
-    let row = launcher_row("pdm")?;
+    let row = launcher_for("pdm")?;
     let subcommand = command_word(run, at + 1, row.flags_before, row.valued_before)?;
-    if run[subcommand] != "run" {
+    if run[subcommand] != row.subcommand {
         return None;
     }
     command_word(run, subcommand + 1, row.flags_after, row.valued_after)
