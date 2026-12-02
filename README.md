@@ -19,8 +19,6 @@ can read the result, and can run it again to check it.
 ![platforms](https://img.shields.io/badge/platforms-macOS%20·%20Linux%20·%20Windows-blue)
 ![license](https://img.shields.io/badge/license-MIT-success)
 
-> **First public release in preparation.** The tag `v0.4.0` follows; until then, build from `main`.
-
 ## What it is
 
 A repository declares its checks in `jin.toml`: a command, the code it covers and a level. The receipts are
@@ -119,7 +117,7 @@ adds `validation/jin/** -diff` to `.gitattributes`. It never overwrites a `jin.t
 `jin.toml` works: `ccjin run <path>` and `ccjin status <path>` select the checks declared at or under the path and
 the checks whose cover takes in a file at or under it. A check with no `covers` is selected by a path only when it
 is declared at or under that path, so a narrow run never starts a whole suite. A `jin.toml` beside the code it tests
-is still the tidier shape for a large repository. Releases before 0.4.0 select only by where a check is declared.
+is the tidier shape for a large repository.
 
 **2. One `[[check]]` per command and level.** `id` is unique across the repository. `run` is a command run from
 the file's folder with no shell (write `sh -c '...'` where one is needed). `level` is a label, and a receipt of one
@@ -226,7 +224,7 @@ lands the work carries its proof along.
 | `crates/receipts/` | The receipt: hashes, the store, scrubbing, the answer from a receipt |
 | `crates/runners/` | One runner per test tool: run it, keep what it printed, give the verdict |
 | `crates/cli/` | The binary `ccjin`: verbs, output, exit codes; `JSON.md` is the `--json` reference |
-| `validation/jin/` | This repository's own receipts |
+| `validation/jin/` | The folder for this repository's own receipts |
 | `rules/`, `tao.toml` | The rules `cctao check` holds this code to |
 | `scripts/`, `Makefile` | The test and acceptance targets |
 
