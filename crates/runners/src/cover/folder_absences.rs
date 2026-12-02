@@ -16,7 +16,7 @@ use super::in_sparse_patterns::in_sparse_patterns;
 use super::jj_sparse::jj_sparse;
 
 /// The absent paths of the folder at `repo_root` (the repository's top), whose git `tracked` entries are given, sorted
-/// by path, each listed once. This is the one decision both `read_covered_code` (what it keys by the commit or the
+/// by path, each listed once. This is the one decision both `read_folder` (what it keys by the commit or the
 /// index) and `absent_paths` (what cli's refusal is to read) use, so the hash and the refusal are to see the same paths
 /// (spec s8: a path the patterns leave out is hashed as the folder's commit holds it, and a tracked path missing inside
 /// the patterns is a deletion, the folder's own edit).

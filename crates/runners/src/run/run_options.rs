@@ -13,6 +13,7 @@ pub struct RunOptions {
     /// The check's last list of test names, which the caller reads (e.g. `receipts::read_test_list`); `None` when
     /// there is none.
     pub last_tests: Option<Vec<String>>,
-    /// The covered code the caller already read for its receipt key; `None` to read it at the start of the run.
+    /// The covered code the caller read at this check's own start for its receipt key, never a read shared across
+    /// earlier runs, which would be stale; `None` to read it at the start of the run.
     pub before: Option<crate::cover::CoveredCode>,
 }

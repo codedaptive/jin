@@ -7,12 +7,15 @@ mod absent_entry;
 mod absent_paths;
 mod blob_contents;
 mod covered_code;
+mod covered_code_in;
 mod covered_hash;
+mod covered_hash_in;
 mod disk_executable;
 mod entries_reader;
 mod file_content;
 mod folder_absences;
 mod folder_listing;
+mod folder_read;
 mod in_cover;
 mod in_sparse_patterns;
 mod index_ids;
@@ -26,6 +29,7 @@ mod nested_repository;
 mod own_top;
 mod read_covered_code;
 mod read_entry;
+mod read_folder;
 mod read_untracked;
 mod repository_changes;
 mod same_folder;
@@ -39,6 +43,10 @@ mod wanted_entries;
 mod absence_of_tests;
 #[cfg(test)]
 mod cover_check;
+#[cfg(test)]
+mod covered_code_in_tests;
+#[cfg(test)]
+mod covered_hash_in_tests;
 #[cfg(test)]
 mod covered_hash_tests;
 #[cfg(test)]
@@ -69,8 +77,12 @@ mod wanted_entries_tests;
 pub use absence::Absence;
 pub use absent_paths::absent_paths;
 pub use covered_code::CoveredCode;
+pub use covered_code_in::covered_code_in;
+pub use covered_hash_in::covered_hash_in;
 pub use entries_reader::EntriesReader;
 pub use folder_listing::folder_listing;
+pub use folder_read::FolderRead;
 pub(crate) use list_gitlinks::list_gitlinks;
 pub(crate) use own_top::own_top;
 pub use read_covered_code::read_covered_code;
+pub use read_folder::read_folder;

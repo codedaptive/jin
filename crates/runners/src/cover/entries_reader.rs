@@ -4,7 +4,7 @@ use super::folder_listing::folder_listing;
 use checks::{EntryKind, FolderEntry, RepoReader};
 use receipts::{CoverEntry, EntryContent};
 
-/// A `checks::RepoReader` over `receipts::CoverEntry`s, as `read_covered_code` lists them. `read_file` gives a
+/// A `checks::RepoReader` over `receipts::CoverEntry`s, as `read_folder` lists them. `read_file` gives a
 /// `File` entry's bytes; a link or submodule at the path is the error "<path> is not a file", and no entry at it is
 /// "no file at <path>". `list_folder` is `folder_listing` over the entries' paths: an entry directly in the folder
 /// lists by its own kind (a submodule as a `Folder`), and a submodule, having no entries under it, lists as empty.
