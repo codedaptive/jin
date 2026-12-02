@@ -115,6 +115,17 @@ mod stop_cause_now;
 // Signals and process groups: on Windows the job holds the tree, and terminating the job stops it.
 #[cfg(unix)]
 mod stop_tree;
+// The unix watch loops (`watch_run`, and Linux's `trace::linux::watch_traced`) share the tick.
+#[cfg(unix)]
+mod tick;
+#[cfg(unix)]
+mod tick_alive;
+#[cfg(unix)]
+mod tick_finish;
+#[cfg(unix)]
+mod tick_new;
+#[cfg(unix)]
+mod tick_sample;
 mod trace;
 mod traced_run;
 // Process-table readers and the tree they find: on Windows the job's accounting gives the CPU and the job holds
