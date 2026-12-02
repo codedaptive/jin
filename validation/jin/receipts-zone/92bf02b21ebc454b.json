@@ -42,10 +42,10 @@
     "level": "zone"
   },
   "code": {
-    "after": "9c3c587fa275b3bf94764b33a911d52ed0e150f59babb285ec38a961fb15b322",
-    "before": "9c3c587fa275b3bf94764b33a911d52ed0e150f59babb285ec38a961fb15b322",
+    "after": "5be3bbde08ea55c593cb3026dd3a6213ac4f883c3e33c09ed0a6a4b65d498ed8",
+    "before": "5be3bbde08ea55c593cb3026dd3a6213ac4f883c3e33c09ed0a6a4b65d498ed8",
     "clean": false,
-    "commit": "57d0cfd66b51e481065d302386d69417dc47dca3",
+    "commit": "1b620e2565d846f1aed3b3820386ca1c289733d7",
     "cover": "package",
     "files": {
       ".gitattributes": "c3cb1ed4eb581437f01e2fee5e040112d91c2f31e595a3608652183598fe8858",
@@ -427,7 +427,7 @@
       "crates/procio/tracelib/windows/inject.rs": "45579b1dcafe19b60ad9a11572f96c61dc7506ed6661bea8103431ba3e06cd1d",
       "crates/procio/tracelib/windows/injection.rs": "c831959305a6a27cf61c139fd4a7b985947853837a746b8192d33ec41f0d0a5d",
       "crates/procio/tracelib/windows/ldr_load_dll.rs": "9d174fbb5afdaed0d0a7f6d7464df5246a94651bb52946e93b2f80f3927c90c8",
-      "crates/procio/tracelib/windows/lib.rs": "1c7f16c39f79e28dfb1152da4b95d42ddb03f5f0ca15a7793ca54863242fb147",
+      "crates/procio/tracelib/windows/lib.rs": "2c0df81de3376c835f9e6699cc70f48b4694de97acffe78430eb7f09ecbfda85",
       "crates/procio/tracelib/windows/listed_folder.rs": "f85a8b36a51b899889d065b66bdbba9096673e263115a3e48eb901fa51997376",
       "crates/procio/tracelib/windows/lock_report.rs": "d3a9bb89231030d77029c20d1413e534722e6cb94a0af176599e69b1a694f943",
       "crates/procio/tracelib/windows/nt_create_file.rs": "1c69d7f7082f52375652f06064cf4a52c0fceae9c1fa80ea17452663e1133e2c",
@@ -957,10 +957,10 @@
     "paths": [],
     "sealed": false
   },
-  "id": "c033b18b4a3a7a94",
+  "id": "92bf02b21ebc454b",
   "log": {
-    "chars": 6090,
-    "hash": "22274b040996ca3f9301d8bccb2e6d5bc147f34893c4dc1511aca57e4a924b1a"
+    "chars": 6019,
+    "hash": "a99a1f25947f844695b846d33503dbc794f4ee51a2e0fa2651e460363a0d26c7"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -970,7 +970,7 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "97209d649c427fad9e9c203469cc4590a5b97c7258fb9ea0706f6127aba7f25c",
+  "signature": "2eaaa7e81b7140c948402ec110f7c6805dc458c5c5c57eb399c318fc45f6fbb1",
   "tests": {
     "earlier_list": "6759786128223113",
     "failed": 0,
@@ -982,10 +982,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 6.23,
+    "cpu_seconds": 5.28,
     "load": null,
-    "started_ms": 1796208858944,
-    "wall_seconds": 32.512772625
+    "started_ms": 1796212803451,
+    "wall_seconds": 19.314287125
   },
   "tools": {
     "cargo": "1.95.0",
