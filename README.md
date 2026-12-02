@@ -4,7 +4,9 @@
 
 # Code Chi Jin
 
-### Run a repository's checks once, and keep the receipt.
+### Never re-run a test that already passed on the same code
+
+**Portable test evidence for agent teams**
 
 </div>
 
