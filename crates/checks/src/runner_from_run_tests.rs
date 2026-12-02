@@ -61,6 +61,51 @@ fn a_package_runner_without_jest_or_vitest_is_none() {
 }
 
 #[test]
+fn python_launchers_run_pytest_through_run() {
+    assert_eq!(runner(&["poetry", "run", "pytest"]), Some("pytest"));
+    assert_eq!(runner(&["pipenv", "run", "pytest", "-x"]), Some("pytest"));
+    assert_eq!(runner(&["pdm", "run", "python", "-m", "pytest", "-q"]), Some("pytest"));
+    assert_eq!(runner(&["hatch", "run", "pytest"]), Some("pytest"));
+    assert_eq!(runner(&["rye", "run", "pytest"]), Some("pytest"));
+    assert_eq!(runner(&["poetry", "run", "--", "pytest"]), Some("pytest"));
+    assert_eq!(runner(&["poetry", "-q", "run", "pytest"]), Some("pytest"));
+    assert_eq!(runner(&["poetry", "-C", "sub", "run", "pytest"]), Some("pytest"));
+    assert_eq!(runner(&["poetry", "--project=p", "run", "pytest"]), Some("pytest"));
+    assert_eq!(runner(&["poetry", "run", "-C", "sub", "pytest"]), Some("pytest"));
+    assert_eq!(runner(&["pipenv", "--python", "3.11", "run", "pytest"]), Some("pytest"));
+    assert_eq!(runner(&["pipenv", "run", "--system", "pytest"]), Some("pytest"));
+    assert_eq!(runner(&["pipenv", "run", "python3", "-m", "pytest"]), Some("pytest"));
+    assert_eq!(runner(&["pdm", "-c", "f", "run", "pytest"]), Some("pytest"));
+    assert_eq!(runner(&["pdm", "run", "-p", "sub", "pytest"]), Some("pytest"));
+    assert_eq!(runner(&["hatch", "-e", "test", "run", "pytest"]), Some("pytest"));
+    assert_eq!(runner(&["hatch", "run", "+py=3.10", "pytest"]), Some("pytest"));
+    assert_eq!(runner(&["rye", "--env-file", "f", "run", "pytest"]), Some("pytest"));
+    assert_eq!(runner(&["rye", "run", "--pyproject", "p", "pytest"]), Some("pytest"));
+}
+
+#[test]
+fn python_launchers_without_run_pytest_are_none() {
+    assert_eq!(runner(&["poetry", "add", "pytest"]), None);
+    assert_eq!(runner(&["pdm", "install", "pytest"]), None);
+    assert_eq!(runner(&["poetry", "install"]), None);
+    assert_eq!(runner(&["pipenv", "run", "python", "app.py"]), None);
+    assert_eq!(runner(&["poetry", "run", "cargo", "test"]), None);
+    assert_eq!(runner(&["hatch", "run"]), None);
+    assert_eq!(runner(&["hatch", "-e", "test", "install", "pytest"]), None);
+    assert_eq!(runner(&["rye", "--env-file", "f", "add", "pytest"]), None);
+}
+
+#[test]
+fn bun_gives_jest_or_vitest_only_through_x() {
+    assert_eq!(runner(&["bun", "x", "vitest", "run"]), Some("vitest"));
+    assert_eq!(runner(&["bun", "x", "jest"]), Some("jest"));
+    assert_eq!(runner(&["bun", "run", "vitest"]), None);
+    assert_eq!(runner(&["bun", "vitest"]), None);
+    assert_eq!(runner(&["bun", "test"]), None);
+    assert_eq!(runner(&["bun", "install"]), None);
+}
+
+#[test]
 fn unknown_programs_and_an_empty_command_are_none() {
     assert_eq!(runner(&["scripts/itest.sh"]), None);
     assert_eq!(runner(&["make", "test"]), None);
