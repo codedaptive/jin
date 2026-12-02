@@ -1,0 +1,10 @@
+failed to load config from /tmp/app/vitest.config.ts
+
+⎯⎯⎯⎯⎯⎯⎯⎯ Startup Error ⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Error: Cannot find module 'vitest-plugin-missing'
+Require stack:
+- /tmp/app/vitest.config.ts
+    at Module._resolveFilename (node:internal/modules/cjs/loader:1225:15)
+
+
+

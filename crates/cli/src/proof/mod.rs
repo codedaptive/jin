@@ -1,0 +1,76 @@
+//! proof: the mapping from the checks, receipts and runners crates' answers onto ccjin's report: which checks a call
+//! names and the cover set a path selector is matched against, which of the entries the runners crate read each
+//! covers and the files its runner pins, a refused receipt file as a problem, a check's report where its standing on
+//! a key decides it, a check's report when the receipts matching its code disagree and the sentence that names them, a
+//! failed check's report with a dispute on another platform beside it, a check's report when a platform it names has
+//! no proof, what `ccjin status` says of a check from the receipts it is given, and what `ccjin proven` says of one
+//! from the proof at a commit.
+//! It reads nothing from the disk.
+mod check_status;
+mod cover_of;
+mod dispute_reason;
+mod disputed_report;
+mod failed_beside_dispute;
+mod latest_receipt;
+mod owed_report;
+mod path_selects;
+mod pinning_for;
+mod problem_from_refused;
+mod proof_report;
+mod receipt_report;
+mod repo_relative;
+mod select_checks;
+mod selection_cover;
+mod standing_report;
+mod status_reads;
+
+pub use check_status::check_status;
+pub use cover_of::cover_of;
+pub use dispute_reason::dispute_reason;
+pub use disputed_report::disputed_report;
+pub use failed_beside_dispute::failed_beside_dispute;
+pub use latest_receipt::latest_receipt;
+pub use owed_report::owed_report;
+pub use path_selects::path_selects;
+pub use pinning_for::pinning_for;
+pub use problem_from_refused::problem_from_refused;
+pub use proof_report::proof_report;
+pub use receipt_report::receipt_report;
+pub use repo_relative::repo_relative;
+pub use select_checks::select_checks;
+pub use selection_cover::selection_cover;
+pub use standing_report::standing_report;
+pub use status_reads::StatusReads;
+
+#[cfg(test)]
+mod check_status_tests;
+#[cfg(test)]
+mod cover_of_tests;
+#[cfg(test)]
+mod dispute_reason_tests;
+#[cfg(test)]
+mod disputed_report_tests;
+#[cfg(test)]
+mod failed_beside_dispute_tests;
+#[cfg(test)]
+mod latest_receipt_tests;
+#[cfg(test)]
+mod owed_report_tests;
+#[cfg(test)]
+mod path_selects_tests;
+#[cfg(test)]
+mod pinning_for_tests;
+#[cfg(test)]
+mod problem_from_refused_tests;
+#[cfg(test)]
+mod proof_report_tests;
+#[cfg(test)]
+mod receipt_report_tests;
+#[cfg(test)]
+mod repo_relative_tests;
+#[cfg(test)]
+mod select_checks_tests;
+#[cfg(test)]
+mod selection_cover_tests;
+#[cfg(test)]
+mod standing_report_tests;

@@ -1,0 +1,62 @@
+use std::fs;
+
+use tempfile::TempDir;
+
+use crate::directory::{directory_fingerprint, test_receipt};
+use crate::receipt::Verdict;
+
+use super::{load_index, open_store, save_index, StoreIndex};
+
+#[test]
+fn a_saved_index_for_the_directory_as_it_stands_is_used_as_it_is() {
+    let repo = TempDir::new().unwrap();
+    let base = repo.path().join(".jin");
+    let saved = StoreIndex {
+        fingerprint: directory_fingerprint(repo.path()),
+        receipts: Vec::new(),
+        refused: vec!["kept".into()],
+    };
+    save_index(&base, &saved).unwrap();
+    assert_eq!(load_index(repo.path(), &base).unwrap(), saved);
+}
+
+#[test]
+fn a_stale_fingerprint_rebuilds_from_the_directory_and_saves() {
+    let repo = TempDir::new().unwrap();
+    let base = repo.path().join(".jin");
+    save_index(&base, &StoreIndex { fingerprint: "old".into(), ..StoreIndex::default() }).unwrap();
+    let (sealed, _) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &["a"]);
+    let folder = repo.path().join("validation/jin/unit");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join(format!("{}.json", sealed.receipt.id)), &sealed.text).unwrap();
+
+    let index = load_index(repo.path(), &base).unwrap();
+    assert_eq!(index.receipts.len(), 1);
+    assert_eq!(index.receipts[0].receipt.id, sealed.receipt.id);
+    assert_eq!(index.fingerprint, directory_fingerprint(repo.path()));
+    let on_disk: StoreIndex = serde_json::from_slice(&fs::read(base.join("index.json")).unwrap()).unwrap();
+    assert_eq!(on_disk, index);
+}
+
+#[test]
+fn an_unreadable_index_is_rebuilt() {
+    let repo = TempDir::new().unwrap();
+    let base = repo.path().join(".jin");
+    open_store(repo.path()).unwrap();
+    let (sealed, _) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &["a"]);
+    let folder = repo.path().join("validation/jin/unit");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join(format!("{}.json", sealed.receipt.id)), &sealed.text).unwrap();
+    let expected = load_index(repo.path(), &base).unwrap();
+    assert_eq!(expected.receipts.len(), 1);
+    let mut malformed = serde_json::to_value(&expected).unwrap();
+    malformed["receipts"][0]["receipt"]["durations"] = serde_json::json!({"wall":"measured","cpu":"measured","build":"not_observed"});
+    malformed["receipts"][0]["receipt"]["time"].as_object_mut().unwrap().remove("wall_seconds");
+    for (case, text) in [("torn", "{ torn".to_owned()), ("measured without number", malformed.to_string())] {
+        fs::write(base.join("index.json"), text).unwrap();
+        let index = load_index(repo.path(), &base).unwrap();
+        assert_eq!(index, expected, "{case}");
+        let saved: StoreIndex = serde_json::from_slice(&fs::read(base.join("index.json")).unwrap()).unwrap();
+        assert_eq!(saved, expected, "{case}");
+    }
+}

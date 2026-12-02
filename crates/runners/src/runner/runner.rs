@@ -1,0 +1,60 @@
+//! `Runner`: one runner's answers to the seven duties of spec s10, to s13 `--reach` and to s7's build time, as
+//! function pointers and constant tables.
+//!
+//! No sibling unit tests: it holds no logic. Each runner's values are proved by the tests of the functions it names
+//! and by the run tests that read it through the registry (`Reader::runner`).
+
+use super::build_seconds::BuildSeconds;
+use super::named_command::NamedCommand;
+use super::reach_command::ReachCommand;
+use super::read_run::ReadRun;
+use super::version_probe::VersionProbe;
+use super::versions::Versions;
+
+/// One runner: what a check with `runner = "<name>"` gets for each duty of spec s10, for s13 `--reach` and for s7's
+/// build time. A duty left `None` or empty is one the runner does not have.
+pub(crate) struct Runner {
+    /// The check's `runner` value that picks this runner.
+    pub(crate) name: &'static str,
+    /// s10 duty 1: the repository-relative files that pin the toolchain and dependencies, added to every cover.
+    pub(crate) pinning_files: &'static [&'static str],
+    /// s10 duty 2: the tools that must be installed before the run starts.
+    pub(crate) tools: &'static [&'static str],
+    /// s10 duty 2: the tool versions the receipt records; `None` records none of the runner's own. The check's
+    /// declared tools are recorded whatever it says.
+    pub(crate) versions: Option<Versions>,
+    /// s10 duty 2: how each tool is asked its version, except a tool with a `tool_form` row, which is asked its row's
+    /// way; `None` asks `<tool> --version`.
+    pub(crate) version_probe: Option<VersionProbe>,
+    /// Whether asking a tool its version for a run of a command through `version_probe` starts a launcher (a
+    /// program that may make an environment or run a project script), which `tool_versions` must not do; `None`:
+    /// the runner's probe never does.
+    pub(crate) probe_starts_launcher: Option<fn(&str, &procio::Cmd) -> bool>,
+    /// s10 duties 3, 4, 5 and 7: one entry per test, no test ran, a failed build told from failed tests with its
+    /// first errors, and the phrases that mean the run broke. `None`: the runner is not filled, so its checks are
+    /// `not available` naming it.
+    pub(crate) read_run: Option<ReadRun>,
+    /// Whether the run is read from the check's `results` file (moved aside before the run) rather than its output.
+    pub(crate) results_file: bool,
+    /// s10 duty 6: the command for a named set of tests (`--failed`, `--only`, and the one rerun of a failed run's
+    /// failing tests); `None` runs `run` whole and reruns nothing, as does the command's own None, which covers a run
+    /// that does not start the runner's tool (`make test`, `env make go test`).
+    pub(crate) named_command: Option<NamedCommand>,
+    /// s13 `--reach`: the command for a set of test files Ting named; `None`: the runner cannot run one, so a reach
+    /// run runs whole.
+    pub(crate) reach_command: Option<ReachCommand>,
+    /// s13 `--reach`: the one glob `ts affected --filter` is given for this runner's test files; `None` where
+    /// Ting's own test-file rule already finds them (pytest, go, vitest), where Ting cannot place the unit
+    /// tests (cargo, whose reach run is `--bins --examples`, `--lib` when the package has a library, plus the `--test`
+    /// target of each reached `tests/<t>.rs` or `tests/<t>/main.rs`, and runs whole when unsure of the package or the
+    /// package holds a doc test), or where there is no reach command (swift, junit).
+    pub(crate) reach_filter: Option<&'static str>,
+    /// s13 `--reach`: globs of files the runner's tool reads by name, with no import naming them, so Ting cannot
+    /// place a change to one and the reach run runs whole; the pinning files are not repeated here. A glob with no
+    /// `/` matches a file name at any depth, one with `/` that path at any depth; `*` stays within a segment, `**`
+    /// crosses them.
+    pub(crate) reach_unplaced: &'static [&'static str],
+    /// s7 and s11's build time, kept apart from test time: the build seconds the run's log shows; `None`: the
+    /// runner's output shows no build time it can read, so it is not observed.
+    pub(crate) build_seconds: Option<BuildSeconds>,
+}

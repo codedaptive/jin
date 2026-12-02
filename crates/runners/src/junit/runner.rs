@@ -1,0 +1,25 @@
+//! `RUNNER`: the junit runner's place in the seam (spec s10).
+//!
+//! No sibling unit tests: it holds no logic. `run/exited_verdict_tests.rs` and `tests/run_check` read it through the
+//! registry.
+
+use super::junit_read::junit_read;
+use crate::runner::Runner;
+
+/// A check whose results are a JUnit XML file: that file is read, moved aside before the run; it pins nothing and
+/// records no tool versions.
+pub(crate) const RUNNER: Runner = Runner {
+    name: "junit",
+    pinning_files: &[],
+    tools: &[],
+    versions: None,
+    version_probe: None,
+    probe_starts_launcher: None,
+    read_run: Some(junit_read),
+    results_file: true,
+    named_command: None,
+    reach_command: None,
+    reach_filter: None,
+    reach_unplaced: &[],
+    build_seconds: None,
+};

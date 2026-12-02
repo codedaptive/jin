@@ -1,0 +1,49 @@
+//! run_plan_for: how one check of `ccjin run` is to run, when a run is what it needs (spec s9, s13 `--failed`).
+use super::run_plan::RunPlan;
+use crate::args::RunArgs;
+use checks::{Check, CheckFile};
+use receipts::{Dispute, Receipt, RunScope};
+use runners::CoveredCode;
+use std::path::Path;
+
+/// The plan for running `check`, read from `files`, in the repository at `top` over `covered`. `latest` is the
+/// check's latest whole-run receipt of its definition: with `--failed` its failing tests are run by name, and with
+/// none on record, or none failing, nothing is to run and the error is why the check is unproven. A `--failed` run's
+/// scope is `Failed`; otherwise it is `NoCheckFile` for a `local` run (no check file) and `Whole` for a declared one.
+/// The run settles `dispute`, naming its receipts in `replaces`, and compares its test list with `latest`'s.
+// The arguments are what run_one has already read; a struct of them would repeat RunPlan's fields in another form.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn run_plan_for<'a>(
+    check: &'a Check,
+    files: &'a [CheckFile],
+    top: &'a Path,
+    covered: CoveredCode,
+    latest: Option<&Receipt>,
+    dispute: Option<Dispute>,
+    args: &RunArgs,
+    local: bool,
+) -> Result<RunPlan<'a>, String> {
+    let names: Vec<String> = match (args.failed, latest) {
+        (true, Some(latest)) => latest.tests.failures.iter().map(|failure| failure.name.clone()).collect(),
+        _ => Vec::new(),
+    };
+    if args.failed && names.is_empty() {
+        return Err(format!("no failing tests on record: ccjin run {}", check.id));
+    }
+    Ok(RunPlan {
+        check,
+        files,
+        top,
+        covered,
+        names,
+        scope: match (args.failed, local) {
+            (true, _) => RunScope::Failed,
+            (false, true) => RunScope::NoCheckFile,
+            (false, false) => RunScope::Whole,
+        },
+        sealed: args.sealed,
+        last_list: latest.map(|latest| latest.tests.list.clone()),
+        replaces: dispute.map_or_else(Vec::new, |dispute| dispute.receipts.into_iter().map(|r| r.id).collect()),
+        live: args.live,
+    })
+}

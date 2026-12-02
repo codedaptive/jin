@@ -1,0 +1,69 @@
+//! report: the facts of one answer, and their plain and JSON forms.
+mod age_text;
+mod check_detail;
+mod check_json;
+mod check_lines;
+mod check_report;
+mod disputed_tests_text;
+mod failing_test;
+mod past_number;
+mod problem;
+mod problem_line;
+mod render_json;
+mod render_plain;
+mod reproduce_json;
+mod reproduce_plain;
+mod reproduce_report;
+#[allow(clippy::module_inception)]
+mod report;
+mod summary_line;
+mod test_counts;
+mod verdict;
+mod verdict_word;
+
+pub use age_text::age_text;
+pub use check_json::check_json;
+pub use check_lines::check_lines;
+pub use check_report::CheckReport;
+pub use disputed_tests_text::disputed_tests_text;
+pub use failing_test::FailingTest;
+pub use past_number::PastNumber;
+pub use problem::Problem;
+pub use problem_line::problem_line;
+pub use render_json::render_json;
+pub use render_plain::render_plain;
+pub use reproduce_json::reproduce_json;
+pub use reproduce_plain::reproduce_plain;
+pub use reproduce_report::ReproduceReport;
+pub use report::Report;
+pub use summary_line::summary_line;
+pub use test_counts::TestCounts;
+pub use verdict::Verdict;
+pub use verdict_word::verdict_word;
+
+#[cfg(test)]
+mod age_text_tests;
+#[cfg(test)]
+mod check_detail_tests;
+#[cfg(test)]
+mod check_json_tests;
+#[cfg(test)]
+mod check_lines_tests;
+#[cfg(test)]
+mod disputed_tests_text_tests;
+#[cfg(test)]
+mod problem_line_tests;
+#[cfg(test)]
+mod render_json_tests;
+#[cfg(test)]
+mod render_plain_tests;
+#[cfg(test)]
+mod reproduce_json_tests;
+#[cfg(test)]
+mod reproduce_plain_tests;
+#[cfg(test)]
+mod summary_line_tests;
+#[cfg(test)]
+mod verdict_tests;
+#[cfg(test)]
+mod verdict_word_tests;

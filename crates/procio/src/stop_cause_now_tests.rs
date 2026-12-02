@@ -1,0 +1,37 @@
+use std::path::PathBuf;
+use std::time::Duration;
+
+use crate::hang_watch::HangWatch;
+use crate::run_spec::RunSpec;
+use crate::stop_cause::StopCause;
+use crate::Cmd;
+
+fn ms(m: u64) -> Duration {
+    Duration::from_millis(m)
+}
+
+#[test]
+fn now_says_hung_first_then_over_the_limit() {
+    // Each sample is (elapsed ms, log length, tree CPU ms) with the cause expected after it; a fresh watch per row.
+    for (name, limit, samples) in [
+        (
+            "hung beats over the limit",
+            Some(ms(5_000)),
+            vec![((0, 7, Some(0)), None), ((10_000, 7, Some(0)), Some(StopCause::Hung))],
+        ),
+        (
+            "over the limit at exactly the limit",
+            Some(ms(5_000)),
+            vec![((0, 1, Some(0)), None), ((5_000, 2, Some(0)), Some(StopCause::OverLimit))],
+        ),
+        ("neither", Some(ms(5_000)), vec![((0, 1, Some(0)), None), ((4_999, 2, Some(0)), None)]),
+        ("no limit set", None, vec![((0, 1, Some(0)), None), ((100_000, 2, None), None)]),
+    ] {
+        let spec = RunSpec { limit, hang_window: ms(10_000), ..RunSpec::new(Cmd::new("p"), PathBuf::from("log")) };
+        let mut watch = HangWatch::new(spec.hang_window);
+        for ((elapsed, output_len, cpu), expected) in samples {
+            let cause = StopCause::now(&spec, &mut watch, ms(elapsed)..ms(elapsed), output_len, cpu.map(ms));
+            assert_eq!(cause, expected, "{name} at {elapsed} ms");
+        }
+    }
+}

@@ -1,0 +1,16 @@
+Building for debugging...
+[Provisioning 1 / 3]
+[1 / 5]
+[1 / 2] LibTests-product
+Build complete! (16.72 sec)
+[1/1] Testing LibTests.XCLib/testTwice
+􀟈  Test run started.
+􀄵  Testing Library Version: 2501
+􀄵  Target Platform: arm64e-apple-macos14.0
+􀟈  Test doubles(n:) started.
+􀟈  Test plain() started.
+􀟈  Test case passing 1 argument n → 1 to doubles(n:) started.
+􀟈  Test case passing 1 argument n → 2 to doubles(n:) started.
+􁁛  Test plain() passed after 0.001 seconds.
+􁁛  Test doubles(n:) with 2 test cases passed after 0.001 seconds.
+􁁛  Test run with 2 tests in 0 suites passed after 0.003 seconds.

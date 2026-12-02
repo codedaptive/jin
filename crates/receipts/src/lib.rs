@@ -1,0 +1,74 @@
+//! receipts: one receipt per run, never changed afterwards, and the answer from one.
+//!
+//! The build signature that tells receipts made by a given build from others (`build`), the covered-code hash and the
+//! key (`cover`, `key`), the covered entries from a commit (`entries`), the proof at a commit, a reach run's base
+//! receipt and the tests a dispute is about at a commit (`proof`), the receipt and its id
+//! (`receipt`), whether a second run agrees with a receipt or a claim (`reproduce`), the list of test names
+//! (`test_names`), the scrub of what a shared receipt may hold (`scrub`), the shared directory `validation/jin/`
+//! (`directory`), the local store `.jin/` (`store`), one run at a time per folder (`process`, `lock`, `run`), the
+//! platform and tools a receipt was made with (`platform`), and which receipt answers a key, the newest that counts,
+//! where a check stands on it and whether its receipts disagree (`lookup`). Its questions about a commit (which
+//! commit a name is, what the commit's tree holds, the stored contents of its blobs) are asked through ccvcslib.
+
+mod build;
+mod cover;
+mod digest;
+mod directory;
+mod entries;
+mod key;
+mod lock;
+mod lookup;
+mod platform;
+mod process;
+mod proof;
+mod receipt;
+mod reproduce;
+mod run;
+mod scrub;
+mod store;
+mod test_names;
+#[cfg(test)]
+pub(crate) mod test_repo;
+
+pub use build::{build_key, sign, signature_valid};
+pub use cover::{
+    check_cover_paths, check_cover_rules, code_hash, covered_entries, entry_digest, file_digests, ignore_matches,
+    CoverEntry, CoverRules, EntryContent,
+};
+pub use digest::sha256_hex;
+pub use directory::{
+    check_dir, check_folder_candidates, check_folder_name, directory_fingerprint, legacy_check_folder, read_directory,
+    read_test_list, test_list_name, write_atomic, DirectoryListing,
+};
+pub use entries::{commit_entries, EntriesError};
+pub use key::{check_definition_hash_with, check_key, make_key, DefinitionHash, KeyError, ReceiptKey};
+pub use lock::{acquire_lock, LockHeld, RunLock};
+pub use lookup::{
+    answer_on_platform, changed_since, check_rules_of, dispute_for_check, disputed_tests, narrowed_candidates,
+    newest_counting, reach_answer, standing_for_key, Answer, ChangeKind, CheckAnswer, CheckRules, Dispute, FileChange,
+    Narrowing, Standing,
+};
+pub use platform::{current_platform, now_ms, Here};
+pub use process::process_alive;
+pub use proof::{
+    base_receipt_at, base_receipt_at_narrowed, disputed_tests_at_commit, proof_at_commit, proof_at_commit_with,
+    CheckProof, CommitProof, NarrowedProof, PackageProblem, ProofError,
+};
+pub use receipt::{
+    duration_word_text, key_of, read_full_receipt_file, read_receipt_file, receipt_id, receipt_text_without_id,
+    receipt_times, seal_full_receipt, seal_full_receipt_built, seal_receipt, seal_receipt_built, verdict_answers,
+    verdict_label, CheckPart, CodePart, DurationWord, Durations, FailingTest, FullReceipt, LogPart, NotFinite, Number,
+    Outcome, Reach, Receipt, ReceiptFileError, Repeated, ReproducesPart, RunScope, SealedReceipt, StoredReceipt,
+    TestsPart, TimeAnswer, TimePart, Verdict,
+};
+pub use reproduce::{
+    claim_agrees, number_agrees, ran_on_commit_code, receipt_agrees, reproducible_at_commit, verdict_agrees,
+    DEFAULT_TOLERANCE,
+};
+pub use run::{run_exclusive_narrowed, RunAnswer, RunError, RunOutput};
+pub use scrub::{
+    host_name, looks_secret, machine_label, remove_secrets, scrub_full_receipt, scrub_message, scrub_receipt,
+    scrub_test_name, scrub_text, ScrubContext, MESSAGE_LIMIT,
+};
+pub use store::{open_store, PublishError, Published, StartMark, Store};
+pub use test_names::{missing_tests, test_list_hash, test_list_text};

@@ -1,0 +1,102 @@
+Code Chi Jin
+Copyright 2026 Codedaptive
+
+Licensed under the MIT License; see LICENSE. That license covers Jin's own
+code. The logic ported from other projects is listed below, each with its own
+license.
+
+THIRD-PARTY NOTICES
+================================================================================
+
+Jin ports logic from the two projects below, both from Cursor's plugins
+repository (https://github.com/cursor/plugins), taken at commit aaeb0ea. No
+file is copied whole; the ported logic is rewritten in Rust. Each keeps its own
+license, reproduced here.
+
+
+1. orchestrate (orchestrate/ in cursor/plugins)
+--------------------------------------------------------------------------------
+
+What Jin takes from it: the claim rerun (scripts/measurements.ts: a fresh
+checkout, an allowed list of variables, a scratch home, a time limit, and the
+10% tolerance on a number), scrubbing text before it is shared, and the grade of
+evidence by the kind of check.
+
+    MIT License
+
+    Copyright (c) 2026 Cursor
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
+
+
+2. pstack (pstack/ in cursor/plugins)
+--------------------------------------------------------------------------------
+
+What Jin takes from it: the three verdicts behind its own words (verified,
+not verified, inconclusive), the drive's sections (launch, readiness check,
+drive, evidence, cleanup), stopping only what it started, and the stale-model
+warning.
+
+    MIT License
+
+    Copyright (c) 2026 Lauren Tan
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
+
+
+3. Rust crates
+--------------------------------------------------------------------------------
+
+Jin builds against the crates below, each under its own license. Cargo.lock
+names every crate and version. All are from crates.io except ccvcslib, which
+is fetched from https://github.com/codedaptive/ccvcslib by tag.
+
+    MIT:
+        ccvcslib, generic-array, winnow, zmij
+    MIT OR Apache-2.0:
+        bitflags, block-buffer, cfg-if, cpufeatures, crypto-common, digest,
+        equivalent, errno, fastrand, getrandom, hashbrown, indexmap, itoa,
+        libc, once_cell, proc-macro2, quote, serde, serde_core, serde_derive,
+        serde_json, serde_spanned, sha2, syn, tempfile, toml, toml_datetime,
+        toml_parser, toml_writer, typenum, version_check, windows-link,
+        windows-sys
+    Unlicense OR MIT:
+        memchr
+    Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT:
+        linux-raw-sys, rustix
+    MIT OR Apache-2.0 OR LGPL-2.1-or-later:
+        r-efi
+    (MIT OR Apache-2.0) AND Unicode-3.0:
+        unicode-ident

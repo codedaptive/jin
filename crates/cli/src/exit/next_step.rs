@@ -1,0 +1,110 @@
+//! next_step: the last line of every answer, the next step for its exit code (spec s9, s5).
+use super::ExitStatus;
+use crate::report::{CheckReport, Report, Verdict};
+use receipts::Verdict as R;
+
+/// The next step for `r` exiting with `s`, without the `next: ` prefix.
+pub fn next_step(r: &Report, s: ExitStatus) -> String {
+    match s {
+        ExitStatus::Failed => after_failure(&r.checks),
+        ExitStatus::NotAvailable => after_missing_tool(&r.checks),
+        ExitStatus::NoTests => "this check ran no test: see its command".to_string(),
+        ExitStatus::Broke => after_break(&r.checks),
+        ExitStatus::Unproven if r.partial => {
+            format!("those tests pass; now the whole check: ccjin run {}", ids(r.checks.iter()))
+        }
+        ExitStatus::Unproven => after_unproven(&r.checks),
+        ExitStatus::Usage => match r.problems.first() {
+            Some(p) => p.fix.clone(),
+            None if r.verb == "checks" => "add a [[check]] table to a tracked jin.toml".to_string(),
+            None => "no check matches: see ccjin checks".to_string(),
+        },
+        ExitStatus::Proven if r.verb == "checks" => "every check file reads clean; to prove the checks: ccjin run".to_string(),
+        ExitStatus::Proven if r.checks.iter().any(|c| c.receipt_file.is_some()) => {
+            "save the receipt files under validation/jin/ with your work".to_string()
+        }
+        ExitStatus::Proven => "nothing to do: every selected check is proven".to_string(),
+    }
+}
+
+/// Exit 1: rerun the failed checks, with `--failed` when the run named failing tests.
+fn after_failure(checks: &[CheckReport]) -> String {
+    let failed: Vec<&CheckReport> = checks.iter().filter(|c| c.verdict == Verdict::Receipt(R::Failed)).collect();
+    let n: usize = failed.iter().map(|c| c.failures.len()).sum();
+    let f = ids(failed.into_iter());
+    match n {
+        0 => format!("fix the failure above, then run: ccjin run {f}"),
+        1 => format!("fix the 1 failing test above, then run: ccjin run {f} --failed"),
+        _ => format!("fix the {n} failing tests above, then run: ccjin run {f} --failed"),
+    }
+}
+
+/// Exit 5: with any check disputed, settle the disputed checks with a new whole run (spec s9); else run again,
+/// naming the first hang's or break's reason.
+fn after_break(checks: &[CheckReport]) -> String {
+    let disputed: Vec<&CheckReport> = checks.iter().filter(|c| c.verdict == Verdict::Disputed).collect();
+    if !disputed.is_empty() {
+        return format!(
+            "the receipts disagree: settle it with a new whole run: ccjin run {} --fresh",
+            ids(disputed.into_iter())
+        );
+    }
+    match checks
+        .iter()
+        .filter(|c| matches!(c.verdict, Verdict::Receipt(R::Hung) | Verdict::Receipt(R::Broken)))
+        .find_map(|c| c.reason.as_deref())
+    {
+        Some(reason) => format!("the run broke: {reason}; run again"),
+        None => "the run broke; run again".to_string(),
+    }
+}
+
+/// Exit 6, whole: with any check owed a platform's proof (spec s12), each such check in report order is to be run on
+/// each platform it is owed, after a run here of the unproven checks owed nothing; with none owed, a run.
+fn after_unproven(checks: &[CheckReport]) -> String {
+    let clauses: Vec<String> = checks
+        .iter()
+        .filter(|c| !c.owed.is_empty())
+        .map(|c| format!("on {}, run: ccjin run {}", platforms(&c.owed), c.id))
+        .collect();
+    if clauses.is_empty() {
+        return "ccjin run".to_string();
+    }
+    let step = format!("each platform the check names needs its own receipt: {}", clauses.join("; "));
+    let here: Vec<&CheckReport> =
+        checks.iter().filter(|c| c.verdict == Verdict::Unproven && c.owed.is_empty()).collect();
+    if here.is_empty() {
+        return step;
+    }
+    format!("ccjin run {}; {step}", ids(here.into_iter()))
+}
+
+/// `platforms` joined ", ", with " and " before the last.
+fn platforms(platforms: &[String]) -> String {
+    match platforms {
+        [rest @ .., last] if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        _ => platforms.join(", "),
+    }
+}
+
+/// Exit 3: install each missing tool once, in the order first named.
+fn after_missing_tool(checks: &[CheckReport]) -> String {
+    let mut tools: Vec<&str> = Vec::new();
+    for tool in checks
+        .iter()
+        .filter(|c| c.verdict == Verdict::Receipt(R::NotAvailable))
+        .filter_map(|c| c.missing_tool.as_deref())
+    {
+        if !tools.contains(&tool) {
+            tools.push(tool);
+        }
+    }
+    if tools.is_empty() {
+        return "install what the check needs: see ccjin checks".to_string();
+    }
+    format!("install {}", tools.join(", "))
+}
+
+fn ids<'a>(checks: impl Iterator<Item = &'a CheckReport>) -> String {
+    checks.map(|c| c.id.as_str()).collect::<Vec<_>>().join(" ")
+}

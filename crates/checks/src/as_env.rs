@@ -1,0 +1,29 @@
+//! Reads a check's `env`: a table of variable names to string values.
+
+use std::collections::BTreeMap;
+
+use toml::de::DeValue;
+use toml::Spanned;
+
+use crate::value_error::ValueError;
+
+/// The variables of the table `value`, by name. A value that is not a table is an error at its start; a variable
+/// whose value is not a string is an error at that value.
+pub(crate) fn as_env(value: &Spanned<DeValue<'_>>, field: &str) -> Result<BTreeMap<String, String>, ValueError> {
+    let table = value.get_ref().as_table().ok_or_else(|| ValueError {
+        at: value.span().start,
+        what: format!("`{field}` is not a table"),
+        fix: format!("write {field} = {{ NAME = \"value\" }}"),
+    })?;
+    table
+        .iter()
+        .map(|(name, v)| match v.get_ref().as_str() {
+            Some(s) => Ok((name.get_ref().to_string(), s.to_string())),
+            None => Err(ValueError {
+                at: v.span().start,
+                what: format!("the value of `{}` in `{field}` is not a string", name.get_ref()),
+                fix: "write it in quotes".to_string(),
+            }),
+        })
+        .collect()
+}

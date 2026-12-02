@@ -1,0 +1,30 @@
+# receipts' checks, as scripts/test_one.sh's groups.
+[[check]]
+id     = "receipts-unit"
+run    = "cargo test --manifest-path Cargo.toml --lib -- --skip integration::"
+covers = "package"
+level  = "unit"
+
+[[check]]
+id     = "receipts-zone"
+run    = "cargo test --manifest-path Cargo.toml --test lock --test zone"
+covers = "package"
+tools  = ["git"]
+level  = "zone"
+
+# The library's *_integration modules (41 modules, about 110 tests): test_one.sh's integration group runs them with
+# --lib integration::, and receipts-unit's --skip integration:: leaves them out. Their own check, so their receipt and
+# any --failed rerun are separate from receipts-zone's.
+[[check]]
+id     = "receipts-zone-lib"
+run    = "cargo test --manifest-path Cargo.toml --lib -- integration::"
+covers = "package"
+tools  = ["git"]
+level  = "zone"
+
+# V-1, the store rebuild+answer median: threshold 436 ms = 1.5 x 290.7 ms, from tests/validation/main.rs:5-6.
+[[check]]
+id     = "receipts-validation"
+run    = "cargo test --manifest-path Cargo.toml --release --test validation -- --nocapture"
+covers = "package"
+level  = "validation"

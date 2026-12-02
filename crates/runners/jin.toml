@@ -1,0 +1,34 @@
+# runners' checks. Most zone tests start real programs; the ones in measure.rs, sealed_versions.rs, reproduce.rs
+# and reproduce_rustc use a shell stand-in for cargo or rustc. runners-zone runs run_check and reproduce_rustc
+# without their #[ignore]d tests. The three tests that start a real go or swift toolchain and are slow
+# (go.rs's only_skipped_tests_are_no_tests and go_tool_version_has_no_go_prefix, swift.rs's
+# swift_reports_tests_and_reruns_failed_names) are #[ignore]d; runners-zone-slow, also level zone, runs them
+# with -- --ignored.
+# Every test tool a check runs is declared in its tools; POSIX base utilities are assumed. A machine without a
+# declared tool gets "not available", never a receipt that proves tests that did not run: the pytest and go tests
+# skip without their tool, the swift test (runners-zone-slow only) without swift or xcrun, the vitest ones
+# without node (and real_vitest without vitest), and the git ones fail. cargo is not declared: the cargo runner
+# adds it, and the check runs under it. xcrun is macOS only, so on Linux runners-zone-slow is not available;
+# runners-zone does not need it.
+# runners has no integration:: module in its library. --skip integration:: matches nothing, kept as test_one.sh:43 has
+# it; test_one.sh:48's --lib integration:: run would find nothing, so the zone check leaves it out. A library
+# integration:: module added later gets a zone check of its own.
+[[check]]
+id     = "runners-unit"
+run    = "cargo test --manifest-path Cargo.toml --lib -- --skip integration::"
+covers = "package"
+level  = "unit"
+
+[[check]]
+id     = "runners-zone"
+run    = "cargo test --manifest-path Cargo.toml --test run_check --test reproduce_rustc"
+covers = "package"
+tools  = ["git", "pytest", "go", "node", "vitest"]
+level  = "zone"
+
+[[check]]
+id     = "runners-zone-slow"
+run    = "cargo test --manifest-path Cargo.toml --test run_check -- --ignored"
+covers = "package"
+tools  = ["git", "go", "xcrun", "swift"]
+level  = "zone"

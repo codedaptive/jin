@@ -1,0 +1,13 @@
+# The root check. Each crate declares its own checks in crates/<crate>/jin.toml,
+# so ccjin run --level <level> crates/<crate> selects them (a path selects the checks declared at or under it,
+# and the checks whose cover takes in a file at or under it). Levels: unit = one file's tests, zone = one crate's
+# parts working together, integration = the acceptance drive across every crate, validation = a measure against its threshold (crates/receipts/jin.toml's
+# receipts-validation).
+
+# test_one.sh's own path tests (make script-test); no cargo, no test entries.
+[[check]]
+id     = "scripts-unit"
+kind   = "command"
+run    = "sh scripts/test_one_tests.sh"
+covers = ["scripts/"]
+level  = "unit"

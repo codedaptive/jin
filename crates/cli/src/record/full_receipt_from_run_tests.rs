@@ -1,0 +1,119 @@
+use std::path::PathBuf;
+
+use checks::{Check, Cover, Kind};
+use receipts::{CoverEntry, DurationWord, EntryContent, FailingTest, Number, Outcome, RunScope, ScrubContext, Verdict};
+use runners::{CheckRun, CoveredCode, TestEntry, TestOutcome};
+
+use super::fixture_check::check;
+use super::{full_receipt_from_run, RunInputs};
+
+fn covered() -> CoveredCode {
+    CoveredCode {
+        entries: vec![CoverEntry { path: "src/a.rs".into(), content: EntryContent::File { executable: false, bytes: "a".into() } }],
+        hash: "feed".into(),
+    }
+}
+
+fn proven_run(entries: Vec<TestEntry>, report: Option<procio::RunReport>) -> CheckRun {
+    CheckRun {
+        outcome: Outcome { verdict: Verdict::Proven, reason: String::new(), exit_code: Some(0) },
+        entries,
+        report,
+        code_before: Some("c0de".into()),
+        code_after: Some("c0de".into()),
+        missing: Vec::new(),
+        results_file: None,
+    }
+}
+
+fn inputs(replaces: Vec<String>, numbers: Vec<Number>) -> RunInputs {
+    RunInputs {
+        scope: RunScope::Whole,
+        started_ms: 1_700_000_000_000,
+        platform: "linux-x86_64".into(),
+        machine: "a1b2c3d4e5f6".into(),
+        tools: Default::default(),
+        commit: Some("9f3e".into()),
+        clean: Some(true),
+        sealed: false,
+        earlier_list: None,
+        replaces,
+        numbers,
+        log: b"speed=100 ops\n".to_vec(),
+        scrub: ScrubContext { repo_root: PathBuf::from("/repo"), host_name: "box".into(), env_values: Vec::new() },
+    }
+}
+
+#[test]
+fn full_receipt_from_run_carries_the_numbers_and_replaces_and_no_reproduces() {
+    let speed = Number { name: "speed".into(), value: 100.0, unit: "ops".into() };
+    let inputs = inputs(vec!["0123456789abcdef".into()], vec![speed.clone()]);
+    let full = full_receipt_from_run(&check(), &[], &covered(), &proven_run(Vec::new(), None), &inputs).expect("the cover reads");
+    assert_eq!(
+        (full.numbers, full.replaces, full.reproduces, full.receipt.id),
+        (vec![speed], vec!["0123456789abcdef".to_string()], None, String::new())
+    );
+}
+
+#[test]
+fn full_receipt_from_run_lists_a_flaky_runs_flaky_tests_with_the_reruns_outcome() {
+    let entry = |name: &str, place: Option<&str>, message: Option<&str>, flaky| TestEntry {
+        name: name.into(),
+        outcome: TestOutcome::Passed,
+        place: place.map(Into::into),
+        message: message.map(Into::into),
+        flaky,
+    };
+    let entries = vec![
+        entry("a::first", Some("tests/a.rs:7"), Some("first mismatch"), true),
+        entry("a::second", None, None, true),
+        entry("a::plain", None, None, false),
+    ];
+    let first_failed =
+        procio::RunReport { outcome: procio::Outcome::Exited { code: 101 }, wall: Default::default(), cpu: None };
+    let run = proven_run(entries, Some(first_failed));
+    let receipt = full_receipt_from_run(&check(), &[], &covered(), &run, &inputs(Vec::new(), Vec::new()))
+        .expect("the cover reads")
+        .receipt;
+    assert_eq!(
+        receipt.flaky,
+        vec![
+            FailingTest { name: "a::first".into(), place: "tests/a.rs:7".into(), message: "first mismatch".into() },
+            FailingTest { name: "a::second".into(), place: String::new(), message: String::new() },
+        ]
+    );
+    assert_eq!(receipt.outcome, Outcome { verdict: Verdict::Proven, reason: String::new(), exit_code: Some(0) });
+    assert_eq!((receipt.tests.passed, receipt.tests.failed, receipt.tests.failures), (3, 0, Vec::new()));
+}
+
+#[test]
+fn full_receipt_from_run_records_the_build_time_the_log_shows() {
+    let mut cargo = Check::new("unit".into(), "jin.toml".into(), vec!["cargo".into(), "test".into()], Kind::Test, Cover::Repository);
+    cargo.runner = Some("cargo".into());
+    let command = check();
+    let finished = |seconds: &str| format!("    Finished `test` profile [unoptimized + debuginfo] target(s) in {seconds}\n");
+    let rows: Vec<(&str, &Check, String, Option<f64>, DurationWord)> = vec![
+        ("a cargo test check whose log has one Finished line", &cargo, finished("0.52s"), Some(0.52), DurationWord::Measured),
+        (
+            "a cargo test check whose log has a Finished line for the run and one for the rerun",
+            &cargo,
+            format!("{}test a ... FAILED\n{}", finished("0.25s"), finished("1.5s")),
+            Some(1.75),
+            DurationWord::Measured,
+        ),
+        ("a cargo test check whose log has no Finished line", &cargo, "error: could not compile\n".into(), None, DurationWord::NotObserved),
+        ("a command check whose log has a Finished line", &command, finished("0.52s"), None, DurationWord::NotObserved),
+    ];
+    let mut failures = Vec::new();
+    for (name, check, log, seconds, word) in rows {
+        let inputs = RunInputs { log: log.into_bytes(), ..inputs(Vec::new(), Vec::new()) };
+        let receipt = full_receipt_from_run(check, &[], &covered(), &proven_run(Vec::new(), None), &inputs)
+            .expect("the cover reads")
+            .receipt;
+        let got = (receipt.time.build_seconds, receipt.durations.map(|durations| durations.build));
+        if got != (seconds, Some(word)) {
+            failures.push(format!("{name}: got {got:?}, want {:?}", (seconds, Some(word))));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}

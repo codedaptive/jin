@@ -1,0 +1,167 @@
+//! The local store `.jin/`: the index, logs, results, local receipts and start marks.
+//! Over 150 lines: a bridge that only declares, mounts and re-exports this folder's files.
+
+mod clear_dead_marks;
+mod clear_mark;
+mod dead_marks;
+mod disputed_tests_in_folder;
+mod full_receipt;
+mod is_receipt_id;
+mod layout;
+mod load_index;
+mod lock_path;
+mod log;
+mod mark_start;
+mod open_store;
+mod publish;
+mod publish_error;
+mod published;
+mod rebuild_index;
+mod receipt;
+mod receipt_folder;
+mod receipts;
+mod refresh;
+mod refused;
+mod refused_line;
+mod remove_agreeing;
+mod remove_agreeing_locked;
+mod remove_if_present;
+mod remove_unnamed_lists;
+mod results;
+mod save_index;
+mod share_receipt;
+mod start_mark;
+// The file is named after the type it holds; the module of that name is allowed.
+#[allow(clippy::module_inception)]
+mod store;
+mod store_check_dir;
+mod store_index;
+mod store_receipts;
+mod test_names;
+mod unfinished;
+mod write_back_locked;
+mod write_back_narrowed_locked;
+mod write_back_reach_locked;
+mod write_back_reach_narrowed_locked;
+mod write_back_when;
+
+use dead_marks::dead_marks;
+use is_receipt_id::is_receipt_id;
+use load_index::load_index;
+pub use open_store::open_store;
+pub use publish_error::PublishError;
+pub use published::Published;
+use rebuild_index::rebuild_index;
+use refused_line::refused_line;
+use remove_if_present::remove_if_present;
+use remove_unnamed_lists::remove_unnamed_lists;
+use save_index::save_index;
+use share_receipt::share_receipt;
+pub use start_mark::StartMark;
+pub use store::Store;
+use store_check_dir::store_check_dir;
+use store_index::StoreIndex;
+use store_receipts::store_receipts;
+#[cfg(test)]
+mod test_reach_receipt;
+#[cfg(test)]
+use test_reach_receipt::test_reach_receipt;
+
+// Tests on real files, processes or the clock run in the integration group: their module name ends in
+// `integration`, which the unit run skips (scripts/test_one.sh).
+#[cfg(test)]
+#[path = "clear_dead_marks_tests.rs"]
+mod clear_dead_marks_integration;
+#[cfg(test)]
+#[path = "clear_mark_tests.rs"]
+mod clear_mark_integration;
+#[cfg(test)]
+#[path = "dead_marks_tests.rs"]
+mod dead_marks_integration;
+#[cfg(test)]
+#[path = "full_receipt_tests.rs"]
+mod full_receipt_integration;
+#[cfg(test)]
+mod is_receipt_id_tests;
+#[cfg(test)]
+mod layout_tests;
+#[cfg(test)]
+#[path = "load_index_tests.rs"]
+mod load_index_integration;
+#[cfg(test)]
+mod lock_path_tests;
+#[cfg(test)]
+#[path = "log_tests.rs"]
+mod log_integration;
+#[cfg(test)]
+#[path = "mark_start_tests.rs"]
+mod mark_start_integration;
+#[cfg(test)]
+#[path = "open_store_tests.rs"]
+mod open_store_integration;
+#[cfg(test)]
+mod publish_error_tests;
+#[cfg(test)]
+#[path = "publish_tests.rs"]
+mod publish_integration;
+#[cfg(test)]
+mod published_tests;
+#[cfg(test)]
+#[path = "rebuild_index_tests.rs"]
+mod rebuild_index_integration;
+#[cfg(test)]
+#[path = "receipt_tests.rs"]
+mod receipt_integration;
+#[cfg(test)]
+#[path = "receipts_tests.rs"]
+mod receipts_integration;
+#[cfg(test)]
+#[path = "results_tests.rs"]
+mod results_integration;
+#[cfg(test)]
+#[path = "refresh_tests.rs"]
+mod refresh_integration;
+#[cfg(test)]
+mod refused_line_tests;
+#[cfg(test)]
+#[path = "refused_tests.rs"]
+mod refused_integration;
+#[cfg(test)]
+#[path = "remove_agreeing_tests.rs"]
+mod remove_agreeing_integration;
+#[cfg(test)]
+#[path = "remove_agreeing_locked_tests.rs"]
+mod remove_agreeing_locked_integration;
+#[cfg(test)]
+#[path = "remove_if_present_tests.rs"]
+mod remove_if_present_integration;
+#[cfg(test)]
+#[path = "save_index_tests.rs"]
+mod save_index_integration;
+#[cfg(test)]
+#[path = "share_receipt_tests.rs"]
+mod share_receipt_integration;
+#[cfg(test)]
+mod start_mark_tests;
+#[cfg(test)]
+mod store_check_dir_tests;
+#[cfg(test)]
+mod store_index_tests;
+#[cfg(test)]
+#[path = "store_receipts_tests.rs"]
+mod store_receipts_integration;
+#[cfg(test)]
+#[path = "store_tests.rs"]
+mod store_integration;
+#[cfg(test)]
+#[path = "test_names_tests.rs"]
+mod test_names_integration;
+#[cfg(test)]
+#[path = "unfinished_tests.rs"]
+mod unfinished_integration;
+#[cfg(test)]
+#[path = "write_back_locked_tests.rs"]
+mod write_back_locked_integration;
+#[cfg(test)]
+#[path = "write_back_reach_locked_tests.rs"]
+mod write_back_reach_locked_integration;

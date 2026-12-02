@@ -1,0 +1,11 @@
+/// What the check itself asks of its receipts (spec s4): a proof from each named platform, or, with none named,
+/// one from any platform unless another platform's newest receipt failed; and whether it is `fresh`, never answered
+/// by an old run.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct CheckRules {
+    /// The platforms that must each have a proof of their own, and the only ones that count; empty: every platform
+    /// counts, and one proof from any platform is enough unless another platform's newest receipt failed.
+    pub platforms: Vec<String>,
+    /// The check's receipt is a record with an age, counted only when the caller allows its age (spec s12).
+    pub fresh: bool,
+}

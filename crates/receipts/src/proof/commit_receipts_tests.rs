@@ -1,0 +1,34 @@
+use std::path::PathBuf;
+
+use super::{commit_receipts, fixture_receipt};
+use crate::receipt::{seal_receipt, ReceiptFileError, Verdict};
+
+#[test]
+fn commit_receipts_reads_receipt_files_and_refuses_bad_ones() {
+    let sealed = seal_receipt(fixture_receipt("unit", "c0de", "linux", 100, Verdict::Proven));
+    let other = seal_receipt(fixture_receipt("unit", "c0de", "macos", 200, Verdict::Proven));
+    let text = sealed.text.as_bytes().to_vec();
+    let good = format!("validation/jin/unit/{}.json", sealed.receipt.id);
+    let file = |path: &str, bytes: &[u8]| (path.to_owned(), bytes.to_vec());
+    let files = vec![
+        file(&good, &text),
+        // A file beside the receipt whose name does not end in `.json`: neither a receipt nor refused.
+        file(&format!("{good}.minisig"), b"the signature"),
+        file(&format!("validation/jin/unit/{}.json", other.receipt.id), other.text.as_bytes()),
+        file("validation/jin/unit/wrong.json", &text),
+        file("validation/jin/unit/broken.json", b"not json"),
+        // Skipped: a test list, a dotfile, too deep, too shallow, another folder.
+        file("validation/jin/unit/tests-ab12.txt", &text),
+        file(&format!("validation/jin/unit/.{}.json", sealed.receipt.id), &text),
+        file(&format!("validation/jin/unit/sub/{}.json", sealed.receipt.id), &text),
+        file(&format!("validation/jin/{}.json", sealed.receipt.id), &text),
+        file(&format!("other/jin/unit/{}.json", sealed.receipt.id), &text),
+    ];
+    let (receipts, refused) = commit_receipts(&files);
+    let got: Vec<_> = receipts.iter().map(|read| (&read.receipt, read.bytes.as_slice())).collect();
+    assert_eq!(got, vec![(&sealed.receipt, sealed.text.as_bytes()), (&other.receipt, other.text.as_bytes())]);
+    assert_eq!(refused.len(), 2, "{refused:?}");
+    assert!(matches!(&refused[0], ReceiptFileError::NameMismatch { path, name, .. }
+        if path == &PathBuf::from("validation/jin/unit/wrong.json") && name == "wrong"));
+    assert_eq!(refused[1], ReceiptFileError::NotJson { path: PathBuf::from("validation/jin/unit/broken.json") });
+}

@@ -1,0 +1,9 @@
+# The check file: what a repository or kit declares as its checks-by-running.
+[package]
+name = "checks"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+toml = { version = "1.2.1", default-features = false, features = ["std", "parse"] }

@@ -1,0 +1,15 @@
+# The one place that runs another program but git (git goes through ccvcslib).
+# Jin's procio holds its own runner, copied from Tao's procio v0.3.0, and adds the run log, the
+# hang watch and the process-tree stop.
+[package]
+name = "procio"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# Win32_Foundation: HANDLE and CloseHandle; Win32_Security: CreateJobObjectW's attributes;
+# Win32_System_JobObjects: the job object, its kill-on-close limit, accounting and termination;
+# Win32_System_Threading: CREATE_SUSPENDED, OpenThread and ResumeThread;
+# Win32_System_Diagnostics_ToolHelp: the thread snapshot that finds the suspended program's threads
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp"] }

@@ -1,0 +1,48 @@
+//! The covered-code hash: which entries a check covers, each entry's digest and the hash over them all.
+
+mod check_cover_paths;
+mod check_cover_rules;
+mod code_hash;
+mod cover_entry;
+mod cover_paths;
+mod cover_rules;
+mod covered_entries;
+mod entry_content;
+mod entry_digest;
+mod file_digests;
+mod ignore_matches;
+
+pub use check_cover_paths::check_cover_paths;
+pub use check_cover_rules::check_cover_rules;
+pub use code_hash::code_hash;
+pub use cover_entry::CoverEntry;
+pub(crate) use cover_paths::cover_paths;
+pub use cover_rules::CoverRules;
+pub use covered_entries::covered_entries;
+pub use entry_content::EntryContent;
+pub use entry_digest::entry_digest;
+pub use file_digests::file_digests;
+pub use ignore_matches::ignore_matches;
+
+#[cfg(test)]
+mod check_cover_paths_tests;
+#[cfg(test)]
+mod check_cover_rules_tests;
+#[cfg(test)]
+mod code_hash_tests;
+#[cfg(test)]
+mod cover_entry_tests;
+#[cfg(test)]
+mod cover_paths_tests;
+#[cfg(test)]
+mod cover_rules_tests;
+#[cfg(test)]
+mod covered_entries_tests;
+#[cfg(test)]
+mod entry_content_tests;
+#[cfg(test)]
+mod entry_digest_tests;
+#[cfg(test)]
+mod file_digests_tests;
+#[cfg(test)]
+mod ignore_matches_tests;

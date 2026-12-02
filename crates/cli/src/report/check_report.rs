@@ -1,0 +1,70 @@
+//! CheckReport: the facts of one check's answer, one set for plain text and JSON.
+use super::{FailingTest, TestCounts, Verdict};
+
+/// One check's answer. The JSON form writes these fields in this order, under these names.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct CheckReport {
+    /// The check's id.
+    pub id: String,
+    /// The check's kind.
+    pub kind: String,
+    /// The check's level, when it has one.
+    pub level: Option<String>,
+    pub verdict: Verdict,
+    /// The test counts, when the run reported them.
+    pub tests: Option<TestCounts>,
+    /// The id (16 hex) of the receipt that answered or was written.
+    pub receipt: Option<String>,
+    /// The repo-relative path of the receipt this run wrote.
+    pub receipt_file: Option<String>,
+    /// Answered from a receipt: nothing ran.
+    pub answered: bool,
+    /// The run's wall seconds, rounded to whole seconds, when it ran and its wall was measured.
+    pub ran_seconds: Option<u64>,
+    /// What is known of the run's wall time, when it ran: `measured` beside `ran_seconds`, else the word that says
+    /// why there is no number; None when a receipt answered.
+    pub ran_duration: Option<receipts::DurationWord>,
+    /// The failing tests the run named.
+    pub failures: Vec<FailingTest>,
+    /// The tests that failed and then passed on the one rerun (spec s11), with the first run's place and message.
+    pub flaky: Vec<FailingTest>,
+    /// The tests that ran in the check's earlier run and did not run in this one, by name (spec s9): a fact, never a
+    /// change to the verdict or the exit code.
+    pub gone: Vec<String>,
+    /// Why: the broken or hung reason, the not-available text, the unproven reason, the disputed receipts, or a
+    /// failed build's first errors.
+    pub reason: Option<String>,
+    /// The tool to install, when a missing tool stopped the check.
+    pub missing_tool: Option<String>,
+    /// The covered files changed since the receipt (status).
+    pub changed: Vec<String>,
+    /// The verdict of the receipt shown on an unproven check (status, proven).
+    pub receipt_verdict: Option<Verdict>,
+    /// The platform the receipt was made on, when known.
+    pub platform: Option<String>,
+    /// The paths the check covers, repository-relative: as the receipt records them when one answered, else as the
+    /// check declares them.
+    pub covers: Vec<String>,
+    /// Run with no check file: the receipt is kept in the store only.
+    pub local: bool,
+    /// The receipt that would answer is in this folder's store only, not in validation/jin/ (status).
+    pub in_store_only: bool,
+    /// How long before the question the shown receipt started, in whole seconds, when the answer depends on its age:
+    /// under `--max-age`, or when a fresh check's receipt does not count.
+    pub age_seconds: Option<u64>,
+    /// The answer counted only receipts made on this machine's platform with its tool versions (`--here`).
+    pub here: bool,
+    /// The tests that both passed and failed on this code, by name (spec s9), on a disputed check.
+    pub disputed: Vec<String>,
+    /// The named platforms with no proof of their own, in the order named, on an unproven answer (spec s12); empty
+    /// otherwise.
+    pub owed: Vec<String>,
+    /// The ids of the receipts the shown receipt replaced when it settled a dispute (spec s9): the answer says
+    /// `once disputed`.
+    pub replaces: Vec<String>,
+    /// The named numbers the shown receipt holds (spec s15), in the receipt's order; empty for any other check.
+    pub numbers: Vec<receipts::Number>,
+    /// Notes on the check that change neither the verdict nor the exit code: for `checks`, a covers glob that matches
+    /// only files in git's index that are not checked out (outside a sparse cone, or deleted).
+    pub notes: Vec<String>,
+}

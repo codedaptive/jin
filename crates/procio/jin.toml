@@ -1,0 +1,24 @@
+# procio's checks. cargo itself, so ccjin's cargo runner reads the run (spec s10). They mirror scripts/test_one.sh's
+# groups: procio-unit its unit group; procio-zone (the tests/ targets) and procio-zone-lib (the library's
+# integration:: modules) its integration group between them.
+[[check]]
+id     = "procio-unit"
+run    = "cargo test --manifest-path Cargo.toml --lib -- --skip integration::"
+covers = "package"
+level  = "unit"
+
+[[check]]
+id     = "procio-zone"
+run    = "cargo test --manifest-path Cargo.toml --test run_clean_env --test run_clean_home --test run_clean_stderr_log --test run_logged --test run_logged_windows --test run_windows --test run_windows_cwd --test which_for --test run"
+covers = "package"
+level  = "zone"            # its tests start only base utilities (POSIX; on Windows cmd, ping, findstr) and
+                            # their own test binary, which are assumed
+
+# The library's integration:: modules: test_one.sh's integration group runs them with --lib integration::, and
+# procio-unit's --skip integration:: leaves them out. A check of their own, because one libtest filter would also
+# apply to procio-zone's --test targets and drop every test there.
+[[check]]
+id     = "procio-zone-lib"
+run    = "cargo test --manifest-path Cargo.toml --lib -- integration::"
+covers = "package"
+level  = "zone"

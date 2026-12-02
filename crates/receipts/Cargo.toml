@@ -1,0 +1,30 @@
+# The receipts: one per run, never changed afterwards, and the answer from one.
+[package]
+name = "receipts"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+ccvcslib.workspace = true # the git questions (a name's commit, a commit's tree, stored contents)
+checks = { path = "../checks" }   # the check's definition bytes for its key, and the folders no check covers
+serde = { version = "1", features = ["derive"] }
+# Never the preserve_order feature: a receipt's keys are written in BTreeMap order and its id depends on it.
+# float_roundtrip: the time fields (wall_seconds, cpu_seconds, build_seconds, load) read back bit for bit, so a receipt's name keeps matching its text.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = "0.10"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2" # gethostname and kill(pid, 0); the run lock is std's
+
+[target.'cfg(windows)'.dependencies]
+# GetComputerNameExW for the host name; OpenProcess, GetLastError, GetExitCodeProcess and CloseHandle for whether a pid is alive
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_SystemInformation"] }
+
+[dev-dependencies]
+procio = { path = "../procio" } # the test fixtures' git, run through procio, the one place that runs another program
+tempfile = "3"
+
+[[test]]
+name = "validation"
+path = "tests/validation/main.rs"

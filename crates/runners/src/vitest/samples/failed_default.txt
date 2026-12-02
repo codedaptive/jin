@@ -1,0 +1,95 @@
+ [32m✓[39m [30m[46m engine [49m[39m __tests__/ui-map-model.test.ts [2m([22m[2m28 tests[22m[2m)[22m[32m 32[2mms[22m[39m
+ [32m✓[39m [30m[46m engine [49m[39m __tests__/ui-steps-model.test.ts [2m([22m[2m28 tests[22m[2m)[22m[32m 17[2mms[22m[39m
+ [32m✓[39m [30m[46m engine [49m[39m __tests__/ui-screens-model.test.ts [2m([22m[2m35 tests[22m[2m)[22m[32m 60[2mms[22m[39m
+ [31m❯[39m [30m[46m engine [49m[39m __tests__/parse-deadline.test.ts [2m([22m[2m4 tests[22m[2m | [22m[31m1 failed[39m[2m | [22m[33m2 skipped[39m[2m)[22m[33m 1022[2mms[22m[39m
+     [33m[2m✓[22m[39m cancels the wasm parse that never ends, and the next parse starts afresh [33m 441[2mms[22m[39m
+     [2m[90m↓[39m[22m cancels the native parse that never ends, with no wasm retry
+     [2m[90m↓[39m[22m init, index and sync exit on their own (kernel)
+[31m     [31m×[31m init, index and sync exit on their own (wasm)[39m[33m 545[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 9 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m [30m[46m engine [49m[39m __tests__/cli-line-drift.test.ts[2m > [22mcallers, callees and impact flag files edited since the last index (#3260)[2m > [22m`callers` says nothing about a file nobody touched
+[31m[1mAssertionError[22m: ✗ /tmp/codegraph-line-drift-GGMDxT/project is not in a git repository, and codegraph indexes only git worktrees and the folders opted in to indexing, so it has no index to query or build there. Use a path inside a git repository, opt a folder outside git in once with `codegraph init <dir> --no-git`, or use your built-in tools (Read/Grep/Glob) for this code.
+: expected 1 to be +0 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 0[39m
+[31m+ 1[39m
+
+[36m [2m❯[22m __tests__/cli-line-drift.test.ts:[2m80:38[22m[39m
+    [90m 78|[39m   it.each(COMMANDS)('`%s` says nothing about a file nobody touched', (…
+    [90m 79|[39m     [35mconst[39m text [33m=[39m [34mcli[39m(args)[33m;[39m
+    [90m 80|[39m     [34mexpect[39m(text[33m.[39mstatus[33m,[39m text[33m.[39mstderr)[33m.[39m[34mtoBe[39m([34m0[39m)[33m;[39m
+    [90m   |[39m                                      [31m^[39m
+    [90m 81|[39m     [34mexpect[39m(text[33m.[39mstdout)[33m.[39mnot[33m.[39m[34mtoContain[39m([32m'changed on disk'[39m)[33m;[39m
+    [90m 82|[39m     [35mconst[39m json [33m=[39m [34mcli[39m([[33m...[39margs[33m,[39m [32m'--json'[39m])[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/9]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m [30m[46m engine [49m[39m __tests__/cli-line-drift.test.ts[2m > [22mcallers, callees and impact flag files edited since the last index (#3260)[2m > [22m`callees` says nothing about a file nobody touched
+[31m[1mAssertionError[22m: ✗ /tmp/codegraph-line-drift-kCr5nh/project is not in a git repository, and codegraph indexes only git worktrees and the folders opted in to indexing, so it has no index to query or build there. Use a path inside a git repository, opt a folder outside git in once with `codegraph init <dir> --no-git`, or use your built-in tools (Read/Grep/Glob) for this code.
+: expected 1 to be +0 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 0[39m
+[31m+ 1[39m
+
+[36m [2m❯[22m __tests__/cli-line-drift.test.ts:[2m80:38[22m[39m
+    [90m 78|[39m   it.each(COMMANDS)('`%s` says nothing about a file nobody touched', (…
+    [90m 79|[39m     [35mconst[39m text [33m=[39m [34mcli[39m(args)[33m;[39m
+    [90m 80|[39m     [34mexpect[39m(text[33m.[39mstatus[33m,[39m text[33m.[39mstderr)[33m.[39m[34mtoBe[39m([34m0[39m)[33m;[39m
+    [90m   |[39m                                      [31m^[39m
+    [90m 81|[39m     [34mexpect[39m(text[33m.[39mstdout)[33m.[39mnot[33m.[39m[34mtoContain[39m([32m'changed on disk'[39m)[33m;[39m
+    [90m 82|[39m     [35mconst[39m json [33m=[39m [34mcli[39m([[33m...[39margs[33m,[39m [32m'--json'[39m])[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/9]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m [30m[46m engine [49m[39m __tests__/cli-line-drift.test.ts[2m > [22mcallers, callees and impact flag files edited since the last index (#3260)[2m > [22m`impact` says nothing about a file nobody touched
+[31m[1mAssertionError[22m: ✗ /tmp/codegraph-line-drift-9zgG0X/project is not in a git repository, and codegraph indexes only git worktrees and the folders opted in to indexing, so it has no index to query or build there. Use a path inside a git repository, opt a folder outside git in once with `codegraph init <dir> --no-git`, or use your built-in tools (Read/Grep/Glob) for this code.
+: expected 1 to be +0 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 0[39m
+[31m+ 1[39m
+
+[36m [2m❯[22m __tests__/cli-line-drift.test.ts:[2m80:38[22m[39m
+    [90m 78|[39m   it.each(COMMANDS)('`%s` says nothing about a file nobody touched', (…
+    [90m 79|[39m     [35mconst[39m text [33m=[39m [34mcli[39m(args)[33m;[39m
+    [90m 80|[39m     [34mexpect[39m(text[33m.[39mstatus[33m,[39m text[33m.[39mstderr)[33m.[39m[34mtoBe[39m([34m0[39m)[33m;[39m
+    [90m   |[39m                                      [31m^[39m
+    [90m 81|[39m     [34mexpect[39m(text[33m.[39mstdout)[33m.[39mnot[33m.[39m[34mtoContain[39m([32m'changed on disk'[39m)[33m;[39m
+    [90m 82|[39m     [35mconst[39m json [33m=[39m [34mcli[39m([[33m...[39margs[33m,[39m [32m'--json'[39m])[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/9]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m [30m[46m engine [49m[39m __tests__/parse-deadline.test.ts[2m > [22mthe CLI finishes with a file whose parse never ends (#3274)[2m > [22minit, index and sync exit on their own (wasm)
+[31m[1mAssertionError[22m: expected 1 to be +0 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 0[39m
+[31m+ 1[39m
+
+[36m [2m❯[22m __tests__/parse-deadline.test.ts:[2m143:40[22m[39m
+    [90m141|[39m       [35mconst[39m init [33m=[39m [34mcli[39m([[32m'init'[39m[33m,[39m [32m'-y'[39m[33m,[39m [32m'.'[39m][33m,[39m kernel)[33m;[39m
+    [90m142|[39m       [34mexpect[39m(init[33m.[39msignal[33m,[39m init[33m.[39mstderr)[33m.[39m[34mtoBeNull[39m()[33m;[39m
+    [90m143|[39m       [34mexpect[39m(init[33m.[39mstatus[33m,[39m init[33m.[39mstderr)[33m.[39m[34mtoBe[39m([34m0[39m)[33m;[39m
+    [90m   |[39m                                        [31m^[39m
+    [90m144|[39m       const log = fs.readFileSync(path.join(tmp, '.codegraph', 'errors…
+    [90m145|[39m       expect(log).toMatch(/src[\\/]poc\.tsx: Parse timed out after \d+…
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/9]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m3 failed[39m[22m[2m | [22m[1m[32m258 passed[39m[22m[2m | [22m[33m15 skipped[39m[90m (276)[39m
+[2m      Tests [22m [1m[31m9 failed[39m[22m[2m | [22m[1m[32m3396 passed[39m[22m[2m | [22m[33m378 skipped[39m[90m (3783)[39m
+[2m   Start at [22m 11:10:48
+[2m   Duration [22m 158.15s[2m (transform 90.94s, setup 7.18s, import 276.57s, tests 1038.60s, environment 717ms)[22m

@@ -1,0 +1,71 @@
+use serde_json::{json, Value};
+
+use crate::receipt::Verdict::{Failed, Proven};
+use crate::receipt::{seal_full_receipt, DurationWord, Durations, FullReceipt, Reach, RunScope};
+
+use super::{fixture_base, fixture_key, fixture_reach, fixture_receipt, fixture_stored, reach_counts, CheckRules};
+
+const LINUX: &str = "linux-x86_64";
+const MAC: &str = "macos-arm64";
+
+#[test]
+fn reach_counts_rows() {
+    let sound_base = fixture_base(fixture_receipt("base", LINUX, 5, Proven));
+    let mut words = fixture_receipt("base", LINUX, 5, Proven);
+    words.durations = Some(Durations { wall: DurationWord::Pending, cpu: DurationWord::Measured, build: DurationWord::NotObserved });
+    let words_base = fixture_base(words);
+    let reach = |id: &str, verdict, base_receipt| fixture_reach(id, LINUX, 10, verdict, base_receipt);
+    let mut other_key = reach("r1", Proven, sound_base.clone());
+    other_key.receipt.code.before = "c0dd".into();
+    let mut other_definition = fixture_receipt("base", LINUX, 5, Proven);
+    other_definition.check.definition_hash = "cd34".into();
+    let mut nested_reach = fixture_receipt("base", LINUX, 5, Proven);
+    nested_reach.selection = "reach".into();
+    nested_reach.reach = Some(Reach { base: "0ld".into(), tests: Vec::new(), base_receipt: sound_base.clone() });
+    let mut reach_selection = fixture_receipt("base", LINUX, 5, Proven);
+    reach_selection.selection = "reach".into();
+    let mut failed_scope = reach("r1", Proven, sound_base.clone());
+    failed_scope.scope = RunScope::Failed;
+    // Sealed with a part `Receipt` does not hold, so its id matches only the carried JSON as it is.
+    let full_base: Value = serde_json::from_str(
+        &seal_full_receipt(FullReceipt {
+            receipt: fixture_receipt("base", LINUX, 5, Proven),
+            numbers: vec![],
+            reproduces: None,
+            replaces: vec![],
+            skipped_tests: vec!["t::skipped".into()],
+        })
+        .unwrap()
+        .text,
+    )
+    .unwrap();
+    // Changed after sealing: its "id" no longer matches its own text.
+    let mut tampered = sound_base.clone();
+    tampered["machine"] = json!("m2");
+    let any = CheckRules::default();
+    let mac_only = CheckRules { platforms: vec![MAC.into()], fresh: false };
+    let linux_only = CheckRules { platforms: vec![LINUX.into()], fresh: false };
+    // Each row: case, receipt, rules, expected.
+    let rows = [
+        ("sound", reach("r1", Proven, sound_base.clone()), &any, true),
+        ("base with duration words", reach("r1", Proven, words_base), &any, true),
+        ("sound, its platform named", reach("r1", Proven, sound_base.clone()), &linux_only, true),
+        ("sound, its base a full receipt with skipped names", reach("r1", Proven, full_base), &any, true),
+        ("scope Failed with a sound member", failed_scope, &any, false),
+        ("own verdict failed", reach("r1", Failed, sound_base.clone()), &any, false),
+        ("scope Whole and no member", fixture_stored("w1", LINUX, 10, Proven), &any, false),
+        ("other key", other_key, &any, false),
+        ("other platform with platforms named", reach("r1", Proven, sound_base.clone()), &mac_only, false),
+        ("base failed", reach("r1", Proven, fixture_base(fixture_receipt("base", LINUX, 5, Failed))), &any, false),
+        ("base other definition hash", reach("r1", Proven, fixture_base(other_definition)), &any, false),
+        ("base carries a reach member", reach("r1", Proven, fixture_base(nested_reach)), &any, false),
+        ("base selection reach and no member", reach("r1", Proven, fixture_base(reach_selection)), &any, false),
+        ("base id tampered", reach("r1", Proven, tampered), &any, false),
+    ];
+    let wrong: Vec<&str> = rows
+        .iter()
+        .filter(|(_, stored, rules, expected)| reach_counts(stored, &fixture_key(), rules) != *expected)
+        .map(|(case, ..)| *case)
+        .collect();
+    assert!(wrong.is_empty(), "rows with the wrong answer: {wrong:?}");
+}

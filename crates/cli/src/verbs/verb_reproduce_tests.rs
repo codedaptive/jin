@@ -1,0 +1,84 @@
+use super::verb_reproduce;
+use crate::args::{ProvenArgs, ReproduceArgs, RunArgs, ShowArgs, StatusArgs};
+use crate::report::{CheckReport, PastNumber, ReproduceReport, Verdict};
+use crate::seam::{Proving, RunOutcome, SeamError, Shown};
+use receipts::{Number, Repeated, Verdict as R};
+use std::path::Path;
+
+/// A seam whose reproduce answers with a fixed report or error; the other verbs are not asked here.
+struct Fake(Result<ReproduceReport, SeamError>);
+
+impl Proving for Fake {
+    fn checks(&self, _: &Path) -> Result<Vec<CheckReport>, SeamError> {
+        unreachable!()
+    }
+    fn status(&self, _: &Path, _: &StatusArgs) -> Result<Vec<CheckReport>, SeamError> {
+        unreachable!()
+    }
+    fn proven(&self, _: &Path, _: &ProvenArgs) -> Result<Vec<CheckReport>, SeamError> {
+        unreachable!()
+    }
+    fn show(&self, _: &Path, _: &ShowArgs) -> Result<Option<Shown>, SeamError> {
+        unreachable!()
+    }
+    fn run(&self, _: &Path, _: &RunArgs) -> Result<RunOutcome, SeamError> {
+        unreachable!()
+    }
+    fn reproduce(&self, _: &Path, _: &ReproduceArgs) -> Result<ReproduceReport, SeamError> {
+        self.0.clone()
+    }
+}
+
+fn number(value: f64) -> Number {
+    Number { name: "speed".to_string(), value, unit: "ops".to_string() }
+}
+
+fn report(agreed: bool, past: Vec<PastNumber>) -> ReproduceReport {
+    ReproduceReport {
+        check: CheckReport {
+            id: "speed".to_string(),
+            kind: "measure".to_string(),
+            verdict: Verdict::Receipt(R::Proven),
+            ..CheckReport::default()
+        },
+        repeats: Repeated::Receipt("aaaabbbbccccdddd".to_string()),
+        tolerance: 0.1,
+        agreed,
+        past,
+        cannot: None,
+    }
+}
+
+#[test]
+fn verb_reproduce_answers_with_the_exit_and_next_step_of_the_seams_answer() {
+    let past = vec![PastNumber { first: number(100.0), second: Some(number(50.0)) }];
+    let no_receipt =
+        SeamError::CannotReproduce { what: "no receipt abc here".to_string(), fix: "ccjin show abc".to_string() };
+    let rows = [
+        (
+            "agreed",
+            Fake(Ok(report(true, Vec::new()))),
+            false,
+            0,
+            "reproduced receipt aaaabbbbccccdddd within 10%\n\
+             next: it reproduced: save the receipt file under validation/jin/ with your work\n",
+        ),
+        (
+            "past the tolerance",
+            Fake(Ok(report(false, past))),
+            false,
+            1,
+            "  past the tolerance: speed 100 ops then 50 ops\ndid not reproduce receipt aaaabbbbccccdddd within 10%\n\
+             next: it did not reproduce: see the numbers above\n",
+        ),
+        ("agreed, as JSON", Fake(Ok(report(true, Vec::new()))), true, 0, ",\"exit\":0,\"next\":\"it reproduced: "),
+        ("no receipt to repeat", Fake(Err(no_receipt)), false, 2, "ccjin: no receipt abc here\nnext: ccjin show abc\n"),
+    ];
+    for (name, world, json, code, says) in rows {
+        let args = ReproduceArgs { receipt: Some("aaaabbbbccccdddd".to_string()), json, ..ReproduceArgs::default() };
+        let a = verb_reproduce(&args, &world, Path::new("/r"));
+        assert_eq!(a.code, code, "row: {name}");
+        assert!(a.stdout.contains(says), "row: {name}: stdout lacks {says:?}:\n{}", a.stdout);
+        assert_eq!(a.savings, None, "row: {name}");
+    }
+}

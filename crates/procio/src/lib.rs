@@ -1,0 +1,216 @@
+//! procio: the one place Jin runs another program but git (git goes through ccvcslib). It holds the runner (`run`,
+//! `Cmd`, `Output`, `which`, `which_for`, `ProcError` and their helpers), and adds the logged run: the whole output to
+//! a log (or stdout and stderr to a log each), the hang watch, the wall-clock limit and the stop of the process tree
+//! (spec s11, s22 item 5), and the clean run: an allowed list of inherited variables and a scratch home removed after
+//! the run (spec s14). On unix the tree is found in the process table and stopped by signals; on Windows it runs in a
+//! job object, which is terminated whole and whose accounting gives the tree's CPU.
+//!
+//! The runner is copied from Tao's procio v0.3.0.
+//!
+//! Past the charter's 150 lines because it is the crate's bridge: one declaration per file, with its cfg
+//! attributes, the `pub use` lines, and one private `use` per platform (linux's `read_process_table`, windows'
+//! `watch_run`).
+
+mod alive_line;
+mod clean_run;
+mod cmd;
+mod cmd_new;
+mod command_for;
+mod copy_log_to_stderr;
+mod copy_new_output;
+// The CPU ledger banks per-pid readings of a process table; Windows has no process-table reader, and the job's
+// accounting is already a tree total that never drops.
+#[cfg(unix)]
+mod cpu_ledger;
+#[cfg(unix)]
+mod cpu_ledger_record;
+#[cfg(unix)]
+mod cpu_ledger_total;
+mod exit_outcome;
+mod find_program;
+mod hang_watch;
+mod hang_watch_new;
+mod hang_watch_observe;
+mod is_executable;
+#[cfg(any(unix, windows))]
+mod kept_env;
+// Signals and process groups: on Windows the job holds the tree, and terminating the job stops it.
+#[cfg(unix)]
+mod kill_group;
+#[cfg(unix)]
+mod kill_group_cmd;
+// Signals: the kill command and its time limit; Windows terminates the job instead.
+#[cfg(unix)]
+mod kill_timeout;
+#[cfg(any(target_os = "linux", test))]
+mod linux;
+#[cfg(any(unix, windows))]
+mod make_scratch_home;
+mod outcome;
+mod output;
+#[cfg(any(unix, windows))]
+mod output_bytes;
+#[cfg(all(unix, not(target_os = "linux")))]
+mod parse_cpu_time;
+#[cfg(all(unix, not(target_os = "linux")))]
+mod parse_process_table;
+mod path_candidates;
+mod poll_exit_after_pipes;
+mod proc_error;
+mod proc_error_display;
+mod proc_error_source;
+// The process table and tree: pid, ppid and process-group rows from ps or /proc; the job holds the tree on Windows.
+// Test builds keep `process_row` on every host, since the `linux` module they build reads into it.
+#[cfg(any(unix, test))]
+mod process_row;
+#[cfg(all(unix, not(target_os = "linux")))]
+mod ps_cmd;
+#[cfg(all(unix, not(target_os = "linux")))]
+mod read_process_table;
+#[cfg(any(unix, windows))]
+mod remove_scratch_home;
+// Only Windows resolves a program before the spawn: std's Command there searches PATH for `.exe` alone.
+#[cfg(any(windows, test))]
+mod resolve_program;
+// Process-table readers and the tree they find: on Windows the job's accounting gives the CPU and the job holds
+// the tree.
+#[cfg(unix)]
+mod root_state;
+#[cfg(unix)]
+mod root_state_of;
+mod run;
+#[cfg(any(unix, windows))]
+mod run_clean;
+#[cfg(any(unix, windows))]
+mod run_logged;
+mod run_report;
+mod run_spec;
+mod run_spec_new;
+// Process-table readers and the tree they find: on Windows the job's accounting gives the CPU and the job holds
+// the tree.
+#[cfg(unix)]
+mod sample_tree_cpu;
+#[cfg(any(unix, windows))]
+mod scratch_env;
+// Signals and process groups: on Windows the job holds the tree, and terminating the job stops it.
+#[cfg(unix)]
+mod signal;
+#[cfg(unix)]
+mod signal_cmd;
+mod spawn_error;
+mod spawn_error_outcome;
+#[cfg(any(unix, windows))]
+mod spawn_logged;
+mod spawn_reader;
+mod spawn_writer;
+mod stop_cause;
+mod stop_cause_now;
+// Signals and process groups: on Windows the job holds the tree, and terminating the job stops it.
+#[cfg(unix)]
+mod stop_tree;
+// Process-table readers and the tree they find: on Windows the job's accounting gives the CPU and the job holds
+// the tree.
+#[cfg(unix)]
+mod tree_of;
+mod wait_deadline;
+// The unix watch loop reads the process table and signals the tree; on Windows the job serves `windows::watch_run`.
+#[cfg(unix)]
+mod watch_run;
+mod which;
+mod which_for;
+mod which_in;
+#[cfg(any(windows, test))]
+mod windows;
+
+#[cfg(target_os = "linux")]
+use linux::read_process_table;
+#[cfg(windows)]
+use windows::watch_run;
+
+pub use clean_run::CleanRun;
+pub use cmd::Cmd;
+pub use outcome::Outcome;
+pub use output::Output;
+pub use proc_error::ProcError;
+pub use run::run;
+pub use run_report::RunReport;
+#[cfg(any(unix, windows))]
+pub use run_clean::run_clean;
+#[cfg(any(unix, windows))]
+pub use run_logged::run_logged;
+pub use run_spec::RunSpec;
+pub use which::which;
+pub use which_for::which_for;
+
+#[cfg(test)]
+mod alive_line_tests;
+#[cfg(test)]
+mod cmd_new_tests;
+#[cfg(test)]
+mod cmd_tests;
+#[cfg(test)]
+mod command_for_tests;
+#[cfg(test)]
+mod copy_log_to_stderr_tests;
+#[cfg(test)]
+mod copy_new_output_tests;
+#[cfg(all(test, unix))]
+mod cpu_ledger_record_tests;
+#[cfg(all(test, unix))]
+mod cpu_ledger_total_tests;
+#[cfg(test)]
+mod exit_outcome_tests;
+#[cfg(test)]
+mod find_program_tests;
+#[cfg(test)]
+mod hang_watch_new_tests;
+#[cfg(test)]
+mod hang_watch_observe_tests;
+#[cfg(test)]
+mod kept_env_tests;
+#[cfg(all(test, unix))]
+mod kill_group_cmd_tests;
+#[cfg(test)]
+mod output_tests;
+#[cfg(all(test, unix, not(target_os = "linux")))]
+mod parse_cpu_time_tests;
+#[cfg(all(test, unix, not(target_os = "linux")))]
+mod parse_process_table_tests;
+#[cfg(test)]
+mod path_candidates_tests;
+#[cfg(test)]
+mod poll_exit_after_pipes_tests;
+#[cfg(test)]
+mod proc_error_display_tests;
+#[cfg(test)]
+mod proc_error_source_tests;
+#[cfg(all(test, unix, not(target_os = "linux")))]
+mod ps_cmd_tests;
+#[cfg(test)]
+mod resolve_program_tests;
+#[cfg(all(test, unix))]
+mod root_state_of_tests;
+#[cfg(test)]
+mod run_spec_new_tests;
+#[cfg(all(test, unix))]
+mod sample_tree_cpu_tests;
+#[cfg(all(test, unix))]
+mod scratch_env_tests;
+#[cfg(all(test, unix))]
+mod signal_cmd_tests;
+#[cfg(test)]
+mod spawn_error_outcome_tests;
+#[cfg(test)]
+mod spawn_error_tests;
+#[cfg(test)]
+mod spawn_reader_tests;
+#[cfg(test)]
+mod spawn_writer_tests;
+#[cfg(test)]
+mod stop_cause_now_tests;
+#[cfg(all(test, unix))]
+mod tree_of_tests;
+#[cfg(test)]
+mod wait_deadline_tests;
+#[cfg(test)]
+mod which_in_tests;

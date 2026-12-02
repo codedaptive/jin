@@ -1,0 +1,75 @@
+Building for debugging...
+Planning build
+Compute target dependency graph
+info: Building targets in dependency order
+info: Target dependency graph (3 targets)
+info: Target 'AllIncludingTests' in project 'Aggregate'
+info: ➜ Explicit dependency on target 'ArithTests-product' in project 'Arith'
+info: ➜ Dependency on target 'ArithTests-product' in project 'Arith' via transitive dependency through 'ArithTests-test-runner'
+info: ➜ Explicit dependency on target 'Arith' in project 'Arith'
+info: Target 'ArithTests-product' in project 'Arith'
+info: ➜ Explicit dependency on target 'Arith' in project 'Arith'
+info: Target 'Arith' in project 'Arith' (no dependencies)
+Gather provisioning inputs
+Planning complete
+Create build description
+Build stat cache for /Applications/Xcode-beta.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.3.sdk
+    cd /private/tmp/swift-capture.JF7S
+    /Applications/Xcode-beta.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang-stat-cache /Applications/Xcode-beta.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.3.sdk -o /tmp/swift-capture.JF7S/build/out/SDKStatCaches.noindex/macosx27.3-26C5035q-a0facfad118c1a7a18f0aad9463f6549080576ee0668df97d650715ffb40e9ab.sdkstatcache
+
+[1 / 3]
+Target PACKAGE-TARGET:Arith up to date.
+Target PACKAGE-PRODUCT:ok_ArithTests.ArithTests up to date.
+Prune stale explicit modules at /tmp/swift-capture.JF7S/build/out/SDKExplicitPrecompiledModules
+Prune stale explicit modules at /tmp/swift-capture.JF7S/build/out/Intermediates.noindex/ExplicitPrecompiledModules
+Prune stale explicit modules at /tmp/swift-capture.JF7S/build/out/Intermediates.noindex/SwiftExplicitPrecompiledModules
+Build complete! (0.54 sec)
+Test Suite 'All tests' started at 2026-11-21 14:20:13.134.
+Test Suite 'ArithTests.xctest' started at 2026-11-21 14:20:13.166.
+Test Suite 'XCArithTests' started at 2026-11-21 14:20:13.166.
+Test Case '-[ArithTests.XCArithTests testAddFails]' started.
+/private/tmp/swift-capture.JF7S/ok/Tests/ArithTests/XCArithTests.swift:5: error: -[ArithTests.XCArithTests testAddFails] : XCTAssertEqual failed: ("3") is not equal to ("4")
+Test Case '-[ArithTests.XCArithTests testAddFails]' failed (0.319 seconds).
+Test Case '-[ArithTests.XCArithTests testAddPasses]' started.
+Test Case '-[ArithTests.XCArithTests testAddPasses]' passed (0.000 seconds).
+Test Case '-[ArithTests.XCArithTests testSkipped]' started.
+/private/tmp/swift-capture.JF7S/ok/Tests/ArithTests/XCArithTests.swift:6: -[ArithTests.XCArithTests testSkipped] : Test skipped - not today
+Test Case '-[ArithTests.XCArithTests testSkipped]' skipped (0.001 seconds).
+Test Suite 'XCArithTests' failed at 2026-11-21 14:20:13.488.
+	 Executed 3 tests, with 1 test skipped and 1 failure (0 unexpected) in 0.321 (0.321) seconds
+Test Suite 'ArithTests.xctest' failed at 2026-11-21 14:20:13.488.
+	 Executed 3 tests, with 1 test skipped and 1 failure (0 unexpected) in 0.321 (0.321) seconds
+Test Suite 'All tests' failed at 2026-11-21 14:20:13.488.
+	 Executed 3 tests, with 1 test skipped and 1 failure (0 unexpected) in 0.321 (0.354) seconds
+􀟈  Test run started.
+􀄵  Swift Standard Library Version: 6.4
+􀄵  Swift Compiler Version: 6.4.2
+􀄵  Testing Library Version: 2501
+􀄵  Target Platform: arm64e-apple-macos14.0
+􀄵  OS Version: 27.3 (26C5047e)
+􀟈  Suite STArith started.
+􀟈  Test even(n:) started.
+􀟈  Test "Adds wrongly" (aka 'addFails()') started.
+􀟈  Test addPasses() started.
+􀙟  Test skipped() skipped: "not today"
+􀟈  Test case passing 1 argument n → 2 (Swift.Int) to even(n:) started.
+􁁛  Test case passing 1 argument n → 2 (Swift.Int) to even(n:) passed after 0.001 seconds.
+􀟈  Test case passing 1 argument n → 3 (Swift.Int) to even(n:) started.
+􀟈  Test case passing 1 argument n → 4 (Swift.Int) to even(n:) started.
+􁁛  Test case passing 1 argument n → 4 (Swift.Int) to even(n:) passed after 0.001 seconds.
+􀢄  Test "Adds wrongly" (aka 'addFails()') recorded an issue at STArithTests.swift:5:45: Expectation failed: add(2, 2) == 5
+􀄵  add(2, 2) == 5: Swift.Bool → false
+􀄵    add(2, 2): Swift.Int → 4
+􀄵    5: Swift.Int → 5
+􀢄  Test "Adds wrongly" (aka 'addFails()') failed after 0.001 seconds with 1 issue.
+􁁛  Test addPasses() passed after 0.001 seconds.
+􀢄  Test even(n:) recorded an issue with 1 argument n → 3 at STArithTests.swift:7:53: Expectation failed: isEven(n)
+􀄵  isEven(n): Swift.Bool → false
+􀄵    n: () → ()
+􀢄  Test case passing 1 argument n → 3 (Swift.Int) to even(n:) failed after 0.002 seconds with 1 issue.
+􀢄  Test even(n:) with 3 test cases failed after 0.002 seconds with 1 issue.
+􀢄  Suite STArith failed after 0.003 seconds with 2 issues.
+􀢄  Test run with 4 tests in 1 suite failed after 0.003 seconds with 2 issues.
+Note: Some test targets reported failures:
+  - ArithTests (XCTest)
+  - ArithTests (Swift Testing)

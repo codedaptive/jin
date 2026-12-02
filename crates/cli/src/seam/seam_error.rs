@@ -1,0 +1,28 @@
+//! SeamError: why the lower crates, or git, could not answer a verb.
+use crate::report::Problem;
+
+/// What stopped a verb before any check had an answer.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SeamError {
+    /// The folder is not inside a git repository.
+    NotGitRepo,
+    /// The named commit does not resolve.
+    CommitUnresolved(String),
+    /// No jin.toml is tracked in the repository.
+    NoCheckFile,
+    /// The named commit (as resolved, full hex) holds no jin.toml: it has nothing to prove.
+    NoCheckFileAt(String),
+    /// The check files have problems, each at its place.
+    Problems(Vec<Problem>),
+    /// A program ccjin needs (`tool`) is not installed: the verb cannot finish.
+    NotAvailable { tool: String },
+    /// `ccjin reproduce` has nothing to run again (a usage error): no receipt of that id, a receipt that names no
+    /// commit when `--at` is not given, no check of that id at the commit, or arguments of neither form.
+    /// `what` says which; `fix` is the next step.
+    CannotReproduce { what: String, fix: String },
+    /// `ccjin init`: the checks crate could not propose a check file from the build files (an unresolved
+    /// `checks::CoverError`). The text is that error's message, which names the file or member and gives its fix.
+    NoProposal(String),
+    /// A program ccjin ran failed in a way that says nothing about the checks; the text says how.
+    Broke(String),
+}
