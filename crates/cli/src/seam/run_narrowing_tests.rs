@@ -20,6 +20,7 @@ fn receipt(started_ms: u64) -> Receipt {
         code: CodePart {
             before: "c0de".into(), after: "c0de".into(), cover: "whole".into(), paths: vec![],
             files: BTreeMap::new(), commit: None, clean: None, sealed: false,
+            ..Default::default()
         },
         platform: "macos-aarch64".into(),
         tools: BTreeMap::new(),

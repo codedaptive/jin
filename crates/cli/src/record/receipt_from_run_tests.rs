@@ -115,6 +115,8 @@ fn expected(check: &Check, code: CodePart, outcome: Outcome, tests: TestsPart, w
     }
 }
 
+// The rest keeps this CodePart literal building when CodePart gains a field.
+#[allow(clippy::needless_update)]
 fn code(before: &str, after: &str, cover: &str, paths: &[&str], files: &[(&str, &str)]) -> CodePart {
     CodePart {
         before: before.into(),
@@ -125,6 +127,7 @@ fn code(before: &str, after: &str, cover: &str, paths: &[&str], files: &[(&str, 
         commit: Some("9f3e".into()),
         clean: Some(true),
         sealed: false,
+        ..Default::default()
     }
 }
 

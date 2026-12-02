@@ -73,6 +73,8 @@ pub fn full_receipt_from_run(
     })
 }
 
+// The rest keeps this CodePart literal building when CodePart gains a field.
+#[allow(clippy::needless_update)]
 fn code_part(check: &Check, covered: &CoveredCode, run: &CheckRun, inputs: &RunInputs) -> Result<CodePart, String> {
     let before = run.code_before.clone().unwrap_or_else(|| covered.hash.clone());
     let (cover, paths) = match &check.cover {
@@ -89,6 +91,7 @@ fn code_part(check: &Check, covered: &CoveredCode, run: &CheckRun, inputs: &RunI
         commit: inputs.commit.clone(),
         clean: inputs.clean,
         sealed: inputs.sealed,
+        ..Default::default()
     })
 }
 

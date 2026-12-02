@@ -21,6 +21,7 @@ fn publish(repo: &Scratch, scope: RunScope, names: &[&str], results: serde_json:
         code: CodePart {
             before: "c0de".into(), after: "c0de".into(), cover: "whole".into(), paths: vec![],
             files: BTreeMap::new(), commit: None, clean: None, sealed: false,
+            ..Default::default()
         },
         platform: receipts::current_platform(),
         tools: BTreeMap::new(),

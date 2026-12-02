@@ -28,6 +28,7 @@ fn broken() -> Receipt {
             commit: None,
             clean: None,
             sealed: false,
+            ..Default::default()
         },
         platform: "macos-aarch64".into(),
         tools: BTreeMap::new(),

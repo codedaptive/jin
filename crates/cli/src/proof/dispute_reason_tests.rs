@@ -26,6 +26,7 @@ fn receipt(id: &str, verdict: R, platform: &str) -> Receipt {
             commit: None,
             clean: None,
             sealed: false,
+            ..Default::default()
         },
         platform: platform.into(),
         tools: BTreeMap::new(),

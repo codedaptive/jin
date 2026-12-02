@@ -25,6 +25,7 @@ pub(super) fn receipt(verdict: Verdict, reason: &str, wall_seconds: f64, log_cha
             commit: None,
             clean: None,
             sealed: false,
+            ..Default::default()
         },
         platform: "linux-x86_64".into(),
         tools: BTreeMap::new(),
