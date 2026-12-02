@@ -215,6 +215,7 @@ run_main_tests::a_json_run_has_no_line_and_carries_saved
 run_main_tests::a_text_run_puts_the_line_first_and_the_answer_after_it
 run_main_tests::a_usage_error_prints_what_and_the_fix_as_next
 run_main_tests::a_usage_error_under_json_is_one_object
+run_main_tests::run_reach_usage_error_has_no_runs_line
 savings::runs_checks_from_tests::wo_cli_67_runs_checks_from
 savings::runs_line_tests::wo_cli_67_runs_line
 savings::saved_json_tests::no_counts_gives_an_empty_counted
@@ -295,6 +296,7 @@ secret-0bf7acee4a8d03f0
 secret-1bee9023863f3cbd
 secret-26a92f9b40982656
 secret-40ffc1b729159ab4
+secret-4560326adfd68d18
 secret-555908aad1144fa1
 secret-575b00a68554712d
 secret-64f0ef064bc79380
@@ -302,6 +304,7 @@ secret-718097e782513b81
 secret-773498b097a09f0a
 secret-7b114b5abca43418
 secret-85145a220ee901d0
+secret-916bb24a1cbd81cf
 secret-9901d571b4b59feb
 secret-9964cd0e3741be70
 secret-9b7018d1c3543d04
@@ -352,8 +355,6 @@ verbs::verb_proven_tests::an_unresolved_commit_is_a_usage_exit
 verbs::verb_proven_tests::the_report_names_the_commit_asked_about
 verbs::verb_reproduce_tests::verb_reproduce_answers_with_the_exit_and_next_step_of_the_seams_answer
 verbs::verb_run_tests::a_failed_only_run_is_partial
-verbs::verb_run_tests::a_seam_error_is_answered_without_saving
-verbs::verb_run_tests::exit_2_has_no_saving
 verbs::verb_run_tests::json_output_counts_the_object_without_saved_then_prints_saved_last
 verbs::verb_run_tests::no_counted_run_has_no_saving
 verbs::verb_run_tests::no_session_or_an_empty_one_has_no_saving

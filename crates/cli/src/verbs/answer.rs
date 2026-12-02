@@ -13,7 +13,7 @@ pub struct Answer {
     pub savings: Option<Savings>,
     /// The tokens-saved line, without its newline: Some when `savings` is, except under `--json`.
     pub line: Option<String>,
-    /// The call's line for the record of runs: Some for every `ccjin run` call that reached verb_run, None for every
-    /// other verb and for a usage error.
+    /// The call's line for the record of runs: Some for a `ccjin run` call that reached verb_run and does
+    /// not exit 2, None for every other verb and for a usage error.
     pub runs: Option<RunsCall>,
 }

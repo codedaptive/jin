@@ -9,10 +9,10 @@ use std::path::Path;
 
 /// Parses `args` (without the program name), answers through `world` for `folder` in `session`, writes the answer
 /// to `out` and `err`, and returns the exit code. An answer that carries a saving or a line for the record of runs
-/// (every `ccjin run` call, see `verb_run`) reads the user's config under `home` once; a config it ignores is one
-/// warning line on `err` and leaves both switches on. A saving, which needs a session, has the tokens-saved line,
-/// first on `out` unless `savings_line` is off, and one line in savings.jsonl whatever the switch. The record of
-/// runs gets one line in runs.jsonl unless `stats` is off. Both logs, and the record `ccjin stats` reads, are in the
+/// (a `ccjin run` call that does not exit 2, see `verb_run`) reads the user's config under `home` once; a config
+/// it ignores is one warning line on `err` and leaves both switches on. A saving, which needs a session, has the
+/// tokens-saved line, first on `out` unless `savings_line` is off, and one line in savings.jsonl whatever the
+/// switch. The record of runs gets one line in runs.jsonl unless `stats` is off. Both logs, and the record `ccjin stats` reads, are in the
 /// state folder `state_dir` works out from `home` and `local_app_data` (None: `<home>/.local/state/ccjin` on every
 /// system). Both lines are stamped `now_unix`. Write failures are not reported: the exit code is the answer's.
 pub fn run_main(

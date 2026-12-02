@@ -33,6 +33,17 @@ fn adhoc_check_runs_the_words_over_the_whole_repository() {
             },
         ),
         (
+            "pytest by its Windows path is a test check run by pytest",
+            words(&[r"C:\Python312\Scripts\pytest.exe", "tests"]),
+            Check {
+                id: r"C:\Python312\Scripts\pytest.exe tests".into(),
+                run: words(&[r"C:\Python312\Scripts\pytest.exe", "tests"]),
+                kind: Kind::Test,
+                runner: Some("pytest".into()),
+                ..check()
+            },
+        ),
+        (
             "a command with no runner is a command check, its words kept apart",
             words(&["sh", "-c", "exit 0"]),
             Check {

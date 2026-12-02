@@ -80,7 +80,7 @@ tokens saved:
   the raw output of those checks' runs, at characters / 4. It is an upper bound: the saving against reading that
   output whole. savings_line = false in ~/.config/ccjin/config.toml turns the line and its ask off; saved in
   --json stays. A ccjin run call appends one line to ~/.local/state/ccjin/savings.jsonl when it counted a check
-  and the exit is not 2. Every ccjin run call, in a session or not, appends one line to
+  and the exit is not 2. A ccjin run call that does not exit 2, in a session or not, appends one line to
   ~/.local/state/ccjin/runs.jsonl (on Windows the local application data folder), which ccjin stats reads;
   stats = false in ~/.config/ccjin/config.toml stops it. The file holds local paths and stays on this machine.
 
