@@ -119,3 +119,27 @@ fn no_proposal_is_a_usage_exit_saying_write_it_by_hand() {
          next: write jin.toml by hand\n"
     );
 }
+
+#[test]
+fn a_left_out_path_is_a_usage_exit_whose_next_step_is_the_fix() {
+    let e = SeamError::LeftOut {
+        check: "b".into(),
+        path: "crates/b/src/lib.rs".into(),
+        fix: "git sparse-checkout add crates/b/src/lib.rs".into(),
+    };
+    let a = seam_answer(&e, "run", false);
+    assert_eq!(a.code, 2);
+    assert_eq!(
+        a.stdout,
+        "ccjin: check b covers crates/b/src/lib.rs, which this folder left out: \
+         a run without it would fail for the wrong reason\n\
+         next: git sparse-checkout add crates/b/src/lib.rs\n"
+    );
+    let a = seam_answer(&e, "run", true);
+    assert_eq!(a.code, 2);
+    assert_eq!(
+        a.stdout,
+        "{\"verb\":\"run\",\"error\":\"not checked out\",\"check\":\"b\",\"path\":\"crates/b/src/lib.rs\",\
+         \"exit\":2,\"next\":\"git sparse-checkout add crates/b/src/lib.rs\"}\n"
+    );
+}

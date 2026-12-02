@@ -39,13 +39,14 @@ type NeverRow<'a> = (&'a str, &'a [&'a str], Option<&'a [&'a str]>, &'a str, boo
 fn path_selects_never_through_never_covered_paths() {
     let receipts: &[&str] = &["validation/jin/a.json", ".jin/x", "src/lib.rs"];
     let beside: &[&str] = &["validation/jin/a.json", "validation/other.txt"];
-    let rows: [NeverRow; 6] = [
+    let rows: [NeverRow; 7] = [
         ("validation/jin, whole repository", receipts, None, "validation/jin", false),
         (".jin/x, whole repository", receipts, None, ".jin/x", false),
         ("a folder holding only validation/jin files", receipts, None, "validation", false),
         ("a folder holding another file too", beside, None, "validation", true),
         ("validation/jin under a covers item", beside, Some(&["validation"]), "validation/jin", false),
         ("a covers item reached only through validation/jin", receipts, Some(&["validation/jin"]), "validation", false),
+        ("a cover of the folder, holding only validation/jin files", receipts, Some(&["validation"]), "validation", false),
     ];
     for (name, tracked, cover, path, expected) in rows {
         let tracked: Vec<String> = tracked.iter().map(|file| file.to_string()).collect();

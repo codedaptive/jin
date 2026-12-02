@@ -10,8 +10,9 @@ type Members = Vec<(String, JsonValue)>;
 /// The answer for `e` stopping `verb`. A program ccjin needs that is not installed is "could not finish" (3), never a
 /// pass and not a usage error; a program ccjin ran that failed is a broken run (5); no repository, a commit that does
 /// not resolve, no check file in the repository, nothing for `ccjin reproduce` to run again and a check file
-/// `ccjin init` could not propose (next: write jin.toml by hand) are usage errors (2), as are the check files'
-/// problems, which are answered as a report of them. A commit with no check file has nothing to
+/// `ccjin init` could not propose (next: write jin.toml by hand) are usage errors (2), as are a path a selected check
+/// covers that the folder left out (next: its fix, spec s8) and the check files' problems, which are answered as a
+/// report of them. A commit with no check file has nothing to
 /// prove, so it is unproven (6, spec s12).
 /// Text ends with a `next: ` line; JSON is one object with `exit` and `next`.
 pub fn seam_answer(e: &SeamError, verb: &'static str, json: bool) -> Answer {
@@ -37,6 +38,15 @@ pub fn seam_answer(e: &SeamError, verb: &'static str, json: bool) -> Answer {
         }
         SeamError::CannotReproduce { what, fix } => usage(what.clone(), fix),
         SeamError::NoProposal(what) => usage(format!("no jin.toml proposed: {what}"), "write jin.toml by hand"),
+        SeamError::LeftOut { check, path, fix } => (
+            ExitStatus::Usage,
+            format!(
+                "check {check} covers {path}, which this folder left out: a run without it would fail for the wrong \
+                 reason"
+            ),
+            fix.clone(),
+            vec![member("error", "not checked out"), member("check", check), member("path", path)],
+        ),
         SeamError::NoCheckFileAt(c) => (
             ExitStatus::Unproven,
             format!("commit {c} has no jin.toml: nothing to prove"),

@@ -11,6 +11,7 @@ mod commit_checks;
 mod declared;
 mod declared_checks;
 mod disk_reader;
+mod first_left_out;
 mod dispute_reply;
 mod glob_notes;
 mod glob_problems;
@@ -18,6 +19,8 @@ mod folder_key;
 mod index_paths;
 mod init_outcome;
 mod is_check_file;
+mod left_out_fix;
+mod left_out_paths;
 mod narrowing_for;
 mod narrowings_by_here;
 mod not_checked_out_paths;
@@ -84,11 +87,15 @@ mod checks_answer_tests;
 #[path = "declared_checks_tests.rs"]
 mod declared_checks_integration;
 #[cfg(test)]
+mod first_left_out_tests;
+#[cfg(test)]
 mod glob_notes_tests;
 #[cfg(test)]
 mod glob_problems_tests;
 #[cfg(test)]
 mod is_check_file_tests;
+#[cfg(test)]
+mod left_out_fix_tests;
 #[cfg(test)]
 mod narrowing_for_tests;
 #[cfg(test)]

@@ -7,8 +7,8 @@ use crate::support::{ccjin, new_repo, receipt_files, run_case, snapshot};
 
 const CHECK_FILE: &str = "[[check]]\nid = \"demo\"\nrun = \"cargo test\"\n";
 
-/// A GitHub token's shape: `ghp_` and 36 letters and digits.
-const TOKEN: &str = "ghp_Zx8Kq2Lm9Wv4Rt7Yb1Nc6Hd3Fs5Gj0Pa8Ue2";
+/// A made-up token in a GitHub token's shape, `ghp_` and 36 letters and digits, which the receipt's scrub removes.
+const TOKEN: &str = "ghp_FAKE00000000000000000000000000000000";
 
 /// The failing test's message: a marker the receipt keeps, then the token (TOKEN is replaced by it) it must not.
 const LIB: &str = r#"pub fn one() -> u32 {

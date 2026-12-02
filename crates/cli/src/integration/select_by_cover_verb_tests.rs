@@ -73,7 +73,7 @@ fn verbs_select_checks_by_tracked_cover() {
 
 #[test]
 fn verbs_select_checks_by_skip_worktree_cover() {
-    let cases = [("run", 0), ("status", 6)];
+    let cases = [("run", 2), ("status", 6)];
     let mut failures = Vec::new();
     for (verb, expected_code) in cases {
         let result = std::panic::catch_unwind(|| {
@@ -84,10 +84,26 @@ fn verbs_select_checks_by_skip_worktree_cover() {
             std::fs::remove_file(repo.0.join(path)).unwrap();
             let (code, out, err) = repo.run(&[verb, path, "--json"]);
             let json: serde_json::Value = serde_json::from_str(&out).unwrap();
-            let ids: Vec<_> = json["checks"].as_array().unwrap().iter()
-                .map(|check| check["id"].as_str().unwrap()).collect();
-            assert_eq!(ids, ["b"], "{verb} {path}: {out} {err}");
             assert_eq!(code, expected_code, "{verb} {path}: {out} {err}");
+            match verb {
+                "run" => {
+                    assert_eq!(json["verb"], "run");
+                    assert_eq!(json["error"], "not checked out");
+                    assert_eq!(json["check"], "b");
+                    assert_eq!(json["path"], path);
+                    assert_eq!(json["exit"], 2);
+                    assert!(json.get("checks").is_none());
+                    let next = json["next"].as_str().unwrap();
+                    assert!(next == format!("mr need {path}") || next == format!("git sparse-checkout add {path}"));
+                    assert!(!repo.0.join(".jin").exists());
+                }
+                "status" => {
+                    let ids: Vec<_> = json["checks"].as_array().unwrap().iter()
+                        .map(|check| check["id"].as_str().unwrap()).collect();
+                    assert_eq!(ids, ["b"], "{verb} {path}: {out} {err}");
+                }
+                _ => unreachable!(),
+            }
         });
         if result.is_err() { failures.push(verb); }
     }

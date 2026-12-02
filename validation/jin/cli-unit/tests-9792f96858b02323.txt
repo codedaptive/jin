@@ -257,6 +257,7 @@ seam::check_report_from_check_tests::the_first_missing_one_is_named_in_order
 seam::checks_answer_tests::each_check_is_reported_in_its_order
 seam::checks_answer_tests::no_checks_and_no_problems_is_no_reports
 seam::checks_answer_tests::problems_are_the_answer_in_their_order
+seam::first_left_out_tests::first_left_out_finds_the_first_check_taking_in_a_left_out_path
 seam::glob_notes_tests::glob_notes_names_each_glob_matching_only_files_not_checked_out
 seam::glob_problems_tests::glob_problems_names_each_glob_matching_no_file
 seam::is_check_file_tests::a_folder_named_like_it_is_not_one
@@ -264,6 +265,7 @@ seam::is_check_file_tests::a_longer_name_is_not_one
 seam::is_check_file_tests::a_nested_check_file
 seam::is_check_file_tests::case_counts
 seam::is_check_file_tests::the_top_check_file
+seam::left_out_fix_tests::left_out_fix_names_the_folders_own_tool
 seam::narrowing_for_tests::narrowing_for_takes_the_checks_own_tools_under_here
 seam::narrowings_by_here_tests::narrowings_by_here_asks_each_check_under_its_own_tools
 seam::not_run_by_name_tests::not_run_by_name_unproves_a_pass_alone
@@ -318,6 +320,7 @@ verbs::nothing_answers_tests::nothing_answers_names_a_fresh_checks_newest_receip
 verbs::seam_answer_tests::a_broken_run_is_five_and_says_run_again
 verbs::seam_answer_tests::a_broken_run_json_carries_the_reason
 verbs::seam_answer_tests::a_commit_with_no_check_file_is_unproven_with_nothing_to_prove
+verbs::seam_answer_tests::a_left_out_path_is_a_usage_exit_whose_next_step_is_the_fix
 verbs::seam_answer_tests::a_missing_program_is_could_not_finish_naming_what_to_install
 verbs::seam_answer_tests::a_missing_program_json_names_the_tool
 verbs::seam_answer_tests::an_unresolved_commit_names_it
