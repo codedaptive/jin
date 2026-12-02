@@ -10,26 +10,41 @@
 /// `--manifest-path` is bad, or a check whose cover or runner is not one a package
 /// cover is for), or does not give a proposal (each such error is listed on `propose_check_file`). It prints as its
 /// message.
+///
+/// An unresolved error may also be marked as finding no package: the run command is one cargo refuses, or the
+/// manifests name no one package for it (`find_package` and `package_from_run` say which of theirs are). Inside the
+/// crate, `outside_members` reads that mark; outside it, the error is unresolved like any other.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CoverError {
     /// Crate-visible so its `Display`, in its own file, can print it; outside the crate it is private.
     pub(crate) message: String,
     read_failure: bool,
+    no_package: bool,
 }
 
 impl CoverError {
     /// An error in the repository's content: the package cover cannot be resolved from it.
     pub(crate) fn unresolved(message: String) -> Self {
-        Self { message, read_failure: false }
+        Self { message, read_failure: false, no_package: false }
+    }
+
+    /// An unresolved error that finds no package: cargo refuses the run command, or no one package is found for it.
+    pub(crate) fn no_package(message: String) -> Self {
+        Self { message, read_failure: false, no_package: true }
     }
 
     /// The reader could not read a file or list a folder.
     pub(crate) fn read_failure(message: String) -> Self {
-        Self { message, read_failure: true }
+        Self { message, read_failure: true, no_package: false }
     }
 
     /// Whether the reader could not read a file or list a folder, so the run could not finish.
     pub fn is_read_failure(&self) -> bool {
         self.read_failure
+    }
+
+    /// Whether the error finds no package, as `no_package` makes it.
+    pub(crate) fn is_no_package(&self) -> bool {
+        self.no_package
     }
 }

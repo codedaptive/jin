@@ -45,7 +45,7 @@ fn find_package_finds_the_named_or_nearest_package_or_names_the_fix() {
     let tools = "tools/jin.toml";
     let top = "jin.toml";
     let run_fix = "name the package with `package`, or fix the command";
-    let rows: [Row; 18] = [
+    let rows: [Row; 19] = [
         ("named core, from anywhere", Some("core"), tools, PLAIN, false, &[], Ok("crates/core")),
         ("nearest, from a subfolder of the package", None, app_test, PLAIN, false, &[], Ok("crates/app")),
         (
@@ -65,6 +65,21 @@ fn find_package_finds_the_named_or_nearest_package_or_names_the_fix() {
             false,
             &[],
             Err((format!("the package `twin` is in both new/core/Cargo.toml and old/core/Cargo.toml: {fix}"), false)),
+        ),
+        (
+            "named, in two folders, and a manifest unreadable",
+            Some("twin"),
+            tools,
+            PLAIN,
+            true,
+            &[],
+            Err((
+                format!(
+                    "the package `twin` is in both new/core/Cargo.toml and old/core/Cargo.toml, and \
+                     crates/broken/Cargo.toml is not UTF-8, so the package cover cannot read it: fix them, or {fix}"
+                ),
+                false,
+            )),
         ),
         (
             "nearest, only a workspace above",
@@ -170,14 +185,14 @@ fn find_package_finds_the_named_or_nearest_package_or_names_the_fix() {
             )),
         ),
         (
-            "--manifest-path that git does not see",
+            "--manifest-path that git does not track",
             None,
             top,
             &["cargo", "test", "--manifest-path", "crates/gone/Cargo.toml"],
             false,
             &[],
             Err((
-                "check `example`: --manifest-path names crates/gone/Cargo.toml, which git does not see: fix the command"
+                "check `example`: --manifest-path names crates/gone/Cargo.toml, which git does not track: track the manifest"
                     .into(),
                 false,
             )),

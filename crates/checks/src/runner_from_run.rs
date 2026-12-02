@@ -1,14 +1,15 @@
 //! Works out a test check's runner from its command, when the file names none.
 
-use crate::LAUNCHERS;
+use crate::{launcher_for, program_base_name};
 
-/// The runner `run` implies, by the program's base name and the words after it; `None` when nothing matches.
+/// The runner `run` implies, by the program's base name (`program_base_name`: `C:\tools\poetry.exe` is `poetry`) and
+/// the words after it; `None` when nothing matches.
 /// `cargo` with a later `test` or `nextest` is `cargo`. Launchers are read through: `npx`, `pnpm`, `yarn`,
 /// `bunx` and `bun x` give `jest` or `vitest`; `poetry`, `pipenv`, `pdm`, `hatch` and `rye` are read through their
 /// `LAUNCHERS` row and give `pytest` only through its subcommand, `run`, when the command after it runs pytest.
 pub fn runner_from_run(run: &[String]) -> Option<&'static str> {
     let (first, rest) = run.split_first()?;
-    let program = first.rsplit('/').next().unwrap_or(first);
+    let program = program_base_name(first);
     let has = |word: &str| rest.iter().any(|w| w == word);
     match program {
         "cargo" if has("test") || has("nextest") => Some("cargo"),
@@ -40,7 +41,7 @@ fn jest_or_vitest(words: &[String]) -> Option<&'static str> {
 /// values or `--`, then a command that runs pytest. Only the row's valued lists are read: any other option word is
 /// passed over as one word.
 fn launched_pytest(launcher: &str, rest: &[String]) -> Option<&'static str> {
-    let row = LAUNCHERS.iter().find(|row| row.program == launcher)?;
+    let row = launcher_for(launcher)?;
     let sub = skip_options(rest, row.valued_before, false)?;
     if rest[sub] != row.subcommand {
         return None;

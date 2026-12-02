@@ -1,43 +1,114 @@
-//! `outside_members`: the manifests of the workspace members a cargo check's package does not depend on.
+//! `outside_members`: the manifests cargo reads to find its way when it builds what a check's run builds.
 
+use std::collections::BTreeSet;
+
+use crate::built_packages::built_packages;
+use crate::folder_file::folder_file;
+use crate::manifest_from_run::manifest_from_run;
 use crate::manifest_path::manifest_path;
 use crate::member_folders::member_folders;
-use crate::package_folders::package_folders;
+use crate::nearest_workspace::nearest_workspace;
+use crate::parent_folder::parent_folder;
+use crate::path_closure::path_closure;
 use crate::read_manifest::read_manifest;
+use crate::resolve_path::resolve_path;
 use crate::top::Top;
+use crate::tracked_manifest::tracked_manifest;
 use crate::{Check, CoverError, RepoReader};
 
-/// The `Cargo.toml` paths, sorted and unique, of the workspace members `check`'s Cargo package does not depend on
-/// (spec s8, the learning run): cargo reads them to find its way through the workspace, so they are not inputs of
-/// the check.
+/// The `Cargo.toml` paths, sorted and unique, of the workspace members that none of the packages `check`'s run builds
+/// is or depends on, and of the packages those members depend on by path, followed through (spec s8, the learning
+/// run): the manifests cargo reads to find its way through the workspace when it builds those packages, beside
+/// their own.
 ///
-/// Empty when the check's runner is not cargo (the notion is cargo's), when the repository has no top `Cargo.toml`,
-/// or when the top names no members (`member_folders` of its `workspace.members` minus `workspace.exclude`); the
-/// package is not looked for then. Otherwise the package and its path dependencies are `package_folders` of the
-/// check, for any cover, and a member is listed when its folder is none of them, by exact folder (a package at the
-/// top, `.`, does not take the members under it). The top `Cargo.toml` is never listed: it holds the workspace, so
-/// it is an input of every member's build.
+/// The workspace is the one cargo loads, alone: the `nearest_workspace` (the folder itself first) of the folder of the
+/// `--manifest-path` when the run gives one, else of the check file's folder, where the run happens (spec s4). So a
+/// check in a nested workspace, or a manifest in one, reads that workspace's members and not the top's. Its
+/// `workspace.members` and `workspace.exclude` are read from its folder, the root, and its own `Cargo.toml` is never
+/// listed: it holds the workspace, so it is an input of every member's build.
 ///
-/// The errors of `read_manifest` reading the top `Cargo.toml` (the package cover's wording), of `member_folders` and
-/// of `package_folders` are returned as they are.
+/// Empty when the check's runner is not cargo (the notion is cargo's), when `manifest_from_run` refuses the command
+/// (cargo refuses it, or the manifest is outside the repository), when no workspace holds that folder (as when the
+/// repository has no top `Cargo.toml`, or a top with no `[workspace]`), when the root names no members
+/// (`member_folders`), or when `built_packages` fails with `CoverError::no_package`: cargo refuses the command or no
+/// package is found for it (a name in no folder or in two, no `[package]` at or above the check file as at a virtual
+/// workspace top, a manifest with no `[package]`, `--exclude` without `--workspace` or `--all`). Otherwise the
+/// members are those folders, and the root when its `Cargo.toml` has a `[package]`, as cargo counts it, added here;
+/// `built_packages` gives the packages the run builds (every member but those `--exclude` names for `--workspace` or
+/// `--all`, so that with no `--exclude` nothing is listed). Their `path_closure` is taken, and the members whose
+/// folders are not in it (by exact folder: a package at the root does not take the members under it) are walked with
+/// `path_closure`; every folder that walk reaches is listed unless it is taken or is the root.
+///
+/// In both walks a path dependency outside the repository is passed over, neither followed nor listed: spec s8 does not
+/// report a path outside the repository (`package_folders`, for the package cover, keeps it an error). The errors of
+/// `tracked_manifest` (a `--manifest-path` git does not track), of `nearest_workspace` and of `read_manifest` reading
+/// the root's `Cargo.toml` (the package cover's wording), of `member_folders`, the other errors of `built_packages` (a
+/// read failure, a `Cargo.toml` that cannot be read as TOML), and the other errors of both walks (a path dependency
+/// with no `Cargo.toml` git sees, a manifest that cannot be read or parsed, a read failure) are returned as they are:
+/// jin refuses to give a list it could not work out.
 pub fn outside_members(check: &Check, reader: &dyn RepoReader) -> Result<Vec<String>, CoverError> {
     if check.runner.as_deref() != Some("cargo") {
         return Ok(Vec::new());
     }
-    let Some(top) = read_manifest(reader, ".", Top::from_manifest)? else {
+    let Some(root) = workspace_root(reader, check)? else {
         return Ok(Vec::new());
     };
-    let members = member_folders(reader, &top.members, &top.exclude)?;
+    let Some(top) = read_manifest(reader, &root, Top::from_manifest)? else {
+        return Ok(Vec::new());
+    };
+    let mut members = member_folders(reader, &in_root(&root, &top.members), &in_root(&root, &top.exclude))?;
     if members.is_empty() {
         return Ok(Vec::new());
     }
-    let taken = package_folders(reader, check)?;
-    let mut outside: Vec<String> = members
-        .iter()
-        .filter(|folder| folder.as_str() != "." && !taken.contains(folder.as_str()))
+    // cargo counts the workspace's own package as a member, listed or not.
+    if top.package && !members.contains(&root) {
+        members.push(root.clone());
+    }
+    let built = match built_packages(reader, check, &members) {
+        Ok(folders) => folders,
+        Err(why) if why.is_no_package() => return Ok(Vec::new()),
+        Err(why) => return Err(why),
+    };
+    let taken = path_closure(reader, built, true)?;
+    let outside = members.into_iter().filter(|folder| *folder != root && !taken.contains(folder)).collect();
+    let reached = path_closure(reader, outside, true)?;
+    // A BTreeSet of the paths, not of the folders: `a-b/Cargo.toml` sorts before `a/Cargo.toml`, `a` before `a-b`.
+    Ok(reached
+        .difference(&taken)
+        .filter(|folder| **folder != root)
         .map(|folder| manifest_path(folder))
-        .collect();
-    outside.sort();
-    outside.dedup();
-    Ok(outside)
+        .collect::<BTreeSet<String>>()
+        .into_iter()
+        .collect())
+}
+
+/// The folder of the workspace cargo loads for `check`'s run: the `nearest_workspace` of the manifest's folder with a
+/// `--manifest-path`, read only when git tracks it (`tracked_manifest`); else that of the check file's folder, where
+/// the run happens (spec s4). `None`, for the empty list, when `manifest_from_run` refuses the command or no workspace
+/// holds the folder.
+fn workspace_root(reader: &dyn RepoReader, check: &Check) -> Result<Option<String>, CoverError> {
+    let Ok(manifest) = manifest_from_run(check) else {
+        return Ok(None);
+    };
+    let folder = match &manifest {
+        Some(manifest) => {
+            tracked_manifest(reader, check, manifest, |_| ())?;
+            parent_folder(manifest)
+        }
+        None => parent_folder(&check.file),
+    };
+    Ok(nearest_workspace(reader, folder)?.map(|(root, _)| root))
+}
+
+/// `entries` of the workspace at `root` (`workspace.members` or `workspace.exclude`) as repository-relative paths.
+/// At the top they are as written; elsewhere each is read from `root`, and one that leaves the repository is joined
+/// to `root` as written, so that `member_folders` refuses its `..`.
+fn in_root(root: &str, entries: &[String]) -> Vec<String> {
+    entries
+        .iter()
+        .map(|entry| match root {
+            "." => entry.clone(),
+            _ => resolve_path(root, entry, false, 0).unwrap_or_else(|_| folder_file(root, entry)),
+        })
+        .collect()
 }

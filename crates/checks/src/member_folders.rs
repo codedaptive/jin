@@ -1,14 +1,15 @@
 //! `member_folders`: the folders a Cargo workspace's `members` name.
 
 use crate::folder_file::folder_file;
+use crate::glob_matches::glob_matches;
 use crate::{CoverError, EntryKind, RepoReader};
 
 /// The folders, repository-relative (`.` the top), sorted and unique, that the workspace's `members` name, minus
 /// `exclude`.
 ///
 /// Each member is normalised (a leading `./` and trailing `/` removed; `.` or empty is the top) and split on `/`. A
-/// segment holding `*` or `?` is a glob matched against the names of the folders in each folder reached so far; a
-/// plain segment is appended without listing. A folder reached through a glob is kept only when its listing has an
+/// segment holding `*` or `?` is a glob, matched by `glob_matches` against the names of the folders in each folder
+/// reached so far; a plain segment is appended without listing. A folder reached through a glob is kept only when its listing has an
 /// entry named `Cargo.toml`, since a glob may match folders that are not packages; a plainly named member is kept as
 /// named, and whoever reads it reports a missing `Cargo.toml`. Exclude entries are normalised the same way and are
 /// plain paths: a folder is dropped when it is an exclude entry or lies under one. A member with a `..` segment is
@@ -57,11 +58,10 @@ fn resolve(reader: &dyn RepoReader, path: &str) -> Result<Vec<String>, CoverErro
             reached = reached.into_iter().map(|(folder, globbed)| (folder_file(&folder, segment), globbed)).collect();
             continue;
         }
-        let pattern: Vec<char> = segment.chars().collect();
         let mut next = Vec::new();
         for (folder, _) in &reached {
             for entry in reader.list_folder(folder).map_err(CoverError::read_failure)? {
-                if entry.kind == EntryKind::Folder && matches(&pattern, &entry.name.chars().collect::<Vec<_>>()) {
+                if entry.kind == EntryKind::Folder && glob_matches(segment, &entry.name) {
                     next.push((folder_file(folder, &entry.name), true));
                 }
             }
@@ -79,15 +79,4 @@ fn resolve(reader: &dyn RepoReader, path: &str) -> Result<Vec<String>, CoverErro
         kept.push(folder);
     }
     Ok(kept)
-}
-
-/// Whether `name` matches the glob `pattern`: `*` is any run of characters (so `**` is the same), `?` one character,
-/// anything else itself.
-fn matches(pattern: &[char], name: &[char]) -> bool {
-    match pattern.split_first() {
-        None => name.is_empty(),
-        Some(('*', rest)) => (0..=name.len()).any(|skip| matches(rest, &name[skip..])),
-        Some(('?', rest)) => !name.is_empty() && matches(rest, &name[1..]),
-        Some((c, rest)) => name.first() == Some(c) && matches(rest, &name[1..]),
-    }
 }
