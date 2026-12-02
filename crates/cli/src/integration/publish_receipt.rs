@@ -37,7 +37,7 @@ pub(crate) fn publish_receipt(repo: &Path, check_text: &str, verdict: receipts::
     let receipt = Receipt {
         id: String::new(),
         check: CheckPart { id: check.id, kind: "command".into(), level: None, definition: Default::default(), definition_hash },
-        code: CodePart { before: hash.clone(), after: hash, cover: "whole".into(), paths: vec![], files: receipts::file_digests(&entries, &rules), commit: None, clean: None, sealed: false },
+        code: CodePart { before: hash.clone(), after: hash, cover: "whole".into(), paths: vec![], files: receipts::file_digests(&entries, &rules), commit: None, clean: None, sealed: false, ..Default::default() },
         platform: receipts::current_platform(),
         tools: BTreeMap::new(),
         machine: "zit".into(),

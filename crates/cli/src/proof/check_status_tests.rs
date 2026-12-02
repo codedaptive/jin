@@ -45,6 +45,7 @@ fn stored(id: &str, started_ms: u64, verdict: receipts::Verdict, code: &[CoverEn
             commit: None,
             clean: None,
             sealed: false,
+            ..Default::default()
         },
         platform: "macos-aarch64".into(),
         tools: BTreeMap::new(),

@@ -36,6 +36,7 @@ fn failed() -> Receipt {
             commit: Some("abc123".into()),
             clean: Some(true),
             sealed: false,
+            ..Default::default()
         },
         platform: "macos-arm64".into(),
         tools: BTreeMap::from([("rustc".to_owned(), "1.80.0".to_owned()), ("cargo".to_owned(), "1.80.0".to_owned())]),
@@ -66,6 +67,8 @@ fn failed() -> Receipt {
 
 /// A proven receipt with no level, reason, exit code, commit, clean state, paths, tools or command words, whose
 /// code moved during the run.
+// The rest keeps this CodePart literal building when CodePart gains a field.
+#[allow(clippy::needless_update)]
 fn proven_receipt() -> Receipt {
     let mut r = failed();
     r.id = "0123456789abcdef".into();
@@ -80,6 +83,7 @@ fn proven_receipt() -> Receipt {
         commit: None,
         clean: None,
         sealed: true,
+        ..Default::default()
     };
     r.tools = BTreeMap::new();
     r.outcome = Outcome { verdict: Verdict::Proven, reason: String::new(), exit_code: None };

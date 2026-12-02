@@ -32,6 +32,7 @@ fn receipt(id: &str, failing: &[&str]) -> Receipt {
             commit: None,
             clean: None,
             sealed: false,
+            ..Default::default()
         },
         platform: "macos-aarch64".into(),
         tools: BTreeMap::new(),

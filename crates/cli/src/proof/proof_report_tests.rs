@@ -30,6 +30,7 @@ fn receipt(sealed: bool) -> Receipt {
             commit: None,
             clean: None,
             sealed,
+            ..Default::default()
         },
         platform: "linux-x86_64".into(),
         tools: BTreeMap::new(),
