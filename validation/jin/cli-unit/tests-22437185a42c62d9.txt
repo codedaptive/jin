@@ -266,6 +266,7 @@ seam::is_check_file_tests::a_nested_check_file
 seam::is_check_file_tests::case_counts
 seam::is_check_file_tests::the_top_check_file
 seam::left_out_fix_tests::left_out_fix_names_the_folders_own_tool
+seam::left_out_only_tests::left_out_only_keeps_left_out_paths_or_names_why_the_listing_stopped
 seam::narrowing_for_tests::narrowing_for_takes_the_checks_own_tools_under_here
 seam::narrowings_by_here_tests::narrowings_by_here_asks_each_check_under_its_own_tools
 seam::not_run_by_name_tests::not_run_by_name_unproves_a_pass_alone

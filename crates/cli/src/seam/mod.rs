@@ -20,6 +20,7 @@ mod index_paths;
 mod init_outcome;
 mod is_check_file;
 mod left_out_fix;
+mod left_out_only;
 mod left_out_paths;
 mod narrowing_for;
 mod narrowings_by_here;
@@ -96,6 +97,8 @@ mod glob_problems_tests;
 mod is_check_file_tests;
 #[cfg(test)]
 mod left_out_fix_tests;
+#[cfg(test)]
+mod left_out_only_tests;
 #[cfg(test)]
 mod narrowing_for_tests;
 #[cfg(test)]

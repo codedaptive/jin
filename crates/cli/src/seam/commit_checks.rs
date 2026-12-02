@@ -1,4 +1,5 @@
-//! commit_checks: the checks a commit declares, read from the check files in the commit's tree (spec s14).
+//! commit_checks: the checks a commit declares, read from the check files in the commit's tree (spec s12;
+//! `ccjin reproduce`, s14, reads them this way).
 //! No sibling unit test: it runs git. The ZITs
 //! integration::reproduce_verb_tests::reproduce_verb_repeats_receipts_and_claims and
 //! integration::reproduce_at_verb_tests::reproduce_verb_at_reproduces_where_the_commit_holds_the_receipts_code

@@ -1,3 +1,4 @@
+use super::left_out_fix::left_out_fix;
 use super::wired_run::wired_run;
 use super::{RunOutcome, SeamError};
 use crate::args::RunArgs;
@@ -64,7 +65,7 @@ fn wired_run_refuses_a_left_out_covered_path_but_runs_over_a_deleted_one() {
             match answer {
                 Err(SeamError::LeftOut { check, path: found, fix }) => {
                     assert_eq!((check.as_str(), found.as_str()), ("b", path));
-                    assert!(fix == format!("mr need {path}") || fix == format!("git sparse-checkout add {path}"), "{fix}");
+                    assert_eq!(fix, left_out_fix(path, false, procio::which("mr").is_some()));
                 }
                 other => panic!("left out: {other:?}"),
             }
@@ -75,4 +76,64 @@ fn wired_run_refuses_a_left_out_covered_path_but_runs_over_a_deleted_one() {
             assert_eq!(ids, ["b"], "deleted");
         }
     }
+}
+
+#[test]
+fn wired_run_refuses_a_package_cover_whose_package_is_left_out() {
+    let mut failures = Vec::new();
+    for path in ["crates/b/Cargo.toml", "crates/b/src/lib.rs"] {
+        let result = std::panic::catch_unwind(|| {
+            let repo = Scratch::repo();
+            repo.write("jin.toml", "[[check]]\nid = \"b\"\nkind = \"test\"\nrunner = \"cargo\"\nrun = \"cargo test -p pb\"\ncovers = \"package\"\npackage = \"pb\"\n");
+            repo.write("crates/b/Cargo.toml", "[package]\nname = \"pb\"\nversion = \"0.1.0\"\nedition = \"2021\"\n");
+            repo.write("crates/b/src/lib.rs", "pub fn b() {}\n");
+            repo.add("jin.toml");
+            repo.add("crates/b/Cargo.toml");
+            repo.add("crates/b/src/lib.rs");
+            let output = repo.git(&["-c", "user.name=zit", "-c", "user.email=zit@example.invalid", "commit", "-q", "-m", "c"]);
+            assert_eq!(output.code, Some(0), "{path}: {output:?}");
+            let output = repo.git(&["update-index", "--skip-worktree", path]);
+            assert_eq!(output.code, Some(0), "{path}: {output:?}");
+            std::fs::remove_file(repo.0.join(path)).unwrap();
+            assert_eq!(
+                wired_run(&repo.0, &RunArgs::default()),
+                Err(SeamError::LeftOut {
+                    check: "b".into(),
+                    path: path.into(),
+                    fix: left_out_fix(path, false, procio::which("mr").is_some()),
+                }),
+                "{path}"
+            );
+            assert!(!repo.0.join(".jin").exists(), "{path}");
+        });
+        if result.is_err() { failures.push(path); }
+    }
+    assert!(failures.is_empty(), "package left-out cases failed: {failures:?}");
+}
+
+#[test]
+fn wired_run_refuses_a_left_out_validation_receipt_outside_the_cover() {
+    let path = "validation/jin/x.json";
+    let repo = Scratch::repo();
+    let run = shell_words("exit 0", "exit 0");
+    repo.write("jin.toml", &format!("[[check]]\nid = \"b\"\nkind = \"command\"\nrun = {run:?}\ncovers = [\"crates/b\"]\n"));
+    repo.write("crates/b/src/lib.rs", "tracked\n");
+    repo.write(path, "{}\n");
+    repo.add("jin.toml");
+    repo.add("crates/b/src/lib.rs");
+    repo.add(path);
+    let output = repo.git(&["-c", "user.name=zit", "-c", "user.email=zit@example.invalid", "commit", "-q", "-m", "c"]);
+    assert_eq!(output.code, Some(0), "{output:?}");
+    let output = repo.git(&["update-index", "--skip-worktree", path]);
+    assert_eq!(output.code, Some(0), "{output:?}");
+    std::fs::remove_file(repo.0.join(path)).unwrap();
+    assert_eq!(
+        wired_run(&repo.0, &RunArgs::default()),
+        Err(SeamError::LeftOut {
+            check: "b".into(),
+            path: path.into(),
+            fix: left_out_fix(path, false, procio::which("mr").is_some()),
+        })
+    );
+    assert!(!repo.0.join(".jin").exists());
 }
