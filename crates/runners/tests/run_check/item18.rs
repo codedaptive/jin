@@ -85,7 +85,7 @@ fn sealed_index_preserves_kinds_with_git_modes_disabled() {
 // Unix only: off Unix the sealed copy writes a symlink as a plain file and reads no exec bit from disk.
 #[cfg(unix)]
 #[test]
-#[ignore = "run in a child with isolated Git configuration"]
+#[ignore = "run in a child with isolated Git configuration by sealed_index_preserves_kinds_with_git_modes_disabled"]
 fn sealed_index_kinds_inner() {
     use std::os::unix::fs::{symlink, PermissionsExt};
     let dir = TempDir::new();

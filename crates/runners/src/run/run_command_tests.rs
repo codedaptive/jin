@@ -87,6 +87,14 @@ fn other_checks_ignore_the_names() {
 }
 
 #[test]
+fn a_named_set_its_runner_cannot_build_runs_the_whole_words() {
+    let under_make = check(Kind::Test, Some("cargo"), &["make", "test"]);
+    let cmd = run_command(&under_make, Path::new("/repo"), &names(&["adds"]));
+    assert_eq!(cmd.program, OsString::from("make"));
+    assert_eq!(cmd.args, words(&["test"]));
+}
+
+#[test]
 fn an_empty_run_gives_an_empty_program() {
     let cmd = run_command(&check(Kind::Command, None, &[]), Path::new("/repo"), &[]);
     assert_eq!(cmd.program, OsString::new());

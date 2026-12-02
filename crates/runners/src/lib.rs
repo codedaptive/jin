@@ -21,9 +21,9 @@ pub mod swift;
 pub mod text;
 pub mod vitest;
 
-pub use cover::{folder_listing, CoveredCode, EntriesReader};
+pub use cover::{absent_paths, folder_listing, Absence, CoveredCode, EntriesReader};
 pub use entry::{TestEntry, TestOutcome};
 pub use reach::run_reach_and_versions;
 pub use reach::{reach_command, reach_filter, reach_unplaced};
-pub use run::{build_time, pinning_files_for, skipped_names, tool_versions, CheckRun, RunOptions, Watch};
+pub use run::{build_time, narrows, pinning_files_for, skipped_names, tool_versions, CheckRun, RunOptions, Watch};
 pub use run::{run_check, run_check_and_versions};

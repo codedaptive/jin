@@ -7,8 +7,10 @@ use crate::run::pinning_files_for;
 /// Whether `check` covers the repository-relative `path`, where `package` holds the paths its package cover stands
 /// for (`checks::package_cover`; read only for `Cover::Package`).
 ///
-/// The never-covered paths (`checks::is_never_covered`: `validation/jin/` and `.jin/`) and the check's own
-/// results file are never covered: they hold what runs write, not code. `Cover::Repository` covers every other path.
+/// The never-covered paths (`checks::is_never_covered`: `validation/jin/` and `.jin/` at the top, and every `jin.toml`
+/// at the top or in any folder) and the check's own results file are never covered: the folders and the results file
+/// hold what runs write, not code, and a check file's definitions are already in each receipt's key.
+/// `Cover::Repository` covers every other path.
 /// `Cover::Paths` items, `Cover::Package`'s paths and `also` are matched by `checks::cover_item_covers`: a path covers
 /// itself and what is under it, `""` and `"."` the whole repository, and a glob what it matches and what is under a
 /// folder it matches. `Cover::Paths` and `Cover::Package` also cover the file `starts` names and the pinning files of

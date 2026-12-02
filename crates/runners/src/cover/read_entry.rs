@@ -33,13 +33,17 @@ use super::submodule_content::submodule_content;
 /// none of them, so keying by the pin would answer for code the hash did not see ("could not finish" is never a
 /// pass). Any other directory that is not its own top (a plain folder that replaced a tracked file) is `None`: git
 /// lists its files one by one, and they key as files. A path that is not on disk is `None` (a tracked file deleted
-/// from the folder is not code), except a declared one: a submodule whose folder is absent is not checked out, and
-/// keys by its pin with no changes like an empty folder.
+/// from the folder is not code), except two: a declared one, a submodule whose folder is absent, is not checked out
+/// and keys by its pin with no changes like an empty folder; and one with `left_out`, the content the folder's commit
+/// or index holds for a path the folder's sparse patterns leave out (git's skip-worktree, or outside a jj workspace's
+/// patterns), keys by that content, as a full checkout would. A left-out path that is on disk is read from disk like
+/// any other.
 pub(crate) fn read_entry(
     repo_root: &Path,
     path: &str,
     pin: Option<&str>,
     kind: Option<RevisionEntryKind>,
+    left_out: Option<EntryContent>,
 ) -> Result<Option<CoverEntry>, String> {
     let path = path.strip_suffix('/').unwrap_or(path);
     let full = repo_root.join(path);
@@ -47,8 +51,8 @@ pub(crate) fn read_entry(
     let meta = match std::fs::symlink_metadata(&full) {
         Ok(meta) => meta,
         Err(err) if err.kind() == ErrorKind::NotFound => {
-            let pinned = |pin: &str| EntryContent::Submodule { commit: pin.to_owned(), uncommitted: Vec::new() };
-            return Ok(pin.map(|pin| CoverEntry { path: path.to_owned(), content: pinned(pin) }));
+            let pinned = pin.map(|pin| EntryContent::Submodule { commit: pin.to_owned(), uncommitted: Vec::new() });
+            return Ok(pinned.or(left_out).map(|content| CoverEntry { path: path.to_owned(), content }));
         }
         Err(err) => return Err(cannot(&err)),
     };

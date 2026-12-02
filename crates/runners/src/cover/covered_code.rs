@@ -2,12 +2,14 @@
 
 use receipts::CoverEntry;
 
-/// Every entry of the folder that git sees (tracked, and untracked but not ignored), read from disk at one moment,
-/// and the covered-code hash over the entries the check covers (spec s8). A sealed run writes out `entries`.
+/// Every entry of the folder that git sees (tracked, and untracked but not ignored), read at one moment from disk
+/// (from the commit or the index for a tracked path the folder's sparse patterns, git's or jj's, leave out), and the
+/// covered-code hash over the entries the check covers (spec s8). A sealed run writes out `entries`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CoveredCode {
     /// Every entry git sees, sorted by path; a tracked file deleted from the folder is not one, but a declared
-    /// submodule whose folder is absent is, by its pin.
+    /// submodule whose folder is absent is, by its pin, and so is a tracked path the folder's sparse patterns leave
+    /// out: git's skip-worktree by its index entry, and outside a jj workspace's patterns by jj's working-copy commit.
     pub entries: Vec<CoverEntry>,
     /// `receipts::code_hash` over the entries the check covers.
     pub hash: String,
