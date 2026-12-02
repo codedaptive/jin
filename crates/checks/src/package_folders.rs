@@ -3,26 +3,14 @@
 use std::collections::BTreeSet;
 
 use crate::find_package::find_package;
-use crate::path_dependencies::path_dependencies;
-use crate::read_manifest::read_manifest;
+use crate::path_closure::path_closure;
 use crate::{Check, CoverError, RepoReader};
 
 /// The repository-relative folders, sorted and unique, of the package `find_package` gives for `check` and of every
-/// package it depends on by path, followed through each dependency's own manifest; a cycle ends where it meets a
-/// folder already taken. It runs for any cover and any runner: whoever calls it decides whether the check is cargo's.
+/// package it depends on by path: its `path_closure`, where a path dependency outside the repository is an error. It
+/// runs for any cover and any runner: whoever calls it decides whether the check is cargo's.
 ///
-/// The errors of `find_package`, `read_manifest` and `path_dependencies` are returned as they are.
+/// The errors of `find_package` and `path_closure` are returned as they are.
 pub(crate) fn package_folders(reader: &dyn RepoReader, check: &Check) -> Result<BTreeSet<String>, CoverError> {
-    let mut taken = BTreeSet::new();
-    let mut waiting = vec![find_package(reader, check)?];
-    while let Some(folder) = waiting.pop() {
-        if taken.contains(&folder) {
-            continue;
-        }
-        if let Some(deps) = read_manifest(reader, &folder, |manifest| path_dependencies(reader, &folder, manifest))? {
-            waiting.extend(deps?);
-        }
-        taken.insert(folder);
-    }
-    Ok(taken)
+    path_closure(reader, vec![find_package(reader, check)?], false)
 }

@@ -8,6 +8,7 @@ mod as_limit;
 mod as_paths;
 mod as_string;
 mod as_strings;
+mod built_packages;
 mod cargo_package;
 mod cargo_packages;
 mod check;
@@ -32,22 +33,28 @@ mod is_never_covered;
 mod kind;
 mod kind_word;
 mod launcher;
+mod launcher_for;
 mod launchers;
 mod line_col;
 mod measure_number;
 mod measure_numbers;
 mod manifest_folders;
+mod manifest_from_run;
 mod manifest_path;
 mod member_folders;
+mod nearest_workspace;
 mod outside_members;
 mod package_cover;
 mod package_folders;
 mod package_from_run;
 mod package_in_run;
+mod package_name;
 mod parent_folder;
+mod path_closure;
 mod path_dependencies;
 mod problem;
 mod problem_display;
+mod program_base_name;
 mod propose_check_file;
 mod proposal;
 mod proposal_text;
@@ -71,11 +78,13 @@ mod render_check_file;
 mod repo_reader;
 mod resolve_package_cover;
 mod resolve_path;
+mod run_options;
 mod runner_from_run;
 mod shape;
 mod split_command;
 mod to_problem;
 mod top;
+mod tracked_manifest;
 mod unknown_keys;
 mod value_error;
 mod with_check_table;
@@ -92,6 +101,8 @@ mod as_paths_tests;
 mod as_string_tests;
 #[cfg(test)]
 mod as_strings_tests;
+#[cfg(test)]
+mod built_packages_tests;
 #[cfg(test)]
 mod cargo_packages_tests;
 #[cfg(test)]
@@ -123,17 +134,23 @@ mod is_never_covered_tests;
 #[cfg(test)]
 mod kind_word_tests;
 #[cfg(test)]
+mod launcher_for_tests;
+#[cfg(test)]
 mod launchers_tests;
 #[cfg(test)]
 mod line_col_tests;
 #[cfg(test)]
 mod manifest_folders_tests;
 #[cfg(test)]
+mod manifest_from_run_tests;
+#[cfg(test)]
 mod measure_numbers_tests;
 #[cfg(test)]
 mod manifest_path_tests;
 #[cfg(test)]
 mod member_folders_tests;
+#[cfg(test)]
+mod nearest_workspace_tests;
 #[cfg(test)]
 mod outside_members_tests;
 #[cfg(test)]
@@ -143,11 +160,17 @@ mod package_folders_tests;
 #[cfg(test)]
 mod package_from_run_tests;
 #[cfg(test)]
+mod package_name_tests;
+#[cfg(test)]
 mod parent_folder_tests;
+#[cfg(test)]
+mod path_closure_tests;
 #[cfg(test)]
 mod path_dependencies_tests;
 #[cfg(test)]
 mod problem_display_tests;
+#[cfg(test)]
+mod program_base_name_tests;
 #[cfg(test)]
 mod propose_check_file_tests;
 #[cfg(test)]
@@ -189,6 +212,8 @@ mod resolve_package_cover_tests;
 #[cfg(test)]
 mod resolve_path_tests;
 #[cfg(test)]
+mod run_options_tests;
+#[cfg(test)]
 mod runner_from_run_tests;
 #[cfg(test)]
 mod split_command_tests;
@@ -198,6 +223,8 @@ mod test_reader;
 mod to_problem_tests;
 #[cfg(test)]
 mod top_tests;
+#[cfg(test)]
+mod tracked_manifest_tests;
 #[cfg(test)]
 mod unknown_keys_tests;
 #[cfg(test)]
@@ -220,12 +247,14 @@ pub use is_never_covered::is_never_covered;
 pub use kind::Kind;
 pub use kind_word::kind_word;
 pub use launcher::Launcher;
+pub use launcher_for::launcher_for;
 pub use launchers::LAUNCHERS;
 pub use measure_number::MeasureNumber;
 pub use measure_numbers::measure_numbers;
 pub use outside_members::outside_members;
 pub use package_cover::package_cover;
 pub use problem::Problem;
+pub use program_base_name::program_base_name;
 pub use propose_check_file::propose_check_file;
 pub use proposal::Proposal;
 pub use read_checks::read_checks;

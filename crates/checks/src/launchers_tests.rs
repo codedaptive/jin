@@ -1,7 +1,7 @@
 use crate::{Launcher, LAUNCHERS};
 
-// The expected rows, copied from the runners readers (crates/runners/src/run/<name>_starts.rs), so drift in either
-// the table or a reader is seen here.
+// The expected rows: a second copy of the table, typed out, so a changed word, list or row in LAUNCHERS shows up
+// here. Where the lists come from is said in launchers.rs.
 #[rustfmt::skip]
 const EXPECTED: [Launcher; 7] = [
     Launcher {

@@ -17,10 +17,14 @@ use crate::{Check, Cover, CoverError, EntryKind, FolderEntry, RepoReader};
 /// with the fix to check that git can read the repository and run again, or a folder it could not list, carrying the
 /// reader's text as it is. Every other error is unresolved: a check without a package cover, a check whose runner is
 /// not cargo, a manifest that is a link or submodule, not UTF-8 or not valid TOML, a package that cannot be found or
-/// is in two folders, a run command whose `-p`, `--package` or `--manifest-path` has no value, names two different
-/// packages or manifests, or gives a manifest that is absolute, outside the repository or not a `Cargo.toml`; a
-/// manifest git does not see, or one with no `[package]`, is unresolved when no `-p` or `--package` names the
-/// package; or a path dependency outside the repository or without a `Cargo.toml` (all but the first name the fix).
+/// is in two folders, a `--manifest-path` git does not track, or a path dependency outside the repository or without
+/// a `Cargo.toml` (all but the first name the fix). With a cover that names its package (`package = "x"`), the run
+/// command is read only for its `--manifest-path`, which is then read (`find_package`): an untracked one is the error
+/// above, and a tracked one that cannot be read or parsed gives the read's error (a read failure, or a manifest that
+/// is not a file, not UTF-8 or not valid TOML). With a cover that names none, these
+/// faults of the command are unresolved too: an option with no value, two different packages or manifests, a
+/// manifest that is absolute, outside the repository or not a `Cargo.toml`, and a manifest with no `[package]` when
+/// no `-p` or `--package` names the package.
 pub fn resolve_package_cover(check: &Check, reader: &dyn RepoReader) -> Result<Vec<String>, CoverError> {
     if !matches!(check.cover, Cover::Package(_)) {
         return Err(CoverError::unresolved(format!("check `{}` does not have covers = \"package\"", check.id)));

@@ -42,14 +42,14 @@ log = { workspace = true }
 serde = { workspace = true }
 "#;
 
-/// A case's name and entries, and the expected folders or error.
-type Row = (&'static str, Vec<Entry>, Result<Vec<&'static str>, String>);
+/// A case's name and entries, whether a path outside the repository is passed over, and the expected folders or error.
+type Row = (&'static str, Vec<Entry>, bool, Result<Vec<&'static str>, String>);
 
 #[test]
 fn path_dependencies_lists_local_packages_or_names_the_fix() {
     let package = |name: &str| file(&format!("{name}/Cargo.toml"), "[package]\nname = \"x\"\n");
     let fix = "name the paths in covers, or add them with also";
-    let rows: [Row; 5] = [
+    let rows: [Row; 6] = [
         (
             "dependencies, dev, build and target",
             vec![
@@ -59,23 +59,36 @@ fn path_dependencies_lists_local_packages_or_names_the_fix() {
                 package("crates/unixy"),
                 package("tools/gen"),
             ],
+            false,
             Ok(vec!["crates/core", "crates/fixtures", "crates/unixy", "tools/gen"]),
         ),
         (
             "workspace = true, only one with a path",
             vec![file("Cargo.toml", WORKSPACE), file("crates/app/Cargo.toml", APP_INHERITS), package("crates/core")],
+            false,
             Ok(vec!["crates/core"]),
         ),
         (
             "a path outside the repository",
             vec![file("crates/app/Cargo.toml", "[dependencies]\nfar = { path = \"../../../far\" }\n")],
+            false,
             Err("the path dependency `far` of crates/app/Cargo.toml is outside the repository: use a path cover, \
                  and name it in outside"
                 .into()),
         ),
         (
+            "a path outside the repository passed over, the next one kept",
+            vec![
+                file("crates/app/Cargo.toml", "[dependencies]\nfar = { path = \"../../../far\" }\nroot = { path = \"/far\" }\ncore = { path = \"../core\" }\n"),
+                package("crates/core"),
+            ],
+            true,
+            Ok(vec!["crates/core"]),
+        ),
+        (
             "a path with no manifest",
             vec![file("crates/app/Cargo.toml", "[dependencies]\nghost = { path = \"../ghost\" }\n")],
+            true,
             Err(format!(
                 "the path dependency `ghost` of crates/app/Cargo.toml has no crates/ghost/Cargo.toml git sees: {fix}"
             )),
@@ -86,13 +99,14 @@ fn path_dependencies_lists_local_packages_or_names_the_fix() {
                 file("Cargo.toml", "[package]\nname = \"top\"\n"),
                 file("crates/app/Cargo.toml", "[dependencies]\ntop = { path = \"../..\" }\n"),
             ],
+            false,
             Ok(vec!["."]),
         ),
     ];
     let mut failures = Vec::new();
-    for (name, entries, expected) in rows {
+    for (name, entries, pass_over_outside, expected) in rows {
         let reader = TestReader { entries, refused: vec![] };
-        let got = read_manifest(&reader, "crates/app", |manifest| path_dependencies(&reader, "crates/app", manifest));
+        let got = read_manifest(&reader, "crates/app", |manifest| path_dependencies(&reader, "crates/app", manifest, pass_over_outside));
         let mut got = got.ok().flatten().expect("the row's app manifest").map_err(|e| e.to_string());
         if let Ok(found) = &mut got {
             found.sort();

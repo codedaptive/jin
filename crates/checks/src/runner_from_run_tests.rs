@@ -11,6 +11,7 @@ fn cargo_with_test_or_nextest_is_cargo() {
     assert_eq!(runner(&["cargo", "nextest", "run"]), Some("cargo"));
     assert_eq!(runner(&["cargo", "+nightly", "test"]), Some("cargo"));
     assert_eq!(runner(&["/usr/local/bin/cargo", "test"]), Some("cargo"));
+    assert_eq!(runner(&["C:\\Users\\me\\.cargo\\bin\\cargo.exe", "test"]), Some("cargo"));
 }
 
 #[test]
@@ -52,6 +53,7 @@ fn jest_and_vitest_directly_or_through_a_package_runner() {
     assert_eq!(runner(&["pnpm", "exec", "vitest"]), Some("vitest"));
     assert_eq!(runner(&["yarn", "jest"]), Some("jest"));
     assert_eq!(runner(&["bunx", "vitest"]), Some("vitest"));
+    assert_eq!(runner(&["npx.cmd", "jest"]), Some("jest"));
 }
 
 #[test]
@@ -81,6 +83,7 @@ fn python_launchers_run_pytest_through_run() {
     assert_eq!(runner(&["hatch", "run", "+py=3.10", "pytest"]), Some("pytest"));
     assert_eq!(runner(&["rye", "--env-file", "f", "run", "pytest"]), Some("pytest"));
     assert_eq!(runner(&["rye", "run", "--pyproject", "p", "pytest"]), Some("pytest"));
+    assert_eq!(runner(&["C:\\tools\\poetry.exe", "run", "pytest"]), Some("pytest"));
 }
 
 #[test]

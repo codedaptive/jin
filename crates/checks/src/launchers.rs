@@ -1,15 +1,16 @@
-//! The launchers of spec s10, one row each, with the option lists their readers in the runners lane take from each
-//! launcher's help and source.
+//! The launchers of spec s10, one row each, with option lists read as each row's comment says.
 
 use crate::Launcher;
 
-/// The seven launchers in spec s10's order: yarn, bun, poetry, pipenv, pdm, hatch and rye. Each row's lists are
-/// copied word for word, in the same order, from the runners reader its comment names, read from the tool version
-/// that reader's header names.
-// Skipped by rustfmt: written one word per line, the lists would take the file past 150 lines.
+/// The seven launchers in spec s10's order: yarn, bun, poetry, pipenv, pdm, hatch and rye. The table is where these
+/// lists are kept: each row's comment names the tool version and, where it was checked, the help or source its lists
+/// were read from.
+// Skipped by rustfmt, which would put each list word on a line of its own and take the file past 150 lines; written
+// by hand, the lists pack several words to a line.
 #[rustfmt::skip]
 pub const LAUNCHERS: &[Launcher] = &[
-    // yarn 1.22.22: crates/runners/src/run/yarn_starts.rs, FLAGS and VALUED.
+    // yarn 1.22.22: `yarn --help`, the flags and the options that take a value, before `run` or a bare name; the
+    // name follows `run` directly (lib/cli.js), so none are listed after it.
     Launcher {
         program: "yarn",
         subcommand: "run",
@@ -31,8 +32,8 @@ pub const LAUNCHERS: &[Launcher] = &[
         dash_dash: false,
         selections: false,
     },
-    // bun 1.4.5: crates/runners/src/run/bun_starts.rs, FLAGS and VALUED, read after `x`; an option before `x` is
-    // not read there.
+    // bun 1.4.5: the flags and the options that take a value, after `x`; none are listed before `x`. These lists
+    // have not been checked against bun's help in this tree.
     Launcher {
         program: "bun",
         subcommand: "x",
@@ -46,8 +47,8 @@ pub const LAUNCHERS: &[Launcher] = &[
         dash_dash: false,
         selections: false,
     },
-    // poetry 2.5.1: crates/runners/src/run/poetry_starts.rs, FLAGS and VALUED on both sides of `run`, since poetry
-    // moves the options written after `run` to before it.
+    // poetry 2.5.1: `poetry help run`, the options every poetry command takes, on both sides of `run`, since
+    // `Application._configure_run_command` (console/application.py) moves the options written after `run` before it.
     Launcher {
         program: "poetry",
         subcommand: "run",
@@ -65,7 +66,8 @@ pub const LAUNCHERS: &[Launcher] = &[
         dash_dash: true,
         selections: false,
     },
-    // pipenv 2026.11.0: crates/runners/src/run/pipenv_starts.rs, FLAGS and VALUED before `run`, `--system` after it.
+    // pipenv 2026.11.0: `pipenv --help` before `run`; `pipenv run --help` and its parser (cli/options.py) give
+    // `--system` after it.
     Launcher {
         program: "pipenv",
         subcommand: "run",
@@ -77,8 +79,7 @@ pub const LAUNCHERS: &[Launcher] = &[
         dash_dash: false,
         selections: false,
     },
-    // pdm 2.29.7: crates/runners/src/run/pdm_starts.rs, GLOBAL_FLAGS and GLOBAL_VALUED before `run`, RUN_FLAGS and
-    // RUN_VALUED after it.
+    // pdm 2.29.7: `pdm --help` before `run`; `pdm run --help` and its parser (cli/commands/run.py) after it.
     Launcher {
         program: "pdm",
         subcommand: "run",
@@ -92,8 +93,8 @@ pub const LAUNCHERS: &[Launcher] = &[
         dash_dash: false,
         selections: false,
     },
-    // hatch 1.18.2: crates/runners/src/run/hatch_starts.rs, GLOBAL_FLAGS and GLOBAL_VALUED before `run`; after it,
-    // the `+` and `-` selections.
+    // hatch 1.18.2: `hatch --help` before `run`; after it, the `+` and `-` selections of `hatch run --help`, which
+    // cli/run/__init__.py takes as arguments, one word each.
     Launcher {
         program: "hatch",
         subcommand: "run",
@@ -107,7 +108,7 @@ pub const LAUNCHERS: &[Launcher] = &[
         dash_dash: false,
         selections: true,
     },
-    // rye 0.44.0: crates/runners/src/run/rye_starts.rs, `--env-file` before `run` and `--pyproject` after it.
+    // rye 0.44.0: `rye --help` gives `--env-file` before `run`, `rye run --help` gives `--pyproject` after it.
     Launcher {
         program: "rye",
         subcommand: "run",

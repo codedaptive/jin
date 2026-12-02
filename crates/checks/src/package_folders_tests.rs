@@ -8,14 +8,15 @@ fn file(path: &str, text: &str) -> Entry {
     (path.into(), EntryKind::File, text.as_bytes().to_vec())
 }
 
-/// A workspace where app depends on mid by path, mid's manifest is `mid_manifest`, and leaf is not depended on.
-fn workspace(mid_manifest: &str) -> Vec<Entry> {
+/// A workspace where app depends on mid by path, and leaf is not depended on. The walk itself, cycles included, is
+/// `path_closure`'s and tested there.
+fn workspace() -> Vec<Entry> {
     vec![
         file("Cargo.toml", "[workspace]\nmembers = [\"crates/*\"]\n"),
         file("crates/app/Cargo.toml", "[package]\nname = \"app\"\n[dependencies]\nmid = { path = \"../mid\" }\n"),
         file("crates/app/tests/jin.toml", ""),
         file("crates/leaf/Cargo.toml", "[package]\nname = \"leaf\"\n"),
-        file("crates/mid/Cargo.toml", mid_manifest),
+        file("crates/mid/Cargo.toml", "[package]\nname = \"mid\"\n"),
     ]
 }
 
@@ -24,14 +25,11 @@ type Row = (&'static str, Vec<Entry>, Cover, Result<Vec<&'static str>, &'static 
 
 #[test]
 fn package_folders_takes_the_package_and_its_path_dependencies() {
-    let mid = "[package]\nname = \"mid\"\n";
-    let mid_back_to_app = "[package]\nname = \"mid\"\n[dependencies]\napp = { path = \"../app\" }\n";
-    let rows: [Row; 4] = [
-        ("package and its path dependency, not leaf", workspace(mid), Cover::Package(None), Ok(vec!["crates/app", "crates/mid"])),
-        ("a path-dependency cycle ends", workspace(mid_back_to_app), Cover::Package(None), Ok(vec!["crates/app", "crates/mid"])),
+    let rows: [Row; 3] = [
+        ("package and its path dependency, not leaf", workspace(), Cover::Package(None), Ok(vec!["crates/app", "crates/mid"])),
         (
             "a path cover finds the nearest package to the check file",
-            workspace(mid),
+            workspace(),
             Cover::Paths(vec!["crates/app".into()]),
             Ok(vec!["crates/app", "crates/mid"]),
         ),
