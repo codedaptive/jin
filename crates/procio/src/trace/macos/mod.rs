@@ -1,7 +1,6 @@
 //! macos: the tracer library ccjin carries inside itself, the environment that loads it into a run, and the
 //! reading of the reports it writes.
 
-pub(crate) mod is_protected;
 pub(crate) mod parse_report;
 pub(crate) mod report_record;
 pub(crate) mod resolve_read;
@@ -12,8 +11,6 @@ pub(crate) mod traced_result;
 #[cfg(target_os = "macos")]
 pub(crate) mod tracer_library;
 
-#[cfg(test)]
-mod is_protected_tests;
 #[cfg(test)]
 mod parse_report_tests;
 #[cfg(test)]

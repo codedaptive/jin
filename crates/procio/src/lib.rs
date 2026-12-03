@@ -53,6 +53,8 @@ mod outcome;
 mod output;
 #[cfg(any(unix, windows))]
 mod output_bytes;
+#[cfg(any(unix, windows))]
+mod output_len;
 #[cfg(all(unix, not(target_os = "linux")))]
 mod parse_cpu_time;
 #[cfg(all(unix, not(target_os = "linux")))]
@@ -132,6 +134,7 @@ mod traced_run;
 // the tree.
 #[cfg(unix)]
 mod tree_of;
+mod under_protected_folder;
 mod unseen;
 mod unseen_why;
 mod wait_deadline;
@@ -164,6 +167,7 @@ pub use run_spec::RunSpec;
 #[cfg(any(unix, windows))]
 pub use run_traced::run_traced;
 pub use traced_run::TracedRun;
+pub use under_protected_folder::under_protected_folder;
 pub use unseen::Unseen;
 pub use unseen_why::UnseenWhy;
 pub use which::which;
@@ -237,6 +241,8 @@ mod spawn_writer_tests;
 mod stop_cause_now_tests;
 #[cfg(all(test, unix))]
 mod tree_of_tests;
+#[cfg(test)]
+mod under_protected_folder_tests;
 #[cfg(test)]
 mod wait_deadline_tests;
 #[cfg(test)]
