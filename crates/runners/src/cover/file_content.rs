@@ -15,15 +15,15 @@ pub(crate) fn file_content(
     kind: Option<RevisionEntryKind>,
 ) -> Result<EntryContent, String> {
     if let Some(executable) = on_disk {
-        return Ok(EntryContent::File { executable, bytes });
+        return Ok(EntryContent::file(executable, bytes));
     }
     match kind {
-        Some(RevisionEntryKind::ExecutableFile) => Ok(EntryContent::File { executable: true, bytes }),
+        Some(RevisionEntryKind::ExecutableFile) => Ok(EntryContent::file(true, bytes)),
         Some(RevisionEntryKind::Link) => String::from_utf8(bytes)
             .map(|target| EntryContent::Link { target })
             .map_err(|_| "its link target is not UTF-8".to_owned()),
         Some(RevisionEntryKind::File | RevisionEntryKind::NestedRepository) | None => {
-            Ok(EntryContent::File { executable: false, bytes })
+            Ok(EntryContent::file(false, bytes))
         }
     }
 }

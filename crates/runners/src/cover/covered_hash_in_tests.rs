@@ -7,7 +7,7 @@ use super::cover_check::cover_check;
 use super::{covered_code_in, covered_hash_in, FolderRead};
 
 fn file(path: &str, bytes: &[u8]) -> CoverEntry {
-    CoverEntry { path: path.into(), content: EntryContent::File { executable: false, bytes: bytes.to_vec() } }
+    CoverEntry { path: path.into(), content: EntryContent::file(false, bytes.to_vec()) }
 }
 
 #[test]

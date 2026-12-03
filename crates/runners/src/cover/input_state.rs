@@ -3,7 +3,7 @@
 /// The state of one outside input, as `outside_state` reads it from disk.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InputState {
-    /// A file: the digest of its content and exec bit, as `receipts::entry_digest` gives it.
+    /// A file: the digest of its content and exec bit, as `receipts::bytes_digest` gives it.
     File { digest: String },
     /// A plain folder: the digest of every entry under it, as `tree_digest` gives it.
     Folder { digest: String },

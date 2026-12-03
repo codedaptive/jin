@@ -6,7 +6,7 @@ use super::entries_reader::EntriesReader;
 fn tree() -> Vec<CoverEntry> {
     let file = |path: &str, bytes: &[u8]| CoverEntry {
         path: path.into(),
-        content: EntryContent::File { executable: false, bytes: bytes.to_vec() },
+        content: EntryContent::file(false, bytes.to_vec()),
     };
     vec![
         file("Cargo.toml", b"top"),

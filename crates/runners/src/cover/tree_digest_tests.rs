@@ -2,7 +2,7 @@ use super::tree_digest::tree_digest;
 use receipts::{CoverEntry, EntryContent};
 
 fn file(path: &str, bytes: &[u8], executable: bool) -> CoverEntry {
-    CoverEntry { path: path.into(), content: EntryContent::File { executable, bytes: bytes.into() } }
+    CoverEntry { path: path.into(), content: EntryContent::file(executable, bytes.into()) }
 }
 
 #[test]

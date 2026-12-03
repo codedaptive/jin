@@ -100,7 +100,7 @@ fn write_entry(
         fs::create_dir_all(parent).map_err(failed)?;
     }
     match &entry.content {
-        EntryContent::File { executable, bytes } => {
+        EntryContent::File { executable, bytes, .. } => {
             fs::write(&path, bytes).map_err(failed)?;
             set_executable(&path, *executable).map_err(failed)?;
             Ok(Some(if *executable { RevisionEntryKind::ExecutableFile } else { RevisionEntryKind::File }))

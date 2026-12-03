@@ -7,7 +7,7 @@ use super::file_content::file_content;
 type Row = (&'static str, &'static [u8], Option<bool>, Option<RevisionEntryKind>, Result<EntryContent, String>);
 
 fn file(executable: bool, bytes: &[u8]) -> Result<EntryContent, String> {
-    Ok(EntryContent::File { executable, bytes: bytes.to_vec() })
+    Ok(EntryContent::file(executable, bytes.to_vec()))
 }
 
 #[test]
