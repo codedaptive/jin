@@ -23,7 +23,7 @@ const PYTEST_COMMENT: &str = "# pytest at the top of the repository, covering th
 /// A check whose id has an entry in `also` gets an `also` line as its table's last key, the paths in the order given,
 /// each a TOML basic string with its `\`, `"` and control characters escaped (as every value is):
 /// `also   = ["a", "b/"]`. A path `is_cover_glob` or `is_never_covered` names is left out, since `also` refuses
-/// both; a caller is to name those paths in its note (cli's init, not yet wired). A check with no entry, or none
+/// both; cli's init leaves both out first and names a glob-free folder in its note. A check with no entry, or none
 /// left, gets no line, and an id in `also` that names no proposed check is ignored. Each table's `=` are aligned to
 /// its longest key.
 ///

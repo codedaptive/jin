@@ -15,8 +15,8 @@ fn built_packages_reads_what_the_run_builds() {
         refused: vec![],
     };
     let members: Vec<String> = ["crates/app", "crates/beta", "crates/zed"].map(str::to_owned).to_vec();
-    // Each row's name, the run's words, and what it gives: the folders, or an error's message and whether it finds no
-    // package.
+    // Each row's name, the run's words, and what it gives: the folders, or an error's message and whether it carries
+    // the no-package mark (false in every row here).
     let rows: [(&str, &[&str], &str); 14] = [
         ("--workspace", &["cargo", "test", "--workspace"], r#"["crates/app", "crates/beta", "crates/zed"]"#),
         ("--all", &["cargo", "test", "--all", "--lib"], r#"["crates/app", "crates/beta", "crates/zed"]"#),
@@ -29,7 +29,7 @@ fn built_packages_reads_what_the_run_builds() {
         (
             "--exclude without --workspace: cargo refuses it",
             &["cargo", "test", "--exclude", "app"],
-            "check `example`: --exclude can only be used together with --workspace: fix the command, true",
+            "check `example`: --exclude can only be used together with --workspace: fix the command, false",
         ),
         (
             "--workspace with a --manifest-path git does not track",
@@ -39,26 +39,26 @@ fn built_packages_reads_what_the_run_builds() {
         (
             "two names with a --manifest-path outside the repository",
             &["cargo", "test", "-p", "app", "-p", "beta", "--manifest-path", "../../../../elsewhere/Cargo.toml"],
-            "check `example`: --manifest-path ../../../../elsewhere/Cargo.toml: the path leaves the repository: fix the command, true",
+            "check `example`: --manifest-path ../../../../elsewhere/Cargo.toml: the path leaves the repository: fix the command, false",
         ),
         (
             "--exclude with no value",
             &["cargo", "test", "--workspace", "--exclude"],
-            "check `example`: --exclude has no value: fix the command, true",
+            "check `example`: --exclude has no value: fix the command, false",
         ),
         (
             "--exclude= empty",
             &["cargo", "test", "--workspace", "--exclude="],
-            "check `example`: --exclude has no value: fix the command, true",
+            "check `example`: --exclude has no value: fix the command, false",
         ),
         ("--workspace after -- is the tests'", &["cargo", "test", "--", "--workspace"], r#"["crates/app"]"#),
         ("two names, in name order", &["cargo", "test", "-p", "zed", "--package=beta"], r#"["crates/beta", "crates/zed"]"#),
         ("the same name twice is one", &["cargo", "test", "-p", "beta", "-p", "beta"], r#"["crates/beta"]"#),
-        ("-p with no value", &["cargo", "test", "-p"], "check `example`: -p has no value: fix the command, true"),
+        ("-p with no value", &["cargo", "test", "-p"], "check `example`: -p has no value: fix the command, false"),
         (
             "two names, one in no folder",
             &["cargo", "test", "-p", "beta", "-p", "gone"],
-            "no Cargo.toml git sees has a package named `gone`: name the paths in covers, or add them with also, true",
+            "no Cargo.toml git sees has a package named `gone`: name the paths in covers, or add them with also, false",
         ),
     ];
     let mut failures = Vec::new();

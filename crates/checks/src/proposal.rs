@@ -1,4 +1,4 @@
-//! What `propose_check_file` proposes for a repository's top.
+//! What `propose_check_file_with_also` proposes for a repository's top.
 
 use crate::Shape;
 

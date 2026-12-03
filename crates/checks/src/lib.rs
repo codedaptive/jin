@@ -27,6 +27,7 @@ mod folder_entry;
 mod folder_file;
 mod folder_prefixes;
 mod glob_matches;
+mod has_package;
 mod has_pytest;
 mod is_cover_glob;
 mod is_never_covered;
@@ -42,7 +43,9 @@ mod manifest_folders;
 mod manifest_from_run;
 mod manifest_path;
 mod member_folders;
+mod nearest_package;
 mod nearest_workspace;
+mod neither_table;
 mod outside_members;
 mod package_cover;
 mod package_folders;
@@ -55,7 +58,6 @@ mod path_dependencies;
 mod problem;
 mod problem_display;
 mod program_base_name;
-mod propose_check_file;
 mod propose_check_file_with_also;
 mod proposal;
 mod proposal_text;
@@ -127,6 +129,8 @@ mod folder_prefixes_tests;
 #[cfg(test)]
 mod glob_matches_tests;
 #[cfg(test)]
+mod has_package_tests;
+#[cfg(test)]
 mod has_pytest_tests;
 #[cfg(test)]
 mod is_cover_glob_tests;
@@ -151,7 +155,11 @@ mod manifest_path_tests;
 #[cfg(test)]
 mod member_folders_tests;
 #[cfg(test)]
+mod nearest_package_tests;
+#[cfg(test)]
 mod nearest_workspace_tests;
+#[cfg(test)]
+mod neither_table_tests;
 #[cfg(test)]
 mod outside_members_tests;
 #[cfg(test)]
@@ -172,8 +180,6 @@ mod path_dependencies_tests;
 mod problem_display_tests;
 #[cfg(test)]
 mod program_base_name_tests;
-#[cfg(test)]
-mod propose_check_file_tests;
 #[cfg(test)]
 mod propose_check_file_with_also_tests;
 #[cfg(test)]
@@ -260,7 +266,6 @@ pub use outside_members::outside_members;
 pub use package_cover::package_cover;
 pub use problem::Problem;
 pub use program_base_name::program_base_name;
-pub use propose_check_file::propose_check_file;
 pub use propose_check_file_with_also::propose_check_file_with_also;
 pub use proposal::Proposal;
 pub use read_checks::read_checks;

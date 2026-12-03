@@ -34,6 +34,7 @@ fn find_package_finds_the_named_or_nearest_package_or_names_the_fix() {
         file("new/core/Cargo.toml", b"[package]\nname = \"twin\"\n"),
         file("old/core/Cargo.toml", b"[package]\nname = \"twin\"\n"),
         file("tools/jin.toml", b""),
+        file("tools/odd/Cargo.toml", b"[dependencies]\n"),
     ];
     let broken = file("crates/broken/Cargo.toml", &[0xff, 0xfe]);
     let fix = "name the paths in covers, or add them with also";
@@ -42,7 +43,7 @@ fn find_package_finds_the_named_or_nearest_package_or_names_the_fix() {
     let tools = "tools/jin.toml";
     let top = "jin.toml";
     let run_fix = "name the package with `package`, or fix the command";
-    let rows: [Row; 19] = [
+    let rows: [Row; 20] = [
         ("named core, from anywhere", Some("core"), tools, PLAIN, false, &[], Ok("crates/core")),
         ("nearest, from a subfolder of the package", None, app_test, PLAIN, false, &[], Ok("crates/app")),
         (
@@ -177,6 +178,20 @@ fn find_package_finds_the_named_or_nearest_package_or_names_the_fix() {
             Err((
                 "check `example`: Cargo.toml has no [package], so the run names no one package: name it with -p or \
                  `package`"
+                    .into(),
+                false,
+            )),
+        ),
+        (
+            "--manifest-path to a manifest with neither [package] nor [workspace]",
+            None,
+            top,
+            &["cargo", "test", "--manifest-path", "tools/odd/Cargo.toml"],
+            false,
+            &[],
+            Err((
+                "check `example`: tools/odd/Cargo.toml has neither [package] nor [workspace], so cargo refuses it: fix \
+                 the manifest, or name the package with -p or `package`"
                     .into(),
                 false,
             )),
