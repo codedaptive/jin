@@ -3,7 +3,9 @@ use super::binary_header::binary_header;
 /// Each failing test's `(binary, name, place, message)` from the panic lines of colour-free cargo output, in
 /// output order. The binary is the section the panic is in, as `binary_header` opens them, empty before any:
 /// libtest's `---- name stdout ----` sections follow their own binary's results, and nextest's
-/// `--- STDERR: <binary-id> <name> ---` blocks name theirs. Both panic formats are read: rustc's current
+/// `--- STDERR: <binary-id> <name> ---` blocks, and its retries' `--- TRY <n> STDERR: <binary-id> <name> ---`
+/// blocks, name theirs, so a test that failed more than once has a detail for each failed try, in try order.
+/// Both panic formats are read: rustc's current
 /// `thread 'name' panicked at src/x.rs:10:5:` with the message on the lines after it, up to a blank line or a line
 /// starting `note:`, `---` or `stack backtrace:`, or another panic; and the older
 /// `thread 'name' panicked at 'message', src/x.rs:10:5`, whose message may run over several lines. Either may carry

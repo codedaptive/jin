@@ -84,3 +84,45 @@ fn junit_results_that_are_not_junit_are_broken() {
         (outcome(Verdict::Broken, "the results file is empty", 0), vec![])
     );
 }
+
+const NEXTEST_RETRIED: &str = "    TRY 1 FAIL [   0.003s] k tests::flaky\n       RETRY 2/3 [         ] k tests::flaky\n\
+    TRY 2 PASS [   0.002s] k tests::flaky\n";
+
+const NEXTEST_FAILED_AND_RETRIED: &str = "        FAIL [   0.004s] k tests::broken\n\
+    TRY 1 FAIL [   0.003s] k tests::flaky\n       RETRY 2/3 [         ] k tests::flaky\n\
+    TRY 2 PASS [   0.002s] k tests::flaky\n";
+
+const FLAKY_XML: &str = "<testsuite tests=\"1\"><testcase name=\"wobbles\">\
+<flakyFailure message=\"boom\"/></testcase></testsuite>";
+
+#[test]
+fn a_test_the_tool_retried_to_a_pass_makes_a_proven_run_flaky() {
+    let flaky = |name: &str, message: Option<&str>| TestEntry {
+        flaky: true,
+        message: message.map(str::to_string),
+        ..TestEntry::new(name, TestOutcome::Passed)
+    };
+    let rows = [
+        (
+            "nextest retry pass",
+            exited_verdict(Reader::Cargo, &[], 0, NEXTEST_RETRIED, None),
+            (outcome(Verdict::Flaky, "flaky: tests::flaky", 0), vec![flaky("tests::flaky", None)]),
+        ),
+        (
+            "junit flakyFailure",
+            exited_verdict(Reader::Junit, &[], 0, "", Some(Ok(FLAKY_XML.to_string()))),
+            (outcome(Verdict::Flaky, "flaky: wobbles", 0), vec![flaky("wobbles", Some("boom"))]),
+        ),
+        (
+            "a failed run keeps its tool-retried entry flaky",
+            exited_verdict(Reader::Cargo, &[], 100, NEXTEST_FAILED_AND_RETRIED, None),
+            (
+                outcome(Verdict::Failed, "", 100),
+                vec![TestEntry::new("tests::broken", TestOutcome::Failed), flaky("tests::flaky", None)],
+            ),
+        ),
+    ];
+    for (case, got, expected) in rows {
+        assert_eq!(got, expected, "{case}");
+    }
+}

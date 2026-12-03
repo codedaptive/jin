@@ -18,6 +18,9 @@ const NOT_GIT: &str = "is not in a git repository, and codegraph indexes only gi
                        to indexing, so it has no index to query or build there. Use a path inside a git repository, \
                        opt a folder outside git in once with `codegraph init <dir> --no-git`, or use your built-in \
                        tools (Read/Grep/Glob) for this code.";
+// Written in the verbose reporter's form, as samples/verbose.txt's retry line is: a pass and a failure each retried.
+const RETRIED: &str = " ✓ src/a.test.ts > a > settles 3ms (retry x1)\n × src/a.test.ts > a > breaks 5ms (retry x2)\n   \
+                       → expected 1 to be 2\n";
 const MERGED: &str = "\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  src/a.test.ts > a > one\n FAIL  src/a.test.ts > a > two\n\
                       Error: fixture missing\n ❯ src/a.test.ts:3:9\n\n⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\n";
 
@@ -39,7 +42,7 @@ fn one_entry_per_test_and_row() {
         let message = format!("AssertionError: ✗ /tmp/codegraph-line-drift-{dir}/project {NOT_GIT}");
         entry(&format!("{DRIFT}{row}"), Failed, Some("__tests__/cli-line-drift.test.ts:80:38"), Some(&message))
     };
-    let rows: [(&str, &str, Vec<TestEntry>); 6] = [
+    let rows: [(&str, &str, Vec<TestEntry>); 7] = [
         (
             "verbose reporter, recorded vitest 5",
             include_str!("samples/verbose_v5.txt"),
@@ -76,7 +79,7 @@ fn one_entry_per_test_and_row() {
             vec![
                 entry(&sum("adds 1 + 2 = 3"), Passed, None, None),
                 entry(&sum("adds 2 + 2 = 4"), Passed, None, None),
-                entry("src/clock.test.ts > clock > waits 5ms", Passed, None, None),
+                TestEntry { flaky: true, ..entry("src/clock.test.ts > clock > waits 5ms", Passed, None, None) },
                 entry(
                     &sum("subtracts"),
                     Failed,
@@ -105,6 +108,14 @@ fn one_entry_per_test_and_row() {
             ],
         ),
         ("files that failed to load name no test", include_str!("samples/failed_suite.txt"), vec![]),
+        (
+            "the retry mark: a pass is flaky, a failure is not",
+            RETRIED,
+            vec![
+                TestEntry { flaky: true, ..entry("src/a.test.ts > a > settles", Passed, None, None) },
+                entry("src/a.test.ts > a > breaks", Failed, None, Some("expected 1 to be 2")),
+            ],
+        ),
         (
             "one error under two FAIL lines",
             MERGED,

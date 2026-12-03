@@ -72,7 +72,9 @@ fn failed_entry(text: &str, after: &[&str]) -> Option<TestEntry> {
     Some(entry)
 }
 
-/// A verbose reporter's line for one test, with the message of a failure from the line after it.
+/// A verbose reporter's line for one test, with the message of a failure from the line after it. A test that passed
+/// with vitest's retry mark (` (retry x2)`) failed before it passed, so it is flaky; vitest prints nothing of the
+/// failed tries, so it has no place or message. One that failed with the mark failed every try and is not flaky.
 fn verbose_entry(line: &str, next: Option<&&str>) -> Option<TestEntry> {
     let line = line.strip_prefix(' ').unwrap_or(line);
     let mut chars = line.chars();
@@ -83,7 +85,8 @@ fn verbose_entry(line: &str, next: Option<&&str>) -> Option<TestEntry> {
         _ => return None,
     };
     let name = test_name(chars.as_str().strip_prefix(' ')?)?;
-    let mut entry = TestEntry::new(without_suffixes(&name, outcome), outcome);
+    let (name, retried) = without_suffixes(&name, outcome);
+    let mut entry = TestEntry { flaky: retried && outcome == TestOutcome::Passed, ..TestEntry::new(name, outcome) };
     if outcome == TestOutcome::Failed {
         entry.message = next.and_then(|line| line.trim().strip_prefix("→ ")).map(str::to_string);
     }
@@ -91,20 +94,22 @@ fn verbose_entry(line: &str, next: Option<&&str>) -> Option<TestEntry> {
 }
 
 /// `name` without the suffixes vitest prints after a test's name, in its order: ` <n>ms` (on a test that ran),
-/// ` (retry x<n>)`, ` (repeat x<n>)`, ` <n> MB heap used`, ` [<note>]` (on a skipped test). A skipped test has no
-/// duration, so a skipped test named `waits 5ms` keeps its name.
-fn without_suffixes(name: &str, outcome: TestOutcome) -> String {
+/// ` (retry x<n>)`, ` (repeat x<n>)`, ` <n> MB heap used`, ` [<note>]` (on a skipped test), and whether the retry
+/// mark was one of them. A skipped test has no duration, so a skipped test named `waits 5ms` keeps its name.
+fn without_suffixes(name: &str, outcome: TestOutcome) -> (String, bool) {
     let mut name = name;
     if outcome == TestOutcome::Skipped && name.ends_with(']') {
         name = name.rsplit_once(" [").map_or(name, |(head, _)| head);
     }
     name = cut(name, " ", " MB heap used");
     name = cut(name, " (repeat x", ")");
+    let before_retry = name.len();
     name = cut(name, " (retry x", ")");
+    let retried = name.len() < before_retry;
     if outcome != TestOutcome::Skipped {
         name = cut(name, " ", "ms");
     }
-    name.to_string()
+    (name.to_string(), retried)
 }
 
 /// `text` without a trailing `<before><digits><after>`; `text` itself when it has none.
@@ -115,10 +120,11 @@ fn cut<'a>(text: &'a str, before: &str, after: &str) -> &'a str {
         .map_or(text, |(head, _)| head)
 }
 
-/// Folds a later line for the same test into its entry.
+/// Folds a later line for the same test into its entry: a failure makes it failed and not flaky.
 fn merge(entry: &mut TestEntry, found: TestEntry) {
     if found.outcome == TestOutcome::Failed {
         entry.outcome = TestOutcome::Failed;
+        entry.flaky = false;
     }
     entry.place = entry.place.take().or(found.place);
     entry.message = entry.message.take().or(found.message);

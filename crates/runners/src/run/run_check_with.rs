@@ -60,7 +60,7 @@ use crate::sealed::write_sealed_copy;
 /// false), the check runs whole. A run that exits is read by the check's reader from `log`, and for JUnit from its
 /// results file; any other end is procio's to say. With `rerun`, a run that exits and fails only because named tests
 /// failed has those tests run once more, alone, through `start` (`rerun_failed`): its output is appended to `log`, and
-/// a rerun where every one of them passes makes the outcome `proven` with those entries flaky. The missing tests are
+/// a rerun where every one of them passes makes the outcome `flaky` with those entries flaky. The missing tests are
 /// found after that; a run that narrowed reports none. The covered code is then read again where the run happened,
 /// after any rerun: a changed hash is `broken` (`stood_still`).
 #[allow(clippy::too_many_arguments)] // each caller passes its own `start` and whether its run reruns failing tests
@@ -123,7 +123,7 @@ pub(crate) fn run_check_with(
         }
         other => (outcome_verdict(other, &program), Vec::new(), None),
     };
-    let read = matches!(outcome.verdict, Verdict::Proven | Verdict::Failed | Verdict::NoTests);
+    let read = matches!(outcome.verdict, Verdict::Proven | Verdict::Flaky | Verdict::Failed | Verdict::NoTests);
     let missing = missing_for(options.last_tests.as_deref(), narrows(check, &options.names), read, &entries);
     let (outcome, code_after) = match read_covered_code(check, root) {
         Ok(after) => (stood_still(outcome, &before.hash, &after.hash), Some(after.hash)),

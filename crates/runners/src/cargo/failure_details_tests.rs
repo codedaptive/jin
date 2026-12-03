@@ -41,10 +41,29 @@ fn the_message_stops_at_a_backtrace_or_a_section_line() {
 
 #[test]
 fn reads_a_nextest_stderr_block() {
-    let plain = "--- STDERR:              adder tests::subtracts ---\n\
-        thread 'tests::subtracts' panicked at tests/math.rs:8:5:\nwrong sum\n\
-        --- STDOUT:              adder tests::other ---\n";
-    assert_eq!(failure_details(plain), vec![detail_in("adder", "tests::subtracts", "tests/math.rs:8:5", "wrong sum")]);
+    let rows: [(&str, &str, Vec<Detail>); 2] = [
+        (
+            "plain block",
+            "--- STDERR:              adder tests::subtracts ---\n\
+             thread 'tests::subtracts' panicked at tests/math.rs:8:5:\nwrong sum\n\
+             --- STDOUT:              adder tests::other ---\n",
+            vec![detail_in("adder", "tests::subtracts", "tests/math.rs:8:5", "wrong sum")],
+        ),
+        (
+            "each failed try's block",
+            "--- TRY 1 STDERR:        k tests::flaky ---\n\
+             thread 'tests::flaky' panicked at src/lib.rs:7:9:\nboom\n\n\
+             --- TRY 2 STDERR:        k tests::flaky ---\n\
+             thread 'tests::flaky' panicked at src/lib.rs:7:9:\nbang\n",
+            vec![
+                detail_in("k", "tests::flaky", "src/lib.rs:7:9", "boom"),
+                detail_in("k", "tests::flaky", "src/lib.rs:7:9", "bang"),
+            ],
+        ),
+    ];
+    for (case, plain, expected) in rows {
+        assert_eq!(failure_details(plain), expected, "{case}");
+    }
 }
 
 #[test]

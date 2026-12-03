@@ -18,6 +18,9 @@ const NEXTEST: &str = "        PASS [   0.004s] adder tests::a\n        FAIL [  
     failures:\n    tests::x\n\n\
     test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.00s\n\n\
     \x20       PASS [   0.006s] adder tests::b\n";
+const TRY_LOSES_ONE: &str = "    TRY 1 FAIL [   0.003s] adder tests::x\n\
+    --- TRY 1 STDOUT:        adder tests::x ---\n\nrunning 1 test\ntest tests::x ... child textFAILED\n\n\
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.00s\n";
 const FAILED_LOST: &str = "test x ... ok\ntest y ... child textFAILED\n\
     test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
 // A test's own stderr, written in pieces around libtest's result line: a result's `ok` lands glued after another line,
@@ -37,7 +40,7 @@ fn names_each_section_whose_summary_counts_other_than_the_results_read() {
     let a_agrees = format!("{A_HEADER}{A_AGREES}");
     let b_disagrees = format!("{A_HEADER}{A_AGREES}{B_HEADER}{B_LOSES_ONE}");
     let both_disagree = format!("{A_HEADER}{B_LOSES_ONE}{B_HEADER}{B_LOSES_ONE}");
-    let rows: [(&str, &str, Option<&str>); 11] = [
+    let rows: [(&str, &str, Option<&str>); 12] = [
         ("agreeing single binary", &a_agrees, None),
         (
             "interleaved results and one unreadable, no header",
@@ -59,6 +62,11 @@ fn names_each_section_whose_summary_counts_other_than_the_results_read() {
         ),
         ("terse run names no test", TERSE, None),
         ("nextest block beside nextest status lines", NEXTEST, None),
+        (
+            "a nextest retry block is its binary's section",
+            TRY_LOSES_ONE,
+            Some("results that could not be read: adder: the summary counts 0 passed and 1 failed, the test lines 0 passed and 0 failed"),
+        ),
         (
             "a lost failed result",
             FAILED_LOST,

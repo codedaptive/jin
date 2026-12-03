@@ -13,6 +13,7 @@ mod clean_version_output;
 mod command_word;
 mod env_starts;
 mod exited_verdict;
+mod flaky_verdict;
 mod hatch_starts;
 mod launched_at;
 mod merge_rerun;
@@ -83,6 +84,8 @@ mod command_word_tests;
 mod env_starts_tests;
 #[cfg(test)]
 mod exited_verdict_tests;
+#[cfg(test)]
+mod flaky_verdict_tests;
 #[cfg(test)]
 mod hatch_starts_tests;
 #[cfg(test)]

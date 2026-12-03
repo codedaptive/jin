@@ -20,10 +20,12 @@ struct Section {
 /// The gaps between what libtest's summary counts and the per-test results read, in `output` colour stripped,
 /// or None when there is none; `cargo_verdict` decides what a gap does to the run (spec s10). The output is split
 /// into sections by `binary_header`, the lines before any header being a section of their own, and each is read
-/// as `read_tests` reads it: `libtest_line` with a pending test that a header or a summary line ends. A section is
+/// with `libtest_line` and a pending test that a header or a summary line ends, as `read_tests` reads it outside
+/// nextest's retry blocks; here the retry blocks are read too. A section is
 /// compared when it has a summary and at least one per-test line; `cargo test -q` prints no per-test line and
 /// names no test, so its sections are not. Only libtest lines are counted, not nextest status lines: a nextest
-/// `--- STDOUT: ---` block opens its binary's section, and the libtest line and summary it holds agree. Each
+/// `--- STDOUT: ---` block, or a retry's `--- TRY <n> STDOUT: ---` block, opens its binary's section, and the
+/// libtest line and summary each block holds agree, so a binary's blocks summed agree too. Each
 /// section that disagrees gives `<section>: the summary counts P passed and F failed, the test lines p passed and
 /// f failed`, without `<section>: ` for the lines before any header, followed, when its summaries count 0 failed
 /// and tests were read as failed, by ` (<name>, <name> read as failed)` in the order read; the gaps, in the order
