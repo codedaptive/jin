@@ -4,16 +4,17 @@ use super::{is_absolute, person_values, remove_secrets, replace_env_values, Scru
 
 /// `text` safe to share, in four steps:
 /// 1. a path under `repo_root` is written from the repository's top (`<repo_root>/x` -> `x`);
-/// 2. each value and the host name are matched as one exact string and replaced whole in one pass, the longer first,
-///    so a host holding the person's name goes whole as `[host]`: the host by `[host]`, a value by `[path]` when it
-///    is an absolute path, else by `[env]`. The values are each value in `ctx.env_values` of at least 8 characters
+/// 2. each value and the host name are matched as one exact string on the text as written, and matches that overlap
+///    come out as one marker: `[host]` when the stretch holds the host name, else `[path]` when its first match is a
+///    path value, else `[env]`. The values are each value in `ctx.env_values` of at least 8 characters
 ///    wherever it appears, and the values of `USER`, `LOGNAME`, `HOME`, `USERNAME` and `USERPROFILE` in this
 ///    process's environment whatever their length, but only when `ctx.env_values` holds them (the context decides
 ///    which values are the caller's) and they hold a letter or digit (`HOME=/` names nobody). A host or person value
 ///    under 8 characters is taken out only where it stands as a word of its own;
-/// 3. any other absolute path (`/` and a non-space, `~/`, or a drive such as `C:\`) becomes `[path]`, up to the
-///    whitespace or `PATH_STOPS` character ending it, running on through any `[path]`, `[env]` or `[host]` met there
-///    (a path that starts with a value's `[path]` is one path too);
+/// 3. any other absolute path (`/` and a character that is neither whitespace nor a `PATH_STOPS` character, `~/`, or
+///    a drive such as `C:\`) becomes `[path]`, up to the whitespace or `PATH_STOPS` character ending it, running on
+///    through any `[path]`, `[env]` or `[host]` met there (a path that starts with a value's `[path]` is one path
+///    too);
 /// 4. `remove_secrets`.
 ///
 /// The person's values are taken out whole in step 2, before step 3 can cut a path at a space inside one.

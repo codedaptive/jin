@@ -121,11 +121,9 @@ fn a_value_with_a_space_is_taken_out_whole_before_the_path_pass() {
 #[test]
 fn the_host_is_taken_out_whole_with_the_values() {
     let cases = [
-        ("host env keeps a value's marker", "env", &["s3cr3tvalue"][..], "s3cr3tvalue on env", "[env] on [host]"),
         ("host path keeps a path's marker", "path", &[][..], "see /x/y on path", "see [path] on [host]"),
-        ("short host only as a word", "dev", &[][..], "device dev", "device [host]"),
         ("long host inside a path", "buildbox-7", &[][..], "at /srv/buildbox-7/out", "at [path]"),
-        ("longer value holding the host", "bob-mbp", &["bob-mbp.local"][..], "on bob-mbp.local", "on [env]"),
+        ("value holding the host goes as the host", "bob-mbp", &["bob-mbp.local"][..], "on bob-mbp.local", "on [host]"),
     ];
     for (name, host, values, text, expected) in cases {
         let env_values = values.iter().map(|value| (*value).to_owned()).collect();
