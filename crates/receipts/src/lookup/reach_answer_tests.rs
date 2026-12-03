@@ -15,6 +15,11 @@ fn reach_answer_rows() {
         change(&mut stored);
         stored
     };
+    let with_only = |id: &str, started_ms| {
+        let mut stored = reach(id, started_ms, Proven);
+        stored.receipt.only = Some(vec!["t::a".into()]);
+        stored
+    };
     // Each row: case, candidates, base asked for, expected answering id.
     let rows = [
         ("same base and key", vec![reach("r1", 10, Proven)], "ba5e", Some("r1")),
@@ -27,6 +32,9 @@ fn reach_answer_rows() {
         ("newer broken reach run over an older proven one", vec![reach("r1", 10, Proven), reach("r2", 20, Broken)],
             "ba5e", None),
         ("failed reach", vec![reach("r1", 10, Failed)], "ba5e", Some("r1")),
+        ("reach receipt with only names", vec![with_only("r1", 10)], "ba5e", None),
+        ("only receipt newer than a sound reach receipt", vec![reach("r1", 10, Proven), with_only("r2", 20)], "ba5e",
+            Some("r1")),
     ];
     let wrong: Vec<&str> = rows
         .iter()

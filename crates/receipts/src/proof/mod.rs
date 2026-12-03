@@ -1,11 +1,15 @@
 //! The proof at a commit (spec s12): each check's key over the commit's own code and the receipt the commit holds
 //! for it, read from git alone. From the same reading, the base receipt a `--reach` run carries (spec s13). From the
-//! commit's tree alone, the tests a dispute is about.
+//! commit's tree alone, the tests a dispute is about. From git alone, a commit's check files and its tree
+//! (`commit_check_files`).
 
 mod base_receipt_at;
 mod base_receipt_at_narrowed;
 mod check_proof;
 mod check_read;
+mod commit_check_files;
+mod commit_files;
+mod commit_files_error;
 mod commit_proof;
 mod commit_read;
 mod commit_reader;
@@ -25,6 +29,9 @@ pub use base_receipt_at::base_receipt_at;
 pub use base_receipt_at_narrowed::base_receipt_at_narrowed;
 pub use check_proof::CheckProof;
 pub(crate) use check_read::CheckRead;
+pub use commit_check_files::commit_check_files;
+pub use commit_files::CommitFiles;
+pub use commit_files_error::CommitFilesError;
 pub use commit_proof::CommitProof;
 pub(crate) use commit_read::CommitRead;
 use commit_reader::CommitReader;
@@ -47,6 +54,8 @@ use fixture_receipt::fixture_receipt;
 
 #[cfg(test)]
 mod check_proof_tests;
+#[cfg(test)]
+mod commit_files_error_tests;
 #[cfg(test)]
 mod commit_proof_tests;
 #[cfg(test)]
@@ -75,3 +84,7 @@ mod proof_at_commit_with_integration;
 #[cfg(test)]
 #[path = "base_receipt_at_tests.rs"]
 mod base_receipt_at_integration;
+
+#[cfg(test)]
+#[path = "commit_check_files_tests.rs"]
+mod commit_check_files_integration;

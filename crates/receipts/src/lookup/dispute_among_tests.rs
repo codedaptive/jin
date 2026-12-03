@@ -1,4 +1,4 @@
-use crate::receipt::Verdict::{Broken, Failed, Hung, Proven};
+use crate::receipt::Verdict::{Broken, Failed, Flaky, Hung, Proven};
 use crate::receipt::StoredReceipt;
 
 use super::{dispute_among, fixture_stored as at};
@@ -17,7 +17,7 @@ fn store_only(mut stored: StoredReceipt) -> StoredReceipt {
 
 #[test]
 fn dispute_among_finds_a_pass_and_a_failure_in_the_directory() {
-    let rows: [Row; 9] = [
+    let rows: [Row; 12] = [
         ("no receipts", vec![], None),
         ("a pass and a failure on one platform", vec![at("a1", LINUX, 20, Proven), at("a2", LINUX, 10, Failed)],
             Some(&["a2", "a1"])),
@@ -33,6 +33,11 @@ fn dispute_among_finds_a_pass_and_a_failure_in_the_directory() {
         ("only receipts of a disputed platform", vec![at("a5", MAC, 50, Proven),
             at("a1", LINUX, 10, Proven), at("a2", MAC, 20, Failed), at("a3", WINDOWS, 30, Broken),
             at("a4", WINDOWS, 40, Proven)], Some(&["a2", "a5"])),
+        ("a flaky and a failure on one platform", vec![at("a2", LINUX, 20, Failed), at("a1", LINUX, 10, Flaky)],
+            Some(&["a1", "a2"])),
+        ("a flaky and a proven on one platform", vec![at("a1", LINUX, 10, Flaky), at("a2", LINUX, 20, Proven)], None),
+        ("a flaky and a failure on platforms that differ", vec![at("a1", LINUX, 10, Flaky), at("a2", MAC, 20, Failed)],
+            None),
     ];
     for (name, stored, expected) in rows {
         let got = dispute_among(&stored)

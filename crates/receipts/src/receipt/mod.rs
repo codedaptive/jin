@@ -25,6 +25,8 @@ mod normalise_times;
 mod not_finite;
 mod number;
 mod outcome;
+mod outside_entry;
+mod outside_state;
 mod reach;
 mod read_full_receipt_file;
 mod read_receipt_file;
@@ -77,6 +79,8 @@ use normalise_times::normalise_times;
 pub use not_finite::NotFinite;
 pub use number::Number;
 pub use outcome::Outcome;
+pub use outside_entry::OutsideEntry;
+pub use outside_state::OutsideState;
 pub use reach::Reach;
 pub use read_full_receipt_file::read_full_receipt_file;
 pub use read_receipt_file::read_receipt_file;
@@ -144,6 +148,10 @@ mod not_finite_tests;
 mod number_tests;
 #[cfg(test)]
 mod outcome_tests;
+#[cfg(test)]
+mod outside_entry_tests;
+#[cfg(test)]
+mod outside_state_tests;
 #[cfg(test)]
 mod reach_tests;
 // Tests on real files, processes or the clock run in the integration group: their module name ends in

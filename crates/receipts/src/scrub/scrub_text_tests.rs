@@ -84,3 +84,52 @@ fn a_longer_env_value_is_replaced_whole_before_one_inside_it() {
 fn secrets_are_removed_after_the_rest() {
     assert_eq!(scrub_text("token=abc on buildbox-7", &ctx()), "token=[removed] on [host]");
 }
+
+#[test]
+fn a_value_with_a_space_is_taken_out_whole_before_the_path_pass() {
+    let cases = [
+        (
+            "a home-shaped caller value with a space",
+            "/Users/John Smith",
+            "see /Users/John Smith/notes.txt now",
+            "see [path] now",
+        ),
+        (
+            "a profile-shaped caller value with a space",
+            "C:\\Users\\John Smith",
+            "C:\\Users\\John Smith\\x.txt failed",
+            "[path] failed",
+        ),
+        ("name inside a drive path", "John Smith", "D:\\work\\John Smith\\x", "[path]"),
+        ("caller value inside a path", "build agent 7", "/srv/build agent 7/out", "[path]"),
+        ("a path value matching the start of a longer path", "/Users/ann", "see /Users/annie/x", "see [path]"),
+        ("a value matching the start of a path's folder", "build-agent-7", "/srv/build-agent-7-old/x", "[path]"),
+        ("a lone non-path value stays env", "abcdefgh9", "ran abcdefgh9 today", "ran [env] today"),
+        (
+            "the root rewrite runs before a value equal to the root",
+            "/work/repo",
+            "at /work/repo/src/a.rs:3",
+            "at src/a.rs:3",
+        ),
+    ];
+    for (name, value, text, expected) in cases {
+        let ctx = ScrubContext { env_values: vec![value.into()], ..ctx() };
+        assert_eq!(scrub_text(text, &ctx), expected, "{name}");
+    }
+}
+
+#[test]
+fn the_host_is_taken_out_whole_with_the_values() {
+    let cases = [
+        ("host env keeps a value's marker", "env", &["s3cr3tvalue"][..], "s3cr3tvalue on env", "[env] on [host]"),
+        ("host path keeps a path's marker", "path", &[][..], "see /x/y on path", "see [path] on [host]"),
+        ("short host only as a word", "dev", &[][..], "device dev", "device [host]"),
+        ("long host inside a path", "buildbox-7", &[][..], "at /srv/buildbox-7/out", "at [path]"),
+        ("longer value holding the host", "bob-mbp", &["bob-mbp.local"][..], "on bob-mbp.local", "on [env]"),
+    ];
+    for (name, host, values, text, expected) in cases {
+        let env_values = values.iter().map(|value| (*value).to_owned()).collect();
+        let ctx = ScrubContext { host_name: host.into(), env_values, ..ctx() };
+        assert_eq!(scrub_text(text, &ctx), expected, "{name}");
+    }
+}

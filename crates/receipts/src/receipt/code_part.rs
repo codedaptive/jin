@@ -2,6 +2,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use super::OutsideEntry;
+
 /// The code the run was about.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct CodePart {
@@ -16,7 +18,13 @@ pub struct CodePart {
     pub files: BTreeMap<String, String>,
     /// The commit the folder stood on.
     pub commit: Option<String>,
-    /// Whether the folder was clean.
+    /// Whether the folder was clean: it held no edit of its own against `commit`. A path its sparse patterns leave
+    /// out is not an edit, so a sparse folder with nothing changed inside its patterns is clean (spec s7).
     pub clean: Option<bool>,
     pub sealed: bool,
+    /// The state of each input the check declares in `outside`, in declared order (spec s8); empty when it declares
+    /// none. Left out of the text when empty, so a receipt without outside inputs keeps its text and id; present, it
+    /// is part of the text and so of the id. A receipt written before the member reads back with it empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub outside: Vec<OutsideEntry>,
 }

@@ -4,7 +4,8 @@ use std::path::PathBuf;
 use serde_json::json;
 
 use crate::receipt::{
-    CheckPart, CodePart, FailingTest, LogPart, Outcome, Reach, Receipt, TestsPart, TimePart, Verdict,
+    CheckPart, CodePart, FailingTest, LogPart, Outcome, OutsideEntry, OutsideState, Reach, Receipt, TestsPart, TimePart,
+    Verdict,
 };
 
 use super::{scrub_receipt, ScrubContext};
@@ -43,6 +44,7 @@ fn unscrubbed() -> Receipt {
             commit: Some("a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0".into()),
             clean: Some(true),
             sealed: false,
+            outside: Vec::new(),
         },
         platform: "linux-x86_64".into(),
         tools: BTreeMap::from([("cargo".to_owned(), "1.80.0 (/Users/someone/.cargo/bin/cargo)".to_owned())]),
@@ -105,6 +107,17 @@ fn the_definition_machine_and_hashes_stay_as_given() {
     assert_eq!(scrubbed.code.commit.as_deref(), Some("a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0"));
     assert_eq!(scrubbed.check.definition_hash, "ab12");
     assert_eq!(scrubbed.code.before, "c0de");
+}
+
+#[test]
+fn outside_entries_and_their_states_stay_as_given() {
+    let outside = vec![OutsideEntry {
+        entry: "../lab".into(),
+        state: OutsideState::Checkout { commit: "a1b2c3d4".into(), changes_digest: "e3".into() },
+    }];
+    let mut receipt = unscrubbed();
+    receipt.code.outside = outside.clone();
+    assert_eq!(scrub_receipt(receipt, &ctx()).code.outside, outside);
 }
 
 #[test]

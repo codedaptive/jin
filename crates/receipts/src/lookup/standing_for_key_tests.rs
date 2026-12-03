@@ -5,7 +5,7 @@ use serde_json::Value;
 use crate::build::sign;
 use crate::platform::Here;
 use crate::receipt::{seal_receipt_built, StoredReceipt, Verdict};
-use crate::receipt::Verdict::{Broken, Failed, Hung, Proven};
+use crate::receipt::Verdict::{Broken, Failed, Flaky, Hung, Proven};
 
 use super::{fixture_key, fixture_reach, fixture_receipt, fixture_stored, standing_for_key, CheckRules, Narrowing};
 
@@ -39,7 +39,7 @@ fn signed_base(verdict: Verdict) -> Value {
 type Seen = (Option<String>, Option<String>, Option<u64>, bool, Vec<String>);
 
 fn seen(stored: &[StoredReceipt], platforms: &[&str], fresh: bool, narrowing: &Narrowing) -> Seen {
-    let rules = CheckRules { platforms: platforms.iter().map(|p| (*p).into()).collect(), fresh };
+    let rules = CheckRules { platforms: platforms.iter().map(|p| (*p).into()).collect(), fresh, flaky_ok: false };
     let got = standing_for_key(stored, &fixture_key(), &rules, narrowing);
     let id = |answer: Option<super::Answer>| answer.map(|a| a.receipt.id);
     (id(got.answer), id(got.receipt), got.age_ms, got.counts, got.missing_platforms)
@@ -89,7 +89,7 @@ fn standing_for_key_applies_platforms_and_fresh() {
 }
 
 #[test]
-fn standing_for_key_under_here_counts_only_receipts_made_here() {
+fn standing_for_key_under_here_lets_the_newest_on_this_platform_govern() {
     let with_cargo = |id: &str, platform: &str, started_ms: u64, version: &str| {
         let mut stored = at(id, platform, started_ms, Verdict::Proven);
         stored.receipt.tools = BTreeMap::from([("cargo".into(), version.into())]);
@@ -98,17 +98,101 @@ fn standing_for_key_under_here_counts_only_receipts_made_here() {
     let other_platform = with_cargo("a1", LINUX, 30, "1.80");
     let other_version = with_cargo("a2", MAC, 20, "1.79");
     let matching = with_cargo("a3", MAC, 10, "1.80");
-    let rows = [
-        ("another platform is excluded", vec![other_platform.clone()], ids(None, None, None, false, &[])),
-        ("another tool version is excluded", vec![other_version.clone()], ids(None, None, None, false, &[])),
-        ("a matching receipt counts", vec![other_platform, other_version, matching],
-            ids(Some("a3"), Some("a3"), Some(90), true, &[])),
-    ];
+    let newer_matching = with_cargo("a4", MAC, 40, "1.80");
+    let elsewhere = with_cargo("a5", LINUX, 30, "1.79");
     let here = Here { platform: MAC.into(), tools: BTreeMap::from([("cargo".into(), "1.80".into())]) };
     let narrowing = Narrowing { here: Some(here), now_ms: 100, ..Default::default() };
-    for (name, stored, expected) in rows {
-        assert_eq!(seen(&stored, &[], false, &narrowing), expected, "{name}");
-    }
+    let anywhere = Narrowing { now_ms: 100, ..Default::default() };
+    // Each row: name, receipts, narrowing, expected standing.
+    let rows = [
+        ("another platform is excluded", vec![other_platform.clone()], narrowing.clone(),
+            ids(None, None, None, false, &[])),
+        ("another tool version is excluded", vec![other_version.clone()], narrowing.clone(),
+            ids(None, None, None, false, &[])),
+        ("a newer receipt with another tool version hides an older matching one",
+            vec![other_platform, other_version.clone(), matching.clone()], narrowing.clone(),
+            ids(None, None, None, false, &[])),
+        ("a matching receipt newer than a non-matching one counts", vec![matching, other_version, newer_matching],
+            narrowing, ids(Some("a4"), Some("a4"), Some(60), true, &[])),
+        ("here None counts another platform with other tools", vec![elsewhere], anywhere,
+            ids(Some("a5"), Some("a5"), Some(70), true, &[])),
+    ];
+    let wrong: Vec<_> = rows.into_iter().filter_map(|(name, stored, narrowing, expected)| {
+        let got = seen(&stored, &[], false, &narrowing);
+        (got != expected).then_some((name, got, expected))
+    }).collect();
+    assert!(wrong.is_empty(), "wrong rows: {wrong:?}");
+}
+
+#[test]
+fn standing_for_key_under_here_judges_other_named_platforms_as_recorded() {
+    let with_cargo = |id: &str, platform: &str, started_ms: u64, verdict: Verdict, version: &str| {
+        let mut stored = at(id, platform, started_ms, verdict);
+        stored.receipt.tools = BTreeMap::from([("cargo".into(), version.into())]);
+        stored
+    };
+    let mac_match = with_cargo("m1", MAC, 10, Proven, "1.80");
+    let mac_mismatch = with_cargo("m2", MAC, 30, Proven, "1.79");
+    let linux_pass = with_cargo("l1", LINUX, 20, Proven, "1.79");
+    let here = Here { platform: MAC.into(), tools: BTreeMap::from([("cargo".into(), "1.80".into())]) };
+    let narrowing = Narrowing { here: Some(here), now_ms: 100, ..Default::default() };
+    // Each row: name, receipts, expected standing.
+    let rows = [
+        ("this platform matching alone owes the other", vec![mac_match.clone()],
+            ids(Some("m1"), Some("m1"), Some(90), true, &[LINUX])),
+        ("a newer tool mismatch here hides the older match and owes this platform",
+            vec![mac_match, mac_mismatch, linux_pass], ids(None, None, None, false, &[MAC])),
+    ];
+    let wrong: Vec<_> = rows.into_iter().filter_map(|(name, stored, expected)| {
+        let got = seen(&stored, &[MAC, LINUX], false, &narrowing);
+        (got != expected).then_some((name, got, expected))
+    }).collect();
+    assert!(wrong.is_empty(), "wrong rows: {wrong:?}");
+}
+
+#[test]
+fn standing_for_key_under_here_answers_for_this_platform_with_the_others_beside() {
+    let with_cargo = |id: &str, platform: &str, started_ms: u64, verdict: Verdict, version: &str| {
+        let mut stored = at(id, platform, started_ms, verdict);
+        stored.receipt.tools = BTreeMap::from([("cargo".into(), version.into())]);
+        stored
+    };
+    let mac = with_cargo("m1", MAC, 10, Proven, "1.80");
+    // Another platform's tools are not matched against this machine's.
+    let linux_pass = with_cargo("l1", LINUX, 20, Proven, "1.79");
+    let linux_failure = with_cargo("l2", LINUX, 30, Failed, "1.79");
+    let here = Here { platform: MAC.into(), tools: BTreeMap::from([("cargo".into(), "1.80".into())]) };
+    let narrowing = Narrowing { here: Some(here), now_ms: 100, ..Default::default() };
+    let both = &[MAC, LINUX][..];
+    // Each row: name, receipts, named platforms, expected standing, expected other platforms' ids.
+    let rows = [
+        ("this platform proven, the other newer proven", vec![mac.clone(), linux_pass.clone()], both,
+            ids(Some("m1"), Some("m1"), Some(90), true, &[]), vec!["l1"]),
+        ("this platform proven, the other failed", vec![mac.clone(), linux_failure.clone()], both,
+            ids(Some("m1"), Some("m1"), Some(90), true, &[]), vec!["l2"]),
+        ("this platform absent, the other proven", vec![linux_pass.clone()], both,
+            ids(None, None, None, false, &[MAC]), vec!["l1"]),
+        ("a dispute on the other platform only", vec![mac.clone(), linux_pass.clone(), linux_failure], both,
+            ids(Some("m1"), Some("m1"), Some(90), true, &[]), vec!["l2"]),
+        ("no platforms named", vec![mac, linux_pass], &[][..], ids(Some("m1"), Some("m1"), Some(90), true, &[]),
+            vec![]),
+    ];
+    let wrong: Vec<_> = rows.into_iter().filter_map(|(name, stored, platforms, expected, others)| {
+        let rules = CheckRules {
+            platforms: platforms.iter().map(|p| (*p).into()).collect(),
+            fresh: false,
+            flaky_ok: false,
+        };
+        let got_others: Vec<String> = standing_for_key(&stored, &fixture_key(), &rules, &narrowing)
+            .others
+            .into_iter()
+            .map(|other| other.receipt.id)
+            .collect();
+        let got = (seen(&stored, platforms, false, &narrowing), got_others);
+        let expected = (expected, others.into_iter().map(String::from).collect::<Vec<_>>());
+        (got != expected).then_some((name, got, expected))
+    }).collect();
+    assert!(wrong.is_empty(), "wrong rows: {wrong:?}");
 }
 
 #[test]
@@ -138,12 +222,50 @@ fn standing_for_key_reports_disputes_and_counted_failures() {
     let narrowing = Narrowing { now_ms: 100, ..Default::default() };
     for (name, stored, platforms, expected, disputed) in rows {
         assert_eq!(seen(&stored, platforms, false, &narrowing), expected, "{name}");
-        let rules = CheckRules { platforms: platforms.iter().map(|p| (*p).into()).collect(), fresh: false };
+        let rules = CheckRules {
+            platforms: platforms.iter().map(|p| (*p).into()).collect(),
+            fresh: false,
+            flaky_ok: false,
+        };
         let standing = standing_for_key(&stored, &fixture_key(), &rules, &narrowing);
         let dispute = standing.dispute;
         let got = dispute.map(|dispute| dispute.receipts.into_iter().map(|receipt| receipt.id).collect::<Vec<_>>());
         assert_eq!(got, disputed.map(|ids| ids.into_iter().map(String::from).collect()), "{name}");
     }
+}
+
+#[test]
+fn standing_for_key_stands_a_flaky_receipt_and_counts_it_only_where_flaky_counts() {
+    let lone = vec![at("f1", LINUX, 10, Flaky)];
+    let both = &[LINUX, MAC][..];
+    let any = &[][..];
+    // Each row: name, receipts, named platforms, the check's flaky_ok, --flaky-ok, expected standing.
+    let rows = [
+        ("a lone flaky, nothing set: answers, does not count", lone.clone(), any, false, false,
+            ids(Some("f1"), Some("f1"), Some(90), false, &[])),
+        ("a lone flaky, the check's flaky_ok", lone.clone(), any, true, false,
+            ids(Some("f1"), Some("f1"), Some(90), true, &[])),
+        ("a lone flaky, --flaky-ok", lone.clone(), any, false, true, ids(Some("f1"), Some("f1"), Some(90), true, &[])),
+        ("no platforms named, a newer proven beside an older flaky", vec![at("p1", MAC, 20, Proven),
+            at("f1", LINUX, 10, Flaky)], any, false, false, ids(Some("f1"), Some("f1"), Some(90), false, &[])),
+        ("a failed beside a flaky", vec![at("x1", MAC, 10, Failed), at("f1", LINUX, 20, Flaky)], any, false, false,
+            ids(Some("x1"), Some("x1"), Some(90), true, &[])),
+        ("two named, one flaky, the other absent", lone.clone(), both, false, false,
+            ids(Some("f1"), Some("f1"), Some(90), false, &[MAC])),
+        ("two named, one flaky that counts, the other absent", lone, both, true, false,
+            ids(None, None, None, false, &[MAC])),
+        ("two named, a newer proven and an older flaky that counts", vec![at("p1", LINUX, 20, Proven),
+            at("f1", MAC, 10, Flaky)], both, true, false, ids(Some("f1"), Some("f1"), Some(90), true, &[])),
+    ];
+    let wrong: Vec<_> = rows.into_iter().filter_map(|(name, stored, platforms, flaky_ok, asked, expected)| {
+        let rules = CheckRules { platforms: platforms.iter().map(|p| (*p).into()).collect(), fresh: false, flaky_ok };
+        let narrowing = Narrowing { now_ms: 100, flaky_ok: asked, ..Default::default() };
+        let got = standing_for_key(&stored, &fixture_key(), &rules, &narrowing);
+        let id = |answer: Option<super::Answer>| answer.map(|a| a.receipt.id);
+        let got = (id(got.answer), id(got.receipt), got.age_ms, got.counts, got.missing_platforms);
+        (got != expected).then_some((name, got, expected))
+    }).collect();
+    assert!(wrong.is_empty(), "wrong rows: {wrong:?}");
 }
 
 #[test]

@@ -112,8 +112,25 @@ fn governing_receipt_rows() {
             vec!["linux", "macos"], false, Some(("unit-macos-300", "macos"))),
     ];
     for (case, receipts, platforms, fresh, expected) in ruled {
-        let rules = crate::lookup::CheckRules { platforms: platforms.into_iter().map(String::from).collect(), fresh };
+        let rules = crate::lookup::CheckRules {
+            platforms: platforms.into_iter().map(String::from).collect(),
+            fresh,
+            ..Default::default()
+        };
         let governing = governing_receipt(&receipts, &key("c0de"), &rules, &Narrowing::default());
         assert_eq!(governing.as_ref().map(|receipt| (receipt.id.as_str(), receipt.platform.as_str())), expected, "{case}");
+    }
+    let lone_flaky = vec![r("c0de", "linux", 100, Verdict::Flaky)];
+    let flaky_ok_check = crate::lookup::CheckRules { flaky_ok: true, ..Default::default() };
+    let flaky_ok_call = Narrowing { flaky_ok: true, ..Default::default() };
+    // (case, the check's rules, the caller's narrowing, the id expected to govern)
+    let flaky: Vec<(&str, crate::lookup::CheckRules, Narrowing, Option<&str>)> = vec![
+        ("a lone flaky, flaky_ok set nowhere", Default::default(), Narrowing::default(), None),
+        ("a lone flaky, the check's flaky_ok", flaky_ok_check, Narrowing::default(), Some("unit-linux-100")),
+        ("a lone flaky, the call's flaky_ok", Default::default(), flaky_ok_call, Some("unit-linux-100")),
+    ];
+    for (case, rules, narrowing, expected) in flaky {
+        let governing = governing_receipt(&lone_flaky, &key("c0de"), &rules, &narrowing);
+        assert_eq!(governing.as_ref().map(|receipt| receipt.id.as_str()), expected, "{case}");
     }
 }

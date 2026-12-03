@@ -1,28 +1,31 @@
 use std::path::Path;
 
-use super::{person_values, remove_secrets, replace_env_values, ScrubContext};
+use super::{is_absolute, person_values, remove_secrets, replace_env_values, ScrubContext, ENV, HOST, PATH, PATH_STOPS};
 
-const PATH: &str = "[path]";
-const HOST: &str = "[host]";
-
-/// Characters that end a path inside text: quotes and brackets around it, and list separators.
-const PATH_STOPS: &str = "\"'`()<>[]{},;";
-
-/// `text` safe to share: a path under `repo_root` is written from the repository's top (`<repo_root>/x` -> `x`),
-/// any other absolute path (`/` and a non-space, `~/`, or a drive such as `C:\`) becomes `[path]`, the host name
-/// `[host]`, and each environment value of at least 8 characters `[env]` wherever it appears; then `remove_secrets`.
-/// The values of `USER`, `LOGNAME`, `HOME`, `USERNAME` and `USERPROFILE` in this process's environment become
-/// `[env]` whatever their length, a shorter one where it stands as a word of its own, but only when `ctx.env_values`
-/// holds them (the context decides which values are the caller's) and they hold a letter or digit (`HOME=/` names
-/// nobody).
+/// `text` safe to share, in four steps:
+/// 1. a path under `repo_root` is written from the repository's top (`<repo_root>/x` -> `x`);
+/// 2. each value and the host name are matched as one exact string and replaced whole in one pass, the longer first,
+///    so a host holding the person's name goes whole as `[host]`: the host by `[host]`, a value by `[path]` when it
+///    is an absolute path, else by `[env]`. The values are each value in `ctx.env_values` of at least 8 characters
+///    wherever it appears, and the values of `USER`, `LOGNAME`, `HOME`, `USERNAME` and `USERPROFILE` in this
+///    process's environment whatever their length, but only when `ctx.env_values` holds them (the context decides
+///    which values are the caller's) and they hold a letter or digit (`HOME=/` names nobody). A host or person value
+///    under 8 characters is taken out only where it stands as a word of its own;
+/// 3. any other absolute path (`/` and a non-space, `~/`, or a drive such as `C:\`) becomes `[path]`, up to the
+///    whitespace or `PATH_STOPS` character ending it, running on through any `[path]`, `[env]` or `[host]` met there
+///    (a path that starts with a value's `[path]` is one path too);
+/// 4. `remove_secrets`.
+///
+/// The person's values are taken out whole in step 2, before step 3 can cut a path at a space inside one.
 pub fn scrub_text(text: &str, ctx: &ScrubContext) -> String {
-    let mut out = replace_absolute_paths(&relative_to_root(text, &ctx.repo_root));
-    if !ctx.host_name.is_empty() {
-        out = out.replace(&ctx.host_name, HOST);
-    }
     let mut person = person_values(|name| std::env::var(name).ok());
     person.retain(|value| ctx.env_values.contains(value));
-    remove_secrets(&replace_env_values(&out, &ctx.env_values, &person))
+    remove_secrets(&replace_absolute_paths(&replace_env_values(
+        &relative_to_root(text, &ctx.repo_root),
+        &ctx.env_values,
+        &person,
+        &ctx.host_name,
+    )))
 }
 
 /// `text` with the `<repo_root>/` prefix taken off each path that starts with it.
@@ -45,21 +48,37 @@ fn relative_to_root(text: &str, repo_root: &Path) -> String {
     out
 }
 
-/// `text` with each absolute path replaced by `[path]`, up to the whitespace or `PATH_STOPS` character ending it.
+/// `text` with each absolute path, or path starting with a value's `[path]`, replaced by one `[path]` that runs
+/// as far as `path_len` says.
 fn replace_absolute_paths(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut at = 0;
     while let Some(c) = text[at..].chars().next() {
         let rest = &text[at..];
-        if starts_a_path(text, at) && is_absolute(rest) {
+        if starts_a_path(text, at) && (is_absolute(rest) || rest.starts_with(PATH)) {
             out.push_str(PATH);
-            at += rest.find(|c: char| c.is_whitespace() || PATH_STOPS.contains(c)).unwrap_or(rest.len());
+            at += path_len(rest);
         } else {
             out.push(c);
             at += c.len_utf8();
         }
     }
     out
+}
+
+/// The byte length of the path `rest` starts with: up to the first whitespace or `PATH_STOPS` character, running on
+/// through each `[path]`, `[env]` or `[host]` met there, so a value or host taken out of the middle of a path does not
+/// split it.
+fn path_len(rest: &str) -> usize {
+    let mut len = 0;
+    loop {
+        let tail = &rest[len..];
+        len += tail.find(|c: char| c.is_whitespace() || PATH_STOPS.contains(c)).unwrap_or(tail.len());
+        match [PATH, ENV, HOST].into_iter().find(|marker| rest[len..].starts_with(marker)) {
+            Some(marker) => len += marker.len(),
+            None => return len,
+        }
+    }
 }
 
 /// Whether a path can start at byte `at`: at the start of the text or after a character that is not part of a
@@ -70,14 +89,4 @@ fn starts_a_path(text: &str, at: usize) -> bool {
 
 fn is_path_char(c: char) -> bool {
     c.is_alphanumeric() || "._-~/".contains(c)
-}
-
-fn is_absolute(rest: &str) -> bool {
-    let mut chars = rest.chars();
-    match (chars.next(), chars.next(), chars.next()) {
-        (Some('/'), Some(next), _) => !next.is_whitespace() && !PATH_STOPS.contains(next),
-        (Some('~'), Some('/'), _) => true,
-        (Some(drive), Some(':'), Some('\\')) => drive.is_ascii_alphabetic(),
-        _ => false,
-    }
 }

@@ -13,7 +13,7 @@ fn counts_for_check_applies_the_key_and_named_platforms() {
         ("other key", other_key, vec!["linux"], false),
     ];
     for (name, stored, platforms, expected) in rows {
-        let rules = CheckRules { platforms: platforms.into_iter().map(String::from).collect(), fresh: false };
+        let rules = CheckRules { platforms: platforms.into_iter().map(String::from).collect(), fresh: false, flaky_ok: false };
         assert_eq!(counts_for_check(&stored, &fixture_key(), &rules), expected, "{name}");
     }
 }

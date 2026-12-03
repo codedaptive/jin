@@ -6,9 +6,10 @@ use checks::RepoReader;
 use super::CommitReader;
 use crate::{check_folder_candidates, disputed_tests, test_list_name, Dispute, FullReceipt};
 
-/// The tests `dispute` is about (`disputed_tests`), read from `commit` alone: each proven receipt's names from its test
-/// list there (`test_list_name`), and, when it skipped tests, its skipped names from its own `<id>.json` there, each
-/// file from the first of the check's folders that holds it (hashed, else legacy: `check_folder_candidates`).
+/// The tests `dispute` is about (`disputed_tests`), read from `commit` alone: each passing receipt's (`proven` or
+/// `flaky`) names from its test list there (`test_list_name`), and, when it skipped tests, its skipped names from its
+/// own `<id>.json` there, each file from the first of the check's folders that holds it (hashed, else legacy:
+/// `check_folder_candidates`).
 /// Everything is read through the commit's tree, listed once; no store and no checkout are touched.
 ///
 /// `commit` is an object id, as the proof gives it (`CommitProof::commit`): `files_at_revision` refuses a name such as

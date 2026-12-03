@@ -5,6 +5,7 @@ fn each_label_is_the_spec_name_and_the_json_name() {
     let expected = [
         (Verdict::Proven, "proven"),
         (Verdict::Failed, "failed"),
+        (Verdict::Flaky, "flaky"),
         (Verdict::NoTests, "no tests"),
         (Verdict::Hung, "hung"),
         (Verdict::Broken, "broken"),

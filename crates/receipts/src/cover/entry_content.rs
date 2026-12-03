@@ -14,3 +14,10 @@ pub enum EntryContent {
     /// by its commit (an empty one when it has none) and its own such bytes.
     Submodule { commit: String, uncommitted: Vec<u8> },
 }
+
+impl EntryContent {
+    /// A file entry, with whether it is executable and its bytes.
+    pub fn file(executable: bool, bytes: Vec<u8>) -> EntryContent {
+        EntryContent::File { executable, bytes }
+    }
+}

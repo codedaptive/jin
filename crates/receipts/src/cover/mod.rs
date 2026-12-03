@@ -1,5 +1,6 @@
 //! The covered-code hash: which entries a check covers, each entry's digest and the hash over them all.
 
+mod bytes_digest;
 mod check_cover_paths;
 mod check_cover_rules;
 mod code_hash;
@@ -15,6 +16,7 @@ mod file_digests;
 mod file_digests_with;
 mod ignore_matches;
 
+pub use bytes_digest::bytes_digest;
 pub use check_cover_paths::check_cover_paths;
 pub use check_cover_rules::check_cover_rules;
 pub use code_hash::code_hash;
@@ -30,6 +32,8 @@ pub use file_digests::file_digests;
 use file_digests_with::file_digests_with;
 pub use ignore_matches::ignore_matches;
 
+#[cfg(test)]
+mod bytes_digest_tests;
 #[cfg(test)]
 mod check_cover_paths_tests;
 #[cfg(test)]

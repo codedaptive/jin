@@ -1,5 +1,5 @@
 use crate::receipt::{StoredReceipt, Verdict};
-use crate::receipt::Verdict::{Broken, Failed, Proven};
+use crate::receipt::Verdict::{Broken, Failed, Flaky, Proven};
 
 use super::{agreeing_older, fixture_key, fixture_stored};
 
@@ -27,7 +27,7 @@ fn agreeing_older_returns_what_a_newer_agreeing_receipt_makes_redundant() {
     let mut other_key = at("a1", LINUX, 10, Proven);
     other_key.receipt.check.definition_hash = "cd34".into();
     // Each row: name, asking platform, receipts, expected ids returned.
-    let rows: [(&str, &str, Vec<StoredReceipt>, &[&str]); 22] = [
+    let rows: [(&str, &str, Vec<StoredReceipt>, &[&str]); 25] = [
         ("one receipt", LINUX, vec![at("a1", LINUX, 10, Proven)], &[]),
         ("same platform removes its older pass", LINUX, vec![at("a2", LINUX, 20, Proven), at("a1", LINUX, 10, Proven)], &["a1"]),
         ("three failures", LINUX, vec![at("a3", LINUX, 30, Failed), at("a1", LINUX, 10, Failed), at("a2", LINUX, 20, Failed)],
@@ -68,6 +68,11 @@ fn agreeing_older_returns_what_a_newer_agreeing_receipt_makes_redundant() {
             at("a2", LINUX, 20, Proven)], &["a1"]),
         ("another platform's older invalid receipt stays", LINUX, vec![fixture_stored("a1", MAC, 10, Proven),
             at("a2", LINUX, 20, Proven)], &[]),
+        ("an older flaky goes with a newer proven", LINUX, vec![at("a1", LINUX, 10, Flaky), at("a2", LINUX, 20, Proven)],
+            &["a1"]),
+        ("an older proven goes with a newer flaky", LINUX, vec![at("a1", LINUX, 10, Proven), at("a2", LINUX, 20, Flaky)],
+            &["a1"]),
+        ("a flaky beside a failure disputes", LINUX, vec![at("a1", LINUX, 10, Flaky), at("a2", LINUX, 20, Failed)], &[]),
     ];
     for (name, platform, stored, expected) in rows {
         let older = agreeing_older(&stored, &fixture_key(), platform);

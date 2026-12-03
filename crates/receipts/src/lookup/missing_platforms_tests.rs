@@ -15,6 +15,7 @@ fn missing_platforms_lists_named_platforms_without_an_answer() {
         ("a named platform whose newest is broken", vec![LINUX], vec![("a1", LINUX, Verdict::Broken)], vec![LINUX]),
         ("a named platform whose newest failed", vec![LINUX], vec![("a1", LINUX, Verdict::Failed)], vec![]),
         ("a named platform whose newest is proven", vec![LINUX], vec![("a1", LINUX, Verdict::Proven)], vec![]),
+        ("a named platform whose newest is flaky", vec![LINUX], vec![("a1", LINUX, Verdict::Flaky)], vec![]),
         ("a platform named twice, in the order named", vec![MAC, LINUX, MAC], vec![], vec![MAC, LINUX]),
     ];
     for (name, named, receipts, expected) in rows {

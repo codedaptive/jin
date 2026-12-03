@@ -1,10 +1,7 @@
-//! The lookup: which receipt answers a key, the newest that counts whatever its verdict, where a check stands on it
-//! under its rules and the caller's narrowing (under `--reach-ok`, a sound reach receipt with its base; the newest
-//! attempt stands and answers only if it is validly build-signed, and of the build the narrowing names, if any),
-//! the candidates a narrowing's build rule leaves (a valid build signature is always required), once a later refused
-//! attempt shadows the older (`narrowed_candidates`), which reach receipt answers a later reach run from the same
-//! base, whether its receipts disagree, and what changed since a receipt.
+//! The lookup: which receipt answers a key or a reach run, where a check stands under its rules and the caller's
+//! narrowing, the candidates a narrowing leaves, whether receipts disagree, and what changed since a receipt.
 
+mod admits_where_made;
 mod agreeing_older;
 mod answer;
 mod answer_on_platform;
@@ -20,19 +17,26 @@ mod dispute_among;
 mod dispute_for_check;
 mod disputed_tests;
 mod file_change;
+mod flaky_counts;
 mod missing_platforms;
 mod narrowed_candidates;
+mod narrowed_for_platforms;
 mod narrowing;
 mod narrowing_admits;
 mod newest_by_platform;
 mod newest_counting;
+mod on_here_platform;
+mod outside_matches;
 mod reach_answer;
 mod reach_counts;
 mod standing;
 mod standing_for_key;
 mod started_order;
 mod undisputed_failure;
+mod unmatched_for_key;
+mod whole_check_receipt;
 
+pub(crate) use admits_where_made::admits_where_made;
 pub(crate) use agreeing_older::agreeing_older;
 pub use answer::Answer;
 pub use answer_on_platform::answer_on_platform;
@@ -48,18 +52,24 @@ pub(crate) use dispute_among::dispute_among;
 pub use dispute_for_check::dispute_for_check;
 pub use disputed_tests::disputed_tests;
 pub use file_change::FileChange;
+pub use flaky_counts::flaky_counts;
 pub(crate) use missing_platforms::missing_platforms;
 pub use narrowed_candidates::narrowed_candidates;
+pub use narrowed_for_platforms::narrowed_for_platforms;
 pub use narrowing::Narrowing;
 pub(crate) use narrowing_admits::narrowing_admits;
 pub(crate) use newest_by_platform::newest_by_platform;
 pub use newest_counting::newest_counting;
+pub(crate) use on_here_platform::on_here_platform;
+pub(crate) use outside_matches::outside_matches;
 pub use reach_answer::reach_answer;
 pub(crate) use reach_counts::reach_counts;
 pub use standing::Standing;
 pub use standing_for_key::standing_for_key;
 pub(crate) use started_order::started_order;
 pub(crate) use undisputed_failure::undisputed_failure;
+pub use unmatched_for_key::unmatched_for_key;
+pub use whole_check_receipt::whole_check_receipt;
 
 #[cfg(test)]
 mod fixture_base;
@@ -72,16 +82,13 @@ mod fixture_receipt;
 #[cfg(test)]
 mod fixture_stored;
 #[cfg(test)]
-use fixture_base::fixture_base;
-#[cfg(test)]
-use fixture_key::fixture_key;
-#[cfg(test)]
-use fixture_reach::fixture_reach;
-#[cfg(test)]
-use fixture_receipt::fixture_receipt;
-#[cfg(test)]
-use fixture_stored::fixture_stored;
+use {
+    fixture_base::fixture_base, fixture_key::fixture_key, fixture_reach::fixture_reach,
+    fixture_receipt::fixture_receipt, fixture_stored::fixture_stored,
+};
 
+#[cfg(test)]
+mod admits_where_made_tests;
 #[cfg(test)]
 mod agreeing_older_tests;
 #[cfg(test)]
@@ -107,9 +114,13 @@ mod disputed_tests_tests;
 #[cfg(test)]
 mod file_change_tests;
 #[cfg(test)]
+mod flaky_counts_tests;
+#[cfg(test)]
 mod missing_platforms_tests;
 #[cfg(test)]
 mod narrowed_candidates_tests;
+#[cfg(test)]
+mod narrowed_for_platforms_tests;
 #[cfg(test)]
 mod narrowing_admits_tests;
 #[cfg(test)]
@@ -118,6 +129,10 @@ mod narrowing_tests;
 mod newest_by_platform_tests;
 #[cfg(test)]
 mod newest_counting_tests;
+#[cfg(test)]
+mod on_here_platform_tests;
+#[cfg(test)]
+mod outside_matches_tests;
 #[cfg(test)]
 mod reach_answer_tests;
 #[cfg(test)]
@@ -128,3 +143,7 @@ mod standing_for_key_tests;
 mod started_order_tests;
 #[cfg(test)]
 mod undisputed_failure_tests;
+#[cfg(test)]
+mod unmatched_for_key_tests;
+#[cfg(test)]
+mod whole_check_receipt_tests;
