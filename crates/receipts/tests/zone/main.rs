@@ -25,5 +25,7 @@ mod only_receipt_store;
 mod outside_answer;
 mod store_rebuild;
 mod store_sweep;
+#[cfg(unix)]
+mod store_sweep_report;
 mod support;
 mod two_callers;
