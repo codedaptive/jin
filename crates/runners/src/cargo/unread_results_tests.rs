@@ -25,6 +25,10 @@ const FAILED_LOST: &str = "test x ... ok\ntest y ... child textFAILED\n\
 const GLUED_BEFORE: &str = "test p ... ok\n\
     run_empty_json: test integration::platform_verb_tests::platform_verb_a_status ... ok\nok\n\
     test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
+const STRAY_FAILED: &str = "test x ... ok\ntest y ... child\nFAILED\n\
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
+const GLUED_AFTER: &str = "test a ... ok[CodeGraph builder]\n\
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
 const COLOURED: &str = "test x ... ok\ntest y ... child textok\n\
     test result: \x1b[32mok\x1b[0m. \x1b[1m2\x1b[0m passed; 0 failed; 0 ignored; 0 measured\n";
 
@@ -33,7 +37,7 @@ fn names_each_section_whose_summary_counts_other_than_the_results_read() {
     let a_agrees = format!("{A_HEADER}{A_AGREES}");
     let b_disagrees = format!("{A_HEADER}{A_AGREES}{B_HEADER}{B_LOSES_ONE}");
     let both_disagree = format!("{A_HEADER}{B_LOSES_ONE}{B_HEADER}{B_LOSES_ONE}");
-    let rows: [(&str, &str, Option<&str>); 9] = [
+    let rows: [(&str, &str, Option<&str>); 11] = [
         ("agreeing single binary", &a_agrees, None),
         (
             "interleaved results and one unreadable, no header",
@@ -70,6 +74,12 @@ fn names_each_section_whose_summary_counts_other_than_the_results_read() {
             COLOURED,
             Some("results that could not be read: the summary counts 2 passed and 0 failed, the test lines 1 passed and 0 failed"),
         ),
+        (
+            "a stray FAILED under a summary counting 0 failed is named",
+            STRAY_FAILED,
+            Some("results that could not be read: the summary counts 1 passed and 0 failed, the test lines 1 passed and 1 failed (y read as failed)"),
+        ),
+        ("output glued after the status agrees", GLUED_AFTER, None),
     ];
     for (label, output, expected) in rows {
         assert_eq!(unread_results(output).as_deref(), expected, "{label}");

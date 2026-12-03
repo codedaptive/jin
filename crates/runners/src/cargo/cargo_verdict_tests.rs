@@ -21,15 +21,65 @@ fn outcome(verdict: Verdict, reason: &str, exit_code: Option<i32>) -> Outcome {
 }
 
 #[test]
-fn a_summary_that_counts_more_results_than_were_read_is_broken() {
+fn a_summary_counting_0_failed_and_more_results_than_were_read_is_proven_with_the_gap_as_reason() {
     assert_eq!(
         cargo_verdict(include_str!("testdata/accept-unread.out"), Some(0), &[]),
         outcome(
-            Verdict::Broken,
+            Verdict::Proven,
             "results that could not be read: accept-b23a967983435fa5 tests/accept/main.rs: the summary counts 43 passed and 0 failed, the test lines 42 passed and 0 failed",
             Some(0)
         )
     );
+}
+
+#[test]
+fn a_gap_is_broken_only_where_a_summary_counts_a_failure_and_is_otherwise_the_reason() {
+    let zero = "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
+    let lost_pass = "test x ... ok\ntest y ... child textok\n\
+        test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
+    let lost_failure = "test x ... ok\ntest y ... child textFAILED\n\
+        test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
+    let stray_failed = format!("test x ... ok\ntest y ... FAILED\n{zero}");
+    let glued_ok = format!("test a ... ok[CodeGraph builder]\n{zero}");
+    let glued_failed = "test a ... FAILED<output>\n\
+        test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
+    let rows = [
+        (
+            "a 0-failed gap with a non-zero exit",
+            lost_pass,
+            Some(101),
+            outcome(
+                Verdict::Failed,
+                "results that could not be read: the summary counts 2 passed and 0 failed, the test lines 1 passed and 0 failed",
+                Some(101),
+            ),
+        ),
+        (
+            "a gap where a summary counts a failure",
+            lost_failure,
+            Some(101),
+            outcome(
+                Verdict::Broken,
+                "results that could not be read: the summary counts 1 passed and 1 failed, the test lines 1 passed and 0 failed",
+                Some(101),
+            ),
+        ),
+        (
+            "a stray FAILED under a summary counting 0 failed",
+            stray_failed.as_str(),
+            Some(0),
+            outcome(
+                Verdict::Proven,
+                "results that could not be read: the summary counts 1 passed and 0 failed, the test lines 1 passed and 1 failed (y read as failed)",
+                Some(0),
+            ),
+        ),
+        ("output glued after ok", glued_ok.as_str(), Some(0), outcome(Verdict::Proven, "", Some(0))),
+        ("output glued after FAILED", glued_failed, Some(101), outcome(Verdict::Failed, "", Some(101))),
+    ];
+    for (label, output, exit_code, expected) in rows {
+        assert_eq!(cargo_verdict(output, exit_code, &[]), expected, "{label}");
+    }
 }
 
 #[test]
