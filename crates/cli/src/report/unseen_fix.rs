@@ -1,16 +1,12 @@
 //! unseen_fix: what to do about a program a learning run could not watch (spec s8, "A learning run").
 use procio::{Unseen, UnseenWhy};
-use std::path::Path;
 
-/// The folders macOS protects: a program under one of them drops the tracer for itself and all it starts.
-const PROTECTED: [&str; 4] = ["/usr/bin", "/bin", "/sbin", "/System"];
-
-/// The action for `unseen`, by why it was not watched. A protected program under one of the system's folders can be
-/// started by another path; one protected elsewhere (a hardened binary) cannot. The folder test is by path
-/// components, so `/binary/x` is not under `/bin`.
+/// The action for `unseen`, by why it was not watched. A protected program under one of the system's protected
+/// folders (procio's `under_protected_folder`, compared by path component) can be started by another path; one
+/// protected elsewhere (a hardened binary) cannot.
 pub fn unseen_fix(unseen: &Unseen) -> &'static str {
     match unseen.why {
-        UnseenWhy::Protected if PROTECTED.iter().any(|f| unseen.program.starts_with(Path::new(f))) => {
+        UnseenWhy::Protected if procio::under_protected_folder(&unseen.program) => {
             "start the tool by a path outside those folders or make the learning run on Linux"
         }
         UnseenWhy::Protected => "make the learning run on Linux",

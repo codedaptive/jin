@@ -28,7 +28,7 @@ impl Proving for Named {
     fn run(&self, _: &Path, _: &RunArgs) -> Result<RunOutcome, SeamError> {
         Err(missing("run-method"))
     }
-    fn init(&self, _: &Path) -> Result<InitOutcome, SeamError> {
+    fn init_with(&self, _: &Path, _: &InitArgs) -> Result<InitOutcome, SeamError> {
         Err(missing("init-method"))
     }
 }

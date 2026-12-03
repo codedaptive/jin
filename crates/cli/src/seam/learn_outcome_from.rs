@@ -1,5 +1,6 @@
 //! learn_outcome_from: one check's learning run, as the report shows it.
 use super::check_base::check_base;
+use super::glob_free_folder::glob_free_folder;
 use super::problem_from_checks::problem_from_checks;
 use super::LearnOutcome;
 use crate::report::{CheckReport, Verdict};
@@ -11,8 +12,9 @@ use std::time::Duration;
 /// reason as the tool to install. A run that started gives its wall rounded to whole seconds, `measured`. A run that
 /// never started and is not `not available`, `broken` or `hung` is `broken`, "the run did not start": a run that was
 /// not seen is never counted as passing. Each path the cover holds and `ignore` takes out is a note, in order; each
-/// path the cover leaves out is a problem at the check's place, whose fix is the `also` line. `unseen` and
-/// `read_error` are as given.
+/// path the cover leaves out is a problem at the check's place, whose fix is the `also` line: for a path holding `*`
+/// or `?`, which `also` cannot hold, the line names the nearest folder above it that holds neither
+/// (`glob_free_folder`). `unseen` and `read_error` are as given.
 pub(crate) fn learn_outcome_from(check: &checks::Check, learned: runners::LearnRun) -> LearnOutcome {
     let run = learned.run;
     let started = run.report.is_some();
@@ -40,7 +42,10 @@ pub(crate) fn learn_outcome_from(check: &checks::Check, learned: runners::LearnR
                 line: check.line,
                 col: check.col,
                 what: format!("check {} read {path}, which its cover leaves out", check.id),
-                fix: format!("add \"{path}\" to also"),
+                fix: match checks::is_cover_glob(path) {
+                    true => format!("add \"{}\" to also", glob_free_folder(path)),
+                    false => format!("add \"{path}\" to also"),
+                },
             })
         })
         .collect();

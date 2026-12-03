@@ -10,9 +10,8 @@ fn learned(verdict: R, reason: &str, started: bool) -> LearnRun {
     LearnRun {
         run: CheckRun {
             outcome: receipts::Outcome { verdict, reason: reason.into(), exit_code: None },
-            entries: vec![],
             report: started.then_some(RunReport { outcome: procio::Outcome::Exited { code: 0 }, wall: Duration::from_millis(2600), cpu: None }),
-            code_before: None, code_after: None, missing: vec![], results_file: None,
+            ..CheckRun::default()
         },
         left_out: vec![], ignored: vec![], unseen: vec![], read_error: None,
     }
@@ -24,7 +23,7 @@ fn learn_outcome_from_preserves_learning_facts() {
     check.line = 7;
     check.col = 9;
     let mut proven = learned(R::Proven, "", true);
-    proven.left_out.push("data/a".into());
+    proven.left_out = vec!["data/a".into(), "data/st*r/a".into()];
     proven.ignored = vec!["data/b".into(), "data/c".into()];
     proven.unseen.push(Unseen { program: "/bin/sh".into(), why: UnseenWhy::Protected });
     proven.read_error = Some("sort failed".into());
@@ -43,7 +42,7 @@ fn learn_outcome_from_preserves_learning_facts() {
         assert_eq!(result.report.ran_seconds, seconds, "{name}: wall");
         assert_eq!(result.report.ran_duration, seconds.map(|_| DurationWord::Measured), "{name}: duration");
         if name == "proven" {
-            assert_eq!(result.left_out, vec![Problem { file: "sub/jin.toml".into(), line: 7, col: 9, what: "check unit read data/a, which its cover leaves out".into(), fix: "add \"data/a\" to also".into() }], "{name}: left out");
+            assert_eq!(result.left_out, vec![Problem { file: "sub/jin.toml".into(), line: 7, col: 9, what: "check unit read data/a, which its cover leaves out".into(), fix: "add \"data/a\" to also".into() }, Problem { file: "sub/jin.toml".into(), line: 7, col: 9, what: "check unit read data/st*r/a, which its cover leaves out".into(), fix: "add \"data\" to also".into() }], "{name}: left out");
             assert_eq!(result.report.notes, vec!["read data/b, which its ignore takes out of the cover", "read data/c, which its ignore takes out of the cover"], "{name}: ignored");
             assert_eq!(result.unseen, vec![Unseen { program: "/bin/sh".into(), why: UnseenWhy::Protected }], "{name}: unseen");
             assert_eq!(result.read_error.as_deref(), Some("sort failed"), "{name}: read error");

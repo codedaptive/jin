@@ -68,8 +68,7 @@ fn run(outcome: Outcome, entries: Vec<TestEntry>, report: Option<(u64, Option<u6
         }),
         code_before: Some("c0de".into()),
         code_after: Some("c1de".into()),
-        missing: Vec::new(),
-        results_file: None,
+        ..CheckRun::default()
     }
 }
 

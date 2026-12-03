@@ -13,6 +13,7 @@ mod declared_checks;
 mod disk_reader;
 mod first_left_out;
 mod dispute_reply;
+mod glob_free_folder;
 mod glob_notes;
 mod glob_problems;
 mod folder_key;
@@ -21,6 +22,8 @@ mod init_outcome;
 mod is_check_file;
 mod learn_outcome;
 mod learn_outcome_from;
+mod learn_proposal;
+mod learned_also;
 mod left_out_fix;
 mod left_out_only;
 mod left_out_paths;
@@ -95,6 +98,8 @@ mod declared_checks_integration;
 #[cfg(test)]
 mod first_left_out_tests;
 #[cfg(test)]
+mod glob_free_folder_tests;
+#[cfg(test)]
 mod glob_notes_tests;
 #[cfg(test)]
 mod glob_problems_tests;
@@ -104,6 +109,8 @@ mod is_check_file_tests;
 mod left_out_fix_tests;
 #[cfg(test)]
 mod learn_outcome_from_tests;
+#[cfg(test)]
+mod learned_also_tests;
 #[cfg(test)]
 mod left_out_only_tests;
 #[cfg(test)]

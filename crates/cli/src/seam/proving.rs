@@ -44,16 +44,11 @@ pub trait Proving {
     }
 
     /// Sets up the repository holding `folder` for ccjin: a jin.toml proposed from its build files when none is at
-    /// its top, validation/jin/ and the .gitattributes line `validation/jin/** -diff`. `Wired` overrides it
-    /// through the checks crate's proposal; by default a seam does not init and answers `SeamError::Broke`.
-    fn init(&self, _folder: &Path) -> Result<InitOutcome, SeamError> {
+    /// its top, validation/jin/ and the .gitattributes line `validation/jin/** -diff`. Init makes a learning run of
+    /// each proposed check before writing it (spec s4) unless `args.no_learn` (`--no-learn`). `Wired` overrides it
+    /// through the checks crate's proposal and the runners crate's learning run; by default a seam does not init and answers `SeamError::Broke`.
+    fn init_with(&self, _folder: &Path, _args: &InitArgs) -> Result<InitOutcome, SeamError> {
         Err(SeamError::Broke("this seam does not init".to_string()))
-    }
-
-    /// `ccjin init` with its options. By default it is `init(folder)`: init makes no learning run, with or without
-    /// `--no-learn`.
-    fn init_with(&self, folder: &Path, _args: &InitArgs) -> Result<InitOutcome, SeamError> {
-        self.init(folder)
     }
 
     /// Runs each selected check once, whole, under the tracer, and answers one outcome per check: the paths it read

@@ -22,12 +22,9 @@ fn run_output_from_seals_the_reproduces_part_into_the_text() {
     };
     let run = CheckRun {
         outcome: Outcome { verdict: Verdict::Proven, reason: String::new(), exit_code: Some(0) },
-        entries: Vec::new(),
-        report: None,
         code_before: Some("c0de".into()),
         code_after: Some("c0de".into()),
-        missing: Vec::new(),
-        results_file: None,
+        ..CheckRun::default()
     };
     let inputs = RunInputs {
         scope: RunScope::Whole,

@@ -13,6 +13,37 @@ fn helper_reads_fixture() {
 }
 
 #[test]
+#[ignore]
+fn helper_reads_star_fixture() {
+    if std::env::var_os("JIN_CLI_LEARN_STAR").is_some() {
+        std::fs::read("fixtures/st*r/data.txt").unwrap();
+    }
+}
+
+#[test]
+fn learn_verb_reports_glob_path_with_nearest_folder_fix() {
+    let repo = Scratch::repo();
+    let command = vec![
+        std::env::current_exe().unwrap().to_str().unwrap().to_owned(),
+        "--ignored".into(), "--exact".into(),
+        "integration::learn_verb_tests::helper_reads_star_fixture".into(),
+        "--nocapture".into(), "--test-threads=1".into(),
+    ];
+    repo.write("src/main.txt", "source");
+    repo.write("fixtures/st*r/data.txt", "fixture");
+    repo.write("fixtures/st*r/other.txt", "not read");
+    repo.write("fixtures/other.txt", "not read");
+    repo.write("jin.toml", &format!(
+        "[[check]]\nid = \"demo\"\nkind = \"command\"\nrun = {command:?}\ncovers = [\"src/\"]\nenv = {{ JIN_CLI_LEARN_STAR = \"1\" }}\n"
+    ));
+    repo.commit("learn star fixture");
+    let (code, out, err) = repo.run(&["learn"]);
+    assert_eq!(code, 2, "{out} {err}");
+    assert!(out.contains("check demo read fixtures/st*r/data.txt, which its cover leaves out"), "{out}");
+    assert!(out.contains("add \"fixtures\" to also"), "{out}");
+}
+
+#[test]
 fn learn_verb_reports_reads_outside_cover_and_honors_also() {
     let mut failures = Vec::new();
     for (also, json_output, expected) in [(false, false, 2), (false, true, 2), (true, false, 0), (true, true, 0)] {

@@ -5,7 +5,7 @@ use crate::seam::{CheckFileOutcome, InitOutcome, Proving, RunOutcome, SeamError,
 use std::cell::Cell;
 use std::path::Path;
 
-/// A seam whose init answers with a fixed outcome or error and keeps the `no_learn` init_with was given; the other
+/// A seam whose init_with answers with a fixed outcome or error and keeps the `no_learn` it was given; the other
 /// verbs are not asked here.
 struct Fake(Result<InitOutcome, SeamError>, Cell<Option<bool>>);
 
@@ -25,12 +25,9 @@ impl Proving for Fake {
     fn run(&self, _: &Path, _: &RunArgs) -> Result<RunOutcome, SeamError> {
         unreachable!()
     }
-    fn init(&self, _: &Path) -> Result<InitOutcome, SeamError> {
-        self.0.clone()
-    }
-    fn init_with(&self, folder: &Path, args: &InitArgs) -> Result<InitOutcome, SeamError> {
+    fn init_with(&self, _: &Path, args: &InitArgs) -> Result<InitOutcome, SeamError> {
         self.1.set(Some(args.no_learn));
-        self.init(folder)
+        self.0.clone()
     }
 }
 
@@ -54,7 +51,7 @@ fn verb_init_answers_the_outcome_or_the_seam_error() {
             true,
             Ok(kept),
             0,
-            "{\"verb\":\"init\",\"check_file\":\"kept\",\"shapes\":[],\"checks\":[],\"why\":null,\
+            "{\"verb\":\"init\",\"check_file\":\"kept\",\"shapes\":[],\"checks\":[],\"notes\":[],\"why\":null,\
              \"folder\":\"made\",\"gitattributes\":\"there\",\"changed\":true,\"exit\":0,\
              \"next\":\"git add validation/jin, then: ccjin checks\"}\n",
         ),

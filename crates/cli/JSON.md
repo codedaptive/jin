@@ -93,7 +93,7 @@ summed over them, and `seconds_saved` is the union of their measured walls (belo
 | `verb` | string | `learn` |
 | `commit` | null | always null |
 | `checks` | array of objects | one check object (above) per learning run, in order, carrying the run's verdict; `receipt` and `receipt_file` are null, since a learning run writes none. Its `notes` hold, in this order: one line for each path the run read that the check's `ignore` takes out of the cover (`read <path>, which its ignore takes out of the cover`); one line for each program the tracer could not watch, with its fix (`<program> was not watched, so what it read was not seen: <fix>`); and, when the run's reads cannot be sorted, the runner's error (`its reads cannot be sorted, so it gets no also line: <error>`) |
-| `problems` | array of objects | one per path a run read that its check's cover leaves out, in order; each: `file`, `line`, `col` (the check's place in its jin.toml), `what` (`check <id> read <path>, which its cover leaves out`), `fix` (`add "<path>" to also`) |
+| `problems` | array of objects | one per path a run read that its check's cover leaves out, in order; each: `file`, `line`, `col` (the check's place in its jin.toml), `what` (`check <id> read <path>, which its cover leaves out`), `fix` (`add "<path>" to also`; for a path holding `*` or `?`, `add "<folder>" to also`, the nearest folder above it whose path holds neither, `.` at the top) |
 | `partial` | bool | false |
 | `exit` | number | the first that applies: 2 when no check was selected or a check read a path its cover leaves out; 5 when a check's reads cannot be sorted or a run hung or broke; 3 when a program was not watched or a check's tool is not available; else 0 (a failed run alone is 0) |
 | `next` | string | the next step: for 2, the first problem's `fix`, or with none `no check matches: see ccjin checks`; for 5 and 3, the step to run again or the fix; for 0, that there is nothing to add |
@@ -169,7 +169,7 @@ that disagree), then `exit`, `next`.
 
 ## init
 
-`ccjin init`. Members in order:
+`ccjin init [--no-learn]`: before writing a proposed jin.toml it makes a learning run of each check (spec s4), unless `--no-learn`. Members in order:
 
 | Member | Type | Holds |
 |---|---|---|
@@ -177,6 +177,7 @@ that disagree), then `exit`, `next`.
 | `check_file` | string | what it did about the jin.toml at the repository's top: `written`, `kept` or `no shape` |
 | `shapes` | array of strings | the shapes the checks were proposed from (`cargo workspace`, `pytest`); empty unless `written` |
 | `checks` | array of strings | the written check ids in file order; empty unless `written` |
+| `notes` | array of strings | init's notes on the checks it wrote, in check order: `check <id> read <path>, which its cover leaves out; also cannot hold a path with * or ?: add "<folder>" to also`, or why a check is written as drafted (`check <id> is written as drafted: ...`: not installed, did not start, hung, broke, a program not watched with its fix, or reads that cannot be sorted); empty unless `written` |
 | `why` | string or null | the text of why no shape was found; null unless `no shape` |
 | `folder` | string | `made` if it made validation/jin/, else `there` |
 | `gitattributes` | string | `added` if it added the line `validation/jin/** -diff` to .gitattributes, else `there` |
