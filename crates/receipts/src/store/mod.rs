@@ -41,6 +41,9 @@ mod store_check_dir;
 mod store_index;
 mod store_receipts;
 mod sweep;
+mod sweep_failure;
+mod sweep_report;
+mod swept;
 mod test_names;
 mod unfinished;
 mod write_back_locked;
@@ -69,6 +72,8 @@ pub use store::Store;
 use store_check_dir::store_check_dir;
 use store_index::StoreIndex;
 use store_receipts::store_receipts;
+pub use sweep_failure::SweepFailure;
+pub use swept::Swept;
 #[cfg(test)]
 mod test_reach_receipt;
 #[cfg(test)]
