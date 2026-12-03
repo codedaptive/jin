@@ -26,22 +26,28 @@
     the run wasn't seen, otherwise 0.
 - **Section 4.** `ccjin init` makes a learning run of each check it proposes and puts what it finds into `also`.
   `--no-learn` skips this. Learning changes none of init's exit codes.
-- **Sections 4 and 8, the same day** (asked by checks).
+- **Section 6.** The `learn` row is added and the `init` row amended.
+- **Section 20.** Acceptance item 34 is added.
+- **Sections 4 and 8, the same day** (asked by checks; decided by Designer-Jin).
   - Section 4 now says what the checks reader has refused since the covers globs were built: an `also` item holding
     `*` or `?` is refused.
   - A learned path whose name holds either character can't be written in `also`. `ccjin learn` names the nearest
     folder above it whose path holds neither, as the one to add. `ccjin init` doesn't write such a path; its note for
     the check names the path and that folder.
   - Jin's own paths were already left out of the report, so init never writes them either.
-- **Section 8, 2026-12-03** (asked by checks). Exit 5 also covers a runner that cannot work out which packages the
-  run builds: a command cargo refuses, or a package name in no folder or in two. Jin gives no list it could not work
-  out. A `--manifest-path` naming a virtual workspace's manifest builds every member, as at that workspace's top, so
-  its list is empty.
-- **Section 8, 2026-12-03** (asked by Coord-cli). A script whose interpreter the system protects, such as a wrapper
-  run by `/bin/sh`, is named with the programs elsewhere that drop the library. Its fix is to make the learning run
-  on Linux, as the code already said.
-- **Section 6.** The `learn` row is added and the `init` row amended.
-- **Section 20.** Acceptance item 34 is added.
+- **Section 8, 2026-12-03** (asked by checks; decided by Designer-Jin). Exit 5 also covers a runner that cannot work
+  out which packages the run builds: a command cargo refuses, or a package name in no folder or in two. Jin gives no
+  list it could not work out. A `--manifest-path` naming a virtual workspace's manifest builds every member, as at
+  that workspace's top, so its list is empty.
+- **Section 8, 2026-12-03** (asked by Coord-cli; decided by Designer-Jin). A script whose interpreter the system
+  protects, such as a wrapper run by `/bin/sh`, is named with the programs elsewhere that drop the library. Its fix is
+  to make the learning run on Linux, as the code already said.
+- **Section 8, later on 2026-12-03** (asked by checks; decided by Designer-Jin). A `-p` name that cargo cannot
+  select is a command cargo refuses, so `ccjin learn` exits 5, even when exactly one folder holds that package. cargo
+  can select the package of the manifest it loads, a member of that manifest's workspace, or a package one of those
+  depends on by path, directly or through another. Why: with no workspace, `-p` naming a package elsewhere in the
+  repository that the nearest package does not depend on gave an empty list, though cargo refuses that run. The
+  section already named a command cargo refuses; this says which `-p` names that covers.
 
 ## Why
 A receipt stands while its cover is unchanged, so a file the run reads outside the cover can change and leave a wrong

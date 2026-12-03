@@ -18,16 +18,17 @@
   beside `proven` the newer receipt stands. Across platforms the check is `flaky` when no platform is `failed` and one
   is `flaky`. `ccjin proven` reads `flaky_ok` from the commit's `jin.toml`.
 - **Section 11.** When every rerun test passes, the check is now `flaky`, not `proven`.
-- **Section 13, the same day** (asked by Coord-receipts). A `--reach` base receipt must be `proven`, or `flaky`
-  where flaky counts for the check, so the base follows the same rule as every other answer.
-- **Sections 9 and 11, 2026-12-03** (asked by runners, through Orc-Jin).
+- **Section 20.** Acceptance item 33 is added.
+- **Section 13, the same day** (asked by Coord-receipts; decided by Designer-Jin). A `--reach` base receipt must be
+  `proven`, or `flaky` where flaky counts for the check, so the base follows the same rule as every other answer.
+- **Sections 9 and 11, 2026-12-03** (asked by runners, through Orc-Jin; decided by Designer-Jin).
   - A test that the test tool itself retried to a pass in the same run is `flaky` too, as nextest, surefire, Vitest
     and pytest-rerunfailures do.
   - It is listed with its first failed attempt's place and message. It makes the check `flaky` unless a test failed.
   - Where the tool's output doesn't show the failed attempt, the test reads as passed.
   - Why: Bob's words were a check that "fails and then passes on retry". Every reader had turned a tool's own retry
     into a plain pass, which hid flaky tests in cli's acceptance run.
-- **Sections 7, 11 and 14, later on 2026-12-03** (asked by runners, through Orc-Jin).
+- **Sections 7, 11 and 14, later on 2026-12-03** (asked by runners, through Orc-Jin; decided by Designer-Jin).
   - A tool's mark that a pass came after a retry shows the retry, even with no failed attempt printed: nextest's
     `FLAKY 2/3`, which it prints only after a failed try, and Vitest's `(retry x2)` on a passing test.
     pytest-rerunfailures' `RERUN` line is a failed attempt. The entry's place and message are given where the output
@@ -39,7 +40,12 @@
   - A `flaky` receipt reproduces as a dispute reads it: `flaky` is a pass, so it agrees with a `proven` or `flaky`
     second run, and a `proven` receipt agrees with a `flaky` one. Section 14 had named only `proven` and `failed`,
     so a flaky receipt never reproduced.
-- **Section 20.** Acceptance item 33 is added.
+- **Section 14, the same day** (asked by receipts, through Orc-Jin; decided by Designer-Jin). `ccjin reproduce`'s exit
+  code answers whether the receipt reproduced: 0 when it agreed and 1 when it did not, after section 9's codes for a
+  run with nothing to compare (5, 3, 4). A `failed` or `flaky` second run that agrees exits 0. Its reply shows the
+  verdict and the flaky tests, and exit 7 is not used. Why: the spec gave reproduce no exit code of its own. Once
+  `flaky` agreed with `proven`, a flaky rerun of a proven receipt went from exit 1 to exit 0, and nothing said whether
+  exit 7 applied. The code already answered a `failed` receipt that reproduced with 0.
 
 ## Why
 A pass that needed a second try is weaker evidence than a clean pass, and calling it `proven` hid that from every

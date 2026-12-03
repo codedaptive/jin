@@ -9,9 +9,9 @@
   between those counts and the test lines read never makes the run `broken`. The counts are libtest's, the verdict
   comes from them and the exit code, and the reason names the gap. A gap where a count says a test failed still makes
   the run `broken`. A test line on which the test's own output follows its status is read as that status.
-- **Section 10, the same day** (Coord-runners, through Orc-Jin). Where every count says 0 failed, no test is
-  listed as failed: a line that reads as a failure, as `test <name> ... FAILED`, is not libtest's, so it gives its test
-  no entry, and the reason names the line.
+- **Section 10, the same day** (asked by Coord-runners, through Orc-Jin; decided by Designer-Jin). Where every count
+  says 0 failed, no test is listed as failed: a line that reads as a failure, as `test <name> ... FAILED`, is not
+  libtest's, so it gives its test no entry, and the reason names the line.
 
 ## Why
 tessera's landing was held on receipt 673858738bf5aa70: libtest counted 289 passed and 0 failed, but the runner read
