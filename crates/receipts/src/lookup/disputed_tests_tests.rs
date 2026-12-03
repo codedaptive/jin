@@ -1,4 +1,4 @@
-use crate::receipt::Verdict::{Failed, Proven};
+use crate::receipt::Verdict::{Failed, Flaky, Proven};
 use crate::receipt::{FailingTest, Receipt};
 
 use super::{disputed_tests, fixture_receipt, Dispute};
@@ -30,9 +30,14 @@ fn proven(id: &str, platform: &str, skipped: u64) -> Receipt {
     receipt
 }
 
+/// A flaky receipt that skipped no tests.
+fn flaky(id: &str, platform: &str) -> Receipt {
+    fixture_receipt(id, platform, 10, Flaky)
+}
+
 #[test]
 fn disputed_tests_names_what_a_failure_failed_and_a_pass_passed() {
-    let rows: [Row; 10] = [
+    let rows: [Row; 11] = [
         ("failed in one, passed in the other", vec![proven("p1", LINUX, 0), failed("f1", MAC, &["t::a"])],
             &[("p1", &["t::a", "t::b"])], &[], &[]),
         ("a failure the proven run never ran", vec![proven("p1", LINUX, 0), failed("f1", LINUX, &["t::a", "t::new"])],
@@ -53,6 +58,8 @@ fn disputed_tests_names_what_a_failure_failed_and_a_pass_passed() {
             &["t::a"]),
         ("a failed run's own list is not a pass", vec![proven("p1", LINUX, 0), failed("f1", LINUX, &["t::a"])],
             &[("p1", &["t::b"]), ("f1", &["t::a"])], &[], &[]),
+        ("a flaky run's tests are passes", vec![flaky("k1", LINUX), failed("f1", LINUX, &["t::a", "t::c"])],
+            &[("k1", &["t::a", "t::b"])], &[], &["t::a"]),
     ];
     for (name, receipts, lists, skips, expected) in rows {
         let of = |by_id: Names, receipt: &Receipt| -> Option<Vec<String>> {

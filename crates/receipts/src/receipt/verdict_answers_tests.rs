@@ -1,9 +1,10 @@
 use super::{verdict_answers, Verdict};
 
 #[test]
-fn proven_and_failed_answer() {
-    assert!(verdict_answers(Verdict::Proven));
-    assert!(verdict_answers(Verdict::Failed));
+fn proven_failed_and_flaky_answer() {
+    for verdict in [Verdict::Proven, Verdict::Failed, Verdict::Flaky] {
+        assert!(verdict_answers(verdict), "{verdict:?}");
+    }
 }
 
 #[test]

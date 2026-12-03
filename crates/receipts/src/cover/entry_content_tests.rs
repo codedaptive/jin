@@ -35,3 +35,14 @@ fn a_clone_is_independent_of_the_original() {
     assert_eq!(original, EntryContent::Link { target: "a".into() });
     assert_eq!(copy, EntryContent::Link { target: "ab".into() });
 }
+
+#[test]
+fn file_builds_a_file_entry_with_its_executable_bit_and_bytes() {
+    let rows = [
+        (EntryContent::file(false, b"abc".to_vec()), EntryContent::File { executable: false, bytes: b"abc".to_vec() }),
+        (EntryContent::file(true, b"abc".to_vec()), EntryContent::File { executable: true, bytes: b"abc".to_vec() }),
+    ];
+    for (built, expected) in rows {
+        assert_eq!(built, expected);
+    }
+}

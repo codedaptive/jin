@@ -10,14 +10,14 @@ use super::{counts_for_key, dispute_among, narrowing_admits, started_order, Narr
 /// deleted).
 ///
 /// A directory receipt made on `platform` that counts for `key` is valid when its verdict answers and its build
-/// signature checks (`narrowing_admits` under the default narrowing). When the valid ones hold both a `proven` and a
-/// `failed` one they dispute (`dispute_among`), and when there is no valid one there is nothing to keep; either way
-/// nothing is returned, receipts whose signature does not check included. Otherwise the newest valid one is kept, and
-/// the result is every older valid one, which shares its verdict, together with every receipt of the platform and key
-/// whose signature does not check (`narrowing_admits`), whatever its verdict (`counts_for_key` excludes
-/// `not available`), that started before the kept one, oldest first. Such a receipt never decides what is kept and has
-/// no part in the dispute; one newer than the kept one stays. A signed receipt whose verdict does not answer is never
-/// returned. Receipts of other platforms are never returned.
+/// signature checks (`narrowing_admits` under the default narrowing). When the valid ones hold both a pass (`proven`
+/// or `flaky`) and a `failed` one they dispute (`dispute_among`), and when there is no valid one there is nothing to
+/// keep; either way nothing is returned, receipts whose signature does not check included. Otherwise the newest valid
+/// one is kept, and the result is every older valid one, which agrees with it (both pass, or both `failed`), together
+/// with every receipt of the platform and key whose signature does not check (`narrowing_admits`), whatever its
+/// verdict (`counts_for_key` excludes `not available`), that started before the kept one, oldest first. Such a receipt
+/// never decides what is kept and has no part in the dispute; one newer than the kept one stays. A signed receipt
+/// whose verdict does not answer is never returned. Receipts of other platforms are never returned.
 pub(crate) fn agreeing_older<'a>(
     candidates: &'a [StoredReceipt],
     key: &ReceiptKey,

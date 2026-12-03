@@ -24,6 +24,7 @@ pub(super) fn fixture_receipt(id: &str, platform: &str, started_ms: u64, verdict
             commit: None,
             clean: None,
             sealed: false,
+            outside: Vec::new(),
         },
         platform: platform.into(),
         tools: BTreeMap::new(),

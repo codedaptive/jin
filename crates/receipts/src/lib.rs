@@ -1,8 +1,8 @@
 //! receipts: one receipt per run, never changed afterwards, and the answer from one.
 //!
 //! The build signature that tells receipts made by a given build from others (`build`), the covered-code hash and the
-//! key (`cover`, `key`), the covered entries from a commit (`entries`), the proof at a commit, a reach run's base
-//! receipt and the tests a dispute is about at a commit (`proof`), the receipt and its id
+//! key (`cover`, `key`), the covered entries from a commit (`entries`), the check files of a commit, the proof at a
+//! commit, a reach run's base receipt and the tests a dispute is about at a commit (`proof`), the receipt and its id
 //! (`receipt`), whether a second run agrees with a receipt or a claim (`reproduce`), the list of test names
 //! (`test_names`), the scrub of what a shared receipt may hold (`scrub`), the shared directory `validation/jin/`
 //! (`directory`), the local store `.jin/` (`store`), one run at a time per folder (`process`, `lock`, `run`), the
@@ -32,8 +32,8 @@ pub(crate) mod test_repo;
 
 pub use build::{build_key, sign, signature_valid};
 pub use cover::{
-    check_cover_paths, check_cover_rules, code_hash, covered_entries, entry_digest, file_digests, ignore_matches,
-    CoverEntry, CoverRules, EntryContent,
+    bytes_digest, check_cover_paths, check_cover_rules, code_hash, covered_entries, entry_digest, file_digests,
+    ignore_matches, CoverEntry, CoverRules, EntryContent,
 };
 pub use digest::sha256_hex;
 pub use directory::{
@@ -44,22 +44,23 @@ pub use entries::{commit_entries, EntriesError};
 pub use key::{check_definition_hash_with, check_key, make_key, DefinitionHash, KeyError, ReceiptKey};
 pub use lock::{acquire_lock, LockHeld, RunLock};
 pub use lookup::{
-    answer_on_platform, changed_since, check_rules_of, dispute_for_check, disputed_tests, narrowed_candidates,
-    newest_counting, reach_answer, standing_for_key, Answer, ChangeKind, CheckAnswer, CheckRules, Dispute, FileChange,
-    Narrowing, Standing,
+    answer_on_platform, changed_since, check_rules_of, dispute_for_check, disputed_tests, flaky_counts,
+    narrowed_candidates, narrowed_for_platforms, newest_counting, reach_answer, standing_for_key, unmatched_for_key,
+    whole_check_receipt, Answer, ChangeKind, CheckAnswer, CheckRules, Dispute, FileChange, Narrowing, Standing,
 };
-pub use platform::{current_platform, now_ms, Here};
+pub use platform::{current_platform, mismatch_of, now_ms, Here, Mismatch, UNREADABLE_VERSION};
 pub use process::process_alive;
 pub use proof::{
-    base_receipt_at, base_receipt_at_narrowed, disputed_tests_at_commit, proof_at_commit, proof_at_commit_with,
-    CheckProof, CommitProof, NarrowedProof, PackageProblem, ProofError,
+    base_receipt_at, base_receipt_at_narrowed, commit_check_files, disputed_tests_at_commit, proof_at_commit,
+    proof_at_commit_with, CheckProof, CommitFiles, CommitFilesError, CommitProof, NarrowedProof, PackageProblem,
+    ProofError,
 };
 pub use receipt::{
     duration_word_text, key_of, read_full_receipt_file, read_receipt_file, receipt_id, receipt_text_without_id,
     receipt_times, seal_full_receipt, seal_full_receipt_built, seal_receipt, seal_receipt_built, verdict_answers,
     verdict_label, CheckPart, CodePart, DurationWord, Durations, FailingTest, FullReceipt, LogPart, NotFinite, Number,
-    Outcome, Reach, Receipt, ReceiptFileError, Repeated, ReproducesPart, RunScope, SealedReceipt, StoredReceipt,
-    TestsPart, TimeAnswer, TimePart, Verdict,
+    Outcome, OutsideEntry, OutsideState, Reach, Receipt, ReceiptFileError, Repeated, ReproducesPart, RunScope,
+    SealedReceipt, StoredReceipt, TestsPart, TimeAnswer, TimePart, Verdict,
 };
 pub use reproduce::{
     claim_agrees, number_agrees, ran_on_commit_code, receipt_agrees, reproducible_at_commit, verdict_agrees,

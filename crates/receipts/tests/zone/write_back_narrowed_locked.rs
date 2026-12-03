@@ -1,6 +1,9 @@
 use std::{fs, time::Duration};
 
-use receipts::{current_platform, open_store, seal_receipt, seal_receipt_built, Narrowing, RunScope, Verdict};
+use receipts::{
+    current_platform, key_of, open_store, seal_receipt, seal_receipt_built, standing_for_key, CheckRules, Narrowing,
+    OutsideEntry, OutsideState, RunScope, Verdict,
+};
 use serde_json::json;
 use tempfile::TempDir;
 
@@ -46,6 +49,53 @@ fn write_back_narrowed_locked_writes_only_admitted_receipts() {
         assert_eq!(fs::read(&file).ok(), answer.then(|| a.text.clone().into_bytes()), "{case}: written");
         // An admitted write-back leaves one receipt for the check and platform, so B goes; a refused one leaves it.
         assert_eq!(folder.join(format!("{}.json", b.receipt.id)).exists(), !answer, "{case}: B remains unless replaced");
+    }
+}
+
+#[test]
+fn write_back_narrowed_locked_writes_only_a_receipt_under_the_asked_outside_state() {
+    let lab = |digest: &str| {
+        vec![OutsideEntry { entry: "../lab".into(), state: OutsideState::File { digest: digest.into() } }]
+    };
+    // Each row: case, the narrowing's outside state, whether a later receipt under "y" is present, answer.
+    // The receipt to write was recorded under state "x".
+    let rows = [
+        ("another outside state", lab("y"), false, false),
+        ("the same outside state", lab("x"), false, true),
+        ("later receipt under another outside state", lab("x"), true, false),
+    ];
+    for (case, asked, later_other_state, answer) in rows {
+        let repo = TempDir::new().unwrap();
+        let mut store = open_store(repo.path()).unwrap();
+        let (plain, _, names) = receipt(RunScope::Whole, &current_platform(), 1, Verdict::Proven);
+        let mut recorded = plain.receipt;
+        recorded.code.outside = lab("x");
+        let a = seal_receipt_built(recorded, BUILD);
+        store.publish(&a, &names, RunScope::Whole, b"", &json!([{"name": "suite::one"}, {"name": "suite::two"}])).unwrap();
+        let file = repo.path().join(format!("validation/jin/unit/{}.json", a.receipt.id));
+        fs::remove_file(&file).unwrap();
+        store.refresh().unwrap();
+        let later_file = if later_other_state {
+            let (plain, _, names) = receipt(RunScope::Whole, &current_platform(), 2, Verdict::Failed);
+            let mut recorded = plain.receipt;
+            recorded.code.outside = lab("y");
+            let b = seal_receipt_built(recorded, "other-build");
+            store.publish(&b, &names, RunScope::Whole, b"", &json!([{"name": "suite::one"}, {"name": "suite::two"}])).unwrap();
+            Some(repo.path().join(format!("validation/jin/unit/{}.json", b.receipt.id)))
+        } else {
+            None
+        };
+        let narrowing = Narrowing { build: Some(BUILD.into()), outside: Some(asked), ..Default::default() };
+
+        let got = store.write_back_narrowed_locked(&a.receipt.id, &narrowing, Duration::from_millis(10), &mut |_| {});
+
+        assert_eq!(got.unwrap(), answer, "{case}");
+        assert_eq!(fs::read(&file).ok(), answer.then(|| a.text.clone().into_bytes()), "{case}: written");
+        if let Some(later_file) = later_file {
+            assert!(later_file.exists(), "{case}: later receipt remains");
+            let standing = standing_for_key(&store.receipts("unit"), &key_of(&a.receipt), &CheckRules::default(), &Narrowing::default());
+            assert_eq!(standing.answer.map(|answer| answer.receipt.outcome.verdict), Some(Verdict::Failed), "{case}: status");
+        }
     }
 }
 

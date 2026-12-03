@@ -22,6 +22,30 @@ enum Ask {
 }
 
 #[test]
+fn an_only_receipt_scoped_reach_is_not_written_back() {
+    let repo = TempDir::new().unwrap();
+    let mut store = open_store(repo.path()).unwrap();
+    let (plain, names) = test_receipt("unit", &current_platform(), 2, Verdict::Proven, &["t::r"]);
+    let mut reach = test_reach_receipt(&plain, BASE).receipt;
+    reach.only = Some(vec!["t::r".into()]);
+    let reach = seal_receipt(reach);
+    let id = &reach.receipt.id;
+    store.publish(&reach, &names, RunScope::Reach, b"", &json!([{"name": "t::r"}])).unwrap();
+    assert_eq!(store.receipt(id).unwrap().scope, RunScope::Only);
+
+    fs::write(repo.path().join(format!(".jin/receipts/unit/{id}.scope")), "\"reach\"").unwrap();
+    fs::remove_file(repo.path().join(".jin/index.json")).unwrap();
+    let mut store = open_store(repo.path()).unwrap();
+    let stored = store.receipt(id).unwrap();
+    assert_eq!((stored.scope, stored.in_directory), (RunScope::Reach, false));
+
+    let key = ReceiptKey { code: "c0de".into(), definition: "ab12".into() };
+    assert!(!store.write_back_reach_locked(id, BASE, &key, Duration::from_millis(10), &mut |_| {}).unwrap());
+    assert!(!repo.path().join(".jin/lock").exists());
+    assert!(!repo.path().join(format!("validation/jin/unit/{id}.json")).exists());
+}
+
+#[test]
 fn writes_back_only_the_reach_receipt_of_the_base_and_key() {
     // Each row: case, whether the id asked is the reach receipt's (else the whole receipt's), the write-back asked,
     // whether it is written.

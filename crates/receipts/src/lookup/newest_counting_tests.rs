@@ -42,7 +42,7 @@ fn newest_counting_picks_the_newest_receipt_that_counts() {
         ("a reach receipt alone", vec![reach], vec![], false, None),
     ];
     for (name, stored, platforms, fresh, expected) in rows {
-        let rules = CheckRules { platforms: platforms.into_iter().map(String::from).collect(), fresh };
+        let rules = CheckRules { platforms: platforms.into_iter().map(String::from).collect(), fresh, flaky_ok: false };
         let got = newest_counting(&stored, &fixture_key(), &rules);
         assert_eq!(got.as_ref().map(|answer| (answer.receipt.id.as_str(), answer.in_directory)), expected, "{name}");
     }

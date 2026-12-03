@@ -99,3 +99,37 @@ fn a_plain_value_of_a_plain_name_does_not() {
     assert!(!looks_secret("OPENAI=sk-learn"));
     assert!(!looks_secret("retries=3"));
 }
+
+#[test]
+fn a_token_after_an_underscore_looks_secret() {
+    for word in [
+        "case_ghp_16C7e42F292c6912E7710c838347Ae178B4a",
+        "case_sk-proj-abcdefgh12345678",
+        "case_xoxb-123456789012-abcdefghij",
+        "case_AKIAIOSFODNN7EXAMPLE",
+    ] {
+        assert!(looks_secret(word), "{word}");
+    }
+}
+
+#[test]
+fn a_long_hex_or_base64_run_looks_secret() {
+    for word in [
+        // 40 hex characters: a SHA-1.
+        "da39a3ee5e6b4b0d3255bfef95601890afd80709",
+        // 42 base64 characters, mixed case with `+`, `/` and `=`.
+        "U2VjcmV0S2V5+Zm9v/YmFyQmF6MTIzNDU2Nzg5MA==",
+    ] {
+        assert!(looks_secret(word), "{word}");
+    }
+}
+
+#[test]
+fn a_snake_case_run_of_short_segments_does_not_look_secret() {
+    assert!(!looks_secret("launchers_tests::the_table_holds_the_seven_launchers_of_spec_s10_in_order"));
+    // The accepted limit: an all-lowercase key with underscores whose segments are all shorter than 16 characters
+    // (41 characters, segments of 10 and 8) reads as an identifier and is kept.
+    assert!(!looks_secret("a1b2c3d4e5_f6a7b8c9d0_e1f2a3b4c5_d6e7f8a9"));
+    // One segment of 16 or more characters is taken for a key: the 40 hex characters after `case_`.
+    assert!(looks_secret("case_da39a3ee5e6b4b0d3255bfef95601890afd80709"));
+}

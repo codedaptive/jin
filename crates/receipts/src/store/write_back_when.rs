@@ -13,19 +13,19 @@ use super::layout::TMP;
 use super::{rebuild_index, save_index, share_receipt, Store};
 
 impl Store {
-    /// Writes receipt `id` from the store into `validation/jin/` (spec s7 write-back) when the directory lacks it
-    /// and `writable` accepts it, and returns whether the receipt is in the directory afterwards. A receipt already in
-    /// the directory answers true; one `writable` refuses answers false. Where a receipt of the same check, platform
-    /// and key that started later is already in the directory, that one stands whatever its build or signature (spec
-    /// s7, the newest attempt stands): nothing is written and the answer is false, since `id` is not in the directory
-    /// and the caller must not answer from it. The write replaces the same check's other receipts for the platform, of
-    /// any code, as `publish` does, so no other readable receipt of the check for the platform is left in the
-    /// directory. The first answer comes from the index as loaded (or last refreshed). The test names from its results
-    /// (`test_names`) are read next, before the lock; they hash to the receipt's own list, so they are right under it
-    /// too. When they cannot be read, or do not hash to it, nothing is written, the answer is false and the lock is not
-    /// taken. Only when there is something to write does it take `.jin/lock`, read the index again under it and
-    /// decide again, since another run may have written the receipt, or a later one, first. The file is copied byte
-    /// for byte from the store, with those names.
+    /// Writes receipt `id` from the store into `validation/jin/` (spec s7 write-back) when the directory lacks it and
+    /// `writable` accepts it, and returns whether the receipt is in the directory afterwards. A receipt already in the
+    /// directory answers true; one `writable` refuses answers false. Where a receipt of the same check, platform and
+    /// key that started later is already in the directory, that one stands whatever its build, signature or outside
+    /// state (spec s7: a write-back never takes the place of a newer attempt): nothing is written and the answer is
+    /// false, since `id` is not in the directory and the caller must not answer from it. The write replaces the same
+    /// check's other receipts for the platform, of any code, as `publish` does, so no other readable receipt of the
+    /// check for the platform is left in the directory. The first answer comes from the index as loaded (or last
+    /// refreshed). The test names from its results (`test_names`) are read next, before the lock; they hash to the
+    /// receipt's own list, so they are right under it too. When they cannot be read, or do not hash to it, nothing is
+    /// written, the answer is false and the lock is not taken. Only when there is something to write does it take
+    /// `.jin/lock`, read the index again under it and decide again, since another run may have written the receipt, or
+    /// a later one, first. The file is copied byte for byte from the store, with those names.
     /// `interval` and `on_wait` are the caller's, as for `acquire_lock`.
     pub(super) fn write_back_when(
         &mut self,
@@ -57,8 +57,8 @@ impl Store {
     }
 }
 
-/// `to_write`'s decision on receipt `id`, then the answer false when a later receipt of its key is in the directory
-/// on its platform, whatever its build or signature.
+/// `to_write`'s decision on receipt `id`, then the answer false when a later receipt of its key is in the directory on
+/// its platform, whatever its build, signature or outside state.
 fn decide(store: &Store, id: &str, writable: &dyn Fn(&StoredReceipt) -> bool) -> ControlFlow<bool, StoredReceipt> {
     let stored = to_write(store.receipt(id), writable)?;
     if later_same_key_stands(&store.receipts(&stored.receipt.check.id), &stored) {
@@ -68,8 +68,8 @@ fn decide(store: &Store, id: &str, writable: &dyn Fn(&StoredReceipt) -> bool) ->
 }
 
 /// Whether `receipts` holds one in the directory for `stored`'s platform and key that started after it (equal start
-/// times: the greater id), whatever its build or signature: where more than one receipt for a platform matches the
-/// code, the one that started last stands (spec s7).
+/// times: the greater id), whatever its build, signature or outside state: where more than one receipt for a platform
+/// matches the code, the one that started last stands (spec s7).
 fn later_same_key_stands(receipts: &[StoredReceipt], stored: &StoredReceipt) -> bool {
     let key = key_of(&stored.receipt);
     receipts.iter().any(|it| {

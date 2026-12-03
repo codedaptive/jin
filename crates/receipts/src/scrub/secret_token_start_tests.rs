@@ -37,3 +37,10 @@ fn a_double_colon_path_holds_no_token() {
     assert_eq!(secret_token_start("tests::auth::login_works"), None);
     assert_eq!(secret_token_start("a::ghp_16C7e42F292c6912E7710c838347Ae178B4a"), None);
 }
+
+#[test]
+fn a_token_after_an_underscore_starts_after_it() {
+    // `case_` is five bytes.
+    assert_eq!(secret_token_start("case_sk-proj-abcdefgh12345678"), Some(5));
+    assert_eq!(secret_token_start("assertion_failed_left_right"), None);
+}

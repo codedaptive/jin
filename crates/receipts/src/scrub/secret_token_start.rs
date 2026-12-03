@@ -13,14 +13,18 @@ const AWS_KEY_PREFIX: &str = "AKIA";
 const AWS_KEY_REST: usize = 16;
 
 /// Where a token starts in `core` (a word's token characters, see `word_core`): 0 when `core` itself has a
-/// well-known prefix, is an AWS key id or a JWT (`eyJ` and two dots); else the byte just after the first `=` or
-/// lone `:` whose value is one, whatever the name before it (`OPENAI=sk-...`). None when it holds no token.
+/// well-known prefix, is an AWS key id or a JWT (`eyJ` and two dots); else the byte just after the first `=`,
+/// lone `:` or `_` that one follows, whatever comes before it (`OPENAI=sk-...`, `case_sk-...`). None when it holds
+/// no token.
 pub(super) fn secret_token_start(core: &str) -> Option<usize> {
     if is_token(core) {
         return Some(0);
     }
     let bytes = core.as_bytes();
-    (0..bytes.len()).filter(|&at| is_separator(bytes, at)).map(|at| at + 1).find(|&value| is_token(&core[value..]))
+    (0..bytes.len())
+        .filter(|&at| bytes[at] == b'_' || is_separator(bytes, at))
+        .map(|at| at + 1)
+        .find(|&value| is_token(&core[value..]))
 }
 
 fn is_token(text: &str) -> bool {

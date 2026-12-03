@@ -9,14 +9,17 @@ use super::Store;
 
 impl Store {
     /// `write_back_reach_locked` for a reach receipt `narrowing_admits` admits (validly build-signed, of `build` when
-    /// set, and carrying a validly build-signed base receipt): the stored reach receipt `id` of `base` and `key` is
-    /// written into `validation/jin/` as `write_back_reach_locked` writes it, and the answer is whether it is in
-    /// the directory afterwards. A receipt the narrowing refuses, or an unknown id, answers false without the lock, even when it is already in the directory.
-    /// A later receipt of the same key on the platform in the directory stands over `id` whatever its build or
-    /// signature (spec s7, the newest attempt stands): when `id` is not itself in the directory, nothing is written and
-    /// the answer is false. The narrowing filters only the receipt to write. Once it writes, it replaces the check's
-    /// other receipts for the platform as `write_back_reach_locked` does, those the narrowing refuses included. The
-    /// caller passes its wait-report `interval` and `on_wait` callback, as for `acquire_lock`.
+    /// set, made here under `here`, recorded under the outside state the narrowing's `outside` asks, and carrying a
+    /// validly build-signed base receipt): the stored reach receipt `id` of `base` and `key` is written into
+    /// `validation/jin/` as `write_back_reach_locked` writes it, and the answer is whether it is in the directory
+    /// afterwards. A receipt with `only` names (kept in the store only, s13), one the narrowing refuses, one recorded
+    /// under another outside state than the narrowing's `outside` asks included, or an unknown id answers false without
+    /// the lock, even when it is already in the directory. A later receipt of the same key on the platform in the
+    /// directory stands over `id` whatever its build, signature or outside state (spec s7: a write-back never takes the
+    /// place of a newer attempt): when one stands and `id` is not itself in the directory, nothing is written and the
+    /// answer is false. The narrowing filters only the receipt to write. Once it writes, it replaces the check's other
+    /// receipts for the platform, of any code and whatever the narrowing says of them, as `write_back_reach_locked`
+    /// does. The caller passes its wait-report `interval` and `on_wait` callback, as for `acquire_lock`.
     pub fn write_back_reach_narrowed_locked(
         &mut self,
         id: &str,
@@ -31,6 +34,7 @@ impl Store {
                 && stored.receipt.outcome.verdict != Verdict::NotAvailable
                 && key_of(&stored.receipt) == *key
                 && stored.receipt.reach.as_ref().is_some_and(|reach| reach.base == base)
+                && stored.receipt.only.is_none()
                 && narrowing_admits(&stored.receipt, narrowing)
         };
         if !self.receipt(id).is_some_and(|stored| answers(&stored)) {

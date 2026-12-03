@@ -24,6 +24,7 @@ pub(super) fn fixture_receipt() -> Receipt {
             commit: None,
             clean: Some(true),
             sealed: false,
+            outside: Vec::new(),
         },
         platform: "linux-x86_64".into(),
         tools: BTreeMap::from([("cargo".to_owned(), "1.80.0".to_owned())]),

@@ -13,6 +13,7 @@ fn code(clean: Option<bool>, before: &str, after: &str) -> CodePart {
         commit: Some("abc123".into()),
         clean,
         sealed: false,
+        outside: Vec::new(),
     }
 }
 
