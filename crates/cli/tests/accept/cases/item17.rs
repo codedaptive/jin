@@ -179,8 +179,13 @@ fn gap(ran: &Ran) -> &'static str {
     if ran.code == Some(3) { "runner gap (not available, exit 3): " } else { "" }
 }
 
-/// The exit code and the check's line, or the first line of stderr, kept short for the report.
+/// The exit code (or "killed or past the case's limit" when there is none) and the check's line, or else the last
+/// line of stderr, where ccjin's latest "still running" progress line shows how far the run got; kept to 90 chars.
 fn saw(ran: &Ran) -> String {
-    let text = Some(line(ran)).filter(|l| !l.is_empty()).or_else(|| ran.stderr.lines().next()).unwrap_or("");
-    format!("exit {:?}, {:?}", ran.code, text.chars().take(90).collect::<String>())
+    let text = Some(line(ran)).filter(|l| !l.is_empty()).or_else(|| ran.stderr.lines().last()).unwrap_or("");
+    let text = text.chars().take(90).collect::<String>();
+    match ran.code {
+        Some(code) => format!("exit {code}, {text:?}"),
+        None => format!("killed or past the case's limit, {text:?}"),
+    }
 }

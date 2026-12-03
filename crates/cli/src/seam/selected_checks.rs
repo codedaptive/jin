@@ -15,8 +15,8 @@ use std::path::{Path, PathBuf};
 /// The repository's top folder holding `folder`, the declared checks `selectors` and `level` select there, in
 /// order, and the check files read. Any problem in the check files is `SeamError::Problems`. A selected check whose
 /// `covers` or `also` take in a path the folder's sparse patterns leave out, or whose own `jin.toml` or
-/// `validation/jin/` is left out, refuses the whole selection (spec s7, s8; `refuse_left_out`). Nothing is opened or
-/// written.
+/// `validation/jin/` is left out, refuses the whole selection (spec s7, s8; `refuse_left_out`). It only reads: no
+/// store is opened and nothing is written.
 pub(super) fn selected_checks(
     folder: &Path,
     selectors: &[String],

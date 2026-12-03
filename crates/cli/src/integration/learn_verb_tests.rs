@@ -1,5 +1,7 @@
 #![cfg(any(target_os = "macos", target_os = "linux"))]
 
+use serde_json::{json, Value};
+
 use super::scratch_repo::Scratch;
 
 #[test]
@@ -13,7 +15,7 @@ fn helper_reads_fixture() {
 #[test]
 fn learn_verb_reports_reads_outside_cover_and_honors_also() {
     let mut failures = Vec::new();
-    for (also, expected) in [(false, 2), (true, 0)] {
+    for (also, json_output, expected) in [(false, false, 2), (false, true, 2), (true, false, 0), (true, true, 0)] {
         let result = std::panic::catch_unwind(|| {
             let repo = Scratch::repo();
             let command = vec![
@@ -30,16 +32,34 @@ fn learn_verb_reports_reads_outside_cover_and_honors_also() {
                 if also { "also = [\"fixtures/data.txt\"]\n" } else { "" },
             ));
             repo.commit("learn fixture");
-            let (code, out, err) = repo.run(&["learn"]);
-            assert_eq!(code, expected, "also={also}: {out} {err}");
-            if !also {
-                assert!(out.contains("add \"fixtures/data.txt\" to also"), "also={also}: {out} {err}");
-                assert!(out.contains("jin.toml:"), "also={also}: {out} {err}");
+            let words: &[&str] = if json_output { &["learn", "--json"] } else { &["learn"] };
+            let (code, out, err) = repo.run(words);
+            assert_eq!(code, expected, "also={also} json={json_output}: {out} {err}");
+            if json_output {
+                assert_eq!(out.lines().count(), 1, "{out}");
+                let answer: Value = serde_json::from_str(&out).unwrap();
+                assert_eq!(answer["verb"], json!("learn"), "{out}");
+                assert_eq!(answer["exit"], json!(expected), "{out}");
+                assert!(answer["next"].is_string(), "{out}");
+                if also {
+                    assert_eq!(answer["problems"], json!([]), "{out}");
+                } else {
+                    let problem = &answer["problems"][0];
+                    assert_eq!(problem["file"], json!("jin.toml"), "{out}");
+                    assert!(problem["fix"].as_str().unwrap().contains("\"fixtures/data.txt\""), "{out}");
+                    assert_eq!(answer["next"], problem["fix"], "{out}");
+                }
+            } else {
+                assert!(out.lines().last().unwrap().starts_with("next: "), "also={also}: {out} {err}");
+                if !also {
+                    assert!(out.contains("add \"fixtures/data.txt\" to also"), "also={also}: {out} {err}");
+                    assert!(out.contains("jin.toml:"), "also={also}: {out} {err}");
+                }
             }
         });
         if result.is_err() {
-            failures.push(also);
+            failures.push((also, json_output));
         }
     }
-    assert!(failures.is_empty(), "learn cases failed for also={failures:?}");
+    assert!(failures.is_empty(), "learn cases failed for (also, json)={failures:?}");
 }

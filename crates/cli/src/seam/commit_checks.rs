@@ -40,11 +40,12 @@ pub(super) fn commit_checks(top: &Path, commit: &str) -> Result<AtCommit, SeamEr
         .collect();
     let mut chosen: Vec<&RevisionEntry> = tree.iter().filter(|entry| is_check_file(&entry.path)).collect();
     chosen.sort_by(|a, b| a.path.cmp(&b.path));
-    let ids: Vec<String> = chosen.iter().map(|entry| entry.id.clone()).collect();
-    let blobs = vcs.stored_contents(top, &ids).map_err(|e| seam_error_from_git(&e))?;
     let files: Vec<CheckFile> = chosen
-        .into_iter()
-        .zip(blobs)
+        .iter()
+        .zip(
+            vcs.stored_contents(top, &chosen.iter().map(|entry| entry.id.clone()).collect::<Vec<String>>())
+                .map_err(|e| seam_error_from_git(&e))?,
+        )
         .map(|(entry, bytes)| CheckFile { path: entry.path.clone(), text: String::from_utf8_lossy(&bytes).into_owned() })
         .collect();
     if files.is_empty() {

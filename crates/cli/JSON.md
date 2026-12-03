@@ -10,7 +10,7 @@ or "(decimal)". Every verb's `exit` is a number (the exit code, spec s9) and `ne
 
 ## check_json: one check object
 
-Used by `checks`, `run`, `status`, `proven` (in `checks`) and `reproduce` (as `check`). Always all members, in this order:
+Used by `checks`, `run`, `learn`, `status`, `proven` (in `checks`) and `reproduce` (as `check`). Always all members, in this order:
 
 | Member | Type | Holds |
 |---|---|---|
@@ -81,6 +81,24 @@ summed over them, and `seconds_saved` is the union of their measured walls (belo
 | `tokens_saved` | number | N: B - X, never below 0 |
 | `percent` | number | P: N * 100 / B, rounded down; 0 when B is 0 |
 | `seconds_saved` | number | whole seconds of the counted receipted runs that answered instead of running again: the union of their measured walls (`started_ms` to `started_ms` + wall), so runs that overlapped or touched count once, rounded once, half up; a wall not measured counts nothing |
+
+## learn
+
+`ccjin learn [<check or path>...]`: each selected check run once under the tracer to find what its cover leaves out
+(spec s8). It writes no receipt and no line in the record of runs. One object, in the shape of `run` without `saved`:
+`verb`, `commit`, `checks`, `problems`, `partial`, `exit`, `next`.
+
+| Member | Type | Holds |
+|---|---|---|
+| `verb` | string | `learn` |
+| `commit` | null | always null |
+| `checks` | array of objects | one check object (above) per learning run, in order, carrying the run's verdict; `receipt` and `receipt_file` are null, since a learning run writes none. Its `notes` hold, in this order: one line for each path the run read that the check's `ignore` takes out of the cover (`read <path>, which its ignore takes out of the cover`); one line for each program the tracer could not watch, with its fix (`<program> was not watched, so what it read was not seen: <fix>`); and, when the run's reads cannot be sorted, the runner's error (`its reads cannot be sorted, so it gets no also line: <error>`) |
+| `problems` | array of objects | one per path a run read that its check's cover leaves out, in order; each: `file`, `line`, `col` (the check's place in its jin.toml), `what` (`check <id> read <path>, which its cover leaves out`), `fix` (`add "<path>" to also`) |
+| `partial` | bool | false |
+| `exit` | number | the first that applies: 2 when no check was selected or a check read a path its cover leaves out; 5 when a check's reads cannot be sorted or a run hung or broke; 3 when a program was not watched or a check's tool is not available; else 0 (a failed run alone is 0) |
+| `next` | string | the next step: for 2, the first problem's `fix`, or with none `no check matches: see ccjin checks`; for 5 and 3, the step to run again or the fix; for 0, that there is nothing to add |
+
+What stopped the runs is answered as the seam error (below), with `learn` in `verb`.
 
 ## show
 

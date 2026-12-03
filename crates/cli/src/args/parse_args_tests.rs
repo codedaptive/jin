@@ -42,13 +42,7 @@ fn version_forms_give_version() {
 
 #[test]
 fn bare_run_selects_everything_with_no_options() {
-    let rows = [
-        ("run", Command::Run(RunArgs::default())),
-        ("learn", Command::Learn(super::LearnArgs::default())),
-    ];
-    for (verb, expected) in rows {
-        assert_eq!(parse(&[verb]), Ok(expected), "{verb}");
-    }
+    assert_eq!(parse(&["run"]), Ok(Command::Run(RunArgs::default())));
 }
 
 #[test]

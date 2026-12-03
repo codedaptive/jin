@@ -1,5 +1,5 @@
 //! The acceptance drive (docs/spec/SPEC-jin.md s20): one case per acceptance item built so far (s20's 1 to 25, 30,
-//! 31 and 35, item 31 being the built id's shape), each on a throwaway git repository it makes under the
+//! 31, 34 and 35, item 31 being the built id's shape), each on a throwaway git repository it makes under the
 //! system temp folder and removes, running the built `ccjin` as a black box and appending one report line.
 //! Every case is ignored, so the zone's own test runs skip it; `make accept` runs them with
 //! `cargo test -p cli --test accept -- --ignored --test-threads=1` and prints the report, and the check file's accept

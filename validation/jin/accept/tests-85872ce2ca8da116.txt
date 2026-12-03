@@ -1,4 +1,5 @@
 cases::item25::item_25_covers_globs
+cases::item34::helper_reads_fixture
 secret-186cf0eb5523c99c
 secret-1aa974af86c8a176
 secret-1f1b050112d999be
@@ -8,6 +9,7 @@ secret-3c75179e87f32cad
 secret-446248607d0a99fe
 secret-46c259ea795b72be
 secret-5c52567037c7586e
+secret-686b29ea3e670fc6
 secret-690687b7be56f26d
 secret-6b7ec91b3139a58d
 secret-71ce22d7bef4dab2
@@ -35,6 +37,7 @@ support::install_cargo_shim_tests::the_shim_logs_test_calls_only_and_runs_the_re
 support::new_repo_tests::a_given_manifest_is_kept
 support::new_repo_tests::the_repo_has_one_commit_a_lockfile_and_an_empty_receipts_folder
 support::run_case_tests::a_body_that_checks_nothing_fails
+support::run_case_tests::a_failing_case_carries_its_ccjin_logs
 support::run_case_tests::a_failing_check_gives_a_fail_line
 support::run_case_tests::a_panicking_body_is_a_harness_failure
 support::run_case_tests::a_passing_body_gives_a_pass_line
@@ -46,3 +49,4 @@ support::wait_ran_tests::a_finished_child_gives_its_code_and_output
 support::world_tests::a_setup_that_fails_after_the_root_is_made_removes_the_root
 support::world_tests::new_makes_the_folders_and_the_shim_and_drop_removes_them
 support::world_tests::two_worlds_get_two_folders
+t_sum
