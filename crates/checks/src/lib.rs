@@ -56,6 +56,7 @@ mod problem;
 mod problem_display;
 mod program_base_name;
 mod propose_check_file;
+mod propose_check_file_with_also;
 mod proposal;
 mod proposal_text;
 mod read_cargo_package;
@@ -174,6 +175,8 @@ mod program_base_name_tests;
 #[cfg(test)]
 mod propose_check_file_tests;
 #[cfg(test)]
+mod propose_check_file_with_also_tests;
+#[cfg(test)]
 mod read_cargo_package_tests;
 #[cfg(test)]
 mod read_check_tests;
@@ -218,6 +221,8 @@ mod runner_from_run_tests;
 #[cfg(test)]
 mod split_command_tests;
 #[cfg(test)]
+mod test_file;
+#[cfg(test)]
 mod test_reader;
 #[cfg(test)]
 mod to_problem_tests;
@@ -256,6 +261,7 @@ pub use package_cover::package_cover;
 pub use problem::Problem;
 pub use program_base_name::program_base_name;
 pub use propose_check_file::propose_check_file;
+pub use propose_check_file_with_also::propose_check_file_with_also;
 pub use proposal::Proposal;
 pub use read_checks::read_checks;
 pub use repo_reader::RepoReader;

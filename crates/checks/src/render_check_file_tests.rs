@@ -1,9 +1,13 @@
+use std::collections::BTreeMap;
+
 use crate::cargo_package::CargoPackage;
 use crate::render_check_file::render_check_file;
 
-const HEADER: &str = r#"# Checks proposed from this repository's shape (SPEC-jin s4). Edit them as the repository needs.
+const HEADER: &str = r#"# Checks proposed from this repository's shape. Edit them as the repository needs.
 # Each cargo check selects its package by its manifest path: covers = "package" stands for that package, the
-# packages it depends on by path, and the files at the top of the repository other than its .md files (s8).
+# packages it depends on by path, and the files at the top of the repository other than its .md files and its
+# jin.toml.
+# More in the "Adopting ccjin" section of ccjin's README.
 "#;
 
 fn package(name: &str, lib: bool, bins: bool, integration: bool) -> CargoPackage {
@@ -78,7 +82,114 @@ run = "pytest"
     ];
     let mut failures = Vec::new();
     for (name, packages, with_pytest, expected) in rows {
-        let got = render_check_file(&packages, with_pytest);
+        let got = render_check_file(&packages, with_pytest, &BTreeMap::new());
+        if got != expected {
+            failures.push(format!("{name}: got\n{got}"));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// A row's name, the packages, whether pytest is there, the `also` map, and the whole text expected.
+type AlsoRow = (&'static str, Vec<CargoPackage>, bool, BTreeMap<String, Vec<String>>, String);
+
+#[test]
+fn render_check_file_writes_each_checks_also_line() {
+    let core_unit_also = r#"
+[[check]]
+id     = "core-unit"
+run    = "cargo test --manifest-path crates/core/Cargo.toml --lib"
+covers = "package"
+level  = "unit"
+also   = ["fixtures/a.txt", "data/"]
+
+[[check]]
+id     = "core-integration"
+run    = "cargo test --manifest-path crates/core/Cargo.toml --test '*'"
+covers = "package"
+level  = "integration"
+"#;
+    let core_no_also = r#"
+[[check]]
+id     = "core-unit"
+run    = "cargo test --manifest-path crates/core/Cargo.toml --lib"
+covers = "package"
+level  = "unit"
+
+[[check]]
+id     = "core-integration"
+run    = "cargo test --manifest-path crates/core/Cargo.toml --test '*'"
+covers = "package"
+level  = "integration"
+"#;
+    let pytest_also = r#"
+# pytest at the top of the repository, covering the whole repository.
+[[check]]
+id   = "pytest"
+run  = "pytest"
+also = ["scripts/run.sh"]
+"#;
+    // The path `a"b\c`, its quote and backslash escaped for the TOML string.
+    let escaped = r#"
+# pytest at the top of the repository, covering the whole repository.
+[[check]]
+id   = "pytest"
+run  = "pytest"
+also = ["a\"b\\c"]
+"#;
+    // The path `a`, newline, `b`, U+0001, `c`, tab: each control escaped.
+    let controls = r#"
+# pytest at the top of the repository, covering the whole repository.
+[[check]]
+id   = "pytest"
+run  = "pytest"
+also = ["a\nb\u0001c\t"]
+"#;
+    let pytest_plain = r#"
+# pytest at the top of the repository, covering the whole repository.
+[[check]]
+id  = "pytest"
+run = "pytest"
+"#;
+    let core = || vec![package("core", true, false, true)];
+    let map = |entries: &[(&str, &[&str])]| -> BTreeMap<String, Vec<String>> {
+        entries.iter().map(|(id, paths)| (id.to_string(), paths.iter().map(|p| p.to_string()).collect())).collect()
+    };
+    let rows: [AlsoRow; 6] = [
+        (
+            "one cargo check with also, one without",
+            core(),
+            false,
+            map(&[("core-unit", &["fixtures/a.txt", "data/"])]),
+            format!("{HEADER}{core_unit_also}"),
+        ),
+        ("pytest with also", vec![], true, map(&[("pytest", &["scripts/run.sh"])]), format!("{HEADER}{pytest_also}")),
+        ("a path needing escapes", vec![], true, map(&[("pytest", &["a\"b\\c"])]), format!("{HEADER}{escaped}")),
+        (
+            "a path with control characters",
+            vec![],
+            true,
+            map(&[("pytest", &["a\nb\u{1}c\t"])]),
+            format!("{HEADER}{controls}"),
+        ),
+        (
+            "an empty list and an id no check has write nothing",
+            core(),
+            true,
+            map(&[("core-unit", &[]), ("pytest", &[]), ("ghost-unit", &["x"])]),
+            format!("{HEADER}{core_no_also}{pytest_plain}"),
+        ),
+        (
+            "cargo and pytest each with also",
+            core(),
+            true,
+            map(&[("core-unit", &["fixtures/a.txt", "data/"]), ("pytest", &["scripts/run.sh"])]),
+            format!("{HEADER}{core_unit_also}{pytest_also}"),
+        ),
+    ];
+    let mut failures = Vec::new();
+    for (name, packages, with_pytest, also, expected) in rows {
+        let got = render_check_file(&packages, with_pytest, &also);
         if got != expected {
             failures.push(format!("{name}: got\n{got}"));
         }
