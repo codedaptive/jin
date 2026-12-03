@@ -26,6 +26,13 @@
     the run wasn't seen, otherwise 0.
 - **Section 4.** `ccjin init` makes a learning run of each check it proposes and puts what it finds into `also`.
   `--no-learn` skips this. Learning changes none of init's exit codes.
+- **Sections 4 and 8, the same day** (checks #4529 and #4775).
+  - Section 4 now says what the checks reader has refused since the covers globs were built: an `also` item holding
+    `*` or `?` is refused.
+  - A learned path whose name holds either character can't be written in `also`. `ccjin learn` names the nearest
+    folder above it whose path holds neither, as the one to add. `ccjin init` doesn't write such a path; its note for
+    the check names the path and that folder.
+  - Jin's own paths were already left out of the report, so init never writes them either.
 - **Section 6.** The `learn` row is added and the `init` row amended.
 - **Section 20.** Acceptance item 34 is added.
 
@@ -39,3 +46,8 @@ complete.
 
 A learning run writes no receipt. The tracer slows the run, which would distort the receipt's times, and what the
 report finds may change the cover the receipt would be keyed on.
+
+A file name may legally hold `*` or `?`, but `also` refuses both. If init wrote such a path into `also`, its own
+proposal would fail to read back, and init would refuse to write it. Naming the nearest folder keeps the fix
+something the reader accepts. The folder covers more than was read, which can cost a run but never gives a wrong
+answer.
