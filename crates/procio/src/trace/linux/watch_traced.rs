@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use crate::exit_outcome::exit_outcome;
 use crate::outcome::Outcome;
-use crate::output_bytes::output_bytes;
+use crate::output_len::output_len;
 use crate::read_process_table::read_process_table;
 use crate::run_spec::RunSpec;
 use crate::tick::Tick;
@@ -63,10 +63,7 @@ pub(crate) fn watch_traced(spec: &RunSpec, tracer: &mut Tracer, start: Instant) 
     if !tracer.tracees.is_empty() {
         // Called every stop round, so it reads the output's length only when a line is due.
         stop_traced(tracer, spec.kill_grace, || {
-            tick.alive(spec, &program, start.elapsed(), |tick| {
-                tick.lens = output_bytes(&spec.log, spec.stderr_log.as_deref(), tick.lens);
-                tick.lens.0.saturating_add(tick.lens.1)
-            })
+            tick.alive(spec, &program, start.elapsed(), |tick| output_len(spec, &mut tick.lens))
         });
     }
     let cpu = tick.finish(spec);

@@ -16,14 +16,14 @@ use crate::copy_log_to_stderr::copy_log_to_stderr;
 use crate::exit_outcome::exit_outcome;
 use crate::hang_watch::HangWatch;
 use crate::outcome::Outcome;
-use crate::output_bytes::output_bytes;
+use crate::output_len::output_len;
 use crate::run_spec::RunSpec;
 use crate::stop_cause::StopCause;
 use crate::windows::job::Job;
 
 /// Watches `child`, already running in `job`, every `spec.tick`: first calls `on_tick` once; when `try_wait` finds
 /// the child ended, terminates the job (its leftovers) and ends; while it runs, reads the job's CPU and the output's
-/// length (the bytes in the log and the stderr log together, see `output_bytes`), stops the run when the hang watch
+/// length (the bytes in the log and the stderr log together, see `output_len`), stops the run when the hang watch
 /// calls it hung or the run passes `spec.limit` (hung is checked first) by terminating the job, and prints the alive
 /// line to stderr every `spec.alive_every`. With `spec.pass_through`, each tick that finds the child not ended copies
 /// what the log gained since the last copy to stderr, then what the stderr log gained, before the stop check, and
@@ -59,8 +59,7 @@ pub(crate) fn watch_job(
         let tree_cpu = job.cpu();
         let elapsed = start.elapsed();
         last_cpu = tree_cpu.or(last_cpu);
-        lens = output_bytes(&spec.log, spec.stderr_log.as_deref(), lens);
-        let output_len = lens.0.saturating_add(lens.1);
+        let output_len = output_len(spec, &mut lens);
         if spec.pass_through {
             copied = copy_log_to_stderr(&spec.log, copied);
             copied_err = spec.stderr_log.as_deref().map_or(0, |path| copy_log_to_stderr(path, copied_err));

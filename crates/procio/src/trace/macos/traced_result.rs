@@ -3,9 +3,9 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use crate::trace::macos::is_protected::is_protected;
 use crate::trace::macos::report_record::ReportRecord;
 use crate::trace::macos::resolve_read::resolve_read;
+use crate::under_protected_folder::under_protected_folder;
 use crate::unseen::Unseen;
 use crate::unseen_why::UnseenWhy;
 
@@ -31,7 +31,7 @@ pub(crate) fn traced_result(
             .iter()
             .flat_map(|(_, records)| records)
             .any(|record| matches!(record, ReportRecord::Start { ppid, .. } if *ppid == parent));
-        if is_protected(root) || !started {
+        if under_protected_folder(root) || !started {
             unseen.push(Unseen { program: root.to_path_buf(), why: UnseenWhy::Protected });
         }
     }
@@ -49,7 +49,7 @@ pub(crate) fn traced_result(
                         !reports.iter().any(|(other, records)| other == pid && records.iter().any(|record| matches!(record, ReportRecord::Start { .. })))
                     };
                     let found = Unseen { program, why: UnseenWhy::Protected };
-                    if (is_protected(&found.program) || missed) && !unseen.contains(&found) {
+                    if (under_protected_folder(&found.program) || missed) && !unseen.contains(&found) {
                         unseen.push(found);
                     }
                 }

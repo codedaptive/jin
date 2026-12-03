@@ -1,9 +1,9 @@
 use std::path::Path;
 
-use crate::trace::macos::is_protected::is_protected;
+use crate::under_protected_folder::under_protected_folder;
 
 #[test]
-fn is_protected_is_true_under_the_sip_folders_only() {
+fn under_protected_folder_is_true_under_the_sip_folders_only() {
     for (program, expected) in [
         ("/usr/bin/swift", true),
         ("/bin/sh", true),
@@ -15,6 +15,6 @@ fn is_protected_is_true_under_the_sip_folders_only() {
         ("/Users/me/bin/sh", false),
         ("bin/sh", false),
     ] {
-        assert_eq!(is_protected(Path::new(program)), expected, "{program}");
+        assert_eq!(under_protected_folder(Path::new(program)), expected, "{program}");
     }
 }
