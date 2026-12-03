@@ -9,7 +9,7 @@ use super::{full_receipt_from_run, RunInputs};
 
 fn covered() -> CoveredCode {
     CoveredCode {
-        entries: vec![CoverEntry { path: "src/a.rs".into(), content: EntryContent::File { executable: false, bytes: "a".into() } }],
+        entries: vec![CoverEntry { path: "src/a.rs".into(), content: EntryContent::file(false, "a".into()) }],
         hash: "feed".into(),
     }
 }

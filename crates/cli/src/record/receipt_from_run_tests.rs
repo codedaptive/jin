@@ -15,7 +15,7 @@ use crate::build_id::this_build;
 use super::{definition_json, receipt_from_run, RunInputs};
 
 fn file(path: &str, bytes: &str) -> CoverEntry {
-    CoverEntry { path: path.into(), content: EntryContent::File { executable: false, bytes: bytes.into() } }
+    CoverEntry { path: path.into(), content: EntryContent::file(false, bytes.into()) }
 }
 
 fn covered(hash: &str) -> CoveredCode {
