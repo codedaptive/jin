@@ -21,8 +21,7 @@ fn proven_run(entries: Vec<TestEntry>, report: Option<procio::RunReport>) -> Che
         report,
         code_before: Some("c0de".into()),
         code_after: Some("c0de".into()),
-        missing: Vec::new(),
-        results_file: None,
+        ..CheckRun::default()
     }
 }
 

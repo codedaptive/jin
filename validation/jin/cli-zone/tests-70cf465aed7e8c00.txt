@@ -39,7 +39,9 @@ integration::init_verb_tests::init_verb_clash_leaves_disk_unchanged
 integration::init_verb_tests::init_verb_existing_json
 integration::init_verb_tests::init_verb_existing_plain
 integration::init_verb_tests::init_verb_kept_untracked_check
+integration::init_verb_tests::init_verb_learns_by_default
 integration::init_verb_tests::init_verb_nested_unique_check
+integration::init_verb_tests::init_verb_no_learn_runs_nothing
 integration::init_verb_tests::init_verb_no_shape_json
 integration::init_verb_tests::init_verb_no_shape_plain
 integration::init_verb_tests::init_verb_pytest_json
@@ -49,6 +51,8 @@ integration::install_verb_tests::install_verb_keeps_foreign_ccjin_in_bin
 integration::install_verb_tests::install_verb_places_exact_tree_and_is_repeatable
 integration::install_verb_tests::install_verb_uninstall_restores_tree_and_keeps_evidence
 integration::learn_verb_tests::helper_reads_fixture
+integration::learn_verb_tests::helper_reads_star_fixture
+integration::learn_verb_tests::learn_verb_reports_glob_path_with_nearest_folder_fix
 integration::learn_verb_tests::learn_verb_reports_reads_outside_cover_and_honors_also
 integration::platform_verb_tests::platform_verb_a_proven
 integration::platform_verb_tests::platform_verb_a_run

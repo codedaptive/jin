@@ -41,7 +41,7 @@ this build:
   ccjin run answers, for declared checks and for -- <command>.
   ccjin status and ccjin checks answer.
   ccjin init answers.
-  ccjin learn answers. ccjin init accepts --no-learn; its learning runs are not in this build.
+  ccjin learn answers. ccjin init makes a learning run of each check it proposes, unless --no-learn.
   ccjin proven answers at any commit, read from the commit alone.
   ccjin show answers by receipt id or by check.
   ccjin install and ccjin uninstall answer.

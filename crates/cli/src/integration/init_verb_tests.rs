@@ -10,7 +10,7 @@ const ADD_ALL: &str = "git add jin.toml validation/jin .gitattributes, then: ccj
 const ADD_EXISTING: &str = "git add validation/jin .gitattributes, then: ccjin checks";
 
 fn init(repo: &Scratch, json_output: bool, text: &str, expected: Value) {
-    let args: &[&str] = if json_output { &["init", "--json"] } else { &["init"] };
+    let args: &[&str] = if json_output { &["init", "--no-learn", "--json"] } else { &["init", "--no-learn"] };
     let (code, out, err) = repo.run(args);
     assert_eq!(code, 0, "{out} {err}");
     if json_output {
@@ -37,7 +37,7 @@ fn shape_case(cargo: bool, json_output: bool) {
     init(&repo, json_output, &format!(
         "wrote jin.toml ({shape}): {}\nmade validation/jin/\nadded {ATTR} to .gitattributes\nnext: {ADD_ALL}\n",
         ids.join(", ")
-    ), json!({"verb":"init", "check_file":"written", "shapes":[shape], "checks":ids,
+    ), json!({"verb":"init", "check_file":"written", "shapes":[shape], "checks":ids, "notes":[],
         "why":null, "folder":"made", "gitattributes":"added", "changed":true, "exit":0, "next":ADD_ALL}));
     let paths = ["jin.toml", ".gitattributes", "validation/jin/.gitkeep"];
     let before: Vec<_> = paths.iter().map(|path| fs::read(repo.0.join(path)).unwrap()).collect();
@@ -56,7 +56,7 @@ fn shape_case(cargo: bool, json_output: bool) {
         assert!(!out.lines().any(|line| line.contains(".gitkeep")), "{out}");
     }
     let kept = "jin.toml is there already: not changed\nvalidation/jin/ is there already\n.gitattributes has validation/jin/** -diff already\nnothing changed\nnext: ccjin checks\n";
-    let kept_json = json!({"verb":"init", "check_file":"kept", "shapes":[], "checks":[], "why":null,
+    let kept_json = json!({"verb":"init", "check_file":"kept", "shapes":[], "checks":[], "notes":[], "why":null,
         "folder":"there", "gitattributes":"there", "changed":false, "exit":0, "next":"ccjin checks"});
     init(&repo, false, kept, kept_json.clone());
     init(&repo, true, kept, kept_json);
@@ -85,7 +85,7 @@ fn no_shape_case(json_output: bool) {
     repo.commit("fixture");
     init(&repo, json_output, &format!(
         "wrote no jin.toml: {WHY}\nmade validation/jin/\nadded {ATTR} to .gitattributes\nnext: write jin.toml by hand\n"
-    ), json!({"verb":"init", "check_file":"no shape", "shapes":[], "checks":[], "why":WHY,
+    ), json!({"verb":"init", "check_file":"no shape", "shapes":[], "checks":[], "notes":[], "why":WHY,
         "folder":"made", "gitattributes":"added", "changed":true, "exit":0, "next":"write jin.toml by hand"}));
     assert!(!repo.0.join("jin.toml").exists());
     assert!(repo.0.join("validation/jin/.gitkeep").is_file());
@@ -99,7 +99,7 @@ fn existing_case(json_output: bool) {
     repo.commit("fixture");
     init(&repo, json_output, &format!(
         "jin.toml is there already: not changed\nmade validation/jin/\nadded {ATTR} to .gitattributes\nnext: {ADD_EXISTING}\n"
-    ), json!({"verb":"init", "check_file":"kept", "shapes":[], "checks":[], "why":null,
+    ), json!({"verb":"init", "check_file":"kept", "shapes":[], "checks":[], "notes":[], "why":null,
         "folder":"made", "gitattributes":"added", "changed":true, "exit":0, "next":ADD_EXISTING}));
     assert_eq!(fs::read(repo.0.join("jin.toml")).unwrap(), CHECK.as_bytes());
     assert_eq!(fs::read(repo.0.join(".gitattributes")).unwrap(), b"*.png binary\nvalidation/jin/** -diff\n");
@@ -127,7 +127,7 @@ fn init_verb_nested_unique_check() {
     repo.write("tests/test_a.py", "def test_a(): pass\n");
     repo.write("sub/jin.toml", nested);
     repo.commit("fixture");
-    let (code, out, err) = repo.run(&["init"]);
+    let (code, out, err) = repo.run(&["init", "--no-learn"]);
     assert_eq!(code, 0, "{out} {err}");
     assert_eq!(out, format!("wrote jin.toml (pytest): pytest\nmade validation/jin/\nadded {ATTR} to .gitattributes\nnext: {ADD_ALL}\n"));
     assert_eq!(fs::read(repo.0.join("sub/jin.toml")).unwrap(), nested.as_bytes());
@@ -152,9 +152,89 @@ fn init_verb_kept_untracked_check() {
     assert_eq!(out, format!("jin.toml is there already: not changed\nmade validation/jin/\nadded {ATTR} to .gitattributes\nnext: {ADD_ALL}\n"));
     let next = "git add jin.toml, then: ccjin checks";
     init(&repo, false, &format!("jin.toml is there already: not changed\nvalidation/jin/ is there already\n.gitattributes has {ATTR} already\nnothing changed\nnext: {next}\n"), json!(null));
-    init(&repo, true, "", json!({"verb":"init", "check_file":"kept", "shapes":[], "checks":[], "why":null,
+    init(&repo, true, "", json!({"verb":"init", "check_file":"kept", "shapes":[], "checks":[], "notes":[], "why":null,
         "folder":"there", "gitattributes":"there", "changed":false, "exit":0, "next":next}));
     assert_eq!(fs::read(repo.0.join("jin.toml")).unwrap(), CHECK.as_bytes());
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn learning_repo() -> Scratch {
+    let repo = Scratch::repo();
+    repo.write("Cargo.toml", "[workspace]\nmembers = [\"core\"]\n");
+    repo.write("core/Cargo.toml", "[package]\nname = \"core\"\nversion = \"0.1.0\"\nedition = \"2021\"\n");
+    repo.write("core/src/lib.rs", "pub fn a() {}\n");
+    repo.write("core/tests/t.rs", "#[test] fn t() { std::fs::read(\"../fixtures/data.txt\").unwrap(); std::fs::read(\"../fixtures/st*r/data.txt\").unwrap(); std::fs::write(\"../learned-marker\", \"ran\").unwrap(); }\n");
+    repo.write("fixtures/data.txt", "read");
+    repo.write("fixtures/other.txt", "unread");
+    repo.write("fixtures/st*r/data.txt", "read");
+    repo.write("fixtures/st*r/other.txt", "unread");
+    repo.write(".gitignore", "/target\n/Cargo.lock\n/learned-marker\n");
+    repo.commit("learning fixture");
+    repo
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn init_verb_learns_by_default() {
+    let repo = learning_repo();
+    let built = procio::run(&procio::Cmd {
+        args: vec!["test".into(), "--no-run".into()],
+        cwd: Some(repo.0.clone()),
+        ..procio::Cmd::new("cargo")
+    }).unwrap();
+    assert_eq!(built.code, Some(0), "{built:?}");
+    let (code, out, err) = repo.run(&["init"]);
+    assert_eq!(code, 0, "{out} {err}");
+    let text = fs::read_to_string(repo.0.join("jin.toml")).unwrap();
+    assert!(!out.contains("learning run broke"), "{out}");
+    assert!(repo.0.join("learned-marker").exists(), "{out}");
+    let cargo = procio::which("cargo").expect("cargo on PATH");
+    // Which outcome happens depends on this machine's cargo: a check whose learning run did not see everything is
+    // written as drafted, with a note naming why (spec s4). That is accepted only on macOS, for a cargo under a
+    // protected folder or a script whose interpreter is under one: either drops the tracer (spec s8, "A learning run").
+    if out.contains("was not watched") {
+        let head = fs::read(&cargo).unwrap();
+        let interpreter = head.strip_prefix(b"#!").and_then(|rest| {
+            let line = String::from_utf8_lossy(rest.split(|b| *b == b'\n').next().unwrap_or_default()).into_owned();
+            line.split_whitespace().next().map(std::path::PathBuf::from)
+        });
+        let protected = procio::under_protected_folder(&cargo);
+        assert!(
+            cfg!(target_os = "macos") && (protected || interpreter.is_some_and(|i| procio::under_protected_folder(&i))),
+            "{} is not one the tracer cannot enter: {out}",
+            cargo.display()
+        );
+        let fix = if protected {
+            "start the tool by a path outside those folders or make the learning run on Linux"
+        } else {
+            "make the learning run on Linux"
+        };
+        for id in ["core-unit", "core-integration"] {
+            let note = format!(
+                "  note: check {id} is written as drafted: {} was not watched, so what it read was not seen: {fix}",
+                cargo.display()
+            );
+            assert!(out.contains(&note), "{note}\n{out}");
+        }
+        assert!(!text.contains("also"), "{text}");
+    } else {
+        let unit = text.split("[[check]]").find(|s| s.contains("\"core-unit\"")).unwrap();
+        let integration = text.split("[[check]]").find(|s| s.contains("\"core-integration\"")).unwrap();
+        assert!(!unit.contains("also"), "{unit}");
+        assert!(integration.contains("also   = [\"fixtures/data.txt\"]"), "{integration}");
+        assert!(out.contains("  note: check core-integration read fixtures/st*r/data.txt, which its cover leaves out; also cannot hold a path with * or ?: add \"fixtures\" to also"), "{out}");
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn init_verb_no_learn_runs_nothing() {
+    let repo = learning_repo();
+    let (code, out, err) = repo.run(&["init", "--no-learn"]);
+    assert_eq!(code, 0, "{out} {err}");
+    assert!(!fs::read_to_string(repo.0.join("jin.toml")).unwrap().contains("also"));
+    assert!(!out.contains("  note:"), "{out}");
+    assert!(!repo.0.join("learned-marker").exists());
 }
 
 /// A repository with a pytest configuration and one test file, `tests/test_a.py`, not yet committed.

@@ -272,6 +272,7 @@ seam::checks_answer_tests::each_check_is_reported_in_its_order
 seam::checks_answer_tests::no_checks_and_no_problems_is_no_reports
 seam::checks_answer_tests::problems_are_the_answer_in_their_order
 seam::first_left_out_tests::first_left_out_finds_the_first_check_taking_in_a_left_out_path
+seam::glob_free_folder_tests::glob_free_folder_names_the_nearest_folder_without_a_glob
 seam::glob_notes_tests::glob_notes_names_each_glob_matching_only_files_not_checked_out
 seam::glob_problems_tests::glob_problems_names_each_glob_matching_no_file
 seam::is_check_file_tests::a_folder_named_like_it_is_not_one
@@ -280,6 +281,7 @@ seam::is_check_file_tests::a_nested_check_file
 seam::is_check_file_tests::case_counts
 seam::is_check_file_tests::the_top_check_file
 seam::learn_outcome_from_tests::learn_outcome_from_preserves_learning_facts
+seam::learned_also_tests::learned_also_writes_what_the_learning_run_showed
 seam::left_out_fix_tests::left_out_fix_names_the_folders_own_tool
 seam::left_out_only_tests::left_out_only_keeps_left_out_paths_or_names_why_the_listing_stopped
 seam::narrowing_for_tests::narrowing_for_takes_the_checks_own_tools_under_here

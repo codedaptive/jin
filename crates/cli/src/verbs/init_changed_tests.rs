@@ -3,7 +3,7 @@ use crate::seam::{CheckFileOutcome, InitOutcome};
 
 #[test]
 fn init_changed_lists_what_was_written_in_order() {
-    let written = CheckFileOutcome::Written { shapes: vec![checks::Shape::Pytest], ids: vec!["pytest".into()] };
+    let written = CheckFileOutcome::Written { shapes: vec![checks::Shape::Pytest], ids: vec!["pytest".into()], notes: Vec::new() };
     let no_shape = CheckFileOutcome::NoShape { why: "no build file".into() };
     let rows: [(CheckFileOutcome, bool, bool, &[&str]); 5] = [
         (written.clone(), true, true, &["jin.toml", "validation/jin", ".gitattributes"]),

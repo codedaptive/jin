@@ -1,5 +1,5 @@
-//! Item 34: learning reports missing cover and unwatched programs. This case does not cover `ccjin init`'s part of the item.
-use crate::support::{ccjin, git, new_repo, run_case, write_file};
+//! Item 34: init learns cover; learn reports missing cover and unwatched programs.
+use crate::support::{cargo_runs, ccjin, git, new_repo, run_case, write_file};
 
 #[test]
 #[ignore]
@@ -50,6 +50,49 @@ fn item_34_learn_reports_missing_cover_and_unwatched_program() {
             unseen.code == Some(3) && unseen.stdout.contains(&program),
             &format!("learn exits 3 naming {program}, saw {}", unseen.shown()),
         );
+    });
+}
+
+#[test]
+#[ignore = "acceptance: make accept"]
+fn item_34_init_learns_unless_disabled() {
+    run_case(34, |w, c| {
+        let files = [
+            ("Cargo.toml", "[workspace]\nmembers = [\"core\"]\n"),
+            ("core/Cargo.toml", "[package]\nname = \"core\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"),
+            ("core/src/lib.rs", "pub fn a() {}\n"),
+            ("core/tests/t.rs", "#[test] fn t() { std::fs::read(\"../fixtures/data.txt\").unwrap(); }\n"),
+            ("fixtures/data.txt", "read"),
+            ("fixtures/other.txt", "unread"),
+        ];
+        let disabled = new_repo(w, "thirty-four-no-learn", &files);
+        let before = cargo_runs(w);
+        let no_learn = ccjin(w, &disabled, &["init", "--no-learn"]);
+        let draft = std::fs::read_to_string(disabled.join("jin.toml")).unwrap_or_default();
+        c.check(no_learn.code == Some(0), &format!("init --no-learn exits 0, saw {}", no_learn.shown()));
+        c.check(!draft.contains("also"), "init --no-learn writes no also");
+        c.check(cargo_runs(w) == before, "init --no-learn runs no cargo test");
+
+        let enabled = new_repo(w, "thirty-four-learn", &files);
+        let learned = ccjin(w, &enabled, &["init"]);
+        let text = std::fs::read_to_string(enabled.join("jin.toml")).unwrap_or_default();
+        c.check(learned.code == Some(0), &format!("init exits 0, saw {}", learned.shown()));
+        if learned.stdout.contains("was not watched") {
+            c.check(!text.contains("also"), "unwatched init writes no also");
+            c.check(learned.stdout.contains("  note: check core-integration is written as drafted:"),
+                &format!("unwatched init names the drafted check, saw {}", learned.shown()));
+            let shim = w.bin.join(if cfg!(windows) { "cargo.cmd" } else { "cargo" });
+            c.check(
+                learned.stdout.contains(&format!(
+                    "check core-integration is written as drafted: {} was not watched", shim.display()
+                )),
+                &format!("unwatched init names the world's cargo shim {}, saw {}", shim.display(), learned.shown()),
+            );
+        } else {
+            let integration = text.split("[[check]]").find(|s| s.contains("\"core-integration\"")).unwrap_or("");
+            c.check(integration.contains("also   = [\"fixtures/data.txt\"]"),
+                &format!("init learns the fixture for core-integration, saw {text}"));
+        }
     });
 }
 

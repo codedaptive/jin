@@ -8,8 +8,8 @@
 //! path the folder left out), `show` from validation/jin/ or the store, by
 //! receipt id or by check (the receipt standing for its code now), with its test names when asked, `reproduce` by
 //! running a check again at a commit in a clean checkout and keeping the receipt that says what it repeated,
-//! `init` by proposing a jin.toml from the build files when none is at the top, making validation/jin/
-//! and adding the .gitattributes line `validation/jin/** -diff`, and `learn` by running each selected check once
+//! `init` by proposing a jin.toml from the build files when none is at the top, with a learning run of each
+//! proposed check before writing it (spec s4) unless `--no-learn`, making validation/jin/ and adding the .gitattributes line `validation/jin/** -diff`, and `learn` by running each selected check once
 //! under the runners crate's tracer, writing no receipt.
 use super::checks_answer::checks_answer;
 use super::declared_checks::declared_checks;
@@ -24,7 +24,7 @@ use super::wired_run::wired_run;
 use super::wired_show::wired_show;
 use super::wired_status::wired_status;
 use super::{InitOutcome, LearnOutcome, Proving, RunOutcome, SeamError, Shown};
-use crate::args::{LearnArgs, ProvenArgs, ReproduceArgs, RunArgs, ShowArgs, StatusArgs};
+use crate::args::{InitArgs, LearnArgs, ProvenArgs, ReproduceArgs, RunArgs, ShowArgs, StatusArgs};
 use crate::proof::problem_from_refused;
 use crate::report::{CheckReport, ReproduceReport};
 use std::path::Path;
@@ -76,8 +76,8 @@ impl Proving for Wired {
         wired_reproduce(folder, args)
     }
 
-    fn init(&self, folder: &Path) -> Result<InitOutcome, SeamError> {
-        wired_init(folder)
+    fn init_with(&self, folder: &Path, args: &InitArgs) -> Result<InitOutcome, SeamError> {
+        wired_init(folder, !args.no_learn)
     }
 
     fn learn(&self, folder: &Path, args: &LearnArgs) -> Result<Vec<LearnOutcome>, SeamError> {
