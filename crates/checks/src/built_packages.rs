@@ -26,17 +26,16 @@ use crate::{Check, Cover, CoverError, RepoReader};
 /// one `find_package` gives for the check with that name as its cover's `package`, in name order. Otherwise the run
 /// builds the one package `find_package` gives for the check.
 ///
-/// `CoverError::no_package`, naming the check, where cargo refuses the command or the manifest is not in the
-/// repository: an option of `run_options` with no value (`--exclude` among them), an error of `manifest_from_run`
-/// (a `--manifest-path` outside the repository among them), and `--exclude` without `--workspace` or `--all`. The
-/// errors of `tracked_manifest`, of `find_package` and of `read_manifest` reading a member's manifest are returned as
-/// they are.
+/// Unresolved, naming the check, where cargo refuses the command or the manifest is not in the repository: an option
+/// of `run_options` with no value (`--exclude` among them), an error of `manifest_from_run` (a `--manifest-path`
+/// outside the repository among them), and `--exclude` without `--workspace` or `--all`. The errors of
+/// `tracked_manifest`, of `find_package` and of `read_manifest` reading a member's manifest are returned as they are.
 pub(crate) fn built_packages(
     reader: &dyn RepoReader,
     check: &Check,
     members: &[String],
 ) -> Result<Vec<String>, CoverError> {
-    let refused = |what: String| CoverError::no_package(format!("check `{}`: {what}: fix the command", check.id));
+    let refused = |what: String| CoverError::unresolved(format!("check `{}`: {what}: fix the command", check.id));
     let options = run_options(&check.run).map_err(refused)?;
     if let Some(manifest) = manifest_from_run(check).map_err(refused)? {
         tracked_manifest(reader, check, &manifest, |_| ())?;

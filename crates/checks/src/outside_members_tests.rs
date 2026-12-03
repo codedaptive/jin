@@ -143,14 +143,38 @@ fn outside_members_lists_the_members_the_package_does_not_depend_on() {
             Want::Manifests(vec!["crates/leaf/Cargo.toml"]),
         ),
         (
-            "empty: a name in two folders",
+            "a name in two folders",
             with(workspace(members), "crates/dup/Cargo.toml", &plain("app")),
             "",
             run(app, &["cargo", "test", "-p", "app"]),
-            Want::Manifests(vec![]),
+            Want::Error(
+                "the package `app` is in both crates/app/Cargo.toml and crates/dup/Cargo.toml: name the paths in covers, or add \
+                 them with also",
+                "",
+                false,
+            ),
         ),
-        ("empty: -p naming no package", workspace(members), "", run(app, &["cargo", "test", "-p", "gone"]), Want::Manifests(vec![])),
-        ("empty: -p with no value", workspace(members), "", run(app, &["cargo", "test", "-p"]), Want::Manifests(vec![])),
+        (
+            "-p naming no package",
+            workspace(members),
+            "",
+            run(app, &["cargo", "test", "-p", "gone"]),
+            Want::Error("no Cargo.toml git sees has a package named `gone`: name the paths in covers, or add them with also", "", false),
+        ),
+        (
+            "-p with no value",
+            workspace(members),
+            "",
+            run(app, &["cargo", "test", "-p"]),
+            Want::Error("check `example`: -p has no value: fix the command", "", false),
+        ),
+        (
+            "--exclude without --workspace",
+            workspace(members),
+            "",
+            run(app, &["cargo", "test", "--exclude", "beta"]),
+            Want::Error("check `example`: --exclude can only be used together with --workspace: fix the command", "", false),
+        ),
         (
             "empty: --manifest-path naming a manifest with no [package]",
             workspace(members),
@@ -170,11 +194,35 @@ fn outside_members_lists_the_members_the_package_does_not_depend_on() {
             ),
         ),
         (
-            "empty: --manifest-path outside the repository",
+            "--manifest-path outside the repository",
             workspace(members),
             "",
             run("jin.toml", &["cargo", "test", "--manifest-path", "../elsewhere/Cargo.toml"]),
-            Want::Manifests(vec![]),
+            Want::Error("check `example`: --manifest-path ../elsewhere/Cargo.toml: the path leaves the repository: fix the command", "", false),
+        ),
+        (
+            "--manifest-path naming a manifest with neither table, in a workspace",
+            with(workspace(members), "crates/odd/Cargo.toml", "[dependencies]\n"),
+            "",
+            run("jin.toml", &["cargo", "test", "--manifest-path", "crates/odd/Cargo.toml"]),
+            Want::Error(
+                "check `example`: crates/odd/Cargo.toml has neither [package] nor [workspace], so cargo refuses it: fix the \
+                 manifest, or name the package with -p or `package`",
+                "",
+                false,
+            ),
+        ),
+        (
+            "--manifest-path naming a manifest with neither table, no workspace above",
+            vec![file("odd/Cargo.toml", "[dependencies]\n")],
+            "",
+            run("jin.toml", &["cargo", "test", "--manifest-path", "odd/Cargo.toml"]),
+            Want::Error(
+                "check `example`: odd/Cargo.toml has neither [package] nor [workspace], so cargo refuses it: fix the \
+                 manifest, or name the package with -p or `package`",
+                "",
+                false,
+            ),
         ),
         (
             "a name in two folders while a manifest is unparsable",
@@ -239,7 +287,7 @@ fn outside_members_lists_the_members_the_package_does_not_depend_on() {
             workspace(members),
             "",
             run("jin.toml", &["cargo", "test", "-p", "app", "-p", "beta", "--manifest-path", "../elsewhere/Cargo.toml"]),
-            Want::Manifests(vec![]),
+            Want::Error("check `example`: --manifest-path ../elsewhere/Cargo.toml: the path leaves the repository: fix the command", "", false),
         ),
         (
             "-p app with a --manifest-path git does not track",
@@ -289,6 +337,82 @@ fn outside_members_lists_the_members_the_package_does_not_depend_on() {
             vec![file("Cargo.toml", &plain("solo")), file("crates/app/Cargo.toml", &plain("app"))],
             "",
             check("cargo", package(), app),
+            Want::Manifests(vec![]),
+        ),
+        (
+            "no workspace: -p naming no package",
+            vec![file("crates/app/Cargo.toml", &plain("app")), file(app, "")],
+            "",
+            run(app, &["cargo", "test", "-p", "gone"]),
+            Want::Error("no Cargo.toml git sees has a package named `gone`: name the paths in covers, or add them with also", "", false),
+        ),
+        (
+            "no workspace: --exclude without --workspace",
+            vec![file("crates/app/Cargo.toml", &plain("app")), file(app, "")],
+            "",
+            run(app, &["cargo", "test", "--exclude", "mid"]),
+            Want::Error("check `example`: --exclude can only be used together with --workspace: fix the command", "", false),
+        ),
+        (
+            "no workspace: -p with no value",
+            vec![file("crates/app/Cargo.toml", &plain("app")), file(app, "")],
+            "",
+            run(app, &["cargo", "test", "-p"]),
+            Want::Error("check `example`: -p has no value: fix the command", "", false),
+        ),
+        (
+            "no workspace: no package above the check file",
+            vec![file("crates/app/Cargo.toml", &plain("app"))],
+            "",
+            run("tools/jin.toml", &["cargo", "test"]),
+            Want::Error(
+                "no Cargo.toml with a [package] at or above tools/jin.toml: name the package with `package`, -p or \
+                 --manifest-path, or use a path cover",
+                "",
+                false,
+            ),
+        ),
+        (
+            "no workspace: -p naming a package elsewhere, none above the check file",
+            vec![file("crates/app/Cargo.toml", &plain("app"))],
+            "",
+            run("tools/jin.toml", &["cargo", "test", "-p", "app"]),
+            Want::Error(
+                "no Cargo.toml with a [package] at or above tools/jin.toml: name the package with `package`, -p or \
+                 --manifest-path, or use a path cover",
+                "",
+                false,
+            ),
+        ),
+        (
+            "no workspace: a package cover naming a package elsewhere, none above the check file",
+            vec![file("crates/app/Cargo.toml", &plain("app"))],
+            "",
+            Check { cover: Cover::Package(Some("app".into())), ..run("tools/jin.toml", &["cargo", "test"]) },
+            Want::Error(
+                "no Cargo.toml with a [package] at or above tools/jin.toml: name the package with `package`, -p or \
+                 --manifest-path, or use a path cover",
+                "",
+                false,
+            ),
+        ),
+        (
+            "no workspace: --workspace with no package above the check file",
+            vec![file("crates/app/Cargo.toml", &plain("app"))],
+            "",
+            run("tools/jin.toml", &["cargo", "test", "--workspace"]),
+            Want::Error(
+                "no Cargo.toml with a [package] at or above tools/jin.toml: name the package with `package`, -p or \
+                 --manifest-path, or use a path cover",
+                "",
+                false,
+            ),
+        ),
+        (
+            "no workspace: --workspace in a plain package",
+            vec![file("crates/app/Cargo.toml", &plain("app")), file(app, "")],
+            "",
+            run(app, &["cargo", "test", "--workspace"]),
             Want::Manifests(vec![]),
         ),
         (
