@@ -1,7 +1,7 @@
 # 0010: ccjin stats and the record of runs
 
 - Date: 2026-12-02
-- Decided by: Bob (creator #4129: "add 'ccjin stats' (runs answered from receipts, time saved) and put one measured
+- Decided by: Bob (through creator: "add 'ccjin stats' (runs answered from receipts, time saved) and put one measured
   week from our teams in the README"). The record and how it counts are Designer-Jin's.
 
 ## What changed in the spec

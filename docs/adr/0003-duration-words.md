@@ -1,7 +1,7 @@
 # 0003: Duration words, with no zeros
 
 - Date: 2026-11-28
-- Decided by: Bob (#3278, MISSIONS-from-gortex-2026-11-28.md, Jin item 4). That an unmeasured time is null, not
+- Decided by: Bob (MISSIONS-from-gortex-2026-11-28.md, Jin item 4). That an unmeasured time is null, not
   absent, was decided by Orc-Jin. Recorded by Designer-Jin.
 
 ## What changed in the spec

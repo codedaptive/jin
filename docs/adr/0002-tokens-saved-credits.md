@@ -1,7 +1,7 @@
 # 0002: What the tokens-saved line credits
 
 - Date: 2026-11-28
-- Decided by: Bob (#3278, Gortex's counting, MISSIONS-from-gortex-2026-11-28.md last section). The credit key
+- Decided by: Bob (Gortex's counting, MISSIONS-from-gortex-2026-11-28.md last section). The credit key
   (session name, check id, receipt id) was decided by Orc-Jin. Recorded by Designer-Jin.
 
 ## What changed in the spec

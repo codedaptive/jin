@@ -1,7 +1,7 @@
 # 0001: A flaky test is rerun once and recorded
 
 - Date: 2026-11-28
-- Decided by: Bob (#3277, #3278; CHARTER-jin.md "always true" 2), from the Gortex review
+- Decided by: Bob (CHARTER-jin.md "always true" 2), from the Gortex review
   (MISSIONS-from-gortex-2026-11-28.md, Jin item 1). Recorded by Designer-Jin.
 
 ## What changed in the spec

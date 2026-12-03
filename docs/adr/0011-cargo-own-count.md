@@ -1,7 +1,7 @@
 # 0011: Cargo's own count settles a passing run
 
 - Date: 2026-12-02
-- Decided by: Bob (creator #4549, required: "never fail a whole run on a count mismatch when the summary says 0
+- Decided by: Bob (through creator, required: "never fail a whole run on a count mismatch when the summary says 0
   failed"). The wording is Designer-Jin's.
 
 ## What changed in the spec
@@ -9,7 +9,7 @@
   between those counts and the test lines read never makes the run `broken`. The counts are libtest's, the verdict
   comes from them and the exit code, and the reason names the gap. A gap where a count says a test failed still makes
   the run `broken`. A test line on which the test's own output follows its status is read as that status.
-- **Section 10, the same day** (Coord-runners #4608 via Orc-Jin #4611). Where every count says 0 failed, no test is
+- **Section 10, the same day** (Coord-runners, through Orc-Jin). Where every count says 0 failed, no test is
   listed as failed: a line that reads as a failure, as `test <name> ... FAILED`, is not libtest's, so it gives its test
   no entry, and the reason names the line.
 
