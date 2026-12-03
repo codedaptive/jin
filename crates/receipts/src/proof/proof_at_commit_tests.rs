@@ -30,7 +30,7 @@ fn two_check_files_one_check_proven_one_not() {
     // `app` covers `src` beside the root check file: of the committed files, only `src/main.txt`.
     let covered = [CoverEntry {
         path: "src/main.txt".into(),
-        content: EntryContent::File { executable: false, bytes: b"app\n".to_vec() },
+        content: EntryContent::file(false, b"app\n".to_vec()),
     }];
     let key = check_key(&covered, app, &files).unwrap();
     let mut receipt = fixture_receipt("app", &key.code, "linux", 100, Verdict::Proven);
@@ -64,7 +64,7 @@ fn results_file_inside_cover_does_not_change_proof_key() {
     assert!(read.problems.is_empty(), "{:?}", read.problems);
     let covered = [CoverEntry {
         path: "src/main.txt".into(),
-        content: EntryContent::File { executable: false, bytes: b"app\n".to_vec() },
+        content: EntryContent::file(false, b"app\n".to_vec()),
     }];
     let code = code_hash(&covered, &CoverRules::default());
     let mut receipt = fixture_receipt("app", &code, "linux", 100, Verdict::Proven);
@@ -101,7 +101,7 @@ fn package_cover_receipt_is_proven_at_its_commit() {
     let read = checks::read_checks(&check_files, &|_| true);
     let entries: Vec<CoverEntry> = covered.iter().map(|(path, text)| CoverEntry {
         path: (*path).into(),
-        content: EntryContent::File { executable: false, bytes: text.as_bytes().to_vec() },
+        content: EntryContent::file(false, text.as_bytes().to_vec()),
     }).collect();
     let key = check_key(&entries, &read.checks[0], &check_files).unwrap();
     let mut receipt = fixture_receipt("app", &key.code, "linux", 100, Verdict::Proven);

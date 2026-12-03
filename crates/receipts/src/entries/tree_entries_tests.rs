@@ -17,7 +17,7 @@ fn entry(kind: RevisionEntryKind, path: &str) -> RevisionEntry {
 }
 
 fn hello(path: &str) -> CoverEntry {
-    CoverEntry { path: path.into(), content: EntryContent::File { executable: false, bytes: b"hello\n".to_vec() } }
+    CoverEntry { path: path.into(), content: EntryContent::file_with_id(false, b"hello\n".to_vec(), HELLO.into()) }
 }
 
 #[test]

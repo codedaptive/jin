@@ -1,7 +1,7 @@
 use super::{code_hash, CoverEntry, CoverRules, EntryContent};
 
 fn file(path: &str, executable: bool, bytes: &[u8]) -> CoverEntry {
-    CoverEntry { path: path.into(), content: EntryContent::File { executable, bytes: bytes.to_vec() } }
+    CoverEntry { path: path.into(), content: EntryContent::file(executable, bytes.to_vec()) }
 }
 
 #[test]
@@ -14,11 +14,12 @@ fn an_empty_cover_hashes_empty_input() {
 
 #[test]
 fn one_entry_hashes_its_path_nul_digest_line() {
-    // sha256 of "src/a\0" + sha256("file\0abc") + "\n", computed with Python's hashlib; sha256("file\0abc") is
-    // 40eb29fe4dafad4ea73cb8aebd0e3068407b0faeabd04394dccde1e4f5cf329c.
+    // sha256 of "src/a\0" + the entry digest + "\n". The entry digest is sha256("file\0" + the blob id of "abc"),
+    // 37478d8720326282bd41b6c02edd710ec53b63c6880be1b9bba9212da5b82694; the blob id, from `git hash-object`, is
+    // f2ba8f84ab5c1bce84a7b441cb1959cfc7093b7f. The hashes are from shasum.
     assert_eq!(
         code_hash(&[file("src/a", false, b"abc")], &CoverRules::default()),
-        "482cb77cfbc45529816f97580b67d6acdebd21dba2058b2e51bc2f79280ccc7a"
+        "ba062834e222a74831604669ea541801e7ee9f80b3ad17349e755557f12d9b41"
     );
 }
 

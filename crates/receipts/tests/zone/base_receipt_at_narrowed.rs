@@ -20,7 +20,7 @@ fn flaky_base_receipt_counts_under_the_run_rules() {
     let run_check = checks::read_checks(&run_files, &|_| true).checks[0].clone();
     let covered = [CoverEntry {
         path: "src/main.txt".into(),
-        content: EntryContent::File { executable: false, bytes: b"app\n".to_vec() },
+        content: EntryContent::file(false, b"app\n".to_vec()),
     }];
     let key = check_key(&covered, &check, &files).unwrap();
     let mut flaky = receipt(RunScope::Whole, &current_platform(), 1_000, Verdict::Flaky).0.receipt;
@@ -56,7 +56,7 @@ fn base_receipt_at_narrowed_rows() {
     let check = checks::read_checks(&files, &|_| true).checks[0].clone();
     let covered = [CoverEntry {
         path: "src/main.txt".into(),
-        content: EntryContent::File { executable: false, bytes: b"app\n".to_vec() },
+        content: EntryContent::file(false, b"app\n".to_vec()),
     }];
     let key = check_key(&covered, &check, &files).unwrap();
     let proven = |started_ms| {

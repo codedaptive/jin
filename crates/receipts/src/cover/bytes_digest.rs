@@ -12,11 +12,11 @@ use super::{CoverEntry, EntryContent};
 pub fn bytes_digest(entry: &CoverEntry) -> String {
     let mut framed: Vec<u8> = Vec::new();
     match &entry.content {
-        EntryContent::File { executable: false, bytes } => {
+        EntryContent::File { executable: false, bytes, .. } => {
             framed.extend_from_slice(b"file\0");
             framed.extend_from_slice(bytes);
         }
-        EntryContent::File { executable: true, bytes } => {
+        EntryContent::File { executable: true, bytes, .. } => {
             framed.extend_from_slice(b"exec\0");
             framed.extend_from_slice(bytes);
         }

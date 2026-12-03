@@ -1,22 +1,31 @@
-use super::{bytes_digest, entry_digest, CoverEntry, EntryContent};
+use super::{bytes_digest, CoverEntry, EntryContent};
 
 fn entry(content: EntryContent) -> CoverEntry {
     CoverEntry { path: "src/a".into(), content }
 }
 
-// Expected digests computed outside the code, e.g. `printf 'file\0abc' | shasum -a 256`.
+// Expected digests computed outside the code, by shasum over the framed bytes, e.g.
+// `printf 'file\0abc' | shasum -a 256`.
+
+/// A row: what it shows, the entry's content, the expected digest.
+type Row = (&'static str, EntryContent, &'static str);
 
 #[test]
-fn bytes_digest_tags_each_kind_and_matches_entry_digest() {
-    let rows = [
+fn bytes_digest_tags_each_kind() {
+    let rows: [Row; 5] = [
         (
             "plain file",
-            EntryContent::File { executable: false, bytes: b"abc".to_vec() },
+            EntryContent::file(false, b"abc".to_vec()),
+            "40eb29fe4dafad4ea73cb8aebd0e3068407b0faeabd04394dccde1e4f5cf329c",
+        ),
+        (
+            "plain file with an id: the id is ignored",
+            EntryContent::file_with_id(false, b"abc".to_vec(), "0000000000000000000000000000000000000000".into()),
             "40eb29fe4dafad4ea73cb8aebd0e3068407b0faeabd04394dccde1e4f5cf329c",
         ),
         (
             "executable",
-            EntryContent::File { executable: true, bytes: b"abc".to_vec() },
+            EntryContent::file(true, b"abc".to_vec()),
             "a080a5022d6064001b1fbb17912bfe84b0e5b570004b6dfb72043add7b594b5c",
         ),
         (
@@ -31,8 +40,6 @@ fn bytes_digest_tags_each_kind_and_matches_entry_digest() {
         ),
     ];
     for (name, content, expected) in rows {
-        let covered = entry(content);
-        assert_eq!(bytes_digest(&covered), expected, "{name}");
-        assert_eq!(bytes_digest(&covered), entry_digest(&covered), "{name}");
+        assert_eq!(bytes_digest(&entry(content)), expected, "{name}");
     }
 }

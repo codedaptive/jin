@@ -128,7 +128,9 @@ fn unsigned_receipt_keeps_id_and_omits_new_members() {
     let check = check(CHECK);
     let key = key(repo, &check);
     let (sealed, names) = matching(&key, &check, 100);
-    assert_eq!(sealed.receipt.id, "7bdca488ac644ecb");
+    // Computed outside the code: the first 16 hex of the SHA-256 of this receipt's sorted compact JSON without its id
+    // and signature, rebuilt by hand over the cover's hash.
+    assert_eq!(sealed.receipt.id, "5f9d1d69ff17b7f2");
     let value: serde_json::Value = serde_json::from_str(&sealed.text).unwrap();
     assert!(value.get("build").is_none());
     assert!(value.get("signature").is_none());

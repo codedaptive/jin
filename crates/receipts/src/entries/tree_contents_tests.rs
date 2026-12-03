@@ -26,9 +26,9 @@ fn files_get_their_blobs_and_gitlinks_their_commit_in_tree_order() {
     assert_eq!(
         tree_contents(dir.path(), &tree, BTreeMap::new()).unwrap(),
         vec![
-            CoverEntry { path: "bin/h".into(), content: EntryContent::File { executable: true, bytes: b"hello\n".to_vec() } },
+            CoverEntry { path: "bin/h".into(), content: EntryContent::file_with_id(true, b"hello\n".to_vec(), HELLO.into()) },
             CoverEntry { path: "sub".into(), content: EntryContent::Submodule { commit: SUB.into(), uncommitted: Vec::new() } },
-            CoverEntry { path: "h.txt".into(), content: EntryContent::File { executable: false, bytes: b"hello\n".to_vec() } },
+            CoverEntry { path: "h.txt".into(), content: EntryContent::file_with_id(false, b"hello\n".to_vec(), HELLO.into()) },
         ]
     );
 }

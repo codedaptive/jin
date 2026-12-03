@@ -12,6 +12,7 @@ serde = { version = "1", features = ["derive"] }
 # Never the preserve_order feature: a receipt's keys are written in BTreeMap order and its id depends on it.
 # float_roundtrip: the time fields (wall_seconds, cpu_seconds, build_seconds, load) read back bit for bit, so a receipt's name keeps matching its text.
 serde_json = { version = "1", features = ["float_roundtrip"] }
+sha1 = "0.10" # the git blob id of a covered file, which its entry digest is taken over
 sha2 = "0.10"
 
 [target.'cfg(unix)'.dependencies]

@@ -16,7 +16,7 @@ fn check(text: &str) -> (Check, Vec<CheckFile>) {
 }
 
 fn file(path: &str, bytes: &str) -> CoverEntry {
-    CoverEntry { path: path.into(), content: EntryContent::File { executable: false, bytes: bytes.into() } }
+    CoverEntry { path: path.into(), content: EntryContent::file(false, bytes.into()) }
 }
 
 fn entries() -> Vec<CoverEntry> {

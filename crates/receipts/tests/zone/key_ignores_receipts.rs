@@ -21,10 +21,7 @@ fn list_entries(root: &Path, directory: &Path, entries: &mut Vec<CoverEntry>) {
         let content = if metadata.file_type().is_symlink() {
             EntryContent::Link { target: fs::read_link(&path).unwrap().to_str().unwrap().to_owned() }
         } else {
-            EntryContent::File {
-                executable: metadata.permissions().mode() & 0o111 != 0,
-                bytes: fs::read(&path).unwrap(),
-            }
+            EntryContent::file(metadata.permissions().mode() & 0o111 != 0, fs::read(&path).unwrap())
         };
         entries.push(CoverEntry { path: path.strip_prefix(root).unwrap().to_str().unwrap().to_owned(), content });
     }
