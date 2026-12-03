@@ -7,8 +7,10 @@
 
 ## What changed in the spec
 - **Section 7, the receipt's `code` member.** A folder is clean when it holds no edit of its own against the commit it
-  stood on. A path its sparse patterns leave out, whether git's or jj's, is not an edit. So a sparse folder with
-  nothing changed inside its patterns is clean.
+  stood on. A tracked path its sparse patterns leave out, whether git's or jj's, is not an edit. So a sparse folder
+  with nothing changed inside its patterns is clean. A file git neither tracks nor ignores is the folder's own edit wherever it lies,
+  outside the patterns too (runners #4823 via Orc-Jin #4824, the same day): the folder really holds a file its commit
+  does not.
 
 ## Why
 Every v5.5 request folder is a sparse jj folder. Its version-control status listed each path outside the sparse set
