@@ -13,6 +13,11 @@ flaky::reach_run_does_not_rerun
 flaky::reproduce_reruns_failed_test
 flaky::sealed_run_reruns_in_copy_and_cleans_up
 folder_read::one_folder_read_serves_distinct_checks
+git_add_id::checkout_crlf
+git_add_id::edit_content
+git_add_id::edit_line_endings_only
+git_add_id::jj_sparse_crlf_keys_like_lf
+git_add_id::untracked_executable_keys_like_git_commit
 go::compile_failure_is_failed_without_entries
 go::go_tool_version_has_no_go_prefix
 go::json_table_entries_and_failure_details

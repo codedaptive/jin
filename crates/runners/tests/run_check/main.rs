@@ -8,6 +8,7 @@ mod results_aside;
 mod submodule_key;
 mod left_out_key;
 mod jj_left_out_key;
+mod git_add_id;
 mod submodule_pin;
 mod package_cover;
 mod cover_glob;

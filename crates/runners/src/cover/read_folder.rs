@@ -1,12 +1,17 @@
-//! `read_folder`: one read from disk of every entry git sees in a folder.
+//! `read_folder`: one read from disk of every entry git sees in a folder, each file keyed by the object id `git add`
+//! would store for it.
 //!
 //! It starts git and reads real files, so it has no unit tests; tests/run_check proves it.
 
 use std::path::Path;
 
+use ccvcslib::{GitVcs, Vcs};
+
 use super::absence::Absence;
+use super::added_ids::added_ids;
 use super::blob_contents::blob_contents;
 use super::folder_absences::folder_absences;
+use super::index_ids::index_ids;
 use super::left_out_contents::left_out_contents;
 use super::list_folder::list_folder;
 use super::list_gitlinks::list_gitlinks;
@@ -15,6 +20,14 @@ use super::FolderRead;
 
 /// Every entry git sees in the folder at `repo_root`, tracked or untracked and not ignored, read from disk and sorted
 /// by path, and every path git tracks there.
+///
+/// A file read from disk keys by the object id `git add` would store for it (spec s8), so a checkout whose bytes differ
+/// from the stored blob only by git's conversions (CRLF line ends) hashes as the commit does: an unchanged tracked file
+/// by its index id, a changed or untracked one by the id of its filtered bytes from ccvcslib's `uncommitted_paths`.
+/// git hashes those paths following links, so a changed or untracked dangling link, or a link to a folder, makes that
+/// call fail; then no file read from disk has an id and every one keys by its bytes, since an index id alone would
+/// key a changed file by its stale content. Links and directories take no id; a left-out path's content keys by the
+/// id its index entry or jj's working-copy commit holds.
 ///
 /// A listed path no longer on disk is left out of the entries, with two exceptions. A path the index holds as a
 /// gitlink, a submodule whose folder is absent, keys by its pin. A path the folder's sparse patterns leave out, as
@@ -50,23 +63,34 @@ pub fn read_folder(repo_root: &Path) -> Result<FolderRead, String> {
             None => from_index.push((entry.path, entry.kind)),
         }
     }
+    let vcs = GitVcs::default();
+    let index =
+        index_ids(&vcs.index_entries(repo_root).map_err(|err| format!("could not read the folder's index: {err}"))?)?;
     let mut indexed = blob_contents(repo_root, &from_commit).map_err(|err| {
         format!("could not read the paths left out of the folder from jj's working-copy commit: {err}")
     })?;
     indexed.extend(
-        left_out_contents(repo_root, &from_index)
+        left_out_contents(repo_root, &from_index, &index)
             .map_err(|err| format!("could not read the index entries of the files left out of the folder: {err}"))?,
     );
+    let mut ids = added_ids(index, vcs.uncommitted_paths(repo_root).ok())?;
     let mut entries = Vec::with_capacity(paths.len());
     for path in &paths {
         let key = path.strip_suffix('/').unwrap_or(path);
         let pin = gitlinks.get(key).map(String::as_str);
-        entries.extend(read_entry(repo_root, path, pin, kinds.get(key).copied(), indexed.remove(key))?);
+        entries.extend(read_entry(
+            repo_root,
+            path,
+            pin,
+            kinds.get(key).copied(),
+            indexed.remove(key),
+            ids.remove(key),
+        )?);
     }
     // What is still in `indexed` is a path jj's working-copy commit holds outside the patterns that git does not list.
     for (path, content) in indexed {
         let pin = gitlinks.get(&path).map(String::as_str);
-        entries.extend(read_entry(repo_root, &path, pin, kinds.get(&path).copied(), Some(content))?);
+        entries.extend(read_entry(repo_root, &path, pin, kinds.get(&path).copied(), Some(content), ids.remove(&path))?);
     }
     // Stripping a nested repository's trailing '/' can move it in the order: "a/" sorts after "a.txt", "a" before.
     entries.sort_by(|left, right| left.path.cmp(&right.path));

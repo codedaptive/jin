@@ -4,6 +4,7 @@
 
 mod absence;
 mod absence_of;
+mod added_ids;
 mod absent_entry;
 mod absent_paths;
 mod blob_contents;
@@ -52,6 +53,8 @@ mod way_finding_reads;
 
 #[cfg(test)]
 mod absence_of_tests;
+#[cfg(test)]
+mod added_ids_tests;
 #[cfg(test)]
 mod checkout_state_tests;
 #[cfg(test)]
