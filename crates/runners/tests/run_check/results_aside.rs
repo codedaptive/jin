@@ -1,7 +1,7 @@
 use super::support::{check, junit_check, shell, TempDir, FAILING_XML, PASSING_XML};
 use checks::Kind;
 use receipts::Verdict;
-use runners::TestOutcome;
+use runners::{RunOptions, TestOutcome};
 use std::fs;
 
 #[test]
@@ -50,6 +50,24 @@ fn subfolder_junit_moves_only_its_repository_relative_results() {
     assert_eq!(result.entries.len(), 1);
     assert_eq!(result.entries[0].name, "passes_again");
     assert_eq!(result.entries[0].outcome, TestOutcome::Passed);
-    assert_eq!(fs::read_to_string(dir.outside("scratch/before-run-results.xml")).unwrap(), FAILING_XML);
+    let store = dir.path(".jin/moved-results");
+    assert!(store.is_dir(), "moved-results store is missing");
+    let folders: Vec<_> = fs::read_dir(store).unwrap().map(|entry| entry.unwrap().path())
+        .filter(|path| path.is_dir()).collect();
+    assert_eq!(folders.len(), 1);
+    assert_eq!(fs::read_to_string(folders[0].join("results.xml")).unwrap(), FAILING_XML);
     assert_eq!(fs::read_to_string(dir.path("results.xml")).unwrap(), "root results\n");
+}
+
+#[test]
+fn sealed_run_leaves_earlier_results_in_the_repository() {
+    let dir = TempDir::new();
+    fs::write(dir.path("results.xml"), FAILING_XML).unwrap();
+    fs::write(dir.path("fixture.xml"), PASSING_XML).unwrap();
+    let check = junit_check("cp fixture.xml results.xml", "copy /Y fixture.xml results.xml >nul");
+
+    let result = dir.run_with(&check, &RunOptions { sealed: true, ..RunOptions::default() });
+    assert_eq!(result.outcome.verdict, Verdict::Proven, "{}", result.outcome.reason);
+    assert!(!dir.path(".jin/moved-results").exists());
+    assert_eq!(fs::read_to_string(dir.path("results.xml")).unwrap(), FAILING_XML);
 }

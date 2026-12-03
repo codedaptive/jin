@@ -11,6 +11,8 @@ use checks::Kind;
 use runners::{learn_check, Watch};
 
 use super::support::{check, TempDir};
+#[cfg(target_os = "macos")]
+use super::support::{junit_check, FAILING_XML, PASSING_XML};
 
 #[test]
 fn learn_never_started_skips_folder_read() {
@@ -26,6 +28,24 @@ fn learn_never_started_skips_folder_read() {
     assert!(result.left_out.is_empty());
     assert!(result.ignored.is_empty());
     assert_eq!(result.read_error, None);
+}
+
+#[test]
+#[cfg(target_os = "macos")]
+fn learn_moves_earlier_results_to_store() {
+    let dir = TempDir::new();
+    fs::write(dir.path("results.xml"), FAILING_XML).unwrap();
+    fs::write(dir.path("fixture.xml"), PASSING_XML).unwrap();
+    let check = junit_check("cp fixture.xml results.xml", "copy /Y fixture.xml results.xml >nul");
+
+    let result = learn_check(&check, &dir.path(""), &dir.outside("output.log"), &dir.outside("scratch"), &Watch::default());
+    assert_eq!(result.run.outcome.verdict, receipts::Verdict::Proven, "{}", result.run.outcome.reason);
+    let store = dir.path(".jin/moved-results");
+    assert!(store.is_dir(), "moved-results store is missing");
+    let folders: Vec<_> = fs::read_dir(store).unwrap().map(|entry| entry.unwrap().path())
+        .filter(|path| path.is_dir()).collect();
+    assert_eq!(folders.len(), 1);
+    assert_eq!(fs::read_to_string(folders[0].join("results.xml")).unwrap(), FAILING_XML);
 }
 
 #[test]

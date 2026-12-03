@@ -45,14 +45,17 @@ use crate::sealed::write_sealed_copy;
 /// the first of: the covered code cannot be read (`broken`); Jin has no runner for the check (`not available`, the
 /// runner as the reason); a sealed run's copy cannot be made, as when a submodule or a nested repository has changes
 /// not yet committed (`broken`); a tool the run needs is not found (`not available`, the tool as the reason); a JUnit
-/// check names no results file or an earlier one cannot be moved into `scratch` (`broken`). `code_before` is set in all
+/// check names no results file or an earlier one cannot be moved out of the way (`broken`). `code_before` is set in all
 /// but the first.
 ///
 /// With `options.sealed` the run happens in a copy under `scratch` of every entry git sees, as read for the before hash
 /// (a clean checked-out submodule or nested repository cloned at its commit, a nested repository with no commit as an
 /// empty one, a declared submodule not checked out as its pin and any folder), removed when the run is done; a JUnit
 /// results file it read is moved into `scratch` as `results-from-sealed-<name>` first (a move that fails leaves the
-/// outcome as it is and `results_file` `None`, and the file goes with the copy). Otherwise it happens in `repo_root`.
+/// outcome as it is and `results_file` `None`, and the file goes with the copy); an earlier results file in the copy
+/// is moved into `scratch` as `before-run-<name>` before the run, leaving the repository's own where it is. Otherwise
+/// it happens in `repo_root`, and an earlier results file there is moved into `repo_root`'s store, under
+/// `.jin/moved-results/`, before the run.
 /// `options.names` narrows a check whose runner has a named-set command to those tests; when it cannot (`narrows` gives
 /// false), the check runs whole. A run that exits is read by the check's reader from `log`, and for JUnit from its
 /// results file; any other end is procio's to say. With `rerun`, a run that exits and fails only because named tests
@@ -94,7 +97,7 @@ pub(crate) fn run_check_with(
     if let Some(tool) = missing_tool(&check.tools, reader, &program, found) {
         return not_started(not_available(tool), code_before);
     }
-    let results = match results_path(check, reader, root, scratch) {
+    let results = match results_path(check, reader, root, scratch, (!options.sealed).then_some(repo_root)) {
         Ok(results) => results,
         Err(reason) => return not_started(broken(reason, None), code_before),
     };

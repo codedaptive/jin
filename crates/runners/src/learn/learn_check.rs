@@ -17,7 +17,9 @@ use crate::{RunOptions, Watch};
 
 /// Runs `check` once, whole, as `run_check` builds its run (its command, `env` and folder, from `repo_root`, the
 /// repository's top, its output logged to `log`, watched as `watch` says), started by `procio::run_traced` with the
-/// environment inherited: no narrowing to named tests, no rerun of failing tests, no receipt written. After the run,
+/// environment inherited: no narrowing to named tests, no rerun of failing tests, no receipt written. An earlier
+/// JUnit results file is moved into the repository's store before the run, as `ccjin run` does: the one thing a
+/// learning run may leave there. After the run,
 /// one read of the folder gives the tracked paths, the package cover and the runner's way-finding files, and the
 /// tracked paths the run read are sorted against the check's cover (`sort_reads`), a folder read whole named once
 /// (`collapse_folders`). A run that never starts (`run.report` is `None`) read nothing: the folder is not read,

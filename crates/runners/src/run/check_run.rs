@@ -5,8 +5,10 @@ use std::path::PathBuf;
 use crate::TestEntry;
 
 /// One run of a check: its outcome, the test entries its reader found, procio's report of the run, the covered
-/// code's hash before and after it, the tests that went missing, and where the results file it read is now.
-#[derive(Debug, Clone, PartialEq)]
+/// code's hash before and after it, the tests that went missing, and where the results file it read is now. The
+/// default is a run with no verdict: `broken` with no reason, nothing started (`report` `None`), no hashes, no
+/// entries, no missing tests and no results file.
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct CheckRun {
     /// What the run says about the code: its verdict, the reason, and the exit code where it had one.
     pub outcome: receipts::Outcome,

@@ -19,6 +19,7 @@ mod merge_rerun;
 mod missing_for;
 mod missing_tool;
 mod move_results_aside;
+mod move_results_into_store;
 mod narrowed_words;
 mod narrows;
 mod node_starts;
@@ -74,6 +75,8 @@ mod yarn_starts;
 mod build_time_tests;
 #[cfg(test)]
 mod bun_starts_tests;
+#[cfg(test)]
+mod check_run_tests;
 #[cfg(test)]
 mod command_word_tests;
 #[cfg(test)]
