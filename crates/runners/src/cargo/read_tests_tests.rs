@@ -492,3 +492,23 @@ fn passing_table_rows_from_nextest_are_all_passed() {
         ]
     );
 }
+
+#[test]
+fn a_failed_read_under_summaries_counting_0_failed_gives_no_entry() {
+    use TestOutcome::{Failed, Passed};
+    let zero = "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
+    let one = "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
+    let stray_line = format!("test x ... ok\ntest y ... FAILED\n{zero}");
+    let stray_bare = format!("test w ... ok\ntest x ... child\nFAILED\n{zero}");
+    let after_ok = format!("test x ... ok\ntest x ... FAILED\n{zero}");
+    let counted = format!("test z ... FAILED\n{one}");
+    let rows = [
+        ("a stray FAILED line", stray_line.as_str(), vec![entry("x", Passed)]),
+        ("a stray bare FAILED completing a pending test", stray_bare.as_str(), vec![entry("w", Passed)]),
+        ("a stray FAILED after the test's ok", after_ok.as_str(), vec![entry("x", Passed)]),
+        ("a FAILED the summary counts", counted.as_str(), vec![entry("z", Failed)]),
+    ];
+    for (label, output, expected) in rows {
+        assert_eq!(read_tests(output), expected, "{label}");
+    }
+}
