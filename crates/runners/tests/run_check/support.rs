@@ -64,8 +64,34 @@ impl TempDir {
 
 impl Drop for TempDir {
     fn drop(&mut self) {
+        make_removable(&self.0);
         fs::remove_dir_all(&self.0).unwrap();
     }
+}
+
+/// Gives every folder under `path` owner read, write and search, so `remove_dir_all` can list and remove its entries
+/// (on unix a folder's entries can be removed only when it has write and search; a file's own mode does not matter).
+/// Files get owner write too, which removal does not need. The tools a launcher test runs (hatch, uv, pip) can leave
+/// read-only folders in the HOME and caches the fixture puts in the TempDir. Symbolic links are not followed, so
+/// nothing outside the TempDir changes. Nothing is done on other platforms: this is a unix permission case.
+fn make_removable(path: &Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let Ok(meta) = fs::symlink_metadata(path) else { return };
+        if meta.file_type().is_symlink() {
+            return;
+        }
+        let wanted = if meta.is_dir() { 0o700 } else { 0o200 };
+        let _ = fs::set_permissions(path, fs::Permissions::from_mode(meta.permissions().mode() | wanted));
+        if meta.is_dir() {
+            for entry in fs::read_dir(path).into_iter().flatten().flatten() {
+                make_removable(&entry.path());
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = path;
 }
 
 pub fn check(kind: Kind, runner: Option<&str>, command: &[&str]) -> Check {

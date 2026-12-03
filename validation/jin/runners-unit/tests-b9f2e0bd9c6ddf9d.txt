@@ -158,6 +158,7 @@ cover::in_sparse_patterns_tests::in_sparse_patterns_matches_whole_leading_compon
 cover::index_ids_tests::index_ids_maps_each_path_to_its_first_records_id
 cover::link_target_bytes_tests::link_target_bytes_gives_the_bytes_the_commit_tree_holds
 cover::listed_paths_tests::listed_paths_sorts_both_lists_and_keeps_each_path_once
+cover::own_edits_tests::own_edits_drops_only_left_out_paths
 cover::same_folder_tests::same_folder_ignores_case_and_nothing_else
 cover::sparse_list_patterns_tests::sparse_list_patterns_reads_one_pattern_per_line
 cover::tree_digest_tests::tree_digest_cases
@@ -287,6 +288,7 @@ reproduce::kept_inherited_tests::kept_inherited_reads_only_kept_names
 reproduce::reproduce_env_tests::keeps_exactly_the_allowlist
 run::build_time_tests::build_time_contract_reports_only_observed_build_times_for_supported_test_runners
 run::bun_starts_tests::finds_the_word_bun_starts
+run::check_run_tests::default_is_a_run_with_no_verdict
 run::command_word_tests::finds_the_first_word_past_the_options
 run::env_starts_tests::finds_the_utility_env_starts
 run::exited_verdict_tests::a_broken_when_phrase_breaks_a_command

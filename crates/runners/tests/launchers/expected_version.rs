@@ -2,8 +2,13 @@ use super::support::TempDir;
 use checks::Check;
 use std::process::Command;
 
+/// The version `tool --version` prints, asked of the file `procio::which` finds on this process's PATH: on Windows that
+/// reads PATHEXT, so `vitest` is `vitest.cmd`, which a bare `Command::new("vitest")` does not find. The run's own lookup
+/// (`which_for` on its command) finds the same file while the check's env sets no PATH or PATHEXT, as `fixture`'s does
+/// not.
 pub fn expected_version(dir: &TempDir, check: &Check, tool: &str) -> String {
-    let output = Command::new(tool).arg("--version").current_dir(dir.path(""))
+    let program = procio::which(tool).unwrap_or_else(|| panic!("{tool} is not on PATH"));
+    let output = Command::new(program).arg("--version").current_dir(dir.path(""))
         .envs(&check.env).output().unwrap();
     assert!(output.status.success(), "{tool} --version: {}", String::from_utf8_lossy(&output.stderr));
     let text = String::from_utf8(output.stdout).unwrap();

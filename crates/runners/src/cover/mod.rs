@@ -16,6 +16,7 @@ mod disk_executable;
 mod entries_reader;
 mod file_content;
 mod folder_absences;
+mod folder_clean;
 mod folder_listing;
 mod folder_read;
 mod in_cover;
@@ -31,6 +32,7 @@ mod listed_paths;
 mod nested_repository;
 mod outside_state;
 mod outside_state_type;
+mod own_edits;
 mod own_top;
 mod read_covered_code;
 mod read_entry;
@@ -77,6 +79,8 @@ mod link_target_bytes_tests;
 #[cfg(test)]
 mod listed_paths_tests;
 #[cfg(test)]
+mod own_edits_tests;
+#[cfg(test)]
 mod same_folder_tests;
 #[cfg(test)]
 mod sparse_list_patterns_tests;
@@ -95,6 +99,7 @@ pub use covered_code::CoveredCode;
 pub use covered_code_in::covered_code_in;
 pub use covered_hash_in::covered_hash_in;
 pub use entries_reader::EntriesReader;
+pub use folder_clean::folder_clean;
 pub use folder_listing::folder_listing;
 pub use folder_read::FolderRead;
 pub(crate) use in_cover::in_cover;
