@@ -12,6 +12,7 @@ fn run_with(entries: Vec<TestEntry>) -> CheckRun {
         code_after: None,
         missing: Vec::new(),
         results_file: None,
+        moved_results: None,
     }
 }
 

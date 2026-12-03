@@ -5,9 +5,10 @@ use std::path::PathBuf;
 use crate::TestEntry;
 
 /// One run of a check: its outcome, the test entries its reader found, procio's report of the run, the covered
-/// code's hash before and after it, the tests that went missing, and where the results file it read is now. The
-/// default is a run with no verdict: `broken` with no reason, nothing started (`report` `None`), no hashes, no
-/// entries, no missing tests and no results file.
+/// code's hash before and after it, the tests that went missing, where the results file it read is now, and where it
+/// moved an earlier results file in the repository's store. The default is a run with no verdict: `broken` with no
+/// reason, nothing started (`report` `None`), no hashes, no entries, no missing tests, no results file and no moved
+/// file.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CheckRun {
     /// What the run says about the code: its verdict, the reason, and the exit code where it had one.
@@ -28,4 +29,9 @@ pub struct CheckRun {
     /// Where the results file the reader read is now (moved into scratch for a sealed run); `None` when the
     /// reader has none or nothing ran.
     pub results_file: Option<PathBuf>,
+    /// Where this run moved an earlier results file in the repository's store,
+    /// `<repo>/.jin/moved-results/<unix-millis>[-n]/<name>`; `None` when there was none, the reader has no results
+    /// file, the run never got that far, or the run was sealed or a reproduction, which move nothing in the
+    /// repository.
+    pub moved_results: Option<PathBuf>,
 }

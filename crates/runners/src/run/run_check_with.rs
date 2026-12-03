@@ -37,8 +37,9 @@ use crate::sealed::write_sealed_copy;
 
 /// Runs `check` from its file's folder, its whole output logged to `log`, watched as `watch` says and stopped at
 /// the check's limit, and gives its outcome, test entries, procio's report, the covered-code hash before and after
-/// the run, the tests of `options.last_tests` that did not run, and where the results file it read is. The program
-/// is started by `start`, given the `RunSpec` built for the run; its report is the first run's.
+/// the run, the tests of `options.last_tests` that did not run, where the results file it read is, and where an
+/// earlier results file was moved into the store. The program is started by `start`, given the `RunSpec` built for
+/// the run; its report is the first run's.
 ///
 /// `repo_root` must be the repository's top folder: the covered code's paths are relative to the repository top. The
 /// covered code is `options.before`, or read from `repo_root` first. Nothing is started, and the report is `None`, at
@@ -97,10 +98,11 @@ pub(crate) fn run_check_with(
     if let Some(tool) = missing_tool(&check.tools, reader, &program, found) {
         return not_started(not_available(tool), code_before);
     }
-    let results = match results_path(check, reader, root, scratch, (!options.sealed).then_some(repo_root)) {
-        Ok(results) => results,
-        Err(reason) => return not_started(broken(reason, None), code_before),
-    };
+    let (results, moved_results) =
+        match results_path(check, reader, root, scratch, (!options.sealed).then_some(repo_root)) {
+            Ok(paths) => paths,
+            Err(reason) => return not_started(broken(reason, None), code_before),
+        };
     let spec = RunSpec {
         limit: check.limit_secs.map(Duration::from_secs),
         hang_window: watch.hang_window,
@@ -136,5 +138,5 @@ pub(crate) fn run_check_with(
     } else {
         results_file
     };
-    CheckRun { outcome, entries, report: Some(report), code_before, code_after, missing, results_file }
+    CheckRun { outcome, entries, report: Some(report), code_before, code_after, missing, results_file, moved_results }
 }
