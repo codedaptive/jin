@@ -47,8 +47,17 @@ fn a_doc_tests_line_gives_itself() {
 
 #[test]
 fn a_nextest_output_block_gives_its_binary_id() {
-    assert_eq!(binary_header("--- STDOUT:              adder tests::subtracts ---"), some("adder"));
-    assert_eq!(binary_header("--- STDERR:              adder::api tests::parse ---"), some("adder::api"));
+    let rows = [
+        ("plain stdout", "--- STDOUT:              adder tests::subtracts ---", some("adder")),
+        ("plain stderr", "--- STDERR:              adder::api tests::parse ---", some("adder::api")),
+        ("retry stdout", "--- TRY 1 STDOUT:        k tests::flaky ---", some("k")),
+        ("retry stderr", "--- TRY 12 STDERR:       adder::api tests::parse ---", some("adder::api")),
+        ("retry with no number", "--- TRY STDOUT:        k tests::flaky ---", None),
+        ("retry with a word for its number", "--- TRY one STDERR:     k tests::flaky ---", None),
+    ];
+    for (label, line, expected) in rows {
+        assert_eq!(binary_header(line), expected, "{label}");
+    }
 }
 
 #[test]

@@ -4,7 +4,11 @@ use super::merge_rerun::merge_rerun;
 use crate::{TestEntry, TestOutcome};
 
 fn outcome(verdict: Verdict, exit_code: i32) -> Outcome {
-    Outcome { verdict, reason: String::new(), exit_code: Some(exit_code) }
+    flaky(verdict, "", exit_code)
+}
+
+fn flaky(verdict: Verdict, reason: &str, exit_code: i32) -> Outcome {
+    Outcome { verdict, reason: reason.to_string(), exit_code: Some(exit_code) }
 }
 
 fn entry(name: &str, outcome: TestOutcome, failure: Option<(&str, &str)>, flaky: bool) -> TestEntry {
@@ -31,6 +35,7 @@ fn merge_rerun_folds_the_one_rerun_into_the_first_run() {
     let x1 = || entry("t::x", Failed, Some(("t.py:3", "run 1 x")), false);
     let z1 = || entry("t::z", Failed, Some(("t.py:9", "run 1 z")), false);
     let y = || entry("t::y", Passed, None, false);
+    let w = || entry("t::w", Passed, Some(("t.py:7", "try 1 w")), true);
     let rows = [
         Row {
             case: "passes on the rerun: flaky, first run's place and message",
@@ -38,9 +43,39 @@ fn merge_rerun_folds_the_one_rerun_into_the_first_run() {
             names: &["t::x"],
             rerun: Some((outcome(Verdict::Proven, 0), vec![entry("t::x", Passed, None, false)])),
             expected: (
-                outcome(Verdict::Proven, 0),
+                flaky(Verdict::Flaky, "flaky: t::x", 0),
                 vec![entry("t::x", Passed, Some(("t.py:3", "run 1 x")), true), y()],
             ),
+        },
+        Row {
+            case: "the rerun is flaky itself: it passed, flaky",
+            entries: vec![x1(), y()],
+            names: &["t::x"],
+            rerun: Some((
+                flaky(Verdict::Flaky, "flaky: t::x", 0),
+                vec![entry("t::x", Passed, Some(("t.py:5", "try 1 x")), true)],
+            )),
+            expected: (
+                flaky(Verdict::Flaky, "flaky: t::x", 0),
+                vec![entry("t::x", Passed, Some(("t.py:3", "run 1 x")), true), y()],
+            ),
+        },
+        Row {
+            case: "a tool-flaky entry stays as it is and is named when the rerun passes",
+            entries: vec![x1(), w(), y()],
+            names: &["t::x"],
+            rerun: Some((outcome(Verdict::Proven, 0), vec![entry("t::x", Passed, None, false)])),
+            expected: (
+                flaky(Verdict::Flaky, "flaky: t::x, t::w", 0),
+                vec![entry("t::x", Passed, Some(("t.py:3", "run 1 x")), true), w(), y()],
+            ),
+        },
+        Row {
+            case: "a tool-flaky entry stays as it is when the rerun fails again",
+            entries: vec![x1(), w()],
+            names: &["t::x"],
+            rerun: Some((outcome(Verdict::Failed, 1), vec![entry("t::x", Failed, Some(("t.py:4", "run 2 x")), false)])),
+            expected: (first(), vec![entry("t::x", Failed, Some(("t.py:4", "run 2 x")), false), w()]),
         },
         Row {
             case: "fails again: the rerun's place and message",

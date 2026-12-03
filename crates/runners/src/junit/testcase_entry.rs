@@ -6,9 +6,12 @@ use crate::{TestEntry, TestOutcome};
 ///
 /// The name is `{classname}.{name}` when `classname` is there and not empty, else `name`; a testcase with no `name`
 /// is an error. A direct `<failure>` or `<error>` child makes it Failed, whatever else it holds; otherwise a direct
+/// `<flakyFailure>` or `<flakyError>` child, surefire's record of a failed run before a rerun passed, makes it
+/// Passed and flaky, its message and place read from the first such child as a failure's are; otherwise a direct
 /// `<skipped>` child makes it Skipped, whatever its `type`: pytest writes an expected failure as
 /// `<skipped type="pytest.xfail">`, and an xfail counts with the skipped; otherwise it Passed. Other children
-/// (`<system-out>`, `<system-err>`, `<properties>`) say nothing about the outcome.
+/// (`<system-out>`, `<system-err>`, `<properties>`, and surefire's `<rerunFailure>` and `<rerunError>`, which it
+/// writes beside a `<failure>` or `<error>`) say nothing about the outcome.
 pub(crate) fn testcase_entry(attrs: &[(String, String)], body: &[XmlEvent]) -> Result<TestEntry, String> {
     let name = attr(attrs, "name").ok_or_else(|| "a <testcase> has no name attribute".to_string())?;
     let name = match attr(attrs, "classname") {
@@ -16,6 +19,7 @@ pub(crate) fn testcase_entry(attrs: &[(String, String)], body: &[XmlEvent]) -> R
         _ => name.to_string(),
     };
     let mut skipped = false;
+    let mut flaky = None;
     let mut index = 0;
     while index < body.len() {
         let XmlEvent::Open { name: tag, attrs: child } = &body[index] else {
@@ -25,10 +29,14 @@ pub(crate) fn testcase_entry(attrs: &[(String, String)], body: &[XmlEvent]) -> R
         let close = close_index(body, index);
         match tag.as_str() {
             "failure" | "error" => return Ok(failed_entry(name, attrs, child, &body[index + 1..close])),
+            "flakyFailure" | "flakyError" if flaky.is_none() => flaky = Some((child, &body[index + 1..close])),
             "skipped" => skipped = true,
             _ => {}
         }
         index = close + 1;
+    }
+    if let Some((child, text)) = flaky {
+        return Ok(TestEntry { outcome: TestOutcome::Passed, flaky: true, ..failed_entry(name, attrs, child, text) });
     }
     let outcome = if skipped { TestOutcome::Skipped } else { TestOutcome::Passed };
     Ok(TestEntry::new(name, outcome))

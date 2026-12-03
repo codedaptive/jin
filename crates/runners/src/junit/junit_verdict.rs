@@ -7,8 +7,9 @@ use crate::{TestEntry, TestOutcome};
 /// run's exit code (`None` when a signal ended it), its output and the check's `broken_when` phrases. The first
 /// that applies: a `broken_when` line in the output is Broken with that line; results that could not be read are
 /// Broken with the reason, never a pass (spec s10); a run killed by a signal is Broken; any failed test or an exit
-/// code other than 0 is Failed; no test that passed (none at all, or only skipped ones) is NoTests; else Proven.
-/// The reason is empty but for Broken; the outcome carries `exit_code` as given.
+/// code other than 0 is Failed; no test that passed (none at all, or only skipped ones) is NoTests; else Proven,
+/// flaky entries included: `exited_verdict` (`src/run/exited_verdict.rs`) makes a Proven run with a flaky entry
+/// `flaky`. The reason is empty but for Broken; the outcome carries `exit_code` as given.
 pub fn junit_verdict(
     read: &Result<Vec<TestEntry>, String>,
     exit_code: Option<i32>,

@@ -15,6 +15,16 @@ fn failed(name: &str, place: &str, message: &str) -> TestEntry {
     }
 }
 
+fn flaky(name: &str, place: Option<&str>, message: Option<&str>) -> TestEntry {
+    TestEntry {
+        name: name.to_string(),
+        outcome: TestOutcome::Passed,
+        place: place.map(str::to_string),
+        message: message.map(str::to_string),
+        flaky: true,
+    }
+}
+
 const LIBTEST_RUN: &str = "   Compiling adder v0.1.0 (/tmp/adder)\n\
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.40s\n\
      Running unittests src/lib.rs (target/debug/deps/adder-1a2b3c)\n\n\
@@ -172,17 +182,95 @@ fn every_nextest_failure_status_is_failed() {
     assert_eq!(names, expected);
 }
 
-#[test]
-fn a_nextest_retry_that_passes_replaces_the_failure_in_place() {
-    let output = "    TRY 1 FAIL [   0.003s] k tests::flaky\n\
-       RETRY 2/3 [         ] k tests::flaky\n\
-        PASS [   0.001s] k tests::steady\n\
+const RETRY_RUN: &str = "    Starting 1 test across 1 binary\n\
+    TRY 1 FAIL [   0.003s] k tests::flaky\n\
+--- TRY 1 STDOUT:        k tests::flaky ---\n\n\
+running 1 test\ntest tests::flaky ... FAILED\n\n\
+failures:\n\nfailures:\n    tests::flaky\n\n\
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\
+--- TRY 1 STDERR:        k tests::flaky ---\n\
+thread 'tests::flaky' panicked at src/lib.rs:7:9:\nboom\n\
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n\n\
+   RETRY 2/3 [         ] k tests::flaky\n\
     TRY 2 PASS [   0.002s] k tests::flaky\n\
-       FLAKY 2/3 [   0.002s] k tests::flaky\n";
-    assert_eq!(
-        read_tests(output),
-        vec![entry("tests::flaky", TestOutcome::Passed), entry("tests::steady", TestOutcome::Passed)]
+------------\n\
+     Summary [   0.005s] 1 test run: 1 passed (1 flaky), 0 skipped\n\
+   FLAKY 2/3 [   0.002s] k tests::flaky\n";
+
+const RETRY_BESIDE_A_FAILURE: &str = "    TRY 1 FAIL [   0.003s] k tests::flaky\n\
+--- TRY 1 STDERR:        k tests::flaky ---\n\
+thread 'tests::flaky' panicked at src/lib.rs:7:9:\nboom\n\n\
+   RETRY 2/3 [         ] k tests::flaky\n\
+    TRY 2 PASS [   0.002s] k tests::flaky\n\
+        FAIL [   0.004s] k tests::broken\n\
+--- STDOUT:              k tests::broken ---\n\n\
+running 1 test\ntest tests::broken ... FAILED\n\n\
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s\n\n\
+--- STDERR:              k tests::broken ---\n\
+thread 'tests::broken' panicked at src/lib.rs:20:5:\nwrong\n\n\
+------------\n\
+     Summary [   0.009s] 2 tests run: 1 passed (1 flaky), 1 failed, 0 skipped\n\
+   FLAKY 2/3 [   0.002s] k tests::flaky\n\
+        FAIL [   0.004s] k tests::broken\n\
+error: test run failed\n";
+
+#[test]
+fn a_test_that_passes_on_nextests_retry_is_flaky() {
+    use TestOutcome::{Failed, Passed};
+    let zero = "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
+    let one = "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
+    let block_after_the_pass = format!(
+        "    TRY 1 FAIL [   0.003s] k tests::flaky\n    TRY 2 PASS [   0.002s] k tests::flaky\n\
+         --- TRY 1 STDOUT:        k tests::flaky ---\nrunning 1 test\ntest tests::flaky ... FAILED\n{one}"
     );
+    let try_summary_beside_a_plain_block = format!(
+        "    TRY 1 FAIL [   0.003s] k tests::flaky\n--- TRY 1 STDOUT:        k tests::flaky ---\n\
+         test tests::flaky ... FAILED\n{one}    TRY 2 PASS [   0.002s] k tests::flaky\n\
+         \x20       PASS [   0.001s] k tests::steady\n--- STDOUT:              k tests::steady ---\n\
+         test tests::steady ... ok\ntest tests::steady ... FAILED\n{zero}"
+    );
+    let rows: Vec<(&str, &str, Vec<TestEntry>)> = vec![
+        (
+            "a failed try then a passing try, in place",
+            "    TRY 1 FAIL [   0.003s] k tests::flaky\n       RETRY 2/3 [         ] k tests::flaky\n\
+             \x20       PASS [   0.001s] k tests::steady\n    TRY 2 PASS [   0.002s] k tests::flaky\n\
+             \x20      FLAKY 2/3 [   0.002s] k tests::flaky\n",
+            vec![flaky("tests::flaky", None, None), entry("tests::steady", Passed)],
+        ),
+        (
+            "only within its binary",
+            "    TRY 1 FAIL [   0.003s] adder tests::flaky\n\
+             \x20       FAIL [   0.003s] adder::api tests::flaky\n\
+             \x20   TRY 2 PASS [   0.002s] adder tests::flaky\n",
+            vec![flaky("tests::flaky", None, None), entry("tests::flaky", Failed)],
+        ),
+        (
+            "a retry capture gives the failed try's panic",
+            RETRY_RUN,
+            vec![flaky("tests::flaky", Some("src/lib.rs:7:9"), Some("boom"))],
+        ),
+        (
+            "another test failing leaves it flaky",
+            RETRY_BESIDE_A_FAILURE,
+            vec![flaky("tests::flaky", Some("src/lib.rs:7:9"), Some("boom")), failed("tests::broken", "src/lib.rs:20:5", "wrong")],
+        ),
+        ("a FLAKY line alone", "   FLAKY 2/3 [   0.002s] k tests::flaky\n", vec![flaky("tests::flaky", None, None)]),
+        (
+            "a failure after the flaky pass",
+            "    TRY 1 FAIL [   0.003s] k tests::odd\n    TRY 2 PASS [   0.002s] k tests::odd\n\
+             \x20       FAIL [   0.004s] k tests::odd\n",
+            vec![entry("tests::odd", Failed)],
+        ),
+        ("a failed try's block printed after the pass", &block_after_the_pass, vec![flaky("tests::flaky", None, None)]),
+        (
+            "a retry block's summary is not its section's",
+            &try_summary_beside_a_plain_block,
+            vec![flaky("tests::flaky", None, None), entry("tests::steady", Passed)],
+        ),
+    ];
+    for (label, output, expected) in rows {
+        assert_eq!(read_tests(output), expected, "{label}");
+    }
 }
 
 #[test]
@@ -259,17 +347,6 @@ fn one_name_in_two_nextest_binaries_is_two_entries_each_with_its_own_failure() {
     assert_eq!(
         read_tests(output),
         vec![failed("tests::parse", "src/lib.rs:7:5", "lib parse broke"), entry("tests::parse", TestOutcome::Passed)]
-    );
-}
-
-#[test]
-fn a_nextest_retry_replaces_only_within_its_binary() {
-    let output = "    TRY 1 FAIL [   0.003s] adder tests::flaky\n\
-        \x20       FAIL [   0.003s] adder::api tests::flaky\n\
-        \x20   TRY 2 PASS [   0.002s] adder tests::flaky\n";
-    assert_eq!(
-        read_tests(output),
-        vec![entry("tests::flaky", TestOutcome::Passed), entry("tests::flaky", TestOutcome::Failed)]
     );
 }
 
