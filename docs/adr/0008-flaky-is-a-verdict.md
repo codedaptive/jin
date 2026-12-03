@@ -27,6 +27,18 @@
   - Where the tool's output doesn't show the failed attempt, the test reads as passed.
   - Why: Bob's words were a check that "fails and then passes on retry". Every reader had turned a tool's own retry
     into a plain pass, which hid flaky tests in cli's acceptance run.
+- **Sections 7, 11 and 14, later on 2026-12-03** (asked by runners, through Orc-Jin).
+  - A tool's mark that a pass came after a retry shows the retry, even with no failed attempt printed: nextest's
+    `FLAKY 2/3`, which it prints only after a failed try, and Vitest's `(retry x2)` on a passing test.
+    pytest-rerunfailures' `RERUN` line is a failed attempt. The entry's place and message are given where the output
+    shows them.
+  - Runners asked to drop Vitest and pytest-rerunfailures from the list until their readers exist. Designer-Jin kept
+    them: the Vitest reader already reads the `(retry x<n>)` mark and cuts it from the name, and the pytest reader
+    passes over `RERUN` and reads the later `PASSED` as a plain pass. Either way a retried test would be shown as
+    proven, the very thing this rule stops.
+  - A `flaky` receipt reproduces as a dispute reads it: `flaky` is a pass, so it agrees with a `proven` or `flaky`
+    second run, and a `proven` receipt agrees with a `flaky` one. Section 14 had named only `proven` and `failed`,
+    so a flaky receipt never reproduced.
 - **Section 20.** Acceptance item 33 is added.
 
 ## Why
