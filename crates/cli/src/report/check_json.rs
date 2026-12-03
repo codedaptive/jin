@@ -4,7 +4,8 @@ use crate::json::{json_count, JsonValue};
 use receipts::{duration_word_text, verdict_label, Number};
 
 /// Every `CheckReport` field in declared order under its own name: a verdict as its word, a duration word as its
-/// text, a missing value as null, tests as `{passed, failed, skipped}`, failures and flaky as
+/// text, a missing value as null (`moved_results`, the repository-relative path an earlier results file was moved
+/// to, is always present: null when nothing was moved), tests as `{passed, failed, skipped}`, failures and flaky as
 /// `[{name, place, message}]`, gone and disputed as arrays of test names, owed as an array of platforms, others as
 /// `[{platform, verdict, receipt}]` with the receipt's verdict word, replaces as
 /// an array of receipt ids, numbers as `[{name, value, unit}]` with the value a JSON number, notes as an array of
@@ -18,6 +19,7 @@ pub fn check_json(c: &CheckReport) -> JsonValue {
         member("tests", c.tests.map_or(JsonValue::Null, counts_json)),
         member("receipt", optional_text(&c.receipt)),
         member("receipt_file", optional_text(&c.receipt_file)),
+        member("moved_results", optional_text(&c.moved_results)),
         member("answered", JsonValue::Bool(c.answered)),
         member("ran_seconds", c.ran_seconds.map_or(JsonValue::Null, json_count)),
         member("ran_duration", c.ran_duration.map_or(JsonValue::Null, |w| text(duration_word_text(w)))),

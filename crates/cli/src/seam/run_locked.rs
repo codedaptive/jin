@@ -9,6 +9,7 @@ use receipts::{now_ms, read_test_list, run_exclusive_narrowed, ReceiptKey, RunAn
 use runners::measure::{run_measure_and_versions, MeasureRun};
 use runners::{RunOptions, Watch};
 use std::io::ErrorKind;
+use std::path::PathBuf;
 use std::time::Duration;
 
 /// How often a caller waiting on the run already going in the folder says so on stderr (spec s11).
@@ -25,10 +26,16 @@ pub(super) const WAIT_LINE_EVERY: Duration = Duration::from_secs(10);
 /// read from the numbers it printed (spec s15: proven, failed past a limit, broken when one is missing). Its receipt
 /// names the plan's `replaces`, the numbers a measure printed and, as its tools, the versions that run asked (inside
 /// the sealed copy for a sealed run; none for a run that never started). With the answer come the names of the plan
-/// that did not run (`unrun_names`), empty when this call did not run the check. Under `--live` the run's output also
-/// passes through on stderr.
-pub(super) fn run_locked(store: &mut Store, key: &ReceiptKey, plan: RunPlan<'_>) -> (Result<RunAnswer, RunError>, Vec<String>) {
+/// that did not run (`unrun_names`), empty when this call did not run the check, and where the run moved an earlier
+/// results file (`CheckRun::moved_results`), None when this call did not run the check or nothing was moved. Under
+/// `--live` the run's output also passes through on stderr.
+pub(super) fn run_locked(
+    store: &mut Store,
+    key: &ReceiptKey,
+    plan: RunPlan<'_>,
+) -> (Result<RunAnswer, RunError>, Vec<String>, Option<PathBuf>) {
     let mut unrun = Vec::new();
+    let mut moved = None;
     let check = plan.check;
     let narrowing = plan.narrowing;
     let answer = run_exclusive_narrowed(store, &check.id, key, narrowing, WAIT_LINE_EVERY, &mut say_waiting, || {
@@ -48,6 +55,7 @@ pub(super) fn run_locked(store: &mut Store, key: &ReceiptKey, plan: RunPlan<'_>)
             &options,
         );
         unrun = unrun_names(&options.names, &run.entries);
+        moved = run.moved_results.clone();
         let log = match std::fs::read(&scratch.log) {
             Ok(log) => log,
             // A run that never started wrote no log.
@@ -58,5 +66,5 @@ pub(super) fn run_locked(store: &mut Store, key: &ReceiptKey, plan: RunPlan<'_>)
             RunInputs { scope, started_ms, sealed, earlier_list, replaces, numbers, log, tools, ..run_inputs_for(top) };
         receipt_from_run(check, files, &covered, &run, inputs)
     });
-    (answer, unrun)
+    (answer, unrun, moved)
 }

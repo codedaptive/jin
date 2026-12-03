@@ -36,7 +36,7 @@ fn run_locked_names_the_tests_asked_for_that_did_not_run() {
             live: false,
             narrowing: &Narrowing::default(),
         };
-        let (answer, found) = run_locked(&mut store, &key, plan);
+        let (answer, found, _) = run_locked(&mut store, &key, plan);
         assert_eq!(found, unrun, "{name}");
         match answer {
             Ok(RunAnswer::Ran { receipt, published }) => {

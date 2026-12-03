@@ -16,6 +16,7 @@ pub(crate) mod publish_receipt;
 mod reproduce_at_verb_tests;
 mod reproduce_verb_support_tests;
 mod reproduce_verb_tests;
+mod results_kept_verb_tests;
 mod run_main_tests;
 mod run_verb_answer_tests;
 mod run_verb_live_tests;

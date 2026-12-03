@@ -27,6 +27,7 @@ mod learned_also;
 mod left_out_fix;
 mod left_out_only;
 mod left_out_paths;
+mod moved_results_text;
 mod narrowing_for;
 mod narrowings_by_here;
 mod not_checked_out_paths;
@@ -38,6 +39,7 @@ mod proof_by_narrowing;
 mod proposal_problems;
 mod proving;
 mod publish_locked;
+mod ran_broken;
 mod ran_reply;
 mod reply_with_receipt;
 mod reproduce_receipt;
@@ -116,6 +118,8 @@ mod learned_also_tests;
 #[cfg(test)]
 mod left_out_only_tests;
 #[cfg(test)]
+mod moved_results_text_tests;
+#[cfg(test)]
 mod narrowing_for_tests;
 #[cfg(test)]
 mod narrowings_by_here_tests;
@@ -131,6 +135,8 @@ mod problem_from_checks_tests;
 mod proof_by_narrowing_tests;
 #[cfg(test)]
 mod proposal_problems_tests;
+#[cfg(test)]
+mod ran_broken_tests;
 // It runs git, so it is in the integration group: the unit run skips paths holding `integration::`.
 #[cfg(test)]
 #[path = "run_inputs_for_tests.rs"]

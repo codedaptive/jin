@@ -10,7 +10,8 @@ use receipts::{verdict_label, Number, Verdict as R};
 /// `  gone since the last run: ` and the gone tests' names when there are any, then `  numbers: ` and the shown
 /// receipt's numbers as `name=value unit` (`name=value` when the unit is empty), comma-separated, when there are any,
 /// then each other named platform's newest receipt as `  other    <platform>  <verdict>  receipt <id>` (the words of
-/// `ccjin show`'s `other` line), then the receipt file this run wrote, then `  note: ` and each note, one line each.
+/// `ccjin show`'s `other` line), then the receipt file this run wrote, then `  earlier results moved to: ` and where
+/// this run moved an earlier results file, when it moved one (spec s10), then `  note: ` and each note, one line each.
 pub fn check_lines(c: &CheckReport, verb: &str, id_width: usize) -> Vec<String> {
     let mut first = format!("{:<id_width$}  {}", c.id, c.kind);
     if verb != "checks" || c.verdict == Verdict::Receipt(R::NotAvailable) {
@@ -45,6 +46,9 @@ pub fn check_lines(c: &CheckReport, verb: &str, id_width: usize) -> Vec<String> 
     }
     if let Some(file) = &c.receipt_file {
         lines.push(format!("  receipt: {file}"));
+    }
+    if let Some(moved) = &c.moved_results {
+        lines.push(format!("  earlier results moved to: {moved}"));
     }
     lines.extend(c.notes.iter().map(|note| format!("  note: {note}")));
     lines
