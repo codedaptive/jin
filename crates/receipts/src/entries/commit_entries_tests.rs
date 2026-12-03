@@ -4,9 +4,15 @@ use super::{commit_entries, EntriesError};
 use crate::test_repo::{git, repo_with, write};
 use crate::{CoverEntry, EntryContent};
 
-fn file(path: &str, text: &str) -> CoverEntry {
-    CoverEntry { path: path.into(), content: EntryContent::File { executable: false, bytes: text.as_bytes().to_vec() } }
+/// A file as read from a commit: `text` with `id`, its blob id from `git hash-object`.
+fn file(path: &str, text: &str, id: &str) -> CoverEntry {
+    CoverEntry { path: path.into(), content: EntryContent::file_with_id(false, text.as_bytes().to_vec(), id.into()) }
 }
+
+const A: &str = "78981922613b2afb6025042ff6bd878ac1994e85";
+const B: &str = "61780798228d17af2d34fce4cfbdf35556832472";
+const C: &str = "f2ad6c76f0115a6ba5b00456a849810e7ec0af20";
+const SECOND: &str = "e019be006cf33489e2d0177a3837a2384eddebc5";
 
 const GITLINK: &str = "3b18e512dba79e4c8300dd08aeb37f8e728b8dad";
 
@@ -19,9 +25,9 @@ fn a_commit_is_its_tree_whatever_the_folder_holds() {
     git(dir.path(), &["commit", "-am", "second"]);
     write(dir.path(), "src/a.rs", "unsaved edit\n");
     write(dir.path(), "src/untracked.rs", "u\n");
-    assert_eq!(commit_entries(dir.path(), &first, None).unwrap(), vec![file("src/a.rs", "a\n"), file("src/b.rs", "b\n")]);
+    assert_eq!(commit_entries(dir.path(), &first, None).unwrap(), vec![file("src/a.rs", "a\n", A), file("src/b.rs", "b\n", B)]);
     let head = git(dir.path(), &["rev-parse", "HEAD"]);
-    assert_eq!(commit_entries(dir.path(), &head, None).unwrap(), vec![file("src/a.rs", "second\n"), file("src/b.rs", "b\n")]);
+    assert_eq!(commit_entries(dir.path(), &head, None).unwrap(), vec![file("src/a.rs", "second\n", SECOND), file("src/b.rs", "b\n", B)]);
 }
 
 #[test]
@@ -32,7 +38,7 @@ fn under_limits_the_entries() {
     let head = git(dir.path(), &["rev-parse", "HEAD"]);
     assert_eq!(
         commit_entries(dir.path(), &head, Some(&under)).unwrap(),
-        vec![file("docs/c.md", "c\n"), file("src/a.rs", "a\n")]
+        vec![file("docs/c.md", "c\n", C), file("src/a.rs", "a\n", A)]
     );
 }
 
@@ -46,7 +52,7 @@ fn a_gitlink_is_its_commit_with_nothing_uncommitted() {
     assert_eq!(
         commit_entries(dir.path(), &head, None).unwrap(),
         vec![
-            file("a.txt", "a\n"),
+            file("a.txt", "a\n", A),
             CoverEntry { path: "sub".into(), content: EntryContent::Submodule { commit: GITLINK.into(), uncommitted: Vec::new() } },
         ]
     );

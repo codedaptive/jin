@@ -1,8 +1,11 @@
 /// What one covered entry holds: the part of it the hash is taken over.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EntryContent {
-    /// A file, with whether it is executable and its bytes.
-    File { executable: bool, bytes: Vec<u8> },
+    /// A file, with whether it is executable, its bytes and, when the caller knows it, `id`: the git object id
+    /// (lowercase hex) git would store for it. Its digest is taken over that id, so when the caller supplies the id, a
+    /// checkout whose bytes differ from the stored blob only by git's conversions (CRLF line ends) hashes as the
+    /// commit does; without it, the id is computed from the bytes as they are.
+    File { executable: bool, bytes: Vec<u8>, id: Option<String> },
     /// A symbolic link, by the path it points to.
     Link { target: String },
     /// A submodule, by its commit and `uncommitted`, the bytes its caller (runners) builds from its changes not yet
@@ -13,11 +16,4 @@ pub enum EntryContent {
     /// absent or empty (not checked out), by its pin with nothing uncommitted, and for an untracked nested repository,
     /// by its commit (an empty one when it has none) and its own such bytes.
     Submodule { commit: String, uncommitted: Vec<u8> },
-}
-
-impl EntryContent {
-    /// A file entry, with whether it is executable and its bytes.
-    pub fn file(executable: bool, bytes: Vec<u8>) -> EntryContent {
-        EntryContent::File { executable, bytes }
-    }
 }

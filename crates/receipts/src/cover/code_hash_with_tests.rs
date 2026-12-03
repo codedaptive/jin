@@ -1,7 +1,7 @@
 use super::{code_hash_with, CoverEntry, CoverRules, EntryContent};
 
 fn file(path: &str, bytes: &[u8]) -> CoverEntry {
-    CoverEntry { path: path.into(), content: EntryContent::File { executable: false, bytes: bytes.to_vec() } }
+    CoverEntry { path: path.into(), content: EntryContent::file(false, bytes.to_vec()) }
 }
 
 #[test]

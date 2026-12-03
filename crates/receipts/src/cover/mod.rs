@@ -12,8 +12,10 @@ mod covered_entries;
 mod covered_entry_refs;
 mod entry_content;
 mod entry_digest;
+mod file;
 mod file_digests;
 mod file_digests_with;
+mod file_with_id;
 mod ignore_matches;
 
 pub use bytes_digest::bytes_digest;
@@ -60,5 +62,9 @@ mod entry_digest_tests;
 mod file_digests_tests;
 #[cfg(test)]
 mod file_digests_with_tests;
+#[cfg(test)]
+mod file_tests;
+#[cfg(test)]
+mod file_with_id_tests;
 #[cfg(test)]
 mod ignore_matches_tests;

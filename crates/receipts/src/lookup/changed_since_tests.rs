@@ -6,7 +6,7 @@ use super::fixture_receipt;
 use super::{ChangeKind, FileChange};
 
 fn file(path: &str, bytes: &[u8]) -> CoverEntry {
-    CoverEntry { path: path.into(), content: EntryContent::File { executable: false, bytes: bytes.to_vec() } }
+    CoverEntry { path: path.into(), content: EntryContent::file(false, bytes.to_vec()) }
 }
 
 /// A receipt whose record of the covered files is that of `entries` under `rules`.
@@ -49,7 +49,7 @@ fn an_executable_bit_flip_alone_is_a_modification() {
     let then = [file("run.sh", b"#!/bin/sh\n")];
     let now = [CoverEntry {
         path: "run.sh".into(),
-        content: EntryContent::File { executable: true, bytes: b"#!/bin/sh\n".to_vec() },
+        content: EntryContent::file(true, b"#!/bin/sh\n".to_vec()),
     }];
     assert_eq!(changed_since(&receipt_of(&then, &rules), &now, &rules), vec![change("run.sh", ChangeKind::Modified)]);
 }

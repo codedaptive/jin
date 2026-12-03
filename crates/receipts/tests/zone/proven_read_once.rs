@@ -70,13 +70,13 @@ fn proven_read_once_keys_each_check_as_its_own_read_does() {
     assert!(wrong.is_empty(), "keys differ: {wrong:#?}");
     // Both sides above read through the same tree_contents, so the three checks over the blob shared by every
     // package's same.txt (its first use, a middle one and the last) are also held to code hashes made without the
-    // crate: Python's hashlib over the bytes this test writes, each entry `sha256(kind tag + bytes)` (a submodule as
-    // `submodule\0`, its commit's length as 8 bytes big-endian, then the commit), then sha256 over the sorted
-    // `path\0digest\n` lines.
+    // crate: Python's hashlib over the bytes this test writes, each file's digest `sha256(kind tag + blob id)` with the
+    // blob id from `git hash-object`, a submodule's the sha256 of `submodule\0`, its commit's length as 8 bytes
+    // big-endian, then the commit; then sha256 over the sorted `path\0digest\n` lines.
     let pinned = [
-        ("pkg0", "053cb06e0896c8ae13df1d45a46037adba8a0d7e8ed7dbb00c79af03a34bbe68"),
-        ("pkg1", "5941f4a604e2383a0232bfe8e6e50d9bac89deac9b0e9acc919fd1e212229ce9"),
-        ("pkg2", "6850108c97387a350e66ad655b56df9f5332ec3b6b6b9e14ea5c0a4f4247eb46"),
+        ("pkg0", "4155f8f5a0f78828e1a70769d34ca31fc04d41db0d71b446ff7b056007d3c91a"),
+        ("pkg1", "341909fd275e1b3eb84a999e561e1d2ad571fe60630f9b9e6c1623e7751fca8e"),
+        ("pkg2", "c987f15c35d30149e7ad5eab6fde96ed1165edeb51607cd4b8161fa39082acad"),
     ];
     for (id, code) in pinned {
         assert_eq!(proof.checks.iter().find(|proved| proved.check == id).unwrap().key.code, code, "{id}");

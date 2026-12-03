@@ -16,7 +16,7 @@ fn setup(repo: &Path, rules: &str) -> crate::ReceiptKey {
     assert!(read.problems.is_empty(), "{:?}", read.problems);
     let covered = [CoverEntry {
         path: "src/main.txt".into(),
-        content: EntryContent::File { executable: false, bytes: b"app\n".to_vec() },
+        content: EntryContent::file(false, b"app\n".to_vec()),
     }];
     check_key(&covered, &read.checks[0], &files).unwrap()
 }
