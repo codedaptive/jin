@@ -1,9 +1,9 @@
 # 0015: The scrub takes each value out whole
 
 - Date: 2026-12-02, with the overlap rule settled on 2026-12-03
-- Decided by: Designer-Jin, on Coord-receipts #4796 (a sev 1 from the spec-guard check inside REQ-65's review),
-  #4834 and #4871. The scrub rules are Bob's (2026-11-21): no host name, and the person's values taken out whatever
-  their length. This change says how the values come out of text that also holds paths.
+- Decided by: Designer-Jin, on three questions from Coord-receipts, the first a sev 1 from the spec-guard check
+  inside a receipts request's review. The scrub rules are Bob's (2026-11-21): no host name, and the person's values
+  taken out whatever their length. This change says how the values come out of text that also holds paths.
 
 ## What changed in the spec
 - **Section 7, "A shared receipt is scrubbed".**

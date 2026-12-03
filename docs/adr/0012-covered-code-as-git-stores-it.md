@@ -1,7 +1,7 @@
 # 0012: The covered code is hashed as git would store it
 
 - Date: 2026-12-02
-- Decided by: Designer-Jin, for the 0.5.0 spec, on Coord-cli #4616 via Orc-Jin #4617. Nothing new was required: the
+- Decided by: Designer-Jin, for the 0.5.0 spec, on Coord-cli's question, through Orc-Jin. Nothing new was required: the
   spec already said that committing the same files does not change the hash, that a sparse folder hashes as a full
   one does, and that `ccjin proven` and `ccjin reproduce --at` check the covered code at a commit. This change says
   how all three can hold together.

@@ -2,7 +2,7 @@
 
 - Date: 2026-12-01
 - Decided by: Bob, in the ccjin rollout plan (`~/dev_docs/forge-design/ccjin-rollout/PLAN.md`: "`ccjin run <paths>`
-  runs only the checks covering those paths"). Recorded by Designer-Jin, on Orc-Jin's report #3642.
+  runs only the checks covering those paths"). Recorded by Designer-Jin, on Orc-Jin's report.
 
 ## What changed in the spec
 Section 6, `ccjin run`: a path selected only the checks declared at or under it. It now also selects the checks whose
@@ -15,13 +15,13 @@ The rollout asks each team to run the checks covering the paths it changed. `ccj
 the top `jin.toml`, so under the old rule `ccjin run crates/a` selected nothing (exit 2 on 0.3.0), and a team had to
 split its file by folder before path selection did anything.
 
-## Detail (same day, Coord-cli #3656)
+## Detail (same day, from Coord-cli)
 The cover a path is matched against is the set the receipts hash: `covers`, `also`, the file `run` starts and the
 runner's pin files. A `"package"` cover that cannot be resolved keeps its check selected, so the `broken` report
 shows. "A path matching nothing" no longer gives exit 2; a selector that is no check id and no path git tracks
 does.
 
-## Amended (same day, Orc-Jin #3663)
+## Amended (same day, from Orc-Jin)
 A check with no `covers` is selected by a path only when it is declared at or under that path. Otherwise a whole-suite
 validation check with no `covers` (Tessera's `full-suite`) would start on every `ccjin run <path>`, which is the waste
 the rollout removes. A team that does want a check picked by every path writes its covers explicitly.

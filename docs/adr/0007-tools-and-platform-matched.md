@@ -1,7 +1,7 @@
 # 0007: A receipt answers only for this machine's platform and tool versions
 
 - Date: 2026-12-02
-- Decided by: Bob (creator #4129: "bring the code up to the promises; never weaken the promises to fit the code";
+- Decided by: Bob (through creator: "bring the code up to the promises; never weaken the promises to fit the code";
   "a receipt answers only for the same tool versions and platform as now; an explicit flag may widen it"). The
   mechanics are Designer-Jin's.
 

@@ -1,7 +1,7 @@
 # 0006: No check covers a jin.toml
 
 - Date: 2026-12-01
-- Decided by: Designer-Jin, on Orc-Jin's #3646 (from mortar's review, #3645).
+- Decided by: Designer-Jin, on Orc-Jin's request, from mortar's review.
 
 ## What changed in the spec
 Section 4: every `jin.toml` joins `validation/jin/` and `.jin/` as never part of what any check covers.
