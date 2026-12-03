@@ -1,9 +1,9 @@
 //! `tree_digest`: one digest over every entry of a folder outside the repository.
 
-use receipts::{entry_digest, sha256_hex, CoverEntry};
+use receipts::{bytes_digest, sha256_hex, CoverEntry};
 
 /// The SHA-256 over the entries in path order (input order does not matter): for each, its path, a NUL, its
-/// `entry_digest` and a line feed. Every entry counts: no cover rule applies, so `jin.toml` and `validation/jin`
+/// `bytes_digest` and a line feed. Every entry counts: no cover rule applies, so `jin.toml` and `validation/jin`
 /// change the digest like any other file, which `receipts::code_hash` would not.
 pub(crate) fn tree_digest(entries: &[CoverEntry]) -> String {
     let mut sorted: Vec<&CoverEntry> = entries.iter().collect();
@@ -12,7 +12,7 @@ pub(crate) fn tree_digest(entries: &[CoverEntry]) -> String {
     for entry in sorted {
         framed.extend_from_slice(entry.path.as_bytes());
         framed.push(0);
-        framed.extend_from_slice(entry_digest(entry).as_bytes());
+        framed.extend_from_slice(bytes_digest(entry).as_bytes());
         framed.push(b'\n');
     }
     sha256_hex(&framed)

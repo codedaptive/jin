@@ -19,7 +19,7 @@ fn workspace(top: &str) -> Vec<CoverEntry> {
     .into_iter()
     .map(|(path, text)| CoverEntry {
         path: path.into(),
-        content: EntryContent::File { executable: false, bytes: text.as_bytes().to_vec() },
+        content: EntryContent::file(false, text.as_bytes().to_vec()),
     })
     .collect()
 }

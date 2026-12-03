@@ -5,7 +5,7 @@ use receipts::{CoverEntry, EntryContent};
 use super::sealed_refusal::sealed_refusal;
 
 fn file(path: &str) -> CoverEntry {
-    CoverEntry { path: path.into(), content: EntryContent::File { executable: false, bytes: b"x".to_vec() } }
+    CoverEntry { path: path.into(), content: EntryContent::file(false, b"x".to_vec()) }
 }
 
 fn link(path: &str) -> CoverEntry {

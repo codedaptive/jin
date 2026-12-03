@@ -5,7 +5,7 @@
 use std::io::ErrorKind;
 use std::path::Path;
 
-use receipts::{entry_digest, CoverEntry};
+use receipts::{bytes_digest, CoverEntry};
 
 use super::checkout_state::checkout_state;
 use super::disk_executable::disk_executable;
@@ -43,7 +43,7 @@ fn input_state(entry: &str, full: &Path) -> Result<InputState, String> {
     if !meta.is_dir() {
         let bytes = std::fs::read(full).map_err(|err| err.to_string())?;
         let content = file_content(bytes, disk_executable(&meta), None)?;
-        return Ok(InputState::File { digest: entry_digest(&CoverEntry { path: entry.to_owned(), content }) });
+        return Ok(InputState::File { digest: bytes_digest(&CoverEntry { path: entry.to_owned(), content }) });
     }
     if own_top(full)? {
         let (commit, changes) = nested_repository(full)?;

@@ -5,7 +5,7 @@ use super::cover_check::cover_check;
 use super::covered_hash::covered_hash;
 
 fn file(path: &str, executable: bool, bytes: &[u8]) -> CoverEntry {
-    CoverEntry { path: path.into(), content: EntryContent::File { executable, bytes: bytes.to_vec() } }
+    CoverEntry { path: path.into(), content: EntryContent::file(executable, bytes.to_vec()) }
 }
 
 fn hash(entries: &[CoverEntry], check: &checks::Check) -> String {

@@ -19,7 +19,7 @@ fn way_finding_in_uses_the_registered_runner() {
     .into_iter()
     .map(|(path, text)| CoverEntry {
         path: path.into(),
-        content: EntryContent::File { executable: false, bytes: text.as_bytes().to_vec() },
+        content: EntryContent::file(false, text.as_bytes().to_vec()),
     })
     .collect();
     let folder = FolderRead { entries, tracked: BTreeSet::new() };
