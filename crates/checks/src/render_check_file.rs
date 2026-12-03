@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 
 use crate::cargo_package::CargoPackage;
 use crate::folder_file::folder_file;
+use crate::is_cover_glob::is_cover_glob;
+use crate::is_never_covered::is_never_covered;
 
 const HEADER: &str = "\
 # Checks proposed from this repository's shape. Edit them as the repository needs.
@@ -18,10 +20,12 @@ const PYTEST_COMMENT: &str = "# pytest at the top of the repository, covering th
 /// The whole `jin.toml` text: the header, then each package's checks in the order given, then the pytest check
 /// when `pytest`. Ends with one newline.
 ///
-/// A check whose id has a non-empty list in `also` gets an `also` line as its table's last key, the paths in the
-/// order given, each a TOML basic string with its `\`, `"` and control characters escaped (as every value is):
-/// `also   = ["a", "b/"]`. A check with no entry or an empty list gets no line, and an id in `also` that names no
-/// proposed check is ignored. Each table's `=` are aligned to its longest key.
+/// A check whose id has an entry in `also` gets an `also` line as its table's last key, the paths in the order given,
+/// each a TOML basic string with its `\`, `"` and control characters escaped (as every value is):
+/// `also   = ["a", "b/"]`. A path `is_cover_glob` or `is_never_covered` names is left out, since `also` refuses
+/// both; a caller is to name those paths in its note (cli's init, not yet wired). A check with no entry, or none
+/// left, gets no line, and an id in `also` that names no proposed check is ignored. Each table's `=` are aligned to
+/// its longest key.
 ///
 /// Each cargo check runs `cargo test --manifest-path <M>`, where `<M>` is the package's `Cargo.toml` relative to the
 /// top, the proposed file's folder: `--manifest-path` rather than `-p <name>`, since `-p` is ambiguous when a
@@ -83,11 +87,18 @@ fn cargo_check(name: &str, level: &str, run: &str, also: &BTreeMap<String, Vec<S
     format!("\n{}", table(keys, &id, also))
 }
 
-/// A `[[check]]` table of `keys` (each value already TOML), then `id`'s `also` line when its list is non-empty, every
-/// `=` aligned to the longest key written.
+/// A `[[check]]` table of `keys` (each value already TOML), then `id`'s `also` line when any of its paths is left
+/// after those `also` refuses (a cover glob, a never-covered path) are taken out, every `=` aligned to the longest
+/// key written.
 fn table(mut keys: Vec<(&str, String)>, id: &str, also: &BTreeMap<String, Vec<String>>) -> String {
-    if let Some(paths) = also.get(id).filter(|paths| !paths.is_empty()) {
-        let items: Vec<String> = paths.iter().map(|path| basic(path)).collect();
+    let items: Vec<String> = also
+        .get(id)
+        .into_iter()
+        .flatten()
+        .filter(|path| !is_cover_glob(path) && !is_never_covered(path))
+        .map(|path| basic(path))
+        .collect();
+    if !items.is_empty() {
         keys.push(("also", format!("[{}]", items.join(", "))));
     }
     let width = keys.iter().map(|(key, _)| key.len()).max().unwrap_or(0);

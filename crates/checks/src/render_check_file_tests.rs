@@ -155,7 +155,7 @@ run = "pytest"
     let map = |entries: &[(&str, &[&str])]| -> BTreeMap<String, Vec<String>> {
         entries.iter().map(|(id, paths)| (id.to_string(), paths.iter().map(|p| p.to_string()).collect())).collect()
     };
-    let rows: [AlsoRow; 6] = [
+    let rows: [AlsoRow; 8] = [
         (
             "one cargo check with also, one without",
             core(),
@@ -185,6 +185,23 @@ run = "pytest"
             true,
             map(&[("core-unit", &["fixtures/a.txt", "data/"]), ("pytest", &["scripts/run.sh"])]),
             format!("{HEADER}{core_unit_also}{pytest_also}"),
+        ),
+        (
+            "cover globs and never-covered paths are left out, the others kept in order",
+            core(),
+            false,
+            map(&[(
+                "core-unit",
+                &["src/*.rs", "fixtures/a.txt", "a?b", "jin.toml", "data/", "sub/jin.toml", "validation/jin/x", ".jin/r"],
+            )]),
+            format!("{HEADER}{core_unit_also}"),
+        ),
+        (
+            "a list of only such paths writes no line",
+            core(),
+            true,
+            map(&[("core-unit", &["*", "x?", "jin.toml", "validation/jin"]), ("pytest", &["sub/jin.toml", ".jin"])]),
+            format!("{HEADER}{core_no_also}{pytest_plain}"),
         ),
     ];
     let mut failures = Vec::new();

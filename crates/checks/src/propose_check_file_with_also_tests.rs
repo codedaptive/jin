@@ -17,8 +17,8 @@ fn propose_check_file_with_also_writes_also_lines_that_read_back() {
         refused: vec![],
     };
     let also: BTreeMap<String, Vec<String>> = [
-        ("alpha-unit", vec!["fixtures/a.txt", "data/"]),
-        ("alpha-integration", vec![]),
+        ("alpha-unit", vec!["src/*.rs", "fixtures/a.txt", "jin.toml", "data/", "a?b", "validation/jin/x"]),
+        ("alpha-integration", vec!["sub/jin.toml", "t*"]),
         ("pytest", vec!["scripts/run.sh", "odd \"x\\y", "line\nbreak\u{1}tab\t"]),
         ("ghost", vec!["never"]),
     ]
@@ -31,7 +31,8 @@ fn propose_check_file_with_also_writes_also_lines_that_read_back() {
     };
     let checked = read_checks(&[CheckFile { path: "jin.toml".into(), text: text.clone() }], &|_: &str| false);
     assert!(checked.problems.is_empty(), "problems {:?} in\n{text}", checked.problems);
-    // Each check's also as read back: `data/` normalised to `data`; the quote, backslash and controls unescaped.
+    // Each check's also as read back: the cover globs and never-covered paths left out, `data/` normalised to
+    // `data`; the quote, backslash and controls unescaped.
     let rows: [(&str, &[&str]); 3] = [
         ("alpha-unit", &["fixtures/a.txt", "data"]),
         ("alpha-integration", &[]),

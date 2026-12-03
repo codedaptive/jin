@@ -1,10 +1,7 @@
 use crate::has_pytest::has_pytest;
+use crate::test_file::file;
 use crate::test_reader::TestReader;
 use crate::EntryKind;
-
-fn file(path: &str, bytes: &[u8]) -> (String, EntryKind, Vec<u8>) {
-    (path.into(), EntryKind::File, bytes.to_vec())
-}
 
 /// What `has_pytest` gives for a repository.
 #[derive(Debug)]
