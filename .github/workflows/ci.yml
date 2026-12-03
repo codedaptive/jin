@@ -1,7 +1,10 @@
 # Jin's unit and integration suite on Linux, macOS and Windows, on every push to develop and main and on each pull
-# request. The same suite scripts/windows_run.sh runs: every crate's library and binaries, and each test target in a
-# crate's tests/ except validation, which measures and runs on the quiet machine. Read results with 'gh run list'
-# and 'gh run view'.
+# request: the two steps of scripts/windows_run.sh. Step 1 is every crate's library and binaries and each test target
+# in a crate's tests/ except validation, which measures and runs on the quiet machine. Step 2 runs the same suite
+# through the ccjin just built, so each platform makes a receipt and the hang watch and process-tree stop run for real.
+# The launchers runners reads (pytest under poetry, pipenv, pdm and hatch; vitest under yarn and bun) are installed
+# and JIN_REQUIRE_LAUNCHERS=1 makes a missing one fail its test instead of skipping it
+# (crates/runners/tests/launchers/available.rs). Read results with 'gh run list' and 'gh run view'.
 name: ci
 
 on:
@@ -19,19 +22,37 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    env:
+      JIN_REQUIRE_LAUNCHERS: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: oven-sh/setup-bun@v2
+      - name: the launchers the runners read
+        shell: bash
+        run: |
+          python -m pip install --upgrade pytest poetry pipenv pdm hatch
+          npm install --global yarn vitest
       # The tests make throwaway git repositories and commit in them.
       - name: git identity for the tests' repositories
         run: |
           git config --global user.name jin-ci
           git config --global user.email jin-ci@users.noreply.github.com
-      - name: unit and integration tests
+      - name: the suite
         shell: bash
         run: |
           targets=$(git ls-files crates \
             | sed -n -e 's|^crates/[^/]*/tests/\([^/]*\)\.rs$|\1|p' -e 's|^crates/[^/]*/tests/\([^/]*\)/main\.rs$|\1|p' \
             | grep -v '^validation$' | sort -u | sed 's/^/--test /' | tr '\n' ' ')
+          echo "SUITE=cargo test --workspace --locked --lib --bins $targets" >> "$GITHUB_ENV"
           cargo test --workspace --locked --lib --bins $targets --no-fail-fast
+      - name: the suite through ccjin
+        shell: bash
+        run: cargo run --locked --quiet -p cli --bin ccjin -- run --json -- $SUITE --offline
