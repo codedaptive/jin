@@ -1,9 +1,6 @@
+use crate::test_file::file;
 use crate::test_reader::TestReader;
 use crate::{package_cover, propose_check_file, read_checks, CheckFile, Cover, EntryKind, Proposal, Shape};
-
-fn file(path: &str, bytes: &[u8]) -> (String, EntryKind, Vec<u8>) {
-    (path.into(), EntryKind::File, bytes.to_vec())
-}
 
 /// One proposed check: its id, the folder its package cover must hold (`None` when it covers the whole repository),
 /// and its run words.
