@@ -10,6 +10,7 @@ pub(crate) fn parse_proven(words: &[String]) -> Result<ProvenArgs, UsageError> {
             "--json" => args.json = true,
             "--sealed" => args.sealed = true,
             "--here" => args.here = true,
+            "--flaky-ok" => args.flaky_ok = true,
             w if w == "--max-age" || w.starts_with("--max-age=") => {
                 args.max_age_ms = Some(time_value("--max-age", w, &mut rest, "proven")?)
             }

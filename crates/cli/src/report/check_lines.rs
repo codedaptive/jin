@@ -1,7 +1,7 @@
 //! check_lines: one check's lines in the plain answer.
 use super::check_detail::check_detail;
 use super::{verdict_word, CheckReport, Verdict};
-use receipts::{Number, Verdict as R};
+use receipts::{verdict_label, Number, Verdict as R};
 
 /// The check's lines, without line ends: the first line (id padded to `id_width`, kind, verdict word, detail, two
 /// spaces between, `  (local)` last when local; for "checks", where nothing ran, the verdict word only when it is
@@ -9,7 +9,8 @@ use receipts::{Number, Verdict as R};
 /// `  flaky  place  name` with its message below when it has one, then
 /// `  gone since the last run: ` and the gone tests' names when there are any, then `  numbers: ` and the shown
 /// receipt's numbers as `name=value unit` (`name=value` when the unit is empty), comma-separated, when there are any,
-/// then the receipt file this run wrote, then `  note: ` and each note, one line each.
+/// then each other named platform's newest receipt as `  other    <platform>  <verdict>  receipt <id>` (the words of
+/// `ccjin show`'s `other` line), then the receipt file this run wrote, then `  note: ` and each note, one line each.
 pub fn check_lines(c: &CheckReport, verb: &str, id_width: usize) -> Vec<String> {
     let mut first = format!("{:<id_width$}  {}", c.id, c.kind);
     if verb != "checks" || c.verdict == Verdict::Receipt(R::NotAvailable) {
@@ -38,6 +39,9 @@ pub fn check_lines(c: &CheckReport, verb: &str, id_width: usize) -> Vec<String> 
     }
     if !c.numbers.is_empty() {
         lines.push(format!("  numbers: {}", c.numbers.iter().map(number_text).collect::<Vec<_>>().join(", ")));
+    }
+    for o in &c.others {
+        lines.push(format!("  other    {}  {}  receipt {}", o.platform, verdict_label(o.verdict), o.receipt));
     }
     if let Some(file) = &c.receipt_file {
         lines.push(format!("  receipt: {file}"));

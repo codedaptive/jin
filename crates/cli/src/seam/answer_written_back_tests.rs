@@ -2,6 +2,7 @@ use std::fs;
 
 use super::answer_written_back::answer_written_back;
 use super::run_narrowing::run_narrowing;
+use crate::args::RunArgs;
 use crate::build_id::this_build;
 use crate::integration::publish_receipt;
 use crate::integration::scratch_repo::{Scratch, CHECK};
@@ -52,7 +53,10 @@ macro_rules! write_back_case {
             }
             let refused_id = answer.receipt.id.clone();
             let key = receipts::key_of(&answer.receipt);
-            let result = answer_written_back(&mut store, &repo.0, answer, &key, &CheckRules::default(), &run_narrowing(), false);
+            let files = [checks::CheckFile { path: "jin.toml".into(), text: $check.into() }];
+            let check = checks::read_checks(&files, &|_| true).checks.remove(0);
+            let narrowing = run_narrowing(&check, &repo.0, &RunArgs::default()).unwrap();
+            let result = answer_written_back(&mut store, &repo.0, answer, &key, &CheckRules::default(), &narrowing, false);
             match $case {
                 "written" => {
                     let (found, file) = result.unwrap();

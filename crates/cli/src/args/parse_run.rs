@@ -12,6 +12,10 @@ pub(crate) fn parse_run(words: &[String]) -> Result<RunArgs, UsageError> {
             "--fresh" => args.fresh = true,
             "--sealed" => args.sealed = true,
             "--live" => args.live = true,
+            "--anywhere" => args.anywhere = true,
+            "--flaky-ok" => args.flaky_ok = true,
+            // `--here`, which `--anywhere` replaced, is still accepted and changes nothing (spec s6).
+            "--here" => {}
             w if w == "--level" || w.starts_with("--level=") => {
                 args.level = Some(level_value(w, &mut rest, "run")?)
             }

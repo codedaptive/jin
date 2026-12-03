@@ -1,5 +1,5 @@
 //! CheckReport: the facts of one check's answer, one set for plain text and JSON.
-use super::{FailingTest, TestCounts, Verdict};
+use super::{FailingTest, OtherReceipt, TestCounts, Verdict};
 
 /// One check's answer. The JSON form writes these fields in this order, under these names.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -52,13 +52,16 @@ pub struct CheckReport {
     /// How long before the question the shown receipt started, in whole seconds, when the answer depends on its age:
     /// under `--max-age`, or when a fresh check's receipt does not count.
     pub age_seconds: Option<u64>,
-    /// The answer counted only receipts made on this machine's platform with its tool versions (`--here`).
+    /// The answer counted only receipts made on this machine's platform with its tool versions (`ccjin proven --here`; run and status match this machine by default and do not say so).
     pub here: bool,
     /// The tests that both passed and failed on this code, by name (spec s9), on a disputed check.
     pub disputed: Vec<String>,
     /// The named platforms with no proof of their own, in the order named, on an unproven answer (spec s12); empty
     /// otherwise.
     pub owed: Vec<String>,
+    /// `ccjin status` under its default `here`: each other platform the check names with its newest receipt, in the
+    /// order named, shown beside this machine's answer (spec s8); empty otherwise.
+    pub others: Vec<OtherReceipt>,
     /// The ids of the receipts the shown receipt replaced when it settled a dispute (spec s9): the answer says
     /// `once disputed`.
     pub replaces: Vec<String>,
@@ -67,4 +70,7 @@ pub struct CheckReport {
     /// Notes on the check that change neither the verdict nor the exit code: for `checks`, a covers glob that matches
     /// only files in git's index that are not checked out (outside a sparse cone, or deleted).
     pub notes: Vec<String>,
+    /// A `flaky` verdict counts as proven for this check in this call (spec s9): the check sets `flaky_ok`, or the
+    /// caller asked with `--flaky-ok`. Not written in JSON: the exit code carries it.
+    pub flaky_counts: bool,
 }

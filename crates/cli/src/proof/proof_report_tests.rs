@@ -105,6 +105,17 @@ fn failed_beside() -> (CheckProof, Standing) {
     (proof(Some(other)), disputed)
 }
 
+fn flaky() -> Receipt {
+    Receipt { outcome: Outcome { verdict: R::Flaky, reason: String::new(), exit_code: Some(0) }, ..receipt(false) }
+}
+
+/// `flaky()` standing and answering, as `standing_for_key` gives it: it counts only where flaky counts.
+fn flaky_answers(counts: bool) -> Standing {
+    let mut standing = standing(Some(flaky()), counts);
+    standing.answer = standing.receipt.clone();
+    standing
+}
+
 fn proven() -> CheckReport {
     CheckReport {
         id: "unit".into(),
@@ -171,6 +182,7 @@ fn proof_report_answers_from_the_receipt_that_counts() {
         ),
         ..disputed_over(names)
     };
+    let shows_flaky = |counts: bool| CheckReport { verdict: Verdict::Receipt(R::Flaky), flaky_counts: counts, ..proven() };
     let (beside_proof, beside_standing) = failed_beside();
     let alpha = || vec!["t_alpha".to_string()];
     // name, proof, standing, sealed asked, the tests the reads name for a dispute, answer
@@ -181,6 +193,9 @@ fn proof_report_answers_from_the_receipt_that_counts() {
         ("no receipt", proof(None), standing(None, false), false, alpha(), no_receipt.clone()),
         ("no receipt, sealed asked", proof(None), standing(None, false), true, alpha(), no_receipt),
         ("a fresh check's receipt that does not count", proof(None), standing(Some(receipt(false)), false), false, alpha(), too_old),
+        ("a flaky receipt where flaky does not count", proof(Some(flaky())), flaky_answers(false), false, alpha(), shows_flaky(false)),
+        ("a flaky receipt where flaky counts", proof(Some(flaky())), flaky_answers(true), false, alpha(), shows_flaky(true)),
+        ("a flaky receipt the proof stands on with no answer", proof(Some(flaky())), standing(None, true), false, alpha(), CheckReport { kind: String::new(), level: None, ..shows_flaky(false) }),
         ("a counted hung receipt shows as hung", proof(Some(hung())), standing(Some(hung()), true), false, alpha(), shows_hung),
         ("disputed, sealed asked, reads name t_alpha", proof(Some(receipt(false))), disputed(standing(Some(receipt(false)), true)), true, alpha(), disputed_over(alpha())),
         ("disputed, reads name none", proof(Some(receipt(false))), disputed(standing(Some(receipt(false)), true)), false, Vec::new(), disputed_over(Vec::new())),

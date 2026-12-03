@@ -1,6 +1,8 @@
 //! verb_show: `ccjin show <receipt-id or check>`, one receipt's facts, its whole log or its test names; starts nothing.
 use super::show_test_list::TESTS_NOTE;
-use super::{nothing_answers, seam_answer, show_json, show_plain, show_standing, show_test_list, Answer};
+use super::{
+    nothing_answers, seam_answer, show_json, show_others, show_plain, show_standing, show_test_list, show_unmatched, Answer,
+};
 use crate::args::ShowArgs;
 use crate::exit::ExitStatus;
 use crate::json::{json_text, JsonValue};
@@ -19,12 +21,13 @@ struct View {
 /// The receipt `args.target` names through `world`: its facts, or with `--log` its log, or with `--tests` its test
 /// names, where this machine has them. A target nothing answers for is a usage error (2), and so is a fresh check
 /// given by name, in every view: it names its newest receipt and that receipt's age, and when its receipts disagree the
-/// dispute and the disputed tests, and the step is `ccjin run <check>`.
-/// Every other found receipt, by id or by check, exits with its verdict's code (spec s9); a check whose receipts
-/// disagree exits 5, with the step that settles it; a check proven here and still owed another platform's proof exits
-/// 6, with `ccjin run`'s step that names each owed platform. A log not here exits 0 with the step that gets it,
-/// unless the check is disputed or proven and owed; test names not here keep the code the receipt earns, and their
-/// next step unless the check is disputed or proven and owed.
+/// dispute and the disputed tests, and the step is `ccjin run <check>`. So is a check no receipt answers on this
+/// machine while one stands elsewhere: it names that receipt and what differs.
+/// Every other found receipt, by id or by check, exits with its verdict's code (spec s9); a flaky one where flaky does
+/// not count exits 7 with the step that names the check; a check whose receipts disagree exits 5, with the step that
+/// settles it; a check passed here and still owed another platform's proof exits 6, with `ccjin run`'s step that names
+/// each owed platform. A log not here exits 0 with the step that gets it, unless the standing gives a step of its own;
+/// test names not here keep the code the receipt earns, and their next step unless the standing gives one.
 /// No saving: the tokens-saved line is `ccjin run`'s alone (spec s16).
 pub fn verb_show(args: &ShowArgs, world: &dyn Proving, folder: &Path) -> Answer {
     match world.show(folder, args) {
@@ -37,21 +40,28 @@ pub fn verb_show(args: &ShowArgs, world: &dyn Proving, folder: &Path) -> Answer 
     }
 }
 
-/// The answer for a receipt that was found, in the view `args` asks for; a fresh check's record answers nothing (2).
-/// Found for a check, it names the platforms still owed a proof: in JSON always, in the facts view when there are
-/// any; beside a proven receipt of an undisputed check they make the code 6 and the owed step the next step, in every
-/// view.
+/// The answer for a receipt that was found, in the view `args` asks for; a fresh check's record answers nothing (2),
+/// and so does a receipt that stands only elsewhere (`unmatched`), named with what differs.
+/// Found for a check, it names the platforms still owed a proof and each other named platform's newest receipt: in
+/// JSON always (`owed`, `others`), in the facts view when there are any, after the receipt's facts; beside a pass of an
+/// undisputed check the owed platforms make the code 6 and the owed step the next step, in every view.
 fn found(args: &ShowArgs, shown: &Shown) -> Answer {
     let receipt = &shown.receipt;
     if shown.fresh_age_ms.is_some() {
         let (plain, members, next) = nothing_answers(&args.target, Some(shown));
         return answer(args.json, ExitStatus::Usage, plain, members, &next);
     }
+    if let Some(mismatch) = &shown.unmatched {
+        let (plain, members, next) = show_unmatched(&args.target, receipt, mismatch);
+        return answer(args.json, ExitStatus::Usage, plain, members, &next);
+    }
     let mut members = show_json(receipt, shown.folder.is_some());
+    let (others, others_json) = show_others(&shown.others);
     if shown.for_check {
         members.push(("for_check".to_string(), JsonValue::Bool(true)));
         members.push(("disputed".to_string(), JsonValue::Bool(shown.disputed)));
         members.push(("owed".to_string(), JsonValue::Arr(shown.owed.iter().cloned().map(JsonValue::Str).collect())));
+        members.push(("others".to_string(), others_json));
     }
     let view = if args.log {
         log_view(shown, &mut members)
@@ -62,6 +72,7 @@ fn found(args: &ShowArgs, shown: &Shown) -> Answer {
         if shown.for_check && !shown.owed.is_empty() {
             plain.push_str(&format!("owed     {}\n", shown.owed.join(", ")));
         }
+        plain.push_str(&others);
         View { plain, next: format!("the whole output: ccjin show {} --log", receipt.id), here: true }
     };
     let (status, step) = show_standing(shown);

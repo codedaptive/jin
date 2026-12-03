@@ -17,7 +17,7 @@ Used by `checks`, `run`, `learn`, `status`, `proven` (in `checks`) and `reproduc
 | `id` | string | the check's id |
 | `kind` | string | the check's kind |
 | `level` | string or null | the check's level, when it has one |
-| `verdict` | string | proven, failed, no tests, hung, broken, not available, disputed or unproven |
+| `verdict` | string | proven, failed, flaky, no tests, hung, broken, not available, disputed or unproven |
 | `tests` | object or null | the test counts, when the run reported them: `passed`, `failed`, `skipped` (numbers) |
 | `receipt` | string or null | the id (16 hex) of the receipt that answered or was written |
 | `receipt_file` | string or null | the repo-relative path of the receipt this run wrote |
@@ -36,9 +36,10 @@ Used by `checks`, `run`, `learn`, `status`, `proven` (in `checks`) and `reproduc
 | `local` | bool | run with no check file: the receipt is kept in the store only |
 | `in_store_only` | bool | the receipt that would answer is in this folder's store only, not in validation/jin/ (status) |
 | `age_seconds` | number or null | whole seconds before the question the shown receipt started, when the answer depends on its age (`--max-age`, or a fresh check's receipt that does not count) |
-| `here` | bool | the answer counted only receipts made on this machine's platform with its tool versions (`--here`) |
+| `here` | bool | the answer counted only receipts made on this machine's platform with its tool versions (`ccjin proven --here`); `run` and `status` match this machine by default and do not say so |
 | `disputed` | array of strings | names of tests that both passed and failed on this code, on a disputed check |
 | `owed` | array of strings | the named platforms with no proof of their own, in the order named, on an unproven answer; empty otherwise |
+| `others` | array of objects | each other named platform's newest receipt, in the order named (`status`): `platform` (string), `verdict` (string, the verdict word) and `receipt` (string, its id); always present, empty when there are none, and always empty for `run` |
 | `replaces` | array of strings | ids of the receipts the shown receipt replaced when it settled a dispute |
 | `numbers` | array of objects | the named numbers the shown receipt holds, in its order; empty for any other check: `name` (string), `value` (decimal), `unit` (string) |
 | `notes` | array of strings | notes on the check that never change the verdict or exit: for `checks`, a covers glob that matches only files in git's index that are not checked out (outside a sparse cone, or deleted) |
@@ -110,7 +111,7 @@ then `exit` and `next`. A receipt found by id or by check:
 | `receipt` | string | the receipt's id |
 | `shared` | bool | the receipt is in validation/jin/, shared with everyone who has the repository; false when in this machine's store alone |
 | `check` | object | `id` (string), `kind` (string, the grade of the evidence), `level` (string or null) |
-| `verdict` | string | the verdict word (proven, failed, no tests, hung, broken, not available) |
+| `verdict` | string | the verdict word (proven, failed, flaky, no tests, hung, broken, not available) |
 | `reason` | string | why the verdict |
 | `exit_code` | number or null | the exit code of the check's command, where it had one |
 | `code` | object | the code the run was about, members below |
@@ -132,16 +133,29 @@ null, whether the folder was clean), `sealed` (bool), `cover` (string, how the c
 
 Added after those, only when the receipt was found for a check on its code here (not by id): `for_check` (bool, always
 true), `disputed` (bool, the receipts that count for that code disagree, so the receipt shown answers nothing), `owed`
-(array of strings, the named platforms with no proof of their own, in the order named).
+(array of strings, the named platforms with no proof of their own, in the order named), `others` (array of
+`{platform, verdict, receipt}` strings, each other named platform's newest receipt, in the order named; empty when none).
+The plain facts view adds a line `other    <platform>  <verdict>  receipt <id>` for each, after the receipt's facts.
 
 Then, with `--log`: `log_text` (string or null: the receipt's whole log, null when it is not on this machine).
 With `--tests`: `test_names` (array of strings or null: the receipt's test names, null when not here) and `tests_note`
 (string: what one entry is, "one entry per test the tool reports; a loop inside a test is one entry").
 
-`exit` is the verdict's code, 5 when the check's receipts disagree, 6 when a proven receipt is found for an undisputed
-check with `owed` not empty (`next` is then `ccjin run`'s step naming those platforms); a log not here exits 0 unless one of those two holds.
+`exit` is the verdict's code, 5 when the check's receipts disagree, 7 when the receipt is flaky and flaky does not count
+for it (by check or by id; `next` names the check), 6 when a pass (proven, or flaky where flaky counts) is found for an
+undisputed check with `owed` not empty (`next` is then `ccjin run`'s step naming those platforms); a log not here exits 0
+unless one of those three holds.
 
 ### show: nothing answers (exit 2)
+
+A check with no receipt that answers on this machine, while a receipt stands for its code elsewhere (without
+`--anywhere`): `verb`, `error` (string, `no receipt answers check <check> on this machine`), `receipt` (string, its id),
+`verdict` (string, its verdict word), `differs` (string, `platform` or `tool`), `tool` (string, the tool's name; only when
+`differs` is `tool`), `recorded` (string, the platform or tool version the receipt records), `current` (string or null,
+this machine's platform or version of that tool; null when it has none), then `exit`, `next` (`ccjin run <check>, or to
+see it: ccjin show <check> --anywhere`). The plain answer is `ccjin: no receipt answers check <check> on this machine:
+receipt <id> (<verdict>) was made on <recorded>, this machine is <current>` for a platform, or `... receipt <id>
+(<verdict>) records <tool> <recorded>, this machine has <current>` (`none` when it has no version) for a tool.
 
 A target nothing answers for: `verb`, `error` (string, `nothing answers for <target>`), `exit`, `next`.
 

@@ -10,6 +10,10 @@ pub fn next_step(r: &Report, s: ExitStatus) -> String {
         ExitStatus::NotAvailable => after_missing_tool(&r.checks),
         ExitStatus::NoTests => "this check ran no test: see its command".to_string(),
         ExitStatus::Broke => after_break(&r.checks),
+        ExitStatus::Flaky => format!(
+            "a test passed only when run again: see ccjin show {}; fix it, or count it with --flaky-ok",
+            ids(r.checks.iter().filter(|c| c.verdict == Verdict::Receipt(R::Flaky) && !c.flaky_counts))
+        ),
         ExitStatus::Unproven if r.partial => {
             format!("those tests pass; now the whole check: ccjin run {}", ids(r.checks.iter()))
         }

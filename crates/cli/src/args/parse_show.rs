@@ -10,6 +10,7 @@ pub(crate) fn parse_show(words: &[String]) -> Result<ShowArgs, UsageError> {
             "--log" => args.log = true,
             "--json" => args.json = true,
             "--tests" => args.tests = true,
+            "--anywhere" => args.anywhere = true,
             w if w.starts_with('-') => return Err(option_error(w, "show")),
             _ => targets.push(word.clone()),
         }

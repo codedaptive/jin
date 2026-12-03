@@ -2,7 +2,7 @@
 //! No sibling test: it only declares a plain struct, which has no behaviour a test could fail on.
 
 /// One receipt found by its id or for a check, where it was found, and its log or its test names when asked for.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Shown {
     pub receipt: receipts::Receipt,
     /// The folder the receipt's file is in under validation/jin/, shared with everyone who has the repository,
@@ -31,4 +31,13 @@ pub struct Shown {
     /// The tests `dispute` is about, each one a failed receipt of it failed and a proven receipt on the same platform
     /// passed; empty without one.
     pub disputed_tests: Vec<String>,
+    /// Found for a check on this machine's platform and tools, each other platform the check names with its newest
+    /// receipt, as judged, in the order named (`Standing.others`); empty otherwise.
+    pub others: Vec<receipts::Answer>,
+    /// A `flaky` verdict counts as proven for the check (`receipts::flaky_counts`); false when found by id, so a
+    /// flaky receipt named by its id gives its own code, 7.
+    pub flaky_counts: bool,
+    /// Found for a check that no receipt answers on this machine: the receipt is the newest standing elsewhere
+    /// (`receipts::unmatched_for_key`), shown only to name it, and this is what differs. `None` otherwise.
+    pub unmatched: Option<receipts::Mismatch>,
 }

@@ -12,7 +12,7 @@ pub trait Proving {
     fn checks(&self, folder: &Path) -> Result<Vec<CheckReport>, SeamError>;
 
     /// The selected checks' answers from their receipts, with what changed since each; no check runs. `Wired`
-    /// answers it from the receipts the store knows of; under `--here` it asks this machine's tools their versions
+    /// answers it from the receipts the store knows of; unless `--anywhere` it asks this machine's tools their versions
     /// (REQ-RECEIPTS).
     fn status(&self, folder: &Path, args: &StatusArgs) -> Result<Vec<CheckReport>, SeamError>;
 
@@ -31,8 +31,8 @@ pub trait Proving {
     /// One receipt for `args.target`: by its id, from validation/jin/ or the store, or, for a declared check of
     /// that id, the receipt standing for the check's code now (for a `fresh` check, its newest receipt with its age,
     /// which answers nothing); its log or its test names only when asked. `None` when no receipt has that id and no
-    /// check's receipt stands. It starts nothing. `Wired` answers it through the receipts crate's directory, store
-    /// and standing (REQ-RECEIPTS).
+    /// check's receipt stands. It runs no check. `Wired` answers it through the receipts crate's directory, store
+    /// and standing (REQ-RECEIPTS), asking a check's tools their versions unless under `--anywhere`.
     fn show(&self, folder: &Path, args: &ShowArgs) -> Result<Option<Shown>, SeamError>;
 
     /// Runs one check again at a commit, in a clean checkout, and compares it with the receipt `args.receipt` names

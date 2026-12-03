@@ -292,7 +292,8 @@ m2_cases! {
     m2_platform_proven_missing: (true, true, false, false, 0), &["proven", "HEAD"], 6, ["<other>"];
     m2_platform_status_both: (true, true, true, false, 0), &["status"], 0, [];
     m2_platform_proven_both: (true, true, true, false, 0), &["proven", "HEAD"], 0, [];
-    m2_here_status_foreign_without_flag: (false, false, true, false, 0), &["status"], 0, [];
+    // Status counts only this machine's platform by default; `--here` changes nothing (spec s6, s8).
+    m2_here_status_foreign_without_flag: (false, false, true, false, 0), &["status"], 6, ["made here"];
     m2_here_status_foreign: (false, false, true, false, 0), &["status", "--here"], 6, ["made here"];
     m2_here_proven_foreign: (false, false, true, false, 0), &["proven", "HEAD", "--here"], 6, [];
     m2_here_status_local: (false, true, false, false, 0), &["status", "--here"], 0, [];
@@ -334,6 +335,8 @@ macro_rules! m2_json_cases {
 }
 
 m2_json_cases! {
-    m2_fresh_status_json_has_age_and_here: (false, true), &["status", "--json", "--max-age", "1h"], false;
-    m2_fresh_status_json_here_local: (true, false), &["status", "--json", "--here", "--max-age", "1h"], true;
+    // Status's answer never carries `here`: counting this machine's receipts is its default, and `--here` changes
+    // nothing (spec s6, s8).
+    m2_fresh_status_json_has_age_and_no_here: (true, false), &["status", "--json", "--max-age", "1h"], false;
+    m2_fresh_status_json_here_local: (true, false), &["status", "--json", "--here", "--max-age", "1h"], false;
 }

@@ -9,4 +9,5 @@ fn each_status_has_its_fixed_code() {
     assert_eq!(ExitStatus::NoTests as u8, 4);
     assert_eq!(ExitStatus::Broke as u8, 5);
     assert_eq!(ExitStatus::Unproven as u8, 6);
+    assert_eq!(ExitStatus::Flaky as u8, 7);
 }

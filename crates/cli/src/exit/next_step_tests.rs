@@ -221,3 +221,18 @@ fn a_disputed_check_is_settled_with_a_fresh_run_before_any_break() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+#[test]
+fn a_flaky_check_names_the_checks_flaky_does_not_count_for() {
+    let flaky = |id: &str, counts: bool| CheckReport { flaky_counts: counts, ..check(id, Verdict::Receipt(R::Flaky)) };
+    let rows = [
+        (vec![flaky("demo", false)], "a test passed only when run again: see ccjin show demo; fix it, or count it with --flaky-ok"),
+        (
+            vec![check("unit", Verdict::Receipt(R::Proven)), flaky("ok", true), flaky("a", false), flaky("b", false)],
+            "a test passed only when run again: see ccjin show a b; fix it, or count it with --flaky-ok",
+        ),
+    ];
+    for (checks, expected) in rows {
+        assert_eq!(next_step(&report(checks), ExitStatus::Flaky), expected);
+    }
+}

@@ -4,7 +4,9 @@
 use super::run_locked::WAIT_LINE_EVERY;
 use super::say_waiting::say_waiting;
 use super::shared_folder::shared_folder;
-use receipts::{answer_on_platform, current_platform, narrowed_candidates, Answer, CheckRules, Narrowing, ReceiptKey, Store};
+use receipts::{
+    answer_on_platform, current_platform, narrowed_for_platforms, Answer, CheckRules, Narrowing, ReceiptKey, Store,
+};
 use std::io::Write;
 use std::path::Path;
 
@@ -13,8 +15,8 @@ use std::path::Path;
 /// `top`, the repository root the store was opened at, in the folder `shared_folder` finds it in). When nothing is
 /// written (a receipt `narrowing` refuses, a store-only kind, test names that cannot be read, or a later receipt of
 /// the same key and platform, of any build, already in the directory), the index is read again and what answers now answers, with no
-/// file: among the receipts `narrowing` admits, the receipt `answer_on_platform` gives on `key` under `rules` on this
-/// platform, a sealed run's only when `sealed` (`--sealed`), when it is in the directory and is not the refused
+/// file: among the receipts `narrowing` admits for the platforms `rules` names (`narrowed_for_platforms`), the receipt
+/// `answer_on_platform` gives on `key` under `rules` on this platform, a sealed run's only when `sealed` (`--sealed`), when it is in the directory and is not the refused
 /// receipt. Otherwise `None`, and the caller runs the check; a write or read that fails says so on stderr first. The
 /// refused receipt never answers.
 pub(super) fn answer_written_back(
@@ -41,8 +43,8 @@ pub(super) fn answer_written_back(
     }
 }
 
-/// What answers `refused`'s check on `key`, among the receipts `narrowing` admits, once the store's index is read
-/// again, when it is in the directory and is not `refused`.
+/// What answers `refused`'s check on `key`, among the receipts `narrowing` admits for the platforms `rules` names, once
+/// the store's index is read again, when it is in the directory and is not `refused`.
 fn later_answer(
     store: &mut Store,
     refused: &Answer,
@@ -56,7 +58,7 @@ fn later_answer(
         let _ = writeln!(std::io::stderr(), "ccjin: cannot read the receipt index again: {error}");
         return None;
     }
-    let receipts = narrowed_candidates(&store.receipts(&refused.receipt.check.id), narrowing);
+    let receipts = narrowed_for_platforms(&store.receipts(&refused.receipt.check.id), narrowing, &rules.platforms);
     answer_on_platform(&receipts, key, rules, &current_platform())
         .answer
         .filter(|it| (it.receipt.code.sealed || !sealed) && it.in_directory && it.receipt.id != refused.receipt.id)

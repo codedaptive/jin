@@ -13,4 +13,6 @@ pub struct ShowArgs {
     pub json: bool,
     /// List the names of the receipt's tests, where its test list is here.
     pub tests: bool,
+    /// `--anywhere`: given a check, a receipt from any platform and tool versions may answer.
+    pub anywhere: bool,
 }

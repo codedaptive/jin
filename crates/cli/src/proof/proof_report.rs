@@ -12,7 +12,9 @@ use crate::report::{CheckReport, Verdict};
 /// where it does not, a counted receipt that does not answer (broken, hung) shows as itself, and with none the check
 /// is unproven and only its id, kind and level are known, since the proof carries no declaration. Where a failure
 /// answers beside a dispute on another platform, whichever of these answers still reports the dispute, with the same
-/// tests (`failed_beside_dispute`).
+/// tests (`failed_beside_dispute`). A `flaky` verdict counts as proven (`flaky_counts`) only where the standing counts
+/// its receipt: the check's `flaky_ok` or the caller's `--flaky-ok` (spec s9, s12); a flaky receipt the proof stands on
+/// without the standing answering is one where flaky does not count.
 pub fn proof_report(
     proof: &CheckProof,
     standing: &Standing,
@@ -45,6 +47,10 @@ pub fn proof_report(
             Some(receipt) => receipt_report(base, receipt),
             None => CheckReport { verdict: Verdict::Unproven, ..base },
         });
+    let flaky_counts = report.verdict == Verdict::Receipt(receipts::Verdict::Flaky)
+        && standing.counts
+        && standing.answer.as_ref().is_some_and(|answer| report.receipt.as_ref() == Some(&answer.receipt.id));
+    let report = CheckReport { flaky_counts, ..report };
     match &standing.dispute {
         Some(dispute) => failed_beside_dispute(report, dispute, disputed_tests(dispute)),
         None => report,

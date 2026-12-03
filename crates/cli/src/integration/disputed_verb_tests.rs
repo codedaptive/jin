@@ -110,7 +110,8 @@ fn run_writes_store_only_failure_beside_other_platform_dispute() {
     repo.write(&format!("validation/jin/demo/{}.json", failed.receipt.id), &failed.text);
 
     let before = snapshot(&repo.0.join(".jin/receipts"));
-    let (code, out, err) = repo.run(&["run", "--json"]);
+    // The check names no platforms, so only `--anywhere` lets the other platform's dispute take part (spec s6, s8).
+    let (code, out, err) = repo.run(&["run", "--json", "--anywhere"]);
     assert_eq!(code, 1, "{out} {err}");
     let json: Value = serde_json::from_str(&out).unwrap();
     let check = &json["checks"][0];

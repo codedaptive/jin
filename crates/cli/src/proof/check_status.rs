@@ -1,24 +1,29 @@
 //! check_status: what `ccjin status` says of one check from the receipts it is given (spec s8); it runs no check.
 use checks::{Check, CheckFile};
 use receipts::{
-    changed_since, check_cover_rules, check_definition_hash_with, check_rules_of, code_hash, make_key, standing_for_key,
-    verdict_label, DefinitionHash, Narrowing, Receipt, StoredReceipt,
+    changed_since, check_cover_rules, check_definition_hash_with, check_rules_of, code_hash, flaky_counts, make_key,
+    standing_for_key, verdict_answers, verdict_label, whole_check_receipt, DefinitionHash, Here, Narrowing, Receipt,
+    StoredReceipt, Verdict as ReceiptVerdict,
 };
 
+use super::answered_by::answered_by;
 use super::{cover_of, disputed_report, failed_beside_dispute, latest_receipt, standing_report, StatusReads};
-use crate::report::{CheckReport, Verdict};
+use crate::report::{CheckReport, OtherReceipt, Verdict};
 
 /// `base` answered for `check` on the code it covers now, by its covered-code `hash`, or why that code could not be
-/// read, under the caller's `narrowing` (`--here` and `--max-age`; receipts' lookup also requires a valid build
-/// signature of every receipt). Its key's definition hash is made with `files`, the check files it was read from, so a
-/// measure's numbers are in it. Where the check stands on its key (`standing_for_key`, under the check's own rules and
-/// `narrowing`) decides it when it can: receipts in the shared directory that disagree on the key, with no undisputed
-/// counted failure beside them, answer disputed (`disputed_report`), with the tests `reads.disputed_tests` names; else
-/// only a receipt in the shared directory that answers proves or fails it (`standing_report`), and a fresh check's
-/// receipt counts only under `--max-age`. A failure that answers beside a dispute on another platform still reports the
-/// dispute, with the same tests (`failed_beside_dispute`). Every other case is unproven, with the receipt it nearly had
-/// and why it does not answer: the receipt the check stands on (so under `--here` it is one made here), else the
-/// check's latest receipt of this definition, else the newest receipt at all.
+/// read, under the caller's `narrowing` (by default this machine's platform and tools; receipts' lookup also requires
+/// a valid build signature). The key's definition hash is made with `files`, so a measure's numbers are in it; the
+/// report says whether `flaky` counts (`flaky_counts`). Where the check stands on its key (`standing_for_key`, under
+/// its own rules and `narrowing`) decides it when it can, the whole check's receipt across its named platforms
+/// (`whole_check_receipt`: a named platform's `failed`, else `flaky` where flaky does not count, else this machine's)
+/// as its answer. Receipts that disagree on the key, with no counted failure beside them, answer disputed
+/// (`disputed_report`), with the tests `reads.disputed_tests` names; else only a receipt in the shared directory that
+/// answers proves or fails it (`standing_report`), and a fresh check's receipt counts only under `--max-age`. A failure
+/// beside a dispute on another platform still reports the dispute (`failed_beside_dispute`). Every other case is
+/// unproven, with the receipt it nearly had and why it does not answer: the receipt the check stands on, else its
+/// latest receipt of this definition, else the newest at all, else none made here. No answer carries the "made here"
+/// note: counting only this machine's receipts is the status default. Once the key is made, every report lists each
+/// other named platform's newest receipt beside the answer (`others`, from `standing.others`).
 pub fn check_status(
     check: &Check,
     files: &[CheckFile],
@@ -28,7 +33,8 @@ pub fn check_status(
     narrowing: &Narrowing,
     reads: &StatusReads<'_>,
 ) -> CheckReport {
-    let base = CheckReport { here: narrowing.here.is_some(), ..base };
+    let rules = check_rules_of(check);
+    let base = CheckReport { flaky_counts: flaky_counts(&rules, narrowing), ..base };
     let hash = match hash {
         Ok(hash) => hash,
         Err(why) => return unproven(base, Some(why.to_string())),
@@ -38,11 +44,24 @@ pub fn check_status(
         Ok(key) => key,
         Err(error) => return unproven(base, Some(format!("ccjin cannot make this check's key: {error}"))),
     };
-    let standing = standing_for_key(candidates, &key, &check_rules_of(check), narrowing);
-    if let (Some(dispute), None) = (&standing.dispute, &standing.answer) {
+    let standing = standing_for_key(candidates, &key, &rules, narrowing);
+    let others = standing.others.iter().map(|other| OtherReceipt {
+        platform: other.receipt.platform.clone(),
+        verdict: other.receipt.outcome.verdict,
+        receipt: other.receipt.id.clone(),
+    });
+    let base = CheckReport { others: others.collect(), ..base };
+    let whole = whole_check_receipt(&standing, &rules, narrowing)
+        .filter(|whole| verdict_answers(whole.receipt.outcome.verdict))
+        .cloned();
+    if let (Some(dispute), false) =
+        (&standing.dispute, whole.as_ref().is_some_and(|w| w.receipt.outcome.verdict == ReceiptVerdict::Failed))
+    {
         return disputed_report(base, dispute, (reads.disputed_tests)(dispute));
     }
-    if let Some(report) = standing_report(base.clone(), &standing, narrowing) {
+    let standing = answered_by(standing, whole, narrowing.now_ms);
+    // `here` is left out so the report shows no "made here" note and falls back to what changed below.
+    if let Some(report) = standing_report(base.clone(), &standing, &Narrowing { here: None, ..narrowing.clone() }) {
         return match &standing.dispute {
             Some(dispute) => failed_beside_dispute(report, dispute, (reads.disputed_tests)(dispute)),
             None => report,
@@ -52,7 +71,7 @@ pub fn check_status(
         Some(stood) => changed(base, &stood.receipt, check, hash, reads),
         None => match latest_receipt(candidates, &definition) {
             Some(latest) => changed(base, &latest.receipt, check, hash, reads),
-            None => definition_changed(base, candidates),
+            None => definition_changed(base, candidates, narrowing.here.as_ref()),
         },
     }
 }
@@ -98,16 +117,14 @@ fn changed(base: CheckReport, receipt: &Receipt, check: &Check, hash: &str, read
 }
 
 fn does_not_answer(receipt: &Receipt) -> String {
-    format!(
-        "receipt {} is {}, which does not answer: ccjin run runs the check again",
-        receipt.id,
-        verdict_label(receipt.outcome.verdict)
-    )
+    let verdict = verdict_label(receipt.outcome.verdict);
+    format!("receipt {} is {verdict}, which does not answer: ccjin run runs the check again", receipt.id)
 }
 
-/// No receipt of this definition: the newest receipt at all names the definition that changed; with none, the
-/// renderer says there is no receipt for this code.
-fn definition_changed(base: CheckReport, candidates: &[StoredReceipt]) -> CheckReport {
+/// No receipt of this definition: the newest receipt at all names the definition that changed; with none, under
+/// `here` the reason says none was made here, naming this platform, and otherwise the renderer says there is no
+/// receipt for this code.
+fn definition_changed(base: CheckReport, candidates: &[StoredReceipt], here: Option<&Here>) -> CheckReport {
     let newest = candidates.iter().max_by(|a, b| {
         (a.receipt.time.started_ms, &a.receipt.id).cmp(&(b.receipt.time.started_ms, &b.receipt.id))
     });
@@ -116,6 +133,11 @@ fn definition_changed(base: CheckReport, candidates: &[StoredReceipt]) -> CheckR
             receipt: Some(stored.receipt.id.clone()),
             ..unproven(base, Some(format!("the check's definition changed since receipt {}", stored.receipt.id)))
         },
-        None => unproven(base, None),
+        None => unproven(
+            base,
+            here.map(|here| {
+                format!("no receipt for this code made here ({}, with this machine's tool versions)", here.platform)
+            }),
+        ),
     }
 }

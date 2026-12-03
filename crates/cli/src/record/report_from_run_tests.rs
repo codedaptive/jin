@@ -181,3 +181,22 @@ fn report_from_run_adds_how_the_run_answered() {
         assert_eq!(got, expected, "{name}");
     }
 }
+
+#[test]
+fn report_from_run_carries_a_flaky_runs_reason_only_where_flaky_is_no_pass() {
+    let why = "a::t failed, then passed when run again";
+    // Each row: name, whether flaky counts for the check, the reason expected.
+    let rows = [("flaky does not count", false, Some(why)), ("flaky counts", true, None)];
+    for (name, flaky_counts, reason) in rows {
+        let receipt = receipt(R::Flaky, why, 2.4, 5);
+        let got = report_from_run(CheckReport { flaky_counts, ..base() }, &receipt, false, None);
+        let expected = CheckReport {
+            ran_seconds: Some(2),
+            ran_duration: Some(W::Measured),
+            reason: reason.map(String::from),
+            flaky_counts,
+            ..from_receipt(R::Flaky)
+        };
+        assert_eq!(got, expected, "{name}");
+    }
+}

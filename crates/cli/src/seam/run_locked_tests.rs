@@ -4,7 +4,7 @@ use crate::integration::scratch_repo::Scratch;
 use crate::integration::shell_words::shell_words;
 use crate::record::adhoc_check;
 use checks::Check;
-use receipts::{check_definition_hash_with, make_key, DefinitionHash, RunAnswer, RunScope};
+use receipts::{check_definition_hash_with, make_key, DefinitionHash, Narrowing, RunAnswer, RunScope};
 
 /// A row: its name, the names asked for, the run's scope, the names expected not to run, and whether it is shared.
 type Row = (&'static str, Vec<String>, RunScope, Vec<String>, bool);
@@ -34,6 +34,7 @@ fn run_locked_names_the_tests_asked_for_that_did_not_run() {
             last_list: None,
             replaces: Vec::new(),
             live: false,
+            narrowing: &Narrowing::default(),
         };
         let (answer, found) = run_locked(&mut store, &key, plan);
         assert_eq!(found, unrun, "{name}");

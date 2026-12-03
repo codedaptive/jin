@@ -13,9 +13,11 @@ mod nothing_answers;
 mod seam_answer;
 mod shape_word;
 mod show_json;
+mod show_others;
 mod show_plain;
 mod show_standing;
 mod show_test_list;
+mod show_unmatched;
 mod stats_json;
 mod stats_plain;
 mod usage_answer;
@@ -38,9 +40,11 @@ pub use help_text::help_text;
 pub(crate) use nothing_answers::nothing_answers;
 pub use seam_answer::seam_answer;
 pub use show_json::show_json;
+pub(crate) use show_others::show_others;
 pub use show_plain::show_plain;
 pub(crate) use show_standing::show_standing;
 pub use show_test_list::show_test_list;
+pub(crate) use show_unmatched::show_unmatched;
 pub(crate) use stats_json::stats_json;
 pub(crate) use stats_plain::stats_plain;
 pub(crate) use usage_answer::usage_answer;
@@ -83,11 +87,15 @@ mod show_fixture;
 #[cfg(test)]
 mod show_json_tests;
 #[cfg(test)]
+mod show_others_tests;
+#[cfg(test)]
 mod show_plain_tests;
 #[cfg(test)]
 mod show_standing_tests;
 #[cfg(test)]
 mod show_test_list_tests;
+#[cfg(test)]
+mod show_unmatched_tests;
 #[cfg(test)]
 mod stats_json_tests;
 #[cfg(test)]

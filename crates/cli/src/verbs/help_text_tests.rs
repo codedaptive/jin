@@ -11,11 +11,12 @@ fn names_each_verb_of_this_build_and_its_options() {
         assert!(help_text().contains(token), "help lacks {token}");
     }
     let usage = [
-        "  ccjin run [<check or path>...] [--json] [--failed] [--fresh] [--sealed] [--live] [--level <label>]",
+        "  ccjin run [<check or path>...] [--json] [--failed] [--fresh] [--sealed] [--live] [--level <label>] \
+         [--anywhere] [--flaky-ok]",
         "  ccjin run [--json] -- <command>...",
-        "  ccjin status [<check or path>...] [--json] [--level <label>] [--here] [--max-age <time>]",
-        "  ccjin proven <commit> [--json] [--sealed] [--here] [--max-age <time>]",
-        "  ccjin show <receipt-id or check> [--json] [--log] [--tests]",
+        "  ccjin status [<check or path>...] [--json] [--level <label>] [--anywhere] [--flaky-ok] [--max-age <time>]",
+        "  ccjin proven <commit> [--json] [--sealed] [--here] [--flaky-ok] [--max-age <time>]",
+        "  ccjin show <receipt-id or check> [--json] [--log] [--tests] [--anywhere]",
         "  ccjin checks [--json]",
         "  ccjin init [--json] [--no-learn]",
         "  ccjin learn [<check or path>...] [--json]",
@@ -38,17 +39,23 @@ fn names_each_verb_of_this_build_and_its_options() {
     assert!(at.is_some_and(|l| l.contains("reproduce:")), "help lacks the option line for --at");
     let no_learn = help_text().lines().find(|l| l.starts_with("  --no-learn "));
     assert!(no_learn.is_some_and(|l| l.contains("init:")), "help lacks the option line for --no-learn");
-    for option in ["--here", "--max-age <time>"] {
+    let options = [
+        ("--anywhere", "run, status, show:"),
+        ("--flaky-ok", "run, status, proven:"),
+        ("--here", "proven:"),
+        ("--max-age <time>", "status, proven:"),
+    ];
+    for (option, verbs) in options {
         let opens = format!("  {option} ");
         let line = help_text().lines().find(|l| l.starts_with(&opens));
-        assert!(line.is_some_and(|l| l.contains("status, proven:")), "help lacks the option line for {option}");
+        assert!(line.is_some_and(|l| l.contains(verbs)), "help lacks the option line for {option} naming {verbs}");
     }
     assert!(help_text().contains(concat!(
         "  --log            show: print the receipt's whole output, where its log is on this machine\n",
         "  --tests          show: list the receipt's tests, one entry per test the tool reports\n",
     )));
     let verbs = [
-        ("status", "--here"),
+        ("status", "each tool its version"),
         ("proven", "--here"),
         ("show", "one receipt"),
         ("init", "validation/jin/"),
@@ -75,8 +82,9 @@ fn lists_every_exit_code() {
         "  5  a run hung or broke, a check is disputed, install could not write, or init could not read or write",
         "  3  a check's runner or tool is not available",
         "  4  a check ran no test",
+        "  7  a check is flaky, and flaky does not count for it",
         "  6  a check is unproven, or a --failed run passed, which does not prove the check",
-        "  0  every selected check is proven",
+        "  0  every selected check is proven, or flaky where flaky counts for it",
     ]
     .join("\n");
     assert!(help_text().contains(&format!("\n{codes}\n")), "help lacks the exit codes, in order:\n{codes}");

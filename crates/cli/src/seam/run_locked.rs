@@ -1,6 +1,5 @@
 //! run_locked: one run of a check under the folder's run lock, and the receipt it keeps (spec s7, s11).
 use super::run_inputs_for::run_inputs_for;
-use super::run_narrowing::run_narrowing;
 use super::run_plan::RunPlan;
 use super::run_scratch::RunScratch;
 use super::say_waiting::say_waiting;
@@ -16,9 +15,9 @@ use std::time::Duration;
 pub(super) const WAIT_LINE_EVERY: Duration = Duration::from_secs(10);
 
 /// Runs the plan's check through `receipts::run_exclusive_narrowed`: one run at a time in the folder, a waiting
-/// caller answered by the first run's receipt for the same key when this build made and validly signed it
-/// (`run_narrowing`; another build's or an unsigned receipt leaves the caller to run itself), and told on stderr at
-/// each interval that it waits. The run
+/// caller answered by the first run's receipt for the same key when the plan's narrowing (`run_narrowing`) admits it
+/// (another build's, an unsigned one, or under `here` one made with other tools, or under other outside state, leaves
+/// the caller to run itself), and told on stderr at each interval that it waits. The run
 /// is keyed on the covered code already read, and compared with the test list of the latest receipt where
 /// validation/jin/ still holds it; its log and scratch are in a `RunScratch`. The check runs through
 /// `runners::measure::run_measure_and_versions` with the numbers `checks::measure_numbers` reads for it from `files`:
@@ -31,8 +30,9 @@ pub(super) const WAIT_LINE_EVERY: Duration = Duration::from_secs(10);
 pub(super) fn run_locked(store: &mut Store, key: &ReceiptKey, plan: RunPlan<'_>) -> (Result<RunAnswer, RunError>, Vec<String>) {
     let mut unrun = Vec::new();
     let check = plan.check;
-    let answer = run_exclusive_narrowed(store, &check.id, key, &run_narrowing(), WAIT_LINE_EVERY, &mut say_waiting, || {
-        let RunPlan { check, files, top, covered, names, scope, sealed, last_list, replaces, live } = plan;
+    let narrowing = plan.narrowing;
+    let answer = run_exclusive_narrowed(store, &check.id, key, narrowing, WAIT_LINE_EVERY, &mut say_waiting, || {
+        let RunPlan { check, files, top, covered, names, scope, sealed, last_list, replaces, live, .. } = plan;
         let scratch = RunScratch::new().map_err(|error| format!("ccjin cannot make the run's scratch folder: {error}"))?;
         let last_tests = last_list.as_deref().and_then(|list| read_test_list(top, &check.id, list));
         let earlier_list = last_list.filter(|_| last_tests.is_some());
