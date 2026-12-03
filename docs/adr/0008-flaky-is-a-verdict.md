@@ -18,6 +18,8 @@
   beside `proven` the newer receipt stands. Across platforms the check is `flaky` when no platform is `failed` and one
   is `flaky`. `ccjin proven` reads `flaky_ok` from the commit's `jin.toml`.
 - **Section 11.** When every rerun test passes, the check is now `flaky`, not `proven`.
+- **Section 13, the same day** (Coord-receipts #4178 and #4678). A `--reach` base receipt must be `proven`, or `flaky`
+  where flaky counts for the check, so the base follows the same rule as every other answer.
 - **Section 20.** Acceptance item 33 is added.
 
 ## Why
