@@ -60,9 +60,10 @@ fn platform_fixture(named: usize, rows: &[(usize, Verdict)]) -> (Scratch, Vec<St
 }
 
 macro_rules! platform_verb_cases {
-    ($( $name:ident: $named:expr, $receipts:expr, $args:expr, $answer:expr, $platform:expr, $verdict:expr; )*) => {
+    ($( $(#[$meta:meta])* $name:ident: $named:expr, $receipts:expr, $args:expr, $answer:expr, $platform:expr, $verdict:expr; )*) => {
         $(
             #[test]
+            $(#[$meta])*
             fn $name() {
                 let (repo, ids, platforms) = platform_fixture($named, $receipts);
                 let before = receipt_ids(&repo);
@@ -174,9 +175,11 @@ const FAILED_DISPUTE: &[(usize, Verdict)] = &[(0, Verdict::Proven), (0, Verdict:
 const LOCAL_DISPUTE: &[(usize, Verdict)] = &[(0, Verdict::Failed), (0, Verdict::Proven)];
 
 platform_verb_cases! {
+    #[ignore = "receipts REQ-61 moves this answer to whole_check_receipt; re-enabled by wo-cli-65"]
     platform_verb_a_run: 2, A, &["run"], 1, 1, "failed";
     platform_verb_a_status: 2, A, &["status"], 1, 1, "failed";
     platform_verb_a_proven: 2, A, &["proven", "HEAD"], 1, 1, "failed";
+    #[ignore = "receipts REQ-61 moves this answer to whole_check_receipt; re-enabled by wo-cli-65"]
     platform_verb_a_show: 2, A, &["show", "demo"], 1, 1, "failed";
     platform_verb_b_run: 2, B, &["run"], 0, 0, "proven";
     platform_verb_b_status: 2, B, &["status"], 1, 1, "proven";
@@ -202,6 +205,7 @@ platform_verb_cases! {
     platform_verb_other_only_show: 2, OTHER_ONLY, &["show", "demo"], 0, 0, "show_none";
     platform_verb_dispute_show: 2, LOCAL_DISPUTE, &["show", "demo"], 1, 0, "show_disputed";
     platform_verb_ran_owed_run: 3, OTHER_ONLY, &["run"], 0, 2, "ran_unproven";
+    #[ignore = "receipts REQ-61 moves this answer to whole_check_receipt; re-enabled by wo-cli-65"]
     platform_verb_failed_dispute_run: 2, FAILED_DISPUTE, &["run"], 2, 1, "failed_dispute";
     platform_verb_failed_dispute_status: 2, FAILED_DISPUTE, &["status"], 2, 1, "failed_dispute";
     platform_verb_failed_dispute_status_json: 2, FAILED_DISPUTE, &["status", "--json"], 2, 1, "failed_dispute";

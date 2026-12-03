@@ -18,6 +18,7 @@ fn names_each_verb_of_this_build_and_its_options() {
         "  ccjin show <receipt-id or check> [--json] [--log] [--tests]",
         "  ccjin checks [--json]",
         "  ccjin init [--json] [--no-learn]",
+        "  ccjin learn [<check or path>...] [--json]",
         "  ccjin install [--no-place] [--target claude,codex,cursor] [--mode skill] [--location local] [-y] \
          [--json]",
         "  ccjin uninstall [--json]",
@@ -35,6 +36,8 @@ fn names_each_verb_of_this_build_and_its_options() {
     assert!(tolerance.is_some_and(|l| l.contains("reproduce:")), "help lacks the option line for --tolerance");
     let at = help_text().lines().find(|l| l.starts_with("  --at <commit> "));
     assert!(at.is_some_and(|l| l.contains("reproduce:")), "help lacks the option line for --at");
+    let no_learn = help_text().lines().find(|l| l.starts_with("  --no-learn "));
+    assert!(no_learn.is_some_and(|l| l.contains("init:")), "help lacks the option line for --no-learn");
     for option in ["--here", "--max-age <time>"] {
         let opens = format!("  {option} ");
         let line = help_text().lines().find(|l| l.starts_with(&opens));
@@ -49,6 +52,7 @@ fn names_each_verb_of_this_build_and_its_options() {
         ("proven", "--here"),
         ("show", "one receipt"),
         ("init", "validation/jin/"),
+        ("learn", "also line"),
         ("install", "~/.local/bin"),
         ("uninstall", "what install placed"),
         ("reproduce", "clean checkout"),

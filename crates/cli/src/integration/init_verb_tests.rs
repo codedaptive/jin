@@ -191,10 +191,14 @@ fn init_verb_clash_leaves_disk_unchanged() {
     let before = repo.git(&["status", "--porcelain"]);
     let (code, out, err) = repo.run(&["init"]);
     assert_eq!(code, 2, "{out} {err}");
-    let clash = format!(
-        "jin.toml:{line}:{col}  the id `pytest` is used twice: here and at sub/jin.toml:2:6  give each check its own id"
+    assert!(
+        out.lines().any(|l| l
+            == format!(
+                "jin.toml:{line}:{col}  the id `pytest` is used twice: here and at sub/jin.toml:2:6  give each check its \
+                 own id"
+            )),
+        "{out}"
     );
-    assert!(out.lines().any(|l| l == clash), "{out}");
     assert!(!repo.0.join("jin.toml").exists());
     assert!(!repo.0.join("validation/jin").exists());
     assert!(!repo.0.join(".gitattributes").exists());

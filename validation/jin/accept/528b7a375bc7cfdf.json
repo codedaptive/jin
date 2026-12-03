@@ -51,10 +51,10 @@
     "level": "integration"
   },
   "code": {
-    "after": "244171020c8a64778bd6d4f95c33d41f82c986ecf65649cda70a4e4ffecca827",
-    "before": "244171020c8a64778bd6d4f95c33d41f82c986ecf65649cda70a4e4ffecca827",
-    "clean": true,
-    "commit": "3049c02b37b52abb9d1313a1995334ddc03ad27f",
+    "after": "d9becbe469c2ed02e0a196b4c147baa094894a1b2b0a018b6c952d356f1e3972",
+    "before": "d9becbe469c2ed02e0a196b4c147baa094894a1b2b0a018b6c952d356f1e3972",
+    "clean": false,
+    "commit": "bb36ac17e191779ff9e0a5b489d01da8ad3cfead",
     "cover": "package",
     "files": {
       ".gitattributes": "c3cb1ed4eb581437f01e2fee5e040112d91c2f31e595a3608652183598fe8858",
@@ -223,7 +223,7 @@
       "crates/checks/src/with_check_table.rs": "8316fe9beafcba64a96c2671a2d5a60bbd34a0a7564d790b7be14eb2a5ca9440",
       "crates/checks/src/with_check_table_tests.rs": "c26b02cafba13f3e613b3f38fa1dc6baddbae3fd3e47c6f4094b0a8df8b5ed44",
       "crates/cli/Cargo.toml": "930ee3bb0e8041d91a0766c98d30eeb55c2352d6f5c8a573e50de00b90122afa",
-      "crates/cli/JSON.md": "3cc8e5943fe28cd2fdb2c8708b937a0f6babffb21cc6068103eb5a2bd9733162",
+      "crates/cli/JSON.md": "7dd311fb72dc6927f697ae122bd89058c2f1629eb7e989332505cd388ccda23d",
       "crates/cli/build.rs": "644ed9b49ac2d97e122289fd770c5ba3bec1e550112e81cc35d34b59ac7a2b23",
       "crates/cli/src/args/checks_args.rs": "126f40506c1b60816fabc48526479dcd1dbc770e6295de65792dfc8245e9e49c",
       "crates/cli/src/args/claim_arg.rs": "64a118f06e616798c0d9f4ea89f4f94f59c41684280ae8a5089d5f90de3a6344",
@@ -738,6 +738,8 @@
       "crates/cli/tests/accept/support/append_report_tests.rs": "b89f561596ea6ecf3439033d0ebd83bddef0c4c366b18370710e13d675d0d37d",
       "crates/cli/tests/accept/support/cargo_runs.rs": "b14a63f42b1b7dc2c16fdcfe50207d7f4aaee1140c5af32b7c8f69dabd2521bf",
       "crates/cli/tests/accept/support/cargo_runs_tests.rs": "43166ae5aeedc0b78f4b3966a15f1d5c5e86cfcd14e676cd68cfa17bbbd3c9b8",
+      "crates/cli/tests/accept/support/case_evidence.rs": "a2f68d7c6988a6128f4d5095877f0dd2820765ae4ac43560c562a43f56188d1e",
+      "crates/cli/tests/accept/support/case_evidence_tests.rs": "1ebe0f8bec851e87afb278955e5e73a4d1747fb98a65b2cd475a09b42a1c0ea8",
       "crates/cli/tests/accept/support/ccjin.rs": "88fac18d2616a75b0f0b7141818943c8bb15511eb5e21f4bf3c15f85343e83e3",
       "crates/cli/tests/accept/support/ccjin_command.rs": "6a3600b73bef4b93d2416043862ada66a91a3df42ae866f235ac57d880c2bca0",
       "crates/cli/tests/accept/support/ccjin_command_tests.rs": "3dc7347df4d21d1770e6662c6640928525217d0fabab502907bff60cc9d3a9a5",
@@ -767,7 +769,7 @@
       "crates/cli/tests/accept/support/json_tests.rs": "cf521178ff3ec4660afc5fb909b68af03a4760a12557e4910e945c197f61bdf4",
       "crates/cli/tests/accept/support/marks.rs": "15c9f4fe334269542144815736b88ebe358cd97937105445d1b649e76aa7afc0",
       "crates/cli/tests/accept/support/marks_tests.rs": "f216f5f9005a755b85602d354f67fc0e3335bfa324135edd078c9536901a9ff3",
-      "crates/cli/tests/accept/support/mod.rs": "49ed921a2ed30440f271046a467409c3ea82182223c9dd47a4954f8296260584",
+      "crates/cli/tests/accept/support/mod.rs": "5035a5ed296cf742a935141b3e94d711b58345a6708bbde767834c956b140fa0",
       "crates/cli/tests/accept/support/new_repo.rs": "ea5a2dd8173830f07895ac3d8e5cadf8e5e0324545690aba58442e852665dd88",
       "crates/cli/tests/accept/support/new_repo_tests.rs": "b5c5d7a357c65dfe8b29f6d44d7bdd704353fd80a06a3178471408fed37655ef",
       "crates/cli/tests/accept/support/only_receipt_id.rs": "201bbf69d27abd8eafe24417ae55f3c943ae3dc7bbf41fa618138f0890bf4b48",
@@ -784,8 +786,8 @@
       "crates/cli/tests/accept/support/receipt_id_tests.rs": "a9151dc280a1383c4710ead85c068798aa78f2db58f39451cff68c46a85698c7",
       "crates/cli/tests/accept/support/report_line.rs": "852443fb79143ecd3ef0f7eedf3c5edb31fd5f86ee607c925268a83162cd385f",
       "crates/cli/tests/accept/support/report_line_tests.rs": "e3436b7ebceeab6e34a885737a527fde666662e05b9574a7840f338f1a116df6",
-      "crates/cli/tests/accept/support/run_case.rs": "f3dc218792f692061e2267e790a76492e75a8b3e9bfcb2f01fbbc2a4471b625d",
-      "crates/cli/tests/accept/support/run_case_tests.rs": "ab71604e20adce633c55a61184fb7bfe3184a98b5e435c4f3f8c1f19a46f2dac",
+      "crates/cli/tests/accept/support/run_case.rs": "1eff851d83db76d6de931ee1e29f02ce00149f21c093031517e6f834dcd8c1b0",
+      "crates/cli/tests/accept/support/run_case_tests.rs": "a419285bd261b70d36a22cdec6d893902da23d947d24bce172b3a08b5b51965b",
       "crates/cli/tests/accept/support/savings_line.rs": "cb662c722f51513490110beffc10bc7d4537f444bd195b14ed580e4af227b41e",
       "crates/cli/tests/accept/support/savings_line_tests.rs": "113ac69452a5257133a3f0e49918a3db4c51fa35f2e771a3c55ec23e2e0a410e",
       "crates/cli/tests/accept/support/snapshot.rs": "ab49c96e655cf628b31b724cecf02bfbcd82579a2c5234b31603e5883e9c5c75",
@@ -2100,35 +2102,41 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "b92bae97c31308cd",
+  "id": "528b7a375bc7cfdf",
   "log": {
-    "chars": 4984,
-    "hash": "6d93cb1edd84fb1a23a4212b0fe75e61963245a9863e554265f342598e359332"
+    "chars": 14542,
+    "hash": "8c28691a8eff32e25dacb6737898c5371bffab5c1902fa9f905f25ab4208a1d1"
   },
   "machine": "33874ca7ef37",
   "outcome": {
-    "exit_code": 0,
-    "reason": "",
-    "verdict": "proven"
+    "exit_code": 101,
+    "reason": "results that could not be read: accept-9d8711a52183bbf3 tests/accept/main.rs: the summary counts 0 passed and 1 failed, the test lines 50 passed and 1 failed",
+    "verdict": "broken"
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "8818ca4aeb5802281e66b9ca0bd8eab9ad82efb0f43579a75b6f56283a580da0",
+  "signature": "665f56ef7069cc93c2263848a41f1159968c834f9ee81f9a275001d0ff869ecb",
   "tests": {
-    "earlier_list": "3a4dce47c3a48c27",
-    "failed": 0,
-    "failures": [],
-    "list": "0f9bc744a884034e",
+    "earlier_list": "0f9bc744a884034e",
+    "failed": 1,
+    "failures": [
+      {
+        "message": "item 17 FAIL swift fail: want exit 1, failed, names \"testSum\"; saw exit None, \"ccjin: swift still running, 1m01s, 332 bytes of output\"\nthe case's ccjin logs:\n== cargo-fail/.jin/logs/29334fd7c860245e.log",
+        "name": "secret-186cf0eb5523c99c",
+        "place": "[env]/tests/accept/support/run_case.rs:20:5"
+      }
+    ],
+    "list": "85872ce2ca8da116",
     "missing": [],
-    "passed": 50,
+    "passed": 51,
     "skipped": 0
   },
   "time": {
-    "build_seconds": 116.0,
-    "cpu_seconds": 48.34,
+    "build_seconds": 62.63,
+    "cpu_seconds": 104.3,
     "load": null,
-    "started_ms": 1796246146449,
-    "wall_seconds": 1052.121157792
+    "started_ms": 1796260128968,
+    "wall_seconds": 2651.494788041
   },
   "tools": {
     "cargo": "1.95.0",

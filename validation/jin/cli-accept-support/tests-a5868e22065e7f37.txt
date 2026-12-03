@@ -32,6 +32,7 @@ secret-ef2522db62ce9c27
 secret-f262d348e6b8eea8
 support::append_report_tests::appends_each_line_making_the_folder
 support::cargo_runs_tests::counts_only_cargo_test_lines
+support::case_evidence_tests::case_evidence_gives_the_tail_of_each_jin_log
 support::ccjin_command_tests::the_command_is_the_built_ccjin_in_the_dir_with_the_args_the_worlds_home_and_no_session
 support::ccjin_tests::ccjin_in_a_bare_folder_returns_with_a_code
 support::checkout_build_id_tests::recognizes_checkout_build_ids
@@ -78,6 +79,7 @@ support::report_line_tests::line_breaks_become_spaces
 support::report_line_tests::no_checks_is_a_fail
 support::report_line_tests::the_text_is_cut_at_400_chars
 support::run_case_tests::a_body_that_checks_nothing_fails
+support::run_case_tests::a_failing_case_carries_its_ccjin_logs
 support::run_case_tests::a_failing_check_gives_a_fail_line
 support::run_case_tests::a_panicking_body_is_a_harness_failure
 support::run_case_tests::a_passing_body_gives_a_pass_line

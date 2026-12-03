@@ -3,6 +3,7 @@
 //! report.
 mod append_report;
 mod cargo_runs;
+mod case_evidence;
 mod ccjin;
 mod ccjin_command;
 mod ccjin_in_session;
@@ -41,6 +42,7 @@ mod write_file;
 
 pub use append_report::append_report;
 pub use cargo_runs::cargo_runs;
+use case_evidence::case_evidence;
 pub use ccjin::ccjin;
 pub use ccjin_in_session::ccjin_in_session;
 pub use checkout_build_id::checkout_build_id;
@@ -76,6 +78,8 @@ pub use write_file::write_file;
 mod append_report_tests;
 #[cfg(test)]
 mod cargo_runs_tests;
+#[cfg(test)]
+mod case_evidence_tests;
 #[cfg(test)]
 mod ccjin_command_tests;
 #[cfg(test)]

@@ -9,8 +9,10 @@ use std::path::Path;
 
 /// The checks `args` selects in the repository holding `folder`, each run once, whole, under the tracer, in order
 /// (`runners::learn_check`), with one outcome each. Selection refuses as `ccjin run`'s does (`selected_checks`); no
-/// check selected is an empty answer. No store is opened, no receipt is written and nothing is written in the
-/// repository: each run's log and scratch are in a folder outside it that is removed after the run.
+/// check selected is an empty answer. No store is opened and no receipt is written. Each run's log and scratch are
+/// in a folder outside the repository that is removed after the run; for a results-file (junit) check, the runners
+/// crate first moves an earlier results file into that scratch, so it is removed with it, and the run's own results
+/// file stays in the repository where the check wrote it.
 pub(super) fn wired_learn(folder: &Path, args: &LearnArgs) -> Result<Vec<LearnOutcome>, SeamError> {
     let (top, selected, _) = selected_checks(folder, &args.selectors, None)?;
     let mut outcomes = Vec::new();

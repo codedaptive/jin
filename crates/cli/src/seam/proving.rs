@@ -57,9 +57,10 @@ pub trait Proving {
     }
 
     /// Runs each selected check once, whole, under the tracer, and answers one outcome per check: the paths it read
-    /// that its cover leaves out, the programs whose reads were not seen, and its verdict. It writes no receipt and
-    /// nothing in the repository. `Wired` overrides it through the runners crate's learning run; by default a seam
-    /// does not learn and answers `SeamError::Broke`.
+    /// that its cover leaves out, the programs whose reads were not seen, and its verdict. It writes no receipt. For
+    /// a results-file (junit) check, an earlier results file is moved out of the repository first and is gone after
+    /// the run; the run's own results file stays where the check wrote it. `Wired` overrides it through the runners
+    /// crate's learning run (`runners::learn_check`); by default a seam does not learn and answers `SeamError::Broke`.
     fn learn(&self, _folder: &Path, _args: &LearnArgs) -> Result<Vec<LearnOutcome>, SeamError> {
         Err(SeamError::Broke("this seam does not learn".to_string()))
     }

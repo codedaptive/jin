@@ -1,8 +1,8 @@
 use super::run_case::case_checks;
-use super::{report_line, Checks, World};
+use super::{report_line, write_file, Checks, World};
 
 fn case_line(item: u32, body: impl FnOnce(&World, &mut Checks)) -> String {
-    report_line(item, &case_checks(body))
+    report_line(item, &case_checks(body).0)
 }
 
 #[test]
@@ -34,4 +34,21 @@ fn a_panicking_body_is_a_harness_failure() {
 #[ignore = "acceptance: make accept"]
 fn a_body_that_checks_nothing_fails() {
     assert_eq!(case_line(94, |_, _| {}), "item 94 FAIL no checks");
+}
+
+#[test]
+#[ignore = "acceptance: make accept"]
+fn a_failing_case_carries_its_ccjin_logs() {
+    let write_log = |w: &World| write_file(&w.root, "r/.jin/logs/x.log", "cargo said why\n");
+    let (_, failed) = case_checks(|w, c| {
+        write_log(w);
+        c.check(false, "exit 0, saw exit 101");
+    });
+    assert!(failed.contains("== r/.jin/logs/x.log"), "{failed:?}");
+    assert!(failed.contains("cargo said why"), "{failed:?}");
+    let (_, passed) = case_checks(|w, c| {
+        write_log(w);
+        c.check(true, "exit 0");
+    });
+    assert_eq!(passed, "");
 }
