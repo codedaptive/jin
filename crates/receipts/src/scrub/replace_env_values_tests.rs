@@ -76,6 +76,11 @@ fn replace_env_values_takes_out_values_and_the_host() {
         hosted("short host only as a word", &[], &[], "dev", "device dev", "device [host]"),
         hosted("long host inside a word", &[], &[], "buildbox-7", "xbuildbox-7y", "x[host]y"),
         hosted("host env keeps the env marker", &["s3cr3tvalue"], &[], "env", "s3cr3tvalue on env", "[env] on [host]"),
+        hosted("value overlapping the host's tail", &["mbp-laptop-x"], &[], "bob-mbp", "bob-mbp-laptop-x", "[host]"),
+        case("overlapping values", &["John Smith", "Smith Jones"], &[], "John Smith Jones", "[env]"),
+        case("equal-length overlap", &["abcdefgh", "efghijkl"], &[], "x abcdefghijkl y", "x [env] y"),
+        case("path value first", &["/Users/ann", "ann/notes1"], &[], "see /Users/ann/notes1 now", "see [path] now"),
+        case("touching values stay apart", &["abcdefgh", "ijklmnop"], &[], "abcdefghijklmnop", "[env][env]"),
     ];
     for c in cases {
         assert_eq!(replace_env_values(c.text, &owned(c.env), &owned(c.person), c.host), c.expected, "{}", c.name);
