@@ -8,7 +8,7 @@ fn check(cover: Cover) -> Check {
 }
 
 fn file(path: &str) -> CoverEntry {
-    CoverEntry { path: path.into(), content: EntryContent::File { executable: false, bytes: path.as_bytes().to_vec() } }
+    CoverEntry { path: path.into(), content: EntryContent::file(false, path.as_bytes().to_vec()) }
 }
 
 fn paths(list: &[&str]) -> Cover {
@@ -16,7 +16,7 @@ fn paths(list: &[&str]) -> Cover {
 }
 
 fn text(path: &str, text: &str) -> CoverEntry {
-    CoverEntry { path: path.into(), content: EntryContent::File { executable: false, bytes: text.as_bytes().to_vec() } }
+    CoverEntry { path: path.into(), content: EntryContent::file(false, text.as_bytes().to_vec()) }
 }
 
 /// A cargo workspace: `app` depends on `core` by path, `other` stands alone, with a document under `docs`, and a
