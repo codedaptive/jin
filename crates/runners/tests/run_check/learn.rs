@@ -46,6 +46,7 @@ fn learn_moves_earlier_results_to_store() {
         .filter(|path| path.is_dir()).collect();
     assert_eq!(folders.len(), 1);
     assert_eq!(fs::read_to_string(folders[0].join("results.xml")).unwrap(), FAILING_XML);
+    assert_eq!(result.run.moved_results, Some(folders[0].join("results.xml")));
 }
 
 #[test]

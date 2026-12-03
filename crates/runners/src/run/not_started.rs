@@ -16,5 +16,6 @@ pub(crate) fn not_started(outcome: Outcome, code_before: Option<String>) -> Chec
         code_after: None,
         missing: Vec::new(),
         results_file: None,
+        moved_results: None,
     }
 }

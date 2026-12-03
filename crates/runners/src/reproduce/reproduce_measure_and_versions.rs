@@ -32,7 +32,7 @@ use crate::run::{clean_version_output, versions_with, CheckRun, RunOptions, Watc
 ///
 /// The log is the caller's and stays. The folder made under `scratch` is removed whatever the outcome, and with it
 /// any JUnit results file the run wrote in the checkout and any earlier one moved into the checkout's own
-/// `.jin/moved-results/`, so `results_file` is always `None`. A commit that is empty,
+/// `.jin/moved-results/`, so `results_file` and `moved_results` are always `None`. A commit that is empty,
 /// starts with `-` or holds whitespace or a control character, one the repository does not have, or a checkout that
 /// cannot be made is `broken` with the reason, nothing runs (`report` `None`), and there are no numbers and no
 /// versions. Never `proven` without a run.
@@ -83,5 +83,5 @@ pub fn reproduce_measure_and_versions(
         },
     );
     drop(made);
-    (MeasureRun { run: CheckRun { results_file: None, ..measure.run }, ..measure }, versions.into_inner())
+    (MeasureRun { run: CheckRun { results_file: None, moved_results: None, ..measure.run }, ..measure }, versions.into_inner())
 }

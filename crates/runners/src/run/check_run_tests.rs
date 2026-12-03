@@ -14,4 +14,5 @@ fn default_is_a_run_with_no_verdict() {
     assert_eq!(run.code_after, None);
     assert!(run.missing.is_empty());
     assert_eq!(run.results_file, None);
+    assert_eq!(run.moved_results, None);
 }

@@ -15,6 +15,7 @@ fn failing_junit_results_give_failed_with_the_named_entry() {
     assert_eq!(result.entries.len(), 1);
     assert_eq!(result.entries[0].name, "fails_now");
     assert_eq!(result.entries[0].outcome, TestOutcome::Failed);
+    assert_eq!(result.moved_results, None);
 }
 
 #[test]
@@ -56,6 +57,7 @@ fn subfolder_junit_moves_only_its_repository_relative_results() {
         .filter(|path| path.is_dir()).collect();
     assert_eq!(folders.len(), 1);
     assert_eq!(fs::read_to_string(folders[0].join("results.xml")).unwrap(), FAILING_XML);
+    assert_eq!(result.moved_results, Some(folders[0].join("results.xml")));
     assert_eq!(fs::read_to_string(dir.path("results.xml")).unwrap(), "root results\n");
 }
 
@@ -69,5 +71,6 @@ fn sealed_run_leaves_earlier_results_in_the_repository() {
     let result = dir.run_with(&check, &RunOptions { sealed: true, ..RunOptions::default() });
     assert_eq!(result.outcome.verdict, Verdict::Proven, "{}", result.outcome.reason);
     assert!(!dir.path(".jin/moved-results").exists());
+    assert_eq!(result.moved_results, None);
     assert_eq!(fs::read_to_string(dir.path("results.xml")).unwrap(), FAILING_XML);
 }

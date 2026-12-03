@@ -29,6 +29,7 @@ fn stale_results_are_moved_to_store_and_missing_new_results_break_the_run() {
     let millis: u128 = folder.file_name().unwrap().to_str().unwrap().parse().unwrap();
     assert!((before..=after).contains(&millis));
     assert_eq!(fs::read_to_string(folder.join("results.xml")).unwrap(), PASSING_XML);
+    assert_eq!(result.moved_results, Some(folder.join("results.xml")));
     assert_eq!(fs::read_to_string(dir.path(".jin/moved-results/.gitignore")).unwrap(), "*\n");
     assert_eq!(fs::read_dir(dir.path(".jin/moved-results")).unwrap().count(), 2);
     assert!(fs::read_dir(dir.outside("scratch")).unwrap()

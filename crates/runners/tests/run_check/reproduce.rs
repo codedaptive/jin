@@ -1,4 +1,4 @@
-use super::support::{check, script, TempDir};
+use super::support::{check, junit_check, script, TempDir, FAILING_XML, PASSING_XML};
 use checks::{Kind, MeasureNumber};
 use receipts::Verdict;
 use runners::{reproduce::reproduce_measure_and_versions, Watch};
@@ -170,4 +170,20 @@ fn check_runs_with_only_listed_variables_and_a_scratch_home() {
 
     let (result, _) = reproduce_measure_and_versions(&check, &[], &dir.path(""), &revision, &dir.outside("output.log"), &dir.outside("scratch"), &watch());
     assert_eq!(result.run.outcome.verdict, Verdict::Proven, "{}", result.run.outcome.reason);
+}
+
+#[test]
+fn reproduced_junit_check_moves_nothing_in_the_repository() {
+    let dir = TempDir::new();
+    fs::write(dir.path("results.xml"), FAILING_XML).unwrap();
+    fs::write(dir.path("fixture.xml"), PASSING_XML).unwrap();
+    let revision = commit(&dir);
+    let check = junit_check("cp fixture.xml results.xml", "copy /Y fixture.xml results.xml >nul");
+
+    let (result, _) = reproduce_measure_and_versions(&check, &[], &dir.path(""), &revision, &dir.outside("output.log"), &dir.outside("scratch"), &watch());
+    assert_eq!(result.run.outcome.verdict, Verdict::Proven, "{}", result.run.outcome.reason);
+    assert_eq!(result.run.moved_results, None);
+    assert_eq!(result.run.results_file, None);
+    assert_eq!(fs::read_to_string(dir.path("results.xml")).unwrap(), FAILING_XML);
+    assert!(!dir.path(".jin").exists());
 }

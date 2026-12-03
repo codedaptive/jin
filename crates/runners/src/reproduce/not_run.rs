@@ -16,5 +16,6 @@ pub(crate) fn not_run(reason: String) -> CheckRun {
         code_after: None,
         missing: Vec::new(),
         results_file: None,
+        moved_results: None,
     }
 }
