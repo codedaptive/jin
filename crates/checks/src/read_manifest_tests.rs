@@ -1,10 +1,7 @@
 use crate::read_manifest::read_manifest;
+use crate::test_file::file;
 use crate::test_reader::TestReader;
 use crate::EntryKind;
-
-fn file(path: &str, bytes: &[u8]) -> (String, EntryKind, Vec<u8>) {
-    (path.into(), EntryKind::File, bytes.to_vec())
-}
 
 /// A folder, and the name it reads or the whole error with whether it is a read failure.
 type Row = (&'static str, Result<Option<&'static str>, (String, bool)>);

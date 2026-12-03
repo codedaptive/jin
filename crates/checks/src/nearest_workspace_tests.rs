@@ -1,10 +1,6 @@
 use crate::nearest_workspace::nearest_workspace;
+use crate::test_file::file;
 use crate::test_reader::TestReader;
-use crate::EntryKind;
-
-fn file(path: &str, text: &str) -> (String, EntryKind, Vec<u8>) {
-    (path.into(), EntryKind::File, text.as_bytes().to_vec())
-}
 
 /// A case's name, the top manifest, the folder, and the workspace's folder and its dependency paths, or `None`.
 type Row = (&'static str, &'static str, &'static str, Option<(&'static str, Vec<(&'static str, &'static str)>)>);
@@ -13,10 +9,10 @@ type Row = (&'static str, &'static str, &'static str, Option<(&'static str, Vec<
 fn nearest_workspace_finds_the_workspace_at_or_above_a_folder() {
     let with_top = |top: &str| TestReader {
         entries: vec![
-            file("Cargo.toml", top),
-            file("crates/app/Cargo.toml", "[package]\nname = \"app\"\n"),
-            file("tools/ws/Cargo.toml", "[workspace]\nmembers = [\"a\"]\n"),
-            file("tools/ws/a/Cargo.toml", "[package]\nname = \"a\"\n"),
+            file("Cargo.toml", top.as_bytes()),
+            file("crates/app/Cargo.toml", b"[package]\nname = \"app\"\n"),
+            file("tools/ws/Cargo.toml", b"[workspace]\nmembers = [\"a\"]\n"),
+            file("tools/ws/a/Cargo.toml", b"[package]\nname = \"a\"\n"),
         ],
         refused: vec![],
     };

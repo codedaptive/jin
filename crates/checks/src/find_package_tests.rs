@@ -1,6 +1,7 @@
 use crate::find_package::find_package;
+use crate::test_file::file;
 use crate::test_reader::TestReader;
-use crate::{Check, Cover, EntryKind, Kind};
+use crate::{Check, Cover, Kind};
 
 /// A cargo check declared in `file`, covering `package`, running `run`.
 fn package_check(package: Option<&str>, file: &str, run: &[&str]) -> Check {
@@ -18,10 +19,6 @@ fn package_check(package: Option<&str>, file: &str, run: &[&str]) -> Check {
 
 /// A run that names no package.
 const PLAIN: &[&str] = &["true"];
-
-fn file(path: &str, bytes: &[u8]) -> (String, EntryKind, Vec<u8>) {
-    (path.into(), EntryKind::File, bytes.to_vec())
-}
 
 /// A case's name, the cover's `package`, the check's file, the run's words, whether the unreadable
 /// `crates/broken/Cargo.toml` is there too, the paths the reader refuses, and the expected folder or error with whether it is a read failure.

@@ -18,8 +18,10 @@ use crate::{CoverError, Proposal, RepoReader, Shape};
 ///   `pytest.ini`, `setup.cfg` `[tool:pytest]`, `tox.ini` `[pytest]` or `conftest.py`): one check `pytest` running
 ///   `pytest`, covering the whole repository.
 ///
-/// `also` maps a check id to the repository-relative paths written as that check's `also`, in the order given; a
-/// check with no entry or an empty list gets no `also` line, and an id no proposed check has is ignored.
+/// `also` maps a check id to the repository-relative paths written as that check's `also`, in the order given. A path
+/// `is_cover_glob` or `is_never_covered` names is left out, since `also` refuses both; a caller is to name those
+/// paths in its note (cli's init, not yet wired). A check with no entry, or none left, gets no `also` line, and an id
+/// no proposed check has is ignored.
 ///
 /// `Proposal::File` holds the shapes found and the whole text, every check of each shape in one file.
 /// `Proposal::NoShape` says in one line what was looked for when neither is there.

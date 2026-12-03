@@ -1,19 +1,16 @@
 use crate::built_packages::built_packages;
+use crate::test_file::file;
 use crate::test_reader::TestReader;
-use crate::{Check, Cover, EntryKind, Kind};
-
-fn file(path: &str, text: &str) -> (String, EntryKind, Vec<u8>) {
-    (path.into(), EntryKind::File, text.as_bytes().to_vec())
-}
+use crate::{Check, Cover, Kind};
 
 #[test]
 fn built_packages_reads_what_the_run_builds() {
     let reader = TestReader {
         entries: vec![
-            file("Cargo.toml", "[workspace]\nmembers = [\"crates/*\"]\n"),
-            file("crates/app/Cargo.toml", "[package]\nname = \"app\"\n"),
-            file("crates/beta/Cargo.toml", "[package]\nname = \"beta\"\n"),
-            file("crates/zed/Cargo.toml", "[package]\nname = \"zed\"\n"),
+            file("Cargo.toml", b"[workspace]\nmembers = [\"crates/*\"]\n"),
+            file("crates/app/Cargo.toml", b"[package]\nname = \"app\"\n"),
+            file("crates/beta/Cargo.toml", b"[package]\nname = \"beta\"\n"),
+            file("crates/zed/Cargo.toml", b"[package]\nname = \"zed\"\n"),
         ],
         refused: vec![],
     };

@@ -1,11 +1,8 @@
 use crate::cargo_package::CargoPackage;
 use crate::cargo_packages::cargo_packages;
+use crate::test_file::file;
 use crate::test_reader::TestReader;
 use crate::EntryKind;
-
-fn file(path: &str, bytes: &[u8]) -> (String, EntryKind, Vec<u8>) {
-    (path.into(), EntryKind::File, bytes.to_vec())
-}
 
 /// One package as (name, folder, lib, bins, integration).
 type Package = (&'static str, &'static str, bool, bool, bool);
