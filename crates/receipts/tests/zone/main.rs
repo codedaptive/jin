@@ -24,5 +24,6 @@ mod name_mismatch;
 mod only_receipt_store;
 mod outside_answer;
 mod store_rebuild;
+mod store_sweep;
 mod support;
 mod two_callers;

@@ -1,4 +1,4 @@
-//! The local store `.jin/`: the index, logs, results, local receipts and start marks.
+//! The local store `.jin/`: the index, logs, results, local receipts, start marks and the moved results files.
 //! Over 150 lines: a bridge that only declares, mounts and re-exports this folder's files.
 
 mod clear_dead_marks;
@@ -6,12 +6,15 @@ mod clear_mark;
 mod dead_marks;
 mod disputed_tests_in_folder;
 mod full_receipt;
+mod is_log_name;
 mod is_receipt_id;
 mod layout;
 mod load_index;
 mod lock_path;
 mod log;
 mod mark_start;
+mod moved_at_ms;
+mod old_enough;
 mod open_store;
 mod publish;
 mod publish_error;
@@ -37,6 +40,7 @@ mod store;
 mod store_check_dir;
 mod store_index;
 mod store_receipts;
+mod sweep;
 mod test_names;
 mod unfinished;
 mod write_back_locked;
@@ -46,8 +50,11 @@ mod write_back_reach_narrowed_locked;
 mod write_back_when;
 
 use dead_marks::dead_marks;
+use is_log_name::is_log_name;
 use is_receipt_id::is_receipt_id;
 use load_index::load_index;
+use moved_at_ms::moved_at_ms;
+use old_enough::old_enough;
 pub use open_store::open_store;
 pub use publish_error::PublishError;
 pub use published::Published;
@@ -82,6 +89,8 @@ mod dead_marks_integration;
 #[path = "full_receipt_tests.rs"]
 mod full_receipt_integration;
 #[cfg(test)]
+mod is_log_name_tests;
+#[cfg(test)]
 mod is_receipt_id_tests;
 #[cfg(test)]
 mod layout_tests;
@@ -96,6 +105,10 @@ mod log_integration;
 #[cfg(test)]
 #[path = "mark_start_tests.rs"]
 mod mark_start_integration;
+#[cfg(test)]
+mod moved_at_ms_tests;
+#[cfg(test)]
+mod old_enough_tests;
 #[cfg(test)]
 #[path = "open_store_tests.rs"]
 mod open_store_integration;

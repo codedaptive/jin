@@ -363,10 +363,13 @@ secret-a6150ad918639efc
 secret-c73080f293f87852
 secret-e25607d5422c2870
 secret-e641168beae5b20a
+store::is_log_name_tests::is_log_name_takes_only_a_receipt_id_dot_log
 store::is_receipt_id_tests::is_receipt_id_accepts_sixteen_lowercase_hex_digits_only
 store::layout_tests::the_store_is_dot_jin_and_ignores_everything_in_it
 store::layout_tests::the_store_parts_have_the_names_the_plan_gives
 store::lock_path_tests::the_lock_is_dot_jin_lock
+store::moved_at_ms_tests::moved_at_ms_reads_millis_or_millis_dash_n_only
+store::old_enough_tests::old_enough_is_true_only_past_the_age
 store::publish_error_tests::a_list_mismatch_names_both_hashes
 store::publish_error_tests::an_io_error_keeps_its_message
 store::published_tests::a_cloned_published_equals_the_original
