@@ -226,3 +226,22 @@ fn disputed_names_its_tests_and_a_settled_answer_says_once_disputed() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+#[test]
+fn a_flaky_check_shows_its_receipt_as_a_proven_one_does() {
+    let flaky = CheckReport {
+        verdict: Verdict::Receipt(R::Flaky),
+        tests: counts(2, 0, 0),
+        receipt: Some("8b21d04c7e11a3f2".into()),
+        platform: Some("linux-x86_64".into()),
+        ..CheckReport::default()
+    };
+    let rows = [
+        ("run, answered", "run", CheckReport { answered: true, ..flaky.clone() }, "2 tests  receipt 8b21d04c7e11a3f2, linux-x86_64; nothing it covers has changed; not run again"),
+        ("run, ran", "run", CheckReport { ran_seconds: Some(4), ..flaky.clone() }, "2 tests  ran 4 s"),
+        ("status", "status", flaky.clone(), "on this code  receipt 8b21d04c7e11a3f2  (linux-x86_64)"),
+    ];
+    for (name, verb, check, expected) in rows {
+        assert_eq!(check_detail(&check, verb), expected, "{name}");
+    }
+}

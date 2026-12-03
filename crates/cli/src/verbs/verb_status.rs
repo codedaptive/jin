@@ -1,5 +1,5 @@
 //! verb_status: `ccjin status`, what is proven on the code as it stands; starts no check
-//! (under `--here` the seam asks this machine's tools their versions).
+//! (unless `--anywhere`, the seam asks this machine's tools their versions).
 use super::{answer_from_report, seam_answer, Answer};
 use crate::args::StatusArgs;
 use crate::report::Report;

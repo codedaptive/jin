@@ -6,6 +6,7 @@
 //! no proof, what `ccjin status` says of a check from the receipts it is given, and what `ccjin proven` says of one
 //! from the proof at a commit.
 //! It reads nothing from the disk.
+mod answered_by;
 mod check_status;
 mod cover_of;
 mod dispute_reason;
@@ -42,6 +43,8 @@ pub use selection_cover::selection_cover;
 pub use standing_report::standing_report;
 pub use status_reads::StatusReads;
 
+#[cfg(test)]
+mod answered_by_tests;
 #[cfg(test)]
 mod check_status_tests;
 #[cfg(test)]

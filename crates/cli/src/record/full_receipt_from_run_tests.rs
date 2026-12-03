@@ -70,7 +70,9 @@ fn full_receipt_from_run_lists_a_flaky_runs_flaky_tests_with_the_reruns_outcome(
     ];
     let first_failed =
         procio::RunReport { outcome: procio::Outcome::Exited { code: 101 }, wall: Default::default(), cpu: None };
-    let run = proven_run(entries, Some(first_failed));
+    // A run with a test that passed only when run again is flaky (spec s9); the receipt keeps the run's outcome.
+    let flaky = Outcome { verdict: Verdict::Flaky, reason: String::new(), exit_code: Some(0) };
+    let run = CheckRun { outcome: flaky, ..proven_run(entries, Some(first_failed)) };
     let receipt = full_receipt_from_run(&check(), &[], &covered(), &run, &inputs(Vec::new(), Vec::new()))
         .expect("the cover reads")
         .receipt;
@@ -81,7 +83,7 @@ fn full_receipt_from_run_lists_a_flaky_runs_flaky_tests_with_the_reruns_outcome(
             FailingTest { name: "a::second".into(), place: String::new(), message: String::new() },
         ]
     );
-    assert_eq!(receipt.outcome, Outcome { verdict: Verdict::Proven, reason: String::new(), exit_code: Some(0) });
+    assert_eq!(receipt.outcome, Outcome { verdict: Verdict::Flaky, reason: String::new(), exit_code: Some(0) });
     assert_eq!((receipt.tests.passed, receipt.tests.failed, receipt.tests.failures), (3, 0, Vec::new()));
 }
 

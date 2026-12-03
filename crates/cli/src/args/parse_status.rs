@@ -7,7 +7,10 @@ pub(crate) fn parse_status(words: &[String]) -> Result<StatusArgs, UsageError> {
     while let Some(word) = rest.next() {
         match word.as_str() {
             "--json" => args.json = true,
-            "--here" => args.here = true,
+            "--anywhere" => args.anywhere = true,
+            "--flaky-ok" => args.flaky_ok = true,
+            // `--here`, which `--anywhere` replaced, is still accepted and changes nothing (spec s6).
+            "--here" => {}
             w if w == "--level" || w.starts_with("--level=") => {
                 args.level = Some(level_value(w, &mut rest, "status")?)
             }

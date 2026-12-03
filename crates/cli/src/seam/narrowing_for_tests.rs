@@ -55,7 +55,7 @@ fn narrowing_for_takes_the_checks_own_tools_under_here() {
     ];
     for (name, here, max_age_ms, expected, times) in rows {
         asked.set(0);
-        assert_eq!(narrowing_for(&check("a"), &versions, here, max_age_ms, 42), expected, "{name}");
+        assert_eq!(narrowing_for(&check("a"), &versions, here, max_age_ms, false, 42), expected, "{name}");
         assert_eq!(asked.get(), times, "{name}: versions asked");
     }
 }

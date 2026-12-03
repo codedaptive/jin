@@ -14,7 +14,7 @@ use std::cell::RefCell;
 use std::path::Path;
 
 /// Every check's proof at `args.commit`, from that commit alone: its check files, its covered code and its own
-/// receipts under validation/jin/, read from git, under `args`' `--sealed`, `--here` and `--max-age`. No store
+/// receipts under validation/jin/, read from git, under `args`' `--sealed`, `--here`, `--max-age` and `--flaky-ok`. No store
 /// is opened and nothing is checked out, so any commit answers, and without `--here` every clone gives the same
 /// answer. The working folder is read only to find the repository, and under `--here` for this machine's tools'
 /// versions, asked there for each of the commit's checks, and then the answer depends on who asks. Only a receipt
@@ -60,6 +60,7 @@ fn narrowed_proof(top: &Path, args: &ProvenArgs) -> Result<(NarrowedProof, Vec<N
         here: None,
         max_age_ms: args.max_age_ms,
         now_ms: receipts::now_ms(),
+        flaky_ok: args.flaky_ok,
         ..Default::default()
     };
     let seen: RefCell<Vec<Check>> = RefCell::new(Vec::new());
@@ -73,7 +74,7 @@ fn narrowed_proof(top: &Path, args: &ProvenArgs) -> Result<(NarrowedProof, Vec<N
     }
     let declared = seen.into_inner();
     let versions = |c: &Check| runners::tool_versions(c, top);
-    let reads = narrowings_by_here(&declared, &versions, plain.max_age_ms, plain.now_ms)
+    let reads = narrowings_by_here(&declared, &versions, plain.max_age_ms, plain.flaky_ok, plain.now_ms)
         .into_iter()
         .map(|(narrowing, ids)| {
             let read = receipts::proof_at_commit_with(top, &args.commit, &pinning_for, &narrowing)?;

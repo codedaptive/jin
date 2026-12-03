@@ -9,7 +9,7 @@ use receipts::{
 use runners::CoveredCode;
 
 use super::{check_status, StatusReads};
-use crate::report::{CheckReport, TestCounts, Verdict};
+use crate::report::{CheckReport, OtherReceipt, TestCounts, Verdict};
 use receipts::Verdict as R;
 
 fn check() -> Check {
@@ -125,10 +125,6 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
     let package_def = check_definition_hash_with(&package, &[]);
     let two_platforms = Check { platforms: vec!["macos-aarch64".into(), "linux-x86_64".into()], ..check() };
     let two_platforms_def = check_definition_hash_with(&two_platforms, &[]);
-    let elsewhere = Narrowing {
-        here: Some(Here { platform: "linux-x86_64".into(), tools: BTreeMap::new() }),
-        ..plain()
-    };
     let made_here = Narrowing {
         here: Some(Here { platform: "macos-aarch64".into(), tools: BTreeMap::new() }),
         ..plain()
@@ -183,19 +179,48 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
             },
         ),
         (
-            "a: under --here, the receipt was made on another platform",
+            "a: this machine's receipt answers status with no made-here note, and --flaky-ok counts flaky",
             check(),
             &[],
             Ok(covered.hash.as_str()),
             Ok(&covered),
             0,
             vec![whole(proven_now.clone(), true)],
-            elsewhere,
+            Narrowing { flaky_ok: true, ..made_here.clone() },
             CheckReport {
-                here: true,
-                ..unproven(Some(
-                    "no receipt for this code made here (linux-x86_64, with this machine's tool versions)",
-                ))
+                verdict: Verdict::Receipt(R::Proven),
+                tests: Some(TestCounts { passed: 3, failed: 0, skipped: 0 }),
+                receipt: Some("1111111111111111".into()),
+                platform: Some("macos-aarch64".into()),
+                covers: vec!["src".into()],
+                flaky_counts: true,
+                ..base()
+            },
+        ),
+        (
+            "a: a named other platform's failure beside this machine's pass fails the check, naming that receipt",
+            two_platforms.clone(),
+            &[],
+            Ok(covered.hash.as_str()),
+            Ok(&covered),
+            0,
+            vec![
+                whole(stored("7171717171717171", 300, R::Proven, &now, &two_platforms_def), true),
+                whole(Receipt { platform: "linux-x86_64".into(), ..stored("7272727272727272", 100, R::Failed, &now, &two_platforms_def) }, true),
+            ],
+            made_here.clone(),
+            CheckReport {
+                verdict: Verdict::Receipt(R::Failed),
+                tests: Some(TestCounts { passed: 3, failed: 0, skipped: 0 }),
+                receipt: Some("7272727272727272".into()),
+                platform: Some("linux-x86_64".into()),
+                covers: vec!["src".into()],
+                others: vec![OtherReceipt {
+                    platform: "linux-x86_64".into(),
+                    verdict: R::Failed,
+                    receipt: "7272727272727272".into(),
+                }],
+                ..base()
             },
         ),
         (
@@ -351,7 +376,7 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
             },
         ),
         (
-            "f: under --here, the receipt made here is hung and a newer one made elsewhere is proven",
+            "f: this machine's receipt is hung and a newer one made on a platform the check does not name is proven",
             check(),
             &[],
             Ok(covered.hash.as_str()),
@@ -363,7 +388,6 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
             ],
             made_here,
             CheckReport {
-                here: true,
                 receipt: Some("8888888888888888".into()),
                 platform: Some("macos-aarch64".into()),
                 receipt_verdict: Some(Verdict::Receipt(R::Hung)),

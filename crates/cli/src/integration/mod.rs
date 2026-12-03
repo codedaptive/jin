@@ -5,6 +5,7 @@
 mod checks_verb_tests;
 mod covers_glob_tests;
 mod disputed_verb_tests;
+mod flaky_exit_verb_tests;
 mod flaky_verb_tests;
 mod init_verb_tests;
 mod install_verb_tests;
@@ -28,5 +29,6 @@ pub(crate) mod shell_words;
 mod show_verb_fresh_dispute_tests;
 mod show_verb_fresh_tests;
 mod show_verb_legacy_tests;
+mod show_verdict_answers_tests;
 mod stats_verb_tests;
 mod status_verb_tests;

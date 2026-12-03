@@ -8,7 +8,8 @@ use receipts::{DurationWord, Verdict as R};
 use std::time::Duration;
 
 /// `learned`, the learning run of `check`, as a `LearnOutcome`. The report is `check_base(check)` with the run's
-/// verdict; a verdict other than proven carries the outcome's reason when it has one, and `not available` names the
+/// verdict; a verdict other than proven or flaky (every test passed in the end, so the run ended as a proven one does,
+/// spec s8, s9) carries the outcome's reason when it has one, and `not available` names the
 /// reason as the tool to install. A run that started gives its wall rounded to whole seconds, `measured`. A run that
 /// never started and is not `not available`, `broken` or `hung` is `broken`, "the run did not start": a run that was
 /// not seen is never counted as passing. Each path the cover holds and `ignore` takes out is a note, in order; each
@@ -25,7 +26,7 @@ pub(crate) fn learn_outcome_from(check: &checks::Check, learned: runners::LearnR
     };
     let report = CheckReport {
         verdict: Verdict::Receipt(verdict),
-        reason: (verdict != R::Proven && !reason.is_empty()).then(|| reason.clone()),
+        reason: (!matches!(verdict, R::Proven | R::Flaky) && !reason.is_empty()).then(|| reason.clone()),
         missing_tool: (verdict == R::NotAvailable).then(|| reason.clone()),
         // Rounds half up; the sum saturates, so no wall overflows it.
         ran_seconds: run.report.as_ref().map(|r| r.wall.saturating_add(Duration::from_millis(500)).as_secs()),

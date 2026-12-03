@@ -10,4 +10,6 @@ pub struct ProvenArgs {
     pub here: bool,
     /// `--max-age <time>`, in milliseconds: a fresh check's receipt counts when no older than this.
     pub max_age_ms: Option<u64>,
+    /// `--flaky-ok`: a `flaky` check counts as proven (spec s9).
+    pub flaky_ok: bool,
 }

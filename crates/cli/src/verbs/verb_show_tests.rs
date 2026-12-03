@@ -29,7 +29,7 @@ impl Proving for Fake {
 
 /// The fixture's proven receipt, from this machine's store, with `log` as the log the seam found.
 fn found(log: Option<&str>) -> Result<Option<Shown>, SeamError> {
-    Ok(Some(Shown { receipt: show_fixture(true), folder: None, log: log.map(|l| l.as_bytes().to_vec()), tests: None, for_check: false, disputed: false, owed: vec![], fresh_age_ms: None, dispute: None, disputed_tests: vec![] }))
+    Ok(Some(Shown { receipt: show_fixture(true), folder: None, log: log.map(|l| l.as_bytes().to_vec()), tests: None, for_check: false, disputed: false, owed: vec![], fresh_age_ms: None, dispute: None, disputed_tests: vec![], others: vec![], flaky_counts: false, unmatched: None }))
 }
 
 /// The proven fixture's facts as `show_plain` writes them (store only).
@@ -162,16 +162,16 @@ fn verb_show_answers_each_outcome_of_the_seam() {
         ),
     ];
     for (name, seam, log, json, code, stdout) in rows {
-        let args = ShowArgs { target: "0123456789abcdef".into(), log, json, tests: false };
+        let args = ShowArgs { target: "0123456789abcdef".into(), log, json, tests: false, anywhere: false };
         let expected = Answer { stdout, code, ..Answer::default() };
         assert_eq!(verb_show(&args, &Fake(seam), Path::new("/r")), expected, "row: {name}");
     }
 
     let rows = [
         ("by check json", false, true, false, true, 0,
-         format!("{{\"verb\":\"show\",{MEMBERS},\"for_check\":true,\"disputed\":false,\"owed\":[],\"exit\":0,\"next\":\"the whole output: ccjin show 0123456789abcdef --log\"}}\n")),
+         format!("{{\"verb\":\"show\",{MEMBERS},\"for_check\":true,\"disputed\":false,\"owed\":[],\"others\":[],\"exit\":0,\"next\":\"the whole output: ccjin show 0123456789abcdef --log\"}}\n")),
         ("disputed json", false, true, true, true, 5,
-         format!("{{\"verb\":\"show\",{MEMBERS},\"for_check\":true,\"disputed\":true,\"owed\":[],\"exit\":5,\"next\":\"receipts disagree on this code: ccjin run search-unit --fresh settles it\"}}\n")),
+         format!("{{\"verb\":\"show\",{MEMBERS},\"for_check\":true,\"disputed\":true,\"owed\":[],\"others\":[],\"exit\":5,\"next\":\"receipts disagree on this code: ccjin run search-unit --fresh settles it\"}}\n")),
         ("missing log by check", true, false, false, true, 0,
          format!("{GONE}next: run it here to keep its log: ccjin run search-unit --fresh\n")),
         ("missing log by disputed check", true, false, true, true, 5,
@@ -181,7 +181,7 @@ fn verb_show_answers_each_outcome_of_the_seam() {
         let mut shown = found(None).unwrap().unwrap();
         shown.for_check = for_check;
         shown.disputed = disputed;
-        let args = ShowArgs { target: "search-unit".into(), log, json, tests: false };
+        let args = ShowArgs { target: "search-unit".into(), log, json, tests: false, anywhere: false };
         assert_eq!(verb_show(&args, &Fake(Ok(Some(shown))), Path::new("/r")), Answer { stdout, code, ..Answer::default() }, "{name}");
     }
 
@@ -191,7 +191,7 @@ fn verb_show_answers_each_outcome_of_the_seam() {
         ("owed plain", false, false, None, 6,
          format!("{FACTS}owed     linux-x86_64, freebsd-x86_64\nnext: {OWED}\n")),
         ("owed json", true, false, None, 6,
-         format!("{{\"verb\":\"show\",{MEMBERS},\"for_check\":true,\"disputed\":false,\"owed\":[\"linux-x86_64\",\"freebsd-x86_64\"],\"exit\":6,\"next\":\"{OWED}\"}}\n")),
+         format!("{{\"verb\":\"show\",{MEMBERS},\"for_check\":true,\"disputed\":false,\"owed\":[\"linux-x86_64\",\"freebsd-x86_64\"],\"others\":[],\"exit\":6,\"next\":\"{OWED}\"}}\n")),
         ("owed with log", false, true, Some("test result: ok\n"), 6,
          format!("test result: ok\nnext: {OWED}\n")),
         ("owed, log not here", false, true, None, 6,
@@ -201,7 +201,7 @@ fn verb_show_answers_each_outcome_of_the_seam() {
         let mut shown = found(seam_log).unwrap().unwrap();
         shown.for_check = true;
         shown.owed = vec!["linux-x86_64".to_string(), "freebsd-x86_64".to_string()];
-        let args = ShowArgs { target: "search-unit".into(), log, json, tests: false };
+        let args = ShowArgs { target: "search-unit".into(), log, json, tests: false, anywhere: false };
         assert_eq!(verb_show(&args, &Fake(Ok(Some(shown))), Path::new("/r")), Answer { stdout, code, ..Answer::default() }, "{name}");
     }
 
@@ -215,7 +215,7 @@ fn verb_show_answers_each_outcome_of_the_seam() {
         ("names json", Some(vec!["t_alpha".to_string(), "t_beta".to_string()]), true, false, 0,
          format!("{{\"verb\":\"show\",{MEMBERS},\"test_names\":[\"t_alpha\",\"t_beta\"],\"tests_note\":\"one entry per test the tool reports; a loop inside a test is one entry\",\"exit\":0,\"next\":\"the receipt's facts: ccjin show 0123456789abcdef\"}}\n")),
         ("names json by check", Some(vec!["t_alpha".to_string()]), true, true, 0,
-         format!("{{\"verb\":\"show\",{MEMBERS},\"for_check\":true,\"disputed\":false,\"owed\":[],\"test_names\":[\"t_alpha\"],\"tests_note\":\"one entry per test the tool reports; a loop inside a test is one entry\",\"exit\":0,\"next\":\"the receipt's facts: ccjin show 0123456789abcdef\"}}\n")),
+         format!("{{\"verb\":\"show\",{MEMBERS},\"for_check\":true,\"disputed\":false,\"owed\":[],\"others\":[],\"test_names\":[\"t_alpha\"],\"tests_note\":\"one entry per test the tool reports; a loop inside a test is one entry\",\"exit\":0,\"next\":\"the receipt's facts: ccjin show 0123456789abcdef\"}}\n")),
         ("names unavailable by check", None, false, true, 1,
          "ccjin: the names of receipt 0123456789abcdef's tests are not here: they are kept in validation/jin/ with a shared receipt\nnext: run it here to list them: ccjin run search-unit --fresh\n".to_string()),
         ("names unavailable json", None, true, false, 0,
@@ -227,7 +227,7 @@ fn verb_show_answers_each_outcome_of_the_seam() {
         if name == "names with failure" { shown.receipt.tests.failures = show_fixture(false).tests.failures; }
         shown.for_check = for_check;
         if for_check && name != "names json by check" { shown.receipt.outcome.verdict = Verdict::Failed; }
-        let args = ShowArgs { target: "search-unit".into(), log: false, json, tests: true };
+        let args = ShowArgs { target: "search-unit".into(), log: false, json, tests: true, anywhere: false };
         assert_eq!(verb_show(&args, &Fake(Ok(Some(shown))), Path::new("/r")), Answer { stdout, code, ..Answer::default() }, "{name}");
     }
 
@@ -235,7 +235,7 @@ fn verb_show_answers_each_outcome_of_the_seam() {
     let mut shown = found(None).unwrap().unwrap();
     shown.for_check = true;
     shown.disputed = true;
-    let args = ShowArgs { target: "search-unit".into(), log: false, json: false, tests: true };
+    let args = ShowArgs { target: "search-unit".into(), log: false, json: false, tests: true, anywhere: false };
     let stdout = "ccjin: the names of receipt 0123456789abcdef's tests are not here: they are kept in validation/jin/ with a shared receipt\n\
                   next: receipts disagree on this code: ccjin run search-unit --fresh settles it\n".to_string();
     assert_eq!(verb_show(&args, &Fake(Ok(Some(shown))), Path::new("/r")), Answer { stdout, code: 5, ..Answer::default() });
@@ -243,7 +243,7 @@ fn verb_show_answers_each_outcome_of_the_seam() {
     // names unavailable by id on a failed receipt: test names not here keep the verdict's code
     let mut shown = found(None).unwrap().unwrap();
     shown.receipt.outcome.verdict = Verdict::Failed;
-    let args = ShowArgs { target: "0123456789abcdef".into(), log: false, json: false, tests: true };
+    let args = ShowArgs { target: "0123456789abcdef".into(), log: false, json: false, tests: true, anywhere: false };
     let stdout = "ccjin: the names of receipt 0123456789abcdef's tests are not here: they are kept in validation/jin/ with a shared receipt\n\
                   next: run it here to list them: ccjin run search-unit --fresh\n".to_string();
     assert_eq!(verb_show(&args, &Fake(Ok(Some(shown))), Path::new("/r")), Answer { stdout, code: 1, ..Answer::default() });
@@ -251,7 +251,31 @@ fn verb_show_answers_each_outcome_of_the_seam() {
     // missing log by id on a failed receipt: a log not here exits 0 with the step that gets it
     let mut shown = found(None).unwrap().unwrap();
     shown.receipt.outcome.verdict = Verdict::Failed;
-    let args = ShowArgs { target: "0123456789abcdef".into(), log: true, json: false, tests: false };
+    let args = ShowArgs { target: "0123456789abcdef".into(), log: true, json: false, tests: false, anywhere: false };
     let stdout = format!("{GONE}next: run it here to keep its log: ccjin run search-unit --fresh\n");
     assert_eq!(verb_show(&args, &Fake(Ok(Some(shown))), Path::new("/r")), Answer { stdout, code: 0, ..Answer::default() });
+
+    // found for a check: each other named platform's newest receipt is one line after the facts, before next:, and an
+    // object in the JSON `others` array; a receipt that stands only elsewhere answers nothing (2) and names what differs
+    let other = receipts::Answer {
+        receipt: receipts::Receipt { platform: "linux-x86_64".into(), ..show_fixture(false) },
+        in_directory: true,
+    };
+    let differs = receipts::Mismatch::Platform { recorded: "linux-x86_64".into(), current: "macos-arm64".into() };
+    let rows = [
+        ("others plain", false, None, 0,
+         format!("{FACTS}other    linux-x86_64  failed  receipt 8b21d04c7e11a3f2\nnext: the whole output: ccjin show 0123456789abcdef --log\n")),
+        ("others json", true, None, 0,
+         format!("{{\"verb\":\"show\",{MEMBERS},\"for_check\":true,\"disputed\":false,\"owed\":[],\"others\":[{{\"platform\":\"linux-x86_64\",\"verdict\":\"failed\",\"receipt\":\"8b21d04c7e11a3f2\"}}],\"exit\":0,\"next\":\"the whole output: ccjin show 0123456789abcdef --log\"}}\n")),
+        ("unmatched plain", false, Some(differs.clone()), 2,
+         "ccjin: no receipt answers check search-unit on this machine: receipt 0123456789abcdef (proven) was made on linux-x86_64, this machine is macos-arm64\nnext: ccjin run search-unit, or to see it: ccjin show search-unit --anywhere\n".to_string()),
+    ];
+    for (name, json, unmatched, code, stdout) in rows {
+        let mut shown = found(None).unwrap().unwrap();
+        shown.for_check = true;
+        shown.others = vec![other.clone()];
+        shown.unmatched = unmatched;
+        let args = ShowArgs { target: "search-unit".into(), log: false, json, tests: false, anywhere: false };
+        assert_eq!(verb_show(&args, &Fake(Ok(Some(shown))), Path::new("/r")), Answer { stdout, code, ..Answer::default() }, "{name}");
+    }
 }

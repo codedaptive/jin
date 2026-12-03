@@ -58,7 +58,7 @@ macro_rules! found_case {
             if $remove_store {
                 fs::remove_dir_all(repo.0.join(".jin")).unwrap();
             }
-            let shown = wired_show(&repo.0, &ShowArgs { target: id.clone(), log: $log, json: false, tests: false }).unwrap();
+            let shown = wired_show(&repo.0, &ShowArgs { target: id.clone(), log: $log, json: false, tests: false, anywhere: false }).unwrap();
             assert!(shown.is_some(), "receipt {id} should be found");
             let shown = shown.unwrap();
             assert_eq!(shown.receipt.id, id);
@@ -88,7 +88,7 @@ fn wired_show_answers_none_for_an_id_no_receipt_has() {
     publish(&repo, RunScope::Whole, &["t_alpha"], serde_json::Value::Null);
     // unknown, traversal, uppercase, wrong length
     for id in ["0000000000000000", "../x", "ABCDEF0123456789", "0123456789abcde"] {
-        let result = wired_show(&repo.0, &ShowArgs { target: id.into(), log: true, json: false, tests: false }).unwrap();
+        let result = wired_show(&repo.0, &ShowArgs { target: id.into(), log: true, json: false, tests: false, anywhere: false }).unwrap();
         assert!(result.is_none(), "id {id:?}: expected None");
     }
 }
@@ -96,7 +96,7 @@ fn wired_show_answers_none_for_an_id_no_receipt_has() {
 #[test]
 fn wired_show_outside_git() {
     let outside = Scratch::new();
-    let args = ShowArgs { target: "0000000000000000".into(), log: false, json: false, tests: false };
+    let args = ShowArgs { target: "0000000000000000".into(), log: false, json: false, tests: false, anywhere: false };
     assert!(matches!(wired_show(&outside.0, &args), Err(SeamError::NotGitRepo)));
 }
 
@@ -111,7 +111,7 @@ fn wired_show_reads_shared_test_names_when_requested() {
         repo.write("jin.toml", CHECK);
         repo.add("jin.toml");
         let id = publish(&repo, scope, &["t_alpha"], serde_json::Value::Null);
-        let args = ShowArgs { target: id, log: false, json: false, tests };
+        let args = ShowArgs { target: id, log: false, json: false, tests, anywhere: false };
         let shown = wired_show(&repo.0, &args).unwrap().unwrap();
         assert_eq!(shown.tests, expected, "tests={tests}");
         assert!(!shown.for_check);
@@ -135,7 +135,7 @@ fn wired_show_reads_store_test_names_for_a_store_only_receipt() {
     ] {
         let repo = Scratch::repo();
         let id = publish(&repo, RunScope::Failed, &names, results);
-        let args = ShowArgs { target: id, log: false, json: false, tests: true };
+        let args = ShowArgs { target: id, log: false, json: false, tests: true, anywhere: false };
         let shown = wired_show(&repo.0, &args).unwrap().unwrap();
         assert_eq!(shown.tests, expected, "{case}");
     }
@@ -155,7 +155,7 @@ fn wired_show_finds_current_receipt_by_check() {
         assert_eq!(crate::run_main(&args, &crate::seam::Wired, &repo.0, None, None, None, 0, &mut out, &mut err), 0,
             "stdout: {:?}, stderr: {:?}", String::from_utf8_lossy(&out), String::from_utf8_lossy(&err));
         if change { repo.write("src/a.txt", "two\n"); }
-        let args = ShowArgs { target: "demo".into(), log: false, json: false, tests: false };
+        let args = ShowArgs { target: "demo".into(), log: false, json: false, tests: false, anywhere: false };
         let shown = wired_show(&repo.0, &args).unwrap();
         assert_eq!(shown.is_some(), found, "changed={change}");
         if let Some(shown) = shown {
@@ -176,7 +176,7 @@ fn wired_show_unknown_check_without_and_with_check_file() {
             repo.write("jin.toml", CHECK);
             repo.add("jin.toml");
         }
-        let args = ShowArgs { target: "nosuch".into(), log: false, json: false, tests: false };
+        let args = ShowArgs { target: "nosuch".into(), log: false, json: false, tests: false, anywhere: false };
         assert!(wired_show(&repo.0, &args).unwrap().is_none(), "check_file={check_file}");
     }
 }

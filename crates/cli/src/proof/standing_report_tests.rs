@@ -182,6 +182,12 @@ fn standing_report_answers_where_the_standing_decides() {
                 ..unproven("no receipt for this code made here (linux-x86_64, with this machine's tool versions)")
             }),
         ),
+        (
+            "a flaky answer where flaky does not count: no age, no fresh reason",
+            standing(stood(R::Flaky, true), stood(R::Flaky, true), false, 45_000),
+            asked(false, None),
+            Some(CheckReport { verdict: Verdict::Receipt(R::Flaky), ..proven() }),
+        ),
         ("no receipt, nothing narrowed", standing(None, None, false, 0), asked(false, None), None),
         ("a hung receipt counts", standing(None, stood(R::Hung, true), true, 45_000), asked(false, None), None),
     ];

@@ -6,8 +6,9 @@ use crate::report::CheckReport;
 
 /// `proof::receipt_report(base, receipt)` with whether a receipt `answered` (nothing ran), the `receipt_file` the
 /// run wrote, and, when it ran, its wall time as `receipts::receipt_times` answers it: the seconds rounded to whole
-/// seconds and `measured` when measured, else no seconds and the word that says why. A verdict other than proven
-/// carries the outcome's reason, when it has one: a failed run's reason is a failed build's first errors (failed
+/// seconds and `measured` when measured, else no seconds and the word that says why. A verdict other than a pass
+/// (proven, or flaky where flaky counts for the check: `base.flaky_counts`, spec s9) carries the outcome's reason,
+/// when it has one: a failed run's reason is a failed build's first errors (failed
 /// tests leave it empty), and a `not available` verdict's reason is the missing tool's name, so it is the tool to
 /// install too.
 /// Every other field is `receipt_report`'s.
@@ -17,9 +18,14 @@ pub fn report_from_run(
     answered: bool,
     receipt_file: Option<String>,
 ) -> CheckReport {
+    let pass = match receipt.outcome.verdict {
+        ReceiptVerdict::Proven => true,
+        ReceiptVerdict::Flaky => base.flaky_counts,
+        _ => false,
+    };
     let report = receipt_report(base, receipt);
     let outcome = &receipt.outcome;
-    let says_why = outcome.verdict != ReceiptVerdict::Proven && !outcome.reason.is_empty();
+    let says_why = !pass && !outcome.reason.is_empty();
     let ran = (!answered).then(|| receipt_times(receipt).wall);
     CheckReport {
         answered,

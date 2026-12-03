@@ -14,17 +14,20 @@ use std::path::Path;
 
 /// The checks `args` selects in the repository holding `folder`, each answered from the receipts the store
 /// `.jin/` knows of on the code it covers as it stands now; a check whose code cannot be read is unproven,
-/// with why, all under `args`' `--here` and `--max-age`, with one time asked for every check. It starts no check;
-/// under `--here` it asks each selected check's tools their versions, as that check's run would. Opening the store
-/// rebuilds a missing or stale index from validation/jin/ (item 5); a receipt in the store alone never proves
-/// (spec s7). A receipt without a valid signature by the build that made it, whatever that build (receipts' lookup),
-/// is dropped before the check is answered (`narrowed_candidates`), with any older receipt of its key and platform it
-/// shadows, so neither is shown,
-/// not even as the receipt the check nearly had. A check whose receipts in the directory disagree on its code is disputed, naming the tests
-/// that both passed and failed as their lists and skipped names in validation/jin/ and the store give them; an
-/// answer whose receipt settled a dispute names the receipts it replaced (once disputed), and one of a measure shows
-/// the numbers its receipt holds. Any problem in the check files is the answer; no check selected is an empty
-/// answer.
+/// with why, all under `args`' `--anywhere`, `--max-age` and `--flaky-ok`, with one time asked for every check. It
+/// starts no check; by default it asks each selected check's tools their versions, as that check's run would, and
+/// counts a receipt only where it was made on this machine's platform with those versions, while each other platform
+/// the check names is taken by its receipts as recorded (`narrowed_for_platforms`); `--anywhere` counts any platform
+/// and tools and asks no version. `--here` changes nothing. It does not read the checks' outside inputs (spec s8).
+/// Opening the store rebuilds a missing or stale index from validation/jin/ (item 5); a receipt in the store alone
+/// never proves (spec s7). A receipt without a valid signature by the build that made it, whatever that build
+/// (receipts' lookup), is dropped before the check is answered, with any older receipt of its key and platform it
+/// shadows, so neither is shown, not even as the receipt the check nearly had. A check whose receipts in the directory
+/// disagree on its code is disputed, naming the tests that both passed and failed as their lists and skipped names in
+/// validation/jin/ and the store give them; an answer whose receipt settled a dispute names the receipts it replaced
+/// (once disputed), and one of a measure shows the numbers its receipt holds. Under the default `here`, each
+/// answer lists each other named platform's newest receipt beside it (`others`). Any problem in the check files is
+/// the answer; no check selected is an empty answer.
 pub(crate) fn wired_status(folder: &Path, args: &StatusArgs) -> Result<Vec<CheckReport>, SeamError> {
     let d = declared_checks(folder)?;
     if !d.checked.problems.is_empty() {
@@ -51,9 +54,10 @@ pub(crate) fn wired_status(folder: &Path, args: &StatusArgs) -> Result<Vec<Check
         .into_iter()
         .map(|c| {
             let hash = folder.as_ref().map_err(Clone::clone).and_then(|f| runners::covered_hash_in(f, c));
-            let narrowing = narrowing_for(c, &versions, args.here, args.max_age_ms, now);
+            let narrowing = narrowing_for(c, &versions, !args.anywhere, args.max_age_ms, args.flaky_ok, now);
             let hash = hash.as_deref().map_err(String::as_str);
-            let candidates = receipts::narrowed_candidates(&store.receipts(&c.id), &narrowing);
+            let platforms = receipts::check_rules_of(c).platforms;
+            let candidates = receipts::narrowed_for_platforms(&store.receipts(&c.id), &narrowing, &platforms);
             let report = check_status(c, &d.files, check_base(c), hash, &candidates, &narrowing, &reads);
             with_receipt_parts(report, &store)
         })

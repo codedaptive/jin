@@ -1,5 +1,5 @@
-//! One acceptance case per docs/spec/SPEC-jin.md s20 item built so far (1 to 25, 30, 31, 34 and 35, item 31 being the
-//! built id's shape; 26 to 29 come with `--reach`), each in its own file.
+//! One acceptance case per docs/spec/SPEC-jin.md s20 item built so far (1 to 25, 30, 31 and 33 to 35, item 31 being
+//! the built id's shape; 26 to 29 come with `--reach`), each in its own file.
 mod item01;
 mod item02;
 mod item03;
@@ -27,5 +27,6 @@ mod item24;
 mod item25;
 mod item30;
 mod item31;
+mod item33;
 mod item34;
 mod item35;

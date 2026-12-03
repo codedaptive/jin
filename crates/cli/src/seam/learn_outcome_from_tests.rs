@@ -30,6 +30,7 @@ fn learn_outcome_from_preserves_learning_facts() {
     let rows = [
         ("proven", proven, R::Proven, None, None, Some(3)),
         ("failed", learned(R::Failed, "tests failed", true), R::Failed, Some("tests failed"), None, Some(3)),
+        ("flaky", learned(R::Flaky, "1 test passed on its rerun", true), R::Flaky, None, None, Some(3)),
         ("missing", learned(R::NotAvailable, "pytest", true), R::NotAvailable, Some("pytest"), Some("pytest"), Some(3)),
         ("not started", learned(R::Proven, "", false), R::Broken, Some("the run did not start"), None, None),
         ("not available not started", learned(R::NotAvailable, "pytest", false), R::NotAvailable, Some("pytest"), Some("pytest"), None),

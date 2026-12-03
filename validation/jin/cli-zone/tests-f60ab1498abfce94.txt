@@ -32,6 +32,7 @@ integration::disputed_verb_tests::run_disputed_does_not_run_or_replace_receipts
 integration::disputed_verb_tests::run_writes_store_only_failure_beside_other_platform_dispute
 integration::disputed_verb_tests::status_disputed_names_failed_test
 integration::disputed_verb_tests::status_disputed_without_named_failure
+integration::flaky_exit_verb_tests::flaky_exit_verb_answers
 integration::flaky_verb_tests::flaky_verb_answers
 integration::init_verb_tests::init_verb_cargo_json
 integration::init_verb_tests::init_verb_cargo_plain
@@ -60,6 +61,7 @@ integration::platform_verb_tests::platform_verb_a_show
 integration::platform_verb_tests::platform_verb_a_status
 integration::platform_verb_tests::platform_verb_b_proven
 integration::platform_verb_tests::platform_verb_b_run
+integration::platform_verb_tests::platform_verb_b_run_here
 integration::platform_verb_tests::platform_verb_b_show
 integration::platform_verb_tests::platform_verb_b_status
 integration::platform_verb_tests::platform_verb_c_proven
@@ -75,8 +77,12 @@ integration::platform_verb_tests::platform_verb_failed_dispute_proven
 integration::platform_verb_tests::platform_verb_failed_dispute_run
 integration::platform_verb_tests::platform_verb_failed_dispute_status
 integration::platform_verb_tests::platform_verb_failed_dispute_status_json
+integration::platform_verb_tests::platform_verb_other_anywhere_run
+integration::platform_verb_tests::platform_verb_other_anywhere_show
+integration::platform_verb_tests::platform_verb_other_failed_run_names_the_runs_own_file
 integration::platform_verb_tests::platform_verb_other_only_run
 integration::platform_verb_tests::platform_verb_other_only_show
+integration::platform_verb_tests::platform_verb_other_only_show_names_other_platform
 integration::platform_verb_tests::platform_verb_owed_run
 integration::platform_verb_tests::platform_verb_owed_run_json
 integration::platform_verb_tests::platform_verb_owed_show
@@ -84,6 +90,7 @@ integration::platform_verb_tests::platform_verb_owed_show_by_id
 integration::platform_verb_tests::platform_verb_owed_show_json
 integration::platform_verb_tests::platform_verb_owed_status
 integration::platform_verb_tests::platform_verb_ran_owed_run
+integration::platform_verb_tests::platform_verb_status_shows_each_other_named_platform
 integration::proven_verb_tests::proven_answers_for_the_commit_not_the_working_folder
 integration::proven_verb_tests::proven_committed_failed_receipt
 integration::proven_verb_tests::proven_committed_without_receipt
@@ -134,6 +141,7 @@ integration::show_verb_fresh_tests::show_verb_fresh_plain
 integration::show_verb_fresh_tests::show_verb_fresh_store_only
 integration::show_verb_legacy_tests::show_receipt_folder_legacy
 integration::show_verb_legacy_tests::show_receipt_folder_mapped
+integration::show_verdict_answers_tests::wired_show_by_check_shows_only_a_receipt_whose_verdict_answers
 integration::stats_verb_tests::run_records_and_stats_without_a_session
 integration::status_verb_tests::m2_fresh_proven_bad_value
 integration::status_verb_tests::m2_fresh_proven_equals
@@ -216,8 +224,8 @@ seam::wired_status_integration::wired_status_outside_git_is_not_a_repository
 secret-31d99915c22da7da
 secret-5c70af5ed44257a6
 secret-5da6c8e479b675f8
-secret-630184a45a19404f
 secret-7045ac30bcefb3f4
+secret-83a78084385fdff5
 secret-8a791da2c5ad903c
 secret-d3b87b121914116b
 secret-e6a72e2486ca9692

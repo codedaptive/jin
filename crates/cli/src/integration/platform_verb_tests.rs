@@ -165,32 +165,73 @@ fn platform_verb_owed_show_by_id() {
     assert_eq!(out.lines().last(), Some(format!("next: the whole output: ccjin show {} --log", ids[0]).as_str()), "{out}");
 }
 
+#[test]
+fn platform_verb_other_only_show_names_other_platform() {
+    let (repo, _, platforms) = platform_fixture(0, OTHER_ONLY);
+    let (code, out, err) = repo.run(&["show", "demo"]);
+    assert_eq!(code, 2, "{out} {err}");
+    assert!(format!("{out}{err}").contains(&platforms[1]), "{out} {err}");
+}
+
+#[test]
+fn platform_verb_status_shows_each_other_named_platform() {
+    let (repo, ids, platforms) = platform_fixture(2, B);
+    let (code, out, err) = repo.run(&["status"]);
+    assert_eq!(code, 0, "{out} {err}");
+    let others: Vec<&str> = out.lines().filter(|line| line.starts_with("  other ")).collect();
+    assert_eq!(others, vec![format!("  other    {}  proven  receipt {}", platforms[1], ids[1]).as_str()], "{out}");
+    let (code, out, err) = repo.run(&["status", "--json"]);
+    assert_eq!(code, 0, "{out} {err}");
+    let json: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(json["checks"][0]["others"], serde_json::json!([{ "platform": platforms[1], "verdict": "proven", "receipt": ids[1] }]), "{out}");
+}
+
+#[test]
+fn platform_verb_other_failed_run_names_the_runs_own_file() {
+    let (repo, ids, platforms) = platform_fixture(2, OTHER_FAILED);
+    let before = receipt_ids(&repo);
+    let (code, out, err) = repo.run(&["run", "--json"]);
+    assert_eq!(code, 1, "{out} {err}");
+    let after = receipt_ids(&repo);
+    let new_ids: Vec<_> = after.difference(&before).collect();
+    assert_eq!(new_ids.len(), 1, "this machine's part runs: {out} {err}");
+    let json: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let check = &json["checks"][0];
+    assert_eq!(check["verdict"], "failed", "{out}");
+    assert_eq!(check["receipt"], ids[0], "{out}");
+    assert_eq!(check["platform"], platforms[1], "{out}");
+    assert_eq!(check["receipt_file"], format!("validation/jin/demo/{}.json", new_ids[0]), "{out}");
+}
+
 const A: &[(usize, Verdict)] = &[(0, Verdict::Proven), (1, Verdict::Failed)];
 const B: &[(usize, Verdict)] = &[(0, Verdict::Proven), (1, Verdict::Proven), (2, Verdict::Failed)];
 const C: &[(usize, Verdict)] = &[(0, Verdict::Proven), (1, Verdict::Proven), (2, Verdict::Proven), (2, Verdict::Failed)];
 const E: &[(usize, Verdict)] = &[(0, Verdict::Proven), (2, Verdict::Failed)];
 const OWED: &[(usize, Verdict)] = &[(0, Verdict::Proven)];
 const OTHER_ONLY: &[(usize, Verdict)] = &[(1, Verdict::Proven)];
+const OTHER_FAILED: &[(usize, Verdict)] = &[(1, Verdict::Failed)];
 const FAILED_DISPUTE: &[(usize, Verdict)] = &[(0, Verdict::Proven), (0, Verdict::Failed), (1, Verdict::Failed)];
 const LOCAL_DISPUTE: &[(usize, Verdict)] = &[(0, Verdict::Failed), (0, Verdict::Proven)];
 
 platform_verb_cases! {
-    #[ignore = "receipts REQ-61 moves this answer to whole_check_receipt; re-enabled by wo-cli-65"]
     platform_verb_a_run: 2, A, &["run"], 1, 1, "failed";
     platform_verb_a_status: 2, A, &["status"], 1, 1, "failed";
     platform_verb_a_proven: 2, A, &["proven", "HEAD"], 1, 1, "failed";
-    #[ignore = "receipts REQ-61 moves this answer to whole_check_receipt; re-enabled by wo-cli-65"]
     platform_verb_a_show: 2, A, &["show", "demo"], 1, 1, "failed";
     platform_verb_b_run: 2, B, &["run"], 0, 0, "proven";
-    platform_verb_b_status: 2, B, &["status"], 1, 1, "proven";
+    platform_verb_b_run_here: 2, B, &["run", "--here"], 0, 0, "proven";
+    platform_verb_other_anywhere_run: 0, OTHER_ONLY, &["run", "--anywhere"], 0, 1, "proven";
+    platform_verb_other_anywhere_show: 0, OTHER_ONLY, &["show", "demo", "--anywhere"], 0, 1, "proven";
+    platform_verb_b_status: 2, B, &["status"], 0, 0, "proven";
     platform_verb_b_proven: 2, B, &["proven", "HEAD"], 1, 1, "proven";
     // Another platform's newer pass must not replace this platform's answer.
     platform_verb_b_show: 2, B, &["show", "demo"], 0, 0, "proven";
     platform_verb_c_run: 2, C, &["run"], 0, 0, "proven";
-    platform_verb_c_status: 2, C, &["status"], 1, 1, "proven";
+    platform_verb_c_status: 2, C, &["status"], 0, 0, "proven";
     platform_verb_c_proven: 2, C, &["proven", "HEAD"], 1, 1, "proven";
-    platform_verb_d_run: 0, A, &["run"], 1, 1, "failed";
-    platform_verb_d_status: 0, A, &["status"], 1, 1, "failed";
+    // Without named platforms run and status look at this machine's platform alone; proven reads every platform.
+    platform_verb_d_run: 0, A, &["run"], 0, 0, "proven";
+    platform_verb_d_status: 0, A, &["status"], 0, 0, "proven";
     platform_verb_d_proven: 0, A, &["proven", "HEAD"], 1, 1, "failed";
     // This platform's pass answers only with every named platform proven; otherwise the owed platforms are named
     // and nothing runs. A failure on an unnamed platform does not count.
@@ -205,7 +246,6 @@ platform_verb_cases! {
     platform_verb_other_only_show: 2, OTHER_ONLY, &["show", "demo"], 0, 0, "show_none";
     platform_verb_dispute_show: 2, LOCAL_DISPUTE, &["show", "demo"], 1, 0, "show_disputed";
     platform_verb_ran_owed_run: 3, OTHER_ONLY, &["run"], 0, 2, "ran_unproven";
-    #[ignore = "receipts REQ-61 moves this answer to whole_check_receipt; re-enabled by wo-cli-65"]
     platform_verb_failed_dispute_run: 2, FAILED_DISPUTE, &["run"], 2, 1, "failed_dispute";
     platform_verb_failed_dispute_status: 2, FAILED_DISPUTE, &["status"], 2, 1, "failed_dispute";
     platform_verb_failed_dispute_status_json: 2, FAILED_DISPUTE, &["status", "--json"], 2, 1, "failed_dispute";

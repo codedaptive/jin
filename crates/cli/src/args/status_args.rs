@@ -6,8 +6,10 @@ pub struct StatusArgs {
     pub json: bool,
     /// Select checks by this level label.
     pub level: Option<String>,
-    /// `--here`: count only receipts made on this machine's platform with its tool versions.
-    pub here: bool,
     /// `--max-age <time>`, in milliseconds: a fresh check's receipt counts when no older than this.
     pub max_age_ms: Option<u64>,
+    /// `--anywhere`: count a receipt from any platform and tool versions.
+    pub anywhere: bool,
+    /// `--flaky-ok`: a `flaky` check counts as proven (spec s9).
+    pub flaky_ok: bool,
 }

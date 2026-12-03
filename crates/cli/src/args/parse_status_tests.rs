@@ -23,10 +23,16 @@ fn double_dash_is_an_unknown_option() {
 }
 
 #[test]
-fn here_and_max_age_anywhere_and_the_last_max_age_wins() {
+fn here_changes_nothing_and_anywhere_flaky_ok_and_the_last_max_age_wins() {
     let unit = || strings(&["unit"]);
-    let rows: [(&[&str], Result<StatusArgs, UsageError>); 5] = [
-        (&["unit", "--here"], Ok(StatusArgs { selectors: unit(), here: true, ..StatusArgs::default() })),
+    let rows: [(&[&str], Result<StatusArgs, UsageError>); 8] = [
+        (&["unit", "--here"], Ok(StatusArgs { selectors: unit(), ..StatusArgs::default() })),
+        (&["--anywhere", "unit"], Ok(StatusArgs { selectors: unit(), anywhere: true, ..StatusArgs::default() })),
+        (&["unit", "--flaky-ok"], Ok(StatusArgs { selectors: unit(), flaky_ok: true, ..StatusArgs::default() })),
+        (
+            &["--flaky-ok", "--here", "--anywhere"],
+            Ok(StatusArgs { anywhere: true, flaky_ok: true, ..StatusArgs::default() }),
+        ),
         (
             &["--max-age", "30m", "unit"],
             Ok(StatusArgs { selectors: unit(), max_age_ms: Some(1_800_000), ..StatusArgs::default() }),
@@ -34,7 +40,7 @@ fn here_and_max_age_anywhere_and_the_last_max_age_wins() {
         (&["--max-age=2d"], Ok(StatusArgs { max_age_ms: Some(172_800_000), ..StatusArgs::default() })),
         (
             &["--max-age=1h", "--here", "unit", "--max-age", "90s"],
-            Ok(StatusArgs { selectors: unit(), here: true, max_age_ms: Some(90_000), ..StatusArgs::default() }),
+            Ok(StatusArgs { selectors: unit(), max_age_ms: Some(90_000), ..StatusArgs::default() }),
         ),
         (
             &["--max-age"],

@@ -4,7 +4,7 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum ExitStatus {
-    /// Every selected check is proven; for `ccjin checks`, every check file is sound.
+    /// Every selected check is proven, or `flaky` where flaky counts for it; for `ccjin checks`, every check file is sound.
     Proven = 0,
     /// At least one check failed.
     Failed = 1,
@@ -20,4 +20,6 @@ pub enum ExitStatus {
     /// A check is unproven, a commit has no check file, or a partial (`--failed`) run passed, which does not prove
     /// the check.
     Unproven = 6,
+    /// A check is `flaky`, and flaky does not count for it.
+    Flaky = 7,
 }

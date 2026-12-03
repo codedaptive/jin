@@ -56,6 +56,8 @@ fn run_takes_every_flag_and_selectors() {
         sealed: true,
         live: true,
         level: Some("fast".to_string()),
+        anywhere: false,
+        flaky_ok: false,
     };
     let line = ["run", "unit", "--json", "--failed", "--fresh", "--sealed", "--live", "--level", "fast", "crates/cli"];
     assert_eq!(parse(&line), Ok(Command::Run(expected)));
@@ -134,7 +136,7 @@ fn proven_with_two_commits_is_refused() {
 
 #[test]
 fn show_routes_to_show_with_its_receipt_id() {
-    let expected = ShowArgs { target: "8b21d04c7e11a3f2".to_string(), log: false, json: false, tests: false };
+    let expected = ShowArgs { target: "8b21d04c7e11a3f2".to_string(), log: false, json: false, tests: false, anywhere: false };
     assert_eq!(parse(&["show", "8b21d04c7e11a3f2"]), Ok(Command::Show(expected)));
 }
 
@@ -153,7 +155,7 @@ fn checks_with_an_extra_word_is_refused() {
 #[test]
 fn options_not_in_this_build_are_refused_by_name_on_every_verb() {
     let every_verb = ["--reach", "--only", "--reach-ok"];
-    let run_and_checks = ["--here", "--max-age"];
+    let run_and_checks = ["--max-age"];
     for verb in ["run", "status", "proven", "checks"] {
         let only_here = if matches!(verb, "run" | "checks") { &run_and_checks[..] } else { &[] };
         for &option in every_verb.iter().chain(only_here) {

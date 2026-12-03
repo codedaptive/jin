@@ -16,4 +16,8 @@ pub struct RunArgs {
     pub live: bool,
     /// Select checks by this level label.
     pub level: Option<String>,
+    /// `--anywhere`: a receipt from any platform and tool versions may answer, its key and build still matching.
+    pub anywhere: bool,
+    /// `--flaky-ok`: a `flaky` check counts as proven for this call (spec s9).
+    pub flaky_ok: bool,
 }

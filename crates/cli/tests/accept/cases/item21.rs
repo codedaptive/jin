@@ -59,7 +59,8 @@ fn answers(c: &mut Checks, w: &World, repo: &Path, want: i32, when: &str) {
 }
 
 /// Check `away` with no `platforms`, whose only receipt is another platform's, in a fresh clone with no store:
-/// `ccjin status` exits 0 (any platform's proof is enough) and `ccjin status --here` exits 6.
+/// `ccjin status` and `ccjin proven HEAD --here` exit 6 (no receipt from this platform), and `ccjin status --anywhere`
+/// exits 0 (any platform's proof is enough).
 fn here(c: &mut Checks, w: &World) {
     let file = "[[check]]\nid = \"away\"\nrun = \"cargo test\"\n";
     let repo = new_repo(w, "twentyone-here", &[("jin.toml", file), ("src/lib.rs", LIB)]);
@@ -73,12 +74,14 @@ fn here(c: &mut Checks, w: &World) {
     commit(w, &repo);
     let clone = w.root.join("twentyone-here-clone");
     git(w, &w.root, &["clone", "-q", &repo.display().to_string(), &clone.display().to_string()]);
-    let status = ccjin(w, &clone, &["status"]);
-    let want = "ccjin status counts another platform's receipt: exit 0";
-    c.check(status.code == Some(0), &format!("{want}, saw {}", status.shown()));
-    let here = ccjin(w, &clone, &["status", "--here"]);
-    let want = "ccjin status --here with no receipt from this platform: exit 6";
-    c.check(here.code == Some(6), &format!("{want}, saw {}", here.shown()));
+    for (args, code, want) in [
+        (&["status"][..], 6, "ccjin status with no receipt from this platform: exit 6"),
+        (&["proven", "HEAD", "--here"][..], 6, "ccjin proven HEAD --here with no receipt from this platform: exit 6"),
+        (&["status", "--anywhere"][..], 0, "ccjin status --anywhere counts another platform's receipt: exit 0"),
+    ] {
+        let ran = ccjin(w, &clone, args);
+        c.check(ran.code == Some(code), &format!("{want}, saw {}", ran.shown()));
+    }
 }
 
 /// Check `pin` covers src/ only: a second run starts nothing, a new file outside src/ starts nothing, and a new

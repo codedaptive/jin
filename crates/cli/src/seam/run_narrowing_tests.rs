@@ -1,7 +1,10 @@
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use super::run_narrowing::run_narrowing;
+use crate::args::RunArgs;
 use crate::build_id::this_build;
+use crate::record::adhoc_check;
 use receipts::{
     seal_receipt, seal_receipt_built, CheckPart, CodePart, LogPart, Outcome, Receipt, RunScope, StoredReceipt,
     TestsPart, TimePart, Verdict,
@@ -52,10 +55,30 @@ fn run_narrowing_keeps_only_this_builds_signed_receipts() {
         ("unsigned", seal_receipt(receipt(3)).receipt, false),
         ("this build's id with a wrong signature", forged, false),
     ];
+    // Under --anywhere no tool is asked, and a check with no outside inputs reads nothing.
+    let check = adhoc_check(&["true".to_string()]);
+    let narrowing = run_narrowing(&check, Path::new("/top"), &RunArgs { anywhere: true, ..RunArgs::default() }).unwrap();
     for (case, receipt, kept) in rows {
         let id = receipt.id.clone();
-        let narrowed = receipts::narrowed_candidates(&[stored(receipt)], &run_narrowing());
+        let narrowed = receipts::narrowed_candidates(&[stored(receipt)], &narrowing);
         let ids: Vec<&str> = narrowed.iter().map(|it| it.receipt.id.as_str()).collect();
         assert_eq!(ids, if kept { vec![id.as_str()] } else { vec![] }, "{case}");
+    }
+}
+
+#[test]
+fn run_narrowing_asks_any_platform_under_anywhere_and_always_the_outside_state() {
+    let check = adhoc_check(&["true".to_string()]);
+    // Each row: case, the options, whether flaky counts for the call.
+    let rows = [
+        ("--anywhere", RunArgs { anywhere: true, ..RunArgs::default() }, false),
+        ("--anywhere --flaky-ok", RunArgs { anywhere: true, flaky_ok: true, ..RunArgs::default() }, true),
+    ];
+    for (case, args, flaky_ok) in rows {
+        let narrowing = run_narrowing(&check, Path::new("/top"), &args).unwrap();
+        assert_eq!(narrowing.here, None, "{case}");
+        assert_eq!(narrowing.outside, Some(Vec::new()), "{case}: a check with no outside inputs asks an empty list");
+        assert_eq!(narrowing.build.as_deref(), Some(this_build()), "{case}");
+        assert_eq!(narrowing.flaky_ok, flaky_ok, "{case}");
     }
 }

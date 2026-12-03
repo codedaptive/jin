@@ -31,6 +31,8 @@ mod narrowing_for;
 mod narrowings_by_here;
 mod not_checked_out_paths;
 mod not_run_by_name;
+mod other_platform_verdict;
+mod outside_entries;
 mod problem_from_checks;
 mod proof_by_narrowing;
 mod proposal_problems;
@@ -119,6 +121,10 @@ mod narrowing_for_tests;
 mod narrowings_by_here_tests;
 #[cfg(test)]
 mod not_run_by_name_tests;
+#[cfg(test)]
+mod other_platform_verdict_tests;
+#[cfg(test)]
+mod outside_entries_tests;
 #[cfg(test)]
 mod problem_from_checks_tests;
 #[cfg(test)]

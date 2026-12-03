@@ -7,11 +7,11 @@ pub fn help_text() -> &'static str {
     "ccjin runs the checks a repository declares and keeps one receipt per run.
 
 usage:
-  ccjin run [<check or path>...] [--json] [--failed] [--fresh] [--sealed] [--live] [--level <label>]
+  ccjin run [<check or path>...] [--json] [--failed] [--fresh] [--sealed] [--live] [--level <label>] [--anywhere] [--flaky-ok]
   ccjin run [--json] -- <command>...
-  ccjin status [<check or path>...] [--json] [--level <label>] [--here] [--max-age <time>]
-  ccjin proven <commit> [--json] [--sealed] [--here] [--max-age <time>]
-  ccjin show <receipt-id or check> [--json] [--log] [--tests]
+  ccjin status [<check or path>...] [--json] [--level <label>] [--anywhere] [--flaky-ok] [--max-age <time>]
+  ccjin proven <commit> [--json] [--sealed] [--here] [--flaky-ok] [--max-age <time>]
+  ccjin show <receipt-id or check> [--json] [--log] [--tests] [--anywhere]
   ccjin checks [--json]
   ccjin init [--json] [--no-learn]
   ccjin learn [<check or path>...] [--json]
@@ -25,7 +25,7 @@ usage:
 
 verbs:
   run        each selected check proven, failed or not: answered from a receipt where one holds, run where none does
-  status     what is proven on the code as it stands, and what changed for the rest; runs no check (--here asks each tool its version)
+  status     what is proven on the code as it stands, and what changed for the rest; runs no check; asks each tool its version
   proven     whether a commit is proven, check by check, from the commit's own receipts; runs no check (--here asks each tool its version)
   show       one receipt: verdict, code, command, platform, tools, each failing test; starts nothing
   checks     reads and checks every jin.toml: each check and what it covers
@@ -57,7 +57,11 @@ options:
   --sealed         run in a clean checkout of exactly the code that was hashed (proven: count only sealed runs)
   --live           also pass the run's output through, for a person watching
   --level <label>  select the checks of one level
-  --here           status, proven: count only receipts made on this machine's platform with its tool versions
+  --anywhere       run, status, show: a receipt from any platform and tool versions may answer, its key and build
+                   still matching (by default only one made on this machine's platform with its tool versions does)
+  --flaky-ok       run, status, proven: count a flaky check as proven for this call
+  --here           proven: count only receipts made on this machine's platform with its tool versions; run and
+                   status still take it, and it changes nothing there
   --max-age <time> status, proven: count a fresh check's receipt no older than <time>, e.g. 1h (s, m, h, d)
   --tolerance <p>% reproduce: how far a number may move from the first and still agree (default 10%)
   --since <time>   stats: the window's start, 7d unless told, e.g. 1h (s, m, h, d)
@@ -74,8 +78,9 @@ exit codes (the first that applies):
   5  a run hung or broke, a check is disputed, install could not write, or init could not read or write
   3  a check's runner or tool is not available
   4  a check ran no test
+  7  a check is flaky, and flaky does not count for it
   6  a check is unproven, or a --failed run passed, which does not prove the check
-  0  every selected check is proven
+  0  every selected check is proven, or flaky where flaky counts for it
 
 ccjin learn exits (the first that applies):
   2  no check matches, or a check read a path its cover leaves out
