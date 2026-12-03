@@ -12,6 +12,16 @@
   machine's git config. The kind is the one git records, which is the index's where `core.filemode` or
   `core.symlinks` is off. Untracked covered files are hashed the same way. So a checkout with CRLF line ends hashes as
   its LF commit on every platform, and `ccjin proven`, which reads the commit's blobs, gets the same hash.
+- **Section 8, the same row, 2026-12-03** (asked by runners, through Orc-Jin; decided by Designer-Jin). A link's
+  content is its target, as git stores it, so a link is never followed, and one that points nowhere or at a folder
+  hashes as any other. Where git cannot give the stored form, as when a clean filter fails, the files read from the
+  folder are hashed by their bytes as they stand. Such a key matches only a receipt made from the same bytes, so the
+  cost is a run again, and a receipt `ccjin proven` does not count where the bytes differ from what git stores. It
+  never gives a wrong answer. "Could not finish" was the other choice, and it would stop every run in a repository
+  where git fails on one file, though the key can still be taken safely. The question came from ccvcslib's
+  `uncommitted_paths`: it hashes changed and untracked paths with `git hash-object --stdin-paths`, which follows
+  links, so one dangling link fails the whole call. Following a link is not what `git add` does, so that case is a
+  defect in the tool. Until it is fixed, the fallback covers it.
 
 ## Why
 Git for Windows checks text files out with CRLF line ends (`core.autocrlf=true`), while the commit stores LF. The
