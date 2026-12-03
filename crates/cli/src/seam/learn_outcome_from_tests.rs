@@ -4,6 +4,7 @@ use checks::{Check, Cover, Kind};
 use procio::{RunReport, Unseen, UnseenWhy};
 use receipts::{DurationWord, Verdict as R};
 use runners::{CheckRun, LearnRun};
+use std::path::Path;
 use std::time::Duration;
 
 fn learned(verdict: R, reason: &str, started: bool) -> LearnRun {
@@ -27,6 +28,7 @@ fn learn_outcome_from_preserves_learning_facts() {
     proven.ignored = vec!["data/b".into(), "data/c".into()];
     proven.unseen.push(Unseen { program: "/bin/sh".into(), why: UnseenWhy::Protected });
     proven.read_error = Some("sort failed".into());
+    proven.run.moved_results = Some("/work/repo/.jin/moved-results/1/results.xml".into());
     let rows = [
         ("proven", proven, R::Proven, None, None, Some(3)),
         ("failed", learned(R::Failed, "tests failed", true), R::Failed, Some("tests failed"), None, Some(3)),
@@ -36,7 +38,7 @@ fn learn_outcome_from_preserves_learning_facts() {
         ("not available not started", learned(R::NotAvailable, "pytest", false), R::NotAvailable, Some("pytest"), Some("pytest"), None),
     ];
     for (name, input, verdict, reason, missing, seconds) in rows {
-        let result = learn_outcome_from(&check, input);
+        let result = learn_outcome_from(&check, input, Path::new("/work/repo"));
         assert_eq!(result.report.verdict, Verdict::Receipt(verdict), "{name}: verdict");
         assert_eq!(result.report.reason.as_deref(), reason, "{name}: reason");
         assert_eq!(result.report.missing_tool.as_deref(), missing, "{name}: missing tool");
@@ -47,6 +49,9 @@ fn learn_outcome_from_preserves_learning_facts() {
             assert_eq!(result.report.notes, vec!["read data/b, which its ignore takes out of the cover", "read data/c, which its ignore takes out of the cover"], "{name}: ignored");
             assert_eq!(result.unseen, vec![Unseen { program: "/bin/sh".into(), why: UnseenWhy::Protected }], "{name}: unseen");
             assert_eq!(result.read_error.as_deref(), Some("sort failed"), "{name}: read error");
+            assert_eq!(result.report.moved_results.as_deref(), Some(".jin/moved-results/1/results.xml"), "{name}: moved");
+        } else {
+            assert_eq!(result.report.moved_results, None, "{name}: moved");
         }
     }
 }

@@ -8,7 +8,7 @@ fn every_none_is_null_and_keys_keep_the_declared_order() {
         json_text(&check_json(&CheckReport::default())),
         concat!(
             r#"{"id":"","kind":"","level":null,"verdict":"unproven","tests":null,"receipt":null,"#,
-            r#""receipt_file":null,"answered":false,"ran_seconds":null,"ran_duration":null,"failures":[],"#,
+            r#""receipt_file":null,"moved_results":null,"answered":false,"ran_seconds":null,"ran_duration":null,"failures":[],"#,
             r#""flaky":[],"gone":[],"reason":null,"missing_tool":null,"changed":[],"receipt_verdict":null,"#,
             r#""platform":null,"covers":[],"local":false,"in_store_only":false,"age_seconds":null,"here":false,"#,
             r#""disputed":[],"owed":[],"others":[],"replaces":[],"numbers":[],"notes":[]}"#
@@ -26,6 +26,7 @@ fn every_field_present() {
         tests: Some(TestCounts { passed: 86, failed: 2, skipped: 1 }),
         receipt: Some("8b21d04c7e11a3f2".to_string()),
         receipt_file: Some("validation/jin/search-unit/8b21d04c7e11a3f2.json".to_string()),
+        moved_results: Some(".jin/moved-results/1700000000000/results.xml".to_string()),
         answered: true,
         ran_seconds: Some(41),
         ran_duration: Some(DurationWord::Measured),
@@ -67,7 +68,8 @@ fn every_field_present() {
         concat!(
             r#"{"id":"search-unit","kind":"test","level":"unit","verdict":"not available","#,
             r#""tests":{"passed":86,"failed":2,"skipped":1},"receipt":"8b21d04c7e11a3f2","#,
-            r#""receipt_file":"validation/jin/search-unit/8b21d04c7e11a3f2.json","answered":true,"#,
+            r#""receipt_file":"validation/jin/search-unit/8b21d04c7e11a3f2.json","#,
+            r#""moved_results":".jin/moved-results/1700000000000/results.xml","answered":true,"#,
             r#""ran_seconds":41,"ran_duration":"measured","#,
             r#""failures":[{"name":"t","place":"a.py:5","message":"assert 3 == 4"}],"#,
             r#""flaky":[{"name":"u","place":"b.py:8","message":"timed out"}],"gone":["t_beta","t_gamma"],"#,

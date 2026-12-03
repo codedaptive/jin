@@ -142,13 +142,14 @@ fn no_tests(list: &str) -> TestsPart {
     }
 }
 
-// printf 'file\0a' | shasum -a 256, and the same for `lock` and `x`.
-const DIGEST_A: &str = "d5834bf5e9240aff241ad460d1c4309eb13805b19f46b78fd9085263f570216d";
-const DIGEST_LOCK: &str = "830d5d7bc0e0eb56b411be600c0068f1a4d198f1a21a8d71fe630c22511bb4fb";
-const DIGEST_X: &str = "24e5fa83ea3d78ba97ff36665723f0df9e3d179e110965a34b679ad5ad27eaab";
-// printf 'file\0[package]\nname = "store"\n' | shasum -a 256, and printf 'file\0store'.
-const DIGEST_STORE_TOML: &str = "d9e3f5f3f28e816116ebd1e7e20dd44fef2c21f675b5a41581145dbc55ebb4cb";
-const DIGEST_STORE_LIB: &str = "532ffc74b3f01d8f3af6f4709d50afeb726319f0805dbbe3fde4f23d871dd2c8";
+// A file's digest is over its git blob id: printf 'file\0%s' "$(printf a | git hash-object --stdin)" | shasum -a 256,
+// and the same for `lock` and `x`.
+const DIGEST_A: &str = "eba107960c20221724e70f3d7505cb3b5d1ff8374c6e86626fe023838c90517b";
+const DIGEST_LOCK: &str = "ec3e7aa35a878cfd7c509de175e6a73963a58de64ff1ab72b577fc5f98158740";
+const DIGEST_X: &str = "5f2292d07514e2aedc342587f1b080d7303229cf5e8947738a8ef1d51f835e9e";
+// The same over the blob ids of '[package]\nname = "store"\n' and of 'store'.
+const DIGEST_STORE_TOML: &str = "47f25783994834edcde3b0934d7ab0326c0b5352dd09f53ed65dbdf5811add00";
+const DIGEST_STORE_LIB: &str = "54b91ca50c3c0306d5c4412027f2727664680c8193a39e42927ab4bddd8a3b46";
 
 /// A measure that names one number, `speed`, with a limit: the check `unit` at line 2, column 6 of the top file.
 const MEASURE_FILE: &str =

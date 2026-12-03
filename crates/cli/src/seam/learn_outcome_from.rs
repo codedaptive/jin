@@ -1,10 +1,12 @@
 //! learn_outcome_from: one check's learning run, as the report shows it.
 use super::check_base::check_base;
 use super::glob_free_folder::glob_free_folder;
+use super::moved_results_text::moved_results_text;
 use super::problem_from_checks::problem_from_checks;
 use super::LearnOutcome;
 use crate::report::{CheckReport, Verdict};
 use receipts::{DurationWord, Verdict as R};
+use std::path::Path;
 use std::time::Duration;
 
 /// `learned`, the learning run of `check`, as a `LearnOutcome`. The report is `check_base(check)` with the run's
@@ -15,8 +17,9 @@ use std::time::Duration;
 /// not seen is never counted as passing. Each path the cover holds and `ignore` takes out is a note, in order; each
 /// path the cover leaves out is a problem at the check's place, whose fix is the `also` line: for a path holding `*`
 /// or `?`, which `also` cannot hold, the line names the nearest folder above it that holds neither
-/// (`glob_free_folder`). `unseen` and `read_error` are as given.
-pub(crate) fn learn_outcome_from(check: &checks::Check, learned: runners::LearnRun) -> LearnOutcome {
+/// (`glob_free_folder`). `unseen` and `read_error` are as given. Where the run moved an earlier results file is named
+/// relative to `top`, the repository's top (`moved_results_text`).
+pub(crate) fn learn_outcome_from(check: &checks::Check, learned: runners::LearnRun, top: &Path) -> LearnOutcome {
     let run = learned.run;
     let started = run.report.is_some();
     let (verdict, reason) = match run.outcome.verdict {
@@ -31,6 +34,7 @@ pub(crate) fn learn_outcome_from(check: &checks::Check, learned: runners::LearnR
         // Rounds half up; the sum saturates, so no wall overflows it.
         ran_seconds: run.report.as_ref().map(|r| r.wall.saturating_add(Duration::from_millis(500)).as_secs()),
         ran_duration: started.then_some(DurationWord::Measured),
+        moved_results: moved_results_text(run.moved_results.as_deref(), top),
         notes: learned.ignored.iter().map(|p| format!("read {p}, which its ignore takes out of the cover")).collect(),
         ..check_base(check)
     };

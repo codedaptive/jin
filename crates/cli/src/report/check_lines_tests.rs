@@ -181,3 +181,13 @@ fn notes_come_last_one_line_each() {
         [RECEIPT_LINE, "  note: jin.toml:5:11  covers \"out/*.rs\" matches no checked-out file", "  note: b"]
     );
 }
+
+#[test]
+fn moved_results_follow_the_receipt_file_and_precede_the_notes() {
+    let moved = Some(".jin/moved-results/1700000000000-2/results.xml".to_string());
+    let c = CheckReport { moved_results: moved, notes: vec!["b".to_string()], ..failed_run() };
+    assert_eq!(
+        check_lines(&c, "run", 17)[5..],
+        [RECEIPT_LINE, "  earlier results moved to: .jin/moved-results/1700000000000-2/results.xml", "  note: b"]
+    );
+}
