@@ -11,12 +11,13 @@ use receipts::EntryContent;
 
 use super::file_content::file_content;
 
-/// Each of `entries` (a path, its kind and the object id the commit or index holds for it) by the content it keys
-/// as. A nested repository keys by the commit its id names, with no changes, as receipts' reader of a commit's tree
-/// keys a gitlink. Every other entry's blob is read in one `stored_contents` call (none when there is no blob to
-/// read) and maps through `file_content` with no disk exec bit, which keys a File, an ExecutableFile and a Link
-/// exactly as receipts' `content_from_tree` keys a commit's tree entry, so a path the folder leaves out gives the
-/// bytes a full checkout would. A git read that fails, or a link whose target is not UTF-8, is an error.
+/// Each of `entries` (a path, its kind and the object id the commit or index holds for it) by the content it keys as. A
+/// nested repository keys by the commit its id names, with no changes, as receipts' reader of a commit's tree keys a
+/// gitlink. Every other entry's blob is read in one `stored_contents` call (none when there is no blob to read) and
+/// maps through `file_content` with no disk exec bit and the entry's id, which is exactly what `git add` stored for
+/// those bytes: a File, an ExecutableFile and a Link key as receipts' `content_from_tree` keys a commit's tree entry,
+/// so a path the folder leaves out gives the entry a full checkout would. A git read that fails, or a link whose target
+/// is not UTF-8, is an error.
 pub(crate) fn blob_contents(
     repo_root: &Path,
     entries: &[(String, RevisionEntryKind, String)],
@@ -34,8 +35,9 @@ pub(crate) fn blob_contents(
     let bytes = GitVcs::default()
         .stored_contents(repo_root, &ids)
         .map_err(|err| format!("could not read the stored blobs: {err}"))?;
-    for ((path, kind, _), bytes) in blobs.into_iter().zip(bytes) {
-        let content = file_content(bytes, None, Some(*kind)).map_err(|err| format!("{path}: {err}"))?;
+    for ((path, kind, id), bytes) in blobs.into_iter().zip(bytes) {
+        let content =
+            file_content(bytes, None, Some(*kind), Some(id.clone())).map_err(|err| format!("{path}: {err}"))?;
         contents.insert(path.clone(), content);
     }
     Ok(contents)

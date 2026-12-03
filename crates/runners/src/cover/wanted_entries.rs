@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use ccvcslib::RevisionEntryKind;
 
 /// Each entry of `left_out` but a nested repository (it keys by its pin already), in order, with its index object id
-/// from `ids`. With no such entry, `ids` is not called and the list is empty, so git is not run. An error from `ids`
+/// from `ids`. With no such entry, `ids` is not called and the list is empty. An error from `ids`
 /// comes back unchanged; a path `ids` holds no id for is the error "the index holds no entry for <path>".
 pub(crate) fn wanted_entries(
     left_out: &[(String, RevisionEntryKind)],

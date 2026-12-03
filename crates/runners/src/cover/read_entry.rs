@@ -20,7 +20,8 @@ use super::submodule_content::submodule_content;
 /// as it stands on disk now (or, for a left-out path whose file is not on disk, the entry the folder holds for it: the
 /// index entry in a git folder, the blob in `@` in a jj workspace): a link by its target
 /// (off unix with `\` turned to `/`), a file by its executable bit and
-/// bytes. On unix the exec bit comes from disk; off unix a file's exec bit comes from `kind`, its index kind (`None`
+/// bytes, keyed by `id`, the object id `git add` would store for it, when given (by its bytes when `None`). On unix
+/// the exec bit comes from disk; off unix a file's exec bit comes from `kind`, its index kind (`None`
 /// when untracked), and a file whose index kind is a link (a link checked out as a plain file) keys as that link
 /// with its bytes as the target. A directory that is the
 /// top of its own repository (`own_top`) is read by its commit and uncommitted changes: a declared one (with a `pin`,
@@ -39,13 +40,14 @@ use super::submodule_content::submodule_content;
 /// and keys by its pin with no changes like an empty folder; and one with `left_out`, the content the folder's commit
 /// or index holds for a path the folder's sparse patterns leave out (git's skip-worktree, or outside a jj workspace's
 /// patterns), keys by that content, as a full checkout would. A left-out path that is on disk is read from disk like
-/// any other.
+/// any other. A link, a directory and left-out content take nothing from `id`: only a plain file read from disk does.
 pub(crate) fn read_entry(
     repo_root: &Path,
     path: &str,
     pin: Option<&str>,
     kind: Option<RevisionEntryKind>,
     left_out: Option<EntryContent>,
+    id: Option<String>,
 ) -> Result<Option<CoverEntry>, String> {
     let path = path.strip_suffix('/').unwrap_or(path);
     let full = repo_root.join(path);
@@ -74,7 +76,7 @@ pub(crate) fn read_entry(
         EntryContent::Submodule { commit, uncommitted }
     } else {
         let bytes = std::fs::read(&full).map_err(|err| cannot(&err))?;
-        file_content(bytes, disk_executable(&meta), kind).map_err(|err| cannot(&err))?
+        file_content(bytes, disk_executable(&meta), kind, id).map_err(|err| cannot(&err))?
     };
     Ok(Some(CoverEntry { path: path.to_owned(), content }))
 }
