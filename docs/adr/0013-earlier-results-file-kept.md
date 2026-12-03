@@ -15,6 +15,11 @@
   `ccjin learn` also moves an earlier results file into the store and names it in its report. That file is the one
   thing a learning run may leave in the store. `ccjin reproduce` and a sealed run work in a scratch copy, so they move
   nothing in the user's folder.
+- **Sections 6, 7 and 10, 2026-12-03** (asked by receipts; decided by Designer-Jin). The `clean` row says a log's age
+  counts from when the log was written, and that a moved file whose move time cannot be read is kept: with no move
+  time, `ccjin clean` has no age to compare, and Jin removes nothing it cannot account for. Section 7's list of what
+  the store holds names the moved results files. Section 10 points to "Evidence outlives cleanup" in section 7, where
+  that paragraph is; where this record says section 8 for that paragraph, section 7 is meant.
 
 ## Why
 Section 10 put the earlier file in Jin's scratch folder, and the scratch folder is removed when the run ends. So
