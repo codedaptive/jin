@@ -22,3 +22,7 @@ pub(crate) fn read_kind(value: &Spanned<DeValue<'_>>, field: &str) -> Result<Kin
         }),
     }
 }
+
+#[cfg(test)]
+#[path = "read_kind_tests.rs"]
+mod read_kind_tests;

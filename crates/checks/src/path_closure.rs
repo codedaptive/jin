@@ -30,3 +30,7 @@ pub(crate) fn path_closure(
     }
     Ok(taken)
 }
+
+#[cfg(test)]
+#[path = "path_closure_tests.rs"]
+mod path_closure_tests;

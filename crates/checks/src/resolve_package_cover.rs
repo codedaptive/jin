@@ -46,3 +46,7 @@ fn is_top_level_kept(entry: &FolderEntry) -> bool {
         && !entry.name.to_ascii_lowercase().ends_with(".md")
         && !is_never_covered(&entry.name)
 }
+
+#[cfg(test)]
+#[path = "resolve_package_cover_tests.rs"]
+mod resolve_package_cover_tests;

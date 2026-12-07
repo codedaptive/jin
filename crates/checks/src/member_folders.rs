@@ -80,3 +80,7 @@ fn resolve(reader: &dyn RepoReader, path: &str) -> Result<Vec<String>, CoverErro
     }
     Ok(kept)
 }
+
+#[cfg(test)]
+#[path = "member_folders_tests.rs"]
+mod member_folders_tests;

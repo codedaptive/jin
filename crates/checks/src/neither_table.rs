@@ -11,3 +11,7 @@ pub(crate) fn neither_table(check: &Check, manifest: &str) -> CoverError {
         check.id
     ))
 }
+
+#[cfg(test)]
+#[path = "neither_table_tests.rs"]
+mod neither_table_tests;

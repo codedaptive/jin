@@ -19,3 +19,7 @@ fn glob_chars(pattern: &[char], text: &[char]) -> bool {
         Some((c, rest)) => text.first() == Some(c) && glob_chars(rest, &text[1..]),
     }
 }
+
+#[cfg(test)]
+#[path = "glob_matches_tests.rs"]
+mod glob_matches_tests;

@@ -21,3 +21,7 @@ pub(crate) fn read_manifest<R>(
     let fix = "name the paths in covers, or add them with also";
     read_toml_file(reader, folder, "Cargo.toml", "the package cover", fix, read)
 }
+
+#[cfg(test)]
+#[path = "read_manifest_tests.rs"]
+mod read_manifest_tests;

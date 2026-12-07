@@ -64,3 +64,7 @@ fn skip_options(words: &[String], valued: &[&str], plus: bool) -> Option<usize> 
         i += if valued.contains(&word.as_str()) { 2 } else { 1 };
     }
 }
+
+#[cfg(test)]
+#[path = "runner_from_run_tests.rs"]
+mod runner_from_run_tests;

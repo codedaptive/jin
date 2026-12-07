@@ -104,3 +104,13 @@ fn optional(value: Option<&str>) -> String {
 fn string(value: &str) -> String {
     format!("{}:{}", value.len(), value)
 }
+
+#[cfg(test)]
+#[path = "definition_with_numbers_order_tests.rs"]
+mod definition_with_numbers_order_tests;
+#[cfg(test)]
+#[path = "definition_with_numbers_parts_tests.rs"]
+mod definition_with_numbers_parts_tests;
+#[cfg(test)]
+#[path = "definition_with_numbers_tests.rs"]
+mod definition_with_numbers_tests;

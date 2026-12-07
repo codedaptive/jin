@@ -6,3 +6,7 @@ use crate::folder_file::folder_file;
 pub(crate) fn manifest_path(folder: &str) -> String {
     folder_file(folder, "Cargo.toml")
 }
+
+#[cfg(test)]
+#[path = "manifest_path_tests.rs"]
+mod manifest_path_tests;

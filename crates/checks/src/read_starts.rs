@@ -12,3 +12,7 @@ pub(crate) fn read_starts(run: &[String], dir: &str, in_repo: &dyn Fn(&str) -> b
     // The offset only places an error, and the error is dropped here.
     resolve_path(dir, program, false, 0).ok().filter(|p| in_repo(p) && !is_never_covered(p))
 }
+
+#[cfg(test)]
+#[path = "read_starts_tests.rs"]
+mod read_starts_tests;

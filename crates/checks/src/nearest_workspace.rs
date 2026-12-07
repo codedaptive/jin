@@ -38,3 +38,7 @@ fn workspace_paths(manifest: &DeTable<'_>) -> Option<BTreeMap<String, String>> {
     });
     Some(paths.collect())
 }
+
+#[cfg(test)]
+#[path = "nearest_workspace_tests.rs"]
+mod nearest_workspace_tests;

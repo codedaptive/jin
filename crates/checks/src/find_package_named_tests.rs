@@ -1,4 +1,4 @@
-use crate::find_package_tests::{assert_rows, tools, Row, PLAIN};
+use crate::find_package::find_package_tests::{assert_rows, tools, Row, PLAIN};
 
 #[test]
 fn find_package_finds_the_named_or_nearest_package_or_names_the_fix() {

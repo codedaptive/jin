@@ -45,3 +45,7 @@ pub(crate) fn resolve_path(dir: &str, rel: &str, may_leave: bool, at: usize) -> 
 fn error(at: usize, what: &str, fix: &str) -> ValueError {
     ValueError { at, what: what.to_string(), fix: fix.to_string() }
 }
+
+#[cfg(test)]
+#[path = "resolve_path_tests.rs"]
+mod resolve_path_tests;

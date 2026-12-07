@@ -13,3 +13,7 @@ pub(crate) fn as_bool(value: &Spanned<DeValue<'_>>, field: &str) -> Result<bool,
         fix: format!("write {field} = true or {field} = false"),
     })
 }
+
+#[cfg(test)]
+#[path = "as_bool_tests.rs"]
+mod as_bool_tests;

@@ -62,3 +62,7 @@ fn not_tables(value: &Spanned<DeValue<'_>>) -> ValueError {
         fix: "write each check as a [[check]] table".to_string(),
     }
 }
+
+#[cfg(test)]
+#[path = "read_file_tests.rs"]
+mod read_file_tests;

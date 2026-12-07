@@ -16,3 +16,7 @@ pub fn program_base_name(word: &str) -> &str {
         })
         .unwrap_or(base)
 }
+
+#[cfg(test)]
+#[path = "program_base_name_tests.rs"]
+mod program_base_name_tests;

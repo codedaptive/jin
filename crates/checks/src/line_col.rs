@@ -8,3 +8,7 @@ pub(crate) fn line_col(text: &str, byte: usize) -> (usize, usize) {
         .take_while(|(i, _)| *i < byte)
         .fold((1, 1), |(line, col), (_, c)| if c == '\n' { (line + 1, 1) } else { (line, col + 1) })
 }
+
+#[cfg(test)]
+#[path = "line_col_tests.rs"]
+mod line_col_tests;

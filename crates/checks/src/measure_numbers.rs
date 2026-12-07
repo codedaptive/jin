@@ -15,3 +15,7 @@ pub fn measure_numbers(files: &[CheckFile], check: &Check) -> Vec<MeasureNumber>
     // discarded, so the 0 given for kind_at does not matter.
     with_check_table(files, check, |table, _| read_numbers(table, check.kind, 0, &mut Vec::new())).unwrap_or_default()
 }
+
+#[cfg(test)]
+#[path = "measure_numbers_tests.rs"]
+mod measure_numbers_tests;

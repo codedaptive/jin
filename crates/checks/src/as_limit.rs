@@ -35,3 +35,7 @@ fn from_text(s: &str) -> Option<u64> {
     }
     n.parse::<u64>().ok()?.checked_mul(per_unit)
 }
+
+#[cfg(test)]
+#[path = "as_limit_tests.rs"]
+mod as_limit_tests;

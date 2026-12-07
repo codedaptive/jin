@@ -39,3 +39,7 @@ pub(crate) fn read_toml_file<R>(
         Err(e) => Err(unresolved(&format!("is not valid TOML ({})", e.message()))),
     }
 }
+
+#[cfg(test)]
+#[path = "read_toml_file_tests.rs"]
+mod read_toml_file_tests;

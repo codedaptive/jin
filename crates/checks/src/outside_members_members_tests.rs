@@ -1,4 +1,4 @@
-use crate::outside_members_tests::{app, assert_rows, check, file, members, nested, package, plain, run, with, workspace, Row, Want};
+use crate::outside_members::outside_members_tests::{app, assert_rows, check, file, members, nested, package, plain, run, with, workspace, Row, Want};
 use crate::Cover;
 
 #[test]

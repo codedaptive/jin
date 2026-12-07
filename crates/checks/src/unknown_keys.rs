@@ -16,3 +16,7 @@ pub(crate) fn unknown_keys(table: &DeTable<'_>, allowed: &[&str]) -> Vec<ValueEr
         })
         .collect()
 }
+
+#[cfg(test)]
+#[path = "unknown_keys_tests.rs"]
+mod unknown_keys_tests;

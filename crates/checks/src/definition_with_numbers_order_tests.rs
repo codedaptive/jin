@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::definition_with_numbers_parts_tests::{changed, words, Edit, TEST_BASE};
+use crate::definition_with_numbers::definition_with_numbers_parts_tests::{changed, words, Edit, TEST_BASE};
 use crate::Cover;
 
 #[test]

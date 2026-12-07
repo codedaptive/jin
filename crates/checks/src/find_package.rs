@@ -118,3 +118,13 @@ fn manifest_package(reader: &dyn RepoReader, check: &Check, manifest: &str) -> R
 fn has_workspace(manifest: &DeTable<'_>) -> bool {
     manifest.get("workspace").is_some_and(|w| w.get_ref().is_table())
 }
+
+#[cfg(test)]
+#[path = "find_package_named_tests.rs"]
+mod find_package_named_tests;
+#[cfg(test)]
+#[path = "find_package_run_tests.rs"]
+mod find_package_run_tests;
+#[cfg(test)]
+#[path = "find_package_tests.rs"]
+mod find_package_tests;

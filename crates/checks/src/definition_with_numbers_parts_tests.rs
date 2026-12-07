@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::definition_with_numbers_tests::test_base;
+use crate::definition_with_numbers::definition_with_numbers_tests::test_base;
 use crate::{definition_with_numbers, Check, Cover, Kind};
 
 pub(crate) fn words(items: &[&str]) -> Vec<String> {

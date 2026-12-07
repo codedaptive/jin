@@ -21,3 +21,7 @@ pub(crate) fn with_check_table<R>(
     })?;
     Some(read(table, &file.text))
 }
+
+#[cfg(test)]
+#[path = "with_check_table_tests.rs"]
+mod with_check_table_tests;

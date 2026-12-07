@@ -1,4 +1,4 @@
-use crate::read_check_tests::{always, minimal, never, read, strings, MINIMAL};
+use crate::read_check::read_check_tests::{always, minimal, never, read, strings, MINIMAL};
 use crate::{Check, Cover};
 
 #[test]

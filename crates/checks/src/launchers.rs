@@ -121,3 +121,7 @@ pub const LAUNCHERS: &[Launcher] = &[
         selections: false,
     },
 ];
+
+#[cfg(test)]
+#[path = "launchers_tests.rs"]
+mod launchers_tests;

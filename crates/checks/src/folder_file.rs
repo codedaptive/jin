@@ -5,3 +5,7 @@
 pub(crate) fn folder_file(folder: &str, name: &str) -> String {
     if folder == "." { name.to_owned() } else { format!("{folder}/{name}") }
 }
+
+#[cfg(test)]
+#[path = "folder_file_tests.rs"]
+mod folder_file_tests;

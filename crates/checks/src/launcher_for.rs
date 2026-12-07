@@ -8,3 +8,7 @@ use crate::{Launcher, LAUNCHERS};
 pub fn launcher_for(program: &str) -> Option<&'static Launcher> {
     LAUNCHERS.iter().find(|row| row.program == program)
 }
+
+#[cfg(test)]
+#[path = "launcher_for_tests.rs"]
+mod launcher_for_tests;

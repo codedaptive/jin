@@ -14,3 +14,7 @@ use crate::{Check, CoverError, RepoReader};
 pub(crate) fn package_folders(reader: &dyn RepoReader, check: &Check) -> Result<BTreeSet<String>, CoverError> {
     path_closure(reader, vec![find_package(reader, check)?], false)
 }
+
+#[cfg(test)]
+#[path = "package_folders_tests.rs"]
+mod package_folders_tests;

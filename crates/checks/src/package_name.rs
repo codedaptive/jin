@@ -7,3 +7,7 @@ use toml::de::DeTable;
 pub(crate) fn package_name<'a>(manifest: &'a DeTable<'_>) -> Option<&'a str> {
     manifest.get("package")?.get_ref().get("name")?.get_ref().as_str()
 }
+
+#[cfg(test)]
+#[path = "package_name_tests.rs"]
+mod package_name_tests;

@@ -57,3 +57,7 @@ fn unknown_fix(name: &str) -> Option<String> {
         _ => Some("write <os>-<arch>, such as macos-arm64 or linux-x86_64".to_string()),
     }
 }
+
+#[cfg(test)]
+#[path = "read_platforms_tests.rs"]
+mod read_platforms_tests;

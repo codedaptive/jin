@@ -12,3 +12,7 @@ pub fn kind_word(kind: Kind) -> &'static str {
         Kind::Model => "model",
     }
 }
+
+#[cfg(test)]
+#[path = "kind_word_tests.rs"]
+mod kind_word_tests;

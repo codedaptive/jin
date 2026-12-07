@@ -25,3 +25,7 @@ pub fn cover_positions(files: &[CheckFile], check: &Check) -> Vec<(usize, usize)
         Vec::new()
     }
 }
+
+#[cfg(test)]
+#[path = "cover_positions_tests.rs"]
+mod cover_positions_tests;
