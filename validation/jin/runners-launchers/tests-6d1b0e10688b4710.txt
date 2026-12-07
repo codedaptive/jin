@@ -1,0 +1,6 @@
+bun::bun_runs_vitest_and_reruns_only_the_failure
+hatch::hatch_runs_pytest_and_reruns_only_the_failure
+pdm::pdm_runs_pytest_and_reruns_only_the_failure
+pipenv::pipenv_runs_pytest_and_reruns_only_the_failure
+poetry::poetry_runs_pytest_and_reruns_only_the_failure
+yarn::yarn_runs_vitest_and_reruns_only_the_failure
