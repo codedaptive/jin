@@ -23,7 +23,6 @@ mod folder_clean;
 mod folder_listing;
 mod folder_read;
 mod folder_read_entries;
-mod holding_reader;
 mod in_cover;
 mod input_state;
 mod in_sparse_patterns;
@@ -81,8 +80,6 @@ mod folder_listing_tests;
 #[cfg(test)]
 mod folder_read_entries_tests;
 #[cfg(test)]
-mod holding_reader_tests;
-#[cfg(test)]
 mod in_cover_tests;
 #[cfg(test)]
 mod in_sparse_patterns_tests;
@@ -119,7 +116,6 @@ pub use entries_reader::EntriesReader;
 pub use folder_clean::folder_clean;
 pub use folder_listing::folder_listing;
 pub use folder_read::FolderRead;
-pub(crate) use holding_reader::HoldingReader;
 pub(crate) use in_cover::in_cover;
 pub use input_state::InputState;
 pub(crate) use list_gitlinks::list_gitlinks;

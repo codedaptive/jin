@@ -93,3 +93,66 @@ fn learn_reports_reads_outside_cover_and_honors_also() {
         assert_eq!(result.read_error, None, "also={also}");
     }
 }
+
+#[test]
+#[ignore = "helper, not a test: learn_sorts_reads_using_before_run_manifests starts it with JIN_LEARN_EDIT set"]
+#[cfg(target_os = "macos")]
+fn helper_edits_manifest() {
+    match std::env::var("JIN_LEARN_EDIT").as_deref() {
+        Ok("package") => {
+            fs::read("../mid/src/lib.rs").unwrap();
+            fs::write("Cargo.toml", "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2021\"\n").unwrap();
+        }
+        Ok("way-finding") => {
+            fs::write("../../Cargo.toml", "[workspace]\nmembers = [\"crates/*\", \"tools/*\"]\n[workspace.dependencies]\nmid = { path = \"crates/mid\" }\n").unwrap();
+            fs::read("../../tools/gen/Cargo.toml").unwrap();
+        }
+        _ => {}
+    }
+}
+
+#[test]
+#[cfg(target_os = "macos")]
+fn learn_sorts_reads_using_before_run_manifests() {
+    let rows = [("package", vec![]), ("way-finding", vec!["tools/gen/Cargo.toml"])];
+    let mut failures = Vec::new();
+    for (name, want) in rows {
+        let (dir, mut check) = super::package_cover::workspace();
+        if name == "way-finding" {
+            fs::create_dir_all(dir.path("tools/gen/src")).unwrap();
+            fs::write(dir.path("tools/gen/Cargo.toml"), "[package]\nname = \"gen\"\nversion = \"0.1.0\"\nedition = \"2021\"\n").unwrap();
+            fs::write(dir.path("tools/gen/src/lib.rs"), "// gen\n").unwrap();
+        }
+        assert!(Command::new("git").args(["add", "."]).current_dir(dir.path("")).status().unwrap().success());
+        let program = std::env::current_exe().unwrap();
+        check.run = [program.to_str().unwrap(), "--ignored", "--exact", "learn::helper_edits_manifest", "--nocapture", "--test-threads=1"]
+            .into_iter().map(str::to_owned).collect();
+        check.env.insert("JIN_LEARN_EDIT".into(), name.into());
+        let watch = Watch {
+            tick: Duration::from_millis(100),
+            kill_grace: Duration::from_secs(1),
+            alive_every: None,
+            pass_through: false,
+        };
+        let result = learn_check(&check, &dir.path(""), &dir.outside("output.log"), &dir.outside("scratch"), &watch);
+        if result.left_out != want {
+            failures.push(format!("{name}: left_out want {want:?}, got {:?}", result.left_out));
+        }
+        if result.run.outcome.verdict != receipts::Verdict::Broken {
+            failures.push(format!("{name}: verdict want Broken, got {:?}", result.run.outcome.verdict));
+        }
+        if result.run.outcome.reason != "covered code changed during the run" {
+            failures.push(format!("{name}: reason want covered code changed during the run, got {:?}", result.run.outcome.reason));
+        }
+        if !result.unseen.is_empty() {
+            failures.push(format!("{name}: unseen want [], got {:?}", result.unseen));
+        }
+        if result.read_error.is_some() {
+            failures.push(format!("{name}: read_error want None, got {:?}", result.read_error));
+        }
+        if !result.ignored.is_empty() {
+            failures.push(format!("{name}: ignored want [], got {:?}", result.ignored));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}

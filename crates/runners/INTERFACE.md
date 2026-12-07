@@ -72,11 +72,13 @@ it, so a run's before and after hashes are never one shared read. One read is sh
   ran with. It starts the check's program, logs its whole output to `log`, takes the tick, grace, alive line and
   pass-through from `watch`, and stops the run as hung after the check's `idle_secs` of no output with the whole
   process tree idle, or at its `limit_secs` (spec s11). A run whose covered code differs after it from before is
-  `broken` (spec s8). A package cover's folders are resolved from the manifests as read before the run, and the after
-  hash takes the top-level files and every entry from the read after it. Nothing is started, and the report is `None`, when the covered code cannot be read, the check has
-  no runner, a sealed copy cannot be made, a tool is missing or a results file cannot be moved. A whole run
-  (no `options.names`) reruns its failing tests once; a named run does not. A run that never starts gives an empty
-  version map.
+  `broken` (spec s8). A package cover's paths (its package folders and the top-of-repository files, as listed) are
+  worked out once from the read before the run, and the after hash is taken over those same paths in a fresh read after
+  it: a new file the check covers inside a package folder, or an edit to a manifest, breaks the run; a new file at the
+  top of the repository is not covered. Nothing is started, and the report is `None`, when the covered code cannot be
+  read, the check has no runner, a sealed copy cannot be made, a tool is missing or a results file cannot be moved. A
+  whole run (no `options.names`) reruns its failing tests once; a named run does not. A run that never starts gives an
+  empty version map.
   - A sealed run (`options.sealed`) runs in a copy under `scratch` of every entry git sees, removed when the run is
     done. The copy writes a file that holds its bytes from them, and a file that holds only its id from the file on
     disk, or from its stored blob for a path the folder leaves out. A clean submodule or nested repository is copied;
@@ -109,8 +111,11 @@ it, so a run's before and after hashes are never one shared read. One read is sh
   the check's `ignore` takes out (`ignored`), the programs the tracer did not see (`unseen`) and the error that kept the
   reads from being sorted (`read_error`).
 - `learn_check(check, repo_root, log, scratch, watch)`: the check run once, whole, under procio's tracer, with the same
-  command, folder, watch, hang and limit as `run_check`, and no rerun and no receipt. The reads are sorted against the
-  cover from one read of the folder taken after the run. A run that never starts reads nothing.
+  command, folder, watch, hang and limit as `run_check`, and no rerun and no receipt. One read of the folder before the
+  run gives the covered code the run is keyed on, the package cover and the way-finding files (spec s8 item 3); the
+  tracked paths the run read are sorted against those and against the tracked paths of one read taken after the run. A
+  before-read that fails starts nothing and is broken. A run that never starts has no traced reads, so `left_out` and
+  `ignored` are empty.
 
 ## measure (spec s15) and reproduce (spec s14, s15)
 

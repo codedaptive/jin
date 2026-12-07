@@ -33,7 +33,7 @@ use super::results_path::results_path;
 use super::run_command::run_command;
 use super::stood_still::stood_still;
 use super::{hash_after::hash_after, CheckRun, RunOptions, Watch};
-use crate::cover::{package_paths, read_covered_code, CoveredCode, EntriesReader, HoldingReader};
+use crate::cover::{package_paths, read_covered_code, CoveredCode, EntriesReader};
 use crate::sealed::write_sealed_copy;
 
 /// Runs `check` from its file's folder, its whole output logged to `log`, stopped as hung after the check's
@@ -63,7 +63,8 @@ use crate::sealed::write_sealed_copy;
 /// and fails only because named tests failed has those tests run once more, alone, through `start` (`rerun_failed`):
 /// its output is appended to `log`, and a rerun where every one of them passes makes the outcome `flaky` with those
 /// entries flaky. The missing tests are found after that; a run that narrowed reports none. The covered code is then
-/// read again where the run happened, after any rerun (`hash_after`): a changed hash is `broken` (`stood_still`).
+/// read again where the run happened, after any rerun, over the package paths resolved before the run (`hash_after`):
+/// a changed hash is `broken` (`stood_still`).
 #[allow(clippy::too_many_arguments)] // each caller passes its own `start` and whether its run reruns failing tests
 pub(crate) fn run_check_with(
     check: &Check,
@@ -82,11 +83,10 @@ pub(crate) fn run_check_with(
         Ok(before) => before,
         Err(error) => return not_started(broken(format!("could not read the covered code: {error}"), None), None),
     };
-    let held = Default::default();
-    let manifests = HoldingReader { inner: &EntriesReader::at(repo_root, &before.entries), held: &held };
-    if let Err(error) = package_paths(&manifests, check) {
-        return not_started(broken(format!("could not read the covered code: {error}"), None), None);
-    }
+    let package = match package_paths(&EntriesReader::at(repo_root, &before.entries), check) {
+        Ok(package) => package,
+        Err(error) => return not_started(broken(format!("could not read the covered code: {error}"), None), None),
+    };
     let code_before = Some(before.hash.clone());
     let reader = match reader_for(check) {
         Ok(reader) => reader,
@@ -135,7 +135,7 @@ pub(crate) fn run_check_with(
     };
     let read = matches!(outcome.verdict, Verdict::Proven | Verdict::Flaky | Verdict::Failed | Verdict::NoTests);
     let missing = missing_for(options.last_tests.as_deref(), narrows(check, &options.names), read, &entries);
-    let (outcome, code_after) = match hash_after(root, check, &held) {
+    let (outcome, code_after) = match hash_after(root, check, &package) {
         Ok(after) => (stood_still(outcome, &before.hash, &after), Some(after)),
         Err(error) => {
             (broken(format!("could not read the covered code after the run: {error}"), outcome.exit_code), None)
