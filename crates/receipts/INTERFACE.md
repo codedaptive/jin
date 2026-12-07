@@ -279,7 +279,6 @@ A receipt is never changed. Sealing makes a new one; nothing here edits a file.
   - `sweep_report(max_age_ms, now_ms)`: removes the store's logs and moved results files older than `max_age_ms` at
     `now_ms`, and nothing else, and returns a `Swept`. Results, receipts, the index, marks and the shared directory are
     never touched. It takes no lock and is safe to repeat. A failure is listed and the rest of the sweep still runs.
-  - `sweep(max_age_ms, now_ms)`: `sweep_report`'s `removed` alone; the failures are not given.
 - `Swept`: `removed`, the files removed, and `failed`, each thing it could not remove or list. Paths are relative to
   `.jin/` and `/`-separated; `removed` never holds a folder.
 - `SweepFailure`: one failed path and why.

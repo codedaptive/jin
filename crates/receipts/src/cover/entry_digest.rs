@@ -8,9 +8,11 @@ use crate::digest::hex_encode;
 /// A file's is the SHA-256 of its tag (`file\0`, or `exec\0` when executable) followed by its git blob id as
 /// lowercase hex: the id given, or else the SHA-1 blob id git computes from the bytes. Given the id git stores for
 /// a file it converts (a CRLF checkout of an LF commit), the checkout hashes as its commit does. A link's and a
-/// submodule's are their `bytes_digest`. Until the folder's reader supplies ids, a CRLF checkout hashes as its bytes
-/// in every repository, SHA-1 ones included, so it does not match its commit; and a SHA-256 repository's folder
-/// (SHA-1 computed) and its commit (64-hex ids from the tree) disagree. Both cost a run, never a wrong answer.
+/// submodule's are their `bytes_digest`. A folder read gives each file read from disk the id git would store, from
+/// the index or, for a changed file, from ccvcslib, and a path its sparse patterns leave out the id its index entry
+/// or jj's working-copy commit holds. Where ccvcslib cannot answer, files read from disk key by their bytes, so a CRLF
+/// checkout keyed so does not match its commit, and a SHA-256 repository's file keyed so gets a computed SHA-1 id,
+/// which disagrees with its commit's 64-hex ids from the tree. Both cost a run, never a wrong answer.
 pub fn entry_digest(entry: &CoverEntry) -> String {
     let EntryContent::File { executable, bytes, id } = &entry.content else {
         return bytes_digest(entry);
