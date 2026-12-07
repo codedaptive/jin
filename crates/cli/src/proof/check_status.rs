@@ -2,13 +2,13 @@
 use checks::{Check, CheckFile};
 use receipts::{
     changed_since, check_cover_rules, check_definition_hash_with, check_rules_of, code_hash, flaky_counts, make_key,
-    standing_for_key, verdict_answers, verdict_label, whole_check_receipt, DefinitionHash, Here, Narrowing, Receipt,
-    StoredReceipt, Verdict as ReceiptVerdict,
+    standing_for_key, unmatched_for_key, verdict_answers, verdict_label, whole_check_receipt, DefinitionHash, Here,
+    Narrowing, Receipt, ReceiptKey, StoredReceipt, Verdict as ReceiptVerdict,
 };
 
 use super::answered_by::answered_by;
 use super::{cover_of, disputed_report, failed_beside_dispute, latest_receipt, standing_report, StatusReads};
-use crate::report::{CheckReport, OtherReceipt, Verdict};
+use crate::report::{mismatch_text, CheckReport, OtherReceipt, Verdict};
 
 /// `base` answered for `check` on the code it covers now, by its covered-code `hash`, or why that code could not be
 /// read, under the caller's `narrowing` (by default this machine's platform and tools; receipts' lookup also requires
@@ -21,9 +21,10 @@ use crate::report::{CheckReport, OtherReceipt, Verdict};
 /// answers proves or fails it (`standing_report`), and a fresh check's receipt counts only under `--max-age`. A failure
 /// beside a dispute on another platform still reports the dispute (`failed_beside_dispute`). Every other case is
 /// unproven, with the receipt it nearly had and why it does not answer: the receipt the check stands on, else its
-/// latest receipt of this definition, else the newest at all, else none made here. No answer carries the "made here"
-/// note: counting only this machine's receipts is the status default. Once the key is made, every report lists each
-/// other named platform's newest receipt beside the answer (`others`, from `standing.others`).
+/// latest receipt of this definition, else the newest at all, else none made here, naming what differs where one of
+/// the key was made elsewhere. No answer carries the "made here" note: counting only this machine's receipts is the
+/// status default. Once the key is made, every report lists each other named platform's newest receipt beside the
+/// answer (`others`, from `standing.others`).
 pub fn check_status(
     check: &Check,
     files: &[CheckFile],
@@ -71,7 +72,7 @@ pub fn check_status(
         Some(stood) => changed(base, &stood.receipt, check, hash, reads),
         None => match latest_receipt(candidates, &definition) {
             Some(latest) => changed(base, &latest.receipt, check, hash, reads),
-            None => definition_changed(base, candidates, narrowing.here.as_ref()),
+            None => definition_changed(base, candidates, &key, narrowing.here.as_ref(), || (reads.anywhere)(check)),
         },
     }
 }
@@ -121,23 +122,29 @@ fn does_not_answer(receipt: &Receipt) -> String {
     format!("receipt {} is {verdict}, which does not answer: ccjin run runs the check again", receipt.id)
 }
 
-/// No receipt of this definition: the newest receipt at all names the definition that changed; with none, under
-/// `here` the reason says none was made here, naming this platform, and otherwise the renderer says there is no
-/// receipt for this code.
-fn definition_changed(base: CheckReport, candidates: &[StoredReceipt], here: Option<&Here>) -> CheckReport {
+/// No receipt of this definition: the newest receipt at all names the definition that changed. With none, under `here`
+/// the newest of `key` from any platform and tools (`anywhere`, by `unmatched_for_key`) is named with its verdict and
+/// what differs, else the reason says none was made here, naming this platform; without `here` none is named.
+fn definition_changed(
+    base: CheckReport,
+    candidates: &[StoredReceipt],
+    key: &ReceiptKey,
+    here: Option<&Here>,
+    anywhere: impl FnOnce() -> Vec<StoredReceipt>,
+) -> CheckReport {
     let newest = candidates.iter().max_by(|a, b| {
         (a.receipt.time.started_ms, &a.receipt.id).cmp(&(b.receipt.time.started_ms, &b.receipt.id))
     });
-    match newest {
-        Some(stored) => CheckReport {
-            receipt: Some(stored.receipt.id.clone()),
-            ..unproven(base, Some(format!("the check's definition changed since receipt {}", stored.receipt.id)))
-        },
-        None => unproven(
-            base,
-            here.map(|here| {
-                format!("no receipt for this code made here ({}, with this machine's tool versions)", here.platform)
-            }),
-        ),
+    if let Some(stored) = newest {
+        let why = format!("the check's definition changed since receipt {}", stored.receipt.id);
+        return CheckReport { receipt: Some(stored.receipt.id.clone()), ..unproven(base, Some(why)) };
     }
+    let Some(here) = here else { return unproven(base, None) };
+    let Some((answer, mismatch)) = unmatched_for_key(&anywhere(), key, here) else {
+        let why = format!("no receipt for this code made here ({}, with this machine's tool versions)", here.platform);
+        return unproven(base, Some(why));
+    };
+    let (id, verdict) = (answer.receipt.id, verdict_label(answer.receipt.outcome.verdict));
+    let why = format!("no receipt for this code made here: receipt {id} ({verdict}) {}", mismatch_text(&mismatch));
+    CheckReport { receipt: Some(id), ..unproven(base, Some(why)) }
 }

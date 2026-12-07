@@ -24,8 +24,9 @@ use std::path::Path;
 /// starts no check; by default it asks the selected checks' tools their versions, as their runs would, once for each
 /// set of checks that ask them the same way (`shared_versions`), and counts a receipt only where it was made on this
 /// machine's platform with those versions, while each other platform the check names is taken by its receipts as
-/// recorded (`narrowed_for_platforms`); `--anywhere` counts any platform and tools and asks no version. `--here`
-/// changes nothing. It does not read the checks' outside inputs (spec s8). The folder is read once
+/// recorded (`narrowed_for_platforms`); `--anywhere` counts any platform and tools and asks no version. With no
+/// receipt left to count by default, the check's receipts from any platform and tools (`reads.anywhere`) name the
+/// platform or the tool that differs. `--here` changes nothing. It does not read the checks' outside inputs (spec s8). The folder is read once
 /// (`seams.read_folder`): each check takes its hash from that read, and the read's entries are copied whole at most once
 /// (hashing a check's covered subset copies that subset again), the first time a check's receipt is on other covered code (`seams.covered_code_in`), then lent to every later such
 /// check to name what changed; a copy that fails is not kept, so a later check tries again.
@@ -67,7 +68,9 @@ pub(crate) fn wired_status_with(
         Ok(kept.get_or_init(|| covered.entries))
     };
     let disputed_tests = |dispute: &receipts::Dispute| store.disputed_tests_in_folder(dispute);
-    let reads = StatusReads { disputed_tests: &disputed_tests, entries: &entries };
+    let anywhere =
+        |c: &checks::Check| receipts::narrowed_candidates(&store.receipts(&c.id), &receipts::Narrowing::default());
+    let reads = StatusReads { disputed_tests: &disputed_tests, entries: &entries, anywhere: &anywhere };
     let now = receipts::now_ms();
     let tool_versions = |c: &checks::Check| (seams.tool_versions)(c, &d.top);
     let versions = shared_versions(&tool_versions);

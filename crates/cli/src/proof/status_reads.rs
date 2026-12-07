@@ -1,7 +1,7 @@
 //! status_reads: what `check_status` asks its caller to read for it (spec s8).
 //! No sibling test: it only declares a plain struct.
 use checks::Check;
-use receipts::{CoverEntry, Dispute};
+use receipts::{CoverEntry, Dispute, StoredReceipt};
 
 /// The reads `check_status` needs beyond the receipts and the hash it is given, so it reads nothing from the disk
 /// itself.
@@ -12,4 +12,7 @@ pub struct StatusReads<'a> {
     /// could not be read. `check_status` calls it only for a check whose receipt is on other covered code than the
     /// check's hash, to name what changed.
     pub entries: &'a dyn Fn(&Check) -> Result<&'a [CoverEntry], String>,
+    /// The check's receipts from any platform and tools, narrowed as for `--anywhere`. `check_status` calls it only
+    /// when no candidate is left and the narrowing has a `here`, to name the platform or the tool that differs.
+    pub anywhere: &'a dyn Fn(&Check) -> Vec<StoredReceipt>,
 }

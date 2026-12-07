@@ -25,6 +25,7 @@ fn fresh(id: &str, age_ms: u64, dispute: Option<Dispute>, disputed_tests: Vec<St
         others: vec![],
         flaky_counts: false,
         unmatched: None,
+        not_answering: false,
     }
 }
 

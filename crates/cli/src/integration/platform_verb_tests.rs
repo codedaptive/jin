@@ -72,9 +72,11 @@ macro_rules! platform_verb_cases {
                 let id = &ids[$answer];
                 let platform = &platforms[$platform];
                 let verdict = $verdict;
-                if verdict == "show_none" {
-                    assert_eq!(code, 2, "{out} {err}");
-                    assert_eq!(out.lines().find(|line| line.starts_with("receipt  ")), None, "{out}");
+                if verdict == "show_unmatched_owed" {
+                    assert_eq!(code, 6, "{out} {err}");
+                    assert!(out.contains(id), "{out}");
+                    assert!(out.contains(&platforms[1]), "{out}");
+                    assert_eq!(out.lines().last(), Some(format!("next: each platform the check names needs its own receipt: on {}, run: ccjin run demo", platforms[0]).as_str()), "{out}");
                     return;
                 }
                 if verdict == "show_disputed" {
@@ -169,7 +171,7 @@ fn platform_verb_owed_show_by_id() {
 fn platform_verb_other_only_show_names_other_platform() {
     let (repo, _, platforms) = platform_fixture(0, OTHER_ONLY);
     let (code, out, err) = repo.run(&["show", "demo"]);
-    assert_eq!(code, 2, "{out} {err}");
+    assert_eq!(code, 0, "{out} {err}");
     assert!(format!("{out}{err}").contains(&platforms[1]), "{out} {err}");
 }
 
@@ -200,7 +202,29 @@ fn platform_verb_other_failed_run_names_the_runs_own_file() {
     assert_eq!(check["verdict"], "failed", "{out}");
     assert_eq!(check["receipt"], ids[0], "{out}");
     assert_eq!(check["platform"], platforms[1], "{out}");
+    assert_eq!(check["answered"], true, "{out}");
+    assert!(check["ran_seconds"].as_u64().is_some(), "{out}");
+    assert_eq!(check["ran_duration"], "measured", "{out}");
     assert_eq!(check["receipt_file"], format!("validation/jin/demo/{}.json", new_ids[0]), "{out}");
+}
+
+#[test]
+fn platform_verb_other_failed_run_text_distinguishes_deciding_receipt_from_local_run() {
+    let (repo, ids, platforms) = platform_fixture(2, OTHER_FAILED);
+    let before = receipt_ids(&repo);
+    let (code, out, err) = repo.run(&["run"]);
+    assert_eq!(code, 1, "{out} {err}");
+    let after = receipt_ids(&repo);
+    let new_ids: Vec<_> = after.difference(&before).collect();
+    assert_eq!(new_ids.len(), 1, "this machine's part runs: {out} {err}");
+    assert!(out.lines().any(|line| line == format!("  receipt: validation/jin/demo/{}.json", new_ids[0])), "{out}");
+    let line = out.lines().find(|line| line.starts_with("demo  ")).unwrap();
+    assert_eq!(line.split("  ").nth(2), Some("failed"), "{line}");
+    assert!(!line.contains("not run again"), "{line}");
+    assert!(!line.contains("nothing it covers has changed"), "{line}");
+    let prefix = format!("receipt {}, {} decides; ran here ", ids[0], platforms[1]);
+    let seconds = line.split_once(&prefix).and_then(|(_, rest)| rest.strip_suffix(" s"));
+    assert!(seconds.is_some_and(|seconds| seconds.parse::<u64>().is_ok()), "{line}");
 }
 
 const A: &[(usize, Verdict)] = &[(0, Verdict::Proven), (1, Verdict::Failed)];
@@ -243,7 +267,7 @@ platform_verb_cases! {
     platform_verb_owed_show: 3, OWED, &["show", "demo"], 0, 0, "show_owed";
     platform_verb_owed_show_json: 3, OWED, &["show", "demo", "--json"], 0, 0, "show_owed";
     platform_verb_other_only_run: 2, OTHER_ONLY, &["run"], 0, 0, "ran";
-    platform_verb_other_only_show: 2, OTHER_ONLY, &["show", "demo"], 0, 0, "show_none";
+    platform_verb_other_only_show: 2, OTHER_ONLY, &["show", "demo"], 0, 1, "show_unmatched_owed";
     platform_verb_dispute_show: 2, LOCAL_DISPUTE, &["show", "demo"], 1, 0, "show_disputed";
     platform_verb_ran_owed_run: 3, OTHER_ONLY, &["run"], 0, 2, "ran_unproven";
     platform_verb_failed_dispute_run: 2, FAILED_DISPUTE, &["run"], 2, 1, "failed_dispute";

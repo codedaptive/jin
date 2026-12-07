@@ -20,12 +20,13 @@ pub struct CheckReport {
     /// Where this run moved an earlier results file at the check's `results` path, repository-relative with `/`
     /// (spec s10); None when nothing was moved.
     pub moved_results: Option<String>,
-    /// Answered from a receipt: nothing ran.
+    /// Answered from a receipt: nothing ran, unless another platform's receipt decides, when `ran_seconds` and
+    /// `ran_duration` are this machine's run.
     pub answered: bool,
-    /// The run's wall seconds, rounded to whole seconds, when it ran and its wall was measured.
+    /// The run's wall seconds, rounded to whole seconds, when this machine ran and its wall was measured.
     pub ran_seconds: Option<u64>,
     /// What is known of the run's wall time, when it ran: `measured` beside `ran_seconds`, else the word that says
-    /// why there is no number; None when a receipt answered.
+    /// why there is no number; None when a receipt answered and this machine did not run.
     pub ran_duration: Option<receipts::DurationWord>,
     /// The failing tests the run named.
     pub failures: Vec<FailingTest>,

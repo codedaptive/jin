@@ -29,7 +29,7 @@ impl Proving for Fake {
 
 /// The fixture's proven receipt, from this machine's store, with `log` as the log the seam found.
 fn found(log: Option<&str>) -> Result<Option<Shown>, SeamError> {
-    Ok(Some(Shown { receipt: show_fixture(true), folder: None, log: log.map(|l| l.as_bytes().to_vec()), tests: None, for_check: false, disputed: false, owed: vec![], fresh_age_ms: None, dispute: None, disputed_tests: vec![], others: vec![], flaky_counts: false, unmatched: None }))
+    Ok(Some(Shown { receipt: show_fixture(true), folder: None, log: log.map(|l| l.as_bytes().to_vec()), tests: None, for_check: false, disputed: false, owed: vec![], fresh_age_ms: None, dispute: None, disputed_tests: vec![], others: vec![], flaky_counts: false, unmatched: None, not_answering: false }))
 }
 
 /// The proven fixture's facts as `show_plain` writes them (store only).
@@ -256,25 +256,38 @@ fn verb_show_answers_each_outcome_of_the_seam() {
     assert_eq!(verb_show(&args, &Fake(Ok(Some(shown))), Path::new("/r")), Answer { stdout, code: 0, ..Answer::default() });
 
     // found for a check: each other named platform's newest receipt is one line after the facts, before next:, and an
-    // object in the JSON `others` array; a receipt that stands only elsewhere answers nothing (2) and names what differs
+    // object in the JSON `others` array; a receipt that stands only elsewhere names what differs and exits with its
+    // verdict's code (proven 0); this machine's newest receipt whose verdict answers nothing names it and exits with its
+    // verdict's code (hung 5, no tests 4)
     let other = receipts::Answer {
         receipt: receipts::Receipt { platform: "linux-x86_64".into(), ..show_fixture(false) },
         in_directory: true,
     };
     let differs = receipts::Mismatch::Platform { recorded: "linux-x86_64".into(), current: "macos-arm64".into() };
     let rows = [
-        ("others plain", false, None, 0,
+        ("others plain", false, None, None, 0,
          format!("{FACTS}other    linux-x86_64  failed  receipt 8b21d04c7e11a3f2\nnext: the whole output: ccjin show 0123456789abcdef --log\n")),
-        ("others json", true, None, 0,
+        ("others json", true, None, None, 0,
          format!("{{\"verb\":\"show\",{MEMBERS},\"for_check\":true,\"disputed\":false,\"owed\":[],\"others\":[{{\"platform\":\"linux-x86_64\",\"verdict\":\"failed\",\"receipt\":\"8b21d04c7e11a3f2\"}}],\"exit\":0,\"next\":\"the whole output: ccjin show 0123456789abcdef --log\"}}\n")),
-        ("unmatched plain", false, Some(differs.clone()), 2,
+        ("unmatched plain", false, Some(differs.clone()), None, 0,
          "ccjin: no receipt answers check search-unit on this machine: receipt 0123456789abcdef (proven) was made on linux-x86_64, this machine is macos-arm64\nnext: ccjin run search-unit, or to see it: ccjin show search-unit --anywhere\n".to_string()),
+        ("not answering plain", false, None, Some(Verdict::Hung), 5,
+         "ccjin: no receipt answers check search-unit on this machine: its newest receipt 0123456789abcdef (hung) answers nothing: killed after 600 s\nnext: ccjin run search-unit\n".to_string()),
+        ("not answering json", true, None, Some(Verdict::Hung), 5,
+         r#"{"verb":"show","error":"no receipt answers check search-unit on this machine","receipt":"0123456789abcdef","verdict":"hung","reason":"killed after 600 s","exit":5,"next":"ccjin run search-unit"}"#.to_string() + "\n"),
+        ("not answering no tests plain", false, None, Some(Verdict::NoTests), 4,
+         "ccjin: no receipt answers check search-unit on this machine: its newest receipt 0123456789abcdef (no tests) answers nothing: killed after 600 s\nnext: ccjin run search-unit\n".to_string()),
     ];
-    for (name, json, unmatched, code, stdout) in rows {
+    for (name, json, unmatched, not_answering, code, stdout) in rows {
         let mut shown = found(None).unwrap().unwrap();
         shown.for_check = true;
         shown.others = vec![other.clone()];
         shown.unmatched = unmatched;
+        if let Some(verdict) = not_answering {
+            shown.not_answering = true;
+            shown.receipt.outcome.verdict = verdict;
+            shown.receipt.outcome.reason = "killed after 600 s".into();
+        }
         let args = ShowArgs { target: "search-unit".into(), log: false, json, tests: false, anywhere: false };
         assert_eq!(verb_show(&args, &Fake(Ok(Some(shown))), Path::new("/r")), Answer { stdout, code, ..Answer::default() }, "{name}");
     }
