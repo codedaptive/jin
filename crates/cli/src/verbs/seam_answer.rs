@@ -2,7 +2,7 @@
 use super::{answer_from_report, Answer};
 use crate::exit::ExitStatus;
 use crate::json::{json_text, JsonValue};
-use crate::report::Report;
+use crate::report::{render_json, render_plain, Problem, Report};
 use crate::seam::SeamError;
 
 type Members = Vec<(String, JsonValue)>;
@@ -13,7 +13,8 @@ type Members = Vec<(String, JsonValue)>;
 /// file in the repository, nothing for `ccjin reproduce` to run again and a check file
 /// `ccjin init` could not propose (next: write jin.toml by hand) are usage errors (2), as are a path a selected check
 /// covers that the folder left out (next: its fix, spec s8) and the check files' problems, which are answered as a
-/// report of them. A commit with no check file has nothing to
+/// report of them. Receipt files `ccjin checks` could not read are answered as a report of them too, but with 5
+/// (could not finish; next: make every one of them readable). A commit with no check file has nothing to
 /// prove, so it is unproven (6, spec s12).
 /// Text ends with a `next: ` line; JSON is one object with `exit` and `next`.
 pub fn seam_answer(e: &SeamError, verb: &'static str, json: bool) -> Answer {
@@ -60,6 +61,7 @@ pub fn seam_answer(e: &SeamError, verb: &'static str, json: bool) -> Answer {
         SeamError::Problems(p) => {
             return answer_from_report(&Report { verb, problems: p.clone(), ..Report::default() }, json)
         }
+        SeamError::Unreadable(p) => return unreadable_answer(p, verb, json),
     };
     let code = status as u8;
     let stdout = if json {
@@ -71,6 +73,20 @@ pub fn seam_answer(e: &SeamError, verb: &'static str, json: bool) -> Answer {
     } else {
         format!("ccjin: {what}\nnext: {next}\n")
     };
+    Answer { stdout, code, ..Answer::default() }
+}
+
+/// The report of `problems` (receipt files `verb` could not read) with exit 5, its next step naming every one of them
+/// to make readable. It does not go through `answer_from_report`, whose exit for any problem is 2.
+fn unreadable_answer(problems: &[Problem], verb: &'static str, json: bool) -> Answer {
+    let files = problems.iter().map(|p| p.file.as_str()).collect::<Vec<_>>().join(", ");
+    let next = format!(
+        "{files} cannot be read: make {} readable, then run ccjin {verb} again",
+        if problems.len() == 1 { "it" } else { "them" }
+    );
+    let r = Report { verb, problems: problems.to_vec(), ..Report::default() };
+    let code = ExitStatus::Broke as u8;
+    let stdout = if json { render_json(&r, code, &next, None) } else { render_plain(&r, &next) };
     Answer { stdout, code, ..Answer::default() }
 }
 

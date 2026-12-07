@@ -2,7 +2,9 @@
 //! first refuses a folder in a jj workspace that is not colocated as not a
 //! git repository (spec s8). It answers `checks` from the tracked check files, the paths git lists and the
 //! paths in git's index that are not checked out (for cover globs that match no file, or only files not checked out)
-//! and the files refused as receipts under validation/jin/, `status` refusing those files too, then from the receipts
+//! and the files refused as receipts under validation/jin/ (one it cannot read is a problem it could not check,
+//! exit 5, unless another problem gives 2), `status` refusing the files that are not receipts (a check standing on a
+//! receipt file it cannot read is unproven, exit 6), then from the receipts
 //! the store knows of (under `--here`, with this machine's tool versions asked likewise), `proven` at any commit
 //! from that commit alone (under `--here`, with this machine's tool versions asked from the working folder), both
 //! counting only receipts validly signed by the build that made them, `run` by running each check through the
@@ -11,8 +13,9 @@
 //! receipt id or by check (the receipt standing for its code now), with its test names when asked, `reproduce` by
 //! running a check again at a commit in a clean checkout and keeping the receipt that says what it repeated,
 //! `init` by proposing a jin.toml from the build files when none is at the top, with a learning run of each
-//! proposed check before writing it (spec s4) unless `--no-learn`, making validation/jin/ and adding the .gitattributes line `validation/jin/** -diff`, `learn` by running each selected check once
-//! under the runners crate's tracer, writing no receipt, and `clean` by sweeping the store's old logs and moved
+//! proposed check before writing it (spec s4) unless `--no-learn`, making validation/jin/ and adding the
+//! .gitattributes line `validation/jin/** -diff`, `learn` by running each selected check once under the runners
+//! crate's tracer, writing no receipt, and `clean` by sweeping the store's old logs and moved
 //! results files through the receipts crate, keeping every receipt.
 use super::checks_answer::checks_answer;
 use super::declared_checks::declared_checks;
@@ -20,6 +23,7 @@ use super::glob_notes::glob_notes;
 use super::glob_problems::glob_problems;
 use super::non_colocated_jj::non_colocated_jj;
 use super::not_checked_out_paths::not_checked_out_paths;
+use super::problem_from_checks::problem_from_checks;
 use super::wired_clean::wired_clean;
 use super::wired_init::wired_init;
 use super::wired_learn::wired_learn;
@@ -32,6 +36,7 @@ use super::{InitOutcome, LearnOutcome, Proving, RunOutcome, SeamError, Shown};
 use crate::args::{InitArgs, LearnArgs, ProvenArgs, ReproduceArgs, RunArgs, ShowArgs, StatusArgs};
 use crate::proof::problem_from_refused;
 use crate::report::{CheckReport, ReproduceReport};
+use receipts::ReceiptFileError;
 use std::path::Path;
 
 /// The seam `ccjin` runs with.
@@ -41,20 +46,31 @@ impl Proving for Wired {
     /// Every check in the jin.toml files git tracks anywhere in the repository holding `folder`; an untracked
     /// check file is not read. A file a check names counts as in the repository when git tracks it or lists it as
     /// untracked and not ignored. Each .json file in a check's folder under validation/jin/ that is not a
-    /// receipt is a problem naming that file (spec s7). Each glob item of a check's `covers` that matches no path
-    /// git lists there (tracked files on disk, not skip-worktree, and untracked files not ignored) and no path in
-    /// git's index, outside validation/jin/ and .jin/, is a problem at the item; one that matches only paths
-    /// in git's index that are not checked out (skip-worktree or missing: outside a sparse cone, or deleted) is a note
-    /// on its check's report, which changes neither verdict nor exit. The directory is only read, and no store is opened.
+    /// receipt is a problem naming that file (spec s7). Each one that cannot be read is a problem too, listed after
+    /// the others, so the first problem's fix stays the next step (exit 2); when those are the only problems, the
+    /// answer is `SeamError::Unreadable` (could not finish, exit 5). Each glob item of a check's `covers` that
+    /// matches no path git lists there (tracked files on disk, not skip-worktree, and untracked files not ignored)
+    /// and no path in git's index, outside validation/jin/ and .jin/, is a problem at the item; one that matches
+    /// only paths in git's index that are not checked out (skip-worktree or missing: outside a sparse cone, or
+    /// deleted) is a note on its check's report, which changes neither verdict nor exit. The directory is only
+    /// read, and no store is opened.
     /// A folder in a jj workspace that is not colocated is refused first, as not a git repository.
     fn checks(&self, folder: &Path) -> Result<Vec<CheckReport>, SeamError> {
         readable(folder)?;
         let mut d = declared_checks(folder)?;
-        let refused = receipts::read_directory_heads(&d.top).refused;
+        let (unreadable, refused): (Vec<_>, Vec<_>) = receipts::read_directory_heads(&d.top)
+            .refused
+            .into_iter()
+            .partition(|e| matches!(e, ReceiptFileError::Io { .. }));
         d.checked.problems.extend(refused.iter().map(|e| problem_from_refused(&d.top, e)));
         let not_checked_out = not_checked_out_paths(&d.top)?;
         d.checked.problems.extend(glob_problems(&d.checked.checks, &d.files, &d.paths, &not_checked_out));
         d.checked.problems.sort_by(|a, b| (&a.file, a.line, a.col).cmp(&(&b.file, b.line, b.col)));
+        let unreadable: Vec<_> = unreadable.iter().map(|e| problem_from_refused(&d.top, e)).collect();
+        if d.checked.problems.is_empty() && !unreadable.is_empty() {
+            return Err(SeamError::Unreadable(unreadable.iter().map(problem_from_checks).collect()));
+        }
+        d.checked.problems.extend(unreadable);
         let notes = glob_notes(&d.checked.checks, &d.files, &d.paths, &not_checked_out);
         let mut reports = checks_answer(&d.checked, &|p| procio::which(p).is_some())?;
         for (report, notes) in reports.iter_mut().zip(notes) {

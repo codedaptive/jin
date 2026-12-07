@@ -1,8 +1,8 @@
-//! Status refuses a directory file that is not a receipt, passes over a bad store copy, reports an unreadable one.
+//! Status handles invalid directory files and invalid or unreadable store copies, including from other platforms.
 
 use std::fs;
 
-use super::publish_receipt::publish_receipt;
+use super::{publish_receipt::publish_receipt, publish_receipt_on_platform::publish_receipt_on_platform};
 use super::scratch_repo::{Scratch, CHECK};
 use receipts::Verdict;
 
@@ -47,6 +47,37 @@ fn status_ignores_a_store_file_that_is_not_a_receipt() {
     let (code, out, err) = repo.run(&["status"]);
     assert_eq!(code, 6, "{out} {err}");
     assert_eq!(out.lines().last(), Some("next: ccjin run"), "{out}");
+}
+
+#[test]
+fn status_ignores_a_bad_store_receipt_from_another_platform() {
+    let repo = Scratch::fixture();
+    let platform = receipts::current_platform();
+    let other_platform = if platform == "linux-x86_64" { "macos-arm64" } else { "linux-x86_64" };
+    repo.write("src/a.txt", "two\n");
+    let id = publish_receipt_on_platform(&repo.0, CHECK, receipts::Verdict::Proven, &[], other_platform);
+    fs::remove_file(repo.0.join("validation/jin/demo").join(format!("{id}.json"))).unwrap();
+    let (code, out, err) = repo.run(&["status", "--json"]);
+    assert_eq!(code, 6, "{out} {err}");
+    let report: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(report["checks"][0]["receipt"], id, "{out}");
+
+    let file = repo.0.join(".jin/receipts/demo").join(format!("{id}.json"));
+    let text = fs::read_to_string(&file).unwrap();
+    fs::write(&file, text.replacen("\"proven\"", "\"failed\"", 1)).unwrap();
+    let (code, out, err) = repo.run(&["status", "--json"]);
+    assert_eq!(code, 6, "{out} {err}");
+    let report: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(report["checks"][0]["receipt"], serde_json::Value::Null, "{out}");
+    assert_eq!(
+        report["checks"][0]["reason"],
+        format!("no receipt for this code made here ({platform}, with this machine's tool versions)"),
+        "{out}"
+    );
+    assert_eq!(report["problems"], serde_json::json!([]), "{out}");
+    let notes = report["checks"][0]["notes"].as_array().unwrap();
+    assert_eq!(notes.len(), 1, "{out}");
+    assert!(notes[0].as_str().unwrap().starts_with(&format!("store copy of receipt {id} is not a receipt: ")), "{out}");
 }
 
 #[test]

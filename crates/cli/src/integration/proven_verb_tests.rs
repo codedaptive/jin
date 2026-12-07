@@ -108,3 +108,20 @@ fn m2_proven_package_manifest_blob_read_failure_is_broken() {
     let (code, out, err) = repo.run(&["proven", "HEAD"]);
     assert_eq!(code, 5, "{out} {err}");
 }
+
+#[test]
+fn proven_an_unreadable_receipt_blob_is_could_not_finish() {
+    let repo = Scratch::fixture();
+    let id = publish_receipt(&repo.0, CHECK, Verdict::Proven, &[]);
+    repo.commit("receipt");
+    let blob = repo.git(&["rev-parse", &format!("HEAD:validation/jin/demo/{id}.json")]);
+    assert_eq!(blob.code, Some(0), "{blob:?}");
+    let blob_id = String::from_utf8(blob.stdout).unwrap();
+    let blob_id = blob_id.trim();
+    fs::remove_file(repo.0.join(".git/objects").join(&blob_id[..2]).join(&blob_id[2..])).unwrap();
+    assert_ne!(repo.git(&["cat-file", "-e", blob_id]).code, Some(0));
+    let (code, out, err) = repo.run(&["proven", "HEAD"]);
+    assert_ne!(code, 2, "{out} {err}");
+    assert_eq!(code, 5, "{out} {err}");
+    assert!(!out.contains("  proven") && !err.contains("  proven"), "{out} {err}");
+}

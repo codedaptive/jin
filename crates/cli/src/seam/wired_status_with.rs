@@ -30,8 +30,9 @@ use std::path::Path;
 /// is on other covered code names what changed by digesting its covered subset (`seams.entry_digest`) from the read's
 /// own entries, copying none, against the covered files that receipt's own file records (`receipts::receipt_files`).
 /// Any file under validation/jin/ that is not a receipt is a problem naming it (exit 2) before any answer; a store
-/// copy that is not a receipt is passed over with a note (`without_bad_store_copies`); a receipt file that cannot be
-/// read leaves the check standing on it unproven with why.
+/// copy that is not a receipt, from any platform, is passed over with a note (`without_bad_store_copies`) before
+/// narrowing, so no answer and no reason names it; a receipt file that cannot be read leaves the check standing on it
+/// unproven with why.
 /// Opening the store rebuilds a missing or stale index from validation/jin/ (item 5); a receipt in the store alone
 /// never proves (spec s7). A receipt without a valid signature by the build that made it, whatever that build
 /// (receipts' lookup), is dropped before the check is answered, with any older receipt of its key and platform it
@@ -70,20 +71,9 @@ pub(crate) fn wired_status_with(
     let store = receipts::open_store(&d.top)
         .map_err(|e| SeamError::Broke(format!("the store .jin/ cannot be opened: {e}")))?;
     let read = (seams.read_folder)(&d.top);
-    let entries = || read.as_ref().map(runners::FolderRead::entries).map_err(Clone::clone);
     let disputed_tests = |dispute: &receipts::Dispute| store.disputed_tests_in_folder(dispute);
     let files =
         |stood: &receipts::StoredReceipt| receipts::receipt_files(&store.receipt_folder(stood), &stood.receipt.id);
-    let anywhere =
-        |c: &checks::Check| receipts::narrowed_candidates(&store.receipts(&c.id), &receipts::Narrowing::default());
-    let reads = StatusReads {
-        top: &d.top,
-        disputed_tests: &disputed_tests,
-        entries: &entries,
-        files: &files,
-        digest: seams.entry_digest,
-        anywhere: &anywhere,
-    };
     let now = receipts::now_ms();
     let tool_versions = |c: &checks::Check| (seams.tool_versions)(c, &d.top);
     let versions = shared_versions(&tool_versions);
@@ -94,10 +84,20 @@ pub(crate) fn wired_status_with(
             let narrowing = narrowing_for(c, &versions, !args.anywhere, args.max_age_ms, args.flaky_ok, now);
             let hash = hash.as_deref().map_err(String::as_str);
             let platforms = receipts::check_rules_of(c).platforms;
-            let (candidates, notes) = without_bad_store_copies(
-                receipts::narrowed_for_platforms(&store.receipts(&c.id), &narrowing, &platforms),
-                &files,
-            );
+            let (kept, notes) = without_bad_store_copies(store.receipts(&c.id), &files);
+            let candidates = receipts::narrowed_for_platforms(&kept, &narrowing, &platforms);
+            let anywhere =
+                |_: &checks::Check| receipts::narrowed_candidates(&kept, &receipts::Narrowing::default());
+            // Built per check: `StatusReads` holds one lifetime, which `kept` bounds.
+            let entries = || read.as_ref().map(runners::FolderRead::entries).map_err(Clone::clone);
+            let reads = StatusReads {
+                top: &d.top,
+                disputed_tests: &disputed_tests,
+                entries: &entries,
+                files: &files,
+                digest: seams.entry_digest,
+                anywhere: &anywhere,
+            };
             let report = check_status(c, &d.files, check_base(c), hash, &candidates, &narrowing, &reads);
             let mut report = with_receipt_parts(report, &store);
             report.notes.extend(notes);
