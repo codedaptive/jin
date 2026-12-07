@@ -243,6 +243,25 @@ the working folder), `session` (string, only when `CODETEAM_SESSION` is set and 
 objects: `id` (string), `receipt` (string or null), `answered` (bool), `verdict` (string), `started_ms` (number or
 null) and `wall_seconds` (number or null, null where unknown)).
 
+## clean
+
+`ccjin clean [--older-than <time>]`: removes the store's old logs and moved results files; receipts are kept. Members in order:
+
+| Member | Type | Holds |
+|---|---|---|
+| `verb` | string | `clean` |
+| `older_than_ms` | number | the age used, in milliseconds: 2592000000 for the 30d default |
+| `logs` | array of strings | the paths removed under `.jin/logs/`, repository-relative, in name order |
+| `moved_results` | array of strings | the paths removed under `.jin/moved-results/<folder>/<file>`, repository-relative, in name order |
+| `exit` | number | 0 |
+| `next` | string | `ccjin run` |
+
+Both arrays are empty when nothing was older than the age, or when the repository has no `.jin/`.
+
+When clean cannot finish: `verb` (`clean`), `error` (string, `broken`), `reason` (string, why), `exit` (5), `next`
+(`<reason>; run ccjin clean again`). Outside a git repository: `verb` (`clean`), `error` (string, `not a git
+repository`), `exit` (2), `next` (`run ccjin inside a git repository`).
+
 ## seam error and usage error
 
 When the seam cannot give a verb its checks, the verb answers one object: `verb` (string, the verb), the error members

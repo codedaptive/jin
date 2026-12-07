@@ -54,11 +54,21 @@ pub trait Proving {
     /// Runs each selected check once, whole, under the tracer, and answers one outcome per check: the paths it read
     /// that its cover leaves out, the programs whose reads were not seen, and its verdict. It writes no receipt. For
     /// a results-file (junit) check, the runners crate first moves an earlier results file into the
-    /// repository's `.jin/moved-results/`, where it is kept (nothing in this build removes it) and the report names it.
-    /// The run's own results file stays where the check wrote it. `Wired`
+    /// repository's `.jin/moved-results/`, where it is kept until `ccjin clean` removes it by its move age, and the
+    /// report names it. The run's own results file stays where the check wrote it. `Wired`
     /// overrides it through the runners crate's learning run (`runners::learn_check`); by default a seam does not
     /// learn and answers `SeamError::Broke`.
     fn learn(&self, _folder: &Path, _args: &LearnArgs) -> Result<Vec<LearnOutcome>, SeamError> {
         Err(SeamError::Broke("this seam does not learn".to_string()))
+    }
+
+    /// Removes from the store `.jin/` of the repository holding `folder` each log and each moved results file older
+    /// than `max_age_ms`, and no receipt: receipts are kept (spec s6 `ccjin clean`, s7); opening the store also
+    /// empties dead writers' `tmp/` entries and can rewrite a stale index. Answers the removed files'
+    /// paths, repository-relative, the logs first and then the moved results files, each in name order. `Wired`
+    /// overrides it through the receipts crate's `Store::sweep`; by default a seam does not clean and answers
+    /// `SeamError::Broke`.
+    fn clean(&self, _folder: &Path, _max_age_ms: u64) -> Result<Vec<String>, SeamError> {
+        Err(SeamError::Broke("this seam does not clean".to_string()))
     }
 }

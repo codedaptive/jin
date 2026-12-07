@@ -4,6 +4,8 @@ mod check_detail;
 mod check_json;
 mod check_lines;
 mod check_report;
+mod clean_json;
+mod clean_plain;
 mod disputed_tests_text;
 mod other_receipt;
 mod failing_test;
@@ -27,6 +29,8 @@ pub use age_text::age_text;
 pub use check_json::check_json;
 pub use check_lines::check_lines;
 pub use check_report::CheckReport;
+pub use clean_json::clean_json;
+pub use clean_plain::clean_plain;
 pub use disputed_tests_text::disputed_tests_text;
 pub use failing_test::FailingTest;
 pub use other_receipt::OtherReceipt;
@@ -53,6 +57,10 @@ mod check_detail_tests;
 mod check_json_tests;
 #[cfg(test)]
 mod check_lines_tests;
+#[cfg(test)]
+mod clean_json_tests;
+#[cfg(test)]
+mod clean_plain_tests;
 #[cfg(test)]
 mod disputed_tests_text_tests;
 #[cfg(test)]

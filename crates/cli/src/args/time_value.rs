@@ -1,9 +1,9 @@
 use super::UsageError;
 
-/// The time in milliseconds of a `<flag> <time>` or `<flag>=<time>` word, for `--max-age` (status, proven) and
-/// `--since` (stats); `rest` gives the next word for the spaced form. `<time>` is a positive whole number and one
-/// unit: `s`, `m`, `h` or `d`. A next word that starts with `--` is not taken as the value, so `<flag> --json`
-/// reports the missing value, as does `<flag>=`.
+/// The time in milliseconds of a `<flag> <time>` or `<flag>=<time>` word, for `--max-age` (status, proven),
+/// `--since` (stats) and `--older-than` (clean); `rest` gives the next word for the spaced form. `<time>` is a
+/// positive whole number and one unit: `s`, `m`, `h` or `d`. A next word that starts with `--` is not taken as the
+/// value, so `<flag> --json` reports the missing value, as does `<flag>=`.
 pub(crate) fn time_value<'a>(
     flag: &str,
     word: &str,

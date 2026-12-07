@@ -15,18 +15,21 @@ use std::path::Path;
 /// `covers` or `also` take in a path the folder's sparse patterns leave out, or whose own `jin.toml` or
 /// `validation/jin/` is left out, refuses the whole run (spec s7, s8; `selected_checks`): no check runs. In all three
 /// nothing is opened or written. Otherwise the store `.jin/` is opened, made when missing, and the outcome names its
-/// root.
+/// root. The folder read `selected_checks` made, when it made one, is the first check's covered code; every other check
+/// reads its own at its start.
 pub(crate) fn wired_run(folder: &Path, args: &RunArgs) -> Result<RunOutcome, SeamError> {
-    let (top, selected, files, local) = match &args.adhoc {
+    let (top, selected, files, local, mut first_read) = match &args.adhoc {
         Some(words) => (
             GitVcs::default().working_copy_root(folder).map_err(|e| seam_error_from_git(&e))?,
             vec![adhoc_check(words)],
             Vec::new(),
             true,
+            None,
         ),
         None => {
-            let (top, selected, files) = selected_checks(folder, &args.selectors, args.level.as_deref())?;
-            (top, selected, files, false)
+            let (top, selected, files, first_read) =
+                selected_checks(folder, &args.selectors, args.level.as_deref())?;
+            (top, selected, files, false, first_read)
         }
     };
     if selected.is_empty() {
@@ -36,7 +39,7 @@ pub(crate) fn wired_run(folder: &Path, args: &RunArgs) -> Result<RunOutcome, Sea
         .map_err(|e| SeamError::Broke(format!("the store .jin/ cannot be opened: {e}")))?;
     let mut outcome = RunOutcome::default();
     for check in &selected {
-        let (report, count) = run_one(check, &files, &top, &mut store, args, local);
+        let (report, count) = run_one(check, &files, &top, &mut store, args, local, first_read.take());
         outcome.reports.push(report);
         outcome.counts.extend(count);
     }

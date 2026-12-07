@@ -1,6 +1,6 @@
 use super::{
-    parse_args, ChecksArgs, Command, InitArgs, InstallArgs, ProvenArgs, ReproduceArgs, RunArgs, ShowArgs, StatusArgs,
-    UninstallArgs, UsageError,
+    parse_args, ChecksArgs, CleanArgs, Command, InitArgs, InstallArgs, ProvenArgs, ReproduceArgs, RunArgs, ShowArgs,
+    StatusArgs, UninstallArgs, UsageError,
 };
 
 fn parse(words: &[&str]) -> Result<Command, UsageError> {
@@ -182,6 +182,12 @@ fn install_and_uninstall_route_to_their_parsers() {
 }
 
 #[test]
+fn clean_routes_to_its_parser() {
+    let expected = CleanArgs { older_than_ms: None, json: true };
+    assert_eq!(parse(&["clean", "--json"]), Ok(Command::Clean(expected)));
+}
+
+#[test]
 fn reproduce_routes_to_reproduce_with_its_receipt_id() {
     let expected = ReproduceArgs { receipt: Some("8b21d04c".to_string()), ..ReproduceArgs::default() };
     assert_eq!(parse(&["reproduce", "8b21d04c"]), Ok(Command::Reproduce(expected)));
@@ -190,11 +196,6 @@ fn reproduce_routes_to_reproduce_with_its_receipt_id() {
 #[test]
 fn init_routes_to_its_parser() {
     assert_eq!(parse(&["init", "--json"]), Ok(Command::Init(InitArgs { json: true, no_learn: false })));
-}
-
-#[test]
-fn verbs_not_in_this_build_are_refused_by_name() {
-    assert_eq!(parse(&["clean"]), usage("ccjin clean is not in this build", "ccjin help"));
 }
 
 #[test]

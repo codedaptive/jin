@@ -1,5 +1,5 @@
 use super::{dispatch, help_text};
-use crate::args::{ChecksArgs, Command, InitArgs, ProvenArgs, RunArgs, ShowArgs, StatusArgs};
+use crate::args::{ChecksArgs, CleanArgs, Command, InitArgs, ProvenArgs, RunArgs, ShowArgs, StatusArgs};
 use crate::build_id::this_build;
 use crate::report::CheckReport;
 use crate::seam::{InitOutcome, Proving, RunOutcome, SeamError, Shown};
@@ -31,6 +31,9 @@ impl Proving for Named {
     fn init_with(&self, _: &Path, _: &InitArgs) -> Result<InitOutcome, SeamError> {
         Err(missing("init-method"))
     }
+    fn clean(&self, _: &Path, _: u64) -> Result<Vec<String>, SeamError> {
+        Err(missing("clean-method"))
+    }
 }
 
 #[test]
@@ -61,6 +64,7 @@ fn each_verb_reaches_its_own_seam_method() {
         (Command::Checks(ChecksArgs::default()), "ccjin: checks cannot finish: checks-method is not installed\n"),
         (Command::Show(ShowArgs::default()), "ccjin: show cannot finish: show-method is not installed\n"),
         (Command::Init(InitArgs::default()), "ccjin: init cannot finish: init-method is not installed\n"),
+        (Command::Clean(CleanArgs::default()), "ccjin: clean cannot finish: clean-method is not installed\n"),
     ];
     for (cmd, start) in cases {
         let a = dispatch(&cmd, &Named, Path::new("/r"), None, None, 0);

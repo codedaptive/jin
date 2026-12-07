@@ -25,6 +25,7 @@ fn names_each_verb_of_this_build_and_its_options() {
         "  ccjin uninstall [--json]",
         "  ccjin reproduce <receipt> [--at <commit>] [--tolerance <p>%] [--json]",
         "  ccjin reproduce --check <id> --at <commit> --claim <name>=<value> [--tolerance <p>%] [--json]",
+        "  ccjin clean [--older-than <time>] [--json]",
     ];
     for line in usage {
         assert!(has_line(line), "help lacks the usage line: {line}");
@@ -44,6 +45,7 @@ fn names_each_verb_of_this_build_and_its_options() {
         ("--flaky-ok", "run, status, proven:"),
         ("--here", "proven:"),
         ("--max-age <time>", "status, proven:"),
+        ("--older-than <time>", "clean:"),
     ];
     for (option, verbs) in options {
         let opens = format!("  {option} ");
@@ -63,6 +65,7 @@ fn names_each_verb_of_this_build_and_its_options() {
         ("install", "~/.local/bin"),
         ("uninstall", "what install placed"),
         ("reproduce", "clean checkout"),
+        ("clean", "receipts are kept"),
     ];
     for (verb, token) in verbs {
         let opens = format!("  {verb}  ");
@@ -79,7 +82,8 @@ fn lists_every_exit_code() {
          resolve,",
         "     a check file ccjin init cannot propose (a build file it cannot resolve, or a clash with a check file)",
         "  1  at least one check failed",
-        "  5  a run hung or broke, a check is disputed, install could not write, or init could not read or write",
+        "  5  a run hung or broke, a check is disputed, install could not write, or init could not read or write, or \
+         clean could not open the store",
         "  3  a check's runner or tool is not available",
         "  4  a check ran no test",
         "  7  a check is flaky, and flaky does not count for it",
@@ -123,17 +127,12 @@ fn says_which_verbs_answer_in_this_build() {
         "  ccjin install and ccjin uninstall answer.",
         "  ccjin reproduce answers, for a receipt and for a claim at a commit.",
         "  ccjin proven answers at any commit, read from the commit alone.",
+        "  ccjin clean answers.",
     ];
     for line in lines {
         assert!(has_line(line), "help lacks the line: {line}");
     }
+    assert!(!help_text().contains("not in this build"), "help says a verb is not in this build");
     assert!(!help_text().contains("--trust"), "help names --trust");
     assert!(!help_text().contains("passes no run output through"), "help says --live passes nothing through");
-}
-
-#[test]
-fn names_the_verbs_not_in_this_build() {
-    for line in ["  clean is not in this build.", "  It answers exit 2, \"ccjin clean is not in this build\"."] {
-        assert!(has_line(line), "help lacks the line: {line}");
-    }
 }

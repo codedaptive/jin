@@ -22,6 +22,7 @@ mod stats_json;
 mod stats_plain;
 mod usage_answer;
 mod verb_checks;
+mod verb_clean;
 mod verb_init;
 mod verb_install;
 mod verb_learn;
@@ -49,6 +50,7 @@ pub(crate) use stats_json::stats_json;
 pub(crate) use stats_plain::stats_plain;
 pub(crate) use usage_answer::usage_answer;
 pub use verb_checks::verb_checks;
+pub use verb_clean::verb_clean;
 pub use verb_init::verb_init;
 pub use verb_install::verb_install;
 pub use verb_learn::verb_learn;
@@ -104,6 +106,8 @@ mod stats_plain_tests;
 mod verb_stats_tests;
 #[cfg(test)]
 mod verb_checks_tests;
+#[cfg(test)]
+mod verb_clean_tests;
 #[cfg(test)]
 mod verb_init_tests;
 #[cfg(test)]
