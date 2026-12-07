@@ -18,6 +18,7 @@ git_add_id::checkout_crlf
 git_add_id::edit_content
 git_add_id::edit_line_endings_only
 git_add_id::jj_sparse_crlf_keys_like_lf
+git_add_id::untracked_crlf_keys_like_git_commit
 git_add_id::untracked_executable_keys_like_git_commit
 go::compile_failure_is_failed_without_entries
 go::go_tool_version_has_no_go_prefix
@@ -25,6 +26,7 @@ go::json_table_entries_and_failure_details
 go::only_skipped_tests_are_no_tests
 go::plain_form_entries
 go::verbose_table_entries
+idle::a_silent_idle_run_is_hung_after_the_checks_idle_secs
 item18::caller_before_hash_detects_edit_before_run
 item18::covered_edit_breaks_run_and_keeps_exit_code
 item18::covered_edit_keeps_junit_entries_and_exit_code

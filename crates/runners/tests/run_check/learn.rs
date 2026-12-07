@@ -80,7 +80,6 @@ fn learn_reports_reads_outside_cover_and_honors_also() {
             check.also = vec!["fixtures/data.txt".into()];
         }
         let watch = Watch {
-            hang_window: Watch::default().hang_window,
             tick: Duration::from_millis(100),
             kill_grace: Duration::from_secs(1),
             alive_every: None,

@@ -44,11 +44,11 @@ impl TempDir {
         self.run_with(check, &RunOptions::default())
     }
 
-    /// Runs under the spec's hang window (`Watch::default`, 600 s), so a real build that goes quiet on a loaded
-    /// machine is not stopped as hung; a test that needs a short window uses `run_watched`.
+    /// Runs with a short tick and grace; the hang window is the check's `idle_secs`, 600 s from `check()`, so a real
+    /// build that goes quiet on a loaded machine is not stopped as hung. A test that needs a short window sets
+    /// `idle_secs` on its check.
     pub fn run_with(&self, check: &Check, options: &RunOptions) -> CheckRun {
         let watch = Watch {
-            hang_window: Watch::default().hang_window,
             tick: Duration::from_millis(100),
             kill_grace: Duration::from_secs(1),
             alive_every: None,
@@ -103,8 +103,8 @@ pub fn check(kind: Kind, runner: Option<&str>, command: &[&str]) -> Check {
         Cover::Repository,
     );
     check.runner = runner.map(str::to_owned);
-    // A run past its limit is recorded as hung, so the limit matches the hang window: a working build on a
-    // loaded machine is not stopped, and a stuck one still ends.
+    // A run past its limit is recorded as hung, so the limit matches the check's default idle of 600 s: a working
+    // build on a loaded machine is not stopped, and a stuck one still ends.
     check.limit_secs = Some(600);
     check
 }

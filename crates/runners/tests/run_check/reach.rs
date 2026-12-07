@@ -22,7 +22,6 @@ fn pytest_reach_runs_only_selected_file_without_missing_tests() {
         ..RunOptions::default()
     };
     let watch = Watch {
-        hang_window: Watch::default().hang_window,
         tick: Duration::from_millis(100),
         kill_grace: Duration::from_secs(1),
         alive_every: None,

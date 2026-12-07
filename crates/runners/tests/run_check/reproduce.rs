@@ -52,7 +52,6 @@ fn fixture(dir: &TempDir, unix: &str, windows: &str) {
 
 fn watch() -> Watch {
     Watch {
-        hang_window: Duration::from_secs(60),
         tick: Duration::from_millis(100),
         kill_grace: Duration::from_secs(1),
         alive_every: None,

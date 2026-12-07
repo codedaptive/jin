@@ -80,6 +80,22 @@ fn untracked_executable_keys_like_git_commit() {
 }
 
 #[test]
+fn untracked_crlf_keys_like_git_commit() {
+    let dir = TempDir::new();
+    let root = dir.path("");
+    let path = dir.path("file.txt");
+    let check = check(Kind::Command, None, &["true"]);
+    git(&root, &["config", "core.autocrlf", "true"]);
+    fs::write(&path, b"one\r\ntwo\r\n").unwrap();
+    let untracked = runners::cover::read_covered_code(&check, &root).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), b"one\r\ntwo\r\n");
+    commit(&root);
+    let committed = runners::cover::read_covered_code(&check, &root).unwrap();
+    assert_eq!(untracked.hash, committed.hash);
+    assert_eq!(untracked.entries, committed.entries);
+}
+
+#[test]
 fn jj_sparse_crlf_keys_like_lf() {
     if !Command::new("jj").arg("--version").output().is_ok_and(|output| output.status.success()) {
         println!("skip: jj is not on PATH");

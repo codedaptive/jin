@@ -36,11 +36,12 @@ use super::{CheckRun, RunOptions, Watch};
 use crate::cover::{read_covered_code, CoveredCode};
 use crate::sealed::write_sealed_copy;
 
-/// Runs `check` from its file's folder, its whole output logged to `log`, watched as `watch` says and stopped at
-/// the check's limit, and gives its outcome, test entries, procio's report, the covered-code hash before and after
-/// the run, the tests of `options.last_tests` that did not run, where the results file it read is, and where an
-/// earlier results file was moved into the store. The program is started by `start`, given the `RunSpec` built for
-/// the run; its report is the first run's.
+/// Runs `check` from its file's folder, its whole output logged to `log`, stopped as hung after the check's
+/// `idle_secs` of no output with its whole process tree idle, watched with the tick, grace, alive line and
+/// pass-through `watch` gives, and stopped at the check's limit, and gives its outcome, test entries, procio's
+/// report, the covered-code hash before and after the run, the tests of `options.last_tests` that did not run, where
+/// the results file it read is, and where an earlier results file was moved into the store. The program is started by
+/// `start`, given the `RunSpec` built for the run; its report is the first run's.
 ///
 /// `repo_root` must be the repository's top folder: the covered code's paths are relative to the repository top. The
 /// covered code is `options.before`, or read from `repo_root` first. Nothing is started, and the report is `None`, at
@@ -109,7 +110,7 @@ pub(crate) fn run_check_with(
         };
     let spec = RunSpec {
         limit: check.limit_secs.map(Duration::from_secs),
-        hang_window: watch.hang_window,
+        hang_window: Duration::from_secs(check.idle_secs),
         kill_grace: watch.kill_grace,
         tick: watch.tick,
         alive_every: watch.alive_every,

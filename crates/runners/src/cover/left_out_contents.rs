@@ -23,7 +23,7 @@ pub(crate) fn left_out_contents(
     left_out: &[(String, RevisionEntryKind)],
     ids: &BTreeMap<String, String>,
 ) -> Result<BTreeMap<String, EntryContent>, String> {
-    let wanted = wanted_entries(left_out, || Ok(ids.clone()))?;
+    let wanted = wanted_entries(left_out, ids)?;
     if wanted.is_empty() {
         return Ok(BTreeMap::new());
     }

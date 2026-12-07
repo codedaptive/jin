@@ -33,7 +33,6 @@ fn measure_reports_named_numbers_and_verdicts() {
             name: (*name).into(), min: *min, max: *max,
         }).collect();
         let watch = Watch {
-            hang_window: Watch::default().hang_window,
             tick: Duration::from_millis(100),
             kill_grace: Duration::from_secs(1),
             alive_every: None,
@@ -87,7 +86,6 @@ fn run_measure_and_versions_gives_the_versions_of_the_run() {
             check.tools = vec![probe.to_str().unwrap().to_owned()];
         }
         let watch = Watch {
-            hang_window: Watch::default().hang_window,
             tick: Duration::from_millis(100),
             kill_grace: Duration::from_secs(1),
             alive_every: None,

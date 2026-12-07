@@ -19,10 +19,10 @@ fn silent_idle_tree_is_hung_and_recorded_processes_are_gone() {
     } else {
         &["sh", "-c", "sleep 30 & echo $$ > pids; echo $! >> pids; sleep 30"]
     };
-    let check = check(Kind::Command, None, words);
-    // A 2 s window, far below the script's 30 s sleeps, so the silent, idle tree is stopped by the hang watch.
+    let mut check = check(Kind::Command, None, words);
+    // A 2 s idle, far below the script's 30 s sleeps, so the silent, idle tree is stopped by the hang watch.
+    check.idle_secs = 2;
     let watch = Watch {
-        hang_window: Duration::from_secs(2),
         tick: Duration::from_millis(100),
         kill_grace: Duration::from_secs(1),
         alive_every: None,
