@@ -25,12 +25,16 @@ pub struct CommitReader {
 
 impl RepoReader for CommitReader {
     /// The blob of the tree entry at `path`: from `read` when this reader has read that blob before, else read with
-    /// one `stored_contents` question and kept. A gitlink, or no entry at `path`, is no file.
+    /// one `stored_contents` question and kept. A link is refused before any read ("<path> is not a file"); a gitlink,
+    /// or no entry at `path`, is no file.
     fn read_file(&self, path: &str) -> Result<Vec<u8>, String> {
         let entry = self.tree.iter().find(|entry| entry.path == path && kind_of(entry) != EntryKind::Folder);
         let Some(entry) = entry else {
             return Err(format!("no file at {path} in the commit"));
         };
+        if entry.kind() == RevisionEntryKind::Link {
+            return Err(format!("{path} is not a file"));
+        }
         if let Some(bytes) = self.read.borrow().get(&entry.id) {
             return Ok(bytes.clone());
         }

@@ -20,7 +20,8 @@ through ccvcslib. A path inside a receipt or an entry is repo-relative and `/`-s
 - `EntryContent`: what the hash is taken over: `File`, `Link` or `Submodule`.
   - `EntryContent::file(executable, bytes)`: a file whose git blob id is not known; the id is computed from the bytes.
   - `EntryContent::file_with_id(executable, bytes, id)`: a file whose git blob id the caller supplies (lowercase hex),
-    so a checkout that differs from the commit only by git's conversions hashes as the commit does.
+    so a checkout that differs from the commit only by git's conversions hashes as the commit does. A file from
+    `commit_entries` carries its blob id and empty bytes.
 - `CoverRules`: a check's `ignore` patterns and `also` paths. `also` wins over `ignore`.
 - `check_cover_rules(check)`: the rules a check declares, as it holds them.
 - `check_cover_paths(check, pinning)`: the paths to list a check's entries under, sorted and unique, or `None` for the
@@ -65,7 +66,9 @@ through ccvcslib. A path inside a receipt or an entry is repo-relative and `/`-s
 
 - `commit_entries(repo, commit, under)`: the covered entries as the commit's tree holds them, sorted by path. It reads
   nothing from the folder. `commit` is an object id: anything else is `EntriesError::Git` before git runs. ccjin's own
-  folders and every `jin.toml` are never entries.
+  folders and every `jin.toml` are never entries. A file or executable file carries its blob id and empty bytes (its
+  digest takes the id only); a link carries its target, read from its blob; a submodule carries its commit with nothing
+  uncommitted. Only the links' blobs are read.
 - `EntriesError`: why entries could not be read: `Git`, `BadOutput` or `NotUtf8Path`.
 
 ## directory (spec s7)
@@ -166,7 +169,8 @@ Each reads from git alone; nothing is read from the folder, written or stored.
   (ids, paths and kinds) and reads no blob; `commit` is an object id, so a name such as `HEAD` is `EntriesError::Git`
   (resolve a name first, for example with `commit_check_files`, whose `CommitFiles::commit` is the id). `read_file`
   reads a blob by its id only when asked and keeps only the blobs it has read; the reader holds none of the tree's
-  contents. A gitlink is a folder that lists as empty, not a file. It is not `Sync`.
+  contents. `read_file` refuses a link with `<path> is not a file`. A gitlink is a folder that lists as empty, not a
+  file. It is not `Sync`.
 - `CheckProof`: one check at a commit: its key and the receipt that governs it, `None` for unproven.
 - `CommitProof`: a commit's checks with their receipts, the problems in its check files and the files it refused.
 - `ProofError`: `NoSuchCommit`, `Entries`, `Key` or `Package`.
