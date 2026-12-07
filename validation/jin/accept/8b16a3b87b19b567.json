@@ -54,7 +54,7 @@
     "after": "4b63aa8789f292d71baa29e3a73101c5f1bb70b19c320c60949c25db9e6aeadd",
     "before": "4b63aa8789f292d71baa29e3a73101c5f1bb70b19c320c60949c25db9e6aeadd",
     "clean": true,
-    "commit": "f4e17748ee1c083fae3e89a2eee55413acda05ba",
+    "commit": "ba95f690a1869cacc19fab1a17d916daa3e81e15",
     "cover": "package",
     "files": {
       ".gitattributes": "c3cb1ed4eb581437f01e2fee5e040112d91c2f31e595a3608652183598fe8858",
@@ -2191,10 +2191,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "41af119418a80d7d",
+  "id": "8b16a3b87b19b567",
   "log": {
-    "chars": 6433,
-    "hash": "1314649d2b561cfdb1e5b0ec7aa65dd7f58e92a0465ac234bfa2008fdcd84e78"
+    "chars": 6432,
+    "hash": "c1110e236b1431f03bbbb13da5e0a47dabd691e3a5d9cd484f9d79e2388a1549"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -2204,53 +2204,22 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "8db4a3f000f04270b11e527e51f621bc34d05883adb8f215464e202b312f2181",
+  "signature": "2f44c046febbade44ef799ec0312ba3f54ff058b3b09719b680f4bef3cf81ddd",
   "tests": {
-    "earlier_list": "564467366255eda1",
+    "earlier_list": "efd747dc679f9b9e",
     "failed": 0,
     "failures": [],
     "list": "efd747dc679f9b9e",
-    "missing": [
-      "secret-186cf0eb5523c99c",
-      "secret-1aa974af86c8a176",
-      "secret-1f1b050112d999be",
-      "secret-318810aa34e693a7",
-      "secret-377f8c3e8f6a83a3",
-      "secret-3c75179e87f32cad",
-      "secret-446248607d0a99fe",
-      "secret-46c259ea795b72be",
-      "secret-5c52567037c7586e",
-      "secret-686b29ea3e670fc6",
-      "secret-690687b7be56f26d",
-      "secret-6b7ec91b3139a58d",
-      "secret-71ce22d7bef4dab2",
-      "secret-7ca1f985f1b45a85",
-      "secret-8c79da862076a2e2",
-      "secret-8c94321b2e13d777",
-      "secret-93124e701765caf2",
-      "secret-9739b69219c10aeb",
-      "secret-a1fb2b559e404fa7",
-      "secret-a9fd269e99620c6b",
-      "secret-baa8ae3e30e17f8f",
-      "secret-c796d7427acd30c0",
-      "secret-cf87d7cc1303b2d0",
-      "secret-d0b80fb4ae237351",
-      "secret-d13388fca524bf30",
-      "secret-d48d7e77792ac1ca",
-      "secret-d72c7175d60ca036",
-      "secret-ee546a3bb107ea1b",
-      "secret-ef2522db62ce9c27",
-      "secret-f262d348e6b8eea8"
-    ],
+    "missing": [],
     "passed": 53,
     "skipped": 0
   },
   "time": {
-    "build_seconds": 199.0,
-    "cpu_seconds": 69.27,
+    "build_seconds": 14.63,
+    "cpu_seconds": 59.92,
     "load": null,
-    "started_ms": 1796342782458,
-    "wall_seconds": 1327.288488833
+    "started_ms": 1796626329822,
+    "wall_seconds": 958.254734834
   },
   "tools": {
     "cargo": "1.95.0",
