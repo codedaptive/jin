@@ -38,4 +38,5 @@ mod show_verb_fresh_tests;
 mod show_verb_legacy_tests;
 mod show_verdict_answers_tests;
 mod stats_verb_tests;
+mod status_changed_files_tests;
 mod status_verb_tests;

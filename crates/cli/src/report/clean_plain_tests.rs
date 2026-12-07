@@ -1,7 +1,7 @@
 use super::clean_plain;
 use receipts::{SweepFailure, Swept};
 
-const AGAIN: &str = "1 path in the store could not be removed; run ccjin clean again";
+const AGAIN: &str = "1 path in the store could not be removed or listed; run ccjin clean again";
 const DENIED: &str = "Permission denied (os error 13)";
 
 /// One case: the removed paths, the failures as (path, why), the age, the next step and the whole answer.
@@ -43,7 +43,7 @@ fn wo_cli_77b_clean_plain() {
             "removed .jin/logs/0123456789abcdef.log\n\
              failed .jin/moved-results/1/results.xml: Permission denied (os error 13)\n\
              ccjin clean: removed 1 log and 0 moved results files older than 30d; receipts are kept\n\
-             next: 1 path in the store could not be removed; run ccjin clean again\n",
+             next: 1 path in the store could not be removed or listed; run ccjin clean again\n",
         ),
         (
             &[],
@@ -52,7 +52,7 @@ fn wo_cli_77b_clean_plain() {
             AGAIN,
             "failed .jin/logs: Permission denied (os error 13)\n\
              ccjin clean: removed 0 logs and 0 moved results files older than 30d; receipts are kept\n\
-             next: 1 path in the store could not be removed; run ccjin clean again\n",
+             next: 1 path in the store could not be removed or listed; run ccjin clean again\n",
         ),
     ];
     for (removed, failed, age, next, expected) in rows {

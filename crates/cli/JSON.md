@@ -264,7 +264,7 @@ null) and `wall_seconds` (number or null, null where unknown)).
 | `moved_results` | array of strings | the paths removed under `.jin/moved-results/<folder>/<file>`, repository-relative, in name order |
 | `failed` | array of objects | present only when the sweep failed to remove or list something: `path` (string, `.jin/`-relative; may be a folder when it could not be listed: `.jin/logs`, `.jin/moved-results` or `.jin/moved-results/<folder>`) and `why` (string, the error's text), in the order the sweep met them; after `moved_results`, before `exit`. With no failures the object is unchanged |
 | `exit` | number | 0 when the sweep is done (also when nothing was old enough or there is no store); 5 when `failed` is not empty |
-| `next` | string | `ccjin run` at exit 0; with failures `<n> path(s) in the store could not be removed; run ccjin clean again` (`1 path in the store ...` for one) |
+| `next` | string | `ccjin run` at exit 0; with failures `<n> path(s) in the store could not be removed or listed; run ccjin clean again` (`1 path in the store ...` for one) |
 
 Both arrays are empty when nothing was older than the age, or when the repository has no `.jin/`.
 
