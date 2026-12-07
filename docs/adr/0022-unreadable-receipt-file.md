@@ -19,3 +19,13 @@ file under `validation/jin/` that is not a receipt", and a file that cannot be r
 taken as a pass, which the product's rules never allow. `ccjin init` and `ccjin clean` already give 5 for a failed
 disk read, so `ccjin checks` does the same. `ccjin status` answers from the store, where a matching receipt needs no
 file read, so its answer stands as built.
+
+## Added the same day
+- **Section 9, the same paragraph: `ccjin proven`.** It reads the receipts from the commit and exits 5, naming the
+  file, when it cannot read one there. Unlike `ccjin status`, it has no key comparison that already settles the
+  answer: the receipt it cannot read might be the proof, so it cannot vouch for the commit. It had exited 2.
+- **Section 7, the store: a store copy is checked when the index is built.** A copy that is not a receipt is passed
+  over and noted, and the directory's receipt answers in its place. This follows from "delete the store and no answer
+  changes": a bad copy must change no answer either. A copy that goes bad after the index is built is not rechecked
+  on each call, since that would read every copy every time, the cost the memory fix removes; the answer stays right
+  meanwhile, and the next rebuild notes it.
