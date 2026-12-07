@@ -1,13 +1,14 @@
 //! check_status: what `ccjin status` says of one check from the receipts it is given (spec s8); it runs no check.
 use checks::{Check, CheckFile};
 use receipts::{
-    changed_since, check_cover_rules, check_definition_hash_with, check_rules_of, code_hash, flaky_counts, make_key,
-    standing_for_key, unmatched_for_key, verdict_answers, verdict_label, whole_check_receipt, DefinitionHash, Here,
-    Narrowing, Receipt, ReceiptKey, StoredReceipt, Verdict as ReceiptVerdict,
+    check_definition_hash_with, check_rules_of, flaky_counts, make_key, standing_for_key, unmatched_for_key,
+    verdict_answers, verdict_label, whole_check_receipt, DefinitionHash, Here, Narrowing, ReceiptKey, StoredReceipt,
+    Verdict as ReceiptVerdict,
 };
 
 use super::answered_by::answered_by;
-use super::{cover_of_at, disputed_report, failed_beside_dispute, latest_receipt, standing_report, StatusReads};
+use super::check_changed::check_changed;
+use super::{disputed_report, failed_beside_dispute, latest_receipt, standing_report, StatusReads};
 use crate::report::{mismatch_text, CheckReport, OtherReceipt, Verdict};
 
 /// `base` answered for `check` on the code it covers now, by its covered-code `hash`, or why that code could not be
@@ -69,9 +70,9 @@ pub fn check_status(
         };
     }
     match &standing.receipt {
-        Some(stood) => changed(base, &stood.receipt, check, hash, reads),
+        Some(stood) => check_changed(base, &stood.receipt, check, hash, reads),
         None => match latest_receipt(candidates, &definition) {
-            Some(latest) => changed(base, &latest.receipt, check, hash, reads),
+            Some(latest) => check_changed(base, &latest.receipt, check, hash, reads),
             None => definition_changed(base, candidates, &key, narrowing.here.as_ref(), || (reads.anywhere)(check)),
         },
     }
@@ -79,47 +80,6 @@ pub fn check_status(
 
 fn unproven(base: CheckReport, reason: Option<String>) -> CheckReport {
     CheckReport { verdict: Verdict::Unproven, reason, ..base }
-}
-
-/// The check's latest receipt does not answer: its code changed (the changed paths say which), or its verdict never
-/// answers. A receipt on the same covered-code `hash` reads no entries (no file can differ), has no changed paths and
-/// the does-not-answer reason. Else the changed paths among `reads.entries` are named only when ccjin's reading of the
-/// cover (`cover_of_at`, manifests read under `reads.top`) hashes to the runners crate's `hash`, the files the key was
-/// taken over; an error reading the entries or the cover (a package it cannot resolve) is in the reason.
-fn changed(base: CheckReport, receipt: &Receipt, check: &Check, hash: &str, reads: &StatusReads<'_>) -> CheckReport {
-    let named = CheckReport {
-        receipt: Some(receipt.id.clone()),
-        platform: Some(receipt.platform.clone()),
-        receipt_verdict: Some(Verdict::Receipt(receipt.outcome.verdict)),
-        ..base
-    };
-    if receipt.code.before == hash {
-        return CheckReport { changed: Vec::new(), ..unproven(named, Some(does_not_answer(receipt))) };
-    }
-    let cover = match (reads.entries)(check)
-        .and_then(|entries| cover_of_at(&runners::EntriesReader::at(reads.top, entries), check, entries))
-    {
-        Ok(cover) => cover,
-        Err(why) => {
-            return unproven(named, Some(format!("ccjin cannot name what changed since receipt {}: {why}", receipt.id)))
-        }
-    };
-    let rules = check_cover_rules(check);
-    if code_hash(&cover, &rules) != hash {
-        let why = format!(
-            "ccjin cannot name what changed since receipt {}: its reading of the cover and the runners crate's disagree",
-            receipt.id
-        );
-        return unproven(named, Some(why));
-    }
-    let changed: Vec<String> = changed_since(receipt, &cover, &rules).into_iter().map(|change| change.path).collect();
-    let reason = changed.is_empty().then(|| does_not_answer(receipt));
-    CheckReport { changed, ..unproven(named, reason) }
-}
-
-fn does_not_answer(receipt: &Receipt) -> String {
-    let verdict = verdict_label(receipt.outcome.verdict);
-    format!("receipt {} is {verdict}, which does not answer: ccjin run runs the check again", receipt.id)
 }
 
 /// No receipt of this definition: the newest receipt at all names the definition that changed. With none, under `here`
