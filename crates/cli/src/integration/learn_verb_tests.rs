@@ -94,3 +94,34 @@ fn learn_verb_reports_reads_outside_cover_and_honors_also() {
     }
     assert!(failures.is_empty(), "learn cases failed for (also, json)={failures:?}");
 }
+
+fn learn_cargo_command(run: &str) -> (u8, String, String) {
+    let repo = Scratch::repo();
+    repo.write("Cargo.toml", "[workspace]\nmembers = [\"core\"]\n");
+    repo.write("core/Cargo.toml", "[package]\nname = \"core\"\nversion = \"0.1.0\"\nedition = \"2021\"\n");
+    repo.write("core/src/lib.rs", "pub fn a() {}\n");
+    repo.write("other/Cargo.toml", "[package]\nname = \"other\"\nversion = \"0.1.0\"\nedition = \"2021\"\n");
+    repo.write("other/src/lib.rs", "pub fn b() {}\n");
+    repo.write(".gitignore", "/target\n/Cargo.lock\n");
+    repo.write("jin.toml", &format!(
+        "[[check]]\nid = \"core\"\nkind = \"test\"\nrunner = \"cargo\"\nrun = {run:?}\ncovers = \"package\"\npackage = \"core\"\n"
+    ));
+    repo.commit("cargo learn fixture");
+    repo.run(&["learn"])
+}
+
+/// Spec s8: a `-p` name cargo cannot select is a command cargo refuses; learn exits 5 and keeps the runner's error.
+#[test]
+fn learn_verb_exits_5_for_a_package_cargo_cannot_select() {
+    let (code, out, err) = learn_cargo_command("cargo test -p other");
+    assert_eq!(code, 5, "{out} {err}");
+    assert!(out.contains("which cargo cannot select"), "{out} {err}");
+}
+
+/// Spec s8: `--exclude` without `--workspace` is a command cargo refuses; learn exits 5 and keeps the runner's error.
+#[test]
+fn learn_verb_exits_5_for_exclude_without_workspace() {
+    let (code, out, err) = learn_cargo_command("cargo test --exclude core");
+    assert_eq!(code, 5, "{out} {err}");
+    assert!(out.contains("--exclude can only be used together with --workspace"), "{out} {err}");
+}
