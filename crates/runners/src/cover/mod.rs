@@ -15,6 +15,7 @@ mod covered_hash;
 mod covered_hash_in;
 mod disk_executable;
 mod entries_reader;
+mod file_bytes;
 mod file_content;
 mod folder_absences;
 mod folder_clean;
@@ -25,6 +26,7 @@ mod input_state;
 mod in_sparse_patterns;
 mod index_ids;
 mod jj_sparse;
+mod keeps_bytes;
 mod left_out_contents;
 mod link_target_bytes;
 mod list_folder;
@@ -77,6 +79,8 @@ mod in_cover_tests;
 mod in_sparse_patterns_tests;
 #[cfg(test)]
 mod index_ids_tests;
+#[cfg(test)]
+mod keeps_bytes_tests;
 #[cfg(test)]
 mod link_target_bytes_tests;
 #[cfg(test)]

@@ -50,7 +50,7 @@ fn sorted(
 ) -> Result<(Vec<String>, Vec<String>), String> {
     let folder = read_folder(repo_root)?;
     let package = match check.cover {
-        Cover::Package(_) => package_cover(check, &EntriesReader::new(&folder.entries))?,
+        Cover::Package(_) => package_cover(check, &EntriesReader::at(repo_root, &folder.entries))?,
         _ => Vec::new(),
     };
     let way_finding = way_finding_in(&folder, check)?;

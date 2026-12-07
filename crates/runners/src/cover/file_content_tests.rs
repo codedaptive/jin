@@ -3,7 +3,8 @@ use receipts::EntryContent;
 
 use super::file_content::file_content;
 
-/// A row: its name, the bytes, the disk's exec bit, the index kind, the object id and the result wanted.
+/// A row: its name, the bytes its source gives, the disk's exec bit, the index kind, the object id and the result
+/// wanted.
 type Row = (
     &'static str,
     &'static [u8],
@@ -73,7 +74,7 @@ fn file_content_takes_the_disk_first_then_the_index_kind_and_carries_the_id() {
             Some(true),
             Some(RevisionEntryKind::File),
             Some(ID),
-            Ok(EntryContent::File { executable: true, bytes: b"x".to_vec(), id: Some(ID.to_owned()) }),
+            Ok(EntryContent::File { executable: true, bytes: Vec::new(), id: Some(ID.to_owned()) }),
         ),
         (
             "no disk bit, index exec with an id",
@@ -81,7 +82,7 @@ fn file_content_takes_the_disk_first_then_the_index_kind_and_carries_the_id() {
             None,
             Some(RevisionEntryKind::ExecutableFile),
             Some(ID),
-            Ok(EntryContent::File { executable: true, bytes: b"run".to_vec(), id: Some(ID.to_owned()) }),
+            Ok(EntryContent::File { executable: true, bytes: Vec::new(), id: Some(ID.to_owned()) }),
         ),
         (
             "no disk bit, untracked with an id",
@@ -89,7 +90,7 @@ fn file_content_takes_the_disk_first_then_the_index_kind_and_carries_the_id() {
             None,
             None,
             Some(ID),
-            Ok(EntryContent::File { executable: false, bytes: b"txt".to_vec(), id: Some(ID.to_owned()) }),
+            Ok(EntryContent::File { executable: false, bytes: Vec::new(), id: Some(ID.to_owned()) }),
         ),
         (
             "no disk bit, index link ignores the id",
@@ -103,7 +104,13 @@ fn file_content_takes_the_disk_first_then_the_index_kind_and_carries_the_id() {
     let failures: Vec<String> = rows
         .into_iter()
         .filter_map(|(name, bytes, on_disk, kind, id, want)| {
-            let got = file_content(bytes.to_vec(), on_disk, kind, id.map(str::to_owned));
+            // A row with an id that is not a link keys by it and never reads the file; a link ignores its id and reads
+            // its target.
+            let source = || match id {
+                Some(_) if kind != Some(RevisionEntryKind::Link) => Err("the bytes were read".to_owned()),
+                _ => Ok(bytes.to_vec()),
+            };
+            let got = file_content(source, on_disk, kind, id.map(str::to_owned));
             (got != want).then(|| format!("{name}: got {got:?}, want {want:?}"))
         })
         .collect();

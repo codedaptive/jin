@@ -20,10 +20,29 @@ fn tree() -> Vec<CoverEntry> {
 
 #[test]
 fn read_file_gives_a_file_entry_bytes_and_names_the_path_otherwise() {
-    let entries = tree();
+    let mut entries = tree();
+    let with_id = |path: &str, bytes: &[u8], id: &str| CoverEntry {
+        path: path.into(),
+        content: EntryContent::file_with_id(false, bytes.to_vec(), id.into()),
+    };
+    entries.extend([
+        with_id("held.rs", b"h", "1d"),
+        with_id("id_only.rs", b"", "2e"),
+        with_id("empty.rs", b"", "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"),
+        with_id("empty256.rs", b"", "473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813"),
+    ]);
     let reader = EntriesReader::new(&entries);
-    let rows: [(&str, Result<Vec<u8>, String>); 6] = [
+    let rows: [(&str, Result<Vec<u8>, String>); 10] = [
         ("Cargo.toml", Ok(b"top".to_vec())),
+        ("held.rs", Ok(b"h".to_vec())),
+        (
+            "id_only.rs",
+            Err("could not read id_only.rs: the folder read holds only its git id, and this reader has no repository \
+                 folder to read it from"
+                .into()),
+        ),
+        ("empty.rs", Ok(Vec::new())),
+        ("empty256.rs", Ok(Vec::new())),
         ("src/deep/a.rs", Ok(b"a".to_vec())),
         ("latest", Err("latest is not a file".into())),
         ("vendor", Err("vendor is not a file".into())),

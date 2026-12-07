@@ -41,7 +41,7 @@ fn input_state(entry: &str, full: &Path) -> Result<InputState, String> {
         Err(err) => return Err(err.to_string()),
     };
     if !meta.is_dir() {
-        let bytes = std::fs::read(full).map_err(|err| err.to_string())?;
+        let bytes = || std::fs::read(full).map_err(|err| err.to_string());
         let content = file_content(bytes, disk_executable(&meta), None, None)?;
         return Ok(InputState::File { digest: bytes_digest(&CoverEntry { path: entry.to_owned(), content }) });
     }
