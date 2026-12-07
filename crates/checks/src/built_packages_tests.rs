@@ -10,14 +10,16 @@ fn built_packages_reads_what_the_run_builds() {
             file("Cargo.toml", b"[workspace]\nmembers = [\"crates/*\"]\n"),
             file("crates/app/Cargo.toml", b"[package]\nname = \"app\"\n"),
             file("crates/beta/Cargo.toml", b"[package]\nname = \"beta\"\n"),
-            file("crates/zed/Cargo.toml", b"[package]\nname = \"zed\"\n"),
+            file("crates/zed/Cargo.toml", b"[package]\nname = \"zed\"\n[dependencies]\nutil = { path = \"../../lib/util\" }\n"),
+            file("lib/util/Cargo.toml", b"[package]\nname = \"util\"\n"),
+            file("tools/gen/Cargo.toml", b"[package]\nname = \"gen\"\n"),
         ],
         refused: vec![],
     };
     let members: Vec<String> = ["crates/app", "crates/beta", "crates/zed"].map(str::to_owned).to_vec();
     // Each row's name, the run's words, and what it gives: the folders, or an error's message and whether it carries
-    // the no-package mark (false in every row here).
-    let rows: [(&str, &[&str], &str); 14] = [
+    // the no-package mark (false in every row here). The members are the folders cargo can select.
+    let rows: [(&str, &[&str], &str); 17] = [
         ("--workspace", &["cargo", "test", "--workspace"], r#"["crates/app", "crates/beta", "crates/zed"]"#),
         ("--all", &["cargo", "test", "--all", "--lib"], r#"["crates/app", "crates/beta", "crates/zed"]"#),
         ("--workspace --exclude beta", &["cargo", "test", "--workspace", "--exclude", "beta"], r#"["crates/app", "crates/zed"]"#),
@@ -60,12 +62,25 @@ fn built_packages_reads_what_the_run_builds() {
             &["cargo", "test", "-p", "beta", "-p", "gone"],
             "no Cargo.toml git sees has a package named `gone`: name the paths in covers, or add them with also, false",
         ),
+        ("-p of a member's path dependency", &["cargo", "test", "-p", "util"], r#"["lib/util"]"#),
+        (
+            "-p of a package cargo cannot select",
+            &["cargo", "test", "-p", "gen"],
+            "check `example`: -p gen names tools/gen/Cargo.toml, which cargo cannot select: it is not the loaded package, \
+             a member of its workspace or a path dependency of one: fix the command, false",
+        ),
+        (
+            "two names, one cargo cannot select",
+            &["cargo", "test", "-p", "beta", "-p", "gen"],
+            "check `example`: -p gen names tools/gen/Cargo.toml, which cargo cannot select: it is not the loaded package, \
+             a member of its workspace or a path dependency of one: fix the command, false",
+        ),
     ];
     let mut failures = Vec::new();
     for (name, run, expected) in rows {
         let run = run.iter().map(|word| (*word).to_owned()).collect();
         let check = Check::new("example".into(), "crates/app/tests/jin.toml".into(), run, Kind::Test, Cover::Package(None));
-        let got = match built_packages(&reader, &check, &members) {
+        let got = match built_packages(&reader, &check, &members, &members) {
             Ok(folders) => format!("{folders:?}"),
             Err(e) => format!("{}, {}", e, e.is_no_package()),
         };

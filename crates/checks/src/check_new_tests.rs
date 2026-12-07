@@ -28,6 +28,7 @@ fn new_keeps_the_given_fields_and_defaults_the_rest() {
     assert_eq!(check.tools, Vec::<String>::new());
     assert_eq!(check.level, None);
     assert_eq!(check.limit_secs, None);
+    assert_eq!(check.idle_secs, 600);
     assert_eq!(check.results, None);
     assert_eq!(check.broken_when, Vec::<String>::new());
     assert_eq!(check.platforms, Vec::<String>::new());

@@ -39,10 +39,13 @@ use crate::{Check, CoverError, RepoReader};
 /// (`manifest_from_run`'s errors, a manifest outside the repository among them, an option with no value, `--exclude`
 /// without `--workspace` or `--all`), a package name in no folder or in two, and a `--manifest-path` naming a manifest
 /// with neither a `[package]` nor a `[workspace]` table are unresolved errors: what the run builds cannot be worked
-/// out, so `built_packages` reads the run even when no workspace holds the folder. With no workspace, a run with no
-/// `--manifest-path` and no `[package]` at or above the check file is `nearest_package`'s error, whatever `-p`,
-/// `package`, `--workspace` or `--all` says: cargo finds no manifest and refuses the run. Otherwise the members are
-/// those folders, and the root when its `Cargo.toml` has a `[package]`, as cargo counts it, added here;
+/// out, so `built_packages` reads the run even when no workspace holds the folder. So is a `-p` name whose folder is
+/// not in the `path_closure` of what cargo can select: the members with a workspace, else the loaded package alone.
+/// With no workspace the loaded package is the `--manifest-path`'s folder, else `nearest_package`'s. With no
+/// `--manifest-path` and no `[package]` at or above the check file, `nearest_package`'s error comes first, whatever
+/// the run names: cargo finds no package manifest and refuses the run. When a package is loaded, a `-p` name in no
+/// folder or in two keeps `find_package`'s error. With a workspace, the members are those folders, and the root when
+/// its `Cargo.toml` has a `[package]`, as cargo counts it, added here;
 /// `built_packages` gives the packages the run builds (every member but those `--exclude` names for `--workspace` or
 /// `--all`, so that with no `--exclude` nothing is listed). Their `path_closure` is taken, and the members whose
 /// folders are not in it (by exact folder: a package at the root does not take the members under it) are walked with
@@ -61,11 +64,12 @@ pub fn outside_members(check: &Check, reader: &dyn RepoReader) -> Result<Vec<Str
     }
     let Some(root) = workspace_root(reader, check)? else {
         // No workspace, so nothing is outside; the run is still read, for the errors of a run cargo refuses. With no
-        // `--manifest-path`, cargo looks for its manifest at or above the check file's folder, whatever the run names.
-        built_packages(reader, check, &[])?;
-        if manifest_from_run(check).ok().flatten().is_none() {
-            nearest_package(reader, &check.file)?;
-        }
+        // `--manifest-path`, cargo loads the manifest at or above the check file's folder, whatever the run names.
+        let loaded = match manifest_from_run(check).ok().flatten() {
+            Some(manifest) => parent_folder(&manifest).to_owned(),
+            None => nearest_package(reader, &check.file)?,
+        };
+        built_packages(reader, check, &[], &[loaded])?;
         return Ok(Vec::new());
     };
     let Some(top) = read_manifest(reader, &root, Top::from_manifest)? else {
@@ -79,7 +83,7 @@ pub fn outside_members(check: &Check, reader: &dyn RepoReader) -> Result<Vec<Str
     if top.package && !members.contains(&root) {
         members.push(root.clone());
     }
-    let built = match built_packages(reader, check, &members) {
+    let built = match built_packages(reader, check, &members, &members) {
         Ok(folders) => folders,
         Err(why) if why.is_no_package() => return Ok(Vec::new()),
         Err(why) => return Err(why),

@@ -8,6 +8,7 @@ use crate::as_limit::as_limit;
 use crate::as_paths::as_paths;
 use crate::as_string::as_string;
 use crate::as_strings::as_strings;
+use crate::check::DEFAULT_IDLE_SECS;
 use crate::line_col::line_col;
 use crate::read_cover::read_cover;
 use crate::read_field::read_field;
@@ -28,7 +29,7 @@ use crate::{Check, CheckFile, Kind};
 /// field lists them.
 const FIELDS: &[&str] = &[
     "id", "run", "kind", "runner", "covers", "package", "also", "outside", "ignore", "env", "tools", "platforms",
-    "level", "fresh", "flaky_ok", "limit", "parallel", "results", "broken_when", "numbers",
+    "level", "fresh", "flaky_ok", "limit", "idle", "parallel", "results", "broken_when", "numbers",
 ];
 
 /// The check the table declares, or every problem in it. `at` is the byte offset of the table's start (the `[[`
@@ -87,7 +88,8 @@ pub(crate) fn read_check(
         env: read_field(table, "env", &mut errors, as_env).unwrap_or_default(),
         tools: read_field(table, "tools", &mut errors, as_strings).unwrap_or_default(),
         level: read_field(table, "level", &mut errors, as_string),
-        limit_secs: read_field(table, "limit", &mut errors, |v, _| as_limit(v)),
+        limit_secs: read_field(table, "limit", &mut errors, as_limit),
+        idle_secs: read_field(table, "idle", &mut errors, as_limit).unwrap_or(DEFAULT_IDLE_SECS),
         results: read_field(table, "results", &mut errors, |v, f| {
             resolve_path(dir, &as_string(v, f)?, false, v.span().start)
         }),

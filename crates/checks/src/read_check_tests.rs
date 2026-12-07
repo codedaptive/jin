@@ -181,7 +181,7 @@ fn an_unknown_field_lists_the_fields_of_a_check() {
             at: 38,
             what: format!("unknown field `{key}`"),
             fix: "remove it, or use one of: id, run, kind, runner, covers, package, also, outside, ignore, env, tools, \
-                  platforms, level, fresh, flaky_ok, limit, parallel, results, broken_when, numbers"
+                  platforms, level, fresh, flaky_ok, limit, idle, parallel, results, broken_when, numbers"
                 .to_string(),
         };
         assert_eq!(read("jin.toml", text, &never), Err(vec![expected]), "key {key}");
@@ -237,6 +237,32 @@ fn flaky_ok_is_read_as_true_or_false_and_defaults_to_false() {
     for (label, text, flaky_ok) in rows {
         assert_eq!(read("jin.toml", &text, &never), Ok(Check { flaky_ok, ..minimal() }), "{label}");
     }
+}
+
+#[test]
+fn idle_is_read_in_seconds_and_is_600_when_unset() {
+    let rows = [
+        ("absent", MINIMAL.to_string(), 600),
+        ("90", format!("{MINIMAL}idle = 90\n"), 90),
+        ("\"90s\"", format!("{MINIMAL}idle = \"90s\"\n"), 90),
+        ("\"15m\"", format!("{MINIMAL}idle = \"15m\"\n"), 900),
+        ("\"2h\"", format!("{MINIMAL}idle = \"2h\"\n"), 7200),
+    ];
+    for (label, text, idle_secs) in rows {
+        assert_eq!(read("jin.toml", &text, &never), Ok(Check { idle_secs, ..minimal() }), "idle = {label}");
+    }
+}
+
+#[test]
+fn an_idle_that_is_not_a_time_is_an_error_at_its_value() {
+    // MINIMAL (38) + `idle = ` (7): the value is at 45.
+    let text = format!("{MINIMAL}idle = 0\n");
+    let expected = ValueError {
+        at: 45,
+        what: "idle is not a time".to_string(),
+        fix: "write seconds, or a time such as \"90s\", \"10m\" or \"2h\"".to_string(),
+    };
+    assert_eq!(read("jin.toml", &text, &never), Err(vec![expected]));
 }
 
 #[test]

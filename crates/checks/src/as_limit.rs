@@ -1,4 +1,4 @@
-//! Reads a check's `limit`: a wall-clock time in seconds.
+//! Reads a check's `limit` or `idle`: a time in seconds.
 
 use toml::de::DeValue;
 use toml::Spanned;
@@ -6,8 +6,8 @@ use toml::Spanned;
 use crate::value_error::ValueError;
 
 /// The seconds `value` names: a positive integer, or a string `<n>s`, `<n>m` or `<n>h` with `n` a positive integer.
-/// Anything else, zero, or a time too large for `u64` seconds is an error at the value's start.
-pub(crate) fn as_limit(value: &Spanned<DeValue<'_>>) -> Result<u64, ValueError> {
+/// Anything else, zero, or a time too large for `u64` seconds is an error at the value's start that names `field`.
+pub(crate) fn as_limit(value: &Spanned<DeValue<'_>>, field: &str) -> Result<u64, ValueError> {
     let secs = match value.get_ref() {
         DeValue::Integer(i) => u64::from_str_radix(i.as_str(), i.radix()).ok(),
         DeValue::String(s) => from_text(s),
@@ -15,7 +15,7 @@ pub(crate) fn as_limit(value: &Spanned<DeValue<'_>>) -> Result<u64, ValueError> 
     };
     secs.filter(|&n| n > 0).ok_or_else(|| ValueError {
         at: value.span().start,
-        what: "limit is not a time".to_string(),
+        what: format!("{field} is not a time"),
         fix: "write seconds, or a time such as \"90s\", \"10m\" or \"2h\"".to_string(),
     })
 }

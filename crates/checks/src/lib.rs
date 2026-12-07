@@ -121,6 +121,10 @@ mod cover_positions_tests;
 #[cfg(test)]
 mod definition_with_numbers_tests;
 #[cfg(test)]
+mod find_package_named_tests;
+#[cfg(test)]
+mod find_package_run_tests;
+#[cfg(test)]
 mod find_package_tests;
 #[cfg(test)]
 mod folder_file_tests;
@@ -161,6 +165,20 @@ mod nearest_workspace_tests;
 #[cfg(test)]
 mod neither_table_tests;
 #[cfg(test)]
+mod outside_members_command_tests;
+#[cfg(test)]
+mod outside_members_manifest_path_tests;
+#[cfg(test)]
+mod outside_members_members_tests;
+#[cfg(test)]
+mod outside_members_names_tests;
+#[cfg(test)]
+mod outside_members_no_workspace_tests;
+#[cfg(test)]
+mod outside_members_outside_reads_tests;
+#[cfg(test)]
+mod outside_members_select_tests;
+#[cfg(test)]
 mod outside_members_tests;
 #[cfg(test)]
 mod package_cover_tests;
@@ -181,7 +199,13 @@ mod problem_display_tests;
 #[cfg(test)]
 mod program_base_name_tests;
 #[cfg(test)]
+mod propose_check_file_with_also_cargo_tests;
+#[cfg(test)]
+mod propose_check_file_with_also_shapes_tests;
+#[cfg(test)]
 mod propose_check_file_with_also_tests;
+#[cfg(test)]
+mod propose_check_file_with_also_writes_tests;
 #[cfg(test)]
 mod read_cargo_package_tests;
 #[cfg(test)]

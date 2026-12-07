@@ -229,6 +229,7 @@ fn fields_outside_the_definition_do_not_change_the_bytes() {
         ("col", Box::new(|c| c.col = 7)),
         ("tools", Box::new(|c| c.tools = words(&["cargo"]))),
         ("limit_secs", Box::new(|c| c.limit_secs = Some(60))),
+        ("idle_secs", Box::new(|c| c.idle_secs = 30)),
         ("results", Box::new(|c| c.results = Some("out.xml".to_string()))),
         ("broken_when", Box::new(|c| c.broken_when = words(&["linker error"]))),
         ("ignore", Box::new(|c| c.ignore = words(&["Cargo.lock"]))),
