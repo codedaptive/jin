@@ -26,8 +26,9 @@ use super::FolderRead;
 /// by git's conversions (CRLF line ends) hashes as the commit does: an
 /// unchanged tracked file by its index id, a changed or untracked one by the id of its filtered bytes from ccvcslib's
 /// `uncommitted_paths`. git hashes those paths following links, so a changed or untracked dangling link, or a link to
-/// a folder, makes that call fail; then no file read from disk has an id and every one keys by its bytes, since an
-/// index id alone would key a changed file by its stale content. Links and directories take no id; a left-out path's
+/// a folder, makes that call fail; then no file has git's id, since an index id alone would key a changed file by its
+/// stale content, and each file read from disk keys by the blob id of its own bytes, streamed and never held (so a
+/// CRLF checkout keys by its bytes, not as the commit does). Links and directories take no id; a left-out path's
 /// content keys by the id its index entry or jj's working-copy commit holds.
 ///
 /// A listed path no longer on disk is left out of the entries, with two exceptions. A path the index holds as a
@@ -47,9 +48,8 @@ use super::FolderRead;
 ///
 /// `repo_root` must be the repository's top folder: the listed paths are relative to the repository top.
 ///
-/// A read is a moment. Each run takes its own read before it and after it (spec s8: the covered code is hashed before
-/// the run and again after it, and `stood_still` compares the two), so one read is shared only across read-only uses
-/// such as status, never across runs.
+/// A read is a moment. Each run takes its own read before it and after it (spec s8, "The code must have stood
+/// still"), so a read is shared only by read-only callers (cli's), never across runs.
 pub fn read_folder(repo_root: &Path) -> Result<FolderRead, String> {
     let (paths, kinds, tracked) =
         list_folder(repo_root).map_err(|err| format!("could not list the folder's files: {err}"))?;
@@ -86,12 +86,14 @@ pub fn read_folder(repo_root: &Path) -> Result<FolderRead, String> {
             kinds.get(key).copied(),
             indexed.remove(key),
             ids.remove(key),
+            true,
         )?);
     }
     // What is still in `indexed` is a path jj's working-copy commit holds outside the patterns that git does not list.
     for (path, content) in indexed {
         let pin = gitlinks.get(&path).map(String::as_str);
-        entries.extend(read_entry(repo_root, &path, pin, kinds.get(&path).copied(), Some(content), ids.remove(&path))?);
+        let id = ids.remove(&path);
+        entries.extend(read_entry(repo_root, &path, pin, kinds.get(&path).copied(), Some(content), id, true)?);
     }
     // Stripping a nested repository's trailing '/' can move it in the order: "a/" sorts after "a.txt", "a" before.
     entries.sort_by(|left, right| left.path.cmp(&right.path));

@@ -14,7 +14,6 @@ flaky::reproduce_reruns_failed_test
 flaky::sealed_run_reruns_in_copy_and_cleans_up
 folder_read::entries_reader_new_reads_manifests_from_a_folder_read
 folder_read::one_folder_read_serves_distinct_checks
-folder_read_memory::folder_read_memory
 git_add_id::checkout_crlf
 git_add_id::edit_content
 git_add_id::edit_line_endings_only

@@ -30,19 +30,22 @@ fn read_file_gives_a_file_entry_bytes_and_names_the_path_otherwise() {
         with_id("id_only.rs", b"", "2e"),
         with_id("empty.rs", b"", "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"),
         with_id("empty256.rs", b"", "473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813"),
+        with_id("held_empty_id.rs", b"x", "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"),
+        with_id("twice.rs", b"first", "3f"),
+        with_id("twice.rs", b"second", "4a"),
     ]);
     let reader = EntriesReader::new(&entries);
-    let rows: [(&str, Result<Vec<u8>, String>); 10] = [
+    let rows: [(&str, Result<Vec<u8>, String>); 12] = [
         ("Cargo.toml", Ok(b"top".to_vec())),
         ("held.rs", Ok(b"h".to_vec())),
         (
             "id_only.rs",
-            Err("could not read id_only.rs: the folder read holds only its git id, and this reader has no repository \
-                 folder to read it from"
-                .into()),
+            Err("the folder read holds only its git id, and this reader has no repository folder to read it from".into()),
         ),
         ("empty.rs", Ok(Vec::new())),
         ("empty256.rs", Ok(Vec::new())),
+        ("held_empty_id.rs", Ok(b"x".to_vec())),
+        ("twice.rs", Ok(b"first".to_vec())),
         ("src/deep/a.rs", Ok(b"a".to_vec())),
         ("latest", Err("latest is not a file".into())),
         ("vendor", Err("vendor is not a file".into())),

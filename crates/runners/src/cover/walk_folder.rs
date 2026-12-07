@@ -9,7 +9,7 @@ use receipts::CoverEntry;
 use super::read_entry::read_entry;
 
 /// Every entry under `dir`, by its path relative to `dir` joined with `/`, sorted by path. Links are never followed: a
-/// link is its target. A file keys with its exec bit and by its bytes (an input outside the repository has no git id);
+/// link is its target. A file keys by its exec bit and its bytes (an input outside the repository has no git id);
 /// a folder that is the top of its own repository is one submodule entry with its commit and changes; a plain folder is
 /// walked into. Empty folders add nothing, as git counts none either. An error names the path relative to `dir`.
 pub(crate) fn walk_folder(dir: &Path) -> Result<Vec<CoverEntry>, String> {
@@ -27,7 +27,7 @@ fn walk(dir: &Path, rel: &str, entries: &mut Vec<CoverEntry>) -> Result<(), Stri
         let name = child.map_err(cannot)?.file_name();
         let name = name.to_str().ok_or_else(|| format!("could not read {shown}: a name in it is not UTF-8"))?;
         let path = if rel.is_empty() { name.to_owned() } else { format!("{rel}/{name}") };
-        match read_entry(dir, &path, None, None, None, None)? {
+        match read_entry(dir, &path, None, None, None, None, false)? {
             Some(entry) => entries.push(entry),
             None => walk(dir, &path, entries)?,
         }

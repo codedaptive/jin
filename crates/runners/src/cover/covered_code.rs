@@ -4,14 +4,15 @@ use receipts::CoverEntry;
 
 /// Every entry of the folder that git sees (tracked, and untracked but not ignored), as `read_folder` read them at one
 /// moment from disk (from the commit or the index for a tracked path the folder's sparse patterns, git's or jj's,
-/// leave out), and the covered-code hash over the entries the check covers (spec s8). A file git gives an id holds that
-/// id and no bytes; a sealed run writes out `entries`, taking such a file from disk or git's object store.
+/// leave out), and the covered-code hash over the entries the check covers (spec s8). A plain file read from disk holds
+/// an id and no bytes, except a `Cargo.toml`, which also holds its bytes; a sealed run
+/// writes out `entries`, taking such a file from disk or git's object store.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CoveredCode {
     /// Every entry git sees, sorted by path; a tracked file deleted from the folder is not one, but a declared
     /// submodule whose folder is absent is, by its pin, and so is a tracked path the folder's sparse patterns leave
     /// out: git's skip-worktree by its index entry, and outside a jj workspace's patterns by jj's working-copy commit.
     pub entries: Vec<CoverEntry>,
-    /// `receipts::code_hash` over the entries the check covers.
+    /// `receipts::code_hash_borrowed` over the entries the check covers.
     pub hash: String,
 }

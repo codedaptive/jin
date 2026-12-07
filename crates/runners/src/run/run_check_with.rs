@@ -10,6 +10,7 @@
 //! `stood_still`, `narrows`, `missing_for`, and the rerun's `rerun_names` and `merge_rerun`), each with its own
 //! tests; it is proved by `tests/run_check`.
 
+use std::borrow::Cow;
 use std::path::Path;
 use std::time::Duration;
 
@@ -32,7 +33,7 @@ use super::results_path::results_path;
 use super::run_command::run_command;
 use super::stood_still::stood_still;
 use super::{CheckRun, RunOptions, Watch};
-use crate::cover::read_covered_code;
+use crate::cover::{read_covered_code, CoveredCode};
 use crate::sealed::write_sealed_copy;
 
 /// Runs `check` from its file's folder, its whole output logged to `log`, watched as `watch` says and stopped at
@@ -75,7 +76,10 @@ pub(crate) fn run_check_with(
     rerun: bool,
     start: &dyn Fn(&RunSpec) -> RunReport,
 ) -> CheckRun {
-    let before = match options.before.clone().map_or_else(|| read_covered_code(check, repo_root), Ok) {
+    let before: Cow<CoveredCode> = match options.before.as_ref().map_or_else(
+        || read_covered_code(check, repo_root).map(Cow::Owned),
+        |before| Ok(Cow::Borrowed(before)),
+    ) {
         Ok(before) => before,
         Err(error) => return not_started(broken(format!("could not read the covered code: {error}"), None), None),
     };
