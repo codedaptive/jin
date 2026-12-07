@@ -39,7 +39,7 @@ pub use cover::{
 pub use digest::sha256_hex;
 pub use directory::{
     check_dir, check_folder_candidates, check_folder_name, directory_fingerprint, legacy_check_folder, read_directory,
-    read_test_list, test_list_name, write_atomic, DirectoryListing,
+    read_directory_heads, read_test_list, test_list_name, write_atomic, DirectoryHeads, DirectoryListing,
 };
 pub use entries::{commit_entries, EntriesError};
 pub use key::{check_definition_hash_with, check_key, make_key, DefinitionHash, KeyError, ReceiptKey};
@@ -58,11 +58,11 @@ pub use proof::{
     PackageProblem, ProofError,
 };
 pub use receipt::{
-    duration_word_text, key_of, read_full_receipt_file, read_receipt_file, receipt_id, receipt_text_without_id,
-    receipt_times, seal_full_receipt, seal_full_receipt_built, seal_receipt, seal_receipt_built, verdict_answers,
-    verdict_label, CheckPart, CodePart, DurationWord, Durations, FailingTest, FullReceipt, LogPart, NotFinite, Number,
-    Outcome, OutsideEntry, OutsideState, Reach, Receipt, ReceiptFileError, Repeated, ReproducesPart, RunScope,
-    SealedReceipt, StoredReceipt, TestsPart, TimeAnswer, TimePart, Verdict,
+    duration_word_text, key_of, read_full_receipt_file, read_receipt_file, receipt_files, receipt_id,
+    receipt_text_without_id, receipt_times, seal_full_receipt, seal_full_receipt_built, seal_receipt, seal_receipt_built,
+    verdict_answers, verdict_label, CheckPart, CodePart, DurationWord, Durations, FailingTest, FullReceipt, LogPart,
+    NotFinite, Number, Outcome, OutsideEntry, OutsideState, Reach, Receipt, ReceiptFileError, ReceiptHead, Repeated,
+    ReproducesPart, RunScope, SealedReceipt, StoredReceipt, TestsPart, TimeAnswer, TimePart, Verdict,
 };
 pub use reproduce::{
     claim_agrees, number_agrees, ran_on_commit_code, receipt_agrees, reproducible_at_commit, verdict_agrees,

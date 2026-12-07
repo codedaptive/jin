@@ -7,7 +7,9 @@
 //! V-2, the time of a proof at a commit with many checks, is in `proven_many_checks`.
 //! The heap test, the extra heap of hashing a 65 MiB file through `blob_id_from_reader`, is in `memory`.
 //! The proof heap test over a commit of 1,000 files is in `proof_memory`.
+//! The lean directory heap test is in `directory_memory`.
 
+mod directory_memory;
 mod git;
 mod memory;
 mod proof_memory;

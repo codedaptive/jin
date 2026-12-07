@@ -1,4 +1,5 @@
-//! The receipt: its parts, its JSON text and id, the sealed file and reading one back; the full receipt with the parts
+//! The receipt: its parts, its JSON text and id, the sealed file and reading one back; a receipt kept without its
+//! covered files (`ReceiptHead`) and reading one receipt's files back (`receipt_files`); the full receipt with the parts
 //! added after milestone 1 (numbers, reproduces, replaces, skipped names), its JSON text written and read through a
 //! mirror of the milestone-1 layout, sealed and read the same way; either sealed by a build and signed; a reach run's
 //! member and the scope of a receipt read from the directory or a commit; the word for each of a receipt's times and
@@ -34,7 +35,10 @@ mod read_receipt_file;
 #[allow(clippy::module_inception)]
 mod receipt;
 mod receipt_file_error;
+mod receipt_files;
 mod receipt_from_bytes;
+mod receipt_head;
+mod receipt_head_from_bytes;
 mod receipt_id;
 mod receipt_mirror;
 mod receipt_text_without_id;
@@ -86,7 +90,10 @@ pub use read_full_receipt_file::read_full_receipt_file;
 pub use read_receipt_file::read_receipt_file;
 pub use receipt::Receipt;
 pub use receipt_file_error::ReceiptFileError;
+pub use receipt_files::receipt_files;
 pub(crate) use receipt_from_bytes::receipt_from_bytes;
+pub use receipt_head::ReceiptHead;
+pub(crate) use receipt_head_from_bytes::receipt_head_from_bytes;
 pub use receipt_id::receipt_id;
 pub use receipt_text_without_id::receipt_text_without_id;
 pub use receipt_times::receipt_times;
@@ -162,7 +169,14 @@ mod read_receipt_file_integration;
 #[cfg(test)]
 mod receipt_file_error_tests;
 #[cfg(test)]
+#[path = "receipt_files_tests.rs"]
+mod receipt_files_integration;
+#[cfg(test)]
 mod receipt_from_bytes_tests;
+#[cfg(test)]
+mod receipt_head_from_bytes_tests;
+#[cfg(test)]
+mod receipt_head_tests;
 #[cfg(test)]
 mod receipt_id_tests;
 #[cfg(test)]
