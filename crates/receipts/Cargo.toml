@@ -29,8 +29,3 @@ tempfile = "3"
 [[test]]
 name = "validation"
 path = "tests/validation/main.rs"
-
-# A global allocator covers a whole test binary, so the counting one in this test has a binary of its own.
-[[test]]
-name = "memory"
-path = "tests/memory/main.rs"

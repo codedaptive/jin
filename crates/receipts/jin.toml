@@ -1,4 +1,4 @@
-# receipts' checks by level. scripts/test_one.sh groups differently: its integration group runs tests/memory.
+# receipts' checks by level, the same groups as scripts/test_one.sh's.
 [[check]]
 id     = "receipts-unit"
 run    = "cargo test --manifest-path Cargo.toml --lib -- --skip integration::"
@@ -15,17 +15,11 @@ covers = "package"
 tools  = ["git"]
 level  = "zone"
 
-# tests/memory: hashing a 65 MiB file through blob_id_from_reader stays under 1 MiB of extra heap. Its counting global
-# allocator applies to the whole test binary, so it is a target of its own; --nocapture keeps the measured peak in the log.
-# Threshold: under 1 MiB of extra heap hashing over 64 MiB, Orc-Jin #5339 (for creator #5336); a measure, so validation.
-[[check]]
-id     = "receipts-memory"
-run    = "cargo test --manifest-path Cargo.toml --test memory -- --nocapture"
-covers = "package"
-level  = "validation"
-
-# V-1, the store rebuild+answer median: threshold 436 ms = 1.5 x 290.7 ms, from tests/validation/main.rs:5-6 (receipts #1682).
-# V-2, proof_at_commit over 1,000 checks and 5,000 files: threshold 30 s, Orc-Jin #3913 (tests/validation/proven_many_checks.rs).
+# V-1, the store rebuild+answer median: threshold 436 ms = 1.5 x 290.7 ms, held at tests/validation/main.rs:24
+# (source main.rs:5-6, receipts #1682). V-2, proof_at_commit over 1,000 checks and 5,000 files: threshold 30 s,
+# Orc-Jin #3913 (tests/validation/proven_many_checks.rs:21). Heap: hashing a 65 MiB file through blob_id_from_reader
+# stays under 1 MiB of extra heap, Orc-Jin #5339 (for creator #5336), held at tests/validation/memory.rs:89; the test
+# asserts it, and --nocapture keeps "extra heap: N bytes" in the log.
 [[check]]
 id     = "receipts-validation"
 run    = "cargo test --manifest-path Cargo.toml --release --test validation -- --nocapture"
