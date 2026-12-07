@@ -4,8 +4,6 @@
 //!
 //! The modules below give the included files the `crate::` paths they use, from the public API.
 
-use receipts::{acquire_lock, run_exclusive_narrowed, RunAnswer, RunError, RunOutput};
-
 /// `test_receipt` is test-only in the library, so its source is included here.
 #[path = "../../src/directory"]
 mod directory {
@@ -37,11 +35,18 @@ mod test_names {
     pub use receipts::test_list_hash;
 }
 
-#[path = "../../src/lock/acquire_lock_tests.rs"]
-mod acquire_lock_cases;
-#[path = "../../src/lock/lock_held_tests.rs"]
-mod lock_held_cases;
-#[path = "../../src/lock/run_lock_tests.rs"]
-mod run_lock_cases;
-#[path = "../../src/run/run_exclusive_narrowed_tests.rs"]
-mod run_exclusive_narrowed_cases;
+/// The tests, named under `integration::` so receipts-zone's one filter (crates/receipts/jin.toml) keeps them and
+/// leaves the library's unit tests out. Their `super::` imports resolve to the `use` line at the top of this module.
+#[path = "../../src"]
+mod integration {
+    use receipts::{acquire_lock, run_exclusive_narrowed, RunAnswer, RunError, RunOutput};
+
+    #[path = "lock/acquire_lock_tests.rs"]
+    mod acquire_lock_cases;
+    #[path = "lock/lock_held_tests.rs"]
+    mod lock_held_cases;
+    #[path = "lock/run_lock_tests.rs"]
+    mod run_lock_cases;
+    #[path = "run/run_exclusive_narrowed_tests.rs"]
+    mod run_exclusive_narrowed_cases;
+}

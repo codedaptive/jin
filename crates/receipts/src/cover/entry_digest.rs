@@ -1,7 +1,7 @@
-use sha1::{Digest, Sha1};
+use sha2::{Digest, Sha256};
 
-use super::{bytes_digest, CoverEntry, EntryContent};
-use crate::digest::{hex_encode, sha256_hex};
+use super::{blob_id_from_reader, bytes_digest, CoverEntry, EntryContent};
+use crate::digest::hex_encode;
 
 /// The covered-code digest of one entry, which `code_hash` pairs with the entry's path.
 ///
@@ -15,19 +15,20 @@ pub fn entry_digest(entry: &CoverEntry) -> String {
     let EntryContent::File { executable, bytes, id } = &entry.content else {
         return bytes_digest(entry);
     };
-    sha256_hex(
-        &[
-            if *executable { &b"exec\0"[..] } else { b"file\0" },
-            id.clone().unwrap_or_else(|| blob_id_of(bytes)).as_bytes(),
-        ]
-        .concat(),
-    )
+    let mut hasher = Sha256::new();
+    hasher.update(if *executable { &b"exec\0"[..] } else { b"file\0" });
+    match id {
+        Some(id) => hasher.update(id.as_bytes()),
+        None => hasher.update(blob_id_of(bytes).as_bytes()),
+    }
+    hex_encode(&hasher.finalize())
 }
 
-/// The SHA-1 git blob id of `bytes`: the hash of `blob <decimal length>\0` and the bytes, as lowercase hex.
+/// The SHA-1 git blob id of `bytes`, by `blob_id_from_reader` over the bytes themselves.
 fn blob_id_of(bytes: &[u8]) -> String {
-    let mut hasher = Sha1::new();
-    hasher.update(format!("blob {}\0", bytes.len()).as_bytes());
-    hasher.update(bytes);
-    hex_encode(&hasher.finalize())
+    let mut reader = bytes;
+    // A byte slice gives exactly its length and then ends, so the reader is never short or long and the call
+    // cannot fail; a length past u64 does not exist on any platform Rust supports.
+    blob_id_from_reader(&mut reader, u64::try_from(bytes.len()).unwrap_or(u64::MAX))
+        .expect("a byte slice gives exactly its length")
 }

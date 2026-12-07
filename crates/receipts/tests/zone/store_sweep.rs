@@ -1,7 +1,7 @@
-//! `Store::sweep`, the store side of `ccjin clean` (spec s6): old run logs named by a receipt id and old moved
-//! results files go; a log under another name, a folder inside a moved folder, and everything else in `.jin/` and
-//! under `validation/jin/` is kept, whatever its age (s7, "Evidence outlives cleanup"). Every time is set by hand;
-//! no clock is read.
+//! `Store::sweep`, the store side of `ccjin clean` (spec s6), which returns `Store::sweep_report`'s removed list: old
+//! run logs named by a receipt id and old moved results files go; a log under another name, a folder inside a moved
+//! folder, and everything else in `.jin/` and under `validation/jin/` is kept, whatever its age (s7, "Evidence
+//! outlives cleanup"). Every time is set by hand; no clock is read.
 
 use std::collections::BTreeMap;
 use std::fs::{self, File};

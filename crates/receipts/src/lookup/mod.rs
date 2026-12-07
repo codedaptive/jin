@@ -7,6 +7,7 @@ mod answer;
 mod answer_on_platform;
 mod change_kind;
 mod changed_since;
+mod changed_since_digests;
 mod check_answer;
 mod check_rules;
 mod check_rules_of;
@@ -42,6 +43,7 @@ pub use answer::Answer;
 pub use answer_on_platform::answer_on_platform;
 pub use change_kind::ChangeKind;
 pub use changed_since::changed_since;
+pub use changed_since_digests::changed_since_digests;
 pub use check_answer::CheckAnswer;
 pub use check_rules::CheckRules;
 pub use check_rules_of::check_rules_of;
@@ -97,6 +99,8 @@ mod answer_on_platform_tests;
 mod answer_tests;
 #[cfg(test)]
 mod change_kind_tests;
+#[cfg(test)]
+mod changed_since_digests_tests;
 #[cfg(test)]
 mod changed_since_tests;
 #[cfg(test)]
