@@ -95,6 +95,48 @@ fn base_receipt_at_narrowed_rows() {
 }
 
 #[test]
+fn a_refused_entry_in_the_check_folders_leaves_no_base() {
+    let bad_shape = r#"{"id":"37a76343c8e3c695","foo":1}"#;
+    let rows = [
+        ("bad shape", "validation/jin/app/37a76343c8e3c695.json", Some(bad_shape), false),
+        ("name mismatch", "validation/jin/app/0000000000000000.json", None, false),
+        ("not json", "validation/jin/app/6eaa04fe3e6e095c.json", Some("{\"half\": "), false),
+        ("outside the check's folders", "validation/jin/other/37a76343c8e3c695.json", Some(bad_shape), true),
+    ];
+    for (name, path, text, outside) in rows {
+        let dir = tempdir().unwrap();
+        let repo = dir.path();
+        git(repo, &["init"]);
+        write(repo, "jin.toml", CHECK);
+        write(repo, "src/main.txt", "app\n");
+        commit(repo, "initial");
+        let files = [checks::CheckFile { path: "jin.toml".into(), text: CHECK.into() }];
+        let check = checks::read_checks(&files, &|_| true).checks[0].clone();
+        let covered = [CoverEntry {
+            path: "src/main.txt".into(),
+            content: EntryContent::file(false, b"app\n".to_vec()),
+        }];
+        let key = check_key(&covered, &check, &files).unwrap();
+        let proven = |started_ms| {
+            let mut receipt = receipt(RunScope::Whole, &current_platform(), started_ms, Verdict::Proven).0.receipt;
+            receipt.check.id = "app".into();
+            receipt.code.before = key.code.clone();
+            receipt.code.after = key.code.clone();
+            receipt.check.definition_hash = key.definition.clone();
+            receipt
+        };
+        let readable = seal_receipt_built(proven(1_000), "ci");
+        let mismatch = seal_receipt_built(proven(2_000), "ci");
+        write(repo, &format!("validation/jin/app/{}.json", readable.receipt.id), &readable.text);
+        write(repo, path, text.unwrap_or(&mismatch.text));
+        commit(repo, "receipts");
+        let reach = base_receipt_at_narrowed(repo, "HEAD", &check, &key.definition, &|_| vec![], &Narrowing::default()).unwrap();
+        let expected = outside.then(|| readable.receipt.id.clone().into());
+        assert_eq!(reach.map(|reach| reach.base_receipt["id"].clone()), expected, "{name}");
+    }
+}
+
+#[test]
 fn an_unreadable_newest_base_receipt_leaves_no_base() {
     let rows = [
         ("hashed folder", "app", "validation/jin/app", 1),

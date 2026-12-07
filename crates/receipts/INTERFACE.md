@@ -184,12 +184,14 @@ Each reads from git alone; nothing is read from the folder, written or stored.
 - `proof_at_commit_with(repo, rev, pinning, narrowing)`: the `NarrowedProof` under the caller's narrowing. Each check's
   receipt is `whole_check_receipt`'s.
 - `base_receipt_at(repo, base, check, definition_hash, pinning)`: the `Reach` member a `--reach <base>` run carries, or
-  `Ok(None)` when the base has no passing whole-run receipt of the check from this platform under that definition
-  hash, or when git cannot read a receipt blob in one of the check's folders at the base (its newest attempt is
-  unknown). Its `tests` are empty.
+  `Ok(None)` when the base holds no sound check with `check.id`; when it has no passing whole-run receipt of the check
+  from this platform under that definition hash; when a file in one of the check's folders at the base is refused,
+  whatever the reason (git cannot read its blob, it is not JSON, its name does not match its text, or it is not a
+  receipt's shape), since its newest attempt is unknown; or when the governing receipt's blob cannot be read again. A
+  refused file outside the check's folders has no effect. Its `tests` are empty.
 - `base_receipt_at_narrowed(repo, base, check, definition_hash, pinning, narrowing)`: the same under `narrowing`'s
-  `build` and `flaky_ok`. A base whose newest receipt is not validly build-signed gives `None`, and so does a base where
-  git cannot read a receipt blob in one of the check's folders.
+  `build` and `flaky_ok`. A base whose newest receipt is not validly build-signed gives `None`, and so does a base with
+  a refused file in one of the check's folders, as for `base_receipt_at`.
 - `disputed_tests_at_commit(repo, commit, dispute)`: `disputed_tests` read from the commit alone, `commit` an object
   id. A git error, a missing list or an unreadable file gives that receipt nothing.
 

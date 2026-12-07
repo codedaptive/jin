@@ -11,8 +11,10 @@ use crate::receipt::Receipt;
 /// platform the check counts takes part, a check naming platforms needs a proof from each, a dispute is within one
 /// platform, a newest `failed` on a counted platform that does not dispute governs before a pass, a `fresh`
 /// check is never governed by an old run, a reach receipt never governs, and neither does a newest attempt without a
-/// valid build signature). A package cover that cannot be resolved is a `ProofError::Package` for the whole proof; git failing to read a `Cargo.toml` is
-/// `ProofError::Entries`: the proof could not finish.
+/// valid build signature). A package cover that cannot be resolved is a `ProofError::Package` for the whole proof; git
+/// failing to read a `Cargo.toml` is `ProofError::Entries`: the proof could not finish. A receipt blob git cannot read
+/// does not fail the proof: it is refused, in `refused` as `ReceiptFileError::Io` by its path, beside the files
+/// refused for their text.
 pub fn proof_at_commit(
     repo: &Path,
     rev: &str,
