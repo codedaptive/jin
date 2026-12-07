@@ -2,6 +2,7 @@
 
 use toml::de::DeTable;
 
+use crate::manifest_file::MANIFEST_FILE;
 use crate::read_toml_file::read_toml_file;
 use crate::{CoverError, RepoReader};
 
@@ -19,7 +20,7 @@ pub(crate) fn read_manifest<R>(
     read: impl FnOnce(&DeTable<'_>) -> R,
 ) -> Result<Option<R>, CoverError> {
     let fix = "name the paths in covers, or add them with also";
-    read_toml_file(reader, folder, "Cargo.toml", "the package cover", fix, read)
+    read_toml_file(reader, folder, MANIFEST_FILE, "the package cover", fix, read)
 }
 
 #[cfg(test)]

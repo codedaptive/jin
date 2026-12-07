@@ -1,6 +1,7 @@
 //! `cargo_packages`: the Cargo packages the top `Cargo.toml` of a repository names.
 
 use crate::cargo_package::CargoPackage;
+use crate::manifest_file::MANIFEST_FILE;
 use crate::member_folders::member_folders;
 use crate::proposal_text::{PROPOSAL_FIX, PROPOSAL_READER};
 use crate::read_cargo_package::read_cargo_package;
@@ -17,7 +18,7 @@ use crate::{CoverError, RepoReader};
 /// deliberately broken manifests as fixtures. A top `Cargo.toml` that cannot be read as TOML is unresolved, naming it;
 /// the errors of `member_folders` and `read_cargo_package` are returned as they are.
 pub(crate) fn cargo_packages(reader: &dyn RepoReader) -> Result<Option<Vec<CargoPackage>>, CoverError> {
-    let Some(top) = read_toml_file(reader, ".", "Cargo.toml", PROPOSAL_READER, PROPOSAL_FIX, Top::from_manifest)? else {
+    let Some(top) = read_toml_file(reader, ".", MANIFEST_FILE, PROPOSAL_READER, PROPOSAL_FIX, Top::from_manifest)? else {
         return Ok(None);
     };
     let mut folders = member_folders(reader, &top.members, &top.exclude)?;

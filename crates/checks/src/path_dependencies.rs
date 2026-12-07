@@ -2,6 +2,7 @@
 
 use toml::de::DeTable;
 
+use crate::manifest_file::MANIFEST_FILE;
 use crate::manifest_path::manifest_path;
 use crate::nearest_workspace::nearest_workspace;
 use crate::resolve_path::resolve_path;
@@ -51,7 +52,7 @@ pub(crate) fn path_dependencies(
             Err(_) if pass_over_outside => continue,
             Err(_) => return Err(named(name, "is outside the repository: use a path cover, and name it in outside")),
         };
-        if !reader.list_folder(&dep_folder).map_err(CoverError::read_failure)?.iter().any(|entry| entry.name == "Cargo.toml") {
+        if !reader.list_folder(&dep_folder).map_err(CoverError::read_failure)?.iter().any(|entry| entry.name == MANIFEST_FILE) {
             let fix = "name the paths in covers, or add them with also";
             return Err(named(name, &format!("has no {} git sees: {fix}", manifest_path(&dep_folder))));
         }

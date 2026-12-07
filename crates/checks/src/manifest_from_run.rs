@@ -1,5 +1,6 @@
 //! `manifest_from_run`: the `Cargo.toml` a cargo check's run command names with `--manifest-path`.
 
+use crate::manifest_file::MANIFEST_FILE;
 use crate::parent_folder::parent_folder;
 use crate::resolve_path::resolve_path;
 use crate::run_options::run_options;
@@ -34,7 +35,7 @@ fn manifest_in_repository(check: &Check, written: &str) -> Result<String, String
     // The offset `resolve_path` points at has no meaning in a command's words, so only its `what` is kept.
     let path = resolve_path(parent_folder(&check.file), written, false, 0)
         .map_err(|why| format!("--manifest-path {written}: {}", why.what))?;
-    if path.rsplit('/').next() != Some("Cargo.toml") {
+    if path.rsplit('/').next() != Some(MANIFEST_FILE) {
         return Err(format!("--manifest-path {written} names {path}, which is not a Cargo.toml"));
     }
     Ok(path)

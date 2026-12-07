@@ -2,6 +2,7 @@
 
 use crate::folder_file::folder_file;
 use crate::glob_matches::glob_matches;
+use crate::manifest_file::MANIFEST_FILE;
 use crate::{CoverError, EntryKind, RepoReader};
 
 /// The folders, repository-relative (`.` the top), sorted and unique, that the workspace's `members` name, minus
@@ -72,7 +73,7 @@ fn resolve(reader: &dyn RepoReader, path: &str) -> Result<Vec<String>, CoverErro
     for (folder, globbed) in reached {
         if globbed {
             let listing = reader.list_folder(&folder).map_err(CoverError::read_failure)?;
-            if !listing.iter().any(|entry| entry.name == "Cargo.toml") {
+            if !listing.iter().any(|entry| entry.name == MANIFEST_FILE) {
                 continue;
             }
         }
