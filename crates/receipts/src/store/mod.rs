@@ -14,6 +14,7 @@ mod lock_path;
 mod log;
 mod mark_start;
 mod moved_at_ms;
+mod moved_results;
 mod old_enough;
 mod open_store;
 mod publish;
@@ -38,9 +39,9 @@ mod start_mark;
 #[allow(clippy::module_inception)]
 mod store;
 mod store_check_dir;
+mod store_dir;
 mod store_index;
 mod store_receipts;
-mod sweep;
 mod sweep_failure;
 mod sweep_report;
 mod swept;

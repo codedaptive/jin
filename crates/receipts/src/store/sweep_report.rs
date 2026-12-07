@@ -3,7 +3,7 @@
 //!
 //! No sibling unit tests: it lists and removes real files, which a unit test may not. Its decisions are
 //! `old_enough`'s, `moved_at_ms`'s and `is_log_name`'s, each with its own tests; it is proved by
-//! `tests/zone/store_sweep.rs` and `tests/zone/store_sweep_report.rs`.
+//! `tests/zone/store_sweep_report.rs`.
 
 use std::fs;
 use std::io::{self, ErrorKind};

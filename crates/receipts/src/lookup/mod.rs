@@ -74,20 +74,9 @@ pub use unmatched_for_key::unmatched_for_key;
 pub use whole_check_receipt::whole_check_receipt;
 
 #[cfg(test)]
-mod fixture_base;
+mod fixtures;
 #[cfg(test)]
-mod fixture_key;
-#[cfg(test)]
-mod fixture_reach;
-#[cfg(test)]
-mod fixture_receipt;
-#[cfg(test)]
-mod fixture_stored;
-#[cfg(test)]
-use {
-    fixture_base::fixture_base, fixture_key::fixture_key, fixture_reach::fixture_reach,
-    fixture_receipt::fixture_receipt, fixture_stored::fixture_stored,
-};
+use fixtures::{fixture_base, fixture_key, fixture_reach, fixture_receipt, fixture_stored};
 
 #[cfg(test)]
 mod admits_where_made_tests;

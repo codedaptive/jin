@@ -3,7 +3,7 @@
 //! x 20). After each run, outside the timed span, it asserts the answer and that the rebuilt store holds all 2,000.
 //! It prints the median of 5 runs, then fails (panics) when the median exceeds the threshold:
 //! threshold 436 ms = 1.5 x 290.7 ms, the first benchmark record (receipts #1682, 2026-11-23, make zone-test-one
-//! DIR=crates/receipts/tests/validation, busy queue); set by Orc-Jin, moot Jin validation measures
+//! DIR=crates/receipts/tests/validation, busy queue); set by Orc-Jin, moot Jin validation tests
 //! V-2, the time of a proof at a commit with many checks, is in `proven_many_checks`.
 //! The heap test, the extra heap of hashing a 65 MiB file through `blob_id_from_reader`, is in `memory`.
 //! The proof heap test over a commit of 1,000 files is in `proof_memory`.
