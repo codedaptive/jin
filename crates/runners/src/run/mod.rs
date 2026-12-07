@@ -14,6 +14,7 @@ mod command_word;
 mod env_starts;
 mod exited_verdict;
 mod flaky_verdict;
+mod hash_after;
 mod hatch_starts;
 mod launched_at;
 mod merge_rerun;

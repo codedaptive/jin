@@ -11,7 +11,6 @@ use receipts::{CoverEntry, EntryContent};
 
 use super::disk_executable::disk_executable;
 use super::file_content::file_content;
-use super::keeps_bytes::keeps_bytes;
 use super::link_target_bytes::link_target_bytes;
 use super::nested_repository::nested_repository;
 use super::own_top::own_top;
@@ -43,7 +42,7 @@ use super::submodule_content::submodule_content;
 /// or index holds for a path the folder's sparse patterns leave out (git's skip-worktree, or outside a jj workspace's
 /// patterns), keys by that content, as a full checkout would. A left-out path that is on disk is read from disk like
 /// any other. A link, a directory and left-out content take nothing from `id` or `stream`: only a plain file read from
-/// disk does. A file keyed by an id whose path `keeps_bytes` (a `Cargo.toml`) also holds its bytes beside that id.
+/// disk does.
 pub(crate) fn read_entry(
     repo_root: &Path,
     path: &str,
@@ -86,12 +85,7 @@ pub(crate) fn read_entry(
             id => id,
         };
         let bytes = || std::fs::read(&full).map_err(|err| err.to_string());
-        match file_content(bytes, disk_executable(&meta), kind, id).map_err(|err| cannot(&err))? {
-            EntryContent::File { executable, id: Some(id), .. } if keeps_bytes(path) => {
-                EntryContent::file_with_id(executable, std::fs::read(&full).map_err(|err| cannot(&err))?, id)
-            }
-            content => content,
-        }
+        file_content(bytes, disk_executable(&meta), kind, id).map_err(|err| cannot(&err))?
     };
     Ok(Some(CoverEntry { path: path.to_owned(), content }))
 }

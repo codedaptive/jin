@@ -12,7 +12,7 @@ flaky::named_run_does_not_rerun
 flaky::reach_run_does_not_rerun
 flaky::reproduce_reruns_failed_test
 flaky::sealed_run_reruns_in_copy_and_cleans_up
-folder_read::entries_reader_new_reads_manifests_from_a_folder_read
+folder_read::entries_reader_at_reads_manifests_from_a_folder_read
 folder_read::one_folder_read_serves_distinct_checks
 git_add_id::checkout_crlf
 git_add_id::edit_content
@@ -66,6 +66,8 @@ package_cover::req3_package_readme_edit
 package_cover::req3_package_top_level_file
 package_cover::req3_package_transitive_dependency_edit
 package_cover::req3_package_unrelated_edit
+package_stood_still::package_cover_detects_new_top_level_file
+package_stood_still::package_cover_keeps_before_run_paths_when_manifest_changes
 pinning::package_lock
 pinning::package_toolchain
 pinning::paths_lock

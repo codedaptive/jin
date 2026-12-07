@@ -52,5 +52,5 @@ fn folder_read_fallback_memory() {
         if id == blob_id.trim() && bytes.is_empty()));
     let manifest = covered.entries.iter().find(|entry| entry.path == "Cargo.toml").unwrap();
     assert!(matches!(&manifest.content, EntryContent::File { id: Some(_), bytes, .. }
-        if bytes == b"[package]\nname = \"example\"\nversion = \"0.1.0\"\n"));
+        if bytes.is_empty()));
 }

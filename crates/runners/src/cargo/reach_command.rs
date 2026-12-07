@@ -7,6 +7,8 @@
 use std::fs;
 use std::path::Path;
 
+use checks::MANIFEST_FILE;
+
 use super::has_doc_test::has_doc_test;
 use super::package_lib::package_lib;
 use super::package_name::package_name;
@@ -26,7 +28,7 @@ use super::reach_words::reach_words;
 /// through `has_doc_test`). Known limit: the source is read as written, so a doc a procedural macro writes into the
 /// expanded code is not seen.
 pub(crate) fn reach_command(run: &[String], files: &[String], folder: &Path, at_top: bool) -> Option<Vec<String>> {
-    let manifest = fs::read_to_string(folder.join("Cargo.toml")).ok();
+    let manifest = fs::read_to_string(folder.join(MANIFEST_FILE)).ok();
     let lib = package_lib(manifest.as_deref(), folder.join("src").join("lib.rs").is_file())?;
     if lib && doc_test_under(&folder.join("src"))? {
         return None;
