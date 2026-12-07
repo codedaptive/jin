@@ -14,6 +14,8 @@ pub struct RunOptions {
     /// there is none.
     pub last_tests: Option<Vec<String>>,
     /// The covered code the caller read at this check's own start for its receipt key, never a read shared across
-    /// earlier runs, which would be stale; `None` to read it at the start of the run.
+    /// earlier runs, which would be stale; `None` to read it at the start of the run. A run not given its package
+    /// paths resolves them from it; `measure::run_measure_and_versions_from` takes the before read with its package
+    /// paths instead.
     pub before: Option<crate::cover::CoveredCode>,
 }

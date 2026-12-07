@@ -74,6 +74,7 @@ pub fn reproduce_measure_and_versions(
         &made.root.join("scratch"),
         watch,
         &RunOptions::default(),
+        None,
         true,
         &|spec| {
             *versions.borrow_mut() = versions_with(check, &spec.cmd, &inherited, &|base, program, args| {
@@ -83,5 +84,8 @@ pub fn reproduce_measure_and_versions(
         },
     );
     drop(made);
-    (MeasureRun { run: CheckRun { results_file: None, moved_results: None, ..measure.run }, ..measure }, versions.into_inner())
+    (
+        MeasureRun { run: CheckRun { results_file: None, moved_results: None, ..measure.run }, ..measure },
+        versions.into_inner(),
+    )
 }

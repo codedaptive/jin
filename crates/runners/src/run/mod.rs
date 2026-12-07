@@ -5,6 +5,7 @@
 //! Past the 150-line limit because it is the module's bridge: declarations and re-exports only, one or two lines
 //! per file of the module.
 
+mod before_and_package;
 mod broken;
 mod build_time;
 mod bun_starts;
@@ -73,6 +74,8 @@ mod watch_default;
 mod xcrun_starts;
 mod yarn_starts;
 
+#[cfg(test)]
+mod before_and_package_tests;
 #[cfg(test)]
 mod build_time_tests;
 #[cfg(test)]

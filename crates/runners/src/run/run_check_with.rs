@@ -1,16 +1,17 @@
 //! `run_check_with`: one run of a declared check, start to outcome (spec s8, s9, s10, s11), with the program started
-//! by the caller's `start`: it runs the `RunSpec` built here. Each caller passes its own `start` and `rerun`:
-//! `run_check_and_versions_with` (which `run_check_and_versions`, `run_check` and reach's `run_reach_and_versions`
-//! reach it through), measure's `run_measure_with`, which passes on the `start` and `rerun` its own callers give:
-//! measure's `run_measure_and_versions` and reproduce's `reproduce_measure_and_versions`, and learn's `learn_check`,
-//! which starts the program under `procio::run_traced` and passes `rerun` false.
+//! by the caller's `start`: it runs the `RunSpec` built here. Each caller passes its own `start`, `package` and
+//! `rerun`: `run_check_and_versions_with` (which `run_check_and_versions`, `run_check` and reach's
+//! `run_reach_and_versions` reach it through), no package; measure's `run_measure_with`, which passes on the `start`,
+//! `package` and `rerun` its own callers give: measure's `run_measure_and_versions` and reproduce's
+//! `reproduce_measure_and_versions` no package, measure's `run_measure_and_versions_from` the one paired with its
+//! before read; and learn's `learn_check`, which passes the package of its own before read, starts the program under
+//! `procio::run_traced` and passes `rerun` false.
 //!
 //! No sibling unit tests: it starts real programs and moves real files, which a unit test may not. Its decisions
 //! are its pure parts' (`reader_for`, `run_command`, `missing_tool`, `outcome_verdict`, `exited_verdict`,
 //! `stood_still`, `narrows`, `missing_for`, and the rerun's `rerun_names` and `merge_rerun`), each with its own
 //! tests; it is proved by `tests/run_check`.
 
-use std::borrow::Cow;
 use std::path::Path;
 use std::time::Duration;
 
@@ -18,6 +19,7 @@ use checks::Check;
 use procio::{Outcome as ProcOutcome, RunReport, RunSpec};
 use receipts::Verdict;
 
+use super::before_and_package::before_and_package;
 use super::broken::broken;
 use super::missing_for::missing_for;
 use super::missing_tool::missing_tool;
@@ -33,7 +35,6 @@ use super::results_path::results_path;
 use super::run_command::run_command;
 use super::stood_still::stood_still;
 use super::{hash_after::hash_after, CheckRun, RunOptions, Watch};
-use crate::cover::{package_paths, read_covered_code, CoveredCode, EntriesReader};
 use crate::sealed::write_sealed_copy;
 
 /// Runs `check` from its file's folder, its whole output logged to `log`, stopped as hung after the check's
@@ -44,11 +45,12 @@ use crate::sealed::write_sealed_copy;
 /// `start`, given the `RunSpec` built for the run; its report is the first run's.
 ///
 /// `repo_root` must be the repository's top folder: the covered code's paths are relative to it. The covered code is
-/// `options.before`, or read from `repo_root` first. Nothing is started, and the report is `None`, at the first of: the
-/// covered code cannot be read (`broken`); Jin has no runner for the check (`not available`, the runner as the reason);
-/// a sealed run's copy cannot be made, as when a submodule or nested repository has uncommitted changes (`broken`); a
-/// tool the run needs is not found (`not available`, the tool as the reason); a JUnit check names no results file or an
-/// earlier one cannot be moved out of the way (`broken`). `code_before` is set in all but the first.
+/// `options.before`, or read from `repo_root` first; the package paths are `package` when given, else resolved from
+/// the before read. Nothing is started, and the report is `None`, at the first of: the covered code or its package
+/// paths cannot be read (`broken`); Jin has no runner for the check (`not available`, the runner as the reason); a
+/// sealed run's copy cannot be made, as when a submodule or nested repository has uncommitted changes (`broken`); a
+/// tool the run needs is not found (`not available`, the tool as the reason); a JUnit check names no results file or
+/// an earlier one cannot be moved out of the way (`broken`). `code_before` is set in all but the first.
 ///
 /// With `options.sealed` the run happens in a copy under `scratch` of every entry git sees, as read for the before hash
 /// (a clean checked-out submodule or nested repository cloned at its commit, a nested repository with no commit as an
@@ -63,9 +65,9 @@ use crate::sealed::write_sealed_copy;
 /// and fails only because named tests failed has those tests run once more, alone, through `start` (`rerun_failed`):
 /// its output is appended to `log`, and a rerun where every one of them passes makes the outcome `flaky` with those
 /// entries flaky. The missing tests are found after that; a run that narrowed reports none. The covered code is then
-/// read again where the run happened, after any rerun, over the package paths resolved before the run (`hash_after`):
-/// a changed hash is `broken` (`stood_still`).
-#[allow(clippy::too_many_arguments)] // each caller passes its own `start` and whether its run reruns failing tests
+/// read again where the run happened, after any rerun, over exactly those package paths (`hash_after`): a changed
+/// hash is `broken` (`stood_still`).
+#[allow(clippy::too_many_arguments)] // each caller passes its own `start`, `package` and `rerun`
 pub(crate) fn run_check_with(
     check: &Check,
     repo_root: &Path,
@@ -73,18 +75,12 @@ pub(crate) fn run_check_with(
     scratch: &Path,
     watch: &Watch,
     options: &RunOptions,
+    package: Option<&[String]>,
     rerun: bool,
     start: &dyn Fn(&RunSpec) -> RunReport,
 ) -> CheckRun {
-    let before: Cow<CoveredCode> = match options.before.as_ref().map_or_else(
-        || read_covered_code(check, repo_root).map(Cow::Owned),
-        |before| Ok(Cow::Borrowed(before)),
-    ) {
-        Ok(before) => before,
-        Err(error) => return not_started(broken(format!("could not read the covered code: {error}"), None), None),
-    };
-    let package = match package_paths(&EntriesReader::at(repo_root, &before.entries), check) {
-        Ok(package) => package,
+    let (before, package) = match before_and_package(check, repo_root, options.before.as_ref(), package) {
+        Ok(read) => read,
         Err(error) => return not_started(broken(format!("could not read the covered code: {error}"), None), None),
     };
     let code_before = Some(before.hash.clone());
