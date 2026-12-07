@@ -13,9 +13,10 @@ type Members = Vec<(String, JsonValue)>;
 /// file in the repository, nothing for `ccjin reproduce` to run again and a check file
 /// `ccjin init` could not propose (next: write jin.toml by hand) are usage errors (2), as are a path a selected check
 /// covers that the folder left out (next: its fix, spec s8) and the check files' problems, which are answered as a
-/// report of them. Receipt files `ccjin checks` could not read are answered as a report of them too, but with 5
-/// (could not finish; next: make every one of them readable). A commit with no check file has nothing to
-/// prove, so it is unproven (6, spec s12).
+/// report of them. Receipt files `ccjin checks` could not read on disk, and for `ccjin proven` a receipt the commit
+/// read reports as unreadable (`ReceiptFileError::Io`, which no commit read produces yet), are answered as a report
+/// of them too, but with 5 (could not finish; next: make every one of them readable, or for proven find the damaged
+/// objects and restore them). A commit with no check file has nothing to prove, so it is unproven (6, spec s12).
 /// Text ends with a `next: ` line; JSON is one object with `exit` and `next`.
 pub fn seam_answer(e: &SeamError, verb: &'static str, json: bool) -> Answer {
     let (status, what, next, error) = match e {
@@ -76,14 +77,24 @@ pub fn seam_answer(e: &SeamError, verb: &'static str, json: bool) -> Answer {
     Answer { stdout, code, ..Answer::default() }
 }
 
-/// The report of `problems` (receipt files `verb` could not read) with exit 5, its next step naming every one of them
-/// to make readable. It does not go through `answer_from_report`, whose exit for any problem is 2.
+/// The report of `problems` (receipt files `verb` could not read) with exit 5, its next step naming every one of them:
+/// for `proven`, receipts the commit read reports as unreadable (`ReceiptFileError::Io`, which no commit read produces
+/// yet), whose damaged objects git fsck finds and which are restored from elsewhere (no permission change brings a
+/// blob back); for any other verb, files on disk to make readable. It does not go through `answer_from_report`, whose
+/// exit for any problem is 2.
 fn unreadable_answer(problems: &[Problem], verb: &'static str, json: bool) -> Answer {
     let files = problems.iter().map(|p| p.file.as_str()).collect::<Vec<_>>().join(", ");
-    let next = format!(
-        "{files} cannot be read: make {} readable, then run ccjin {verb} again",
-        if problems.len() == 1 { "it" } else { "them" }
-    );
+    let next = if verb == "proven" {
+        format!(
+            "{files} cannot be read from the commit: find the damaged objects with git fsck and restore them (for \
+             example from the remote), then run ccjin proven again"
+        )
+    } else {
+        format!(
+            "{files} cannot be read: make {} readable, then run ccjin {verb} again",
+            if problems.len() == 1 { "it" } else { "them" }
+        )
+    };
     let r = Report { verb, problems: problems.to_vec(), ..Report::default() };
     let code = ExitStatus::Broke as u8;
     let stdout = if json { render_json(&r, code, &next, None) } else { render_plain(&r, &next) };

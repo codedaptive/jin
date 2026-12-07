@@ -2,10 +2,11 @@
 use super::narrowings_by_here::narrowings_by_here;
 use super::problem_from_checks::problem_from_checks;
 use super::proof_by_narrowing::proof_by_narrowing;
+use super::proven_refusals::proven_refusals;
 use super::seam_error_from_git::seam_error_from_git;
 use super::SeamError;
 use crate::args::ProvenArgs;
-use crate::proof::{pinning_for, problem_from_refused, proof_report};
+use crate::proof::{pinning_for, proof_report};
 use crate::report::{CheckReport, Problem};
 use ccvcslib::{GitVcs, Vcs};
 use checks::Check;
@@ -22,9 +23,11 @@ use std::path::Path;
 /// reached, so it leaves the check unproven, never failed. The commit's check-file problems, a package cover that
 /// cannot be resolved (as a check-file problem naming its fix) and the files under validation/jin/ at the commit that
 /// are not receipts are answered as problems (exit 2). A receipt file at the commit that git cannot read stops the
-/// read, so the commit is not vouched for: could not finish (exit 5, the git error as the reason). A commit with no
-/// jin.toml has nothing to prove. Receipts that disagree on a check's code answer disputed, naming the tests from the
-/// commit's own files (`receipts::disputed_tests_at_commit`).
+/// commit read, so the commit is not vouched for: a broken answer (exit 5, the git error as the reason). Should
+/// receipts report one as refused with `ReceiptFileError::Io`, it is named as one it could not read (exit 5,
+/// `proven_refusals`) unless another problem gives 2, when it is listed after them. A commit with no jin.toml has
+/// nothing to prove. Receipts that disagree on a check's code answer disputed, naming the tests from the commit's own
+/// files (`receipts::disputed_tests_at_commit`).
 pub(crate) fn wired_proven(folder: &Path, args: &ProvenArgs) -> Result<Vec<CheckReport>, SeamError> {
     let top = GitVcs::default().working_copy_root(folder).map_err(|e| seam_error_from_git(&e))?;
     let (NarrowedProof { proof, standings }, narrowings) = narrowed_proof(&top, args).map_err(|e| match e {
@@ -32,11 +35,8 @@ pub(crate) fn wired_proven(folder: &Path, args: &ProvenArgs) -> Result<Vec<Check
         ProofError::Package(problem) => SeamError::Problems(vec![problem_from_package(&problem)]),
         other => SeamError::Broke(other.to_string()),
     })?;
-    if !proof.problems.is_empty() || !proof.refused.is_empty() {
-        let refused = proof.refused.iter().map(|error| problem_from_refused(&top, error));
-        return Err(SeamError::Problems(
-            proof.problems.iter().map(problem_from_checks).chain(refused.map(|p| problem_from_checks(&p))).collect(),
-        ));
+    if let Some(e) = proven_refusals(&top, proof.problems.iter().map(problem_from_checks).collect(), &proof.refused) {
+        return Err(e);
     }
     if !proof.has_check_file {
         return Err(SeamError::NoCheckFileAt(proof.commit));

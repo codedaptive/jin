@@ -41,10 +41,12 @@ mod outside_entries;
 mod problem_from_checks;
 mod proof_by_narrowing;
 mod proposal_problems;
+mod proven_refusals;
 mod proving;
 mod publish_locked;
 mod ran_broken;
 mod ran_reply;
+mod refusal_answer;
 mod refused_notes;
 mod reply_with_receipt;
 mod reproduce_receipt;
@@ -157,7 +159,11 @@ mod proof_by_narrowing_tests;
 #[cfg(test)]
 mod proposal_problems_tests;
 #[cfg(test)]
+mod proven_refusals_tests;
+#[cfg(test)]
 mod ran_broken_tests;
+#[cfg(test)]
+mod refusal_answer_tests;
 #[cfg(test)]
 mod refused_notes_tests;
 // It runs git, so it is in the integration group: the unit run skips paths holding `integration::`.
