@@ -1,7 +1,7 @@
 #![cfg(unix)]
 
 use super::support::{check, shell, TempDir};
-use checks::{Cover, Kind};
+use checks::{Cover, Kind, RepoReader};
 use std::fs;
 use std::process::Command;
 
@@ -61,4 +61,42 @@ fn one_folder_read_serves_distinct_checks() {
     hashes.sort();
     hashes.dedup();
     assert_eq!(hashes.len(), 4, "resolving checks must have distinct hashes");
+}
+
+#[test]
+fn entries_reader_new_reads_manifests_from_a_folder_read() {
+    let dir = TempDir::new();
+    let top_manifest = b"[workspace]\nmembers = [\"crates/*\"]\n";
+    let leaf_manifest = b"[package]\nname = \"leaf\"\nversion = \"0.1.0\"\nedition = \"2021\"\n";
+    fs::write(dir.path("Cargo.toml"), top_manifest).unwrap();
+    for (name, manifest) in [
+        ("app", &b"[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[dependencies]\nleaf = { path = \"../leaf\" }\n"[..]),
+        ("leaf", &leaf_manifest[..]),
+    ] {
+        fs::create_dir_all(dir.path(&format!("crates/{name}/src"))).unwrap();
+        fs::write(dir.path(&format!("crates/{name}/Cargo.toml")), manifest).unwrap();
+        fs::write(dir.path(&format!("crates/{name}/src/lib.rs")), "// source\n").unwrap();
+    }
+    fs::write(dir.path("crates/app/jin.toml"), "# app check\n").unwrap();
+    for args in [
+        vec!["add", "."],
+        vec!["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "initial"],
+        vec!["update-index", "--skip-worktree", "--", "crates/leaf/Cargo.toml"],
+    ] {
+        assert!(Command::new("git").args(args).current_dir(dir.path("")).status().unwrap().success());
+    }
+    fs::remove_file(dir.path("crates/leaf/Cargo.toml")).unwrap();
+
+    let repository_check = check(Kind::Command, Some("cargo"), &shell("true", "exit 0"));
+    let folder = runners::cover::read_folder(&dir.path("")).unwrap();
+    let entries = runners::cover::covered_code_in(&folder, &repository_check).unwrap().entries;
+    let reader = runners::EntriesReader::new(&entries);
+    assert_eq!(reader.read_file("Cargo.toml").unwrap(), top_manifest);
+    assert_eq!(reader.read_file("crates/leaf/Cargo.toml").unwrap(), leaf_manifest);
+
+    let mut package_check = repository_check;
+    package_check.file = "crates/app/jin.toml".into();
+    package_check.cover = Cover::Package(None);
+    let paths = checks::package_cover(&package_check, &reader).unwrap();
+    assert!(paths.iter().any(|path| path == "crates/leaf"), "{paths:?}");
 }

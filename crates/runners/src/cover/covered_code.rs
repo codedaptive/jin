@@ -4,8 +4,8 @@ use receipts::CoverEntry;
 
 /// Every entry of the folder that git sees (tracked, and untracked but not ignored), as `read_folder` read them at one
 /// moment from disk (from the commit or the index for a tracked path the folder's sparse patterns, git's or jj's,
-/// leave out), and the covered-code hash over the entries the check covers (spec s8). A sealed run writes out
-/// `entries`.
+/// leave out), and the covered-code hash over the entries the check covers (spec s8). A file git gives an id holds that
+/// id and no bytes; a sealed run writes out `entries`, taking such a file from disk or git's object store.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CoveredCode {
     /// Every entry git sees, sorted by path; a tracked file deleted from the folder is not one, but a declared

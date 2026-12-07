@@ -21,5 +21,5 @@ pub fn way_finding_in(folder: &FolderRead, check: &Check) -> Result<BTreeSet<Str
     else {
         return Ok(BTreeSet::new());
     };
-    Ok(way_finding(check, &EntriesReader::new(&folder.entries))?.into_iter().collect())
+    Ok(way_finding(check, &EntriesReader::at(&folder.root, &folder.entries))?.into_iter().collect())
 }

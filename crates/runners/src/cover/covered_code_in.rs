@@ -9,7 +9,7 @@ use super::{CoveredCode, FolderRead};
 /// Its only error is a package cover that cannot be resolved, which is per check; a path the check does not cover
 /// never makes it fail. A package cover resolves in this order: its `package`, then the run command's `-p` or
 /// `--package`, then the folder of its `--manifest-path`, else the nearest package at or above `check.file`. A read
-/// is a moment: a run's before-hash comes from a read at that check's own start, never from one shared across runs.
+/// is a moment: each run takes its own read before it and after it, so one read is not shared across runs (spec s8).
 /// A caller that needs only the hash uses `covered_hash_in`.
 pub fn covered_code_in(folder: &FolderRead, check: &Check) -> Result<CoveredCode, String> {
     let hash = covered_hash_in(folder, check)?;

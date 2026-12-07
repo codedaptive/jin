@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::path::PathBuf;
 
 use checks::Cover;
 use receipts::{code_hash, CoverEntry, CoverRules, EntryContent};
@@ -15,6 +16,7 @@ fn covered_hash_in_matches_each_cover() {
     let folder = FolderRead {
         entries: vec![file("README", b"r"), file("src/a.rs", b"a"), file("srcx/b.rs", b"b")],
         tracked: BTreeSet::new(),
+        root: PathBuf::new(),
     };
     let cases = [
         (

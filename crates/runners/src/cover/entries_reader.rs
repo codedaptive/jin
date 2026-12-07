@@ -1,27 +1,59 @@
 //! `EntriesReader`: the cover entries of a folder read as a repository.
 
+use std::path::Path;
+
+use super::file_bytes::file_bytes;
 use super::folder_listing::folder_listing;
 use checks::{EntryKind, FolderEntry, RepoReader};
 use receipts::{CoverEntry, EntryContent};
 
+/// git's id for the empty blob in a SHA-1 repository: an empty file's entry holding only this id is read as empty
+/// bytes, with no repository folder needed.
+const EMPTY_BLOB_SHA1: &str = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391";
+/// git's id for the empty blob in a SHA-256 repository.
+const EMPTY_BLOB_SHA256: &str = "473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813";
+
 /// A `checks::RepoReader` over `receipts::CoverEntry`s, as `read_folder` lists them. `read_file` gives a
-/// `File` entry's bytes; a link or submodule at the path is the error "<path> is not a file", and no entry at it is
-/// "no file at <path>". `list_folder` is `folder_listing` over the entries' paths: an entry directly in the folder
-/// lists by its own kind (a submodule as a `Folder`), and a submodule, having no entries under it, lists as empty.
+/// `File` entry's bytes: the bytes it holds, or, for an entry that holds only its git id (empty bytes), the bytes
+/// `file_bytes` reads under the reader's repository top (from disk, or from git's object store for a path the folder
+/// leaves out); a reader made by `new` has no top, so such an entry is an error naming the path. An entry that holds
+/// only git's empty-blob id is empty bytes, with or without a top. A link or submodule
+/// at the path is the error "<path> is not a file", and no entry at it is "no file at <path>". `list_folder` is
+/// `folder_listing` over the entries' paths: an entry directly in the folder lists by its own kind (a submodule as a
+/// `Folder`), and a submodule, having no entries under it, lists as empty.
 pub struct EntriesReader<'a> {
     entries: &'a [CoverEntry],
+    root: Option<&'a Path>,
 }
 
 impl<'a> EntriesReader<'a> {
-    /// A reader over `entries`, whose paths are repository-relative with `/`.
+    /// A reader over `entries`, whose paths are repository-relative with `/`, that reads only the bytes they hold.
     pub fn new(entries: &'a [CoverEntry]) -> Self {
-        Self { entries }
+        Self { entries, root: None }
+    }
+
+    /// A reader over `entries` of the folder read at `repo_root`, the repository's top, that reads a file's bytes
+    /// under it when its entry holds only its id.
+    pub fn at(repo_root: &'a Path, entries: &'a [CoverEntry]) -> Self {
+        Self { entries, root: Some(repo_root) }
     }
 }
 
 impl RepoReader for EntriesReader<'_> {
     fn read_file(&self, path: &str) -> Result<Vec<u8>, String> {
         match self.entries.iter().find(|entry| entry.path == path).map(|entry| &entry.content) {
+            Some(EntryContent::File { id: Some(id), .. })
+                if [EMPTY_BLOB_SHA1, EMPTY_BLOB_SHA256].contains(&id.as_str()) =>
+            {
+                Ok(Vec::new())
+            }
+            Some(EntryContent::File { bytes, id: Some(id), .. }) if bytes.is_empty() => match self.root {
+                Some(root) => file_bytes(root, path, id),
+                None => Err(format!(
+                    "could not read {path}: the folder read holds only its git id, and this reader has no repository \
+                     folder to read it from"
+                )),
+            },
             Some(EntryContent::File { bytes, .. }) => Ok(bytes.clone()),
             Some(EntryContent::Link { .. } | EntryContent::Submodule { .. }) => Err(format!("{path} is not a file")),
             None => Err(format!("no file at {path}")),

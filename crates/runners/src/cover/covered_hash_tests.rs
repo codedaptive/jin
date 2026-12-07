@@ -3,13 +3,14 @@ use receipts::{code_hash, CoverEntry, CoverRules, EntryContent};
 
 use super::cover_check::cover_check;
 use super::covered_hash::covered_hash;
+use super::entries_reader::EntriesReader;
 
 fn file(path: &str, executable: bool, bytes: &[u8]) -> CoverEntry {
     CoverEntry { path: path.into(), content: EntryContent::file(executable, bytes.to_vec()) }
 }
 
 fn hash(entries: &[CoverEntry], check: &checks::Check) -> String {
-    covered_hash(entries, check).expect("a cover that resolves")
+    covered_hash(entries, &EntriesReader::new(entries), check).expect("a cover that resolves")
 }
 
 fn src_check(runner: Option<&str>) -> checks::Check {
@@ -93,9 +94,10 @@ fn a_package_cover_hashes_its_package_and_path_dependencies_only() {
     let failures: Vec<&str> =
         rows.iter().filter(|(_, entries, same)| (hash(entries, &check) == base) != *same).map(|row| row.0).collect();
     assert!(failures.is_empty(), "{failures:?}");
+    let entries = tree(b"a", b"c", b"o");
     let missing = cover_check(Cover::Package(Some("gone".into())), Some("cargo"));
     assert_eq!(
-        covered_hash(&tree(b"a", b"c", b"o"), &missing),
+        covered_hash(&entries, &EntriesReader::new(&entries), &missing),
         Err("no Cargo.toml git sees has a package named `gone`: name the paths in covers, or add them with also".into())
     );
 }

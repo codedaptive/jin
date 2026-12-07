@@ -14,7 +14,8 @@ use super::wanted_entries::wanted_entries;
 
 /// Each path of `left_out` (a tracked path with skip-worktree set, which a git folder's sparse checkout sets, with
 /// its index kind) by the content its index entry holds: `wanted_entries` picks the paths and their ids from `ids`
-/// (each tracked path's index id, as `index_ids` reads it), then `blob_contents` reads them. A nested repository is
+/// (each tracked path's index id, as `index_ids` reads it), then `blob_contents` keys them: a link's target and a
+/// `Cargo.toml` are read from git, any other file keys by its id. A nested repository is
 /// skipped, since it keys by its pin already; with nothing else to read, git is not run and the map is empty. A path
 /// `ids` holds no id for, or a blob read that fails, is an error.
 pub(crate) fn left_out_contents(
