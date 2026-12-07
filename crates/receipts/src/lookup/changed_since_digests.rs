@@ -10,7 +10,9 @@ use super::{ChangeKind, FileChange};
 /// The covered files whose entry digest (`digests`, path to digest as `file_digests` gives them) differs from the
 /// receipt's record of them, sorted by path: added, removed or modified. `digests` may hold paths `rules` do not
 /// cover; they count as absent. What no check covers (`is_never_covered`: ccjin's own folders and every `jin.toml`,
-/// spec s4) is never reported, even where a receipt's record names it.
+/// spec s4) is never reported, even where a receipt's record names it. `receipt` must carry its covered files (a
+/// whole receipt, or one built from `receipt_files`): a receipt from the store's index or a `ReceiptHead` has none,
+/// and every covered file would read as added.
 pub fn changed_since_digests(
     receipt: &Receipt,
     digests: &BTreeMap<String, String>,

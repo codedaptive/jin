@@ -1,8 +1,10 @@
+use std::collections::BTreeMap;
+
 use serde_json::json;
 use tempfile::TempDir;
 
 use crate::directory::test_receipt;
-use crate::receipt::{RunScope, Verdict};
+use crate::receipt::{seal_receipt, RunScope, SealedReceipt, Verdict};
 
 use super::open_store;
 
@@ -28,4 +30,32 @@ fn only_the_named_checks_receipts_come_back_with_where_each_is() {
         vec![(whole.receipt.id.clone(), RunScope::Whole, true), (partial.receipt.id.clone(), RunScope::Failed, false)]
     );
     assert!(store.receipts("absent").is_empty());
+}
+
+/// Receipt `n` of check `unit` from `test_receipt`, sealed again carrying the covered file `path`.
+fn with_file(n: u64, path: &str) -> (SealedReceipt, Vec<String>) {
+    let (plain, names) = test_receipt("unit", "linux-x86_64", n, Verdict::Proven, &["a"]);
+    let mut receipt = plain.receipt;
+    receipt.code.files = BTreeMap::from([(path.to_owned(), "d1".to_owned())]);
+    (seal_receipt(receipt), names)
+}
+
+#[test]
+fn a_receipt_published_with_files_comes_back_without_them() {
+    let repo = TempDir::new().unwrap();
+    let mut store = open_store(repo.path()).unwrap();
+    let (whole, names) = with_file(1, "src/a.rs");
+    store.publish(&whole, &names, RunScope::Whole, b"", &json!({})).unwrap();
+    let (local, names) = with_file(2, "src/b.rs");
+    store.publish(&local, &names, RunScope::Failed, b"", &json!({})).unwrap();
+
+    for (case, store) in [("as published", store), ("reopened", open_store(repo.path()).unwrap())] {
+        let mut seen: Vec<_> = store
+            .receipts("unit")
+            .into_iter()
+            .map(|stored| (stored.receipt.id, stored.receipt.code.files.len(), stored.in_directory))
+            .collect();
+        seen.sort_by_key(|(_, _, in_directory)| !*in_directory);
+        assert_eq!(seen, vec![(whole.receipt.id.clone(), 0, true), (local.receipt.id.clone(), 0, false)], "{case}");
+    }
 }

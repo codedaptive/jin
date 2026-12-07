@@ -46,7 +46,8 @@ impl Store {
             ControlFlow::Break(answer) => return Ok(answer),
             ControlFlow::Continue(stored) => stored,
         };
-        // The stored file's exact text: re-sealing the index's receipt would drop parts and change its id.
+        // The stored file's exact text: re-sealing the index's receipt would drop its covered files and later parts
+        // and change its id.
         let text = fs::read_to_string(self.receipt_folder(&stored).join(format!("{id}.json")))?;
         let sealed = SealedReceipt { receipt: stored.receipt, text };
         share_receipt(&self.root, &self.base.join(TMP), &sealed, &names)?;

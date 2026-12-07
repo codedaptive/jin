@@ -9,7 +9,9 @@ impl Store {
     /// same, since a receipt is never changed and its id is the hash of its text. A file that does not read back
     /// as a receipt is not in the index, so it gives `None` (a directory one shows as a refused line instead).
     /// The answer comes from the index loaded at `open_store` or the last refresh: call `refresh()` to see
-    /// another process's receipts. A malformed id (not 16 lowercase hex digits) gives `None`.
+    /// another process's receipts. A malformed id (not 16 lowercase hex digits) gives `None`. The receipt has
+    /// `code.files` empty (the index holds none): the files of the receipt a check stands on are read with
+    /// `receipt_files`.
     pub fn receipt(&self, id: &str) -> Option<StoredReceipt> {
         if !is_receipt_id(id) {
             return None;

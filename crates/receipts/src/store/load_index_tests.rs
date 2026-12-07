@@ -12,12 +12,41 @@ fn a_saved_index_for_the_directory_as_it_stands_is_used_as_it_is() {
     let repo = TempDir::new().unwrap();
     let base = repo.path().join(".jin");
     let saved = StoreIndex {
+        version: StoreIndex::VERSION,
         fingerprint: directory_fingerprint(repo.path()),
         receipts: Vec::new(),
         refused: vec!["kept".into()],
+        refused_copies: Vec::new(),
     };
     save_index(&base, &saved).unwrap();
     assert_eq!(load_index(repo.path(), &base).unwrap(), saved);
+}
+
+#[test]
+fn an_index_of_another_version_or_none_is_rebuilt_whatever_its_fingerprint() {
+    let repo = TempDir::new().unwrap();
+    let base = repo.path().join(".jin");
+    let (sealed, _) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &["a"]);
+    let folder = repo.path().join("validation/jin/unit");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join(format!("{}.json", sealed.receipt.id)), &sealed.text).unwrap();
+    let fingerprint = directory_fingerprint(repo.path());
+    let other = StoreIndex { version: 2, fingerprint: fingerprint.clone(), ..StoreIndex::default() };
+    let rows = [
+        ("another version", serde_json::to_string(&other).unwrap()),
+        ("no version", format!(r#"{{"fingerprint":"{fingerprint}","receipts":[],"refused":["old"]}}"#)),
+    ];
+    for (case, text) in rows {
+        fs::create_dir_all(&base).unwrap();
+        fs::write(base.join("index.json"), text).unwrap();
+        let index = load_index(repo.path(), &base).unwrap();
+        let ids: Vec<_> = index.receipts.iter().map(|stored| stored.receipt.id.clone()).collect();
+        assert_eq!(ids, vec![sealed.receipt.id.clone()], "{case}");
+        assert_eq!(index.version, 1, "{case}");
+        assert!(index.refused.is_empty(), "{case}");
+        let on_disk: StoreIndex = serde_json::from_slice(&fs::read(base.join("index.json")).unwrap()).unwrap();
+        assert_eq!(on_disk, index, "{case}");
+    }
 }
 
 #[test]

@@ -1,8 +1,10 @@
+use std::collections::BTreeMap;
+
 use serde_json::json;
 use tempfile::TempDir;
 
 use crate::directory::test_receipt;
-use crate::receipt::{RunScope, Verdict};
+use crate::receipt::{seal_receipt, RunScope, Verdict};
 
 use super::open_store;
 
@@ -31,4 +33,21 @@ fn a_receipt_comes_back_by_id_from_the_directory_first_then_the_store() {
         assert_eq!(seen, expected, "{case}");
     }
     assert_eq!(store.receipt(&failed.receipt.id).unwrap().scope, RunScope::Failed);
+}
+
+#[test]
+fn a_receipt_published_with_files_comes_back_by_id_without_them() {
+    let repo = TempDir::new().unwrap();
+    let mut store = open_store(repo.path()).unwrap();
+    let (plain, names) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &["a"]);
+    let mut receipt = plain.receipt;
+    receipt.code.files = BTreeMap::from([("src/a.rs".to_owned(), "d1".to_owned())]);
+    let sealed = seal_receipt(receipt);
+    store.publish(&sealed, &names, RunScope::Failed, b"", &json!({})).unwrap();
+    let mut expected = sealed.receipt.clone();
+    expected.code.files = BTreeMap::new();
+
+    for (case, store) in [("as published", store), ("reopened", open_store(repo.path()).unwrap())] {
+        assert_eq!(store.receipt(&sealed.receipt.id).map(|stored| stored.receipt), Some(expected.clone()), "{case}");
+    }
 }

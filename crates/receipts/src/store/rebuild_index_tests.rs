@@ -4,9 +4,9 @@ use std::path::Path;
 use tempfile::TempDir;
 
 use crate::directory::test_receipt;
-use crate::receipt::{RunScope, SealedReceipt, Verdict};
+use crate::receipt::{ReceiptFileError, RunScope, SealedReceipt, Verdict};
 
-use super::{rebuild_index, test_reach_receipt};
+use super::{rebuild_index, test_reach_receipt, RefusedCopy, StoreIndex};
 
 fn put(folder: &Path, sealed: &SealedReceipt, scope: Option<&str>) {
     fs::create_dir_all(folder).unwrap();
@@ -28,6 +28,7 @@ fn directory_and_store_receipts_are_both_known_once_each() {
 
     let index = rebuild_index(repo.path(), &base, "fp".into());
     assert_eq!(index.fingerprint, "fp");
+    assert_eq!(index.version, StoreIndex::VERSION);
     let seen: Vec<_> =
         index.receipts.iter().map(|stored| (stored.receipt.id.clone(), stored.scope, stored.in_directory)).collect();
     assert_eq!(
@@ -58,4 +59,37 @@ fn a_reach_receipt_in_the_directory_is_indexed_as_reach() {
     let seen: Vec<_> =
         index.receipts.iter().map(|stored| (stored.receipt.id.clone(), stored.scope, stored.in_directory)).collect();
     assert_eq!(seen, vec![(reach.receipt.id.clone(), RunScope::Reach, true)]);
+}
+
+#[test]
+fn a_store_copy_that_is_not_a_receipt_is_kept_whether_or_not_the_directory_has_its_twin() {
+    let repo = TempDir::new().unwrap();
+    let base = repo.path().join(".jin");
+    let (shared, _) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &["a"]);
+    put(&repo.path().join("validation/jin/unit"), &shared, None);
+    let folder = base.join("receipts/unit");
+    fs::create_dir_all(&folder).unwrap();
+    let twin = folder.join(format!("{}.json", shared.receipt.id));
+    let alone = folder.join("0000000000000000.json");
+    fs::write(&twin, "{ torn").unwrap();
+    fs::write(&alone, "nope").unwrap();
+
+    let index = rebuild_index(repo.path(), &base, "fp".into());
+    let seen: Vec<_> = index.receipts.iter().map(|stored| (stored.receipt.id.clone(), stored.in_directory)).collect();
+    assert_eq!(seen, vec![(shared.receipt.id.clone(), true)]);
+    assert!(index.refused.is_empty());
+    let mut expected = vec![
+        RefusedCopy {
+            check_folder: "unit".into(),
+            id: shared.receipt.id.clone(),
+            error: ReceiptFileError::NotJson { path: twin },
+        },
+        RefusedCopy {
+            check_folder: "unit".into(),
+            id: "0000000000000000".into(),
+            error: ReceiptFileError::NotJson { path: alone },
+        },
+    ];
+    expected.sort_by(|a, b| a.id.cmp(&b.id));
+    assert_eq!(index.refused_copies, expected);
 }

@@ -8,6 +8,7 @@
 //! The heap test, the extra heap of hashing a 65 MiB file through `blob_id_from_reader`, is in `memory`.
 //! The proof heap test over a commit of 1,000 files is in `proof_memory`.
 //! The lean directory heap test is in `directory_memory`.
+//! The lean store heap test is in `store_memory`.
 
 mod directory_memory;
 mod git;
@@ -15,6 +16,7 @@ mod memory;
 mod proof_memory;
 mod proven_many_checks;
 mod seed_directory;
+mod store_memory;
 mod write;
 
 use std::fs;

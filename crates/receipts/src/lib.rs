@@ -73,5 +73,7 @@ pub use scrub::{
     host_name, looks_secret, machine_label, remove_secrets, scrub_full_receipt, scrub_message, scrub_receipt,
     scrub_test_name, scrub_text, ScrubContext, MESSAGE_LIMIT,
 };
-pub use store::{open_store, PublishError, Published, StartMark, Store, SweepFailure, Swept, MOVED_RESULTS, STORE_DIR};
+pub use store::{
+    open_store, PublishError, Published, RefusedCopy, StartMark, Store, SweepFailure, Swept, MOVED_RESULTS, STORE_DIR,
+};
 pub use test_names::{missing_tests, test_list_hash, test_list_text};
