@@ -1,5 +1,5 @@
 {
-  "build": "src+e7049aef4a59",
+  "build": "src+86fb64797700",
   "check": {
     "definition": {
       "also": [],
@@ -43,8 +43,8 @@
   "code": {
     "after": "9365a8411ce3497219a6341c14273835369b365c3fcdbe43c0c330c9973a1ca3",
     "before": "9365a8411ce3497219a6341c14273835369b365c3fcdbe43c0c330c9973a1ca3",
-    "clean": true,
-    "commit": "ec2ed00115c5150a69b427da87f534766e77a476",
+    "clean": false,
+    "commit": "f4e17748ee1c083fae3e89a2eee55413acda05ba",
     "cover": "package",
     "files": {
       ".gitattributes": "c3cb1ed4eb581437f01e2fee5e040112d91c2f31e595a3608652183598fe8858",
@@ -1043,10 +1043,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "4b1c7c72734c8cfb",
+  "id": "02a42d9681af142e",
   "log": {
-    "chars": 2081,
-    "hash": "bb8530785b799d80d67532b76bd2d717a92939b709229fa86b04518363482ff3"
+    "chars": 1997,
+    "hash": "d97b684562a43079ac9e66885429f7076ef5bcf7ede6fd5cc46fd4bdd403f34d"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -1056,7 +1056,7 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "84374024b7ec724011d077257e6e9b4303687886225224ae5ad407d8581755b9",
+  "signature": "4de7f27c85102f24b3dc32d99f1c029ffef0c75a8a864afd2892679fa0db4507",
   "tests": {
     "earlier_list": "0eb0da9a3d773feb",
     "failed": 0,
@@ -1067,11 +1067,11 @@
     "skipped": 0
   },
   "time": {
-    "build_seconds": 89.0,
-    "cpu_seconds": 38.12,
+    "build_seconds": 36.77,
+    "cpu_seconds": 32.1,
     "load": null,
-    "started_ms": 1796338868237,
-    "wall_seconds": 255.262706125
+    "started_ms": 1796344113765,
+    "wall_seconds": 159.641430083
   },
   "tools": {
     "cargo": "1.95.0",
