@@ -5,7 +5,6 @@ use checks::Check;
 
 use super::{governing_receipt, read_commit, CheckRead, CommitReceipt, ProofError};
 use crate::directory::check_folder_candidates;
-use crate::entries::EntriesError;
 use crate::lookup::{check_rules_of, CheckRules, Narrowing};
 use crate::platform::current_platform;
 use crate::receipt::{Reach, Receipt, ReceiptFileError, Verdict};
@@ -28,11 +27,13 @@ use crate::receipt::{Reach, Receipt, ReceiptFileError, Verdict};
 /// refused newest one leaves no base, and older ones are not reached. So a reach run that counting will narrow the
 /// same way carries a base `narrowing_admits` accepts, never an unsigned one it would refuse on every later run. A
 /// reach receipt never governs, a `fresh` check's receipt never counts there, and a governing receipt that is not a
-/// pass gives `None`. `Ok(None)` also when the base holds no sound check with `check.id`, and when git cannot read a
-/// receipt blob in one of the check's folders at the base: its platform and time are unknown, so it might be the
-/// newest attempt (spec s7, s9). A read error passes through: `ProofError::NoSuchCommit` when `base` names no commit,
-/// else git failing to list the base or to read its check files, a Cargo.toml, a covered link or the governing
-/// receipt's blob read again here, or a check's key or a package cover failing at the base.
+/// pass gives `None`. `Ok(None)` also when the base holds no sound check with `check.id`; when any file in one of the
+/// check's folders at the base is refused (git cannot read its blob, or it is not JSON, its name does not match its
+/// text, or it is not a receipt's shape): Jin cannot read its platform and start time as a receipt's, so it might be
+/// the newest attempt and a pass cannot hide it (spec s7, s9); and when the governing receipt's blob, read again here,
+/// cannot be read. A refused file outside the check's folders has no effect. A read error passes through:
+/// `ProofError::NoSuchCommit` when `base` names no commit, else git failing to list the base or to read its check
+/// files, a Cargo.toml or a covered link, or a check's key or a package cover failing at the base.
 pub fn base_receipt_at_narrowed(
     repo: &Path,
     base: &str,
@@ -42,7 +43,7 @@ pub fn base_receipt_at_narrowed(
     narrowing: &Narrowing,
 ) -> Result<Option<Reach>, ProofError> {
     let read = read_commit(repo, base, pinning)?;
-    if unreadable_in_folders(&read.refused, &check.id) {
+    if refused_in_folders(&read.refused, &check.id) {
         return Ok(None);
     }
     let Some(at) = read.checks.iter().find(|at| at.check.id == check.id) else {
@@ -51,11 +52,11 @@ pub fn base_receipt_at_narrowed(
     let Some(found) = proven_base(at, check, definition_hash, narrowing) else {
         return Ok(None);
     };
-    let bytes = GitVcs::default()
-        .stored_contents(repo, std::slice::from_ref(&found.id))
-        .map_err(EntriesError::from)?
-        .pop()
-        .ok_or_else(|| EntriesError::BadOutput(format!("git printed no object for {}", found.id)))?;
+    let Some(bytes) =
+        GitVcs::default().stored_contents(repo, std::slice::from_ref(&found.id)).ok().and_then(|mut blobs| blobs.pop())
+    else {
+        return Ok(None);
+    };
     // These bytes are the blob the receipt was parsed from when the commit's receipts were read (git stores a blob
     // under the id of its content), so this parse does not fail.
     let Ok(base_receipt) = serde_json::from_slice(&bytes) else {
@@ -64,13 +65,18 @@ pub fn base_receipt_at_narrowed(
     Ok(Some(Reach { base: read.commit.clone(), tests: Vec::new(), base_receipt }))
 }
 
-/// Whether git could not read a receipt blob (`ReceiptFileError::Io`) in any of `check_id`'s folders
-/// (`check_folder_candidates`: the hashed one and the raw-id one). Only such a blob counts: a file refused for its
-/// text does not (spec s9 sets the two apart).
-fn unreadable_in_folders(refused: &[ReceiptFileError], check_id: &str) -> bool {
+/// Whether any refused file, whatever the refusal (git could not read its blob, or its text is not a receipt), lies in
+/// one of `check_id`'s folders (`check_folder_candidates`: the hashed one and the raw-id one).
+fn refused_in_folders(refused: &[ReceiptFileError], check_id: &str) -> bool {
     let folders = check_folder_candidates(check_id);
     refused.iter().any(|error| {
-        matches!(error, ReceiptFileError::Io { path, .. } if folders.iter().any(|folder| path.starts_with(folder)))
+        let path = match error {
+            ReceiptFileError::Io { path, .. }
+            | ReceiptFileError::NotJson { path }
+            | ReceiptFileError::NameMismatch { path, .. }
+            | ReceiptFileError::BadShape { path, .. } => path,
+        };
+        folders.iter().any(|folder| path.starts_with(folder))
     })
 }
 

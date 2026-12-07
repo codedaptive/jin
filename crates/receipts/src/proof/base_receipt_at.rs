@@ -18,11 +18,11 @@ use crate::receipt::Reach;
 /// it), on the check's key at the base (`governing_receipt`), with no `build` and no `--flaky-ok`;
 /// `base_receipt_at_narrowed` applies them. A reach receipt never governs, a `fresh` check's receipt never counts
 /// there, and a governing receipt that is not a pass gives `None`, as does a newest base receipt without a valid
-/// build signature (`narrowing_admits`). `Ok(None)` also when the base holds no sound check with `check.id`, and
-/// when git cannot read a receipt blob in one of the check's folders at the base (it might be the newest attempt). A
-/// read error passes through: `ProofError::NoSuchCommit` when `base` names no commit, else git failing to list the
-/// base or to read its check files, a Cargo.toml, a covered link or the governing receipt's blob read again, or a
-/// check's key or a package cover failing at the base.
+/// build signature (`narrowing_admits`). `Ok(None)` also when the base holds no sound check with `check.id`, when any
+/// file in one of the check's folders at the base is refused, whatever the refusal (it might be the newest attempt),
+/// and when the governing receipt's blob, read again, cannot be read. A read error passes through:
+/// `ProofError::NoSuchCommit` when `base` names no commit, else git failing to list the base or to read its check
+/// files, a Cargo.toml or a covered link, or a check's key or a package cover failing at the base.
 pub fn base_receipt_at(
     repo: &Path,
     base: &str,
