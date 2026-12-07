@@ -6,6 +6,7 @@ mod entries_error;
 mod is_under;
 mod path_string;
 mod read_blobs;
+mod stored_blobs;
 mod tree_ids;
 
 pub use commit_entries::commit_entries;
@@ -14,6 +15,7 @@ pub use entries_error::EntriesError;
 pub(crate) use is_under::is_under;
 use path_string::path_string;
 pub(crate) use read_blobs::ReadBlobs;
+pub(crate) use stored_blobs::stored_blobs;
 pub(crate) use tree_ids::tree_ids;
 
 #[cfg(test)]
@@ -24,6 +26,8 @@ mod entries_error_tests;
 mod is_under_tests;
 #[cfg(test)]
 mod path_string_tests;
+#[cfg(test)]
+mod stored_blobs_tests;
 #[cfg(test)]
 mod tree_ids_tests;
 

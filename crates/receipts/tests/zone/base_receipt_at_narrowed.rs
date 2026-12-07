@@ -93,3 +93,50 @@ fn base_receipt_at_narrowed_rows() {
         assert_eq!(reach.map(|reach| reach.base_receipt["id"].clone()), expected, "{case}");
     }
 }
+
+#[test]
+fn an_unreadable_newest_base_receipt_leaves_no_base() {
+    let rows = [
+        ("hashed folder", "app", "validation/jin/app", 1),
+        ("legacy folder", "App", "validation/jin/App", 2),
+    ];
+    for (name, check_id, newer_folder, candidate_count) in rows {
+        let folders = receipts::check_folder_candidates(check_id);
+        assert_eq!(folders.len(), candidate_count, "{name}");
+        let dir = tempdir().unwrap();
+        let repo = dir.path();
+        git(repo, &["init"]);
+        let check_text = format!("[[check]]\nid = \"{check_id}\"\nrun = \"cargo test\"\ncovers = [\"src\"]\n");
+        write(repo, "jin.toml", &check_text);
+        write(repo, "src/main.txt", "app\n");
+        commit(repo, "initial");
+        let files = [checks::CheckFile { path: "jin.toml".into(), text: check_text }];
+        let check = checks::read_checks(&files, &|_| true).checks[0].clone();
+        let covered = [CoverEntry {
+            path: "src/main.txt".into(),
+            content: EntryContent::file(false, b"app\n".to_vec()),
+        }];
+        let key = check_key(&covered, &check, &files).unwrap();
+        let proven = |started_ms| {
+            let mut receipt = receipt(RunScope::Whole, &current_platform(), started_ms, Verdict::Proven).0.receipt;
+            receipt.check.id = check_id.into();
+            receipt.code.before = key.code.clone();
+            receipt.code.after = key.code.clone();
+            receipt.check.definition_hash = key.definition.clone();
+            receipt
+        };
+        let older = seal_receipt_built(proven(1_000), "ci");
+        let newer = seal_receipt_built(proven(2_000), "ci");
+        write(repo, &format!("{}/{}.json", folders[0], older.receipt.id), &older.text);
+        let newer_path = format!("{newer_folder}/{}.json", newer.receipt.id);
+        write(repo, &newer_path, &newer.text);
+        commit(repo, "receipts");
+        let reach = base_receipt_at_narrowed(repo, "HEAD", &check, &key.definition, &|_| vec![], &Narrowing::default()).unwrap();
+        assert_eq!(reach.map(|reach| reach.base_receipt["id"].clone()), Some(newer.receipt.id.clone().into()), "{name}: readable");
+
+        let blob = git(repo, &["rev-parse", &format!("HEAD:{newer_path}")]);
+        std::fs::remove_file(repo.join(".git/objects").join(&blob[..2]).join(&blob[2..])).unwrap();
+        let reach = base_receipt_at_narrowed(repo, "HEAD", &check, &key.definition, &|_| vec![], &Narrowing::default()).unwrap();
+        assert_eq!(reach, None, "{name}: unreadable");
+    }
+}

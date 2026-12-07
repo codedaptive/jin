@@ -14,6 +14,7 @@ pub struct CommitProof {
     pub checks: Vec<CheckProof>,
     /// The problems in the commit's check files.
     pub problems: Vec<checks::Problem>,
-    /// The commit's files under `validation/jin/` that look like receipts and are not; none of them answers.
+    /// The commit's files under `validation/jin/` that look like receipts and are not, or whose
+    /// blob cannot be read; none of them answers.
     pub refused: Vec<ReceiptFileError>,
 }

@@ -173,6 +173,9 @@ Each reads from git alone; nothing is read from the folder, written or stored.
   file. It is not `Sync`.
 - `CheckProof`: one check at a commit: its key and the receipt that governs it, `None` for unproven.
 - `CommitProof`: a commit's checks with their receipts, the problems in its check files and the files it refused.
+  `refused`: the commit's files under `validation/jin/` that look like receipts and are not, and each receipt blob
+  git cannot read (`ReceiptFileError::Io`, by its repo-relative path). An unreadable receipt blob does not fail the
+  proof, so it is never `ProofError::Entries`; the other receipts are still read.
 - `ProofError`: `NoSuchCommit`, `Entries`, `Key` or `Package`.
 - `PackageProblem`: a package cover that could not be resolved, with the check's place and why.
 - `proof_at_commit(repo, rev, pinning)`: the `CommitProof` under each check's own rules and the default narrowing. A
@@ -182,9 +185,11 @@ Each reads from git alone; nothing is read from the folder, written or stored.
   receipt is `whole_check_receipt`'s.
 - `base_receipt_at(repo, base, check, definition_hash, pinning)`: the `Reach` member a `--reach <base>` run carries, or
   `Ok(None)` when the base has no passing whole-run receipt of the check from this platform under that definition
-  hash. Its `tests` are empty.
+  hash, or when git cannot read a receipt blob in one of the check's folders at the base (its newest attempt is
+  unknown). Its `tests` are empty.
 - `base_receipt_at_narrowed(repo, base, check, definition_hash, pinning, narrowing)`: the same under `narrowing`'s
-  `build` and `flaky_ok`. A base whose newest receipt is not validly build-signed gives `None`.
+  `build` and `flaky_ok`. A base whose newest receipt is not validly build-signed gives `None`, and so does a base where
+  git cannot read a receipt blob in one of the check's folders.
 - `disputed_tests_at_commit(repo, commit, dispute)`: `disputed_tests` read from the commit alone, `commit` an object
   id. A git error, a missing list or an unreadable file gives that receipt nothing.
 

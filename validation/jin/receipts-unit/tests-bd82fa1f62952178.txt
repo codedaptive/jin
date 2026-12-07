@@ -82,6 +82,7 @@ entries::is_under_tests::dot_lists_the_whole_repository
 entries::is_under_tests::none_lists_everything
 entries::path_string_tests::non_utf8_bytes_are_an_error_with_the_lossy_path
 entries::path_string_tests::utf8_bytes_are_the_path
+entries::stored_blobs_tests::stored_blobs_answers_before_git_runs
 entries::tree_ids_tests::tree_ids_selects_entries_reads_links_and_preserves_file_digests
 key::check_definition_hash_with_tests::the_hash_carries_a_measures_numbers
 key::check_key_tests::a_changed_covered_entry_changes_the_code_only

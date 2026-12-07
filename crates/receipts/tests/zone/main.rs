@@ -9,6 +9,7 @@ mod integration {
     mod base_receipt_at_narrowed;
     mod build_signature;
     mod check_folder_candidates;
+    mod commit_receipt_unreadable;
     mod disputed_tests_at_commit;
     mod disputed_tests_in_folder;
     mod failed_name_round_trip;
