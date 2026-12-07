@@ -4,6 +4,9 @@ use std::collections::BTreeMap;
 
 use crate::{Cover, Kind};
 
+/// The spec's default for `idle` (s4): 600 seconds.
+pub(crate) const DEFAULT_IDLE_SECS: u64 = 600;
+
 /// One check, read and checked.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Check {
@@ -39,6 +42,9 @@ pub struct Check {
     pub level: Option<String>,
     /// The wall-clock limit for the run, in seconds.
     pub limit_secs: Option<u64>,
+    /// How long a run may print nothing while its whole process tree is idle before it is `hung`, in seconds;
+    /// `DEFAULT_IDLE_SECS` when the file does not say. Like `limit_secs`, not part of the definition.
+    pub idle_secs: u64,
     /// The repository-relative results file the run writes, for the `junit` and `tap` runners.
     pub results: Option<String>,
     /// Extra phrases that mean the run broke and says nothing about the code.
