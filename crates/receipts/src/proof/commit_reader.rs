@@ -63,14 +63,11 @@ impl RepoReader for CommitReader<'_> {
 }
 
 /// The kind `entry` lists as: a link is a `Link`, a gitlink (a submodule's commit, which has no blob to read) is a
-/// `Folder`, and a file, executable or not, is a `File`; any other kind (a folder) is a `Folder` too.
+/// `Folder`, a folder is a `Folder`, and a file, executable or not, is a `File`.
 fn kind_of(entry: &RevisionEntry) -> EntryKind {
     match entry.kind() {
         RevisionEntryKind::Link => EntryKind::Link,
-        RevisionEntryKind::NestedRepository => EntryKind::Folder,
+        RevisionEntryKind::NestedRepository | RevisionEntryKind::Folder => EntryKind::Folder,
         RevisionEntryKind::File | RevisionEntryKind::ExecutableFile => EntryKind::File,
-        // Unreachable on ccvcslib v0.2.0; covers v0.5.0's `Folder`.
-        #[allow(unreachable_patterns)]
-        _ => EntryKind::Folder,
     }
 }

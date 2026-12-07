@@ -1,34 +1,77 @@
+use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use ccvcslib::{RevisionEntry, RevisionEntryKind as Kind};
+
 use super::{commit_receipts, fixture_receipt};
-use crate::receipt::{seal_receipt, ReceiptFileError, Verdict};
+use crate::entries::EntriesError;
+use crate::receipt::{seal_receipt, Receipt, ReceiptFileError, Verdict};
+
+type Row = (&'static str, Vec<RevisionEntry>, BTreeMap<String, Vec<u8>>, Vec<Vec<String>>,
+            Vec<(Receipt, String)>, Vec<ReceiptFileError>, bool);
 
 #[test]
-fn commit_receipts_reads_receipt_files_and_refuses_bad_ones() {
+fn commit_receipts_reads_only_receipt_paths_in_batches() {
     let sealed = seal_receipt(fixture_receipt("unit", "c0de", "linux", 100, Verdict::Proven));
     let other = seal_receipt(fixture_receipt("unit", "c0de", "macos", 200, Verdict::Proven));
-    let text = sealed.text.as_bytes().to_vec();
-    let good = format!("validation/jin/unit/{}.json", sealed.receipt.id);
-    let file = |path: &str, bytes: &[u8]| (path.to_owned(), bytes.to_vec());
-    let files = vec![
-        file(&good, &text),
-        // A file beside the receipt whose name does not end in `.json`: neither a receipt nor refused.
-        file(&format!("{good}.minisig"), b"the signature"),
-        file(&format!("validation/jin/unit/{}.json", other.receipt.id), other.text.as_bytes()),
-        file("validation/jin/unit/wrong.json", &text),
-        file("validation/jin/unit/broken.json", b"not json"),
-        // Skipped: a test list, a dotfile, too deep, too shallow, another folder.
-        file("validation/jin/unit/tests-ab12.txt", &text),
-        file(&format!("validation/jin/unit/.{}.json", sealed.receipt.id), &text),
-        file(&format!("validation/jin/unit/sub/{}.json", sealed.receipt.id), &text),
-        file(&format!("validation/jin/{}.json", sealed.receipt.id), &text),
-        file(&format!("other/jin/unit/{}.json", sealed.receipt.id), &text),
+    let rev = |kind, id: &str, path: &str| RevisionEntry::new(kind, id, path);
+    let good = format!("validation/jin/a/{}.json", sealed.receipt.id);
+    let second = format!("validation/jin/b/{}.json", other.receipt.id);
+    let bad = "validation/jin/unit/broken.json";
+    let wrong = "validation/jin/unit/wrong.json";
+    let paths = vec![
+        rev(Kind::File, "wrong", wrong), rev(Kind::File, "good", &good),
+        rev(Kind::File, "second", &second), rev(Kind::File, "bad", bad),
+        rev(Kind::File, "skip", &format!("{good}.minisig")),
+        rev(Kind::File, "skip", "validation/jin/unit/tests-ab12.txt"),
+        rev(Kind::File, "skip", "validation/jin/unit/.hidden.json"),
+        rev(Kind::File, "skip", "validation/jin/unit/sub/deep.json"),
+        rev(Kind::File, "skip", "validation/jin/shallow.json"),
+        rev(Kind::File, "skip", "other/jin/unit/file.json"),
+        rev(Kind::File, "skip", "validation/jin//file.json"),
+        rev(Kind::NestedRepository, "skip", "validation/jin/unit/submodule.json"),
     ];
-    let (receipts, refused) = commit_receipts(&files);
-    let got: Vec<_> = receipts.iter().map(|read| (&read.receipt, read.bytes.as_slice())).collect();
-    assert_eq!(got, vec![(&sealed.receipt, sealed.text.as_bytes()), (&other.receipt, other.text.as_bytes())]);
-    assert_eq!(refused.len(), 2, "{refused:?}");
-    assert!(matches!(&refused[0], ReceiptFileError::NameMismatch { path, name, .. }
-        if path == &PathBuf::from("validation/jin/unit/wrong.json") && name == "wrong"));
-    assert_eq!(refused[1], ReceiptFileError::NotJson { path: PathBuf::from("validation/jin/unit/broken.json") });
+    let blobs = BTreeMap::from([
+        ("good".into(), sealed.text.as_bytes().to_vec()), ("second".into(), other.text.as_bytes().to_vec()),
+        ("wrong".into(), sealed.text.as_bytes().to_vec()), ("bad".into(), b"not json".to_vec()),
+    ]);
+    let batch_tree: Vec<_> = (0..65).rev().map(|i| {
+        rev(Kind::File, &format!("blob-{i:02}"), &format!("validation/jin/check-{i:02}/{}.json", sealed.receipt.id))
+    }).collect();
+    let batch_blobs = (0..65).map(|i| (format!("blob-{i:02}"), sealed.text.as_bytes().to_vec())).collect();
+    let batch_first = (0..64).map(|i| format!("blob-{i:02}")).collect();
+    let batch_result = (0..65).map(|i| (sealed.receipt.clone(), format!("blob-{i:02}"))).collect();
+    let rows: Vec<Row> = vec![
+        ("sorted, refused and skipped", paths, blobs, vec![vec!["good".into(), "second".into(), "bad".into(), "wrong".into()]],
+            vec![(sealed.receipt.clone(), "good".into()), (other.receipt.clone(), "second".into())],
+            vec![ReceiptFileError::NotJson { path: PathBuf::from(bad) },
+                 ReceiptFileError::NameMismatch { path: PathBuf::from(wrong), name: "wrong".into(), text_id: sealed.receipt.id.clone() }], false),
+        ("65 receipts", batch_tree, batch_blobs, vec![batch_first, vec!["blob-64".into()]], batch_result, vec![], false),
+        ("read error", vec![rev(Kind::File, "good", &good)], BTreeMap::new(), vec![vec!["good".into()]], vec![], vec![], true),
+    ];
+    for (name, tree, blobs, expected_calls, expected_receipts, expected_refused, fail) in rows {
+        let calls = RefCell::new(Vec::new());
+        let read = |ids: &[String]| {
+            calls.borrow_mut().push(ids.to_vec());
+            if fail { return Err(EntriesError::Git("read failed".into())); }
+            Ok(ids.iter().map(|id| blobs[id].clone()).collect())
+        };
+        let result = commit_receipts(&tree, &read);
+        let calls = calls.borrow();
+        if name == "sorted, refused and skipped" {
+            assert!(calls.iter().all(|batch| !batch.is_empty() && batch.len() <= 64), "{name}");
+            assert_eq!(calls.iter().flatten().collect::<Vec<_>>(), expected_calls.iter().flatten().collect::<Vec<_>>(), "{name}");
+        } else {
+            assert_eq!(*calls, expected_calls, "{name}");
+        }
+        if fail {
+            assert!(matches!(result, Err(EntriesError::Git(message)) if message == "read failed"), "{name}");
+        } else {
+            let (receipts, refused) = result.unwrap();
+            let got: Vec<_> = receipts.into_iter().map(|item| (item.receipt, item.id)).collect();
+            assert_eq!(got, expected_receipts, "{name}");
+            assert_eq!(refused, expected_refused, "{name}");
+        }
+    }
 }

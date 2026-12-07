@@ -60,6 +60,40 @@ fn removes_only_this_platforms_older_receipt_and_its_unreferenced_list() {
     assert!(!ids.contains(&older.receipt.id));
 }
 
+#[test]
+fn remove_agreeing_keeps_legacy_list_named_by_other_folder() {
+    let repo = TempDir::new().unwrap();
+    let mut store = open_store(repo.path()).unwrap();
+    let current = current_platform();
+    let other = if current == "linux-x86_64" { "macos-arm64" } else { "linux-x86_64" };
+    let (older, _) = test_receipt("Unit", &current, 1, Verdict::Proven, &["t::old"]);
+    let older = seal_receipt_built(older.receipt, BUILD);
+    let (newer, names) = test_receipt("Unit", &current, 3, Verdict::Proven, &["t::new"]);
+    let newer = seal_receipt_built(newer.receipt, BUILD);
+    store.publish(&newer, &names, RunScope::Whole, b"", &json!({})).unwrap();
+    let (other_receipt, names) = test_receipt("Unit", other, 2, Verdict::Proven, &["t::other"]);
+    let mut other_receipt = other_receipt.receipt.clone();
+    other_receipt.tests.earlier_list = Some("e4a2".into());
+    let other_receipt = seal_receipt_built(other_receipt, BUILD);
+    store.publish(&other_receipt, &names, RunScope::Whole, b"", &json!({})).unwrap();
+
+    let legacy = repo.path().join("validation/jin/Unit");
+    fs::create_dir_all(&legacy).unwrap();
+    let older_file = legacy.join(format!("{}.json", older.receipt.id));
+    let older_list = legacy.join(format!("tests-{}.txt", older.receipt.tests.list));
+    let named_list = legacy.join("tests-e4a2.txt");
+    fs::write(&older_file, &older.text).unwrap();
+    fs::write(&older_list, "t::old\n").unwrap();
+    fs::write(&named_list, "t::saved\n").unwrap();
+    store.refresh().unwrap();
+    let key = ReceiptKey { code: "c0de".into(), definition: "ab12".into() };
+
+    assert_eq!(store.remove_agreeing("Unit", &key).unwrap(), vec![older.receipt.id.clone()]);
+    assert!(!older_file.exists());
+    assert!(!older_list.exists());
+    assert!(named_list.is_file());
+}
+
 /// A store holding a current-platform pass that ran `proven_names` (its list `proven_list`) and a failure of `t::flaky` on
 /// `failed_platform`, after `remove_agreeing` has run; it asserts that call removed and touched nothing.
 fn failure_beside_pass(

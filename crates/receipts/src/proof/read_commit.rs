@@ -11,25 +11,24 @@ use super::{
 };
 use crate::check_cover_paths;
 use crate::cover::{cover_paths, entry_digest, CoverEntry};
-use crate::entries::{is_under, tree_entries, EntriesError};
+use crate::entries::{is_under, tree_ids, EntriesError};
 use crate::key::check_key_with;
 
 /// What commit `rev` holds for its proof (spec s12), from the commit alone: no store, no checkout, nothing written,
 /// so every clone gives the same answer. The check files are the commit's `jin.toml` files at any depth, read with
-/// its tree by `commit_check_files`; each
-/// sound check's key is taken over the commit's covered entries (its cover paths plus what `pinning` adds for it,
-/// less its own results file), and its receipts are the commit's own receipts of that check, each with its bytes.
-/// A package cover is
-/// resolved to its paths over the commit's tree (`package_paths`); a package that cannot be resolved is a
-/// `ProofError::Package` for the whole read, carrying the check's file, line and column and why, and git failing to
-/// read a `Cargo.toml` is `ProofError::Entries`: the read could not finish. Every check's paths are worked out before
-/// any covered blob is read, so a package error comes before a failed blob read.
-/// `rev` is resolved once; everything after reads that commit. The tree is listed once, and git is asked for each
-/// covered blob and each package manifest at most once per commit, whatever the number of checks: one `CommitReader`
-/// serves every package cover and keeps what it reads, and the covered blobs are then read together, those it already
-/// holds reused. A blob that is both a check file or receipt and covered is asked by both reads. Each covered path's
-/// digest is computed once, the first time a check needs it; each check keys the entries under its paths by borrowing
-/// them, in path order, as `commit_entries` would give them.
+/// its tree by `commit_check_files`; each sound check's key is taken over the commit's covered entries (its cover
+/// paths plus what `pinning` adds for it, less its own results file), and its receipts are the commit's own receipts
+/// of that check, each kept with its blob id. A package cover is resolved to its paths over the commit's tree
+/// (`package_paths`); a package that cannot be resolved is a `ProofError::Package` for the whole read, carrying the
+/// check's file, line and column and why, and git failing to read a `Cargo.toml` is `ProofError::Entries`: the read
+/// could not finish. The receipts are read first, then every check's paths are worked out, then the covered entries,
+/// so a package error comes before a failed read of a covered link's blob.
+/// `rev` is resolved once; everything after reads that commit. The tree is listed once. The receipt files are read in
+/// batches (`commit_receipts`), each parsed and its bytes dropped. One `CommitReader` serves every package cover and
+/// asks git for each manifest once. The covered entries are built from the tree's blob ids with no bytes, and only
+/// the covered links' blobs are read, in bounded batches (`tree_ids`). Each covered path's digest is computed once,
+/// the first time a check needs it; each check keys the entries under its paths by borrowing them, in path order, as
+/// `commit_entries` would give them.
 pub(crate) fn read_commit(
     repo: &Path,
     rev: &str,
@@ -40,12 +39,13 @@ pub(crate) fn read_commit(
         listed.iter().filter(|entry| entry.kind() != RevisionEntryKind::NestedRepository).cloned().collect();
     let blob_paths: BTreeSet<&str> = tree.iter().map(|entry| entry.path.as_str()).collect();
     let checked = checks::read_checks(&check_files, &|path| blob_paths.contains(path));
-    let (receipts, refused) = commit_receipts(&read_files(repo, &tree, |path| path.starts_with("validation/jin/"))?);
+    let read = |ids: &[String]| GitVcs::default().stored_contents(repo, ids).map_err(EntriesError::from);
+    let (receipts, refused) = commit_receipts(&tree, &read)?;
     let reader = CommitReader { repo, tree: &listed, read: RefCell::default() };
     let unders: Vec<Option<Vec<String>>> =
         checked.checks.iter().map(|check| check_under(&reader, check, &pinning(check))).collect::<Result<_, _>>()?;
     let wanted = |path: &str| unders.iter().any(|under| is_under(path, under.as_deref()));
-    let entries = tree_entries(repo, &listed, wanted, reader.read.into_inner())?;
+    let entries = tree_ids(&listed, wanted, &read)?;
     let digests: RefCell<HashMap<&str, String>> = RefCell::default();
     let checks = checked
         .checks
@@ -90,18 +90,4 @@ fn check_read<'a>(
 /// `entry`'s digest from `digests`, computed with `entry_digest` and kept there the first time its path is asked for.
 fn digest_once<'a>(digests: &RefCell<HashMap<&'a str, String>>, entry: &'a CoverEntry) -> String {
     digests.borrow_mut().entry(entry.path.as_str()).or_insert_with(|| entry_digest(entry)).clone()
-}
-
-/// The path and bytes of each blob in `tree` whose path `wanted` accepts, sorted by path, read by one
-/// `stored_contents` question.
-fn read_files(
-    repo: &Path,
-    tree: &[RevisionEntry],
-    wanted: impl Fn(&str) -> bool,
-) -> Result<Vec<(String, Vec<u8>)>, EntriesError> {
-    let mut chosen: Vec<&RevisionEntry> = tree.iter().filter(|entry| wanted(&entry.path)).collect();
-    chosen.sort_by(|a, b| a.path.cmp(&b.path));
-    let ids: Vec<String> = chosen.iter().map(|entry| entry.id.clone()).collect();
-    let blobs = GitVcs::default().stored_contents(repo, &ids)?;
-    Ok(chosen.into_iter().map(|entry| entry.path.clone()).zip(blobs).collect())
 }

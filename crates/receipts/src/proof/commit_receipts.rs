@@ -1,25 +1,44 @@
 use std::path::Path;
 
+use ccvcslib::{RevisionEntry, RevisionEntryKind};
+
+use crate::entries::{EntriesError, ReadBlobs};
 use crate::receipt::{receipt_from_bytes, ReceiptFileError};
 
 use super::CommitReceipt;
 
-/// The receipts among a commit's files, given as repo-relative path and bytes, and the files refused. A receipt is
-/// a file at exactly `validation/jin/<folder>/<name>.json` whose name does not start with `.`, under any
-/// non-empty folder name (each check's is named by `check_folder_name`; the check id is read from the receipt),
-/// kept with the bytes it was read from. Other files (the test lists `tests-<hash>.txt`, any other name that does
-/// not end in `.json`, dotfiles, deeper or shallower paths) are skipped. Each error names the file by its
-/// repo-relative path.
-pub(crate) fn commit_receipts(files: &[(String, Vec<u8>)]) -> (Vec<CommitReceipt>, Vec<ReceiptFileError>) {
+/// The most receipt blob ids asked of `read` at once: it caps how many receipts' bytes are held at one time, while
+/// keeping the git calls few for a commit holding many receipts.
+const RECEIPT_BATCH: usize = 64;
+
+/// The receipts among `tree`, a commit's listing, and the files refused. A receipt is a file at exactly
+/// `validation/jin/<folder>/<name>.json` whose name does not start with `.`, under any non-empty folder name (each
+/// check's is named by `check_folder_name`; the check id is read from the receipt); a gitlink there is not one. Other
+/// files (the test lists `tests-<hash>.txt`, any other name that does not end in `.json`, dotfiles, deeper or
+/// shallower paths) are skipped. The receipt files are read in path order, at most `RECEIPT_BATCH` blob ids per
+/// `read` call; each blob is parsed and dropped, and a parsed receipt is kept with its blob id. Each error names the
+/// file by its repo-relative path; an error from `read` passes through.
+pub(crate) fn commit_receipts(
+    tree: &[RevisionEntry],
+    read: &ReadBlobs<'_>,
+) -> Result<(Vec<CommitReceipt>, Vec<ReceiptFileError>), EntriesError> {
+    let mut chosen: Vec<&RevisionEntry> = tree
+        .iter()
+        .filter(|entry| entry.kind() != RevisionEntryKind::NestedRepository && is_receipt_path(&entry.path))
+        .collect();
+    chosen.sort_by(|a, b| a.path.cmp(&b.path));
     let mut receipts = Vec::new();
     let mut refused = Vec::new();
-    for (path, bytes) in files.iter().filter(|(path, _)| is_receipt_path(path)) {
-        match receipt_from_bytes(Path::new(path), bytes) {
-            Ok(receipt) => receipts.push(CommitReceipt { receipt, bytes: bytes.clone() }),
-            Err(error) => refused.push(error),
+    for batch in chosen.chunks(RECEIPT_BATCH) {
+        let ids: Vec<String> = batch.iter().map(|entry| entry.id.clone()).collect();
+        for (entry, bytes) in batch.iter().zip(read(&ids)?) {
+            match receipt_from_bytes(Path::new(&entry.path), &bytes) {
+                Ok(receipt) => receipts.push(CommitReceipt { receipt, id: entry.id.clone() }),
+                Err(error) => refused.push(error),
+            }
         }
     }
-    (receipts, refused)
+    Ok((receipts, refused))
 }
 
 fn is_receipt_path(path: &str) -> bool {
