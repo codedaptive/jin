@@ -29,6 +29,73 @@ fn wired_run_opens_nothing_when_nothing_is_to_run() {
 }
 
 #[test]
+fn wired_run_records_the_package_cover_from_the_before_read() {
+    let rows = [
+        ("unchanged", shell_words("exit 0", "exit 0")),
+        (
+            "manifest edited",
+            shell_words(
+                "printf '[package]\\nname = \"pa\"\\n' > crates/a/Cargo.toml",
+                "(echo [package]& echo name = 'pa') > crates/a/Cargo.toml",
+            ),
+        ),
+    ];
+    let mut failures = Vec::new();
+    for (name, run) in rows {
+        let result = std::panic::catch_unwind(|| {
+            let repo = Scratch::repo();
+            repo.write("jin.toml", &format!("[[check]]\nid = \"demo\"\nkind = \"command\"\nrunner = \"cargo\"\nrun = {run:?}\ncovers = \"package\"\npackage = \"pa\"\n"));
+            repo.write("Cargo.toml", "[workspace]\nmembers = [\"crates/*\"]\n");
+            repo.write("Cargo.lock", "# fixture lock\n");
+            repo.write("crates/a/Cargo.toml", "[package]\nname = \"pa\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[dependencies]\npb = { path = \"../b\" }\n");
+            for (dir, package) in [("a", "pa"), ("b", "pb"), ("c", "pc")] {
+                if dir != "a" {
+                    repo.write(&format!("crates/{dir}/Cargo.toml"), &format!("[package]\nname = \"{package}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"));
+                }
+                repo.write(&format!("crates/{dir}/src/lib.rs"), "pub fn example() {}\n");
+            }
+            repo.add(".");
+            let output = repo.git(&["-c", "user.name=zit", "-c", "user.email=zit@example.invalid", "commit", "-q", "-m", "fixture"]);
+            assert_eq!(output.code, Some(0), "{name}: {output:?}");
+
+            let check = checks::Check {
+                runner: Some("cargo".into()),
+                ..checks::Check::new("demo".into(), "jin.toml".into(), run, checks::Kind::Command, checks::Cover::Package(Some("pa".into())))
+            };
+            let folder = runners::read_folder(&repo.0).unwrap();
+            let (covered, paths) = runners::covered_code_and_package_in(&folder, &check).unwrap();
+            assert_eq!(paths, ["Cargo.lock", "Cargo.toml", "crates/a", "crates/b"], "{name}");
+
+            let outcome = wired_run(&repo.0, &RunArgs::default()).unwrap();
+            if name == "manifest edited" {
+                assert!(!std::fs::read_to_string(repo.0.join("crates/a/Cargo.toml")).unwrap().contains("../b"), "{name}: command did not edit the manifest");
+            }
+            assert_eq!(outcome.reports.len(), 1, "{name}: {outcome:?}");
+            let receipt_path = match &outcome.reports[0].receipt_file {
+                Some(path) => repo.0.join(path),
+                None => {
+                    let receipts: Vec<_> = std::fs::read_dir(repo.0.join(".jin/receipts/demo")).unwrap()
+                        .map(|entry| entry.unwrap().path())
+                        .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
+                        .collect();
+                    assert_eq!(receipts.len(), 1, "{name}: {outcome:?}");
+                    receipts[0].clone()
+                }
+            };
+            let receipt: serde_json::Value = serde_json::from_slice(&std::fs::read(receipt_path).unwrap()).unwrap();
+            let files: Vec<_> = receipt["code"]["files"].as_object().unwrap().keys().map(String::as_str).collect();
+            assert_eq!(files, [
+                "Cargo.lock", "Cargo.toml", "crates/a/Cargo.toml", "crates/a/src/lib.rs",
+                "crates/b/Cargo.toml", "crates/b/src/lib.rs",
+            ], "{name}");
+            assert_eq!(receipt["code"]["before"].as_str(), Some(covered.hash.as_str()), "{name}");
+        });
+        if result.is_err() { failures.push(name); }
+    }
+    assert!(failures.is_empty(), "package cover cases failed: {failures:?}");
+}
+
+#[test]
 fn wired_run_runs_an_adhoc_command_with_no_check_file() {
     let repo = Scratch::repo();
     let id = if cfg!(windows) { "cmd /C exit 0" } else { "sh -c exit 0" };

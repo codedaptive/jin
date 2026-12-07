@@ -45,6 +45,7 @@ mod proving;
 mod publish_locked;
 mod ran_broken;
 mod ran_reply;
+mod refused_notes;
 mod reply_with_receipt;
 mod reproduce_receipt;
 mod reproduce_target;
@@ -66,6 +67,7 @@ mod shared_folder;
 mod shared_versions;
 mod shown;
 mod standing_answer;
+mod store_copy_note;
 mod status_seams;
 mod tracked_paths;
 mod unmatched_globs;
@@ -108,8 +110,10 @@ mod check_base_tests;
 mod check_report_from_check_tests;
 #[cfg(test)]
 mod checks_answer_tests;
+// It runs git, so it is in the integration group: the unit run skips paths holding `integration::`.
 #[cfg(test)]
-mod covered_and_key_tests;
+#[path = "covered_and_key_tests.rs"]
+mod covered_and_key_integration;
 // It runs git, so it is in the integration group: the unit run skips paths holding `integration::`.
 #[cfg(test)]
 #[path = "declared_checks_tests.rs"]
@@ -154,6 +158,8 @@ mod proof_by_narrowing_tests;
 mod proposal_problems_tests;
 #[cfg(test)]
 mod ran_broken_tests;
+#[cfg(test)]
+mod refused_notes_tests;
 // It runs git, so it is in the integration group: the unit run skips paths holding `integration::`.
 #[cfg(test)]
 #[path = "run_inputs_for_tests.rs"]
@@ -186,6 +192,8 @@ mod seam_error_from_vcs_tests;
 mod not_checked_out_paths_integration;
 #[cfg(test)]
 mod shared_versions_tests;
+#[cfg(test)]
+mod store_copy_note_tests;
 #[cfg(test)]
 mod tracked_paths_tests;
 #[cfg(test)]

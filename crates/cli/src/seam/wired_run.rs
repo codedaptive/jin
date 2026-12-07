@@ -15,8 +15,8 @@ use std::path::Path;
 /// `covers` or `also` take in a path the folder's sparse patterns leave out, or whose own `jin.toml` or
 /// `validation/jin/` is left out, refuses the whole run (spec s7, s8; `selected_checks`): no check runs. In all three
 /// nothing is opened or written. Otherwise the store `.jin/` is opened, made when missing, and the outcome names its
-/// root. The folder read `selected_checks` made, when it made one, is the first check's covered code; every other check
-/// reads its own at its start.
+/// root. The folder read `selected_checks` made, when it made one, is the first check's read, its covered code and
+/// package paths made from it; every other check reads the folder itself at its start.
 pub(crate) fn wired_run(folder: &Path, args: &RunArgs) -> Result<RunOutcome, SeamError> {
     let (top, selected, files, local, mut first_read) = match &args.adhoc {
         Some(words) => (

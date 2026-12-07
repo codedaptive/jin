@@ -1,4 +1,4 @@
-//! Status handles invalid directory files and invalid or unreadable store copies, including from other platforms.
+//! Status handles invalid directory files and invalid or unreadable store copies, before or after indexing.
 
 use std::fs;
 
@@ -43,6 +43,7 @@ fn status_ignores_a_store_file_that_is_not_a_receipt() {
     assert_eq!(notes.len(), 1, "{out}");
     let note = notes[0].as_str().unwrap();
     assert!(note.starts_with(&format!("store copy of receipt {id} is not a receipt: ")), "{out}");
+    assert!(!note.ends_with(" (as of the last index build)"), "{out}");
     assert!(note.contains(&format!(".jin/receipts/demo/{id}.json")), "{out}");
     let (code, out, err) = repo.run(&["status"]);
     assert_eq!(code, 6, "{out} {err}");
@@ -81,6 +82,88 @@ fn status_ignores_a_bad_store_receipt_from_another_platform() {
 }
 
 #[test]
+fn status_notes_store_copy_refused_at_index_with_good_twin() {
+    let repo = Scratch::fixture();
+    let id = publish_receipt(&repo.0, CHECK, Verdict::Proven, &[]);
+    let file = repo.0.join(".jin/receipts/demo").join(format!("{id}.json"));
+    let text = fs::read_to_string(&file).unwrap();
+    fs::write(&file, text.replacen("\"proven\"", "\"failed\"", 1)).unwrap();
+    fs::remove_file(repo.0.join(".jin/index.json")).unwrap();
+
+    let (code, out, err) = repo.run(&["status", "--json"]);
+    assert_eq!(code, 0, "{out} {err}");
+    let report: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(report["checks"][0]["verdict"], "proven", "{out}");
+    assert_eq!(report["checks"][0]["receipt"], id, "{out}");
+    assert_eq!(report["problems"], serde_json::json!([]), "{out}");
+    let notes = report["checks"][0]["notes"].as_array().unwrap();
+    assert_eq!(notes.len(), 1, "{out}");
+    assert!(notes[0].as_str().unwrap().starts_with(&format!("store copy of receipt {id} is not a receipt: ")), "{out}");
+    assert!(notes[0].as_str().unwrap().ends_with(" (as of the last index build)"), "{out}");
+}
+
+#[test]
+fn status_notes_store_copy_refused_at_index_without_twin() {
+    let baseline = Scratch::fixture();
+    let baseline_id = publish_receipt(&baseline.0, CHECK, Verdict::Proven, &[]);
+    baseline.write("src/a.txt", "two\n");
+    fs::remove_file(baseline.0.join("validation/jin/demo").join(format!("{baseline_id}.json"))).unwrap();
+    fs::remove_dir_all(baseline.0.join(".jin")).unwrap();
+    let (code, out, err) = baseline.run(&["status", "--json"]);
+    assert_eq!(code, 6, "{out} {err}");
+    let expected: serde_json::Value = serde_json::from_str(&out).unwrap();
+
+    let repo = Scratch::fixture();
+    let id = publish_receipt(&repo.0, CHECK, Verdict::Proven, &[]);
+    repo.write("src/a.txt", "two\n");
+    fs::remove_file(repo.0.join("validation/jin/demo").join(format!("{id}.json"))).unwrap();
+    let file = repo.0.join(".jin/receipts/demo").join(format!("{id}.json"));
+    let text = fs::read_to_string(&file).unwrap();
+    fs::write(&file, text.replacen("\"proven\"", "\"failed\"", 1)).unwrap();
+    fs::remove_file(repo.0.join(".jin/index.json")).unwrap();
+
+    let (code, out, err) = repo.run(&["status", "--json"]);
+    assert_eq!(code, 6, "{out} {err}");
+    let report: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(report["checks"][0]["reason"], expected["checks"][0]["reason"], "{out}");
+    assert_eq!(report["checks"][0]["receipt"], expected["checks"][0]["receipt"], "{out}");
+    assert_eq!(report["problems"], serde_json::json!([]), "{out}");
+    let notes = report["checks"][0]["notes"].as_array().unwrap();
+    assert_eq!(notes.len(), 1, "{out}");
+    assert!(notes[0].as_str().unwrap().starts_with(&format!("store copy of receipt {id} is not a receipt: ")), "{out}");
+    assert!(notes[0].as_str().unwrap().ends_with(" (as of the last index build)"), "{out}");
+}
+
+#[test]
+fn status_ignores_store_copy_directory_when_building_index() {
+    let baseline = Scratch::fixture();
+    let baseline_id = publish_receipt(&baseline.0, CHECK, Verdict::Proven, &[]);
+    baseline.write("src/a.txt", "two\n");
+    fs::remove_file(baseline.0.join("validation/jin/demo").join(format!("{baseline_id}.json"))).unwrap();
+    fs::remove_dir_all(baseline.0.join(".jin")).unwrap();
+    let (code, out, err) = baseline.run(&["status", "--json"]);
+    assert_eq!(code, 6, "{out} {err}");
+    let expected: serde_json::Value = serde_json::from_str(&out).unwrap();
+
+    let repo = Scratch::fixture();
+    let id = publish_receipt(&repo.0, CHECK, Verdict::Proven, &[]);
+    repo.write("src/a.txt", "two\n");
+    fs::remove_file(repo.0.join("validation/jin/demo").join(format!("{id}.json"))).unwrap();
+    let file = repo.0.join(".jin/receipts/demo").join(format!("{id}.json"));
+    fs::remove_file(&file).unwrap();
+    fs::create_dir(&file).unwrap();
+    fs::remove_file(repo.0.join(".jin/index.json")).unwrap();
+
+    let (code, out, err) = repo.run(&["status", "--json"]);
+    assert_eq!(code, 6, "{out} {err}");
+    let report: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(report["checks"][0]["reason"], expected["checks"][0]["reason"], "{out}");
+    assert_eq!(report["checks"][0]["receipt"], expected["checks"][0]["receipt"], "{out}");
+    assert_eq!(report["checks"][0]["notes"], serde_json::json!([]), "{out}");
+    assert_eq!(report["problems"], serde_json::json!([]), "{out}");
+}
+
+#[test]
 fn status_reports_an_unreadable_store_receipt() {
     let repo = Scratch::fixture();
     let id = publish_receipt(&repo.0, CHECK, Verdict::Proven, &[]);
@@ -99,4 +182,5 @@ fn status_reports_an_unreadable_store_receipt() {
     let report: serde_json::Value = serde_json::from_str(&out).unwrap();
     assert_eq!(report["checks"][0]["changed"], serde_json::json!([]), "{out}");
     assert_eq!(report["checks"][0]["reason"], format!("receipt {id} cannot be read: {read_error}"), "{out}");
+    assert_eq!(report["checks"][0]["notes"], serde_json::json!([]), "{out}");
 }

@@ -1,4 +1,5 @@
-//! selected_checks: the declared checks a selection names, refused whole when one takes in a left-out path.
+//! selected_checks: the declared checks a selection names, refused whole when one takes in a left-out path, and the
+//! folder read that refusal made.
 //! No sibling unit test: it runs git. The integration wired_run tests (seam::wired_run_integration) prove it.
 use super::declared_checks::declared_checks;
 use super::disk_reader::DiskReader;
@@ -10,19 +11,18 @@ use super::problem_from_checks::problem_from_checks;
 use super::SeamError;
 use crate::proof::{select_checks, selection_cover};
 use checks::{Check, CheckFile, Cover};
-use receipts::CoverEntry;
-use runners::CoveredCode;
+use runners::FolderRead;
 use std::path::{Path, PathBuf};
 
-/// The first selected check's covered code from the refusal's folder read, or why its hash failed; None with no read.
-type FirstRead = Option<Result<CoveredCode, String>>;
+/// The folder read the refusal made, handed on whole to the first selected check; None with no read.
+type FirstRead = Option<FolderRead>;
 
 /// The repository's top folder holding `folder`, the declared checks `selectors` and `level` select there, in
 /// order, and the check files read. Any problem in the check files is `SeamError::Problems`. A selected check whose
 /// `covers` or `also` take in a path the folder's sparse patterns leave out, or whose own `jin.toml` or
 /// `validation/jin/` is left out, refuses the whole selection (spec s7, s8; `refuse_left_out`). The fourth element is
-/// the first selected check's covered code from the folder read the refusal made, or why its hash failed; it is Some
-/// only when that read happened. It only reads: no store is opened and nothing is written.
+/// the folder read the refusal made, Some only when that read happened; the first selected check's covered code and
+/// package paths are made from it (`covered_and_key`). It only reads: no store is opened and nothing is written.
 pub(super) fn selected_checks(
     folder: &Path,
     selectors: &[String],
@@ -46,26 +46,21 @@ pub(super) fn selected_checks(
 /// out, and is never refused. A package cover is resolved from every entry git sees, left-out ones included (read from
 /// the commit or the index), so a left-out `Cargo.toml` still resolves it; the folder is read for them only when
 /// left-out paths exist and a selected check has a package cover, and a read that fails is `SeamError::Broke`; an
-/// entry holding only its git id is read under `top`.
-/// A package that cannot be resolved takes in nothing. That read also gives the first selected check's hash, returned
-/// with the entries as its covered code (or why its hash failed), and None when there was no read: nothing runs
-/// between this read and that check's start but opening the store, so it is that check's own start-of-run read, and
-/// the folder is read once per check rather than twice for the first.
+/// entry holding only its git id is read under `top`. A package that cannot be resolved takes in nothing.
+/// With no refusal, that read is returned whole (None when there was none): nothing runs between it and the first
+/// check's start but opening the store, so it is that check's own start-of-run read, and the folder is read once per
+/// check rather than twice for the first.
 fn refuse_left_out(top: &Path, selected: &[Check]) -> Result<FirstRead, SeamError> {
-    let Some(first) = selected.first() else {
+    if selected.is_empty() {
         return Ok(None);
-    };
+    }
     let left_out = left_out_paths(top)?;
     if left_out.is_empty() {
         return Ok(None);
     }
-    let first_read = if selected.iter().any(|c| matches!(c.cover, Cover::Package(_))) {
-        Some(read_once(top, first)?)
-    } else {
-        None
-    };
-    let reader =
-        runners::EntriesReader::at(top, first_read.as_ref().map_or(&[][..], |(entries, _)| entries.as_slice()));
+    let first_read =
+        if selected.iter().any(|c| matches!(c.cover, Cover::Package(_))) { Some(read_once(top)?) } else { None };
+    let reader = runners::EntriesReader::at(top, first_read.as_ref().map_or(&[][..], FolderRead::entries));
     let package = |c: &Check| match checks::resolve_package_cover(c, &reader) {
         Ok(paths) => Ok(Some(paths)),
         Err(e) if e.is_read_failure() => Err(e.to_string()),
@@ -78,14 +73,12 @@ fn refuse_left_out(top: &Path, selected: &[Check]) -> Result<FirstRead, SeamErro
             let fix = left_out_fix(&path, top.join(".jj").is_dir(), procio::which("mr").is_some());
             Err(SeamError::LeftOut { check, path, fix })
         }
-        None => Ok(first_read.map(|(entries, hash)| hash.map(|hash| CoveredCode { entries, hash }))),
+        None => Ok(first_read),
     }
 }
 
-/// One read of the folder at `top`: every entry, copied once as the run's own (kept as `first`'s covered code), and
-/// `first`'s hash, or why it failed. The read is dropped on return.
-fn read_once(top: &Path, first: &Check) -> Result<(Vec<CoverEntry>, Result<String, String>), SeamError> {
-    let folder = runners::read_folder(top)
-        .map_err(|e| SeamError::Broke(format!("the folder's files cannot be read to resolve a package cover: {e}")))?;
-    Ok((folder.entries().to_vec(), runners::covered_hash_in(&folder, first)))
+/// One read of the folder at `top`, every entry as git sees it, or `SeamError::Broke` when it fails.
+fn read_once(top: &Path) -> Result<FolderRead, SeamError> {
+    runners::read_folder(top)
+        .map_err(|e| SeamError::Broke(format!("the folder's files cannot be read to resolve a package cover: {e}")))
 }
