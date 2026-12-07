@@ -29,6 +29,10 @@ it, so a run's before and after hashes are never one shared read. One read is sh
   covers (`hash`).
 - `covered_code_in(folder, check)`: the `CoveredCode` of `check` from one read; the read's entries are copied into it.
   Its only error is a package cover that cannot be resolved, which is per check.
+- `covered_code_and_package_in(folder, check) -> Result<(CoveredCode, Vec<String>), String>`: `covered_code_in`'s
+  `CoveredCode`, together with the package paths its hash was taken over. Both come from one package resolution, so a
+  manifest edit cannot split the hash from the paths. The list is empty for a repository or paths cover. Its only error
+  is a package cover that cannot be resolved.
 - `covered_hash_in(folder, check)`: the same hash as `covered_code_in(..)?.hash`, borrowing the read: no entry is copied.
   For read-only callers; a run's before hash is not taken from a shared read. Its package manifests are read through
   `EntriesReader::at` with the read's `root`.
