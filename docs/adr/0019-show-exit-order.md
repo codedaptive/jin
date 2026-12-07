@@ -1,8 +1,8 @@
 # 0019: `ccjin show` gives its exit codes in one order
 
 - Date: 2026-12-07
-- Decided by: Designer-Jin, on Coord-cli's questions (#5519, #5550, #5588) from Kong's findings on the cli squash,
-  while Bob is away. The codes are Bob's (2026-11-21 and 2026-11-23); this change only puts them in order.
+- Decided by: Designer-Jin, 2026-12-07, on Coord-cli's questions of the same day from Kong's findings on the cli
+  squash, while Bob is away. The codes are Bob's (2026-11-21 and 2026-11-23); this change only puts them in order.
 
 ## What changed in the spec
 - **Section 6, the `ccjin show` row.** It is rewritten with the same codes, listed in the order they apply:
