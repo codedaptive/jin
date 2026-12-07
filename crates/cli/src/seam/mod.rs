@@ -9,6 +9,7 @@ mod checked_out_paths;
 mod check_report_from_check;
 mod checks_answer;
 mod commit_checks;
+mod covered_and_key;
 mod declared;
 mod declared_checks;
 mod disk_reader;
@@ -21,6 +22,7 @@ mod folder_key;
 mod index_paths;
 mod init_outcome;
 mod is_check_file;
+mod keyed_cover;
 mod learn_outcome;
 mod learn_outcome_from;
 mod learn_proposal;
@@ -81,6 +83,7 @@ mod wired_status;
 mod wired_status_with;
 mod with_receipt_parts;
 mod with_receipts_line;
+mod without_bad_store_copies;
 
 pub use check_file_outcome::CheckFileOutcome;
 pub use init_outcome::InitOutcome;
@@ -105,6 +108,8 @@ mod check_base_tests;
 mod check_report_from_check_tests;
 #[cfg(test)]
 mod checks_answer_tests;
+#[cfg(test)]
+mod covered_and_key_tests;
 // It runs git, so it is in the integration group: the unit run skips paths holding `integration::`.
 #[cfg(test)]
 #[path = "declared_checks_tests.rs"]
@@ -213,3 +218,5 @@ mod wired_status_integration;
 mod wired_run_integration;
 #[cfg(test)]
 mod with_receipts_line_tests;
+#[cfg(test)]
+mod without_bad_store_copies_tests;

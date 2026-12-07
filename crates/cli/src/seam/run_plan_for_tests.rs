@@ -76,7 +76,7 @@ fn run_plan_for_runs_the_failing_tests_or_the_whole_check() {
     for (name, args, local, latest, dispute, (names, scope, last_list, replaces)) in rows {
         let covered = CoveredCode { entries: Vec::new(), hash: "c0de".into() };
         let narrowing = Narrowing::default();
-        let plan = run_plan_for(&check, &[], Path::new("/top"), covered, latest, dispute, args, local, &narrowing)
+        let plan = run_plan_for(&check, &[], Path::new("/top"), covered, None, latest, dispute, args, local, &narrowing)
             .unwrap_or_else(|reason| panic!("{name}: {reason}"));
         assert_eq!(plan.names, names, "{name}");
         assert_eq!(plan.scope, scope, "{name}");

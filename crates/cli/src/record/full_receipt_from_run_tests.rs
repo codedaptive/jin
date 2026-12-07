@@ -47,10 +47,7 @@ fn inputs(replaces: Vec<String>, numbers: Vec<Number>) -> RunInputs {
 fn full_receipt_from_run_carries_the_numbers_and_replaces_and_no_reproduces() {
     let speed = Number { name: "speed".into(), value: 100.0, unit: "ops".into() };
     let inputs = inputs(vec!["0123456789abcdef".into()], vec![speed.clone()]);
-    let code = covered();
-    let manifests = runners::EntriesReader::new(&code.entries);
-    let full = full_receipt_from_run(&check(), &[], &code, &manifests, &proven_run(Vec::new(), None), &inputs)
-        .expect("the cover reads");
+    let full = full_receipt_from_run(&check(), &[], &covered(), None, &proven_run(Vec::new(), None), &inputs);
     assert_eq!(
         (full.numbers, full.replaces, full.reproduces, full.receipt.id),
         (vec![speed], vec!["0123456789abcdef".to_string()], None, String::new())
@@ -76,11 +73,7 @@ fn full_receipt_from_run_lists_a_flaky_runs_flaky_tests_with_the_reruns_outcome(
     // A run with a test that passed only when run again is flaky (spec s9); the receipt keeps the run's outcome.
     let flaky = Outcome { verdict: Verdict::Flaky, reason: String::new(), exit_code: Some(0) };
     let run = CheckRun { outcome: flaky, ..proven_run(entries, Some(first_failed)) };
-    let code = covered();
-    let manifests = runners::EntriesReader::new(&code.entries);
-    let receipt = full_receipt_from_run(&check(), &[], &code, &manifests, &run, &inputs(Vec::new(), Vec::new()))
-        .expect("the cover reads")
-        .receipt;
+    let receipt = full_receipt_from_run(&check(), &[], &covered(), None, &run, &inputs(Vec::new(), Vec::new())).receipt;
     assert_eq!(
         receipt.flaky,
         vec![
@@ -113,14 +106,60 @@ fn full_receipt_from_run_records_the_build_time_the_log_shows() {
     let mut failures = Vec::new();
     for (name, check, log, seconds, word) in rows {
         let inputs = RunInputs { log: log.into_bytes(), ..inputs(Vec::new(), Vec::new()) };
-        let code = covered();
-        let manifests = runners::EntriesReader::new(&code.entries);
-        let receipt = full_receipt_from_run(check, &[], &code, &manifests, &proven_run(Vec::new(), None), &inputs)
-            .expect("the cover reads")
-            .receipt;
+        let receipt = full_receipt_from_run(check, &[], &covered(), None, &proven_run(Vec::new(), None), &inputs).receipt;
         let got = (receipt.time.build_seconds, receipt.durations.map(|durations| durations.build));
         if got != (seconds, Some(word)) {
             failures.push(format!("{name}: got {got:?}, want {:?}", (seconds, Some(word))));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// A row: its name, the check, the package paths given, and the paths code.files names.
+type PackageRow<'a> = (&'a str, &'a Check, Option<&'a [String]>, Vec<&'a str>);
+
+#[test]
+fn full_receipt_from_run_takes_the_files_over_the_given_package_paths() {
+    let file = |path: &str, text: &str| CoverEntry { path: path.into(), content: EntryContent::file(false, text.into()) };
+    // The code read before the run, whose manifest of `pa` now names `pc` as well as `pb`.
+    let code = CoveredCode {
+        entries: vec![
+            file("Cargo.lock", "lock"),
+            file("Cargo.toml", "[workspace]\nmembers = [\"crates/*\"]\n"),
+            file("crates/a/Cargo.toml", "[package]\nname = \"pa\"\n[dependencies]\npb = { path = \"../b\" }\npc = { path = \"../c\" }\n"),
+            file("crates/a/src/lib.rs", "a"),
+            file("crates/b/Cargo.toml", "[package]\nname = \"pb\"\n"),
+            file("crates/b/src/lib.rs", "b"),
+            file("crates/c/Cargo.toml", "[package]\nname = \"pc\"\n"),
+            file("crates/c/src/lib.rs", "c"),
+        ],
+        hash: "feed".into(),
+    };
+    let pa = Check {
+        runner: Some("cargo".into()),
+        ..Check::new("pa".into(), "jin.toml".into(), vec!["cargo".into(), "test".into()], Kind::Test, Cover::Package(Some("pa".into())))
+    };
+    let whole = check();
+    let given: Vec<String> = ["Cargo.lock", "Cargo.toml", "crates/a", "crates/b"].map(String::from).to_vec();
+    let rows: Vec<PackageRow> = vec![
+        (
+            "a package: the given paths, not the manifest that names pc",
+            &pa,
+            Some(&given),
+            vec!["Cargo.lock", "Cargo.toml", "crates/a/Cargo.toml", "crates/a/src/lib.rs", "crates/b/Cargo.toml", "crates/b/src/lib.rs"],
+        ),
+        ("a repository cover with none given: every file", &whole, None, vec![
+            "Cargo.lock", "Cargo.toml", "crates/a/Cargo.toml", "crates/a/src/lib.rs", "crates/b/Cargo.toml",
+            "crates/b/src/lib.rs", "crates/c/Cargo.toml", "crates/c/src/lib.rs",
+        ]),
+    ];
+    let mut failures = Vec::new();
+    for (name, check, package, expected) in rows {
+        let inputs = inputs(Vec::new(), Vec::new());
+        let receipt = full_receipt_from_run(check, &[], &code, package, &proven_run(Vec::new(), None), &inputs).receipt;
+        let got: Vec<&str> = receipt.code.files.keys().map(String::as_str).collect();
+        if got != expected {
+            failures.push(format!("{name}: got {got:?}, expected {expected:?}"));
         }
     }
     assert!(failures.is_empty(), "{failures:#?}");

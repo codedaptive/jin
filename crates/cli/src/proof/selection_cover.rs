@@ -7,7 +7,7 @@ use super::pinning_for;
 /// The paths `check`'s covered-code hash is taken over: receipts' `check_cover_paths` with `pinning_for`'s files, so
 /// its `covers` items, `also`, the file its command starts and its runner's pinning files. `Ok(None)` is the whole
 /// repository: no `covers`, or an item `.`. A package cover is first resolved by `checks::package_cover` through
-/// `reader`, as `cover_of_at` does; one that cannot be resolved is `Err` with `package_cover`'s text.
+/// `reader`, as `package_paths_at` does; one that cannot be resolved is `Err` with `package_cover`'s text.
 pub fn selection_cover(check: &Check, reader: &dyn RepoReader) -> Result<Option<Vec<String>>, String> {
     let pinning = pinning_for(check);
     match &check.cover {

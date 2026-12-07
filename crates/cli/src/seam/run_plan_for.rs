@@ -6,7 +6,8 @@ use receipts::{Dispute, Narrowing, Receipt, RunScope};
 use runners::CoveredCode;
 use std::path::Path;
 
-/// The plan for running `check`, read from `files`, in the repository at `top` over `covered`. `latest` is the
+/// The plan for running `check`, read from `files`, in the repository at `top` over `covered`, with `package`, its
+/// package cover's paths worked out before the run (None for any other cover), carried for its receipt. `latest` is the
 /// check's latest whole-run receipt of its definition: with `--failed` its failing tests are run by name, and with
 /// none on record, or none failing, nothing is to run and the error is why the check is unproven. A `--failed` run's
 /// scope is `Failed`; otherwise it is `NoCheckFile` for a `local` run (no check file) and `Whole` for a declared one.
@@ -19,6 +20,7 @@ pub(super) fn run_plan_for<'a>(
     files: &'a [CheckFile],
     top: &'a Path,
     covered: CoveredCode,
+    package: Option<Vec<String>>,
     latest: Option<&Receipt>,
     dispute: Option<Dispute>,
     args: &RunArgs,
@@ -37,6 +39,7 @@ pub(super) fn run_plan_for<'a>(
         files,
         top,
         covered,
+        package,
         names,
         scope: match (args.failed, local) {
             (true, _) => RunScope::Failed,

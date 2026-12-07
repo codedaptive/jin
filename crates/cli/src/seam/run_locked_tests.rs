@@ -28,6 +28,7 @@ fn run_locked_names_the_tests_asked_for_that_did_not_run() {
             files: &[],
             top: &repo.0,
             covered: covered.clone(),
+            package: None,
             names,
             scope,
             sealed: false,

@@ -20,16 +20,16 @@ fn cover_of_matches_files_and_folders() {
     assert!(checked.problems.is_empty(), "{:?}", checked.problems);
     let check = &checked.checks[0];
     let covered = runners::cover::read_covered_code(check, &repo.0).unwrap();
-    let paths: Vec<_> = crate::proof::cover_of_at(&runners::EntriesReader::at(&repo.0, &covered.entries), check, &covered.entries)
+    let paths: Vec<_> = crate::proof::cover_refs_at(&runners::EntriesReader::at(&repo.0, &covered.entries), check, &covered.entries)
         .unwrap()
         .into_iter()
-        .map(|entry| entry.path)
+        .map(|entry| entry.path.as_str())
         .collect();
     assert_eq!(paths, ["gen1/deep/y.txt", "gen1/x.txt", "src/a.rs"]);
 }
 
 #[test]
-fn cover_of_at_reads_a_package_manifest_from_the_folder_when_its_entry_holds_only_its_id() {
+fn cover_refs_at_reads_a_package_manifest_from_the_folder_when_its_entry_holds_only_its_id() {
     let repo = Scratch::repo();
     repo.write("jin.toml", "[[check]]\nid = \"pa\"\nkind = \"test\"\nrunner = \"cargo\"\nrun = \"cargo test -p pa\"\ncovers = \"package\"\npackage = \"pa\"\n");
     repo.write("Cargo.toml", "[workspace]\nmembers = [\"crates/*\"]\n");
@@ -84,9 +84,9 @@ fn cover_of_at_reads_a_package_manifest_from_the_folder_when_its_entry_holds_onl
     ];
     let mut failures = Vec::new();
     for (name, reader, expected) in rows {
-        let result = std::panic::catch_unwind(|| match (crate::proof::cover_of_at(&reader, check, &entries), expected) {
+        let result = std::panic::catch_unwind(|| match (crate::proof::cover_refs_at(&reader, check, &entries), expected) {
             (Ok(got), Ok(expected)) => {
-                assert_eq!(got.into_iter().map(|entry| entry.path).collect::<Vec<_>>(), expected, "{name}");
+                assert_eq!(got.into_iter().map(|entry| entry.path.as_str()).collect::<Vec<_>>(), expected, "{name}");
             }
             (Err(why), Err(part)) => assert!(why.contains(part), "{name}: {why}"),
             (got, expected) => panic!("{name}: got {got:?}, expected {expected:?}"),
@@ -99,7 +99,7 @@ fn cover_of_at_reads_a_package_manifest_from_the_folder_when_its_entry_holds_onl
 }
 
 #[test]
-fn cover_of_at_resolves_package_manifests_from_the_selected_reader() {
+fn cover_refs_at_resolves_package_manifests_from_the_selected_reader() {
     let repo = Scratch::repo();
     repo.write("jin.toml", "[[check]]\nid = \"pa\"\nkind = \"test\"\nrunner = \"cargo\"\nrun = \"cargo test -p pa\"\ncovers = \"package\"\npackage = \"pa\"\n");
     repo.write("Cargo.toml", "[workspace]\nmembers = [\"crates/*\"]\n");
@@ -145,8 +145,8 @@ fn cover_of_at_resolves_package_manifests_from_the_selected_reader() {
         ]),
     ];
     for (name, reader, expected) in rows {
-        let paths: Vec<_> = crate::proof::cover_of_at(reader, &checked.checks[0], &entries)
-            .unwrap().into_iter().map(|entry| entry.path).collect();
+        let paths: Vec<_> = crate::proof::cover_refs_at(reader, &checked.checks[0], &entries)
+            .unwrap().into_iter().map(|entry| entry.path.as_str()).collect();
         assert_eq!(paths, expected, "{name}");
     }
 }

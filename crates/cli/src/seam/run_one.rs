@@ -1,7 +1,9 @@
 //! run_one: one selected check of `ccjin run`, answered from a receipt or run under the folder's lock (spec s7, s8,
 //! s11, s13 `--failed`).
 use super::check_base::check_base;
+use super::covered_and_key::covered_and_key;
 use super::dispute_reply::dispute_reply;
+use super::keyed_cover::KeyedCover;
 use super::other_platform_verdict::other_platform_verdict;
 use super::ran_reply::ran_reply;
 use super::reply_with_receipt::reply_with_receipt;
@@ -14,8 +16,8 @@ use crate::report::{CheckReport, Verdict};
 use crate::savings::RunCount;
 use checks::{Check, CheckFile};
 use receipts::{
-    answer_on_platform, check_definition_hash_with, check_rules_of, current_platform, dispute_for_check, flaky_counts,
-    make_key, narrowed_for_platforms, standing_for_key, CheckAnswer, DefinitionHash, Narrowing, ReceiptKey, Store,
+    answer_on_platform, check_rules_of, current_platform, dispute_for_check, flaky_counts, narrowed_for_platforms,
+    standing_for_key, CheckAnswer, Narrowing, ReceiptKey, Store,
 };
 use runners::CoveredCode;
 use std::path::Path;
@@ -25,11 +27,13 @@ use std::path::Path;
 /// `local` is a run with no check file (`ccjin run -- <command>`): its report is marked local and its scope is "no
 /// check file". Every report says whether a `flaky` verdict counts for the check (`flaky_counts`).
 ///
-/// The covered code (`before`: the read `selected_checks`' refusal made before the store opened, when it made one) and the check's outside inputs are read first,
-/// and its narrowing made (`run_narrowing`): when either cannot be read, the check is broken and nothing starts. Only
-/// receipts that narrowing admits for the platforms the check names (`narrowed_for_platforms`) dispute or answer: this
-/// build's, validly signed, and by default made on this machine's platform with the tool versions it has now, under the
-/// outside state it reads now (`--anywhere`: any platform and tools); a receipt it refuses shadows an older one of its
+/// The covered code (`before`: the read `selected_checks`' refusal made before the store opened, when it made one) and
+/// the check's outside inputs are read first, and its narrowing made (`run_narrowing`). The before read also gives a
+/// package cover's paths, worked out once there from the manifests as they stand before the run (`covered_and_key`);
+/// the run's receipt names its files over them. When any of these cannot be read, the check is broken and nothing
+/// starts. Only receipts that narrowing admits for the platforms the check names (`narrowed_for_platforms`) dispute or
+/// answer: this build's, validly signed, and by default made on this machine's platform with the tool versions it has
+/// now, under the outside state it reads now (`--anywhere`: any platform and tools); a receipt it refuses shadows an older one of its
 /// key and platform, so the check runs. A named other platform's receipt is taken as recorded. Unless `--failed`,
 /// `--fresh`, the check's `fresh` or a run of it on this key that never finished says to run, the receipt
 /// `answer_on_platform` gives when asked on this platform may answer: under `here` only this machine's own; under
@@ -74,7 +78,7 @@ pub(crate) fn run_one(
 ) -> (CheckReport, Option<RunCount>) {
     let rules = check_rules_of(check);
     let base = CheckReport { local, ..check_base(check) };
-    let ((covered, definition, key), narrowing) = match ready(check, files, top, args, before) {
+    let (KeyedCover { covered, definition, key, package }, narrowing) = match ready(check, files, top, args, before) {
         Ok(ready) => ready,
         Err(why) => {
             let broken = CheckReport { verdict: Verdict::Receipt(receipts::Verdict::Broken), reason: Some(why), ..base };
@@ -104,7 +108,8 @@ pub(crate) fn run_one(
             let shown = over(Some(&answer.receipt)).map_or(answer.receipt, |other| other.receipt);
             reply_with_receipt(base, &shown, None, &owed, store, &key)
         }
-        (None, None) => match run_plan_for(check, files, top, covered, latest, dispute, args, local, &narrowing) {
+        (None, None) => match run_plan_for(check, files, top, covered, package, latest, dispute, args, local, &narrowing)
+        {
             Ok(plan) => ran_reply(base, plan, &owed, store, &key, &|own| over(Some(own))),
             Err(reason) => (CheckReport { verdict: Verdict::Unproven, reason: Some(reason), ..base }, None),
         },
@@ -112,31 +117,16 @@ pub(crate) fn run_one(
     (CheckReport { receipt_file: file.flatten().or(report.receipt_file), ..report }, count)
 }
 
-/// The covered code, definition hash and key `covered_and_key` gives from `before`, and the narrowing the run asks
-/// under (`run_narrowing`); or why the check is broken.
+/// What `covered_and_key` reads from `before` and keys, and the narrowing the run asks under (`run_narrowing`); or why
+/// the check is broken.
 fn ready(
     check: &Check,
     files: &[CheckFile],
     top: &Path,
     args: &RunArgs,
     before: Option<Result<CoveredCode, String>>,
-) -> Result<((CoveredCode, String, ReceiptKey), Narrowing), String> {
+) -> Result<(KeyedCover, Narrowing), String> {
     Ok((covered_and_key(check, files, top, before)?, run_narrowing(check, top, args)?))
-}
-
-/// The code `check` covers in the repository at `top` (`before` when already read, its error the check's; with None
-/// read here), its definition hash made with `files`, and its key; or why the check is broken.
-fn covered_and_key(
-    check: &Check,
-    files: &[CheckFile],
-    top: &Path,
-    before: Option<Result<CoveredCode, String>>,
-) -> Result<(CoveredCode, String, ReceiptKey), String> {
-    let covered = before.unwrap_or_else(|| runners::cover::read_covered_code(check, top))?;
-    let definition = check_definition_hash_with(check, files);
-    let key = make_key(&covered.hash, DefinitionHash::Hex(&definition))
-        .map_err(|error| format!("ccjin cannot make this check's key: {error}"))?;
-    Ok((covered, definition, key))
 }
 
 /// Whether this run settles a dispute on `key`, and whether a receipt may answer the check in place of a run. A whole
