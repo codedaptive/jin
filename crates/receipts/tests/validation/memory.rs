@@ -1,7 +1,8 @@
-//! Hashing a 65 MiB file through `blob_id_from_reader` takes under 1 MiB of extra heap. The counting allocator is
-//! global, so it covers a whole test binary: this test has a binary of its own, and the allocator counts only the
-//! test's thread, only while armed. Each allocator method passes the call to `System` unchanged and records it:
-//! `dealloc` records before it frees, the others after.
+//! Hashing a 65 MiB file through `blob_id_from_reader` takes under 1 MiB of extra heap (threshold: Orc-Jin #5339,
+//! for creator #5336). The counting allocator is global, so it covers the whole validation binary, V-1 and V-2
+//! included; it counts only the test's thread, only while armed, and V-1 and V-2 never arm it, so what they assert is
+//! unchanged. Each allocator method passes the call to `System` unchanged and records it: `dealloc` records before
+//! it frees, the others after.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
