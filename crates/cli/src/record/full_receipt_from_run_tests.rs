@@ -47,7 +47,10 @@ fn inputs(replaces: Vec<String>, numbers: Vec<Number>) -> RunInputs {
 fn full_receipt_from_run_carries_the_numbers_and_replaces_and_no_reproduces() {
     let speed = Number { name: "speed".into(), value: 100.0, unit: "ops".into() };
     let inputs = inputs(vec!["0123456789abcdef".into()], vec![speed.clone()]);
-    let full = full_receipt_from_run(&check(), &[], &covered(), &proven_run(Vec::new(), None), &inputs).expect("the cover reads");
+    let code = covered();
+    let manifests = runners::EntriesReader::new(&code.entries);
+    let full = full_receipt_from_run(&check(), &[], &code, &manifests, &proven_run(Vec::new(), None), &inputs)
+        .expect("the cover reads");
     assert_eq!(
         (full.numbers, full.replaces, full.reproduces, full.receipt.id),
         (vec![speed], vec!["0123456789abcdef".to_string()], None, String::new())
@@ -73,7 +76,9 @@ fn full_receipt_from_run_lists_a_flaky_runs_flaky_tests_with_the_reruns_outcome(
     // A run with a test that passed only when run again is flaky (spec s9); the receipt keeps the run's outcome.
     let flaky = Outcome { verdict: Verdict::Flaky, reason: String::new(), exit_code: Some(0) };
     let run = CheckRun { outcome: flaky, ..proven_run(entries, Some(first_failed)) };
-    let receipt = full_receipt_from_run(&check(), &[], &covered(), &run, &inputs(Vec::new(), Vec::new()))
+    let code = covered();
+    let manifests = runners::EntriesReader::new(&code.entries);
+    let receipt = full_receipt_from_run(&check(), &[], &code, &manifests, &run, &inputs(Vec::new(), Vec::new()))
         .expect("the cover reads")
         .receipt;
     assert_eq!(
@@ -108,7 +113,9 @@ fn full_receipt_from_run_records_the_build_time_the_log_shows() {
     let mut failures = Vec::new();
     for (name, check, log, seconds, word) in rows {
         let inputs = RunInputs { log: log.into_bytes(), ..inputs(Vec::new(), Vec::new()) };
-        let receipt = full_receipt_from_run(check, &[], &covered(), &proven_run(Vec::new(), None), &inputs)
+        let code = covered();
+        let manifests = runners::EntriesReader::new(&code.entries);
+        let receipt = full_receipt_from_run(check, &[], &code, &manifests, &proven_run(Vec::new(), None), &inputs)
             .expect("the cover reads")
             .receipt;
         let got = (receipt.time.build_seconds, receipt.durations.map(|durations| durations.build));

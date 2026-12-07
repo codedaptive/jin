@@ -7,7 +7,7 @@ use receipts::{
 };
 
 use super::answered_by::answered_by;
-use super::{cover_of, disputed_report, failed_beside_dispute, latest_receipt, standing_report, StatusReads};
+use super::{cover_of_at, disputed_report, failed_beside_dispute, latest_receipt, standing_report, StatusReads};
 use crate::report::{mismatch_text, CheckReport, OtherReceipt, Verdict};
 
 /// `base` answered for `check` on the code it covers now, by its covered-code `hash`, or why that code could not be
@@ -81,13 +81,11 @@ fn unproven(base: CheckReport, reason: Option<String>) -> CheckReport {
     CheckReport { verdict: Verdict::Unproven, reason, ..base }
 }
 
-/// The check's latest receipt does not answer: its code changed (the changed paths say which), or its verdict
-/// is one that never answers. A receipt on the same covered-code `hash` has no changed paths and the does-not-answer
-/// reason, and reads no entries: on equal hashes no file can differ. Only a receipt on other code reads the folder's
-/// entries (`reads.entries`) to name the changed paths, and names them only when ccjin's reading of the cover
-/// (`cover_of`) hashes to the runners crate's `hash`: otherwise the list would be taken over other files than the key
-/// was. When the entries cannot be read, or `cover_of` cannot read the cover (a package it cannot resolve), the
-/// reason says so with its error.
+/// The check's latest receipt does not answer: its code changed (the changed paths say which), or its verdict never
+/// answers. A receipt on the same covered-code `hash` reads no entries (no file can differ), has no changed paths and
+/// the does-not-answer reason. Else the changed paths among `reads.entries` are named only when ccjin's reading of the
+/// cover (`cover_of_at`, manifests read under `reads.top`) hashes to the runners crate's `hash`, the files the key was
+/// taken over; an error reading the entries or the cover (a package it cannot resolve) is in the reason.
 fn changed(base: CheckReport, receipt: &Receipt, check: &Check, hash: &str, reads: &StatusReads<'_>) -> CheckReport {
     let named = CheckReport {
         receipt: Some(receipt.id.clone()),
@@ -98,7 +96,9 @@ fn changed(base: CheckReport, receipt: &Receipt, check: &Check, hash: &str, read
     if receipt.code.before == hash {
         return CheckReport { changed: Vec::new(), ..unproven(named, Some(does_not_answer(receipt))) };
     }
-    let cover = match (reads.entries)(check).and_then(|entries| cover_of(check, entries)) {
+    let cover = match (reads.entries)(check)
+        .and_then(|entries| cover_of_at(&runners::EntriesReader::at(reads.top, entries), check, entries))
+    {
         Ok(cover) => cover,
         Err(why) => {
             return unproven(named, Some(format!("ccjin cannot name what changed since receipt {}: {why}", receipt.id)))

@@ -339,7 +339,8 @@ fn receipt_from_run_records_the_run() {
     ];
     for (name, check, files, covered, run, inputs, receipt, test_names, results, added) in rows {
         let (scope, log) = (inputs.scope, inputs.log.clone());
-        let out = receipt_from_run(&check, &files, &covered, &run, inputs).expect(name);
+        let manifests = runners::EntriesReader::new(&covered.entries);
+        let out = receipt_from_run(&check, &files, &covered, &manifests, &run, inputs).expect(name);
         let id = out.sealed.receipt.id.clone();
         assert!(id.len() == 16 && id.chars().all(|c| c.is_ascii_hexdigit()), "{name}: id {id}");
         assert!(out.sealed.text.contains(&format!("\"id\": \"{id}\"")), "{name}: the text holds the id");

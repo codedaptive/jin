@@ -1,5 +1,6 @@
 use std::cell::Cell;
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use checks::{Check, CheckFile, Cover, Kind};
 use receipts::{
@@ -105,7 +106,7 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
     let now = [file("src/a.rs", b"one")];
     let folder = vec![file("README.md", b"readme"), file("src/a.rs", b"one")];
     let covered = CoveredCode { entries: folder.clone(), hash: code_hash(&now, &CoverRules::default()) };
-    // A hash taken over the whole folder, not over what cover_of says the check covers.
+    // A hash taken over the whole folder, not over what cover_of_at says the check covers.
     let disagrees = CoveredCode { entries: folder.clone(), hash: code_hash(&folder, &CoverRules::default()) };
     let unreadable = "could not list the folder's files: git is not installed";
     let before = [file("src/a.rs", b"old"), file("src/gone.rs", b"gone")];
@@ -513,7 +514,13 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
     };
     // No receipt from any other platform or tools: a row with no candidate under `here` says none was made here.
     let anywhere = |_: &Check| -> Vec<StoredReceipt> { Vec::new() };
-    let reads = StatusReads { disputed_tests: &disputed_tests, entries: &entries, anywhere: &anywhere };
+    // The rows' entries hold their bytes, so nothing reads under `top`.
+    let reads = StatusReads {
+        top: Path::new("/nonexistent"),
+        disputed_tests: &disputed_tests,
+        entries: &entries,
+        anywhere: &anywhere,
+    };
     for (name, check, files, hash, covered, entries_read, candidates, narrowing, expected) in rows {
         read.set(covered.map(|covered| covered.entries.as_slice()));
         calls.set(0);
@@ -572,7 +579,12 @@ fn check_status_names_what_differs_when_no_receipt_here_answers() {
         // Declared in the loop, beside `anywhere`, as the reads take one lifetime for all three.
         let entries = |_: &Check| Err(String::from("no entries are read when no receipt is left"));
         let anywhere = |_: &Check| receipts_anywhere.clone();
-        let reads = StatusReads { disputed_tests: &disputed_tests, entries: &entries, anywhere: &anywhere };
+        let reads = StatusReads {
+            top: Path::new("/nonexistent"),
+            disputed_tests: &disputed_tests,
+            entries: &entries,
+            anywhere: &anywhere,
+        };
         assert_eq!(check_status(&check(), &[], base(), Ok(hash.as_str()), &[], &here, &reads), expected, "{name}");
     }
 }

@@ -10,22 +10,27 @@ use super::SeamError;
 use crate::record::{agreement, full_receipt_from_run, run_output_from, Against, RunInputs};
 use crate::report::PastNumber;
 
-/// The output publishing takes for `measure`'s run of `check` (read from `files`) over `covered`, with `inputs`
-/// and the numbers the run printed, beside what it repeated, whether it agreed with `against` within `tolerance`
-/// (`record::agreement`) and the first numbers past it. Its receipt's `reproduces` part names the repeated receipt
-/// by its id, or the claim, with the tolerance and the agreement. A receipt that cannot be made or sealed broke the
-/// run.
+/// The output publishing takes for `measure`'s run of `check` (read from `files`) over `covered`, a package's
+/// manifests read through `manifests`, with `inputs` and the numbers the run printed, beside what it repeated,
+/// whether it agreed with `against` within `tolerance` (`record::agreement`) and the first numbers past it. Its
+/// receipt's `reproduces` part names the repeated receipt by its id, or the claim, with the tolerance and the
+/// agreement. A receipt that cannot be made or sealed broke the run.
+// Each argument is a separate thing wired_reproduce already holds; a struct of them would only rename that call.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn reproduce_receipt(
     check: &Check,
     files: &[CheckFile],
     covered: &CoveredCode,
+    manifests: &dyn checks::RepoReader,
     measure: &MeasureRun,
     inputs: RunInputs,
     against: Against,
     tolerance: f64,
 ) -> Result<(RunOutput, Repeated, bool, Vec<PastNumber>), SeamError> {
     let inputs = RunInputs { numbers: measure.numbers.clone(), ..inputs };
-    let mut full = full_receipt_from_run(check, files, covered, &measure.run, &inputs)
+    // The folder on disk is the working copy, not the commit that ran: a package's manifests come from the commit
+    // through `manifests`, and nothing is read from the working copy.
+    let mut full = full_receipt_from_run(check, files, covered, manifests, &measure.run, &inputs)
         .map_err(|error| SeamError::Broke(format!("ccjin cannot make the receipt: {error}")))?;
     let (agreed, past) = agreement(&full, &against, tolerance);
     let repeats = match against {

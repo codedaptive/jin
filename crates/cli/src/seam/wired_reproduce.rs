@@ -60,6 +60,8 @@ pub(crate) fn wired_reproduce(folder: &Path, args: &ReproduceArgs) -> Result<Rep
         .map_err(|e| SeamError::Broke(format!("the store .jin/ cannot be opened: {e}")))?;
     let (check_id, commit, first, claim) = reproduce_target(args, &store)?;
     let (oid, entries, files, checks) = commit_checks(&top, &commit)?;
+    let manifests = receipts::CommitReader::new(&top, &oid)
+        .map_err(|e| SeamError::Broke(format!("the code at {oid} cannot be read: {e}")))?;
     let check = checks.iter().find(|check| check.id == check_id).ok_or_else(|| SeamError::CannotReproduce {
         what: format!("no check {check_id} at {commit}"),
         fix: "ccjin checks".to_string(),
@@ -96,7 +98,7 @@ pub(crate) fn wired_reproduce(folder: &Path, args: &ReproduceArgs) -> Result<Rep
         RunInputs { started_ms, log: run_log(&scratch.log)?, commit: Some(oid), clean: Some(true), tools, ..base };
     let covered = CoveredCode { entries, hash: code_before };
     let (output, repeats, agreed, past) =
-        reproduce_receipt(check, &files, &covered, &measure, inputs, against, tolerance)?;
+        reproduce_receipt(check, &files, &covered, &manifests, &measure, inputs, against, tolerance)?;
     let own = folder_key(folder, &check.id) == Some(key_of(&output.sealed.receipt));
     let output = RunOutput { scope: if own { RunScope::Whole } else { RunScope::Reproduce }, ..output };
     let published = publish_locked(&mut store, &output)?;

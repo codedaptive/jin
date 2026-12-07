@@ -1,11 +1,15 @@
 //! status_reads: what `check_status` asks its caller to read for it (spec s8).
 //! No sibling test: it only declares a plain struct.
+use std::path::Path;
+
 use checks::Check;
 use receipts::{CoverEntry, Dispute, StoredReceipt};
 
 /// The reads `check_status` needs beyond the receipts and the hash it is given, so it reads nothing from the disk
-/// itself.
+/// itself but a package's manifest whose entry holds only its git id, under `top` (`cover_of_at`).
 pub struct StatusReads<'a> {
+    /// The repository's top folder, under which `cover_of_at` reads a package's manifests.
+    pub top: &'a Path,
     /// The tests a dispute is about: those that both passed and failed among its receipts.
     pub disputed_tests: &'a dyn Fn(&Dispute) -> Vec<String>,
     /// Every entry of the answer's one folder read, copied whole at most once and lent to each check that asks; or why it

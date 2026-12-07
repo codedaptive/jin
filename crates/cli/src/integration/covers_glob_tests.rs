@@ -20,12 +20,135 @@ fn cover_of_matches_files_and_folders() {
     assert!(checked.problems.is_empty(), "{:?}", checked.problems);
     let check = &checked.checks[0];
     let covered = runners::cover::read_covered_code(check, &repo.0).unwrap();
-    let paths: Vec<_> = crate::proof::cover_of(check, &covered.entries)
+    let paths: Vec<_> = crate::proof::cover_of_at(&runners::EntriesReader::at(&repo.0, &covered.entries), check, &covered.entries)
         .unwrap()
         .into_iter()
         .map(|entry| entry.path)
         .collect();
     assert_eq!(paths, ["gen1/deep/y.txt", "gen1/x.txt", "src/a.rs"]);
+}
+
+#[test]
+fn cover_of_at_reads_a_package_manifest_from_the_folder_when_its_entry_holds_only_its_id() {
+    let repo = Scratch::repo();
+    repo.write("jin.toml", "[[check]]\nid = \"pa\"\nkind = \"test\"\nrunner = \"cargo\"\nrun = \"cargo test -p pa\"\ncovers = \"package\"\npackage = \"pa\"\n");
+    repo.write("Cargo.toml", "[workspace]\nmembers = [\"crates/*\"]\n");
+    repo.write("Cargo.lock", "lock\n");
+    repo.write("README.md", "readme\n");
+    repo.write("crates/a/Cargo.toml", "[package]\nname = \"pa\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[dependencies]\npb = { path = \"../b\" }\n");
+    repo.write("crates/b/Cargo.toml", "[package]\nname = \"pb\"\nversion = \"0.1.0\"\nedition = \"2021\"\n");
+    repo.write("crates/c/Cargo.toml", "[package]\nname = \"pc\"\nversion = \"0.1.0\"\nedition = \"2021\"\n");
+    for path in ["crates/a/src/lib.rs", "crates/b/src/lib.rs", "crates/c/src/lib.rs"] {
+        repo.write(path, "pub fn example() {}\n");
+    }
+    repo.commit("fixture");
+    let checked = checks::read_checks(
+        &[checks::CheckFile {
+            path: "jin.toml".into(),
+            text: std::fs::read_to_string(repo.0.join("jin.toml")).unwrap(),
+        }],
+        &|path| repo.0.join(path).is_file(),
+    );
+    assert!(checked.problems.is_empty(), "{:?}", checked.problems);
+    let check = &checked.checks[0];
+    let none = checks::Check {
+        cover: checks::Cover::Paths(Vec::new()),
+        starts: None,
+        also: Vec::new(),
+        runner: None,
+        results: None,
+        ..check.clone()
+    };
+    let folder = runners::read_folder(&repo.0).unwrap();
+    let mut entries = runners::covered_code_in(&folder, &none).unwrap().entries;
+    let mut manifests = 0;
+    for entry in &mut entries {
+        if entry.path == "Cargo.toml" || entry.path.ends_with("/Cargo.toml") {
+            match &mut entry.content {
+                receipts::EntryContent::File { bytes, id, .. } => {
+                    assert!(id.is_some(), "{} has no git id", entry.path);
+                    bytes.clear();
+                    manifests += 1;
+                }
+                other => panic!("{} is not a file: {other:?}", entry.path),
+            }
+        }
+    }
+    assert_eq!(manifests, 4);
+    let rows = [
+        ("with repository top", runners::EntriesReader::at(&repo.0, &entries), Ok(vec![
+            "Cargo.lock", "Cargo.toml", "crates/a/Cargo.toml", "crates/a/src/lib.rs",
+            "crates/b/Cargo.toml", "crates/b/src/lib.rs",
+        ])),
+        ("without repository top", runners::EntriesReader::new(&entries), Err("holds only its git id")),
+    ];
+    let mut failures = Vec::new();
+    for (name, reader, expected) in rows {
+        let result = std::panic::catch_unwind(|| match (crate::proof::cover_of_at(&reader, check, &entries), expected) {
+            (Ok(got), Ok(expected)) => {
+                assert_eq!(got.into_iter().map(|entry| entry.path).collect::<Vec<_>>(), expected, "{name}");
+            }
+            (Err(why), Err(part)) => assert!(why.contains(part), "{name}: {why}"),
+            (got, expected) => panic!("{name}: got {got:?}, expected {expected:?}"),
+        });
+        if result.is_err() {
+            failures.push(name);
+        }
+    }
+    assert!(failures.is_empty(), "package manifest cases failed: {failures:?}");
+}
+
+#[test]
+fn cover_of_at_resolves_package_manifests_from_the_selected_reader() {
+    let repo = Scratch::repo();
+    repo.write("jin.toml", "[[check]]\nid = \"pa\"\nkind = \"test\"\nrunner = \"cargo\"\nrun = \"cargo test -p pa\"\ncovers = \"package\"\npackage = \"pa\"\n");
+    repo.write("Cargo.toml", "[workspace]\nmembers = [\"crates/*\"]\n");
+    repo.write("Cargo.lock", "lock\n");
+    repo.write("crates/a/Cargo.toml", "[package]\nname = \"pa\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[dependencies]\npb = { path = \"../b\" }\n");
+    repo.write("crates/b/Cargo.toml", "[package]\nname = \"pb\"\nversion = \"0.1.0\"\nedition = \"2021\"\n");
+    repo.write("crates/c/Cargo.toml", "[package]\nname = \"pc\"\nversion = \"0.1.0\"\nedition = \"2021\"\n");
+    for path in ["crates/a/src/lib.rs", "crates/b/src/lib.rs", "crates/c/src/lib.rs"] {
+        repo.write(path, "pub fn example() {}\n");
+    }
+    repo.commit("fixture");
+    let oid = repo.head();
+    repo.write("crates/a/Cargo.toml", "[package]\nname = \"pa\"\nversion = \"0.1.0\"\nedition = \"2021\"\n");
+    let checked = checks::read_checks(
+        &[checks::CheckFile {
+            path: "jin.toml".into(),
+            text: std::fs::read_to_string(repo.0.join("jin.toml")).unwrap(),
+        }],
+        &|path| repo.0.join(path).is_file(),
+    );
+    assert!(checked.problems.is_empty(), "{:?}", checked.problems);
+    let mut entries = receipts::commit_entries(&repo.0, &oid, None).unwrap();
+    for entry in &mut entries {
+        if entry.path == "Cargo.toml" || entry.path.ends_with("/Cargo.toml") {
+            match &mut entry.content {
+                receipts::EntryContent::File { bytes, id, .. } => {
+                    assert!(id.is_some(), "{} has no git id", entry.path);
+                    bytes.clear();
+                }
+                other => panic!("{} is not a file: {other:?}", entry.path),
+            }
+        }
+    }
+    let commit = receipts::CommitReader::new(&repo.0, &oid).unwrap();
+    let folder = runners::EntriesReader::at(&repo.0, &entries);
+    let rows: [(&str, &dyn checks::RepoReader, &[&str]); 2] = [
+        ("commit", &commit, &[
+            "Cargo.lock", "Cargo.toml", "crates/a/Cargo.toml", "crates/a/src/lib.rs",
+            "crates/b/Cargo.toml", "crates/b/src/lib.rs",
+        ]),
+        ("working copy", &folder, &[
+            "Cargo.lock", "Cargo.toml", "crates/a/Cargo.toml", "crates/a/src/lib.rs",
+        ]),
+    ];
+    for (name, reader, expected) in rows {
+        let paths: Vec<_> = crate::proof::cover_of_at(reader, &checked.checks[0], &entries)
+            .unwrap().into_iter().map(|entry| entry.path).collect();
+        assert_eq!(paths, expected, "{name}");
+    }
 }
 
 macro_rules! checks_glob_cases {

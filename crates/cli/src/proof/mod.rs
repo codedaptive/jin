@@ -5,10 +5,12 @@
 //! failed check's report with a dispute on another platform beside it, a check's report when a platform it names has
 //! no proof, what `ccjin status` says of a check from the receipts it is given, and what `ccjin proven` says of one
 //! from the proof at a commit.
-//! It reads nothing from the disk.
+//! It reads nothing from the disk but, in `cover_of_at` given a reader made by `EntriesReader::at` with a top folder,
+//! a package's manifest whose entry holds only its git id (from that
+//! folder, or from git's object store for a path the folder leaves out).
 mod answered_by;
 mod check_status;
-mod cover_of;
+mod cover_of_at;
 mod dispute_reason;
 mod disputed_report;
 mod failed_beside_dispute;
@@ -26,7 +28,7 @@ mod standing_report;
 mod status_reads;
 
 pub use check_status::check_status;
-pub use cover_of::cover_of;
+pub use cover_of_at::cover_of_at;
 pub use dispute_reason::dispute_reason;
 pub use disputed_report::disputed_report;
 pub use failed_beside_dispute::failed_beside_dispute;
@@ -48,7 +50,7 @@ mod answered_by_tests;
 #[cfg(test)]
 mod check_status_tests;
 #[cfg(test)]
-mod cover_of_tests;
+mod cover_of_at_tests;
 #[cfg(test)]
 mod dispute_reason_tests;
 #[cfg(test)]
