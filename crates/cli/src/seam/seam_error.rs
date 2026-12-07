@@ -4,8 +4,11 @@ use crate::report::Problem;
 /// What stopped a verb before any check had an answer.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SeamError {
-    /// The folder is not inside a git repository.
+    /// The folder is not inside a git repository, and no jj workspace lies on the way up from it.
     NotGitRepo,
+    /// The folder is in a jj workspace with no `.git` of its own (not colocated), so it is refused even inside
+    /// another repository's folder.
+    NotColocatedJj,
     /// The named commit does not resolve.
     CommitUnresolved(String),
     /// No jin.toml is tracked in the repository.

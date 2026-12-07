@@ -2,7 +2,8 @@
 use checks::{kind_word, measure_numbers, Check, CheckFile, Cover};
 use serde_json::{json, Value};
 
-/// One object holding every field of `check` as declared, under the check's field names: `id`, `file`, `run`,
+/// One object holding every field of `check` as declared, except `idle_secs` (which stays out of the definition, spec
+/// s4), under the check's field names: `id`, `file`, `run`,
 /// `kind` (its word), `runner`, `level`, `cover`, `starts`, `also`, `outside`, `ignore`, `env`, `tools`,
 /// `limit_secs`, `results`, `broken_when`, `platforms`, `fresh` and `parallel`; and `numbers`, which `check` does not
 /// hold. An absent value is `null`. `cover` is `"repository"`, the list of paths, or `{"package": <name or null>}`.

@@ -30,6 +30,7 @@ mod left_out_paths;
 mod moved_results_text;
 mod narrowing_for;
 mod narrowings_by_here;
+mod non_colocated_jj;
 mod not_checked_out_paths;
 mod not_run_by_name;
 mod other_platform_verdict;
@@ -129,6 +130,8 @@ mod moved_results_text_tests;
 mod narrowing_for_tests;
 #[cfg(test)]
 mod narrowings_by_here_tests;
+#[cfg(test)]
+mod non_colocated_jj_tests;
 #[cfg(test)]
 mod not_run_by_name_tests;
 #[cfg(test)]

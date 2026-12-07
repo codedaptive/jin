@@ -8,8 +8,9 @@ use crate::seam::SeamError;
 type Members = Vec<(String, JsonValue)>;
 
 /// The answer for `e` stopping `verb`. A program ccjin needs that is not installed is "could not finish" (3), never a
-/// pass and not a usage error; a program ccjin ran that failed is a broken run (5); no repository, a commit that does
-/// not resolve, no check file in the repository, nothing for `ccjin reproduce` to run again and a check file
+/// pass and not a usage error; a program ccjin ran that failed is a broken run (5); no repository, a jj workspace
+/// that is not colocated (next: a colocated jj folder or a git checkout), a commit that does not resolve, no check
+/// file in the repository, nothing for `ccjin reproduce` to run again and a check file
 /// `ccjin init` could not propose (next: write jin.toml by hand) are usage errors (2), as are a path a selected check
 /// covers that the folder left out (next: its fix, spec s8) and the check files' problems, which are answered as a
 /// report of them. A commit with no check file has nothing to
@@ -30,6 +31,9 @@ pub fn seam_answer(e: &SeamError, verb: &'static str, json: bool) -> Answer {
             vec![member("error", "broken"), member("reason", reason)],
         ),
         SeamError::NotGitRepo => usage("not a git repository".to_string(), "run ccjin inside a git repository"),
+        SeamError::NotColocatedJj => {
+            usage("not a git repository".to_string(), "run in a colocated jj folder or a git checkout")
+        }
         SeamError::CommitUnresolved(c) => {
             usage(format!("commit {c} does not resolve"), "name a commit that resolves: git log")
         }

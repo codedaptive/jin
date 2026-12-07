@@ -1,4 +1,6 @@
-//! Wired: the seam of this build. It answers `checks` from the tracked check files, the paths git lists and the
+//! Wired: the seam of this build. Every Wired verb (checks, status, proven, run, show, reproduce, init, learn, clean)
+//! first refuses a folder in a jj workspace that is not colocated as not a
+//! git repository (spec s8). It answers `checks` from the tracked check files, the paths git lists and the
 //! paths in git's index that are not checked out (for cover globs that match no file, or only files not checked out)
 //! and the files refused as receipts under validation/jin/, `status` from the receipts the store knows of (under
 //! `--here`, with this machine's tool versions asked likewise), `proven` at any commit from that commit alone (under
@@ -16,6 +18,7 @@ use super::checks_answer::checks_answer;
 use super::declared_checks::declared_checks;
 use super::glob_notes::glob_notes;
 use super::glob_problems::glob_problems;
+use super::non_colocated_jj::non_colocated_jj;
 use super::not_checked_out_paths::not_checked_out_paths;
 use super::wired_clean::wired_clean;
 use super::wired_init::wired_init;
@@ -43,7 +46,9 @@ impl Proving for Wired {
     /// git's index, outside validation/jin/ and .jin/, is a problem at the item; one that matches only paths
     /// in git's index that are not checked out (skip-worktree or missing: outside a sparse cone, or deleted) is a note
     /// on its check's report, which changes neither verdict nor exit. The directory is only read, and no store is opened.
+    /// A folder in a jj workspace that is not colocated is refused first, as not a git repository.
     fn checks(&self, folder: &Path) -> Result<Vec<CheckReport>, SeamError> {
+        readable(folder)?;
         let mut d = declared_checks(folder)?;
         let refused = receipts::read_directory(&d.top).refused;
         d.checked.problems.extend(refused.iter().map(|e| problem_from_refused(&d.top, e)));
@@ -59,34 +64,49 @@ impl Proving for Wired {
     }
 
     fn status(&self, folder: &Path, args: &StatusArgs) -> Result<Vec<CheckReport>, SeamError> {
+        readable(folder)?;
         wired_status(folder, args)
     }
 
     fn proven(&self, folder: &Path, args: &ProvenArgs) -> Result<Vec<CheckReport>, SeamError> {
+        readable(folder)?;
         wired_proven(folder, args)
     }
 
     fn run(&self, folder: &Path, args: &RunArgs) -> Result<RunOutcome, SeamError> {
+        readable(folder)?;
         wired_run(folder, args)
     }
 
     fn show(&self, folder: &Path, args: &ShowArgs) -> Result<Option<Shown>, SeamError> {
+        readable(folder)?;
         wired_show(folder, args)
     }
 
     fn reproduce(&self, folder: &Path, args: &ReproduceArgs) -> Result<ReproduceReport, SeamError> {
+        readable(folder)?;
         wired_reproduce(folder, args)
     }
 
     fn init_with(&self, folder: &Path, args: &InitArgs) -> Result<InitOutcome, SeamError> {
+        readable(folder)?;
         wired_init(folder, !args.no_learn)
     }
 
     fn learn(&self, folder: &Path, args: &LearnArgs) -> Result<Vec<LearnOutcome>, SeamError> {
+        readable(folder)?;
         wired_learn(folder, args)
     }
 
     fn clean(&self, folder: &Path, max_age_ms: u64) -> Result<Vec<String>, SeamError> {
+        readable(folder)?;
         wired_clean(folder, max_age_ms)
     }
+}
+
+/// Refuses `folder` when it is in a jj workspace that is not colocated. Its full path is walked, so a relative folder
+/// still sees the folders above it; a folder that cannot be resolved is walked as given, and git gives its own answer.
+fn readable(folder: &Path) -> Result<(), SeamError> {
+    let full = std::fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf());
+    non_colocated_jj(&full, &|p| p.exists())
 }

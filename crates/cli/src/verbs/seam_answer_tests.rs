@@ -4,9 +4,35 @@ use crate::seam::SeamError;
 
 #[test]
 fn not_a_git_repository_is_a_usage_exit() {
-    let a = seam_answer(&SeamError::NotGitRepo, "status", false);
-    assert_eq!(a.code, 2);
-    assert_eq!(a.stdout, "ccjin: not a git repository\nnext: run ccjin inside a git repository\n");
+    let rows: &[(&str, SeamError, bool, &str)] = &[
+        (
+            "no repository",
+            SeamError::NotGitRepo,
+            false,
+            "ccjin: not a git repository\nnext: run ccjin inside a git repository\n",
+        ),
+        (
+            "jj not colocated",
+            SeamError::NotColocatedJj,
+            false,
+            "ccjin: not a git repository\nnext: run in a colocated jj folder or a git checkout\n",
+        ),
+        (
+            "jj not colocated, json",
+            SeamError::NotColocatedJj,
+            true,
+            "{\"verb\":\"status\",\"error\":\"not a git repository\",\"exit\":2,\
+             \"next\":\"run in a colocated jj folder or a git checkout\"}\n",
+        ),
+    ];
+    let mut failures = Vec::new();
+    for (name, e, json, want) in rows {
+        let a = seam_answer(e, "status", *json);
+        if a.code != 2 || a.stdout != *want {
+            failures.push(format!("{name}: exit {}, stdout {:?}", a.code, a.stdout));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 #[test]
