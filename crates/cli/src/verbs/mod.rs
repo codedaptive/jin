@@ -85,6 +85,8 @@ mod nothing_answers_tests;
 #[cfg(test)]
 mod seam_answer_tests;
 #[cfg(test)]
+mod seam_answer_unreadable_tests;
+#[cfg(test)]
 mod shape_word_tests;
 #[cfg(test)]
 mod show_fixture;
