@@ -6,6 +6,7 @@ use crate::cargo_package::CargoPackage;
 use crate::folder_file::folder_file;
 use crate::is_cover_glob::is_cover_glob;
 use crate::is_never_covered::is_never_covered;
+use crate::manifest_file::MANIFEST_FILE;
 
 const HEADER: &str = "\
 # Checks proposed from this repository's shape. Edit them as the repository needs.
@@ -43,7 +44,7 @@ pub(crate) fn render_check_file(
     let mut text = HEADER.to_owned();
     for package in packages {
         let name = &package.name;
-        let manifest = command_word(&folder_file(&package.folder, "Cargo.toml"));
+        let manifest = command_word(&folder_file(&package.folder, MANIFEST_FILE));
         let cargo_test = format!("cargo test --manifest-path {manifest}");
         if package.lib || package.bins {
             let flags = [(package.lib, "--lib"), (package.bins, "--bins")];
