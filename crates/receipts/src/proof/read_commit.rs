@@ -41,11 +41,11 @@ pub(crate) fn read_commit(
     let checked = checks::read_checks(&check_files, &|path| blob_paths.contains(path));
     let read = |ids: &[String]| GitVcs::default().stored_contents(repo, ids).map_err(EntriesError::from);
     let (receipts, refused) = commit_receipts(&tree, &read)?;
-    let reader = CommitReader { repo, tree: &listed, read: RefCell::default() };
+    let reader = CommitReader::with_tree(repo, listed);
     let unders: Vec<Option<Vec<String>>> =
         checked.checks.iter().map(|check| check_under(&reader, check, &pinning(check))).collect::<Result<_, _>>()?;
     let wanted = |path: &str| unders.iter().any(|under| is_under(path, under.as_deref()));
-    let entries = tree_ids(&listed, wanted, &read)?;
+    let entries = tree_ids(reader.tree(), wanted, &read)?;
     let digests: RefCell<HashMap<&str, String>> = RefCell::default();
     let checks = checked
         .checks

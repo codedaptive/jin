@@ -152,6 +152,11 @@ Each reads from git alone; nothing is read from the folder, written or stored.
 - `CommitFilesError`: `NoSuchCommit` or `Git`.
 - `commit_check_files(repo, rev)`: the commit's `CommitFiles`. A check file is any `jin.toml` that is not a gitlink,
   sorted by path. `rev` naming no commit is `NoSuchCommit`.
+- `CommitReader`: a `checks::RepoReader` over one commit's tree. `CommitReader::new(repo, commit)` lists the tree once
+  (ids, paths and kinds) and reads no blob; `commit` is an object id, so a name such as `HEAD` is `EntriesError::Git`
+  (resolve a name first, for example with `commit_check_files`, whose `CommitFiles::commit` is the id). `read_file`
+  reads a blob by its id only when asked and keeps only the blobs it has read; the reader holds none of the tree's
+  contents. A gitlink is a folder that lists as empty, not a file. It is not `Sync`.
 - `CheckProof`: one check at a commit: its key and the receipt that governs it, `None` for unproven.
 - `CommitProof`: a commit's checks with their receipts, the problems in its check files and the files it refused.
 - `ProofError`: `NoSuchCommit`, `Entries`, `Key` or `Package`.
