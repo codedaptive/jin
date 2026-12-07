@@ -1,6 +1,6 @@
 //! check_json: one check's answer as a JSON object, the same facts as its plain lines.
 use super::{verdict_word, CheckReport, FailingTest, OtherReceipt, TestCounts};
-use crate::json::{json_count, JsonValue};
+use crate::json::{json_count, member, JsonValue};
 use receipts::{duration_word_text, verdict_label, Number};
 
 /// Every `CheckReport` field in declared order under its own name: a verdict as its word, a duration word as its
@@ -75,10 +75,6 @@ fn failure_json(f: &FailingTest) -> JsonValue {
         member("place", text(&f.place)),
         member("message", text(&f.message)),
     ])
-}
-
-fn member(key: &str, value: JsonValue) -> (String, JsonValue) {
-    (key.to_string(), value)
 }
 
 fn text(s: &str) -> JsonValue {

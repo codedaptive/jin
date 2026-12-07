@@ -1,5 +1,5 @@
 //! clean_json: `ccjin clean`'s JSON answer.
-use crate::json::{json_count, json_text, JsonValue};
+use crate::json::{json_count, json_text, member, JsonValue};
 use receipts::{SweepFailure, Swept};
 
 /// `ccjin clean`'s answer as one object on one line, then "\n": verb, older_than_ms, logs (the paths in
@@ -31,8 +31,4 @@ fn failure(failed: &SweepFailure) -> JsonValue {
 
 fn paths(paths: &[&String]) -> JsonValue {
     JsonValue::Arr(paths.iter().map(|path| JsonValue::Str((*path).clone())).collect())
-}
-
-fn member(key: &str, value: JsonValue) -> (String, JsonValue) {
-    (key.to_owned(), value)
 }

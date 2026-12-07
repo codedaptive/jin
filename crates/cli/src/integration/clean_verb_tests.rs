@@ -60,23 +60,19 @@ fn clean_removes_old_evidence_and_is_safe_to_repeat() {
     assert!(!empty.0.join(".jin").exists());
 }
 
-#[cfg(unix)]
+#[cfg(target_os = "macos")]
 #[test]
-fn clean_reports_removal_failures_and_continues_sweeping() {
-    use std::fs::{self, Permissions};
-    use std::os::unix::fs::PermissionsExt;
+#[ignore = "chflags uchg: not proven that root cannot unlink a user-immutable file; run with --ignored as non-root"]
+fn clean_reports_removal_failures_and_exits_5() {
     use std::path::PathBuf;
-    use std::process::Command;
 
-    if String::from_utf8(Command::new("id").arg("-u").output().unwrap().stdout).unwrap().trim() == "0" {
-        eprintln!("skipping: root can unlink files in a read-only directory");
-        return;
-    }
-
-    struct RestorePermissions(PathBuf);
-    impl Drop for RestorePermissions {
+    struct ClearImmutable(PathBuf);
+    impl Drop for ClearImmutable {
         fn drop(&mut self) {
-            let _ = fs::set_permissions(&self.0, Permissions::from_mode(0o755));
+            let _ = procio::run(&procio::Cmd {
+                args: vec!["nouchg".into(), self.0.clone().into_os_string()],
+                ..procio::Cmd::new("chflags")
+            });
         }
     }
 
@@ -88,8 +84,12 @@ fn clean_reports_removal_failures_and_continues_sweeping() {
     let old_results = format!("{old_folder}/results.xml");
     let old_log = ".jin/logs/0123456789abcdef.log";
     repo.write(&old_results, "old results");
-    let _restore = RestorePermissions(repo.0.join(&old_folder));
-    fs::set_permissions(&(_restore.0), Permissions::from_mode(0o555)).unwrap();
+    let immutable = ClearImmutable(repo.0.join(&old_results));
+    let changed = procio::run(&procio::Cmd {
+        args: vec!["uchg".into(), immutable.0.clone().into_os_string()],
+        ..procio::Cmd::new("chflags")
+    }).unwrap();
+    assert_eq!(changed.code, Some(0), "{changed:?}");
 
     let mut runs = Vec::new();
     for args in [&["clean"][..], &["clean", "--json"][..]] {
@@ -105,11 +105,9 @@ fn clean_reports_removal_failures_and_continues_sweeping() {
     let lines: Vec<_> = out.lines().collect();
     assert_eq!(lines.len(), 4);
     assert_eq!(lines[0], format!("removed {old_log}"));
-    let why = lines[1].strip_prefix(&format!("failed {old_results}: ")).unwrap();
-    assert!(!why.trim().is_empty());
-    assert!(lines[2].starts_with("ccjin clean:"));
-    assert!(lines[3].starts_with("next: "));
-    assert!(lines[3].ends_with("; run ccjin clean again"));
+    assert_eq!(lines[1], format!("failed {old_results}: Operation not permitted (os error 1)"));
+    assert_eq!(lines[2], "ccjin clean: removed 1 log and 0 moved results files older than 30d; receipts are kept");
+    assert_eq!(lines[3], "next: 1 path in the store could not be removed or listed; run ccjin clean again");
 
     let (code, out, err) = &runs[1];
     assert_eq!(*code, 5, "{out} {err}");
@@ -119,9 +117,7 @@ fn clean_reports_removal_failures_and_continues_sweeping() {
     assert_eq!(result["older_than_ms"], 2_592_000_000u64);
     assert_eq!(result["logs"], json!([old_log]));
     assert_eq!(result["moved_results"], json!([]));
-    assert_eq!(result["failed"].as_array().unwrap().len(), 1);
-    assert_eq!(result["failed"][0]["path"], old_results);
-    assert!(!result["failed"][0]["why"].as_str().unwrap().trim().is_empty());
+    assert_eq!(result["failed"], json!([{ "path": old_results, "why": "Operation not permitted (os error 1)" }]));
     assert_eq!(result["exit"], 5);
-    assert!(result["next"].as_str().unwrap().ends_with("; run ccjin clean again"));
+    assert_eq!(result["next"], "1 path in the store could not be removed or listed; run ccjin clean again");
 }

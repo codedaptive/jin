@@ -29,8 +29,12 @@ pub fn verb_clean(args: &CleanArgs, world: &dyn Proving, folder: &Path) -> Answe
 fn swept_answer(swept: &Swept, age: u64, json: bool) -> Answer {
     let (code, next) = match swept.failed.len() {
         0 => (0, "ccjin run".to_owned()),
-        1 => (ExitStatus::Broke as u8, "1 path in the store could not be removed; run ccjin clean again".to_owned()),
-        n => (ExitStatus::Broke as u8, format!("{n} paths in the store could not be removed; run ccjin clean again")),
+        1 => {
+            (ExitStatus::Broke as u8, "1 path in the store could not be removed or listed; run ccjin clean again".to_owned())
+        }
+        n => {
+            (ExitStatus::Broke as u8, format!("{n} paths in the store could not be removed or listed; run ccjin clean again"))
+        }
     };
     let stdout = if json { clean_json(swept, age, code, &next) } else { clean_plain(swept, age, &next) };
     Answer { stdout, code, ..Answer::default() }

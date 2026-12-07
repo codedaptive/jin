@@ -514,11 +514,14 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
     };
     // No receipt from any other platform or tools: a row with no candidate under `here` says none was made here.
     let anywhere = |_: &Check| -> Vec<StoredReceipt> { Vec::new() };
+    // Each receipt's file records the covered files the receipt holds.
+    let files = |stood: &StoredReceipt| Ok(stood.receipt.code.files.clone());
     // The rows' entries hold their bytes, so nothing reads under `top`.
     let reads = StatusReads {
         top: Path::new("/nonexistent"),
         disputed_tests: &disputed_tests,
         entries: &entries,
+        files: &files,
         digest: &receipts::entry_digest,
         anywhere: &anywhere,
     };
@@ -576,6 +579,7 @@ fn check_status_names_what_differs_when_no_receipt_here_answers() {
         ),
     ];
     let disputed_tests = |_: &receipts::Dispute| Vec::new();
+    let files = |stood: &StoredReceipt| Ok(stood.receipt.code.files.clone());
     for (name, receipts_anywhere, expected) in rows {
         // Declared in the loop, beside `anywhere`, as the reads take one lifetime for all three.
         let entries = || Err(String::from("no entries are read when no receipt is left"));
@@ -584,6 +588,7 @@ fn check_status_names_what_differs_when_no_receipt_here_answers() {
             top: Path::new("/nonexistent"),
             disputed_tests: &disputed_tests,
             entries: &entries,
+            files: &files,
             digest: &receipts::entry_digest,
             anywhere: &anywhere,
         };

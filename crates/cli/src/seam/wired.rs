@@ -50,7 +50,7 @@ impl Proving for Wired {
     fn checks(&self, folder: &Path) -> Result<Vec<CheckReport>, SeamError> {
         readable(folder)?;
         let mut d = declared_checks(folder)?;
-        let refused = receipts::read_directory(&d.top).refused;
+        let refused = receipts::read_directory_heads(&d.top).refused;
         d.checked.problems.extend(refused.iter().map(|e| problem_from_refused(&d.top, e)));
         let not_checked_out = not_checked_out_paths(&d.top)?;
         d.checked.problems.extend(glob_problems(&d.checked.checks, &d.files, &d.paths, &not_checked_out));

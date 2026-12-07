@@ -30,11 +30,11 @@ fn wo_cli_77b_clean_json() {
             &[(".jin/moved-results/1/results.xml", "Permission denied (os error 13)")],
             2_592_000_000,
             5,
-            "1 path in the store could not be removed; run ccjin clean again",
+            "1 path in the store could not be removed or listed; run ccjin clean again",
             "{\"verb\":\"clean\",\"older_than_ms\":2592000000,\"logs\":[\".jin/logs/0123456789abcdef.log\"],\
              \"moved_results\":[],\"failed\":[{\"path\":\".jin/moved-results/1/results.xml\",\
              \"why\":\"Permission denied (os error 13)\"}],\"exit\":5,\
-             \"next\":\"1 path in the store could not be removed; run ccjin clean again\"}\n",
+             \"next\":\"1 path in the store could not be removed or listed; run ccjin clean again\"}\n",
         ),
     ];
     for (removed, failed, age, code, next, expected) in rows {

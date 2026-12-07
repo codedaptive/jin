@@ -1,4 +1,4 @@
-use crate::json::{json_count, json_text, JsonValue};
+use crate::json::{json_count, json_text, member, JsonValue};
 use crate::savings::{Stats, StatsTotals};
 
 /// `ccjin stats`'s JSON answer for `stats` over the window starting at `since`, with its exit code and next step:
@@ -32,8 +32,4 @@ fn totals(t: &StatsTotals) -> Vec<(String, JsonValue)> {
         member("seconds_running", json_count(t.seconds_running)),
         member("seconds_saved", json_count(t.seconds_saved)),
     ]
-}
-
-fn member(key: &str, value: JsonValue) -> (String, JsonValue) {
-    (key.to_owned(), value)
 }

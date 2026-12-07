@@ -69,12 +69,19 @@ pub fn check_status(
             None => report,
         };
     }
-    match &standing.receipt {
-        Some(stood) => check_changed(base, &stood.receipt, check, hash, reads),
-        None => match latest_receipt(candidates, &definition) {
-            Some(latest) => check_changed(base, &latest.receipt, check, hash, reads),
-            None => definition_changed(base, candidates, &key, narrowing.here.as_ref(), || (reads.anywhere)(check)),
-        },
+    // The standing receipt is always one of `candidates` (`standing_for_key` draws from them), so the find matches it;
+    // its StoredReceipt is taken from there because its files are read from its folder. With none standing, the
+    // latest receipt of this definition is named.
+    let named = standing
+        .receipt
+        .as_ref()
+        .and_then(|stood| {
+            candidates.iter().find(|c| c.receipt.id == stood.receipt.id && c.in_directory == stood.in_directory)
+        })
+        .or_else(|| latest_receipt(candidates, &definition));
+    match named {
+        Some(stored) => check_changed(base, stored, check, hash, reads),
+        None => definition_changed(base, candidates, &key, narrowing.here.as_ref(), || (reads.anywhere)(check)),
     }
 }
 

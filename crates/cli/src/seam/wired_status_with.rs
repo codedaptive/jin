@@ -12,8 +12,9 @@ use super::status_seams::StatusSeams;
 use super::with_receipt_parts::with_receipt_parts;
 use super::SeamError;
 use crate::args::StatusArgs;
-use crate::proof::{check_status, select_checks, selection_cover, StatusReads};
+use crate::proof::{check_status, problem_from_refused, select_checks, selection_cover, StatusReads};
 use crate::report::CheckReport;
+use std::cell::RefCell;
 use std::path::Path;
 
 /// The checks `args` selects in the repository holding `folder`, each answered from the receipts the store
@@ -26,7 +27,10 @@ use std::path::Path;
 /// receipt left to count by default, the check's receipts from any platform and tools (`reads.anywhere`) name the
 /// platform or the tool that differs. `--here` changes nothing. It does not read the checks' outside inputs (spec s8). The folder is read once
 /// (`seams.read_folder`): each check takes its hash from that read, and a check whose receipt is on other covered code
-/// names what changed by digesting its covered subset (`seams.entry_digest`) from the read's own entries, copying none.
+/// names what changed by digesting its covered subset (`seams.entry_digest`) from the read's own entries, copying none,
+/// against the covered files that receipt's own file records (`receipts::receipt_files`). A stale receipt's file that
+/// is not a receipt makes the answer a problem naming that file (exit 2); one that cannot be read leaves the check
+/// unproven with why.
 /// Opening the store rebuilds a missing or stale index from validation/jin/ (item 5); a receipt in the store alone
 /// never proves (spec s7). A receipt without a valid signature by the build that made it, whatever that build
 /// (receipts' lookup), is dropped before the check is answered, with any older receipt of its key and platform it
@@ -57,19 +61,28 @@ pub(crate) fn wired_status_with(
     let read = (seams.read_folder)(&d.top);
     let entries = || read.as_ref().map(runners::FolderRead::entries).map_err(Clone::clone);
     let disputed_tests = |dispute: &receipts::Dispute| store.disputed_tests_in_folder(dispute);
+    let refused = RefCell::new(Vec::<receipts::ReceiptFileError>::new());
+    let files = |stood: &receipts::StoredReceipt| {
+        receipts::receipt_files(&store.receipt_folder(stood), &stood.receipt.id).inspect_err(|e| {
+            if !matches!(e, receipts::ReceiptFileError::Io { .. }) {
+                refused.borrow_mut().push(e.clone());
+            }
+        })
+    };
     let anywhere =
         |c: &checks::Check| receipts::narrowed_candidates(&store.receipts(&c.id), &receipts::Narrowing::default());
     let reads = StatusReads {
         top: &d.top,
         disputed_tests: &disputed_tests,
         entries: &entries,
+        files: &files,
         digest: seams.entry_digest,
         anywhere: &anywhere,
     };
     let now = receipts::now_ms();
     let tool_versions = |c: &checks::Check| (seams.tool_versions)(c, &d.top);
     let versions = shared_versions(&tool_versions);
-    Ok(selected
+    let reports: Vec<CheckReport> = selected
         .into_iter()
         .map(|c| {
             let hash = read.as_ref().map_err(Clone::clone).and_then(|f| runners::covered_hash_in(f, c));
@@ -80,5 +93,11 @@ pub(crate) fn wired_status_with(
             let report = check_status(c, &d.files, check_base(c), hash, &candidates, &narrowing, &reads);
             with_receipt_parts(report, &store)
         })
-        .collect())
+        .collect();
+    let mut problems: Vec<_> = refused.borrow().iter().map(|e| problem_from_refused(&d.top, e)).collect();
+    if problems.is_empty() {
+        return Ok(reports);
+    }
+    problems.sort_by(|a, b| (&a.file, a.line, a.col).cmp(&(&b.file, b.line, b.col)));
+    Err(SeamError::Problems(problems.iter().map(problem_from_checks).collect()))
 }

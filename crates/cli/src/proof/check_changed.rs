@@ -1,26 +1,33 @@
-//! check_changed: why a check's latest receipt does not answer, naming what changed since it (spec s8, `ccjin status`).
+//! check_changed: why a check's receipt does not answer, naming what changed since it (spec s8, `ccjin status`).
 use std::collections::BTreeMap;
 
 use checks::Check;
-use receipts::{changed_since_digests, check_cover_rules, code_hash_of_digests, verdict_label, Receipt};
+use receipts::{
+    changed_since_digests, check_cover_rules, code_hash_of_digests, verdict_label, CodePart, Receipt, ReceiptFileError,
+    StoredReceipt,
+};
 
 use super::{cover_refs_at, StatusReads};
 use crate::report::{CheckReport, Verdict};
 
-/// The check's latest receipt does not answer: its code changed (the changed paths say which), or its verdict never
-/// answers. A receipt on the same covered-code `hash` reads no entries and digests none (no file can differ), has no
-/// changed paths and the does-not-answer reason. Else ccjin's reading of the cover (`cover_refs_at` over
-/// `reads.entries`, manifests read under `reads.top`) is borrowed from those entries and each entry of it digested
-/// once through `reads.digest`; the changed paths are named only when those digests hash to the runners crate's
-/// `hash`, the files the key was taken over. An error reading the entries or the cover (a package it cannot resolve)
-/// is in the reason.
+/// The check's receipt (the one it stands on, else its latest) does not answer: its code changed (the changed paths
+/// say which), or its verdict never answers. A receipt on the same covered-code `hash` reads no entries and digests
+/// none (no file can differ), has no changed paths and the does-not-answer reason. Else ccjin's reading of the cover
+/// (`cover_refs_at` over `reads.entries`, manifests read under `reads.top`) is borrowed from those entries and each
+/// entry of it digested once through `reads.digest`; the changed paths are named only when those digests hash to the
+/// runners crate's `hash`, the files the key was taken over, and against the covered files the receipt's own file
+/// records (`reads.files`, read only then), never the stored receipt's copy. An error reading the entries or the cover
+/// (a package it cannot resolve) answers unproven with no changed paths, the error in the reason. So does the receipt's
+/// file: one that cannot be read says so with the read's error; one that is not a receipt gives that error's text, as
+/// the caller answers it as a problem instead.
 pub(super) fn check_changed(
     base: CheckReport,
-    receipt: &Receipt,
+    stood: &StoredReceipt,
     check: &Check,
     hash: &str,
     reads: &StatusReads<'_>,
 ) -> CheckReport {
+    let receipt = &stood.receipt;
     let named = CheckReport {
         receipt: Some(receipt.id.clone()),
         platform: Some(receipt.platform.clone()),
@@ -54,8 +61,19 @@ pub(super) fn check_changed(
         );
         return CheckReport { verdict: Verdict::Unproven, reason: Some(why), ..named };
     }
+    let files = match (reads.files)(stood) {
+        Ok(files) => files,
+        Err(error) => {
+            let why = match error {
+                ReceiptFileError::Io { error, .. } => format!("receipt {} cannot be read: {error}", receipt.id),
+                other => other.to_string(),
+            };
+            return CheckReport { verdict: Verdict::Unproven, reason: Some(why), ..named };
+        }
+    };
+    let recorded = Receipt { code: CodePart { files, ..Default::default() }, ..Default::default() };
     let changed: Vec<String> =
-        changed_since_digests(receipt, &digests, &rules).into_iter().map(|change| change.path).collect();
+        changed_since_digests(&recorded, &digests, &rules).into_iter().map(|change| change.path).collect();
     let reason = changed.is_empty().then(|| does_not_answer(receipt));
     CheckReport { changed, verdict: Verdict::Unproven, reason, ..named }
 }

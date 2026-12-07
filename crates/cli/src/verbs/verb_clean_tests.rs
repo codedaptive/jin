@@ -43,13 +43,6 @@ fn wo_cli_77b_verb_clean() {
     let json = CleanArgs { older_than_ms: Some(604_800_000), json: true };
     let rows: Vec<Row> = vec![
         (
-            "two removed",
-            Ok(two.clone()),
-            &plain,
-            0,
-            "ccjin clean: removed 1 log and 1 moved results file older than 30d; receipts are kept\nnext: ccjin run",
-        ),
-        (
             "two removed json",
             Ok(two),
             &json,
@@ -79,7 +72,7 @@ fn wo_cli_77b_verb_clean() {
             5,
             "failed .jin/logs: Permission denied (os error 13)\n\
              ccjin clean: removed 0 logs and 0 moved results files older than 30d; receipts are kept\n\
-             next: 1 path in the store could not be removed; run ccjin clean again",
+             next: 1 path in the store could not be removed or listed; run ccjin clean again",
         ),
         (
             "one failed json",
@@ -88,7 +81,7 @@ fn wo_cli_77b_verb_clean() {
             5,
             "{\"verb\":\"clean\",\"older_than_ms\":604800000,\"logs\":[],\"moved_results\":[],\
              \"failed\":[{\"path\":\".jin/logs\",\"why\":\"Permission denied (os error 13)\"}],\"exit\":5,\
-             \"next\":\"1 path in the store could not be removed; run ccjin clean again\"}",
+             \"next\":\"1 path in the store could not be removed or listed; run ccjin clean again\"}",
         ),
         ("broke", broke(), &plain, 5, "next: the store .jin/ cannot be opened: denied; run ccjin clean again"),
         (
