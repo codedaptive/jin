@@ -23,8 +23,8 @@ pub mod swift;
 pub mod text;
 pub mod vitest;
 
-pub use cover::{absent_paths, covered_code_in, covered_hash_in, folder_clean, folder_listing, outside_state};
-pub use cover::{read_folder, way_finding_in, way_finding_reads};
+pub use cover::{absent_paths, covered_code_and_package_in, covered_code_in, covered_hash_in, folder_clean};
+pub use cover::{folder_listing, outside_state, read_folder, way_finding_in, way_finding_reads};
 pub use cover::{Absence, CoveredCode, EntriesReader, FolderRead, InputState, OutsideState};
 pub use entry::{TestEntry, TestOutcome};
 pub use learn::{learn_check, LearnRun};

@@ -10,7 +10,7 @@
       "env": {},
       "file": "crates/runners/jin.toml",
       "fresh": null,
-      "id": "runners-zone-slow",
+      "id": "runners-zone",
       "ignore": [],
       "kind": "test",
       "level": "zone",
@@ -27,30 +27,29 @@
         "Cargo.toml",
         "--test",
         "run_check",
-        "--",
-        "--ignored",
-        "--skip",
-        "item18::"
+        "--test",
+        "reproduce_rustc"
       ],
       "runner": "cargo",
       "starts": null,
       "tools": [
         "git",
+        "pytest",
         "go",
-        "xcrun",
-        "swift"
+        "node",
+        "vitest"
       ]
     },
-    "definition_hash": "e12b8353fd33b212fa412fdf19c9cef7b2da638efd95b6b38029c76ff46598bd",
-    "id": "runners-zone-slow",
+    "definition_hash": "db8f3774a7d8174cdec05e1520b52d21107f80c871d9f1f094cc7b54cfb844d3",
+    "id": "runners-zone",
     "kind": "test",
     "level": "zone"
   },
   "code": {
-    "after": "921c40a76d7f8a7c5020a8ba1a448dc03449b833e72b85b5a907aae855cb0b58",
-    "before": "921c40a76d7f8a7c5020a8ba1a448dc03449b833e72b85b5a907aae855cb0b58",
-    "clean": false,
-    "commit": "a1b8c561d04309ff1c6f20f910e62da581c321aa",
+    "after": "a6085de5e4818a942223254eb311fe7728a44a9d4e9bfa427a485a0ad668ff0e",
+    "before": "a6085de5e4818a942223254eb311fe7728a44a9d4e9bfa427a485a0ad668ff0e",
+    "clean": true,
+    "commit": "e3de7e798155168747d49b342544ab83dde73721",
     "cover": "package",
     "files": {
       ".gitattributes": "80a5ca22cdb8f60cda37e75c7f4119843298c12bd60c84c9b8f3c1d6b7c94ba2",
@@ -1100,7 +1099,7 @@
       "crates/receipts/tests/zone/write_back_narrowed_locked.rs": "93f6a16a8a0df878d2082e91532bed902459a68e9916ead12861ebfb136ed99e",
       "crates/receipts/tests/zone/write_back_reach_narrowed_locked.rs": "594ca6cf230111f97d4a05fe84641c3485a5a395daa545a67496505510231d4e",
       "crates/runners/Cargo.toml": "861d1014e8e1a2dfd3bd081adab5f999b3109a332a55dcd80d60f65663699cc3",
-      "crates/runners/INTERFACE.md": "9819fb1819616668715018d3d360b78ad9c760ad0ad422a69534462697563bab",
+      "crates/runners/INTERFACE.md": "aa5e372f5733a9ade230bb415331b4861b103ac361456e5cfc0457a5c924defb",
       "crates/runners/src/broken/find_broken.rs": "cb3d7bf8ce4677953d2667bd6b8ae3102f866cb9597754600bad475b08f69404",
       "crates/runners/src/broken/find_broken_tests.rs": "9adba617388090bf3efe8191ab939a7fcda73c6d97fa12ecab215206d27fa61f",
       "crates/runners/src/broken/mod.rs": "412a134f2eb65e557d9e53c4bfa6cbdd19bc50617676edd10eecd87be28e9c50",
@@ -1169,7 +1168,8 @@
       "crates/runners/src/cover/checkout_state_tests.rs": "709a8956aab4dd18add18925d3af82b20d0c7ba9511776c98cb1c5facdcdec45",
       "crates/runners/src/cover/cover_check.rs": "82de1b7aafa25e0e4b7d5e89786fd730e2ecf675db5c4a83a44d94f28e6a4a4b",
       "crates/runners/src/cover/covered_code.rs": "f1caef56f9bafebf0b98c4f9794b41d2400b8146ff5df986b6b25bbed275282a",
-      "crates/runners/src/cover/covered_code_in.rs": "44a534319f32b6454d9efeec43a84afb0c8d222c645e5ff6114c04e2c5659c16",
+      "crates/runners/src/cover/covered_code_and_package_in.rs": "5076e78e9f3c9a55733827237d40f8a9bfcc8f116c2ad94391fac3e9179a16ee",
+      "crates/runners/src/cover/covered_code_in.rs": "d4cae9479b3231c8c74625b5817772fd676e92a069853b2ae0c4b80ab0cd10c6",
       "crates/runners/src/cover/covered_code_in_tests.rs": "1b311f4ddde7256c4434971f6ccd992ea7da334abd8aafb52769d4527e67cdca",
       "crates/runners/src/cover/covered_hash.rs": "6efe80e90d0972a0741eb207944a736dd0a3dda36bcf3705fb31283f9c401afb",
       "crates/runners/src/cover/covered_hash_in.rs": "2ad88f893fcb0c03b5117b43c1126a33eb905db16821c49574c9c1a251cfae30",
@@ -1205,7 +1205,7 @@
       "crates/runners/src/cover/list_gitlinks.rs": "496cea0e261332a4e29a45f72d24b26f10ca5aeab5c411ed4ca6a611430a65ea",
       "crates/runners/src/cover/listed_paths.rs": "ceb1556780a68967eeb810759d8a1ee670137c009ce3a9fcbd9825f8edb67291",
       "crates/runners/src/cover/listed_paths_tests.rs": "6dd67d1785f2b1704de948978273ce091eb49648b55ff4c4ef79f78ad9e5b0bd",
-      "crates/runners/src/cover/mod.rs": "e005bfb177322b648ab1fa1adf6ebbb12dec5b724df375f73c86158912438d87",
+      "crates/runners/src/cover/mod.rs": "f8b8f7adc22c0733ece11366071859cb0bfd3d58bade6ae3adce0c9561499543",
       "crates/runners/src/cover/nested_repository.rs": "dd953e76fe6e3d95404309e843d68d82be4d71b23b6cb53640015a74af2bb9d3",
       "crates/runners/src/cover/outside_state.rs": "31f4aab4e44ce4c80fc02bd0330e5f815c287feb8bac30178a762715e61d734e",
       "crates/runners/src/cover/outside_state_type.rs": "ca8d7edfb3a616dcc21a3f8ec3e1e327ea94ef8c15738701e6f3351cca082c01",
@@ -1316,7 +1316,7 @@
       "crates/runners/src/learn/repo_relative_tests.rs": "d767f67e8ff858393646b16ff22361c65fb882e269a5dfd5b14a73bdff7c30eb",
       "crates/runners/src/learn/sort_reads.rs": "26f24d44cc3e49d016ba6b2c239f8ba36d9aedd9a3f09d45a567bb66762f41bf",
       "crates/runners/src/learn/sort_reads_tests.rs": "356dd07a37e3d79e247a54d7287e7586821c5af71876b5c9da39cb6c4707525f",
-      "crates/runners/src/lib.rs": "88ad64caa524f3a71f7bf61d745dcb7598862ab72c7f28ad18fda054f77b66da",
+      "crates/runners/src/lib.rs": "f54cf99c280a977314dff70c77ac4d495cefcb64f59190652bff73d2bc366f0c",
       "crates/runners/src/measure/measure_outcome.rs": "547f03f9d82991d09b792a5143ccda720ce9248c7eb784ebd5315b9e9e1e308a",
       "crates/runners/src/measure/measure_outcome_tests.rs": "1922c752dc7ace93415277f7a6b3cc68ef193ea3f19362754a0a83cf58491191",
       "crates/runners/src/measure/measure_run.rs": "cf83dfd9faa37434c30227facc8b78630e73021bc08e988d7ae401028a957837",
@@ -1621,7 +1621,7 @@
       "crates/runners/tests/run_check/measure.rs": "80324683d38e87b4388c544f3cffb754f7e5289507f45164bf3be8277b440ce2",
       "crates/runners/tests/run_check/missing.rs": "e300c246abd815777180d8b9f4866de01a0e4906c9c46fa69379541bcc94914c",
       "crates/runners/tests/run_check/outside_state.rs": "dbe1f8a3e47437c9955da5066ae35fb7ef45b75dec018e7d12157193abdbd94a",
-      "crates/runners/tests/run_check/package_cover.rs": "0c9bb69e1a0c2abbd194f21decc100840bf516ddb5ababe4c139f08fef045c3a",
+      "crates/runners/tests/run_check/package_cover.rs": "544dc2cd8649f80f9b81ca3179b367dad135a79ef4479ac13b1337f0b195f764",
       "crates/runners/tests/run_check/package_stood_still.rs": "fbb6a60b5fae8ab335397a614aa487db8c357b8be8def23fa3c80ebcb65ac5e9",
       "crates/runners/tests/run_check/pinning.rs": "2c9d82d057468f6ccd76f029f0148737ab6317aca8d076dce6d7943554004829",
       "crates/runners/tests/run_check/pytest.rs": "569104274be1a7b9d1ab329b440c96748e9816a2935d39894ad4d9a01d3b256c",
@@ -1655,10 +1655,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "c3538ca1b42f23cd",
+  "id": "8bfd1673264df136",
   "log": {
-    "chars": 715,
-    "hash": "d9a18696fb790ce9c0b46e72ae87df7ad7360fcbba29f1a9bb3785016873de72"
+    "chars": 11402,
+    "hash": "d683c1c5b6aec68d410bb28d8c058c27ca26e829d18179b8126c23823e035764"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -1668,29 +1668,38 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "04d804d9c9ae6f2eaaa715ffe661bf2cff9f2a7c55de6f455eb8a9c47462009a",
+  "signature": "62ffe3771547abde8b89103635d87ab102f613b0216420fbe59536354dad5342",
   "tests": {
-    "earlier_list": "2f28611eb053d720",
+    "earlier_list": "2d48cdf719fbc173",
     "failed": 0,
     "failures": [],
-    "list": "2f28611eb053d720",
+    "list": "2d48cdf719fbc173",
     "missing": [],
-    "passed": 5,
-    "skipped": 0
+    "passed": 138,
+    "skipped": 6,
+    "skipped_names": [
+      "go::go_tool_version_has_no_go_prefix",
+      "go::only_skipped_tests_are_no_tests",
+      "item18::sealed_index_kinds_inner",
+      "learn::helper_edits_manifest",
+      "learn::helper_reads_fixture",
+      "swift::swift_reports_tests_and_reruns_failed_names"
+    ]
   },
   "time": {
-    "build_seconds": 0.36,
-    "cpu_seconds": 14.54,
+    "build_seconds": 4.91,
+    "cpu_seconds": 31.72,
     "load": null,
-    "started_ms": 1796668061069,
-    "wall_seconds": 22.912260334
+    "started_ms": 1796670562887,
+    "wall_seconds": 29.530183791
   },
   "tools": {
     "cargo": "1.95.0",
     "git": "2.56.0",
     "go": "1.27.3",
+    "node": "v26.12.0",
+    "pytest": "9.1.1",
     "rustc": "1.95.0",
-    "swift": "6.4.2",
-    "xcrun": "72."
+    "vitest": "vitest/5.1.1 darwin-arm64 node-v26.12.0"
   }
 }
