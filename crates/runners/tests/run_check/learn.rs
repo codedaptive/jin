@@ -50,7 +50,7 @@ fn learn_moves_earlier_results_to_store() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "helper, not a test: learn_reports_reads_outside_cover_and_honors_also starts it with JIN_LEARN_HELPER set"]
 fn helper_reads_fixture() {
     if std::env::var_os("JIN_LEARN_HELPER").is_some() {
         fs::read("fixtures/data.txt").unwrap();

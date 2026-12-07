@@ -27,15 +27,6 @@ mod relative_program;
 mod reproduce_failed_checkout;
 mod measure;
 mod folder_read;
-mod folder_read_memory;
-#[cfg(unix)]
-mod counting_alloc;
-#[cfg(unix)]
-mod peak_during;
-
-#[cfg(unix)]
-#[global_allocator]
-static ALLOCATOR: counting_alloc::CountingAlloc = counting_alloc::CountingAlloc;
 mod outside_state;
 mod way_finding;
 mod learn;

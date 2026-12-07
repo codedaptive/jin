@@ -20,8 +20,9 @@ use super::submodule_content::submodule_content;
 /// The entry at `path` under `repo_root` (its path without the trailing `/` git lists a nested repository with),
 /// as it stands on disk now (or, for a left-out path whose file is not on disk, the entry the folder holds for it: the
 /// index entry in a git folder, the blob in `@` in a jj workspace): a link by its target
-/// (off unix with `\` turned to `/`), a file by its executable bit and
-/// `id`, the object id `git add` would store for it, with empty bytes, when given (by its bytes when `None`). On unix
+/// (off unix with `\` turned to `/`), a file by its executable bit and: `id`, the object id `git add` would store for
+/// it, when given, with empty bytes; else, with `stream`, the SHA-1 blob id of its bytes, streamed from the file and
+/// never held, with empty bytes; else its bytes. On unix
 /// the exec bit comes from disk; off unix a file's exec bit comes from `kind`, its index kind (`None`
 /// when untracked), and a file whose index kind is a link (a link checked out as a plain file) keys as that link
 /// with its bytes as the target. A directory that is the
@@ -41,8 +42,8 @@ use super::submodule_content::submodule_content;
 /// and keys by its pin with no changes like an empty folder; and one with `left_out`, the content the folder's commit
 /// or index holds for a path the folder's sparse patterns leave out (git's skip-worktree, or outside a jj workspace's
 /// patterns), keys by that content, as a full checkout would. A left-out path that is on disk is read from disk like
-/// any other. A link, a directory and left-out content take nothing from `id`: only a plain file read from disk does.
-/// A file with an id whose path `keeps_bytes` (a `Cargo.toml`) holds its bytes beside that id.
+/// any other. A link, a directory and left-out content take nothing from `id` or `stream`: only a plain file read from
+/// disk does. A file keyed by an id whose path `keeps_bytes` (a `Cargo.toml`) also holds its bytes beside that id.
 pub(crate) fn read_entry(
     repo_root: &Path,
     path: &str,
@@ -50,6 +51,7 @@ pub(crate) fn read_entry(
     kind: Option<RevisionEntryKind>,
     left_out: Option<EntryContent>,
     id: Option<String>,
+    stream: bool,
 ) -> Result<Option<CoverEntry>, String> {
     let path = path.strip_suffix('/').unwrap_or(path);
     let full = repo_root.join(path);
@@ -77,6 +79,12 @@ pub(crate) fn read_entry(
         let (commit, uncommitted) = read.map_err(|err| cannot(&err))?;
         EntryContent::Submodule { commit, uncommitted }
     } else {
+        // Off unix, a file whose index kind is a link keys as that link by its bytes; `file_content` ignores any id.
+        let link = disk_executable(&meta).is_none() && matches!(kind, Some(RevisionEntryKind::Link));
+        let id = match id {
+            None if stream && !link => Some(streamed_id(&full).map_err(|err| cannot(&err))?),
+            id => id,
+        };
         let bytes = || std::fs::read(&full).map_err(|err| err.to_string());
         match file_content(bytes, disk_executable(&meta), kind, id).map_err(|err| cannot(&err))? {
             EntryContent::File { executable, id: Some(id), .. } if keeps_bytes(path) => {
@@ -86,6 +94,14 @@ pub(crate) fn read_entry(
         }
     };
     Ok(Some(CoverEntry { path: path.to_owned(), content }))
+}
+
+/// The SHA-1 git blob id of the file at `full`, its bytes streamed through the hasher and never held whole; a file
+/// whose length changes while it is read is an error.
+fn streamed_id(full: &Path) -> std::io::Result<String> {
+    let mut file = std::fs::File::open(full)?;
+    let len = file.metadata()?.len();
+    receipts::blob_id_from_reader(&mut file, len)
 }
 
 /// A declared submodule's folder that is not a checkout: its pin with no changes when the folder is empty, else an

@@ -10,3 +10,7 @@ procio = { path = "../procio" }
 ccvcslib.workspace = true
 checks = { path = "../checks" }
 receipts = { path = "../receipts" }
+
+[[test]]
+name = "validation"
+path = "tests/validation/main.rs"

@@ -9,9 +9,9 @@ use ccvcslib::{PathContent, UncommittedPath};
 /// bytes' id) takes it in place of any index id; one with nothing (`Missing`) or a folder (`Folder`) there has no id,
 /// so its index id is removed and whatever the read finds there keys by its own content.
 /// `uncommitted` is `None` when ccvcslib could not answer (git hashes changed paths following links, so a dangling
-/// link or a link to a folder fails the whole call): then no path has an id, since an index id alone would key a
-/// changed file by its stale content, and every file keys by its bytes. A path that is not UTF-8 is an error naming
-/// it.
+/// link or a link to a folder fails the whole call): then no path has git's id, since an index id alone would key a
+/// changed file by its stale content, and `read_entry` keys each file by the blob id streamed from its bytes. A path
+/// that is not UTF-8 is an error naming it.
 pub(crate) fn added_ids(
     mut index: BTreeMap<String, String>,
     uncommitted: Option<Vec<UncommittedPath>>,

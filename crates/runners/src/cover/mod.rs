@@ -21,6 +21,7 @@ mod folder_absences;
 mod folder_clean;
 mod folder_listing;
 mod folder_read;
+mod folder_read_entries;
 mod in_cover;
 mod input_state;
 mod in_sparse_patterns;
@@ -73,6 +74,8 @@ mod entries_reader_tests;
 mod file_content_tests;
 #[cfg(test)]
 mod folder_listing_tests;
+#[cfg(test)]
+mod folder_read_entries_tests;
 #[cfg(test)]
 mod in_cover_tests;
 #[cfg(test)]
