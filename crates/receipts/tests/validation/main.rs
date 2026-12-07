@@ -6,10 +6,14 @@
 //! DIR=crates/receipts/tests/validation, busy queue); set by Orc-Jin, moot Jin validation measures
 //! V-2, the time of a proof at a commit with many checks, is in `proven_many_checks`.
 //! The heap test, the extra heap of hashing a 65 MiB file through `blob_id_from_reader`, is in `memory`.
+//! The proof heap test over a commit of 1,000 files is in `proof_memory`.
 
+mod git;
 mod memory;
+mod proof_memory;
 mod proven_many_checks;
 mod seed_directory;
+mod write;
 
 use std::fs;
 use std::time::Instant;

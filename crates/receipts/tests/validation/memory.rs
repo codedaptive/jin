@@ -1,8 +1,7 @@
 //! Hashing a 65 MiB file through `blob_id_from_reader` takes under 1 MiB of extra heap (threshold: Orc-Jin #5339,
-//! for creator #5336). The counting allocator is global, so it covers the whole validation binary, V-1 and V-2
-//! included; it counts only the test's thread, only while armed, and V-1 and V-2 never arm it, so what they assert is
-//! unchanged. Each allocator method passes the call to `System` unchanged and records it: `dealloc` records before
-//! it frees, the others after.
+//! for creator #5336). The counting allocator is global and counts only the test's thread while armed. The proof heap
+//! test in `proof_memory` arms it too; V-1 and V-2 never arm it, so what they assert is unchanged. Each allocator
+//! method passes the call to `System` unchanged and records it: `dealloc` records before it frees, the others after.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
@@ -63,6 +62,15 @@ unsafe impl GlobalAlloc for CountingAllocator {
 #[global_allocator]
 static ALLOCATOR: CountingAllocator = CountingAllocator;
 
+pub(crate) fn extra_heap<T>(f: impl FnOnce() -> T) -> (T, usize) {
+    LIVE.with(|live| live.set(0));
+    PEAK.with(|peak| peak.set(0));
+    ARMED.with(|armed| armed.set(true));
+    let result = f();
+    ARMED.with(|armed| armed.set(false));
+    (result, PEAK.with(Cell::get))
+}
+
 #[test]
 fn large_file_blob_id_uses_less_than_one_mib_extra_heap() {
     let folder = tempfile::tempdir().unwrap();
@@ -77,12 +85,7 @@ fn large_file_blob_id_uses_less_than_one_mib_extra_heap() {
     let len = file.metadata().unwrap().len();
     assert_eq!(len, 68_157_440);
 
-    LIVE.with(|live| live.set(0));
-    PEAK.with(|peak| peak.set(0));
-    ARMED.with(|armed| armed.set(true));
-    let result = receipts::blob_id_from_reader(&mut file, len);
-    ARMED.with(|armed| armed.set(false));
-    let peak = PEAK.with(Cell::get);
+    let (result, peak) = extra_heap(|| receipts::blob_id_from_reader(&mut file, len));
 
     println!("extra heap: {peak} bytes");
     assert_eq!(result.unwrap(), "7a69189767d39f9a3e95d685268f53a415b5a7b9");

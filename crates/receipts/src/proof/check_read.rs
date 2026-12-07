@@ -2,8 +2,8 @@ use crate::key::ReceiptKey;
 
 use super::CommitReceipt;
 
-/// One sound check at a commit: its key over the commit's code and the commit's own receipts of that check, each with
-/// its bytes.
+/// One sound check at a commit: its key over the commit's code and the commit's own receipts of that check, each kept
+/// with its blob id.
 #[derive(Clone, Debug)]
 pub(crate) struct CheckRead {
     pub(crate) check: checks::Check,

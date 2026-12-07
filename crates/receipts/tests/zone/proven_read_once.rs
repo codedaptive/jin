@@ -68,8 +68,8 @@ fn proven_read_once_keys_each_check_as_its_own_read_does() {
         })
         .collect();
     assert!(wrong.is_empty(), "keys differ: {wrong:#?}");
-    // Both sides above read through the same tree_contents, so the three checks over the blob shared by every
-    // package's same.txt (its first use, a middle one and the last) are also held to code hashes made without the
+    // Both sides above take each file's blob id from the same git tree (`tree_ids`, `tree_contents`), so the three
+    // checks over the blob shared by every package's same.txt (its first use, a middle one and the last) are also held to code hashes made without the
     // crate: Python's hashlib over the bytes this test writes, each file's digest `sha256(kind tag + blob id)` with the
     // blob id from `git hash-object`, a submodule's the sha256 of `submodule\0`, its commit's length as 8 bytes
     // big-endian, then the commit; then sha256 over the sorted `path\0digest\n` lines.

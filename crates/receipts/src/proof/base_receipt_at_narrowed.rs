@@ -1,8 +1,10 @@
 use std::path::Path;
 
+use ccvcslib::{GitVcs, Vcs};
 use checks::Check;
 
 use super::{governing_receipt, read_commit, CheckRead, CommitReceipt, ProofError};
+use crate::entries::EntriesError;
 use crate::lookup::{check_rules_of, CheckRules, Narrowing};
 use crate::platform::current_platform;
 use crate::receipt::{Reach, Receipt, Verdict};
@@ -37,16 +39,27 @@ pub fn base_receipt_at_narrowed(
     narrowing: &Narrowing,
 ) -> Result<Option<Reach>, ProofError> {
     let read = read_commit(repo, base, pinning)?;
-    Ok(read.checks.iter().find(|at| at.check.id == check.id).and_then(|at| {
-        let found = proven_base(at, check, definition_hash, narrowing)?;
-        // The bytes were parsed once already, when the commit's receipts were read, so this parse does not fail.
-        let base_receipt = serde_json::from_slice(&found.bytes).ok()?;
-        Some(Reach { base: read.commit.clone(), tests: Vec::new(), base_receipt })
-    }))
+    let Some(at) = read.checks.iter().find(|at| at.check.id == check.id) else {
+        return Ok(None);
+    };
+    let Some(found) = proven_base(at, check, definition_hash, narrowing) else {
+        return Ok(None);
+    };
+    let bytes = GitVcs::default()
+        .stored_contents(repo, std::slice::from_ref(&found.id))
+        .map_err(EntriesError::from)?
+        .pop()
+        .ok_or_else(|| EntriesError::BadOutput(format!("git printed no object for {}", found.id)))?;
+    // These bytes are the blob the receipt was parsed from when the commit's receipts were read (git stores a blob
+    // under the id of its content), so this parse does not fail.
+    let Ok(base_receipt) = serde_json::from_slice(&bytes) else {
+        return Ok(None);
+    };
+    Ok(Some(Reach { base: read.commit.clone(), tests: Vec::new(), base_receipt }))
 }
 
 /// The base's governing receipt of the check `at` reads, under `narrowing`'s `build` and `flaky_ok` and the run's
-/// `check.flaky_ok`, with its bytes, when it is a whole run from this platform under `definition_hash` that is
+/// `check.flaky_ok`, with its blob id, when it is a whole run from this platform under `definition_hash` that is
 /// `proven`, or `flaky` where flaky counts (only then does a `flaky` one govern).
 fn proven_base<'a>(
     at: &'a CheckRead,
