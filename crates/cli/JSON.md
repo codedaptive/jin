@@ -253,13 +253,14 @@ null) and `wall_seconds` (number or null, null where unknown)).
 | `older_than_ms` | number | the age used, in milliseconds: 2592000000 for the 30d default |
 | `logs` | array of strings | the paths removed under `.jin/logs/`, repository-relative, in name order |
 | `moved_results` | array of strings | the paths removed under `.jin/moved-results/<folder>/<file>`, repository-relative, in name order |
-| `exit` | number | 0 |
-| `next` | string | `ccjin run` |
+| `failed` | array of objects | present only when the sweep failed to remove or list something: `path` (string, `.jin/`-relative; may be a folder when it could not be listed: `.jin/logs`, `.jin/moved-results` or `.jin/moved-results/<folder>`) and `why` (string, the error's text), in the order the sweep met them; after `moved_results`, before `exit`. With no failures the object is unchanged |
+| `exit` | number | 0 when the sweep is done (also when nothing was old enough or there is no store); 5 when `failed` is not empty |
+| `next` | string | `ccjin run` at exit 0; with failures `<n> path(s) in the store could not be removed; run ccjin clean again` (`1 path in the store ...` for one) |
 
 Both arrays are empty when nothing was older than the age, or when the repository has no `.jin/`.
 
-When clean cannot finish: `verb` (`clean`), `error` (string, `broken`), `reason` (string, why), `exit` (5), `next`
-(`<reason>; run ccjin clean again`). Outside a git repository, or in a jj workspace with no `.git` of its own (not colocated): `verb` (`clean`), `error`
+When clean cannot finish (the store cannot be opened): `verb` (`clean`), `error` (string, `broken`), `reason` (string, why), `exit` (5), `next`
+(`<reason>; run ccjin clean again`). An age `--older-than` cannot read is a usage error (exit 2, see the seam error and usage error). Outside a git repository, or in a jj workspace with no `.git` of its own (not colocated): `verb` (`clean`), `error`
 (string, `not a git repository`), `exit` (2), `next` (`run ccjin inside a git repository` for a plain folder; `run in a
 colocated jj folder or a git checkout` for the jj case).
 

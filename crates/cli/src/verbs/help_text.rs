@@ -77,7 +77,7 @@ exit codes (the first that applies):
   2  usage error, a problem in a check file, no check matches, not a git repository, a commit that does not resolve,
      a check file ccjin init cannot propose (a build file it cannot resolve, or a clash with a check file)
   1  at least one check failed
-  5  a run hung or broke, a check is disputed, install could not write, or init could not read or write, or clean could not open the store
+  5  a run hung or broke, a check is disputed, install could not write, or init could not read or write, or clean could not open the store or remove a file
   3  a check's runner or tool is not available
   4  a check ran no test
   7  a check is flaky, and flaky does not count for it

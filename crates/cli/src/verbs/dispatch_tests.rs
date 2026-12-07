@@ -31,7 +31,7 @@ impl Proving for Named {
     fn init_with(&self, _: &Path, _: &InitArgs) -> Result<InitOutcome, SeamError> {
         Err(missing("init-method"))
     }
-    fn clean(&self, _: &Path, _: u64) -> Result<Vec<String>, SeamError> {
+    fn clean(&self, _: &Path, _: u64) -> Result<receipts::Swept, SeamError> {
         Err(missing("clean-method"))
     }
 }
