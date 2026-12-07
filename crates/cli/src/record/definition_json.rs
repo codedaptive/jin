@@ -2,11 +2,12 @@
 use checks::{kind_word, measure_numbers, Check, CheckFile, Cover};
 use serde_json::{json, Value};
 
-/// One object holding every field of `check` as declared, except `idle_secs` (which stays out of the definition, spec
-/// s4), under the check's field names: `id`, `file`, `run`,
-/// `kind` (its word), `runner`, `level`, `cover`, `starts`, `also`, `outside`, `ignore`, `env`, `tools`,
-/// `limit_secs`, `results`, `broken_when`, `platforms`, `fresh` and `parallel`; and `numbers`, which `check` does not
-/// hold. An absent value is `null`. `cover` is `"repository"`, the list of paths, or `{"package": <name or null>}`.
+/// One object holding every field of `check` as declared except `idle_secs` and `flaky_ok`, which stay out of the
+/// definition (spec s4: they change when a run is stopped or how a verdict is counted, not what a finished run
+/// proves), under the check's field names: `id`, `file`, `run`, `kind` (its word), `runner`, `level`, `cover`,
+/// `starts`, `also`, `outside`, `ignore`, `env`, `tools`, `limit_secs`, `results`, `broken_when`, `platforms`,
+/// `fresh` and `parallel`; and `numbers`, which `check` does not hold. An absent value is `null`. `cover` is
+/// `"repository"`, the list of paths, or `{"package": <name or null>}`.
 /// `numbers` is the measure's declared numbers with their limits, each `{"name", "min", "max"}` (a missing limit
 /// `null`), read from `files`, the check files `check` was read from, as `receipts::check_definition_hash_with` reads
 /// them; empty when `check` is not a measure. They are in file order (the hash sorts them by name), and a limit of

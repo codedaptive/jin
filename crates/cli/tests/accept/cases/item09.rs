@@ -7,21 +7,23 @@ use std::time::Duration;
 
 use crate::support::{command_line, new_repo, receipt_files, run_case, spawn_ccjin, wait_ran, Heartbeat};
 
-/// A command check whose shell starts a sleep that prints nothing and uses no CPU, writes both process ids to
-/// $CCJIN_ACCEPT_PIDS, and waits for it.
+/// A command check with a 5 s idle window whose shell starts a sleep that prints nothing and uses no CPU, writes both
+/// process ids to $CCJIN_ACCEPT_PIDS, and waits for it.
 #[cfg(not(windows))]
 const CHECK_FILE: &str = r#"[[check]]
 id = "idle"
 kind = "command"
+idle = 5
 run = ["sh", "-c", "sleep 100000 & echo $$ $! > \"$CCJIN_ACCEPT_PIDS\"; wait"]
 "#;
 
 /// Windows' form: PowerShell starts a second PowerShell that only sleeps, in the same console so it opens no window,
-/// writes its own and the sleeper's ids, and waits for the sleeper.
+/// writes its own and the sleeper's ids, and waits for the sleeper. The check's idle window is 5 s, as on unix.
 #[cfg(windows)]
 const CHECK_FILE: &str = r#"[[check]]
 id = "idle"
 kind = "command"
+idle = 5
 run = ["powershell", "-NoProfile", "-Command", "$p = Start-Process powershell -ArgumentList '-NoProfile','-Command','Start-Sleep -Seconds 100000' -NoNewWindow -PassThru; ($PID, $p.Id) -join ' ' | Out-File -Encoding ascii $env:CCJIN_ACCEPT_PIDS; Wait-Process -Id $p.Id"]
 "#;
 
@@ -31,9 +33,9 @@ const OURS: &str = "sleep 100000";
 #[cfg(windows)]
 const OURS: &str = "Start-Sleep -Seconds 100000";
 
-/// The inner ccjin run's idle window is the spec's 600 s plus 15 s of grace before the kill, with no setting to shorten
-/// it; the rest is room for the build-free start and the report.
-const CCJIN_LIMIT: Duration = Duration::from_secs(1200);
+/// The check sets `idle = 5`, so the inner ccjin run's idle window is 5 s plus 15 s of grace before the kill; the rest
+/// is room for the build-free start and the report.
+const CCJIN_LIMIT: Duration = Duration::from_secs(120);
 
 /// How often the case says it is alive while it waits. The outer ccjin that runs accept applies the same hang rule to
 /// this test process, so a line on the test process's own stderr every minute, well inside its 600 s window, keeps it
