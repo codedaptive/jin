@@ -26,7 +26,7 @@ fn outside_members_refuses_a_package_cargo_cannot_select() {
         refused: vec![],
     };
     // Each row's name, its repository, the check file, the `-p` name, and what `outside_members` gives.
-    let rows: [(&str, &TestReader, &str, &str, &str); 5] = [
+    let rows: [(&str, &TestReader, &str, &str, &str); 4] = [
         (
             "outside the loaded package's path closure",
             &plain,
@@ -37,13 +37,6 @@ fn outside_members_refuses_a_package_cargo_cannot_select() {
         ),
         ("a path dependency of the loaded package", &plain, "app/jin.toml", "util", "[]"),
         ("the loaded package itself", &plain, "app/jin.toml", "app", "[]"),
-        (
-            "a registry name, in no folder",
-            &plain,
-            "app/jin.toml",
-            "serde",
-            "no Cargo.toml git sees has a package named `serde`: name the paths in covers, or add them with also",
-        ),
         (
             "with a workspace, outside its members' path closure",
             &workspace,

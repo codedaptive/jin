@@ -1,10 +1,15 @@
-use crate::outside_members_tests::{app, assert_rows, check, members, nested, package, run, with, workspace, Row, Want};
+use crate::outside_members_tests::{app, assert_rows, check, file, members, nested, package, plain, run, with, workspace, Row, Want};
 use crate::Cover;
 
 #[test]
 fn outside_members_lists_the_workspace_members_the_package_does_not_depend_on() {
     let top_package =
         "[package]\nname = \"top\"\n[dependencies]\nmid = { path = \"crates/mid\" }\n[workspace]\nmembers = [\".\", \"crates/*\"]\n";
+    let no_members = vec![
+        file("Cargo.toml", "[package]\nname = \"top\"\n[workspace]\n"),
+        file("other/Cargo.toml", &plain("other")),
+        file("tests/jin.toml", ""),
+    ];
     let rows: Vec<Row> = vec![
         (
             "members outside the package and its path dependency, sorted",
@@ -85,6 +90,32 @@ fn outside_members_lists_the_workspace_members_the_package_does_not_depend_on() 
                 "), so the package cover cannot read it: name the paths in covers, or add them with also",
                 false,
             ),
+        ),
+        (
+            "no members: -p other cannot be selected",
+            no_members.clone(),
+            "",
+            run("tests/jin.toml", &["cargo", "test", "-p", "other"]),
+            Want::Error(
+                "check `example`: -p other names other/Cargo.toml, which cargo cannot select: it is not the loaded package, \
+                 a member of its workspace or a path dependency of one: fix the command",
+                "",
+                false,
+            ),
+        ),
+        (
+            "no members: --exclude requires --workspace",
+            no_members.clone(),
+            "",
+            run("tests/jin.toml", &["cargo", "test", "--exclude", "top"]),
+            Want::Error("check `example`: --exclude can only be used together with --workspace: fix the command", "", false),
+        ),
+        (
+            "no members: -p top is selectable",
+            no_members,
+            "",
+            run("tests/jin.toml", &["cargo", "test", "-p", "top"]),
+            Want::Manifests(vec![]),
         ),
         (
             "top Cargo.toml refused",

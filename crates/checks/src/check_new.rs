@@ -1,9 +1,9 @@
-//! A check built from the five fields every check has; `idle_secs` takes its default, the others start empty, false
-//! or None.
+//! A check built from the five fields every check has; `idle_secs` takes its default, `line` and `col` are 1, the
+//! others start empty, false or None.
 
 use std::collections::BTreeMap;
 
-use crate::check::DEFAULT_IDLE_SECS;
+use crate::default_idle_secs::DEFAULT_IDLE_SECS;
 use crate::{Check, Cover, Kind};
 
 impl Check {
