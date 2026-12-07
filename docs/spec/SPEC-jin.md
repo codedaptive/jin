@@ -104,6 +104,7 @@ level     = "integration"
 | `fresh` | Always run; never answered from a receipt. Its receipt is a record with an age, not an answer (section 12) | false; true for `measure` |
 | `flaky_ok` | A `flaky` verdict counts as proven for this check (section 9). It changes how a verdict is counted, not what runs, so it is not part of the check's definition, and setting it runs nothing again | false |
 | `limit` | A wall-clock limit for the run | none |
+| `idle` | How long a run may print nothing while its whole process tree uses under 1% of a CPU before it is `hung` (section 11): seconds, or a time such as `"90s"`, `"10m"` or `"2h"`. Like `limit`, it changes when a run is stopped, not what a finished run proves, so it is not part of the check's definition, and setting it runs nothing again | 600 seconds |
 | `numbers` | For a `measure`, each number the run prints and its limit: `numbers = { p50_ms = { max = 40 }, qps = { min = 900 } }`. The limits are part of the check's definition (Bob, 2026-11-21) | none |
 | `parallel` | The check may run while another check runs in the same folder | false |
 | `results` | A results file the run writes, for the `junit` and `tap` runners | none |
@@ -362,7 +363,7 @@ codeteam-jj already reads four of these by pattern (`share/lane_ran_no_tests.py`
 ## 11. How a run is made
 
 - **One place starts a program,** the `procio` crate, Jin's own; git alone is run by ccvcslib, which Jin pins (section 22, item 5). The run's output goes whole to the log in the store, not to the caller. While a run goes on, Jin prints one short line at intervals on stderr, so whatever called it can see it is alive. stdout carries only the report. `--live` passes the output through on stderr as well.
-- **No wall-clock limit unless the check sets one.** A run is `hung` when it prints nothing and its whole process tree uses under 1% of a CPU for a full window (600 seconds by default). If CPU use cannot be read, the run is not called hung. A run that passes the check's own `limit` is `hung` too (section 9), its reason naming the limit. Jin then stops the tree: the children first, a polite signal, and after 15 seconds a kill.
+- **No wall-clock limit unless the check sets one.** A run is `hung` when it prints nothing and its whole process tree uses under 1% of a CPU for a full window: the check's `idle`, 600 seconds unless it sets one. If CPU use cannot be read, the run is not called hung. A run that passes the check's own `limit` is `hung` too (section 9), its reason naming the limit. Jin then stops the tree: the children first, a polite signal, and after 15 seconds a kill.
 - **It stops what it started,** by process, never by name.
 - **One run at a time in a folder.** A second caller waits, says that it is waiting at intervals so nothing above it takes the wait for a hang, and is then answered by the first run's receipt if the key is the same. A check marked `parallel = true` does not wait for other checks in its folder.
 - **The caller's environment is passed to the run,** so its tools work as they do by hand, with the variables in the check's `env` set on top. None of the caller's environment goes into the key or into the receipt.

@@ -25,17 +25,13 @@ test:
 
 # The acceptance drive (mission, Done), on throwaway repositories: builds ccjin, runs the cli package's ignored tests in
 # the test target accept (crates/cli/tests/accept) one at a time, and prints the report at $(ACCEPT_REPORT). Exits
-# with cargo test's status, or 1 when the Windows item fails. Its last item, "Windows run green at the commit", is
-# scripts/windows_run.sh at the checkout's HEAD (PLAN-finish-jin step 1); it adds its line to the report. make accept
-# is the orchestrator's (S-76: Done).
+# with cargo test's status. It runs on this machine only: no other platform is proven from here (Bob, 2026-12-03, via
+# creator). make accept is the orchestrator's (S-76: Done).
 ACCEPT_REPORT ?= $(CURDIR)/target/accept/report.txt
 accept:
 	$(CARGO) build -p cli --bins
 	@mkdir -p "$(dir $(ACCEPT_REPORT))"; rm -f "$(ACCEPT_REPORT)"
 	@rc=0; ACCEPT_REPORT="$(ACCEPT_REPORT)" $(CARGO) test -p cli --test accept -- --ignored --test-threads=1 || rc=$$?; \
-	  head=$$(git rev-parse HEAD); wrc=0; sh "$(CURDIR)/scripts/windows_run.sh" "$$head" || wrc=$$?; \
-	  if [ $$wrc = 0 ]; then verdict=PASS; else verdict=FAIL; [ $$rc != 0 ] || rc=1; fi; \
-	  echo "windows: Windows run green at the commit $$head: $$verdict" >> "$(ACCEPT_REPORT)"; \
 	  if [ -f "$(ACCEPT_REPORT)" ]; then cat "$(ACCEPT_REPORT)"; else echo "accept: no report at $(ACCEPT_REPORT)"; fi; \
 	  exit $$rc
 
