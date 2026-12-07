@@ -259,8 +259,9 @@ null) and `wall_seconds` (number or null, null where unknown)).
 Both arrays are empty when nothing was older than the age, or when the repository has no `.jin/`.
 
 When clean cannot finish: `verb` (`clean`), `error` (string, `broken`), `reason` (string, why), `exit` (5), `next`
-(`<reason>; run ccjin clean again`). Outside a git repository: `verb` (`clean`), `error` (string, `not a git
-repository`), `exit` (2), `next` (`run ccjin inside a git repository`).
+(`<reason>; run ccjin clean again`). Outside a git repository, or in a jj workspace with no `.git` of its own (not colocated): `verb` (`clean`), `error`
+(string, `not a git repository`), `exit` (2), `next` (`run ccjin inside a git repository` for a plain folder; `run in a
+colocated jj folder or a git checkout` for the jj case).
 
 ## seam error and usage error
 
@@ -272,7 +273,7 @@ below, `exit`, `next`.
 | a needed program is not installed | `error` (string, `not available`), `tool` (string, the missing program; `jj` for a `.jj` folder where jj is not installed) | 3 |
 | a program ccjin ran failed | `error` (string, `broken`), `reason` (string) | 5 |
 | a commit with no check file | `error` (string, `no check file`) | 6 |
-| not a git repository, a commit that does not resolve, no check file here, nothing to reproduce, no proposal for `init` | `error` (string, the message itself, e.g. `not a git repository`) | 2 |
+| not a git repository, a commit that does not resolve, no check file here, nothing to reproduce, no proposal for `init` | `error` (string, the message itself, e.g. `not a git repository`); for `not a git repository`, `next` is `run ccjin inside a git repository` in a plain folder, `run in a colocated jj folder or a git checkout` in a jj workspace that is not colocated | 2 |
 | `ccjin run`: a selected check covers or also takes in a path, or the path is its own check file or under `validation/jin/`, and the folder left it out; nothing runs | `error` (string, `not checked out`), `check` (string, the check's id), `path` (string, the path left out); `next` is the fix: `jj sparse set --add <path>` in a jj folder, else `mr need <path>` where Mortar is installed, else `git sparse-checkout add <path>` | 2 |
 | the check files have problems | not this shape: answered as the report above, `problems` filled | per the report |
 
