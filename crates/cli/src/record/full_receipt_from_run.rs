@@ -9,28 +9,31 @@ use runners::{build_time, CheckRun, CoveredCode, TestEntry, TestOutcome};
 
 use super::skipped_names::skipped_names;
 use super::{definition_json, RunInputs};
-use crate::proof::cover_of;
+use crate::proof::cover_of_at;
 
 /// The full receipt of `run` (spec s7), with no id and nothing scrubbed, and no `reproduces` part: a reproduce sets
 /// that after comparing. `check` holds the check's id, kind word, level, and `definition_json` and
 /// `check_definition_hash_with`, both over `files`, the check files it was read from. `code` holds the run's hash
 /// before it (else `covered.hash`) and after it (else the hash before), the cover word (`whole`, `declared` or
-/// `package`), the declared paths of a `Cover::Paths` check (else none), and the digest of each file `cover_of` names
-/// (`receipts::file_digests` with the check's cover rules). `tests` counts the entries by outcome, lists each failing
-/// one with its place and message (`""` where the output gave none), names the list by `receipts::test_list_hash` of
-/// the scrubbed names, and carries the run's missing tests. `flaky` lists the flaky entries in order, the same way;
-/// they count as passed. The outcome is the run's. The receipt also names the skipped tests (`skipped_names`), the
-/// receipts `inputs.replaces` names and the numbers a measure printed (`inputs.numbers`).
+/// `package`), the declared paths of a `Cover::Paths` check (else none), and the digest of each file `cover_of_at`
+/// names (`receipts::file_digests` with the check's cover rules), a package's manifests read through `manifests`.
+/// `tests` counts the entries by outcome, lists each failing one with its place and message (`""` where the output
+/// gave none), names the list by
+/// `receipts::test_list_hash` of the scrubbed names, and carries the run's missing tests. `flaky` lists the flaky
+/// entries in order, the same way; they count as passed. The outcome is the run's. The receipt also names the skipped
+/// tests (`skipped_names`), the receipts `inputs.replaces` names and the numbers a measure printed (`inputs.numbers`).
 /// `durations` says the wall time is measured when the run has a report and the CPU time when the report has one, each
 /// else not observed, and the build time is measured when the check's runner reads one from the log
 /// (`runners::build_time`), else not observed; `time` keeps the measured seconds, and a time not measured has no
 /// number (a wall or CPU field holds the 0.0 sealing writes, `build_seconds` is `None`). `log` holds the log's length
 /// in characters (of its bytes read as UTF-8, a bad sequence counting as one) and its SHA-256.
-/// When `cover_of` cannot read the cover (a package it cannot resolve), its error is returned and no receipt is made.
+/// When `cover_of_at` cannot read the cover (a package it cannot resolve), its error is returned and no receipt is
+/// made.
 pub fn full_receipt_from_run(
     check: &Check,
     files: &[CheckFile],
     covered: &CoveredCode,
+    manifests: &dyn checks::RepoReader,
     run: &CheckRun,
     inputs: &RunInputs,
 ) -> Result<FullReceipt, String> {
@@ -48,7 +51,10 @@ pub fn full_receipt_from_run(
             definition: definition_json(check, files),
             definition_hash: check_definition_hash_with(check, files),
         },
-        code: code_part(check, covered, run, inputs)?,
+        code: CodePart {
+            files: file_digests(&cover_of_at(manifests, check, &covered.entries)?, &check_cover_rules(check)),
+            ..code_part(check, covered, run, inputs)
+        },
         platform: inputs.platform.clone(),
         tools: inputs.tools.clone(),
         machine: inputs.machine.clone(),
@@ -75,24 +81,23 @@ pub fn full_receipt_from_run(
 
 // The rest keeps this CodePart literal building when CodePart gains a field.
 #[allow(clippy::needless_update)]
-fn code_part(check: &Check, covered: &CoveredCode, run: &CheckRun, inputs: &RunInputs) -> Result<CodePart, String> {
+fn code_part(check: &Check, covered: &CoveredCode, run: &CheckRun, inputs: &RunInputs) -> CodePart {
     let before = run.code_before.clone().unwrap_or_else(|| covered.hash.clone());
     let (cover, paths) = match &check.cover {
         Cover::Repository => ("whole", Vec::new()),
         Cover::Paths(paths) => ("declared", paths.clone()),
         Cover::Package(_) => ("package", Vec::new()),
     };
-    Ok(CodePart {
+    CodePart {
         after: run.code_after.clone().unwrap_or_else(|| before.clone()),
         before,
         cover: cover.to_string(),
         paths,
-        files: file_digests(&cover_of(check, &covered.entries)?, &check_cover_rules(check)),
         commit: inputs.commit.clone(),
         clean: inputs.clean,
         sealed: inputs.sealed,
         ..Default::default()
-    })
+    }
 }
 
 fn tests_part(entries: &[TestEntry], names: &[String], earlier_list: Option<String>, missing: Vec<String>) -> TestsPart {

@@ -45,8 +45,9 @@ pub(super) fn selected_checks(
 /// leaves out (`first_left_out`), naming the fix (`left_out_fix`). A path `@` does not hold is a deletion, not left
 /// out, and is never refused. A package cover is resolved from every entry git sees, left-out ones included (read from
 /// the commit or the index), so a left-out `Cargo.toml` still resolves it; the folder is read for them only when
-/// left-out paths exist and a selected check has a package cover, and a read that fails is `SeamError::Broke`. A
-/// package that cannot be resolved takes in nothing. That read also gives the first selected check's hash, returned
+/// left-out paths exist and a selected check has a package cover, and a read that fails is `SeamError::Broke`; an
+/// entry holding only its git id is read under `top`.
+/// A package that cannot be resolved takes in nothing. That read also gives the first selected check's hash, returned
 /// with the entries as its covered code (or why its hash failed), and None when there was no read: nothing runs
 /// between this read and that check's start but opening the store, so it is that check's own start-of-run read, and
 /// the folder is read once per check rather than twice for the first.
@@ -63,7 +64,8 @@ fn refuse_left_out(top: &Path, selected: &[Check]) -> Result<FirstRead, SeamErro
     } else {
         None
     };
-    let reader = runners::EntriesReader::new(first_read.as_ref().map_or(&[][..], |(entries, _)| entries.as_slice()));
+    let reader =
+        runners::EntriesReader::at(top, first_read.as_ref().map_or(&[][..], |(entries, _)| entries.as_slice()));
     let package = |c: &Check| match checks::resolve_package_cover(c, &reader) {
         Ok(paths) => Ok(Some(paths)),
         Err(e) if e.is_read_failure() => Err(e.to_string()),

@@ -70,7 +70,7 @@ pub(crate) fn wired_status_with(
     let disputed_tests = |dispute: &receipts::Dispute| store.disputed_tests_in_folder(dispute);
     let anywhere =
         |c: &checks::Check| receipts::narrowed_candidates(&store.receipts(&c.id), &receipts::Narrowing::default());
-    let reads = StatusReads { disputed_tests: &disputed_tests, entries: &entries, anywhere: &anywhere };
+    let reads = StatusReads { top: &d.top, disputed_tests: &disputed_tests, entries: &entries, anywhere: &anywhere };
     let now = receipts::now_ms();
     let tool_versions = |c: &checks::Check| (seams.tool_versions)(c, &d.top);
     let versions = shared_versions(&tool_versions);

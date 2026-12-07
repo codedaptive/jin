@@ -1,6 +1,7 @@
 //! record: one run turned into what it leaves: the check `ccjin run -- <command>` runs, the check's definition as a
 //! receipt holds it, the receipt and run output from a run and what the machine said of it, the check's report
-//! from a receipt, and its share of the tokens-saved count. It runs nothing and reads nothing from the disk.
+//! from a receipt, and its share of the tokens-saved count. It runs nothing and reads nothing from the disk but,
+//! in `full_receipt_from_run` given a top folder, a package's manifest whose entry holds only its git id.
 mod adhoc_check;
 mod against;
 mod agreement;

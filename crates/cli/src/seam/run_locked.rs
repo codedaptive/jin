@@ -68,7 +68,7 @@ pub(super) fn run_locked(
         let Some(covered) = options.before.as_ref() else {
             return Err("the run's covered code was not kept".to_string());
         };
-        receipt_from_run(check, files, covered, &run, inputs)
+        receipt_from_run(check, files, covered, &runners::EntriesReader::at(top, &covered.entries), &run, inputs)
     });
     (answer, unrun, moved)
 }
