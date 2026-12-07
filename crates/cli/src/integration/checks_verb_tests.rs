@@ -24,6 +24,49 @@ fn checks_rejects_tampered_receipt_and_accepts_restored_text() {
     assert_eq!(code, 0, "{out} {err}");
 }
 
+#[cfg(unix)]
+#[test]
+fn checks_reports_unreadable_receipts_and_prioritizes_non_receipts() {
+    use std::os::unix::fs::PermissionsExt;
+
+    for (tampered, expected_code) in [(false, 5), (true, 2)] {
+        let repo = Scratch::fixture();
+        let id = publish_receipt(&repo.0, CHECK, receipts::Verdict::Proven, &[]);
+        let relative = format!("validation/jin/demo/{id}.json");
+        let path = repo.0.join(&relative);
+        let tampered_relative = if tampered {
+            let other_check = CHECK.replace("\"demo\"", "\"other\"");
+            let other_id = publish_receipt(&repo.0, &other_check, receipts::Verdict::Proven, &[]);
+            let other_relative = format!("validation/jin/other/{other_id}.json");
+            let other_path = repo.0.join(&other_relative);
+            let original = fs::read_to_string(&other_path).unwrap();
+            assert!(original.contains("\"proven\""));
+            fs::write(&other_path, original.replacen("\"proven\"", "\"failed\"", 1)).unwrap();
+            Some(other_relative)
+        } else {
+            None
+        };
+        let permissions = fs::metadata(&path).unwrap().permissions();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
+        if fs::read(&path).is_ok() {
+            fs::set_permissions(&path, permissions).unwrap();
+            eprintln!("skipped: process can read a mode-000 file (root)");
+            return;
+        }
+        let outputs = [checks(&repo.0, false), checks(&repo.0, true)];
+        fs::set_permissions(&path, permissions).unwrap();
+
+        for (code, out, err) in outputs {
+            assert_eq!(code, expected_code, "tampered={tampered}: {out} {err}");
+            assert!(out.contains(&relative), "tampered={tampered}: {out} {err}");
+            assert!(out.contains("cannot be read"), "tampered={tampered}: {out} {err}");
+            if let Some(other_relative) = &tampered_relative {
+                assert!(out.contains(other_relative), "{out} {err}");
+            }
+        }
+    }
+}
+
 fn checks(folder: &Path, json: bool) -> (u8, String, String) {
     let args = if json { vec!["checks".into(), "--json".into()] } else { vec!["checks".into()] };
     let mut out = Vec::new();

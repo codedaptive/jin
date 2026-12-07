@@ -17,6 +17,9 @@ pub enum SeamError {
     NoCheckFileAt(String),
     /// The check files have problems, each at its place.
     Problems(Vec<Problem>),
+    /// `ccjin checks`: receipt files under validation/jin/ the verb could not read, each as a problem, so it could
+    /// not finish (exit 5).
+    Unreadable(Vec<Problem>),
     /// A program ccjin needs (`tool`) is not installed: the verb cannot finish.
     NotAvailable { tool: String },
     /// `ccjin reproduce` has nothing to run again (a usage error): no receipt of that id, a receipt that names no

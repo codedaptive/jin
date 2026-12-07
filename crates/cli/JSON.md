@@ -43,7 +43,7 @@ Used by `checks`, `run`, `learn`, `status`, `proven` (in `checks`) and `reproduc
 | `others` | array of objects | each other named platform's newest receipt, in the order named (`status`): `platform` (string), `verdict` (string, the verdict word) and `receipt` (string, its id); always present, empty when there are none, and always empty for `run` |
 | `replaces` | array of strings | ids of the receipts the shown receipt replaced when it settled a dispute |
 | `numbers` | array of objects | the named numbers the shown receipt holds, in its order; empty for any other check: `name` (string), `value` (decimal), `unit` (string) |
-| `notes` | array of strings | notes on the check that never change the verdict or exit: for `checks`, a covers glob that matches only files in git's index that are not checked out (outside a sparse cone, or deleted) |
+| `notes` | array of strings | notes on the check that never change the verdict or exit: for `checks`, a covers glob that matches only files in git's index that are not checked out (outside a sparse cone, or deleted). For `status`: one note for each store copy under `.jin/receipts/` that is not a receipt, `store copy of receipt <id> is not a receipt: <error>`. It changes neither the verdict nor the exit. |
 
 ## run, status, proven, checks
 
@@ -54,7 +54,7 @@ One object: `verb`, `commit`, `checks`, `problems`, `partial`, `exit`, `next`, a
 | `verb` | string | the verb answered: `run`, `status`, `proven` or `checks` |
 | `commit` | string or null | the commit `ccjin proven` was asked about; null for the other verbs |
 | `checks` | array of objects | one check object (above) per check answered, in the order answered |
-| `problems` | array of objects | the problems found, in the check file for one; each: `file` (string), `line` (number), `col` (number), `what` (string, what is wrong), `fix` (string, what to do about it) |
+| `problems` | array of objects | the problems found, in the check file for one; each: `file` (string), `line` (number), `col` (number), `what` (string, what is wrong), `fix` (string, what to do about it). For `checks`, `status` and `proven`: each file under `validation/jin/` (for `proven`, at the commit) that is not a receipt, as `file` (repo-relative), `line` 1, `col` 1, `what`, and `fix` `only ccjin writes under validation/jin/: restore the file from git, or remove it`; exit 2, before any check answer. For `checks`: each receipt file it cannot read, with `what` `cannot be read: <error>` and `fix` `make the file readable by ccjin (its permissions), then run again`; exit 5 when no other problem is present, else exit 2 with these listed after the others. `status` lists no unreadable file as a problem: the check standing on it is unproven, with reason `receipt <id> cannot be read: <error>`. |
 | `partial` | bool | a `--failed` run: only the tests that had failed were run; false for the other verbs |
 | `exit` | number | the exit code |
 | `next` | string | the next step |
@@ -282,10 +282,12 @@ below, `exit`, `next`.
 |---|---|---|
 | a needed program is not installed | `error` (string, `not available`), `tool` (string, the missing program; `jj` for a `.jj` folder where jj is not installed) | 3 |
 | a program ccjin ran failed | `error` (string, `broken`), `reason` (string) | 5 |
+| `ccjin proven` at a commit with a receipt file git cannot read | `error` (string, `broken`), `reason` (string, `cannot read the commit: git failed: <git error>`); `next` is `the run broke: <reason>; run again`. It is never 2. | 5 |
 | a commit with no check file | `error` (string, `no check file`) | 6 |
 | not a git repository, a commit that does not resolve, no check file here, nothing to reproduce, no proposal for `init` | `error` (string, the message itself, e.g. `not a git repository`); for `not a git repository`, `next` is `run ccjin inside a git repository` in a plain folder, `run in a colocated jj folder or a git checkout` in a jj workspace that is not colocated | 2 |
 | `ccjin run`: a selected check covers or also takes in a path, or the path is its own check file or under `validation/jin/`, and the folder left it out; nothing runs | `error` (string, `not checked out`), `check` (string, the check's id), `path` (string, the path left out); `next` is the fix: `jj sparse set --add <path>` in a jj folder, else `mr need <path>` where Mortar is installed, else `git sparse-checkout add <path>` | 2 |
-| the check files have problems | not this shape: answered as the report above, `problems` filled | per the report |
+| the check files have problems, or a file under `validation/jin/` that is not a receipt | not this shape: answered as the report above, `problems` filled | per the report |
+| a receipt file under `validation/jin/` that `ccjin checks` cannot read, and no other problem | not this shape: answered as the report above: `problems` names every such file, `exit` 5, `next` `<files> cannot be read: make it readable, then run ccjin checks again` (`<files>` are all of them, joined by `, `; `make them readable` for more than one) | 5 |
 
 A command line ccjin cannot act on has no `verb`: `error` (string, `usage`), `what` (string, what is wrong), `fix` (string,
 what to do), `exit` (number, 2), `next` (string, the same text as `fix`).

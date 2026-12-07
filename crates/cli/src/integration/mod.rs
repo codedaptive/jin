@@ -18,6 +18,7 @@ mod one_folder_read_tests;
 mod platform_verb_tests;
 mod proven_verb_tests;
 pub(crate) mod publish_receipt;
+pub(crate) mod publish_receipt_on_platform;
 mod reproduce_at_verb_tests;
 mod reproduce_verb_support_tests;
 mod reproduce_verb_tests;
