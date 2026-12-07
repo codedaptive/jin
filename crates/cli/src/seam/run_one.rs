@@ -25,7 +25,7 @@ use std::path::Path;
 /// `local` is a run with no check file (`ccjin run -- <command>`): its report is marked local and its scope is "no
 /// check file". Every report says whether a `flaky` verdict counts for the check (`flaky_counts`).
 ///
-/// The covered code (`before`, the refusal read from `selected_checks` made before the store opened, when it made one) and the check's outside inputs are read first,
+/// The covered code (`before`: the read `selected_checks`' refusal made before the store opened, when it made one) and the check's outside inputs are read first,
 /// and its narrowing made (`run_narrowing`): when either cannot be read, the check is broken and nothing starts. Only
 /// receipts that narrowing admits for the platforms the check names (`narrowed_for_platforms`) dispute or answer: this
 /// build's, validly signed, and by default made on this machine's platform with the tool versions it has now, under the

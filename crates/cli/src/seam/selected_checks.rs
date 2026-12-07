@@ -82,22 +82,10 @@ fn refuse_left_out(top: &Path, selected: &[Check]) -> Result<FirstRead, SeamErro
     }
 }
 
-/// One read of the folder at `top`: every entry, taken through a check covering no path (no `covers`, `also`,
-/// `starts`, runner or results file) so the hash `covered_code_in` makes beside them hashes nothing, and `first`'s own
-/// hash, or why it failed. The read is dropped on return.
+/// One read of the folder at `top`: every entry, copied once as the run's own (kept as `first`'s covered code), and
+/// `first`'s hash, or why it failed. The read is dropped on return.
 fn read_once(top: &Path, first: &Check) -> Result<(Vec<CoverEntry>, Result<String, String>), SeamError> {
     let folder = runners::read_folder(top)
         .map_err(|e| SeamError::Broke(format!("the folder's files cannot be read to resolve a package cover: {e}")))?;
-    let none = Check {
-        cover: Cover::Paths(Vec::new()),
-        starts: None,
-        also: Vec::new(),
-        runner: None,
-        results: None,
-        ..first.clone()
-    };
-    let entries = runners::covered_code_in(&folder, &none)
-        .map_err(|e| SeamError::Broke(format!("the folder's files cannot be read to resolve a package cover: {e}")))?
-        .entries;
-    Ok((entries, runners::covered_hash_in(&folder, first)))
+    Ok((folder.entries().to_vec(), runners::covered_hash_in(&folder, first)))
 }

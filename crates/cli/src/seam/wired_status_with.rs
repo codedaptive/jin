@@ -1,5 +1,5 @@
 //! wired_status_with: what `ccjin status` answers through the checks, receipts and runners crates (spec s8), with the
-//! runners crate's folder read, covered code and tool versions taken through `StatusSeams`.
+//! runners crate's folder read and tool versions and receipts' entry digest taken through `StatusSeams`.
 //! No sibling unit test: it reads git and the store; integration/one_folder_read_tests proves it.
 use super::check_base::check_base;
 use super::declared_checks::declared_checks;
@@ -14,8 +14,6 @@ use super::SeamError;
 use crate::args::StatusArgs;
 use crate::proof::{check_status, select_checks, selection_cover, StatusReads};
 use crate::report::CheckReport;
-use receipts::CoverEntry;
-use std::cell::OnceCell;
 use std::path::Path;
 
 /// The checks `args` selects in the repository holding `folder`, each answered from the receipts the store
@@ -27,9 +25,8 @@ use std::path::Path;
 /// recorded (`narrowed_for_platforms`); `--anywhere` counts any platform and tools and asks no version. With no
 /// receipt left to count by default, the check's receipts from any platform and tools (`reads.anywhere`) name the
 /// platform or the tool that differs. `--here` changes nothing. It does not read the checks' outside inputs (spec s8). The folder is read once
-/// (`seams.read_folder`): each check takes its hash from that read, and the read's entries are copied whole at most once
-/// (hashing a check's covered subset copies that subset again), the first time a check's receipt is on other covered code (`seams.covered_code_in`), then lent to every later such
-/// check to name what changed; a copy that fails is not kept, so a later check tries again.
+/// (`seams.read_folder`): each check takes its hash from that read, and a check whose receipt is on other covered code
+/// names what changed by digesting its covered subset (`seams.entry_digest`) from the read's own entries, copying none.
 /// Opening the store rebuilds a missing or stale index from validation/jin/ (item 5); a receipt in the store alone
 /// never proves (spec s7). A receipt without a valid signature by the build that made it, whatever that build
 /// (receipts' lookup), is dropped before the check is answered, with any older receipt of its key and platform it
@@ -58,19 +55,17 @@ pub(crate) fn wired_status_with(
     let store = receipts::open_store(&d.top)
         .map_err(|e| SeamError::Broke(format!("the store .jin/ cannot be opened: {e}")))?;
     let read = (seams.read_folder)(&d.top);
-    let kept: OnceCell<Vec<CoverEntry>> = OnceCell::new();
-    let (read, kept) = (&read, &kept);
-    let entries = move |c: &checks::Check| -> Result<&[CoverEntry], String> {
-        if let Some(entries) = kept.get() {
-            return Ok(entries);
-        }
-        let covered = (seams.covered_code_in)(read.as_ref().map_err(Clone::clone)?, c)?;
-        Ok(kept.get_or_init(|| covered.entries))
-    };
+    let entries = || read.as_ref().map(runners::FolderRead::entries).map_err(Clone::clone);
     let disputed_tests = |dispute: &receipts::Dispute| store.disputed_tests_in_folder(dispute);
     let anywhere =
         |c: &checks::Check| receipts::narrowed_candidates(&store.receipts(&c.id), &receipts::Narrowing::default());
-    let reads = StatusReads { top: &d.top, disputed_tests: &disputed_tests, entries: &entries, anywhere: &anywhere };
+    let reads = StatusReads {
+        top: &d.top,
+        disputed_tests: &disputed_tests,
+        entries: &entries,
+        digest: seams.entry_digest,
+        anywhere: &anywhere,
+    };
     let now = receipts::now_ms();
     let tool_versions = |c: &checks::Check| (seams.tool_versions)(c, &d.top);
     let versions = shared_versions(&tool_versions);

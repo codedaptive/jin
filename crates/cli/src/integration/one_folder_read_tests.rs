@@ -4,15 +4,6 @@ use super::scratch_repo::Scratch;
 use crate::args::StatusArgs;
 use crate::report::Verdict;
 use crate::seam::{wired_status_with, StatusSeams};
-use receipts::EntryContent;
-
-fn entry_bytes(entries: &[receipts::CoverEntry]) -> usize {
-    entries.iter().map(|entry| match &entry.content {
-        EntryContent::File { bytes, .. } => bytes.len(),
-        EntryContent::Link { target } => target.len(),
-        EntryContent::Submodule { commit, uncommitted } => commit.len() + uncommitted.len(),
-    }).sum()
-}
 
 fn status_shares_folder_and_versions(all_stale: bool) {
     let repo = Scratch::repo();
@@ -24,6 +15,9 @@ fn status_shares_folder_and_versions(all_stale: bool) {
     repo.write(".gitignore", "/.jin/\n");
     repo.write("crates/a/src/lib.rs", "first\n");
     repo.write("crates/a/other.txt", "other\n");
+    repo.write("crates/b/src/lib.rs", "outside\n");
+    repo.write("crates/b/other.txt", "outside\n");
+    repo.write("top.txt", "outside\n");
     repo.commit("fixture");
     let (code, out, err) = repo.run(&["run"]);
     assert_eq!(code, 0, "{out} {err}");
@@ -37,26 +31,31 @@ fn status_shares_folder_and_versions(all_stale: bool) {
         repo.write("crates/a/src/lib.rs", "third\n");
     }
 
-    let parsed = checks::read_checks(&[checks::CheckFile {
-        path: "jin.toml".into(), text: checks,
-    }], &|path| repo.0.join(path).is_file());
-    assert!(parsed.problems.is_empty(), "{:?}", parsed.problems);
-    let folder = runners::read_folder(&repo.0).unwrap();
-    let folder_bytes = entry_bytes(&runners::covered_code_in(&folder, &parsed.checks[0]).unwrap().entries);
+    // Folder reads made by status.
     let reads = Cell::new(0);
+    let entry_range = Cell::new((0usize, 0usize));
+    // Digested entries outside the folder read's buffer.
     let copies = Cell::new(0);
-    let copied_bytes = Cell::new(0);
+    // Entries digested for stale checks.
+    let digests = Cell::new(0);
+    // Tool-version reads made by status.
     let versions = Cell::new(0);
     let seams = StatusSeams {
         read_folder: &|path| {
             reads.set(reads.get() + 1);
-            runners::read_folder(path)
+            let folder = runners::read_folder(path)?;
+            let range = folder.entries().as_ptr_range();
+            entry_range.set((range.start as usize, range.end as usize));
+            Ok(folder)
         },
-        covered_code_in: &|folder, check| {
-            copies.set(copies.get() + 1);
-            let covered = runners::covered_code_in(folder, check)?;
-            copied_bytes.set(copied_bytes.get() + entry_bytes(&covered.entries));
-            Ok(covered)
+        entry_digest: &|entry| {
+            digests.set(digests.get() + 1);
+            let address = std::ptr::from_ref(entry) as usize;
+            let (start, end) = entry_range.get();
+            if !(start..end).contains(&address) {
+                copies.set(copies.get() + 1);
+            }
+            receipts::entry_digest(entry)
         },
         tool_versions: &|check, path| {
             versions.set(versions.get() + 1);
@@ -65,8 +64,10 @@ fn status_shares_folder_and_versions(all_stale: bool) {
     };
     let reports = wired_status_with(&repo.0, &StatusArgs::default(), &seams).unwrap();
     assert_eq!(reads.get(), 1);
-    assert!(copies.get() <= 1, "{} copies", copies.get());
-    assert!(copied_bytes.get() <= folder_bytes, "{} bytes copied, folder has {folder_bytes}", copied_bytes.get());
+    assert_eq!(copies.get(), 0);
+    assert!(digests.get() > 0);
+    // crates/a contains exactly two files.
+    assert!(digests.get() <= 2 * if all_stale { 20 } else { 1 }, "{} digests", digests.get());
     assert_eq!(versions.get(), 1);
     assert_eq!(reports.len(), 20);
     for report in &reports {
