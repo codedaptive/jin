@@ -139,3 +139,10 @@ fn in_root(root: &str, entries: &[String]) -> Vec<String> {
         })
         .collect()
 }
+
+#[cfg(test)]
+#[path = "outside_members_split.rs"]
+mod outside_members_split;
+#[cfg(test)]
+#[path = "outside_members_tests.rs"]
+mod outside_members_tests;

@@ -28,3 +28,7 @@ impl Top {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "top_tests.rs"]
+mod top_tests;

@@ -34,3 +34,7 @@ pub fn read_checks(files: &[CheckFile], in_repo: &dyn Fn(&str) -> bool) -> Check
     checked.problems.sort_by(|a, b| (&a.file, a.line, a.col).cmp(&(&b.file, b.line, b.col)));
     checked
 }
+
+#[cfg(test)]
+#[path = "read_checks_tests.rs"]
+mod read_checks_tests;

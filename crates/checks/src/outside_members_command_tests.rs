@@ -1,4 +1,4 @@
-use crate::outside_members_tests::{app, assert_rows, members, outside_reads, plain, run, workspace, Row, Want};
+use crate::outside_members::outside_members_tests::{app, assert_rows, members, outside_reads, plain, run, workspace, Row, Want};
 
 #[test]
 fn outside_members_follows_the_command_words_that_pick_packages() {

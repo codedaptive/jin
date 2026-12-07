@@ -22,3 +22,7 @@ pub(crate) fn manifest_folders(reader: &dyn RepoReader) -> Result<Vec<String>, S
     found.sort();
     Ok(found)
 }
+
+#[cfg(test)]
+#[path = "manifest_folders_tests.rs"]
+mod manifest_folders_tests;

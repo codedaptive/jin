@@ -15,3 +15,7 @@ pub fn cover_item_covers(item: &str, path: &str) -> bool {
         || item == "."
         || path.strip_prefix(item).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
+
+#[cfg(test)]
+#[path = "cover_item_covers_tests.rs"]
+mod cover_item_covers_tests;

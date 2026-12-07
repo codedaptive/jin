@@ -25,3 +25,7 @@ pub(crate) fn tracked_manifest<R>(
         ))
     })
 }
+
+#[cfg(test)]
+#[path = "tracked_manifest_tests.rs"]
+mod tracked_manifest_tests;

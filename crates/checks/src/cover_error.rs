@@ -48,3 +48,7 @@ impl CoverError {
         self.no_package
     }
 }
+
+#[cfg(test)]
+#[path = "cover_error_tests.rs"]
+mod cover_error_tests;

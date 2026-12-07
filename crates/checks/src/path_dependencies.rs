@@ -73,3 +73,7 @@ fn dependency_tables<'m, 'i>(manifest: &'m DeTable<'i>) -> Vec<&'m DeTable<'i>> 
 fn str_at<'t>(table: &'t DeTable<'_>, key: &str) -> Option<&'t str> {
     table.get(key)?.get_ref().as_str()
 }
+
+#[cfg(test)]
+#[path = "path_dependencies_tests.rs"]
+mod path_dependencies_tests;

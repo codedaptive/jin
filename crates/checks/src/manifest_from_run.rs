@@ -39,3 +39,7 @@ fn manifest_in_repository(check: &Check, written: &str) -> Result<String, String
     }
     Ok(path)
 }
+
+#[cfg(test)]
+#[path = "manifest_from_run_tests.rs"]
+mod manifest_from_run_tests;

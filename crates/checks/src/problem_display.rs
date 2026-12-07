@@ -9,3 +9,7 @@ impl fmt::Display for Problem {
         write!(f, "{}:{}:{}  {}  {}", self.file, self.line, self.col, self.what, self.fix)
     }
 }
+
+#[cfg(test)]
+#[path = "problem_display_tests.rs"]
+mod problem_display_tests;

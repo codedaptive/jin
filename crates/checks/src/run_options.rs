@@ -23,3 +23,7 @@ pub(crate) fn run_options(run: &[String]) -> Result<Vec<(&str, Option<&str>)>, S
     }
     Ok(options)
 }
+
+#[cfg(test)]
+#[path = "run_options_tests.rs"]
+mod run_options_tests;

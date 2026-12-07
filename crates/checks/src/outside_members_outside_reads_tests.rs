@@ -1,4 +1,4 @@
-use crate::outside_members_tests::{app, assert_rows, check, outside_reads, package, plain, with, Row, Want};
+use crate::outside_members::outside_members_tests::{app, assert_rows, check, outside_reads, package, plain, with, Row, Want};
 
 #[test]
 fn outside_members_lists_what_only_outside_members_depend_on() {

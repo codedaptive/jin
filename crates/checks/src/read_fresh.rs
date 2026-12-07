@@ -29,3 +29,7 @@ pub(crate) fn read_fresh(table: &DeTable<'_>, kind: Kind, errors: &mut Vec<Value
     }
     Some(fresh)
 }
+
+#[cfg(test)]
+#[path = "read_fresh_tests.rs"]
+mod read_fresh_tests;

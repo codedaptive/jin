@@ -33,3 +33,7 @@ pub(crate) fn package_from_run(check: &Check) -> Result<Option<PackageInRun>, Co
     }
     Ok((name.is_some() || manifest.is_some()).then(|| PackageInRun { name: name.map(str::to_owned), manifest }))
 }
+
+#[cfg(test)]
+#[path = "package_from_run_tests.rs"]
+mod package_from_run_tests;

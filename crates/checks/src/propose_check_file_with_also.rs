@@ -47,3 +47,16 @@ pub fn propose_check_file_with_also(
     }
     Ok(Proposal::File { shapes, text: render_check_file(&packages.unwrap_or_default(), pytest, also) })
 }
+
+#[cfg(test)]
+#[path = "propose_check_file_with_also_cargo_tests.rs"]
+mod propose_check_file_with_also_cargo_tests;
+#[cfg(test)]
+#[path = "propose_check_file_with_also_shapes_tests.rs"]
+mod propose_check_file_with_also_shapes_tests;
+#[cfg(test)]
+#[path = "propose_check_file_with_also_tests.rs"]
+mod propose_check_file_with_also_tests;
+#[cfg(test)]
+#[path = "propose_check_file_with_also_writes_tests.rs"]
+mod propose_check_file_with_also_writes_tests;

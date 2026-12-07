@@ -93,9 +93,9 @@ mod value_error;
 mod with_check_table;
 
 #[cfg(test)]
-mod test_index;
+pub(crate) mod test_file;
 #[cfg(test)]
-pub(crate) use test_index::*;
+pub(crate) mod test_reader;
 
 pub use check::Check;
 pub use check_file::CheckFile;

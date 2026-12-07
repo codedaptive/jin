@@ -112,3 +112,7 @@ fn selected(
         None => Ok(folders),
     }
 }
+
+#[cfg(test)]
+#[path = "built_packages_tests.rs"]
+mod built_packages_tests;

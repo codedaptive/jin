@@ -6,3 +6,7 @@ use toml::de::DeTable;
 pub(crate) fn has_package(manifest: &DeTable<'_>) -> bool {
     manifest.get("package").is_some_and(|p| p.get_ref().is_table())
 }
+
+#[cfg(test)]
+#[path = "has_package_tests.rs"]
+mod has_package_tests;

@@ -12,3 +12,7 @@ pub(crate) fn read_repo_file(reader: &dyn RepoReader, path: &str) -> Result<Vec<
         ))
     })
 }
+
+#[cfg(test)]
+#[path = "read_repo_file_tests.rs"]
+mod read_repo_file_tests;

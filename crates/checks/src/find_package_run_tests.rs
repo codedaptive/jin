@@ -1,4 +1,4 @@
-use crate::find_package_tests::{assert_rows, tools, Row};
+use crate::find_package::find_package_tests::{assert_rows, tools, Row};
 
 #[test]
 fn find_package_finds_the_package_the_run_names_or_names_the_fix() {

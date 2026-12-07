@@ -88,3 +88,7 @@ fn needs_shell(c: char, at: usize) -> ValueError {
 fn unclosed(at: usize) -> ValueError {
     ValueError { at, what: "a quote is not closed".to_string(), fix: "close the quote".to_string() }
 }
+
+#[cfg(test)]
+#[path = "split_command_tests.rs"]
+mod split_command_tests;

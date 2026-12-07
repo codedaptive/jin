@@ -47,3 +47,7 @@ pub(crate) fn read_cover(table: &DeTable<'_>, dir: &str, errors: &mut Vec<ValueE
             .map_or(Cover::Repository, Cover::Paths),
     }
 }
+
+#[cfg(test)]
+#[path = "read_cover_tests.rs"]
+mod read_cover_tests;

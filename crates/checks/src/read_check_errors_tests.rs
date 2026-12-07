@@ -1,4 +1,4 @@
-use crate::read_check_tests::{never, read, strings, MINIMAL};
+use crate::read_check::read_check_tests::{never, read, strings, MINIMAL};
 use crate::value_error::ValueError;
 
 #[test]

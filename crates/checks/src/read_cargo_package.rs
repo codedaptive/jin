@@ -104,3 +104,7 @@ fn has_targets(reader: &dyn RepoReader, listing: &[FolderEntry], path: &str) -> 
     }
     Ok(false)
 }
+
+#[cfg(test)]
+#[path = "read_cargo_package_tests.rs"]
+mod read_cargo_package_tests;

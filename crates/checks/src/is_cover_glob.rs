@@ -4,3 +4,7 @@
 pub fn is_cover_glob(item: &str) -> bool {
     item.contains(['*', '?'])
 }
+
+#[cfg(test)]
+#[path = "is_cover_glob_tests.rs"]
+mod is_cover_glob_tests;

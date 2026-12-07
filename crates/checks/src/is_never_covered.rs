@@ -9,3 +9,7 @@ pub fn is_never_covered(path: &str) -> bool {
             .iter()
             .any(|root| path.strip_prefix(root).is_some_and(|rest| rest.is_empty() || rest.starts_with('/')))
 }
+
+#[cfg(test)]
+#[path = "is_never_covered_tests.rs"]
+mod is_never_covered_tests;

@@ -29,3 +29,7 @@ pub(crate) fn cargo_packages(reader: &dyn RepoReader) -> Result<Option<Vec<Cargo
     packages.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(Some(packages))
 }
+
+#[cfg(test)]
+#[path = "cargo_packages_tests.rs"]
+mod cargo_packages_tests;

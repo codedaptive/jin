@@ -27,3 +27,7 @@ pub(crate) fn as_env(value: &Spanned<DeValue<'_>>, field: &str) -> Result<BTreeM
         })
         .collect()
 }
+
+#[cfg(test)]
+#[path = "as_env_tests.rs"]
+mod as_env_tests;

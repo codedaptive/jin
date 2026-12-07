@@ -23,3 +23,7 @@ pub(crate) fn nearest_package(reader: &dyn RepoReader, check_file: &str) -> Resu
         folder = parent_folder(folder);
     }
 }
+
+#[cfg(test)]
+#[path = "nearest_package_tests.rs"]
+mod nearest_package_tests;

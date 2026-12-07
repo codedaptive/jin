@@ -106,3 +106,13 @@ pub(crate) fn read_check(
     let (line, col) = line_col(&file.text, id_at);
     Ok(Check { id, line, col, run, ..check })
 }
+
+#[cfg(test)]
+#[path = "read_check_defaults_tests.rs"]
+mod read_check_defaults_tests;
+#[cfg(test)]
+#[path = "read_check_errors_tests.rs"]
+mod read_check_errors_tests;
+#[cfg(test)]
+#[path = "read_check_tests.rs"]
+mod read_check_tests;

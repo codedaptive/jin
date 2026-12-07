@@ -9,3 +9,7 @@ pub(crate) fn to_problem(file: &str, text: &str, e: ValueError) -> Problem {
     let (line, col) = line_col(text, e.at);
     Problem { file: file.to_string(), line, col, what: e.what, fix: e.fix }
 }
+
+#[cfg(test)]
+#[path = "to_problem_tests.rs"]
+mod to_problem_tests;

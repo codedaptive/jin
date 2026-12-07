@@ -1,4 +1,4 @@
-use crate::outside_members_tests::{app, assert_rows, check, members, package, plain, run, with, workspace, Row, Want};
+use crate::outside_members::outside_members_tests::{app, assert_rows, check, members, package, plain, run, with, workspace, Row, Want};
 
 #[test]
 fn outside_members_finds_a_named_package_or_names_the_fix() {

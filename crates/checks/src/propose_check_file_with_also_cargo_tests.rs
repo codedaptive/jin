@@ -1,4 +1,4 @@
-use crate::propose_check_file_with_also_tests::{assert_rows, Row, Want};
+use crate::propose_check_file_with_also::propose_check_file_with_also_tests::{assert_rows, Row, Want};
 use crate::test_file::file;
 use crate::Shape;
 

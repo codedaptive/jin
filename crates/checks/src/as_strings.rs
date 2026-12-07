@@ -24,3 +24,7 @@ pub(crate) fn as_strings(value: &Spanned<DeValue<'_>>, field: &str) -> Result<Ve
         })
         .collect()
 }
+
+#[cfg(test)]
+#[path = "as_strings_tests.rs"]
+mod as_strings_tests;

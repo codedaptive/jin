@@ -127,3 +127,7 @@ fn basic(value: &str) -> String {
     text.push('"');
     text
 }
+
+#[cfg(test)]
+#[path = "render_check_file_tests.rs"]
+mod render_check_file_tests;

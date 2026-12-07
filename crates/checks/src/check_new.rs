@@ -41,3 +41,7 @@ impl Check {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "check_new_tests.rs"]
+mod check_new_tests;
