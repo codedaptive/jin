@@ -18,8 +18,9 @@ pub(super) const WAIT_LINE_EVERY: Duration = Duration::from_secs(10);
 /// Runs the plan's check through `receipts::run_exclusive_narrowed`: one run at a time in the folder, a waiting
 /// caller answered by the first run's receipt for the same key when the plan's narrowing (`run_narrowing`) admits it
 /// (another build's, an unsigned one, or under `here` one made with other tools, or under other outside state, leaves
-/// the caller to run itself), and told on stderr at each interval that it waits. The run
-/// is keyed on the covered code already read, and compared with the test list of the latest receipt where
+/// the caller to run itself), and told on stderr at each interval that it waits. The run is keyed on the covered code
+/// already read, and its receipt's files are taken over that code and the plan's package paths, both read before the
+/// run, so nothing the run changes on disk moves them. It is compared with the test list of the latest receipt where
 /// validation/jin/ still holds it; its log and scratch are in a `RunScratch`. The check runs through
 /// `runners::measure::run_measure_and_versions` with the numbers `checks::measure_numbers` reads for it from `files`:
 /// a check that is not a measure gets `run_check`'s run and no numbers; a measure is run as a command and its verdict
@@ -39,7 +40,7 @@ pub(super) fn run_locked(
     let check = plan.check;
     let narrowing = plan.narrowing;
     let answer = run_exclusive_narrowed(store, &check.id, key, narrowing, WAIT_LINE_EVERY, &mut say_waiting, || {
-        let RunPlan { check, files, top, covered, names, scope, sealed, last_list, replaces, live, .. } = plan;
+        let RunPlan { check, files, top, covered, package, names, scope, sealed, last_list, replaces, live, .. } = plan;
         let scratch = RunScratch::new().map_err(|error| format!("ccjin cannot make the run's scratch folder: {error}"))?;
         let last_tests = last_list.as_deref().and_then(|list| read_test_list(top, &check.id, list));
         let earlier_list = last_list.filter(|_| last_tests.is_some());
@@ -68,7 +69,7 @@ pub(super) fn run_locked(
         let Some(covered) = options.before.as_ref() else {
             return Err("the run's covered code was not kept".to_string());
         };
-        receipt_from_run(check, files, covered, &runners::EntriesReader::at(top, &covered.entries), &run, inputs)
+        receipt_from_run(check, files, covered, package.as_deref(), &run, inputs)
     });
     (answer, unrun, moved)
 }

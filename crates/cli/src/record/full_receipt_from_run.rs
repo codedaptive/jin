@@ -2,21 +2,22 @@
 use checks::{kind_word, Check, CheckFile, Cover};
 use receipts::{
     check_cover_rules, check_definition_hash_with, file_digests, scrub_test_name, sha256_hex, test_list_hash,
-    CheckPart, CodePart, DurationWord, Durations, FailingTest, FullReceipt, LogPart, Receipt, TestsPart, TimeAnswer,
-    TimePart,
+    CheckPart, CodePart, CoverEntry, DurationWord, Durations, FailingTest, FullReceipt, LogPart, Receipt, TestsPart,
+    TimeAnswer, TimePart,
 };
 use runners::{build_time, CheckRun, CoveredCode, TestEntry, TestOutcome};
 
 use super::skipped_names::skipped_names;
 use super::{definition_json, RunInputs};
-use crate::proof::cover_of_at;
+use crate::proof::cover_refs_with;
 
 /// The full receipt of `run` (spec s7), with no id and nothing scrubbed, and no `reproduces` part: a reproduce sets
 /// that after comparing. `check` holds the check's id, kind word, level, and `definition_json` and
 /// `check_definition_hash_with`, both over `files`, the check files it was read from. `code` holds the run's hash
 /// before it (else `covered.hash`) and after it (else the hash before), the cover word (`whole`, `declared` or
-/// `package`), the declared paths of a `Cover::Paths` check (else none), and the digest of each file `cover_of_at`
-/// names (`receipts::file_digests` with the check's cover rules), a package's manifests read through `manifests`.
+/// `package`), the declared paths of a `Cover::Paths` check (else none), and the digest of each file `cover_refs_with`
+/// names in `covered` (`receipts::file_digests` with the check's cover rules), with `package`, a package cover's paths
+/// worked out before the run, covered in place of the check's cover; it reads no manifest.
 /// `tests` counts the entries by outcome, lists each failing one with its place and message (`""` where the output
 /// gave none), names the list by
 /// `receipts::test_list_hash` of the scrubbed names, and carries the run's missing tests. `flaky` lists the flaky
@@ -27,16 +28,15 @@ use crate::proof::cover_of_at;
 /// (`runners::build_time`), else not observed; `time` keeps the measured seconds, and a time not measured has no
 /// number (a wall or CPU field holds the 0.0 sealing writes, `build_seconds` is `None`). `log` holds the log's length
 /// in characters (of its bytes read as UTF-8, a bad sequence counting as one) and its SHA-256.
-/// When `cover_of_at` cannot read the cover (a package it cannot resolve), its error is returned and no receipt is
-/// made.
 pub fn full_receipt_from_run(
     check: &Check,
     files: &[CheckFile],
     covered: &CoveredCode,
-    manifests: &dyn checks::RepoReader,
+    package: Option<&[String]>,
     run: &CheckRun,
     inputs: &RunInputs,
-) -> Result<FullReceipt, String> {
+) -> FullReceipt {
+    let cover: Vec<CoverEntry> = cover_refs_with(check, package, &covered.entries).into_iter().cloned().collect();
     let names: Vec<String> = run.entries.iter().map(|entry| scrub_test_name(&entry.name)).collect();
     let (time, durations) = times(check, run, inputs.started_ms, &inputs.log);
     // `reach`, `build` and `signature` are not set here and keep their default; the base also keeps this literal
@@ -52,7 +52,7 @@ pub fn full_receipt_from_run(
             definition_hash: check_definition_hash_with(check, files),
         },
         code: CodePart {
-            files: file_digests(&cover_of_at(manifests, check, &covered.entries)?, &check_cover_rules(check)),
+            files: file_digests(&cover, &check_cover_rules(check)),
             ..code_part(check, covered, run, inputs)
         },
         platform: inputs.platform.clone(),
@@ -70,13 +70,13 @@ pub fn full_receipt_from_run(
         },
         ..Default::default()
     };
-    Ok(FullReceipt {
+    FullReceipt {
         receipt,
         numbers: inputs.numbers.clone(),
         reproduces: None,
         replaces: inputs.replaces.clone(),
         skipped_tests: skipped_names(&run.entries),
-    })
+    }
 }
 
 // The rest keeps this CodePart literal building when CodePart gains a field.

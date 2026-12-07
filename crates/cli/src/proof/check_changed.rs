@@ -18,8 +18,9 @@ use crate::report::{CheckReport, Verdict};
 /// runners crate's `hash`, the files the key was taken over, and against the covered files the receipt's own file
 /// records (`reads.files`, read only then), never the stored receipt's copy. An error reading the entries or the cover
 /// (a package it cannot resolve) answers unproven with no changed paths, the error in the reason. So does the receipt's
-/// file: one that cannot be read says so with the read's error; one that is not a receipt gives that error's text, as
-/// the caller answers it as a problem instead.
+/// file: one that cannot be read says so with the read's error; one that is not a receipt gives that error's text,
+/// which happens only for a file that changed during the call, as the caller refuses such a file under validation/jin/
+/// before any answer and drops such a store copy.
 pub(super) fn check_changed(
     base: CheckReport,
     stood: &StoredReceipt,

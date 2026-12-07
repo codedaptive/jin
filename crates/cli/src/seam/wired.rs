@@ -2,12 +2,12 @@
 //! first refuses a folder in a jj workspace that is not colocated as not a
 //! git repository (spec s8). It answers `checks` from the tracked check files, the paths git lists and the
 //! paths in git's index that are not checked out (for cover globs that match no file, or only files not checked out)
-//! and the files refused as receipts under validation/jin/, `status` from the receipts the store knows of (under
-//! `--here`, with this machine's tool versions asked likewise), `proven` at any commit from that commit alone (under
-//! `--here`, with this machine's tool versions asked from the working folder), both counting only receipts validly
-//! signed by the build that made them, `run` by running each check through the runners crate and keeping its
-//! receipt through the receipts crate, where no receipt answers (and refusing, with the fix, a check that covers a
-//! path the folder left out), `show` from validation/jin/ or the store, by
+//! and the files refused as receipts under validation/jin/, `status` refusing those files too, then from the receipts
+//! the store knows of (under `--here`, with this machine's tool versions asked likewise), `proven` at any commit
+//! from that commit alone (under `--here`, with this machine's tool versions asked from the working folder), both
+//! counting only receipts validly signed by the build that made them, `run` by running each check through the
+//! runners crate and keeping its receipt through the receipts crate, where no receipt answers (and refusing, with the
+//! fix, a check that covers a path the folder left out), `show` from validation/jin/ or the store, by
 //! receipt id or by check (the receipt standing for its code now), with its test names when asked, `reproduce` by
 //! running a check again at a commit in a clean checkout and keeping the receipt that says what it repeated,
 //! `init` by proposing a jin.toml from the build files when none is at the top, with a learning run of each

@@ -7,14 +7,15 @@ use runners::measure::MeasureRun;
 use runners::CoveredCode;
 
 use super::SeamError;
+use crate::proof::package_paths_at;
 use crate::record::{agreement, full_receipt_from_run, run_output_from, Against, RunInputs};
 use crate::report::PastNumber;
 
-/// The output publishing takes for `measure`'s run of `check` (read from `files`) over `covered`, a package's
-/// manifests read through `manifests`, with `inputs` and the numbers the run printed, beside what it repeated,
-/// whether it agreed with `against` within `tolerance` (`record::agreement`) and the first numbers past it. Its
-/// receipt's `reproduces` part names the repeated receipt by its id, or the claim, with the tolerance and the
-/// agreement. A receipt that cannot be made or sealed broke the run.
+/// The output publishing takes for `measure`'s run of `check` (read from `files`) over `covered`, a package cover's
+/// paths worked out from the manifests `manifests` reads, with `inputs` and the numbers the run printed, beside what
+/// it repeated, whether it agreed with `against` within `tolerance` (`record::agreement`) and the first numbers past
+/// it. Its receipt's `reproduces` part names the repeated receipt by its id, or the claim, with the tolerance and the
+/// agreement. A receipt that cannot be made (a package cover that cannot be resolved) or sealed broke the run.
 // Each argument is a separate thing wired_reproduce already holds; a struct of them would only rename that call.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn reproduce_receipt(
@@ -28,10 +29,12 @@ pub(super) fn reproduce_receipt(
     tolerance: f64,
 ) -> Result<(RunOutput, Repeated, bool, Vec<PastNumber>), SeamError> {
     let inputs = RunInputs { numbers: measure.numbers.clone(), ..inputs };
-    // The folder on disk is the working copy, not the commit that ran: a package's manifests come from the commit
-    // through `manifests`, and nothing is read from the working copy.
-    let mut full = full_receipt_from_run(check, files, covered, manifests, &measure.run, &inputs)
+    // The folder on disk is the working copy, not the commit that ran: a package cover's paths are worked out from
+    // the commit's manifests through `manifests`, which the run cannot change, and nothing is read from the working
+    // copy.
+    let package = package_paths_at(manifests, check)
         .map_err(|error| SeamError::Broke(format!("ccjin cannot make the receipt: {error}")))?;
+    let mut full = full_receipt_from_run(check, files, covered, package.as_deref(), &measure.run, &inputs);
     let (agreed, past) = agreement(&full, &against, tolerance);
     let repeats = match against {
         Against::Receipt(first) => Repeated::Receipt(first.receipt.id),
