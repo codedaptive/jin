@@ -18,7 +18,7 @@ it, so a run's before and after hashes are never one shared read. One read is sh
   every path git tracks, and the repository top it was taken from (`root`).
   - A file read from disk keeps its path, kind and git id with empty bytes. The id is the index's for an unchanged
     tracked file, `uncommitted_paths`' for a changed or untracked one, or, when git gives none, the SHA-1 blob id
-    streamed from the file. A `Cargo.toml` also keeps its bytes. A file with no id keeps its bytes. A path the folder's
+    streamed from the file. A file with no id keeps its bytes. A path the folder's
     sparse patterns leave out holds what the index or commit gives for it.
   - `FolderRead::entries(&self)`: the read's entries, sorted by path, borrowed, so a caller digests each without
     copying it.
@@ -36,10 +36,10 @@ it, so a run's before and after hashes are never one shared read. One read is sh
   `RunOptions::before` is `None`.
 - `EntriesReader`: a `checks::RepoReader` over cover entries, so a package cover resolves from one read.
   - `EntriesReader::new(entries)`: a reader with no repository folder. It gives the bytes an entry holds. An entry that
-    holds only its id is an error, except git's empty-blob id, which reads as empty bytes. A `Cargo.toml` entry of a
-    folder read holds its bytes, so it reads.
+    holds only its id is an error, except git's empty-blob id, which reads as empty bytes.
   - `EntriesReader::at(root, entries)`: the same under the repository top `root`: an entry that holds only its id is
-    read from the file on disk, or from git's object store for a path the folder leaves out.
+    read from the file on disk, or from git's object store for a path the folder leaves out. A `Cargo.toml` of a folder
+    read holds only its id, so it reads through `at`.
   - A link or submodule at a path is "`<path>` is not a file"; no entry is "no file at `<path>`". Its folder listing is
     `folder_listing` over the entries' paths.
 - `folder_listing(items, folder, kind_of)`: the entries directly in `folder` among repository-relative paths, each name
@@ -72,7 +72,8 @@ it, so a run's before and after hashes are never one shared read. One read is sh
   ran with. It starts the check's program, logs its whole output to `log`, takes the tick, grace, alive line and
   pass-through from `watch`, and stops the run as hung after the check's `idle_secs` of no output with the whole
   process tree idle, or at its `limit_secs` (spec s11). A run whose covered code differs after it from before is
-  `broken` (spec s8). Nothing is started, and the report is `None`, when the covered code cannot be read, the check has
+  `broken` (spec s8). A package cover's folders are resolved from the manifests as read before the run, and the after
+  hash takes the top-level files and every entry from the read after it. Nothing is started, and the report is `None`, when the covered code cannot be read, the check has
   no runner, a sealed copy cannot be made, a tool is missing or a results file cannot be moved. A whole run
   (no `options.names`) reruns its failing tests once; a named run does not. A run that never starts gives an empty
   version map.

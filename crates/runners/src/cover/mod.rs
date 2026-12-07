@@ -12,6 +12,7 @@ mod checkout_state;
 mod covered_code;
 mod covered_code_in;
 mod covered_hash;
+mod covered_hash_over;
 mod covered_hash_in;
 mod disk_executable;
 mod entries_reader;
@@ -22,12 +23,12 @@ mod folder_clean;
 mod folder_listing;
 mod folder_read;
 mod folder_read_entries;
+mod holding_reader;
 mod in_cover;
 mod input_state;
 mod in_sparse_patterns;
 mod index_ids;
 mod jj_sparse;
-mod keeps_bytes;
 mod left_out_contents;
 mod link_target_bytes;
 mod list_folder;
@@ -38,6 +39,7 @@ mod outside_state;
 mod outside_state_type;
 mod own_edits;
 mod own_top;
+mod package_paths;
 mod read_covered_code;
 mod read_entry;
 mod read_folder;
@@ -67,6 +69,8 @@ mod covered_code_in_tests;
 #[cfg(test)]
 mod covered_hash_in_tests;
 #[cfg(test)]
+mod covered_hash_over_tests;
+#[cfg(test)]
 mod covered_hash_tests;
 #[cfg(test)]
 mod entries_reader_tests;
@@ -77,19 +81,21 @@ mod folder_listing_tests;
 #[cfg(test)]
 mod folder_read_entries_tests;
 #[cfg(test)]
+mod holding_reader_tests;
+#[cfg(test)]
 mod in_cover_tests;
 #[cfg(test)]
 mod in_sparse_patterns_tests;
 #[cfg(test)]
 mod index_ids_tests;
 #[cfg(test)]
-mod keeps_bytes_tests;
-#[cfg(test)]
 mod link_target_bytes_tests;
 #[cfg(test)]
 mod listed_paths_tests;
 #[cfg(test)]
 mod own_edits_tests;
+#[cfg(test)]
+mod package_paths_tests;
 #[cfg(test)]
 mod same_folder_tests;
 #[cfg(test)]
@@ -108,16 +114,19 @@ pub use absent_paths::absent_paths;
 pub use covered_code::CoveredCode;
 pub use covered_code_in::covered_code_in;
 pub use covered_hash_in::covered_hash_in;
+pub(crate) use covered_hash_over::covered_hash_over;
 pub use entries_reader::EntriesReader;
 pub use folder_clean::folder_clean;
 pub use folder_listing::folder_listing;
 pub use folder_read::FolderRead;
+pub(crate) use holding_reader::HoldingReader;
 pub(crate) use in_cover::in_cover;
 pub use input_state::InputState;
 pub(crate) use list_gitlinks::list_gitlinks;
 pub use outside_state::outside_state;
 pub use outside_state_type::OutsideState;
 pub(crate) use own_top::own_top;
+pub(crate) use package_paths::package_paths;
 pub use read_covered_code::read_covered_code;
 pub use read_folder::read_folder;
 pub use way_finding_in::way_finding_in;

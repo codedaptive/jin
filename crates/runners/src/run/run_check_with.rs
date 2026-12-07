@@ -32,8 +32,8 @@ use super::rerun_failed::rerun_failed;
 use super::results_path::results_path;
 use super::run_command::run_command;
 use super::stood_still::stood_still;
-use super::{CheckRun, RunOptions, Watch};
-use crate::cover::{read_covered_code, CoveredCode};
+use super::{hash_after::hash_after, CheckRun, RunOptions, Watch};
+use crate::cover::{package_paths, read_covered_code, CoveredCode, EntriesReader, HoldingReader};
 use crate::sealed::write_sealed_copy;
 
 /// Runs `check` from its file's folder, its whole output logged to `log`, stopped as hung after the check's
@@ -43,13 +43,12 @@ use crate::sealed::write_sealed_copy;
 /// the results file it read is, and where an earlier results file was moved into the store. The program is started by
 /// `start`, given the `RunSpec` built for the run; its report is the first run's.
 ///
-/// `repo_root` must be the repository's top folder: the covered code's paths are relative to the repository top. The
-/// covered code is `options.before`, or read from `repo_root` first. Nothing is started, and the report is `None`, at
-/// the first of: the covered code cannot be read (`broken`); Jin has no runner for the check (`not available`, the
-/// runner as the reason); a sealed run's copy cannot be made, as when a submodule or a nested repository has changes
-/// not yet committed (`broken`); a tool the run needs is not found (`not available`, the tool as the reason); a JUnit
-/// check names no results file or an earlier one cannot be moved out of the way (`broken`). `code_before` is set in all
-/// but the first.
+/// `repo_root` must be the repository's top folder: the covered code's paths are relative to it. The covered code is
+/// `options.before`, or read from `repo_root` first. Nothing is started, and the report is `None`, at the first of: the
+/// covered code cannot be read (`broken`); Jin has no runner for the check (`not available`, the runner as the reason);
+/// a sealed run's copy cannot be made, as when a submodule or nested repository has uncommitted changes (`broken`); a
+/// tool the run needs is not found (`not available`, the tool as the reason); a JUnit check names no results file or an
+/// earlier one cannot be moved out of the way (`broken`). `code_before` is set in all but the first.
 ///
 /// With `options.sealed` the run happens in a copy under `scratch` of every entry git sees, as read for the before hash
 /// (a clean checked-out submodule or nested repository cloned at its commit, a nested repository with no commit as an
@@ -58,14 +57,13 @@ use crate::sealed::write_sealed_copy;
 /// outcome as it is and `results_file` `None`, and the file goes with the copy); an earlier results file in the copy
 /// is moved into `scratch` as `before-run-<name>` before the run, leaving the repository's own where it is. Otherwise
 /// it happens in `repo_root`, and an earlier results file there is moved into `repo_root`'s store, under
-/// `.jin/moved-results/`, before the run.
-/// `options.names` narrows a check whose runner has a named-set command to those tests; when it cannot (`narrows` gives
-/// false), the check runs whole. A run that exits is read by the check's reader from `log`, and for JUnit from its
-/// results file; any other end is procio's to say. With `rerun`, a run that exits and fails only because named tests
-/// failed has those tests run once more, alone, through `start` (`rerun_failed`): its output is appended to `log`, and
-/// a rerun where every one of them passes makes the outcome `flaky` with those entries flaky. The missing tests are
-/// found after that; a run that narrowed reports none. The covered code is then read again where the run happened,
-/// after any rerun: a changed hash is `broken` (`stood_still`).
+/// `.jin/moved-results/`, before the run. `options.names` narrows a check whose runner has a named-set command to those
+/// tests; when it cannot (`narrows` gives false), the check runs whole. A run that exits is read by the check's reader
+/// from `log`, and for JUnit from its results file; any other end is procio's to say. With `rerun`, a run that exits
+/// and fails only because named tests failed has those tests run once more, alone, through `start` (`rerun_failed`):
+/// its output is appended to `log`, and a rerun where every one of them passes makes the outcome `flaky` with those
+/// entries flaky. The missing tests are found after that; a run that narrowed reports none. The covered code is then
+/// read again where the run happened, after any rerun (`hash_after`): a changed hash is `broken` (`stood_still`).
 #[allow(clippy::too_many_arguments)] // each caller passes its own `start` and whether its run reruns failing tests
 pub(crate) fn run_check_with(
     check: &Check,
@@ -84,6 +82,11 @@ pub(crate) fn run_check_with(
         Ok(before) => before,
         Err(error) => return not_started(broken(format!("could not read the covered code: {error}"), None), None),
     };
+    let held = Default::default();
+    let manifests = HoldingReader { inner: &EntriesReader::at(repo_root, &before.entries), held: &held };
+    if let Err(error) = package_paths(&manifests, check) {
+        return not_started(broken(format!("could not read the covered code: {error}"), None), None);
+    }
     let code_before = Some(before.hash.clone());
     let reader = match reader_for(check) {
         Ok(reader) => reader,
@@ -132,8 +135,8 @@ pub(crate) fn run_check_with(
     };
     let read = matches!(outcome.verdict, Verdict::Proven | Verdict::Flaky | Verdict::Failed | Verdict::NoTests);
     let missing = missing_for(options.last_tests.as_deref(), narrows(check, &options.names), read, &entries);
-    let (outcome, code_after) = match read_covered_code(check, root) {
-        Ok(after) => (stood_still(outcome, &before.hash, &after.hash), Some(after.hash)),
+    let (outcome, code_after) = match hash_after(root, check, &held) {
+        Ok(after) => (stood_still(outcome, &before.hash, &after), Some(after)),
         Err(error) => {
             (broken(format!("could not read the covered code after the run: {error}"), outcome.exit_code), None)
         }

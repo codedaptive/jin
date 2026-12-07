@@ -21,14 +21,14 @@ use super::FolderRead;
 /// Every entry git sees in the folder at `repo_root`, tracked or untracked and not ignored, read from disk and sorted
 /// by path, and every path git tracks there.
 ///
-/// A file read from disk keys by the object id `git add` would store for it, with empty bytes (spec s8) except a
-/// `Cargo.toml`, which also holds its bytes (`keeps_bytes`). So a checkout whose bytes differ from the stored blob only
-/// by git's conversions (CRLF line ends) hashes as the commit does: an
+/// A file read from disk keys by the object id `git add` would store for it, with empty bytes (spec s8). So a checkout
+/// whose bytes differ from the stored blob only by git's conversions (CRLF line ends) hashes as the commit does: an
 /// unchanged tracked file by its index id, a changed or untracked one by the id of its filtered bytes from ccvcslib's
 /// `uncommitted_paths`. git hashes those paths following links, so a changed or untracked dangling link, or a link to
 /// a folder, makes that call fail; then no file has git's id, since an index id alone would key a changed file by its
-/// stale content, and each file read from disk keys by the blob id of its own bytes, streamed and never held (so a
-/// CRLF checkout keys by its bytes, not as the commit does). Links and directories take no id; a left-out path's
+/// stale content, and every plain file read from disk keys by the blob id of its own bytes, streamed and never held
+/// (so a CRLF checkout keys by its bytes, not as the commit does), except a link checked out as a plain file (off
+/// unix), which keys as that link. Links and directories take no id; a left-out path's
 /// content keys by the id its index entry or jj's working-copy commit holds.
 ///
 /// A listed path no longer on disk is left out of the entries, with two exceptions. A path the index holds as a

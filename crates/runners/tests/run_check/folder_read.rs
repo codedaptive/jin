@@ -64,7 +64,7 @@ fn one_folder_read_serves_distinct_checks() {
 }
 
 #[test]
-fn entries_reader_new_reads_manifests_from_a_folder_read() {
+fn entries_reader_at_reads_manifests_from_a_folder_read() {
     let dir = TempDir::new();
     let top_manifest = b"[workspace]\nmembers = [\"crates/*\"]\n";
     let leaf_manifest = b"[package]\nname = \"leaf\"\nversion = \"0.1.0\"\nedition = \"2021\"\n";
@@ -90,7 +90,8 @@ fn entries_reader_new_reads_manifests_from_a_folder_read() {
     let repository_check = check(Kind::Command, Some("cargo"), &shell("true", "exit 0"));
     let folder = runners::cover::read_folder(&dir.path("")).unwrap();
     let entries = runners::cover::covered_code_in(&folder, &repository_check).unwrap().entries;
-    let reader = runners::EntriesReader::new(&entries);
+    let root = dir.path("");
+    let reader = runners::EntriesReader::at(&root, &entries);
     assert_eq!(reader.read_file("Cargo.toml").unwrap(), top_manifest);
     assert_eq!(reader.read_file("crates/leaf/Cargo.toml").unwrap(), leaf_manifest);
 

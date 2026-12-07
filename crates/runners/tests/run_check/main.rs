@@ -12,6 +12,7 @@ mod jj_left_out_key;
 mod git_add_id;
 mod submodule_pin;
 mod package_cover;
+mod package_stood_still;
 mod cover_glob;
 mod sealed_submodule;
 mod sealed_versions;
