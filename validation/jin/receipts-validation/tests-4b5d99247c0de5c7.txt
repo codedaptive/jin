@@ -1,3 +1,4 @@
 memory::large_file_blob_id_uses_less_than_one_mib_extra_heap
+proof_memory::proof_at_commit_uses_less_than_four_mib_extra_heap
 proven_many_checks::v2_proven_many_checks
 v1_store_rebuild_and_answer
