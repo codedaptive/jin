@@ -23,7 +23,7 @@ fn list_folder_lists_what_is_directly_in_the_folder() {
         entry(RevisionEntryKind::File, "src/bin/other"),
         entry(RevisionEntryKind::NestedRepository, "vendor"),
     ];
-    let reader = CommitReader { repo: Path::new("unused"), tree: &tree, read: Default::default() };
+    let reader = CommitReader::with_tree(Path::new("unused"), tree);
     let rows: [(&str, Vec<FolderEntry>); 5] = [
         (
             ".",

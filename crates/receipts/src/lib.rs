@@ -2,13 +2,13 @@
 //!
 //! The build signature that tells receipts made by a given build from others (`build`), the covered-code hash and the
 //! key (`cover`, `key`), the covered entries from a commit (`entries`), the check files of a commit, the proof at a
-//! commit, a reach run's base receipt and the tests a dispute is about at a commit (`proof`), the receipt and its id
-//! (`receipt`), whether a second run agrees with a receipt or a claim (`reproduce`), the list of test names
-//! (`test_names`), the scrub of what a shared receipt may hold (`scrub`), the shared directory `validation/jin/`
-//! (`directory`), the local store `.jin/` (`store`), one run at a time per folder (`process`, `lock`, `run`), the
-//! platform and tools a receipt was made with (`platform`), and which receipt answers a key, the newest that counts,
-//! where a check stands on it and whether its receipts disagree (`lookup`). Its questions about a commit (which
-//! commit a name is, what the commit's tree holds, the stored contents of its blobs) are asked through ccvcslib.
+//! commit, a reach run's base receipt, the tests a dispute is about at a commit and a reader over a commit's tree
+//! (`proof`), the receipt and its id (`receipt`), whether a second run agrees with a receipt or a claim (`reproduce`),
+//! the list of test names (`test_names`), the scrub of what a shared receipt may hold (`scrub`), the shared directory
+//! `validation/jin/` (`directory`), the local store `.jin/` (`store`), one run at a time per folder (`process`, `lock`,
+//! `run`), the platform and tools a receipt was made with (`platform`), and which receipt answers a key, the newest
+//! that counts, where a check stands on it and whether its receipts disagree (`lookup`). Its questions about a commit
+//! (which commit a name is, what the commit's tree holds, the stored contents of its blobs) are asked through ccvcslib.
 
 mod build;
 mod cover;
@@ -54,8 +54,8 @@ pub use platform::{current_platform, mismatch_of, now_ms, Here, Mismatch, UNREAD
 pub use process::process_alive;
 pub use proof::{
     base_receipt_at, base_receipt_at_narrowed, commit_check_files, disputed_tests_at_commit, proof_at_commit,
-    proof_at_commit_with, CheckProof, CommitFiles, CommitFilesError, CommitProof, NarrowedProof, PackageProblem,
-    ProofError,
+    proof_at_commit_with, CheckProof, CommitFiles, CommitFilesError, CommitProof, CommitReader, NarrowedProof,
+    PackageProblem, ProofError,
 };
 pub use receipt::{
     duration_word_text, key_of, read_full_receipt_file, read_receipt_file, receipt_id, receipt_text_without_id,
