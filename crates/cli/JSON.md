@@ -19,12 +19,12 @@ Used by `checks`, `run`, `learn`, `status`, `proven` (in `checks`) and `reproduc
 | `level` | string or null | the check's level, when it has one |
 | `verdict` | string | proven, failed, flaky, no tests, hung, broken, not available, disputed or unproven |
 | `tests` | object or null | the test counts, when the run reported them: `passed`, `failed`, `skipped` (numbers) |
-| `receipt` | string or null | the id (16 hex) of the receipt that answered or was written |
+| `receipt` | string or null | the id (16 hex) of the receipt that answered or was written; on an unproven status check, the receipt it nearly had, which does not answer |
 | `receipt_file` | string or null | the repo-relative path of the receipt this run wrote |
 | `moved_results` | string or null | where this run moved an earlier results file found at the check's results path, repository-relative with `/`, under `.jin/moved-results/<millis>[-n]/<name>` (spec s10); it is kept there; set on a broken run too; null when nothing was moved, or when this call did not run the check (answered from a receipt, `status`, `show`, `proven`, `checks`, `reproduce`) |
-| `answered` | bool | answered from a receipt: nothing ran |
-| `ran_seconds` | number or null | the run's wall seconds, rounded to whole seconds, when it ran and its wall was measured; null when a receipt answered or the wall was not measured (`ran_duration` says why) |
-| `ran_duration` | string or null | when the check ran, what is known of its wall time: `measured` (beside `ran_seconds`), `pending`, `not_observed`, `not_applicable` or `invalid_order`; null when a receipt answered |
+| `answered` | bool | true when a receipt answered the check. Nothing ran on this machine, unless another named platform's receipt decides after this machine ran its part; then `ran_seconds` and `ran_duration` are this machine's run |
+| `ran_seconds` | number or null | the run's wall seconds, rounded to whole seconds, when it ran and its wall was measured; null when a receipt answered and this machine did not run, or the wall was not measured (`ran_duration` says why) |
+| `ran_duration` | string or null | when the check ran, what is known of its wall time: `measured` (beside `ran_seconds`), `pending`, `not_observed`, `not_applicable` or `invalid_order`; null when a receipt answered and this machine did not run |
 | `failures` | array of objects | the failing tests the run named: `name` (string), `place` (string, `path:line`), `message` (string) |
 | `flaky` | array of objects | the tests that failed and then passed on the one rerun of the failing tests (spec s11), with the first run's place and message: `name` (string), `place` (string), `message` (string); always present, empty when none |
 | `gone` | array of strings | names of tests that ran in the check's earlier run and did not run in this one; never changes the verdict or exit |
@@ -142,25 +142,34 @@ Then, with `--log`: `log_text` (string or null: the receipt's whole log, null wh
 With `--tests`: `test_names` (array of strings or null: the receipt's test names, null when not here) and `tests_note`
 (string: what one entry is, "one entry per test the tool reports; a loop inside a test is one entry").
 
-`exit` is the verdict's code, 5 when the check's receipts disagree, 7 when the receipt is flaky and flaky does not count
+`exit` is the verdict's code, except for the two shapes under "show: no receipt answers on this machine" (below), and 5 when the check's receipts disagree, 7 when the receipt is flaky and flaky does not count
 for it (by check or by id; `next` names the check), 6 when a pass (proven, or flaky where flaky counts) is found for an
 undisputed check with `owed` not empty (`next` is then `ccjin run`'s step naming those platforms); a log not here exits 0
 unless one of those three holds.
 
-### show: nothing answers (exit 2)
+### show: no receipt answers on this machine
+
+Exit 2 is only for no receipt found at all (the target shape below) and a fresh check's record. The other two shapes
+are by check only, and the `error` text is about this machine while `exit` is the receipt's.
 
 A check with no receipt that answers on this machine, while a receipt stands for its code elsewhere (without
-`--anywhere`): `verb`, `error` (string, `no receipt answers check <check> on this machine`), `receipt` (string, its id),
+`--anywhere`); `exit` is the receipt's verdict code (proven elsewhere with nothing owed gives 0), or 6 with the owed
+step when a platform the check names is owed; its members are these only, with no `owed` or `others`: `verb`, `error` (string, `no receipt answers check <check> on this machine`), `receipt` (string, its id),
 `verdict` (string, its verdict word), `differs` (string, `platform` or `tool`), `tool` (string, the tool's name; only when
 `differs` is `tool`), `recorded` (string, the platform or tool version the receipt records), `current` (string or null,
 this machine's platform or version of that tool; null when it has none), then `exit`, `next` (`ccjin run <check>, or to
-see it: ccjin show <check> --anywhere`). The plain answer is `ccjin: no receipt answers check <check> on this machine:
+see it: ccjin show <check> --anywhere`, unless the owed step replaces it). The plain answer is `ccjin: no receipt answers check <check> on this machine:
 receipt <id> (<verdict>) was made on <recorded>, this machine is <current>` for a platform, or `... receipt <id>
 (<verdict>) records <tool> <recorded>, this machine has <current>` (`none` when it has no version) for a tool.
 
-A target nothing answers for: `verb`, `error` (string, `nothing answers for <target>`), `exit`, `next`.
+A check whose newest receipt on this code here answers nothing (verdict hung, broken or no tests; not available never
+appears), by check only: `verb`, `error` (string, `no receipt answers check <check> on this machine`), `receipt` (string,
+its id), `verdict` (string, its verdict word), `reason` (string or null, null when the receipt gives none), then `exit`
+(5 for hung or broken, 4 for no tests) and `next` (`ccjin run <check>`).
 
-A fresh check given by name (always run; its newest receipt is a record with an age, not an answer): `verb`, `error`
+A target nothing answers for (exit 2): `verb`, `error` (string, `nothing answers for <target>`), `exit`, `next`.
+
+A fresh check given by name (exit 2; always run; its newest receipt is a record with an age, not an answer): `verb`, `error`
 (same string), `fresh` (bool, true), `receipt` (string, the newest receipt's id), `age_seconds` (number, how long before
 the question that receipt started), then, only when its receipts that count on this code disagree: `disputed` (bool, true),
 `disputed_tests` (array of strings, the tests the dispute is about), `dispute` (string, the reason naming the receipts

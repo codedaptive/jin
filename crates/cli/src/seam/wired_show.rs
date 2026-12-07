@@ -10,8 +10,9 @@ use std::path::Path;
 
 /// The receipt `args.target` names in the repository holding `folder`. First by id, in validation/jin/ (shared)
 /// or the store `.jin/`: any check's receipt, declared or not, with or without a check file. Else, when a
-/// declared check has that id, the receipt `standing_for_check` finds for the code it covers now. `None` when neither
-/// gives a receipt, or the id is malformed and no check has it.
+/// declared check has that id, the receipt `standing_for_check` finds for the code it covers now, which may be one
+/// that answers nothing here, named with why; its verdict still sets the exit code. `None` when neither gives a
+/// receipt, or the id is malformed and no check has it.
 /// A shared receipt carries the folder its file is in (`shared_folder`).
 /// The answer comes from the index `open_store` has just loaded, so no refresh is needed. The log is read only when
 /// asked, through the store, which checks the id's form before it builds any path; the test names only when asked,
@@ -52,9 +53,12 @@ pub(crate) fn wired_show(folder: &Path, args: &ShowArgs) -> Result<Option<Shown>
 /// validation/jin/ (a receipt in the store alone answers nothing, spec s7), with
 /// the named platforms still owed a proof and each other named platform's newest receipt. With no answer but a dispute
 /// among the receipts that count, the newest disputing receipt, marked disputed: a dispute holds only receipts in
-/// validation/jin/, oldest first, so it is shared. With neither, and without `--anywhere`, the newest receipt of the
-/// key from any platform and tools (`unmatched_for_key`), marked with what keeps it from answering here. `None` when
-/// there is no check file, no check of that id, or none of these gives a receipt.
+/// validation/jin/, oldest first, so it is shared. With neither, and without `--anywhere`: this platform's newest
+/// attempt on the code when its verdict answers nothing (`no tests`, `hung`, `broken`; a `not available` one never
+/// counts for the key; spec s8: the newest attempt governs), marked not answering; else the newest receipt of the key
+/// from any platform and tools (`unmatched_for_key`), marked with what keeps it from answering here. Both carry the
+/// owed platforms, the others and whether flaky counts, as every receipt found for the check does. `None` when there
+/// is no check file, no check of that id, or none of these gives a receipt.
 fn standing_for_check(folder: &Path, store: &Store, args: &ShowArgs) -> Result<Option<Shown>, SeamError> {
     let id = &args.target;
     let d = match declared_checks(folder) {
@@ -97,13 +101,12 @@ fn standing_for_check(folder: &Path, store: &Store, args: &ShowArgs) -> Result<O
     let Some(here) = here else {
         return Ok(None);
     };
+    if let Some(own) = standing.receipt.as_ref().filter(|a| !receipts::verdict_answers(a.receipt.outcome.verdict)) {
+        return Ok(Some(Shown { not_answering: true, ..found(own.receipt.clone()) }));
+    }
     let anywhere = receipts::narrowed_candidates(&all, &Narrowing::default());
-    Ok(receipts::unmatched_for_key(&anywhere, &key, &here).map(|(answer, mismatch)| Shown {
-        receipt: answer.receipt,
-        for_check: true,
-        unmatched: Some(mismatch),
-        ..Shown::default()
-    }))
+    Ok(receipts::unmatched_for_key(&anywhere, &key, &here)
+        .map(|(answer, mismatch)| Shown { unmatched: Some(mismatch), ..found(answer.receipt) }))
 }
 
 /// A fresh check's record on `key`: among the receipts in validation/jin/ (of `stored`, which the caller has

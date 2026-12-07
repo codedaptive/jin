@@ -1,5 +1,6 @@
 //! show_unmatched: what `ccjin show <check>` says when no receipt answers on this machine but one stands elsewhere.
 use crate::json::JsonValue;
+use crate::report::mismatch_text;
 use receipts::{verdict_label, Mismatch, Receipt};
 
 /// The answer to `ccjin show <check>` when nothing answers on this machine's platform and tools but `receipt` stands
@@ -14,23 +15,19 @@ pub(crate) fn show_unmatched(
 ) -> (String, Vec<(String, JsonValue)>, String) {
     let verdict = verdict_label(receipt.outcome.verdict);
     let text = |s: &str| JsonValue::Str(s.to_string());
-    let (differs, mut members) = match mismatch {
-        Mismatch::Platform { recorded, current } => (
-            format!("was made on {recorded}, this machine is {current}"),
-            vec![("differs", text("platform")), ("recorded", text(recorded)), ("current", text(current))],
-        ),
-        Mismatch::Tool { name, recorded, current } => (
-            format!("records {name} {recorded}, this machine has {}", current.as_deref().unwrap_or("none")),
-            vec![
-                ("differs", text("tool")),
-                ("tool", text(name)),
-                ("recorded", text(recorded)),
-                ("current", current.as_deref().map_or(JsonValue::Null, text)),
-            ],
-        ),
+    let mut members = match mismatch {
+        Mismatch::Platform { recorded, current } => {
+            vec![("differs", text("platform")), ("recorded", text(recorded)), ("current", text(current))]
+        }
+        Mismatch::Tool { name, recorded, current } => vec![
+            ("differs", text("tool")),
+            ("tool", text(name)),
+            ("recorded", text(recorded)),
+            ("current", current.as_deref().map_or(JsonValue::Null, text)),
+        ],
     };
     let error = format!("no receipt answers check {check} on this machine");
-    let plain = format!("ccjin: {error}: receipt {} ({verdict}) {differs}\n", receipt.id);
+    let plain = format!("ccjin: {error}: receipt {} ({verdict}) {}\n", receipt.id, mismatch_text(mismatch));
     members.splice(0..0, [("error", text(&error)), ("receipt", text(&receipt.id)), ("verdict", text(verdict))]);
     let members = members.into_iter().map(|(key, value)| (key.to_string(), value)).collect();
     (plain, members, format!("ccjin run {check}, or to see it: ccjin show {check} --anywhere"))

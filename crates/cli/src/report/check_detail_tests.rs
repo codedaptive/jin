@@ -14,6 +14,8 @@ fn check_detail_shows_failed_run_reasons() {
         ("newline", CheckReport { verdict: Verdict::Receipt(R::Failed), reason: Some("the build failed: a\nb".into()), ran_seconds: Some(3), ..CheckReport::default() }, "the build failed: a; b  ran 3 s"),
         ("wall not observed", CheckReport { verdict: Verdict::Receipt(R::Failed), reason: Some("the build failed: error: x".into()), ran_duration: Some(DurationWord::NotObserved), ..CheckReport::default() }, "the build failed: error: x  ran, wall time not observed"),
         ("answered", CheckReport { verdict: Verdict::Receipt(R::Failed), reason: Some("the build failed: error: x".into()), receipt: Some("8b21d04c7e11a3f2".into()), answered: true, ..CheckReport::default() }, "the build failed: error: x  receipt 8b21d04c7e11a3f2; nothing it covers has changed; not run again"),
+        ("decided, ran here", CheckReport { verdict: Verdict::Receipt(R::Failed), tests: counts(0, 1, 0), receipt: Some("636a8682cbf9a0a6".into()), platform: Some("linux-x86_64".into()), answered: true, ran_seconds: Some(3), ran_duration: Some(DurationWord::Measured), ..CheckReport::default() }, "1 test, 1 failed  receipt 636a8682cbf9a0a6, linux-x86_64 decides; ran here 3 s"),
+        ("decided, wall not observed", CheckReport { verdict: Verdict::Receipt(R::Failed), reason: Some("the build failed: error: x".into()), receipt: Some("636a8682cbf9a0a6".into()), platform: Some("linux-x86_64".into()), answered: true, ran_duration: Some(DurationWord::NotObserved), ..CheckReport::default() }, "the build failed: error: x  receipt 636a8682cbf9a0a6, linux-x86_64 decides; ran here, wall time not observed"),
     ];
     let mut failures = Vec::new();
     for (name, check, expected) in rows {

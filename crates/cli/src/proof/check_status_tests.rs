@@ -511,11 +511,68 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
         calls.set(calls.get() + 1);
         read.get().map_err(String::from)
     };
-    let reads = StatusReads { disputed_tests: &disputed_tests, entries: &entries };
+    // No receipt from any other platform or tools: a row with no candidate under `here` says none was made here.
+    let anywhere = |_: &Check| -> Vec<StoredReceipt> { Vec::new() };
+    let reads = StatusReads { disputed_tests: &disputed_tests, entries: &entries, anywhere: &anywhere };
     for (name, check, files, hash, covered, entries_read, candidates, narrowing, expected) in rows {
         read.set(covered.map(|covered| covered.entries.as_slice()));
         calls.set(0);
         assert_eq!(check_status(&check, files, base(), hash, &candidates, &narrowing, &reads), expected, "{name}");
         assert_eq!(calls.get(), entries_read, "{name}: times the entries were read");
+    }
+}
+
+#[test]
+fn check_status_names_what_differs_when_no_receipt_here_answers() {
+    let now = [file("src/a.rs", b"one")];
+    let hash = code_hash(&now, &CoverRules::default());
+    let def = check_definition_hash_with(&check(), &[]);
+    let here = Narrowing {
+        here: Some(Here { platform: "macos-aarch64".into(), tools: BTreeMap::from([("cargo".into(), "2.0".into())]) }),
+        ..plain()
+    };
+    let named = |id: &str, reason: &str| CheckReport { receipt: Some(id.into()), reason: Some(reason.into()), ..base() };
+    // name, the check's receipts from any platform and tools, the answer; no candidate is left in any row.
+    let rows = [
+        (
+            "a: made on another platform",
+            vec![whole(Receipt { platform: "linux-x86_64".into(), ..stored("a1a1a1a1a1a1a1a1", 100, R::Proven, &now, &def) }, true)],
+            named(
+                "a1a1a1a1a1a1a1a1",
+                "no receipt for this code made here: receipt a1a1a1a1a1a1a1a1 (proven) was made on linux-x86_64, \
+                 this machine is macos-aarch64",
+            ),
+        ),
+        (
+            "b: made here with another version of a tool",
+            vec![whole(
+                Receipt {
+                    tools: BTreeMap::from([("cargo".into(), "1.0".into())]),
+                    ..stored("b2b2b2b2b2b2b2b2", 100, R::Proven, &now, &def)
+                },
+                true,
+            )],
+            named(
+                "b2b2b2b2b2b2b2b2",
+                "no receipt for this code made here: receipt b2b2b2b2b2b2b2b2 (proven) records cargo 1.0, \
+                 this machine has 2.0",
+            ),
+        ),
+        (
+            "c: no receipt anywhere",
+            Vec::new(),
+            CheckReport {
+                reason: Some("no receipt for this code made here (macos-aarch64, with this machine's tool versions)".into()),
+                ..base()
+            },
+        ),
+    ];
+    let disputed_tests = |_: &receipts::Dispute| Vec::new();
+    for (name, receipts_anywhere, expected) in rows {
+        // Declared in the loop, beside `anywhere`, as the reads take one lifetime for all three.
+        let entries = |_: &Check| Err(String::from("no entries are read when no receipt is left"));
+        let anywhere = |_: &Check| receipts_anywhere.clone();
+        let reads = StatusReads { disputed_tests: &disputed_tests, entries: &entries, anywhere: &anywhere };
+        assert_eq!(check_status(&check(), &[], base(), Ok(hash.as_str()), &[], &here, &reads), expected, "{name}");
     }
 }
