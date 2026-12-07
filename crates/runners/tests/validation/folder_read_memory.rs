@@ -32,6 +32,7 @@ fn folder_read_memory() {
         }).sum::<usize>()
     });
 
+    eprintln!("50 checks: peak {peak} bytes, summed file bytes {held}");
     assert!(peak < 5 * 1024 * 1024, "50 checks peak: {peak} bytes; summed file bytes: {held}");
     assert!(held < 5 * 1024 * 1024, "50 checks summed file bytes: {held}; peak: {peak} bytes");
 }

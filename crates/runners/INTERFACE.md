@@ -1,0 +1,155 @@
+# runners: the public surface
+
+What this file is: every item `src/lib.rs` exports, grouped by module, with what each promises its caller: what it takes,
+what it gives, when it errs and what it never does. Behaviour is the spec's (`docs/spec/SPEC-jin.md`): an entry names the
+section it serves and does not restate it. A plain data type promises only its fields. A path inside an entry or a
+result is repo-relative and `/`-separated. Modules `go`, `runner` and `sealed` export nothing: the go runner, the
+`Runner` table and the sealed copy are reached only through the run functions. Every item below is also reachable
+through its module's path (`runners::run::run_check` is `runners::run_check`); `cover::read_covered_code` and the
+per-runner modules (`cargo`, `pytest`, `swift`, `vitest`) and the readers `broken`, `command`, `junit` and `text` are
+reached through their module's path only.
+
+## cover (spec s8)
+
+A folder read is one moment: `read_folder` takes it, and each run takes its own read before the run and another after
+it, so a run's before and after hashes are never one shared read. One read is shared only by read-only callers.
+
+- `FolderRead`: one read of a folder: every entry git sees (tracked, and untracked but not ignored), sorted by path,
+  every path git tracks, and the repository top it was taken from (`root`).
+  - A file read from disk keeps its path, kind and git id with empty bytes. The id is the index's for an unchanged
+    tracked file, `uncommitted_paths`' for a changed or untracked one, or, when git gives none, the SHA-1 blob id
+    streamed from the file. A `Cargo.toml` also keeps its bytes. A file with no id keeps its bytes. A path the folder's
+    sparse patterns leave out holds what the index or commit gives for it.
+  - `FolderRead::entries(&self)`: the read's entries, sorted by path, borrowed, so a caller digests each without
+    copying it.
+- `read_folder(repo_root)`: a `FolderRead` of the folder at `repo_root`, the repository's top. A failure to list or read
+  is an error saying what and why; a `.jj` folder where jj cannot run is an error, never a deletion. A tracked path
+  missing inside the sparse patterns is a deletion, the folder's own edit, and is not an entry.
+- `CoveredCode`: a folder's entries as one read held them (`entries`) and the covered-code hash of the ones a check
+  covers (`hash`).
+- `covered_code_in(folder, check)`: the `CoveredCode` of `check` from one read; the read's entries are copied into it.
+  Its only error is a package cover that cannot be resolved, which is per check.
+- `covered_hash_in(folder, check)`: the same hash as `covered_code_in(..)?.hash`, borrowing the read: no entry is copied.
+  For read-only callers; a run's before hash is not taken from a shared read. Its package manifests are read through
+  `EntriesReader::at` with the read's `root`.
+- `read_covered_code(check, repo_root)`: `read_folder` then `covered_code_in`; the run's own read at its start when
+  `RunOptions::before` is `None`.
+- `EntriesReader`: a `checks::RepoReader` over cover entries, so a package cover resolves from one read.
+  - `EntriesReader::new(entries)`: a reader with no repository folder. It gives the bytes an entry holds. An entry that
+    holds only its id is an error, except git's empty-blob id, which reads as empty bytes. A `Cargo.toml` entry of a
+    folder read holds its bytes, so it reads.
+  - `EntriesReader::at(root, entries)`: the same under the repository top `root`: an entry that holds only its id is
+    read from the file on disk, or from git's object store for a path the folder leaves out.
+  - A link or submodule at a path is "`<path>` is not a file"; no entry is "no file at `<path>`". Its folder listing is
+    `folder_listing` over the entries' paths.
+- `folder_listing(items, folder, kind_of)`: the entries directly in `folder` among repository-relative paths, each name
+  once in first-seen order; a path equal to `folder` lists nothing.
+- `Absence`: why a tracked path's file is not in the folder: `LeftOut` by the sparse patterns, or `Deleted`.
+- `absent_paths(repo_root)`: each such path with its `Absence`, sorted by path. It is the decision `read_folder` keys by.
+  The refusal of spec s8 is of a covered `LeftOut` path only; a `Deleted` one is never refused.
+- `folder_clean(repo_root)`: whether the folder holds no edit of its own against its commit, a sparse folder with
+  nothing changed inside its patterns being clean (spec s7).
+- `way_finding_in(folder, check)`: the paths its runner reads only to find its way, which a learning run does not report
+  (spec s8, s10); empty when the check has no runner or its runner names none.
+- `way_finding_reads(check, repo_root)`: `read_folder` then `way_finding_in`.
+- `InputState`, `OutsideState`: the state of one input a check reads from outside the repository, and that state beside
+  the entry as the check declares it. A machine path never enters one.
+- `outside_state(check, repo_root)`: one `OutsideState` per `outside` entry, in its order. Nothing there is `Absent`.
+  It writes nothing.
+
+## run (spec s8, s9, s10, s11)
+
+- `Watch`: how one run is watched: the sampling tick, the kill grace after SIGTERM, the interval of the alive line
+  (`None` prints none) and whether the output also goes to stderr. It has no hang window: how long a silent, idle run
+  may go before it is stopped as hung is the check's own `idle_secs`. `Watch::default()` is procio's own settings.
+- `RunOptions`: the caller's choices for one run: named tests, a sealed run, the last list of test names and the
+  caller's before-read.
+- `CheckRun`: what one run gives: the outcome, the test entries, procio's report, the covered-code hash before and
+  after, the missing tests, and where the results file is and where an earlier one was moved. The default is a run
+  with no verdict: `broken`, nothing started.
+- `run_check(check, repo_root, log, scratch, watch, options)`: `run_check_and_versions`' run alone.
+- `run_check_and_versions(check, repo_root, log, scratch, watch, options)`: the `CheckRun` and the tool versions the run
+  ran with. It starts the check's program, logs its whole output to `log`, takes the tick, grace, alive line and
+  pass-through from `watch`, and stops the run as hung after the check's `idle_secs` of no output with the whole
+  process tree idle, or at its `limit_secs` (spec s11). A run whose covered code differs after it from before is
+  `broken` (spec s8). Nothing is started, and the report is `None`, when the covered code cannot be read, the check has
+  no runner, a sealed copy cannot be made, a tool is missing or a results file cannot be moved. A whole run
+  (no `options.names`) reruns its failing tests once; a named run does not. A run that never starts gives an empty
+  version map.
+  - A sealed run (`options.sealed`) runs in a copy under `scratch` of every entry git sees, removed when the run is
+    done. The copy writes a file that holds its bytes from them, and a file that holds only its id from the file on
+    disk, or from its stored blob for a path the folder leaves out. A clean submodule or nested repository is copied;
+    one with changes not yet committed refuses the sealed run, as `broken` with the reason.
+- `tool_versions(check, root)`: tool name to version for the check's run under `root`, never running the check and
+  never starting a launcher (spec s7, s10 duty 2). A runner's tool that cannot be read is left out; a declared one is
+  `(unreadable)`.
+- `build_time(check, output)`: the build time the check's runner reads from the run's log, as a `TimeAnswer`:
+  `NotObserved` where it shows none, never `NotApplicable` (spec s7, s11).
+- `narrows(check, names)`: whether a run with `names` runs only those tests: the decision `run_check` makes, false with
+  no names (spec s10).
+- `pinning_files_for(runner)`: the files that pin that runner's toolchain and dependencies, which go into every cover;
+  empty for `None` or an unknown runner (spec s8, s10 duty 1).
+- `skipped_names(run)`: the names of the run's skipped entries, sorted, each once.
+
+## reach (spec s13)
+
+- `reach_command(check, files, repo_root)`: the check's `run` words narrowed to the test files named, or `None` when its
+  runner cannot run that set, so the caller runs the check whole.
+- `reach_filter(check)`: the one glob `ts affected --filter` is given for the check's test files, or `None`.
+- `reach_unplaced(check)`: globs of files the check's runner reads by name that Tessera cannot place; a change to one
+  sends the reach run whole. Empty when the runner has none.
+- `run_reach_and_versions(check, files, repo_root, log, scratch, watch, options)`: a reach run as `run_check_and_versions`
+  makes a run, with the same watch, hang and limit, and no named tests and no rerun; `None`, with nothing started, when
+  `reach_command` gives `None`. Its `missing` is always empty.
+
+## learn (spec s8)
+
+- `LearnRun`: a learning run: the `CheckRun`, the tracked paths it read that the cover leaves out (`left_out`), those
+  the check's `ignore` takes out (`ignored`), the programs the tracer did not see (`unseen`) and the error that kept the
+  reads from being sorted (`read_error`).
+- `learn_check(check, repo_root, log, scratch, watch)`: the check run once, whole, under procio's tracer, with the same
+  command, folder, watch, hang and limit as `run_check`, and no rerun and no receipt. The reads are sorted against the
+  cover from one read of the folder taken after the run. A run that never starts reads nothing.
+
+## measure (spec s15) and reproduce (spec s14, s15)
+
+- `MeasureRun`: a plain measure's run, with its outcome read from its numbers, and the numbers.
+- `run_measure_and_versions(check, numbers, repo_root, log, scratch, watch, options)`: a measure's `MeasureRun` and its
+  tool versions, watched and stopped as hung and at its limit as `run_check_and_versions` is. A check of another kind
+  runs as `run_check_and_versions` runs it, with no numbers.
+- `reproduce_measure_and_versions(check, numbers, repo_root, commit, log, scratch, watch)`: the same at `commit`, in a
+  clean checkout made under `scratch` and removed whatever the outcome. A commit or checkout that cannot be made is
+  `broken` with the reason, nothing runs, and it is never `proven` without a run.
+
+## entry (spec s10)
+
+- `TestEntry`: one test of a run: name, outcome, place, message and whether it was flaky.
+- `TestOutcome`: `Passed`, `Failed` or `Skipped`.
+
+## Readers (spec s9, s10)
+
+Each reads what a run left (its output, or a JUnit results file) and decides nothing about how the run is started.
+`hung` and `not available` are decided by the run, never by a reader.
+
+- `broken::find_broken(output, builtin, extra)`: the first line of the output containing a phrase of the runner's or the
+  check's `broken_when`, ignoring case, or `None`. An empty phrase is left out.
+- `command::command_verdict(exit_code, output, broken_when)`: a `command` check's outcome: `broken` on a `broken_when`
+  line or a signal, else `proven` on exit 0 and `failed` otherwise. It never gives `no tests`.
+- `junit::read_junit(text)`: the entries of a JUnit XML file, or an error naming why it cannot be read.
+- `junit::junit_verdict(..)`: the outcome of a run whose results are that file; results that cannot be read are
+  `broken`, never a pass.
+- `text::strip_colour(text)`: the text without terminal escape sequences.
+- Each of `cargo`, `pytest`, `swift` and `vitest` exports the same duties of spec s10, each from that tool's output:
+  - `read_tests(output)`: one entry per test.
+  - `ran_no_tests(output)`: true when nothing shows a test ran.
+  - `build_errors(output)` (`pytest`: `collection_errors`): the first errors of a build that failed, or `None`.
+  - `<runner>_verdict(..)` (`cargo_verdict`, `pytest_verdict`, `swift_verdict`, `vitest_verdict`): the outcome of a
+    finished run. A build that failed is `failed` with the build's errors as the reason; no test ran is `no tests`
+    (spec s20 item 8).
+  - `failed_command(run, names)` (`swift`: `filter_command`): the `run` words narrowed to the named tests, or `None` to
+    run whole. `pytest`'s is also its reach command.
+  - `pinning_files()` and `BROKEN_PHRASES`: the files that pin the toolchain and the phrases that mean a run broke.
+  - The tool's version parsers: `cargo::parse_version`, `cargo::parse_rustc_version`, `pytest::parse_version` and
+    `swift::parse_swift_version`; each gives `None` for any other output.
+  - `swift::xctest_entries`, `swift::testing_entries` and `swift::testing_name`: the two libraries' halves of
+    `swift::read_tests`.

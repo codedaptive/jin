@@ -9,13 +9,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use super::move_results_aside::move_results_aside;
+use receipts::{MOVED_RESULTS, STORE_DIR};
 
-/// The store's folder at the repository's top; its layout constants are receipts-private, so the two names are
-/// spelled here.
-const STORE: &str = ".jin";
-/// The folder in the store that keeps moved results files, one folder per move.
-const MOVED: &str = "moved-results";
+use super::move_results_aside::move_results_aside;
 
 /// Moves the file at `results` into a new folder under `<repo_root>/.jin/moved-results/`, named by the move time in
 /// milliseconds since the Unix epoch (`<millis>-1`, `<millis>-2`, ... when that folder already exists, so a kept file
@@ -28,7 +24,7 @@ pub(crate) fn move_results_into_store(results: &Path, repo_root: &Path) -> io::R
         Err(error) => return Err(error),
         Ok(_) => {}
     }
-    let moved = repo_root.join(STORE).join(MOVED);
+    let moved = repo_root.join(STORE_DIR).join(MOVED_RESULTS);
     fs::create_dir_all(&moved)?;
     let ignore = moved.join(".gitignore");
     if fs::read(&ignore).ok().as_deref() != Some(b"*\n".as_slice()) {
@@ -39,6 +35,8 @@ pub(crate) fn move_results_into_store(results: &Path, repo_root: &Path) -> io::R
 }
 
 /// Makes a folder in `moved` named by the time now in milliseconds, suffixed `-1`, `-2`, ... past any that exist.
+/// A clock that reads before 1970 names it `0` (`0-1`, ...), not an error: receipts' sweep reads 0 as no time and
+/// keeps such a folder, since only what is proven old is removed.
 fn new_folder(moved: &Path) -> io::Result<PathBuf> {
     let millis = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_millis());
     let mut suffix = 0u32;

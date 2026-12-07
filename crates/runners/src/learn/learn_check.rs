@@ -16,14 +16,15 @@ use crate::run::run_check_with;
 use crate::{RunOptions, Watch};
 
 /// Runs `check` once, whole, as `run_check` builds its run (its command, `env` and folder, from `repo_root`, the
-/// repository's top, its output logged to `log`, watched as `watch` says), started by `procio::run_traced` with the
-/// environment inherited: no narrowing to named tests, no rerun of failing tests, no receipt written. An earlier
-/// JUnit results file is moved into the repository's store before the run, as `ccjin run` does, its new path on
-/// `run.moved_results`: the one thing a learning run may leave there. After the run,
-/// one read of the folder gives the tracked paths, the package cover and the runner's way-finding files, and the
-/// tracked paths the run read are sorted against the check's cover (`sort_reads`), a folder read whole named once
-/// (`collapse_folders`). A run that never starts (`run.report` is `None`) read nothing: the folder is not read,
-/// `left_out` and `ignored` are empty, `read_error` is `None`, `unseen` is as traced and its verdict is as given.
+/// repository's top, its output logged to `log`, stopped as hung after the check's `idle_secs` of no output with its
+/// whole process tree idle, watched with the tick, grace, alive line and pass-through `watch` gives), started by
+/// `procio::run_traced` with the environment inherited: no narrowing to named tests, no rerun of failing tests, no
+/// receipt written. An earlier JUnit results file is moved into the repository's store before the run, as `ccjin run`
+/// does, its new path on `run.moved_results`: the one thing a learning run may leave there. After the run, one read of
+/// the folder gives the tracked paths, the package cover and the runner's way-finding files, and the tracked paths the
+/// run read are sorted against the check's cover (`sort_reads`), a folder read whole named once (`collapse_folders`).
+/// A run that never starts (`run.report` is `None`) read nothing: the folder is not read, `left_out` and `ignored` are
+/// empty, `read_error` is `None`, `unseen` is as traced and its verdict is as given.
 pub fn learn_check(check: &Check, repo_root: &Path, log: &Path, scratch: &Path, watch: &Watch) -> LearnRun {
     let traced = RefCell::new((BTreeSet::new(), Vec::new()));
     let run = run_check_with(check, repo_root, log, scratch, watch, &RunOptions::default(), false, &|spec| {

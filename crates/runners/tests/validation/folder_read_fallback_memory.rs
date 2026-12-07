@@ -44,6 +44,7 @@ fn folder_read_fallback_memory() {
         (held, last.unwrap())
     });
 
+    eprintln!("50 checks: peak {peak} bytes, summed file bytes {held}");
     assert!(peak < 5 * 1024 * 1024, "50 checks peak: {peak} bytes; summed file bytes: {held}");
     assert!(held < 5 * 1024 * 1024, "50 checks summed file bytes: {held}; peak: {peak} bytes");
     let big = covered.entries.iter().find(|entry| entry.path == "big.bin").unwrap();
