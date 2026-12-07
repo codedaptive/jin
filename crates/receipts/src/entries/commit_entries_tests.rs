@@ -4,9 +4,9 @@ use super::{commit_entries, EntriesError};
 use crate::test_repo::{git, repo_with, write};
 use crate::{CoverEntry, EntryContent};
 
-/// A file as read from a commit: `text` with `id`, its blob id from `git hash-object`.
-fn file(path: &str, text: &str, id: &str) -> CoverEntry {
-    CoverEntry { path: path.into(), content: EntryContent::file_with_id(false, text.as_bytes().to_vec(), id.into()) }
+/// A file as read from a commit, with `id` from `git hash-object` and no bytes.
+fn file(path: &str, id: &str) -> CoverEntry {
+    CoverEntry { path: path.into(), content: EntryContent::file_with_id(false, Vec::new(), id.into()) }
 }
 
 const A: &str = "78981922613b2afb6025042ff6bd878ac1994e85";
@@ -25,9 +25,9 @@ fn a_commit_is_its_tree_whatever_the_folder_holds() {
     git(dir.path(), &["commit", "-am", "second"]);
     write(dir.path(), "src/a.rs", "unsaved edit\n");
     write(dir.path(), "src/untracked.rs", "u\n");
-    assert_eq!(commit_entries(dir.path(), &first, None).unwrap(), vec![file("src/a.rs", "a\n", A), file("src/b.rs", "b\n", B)]);
+    assert_eq!(commit_entries(dir.path(), &first, None).unwrap(), vec![file("src/a.rs", A), file("src/b.rs", B)]);
     let head = git(dir.path(), &["rev-parse", "HEAD"]);
-    assert_eq!(commit_entries(dir.path(), &head, None).unwrap(), vec![file("src/a.rs", "second\n", SECOND), file("src/b.rs", "b\n", B)]);
+    assert_eq!(commit_entries(dir.path(), &head, None).unwrap(), vec![file("src/a.rs", SECOND), file("src/b.rs", B)]);
 }
 
 #[test]
@@ -38,7 +38,7 @@ fn under_limits_the_entries() {
     let head = git(dir.path(), &["rev-parse", "HEAD"]);
     assert_eq!(
         commit_entries(dir.path(), &head, Some(&under)).unwrap(),
-        vec![file("docs/c.md", "c\n", C), file("src/a.rs", "a\n", A)]
+        vec![file("docs/c.md", C), file("src/a.rs", A)]
     );
 }
 
@@ -46,13 +46,19 @@ fn under_limits_the_entries() {
 fn a_gitlink_is_its_commit_with_nothing_uncommitted() {
     let dir = tempdir().unwrap();
     repo_with(dir.path(), &[("a.txt", "a\n")]);
+    write(dir.path(), "target-text", "a.txt");
+    let target_id = git(dir.path(), &["hash-object", "-w", "target-text"]);
+    git(dir.path(), &["update-index", "--add", "--cacheinfo", &format!("100755,{A},executable")]);
+    git(dir.path(), &["update-index", "--add", "--cacheinfo", &format!("120000,{target_id},link")]);
     git(dir.path(), &["update-index", "--add", "--cacheinfo", &format!("160000,{GITLINK},sub")]);
     git(dir.path(), &["commit", "-m", "gitlink"]);
     let head = git(dir.path(), &["rev-parse", "HEAD"]);
     assert_eq!(
         commit_entries(dir.path(), &head, None).unwrap(),
         vec![
-            file("a.txt", "a\n", A),
+            file("a.txt", A),
+            CoverEntry { path: "executable".into(), content: EntryContent::file_with_id(true, Vec::new(), A.into()) },
+            CoverEntry { path: "link".into(), content: EntryContent::Link { target: "a.txt".into() } },
             CoverEntry { path: "sub".into(), content: EntryContent::Submodule { commit: GITLINK.into(), uncommitted: Vec::new() } },
         ]
     );

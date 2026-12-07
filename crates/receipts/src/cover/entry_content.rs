@@ -5,9 +5,9 @@ pub enum EntryContent {
     /// (lowercase hex) git would store for it. Its digest is taken over that id, so when the caller supplies the id, a
     /// checkout whose bytes differ from the stored blob only by git's conversions (CRLF line ends) hashes as the
     /// commit does; without it, the id is computed from the bytes as they are. A folder read (runners) gives a file
-    /// with an id empty bytes, except a file named `Cargo.toml`, which keeps its bytes beside the id. A reader that
-    /// needs the bytes reads them under the repository top (runners' `EntriesReader::at`); a reader with no top
-    /// cannot, except for git's empty-blob id, which reads as empty bytes.
+    /// with an id and empty bytes; a commit read (`commit_entries`) gives every file its blob id and empty bytes. A
+    /// reader that needs the bytes reads them under the repository top (runners' `EntriesReader::at`); a reader with no
+    /// top cannot, except for git's empty-blob id, which reads as empty bytes.
     File { executable: bool, bytes: Vec<u8>, id: Option<String> },
     /// A symbolic link, by the path it points to.
     Link { target: String },
