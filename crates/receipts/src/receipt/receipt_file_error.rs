@@ -1,8 +1,11 @@
 use std::fmt;
 use std::path::PathBuf;
 
-/// Why a file in a receipts folder is not a receipt. Each names the file.
-#[derive(Clone, Debug, PartialEq, Eq)]
+use serde::{Deserialize, Serialize};
+
+/// Why a file in a receipts folder is not a receipt. Each names the file. It is written to JSON as the store's index
+/// keeps it (`RefusedCopy`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ReceiptFileError {
     Io { path: PathBuf, error: String },
     NotJson { path: PathBuf },

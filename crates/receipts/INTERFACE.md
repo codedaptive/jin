@@ -130,10 +130,14 @@ The candidates are the caller's `StoredReceipt`s (`Store::receipts`).
 - `ChangeKind`: `Added`, `Removed` or `Modified`.
 - `FileChange`: a covered path and its `ChangeKind`.
 - `changed_since(receipt, entries, rules)`: the covered files that differ from the receipt's record, sorted by path. What
-  no check covers is never reported.
+  no check covers is never reported. `receipt` must carry its covered files (a whole receipt, or one built from
+  `receipt_files`); a receipt from the store's index or a `ReceiptHead` has none, and every covered file would read as
+  added.
 - `changed_since_digests(receipt, digests, rules)`: `changed_since` from a map of path to entry digest, without holding
   file contents. It gives the same added, removed and modified list, sorted by path. Uncovered paths in `digests` count
-  as absent; paths no check covers (spec s4) are never reported.
+  as absent; paths no check covers (spec s4) are never reported. `receipt` must carry its covered files (a whole
+  receipt, or one built from `receipt_files`); a receipt from the store's index or a `ReceiptHead` has none, and every
+  covered file would read as added.
 
 ## platform (spec s4, s7, s8)
 
@@ -193,7 +197,8 @@ A receipt is never changed. Sealing makes a new one; nothing here edits a file.
 - `verdict_label(verdict)`: the verdict's name as the spec writes it.
 - `verdict_answers(verdict)`: true only for `proven`, `failed` and `flaky`.
 - `RunScope`: the kind of run that made a receipt, which decides whether it is shared (spec s7 store table).
-- `StoredReceipt`: a receipt with its `RunScope` and whether it is in the shared directory.
+- `StoredReceipt`: a receipt with its `RunScope` and whether it is in the shared directory. A receipt from the store's
+  index has `code.files` empty; its files come from `receipt_files(&store.receipt_folder(stored), &receipt.id)`.
 - `DurationWord`, `Durations`, `TimeAnswer`: what a receipt knows of each of its times.
 - `duration_word_text(word)`: the word's JSON text.
 - `receipt_times(receipt)`: the wall, CPU and build times as `TimeAnswer`s.
@@ -206,12 +211,13 @@ A receipt is never changed. Sealing makes a new one; nothing here edits a file.
 - `NotFinite`: the name of a number that is NaN or infinite.
 - `seal_full_receipt(full)`, `seal_full_receipt_built(full, build)`: as above over a `FullReceipt`. A number, a claim's
   value or a tolerance that is not finite is refused as `NotFinite`, and nothing is sealed.
-- `ReceiptFileError`: why a file is not a receipt: `Io`, `NotJson`, `NameMismatch` or `BadShape`.
+- `ReceiptFileError`: why a file is not a receipt: `Io`, `NotJson`, `NameMismatch` or `BadShape`. Serializable, so the store's
+  index keeps a refusal.
 - `read_receipt_file(path)`, `read_full_receipt_file(path)`: the receipt in one file. The file's name, its `id` and the
   id its text hashes to must agree, or the file is refused as `NameMismatch`.
 - `ReceiptHead`: a receipt read without its covered files: `without_files` (every field but `code.files`, which the read
-  empties) and `folder` (where its file was read from). It is not a `Receipt` and is not passed where a whole receipt is
-  meant; never give `without_files` to `changed_since`, whose answer needs the files.
+  empties) and `folder` (where its file was read from). `without_files` is a `Receipt` with `code.files` empty: never
+  give it to `changed_since`, `changed_since_digests` or a write; its files come from `receipt_files(folder, id)`.
 - `receipt_files(folder, id)`: the covered files and entry digests of `<folder>/<id>.json`, checked as `read_receipt_file`
   checks it. An id the text does not carry is refused as `NameMismatch`. `folder` is a head's `folder`, or
   `Store::receipt_folder`.
@@ -262,7 +268,8 @@ A receipt is never changed. Sealing makes a new one; nothing here edits a file.
 ## store (spec s6, s7, s10, s11)
 
 - `open_store(repo_root)`: the store `<repo_root>/.jin/`, made when missing, with its own `.gitignore`; the repository's
-  ignore file is never touched. The index is built again when it is missing, unreadable or out of date.
+  ignore file is never touched. The index is built again when it is missing, unreadable, of another version or out of
+  date. An index of another version is never read whole.
 - `STORE_DIR`: `.jin`, the store's folder at the top of the working folder; exported from the crate root so callers can
   use the name rather than spell it.
 - `MOVED_RESULTS`: `moved-results`, the store folder that holds the earlier results files moved out of a run's way (spec
@@ -271,9 +278,14 @@ A receipt is never changed. Sealing makes a new one; nothing here edits a file.
   `refresh`.
   - `refresh()`: reads the index again.
   - `receipt(id)`, `receipts(check_id)`: a receipt of any check by id, and every receipt known for a check. A malformed
-    id gives `None`. The directory's entry wins when an id is in both.
+    id gives `None`. The directory's entry wins when an id is in both. Each receipt has `code.files` empty: never give it
+    to `changed_since`, `changed_since_digests` or a write; its files come from `receipt_files`.
   - `full_receipt(id)`: the receipt with its later parts, read from its file. `None` when it no longer reads back.
   - `refused()`: one line for each file in the directory that is not a receipt.
+  - `refused_copies()`: each store copy under `.jin/receipts/` that is not a receipt, as a `RefusedCopy`. It never answers
+    and is reported, whether or not the directory holds the same receipt.
+  - `RefusedCopy`: `check_folder` (its folder under `.jin/receipts/`), `id` (its file stem) and `error` (the
+    `ReceiptFileError`).
   - `receipt_folder(stored)`: the folder a stored receipt's file is in.
   - `log(id)`: this machine's log, or `None` when there is none or `id` is not a receipt id's form. `id` is never
     joined into a path unchecked.

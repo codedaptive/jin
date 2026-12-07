@@ -15,15 +15,16 @@ covers = "package"
 tools  = ["git"]
 level  = "zone"
 
-# V-1, the store rebuild+answer median: threshold 436 ms = 1.5 x 290.7 ms, held at tests/validation/main.rs:30
+# V-1, the store rebuild+answer median: threshold 436 ms = 1.5 x 290.7 ms, held at tests/validation/main.rs:32
 # (source main.rs:5-6, receipts #1682). V-2, proof_at_commit over 1,000 checks and 5,000 files: threshold 30 s,
 # Orc-Jin #3913 (tests/validation/proven_many_checks.rs:23). Heap: hashing a 65 MiB file through blob_id_from_reader
-# stays under 1 MiB of extra heap, Orc-Jin #5339 (for creator #5336), held at tests/validation/memory.rs:93; the test
+# stays under 1 MiB of extra heap, Orc-Jin #5339 (for creator #5336), held at tests/validation/memory.rs:95; the test
 # asserts it, and --nocapture keeps "extra heap: N bytes" in the log. Proof heap: under 4 MiB, held at
 # tests/validation/proof_memory.rs:15, from about 0.9 MB of paths, ids and digests per 1,000 entries plus headroom;
 # Orc-Jin #5478 for creator #5336. Directory heap: reading 200 receipts of 10,000 covered files each through
 # read_directory_heads stays under 50 MiB of extra heap, held at tests/validation/directory_memory.rs:13; Orc-Jin #5684
-# (creator's 1.4 GB in tessera); the fixture has no reach member.
+# (creator's 1.4 GB in tessera); the fixture has no reach member. Store heap: first open from a whole index and
+# reopen stay under 50 MiB, held at tests/validation/store_memory.rs:15; Orc-Jin #5843.
 [[check]]
 id     = "receipts-validation"
 run    = "cargo test --manifest-path Cargo.toml --release --test validation -- --nocapture"

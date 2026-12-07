@@ -26,6 +26,8 @@ mod receipt_folder;
 mod receipts;
 mod refresh;
 mod refused;
+mod refused_copies;
+mod refused_copy;
 mod refused_line;
 mod remove_agreeing;
 mod remove_agreeing_locked;
@@ -64,6 +66,7 @@ pub use open_store::open_store;
 pub use publish_error::PublishError;
 pub use published::Published;
 use rebuild_index::rebuild_index;
+pub use refused_copy::RefusedCopy;
 use refused_line::refused_line;
 use remove_if_present::remove_if_present;
 use remove_unnamed_lists::remove_unnamed_lists;
@@ -141,6 +144,11 @@ mod results_integration;
 #[cfg(test)]
 #[path = "refresh_tests.rs"]
 mod refresh_integration;
+#[cfg(test)]
+#[path = "refused_copies_tests.rs"]
+mod refused_copies_integration;
+#[cfg(test)]
+mod refused_copy_tests;
 #[cfg(test)]
 mod refused_line_tests;
 #[cfg(test)]

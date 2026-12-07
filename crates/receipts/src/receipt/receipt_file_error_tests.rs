@@ -16,5 +16,7 @@ fn every_error_names_the_file() {
     ];
     for (error, why) in errors {
         assert_eq!(error.to_string(), format!("validation/jin/unit/x.json: {why}"));
+        let back: ReceiptFileError = serde_json::from_value(serde_json::to_value(&error).unwrap()).unwrap();
+        assert_eq!(back, error, "{why}: round trip");
     }
 }

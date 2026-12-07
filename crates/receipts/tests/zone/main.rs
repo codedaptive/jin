@@ -18,6 +18,7 @@ mod integration {
     mod reach_flow;
     mod reach_never_whole;
     mod rekey_on_change;
+    mod refused_store_copy;
     mod store_from_pull;
     mod run_in_repo_folder;
     mod proof_at_commit;
