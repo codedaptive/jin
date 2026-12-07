@@ -2,7 +2,7 @@ use std::path::Path;
 
 use ccvcslib::{GitVcs, Revision, Vcs};
 
-use super::{is_under, tree_ids, EntriesError};
+use super::{is_under, stored_blobs, tree_ids, EntriesError};
 use crate::CoverEntry;
 
 /// The covered entries as the tree of commit `commit` holds them, sorted by path; nothing is read from the folder, so
@@ -14,6 +14,5 @@ use crate::CoverEntry;
 /// nothing uncommitted; only the links' blobs are read (`tree_ids`).
 pub fn commit_entries(repo: &Path, commit: &str, under: Option<&[String]>) -> Result<Vec<CoverEntry>, EntriesError> {
     let tree = GitVcs::default().files_at_revision(repo, &Revision(commit.to_owned()))?;
-    let read = |ids: &[String]| GitVcs::default().stored_contents(repo, ids).map_err(EntriesError::from);
-    tree_ids(&tree, |path| is_under(path, under), &read)
+    tree_ids(&tree, |path| is_under(path, under), &stored_blobs(repo))
 }

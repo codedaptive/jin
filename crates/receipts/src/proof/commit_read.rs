@@ -14,6 +14,7 @@ pub(crate) struct CommitRead {
     pub(crate) checks: Vec<CheckRead>,
     /// The problems in the commit's check files.
     pub(crate) problems: Vec<checks::Problem>,
-    /// The commit's files under `validation/jin/` that look like receipts and are not.
+    /// The commit's files under `validation/jin/` that look like receipts and are not, or whose
+    /// blob cannot be read.
     pub(crate) refused: Vec<ReceiptFileError>,
 }

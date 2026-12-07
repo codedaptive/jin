@@ -1,8 +1,8 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use ccvcslib::{RevisionEntry, RevisionEntryKind};
 
-use crate::entries::{EntriesError, ReadBlobs};
+use crate::entries::ReadBlobs;
 use crate::receipt::{receipt_from_bytes, ReceiptFileError};
 
 use super::CommitReceipt;
@@ -17,11 +17,14 @@ const RECEIPT_BATCH: usize = 64;
 /// files (the test lists `tests-<hash>.txt`, any other name that does not end in `.json`, dotfiles, deeper or
 /// shallower paths) are skipped. The receipt files are read in path order, at most `RECEIPT_BATCH` blob ids per
 /// `read` call; each blob is parsed and dropped, and a parsed receipt is kept with its blob id. Each error names the
-/// file by its repo-relative path; an error from `read` passes through.
+/// file by its repo-relative path. A batch `read` that fails is narrowed: its ids are read one at a time, a blob that
+/// still cannot be read is refused as `ReceiptFileError::Io`, and the other files are still read. Every read error
+/// counts as one blob's, whatever its cause: a git that cannot start has already failed the listing in
+/// `commit_check_files`, which `read_commit` runs first.
 pub(crate) fn commit_receipts(
     tree: &[RevisionEntry],
     read: &ReadBlobs<'_>,
-) -> Result<(Vec<CommitReceipt>, Vec<ReceiptFileError>), EntriesError> {
+) -> (Vec<CommitReceipt>, Vec<ReceiptFileError>) {
     let mut chosen: Vec<&RevisionEntry> = tree
         .iter()
         .filter(|entry| entry.kind() != RevisionEntryKind::NestedRepository && is_receipt_path(&entry.path))
@@ -31,14 +34,37 @@ pub(crate) fn commit_receipts(
     let mut refused = Vec::new();
     for batch in chosen.chunks(RECEIPT_BATCH) {
         let ids: Vec<String> = batch.iter().map(|entry| entry.id.clone()).collect();
-        for (entry, bytes) in batch.iter().zip(read(&ids)?) {
-            match receipt_from_bytes(Path::new(&entry.path), &bytes) {
-                Ok(receipt) => receipts.push(CommitReceipt { receipt, id: entry.id.clone() }),
-                Err(error) => refused.push(error),
+        match read(&ids) {
+            Ok(blobs) => parse_into(&mut receipts, &mut refused, batch, blobs),
+            Err(_) => {
+                for entry in batch {
+                    match read(std::slice::from_ref(&entry.id)) {
+                        Ok(blobs) => parse_into(&mut receipts, &mut refused, std::slice::from_ref(entry), blobs),
+                        Err(error) => refused.push(ReceiptFileError::Io {
+                            path: PathBuf::from(&entry.path),
+                            error: error.to_string(),
+                        }),
+                    }
+                }
             }
         }
     }
-    Ok((receipts, refused))
+    (receipts, refused)
+}
+
+/// Parses each entry's blob, in order, keeping the receipt in `receipts` or the refusal in `refused`.
+fn parse_into(
+    receipts: &mut Vec<CommitReceipt>,
+    refused: &mut Vec<ReceiptFileError>,
+    entries: &[&RevisionEntry],
+    blobs: Vec<Vec<u8>>,
+) {
+    for (entry, bytes) in entries.iter().zip(blobs) {
+        match receipt_from_bytes(Path::new(&entry.path), &bytes) {
+            Ok(receipt) => receipts.push(CommitReceipt { receipt, id: entry.id.clone() }),
+            Err(error) => refused.push(error),
+        }
+    }
 }
 
 fn is_receipt_path(path: &str) -> bool {

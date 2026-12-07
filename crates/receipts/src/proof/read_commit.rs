@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 
-use ccvcslib::{GitVcs, RevisionEntry, RevisionEntryKind, Vcs};
+use ccvcslib::{RevisionEntry, RevisionEntryKind};
 use checks::{Check, CheckFile, Cover};
 
 use super::{
@@ -11,7 +11,7 @@ use super::{
 };
 use crate::check_cover_paths;
 use crate::cover::{cover_paths, entry_digest, CoverEntry};
-use crate::entries::{is_under, tree_ids, EntriesError};
+use crate::entries::{is_under, stored_blobs, tree_ids};
 use crate::key::check_key_with;
 
 /// What commit `rev` holds for its proof (spec s12), from the commit alone: no store, no checkout, nothing written,
@@ -24,7 +24,8 @@ use crate::key::check_key_with;
 /// could not finish. The receipts are read first, then every check's paths are worked out, then the covered entries,
 /// so a package error comes before a failed read of a covered link's blob.
 /// `rev` is resolved once; everything after reads that commit. The tree is listed once. The receipt files are read in
-/// batches (`commit_receipts`), each parsed and its bytes dropped. One `CommitReader` serves every package cover and
+/// batches (`commit_receipts`), each parsed and its bytes dropped; a receipt blob git cannot read is refused
+/// (`ReceiptFileError::Io`, by its path) and the read goes on. One `CommitReader` serves every package cover and
 /// asks git for each manifest once. The covered entries are built from the tree's blob ids with no bytes, and only
 /// the covered links' blobs are read, in bounded batches (`tree_ids`). Each covered path's digest is computed once,
 /// the first time a check needs it; each check keys the entries under its paths by borrowing them, in path order, as
@@ -39,8 +40,8 @@ pub(crate) fn read_commit(
         listed.iter().filter(|entry| entry.kind() != RevisionEntryKind::NestedRepository).cloned().collect();
     let blob_paths: BTreeSet<&str> = tree.iter().map(|entry| entry.path.as_str()).collect();
     let checked = checks::read_checks(&check_files, &|path| blob_paths.contains(path));
-    let read = |ids: &[String]| GitVcs::default().stored_contents(repo, ids).map_err(EntriesError::from);
-    let (receipts, refused) = commit_receipts(&tree, &read)?;
+    let read = stored_blobs(repo);
+    let (receipts, refused) = commit_receipts(&tree, &read);
     let reader = CommitReader::with_tree(repo, listed);
     let unders: Vec<Option<Vec<String>>> =
         checked.checks.iter().map(|check| check_under(&reader, check, &pinning(check))).collect::<Result<_, _>>()?;

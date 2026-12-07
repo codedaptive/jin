@@ -43,7 +43,7 @@ fn under_limits_the_entries() {
 }
 
 #[test]
-fn a_gitlink_is_its_commit_with_nothing_uncommitted() {
+fn an_executable_a_link_and_a_gitlink_each_get_their_content() {
     let dir = tempdir().unwrap();
     repo_with(dir.path(), &[("a.txt", "a\n")]);
     write(dir.path(), "target-text", "a.txt");
