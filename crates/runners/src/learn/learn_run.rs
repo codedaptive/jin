@@ -22,8 +22,7 @@ pub struct LearnRun {
     /// program that started. A run that never started has no entry here: `run.report` is `None` for it, which means
     /// the run was not seen.
     pub unseen: Vec<procio::Unseen>,
-    /// The error that kept the reads from being sorted (the folder read, a package cover that cannot be resolved, or
-    /// the runner's way-finding read), as given; `left_out` and `ignored` are then empty. `None` for a run that never
-    /// started.
+    /// The error that kept the reads from being sorted (the folder read after the run, or the runner's way-finding
+    /// read before it), as given; `left_out` and `ignored` are then empty. `None` for a run that never started.
     pub read_error: Option<String>,
 }
