@@ -7,6 +7,7 @@ use super::disk_reader::DiskReader;
 use super::index_paths::index_paths;
 use super::narrowing_for::narrowing_for;
 use super::problem_from_checks::problem_from_checks;
+use super::refused_notes::refused_notes;
 use super::shared_versions::shared_versions;
 use super::status_seams::StatusSeams;
 use super::with_receipt_parts::with_receipt_parts;
@@ -29,10 +30,11 @@ use std::path::Path;
 /// The folder is read once (`seams.read_folder`): each check takes its hash from that read, and a check whose receipt
 /// is on other covered code names what changed by digesting its covered subset (`seams.entry_digest`) from the read's
 /// own entries, copying none, against the covered files that receipt's own file records (`receipts::receipt_files`).
-/// Any file under validation/jin/ that is not a receipt is a problem naming it (exit 2) before any answer; a store
-/// copy that is not a receipt, from any platform, is passed over with a note (`without_bad_store_copies`) before
-/// narrowing, so no answer and no reason names it; a receipt file that cannot be read leaves the check standing on it
-/// unproven with why.
+/// Any file under validation/jin/ that is not a receipt is a problem naming it (exit 2) before any answer. A store
+/// copy that is not a receipt, from any platform, whether refused when the index was built (`refused_notes`) or found
+/// so when status reads it (`without_bad_store_copies`, before narrowing), is passed over, so the answer is as after a
+/// deleted store and no reason names it, with one note per copy after the check's other notes; a copy that cannot be
+/// read (`Io`) gets no note, and a receipt file that cannot be read leaves the check standing on it unproven with why.
 /// Opening the store rebuilds a missing or stale index from validation/jin/ (item 5); a receipt in the store alone
 /// never proves (spec s7). A receipt without a valid signature by the build that made it, whatever that build
 /// (receipts' lookup), is dropped before the check is answered, with any older receipt of its key and platform it
@@ -70,6 +72,7 @@ pub(crate) fn wired_status_with(
     }
     let store = receipts::open_store(&d.top)
         .map_err(|e| SeamError::Broke(format!("the store .jin/ cannot be opened: {e}")))?;
+    let refused = store.refused_copies();
     let read = (seams.read_folder)(&d.top);
     let disputed_tests = |dispute: &receipts::Dispute| store.disputed_tests_in_folder(dispute);
     let files =
@@ -84,7 +87,11 @@ pub(crate) fn wired_status_with(
             let narrowing = narrowing_for(c, &versions, !args.anywhere, args.max_age_ms, args.flaky_ok, now);
             let hash = hash.as_deref().map_err(String::as_str);
             let platforms = receipts::check_rules_of(c).platforms;
-            let (kept, notes) = without_bad_store_copies(store.receipts(&c.id), &files);
+            let stored = store.receipts(&c.id);
+            let (kept, mut notes) = without_bad_store_copies(stored.clone(), &files);
+            let dropped: Vec<String> =
+                stored.into_iter().filter(|s| !kept.contains(s)).map(|s| s.receipt.id).collect();
+            notes.extend(refused_notes(&refused, &c.id, &dropped));
             let candidates = receipts::narrowed_for_platforms(&kept, &narrowing, &platforms);
             let anywhere =
                 |_: &checks::Check| receipts::narrowed_candidates(&kept, &receipts::Narrowing::default());

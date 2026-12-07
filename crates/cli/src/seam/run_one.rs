@@ -19,7 +19,7 @@ use receipts::{
     answer_on_platform, check_rules_of, current_platform, dispute_for_check, flaky_counts, narrowed_for_platforms,
     standing_for_key, CheckAnswer, Narrowing, ReceiptKey, Store,
 };
-use runners::CoveredCode;
+use runners::FolderRead;
 use std::path::Path;
 
 /// `check`'s report and its share of the saving, for the repository whose top is `top` and its open `store`. Its
@@ -27,10 +27,10 @@ use std::path::Path;
 /// `local` is a run with no check file (`ccjin run -- <command>`): its report is marked local and its scope is "no
 /// check file". Every report says whether a `flaky` verdict counts for the check (`flaky_counts`).
 ///
-/// The covered code (`before`: the read `selected_checks`' refusal made before the store opened, when it made one) and
-/// the check's outside inputs are read first, and its narrowing made (`run_narrowing`). The before read also gives a
-/// package cover's paths, worked out once there from the manifests as they stand before the run (`covered_and_key`);
-/// the run's receipt names its files over them. When any of these cannot be read, the check is broken and nothing
+/// The folder is read first (`before`: the read `selected_checks`' refusal made before the store opened, when it made
+/// one), and from it the covered code and a package cover's paths, in one answer over the manifests as they stand
+/// before the run (`covered_and_key`); the run's receipt names its files over them. The check's outside inputs are
+/// read next, and its narrowing made (`run_narrowing`). When any cannot be read, the check is broken and nothing
 /// starts. Only receipts that narrowing admits for the platforms the check names (`narrowed_for_platforms`) dispute or
 /// answer: this build's, validly signed, and by default made on this machine's platform with the tool versions it has
 /// now, under the outside state it reads now (`--anywhere`: any platform and tools); a receipt it refuses shadows an older one of its
@@ -74,7 +74,7 @@ pub(crate) fn run_one(
     store: &mut Store,
     args: &RunArgs,
     local: bool,
-    before: Option<Result<CoveredCode, String>>,
+    before: Option<FolderRead>,
 ) -> (CheckReport, Option<RunCount>) {
     let rules = check_rules_of(check);
     let base = CheckReport { local, ..check_base(check) };
@@ -117,14 +117,14 @@ pub(crate) fn run_one(
     (CheckReport { receipt_file: file.flatten().or(report.receipt_file), ..report }, count)
 }
 
-/// What `covered_and_key` reads from `before` and keys, and the narrowing the run asks under (`run_narrowing`); or why
-/// the check is broken.
+/// What `covered_and_key` makes from the folder read `before` (or a read of its own with None) and keys, and the
+/// narrowing the run asks under (`run_narrowing`); or why the check is broken.
 fn ready(
     check: &Check,
     files: &[CheckFile],
     top: &Path,
     args: &RunArgs,
-    before: Option<Result<CoveredCode, String>>,
+    before: Option<FolderRead>,
 ) -> Result<(KeyedCover, Narrowing), String> {
     Ok((covered_and_key(check, files, top, before)?, run_narrowing(check, top, args)?))
 }
