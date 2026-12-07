@@ -9,13 +9,15 @@
 //! receipt id or by check (the receipt standing for its code now), with its test names when asked, `reproduce` by
 //! running a check again at a commit in a clean checkout and keeping the receipt that says what it repeated,
 //! `init` by proposing a jin.toml from the build files when none is at the top, with a learning run of each
-//! proposed check before writing it (spec s4) unless `--no-learn`, making validation/jin/ and adding the .gitattributes line `validation/jin/** -diff`, and `learn` by running each selected check once
-//! under the runners crate's tracer, writing no receipt.
+//! proposed check before writing it (spec s4) unless `--no-learn`, making validation/jin/ and adding the .gitattributes line `validation/jin/** -diff`, `learn` by running each selected check once
+//! under the runners crate's tracer, writing no receipt, and `clean` by sweeping the store's old logs and moved
+//! results files through the receipts crate, keeping every receipt.
 use super::checks_answer::checks_answer;
 use super::declared_checks::declared_checks;
 use super::glob_notes::glob_notes;
 use super::glob_problems::glob_problems;
 use super::not_checked_out_paths::not_checked_out_paths;
+use super::wired_clean::wired_clean;
 use super::wired_init::wired_init;
 use super::wired_learn::wired_learn;
 use super::wired_proven::wired_proven;
@@ -82,5 +84,9 @@ impl Proving for Wired {
 
     fn learn(&self, folder: &Path, args: &LearnArgs) -> Result<Vec<LearnOutcome>, SeamError> {
         wired_learn(folder, args)
+    }
+
+    fn clean(&self, folder: &Path, max_age_ms: u64) -> Result<Vec<String>, SeamError> {
+        wired_clean(folder, max_age_ms)
     }
 }

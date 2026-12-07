@@ -1,5 +1,5 @@
 use super::{
-    ChecksArgs, InitArgs, InstallArgs, LearnArgs, ProvenArgs, ReproduceArgs, RunArgs, ShowArgs, StatsArgs, StatusArgs,
+    ChecksArgs, CleanArgs, InitArgs, InstallArgs, LearnArgs, ProvenArgs, ReproduceArgs, RunArgs, ShowArgs, StatsArgs, StatusArgs,
     UninstallArgs,
 };
 
@@ -17,6 +17,7 @@ pub enum Command {
     Install(InstallArgs),
     Uninstall(UninstallArgs),
     Stats(StatsArgs),
+    Clean(CleanArgs),
     Help,
     Version,
 }

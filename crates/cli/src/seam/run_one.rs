@@ -25,19 +25,19 @@ use std::path::Path;
 /// `local` is a run with no check file (`ccjin run -- <command>`): its report is marked local and its scope is "no
 /// check file". Every report says whether a `flaky` verdict counts for the check (`flaky_counts`).
 ///
-/// The covered code and the check's outside inputs are read first, and its narrowing made (`run_narrowing`): when
-/// either cannot be read, the check is broken and nothing starts. Only receipts that narrowing admits for the
-/// platforms the check names (`narrowed_for_platforms`) dispute or answer: this build's, validly signed, and by
-/// default made on this machine's platform with the tool versions it has now, under the outside state it reads now
-/// (`--anywhere`: any platform and tools); a receipt it refuses shadows an older one of its key and platform, so the
-/// check runs. A named other platform's receipt is taken as recorded. Unless `--failed`, `--fresh`, the check's
-/// `fresh` or a run of it on this key that never finished says to run, the receipt `answer_on_platform` gives when
-/// asked on this platform may answer: under `here` only this machine's own; under `--sealed` only a sealed run's
-/// receipt does (spec s8). A local check's answer is in the store, where its receipts are kept (spec s4). A declared
-/// check answers only from validation/jin/ (spec s7): an answer in the store alone is written back there first when
-/// it is a whole run's receipt of a check file (`write_back_narrowed_locked`, under the same narrowing, writes no
-/// store-only kind), and the report names the file; where it is not written, a later receipt of its key standing in
-/// the directory answers, and otherwise nothing answers (`standing_answer`).
+/// The covered code (`before`, the refusal read from `selected_checks` made before the store opened, when it made one) and the check's outside inputs are read first,
+/// and its narrowing made (`run_narrowing`): when either cannot be read, the check is broken and nothing starts. Only
+/// receipts that narrowing admits for the platforms the check names (`narrowed_for_platforms`) dispute or answer: this
+/// build's, validly signed, and by default made on this machine's platform with the tool versions it has now, under the
+/// outside state it reads now (`--anywhere`: any platform and tools); a receipt it refuses shadows an older one of its
+/// key and platform, so the check runs. A named other platform's receipt is taken as recorded. Unless `--failed`,
+/// `--fresh`, the check's `fresh` or a run of it on this key that never finished says to run, the receipt
+/// `answer_on_platform` gives when asked on this platform may answer: under `here` only this machine's own; under
+/// `--sealed` only a sealed run's receipt does (spec s8). A local check's answer is in the store, where its receipts
+/// are kept (spec s4). A declared check answers only from validation/jin/ (spec s7): an answer in the store alone is
+/// written back there first when it is a whole run's receipt of a check file (`write_back_narrowed_locked`, under the
+/// same narrowing, writes no store-only kind), and the report names the file; where it is not written, a later receipt
+/// of its key standing in the directory answers, and otherwise nothing answers (`standing_answer`).
 ///
 /// Another platform's receipt never answers in place of a run here, but it can make the check's verdict: where the
 /// whole check stands on another named platform's `failed` receipt, or `flaky` one where flaky does not count
@@ -70,10 +70,11 @@ pub(crate) fn run_one(
     store: &mut Store,
     args: &RunArgs,
     local: bool,
+    before: Option<Result<CoveredCode, String>>,
 ) -> (CheckReport, Option<RunCount>) {
     let rules = check_rules_of(check);
     let base = CheckReport { local, ..check_base(check) };
-    let ((covered, definition, key), narrowing) = match ready(check, files, top, args) {
+    let ((covered, definition, key), narrowing) = match ready(check, files, top, args, before) {
         Ok(ready) => ready,
         Err(why) => {
             let broken = CheckReport { verdict: Verdict::Receipt(receipts::Verdict::Broken), reason: Some(why), ..base };
@@ -111,25 +112,27 @@ pub(crate) fn run_one(
     (CheckReport { receipt_file: file.flatten().or(report.receipt_file), ..report }, count)
 }
 
-/// The covered code, definition hash and key `covered_and_key` gives, and the narrowing the run asks under
-/// (`run_narrowing`); or why the check is broken.
+/// The covered code, definition hash and key `covered_and_key` gives from `before`, and the narrowing the run asks
+/// under (`run_narrowing`); or why the check is broken.
 fn ready(
     check: &Check,
     files: &[CheckFile],
     top: &Path,
     args: &RunArgs,
+    before: Option<Result<CoveredCode, String>>,
 ) -> Result<((CoveredCode, String, ReceiptKey), Narrowing), String> {
-    Ok((covered_and_key(check, files, top)?, run_narrowing(check, top, args)?))
+    Ok((covered_and_key(check, files, top, before)?, run_narrowing(check, top, args)?))
 }
 
-/// The code `check` covers in the repository at `top`, its definition hash made with `files`, and its key; or why
-/// the check is broken.
+/// The code `check` covers in the repository at `top` (`before` when already read, its error the check's; with None
+/// read here), its definition hash made with `files`, and its key; or why the check is broken.
 fn covered_and_key(
     check: &Check,
     files: &[CheckFile],
     top: &Path,
+    before: Option<Result<CoveredCode, String>>,
 ) -> Result<(CoveredCode, String, ReceiptKey), String> {
-    let covered = runners::cover::read_covered_code(check, top)?;
+    let covered = before.unwrap_or_else(|| runners::cover::read_covered_code(check, top))?;
     let definition = check_definition_hash_with(check, files);
     let key = make_key(&covered.hash, DefinitionHash::Hex(&definition))
         .map_err(|error| format!("ccjin cannot make this check's key: {error}"))?;

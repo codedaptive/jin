@@ -59,13 +59,16 @@ mod seam_error_from_git;
 mod seam_error_from_vcs;
 mod selected_checks;
 mod shared_folder;
+mod shared_versions;
 mod shown;
 mod standing_answer;
+mod status_seams;
 mod tracked_paths;
 mod unmatched_globs;
 mod unrun_names;
 mod untracked_text;
 mod wired;
+mod wired_clean;
 mod wired_init;
 mod wired_learn;
 mod wired_proven;
@@ -73,6 +76,7 @@ mod wired_reproduce;
 mod wired_run;
 mod wired_show;
 mod wired_status;
+mod wired_status_with;
 mod with_receipt_parts;
 mod with_receipts_line;
 
@@ -84,6 +88,8 @@ pub use run_outcome::RunOutcome;
 pub use seam_error::SeamError;
 pub use shown::Shown;
 pub use wired::Wired;
+pub(crate) use status_seams::StatusSeams;
+pub(crate) use wired_status_with::wired_status_with;
 
 // It opens the store and writes receipt files, so it is in the integration group.
 #[cfg(test)]
@@ -167,6 +173,8 @@ mod seam_error_from_vcs_tests;
 #[cfg(test)]
 #[path = "not_checked_out_paths_tests.rs"]
 mod not_checked_out_paths_integration;
+#[cfg(test)]
+mod shared_versions_tests;
 #[cfg(test)]
 mod tracked_paths_tests;
 #[cfg(test)]

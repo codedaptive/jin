@@ -1,6 +1,6 @@
 //! help_text: what `ccjin help` prints.
 
-/// The verbs of this build and their options, what this build does not have, the exit codes (spec s9) and those of
+/// The verbs of this build and their options, which verbs answer in this build, the exit codes (spec s9) and those of
 /// ccjin learn (s8), the tokens-saved paragraph with the record of runs that ccjin stats reads (s16), and a next step
 /// as the last line.
 pub fn help_text() -> &'static str {
@@ -20,6 +20,7 @@ usage:
   ccjin reproduce <receipt> [--at <commit>] [--tolerance <p>%] [--json]
   ccjin reproduce --check <id> --at <commit> --claim <name>=<value> [--tolerance <p>%] [--json]
   ccjin stats [--since <time>] [--json]
+  ccjin clean [--older-than <time>] [--json]
   ccjin help
   ccjin --version
 
@@ -36,6 +37,7 @@ verbs:
   reproduce  runs a receipt's check again at its commit in a clean checkout, or a check against a claimed number,
              and says whether the numbers agree within the tolerance; writes a receipt saying what it repeated
   stats      what ccjin run did on this machine: calls, checks run and answered, time spent and saved; starts no check
+  clean      removes the store's logs and moved results files older than an age (30d unless told); receipts are kept
 
 this build:
   ccjin run answers, for declared checks and for -- <command>.
@@ -47,8 +49,7 @@ this build:
   ccjin install and ccjin uninstall answer.
   ccjin reproduce answers, for a receipt and for a claim at a commit.
   ccjin stats answers.
-  clean is not in this build.
-  It answers exit 2, \"ccjin clean is not in this build\".
+  ccjin clean answers.
 
 options:
   --json           one JSON object with the same facts, plus exit and next
@@ -65,6 +66,7 @@ options:
   --max-age <time> status, proven: count a fresh check's receipt no older than <time>, e.g. 1h (s, m, h, d)
   --tolerance <p>% reproduce: how far a number may move from the first and still agree (default 10%)
   --since <time>   stats: the window's start, 7d unless told, e.g. 1h (s, m, h, d)
+  --older-than <time> clean: remove what is older than <time>, 30d unless told, e.g. 7d (s, m, h, d)
   --no-learn       init: make no learning run of the proposed checks
   --at <commit>    reproduce: run a receipt's check at <commit>, which must hold the receipt's covered code
   --log            show: print the receipt's whole output, where its log is on this machine
@@ -75,7 +77,7 @@ exit codes (the first that applies):
   2  usage error, a problem in a check file, no check matches, not a git repository, a commit that does not resolve,
      a check file ccjin init cannot propose (a build file it cannot resolve, or a clash with a check file)
   1  at least one check failed
-  5  a run hung or broke, a check is disputed, install could not write, or init could not read or write
+  5  a run hung or broke, a check is disputed, install could not write, or init could not read or write, or clean could not open the store
   3  a check's runner or tool is not available
   4  a check ran no test
   7  a check is flaky, and flaky does not count for it

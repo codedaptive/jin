@@ -43,7 +43,7 @@ pub(super) fn run_locked(
         let scratch = RunScratch::new().map_err(|error| format!("ccjin cannot make the run's scratch folder: {error}"))?;
         let last_tests = last_list.as_deref().and_then(|list| read_test_list(top, &check.id, list));
         let earlier_list = last_list.filter(|_| last_tests.is_some());
-        let options = RunOptions { names, sealed, last_tests, before: Some(covered.clone()) };
+        let options = RunOptions { names, sealed, last_tests, before: Some(covered) };
         let started_ms = now_ms();
         let (MeasureRun { run, numbers }, tools) = run_measure_and_versions(
             check,
@@ -64,7 +64,11 @@ pub(super) fn run_locked(
         };
         let inputs =
             RunInputs { scope, started_ms, sealed, earlier_list, replaces, numbers, log, tools, ..run_inputs_for(top) };
-        receipt_from_run(check, files, &covered, &run, inputs)
+        // The covered code moved into `options.before` above, so it is always there; the arm keeps this unwrap-free.
+        let Some(covered) = options.before.as_ref() else {
+            return Err("the run's covered code was not kept".to_string());
+        };
+        receipt_from_run(check, files, covered, &run, inputs)
     });
     (answer, unrun, moved)
 }

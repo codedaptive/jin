@@ -1,4 +1,4 @@
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::collections::BTreeMap;
 
 use checks::{Check, CheckFile, Cover, Kind};
@@ -71,8 +71,8 @@ fn stored(id: &str, started_ms: u64, verdict: receipts::Verdict, code: &[CoverEn
 }
 
 /// A case: its name, the check, the check files it was read from, its covered-code hash or why it could not be read,
-/// what `StatusReads::covered_code` gives, how many times check_status calls it, its receipts, the narrowing asked
-/// under, the answer.
+/// the covered code whose entries `StatusReads::entries` gives, how many times check_status calls it, its receipts,
+/// the narrowing asked under, the answer.
 type Row<'a> = (
     &'a str,
     Check,
@@ -504,16 +504,16 @@ fn check_status_answers_only_from_a_shared_receipt_of_the_key() {
         Some(first) if ["dddddddddddddddd", "1414141414141414"].contains(&first.id.as_str()) => vec!["t_alpha".to_string()],
         _ => Vec::new(),
     };
-    // The row's covered code, given to check_status through the reads, which count each call.
-    let read: RefCell<Result<CoveredCode, String>> = RefCell::new(Err(String::new()));
+    // The row's covered code, whose entries are lent to check_status through the reads, which count each call.
+    let read: Cell<Result<&[CoverEntry], &str>> = Cell::new(Err(""));
     let calls = Cell::new(0);
-    let covered_code = |_: &Check| {
+    let entries = |_: &Check| {
         calls.set(calls.get() + 1);
-        read.borrow().clone()
+        read.get().map_err(String::from)
     };
-    let reads = StatusReads { disputed_tests: &disputed_tests, covered_code: &covered_code };
+    let reads = StatusReads { disputed_tests: &disputed_tests, entries: &entries };
     for (name, check, files, hash, covered, entries_read, candidates, narrowing, expected) in rows {
-        *read.borrow_mut() = covered.cloned().map_err(String::from);
+        read.set(covered.map(|covered| covered.entries.as_slice()));
         calls.set(0);
         assert_eq!(check_status(&check, files, base(), hash, &candidates, &narrowing, &reads), expected, "{name}");
         assert_eq!(calls.get(), entries_read, "{name}: times the entries were read");

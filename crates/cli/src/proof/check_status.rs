@@ -82,10 +82,10 @@ fn unproven(base: CheckReport, reason: Option<String>) -> CheckReport {
 
 /// The check's latest receipt does not answer: its code changed (the changed paths say which), or its verdict
 /// is one that never answers. A receipt on the same covered-code `hash` has no changed paths and the does-not-answer
-/// reason, and reads no entries: on equal hashes no file can differ. Only a receipt on other code reads the check's
-/// covered code (`reads.covered_code`) to name the changed paths, and names them only when ccjin's reading of the cover
+/// reason, and reads no entries: on equal hashes no file can differ. Only a receipt on other code reads the folder's
+/// entries (`reads.entries`) to name the changed paths, and names them only when ccjin's reading of the cover
 /// (`cover_of`) hashes to the runners crate's `hash`: otherwise the list would be taken over other files than the key
-/// was. When the covered code cannot be read, or `cover_of` cannot read the cover (a package it cannot resolve), the
+/// was. When the entries cannot be read, or `cover_of` cannot read the cover (a package it cannot resolve), the
 /// reason says so with its error.
 fn changed(base: CheckReport, receipt: &Receipt, check: &Check, hash: &str, reads: &StatusReads<'_>) -> CheckReport {
     let named = CheckReport {
@@ -97,7 +97,7 @@ fn changed(base: CheckReport, receipt: &Receipt, check: &Check, hash: &str, read
     if receipt.code.before == hash {
         return CheckReport { changed: Vec::new(), ..unproven(named, Some(does_not_answer(receipt))) };
     }
-    let cover = match (reads.covered_code)(check).and_then(|covered| cover_of(check, &covered.entries)) {
+    let cover = match (reads.entries)(check).and_then(|entries| cover_of(check, entries)) {
         Ok(cover) => cover,
         Err(why) => {
             return unproven(named, Some(format!("ccjin cannot name what changed since receipt {}: {why}", receipt.id)))
