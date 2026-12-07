@@ -12,7 +12,7 @@ use procio::CleanRun;
 use receipts::{Outcome, Verdict};
 
 use super::{collapse_folders, repo_relative, sort_reads, LearnRun};
-use crate::cover::{covered_code_in, package_paths, read_folder, way_finding_in, CoveredCode, EntriesReader};
+use crate::cover::{covered_code_and_package_in, read_folder, way_finding_in, CoveredCode};
 use crate::run::run_check_with;
 use crate::{CheckRun, RunOptions, Watch};
 
@@ -50,7 +50,7 @@ pub fn learn_check(check: &Check, repo_root: &Path, log: &Path, scratch: &Path, 
     };
     let options = RunOptions { before: Some(before), ..RunOptions::default() };
     let traced = RefCell::new((BTreeSet::new(), Vec::new()));
-    let run = run_check_with(check, repo_root, log, scratch, watch, &options, false, &|spec| {
+    let run = run_check_with(check, repo_root, log, scratch, watch, &options, Some(&package), false, &|spec| {
         let traced_run = procio::run_traced(spec, &CleanRun::default());
         *traced.borrow_mut() = (traced_run.read, traced_run.unseen);
         traced_run.report
@@ -65,12 +65,12 @@ pub fn learn_check(check: &Check, repo_root: &Path, log: &Path, scratch: &Path, 
     }
 }
 
-/// The one read of the folder before the run. The package cover is resolved here, not after the run, because
-/// `EntriesReader` reads a manifest's bytes from disk when asked, and the run may change them.
+/// The one read of the folder before the run, its covered code and package cover from `covered_code_and_package_in`.
+/// The package cover is resolved here, not after the run, because a manifest's bytes are read from disk when asked,
+/// and the run may change them; the run's after-run hash rereads these same paths.
 fn before_run(check: &Check, repo_root: &Path) -> Result<BeforeRun, String> {
     let folder = read_folder(repo_root)?;
-    let before = covered_code_in(&folder, check)?;
-    let package = package_paths(&EntriesReader::at(repo_root, &folder.entries), check)?;
+    let (before, package) = covered_code_and_package_in(&folder, check)?;
     Ok((before, package, way_finding_in(&folder, check)))
 }
 

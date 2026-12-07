@@ -67,7 +67,8 @@ it, so a run's before and after hashes are never one shared read. One read is sh
   (`None` prints none) and whether the output also goes to stderr. It has no hang window: how long a silent, idle run
   may go before it is stopped as hung is the check's own `idle_secs`. `Watch::default()` is procio's own settings.
 - `RunOptions`: the caller's choices for one run: named tests, a sealed run, the last list of test names and the
-  caller's before-read.
+  caller's before-read. `run_measure_and_versions_from` does not read `before`; it takes the before read with its
+  package paths as a parameter of its own.
 - `CheckRun`: what one run gives: the outcome, the test entries, procio's report, the covered-code hash before and
   after, the missing tests, and where the results file is and where an earlier one was moved. The default is a run
   with no verdict: `broken`, nothing started.
@@ -127,6 +128,12 @@ it, so a run's before and after hashes are never one shared read. One read is sh
 - `run_measure_and_versions(check, numbers, repo_root, log, scratch, watch, options)`: a measure's `MeasureRun` and its
   tool versions, watched and stopped as hung and at its limit as `run_check_and_versions` is. A check of another kind
   runs as `run_check_and_versions` runs it, with no numbers.
+- `run_measure_and_versions_from(check, numbers, repo_root, log, scratch, watch, options, before: (CoveredCode,
+  Vec<String>)) -> (MeasureRun, BTreeMap<String, String>)`: as `run_measure_and_versions`, with `before` the pair
+  `cover::covered_code_and_package_in` returns, used as the run's before read and its package. `options.before` is not
+  read: the pair's covered code replaces it. `sealed`, `names` and `last_tests` behave as in
+  `run_measure_and_versions`. The run resolves no package of its own, and the after-run hash rereads exactly the
+  pair's package paths (spec s8, item 3).
 - `reproduce_measure_and_versions(check, numbers, repo_root, commit, log, scratch, watch)`: the same at `commit`, in a
   clean checkout made under `scratch` and removed whatever the outcome. A commit or checkout that cannot be made is
   `broken` with the reason, nothing runs, and it is never `proven` without a run.
