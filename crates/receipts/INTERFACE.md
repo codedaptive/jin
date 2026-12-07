@@ -1,0 +1,294 @@
+# receipts: the public surface
+
+What this file is: every item `src/lib.rs` exports, grouped by module, with what each promises its caller: what it takes,
+what it gives, when it errs and what it never does. Behaviour is the spec's (`docs/spec/SPEC-jin.md`): an entry names the
+section it serves and does not restate it. A plain data type promises only its fields. Questions about a commit are asked
+through ccvcslib. A path inside a receipt or an entry is repo-relative and `/`-separated.
+
+`STORE_DIR` and `MOVED_RESULTS` are listed under store as crate-root constants.
+
+## build (spec s7, guard 4)
+
+- `build_key(build)`: the 32-byte signing key of a build, the same on every machine. Public by design.
+- `sign(id, build)`: the build's signature over a receipt id, 64 lowercase hex.
+- `signature_valid(receipt)`: true only when the receipt carries a build and a signature and the signature is the one
+  that build makes over `receipt.id`. It trusts `receipt.id`; it does not rehash the text.
+
+## cover (spec s4, s8)
+
+- `CoverEntry`: one file, link or submodule by repo-relative path, with its `EntryContent`.
+- `EntryContent`: what the hash is taken over: `File`, `Link` or `Submodule`.
+  - `EntryContent::file(executable, bytes)`: a file whose git blob id is not known; the id is computed from the bytes.
+  - `EntryContent::file_with_id(executable, bytes, id)`: a file whose git blob id the caller supplies (lowercase hex),
+    so a checkout that differs from the commit only by git's conversions hashes as the commit does.
+- `CoverRules`: a check's `ignore` patterns and `also` paths. `also` wins over `ignore`.
+- `check_cover_rules(check)`: the rules a check declares, as it holds them.
+- `check_cover_paths(check, pinning)`: the paths to list a check's entries under, sorted and unique, or `None` for the
+  whole repository. A package cover gives `None` here, which can only cover more; it is not resolved.
+- `covered_entries(entries, rules)`: the entries the check covers, sorted by path. ccjin's own folders and every
+  `jin.toml` are never in it.
+- `ignore_matches(pattern, path)`: whether one `ignore` pattern matches a path.
+- `bytes_digest(entry)`: the digest of an entry's kind and content, the path not included. A change of the executable
+  bit alone changes it.
+- `entry_digest(entry)`: the digest the covered-code hash uses for one entry. A file's is taken over its git blob id.
+  A folder checkout in a SHA-256 repository, or a CRLF checkout the caller gave no id for, does not match its commit's
+  digest: that costs a run, never a wrong answer.
+- `blob_id_from_reader(reader, len)`: the SHA-1 git blob id (`blob <len>\0` then the bytes, lowercase hex) of the `len`
+  bytes a reader gives, as `io::Result<String>`. It streams through a fixed buffer and never holds the bytes whole. A
+  reader that gives fewer or more than `len` bytes is `InvalidData`, never a wrong id. It is the one place the blob id
+  is computed; `entry_digest` uses it.
+- `file_digests(entries, rules)`: each covered entry's path and `entry_digest`.
+- `code_hash(entries, rules)`: the covered-code hash. The order the entries arrive in does not change it.
+- `code_hash_borrowed(entries, rules)`: `code_hash` over borrowed entries (`&[&CoverEntry]`): the same hash `code_hash`
+  gives for the same entries, without copying the entries or their bytes.
+- `code_hash_of_digests(digests, rules)`: the covered-code hash from a map of path to entry digest (`file_digests`'
+  shape): SHA-256 over `path\0digest\n` for each path the rules cover, in path order. Uncovered paths are left out, so
+  it equals `code_hash` on the entries the digests came from, whether or not the map was filtered.
+
+## digest
+
+- `sha256_hex(bytes)`: SHA-256 as 64 lowercase hex.
+
+## key (spec s8)
+
+- `ReceiptKey`: the covered-code hash and the check's definition hash, lowercase hex; nothing else. The platform and tool
+  versions are never part of it.
+- `DefinitionHash`: a definition hash as the caller has it, raw bytes or a hex string.
+- `KeyError`: `NotHex`, a part of the key that is empty or not hex.
+- `make_key(code_hash, definition)`: a key, or `KeyError::NotHex`. Both parts are stored lowercase.
+- `check_definition_hash_with(check, files)`: the check's definition hash, with a measure's numbers read from `files`,
+  the check files the check came from.
+- `check_key(entries, check, files)`: the key the check's receipt answers for over `entries`. The check's own results
+  file is left out of the code even where `also` names it.
+
+## entries (spec s4, s12)
+
+- `commit_entries(repo, commit, under)`: the covered entries as the commit's tree holds them, sorted by path. It reads
+  nothing from the folder. `commit` is an object id: anything else is `EntriesError::Git` before git runs. ccjin's own
+  folders and every `jin.toml` are never entries.
+- `EntriesError`: why entries could not be read: `Git`, `BadOutput` or `NotUtf8Path`.
+
+## directory (spec s7)
+
+- `check_folder_name(check_id)`: the name of the check's folder under `validation/jin/` and `.jin/receipts/`. It is the
+  same on every platform and for every run, and two ids never give the same name but for a 64-bit hash collision.
+- `check_dir(repo_root, check_id)`: `<repo_root>/validation/jin/<check_folder_name>`.
+- `check_folder_candidates(check_id)`: the folders to read for a check, repo-relative with `/` on every platform, the
+  hashed name first, then the raw-id folder when there is one.
+- `legacy_check_folder(folder, check_id)`: the raw-id folder beside `folder`, or `None` when the id is not one plain
+  name or is already `folder`'s name.
+- `test_list_name(hash)`: `tests-<hash>.txt`.
+- `read_test_list(repo_root, check_id, hash)`: the names in a check's list, from the first folder that holds it; `None`
+  when it is in none, is not UTF-8 or cannot be read.
+- `read_directory(repo_root)`: a `DirectoryListing` of every receipt file under `validation/jin/<folder>/`, in path
+  order. A file that is not a receipt is listed in `refused`, not dropped; no directory is an empty listing.
+- `DirectoryListing`: `receipts` that read back, and `refused` with why each other `*.json` file is not a receipt.
+- `directory_fingerprint(repo_root)`: a hash of what the directory holds, changed by any file added, removed or
+  rewritten there. No directory is the hash of empty input.
+- `write_atomic(target, bytes, scratch_dir)`: `bytes` at `target` whole or not at all. A write killed before the
+  rename leaves nothing at `target`.
+
+## lookup (spec s7, s8, s9, s12, s13)
+
+The candidates are the caller's `StoredReceipt`s (`Store::receipts`).
+
+- `Answer`: the receipt that answers and whether it is in the shared directory.
+- `CheckRules`: what the check asks of its receipts: `platforms`, `fresh`, `flaky_ok`.
+- `check_rules_of(check)`: those rules from the check as declared.
+- `Narrowing`: what the caller narrows by (`here`, `max_age_ms`, `now_ms`, `reach_ok`, `flaky_ok`, `build`, `outside`).
+  The default is not a time: a caller that sets `max_age_ms` sets `now_ms` too.
+- `flaky_counts(rules, narrowing)`: whether a `flaky` verdict counts as proven: the check sets it or the caller asks.
+- `narrowed_candidates(candidates, narrowing)`: the candidates the narrowing admits for a check naming no platforms,
+  none of them shadowed by a later receipt the narrowing refuses.
+- `narrowed_for_platforms(candidates, narrowing, platforms)`: the same for a check that names `platforms`. A receipt
+  without a valid build signature is refused even by the default narrowing.
+- `CheckAnswer`: the receipt that answers, if one does, and the named platforms still owed a proof.
+- `answer_on_platform(candidates, key, rules, platform)`: a `CheckAnswer` for `key`. `fresh` is not applied.
+- `newest_counting(candidates, key, rules)`: the newest receipt that counts, whatever its verdict. It applies no dispute
+  and no `fresh` rule.
+- `reach_answer(candidates, key, rules, base)`: the answer for a `--reach <base>` run; only a reach receipt of that base
+  counts, and a whole run's never does.
+- `Standing`: where a check stands on one key: the `answer`, the `receipt` that stands, its `age_ms`, whether it
+  `counts`, the `missing_platforms`, the `others` and any `dispute`.
+- `standing_for_key(candidates, key, rules, narrowing)`: a `Standing`. The check is never `proven` beside a newest
+  `failed` receipt of a counted platform.
+- `whole_check_receipt(standing, rules, narrowing)`: the receipt the whole check stands on across its named platforms,
+  or `None`. `standing.answer` stays this machine's.
+- `Dispute`: the receipts of each platform whose counted receipts disagree, oldest first.
+- `dispute_for_check(candidates, key, rules)`: the `Dispute` among the receipts that count, or `None`. A pass on one
+  platform beside a failure on another is not a dispute.
+- `disputed_tests(dispute, ran, skipped)`: the test names a dispute is about, sorted, each once. `ran` and `skipped`
+  give a receipt's list and skipped names; a receipt they cannot read passes nothing.
+- `unmatched_for_key(candidates, key, here)`: why nothing answers `key` on this machine: the newest whole-run receipt
+  and its `Mismatch`, or `None` when none exists or the newest here matches.
+- `ChangeKind`: `Added`, `Removed` or `Modified`.
+- `FileChange`: a covered path and its `ChangeKind`.
+- `changed_since(receipt, entries, rules)`: the covered files that differ from the receipt's record, sorted by path. What
+  no check covers is never reported.
+- `changed_since_digests(receipt, digests, rules)`: `changed_since` from a map of path to entry digest, without holding
+  file contents. It gives the same added, removed and modified list, sorted by path. Uncovered paths in `digests` count
+  as absent; paths no check covers (spec s4) are never reported.
+
+## platform (spec s4, s7, s8)
+
+- `current_platform()`: this machine as `<os>-<arch>`.
+- `now_ms()`: milliseconds since the Unix epoch, now.
+- `Here`: this machine's platform and its tools' versions, as the caller gives them in `Narrowing.here`.
+- `UNREADABLE_VERSION`: the word for a tool version that cannot be read. It never matches any version.
+- `Mismatch`: what keeps a receipt from answering here: `Platform` or `Tool`.
+- `mismatch_of(receipt, here)`: the first mismatch, the platform before the tools, or `None` when the receipt was made
+  here. A tool `here` has that the receipt does not record does not matter.
+
+## process
+
+- `process_alive(pid)`: whether that process exists. A process of another user counts as alive. Pid 0 and a pid that is
+  not one process give false.
+
+## proof (spec s12, s13)
+
+Each reads from git alone; nothing is read from the folder, written or stored.
+
+- `CommitFiles`: a commit's id, its whole tree and its check files.
+- `CommitFilesError`: `NoSuchCommit` or `Git`.
+- `commit_check_files(repo, rev)`: the commit's `CommitFiles`. A check file is any `jin.toml` that is not a gitlink,
+  sorted by path. `rev` naming no commit is `NoSuchCommit`.
+- `CheckProof`: one check at a commit: its key and the receipt that governs it, `None` for unproven.
+- `CommitProof`: a commit's checks with their receipts, the problems in its check files and the files it refused.
+- `ProofError`: `NoSuchCommit`, `Entries`, `Key` or `Package`.
+- `PackageProblem`: a package cover that could not be resolved, with the check's place and why.
+- `proof_at_commit(repo, rev, pinning)`: the `CommitProof` under each check's own rules and the default narrowing. A
+  package cover that cannot be resolved fails the whole proof; it is not skipped.
+- `NarrowedProof`: a `CommitProof` and each check's `Standing`, in the same order.
+- `proof_at_commit_with(repo, rev, pinning, narrowing)`: the `NarrowedProof` under the caller's narrowing. Each check's
+  receipt is `whole_check_receipt`'s.
+- `base_receipt_at(repo, base, check, definition_hash, pinning)`: the `Reach` member a `--reach <base>` run carries, or
+  `Ok(None)` when the base has no passing whole-run receipt of the check from this platform under that definition
+  hash. Its `tests` are empty.
+- `base_receipt_at_narrowed(repo, base, check, definition_hash, pinning, narrowing)`: the same under `narrowing`'s
+  `build` and `flaky_ok`. A base whose newest receipt is not validly build-signed gives `None`.
+- `disputed_tests_at_commit(repo, commit, dispute)`: `disputed_tests` read from the commit alone, `commit` an object
+  id. A git error, a missing list or an unreadable file gives that receipt nothing.
+
+## receipt (spec s7)
+
+A receipt is never changed. Sealing makes a new one; nothing here edits a file.
+
+- `Receipt`, `FullReceipt`: one receipt; and the receipt with the parts added later (`numbers`, `reproduces`,
+  `replaces`, `skipped_tests`). A `FullReceipt` with none of them has the text, and so the id, of its `Receipt`.
+- `CheckPart`, `CodePart`, `Outcome`, `TestsPart`, `TimePart`, `LogPart`: the parts of a receipt, by their fields.
+- `FailingTest`, `Number`, `OutsideEntry`, `OutsideState`, `Reach`, `Repeated`, `ReproducesPart`: members a receipt
+  carries, by their fields.
+- `Verdict`: the verdict, written by its JSON name. `Broken` is the default.
+- `verdict_label(verdict)`: the verdict's name as the spec writes it.
+- `verdict_answers(verdict)`: true only for `proven`, `failed` and `flaky`.
+- `RunScope`: the kind of run that made a receipt, which decides whether it is shared (spec s7 store table).
+- `StoredReceipt`: a receipt with its `RunScope` and whether it is in the shared directory.
+- `DurationWord`, `Durations`, `TimeAnswer`: what a receipt knows of each of its times.
+- `duration_word_text(word)`: the word's JSON text.
+- `receipt_times(receipt)`: the wall, CPU and build times as `TimeAnswer`s.
+- `key_of(receipt)`: the key the receipt answers for.
+- `receipt_text_without_id(receipt)`: the compact JSON text, keys sorted, with `id` and `signature` left out.
+- `receipt_id(receipt)`: the first 16 hex of the SHA-256 of that text.
+- `SealedReceipt`: a receipt with its id set and the exact text of its file.
+- `seal_receipt(receipt)`, `seal_receipt_built(receipt, build)`: a `SealedReceipt`; the second is made by `build` and
+  signed. The caller scrubs first, then seals. The sealed receipt equals its read-back.
+- `NotFinite`: the name of a number that is NaN or infinite.
+- `seal_full_receipt(full)`, `seal_full_receipt_built(full, build)`: as above over a `FullReceipt`. A number, a claim's
+  value or a tolerance that is not finite is refused as `NotFinite`, and nothing is sealed.
+- `ReceiptFileError`: why a file is not a receipt: `Io`, `NotJson`, `NameMismatch` or `BadShape`.
+- `read_receipt_file(path)`, `read_full_receipt_file(path)`: the receipt in one file. The file's name, its `id` and the
+  id its text hashes to must agree, or the file is refused as `NameMismatch`.
+
+## reproduce (spec s14)
+
+- `DEFAULT_TOLERANCE`: 0.10, as a fraction.
+- `verdict_agrees(first, second)`: `proven` and `flaky` agree with each other, `failed` with `failed`, nothing else.
+- `number_agrees(first, second, tolerance)`: the same unit and the difference within `tolerance`. Names are not compared.
+- `claim_agrees(claim, numbers, tolerance)`: false when `numbers` holds no number of the claim's name.
+- `receipt_agrees(first, second, tolerance)`: the verdict agrees and every number of `first` agrees with `second`'s.
+- `ran_on_commit_code(code, commit_code)`: true only when the code before and after the run both hash to `commit_code`.
+- `reproducible_at_commit(code, commit_code)`: true for a clean folder, else as `ran_on_commit_code`.
+
+## run (spec s11)
+
+- `RunOutput`: what a run hands back for publishing.
+- `RunAnswer`: `Ran` with its receipt and `Published`, or `AnsweredByFirst` with the receipt a waited-for holder made.
+- `RunError`: `Io`, `Publish` or `Run`.
+- `run_exclusive_narrowed(store, check_id, key, narrowing, interval, on_wait, run)`: `run` under the folder's lock. A
+  caller that waited is answered by a receipt published meanwhile, if one the narrowing admits answers `key`, and does
+  not run. A failed `run` publishes nothing and clears its start mark. The lock is let go on return.
+
+## lock (spec s11)
+
+- `acquire_lock(path, interval, on_wait)`: the run lock at `path`, waiting while another caller holds it and calling
+  `on_wait` once per `interval`. The system drops it when the process dies.
+- `LockHeld`: the lock and whether the caller waited for it.
+- `RunLock`: the held lock; dropping it releases it.
+
+## scrub (spec s7)
+
+- `ScrubContext`: what the scrub takes out: the repository root, the host name and the caller's environment values.
+- `host_name()`: this machine's host name, or an empty string when the system gives none.
+- `machine_label(configured, host_name)`: the configured name, trimmed, else 12 hex of the host name's SHA-256.
+- `looks_secret(word)`: whether a word looks like a key or token. It leans toward masking.
+- `remove_secrets(text)`: `text` with each secret-looking word replaced by `[removed]`. Whitespace and other words are
+  unchanged.
+- `scrub_text(text, ctx)`: `text` safe to share: a path under the repository root is written from its top, any other
+  absolute path, the host name and the context's environment values are replaced by markers, then `remove_secrets`.
+- `MESSAGE_LIMIT`: 2000, the most characters a shared message or reason keeps.
+- `scrub_message(message, ctx)`: `scrub_text`, then cut to `MESSAGE_LIMIT` characters with `…` after it when longer.
+- `scrub_test_name(name)`: the name unchanged, or `secret-<16 hex>` when part of it looks secret; the result still
+  compares from run to run.
+- `scrub_receipt(receipt, ctx)`: the receipt safe to share. Scrub, then seal.
+- `scrub_full_receipt(full, ctx)`: the same with the parts a `FullReceipt` adds.
+
+## store (spec s6, s7, s10, s11)
+
+- `open_store(repo_root)`: the store `<repo_root>/.jin/`, made when missing, with its own `.gitignore`; the repository's
+  ignore file is never touched. The index is built again when it is missing, unreadable or out of date.
+- `STORE_DIR`: `.jin`, the store's folder at the top of the working folder; exported from the crate root so callers can
+  use the name rather than spell it.
+- `MOVED_RESULTS`: `moved-results`, the store folder that holds the earlier results files moved out of a run's way (spec
+  s10); exported from the crate root so callers can use the name rather than spell it.
+- `Store`: the local store of one working folder. Its reads answer from the index loaded at `open_store` or the last
+  `refresh`.
+  - `refresh()`: reads the index again.
+  - `receipt(id)`, `receipts(check_id)`: a receipt of any check by id, and every receipt known for a check. A malformed
+    id gives `None`. The directory's entry wins when an id is in both.
+  - `full_receipt(id)`: the receipt with its later parts, read from its file. `None` when it no longer reads back.
+  - `refused()`: one line for each file in the directory that is not a receipt.
+  - `receipt_folder(stored)`: the folder a stored receipt's file is in.
+  - `log(id)`: this machine's log, or `None` when there is none or `id` is not a receipt id's form. `id` is never
+    joined into a path unchecked.
+  - `results(id)`, `test_names(id)`: a run's full results, and its scrubbed test names, sorted and each once. `None`
+    when missing, unreadable or, for names, not hashing to the receipt's list.
+  - `lock_path()`: the file the run lock is taken on.
+  - `mark_start(check_id, key)`, `clear_mark(mark)`, `clear_dead_marks(check_id, key)`, `unfinished(check_id, key)`: the
+    start marks of a run that may not finish. `unfinished` is true when a mark's process is gone. A live mark is never
+    cleared.
+  - `publish(sealed, test_names, scope, log, results)`: keeps a sealed receipt in the store and, when its kind allows,
+    in the directory, replacing the same check's earlier receipt for the platform. `PublishError::ListMismatch` when
+    the names do not hash to the receipt's list; nothing is then kept. Any other run is kept in the store only.
+  - `remove_agreeing(check_id, key)`, `remove_agreeing_locked(check_id, key, interval, on_wait)`: remove this
+    platform's receipts that a newer valid one makes redundant, and return their ids. A reach receipt and other
+    platforms' receipts are never removed. The `_locked` form takes no lock and writes nothing when nothing would go.
+  - `write_back_locked`, `write_back_narrowed_locked`, `write_back_reach_locked`, `write_back_reach_narrowed_locked`:
+    write a store-only receipt into the directory and answer whether it is there afterwards. A later receipt of the same
+    key on the platform stands over it. The caller answers from the receipt only when the answer is true.
+  - `disputed_tests_in_folder(dispute)`: `disputed_tests` read from this folder.
+  - `sweep_report(max_age_ms, now_ms)`: removes the store's logs and moved results files older than `max_age_ms` at
+    `now_ms`, and nothing else, and returns a `Swept`. Results, receipts, the index, marks and the shared directory are
+    never touched. It takes no lock and is safe to repeat. A failure is listed and the rest of the sweep still runs.
+  - `sweep(max_age_ms, now_ms)`: `sweep_report`'s `removed` alone; the failures are not given.
+- `Swept`: `removed`, the files removed, and `failed`, each thing it could not remove or list. Paths are relative to
+  `.jin/` and `/`-separated; `removed` never holds a folder.
+- `SweepFailure`: one failed path and why.
+- `Published`: whether a publish went into the shared directory and the ids it replaced there.
+- `PublishError`: `Io` or `ListMismatch`.
+- `StartMark`: the mark of one attempt: check, key, process and start time.
+
+## test_names (spec s7)
+
+- `test_list_text(names)`: the list file's text: names sorted, each once, one to a line.
+- `test_list_hash(names)`: the first 16 hex of the SHA-256 of that text; the name a receipt gives its list.
+- `missing_tests(earlier, now)`: the names in `earlier` not in `now`, scrubbed, sorted, each once.

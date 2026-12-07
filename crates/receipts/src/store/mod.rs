@@ -41,6 +41,9 @@ mod store_check_dir;
 mod store_index;
 mod store_receipts;
 mod sweep;
+mod sweep_failure;
+mod sweep_report;
+mod swept;
 mod test_names;
 mod unfinished;
 mod write_back_locked;
@@ -52,6 +55,7 @@ mod write_back_when;
 use dead_marks::dead_marks;
 use is_log_name::is_log_name;
 use is_receipt_id::is_receipt_id;
+pub use layout::{MOVED_RESULTS, STORE_DIR};
 use load_index::load_index;
 use moved_at_ms::moved_at_ms;
 use old_enough::old_enough;
@@ -69,6 +73,8 @@ pub use store::Store;
 use store_check_dir::store_check_dir;
 use store_index::StoreIndex;
 use store_receipts::store_receipts;
+pub use sweep_failure::SweepFailure;
+pub use swept::Swept;
 #[cfg(test)]
 mod test_reach_receipt;
 #[cfg(test)]

@@ -32,8 +32,9 @@ pub(crate) mod test_repo;
 
 pub use build::{build_key, sign, signature_valid};
 pub use cover::{
-    bytes_digest, check_cover_paths, check_cover_rules, code_hash, covered_entries, entry_digest, file_digests,
-    ignore_matches, CoverEntry, CoverRules, EntryContent,
+    blob_id_from_reader, bytes_digest, check_cover_paths, check_cover_rules, code_hash, code_hash_borrowed,
+    code_hash_of_digests, covered_entries, entry_digest, file_digests, ignore_matches, CoverEntry, CoverRules,
+    EntryContent,
 };
 pub use digest::sha256_hex;
 pub use directory::{
@@ -44,9 +45,10 @@ pub use entries::{commit_entries, EntriesError};
 pub use key::{check_definition_hash_with, check_key, make_key, DefinitionHash, KeyError, ReceiptKey};
 pub use lock::{acquire_lock, LockHeld, RunLock};
 pub use lookup::{
-    answer_on_platform, changed_since, check_rules_of, dispute_for_check, disputed_tests, flaky_counts,
-    narrowed_candidates, narrowed_for_platforms, newest_counting, reach_answer, standing_for_key, unmatched_for_key,
-    whole_check_receipt, Answer, ChangeKind, CheckAnswer, CheckRules, Dispute, FileChange, Narrowing, Standing,
+    answer_on_platform, changed_since, changed_since_digests, check_rules_of, dispute_for_check, disputed_tests,
+    flaky_counts, narrowed_candidates, narrowed_for_platforms, newest_counting, reach_answer, standing_for_key,
+    unmatched_for_key, whole_check_receipt, Answer, ChangeKind, CheckAnswer, CheckRules, Dispute, FileChange,
+    Narrowing, Standing,
 };
 pub use platform::{current_platform, mismatch_of, now_ms, Here, Mismatch, UNREADABLE_VERSION};
 pub use process::process_alive;
@@ -71,5 +73,5 @@ pub use scrub::{
     host_name, looks_secret, machine_label, remove_secrets, scrub_full_receipt, scrub_message, scrub_receipt,
     scrub_test_name, scrub_text, ScrubContext, MESSAGE_LIMIT,
 };
-pub use store::{open_store, PublishError, Published, StartMark, Store};
+pub use store::{open_store, PublishError, Published, StartMark, Store, SweepFailure, Swept, MOVED_RESULTS, STORE_DIR};
 pub use test_names::{missing_tests, test_list_hash, test_list_text};
