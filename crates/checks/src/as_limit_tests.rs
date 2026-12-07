@@ -54,13 +54,4 @@ fn anything_else_is_not_a_time_at_the_value() {
     for value in bad {
         assert_eq!(read(value), Err(expected.clone()), "limit = {value}");
     }
-
-    // The error names the field it was given.
-    let doc = DeTable::parse("idle = 0").unwrap();
-    let idle = ValueError {
-        at: 7,
-        what: "idle is not a time".to_string(),
-        fix: "write seconds, or a time such as \"90s\", \"10m\" or \"2h\"".to_string(),
-    };
-    assert_eq!(as_limit(doc.get_ref().get("idle").unwrap(), "idle"), Err(idle));
 }

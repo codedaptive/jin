@@ -13,6 +13,7 @@ fn built_packages_reads_what_the_run_builds() {
             file("crates/zed/Cargo.toml", b"[package]\nname = \"zed\"\n[dependencies]\nutil = { path = \"../../lib/util\" }\n"),
             file("lib/util/Cargo.toml", b"[package]\nname = \"util\"\n"),
             file("tools/gen/Cargo.toml", b"[package]\nname = \"gen\"\n"),
+            file("tools/app/Cargo.toml", b"[package]\nname = \"app\"\n"),
         ],
         refused: vec![],
     };
@@ -80,6 +81,34 @@ fn built_packages_reads_what_the_run_builds() {
     for (name, run, expected) in rows {
         let run = run.iter().map(|word| (*word).to_owned()).collect();
         let check = Check::new("example".into(), "crates/app/tests/jin.toml".into(), run, Kind::Test, Cover::Package(None));
+        let got = match built_packages(&reader, &check, &members, &members) {
+            Ok(folders) => format!("{folders:?}"),
+            Err(e) => format!("{}, {}", e, e.is_no_package()),
+        };
+        if got != expected {
+            failures.push(format!("{name}: got {got}"));
+        }
+    }
+    let covered_rows: [(&str, &str, &[&str], &str); 2] = [
+        (
+            "cover beta, -p gen cannot be selected",
+            "beta",
+            &["cargo", "test", "-p", "gen"],
+            "check `example`: -p gen names tools/gen/Cargo.toml, which cargo cannot select: it is not the loaded package, \
+             a member of its workspace or a path dependency of one: fix the command, false",
+        ),
+        (
+            "cover zed, -p app selects the named manifest",
+            "zed",
+            &["cargo", "test", "-p", "app", "--manifest-path", "../Cargo.toml"],
+            r#"["crates/app"]"#,
+        ),
+    ];
+    for (name, cover, run, expected) in covered_rows {
+        let run = run.iter().map(|word| (*word).to_owned()).collect();
+        let check = Check::new(
+            "example".into(), "crates/app/tests/jin.toml".into(), run, Kind::Test, Cover::Package(Some(cover.into())),
+        );
         let got = match built_packages(&reader, &check, &members, &members) {
             Ok(folders) => format!("{folders:?}"),
             Err(e) => format!("{}, {}", e, e.is_no_package()),

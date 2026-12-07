@@ -25,8 +25,10 @@ use crate::{Check, Cover, CoverError, RepoReader};
 /// `Cargo.toml` or no name is never excluded.
 ///
 /// Otherwise, two or more different names given with `-p` or `--package` build each of them: each name's folder is the
-/// one `find_package` gives for the check with that name as its cover's `package`, in name order. Otherwise the run
-/// builds the one package `find_package` gives for the check. When the run gives such names, each name's folder must
+/// one `find_package` gives for the check with that name as its cover's `package`, in name order. One name builds the
+/// package `find_package` gives for the check with no cover `package`, read from the run: that name's folder, or the
+/// `--manifest-path`'s when its package is that name. With no name the run builds the one package `find_package` gives
+/// for the check. When the run gives `-p` names, each name's folder must
 /// be in the `path_closure` of `selectable` (the folders cargo can select: the loaded package, or the workspace's
 /// members), as cargo selects only those packages and their path dependencies (spec s8).
 ///
@@ -70,8 +72,9 @@ pub(crate) fn built_packages(
     Ok(built)
 }
 
-/// The folders of the packages `names` (the run's `-p` names) build, in name order, as `built_packages` says; with no
-/// name, the one `find_package` gives. A name whose folder is not in the `path_closure` of `selectable` is unresolved.
+/// The folders of the packages `names` (the run's `-p` names) build, in name order, as `built_packages` says: with one
+/// name, the one `find_package` reads from the run, the cover's `package` set aside; with no name, the one it gives for
+/// the check. A name whose folder is not in the `path_closure` of `selectable` is unresolved.
 fn named_folders(
     reader: &dyn RepoReader,
     check: &Check,
@@ -80,7 +83,8 @@ fn named_folders(
 ) -> Result<Vec<String>, CoverError> {
     let named = |name: &str| Check { cover: Cover::Package(Some(name.to_owned())), ..check.clone() };
     let folders = match names.len() {
-        0 | 1 => vec![find_package(reader, check)?],
+        0 => vec![find_package(reader, check)?],
+        1 => vec![find_package(reader, &Check { cover: Cover::Package(None), ..check.clone() })?],
         _ => names.iter().map(|name| find_package(reader, &named(name))).collect::<Result<Vec<_>, _>>()?,
     };
     if names.is_empty() {

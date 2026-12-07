@@ -33,19 +33,19 @@ use crate::{Check, CoverError, RepoReader};
 ///
 /// Empty when the check's runner is not cargo (the notion is cargo's), when no workspace holds that folder (as when the
 /// repository has no top `Cargo.toml`, or a top with no `[workspace]`) and cargo accepts the run, when the root names
-/// no members (`member_folders`), or when, with a workspace, `built_packages` fails with `CoverError::no_package`: the
-/// run builds every member of a virtual workspace (no `[package]` at or above the check file, or a `--manifest-path`
-/// naming a manifest with `[workspace]` and no `[package]`). With or without a workspace, a command cargo refuses
-/// (`manifest_from_run`'s errors, a manifest outside the repository among them, an option with no value, `--exclude`
-/// without `--workspace` or `--all`), a package name in no folder or in two, and a `--manifest-path` naming a manifest
-/// with neither a `[package]` nor a `[workspace]` table are unresolved errors: what the run builds cannot be worked
-/// out, so `built_packages` reads the run even when no workspace holds the folder. So is a `-p` name whose folder is
-/// not in the `path_closure` of what cargo can select: the members with a workspace, else the loaded package alone.
-/// With no workspace the loaded package is the `--manifest-path`'s folder, else `nearest_package`'s. With no
-/// `--manifest-path` and no `[package]` at or above the check file, `nearest_package`'s error comes first, whatever
-/// the run names: cargo finds no package manifest and refuses the run. When a package is loaded, a `-p` name in no
-/// folder or in two keeps `find_package`'s error. With a workspace, the members are those folders, and the root when
-/// its `Cargo.toml` has a `[package]`, as cargo counts it, added here;
+/// no members (`member_folders`) and `built_packages` accepts the run, or when, with a workspace, `built_packages`
+/// fails with `CoverError::no_package`: the run builds every member of a virtual workspace (no `[package]` at or above
+/// the check file, or a `--manifest-path` naming a manifest with `[workspace]` and no `[package]`). With or without a
+/// workspace, a command cargo refuses (`manifest_from_run`'s errors, a manifest outside the repository among them, an
+/// option with no value, `--exclude` without `--workspace` or `--all`), a package name in no folder or in two, and a
+/// `--manifest-path` naming a manifest with neither a `[package]` nor a `[workspace]` table are unresolved errors: what
+/// the run builds cannot be worked out, so `built_packages` reads the run even when no workspace holds the folder. So
+/// is a `-p` name whose folder is not in the `path_closure` of what cargo can select: the members with a workspace,
+/// else the loaded package alone. With no workspace the loaded package is the `--manifest-path`'s folder, else
+/// `nearest_package`'s; with no `[package]` at or above the check file, its error comes after `manifest_from_run`'s and
+/// before `built_packages`'s: cargo finds no package manifest. When a package is loaded, a `-p` name in no folder or in
+/// two keeps `find_package`'s error. With a workspace, the members are those folders, and the root when its
+/// `Cargo.toml` has a `[package]`, as cargo counts it, added here even when the root names no members;
 /// `built_packages` gives the packages the run builds (every member but those `--exclude` names for `--workspace` or
 /// `--all`, so that with no `--exclude` nothing is listed). Their `path_closure` is taken, and the members whose
 /// folders are not in it (by exact folder: a package at the root does not take the members under it) are walked with
@@ -76,9 +76,7 @@ pub fn outside_members(check: &Check, reader: &dyn RepoReader) -> Result<Vec<Str
         return Ok(Vec::new());
     };
     let mut members = member_folders(reader, &in_root(&root, &top.members), &in_root(&root, &top.exclude))?;
-    if members.is_empty() {
-        return Ok(Vec::new());
-    }
+    let listed = !members.is_empty();
     // cargo counts the workspace's own package as a member, listed or not.
     if top.package && !members.contains(&root) {
         members.push(root.clone());
@@ -88,6 +86,9 @@ pub fn outside_members(check: &Check, reader: &dyn RepoReader) -> Result<Vec<Str
         Err(why) if why.is_no_package() => return Ok(Vec::new()),
         Err(why) => return Err(why),
     };
+    if !listed {
+        return Ok(Vec::new());
+    }
     let taken = path_closure(reader, built, true)?;
     let outside = members.into_iter().filter(|folder| *folder != root && !taken.contains(folder)).collect();
     let reached = path_closure(reader, outside, true)?;

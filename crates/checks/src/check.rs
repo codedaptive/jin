@@ -4,9 +4,6 @@ use std::collections::BTreeMap;
 
 use crate::{Cover, Kind};
 
-/// The spec's default for `idle` (s4): 600 seconds.
-pub(crate) const DEFAULT_IDLE_SECS: u64 = 600;
-
 /// One check, read and checked.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Check {

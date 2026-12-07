@@ -8,7 +8,7 @@ use crate::as_limit::as_limit;
 use crate::as_paths::as_paths;
 use crate::as_string::as_string;
 use crate::as_strings::as_strings;
-use crate::check::DEFAULT_IDLE_SECS;
+use crate::default_idle_secs::DEFAULT_IDLE_SECS;
 use crate::line_col::line_col;
 use crate::read_cover::read_cover;
 use crate::read_field::read_field;
