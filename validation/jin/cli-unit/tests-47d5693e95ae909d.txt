@@ -283,6 +283,7 @@ savings::utc_rfc3339_tests::the_epoch
 savings::utc_rfc3339_tests::the_last_second_of_the_first_day
 savings::utc_rfc3339_tests::the_second_day
 savings::wall_union_ms_tests::wo_cli_67_wall_union_ms
+seam::broken_reply_tests::broken_reply_is_broken_with_no_count_and_names_the_moved_results_file
 seam::check_base_tests::check_base_copies_the_declaration
 seam::check_report_from_check_tests::a_missing_program_is_not_available
 seam::check_report_from_check_tests::a_missing_tool_keeps_id_kind_and_level

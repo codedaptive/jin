@@ -64,11 +64,11 @@ pub trait Proving {
 
     /// Removes from the store `.jin/` of the repository holding `folder` each log and each moved results file older
     /// than `max_age_ms`, and no receipt: receipts are kept (spec s6 `ccjin clean`, s7); opening the store also
-    /// empties dead writers' `tmp/` entries and can rewrite a stale index. Answers the removed files'
-    /// paths, repository-relative, the logs first and then the moved results files, each in name order. `Wired`
-    /// overrides it through the receipts crate's `Store::sweep`; by default a seam does not clean and answers
-    /// `SeamError::Broke`.
-    fn clean(&self, _folder: &Path, _max_age_ms: u64) -> Result<Vec<String>, SeamError> {
+    /// empties dead writers' `tmp/` entries and can rewrite a stale index. Answers what was removed and what could not
+    /// be removed or listed, each with why, every path repository-relative (`.jin/`-prefixed), the logs first and then
+    /// the moved results. `Wired` overrides it through the receipts crate's `Store::sweep_report`; by default a seam
+    /// does not clean and answers `SeamError::Broke`.
+    fn clean(&self, _folder: &Path, _max_age_ms: u64) -> Result<receipts::Swept, SeamError> {
         Err(SeamError::Broke("this seam does not clean".to_string()))
     }
 }

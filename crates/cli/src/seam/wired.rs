@@ -98,7 +98,7 @@ impl Proving for Wired {
         wired_learn(folder, args)
     }
 
-    fn clean(&self, folder: &Path, max_age_ms: u64) -> Result<Vec<String>, SeamError> {
+    fn clean(&self, folder: &Path, max_age_ms: u64) -> Result<receipts::Swept, SeamError> {
         readable(folder)?;
         wired_clean(folder, max_age_ms)
     }

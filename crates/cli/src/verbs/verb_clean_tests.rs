@@ -2,13 +2,14 @@ use super::verb_clean;
 use crate::args::{CleanArgs, ProvenArgs, RunArgs, ShowArgs, StatusArgs};
 use crate::report::CheckReport;
 use crate::seam::{Proving, RunOutcome, SeamError, Shown};
+use receipts::{SweepFailure, Swept};
 use std::path::Path;
 
 /// One case: its name, what the seam's `clean` answers, the arguments, the exit code and how the answer ends.
-type Row<'a> = (&'a str, Result<Vec<String>, SeamError>, &'a CleanArgs, u8, &'a str);
+type Row<'a> = (&'a str, Result<Swept, SeamError>, &'a CleanArgs, u8, &'a str);
 
 /// A seam whose `clean` answers `self.0` whatever the age; every other method is unused here.
-struct Cleans(Result<Vec<String>, SeamError>);
+struct Cleans(Result<Swept, SeamError>);
 
 impl Proving for Cleans {
     fn checks(&self, _: &Path) -> Result<Vec<CheckReport>, SeamError> {
@@ -26,14 +27,17 @@ impl Proving for Cleans {
     fn show(&self, _: &Path, _: &ShowArgs) -> Result<Option<Shown>, SeamError> {
         unreachable!()
     }
-    fn clean(&self, _: &Path, _: u64) -> Result<Vec<String>, SeamError> {
+    fn clean(&self, _: &Path, _: u64) -> Result<Swept, SeamError> {
         self.0.clone()
     }
 }
 
 #[test]
 fn wo_cli_77b_verb_clean() {
-    let two = vec![".jin/logs/0123456789abcdef.log".to_owned(), ".jin/moved-results/1/results.xml".to_owned()];
+    let removed = vec![".jin/logs/0123456789abcdef.log".to_owned(), ".jin/moved-results/1/results.xml".to_owned()];
+    let two = Swept { removed, failed: vec![] };
+    let denied = SweepFailure { path: ".jin/logs".to_owned(), why: "Permission denied (os error 13)".to_owned() };
+    let one_failed = Swept { removed: vec![], failed: vec![denied] };
     let broke = || Err(SeamError::Broke("the store .jin/ cannot be opened: denied".to_owned()));
     let plain = CleanArgs::default();
     let json = CleanArgs { older_than_ms: Some(604_800_000), json: true };
@@ -55,18 +59,36 @@ fn wo_cli_77b_verb_clean() {
         ),
         (
             "none",
-            Ok(vec![]),
+            Ok(Swept::default()),
             &plain,
             0,
             "ccjin clean: nothing in the store was older than 30d; receipts are kept\nnext: ccjin run",
         ),
         (
             "none json",
-            Ok(vec![]),
+            Ok(Swept::default()),
             &json,
             0,
             "{\"verb\":\"clean\",\"older_than_ms\":604800000,\"logs\":[],\"moved_results\":[],\"exit\":0,\
              \"next\":\"ccjin run\"}",
+        ),
+        (
+            "one failed",
+            Ok(one_failed.clone()),
+            &plain,
+            5,
+            "failed .jin/logs: Permission denied (os error 13)\n\
+             ccjin clean: removed 0 logs and 0 moved results files older than 30d; receipts are kept\n\
+             next: 1 path in the store could not be removed; run ccjin clean again",
+        ),
+        (
+            "one failed json",
+            Ok(one_failed),
+            &json,
+            5,
+            "{\"verb\":\"clean\",\"older_than_ms\":604800000,\"logs\":[],\"moved_results\":[],\
+             \"failed\":[{\"path\":\".jin/logs\",\"why\":\"Permission denied (os error 13)\"}],\"exit\":5,\
+             \"next\":\"1 path in the store could not be removed; run ccjin clean again\"}",
         ),
         ("broke", broke(), &plain, 5, "next: the store .jin/ cannot be opened: denied; run ccjin clean again"),
         (

@@ -2,6 +2,7 @@
 //! through the checks, receipts and runners crates.
 //! Over 150 lines: it only declares the folder's modules and test modules, and re-exports.
 mod answer_written_back;
+mod broken_reply;
 mod check_base;
 mod check_file_outcome;
 mod checked_out_paths;
@@ -96,6 +97,8 @@ pub(crate) use wired_status_with::wired_status_with;
 #[cfg(test)]
 #[path = "answer_written_back_tests.rs"]
 mod answer_written_back_integration;
+#[cfg(test)]
+mod broken_reply_tests;
 #[cfg(test)]
 mod check_base_tests;
 #[cfg(test)]

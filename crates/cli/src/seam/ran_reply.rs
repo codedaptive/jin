@@ -1,10 +1,11 @@
-//! ran_reply: what `ccjin run` says of a check it runs under the folder's lock (spec s7, s11). No sibling unit test:
-//! it runs the check and writes its receipt into a real store; its tests are the integration group's
-//! seam::run_one_integration and integration::run_verb_answer_tests. The broken report of a run that cannot be made is
-//! ran_broken's, tested in ran_broken_tests.
+//! ran_reply: what `ccjin run` says of a check it runs under the folder's lock (spec s7, s11). The run itself writes
+//! its receipt into a real store, so it is tested in the integration group's seam::run_one_integration and
+//! integration::run_verb_answer_tests. The broken reply of a run that could not be made is `broken_reply`'s, tested in
+//! broken_reply_tests; the arm that gives it with a moved results file is driven by
+//! integration::broken_run_moved_results_tests.
+use super::broken_reply::broken_reply;
 use super::moved_results_text::moved_results_text;
 use super::not_run_by_name::not_run_by_name;
-use super::ran_broken::ran_broken;
 use super::reply_with_receipt::reply_with_receipt;
 use super::run_locked::run_locked;
 use super::run_plan::RunPlan;
@@ -23,7 +24,7 @@ use receipts::{Answer, Receipt, ReceiptKey, RunAnswer, Store};
 /// answers the check, as `reply_with_receipt` gives it, and a run of this call keeps its own candidate count and names
 /// the file its own receipt was written to. A run of this call also names, either way, where it moved an earlier results
 /// file, relative to `plan.top` (`moved_results_text`); a caller answered by the first run's receipt names none. A run
-/// that cannot be made leaves the check broken, with why, naming any earlier results file it moved (`ran_broken`), and
+/// that cannot be made gets `broken_reply`: the check broken, with why, naming any earlier results file it moved, and
 /// no count.
 pub(super) fn ran_reply(
     base: CheckReport,
@@ -56,6 +57,6 @@ pub(super) fn ran_reply(
             let shown = over(&receipt).map_or(receipt, |other| other.receipt);
             reply_with_receipt(base, &shown, None, owed, store, key)
         }
-        (Err(error), _, moved) => (ran_broken(base, &error, moved.as_deref(), top), None),
+        (Err(error), _, moved) => broken_reply(base, &error, moved, top),
     }
 }

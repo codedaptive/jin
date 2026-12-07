@@ -3,6 +3,7 @@
 //! `ccjin stats` and `ccjin reproduce` (with and without `--at`) through `Wired` in a git repository each test makes,
 //! non-colocated jj folders, and `wired_status_with` with counting seams.
 
+mod broken_run_moved_results_tests;
 mod checks_verb_tests;
 mod clean_verb_tests;
 mod covers_glob_tests;
