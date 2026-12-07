@@ -82,7 +82,13 @@ through ccvcslib. A path inside a receipt or an entry is repo-relative and `/`-s
   when it is in none, is not UTF-8 or cannot be read.
 - `read_directory(repo_root)`: a `DirectoryListing` of every receipt file under `validation/jin/<folder>/`, in path
   order. A file that is not a receipt is listed in `refused`, not dropped; no directory is an empty listing.
-- `DirectoryListing`: `receipts` that read back, and `refused` with why each other `*.json` file is not a receipt.
+- `DirectoryListing`: `receipts` that read back, and `refused` with why each other `*.json` file (not a dotfile) is not a
+  receipt.
+- `read_directory_heads(repo_root)`: a `DirectoryHeads` of the same files as `read_directory`, in the same order with the
+  same refusals, each receipt checked as `read_receipt_file` checks it and kept without `code.files`. One file is held
+  whole at a time. A reach member's base receipt is kept whole.
+- `DirectoryHeads`: `heads` that read back, and `refused` with why each other `*.json` file `is_json_file` keeps under a
+  check's folder is not a receipt.
 - `directory_fingerprint(repo_root)`: a hash of what the directory holds, changed by any file added, removed or
   rewritten there. No directory is the hash of empty input.
 - `write_atomic(target, bytes, scratch_dir)`: `bytes` at `target` whole or not at all. A write killed before the
@@ -203,6 +209,12 @@ A receipt is never changed. Sealing makes a new one; nothing here edits a file.
 - `ReceiptFileError`: why a file is not a receipt: `Io`, `NotJson`, `NameMismatch` or `BadShape`.
 - `read_receipt_file(path)`, `read_full_receipt_file(path)`: the receipt in one file. The file's name, its `id` and the
   id its text hashes to must agree, or the file is refused as `NameMismatch`.
+- `ReceiptHead`: a receipt read without its covered files: `without_files` (every field but `code.files`, which the read
+  empties) and `folder` (where its file was read from). It is not a `Receipt` and is not passed where a whole receipt is
+  meant; never give `without_files` to `changed_since`, whose answer needs the files.
+- `receipt_files(folder, id)`: the covered files and entry digests of `<folder>/<id>.json`, checked as `read_receipt_file`
+  checks it. An id the text does not carry is refused as `NameMismatch`. `folder` is a head's `folder`, or
+  `Store::receipt_folder`.
 
 ## reproduce (spec s14)
 
