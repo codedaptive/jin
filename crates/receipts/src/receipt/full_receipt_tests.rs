@@ -1,7 +1,7 @@
 use serde_json::{json, Value};
 
 use super::fixture_receipt::{fixture_receipt, FIXTURE_TEXT};
-use super::{FullReceipt, Number, Repeated, ReproducesPart};
+use super::{FullReceipt, Number, Receipt, Repeated, ReproducesPart};
 
 fn full(numbers: Vec<Number>, reproduces: Option<ReproducesPart>, replaces: Vec<String>) -> FullReceipt {
     FullReceipt { receipt: fixture_receipt(), numbers, reproduces, replaces, skipped_tests: vec![] }
@@ -70,4 +70,16 @@ fn skipped_names_that_are_not_an_array_of_strings_are_refused() {
         value["tests"]["skipped_names"] = names;
         assert!(serde_json::from_value::<FullReceipt>(value).is_err(), "{case}");
     }
+}
+
+#[test]
+fn its_default_is_the_default_receipt_with_no_added_parts() {
+    let expected = FullReceipt {
+        receipt: Receipt::default(),
+        numbers: vec![],
+        reproduces: None,
+        replaces: vec![],
+        skipped_tests: vec![],
+    };
+    assert_eq!(FullReceipt::default(), expected);
 }
