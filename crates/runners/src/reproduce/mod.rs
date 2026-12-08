@@ -8,6 +8,7 @@ mod kept_inherited;
 mod not_run;
 mod reproduce_env;
 mod reproduce_measure_and_versions;
+mod rustup_homes;
 mod scratch_checkout;
 mod scratch_checkout_drop;
 
@@ -17,5 +18,7 @@ mod commit_arg_tests;
 mod kept_inherited_tests;
 #[cfg(test)]
 mod reproduce_env_tests;
+#[cfg(test)]
+mod rustup_homes_tests;
 
 pub use reproduce_measure_and_versions::reproduce_measure_and_versions;

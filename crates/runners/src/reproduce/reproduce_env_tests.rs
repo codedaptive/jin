@@ -5,7 +5,7 @@ use super::reproduce_env::reproduce_env;
 #[test]
 fn keeps_exactly_the_allowlist() {
     let rows: [(bool, &[&str]); 2] = [
-        (false, &["PATH", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "TERM", "USER", "LOGNAME", "SHELL"]),
+        (false, &["PATH", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "TERM", "USER", "LOGNAME", "SHELL", "RUSTUP_HOME", "CARGO_HOME"]),
         (
             true,
             &[
@@ -18,6 +18,8 @@ fn keeps_exactly_the_allowlist() {
                 "USER",
                 "LOGNAME",
                 "SHELL",
+                "RUSTUP_HOME",
+                "CARGO_HOME",
                 "SYSTEMROOT",
                 "SYSTEMDRIVE",
                 "WINDIR",

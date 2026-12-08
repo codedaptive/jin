@@ -28,7 +28,7 @@ fn reproduction_does_not_inherit_jins_rustc() {
     assert!(output.status.success());
     let revision = String::from_utf8(output.stdout).unwrap();
 
-    // The cargo shim lets the run's missing-tool gate find the cargo runner's `cargo` on any machine; it is never run.
+    // The cargo shim passes the missing-tool gate; `cargo --version` prints nothing, so cargo is unreadable.
     script(&dir.outside("cargo"), "exit 0\n", "exit 0\r\n");
     script(&dir.outside("rustc"), "printf 'rustc 1.70.0 (safe-shim)\\n'\n", "echo rustc 1.70.0 (safe-shim)\r\n");
     let jin_rustc =

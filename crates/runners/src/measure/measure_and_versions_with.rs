@@ -31,7 +31,7 @@ pub(crate) fn measure_and_versions_with(
     let versions = RefCell::new(BTreeMap::new());
     let rerun = options.names.is_empty();
     let run = run_measure_with(check, numbers, repo_root, log, scratch, watch, options, package, rerun, &|spec| {
-        *versions.borrow_mut() = versions_for(check, &spec.cmd, true);
+        *versions.borrow_mut() = versions_for(check, &spec.cmd);
         procio::run_logged(spec)
     });
     (run, versions.into_inner())

@@ -33,6 +33,10 @@ it, so a run's before and after hashes are never one shared read. One read is sh
   `CoveredCode`, together with the package paths its hash was taken over. Both come from one package resolution, so a
   manifest edit cannot split the hash from the paths. The list is empty for a repository or paths cover. Its only error
   is a package cover that cannot be resolved.
+- `covered_hash_and_package_in(folder, check) -> Result<(String, Vec<String>), String>`: `covered_hash_in`'s hash
+  together with the package paths it was taken over, as `covered_code_and_package_in` gives them, from one package
+  resolution and borrowing the read: no entry is copied. The list is empty for a repository or paths cover. Its only
+  error is a package cover that cannot be resolved. For read-only callers that need both, such as status.
 - `covered_hash_in(folder, check)`: the same hash as `covered_code_in(..)?.hash`, borrowing the read: no entry is copied.
   For read-only callers; a run's before hash is not taken from a shared read. Its package manifests are read through
   `EntriesReader::at` with the read's `root`.
@@ -98,13 +102,19 @@ it, so a run's before and after hashes are never one shared read. One read is sh
     done. The copy writes a file that holds its bytes from them, and a file that holds only its id from the file on
     disk, or from its stored blob for a path the folder leaves out. A clean submodule or nested repository is copied;
     one with changes not yet committed refuses the sealed run, as `broken` with the reason.
-- `tool_versions(check, root)`: tool name to version for the check's run under `root`, never running the check and
-  never starting a launcher (spec s7, s10 duty 2). A runner's tool that cannot be read is left out; a declared one is
-  `(unreadable)`.
-- `build_time(check, output)`: the build time the check's runner reads from the run's log, as a `TimeAnswer`:
-  `NotObserved` where it shows none, never `NotApplicable` (spec s7, s11).
-- `build_time_from_log(check, log)`: `build_time` for the run's log in the file at `log`, read line by line;
-  `NotObserved` where it shows none or cannot be read (spec s7, s11).
+- `tool_versions(check, root)`: tool name to version for the check's run under `root`, never running the check (spec
+  s7, s10 duty 2), asked as the check's runner says. A tool the runner records (cargo's `cargo` and `rustc`, go, swift,
+  vitest's node and vitest, pytest), or the check declares, that cannot be run or read is `(unreadable)`, never left
+  out. A pytest a launcher starts is left out only in the exact form `<poetry|uv|pipenv|pdm|rye> run pytest` (after an
+  optional `env NAME=VALUE...`), where that launcher's lock at the repository root names pytest. Through `env` or
+  `python` alone it is asked as a direct pytest. Every other launcher form is `(unreadable)`, unasked. A vitest is
+  asked through the program that runs it (`node <its vitest script> --version` included), and is `(unreadable)` where
+  Jin cannot tell which vitest runs (`env CI=1 vitest run`, `npm exec vitest`, `pnpx vitest`). For a cargo check whose
+  command is not cargo itself, `cargo` is asked as `cargo --version` on the check's PATH, in the check's folder, with
+  no selector. The run and this call give the same map.
+- `build_time_from_log(check, log)`: the build time the check's runner reads from the run's log in the file at `log`,
+  read line by line, as a `TimeAnswer`: `NotObserved` where it shows none or cannot be read, never `NotApplicable`
+  (spec s7, s11).
 - `narrows(check, names)`: whether a run with `names` runs only those tests: the decision `run_check` makes, false with
   no names (spec s10).
 - `pinning_files_for(runner)`: the files that pin that runner's toolchain and dependencies, which go into every cover;
@@ -148,7 +158,10 @@ it, so a run's before and after hashes are never one shared read. One read is sh
   pair's package paths (spec s8, item 3).
 - `reproduce_measure_and_versions(check, numbers, repo_root, commit, log, scratch, watch)`: the same at `commit`, in a
   clean checkout made under `scratch` and removed whatever the outcome. A commit or checkout that cannot be made is
-  `broken` with the reason, nothing runs, and it is never `proven` without a run.
+  `broken` with the reason, nothing runs, and it is never `proven` without a run. The program keeps only the variables
+  the reproduction's allowlist names, plus a scratch home. `RUSTUP_HOME` and `CARGO_HOME` are on the allowlist; when
+  unset, the run and its version probes get the real home's `.rustup` and `.cargo` where those are folders, so a rustup
+  proxy finds its toolchains. The check's own `env` wins over both.
 
 ## entry (spec s10)
 

@@ -6,7 +6,7 @@
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use checks::{Check, MeasureNumber};
 use procio::CleanRun;
@@ -15,6 +15,7 @@ use super::checkout_at::checkout_at;
 use super::kept_inherited::kept_inherited;
 use super::not_run::not_run;
 use super::reproduce_env::reproduce_env;
+use super::rustup_homes::rustup_homes;
 use crate::measure::{run_measure_with, MeasureRun};
 use crate::run::{clean_version_output, versions_with, CheckRun, RunOptions, Watch};
 
@@ -28,7 +29,9 @@ use crate::run::{clean_version_output, versions_with, CheckRun, RunOptions, Watc
 /// not initialised (that could reach the network), so a cover holding a submodule sees it not checked out. The
 /// program keeps only the variables `reproduce_env` lists, and gets a scratch home from procio (`HOME`, the `XDG_*`
 /// homes, `TMPDIR`, and on Windows `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `TEMP`, `TMP` and, for a home on a
-/// drive, `HOMEDRIVE` and `HOMEPATH`).
+/// drive, `HOMEDRIVE` and `HOMEPATH`). `RUSTUP_HOME` and `CARGO_HOME` are kept when set, and otherwise set to the
+/// real home's `.rustup` and `.cargo` when those exist (`rustup_homes`), for the run and its probes, so a rustup
+/// proxy finds its toolchains; the check's own `env` still wins over them.
 ///
 /// The log is the caller's and stays. The folder made under `scratch` is removed whatever the outcome, and with it
 /// any JUnit results file the run wrote in the checkout and any earlier one moved into the checkout's own
@@ -42,11 +45,14 @@ use crate::run::{clean_version_output, versions_with, CheckRun, RunOptions, Watc
 /// with no numbers.
 ///
 /// The versions are asked just before the program starts, in the checkout and the way the run is started: each probe
-/// is a clean run of its own, with the same kept variables, a scratch home of its own and the run's environment plus
-/// `COREPACK_ENABLE_NETWORK=0`, so the tools are looked for as the commit's run looks for them.
+/// is a clean run of its own, with the same kept variables, a scratch home of its own and the run's environment
+/// (the rustup homes included) plus `COREPACK_ENABLE_NETWORK=0`, so the tools are looked for as the commit's run
+/// looks for them.
 /// A runner's probe reads only the kept variables of Jin's environment, so Jin's own `RUSTC`, which the run
 /// does not keep, never names cargo's `rustc`; the check's own `RUSTC` still does. A check gets its runner's versions
 /// and its declared `tools`' versions, as `run_measure_and_versions` does; a run that never starts gives an empty map.
+/// The runner's `probe_plan` reads the checkout's own files, so the commit's lock decides whether a launcher's
+/// pytest is pinned.
 pub fn reproduce_measure_and_versions(
     check: &Check,
     numbers: &[MeasureNumber],
@@ -63,6 +69,9 @@ pub fn reproduce_measure_and_versions(
     let keep = reproduce_env(cfg!(windows));
     let inherited = |name: &str| kept_inherited(&keep, name, &|name| std::env::var_os(name));
     let clean = CleanRun { keep_env: Some(keep.clone()), scratch_home: true };
+    // Jin's own real home: `HOME` is not on the keep list, so it is read directly.
+    let real_home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from);
+    let homes = rustup_homes(&|name| std::env::var_os(name), real_home.as_deref(), &|path: &Path| path.is_dir());
     // Inside the folder removed with the checkout, outside the checkout itself, so the run never sees it.
     let probe_log = made.root.join("version-probe.log");
     let versions = RefCell::new(BTreeMap::new());
@@ -77,10 +86,17 @@ pub fn reproduce_measure_and_versions(
         None,
         true,
         &|spec| {
-            *versions.borrow_mut() = versions_with(check, &spec.cmd, &inherited, &|base, program, args| {
-                clean_version_output(base, program, args, &clean, &probe_log)
-            }, true);
-            procio::run_clean(spec, &clean)
+            // The homes go first so the check's own `env`, applied after them in order, still wins.
+            let mut spec = spec.clone();
+            spec.cmd.env = homes.iter().cloned().chain(spec.cmd.env).collect();
+            *versions.borrow_mut() = versions_with(
+                check,
+                &spec.cmd,
+                &inherited,
+                &|base, program, args| clean_version_output(base, program, args, &clean, &probe_log),
+                &|path| std::fs::read_to_string(path).ok(),
+            );
+            procio::run_clean(&spec, &clean)
         },
     );
     drop(made);

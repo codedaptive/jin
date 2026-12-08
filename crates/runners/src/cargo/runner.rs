@@ -23,7 +23,7 @@ pub(crate) const RUNNER: Runner = Runner {
     tools: &["cargo"],
     versions: Some(cargo_versions),
     version_probe: Some(cargo_version_probe),
-    probe_starts_launcher: None,
+    probe_plan: None,
     read_run: Some(cargo_read),
     results_file: false,
     named_command: Some(failed_command),

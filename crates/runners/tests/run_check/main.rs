@@ -19,6 +19,11 @@ mod cover_glob;
 mod sealed_submodule;
 mod sealed_versions;
 mod tool_versions;
+mod scripted_cargo;
+#[cfg(unix)]
+mod unreadable_cargo;
+#[cfg(unix)]
+mod unreadable_runners;
 mod pinning;
 mod swift;
 mod pytest;

@@ -18,8 +18,48 @@ struct Row<'a> {
 }
 
 #[test]
-fn the_probe_keeps_a_leading_toolchain_selector_unless_rustc_is_a_path() {
+fn version_probe_selects_the_program_and_toolchain() {
     let rows = [
+        Row {
+            name: "script check",
+            run: &["sh", "check.sh"],
+            check_rustc: None,
+            inherited_rustc: None,
+            cargo: ("cargo", &["--version"]),
+            rustc: ("rustc", &["--version"]),
+        },
+        Row {
+            name: "script argument looks like a selector",
+            run: &["sh", "+nightly"],
+            check_rustc: None,
+            inherited_rustc: None,
+            cargo: ("cargo", &["--version"]),
+            rustc: ("rustc", &["+nightly", "--version"]),
+        },
+        Row {
+            name: "cargo path keeps selector",
+            run: &["/usr/bin/cargo", "+nightly", "test"],
+            check_rustc: None,
+            inherited_rustc: None,
+            cargo: ("/usr/bin/cargo", &["+nightly", "--version"]),
+            rustc: ("rustc", &["+nightly", "--version"]),
+        },
+        Row {
+            name: "cargo script is not cargo executable",
+            run: &["./cargo.sh", "test"],
+            check_rustc: None,
+            inherited_rustc: None,
+            cargo: ("cargo", &["--version"]),
+            rustc: ("rustc", &["--version"]),
+        },
+        Row {
+            name: "cargo executable extension",
+            run: &["cargo.exe", "+nightly", "test"],
+            check_rustc: None,
+            inherited_rustc: None,
+            cargo: ("cargo.exe", &["+nightly", "--version"]),
+            rustc: ("rustc", &["+nightly", "--version"]),
+        },
         Row {
             name: "no selector",
             run: &["cargo", "test"],

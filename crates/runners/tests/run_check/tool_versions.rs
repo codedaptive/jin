@@ -3,10 +3,10 @@ use checks::Kind;
 use std::fs;
 
 #[test]
-fn cargo_check_records_the_tool_versions_it_can_read() {
-    for (label, missing_rustc, expected_keys) in [
-        ("both tools available", false, &["cargo", "rustc"][..]),
-        ("rustc cannot start", true, &["cargo"][..]),
+fn cargo_check_records_each_tool_version_or_unreadable() {
+    for (label, missing_rustc, unreadable) in [
+        ("both tools available", false, &[][..]),
+        ("rustc cannot start", true, &["rustc"][..]),
     ] {
         let dir = TempDir::new();
         fs::create_dir(dir.path("src")).unwrap();
@@ -22,9 +22,11 @@ fn cargo_check_records_the_tool_versions_it_can_read() {
         }
 
         let versions = runners::tool_versions(&check, &dir.path(""));
-        assert_eq!(versions.keys().map(String::as_str).collect::<Vec<_>>(), expected_keys, "{label}: {versions:?}");
-        for version in versions.values() {
-            assert!(version.as_bytes().first().is_some_and(u8::is_ascii_digit), "{label}: {versions:?}");
+        assert_eq!(versions.keys().map(String::as_str).collect::<Vec<_>>(), ["cargo", "rustc"], "{label}: {versions:?}");
+        for (tool, version) in &versions {
+            let read = version.as_bytes().first().is_some_and(u8::is_ascii_digit);
+            let want = if unreadable.contains(&tool.as_str()) { version == "(unreadable)" } else { read };
+            assert!(want, "{label}: {tool}: {versions:?}");
         }
     }
 }

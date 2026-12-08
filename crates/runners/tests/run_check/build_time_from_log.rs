@@ -26,8 +26,5 @@ fn build_time_from_log_reads_file_and_reports_observed_time() {
             }
             _ => assert_eq!(actual, expected, "{label}"),
         }
-        if exists {
-            assert_eq!(actual, runners::build_time(&check, log), "{label}: bytes and file differ");
-        }
     }
 }

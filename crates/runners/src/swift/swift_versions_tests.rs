@@ -6,11 +6,11 @@ use super::swift_versions::swift_versions;
 type Row<'a> = (&'a str, Option<&'a str>, &'a [(&'a str, &'a str)]);
 
 #[test]
-fn records_swifts_version_when_it_answers() {
+fn records_swifts_version_or_unreadable() {
     let rows: &[Row] = &[
         ("answers", Some("Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9)\n"), &[("swift", "6.4.2")]),
-        ("could not be run", None, &[]),
-        ("does not parse", Some("command not found\n"), &[]),
+        ("could not be run", None, &[("swift", "(unreadable)")]),
+        ("does not parse", Some("command not found\n"), &[("swift", "(unreadable)")]),
     ];
     for (label, answer, expected) in rows {
         // Any other tool answers with a version, so an entry for one would show.

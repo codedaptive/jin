@@ -12,6 +12,7 @@ mod checkout_state;
 mod covered_code;
 mod covered_code_and_package_in;
 mod covered_code_in;
+mod covered_hash_and_package_in;
 mod covered_hash;
 mod covered_hash_over;
 mod covered_hash_in;
@@ -70,6 +71,8 @@ mod cover_check;
 #[cfg(test)]
 mod covered_code_in_tests;
 #[cfg(test)]
+mod covered_hash_and_package_in_tests;
+#[cfg(test)]
 mod covered_hash_in_tests;
 #[cfg(test)]
 mod covered_hash_over_tests;
@@ -113,6 +116,7 @@ pub use absent_paths::absent_paths;
 pub use covered_code::CoveredCode;
 pub use covered_code_and_package_in::covered_code_and_package_in;
 pub use covered_code_in::covered_code_in;
+pub use covered_hash_and_package_in::covered_hash_and_package_in;
 pub use covered_hash_in::covered_hash_in;
 pub(crate) use covered_hash_over::covered_hash_over;
 pub use entries_reader::EntriesReader;
