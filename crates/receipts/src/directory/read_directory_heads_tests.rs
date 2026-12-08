@@ -3,7 +3,7 @@ use std::fs;
 
 use tempfile::TempDir;
 
-use crate::receipt::{seal_full_receipt, FullReceipt, ReceiptFileError, ReceiptHead, Verdict};
+use crate::receipt::{seal_full_receipt, FullReceipt, ReceiptFileError, ReceiptHead, Verdict, RECEIPT_TEXT_PARSES};
 use super::{read_directory, read_directory_heads, test_receipt, DirectoryHeads};
 
 #[test]
@@ -43,4 +43,20 @@ fn read_directory_heads_keeps_lean_receipts_in_order_and_the_same_refusals() {
         full.receipts.iter().map(|receipt| &receipt.id).collect::<Vec<_>>());
     assert_eq!(listing.refused, vec![ReceiptFileError::NotJson { path: broken }]);
     assert_eq!(listing.refused, full.refused);
+}
+
+#[test]
+fn each_receipt_file_is_parsed_once() {
+    let repo = TempDir::new().unwrap();
+    for check in ["lint", "unit"] {
+        let (fixture, _) = test_receipt(check, "linux-x86_64", 1, Verdict::Proven, &["a"]);
+        let sealed = seal_full_receipt(FullReceipt { receipt: fixture.receipt, ..Default::default() }).unwrap();
+        let folder = repo.path().join("validation/jin").join(check);
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join(format!("{}.json", sealed.receipt.id)), &sealed.text).unwrap();
+    }
+    let before = RECEIPT_TEXT_PARSES.with(|parses| parses.get());
+    let listing = read_directory_heads(repo.path());
+    assert_eq!(RECEIPT_TEXT_PARSES.with(|parses| parses.get()) - before, 2);
+    assert_eq!((listing.heads.len(), listing.refused), (2, vec![]));
 }

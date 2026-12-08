@@ -95,8 +95,6 @@ through ccvcslib. A path inside a receipt or an entry is repo-relative and `/`-s
   whole at a time. A reach member's base receipt is kept whole.
 - `DirectoryHeads`: `heads` that read back, and `refused` with why each other `*.json` file `is_json_file` keeps under a
   check's folder is not a receipt.
-- `directory_fingerprint(repo_root)`: a hash of what the directory holds, changed by any file added, removed or
-  rewritten there. No directory is the hash of empty input.
 - `write_atomic(target, bytes, scratch_dir)`: `bytes` at `target` whole or not at all. A write killed before the
   rename leaves nothing at `target`. It writes through the crate-internal `write_atomic_with`, which streams content into
   a temporary file `<pid>-<n>.part` (sync, then rename). `Store::stage_log_path` keeps its copy under the same kind of
@@ -244,10 +242,13 @@ A receipt is never changed. Sealing makes a new one; nothing here edits a file.
   its read-back.
 - `ReceiptFileError`: why a file is not a receipt: `Io`, `NotJson`, `NameMismatch` or `BadShape`. Serializable, so the store's
   index keeps a refusal.
-  `BadShape` also covers counts in `tests` that disagree with `not_counted`: one present when it is true, or one
+  `BadShape` also covers a key repeated in any object of the text, at any depth (the key is named in its detail; such a
+  text has no single id), and counts in `tests` that disagree with `not_counted`: one present when it is true, or one
   missing or `null` when it is absent or false.
 - `read_receipt_file(path)`, `read_full_receipt_file(path)`: the receipt in one file. The file's name, its `id` and the
-  id its text hashes to must agree, or the file is refused as `NameMismatch`.
+  id its text hashes to must agree, or the file is refused as `NameMismatch`. A text that repeats a key in any object is
+  refused as `BadShape` before that check. The file's text is parsed once: the receipt, and for a `ReceiptHead` its
+  `replaces`, are both read from that one parse; the same holds for each receipt file `read_commit` reads.
 - `ReceiptHead`: a receipt read without its covered files: `without_files` (every field but `code.files`, which the read
   empties) and `folder` (where its file was read from). `without_files` is a `Receipt` with `code.files` empty: never
   give it to `changed_since`, `changed_since_digests` or a write; its files come from `receipt_files(folder, id)`.
@@ -269,11 +270,18 @@ A receipt is never changed. Sealing makes a new one; nothing here edits a file.
 ## run (spec s11)
 
 - `RunOutput`: what a run hands back for publishing.
+- `StagedRunOutput`: what a staged run hands back for publishing: the sealed receipt, its test names, the scope, the
+  `StagedLog` it was sealed from (`staged.log`) and the results.
 - `RunAnswer`: `Ran` with its receipt and `Published`, or `AnsweredByFirst` with the receipt a waited-for holder made.
 - `RunError`: `Io`, `Publish` or `Run`.
 - `run_exclusive_narrowed(store, check_id, key, narrowing, interval, on_wait, run)`: `run` under the folder's lock. A
   caller that waited is answered by a receipt published meanwhile, if one the narrowing admits answers `key`, and does
   not run. A failed `run` publishes nothing and clears its start mark. The lock is let go on return.
+- `run_exclusive_staged(store, check_id, key, narrowing, interval, on_wait, run)`: as `run_exclusive_narrowed`, except
+  that `run` is given the store, so it can stage its log under the lock (`stage_log_path`) and seal from `staged.log`,
+  and its output is kept with `publish_staged`. A staged log that is not the receipt's `log` part is refused as
+  `PublishError::LogChanged` and nothing is kept. A failed `run` publishes nothing and clears its start mark; a staged
+  copy it dropped stays in `tmp/` until the first `open_store` after this process ends.
 
 ## lock (spec s11)
 
@@ -302,22 +310,28 @@ A receipt is never changed. Sealing makes a new one; nothing here edits a file.
 ## store (spec s6, s7, s10, s11)
 
 - `open_store(repo_root)`: the store `<repo_root>/.jin/`, made when missing, with its own `.gitignore`; the repository's
-  ignore file is never touched. The index is built again when it is missing, unreadable, of another version or out of
-  date. An index of another version is never read whole.
+  ignore file is never touched. The index is built again when it is missing, unreadable or of another version; otherwise
+  only the directory files whose stamps changed or are racy against the index's `built_at_ns` are read again. An index of
+  another version is never read whole. A stamp is a file's size, modification time, change time, device and inode on
+  unix; elsewhere there is no stamp, so every directory file is read again.
 - `STORE_DIR`: `.jin`, the store's folder at the top of the working folder; exported from the crate root so callers can
   use the name rather than spell it.
 - `MOVED_RESULTS`: `moved-results`, the store folder that holds the earlier results files moved out of a run's way (spec
   s10); exported from the crate root so callers can use the name rather than spell it.
 - `Store`: the local store of one working folder. Its reads answer from the index loaded at `open_store` or the last
   `refresh`.
-  - `refresh()`: reads the index again.
+  - `refresh()`: reads the index again as `open_store` does, reading again only the directory files whose stamps
+    changed or are racy.
   - `receipt(id)`, `receipts(check_id)`: a receipt of any check by id, and every receipt known for a check, less those that a
     validly signed directory receipt of the same check, key and platform names in its `replaces`; those stay readable
     by `receipt(id)` and `full_receipt(id)`. A malformed id gives `None`. The directory's entry wins when an id is in
     both. Each receipt has `code.files` empty: never give it
     to `changed_since`, `changed_since_digests` or a write; its files come from `receipt_files`.
   - `full_receipt(id)`: the receipt with its later parts, read from its file. `None` when it no longer reads back.
-  - `refused()`: one line for each file in the directory that is not a receipt.
+  - `refused()`: one line for each file in the directory that is not a receipt, naming it from the top of the repository
+    and why, as `refused_files` finds them.
+  - `refused_files()`: a `ReceiptFileError` for each file in the directory that is not a receipt, from the index without
+    reading it: a file stays here until its stamp changes and it is read again. In path order.
   - `refused_copies()`: each store copy under `.jin/receipts/` that is not a receipt, as a `RefusedCopy`. It never answers
     and is reported, whether or not the directory holds the same receipt.
   - `RefusedCopy`: `check_folder` (its folder under `.jin/receipts/`), `id` (its file stem) and `error` (the
@@ -370,6 +384,8 @@ A receipt is never changed. Sealing makes a new one; nothing here edits a file.
 - `SweepFailure`: one failed path and why.
 - `Published`: whether a publish went into the shared directory and the ids it replaced there.
 - `StagedLog`: a log copied into the store's `tmp/` by `stage_log_path`, with its `log` part, waiting for `publish_staged`.
+  `path()` is that copy's path, in `tmp/` until `publish_staged` moves it into `logs/<id>.log`; after that nothing is at
+  the path.
 - `PublishError`: `Io`, `ListMismatch` or `LogChanged { path }`.
 - `StartMark`: the mark of one attempt: check, key, process and start time.
 

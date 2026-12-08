@@ -17,8 +17,8 @@ pub(crate) const PER_CHECK: usize = 20;
 /// check `v1-check-000`'s key and the id of its newest receipt (`started_ms` 1_019), the one expected to answer.
 ///
 /// Each check is published into a staging repository of its own and its directory folder copied into `repo`:
-/// `Store::publish` rebuilds the whole index after every write, so 2,000 publishes into one repository would
-/// cost time quadratic in the receipts.
+/// `Store::publish` reads every store copy again and checks every directory file's stamp after every write, so 2,000
+/// publishes into one repository would cost time quadratic in the receipts.
 pub fn seed_directory(repo: &Path) -> (ReceiptKey, String) {
     let mut expected = None;
     for c in 0..CHECKS {

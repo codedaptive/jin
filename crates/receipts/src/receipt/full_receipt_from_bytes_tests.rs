@@ -6,6 +6,7 @@ use serde_json::{json, Value};
 use super::{
     full_receipt_from_bytes, id_of_text, receipt_from_bytes, seal_full_receipt, seal_receipt, value_text_without_id,
     FailingTest, FullReceipt, Number, DurationWord, Durations, Receipt, ReceiptFileError, Repeated, ReproducesPart,
+    RECEIPT_TEXT_PARSES,
 };
 
 fn number(name: &str, value: f64) -> Number {
@@ -116,5 +117,29 @@ fn counts_that_disagree_with_not_counted_are_a_bad_shape() {
         };
         assert!(bad_shape(receipt_from_bytes(Path::new(&path), bytes.as_bytes()).map(drop)), "{case}: plain");
         assert!(bad_shape(full_receipt_from_bytes(Path::new(&path), bytes.as_bytes()).map(drop)), "{case}: full");
+    }
+}
+
+#[test]
+fn a_full_receipt_text_is_parsed_once() {
+    let (path, text, _) = sealed(FullReceipt { receipt: fixture_receipt(), ..Default::default() });
+    let before = RECEIPT_TEXT_PARSES.with(|parses| parses.get());
+    full_receipt_from_bytes(Path::new(&path), text.as_bytes()).unwrap();
+    assert_eq!(RECEIPT_TEXT_PARSES.with(|parses| parses.get()) - before, 1);
+}
+
+#[test]
+fn a_full_receipt_text_that_repeats_replaces_is_a_bad_shape() {
+    let replaces = vec!["0123456789abcdef".to_owned()];
+    let (path, text, expected) = sealed(FullReceipt { receipt: fixture_receipt(), replaces, ..Default::default() });
+    let edited = text.replacen('{', r#"{"replaces": [],"#, 1);
+    assert_ne!(edited, text, "the repeat is inserted");
+    assert_eq!(full_receipt_from_bytes(Path::new(&path), text.as_bytes()), Ok(expected), "unedited");
+    match full_receipt_from_bytes(Path::new(&path), edited.as_bytes()) {
+        Err(ReceiptFileError::BadShape { path: named, detail }) => {
+            assert_eq!(named, Path::new(&path));
+            assert!(detail.contains("`replaces`"), "{detail}");
+        }
+        got => panic!("repeated replaces: {got:?}"),
     }
 }

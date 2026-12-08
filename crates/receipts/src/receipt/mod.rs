@@ -15,6 +15,7 @@ mod duration_word;
 mod duration_word_text;
 mod durations;
 mod failing_test;
+mod from_checked_value;
 mod full_receipt;
 mod full_receipt_from_bytes;
 mod full_receipt_text;
@@ -37,6 +38,7 @@ mod read_receipt_file;
 // The file is named after the type it holds; the module of that name is allowed.
 #[allow(clippy::module_inception)]
 mod receipt;
+mod receipt_and_replaces_from_bytes;
 mod receipt_file_error;
 mod receipt_files;
 mod receipt_from_bytes;
@@ -44,6 +46,8 @@ mod receipt_head;
 mod receipt_head_from_bytes;
 mod receipt_id;
 mod receipt_mirror;
+#[cfg(test)]
+mod receipt_text_parses;
 mod receipt_text_without_id;
 mod receipt_times;
 mod receipt_value;
@@ -68,6 +72,7 @@ mod time_text;
 mod time_answer;
 mod time_part;
 mod value_text_without_id;
+mod value_with_unique_keys;
 mod verdict;
 mod verdict_answers;
 mod verdict_label;
@@ -79,6 +84,7 @@ pub use duration_word::DurationWord;
 pub use duration_word_text::duration_word_text;
 pub use durations::Durations;
 pub use failing_test::FailingTest;
+use from_checked_value::from_checked_value;
 pub use full_receipt::FullReceipt;
 use full_receipt_from_bytes::full_receipt_from_bytes;
 pub(crate) use id_matches_text::id_matches_text;
@@ -98,17 +104,20 @@ pub use reach::Reach;
 pub use read_full_receipt_file::read_full_receipt_file;
 pub use read_receipt_file::read_receipt_file;
 pub use receipt::Receipt;
+pub(crate) use receipt_and_replaces_from_bytes::receipt_and_replaces_from_bytes;
 pub use receipt_file_error::ReceiptFileError;
 pub use receipt_files::receipt_files;
 pub(crate) use receipt_from_bytes::receipt_from_bytes;
 pub use receipt_head::ReceiptHead;
 pub(crate) use receipt_head_from_bytes::receipt_head_from_bytes;
 pub use receipt_id::receipt_id;
+#[cfg(test)]
+pub(crate) use receipt_text_parses::RECEIPT_TEXT_PARSES;
 pub use receipt_text_without_id::receipt_text_without_id;
 pub use receipt_times::receipt_times;
 use receipt_value::receipt_value;
 pub use repeated::Repeated;
-pub(crate) use replaces_of::replaces_of;
+use replaces_of::replaces_of;
 pub use reproduces_part::ReproducesPart;
 pub use run_scope::RunScope;
 pub use seal_full_receipt::seal_full_receipt;
@@ -122,6 +131,7 @@ pub use tests_part::TestsPart;
 pub use time_answer::TimeAnswer;
 pub use time_part::TimePart;
 pub(crate) use value_text_without_id::value_text_without_id;
+use value_with_unique_keys::value_with_unique_keys;
 pub use verdict::Verdict;
 pub use verdict_answers::verdict_answers;
 pub use verdict_label::verdict_label;
@@ -145,6 +155,8 @@ mod deserialize_receipt_tests;
 mod durations_tests;
 #[cfg(test)]
 mod failing_test_tests;
+#[cfg(test)]
+mod from_checked_value_tests;
 #[cfg(test)]
 mod full_receipt_from_bytes_tests;
 #[cfg(test)]
@@ -184,6 +196,8 @@ mod reach_tests;
 #[cfg(test)]
 #[path = "read_receipt_file_tests.rs"]
 mod read_receipt_file_integration;
+#[cfg(test)]
+mod receipt_and_replaces_from_bytes_tests;
 #[cfg(test)]
 mod receipt_file_error_tests;
 #[cfg(test)]
@@ -245,6 +259,8 @@ mod time_part_tests;
 mod time_text_tests;
 #[cfg(test)]
 mod value_text_without_id_tests;
+#[cfg(test)]
+mod value_with_unique_keys_tests;
 #[cfg(test)]
 mod verdict_answers_tests;
 #[cfg(test)]

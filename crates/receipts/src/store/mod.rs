@@ -1,12 +1,18 @@
 //! The local store `.jin/`: the index, logs, results, local receipts, start marks and the moved results files.
 //! Over 150 lines: a bridge that only declares, mounts and re-exports this folder's files.
 
+mod all_kept;
 mod clear_dead_marks;
 mod clear_mark;
+mod clock_now;
 mod dead_marks;
+mod directory_part;
 mod disputed_tests_in_folder;
+mod file_stamp;
 mod full_receipt;
+mod indexed_file;
 mod is_log_name;
+mod is_racy;
 mod is_receipt_id;
 mod layout;
 mod load_index;
@@ -25,7 +31,6 @@ mod publish_from;
 mod publish_log_path;
 mod publish_staged;
 mod published;
-mod rebuild_index;
 mod receipt;
 mod receipt_folder;
 mod receipts;
@@ -33,6 +38,7 @@ mod refresh;
 mod refused;
 mod refused_copies;
 mod refused_copy;
+mod refused_files;
 mod refused_line;
 mod remove_agreeing;
 mod remove_agreeing_locked;
@@ -43,6 +49,7 @@ mod replaced_on_platform;
 mod results;
 mod save_index;
 mod share_receipt;
+mod stamp_of;
 mod stage_log_path;
 mod staged_log;
 mod start_mark;
@@ -59,14 +66,22 @@ mod swept;
 mod test_names;
 mod unfinished;
 mod unnamed_lists;
+mod update_directory;
+mod update_index;
 mod write_back_locked;
 mod write_back_narrowed_locked;
 mod write_back_reach_locked;
 mod write_back_reach_narrowed_locked;
 mod write_back_when;
 
+use all_kept::all_kept;
+use clock_now::clock_now;
 use dead_marks::dead_marks;
+use directory_part::DirectoryPart;
+use file_stamp::FileStamp;
+use indexed_file::IndexedFile;
 use is_log_name::is_log_name;
+use is_racy::is_racy;
 use is_receipt_id::is_receipt_id;
 pub use layout::{MOVED_RESULTS, STORE_DIR};
 use load_index::load_index;
@@ -76,7 +91,6 @@ use old_enough::old_enough;
 pub use open_store::open_store;
 pub use publish_error::PublishError;
 pub use published::Published;
-use rebuild_index::rebuild_index;
 pub use refused_copy::RefusedCopy;
 use refused_line::refused_line;
 use remove_if_present::remove_if_present;
@@ -84,6 +98,7 @@ use remove_orphan_scopes::remove_orphan_scopes;
 use remove_unnamed_lists::remove_unnamed_lists;
 use save_index::save_index;
 use share_receipt::share_receipt;
+use stamp_of::stamp_of;
 pub use staged_log::StagedLog;
 pub use start_mark::StartMark;
 pub use store::Store;
@@ -93,6 +108,8 @@ use store_receipts::store_receipts;
 pub use sweep_failure::SweepFailure;
 pub use swept::Swept;
 use unnamed_lists::unnamed_lists;
+use update_directory::update_directory;
+use update_index::update_index;
 #[cfg(test)]
 mod test_reach_receipt;
 #[cfg(test)]
@@ -101,11 +118,16 @@ use test_reach_receipt::test_reach_receipt;
 // Tests on real files, processes or the clock run in the integration group: their module name ends in
 // `integration`, which the unit run skips (scripts/test_one.sh).
 #[cfg(test)]
+mod all_kept_tests;
+#[cfg(test)]
 #[path = "clear_dead_marks_tests.rs"]
 mod clear_dead_marks_integration;
 #[cfg(test)]
 #[path = "clear_mark_tests.rs"]
 mod clear_mark_integration;
+#[cfg(test)]
+#[path = "clock_now_tests.rs"]
+mod clock_now_integration;
 #[cfg(test)]
 #[path = "dead_marks_tests.rs"]
 mod dead_marks_integration;
@@ -114,6 +136,8 @@ mod dead_marks_integration;
 mod full_receipt_integration;
 #[cfg(test)]
 mod is_log_name_tests;
+#[cfg(test)]
+mod is_racy_tests;
 #[cfg(test)]
 mod is_receipt_id_tests;
 #[cfg(test)]
@@ -152,9 +176,6 @@ mod publish_staged_integration;
 #[cfg(test)]
 mod published_tests;
 #[cfg(test)]
-#[path = "rebuild_index_tests.rs"]
-mod rebuild_index_integration;
-#[cfg(test)]
 #[path = "receipt_tests.rs"]
 mod receipt_integration;
 #[cfg(test)]
@@ -171,6 +192,8 @@ mod refresh_integration;
 mod refused_copies_integration;
 #[cfg(test)]
 mod refused_copy_tests;
+#[cfg(test)]
+mod refused_files_tests;
 #[cfg(test)]
 mod refused_line_tests;
 #[cfg(test)]
@@ -204,11 +227,17 @@ mod share_receipt_integration;
 #[path = "stage_log_path_tests.rs"]
 mod stage_log_path_integration;
 #[cfg(test)]
+#[path = "stamp_of_tests.rs"]
+mod stamp_of_integration;
+#[cfg(test)]
 mod start_mark_tests;
 #[cfg(test)]
 mod store_check_dir_tests;
 #[cfg(test)]
 mod store_index_tests;
+#[cfg(test)]
+#[path = "store_index_incremental_tests.rs"]
+mod store_index_incremental_integration;
 #[cfg(test)]
 #[path = "store_receipts_tests.rs"]
 mod store_receipts_integration;
@@ -224,6 +253,11 @@ mod unfinished_integration;
 #[cfg(test)]
 #[path = "unnamed_lists_tests.rs"]
 mod unnamed_lists_integration;
+#[cfg(test)]
+mod update_directory_tests;
+#[cfg(test)]
+#[path = "update_index_tests.rs"]
+mod update_index_integration;
 #[cfg(test)]
 #[path = "write_back_locked_tests.rs"]
 mod write_back_locked_integration;

@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 /// Why a file in a receipts folder is not a receipt. Each names the file. It is written to JSON as the store's index
-/// keeps it (`RefusedCopy`).
+/// keeps it (`IndexedFile`, `RefusedCopy`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ReceiptFileError {
     Io { path: PathBuf, error: String },
@@ -12,6 +12,8 @@ pub enum ReceiptFileError {
     /// The file's name, its `id` field and the hash of its text do not all agree; `text_id` is the id its text
     /// hashes to.
     NameMismatch { path: PathBuf, name: String, text_id: String },
+    /// The text is JSON but not a receipt: a key repeated in one of its objects (the repeated key is named in
+    /// `detail`), or a shape or counts the receipt type does not take.
     BadShape { path: PathBuf, detail: String },
 }
 

@@ -2,7 +2,10 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use super::fixture_receipt::fixture_receipt;
-use super::{receipt_from_bytes, receipt_head_from_bytes, seal_receipt, ReceiptFileError};
+use super::{
+    receipt_from_bytes, receipt_head_from_bytes, seal_full_receipt, seal_receipt, FullReceipt, ReceiptFileError,
+    RECEIPT_TEXT_PARSES,
+};
 
 #[test]
 fn receipt_head_from_bytes_keeps_fields_and_refuses_the_same_bytes() {
@@ -38,4 +41,15 @@ fn receipt_head_from_bytes_keeps_fields_and_refuses_the_same_bytes() {
     let error = receipt_head_from_bytes(&malformed_path, malformed).unwrap_err();
     assert!(matches!(&error, ReceiptFileError::BadShape { path, .. } if path.as_path() == malformed_path.as_path()));
     assert_eq!(error, receipt_from_bytes(&malformed_path, malformed).unwrap_err(), "bad shape");
+}
+
+#[test]
+fn a_head_and_its_replaces_come_from_one_parse() {
+    let full = FullReceipt { receipt: fixture_receipt(), replaces: vec!["0123456789abcdef".into()], ..Default::default() };
+    let sealed = seal_full_receipt(full).unwrap();
+    let path = PathBuf::from(format!("validation/jin/unit/{}.json", sealed.receipt.id));
+    let before = RECEIPT_TEXT_PARSES.with(|parses| parses.get());
+    let head = receipt_head_from_bytes(&path, sealed.text.as_bytes()).unwrap();
+    assert_eq!(RECEIPT_TEXT_PARSES.with(|parses| parses.get()) - before, 1);
+    assert_eq!(head.replaces, vec!["0123456789abcdef".to_owned()]);
 }

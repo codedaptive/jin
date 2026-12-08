@@ -21,7 +21,8 @@ impl Store {
     /// (`share_receipt`: the list, then the receipt renamed in as the commit point, then the other receipts removed,
     /// then unnamed lists swept). Any other run, an only receipt, a `Reach` run of a receipt with selection `all` and
     /// a `Reproduce` run of code that is not the folder's own (s14) included, is kept in the store only, so a receipt
-    /// read back from the directory always has the scope it was kept with. Then the index is built again and saved.
+    /// read back from the directory always has the scope it was kept with. Then the index is updated (the store's
+    /// copies read again, each directory file only when its stamp changed or is racy (`update_index`)) and saved.
     /// The caller holds the folder's lock (`.jin/lock`): the scope sweep relies on it, since another process's store
     /// copy has its scope written before its receipt.
     pub fn publish(

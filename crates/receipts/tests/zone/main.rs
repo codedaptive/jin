@@ -21,6 +21,7 @@ mod integration {
     mod rekey_on_change;
     mod refused_store_copy;
     mod store_from_pull;
+    mod store_index_incremental;
     mod run_in_repo_folder;
     mod proof_at_commit;
     mod proven_read_once;

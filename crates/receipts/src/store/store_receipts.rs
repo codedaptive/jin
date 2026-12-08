@@ -1,8 +1,8 @@
 use std::fs;
 use std::path::Path;
 
-use crate::directory::{is_json_file, sorted_entries};
-use crate::receipt::{receipt_head_from_bytes, ReceiptFileError, RunScope, StoredReceipt};
+use crate::directory::{is_json_file, read_receipt_head, sorted_entries};
+use crate::receipt::{ReceiptFileError, RunScope, StoredReceipt};
 
 use super::layout::{RECEIPTS, SCOPE_EXTENSION};
 use super::RefusedCopy;
@@ -19,10 +19,7 @@ pub(super) fn store_receipts(base: &Path) -> (Vec<StoredReceipt>, Vec<RefusedCop
     let mut refused = Vec::new();
     let checks = sorted_entries(&base.join(RECEIPTS));
     for path in checks.iter().flat_map(|check| sorted_entries(check)).filter(|path| is_json_file(path)) {
-        let head = fs::read(&path)
-            .map_err(|error| ReceiptFileError::Io { path: path.clone(), error: error.to_string() })
-            .and_then(|bytes| receipt_head_from_bytes(&path, &bytes));
-        match head {
+        match read_receipt_head(&path) {
             Ok(head) => receipts.push(StoredReceipt {
                 receipt: head.without_files,
                 scope: scope_of(&path),

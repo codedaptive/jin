@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::receipt::LogPart;
 
@@ -14,4 +14,12 @@ pub struct StagedLog {
     pub(super) path: PathBuf,
     /// The log path given to `stage_log_path`, which `PublishError::LogChanged` names.
     pub(super) from: PathBuf,
+}
+
+impl StagedLog {
+    /// The staged copy's path, in the store's `tmp/`, until `Store::publish_staged` moves it into `logs/<id>.log`;
+    /// after that nothing is at this path.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
 }

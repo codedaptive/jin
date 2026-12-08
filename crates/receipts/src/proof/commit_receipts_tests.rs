@@ -6,7 +6,7 @@ use ccvcslib::{RevisionEntry, RevisionEntryKind as Kind};
 
 use super::{commit_receipts, fixture_receipt};
 use crate::entries::EntriesError;
-use crate::receipt::{seal_receipt, Receipt, ReceiptFileError, Verdict};
+use crate::receipt::{seal_receipt, Receipt, ReceiptFileError, Verdict, RECEIPT_TEXT_PARSES};
 
 type Row = (&'static str, Vec<RevisionEntry>, BTreeMap<String, Vec<u8>>, Vec<Vec<String>>,
             Vec<(Receipt, String)>, Vec<ReceiptFileError>, &'static [&'static str]);
@@ -78,5 +78,44 @@ fn commit_receipts_reads_only_receipt_paths_in_batches() {
         let got: Vec<_> = receipts.into_iter().map(|item| (item.receipt, item.id)).collect();
         assert_eq!(got, expected_receipts, "{name}");
         assert_eq!(refused, expected_refused, "{name}");
+    }
+}
+
+#[test]
+fn each_receipt_blob_is_parsed_once() {
+    let sealed = seal_receipt(fixture_receipt("unit", "c0de", "linux", 100, Verdict::Proven));
+    let other = seal_receipt(fixture_receipt("unit", "c0de", "macos", 200, Verdict::Proven));
+    let tree = vec![
+        RevisionEntry::new(Kind::File, "good", format!("validation/jin/a/{}.json", sealed.receipt.id)),
+        RevisionEntry::new(Kind::File, "second", format!("validation/jin/b/{}.json", other.receipt.id)),
+    ];
+    let blobs = BTreeMap::from([("good", sealed.text.into_bytes()), ("second", other.text.into_bytes())]);
+    let read = |ids: &[String]| Ok(ids.iter().map(|id| blobs[id.as_str()].clone()).collect());
+    let before = RECEIPT_TEXT_PARSES.with(|parses| parses.get());
+    let (receipts, refused) = commit_receipts(&tree, &read);
+    assert_eq!(RECEIPT_TEXT_PARSES.with(|parses| parses.get()) - before, 2);
+    assert_eq!((receipts.len(), refused), (2, vec![]));
+}
+
+#[test]
+fn a_blob_that_repeats_a_key_is_refused_by_its_path() {
+    let sealed = seal_receipt(fixture_receipt("unit", "c0de", "linux", 100, Verdict::Proven));
+    let other = seal_receipt(fixture_receipt("unit", "c0de", "macos", 200, Verdict::Proven));
+    let repeated = other.text.replacen('{', r#"{"machine": "m2","#, 1);
+    assert_ne!(repeated, other.text, "the repeat is inserted");
+    let good = format!("validation/jin/a/{}.json", sealed.receipt.id);
+    let twice = format!("validation/jin/b/{}.json", other.receipt.id);
+    let tree = vec![RevisionEntry::new(Kind::File, "good", &good), RevisionEntry::new(Kind::File, "twice", &twice)];
+    let blobs = BTreeMap::from([("good", sealed.text.into_bytes()), ("twice", repeated.into_bytes())]);
+    let read = |ids: &[String]| Ok(ids.iter().map(|id| blobs[id.as_str()].clone()).collect());
+    let (receipts, refused) = commit_receipts(&tree, &read);
+    let got: Vec<_> = receipts.into_iter().map(|item| (item.receipt, item.id)).collect();
+    assert_eq!(got, vec![(sealed.receipt, "good".to_owned())]);
+    match refused.as_slice() {
+        [ReceiptFileError::BadShape { path, detail }] => {
+            assert_eq!(path, &PathBuf::from(&twice));
+            assert!(detail.contains("`machine`"), "{detail}");
+        }
+        other => panic!("refused: {other:?}"),
     }
 }
