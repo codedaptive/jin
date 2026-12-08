@@ -35,14 +35,13 @@ use crate::text::RunLog;
 /// homes, `TMPDIR`, and on Windows `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `TEMP`, `TMP` and, for a home on a
 /// drive, `HOMEDRIVE` and `HOMEPATH`). `RUSTUP_HOME` is kept when set, and otherwise set to the real home's
 /// `.rustup` when it exists, so a rustup proxy finds its toolchains. `CARGO_HOME` is kept when set; otherwise it is
-/// `cargo_home`, and with none given it stays unset, so cargo's home is the scratch home's, which holds no
-/// credentials. A `CARGO_HOME` derived here is never the real home's `.cargo`. Both go to the run and its probes
-/// (`rustup_homes`); the check's own `env` still wins over them.
+/// `cargo_home`. A `CARGO_HOME` derived here is never the real home's `.cargo`, which can hold credentials. Both go
+/// to the run and its probes (`rustup_homes`); the check's own `env` still wins over them.
 ///
 /// A run that failed or broke while any line of its log shows that cargo was offline is `broken`
 /// (`offline_cold_cache`): with no network its cold cache could not be filled, so the run says nothing about the
 /// code. The reason names how to fill the cache the run used: the check's own `CARGO_HOME`, else Jin's, else the one
-/// the run was given, else none.
+/// the run was given.
 ///
 /// The log is the caller's and stays. The folder made under `scratch` is removed whatever the outcome, and with it
 /// any JUnit results file the run wrote in the checkout and any earlier one moved into the checkout's own
@@ -64,7 +63,7 @@ use crate::text::RunLog;
 /// and its declared `tools`' versions, as `run_measure_and_versions` does; a run that never starts gives an empty map.
 /// The runner's `probe_plan` reads the checkout's own files, so the commit's lock decides whether a launcher's
 /// pytest is pinned.
-#[allow(clippy::too_many_arguments)] // the public forms' seven, and the cargo home each passes
+#[allow(clippy::too_many_arguments)] // the public form's seven, and the cargo home it passes
 pub(crate) fn reproduce_with_cargo_home(
     check: &Check,
     numbers: &[MeasureNumber],
@@ -73,7 +72,7 @@ pub(crate) fn reproduce_with_cargo_home(
     log: &Path,
     scratch: &Path,
     watch: &Watch,
-    cargo_home: Option<&Path>,
+    cargo_home: &Path,
 ) -> (MeasureRun, BTreeMap<String, String>) {
     let made = match checkout_at(repo_root, commit, scratch) {
         Ok(made) => made,
@@ -118,10 +117,14 @@ pub(crate) fn reproduce_with_cargo_home(
         },
     );
     drop(made);
-    // The cargo home the run used: the check's own wins in the run, as it does here.
-    let run_cargo_home = check.env.get("CARGO_HOME").map(OsStr::new).or_else(|| {
-        homes.iter().find(|(name, _)| name == "CARGO_HOME").map(|(_, value)| value.as_os_str())
-    });
+    // The cargo home the run used: the check's own wins in the run, as it does here. `homes` always holds
+    // `CARGO_HOME`, so the last fallback, the same `cargo_home` `rustup_homes` falls back to, only satisfies the type.
+    let run_cargo_home = check
+        .env
+        .get("CARGO_HOME")
+        .map(OsStr::new)
+        .or_else(|| homes.iter().find(|(name, _)| name == "CARGO_HOME").map(|(_, value)| value.as_os_str()))
+        .unwrap_or(cargo_home.as_os_str());
     let outcome = offline_cold_cache(measure.run.outcome, &RunLog::file(log), run_cargo_home);
     (
         MeasureRun {

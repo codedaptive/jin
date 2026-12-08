@@ -1,7 +1,7 @@
 use super::support::{check, TempDir};
 use checks::{Check, Kind};
 use receipts::Verdict;
-use runners::{reproduce::reproduce_measure_and_versions, run_reach_and_versions, RunOptions, TestOutcome, Watch};
+use runners::{reproduce::reproduce_measure_and_versions_in, run_reach_and_versions, RunOptions, TestOutcome, Watch};
 use std::fs;
 use std::process::Command;
 use std::time::Duration;
@@ -117,8 +117,9 @@ fn reproduce_reruns_failed_test() {
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     let commit = String::from_utf8(output.stdout).unwrap();
     let watch = Watch { tick: Duration::from_millis(100), ..Watch::default() };
-    let (result, _) = reproduce_measure_and_versions(
+    let (result, _) = reproduce_measure_and_versions_in(
         &check, &[], &dir.path(""), commit.trim(), &dir.outside("output.log"), &dir.outside("scratch"), &watch,
+        &dir.outside("cargo-home"),
     );
     assert_eq!(result.run.outcome.verdict, Verdict::Flaky, "{}", result.run.outcome.reason);
     assert!(result.run.outcome.reason.contains("test_a.py::test_x"), "{}", result.run.outcome.reason);

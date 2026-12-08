@@ -1,7 +1,7 @@
 use super::support::{check, TempDir};
 use checks::{Kind, MeasureNumber};
 use receipts::Verdict;
-use runners::{reproduce::reproduce_measure_and_versions, Watch};
+use runners::{reproduce::reproduce_measure_and_versions_in, Watch};
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -36,8 +36,9 @@ fn failed_checkout_is_broken_and_removes_scratch() {
 
     let check = check(Kind::Measure, None, run);
     let numbers = [MeasureNumber { name: "speed".into(), min: Some(10.0), max: None }];
-    let (result, _) = reproduce_measure_and_versions(
+    let (result, _) = reproduce_measure_and_versions_in(
         &check, &numbers, &repo, &revision, &dir.outside("output.log"), &dir.outside("scratch"), &Watch::default(),
+        &dir.outside("cargo-home"),
     );
     assert_eq!(result.run.outcome.verdict, Verdict::Broken, "{}", result.run.outcome.reason);
     assert!(result.run.outcome.reason.contains("checkout"), "{}", result.run.outcome.reason);

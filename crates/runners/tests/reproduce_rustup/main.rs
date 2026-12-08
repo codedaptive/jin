@@ -6,7 +6,7 @@ mod support;
 
 use checks::Kind;
 use receipts::Verdict;
-use runners::{reproduce::{reproduce_measure_and_versions, reproduce_measure_and_versions_in}, Watch};
+use runners::{reproduce::reproduce_measure_and_versions_in, Watch};
 use std::fs;
 use std::process::Command;
 use std::time::Duration;
@@ -51,10 +51,9 @@ fn reproduce_finds_rustup_without_exposing_cargo_credentials() {
     let mut check = check(Kind::Command, None, &["sh", "check.sh"]);
     check.tools.push("cargo".into());
     let watch = Watch { tick: Duration::from_millis(100), alive_every: None, ..Watch::default() };
-    for (label, new_form, inherited, expected_rustup, expected_cargo) in [
-        ("old, unset", false, false, &rustup, None),
-        ("new, unset", true, false, &rustup, Some(&cargo_home)),
-        ("new, set", true, true, &set_rustup, Some(&set_cargo)),
+    for (label, inherited, expected_rustup, expected_cargo) in [
+        ("unset", false, &rustup, &cargo_home),
+        ("set", true, &set_rustup, &set_cargo),
     ] {
         std::env::remove_var("RUSTUP_HOME");
         std::env::remove_var("CARGO_HOME");
@@ -63,30 +62,20 @@ fn reproduce_finds_rustup_without_exposing_cargo_credentials() {
             std::env::set_var("CARGO_HOME", &set_cargo);
         }
         let rustup_word = expected_rustup.to_str().unwrap().replace('\'', "'\\''");
-        let cargo_test = match expected_cargo {
-            Some(path) => format!("[ \"$CARGO_HOME\" = '{}' ]", path.to_str().unwrap().replace('\'', "'\\''")),
-            None => "[ -z \"${CARGO_HOME+x}\" ]".to_owned(),
-        };
+        let cargo_word = expected_cargo.to_str().unwrap().replace('\'', "'\\''");
         script(
             &shims.join("cargo"),
             &format!(
-                "[ \"$RUSTUP_HOME\" = '{rustup_word}' ] && {cargo_test} && \
+                "[ \"$RUSTUP_HOME\" = '{rustup_word}' ] && [ \"$CARGO_HOME\" = '{cargo_word}' ] && \
                  [ ! -r \"${{CARGO_HOME:-$HOME/.cargo}}/credentials.toml\" ] || exit 1\n\
                  printf 'cargo 1.75.0 (shim)\\n'\n"
             ),
             "",
         );
-        let (result, versions) = if new_form {
-            reproduce_measure_and_versions_in(
-                &check, &[], &dir.path(""), revision.trim(), &dir.outside("output.log"), &dir.outside("scratch"),
-                &watch, &cargo_home,
-            )
-        } else {
-            reproduce_measure_and_versions(
-                &check, &[], &dir.path(""), revision.trim(), &dir.outside("output.log"), &dir.outside("scratch"),
-                &watch,
-            )
-        };
+        let (result, versions) = reproduce_measure_and_versions_in(
+            &check, &[], &dir.path(""), revision.trim(), &dir.outside("output.log"), &dir.outside("scratch"), &watch,
+            &cargo_home,
+        );
         assert!(result.run.report.is_some(), "{label}: the check must start: {}", result.run.outcome.reason);
         assert_eq!(result.run.outcome.verdict, Verdict::Proven, "{label}: {}", result.run.outcome.reason);
         assert_eq!(versions.get("cargo").map(String::as_str), Some("1.75.0"), "{label}");
@@ -99,21 +88,12 @@ fn reproduce_finds_rustup_without_exposing_cargo_credentials() {
         None => std::env::remove_var("RUSTUP_HOME"),
     }
     std::env::remove_var("CARGO_HOME");
-    // The real cargo on PATH (a rustup proxy where rustup is installed): the old form gives the run RUSTUP_HOME alone.
-    for (label, new_form) in [("real proxy, RUSTUP_HOME alone", false), ("real proxy, cargo home given", true)] {
-        let (result, versions) = if new_form {
-            reproduce_measure_and_versions_in(
-                &check, &[], &dir.path(""), revision.trim(), &dir.outside("output.log"), &dir.outside("scratch"),
-                &watch, &cargo_home,
-            )
-        } else {
-            reproduce_measure_and_versions(
-                &check, &[], &dir.path(""), revision.trim(), &dir.outside("output.log"), &dir.outside("scratch"),
-                &watch,
-            )
-        };
-        assert_eq!(result.run.outcome.verdict, Verdict::Proven, "{label}: {}", result.run.outcome.reason);
-        let version = versions.get("cargo").cloned().unwrap_or_default();
-        assert!(version.starts_with(|c: char| c.is_ascii_digit()), "{label}: cargo version {version:?}");
-    }
+    // The real cargo on PATH (a rustup proxy where rustup is installed), given the cargo home.
+    let (result, versions) = reproduce_measure_and_versions_in(
+        &check, &[], &dir.path(""), revision.trim(), &dir.outside("output.log"), &dir.outside("scratch"), &watch,
+        &cargo_home,
+    );
+    assert_eq!(result.run.outcome.verdict, Verdict::Proven, "real proxy: {}", result.run.outcome.reason);
+    let version = versions.get("cargo").cloned().unwrap_or_default();
+    assert!(version.starts_with(|c: char| c.is_ascii_digit()), "real proxy: cargo version {version:?}");
 }

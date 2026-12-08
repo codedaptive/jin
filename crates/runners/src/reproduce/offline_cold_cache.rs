@@ -19,9 +19,9 @@ const OFFLINE_MARKS: [&str; 2] = ["you're using offline mode", "but --offline wa
 /// An outcome that is neither `failed` nor `broken`, or whose `log` has no line (colour stripped) holding one of
 /// cargo's offline messages, is returned unchanged. Otherwise the verdict is `broken` and the exit code kept; the
 /// reason is the outcome's own when it was already `broken`, else the log's first line starting with `error:`, else
-/// its first offline line, trimmed. With a `cargo_home`, the reason ends with how to fill that cache:
+/// its first offline line, trimmed, and ends with how to fill the `cargo_home` cache:
 /// `; fill the cargo cache: CARGO_HOME=<cargo_home> cargo fetch`.
-pub(crate) fn offline_cold_cache(outcome: Outcome, log: &RunLog<'_>, cargo_home: Option<&OsStr>) -> Outcome {
+pub(crate) fn offline_cold_cache(outcome: Outcome, log: &RunLog<'_>, cargo_home: &OsStr) -> Outcome {
     if !matches!(outcome.verdict, Verdict::Failed | Verdict::Broken) {
         return outcome;
     }
@@ -44,8 +44,6 @@ pub(crate) fn offline_cold_cache(outcome: Outcome, log: &RunLog<'_>, cargo_home:
         Verdict::Broken => outcome.reason,
         _ => first_error.unwrap_or(offline_line),
     };
-    if let Some(home) = cargo_home {
-        reason.push_str(&format!("; fill the cargo cache: CARGO_HOME={} cargo fetch", home.to_string_lossy()));
-    }
+    reason.push_str(&format!("; fill the cargo cache: CARGO_HOME={} cargo fetch", cargo_home.to_string_lossy()));
     Outcome { verdict: Verdict::Broken, reason, exit_code: outcome.exit_code }
 }
