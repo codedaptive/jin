@@ -9,7 +9,6 @@ use crate::record::{receipt_from_run, RunInputs};
 use receipts::{now_ms, read_test_list, run_exclusive_narrowed, ReceiptKey, RunAnswer, RunError, Store};
 use runners::measure::{run_measure_and_versions_from, MeasureRun};
 use runners::{CoveredCode, RunOptions, Watch};
-use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -67,14 +66,18 @@ pub(super) fn run_locked(
         );
         unrun = unrun_names(&options.names, &run.entries);
         moved = run.moved_results.clone();
-        let log = match std::fs::read(&scratch.log) {
-            Ok(log) => log,
-            // A run that never started wrote no log.
-            Err(error) if error.kind() == ErrorKind::NotFound => Vec::new(),
-            Err(error) => return Err(format!("the run's log cannot be read: {error}")),
+        // `receipt_from_run` reads the log from `scratch`, which lives until this closure returns.
+        let inputs = RunInputs {
+            scope,
+            started_ms,
+            sealed,
+            earlier_list,
+            replaces,
+            numbers,
+            log: scratch.log.clone(),
+            tools,
+            ..run_inputs_for(top)
         };
-        let inputs =
-            RunInputs { scope, started_ms, sealed, earlier_list, replaces, numbers, log, tools, ..run_inputs_for(top) };
         receipt_from_run(check, files, &receipt_covered, package.as_deref(), &run, inputs)
     });
     (answer, unrun, moved)

@@ -4,7 +4,6 @@
 //! reproduce_verb_receipt_records_the_checkout_tool_versions, and
 //! integration::reproduce_at_verb_tests::reproduce_verb_at_reproduces_where_the_commit_holds_the_receipts_code
 //! cover it.
-use std::io::ErrorKind;
 use std::path::Path;
 
 use ccvcslib::{GitVcs, Vcs};
@@ -94,8 +93,9 @@ pub(crate) fn wired_reproduce(folder: &Path, args: &ReproduceArgs) -> Result<Rep
         (None, Some(c)) => Against::Claim(claim_number(&c.name, c.value, c.unit.as_deref(), &measure.numbers)),
         (None, None) => return Err(SeamError::Broke("ccjin reproduce has neither a receipt nor a claim".to_string())),
     };
+    // `reproduce_receipt` reads the log from `scratch`, which lives until this function returns.
     let inputs =
-        RunInputs { started_ms, log: run_log(&scratch.log)?, commit: Some(oid), clean: Some(true), tools, ..base };
+        RunInputs { started_ms, log: scratch.log.clone(), commit: Some(oid), clean: Some(true), tools, ..base };
     let covered = CoveredCode { entries, hash: code_before };
     let (output, repeats, agreed, past) =
         reproduce_receipt(check, &files, &covered, &manifests, &measure, inputs, against, tolerance)?;
@@ -132,13 +132,4 @@ fn refusal(code: &CodePart, at: bool, commit_code: &str) -> Option<&'static str>
         return (!ran_on_commit_code(code, commit_code)).then_some(NOT_AT);
     }
     (!reproducible_at_commit(code, commit_code)).then_some(NOT_CLEAN)
-}
-
-/// The run's log; a run that never started wrote none, which is an empty log.
-fn run_log(path: &Path) -> Result<Vec<u8>, SeamError> {
-    match std::fs::read(path) {
-        Ok(log) => Ok(log),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(Vec::new()),
-        Err(error) => Err(SeamError::Broke(format!("the run's log cannot be read: {error}"))),
-    }
 }

@@ -8,6 +8,8 @@ fn number(value: f64, unit: &str) -> Number {
     Number { name: "speed".into(), value, unit: unit.into() }
 }
 
+// The rest keeps this FullReceipt literal building when FullReceipt gains a field.
+#[allow(clippy::needless_update)]
 fn full(verdict: Verdict, numbers: Vec<Number>) -> FullReceipt {
     FullReceipt {
         receipt: receipt(verdict, "", 1.0, 0),
@@ -15,6 +17,7 @@ fn full(verdict: Verdict, numbers: Vec<Number>) -> FullReceipt {
         reproduces: None,
         replaces: Vec::new(),
         skipped_tests: Vec::new(),
+        ..Default::default()
     }
 }
 

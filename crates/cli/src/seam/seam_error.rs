@@ -30,9 +30,11 @@ pub enum SeamError {
     /// `ccjin init`: the checks crate could not propose a check file from the build files (an unresolved
     /// `checks::CoverError`). The text is that error's message, which names the file or member and gives its fix.
     NoProposal(String),
-    /// `ccjin run` and `ccjin learn`: every path a selected check takes in (by `covers` or `also`, its own check file,
-    /// or under `validation/jin/`) that the folder's sparse patterns leave out, sorted and each once, with the sorted
-    /// ids of the checks taking it in, so nothing runs (spec s7, s8); `fix` is the one next step that brings them all in.
+    /// `ccjin run` and `ccjin learn`: every path a selected check takes in (by `checks::in_cover`, less what its
+    /// `ignore` takes out unless `also` names it; its own check file, or under `validation/jin/`) that the
+    /// folder's sparse patterns leave out, sorted and each once, with the sorted ids of the checks taking it in, so
+    /// nothing runs (spec s7, s8). A folder whose tracked paths are all such paths
+    /// is one entry, the folder's name, with its paths' ids. `fix` is the one next step that brings them all in.
     LeftOut { paths: Vec<(String, Vec<String>)>, fix: String },
     /// A program ccjin ran failed in a way that says nothing about the checks; the text says how.
     Broke(String),

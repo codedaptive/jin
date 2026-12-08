@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use checks::{Check, Cover, Kind};
-use receipts::{CoverEntry, DurationWord, EntryContent, FailingTest, Number, Outcome, RunScope, ScrubContext, Verdict};
+use receipts::{CoverEntry, EntryContent, FailingTest, LogPart, Number, Outcome, RunScope, ScrubContext, Verdict};
 use runners::{CheckRun, CoveredCode, TestEntry, TestOutcome};
 
 use super::fixture_check::check;
@@ -38,7 +38,7 @@ fn inputs(replaces: Vec<String>, numbers: Vec<Number>) -> RunInputs {
         earlier_list: None,
         replaces,
         numbers,
-        log: b"speed=100 ops\n".to_vec(),
+        log: PathBuf::new(),
         scrub: ScrubContext { repo_root: PathBuf::from("/repo"), host_name: "box".into(), env_values: Vec::new() },
     }
 }
@@ -48,6 +48,7 @@ fn full_receipt_from_run_carries_the_numbers_and_replaces_and_no_reproduces() {
     let speed = Number { name: "speed".into(), value: 100.0, unit: "ops".into() };
     let inputs = inputs(vec!["0123456789abcdef".into()], vec![speed.clone()]);
     let full = full_receipt_from_run(&check(), &[], &covered(), None, &proven_run(Vec::new(), None), &inputs);
+    assert_eq!(full.receipt.log, LogPart::default());
     assert_eq!(
         (full.numbers, full.replaces, full.reproduces, full.receipt.id),
         (vec![speed], vec!["0123456789abcdef".to_string()], None, String::new())
@@ -83,36 +84,6 @@ fn full_receipt_from_run_lists_a_flaky_runs_flaky_tests_with_the_reruns_outcome(
     );
     assert_eq!(receipt.outcome, Outcome { verdict: Verdict::Flaky, reason: String::new(), exit_code: Some(0) });
     assert_eq!((receipt.tests.passed, receipt.tests.failed, receipt.tests.failures), (3, 0, Vec::new()));
-}
-
-#[test]
-fn full_receipt_from_run_records_the_build_time_the_log_shows() {
-    let mut cargo = Check::new("unit".into(), "jin.toml".into(), vec!["cargo".into(), "test".into()], Kind::Test, Cover::Repository);
-    cargo.runner = Some("cargo".into());
-    let command = check();
-    let finished = |seconds: &str| format!("    Finished `test` profile [unoptimized + debuginfo] target(s) in {seconds}\n");
-    let rows: Vec<(&str, &Check, String, Option<f64>, DurationWord)> = vec![
-        ("a cargo test check whose log has one Finished line", &cargo, finished("0.52s"), Some(0.52), DurationWord::Measured),
-        (
-            "a cargo test check whose log has a Finished line for the run and one for the rerun",
-            &cargo,
-            format!("{}test a ... FAILED\n{}", finished("0.25s"), finished("1.5s")),
-            Some(1.75),
-            DurationWord::Measured,
-        ),
-        ("a cargo test check whose log has no Finished line", &cargo, "error: could not compile\n".into(), None, DurationWord::NotObserved),
-        ("a command check whose log has a Finished line", &command, finished("0.52s"), None, DurationWord::NotObserved),
-    ];
-    let mut failures = Vec::new();
-    for (name, check, log, seconds, word) in rows {
-        let inputs = RunInputs { log: log.into_bytes(), ..inputs(Vec::new(), Vec::new()) };
-        let receipt = full_receipt_from_run(check, &[], &covered(), None, &proven_run(Vec::new(), None), &inputs).receipt;
-        let got = (receipt.time.build_seconds, receipt.durations.map(|durations| durations.build));
-        if got != (seconds, Some(word)) {
-            failures.push(format!("{name}: got {got:?}, want {:?}", (seconds, Some(word))));
-        }
-    }
-    assert!(failures.is_empty(), "{failures:#?}");
 }
 
 /// A row: its name, the check, the package paths given, and the paths code.files names.

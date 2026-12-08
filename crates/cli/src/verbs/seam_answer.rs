@@ -12,11 +12,13 @@ type Members = Vec<(String, JsonValue)>;
 /// that is not colocated (next: a colocated jj folder or a git checkout), a commit that does not resolve, no check
 /// file in the repository, nothing for `ccjin reproduce` to run again and a check file
 /// `ccjin init` could not propose (next: write jin.toml by hand) are usage errors (2), as are the paths the selected
-/// checks take in that the folder left out (all of them at once; next: the one fix for them all, spec s7, s8) and the
+/// checks take in that the folder left out (all of them at once, a wholly left-out folder named once; next: the one
+/// fix for them all, spec s7, s8) and the
 /// check files' problems, which are answered as a report of them. Receipt files `ccjin checks` could not read on disk,
 /// and for `ccjin proven` a receipt the commit read reports as unreadable (`ReceiptFileError::Io`, which no commit
 /// read produces yet), are answered as a report of them too, but with 5 (could not finish; next: make every one of
-/// them readable, or for proven find the damaged objects and restore them). A commit with no check file has nothing to prove, so it is unproven (6, spec s12).
+/// them readable, or for proven find the damaged objects and restore them). A commit with no check file has nothing
+/// to prove, so it is unproven (6, spec s12).
 /// Text ends with a `next: ` line; JSON is one object with `exit` and `next`.
 pub fn seam_answer(e: &SeamError, verb: &'static str, json: bool) -> Answer {
     let (status, what, next, error) = match e {
@@ -99,8 +101,9 @@ fn usage(what: String, next: &str) -> (ExitStatus, String, String, Members) {
     (ExitStatus::Usage, what, next.to_string(), error)
 }
 
-/// A usage error (2) naming every left-out path in `paths` with the ids of the checks taking it in, `fix` its next
-/// step; its JSON carries `paths` and `checks_by_path` (each path's ids, in the paths' order).
+/// A usage error (2) naming every left-out entry in `paths` (a path, or a folder named once) with the ids of the checks
+/// taking it in, `fix` its next step; its JSON carries `paths` and `checks_by_path` (each entry's ids, in the entries'
+/// order).
 fn left_out(paths: &[(String, Vec<String>)], fix: &str) -> (ExitStatus, String, String, Members) {
     let strings = |items: &[String]| JsonValue::Arr(items.iter().cloned().map(JsonValue::Str).collect());
     let names: Vec<String> = paths.iter().map(|(path, _)| path.clone()).collect();

@@ -130,8 +130,8 @@ fn wired_run_refuses_a_left_out_covered_path_but_runs_over_a_deleted_one() {
         if left_out {
             match answer {
                 Err(SeamError::LeftOut { paths, fix }) => {
-                    assert_eq!(paths, vec![("crates/b/src/lib.rs".to_string(), vec!["b".to_string()])]);
-                    assert_eq!(fix, if procio::which("mr").is_some() { "mr need crates/b/src/lib.rs" } else { "git sparse-checkout add crates/b/src/lib.rs" });
+                    assert_eq!(paths, vec![("crates".to_string(), vec!["b".to_string()])]);
+                    assert_eq!(fix, if procio::which("mr").is_some() { "mr need crates" } else { "git sparse-checkout add crates" });
                 }
                 other => panic!("left out: {other:?}"),
             }
@@ -147,9 +147,10 @@ fn wired_run_refuses_a_left_out_covered_path_but_runs_over_a_deleted_one() {
 #[test]
 fn wired_run_refuses_a_package_cover_whose_package_is_left_out() {
     let mut failures = Vec::new();
-    for (path, mr_fix, git_fix) in [
-        ("crates/b/Cargo.toml", "mr need crates/b/Cargo.toml", "git sparse-checkout add crates/b/Cargo.toml"),
-        ("crates/b/src/lib.rs", "mr need crates/b/src/lib.rs", "git sparse-checkout add crates/b/src/lib.rs"),
+    // `crates/b/src` tracks only lib.rs, so leaving lib.rs out names the folder once.
+    for (path, named, mr_fix, git_fix) in [
+        ("crates/b/Cargo.toml", "crates/b/Cargo.toml", "mr need crates/b/Cargo.toml", "git sparse-checkout add crates/b/Cargo.toml"),
+        ("crates/b/src/lib.rs", "crates/b/src", "mr need crates/b/src", "git sparse-checkout add crates/b/src"),
     ] {
         let result = std::panic::catch_unwind(|| {
             let repo = Scratch::repo();
@@ -167,7 +168,7 @@ fn wired_run_refuses_a_package_cover_whose_package_is_left_out() {
             assert_eq!(
                 wired_run(&repo.0, &RunArgs::default()),
                 Err(SeamError::LeftOut {
-                    paths: vec![(path.into(), vec!["b".into()])],
+                    paths: vec![(named.into(), vec!["b".into()])],
                     fix: if procio::which("mr").is_some() { mr_fix.into() } else { git_fix.into() },
                 }),
                 "{path}"
@@ -198,18 +199,22 @@ fn wired_run_refuses_a_left_out_validation_receipt_outside_the_cover() {
     assert_eq!(
         wired_run(&repo.0, &RunArgs::default()),
         Err(SeamError::LeftOut {
-            paths: vec![("validation/jin/x.json".into(), vec!["b".into()])],
-            fix: if procio::which("mr").is_some() { "mr need validation/jin/x.json".into() } else { "git sparse-checkout add validation/jin/x.json".into() },
+            paths: vec![("validation/jin".into(), vec!["b".into()])],
+            fix: if procio::which("mr").is_some() { "mr need validation/jin".into() } else { "git sparse-checkout add validation/jin".into() },
         })
     );
     assert!(!repo.0.join(".jin").exists());
 }
 
 #[test]
-fn wired_run_refuses_once_naming_every_left_out_root_file() {
+fn wired_run_refuses_once_naming_left_out_root_files_and_folders() {
     let mut failures = Vec::new();
-    for is_jj in [false, true] {
-        let name = if is_jj { "jj" } else { "git" };
+    for (name, is_jj, folder, paths) in [
+        ("git root", false, false, ["a.txt", "b.txt", "c.txt"]),
+        ("jj root", true, false, ["a.txt", "b.txt", "c.txt"]),
+        ("git folder", false, true, ["lib/a.txt", "lib/b.txt", "lib/sub/c.txt"]),
+        ("jj folder", true, true, ["lib/a.txt", "lib/b.txt", "lib/sub/c.txt"]),
+    ] {
         if is_jj && procio::which("jj").is_none() {
             eprintln!("jj row skipped: jj not installed");
             continue;
@@ -217,14 +222,21 @@ fn wired_run_refuses_once_naming_every_left_out_root_file() {
         let result = std::panic::catch_unwind(|| {
             let repo = Scratch::repo();
             let run = shell_words("exit 0", "exit 0");
-            repo.write("jin.toml", &format!("[[check]]\nid = \"abc\"\nkind = \"command\"\nrun = {run:?}\ncovers = [\"a.txt\", \"b.txt\", \"c.txt\"]\n"));
-            for path in ["a.txt", "b.txt", "c.txt"] { repo.write(path, "tracked\n"); }
+            let covers = if folder { "\"lib\"" } else { "\"a.txt\", \"b.txt\", \"c.txt\"" };
+            repo.write("jin.toml", &format!("[[check]]\nid = \"abc\"\nkind = \"command\"\nrun = {run:?}\ncovers = [{covers}]\n"));
+            for path in paths { repo.write(path, "tracked\n"); }
+            if folder { repo.write("keep.txt", "tracked\n"); }
             repo.add(".");
             let output = repo.git(&["-c", "user.name=zit", "-c", "user.email=zit@example.invalid", "commit", "-q", "-m", "fixture"]);
             assert_eq!(output.code, Some(0), "{name}: {output:?}");
             if is_jj {
                 repo.write(".git/jj-test-config.toml", "[user]\nname = \"zit\"\nemail = \"zit@example.invalid\"\n");
-                for args in [&["git", "init", "--colocate"][..], &["sparse", "set", "--clear", "--add", "jin.toml"][..]] {
+                let sparse: &[&str] = if folder {
+                    &["sparse", "set", "--clear", "--add", "jin.toml", "--add", "keep.txt"]
+                } else {
+                    &["sparse", "set", "--clear", "--add", "jin.toml"]
+                };
+                for args in [&["git", "init", "--colocate"][..], sparse] {
                     let output = procio::run(&procio::Cmd {
                         args: args.iter().map(|arg| (*arg).into()).collect(),
                         cwd: Some(repo.0.clone()),
@@ -241,22 +253,29 @@ fn wired_run_refuses_once_naming_every_left_out_root_file() {
                     assert_eq!(output.code, Some(0), "{name} {args:?}: {output:?}");
                 }
             } else {
-                for path in ["a.txt", "b.txt", "c.txt"] {
+                for path in paths {
                     let output = repo.git(&["update-index", "--skip-worktree", path]);
                     assert_eq!(output.code, Some(0), "{name}: {output:?}");
                     std::fs::remove_file(repo.0.join(path)).unwrap();
                 }
             }
-            for path in ["a.txt", "b.txt", "c.txt"] { assert!(!repo.0.join(path).exists(), "{name}: {path}"); }
-            let fix = if is_jj {
-                "jj sparse set --add a.txt --add b.txt --add c.txt"
-            } else if procio::which("mr").is_some() {
-                "mr need a.txt; mr need b.txt; mr need c.txt"
+            for path in paths { assert!(!repo.0.join(path).exists(), "{name}: {path}"); }
+            if folder { assert!(repo.0.join("keep.txt").exists(), "{name}"); }
+            let fix = match (folder, is_jj, procio::which("mr").is_some()) {
+                (true, true, _) => "jj sparse set --add lib",
+                (true, false, true) => "mr need lib",
+                (true, false, false) => "git sparse-checkout add lib",
+                (false, true, _) => "jj sparse set --add a.txt --add b.txt --add c.txt",
+                (false, false, true) => "mr need a.txt; mr need b.txt; mr need c.txt",
+                (false, false, false) => "git sparse-checkout add a.txt b.txt c.txt",
+            };
+            let expected_paths = if folder {
+                vec![("lib".into(), vec!["abc".into()])]
             } else {
-                "git sparse-checkout add a.txt b.txt c.txt"
+                vec![("a.txt".into(), vec!["abc".into()]), ("b.txt".into(), vec!["abc".into()]), ("c.txt".into(), vec!["abc".into()])]
             };
             assert_eq!(wired_run(&repo.0, &RunArgs::default()), Err(SeamError::LeftOut {
-                paths: vec![("a.txt".into(), vec!["abc".into()]), ("b.txt".into(), vec!["abc".into()]), ("c.txt".into(), vec!["abc".into()])],
+                paths: expected_paths,
                 fix: fix.into(),
             }), "{name}");
             assert!(!repo.0.join(".jin").exists(), "{name}");

@@ -28,6 +28,7 @@ mod learn_outcome_from;
 mod learn_proposal;
 mod learned_also;
 mod left_out_fix;
+mod left_out_folders;
 mod left_out_only;
 mod left_out_paths;
 mod moved_results_text;
@@ -132,6 +133,8 @@ mod glob_problems_tests;
 mod is_check_file_tests;
 #[cfg(test)]
 mod left_out_fix_tests;
+#[cfg(test)]
+mod left_out_folders_tests;
 #[cfg(test)]
 mod learn_outcome_from_tests;
 #[cfg(test)]

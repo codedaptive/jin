@@ -39,7 +39,7 @@ fn names(list: &[&str]) -> Vec<String> {
     list.iter().map(|name| name.to_string()).collect()
 }
 
-fn inputs(scope: RunScope, tools: &[(&str, &str)], log: &[u8]) -> RunInputs {
+fn inputs(scope: RunScope, tools: &[(&str, &str)]) -> RunInputs {
     RunInputs {
         scope,
         started_ms: 1_700_000_000_000,
@@ -52,7 +52,7 @@ fn inputs(scope: RunScope, tools: &[(&str, &str)], log: &[u8]) -> RunInputs {
         earlier_list: Some("1111222233334444".into()),
         replaces: Vec::new(),
         numbers: Vec::new(),
-        log: log.to_vec(),
+        log: PathBuf::new(),
         scrub: ScrubContext { repo_root: PathBuf::from("/repo"), host_name: "box".into(), env_values: Vec::new() },
     }
 }
@@ -83,7 +83,7 @@ type Measure = Option<f64>;
 /// holds a cargo `Finished` line, so the build is not observed.
 // The base keeps this literal building when receipts adds a field.
 #[allow(clippy::needless_update)]
-fn expected(check: &Check, code: CodePart, outcome: Outcome, tests: TestsPart, wall: Measure, cpu: Measure, log: LogPart) -> Receipt {
+fn expected(check: &Check, code: CodePart, outcome: Outcome, tests: TestsPart, wall: Measure, cpu: Measure) -> Receipt {
     let word = |time: Measure| if time.is_some() { DurationWord::Measured } else { DurationWord::NotObserved };
     Receipt {
         id: String::new(),
@@ -109,7 +109,7 @@ fn expected(check: &Check, code: CodePart, outcome: Outcome, tests: TestsPart, w
             load: None,
         },
         durations: Some(Durations { wall: word(wall), cpu: word(cpu), build: DurationWord::NotObserved }),
-        log,
+        log: LogPart::default(),
         ..Default::default()
     }
 }
@@ -211,7 +211,6 @@ fn receipt_from_run_records_the_run() {
         ..receipt
     };
     let over = Outcome { verdict: Verdict::Failed, reason: "speed 100 is above its max 10".into(), exit_code: Some(0) };
-    let empty_log = || LogPart { chars: 0, hash: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855".into() };
     let rows: Vec<Row> = vec![
         (
             "a failed cargo run: counts, a scrubbed failure, the gone test, the tool's version scrubbed",
@@ -219,7 +218,7 @@ fn receipt_from_run_records_the_run() {
             Vec::new(),
             covered("feed"),
             CheckRun { missing: names(&["t_gone"]), ..run(failed.clone(), entries, Some((2500, Some(1250)))) },
-            inputs(RunScope::Whole, &[("cargo", "cargo 1.80.0 (/home/me/.cargo)")], "h\u{e9}llo\n".as_bytes()),
+            inputs(RunScope::Whole, &[("cargo", "cargo 1.80.0 (/home/me/.cargo)")]),
             Receipt {
                 tools: [("cargo".to_string(), "cargo 1.80.0 ([path])".to_string())].into_iter().collect(),
                 ..expected(
@@ -229,8 +228,6 @@ fn receipt_from_run_records_the_run() {
                     cargo_tests,
                     Some(2.5),
                     Some(1.25),
-                    // printf 'h\303\251llo\n' | shasum -a 256: 7 bytes, 6 characters.
-                    LogPart { chars: 6, hash: "b95becd154aa095f76c4ca47a5aeb8350d6dfcb838404edfc9dae06628de938d".into() },
                 )
             },
             scrubbed,
@@ -247,7 +244,7 @@ fn receipt_from_run_records_the_run() {
             Vec::new(),
             covered("feed"),
             not_started.clone(),
-            inputs(RunScope::NoCheckFile, &[], b""),
+            inputs(RunScope::NoCheckFile, &[]),
             expected(
                 &check(),
                 code("feed", "feed", "whole", &[], &every_file),
@@ -255,19 +252,18 @@ fn receipt_from_run_records_the_run() {
                 no_tests(&test_list_hash(&[])),
                 None,
                 None,
-                empty_log(),
             ),
             Vec::new(),
             json!([]),
             (None, None, None),
         ),
         (
-            "a package cover, no hash after the run, no CPU reading, a log that is not UTF-8",
+            "a package cover, no hash after the run, no CPU reading",
             package.clone(),
             Vec::new(),
             two_packages("feed"),
             CheckRun { code_after: None, ..run(proven.clone(), Vec::new(), Some((1000, None))) },
-            RunInputs { replaces: names(&["0123456789abcdef", "fedcba9876543210"]), ..inputs(RunScope::Failed, &[], b"a\xffb") },
+            RunInputs { replaces: names(&["0123456789abcdef", "fedcba9876543210"]), ..inputs(RunScope::Failed, &[]) },
             expected(
                 &package,
                 code(
@@ -285,8 +281,6 @@ fn receipt_from_run_records_the_run() {
                 no_tests(&test_list_hash(&[])),
                 Some(1.0),
                 None,
-                // printf 'a\377b' | shasum -a 256: the bad byte reads as one character.
-                LogPart { chars: 3, hash: "01ce0241d2a0e71a4fecd5a8d71157fe2787197732fc15d889cbcf36c38e3c68".into() },
             ),
             Vec::new(),
             json!([]),
@@ -300,7 +294,7 @@ fn receipt_from_run_records_the_run() {
             run(over.clone(), Vec::new(), Some((1000, Some(500)))),
             RunInputs {
                 numbers: vec![Number { name: "speed".into(), value: 100.0, unit: "ops".into() }],
-                ..inputs(RunScope::Whole, &[], b"speed=100 ops\n")
+                ..inputs(RunScope::Whole, &[])
             },
             measured(expected(
                 &measure,
@@ -309,8 +303,6 @@ fn receipt_from_run_records_the_run() {
                 no_tests(&test_list_hash(&[])),
                 Some(1.0),
                 Some(0.5),
-                // printf 'speed=100 ops\n' | shasum -a 256.
-                LogPart { chars: 14, hash: "f5c0244d412d11a47f6837b3765e393ddb16680df070ae526e1f27fa7c820b77".into() },
             )),
             Vec::new(),
             json!([]),
@@ -322,7 +314,7 @@ fn receipt_from_run_records_the_run() {
             measure_files,
             covered("feed"),
             not_started,
-            inputs(RunScope::Whole, &[], b""),
+            inputs(RunScope::Whole, &[]),
             measured(expected(
                 &measure,
                 code("feed", "feed", "whole", &[], &every_file),
@@ -330,7 +322,6 @@ fn receipt_from_run_records_the_run() {
                 no_tests(&test_list_hash(&[])),
                 None,
                 None,
-                empty_log(),
             )),
             Vec::new(),
             json!([]),
@@ -338,7 +329,7 @@ fn receipt_from_run_records_the_run() {
         ),
     ];
     for (name, check, files, covered, run, inputs, receipt, test_names, results, added) in rows {
-        let (scope, log) = (inputs.scope, inputs.log.clone());
+        let scope = inputs.scope;
         // The package row's paths as `checks::package_cover` resolves `store` in `two_packages`: its folder and the
         // top's lock file.
         let package = matches!(check.cover, Cover::Package(_)).then(|| names(&["Cargo.lock", "crates/store"]));
@@ -355,8 +346,8 @@ fn receipt_from_run_records_the_run() {
         // Made by this build, and signed by it over the id.
         assert!(receipts::signature_valid(&out.sealed.receipt), "{name}: signed by its build");
         let built = Receipt { build: Some(this_build().into()), ..receipt };
-        assert_eq!(Receipt { id: String::new(), signature: None, ..out.sealed.receipt }, built, "{name}");
+        assert_eq!(Receipt { id: String::new(), signature: None, log: LogPart::default(), ..out.sealed.receipt }, built, "{name}");
         assert_eq!(out.test_names, test_names, "{name}");
-        assert_eq!((out.scope, out.log, out.results), (scope, log, results), "{name}");
+        assert_eq!((out.scope, out.results), (scope, results), "{name}");
     }
 }

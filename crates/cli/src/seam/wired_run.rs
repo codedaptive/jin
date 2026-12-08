@@ -12,7 +12,8 @@ use std::path::Path;
 /// one report each and the saving's counts. `ccjin run -- <command>` runs that command alone as a check covering the
 /// whole repository, which needs no check file and is not read from one; its receipt stays in the store (spec s4).
 /// Any problem in the check files is the answer, and no check selected is an empty answer. A selected check whose
-/// `covers` or `also` take in a path the folder's sparse patterns leave out, or whose own `jin.toml` or
+/// cover (`checks::in_cover`, less what its `ignore` takes out unless `also` names it) takes in a path the folder's
+/// sparse patterns leave out, or whose own `jin.toml` or
 /// `validation/jin/` is left out, refuses the whole run (spec s7, s8; `selected_checks`): no check runs. In all three
 /// nothing is opened or written. Otherwise the store `.jin/` is opened, made when missing, and the outcome names its
 /// root. The folder read `selected_checks` made, when it made one, is the first check's read, its covered code and
