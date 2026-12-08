@@ -17,9 +17,9 @@ pub struct CheckRun {
     /// failing tests or on the test tool's own retry; for a `command` check, the entries its runner read from the
     /// output, which never change its verdict; empty for a run that did not exit.
     pub entries: Vec<TestEntry>,
-    /// True for a `command` check's run whose runner read no test entries (none named or worked out, or none found
-    /// in the output), so the receipt says its tests were not counted rather than 0 (spec s7, s10); false
-    /// otherwise, including the default.
+    /// True for a started `command` check's run whose runner read no test entries (none named or worked out, none
+    /// found in the output, or the run hung or was killed), so the receipt says its tests were not counted rather
+    /// than 0 (spec s7, s10); false otherwise: nothing started, the default, and every `measure` check's run.
     pub tests_not_counted: bool,
     /// How the run ended, its wall and CPU time; `None` when nothing was started.
     pub report: Option<procio::RunReport>,

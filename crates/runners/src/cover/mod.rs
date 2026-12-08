@@ -24,11 +24,13 @@ mod folder_clean;
 mod folder_listing;
 mod folder_read;
 mod folder_read_entries;
-mod in_cover;
+mod head_commit;
 mod input_state;
 mod in_sparse_patterns;
 mod index_ids;
+mod is_jj_workspace;
 mod jj_sparse;
+mod jj_workspace_entries;
 mod left_out_contents;
 mod link_target_bytes;
 mod list_folder;
@@ -47,6 +49,7 @@ mod read_untracked;
 mod repository_changes;
 mod same_folder;
 mod sparse_list_patterns;
+mod store_commit;
 mod submodule_content;
 mod tree_digest;
 mod uncommitted_bytes;
@@ -80,8 +83,6 @@ mod file_content_tests;
 mod folder_listing_tests;
 #[cfg(test)]
 mod folder_read_entries_tests;
-#[cfg(test)]
-mod in_cover_tests;
 #[cfg(test)]
 mod in_sparse_patterns_tests;
 #[cfg(test)]
@@ -118,7 +119,6 @@ pub use entries_reader::EntriesReader;
 pub use folder_clean::folder_clean;
 pub use folder_listing::folder_listing;
 pub use folder_read::FolderRead;
-pub(crate) use in_cover::in_cover;
 pub use input_state::InputState;
 pub(crate) use list_gitlinks::list_gitlinks;
 pub use outside_state::outside_state;
