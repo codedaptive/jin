@@ -5,10 +5,9 @@ run    = "cargo test --manifest-path Cargo.toml --lib -- --skip integration::"
 covers = "package"
 level  = "unit"
 
-# checks has no zone integration tests, but the zone level needs one check to select for its tests, so checks-zone
-# runs the same unit suite as checks-unit.
+# checks-zone runs the zone integration tests under src/integration/; checks-unit skips them.
 [[check]]
 id     = "checks-zone"
-run    = "cargo test --manifest-path Cargo.toml --lib -- --skip integration::"
+run    = "cargo test --manifest-path Cargo.toml --lib integration::"
 covers = "package"
 level  = "zone"

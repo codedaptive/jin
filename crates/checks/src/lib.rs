@@ -12,6 +12,12 @@ mod cargo_package;
 mod cargo_packages;
 mod check;
 mod check_file;
+mod check_index;
+mod check_index_checks;
+mod check_index_cover_positions;
+mod check_index_measure_numbers;
+mod check_index_new;
+mod check_index_parsed;
 mod check_new;
 mod checked;
 mod cover;
@@ -38,6 +44,8 @@ mod launcher;
 mod launcher_for;
 mod launchers;
 mod line_col;
+mod line_index;
+mod line_index_new;
 mod measure_number;
 mod measure_numbers;
 mod manifest_file;
@@ -55,6 +63,8 @@ mod package_from_run;
 mod package_in_run;
 mod package_name;
 mod parent_folder;
+mod parsed_file;
+mod parsed_file_new;
 mod path_closure;
 mod path_dependencies;
 mod problem;
@@ -95,12 +105,17 @@ mod value_error;
 mod with_check_table;
 
 #[cfg(test)]
+mod integration;
+#[cfg(test)]
+pub(crate) mod read_counts;
+#[cfg(test)]
 pub(crate) mod test_file;
 #[cfg(test)]
 pub(crate) mod test_reader;
 
 pub use check::Check;
 pub use check_file::CheckFile;
+pub use check_index::CheckIndex;
 pub use checked::Checked;
 pub use cover::Cover;
 pub use cover_error::CoverError;

@@ -1,5 +1,4 @@
-use crate::with_check_table::with_check_table;
-use crate::{read_checks, CheckFile};
+use crate::{read_checks, CheckFile, CheckIndex};
 
 const ROOT: &str = "[[check]]\nid = \"a\"\nrun = \"cargo test\"\nlevel = \"root\"\n";
 
@@ -22,7 +21,7 @@ fn with_check_table_reads_the_table_each_check_was_read_from() {
     for (id, file, level) in cases {
         let mut check = checked.checks.iter().find(|check| check.id == id).unwrap().clone();
         check.file = file.into();
-        let read = with_check_table(&files, &check, |table, _| {
+        let read = CheckIndex::new(&files).with_check_table(&check, |table, _| {
             table.get("level").and_then(|level| level.get_ref().as_str()).unwrap_or_default().to_string()
         });
         assert_eq!(read.as_deref(), level, "{id} in {file}");

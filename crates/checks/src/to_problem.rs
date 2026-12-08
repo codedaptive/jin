@@ -1,12 +1,12 @@
 //! Places a value's problem in its file: byte offset to line and column.
 
-use crate::line_col::line_col;
+use crate::line_index::LineIndex;
 use crate::value_error::ValueError;
 use crate::Problem;
 
-/// The `Problem` for `e`, found in the check file `file` whose whole text is `text`.
-pub(crate) fn to_problem(file: &str, text: &str, e: ValueError) -> Problem {
-    let (line, col) = line_col(text, e.at);
+/// The `Problem` for `e`, found in the check file `file` whose text `lines` indexes.
+pub(crate) fn to_problem(file: &str, lines: &LineIndex<'_>, e: ValueError) -> Problem {
+    let (line, col) = lines.line_col(e.at);
     Problem { file: file.to_string(), line, col, what: e.what, fix: e.fix }
 }
 

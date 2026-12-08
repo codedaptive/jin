@@ -1,8 +1,9 @@
+use crate::parsed_file::ParsedFile;
 use crate::read_file::read_file;
 use crate::{Check, CheckFile, Problem};
 
 fn read(text: &str) -> (Vec<Check>, Vec<Problem>) {
-    read_file(&CheckFile { path: "jin.toml".to_string(), text: text.to_string() }, &|_| false)
+    read_file(&CheckFile { path: "jin.toml".to_string(), text: text.to_string() }, &ParsedFile::new(text), &|_| false)
 }
 
 fn problem(line: usize, col: usize, what: &str, fix: &str) -> Problem {
