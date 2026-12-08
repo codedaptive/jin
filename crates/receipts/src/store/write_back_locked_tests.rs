@@ -8,7 +8,7 @@ use tempfile::TempDir;
 
 use crate::directory::test_receipt;
 use crate::platform::current_platform;
-use crate::receipt::{seal_receipt, RunScope, Verdict};
+use crate::receipt::{seal_receipt, seal_receipt_built, RunScope, Verdict};
 use crate::store::open_store;
 
 fn snapshot(root: &Path) -> BTreeMap<PathBuf, Option<Vec<u8>>> {
@@ -30,14 +30,15 @@ fn snapshot(root: &Path) -> BTreeMap<PathBuf, Option<Vec<u8>>> {
 }
 
 #[test]
-fn writes_back_and_replaces_other_code_of_the_same_platform() {
+fn writes_back_and_replaces_older_other_code_of_the_same_platform() {
     let repo = TempDir::new().unwrap();
     let mut store = open_store(repo.path()).unwrap();
     let current = current_platform();
     let other = if current == "linux-x86_64" { "macos-arm64" } else { "linux-x86_64" };
-    let (a, names) = test_receipt("unit", &current, 1, Verdict::Proven, &["t::a"]);
+    let (a, names) = test_receipt("unit", &current, 2, Verdict::Proven, &["t::a"]);
     store.publish(&a, &names, RunScope::Whole, b"", &json!([{"name": "t::a"}])).unwrap();
-    let (b, names) = test_receipt("unit", &current, 2, Verdict::Proven, &["t::b"]);
+    // Of other code and started before `a`: its whole run replaces `a`, and `a`'s write-back replaces it.
+    let (b, names) = test_receipt("unit", &current, 1, Verdict::Proven, &["t::b"]);
     let mut receipt = b.receipt;
     receipt.code.before = "d1ff".into();
     receipt.code.after = "d1ff".into();
@@ -115,7 +116,9 @@ fn later_receipt_of_the_same_key_stands() {
     let current = current_platform();
     let (a, names) = test_receipt("unit", &current, 1, Verdict::Proven, &["t::a"]);
     store.publish(&a, &names, RunScope::Whole, b"", &json!([{"name": "t::a"}])).unwrap();
+    // Validly signed, so its whole run removes the unsigned older `a`.
     let (b, names) = test_receipt("unit", &current, 2, Verdict::Proven, &["t::b"]);
+    let b = seal_receipt_built(b.receipt, "build-one");
     store.publish(&b, &names, RunScope::Whole, b"", &json!([{"name": "t::b"}])).unwrap();
     let directory = repo.path().join("validation/jin");
     let folder = directory.join("unit");

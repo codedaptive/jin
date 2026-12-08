@@ -45,6 +45,7 @@ mod refused_files;
 mod refused_line;
 mod remove_agreeing;
 mod remove_agreeing_locked;
+mod remove_agreeing_locked_parallel;
 mod remove_if_present;
 mod remove_orphan_scopes;
 mod remove_unnamed_lists;
@@ -73,6 +74,7 @@ mod update_directory;
 mod update_index;
 mod write_back_locked;
 mod write_back_narrowed_locked;
+mod write_back_narrowed_locked_parallel;
 mod write_back_reach_locked;
 mod write_back_reach_narrowed_locked;
 mod write_back_when;
@@ -210,6 +212,9 @@ mod remove_agreeing_integration;
 #[path = "remove_agreeing_locked_tests.rs"]
 mod remove_agreeing_locked_integration;
 #[cfg(test)]
+#[path = "remove_agreeing_locked_parallel_tests.rs"]
+mod remove_agreeing_locked_parallel_integration;
+#[cfg(test)]
 #[path = "remove_if_present_tests.rs"]
 mod remove_if_present_integration;
 #[cfg(test)]
@@ -265,6 +270,9 @@ mod update_index_integration;
 #[cfg(test)]
 #[path = "write_back_locked_tests.rs"]
 mod write_back_locked_integration;
+#[cfg(test)]
+#[path = "write_back_narrowed_locked_parallel_tests.rs"]
+mod write_back_narrowed_locked_parallel_integration;
 #[cfg(test)]
 #[path = "write_back_reach_locked_tests.rs"]
 mod write_back_reach_locked_integration;

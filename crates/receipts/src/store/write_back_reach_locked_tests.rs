@@ -62,14 +62,15 @@ fn writes_back_only_the_reach_receipt_of_the_base_and_key() {
             let repo = TempDir::new().unwrap();
             let mut store = open_store(repo.path()).unwrap();
             let current = current_platform();
-            // A whole receipt, then a reach receipt of the same key that replaces it in the directory, then a whole
-            // receipt of other code that replaces that: both of the first two are left in the store only.
+            // A whole receipt and a reach receipt of the same key, then a whole receipt of other code, started before
+            // them, that replaces both in the directory: the first two are left in the store only, and a write-back
+            // of either replaces the third.
             let (whole, names) = test_receipt("unit", &current, 1, Verdict::Proven, &["t::a"]);
             store.publish(&whole, &names, RunScope::Whole, b"", &json!([{"name": "t::a"}])).unwrap();
             let (plain, names) = test_receipt("unit", &current, 2, Verdict::Proven, &["t::r"]);
             let reach = test_reach_receipt(&plain, BASE);
             store.publish(&reach, &names, RunScope::Reach, b"", &json!([{"name": "t::r"}])).unwrap();
-            let (other, names) = test_receipt("unit", &current, 3, Verdict::Proven, &["t::o"]);
+            let (other, names) = test_receipt("unit", &current, 0, Verdict::Proven, &["t::o"]);
             let mut receipt = other.receipt;
             receipt.code.before = "d1ff".into();
             receipt.code.after = "d1ff".into();

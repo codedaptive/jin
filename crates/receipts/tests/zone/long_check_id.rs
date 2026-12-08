@@ -97,7 +97,7 @@ fn long_check_id_finds_old_shared_receipt_and_list() {
 }
 
 #[test]
-fn long_check_id_publish_replaces_old_shared_receipt_and_list() {
+fn long_check_id_publish_keeps_same_key_shared_receipt_and_list() {
     let (repo, raw, old, _) = legacy_shared_receipt();
     let old_file = raw.join(format!("{}.json", old.receipt.id));
     let old_list = raw.join(format!("tests-{}.txt", old.receipt.tests.list));
@@ -106,13 +106,13 @@ fn long_check_id_publish_replaces_old_shared_receipt_and_list() {
     let (new, names) = newer_with_different_list();
     let mut store = open_store(repo.path()).unwrap();
     assert!(store.publish(&new, &names, RunScope::Whole, b"", &json!({})).unwrap().shared);
-    assert!(!old_file.exists());
-    assert!(!old_list.exists());
+    assert!(old_file.exists());
+    assert!(old_list.exists());
     assert_eq!(store.full_receipt(&new.receipt.id).unwrap().receipt.id, new.receipt.id);
 }
 
 #[test]
-fn long_check_id_removes_agreeing_old_shared_receipt_and_list() {
+fn long_check_id_keeps_agreeing_old_shared_receipt_and_list() {
     let (repo, raw, old, _) = legacy_shared_receipt();
     let old_file = raw.join(format!("{}.json", old.receipt.id));
     let old_list = raw.join(format!("tests-{}.txt", old.receipt.tests.list));
@@ -121,8 +121,8 @@ fn long_check_id_removes_agreeing_old_shared_receipt_and_list() {
     fs::write(raw.join(format!("tests-{}.txt", new.receipt.tests.list)), test_list_text(&names)).unwrap();
     let mut store = open_store(repo.path()).unwrap();
     let removed = store.remove_agreeing_locked("Unit", &key_of(&old.receipt), Duration::from_millis(10), &mut |_| {}).unwrap();
-    assert_eq!(removed, vec![old.receipt.id]);
-    assert!(!old_file.exists());
-    assert!(!old_list.exists());
+    assert!(removed.is_empty());
+    assert!(old_file.exists());
+    assert!(old_list.exists());
     assert_eq!(store.full_receipt(&new.receipt.id).unwrap().receipt.id, new.receipt.id);
 }

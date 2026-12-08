@@ -33,6 +33,13 @@ fn receipt(check: &str, names: &[String], started_ms: u64, verdict: Verdict) -> 
     })
 }
 
+fn other_key(sealed: SealedReceipt) -> SealedReceipt {
+    let mut receipt = sealed.receipt;
+    receipt.code.before = "5678".into();
+    receipt.code.after = "5678".into();
+    seal_receipt(receipt)
+}
+
 fn names(name: &str) -> Vec<String> {
     vec![format!("suite::{name}")]
 }
@@ -95,7 +102,7 @@ fn r0_killed_inside_keep_local() {
     let repo = TempDir::new().unwrap();
     let old_names = names("old");
     let new_names = names("new");
-    let old = receipt("unit", &old_names, 100, Verdict::Proven);
+    let old = other_key(receipt("unit", &old_names, 100, Verdict::Proven));
     let new = receipt("unit", &new_names, 200, Verdict::Failed);
     let later = receipt("unit", &new_names, 300, Verdict::Proven);
     let mut store = open_store(repo.path()).unwrap();
@@ -122,7 +129,7 @@ fn r1_killed_before_list_write() {
     let repo = TempDir::new().unwrap();
     let old_names = names("old");
     let new_names = names("new");
-    let old = receipt("unit", &old_names, 100, Verdict::Proven);
+    let old = other_key(receipt("unit", &old_names, 100, Verdict::Proven));
     let new = receipt("unit", &new_names, 200, Verdict::Failed);
     let later = receipt("unit", &new_names, 300, Verdict::Proven);
     let mut store = open_store(repo.path()).unwrap();
@@ -155,7 +162,7 @@ fn r2_killed_during_removal_from_legacy_folder() {
         receipt: receipt("Unit", &new_names, 200, Verdict::Failed).receipt,
         replaces: vec![legacy_receipt.receipt.id.clone()], settles: vec![], numbers: vec![], reproduces: None, skipped_tests: vec![], not_counted: false,
     }, "build-one").unwrap();
-    let later = receipt("Unit", &new_names, 300, Verdict::Proven);
+    let later = other_key(receipt("Unit", &new_names, 300, Verdict::Proven));
     let mut store = open_store(repo.path()).unwrap();
     assert!(publish(&mut store, &first, &old_names));
     let legacy = repo.path().join("validation/jin/Unit");
@@ -298,13 +305,16 @@ fn r4_killed_before_list_sweep() {
     let obstruction = check_dir(repo.path(), "unit").join("tests-0.txt");
     fs::create_dir(&obstruction).unwrap();
     assert!(!publish(&mut store, &new, &new_names));
-    assert_only(repo.path(), "unit", &new);
+    assert_eq!(directory(repo.path(), "unit").len(), 2);
     assert!(list(repo.path(), "unit", &old).is_file());
     drop(store);
     fs::remove_dir(obstruction).unwrap();
     let mut store = reopen(repo.path());
     store.remove_agreeing_locked("unit", &key, Duration::ZERO, &mut |_| {}).unwrap();
-    assert!(!list(repo.path(), "unit", &old).exists(), "answer path must remove the orphan list");
+    assert!(list(repo.path(), "unit", &old).is_file());
     assert!(list(repo.path(), "unit", &new).is_file());
-    assert_only(repo.path(), "unit", &new);
+    let found = directory(repo.path(), "unit");
+    assert_eq!(found.len(), 2);
+    assert!(found.iter().any(|r| r.receipt.id == old.receipt.id));
+    assert!(found.iter().any(|r| r.receipt.id == new.receipt.id));
 }

@@ -13,51 +13,45 @@ use crate::store::{open_store, Store};
 const BUILD: &str = "build-one";
 
 #[test]
-fn removes_only_this_platforms_older_receipt_and_its_unreferenced_list() {
+fn removes_only_this_platforms_older_unsigned_receipt_and_its_unreferenced_list() {
     let repo = TempDir::new().unwrap();
     let mut store = open_store(repo.path()).unwrap();
     let current = crate::platform::current_platform();
     let other = if current == "linux-x86_64" { "macos-arm64" } else { "linux-x86_64" };
     let (older, _) = test_receipt("unit", &current, 1, Verdict::Proven, &["t::old"]);
-    let older = seal_receipt_built(older.receipt, BUILD);
+    let (agreeing, _) = test_receipt("unit", &current, 2, Verdict::Proven, &["t::agree"]);
+    let agreeing = seal_receipt_built(agreeing.receipt, BUILD);
     let (newer, names) = test_receipt("unit", &current, 3, Verdict::Proven, &["t::new"]);
     let newer = seal_receipt_built(newer.receipt, BUILD);
     store.publish(&newer, &names, RunScope::Whole, b"", &json!({})).unwrap();
     let (other_older, _) = test_receipt("unit", other, 2, Verdict::Proven, &["t::other_old"]);
-    let other_older = seal_receipt_built(other_older.receipt, BUILD);
     let (other_newer, names) = test_receipt("unit", other, 4, Verdict::Proven, &["t::other_new"]);
     let other_newer = seal_receipt_built(other_newer.receipt, BUILD);
     store.publish(&other_newer, &names, RunScope::Whole, b"", &json!({})).unwrap();
 
     let folder = repo.path().join("validation/jin/unit");
-    let older_file = folder.join(format!("{}.json", older.receipt.id));
-    let newer_file = folder.join(format!("{}.json", newer.receipt.id));
-    let other_older_file = folder.join(format!("{}.json", other_older.receipt.id));
-    let other_newer_file = folder.join(format!("{}.json", other_newer.receipt.id));
-    let older_list = folder.join(format!("tests-{}.txt", older.receipt.tests.list));
-    let other_older_list = folder.join(format!("tests-{}.txt", other_older.receipt.tests.list));
-    fs::write(&older_file, &older.text).unwrap();
-    fs::write(&older_list, "t::old\n").unwrap();
-    fs::write(&other_older_file, &other_older.text).unwrap();
-    fs::write(&other_older_list, "t::other_old\n").unwrap();
+    let file = |id: &str| folder.join(format!("{id}.json"));
+    let list = |hash: &str| folder.join(format!("tests-{hash}.txt"));
+    for (sealed, names) in [(&older, "t::old\n"), (&agreeing, "t::agree\n"), (&other_older, "t::other_old\n")] {
+        fs::write(file(&sealed.receipt.id), &sealed.text).unwrap();
+        fs::write(list(&sealed.receipt.tests.list), names).unwrap();
+    }
     store.refresh().unwrap();
     let key = ReceiptKey { code: "c0de".into(), definition: "ab12".into() };
 
     assert_eq!(store.remove_agreeing("unit", &key).unwrap(), vec![older.receipt.id.clone()]);
-    assert!(!older_file.exists());
-    assert!(newer_file.is_file());
-    assert!(other_older_file.is_file());
-    assert!(other_newer_file.is_file());
-    assert!(!older_list.exists());
-    assert!(other_older_list.is_file());
-    assert!(folder.join(format!("tests-{}.txt", newer.receipt.tests.list)).is_file());
-    assert!(folder.join(format!("tests-{}.txt", other_newer.receipt.tests.list)).is_file());
-    let ids: Vec<_> = store.receipts("unit").into_iter().map(|stored| stored.receipt.id).collect();
-    assert_eq!(ids.len(), 3);
-    assert!(ids.contains(&newer.receipt.id));
-    assert!(ids.contains(&other_older.receipt.id));
-    assert!(ids.contains(&other_newer.receipt.id));
-    assert!(!ids.contains(&older.receipt.id));
+    assert!(!file(&older.receipt.id).exists());
+    assert!(!list(&older.receipt.tests.list).exists());
+    for kept in [&agreeing, &newer, &other_older, &other_newer] {
+        assert!(file(&kept.receipt.id).is_file(), "{}", kept.receipt.id);
+        assert!(list(&kept.receipt.tests.list).is_file(), "{}", kept.receipt.id);
+    }
+    let mut ids: Vec<_> = store.receipts("unit").into_iter().map(|stored| stored.receipt.id).collect();
+    ids.sort();
+    let mut expected =
+        vec![agreeing.receipt.id.clone(), newer.receipt.id.clone(), other_older.receipt.id, other_newer.receipt.id];
+    expected.sort();
+    assert_eq!(ids, expected);
 }
 
 #[test]
@@ -67,7 +61,6 @@ fn remove_agreeing_keeps_legacy_list_named_by_other_folder() {
     let current = current_platform();
     let other = if current == "linux-x86_64" { "macos-arm64" } else { "linux-x86_64" };
     let (older, _) = test_receipt("Unit", &current, 1, Verdict::Proven, &["t::old"]);
-    let older = seal_receipt_built(older.receipt, BUILD);
     let (newer, names) = test_receipt("Unit", &current, 3, Verdict::Proven, &["t::new"]);
     let newer = seal_receipt_built(newer.receipt, BUILD);
     store.publish(&newer, &names, RunScope::Whole, b"", &json!({})).unwrap();

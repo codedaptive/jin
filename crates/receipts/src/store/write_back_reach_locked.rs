@@ -35,6 +35,6 @@ impl Store {
         if !self.receipt(id).is_some_and(|stored| answers(&stored)) {
             return Ok(false);
         }
-        self.write_back_when(id, interval, on_wait, &answers)
+        self.write_back_when(id, false, interval, on_wait, &answers)
     }
 }

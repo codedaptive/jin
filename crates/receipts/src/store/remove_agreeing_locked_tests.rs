@@ -38,11 +38,10 @@ fn nothing_to_remove_returns_at_once_without_the_lock() {
 }
 
 #[test]
-fn an_older_agreeing_receipt_is_removed_under_the_lock() {
+fn an_older_unsigned_receipt_is_removed_under_the_lock() {
     let repo = TempDir::new().unwrap();
     let mut store = open_store(repo.path()).unwrap();
     let (older, _) = test_receipt("unit", &crate::platform::current_platform(), 1, Verdict::Proven, &["t::old"]);
-    let older = seal_receipt_built(older.receipt, BUILD);
     let (newer, names) = test_receipt("unit", &crate::platform::current_platform(), 3, Verdict::Proven, &["t::new"]);
     let newer = seal_receipt_built(newer.receipt, BUILD);
     store.publish(&newer, &names, RunScope::Whole, b"", &json!({})).unwrap();

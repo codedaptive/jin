@@ -29,6 +29,7 @@ mod integration {
     mod secret_test_name;
     mod share_steps_killed;
     mod killed_write;
+    mod keep_same_key;
     mod key_ignores_receipts;
     mod long_check_id;
     mod log_changed;
