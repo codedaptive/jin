@@ -1,0 +1,175 @@
+use std::fs;
+
+use serde_json::Value;
+
+use super::reproduce_verb_support_tests::{check, invoke, receipt_paths};
+use super::scratch_repo::Scratch;
+use super::shell_words::shell_words;
+
+fn nested_repo() -> Scratch {
+    let repo = Scratch::repo();
+    let run = shell_words("exit 0", "exit 0");
+    repo.write("jin.toml", &format!(
+        "[[check]]\nid = \"top\"\nkind = \"command\"\nrun = {run:?}\ncovers = [\"in\"]\n"
+    ));
+    repo.write("out/jin.toml", &format!(
+        "[[check]]\nid = \"nested\"\nkind = \"command\"\nrun = {run:?}\ncovers = [\"data.txt\"]\n"
+    ));
+    repo.write("in/data.txt", "in\n");
+    repo.write("out/data.txt", "out\n");
+    repo.write(".gitignore", "/.jin/\n");
+    repo.commit("checks fixture");
+    repo
+}
+
+fn ids(answer: &Value) -> Vec<&str> {
+    answer["checks"].as_array().unwrap().iter().map(|check| check["id"].as_str().unwrap()).collect()
+}
+
+#[test]
+fn left_out_nested_check_file_is_read() {
+    let repo = nested_repo();
+    let sparse = repo.git(&["sparse-checkout", "set", "in"]);
+    assert_eq!(sparse.code, Some(0), "{sparse:?}");
+    assert!(repo.0.join("jin.toml").is_file());
+    assert!(!repo.0.join("out/jin.toml").exists());
+
+    for verb in ["checks", "status"] {
+        let (code, out, err) = repo.run(&[verb, "--json"]);
+        assert_eq!(code, if verb == "checks" { 0 } else { 6 }, "{out} {err}");
+        let answer: Value = serde_json::from_str(&out).unwrap();
+        let mut actual = ids(&answer);
+        actual.sort();
+        assert_eq!(actual, ["nested", "top"], "{verb}: {out}");
+    }
+    let (code, out, err) = repo.run(&["run", "top", "--json"]);
+    assert_eq!(code, 0, "{out} {err}");
+    for verb in ["run", "learn"] {
+        let (code, out, err) = repo.run(&[verb, "nested", "--json"]);
+        assert_eq!(code, 2, "{verb}: {out} {err}");
+        let answer: Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(answer["error"], "not checked out", "{out}");
+        assert_eq!(answer["paths"], serde_json::json!(["out"]), "{out}");
+        assert_eq!(answer["checks_by_path"], serde_json::json!({"out": ["nested"]}), "{out}");
+        // In a git folder the form depends on whether Mortar is installed (spec s8).
+        let want = if procio::which("mr").is_some() {
+            "mr need out"
+        } else {
+            "git sparse-checkout add out"
+        };
+        assert_eq!(answer["next"], want, "{out}");
+    }
+}
+
+#[test]
+fn selected_check_refuses_when_only_its_check_file_is_left_out() {
+    let repo = nested_repo();
+    let sparse = repo.git(&[
+        "sparse-checkout", "set", "--no-cone", "/jin.toml", "/in/", "/out/data.txt",
+    ]);
+    assert_eq!(sparse.code, Some(0), "{sparse:?}");
+    assert!(repo.0.join("out/data.txt").is_file());
+    assert!(!repo.0.join("out/jin.toml").exists());
+
+    for verb in ["run", "learn"] {
+        let (code, out, err) = repo.run(&[verb, "nested", "--json"]);
+        assert_eq!(code, 2, "{verb}: {out} {err}");
+        let answer: Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(answer["error"], "not checked out", "{out}");
+        assert_eq!(answer["paths"], serde_json::json!(["out/jin.toml"]), "{out}");
+        assert_eq!(answer["checks_by_path"], serde_json::json!({"out/jin.toml": ["nested"]}), "{out}");
+        // In a git folder the form depends on whether Mortar is installed (spec s8).
+        let want = if procio::which("mr").is_some() {
+            "mr need out/jin.toml"
+        } else {
+            "git sparse-checkout add out/jin.toml"
+        };
+        assert_eq!(answer["next"], want, "{out}");
+    }
+}
+
+#[test]
+fn init_keeps_left_out_top_check_file() {
+    let repo = Scratch::repo();
+    repo.write("jin.toml", "[[check]]\nid = \"existing\"\nkind = \"command\"\nrun = \"git status\"\n");
+    repo.write("pyproject.toml", "[tool.pytest.ini_options]\n");
+    repo.write("tests/test_a.py", "def test_a(): pass\n");
+    repo.commit("init fixture");
+    let sparse = repo.git(&["sparse-checkout", "set", "--no-cone", "/pyproject.toml", "/tests/"]);
+    assert_eq!(sparse.code, Some(0), "{sparse:?}");
+    assert!(!repo.0.join("jin.toml").exists());
+
+    let (code, out, err) = repo.run(&["init", "--json", "--no-learn"]);
+    assert_eq!(code, 0, "{out} {err}");
+    let answer: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(answer["check_file"], "kept", "{out}");
+    assert!(!answer["next"].as_str().unwrap().split_whitespace().any(|word| word.trim_end_matches(',') == "jin.toml"), "{out}");
+    assert!(!repo.0.join("jin.toml").exists(), "{out}");
+}
+
+#[test]
+fn deleted_check_file_is_not_read() {
+    let repo = nested_repo();
+    fs::remove_file(repo.0.join("out/jin.toml")).unwrap();
+    let (code, out, err) = repo.run(&["checks", "--json"]);
+    assert_eq!(code, 0, "{out} {err}");
+    let answer: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(ids(&answer), ["top"], "{out}");
+
+    fs::remove_file(repo.0.join("jin.toml")).unwrap();
+    let (code, out, err) = repo.run(&["init", "--json", "--no-learn"]);
+    assert_eq!(code, 0, "{out} {err}");
+    let answer: Value = serde_json::from_str(&out).unwrap();
+    assert!(matches!(answer["check_file"].as_str(), Some("written") | Some("no shape")), "{out}");
+}
+
+#[test]
+fn listing_failed_check_file_missing() {
+    let repo = nested_repo();
+    fs::remove_file(repo.0.join("out/jin.toml")).unwrap();
+    fs::create_dir(repo.0.join(".jj")).unwrap();
+    let (code, out, err) = repo.run(&["checks", "--json"]);
+    assert_eq!(code, 5, "{out} {err}");
+    let answer: Value = serde_json::from_str(&out).unwrap();
+    assert!(answer.to_string().contains("out/jin.toml"), "{out}");
+}
+
+#[test]
+fn init_listing_failed_top_check_file_missing() {
+    let repo = Scratch::repo();
+    repo.write("jin.toml", "[[check]]\nid = \"existing\"\nkind = \"command\"\nrun = \"git status\"\n");
+    repo.write("pyproject.toml", "[tool.pytest.ini_options]\n");
+    repo.write("tests/test_a.py", "def test_a(): pass\n");
+    repo.commit("init fixture");
+    fs::remove_file(repo.0.join("jin.toml")).unwrap();
+    fs::create_dir(repo.0.join(".jj")).unwrap();
+    let (code, out, err) = repo.run(&["init", "--json", "--no-learn"]);
+    assert_eq!(code, 5, "{out} {err}");
+    assert!(!repo.0.join("jin.toml").exists(), "{out}");
+}
+
+#[test]
+fn reproduce_with_failed_listing_says_why() {
+    let repo = Scratch::repo();
+    let home = Scratch::new();
+    repo.write("jin.toml", &check());
+    repo.write(".gitignore", "/.jin/\n");
+    repo.commit("measure fixture");
+    let (code, out, err) = invoke(&repo, &home, &["run", "speed", "--json"]);
+    assert_eq!(code, 0, "{out} {err}");
+    let paths = receipt_paths(&repo, "validation/jin/speed");
+    assert_eq!(paths.len(), 1, "{paths:?}");
+    let id = paths[0].file_stem().unwrap().to_str().unwrap().to_owned();
+    repo.commit("initial receipt");
+    fs::create_dir(repo.0.join(".jj")).unwrap();
+
+    let (code, out, err) = invoke(&repo, &home, &["reproduce", &id, "--json"]);
+    assert_eq!(code, 0, "{out} {err}");
+    let answer: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(answer["agreed"], true, "{out}");
+    let receipt = answer["check"]["receipt"].as_str().unwrap();
+    assert!(repo.0.join(format!(".jin/receipts/speed/{receipt}.json")).is_file(), "{out}");
+    assert!(answer["check"]["notes"].as_array().unwrap().iter().any(|note| {
+        note.as_str().is_some_and(|note| note.contains("kept in the store only"))
+    }), "{out}");
+}

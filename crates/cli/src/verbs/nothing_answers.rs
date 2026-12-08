@@ -16,16 +16,16 @@ pub(crate) fn nothing_answers(target: &str, fresh: Option<&Shown>) -> (String, V
     let error = ("error".to_string(), JsonValue::Str(format!("nothing answers for {target}")));
     let Some((shown, age_ms)) = fresh.and_then(|s| s.fresh_age_ms.map(|age_ms| (s, age_ms))) else {
         let plain = format!(
-            "ccjin: nothing answers for {target}: no receipt has that id, and no receipt answers for a check of that name \
-             on its code here\n"
+            "ccjin: nothing answers for {target}: no receipt has that id, and no receipt answers for a check of that \
+             name on its code here\n"
         );
         return (plain, vec![error], "ccjin status names each check's receipt".to_string());
     };
     let id = &shown.receipt.id;
     let seconds = age_ms / 1000;
     let mut plain = format!(
-        "ccjin: nothing answers for {target}: a fresh check is always run; its receipt is a record with an age, not an \
-         answer\n"
+        "ccjin: nothing answers for {target}: a fresh check is always run; its receipt is a record with an age, not \
+         an answer\n"
     );
     let mut members = vec![
         error,

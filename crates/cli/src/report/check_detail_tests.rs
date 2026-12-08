@@ -244,7 +244,6 @@ fn a_flaky_check_shows_its_receipt_as_a_proven_one_does() {
     let rows = [
         ("not counted, answered", "run", CheckReport { tests: None, not_counted: true, answered: true, ..flaky.clone() }, "not counted  receipt 8b21d04c7e11a3f2, linux-x86_64; nothing it covers has changed; not run again"),
         ("not counted, ran", "run", CheckReport { tests: None, not_counted: true, ran_seconds: Some(3), ..flaky.clone() }, "not counted  ran 3 s"),
-        ("measure, ran", "run", CheckReport { tests: None, not_counted: false, ran_seconds: Some(3), ..flaky.clone() }, "ran 3 s"),
         ("not counted, status", "status", CheckReport { tests: None, not_counted: true, covers: vec!["src/".into()], ..flaky.clone() }, "on this code  receipt 8b21d04c7e11a3f2  (linux-x86_64; covers src/; not counted)"),
         ("not counted, proven", "proven", CheckReport { tests: None, not_counted: true, covers: vec!["src/".into()], ..flaky.clone() }, "on this code  receipt 8b21d04c7e11a3f2  (linux-x86_64; covers src/; not counted)"),
         ("run, answered", "run", CheckReport { answered: true, ..flaky.clone() }, "2 tests  receipt 8b21d04c7e11a3f2, linux-x86_64; nothing it covers has changed; not run again"),

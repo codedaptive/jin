@@ -14,6 +14,7 @@ mod flaky_verb_tests;
 mod init_verb_tests;
 mod install_verb_tests;
 mod learn_verb_tests;
+mod left_out_check_file_tests;
 mod not_git_repo_verb_tests;
 mod one_folder_read_tests;
 mod parallel_checks_verb_tests;

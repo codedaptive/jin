@@ -9,7 +9,8 @@ use std::path::Path;
 /// listing is an error, the UTF-8 paths of `entries` whose file is not on disk (`on_disk` false), in `entries`' order;
 /// a path that is not UTF-8 is dropped.
 /// A declaration does not tell left out from deleted, so when the listing cannot be made (for example jj cannot run
-/// on the folder's `.jj`, or git cannot list the tracked files) the disk answers the same question; only run and learn, which must tell them apart, stop on it.
+/// on the folder's `.jj`, or git cannot list the tracked files) the disk answers the same question; a check file it then cannot tell apart is one of the declaration's `unchecked`
+/// (`read_declared`), and run and learn, which must tell the paths apart, stop on it.
 pub(crate) fn not_checked_out_paths(
     absent: Result<Vec<(String, Absence)>, String>,
     entries: &[TrackedEntry],

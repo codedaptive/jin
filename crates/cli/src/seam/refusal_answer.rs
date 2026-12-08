@@ -2,7 +2,7 @@
 use super::SeamError;
 use crate::report::Problem;
 
-/// The error for `problems` and `unreadable` (files the verb could not read), or None when both are empty. Spec s9
+/// The error for `problems` and `unreadable` (files the verb could not read or check), or None when both are empty. Spec s9
 /// takes the first exit that applies, and a problem (2) comes before could not finish (5): an unreadable file is
 /// could not finish (`SeamError::Unreadable`) only when nothing else is wrong; otherwise every one is a problem,
 /// `problems` then `unreadable`, in the order given.

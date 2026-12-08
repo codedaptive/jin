@@ -18,9 +18,9 @@ use std::path::Path;
 /// file: among the receipts `narrowing` admits for the platforms `rules` names (`narrowed_for_platforms`), the receipt
 /// `answer_on_platform` gives on `key` under `rules` on this platform, a sealed run's only when `sealed` (`--sealed`), when it is in the directory and is not the refused
 /// receipt. Otherwise `None`, and the caller runs the check; a write or read that fails says so on stderr first. The
-/// refused receipt never answers. The write-back takes the check's run locks (spec s11): with `parallel`, the check's
-/// `parallel` flag, only the check's lock (then the index lock), so it does not wait for other checks in the folder;
-/// otherwise the folder's lock first.
+/// refused receipt never answers. When the check is parallel (`parallel`, its `parallel` flag), the write-back takes
+/// only the check's lock, then the index lock, so it does not wait for other checks in the folder; otherwise it takes
+/// the folder's lock first (spec s11).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn answer_written_back(
     store: &mut Store,

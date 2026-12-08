@@ -17,9 +17,11 @@ pub enum SeamError {
     NoCheckFileAt(String),
     /// The check files have problems, each at its place.
     Problems(Vec<Problem>),
-    /// Receipt files under validation/jin/ the verb could not read, each as a problem, so it could not finish (exit
-    /// 5): for `ccjin checks`, files on disk; for `ccjin proven`, a receipt the commit read reports as unreadable
-    /// (`ReceiptFileError::Io`, which no commit read produces yet).
+    /// Files the verb could not check, each as a problem, so it could not finish (exit 5): check files ccjin could
+    /// not check (a left-out one it cannot read, or one missing from disk when the folder's absent paths cannot be
+    /// listed), and receipt files under validation/jin/ it could not read: for `ccjin checks`, files on disk; for
+    /// `ccjin proven`, a receipt the commit read reports as unreadable (`ReceiptFileError::Io`, which no commit read
+    /// produces yet).
     Unreadable(Vec<Problem>),
     /// A program ccjin needs (`tool`) is not installed: the verb cannot finish.
     NotAvailable { tool: String },

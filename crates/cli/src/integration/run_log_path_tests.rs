@@ -45,17 +45,24 @@ fn run_verb_records_a_fifty_megabyte_log() {
 fn staged_log_of_stages_the_log_or_reports_the_file_error() {
     let repo = Scratch::repo();
     let store = receipts::open_store(&repo.0).unwrap();
+    let blocked_repo = Scratch::repo();
+    let blocked_store = receipts::open_store(&blocked_repo.0).unwrap();
+    let tmp = blocked_repo.0.join(receipts::STORE_DIR).join("tmp");
+    fs::remove_dir(&tmp).unwrap();
+    fs::write(&tmp, b"blocked").unwrap();
+    blocked_repo.write("log", "readable log");
     let check = Check::new("demo".into(), "jin.toml".into(), vec!["true".into()], Kind::Command, Cover::Repository);
     let file = repo.0.join("log");
     fs::write(&file, b"a\xffb").unwrap();
     let rows = [
-        ("missing", repo.0.join("missing"), Ok(LogPart { chars: 0, hash: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855".into() })),
-        ("bytes", file, Ok(LogPart { chars: 3, hash: "01ce0241d2a0e71a4fecd5a8d71157fe2787197732fc15d889cbcf36c38e3c68".into() })),
-        ("directory", repo.0.clone(), Err("the run's log cannot be read:")),
+        ("missing", &store, repo.0.join("missing"), Ok(LogPart { chars: 0, hash: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855".into() })),
+        ("bytes", &store, file, Ok(LogPart { chars: 3, hash: "01ce0241d2a0e71a4fecd5a8d71157fe2787197732fc15d889cbcf36c38e3c68".into() })),
+        ("directory", &store, repo.0.clone(), Err("the run's log cannot be read:")),
+        ("stage", &blocked_store, blocked_repo.0.join("log"), Err("the run's log cannot be staged into the store:")),
     ];
     let mut failures = Vec::new();
-    for (name, path, expected) in rows {
-        match (staged_log_of(&store, &check, &path), expected) {
+    for (name, store, path, expected) in rows {
+        match (staged_log_of(store, &check, &path), expected) {
             (Ok((staged, _)), Ok(log)) if staged.log == log && path.is_file() => {},
             (Err(error), Err(prefix)) if error.starts_with(prefix) => {},
             (actual, expected) => failures.push(format!("{name}: got {actual:?}, expected {expected:?}")),
