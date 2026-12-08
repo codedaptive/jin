@@ -11,9 +11,10 @@ type Package<'a> = dyn Fn(&Check) -> Result<Option<Vec<String>>, String> + 'a;
 /// of every selected check taking it in, sorted and each once; empty when none is. Every check takes in its own check
 /// file (`check.file`) and `validation/jin` with everything under it, whatever its cover; other paths when
 /// `runners::takes_in` does, the rule the covered-code hash is taken by. A package cover is resolved by `package` only
-/// for a path `takes_in` does not take in with no package paths and that the check's `ignore` and `also` admit
-/// (`receipts::is_covered_path`), at most once per check, so a refusal over the check's own files, its `also` or what
-/// it ignores never depends on it; `Ok(None)` resolves to no paths, and its `Err` is returned as it is.
+/// for a path that `receipts::is_covered_path` holds (the check's `ignore` and `also` admit it) and that
+/// `checks::in_cover` does not cover without the package paths, at most once per check, so a refusal over the check's
+/// own files, its `also` or what it ignores never depends on it; `Ok(None)` resolves to no paths, and its `Err` is
+/// returned as it is.
 pub(crate) fn covered_left_out(
     selected: &[Check],
     left_out: &[String],

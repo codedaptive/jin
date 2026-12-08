@@ -8,8 +8,9 @@ use super::path_selects;
 /// The checks `selectors` and `level` name, in the given order. Selectors are repository-relative as written, and a
 /// trailing `/` is ignored. No selectors, `""` or `"."` names every check. A selector equal to a declared check's id
 /// names that check and every check whose check file is in a folder of that name or below it. Any other selector names
-/// checks only when it is a path git tracks (`tracked`, every path in git's index whether checked out or not, holds a
-/// file equal to it or under it): every check whose check file is in that folder or below it, and every check with a
+/// checks only when it is a path git tracks (`tracked`, the caller's `index_paths`: git's index for the checked-out
+/// paths, plus every path not checked out, in a jj folder as `@` holds them, holds a file equal to it or under it):
+/// every check whose check file is in that folder or below it, and every check with a
 /// `covers` whose cover the path reaches (`path_selects`, with the package paths `cover` gives): a tracked file at or
 /// under the path that `checks::in_cover` covers, so never through the paths no check covers (`is_never_covered`, spec
 /// s4) or the check's own results file. A package cover that cannot be resolved (`cover` gives `Err`) is named by every
