@@ -57,7 +57,7 @@ pub(crate) fn read_check(
     let id = read_field(table, "id", &mut errors, |v, f| Ok((read_id(v, f)?, v.span().start)));
     let run = read_field(table, "run", &mut errors, |v, _| read_run(v, &file.text));
     let kind = read_field(table, "kind", &mut errors, read_kind).unwrap_or(Kind::Test);
-    // Only checked here: Check carries no numbers, and measure_numbers reads them for a caller.
+    // Only checked here: Check carries no numbers, and CheckIndex::measure_numbers reads them for a caller.
     let kind_at = table.get("kind").map_or(at, |value| value.span().start);
     read_numbers(table, kind, kind_at, &mut errors);
     let runner = read_field(table, "runner", &mut errors, as_string)
