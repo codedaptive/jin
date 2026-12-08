@@ -1,9 +1,11 @@
 use std::path::Path;
 
 use super::fixture_receipt::{fixture_receipt, FIXTURE_ID};
+use serde_json::{json, Value};
+
 use super::{
-    full_receipt_from_bytes, receipt_from_bytes, seal_full_receipt, seal_receipt, FailingTest, FullReceipt, Number,
-    DurationWord, Durations, Receipt, Repeated, ReproducesPart,
+    full_receipt_from_bytes, id_of_text, receipt_from_bytes, seal_full_receipt, seal_receipt, value_text_without_id,
+    FailingTest, FullReceipt, Number, DurationWord, Durations, Receipt, ReceiptFileError, Repeated, ReproducesPart,
 };
 
 fn number(name: &str, value: f64) -> Number {
@@ -25,7 +27,9 @@ fn sealed_full_and_milestone_one_receipts_read_back() {
         numbers,
         reproduces,
         replaces: vec![],
+        settles: vec![],
         skipped_tests: vec![],
+        not_counted: false,
     };
     let mut fixture = fixture_receipt();
     fixture.id = FIXTURE_ID.into();
@@ -34,11 +38,23 @@ fn sealed_full_and_milestone_one_receipts_read_back() {
     let mut with_words = fixture_receipt();
     with_words.time.wall_seconds = 0.0;
     with_words.durations = Some(Durations { wall: DurationWord::Pending, cpu: DurationWord::Measured, build: DurationWord::NotObserved });
+    // Sealed with counts (passed 3, and the fixture's failed 1, skipped 2); the sealed receipt and its read-back both
+    // hold zeros.
+    let mut uncounted = FullReceipt { not_counted: true, ..with(vec![], None) };
+    uncounted.receipt.tests.passed = 3;
+    let uncounted_sealed = seal_full_receipt(uncounted.clone()).unwrap();
+    let mut zeroed = uncounted;
+    zeroed.receipt.id = uncounted_sealed.receipt.id.clone();
+    (zeroed.receipt.tests.passed, zeroed.receipt.tests.failed, zeroed.receipt.tests.skipped) = (0, 0, 0);
+    assert_eq!(uncounted_sealed.receipt, zeroed.receipt, "not counted: sealing zeroes the counts");
+    let uncounted_path = format!("validation/jin/unit/{}.json", zeroed.receipt.id);
     let rows = [
         ("duration words", sealed(FullReceipt { receipt: with_words, ..with(vec![], None) })),
         ("full", sealed(with(vec![number("latency", 12.5)], Some(reproduces)))),
-        ("replaces", sealed(FullReceipt { replaces, ..with(vec![], None) })),
+        ("replaces", sealed(FullReceipt { replaces: replaces.clone(), ..with(vec![], None) })),
+        ("settles", sealed(FullReceipt { settles: vec![replaces[0].clone()], replaces,..with(vec![], None) })),
         ("skipped names", sealed(FullReceipt { skipped_tests: vec!["t::slow".into()], ..with(vec![], None) })),
+        ("not counted", (uncounted_path, uncounted_sealed.text, zeroed)),
         ("flaky", sealed(FullReceipt {
             receipt: Receipt {
                 flaky: vec![FailingTest {
@@ -71,5 +87,34 @@ fn sealed_full_and_milestone_one_receipts_read_back() {
         let receipt = expected.receipt.clone();
         assert_eq!(receipt_from_bytes(Path::new(&path), text.as_bytes()), Ok(receipt), "{case}");
         assert_eq!(full_receipt_from_bytes(Path::new(&path), text.as_bytes()), Ok(expected), "{case}");
+    }
+}
+
+#[test]
+fn counts_that_disagree_with_not_counted_are_a_bad_shape() {
+    let not_counted = seal_full_receipt(FullReceipt { receipt: fixture_receipt(), not_counted: true, ..Default::default() });
+    let counted = seal_receipt(fixture_receipt());
+    let rows = [
+        ("not counted, with passed", not_counted.unwrap().text, ("passed", Some(json!(0))), "tests.passed is there and tests.not_counted is true"),
+        ("counted, without passed", counted.text, ("passed", None), "tests.passed is missing and tests are counted"),
+    ];
+    for (case, text, (key, count), message) in rows {
+        // Only the count is changed and the id made again over the new text, so the name check passes.
+        let mut value: Value = serde_json::from_str(&text).unwrap();
+        let tests = value["tests"].as_object_mut().unwrap();
+        match count {
+            Some(count) => tests.insert(key.to_owned(), count),
+            None => tests.remove(key),
+        };
+        let id = id_of_text(&value_text_without_id(&value));
+        value["id"] = json!(id);
+        let path = format!("validation/jin/unit/{id}.json");
+        let bytes = value.to_string();
+        let bad_shape = |read: Result<(), ReceiptFileError>| match read {
+            Err(ReceiptFileError::BadShape { path: named, detail }) => named == Path::new(&path) && detail.contains(message),
+            _ => false,
+        };
+        assert!(bad_shape(receipt_from_bytes(Path::new(&path), bytes.as_bytes()).map(drop)), "{case}: plain");
+        assert!(bad_shape(full_receipt_from_bytes(Path::new(&path), bytes.as_bytes()).map(drop)), "{case}: full");
     }
 }

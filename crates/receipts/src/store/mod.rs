@@ -20,9 +20,10 @@ mod old_enough;
 mod open_store;
 mod publish;
 mod publish_error;
-// Tested through its two public forms, `publish` and `publish_log_path`.
+// Tested through its public forms, `publish`, `publish_log_path` and `publish_staged`.
 mod publish_from;
 mod publish_log_path;
+mod publish_staged;
 mod published;
 mod rebuild_index;
 mod receipt;
@@ -42,6 +43,8 @@ mod replaced_on_platform;
 mod results;
 mod save_index;
 mod share_receipt;
+mod stage_log_path;
+mod staged_log;
 mod start_mark;
 // The file is named after the type it holds; the module of that name is allowed.
 #[allow(clippy::module_inception)]
@@ -81,6 +84,7 @@ use remove_orphan_scopes::remove_orphan_scopes;
 use remove_unnamed_lists::remove_unnamed_lists;
 use save_index::save_index;
 use share_receipt::share_receipt;
+pub use staged_log::StagedLog;
 pub use start_mark::StartMark;
 pub use store::Store;
 use store_check_dir::store_check_dir;
@@ -143,6 +147,9 @@ mod publish_integration;
 #[path = "publish_log_path_tests.rs"]
 mod publish_log_path_integration;
 #[cfg(test)]
+#[path = "publish_staged_tests.rs"]
+mod publish_staged_integration;
+#[cfg(test)]
 mod published_tests;
 #[cfg(test)]
 #[path = "rebuild_index_tests.rs"]
@@ -193,6 +200,9 @@ mod save_index_integration;
 #[cfg(test)]
 #[path = "share_receipt_tests.rs"]
 mod share_receipt_integration;
+#[cfg(test)]
+#[path = "stage_log_path_tests.rs"]
+mod stage_log_path_integration;
 #[cfg(test)]
 mod start_mark_tests;
 #[cfg(test)]

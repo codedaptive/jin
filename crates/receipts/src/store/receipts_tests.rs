@@ -67,8 +67,9 @@ fn a_receipt_a_newer_one_names_in_replaces_is_left_out_but_still_read_by_id() {
     let (old, _) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &["a"]);
     let (plain, _) = test_receipt("unit", "linux-x86_64", 2, Verdict::Failed, &["a"]);
     let new = seal_full_receipt_built(FullReceipt {
-        receipt: plain.receipt, numbers: vec![], reproduces: None, replaces: vec![old.receipt.id.clone()],
+        receipt: plain.receipt, numbers: vec![], reproduces: None, replaces: vec![old.receipt.id.clone()], settles: vec![],
         skipped_tests: vec![],
+        not_counted: false,
     }, "build-one")
     .unwrap();
     let folder = repo.path().join("validation/jin/unit");

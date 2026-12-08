@@ -24,8 +24,9 @@ fn replaced_on_platform_lists_the_checks_directory_receipts_of_the_key_and_platf
     let (older, _) = test_receipt("unit", LINUX, 1, Verdict::Proven, &["a"]);
     let (plain, _) = test_receipt("unit", LINUX, 3, Verdict::Failed, &["a"]);
     let newer = seal_full_receipt(FullReceipt {
-        receipt: plain.receipt, numbers: vec![], reproduces: None, replaces: vec![older.receipt.id.clone()],
+        receipt: plain.receipt, numbers: vec![], reproduces: None, replaces: vec![older.receipt.id.clone()], settles: vec![],
         skipped_tests: vec![],
+        not_counted: false,
     })
     .unwrap();
     let (plain, _) = test_receipt("unit", LINUX, 2, Verdict::Proven, &["a"]);

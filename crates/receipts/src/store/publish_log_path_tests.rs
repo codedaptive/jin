@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use tempfile::TempDir;
 
 use crate::directory::test_receipt;
-use crate::receipt::{RunScope, Verdict};
+use crate::receipt::{log_part_from_path, seal_receipt, RunScope, Verdict};
 
 use super::{open_store, PublishError, Published};
 
@@ -46,13 +46,18 @@ fn the_path_form_keeps_what_the_bytes_form_keeps_with_the_log_copied_from_the_fi
         ("a failed-tests run, store only", RunScope::Failed, false),
     ];
     for (case, scope, shared) in rows {
-        let (sealed, names) = test_receipt("unit", "linux-x86_64", 1, Verdict::Failed, &["t::a"]);
         let results = json!({"t::a": "failed"});
         let from_bytes = TempDir::new().unwrap();
         let from_path = TempDir::new().unwrap();
         let source = TempDir::new().unwrap();
         let log_path = source.path().join("run.log");
         fs::write(&log_path, LOG).unwrap();
+        // Sealed with the log's own part, as a run seals it, so the path form's check of the copy passes.
+        let (sealed, names) = test_receipt("unit", "linux-x86_64", 1, Verdict::Failed, &["t::a"]);
+        let mut receipt = sealed.receipt;
+        receipt.id = String::new();
+        receipt.log = log_part_from_path(&log_path).unwrap();
+        let sealed = seal_receipt(receipt);
 
         let by_bytes = open_store(from_bytes.path()).unwrap().publish(&sealed, &names, scope, LOG, &results).unwrap();
         let by_path =
@@ -71,7 +76,7 @@ fn the_path_form_keeps_what_the_bytes_form_keeps_with_the_log_copied_from_the_fi
 }
 
 #[test]
-fn a_log_path_that_cannot_be_opened_is_an_io_error_and_no_log_is_kept() {
+fn a_log_path_that_cannot_be_opened_is_an_io_error_and_nothing_is_kept() {
     let repo = TempDir::new().unwrap();
     let mut store = open_store(repo.path()).unwrap();
     let (sealed, names) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &["t::a"]);
@@ -80,8 +85,14 @@ fn a_log_path_that_cannot_be_opened_is_an_io_error_and_no_log_is_kept() {
     assert!(matches!(error, PublishError::Io(_)), "{error:?}");
     let id = &sealed.receipt.id;
     let base = repo.path().join(".jin");
-    assert!(base.join(format!("receipts/unit/{id}.json")).exists());
-    assert!(!base.join(format!("logs/{id}.log")).exists());
-    assert!(!repo.path().join("validation").exists());
+    for path in [
+        format!("receipts/unit/{id}.json"),
+        format!("receipts/unit/{id}.scope"),
+        format!("logs/{id}.log"),
+        format!("results/{id}.json"),
+    ] {
+        assert!(!base.join(&path).exists(), "unexpected {path}");
+    }
     assert_eq!(fs::read_dir(base.join("tmp")).unwrap().count(), 0);
+    assert!(!repo.path().join("validation").exists());
 }

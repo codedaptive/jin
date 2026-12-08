@@ -1,4 +1,5 @@
 use std::io;
+use std::path::PathBuf;
 
 use super::PublishError;
 
@@ -13,4 +14,13 @@ fn an_io_error_keeps_its_message() {
     let error = PublishError::from(io::Error::other("disk full"));
     assert_eq!(error, PublishError::Io("disk full".into()));
     assert_eq!(error.to_string(), "cannot write the receipt: disk full");
+}
+
+#[test]
+fn a_changed_log_names_its_path() {
+    let error = PublishError::LogChanged { path: PathBuf::from("/runs/unit.log") };
+    assert_eq!(
+        error.to_string(),
+        "the log /runs/unit.log changed while it was kept: its length or hash is not the one the receipt was sealed with"
+    );
 }

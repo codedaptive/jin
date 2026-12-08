@@ -99,7 +99,8 @@ through ccvcslib. A path inside a receipt or an entry is repo-relative and `/`-s
   rewritten there. No directory is the hash of empty input.
 - `write_atomic(target, bytes, scratch_dir)`: `bytes` at `target` whole or not at all. A write killed before the
   rename leaves nothing at `target`. It writes through the crate-internal `write_atomic_with`, which streams content into
-  the same temporary file (sync, then rename); `Store::publish_log_path` copies the log that way.
+  a temporary file `<pid>-<n>.part` (sync, then rename). `Store::stage_log_path` keeps its copy under the same kind of
+  name; `open_store` removes such a file once its process is gone.
 
 ## lookup (spec s7, s8, s9, s12, s13)
 
@@ -208,11 +209,17 @@ part in a dispute, whatever the start times; two that name neither still dispute
 A receipt is never changed. Sealing makes a new one; nothing here edits a file.
 
 - `Receipt`, `FullReceipt`: one receipt; and the receipt with the parts added later (`numbers`, `reproduces`,
-  `replaces`, `skipped_tests`). A `FullReceipt` with none of them has the text, and so the id, of its `Receipt`.
+  `replaces`, `settles`, `skipped_tests`, `not_counted`). `replaces` holds the ids of the receipts of the same key and
+  platform a whole run stands in place of; `settles`, for a run that settled a dispute, the ids of the receipts that
+  disagreed, each also in `replaces`; `not_counted` is true when the run's runner found no test results, so the receipt
+  says its tests were not counted (spec s7, s10). A `FullReceipt` with none of them (`settles` empty, `not_counted`
+  false) has the text, and so the id, of its `Receipt`. With `not_counted` true its text has no `passed`, `failed` or
+  `skipped` in `tests`, and both readers read zeros there that no answer may show as a count; `read_receipt_file`
+  cannot tell those zeros apart, so an answer that shows counts reads with `read_full_receipt_file`.
 - `CheckPart`, `CodePart`, `Outcome`, `TestsPart`, `TimePart`, `LogPart`: the parts of a receipt, by their fields.
 - `log_part_from_path(path) -> io::Result<LogPart>`: the same `chars` (the `String::from_utf8_lossy` character count, one
   U+FFFD per maximal invalid subpart, exact across read boundaries) and `hash` (`sha256_hex` of the bytes) as from the
-  whole bytes, read once through a 64 KiB buffer, never held whole.
+  whole bytes, read once with each read at most 64 KiB, never held whole.
 - `FailingTest`, `Number`, `OutsideEntry`, `OutsideState`, `Reach`, `Repeated`, `ReproducesPart`: members a receipt
   carries, by their fields.
 - `Verdict`: the verdict, written by its JSON name. `Broken` is the default.
@@ -233,8 +240,12 @@ A receipt is never changed. Sealing makes a new one; nothing here edits a file.
 - `NotFinite`: the name of a number that is NaN or infinite.
 - `seal_full_receipt(full)`, `seal_full_receipt_built(full, build)`: as above over a `FullReceipt`. A number, a claim's
   value or a tolerance that is not finite is refused as `NotFinite`, and nothing is sealed.
+  A not-counted `FullReceipt` is sealed with zero counts, the zeros its text reads back as, so the sealed receipt equals
+  its read-back.
 - `ReceiptFileError`: why a file is not a receipt: `Io`, `NotJson`, `NameMismatch` or `BadShape`. Serializable, so the store's
   index keeps a refusal.
+  `BadShape` also covers counts in `tests` that disagree with `not_counted`: one present when it is true, or one
+  missing or `null` when it is absent or false.
 - `read_receipt_file(path)`, `read_full_receipt_file(path)`: the receipt in one file. The file's name, its `id` and the
   id its text hashes to must agree, or the file is refused as `NameMismatch`.
 - `ReceiptHead`: a receipt read without its covered files: `without_files` (every field but `code.files`, which the read
@@ -328,10 +339,20 @@ A receipt is never changed. Sealing makes a new one; nothing here edits a file.
     receipt renamed in, the check's other same-platform receipts removed, unnamed lists swept); then removes each
     `<id>.scope` in the check's store folder with no `<id>.json` beside it. `PublishError::ListMismatch` when the
     names do not hash to the receipt's list; nothing is then kept. Any other run is kept in the store only. The caller
-    holds `.jin/lock`.
+    holds `.jin/lock`. The store's copy is written log first, then `<id>.scope`, then `<id>.json`, then results; if the
+    scope or the receipt cannot be written, the log is removed unless `<id>.json` was already kept.
+  - `stage_log_path(log_path) -> io::Result<StagedLog>`: copies the log into the store's `tmp/` in one streaming pass
+    that also counts and hashes it, then syncs it. `StagedLog.log` is the `LogPart` of exactly the copy's bytes,
+    whatever the file holds afterwards; seal from it. An unreadable log is the error, and nothing is left. A staged copy
+    that is never published is removed by the first `open_store` after its process ends.
+  - `publish_staged(sealed, test_names, scope, staged, results)`: as `publish`, except the log is the staged copy,
+    renamed into `logs/<id>.log` and never copied again. When `staged.log` is not `sealed.receipt.log`, it returns
+    `PublishError::LogChanged { path }` naming the log given, and nothing is kept in the store or the directory. On any
+    refusal or failure the staged copy is removed. The caller holds `.jin/lock`.
   - `publish_log_path(sealed, test_names, scope, log_path, results)`: as `publish`, except the log is copied from
-    `log_path` into `logs/<id>.log` through the store's `tmp/` (fsync, then rename), never held whole. An unreadable log
-    is `PublishError::Io`, with `.scope` and `.json` already kept. The caller holds `.jin/lock`.
+    `log_path` (`stage_log_path`, then `publish_staged`). When the copy does not give `sealed.receipt.log`, it returns
+    `PublishError::LogChanged` naming `log_path`, and nothing is kept. An unreadable log is `PublishError::Io`, and
+    nothing is kept. The caller holds `.jin/lock`.
   - `remove_agreeing(check_id, key)`, `remove_agreeing_locked(check_id, key, interval, on_wait)`: remove this
     platform's receipts that a newer valid one makes redundant, and return their ids; then remove the lists in the
     check's directory folders that no receipt file names. A reach receipt and other platforms' receipts are never
@@ -348,7 +369,8 @@ A receipt is never changed. Sealing makes a new one; nothing here edits a file.
   `.jin/` and `/`-separated; `removed` never holds a folder.
 - `SweepFailure`: one failed path and why.
 - `Published`: whether a publish went into the shared directory and the ids it replaced there.
-- `PublishError`: `Io` or `ListMismatch`.
+- `StagedLog`: a log copied into the store's `tmp/` by `stage_log_path`, with its `log` part, waiting for `publish_staged`.
+- `PublishError`: `Io`, `ListMismatch` or `LogChanged { path }`.
 - `StartMark`: the mark of one attempt: check, key, process and start time.
 
 ## test_names (spec s7)
