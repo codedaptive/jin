@@ -1,9 +1,6 @@
-//! Spec s8: a folder whose jj sparse patterns leave tracked paths out keys those paths as the commit holds them, so it
-//! gives the same hash as a full one; a tracked path missing inside the patterns is a deletion; and a folder holding
-//! `.jj` where jj cannot run could not be read, never a pass. `absent_paths`, the decision cli's refusal is to read,
-//! tells the same left-out paths from the same deletion. jj's working-copy commit `@`, not git's index, says which
-//! paths there are: a path `@` holds outside the patterns is left out, on disk or not, and a path git's index holds
-//! that `@` does not is the folder's own deletion, inside the patterns or out.
+//! Spec s8: jj sparse paths held by `@` are left out and keyed by `@`, whether on disk or not. A tracked path
+//! missing inside the patterns, or held by git's index but not by `@` outside the patterns, is a deletion.
+//! `absent_paths` reports the same distinction; a folder holding `.jj` where jj cannot run cannot be read.
 // Unix only: the full folder's expected entries read an exec bit and a link from disk.
 #![cfg(unix)]
 
@@ -76,30 +73,31 @@ fn a_jj_sparse_folder_keys_like_a_full_one() {
 }
 
 #[test]
-fn a_left_out_path_edited_on_disk_keys_by_at() {
+fn a_left_out_path_held_by_at_keys_by_at() {
     if !jj_runs() {
         println!("skip: jj is not on PATH");
         return;
     }
     let check = check(Kind::Command, None, &["true"]);
-    let dir = committed();
-    let full = runners::cover::read_covered_code(&check, &dir.path("")).unwrap();
-    jj(&dir.path(""), &["sparse", "set", "--clear", "--add", "keep"]);
-    // The setup runs no jj after the edit, and the reads pass --ignore-working-copy, so `@` never holds it.
-    fs::write(dir.path("plain.txt"), "edited\n").unwrap();
-    assert_eq!(fs::read_to_string(dir.path("plain.txt")).unwrap(), "edited\n");
-    let read = runners::cover::read_covered_code(&check, &dir.path("")).unwrap();
     let mut failures = Vec::new();
-    if read.hash != full.hash || read.entries != full.entries {
-        failures.push(format!(
-            "expected hash {:?} and entries {:?}\n  got hash {:?} and entries {:?}",
-            full.hash, full.entries, read.hash, read.entries
-        ));
-    }
     let left = Absence::LeftOut;
-    check_absent("edited on disk", &dir, &[
-        ("keepx.txt", left), ("link", left), ("plain.txt", left), ("run.sh", left), ("sub/inner.txt", left),
-    ], &mut failures);
+    for (case, on_disk) in [("edited on disk", true), ("off disk", false)] {
+        let dir = committed();
+        let full = runners::cover::read_covered_code(&check, &dir.path("")).unwrap();
+        jj(&dir.path(""), &["sparse", "set", "--clear", "--add", "keep"]);
+        assert!(!dir.path("plain.txt").exists(), "{case}: sparse set must leave the file out");
+        if on_disk {
+            // No jj runs after this edit, so `@` still holds the original bytes.
+            fs::write(dir.path("plain.txt"), "edited\n").unwrap();
+        }
+        let read = runners::cover::read_covered_code(&check, &dir.path("")).unwrap();
+        if read.hash != full.hash || read.entries != full.entries {
+            failures.push(format!("{case}: expected {full:?}\n  got {read:?}"));
+        }
+        check_absent(case, &dir, &[
+            ("keepx.txt", left), ("link", left), ("plain.txt", left), ("run.sh", left), ("sub/inner.txt", left),
+        ], &mut failures);
+    }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 

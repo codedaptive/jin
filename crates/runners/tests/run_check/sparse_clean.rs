@@ -1,5 +1,6 @@
 //! Spec s7: a sparse folder is clean without edits inside its patterns or staged edits, even if a left-out file is
-//! edited on disk. An inside deletion is an edit even with only skip-worktree set. The jj rows skip without jj.
+//! edited on disk. An inside deletion is an edit even with only skip-worktree set. A jj path outside the patterns that
+//! `@` deletes is an edit with its file on disk. The jj rows skip without jj.
 //! Receipt folders are never an edit.
 
 use super::support::TempDir;
@@ -52,6 +53,9 @@ fn committed(is_jj: bool, name: &str) -> TempDir {
     fs::write(dir.path("outside/other.txt"), "other\n").unwrap();
     if is_jj {
         jj(&dir.path(""), &["commit", "-m", "initial"]);
+        if name == "jj deleted in at left out on disk" {
+            fs::remove_file(dir.path("outside/o.txt")).unwrap();
+        }
         jj(&dir.path(""), &["sparse", "set", "--clear", "--add", "keep"]);
     } else {
         git(&dir, &["add", "."]);
@@ -75,6 +79,7 @@ fn a_sparse_folder_is_clean_until_an_edit_inside_its_patterns() {
         ("jj clean", true, false, true),
         ("jj edited", true, true, false),
         ("jj left out edited on disk", true, false, true),
+        ("jj deleted in at left out on disk", true, false, false),
         ("git clean", false, false, true),
         ("git edited", false, true, false),
         ("git staged left out", false, false, false),
@@ -103,6 +108,14 @@ fn a_sparse_folder_is_clean_until_an_edit_inside_its_patterns() {
             // The setup runs no jj after the edit, and the reads pass --ignore-working-copy, so `@` never holds it.
             fs::create_dir_all(dir.path("outside")).unwrap();
             fs::write(dir.path("outside/o.txt"), "edited\n").unwrap();
+        }
+        if name == "jj deleted in at left out on disk" {
+            fs::create_dir_all(dir.path("outside")).unwrap();
+            fs::write(dir.path("outside/o.txt"), "outside\n").unwrap();
+            git(&dir, &["ls-files", "--error-unmatch", "outside/o.txt"]);
+            let status = Command::new("git").args(["status", "--porcelain", "--", "outside/o.txt"])
+                .current_dir(dir.path("")).output().unwrap();
+            assert!(status.status.success() && status.stdout.is_empty(), "{name}: git must see no change to the path");
         }
         if name == "git bit-only deleted" {
             git(&dir, &["update-index", "--skip-worktree", "keep/k.txt"]);

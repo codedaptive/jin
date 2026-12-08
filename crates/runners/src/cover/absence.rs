@@ -9,6 +9,6 @@ pub enum Absence {
     LeftOut,
     /// A deletion, the folder's own edit: in a git folder a tracked file missing inside the patterns, with the
     /// skip-worktree bit set on it or not; in a jj workspace a tracked path missing inside its patterns, or one `@`
-    /// does not hold, inside the patterns or out.
+    /// does not hold, inside the patterns or out, whether or not its file is on disk.
     Deleted,
 }

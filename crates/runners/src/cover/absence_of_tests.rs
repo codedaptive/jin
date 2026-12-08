@@ -12,7 +12,7 @@ fn absence_of_tells_left_out_from_deleted() {
     let src = ["src".to_string()];
     let none: [String; 0] = [];
     let (out, del) = (Some(Absence::LeftOut), Some(Absence::Deleted));
-    let rows: [Row; 17] = [
+    let rows: [Row; 19] = [
         ("checked out in git", "src/a.rs", WorkTreeState::CheckedOut, None, false, true, None),
         ("checked out in jj", "src/a.rs", WorkTreeState::CheckedOut, Some(&src), false, true, None),
         ("checked out in jj, leaves_out ignored", "src/a.rs", WorkTreeState::CheckedOut, Some(&src), true, true, None),
@@ -43,6 +43,24 @@ fn absence_of_tells_left_out_from_deleted() {
             Some(&none),
             false,
             false,
+            out,
+        ),
+        (
+            "checked out outside jj patterns",
+            "doc/b.md",
+            WorkTreeState::CheckedOut,
+            Some(&src),
+            false,
+            true,
+            out,
+        ),
+        (
+            "checked out, jj checks out nothing",
+            "src/a.rs",
+            WorkTreeState::CheckedOut,
+            Some(&none),
+            false,
+            true,
             out,
         ),
         ("git left out, on disk", "doc/b.md", WorkTreeState::CheckedOut, None, true, true, out),

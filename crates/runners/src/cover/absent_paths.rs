@@ -21,7 +21,7 @@ use super::folder_absences::folder_absences;
 ///
 /// In a jj folder `@` is the folder's commit: a path `@` holds outside the patterns is `LeftOut` even when its
 /// file is on disk (it keys by `@`, not by that file); a path git tracks that `@` does not hold, or that is missing
-/// inside the patterns, is `Deleted`.
+/// inside the patterns, is `Deleted`, outside them on disk or not.
 ///
 /// The contract cli's refusal (spec s7, s8) reads: it refuses a `LeftOut` path under a check's `covers` or `also`,
 /// and a check's own `jin.toml` or a path under `validation/jin/` left out, as "not checked out", with the fix. A

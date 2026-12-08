@@ -3,6 +3,7 @@
 //!
 //! It starts git and reads real files, so it has no unit tests; tests/run_check proves it.
 
+use std::collections::HashSet;
 use std::path::Path;
 
 use ccvcslib::{GitVcs, Vcs};
@@ -41,7 +42,8 @@ use super::FolderRead;
 /// path with only the skip-worktree bit set (no pattern leaves it out) whose file is on disk is read as it stands,
 /// by the blob id of its bytes (`unseen_paths`): git status does not look at it, so its index id may be stale. A
 /// tracked path missing inside the patterns, bit or not, and in a jj workspace a path its working-copy commit does not
-/// hold, inside the patterns or out, is a deletion, the folder's own edit, and is not an entry.
+/// hold, inside the patterns or out, is a deletion, the folder's own edit, and is not an entry, even when its file is
+/// on disk outside the patterns, so its bytes are never keyed by its index id; a gitlink still keys by its pin.
 ///
 /// A directory is a declared submodule when the index holds it as a gitlink. A directory's commit and changes are read
 /// only when it is the top of its own repository; a declared one that is not keys by the commit its gitlink pins, with
@@ -60,6 +62,8 @@ pub fn read_folder(repo_root: &Path) -> Result<FolderRead, String> {
     let absent = folder_absences(repo_root, &tracked)
         .map_err(|err| format!("could not tell which paths are absent from the folder: {err}"))?;
     let unseen = unseen_paths(&tracked, &absent);
+    let deleted: HashSet<String> =
+        absent.iter().filter(|entry| entry.absence == Absence::Deleted).map(|entry| entry.path.clone()).collect();
     let mut from_commit = Vec::new();
     let mut from_index = Vec::new();
     for entry in absent.into_iter().filter(|entry| entry.absence == Absence::LeftOut) {
@@ -83,6 +87,9 @@ pub fn read_folder(repo_root: &Path) -> Result<FolderRead, String> {
     for path in &paths {
         let key = path.strip_suffix('/').unwrap_or(path);
         let pin = gitlinks.get(key).map(String::as_str);
+        if pin.is_none() && deleted.contains(key) {
+            continue;
+        }
         entries.extend(read_entry(
             repo_root,
             path,

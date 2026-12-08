@@ -16,8 +16,8 @@ use super::store_commit::store_commit;
 /// a folder that is the top of its own repository is one submodule entry with its commit and changes; a folder that is
 /// a git store (a bare repository, a jj workspace's store, as `store_commit` judges it) is one submodule entry with
 /// its `HEAD` commit and no changes, its contents never hashed; a jj workspace with no `.git` (`is_jj_workspace`) is
-/// read with no git, the entries outside its `.jj` that its `.gitignore` files do not ignore, plus every file `@`
-/// holds, as `jj_workspace_entries` gives them; a plain folder is walked into. Empty folders add nothing, as git
+/// read with no git, the entries outside any `.jj` folder that its `.gitignore` files do not ignore, plus every file
+/// `@` holds, as `jj_workspace_entries` gives them; a plain folder is walked into. Empty folders add nothing, as git
 /// counts none either. An error names the path relative to `dir`.
 pub(crate) fn walk_folder(dir: &Path) -> Result<Vec<CoverEntry>, String> {
     let mut entries = Vec::new();

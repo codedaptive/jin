@@ -29,7 +29,8 @@ it, so a run's before and after hashes are never one shared read. One read is sh
   or not its file is on disk, so an edit on disk there does not key it. A path with only the skip-worktree bit set is
   read as it stands when its file is on disk. A tracked path missing inside the patterns, with the bit set or not, is a
   deletion, the folder's own edit, and is not an entry. In a jj workspace a path `@` holds outside the patterns is keyed
-  by `@` (its kind and id), on disk or not.
+  by `@` (its kind and id), on disk or not. In a jj workspace a tracked path `@` does not hold is a deletion and is not
+  an entry, on disk or not; a gitlink still keys by its pin.
 - `CoveredCode`: a folder's entries as one read held them (`entries`) and the covered-code hash of the ones a check
   covers (`hash`).
 - `covered_code_in(folder, check)`: the `CoveredCode` of `check` from one read; the read's entries are copied into it.
@@ -63,10 +64,12 @@ it, so a run's before and after hashes are never one shared read. One read is sh
   once in first-seen order; a path equal to `folder` lists nothing.
 - `Absence`: why a tracked path's file is not in the folder: `LeftOut`, a tracked path the sparse patterns leave out (in
   a git or jj folder, even when its file is on disk), or `Deleted`, a tracked path missing inside the patterns, with the
-  skip-worktree bit set or not (in a jj workspace also a path `@` does not hold).
+  skip-worktree bit set or not (in a jj workspace also a path `@` does not hold, inside the patterns or out, whether or
+  not its file is on disk).
 - `absent_paths(repo_root)`: each path the folder holds whose file is not on disk, or that its sparse patterns leave
   out (in a git folder whether or not its file is on disk; in a jj workspace each path `@` holds outside its patterns,
-  on disk or not), with its `Absence`, sorted by path. It is the decision `read_folder` keys by. A `LeftOut` path on
+  on disk or not; and, in a jj workspace, each tracked path `@` does not hold, on disk or not, as `Deleted`), with its
+  `Absence`, sorted by path. It is the decision `read_folder` keys by. A `LeftOut` path on
   disk is listed and refused like one that is not. The refusal (spec s7, s8) is of a `LeftOut` path under a check's
   `covers` or `also`, or a check's own `jin.toml` or a path under `validation/jin/`; a `Deleted` path is never refused.
   It errs where it cannot be told whether the folder is sparse or whether the patterns leave a path out.
@@ -78,7 +81,8 @@ it, so a run's before and after hashes are never one shared read. One read is sh
 - `folder_clean(repo_root)`: whether the folder holds no edit of its own against its commit, a sparse folder with
   nothing changed inside its patterns being clean (spec s7). An unstaged edit on disk to a file the patterns leave out
   is not an edit. A staged change to such a path, an edit to a file with only the skip-worktree bit set, and a deletion
-  git status shows or a bit-only one are edits; an absent declared submodule is not. It errs where it cannot be told
+  git status shows or a bit-only one are edits; a path `absent_paths` lists as `Deleted` whose file is on disk is an
+  edit; an absent declared submodule is not. It errs where it cannot be told
   whether the folder is sparse or whether the patterns leave a path out. A path under `validation/jin/` or `.jin/` is
   never an edit, whether added, edited, deleted or staged; a `jin.toml` edit is (spec s7).
 - `way_finding_in(folder, check)`: the paths its runner reads only to find its way, which a learning run does not report
@@ -89,10 +93,10 @@ it, so a run's before and after hashes are never one shared read. One read is sh
 - `outside_state(check, repo_root)`: one `OutsideState` per `outside` entry, in its order. Nothing there is `Absent`.
   A file or a plain folder is keyed by its content; a folder that is the top of its own repository by its commit and
   changes; a git store (a folder git names as its own git directory) by its `HEAD` commit with no changes; a jj
-  workspace that is not colocated (`.jj`, no `.git`) by every file outside its `.jj` that its own `.gitignore` files
+  workspace that is not colocated (`.jj`, no `.git`) by every file outside any `.jj` folder, at any depth, that its own `.gitignore` files
   do not ignore, plus every file jj's working-copy commit `@` holds even where a `.gitignore` matches it, read with no
   git (jj is asked read-only with `--ignore-working-copy`; where those ignore files or jj cannot be read, every file
-  outside its `.jj` counts). It writes nothing.
+  outside any `.jj` folder counts). It writes nothing.
 
 ## run (spec s8, s9, s10, s11)
 

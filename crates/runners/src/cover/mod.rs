@@ -41,6 +41,7 @@ mod list_gitlinks;
 mod listed_paths;
 mod missing_from_disk;
 mod nested_repository;
+mod on_disk;
 mod outside_state;
 mod outside_state_type;
 mod own_edits;

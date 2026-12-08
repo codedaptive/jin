@@ -244,6 +244,20 @@ fn outside_state_jj_workspace_tree_state_inside_folder() {
 }
 
 #[test]
+fn outside_state_jj_workspace_nested_jj_inside_folder() {
+    let dir = TempDir::new();
+    let workspace = jj_workspace(&dir, "ext/ws");
+    fs::create_dir_all(workspace.join("sub/.jj/working_copy")).unwrap();
+    fs::write(workspace.join("sub/.jj/working_copy/tree_state"), "before").unwrap();
+    fs::write(workspace.join("sub/kept.txt"), "kept").unwrap();
+    let before = outside_folder(&dir, "../ext");
+    fs::write(workspace.join("sub/.jj/working_copy/tree_state"), "after").unwrap();
+    assert_eq!(before, outside_folder(&dir, "../ext"), "nested jj state changed the digest");
+    fs::write(workspace.join("sub/kept.txt"), "edited").unwrap();
+    assert_ne!(before, outside_folder(&dir, "../ext"), "a file beside a nested jj no longer counts");
+}
+
+#[test]
 fn outside_state_jj_workspace_declared_source() {
     let dir = TempDir::new();
     let workspace = jj_workspace(&dir, "ws");

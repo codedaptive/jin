@@ -1,11 +1,11 @@
-//! `folder_absences`: every path the folder holds whose file is not on disk, or whose file the folder's sparse
-//! patterns leave out, and why.
+//! `folder_absences`: every path the folder holds whose file is not on disk, whose file the folder's sparse patterns
+//! leave out, or that a jj workspace's `@` deletes outside them, and why.
 //!
-//! It starts git and jj, so it has no unit tests; tests/run_check/jj_left_out_key.rs, tests/run_check/left_out_key.rs
-//! and tests/run_check/pattern_left_out_key.rs prove it. Its per-path decision, `absence_of`, has its own.
+//! It starts git and jj, so it has no unit tests; tests/run_check/jj_left_out_key.rs,
+//! tests/run_check/jj_deleted_outside.rs, tests/run_check/left_out_key.rs and tests/run_check/pattern_left_out_key.rs
+//! prove it. Its per-path decision, `absence_of`, has its own.
 
 use std::collections::HashSet;
-use std::io::ErrorKind;
 use std::path::Path;
 
 use ccvcslib::{GitVcs, Revision, TrackedEntry, Vcs, WorkTreeState};
@@ -15,6 +15,7 @@ use super::absence_of::absence_of;
 use super::absent_entry::AbsentEntry;
 use super::in_sparse_patterns::in_sparse_patterns;
 use super::jj_sparse::jj_sparse;
+use super::on_disk::on_disk;
 
 /// The absent paths of the folder at `repo_root` (the repository's top), whose git `tracked` entries are given, sorted
 /// by path, each listed once. This is the one decision both `read_folder` (what it keys by the commit or the
@@ -33,9 +34,10 @@ use super::jj_sparse::jj_sparse;
 /// In a jj workspace the folder's commit is its working-copy commit `@`, which already holds the folder's own edits.
 /// Left out is each path `@`'s tree holds outside the workspace's sparse patterns, with its kind and object id from the
 /// tree, whether or not its file is on disk, so an edit on disk outside the patterns does not key it. Deleted is each
-/// git tracked entry not checked out that is inside the patterns or that `@` does not hold: a path `@` does not hold
-/// is deleted, inside the patterns or out. With a pattern `.` every path is inside the patterns, so nothing is left
-/// out and the tree is not read. A path that is not UTF-8 is dropped, since no cover item can name it.
+/// git tracked entry inside the patterns that is not checked out, and each git tracked entry outside the patterns that
+/// `@` does not hold, whether or not its file is on disk: a path `@` does not hold is deleted, inside the patterns or
+/// out. With a pattern `.` every path is inside the patterns, so nothing is left out and the tree is not read. A path
+/// that is not UTF-8 is dropped, since no cover item can name it.
 ///
 /// A `.jj` folder where jj cannot run, a tree that cannot be read, an index or patterns file that cannot be read, or,
 /// in a git folder, a path whose presence on disk cannot be looked at is an error of the whole call, naming the path,
@@ -56,7 +58,8 @@ pub(crate) fn folder_absences(repo_root: &Path, tracked: &[TrackedEntry]) -> Res
         let Some(path) = entry.path.to_str() else { continue };
         let absence = match patterns {
             Some(patterns) => match absence_of(path, entry.state, Some(patterns), false, false) {
-                // Outside a jj workspace's patterns: `@`'s tree lists the path when it holds it, else it is deleted.
+                // Outside a jj workspace's patterns, on disk or not: `@`'s tree lists the path when it holds it,
+                // else it is deleted.
                 Some(Absence::LeftOut) if held.contains(path) => continue,
                 Some(Absence::LeftOut) => Some(Absence::Deleted),
                 absence => absence,
@@ -114,13 +117,4 @@ fn jj_outside(
         left_out.push(AbsentEntry { path: entry.path, absence: Absence::LeftOut, kind, id: Some(entry.id) });
     }
     Ok((left_out, held))
-}
-
-/// Whether `path` is on disk under `repo_root`, a link counted as itself; an error other than not found is an error.
-fn on_disk(repo_root: &Path, path: &str) -> Result<bool, String> {
-    match std::fs::symlink_metadata(repo_root.join(path)) {
-        Ok(_) => Ok(true),
-        Err(err) if err.kind() == ErrorKind::NotFound => Ok(false),
-        Err(err) => Err(format!("could not look at {path}: {err}")),
-    }
 }
