@@ -1,8 +1,8 @@
 use std::{fs, time::Duration};
 
 use receipts::{
-    answer_on_platform, current_platform, key_of, open_store, read_directory, run_exclusive_narrowed, CheckRules,
-    Narrowing, RunAnswer, RunOutput, RunScope, StartMark, Verdict,
+    answer_on_platform, current_platform, key_of, open_store, read_directory, run_locked_staged, seal_receipt,
+    CheckRules, Narrowing, RunAnswer, StagedRunOutput, RunScope, StartMark, Verdict,
 };
 use serde_json::json;
 use tempfile::TempDir;
@@ -35,8 +35,14 @@ fn killed_write_and_dead_mark_cannot_answer_and_finished_run_clears_mark() {
     };
     fs::write(repo.path().join(".jin/marks/dead.json"), serde_json::to_vec(&dead).unwrap()).unwrap();
     assert!(store.unfinished("unit", &key));
-    let answer = run_exclusive_narrowed(&mut store, "unit", &key, &Narrowing::default(), Duration::from_millis(20), &mut |_| {}, || {
-        Ok(RunOutput { sealed, test_names: names, scope, log: b"log".to_vec(), results: json!({}) })
+    let log = repo.path().join("run.log");
+    fs::write(&log, b"log").unwrap();
+    let answer = run_locked_staged(&mut store, "unit", &key, &Narrowing::default(), false, Duration::from_millis(20), &mut |_| {}, |store| {
+        let staged = store.stage_log_path(&log).unwrap();
+        let mut receipt = sealed.receipt;
+        receipt.log = staged.log.clone();
+        let sealed = seal_receipt(receipt);
+        Ok(StagedRunOutput { sealed, test_names: names, scope, staged, results: json!({}) })
     }).unwrap();
     assert!(matches!(answer, RunAnswer::Ran { .. }));
     assert!(!store.unfinished("unit", &key));

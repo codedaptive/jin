@@ -1,5 +1,5 @@
 use std::{fs, sync::{atomic::{AtomicUsize, Ordering}, mpsc, Arc}, thread, time::Duration};
-use receipts::{open_store, run_exclusive_narrowed, seal_receipt_built, Narrowing, RunAnswer, RunOutput, RunScope, StartMark};
+use receipts::{log_part_from_path, open_store, run_locked_staged, seal_receipt_built, Narrowing, RunAnswer, StagedRunOutput, RunScope, StartMark};
 use serde_json::json;
 use tempfile::tempdir;
 use crate::git_support::{check, init, key, matching, CHECK};
@@ -8,19 +8,23 @@ use crate::git_support::{check, init, key, matching, CHECK};
 fn two_callers_in_git_folder_run_once_and_share_the_answer() {
     let dir = tempdir().unwrap(); init(dir.path());
     let c = check(CHECK); let k = key(dir.path(), &c);
-    let (plain, names) = matching(&k, &c, 100); let sealed = seal_receipt_built(plain.receipt, "build-one"); let expected = sealed.receipt.id.clone();
+    let log = dir.path().join("run.log"); fs::write(&log, b"").unwrap();
+    let (plain, names) = matching(&k, &c, 100); let mut plain = plain.receipt;
+    plain.log = log_part_from_path(&log).unwrap();
+    let sealed = seal_receipt_built(plain, "build-one"); let expected = sealed.receipt.id.clone();
     let mut first_store = open_store(dir.path()).unwrap();
     let mut second_store = open_store(dir.path()).unwrap();
     let calls = Arc::new(AtomicUsize::new(0)); let first_calls = Arc::clone(&calls);
     let first_key = k.clone(); let (started_tx, started_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel();
-    let first = thread::spawn(move || run_exclusive_narrowed(&mut first_store, "unit", &first_key, &Narrowing::default(), Duration::from_millis(20), &mut |_| {}, || {
+    let first = thread::spawn(move || run_locked_staged(&mut first_store, "unit", &first_key, &Narrowing::default(), false, Duration::from_millis(20), &mut |_| {}, |store| {
         first_calls.fetch_add(1, Ordering::SeqCst); started_tx.send(()).unwrap(); release_rx.recv().unwrap();
-        Ok(RunOutput { sealed, test_names: names, scope: RunScope::Whole, log: vec![], results: json!({}) })
+        let staged = store.stage_log_path(&log).unwrap(); assert_eq!(sealed.receipt.log, staged.log);
+        Ok(StagedRunOutput { sealed, test_names: names, scope: RunScope::Whole, staged, results: json!({}) })
     }).unwrap());
     started_rx.recv_timeout(Duration::from_secs(10)).unwrap();
     let (wait_tx, wait_rx) = mpsc::channel(); let second_calls = Arc::clone(&calls);
-    let second = thread::spawn(move || run_exclusive_narrowed(&mut second_store, "unit", &k, &Narrowing::default(), Duration::from_millis(20), &mut |_| { let _ = wait_tx.send(()); }, || {
+    let second = thread::spawn(move || run_locked_staged(&mut second_store, "unit", &k, &Narrowing::default(), false, Duration::from_millis(20), &mut |_| { let _ = wait_tx.send(()); }, |_| {
         second_calls.fetch_add(1, Ordering::SeqCst); Err("second caller must not run".into())
     }).unwrap());
     wait_rx.recv_timeout(Duration::from_secs(10)).unwrap(); release_tx.send(()).unwrap();

@@ -63,8 +63,6 @@ through ccvcslib. A path inside a receipt or an entry is repo-relative and `/`-s
 - `check_definition_hash_with_index(check, index)`: the check's definition hash, with a measure's numbers taken from
   `index`, a `checks::CheckIndex` built over the check files the check came from. One index serves many checks, and
   each file is parsed at most once.
-- `check_definition_hash_with(check, files)`: the one-shot form of `check_definition_hash_with_index`: it builds a
-  `CheckIndex` over `files`, the check files the check came from, on each call, and gives the same hash.
 - `check_key(entries, check, files)`: the key the check's receipt answers for over `entries`. The check's own results
   file is left out of the code even where `also` names it.
 
@@ -274,25 +272,20 @@ A receipt is never changed. Sealing makes a new one; nothing here edits a file.
 
 ## run (spec s11)
 
-- `RunOutput`: what a run hands back for publishing.
 - `StagedRunOutput`: what a staged run hands back for publishing: the sealed receipt, its test names, the scope, the
   `StagedLog` it was sealed from (`staged.log`) and the results.
 - `RunAnswer`: `Ran` with its receipt and `Published`, or `AnsweredByFirst` with the receipt a waited-for holder made.
 - `RunError`: `Io`, `Publish` or `Run`.
-- `run_exclusive_narrowed(store, check_id, key, narrowing, interval, on_wait, run)`: `run` under the folder's lock, then
-  the check's lock (`check_lock_path`). A caller that waited for either is answered by a receipt published meanwhile,
-  if one the narrowing admits answers `key`, and does not run. A failed `run` publishes nothing and clears its start
-  mark. The locks are let go on return.
-- `run_exclusive_staged(store, check_id, key, narrowing, interval, on_wait, run)`: as `run_exclusive_narrowed`, except
-  that `run` is given the store, so it can stage its log under the locks (`stage_log_path`) and seal from `staged.log`,
-  and its output is kept with `publish_staged`. A staged log that is not the receipt's `log` part is refused as
-  `PublishError::LogChanged` and nothing is kept. A failed `run` publishes nothing and clears its start mark; a staged
-  copy it dropped stays in `tmp/` until the first `open_store` after this process ends.
-- `run_locked_staged(store, check_id, key, narrowing, parallel, interval, on_wait, run)`: as `run_exclusive_staged`,
-  under the locks the check's `parallel` flag asks for. A parallel check takes only its check's lock, so it never
+- `run_locked_staged(store, check_id, key, narrowing, parallel, interval, on_wait, run)`: `run` under the locks the
+  check's `parallel` flag asks for. A parallel check takes only its check's lock (`check_lock_path`), so it never
   waits for another check, and a second run of it waits and is answered by the first's receipt when the key matches. A
-  non-parallel check takes the folder's lock and then its check's lock. `run_exclusive_narrowed` and
-  `run_exclusive_staged` are the non-parallel forms.
+  non-parallel check takes the folder's lock, then its check's lock, so non-parallel checks run one at a time and none
+  waits for a parallel run of another check. A caller that waited for either lock is answered by the newest receipt
+  published meanwhile that the narrowing admits and that answers `key`, and does not run. `run` is given the store, so
+  it can stage its log under the locks (`stage_log_path`) and seal from `staged.log`, and its output is kept with
+  `publish_staged`. A staged log that is not the receipt's `log` part is refused as `PublishError::LogChanged` and
+  nothing is kept. A failed `run` publishes nothing and clears its start mark; a staged copy it dropped stays in `tmp/`
+  until the first `open_store` after this process ends. The locks are let go on return.
 
 ## lock (spec s11)
 

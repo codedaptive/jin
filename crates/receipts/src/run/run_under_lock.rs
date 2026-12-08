@@ -9,12 +9,12 @@ use crate::store::{PublishError, Published, Store};
 
 use super::{RunAnswer, RunError};
 
-/// The body `run_exclusive_narrowed` and `run_locked_staged` share: takes the folder's run lock unless `parallel`,
-/// then always the check's lock (`Store::check_lock_path`), in that order, holding both to the end; answers a caller
-/// that had to wait for either from a receipt published meanwhile, else marks the run started, calls `run` with the
-/// store, and keeps its output with `publish`. `run` borrows the store only while it runs, so `publish` can change it.
-/// The public forms' docs say what each step means.
-#[allow(clippy::too_many_arguments)] // the public forms' seven inputs plus the two steps that differ between them
+/// The body of `run_locked_staged`: takes the folder's run lock unless `parallel`, then always the check's lock
+/// (`Store::check_lock_path`), in that order, holding both to the end; answers a caller that had to wait for either
+/// from a receipt published meanwhile, else marks the run started, calls `run` with the store, and keeps its output
+/// with `publish`. `run` borrows the store only while it runs, so `publish` can change it. `run_locked_staged`'s doc
+/// says what each step means.
+#[allow(clippy::too_many_arguments)] // run_locked_staged's eight inputs plus the `publish` step
 pub(super) fn run_under_lock<O, R, P>(
     store: &mut Store,
     check_id: &str,

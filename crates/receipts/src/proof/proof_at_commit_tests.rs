@@ -3,7 +3,8 @@ use tempfile::tempdir;
 use super::{fixture_receipt, proof_at_commit};
 use crate::test_repo::{git, repo_with, write};
 use crate::receipt::{seal_receipt_built, Verdict};
-use crate::{check_definition_hash_with, check_key, code_hash, CoverEntry, CoverRules, EntryContent};
+use crate::{check_definition_hash_with_index, check_key, code_hash, CoverEntry, CoverRules, EntryContent};
+use checks::CheckIndex;
 
 const ROOT_CHECK: &str = "[[check]]\nid = \"app\"\nrun = \"cargo test\"\ncovers = [\"src\"]\n";
 const PKG_CHECK: &str = "[[check]]\nid = \"lib\"\nrun = \"cargo test\"\ncovers = [\"src\"]\n";
@@ -68,7 +69,7 @@ fn results_file_inside_cover_does_not_change_proof_key() {
     }];
     let code = code_hash(&covered, &CoverRules::default());
     let mut receipt = fixture_receipt("app", &code, "linux", 100, Verdict::Proven);
-    receipt.check.definition_hash = check_definition_hash_with(&read.checks[0], &files);
+    receipt.check.definition_hash = check_definition_hash_with_index(&read.checks[0], &CheckIndex::new(&files));
     let sealed = seal_receipt_built(receipt, "fixture-build");
     write(repo, &format!("validation/jin/app/{}.json", sealed.receipt.id), &sealed.text);
     git(repo, &["add", "--all"]);
