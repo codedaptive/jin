@@ -1,6 +1,6 @@
 use super::covered_and_key::covered_and_key;
 use crate::integration::scratch_repo::Scratch;
-use checks::{Check, Cover, Kind};
+use checks::{Check, CheckIndex, Cover, Kind};
 
 /// A committed cargo workspace where `pa` depends on `pb` by path and `pc` stands alone, `pa`'s manifest being
 /// `pa_manifest`.
@@ -43,7 +43,7 @@ fn covered_and_key_works_out_the_package_paths_from_one_folder_read() {
     for (name, check, manifest, read_before, expected) in rows {
         let repo = workspace(manifest);
         let before = read_before.then(|| runners::read_folder(&repo.0).unwrap());
-        match (covered_and_key(&check, &[], &repo.0, before), expected) {
+        match (covered_and_key(&check, &CheckIndex::new(&[]), &repo.0, before), expected) {
             (Ok(keyed), Ok(want)) => {
                 let got = keyed.package.as_ref().map(|paths| paths.iter().map(String::as_str).collect::<Vec<_>>());
                 if got != want || keyed.key.code != keyed.covered.hash {

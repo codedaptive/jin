@@ -71,6 +71,7 @@ mod selected_checks;
 mod shared_folder;
 mod shared_versions;
 mod shown;
+pub(crate) mod staged_log_of;
 mod standing_answer;
 mod store_copy_note;
 mod status_seams;

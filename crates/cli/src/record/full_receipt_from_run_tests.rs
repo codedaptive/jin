@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
-use checks::{Check, Cover, Kind};
-use receipts::{CoverEntry, EntryContent, FailingTest, LogPart, Number, Outcome, RunScope, ScrubContext, Verdict};
+use checks::{Check, CheckIndex, Cover, Kind};
+use receipts::{CoverEntry, DurationWord, EntryContent, FailingTest, LogPart, Number, Outcome, RunScope, ScrubContext, TimeAnswer, Verdict};
 use runners::{CheckRun, CoveredCode, TestEntry, TestOutcome};
 
 use super::fixture_check::check;
@@ -39,7 +39,8 @@ fn inputs(replaces: Vec<String>, numbers: Vec<Number>) -> RunInputs {
         replaces,
         settles: Vec::new(),
         numbers,
-        log: PathBuf::new(),
+        log: LogPart::default(),
+        build: TimeAnswer::NotObserved,
         scrub: ScrubContext { repo_root: PathBuf::from("/repo"), host_name: "box".into(), env_values: Vec::new() },
     }
 }
@@ -50,13 +51,33 @@ fn full_receipt_from_run_carries_the_numbers_and_replaces_and_no_reproduces() {
     let id = "0123456789abcdef".to_string();
     let earlier = "fedcba9876543210".to_string();
     let inputs = RunInputs { settles: vec![id.clone()], ..inputs(vec![earlier, id], vec![speed.clone()]) };
-    let full = full_receipt_from_run(&check(), &[], &covered(), None, &proven_run(Vec::new(), None), &inputs);
+    let full = full_receipt_from_run(&check(), &CheckIndex::new(&[]), &covered(), None, &proven_run(Vec::new(), None), &inputs);
     assert_eq!(full.receipt.log, LogPart::default());
     assert_eq!(full.settles, vec!["0123456789abcdef".to_string()]);
     assert_eq!(
         (full.numbers, full.replaces, full.reproduces, full.receipt.id),
         (vec![speed], vec!["fedcba9876543210".to_string(), "0123456789abcdef".to_string()], None, String::new())
     );
+}
+
+#[test]
+fn full_receipt_from_run_carries_staged_log_and_build_time() {
+    let rows = [
+        ("measured", TimeAnswer::Measured(0.52), DurationWord::Measured, Some(0.52)),
+        ("not observed", TimeAnswer::NotObserved, DurationWord::NotObserved, None),
+        ("pending", TimeAnswer::Pending, DurationWord::NotObserved, None),
+    ];
+    let mut failures = Vec::new();
+    for (name, build, word, seconds) in rows {
+        let mut inputs = inputs(Vec::new(), Vec::new());
+        inputs.log = LogPart { chars: 3, hash: "01ce0241d2a0e71a4fecd5a8d71157fe2787197732fc15d889cbcf36c38e3c68".into() };
+        inputs.build = build;
+        let receipt = full_receipt_from_run(&check(), &CheckIndex::new(&[]), &covered(), None, &proven_run(Vec::new(), None), &inputs).receipt;
+        if receipt.log != inputs.log || receipt.time.build_seconds != seconds || receipt.durations.map(|d| d.build) != Some(word) {
+            failures.push(name);
+        }
+    }
+    assert!(failures.is_empty(), "staged log and build cases failed: {failures:?}");
 }
 
 #[test]
@@ -78,7 +99,7 @@ fn full_receipt_from_run_lists_a_flaky_runs_flaky_tests_with_the_reruns_outcome(
     // A run with a test that passed only when run again is flaky (spec s9); the receipt keeps the run's outcome.
     let flaky = Outcome { verdict: Verdict::Flaky, reason: String::new(), exit_code: Some(0) };
     let run = CheckRun { outcome: flaky, ..proven_run(entries, Some(first_failed)) };
-    let receipt = full_receipt_from_run(&check(), &[], &covered(), None, &run, &inputs(Vec::new(), Vec::new())).receipt;
+    let receipt = full_receipt_from_run(&check(), &CheckIndex::new(&[]), &covered(), None, &run, &inputs(Vec::new(), Vec::new())).receipt;
     assert_eq!(
         receipt.flaky,
         vec![
@@ -131,7 +152,7 @@ fn full_receipt_from_run_takes_the_files_over_the_given_package_paths() {
     let mut failures = Vec::new();
     for (name, check, package, expected) in rows {
         let inputs = inputs(Vec::new(), Vec::new());
-        let receipt = full_receipt_from_run(check, &[], &code, package, &proven_run(Vec::new(), None), &inputs).receipt;
+        let receipt = full_receipt_from_run(check, &CheckIndex::new(&[]), &code, package, &proven_run(Vec::new(), None), &inputs).receipt;
         let got: Vec<&str> = receipt.code.files.keys().map(String::as_str).collect();
         if got != expected {
             failures.push(format!("{name}: got {got:?}, expected {expected:?}"));

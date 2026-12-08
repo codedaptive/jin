@@ -1,5 +1,4 @@
 //! declared_checks: read what the repository holding a folder declares, through git and the checks crate.
-use super::checked_out_paths::checked_out_paths;
 use super::declared::Declared;
 use super::is_check_file::is_check_file;
 use super::not_checked_out_paths::not_checked_out_paths;
@@ -14,17 +13,28 @@ use std::io::ErrorKind;
 use std::path::Path;
 
 /// Every check in the jin.toml files git tracks anywhere in the repository holding `folder`; an untracked
-/// check file is not read. A file a check names counts as in the repository when git tracks it or lists it as
-/// untracked and not ignored. Git's index is listed once (ccvcslib's `tracked_entries`). The tracked files are its
-/// `checked_out_paths`, which leaves out a tracked file missing from the disk and every skip-worktree entry, so a
-/// skip-worktree jin.toml is not read; the rest are kept as the declaration's `not_checked_out`.
+/// check file is not read. A file a check names counts as in the repository when git tracks it and it is checked
+/// out, or git lists it as untracked and not ignored. The tracked files are the entries of ccvcslib's `tracked_entries`
+/// less the declaration's `not_checked_out`, so a jin.toml the folder leaves out or deleted is not read.
+/// `not_checked_out` is `runners::absent_paths`' listing (left out by the sparse patterns or deleted) or, when that
+/// listing cannot be made, the tracked paths missing from the disk (`not_checked_out_paths`); it never fails on it.
 /// The UTF-8 paths of both kinds, tracked then untracked (`untracked_text`), are kept as the declaration's `paths`,
 /// with the count of tracked ones as its `tracked`.
 pub(crate) fn declared_checks(folder: &Path) -> Result<Declared, SeamError> {
     let git = GitVcs::default();
     let top = git.working_copy_root(folder).map_err(|e| seam_error_from_git(&e))?;
     let entries = git.tracked_entries(&top).map_err(|e| seam_error_from_git(&e))?;
-    let (tracked, not_text) = tracked_paths(checked_out_paths(&entries));
+    // Only NotFound is missing: a path whose presence cannot be looked at stays tracked, so reading it names the error.
+    let on_disk = |path: &Path| !matches!(top.join(path).symlink_metadata(), Err(e) if e.kind() == ErrorKind::NotFound);
+    let not_checked_out = not_checked_out_paths(runners::absent_paths(&top), &entries, &on_disk);
+    let absent: HashSet<&str> = not_checked_out.iter().map(String::as_str).collect();
+    let (tracked, not_text) = tracked_paths(
+        entries
+            .into_iter()
+            .filter(|entry| entry.path.to_str().is_none_or(|path| !absent.contains(path)))
+            .map(|entry| entry.path)
+            .collect(),
+    );
     let untracked = untracked_text(&top)?;
     let (files, mut problems) = read_check_files(&top, &tracked);
     problems.extend(not_text.iter().filter(|p| is_check_file(p)).map(|p| not_utf8_path(p)));
@@ -37,7 +47,6 @@ pub(crate) fn declared_checks(folder: &Path) -> Result<Declared, SeamError> {
     let mut checked = checks::read_checks(&files, &|p| in_repo.contains(p));
     checked.problems.extend(problems);
     checked.problems.sort_by(|a, b| (&a.file, a.line, a.col).cmp(&(&b.file, b.line, b.col)));
-    let not_checked_out = not_checked_out_paths(&entries);
     Ok(Declared { top, checked, files, paths, tracked: tracked_count, not_checked_out })
 }
 

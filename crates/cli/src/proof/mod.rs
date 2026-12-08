@@ -1,18 +1,16 @@
 //! proof: the mapping from the checks, receipts and runners crates' answers onto ccjin's report: which checks a call
-//! names and the cover set a path selector is matched against, which of the entries the runners crate read each
+//! names and the package paths a path selector is matched with, which of the entries the runners crate read each
 //! covers and the files its runner pins, a refused receipt file as a problem, a check's report where its standing on
 //! a key decides it, a check's report when the receipts matching its code disagree and the sentence that names them, a
 //! failed check's report with a dispute on another platform beside it, a check's report when a platform it names has
 //! no proof, what `ccjin status` says of a check from the receipts it is given, and what `ccjin proven` says of one
 //! from the proof at a commit.
-//! It reads nothing from the disk but, in `package_paths_at` and `cover_refs_at` given a reader made by
-//! `EntriesReader::at` with a top folder,
-//! a package's manifest whose entry holds only its git id (from that
-//! folder, or from git's object store for a path the folder leaves out).
+//! It reads nothing from the disk but, in `package_paths_at` given a reader made by `EntriesReader::at` with a top
+//! folder, a package's manifest whose entry holds only its git id (from that folder, or from git's object store for a
+//! path the folder leaves out).
 mod answered_by;
 mod check_changed;
 mod check_status;
-mod cover_refs_at;
 mod cover_refs_with;
 mod dispute_reason;
 mod disputed_report;
@@ -33,7 +31,6 @@ mod standing_report;
 mod status_reads;
 
 pub use check_status::check_status;
-pub use cover_refs_at::cover_refs_at;
 pub use cover_refs_with::cover_refs_with;
 pub use dispute_reason::dispute_reason;
 pub use disputed_report::disputed_report;
@@ -59,8 +56,6 @@ mod answered_by_tests;
 mod check_status_tests;
 #[cfg(test)]
 mod check_changed_tests;
-#[cfg(test)]
-mod cover_refs_at_tests;
 #[cfg(test)]
 mod cover_refs_with_tests;
 #[cfg(test)]

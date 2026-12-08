@@ -71,8 +71,11 @@ fn standing_for_check(folder: &Path, store: &Store, args: &ShowArgs) -> Result<O
     let hash = runners::read_folder(&d.top)
         .and_then(|f| runners::covered_hash_in(&f, check))
         .map_err(|why| SeamError::Broke(format!("the code check {id} covers cannot be read: {why}")))?;
-    let key = receipts::make_key(&hash, DefinitionHash::Hex(&receipts::check_definition_hash_with(check, &d.files)))
-        .map_err(|e| SeamError::Broke(format!("ccjin cannot make check {id}'s key: {e}")))?;
+    let key = receipts::make_key(
+        &hash,
+        DefinitionHash::Hex(&receipts::check_definition_hash_with_index(check, &checks::CheckIndex::new(&d.files))),
+    )
+    .map_err(|e| SeamError::Broke(format!("ccjin cannot make check {id}'s key: {e}")))?;
     let here = (!args.anywhere)
         .then(|| Here { platform: receipts::current_platform(), tools: runners::tool_versions(check, &d.top) });
     let narrowing = Narrowing { here: here.clone(), now_ms: receipts::now_ms(), ..Narrowing::default() };

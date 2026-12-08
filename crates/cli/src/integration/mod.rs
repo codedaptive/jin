@@ -16,6 +16,7 @@ mod install_verb_tests;
 mod learn_verb_tests;
 mod not_git_repo_verb_tests;
 mod one_folder_read_tests;
+mod parallel_checks_verb_tests;
 mod platform_verb_tests;
 mod proven_verb_tests;
 pub(crate) mod publish_receipt;

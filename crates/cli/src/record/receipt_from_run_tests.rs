@@ -2,10 +2,10 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use checks::{read_checks, Check, CheckFile, Cover, Kind};
+use checks::{read_checks, Check, CheckFile, CheckIndex, Cover, Kind};
 use receipts::{
-    check_definition_hash_with, test_list_hash, CheckPart, CodePart, CoverEntry, DurationWord, Durations, EntryContent,
-    FailingTest, LogPart, Number, Outcome, Receipt, RunScope, ScrubContext, TestsPart, TimePart, Verdict,
+    check_definition_hash_with_index, test_list_hash, CheckPart, CodePart, CoverEntry, DurationWord, Durations, EntryContent,
+    FailingTest, LogPart, Number, Outcome, Receipt, RunScope, ScrubContext, TestsPart, TimeAnswer, TimePart, Verdict,
 };
 use runners::{CheckRun, CoveredCode, TestEntry, TestOutcome};
 use serde_json::{json, Value};
@@ -53,7 +53,8 @@ fn inputs(scope: RunScope, tools: &[(&str, &str)]) -> RunInputs {
         replaces: Vec::new(),
         settles: Vec::new(),
         numbers: Vec::new(),
-        log: PathBuf::new(),
+        log: LogPart { chars: 3, hash: "01ce0241d2a0e71a4fecd5a8d71157fe2787197732fc15d889cbcf36c38e3c68".into() },
+        build: TimeAnswer::NotObserved,
         scrub: ScrubContext { repo_root: PathBuf::from("/repo"), host_name: "box".into(), env_values: Vec::new() },
     }
 }
@@ -80,8 +81,7 @@ fn failing(name: &str, place: &str, message: &str) -> TestEntry {
 /// A time the run measured, with its seconds; `None` for one it did not, whose seconds are the 0.0 sealing writes.
 type Measure = Option<f64>;
 
-/// The receipt a row expects, with no id: what the fixture check, its covered code and `inputs` give. No row's log
-/// holds a cargo `Finished` line, so the build is not observed.
+/// The receipt a row expects, with no id: what the fixture check, its covered code and `inputs` give.
 // The base keeps this literal building when receipts adds a field.
 #[allow(clippy::needless_update)]
 fn expected(check: &Check, code: CodePart, outcome: Outcome, tests: TestsPart, wall: Measure, cpu: Measure) -> Receipt {
@@ -92,8 +92,8 @@ fn expected(check: &Check, code: CodePart, outcome: Outcome, tests: TestsPart, w
             id: "unit".into(),
             kind: checks::kind_word(check.kind).into(),
             level: check.level.clone(),
-            definition: definition_json(check, &[]),
-            definition_hash: check_definition_hash_with(check, &[]),
+            definition: definition_json(check, &CheckIndex::new(&[])),
+            definition_hash: check_definition_hash_with_index(check, &CheckIndex::new(&[])),
         },
         code,
         platform: "linux-x86_64".into(),
@@ -110,7 +110,7 @@ fn expected(check: &Check, code: CodePart, outcome: Outcome, tests: TestsPart, w
             load: None,
         },
         durations: Some(Durations { wall: word(wall), cpu: word(cpu), build: DurationWord::NotObserved }),
-        log: LogPart::default(),
+        log: LogPart { chars: 3, hash: "01ce0241d2a0e71a4fecd5a8d71157fe2787197732fc15d889cbcf36c38e3c68".into() },
         ..Default::default()
     }
 }
@@ -199,10 +199,10 @@ fn receipt_from_run_records_the_run() {
     let every_file = [("Cargo.lock", DIGEST_LOCK), ("docs/x.md", DIGEST_X), ("src/a.rs", DIGEST_A)];
     let measure_files = vec![CheckFile { path: "jin.toml".into(), text: MEASURE_FILE.into() }];
     let measure = read_checks(&measure_files, &|_| false).checks.into_iter().next().expect("the measure reads");
-    let measure_hash = check_definition_hash_with(&measure, &measure_files);
+    let measure_hash = check_definition_hash_with_index(&measure, &CheckIndex::new(&measure_files));
     // The fixture is only worth its rows if its numbers change the hash (Kong #784).
-    assert_ne!(measure_hash, check_definition_hash_with(&measure, &[]));
-    let measure_definition = definition_json(&measure, &measure_files);
+    assert_ne!(measure_hash, check_definition_hash_with_index(&measure, &CheckIndex::new(&[])));
+    let measure_definition = definition_json(&measure, &CheckIndex::new(&measure_files));
     let measured = |receipt: Receipt| Receipt {
         check: CheckPart {
             definition: measure_definition.clone(),
@@ -245,15 +245,18 @@ fn receipt_from_run_records_the_run() {
             Vec::new(),
             covered("feed"),
             not_started.clone(),
-            inputs(RunScope::NoCheckFile, &[]),
-            expected(
-                &check(),
-                code("feed", "feed", "whole", &[], &every_file),
-                missing.clone(),
-                no_tests(&test_list_hash(&[])),
-                None,
-                None,
-            ),
+            RunInputs { log: LogPart::default(), ..inputs(RunScope::NoCheckFile, &[]) },
+            Receipt {
+                log: LogPart::default(),
+                ..expected(
+                    &check(),
+                    code("feed", "feed", "whole", &[], &every_file),
+                    missing.clone(),
+                    no_tests(&test_list_hash(&[])),
+                    None,
+                    None,
+                )
+            },
             Vec::new(),
             json!([]),
             (None, None, None),
@@ -334,7 +337,7 @@ fn receipt_from_run_records_the_run() {
         // The package row's paths as `checks::package_cover` resolves `store` in `two_packages`: its folder and the
         // top's lock file.
         let package = matches!(check.cover, Cover::Package(_)).then(|| names(&["Cargo.lock", "crates/store"]));
-        let out = receipt_from_run(&check, &files, &covered, package.as_deref(), &run, inputs).expect(name);
+        let out = receipt_from_run(&check, &CheckIndex::new(&files), &covered, package.as_deref(), &run, inputs).expect(name);
         let id = out.sealed.receipt.id.clone();
         assert!(id.len() == 16 && id.chars().all(|c| c.is_ascii_hexdigit()), "{name}: id {id}");
         assert!(out.sealed.text.contains(&format!("\"id\": \"{id}\"")), "{name}: the text holds the id");
@@ -347,7 +350,7 @@ fn receipt_from_run_records_the_run() {
         // Made by this build, and signed by it over the id.
         assert!(receipts::signature_valid(&out.sealed.receipt), "{name}: signed by its build");
         let built = Receipt { build: Some(this_build().into()), ..receipt };
-        assert_eq!(Receipt { id: String::new(), signature: None, log: LogPart::default(), ..out.sealed.receipt }, built, "{name}");
+        assert_eq!(Receipt { id: String::new(), signature: None, ..out.sealed.receipt }, built, "{name}");
         assert_eq!(out.test_names, test_names, "{name}");
         assert_eq!((out.scope, out.results), (scope, results), "{name}");
     }

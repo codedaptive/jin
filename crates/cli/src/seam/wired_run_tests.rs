@@ -122,10 +122,12 @@ fn wired_run_refuses_a_left_out_covered_path_but_runs_over_a_deleted_one() {
         let output = repo.git(&["-c", "user.name=zit", "-c", "user.email=zit@example.invalid", "commit", "-q", "-m", "c"]);
         assert_eq!(output.code, Some(0), "{output:?}");
         if left_out {
-            let output = repo.git(&["update-index", "--skip-worktree", path]);
+            let output = repo.git(&["sparse-checkout", "set", "--no-cone", "/*", "!/crates/b/src/lib.rs"]);
             assert_eq!(output.code, Some(0), "{output:?}");
+        } else {
+            std::fs::remove_file(repo.0.join(path)).unwrap();
         }
-        std::fs::remove_file(repo.0.join(path)).unwrap();
+        assert!(!repo.0.join(path).exists());
         let answer = wired_run(&repo.0, &RunArgs::default());
         if left_out {
             match answer {
@@ -162,9 +164,9 @@ fn wired_run_refuses_a_package_cover_whose_package_is_left_out() {
             repo.add("crates/b/src/lib.rs");
             let output = repo.git(&["-c", "user.name=zit", "-c", "user.email=zit@example.invalid", "commit", "-q", "-m", "c"]);
             assert_eq!(output.code, Some(0), "{path}: {output:?}");
-            let output = repo.git(&["update-index", "--skip-worktree", path]);
+            let output = repo.git(&["sparse-checkout", "set", "--no-cone", "/*", &format!("!/{path}")]);
             assert_eq!(output.code, Some(0), "{path}: {output:?}");
-            std::fs::remove_file(repo.0.join(path)).unwrap();
+            assert!(!repo.0.join(path).exists(), "{path}");
             assert_eq!(
                 wired_run(&repo.0, &RunArgs::default()),
                 Err(SeamError::LeftOut {
@@ -193,9 +195,9 @@ fn wired_run_refuses_a_left_out_validation_receipt_outside_the_cover() {
     repo.add(path);
     let output = repo.git(&["-c", "user.name=zit", "-c", "user.email=zit@example.invalid", "commit", "-q", "-m", "c"]);
     assert_eq!(output.code, Some(0), "{output:?}");
-    let output = repo.git(&["update-index", "--skip-worktree", path]);
+    let output = repo.git(&["sparse-checkout", "set", "--no-cone", "/*", "!/validation/jin/x.json"]);
     assert_eq!(output.code, Some(0), "{output:?}");
-    std::fs::remove_file(repo.0.join(path)).unwrap();
+    assert!(!repo.0.join(path).exists());
     assert_eq!(
         wired_run(&repo.0, &RunArgs::default()),
         Err(SeamError::LeftOut {
@@ -253,11 +255,9 @@ fn wired_run_refuses_once_naming_left_out_root_files_and_folders() {
                     assert_eq!(output.code, Some(0), "{name} {args:?}: {output:?}");
                 }
             } else {
-                for path in paths {
-                    let output = repo.git(&["update-index", "--skip-worktree", path]);
-                    assert_eq!(output.code, Some(0), "{name}: {output:?}");
-                    std::fs::remove_file(repo.0.join(path)).unwrap();
-                }
+                let patterns: &[&str] = if folder { &["/*", "!/lib/"] } else { &["/*", "!/a.txt", "!/b.txt", "!/c.txt"] };
+                let output = repo.git(&[&["sparse-checkout", "set", "--no-cone"][..], patterns].concat());
+                assert_eq!(output.code, Some(0), "{name}: {output:?}");
             }
             for path in paths { assert!(!repo.0.join(path).exists(), "{name}: {path}"); }
             if folder { assert!(repo.0.join("keep.txt").exists(), "{name}"); }

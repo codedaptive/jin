@@ -1,5 +1,5 @@
 //! definition_json: a check's definition as a receipt holds it (spec s7 `check`).
-use checks::{kind_word, measure_numbers, Check, CheckFile, Cover};
+use checks::{kind_word, Check, CheckIndex, Cover};
 use serde_json::{json, Value};
 
 /// One object holding every field of `check` as declared except `idle_secs` and `flaky_ok`, which stay out of the
@@ -9,11 +9,11 @@ use serde_json::{json, Value};
 /// `fresh` and `parallel`; and `numbers`, which `check` does not hold. An absent value is `null`. `cover` is
 /// `"repository"`, the list of paths, or `{"package": <name or null>}`.
 /// `numbers` is the measure's declared numbers with their limits, each `{"name", "min", "max"}` (a missing limit
-/// `null`), read from `files`, the check files `check` was read from, as `receipts::check_definition_hash_with` reads
-/// them; empty when `check` is not a measure. They are in file order (the hash sorts them by name), and a limit of
-/// -0.0 is written 0.0, as the hash takes it. The line and column of the check's `id` are not part of it: moving a
+/// `null`), from `index`, over the check files `check` was read from, as `receipts::check_definition_hash_with_index`
+/// reads them; empty when `check` is not a measure. They are in file order (the hash sorts them by name), and a limit
+/// of -0.0 is written 0.0, as the hash takes it. The line and column of the check's `id` are not part of it: moving a
 /// check down the file is no change to it.
-pub fn definition_json(check: &Check, files: &[CheckFile]) -> Value {
+pub fn definition_json(check: &Check, index: &CheckIndex<'_>) -> Value {
     json!({
         "id": check.id,
         "file": check.file,
@@ -34,13 +34,13 @@ pub fn definition_json(check: &Check, files: &[CheckFile]) -> Value {
         "platforms": check.platforms,
         "fresh": check.fresh,
         "parallel": check.parallel,
-        "numbers": numbers_json(check, files),
+        "numbers": numbers_json(check, index),
     })
 }
 
-fn numbers_json(check: &Check, files: &[CheckFile]) -> Value {
+fn numbers_json(check: &Check, index: &CheckIndex<'_>) -> Value {
     // Adding +0.0 turns -0.0 into +0.0, as the definition hash does, so the stored text and the hash agree.
-    let numbers: Vec<Value> = measure_numbers(files, check)
+    let numbers: Vec<Value> = index.measure_numbers(check)
         .into_iter()
         .map(|number| {
             json!({ "name": number.name, "min": number.min.map(|min| min + 0.0), "max": number.max.map(|max| max + 0.0) })

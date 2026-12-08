@@ -32,7 +32,7 @@ pub(crate) fn publish_receipt_on_platform(
 ) -> String {
     let files = [checks::CheckFile { path: "jin.toml".into(), text: check_text.into() }];
     let check = checks::read_checks(&files, &|_| true).checks.remove(0);
-    let definition_hash = receipts::check_definition_hash_with(&check, &files);
+    let definition_hash = receipts::check_definition_hash_with_index(&check, &checks::CheckIndex::new(&files));
     let mut entries = Vec::new();
     collect(repo, repo, &mut entries);
     let rules = CoverRules::default();

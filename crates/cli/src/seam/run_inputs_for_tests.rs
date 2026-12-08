@@ -12,8 +12,8 @@ fn commit_all(repo: &Scratch) -> String {
 fn run_inputs_for_reads_the_commit_and_whether_the_folder_is_clean() {
     let repo = Scratch::repo();
     let before_any_commit = run_inputs_for(&repo.0);
-    let log_path: &std::path::Path = &before_any_commit.log;
-    assert_eq!(log_path, std::path::Path::new(""));
+    assert_eq!(before_any_commit.log, receipts::LogPart::default());
+    assert_eq!(before_any_commit.build, receipts::TimeAnswer::NotObserved);
     assert_eq!(before_any_commit.commit, None);
     // No commit to compare against and no file in the folder: it holds no edit of its own (spec s7 `code`).
     assert_eq!(before_any_commit.clean, Some(true));

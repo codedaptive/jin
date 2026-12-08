@@ -72,16 +72,17 @@ fn verbs_select_checks_by_tracked_cover() {
 }
 
 #[test]
-fn verbs_select_checks_by_skip_worktree_cover() {
+fn verbs_select_checks_by_left_out_cover() {
     let cases = [("run", 2), ("status", 6)];
     let mut failures = Vec::new();
     for (verb, expected_code) in cases {
         let result = std::panic::catch_unwind(|| {
             let repo = fixture();
             let path = "crates/b/src/lib.rs";
-            let output = repo.git(&["update-index", "--skip-worktree", path]);
+            let output = repo.git(&["sparse-checkout", "set", "--no-cone", "/*", "!/crates/b/src/lib.rs"]);
             assert_eq!(output.code, Some(0), "{output:?}");
-            std::fs::remove_file(repo.0.join(path)).unwrap();
+            assert!(!repo.0.join(path).exists());
+            assert!(repo.0.join("crates/b/jin.toml").exists());
             let (code, out, err) = repo.run(&[verb, path, "--json"]);
             let json: serde_json::Value = serde_json::from_str(&out).unwrap();
             assert_eq!(code, expected_code, "{verb} {path}: {out} {err}");

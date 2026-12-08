@@ -1,4 +1,4 @@
-//! run_one: one selected check of `ccjin run`, answered from a receipt or run under the folder's lock (spec s7, s8,
+//! run_one: one selected check of `ccjin run`, answered from a receipt or run under its run locks (spec s7, s8,
 //! s11, s13 `--failed`).
 use super::check_base::check_base;
 use super::covered_and_key::covered_and_key;
@@ -14,7 +14,7 @@ use crate::args::RunArgs;
 use crate::proof::latest_receipt;
 use crate::report::{CheckReport, Verdict};
 use crate::savings::RunCount;
-use checks::{Check, CheckFile};
+use checks::{Check, CheckIndex};
 use receipts::{
     answer_on_platform, check_rules_of, current_platform, dispute_for_check, flaky_counts, narrowed_for_platforms,
     standing_for_key, CheckAnswer, Narrowing, ReceiptKey, Store,
@@ -23,7 +23,7 @@ use runners::FolderRead;
 use std::path::Path;
 
 /// `check`'s report and its share of the saving, for the repository whose top is `top` and its open `store`. Its
-/// definition hash is made with `files`, the check files it was read from, so a measure's numbers are in its key.
+/// definition hash is made with `index`, over the check files it was read from, so a measure's numbers are in its key.
 /// `local` is a run with no check file (`ccjin run -- <command>`): its report is marked local and its scope is "no
 /// check file". Every report says whether a `flaky` verdict counts for the check (`flaky_counts`).
 ///
@@ -56,7 +56,7 @@ use std::path::Path;
 /// verdict: the check is failed, the dispute named (`dispute_reply`). That failure, written back when it was in the
 /// store alone, is the one receipt written beside a dispute.
 ///
-/// Otherwise an answer stands for the check and nothing starts, and any other case runs under the folder's lock
+/// Otherwise an answer stands for the check and nothing starts, and any other case runs under its run locks
 /// (`ran_reply`), with the same narrowing. With `--failed`, the failing tests of the check's latest whole-run receipt
 /// of this definition are run, never answered from a receipt; that receipt may be any build's, since it only picks the
 /// tests. With none on record, or none failing, the check is unproven and nothing runs (`run_plan_for`). When a test
@@ -70,7 +70,7 @@ use std::path::Path;
 /// answers, which counts as an answer does (`dispute_reply`).
 pub(crate) fn run_one(
     check: &Check,
-    files: &[CheckFile],
+    index: &CheckIndex<'_>,
     top: &Path,
     store: &mut Store,
     args: &RunArgs,
@@ -79,7 +79,7 @@ pub(crate) fn run_one(
 ) -> (CheckReport, Option<RunCount>) {
     let rules = check_rules_of(check);
     let base = CheckReport { local, ..check_base(check) };
-    let (KeyedCover { covered, definition, key, package }, narrowing) = match ready(check, files, top, args, before) {
+    let (KeyedCover { covered, definition, key, package }, narrowing) = match ready(check, index, top, args, before) {
         Ok(ready) => ready,
         Err(why) => {
             let broken = CheckReport { verdict: Verdict::Receipt(receipts::Verdict::Broken), reason: Some(why), ..base };
@@ -109,7 +109,7 @@ pub(crate) fn run_one(
             let shown = over(Some(&answer.receipt)).map_or(answer.receipt, |other| other.receipt);
             reply_with_receipt(base, &shown, None, &owed, store, &key)
         }
-        (None, None) => match run_plan_for(check, files, top, covered, package, latest, dispute, args, local, &narrowing)
+        (None, None) => match run_plan_for(check, index, top, covered, package, latest, dispute, args, local, &narrowing)
         {
             Ok(plan) => ran_reply(base, plan, &owed, store, &key, &|own| over(Some(own))),
             Err(reason) => (CheckReport { verdict: Verdict::Unproven, reason: Some(reason), ..base }, None),
@@ -122,12 +122,12 @@ pub(crate) fn run_one(
 /// narrowing the run asks under (`run_narrowing`); or why the check is broken.
 fn ready(
     check: &Check,
-    files: &[CheckFile],
+    index: &CheckIndex<'_>,
     top: &Path,
     args: &RunArgs,
     before: Option<FolderRead>,
 ) -> Result<(KeyedCover, Narrowing), String> {
-    Ok((covered_and_key(check, files, top, before)?, run_narrowing(check, top, args)?))
+    Ok((covered_and_key(check, index, top, before)?, run_narrowing(check, top, args)?))
 }
 
 /// Whether this run settles a dispute on `key`, and whether a receipt may answer the check in place of a run. A whole

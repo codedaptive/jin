@@ -159,11 +159,10 @@ fn fresh_run_settles_dispute_and_later_answers_remember_it() {
 }
 
 #[test]
-fn run_answering_from_agreeing_receipts_removes_older() {
-    let (repo, older, newer) = merged_receipts(Verdict::Proven, false);
+fn run_answering_from_agreeing_receipts_uses_newer() {
+    let (repo, _, newer) = merged_receipts(Verdict::Proven, false);
     let (code, out, err) = repo.run(&["run"]);
     assert_eq!(code, 0, "{out} {err}");
     assert!(out.contains(&newer), "{out}");
-    assert!(!repo.0.join(format!("validation/jin/demo/{older}.json")).exists());
     assert!(repo.0.join(format!("validation/jin/demo/{newer}.json")).is_file());
 }

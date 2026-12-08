@@ -4,7 +4,7 @@ use std::path::Path;
 use super::run_plan_for::run_plan_for;
 use crate::args::RunArgs;
 use crate::record::adhoc_check;
-use checks::Check;
+use checks::{Check, CheckIndex};
 use receipts::{
     CheckPart, CodePart, Dispute, FailingTest, LogPart, Narrowing, Outcome, Receipt, RunScope, TestsPart, TimePart,
 };
@@ -76,7 +76,8 @@ fn run_plan_for_runs_the_failing_tests_or_the_whole_check() {
     for (name, args, local, latest, dispute, (names, scope, last_list, settles)) in rows {
         let covered = CoveredCode { entries: Vec::new(), hash: "c0de".into() };
         let narrowing = Narrowing::default();
-        let plan = run_plan_for(&check, &[], Path::new("/top"), covered, None, latest, dispute, args, local, &narrowing)
+        let index = CheckIndex::new(&[]);
+        let plan = run_plan_for(&check, &index, Path::new("/top"), covered, None, latest, dispute, args, local, &narrowing)
             .unwrap_or_else(|reason| panic!("{name}: {reason}"));
         assert_eq!(plan.names, names, "{name}");
         assert_eq!(plan.scope, scope, "{name}");
