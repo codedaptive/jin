@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use ccvcslib::{RevisionEntry, RevisionEntryKind};
 
 use crate::entries::ReadBlobs;
-use crate::receipt::{receipt_from_bytes, replaces_of, ReceiptFileError};
+use crate::receipt::{receipt_and_replaces_from_bytes, ReceiptFileError};
 
 use super::CommitReceipt;
 
@@ -16,10 +16,10 @@ const RECEIPT_BATCH: usize = 64;
 /// check's is named by `check_folder_name`; the check id is read from the receipt); a gitlink there is not one. Other
 /// files (the test lists `tests-<hash>.txt`, any other name that does not end in `.json`, dotfiles, deeper or
 /// shallower paths) are skipped. The receipt files are read in path order, at most `RECEIPT_BATCH` blob ids per
-/// `read` call; each blob is parsed and dropped, and a parsed receipt is kept with its blob id and the ids its text
-/// names in `replaces` (`replaces_of`). Each error names the file by its repo-relative path. A batch `read` that
-/// fails is narrowed: its ids are read one at a time, a blob that still cannot be read is refused as
-/// `ReceiptFileError::Io`, and the other files are still read. Every read error
+/// `read` call; each blob is parsed once and dropped, and a parsed receipt is kept with its blob id and the ids its
+/// text names in `replaces`, both from that one parse (`receipt_and_replaces_from_bytes`). Each error names the file
+/// by its repo-relative path. A batch `read` that fails is narrowed: its ids are read one at a time, a blob that
+/// still cannot be read is refused as `ReceiptFileError::Io`, and the other files are still read. Every read error
 /// counts as one blob's, whatever its cause: a git that cannot start has already failed the listing in
 /// `commit_check_files`, which `read_commit` runs first.
 pub(crate) fn commit_receipts(
@@ -61,10 +61,8 @@ fn parse_into(
     blobs: Vec<Vec<u8>>,
 ) {
     for (entry, bytes) in entries.iter().zip(blobs) {
-        match receipt_from_bytes(Path::new(&entry.path), &bytes) {
-            Ok(receipt) => {
-                receipts.push(CommitReceipt { receipt, id: entry.id.clone(), replaces: replaces_of(&bytes) })
-            }
+        match receipt_and_replaces_from_bytes(Path::new(&entry.path), &bytes) {
+            Ok((receipt, replaces)) => receipts.push(CommitReceipt { receipt, id: entry.id.clone(), replaces }),
             Err(error) => refused.push(error),
         }
     }

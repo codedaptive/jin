@@ -1,4 +1,4 @@
-//! The run lock's and run_exclusive_narrowed's tests, from their sibling files, in a binary where no test starts
+//! The run lock's, run_exclusive_narrowed's and run_exclusive_staged's tests in a binary where no test starts
 //! another process: a child holds a copy of every open file of its parent until it execs, so a lock
 //! dropped while one starts stays taken for a moment, and these tests count exactly when the lock comes free.
 //!
@@ -39,7 +39,7 @@ mod test_names {
 /// leaves the library's unit tests out. Their `super::` imports resolve to the `use` line at the top of this module.
 #[path = "../../src"]
 mod integration {
-    use receipts::{acquire_lock, run_exclusive_narrowed, RunAnswer, RunError, RunOutput};
+    use receipts::{acquire_lock, run_exclusive_narrowed, run_exclusive_staged, RunAnswer, RunError, RunOutput, StagedRunOutput};
 
     #[path = "lock/acquire_lock_tests.rs"]
     mod acquire_lock_cases;
@@ -49,4 +49,6 @@ mod integration {
     mod run_lock_cases;
     #[path = "run/run_exclusive_narrowed_tests.rs"]
     mod run_exclusive_narrowed_cases;
+    #[path = "../tests/lock/staged_run_exclusive.rs"]
+    mod staged_run_exclusive_cases;
 }

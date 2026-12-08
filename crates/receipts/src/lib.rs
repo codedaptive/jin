@@ -38,8 +38,8 @@ pub use cover::{
 };
 pub use digest::sha256_hex;
 pub use directory::{
-    check_dir, check_folder_candidates, check_folder_name, directory_fingerprint, legacy_check_folder, read_directory,
-    read_directory_heads, read_test_list, test_list_name, write_atomic, DirectoryHeads, DirectoryListing,
+    check_dir, check_folder_candidates, check_folder_name, legacy_check_folder, read_directory, read_directory_heads,
+    read_test_list, test_list_name, write_atomic, DirectoryHeads, DirectoryListing,
 };
 pub use entries::{commit_entries, EntriesError};
 pub use key::{check_definition_hash_with, check_key, make_key, DefinitionHash, KeyError, ReceiptKey};
@@ -68,7 +68,7 @@ pub use reproduce::{
     claim_agrees, number_agrees, ran_on_commit_code, receipt_agrees, reproducible_at_commit, verdict_agrees,
     DEFAULT_TOLERANCE,
 };
-pub use run::{run_exclusive_narrowed, RunAnswer, RunError, RunOutput};
+pub use run::{run_exclusive_narrowed, run_exclusive_staged, RunAnswer, RunError, RunOutput, StagedRunOutput};
 pub use scrub::{
     host_name, looks_secret, machine_label, remove_secrets, scrub_full_receipt, scrub_message, scrub_receipt,
     scrub_test_name, scrub_text, ScrubContext, MESSAGE_LIMIT,

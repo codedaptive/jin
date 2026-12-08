@@ -13,8 +13,9 @@ use super::{open_store, PublishError, Published};
 /// A log with multibyte text and bytes that are not UTF-8, so a copy that decodes or re-encodes it shows.
 const LOG: &[u8] = b"running 2 tests\ncaf\xc3\xa9 \xe2\x9c\x93\n\xff\xfe\x00 raw\n";
 
-/// Every file below `root`, by its path relative to `root`, with its bytes; `index.json`'s `fingerprint` is dropped,
-/// since it hashes the directory files' modification times, which differ between two repositories.
+/// Every file below `root`, by its path relative to `root`, with its bytes; `index.json`'s `files` and `built_at_ns`
+/// are dropped, since they name each directory file by its full path, with its stamp, and the time the index was
+/// built, which differ between two repositories.
 fn tree(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     let mut files = BTreeMap::new();
     let mut pending = vec![root.to_path_buf()];
@@ -28,7 +29,9 @@ fn tree(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
             let mut bytes = fs::read(&path).unwrap();
             if path.file_name().is_some_and(|name| name == "index.json") {
                 let mut index: Value = serde_json::from_slice(&bytes).unwrap();
-                index.as_object_mut().unwrap().remove("fingerprint");
+                let members = index.as_object_mut().unwrap();
+                members.remove("files");
+                members.remove("built_at_ns");
                 bytes = serde_json::to_vec(&index).unwrap();
             }
             files.insert(path.strip_prefix(root).unwrap().to_path_buf(), bytes);

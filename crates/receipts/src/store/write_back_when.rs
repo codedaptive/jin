@@ -4,13 +4,12 @@ use std::io;
 use std::ops::ControlFlow;
 use std::time::Duration;
 
-use crate::directory::directory_fingerprint;
 use crate::lock::acquire_lock;
 use crate::lookup::started_order;
 use crate::receipt::{key_of, SealedReceipt, StoredReceipt};
 
 use super::layout::TMP;
-use super::{rebuild_index, save_index, share_receipt, Store};
+use super::{save_index, share_receipt, update_index, Store};
 
 impl Store {
     /// Writes receipt `id` from the store into `validation/jin/` (spec s7 write-back) when the directory lacks it and
@@ -51,9 +50,10 @@ impl Store {
         let text = fs::read_to_string(self.receipt_folder(&stored).join(format!("{id}.json")))?;
         let sealed = SealedReceipt { receipt: stored.receipt, text };
         share_receipt(&self.root, &self.base.join(TMP), &sealed, &names)?;
-        let index = rebuild_index(&self.root, &self.base, directory_fingerprint(&self.root));
-        save_index(&self.base, &index)?;
+        let (index, _) = update_index(&self.root, &self.base, Some(std::mem::take(&mut self.index)), true);
+        let saved = save_index(&self.base, &index);
         self.index = index;
+        saved?;
         Ok(true)
     }
 }

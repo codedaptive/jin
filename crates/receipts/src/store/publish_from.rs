@@ -4,13 +4,13 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use crate::directory::{directory_fingerprint, write_atomic};
+use crate::directory::write_atomic;
 use crate::receipt::{shared_scope, RunScope, SealedReceipt, Verdict};
 use crate::test_names::test_list_hash;
 
 use super::layout::{LOGS, RESULTS, SCOPE_EXTENSION, TMP};
 use super::{
-    rebuild_index, remove_orphan_scopes, save_index, share_receipt, store_check_dir, PublishError, Published, Store,
+    remove_orphan_scopes, save_index, share_receipt, store_check_dir, update_index, PublishError, Published, Store,
 };
 
 /// What `Store::publish`, `Store::publish_log_path` and `Store::publish_staged` do (their docs say it), with the log
@@ -46,9 +46,10 @@ pub(super) fn publish_from(
     } else {
         Vec::new()
     };
-    let index = rebuild_index(&store.root, &store.base, directory_fingerprint(&store.root));
-    save_index(&store.base, &index)?;
+    let (index, _) = update_index(&store.root, &store.base, Some(std::mem::take(&mut store.index)), true);
+    let saved = save_index(&store.base, &index);
     store.index = index;
+    saved?;
     Ok(Published { shared, removed })
 }
 

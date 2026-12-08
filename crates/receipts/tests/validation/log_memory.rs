@@ -1,6 +1,6 @@
 //! Streaming a 200 MB log by path takes under 5 MB of extra heap twice over: `log_part_from_path` counting and hashing
 //! it, and `Store::publish_log_path` copying it, counting and hashing as it goes, into the store's `tmp/` and
-//! renaming it to `logs/<id>.log`, with the index rebuild and the directory's copy that publishing does inside the
+//! renaming it to `logs/<id>.log`, with the index update and the directory's copy that publishing does inside the
 //! same measured span. Threshold at log_memory.rs:20, source verbatim: "Orc-Jin #6225, REQ-90: 200 MB log, under
 //! 5 MB extra heap". The log is written in a scratch folder the test makes and removes (TempDir), as is the
 //! repository it is published into.

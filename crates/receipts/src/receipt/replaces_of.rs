@@ -1,15 +1,11 @@
 use serde::Deserialize;
+use serde_json::Value;
 
-/// The one member of a receipt's text `replaces_of` reads; every other member is skipped.
-#[derive(Deserialize)]
-struct ReplacesMember {
-    #[serde(default)]
-    replaces: Vec<String>,
-}
-
-/// The ids a receipt's text names in its `replaces` (spec s7): empty when the member is absent or the text does not
-/// read as an object holding a list of strings there. Callers pass text `receipt_from_bytes` has already accepted, so
-/// a bad member reads as empty only for a text written by hand; that can only leave a pair to dispute, never hide one.
-pub(crate) fn replaces_of(bytes: &[u8]) -> Vec<String> {
-    serde_json::from_slice::<ReplacesMember>(bytes).map(|member| member.replaces).unwrap_or_default()
+/// The ids a receipt's text names in its `replaces` (spec s7), read from the value `checked_receipt_value` has
+/// already parsed: empty when the member is absent or the value is not an object holding a list of strings there.
+/// Callers pass a value whose name check has passed, so a bad member reads as empty only for a text written by hand;
+/// that can only leave a pair to dispute, never hide one. A text that repeats `replaces` never reaches it: the checked
+/// read refuses a repeated key.
+pub(crate) fn replaces_of(value: &Value) -> Vec<String> {
+    value.get("replaces").and_then(|replaces| Vec::<String>::deserialize(replaces).ok()).unwrap_or_default()
 }

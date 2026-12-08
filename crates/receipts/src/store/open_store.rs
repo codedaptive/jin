@@ -10,8 +10,10 @@ use super::{load_index, remove_if_present, Store};
 
 /// Opens the store `<repo_root>/.jin/`, making it and its parts when missing, with a `.gitignore` holding
 /// `*`. Empties `tmp/` of what earlier writes left there, keeping the file of a write still under way in a live
-/// process, then loads the index, building it again from the
-/// directory and the store's own receipts when it is missing, unreadable, or the directory changed (item 5).
+/// process, then loads the index (`load_index`): the saved one with only the directory files read again whose stamps
+/// changed or are racy against its `built_at_ns` (the file system's clock taken before the stamps and reads of the build that wrote it),
+/// or built whole from the directory and the store's own receipts when it is missing, unreadable or of another
+/// version.
 pub fn open_store(repo_root: &Path) -> io::Result<Store> {
     let base = repo_root.join(STORE_DIR);
     for part in [TMP, RECEIPTS, LOGS, RESULTS, MARKS] {

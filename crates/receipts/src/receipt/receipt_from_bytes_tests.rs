@@ -1,7 +1,9 @@
 use std::path::Path;
 
 use super::fixture_receipt::{fixture_receipt, FIXTURE_ID, FIXTURE_TEXT};
-use super::{receipt_from_bytes, receipt_times, seal_receipt, Durations, ReceiptFileError, TimeAnswer};
+use super::{
+    receipt_from_bytes, receipt_times, seal_receipt, Durations, ReceiptFileError, TimeAnswer, RECEIPT_TEXT_PARSES,
+};
 
 const NAMED: &str = "validation/jin/unit/6eaa04fe3e6e095c.json";
 
@@ -66,4 +68,12 @@ fn a_matching_name_on_the_wrong_shape_is_a_bad_shape() {
     let path = Path::new("validation/jin/unit/37a76343c8e3c695.json");
     let got = receipt_from_bytes(path, br#"{"id":"37a76343c8e3c695","foo":1}"#);
     assert!(matches!(&got, Err(ReceiptFileError::BadShape { path: named, .. }) if named == path), "{got:?}");
+}
+
+#[test]
+fn a_receipt_text_is_parsed_once() {
+    let sealed = seal_receipt(fixture_receipt());
+    let before = RECEIPT_TEXT_PARSES.with(|parses| parses.get());
+    receipt_from_bytes(Path::new(NAMED), sealed.text.as_bytes()).unwrap();
+    assert_eq!(RECEIPT_TEXT_PARSES.with(|parses| parses.get()) - before, 1);
 }
