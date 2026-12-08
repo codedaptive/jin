@@ -13,7 +13,7 @@ mod covered_and_key;
 mod declared;
 mod declared_checks;
 mod disk_reader;
-mod first_left_out;
+mod covered_left_out;
 mod dispute_reply;
 mod glob_free_folder;
 mod glob_notes;
@@ -121,7 +121,7 @@ mod covered_and_key_integration;
 #[path = "declared_checks_tests.rs"]
 mod declared_checks_integration;
 #[cfg(test)]
-mod first_left_out_tests;
+mod covered_left_out_tests;
 #[cfg(test)]
 mod glob_free_folder_tests;
 #[cfg(test)]

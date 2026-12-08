@@ -5,11 +5,19 @@ use crate::args::StatusArgs;
 use crate::report::Verdict;
 use crate::seam::{wired_status_with, StatusSeams};
 
+/// The checks' program, an outside one the test does not look at: it proves status's one folder read and one version
+/// read over 20 checks. A `git status` run took about half a second longer than a `true` run, and the test makes 39 runs.
+/// Windows has no `true`, so it keeps `git status`.
+#[cfg(unix)]
+const PROGRAM: &str = "true";
+#[cfg(windows)]
+const PROGRAM: &str = "git status";
+
 fn status_shares_folder_and_versions(all_stale: bool) {
     let repo = Scratch::repo();
     let ids: Vec<_> = (0..20).map(|n| format!("c{n:02}")).collect();
     let checks: String = ids.iter().map(|id| format!(
-        "[[check]]\nid = \"{id}\"\nkind = \"command\"\nrun = \"git status\"\ncovers = [\"crates/a\"]\n"
+        "[[check]]\nid = \"{id}\"\nkind = \"command\"\nrun = \"{PROGRAM}\"\ncovers = [\"crates/a\"]\n"
     )).collect();
     repo.write("jin.toml", &checks);
     repo.write(".gitignore", "/.jin/\n");
