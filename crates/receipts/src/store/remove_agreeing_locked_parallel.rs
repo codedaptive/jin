@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use crate::directory::directory_root;
 use crate::key::ReceiptKey;
-use crate::lock::acquire_lock;
+use crate::lock::take_run_locks;
 use crate::lookup::agreeing_older;
 use crate::platform::current_platform;
 
@@ -39,9 +39,8 @@ impl Store {
         {
             return Ok(Vec::new());
         }
-        let folder = if parallel { None } else { Some(acquire_lock(&self.lock_path(), interval, on_wait)?) };
-        let check = acquire_lock(&self.check_lock_path(check_id), interval, on_wait)?;
-        if check.waited || folder.as_ref().is_some_and(|held| held.waited) {
+        let locks = take_run_locks(&self.lock_path(), &self.check_lock_path(check_id), parallel, interval, on_wait)?;
+        if locks.waited {
             self.refresh()?;
         }
         self.remove_agreeing(check_id, key)
