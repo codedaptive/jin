@@ -1,6 +1,6 @@
-//! `build_time_from`: the rule `build_time` and `build_time_from_log` share.
+//! `build_time_from`: the build-time rule `build_time_from_log` applies to a run's log.
 //!
-//! No sibling unit tests: its rule is proved by `build_time_tests.rs`, through `build_time`.
+//! No sibling `build_time_from_tests.rs`: its rule is proved by `build_time_tests.rs`, over logs given as text.
 
 use checks::Check;
 use receipts::TimeAnswer;

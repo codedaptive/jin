@@ -1,8 +1,9 @@
 use checks::Kind;
 use receipts::TimeAnswer;
 
-use super::build_time::build_time;
+use super::build_time_from::build_time_from;
 use super::test_check::check;
+use crate::text::RunLog;
 
 /// One row: case name, check kind, runner, run words, log, and the answer the contract gives.
 type Case<'a> = (&'a str, Kind, Option<&'a str>, &'a [&'a str], &'a [u8], TimeAnswer);
@@ -27,7 +28,9 @@ fn build_time_contract_reports_only_observed_build_times_for_supported_test_runn
         ("unregistered runner", Kind::Test, Some("tap"), &["tap"], cargo, TimeAnswer::NotObserved),
     ];
     for (case, kind, runner, run, output, want) in cases {
-        let got = build_time(&check(*kind, *runner, run), output);
+        let text = String::from_utf8_lossy(output);
+        let log = RunLog::text(&text);
+        let got = build_time_from(&check(*kind, *runner, run), &log);
         match (got, want) {
             (TimeAnswer::Measured(got), TimeAnswer::Measured(want)) => {
                 assert!((got - want).abs() < 1e-9, "{case}: got {got}, want {want}");

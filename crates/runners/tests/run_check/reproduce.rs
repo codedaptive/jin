@@ -115,9 +115,19 @@ fn reproduce_measure_and_versions_records_the_checkouts_tool_version() {
     script(&dir.path("rustc.sh"), "printf 'rustc 1.99.0 (shim)\\n'\n", "echo rustc 1.99.0 (shim)\r\n");
     let mut check = check(Kind::Test, Some("cargo"), run());
     check.env.insert("RUSTC".into(), "./rustc.sh".into());
+    fs::create_dir(dir.outside("bin")).unwrap();
+    script(&dir.outside("bin").join("cargo"), "echo 'cargo 1.75.0 (shim 2024-01-01)'\n", "echo cargo 1.75.0 (shim 2024-01-01)\r\n");
+    let inherited = std::env::var_os("PATH").unwrap_or_default();
+    let path = std::env::join_paths(std::iter::once(dir.outside("bin")).chain(std::env::split_paths(&inherited))).unwrap();
+    check.env.insert("PATH".into(), path.to_str().unwrap().into());
 
+    // cargo is asked as `cargo --version` from the check's PATH.
+    let committed = BTreeMap::from([
+        ("cargo".to_owned(), "1.75.0".to_owned()),
+        ("rustc".to_owned(), "1.70.0".to_owned()),
+    ]);
     for (label, revision, expected, started) in [
-        ("committed shim", commit.as_str(), BTreeMap::from([("rustc".to_owned(), "1.70.0".to_owned())]), true),
+        ("committed shim", commit.as_str(), committed, true),
         ("missing commit", "0000000000000000000000000000000000000000", BTreeMap::new(), false),
     ] {
         let (result, versions) = reproduce_measure_and_versions(

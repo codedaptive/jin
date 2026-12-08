@@ -6,11 +6,15 @@
 
 use super::build_seconds::BuildSeconds;
 use super::named_command::NamedCommand;
+use super::probe_plan::ProbePlan;
 use super::reach_command::ReachCommand;
 use super::read_run::ReadRun;
 use super::version_probe::VersionProbe;
 use super::versions::Versions;
 use super::way_finding::WayFinding;
+
+/// A runner's `probe_plan`: the tool, the run's command and a reader of files named relative to the repository root.
+type PlanProbe = fn(&str, &procio::Cmd, &dyn Fn(&str) -> Option<String>) -> ProbePlan;
 
 /// One runner: what a check with `runner = "<name>"` gets for each duty of spec s10, for s13 `--reach`, for s7's
 /// build time and for s8's learning run. A duty left `None` or empty is one the runner does not have.
@@ -27,10 +31,10 @@ pub(crate) struct Runner {
     /// s10 duty 2: how each tool is asked its version, except a tool with a `tool_form` row, which is asked its row's
     /// way; `None` asks `<tool> --version`.
     pub(crate) version_probe: Option<VersionProbe>,
-    /// Whether asking a tool its version for a run of a command through `version_probe` starts a launcher (a
-    /// program that may make an environment or run a project script), which `tool_versions` must not do; `None`:
-    /// the runner's probe never does.
-    pub(crate) probe_starts_launcher: Option<fn(&str, &procio::Cmd) -> bool>,
+    /// s10 duty 2: whether each tool is asked its version for a run of a command (`ProbePlan`), given the tool, the
+    /// run's command and a reader that gives the text of a file named relative to the repository root (None when it
+    /// is absent or unreadable), so a lock file can say a launcher's pytest is pinned; `None`: every tool is asked.
+    pub(crate) probe_plan: Option<PlanProbe>,
     /// s10 duties 3, 4, 5 and 7: one entry per test, no test ran, a failed build told from failed tests with its
     /// first errors, and the phrases that mean the run broke. `None`: the runner is not filled, so its checks are
     /// `not available` naming it.

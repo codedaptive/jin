@@ -14,7 +14,7 @@ pub(crate) const RUNNER: Runner = Runner {
     tools: &[],
     versions: None,
     version_probe: None,
-    probe_starts_launcher: None,
+    probe_plan: None,
     read_run: Some(junit_read),
     results_file: true,
     named_command: None,

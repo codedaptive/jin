@@ -12,7 +12,7 @@ use super::build_time_from::build_time_from;
 use crate::text::RunLog;
 
 /// The build seconds the check's runner reads from the run's log in the file at `log` (stdout and stderr in one
-/// file), read line by line so the log is never held whole: `build_time`'s answer for the same log, and
+/// file), read line by line so the log is never held whole: `build_time_from`'s answer for that log, and
 /// `NotObserved` for a log that cannot be read.
 pub fn build_time_from_log(check: &Check, log: &Path) -> TimeAnswer {
     build_time_from(check, &RunLog::file(log))

@@ -30,10 +30,10 @@ fn versions_come_from_the_cargo_and_rustc_lines_of_a_cargo_check() {
     cargo_with_tool.tools = vec!["jq".into()];
     let mut measure_with_tool = check(Kind::Measure, None, &["probe"]);
     measure_with_tool.tools = vec!["probe".into()];
-    let mut cargo_declared_twice = cargo();
-    cargo_declared_twice.tools = vec!["cargo".into(), "cargo".into()];
-    let mut cargo_declaring_rustc = cargo();
-    cargo_declaring_rustc.tools = vec!["rustc".into()];
+    let mut swift_declared_twice = check(Kind::Test, Some("swift"), &["swift", "test"]);
+    swift_declared_twice.tools = vec!["swift".into(), "swift".into()];
+    let mut swift_declaring_swift = check(Kind::Test, Some("swift"), &["swift", "test"]);
+    swift_declaring_swift.tools = vec!["swift".into()];
     let rows = [
         Row {
             name: "both read",
@@ -46,17 +46,23 @@ fn versions_come_from_the_cargo_and_rustc_lines_of_a_cargo_check() {
             name: "no cargo output",
             check: cargo(),
             outputs: &[("cargo", None), ("rustc", Some(RUSTC_LINE))],
-            expected: &[("rustc", "1.82.0")],
+            expected: &[("cargo", "(unreadable)"), ("rustc", "1.82.0")],
             asked: both,
         },
         Row {
             name: "unreadable rustc",
             check: cargo(),
             outputs: &[("cargo", Some(CARGO_LINE)), ("rustc", Some("error: no such toolchain\n"))],
-            expected: &[("cargo", "1.82.0")],
+            expected: &[("cargo", "1.82.0"), ("rustc", "(unreadable)")],
             asked: both,
         },
-        Row { name: "neither", check: cargo(), outputs: &[], expected: &[], asked: both },
+        Row {
+            name: "neither",
+            check: cargo(),
+            outputs: &[],
+            expected: &[("cargo", "(unreadable)"), ("rustc", "(unreadable)")],
+            asked: both,
+        },
         Row {
             name: "command check",
             check: check(Kind::Command, None, &["make", "lint"]),
@@ -101,17 +107,17 @@ fn versions_come_from_the_cargo_and_rustc_lines_of_a_cargo_check() {
         },
         Row {
             name: "declared runner tool the runner could not read",
-            check: cargo_declared_twice,
-            outputs: &[("cargo", None), ("rustc", Some(RUSTC_LINE))],
-            expected: &[("cargo", "(unreadable)"), ("rustc", "1.82.0")],
-            asked: both,
+            check: swift_declared_twice,
+            outputs: &[("swift", None)],
+            expected: &[("swift", "(unreadable)")],
+            asked: &["swift"],
         },
         Row {
             name: "a declared runner tool the runner could not read is not asked again",
-            check: cargo_declaring_rustc,
-            outputs: &[("cargo", Some(CARGO_LINE)), ("rustc", Some("rustc-custom 1.9.0\n"))],
-            expected: &[("cargo", "1.82.0"), ("rustc", "(unreadable)")],
-            asked: both,
+            check: swift_declaring_swift,
+            outputs: &[("swift", Some("swift-custom 1.9.0\n"))],
+            expected: &[("swift", "(unreadable)")],
+            asked: &["swift"],
         },
     ];
     let mut failures = Vec::new();

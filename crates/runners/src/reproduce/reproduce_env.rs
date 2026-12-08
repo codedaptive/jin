@@ -8,6 +8,11 @@ use std::ffi::OsString;
 /// print text and know the time zone and its user. `HOME`, the `XDG_*` homes and `TMPDIR` are not on it: procio's
 /// scratch home sets them to a new empty folder.
 ///
+/// `RUSTUP_HOME` and `CARGO_HOME` are kept so a reproduced run, and its version probes, find a rustup toolchain
+/// wherever the user installed it: the scratch home hides the real `HOME/.rustup` and `HOME/.cargo`. When they are
+/// unset, `reproduce_measure_and_versions` sets them on the run's own environment, through `rustup_homes`, to the
+/// real home's `.rustup` and `.cargo` where those are folders.
+///
 /// With `windows`, the list goes on with what Windows needs to start a program: `SYSTEMROOT` for the system DLLs and
 /// Winsock, `SYSTEMDRIVE` and `WINDIR` for the system folders, `COMSPEC` and `PATHEXT` for a program the check starts
 /// that runs `cmd.exe` (`COMSPEC` is where it finds `cmd.exe`, and `cmd.exe` uses `PATHEXT` to find and run `.cmd` and
@@ -15,7 +20,9 @@ use std::ffi::OsString;
 /// Windows, and its scratch home sets `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `TEMP`, `TMP` and, for a home on a
 /// drive, `HOMEDRIVE` and `HOMEPATH`, so those are not on the list either.
 pub(crate) fn reproduce_env(windows: bool) -> Vec<OsString> {
-    let mut names = vec!["PATH", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "TERM", "USER", "LOGNAME", "SHELL"];
+    let mut names = vec![
+        "PATH", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "TERM", "USER", "LOGNAME", "SHELL", "RUSTUP_HOME", "CARGO_HOME",
+    ];
     if windows {
         names.extend(["SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "PATHEXT", "USERNAME"]);
     }
