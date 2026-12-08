@@ -175,9 +175,7 @@ fn store_only_kinds_are_not_written() {
                 let base = seal_receipt_built(plain.receipt.clone(), "base-build").receipt;
                 let mut reach = test_reach_receipt(&plain, "a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0").receipt;
                 reach.reach.as_mut().unwrap().base_receipt = serde_json::to_value(&base).unwrap();
-                if let Kind::Only = kind {
-                    reach.only = Some(vec!["t::a".into()]);
-                }
+                reach.only = Some(vec!["t::a".into()]);
                 reach
             }
         };
@@ -185,11 +183,6 @@ fn store_only_kinds_are_not_written() {
         let (sealed, _) = publish_fixture(&mut store, &sealed, &names, scope, b"", &json!([{"name": "t::a"}])).unwrap();
         let id = &sealed.receipt.id;
         let file = repo.path().join(format!("validation/jin/unit/{id}.json"));
-        if file.exists() {
-            // A reach run is shared when published; out of the directory, only a write-back could put it back.
-            fs::remove_file(&file).unwrap();
-            store.refresh().unwrap();
-        }
         let stored = store.receipt(id).unwrap();
         assert_eq!((stored.scope, stored.in_directory), (kept, false), "{case}: setup");
         let validation = repo.path().join("validation");
