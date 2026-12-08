@@ -6,7 +6,7 @@ use super::{Number, Receipt, ReproducesPart};
 /// numbers, no reproduces, no replaces and no skipped names its text is exactly the `Receipt`'s, so receipts
 /// written before keep their ids. Later parts are added here the same way: optional, and left out of the text
 /// when empty.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct FullReceipt {
     pub receipt: Receipt,
     pub numbers: Vec<Number>,

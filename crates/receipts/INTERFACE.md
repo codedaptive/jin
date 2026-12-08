@@ -29,6 +29,9 @@ through ccvcslib. A path inside a receipt or an entry is repo-relative and `/`-s
 - `covered_entries(entries, rules)`: the entries the check covers, sorted by path. ccjin's own folders and every
   `jin.toml` are never in it.
 - `ignore_matches(pattern, path)`: whether one `ignore` pattern matches a path.
+- `is_covered_path(path, rules)`: whether a check with `rules` covers `path`. Never what `checks::is_never_covered`
+  names (ccjin's own folders and every `jin.toml`, spec s4); otherwise covered when an `also` path covers it or no
+  `ignore` pattern matches it.
 - `bytes_digest(entry)`: the digest of an entry's kind and content, the path not included. A change of the executable
   bit alone changes it.
 - `entry_digest(entry)`: the digest the covered-code hash uses for one entry. A file's is taken over its git blob id.

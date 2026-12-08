@@ -33,8 +33,8 @@ pub(crate) mod test_repo;
 pub use build::{build_key, sign, signature_valid};
 pub use cover::{
     blob_id_from_reader, bytes_digest, check_cover_paths, check_cover_rules, code_hash, code_hash_borrowed,
-    code_hash_of_digests, covered_entries, entry_digest, file_digests, ignore_matches, CoverEntry, CoverRules,
-    EntryContent,
+    code_hash_of_digests, covered_entries, entry_digest, file_digests, ignore_matches, is_covered_path, CoverEntry,
+    CoverRules, EntryContent,
 };
 pub use digest::sha256_hex;
 pub use directory::{

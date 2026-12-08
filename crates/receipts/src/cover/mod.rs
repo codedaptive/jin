@@ -40,7 +40,7 @@ pub use entry_digest::entry_digest;
 pub use file_digests::file_digests;
 use file_digests_with::file_digests_with;
 pub use ignore_matches::ignore_matches;
-pub(crate) use is_covered_path::is_covered_path;
+pub use is_covered_path::is_covered_path;
 
 #[cfg(test)]
 mod blob_id_from_reader_tests;
