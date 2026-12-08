@@ -2,10 +2,10 @@
 
 use std::collections::BTreeSet;
 
-use checks::{cover_item_covers, is_never_covered, Check};
+use checks::{cover_item_covers, in_cover, is_never_covered, Check};
 use receipts::ignore_matches;
 
-use crate::cover::in_cover;
+use crate::run::pinning_files_for;
 
 /// Sorts the repository-relative paths of `read` into (left out, ignored) for `check`, whose package cover stands for
 /// `package` (read only for `Cover::Package`). A path is in neither when git does not track it (`tracked`), it is
@@ -21,6 +21,7 @@ pub(crate) fn sort_reads(
 ) -> (BTreeSet<String>, BTreeSet<String>) {
     let mut left_out = BTreeSet::new();
     let mut ignored = BTreeSet::new();
+    let pins = pinning_files_for(check.runner.as_deref());
     for path in read {
         if !tracked.contains(path)
             || is_never_covered(path)
@@ -29,7 +30,7 @@ pub(crate) fn sort_reads(
         {
             continue;
         }
-        let covered = in_cover(path, check, package);
+        let covered = in_cover(path, check, package, pins);
         let taken_out = covered && ignore_takes_out(path, check);
         if covered && !taken_out {
             continue;

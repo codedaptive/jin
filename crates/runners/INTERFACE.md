@@ -50,7 +50,8 @@ it, so a run's before and after hashes are never one shared read. One read is sh
   once in first-seen order; a path equal to `folder` lists nothing.
 - `Absence`: why a tracked path's file is not in the folder: `LeftOut` by the sparse patterns, or `Deleted`.
 - `absent_paths(repo_root)`: each such path with its `Absence`, sorted by path. It is the decision `read_folder` keys by.
-  The refusal of spec s8 is of a covered `LeftOut` path only; a `Deleted` one is never refused.
+  The refusal (spec s7, s8) is of a `LeftOut` path under a check's `covers` or `also`, or a check's own `jin.toml` or a
+  path under `validation/jin/`; a `Deleted` path is never refused.
 - `folder_clean(repo_root)`: whether the folder holds no edit of its own against its commit, a sparse folder with
   nothing changed inside its patterns being clean (spec s7).
 - `way_finding_in(folder, check)`: the paths its runner reads only to find its way, which a learning run does not report
@@ -59,7 +60,10 @@ it, so a run's before and after hashes are never one shared read. One read is sh
 - `InputState`, `OutsideState`: the state of one input a check reads from outside the repository, and that state beside
   the entry as the check declares it. A machine path never enters one.
 - `outside_state(check, repo_root)`: one `OutsideState` per `outside` entry, in its order. Nothing there is `Absent`.
-  It writes nothing.
+  A file or a plain folder is keyed by its content; a folder that is the top of its own repository by its commit and
+  changes; a git store (a folder git names as its own git directory) by its `HEAD` commit with no changes; a jj
+  workspace that is not colocated (`.jj`, no `.git`) by every file outside its `.jj`, read with no git. It writes
+  nothing.
 
 ## run (spec s8, s9, s10, s11)
 
@@ -72,9 +76,10 @@ it, so a run's before and after hashes are never one shared read. One read is sh
 - `CheckRun`: what one run gives: the outcome, the test entries, `tests_not_counted`, procio's report, the covered-code
   hash before and after, the missing tests, and where the results file is and where an earlier one was moved. A
   `command` check's entries are what its runner read from the output (`run/counted_reader.rs`); they never change the
-  verdict, which is the exit code, and the check is never rerun. `tests_not_counted` is true for a `command` check's
-  run that read no entries (no runner named or worked out from `run`, none found in the output, or the run did not
-  exit): its receipt says the tests were not counted, never 0. The default is a run with no verdict: `broken`,
+  verdict, which is the exit code, and the check is never rerun. `tests_not_counted` is true for a started `command`
+  check's run that read no entries (no runner named or worked out from `run`, none found in the output, or the run hung
+  or was killed): its receipt says the tests were not counted, never 0. It is false for every `measure` run, which has
+  no entries, and for a run that never started. The default is a run with no verdict: `broken`,
   nothing started.
 - `run_check(check, repo_root, log, scratch, watch, options)`: `run_check_and_versions`' run alone.
 - `run_check_and_versions(check, repo_root, log, scratch, watch, options)`: the `CheckRun` and the tool versions the run
@@ -85,9 +90,10 @@ it, so a run's before and after hashes are never one shared read. One read is sh
   worked out once from the read before the run, and the after hash is taken over those same paths in a fresh read after
   it: a new file the check covers inside a package folder, or an edit to a manifest, breaks the run; a new file at the
   top of the repository is not covered. Nothing is started, and the report is `None`, when the covered code cannot be
-  read, the check has no runner, a sealed copy cannot be made, a tool is missing or a results file cannot be moved. A
-  whole run (no `options.names`) reruns its failing tests once; a named run does not. A run that never starts gives an
-  empty version map.
+  read, the check's kind has no runner Jin has (a `test` check whose runner is missing, a `drive`, `measure` or `model`
+  check), a sealed copy cannot be made, a tool is missing or a results file cannot be moved. A whole run (no
+  `options.names`) reruns its failing tests once; a named run does not. A run that never starts gives an empty version
+  map.
   - A sealed run (`options.sealed`) runs in a copy under `scratch` of every entry git sees, removed when the run is
     done. The copy writes a file that holds its bytes from them, and a file that holds only its id from the file on
     disk, or from its stored blob for a path the folder leaves out. A clean submodule or nested repository is copied;
