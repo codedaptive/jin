@@ -7,7 +7,7 @@ use tempfile::TempDir;
 use crate::directory::test_receipt;
 use crate::store::publish_fixture;
 
-fn while_folder_locked<T: Send + 'static>(
+pub(super) fn while_folder_locked<T: Send + 'static>(
     mut store: Store,
     parallel: bool,
     operation: impl FnOnce(&mut Store, &mut dyn FnMut(Duration)) -> T + Send + 'static,

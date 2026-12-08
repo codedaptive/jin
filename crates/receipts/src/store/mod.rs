@@ -30,7 +30,11 @@ mod open_store;
 mod publish_error;
 // Tested through its public form, `publish_staged`.
 mod publish_from;
+// Tested through `publish_staged_locked`, in tests/lock/publish_locked.rs.
+mod publish_locked_error;
 mod publish_staged;
+// Tested through its public form, in tests/lock.
+mod publish_staged_locked;
 mod published;
 mod receipt;
 mod receipt_folder;
@@ -89,6 +93,7 @@ use named_lists::named_lists;
 use old_enough::old_enough;
 pub use open_store::open_store;
 pub use publish_error::PublishError;
+pub use publish_locked_error::PublishLockedError;
 pub use published::Published;
 pub use refused_copy::RefusedCopy;
 use refused_line::refused_line;

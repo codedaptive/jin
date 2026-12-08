@@ -298,6 +298,10 @@ the index lock, internal and innermost.
 - `LockHeld`: the lock and whether the caller waited for it.
 - `RunLock`: the held lock; dropping it releases it.
 
+Every locked form in the crate (`run_locked_staged`, `Store::publish_staged_locked`,
+`Store::remove_agreeing_locked_parallel`, `Store::write_back_narrowed_locked_parallel`) takes them, when it needs them, the same way: the
+folder lock first unless the check is `parallel`, then the check's lock, both let go on return.
+
 ## scrub (spec s7)
 
 - `ScrubContext`: what the scrub takes out: the repository root, the host name and the caller's environment values.
@@ -377,6 +381,12 @@ the index lock, internal and innermost.
     lock itself around the write to `validation/jin/` and the index save. The store's copy is written log first, then
     `<id>.scope`, then `<id>.json`, then results; if the scope or the receipt cannot be written, the log is removed
     unless `<id>.json` was already kept.
+  - `publish_staged_locked(check_id, parallel, interval, on_wait, output) -> Result<Published, PublishLockedError>`:
+    `publish_staged` of a `StagedRunOutput`'s parts under the run locks the check's `parallel` flag asks for: the folder
+    lock unless `parallel`, then the check's lock, calling `on_wait` once per `interval` while it waits. Once it holds
+    them it always reads the index again, then publishes. It is for a run made outside the folder, whose publish alone
+    takes the locks. A lock or index failure never publishes; the staged copy is then removed by the first `open_store`
+    after this process ends. The locks are let go on return.
   - `remove_agreeing(check_id, key)`, `remove_agreeing_locked_parallel(check_id, key, parallel, interval, on_wait)`: when a newest valid receipt of this
     platform is kept for `key` and the valid ones do not dispute, remove the older receipts of the platform and key
     whose build signature does not check, and return their ids; older valid receipts that agree stay. Then remove the
@@ -403,6 +413,8 @@ the index lock, internal and innermost.
   `path()` is that copy's path, in `tmp/` until `publish_staged` moves it into `logs/<id>.log`; after that nothing is at
   the path.
 - `PublishError`: `Io`, `ListMismatch` or `LogChanged { path }`.
+- `PublishLockedError`: `Folder` or `Check` (that run lock could not be taken), `Refresh` (the index could not be read
+  again), each with the `io::Error`; `Publish` with `publish_staged`'s `PublishError`.
 - `StartMark`: the mark of one attempt: check, key, process and start time.
 
 ## test_names (spec s7)

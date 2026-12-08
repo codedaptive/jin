@@ -4,7 +4,7 @@ use std::io;
 use std::ops::ControlFlow;
 use std::time::Duration;
 
-use crate::lock::acquire_lock;
+use crate::lock::take_run_locks;
 use crate::lookup::started_order;
 use crate::receipt::{key_of, SealedReceipt, StoredReceipt};
 
@@ -43,8 +43,7 @@ impl Store {
         let Some(names) = self.test_names(id) else {
             return Ok(false);
         };
-        let _folder = if parallel { None } else { Some(acquire_lock(&self.lock_path(), interval, on_wait)?) };
-        let _check = acquire_lock(&self.check_lock_path(&check_id), interval, on_wait)?;
+        let _locks = take_run_locks(&self.lock_path(), &self.check_lock_path(&check_id), parallel, interval, on_wait)?;
         self.refresh()?;
         let stored = match decide(self, id, writable) {
             ControlFlow::Break(answer) => return Ok(answer),

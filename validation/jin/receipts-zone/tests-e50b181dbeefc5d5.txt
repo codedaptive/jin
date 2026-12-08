@@ -76,6 +76,7 @@ integration::proof_at_commit::unknown_revision_is_no_such_commit
 integration::proven_read_once::proven_read_once_keys_each_check_as_its_own_read_does
 integration::public_folder_helpers::public_folder_helpers_shared_and_legacy
 integration::public_folder_helpers::public_folder_helpers_store_only
+integration::publish_locked_cases::publish_staged_locked_respects_folder_lock
 integration::reach_flow::reach_flow_from_base_to_proof
 integration::reach_never_whole::committed_proof_all
 integration::reach_never_whole::committed_proof_reach

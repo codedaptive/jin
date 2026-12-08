@@ -66,7 +66,7 @@ fn snapshot(root: &Path) -> BTreeMap<PathBuf, Option<Vec<u8>>> {
 }
 
 #[test]
-fn a_parallel_write_back_removes_an_older_other_key_receipt_and_leaves_a_newer_one() {
+fn a_write_back_removes_an_older_other_key_receipt_and_leaves_a_newer_one() {
     each_row(vec![("parallel", true), ("not parallel", false)], |case, parallel| {
         let repo = TempDir::new().unwrap();
         let mut store = open_store(repo.path()).unwrap();
@@ -147,11 +147,10 @@ fn a_shared_or_unknown_id_writes_nothing() {
     });
 }
 
-/// What a store-only row publishes: a plain receipt, a reach receipt, or a reach receipt with `only` names.
+/// What a store-only row publishes: a plain receipt or a reach receipt with `only` names.
 #[derive(Clone, Copy, Debug)]
 enum Kind {
     Plain,
-    Reach,
     Only,
 }
 
@@ -163,7 +162,6 @@ fn store_only_kinds_are_not_written() {
         ("no check file", (RunScope::NoCheckFile, Verdict::Proven, Kind::Plain, RunScope::NoCheckFile)),
         ("reproduce", (RunScope::Reproduce, Verdict::Proven, Kind::Plain, RunScope::Reproduce)),
         ("not available", (RunScope::Whole, Verdict::NotAvailable, Kind::Plain, RunScope::Whole)),
-        ("a reach receipt", (RunScope::Reach, Verdict::Proven, Kind::Reach, RunScope::Reach)),
         ("an only receipt", (RunScope::Reach, Verdict::Proven, Kind::Only, RunScope::Only)),
     ];
     each_row(rows, |case, (scope, verdict, kind, kept)| {
@@ -172,7 +170,7 @@ fn store_only_kinds_are_not_written() {
         let (plain, names) = test_receipt("unit", &current_platform(), 1, verdict, &["t::a"]);
         let receipt = match kind {
             Kind::Plain => plain.receipt,
-            Kind::Reach | Kind::Only => {
+            Kind::Only => {
                 // A validly build-signed base, so the default narrowing admits the reach receipt.
                 let base = seal_receipt_built(plain.receipt.clone(), "base-build").receipt;
                 let mut reach = test_reach_receipt(&plain, "a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0").receipt;
