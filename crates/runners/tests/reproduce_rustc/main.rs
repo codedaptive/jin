@@ -3,7 +3,7 @@
 mod support;
 
 use checks::Kind;
-use runners::{reproduce::reproduce_measure_and_versions, Watch};
+use runners::{reproduce::reproduce_measure_and_versions_in, Watch};
 use std::fs;
 use std::process::Command;
 use std::time::Duration;
@@ -45,8 +45,9 @@ fn reproduction_does_not_inherit_jins_rustc() {
         alive_every: None,
         ..Watch::default()
     };
-    let (result, versions) = reproduce_measure_and_versions(
+    let (result, versions) = reproduce_measure_and_versions_in(
         &check, &[], &dir.path(""), revision.trim(), &dir.outside("output.log"), &dir.outside("scratch"), &watch,
+        &dir.outside("cargo-home"),
     );
     assert!(result.run.report.is_some(), "the check must start: {}", result.run.outcome.reason);
     assert_ne!(versions.get("rustc").map(String::as_str), Some("1.99.0"), "Jin's own RUSTC reached the probe");

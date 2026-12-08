@@ -3,7 +3,7 @@
 //! `rerun`: `run_check_and_versions_with` (which `run_check_and_versions`, `run_check` and reach's
 //! `run_reach_and_versions` reach it through), no package; measure's `run_measure_with`, which passes on the `start`,
 //! `package` and `rerun` its own callers give: measure's `run_measure_and_versions` and reproduce's
-//! `reproduce_measure_and_versions` no package, measure's `run_measure_and_versions_from` the one paired with its
+//! `reproduce_with_cargo_home` no package, measure's `run_measure_and_versions_from` the one paired with its
 //! before read; and learn's `learn_check`, which passes the package of its own before read, starts the program under
 //! `procio::run_traced` and passes `rerun` false.
 //!

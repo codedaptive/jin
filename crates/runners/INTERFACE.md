@@ -173,22 +173,18 @@ it, so a run's before and after hashes are never one shared read. One read is sh
   read: the pair's covered code replaces it. `sealed`, `names` and `last_tests` behave as in
   `run_measure_and_versions`. The run resolves no package of its own, and the after-run hash rereads exactly the
   pair's package paths (spec s8, item 3).
-- `reproduce_measure_and_versions(check, numbers, repo_root, commit, log, scratch, watch)`: the same at `commit`, in a
-  clean checkout made under `scratch` and removed whatever the outcome. A commit or checkout that cannot be made is
-  `broken` with the reason, nothing runs, and it is never `proven` without a run. The program keeps only the variables
-  the reproduction's allowlist names, plus a scratch home. `RUSTUP_HOME` is kept when Jin's environment sets it, else
-  the real home's `.rustup` where that is a folder, so a rustup proxy finds its toolchains; the run and its version
-  probes get it. `CARGO_HOME` is kept when Jin's environment sets it, else left unset, so cargo's home is the run's
-  scratch home (no credentials). The check's own `env` wins over both. A run that failed or broke while its log shows
-  cargo's offline message is `broken` (spec s14), as in `reproduce_measure_and_versions_in`, without the fetch hint.
-  Exported as `runners::reproduce::reproduce_measure_and_versions`, not at the crate root.
 - `reproduce_measure_and_versions_in(check, numbers, repo_root, commit, log, scratch, watch, cargo_home: &Path)`: the
-  same, with a cargo home from the caller: `CARGO_HOME` is kept when Jin's environment sets it, else `cargo_home`, a
-  folder the caller owns and keeps between runs as cargo's download cache; the real home's `.cargo` is never used.
-  A run that failed or broke while its log shows cargo's offline message is `broken` (spec s14): its reason is the
-  outcome's own when it was already `broken`, else the log's first `error:` line, else its first offline line; then
-  `; fill the cargo cache: CARGO_HOME=<path> cargo fetch` when the run's cargo home (the check's own `CARGO_HOME`, else
-  the kept or given one) is known. Exported as `runners::reproduce::reproduce_measure_and_versions_in`.
+  check run again at `commit`, in a clean checkout made under `scratch` and removed whatever the outcome. A commit or
+  checkout that cannot be made is `broken` with the reason, nothing runs, and it is never `proven` without a run. The
+  program keeps only the variables the reproduction's allowlist names, plus a scratch home. `RUSTUP_HOME` is kept
+  when Jin's environment sets it, else the real home's `.rustup` where that is a folder, so a rustup proxy finds its
+  toolchains. `CARGO_HOME` is kept when Jin's environment sets it, else `cargo_home`, a folder the caller owns and
+  keeps between runs as cargo's download cache; the real home's `.cargo` is never used. The run and its version
+  probes get both; the check's own `env` wins over them. A run that failed or broke while its log shows cargo's
+  offline message is `broken` (spec s14): its reason is the outcome's own when it was already `broken`, else the
+  log's first `error:` line, else its first offline line, followed by
+  `; fill the cargo cache: CARGO_HOME=<path> cargo fetch`, where `<path>` is the check's own `CARGO_HOME`, else the
+  kept or given one. Exported as `runners::reproduce::reproduce_measure_and_versions_in`, not at the crate root.
 
 ## entry (spec s10)
 

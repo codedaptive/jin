@@ -11,7 +11,7 @@ use std::ffi::OsString;
 /// `RUSTUP_HOME` and `CARGO_HOME` are kept when set, so a reproduced run, and its version probes, find a rustup
 /// toolchain wherever the user installed it: the scratch home hides the real `HOME/.rustup`. When `RUSTUP_HOME` is
 /// unset, the run gets the real home's `.rustup` where it is a folder; when `CARGO_HOME` is unset, the run gets the
-/// caller's cargo home or none (`rustup_homes`), never the real home's `.cargo`.
+/// caller's cargo home (`rustup_homes`), never the real home's `.cargo`.
 ///
 /// With `windows`, the list goes on with what Windows needs to start a program: `SYSTEMROOT` for the system DLLs and
 /// Winsock, `SYSTEMDRIVE` and `WINDIR` for the system folders, `COMSPEC` and `PATHEXT` for a program the check starts

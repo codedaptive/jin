@@ -8,7 +8,6 @@ mod kept_inherited;
 mod not_run;
 mod offline_cold_cache;
 mod reproduce_env;
-mod reproduce_measure_and_versions;
 mod reproduce_measure_and_versions_in;
 mod reproduce_with_cargo_home;
 mod rustup_homes;
@@ -26,5 +25,4 @@ mod reproduce_env_tests;
 #[cfg(test)]
 mod rustup_homes_tests;
 
-pub use reproduce_measure_and_versions::reproduce_measure_and_versions;
 pub use reproduce_measure_and_versions_in::reproduce_measure_and_versions_in;
