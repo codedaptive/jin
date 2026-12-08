@@ -1,14 +1,16 @@
 use receipts::{Outcome, Verdict};
 
 use super::stats_counts::stats_counts;
-use super::{collection_errors, ran_no_tests, read_tests, BROKEN_PHRASES};
+use super::{collection_errors, ran_no_tests, BROKEN_PHRASES};
 use crate::broken::find_broken;
-use crate::TestOutcome;
+use crate::text::RunLog;
+use crate::{TestEntry, TestOutcome};
 
 /// pytest's exit code for a session that collected no test.
 const NO_TESTS_COLLECTED: i32 = 5;
 
-/// The outcome of a pytest check's finished run, from its output and exit code (spec s9, s10). The first that
+/// The outcome of a pytest check's finished run, from its log, read line by line, its exit code and its test
+/// `entries` (`read_tests`) (spec s9, s10). The first that
 /// applies: a line with one of pytest's broken phrases or the check's `broken_when` is `broken`, that line the
 /// reason; a collection error (pytest's failed build), read only on an exit code other than 0 since a passing test
 /// may print an `ERROR x.py` line, is `failed` with the reason `the build failed: ` and the first errors
@@ -21,20 +23,20 @@ const NO_TESTS_COLLECTED: i32 = 5;
 /// failed test's own entries say what failed, so its reason is empty. The outcome carries `exit_code` as
 /// `Some(code)`. A run killed by a signal, `hung` and `not available` are decided by `run_check`, which knows it
 /// stopped the run or could not start the tool; this reads only a run that exited.
-pub fn pytest_verdict(output: &str, code: i32, broken_when: &[String]) -> Outcome {
+pub fn pytest_verdict(log: &RunLog<'_>, code: i32, broken_when: &[String], entries: &[TestEntry]) -> Outcome {
     let outcome = |verdict, reason: String| Outcome { verdict, reason, exit_code: Some(code) };
-    if let Some(reason) = find_broken(output, BROKEN_PHRASES, broken_when) {
+    if let Some(reason) = find_broken(log.plain_lines(), BROKEN_PHRASES, broken_when) {
         return outcome(Verdict::Broken, reason);
     }
-    if let Some(errors) = collection_errors(output).filter(|_| code != 0) {
+    if let Some(errors) = (code != 0).then(|| collection_errors(log)).flatten() {
         return outcome(Verdict::Failed, format!("the build failed: {}", errors.join("; ")));
     }
-    let failed_test = read_tests(output).iter().any(|entry| entry.outcome == TestOutcome::Failed)
-        || stats_counts(output).iter().any(|(count, word)| *count > 0 && word == "failed");
+    let failed_test = entries.iter().any(|entry| entry.outcome == TestOutcome::Failed)
+        || stats_counts(log).iter().any(|(count, word)| *count > 0 && word == "failed");
     if failed_test {
         return outcome(Verdict::Failed, String::new());
     }
-    let no_tests = ran_no_tests(output);
+    let no_tests = ran_no_tests(log, entries);
     if code != 0 && !(code == NO_TESTS_COLLECTED && no_tests) {
         return outcome(Verdict::Failed, String::new());
     }

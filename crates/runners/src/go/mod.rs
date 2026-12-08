@@ -12,16 +12,21 @@
 mod broken_phrases;
 mod build_errors;
 mod failure_detail;
+mod failure_detail_add;
+mod failure_detail_found;
 mod go_event;
 mod go_read;
 mod go_verdict;
 mod go_version_probe;
 mod go_versions;
+mod indent;
 mod is_go_launcher;
 mod json_entries;
 mod named_command;
 mod parse_event;
 mod parse_go_version;
+mod pending_failure;
+mod pending_failure_read;
 mod pinning_files;
 mod plain_entries;
 mod ran_no_tests;
@@ -32,6 +37,8 @@ mod report_command;
 mod run_pattern;
 mod runner;
 mod transcript;
+mod transcript_lines;
+mod transcript_lines_next;
 
 #[cfg(test)]
 mod build_errors_tests;

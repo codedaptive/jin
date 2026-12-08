@@ -1,9 +1,9 @@
-use crate::text::strip_colour;
-
-/// The first line of `output` that says the run broke: the first, in output order, that contains a phrase from
-/// `builtin` (the runner's own) or `extra` (the check's `broken_when`), ignoring case. The line comes back without
-/// colour and trimmed, as the broken reason. Empty phrases are left out, since an empty phrase is in every line.
-pub fn find_broken(output: &str, builtin: &[&str], extra: &[String]) -> Option<String> {
+/// The first of a run's `lines`, already without colour (`RunLog::plain_lines`), that says the run broke: the first,
+/// in output order, that contains a phrase from `builtin` (the runner's own) or `extra` (the check's
+/// `broken_when`), ignoring case. Each line is trimmed before it is matched, so a phrase's edge spaces never match
+/// a line's indentation, and comes back trimmed, as the broken reason. Empty phrases are left out,
+/// since an empty phrase is in every line.
+pub fn find_broken(lines: impl IntoIterator<Item = String>, builtin: &[&str], extra: &[String]) -> Option<String> {
     let phrases: Vec<String> = builtin
         .iter()
         .copied()
@@ -11,12 +11,9 @@ pub fn find_broken(output: &str, builtin: &[&str], extra: &[String]) -> Option<S
         .filter(|phrase| !phrase.is_empty())
         .map(str::to_lowercase)
         .collect();
-    strip_colour(output)
-        .lines()
-        .map(str::trim)
-        .find(|line| {
-            let line = line.to_lowercase();
-            phrases.iter().any(|phrase| line.contains(phrase.as_str()))
-        })
-        .map(str::to_string)
+    lines.into_iter().find_map(|line| {
+        let trimmed = line.trim();
+        let lower = trimmed.to_lowercase();
+        phrases.iter().any(|phrase| lower.contains(phrase.as_str())).then(|| trimmed.to_string())
+    })
 }

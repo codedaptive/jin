@@ -1,4 +1,5 @@
 use super::unread_results::unread_results;
+use crate::text::RunLog;
 
 const A_HEADER: &str = "     Running tests/a.rs (target/debug/deps/a-1a2b)\n";
 const B_HEADER: &str = "     Running tests/b.rs (target/debug/deps/b-3c4d)\n";
@@ -90,6 +91,6 @@ fn names_each_section_whose_summary_counts_other_than_the_results_read() {
         ("output glued after the status agrees", GLUED_AFTER, None),
     ];
     for (label, output, expected) in rows {
-        assert_eq!(unread_results(output).as_deref(), expected, "{label}");
+        assert_eq!(unread_results(&RunLog::text(output)).as_deref(), expected, "{label}");
     }
 }

@@ -1,7 +1,8 @@
 use receipts::{Outcome, Verdict};
 
-use super::pytest_verdict;
 use super::recorded_runs::*;
+use super::{pytest_verdict, read_tests};
+use crate::text::RunLog;
 
 const MISSING_MODULE: &str =
     "the build failed: ERROR test_b.py - ModuleNotFoundError: No module named 'tensile_no_such_module'";
@@ -48,6 +49,7 @@ fn the_first_rule_that_applies_gives_the_verdict() {
     ];
     for (case, output, code, broken_when, verdict, reason) in rows {
         let expected = Outcome { verdict, reason: reason.to_string(), exit_code: Some(code) };
-        assert_eq!(pytest_verdict(&output, code, broken_when), expected, "{case}");
+        let log = RunLog::text(&output);
+        assert_eq!(pytest_verdict(&log, code, broken_when, &read_tests(&log)), expected, "{case}");
     }
 }

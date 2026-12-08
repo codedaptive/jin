@@ -1,5 +1,6 @@
-use super::ran_no_tests;
 use super::recorded_runs::*;
+use super::{ran_no_tests, read_tests};
+use crate::text::RunLog;
 
 #[test]
 fn no_test_ran_only_when_no_part_ran_one() {
@@ -20,6 +21,7 @@ fn no_test_ran_only_when_no_part_ran_one() {
         ("a failed entry with no stats line", "FAILED test_a.py::test_x - boom\n".to_string(), false),
     ];
     for (case, output, expected) in rows {
-        assert_eq!(ran_no_tests(&output), expected, "{case}");
+        let log = RunLog::text(&output);
+        assert_eq!(ran_no_tests(&log, &read_tests(&log)), expected, "{case}");
     }
 }

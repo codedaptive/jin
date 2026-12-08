@@ -1,7 +1,8 @@
 use receipts::{Outcome, Verdict};
 
 use super::fixtures::*;
-use super::swift_verdict;
+use super::{read_tests, swift_verdict};
+use crate::text::RunLog;
 
 use Verdict::{Broken, Failed, NoTests, Proven};
 
@@ -43,6 +44,7 @@ error: use of 'add' refers to instance method rather than global function 'add' 
     for (label, output, exit_code, broken_when, verdict, reason) in rows {
         let broken_when: Vec<String> = broken_when.iter().map(|phrase| phrase.to_string()).collect();
         let expected = Outcome { verdict: *verdict, reason: reason.to_string(), exit_code: *exit_code };
-        assert_eq!(swift_verdict(output, *exit_code, &broken_when), expected, "{label}");
+        let log = RunLog::text(output);
+        assert_eq!(swift_verdict(&log, *exit_code, &broken_when, &read_tests(&log)), expected, "{label}");
     }
 }

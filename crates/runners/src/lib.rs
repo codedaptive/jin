@@ -30,5 +30,6 @@ pub use entry::{TestEntry, TestOutcome};
 pub use learn::{learn_check, LearnRun};
 pub use reach::run_reach_and_versions;
 pub use reach::{reach_command, reach_filter, reach_unplaced};
-pub use run::{build_time, narrows, pinning_files_for, skipped_names, tool_versions, CheckRun, RunOptions, Watch};
+pub use run::{build_time, build_time_from_log, narrows, pinning_files_for, skipped_names, tool_versions};
+pub use run::{CheckRun, RunOptions, Watch};
 pub use run::{run_check, run_check_and_versions};

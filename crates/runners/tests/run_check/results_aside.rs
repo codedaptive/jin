@@ -19,6 +19,40 @@ fn failing_junit_results_give_failed_with_the_named_entry() {
 }
 
 #[test]
+fn junit_unreadable_text_and_malformed_xml_keep_distinct_outcomes() {
+    for (name, contents, reason, exact, has_results_file) in [
+        (
+            "invalid UTF-8",
+            &b"<testsuite><a> \xff"[..],
+            "could not read the results file results.xml: stream did not contain valid UTF-8",
+            true,
+            false,
+        ),
+        (
+            "malformed XML",
+            &b"<testsuite><a></testsuite>"[..],
+            "mismatched close </testsuite> for <a> at byte 14",
+            false,
+            true,
+        ),
+    ] {
+        let dir = TempDir::new();
+        fs::write(dir.path("fixture.xml"), contents).unwrap();
+        let check = junit_check("cp fixture.xml results.xml", "copy /Y /B fixture.xml results.xml >nul");
+        let result = dir.run(&check);
+
+        assert_eq!(result.outcome.verdict, Verdict::Broken, "{name}: {}", result.outcome.reason);
+        assert_eq!(result.outcome.exit_code, Some(0), "{name}");
+        if exact {
+            assert_eq!(result.outcome.reason, reason, "{name}");
+        } else {
+            assert!(result.outcome.reason.starts_with(reason), "{name}: {}", result.outcome.reason);
+        }
+        assert_eq!(result.results_file.is_some(), has_results_file, "{name}");
+    }
+}
+
+#[test]
 fn command_runs_in_the_check_files_folder() {
     let dir = TempDir::new();
     fs::create_dir(dir.path("sub")).unwrap();

@@ -1,5 +1,6 @@
 use super::read_tests;
 use super::recorded_runs::*;
+use crate::text::RunLog;
 use crate::{TestEntry, TestOutcome};
 
 // pytest-rerunfailures is not installed here, so these two are written from its output form, not recorded: a `RERUN`
@@ -110,6 +111,6 @@ fn one_entry_per_node_id_each_row_its_own() {
         ),
     ];
     for (case, output, expected) in rows {
-        assert_eq!(read_tests(output), expected, "{case}");
+        assert_eq!(read_tests(&RunLog::text(output)), expected, "{case}");
     }
 }

@@ -88,6 +88,6 @@ fn plain_entries_reads_each_result_line_with_a_failures_detail() {
         (NOTESTS_PLAIN, vec![]),
     ];
     for (text, expected) in rows {
-        assert_eq!(plain_entries(text), expected, "text: {text}");
+        assert_eq!(plain_entries(text.lines().map(str::to_string)), expected, "text: {text}");
     }
 }

@@ -4,10 +4,10 @@ use super::binary_header::binary_header;
 use super::failure_details::failure_details;
 use super::libtest_line::libtest_line;
 use super::libtest_summary::libtest_summary;
-use crate::text::strip_colour;
+use crate::text::RunLog;
 use crate::{TestEntry, TestOutcome};
 
-/// One entry per test from `cargo test` or `cargo nextest` output, colour stripped first, in the order each test
+/// One entry per test from a `cargo test` or `cargo nextest` run's `log`, colour stripped, in the order each test
 /// is first seen. A test is its binary and its name, so two binaries' tests of one name are two entries; a later
 /// line for the same test replaces its outcome. A pass after a failure is the tool's retry passing (nextest's
 /// `TRY 1 FAIL` then `TRY 2 PASS`), so the entry is Passed and flaky, as is a test nextest's `FLAKY 2/3` line names;
@@ -23,32 +23,31 @@ use crate::{TestEntry, TestOutcome};
 /// its libtest lines give no entry, change none and are not counted in its section's summaries. nextest's status
 /// lines `PASS [   0.004s] <binary-id> <name>` are read too, their binary the id and their name the last word, the
 /// test's path as libtest prints it. A failed or flaky entry carries the place and message of the first panic the
-/// output gives for its name in its binary, for a flaky entry its first failed try's.
-pub fn read_tests(output: &str) -> Vec<TestEntry> {
-    let plain = strip_colour(output);
+/// log gives for its name in its binary, for a flaky entry its first failed try's.
+pub fn read_tests(log: &RunLog<'_>) -> Vec<TestEntry> {
     let mut entries: Vec<TestEntry> = Vec::new();
     let mut binaries: Vec<String> = Vec::new();
     let mut seen: HashMap<(String, String), usize> = HashMap::new();
     let mut section = String::new();
     let mut in_try = false;
     let mut pending: Option<String> = None;
-    let summary_failed = summary_failed(&plain);
-    for line in plain.lines() {
-        if let Some(header) = binary_header(line) {
+    let summary_failed = summary_failed(log);
+    for line in log.plain_lines() {
+        if let Some(header) = binary_header(&line) {
             section = header;
-            in_try = try_block(line);
+            in_try = try_block(&line);
             pending = None;
             continue;
         }
-        if libtest_summary(line).is_some() {
+        if libtest_summary(&line).is_some() {
             pending = None;
             continue;
         }
-        let libtest = if in_try { None } else { libtest_line(line, &mut pending) };
+        let libtest = if in_try { None } else { libtest_line(&line, &mut pending) };
         let read = match libtest {
             Some((_, TestOutcome::Failed)) if summary_failed.get(&section) == Some(&0) => continue,
             Some((name, outcome)) => Some((section.clone(), name, outcome, false)),
-            None => nextest_line(line),
+            None => nextest_line(&line),
         };
         let Some((binary, name, outcome, flaky)) = read else { continue };
         let key = (binary, name);
@@ -61,7 +60,7 @@ pub fn read_tests(output: &str) -> Vec<TestEntry> {
             }
         }
     }
-    add_failure_details(&mut entries, &binaries, &plain);
+    add_failure_details(&mut entries, &binaries, log);
     entries
 }
 
@@ -79,15 +78,15 @@ fn try_block(header: &str) -> bool {
 
 /// The failed counts of each section's libtest summaries, summed, by the section's name (`""` for the lines before
 /// any header); a section with no summary has no count, and a summary in a nextest retry block is not counted.
-fn summary_failed(plain: &str) -> HashMap<String, u64> {
+fn summary_failed(log: &RunLog<'_>) -> HashMap<String, u64> {
     let mut section = String::new();
     let mut in_try = false;
     let mut failed: HashMap<String, u64> = HashMap::new();
-    for line in plain.lines() {
-        if let Some(header) = binary_header(line) {
+    for line in log.plain_lines() {
+        if let Some(header) = binary_header(&line) {
             section = header;
-            in_try = try_block(line);
-        } else if let Some((_, count)) = libtest_summary(line).filter(|_| !in_try) {
+            in_try = try_block(&line);
+        } else if let Some((_, count)) = libtest_summary(&line).filter(|_| !in_try) {
             *failed.entry(section.clone()).or_default() += count;
         }
     }
@@ -96,8 +95,8 @@ fn summary_failed(plain: &str) -> HashMap<String, u64> {
 
 /// Gives each failed or flaky entry the place and message of the first panic for its name in its binary,
 /// `binaries[i]` being entry i's; a flaky entry's first panic is its first failed try's.
-fn add_failure_details(entries: &mut [TestEntry], binaries: &[String], plain: &str) {
-    let details = failure_details(plain);
+fn add_failure_details(entries: &mut [TestEntry], binaries: &[String], log: &RunLog<'_>) {
+    let details = failure_details(log);
     let failed =
         entries.iter_mut().zip(binaries).filter(|(entry, _)| entry.outcome == TestOutcome::Failed || entry.flaky);
     for (entry, binary) in failed {

@@ -10,6 +10,7 @@
 // 1.22.22 output around a replay of verbose_v5.txt.
 
 use super::read_tests;
+use crate::text::RunLog;
 use crate::{TestEntry, TestOutcome};
 
 const DRIFT: &str = "__tests__/cli-line-drift.test.ts > callers, callees and impact flag files edited since the last \
@@ -126,6 +127,6 @@ fn one_entry_per_test_and_row() {
         ),
     ];
     for (case, output, expected) in rows {
-        assert_eq!(read_tests(output), expected, "{case}");
+        assert_eq!(read_tests(&RunLog::text(output)), expected, "{case}");
     }
 }

@@ -1,4 +1,4 @@
-broken::find_broken_tests::a_phrase_split_by_colour_still_matches
+broken::find_broken_tests::a_phrase_is_matched_against_the_trimmed_line
 broken::find_broken_tests::empty_phrases_match_nothing
 broken::find_broken_tests::ignores_case_of_line_and_phrase
 broken::find_broken_tests::none_for_empty_output
@@ -6,7 +6,7 @@ broken::find_broken_tests::none_when_no_phrase_is_in_the_output
 broken::find_broken_tests::returns_the_line_with_a_builtin_phrase
 broken::find_broken_tests::returns_the_line_with_an_extra_phrase
 broken::find_broken_tests::the_first_matching_line_in_output_order_wins
-broken::find_broken_tests::the_line_comes_back_trimmed_and_without_colour
+broken::find_broken_tests::the_line_comes_back_trimmed
 cargo::binary_header_tests::a_cargo_running_line_gives_the_binarys_file_and_its_source
 cargo::binary_header_tests::a_doc_tests_line_gives_itself
 cargo::binary_header_tests::a_nextest_output_block_gives_its_binary_id
@@ -216,6 +216,8 @@ junit::junit_verdict_tests::output_with_no_broken_when_phrase_is_not_broken
 junit::junit_verdict_tests::passed_tests_and_exit_zero_are_proven
 junit::junit_verdict_tests::pytest_xfails_count_with_the_skipped
 junit::junit_verdict_tests::unreadable_results_are_broken_with_the_reason_even_on_exit_zero
+junit::read_as_text_tests::a_file_reads_through_as_text_or_fails_as_reading_it_whole_would
+junit::read_junit_tests::a_file_that_cannot_be_read_is_an_error
 junit::read_junit_tests::a_mismatched_tag_is_an_error
 junit::read_junit_tests::a_testcase_with_no_name_is_an_error
 junit::read_junit_tests::a_truncated_file_is_an_error
@@ -227,6 +229,7 @@ junit::read_junit_tests::reads_a_maven_style_file
 junit::read_junit_tests::reads_a_pytest_style_file
 junit::read_junit_tests::reads_pytest_skip_xfail_and_xpass_as_recorded
 junit::read_junit_tests::reads_testcases_in_nested_suites_in_document_order
+junit::read_junit_tests::reads_the_same_however_the_file_comes_in
 junit::read_junit_tests::the_failure_text_in_cdata_gives_the_message
 junit::scan_attribute_tests::a_bad_entity_in_the_value_is_an_error
 junit::scan_attribute_tests::a_bad_name_is_an_error
@@ -392,6 +395,9 @@ swift::ran_no_tests_tests::no_tests_ran_when_nothing_passed_or_failed
 swift::read_tests_tests::reads_one_entry_per_test_and_per_argument_row
 swift::swift_verdict_tests::gives_each_run_its_verdict
 swift::swift_versions_tests::records_swifts_version_when_it_answers
+text::run_log_error_tests::a_log_given_as_text_has_no_error
+text::run_log_lines_tests::lines_are_the_lines_str_lines_gives
+text::run_log_plain_lines_tests::plain_lines_are_the_lines_without_colour
 text::strip_colour_tests::a_cut_short_sequence_keeps_the_byte_that_broke_it
 text::strip_colour_tests::keeps_a_lone_escape_at_the_end
 text::strip_colour_tests::keeps_an_escape_that_starts_no_sequence

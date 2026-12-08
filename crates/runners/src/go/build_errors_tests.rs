@@ -1,6 +1,7 @@
 use super::build_errors::build_errors;
 use super::json_entries_tests::TABLE_JSON;
 use super::plain_entries_tests::TABLE_PLAIN;
+use crate::text::RunLog;
 
 /// `go test ./broken` recorded with go 1.27.3: the package does not compile.
 pub(crate) const BROKEN_PLAIN: &str = concat!(
@@ -59,6 +60,6 @@ fn build_errors_gives_a_failed_builds_first_errors_and_none_for_failing_tests() 
     ];
     for (name, output, expected) in rows {
         let expected = expected.map(|errors| errors.into_iter().map(str::to_string).collect::<Vec<_>>());
-        assert_eq!(build_errors(output), expected, "{name}");
+        assert_eq!(build_errors(&RunLog::text(output)), expected, "{name}");
     }
 }
