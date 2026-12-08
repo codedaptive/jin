@@ -7,6 +7,7 @@ use receipts::{
 use serde_json::json;
 use tempfile::TempDir;
 
+use crate::store::publish_fixture;
 use crate::support::receipt;
 
 #[test]
@@ -18,7 +19,8 @@ fn public_folder_helpers_shared_and_legacy() {
     value.check.id = id.to_owned();
     let sealed = seal_receipt_built(value, "test-build");
     let mut store = open_store(repo.path()).unwrap();
-    assert!(store.publish(&sealed, &names, RunScope::Whole, b"log", &json!({})).unwrap().shared);
+    let (sealed, published) = publish_fixture(&mut store, &sealed, &names, RunScope::Whole, b"log", &json!({})).unwrap();
+    assert!(published.shared);
     let stored = store.receipts(id).into_iter().find(|item| item.in_directory).unwrap();
     let shared = repo.path().join("validation/jin").join(check_folder_name(id));
     assert_eq!(store.receipt_folder(&stored), shared);
@@ -51,7 +53,7 @@ fn public_folder_helpers_store_only() {
     value.check.id = id.to_owned();
     let sealed = seal_receipt_built(value, "test-build");
     let mut store = open_store(repo.path()).unwrap();
-    assert!(!store.publish(&sealed, &names, RunScope::NoCheckFile, b"", &json!({})).unwrap().shared);
+    assert!(!publish_fixture(&mut store, &sealed, &names, RunScope::NoCheckFile, b"", &json!({})).unwrap().1.shared);
     let stored = store.receipts(id).into_iter().find(|item| !item.in_directory).unwrap();
     assert_eq!(store.receipt_folder(&stored), repo.path().join(".jin/receipts").join(check_folder_name(id)));
 }

@@ -8,7 +8,7 @@ use crate::key::ReceiptKey;
 use crate::lookup::{answer_on_platform, dispute_for_check, CheckRules};
 use crate::platform::current_platform;
 use crate::receipt::{seal_receipt_built, FailingTest, RunScope, SealedReceipt, Verdict};
-use crate::store::{open_store, Store};
+use crate::store::{open_store, publish_fixture, Store};
 
 const BUILD: &str = "build-one";
 
@@ -23,11 +23,12 @@ fn removes_only_this_platforms_older_unsigned_receipt_and_its_unreferenced_list(
     let agreeing = seal_receipt_built(agreeing.receipt, BUILD);
     let (newer, names) = test_receipt("unit", &current, 3, Verdict::Proven, &["t::new"]);
     let newer = seal_receipt_built(newer.receipt, BUILD);
-    store.publish(&newer, &names, RunScope::Whole, b"", &json!({})).unwrap();
+    let (newer, _) = publish_fixture(&mut store, &newer, &names, RunScope::Whole, b"", &json!({})).unwrap();
     let (other_older, _) = test_receipt("unit", other, 2, Verdict::Proven, &["t::other_old"]);
     let (other_newer, names) = test_receipt("unit", other, 4, Verdict::Proven, &["t::other_new"]);
     let other_newer = seal_receipt_built(other_newer.receipt, BUILD);
-    store.publish(&other_newer, &names, RunScope::Whole, b"", &json!({})).unwrap();
+    let (other_newer, _) =
+        publish_fixture(&mut store, &other_newer, &names, RunScope::Whole, b"", &json!({})).unwrap();
 
     let folder = repo.path().join("validation/jin/unit");
     let file = |id: &str| folder.join(format!("{id}.json"));
@@ -63,12 +64,12 @@ fn remove_agreeing_keeps_legacy_list_named_by_other_folder() {
     let (older, _) = test_receipt("Unit", &current, 1, Verdict::Proven, &["t::old"]);
     let (newer, names) = test_receipt("Unit", &current, 3, Verdict::Proven, &["t::new"]);
     let newer = seal_receipt_built(newer.receipt, BUILD);
-    store.publish(&newer, &names, RunScope::Whole, b"", &json!({})).unwrap();
+    publish_fixture(&mut store, &newer, &names, RunScope::Whole, b"", &json!({})).unwrap();
     let (other_receipt, names) = test_receipt("Unit", other, 2, Verdict::Proven, &["t::other"]);
     let mut other_receipt = other_receipt.receipt.clone();
     other_receipt.tests.earlier_list = Some("e4a2".into());
     let other_receipt = seal_receipt_built(other_receipt, BUILD);
-    store.publish(&other_receipt, &names, RunScope::Whole, b"", &json!({})).unwrap();
+    publish_fixture(&mut store, &other_receipt, &names, RunScope::Whole, b"", &json!({})).unwrap();
 
     let legacy = repo.path().join("validation/jin/Unit");
     fs::create_dir_all(&legacy).unwrap();
@@ -105,7 +106,8 @@ fn failure_beside_pass(
     receipt.tests.failures =
         vec![FailingTest { name: "t::flaky".into(), place: "src/lib.rs:1".into(), message: "failed".into() }];
     let failed = seal_receipt_built(receipt, BUILD);
-    store.publish(&failed, &names, RunScope::Whole, b"", &json!({"t::flaky": "failed"})).unwrap();
+    let (failed, _) =
+        publish_fixture(&mut store, &failed, &names, RunScope::Whole, b"", &json!({"t::flaky": "failed"})).unwrap();
     let folder = repo.path().join("validation/jin/unit");
     let older_file = folder.join(format!("{}.json", older.receipt.id));
     let failed_file = folder.join(format!("{}.json", failed.receipt.id));

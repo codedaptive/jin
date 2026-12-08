@@ -27,11 +27,9 @@ mod moved_results;
 mod named_lists;
 mod old_enough;
 mod open_store;
-mod publish;
 mod publish_error;
-// Tested through its public forms, `publish`, `publish_log_path` and `publish_staged`.
+// Tested through its public form, `publish_staged`.
 mod publish_from;
-mod publish_log_path;
 mod publish_staged;
 mod published;
 mod receipt;
@@ -44,7 +42,6 @@ mod refused_copy;
 mod refused_files;
 mod refused_line;
 mod remove_agreeing;
-mod remove_agreeing_locked;
 mod remove_agreeing_locked_parallel;
 mod remove_if_present;
 mod remove_orphan_scopes;
@@ -73,7 +70,6 @@ mod unnamed_lists;
 mod update_directory;
 mod update_index;
 mod write_back_locked;
-mod write_back_narrowed_locked;
 mod write_back_narrowed_locked_parallel;
 mod write_back_reach_locked;
 mod write_back_reach_narrowed_locked;
@@ -116,6 +112,10 @@ pub use swept::Swept;
 use unnamed_lists::unnamed_lists;
 use update_directory::update_directory;
 use update_index::update_index;
+#[cfg(test)]
+mod publish_fixture;
+#[cfg(test)]
+pub(crate) use publish_fixture::publish_fixture;
 #[cfg(test)]
 mod test_reach_receipt;
 #[cfg(test)]
@@ -171,12 +171,6 @@ mod open_store_integration;
 #[cfg(test)]
 mod publish_error_tests;
 #[cfg(test)]
-#[path = "publish_tests.rs"]
-mod publish_integration;
-#[cfg(test)]
-#[path = "publish_log_path_tests.rs"]
-mod publish_log_path_integration;
-#[cfg(test)]
 #[path = "publish_staged_tests.rs"]
 mod publish_staged_integration;
 #[cfg(test)]
@@ -208,9 +202,6 @@ mod refused_integration;
 #[cfg(test)]
 #[path = "remove_agreeing_tests.rs"]
 mod remove_agreeing_integration;
-#[cfg(test)]
-#[path = "remove_agreeing_locked_tests.rs"]
-mod remove_agreeing_locked_integration;
 #[cfg(test)]
 #[path = "remove_agreeing_locked_parallel_tests.rs"]
 mod remove_agreeing_locked_parallel_integration;

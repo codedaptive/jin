@@ -8,7 +8,7 @@ use crate::directory::test_receipt;
 use crate::key::ReceiptKey;
 use crate::platform::current_platform;
 use crate::receipt::{seal_receipt, RunScope, Verdict};
-use crate::store::open_store;
+use crate::store::{open_store, publish_fixture};
 
 use super::test_reach_receipt;
 
@@ -29,8 +29,9 @@ fn an_only_receipt_scoped_reach_is_not_written_back() {
     let mut reach = test_reach_receipt(&plain, BASE).receipt;
     reach.only = Some(vec!["t::r".into()]);
     let reach = seal_receipt(reach);
+    let (reach, _) =
+        publish_fixture(&mut store, &reach, &names, RunScope::Reach, b"", &json!([{"name": "t::r"}])).unwrap();
     let id = &reach.receipt.id;
-    store.publish(&reach, &names, RunScope::Reach, b"", &json!([{"name": "t::r"}])).unwrap();
     assert_eq!(store.receipt(id).unwrap().scope, RunScope::Only);
 
     fs::write(repo.path().join(format!(".jin/receipts/unit/{id}.scope")), "\"reach\"").unwrap();
@@ -66,16 +67,19 @@ fn writes_back_only_the_reach_receipt_of_the_base_and_key() {
             // them, that replaces both in the directory: the first two are left in the store only, and a write-back
             // of either replaces the third.
             let (whole, names) = test_receipt("unit", &current, 1, Verdict::Proven, &["t::a"]);
-            store.publish(&whole, &names, RunScope::Whole, b"", &json!([{"name": "t::a"}])).unwrap();
+            let (whole, _) =
+                publish_fixture(&mut store, &whole, &names, RunScope::Whole, b"", &json!([{"name": "t::a"}])).unwrap();
             let (plain, names) = test_receipt("unit", &current, 2, Verdict::Proven, &["t::r"]);
             let reach = test_reach_receipt(&plain, BASE);
-            store.publish(&reach, &names, RunScope::Reach, b"", &json!([{"name": "t::r"}])).unwrap();
+            let (reach, _) =
+                publish_fixture(&mut store, &reach, &names, RunScope::Reach, b"", &json!([{"name": "t::r"}])).unwrap();
             let (other, names) = test_receipt("unit", &current, 0, Verdict::Proven, &["t::o"]);
             let mut receipt = other.receipt;
             receipt.code.before = "d1ff".into();
             receipt.code.after = "d1ff".into();
             let other = seal_receipt(receipt);
-            store.publish(&other, &names, RunScope::Whole, b"", &json!([{"name": "t::o"}])).unwrap();
+            let (other, _) =
+                publish_fixture(&mut store, &other, &names, RunScope::Whole, b"", &json!([{"name": "t::o"}])).unwrap();
             let id = if reach_id { reach.receipt.id.clone() } else { whole.receipt.id.clone() };
             let folder = repo.path().join("validation/jin/unit");
             assert!(!folder.join(format!("{id}.json")).exists(), "{case}: setup");
@@ -121,7 +125,8 @@ fn a_reach_receipt_in_the_directory_answers_only_its_own_base_and_key() {
             let mut store = open_store(repo.path()).unwrap();
             let (plain, names) = test_receipt("unit", &current_platform(), 2, Verdict::Proven, &["t::r"]);
             let reach = test_reach_receipt(&plain, BASE);
-            store.publish(&reach, &names, RunScope::Reach, b"", &json!([{"name": "t::r"}])).unwrap();
+            let (reach, _) =
+                publish_fixture(&mut store, &reach, &names, RunScope::Reach, b"", &json!([{"name": "t::r"}])).unwrap();
             assert!(store.receipt(&reach.receipt.id).unwrap().in_directory, "{case}: setup");
             let key = ReceiptKey { code: code.into(), definition: "ab12".into() };
             let got = store

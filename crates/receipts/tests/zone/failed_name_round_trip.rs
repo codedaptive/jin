@@ -2,7 +2,7 @@ use receipts::{open_store, scrub_test_name, seal_receipt, test_list_hash, Failin
 use serde_json::json;
 use tempfile::tempdir;
 
-use crate::{git_support::init, support::receipt};
+use crate::{git_support::init, store::publish_fixture, support::receipt};
 
 #[test]
 fn failed_test_name_survives_scrub_and_store_round_trip() {
@@ -18,7 +18,7 @@ fn failed_test_name_survives_scrub_and_store_round_trip() {
     r.tests.list = test_list_hash(&names);
     let sealed = seal_receipt(r);
     let mut store = open_store(dir.path()).unwrap();
-    store.publish(&sealed, &names, RunScope::Failed, b"", &json!({})).unwrap();
+    let (sealed, _) = publish_fixture(&mut store, &sealed, &names, RunScope::Failed, b"", &json!({})).unwrap();
     let reopened = open_store(dir.path()).unwrap();
     let read_back = reopened.receipt(&sealed.receipt.id).unwrap();
     assert_eq!(

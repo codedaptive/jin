@@ -3,6 +3,7 @@ use receipts::{open_store, proof_at_commit, seal_receipt_built, ProofError, Rece
 use serde_json::json;
 use tempfile::tempdir;
 use crate::git_support::{check, commit, git, init, key, matching, write, CHECK};
+use crate::store::publish_fixture;
 
 #[test]
 fn committed_proof_travels_to_clone_and_survives_rebase_but_not_covered_edit() {
@@ -11,7 +12,7 @@ fn committed_proof_travels_to_clone_and_survives_rebase_but_not_covered_edit() {
     let c = check(CHECK); let k = key(&repo, &c); let (plain, names) = matching(&k, &c, 100);
     let sealed = seal_receipt_built(plain.receipt, "build-one");
     let mut store = open_store(&repo).unwrap();
-    store.publish(&sealed, &names, RunScope::Whole, b"", &json!({})).unwrap();
+    let (sealed, _) = publish_fixture(&mut store, &sealed, &names, RunScope::Whole, b"", &json!({})).unwrap();
     drop(store); commit(&repo, "proof");
     let proof = proof_at_commit(&repo, "HEAD", &|_| vec![]).unwrap();
     assert!(proof.has_check_file); assert!(proof.problems.is_empty()); assert!(proof.refused.is_empty());

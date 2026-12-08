@@ -1,6 +1,20 @@
 mod git_support;
 mod support;
 
+/// `publish_fixture` is test-only in the library, so its source is included here, with the `crate::` paths it uses.
+#[path = "../../src/store"]
+mod store {
+    mod publish_fixture;
+    pub(crate) use publish_fixture::publish_fixture;
+    pub use receipts::{PublishError, Published, Store};
+}
+mod receipt {
+    pub use receipts::{read_full_receipt_file, seal_full_receipt, seal_full_receipt_built, RunScope, SealedReceipt};
+}
+mod build {
+    pub use receipts::signature_valid;
+}
+
 /// Every test here is named under `integration::`, so receipts-zone's one filter (crates/receipts/jin.toml) keeps
 /// them with the library's `*_integration` modules and leaves the library's unit tests out. `#[path = "."]` keeps
 /// the files in this folder. The helpers above stay at the root, where the tests reach them as `crate::`.

@@ -358,37 +358,33 @@ the index lock, internal and innermost.
   - `replaced_on_platform(check_id, key, platform)`: the ids of the check's directory receipts under `key` on
     `platform`, oldest first, replaced ones included; a new whole run names them in its `replaces`. Called holding
     the check's lock, after `refresh`.
-  - `publish(sealed, test_names, scope, log, results)`: keeps a sealed receipt in the store and, when its kind allows,
-    in the directory, removing the same check's receipts for the platform under another key, and its older unsigned or
-    mismatched ones when the new receipt is validly signed; validly signed same-key receipts stay, and the new
-    receipt names them in its `replaces` (`share_receipt`: the list, the receipt renamed in, those receipts removed,
-    unnamed lists swept); then removes each
-    `<id>.scope` in the check's store folder with no `<id>.json` beside it. `PublishError::ListMismatch` when the
-    names do not hash to the receipt's list; nothing is then kept. Any other run is kept in the store only. The caller
-    holds the check's lock, and `.jin/lock` for a check that is not parallel. It takes the index lock itself around the
-    write to `validation/jin/` and the index save. The store's copy is written log first, then `<id>.scope`, then `<id>.json`, then results; if the
-    scope or the receipt cannot be written, the log is removed unless `<id>.json` was already kept.
   - `stage_log_path(log_path) -> io::Result<StagedLog>`: copies the log into the store's `tmp/` in one streaming pass
     that also counts and hashes it, then syncs it. `StagedLog.log` is the `LogPart` of exactly the copy's bytes,
     whatever the file holds afterwards; seal from it. An unreadable log is the error, and nothing is left. A staged copy
     that is never published is removed by the first `open_store` after its process ends.
-  - `publish_staged(sealed, test_names, scope, staged, results)`: as `publish`, except the log is the staged copy,
-    renamed into `logs/<id>.log` and never copied again. When `staged.log` is not `sealed.receipt.log`, it returns
-    `PublishError::LogChanged { path }` naming the log given, and nothing is kept in the store or the directory. On any
-    refusal or failure the staged copy is removed. The caller holds the locks, as for `publish`.
-  - `publish_log_path(sealed, test_names, scope, log_path, results)`: as `publish`, except the log is copied from
-    `log_path` (`stage_log_path`, then `publish_staged`). When the copy does not give `sealed.receipt.log`, it returns
-    `PublishError::LogChanged` naming `log_path`, and nothing is kept. An unreadable log is `PublishError::Io`, and
-    nothing is kept. The caller holds the locks, as for `publish`.
-  - `remove_agreeing(check_id, key)`, `remove_agreeing_locked(check_id, key, interval, on_wait)`,
-    `remove_agreeing_locked_parallel(check_id, key, parallel, interval, on_wait)`: when a newest valid receipt of this
+  - `publish_staged(sealed, test_names, scope, staged, results)`: keeps a sealed receipt in the store and, when its kind
+    allows, in the directory; the log is the staged copy, renamed into `logs/<id>.log` and never copied again. It
+    removes the same check's receipts for the platform under another key, and its older unsigned or mismatched ones
+    when the new receipt is validly signed; validly signed same-key receipts stay, and the new receipt names them in
+    its `replaces` (`share_receipt`: the list, the receipt renamed in, those receipts removed, unnamed lists swept);
+    then removes each `<id>.scope` in the check's store folder with no `<id>.json` beside it. `PublishError::ListMismatch`
+    when the names do not hash to the receipt's list; nothing is then kept. When `staged.log` is not
+    `sealed.receipt.log`, it returns `PublishError::LogChanged { path }` naming the log given, and nothing is kept in
+    the store or the directory. On any refusal or failure the staged copy is removed. Any other run is kept in the
+    store only. The receipt is kept with scope `Only` when its kind is `Only`, whatever `scope` is passed, with
+    `Reach` when its kind is `Reach` and `scope` is `Whole` or `Reach`, else with `scope` as passed; the directory gets
+    it only when the kept scope is `Whole` or `Reach`, is its kind, and its verdict is not `not available`. The caller holds the check's lock, and `.jin/lock` for a check that is not parallel. It takes the index
+    lock itself around the write to `validation/jin/` and the index save. The store's copy is written log first, then
+    `<id>.scope`, then `<id>.json`, then results; if the scope or the receipt cannot be written, the log is removed
+    unless `<id>.json` was already kept.
+  - `remove_agreeing(check_id, key)`, `remove_agreeing_locked_parallel(check_id, key, parallel, interval, on_wait)`: when a newest valid receipt of this
     platform is kept for `key` and the valid ones do not dispute, remove the older receipts of the platform and key
     whose build signature does not check, and return their ids; older valid receipts that agree stay. Then remove the
     lists in the check's directory folders that no receipt file names. A reach receipt and other platforms' receipts
-    are never removed. It writes the index only when it removed a receipt or a list. The locked forms take the folder
+    are never removed. It writes the index only when it removed a receipt or a list. The locked form takes the folder
     lock (unless `parallel`), then the check's lock, and skip them only when nothing would be removed and no unnamed
-    list is there; `remove_agreeing_locked` is the form with `parallel` false.
-  - `write_back_locked`, `write_back_narrowed_locked`, `write_back_narrowed_locked_parallel`, `write_back_reach_locked`,
+    list is there.
+  - `write_back_locked`, `write_back_narrowed_locked_parallel`, `write_back_reach_locked`,
     `write_back_reach_narrowed_locked`: write a store-only receipt into the directory and answer whether it is there
     afterwards. A later receipt of the same key on the platform stands over it. The write removes only receipts that
     started before the written one: those under another key, and unsigned or mismatched ones when the written receipt

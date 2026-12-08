@@ -7,6 +7,7 @@ use receipts::{
 use serde_json::{json, Value};
 use tempfile::TempDir;
 
+use crate::store::publish_fixture;
 use crate::support::receipt;
 
 #[test]
@@ -38,9 +39,11 @@ fn mismatched_receipts_are_refused_and_partial_or_unavailable_stay_local() {
     assert!(answer_on_platform(&store.receipts("unit"), &key, &CheckRules::default(), &current_platform()).answer.is_none());
 
     let (partial, scope, names) = receipt(RunScope::Failed, "linux-x86_64", 200, Verdict::Proven);
-    assert!(!store.publish(&partial, &names, scope, b"", &json!({})).unwrap().shared);
+    let (partial, published) = publish_fixture(&mut store, &partial, &names, scope, b"", &json!({})).unwrap();
+    assert!(!published.shared);
     let (unavailable, scope, names) = receipt(RunScope::Whole, "macos-arm64", 300, Verdict::NotAvailable);
-    assert!(!store.publish(&unavailable, &names, scope, b"", &json!({})).unwrap().shared);
+    let (unavailable, published) = publish_fixture(&mut store, &unavailable, &names, scope, b"", &json!({})).unwrap();
+    assert!(!published.shared);
     let stored = store.receipts("unit");
     for id in [&partial.receipt.id, &unavailable.receipt.id] {
         assert!(stored.iter().any(|r| &r.receipt.id == id && !r.in_directory));

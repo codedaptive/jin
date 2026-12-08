@@ -5,6 +5,7 @@ use serde_json::json;
 use tempfile::TempDir;
 
 use crate::directory::test_receipt;
+use crate::store::publish_fixture;
 
 fn while_folder_locked<T: Send + 'static>(
     mut store: Store,
@@ -39,7 +40,8 @@ fn write_back_narrowed_locked_parallel_respects_folder_lock() {
         let mut store = open_store(repo.path()).unwrap();
         let (plain, names) = test_receipt("unit", &current_platform(), 1, Verdict::Proven, &["t::a"]);
         let sealed = seal_receipt_built(plain.receipt, "build-one");
-        store.publish(&sealed, &names, RunScope::Whole, b"", &json!([{"name": "t::a"}])).unwrap();
+        let (sealed, _) =
+            publish_fixture(&mut store, &sealed, &names, RunScope::Whole, b"", &json!([{"name": "t::a"}])).unwrap();
         let file = repo.path().join(format!("validation/jin/unit/{}.json", sealed.receipt.id));
         fs::remove_file(&file).unwrap();
         store.refresh().unwrap();

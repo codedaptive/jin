@@ -9,7 +9,7 @@ use tempfile::TempDir;
 use crate::directory::test_receipt;
 use crate::platform::current_platform;
 use crate::receipt::{seal_receipt, seal_receipt_built, RunScope, Verdict};
-use crate::store::open_store;
+use crate::store::{open_store, publish_fixture};
 
 fn snapshot(root: &Path) -> BTreeMap<PathBuf, Option<Vec<u8>>> {
     fn visit(root: &Path, path: &Path, entries: &mut BTreeMap<PathBuf, Option<Vec<u8>>>) {
@@ -36,16 +36,16 @@ fn writes_back_and_replaces_older_other_code_of_the_same_platform() {
     let current = current_platform();
     let other = if current == "linux-x86_64" { "macos-arm64" } else { "linux-x86_64" };
     let (a, names) = test_receipt("unit", &current, 2, Verdict::Proven, &["t::a"]);
-    store.publish(&a, &names, RunScope::Whole, b"", &json!([{"name": "t::a"}])).unwrap();
+    let (a, _) = publish_fixture(&mut store, &a, &names, RunScope::Whole, b"", &json!([{"name": "t::a"}])).unwrap();
     // Of other code and started before `a`: its whole run replaces `a`, and `a`'s write-back replaces it.
     let (b, names) = test_receipt("unit", &current, 1, Verdict::Proven, &["t::b"]);
     let mut receipt = b.receipt;
     receipt.code.before = "d1ff".into();
     receipt.code.after = "d1ff".into();
     let b = seal_receipt(receipt);
-    store.publish(&b, &names, RunScope::Whole, b"", &json!([{"name": "t::b"}])).unwrap();
+    let (b, _) = publish_fixture(&mut store, &b, &names, RunScope::Whole, b"", &json!([{"name": "t::b"}])).unwrap();
     let (c, names) = test_receipt("unit", other, 3, Verdict::Proven, &["t::c"]);
-    store.publish(&c, &names, RunScope::Whole, b"", &json!([{"name": "t::c"}])).unwrap();
+    let (c, _) = publish_fixture(&mut store, &c, &names, RunScope::Whole, b"", &json!([{"name": "t::c"}])).unwrap();
     let folder = repo.path().join("validation/jin/unit");
     assert!(!store.receipt(&a.receipt.id).unwrap().in_directory);
     assert!(!folder.join(format!("tests-{}.txt", a.receipt.tests.list)).exists());
@@ -73,13 +73,13 @@ fn unreadable_names_take_no_lock() {
             let current = current_platform();
             let (a, names) = test_receipt("unit", &current, 1, Verdict::Proven, &["t::a"]);
             let results = if remove_results { json!([{"name": "t::a"}]) } else { json!([{"name": "t::other"}]) };
-            store.publish(&a, &names, RunScope::Whole, b"", &results).unwrap();
+            let (a, _) = publish_fixture(&mut store, &a, &names, RunScope::Whole, b"", &results).unwrap();
             let (b, names) = test_receipt("unit", &current, 2, Verdict::Proven, &["t::b"]);
             let mut receipt = b.receipt;
             receipt.code.before = "d1ff".into();
             receipt.code.after = "d1ff".into();
             let b = seal_receipt(receipt);
-            store.publish(&b, &names, RunScope::Whole, b"", &json!([{"name": "t::b"}])).unwrap();
+            publish_fixture(&mut store, &b, &names, RunScope::Whole, b"", &json!([{"name": "t::b"}])).unwrap();
             if remove_results {
                 fs::remove_file(repo.path().join(".jin/results").join(format!("{}.json", a.receipt.id))).unwrap();
             }
@@ -115,11 +115,11 @@ fn later_receipt_of_the_same_key_stands() {
     let mut store = open_store(repo.path()).unwrap();
     let current = current_platform();
     let (a, names) = test_receipt("unit", &current, 1, Verdict::Proven, &["t::a"]);
-    store.publish(&a, &names, RunScope::Whole, b"", &json!([{"name": "t::a"}])).unwrap();
+    let (a, _) = publish_fixture(&mut store, &a, &names, RunScope::Whole, b"", &json!([{"name": "t::a"}])).unwrap();
     // Validly signed, so its whole run removes the unsigned older `a`.
     let (b, names) = test_receipt("unit", &current, 2, Verdict::Proven, &["t::b"]);
     let b = seal_receipt_built(b.receipt, "build-one");
-    store.publish(&b, &names, RunScope::Whole, b"", &json!([{"name": "t::b"}])).unwrap();
+    let (b, _) = publish_fixture(&mut store, &b, &names, RunScope::Whole, b"", &json!([{"name": "t::b"}])).unwrap();
     let directory = repo.path().join("validation/jin");
     let folder = directory.join("unit");
     let index = repo.path().join(".jin/index.json");
@@ -143,7 +143,7 @@ fn already_shared_receipt_writes_nothing() {
     let repo = TempDir::new().unwrap();
     let mut store = open_store(repo.path()).unwrap();
     let (a, names) = test_receipt("unit", &current_platform(), 1, Verdict::Proven, &["t::a"]);
-    store.publish(&a, &names, RunScope::Whole, b"", &json!([{"name": "t::a"}])).unwrap();
+    let (a, _) = publish_fixture(&mut store, &a, &names, RunScope::Whole, b"", &json!([{"name": "t::a"}])).unwrap();
     let directory = repo.path().join("validation/jin");
     let index = repo.path().join(".jin/index.json");
     let before = snapshot(&directory);
@@ -167,7 +167,7 @@ fn store_only_kinds_are_not_written() {
         let repo = TempDir::new().unwrap();
         let mut store = open_store(repo.path()).unwrap();
         let (sealed, names) = test_receipt("unit", &current_platform(), 1, verdict, &["t::a"]);
-        store.publish(&sealed, &names, scope, b"", &json!([{"name": "t::a"}])).unwrap();
+        let (sealed, _) = publish_fixture(&mut store, &sealed, &names, scope, b"", &json!([{"name": "t::a"}])).unwrap();
         assert!(!repo.path().join("validation").exists(), "{case}: setup");
 
         assert!(
@@ -184,7 +184,7 @@ fn unknown_id_is_not_written() {
     let repo = TempDir::new().unwrap();
     let mut store = open_store(repo.path()).unwrap();
     let (a, names) = test_receipt("unit", &current_platform(), 1, Verdict::Proven, &["t::a"]);
-    store.publish(&a, &names, RunScope::Whole, b"", &json!([{"name": "t::a"}])).unwrap();
+    publish_fixture(&mut store, &a, &names, RunScope::Whole, b"", &json!([{"name": "t::a"}])).unwrap();
     let directory = repo.path().join("validation/jin");
     let index = repo.path().join(".jin/index.json");
     let before = snapshot(&directory);

@@ -9,6 +9,7 @@ use receipts::{
 use serde_json::json;
 use tempfile::TempDir;
 
+use crate::store::publish_fixture;
 use crate::support::receipt;
 
 fn named_receipt(check_id: &str, started_ms: u64) -> (SealedReceipt, Vec<String>) {
@@ -41,7 +42,8 @@ fn long_check_id_publish_share_and_reopen() {
     let check_id = format!("{}{}", prefix, "x".repeat(300 - prefix.len()));
     let (sealed, names) = named_receipt(&check_id, 100);
     let mut store = open_store(repo.path()).unwrap();
-    assert!(store.publish(&sealed, &names, RunScope::Whole, b"log", &json!({})).unwrap().shared);
+    let (sealed, published) = publish_fixture(&mut store, &sealed, &names, RunScope::Whole, b"log", &json!({})).unwrap();
+    assert!(published.shared);
     drop(store);
 
     let store = open_store(repo.path()).unwrap();
@@ -60,7 +62,8 @@ fn long_check_id_finds_old_store_folder() {
     let repo = TempDir::new().unwrap();
     let (sealed, names) = named_receipt("cargo test", 100);
     let mut store = open_store(repo.path()).unwrap();
-    assert!(!store.publish(&sealed, &names, RunScope::NoCheckFile, b"", &json!({})).unwrap().shared);
+    let (sealed, published) = publish_fixture(&mut store, &sealed, &names, RunScope::NoCheckFile, b"", &json!({})).unwrap();
+    assert!(!published.shared);
     drop(store);
 
     let raw = move_to_raw_name(&repo.path().join(".jin/receipts"), "cargo test");
@@ -74,7 +77,8 @@ fn legacy_shared_receipt() -> (TempDir, PathBuf, SealedReceipt, Vec<String>) {
     let repo = TempDir::new().unwrap();
     let (old, names) = named_receipt("Unit", 100);
     let mut store = open_store(repo.path()).unwrap();
-    assert!(store.publish(&old, &names, RunScope::Whole, b"", &json!({})).unwrap().shared);
+    let (old, published) = publish_fixture(&mut store, &old, &names, RunScope::Whole, b"", &json!({})).unwrap();
+    assert!(published.shared);
     drop(store);
     let raw = move_to_raw_name(&repo.path().join("validation/jin"), "Unit");
     (repo, raw, old, names)
@@ -105,7 +109,8 @@ fn long_check_id_publish_keeps_same_key_shared_receipt_and_list() {
     assert!(old_list.is_file());
     let (new, names) = newer_with_different_list();
     let mut store = open_store(repo.path()).unwrap();
-    assert!(store.publish(&new, &names, RunScope::Whole, b"", &json!({})).unwrap().shared);
+    let (new, published) = publish_fixture(&mut store, &new, &names, RunScope::Whole, b"", &json!({})).unwrap();
+    assert!(published.shared);
     assert!(old_file.exists());
     assert!(old_list.exists());
     assert_eq!(store.full_receipt(&new.receipt.id).unwrap().receipt.id, new.receipt.id);
@@ -120,7 +125,7 @@ fn long_check_id_keeps_agreeing_old_shared_receipt_and_list() {
     fs::write(raw.join(format!("{}.json", new.receipt.id)), &new.text).unwrap();
     fs::write(raw.join(format!("tests-{}.txt", new.receipt.tests.list)), test_list_text(&names)).unwrap();
     let mut store = open_store(repo.path()).unwrap();
-    let removed = store.remove_agreeing_locked("Unit", &key_of(&old.receipt), Duration::from_millis(10), &mut |_| {}).unwrap();
+    let removed = store.remove_agreeing_locked_parallel("Unit", &key_of(&old.receipt), false, Duration::from_millis(10), &mut |_| {}).unwrap();
     assert!(removed.is_empty());
     assert!(old_file.exists());
     assert!(old_list.exists());

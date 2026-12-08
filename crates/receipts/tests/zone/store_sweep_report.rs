@@ -21,6 +21,7 @@ use receipts::{open_store, RunScope, Verdict};
 use serde_json::json;
 use tempfile::TempDir;
 
+use crate::store::publish_fixture;
 use crate::support::receipt;
 
 const NOW: u64 = 2_000_000_000_000;
@@ -92,9 +93,9 @@ fn lock(modes: &[(PathBuf, u32)], probe_in: &Path) -> Option<Unlock> {
 #[cfg(unix)]
 fn store_with_old_log(repo: &Path) -> (receipts::Store, String) {
     let (sealed, scope, names) = receipt(RunScope::Whole, "linux-x86_64", 100, Verdict::Proven);
-    let id = sealed.receipt.id.clone();
     let mut store = open_store(repo).unwrap();
-    store.publish(&sealed, &names, scope, b"log", &json!({})).unwrap();
+    let (sealed, _) = publish_fixture(&mut store, &sealed, &names, scope, b"log", &json!({})).unwrap();
+    let id = sealed.receipt.id;
     set_mtime(&repo.join(format!(".jin/logs/{id}.log")), OLD);
     (store, id)
 }
@@ -112,10 +113,10 @@ fn sweep_report_removes_only_old_logs_and_old_moved_results() {
     let repo = TempDir::new().unwrap();
     let jin = repo.path().join(".jin");
     let (sealed, scope, names) = receipt(RunScope::Whole, "linux-x86_64", 100, Verdict::Proven);
-    let id = sealed.receipt.id.clone();
-    assert!(id.len() == 16 && id.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f')), "receipt id {id} is not 16 lowercase hex");
     let mut store = open_store(repo.path()).unwrap();
-    store.publish(&sealed, &names, scope, b"log", &json!({})).unwrap();
+    let (sealed, _) = publish_fixture(&mut store, &sealed, &names, scope, b"log", &json!({})).unwrap();
+    let id = sealed.receipt.id;
+    assert!(id.len() == 16 && id.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f')), "receipt id {id} is not 16 lowercase hex");
 
     let shared = repo.path().join("validation/jin");
     let shared_before = files_under(&shared);

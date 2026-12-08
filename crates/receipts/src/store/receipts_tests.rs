@@ -7,18 +7,18 @@ use tempfile::TempDir;
 use crate::directory::test_receipt;
 use crate::receipt::{seal_full_receipt_built, seal_receipt, FullReceipt, RunScope, SealedReceipt, Verdict};
 
-use super::open_store;
+use super::{open_store, publish_fixture};
 
 #[test]
 fn only_the_named_checks_receipts_come_back_with_where_each_is() {
     let repo = TempDir::new().unwrap();
     let mut store = open_store(repo.path()).unwrap();
     let (whole, names) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &["a"]);
-    store.publish(&whole, &names, RunScope::Whole, b"", &json!({})).unwrap();
+    let (whole, _) = publish_fixture(&mut store, &whole, &names, RunScope::Whole, b"", &json!({})).unwrap();
     let (partial, names) = test_receipt("unit", "linux-x86_64", 2, Verdict::Failed, &["a"]);
-    store.publish(&partial, &names, RunScope::Failed, b"", &json!({})).unwrap();
+    let (partial, _) = publish_fixture(&mut store, &partial, &names, RunScope::Failed, b"", &json!({})).unwrap();
     let (lint, names) = test_receipt("lint", "linux-x86_64", 3, Verdict::Proven, &["l"]);
-    store.publish(&lint, &names, RunScope::Whole, b"", &json!({})).unwrap();
+    publish_fixture(&mut store, &lint, &names, RunScope::Whole, b"", &json!({})).unwrap();
 
     let mut seen: Vec<_> = store
         .receipts("unit")
@@ -46,9 +46,9 @@ fn a_receipt_published_with_files_comes_back_without_them() {
     let repo = TempDir::new().unwrap();
     let mut store = open_store(repo.path()).unwrap();
     let (whole, names) = with_file(1, "src/a.rs");
-    store.publish(&whole, &names, RunScope::Whole, b"", &json!({})).unwrap();
+    let (whole, _) = publish_fixture(&mut store, &whole, &names, RunScope::Whole, b"", &json!({})).unwrap();
     let (local, names) = with_file(2, "src/b.rs");
-    store.publish(&local, &names, RunScope::Failed, b"", &json!({})).unwrap();
+    let (local, _) = publish_fixture(&mut store, &local, &names, RunScope::Failed, b"", &json!({})).unwrap();
 
     for (case, store) in [("as published", store), ("reopened", open_store(repo.path()).unwrap())] {
         let mut seen: Vec<_> = store

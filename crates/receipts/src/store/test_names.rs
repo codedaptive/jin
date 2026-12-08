@@ -6,7 +6,7 @@ use super::Store;
 impl Store {
     /// The test names of receipt `id`, read from its run's full results (`results(id)`), for a receipt kept only in
     /// the store, whose list file is not in `validation/jin/`. Each entry's `name` goes through
-    /// `scrub_test_name`; the names come back sorted, each once, the same list `publish` was given. `None` when the
+    /// `scrub_test_name`; the names come back sorted, each once, the same list `publish_staged` was given. `None` when the
     /// receipt is not in the index (or `id` is malformed), when its results are missing or not JSON, when they are not
     /// an array or an entry has no string `name`, and when the names do not hash to the receipt's `tests.list`.
     pub fn test_names(&self, id: &str) -> Option<Vec<String>> {

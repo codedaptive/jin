@@ -48,7 +48,8 @@ fn log_changed_after_sealing_keeps_nothing() {
     OpenOptions::new().append(true).open(&log_path).unwrap().write_all(b"line two\n").unwrap();
 
     let mut store = open_store(repo.path()).unwrap();
-    let error = store.publish_log_path(&sealed, &names, scope, &log_path, &json!({})).unwrap_err();
+    let staged = store.stage_log_path(&log_path).unwrap();
+    let error = store.publish_staged(&sealed, &names, scope, staged, &json!({})).unwrap_err();
     assert_eq!(error, PublishError::LogChanged { path: log_path.to_path_buf() });
     let id = &sealed.receipt.id;
     let base = repo.path().join(".jin");
