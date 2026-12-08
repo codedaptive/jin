@@ -314,7 +314,7 @@ Exit codes are fixed. The first that applies wins. The caller decides what block
 | 2 | Usage error, a problem in a check file, a file under `validation/jin/` that is not a receipt, no check matches, not a git repository, a path a selected check takes in that a sparse folder has not checked out (section 8), a commit that does not resolve |
 | 1 | At least one check failed |
 | 5 | A run hung or broke, or a check is disputed |
-| 3 | A check's runner or tool is not available |
+| 3 | A check's runner or tool is not available; or, in a jj folder, jj is not installed, so the folder cannot be read for any check (`checks`, `init`, `run`, `learn`, `status`, `show` by check); a jj that runs and fails is 5 |
 | 4 | A check ran no test |
 | 7 | A check is `flaky`, and flaky does not count for it (Bob, 2026-12-02) |
 | 6 | A check is unproven: no receipt answers (`ccjin status`, `ccjin proven`), or a `--failed` or `--only` run passed, which does not prove the check |
