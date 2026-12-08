@@ -17,8 +17,8 @@ use super::own_top::own_top;
 use super::submodule_content::submodule_content;
 
 /// The entry at `path` under `repo_root` (its path without the trailing `/` git lists a nested repository with),
-/// as it stands on disk now (or, for a left-out path whose file is not on disk, the entry the folder holds for it: the
-/// index entry in a git folder, the blob in `@` in a jj workspace): a link by its target
+/// as it stands on disk now (or, for a left-out path, the entry the folder holds for it: the index entry in a git
+/// folder, the blob in `@` in a jj workspace): a link by its target
 /// (off unix with `\` turned to `/`), a file by its executable bit and: `id`, the object id `git add` would store for
 /// it, when given, with empty bytes; else, with `stream`, the SHA-1 blob id of its bytes, streamed from the file and
 /// never held, with empty bytes; else its bytes. On unix
@@ -37,12 +37,13 @@ use super::submodule_content::submodule_content;
 /// none of them, so keying by the pin would answer for code the hash did not see ("could not finish" is never a
 /// pass). Any other directory that is not its own top (a plain folder that replaced a tracked file) is `None`: git
 /// lists its files one by one, and they key as files. A path that is not on disk is `None` (a tracked file deleted
-/// from the folder is not code), except two: a declared one, a submodule whose folder is absent, is not checked out
-/// and keys by its pin with no changes like an empty folder; and one with `left_out`, the content the folder's commit
-/// or index holds for a path the folder's sparse patterns leave out (git's skip-worktree, or outside a jj workspace's
-/// patterns), keys by that content, as a full checkout would. A left-out path that is on disk is read from disk like
-/// any other. A link, a directory and left-out content take nothing from `id` or `stream`: only a plain file read from
-/// disk does.
+/// from the folder is not code), except a declared one, a submodule whose folder is absent, which is not checked out
+/// and keys by its pin with no changes like an empty folder. A path with `left_out`, the content the folder's commit
+/// or index holds for a path the folder's sparse patterns leave out (git's patterns, or outside a jj workspace's), and
+/// no `pin` keys by that content whether or not its file is on disk, as a full checkout would: the disk is not looked
+/// at, so an edit to a left-out file does not key it. A declared submodule keeps its pin when its folder is absent,
+/// and is read from disk when it is there. A link, a directory and left-out content take nothing from `id` or
+/// `stream`: only a plain file read from disk does.
 pub(crate) fn read_entry(
     repo_root: &Path,
     path: &str,
@@ -55,6 +56,10 @@ pub(crate) fn read_entry(
     let path = path.strip_suffix('/').unwrap_or(path);
     let full = repo_root.join(path);
     let cannot = |err: &dyn std::fmt::Display| format!("could not read {path}: {err}");
+    let left_out = match (pin, left_out) {
+        (None, Some(content)) => return Ok(Some(CoverEntry { path: path.to_owned(), content })),
+        (_, left_out) => left_out,
+    };
     let meta = match std::fs::symlink_metadata(&full) {
         Ok(meta) => meta,
         Err(err) if err.kind() == ErrorKind::NotFound => {

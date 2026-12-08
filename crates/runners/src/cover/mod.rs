@@ -30,6 +30,7 @@ mod input_state;
 mod in_sparse_patterns;
 mod index_ids;
 mod is_jj_workspace;
+mod jj_read;
 mod jj_sparse;
 mod jj_workspace_entries;
 mod left_out_contents;
@@ -49,12 +50,14 @@ mod read_folder;
 mod read_untracked;
 mod repository_changes;
 mod same_folder;
+mod sparse_edits;
 mod sparse_list_patterns;
 mod store_commit;
 mod submodule_content;
 mod takes_in;
 mod tree_digest;
 mod uncommitted_bytes;
+mod unseen_paths;
 mod untracked_path;
 mod walk_folder;
 mod wanted_entries;
@@ -109,6 +112,8 @@ mod takes_in_tests;
 mod tree_digest_tests;
 #[cfg(test)]
 mod uncommitted_bytes_tests;
+#[cfg(test)]
+mod unseen_paths_tests;
 #[cfg(test)]
 mod wanted_entries_tests;
 #[cfg(test)]

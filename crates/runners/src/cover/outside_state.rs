@@ -24,9 +24,10 @@ use super::walk_folder::walk_folder;
 /// links followed. Nothing there (a dangling link included) is `Absent`; a file is its content and exec bit; a
 /// folder that is the top of its own repository is its commit and changes; a folder that is a git store (a bare
 /// repository, a jj workspace's store, as `store_commit` judges it) is its `HEAD` commit with no changes, its contents
-/// never hashed; a jj workspace with no `.git` (`is_jj_workspace`) is the digest of every entry outside its `.jj`,
-/// read with no git; any other folder is the digest of every entry under it. Any other failure to read is an error
-/// naming the declared entry. It writes nothing.
+/// never hashed; a jj workspace with no `.git` (`is_jj_workspace`) is the digest of the entries outside its `.jj` that
+/// its `.gitignore` files do not ignore, plus every file `@` holds, as `jj_workspace_entries` gives them, read with no
+/// git; any other folder is the digest of every entry under it. Any other failure to read is an error naming the
+/// declared entry. It writes nothing.
 pub fn outside_state(check: &checks::Check, repo_root: &Path) -> Result<Vec<OutsideState>, String> {
     check
         .outside

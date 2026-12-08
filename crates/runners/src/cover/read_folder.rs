@@ -16,6 +16,7 @@ use super::left_out_contents::left_out_contents;
 use super::list_folder::list_folder;
 use super::list_gitlinks::list_gitlinks;
 use super::read_entry::read_entry;
+use super::unseen_paths::unseen_paths;
 use super::FolderRead;
 
 /// Every entry git sees in the folder at `repo_root`, tracked or untracked and not ignored, read from disk and sorted
@@ -34,11 +35,13 @@ use super::FolderRead;
 /// A listed path no longer on disk is left out of the entries, with two exceptions. A path the index holds as a
 /// gitlink, a submodule whose folder is absent, keys by its pin. A path the folder's sparse patterns leave out, as
 /// `folder_absences` decides (the same decision `absent_paths` returns, which cli's refusal is to read), keys by what
-/// the folder holds for it: in a git folder a skip-worktree path by its index entry, and in a jj workspace a path
-/// outside its patterns by jj's working-copy commit, which also adds such a path git does not list. So a sparse folder
-/// and a full one give the same entries. A tracked path missing inside the patterns, and in a jj workspace a path its
-/// working-copy commit does not hold, inside the patterns or out, is a deletion, the folder's own edit, and is not
-/// an entry.
+/// the folder holds for it: in a git folder by its index entry (commit plus any staged change) even when its file is
+/// on disk, so an edit there does not key it, and in a jj workspace a path outside its patterns by jj's working-copy
+/// commit, which also adds such a path git does not list. So a sparse folder and a full one give the same entries. A
+/// path with only the skip-worktree bit set (no pattern leaves it out) whose file is on disk is read as it stands,
+/// by the blob id of its bytes (`unseen_paths`): git status does not look at it, so its index id may be stale. A
+/// tracked path missing inside the patterns, bit or not, and in a jj workspace a path its working-copy commit does not
+/// hold, inside the patterns or out, is a deletion, the folder's own edit, and is not an entry.
 ///
 /// A directory is a declared submodule when the index holds it as a gitlink. A directory's commit and changes are read
 /// only when it is the top of its own repository; a declared one that is not keys by the commit its gitlink pins, with
@@ -56,6 +59,7 @@ pub fn read_folder(repo_root: &Path) -> Result<FolderRead, String> {
     let gitlinks = list_gitlinks(repo_root).map_err(|err| format!("could not list the folder's submodules: {err}"))?;
     let absent = folder_absences(repo_root, &tracked)
         .map_err(|err| format!("could not tell which paths are absent from the folder: {err}"))?;
+    let unseen = unseen_paths(&tracked, &absent);
     let mut from_commit = Vec::new();
     let mut from_index = Vec::new();
     for entry in absent.into_iter().filter(|entry| entry.absence == Absence::LeftOut) {
@@ -74,7 +78,7 @@ pub fn read_folder(repo_root: &Path) -> Result<FolderRead, String> {
         left_out_contents(repo_root, &from_index, &index)
             .map_err(|err| format!("could not read the index entries of the files left out of the folder: {err}"))?,
     );
-    let mut ids = added_ids(index, vcs.uncommitted_paths(repo_root).ok())?;
+    let mut ids = added_ids(index, vcs.uncommitted_paths(repo_root).ok(), &unseen)?;
     let mut entries = Vec::with_capacity(paths.len());
     for path in &paths {
         let key = path.strip_suffix('/').unwrap_or(path);

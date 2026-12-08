@@ -3,19 +3,13 @@
 //! It starts jj, so it has no unit tests; tests/run_check/jj_left_out_key.rs proves it. Its parsing,
 //! `sparse_list_patterns`, has its own.
 
-use std::ffi::OsString;
 use std::io::ErrorKind;
 use std::path::Path;
-use std::time::Duration;
 
 use ccvcslib::Revision;
-use procio::Cmd;
 
+use super::jj_read::jj_read;
 use super::sparse_list_patterns::sparse_list_patterns;
-
-/// The bound on one jj read, the same as ccvcslib gives a git read: both reads only look at the repository's store,
-/// so a run that takes longer is stuck, not slow.
-const JJ_READ_LIMIT: Duration = Duration::from_secs(60);
 
 /// For a jj workspace at `repo_root` (one with a `.jj` folder), its sparse patterns (`jj sparse list`, read by
 /// `sparse_list_patterns`) and the commit of its working copy (`@`); `None` when `repo_root` holds no `.jj`, a plain
@@ -38,19 +32,4 @@ pub(crate) fn jj_sparse(repo_root: &Path) -> Result<Option<(Vec<String>, Revisio
         return Err("jj printed no commit id for @".to_owned());
     }
     Ok(Some((patterns, Revision(id.to_owned()))))
-}
-
-/// The stdout of `jj --ignore-working-copy --no-pager --color=never <args>` run at `repo_root`.
-fn jj_read(repo_root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
-    let cmd = Cmd {
-        args: ["--ignore-working-copy", "--no-pager", "--color=never"].iter().chain(args).map(OsString::from).collect(),
-        cwd: Some(repo_root.to_path_buf()),
-        timeout: Some(JJ_READ_LIMIT),
-        ..Cmd::new("jj")
-    };
-    let out = procio::run(&cmd).map_err(|err| format!("jj could not run: {err}"))?;
-    if out.code != Some(0) {
-        return Err(format!("jj {} failed: {}", args.join(" "), String::from_utf8_lossy(&out.stderr).trim()));
-    }
-    Ok(out.stdout)
 }

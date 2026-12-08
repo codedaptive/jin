@@ -1,5 +1,5 @@
-//! Spec s8: a path git was told to leave out of the folder (skip-worktree, which sparse checkout sets) keys by its
-//! index entry, so a sparse folder and a full one give the same hash; a tracked file simply deleted stays left out.
+//! Spec s8: a path sparse patterns leave out keys by its index entry, including a staged edit; a tracked file
+//! missing inside the patterns, including one with only skip-worktree set, is a deletion.
 // Unix only: the full folder's expected entries read an exec bit and a link from disk.
 #![cfg(unix)]
 
@@ -45,14 +45,15 @@ fn a_left_out_path_keys_by_its_index_entry() {
     for case in ["skip_worktree", "sparse_checkout", "staged_edit", "deleted"] {
         let dir = committed();
         if case == "staged_edit" {
-            fs::write(dir.path("plain.txt"), "staged\n").unwrap();
-            git(&dir.path(""), &["add", "plain.txt"]);
+            fs::write(dir.path("sub/inner.txt"), "staged\n").unwrap();
+            git(&dir.path(""), &["add", "sub/inner.txt"]);
         }
         let full = runners::cover::read_covered_code(&check, &dir.path("")).unwrap();
         match case {
             "skip_worktree" => skip_and_delete(&dir, &["plain.txt", "run.sh", "link"]),
-            "sparse_checkout" => git(&dir.path(""), &["sparse-checkout", "set", "--no-cone", "/*", "!/sub/"]),
-            "staged_edit" => skip_and_delete(&dir, &["plain.txt"]),
+            "sparse_checkout" | "staged_edit" => {
+                git(&dir.path(""), &["sparse-checkout", "set", "--no-cone", "/*", "!/sub/"])
+            },
             "deleted" => fs::remove_file(dir.path("plain.txt")).unwrap(),
             _ => unreachable!(),
         }
@@ -60,9 +61,10 @@ fn a_left_out_path_keys_by_its_index_entry() {
             assert!(!dir.path("sub").exists(), "sparse checkout must leave sub/ out of the folder");
         }
         let left_out = runners::cover::read_covered_code(&check, &dir.path("")).unwrap();
-        if case == "deleted" {
-            if left_out.hash == full.hash || left_out.entries.iter().any(|entry| entry.path == "plain.txt") {
-                failures.push(format!("{case}: a deleted file without skip-worktree must stay left out"));
+        if case == "deleted" || case == "skip_worktree" {
+            let paths: &[&str] = if case == "deleted" { &["plain.txt"] } else { &["plain.txt", "run.sh", "link"] };
+            if left_out.hash == full.hash || left_out.entries.iter().any(|entry| paths.contains(&entry.path.as_str())) {
+                failures.push(format!("{case}: deleted files must have no entries and change the hash"));
             }
         } else if left_out.hash != full.hash || left_out.entries != full.entries {
             failures.push(format!("{case}: full {:?}\n  left out {:?}", full.entries, left_out.entries));

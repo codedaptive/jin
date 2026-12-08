@@ -262,6 +262,78 @@ fn outside_state_jj_workspace_declared_operation() {
     assert_eq!(before, outside_folder(&dir, "../ws"), "declared jj workspace operation changed the digest");
 }
 
+const JJ_CONFIG: [&str; 6] = [
+    "--config", "user.name=t",
+    "--config", "user.email=t@example.invalid",
+    "--config", "snapshot.auto-track=all()",
+];
+
+fn jj(dir: &Path, args: &[&str]) {
+    let output = Command::new("jj").args(JJ_CONFIG).args(args).current_dir(dir).output().unwrap();
+    assert!(output.status.success(), "jj {args:?} failed: {}", String::from_utf8_lossy(&output.stderr));
+}
+
+fn real_jj_workspace(dir: &TempDir) -> Option<std::path::PathBuf> {
+    if !Command::new("jj").arg("--version").output().is_ok_and(|output| output.status.success()) {
+        println!("skip: jj is not on PATH");
+        return None;
+    }
+    let workspace = dir.outside("ws");
+    fs::create_dir(&workspace).unwrap();
+    jj(&workspace, &["git", "init", "--no-colocate"]);
+    assert!(workspace.join(".jj").is_dir() && !workspace.join(".git").exists());
+    Some(workspace)
+}
+
+#[test]
+fn outside_state_jj_ignored_untracked_edit() {
+    let dir = TempDir::new();
+    let Some(workspace) = real_jj_workspace(&dir) else { return };
+    fs::write(workspace.join(".gitignore"), "build/\n").unwrap();
+    jj(&workspace, &["st"]);
+    fs::create_dir(workspace.join("build")).unwrap();
+    fs::write(workspace.join("build/out.bin"), "before").unwrap();
+    let before = outside_folder(&dir, "../ws");
+    fs::write(workspace.join("build/out.bin"), "after").unwrap();
+    assert_eq!(before, outside_folder(&dir, "../ws"), "ignored untracked edit changed the digest");
+}
+
+#[test]
+fn outside_state_jj_nonignored_edit() {
+    let dir = TempDir::new();
+    let Some(workspace) = real_jj_workspace(&dir) else { return };
+    fs::write(workspace.join("source.txt"), "before").unwrap();
+    jj(&workspace, &["st"]);
+    let before = outside_folder(&dir, "../ws");
+    fs::write(workspace.join("source.txt"), "after").unwrap();
+    assert_ne!(before, outside_folder(&dir, "../ws"), "non-ignored edit did not change the digest");
+}
+
+#[test]
+fn outside_state_jj_ignored_tracked_edit() {
+    let dir = TempDir::new();
+    let Some(workspace) = real_jj_workspace(&dir) else { return };
+    fs::write(workspace.join("kept out.txt"), "before").unwrap();
+    jj(&workspace, &["st"]);
+    fs::write(workspace.join(".gitignore"), "kept out.txt\n").unwrap();
+    jj(&workspace, &["st"]);
+    let before = outside_folder(&dir, "../ws");
+    fs::write(workspace.join("kept out.txt"), "after").unwrap();
+    assert_ne!(before, outside_folder(&dir, "../ws"), "ignored tracked edit did not change the digest");
+}
+
+#[test]
+fn outside_state_jj_unavailable_counts_ignored_edit() {
+    let dir = TempDir::new();
+    let workspace = jj_workspace(&dir, "ws");
+    fs::write(workspace.join(".gitignore"), "build/\n").unwrap();
+    fs::create_dir(workspace.join("build")).unwrap();
+    fs::write(workspace.join("build/out.bin"), "before").unwrap();
+    let before = outside_folder(&dir, "../ws");
+    fs::write(workspace.join("build/out.bin"), "after").unwrap();
+    assert_ne!(before, outside_folder(&dir, "../ws"), "unreadable jj workspace ignored an edit");
+}
+
 fn colocated_workspace(dir: &TempDir) -> std::path::PathBuf {
     let workspace = dir.outside("ext/colo");
     fs::create_dir_all(&workspace).unwrap();

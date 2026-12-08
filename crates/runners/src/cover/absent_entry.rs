@@ -4,7 +4,8 @@ use ccvcslib::RevisionEntryKind;
 
 use super::absence::Absence;
 
-/// A path the folder's commit or index holds whose file is not on disk, as `folder_absences` decides it.
+/// A path the folder's commit or index holds whose file is not on disk, or in a git folder one the sparse patterns
+/// leave out, which may be on disk, as `folder_absences` decides it.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct AbsentEntry {
     /// The path from the top of the repository, its folders separated by `/`.

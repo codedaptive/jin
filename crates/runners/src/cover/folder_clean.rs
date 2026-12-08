@@ -1,20 +1,37 @@
 //! `folder_clean`: whether the folder holds no edit of its own against its commit.
 //!
 //! It starts git and jj, so it has no unit tests; tests/run_check/sparse_clean.rs proves it. Its decision,
-//! `own_edits`, has its own.
+//! `own_edits`, and which skip-worktree paths git status does not look at, `unseen_paths`, have their own.
 
 use std::path::Path;
 
 use ccvcslib::{GitVcs, Vcs};
 
-use super::absent_paths::absent_paths;
+use super::absence::Absence;
+use super::folder_absences::folder_absences;
 use super::own_edits::own_edits;
+use super::sparse_edits::sparse_edits;
+use super::unseen_paths::unseen_paths;
 
 /// Whether the folder at `repo_root` (the repository's top) is clean (spec s7): it holds no edit of its own against
 /// the checked-out commit (in a jj folder git's HEAD, `@`'s parent, so an edit in `@` counts). A path that differs
 /// from that commit, an untracked one included, is an edit, unless the folder's sparse patterns leave it out (spec
-/// s8): so a sparse folder with nothing changed inside its patterns is clean. A deleted path is an edit.
+/// s8): an unstaged edit on disk to a file the patterns leave out is not an edit, so a sparse folder with nothing
+/// changed inside its patterns and nothing staged is clean. A deletion git status shows is an edit through the dirty
+/// paths. A staged change to a path the patterns leave out, and an edit to or deletion of a path with only the
+/// skip-worktree bit set, which git status does not tell apart or look at, are edits (`sparse_edits`). A declared
+/// submodule whose folder is absent, which git status does not show, is not an edit.
 pub fn folder_clean(repo_root: &Path) -> Result<bool, String> {
-    let dirty = GitVcs::default().dirty_paths(repo_root).map_err(|err| err.to_string())?;
-    Ok(own_edits(&dirty, &absent_paths(repo_root)?).is_empty())
+    let vcs = GitVcs::default();
+    let tracked = vcs.tracked_entries(repo_root).map_err(|err| err.to_string())?;
+    let absent = folder_absences(repo_root, &tracked)?;
+    let dirty = vcs.dirty_paths(repo_root).map_err(|err| err.to_string())?;
+    let left_out_dirty: Vec<String> = dirty
+        .iter()
+        .filter(|path| absent.iter().any(|entry| entry.path == **path && entry.absence == Absence::LeftOut))
+        .cloned()
+        .collect();
+    let hidden = sparse_edits(repo_root, &left_out_dirty, &unseen_paths(&tracked, &absent))?;
+    let absent: Vec<(String, Absence)> = absent.into_iter().map(|entry| (entry.path, entry.absence)).collect();
+    Ok(own_edits(&dirty, &absent, &hidden).is_empty())
 }
