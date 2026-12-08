@@ -42,7 +42,10 @@ pub use directory::{
     read_test_list, test_list_name, write_atomic, DirectoryHeads, DirectoryListing,
 };
 pub use entries::{commit_entries, EntriesError};
-pub use key::{check_definition_hash_with, check_key, make_key, DefinitionHash, KeyError, ReceiptKey};
+pub use key::{
+    check_definition_hash_with, check_definition_hash_with_index, check_key, make_key, DefinitionHash, KeyError,
+    ReceiptKey,
+};
 pub use lock::{acquire_lock, LockHeld, RunLock};
 pub use lookup::{
     answer_on_platform, changed_since, changed_since_digests, check_rules_of, dispute_for_check, disputed_tests,
