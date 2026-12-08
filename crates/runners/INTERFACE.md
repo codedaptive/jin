@@ -40,6 +40,10 @@ it, so a run's before and after hashes are never one shared read. One read is sh
 - `covered_hash_in(folder, check)`: the same hash as `covered_code_in(..)?.hash`, borrowing the read: no entry is copied.
   For read-only callers; a run's before hash is not taken from a shared read. Its package manifests are read through
   `EntriesReader::at` with the read's `root`.
+- `takes_in(path, check, package) -> bool`: whether `check` takes the repository-relative `path` into its covered code:
+  `checks::in_cover` with the runner's pinning files and `package` (the paths a package cover resolves to, as
+  `covered_hash_and_package_in` gives them), then what `ignore` takes out stays out unless `also` names it.
+  `covered_hash_in` hashes the paths this takes in.
 - `read_covered_code(check, repo_root)`: `read_folder` then `covered_code_in`; the run's own read at its start when
   `RunOptions::before` is `None`.
 - `EntriesReader`: a `checks::RepoReader` over cover entries, so a package cover resolves from one read.
@@ -159,9 +163,19 @@ it, so a run's before and after hashes are never one shared read. One read is sh
 - `reproduce_measure_and_versions(check, numbers, repo_root, commit, log, scratch, watch)`: the same at `commit`, in a
   clean checkout made under `scratch` and removed whatever the outcome. A commit or checkout that cannot be made is
   `broken` with the reason, nothing runs, and it is never `proven` without a run. The program keeps only the variables
-  the reproduction's allowlist names, plus a scratch home. `RUSTUP_HOME` and `CARGO_HOME` are on the allowlist; when
-  unset, the run and its version probes get the real home's `.rustup` and `.cargo` where those are folders, so a rustup
-  proxy finds its toolchains. The check's own `env` wins over both.
+  the reproduction's allowlist names, plus a scratch home. `RUSTUP_HOME` is kept when Jin's environment sets it, else
+  the real home's `.rustup` where that is a folder, so a rustup proxy finds its toolchains; the run and its version
+  probes get it. `CARGO_HOME` is kept when Jin's environment sets it, else left unset, so cargo's home is the run's
+  scratch home (no credentials). The check's own `env` wins over both. A run that failed or broke while its log shows
+  cargo's offline message is `broken` (spec s14), as in `reproduce_measure_and_versions_in`, without the fetch hint.
+  Exported as `runners::reproduce::reproduce_measure_and_versions`, not at the crate root.
+- `reproduce_measure_and_versions_in(check, numbers, repo_root, commit, log, scratch, watch, cargo_home: &Path)`: the
+  same, with a cargo home from the caller: `CARGO_HOME` is kept when Jin's environment sets it, else `cargo_home`, a
+  folder the caller owns and keeps between runs as cargo's download cache; the real home's `.cargo` is never used.
+  A run that failed or broke while its log shows cargo's offline message is `broken` (spec s14): its reason is the
+  outcome's own when it was already `broken`, else the log's first `error:` line, else its first offline line; then
+  `; fill the cargo cache: CARGO_HOME=<path> cargo fetch` when the run's cargo home (the check's own `CARGO_HOME`, else
+  the kept or given one) is known. Exported as `runners::reproduce::reproduce_measure_and_versions_in`.
 
 ## entry (spec s10)
 

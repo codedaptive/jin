@@ -52,6 +52,7 @@ mod same_folder;
 mod sparse_list_patterns;
 mod store_commit;
 mod submodule_content;
+mod takes_in;
 mod tree_digest;
 mod uncommitted_bytes;
 mod untracked_path;
@@ -103,6 +104,8 @@ mod same_folder_tests;
 #[cfg(test)]
 mod sparse_list_patterns_tests;
 #[cfg(test)]
+mod takes_in_tests;
+#[cfg(test)]
 mod tree_digest_tests;
 #[cfg(test)]
 mod uncommitted_bytes_tests;
@@ -131,5 +134,6 @@ pub(crate) use own_top::own_top;
 pub(crate) use package_paths::package_paths;
 pub use read_covered_code::read_covered_code;
 pub use read_folder::read_folder;
+pub use takes_in::takes_in;
 pub use way_finding_in::way_finding_in;
 pub use way_finding_reads::way_finding_reads;

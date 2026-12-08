@@ -164,6 +164,7 @@ cover::own_edits_tests::own_edits_drops_only_left_out_paths
 cover::package_paths_tests::package_paths_resolves_only_a_package_cover
 cover::same_folder_tests::same_folder_ignores_case_and_nothing_else
 cover::sparse_list_patterns_tests::sparse_list_patterns_reads_one_pattern_per_line
+cover::takes_in_tests::takes_in_agrees_with_covered_hash_in
 cover::tree_digest_tests::tree_digest_cases
 cover::uncommitted_bytes_tests::diff_then_untracked_paths_sorted_and_framed
 cover::wanted_entries_tests::wanted_entries_reads_every_left_out_file_by_its_index_id
