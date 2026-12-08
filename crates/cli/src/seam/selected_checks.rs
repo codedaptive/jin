@@ -1,9 +1,9 @@
-//! selected_checks: the declared checks a selection names, refused whole when one takes in a left-out path, and the
+//! selected_checks: the declared checks a selection names, refused whole when any takes in a left-out path, and the
 //! folder read that refusal made.
 //! No sibling unit test: it runs git. The integration wired_run tests (seam::wired_run_integration) prove it.
 use super::declared_checks::declared_checks;
 use super::disk_reader::DiskReader;
-use super::first_left_out::first_left_out;
+use super::covered_left_out::covered_left_out;
 use super::index_paths::index_paths;
 use super::left_out_fix::left_out_fix;
 use super::left_out_paths::left_out_paths;
@@ -18,9 +18,10 @@ use std::path::{Path, PathBuf};
 type FirstRead = Option<FolderRead>;
 
 /// The repository's top folder holding `folder`, the declared checks `selectors` and `level` select there, in
-/// order, and the check files read. Any problem in the check files is `SeamError::Problems`. A selected check whose
-/// `covers` or `also` take in a path the folder's sparse patterns leave out, or whose own `jin.toml` or
-/// `validation/jin/` is left out, refuses the whole selection (spec s7, s8; `refuse_left_out`). The fourth element is
+/// order, and the check files read. Any problem in the check files is `SeamError::Problems`. Selected checks whose
+/// `covers` or `also` take in paths the folder's sparse patterns leave out, or whose own `jin.toml` or
+/// `validation/jin/` is left out, refuse the whole selection once, naming every such path (spec s7, s8;
+/// `refuse_left_out`). The fourth element is
 /// the folder read the refusal made, Some only when that read happened; the first selected check's covered code and
 /// package paths are made from it (`covered_and_key`). It only reads: no store is opened and nothing is written.
 pub(super) fn selected_checks(
@@ -41,9 +42,9 @@ pub(super) fn selected_checks(
     Ok((d.top, selected, d.files, first_read))
 }
 
-/// Refuses the run with `SeamError::LeftOut` for the first of `selected` that takes in a path the folder at `top`
-/// leaves out (`first_left_out`), naming the fix (`left_out_fix`). A path `@` does not hold is a deletion, not left
-/// out, and is never refused. A package cover is resolved from every entry git sees, left-out ones included (read from
+/// Refuses the run with one `SeamError::LeftOut` naming every path the folder at `top` leaves out that any of
+/// `selected` takes in, with the checks taking each in (`covered_left_out`), and the one fix for them all
+/// (`left_out_fix`). A path `@` does not hold is a deletion, not left out, and is never refused. A package cover is resolved from every entry git sees, left-out ones included (read from
 /// the commit or the index), so a left-out `Cargo.toml` still resolves it; the folder is read for them only when
 /// left-out paths exist and a selected check has a package cover, and a read that fails is `SeamError::Broke`; an
 /// entry holding only its git id is read under `top`. A package that cannot be resolved takes in nothing.
@@ -66,15 +67,14 @@ fn refuse_left_out(top: &Path, selected: &[Check]) -> Result<FirstRead, SeamErro
         Err(e) if e.is_read_failure() => Err(e.to_string()),
         Err(_) => Ok(None),
     };
-    match first_left_out(selected, &left_out, &package)
-        .map_err(|e| SeamError::Broke(format!("the package a check covers cannot be read: {e}")))?
-    {
-        Some((check, path)) => {
-            let fix = left_out_fix(&path, top.join(".jj").is_dir(), procio::which("mr").is_some());
-            Err(SeamError::LeftOut { check, path, fix })
-        }
-        None => Ok(first_read),
+    let paths = covered_left_out(selected, &left_out, &package)
+        .map_err(|e| SeamError::Broke(format!("the package a check covers cannot be read: {e}")))?;
+    if paths.is_empty() {
+        return Ok(first_read);
     }
+    let names: Vec<String> = paths.iter().map(|(path, _)| path.clone()).collect();
+    let fix = left_out_fix(&names, top.join(".jj").is_dir(), procio::which("mr").is_some());
+    Err(SeamError::LeftOut { paths, fix })
 }
 
 /// One read of the folder at `top`, every entry as git sees it, or `SeamError::Broke` when it fails.

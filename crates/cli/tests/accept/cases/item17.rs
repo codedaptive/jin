@@ -54,8 +54,10 @@ const RUNNERS: &[Runner] = &[
         // The native build system, so swift-frontend uses this TMPDIR (Swift Build gives compile steps their own
         // environment). The caches, config, security, home, XDG homes and clang module cache are folders under the
         // world's home (SWIFT_DIRS makes all but the cache, config and security ones, which SwiftPM makes itself), so
-        // nothing lands in the user temp area or ~/Library/Caches/org.swift.swiftpm.
-        ("jin.toml", "[[check]]\nid = \"unit\"\nrun = \"swift test --build-system native --cache-path WORLD_HOME/swift/cache --config-path WORLD_HOME/swift/config --security-path WORLD_HOME/swift/security\"\nenv = { HOME = \"WORLD_HOME/swift/home\", TMPDIR = \"WORLD_HOME/swift/tmp\", XDG_CACHE_HOME = \"WORLD_HOME/swift/home/.cache\", XDG_CONFIG_HOME = \"WORLD_HOME/swift/home/.config\", XDG_DATA_HOME = \"WORLD_HOME/swift/home/.local/share\", XDG_STATE_HOME = \"WORLD_HOME/swift/home/.local/state\", CLANG_MODULE_CACHE_PATH = \"WORLD_HOME/swift/clang-module-cache\" }\n"),
+        // nothing lands in the user temp area or ~/Library/Caches/org.swift.swiftpm. The module cache is the clang
+        // module cache's folder, not each repository's .build, so the fail repository reuses the SDK modules the
+        // pass repository built instead of building them again.
+        ("jin.toml", "[[check]]\nid = \"unit\"\nrun = \"swift test --build-system native --cache-path WORLD_HOME/swift/cache --config-path WORLD_HOME/swift/config --security-path WORLD_HOME/swift/security -Xswiftc -module-cache-path -Xswiftc WORLD_HOME/swift/clang-module-cache\"\nenv = { HOME = \"WORLD_HOME/swift/home\", TMPDIR = \"WORLD_HOME/swift/tmp\", XDG_CACHE_HOME = \"WORLD_HOME/swift/home/.cache\", XDG_CONFIG_HOME = \"WORLD_HOME/swift/home/.config\", XDG_DATA_HOME = \"WORLD_HOME/swift/home/.local/share\", XDG_STATE_HOME = \"WORLD_HOME/swift/home/.local/state\", CLANG_MODULE_CACHE_PATH = \"WORLD_HOME/swift/clang-module-cache\" }\n"),
         ("Package.swift", "// swift-tools-version:5.5\nimport PackageDescription\n\nlet package = Package(name: \"Demo\", targets: [.target(name: \"Demo\"), .testTarget(name: \"DemoTests\", dependencies: [\"Demo\"])])\n"),
         ("Sources/Demo/Sum.swift", "public func sum(_ a: Int, _ b: Int) -> Int { a + b }\n"),
         ("Tests/DemoTests/SumTests.swift", "import XCTest\n@testable import Demo\n\nfinal class SumTests: XCTestCase {\n    func testSum() { XCTAssertEqual(sum(2, 2), WANT) }\n}\n"),

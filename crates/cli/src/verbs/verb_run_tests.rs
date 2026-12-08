@@ -126,7 +126,7 @@ fn seam_errors_have_a_runs_line_unless_exit_is_2() {
         ("not git", SeamError::NotGitRepo, 2, None),
         ("unresolved commit", SeamError::CommitUnresolved("abc".into()), 2, None),
         ("no check file", SeamError::NoCheckFile, 2, None),
-        ("left out", SeamError::LeftOut { check: "unit".into(), path: "src/lib.rs".into(), fix: "git sparse-checkout add src/lib.rs".into() }, 2, None),
+        ("left out", SeamError::LeftOut { paths: vec![("src/lib.rs".into(), vec!["unit".into()])], fix: "git sparse-checkout add src/lib.rs".into() }, 2, None),
         ("problems", SeamError::Problems(vec![Problem { file: "jin.toml".into(), line: 4, col: 1, what: "unknown key cmd".into(), fix: "use command".into() }]), 2, None),
         ("not available", SeamError::NotAvailable { tool: "git".into() }, 3, Some(RunsCall::default())),
         ("broke", SeamError::Broke("x".into()), 5, Some(RunsCall::default())),
