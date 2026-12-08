@@ -20,6 +20,9 @@ mod old_enough;
 mod open_store;
 mod publish;
 mod publish_error;
+// Tested through its two public forms, `publish` and `publish_log_path`.
+mod publish_from;
+mod publish_log_path;
 mod published;
 mod rebuild_index;
 mod receipt;
@@ -136,6 +139,9 @@ mod publish_error_tests;
 #[cfg(test)]
 #[path = "publish_tests.rs"]
 mod publish_integration;
+#[cfg(test)]
+#[path = "publish_log_path_tests.rs"]
+mod publish_log_path_integration;
 #[cfg(test)]
 mod published_tests;
 #[cfg(test)]

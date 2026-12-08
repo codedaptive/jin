@@ -58,7 +58,7 @@ pub use proof::{
     PackageProblem, ProofError,
 };
 pub use receipt::{
-    duration_word_text, key_of, read_full_receipt_file, read_receipt_file, receipt_files, receipt_id,
+    duration_word_text, key_of, log_part_from_path, read_full_receipt_file, read_receipt_file, receipt_files, receipt_id,
     receipt_text_without_id, receipt_times, seal_full_receipt, seal_full_receipt_built, seal_receipt, seal_receipt_built,
     verdict_answers, verdict_label, CheckPart, CodePart, DurationWord, Durations, FailingTest, FullReceipt, LogPart,
     NotFinite, Number, Outcome, OutsideEntry, OutsideState, Reach, Receipt, ReceiptFileError, ReceiptHead, Repeated,

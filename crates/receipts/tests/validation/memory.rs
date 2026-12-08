@@ -1,10 +1,10 @@
 //! Hashing a 65 MiB file through `blob_id_from_reader` takes under 1 MiB of extra heap (threshold: Orc-Jin #5339,
 //! for creator #5336). The counting allocator is global and counts only the test's thread while armed. The heap tests
-//! in `proof_memory`, `directory_memory` and `store_memory` arm it too; V-1 and V-2 never arm it, so what they assert is
-//! unchanged. Each allocator method passes the call to `System` unchanged and records it: `dealloc` records before it
-//! frees, the others after. Every allocation V-1 and V-2 make still goes through the thread-local `ARMED` check; its
-//! cost is inside V-1's measured median of 134.8 ms over 5 runs with this allocator in the binary (receipt
-//! 143f47265f40a991, `receipts-validation`), against V-1's 436 ms threshold, at load averages 29 to 49.
+//! in `proof_memory`, `directory_memory`, `store_memory` and `log_memory` arm it too; V-1 and V-2 never arm it, so
+//! what they assert is unchanged. Each allocator method passes the call to `System` unchanged and records it: `dealloc`
+//! records before it frees, the others after. Every allocation V-1 and V-2 make still goes through the thread-local
+//! `ARMED` check; its cost is inside V-1's measured median of 134.8 ms over 5 runs with this allocator in the binary
+//! (receipt 143f47265f40a991, `receipts-validation`), against V-1's 436 ms threshold, at load averages 29 to 49.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;

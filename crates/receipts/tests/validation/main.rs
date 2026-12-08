@@ -9,9 +9,11 @@
 //! The proof heap test over a commit of 1,000 files is in `proof_memory`.
 //! The lean directory heap test is in `directory_memory`.
 //! The lean store heap test is in `store_memory`.
+//! The log heap test, publishing and hashing a 200 MB log by path, is in `log_memory`.
 
 mod directory_memory;
 mod git;
+mod log_memory;
 mod memory;
 mod proof_memory;
 mod proven_many_checks;

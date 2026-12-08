@@ -98,7 +98,8 @@ through ccvcslib. A path inside a receipt or an entry is repo-relative and `/`-s
 - `directory_fingerprint(repo_root)`: a hash of what the directory holds, changed by any file added, removed or
   rewritten there. No directory is the hash of empty input.
 - `write_atomic(target, bytes, scratch_dir)`: `bytes` at `target` whole or not at all. A write killed before the
-  rename leaves nothing at `target`.
+  rename leaves nothing at `target`. It writes through the crate-internal `write_atomic_with`, which streams content into
+  the same temporary file (sync, then rename); `Store::publish_log_path` copies the log that way.
 
 ## lookup (spec s7, s8, s9, s12, s13)
 
@@ -209,6 +210,9 @@ A receipt is never changed. Sealing makes a new one; nothing here edits a file.
 - `Receipt`, `FullReceipt`: one receipt; and the receipt with the parts added later (`numbers`, `reproduces`,
   `replaces`, `skipped_tests`). A `FullReceipt` with none of them has the text, and so the id, of its `Receipt`.
 - `CheckPart`, `CodePart`, `Outcome`, `TestsPart`, `TimePart`, `LogPart`: the parts of a receipt, by their fields.
+- `log_part_from_path(path) -> io::Result<LogPart>`: the same `chars` (the `String::from_utf8_lossy` character count, one
+  U+FFFD per maximal invalid subpart, exact across read boundaries) and `hash` (`sha256_hex` of the bytes) as from the
+  whole bytes, read once through a 64 KiB buffer, never held whole.
 - `FailingTest`, `Number`, `OutsideEntry`, `OutsideState`, `Reach`, `Repeated`, `ReproducesPart`: members a receipt
   carries, by their fields.
 - `Verdict`: the verdict, written by its JSON name. `Broken` is the default.
@@ -325,6 +329,9 @@ A receipt is never changed. Sealing makes a new one; nothing here edits a file.
     `<id>.scope` in the check's store folder with no `<id>.json` beside it. `PublishError::ListMismatch` when the
     names do not hash to the receipt's list; nothing is then kept. Any other run is kept in the store only. The caller
     holds `.jin/lock`.
+  - `publish_log_path(sealed, test_names, scope, log_path, results)`: as `publish`, except the log is copied from
+    `log_path` into `logs/<id>.log` through the store's `tmp/` (fsync, then rename), never held whole. An unreadable log
+    is `PublishError::Io`, with `.scope` and `.json` already kept. The caller holds `.jin/lock`.
   - `remove_agreeing(check_id, key)`, `remove_agreeing_locked(check_id, key, interval, on_wait)`: remove this
     platform's receipts that a newer valid one makes redundant, and return their ids; then remove the lists in the
     check's directory folders that no receipt file names. A reach receipt and other platforms' receipts are never
