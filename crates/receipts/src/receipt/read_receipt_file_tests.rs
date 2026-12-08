@@ -33,7 +33,7 @@ fn a_sealed_full_receipt_with_a_reach_member_reads_back_whole_under_its_id() {
         tests: vec!["tests/a.rs".into()],
         base_receipt: json!({"id": "6eaa04fe3e6e095c", "time": {"wall_seconds": 1.25}}),
     });
-    let full = FullReceipt { receipt, numbers: vec![], reproduces: None, replaces: vec![], skipped_tests: vec![] };
+    let full = FullReceipt { receipt, numbers: vec![], reproduces: None, replaces: vec![], settles: vec![], skipped_tests: vec![], not_counted: false };
     let sealed = seal_full_receipt(full.clone()).unwrap();
     let path = write(&dir, &format!("{}.json", sealed.receipt.id), &sealed.text);
     let back = read_full_receipt_file(&path).unwrap();

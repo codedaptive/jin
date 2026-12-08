@@ -22,7 +22,9 @@ fn full(reason: &str, numbers: Vec<Number>, repeats: Repeated) -> FullReceipt {
         numbers,
         reproduces: Some(ReproducesPart { repeats, tolerance: 0.1, agreed: true }),
         replaces: vec![],
+        settles: vec![],
         skipped_tests: vec![],
+        not_counted: false,
     }
 }
 

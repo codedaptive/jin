@@ -9,10 +9,13 @@ use super::{DurationWord, Durations, Receipt, TimePart};
 /// `time.wall_seconds` and `time.cpu_seconds` must be numbers and `time.build_seconds` may be a number, `null` or
 /// absent; with them each of the three keys must be there, a measured time with its number and a time that is not
 /// measured with `null`. A wall or CPU time that is not measured reads as 0.0 and a build that is not measured as
-/// `None`, as `normalise_times` leaves them.
+/// `None`, as `normalise_times` leaves them. It refuses a `tests` whose counts disagree with `tests.not_counted`
+/// (`TestsText::into_part`): not counted, it has none of `passed`, `failed` and `skipped` and reads zeros there;
+/// counted, it has all three.
 impl<'de> Deserialize<'de> for Receipt {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let mirror = ReceiptMirror::deserialize(deserializer)?;
+        let tests = mirror.tests.into_part().map_err(D::Error::custom)?;
         let time = time_part(mirror.time, mirror.durations.as_ref()).map_err(D::Error::custom)?;
         Ok(Receipt {
             id: mirror.id,
@@ -22,7 +25,7 @@ impl<'de> Deserialize<'de> for Receipt {
             tools: mirror.tools,
             machine: mirror.machine,
             outcome: mirror.outcome,
-            tests: mirror.tests,
+            tests,
             flaky: mirror.flaky,
             selection: mirror.selection,
             reach: mirror.reach,

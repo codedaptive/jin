@@ -16,6 +16,7 @@ mod read_directory_heads;
 mod read_test_list;
 mod receipt_file_paths;
 mod sorted_entries;
+mod temp_path;
 mod test_list_name;
 mod write_atomic;
 mod write_atomic_with;
@@ -35,6 +36,7 @@ pub use read_directory_heads::read_directory_heads;
 pub use read_test_list::read_test_list;
 pub(crate) use receipt_file_paths::receipt_file_paths;
 pub(crate) use sorted_entries::sorted_entries;
+pub(crate) use temp_path::temp_path;
 pub use test_list_name::test_list_name;
 pub use write_atomic::write_atomic;
 pub(crate) use write_atomic_with::write_atomic_with;
@@ -83,6 +85,8 @@ mod receipt_file_paths_integration;
 #[cfg(test)]
 #[path = "sorted_entries_tests.rs"]
 mod sorted_entries_integration;
+#[cfg(test)]
+mod temp_path_tests;
 #[cfg(test)]
 mod test_list_name_tests;
 #[cfg(test)]

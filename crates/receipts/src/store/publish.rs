@@ -1,7 +1,6 @@
-use std::io::Write;
-
 use serde_json::Value;
 
+use crate::directory::write_atomic;
 use crate::receipt::{RunScope, SealedReceipt};
 
 use super::publish_from::publish_from;
@@ -33,6 +32,6 @@ impl Store {
         log: &[u8],
         results: &Value,
     ) -> Result<Published, PublishError> {
-        publish_from(self, sealed, test_names, scope, |file| file.write_all(log), results)
+        publish_from(self, sealed, test_names, scope, |target, tmp| write_atomic(target, log, tmp), results)
     }
 }

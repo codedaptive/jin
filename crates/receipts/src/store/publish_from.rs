@@ -1,10 +1,10 @@
-use std::fs::File;
+use std::fs;
 use std::io;
 use std::path::Path;
 
 use serde_json::Value;
 
-use crate::directory::{directory_fingerprint, write_atomic, write_atomic_with};
+use crate::directory::{directory_fingerprint, write_atomic};
 use crate::receipt::{shared_scope, RunScope, SealedReceipt, Verdict};
 use crate::test_names::test_list_hash;
 
@@ -13,14 +13,15 @@ use super::{
     rebuild_index, remove_orphan_scopes, save_index, share_receipt, store_check_dir, PublishError, Published, Store,
 };
 
-/// What `Store::publish` and `Store::publish_log_path` do (their docs say it), with the log written into the store's
-/// `logs/<id>.log` by `write_log`.
+/// What `Store::publish`, `Store::publish_log_path` and `Store::publish_staged` do (their docs say it), with the log
+/// put at the store's `logs/<id>.log` by `keep_log`, given that path and the store's `tmp/`, before anything else of
+/// the receipt is kept.
 pub(super) fn publish_from(
     store: &mut Store,
     sealed: &SealedReceipt,
     test_names: &[String],
     scope: RunScope,
-    write_log: impl FnOnce(&mut File) -> io::Result<()>,
+    keep_log: impl FnOnce(&Path, &Path) -> io::Result<()>,
     results: &Value,
 ) -> Result<Published, PublishError> {
     let receipt = &sealed.receipt;
@@ -33,7 +34,7 @@ pub(super) fn publish_from(
         (RunScope::Only, _) | (RunScope::Reach, RunScope::Whole | RunScope::Reach) => kind,
         _ => scope,
     };
-    keep_local(&store.base, sealed, scope, write_log, results)?;
+    keep_local(&store.base, sealed, scope, keep_log, results)?;
     // Housekeeping only: no answer reads a scope without its receipt, and one left now goes at the check's next
     // publish.
     let _ = remove_orphan_scopes(&store_check_dir(&store.base, &receipt.check.id));
@@ -51,20 +52,38 @@ pub(super) fn publish_from(
     Ok(Published { shared, removed })
 }
 
-/// The store's copy: `<id>.scope` before `<id>.json` in the check's folder (`store_check_dir`), so a receipt is never
-/// there without its scope; then `logs/<id>.log`, written by `write_log`, and `results/<id>.json`.
+/// The store's copy: `logs/<id>.log` first, put there by `keep_log`; then `<id>.scope` before `<id>.json` in the
+/// check's folder (`store_check_dir`), so a receipt is never there without its scope or its log; then
+/// `results/<id>.json`. When the scope or the receipt cannot be written, the log is removed, so only a `.scope` can
+/// be left (removed by `remove_orphan_scopes`), unless `<id>.json` was already there from an earlier publish of the
+/// same receipt, whose log it is. `<id>.json` is the commit point: once it is written the log stays, even when the
+/// results cannot be.
 fn keep_local(
     base: &Path,
     sealed: &SealedReceipt,
     scope: RunScope,
-    write_log: impl FnOnce(&mut File) -> io::Result<()>,
+    keep_log: impl FnOnce(&Path, &Path) -> io::Result<()>,
     results: &Value,
 ) -> io::Result<()> {
     let tmp = base.join(TMP);
     let id = &sealed.receipt.id;
-    let folder = store_check_dir(base, &sealed.receipt.check.id);
-    write_atomic(&folder.join(format!("{id}.{SCOPE_EXTENSION}")), &serde_json::to_vec(&scope)?, &tmp)?;
-    write_atomic(&folder.join(format!("{id}.json")), sealed.text.as_bytes(), &tmp)?;
-    write_atomic_with(&base.join(LOGS).join(format!("{id}.log")), &tmp, write_log)?;
+    let log = base.join(LOGS).join(format!("{id}.log"));
+    let kept_before = store_check_dir(base, &sealed.receipt.check.id).join(format!("{id}.json")).exists();
+    keep_log(&log, &tmp)?;
+    if let Err(error) = keep_receipt(base, sealed, scope, &tmp) {
+        if !kept_before {
+            // The receipt already failed; a log that cannot be removed now has no receipt that names it.
+            let _ = fs::remove_file(&log);
+        }
+        return Err(error);
+    }
     write_atomic(&base.join(RESULTS).join(format!("{id}.json")), &serde_json::to_vec_pretty(results)?, &tmp)
+}
+
+/// `<id>.scope`, then `<id>.json`, in the check's store folder.
+fn keep_receipt(base: &Path, sealed: &SealedReceipt, scope: RunScope, tmp: &Path) -> io::Result<()> {
+    let id = &sealed.receipt.id;
+    let folder = store_check_dir(base, &sealed.receipt.check.id);
+    write_atomic(&folder.join(format!("{id}.{SCOPE_EXTENSION}")), &serde_json::to_vec(&scope)?, tmp)?;
+    write_atomic(&folder.join(format!("{id}.json")), sealed.text.as_bytes(), tmp)
 }

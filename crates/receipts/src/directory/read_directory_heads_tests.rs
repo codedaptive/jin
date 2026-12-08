@@ -24,7 +24,7 @@ fn read_directory_heads_keeps_lean_receipts_in_order_and_the_same_refusals() {
             ("src/b.rs".into(), "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into()),
         ]);
         let sealed = seal_full_receipt(FullReceipt {
-            receipt, numbers: vec![], reproduces: None, replaces: replaces.clone(), skipped_tests: vec![],
+            receipt, numbers: vec![], reproduces: None, replaces: replaces.clone(), settles: vec![], skipped_tests: vec![], not_counted: false,
         }).unwrap();
         let folder = top.join(check);
         fs::create_dir_all(&folder).unwrap();

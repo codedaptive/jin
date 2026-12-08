@@ -30,6 +30,7 @@ mod integration {
     mod killed_write;
     mod key_ignores_receipts;
     mod long_check_id;
+    mod log_changed;
     mod name_mismatch;
     mod only_receipt_store;
     mod outside_answer;

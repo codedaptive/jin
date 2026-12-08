@@ -153,7 +153,7 @@ fn r2_killed_during_removal_from_legacy_folder() {
     let legacy_receipt = receipt("Unit", &old_names, 50, Verdict::Proven);
     let new = seal_full_receipt_built(FullReceipt {
         receipt: receipt("Unit", &new_names, 200, Verdict::Failed).receipt,
-        replaces: vec![legacy_receipt.receipt.id.clone()], numbers: vec![], reproduces: None, skipped_tests: vec![],
+        replaces: vec![legacy_receipt.receipt.id.clone()], settles: vec![], numbers: vec![], reproduces: None, skipped_tests: vec![], not_counted: false,
     }, "build-one").unwrap();
     let later = receipt("Unit", &new_names, 300, Verdict::Proven);
     let mut store = open_store(repo.path()).unwrap();
@@ -219,7 +219,8 @@ fn replacement_pair(repo: &Path, names_old: bool) -> (Store, SealedReceipt, Seal
     let new = seal_full_receipt_built(FullReceipt {
         receipt: receipt("unit", &new_names, 200, Verdict::Failed).receipt,
         replaces: if names_old { vec![old.receipt.id.clone()] } else { vec![] },
-        numbers: vec![], reproduces: None, skipped_tests: vec![],
+        settles: vec![],
+        numbers: vec![], reproduces: None, skipped_tests: vec![], not_counted: false,
     }, "build-one").unwrap();
     let folder = check_dir(repo, "unit");
     fs::create_dir_all(&folder).unwrap();
@@ -266,8 +267,8 @@ fn names_old_answers_from_new_alone_at_commit() {
     let mut failed = plain.receipt;
     failed.outcome.verdict = Verdict::Failed;
     let new = seal_full_receipt_built(FullReceipt {
-        receipt: failed, replaces: vec![old.receipt.id.clone()],
-        numbers: vec![], reproduces: None, skipped_tests: vec![],
+        receipt: failed, replaces: vec![old.receipt.id.clone()], settles: vec![],
+        numbers: vec![], reproduces: None, skipped_tests: vec![], not_counted: false,
     }, "build-one").unwrap();
     let folder = check_dir(repo.path(), "unit");
     fs::create_dir_all(&folder).unwrap();

@@ -22,7 +22,7 @@ fn naming(n: u64, replaces: &[&str]) -> SealedReceipt {
     let (plain, _) = test_receipt("unit", "linux-x86_64", n, Verdict::Proven, &["a"]);
     let replaces = replaces.iter().map(|id| (*id).to_owned()).collect();
     seal_full_receipt(FullReceipt {
-        receipt: plain.receipt, numbers: vec![], reproduces: None, replaces, skipped_tests: vec![],
+        receipt: plain.receipt, numbers: vec![], reproduces: None, replaces, settles: vec![], skipped_tests: vec![], not_counted: false,
     })
     .unwrap()
 }

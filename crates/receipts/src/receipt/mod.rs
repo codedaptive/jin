@@ -1,9 +1,9 @@
 //! The receipt: its parts, its JSON text and id, the sealed file and reading one back; a receipt kept without its
-//! covered files (`ReceiptHead`) and reading one receipt's files back (`receipt_files`); the full receipt with the parts
-//! added after milestone 1 (numbers, reproduces, replaces, skipped names), its JSON text written and read through a
-//! mirror of the milestone-1 layout, sealed and read the same way; either sealed by a build and signed; a reach run's
-//! member and the scope of a receipt read from the directory or a commit; the word for each of a receipt's times and
-//! its text, and the times it answers.
+//! covered files (`ReceiptHead`) and reading one receipt's files back (`receipt_files`); the full receipt with the
+//! parts added after milestone 1 (numbers, reproduces, replaces, settles, skipped names, not counted), its JSON text
+//! written and read through a mirror of the milestone-1 layout, sealed and read the same way; either sealed by a
+//! build and signed; a reach run's member and the scope of a receipt read from the directory or a commit; the word
+//! for each of a receipt's times and its text, and the times it answers.
 //! Over 150 lines: a bridge that only declares, mounts and re-exports this folder's files.
 
 mod check_part;
@@ -22,6 +22,7 @@ mod id_matches_text;
 mod id_of_text;
 mod key_of;
 mod log_part;
+mod log_part_chunked;
 mod log_part_from_path;
 mod normalise_times;
 mod not_finite;
@@ -29,6 +30,7 @@ mod number;
 mod outcome;
 mod outside_entry;
 mod outside_state;
+mod present;
 mod reach;
 mod read_full_receipt_file;
 mod read_receipt_file;
@@ -59,6 +61,9 @@ mod serialize_receipt;
 mod shared_scope;
 mod stored_receipt;
 mod tests_part;
+mod tests_text;
+mod tests_text_from_part;
+mod tests_text_into_part;
 mod time_text;
 mod time_answer;
 mod time_part;
@@ -81,6 +86,7 @@ pub(crate) use id_of_text::id_of_text;
 pub(crate) use id_of_text::ID_DIGITS;
 pub use key_of::key_of;
 pub use log_part::LogPart;
+pub(crate) use log_part_chunked::{log_part_chunked, LOG_CHUNK};
 pub use log_part_from_path::log_part_from_path;
 use normalise_times::normalise_times;
 pub use not_finite::NotFinite;
@@ -150,6 +156,12 @@ mod id_of_text_tests;
 #[cfg(test)]
 mod key_of_tests;
 #[cfg(test)]
+mod log_part_chunked_tests;
+// Reads a real file, so it runs in the integration group (its module name ends in `integration`).
+#[cfg(test)]
+#[path = "log_part_from_path_tests.rs"]
+mod log_part_from_path_integration;
+#[cfg(test)]
 mod log_part_tests;
 #[cfg(test)]
 mod normalise_times_tests;
@@ -163,6 +175,8 @@ mod outcome_tests;
 mod outside_entry_tests;
 #[cfg(test)]
 mod outside_state_tests;
+#[cfg(test)]
+mod present_tests;
 #[cfg(test)]
 mod reach_tests;
 // Tests on real files, processes or the clock run in the integration group: their module name ends in
@@ -219,6 +233,12 @@ mod shared_scope_tests;
 mod stored_receipt_tests;
 #[cfg(test)]
 mod tests_part_tests;
+#[cfg(test)]
+mod tests_text_from_part_tests;
+#[cfg(test)]
+mod tests_text_into_part_tests;
+#[cfg(test)]
+mod tests_text_tests;
 #[cfg(test)]
 mod time_part_tests;
 #[cfg(test)]

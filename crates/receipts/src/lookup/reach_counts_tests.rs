@@ -38,7 +38,9 @@ fn reach_counts_rows() {
             numbers: vec![],
             reproduces: None,
             replaces: vec![],
+            settles: vec![],
             skipped_tests: vec!["t::skipped".into()],
+            not_counted: false,
         })
         .unwrap()
         .text,
