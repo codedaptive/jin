@@ -130,7 +130,7 @@ fn fresh_run_settles_dispute_and_later_answers_remember_it() {
     let (code, out, err) = repo.run(&["run", "--fresh"]);
     assert_eq!(code, 0, "{out} {err}");
     let ids = receipt_ids(&repo);
-    // This tree's publish still removes same-key receipts, which spec s7 keeps; the run names them either way.
+    // The new receipt names them in `replaces`; same-key valid receipts stay (spec s7).
     let id = ids.iter().find(|id| *id != &older && *id != &newer).unwrap();
     let json: Value = serde_json::from_slice(&fs::read(repo.0.join(format!("validation/jin/demo/{id}.json"))).unwrap()).unwrap();
     assert!(json["replaces"].is_array(), "{json}");

@@ -3,7 +3,8 @@ use std::fs;
 use std::path::Path;
 
 use crate::build_id::this_build;
-use receipts::{CheckPart, CodePart, CoverEntry, CoverRules, EntryContent, LogPart, Outcome, Receipt, RunScope, TestsPart, TimePart};
+use crate::integration::staged_fixture_log::staged_fixture_log;
+use receipts::{CheckPart, CodePart, CoverEntry, CoverRules, EntryContent, Outcome, Receipt, RunScope, TestsPart, TimePart};
 
 fn collect(repo: &Path, dir: &Path, entries: &mut Vec<CoverEntry>) {
     for item in fs::read_dir(dir).unwrap() {
@@ -38,6 +39,8 @@ pub(crate) fn publish_receipt_on_platform(
     let rules = CoverRules::default();
     let hash = receipts::code_hash(&entries, &rules);
     let names = vec!["t_alpha".to_string()];
+    let mut store = receipts::open_store(repo).unwrap();
+    let staged = staged_fixture_log(&store, b"log");
     // Six fields are left to the base; the literal still builds when receipts adds a field.
     let receipt = Receipt {
         id: String::new(),
@@ -50,10 +53,10 @@ pub(crate) fn publish_receipt_on_platform(
         tests: TestsPart { passed: 1, failed: 0, skipped: 0, failures: vec![], list: receipts::test_list_hash(&names), earlier_list: None, missing: missing.iter().map(|s| (*s).to_string()).collect() },
         selection: "all".into(),
         time: TimePart { started_ms: receipts::now_ms(), wall_seconds: 1.0, cpu_seconds: 1.0, build_seconds: None, load: None },
-        log: LogPart { chars: 3, hash: "00".into() },
+        log: staged.log.clone(),
         ..Default::default()
     };
     let sealed = receipts::seal_receipt_built(receipt, this_build());
-    receipts::open_store(repo).unwrap().publish(&sealed, &names, RunScope::Whole, b"log", &serde_json::json!([{ "name": "t_alpha" }])).unwrap();
+    store.publish_staged(&sealed, &names, RunScope::Whole, staged, &serde_json::json!([{ "name": "t_alpha" }])).unwrap();
     sealed.receipt.id
 }

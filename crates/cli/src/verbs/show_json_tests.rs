@@ -56,4 +56,16 @@ fn show_json_writes_the_facts_as_members_in_order() {
     for (name, receipt, shared, expected) in rows {
         assert_eq!(json_text(&JsonValue::Obj(show_json(&receipt, shared))), expected, "row: {name}");
     }
+    for (kind, expected) in [
+        ("command", r#"{"not_counted":true,"failures":[],"flaky":[],"gone":[]}"#),
+        ("measure", r#"{"failures":[],"flaky":[],"gone":[]}"#),
+    ] {
+        let mut receipt = show_fixture(true);
+        receipt.check.kind = kind.into();
+        receipt.tests.passed = 0;
+        receipt.tests.skipped = 0;
+        let members = show_json(&receipt, false);
+        let tests = &members.iter().find(|(key, _)| key == "tests").unwrap().1;
+        assert_eq!(json_text(tests), expected, "{kind}");
+    }
 }

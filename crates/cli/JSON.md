@@ -18,7 +18,7 @@ Used by `checks`, `run`, `learn`, `status`, `proven` (in `checks`) and `reproduc
 | `kind` | string | the check's kind |
 | `level` | string or null | the check's level, when it has one |
 | `verdict` | string | proven, failed, flaky, no tests, hung, broken, not available, disputed or unproven |
-| `tests` | object or null | the test counts, when the run reported them: `passed`, `failed`, `skipped` (numbers) |
+| `tests` | object or null | the test counts, when the run reported them: `passed`, `failed`, `skipped` (numbers); `{"not_counted": true}`, that member alone, when a `command` check's tests were not counted (spec s10), and on a disputed check when any of the dispute's receipts was not counted; null when there are no counts, and for a `measure`, which shows its numbers instead |
 | `receipt` | string or null | the id (16 hex) of the receipt that answered or was written; on an unproven status check, the receipt it nearly had, which does not answer |
 | `receipt_file` | string or null | the repo-relative path of the receipt this run wrote |
 | `moved_results` | string or null | where this run moved an earlier results file found at the check's results path, repository-relative with `/`, under `.jin/moved-results/<millis>[-n]/<name>` (spec s10); it is kept there; set on a broken run too; null when nothing was moved, or when this call did not run the check (answered from a receipt, `status`, `show`, `proven`, `checks`, `reproduce`) |
@@ -28,7 +28,7 @@ Used by `checks`, `run`, `learn`, `status`, `proven` (in `checks`) and `reproduc
 | `failures` | array of objects | the failing tests the run named: `name` (string), `place` (string, `path:line`), `message` (string) |
 | `flaky` | array of objects | the tests that failed and then passed on the one rerun of the failing tests (spec s11), with the first run's place and message: `name` (string), `place` (string), `message` (string); always present, empty when none |
 | `gone` | array of strings | names of tests that ran in the check's earlier run and did not run in this one; never changes the verdict or exit |
-| `reason` | string or null | why: the broken or hung reason, the not-available text, the unproven reason, the disputed receipts, or a failed build's first errors |
+| `reason` | string or null | why: the broken or hung reason, the not-available text, the unproven reason, the disputed receipts, or a failed build's first errors; a failure beside a dispute whose tests were not counted has `not counted` before the disputed receipts (left out when the failed receipt's own tests were not counted) |
 | `missing_tool` | string or null | the tool to install, when a missing tool stopped the check |
 | `changed` | array of strings | the covered files changed since the receipt (status) |
 | `receipt_verdict` | string or null | the verdict word of the receipt shown on an unproven check (status, proven) |
@@ -129,7 +129,7 @@ then `exit` and `next`. A receipt found by id or by check:
 null, whether the folder was clean), `sealed` (bool), `cover` (string, how the cover was decided: `whole`, `declared` or
 `package`), `paths` (array of strings, the covered paths).
 
-`tests` members: `passed`, `failed`, `skipped` (numbers), `failures` (array of `name`, `place`, `message` strings),
+`tests` members: `not_counted` (true; first, and present only when a `command` check's tests were not counted, with no `passed`, `failed` or `skipped`), `passed`, `failed`, `skipped` (numbers; none for a `measure` receipt), `failures` (array of `name`, `place`, `message` strings),
 `flaky` (array of `name`, `place`, `message` strings: the tests that failed and then passed on the rerun, with the first run's place and message; empty when none),
 `gone` (array of strings, names in the earlier list that did not run in this one).
 
@@ -172,7 +172,7 @@ A target nothing answers for (exit 2): `verb`, `error` (string, `nothing answers
 
 A fresh check given by name (exit 2; always run; its newest receipt is a record with an age, not an answer): `verb`, `error`
 (same string), `fresh` (bool, true), `receipt` (string, the newest receipt's id), `age_seconds` (number, how long before
-the question that receipt started), then, only when its receipts that count on this code disagree: `disputed` (bool, true),
+the question that receipt started), then, only when its receipts that count on this code disagree: `disputed` (bool, true), then `tests` (`{"not_counted": true}`, present only when any of the dispute's receipts was not counted; `disputed_tests` is then empty),
 `disputed_tests` (array of strings, the tests the dispute is about), `dispute` (string, the reason naming the receipts
 that disagree), then `exit`, `next`.
 
@@ -281,8 +281,8 @@ below, `exit`, `next`.
 
 | Case | Error members | exit |
 |---|---|---|
-| a needed program is not installed | `error` (string, `not available`), `tool` (string, the missing program; `jj` for a `.jj` folder where jj is not installed) | 3 |
-| a program ccjin ran failed | `error` (string, `broken`), `reason` (string) | 5 |
+| a needed program is not installed | `error` (string, `not available`), `tool` (string, the missing program; `jj` for a `.jj` folder where jj is not installed; only `run` and `learn`, when listing the sparse folder's left-out paths fails) | 3 |
+| a program ccjin ran failed; a failed sparse listing (reason `the paths this folder leaves out cannot be listed: <error>`) ends only `run` and `learn`: `checks`, `status`, `show` and `init` answer through git | `error` (string, `broken`), `reason` (string) | 5 |
 | `ccjin proven` at a commit with a receipt file git cannot read | `error` (string, `broken`), `reason` (string, `cannot read the commit: git failed: <git error>`); `next` is `the run broke: <reason>; run again`. It is never 2. | 5 |
 | a commit with no check file | `error` (string, `no check file`) | 6 |
 | not a git repository, a commit that does not resolve, no check file here, nothing to reproduce, no proposal for `init` | `error` (string, the message itself, e.g. `not a git repository`); for `not a git repository`, `next` is `run ccjin inside a git repository` in a plain folder, `run in a colocated jj folder or a git checkout` in a jj workspace that is not colocated | 2 |

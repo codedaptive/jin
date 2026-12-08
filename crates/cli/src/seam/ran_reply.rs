@@ -49,7 +49,7 @@ pub(super) fn ran_reply(
                 .map(|folder| format!("{folder}/{}.json", receipt.id));
             if let Some(other) = over(&receipt) {
                 let here = report_from_run(base.clone(), &receipt, false, None);
-                let (report, _) = reply_with_receipt(base, &other.receipt, None, owed, store, key);
+                let (report, _) = reply_with_receipt(base, &other.receipt, None, owed, store, key, check.parallel);
                 let report = CheckReport {
                     receipt_file: file,
                     moved_results,
@@ -61,12 +61,12 @@ pub(super) fn ran_reply(
             }
             let report = not_run_by_name(report_from_run(base.clone(), &receipt, false, file), &unrun, &check.id);
             let ran = with_receipt_parts(report, &|id| store.full_receipt(id));
-            let (report, count) = reply_with_receipt(base, &receipt, Some(ran), owed, store, key);
+            let (report, count) = reply_with_receipt(base, &receipt, Some(ran), owed, store, key, check.parallel);
             (CheckReport { moved_results, ..report }, count)
         }
         (Ok(RunAnswer::AnsweredByFirst(receipt)), _, _) => {
             let shown = over(&receipt).map_or(receipt, |other| other.receipt);
-            reply_with_receipt(base, &shown, None, owed, store, key)
+            reply_with_receipt(base, &shown, None, owed, store, key, check.parallel)
         }
         (Err(error), _, moved) => broken_reply(base, &error, moved, top),
     }

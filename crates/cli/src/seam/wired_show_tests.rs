@@ -5,12 +5,15 @@ use super::wired_show::wired_show;
 use super::SeamError;
 use crate::args::ShowArgs;
 use crate::integration::scratch_repo::{Scratch, CHECK};
+use crate::integration::staged_fixture_log::staged_fixture_log;
 use crate::build_id::this_build;
-use receipts::{CheckPart, CodePart, LogPart, Outcome, Receipt, RunScope, TestsPart, TimePart, Verdict};
+use receipts::{CheckPart, CodePart, Outcome, Receipt, RunScope, TestsPart, TimePart, Verdict};
 
 fn publish(repo: &Scratch, scope: RunScope, names: &[&str], results: serde_json::Value) -> String {
     let names: Vec<String> = names.iter().map(|name| (*name).to_string()).collect();
-    // Every field is set today; the base keeps this literal building when receipts adds a field.
+    let mut store = receipts::open_store(&repo.0).unwrap();
+    let staged = staged_fixture_log(&store, b"fixture log\n");
+    // Six fields are left to the base; the literal still builds when receipts adds a field.
     #[allow(clippy::needless_update)]
     let receipt = Receipt {
         id: String::new(),
@@ -33,12 +36,11 @@ fn publish(repo: &Scratch, scope: RunScope, names: &[&str], results: serde_json:
         },
         selection: "all".into(),
         time: TimePart { started_ms: 1, wall_seconds: 1.0, cpu_seconds: 1.0, build_seconds: None, load: None },
-        log: LogPart { chars: 12, hash: "00".into() },
+        log: staged.log.clone(),
         ..Default::default()
     };
     let sealed = receipts::seal_receipt_built(receipt, this_build());
-    receipts::open_store(&repo.0).unwrap()
-        .publish(&sealed, &names, scope, b"fixture log\n", &results).unwrap();
+    store.publish_staged(&sealed, &names, scope, staged, &results).unwrap();
     sealed.receipt.id
 }
 

@@ -22,8 +22,8 @@ struct View {
 /// The receipt `args.target` names through `world`: its facts, or with `--log` its log, or with `--tests` its test
 /// names, where this machine has them. A target nothing answers for is a usage error (2), and so is a fresh check
 /// given by name, in every view: it names its newest receipt and that receipt's age, and when its receipts disagree the
-/// dispute and the disputed tests, and the step is `ccjin run <check>`. A check no receipt answers on this machine
-/// while one stands elsewhere names that receipt and what differs; a check whose newest receipt here answers nothing
+/// dispute and the disputed tests (`not counted` where the dispute's tests were not counted), and the step is
+/// `ccjin run <check>`. A check no receipt answers on this machine while one stands elsewhere names that receipt and what differs; a check whose newest receipt here answers nothing
 /// (`no tests`, `hung`, `broken`; a `not available` one never counts for the key) names it, its verdict and its reason.
 /// Every other found receipt, these two included, exits with its verdict's code (spec s9); a flaky one where flaky does
 /// not count exits 7 with the step that names the check; a check whose receipts disagree exits 5, with the step that

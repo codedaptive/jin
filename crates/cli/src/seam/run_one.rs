@@ -39,9 +39,11 @@ use std::path::Path;
 /// `answer_on_platform` gives when asked on this platform may answer: under `here` only this machine's own; under
 /// `--sealed` only a sealed run's receipt does (spec s8). A local check's answer is in the store, where its receipts
 /// are kept (spec s4). A declared check answers only from validation/jin/ (spec s7): an answer in the store alone is
-/// written back there first when it is a whole run's receipt of a check file (`write_back_narrowed_locked`, under the
-/// same narrowing, writes no store-only kind), and the report names the file; where it is not written, a later receipt
-/// of its key standing in the directory answers, and otherwise nothing answers (`standing_answer`).
+/// written back there first when it is a whole run's receipt of a check file (`write_back_narrowed_locked_parallel`,
+/// under the same narrowing, writes no store-only kind; a check marked `parallel` takes only its own lock, then the
+/// index lock, and any other the folder's lock first, spec s11), and the report names the file; where it is not
+/// written, a later receipt of its key standing in the directory answers, and otherwise nothing answers
+/// (`standing_answer`).
 ///
 /// Another platform's receipt never answers in place of a run here, but it can make the check's verdict: where the
 /// whole check stands on another named platform's `failed` receipt, or `flaky` one where flaky does not count
@@ -96,18 +98,18 @@ pub(crate) fn run_one(
     let CheckAnswer { answer, owed } = answer_on_platform(&stored, &key, &rules, &current_platform());
     let (answer, file) = answer
         .filter(|a| may_answer && (a.receipt.code.sealed || !args.sealed))
-        .and_then(|a| standing_answer(store, top, a, local, &key, &rules, &narrowing, args.sealed))
+        .and_then(|a| standing_answer(store, top, a, local, &key, &rules, &narrowing, args.sealed, check.parallel))
         .unzip();
     let latest = latest_receipt(&all, &definition).map(|stored| &stored.receipt);
     let (report, count) = match (dispute.as_ref().filter(|_| !settles), answer) {
         (Some(unsettled), answer) => {
             let failed = answer.filter(|a| a.receipt.outcome.verdict == receipts::Verdict::Failed);
             let shown = failed.or_else(|| over(None));
-            dispute_reply(base, unsettled, shown.as_ref(), &owed, store, &key)
+            dispute_reply(base, unsettled, shown.as_ref(), &owed, store, &key, check.parallel)
         }
         (None, Some(answer)) => {
             let shown = over(Some(&answer.receipt)).map_or(answer.receipt, |other| other.receipt);
-            reply_with_receipt(base, &shown, None, &owed, store, &key)
+            reply_with_receipt(base, &shown, None, &owed, store, &key, check.parallel)
         }
         (None, None) => match run_plan_for(check, index, top, covered, package, latest, dispute, args, local, &narrowing)
         {

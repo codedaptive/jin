@@ -64,13 +64,24 @@ fn failed(reason: Option<&str>) -> CheckReport {
     }
 }
 
+/// Receipt `id` of a `command` check on macos-arm64 with no test counted.
+fn uncounted(id: &str, verdict: R) -> Receipt {
+    let mut r = receipt(id, verdict, "macos-arm64");
+    r.check.kind = "command".into();
+    r.tests = TestsPart { passed: 0, ..r.tests };
+    r
+}
+
 #[test]
 fn failed_beside_dispute_keeps_the_failure_and_names_the_dispute() {
-    let dispute = Dispute {
+    let counted = Dispute {
         receipts: vec![
             receipt("1111111111111111", R::Proven, "macos-arm64"),
             receipt("2222222222222222", R::Failed, "macos-arm64"),
         ],
+    };
+    let not_counted = Dispute {
+        receipts: vec![uncounted("1111111111111111", R::Proven), receipt("2222222222222222", R::Failed, "macos-arm64")],
     };
     let why = "receipts 1111111111111111 (proven, macos-arm64), 2222222222222222 (failed, macos-arm64) disagree on \
                this code";
@@ -78,25 +89,43 @@ fn failed_beside_dispute_keeps_the_failure_and_names_the_dispute() {
         (
             "no reason, one test",
             failed(None),
+            &counted,
             vec!["t_alpha".to_string()],
             "t_alpha passed and failed on this code  receipts 1111111111111111 (proven, macos-arm64), \
              2222222222222222 (failed, macos-arm64) disagree on this code"
                 .to_string(),
         ),
-        ("an empty reason, no test", failed(Some("")), Vec::new(), why.to_string()),
+        ("an empty reason, no test", failed(Some("")), &counted, Vec::new(), why.to_string()),
         (
             "a failed build's first errors kept before the tests and the dispute",
             failed(Some("the build failed: error: x")),
+            &counted,
             vec!["t_alpha".to_string(), "t_beta".to_string()],
             "the build failed: error: x  t_alpha, t_beta passed and failed on this code  receipts 1111111111111111 \
              (proven, macos-arm64), 2222222222222222 (failed, macos-arm64) disagree on this code"
                 .to_string(),
         ),
+        (
+            "a counted failure beside a dispute not counted",
+            failed(None),
+            &not_counted,
+            Vec::new(),
+            "not counted  receipts 1111111111111111 (proven, macos-arm64), 2222222222222222 (failed, macos-arm64) \
+             disagree on this code"
+                .to_string(),
+        ),
+        (
+            "a not-counted failure beside a dispute not counted",
+            CheckReport { not_counted: true, ..failed(None) },
+            &not_counted,
+            Vec::new(),
+            why.to_string(),
+        ),
     ];
     let mut failures = Vec::new();
-    for (name, report, tests, reason) in rows {
-        let expected = CheckReport { disputed: tests.clone(), reason: Some(reason), ..failed(None) };
-        let got = failed_beside_dispute(report, &dispute, tests);
+    for (name, report, dispute, tests, reason) in rows {
+        let expected = CheckReport { disputed: tests.clone(), reason: Some(reason), ..report.clone() };
+        let got = failed_beside_dispute(report, dispute, tests);
         if got != expected {
             failures.push(format!("{name}: got {got:?}, expected {expected:?}"));
         }

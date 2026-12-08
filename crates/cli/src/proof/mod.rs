@@ -3,8 +3,8 @@
 //! covers and the files its runner pins, a refused receipt file as a problem, a check's report where its standing on
 //! a key decides it, a check's report when the receipts matching its code disagree and the sentence that names them, a
 //! failed check's report with a dispute on another platform beside it, a check's report when a platform it names has
-//! no proof, what `ccjin status` says of a check from the receipts it is given, and what `ccjin proven` says of one
-//! from the proof at a commit.
+//! no proof, whether a receipt's or a dispute's tests were not counted, what `ccjin status` says of a check from the
+//! receipts it is given, and what `ccjin proven` says of one from the proof at a commit.
 //! It reads nothing from the disk but, in `package_paths_at` given a reader made by `EntriesReader::at` with a top
 //! folder, a package's manifest whose entry holds only its git id (from that folder, or from git's object store for a
 //! path the folder leaves out).
@@ -12,6 +12,7 @@ mod answered_by;
 mod check_changed;
 mod check_status;
 mod cover_refs_with;
+mod dispute_not_counted;
 mod dispute_reason;
 mod disputed_report;
 mod failed_beside_dispute;
@@ -29,9 +30,11 @@ mod select_checks;
 mod selection_cover;
 mod standing_report;
 mod status_reads;
+mod tests_not_counted;
 
 pub use check_status::check_status;
 pub use cover_refs_with::cover_refs_with;
+pub use dispute_not_counted::dispute_not_counted;
 pub use dispute_reason::dispute_reason;
 pub use disputed_report::disputed_report;
 pub use failed_beside_dispute::failed_beside_dispute;
@@ -49,6 +52,7 @@ pub use select_checks::select_checks;
 pub use selection_cover::selection_cover;
 pub use standing_report::standing_report;
 pub use status_reads::StatusReads;
+pub use tests_not_counted::tests_not_counted;
 
 #[cfg(test)]
 mod answered_by_tests;
@@ -58,6 +62,8 @@ mod check_status_tests;
 mod check_changed_tests;
 #[cfg(test)]
 mod cover_refs_with_tests;
+#[cfg(test)]
+mod dispute_not_counted_tests;
 #[cfg(test)]
 mod dispute_reason_tests;
 #[cfg(test)]
@@ -86,3 +92,5 @@ mod select_checks_tests;
 mod selection_cover_tests;
 #[cfg(test)]
 mod standing_report_tests;
+#[cfg(test)]
+mod tests_not_counted_tests;

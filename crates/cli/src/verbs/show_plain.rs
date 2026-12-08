@@ -2,11 +2,13 @@
 use receipts::{verdict_label, CodePart, Receipt};
 
 use super::command_words::command_words;
+use crate::proof::tests_not_counted;
 
 /// The receipt's facts as lines, each ending "\n", labels padded to 9 characters; `folder` is the folder in the
 /// repository's `validation/jin/` that holds the receipt's file, as repo-relative text, or `None` when it is only
-/// in this machine's store. Each flaky test (failed, then passed on a rerun) gets a `flaky` line after the failing
-/// tests. No `next:` line: the verb adds it.
+/// in this machine's store. The `tests` line says `not counted` when the receipt's tests were not counted
+/// (`tests_not_counted`, spec s10), and a `measure` receipt shows no tests count (spec s7). Each flaky test
+/// (failed, then passed on a rerun) gets a `flaky` line after the failing tests. No `next:` line: the verb adds it.
 pub fn show_plain(receipt: &Receipt, folder: Option<&str>) -> String {
     let check = &receipt.check;
     let outcome = &receipt.outcome;
@@ -30,7 +32,12 @@ pub fn show_plain(receipt: &Receipt, folder: Option<&str>) -> String {
     line(&mut out, "platform", &format!("{}  machine {}", receipt.platform, receipt.machine));
     let tools: Vec<String> = receipt.tools.iter().map(|(name, version)| format!("{name} {version}")).collect();
     line(&mut out, "tools", &if tools.is_empty() { "none".to_owned() } else { tools.join(", ") });
-    line(&mut out, "tests", &format!("{} passed, {} failed, {} skipped", tests.passed, tests.failed, tests.skipped));
+    if tests_not_counted(receipt) {
+        line(&mut out, "tests", "not counted");
+    } else if check.kind != "measure" {
+        let counts = format!("{} passed, {} failed, {} skipped", tests.passed, tests.failed, tests.skipped);
+        line(&mut out, "tests", &counts);
+    }
     for failing in &tests.failures {
         out.push_str(&format!("  {}  {}\n", failing.place, failing.name));
         if !failing.message.is_empty() {

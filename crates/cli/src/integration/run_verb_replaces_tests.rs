@@ -24,7 +24,7 @@ fn same_key_fresh_rerun_names_the_earlier_receipt() {
     let answer: Value = serde_json::from_str(&out).unwrap();
     let second = answer["checks"][0]["receipt"].as_str().unwrap();
     assert_ne!(second, first);
-    // This tree's publish still removes same-key receipts, which spec s7 keeps; this run names the earlier one either way.
+    // The new receipt names it in `replaces`; same-key valid receipts stay (spec s7).
     let dir = repo.0.join("validation/jin/demo");
     let receipt: Value = serde_json::from_slice(&fs::read(dir.join(format!("{second}.json"))).unwrap()).unwrap();
     assert_eq!(receipt["replaces"], json!([first]));

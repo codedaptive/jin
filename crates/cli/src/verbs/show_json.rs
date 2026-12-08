@@ -3,9 +3,12 @@ use receipts::{verdict_label, FailingTest, Receipt};
 
 use super::command_words::command_words;
 use crate::json::{json_count, JsonValue};
+use crate::proof::tests_not_counted;
 
 /// The facts `show_plain` writes, as members in a fixed order: receipt, shared, check, verdict, reason,
-/// exit_code, code, command, platform, machine, tools, tests, log. The verb adds its own members around them.
+/// exit_code, code, command, platform, machine, tools, tests, log. The tests object opens with `"not_counted": true`
+/// in place of passed, failed and skipped when the receipt's tests were not counted (`tests_not_counted`, spec s10),
+/// and a `measure` receipt shows no tests count (spec s7). The verb adds its own members around them.
 pub fn show_json(receipt: &Receipt, shared: bool) -> Vec<(String, JsonValue)> {
     let check = &receipt.check;
     let code = &receipt.code;
@@ -24,10 +27,18 @@ pub fn show_json(receipt: &Receipt, shared: bool) -> Vec<(String, JsonValue)> {
         ("cover", text(&code.cover)),
         ("paths", texts(&code.paths)),
     ]);
-    let tests_obj = obj(vec![
-        ("passed", json_count(tests.passed)),
-        ("failed", json_count(tests.failed)),
-        ("skipped", json_count(tests.skipped)),
+    let mut tests_members = if tests_not_counted(receipt) {
+        vec![("not_counted", JsonValue::Bool(true))]
+    } else if check.kind == "measure" {
+        Vec::new()
+    } else {
+        vec![
+            ("passed", json_count(tests.passed)),
+            ("failed", json_count(tests.failed)),
+            ("skipped", json_count(tests.skipped)),
+        ]
+    };
+    tests_members.extend([
         ("failures", failing(&tests.failures)),
         ("flaky", failing(&receipt.flaky)),
         ("gone", texts(&tests.missing)),
@@ -45,7 +56,7 @@ pub fn show_json(receipt: &Receipt, shared: bool) -> Vec<(String, JsonValue)> {
         ("platform", text(&receipt.platform)),
         ("machine", text(&receipt.machine)),
         ("tools", JsonValue::Obj(tools)),
-        ("tests", tests_obj),
+        ("tests", obj(tests_members)),
         ("log", obj(vec![("chars", json_count(receipt.log.chars))])),
     ];
     members.into_iter().map(|(key, value)| (key.to_owned(), value)).collect()

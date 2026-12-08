@@ -214,6 +214,8 @@ fn disputed_names_its_tests_and_a_settled_answer_says_once_disputed() {
         ("two named", "status", CheckReport { disputed: vec!["t_alpha".into(), "t_beta".into()], ..disputed.clone() }, "t_alpha, t_beta passed and failed on this code  receipts 1111111111111111 (proven, macos-arm64), 2222222222222222 (failed, macos-arm64) disagree on this code"),
         ("one named, no reason", "run", CheckReport { disputed: vec!["t_alpha".into()], reason: None, ..disputed.clone() }, "t_alpha passed and failed on this code"),
         ("none named", "run", CheckReport { reason: Some("why".into()), ..disputed.clone() }, "no test both passed and failed  why"),
+        ("not counted, status", "status", CheckReport { not_counted: true, reason: Some("why".into()), ..disputed.clone() }, "not counted  why"),
+        ("not counted, run, named test", "run", CheckReport { not_counted: true, disputed: vec!["t_alpha".into()], reason: Some("why".into()), ..disputed.clone() }, "not counted  why"),
         ("none named, no reason", "status", CheckReport { reason: None, ..disputed }, "no test both passed and failed"),
         ("on this code alone", "status", settled.clone(), "on this code  receipt 3fa9c2e1b07d55a0  (once disputed)"),
         ("on this code, last", "proven", CheckReport { platform: Some("macos-arm64".into()), ..settled.clone() }, "on this code  receipt 3fa9c2e1b07d55a0  (macos-arm64; once disputed)"),
@@ -240,6 +242,11 @@ fn a_flaky_check_shows_its_receipt_as_a_proven_one_does() {
         ..CheckReport::default()
     };
     let rows = [
+        ("not counted, answered", "run", CheckReport { tests: None, not_counted: true, answered: true, ..flaky.clone() }, "not counted  receipt 8b21d04c7e11a3f2, linux-x86_64; nothing it covers has changed; not run again"),
+        ("not counted, ran", "run", CheckReport { tests: None, not_counted: true, ran_seconds: Some(3), ..flaky.clone() }, "not counted  ran 3 s"),
+        ("measure, ran", "run", CheckReport { tests: None, not_counted: false, ran_seconds: Some(3), ..flaky.clone() }, "ran 3 s"),
+        ("not counted, status", "status", CheckReport { tests: None, not_counted: true, covers: vec!["src/".into()], ..flaky.clone() }, "on this code  receipt 8b21d04c7e11a3f2  (linux-x86_64; covers src/; not counted)"),
+        ("not counted, proven", "proven", CheckReport { tests: None, not_counted: true, covers: vec!["src/".into()], ..flaky.clone() }, "on this code  receipt 8b21d04c7e11a3f2  (linux-x86_64; covers src/; not counted)"),
         ("run, answered", "run", CheckReport { answered: true, ..flaky.clone() }, "2 tests  receipt 8b21d04c7e11a3f2, linux-x86_64; nothing it covers has changed; not run again"),
         ("run, ran", "run", CheckReport { ran_seconds: Some(4), ..flaky.clone() }, "2 tests  ran 4 s"),
         ("status", "status", flaky.clone(), "on this code  receipt 8b21d04c7e11a3f2  (linux-x86_64)"),

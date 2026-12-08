@@ -130,6 +130,14 @@ fn receipt_report_takes_the_receipts_facts_and_keeps_the_rest() {
                 ..base()
             },
         ),
+        (
+            Receipt { check: CheckPart { kind: "command".into(), ..Default::default() }, ..receipt(R::Proven, TestsPart::default()) },
+            CheckReport { verdict: Verdict::Receipt(R::Proven), receipt: Some("0123456789abcdef".into()), platform: Some("linux-x86_64".into()), covers: vec!["src".into(), "tests".into()], tests: None, not_counted: true, ..base() },
+        ),
+        (
+            Receipt { check: CheckPart { kind: "measure".into(), ..Default::default() }, ..receipt(R::Proven, TestsPart::default()) },
+            CheckReport { verdict: Verdict::Receipt(R::Proven), receipt: Some("0123456789abcdef".into()), platform: Some("linux-x86_64".into()), covers: vec!["src".into(), "tests".into()], tests: None, not_counted: false, ..base() },
+        ),
     ];
     for (receipt, expected) in rows {
         assert_eq!(receipt_report(base(), &receipt), expected, "{:?}", receipt.outcome.verdict);

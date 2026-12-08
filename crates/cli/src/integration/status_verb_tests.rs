@@ -3,6 +3,7 @@ use std::fs;
 use super::fake_pytest::fake_pytest;
 use super::publish_receipt::publish_receipt;
 use super::scratch_repo::{Scratch, CHECK};
+use super::staged_fixture_log::staged_fixture_log;
 use receipts::Verdict;
 
 macro_rules! store_only_status_case {
@@ -201,8 +202,10 @@ fn status_counts_no_receipt_without_a_build_signature() {
     fs::remove_file(path).unwrap();
     fs::remove_dir_all(repo.0.join(".jin")).unwrap();
     let unsigned = receipts::seal_receipt(receipts::Receipt { build: None, signature: None, ..receipt });
-    receipts::open_store(&repo.0).unwrap().publish(
-        &unsigned, &["t_alpha".to_string()], receipts::RunScope::Whole, b"log", &Default::default(),
+    let mut store = receipts::open_store(&repo.0).unwrap();
+    let staged = staged_fixture_log(&store, b"log");
+    store.publish_staged(
+        &unsigned, &["t_alpha".to_string()], receipts::RunScope::Whole, staged, &Default::default(),
     ).unwrap();
     let (code, out, err) = repo.run(&["status"]);
     assert_eq!(code, 6, "{out} {err}");
@@ -260,8 +263,10 @@ fn m2_fixture(platforms: bool, local: bool, foreign: bool, fresh: bool, age_ms: 
     for platform in [local.then_some(current.as_str()), foreign.then_some(other)].into_iter().flatten() {
         receipt.platform = platform.to_string();
         let sealed = receipts::seal_receipt_built(receipt.clone(), crate::build_id::this_build());
-        receipts::open_store(&repo.0).unwrap().publish(
-            &sealed, &["t_alpha".to_string()], receipts::RunScope::Whole, b"log", &Default::default(),
+        let mut store = receipts::open_store(&repo.0).unwrap();
+        let staged = staged_fixture_log(&store, b"log");
+        store.publish_staged(
+            &sealed, &["t_alpha".to_string()], receipts::RunScope::Whole, staged, &Default::default(),
         ).unwrap();
     }
     repo.commit("receipts");

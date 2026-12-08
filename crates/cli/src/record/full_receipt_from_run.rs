@@ -20,8 +20,8 @@ use crate::proof::cover_refs_with;
 /// `tests` counts the entries by outcome, lists each failing one with its place and message (`""` where the output
 /// gave none), names the list by `receipts::test_list_hash` of the scrubbed names, and carries the run's missing
 /// tests. `flaky` lists the flaky entries in order, the same way; they count as passed. The outcome is the run's. The
-/// receipt also names the skipped tests (`skipped_names`), `inputs.replaces`, `inputs.settles` and the numbers a
-/// measure printed (`inputs.numbers`).
+/// receipt also names the skipped tests (`skipped_names`), `inputs.replaces`, `inputs.settles`, the numbers a measure
+/// printed (`inputs.numbers`) and `not_counted` from the run's `tests_not_counted` (spec s10).
 /// `durations` says the wall time is measured when the run has a report and the CPU time when the report has one, each
 /// else not observed, and the build time is measured when `inputs.build` is, else not observed; `time` keeps the
 /// measured seconds, and a time not measured has no number (a wall or CPU field holds the 0.0 sealing writes,
@@ -74,6 +74,7 @@ pub fn full_receipt_from_run(
         replaces: inputs.replaces.clone(),
         settles: inputs.settles.clone(),
         skipped_tests: skipped_names(&run.entries),
+        not_counted: run.tests_not_counted,
         ..Default::default()
     }
 }
