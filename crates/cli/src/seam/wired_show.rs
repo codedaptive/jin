@@ -58,7 +58,9 @@ pub(crate) fn wired_show(folder: &Path, args: &ShowArgs) -> Result<Option<Shown>
 /// counts for the key; spec s8: the newest attempt governs), marked not answering; else the newest receipt of the key
 /// from any platform and tools (`unmatched_for_key`), marked with what keeps it from answering here. Both carry the
 /// owed platforms, the others and whether flaky counts, as every receipt found for the check does. `None` when there
-/// is no check file, no check of that id, or none of these gives a receipt.
+/// is no check file, no check of that id, or none of these gives a receipt. A folder or covered code that cannot be
+/// read (`runners::read_folder`, `runners::covered_hash_in`) is not an answer but an error, `SeamError::Broke` ("the
+/// code check <id> covers cannot be read: ..."), which `ccjin show` exits 5 on; so is a key that cannot be made.
 fn standing_for_check(folder: &Path, store: &Store, args: &ShowArgs) -> Result<Option<Shown>, SeamError> {
     let id = &args.target;
     let d = match declared_checks(folder) {

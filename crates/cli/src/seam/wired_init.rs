@@ -1,14 +1,16 @@
-//! wired_init: `ccjin init` through git and the checks and runners crates: a jin.toml proposed from the build files
-//! and, unless `--no-learn`, learned from a learning run of each check it proposes, validation/jin/ and the .gitattributes line for receipts.
-//! No sibling unit test: it writes files, runs git and starts programs. The ZIT integration::init_verb_tests covers it.
-use super::checked_out_paths::checked_out_paths;
+//! wired_init: `ccjin init` through git and the checks and runners crates: the top jin.toml kept, or one proposed
+//! from the build files and, unless `--no-learn`, learned from a learning run of each check it proposes;
+//! validation/jin/ and the .gitattributes line for receipts.
+//! No sibling unit test: it writes files, runs git and starts programs. The ZITs integration::init_verb_tests and
+//! integration::left_out_check_file_tests cover it.
+use super::checked_out_tracked::checked_out_tracked;
 use super::declared_checks::declared_checks;
 use super::disk_reader::DiskReader;
+use super::kept_check_file::kept_check_file;
 use super::learn_proposal::learn_proposal;
 use super::problem_from_checks::problem_from_checks;
 use super::proposal_problems::proposal_problems;
 use super::seam_error_from_git::seam_error_from_git;
-use super::tracked_paths::tracked_paths;
 use super::untracked_text::untracked_text;
 use super::with_receipts_line::with_receipts_line;
 use super::{CheckFileOutcome, InitOutcome, SeamError};
@@ -19,40 +21,34 @@ use std::fs::OpenOptions;
 use std::io::{ErrorKind, Write};
 use std::path::Path;
 
-/// Sets up the repository holding `folder` for ccjin. A jin.toml at its top (any kind of entry) is kept, noting
-/// whether git tracks it; else the checks crate proposes one from the files git sees, tracked or untracked and not
-/// ignored, and ccjin writes it only when it reads cleanly beside the tracked check files and no jin.toml has appeared
-/// meanwhile. With `learn` (the default; false under `--no-learn`), each proposed check is first run once to learn
-/// what it reads, as `propose` says. Then validation/jin/ is made, with an empty .gitkeep, when it is missing or holds
-/// no entry, and `validation/jin/** -diff` is added to the top .gitattributes when no line equals it. Every error of
-/// the proposal returns before anything is written, and one found in the first draft before anything is run.
+/// Sets up the repository holding `folder` for ccjin. The top jin.toml is kept, never written over, when it is on
+/// disk (any kind of entry) or the sparse patterns leave it out (`kept_check_file`); a deleted one, or none, is
+/// proposed (`propose`). Then validation/jin/ is made, with an empty .gitkeep, when it is missing or holds no entry,
+/// and `validation/jin/** -diff` is added to the top .gitattributes when no line equals it. Every error of the
+/// proposal returns before anything is written, and one found in the first draft before anything is run.
 pub(super) fn wired_init(folder: &Path, learn: bool) -> Result<InitOutcome, SeamError> {
     let top = GitVcs::default().working_copy_root(folder).map_err(|e| seam_error_from_git(&e))?;
-    let check_file = if std::fs::symlink_metadata(top.join("jin.toml")).is_ok() {
-        CheckFileOutcome::Kept { tracked: tracked(&top)?.iter().any(|path| path == "jin.toml") }
-    } else {
-        propose(folder, &top, learn)?
+    let entries = GitVcs::default().tracked_entries(&top).map_err(|e| seam_error_from_git(&e))?;
+    let absent = runners::absent_paths(&top);
+    let checked_out = checked_out_tracked(&entries, &absent);
+    let on_disk = std::fs::symlink_metadata(top.join("jin.toml")).is_ok();
+    let tracked_by_git = entries.iter().any(|entry| entry.path == Path::new("jin.toml"));
+    let check_file = match kept_check_file(on_disk, &checked_out, &absent, tracked_by_git)? {
+        Some(tracked) => CheckFileOutcome::Kept { tracked },
+        None => propose(folder, &top, checked_out, learn)?,
     };
     Ok(InitOutcome { check_file, made_folder: make_folder(&top)?, added_line: add_line(&top)? })
 }
 
-/// The UTF-8 paths, from `top`, of the files git tracks in the repository: the `checked_out_paths` of ccvcslib's
-/// `tracked_entries`, which leaves out a tracked file missing from the disk and every skip-worktree entry.
-fn tracked(top: &Path) -> Result<Vec<String>, SeamError> {
-    let entries = GitVcs::default().tracked_entries(top).map_err(|e| seam_error_from_git(&e))?;
-    let (tracked, _) = tracked_paths(checked_out_paths(&entries));
-    Ok(tracked)
-}
-
-/// The proposal for `top`, checked beside the tracked check files of the repository holding `folder`, and written
-/// when it reads cleanly. A path git gives that is not UTF-8 cannot be named to the checks crate, so it is not seen.
+/// The proposal for `top` from the files git sees (`checked_out`, the tracked files checked out, and the untracked
+/// files not ignored), checked beside the tracked check files of the repository holding `folder`, and written when it
+/// reads cleanly. A path git gives that is not UTF-8 cannot be named to the checks crate, so it is not seen.
 /// Without `learn` the draft is written and nothing is run. With it, each drafted check is run once
 /// (`learn_proposal`); when any run read paths its cover leaves out, the proposal is made again with them as those
 /// checks' `also`, checked again beside the check files, and that text is written. The notes of the runs go with
 /// the written file either way.
-fn propose(folder: &Path, top: &Path, learn: bool) -> Result<CheckFileOutcome, SeamError> {
-    let tracked = tracked(top)?;
-    let paths: Vec<String> = tracked.into_iter().chain(untracked_text(top)?).collect();
+fn propose(folder: &Path, top: &Path, checked_out: Vec<String>, learn: bool) -> Result<CheckFileOutcome, SeamError> {
+    let paths: Vec<String> = checked_out.into_iter().chain(untracked_text(top)?).collect();
     let reader = DiskReader { top: top.to_path_buf(), paths: paths.clone() };
     let (shapes, text) = match proposed(&reader, &BTreeMap::new())? {
         Proposal::NoShape { why } => return Ok(CheckFileOutcome::NoShape { why }),

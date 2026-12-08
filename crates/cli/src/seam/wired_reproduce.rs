@@ -8,17 +8,16 @@ use std::path::Path;
 use ccvcslib::{GitVcs, Vcs};
 use checks::{Check, CheckIndex};
 use receipts::{
-    key_of, now_ms, ran_on_commit_code, reproducible_at_commit, CodePart, Repeated, RunScope, StagedRunOutput,
-    DEFAULT_TOLERANCE,
+    key_of, now_ms, ran_on_commit_code, reproducible_at_commit, CodePart, Repeated, StagedRunOutput, DEFAULT_TOLERANCE,
 };
 use runners::reproduce::reproduce_measure_and_versions_in;
 use runners::{CoveredCode, Watch};
 
 use super::check_base::check_base;
 use super::commit_checks::commit_checks;
-use super::folder_key::folder_key;
 use super::publish_locked::publish_locked;
 use super::reproduce_receipt::reproduce_receipt;
+use super::reproduce_scope::reproduce_scope;
 use super::reproduce_target::reproduce_target;
 use super::run_inputs_for::run_inputs_for;
 use super::run_scratch::RunScratch;
@@ -40,21 +39,22 @@ const NOT_AT: &str = "the covered code at the --at commit is not what the receip
 /// repository holding `folder`, opening the store `.jin/` (made when missing). The check is read from the commit's own
 /// check files (`commit_checks`), one `CheckIndex` over which gives its numbers and its receipt's definition; one of
 /// that id missing there is `CannotReproduce`. It runs through `runners::reproduce::reproduce_measure_and_versions_in`
-/// in a clean checkout of the commit, its log and scratch in a `RunScratch`, cargo's cache where Jin's environment
-/// sets no `CARGO_HOME` in `args.cargo_home`, else in `cargo-home` under the run's scratch; the receipt's tools are the
-/// versions that run asked in the checkout (none when it never starts). A run that failed or broke while cargo was
-/// offline is broken, its reason (runners') naming `cargo fetch`. A run whose covered code was never read wrote nothing
-/// and broke, with the run's reason. A repeated receipt `receipts::reproducible_at_commit` refuses for the code that
-/// ran writes no receipt: the answer carries the run's verdict and why it cannot be reproduced. With `--at`,
-/// `receipts::ran_on_commit_code` decides instead: only a receipt whose covered code hashes to the commit's is
-/// reproduced, clean folder or not (`refusal`). Otherwise the run's log is staged into the store (`staged_log_of`), and
-/// its receipt, sealed from the staged copy's log part with the build time read from that copy, names the commit, a
-/// clean folder, the numbers it printed and what it repeated (`reproduce_receipt`). It is published with the staged
-/// copy under its check's locks (`publish_locked`; a log changed since staging is refused and broke the run) and always
-/// kept in the store: as a whole run, so also in validation/jin/, when its key is the key of the folder's declared
-/// check of that id over the folder's code now (`folder_key`), else as a `RunScope::Reproduce` run, in the store only
-/// (spec s14). The answer is its report, with its receipt file only when it went into validation/jin/, and the
-/// agreement. The tolerance is `args.tolerance`, else `receipts::DEFAULT_TOLERANCE`.
+/// in a clean checkout of the commit, its log and scratch in a `RunScratch`. Cargo's cache is the environment's
+/// `CARGO_HOME` when set, else `args.cargo_home` (dispatch sets the state folder's `cargo-home`), else `cargo-home`
+/// under the run's scratch. The receipt's tools are the versions that run asked in the checkout (none when it never
+/// starts). A run that failed or broke while cargo was offline is broken, its reason (runners') naming `cargo fetch`.
+/// A run whose covered code was never read wrote nothing and broke, with the run's reason. A repeated receipt
+/// `receipts::reproducible_at_commit` refuses for the code that ran writes no receipt: the answer carries the run's
+/// verdict and why it cannot be reproduced. With `--at`, `receipts::ran_on_commit_code` decides instead: only a
+/// receipt whose covered code hashes to the commit's is reproduced, clean folder or not (`refusal`). Otherwise the
+/// run's log is staged into the store (`staged_log_of`), and its receipt, sealed from the staged copy's log part with
+/// the build time read from that copy, names the commit, a clean folder, the numbers it printed and what it repeated
+/// (`reproduce_receipt`). It is published with the staged copy under its check's locks (`publish_locked`; a log
+/// changed since staging is refused and broke the run) and always kept in the store, scoped by `reproduce_scope`
+/// (spec s14): a whole run, so also in validation/jin/, when its key is the folder's declared check's key over the
+/// folder's code now; else a `RunScope::Reproduce` run, in the store only, and when the folder's checks or code cannot
+/// be read the report's notes say so and why. The answer is its report, with its receipt file only when it went into
+/// validation/jin/, and the agreement. The tolerance is `args.tolerance`, else `receipts::DEFAULT_TOLERANCE`.
 pub(crate) fn wired_reproduce(folder: &Path, args: &ReproduceArgs) -> Result<ReproduceReport, SeamError> {
     let top = GitVcs::default().working_copy_root(folder).map_err(|e| seam_error_from_git(&e))?;
     let mut store = receipts::open_store(&top)
@@ -112,8 +112,7 @@ pub(crate) fn wired_reproduce(folder: &Path, args: &ReproduceArgs) -> Result<Rep
     let (sealed, repeats, agreed, past) =
         reproduce_receipt(check, &index, &covered, &manifests, &measure, inputs, against, tolerance)?;
     let receipt = sealed.sealed.receipt.clone();
-    let own = folder_key(folder, &check.id) == Some(key_of(&receipt));
-    let scope = if own { RunScope::Whole } else { RunScope::Reproduce };
+    let (scope, note) = reproduce_scope(folder, &check.id, &key_of(&receipt));
     let output =
         StagedRunOutput { sealed: sealed.sealed, test_names: sealed.test_names, scope, staged, results: sealed.results };
     let published = publish_locked(&mut store, output, check)?;
@@ -122,8 +121,9 @@ pub(crate) fn wired_reproduce(folder: &Path, args: &ReproduceArgs) -> Result<Rep
         .then(|| shared_folder(&store, &top, &receipt.id))
         .flatten()
         .map(|folder| format!("{folder}/{}.json", receipt.id));
-    let report =
+    let mut report =
         with_receipt_parts(report_from_run(check_base(check), &receipt, false, file), &|id| store.full_receipt(id));
+    report.notes.extend(note);
     Ok(ReproduceReport { check: report, repeats, tolerance, agreed, past, cannot: None })
 }
 

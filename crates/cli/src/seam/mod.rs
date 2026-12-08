@@ -6,6 +6,7 @@ mod broken_reply;
 mod check_base;
 mod check_file_outcome;
 mod checked_out_paths;
+mod checked_out_tracked;
 mod check_report_from_check;
 mod checks_answer;
 mod commit_checks;
@@ -22,11 +23,13 @@ mod folder_key;
 mod index_paths;
 mod init_outcome;
 mod is_check_file;
+mod kept_check_file;
 mod keyed_cover;
 mod learn_outcome;
 mod learn_outcome_from;
 mod learn_proposal;
 mod learned_also;
+mod left_out_check_files;
 mod left_out_fix;
 mod left_out_folders;
 mod left_out_only;
@@ -47,12 +50,14 @@ mod proving;
 mod publish_locked;
 mod ran_broken;
 mod ran_reply;
+mod read_declared;
 mod receipt_read_once;
 mod refusal_answer;
 mod refused_notes;
 mod replaces_and_settles;
 mod reply_with_receipt;
 mod reproduce_receipt;
+mod reproduce_scope;
 mod reproduce_target;
 mod run_inputs_for;
 mod run_locked;
@@ -77,6 +82,7 @@ mod store_copy_note;
 mod status_seams;
 mod stood_files;
 mod tracked_paths;
+mod unknown_check_files;
 mod unmatched_globs;
 mod unrun_names;
 mod untracked_text;
@@ -135,6 +141,8 @@ mod glob_notes_tests;
 mod glob_problems_tests;
 #[cfg(test)]
 mod is_check_file_tests;
+#[cfg(test)]
+mod kept_check_file_tests;
 #[cfg(test)]
 mod left_out_fix_tests;
 #[cfg(test)]
@@ -206,6 +214,8 @@ mod not_checked_out_paths_tests;
 #[cfg(test)]
 mod checked_out_paths_tests;
 #[cfg(test)]
+mod checked_out_tracked_tests;
+#[cfg(test)]
 mod shared_versions_tests;
 #[cfg(test)]
 mod receipt_read_once_tests;
@@ -215,6 +225,8 @@ mod stood_files_tests;
 mod store_copy_note_tests;
 #[cfg(test)]
 mod tracked_paths_tests;
+#[cfg(test)]
+mod unknown_check_files_tests;
 #[cfg(test)]
 mod unmatched_globs_tests;
 #[cfg(test)]

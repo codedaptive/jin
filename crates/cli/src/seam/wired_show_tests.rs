@@ -13,8 +13,6 @@ fn publish(repo: &Scratch, scope: RunScope, names: &[&str], results: serde_json:
     let names: Vec<String> = names.iter().map(|name| (*name).to_string()).collect();
     let mut store = receipts::open_store(&repo.0).unwrap();
     let staged = staged_fixture_log(&store, b"fixture log\n");
-    // Six fields are left to the base; the literal still builds when receipts adds a field.
-    #[allow(clippy::needless_update)]
     let receipt = Receipt {
         id: String::new(),
         check: CheckPart {

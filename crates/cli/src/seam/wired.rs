@@ -2,8 +2,8 @@
 //! first refuses a folder in a jj workspace that is not colocated as not a
 //! git repository (spec s8). It answers `checks` from the tracked check files, the paths git lists and the
 //! paths in git's index that are not checked out (for cover globs that match no file, or only files not checked out)
-//! and the files refused as receipts under validation/jin/ (one it cannot read is a problem it could not check,
-//! exit 5, unless another problem gives 2), `status` refusing the files that are not receipts (a check standing on a
+//! and the files refused as receipts under validation/jin/ (a receipt file it cannot read, or a check file it could
+//! not check, is a problem it could not check, exit 5, unless another problem gives 2), `status` refusing the files that are not receipts (a check standing on a
 //! receipt file it cannot read is unproven, exit 6), then from the receipts
 //! the store knows of (under `--here`, with this machine's tool versions asked likewise), `proven` at any commit
 //! from that commit alone (under `--here`, with this machine's tool versions asked from the working folder), both
@@ -18,7 +18,7 @@
 //! crate's tracer, writing no receipt, and `clean` by sweeping the store's old logs and moved
 //! results files through the receipts crate, keeping every receipt.
 use super::checks_answer::checks_answer;
-use super::declared_checks::declared_checks;
+use super::read_declared::read_declared;
 use super::glob_notes::glob_notes;
 use super::glob_problems::glob_problems;
 use super::non_colocated_jj::non_colocated_jj;
@@ -43,12 +43,13 @@ use std::path::Path;
 pub struct Wired;
 
 impl Proving for Wired {
-    /// Every check in the jin.toml files git tracks anywhere in the repository holding `folder`; an untracked
-    /// check file is not read. A file a check names counts as in the repository when git tracks it and it is checked
-    /// out, or git lists it as untracked and not ignored. Each .json file in a check's folder under validation/jin/ that is not a
-    /// receipt is a problem naming that file (spec s7). Each one that cannot be read is a problem too, listed after
-    /// the others, so the first problem's fix stays the next step (exit 2); when those are the only problems, the
-    /// answer is `SeamError::Unreadable` (could not finish, exit 5). Each glob item of a check's `covers` that
+    /// Every check in the jin.toml files git tracks anywhere in the repository holding `folder` (`read_declared`: a
+    /// left-out one read as the folder holds it, a deleted or untracked one not read). A file a check names counts as
+    /// in the repository when git tracks it and it is checked out or left out, or git lists it as untracked and not
+    /// ignored. Each .json file in a check's folder under validation/jin/ that is not a receipt is a problem naming
+    /// that file (spec s7). Each check file ccjin could not check (the declaration's `unchecked`) and each receipt
+    /// file that cannot be read is a problem too, listed after the others, so the first problem's fix stays the next
+    /// step (exit 2); when those are the only problems, the answer is `SeamError::Unreadable` (could not finish, exit 5). Each glob item of a check's `covers` that
     /// matches no path git lists there (tracked files that are checked out, and untracked files not ignored)
     /// and no path in git's index, outside validation/jin/ and .jin/, is a problem at the item; one that matches
     /// only paths in git's index that are not checked out (`not_checked_out_paths` lists them: left out by the
@@ -57,7 +58,7 @@ impl Proving for Wired {
     /// A folder in a jj workspace that is not colocated is refused first, as not a git repository.
     fn checks(&self, folder: &Path) -> Result<Vec<CheckReport>, SeamError> {
         readable(folder)?;
-        let mut d = declared_checks(folder)?;
+        let mut d = read_declared(folder)?;
         let (unreadable, refused): (Vec<_>, Vec<_>) = receipts::read_directory_heads(&d.top)
             .refused
             .into_iter()
@@ -73,7 +74,10 @@ impl Proving for Wired {
             &d.not_checked_out,
         ));
         d.checked.problems.sort_by(|a, b| (&a.file, a.line, a.col).cmp(&(&b.file, b.line, b.col)));
-        let unreadable: Vec<_> = unreadable.iter().map(|e| problem_from_refused(&d.top, e)).collect();
+        let unreadable: Vec<_> = std::mem::take(&mut d.unchecked)
+            .into_iter()
+            .chain(unreadable.iter().map(|e| problem_from_refused(&d.top, e)))
+            .collect();
         if d.checked.problems.is_empty() && !unreadable.is_empty() {
             return Err(SeamError::Unreadable(unreadable.iter().map(problem_from_checks).collect()));
         }

@@ -6,7 +6,7 @@ use super::proven_refusals::proven_refusals;
 use super::seam_error_from_git::seam_error_from_git;
 use super::SeamError;
 use crate::args::ProvenArgs;
-use crate::proof::{pinning_for, proof_report};
+use crate::proof::proof_report;
 use crate::report::{CheckReport, Problem};
 use ccvcslib::{GitVcs, Vcs};
 use checks::Check;
@@ -84,6 +84,12 @@ fn narrowed_proof(top: &Path, args: &ProvenArgs) -> Result<(NarrowedProof, Vec<N
         })
         .collect::<Result<Vec<_>, ProofError>>()?;
     Ok(proof_by_narrowing(base, &plain, reads))
+}
+
+/// The files that pin the toolchain of `check`'s registered runner (`runners::pinning_files_for`), which its
+/// covered code includes whatever it declares; none for a runner it does not know or none.
+fn pinning_for(check: &Check) -> Vec<String> {
+    runners::pinning_files_for(check.runner.as_deref()).iter().map(|path| path.to_string()).collect()
 }
 
 /// A package cover that cannot be resolved, as a problem where the check that names the package is declared: its
