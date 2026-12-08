@@ -217,6 +217,8 @@ A receipt is never changed. Sealing makes a new one; nothing here edits a file.
   false) has the text, and so the id, of its `Receipt`. With `not_counted` true its text has no `passed`, `failed` or
   `skipped` in `tests`, and both readers read zeros there that no answer may show as a count; `read_receipt_file`
   cannot tell those zeros apart, so an answer that shows counts reads with `read_full_receipt_file`.
+  `FullReceipt` derives `Default`: `FullReceipt::default()` is a default `Receipt` with no numbers, no reproduces, no
+  replaces, settles or skipped tests, and `not_counted` false, so a caller sets only the parts it has.
 - `CheckPart`, `CodePart`, `Outcome`, `TestsPart`, `TimePart`, `LogPart`: the parts of a receipt, by their fields.
 - `log_part_from_path(path) -> io::Result<LogPart>`: the same `chars` (the `String::from_utf8_lossy` character count, one
   U+FFFD per maximal invalid subpart, exact across read boundaries) and `hash` (`sha256_hex` of the bytes) as from the
@@ -277,16 +279,26 @@ A receipt is never changed. Sealing makes a new one; nothing here edits a file.
   `StagedLog` it was sealed from (`staged.log`) and the results.
 - `RunAnswer`: `Ran` with its receipt and `Published`, or `AnsweredByFirst` with the receipt a waited-for holder made.
 - `RunError`: `Io`, `Publish` or `Run`.
-- `run_exclusive_narrowed(store, check_id, key, narrowing, interval, on_wait, run)`: `run` under the folder's lock. A
-  caller that waited is answered by a receipt published meanwhile, if one the narrowing admits answers `key`, and does
-  not run. A failed `run` publishes nothing and clears its start mark. The lock is let go on return.
+- `run_exclusive_narrowed(store, check_id, key, narrowing, interval, on_wait, run)`: `run` under the folder's lock, then
+  the check's lock (`check_lock_path`). A caller that waited for either is answered by a receipt published meanwhile,
+  if one the narrowing admits answers `key`, and does not run. A failed `run` publishes nothing and clears its start
+  mark. The locks are let go on return.
 - `run_exclusive_staged(store, check_id, key, narrowing, interval, on_wait, run)`: as `run_exclusive_narrowed`, except
-  that `run` is given the store, so it can stage its log under the lock (`stage_log_path`) and seal from `staged.log`,
+  that `run` is given the store, so it can stage its log under the locks (`stage_log_path`) and seal from `staged.log`,
   and its output is kept with `publish_staged`. A staged log that is not the receipt's `log` part is refused as
   `PublishError::LogChanged` and nothing is kept. A failed `run` publishes nothing and clears its start mark; a staged
   copy it dropped stays in `tmp/` until the first `open_store` after this process ends.
+- `run_locked_staged(store, check_id, key, narrowing, parallel, interval, on_wait, run)`: as `run_exclusive_staged`,
+  under the locks the check's `parallel` flag asks for. A parallel check takes only its check's lock, so it never
+  waits for another check, and a second run of it waits and is answered by the first's receipt when the key matches. A
+  non-parallel check takes the folder's lock and then its check's lock. `run_exclusive_narrowed` and
+  `run_exclusive_staged` are the non-parallel forms.
 
 ## lock (spec s11)
+
+The store holds three kinds of lock, taken in this order and never waited for while holding a later one: the folder
+lock `.jin/lock` (`Store::lock_path`), each check's lock `.jin/locks/<check folder>` (`Store::check_lock_path`), and
+the index lock, internal and innermost.
 
 - `acquire_lock(path, interval, on_wait)`: the run lock at `path`, waiting while another caller holds it and calling
   `on_wait` once per `interval`. The system drops it when the process dies.
@@ -344,19 +356,22 @@ A receipt is never changed. Sealing makes a new one; nothing here edits a file.
     joined into a path unchecked.
   - `results(id)`, `test_names(id)`: a run's full results, and its scrubbed test names, sorted and each once. `None`
     when missing, unreadable or, for names, not hashing to the receipt's list.
-  - `lock_path()`: the file the run lock is taken on.
+  - `lock_path()`: the file the folder's run lock is taken on, `.jin/lock`; every non-parallel run takes it.
+  - `check_lock_path(check_id)`: the file the check's lock is taken on, `.jin/locks/<check folder>`; every run of the
+    check takes it, parallel or not.
   - `mark_start(check_id, key)`, `clear_mark(mark)`, `clear_dead_marks(check_id, key)`, `unfinished(check_id, key)`: the
     start marks of a run that may not finish. `unfinished` is true when a mark's process is gone. A live mark is never
     cleared.
   - `replaced_on_platform(check_id, key, platform)`: the ids of the check's directory receipts under `key` on
     `platform`, oldest first, replaced ones included; a new whole run names them in its `replaces`. Called holding
-    `.jin/lock`, after `refresh`.
+    the check's lock, after `refresh`.
   - `publish(sealed, test_names, scope, log, results)`: keeps a sealed receipt in the store and, when its kind allows,
     in the directory, replacing the same check's earlier receipt for the platform (`share_receipt`: the list, the
     receipt renamed in, the check's other same-platform receipts removed, unnamed lists swept); then removes each
     `<id>.scope` in the check's store folder with no `<id>.json` beside it. `PublishError::ListMismatch` when the
     names do not hash to the receipt's list; nothing is then kept. Any other run is kept in the store only. The caller
-    holds `.jin/lock`. The store's copy is written log first, then `<id>.scope`, then `<id>.json`, then results; if the
+    holds the check's lock, and `.jin/lock` for a check that is not parallel. It takes the index lock itself around the
+    write to `validation/jin/` and the index save. The store's copy is written log first, then `<id>.scope`, then `<id>.json`, then results; if the
     scope or the receipt cannot be written, the log is removed unless `<id>.json` was already kept.
   - `stage_log_path(log_path) -> io::Result<StagedLog>`: copies the log into the store's `tmp/` in one streaming pass
     that also counts and hashes it, then syncs it. `StagedLog.log` is the `LogPart` of exactly the copy's bytes,
@@ -365,19 +380,20 @@ A receipt is never changed. Sealing makes a new one; nothing here edits a file.
   - `publish_staged(sealed, test_names, scope, staged, results)`: as `publish`, except the log is the staged copy,
     renamed into `logs/<id>.log` and never copied again. When `staged.log` is not `sealed.receipt.log`, it returns
     `PublishError::LogChanged { path }` naming the log given, and nothing is kept in the store or the directory. On any
-    refusal or failure the staged copy is removed. The caller holds `.jin/lock`.
+    refusal or failure the staged copy is removed. The caller holds the locks, as for `publish`.
   - `publish_log_path(sealed, test_names, scope, log_path, results)`: as `publish`, except the log is copied from
     `log_path` (`stage_log_path`, then `publish_staged`). When the copy does not give `sealed.receipt.log`, it returns
     `PublishError::LogChanged` naming `log_path`, and nothing is kept. An unreadable log is `PublishError::Io`, and
-    nothing is kept. The caller holds `.jin/lock`.
+    nothing is kept. The caller holds the locks, as for `publish`.
   - `remove_agreeing(check_id, key)`, `remove_agreeing_locked(check_id, key, interval, on_wait)`: remove this
     platform's receipts that a newer valid one makes redundant, and return their ids; then remove the lists in the
     check's directory folders that no receipt file names. A reach receipt and other platforms' receipts are never
-    removed. It writes the index only when it removed a receipt or a list. The `_locked` form skips the lock only when
+    removed. It writes the index only when it removed a receipt or a list. The `_locked` form takes the folder lock, then the check's lock, and skips them only when
     nothing would be removed and no unnamed list is there.
   - `write_back_locked`, `write_back_narrowed_locked`, `write_back_reach_locked`, `write_back_reach_narrowed_locked`:
     write a store-only receipt into the directory and answer whether it is there afterwards. A later receipt of the same
-    key on the platform stands over it. The caller answers from the receipt only when the answer is true.
+    key on the platform stands over it. Each takes the folder lock, then the check's lock, only when there is
+    something to write. The caller answers from the receipt only when the answer is true.
   - `disputed_tests_in_folder(dispute)`: `disputed_tests` read from this folder.
   - `sweep_report(max_age_ms, now_ms)`: removes the store's logs and moved results files older than `max_age_ms` at
     `now_ms`, and nothing else, and returns a `Swept`. Results, receipts, the index, marks and the shared directory are

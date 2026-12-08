@@ -13,8 +13,9 @@ impl Store {
     /// index), except that the log is `staged`, the copy `stage_log_path` made: it is renamed into `logs/<id>.log`,
     /// never copied again. When `staged.log` is not the receipt's `log` part, the receipt is refused as
     /// `PublishError::LogChanged`, naming the log path given to `stage_log_path`, and nothing is kept in the store or
-    /// the directory. On any refusal or failure the staged copy is removed. The caller holds the folder's lock
-    /// (`.jin/lock`), as for `publish`.
+    /// the directory. On any refusal or failure the staged copy is removed. The caller holds the check's lock
+    /// (`check_lock_path`), and the folder's lock (`.jin/lock`) for a check that is not parallel, as for `publish`,
+    /// which takes the index lock itself around the directory's write and the index's save.
     pub fn publish_staged(
         &mut self,
         sealed: &SealedReceipt,

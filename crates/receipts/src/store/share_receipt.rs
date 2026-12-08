@@ -15,7 +15,7 @@ use super::remove_unnamed_lists;
 /// receipts for the same platform removed, in the check's folder and in its `legacy_check_folder` when that is a
 /// folder; then each list named by no remaining receipt in either folder removed from both. The receipt and its
 /// list are written to the check's folder only. Files that are not receipts and receipts of other platforms are left as
-/// they are.
+/// they are. Called under the index lock (`hold_index_lock`), so one receipt set's write never interleaves another's.
 pub(super) fn share_receipt(
     repo_root: &Path,
     tmp: &Path,

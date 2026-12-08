@@ -1,4 +1,4 @@
-//! The run lock: one run at a time per folder.
+//! The locks: the folder's run lock, each check's lock and the store's index lock, all taken with `acquire_lock`.
 
 mod acquire_lock;
 mod lock_held;

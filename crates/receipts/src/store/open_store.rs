@@ -5,7 +5,7 @@ use std::path::Path;
 use crate::directory::{sorted_entries, write_atomic};
 use crate::process::process_alive;
 
-use super::layout::{GITIGNORE, GITIGNORE_TEXT, LOGS, MARKS, RECEIPTS, RESULTS, STORE_DIR, TMP};
+use super::layout::{GITIGNORE, GITIGNORE_TEXT, LOCKS, LOGS, MARKS, RECEIPTS, RESULTS, STORE_DIR, TMP};
 use super::{load_index, remove_if_present, Store};
 
 /// Opens the store `<repo_root>/.jin/`, making it and its parts when missing, with a `.gitignore` holding
@@ -16,7 +16,7 @@ use super::{load_index, remove_if_present, Store};
 /// version.
 pub fn open_store(repo_root: &Path) -> io::Result<Store> {
     let base = repo_root.join(STORE_DIR);
-    for part in [TMP, RECEIPTS, LOGS, RESULTS, MARKS] {
+    for part in [TMP, RECEIPTS, LOGS, RESULTS, MARKS, LOCKS] {
         fs::create_dir_all(base.join(part))?;
     }
     empty_tmp(&base.join(TMP))?;

@@ -23,8 +23,10 @@ impl Store {
     /// a `Reproduce` run of code that is not the folder's own (s14) included, is kept in the store only, so a receipt
     /// read back from the directory always has the scope it was kept with. Then the index is updated (the store's
     /// copies read again, each directory file only when its stamp changed or is racy (`update_index`)) and saved.
-    /// The caller holds the folder's lock (`.jin/lock`): the scope sweep relies on it, since another process's store
-    /// copy has its scope written before its receipt.
+    /// The caller holds the check's lock (`check_lock_path`), and the folder's lock (`.jin/lock`) for a check that is
+    /// not parallel: the scope sweep relies on the check's lock, since another process's store copy of the check has
+    /// its scope written before its receipt. Publish takes the index lock itself around the directory's write and the
+    /// index's save.
     pub fn publish(
         &mut self,
         sealed: &SealedReceipt,

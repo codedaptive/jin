@@ -11,9 +11,9 @@ use super::{LockHeld, RunLock};
 const SHORTEST_PAUSE: Duration = Duration::from_millis(1);
 const LONGEST_PAUSE: Duration = Duration::from_millis(50);
 
-/// Takes the run lock at `path` (the file made if missing), waiting while another caller holds it. While waiting it
-/// calls `on_wait` with the time waited so far once per `interval`, so a caller can say it is waiting and nothing
-/// above it takes the wait for a hang.
+/// Takes the lock at `path` (the file made if missing; its folder must exist), waiting while another caller holds
+/// it. While waiting it calls `on_wait` with the time waited so far once per `interval`, so a caller can say it is
+/// waiting and nothing above it takes the wait for a hang.
 ///
 /// The lock is the standard library's exclusive file lock, `flock(LOCK_EX | LOCK_NB)` on Unix: it belongs to the
 /// open file, so two opens in one process conflict as two processes do, and the system drops it when the process

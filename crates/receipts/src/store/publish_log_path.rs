@@ -13,7 +13,7 @@ impl Store {
     /// (`stage_log_path`, then `publish_staged`). When the copy's character count or hash differs from
     /// `sealed.receipt.log`, it is `PublishError::LogChanged` naming `log_path`, and nothing is kept in the store or
     /// the directory. A log that cannot be opened or read is `PublishError::Io`, and nothing is kept. The caller holds
-    /// the folder's lock (`.jin/lock`), as for `publish`.
+    /// the check's lock, and the folder's lock for a non-parallel check, as for `publish`.
     pub fn publish_log_path(
         &mut self,
         sealed: &SealedReceipt,
