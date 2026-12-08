@@ -42,10 +42,7 @@ pub use directory::{
     read_test_list, test_list_name, write_atomic, DirectoryHeads, DirectoryListing,
 };
 pub use entries::{commit_entries, EntriesError};
-pub use key::{
-    check_definition_hash_with, check_definition_hash_with_index, check_key, make_key, DefinitionHash, KeyError,
-    ReceiptKey,
-};
+pub use key::{check_definition_hash_with_index, check_key, make_key, DefinitionHash, KeyError, ReceiptKey};
 pub use lock::{acquire_lock, LockHeld, RunLock};
 pub use lookup::{
     answer_on_platform, changed_since, changed_since_digests, check_rules_of, dispute_for_check, disputed_tests,
@@ -71,7 +68,7 @@ pub use reproduce::{
     claim_agrees, number_agrees, ran_on_commit_code, receipt_agrees, reproducible_at_commit, verdict_agrees,
     DEFAULT_TOLERANCE,
 };
-pub use run::{run_exclusive_narrowed, run_exclusive_staged, run_locked_staged, RunAnswer, RunError, RunOutput, StagedRunOutput};
+pub use run::{run_locked_staged, RunAnswer, RunError, StagedRunOutput};
 pub use scrub::{
     host_name, looks_secret, machine_label, remove_secrets, scrub_full_receipt, scrub_message, scrub_receipt,
     scrub_test_name, scrub_text, ScrubContext, MESSAGE_LIMIT,

@@ -1,16 +1,17 @@
 use std::cell::Cell;
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use std::sync::{mpsc, Arc, Barrier};
 use std::thread;
 use std::time::Duration;
 
-use receipts::{open_store, seal_receipt_built, Narrowing, ReceiptKey, RunScope, Store, Verdict};
+use receipts::{open_store, seal_receipt, seal_receipt_built, Here, Narrowing, Receipt, ReceiptKey, RunScope, Store, Verdict};
 use serde_json::json;
 use tempfile::TempDir;
 
 use crate::directory::test_receipt;
-use super::{acquire_lock, run_locked_staged, RunAnswer, StagedRunOutput};
+use super::{acquire_lock, run_locked_staged, RunAnswer, RunError, StagedRunOutput};
 
 const INTERVAL: Duration = Duration::from_millis(2);
 const DEADLINE: Duration = Duration::from_secs(30);
@@ -31,6 +32,134 @@ fn output(store: &Store, repo: &Path, check: &str, started: u64, scope: RunScope
     let mut receipt = sealed.receipt;
     receipt.log = staged.log.clone();
     StagedRunOutput { sealed: seal_receipt_built(receipt, "fixture-build"), test_names, scope, staged, results: json!({}) }
+}
+
+fn marks(repo: &Path) -> usize {
+    fs::read_dir(repo.join(".jin/marks")).map(|entries| entries.count()).unwrap_or(0)
+}
+
+#[test]
+fn a_second_call_after_the_first_finished_runs_again() {
+    let repo = repo();
+    let mut store = open_store(repo.path()).unwrap();
+    run_locked_staged(&mut store, "unit", &key(), &Narrowing::default(), false, INTERVAL, &mut |_| {},
+        |store| Ok(output(store, repo.path(), "unit", 1, RunScope::Whole))).unwrap();
+    let calls = Cell::new(0);
+    let mut id = None;
+    let answer = run_locked_staged(&mut store, "unit", &key(), &Narrowing::default(), false, INTERVAL,
+        &mut |_| panic!("the lock was let go"), |store| {
+            calls.set(calls.get() + 1);
+            let second = output(store, repo.path(), "unit", 2, RunScope::Whole);
+            id = Some(second.sealed.receipt.id.clone());
+            Ok(second)
+        }).unwrap();
+    assert_eq!(calls.get(), 1);
+    assert!(matches!(answer, RunAnswer::Ran { receipt, .. } if Some(&receipt.id) == id.as_ref()));
+}
+
+#[test]
+fn a_failed_run_leaves_no_receipt_and_no_mark() {
+    let repo = TempDir::new().unwrap();
+    let mut store = open_store(repo.path()).unwrap();
+    let error = run_locked_staged(&mut store, "unit", &key(), &Narrowing::default(), false, INTERVAL, &mut |_| {}, |_| Err("boom".to_owned())).unwrap_err();
+    assert_eq!(error, RunError::Run("boom".into()));
+    assert!(store.receipts("unit").is_empty());
+    assert!(!repo.path().join("validation").exists());
+    assert_eq!(marks(repo.path()), 0);
+}
+
+/// Holds the folder lock while the holder's outputs are published, then lets the waiter proceed.
+fn waiter_after(holder_outputs: &[StagedRunOutput], narrowing: &Narrowing) -> (RunAnswer, String, usize) {
+    let repo = repo();
+    let mut store = open_store(repo.path()).unwrap();
+    let mut holder = Some(acquire_lock(&store.lock_path(), INTERVAL, &mut |_| {}).unwrap());
+    let mut publish = || {
+        let mut other = open_store(repo.path()).unwrap();
+        for out in holder_outputs {
+            other.publish(&out.sealed, &out.test_names, out.scope, b"run log", &out.results).unwrap();
+        }
+        drop(holder.take());
+    };
+    let calls = Cell::new(0);
+    let mut own_id = None;
+    let answer = run_locked_staged(&mut store, "unit", &key(), narrowing, false, INTERVAL, &mut |_| publish(), |store| {
+        calls.set(calls.get() + 1);
+        let own = output(store, repo.path(), "unit", 9, RunScope::Whole);
+        own_id = Some(own.sealed.receipt.id.clone());
+        Ok(own)
+    }).unwrap();
+    (answer, own_id.unwrap_or_default(), calls.get())
+}
+
+#[test]
+fn a_caller_that_waited_runs_itself_when_the_holder_made_a_failed_scope_run() {
+    let mut holder_output = holder(1, Some("fixture-build"));
+    holder_output.scope = RunScope::Failed;
+    let (answer, own_id, calls) = waiter_after(&[holder_output], &Narrowing::default());
+    assert_eq!(calls, 1);
+    assert!(matches!(answer, RunAnswer::Ran { receipt, .. } if receipt.id == own_id));
+}
+
+#[test]
+fn a_caller_that_waited_runs_itself_when_the_holders_receipt_is_not_available() {
+    let mut holder_output = holder(1, None);
+    holder_output.sealed.receipt.outcome.verdict = Verdict::NotAvailable;
+    holder_output.sealed = seal_receipt(holder_output.sealed.receipt);
+    let (answer, own_id, calls) = waiter_after(&[holder_output], &Narrowing::default());
+    assert_eq!(calls, 1);
+    assert!(matches!(answer, RunAnswer::Ran { receipt, .. } if receipt.id == own_id));
+}
+
+/// A holder's receipt is sealed with the log bytes that its separate store will publish.
+fn holder(started: u64, build: Option<&str>) -> StagedRunOutput {
+    let repo = repo();
+    let store = open_store(repo.path()).unwrap();
+    let mut out = output(&store, repo.path(), "unit", started, RunScope::Whole);
+    let receipt = out.sealed.receipt;
+    out.sealed = match build {
+        Some(build) => seal_receipt_built(receipt, build),
+        None => seal_receipt(Receipt { build: None, signature: None, ..receipt }),
+    };
+    out
+}
+
+fn holder_with_cargo(started: u64, cargo: &str) -> StagedRunOutput {
+    let mut out = holder(started, Some("fixture-build"));
+    let mut receipt = out.sealed.receipt;
+    receipt.tools = BTreeMap::from([("cargo".to_owned(), cargo.to_owned())]);
+    out.sealed = seal_receipt_built(receipt, "fixture-build");
+    out
+}
+
+fn here_with_cargo(cargo: &str) -> Narrowing {
+    let tools = BTreeMap::from([("cargo".to_owned(), cargo.to_owned())]);
+    Narrowing { here: Some(Here { platform: "linux-x86_64".into(), tools }), ..Narrowing::default() }
+}
+
+#[test]
+fn waiting_caller_only_accepts_a_holder_receipt_admitted_by_narrowing() {
+    let build_one = Narrowing { build: Some("build-one".into()), ..Narrowing::default() };
+    let cases = [
+        ("different build", vec![holder(1, Some("build-two"))], build_one.clone(), false),
+        ("unsigned under build", vec![holder(1, None)], build_one.clone(), false),
+        ("matching build", vec![holder(1, Some("build-one"))], build_one.clone(), true),
+        ("unsigned under default", vec![holder(1, None)], Narrowing::default(), false),
+        ("newer refused build shadows admitted holder", vec![holder(1, Some("build-one")),
+            holder(2, Some("build-two"))], build_one, false),
+        ("here with other tool versions", vec![holder_with_cargo(1, "1.80.0")], here_with_cargo("1.81.0"), false),
+        ("here with the same tool versions", vec![holder_with_cargo(1, "1.80.0")], here_with_cargo("1.80.0"), true),
+    ];
+    for (case, holders, narrowing, answered) in cases {
+        let holder_id = holders[0].sealed.receipt.id.clone();
+        let (answer, own_id, calls) = waiter_after(&holders, &narrowing);
+        if answered {
+            assert_eq!(calls, 0, "{case}");
+            assert!(matches!(answer, RunAnswer::AnsweredByFirst(receipt) if receipt.id == holder_id), "{case}");
+        } else {
+            assert_eq!(calls, 1, "{case}");
+            assert!(matches!(answer, RunAnswer::Ran { receipt, .. } if receipt.id == own_id), "{case}");
+        }
+    }
 }
 
 #[test]

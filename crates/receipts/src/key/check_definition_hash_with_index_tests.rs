@@ -1,7 +1,7 @@
 use checks::{definition_with_numbers, read_checks, CheckFile, CheckIndex, MeasureNumber};
 use sha2::{Digest, Sha256};
 
-use super::{check_definition_hash_with, check_definition_hash_with_index};
+use super::check_definition_hash_with_index;
 
 /// SHA-256 of `bytes` as lowercase hex, computed here so the expected hash does not come from the code under test.
 fn sha256_of(bytes: &[u8]) -> String {
@@ -24,6 +24,5 @@ fn one_index_hashes_each_check_with_its_own_numbers() {
     for (check, (case, numbers)) in read.checks.iter().zip(rows) {
         let hash = check_definition_hash_with_index(check, &index);
         assert_eq!(hash, sha256_of(&definition_with_numbers(check, &numbers)), "{case}");
-        assert_eq!(hash, check_definition_hash_with(check, &files), "{case}: one-shot form");
     }
 }

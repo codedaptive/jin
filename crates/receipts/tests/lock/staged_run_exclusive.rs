@@ -6,7 +6,7 @@ use serde_json::json;
 use tempfile::TempDir;
 
 use crate::directory::test_receipt;
-use super::{run_exclusive_staged, RunAnswer, StagedRunOutput};
+use super::{run_locked_staged, RunAnswer, StagedRunOutput};
 
 #[test]
 fn staged_run_publishes_receipt_and_log() {
@@ -20,8 +20,8 @@ fn staged_run_publishes_receipt_and_log() {
     let mut staged_path = None;
     let mut receipt_id = None;
 
-    let answer = run_exclusive_staged(
-        &mut store, "unit", &key, &Narrowing::default(), Duration::from_millis(2),
+    let answer = run_locked_staged(
+        &mut store, "unit", &key, &Narrowing::default(), false, Duration::from_millis(2),
         &mut |_| panic!("no one holds the lock"),
         |store: &Store| {
             let staged = store.stage_log_path(&log_file).unwrap();
