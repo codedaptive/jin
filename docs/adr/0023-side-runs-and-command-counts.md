@@ -52,3 +52,15 @@ writes are not repeated. They run `cargo test`, yet their receipts said "0 passe
   output.
 - Where no runner finds test results, as in a `cargo clippy` command, the receipt says the tests were not counted,
   as a time not measured is never shown as 0 (section 7).
+
+## Amended (same day, asked by Coord-cli; decided by Designer-Jin)
+Before this change, `replaces` was filled only by a run that settled a dispute, so a receipt with a `replaces` was
+read as "once disputed" (section 9). Once every whole run fills it, that reading would call every rerun under an
+unchanged key once disputed, which breaks "answers do not change" above. Working it out from the receipts named
+would not do: a later rerun names the disputed pair too, and a merge can drop a named receipt (section 7). So a
+receipt gains `settles`: for a run that settled a dispute, the receipts that disagreed, which its `replaces` names
+too. Any other run has none.
+- **Section 7, the receipt's parts:** the `replaces` row adds `settles`.
+- **Section 9, a disagreement is a verdict:** the record is read from `settles`, and every answer from that receipt
+  says the check was once disputed.
+- **Section 20:** item 19 names `settles`, and item 36 adds that no answer about a rerun says once disputed.
