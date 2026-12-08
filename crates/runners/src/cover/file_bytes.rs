@@ -9,8 +9,8 @@ use std::path::Path;
 use ccvcslib::{GitVcs, Vcs};
 
 /// The bytes of the file at `path` (repository-relative, with `/`) under `repo_root`, read from disk. A path not on
-/// disk when it is read is one the folder's sparse patterns leave out, or one deleted since the folder was read; its
-/// bytes are the blob `id` from git's object store. Each error names the path.
+/// disk when it is read is one the folder's sparse patterns leave out whose file is absent, or one deleted since the
+/// folder was read; its bytes are the blob `id` from git's object store. Each error names the path.
 pub(crate) fn file_bytes(repo_root: &Path, path: &str, id: &str) -> Result<Vec<u8>, String> {
     match std::fs::read(repo_root.join(path)) {
         Ok(bytes) => Ok(bytes),

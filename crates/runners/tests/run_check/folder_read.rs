@@ -27,11 +27,11 @@ fn one_folder_read_serves_distinct_checks() {
     for args in [
         vec!["add", "."],
         vec!["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "initial"],
-        vec!["update-index", "--skip-worktree", "--", "crates/leaf/src/lib.rs"],
+        vec!["sparse-checkout", "set", "--no-cone", "/*", "!/crates/leaf/src/"],
     ] {
         assert!(Command::new("git").args(args).current_dir(dir.path("")).status().unwrap().success());
     }
-    fs::remove_file(dir.path("crates/leaf/src/lib.rs")).unwrap();
+    assert!(!dir.path("crates/leaf/src/lib.rs").exists(), "the sparse patterns must leave crates/leaf/src/ out");
 
     let mut package = check(Kind::Command, Some("cargo"), &shell("true", "exit 0"));
     package.file = "crates/app/jin.toml".into();
@@ -81,11 +81,11 @@ fn entries_reader_at_reads_manifests_from_a_folder_read() {
     for args in [
         vec!["add", "."],
         vec!["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "initial"],
-        vec!["update-index", "--skip-worktree", "--", "crates/leaf/Cargo.toml"],
+        vec!["sparse-checkout", "set", "--no-cone", "/*", "!/crates/leaf/Cargo.toml"],
     ] {
         assert!(Command::new("git").args(args).current_dir(dir.path("")).status().unwrap().success());
     }
-    fs::remove_file(dir.path("crates/leaf/Cargo.toml")).unwrap();
+    assert!(!dir.path("crates/leaf/Cargo.toml").exists(), "the sparse patterns must leave crates/leaf/Cargo.toml out");
 
     let repository_check = check(Kind::Command, Some("cargo"), &shell("true", "exit 0"));
     let folder = runners::cover::read_folder(&dir.path("")).unwrap();

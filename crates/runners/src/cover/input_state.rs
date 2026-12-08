@@ -6,7 +6,7 @@ pub enum InputState {
     /// A file: the digest of its content and exec bit, as `receipts::bytes_digest` gives it.
     File { digest: String },
     /// A plain folder: the digest of every entry under it, as `tree_digest` gives it; for a jj workspace with no
-    /// `.git`, every entry outside its `.jj`.
+    /// `.git`, every file outside its `.jj` that its `.gitignore` files do not ignore, plus every file jj's `@` holds.
     Folder { digest: String },
     /// A folder that is the top of its own repository, or a git store (a bare repository, a jj workspace's store): the
     /// commit it is on (empty when it has none) and the SHA-256 of its changes not yet committed (the SHA-256 of no

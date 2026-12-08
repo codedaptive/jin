@@ -1,6 +1,5 @@
-//! Spec s7: a sparse jj or git folder with nothing changed inside its patterns is clean (`folder_clean`), though its
-//! left-out paths are not on disk; one edit to a file inside the patterns makes it not clean. The jj rows skip when jj
-//! is not on PATH.
+//! Spec s7: a sparse folder is clean without edits inside its patterns or staged edits, even if a left-out file is
+//! edited on disk. An inside deletion is an edit even with only skip-worktree set. The jj rows skip without jj.
 
 use super::support::TempDir;
 use std::fs;
@@ -40,7 +39,7 @@ fn git(dir: &TempDir, args: &[&str]) {
     assert!(output.status.success(), "git {args:?} failed: {}", String::from_utf8_lossy(&output.stderr));
 }
 
-fn committed(is_jj: bool) -> TempDir {
+fn committed(is_jj: bool, name: &str) -> TempDir {
     let dir = TempDir::new();
     if is_jj {
         jj(&dir.path(""), &["git", "init", "--colocate"]);
@@ -49,13 +48,20 @@ fn committed(is_jj: bool) -> TempDir {
     fs::write(dir.path("keep/k.txt"), "original\n").unwrap();
     fs::create_dir(dir.path("outside")).unwrap();
     fs::write(dir.path("outside/o.txt"), "outside\n").unwrap();
+    fs::write(dir.path("outside/other.txt"), "other\n").unwrap();
     if is_jj {
         jj(&dir.path(""), &["commit", "-m", "initial"]);
         jj(&dir.path(""), &["sparse", "set", "--clear", "--add", "keep"]);
     } else {
         git(&dir, &["add", "."]);
         git(&dir, &["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "initial"]);
-        git(&dir, &["sparse-checkout", "set", "--cone", "keep"]);
+        if name == "git staged left out" {
+            fs::write(dir.path("outside/o.txt"), "staged\n").unwrap();
+            git(&dir, &["add", "outside/o.txt"]);
+        }
+        if name != "git bit-only deleted" {
+            git(&dir, &["sparse-checkout", "set", "--cone", "keep"]);
+        }
     }
     dir
 }
@@ -69,18 +75,35 @@ fn a_sparse_folder_is_clean_until_an_edit_inside_its_patterns() {
         ("jj edited", true, true, false),
         ("git clean", false, false, true),
         ("git edited", false, true, false),
+        ("git staged left out", false, false, false),
+        ("git left out edited on disk", false, false, true),
+        ("git bit-only deleted", false, false, false),
     ] {
         if is_jj && !has_jj {
             println!("skip: jj is not on PATH");
             continue;
         }
-        let dir = committed(is_jj);
-        if dir.path("outside/o.txt").exists() || !dir.path("keep/k.txt").is_file() {
+        let dir = committed(is_jj, name);
+        if name != "git bit-only deleted" && dir.path("outside/other.txt").exists() {
+            failures.push(format!("{name}: sparse checkout did not leave out outside/other.txt"));
+            continue;
+        }
+        if name != "git bit-only deleted" && name != "git staged left out"
+            && (dir.path("outside/o.txt").exists() || !dir.path("keep/k.txt").is_file())
+        {
             failures.push(format!("{name}: sparse checkout did not leave out outside/o.txt and keep keep/k.txt"));
             continue;
         }
         if edit {
             fs::write(dir.path("keep/k.txt"), "edited\n").unwrap();
+        }
+        if name == "git left out edited on disk" {
+            fs::create_dir_all(dir.path("outside")).unwrap();
+            fs::write(dir.path("outside/o.txt"), "edited\n").unwrap();
+        }
+        if name == "git bit-only deleted" {
+            git(&dir, &["update-index", "--skip-worktree", "keep/k.txt"]);
+            fs::remove_file(dir.path("keep/k.txt")).unwrap();
         }
         let got = runners::folder_clean(&dir.path(""));
         if got != Ok(expected) {

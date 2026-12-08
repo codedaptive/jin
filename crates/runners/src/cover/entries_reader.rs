@@ -19,7 +19,7 @@ const EMPTY_BLOB_SHA256: &str = "473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f
 /// through a map from path to entry, built on the first `read_file` and kept for the reader's life (the first entry at
 /// a path wins), and gives a `File` entry's bytes: the bytes it holds, or, for an entry that holds only its git id
 /// (empty bytes), the bytes `file_bytes` reads under the reader's repository top (from disk, or from git's object
-/// store for a path the folder leaves out); a reader made by `new` has no top, so such an entry is an error. An entry
+/// store for a path not on disk); a reader made by `new` has no top, so such an entry is an error. An entry
 /// that holds only git's empty-blob id is empty bytes, with or without a top. A link or submodule
 /// at the path is the error "<path> is not a file", and no entry at it is "no file at <path>". `list_folder` is
 /// `folder_listing` over the entries' paths: an entry directly in the folder lists by its own kind (a submodule as a
