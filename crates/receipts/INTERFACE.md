@@ -60,8 +60,11 @@ through ccvcslib. A path inside a receipt or an entry is repo-relative and `/`-s
 - `DefinitionHash`: a definition hash as the caller has it, raw bytes or a hex string.
 - `KeyError`: `NotHex`, a part of the key that is empty or not hex.
 - `make_key(code_hash, definition)`: a key, or `KeyError::NotHex`. Both parts are stored lowercase.
-- `check_definition_hash_with(check, files)`: the check's definition hash, with a measure's numbers read from `files`,
-  the check files the check came from.
+- `check_definition_hash_with_index(check, index)`: the check's definition hash, with a measure's numbers taken from
+  `index`, a `checks::CheckIndex` built over the check files the check came from. One index serves many checks, and
+  each file is parsed at most once.
+- `check_definition_hash_with(check, files)`: the one-shot form of `check_definition_hash_with_index`: it builds a
+  `CheckIndex` over `files`, the check files the check came from, on each call, and gives the same hash.
 - `check_key(entries, check, files)`: the key the check's receipt answers for over `entries`. The check's own results
   file is left out of the code even where `also` names it.
 

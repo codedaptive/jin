@@ -1,11 +1,10 @@
-use checks::{definition_with_numbers, measure_numbers, Check, CheckFile};
+use checks::{Check, CheckFile, CheckIndex};
 
-use crate::digest::sha256_hex;
+use super::check_definition_hash_with_index;
 
-/// The check's definition hash with a measure's numbers: SHA-256, lowercase hex, of the bytes
-/// checks::definition_with_numbers writes for it and the numbers checks::measure_numbers finds for it in `files`, the
-/// check files it was read from (the slice given to read_checks). A check that is not a measure has no numbers, so
-/// only its definition bytes are hashed.
+/// The one-shot form of check_definition_hash_with_index over `files`, the check files the check was read from (the
+/// slice given to read_checks): it builds a CheckIndex per call, so for many checks over the same files build one
+/// CheckIndex and call check_definition_hash_with_index.
 pub fn check_definition_hash_with(check: &Check, files: &[CheckFile]) -> String {
-    sha256_hex(&definition_with_numbers(check, &measure_numbers(files, check)))
+    check_definition_hash_with_index(check, &CheckIndex::new(files))
 }
