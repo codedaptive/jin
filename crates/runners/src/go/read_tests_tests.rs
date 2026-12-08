@@ -1,11 +1,13 @@
 use super::json_entries_tests::{entry, TABLE_JSON};
 use super::plain_entries_tests::{TABLE_PLAIN, TABLE_V};
 use super::read_tests::read_tests;
+use crate::text::RunLog;
 use crate::TestOutcome::{self, Failed, Passed, Skipped};
 
 /// (name, outcome) of each entry, sorted by name: `-json` lists a parent after its rows, `-v` before them.
 fn outcomes(output: &str) -> Vec<(String, TestOutcome)> {
-    let mut found: Vec<_> = read_tests(output).into_iter().map(|entry| (entry.name, entry.outcome)).collect();
+    let entries = read_tests(&RunLog::text(output));
+    let mut found: Vec<_> = entries.into_iter().map(|entry| (entry.name, entry.outcome)).collect();
     found.sort_by(|a, b| a.0.cmp(&b.0));
     found
 }
@@ -48,7 +50,7 @@ const PLAIN_WITH_V: &str = concat!(
 #[test]
 fn read_tests_of_a_plain_check_with_the_added_v_gives_every_test() {
     assert_eq!(
-        read_tests(PLAIN_WITH_V),
+        read_tests(&RunLog::text(PLAIN_WITH_V)),
         vec![
             entry("TestPass", Passed, None, None),
             entry("TestFail", Failed, Some("m_test.go:8"), Some("want 2, got 3")),
@@ -62,7 +64,7 @@ fn read_tests_of_a_plain_check_with_the_added_v_gives_every_test() {
 #[test]
 fn read_tests_of_a_plain_run_without_v_gives_only_the_failures() {
     assert_eq!(
-        read_tests(TABLE_PLAIN),
+        read_tests(&RunLog::text(TABLE_PLAIN)),
         vec![
             entry("TestFail", Failed, Some("t_test.go:6"), Some("want 2, got 3")),
             entry("TestTable", Failed, Some("t_test.go:12"), Some("bad row")),

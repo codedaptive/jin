@@ -1,4 +1,11 @@
-use super::ran_no_tests;
+use super::{ran_no_tests as ran_no_tests_in, read_tests};
+use crate::text::RunLog;
+
+/// `ran_no_tests` of `output` as a log, with the entries `read_tests` reads from it, as `cargo_verdict` is given them.
+fn ran_no_tests(output: &str) -> bool {
+    let log = RunLog::text(output);
+    ran_no_tests_in(&log, &read_tests(&log))
+}
 
 #[test]
 fn a_libtest_summary_with_passed_tests_ran() {

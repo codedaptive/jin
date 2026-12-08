@@ -2,6 +2,8 @@ use super::build_errors_tests::BROKEN_JSON;
 use super::json_entries_tests::TABLE_JSON;
 use super::plain_entries_tests::{TABLE_PLAIN, TABLE_V};
 use super::ran_no_tests::ran_no_tests;
+use super::read_tests::read_tests;
+use crate::text::RunLog;
 
 /// `go test -json ./skipped` recorded with go 1.27.3: the package's one test skips.
 pub(crate) const SKIPPED_JSON: &str = r#"{"Time":"2026-11-21T14:21:55.218248-06:00","Action":"start","Package":"example.com/m/skipped"}
@@ -65,6 +67,7 @@ fn ran_no_tests_counts_tests_that_ran_not_packages_or_skips() {
         ("all-json without the ok package", &all_json.replace(OK_JSON, ""), true),
     ];
     for (name, output, expected) in rows {
-        assert_eq!(ran_no_tests(output), expected, "{name}");
+        let log = RunLog::text(output);
+        assert_eq!(ran_no_tests(&log, &read_tests(&log)), expected, "{name}");
     }
 }

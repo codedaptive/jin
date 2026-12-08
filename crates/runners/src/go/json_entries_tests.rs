@@ -100,7 +100,6 @@ fn json_entries_gives_each_ended_test_and_row_in_event_order() {
         (NORUN_JSON, vec![]),
     ];
     for (output, expected) in rows {
-        let events: Vec<_> = output.lines().filter_map(parse_event).collect();
-        assert_eq!(json_entries(&events), expected, "output: {output}");
+        assert_eq!(json_entries(output.lines().filter_map(parse_event)), expected, "output: {output}");
     }
 }

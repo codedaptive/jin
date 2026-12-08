@@ -1,6 +1,13 @@
 use receipts::{Outcome, Verdict};
 
-use super::cargo_verdict;
+use super::{cargo_verdict as cargo_verdict_in, read_tests};
+use crate::text::RunLog;
+
+/// `cargo_verdict` of `output` as a log, with the entries `read_tests` reads from it, as `cargo_read` gives them.
+fn cargo_verdict(output: &str, exit_code: Option<i32>, broken_when: &[String]) -> Outcome {
+    let log = RunLog::text(output);
+    cargo_verdict_in(&log, &read_tests(&log), exit_code, broken_when)
+}
 
 const PASSED: &str = "     Running unittests src/lib.rs (target/debug/deps/adder-1a2b3c)\n\n\
 running 2 tests\ntest tests::a ... ok\ntest tests::b ... ok\n\n\

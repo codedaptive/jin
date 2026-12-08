@@ -11,14 +11,19 @@
 //! such line, so a parallel run gives no skipped XCTest entries. Swift Testing prints `Test <name> skipped` in
 //! either run, so its skipped tests are skipped entries.
 
+mod after_count;
 mod broken_phrases;
 mod build_errors;
 mod build_seconds;
 mod filter_command;
 mod is_place;
+mod issue;
+mod issue_line;
+mod issue_wants;
 mod parse_swift_version;
 mod pinning_files;
 mod ran_no_tests;
+mod read_issues;
 mod read_tests;
 mod runner;
 mod swift_read;

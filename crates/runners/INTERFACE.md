@@ -93,6 +93,8 @@ it, so a run's before and after hashes are never one shared read. One read is sh
   `(unreadable)`.
 - `build_time(check, output)`: the build time the check's runner reads from the run's log, as a `TimeAnswer`:
   `NotObserved` where it shows none, never `NotApplicable` (spec s7, s11).
+- `build_time_from_log(check, log)`: `build_time` for the run's log in the file at `log`, read line by line;
+  `NotObserved` where it shows none or cannot be read (spec s7, s11).
 - `narrows(check, names)`: whether a run with `names` runs only those tests: the decision `run_check` makes, false with
   no names (spec s10).
 - `pinning_files_for(runner)`: the files that pin that runner's toolchain and dependencies, which go into every cover;
@@ -145,21 +147,30 @@ it, so a run's before and after hashes are never one shared read. One read is sh
 
 ## Readers (spec s9, s10)
 
-Each reads what a run left (its output, or a JUnit results file) and decides nothing about how the run is started.
+Each reads what a run left (its log, a `text::RunLog`, or a JUnit results file) and decides nothing about how the
+run is started.
 `hung` and `not available` are decided by the run, never by a reader.
 
-- `broken::find_broken(output, builtin, extra)`: the first line of the output containing a phrase of the runner's or the
-  check's `broken_when`, ignoring case, or `None`. An empty phrase is left out.
-- `command::command_verdict(exit_code, output, broken_when)`: a `command` check's outcome: `broken` on a `broken_when`
-  line or a signal, else `proven` on exit 0 and `failed` otherwise. It never gives `no tests`.
-- `junit::read_junit(text)`: the entries of a JUnit XML file, or an error naming why it cannot be read.
+- `broken::find_broken(lines, builtin, extra)`: the first of `lines` (a run's `text::RunLog::plain_lines`, colour
+  already stripped), trimmed, containing a phrase of the runner's or the check's `broken_when`, ignoring case, or
+  `None`. An empty phrase is left out.
+- `command::command_verdict(exit_code, log, broken_when)`: a `command` check's outcome from its `text::RunLog`:
+  `broken` on a `broken_when` line or a signal, else `proven` on exit 0 and `failed` otherwise. It never gives
+  `no tests`.
+- `junit::read_junit(reader)`: the entries of a JUnit XML file read from `reader` as it streams, or an error naming why
+  it cannot be read.
 - `junit::junit_verdict(..)`: the outcome of a run whose results are that file; results that cannot be read are
   `broken`, never a pass.
 - `text::strip_colour(text)`: the text without terminal escape sequences.
-- Each of `cargo`, `pytest`, `swift` and `vitest` exports the same duties of spec s10, each from that tool's output:
-  - `read_tests(output)`: one entry per test.
-  - `ran_no_tests(output)`: true when nothing shows a test ran.
-  - `build_errors(output)` (`pytest`: `collection_errors`): the first errors of a build that failed, or `None`.
+- `text::RunLog`: a run's log, read one line at a time and never held whole: `RunLog::file(path)` for a log file,
+  `RunLog::text(text)` for text a caller already holds. `lines()` and `plain_lines()` (colour stripped from the stream,
+  so equal to stripping the whole text then splitting it) each give a pass from the start; `error()` is the first read
+  error of any pass. A run whose log cannot be read is `broken` (spec s9).
+- Each of `cargo`, `pytest`, `swift` and `vitest` exports the same duties of spec s10, each from the run's
+  `text::RunLog`:
+  - `read_tests(log)`: one entry per test, read line by line.
+  - `ran_no_tests(log, entries)`: true when nothing shows a test ran.
+  - `build_errors(log)` (`pytest`: `collection_errors(log)`): the first errors of a build that failed, or `None`.
   - `<runner>_verdict(..)` (`cargo_verdict`, `pytest_verdict`, `swift_verdict`, `vitest_verdict`): the outcome of a
     finished run. A build that failed is `failed` with the build's errors as the reason; no test ran is `no tests`
     (spec s20 item 8).

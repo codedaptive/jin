@@ -10,7 +10,10 @@ use super::swift_verdict::swift_verdict;
 use crate::runner::RunLeft;
 use crate::TestEntry;
 
-/// The outcome of a swift run from its logged output, exit code and `broken_when` phrases, and its test entries.
+/// The outcome of a swift run from its log, exit code and `broken_when` phrases, and its test entries: the entries
+/// are read once and handed to the verdict; each reader reads the log line by line in passes of its own, never
+/// holding it.
 pub(crate) fn swift_read(left: RunLeft<'_>) -> (Outcome, Vec<TestEntry>) {
-    (swift_verdict(left.output, Some(left.code), left.broken_when), read_tests(left.output))
+    let entries = read_tests(left.log);
+    (swift_verdict(left.log, Some(left.code), left.broken_when, &entries), entries)
 }

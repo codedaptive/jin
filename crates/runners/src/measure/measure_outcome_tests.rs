@@ -2,6 +2,7 @@ use checks::MeasureNumber;
 use receipts::{Number, Outcome, Verdict};
 
 use super::measure_outcome::measure_outcome;
+use crate::text::RunLog;
 
 const PRINTED: &str = "p50_ms=12.5 ms\nqps=950 req/s\nextra=42 widgets\nnoise line\n  depth=3\nqps=1 again\n";
 
@@ -96,7 +97,7 @@ fn measure_outcome_reads_the_named_numbers() {
     let wrong: Vec<String> = rows
         .into_iter()
         .filter_map(|row| {
-            let got = measure_outcome(row.given, row.output, &row.named);
+            let got = measure_outcome(row.given, &RunLog::text(row.output), &row.named);
             (got != row.want).then(|| format!("{}: got {got:?}, want {:?}", row.label, row.want))
         })
         .collect();

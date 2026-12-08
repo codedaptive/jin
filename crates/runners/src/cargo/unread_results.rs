@@ -1,7 +1,7 @@
 use super::binary_header::binary_header;
 use super::libtest_line::libtest_line;
 use super::libtest_summary::libtest_summary;
-use crate::text::strip_colour;
+use crate::text::RunLog;
 use crate::TestOutcome;
 
 /// What one section of the output says about its libtest results.
@@ -17,11 +17,11 @@ struct Section {
     per_test_line: bool,
 }
 
-/// The gaps between what libtest's summary counts and the per-test results read, in `output` colour stripped,
-/// or None when there is none; `cargo_verdict` decides what a gap does to the run (spec s10). The output is split
-/// into sections by `binary_header`, the lines before any header being a section of their own, and each is read
-/// with `libtest_line` and a pending test that a header or a summary line ends, as `read_tests` reads it outside
-/// nextest's retry blocks; here the retry blocks are read too. A section is
+/// The gaps between what libtest's summary counts and the per-test results read, in `log` colour stripped and
+/// read once, or None when there is none; `cargo_verdict` decides what a gap does to the run (spec s10). The log is
+/// split into sections by `binary_header`, the lines before any header being a section of their own, and each is
+/// read with `libtest_line` and a pending test that a header or a summary line ends, as `read_tests` reads it
+/// outside nextest's retry blocks; here the retry blocks are read too. A section is
 /// compared when it has a summary and at least one per-test line; `cargo test -q` prints no per-test line and
 /// names no test, so its sections are not. Only libtest lines are counted, not nextest status lines: a nextest
 /// `--- STDOUT: ---` block, or a retry's `--- TRY <n> STDOUT: ---` block, opens its binary's section, and the
@@ -30,25 +30,24 @@ struct Section {
 /// f failed`, without `<section>: ` for the lines before any header, followed, when its summaries count 0 failed
 /// and tests were read as failed, by ` (<name>, <name> read as failed)` in the order read; the gaps, in the order
 /// their sections are first seen, are joined by `; ` after `results that could not be read: `.
-pub(crate) fn unread_results(output: &str) -> Option<String> {
-    let plain = strip_colour(output);
+pub(crate) fn unread_results(log: &RunLog<'_>) -> Option<String> {
     let mut sections: Vec<(String, Section)> = vec![(String::new(), Section::default())];
     let mut current = 0;
     let mut pending = None;
-    for line in plain.lines() {
-        if let Some(header) = binary_header(line) {
+    for line in log.plain_lines() {
+        if let Some(header) = binary_header(&line) {
             current = section_index(&mut sections, header);
             pending = None;
             continue;
         }
         let section = &mut sections[current].1;
-        if let Some((passed, failed)) = libtest_summary(line) {
+        if let Some((passed, failed)) = libtest_summary(&line) {
             let (summed_passed, summed_failed) = section.summary.unwrap_or_default();
             section.summary = Some((summed_passed + passed, summed_failed + failed));
             pending = None;
             continue;
         }
-        let read = libtest_line(line, &mut pending);
+        let read = libtest_line(&line, &mut pending);
         match &read {
             Some((_, TestOutcome::Passed)) => section.read.0 += 1,
             Some((name, TestOutcome::Failed)) => {

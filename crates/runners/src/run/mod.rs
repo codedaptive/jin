@@ -8,6 +8,8 @@
 mod before_and_package;
 mod broken;
 mod build_time;
+mod build_time_from;
+mod build_time_from_log;
 mod bun_starts;
 mod check_run;
 mod clean_version_output;
@@ -166,6 +168,7 @@ mod xcrun_starts_tests;
 mod yarn_starts_tests;
 
 pub use build_time::build_time;
+pub use build_time_from_log::build_time_from_log;
 pub use check_run::CheckRun;
 pub(crate) use clean_version_output::clean_version_output;
 pub use narrows::narrows;

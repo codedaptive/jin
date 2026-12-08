@@ -10,7 +10,9 @@ use super::read_tests::read_tests;
 use crate::runner::RunLeft;
 use crate::TestEntry;
 
-/// The outcome of a cargo run from its logged output, exit code and `broken_when` phrases, and its test entries.
+/// The outcome of a cargo run from its log, exit code and `broken_when` phrases, and its test entries, read from
+/// the log once and given to the verdict.
 pub(crate) fn cargo_read(left: RunLeft<'_>) -> (Outcome, Vec<TestEntry>) {
-    (cargo_verdict(left.output, Some(left.code), left.broken_when), read_tests(left.output))
+    let entries = read_tests(left.log);
+    (cargo_verdict(left.log, &entries, Some(left.code), left.broken_when), entries)
 }

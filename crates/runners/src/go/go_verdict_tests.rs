@@ -3,7 +3,9 @@ use receipts::{Outcome, Verdict};
 use super::build_errors_tests::{ALL_PLAIN, BROKEN_JSON, BROKEN_PLAIN};
 use super::go_verdict::go_verdict;
 use super::json_entries_tests::TABLE_JSON;
+use super::read_tests::read_tests;
 use super::ran_no_tests_tests::{NORUN_PLAIN, OK_JSON, SKIPPED_JSON};
+use crate::text::RunLog;
 
 /// (name, output, exit code, broken_when, verdict, reason).
 type Row<'a> = (&'a str, &'a str, Option<i32>, &'a [String], Verdict, &'a str);
@@ -35,6 +37,7 @@ fn go_verdict_takes_the_first_rule_that_applies() {
     ];
     for (name, output, exit_code, broken_when, verdict, reason) in rows {
         let expected = Outcome { verdict, reason: reason.to_string(), exit_code };
-        assert_eq!(go_verdict(output, exit_code, broken_when), expected, "{name}");
+        let log = RunLog::text(output);
+        assert_eq!(go_verdict(&log, &read_tests(&log), exit_code, broken_when), expected, "{name}");
     }
 }

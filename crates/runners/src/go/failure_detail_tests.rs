@@ -1,4 +1,4 @@
-use super::failure_detail::failure_detail;
+use super::failure_detail::FailureDetail;
 
 type Detail = (Option<String>, Option<String>);
 
@@ -28,6 +28,8 @@ fn failure_detail_reads_the_first_go_line_else_the_panic() {
         (&["broken/b.go:3:23: cannot use \"x\" (untyped string constant) as int value"], (None, None)),
     ];
     for (lines, expected) in rows {
-        assert_eq!(failure_detail(lines), expected, "lines: {lines:?}");
+        let mut detail = FailureDetail::default();
+        lines.iter().for_each(|line| detail.add(line));
+        assert_eq!(detail.found(), expected, "lines: {lines:?}");
     }
 }

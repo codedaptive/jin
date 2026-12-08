@@ -1,5 +1,6 @@
 use super::BROKEN_PHRASES;
 use crate::broken::find_broken;
+use crate::text::RunLog;
 
 #[test]
 fn finds_the_lines_that_mean_the_run_broke_and_no_other() {
@@ -15,6 +16,6 @@ fn finds_the_lines_that_mean_the_run_broke_and_no_other() {
     for (case, line, broken) in rows {
         let output = format!("============================= test session starts ==\n{line}\n1 failed in 0.01s\n");
         let expected = broken.then(|| line.to_string());
-        assert_eq!(find_broken(&output, BROKEN_PHRASES, &[]), expected, "{case}");
+        assert_eq!(find_broken(RunLog::text(&output).plain_lines(), BROKEN_PHRASES, &[]), expected, "{case}");
     }
 }

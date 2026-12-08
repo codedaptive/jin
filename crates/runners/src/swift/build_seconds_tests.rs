@@ -1,4 +1,5 @@
 use super::build_seconds::build_seconds;
+use crate::text::RunLog;
 use super::fixtures::*;
 
 #[test]
@@ -20,7 +21,7 @@ fn build_time_contract_reads_and_sums_swift_build_times() {
         ("empty output", "", None),
     ];
     for (case, output, want) in cases {
-        match (build_seconds(output), want) {
+        match (build_seconds(&RunLog::text(output)), want) {
             (Some(got), Some(want)) => assert!((got - want).abs() < 1e-9, "{case}: got {got}, want {want}"),
             (got, want) => assert_eq!(got, want, "{case}"),
         }

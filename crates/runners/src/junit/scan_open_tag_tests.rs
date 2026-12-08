@@ -19,7 +19,7 @@ fn reads_a_bare_tag() {
 fn reads_attributes_in_order() {
     let text = r#"ab<testcase name="t1" classname='C'  time="0.1">"#;
     assert_eq!(
-        scan_open_tag(text, 2),
+        scan_open_tag(&text[2..], 2),
         Ok(tag("testcase", &[("name", "t1"), ("classname", "C"), ("time", "0.1")], false, 48))
     );
 }

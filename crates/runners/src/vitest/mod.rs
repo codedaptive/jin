@@ -30,6 +30,8 @@
 
 mod broken_phrases;
 mod build_errors;
+mod failed_block;
+mod failed_block_read;
 mod failed_command;
 mod is_js_launcher;
 mod pinning_files;
@@ -40,6 +42,7 @@ mod read_tests;
 mod report_command;
 mod runner;
 mod test_name;
+mod verbose_entry;
 mod vitest_read;
 mod vitest_verdict;
 mod vitest_version_probe;

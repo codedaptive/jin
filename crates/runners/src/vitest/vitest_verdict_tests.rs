@@ -4,7 +4,8 @@
 
 use receipts::{Outcome, Verdict};
 
-use super::vitest_verdict;
+use super::{read_tests, vitest_verdict};
+use crate::text::RunLog;
 
 const PASSED: &str = include_str!("samples/passed.txt");
 const NO_TEST_FILES: &str = include_str!("samples/no_test_files.txt");
@@ -52,6 +53,7 @@ fn the_outcome_of_a_finished_run() {
     ];
     for (case, output, exit_code, broken_when, verdict, reason) in rows {
         let expected = Outcome { verdict, reason: reason.to_string(), exit_code };
-        assert_eq!(vitest_verdict(&output, exit_code, broken_when), expected, "{case}");
+        let log = RunLog::text(&output);
+        assert_eq!(vitest_verdict(&log, exit_code, broken_when, &read_tests(&log)), expected, "{case}");
     }
 }

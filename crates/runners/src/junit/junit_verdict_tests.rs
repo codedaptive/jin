@@ -2,6 +2,7 @@ use receipts::{Outcome, Verdict};
 
 use super::junit_verdict::junit_verdict;
 use super::read_junit::read_junit;
+use crate::text::RunLog;
 use crate::{TestEntry, TestOutcome};
 
 fn read(outcomes: &[TestOutcome]) -> Result<Vec<TestEntry>, String> {
@@ -12,13 +13,18 @@ fn outcome(verdict: Verdict, reason: &str, exit_code: Option<i32>) -> Outcome {
     Outcome { verdict, reason: reason.to_string(), exit_code }
 }
 
+/// `junit_verdict` with the run's log given as its text.
+fn verdict_for(read: &Result<Vec<TestEntry>, String>, code: Option<i32>, log: &str, when: &[String]) -> Outcome {
+    junit_verdict(read, code, &RunLog::text(log), when)
+}
+
 const PASSED: TestOutcome = TestOutcome::Passed;
 const FAILED: TestOutcome = TestOutcome::Failed;
 const SKIPPED: TestOutcome = TestOutcome::Skipped;
 
 #[test]
 fn passed_tests_and_exit_zero_are_proven() {
-    assert_eq!(junit_verdict(&read(&[PASSED, SKIPPED]), Some(0), "", &[]), outcome(Verdict::Proven, "", Some(0)));
+    assert_eq!(verdict_for(&read(&[PASSED, SKIPPED]), Some(0), "", &[]), outcome(Verdict::Proven, "", Some(0)));
 }
 
 #[test]
@@ -26,11 +32,11 @@ fn a_broken_when_line_wins_over_everything() {
     let when = vec!["database is locked".to_string()];
     let output = "setup\nERROR: Database is locked, retry\n";
     assert_eq!(
-        junit_verdict(&read(&[FAILED]), None, output, &when),
+        verdict_for(&read(&[FAILED]), None, output, &when),
         outcome(Verdict::Broken, "ERROR: Database is locked, retry", None)
     );
     assert_eq!(
-        junit_verdict(&Err("x".to_string()), Some(0), output, &when),
+        verdict_for(&Err("x".to_string()), Some(0), output, &when),
         outcome(Verdict::Broken, "ERROR: Database is locked, retry", Some(0))
     );
 }
@@ -39,7 +45,7 @@ fn a_broken_when_line_wins_over_everything() {
 fn unreadable_results_are_broken_with_the_reason_even_on_exit_zero() {
     let unreadable = Err("the results file is empty".to_string());
     assert_eq!(
-        junit_verdict(&unreadable, Some(0), "all good", &[]),
+        verdict_for(&unreadable, Some(0), "all good", &[]),
         outcome(Verdict::Broken, "the results file is empty", Some(0))
     );
 }
@@ -47,37 +53,37 @@ fn unreadable_results_are_broken_with_the_reason_even_on_exit_zero() {
 #[test]
 fn a_run_killed_by_a_signal_is_broken() {
     assert_eq!(
-        junit_verdict(&read(&[PASSED]), None, "", &[]),
+        verdict_for(&read(&[PASSED]), None, "", &[]),
         outcome(Verdict::Broken, "the run was killed by a signal", None)
     );
 }
 
 #[test]
 fn a_failed_test_is_failed_even_on_exit_zero() {
-    assert_eq!(junit_verdict(&read(&[PASSED, FAILED]), Some(0), "", &[]), outcome(Verdict::Failed, "", Some(0)));
+    assert_eq!(verdict_for(&read(&[PASSED, FAILED]), Some(0), "", &[]), outcome(Verdict::Failed, "", Some(0)));
 }
 
 #[test]
 fn a_non_zero_exit_is_failed_even_with_all_passed() {
-    assert_eq!(junit_verdict(&read(&[PASSED]), Some(1), "", &[]), outcome(Verdict::Failed, "", Some(1)));
+    assert_eq!(verdict_for(&read(&[PASSED]), Some(1), "", &[]), outcome(Verdict::Failed, "", Some(1)));
 }
 
 #[test]
 fn a_non_zero_exit_with_no_tests_is_failed() {
-    assert_eq!(junit_verdict(&read(&[]), Some(2), "", &[]), outcome(Verdict::Failed, "", Some(2)));
+    assert_eq!(verdict_for(&read(&[]), Some(2), "", &[]), outcome(Verdict::Failed, "", Some(2)));
 }
 
 #[test]
 fn no_entries_or_only_skipped_is_no_tests() {
-    assert_eq!(junit_verdict(&read(&[]), Some(0), "", &[]), outcome(Verdict::NoTests, "", Some(0)));
-    assert_eq!(junit_verdict(&read(&[SKIPPED, SKIPPED]), Some(0), "", &[]), outcome(Verdict::NoTests, "", Some(0)));
+    assert_eq!(verdict_for(&read(&[]), Some(0), "", &[]), outcome(Verdict::NoTests, "", Some(0)));
+    assert_eq!(verdict_for(&read(&[SKIPPED, SKIPPED]), Some(0), "", &[]), outcome(Verdict::NoTests, "", Some(0)));
 }
 
 #[test]
 fn output_with_no_broken_when_phrase_is_not_broken() {
     let when = vec!["database is locked".to_string()];
     assert_eq!(
-        junit_verdict(&read(&[PASSED]), Some(0), "test t0 ok\n", &when),
+        verdict_for(&read(&[PASSED]), Some(0), "test t0 ok\n", &when),
         outcome(Verdict::Proven, "", Some(0))
     );
 }
@@ -91,6 +97,7 @@ fn pytest_xfails_count_with_the_skipped() {
         ("only an xfail", only_xfail, Verdict::NoTests),
     ];
     for (case, xml, verdict) in rows {
-        assert_eq!(junit_verdict(&read_junit(xml), Some(0), "", &[]), outcome(verdict, "", Some(0)), "{case}");
+        let results = read_junit(xml.as_bytes());
+        assert_eq!(verdict_for(&results, Some(0), "", &[]), outcome(verdict, "", Some(0)), "{case}");
     }
 }
