@@ -7,6 +7,7 @@ use receipts::{
 use serde_json::json;
 use tempfile::TempDir;
 
+use crate::store::publish_fixture;
 use crate::support::receipt;
 
 const BUILD: &str = "build-one";
@@ -26,7 +27,7 @@ fn write_back_narrowed_locked_writes_only_admitted_receipts() {
         let current = current_platform();
         let (plain, _, names) = receipt(RunScope::Whole, &current, 1, Verdict::Proven);
         let a = if signed { seal_receipt_built(plain.receipt, BUILD) } else { plain };
-        store.publish(&a, &names, RunScope::Whole, b"", &json!([{"name": "suite::one"}, {"name": "suite::two"}])).unwrap();
+        let (a, _) = publish_fixture(&mut store, &a, &names, RunScope::Whole, b"", &json!([{"name": "suite::one"}, {"name": "suite::two"}])).unwrap();
         let (plain_b, _, names) = receipt(RunScope::Whole, &current, 2, Verdict::Failed);
         let b = if other_build {
             seal_receipt_built(plain_b.receipt, "other-build")
@@ -36,7 +37,7 @@ fn write_back_narrowed_locked_writes_only_admitted_receipts() {
             other.code.after = "d1ff".into();
             seal_receipt(other)
         };
-        store.publish(&b, &names, RunScope::Whole, b"", &json!([{"name": "suite::one"}, {"name": "suite::two"}])).unwrap();
+        let (b, _) = publish_fixture(&mut store, &b, &names, RunScope::Whole, b"", &json!([{"name": "suite::one"}, {"name": "suite::two"}])).unwrap();
         let folder = repo.path().join("validation/jin/unit");
         let file = folder.join(format!("{}.json", a.receipt.id));
         if other_build {
@@ -46,7 +47,7 @@ fn write_back_narrowed_locked_writes_only_admitted_receipts() {
         assert!(!file.exists(), "{case}: A absent before write-back");
         assert!(folder.join(format!("{}.json", b.receipt.id)).exists(), "{case}: B present before write-back");
 
-        let got = store.write_back_narrowed_locked(&a.receipt.id, &narrowing, Duration::from_millis(10), &mut |_| {});
+        let got = store.write_back_narrowed_locked_parallel(&a.receipt.id, &narrowing, false, Duration::from_millis(10), &mut |_| {});
 
         assert_eq!(got.unwrap(), answer, "{case}");
         assert_eq!(repo.path().join(".jin/lock").exists(), answer, "{case}: lock taken");
@@ -74,7 +75,7 @@ fn write_back_narrowed_locked_writes_only_a_receipt_under_the_asked_outside_stat
         let mut recorded = plain.receipt;
         recorded.code.outside = lab("x");
         let a = seal_receipt_built(recorded, BUILD);
-        store.publish(&a, &names, RunScope::Whole, b"", &json!([{"name": "suite::one"}, {"name": "suite::two"}])).unwrap();
+        let (a, _) = publish_fixture(&mut store, &a, &names, RunScope::Whole, b"", &json!([{"name": "suite::one"}, {"name": "suite::two"}])).unwrap();
         let file = repo.path().join(format!("validation/jin/unit/{}.json", a.receipt.id));
         fs::remove_file(&file).unwrap();
         store.refresh().unwrap();
@@ -83,14 +84,14 @@ fn write_back_narrowed_locked_writes_only_a_receipt_under_the_asked_outside_stat
             let mut recorded = plain.receipt;
             recorded.code.outside = lab("y");
             let b = seal_receipt_built(recorded, "other-build");
-            store.publish(&b, &names, RunScope::Whole, b"", &json!([{"name": "suite::one"}, {"name": "suite::two"}])).unwrap();
+            let (b, _) = publish_fixture(&mut store, &b, &names, RunScope::Whole, b"", &json!([{"name": "suite::one"}, {"name": "suite::two"}])).unwrap();
             Some(repo.path().join(format!("validation/jin/unit/{}.json", b.receipt.id)))
         } else {
             None
         };
         let narrowing = Narrowing { build: Some(BUILD.into()), outside: Some(asked), ..Default::default() };
 
-        let got = store.write_back_narrowed_locked(&a.receipt.id, &narrowing, Duration::from_millis(10), &mut |_| {});
+        let got = store.write_back_narrowed_locked_parallel(&a.receipt.id, &narrowing, false, Duration::from_millis(10), &mut |_| {});
 
         assert_eq!(got.unwrap(), answer, "{case}");
         assert_eq!(fs::read(&file).ok(), answer.then(|| a.text.clone().into_bytes()), "{case}: written");

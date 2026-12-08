@@ -7,7 +7,7 @@ use crate::directory::test_receipt;
 use crate::key::ReceiptKey;
 use crate::receipt::{seal_full_receipt, seal_receipt, FullReceipt, RunScope, SealedReceipt, Verdict};
 
-use super::open_store;
+use super::{open_store, publish_fixture};
 
 const LINUX: &str = "linux-x86_64";
 const MAC: &str = "macos-aarch64";
@@ -40,7 +40,7 @@ fn replaced_on_platform_lists_the_checks_directory_receipts_of_the_key_and_platf
     }
     let mut store = open_store(repo.path()).unwrap();
     let (local, names) = test_receipt("unit", LINUX, 4, Verdict::Failed, &["a"]);
-    store.publish(&local, &names, RunScope::Failed, b"", &json!({})).unwrap();
+    publish_fixture(&mut store, &local, &names, RunScope::Failed, b"", &json!({})).unwrap();
 
     let key = ReceiptKey { code: "c0de".into(), definition: "ab12".into() };
     let rows: [(&str, &str, &ReceiptKey, &str, Vec<String>); 4] = [

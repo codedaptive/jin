@@ -5,6 +5,7 @@ use receipts::{
 use serde_json::json;
 use tempfile::tempdir;
 
+use crate::store::publish_fixture;
 use crate::support::receipt;
 
 #[test]
@@ -29,13 +30,13 @@ fn outside_state_narrows_run_answers() {
         let key = key_of(&older);
         let older = seal_receipt_built(older, "build-one");
         let results = json!([{"name": "suite::one"}, {"name": "suite::two"}]);
-        store.publish(&older, &names, RunScope::Whole, b"", &results).unwrap();
+        publish_fixture(&mut store, &older, &names, RunScope::Whole, b"", &results).unwrap();
         if let Some(build) = newer_build {
             let (plain, _, names) = receipt(RunScope::Whole, &platform, 2_000, Verdict::Proven);
             let mut newer = plain.receipt;
             newer.code.outside = outside("b2");
             let newer = seal_receipt_built(newer, build);
-            store.publish(&newer, &names, RunScope::Whole, b"", &results).unwrap();
+            publish_fixture(&mut store, &newer, &names, RunScope::Whole, b"", &results).unwrap();
         }
         let narrowing = Narrowing { build: Some("build-one".into()), outside: Some(outside(asked_digest)), ..Default::default() };
         let candidates = narrowed_candidates(&store.receipts("unit"), &narrowing);

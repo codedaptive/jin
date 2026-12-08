@@ -8,7 +8,7 @@ use crate::directory::test_receipt;
 use crate::lookup::Narrowing;
 use crate::platform::current_platform;
 use crate::receipt::{seal_receipt, seal_receipt_built, RunScope, SealedReceipt, Verdict};
-use crate::store::open_store;
+use crate::store::{open_store, publish_fixture};
 
 /// A proven receipt of check `unit` on this platform with covered code `code` (its key's code).
 fn of_code(started_ms: u64, code: &str, name: &str) -> (SealedReceipt, Vec<String>) {
@@ -25,10 +25,11 @@ fn a_parallel_write_back_removes_an_older_other_key_receipt_and_leaves_a_newer_o
     let mut store = open_store(repo.path()).unwrap();
     let (a, names) = test_receipt("unit", &current_platform(), 2, Verdict::Proven, &["t::a"]);
     let a = seal_receipt_built(a.receipt, "build-one");
-    store.publish(&a, &names, RunScope::Whole, b"", &json!([{"name": "t::a"}])).unwrap();
+    let (a, _) = publish_fixture(&mut store, &a, &names, RunScope::Whole, b"", &json!([{"name": "t::a"}])).unwrap();
     // Of other code and started before `a`: its whole run takes `a` out of the directory.
     let (older, names) = of_code(1, "d1ff", "t::o");
-    store.publish(&older, &names, RunScope::Whole, b"", &json!([{"name": "t::o"}])).unwrap();
+    let (older, _) =
+        publish_fixture(&mut store, &older, &names, RunScope::Whole, b"", &json!([{"name": "t::o"}])).unwrap();
     // Of other code and started after `a`, put in the directory as a pull would.
     let (newer, _) = of_code(5, "e0e0", "t::n");
     let folder = repo.path().join("validation/jin/unit");

@@ -14,7 +14,7 @@ use super::{
     Published, Store,
 };
 
-/// What `Store::publish`, `Store::publish_log_path` and `Store::publish_staged` do (their docs say it), with the log
+/// What `Store::publish_staged` does (its doc says it), with the log
 /// put at the store's `logs/<id>.log` by `keep_log`, given that path and the store's `tmp/`, before anything else of
 /// the receipt is kept. The store's copy and the scope sweep are the check's own files, under the caller's check
 /// lock; the directory's copy (`share_receipt`) and the index's update and save are under the index lock

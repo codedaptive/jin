@@ -8,6 +8,7 @@ use serde_json::json;
 use tempfile::tempdir;
 
 use crate::git_support::{check, commit, git, init, key, matching, write, CHECK};
+use crate::store::publish_fixture;
 
 const BUILD: &str = "build-one";
 
@@ -23,7 +24,8 @@ fn reach_flow_from_base_to_proof_and_write_back() {
     whole_receipt.platform = current_platform();
     let whole = seal_receipt_built(whole_receipt, BUILD);
     let mut store = open_store(repo).unwrap();
-    assert!(store.publish(&whole, &names, RunScope::Whole, b"", &json!({})).unwrap().shared);
+    let (whole, published) = publish_fixture(&mut store, &whole, &names, RunScope::Whole, b"", &json!({})).unwrap();
+    assert!(published.shared);
     drop(store);
     commit(repo, "whole proof");
     let base_sha = git(repo, &["rev-parse", "HEAD"]);
@@ -41,13 +43,14 @@ fn reach_flow_from_base_to_proof_and_write_back() {
     receipt.selection = "reach".into();
     receipt.reach = Some(Reach { tests: vec!["tests/unit.rs".into()], ..reach });
     let sealed = seal_receipt_built(receipt, BUILD);
-    let id = &sealed.receipt.id;
-    let directory_file = repo.join(format!("validation/jin/unit/{id}.json"));
-    let store_file = repo.join(format!(".jin/receipts/unit/{id}.json"));
     let results = json!([{ "name": names[0] }, { "name": names[1] }]);
     let rules = CheckRules::default();
     let mut store = open_store(repo).unwrap();
-    assert!(store.publish(&sealed, &names, RunScope::Reach, b"", &results).unwrap().shared);
+    let (sealed, published) = publish_fixture(&mut store, &sealed, &names, RunScope::Reach, b"", &results).unwrap();
+    assert!(published.shared);
+    let id = &sealed.receipt.id;
+    let directory_file = repo.join(format!("validation/jin/unit/{id}.json"));
+    let store_file = repo.join(format!(".jin/receipts/unit/{id}.json"));
     assert_eq!(fs::read(&directory_file).unwrap(), sealed.text.as_bytes());
     assert_eq!(fs::read(&store_file).unwrap(), sealed.text.as_bytes());
     assert!(answer_on_platform(&store.receipts("unit"), &new_key, &rules, &current_platform()).answer.is_none());
@@ -66,7 +69,7 @@ fn reach_flow_from_base_to_proof_and_write_back() {
     }
 
     // Recreate the local copy and its results after exercising a directory-only rebuild.
-    store.publish(&sealed, &names, RunScope::Reach, b"", &results).unwrap();
+    publish_fixture(&mut store, &sealed, &names, RunScope::Reach, b"", &results).unwrap();
     drop(store);
     commit(repo, "reach proof");
     for (reach_ok, expected) in [(false, None), (true, Some(id.as_str()))] {

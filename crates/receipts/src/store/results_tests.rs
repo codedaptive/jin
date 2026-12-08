@@ -6,7 +6,7 @@ use tempfile::TempDir;
 use crate::directory::test_receipt;
 use crate::receipt::{RunScope, Verdict};
 
-use super::open_store;
+use super::{open_store, publish_fixture};
 
 #[test]
 fn results_returns_published_values_only_for_readable_receipt_ids() {
@@ -24,7 +24,7 @@ fn results_returns_published_values_only_for_readable_receipt_ids() {
         ]);
         let (id, expected) = if let Some(scope) = scope {
             let (sealed, names) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &["t::a", "t::b"]);
-            store.publish(&sealed, &names, scope, b"", &results).unwrap();
+            let (sealed, _) = publish_fixture(&mut store, &sealed, &names, scope, b"", &results).unwrap();
             (sealed.receipt.id, Some(results))
         } else {
             // A traversal would find valid JSON here if the malformed id were not rejected.

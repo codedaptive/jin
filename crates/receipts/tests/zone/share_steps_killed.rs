@@ -9,6 +9,8 @@ use receipts::{
 use serde_json::json;
 use tempfile::TempDir;
 
+use crate::store::publish_fixture;
+
 fn receipt(check: &str, names: &[String], started_ms: u64, verdict: Verdict) -> SealedReceipt {
     seal_receipt(Receipt {
         id: String::new(),
@@ -29,7 +31,12 @@ fn receipt(check: &str, names: &[String], started_ms: u64, verdict: Verdict) -> 
         },
         flaky: Vec::new(), selection: "all".into(), reach: None, only: None,
         time: TimePart { started_ms, wall_seconds: 1.0, cpu_seconds: 0.5, build_seconds: None, load: None },
-        durations: None, log: LogPart { chars: 3, hash: "abcd".into() }, build: None, signature: None,
+        // The `LogPart` of the log `publish` below keeps, b"log" (its SHA-256 worked out with `shasum -a 256`), so
+        // publishing seals the receipt again to the same id: the kill cases block the path of an id whose publish
+        // then fails, and a failed publish returns no receipt.
+        durations: None,
+        log: LogPart { chars: 3, hash: "836ff184e7b41b1e13cb5fd89fa1de98dbbab99e9d2918913ff43b86a5c7c213".into() },
+        build: None, signature: None,
     })
 }
 
@@ -44,8 +51,13 @@ fn names(name: &str) -> Vec<String> {
     vec![format!("suite::{name}")]
 }
 
+/// True when the receipt was kept; a kept receipt has the id it was sealed with (see `receipt`).
 fn publish(store: &mut Store, sealed: &SealedReceipt, names: &[String]) -> bool {
-    store.publish(sealed, names, RunScope::Whole, b"log", &json!({})).is_ok()
+    let published = publish_fixture(store, sealed, names, RunScope::Whole, b"log", &json!({}));
+    if let Ok((kept, _)) = &published {
+        assert_eq!(kept.receipt.id, sealed.receipt.id);
+    }
+    published.is_ok()
 }
 
 fn directory(repo: &Path, check: &str) -> Vec<StoredReceipt> {
@@ -214,7 +226,7 @@ fn r3_killed_before_receipt_rename() {
     drop(store);
     fs::remove_dir(obstruction).unwrap();
     let mut store = reopen(repo.path());
-    store.remove_agreeing_locked("unit", &key, Duration::ZERO, &mut |_| {}).unwrap();
+    store.remove_agreeing_locked_parallel("unit", &key, false, Duration::ZERO, &mut |_| {}).unwrap();
     assert!(!list(repo.path(), "unit", &new).exists());
     assert_only(repo.path(), "unit", &old);
 }
@@ -310,7 +322,7 @@ fn r4_killed_before_list_sweep() {
     drop(store);
     fs::remove_dir(obstruction).unwrap();
     let mut store = reopen(repo.path());
-    store.remove_agreeing_locked("unit", &key, Duration::ZERO, &mut |_| {}).unwrap();
+    store.remove_agreeing_locked_parallel("unit", &key, false, Duration::ZERO, &mut |_| {}).unwrap();
     assert!(list(repo.path(), "unit", &old).is_file());
     assert!(list(repo.path(), "unit", &new).is_file());
     let found = directory(repo.path(), "unit");

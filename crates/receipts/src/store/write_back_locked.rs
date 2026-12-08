@@ -9,7 +9,7 @@ impl Store {
     /// Writes receipt `id` from the store into `validation/jin/` when the directory lacks it (spec s7 write-back),
     /// removing the same check's older receipts for its platform as `write_back_when` says, and returns whether the
     /// receipt is in the directory afterwards. Only a whole run's receipt is written: its scope is `Whole` and its
-    /// verdict is not `not available`, `publish`'s rule for a whole run; any other not in the directory, a reach
+    /// verdict is not `not available`, `publish_staged`'s rule for a whole run; any other not in the directory, a reach
     /// receipt included, answers false. Where a receipt of the same check, platform and key that started later is
     /// already in the directory, that one stands (spec s7): nothing is written and the answer is false, since `id` is
     /// not in the directory and the caller must not answer from it. An older receipt of other code on the platform is

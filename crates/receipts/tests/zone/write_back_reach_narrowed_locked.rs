@@ -4,6 +4,7 @@ use serde_json::json;
 use tempfile::TempDir;
 
 use receipts::{current_platform, open_store, seal_receipt, seal_receipt_built, Narrowing, OutsideEntry, OutsideState, Reach, ReceiptKey, RunScope, Verdict};
+use crate::store::publish_fixture;
 use crate::support::receipt;
 
 const BASE: &str = "a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0";
@@ -28,8 +29,8 @@ fn an_only_receipt_scoped_reach_is_not_written_back_with_narrowing() {
     });
     plain.only = Some(vec!["suite::one".into()]);
     let reach = seal_receipt_built(plain, BUILD);
+    let (reach, _) = publish_fixture(&mut store, &reach, &names, RunScope::Reach, b"", &json!([{"name": "suite::one"}, {"name": "suite::two"}])).unwrap();
     let id = &reach.receipt.id;
-    store.publish(&reach, &names, RunScope::Reach, b"", &json!([{"name": "suite::one"}, {"name": "suite::two"}])).unwrap();
     assert_eq!(store.receipt(id).unwrap().scope, RunScope::Only);
 
     std::fs::write(repo.path().join(format!(".jin/receipts/unit/{id}.scope")), "\"reach\"").unwrap();
@@ -80,7 +81,7 @@ fn write_back_reach_narrowed_locked_admits_matching_reach_and_keeps_later_receip
             base_receipt: serde_json::to_value(&base).unwrap(),
         });
         let reach = seal_receipt_built(plain, BUILD);
-        store.publish(&reach, &names, RunScope::Reach, b"", &json!([{"name": "suite::one"}, {"name": "suite::two"}])).unwrap();
+        let (reach, _) = publish_fixture(&mut store, &reach, &names, RunScope::Reach, b"", &json!([{"name": "suite::one"}, {"name": "suite::two"}])).unwrap();
         let (other, _, names) = receipt(RunScope::Whole, &current, 3, Verdict::Proven);
         let mut receipt = other.receipt;
         if later_same_key {
@@ -93,8 +94,8 @@ fn write_back_reach_narrowed_locked_admits_matching_reach_and_keeps_later_receip
             receipt.code.after = "d1ff".into();
         }
         let other = seal_receipt(receipt);
+        let (other, _) = publish_fixture(&mut store, &other, &names, RunScope::Whole, b"", &json!([{"name": "suite::one"}, {"name": "suite::two"}])).unwrap();
         let other_file = repo.path().join(format!("validation/jin/unit/{}.json", other.receipt.id));
-        store.publish(&other, &names, RunScope::Whole, b"", &json!([{"name": "suite::one"}, {"name": "suite::two"}])).unwrap();
         let file = repo.path().join(format!("validation/jin/unit/{}.json", reach.receipt.id));
         if later_same_key {
             std::fs::remove_file(&file).unwrap();

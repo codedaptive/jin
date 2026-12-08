@@ -11,6 +11,7 @@ use serde_json::json;
 use tempfile::TempDir;
 
 use crate::directory::test_receipt;
+use crate::store::publish_fixture;
 use super::{acquire_lock, run_locked_staged, RunAnswer, RunError, StagedRunOutput};
 
 const INTERVAL: Duration = Duration::from_millis(2);
@@ -76,7 +77,7 @@ fn waiter_after(holder_outputs: &[StagedRunOutput], narrowing: &Narrowing) -> (R
     let mut publish = || {
         let mut other = open_store(repo.path()).unwrap();
         for out in holder_outputs {
-            other.publish(&out.sealed, &out.test_names, out.scope, b"run log", &out.results).unwrap();
+            publish_fixture(&mut other, &out.sealed, &out.test_names, out.scope, b"run log", &out.results).unwrap();
         }
         drop(holder.take());
     };

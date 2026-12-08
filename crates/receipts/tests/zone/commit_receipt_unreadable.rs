@@ -5,6 +5,7 @@ use serde_json::json;
 use tempfile::tempdir;
 
 use crate::git_support::{check, commit, git, init, key, matching, write, CHECK};
+use crate::store::publish_fixture;
 
 #[test]
 fn an_unreadable_receipt_blob_is_refused_by_path_and_the_rest_are_read() {
@@ -15,7 +16,7 @@ fn an_unreadable_receipt_blob_is_refused_by_path_and_the_rest_are_read() {
     let (plain, names) = matching(&key(repo, &c), &c, 100);
     let sealed = seal_receipt_built(plain.receipt, "build-one");
     let mut store = open_store(repo).unwrap();
-    store.publish(&sealed, &names, RunScope::Whole, b"", &json!({})).unwrap();
+    let (sealed, _) = publish_fixture(&mut store, &sealed, &names, RunScope::Whole, b"", &json!({})).unwrap();
     drop(store);
     write(repo, "validation/jin/unit/notreceipt.json", "not json");
     write(repo, "validation/jin/unit/gone.json", "unique missing receipt blob");

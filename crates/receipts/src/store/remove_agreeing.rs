@@ -16,7 +16,7 @@ impl Store {
     /// `receipt_folder` finds it in, `check_id`'s folder or its legacy folder; then removes each list that no
     /// remaining receipt in the check's folders names (`remove_unnamed_lists`), once in the directory and once in each
     /// other place a receipt was removed from (the store); then updates the index (the store's copies read again, each
-    /// directory file only when its stamp changed or is racy (`update_index`)) and saves it, as `publish` does.
+    /// directory file only when its stamp changed or is racy (`update_index`)) and saves it, as `publish_staged` does.
     /// Returns the ids removed. The directory is always swept, so a rerun that answers from it tidies a list a killed
     /// share left (spec s7). Older valid receipts that agree with the kept one stay, as receipts under the same key
     /// do, and an unsigned or mismatched receipt never gets another removed. When this platform's valid receipts

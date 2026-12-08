@@ -12,8 +12,19 @@ mod directory {
 }
 mod receipt {
     pub use receipts::{
-        seal_receipt, CheckPart, CodePart, LogPart, Outcome, Receipt, SealedReceipt, TestsPart, TimePart, Verdict,
+        read_full_receipt_file, seal_full_receipt, seal_full_receipt_built, seal_receipt, CheckPart, CodePart, LogPart,
+        Outcome, Receipt, RunScope, SealedReceipt, TestsPart, TimePart, Verdict,
     };
+}
+/// `publish_fixture` is test-only in the library, so its source is included here.
+#[path = "../../src/store"]
+mod store {
+    mod publish_fixture;
+    pub(crate) use publish_fixture::publish_fixture;
+    pub use receipts::{PublishError, Published, Store};
+}
+mod build {
+    pub use receipts::signature_valid;
 }
 mod test_names {
     pub use receipts::test_list_hash;

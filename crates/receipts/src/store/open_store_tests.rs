@@ -7,7 +7,7 @@ use tempfile::TempDir;
 use crate::directory::test_receipt;
 use crate::receipt::{RunScope, Verdict};
 
-use super::open_store;
+use super::{open_store, publish_fixture};
 
 /// A pid no process has: the largest a pid can be.
 const DEAD_PID: i32 = i32::MAX;
@@ -71,7 +71,8 @@ fn deleting_the_store_gives_the_same_shared_receipts_and_loses_the_log() {
     let repo = TempDir::new().unwrap();
     let (sealed, names) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &["a"]);
     let mut store = open_store(repo.path()).unwrap();
-    store.publish(&sealed, &names, RunScope::Whole, b"the log", &json!({"a": "passed"})).unwrap();
+    let (sealed, _) =
+        publish_fixture(&mut store, &sealed, &names, RunScope::Whole, b"the log", &json!({"a": "passed"})).unwrap();
     let before = store.receipts("unit");
     drop(store);
     fs::remove_dir_all(repo.path().join(".jin")).unwrap();

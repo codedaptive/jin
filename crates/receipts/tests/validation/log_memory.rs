@@ -1,9 +1,9 @@
 //! Streaming a 200 MB log by path takes under 5 MB of extra heap twice over: `log_part_from_path` counting and hashing
-//! it, and `Store::publish_log_path` copying it, counting and hashing as it goes, into the store's `tmp/` and
-//! renaming it to `logs/<id>.log`, with the index update and the directory's copy that publishing does inside the
-//! same measured span. Threshold at log_memory.rs:20, source verbatim: "Orc-Jin #6225, REQ-90: 200 MB log, under
-//! 5 MB extra heap". The log is written in a scratch folder the test makes and removes (TempDir), as is the
-//! repository it is published into.
+//! it, and staging and publishing it: `Store::stage_log_path` copying, counting and hashing it into the store's `tmp/`,
+//! the receipt sealed with the staged `LogPart`, then `Store::publish_staged` renaming it to `logs/<id>.log`, with the
+//! index update and the directory's copy inside the same measured span. Threshold at log_memory.rs:20, source verbatim:
+//! "Orc-Jin #6225, REQ-90: 200 MB log, under 5 MB extra heap". The log is written in a scratch folder the test makes
+//! and removes (TempDir), as is the repository it is published into.
 
 use std::fs::{self, File};
 use std::io::{BufWriter, Write};
@@ -47,20 +47,22 @@ fn log_by_path_keeps_under_five_mb_extra_heap() {
     let repo = TempDir::new().unwrap();
     let mut store = open_store(repo.path()).unwrap();
     let names = vec!["t::a".to_owned()];
-    let sealed = seal_receipt(Receipt {
+    let receipt = Receipt {
         check: CheckPart { id: "log-heap".into(), kind: "test".into(), ..Default::default() },
         outcome: Outcome { verdict: Verdict::Proven, reason: "done".into(), exit_code: Some(0) },
         tests: TestsPart { passed: 1, list: test_list_hash(&names), ..Default::default() },
         platform: "platform-log".into(),
         selection: "all".into(),
-        log: part,
         ..Default::default()
+    };
+    let (sealed, peak) = super::memory::extra_heap(|| {
+        let staged = store.stage_log_path(&log).unwrap();
+        let sealed = seal_receipt(Receipt { log: staged.log.clone(), ..receipt });
+        store.publish_staged(&sealed, &names, RunScope::Whole, staged, &json!({})).unwrap();
+        sealed
     });
-    let (_, peak) = super::memory::extra_heap(|| {
-        store.publish_log_path(&sealed, &names, RunScope::Whole, &log, &json!({})).unwrap()
-    });
-    println!("log heap: publish_log_path {peak} bytes");
-    assert!(peak < THRESHOLD, "log heap: publish_log_path {peak} bytes, threshold {THRESHOLD} bytes");
+    println!("log heap: stage_log_path and publish_staged {peak} bytes");
+    assert!(peak < THRESHOLD, "log heap: stage_log_path and publish_staged {peak} bytes, threshold {THRESHOLD} bytes");
     let kept = repo.path().join(format!(".jin/logs/{}.log", sealed.receipt.id));
     assert_eq!(fs::metadata(kept).unwrap().len(), LOG_BYTES);
 }
