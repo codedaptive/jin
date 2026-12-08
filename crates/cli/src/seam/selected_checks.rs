@@ -22,8 +22,8 @@ type FirstRead = Option<FolderRead>;
 /// order, and the check files read. Any problem in the check files is `SeamError::Problems`. Selected checks whose
 /// cover takes in (`runners::takes_in`: `checks::in_cover`, less what its `ignore` takes out unless `also` names it)
 /// paths the folder's sparse patterns leave out, or whose own `jin.toml` or
-/// `validation/jin/` is left out, refuse the whole selection once, naming every such path, and a folder whose tracked
-/// paths are all such paths once, as the folder (spec s7, s8; `refuse_left_out`). The fourth element is the folder
+/// `validation/jin/` is left out, refuse the whole selection once, naming every such path, and a folder whose paths in
+/// `tracked` are all such paths once, as the folder (spec s7, s8; `refuse_left_out`). The fourth element is the folder
 /// read the refusal made, Some only when that read happened; the first selected check's covered code and package
 /// paths are made from it (`covered_and_key`). It only reads: no store is opened and nothing is written.
 pub(super) fn selected_checks(
@@ -46,8 +46,11 @@ pub(super) fn selected_checks(
 
 /// Refuses the run with one `SeamError::LeftOut` naming every path the folder at `top` leaves out that any of
 /// `selected` takes in, with the checks taking each in (`covered_left_out`), a folder all of whose paths in `tracked`
-/// (git's index) are such paths named once as the folder, the topmost one (`left_out_folders`), and the one fix for
-/// them all (`left_out_fix`). A path `@` does not hold is a deletion, not left out, and is never refused. A package
+/// (as `index_paths` gives them: git's index for the checked-out paths, then every path not checked out) are such
+/// paths named once as the folder, the topmost one (`left_out_folders`), and the one fix for them all
+/// (`left_out_fix`). A stale git index in a colocated jj folder can change only which folders are named whole, and so
+/// the fix line: the refused paths themselves come from `left_out_paths` and `covered_left_out`, which it does not
+/// change. A path `@` does not hold is a deletion, not left out, and is never refused. A package
 /// cover is resolved from every entry git sees, left-out ones included (read from the commit or the index), so a
 /// left-out `Cargo.toml` still resolves it; the folder is read for them only when
 /// left-out paths exist and a selected check has a package cover, and a read that fails is `SeamError::Broke`; an

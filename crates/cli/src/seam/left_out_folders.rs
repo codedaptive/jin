@@ -3,11 +3,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 /// `taken`, every left-out path a selected check takes in with the ids taking it in, with each folder all of whose
-/// paths in `tracked` (git's index, any order, repeats allowed) are in `taken` named once as the folder, without a
-/// trailing slash. The topmost such folder is named; the repository root never is, nor `validation`, so a missing
-/// `validation/jin/` (which spec s7:228 requires in every folder a check runs in) is named `validation/jin`. A
-/// folder's ids are the sorted union of its paths' ids, each once. A path under no named folder stays as it is. The
-/// result is sorted by name, each name once.
+/// paths in `tracked` (as `index_paths` gives them: git's index for the checked-out paths, then every path not checked
+/// out; any order, repeats allowed) are in `taken` named once as the folder, without a trailing slash. A checked-out
+/// path `tracked` lacks is not counted, so it can make a folder named whole, which changes the name in the refusal and
+/// its fix line, never which paths are refused. The topmost such folder is named; the repository root never is, nor
+/// `validation`, so a missing `validation/jin/` (which spec s7:228 requires in every folder a check runs in) is named
+/// `validation/jin`. A folder's ids are the sorted union of its paths' ids, each once. A path under no named folder
+/// stays as it is. The result is sorted by name, each name once.
 pub(crate) fn left_out_folders(taken: Vec<(String, Vec<String>)>, tracked: &[String]) -> Vec<(String, Vec<String>)> {
     let tracked: BTreeSet<&str> = tracked.iter().map(String::as_str).collect();
     let tracked_under = count_by_folder(tracked.iter().copied());

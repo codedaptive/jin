@@ -26,7 +26,8 @@ use crate::proof::cover_refs_with;
 /// else not observed, and the build time is measured when `inputs.build` is, else not observed; `time` keeps the
 /// measured seconds, and a time not measured has no number (a wall or CPU field holds the 0.0 sealing writes,
 /// `build_seconds` is `None`). `log` is `inputs.log`, the staged copy's log part.
-// The rest keeps this FullReceipt literal building when FullReceipt gains a field.
+// `..Default::default()` fills no field of this literal today (every FullReceipt field is set); it stays so the literal
+// still compiles when receipts adds a field, and clippy's `needless_update` is allowed for that.
 #[allow(clippy::needless_update)]
 pub fn full_receipt_from_run(
     check: &Check,
@@ -39,8 +40,8 @@ pub fn full_receipt_from_run(
     let cover: Vec<CoverEntry> = cover_refs_with(check, package, &covered.entries).into_iter().cloned().collect();
     let names: Vec<String> = run.entries.iter().map(|entry| scrub_test_name(&entry.name)).collect();
     let (time, durations) = times(run, inputs.started_ms, &inputs.build);
-    // `reach`, `build` and `signature` are not set here and keep their default; the base also keeps this literal
-    // building when receipts adds a field.
+    // `reach`, `only`, `build` and `signature` are not set here and keep their default; the base also keeps this
+    // literal building when receipts adds a field.
     #[allow(clippy::needless_update)]
     let receipt = Receipt {
         id: String::new(),
@@ -79,7 +80,8 @@ pub fn full_receipt_from_run(
     }
 }
 
-// The rest keeps this CodePart literal building when CodePart gains a field.
+// `files` and `outside` are not set here and keep their default (the caller sets `files`); the base also keeps this
+// literal building when CodePart gains a field.
 #[allow(clippy::needless_update)]
 fn code_part(check: &Check, covered: &CoveredCode, run: &CheckRun, inputs: &RunInputs) -> CodePart {
     let before = run.code_before.clone().unwrap_or_else(|| covered.hash.clone());
