@@ -26,6 +26,7 @@ mod integration {
     mod proven_read_once;
     mod public_folder_helpers;
     mod secret_test_name;
+    mod share_steps_killed;
     mod killed_write;
     mod key_ignores_receipts;
     mod long_check_id;

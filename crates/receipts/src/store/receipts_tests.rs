@@ -1,10 +1,11 @@
 use std::collections::BTreeMap;
+use std::fs;
 
 use serde_json::json;
 use tempfile::TempDir;
 
 use crate::directory::test_receipt;
-use crate::receipt::{seal_receipt, RunScope, SealedReceipt, Verdict};
+use crate::receipt::{seal_full_receipt_built, seal_receipt, FullReceipt, RunScope, SealedReceipt, Verdict};
 
 use super::open_store;
 
@@ -58,4 +59,25 @@ fn a_receipt_published_with_files_comes_back_without_them() {
         seen.sort_by_key(|(_, _, in_directory)| !*in_directory);
         assert_eq!(seen, vec![(whole.receipt.id.clone(), 0, true), (local.receipt.id.clone(), 0, false)], "{case}");
     }
+}
+
+#[test]
+fn a_receipt_a_newer_one_names_in_replaces_is_left_out_but_still_read_by_id() {
+    let repo = TempDir::new().unwrap();
+    let (old, _) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &["a"]);
+    let (plain, _) = test_receipt("unit", "linux-x86_64", 2, Verdict::Failed, &["a"]);
+    let new = seal_full_receipt_built(FullReceipt {
+        receipt: plain.receipt, numbers: vec![], reproduces: None, replaces: vec![old.receipt.id.clone()],
+        skipped_tests: vec![],
+    }, "build-one")
+    .unwrap();
+    let folder = repo.path().join("validation/jin/unit");
+    fs::create_dir_all(&folder).unwrap();
+    for sealed in [&old, &new] {
+        fs::write(folder.join(format!("{}.json", sealed.receipt.id)), &sealed.text).unwrap();
+    }
+    let store = open_store(repo.path()).unwrap();
+    let ids: Vec<_> = store.receipts("unit").into_iter().map(|stored| stored.receipt.id).collect();
+    assert_eq!(ids, vec![new.receipt.id.clone()]);
+    assert_eq!(store.receipt(&old.receipt.id).map(|stored| stored.receipt.id), Some(old.receipt.id.clone()));
 }

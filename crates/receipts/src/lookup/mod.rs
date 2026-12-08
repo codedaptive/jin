@@ -30,6 +30,7 @@ mod on_here_platform;
 mod outside_matches;
 mod reach_answer;
 mod reach_counts;
+mod replaced_ids;
 mod standing;
 mod standing_for_key;
 mod started_order;
@@ -66,6 +67,7 @@ pub(crate) use on_here_platform::on_here_platform;
 pub(crate) use outside_matches::outside_matches;
 pub use reach_answer::reach_answer;
 pub(crate) use reach_counts::reach_counts;
+pub(crate) use replaced_ids::replaced_ids;
 pub use standing::Standing;
 pub use standing_for_key::standing_for_key;
 pub(crate) use started_order::started_order;
@@ -130,6 +132,8 @@ mod outside_matches_tests;
 mod reach_answer_tests;
 #[cfg(test)]
 mod reach_counts_tests;
+#[cfg(test)]
+mod replaced_ids_tests;
 #[cfg(test)]
 mod standing_for_key_tests;
 #[cfg(test)]

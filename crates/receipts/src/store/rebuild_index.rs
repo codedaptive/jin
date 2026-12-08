@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use crate::directory::read_directory_heads;
@@ -11,8 +11,9 @@ use super::{refused_line, store_receipts, StoreIndex};
 /// (`shared_scope`: `Only` for an only receipt, `Reach` for a reach receipt, else `Whole`, so an only receipt placed in
 /// the directory by hand never counts as a whole run), then each of the store's own receipts not already among them,
 /// a line for each directory file that is not a receipt, and every store copy that is not a receipt, whether or not
-/// the directory holds the same receipt. The version is `StoreIndex::VERSION`; `fingerprint` is the directory's,
-/// taken before it was read.
+/// the directory holds the same receipt. `replaces` holds each directory receipt that names others in its `replaces`,
+/// by id; a store-only receipt's are not kept, since only a directory receipt replaces another (`replaced_ids`). The
+/// version is `StoreIndex::VERSION`; `fingerprint` is the directory's, taken before it was read.
 pub(super) fn rebuild_index(repo_root: &Path, base: &Path, fingerprint: String) -> StoreIndex {
     let listing = read_directory_heads(repo_root);
     let shared: BTreeSet<(String, String)> = listing
@@ -20,15 +21,18 @@ pub(super) fn rebuild_index(repo_root: &Path, base: &Path, fingerprint: String) 
         .iter()
         .map(|head| (head.without_files.check.id.clone(), head.without_files.id.clone()))
         .collect();
-    let mut receipts: Vec<StoredReceipt> = listing
-        .heads
-        .into_iter()
-        .map(|head| StoredReceipt {
+    let mut replaces = BTreeMap::new();
+    let mut receipts: Vec<StoredReceipt> = Vec::new();
+    for head in listing.heads {
+        if !head.replaces.is_empty() {
+            replaces.insert(head.without_files.id.clone(), head.replaces);
+        }
+        receipts.push(StoredReceipt {
             scope: shared_scope(&head.without_files),
             receipt: head.without_files,
             in_directory: true,
-        })
-        .collect();
+        });
+    }
     let (local, refused_copies) = store_receipts(base);
     receipts.extend(
         local
@@ -36,5 +40,5 @@ pub(super) fn rebuild_index(repo_root: &Path, base: &Path, fingerprint: String) 
             .filter(|stored| !shared.contains(&(stored.receipt.check.id.clone(), stored.receipt.id.clone()))),
     );
     let refused = listing.refused.iter().map(|error| refused_line(repo_root, error)).collect();
-    StoreIndex { version: StoreIndex::VERSION, fingerprint, receipts, refused, refused_copies }
+    StoreIndex { version: StoreIndex::VERSION, fingerprint, receipts, refused, refused_copies, replaces }
 }
