@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use checks::Check;
 use receipts::{Outcome, Verdict};
 
+use super::counted_reader::counted_reader;
 use super::exited_verdict::exited_verdict;
 use super::reader::Reader;
 use crate::junit::read_as_text;
@@ -17,7 +18,8 @@ use crate::text::RunLog;
 use crate::TestEntry;
 
 /// The reader's outcome and entries for a run that exited with `code`, from the log and, for JUnit, the results
-/// file at `results`, and that file's path when it was read. The log is read line by line (`RunLog::file`), never
+/// file at `results`, and that file's path when it was read; a `command` check's entries are those its
+/// `counted_reader` reads from the log, none when it has none. The log is read line by line (`RunLog::file`), never
 /// held whole. A log that cannot be opened, or whose read fails partway through any pass, is `broken`. A results
 /// file that is not there is given to the reader as `the run wrote no results file at <check.results>`; one that
 /// cannot otherwise be opened or read through as UTF-8 text as
@@ -46,7 +48,7 @@ pub(crate) fn read_exited(
         })
     });
     let read = results.filter(|_| matches!(opened, Some(Ok(_))));
-    let (outcome, entries) = exited_verdict(reader, &check.broken_when, code, &run_log, opened);
+    let (outcome, entries) = exited_verdict(reader, counted_reader(check), &check.broken_when, code, &run_log, opened);
     match run_log.error() {
         Some(error) => unread(&error),
         None => (outcome, entries, read),

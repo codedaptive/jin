@@ -14,6 +14,7 @@ mod bun_starts;
 mod check_run;
 mod clean_version_output;
 mod command_word;
+mod counted_reader;
 mod env_starts;
 mod exited_verdict;
 mod flaky_verdict;
@@ -86,6 +87,8 @@ mod bun_starts_tests;
 mod check_run_tests;
 #[cfg(test)]
 mod command_word_tests;
+#[cfg(test)]
+mod counted_reader_tests;
 #[cfg(test)]
 mod env_starts_tests;
 #[cfg(test)]

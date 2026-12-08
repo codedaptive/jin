@@ -7,6 +7,7 @@ fn run_with(entries: Vec<TestEntry>) -> CheckRun {
     CheckRun {
         outcome: Outcome { verdict: Verdict::Proven, reason: String::new(), exit_code: Some(0) },
         entries,
+        tests_not_counted: false,
         report: None,
         code_before: None,
         code_after: None,

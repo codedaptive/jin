@@ -69,9 +69,13 @@ it, so a run's before and after hashes are never one shared read. One read is sh
 - `RunOptions`: the caller's choices for one run: named tests, a sealed run, the last list of test names and the
   caller's before-read. `run_measure_and_versions_from` does not read `before`; it takes the before read with its
   package paths as a parameter of its own.
-- `CheckRun`: what one run gives: the outcome, the test entries, procio's report, the covered-code hash before and
-  after, the missing tests, and where the results file is and where an earlier one was moved. The default is a run
-  with no verdict: `broken`, nothing started.
+- `CheckRun`: what one run gives: the outcome, the test entries, `tests_not_counted`, procio's report, the covered-code
+  hash before and after, the missing tests, and where the results file is and where an earlier one was moved. A
+  `command` check's entries are what its runner read from the output (`run/counted_reader.rs`); they never change the
+  verdict, which is the exit code, and the check is never rerun. `tests_not_counted` is true for a `command` check's
+  run that read no entries (no runner named or worked out from `run`, none found in the output, or the run did not
+  exit): its receipt says the tests were not counted, never 0. The default is a run with no verdict: `broken`,
+  nothing started.
 - `run_check(check, repo_root, log, scratch, watch, options)`: `run_check_and_versions`' run alone.
 - `run_check_and_versions(check, repo_root, log, scratch, watch, options)`: the `CheckRun` and the tool versions the run
   ran with. It starts the check's program, logs its whole output to `log`, takes the tick, grace, alive line and
