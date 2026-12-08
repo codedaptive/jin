@@ -1,4 +1,8 @@
-use crate::line_col::line_col;
+use crate::line_index::LineIndex;
+
+fn line_col(text: &str, byte: usize) -> (usize, usize) {
+    LineIndex::new(text).line_col(byte)
+}
 
 #[test]
 fn offset_zero_is_line_one_column_one() {
@@ -39,4 +43,17 @@ fn counts_columns_in_characters_not_bytes() {
 fn an_offset_at_the_end_is_just_after_the_last_character() {
     assert_eq!(line_col("abc", 3), (1, 4));
     assert_eq!(line_col("ab\n", 3), (2, 1));
+}
+
+#[test]
+fn an_offset_inside_a_character_is_just_after_it() {
+    // `é` is bytes 0-1 of "é" and bytes 1-2 of "aé\nb".
+    assert_eq!(line_col("é", 1), (1, 2));
+    assert_eq!(line_col("aé\nb", 2), (1, 3));
+}
+
+#[test]
+fn an_offset_beyond_the_end_is_just_after_the_last_character() {
+    assert_eq!(line_col("abc", 10), (1, 4));
+    assert_eq!(line_col("ab\nc", 9), (2, 2));
 }

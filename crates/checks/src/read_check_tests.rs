@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use toml::de::DeTable;
 
+use crate::line_index::LineIndex;
 use crate::read_check::read_check;
 use crate::value_error::ValueError;
 use crate::{Check, CheckFile, Cover, Kind};
@@ -11,7 +12,7 @@ pub(crate) fn read(path: &str, text: &str, in_repo: &dyn Fn(&str) -> bool) -> Re
     let file = CheckFile { path: path.to_string(), text: text.to_string() };
     let doc = DeTable::parse(text).unwrap();
     let item = &doc.get_ref().get("check").unwrap().get_ref().as_array().unwrap()[0];
-    read_check(item.get_ref().as_table().unwrap(), item.span().start, &file, in_repo)
+    read_check(item.get_ref().as_table().unwrap(), item.span().start, &file, &LineIndex::new(text), in_repo)
 }
 
 pub(crate) fn never(_: &str) -> bool {

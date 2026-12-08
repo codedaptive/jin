@@ -2,24 +2,23 @@
 
 use toml::de::DeTable;
 
-use crate::line_col::line_col;
-use crate::{Check, CheckFile};
+use crate::line_index::LineIndex;
+use crate::{Check, CheckIndex};
 
-/// Calls `read` with the table of the `check` array, in the file of `files` whose path is `check.file`, whose `id`
-/// value starts at the check's line and column, and with that file's text. `None` when no file has that path, the
-/// file does not parse, or no table matches.
-pub(crate) fn with_check_table<R>(
-    files: &[CheckFile],
-    check: &Check,
-    read: impl FnOnce(&DeTable<'_>, &str) -> R,
-) -> Option<R> {
-    let file = files.iter().find(|file| file.path == check.file)?;
-    let root = DeTable::parse(&file.text).ok()?;
-    let tables = root.get_ref().get("check").and_then(|items| items.get_ref().as_array()).into_iter().flatten();
-    let table = tables.filter_map(|item| item.get_ref().as_table()).find(|table| {
-        table.get("id").is_some_and(|id| line_col(&file.text, id.span().start) == (check.line, check.col))
-    })?;
-    Some(read(table, &file.text))
+impl<'a> CheckIndex<'a> {
+    /// Calls `read` with the table of the `check` array, in the first file of the index whose path is `check.file`,
+    /// whose `id` value starts at the check's line and column, and with that file's line index. `None` when no file
+    /// has that path, the file does not parse, or no table matches.
+    pub(crate) fn with_check_table<R>(
+        &self,
+        check: &Check,
+        read: impl FnOnce(&DeTable<'a>, &LineIndex<'a>) -> R,
+    ) -> Option<R> {
+        let parsed = self.parsed(self.files.iter().position(|file| file.path == check.file)?);
+        let at = *parsed.ids.get(&(check.line, check.col))?;
+        let items = parsed.root.as_ref().ok()?.get("check")?.get_ref().as_array()?;
+        Some(read(items.get(at)?.get_ref().as_table()?, &parsed.lines))
+    }
 }
 
 #[cfg(test)]
