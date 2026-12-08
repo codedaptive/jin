@@ -1,5 +1,5 @@
 use super::unmatched_globs::unmatched_globs;
-use checks::{Check, CheckFile, Cover};
+use checks::{Check, CheckFile, CheckIndex, Cover};
 use std::cell::OnceCell;
 
 /// The check files of `text` at jin.toml, and the checks read from them, each path item counted as in the repo.
@@ -20,7 +20,8 @@ fn unmatched_globs_places_a_cover_it_cannot_place_at_the_check() {
     let (files, mut checks) = read(&one_check(r#"["src/*.rs"]"#));
     // a cover the caller replaced no longer matches the list written in the file, so its items cannot be placed.
     checks[0].cover = Cover::Paths(vec!["x/*".to_string(), "y".to_string()]);
-    assert_eq!(unmatched_globs(&checks[0], &OnceCell::new(), &files, &["src/a.rs".to_string()]), [("x/*", 2, 6)]);
+    let index = CheckIndex::new(&files);
+    assert_eq!(unmatched_globs(&checks[0], &OnceCell::new(), &index, &["src/a.rs".to_string()]), [("x/*", 2, 6)]);
 }
 
 #[test]
@@ -36,7 +37,8 @@ fn unmatched_globs_initializes_positions_only_when_needed() {
         if let Some(initial) = initial {
             places.set(initial).unwrap();
         }
-        assert_eq!(unmatched_globs(&checks[0], &places, &files, &paths), expected_globs, "{case}");
+        let index = CheckIndex::new(&files);
+        assert_eq!(unmatched_globs(&checks[0], &places, &index, &paths), expected_globs, "{case}");
         assert_eq!(places.get(), expected_places.as_ref(), "{case}");
     }
 }

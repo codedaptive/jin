@@ -20,8 +20,8 @@ type FirstRead = Option<FolderRead>;
 
 /// The repository's top folder holding `folder`, the declared checks `selectors` and `level` select there, in
 /// order, and the check files read. Any problem in the check files is `SeamError::Problems`. Selected checks whose
-/// cover (`checks::in_cover`, less what its `ignore` takes out unless `also` names it) takes in paths the folder's
-/// sparse patterns leave out, or whose own `jin.toml` or
+/// cover takes in (`runners::takes_in`: `checks::in_cover`, less what its `ignore` takes out unless `also` names it)
+/// paths the folder's sparse patterns leave out, or whose own `jin.toml` or
 /// `validation/jin/` is left out, refuse the whole selection once, naming every such path, and a folder whose tracked
 /// paths are all such paths once, as the folder (spec s7, s8; `refuse_left_out`). The fourth element is the folder
 /// read the refusal made, Some only when that read happened; the first selected check's covered code and package
@@ -51,7 +51,8 @@ pub(super) fn selected_checks(
 /// cover is resolved from every entry git sees, left-out ones included (read from the commit or the index), so a
 /// left-out `Cargo.toml` still resolves it; the folder is read for them only when
 /// left-out paths exist and a selected check has a package cover, and a read that fails is `SeamError::Broke`; an
-/// entry holding only its git id is read under `top`. A package that cannot be resolved takes in nothing.
+/// entry holding only its git id is read under `top`. A package that cannot be resolved adds no package paths; its
+/// check still takes in its `also`, starts and pinning files.
 /// With no refusal, that read is returned whole (None when there was none): nothing runs between it and the first
 /// check's start but opening the store, so it is that check's own start-of-run read, and the folder is read once per
 /// check rather than twice for the first.

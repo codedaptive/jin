@@ -11,12 +11,12 @@ pub(crate) struct Declared {
     pub checked: checks::Checked,
     /// The check files read, the slice given to `read_checks`, kept so a measure's numbers reach its key.
     pub files: Vec<checks::CheckFile>,
-    /// The UTF-8 paths git lists in the repository (through ccvcslib): tracked files on disk and not
-    /// skip-worktree, then untracked files not ignored. What a cover glob may match.
+    /// The UTF-8 paths git lists in the repository (through ccvcslib): tracked files that are checked out (not
+    /// in `not_checked_out`), then untracked files not ignored. What a cover glob may match.
     pub paths: Vec<String>,
     /// How many of `paths`, from the first, are the tracked files; the rest are untracked.
     pub tracked: usize,
-    /// The UTF-8 paths in git's index that are not checked out: skip-worktree, outside a sparse cone, or deleted from
-    /// the disk, in git's order.
+    /// The UTF-8 paths not checked out (`not_checked_out_paths`): tracked paths whose file is left out by the
+    /// folder's sparse patterns or deleted, in its order.
     pub not_checked_out: Vec<String>,
 }

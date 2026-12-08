@@ -1,7 +1,7 @@
 //! check_status: what `ccjin status` says of one check from the receipts it is given (spec s8); it runs no check.
-use checks::{Check, CheckFile};
+use checks::{Check, CheckIndex};
 use receipts::{
-    check_definition_hash_with, check_rules_of, flaky_counts, make_key, standing_for_key, unmatched_for_key,
+    check_definition_hash_with_index, check_rules_of, flaky_counts, make_key, standing_for_key, unmatched_for_key,
     verdict_answers, verdict_label, whole_check_receipt, DefinitionHash, Here, Narrowing, ReceiptKey, StoredReceipt,
     Verdict as ReceiptVerdict,
 };
@@ -11,37 +11,39 @@ use super::check_changed::check_changed;
 use super::{disputed_report, failed_beside_dispute, latest_receipt, standing_report, StatusReads};
 use crate::report::{mismatch_text, CheckReport, OtherReceipt, Verdict};
 
-/// `base` answered for `check` on the code it covers now, by its covered-code `hash`, or why that code could not be
-/// read, under the caller's `narrowing` (by default this machine's platform and tools; receipts' lookup also requires
-/// a valid build signature). The key's definition hash is made with `files`, so a measure's numbers are in it; the
-/// report says whether `flaky` counts (`flaky_counts`). Where the check stands on its key (`standing_for_key`, under
-/// its own rules and `narrowing`) decides it when it can, the whole check's receipt across its named platforms
-/// (`whole_check_receipt`: a named platform's `failed`, else `flaky` where flaky does not count, else this machine's)
-/// as its answer. Receipts that disagree on the key, with no counted failure beside them, answer disputed
-/// (`disputed_report`), with the tests `reads.disputed_tests` names; else only a receipt in the shared directory that
-/// answers proves or fails it (`standing_report`), and a fresh check's receipt counts only under `--max-age`. A failure
-/// beside a dispute on another platform still reports the dispute (`failed_beside_dispute`). Every other case is
-/// unproven, with the receipt it nearly had and why it does not answer: the receipt the check stands on, else its
-/// latest receipt of this definition, else the newest at all, else none made here, naming what differs where one of
-/// the key was made elsewhere. No answer carries the "made here" note: counting only this machine's receipts is the
-/// status default. Once the key is made, every report lists each other named platform's newest receipt beside the
-/// answer (`others`, from `standing.others`).
+/// `base` answered for `check` on the code it covers now, by its covered-code `hash` with the package paths that hash
+/// was taken over (empty for a check that covers no package), or why that code could not be read, under the caller's
+/// `narrowing` (by default this machine's platform and tools; receipts' lookup also requires a valid build signature).
+/// The key's definition hash is made with `index`, the caller's one index of the check files, so a measure's numbers
+/// are in it; the report says whether `flaky` counts (`flaky_counts`). Where the check stands on its key
+/// (`standing_for_key`, under its own rules and `narrowing`) decides it when it can, the whole check's receipt across
+/// its named platforms (`whole_check_receipt`: a named platform's `failed`, else `flaky` where flaky does not count,
+/// else this machine's) as its answer. Receipts that disagree on the key, with no counted failure beside them, answer
+/// disputed (`disputed_report`), with the tests `reads.disputed_tests` names; else only a receipt in the shared
+/// directory that answers proves or fails it (`standing_report`), and a fresh check's receipt counts only under
+/// `--max-age`. A failure beside a dispute on another platform still reports the dispute (`failed_beside_dispute`).
+/// Every other case is unproven, with the receipt it nearly had and why it does not answer: the receipt the check
+/// stands on, else its latest receipt of this definition, else the newest at all, else none made here, naming what
+/// differs where one of the key was made elsewhere; what changed since a named receipt is read over the package paths
+/// given (`check_changed`). No answer carries the "made here" note: counting only this machine's receipts is the status
+/// default. Once the key is made, every report lists each other named platform's newest receipt beside the answer
+/// (`others`, from `standing.others`).
 pub fn check_status(
     check: &Check,
-    files: &[CheckFile],
+    index: &CheckIndex<'_>,
     base: CheckReport,
-    hash: Result<&str, &str>,
+    hash: Result<(&str, &[String]), &str>,
     candidates: &[StoredReceipt],
     narrowing: &Narrowing,
     reads: &StatusReads<'_>,
 ) -> CheckReport {
     let rules = check_rules_of(check);
     let base = CheckReport { flaky_counts: flaky_counts(&rules, narrowing), ..base };
-    let hash = match hash {
+    let (hash, package) = match hash {
         Ok(hash) => hash,
         Err(why) => return unproven(base, Some(why.to_string())),
     };
-    let definition = check_definition_hash_with(check, files);
+    let definition = check_definition_hash_with_index(check, index);
     let key = match make_key(hash, DefinitionHash::Hex(&definition)) {
         Ok(key) => key,
         Err(error) => return unproven(base, Some(format!("ccjin cannot make this check's key: {error}"))),
@@ -80,7 +82,7 @@ pub fn check_status(
         })
         .or_else(|| latest_receipt(candidates, &definition));
     match named {
-        Some(stored) => check_changed(base, stored, check, hash, reads),
+        Some(stored) => check_changed(base, stored, check, hash, package, reads),
         None => definition_changed(base, candidates, &key, narrowing.here.as_ref(), || (reads.anywhere)(check)),
     }
 }

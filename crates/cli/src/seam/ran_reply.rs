@@ -1,4 +1,4 @@
-//! ran_reply: what `ccjin run` says of a check it runs under the folder's lock (spec s7, s11). The run itself writes
+//! ran_reply: what `ccjin run` says of a check it runs under its run locks (spec s7, s11). The run itself writes
 //! its receipt into a real store, so it is tested in the integration group's seam::run_one_integration and
 //! integration::run_verb_answer_tests; the arm where another platform's receipt decides is driven by
 //! integration::platform_verb_tests. The broken reply of a run that could not be made is `broken_reply`'s, tested in
@@ -31,7 +31,7 @@ use receipts::{Answer, Receipt, ReceiptKey, RunAnswer, Store};
 /// no count.
 pub(super) fn ran_reply(
     base: CheckReport,
-    plan: RunPlan<'_>,
+    plan: RunPlan<'_, '_>,
     owed: &[String],
     store: &mut Store,
     key: &ReceiptKey,

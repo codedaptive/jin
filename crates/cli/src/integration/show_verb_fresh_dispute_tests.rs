@@ -23,7 +23,7 @@ fn fixture() -> (Scratch, String, String, String) {
         text: fs::read_to_string(repo.0.join("jin.toml")).unwrap(),
     }];
     let check = checks::read_checks(&files, &|_| true).checks.remove(0);
-    assert_eq!(receipt.check.definition_hash, receipts::check_definition_hash_with(&check, &files));
+    assert_eq!(receipt.check.definition_hash, receipts::check_definition_hash_with_index(&check, &checks::CheckIndex::new(&files)));
     fs::remove_file(path).unwrap();
     fs::remove_dir_all(repo.0.join(".jin")).unwrap();
 

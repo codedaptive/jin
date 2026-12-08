@@ -44,15 +44,15 @@ pub struct Wired;
 
 impl Proving for Wired {
     /// Every check in the jin.toml files git tracks anywhere in the repository holding `folder`; an untracked
-    /// check file is not read. A file a check names counts as in the repository when git tracks it or lists it as
-    /// untracked and not ignored. Each .json file in a check's folder under validation/jin/ that is not a
+    /// check file is not read. A file a check names counts as in the repository when git tracks it and it is checked
+    /// out, or git lists it as untracked and not ignored. Each .json file in a check's folder under validation/jin/ that is not a
     /// receipt is a problem naming that file (spec s7). Each one that cannot be read is a problem too, listed after
     /// the others, so the first problem's fix stays the next step (exit 2); when those are the only problems, the
     /// answer is `SeamError::Unreadable` (could not finish, exit 5). Each glob item of a check's `covers` that
-    /// matches no path git lists there (tracked files on disk, not skip-worktree, and untracked files not ignored)
+    /// matches no path git lists there (tracked files that are checked out, and untracked files not ignored)
     /// and no path in git's index, outside validation/jin/ and .jin/, is a problem at the item; one that matches
-    /// only paths in git's index that are not checked out (skip-worktree or missing: outside a sparse cone, or
-    /// deleted) is a note on its check's report, which changes neither verdict nor exit. The directory is only
+    /// only paths in git's index that are not checked out (`not_checked_out_paths` lists them: left out by the
+    /// sparse patterns, or deleted) is a note on its check's report, which changes neither verdict nor exit. The directory is only
     /// read, and no store is opened.
     /// A folder in a jj workspace that is not colocated is refused first, as not a git repository.
     fn checks(&self, folder: &Path) -> Result<Vec<CheckReport>, SeamError> {
@@ -64,14 +64,21 @@ impl Proving for Wired {
             .partition(|e| matches!(e, ReceiptFileError::Io { .. }));
         d.checked.problems.extend(refused.iter().map(|e| problem_from_refused(&d.top, e)));
         let places: Vec<OnceCell<_>> = d.checked.checks.iter().map(|_| OnceCell::new()).collect();
-        d.checked.problems.extend(glob_problems(&d.checked.checks, &places, &d.files, &d.paths, &d.not_checked_out));
+        let check_index = checks::CheckIndex::new(&d.files);
+        d.checked.problems.extend(glob_problems(
+            &d.checked.checks,
+            &places,
+            &check_index,
+            &d.paths,
+            &d.not_checked_out,
+        ));
         d.checked.problems.sort_by(|a, b| (&a.file, a.line, a.col).cmp(&(&b.file, b.line, b.col)));
         let unreadable: Vec<_> = unreadable.iter().map(|e| problem_from_refused(&d.top, e)).collect();
         if d.checked.problems.is_empty() && !unreadable.is_empty() {
             return Err(SeamError::Unreadable(unreadable.iter().map(problem_from_checks).collect()));
         }
         d.checked.problems.extend(unreadable);
-        let notes = glob_notes(&d.checked.checks, &places, &d.files, &d.paths, &d.not_checked_out);
+        let notes = glob_notes(&d.checked.checks, &places, &check_index, &d.paths, &d.not_checked_out);
         let mut reports = checks_answer(&d.checked, &|p| procio::which(p).is_some())?;
         for (report, notes) in reports.iter_mut().zip(notes) {
             report.notes = notes;

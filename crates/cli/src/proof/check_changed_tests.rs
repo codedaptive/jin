@@ -1,6 +1,5 @@
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
-use std::path::Path;
 
 use checks::{Check, Cover, Kind};
 use receipts::{
@@ -59,7 +58,6 @@ fn check_changed_digests_only_the_covered_subset_of_a_stale_receipt() {
         recorded.borrow().clone()
     };
     let reads = StatusReads {
-        top: Path::new("/nonexistent"),
         disputed_tests: &disputed_tests,
         entries: &entries,
         files: &files,
@@ -134,7 +132,7 @@ fn check_changed_digests_only_the_covered_subset_of_a_stale_receipt() {
         files_read.set(0);
         *recorded.borrow_mut() = files_recorded;
         let base = CheckReport { id: "unit".into(), ..CheckReport::default() };
-        assert_eq!(check_changed(base, &receipt, &check, &hash, &reads), expected, "{name}");
+        assert_eq!(check_changed(base, &receipt, &check, &hash, &[], &reads), expected, "{name}");
         assert_eq!(entries_read.get(), reads_expected, "{name}: times the entries were read");
         assert_eq!(*digested.borrow(), digested_expected, "{name}: paths digested");
         assert_eq!(files_read.get(), files_expected, "{name}: times its file was read");

@@ -1,22 +1,30 @@
 use std::fs;
-use std::path::PathBuf;
 
 use checks::{Check, Cover, Kind};
-use receipts::{DurationWord, Outcome, RunScope, ScrubContext, Verdict};
-use runners::{CheckRun, CoveredCode};
+use receipts::{DurationWord, LogPart, Verdict};
 
-use crate::integration::run_verb_support_tests::{invoke, shared_receipt};
+use crate::integration::run_verb_support_tests::{cargo_repo, invoke, shared_receipt, PASSING};
 use crate::integration::scratch_repo::Scratch;
 use crate::integration::shell_words::shell_words;
-use crate::record::{full_receipt_from_run, receipt_from_run, run_log, RunInputs};
+use crate::record::RunInputs;
+use crate::seam::staged_log_of::staged_log_of;
 
 #[cfg(unix)]
 #[test]
 fn run_verb_records_a_fifty_megabyte_log() {
-    // What a run holds of its log is a path: this binding compiles only while `RunInputs.log` is one, so no run
-    // holds the 50 MB below in its inputs.
-    let log_of: fn(&RunInputs) -> &std::path::Path = |inputs| &inputs.log;
-    let _ = log_of;
+    // The destructuring lists every field, so a field added to hold the log's text fails to compile here.
+    let _: fn(&RunInputs) -> &receipts::LogPart = |i| {
+        let RunInputs {
+            scope: _, started_ms: _, platform: _, machine: _, tools: _, commit: _, clean: _, sealed: _,
+            earlier_list: _, replaces: _, settles: _, numbers: _, log, build: _, scrub: _,
+        } = i;
+        log
+    };
+    let _: fn(&receipts::StagedRunOutput) -> &receipts::StagedLog = |o| {
+        let receipts::StagedRunOutput { sealed: _, test_names: _, scope: _, staged, results: _ } = o;
+        staged
+    };
+    let _: fn(&receipts::StagedLog) -> &receipts::LogPart = |s| &s.log;
     let repo = Scratch::repo();
     let home = Scratch::new();
     repo.write("jin.toml", &format!(
@@ -29,103 +37,49 @@ fn run_verb_records_a_fifty_megabyte_log() {
     let receipt = shared_receipt(&repo);
     assert_eq!(receipt.outcome.verdict, Verdict::Proven);
     assert_eq!(receipt.log.chars, 52_428_800);
+    let store = receipts::open_store(&repo.0).unwrap();
+    assert_eq!(store.log(&receipt.id).unwrap().unwrap().len(), 52_428_800);
 }
 
 #[test]
-fn run_log_reads_bytes_or_reports_the_file_error() {
-    let scratch = Scratch::new();
-    let file = scratch.0.join("log");
-    fs::write(&file, b"a\xffb\n").unwrap();
+fn staged_log_of_stages_the_log_or_reports_the_file_error() {
+    let repo = Scratch::repo();
+    let store = receipts::open_store(&repo.0).unwrap();
+    let check = Check::new("demo".into(), "jin.toml".into(), vec!["true".into()], Kind::Command, Cover::Repository);
+    let file = repo.0.join("log");
+    fs::write(&file, b"a\xffb").unwrap();
     let rows = [
-        ("missing", scratch.0.join("missing"), Ok(b"".as_slice())),
-        ("bytes", file, Ok(b"a\xffb\n".as_slice())),
-        ("directory", scratch.0.clone(), Err("the run's log cannot be read:")),
+        ("missing", repo.0.join("missing"), Ok(LogPart { chars: 0, hash: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855".into() })),
+        ("bytes", file, Ok(LogPart { chars: 3, hash: "01ce0241d2a0e71a4fecd5a8d71157fe2787197732fc15d889cbcf36c38e3c68".into() })),
+        ("directory", repo.0.clone(), Err("the run's log cannot be read:")),
     ];
     let mut failures = Vec::new();
     for (name, path, expected) in rows {
-        if std::panic::catch_unwind(|| match expected {
-            Ok(bytes) => assert_eq!(run_log(&path).unwrap(), bytes, "{name}"),
-            Err(prefix) => assert!(run_log(&path).unwrap_err().starts_with(prefix), "{name}"),
-        }).is_err() {
-            failures.push(name);
+        match (staged_log_of(&store, &check, &path), expected) {
+            (Ok((staged, _)), Ok(log)) if staged.log == log && path.is_file() => {},
+            (Err(error), Err(prefix)) if error.starts_with(prefix) => {},
+            (actual, expected) => failures.push(format!("{name}: got {actual:?}, expected {expected:?}")),
         }
     }
-    assert!(failures.is_empty(), "run_log cases failed: {failures:?}");
+    assert!(failures.is_empty(), "staged log cases failed: {failures:#?}");
 }
 
 #[test]
-fn receipt_from_run_records_the_log_in_the_file() {
-    let scratch = Scratch::new();
-    let check = Check::new("unit".into(), "jin.toml".into(), vec!["make".into(), "test".into()], Kind::Command, Cover::Repository);
-    let covered = CoveredCode { entries: Vec::new(), hash: "feed".into() };
-    let run = CheckRun {
-        outcome: Outcome { verdict: Verdict::Proven, reason: String::new(), exit_code: Some(0) },
-        code_before: Some("c0de".into()), code_after: Some("c0de".into()), ..CheckRun::default()
-    };
-    let rows: [(&str, Option<&[u8]>, u64, &str); 3] = [
-        ("invalid UTF-8", Some(b"a\xffb"), 3, "01ce0241d2a0e71a4fecd5a8d71157fe2787197732fc15d889cbcf36c38e3c68"),
-        ("Unicode", Some("h\u{e9}llo\n".as_bytes()), 6, "b95becd154aa095f76c4ca47a5aeb8350d6dfcb838404edfc9dae06628de938d"),
-        ("missing", None, 0, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
-    ];
-    let mut failures = Vec::new();
-    for (name, bytes, chars, hash) in rows {
-        let path = scratch.0.join(name);
-        if let Some(bytes) = bytes {
-            fs::write(&path, bytes).unwrap();
-        }
-        let inputs = RunInputs {
-            scope: RunScope::Whole, started_ms: 1_700_000_000_000, platform: "linux-x86_64".into(),
-            machine: "a1b2c3d4e5f6".into(), tools: Default::default(), commit: Some("9f3e".into()),
-            clean: Some(true), sealed: false, earlier_list: None, replaces: Vec::new(), settles: Vec::new(), numbers: Vec::new(),
-            log: path,
-            scrub: ScrubContext { repo_root: PathBuf::from("/repo"), host_name: "box".into(), env_values: Vec::new() },
-        };
-        if std::panic::catch_unwind(|| {
-            let out = receipt_from_run(&check, &[], &covered, None, &run, inputs).unwrap();
-            assert_eq!(out.sealed.receipt.log.chars, chars, "{name}: chars");
-            assert_eq!(out.sealed.receipt.log.hash, hash, "{name}: hash");
-            assert_eq!(out.log, bytes.unwrap_or_default(), "{name}: bytes");
-        }).is_err() {
-            failures.push(name);
-        }
-    }
-    assert!(failures.is_empty(), "receipt_from_run cases failed: {failures:?}");
-}
-
-#[test]
-fn full_receipt_from_run_records_the_build_time_the_log_shows() {
-    let scratch = Scratch::new();
-    let mut cargo = Check::new("unit".into(), "jin.toml".into(), vec!["cargo".into(), "test".into()], Kind::Test, Cover::Repository);
-    cargo.runner = Some("cargo".into());
-    let command = Check::new("unit".into(), "jin.toml".into(), vec!["make".into(), "test".into()], Kind::Command, Cover::Repository);
-    let finished = |seconds: &str| format!("    Finished `test` profile [unoptimized + debuginfo] target(s) in {seconds}\n");
-    let rows: Vec<(&str, &Check, String, Option<f64>, DurationWord)> = vec![
-        ("cargo Finished", &cargo, finished("0.52s"), Some(0.52), DurationWord::Measured),
-        ("cargo run and rerun", &cargo, format!("{}test a ... FAILED\n{}", finished("0.25s"), finished("1.5s")), Some(1.75), DurationWord::Measured),
-        ("cargo without Finished", &cargo, "error: could not compile\n".into(), None, DurationWord::NotObserved),
-        ("command with Finished", &command, finished("0.52s"), None, DurationWord::NotObserved),
-    ];
-    let covered = CoveredCode { entries: Vec::new(), hash: "feed".into() };
-    let run = CheckRun {
-        outcome: Outcome { verdict: Verdict::Proven, reason: String::new(), exit_code: Some(0) },
-        code_before: Some("c0de".into()), code_after: Some("c0de".into()), ..CheckRun::default()
-    };
-    let mut failures = Vec::new();
-    for (name, check, log, seconds, word) in rows {
-        let path = scratch.0.join("log");
-        fs::write(&path, log).unwrap();
-        let inputs = RunInputs {
-            scope: RunScope::Whole, started_ms: 1_700_000_000_000, platform: "linux-x86_64".into(),
-            machine: "a1b2c3d4e5f6".into(), tools: Default::default(), commit: Some("9f3e".into()),
-            clean: Some(true), sealed: false, earlier_list: None, replaces: Vec::new(), settles: Vec::new(), numbers: Vec::new(),
-            log: path,
-            scrub: ScrubContext { repo_root: PathBuf::from("/repo"), host_name: "box".into(), env_values: Vec::new() },
-        };
-        let receipt = full_receipt_from_run(check, &[], &covered, None, &run, &inputs).receipt;
-        let got = (receipt.time.build_seconds, receipt.durations.map(|durations| durations.build));
-        if got != (seconds, Some(word)) {
-            failures.push(format!("{name}: got {got:?}, want {:?}", (seconds, Some(word))));
-        }
-    }
-    assert!(failures.is_empty(), "{failures:#?}");
+fn run_verb_records_the_build_time_its_log_shows() {
+    let repo = cargo_repo(PASSING);
+    let home = Scratch::new();
+    let (code, out, err) = invoke(&repo, &home, &["run"]);
+    assert_eq!(code, 0, "{out} {err}");
+    let receipt = shared_receipt(&repo);
+    assert_eq!(receipt.durations.as_ref().unwrap().build, DurationWord::Measured);
+    let seconds = receipt.time.build_seconds.unwrap();
+    let log = receipts::open_store(&repo.0).unwrap().log(&receipt.id).unwrap().unwrap();
+    let text = String::from_utf8(log).unwrap();
+    let logged_seconds: f64 = text.lines()
+        .find(|line| line.trim_start().starts_with("Finished "))
+        .unwrap()
+        .rsplit_once(" in ").unwrap().1
+        .strip_suffix('s').unwrap()
+        .parse().unwrap();
+    assert_eq!(seconds, logged_seconds);
 }

@@ -1,13 +1,11 @@
 //! RunInputs: what a receipt needs from the machine and the run besides the check and the run's own result.
 //! No sibling test: it only declares a plain struct, which has no behaviour a test could fail on.
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 
-use receipts::{RunScope, ScrubContext};
+use receipts::{LogPart, RunScope, ScrubContext, TimeAnswer};
 
 /// The facts of one run that come from outside the check and `runners::CheckRun`, gathered by the caller so
-/// `receipt_from_run` reads no clock and runs no program; the one thing it reads from the disk is the run's log, in
-/// the file at `log`.
+/// `receipt_from_run` reads no clock, nothing from the disk and runs no program.
 #[derive(Debug, Clone)]
 pub struct RunInputs {
     /// What kind of run it was: whole, `--failed`, with no check file, or a `ccjin reproduce` of code that is not the
@@ -38,9 +36,11 @@ pub struct RunInputs {
     /// The named numbers a measure's run printed (spec s15), in the order the check names them; empty for any other
     /// run.
     pub numbers: Vec<receipts::Number>,
-    /// The file the run's whole output was logged to; a missing file means the run never started (an empty log). A
-    /// path, not the text: a validation run's log can be hundreds of megabytes.
-    pub log: PathBuf,
+    /// The log part of the run's log as the store staged it (`Store::stage_log_path`): the receipt is sealed from it,
+    /// so it names the copy the store keeps. Its count and hash, never the text: a log can be hundreds of megabytes.
+    pub log: LogPart,
+    /// The build time the check's runner read from the staged copy (`runners::build_time_from_log`).
+    pub build: TimeAnswer,
     /// What the scrub takes out of the receipt before it is sealed.
     pub scrub: ScrubContext,
 }

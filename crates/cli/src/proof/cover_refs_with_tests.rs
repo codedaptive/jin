@@ -155,6 +155,13 @@ fn cover_refs_with_selects_what_the_check_or_the_given_package_paths_cover() {
             ],
         ),
         (
+            "a package given no paths: its also, the file it starts and its pinning files",
+            Check { also: vec!["tests".into()], starts: Some("run.sh".into()), ..app.clone() },
+            None,
+            &entries,
+            vec!["Cargo.lock", "tests/fix.txt", "run.sh"],
+        ),
+        (
             "a package at the top is the whole repository",
             app,
             Some(names(&[".", "Cargo.toml"])),

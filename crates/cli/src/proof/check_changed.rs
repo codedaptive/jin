@@ -1,31 +1,34 @@
 //! check_changed: why a check's receipt does not answer, naming what changed since it (spec s8, `ccjin status`).
 use std::collections::BTreeMap;
 
-use checks::Check;
+use checks::{Check, Cover};
 use receipts::{
     changed_since_digests, check_cover_rules, code_hash_of_digests, verdict_label, CodePart, Receipt, ReceiptFileError,
     StoredReceipt,
 };
 
-use super::{cover_refs_at, StatusReads};
+use super::{cover_refs_with, StatusReads};
 use crate::report::{CheckReport, Verdict};
 
 /// The check's receipt (the one it stands on, else its latest) does not answer: its code changed (the changed paths
 /// say which), or its verdict never answers. A receipt on the same covered-code `hash` reads no entries and digests
 /// none (no file can differ), has no changed paths and the does-not-answer reason. Else ccjin's reading of the cover
-/// (`cover_refs_at` over `reads.entries`, manifests read under `reads.top`) is borrowed from those entries and each
-/// entry of it digested once through `reads.digest`; the changed paths are named only when those digests hash to the
-/// runners crate's `hash`, the files the key was taken over, and against the covered files the receipt's own file
-/// records (`reads.files`, read only then), never the stored receipt's copy. An error reading the entries or the cover
-/// (a package it cannot resolve) answers unproven with no changed paths, the error in the reason. So does the receipt's
-/// file: one that cannot be read says so with the read's error; one that is not a receipt gives that error's text,
-/// which happens only for a file that changed during the call, as the caller refuses such a file under validation/jin/
-/// before any answer and drops such a store copy.
+/// (`cover_refs_with` over `reads.entries`) is borrowed from those entries and each entry of it digested once through
+/// `reads.digest`. A package check is read over `package`, the paths the runners crate resolved its package to when it
+/// took `hash`, so the package is not resolved a second time (one it cannot resolve gives no `hash` and never reaches
+/// here); any other check is read as its cover is written, and `package` (empty for it) is not used. The changed
+/// paths are named only when those digests hash to the runners crate's `hash`, the files the key was taken over, and
+/// against the covered files the receipt's own file records (`reads.files`, read only then), never the stored
+/// receipt's copy. An error reading the entries answers unproven with no changed paths, the error in the reason. So
+/// does the receipt's file: one that cannot be read says so with the read's error; one that is not a receipt gives
+/// that error's text, which happens only for a file that changed during the call, as the caller refuses such a file
+/// under validation/jin/ before any answer and drops such a store copy.
 pub(super) fn check_changed(
     base: CheckReport,
     stood: &StoredReceipt,
     check: &Check,
     hash: &str,
+    package: &[String],
     reads: &StatusReads<'_>,
 ) -> CheckReport {
     let receipt = &stood.receipt;
@@ -43,9 +46,8 @@ pub(super) fn check_changed(
             ..named
         };
     }
-    let cover = match (reads.entries)()
-        .and_then(|entries| cover_refs_at(&runners::EntriesReader::at(reads.top, entries), check, entries))
-    {
+    let package = matches!(check.cover, Cover::Package(_)).then_some(package);
+    let cover = match (reads.entries)().map(|entries| cover_refs_with(check, package, entries)) {
         Ok(cover) => cover,
         Err(why) => {
             let why = format!("ccjin cannot name what changed since receipt {}: {why}", receipt.id);

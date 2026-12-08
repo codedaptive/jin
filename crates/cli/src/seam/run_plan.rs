@@ -1,16 +1,18 @@
-//! RunPlan: what one run of a check under the folder's lock needs beyond the store and the key.
+//! RunPlan: what one run of a check under its run locks needs beyond the store and the key.
 //! No sibling test: it only declares a plain struct, which has no behaviour a test could fail on.
-use checks::{Check, CheckFile};
+use checks::{Check, CheckIndex};
 use receipts::{Narrowing, RunScope};
 use runners::CoveredCode;
 use std::path::Path;
 
-/// The check, the check files it was read from, the repository's top, the covered code its key was made from and
-/// its package cover's paths, the narrowing its answer was asked under, and how it is to run.
-pub(super) struct RunPlan<'a> {
+/// The check, the index of the check files it was read from, the repository's top, the covered code its key was made
+/// from and its package cover's paths, the narrowing its answer was asked under, and how it is to run. The index has
+/// a lifetime of its own (`'f`, its files'): `CheckIndex` is invariant in it, so one index serves every check of a
+/// run while each plan borrows it only as long as the plan lives.
+pub(super) struct RunPlan<'a, 'f> {
     pub check: &'a Check,
-    /// The check files the check was read from, which carry a measure's numbers into its definition hash.
-    pub files: &'a [CheckFile],
+    /// The index of the check files the check was read from, which carry a measure's numbers into its definition hash.
+    pub index: &'a CheckIndex<'f>,
     pub top: &'a Path,
     pub covered: CoveredCode,
     /// The package cover's paths worked out from the manifests before the run; None for any other cover. The
