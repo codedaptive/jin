@@ -51,6 +51,7 @@ fn inputs(scope: RunScope, tools: &[(&str, &str)]) -> RunInputs {
         sealed: false,
         earlier_list: Some("1111222233334444".into()),
         replaces: Vec::new(),
+        settles: Vec::new(),
         numbers: Vec::new(),
         log: PathBuf::new(),
         scrub: ScrubContext { repo_root: PathBuf::from("/repo"), host_name: "box".into(), env_values: Vec::new() },

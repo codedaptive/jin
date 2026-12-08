@@ -37,6 +37,7 @@ fn inputs(replaces: Vec<String>, numbers: Vec<Number>) -> RunInputs {
         sealed: false,
         earlier_list: None,
         replaces,
+        settles: Vec::new(),
         numbers,
         log: PathBuf::new(),
         scrub: ScrubContext { repo_root: PathBuf::from("/repo"), host_name: "box".into(), env_values: Vec::new() },
@@ -46,12 +47,15 @@ fn inputs(replaces: Vec<String>, numbers: Vec<Number>) -> RunInputs {
 #[test]
 fn full_receipt_from_run_carries_the_numbers_and_replaces_and_no_reproduces() {
     let speed = Number { name: "speed".into(), value: 100.0, unit: "ops".into() };
-    let inputs = inputs(vec!["0123456789abcdef".into()], vec![speed.clone()]);
+    let id = "0123456789abcdef".to_string();
+    let earlier = "fedcba9876543210".to_string();
+    let inputs = RunInputs { settles: vec![id.clone()], ..inputs(vec![earlier, id], vec![speed.clone()]) };
     let full = full_receipt_from_run(&check(), &[], &covered(), None, &proven_run(Vec::new(), None), &inputs);
     assert_eq!(full.receipt.log, LogPart::default());
+    assert_eq!(full.settles, vec!["0123456789abcdef".to_string()]);
     assert_eq!(
         (full.numbers, full.replaces, full.reproduces, full.receipt.id),
-        (vec![speed], vec!["0123456789abcdef".to_string()], None, String::new())
+        (vec![speed], vec!["fedcba9876543210".to_string(), "0123456789abcdef".to_string()], None, String::new())
     );
 }
 

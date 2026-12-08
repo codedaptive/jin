@@ -50,6 +50,7 @@ mod ran_reply;
 mod receipt_read_once;
 mod refusal_answer;
 mod refused_notes;
+mod replaces_and_settles;
 mod reply_with_receipt;
 mod reproduce_receipt;
 mod reproduce_target;
@@ -171,6 +172,8 @@ mod ran_broken_tests;
 mod refusal_answer_tests;
 #[cfg(test)]
 mod refused_notes_tests;
+#[cfg(test)]
+mod replaces_and_settles_tests;
 // It runs git, so it is in the integration group: the unit run skips paths holding `integration::`.
 #[cfg(test)]
 #[path = "run_inputs_for_tests.rs"]

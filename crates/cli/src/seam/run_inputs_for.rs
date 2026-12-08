@@ -12,8 +12,8 @@ use std::path::{Path, PathBuf};
 /// patterns leave out is not an edit; `None` when it cannot be told), and the scrub of `top`, the host name and the
 /// caller's environment values (all passed; the scrub replaces those of 8 or more characters, and the values of USER,
 /// LOGNAME, HOME, USERNAME and USERPROFILE whatever their length). The run's own facts are left for the caller to
-/// set: scope `Whole`, start 0, not sealed, no tools, no earlier list, no receipts replaced, no numbers and no log
-/// path (an empty `PathBuf`).
+/// set: scope `Whole`, start 0, not sealed, no tools, no earlier list, no receipts replaced, none settled, no numbers
+/// and no log path (an empty `PathBuf`).
 pub(crate) fn run_inputs_for(top: &Path) -> RunInputs {
     let host = host_name();
     let vcs = GitVcs::default();
@@ -28,6 +28,7 @@ pub(crate) fn run_inputs_for(top: &Path) -> RunInputs {
         sealed: false,
         earlier_list: None,
         replaces: Vec::new(),
+        settles: Vec::new(),
         numbers: Vec::new(),
         log: PathBuf::new(),
         scrub: ScrubContext {

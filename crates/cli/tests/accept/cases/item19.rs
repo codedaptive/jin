@@ -54,7 +54,7 @@ fn item_19_merged_receipts_that_disagree_are_disputed_until_a_fresh_run() {
     });
 }
 
-/// `ccjin run --fresh` in a passes, and the one new receipt's `replaces` names both receipts `before`.
+/// `ccjin run --fresh` in a passes, and the one new receipt's `replaces` and `settles` name both receipts `before`.
 fn settled(c: &mut Checks, w: &World, a: &Path, before: &[String]) {
     let ran = ccjin(w, a, &["run", "--fresh"]);
     c.check(ran.code == Some(0), &format!("ccjin run --fresh in a exits 0 (proven), saw {}", ran.shown()));
@@ -70,6 +70,12 @@ fn settled(c: &mut Checks, w: &World, a: &Path, before: &[String]) {
     let names_both = before.len() == 2 && before.iter().all(|id| replaces.contains(id));
     let id = receipt_id(file);
     c.check(names_both, &format!("receipt {id}'s replaces names both {before:?}, saw {replaces:?}"));
+    let settles: Vec<String> = match json.as_ref().ok().and_then(|j| j.get("settles")) {
+        Some(value) => value.strings().into_iter().map(str::to_string).collect(),
+        None => Vec::new(),
+    };
+    let names_both = before.len() == 2 && settles.len() == 2 && before.iter().all(|id| settles.contains(id));
+    c.check(names_both, &format!("receipt {id}'s settles names both {before:?}, saw {settles:?}"));
 }
 
 /// Clones `base` into `w.root/<name>` and gives the clone a committer: a clone does not copy the local config.

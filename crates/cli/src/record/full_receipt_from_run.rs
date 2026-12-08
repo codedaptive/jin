@@ -20,10 +20,10 @@ use crate::proof::cover_refs_with;
 /// names in `covered` (`receipts::file_digests` with the check's cover rules), with `package`, a package cover's paths
 /// worked out before the run, covered in place of the check's cover; it reads no manifest.
 /// `tests` counts the entries by outcome, lists each failing one with its place and message (`""` where the output
-/// gave none), names the list by
-/// `receipts::test_list_hash` of the scrubbed names, and carries the run's missing tests. `flaky` lists the flaky
-/// entries in order, the same way; they count as passed. The outcome is the run's. The receipt also names the skipped
-/// tests (`skipped_names`), the receipts `inputs.replaces` names and the numbers a measure printed (`inputs.numbers`).
+/// gave none), names the list by `receipts::test_list_hash` of the scrubbed names, and carries the run's missing
+/// tests. `flaky` lists the flaky entries in order, the same way; they count as passed. The outcome is the run's. The
+/// receipt also names the skipped tests (`skipped_names`), `inputs.replaces`, `inputs.settles` and the numbers a
+/// measure printed (`inputs.numbers`).
 /// `durations` says the wall time is measured when the run has a report and the CPU time when the report has one, each
 /// else not observed, and the build time is measured when the check's runner reads one from the log in the file at
 /// `inputs.log` (`runners::build_time_from_log`, line by line), else not observed; `time` keeps the measured seconds,
@@ -74,6 +74,7 @@ pub fn full_receipt_from_run(
         numbers: inputs.numbers.clone(),
         reproduces: None,
         replaces: inputs.replaces.clone(),
+        settles: inputs.settles.clone(),
         skipped_tests: skipped_names(&run.entries),
         ..Default::default()
     }

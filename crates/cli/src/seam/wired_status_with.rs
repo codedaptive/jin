@@ -44,10 +44,10 @@ use std::path::Path;
 /// (receipts' lookup), is dropped before the check is answered, with any older receipt of its key and platform it
 /// shadows, so neither is shown, not even as the receipt the check nearly had. A check whose receipts in the directory
 /// disagree on its code is disputed, naming the tests that both passed and failed as their lists and skipped names in
-/// validation/jin/ and the store give them; an answer whose receipt settled a dispute names the receipts it replaced
-/// (once disputed), and one of a measure shows the numbers its receipt holds. Under the default `here`, each
-/// answer lists each other named platform's newest receipt beside it (`others`). Any problem in the check files is
-/// the answer; no check selected is an empty answer.
+/// validation/jin/ and the store give them; an answer carries the receipts its receipt replaced and settled, one
+/// that settled a dispute saying once disputed, and one of a measure shows the numbers its receipt holds. Under the
+/// default `here`, each answer lists each other named platform's newest receipt beside it (`others`). Any problem in
+/// the check files is the answer; no check selected is an empty answer.
 pub(crate) fn wired_status_with(
     folder: &Path,
     args: &StatusArgs,
