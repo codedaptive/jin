@@ -10,7 +10,7 @@ use receipts::{
 use std::io::Write;
 use std::path::Path;
 
-/// `answer`, a receipt in the store that is not in validation/jin/, once `write_back_narrowed_locked` finds it
+/// `answer`, a receipt in the store that is not in validation/jin/, once `write_back_narrowed_locked_parallel` finds it
 /// there under `narrowing` (written by it, or by another run first), with its file (`<folder>/<id>.json`, relative to
 /// `top`, the repository root the store was opened at, in the folder `shared_folder` finds it in). When nothing is
 /// written (a receipt `narrowing` refuses, a store-only kind, test names that cannot be read, or a later receipt of
@@ -18,7 +18,10 @@ use std::path::Path;
 /// file: among the receipts `narrowing` admits for the platforms `rules` names (`narrowed_for_platforms`), the receipt
 /// `answer_on_platform` gives on `key` under `rules` on this platform, a sealed run's only when `sealed` (`--sealed`), when it is in the directory and is not the refused
 /// receipt. Otherwise `None`, and the caller runs the check; a write or read that fails says so on stderr first. The
-/// refused receipt never answers.
+/// refused receipt never answers. The write-back takes the check's run locks (spec s11): with `parallel`, the check's
+/// `parallel` flag, only the check's lock (then the index lock), so it does not wait for other checks in the folder;
+/// otherwise the folder's lock first.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn answer_written_back(
     store: &mut Store,
     top: &Path,
@@ -27,9 +30,10 @@ pub(super) fn answer_written_back(
     rules: &CheckRules,
     narrowing: &Narrowing,
     sealed: bool,
+    parallel: bool,
 ) -> Option<(Answer, Option<String>)> {
     let id = &answer.receipt.id;
-    match store.write_back_narrowed_locked(id, narrowing, WAIT_LINE_EVERY, &mut say_waiting) {
+    match store.write_back_narrowed_locked_parallel(id, narrowing, parallel, WAIT_LINE_EVERY, &mut say_waiting) {
         Ok(true) => {
             let file = shared_folder(store, top, id).map(|folder| format!("{folder}/{id}.json"));
             Some((Answer { in_directory: true, ..answer }, file))

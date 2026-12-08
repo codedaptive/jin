@@ -1,9 +1,18 @@
 use super::{check_json, CheckReport, FailingTest, OtherReceipt, TestCounts, Verdict};
-use crate::json::json_text;
+use crate::json::{json_text, JsonValue};
 use receipts::{DurationWord, Number, Verdict as R};
 
 #[test]
 fn every_none_is_null_and_keys_keep_the_declared_order() {
+    for (name, report, expected) in [
+        ("not counted", CheckReport { not_counted: true, ..CheckReport::default() }, r#"{"not_counted":true}"#),
+        ("measure", CheckReport { kind: "measure".into(), not_counted: false, ..CheckReport::default() }, "null"),
+        ("counted", CheckReport { tests: Some(TestCounts { passed: 1, failed: 2, skipped: 3 }), ..CheckReport::default() }, r#"{"passed":1,"failed":2,"skipped":3}"#),
+    ] {
+        let JsonValue::Obj(members) = check_json(&report) else { panic!("check is not an object") };
+        let tests = &members.iter().find(|(key, _)| key == "tests").unwrap().1;
+        assert_eq!(json_text(tests), expected, "{name}");
+    }
     assert_eq!(
         json_text(&check_json(&CheckReport::default())),
         concat!(
@@ -24,6 +33,7 @@ fn every_field_present() {
         level: Some("unit".to_string()),
         verdict: Verdict::Receipt(R::NotAvailable),
         tests: Some(TestCounts { passed: 86, failed: 2, skipped: 1 }),
+        not_counted: false,
         receipt: Some("8b21d04c7e11a3f2".to_string()),
         receipt_file: Some("validation/jin/search-unit/8b21d04c7e11a3f2.json".to_string()),
         moved_results: Some(".jin/moved-results/1700000000000/results.xml".to_string()),

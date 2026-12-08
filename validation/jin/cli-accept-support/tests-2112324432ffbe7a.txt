@@ -30,6 +30,8 @@ cases::item34::helper_reads_fixture
 cases::item34::item_34_init_learns_unless_disabled
 cases::item34::item_34_learn_reports_missing_cover_and_unwatched_program
 cases::item35::item_35_records_runs_and_answers
+cases::item36::item_36_same_key_reruns_keep_and_replace_the_previous_receipt
+cases::item37::item_37_command_checks_count_results_or_say_not_counted
 support::append_report_tests::appends_each_line_making_the_folder
 support::cargo_runs_tests::counts_only_cargo_test_lines
 support::case_evidence_tests::case_evidence_gives_the_tail_of_each_jin_log

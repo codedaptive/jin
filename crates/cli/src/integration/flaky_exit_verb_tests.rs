@@ -4,6 +4,7 @@ use std::fs;
 use receipts::{FailingTest, RunScope, Verdict};
 use super::publish_receipt::publish_receipt;
 use super::scratch_repo::{Scratch, CHECK};
+use super::staged_fixture_log::staged_fixture_log;
 
 type Case = (&'static str, &'static [&'static str], u8, bool, bool, bool);
 
@@ -34,8 +35,10 @@ fn flaky_exit_verb_answers() {
             receipt.outcome.verdict = Verdict::Flaky;
             receipt.flaky = vec![FailingTest { name: "test_alpha".into(), place: String::new(), message: String::new() }];
             let sealed = receipts::seal_receipt_built(receipt, crate::build_id::this_build());
-            receipts::open_store(&repo.0).unwrap().publish(
-                &sealed, &["t_alpha".to_string()], RunScope::Whole, b"log", &Default::default(),
+            let mut store = receipts::open_store(&repo.0).unwrap();
+            let staged = staged_fixture_log(&store, b"log");
+            store.publish_staged(
+                &sealed, &["t_alpha".to_string()], RunScope::Whole, staged, &Default::default(),
             ).unwrap();
             repo.commit("flaky receipt");
             if check_ok {

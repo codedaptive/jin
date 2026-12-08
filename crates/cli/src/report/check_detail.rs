@@ -22,10 +22,10 @@ pub(crate) fn check_detail(c: &CheckReport, verb: &str) -> String {
     }
 }
 
-/// `{counts}  {failed reason}  {receipt part}  once disputed`, the counts, reason and `once disputed` only when
-/// present. The receipt part is `receipt {receipt}{, platform}; nothing it covers has changed; not run again`, or, when
-/// this machine ran its part while that receipt answers (`ran_duration` set), `receipt {receipt}{, platform} decides`
-/// and then `; ` and this machine's time (`ran_time` with `ran here`) when known.
+/// `{counts}  {failed reason}  {receipt part}  once disputed`, the counts (`counts_part`), reason and `once disputed`
+/// only when present. The receipt part is `receipt {receipt}{, platform}; nothing it covers has changed; not run
+/// again`, or, when this machine ran its part while that receipt answers (`ran_duration` set), `receipt
+/// {receipt}{, platform} decides` and then `; ` and this machine's time (`ran_time` with `ran here`) when known.
 fn answered_detail(c: &CheckReport) -> String {
     let platform = c.platform.as_deref().map(|p| format!(", {p}")).unwrap_or_default();
     let id = c.receipt.as_deref().unwrap_or_default();
@@ -34,13 +34,21 @@ fn answered_detail(c: &CheckReport) -> String {
         (Some(_), Some(here)) => format!("receipt {id}{platform} decides; {here}"),
         (Some(_), None) => format!("receipt {id}{platform} decides"),
     };
-    join_present(&[c.tests.map(counts_text), failed_reason(c), Some(receipt), once_disputed(c).map(String::from)])
+    join_present(&[counts_part(c), failed_reason(c), Some(receipt), once_disputed(c).map(String::from)])
 }
 
-/// `{counts}  {failed reason}  {ran time}  once disputed`, each part only when known; the time is `ran_time`'s with
-/// `ran`.
+/// `{counts}  {failed reason}  {ran time}  once disputed`, each part only when known; the counts are `counts_part`'s,
+/// the time is `ran_time`'s with `ran`.
 fn ran_detail(c: &CheckReport) -> String {
-    join_present(&[c.tests.map(counts_text), failed_reason(c), ran_time(c, "ran"), once_disputed(c).map(String::from)])
+    join_present(&[counts_part(c), failed_reason(c), ran_time(c, "ran"), once_disputed(c).map(String::from)])
+}
+
+/// `not counted` when the receipt's tests were not counted (spec s10), else the counts' text when there are counts.
+fn counts_part(c: &CheckReport) -> Option<String> {
+    if c.not_counted {
+        return Some("not counted".to_string());
+    }
+    c.tests.map(counts_text)
 }
 
 /// `{ran} {ran_seconds} s`, `ran` being `ran` or `ran here`; with no seconds, `{ran}, wall time {word}` when the
@@ -53,9 +61,11 @@ fn ran_time(c: &CheckReport, ran: &str) -> Option<String> {
     Some(format!("{ran}, wall time {}", duration_word_text(word).replace('_', " ")))
 }
 
-/// The disputed tests (`disputed_tests_text`), then the reason when there is one.
+/// The disputed tests (`disputed_tests_text`), or `not counted` when the dispute's tests were not counted (spec s10:
+/// which tests both passed and failed cannot be known), then the reason when there is one.
 fn disputed_detail(c: &CheckReport) -> String {
-    join_present(&[Some(disputed_tests_text(&c.disputed)), c.reason.clone()])
+    let tests = if c.not_counted { "not counted".to_string() } else { disputed_tests_text(&c.disputed) };
+    join_present(&[Some(tests), c.reason.clone()])
 }
 
 /// `once disputed` when the shown receipt settled a dispute, its `settles` not empty (spec s9): a proven or failed
@@ -73,9 +83,11 @@ fn failed_reason(c: &CheckReport) -> Option<String> {
 }
 
 /// `on this code  receipt {receipt}`, then
-/// `  ({level}; {platform}; covers {covers joined ", "}; made here; {age} old; once disputed)` from the ones present
-/// (`made here` when the answer counted only this machine's receipts, the age when it depends on it, `once disputed`
-/// when the receipt settled a dispute), with no parentheses when none is; then a failed check's reason, two spaces before it (a dispute on another platform beside the failure).
+/// `  ({level}; {platform}; covers {covers joined ", "}; not counted; made here; {age} old; once disputed)` from the
+/// ones present (`not counted` when the receipt's tests were not counted, `made here` when the answer counted only
+/// this machine's receipts, the age when it depends on it, `once disputed` when the receipt settled a dispute), with
+/// no parentheses when none is; then a failed check's reason, two spaces before it (a dispute on another platform
+/// beside the failure).
 fn on_this_code_detail(c: &CheckReport) -> String {
     let receipt = format!("on this code  receipt {}", c.receipt.as_deref().unwrap_or_default());
     let covers = (!c.covers.is_empty()).then(|| format!("covers {}", c.covers.join(", ")));
@@ -84,6 +96,7 @@ fn on_this_code_detail(c: &CheckReport) -> String {
         c.level.as_deref(),
         c.platform.as_deref(),
         covers.as_deref(),
+        c.not_counted.then_some("not counted"),
         c.here.then_some("made here"),
         age.as_deref(),
         once_disputed(c),

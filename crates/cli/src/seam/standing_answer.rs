@@ -11,6 +11,9 @@ use std::path::Path;
 /// written. A declared check's receipt in the store alone answers only once `answer_written_back` has it in the
 /// directory, or with what answers in its place there (asked on `key` under `rules`, among the receipts `narrowing`
 /// admits, `sealed` for `--sealed`); `None` when nothing does, and the caller runs the check or says it is disputed.
+/// The write-back takes only the check's lock (then the index lock) when `parallel`, the check's `parallel` flag, and
+/// the folder's lock first otherwise (spec s11).
+#[allow(clippy::too_many_arguments)]
 pub(super) fn standing_answer(
     store: &mut Store,
     top: &Path,
@@ -20,9 +23,10 @@ pub(super) fn standing_answer(
     rules: &CheckRules,
     narrowing: &Narrowing,
     sealed: bool,
+    parallel: bool,
 ) -> Option<(Answer, Option<String>)> {
     if answer.in_directory || local {
         return Some((answer, None));
     }
-    answer_written_back(store, top, answer, key, rules, narrowing, sealed)
+    answer_written_back(store, top, answer, key, rules, narrowing, sealed, parallel)
 }

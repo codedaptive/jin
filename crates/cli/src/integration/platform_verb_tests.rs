@@ -6,6 +6,7 @@ use receipts::{FailingTest, RunScope, Verdict};
 
 use super::publish_receipt::publish_receipt;
 use super::scratch_repo::{Scratch, CHECK};
+use super::staged_fixture_log::staged_fixture_log;
 
 fn receipt_ids(repo: &Scratch) -> BTreeSet<String> {
     fs::read_dir(repo.0.join("validation/jin/demo")).unwrap()
@@ -50,8 +51,10 @@ fn platform_fixture(named: usize, rows: &[(usize, Verdict)]) -> (Scratch, Vec<St
         if rows[..index].iter().any(|(earlier, _)| earlier == platform) {
             fs::write(dir.join(format!("{}.json", sealed.receipt.id)), sealed.text).unwrap();
         } else {
-            receipts::open_store(&repo.0).unwrap().publish(
-                &sealed, &["t_alpha".to_string()], RunScope::Whole, b"log", &Default::default(),
+            let mut store = receipts::open_store(&repo.0).unwrap();
+            let staged = staged_fixture_log(&store, b"log");
+            store.publish_staged(
+                &sealed, &["t_alpha".to_string()], RunScope::Whole, staged, &Default::default(),
             ).unwrap();
         }
     }
@@ -127,7 +130,7 @@ macro_rules! platform_verb_cases {
                         let receipts::TimeAnswer::Measured(wall) = receipts::receipt_times(&receipt).wall else {
                             panic!("the run's wall time was not measured: {:?}", receipts::receipt_times(&receipt).wall);
                         };
-                        format!("demo  command  proven  0 tests  ran {} s", wall.round())
+                        format!("demo  command  proven  not counted  ran {} s", wall.round())
                     },
                     ("run", "failed_dispute") => format!("demo  command  failed  1 test, 1 failed  t_alpha passed and failed on this code  receipts {} (proven, {}), {} (failed, {}) disagree on this code  receipt {id}, {platform}; nothing it covers has changed; not run again", ids[0], platforms[0], ids[1], platforms[0]),
                     (_, "failed_dispute") => format!("demo  command  failed  on this code  receipt {id}  ({platform})  t_alpha passed and failed on this code  receipts {} (proven, {}), {} (failed, {}) disagree on this code", ids[0], platforms[0], ids[1], platforms[0]),

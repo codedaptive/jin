@@ -52,6 +52,11 @@ fn full_receipt_from_run_carries_the_numbers_and_replaces_and_no_reproduces() {
     let earlier = "fedcba9876543210".to_string();
     let inputs = RunInputs { settles: vec![id.clone()], ..inputs(vec![earlier, id], vec![speed.clone()]) };
     let full = full_receipt_from_run(&check(), &CheckIndex::new(&[]), &covered(), None, &proven_run(Vec::new(), None), &inputs);
+    for (input, expected) in [(true, true), (false, false)] {
+        let run = CheckRun { tests_not_counted: input, ..proven_run(Vec::new(), None) };
+        let full = full_receipt_from_run(&check(), &CheckIndex::new(&[]), &covered(), None, &run, &inputs);
+        assert_eq!(full.not_counted, expected, "tests_not_counted={input}");
+    }
     assert_eq!(full.receipt.log, LogPart::default());
     assert_eq!(full.settles, vec!["0123456789abcdef".to_string()]);
     assert_eq!(

@@ -16,9 +16,11 @@ use std::io::Write;
 /// while a platform in `owed` other than this one has no proof is unproven, naming each
 /// (`owed_report`, over the run's report when it ran); in that case a run keeps its candidate count and its
 /// receipt, and an answer gives no count and removes nothing. Any other receipt gives `ran` with its candidate count,
-/// or answers with one (`ran` false) after this platform's older agreeing receipts are removed under the folder's
-/// lock (spec s7); when they cannot be, it says so on stderr and the answer stands. `verb_run` credits a candidate
-/// count once per session.
+/// or answers with one (`ran` false) after the receipts `remove_agreeing_locked_parallel` removes for this
+/// platform (its older receipts of this key whose build signature does not check, and test lists no receipt file names)
+/// are removed under the check's run locks (spec s7, s11): with `parallel`, the check's `parallel` flag, the check's
+/// lock, then the index lock, otherwise the folder's lock first, then the check's, then the index lock; when they cannot be, it says so on stderr
+/// and the answer stands. `verb_run` credits a candidate count once per session.
 pub(crate) fn reply_with_receipt(
     base: CheckReport,
     receipt: &Receipt,
@@ -26,6 +28,7 @@ pub(crate) fn reply_with_receipt(
     owed: &[String],
     store: &mut Store,
     key: &ReceiptKey,
+    parallel: bool,
 ) -> (CheckReport, Option<RunCount>) {
     let here = current_platform();
     let owed: Vec<String> = owed.iter().filter(|platform| **platform != here).cloned().collect();
@@ -41,18 +44,22 @@ pub(crate) fn reply_with_receipt(
     }
     match ran {
         Some(report) => (report, count),
-        None => answered(base, receipt, store, key),
+        None => answered(base, receipt, store, key, parallel),
     }
 }
 
-/// `receipt` answering the check, after any older agreeing receipts for `key` are removed under the folder's lock.
+/// `receipt` answering the check, after the receipts `remove_agreeing_locked_parallel` removes for `key` (older receipts
+/// of this platform whose build signature does not check, and test lists no receipt file names) are removed under the
+/// check's lock, then the index lock, when `parallel`, otherwise under the folder's lock, then the check's, then the
+/// index lock.
 fn answered(
     base: CheckReport,
     receipt: &Receipt,
     store: &mut Store,
     key: &ReceiptKey,
+    parallel: bool,
 ) -> (CheckReport, Option<RunCount>) {
-    if let Err(error) = store.remove_agreeing_locked(&receipt.check.id, key, WAIT_LINE_EVERY, &mut say_waiting) {
+    if let Err(error) = store.remove_agreeing_locked_parallel(&receipt.check.id, key, parallel, WAIT_LINE_EVERY, &mut say_waiting) {
         // A line that cannot be written to stderr changes nothing about the answer.
         let _ = writeln!(std::io::stderr(), "ccjin: cannot remove the receipts and test lists the answer makes redundant: {error}");
     }

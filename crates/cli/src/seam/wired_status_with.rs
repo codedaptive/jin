@@ -46,8 +46,8 @@ use std::path::Path;
 /// a receipt in the store alone never proves (spec s7). A receipt without a valid signature by the build that made it,
 /// whatever that build (receipts' lookup), is dropped before the check is answered, with any older receipt of its key
 /// and platform it shadows, so neither is shown, not even as the receipt the check nearly had. A check whose receipts
-/// in the directory disagree on its code is disputed, naming the tests that both passed and failed as their lists and
-/// skipped names in validation/jin/ and the store give them; an answer carries the receipts its receipt replaced and
+/// in the directory disagree on its code is disputed, naming the tests that both passed and failed (`not counted`
+/// where a receipt's tests were not counted) as their lists and skipped names in validation/jin/ and the store give them; an answer carries the receipts its receipt replaced and
 /// settled, one that settled a dispute saying once disputed, and one of a measure shows the numbers its receipt holds.
 /// Under the default `here`, each answer lists each other named platform's newest receipt beside it (`others`). Any
 /// problem in the check files is the answer; no check selected is an empty answer.

@@ -1,7 +1,8 @@
 //! CheckReport: the facts of one check's answer, one set for plain text and JSON.
 use super::{FailingTest, OtherReceipt, TestCounts, Verdict};
 
-/// One check's answer. The JSON form writes these fields in this order, under these names.
+/// One check's answer. The JSON form writes these fields in this order, under these names, but for `not_counted`
+/// (written inside `tests`) and `flaky_counts` (not written).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct CheckReport {
     /// The check's id.
@@ -13,6 +14,11 @@ pub struct CheckReport {
     pub verdict: Verdict,
     /// The test counts, when the run reported them.
     pub tests: Option<TestCounts>,
+    /// The shown receipt's tests (on a disputed check, any of the dispute's receipts' tests) were not counted: a
+    /// command check whose runner read no test results (spec s10). `tests` is then None and every answer that shows
+    /// its tests says `not counted`, never a count. Not written as its own JSON member: `check_json` writes it inside
+    /// `tests`.
+    pub not_counted: bool,
     /// The id (16 hex) of the receipt that answered or was written.
     pub receipt: Option<String>,
     /// The repo-relative path of the receipt this run wrote.
