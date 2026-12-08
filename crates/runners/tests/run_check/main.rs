@@ -1,5 +1,6 @@
 mod support;
 mod build_time_from_log;
+mod command_counts;
 mod item8;
 mod item9;
 mod idle;

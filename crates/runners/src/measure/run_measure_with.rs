@@ -19,10 +19,10 @@ use crate::text::RunLog;
 /// what the run printed.
 ///
 /// A measure is run as a `command` check: its exit code is read and its `broken_when` phrases honoured, and it is
-/// never rerun, since a `command` check has no named tests. When it exits, `measure_outcome` reads its log line by
-/// line and gives the outcome and the numbers; a log that cannot be read is `broken`, keeping the exit code. Any other
-/// end (nothing started, a hang, a kill) is the run as it is, with no numbers. A check of another kind is
-/// `run_check_with`'s run, with no numbers.
+/// never rerun, since a `command` check does not narrow to named tests. When it exits,
+/// `measure_outcome` reads its log line by line and gives the outcome and the numbers; a log that cannot be read is
+/// `broken`, keeping the exit code. Any other end (nothing started, a hang, a kill) is the run as it is, with no
+/// numbers. A check of another kind is `run_check_with`'s run, with no numbers.
 #[allow(clippy::too_many_arguments)] // each caller passes its own `start`, `package` and `rerun`
 pub(crate) fn run_measure_with(
     check: &Check,

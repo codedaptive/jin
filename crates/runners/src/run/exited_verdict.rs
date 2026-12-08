@@ -13,19 +13,26 @@ use crate::TestEntry;
 
 /// The outcome and test entries `reader` gives a run that exited with `code`, from its `log` (read line by line),
 /// `results` (the results file opened to be read, or why it could not be opened; `None` when no file was opened)
-/// and the check's `broken_when` phrases. A command gives no entries and
-/// is read from `log`; a runner reads what the run left with its `read_run` (cargo reads the log, junit the results
-/// file), and a `proven` run with an entry the test tool retried to a pass is `flaky` (`flaky_verdict`); a `failed`
-/// one stays `failed` with that entry kept flaky. A runner with no `read_run` gives `not available` naming it.
+/// and the check's `broken_when` phrases. A command's outcome is `command_verdict`'s, from its exit code and `log`;
+/// its entries are those the `counted` runner's `read_run` reads from `log`, whose own outcome is discarded, so they
+/// never change the verdict; none when `counted` is `None` or has no `read_run`. A runner reads what the run left
+/// with its `read_run` (cargo reads the log, junit the results file), and a `proven` run with an entry the test tool
+/// retried to a pass is `flaky` (`flaky_verdict`); a `failed` one stays `failed` with that entry kept flaky. A
+/// runner with no `read_run` gives `not available` naming it.
 pub(crate) fn exited_verdict<'a>(
     reader: Reader,
+    counted: Option<Reader>,
     broken_when: &'a [String],
     code: i32,
     log: &'a RunLog<'a>,
     results: Option<Result<Box<dyn BufRead + 'a>, String>>,
 ) -> (Outcome, Vec<TestEntry>) {
     let Some(runner) = reader.runner() else {
-        return (command_verdict(Some(code), log, broken_when), Vec::new());
+        let entries = match counted.and_then(Reader::runner).and_then(|runner| runner.read_run) {
+            Some(read_run) => read_run(RunLeft { code, log, results: None, broken_when }).1,
+            None => Vec::new(),
+        };
+        return (command_verdict(Some(code), log, broken_when), entries);
     };
     match runner.read_run {
         Some(read_run) => {

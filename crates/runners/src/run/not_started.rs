@@ -11,6 +11,7 @@ pub(crate) fn not_started(outcome: Outcome, code_before: Option<String>) -> Chec
     CheckRun {
         outcome,
         entries: Vec::new(),
+        tests_not_counted: false,
         report: None,
         code_before,
         code_after: None,

@@ -29,6 +29,7 @@ use super::not_available::not_available;
 use super::not_started::not_started;
 use super::outcome_verdict::outcome_verdict;
 use super::read_exited::read_exited;
+use super::reader::Reader;
 use super::reader_for::reader_for;
 use super::rerun_failed::rerun_failed;
 use super::results_path::results_path;
@@ -37,12 +38,12 @@ use super::stood_still::stood_still;
 use super::{hash_after::hash_after, CheckRun, RunOptions, Watch};
 use crate::sealed::write_sealed_copy;
 
-/// Runs `check` from its file's folder, its whole output logged to `log`, stopped as hung after the check's
-/// `idle_secs` of no output with its whole process tree idle, watched with the tick, grace, alive line and
-/// pass-through `watch` gives, and stopped at the check's limit, and gives its outcome, test entries, procio's
-/// report, the covered-code hash before and after the run, the tests of `options.last_tests` that did not run, where
-/// the results file it read is, and where an earlier results file was moved into the store. The program is started by
-/// `start`, given the `RunSpec` built for the run; its report is the first run's.
+/// Runs `check` from its file's folder, its whole output logged to `log`, stopped as hung after the check's `idle_secs`
+/// of no output with its whole process tree idle, watched with the tick, grace, alive line and pass-through `watch`
+/// gives, and stopped at the check's limit, and gives its outcome, test entries, whether a `command` check's tests went
+/// uncounted, procio's report, the covered-code hash before and after the run, the tests of `options.last_tests` that
+/// did not run, where the results file it read is, and where an earlier results file was moved into the store. The
+/// program is started by `start`, given the `RunSpec` built for the run; its report is the first run's.
 ///
 /// `repo_root` must be the repository's top folder: the covered code's paths are relative to it. The covered code is
 /// `options.before`, or read from `repo_root` first; the package paths are `package` when given, else resolved from
@@ -56,17 +57,17 @@ use crate::sealed::write_sealed_copy;
 /// (a clean checked-out submodule or nested repository cloned at its commit, a nested repository with no commit as an
 /// empty one, a declared submodule not checked out as its pin and any folder), removed when the run is done; a JUnit
 /// results file it read is moved into `scratch` as `results-from-sealed-<name>` first (a move that fails leaves the
-/// outcome as it is and `results_file` `None`, and the file goes with the copy); an earlier results file in the copy
-/// is moved into `scratch` as `before-run-<name>` before the run, leaving the repository's own where it is. Otherwise
-/// it happens in `repo_root`, and an earlier results file there is moved into `repo_root`'s store, under
+/// outcome as it is and `results_file` `None`, and the file goes with the copy); an earlier results file in the copy is
+/// moved into `scratch` as `before-run-<name>` before the run, leaving the repository's own where it is. Otherwise it
+/// happens in `repo_root`, and an earlier results file there is moved into `repo_root`'s store, under
 /// `.jin/moved-results/`, before the run. `options.names` narrows a check whose runner has a named-set command to those
 /// tests; when it cannot (`narrows` gives false), the check runs whole. A run that exits is read by the check's reader
 /// from `log`, and for JUnit from its results file; any other end is procio's to say. With `rerun`, a run that exits
 /// and fails only because named tests failed has those tests run once more, alone, through `start` (`rerun_failed`):
 /// its output is appended to `log`, and a rerun where every one of them passes makes the outcome `flaky` with those
-/// entries flaky. The missing tests are found after that; a run that narrowed reports none. The covered code is then
-/// read again where the run happened, after any rerun, over exactly those package paths (`hash_after`): a changed
-/// hash is `broken` (`stood_still`).
+/// entries flaky. The missing tests are found after that; a run that narrowed, and a `command` check's run whose tests
+/// went uncounted, report none. The covered code is then read again where the run happened, after any rerun, over
+/// exactly those package paths (`hash_after`): a changed hash is `broken` (`stood_still`).
 #[allow(clippy::too_many_arguments)] // each caller passes its own `start`, `package` and `rerun`
 pub(crate) fn run_check_with(
     check: &Check,
@@ -129,7 +130,9 @@ pub(crate) fn run_check_with(
         }
         other => (outcome_verdict(other, &program), Vec::new(), None),
     };
-    let read = matches!(outcome.verdict, Verdict::Proven | Verdict::Flaky | Verdict::Failed | Verdict::NoTests);
+    let tests_not_counted = reader == Reader::Command && entries.is_empty();
+    let read = !tests_not_counted
+        && matches!(outcome.verdict, Verdict::Proven | Verdict::Flaky | Verdict::Failed | Verdict::NoTests);
     let missing = missing_for(options.last_tests.as_deref(), narrows(check, &options.names), read, &entries);
     let (outcome, code_after) = match hash_after(root, check, &package) {
         Ok(after) => (stood_still(outcome, &before.hash, &after), Some(after)),
@@ -142,5 +145,6 @@ pub(crate) fn run_check_with(
     } else {
         results_file
     };
-    CheckRun { outcome, entries, report: Some(report), code_before, code_after, missing, results_file, moved_results }
+    CheckRun { outcome, entries, tests_not_counted, report: Some(report), code_before, code_after, missing,
+        results_file, moved_results }
 }

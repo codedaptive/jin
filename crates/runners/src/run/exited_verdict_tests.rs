@@ -25,7 +25,7 @@ fn verdict(
     results: Option<Result<String, String>>,
 ) -> (Outcome, Vec<TestEntry>) {
     let opened = results.map(|read| read.map(|text| -> Box<dyn BufRead> { Box::new(Cursor::new(text)) }));
-    exited_verdict(reader, broken_when, code, &RunLog::text(output), opened)
+    exited_verdict(reader, None, broken_when, code, &RunLog::text(output), opened)
 }
 
 fn outcome(verdict: Verdict, reason: &str, exit_code: i32) -> Outcome {
@@ -136,6 +136,28 @@ fn a_test_the_tool_retried_to_a_pass_makes_a_proven_run_flaky() {
                 outcome(Verdict::Failed, "", 100),
                 vec![TestEntry::new("tests::broken", TestOutcome::Failed), flaky("tests::flaky", None)],
             ),
+        ),
+    ];
+    for (case, got, expected) in rows {
+        assert_eq!(got, expected, "{case}");
+    }
+}
+
+#[test]
+fn a_command_keeps_its_exit_code_verdict_with_the_entries_its_runner_counted() {
+    let counted = |broken_when: &[String], code: i32, output: &str| {
+        exited_verdict(Reader::Command, Some(Reader::Cargo), broken_when, code, &RunLog::text(output), None)
+    };
+    let phrases = vec!["disk quota exceeded".to_string()];
+    let read = || vec![TestEntry::new("adds", TestOutcome::Passed), TestEntry::new("subtracts", TestOutcome::Failed)];
+    let rows = [
+        ("failed tests, exit 0", counted(&[], 0, CARGO_ONE_FAILED), (outcome(Verdict::Proven, "", 0), read())),
+        ("failed tests, exit 2", counted(&[], 2, CARGO_ONE_FAILED), (outcome(Verdict::Failed, "", 2), read())),
+        ("no tests in the output", counted(&[], 0, "lint clean\n"), (outcome(Verdict::Proven, "", 0), vec![])),
+        (
+            "a broken_when phrase",
+            counted(&phrases, 0, "write: disk quota exceeded\n"),
+            (outcome(Verdict::Broken, "write: disk quota exceeded", 0), vec![]),
         ),
     ];
     for (case, got, expected) in rows {
