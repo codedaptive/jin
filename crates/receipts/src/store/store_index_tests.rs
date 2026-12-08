@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use serde_json::json;
@@ -19,13 +20,14 @@ fn the_index_file_holds_the_version_fingerprint_receipts_and_refusals() {
         receipts: Vec::new(),
         refused: vec!["a: not JSON".into()],
         refused_copies: vec![copy],
+        replaces: BTreeMap::from([("1111111111111111".into(), vec!["0000000000000000".into()])]),
     };
     let text = serde_json::to_string(&index).unwrap();
-    assert!(text.starts_with(r#"{"version":1,"#), "version is the first member: {text}");
+    assert!(text.starts_with(r#"{"version":2,"#), "version is the first member: {text}");
     assert_eq!(
         serde_json::to_value(&index).unwrap(),
         json!({
-            "version": 1,
+            "version": 2,
             "fingerprint": "f1",
             "receipts": [],
             "refused": ["a: not JSON"],
@@ -34,6 +36,7 @@ fn the_index_file_holds_the_version_fingerprint_receipts_and_refusals() {
                 "id": "0000000000000000",
                 "error": {"NotJson": {"path": ".jin/receipts/unit/0000000000000000.json"}},
             }],
+            "replaces": {"1111111111111111": ["0000000000000000"]},
         })
     );
 }

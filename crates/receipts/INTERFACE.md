@@ -99,7 +99,9 @@ through ccvcslib. A path inside a receipt or an entry is repo-relative and `/`-s
 
 ## lookup (spec s7, s8, s9, s12, s13)
 
-The candidates are the caller's `StoredReceipt`s (`Store::receipts`).
+The candidates are the caller's `StoredReceipt`s (`Store::receipts`). A receipt that a validly signed receipt in the
+directory, of the same check, key and platform, names in its `replaces` is not among them: it answers nothing and takes
+no part in a dispute, whatever the start times; two that name neither still dispute.
 
 - `Answer`: the receipt that answers and whether it is in the shared directory.
 - `CheckRules`: what the check asks of its receipts: `platforms`, `fresh`, `flaky_ok`.
@@ -159,7 +161,9 @@ The candidates are the caller's `StoredReceipt`s (`Store::receipts`).
 
 ## proof (spec s12, s13)
 
-Each reads from git alone; nothing is read from the folder, written or stored.
+Each reads from git alone; nothing is read from the folder, written or stored. A receipt that a validly signed receipt
+in the commit's directory, of the same check, key and platform, names in its `replaces` answers nothing and takes no
+part in a dispute, whatever the start times; two that name neither still dispute.
 
 - `CommitFiles`: a commit's id, its whole tree and its check files.
 - `CommitFilesError`: `NoSuchCommit` or `Git`.
@@ -229,6 +233,7 @@ A receipt is never changed. Sealing makes a new one; nothing here edits a file.
 - `ReceiptHead`: a receipt read without its covered files: `without_files` (every field but `code.files`, which the read
   empties) and `folder` (where its file was read from). `without_files` is a `Receipt` with `code.files` empty: never
   give it to `changed_since`, `changed_since_digests` or a write; its files come from `receipt_files(folder, id)`.
+  `replaces` holds the ids its text names in `replaces`; `Receipt` does not hold them.
 - `receipt_files(folder, id)`: the covered files and entry digests of `<folder>/<id>.json`, checked as `read_receipt_file`
   checks it. An id the text does not carry is refused as `NameMismatch`. `folder` is a head's `folder`, or
   `Store::receipt_folder`.
@@ -288,8 +293,10 @@ A receipt is never changed. Sealing makes a new one; nothing here edits a file.
 - `Store`: the local store of one working folder. Its reads answer from the index loaded at `open_store` or the last
   `refresh`.
   - `refresh()`: reads the index again.
-  - `receipt(id)`, `receipts(check_id)`: a receipt of any check by id, and every receipt known for a check. A malformed
-    id gives `None`. The directory's entry wins when an id is in both. Each receipt has `code.files` empty: never give it
+  - `receipt(id)`, `receipts(check_id)`: a receipt of any check by id, and every receipt known for a check, less those that a
+    validly signed directory receipt of the same check, key and platform names in its `replaces`; those stay readable
+    by `receipt(id)` and `full_receipt(id)`. A malformed id gives `None`. The directory's entry wins when an id is in
+    both. Each receipt has `code.files` empty: never give it
     to `changed_since`, `changed_since_digests` or a write; its files come from `receipt_files`.
   - `full_receipt(id)`: the receipt with its later parts, read from its file. `None` when it no longer reads back.
   - `refused()`: one line for each file in the directory that is not a receipt.
@@ -306,12 +313,20 @@ A receipt is never changed. Sealing makes a new one; nothing here edits a file.
   - `mark_start(check_id, key)`, `clear_mark(mark)`, `clear_dead_marks(check_id, key)`, `unfinished(check_id, key)`: the
     start marks of a run that may not finish. `unfinished` is true when a mark's process is gone. A live mark is never
     cleared.
+  - `replaced_on_platform(check_id, key, platform)`: the ids of the check's directory receipts under `key` on
+    `platform`, oldest first, replaced ones included; a new whole run names them in its `replaces`. Called holding
+    `.jin/lock`, after `refresh`.
   - `publish(sealed, test_names, scope, log, results)`: keeps a sealed receipt in the store and, when its kind allows,
-    in the directory, replacing the same check's earlier receipt for the platform. `PublishError::ListMismatch` when
-    the names do not hash to the receipt's list; nothing is then kept. Any other run is kept in the store only.
+    in the directory, replacing the same check's earlier receipt for the platform (`share_receipt`: the list, the
+    receipt renamed in, the check's other same-platform receipts removed, unnamed lists swept); then removes each
+    `<id>.scope` in the check's store folder with no `<id>.json` beside it. `PublishError::ListMismatch` when the
+    names do not hash to the receipt's list; nothing is then kept. Any other run is kept in the store only. The caller
+    holds `.jin/lock`.
   - `remove_agreeing(check_id, key)`, `remove_agreeing_locked(check_id, key, interval, on_wait)`: remove this
-    platform's receipts that a newer valid one makes redundant, and return their ids. A reach receipt and other
-    platforms' receipts are never removed. The `_locked` form takes no lock and writes nothing when nothing would go.
+    platform's receipts that a newer valid one makes redundant, and return their ids; then remove the lists in the
+    check's directory folders that no receipt file names. A reach receipt and other platforms' receipts are never
+    removed. It writes the index only when it removed a receipt or a list. The `_locked` form skips the lock only when
+    nothing would be removed and no unnamed list is there.
   - `write_back_locked`, `write_back_narrowed_locked`, `write_back_reach_locked`, `write_back_reach_narrowed_locked`:
     write a store-only receipt into the directory and answer whether it is there afterwards. A later receipt of the same
     key on the platform stands over it. The caller answers from the receipt only when the answer is true.

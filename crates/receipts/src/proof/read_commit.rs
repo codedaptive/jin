@@ -13,16 +13,19 @@ use crate::check_cover_paths;
 use crate::cover::{cover_paths, entry_digest, CoverEntry};
 use crate::entries::{is_under, stored_blobs, tree_ids};
 use crate::key::check_key_with;
+use crate::lookup::replaced_ids;
 
 /// What commit `rev` holds for its proof (spec s12), from the commit alone: no store, no checkout, nothing written,
 /// so every clone gives the same answer. The check files are the commit's `jin.toml` files at any depth, read with
 /// its tree by `commit_check_files`; each sound check's key is taken over the commit's covered entries (its cover
 /// paths plus what `pinning` adds for it, less its own results file), and its receipts are the commit's own receipts
-/// of that check, each kept with its blob id. A package cover is resolved to its paths over the commit's tree
-/// (`package_paths`); a package that cannot be resolved is a `ProofError::Package` for the whole read, carrying the
-/// check's file, line and column and why, and git failing to read a `Cargo.toml` is `ProofError::Entries`: the read
-/// could not finish. The receipts are read first, then every check's paths are worked out, then the covered entries,
-/// so a package error comes before a failed read of a covered link's blob.
+/// of that check, each kept with its blob id, less those a newer one of the same key and platform names in its
+/// `replaces` (`replaced_ids`, spec s7; every commit receipt is in the commit's directory). A package cover is
+/// resolved to its paths over the commit's tree (`package_paths`); a package that cannot be resolved is a
+/// `ProofError::Package` for the whole read, carrying the check's file, line and column and why, and git failing to
+/// read a `Cargo.toml` is `ProofError::Entries`: the read could not finish. The receipts are read first, then every
+/// check's paths are worked out, then the covered entries, so a package error comes before a failed read of a
+/// covered link's blob.
 /// `rev` is resolved once; everything after reads that commit. The tree is listed once. The receipt files are read in
 /// batches (`commit_receipts`), each parsed and its bytes dropped; a receipt blob git cannot read is refused
 /// (`ReceiptFileError::Io`, by its path) and the read goes on. One `CommitReader` serves every package cover and
@@ -73,7 +76,8 @@ fn check_under(reader: &CommitReader, check: &Check, pinning: &[String]) -> Resu
 }
 
 /// One check's key over the commit's `entries` under its paths `under`, each digest from `digest`, its definition
-/// part taken with a measure's numbers from `check_files` (the commit's check files), and the commit's receipts of it.
+/// part taken with a measure's numbers from `check_files` (the commit's check files), and the commit's receipts of it
+/// that no newer one of theirs replaces (`replaced_ids`).
 fn check_read<'a>(
     entries: &'a [CoverEntry],
     under: Option<&[String]>,
@@ -84,7 +88,9 @@ fn check_read<'a>(
 ) -> Result<CheckRead, ProofError> {
     let covered: Vec<&'a CoverEntry> = entries.iter().filter(|entry| is_under(&entry.path, under)).collect();
     let key = check_key_with(&covered, check, check_files, digest)?;
-    let receipts = receipts.iter().filter(|read| read.receipt.check.id == check.id).cloned().collect();
+    let of_check: Vec<&CommitReceipt> = receipts.iter().filter(|read| read.receipt.check.id == check.id).collect();
+    let replaced = replaced_ids(of_check.iter().map(|read| (&read.receipt, true, read.replaces.as_slice())));
+    let receipts = of_check.into_iter().filter(|read| !replaced.contains(&read.receipt.id)).cloned().collect();
     Ok(CheckRead { check: check.clone(), key, receipts })
 }
 

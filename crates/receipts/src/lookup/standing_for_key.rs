@@ -35,8 +35,10 @@ use super::{
 /// where flaky counts for the check, so a flaky receipt that does not count still answers (exit 7, spec s9, s11).
 ///
 /// A dispute is within one platform (`dispute_among`): a counted platform holding a pass (`proven` or `flaky`) and a `failed` receipt.
-/// Only receipts no later refused receipt on their platform shadows take part. Without `here`, a failure on another
-/// counted platform still stands, settled, beside a dispute; otherwise the receipt that stands is unsettled.
+/// Only receipts no later refused receipt on their platform shadows take part. A receipt a newer one of its key and
+/// platform names in `replaces` is not among the candidates the sources (`Store::receipts`, the commit read) give:
+/// they drop it. Without `here`, a failure on another counted platform still stands, settled, beside a dispute; otherwise the
+/// receipt that stands is unsettled.
 pub fn standing_for_key(
     candidates: &[StoredReceipt],
     key: &ReceiptKey,

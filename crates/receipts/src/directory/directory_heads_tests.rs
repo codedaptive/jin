@@ -9,7 +9,8 @@ fn directory_heads_defaults_empty_and_holds_its_values() {
     assert!(empty.heads.is_empty());
     assert!(empty.refused.is_empty());
     let (sealed, _) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &[]);
-    let head = ReceiptHead { without_files: sealed.receipt, folder: PathBuf::from("validation/jin/unit") };
+    let folder = PathBuf::from("validation/jin/unit");
+    let head = ReceiptHead { without_files: sealed.receipt, folder, replaces: Vec::new() };
     let refused = ReceiptFileError::NotJson { path: PathBuf::from("validation/jin/unit/bad.json") };
     let listing = DirectoryHeads { heads: vec![head.clone()], refused: vec![refused.clone()] };
     assert_eq!(listing.heads, vec![head]);

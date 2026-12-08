@@ -123,12 +123,10 @@ fn failure_beside_pass(
     store.refresh().unwrap();
     let index_file = repo.path().join(".jin/index.json");
     fs::write(&index_file, b"stale index").unwrap();
-    let stray_list = folder.join(format!("tests-{}.txt", "f".repeat(64)));
-    fs::write(&stray_list, "t::stray\n").unwrap();
     let key = ReceiptKey { code: "c0de".into(), definition: "ab12".into() };
 
     assert_eq!(store.remove_agreeing("unit", &key).unwrap(), Vec::<String>::new());
-    for path in [&older_file, &failed_file, &older_list, &failed_list, &stray_list] {
+    for path in [&older_file, &failed_file, &older_list, &failed_list] {
         assert!(path.is_file(), "{}", path.display());
     }
     assert_eq!(fs::read(&index_file).unwrap(), b"stale index");

@@ -45,6 +45,7 @@ mod receipt_text_without_id;
 mod receipt_times;
 mod receipt_value;
 mod repeated;
+mod replaces_of;
 mod reproduces_part;
 mod run_scope;
 mod seal_full_receipt;
@@ -99,6 +100,7 @@ pub use receipt_text_without_id::receipt_text_without_id;
 pub use receipt_times::receipt_times;
 use receipt_value::receipt_value;
 pub use repeated::Repeated;
+pub(crate) use replaces_of::replaces_of;
 pub use reproduces_part::ReproducesPart;
 pub use run_scope::RunScope;
 pub use seal_full_receipt::seal_full_receipt;
@@ -191,6 +193,8 @@ mod receipt_times_tests;
 mod receipt_value_tests;
 #[cfg(test)]
 mod repeated_tests;
+#[cfg(test)]
+mod replaces_of_tests;
 #[cfg(test)]
 mod reproduces_part_tests;
 #[cfg(test)]

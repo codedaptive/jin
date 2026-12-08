@@ -3,7 +3,7 @@ use std::fs;
 
 use tempfile::TempDir;
 
-use crate::receipt::{seal_receipt, ReceiptFileError, ReceiptHead, Verdict};
+use crate::receipt::{seal_full_receipt, FullReceipt, ReceiptFileError, ReceiptHead, Verdict};
 use super::{read_directory, read_directory_heads, test_receipt, DirectoryHeads};
 
 #[test]
@@ -14,20 +14,24 @@ fn read_directory_heads_keeps_lean_receipts_in_order_and_the_same_refusals() {
     let repo = TempDir::new().unwrap();
     let top = repo.path().join("validation/jin");
     let mut expected = Vec::new();
-    for (check, verdict) in [("lint", Verdict::Failed), ("unit", Verdict::Proven)] {
+    let rows: [(&str, Verdict, Vec<String>); 2] =
+        [("lint", Verdict::Failed, vec![]), ("unit", Verdict::Proven, vec!["0123456789abcdef".into()])];
+    for (check, verdict, replaces) in rows {
         let (fixture, _) = test_receipt(check, "linux-x86_64", 1, verdict, &["a"]);
         let mut receipt = fixture.receipt;
         receipt.code.files = BTreeMap::from([
             ("src/a.rs".into(), "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into()),
             ("src/b.rs".into(), "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into()),
         ]);
-        let sealed = seal_receipt(receipt);
+        let sealed = seal_full_receipt(FullReceipt {
+            receipt, numbers: vec![], reproduces: None, replaces: replaces.clone(), skipped_tests: vec![],
+        }).unwrap();
         let folder = top.join(check);
         fs::create_dir_all(&folder).unwrap();
         fs::write(folder.join(format!("{}.json", sealed.receipt.id)), &sealed.text).unwrap();
         let mut without_files = sealed.receipt;
         without_files.code.files = BTreeMap::new();
-        expected.push(ReceiptHead { without_files, folder });
+        expected.push(ReceiptHead { without_files, folder, replaces });
     }
     let broken = top.join("unit/0000000000000000.json");
     fs::write(&broken, "{ half").unwrap();

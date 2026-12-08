@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 
-use crate::directory::directory_fingerprint;
+use crate::directory::{directory_fingerprint, directory_root};
 use crate::key::ReceiptKey;
 use crate::lookup::agreeing_older;
 use crate::platform::current_platform;
@@ -12,22 +12,21 @@ use super::{rebuild_index, remove_unnamed_lists, save_index, Store};
 impl Store {
     /// Removes from the directory each receipt of this platform (`current_platform`) that a newer valid one of this
     /// platform makes redundant for `key` (`agreeing_older`; spec s7: a whole run replaces only its own platform's
-    /// receipt), each from the folder `receipt_folder` finds it in, `check_id`'s folder or its legacy folder; then,
-    /// for each place a receipt was removed from (the directory or the store), each list that no remaining receipt in
-    /// the check's folders there names, the hashed and the legacy one; then builds the index again and saves it, as
-    /// `publish` does. Returns the ids removed. A receipt whose build signature does not check never makes another
-    /// redundant, and is removed when it is older than the valid newest kept; its list then goes
-    /// as any removed receipt's does, by the rule above for unnamed lists. When this platform's valid receipts
-    /// dispute, no newest is kept and nothing is removed. A reach receipt is never removed, nor are other platforms'
-    /// receipts. When none is redundant it returns at once and touches nothing: lists are files
-    /// `directory_fingerprint` hashes, so removing one would leave the saved index stale, and a list this call did
-    /// not orphan is left to `publish`'s `share_receipt`, which clears unnamed lists too. The caller holds the
-    /// folder's lock, as for `publish`: `remove_agreeing_locked` takes that lock before calling it, and skips both
-    /// lock and call when nothing would be removed.
+    /// receipt), each from the folder `receipt_folder` finds it in, `check_id`'s folder or its legacy folder; then
+    /// removes each list that no remaining receipt in the check's folders names (`remove_unnamed_lists`), once in the
+    /// directory and once in each other place a receipt was removed from (the store); then builds the index again and
+    /// saves it, as `publish` does. Returns the ids removed. The directory is always swept, so a rerun that answers
+    /// from it tidies a list a killed share left (spec s7). A receipt whose build signature does not check never makes
+    /// another redundant, and is removed when it is older than the valid newest kept. When this platform's valid
+    /// receipts dispute, no newest is kept and no receipt is removed. A reach receipt is never removed, nor are other
+    /// platforms' receipts. When no receipt is removed and no list is swept it returns at once and leaves the index as
+    /// it is; otherwise the index is written, since lists are files `directory_fingerprint` hashes. The caller holds
+    /// the folder's lock, as for `publish`: `remove_agreeing_locked` takes that lock before calling it, and skips both
+    /// lock and call when there is nothing to remove.
     pub fn remove_agreeing(&mut self, check_id: &str, key: &ReceiptKey) -> io::Result<Vec<String>> {
         let candidates = self.receipts(check_id);
         let mut removed = Vec::new();
-        let mut parents = BTreeSet::new();
+        let mut parents = BTreeSet::from([directory_root(&self.root)]);
         for stored in agreeing_older(&candidates, key, &current_platform()) {
             let folder = self.receipt_folder(stored);
             fs::remove_file(folder.join(format!("{}.json", stored.receipt.id)))?;
@@ -36,11 +35,12 @@ impl Store {
                 parents.insert(parent.to_path_buf());
             }
         }
-        if removed.is_empty() {
-            return Ok(removed);
-        }
+        let mut swept = 0;
         for parent in &parents {
-            remove_unnamed_lists(parent, check_id)?;
+            swept += remove_unnamed_lists(parent, check_id)?;
+        }
+        if removed.is_empty() && swept == 0 {
+            return Ok(removed);
         }
         let index = rebuild_index(&self.root, &self.base, directory_fingerprint(&self.root));
         save_index(&self.base, &index)?;

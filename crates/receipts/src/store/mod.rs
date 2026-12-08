@@ -15,6 +15,7 @@ mod log;
 mod mark_start;
 mod moved_at_ms;
 mod moved_results;
+mod named_lists;
 mod old_enough;
 mod open_store;
 mod publish;
@@ -32,7 +33,9 @@ mod refused_line;
 mod remove_agreeing;
 mod remove_agreeing_locked;
 mod remove_if_present;
+mod remove_orphan_scopes;
 mod remove_unnamed_lists;
+mod replaced_on_platform;
 mod results;
 mod save_index;
 mod share_receipt;
@@ -49,6 +52,7 @@ mod sweep_report;
 mod swept;
 mod test_names;
 mod unfinished;
+mod unnamed_lists;
 mod write_back_locked;
 mod write_back_narrowed_locked;
 mod write_back_reach_locked;
@@ -61,6 +65,7 @@ use is_receipt_id::is_receipt_id;
 pub use layout::{MOVED_RESULTS, STORE_DIR};
 use load_index::load_index;
 use moved_at_ms::moved_at_ms;
+use named_lists::named_lists;
 use old_enough::old_enough;
 pub use open_store::open_store;
 pub use publish_error::PublishError;
@@ -69,6 +74,7 @@ use rebuild_index::rebuild_index;
 pub use refused_copy::RefusedCopy;
 use refused_line::refused_line;
 use remove_if_present::remove_if_present;
+use remove_orphan_scopes::remove_orphan_scopes;
 use remove_unnamed_lists::remove_unnamed_lists;
 use save_index::save_index;
 use share_receipt::share_receipt;
@@ -79,6 +85,7 @@ use store_index::StoreIndex;
 use store_receipts::store_receipts;
 pub use sweep_failure::SweepFailure;
 pub use swept::Swept;
+use unnamed_lists::unnamed_lists;
 #[cfg(test)]
 mod test_reach_receipt;
 #[cfg(test)]
@@ -117,6 +124,8 @@ mod log_integration;
 mod mark_start_integration;
 #[cfg(test)]
 mod moved_at_ms_tests;
+#[cfg(test)]
+mod named_lists_tests;
 #[cfg(test)]
 mod old_enough_tests;
 #[cfg(test)]
@@ -164,6 +173,15 @@ mod remove_agreeing_locked_integration;
 #[path = "remove_if_present_tests.rs"]
 mod remove_if_present_integration;
 #[cfg(test)]
+#[path = "remove_orphan_scopes_tests.rs"]
+mod remove_orphan_scopes_integration;
+#[cfg(test)]
+#[path = "remove_unnamed_lists_tests.rs"]
+mod remove_unnamed_lists_integration;
+#[cfg(test)]
+#[path = "replaced_on_platform_tests.rs"]
+mod replaced_on_platform_integration;
+#[cfg(test)]
 #[path = "save_index_tests.rs"]
 mod save_index_integration;
 #[cfg(test)]
@@ -187,6 +205,9 @@ mod test_names_integration;
 #[cfg(test)]
 #[path = "unfinished_tests.rs"]
 mod unfinished_integration;
+#[cfg(test)]
+#[path = "unnamed_lists_tests.rs"]
+mod unnamed_lists_integration;
 #[cfg(test)]
 #[path = "write_back_locked_tests.rs"]
 mod write_back_locked_integration;

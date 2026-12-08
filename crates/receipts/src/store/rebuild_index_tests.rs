@@ -1,10 +1,11 @@
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
 use tempfile::TempDir;
 
 use crate::directory::test_receipt;
-use crate::receipt::{ReceiptFileError, RunScope, SealedReceipt, Verdict};
+use crate::receipt::{seal_full_receipt, FullReceipt, ReceiptFileError, RunScope, SealedReceipt, Verdict};
 
 use super::{rebuild_index, test_reach_receipt, RefusedCopy, StoreIndex};
 
@@ -16,12 +17,22 @@ fn put(folder: &Path, sealed: &SealedReceipt, scope: Option<&str>) {
     }
 }
 
+/// Receipt `n` of check `unit` from `test_receipt`, sealed again naming `replaces`.
+fn naming(n: u64, replaces: &[&str]) -> SealedReceipt {
+    let (plain, _) = test_receipt("unit", "linux-x86_64", n, Verdict::Proven, &["a"]);
+    let replaces = replaces.iter().map(|id| (*id).to_owned()).collect();
+    seal_full_receipt(FullReceipt {
+        receipt: plain.receipt, numbers: vec![], reproduces: None, replaces, skipped_tests: vec![],
+    })
+    .unwrap()
+}
+
 #[test]
 fn directory_and_store_receipts_are_both_known_once_each() {
     let repo = TempDir::new().unwrap();
     let base = repo.path().join(".jin");
-    let (shared, _) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &["a"]);
-    let (local, _) = test_receipt("unit", "linux-x86_64", 2, Verdict::Proven, &["a"]);
+    let shared = naming(1, &["0000000000000001"]);
+    let local = naming(2, &["0000000000000002"]);
     put(&repo.path().join("validation/jin/unit"), &shared, None);
     put(&base.join("receipts/unit"), &shared, Some("\"whole\""));
     put(&base.join("receipts/unit"), &local, Some("\"failed\""));
@@ -35,6 +46,7 @@ fn directory_and_store_receipts_are_both_known_once_each() {
         seen,
         vec![(shared.receipt.id.clone(), RunScope::Whole, true), (local.receipt.id.clone(), RunScope::Failed, false)]
     );
+    assert_eq!(index.replaces, BTreeMap::from([(shared.receipt.id.clone(), vec!["0000000000000001".to_owned()])]));
 }
 
 #[test]
