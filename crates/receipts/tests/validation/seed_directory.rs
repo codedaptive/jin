@@ -42,8 +42,8 @@ pub fn seed_directory(repo: &Path) -> (ReceiptKey, String) {
     expected.unwrap()
 }
 
-/// Receipt `i` of `check`, proven, started at `started_ms`. Each has a platform of its own: publishing replaces the
-/// same check's earlier receipt for the same platform, so 20 receipts of one check need 20 platforms. The code and
+/// Receipt `i` of `check`, proven, started at `started_ms`. Each has a platform of its own, so no publish removes
+/// another of the check's 20 receipts, whatever their signatures. The code and
 /// the definition hash are fixed, so all of a check's receipts share one key; `seed_directory` passes `started_ms`
 /// 1_000 + `i`, which keeps the ids distinct and makes receipt 19 the newest.
 fn receipt(check: &str, i: usize, started_ms: u64) -> (SealedReceipt, Vec<String>) {

@@ -17,9 +17,9 @@ impl Store {
     /// a lock, even when it is already in the directory. A later receipt of the same key on the platform in the
     /// directory stands over `id` whatever its build, signature or outside state (spec s7: a write-back never takes the
     /// place of a newer attempt): when one stands and `id` is not itself in the directory, nothing is written and the
-    /// answer is false. The narrowing filters only the receipt to write. Once it writes, it replaces the check's other
-    /// receipts for the platform, of any code and whatever the narrowing says of them, as `write_back_reach_locked`
-    /// does. The caller passes its wait-report `interval` and `on_wait` callback, as for `acquire_lock`.
+    /// answer is false. The narrowing filters only the receipt to write. Once it writes, it removes the check's older
+    /// receipts for the platform that `write_back_reach_locked` removes, whatever the narrowing says of them. The
+    /// caller passes its wait-report `interval` and `on_wait` callback, as for `acquire_lock`.
     pub fn write_back_reach_narrowed_locked(
         &mut self,
         id: &str,
@@ -40,6 +40,6 @@ impl Store {
         if !self.receipt(id).is_some_and(|stored| answers(&stored)) {
             return Ok(false);
         }
-        self.write_back_when(id, interval, on_wait, &answers)
+        self.write_back_when(id, false, interval, on_wait, &answers)
     }
 }

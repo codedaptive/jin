@@ -46,7 +46,7 @@ fn an_only_receipt_scoped_reach_is_not_written_back_with_narrowing() {
 }
 
 #[test]
-fn write_back_reach_narrowed_locked_leaves_one_receipt_for_the_check_and_platform() {
+fn write_back_reach_narrowed_locked_admits_matching_reach_and_keeps_later_receipt() {
     let key = ReceiptKey { code: "c0de".into(), definition: "ab12".into() };
     let right_build = || Narrowing { build: Some(BUILD.into()), ..Default::default() };
     let lab = |digest: &str| vec![OutsideEntry { entry: "../lab".into(), state: OutsideState::File { digest: digest.into() } }];
@@ -81,7 +81,6 @@ fn write_back_reach_narrowed_locked_leaves_one_receipt_for_the_check_and_platfor
         });
         let reach = seal_receipt_built(plain, BUILD);
         store.publish(&reach, &names, RunScope::Reach, b"", &json!([{"name": "suite::one"}, {"name": "suite::two"}])).unwrap();
-        // Publishing another receipt leaves the reach receipt in the store only.
         let (other, _, names) = receipt(RunScope::Whole, &current, 3, Verdict::Proven);
         let mut receipt = other.receipt;
         if later_same_key {
@@ -97,6 +96,10 @@ fn write_back_reach_narrowed_locked_leaves_one_receipt_for_the_check_and_platfor
         let other_file = repo.path().join(format!("validation/jin/unit/{}.json", other.receipt.id));
         store.publish(&other, &names, RunScope::Whole, b"", &json!([{"name": "suite::one"}, {"name": "suite::two"}])).unwrap();
         let file = repo.path().join(format!("validation/jin/unit/{}.json", reach.receipt.id));
+        if later_same_key {
+            std::fs::remove_file(&file).unwrap();
+            store.refresh().unwrap();
+        }
         assert!(!file.exists(), "{case}: setup");
         assert!(other_file.exists(), "{case}: setup, other published");
 
@@ -112,13 +115,6 @@ fn write_back_reach_narrowed_locked_leaves_one_receipt_for_the_check_and_platfor
         assert_eq!(got.unwrap(), answer, "{case}");
         assert_eq!(repo.path().join(".jin/lock").exists(), answer, "{case}: lock taken");
         assert_eq!(file.exists(), answer, "{case}: written");
-        assert_eq!(other_file.exists(), !answer, "{case}: other replaced only when written");
-        if answer {
-            let json_files: Vec<_> = std::fs::read_dir(repo.path().join("validation/jin/unit")).unwrap()
-                .map(|entry| entry.unwrap().path())
-                .filter(|path| path.is_file() && path.extension().is_some_and(|ext| ext == "json"))
-                .collect();
-            assert_eq!(json_files, vec![file], "{case}: only reach receipt remains");
-        }
+        assert!(other_file.exists(), "{case}: later receipt remains");
     }
 }

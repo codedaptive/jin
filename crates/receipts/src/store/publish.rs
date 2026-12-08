@@ -16,12 +16,13 @@ impl Store {
     /// `NoCheckFile` or `Reproduce` keeps that scope. The store always gets the receipt (with its scope), the log and
     /// the full results; then each `<id>.scope` in the check's store folder with no `<id>.json` beside it, left by a
     /// run killed inside the store's copy, is removed. The directory gets it here only when the kept scope is `Whole`
-    /// or `Reach` and is its kind, and its verdict is not `not available` (spec s20 item 8; s7, s13), replacing the
-    /// same check's other receipts for the platform, of either kind, in the check's folder or its legacy folder
-    /// (`share_receipt`: the list, then the receipt renamed in as the commit point, then the other receipts removed,
-    /// then unnamed lists swept). Any other run, an only receipt, a `Reach` run of a receipt with selection `all` and
-    /// a `Reproduce` run of code that is not the folder's own (s14) included, is kept in the store only, so a receipt
-    /// read back from the directory always has the scope it was kept with. Then the index is updated (the store's
+    /// or `Reach` and is its kind, and its verdict is not `not available` (spec s20 item 8; s7, s13), removing the
+    /// same check's receipts of another key for the platform, and older unsigned or mismatched ones when it is validly
+    /// signed (`share_receipt`: the list, then the receipt renamed in as the commit point, then those removed from the
+    /// check's folder or its legacy folder, then unnamed lists swept; validly signed same-key ones stay). Any other
+    /// run, an only receipt, a `Reach` run of a receipt with selection `all` and a `Reproduce` run of code that is not
+    /// the folder's own (s14) included, is kept in the store only, so a receipt read back from the
+    /// directory always has the scope it was kept with. Then the index is updated (the store's
     /// copies read again, each directory file only when its stamp changed or is racy (`update_index`)) and saved.
     /// The caller holds the check's lock (`check_lock_path`), and the folder's lock (`.jin/lock`) for a check that is
     /// not parallel: the scope sweep relies on the check's lock, since another process's store copy of the check has

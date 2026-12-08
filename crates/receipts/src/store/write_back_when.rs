@@ -17,19 +17,21 @@ impl Store {
     /// directory answers true; one `writable` refuses answers false. Where a receipt of the same check, platform and
     /// key that started later is already in the directory, that one stands whatever its build, signature or outside
     /// state (spec s7: a write-back never takes the place of a newer attempt): nothing is written and the answer is
-    /// false, since `id` is not in the directory and the caller must not answer from it. The write replaces the same
-    /// check's other receipts for the platform, of any code, as `publish` does, so no other readable receipt of the
-    /// check for the platform is left in the directory. The first answer comes from the index as loaded (or last
-    /// refreshed). The test names from its results (`test_names`) are read next, before the lock; they hash to the
-    /// receipt's own list, so they are right under it too. When they cannot be read, or do not hash to it, nothing is
-    /// written, the answer is false and no lock is taken. Only when there is something to write does it take
-    /// `.jin/lock`, then the receipt's check's lock (`check_lock_path`), read the index again under them and decide
-    /// again, since another run may have written the receipt, or a later one, first. The file is copied byte for byte
-    /// from the store, with those names, and the index updated and saved, under the index lock (`hold_index_lock`).
-    /// `interval` and `on_wait` are the caller's, as for `acquire_lock`, for both the folder's and the check's lock.
+    /// false, since `id` is not in the directory and the caller must not answer from it. The write removes the same
+    /// check's receipts for the platform that started before it, of another key, or unsigned or mismatched when `id`
+    /// is validly signed (`share_receipt` with `newer_stay`); newer ones and validly signed same-key ones stay.
+    /// The first answer comes from the index as loaded (or last refreshed). The test names from its results
+    /// (`test_names`) are read next, before the lock; they hash to the receipt's own list, so they are right under it
+    /// too. When they cannot be read, or do not hash to it, nothing is written, the answer is false and no lock is
+    /// taken. Only when there is something to write does it take `.jin/lock` unless `parallel` (spec s11), then the
+    /// receipt's check's lock (`check_lock_path`), read the index again under them and decide again, since another
+    /// run may have written the receipt, or a later one, first. The file is copied byte for byte from the store, with
+    /// those names, and the index updated and saved, under the index lock (`hold_index_lock`). `interval` and
+    /// `on_wait` are the caller's, as for `acquire_lock`, for the folder's and the check's lock.
     pub(super) fn write_back_when(
         &mut self,
         id: &str,
+        parallel: bool,
         interval: Duration,
         on_wait: &mut dyn FnMut(Duration),
         writable: &dyn Fn(&StoredReceipt) -> bool,
@@ -41,7 +43,7 @@ impl Store {
         let Some(names) = self.test_names(id) else {
             return Ok(false);
         };
-        let _folder = acquire_lock(&self.lock_path(), interval, on_wait)?;
+        let _folder = if parallel { None } else { Some(acquire_lock(&self.lock_path(), interval, on_wait)?) };
         let _check = acquire_lock(&self.check_lock_path(&check_id), interval, on_wait)?;
         self.refresh()?;
         let stored = match decide(self, id, writable) {
@@ -53,7 +55,7 @@ impl Store {
         let text = fs::read_to_string(self.receipt_folder(&stored).join(format!("{id}.json")))?;
         let sealed = SealedReceipt { receipt: stored.receipt, text };
         let held = hold_index_lock(&self.base)?;
-        share_receipt(&self.root, &self.base.join(TMP), &sealed, &names)?;
+        share_receipt(&self.root, &self.base.join(TMP), &sealed, &names, true)?;
         let (index, _) = update_index(&self.root, &self.base, Some(std::mem::take(&mut self.index)), true);
         let saved = save_index(&self.base, &index);
         drop(held);

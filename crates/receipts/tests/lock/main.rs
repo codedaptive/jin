@@ -53,6 +53,8 @@ mod integration {
     mod run_locked_staged_cases;
     #[path = "store/check_lock_path_tests.rs"]
     mod check_lock_path_cases;
+    #[path = "../tests/lock/answer_path_locks.rs"]
+    mod answer_path_locks;
     #[path = "../tests/lock/staged_run_exclusive.rs"]
     mod staged_run_exclusive_cases;
 }

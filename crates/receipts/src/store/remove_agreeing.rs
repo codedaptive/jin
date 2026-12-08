@@ -10,21 +10,22 @@ use crate::platform::current_platform;
 use super::{hold_index_lock, remove_unnamed_lists, save_index, update_index, Store};
 
 impl Store {
-    /// Removes from the directory each receipt of this platform (`current_platform`) that a newer valid one of this
-    /// platform makes redundant for `key` (`agreeing_older`; spec s7: a whole run replaces only its own platform's
-    /// receipt), each from the folder `receipt_folder` finds it in, `check_id`'s folder or its legacy folder; then
-    /// removes each list that no remaining receipt in the check's folders names (`remove_unnamed_lists`), once in the
-    /// directory and once in each other place a receipt was removed from (the store); then updates the index (the
-    /// store's copies read again, each directory file only when its stamp changed or is racy (`update_index`)) and
-    /// saves it, as `publish` does.
+    /// Removes from the directory each older receipt of this platform (`current_platform`) whose build signature does
+    /// not check, when a newer valid one of this platform is kept for `key` (`agreeing_older`; spec s7: a valid signed
+    /// newest gets the older unsigned or mismatched receipts of its check and platform removed), each from the folder
+    /// `receipt_folder` finds it in, `check_id`'s folder or its legacy folder; then removes each list that no
+    /// remaining receipt in the check's folders names (`remove_unnamed_lists`), once in the directory and once in each
+    /// other place a receipt was removed from (the store); then updates the index (the store's copies read again, each
+    /// directory file only when its stamp changed or is racy (`update_index`)) and saves it, as `publish` does.
     /// Returns the ids removed. The directory is always swept, so a rerun that answers from it tidies a list a killed
-    /// share left (spec s7). A receipt whose build signature does not check never makes another redundant, and is
-    /// removed when it is older than the valid newest kept. When this platform's valid receipts dispute, no newest is
-    /// kept and no receipt is removed. A reach receipt is never removed, nor are other platforms' receipts. When no
-    /// receipt is removed and no list is swept it returns at once and leaves the index as it is; otherwise the index
-    /// is written. The caller holds the folder's lock and the check's lock (`check_lock_path`), as for `publish`:
-    /// `remove_agreeing_locked` takes them before calling it, and skips locks and call when there is nothing to
-    /// remove. It takes the index lock (`hold_index_lock`) itself, around the removals, the sweep and the index save.
+    /// share left (spec s7). Older valid receipts that agree with the kept one stay, as receipts under the same key
+    /// do, and an unsigned or mismatched receipt never gets another removed. When this platform's valid receipts
+    /// dispute, no newest is kept and no receipt is removed. A reach receipt is never removed, nor are other
+    /// platforms' receipts. When no receipt is removed and no list is swept it returns at once and leaves the index
+    /// as it is; otherwise the index is written. The caller holds the check's lock (`check_lock_path`), and the
+    /// folder's lock too unless the check is `parallel`: `remove_agreeing_locked_parallel` takes them before calling
+    /// it, and skips locks and call when there is nothing to remove. It takes the index lock (`hold_index_lock`)
+    /// itself, around the removals, the sweep and the index save, so a caller never holds it.
     pub fn remove_agreeing(&mut self, check_id: &str, key: &ReceiptKey) -> io::Result<Vec<String>> {
         let candidates = self.receipts(check_id);
         let _held = hold_index_lock(&self.base)?;

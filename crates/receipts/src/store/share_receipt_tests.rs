@@ -4,7 +4,7 @@ use std::path::Path;
 use tempfile::TempDir;
 
 use crate::directory::test_receipt;
-use crate::receipt::{seal_receipt, Reach, SealedReceipt, Verdict};
+use crate::receipt::{seal_receipt, seal_receipt_built, Reach, SealedReceipt, Verdict};
 
 use super::share_receipt;
 
@@ -13,7 +13,16 @@ fn folder(repo: &TempDir) -> std::path::PathBuf {
 }
 
 fn share(repo: &TempDir, sealed: &SealedReceipt, names: &[String]) -> Vec<String> {
-    share_receipt(repo.path(), &repo.path().join(".jin/tmp"), sealed, names).unwrap()
+    share_receipt(repo.path(), &repo.path().join(".jin/tmp"), sealed, names, false).unwrap()
+}
+
+/// A proven receipt of check `unit` with covered code `code` (its key's code), validly signed when `signed`.
+fn keyed(platform: &str, started_ms: u64, code: &str, signed: bool, name: &str) -> (SealedReceipt, Vec<String>) {
+    let (sealed, names) = test_receipt("unit", platform, started_ms, Verdict::Proven, &[name]);
+    let mut receipt = sealed.receipt;
+    receipt.code.before = code.into();
+    receipt.code.after = code.into();
+    (if signed { seal_receipt_built(receipt, "build-one") } else { seal_receipt(receipt) }, names)
 }
 
 fn names_in(dir: &Path) -> Vec<String> {
@@ -46,27 +55,50 @@ fn a_list_already_there_is_not_rewritten() {
 }
 
 #[test]
-fn the_same_platforms_earlier_receipt_and_its_list_go_and_nothing_else() {
-    let repo = TempDir::new().unwrap();
-    let (old, old_names) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &["t::old"]);
-    let (mac, mac_names) = test_receipt("unit", "macos-arm64", 2, Verdict::Proven, &["t::mac"]);
-    share(&repo, &old, &old_names);
-    share(&repo, &mac, &mac_names);
-    fs::write(folder(&repo).join("bad.json"), "not a receipt").unwrap();
-    fs::write(folder(&repo).join("notes.md"), "someone's notes").unwrap();
-    let (new, new_names) = test_receipt("unit", "linux-x86_64", 3, Verdict::Failed, &["t::new"]);
-
-    assert_eq!(share(&repo, &new, &new_names), vec![old.receipt.id.clone()]);
-    let mut expected = vec![
-        format!("{}.json", new.receipt.id),
-        format!("{}.json", mac.receipt.id),
-        format!("tests-{}.txt", new.receipt.tests.list),
-        format!("tests-{}.txt", mac.receipt.tests.list),
-        "bad.json".to_owned(),
-        "notes.md".to_owned(),
+fn removes_other_key_and_older_unsigned_receipts_of_its_platform_and_nothing_else() {
+    // Each row: case, the other receipt's platform, start, code and whether it is signed, whether the new receipt
+    // (linux, started 3, code c0de) is signed, `newer_stay`, whether the other receipt is removed.
+    let rows = [
+        ("same key, validly signed, older", "linux-x86_64", 1, "c0de", true, true, false, false),
+        ("same key, unsigned, older, new unsigned", "linux-x86_64", 1, "c0de", false, false, false, false),
+        ("same key, unsigned, older, new signed", "linux-x86_64", 1, "c0de", false, true, true, true),
+        ("same key, unsigned, newer, new signed", "linux-x86_64", 5, "c0de", false, true, true, false),
+        ("other key, older", "linux-x86_64", 1, "d1ff", false, false, true, true),
+        ("other key, newer, newer_stay", "linux-x86_64", 5, "d1ff", false, false, true, false),
+        ("other key, newer, not newer_stay", "linux-x86_64", 5, "d1ff", false, false, false, true),
+        ("other platform, other key, older", "macos-arm64", 1, "d1ff", false, true, false, false),
     ];
-    expected.sort();
-    assert_eq!(names_in(&folder(&repo)), expected);
+    let mut failures = Vec::new();
+    for (case, platform, started, code, signed, new_signed, newer_stay, removed) in rows {
+        let repo = TempDir::new().unwrap();
+        let (other, other_names) = keyed(platform, started, code, signed, "t::old");
+        share(&repo, &other, &other_names);
+        fs::write(folder(&repo).join("bad.json"), "not a receipt").unwrap();
+        fs::write(folder(&repo).join("notes.md"), "someone's notes").unwrap();
+        let (new, new_names) = keyed("linux-x86_64", 3, "c0de", new_signed, "t::new");
+
+        let got = share_receipt(repo.path(), &repo.path().join(".jin/tmp"), &new, &new_names, newer_stay).unwrap();
+
+        let expected_removed = if removed { vec![other.receipt.id.clone()] } else { Vec::new() };
+        if got != expected_removed {
+            failures.push(format!("{case}: removed {got:?}"));
+        }
+        let mut expected = vec![
+            format!("{}.json", new.receipt.id),
+            format!("tests-{}.txt", new.receipt.tests.list),
+            "bad.json".to_owned(),
+            "notes.md".to_owned(),
+        ];
+        if !removed {
+            expected.push(format!("{}.json", other.receipt.id));
+            expected.push(format!("tests-{}.txt", other.receipt.tests.list));
+        }
+        expected.sort();
+        if names_in(&folder(&repo)) != expected {
+            failures.push(format!("{case}: folder holds {:?}", names_in(&folder(&repo))));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 #[test]
@@ -76,8 +108,8 @@ fn a_list_another_remaining_receipt_names_is_kept() {
     let (mac, _) = test_receipt("unit", "macos-arm64", 2, Verdict::Proven, &["t::a"]);
     share(&repo, &old, &names);
     share(&repo, &mac, &names);
-    let (new, new_names) = test_receipt("unit", "linux-x86_64", 3, Verdict::Proven, &["t::b"]);
-    share(&repo, &new, &new_names);
+    let (new, new_names) = keyed("linux-x86_64", 3, "d1ff", false, "t::b");
+    assert_eq!(share(&repo, &new, &new_names), vec![old.receipt.id.clone()]);
     assert!(folder(&repo).join(format!("tests-{}.txt", old.receipt.tests.list)).exists());
 }
 

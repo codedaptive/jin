@@ -39,6 +39,10 @@ fn write_back_narrowed_locked_writes_only_admitted_receipts() {
         store.publish(&b, &names, RunScope::Whole, b"", &json!([{"name": "suite::one"}, {"name": "suite::two"}])).unwrap();
         let folder = repo.path().join("validation/jin/unit");
         let file = folder.join(format!("{}.json", a.receipt.id));
+        if other_build {
+            fs::remove_file(&file).unwrap();
+            store.refresh().unwrap();
+        }
         assert!(!file.exists(), "{case}: A absent before write-back");
         assert!(folder.join(format!("{}.json", b.receipt.id)).exists(), "{case}: B present before write-back");
 
@@ -47,8 +51,7 @@ fn write_back_narrowed_locked_writes_only_admitted_receipts() {
         assert_eq!(got.unwrap(), answer, "{case}");
         assert_eq!(repo.path().join(".jin/lock").exists(), answer, "{case}: lock taken");
         assert_eq!(fs::read(&file).ok(), answer.then(|| a.text.clone().into_bytes()), "{case}: written");
-        // An admitted write-back leaves one receipt for the check and platform, so B goes; a refused one leaves it.
-        assert_eq!(folder.join(format!("{}.json", b.receipt.id)).exists(), !answer, "{case}: B remains unless replaced");
+        assert!(folder.join(format!("{}.json", b.receipt.id)).exists(), "{case}: newer B remains");
     }
 }
 
@@ -99,45 +102,3 @@ fn write_back_narrowed_locked_writes_only_a_receipt_under_the_asked_outside_stat
     }
 }
 
-#[test]
-fn write_back_narrowed_locked_leaves_one_receipt_for_the_check_and_platform() {
-    let repo = TempDir::new().unwrap();
-    let mut store = open_store(repo.path()).unwrap();
-    let current = current_platform();
-    let (plain_a, _, names) = receipt(RunScope::Whole, &current, 2, Verdict::Proven);
-    let a = seal_receipt_built(plain_a.receipt, BUILD);
-    let results = json!([{"name": "suite::one"}, {"name": "suite::two"}]);
-    store.publish(&a, &names, RunScope::Whole, b"", &results).unwrap();
-
-    let (plain_c, _, _) = receipt(RunScope::Whole, &current, 3, Verdict::Proven);
-    let mut other_code = plain_c.receipt;
-    other_code.code.before = "d1ff".into();
-    other_code.code.after = "d1ff".into();
-    let c = seal_receipt_built(other_code, BUILD);
-    store.publish(&c, &names, RunScope::Whole, b"", &results).unwrap();
-
-    let (plain_b, _, _) = receipt(RunScope::Whole, &current, 1, Verdict::Proven);
-    let b = seal_receipt_built(plain_b.receipt, "other-build");
-    let folder = repo.path().join("validation/jin/unit");
-    let a_file = folder.join(format!("{}.json", a.receipt.id));
-    let b_file = folder.join(format!("{}.json", b.receipt.id));
-    let c_file = folder.join(format!("{}.json", c.receipt.id));
-    fs::write(&b_file, &b.text).unwrap();
-    store.refresh().unwrap();
-    assert!(!a_file.exists());
-    assert!(b_file.exists());
-    assert!(c_file.exists());
-
-    let narrowing = Narrowing { build: Some(BUILD.into()), ..Default::default() };
-    let answer = store.write_back_narrowed_locked(&a.receipt.id, &narrowing, Duration::from_millis(10), &mut |_| {});
-
-    assert!(answer.unwrap());
-    assert_eq!(fs::read(&a_file).unwrap(), a.text.as_bytes());
-    assert!(!c_file.exists(), "admitted receipt should be replaced");
-    assert!(!b_file.exists(), "other build's receipt should be replaced");
-    let json_files: Vec<_> = fs::read_dir(&folder).unwrap()
-        .map(|entry| entry.unwrap().path())
-        .filter(|path| path.is_file() && path.extension().is_some_and(|ext| ext == "json"))
-        .collect();
-    assert_eq!(json_files, vec![a_file]);
-}

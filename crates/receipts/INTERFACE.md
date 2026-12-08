@@ -366,8 +366,10 @@ the index lock, internal and innermost.
     `platform`, oldest first, replaced ones included; a new whole run names them in its `replaces`. Called holding
     the check's lock, after `refresh`.
   - `publish(sealed, test_names, scope, log, results)`: keeps a sealed receipt in the store and, when its kind allows,
-    in the directory, replacing the same check's earlier receipt for the platform (`share_receipt`: the list, the
-    receipt renamed in, the check's other same-platform receipts removed, unnamed lists swept); then removes each
+    in the directory, removing the same check's receipts for the platform under another key, and its older unsigned or
+    mismatched ones when the new receipt is validly signed; validly signed same-key receipts stay, and the new
+    receipt names them in its `replaces` (`share_receipt`: the list, the receipt renamed in, those receipts removed,
+    unnamed lists swept); then removes each
     `<id>.scope` in the check's store folder with no `<id>.json` beside it. `PublishError::ListMismatch` when the
     names do not hash to the receipt's list; nothing is then kept. Any other run is kept in the store only. The caller
     holds the check's lock, and `.jin/lock` for a check that is not parallel. It takes the index lock itself around the
@@ -385,14 +387,20 @@ the index lock, internal and innermost.
     `log_path` (`stage_log_path`, then `publish_staged`). When the copy does not give `sealed.receipt.log`, it returns
     `PublishError::LogChanged` naming `log_path`, and nothing is kept. An unreadable log is `PublishError::Io`, and
     nothing is kept. The caller holds the locks, as for `publish`.
-  - `remove_agreeing(check_id, key)`, `remove_agreeing_locked(check_id, key, interval, on_wait)`: remove this
-    platform's receipts that a newer valid one makes redundant, and return their ids; then remove the lists in the
-    check's directory folders that no receipt file names. A reach receipt and other platforms' receipts are never
-    removed. It writes the index only when it removed a receipt or a list. The `_locked` form takes the folder lock, then the check's lock, and skips them only when
-    nothing would be removed and no unnamed list is there.
-  - `write_back_locked`, `write_back_narrowed_locked`, `write_back_reach_locked`, `write_back_reach_narrowed_locked`:
-    write a store-only receipt into the directory and answer whether it is there afterwards. A later receipt of the same
-    key on the platform stands over it. Each takes the folder lock, then the check's lock, only when there is
+  - `remove_agreeing(check_id, key)`, `remove_agreeing_locked(check_id, key, interval, on_wait)`,
+    `remove_agreeing_locked_parallel(check_id, key, parallel, interval, on_wait)`: when a newest valid receipt of this
+    platform is kept for `key` and the valid ones do not dispute, remove the older receipts of the platform and key
+    whose build signature does not check, and return their ids; older valid receipts that agree stay. Then remove the
+    lists in the check's directory folders that no receipt file names. A reach receipt and other platforms' receipts
+    are never removed. It writes the index only when it removed a receipt or a list. The locked forms take the folder
+    lock (unless `parallel`), then the check's lock, and skip them only when nothing would be removed and no unnamed
+    list is there; `remove_agreeing_locked` is the form with `parallel` false.
+  - `write_back_locked`, `write_back_narrowed_locked`, `write_back_narrowed_locked_parallel`, `write_back_reach_locked`,
+    `write_back_reach_narrowed_locked`: write a store-only receipt into the directory and answer whether it is there
+    afterwards. A later receipt of the same key on the platform stands over it. The write removes only receipts that
+    started before the written one: those under another key, and unsigned or mismatched ones when the written receipt
+    is validly signed; same-key valid receipts and newer receipts of any key stay. Each takes the folder lock (except
+    `write_back_narrowed_locked_parallel` with `parallel` true), then the check's lock, only when there is
     something to write. The caller answers from the receipt only when the answer is true.
   - `disputed_tests_in_folder(dispute)`: `disputed_tests` read from this folder.
   - `sweep_report(max_age_ms, now_ms)`: removes the store's logs and moved results files older than `max_age_ms` at

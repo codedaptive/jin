@@ -46,7 +46,7 @@ pub(super) fn publish_from(
         && receipt.outcome.verdict != Verdict::NotAvailable;
     let held = hold_index_lock(&store.base)?;
     let removed = if shared {
-        share_receipt(&store.root, &store.base.join(TMP), sealed, test_names)?
+        share_receipt(&store.root, &store.base.join(TMP), sealed, test_names, false)?
     } else {
         Vec::new()
     };
