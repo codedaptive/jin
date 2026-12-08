@@ -2,6 +2,7 @@
 //! Over 150 lines: a bridge that only declares, mounts and re-exports this folder's files.
 
 mod all_kept;
+mod check_lock_path;
 mod clear_dead_marks;
 mod clear_mark;
 mod clock_now;
@@ -10,6 +11,8 @@ mod directory_part;
 mod disputed_tests_in_folder;
 mod file_stamp;
 mod full_receipt;
+// Tested through its public forms, in tests/lock.
+mod hold_index_lock;
 mod indexed_file;
 mod is_log_name;
 mod is_racy;
@@ -79,6 +82,7 @@ use clock_now::clock_now;
 use dead_marks::dead_marks;
 use directory_part::DirectoryPart;
 use file_stamp::FileStamp;
+use hold_index_lock::hold_index_lock;
 use indexed_file::IndexedFile;
 use is_log_name::is_log_name;
 use is_racy::is_racy;

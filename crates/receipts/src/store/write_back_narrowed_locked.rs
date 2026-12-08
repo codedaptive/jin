@@ -11,7 +11,7 @@ impl Store {
     /// here under `here`: `mismatch_of` finds nothing, and recorded under the outside state the narrowing's `outside`
     /// asks): receipt `id` from the store is written into `validation/jin/` as `write_back_locked` writes it, and the
     /// answer is whether it is in the directory afterwards. A receipt the narrowing refuses, one recorded under another
-    /// outside state than the narrowing's `outside` asks included, or an unknown id, answers false without the lock,
+    /// outside state than the narrowing's `outside` asks included, or an unknown id, answers false without a lock,
     /// even when it is already in the directory, so the caller never answers from another build's receipt, an unsigned
     /// one, one not made here under `here`, or one made under other outside inputs. A later receipt of the same key on
     /// the platform in the directory stands over `id` whatever its build, signature or outside state (spec s7: a

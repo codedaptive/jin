@@ -5,7 +5,7 @@
 //! commit, a reach run's base receipt, the tests a dispute is about at a commit and a reader over a commit's tree
 //! (`proof`), the receipt and its id (`receipt`), whether a second run agrees with a receipt or a claim (`reproduce`),
 //! the list of test names (`test_names`), the scrub of what a shared receipt may hold (`scrub`), the shared directory
-//! `validation/jin/` (`directory`), the local store `.jin/` (`store`), one run at a time per folder (`process`, `lock`,
+//! `validation/jin/` (`directory`), the local store `.jin/` (`store`), the run locks (`process`, `lock`,
 //! `run`), the platform and tools a receipt was made with (`platform`), and which receipt answers a key, the newest
 //! that counts, where a check stands on it and whether its receipts disagree (`lookup`). Its questions about a commit
 //! (which commit a name is, what the commit's tree holds, the stored contents of its blobs) are asked through ccvcslib.
@@ -71,7 +71,7 @@ pub use reproduce::{
     claim_agrees, number_agrees, ran_on_commit_code, receipt_agrees, reproducible_at_commit, verdict_agrees,
     DEFAULT_TOLERANCE,
 };
-pub use run::{run_exclusive_narrowed, run_exclusive_staged, RunAnswer, RunError, RunOutput, StagedRunOutput};
+pub use run::{run_exclusive_narrowed, run_exclusive_staged, run_locked_staged, RunAnswer, RunError, RunOutput, StagedRunOutput};
 pub use scrub::{
     host_name, looks_secret, machine_label, remove_secrets, scrub_full_receipt, scrub_message, scrub_receipt,
     scrub_test_name, scrub_text, ScrubContext, MESSAGE_LIMIT,

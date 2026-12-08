@@ -14,7 +14,7 @@ impl Store {
     /// `validation/jin/` as `write_back_reach_locked` writes it, and the answer is whether it is in the directory
     /// afterwards. A receipt with `only` names (kept in the store only, s13), one the narrowing refuses, one recorded
     /// under another outside state than the narrowing's `outside` asks included, or an unknown id answers false without
-    /// the lock, even when it is already in the directory. A later receipt of the same key on the platform in the
+    /// a lock, even when it is already in the directory. A later receipt of the same key on the platform in the
     /// directory stands over `id` whatever its build, signature or outside state (spec s7: a write-back never takes the
     /// place of a newer attempt): when one stands and `id` is not itself in the directory, nothing is written and the
     /// answer is false. The narrowing filters only the receipt to write. Once it writes, it replaces the check's other

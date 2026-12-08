@@ -14,9 +14,9 @@ impl Store {
     /// (an `--only` receipt is kept in the store only, s13, whatever its scope file says). Any other id answers false,
     /// even one already in the directory, and the lock is never taken. A matching receipt already in the directory
     /// answers true. Otherwise it is `write_back_locked`'s write-back (`write_back_when`): a later receipt of the same
-    /// key on the platform in the directory stands and the answer is false, and `.jin/lock` is taken only when
-    /// there is something to write. The caller passes its wait-report `interval` and `on_wait` callback, as for
-    /// `acquire_lock`.
+    /// key on the platform in the directory stands and the answer is false, and `.jin/lock`, then the check's lock,
+    /// are taken only when there is something to write. The caller passes its wait-report `interval` and `on_wait`
+    /// callback, as for `acquire_lock`.
     pub fn write_back_reach_locked(
         &mut self,
         id: &str,

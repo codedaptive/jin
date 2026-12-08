@@ -17,10 +17,10 @@ impl Store {
     /// index as loaded (or last refreshed). The test names from its results (`test_names`) are read next, before the
     /// lock; they hash to the receipt's own list, so they are right under it too. When they cannot be read, or do not
     /// hash to it, nothing is written, the answer is false and the lock is not taken. Only when there is something to
-    /// write does it take `.jin/lock`, read the index again under it and decide again, since another run may have
-    /// written the receipt, or a later one, first. The file is copied byte for byte from the store, with those names
-    /// (`write_back_when`). The caller answers from the receipt when this returns true. The caller passes its
-    /// wait-report `interval` and `on_wait` callback, as for `acquire_lock`.
+    /// write does it take `.jin/lock`, then the check's lock, read the index again under them and decide again, since
+    /// another run may have written the receipt, or a later one, first. The file is copied byte for byte from the
+    /// store, with those names (`write_back_when`). The caller answers from the receipt when this returns true. The
+    /// caller passes its wait-report `interval` and `on_wait` callback, as for `acquire_lock`.
     pub fn write_back_locked(
         &mut self,
         id: &str,

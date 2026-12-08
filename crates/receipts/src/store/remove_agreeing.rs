@@ -7,7 +7,7 @@ use crate::key::ReceiptKey;
 use crate::lookup::agreeing_older;
 use crate::platform::current_platform;
 
-use super::{remove_unnamed_lists, save_index, update_index, Store};
+use super::{hold_index_lock, remove_unnamed_lists, save_index, update_index, Store};
 
 impl Store {
     /// Removes from the directory each receipt of this platform (`current_platform`) that a newer valid one of this
@@ -22,10 +22,12 @@ impl Store {
     /// removed when it is older than the valid newest kept. When this platform's valid receipts dispute, no newest is
     /// kept and no receipt is removed. A reach receipt is never removed, nor are other platforms' receipts. When no
     /// receipt is removed and no list is swept it returns at once and leaves the index as it is; otherwise the index
-    /// is written. The caller holds the folder's lock, as for `publish`: `remove_agreeing_locked` takes that lock
-    /// before calling it, and skips both lock and call when there is nothing to remove.
+    /// is written. The caller holds the folder's lock and the check's lock (`check_lock_path`), as for `publish`:
+    /// `remove_agreeing_locked` takes them before calling it, and skips locks and call when there is nothing to
+    /// remove. It takes the index lock (`hold_index_lock`) itself, around the removals, the sweep and the index save.
     pub fn remove_agreeing(&mut self, check_id: &str, key: &ReceiptKey) -> io::Result<Vec<String>> {
         let candidates = self.receipts(check_id);
+        let _held = hold_index_lock(&self.base)?;
         let mut removed = Vec::new();
         let mut parents = BTreeSet::from([directory_root(&self.root)]);
         for stored in agreeing_older(&candidates, key, &current_platform()) {

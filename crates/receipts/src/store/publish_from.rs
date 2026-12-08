@@ -10,12 +10,15 @@ use crate::test_names::test_list_hash;
 
 use super::layout::{LOGS, RESULTS, SCOPE_EXTENSION, TMP};
 use super::{
-    remove_orphan_scopes, save_index, share_receipt, store_check_dir, update_index, PublishError, Published, Store,
+    hold_index_lock, remove_orphan_scopes, save_index, share_receipt, store_check_dir, update_index, PublishError,
+    Published, Store,
 };
 
 /// What `Store::publish`, `Store::publish_log_path` and `Store::publish_staged` do (their docs say it), with the log
 /// put at the store's `logs/<id>.log` by `keep_log`, given that path and the store's `tmp/`, before anything else of
-/// the receipt is kept.
+/// the receipt is kept. The store's copy and the scope sweep are the check's own files, under the caller's check
+/// lock; the directory's copy (`share_receipt`) and the index's update and save are under the index lock
+/// (`hold_index_lock`), so a parallel publish of another check never loses this one's index entry.
 pub(super) fn publish_from(
     store: &mut Store,
     sealed: &SealedReceipt,
@@ -41,6 +44,7 @@ pub(super) fn publish_from(
     let shared = matches!(scope, RunScope::Whole | RunScope::Reach)
         && scope == kind
         && receipt.outcome.verdict != Verdict::NotAvailable;
+    let held = hold_index_lock(&store.base)?;
     let removed = if shared {
         share_receipt(&store.root, &store.base.join(TMP), sealed, test_names)?
     } else {
@@ -48,6 +52,7 @@ pub(super) fn publish_from(
     };
     let (index, _) = update_index(&store.root, &store.base, Some(std::mem::take(&mut store.index)), true);
     let saved = save_index(&store.base, &index);
+    drop(held);
     store.index = index;
     saved?;
     Ok(Published { shared, removed })
