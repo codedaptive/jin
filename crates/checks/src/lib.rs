@@ -1,5 +1,5 @@
-//! checks: reads the check file a repository declares, works out what a package cover stands for, and proposes a
-//! check file for a repository's top.
+//! checks: reads the check file a repository declares, says what each check covers, works out what a package cover
+//! stands for, and proposes a check file for a repository's top.
 
 mod as_bool;
 mod as_env;
@@ -29,6 +29,7 @@ mod folder_prefixes;
 mod glob_matches;
 mod has_package;
 mod has_pytest;
+mod in_cover;
 mod is_cover_glob;
 mod is_never_covered;
 mod kind;
@@ -110,6 +111,7 @@ pub use entry_kind::EntryKind;
 pub use folder_entry::FolderEntry;
 pub use folder_prefixes::folder_prefixes;
 pub use glob_matches::glob_matches;
+pub use in_cover::in_cover;
 pub use is_cover_glob::is_cover_glob;
 pub use is_never_covered::is_never_covered;
 pub use kind::Kind;
