@@ -208,7 +208,7 @@ fn wired_run_refuses_a_left_out_validation_receipt_outside_the_cover() {
 
 #[test]
 fn wired_run_refuses_once_naming_left_out_root_files_and_folders() {
-    let mut failures = Vec::new();
+    let mut failures: Vec<String> = Vec::new();
     for (name, is_jj, folder, paths) in [
         ("git root", false, false, ["a.txt", "b.txt", "c.txt"]),
         ("jj root", true, false, ["a.txt", "b.txt", "c.txt"]),
@@ -216,7 +216,7 @@ fn wired_run_refuses_once_naming_left_out_root_files_and_folders() {
         ("jj folder", true, true, ["lib/a.txt", "lib/b.txt", "lib/sub/c.txt"]),
     ] {
         if is_jj && procio::which("jj").is_none() {
-            eprintln!("jj row skipped: jj not installed");
+            failures.push(format!("{name}: jj not installed"));
             continue;
         }
         let result = std::panic::catch_unwind(|| {
@@ -280,7 +280,7 @@ fn wired_run_refuses_once_naming_left_out_root_files_and_folders() {
             }), "{name}");
             assert!(!repo.0.join(".jin").exists(), "{name}");
         });
-        if result.is_err() { failures.push(name); } else { eprintln!("{name}: passed"); }
+        if result.is_err() { failures.push(name.into()); } else { eprintln!("{name}: passed"); }
     }
     assert!(failures.is_empty(), "failed cases: {failures:?}");
 }

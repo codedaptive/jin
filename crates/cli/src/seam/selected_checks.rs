@@ -35,7 +35,7 @@ pub(super) fn selected_checks(
     if !d.checked.problems.is_empty() {
         return Err(SeamError::Problems(d.checked.problems.iter().map(problem_from_checks).collect()));
     }
-    let index = index_paths(&d)?;
+    let index = index_paths(&d);
     let reader = DiskReader { top: d.top.clone(), paths: d.paths.clone() };
     let cover = |c: &Check| selection_cover(c, &reader);
     let selected: Vec<Check> =

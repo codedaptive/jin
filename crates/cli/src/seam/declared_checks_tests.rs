@@ -18,3 +18,23 @@ fn declared_checks_reads_the_repository() {
     let ids: Vec<&str> = d.checked.checks.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(ids, ["demo"]);
 }
+
+#[test]
+fn declared_checks_lists_paths_not_checked_out() {
+    let repo = Scratch::repo();
+    repo.write("jin.toml", CHECK);
+    for path in ["in/a.rs", "out/a.rs", "d.rs"] {
+        repo.write(path, "content\n");
+    }
+    let steps: [&[&str]; 3] = [
+        &["add", "-A"],
+        &["-c", "user.name=zit", "-c", "user.email=zit@example.invalid", "commit", "-q", "-m", "fixture"],
+        &["sparse-checkout", "set", "in"],
+    ];
+    for args in steps {
+        let output = repo.git(args);
+        assert_eq!(output.code, Some(0), "{args:?} {output:?}");
+    }
+    std::fs::remove_file(repo.0.join("d.rs")).unwrap();
+    assert_eq!(declared_checks(&repo.0).unwrap().not_checked_out, ["d.rs", "out/a.rs"]);
+}
