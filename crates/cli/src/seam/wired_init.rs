@@ -36,10 +36,11 @@ pub(super) fn wired_init(folder: &Path, learn: bool) -> Result<InitOutcome, Seam
     Ok(InitOutcome { check_file, made_folder: make_folder(&top)?, added_line: add_line(&top)? })
 }
 
-/// The UTF-8 paths, from `top`, of the files git tracks in the repository: `checked_out_paths`, which leaves out a
-/// tracked file missing from the disk and every skip-worktree entry.
+/// The UTF-8 paths, from `top`, of the files git tracks in the repository: the `checked_out_paths` of ccvcslib's
+/// `tracked_entries`, which leaves out a tracked file missing from the disk and every skip-worktree entry.
 fn tracked(top: &Path) -> Result<Vec<String>, SeamError> {
-    let (tracked, _) = tracked_paths(checked_out_paths(top)?);
+    let entries = GitVcs::default().tracked_entries(top).map_err(|e| seam_error_from_git(&e))?;
+    let (tracked, _) = tracked_paths(checked_out_paths(&entries));
     Ok(tracked)
 }
 

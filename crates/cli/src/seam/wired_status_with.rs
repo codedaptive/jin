@@ -7,9 +7,11 @@ use super::disk_reader::DiskReader;
 use super::index_paths::index_paths;
 use super::narrowing_for::narrowing_for;
 use super::problem_from_checks::problem_from_checks;
+use super::receipt_read_once::receipt_read_once;
 use super::refused_notes::refused_notes;
 use super::shared_versions::shared_versions;
 use super::status_seams::StatusSeams;
+use super::stood_files::stood_files;
 use super::with_receipt_parts::with_receipt_parts;
 use super::without_bad_store_copies::without_bad_store_copies;
 use super::SeamError;
@@ -29,7 +31,9 @@ use std::path::Path;
 /// platform or the tool that differs. `--here` changes nothing. It does not read the checks' outside inputs (spec s8).
 /// The folder is read once (`seams.read_folder`): each check takes its hash from that read, and a check whose receipt
 /// is on other covered code names what changed by digesting its covered subset (`seams.entry_digest`) from the read's
-/// own entries, copying none, against the covered files that receipt's own file records (`receipts::receipt_files`).
+/// own entries, copying none, against the covered files that receipt's own file records (`stood_files`). A receipt
+/// file is read whole (`receipt_read_once`, one answer kept per check, the last file read): that read gives the covered
+/// files, and the shown receipt's parts (`with_receipt_parts`) when it is still the last read.
 /// Any file under validation/jin/ that is not a receipt is a problem naming it (exit 2) before any answer. A store
 /// copy that is not a receipt, from any platform, whether refused when the index was built (`refused_notes`) or found
 /// so when status reads it (`without_bad_store_copies`, before narrowing), is passed over, so the answer is as after a
@@ -65,7 +69,7 @@ pub(crate) fn wired_status_with(
     }
     let reader = DiskReader { top: d.top.clone(), paths: d.paths.clone() };
     let cover = |c: &checks::Check| selection_cover(c, &reader);
-    let index = index_paths(&d)?;
+    let index = index_paths(&d);
     let selected = select_checks(&d.checked.checks, &args.selectors, args.level.as_deref(), &index, &cover);
     if selected.is_empty() {
         return Ok(Vec::new());
@@ -75,14 +79,19 @@ pub(crate) fn wired_status_with(
     let refused = store.refused_copies();
     let read = (seams.read_folder)(&d.top);
     let disputed_tests = |dispute: &receipts::Dispute| store.disputed_tests_in_folder(dispute);
-    let files =
-        |stood: &receipts::StoredReceipt| receipts::receipt_files(&store.receipt_folder(stood), &stood.receipt.id);
+    let read_full = |path: &Path| receipts::read_full_receipt_file(path);
     let now = receipts::now_ms();
     let tool_versions = |c: &checks::Check| (seams.tool_versions)(c, &d.top);
     let versions = shared_versions(&tool_versions);
     Ok(selected
         .into_iter()
         .map(|c| {
+            let once = receipt_read_once(&read_full);
+            let files = |stood: &receipts::StoredReceipt| {
+                let folder = store.receipt_folder(stood);
+                let full = once(&folder.join(format!("{}.json", stood.receipt.id)));
+                stood_files(full, &stood.receipt.id, &|| receipts::receipt_files(&folder, &stood.receipt.id))
+            };
             let hash = read.as_ref().map_err(Clone::clone).and_then(|f| runners::covered_hash_in(f, c));
             let narrowing = narrowing_for(c, &versions, !args.anywhere, args.max_age_ms, args.flaky_ok, now);
             let hash = hash.as_deref().map_err(String::as_str);
@@ -106,7 +115,10 @@ pub(crate) fn wired_status_with(
                 anywhere: &anywhere,
             };
             let report = check_status(c, &d.files, check_base(c), hash, &candidates, &narrowing, &reads);
-            let mut report = with_receipt_parts(report, &store);
+            let mut report = with_receipt_parts(report, &|id| {
+                let stored = store.receipt(id)?;
+                once(&store.receipt_folder(&stored).join(format!("{id}.json"))).ok()
+            });
             report.notes.extend(notes);
             report
         })

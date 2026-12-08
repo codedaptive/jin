@@ -47,6 +47,7 @@ mod proving;
 mod publish_locked;
 mod ran_broken;
 mod ran_reply;
+mod receipt_read_once;
 mod refusal_answer;
 mod refused_notes;
 mod reply_with_receipt;
@@ -72,6 +73,7 @@ mod shown;
 mod standing_answer;
 mod store_copy_note;
 mod status_seams;
+mod stood_files;
 mod tracked_paths;
 mod unmatched_globs;
 mod unrun_names;
@@ -195,12 +197,16 @@ mod run_scratch_integration;
 mod run_scratch_drop_integration;
 #[cfg(test)]
 mod seam_error_from_vcs_tests;
-// It runs git, so it is in the integration group: the unit run skips paths holding `integration::`.
 #[cfg(test)]
-#[path = "not_checked_out_paths_tests.rs"]
-mod not_checked_out_paths_integration;
+mod not_checked_out_paths_tests;
+#[cfg(test)]
+mod checked_out_paths_tests;
 #[cfg(test)]
 mod shared_versions_tests;
+#[cfg(test)]
+mod receipt_read_once_tests;
+#[cfg(test)]
+mod stood_files_tests;
 #[cfg(test)]
 mod store_copy_note_tests;
 #[cfg(test)]

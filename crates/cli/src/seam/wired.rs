@@ -22,7 +22,6 @@ use super::declared_checks::declared_checks;
 use super::glob_notes::glob_notes;
 use super::glob_problems::glob_problems;
 use super::non_colocated_jj::non_colocated_jj;
-use super::not_checked_out_paths::not_checked_out_paths;
 use super::problem_from_checks::problem_from_checks;
 use super::wired_clean::wired_clean;
 use super::wired_init::wired_init;
@@ -37,6 +36,7 @@ use crate::args::{InitArgs, LearnArgs, ProvenArgs, ReproduceArgs, RunArgs, ShowA
 use crate::proof::problem_from_refused;
 use crate::report::{CheckReport, ReproduceReport};
 use receipts::ReceiptFileError;
+use std::cell::OnceCell;
 use std::path::Path;
 
 /// The seam `ccjin` runs with.
@@ -63,15 +63,15 @@ impl Proving for Wired {
             .into_iter()
             .partition(|e| matches!(e, ReceiptFileError::Io { .. }));
         d.checked.problems.extend(refused.iter().map(|e| problem_from_refused(&d.top, e)));
-        let not_checked_out = not_checked_out_paths(&d.top)?;
-        d.checked.problems.extend(glob_problems(&d.checked.checks, &d.files, &d.paths, &not_checked_out));
+        let places: Vec<OnceCell<_>> = d.checked.checks.iter().map(|_| OnceCell::new()).collect();
+        d.checked.problems.extend(glob_problems(&d.checked.checks, &places, &d.files, &d.paths, &d.not_checked_out));
         d.checked.problems.sort_by(|a, b| (&a.file, a.line, a.col).cmp(&(&b.file, b.line, b.col)));
         let unreadable: Vec<_> = unreadable.iter().map(|e| problem_from_refused(&d.top, e)).collect();
         if d.checked.problems.is_empty() && !unreadable.is_empty() {
             return Err(SeamError::Unreadable(unreadable.iter().map(problem_from_checks).collect()));
         }
         d.checked.problems.extend(unreadable);
-        let notes = glob_notes(&d.checked.checks, &d.files, &d.paths, &not_checked_out);
+        let notes = glob_notes(&d.checked.checks, &places, &d.files, &d.paths, &d.not_checked_out);
         let mut reports = checks_answer(&d.checked, &|p| procio::which(p).is_some())?;
         for (report, notes) in reports.iter_mut().zip(notes) {
             report.notes = notes;

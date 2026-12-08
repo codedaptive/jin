@@ -108,7 +108,8 @@ pub(crate) fn wired_reproduce(folder: &Path, args: &ReproduceArgs) -> Result<Rep
         .then(|| shared_folder(&store, &top, &receipt.id))
         .flatten()
         .map(|folder| format!("{folder}/{}.json", receipt.id));
-    let report = with_receipt_parts(report_from_run(check_base(check), receipt, false, file), &store);
+    let report =
+        with_receipt_parts(report_from_run(check_base(check), receipt, false, file), &|id| store.full_receipt(id));
     Ok(ReproduceReport { check: report, repeats, tolerance, agreed, past, cannot: None })
 }
 

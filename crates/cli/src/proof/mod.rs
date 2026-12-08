@@ -78,8 +78,6 @@ mod package_paths_at_tests;
 #[cfg(test)]
 mod path_selects_tests;
 #[cfg(test)]
-mod pinning_for_tests;
-#[cfg(test)]
 mod problem_from_refused_tests;
 #[cfg(test)]
 mod proof_report_tests;

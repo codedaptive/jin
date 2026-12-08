@@ -56,5 +56,6 @@ fn answered(
         // A line that cannot be written to stderr changes nothing about the answer.
         let _ = writeln!(std::io::stderr(), "ccjin: cannot remove the receipts the answer makes redundant: {error}");
     }
-    (with_receipt_parts(report_from_run(base, receipt, true, None), store), Some(run_count_of(receipt, false)))
+    let report = with_receipt_parts(report_from_run(base, receipt, true, None), &|id| store.full_receipt(id));
+    (report, Some(run_count_of(receipt, false)))
 }

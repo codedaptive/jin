@@ -2,6 +2,7 @@
 use super::checked_out_paths::checked_out_paths;
 use super::declared::Declared;
 use super::is_check_file::is_check_file;
+use super::not_checked_out_paths::not_checked_out_paths;
 use super::seam_error_from_git::seam_error_from_git;
 use super::tracked_paths::tracked_paths;
 use super::untracked_text::untracked_text;
@@ -14,13 +15,16 @@ use std::path::Path;
 
 /// Every check in the jin.toml files git tracks anywhere in the repository holding `folder`; an untracked
 /// check file is not read. A file a check names counts as in the repository when git tracks it or lists it as
-/// untracked and not ignored. The tracked files are `checked_out_paths`, which leaves out a tracked file missing from
-/// the disk and every skip-worktree entry, so a skip-worktree jin.toml is not read.
+/// untracked and not ignored. Git's index is listed once (ccvcslib's `tracked_entries`). The tracked files are its
+/// `checked_out_paths`, which leaves out a tracked file missing from the disk and every skip-worktree entry, so a
+/// skip-worktree jin.toml is not read; the rest are kept as the declaration's `not_checked_out`.
 /// The UTF-8 paths of both kinds, tracked then untracked (`untracked_text`), are kept as the declaration's `paths`,
 /// with the count of tracked ones as its `tracked`.
 pub(crate) fn declared_checks(folder: &Path) -> Result<Declared, SeamError> {
-    let top = GitVcs::default().working_copy_root(folder).map_err(|e| seam_error_from_git(&e))?;
-    let (tracked, not_text) = tracked_paths(checked_out_paths(&top)?);
+    let git = GitVcs::default();
+    let top = git.working_copy_root(folder).map_err(|e| seam_error_from_git(&e))?;
+    let entries = git.tracked_entries(&top).map_err(|e| seam_error_from_git(&e))?;
+    let (tracked, not_text) = tracked_paths(checked_out_paths(&entries));
     let untracked = untracked_text(&top)?;
     let (files, mut problems) = read_check_files(&top, &tracked);
     problems.extend(not_text.iter().filter(|p| is_check_file(p)).map(|p| not_utf8_path(p)));
@@ -33,7 +37,8 @@ pub(crate) fn declared_checks(folder: &Path) -> Result<Declared, SeamError> {
     let mut checked = checks::read_checks(&files, &|p| in_repo.contains(p));
     checked.problems.extend(problems);
     checked.problems.sort_by(|a, b| (&a.file, a.line, a.col).cmp(&(&b.file, b.line, b.col)));
-    Ok(Declared { top, checked, files, paths, tracked: tracked_count })
+    let not_checked_out = not_checked_out_paths(&entries);
+    Ok(Declared { top, checked, files, paths, tracked: tracked_count, not_checked_out })
 }
 
 /// A tracked check file whose path is not UTF-8, named by its lossy text: ccjin cannot name it to the checks crate.

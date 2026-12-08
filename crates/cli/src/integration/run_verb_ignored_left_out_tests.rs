@@ -6,7 +6,7 @@ use super::shell_words::shell_words;
 
 #[test]
 fn run_verb_ignored_pinning_file_left_out() {
-    let mut failures = Vec::new();
+    let mut failures: Vec<String> = Vec::new();
     for (name, is_jj, also) in [
         ("git ignored", false, false),
         ("git also", false, true),
@@ -14,7 +14,7 @@ fn run_verb_ignored_pinning_file_left_out() {
         ("jj also", true, true),
     ] {
         if is_jj && procio::which("jj").is_none() {
-            eprintln!("{name}: skipped, jj not installed");
+            failures.push(format!("{name}: jj not installed"));
             continue;
         }
         let result = std::panic::catch_unwind(|| {
@@ -63,10 +63,10 @@ fn run_verb_ignored_pinning_file_left_out() {
                     other => panic!("{name}: expected Cargo.lock left out, got {other:?}"),
                 }
             } else {
-                assert!(!matches!(answer, Err(SeamError::LeftOut { .. })), "{name}: {answer:?}");
+                assert!(answer.is_ok(), "{name}: {answer:?}");
             }
         });
-        if result.is_err() { failures.push(name); } else { eprintln!("{name}: passed"); }
+        if result.is_err() { failures.push(name.into()); } else { eprintln!("{name}: passed"); }
     }
     assert!(failures.is_empty(), "failed cases: {failures:?}");
 }

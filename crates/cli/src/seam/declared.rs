@@ -16,4 +16,7 @@ pub(crate) struct Declared {
     pub paths: Vec<String>,
     /// How many of `paths`, from the first, are the tracked files; the rest are untracked.
     pub tracked: usize,
+    /// The UTF-8 paths in git's index that are not checked out: skip-worktree, outside a sparse cone, or deleted from
+    /// the disk, in git's order.
+    pub not_checked_out: Vec<String>,
 }
