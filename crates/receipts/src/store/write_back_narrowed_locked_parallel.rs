@@ -7,20 +7,21 @@ use crate::receipt::{RunScope, Verdict};
 use super::Store;
 
 impl Store {
-    /// `write_back_locked` for a receipt `narrowing_admits` admits (validly build-signed, of `build` when set, made
-    /// here under `here`: `mismatch_of` finds nothing, and recorded under the outside state the narrowing's `outside`
-    /// asks): receipt `id` from the store is written into `validation/jin/` as `write_back_locked` writes it, and the
-    /// answer is whether it is in the directory afterwards. A receipt the narrowing refuses, one recorded under another
-    /// outside state than the narrowing's `outside` asks included, or an unknown id, answers false without a lock,
-    /// even when it is already in the directory, so the caller never answers from another build's receipt, an unsigned
-    /// one, one not made here under `here`, or one made under other outside inputs. A later receipt of the same key on
-    /// the platform in the directory stands over `id` whatever its build, signature or outside state (spec s7: a
-    /// write-back never takes the place of a newer attempt): when one stands and `id` is not itself in the directory,
-    /// nothing is written and the answer is false. The narrowing filters only the receipt to write. Once it writes, it
-    /// removes the check's older receipts for the platform that `write_back_locked` removes, whatever the narrowing
-    /// says of them. `parallel` is the check's `parallel` flag (spec s4): when set, only the check's lock is taken, not
-    /// `.jin/lock`, so the write-back does not wait for other checks in the folder (spec s11). The caller passes its
-    /// wait-report `interval` and `on_wait` callback, as for `acquire_lock`.
+    /// Writes receipt `id` from the store into `validation/jin/` when the directory lacks it (spec s7 write-back), and
+    /// answers whether it is in the directory afterwards. Only a whole run's receipt `narrowing_admits` admits is
+    /// written: scope `Whole`, verdict not `not available`, validly build-signed, of `build` when set, made here under
+    /// `here` (`mismatch_of` finds nothing) and recorded under the outside state the narrowing's `outside` asks. A
+    /// receipt the narrowing refuses, or an unknown id, answers false without a lock, even when it is already in the
+    /// directory, so the caller never answers from another build's receipt, an unsigned one, one not made here under
+    /// `here`, or one made under other outside inputs; any other kind not in the directory answers false. A later
+    /// receipt of the same key on the platform in the directory stands over `id` whatever its build, signature or
+    /// outside state (spec s7: a write-back never takes the place of a newer attempt): when one stands and `id` is not
+    /// itself in the directory, nothing is written and the answer is false. Once it writes, it removes the check's
+    /// receipts for the platform that started before `id`, of another key, or unsigned or mismatched when `id` is
+    /// validly signed, whatever the narrowing says of them; newer ones stay (`write_back_when`). `parallel` is the
+    /// check's `parallel` flag (spec s4): when set, only the check's lock is taken, not `.jin/lock`, so the write-back
+    /// does not wait for other checks in the folder (spec s11). The caller passes its wait-report `interval` and
+    /// `on_wait` callback, as for `acquire_lock`.
     pub fn write_back_narrowed_locked_parallel(
         &mut self,
         id: &str,

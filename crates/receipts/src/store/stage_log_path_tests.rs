@@ -3,26 +3,42 @@ use std::process;
 
 use tempfile::TempDir;
 
-use crate::receipt::LogPart;
+use crate::receipt::{log_part_from_path, LogPart};
 
 use super::open_store;
 
 #[test]
 fn stage_log_path_copies_the_log_into_tmp_with_the_log_part_of_its_bytes() {
-    let repo = TempDir::new().unwrap();
-    let source = TempDir::new().unwrap();
-    let log_path = source.path().join("run.log");
-    fs::write(&log_path, b"abc").unwrap();
-    let store = open_store(repo.path()).unwrap();
-
-    let staged = store.stage_log_path(&log_path).unwrap();
-
-    let expected =
-        LogPart { chars: 3, hash: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".into() };
-    assert_eq!(staged.log, expected);
-    assert_eq!(staged.path.parent(), Some(repo.path().join(".jin/tmp").as_path()));
-    assert_eq!(fs::read(&staged.path).unwrap(), b"abc");
-    assert_eq!(staged.from, log_path);
+    // Each hash worked out with `shasum -a 256` over the bytes. `chars` is the `String::from_utf8_lossy` count: c3 a9
+    // is one "é"; ff and fe are each one U+FFFD and 00 one character.
+    let rows: [(&str, &[u8], u64, &str); 3] = [
+        ("abc", b"abc", 3, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
+        ("e-acute", &[0xc3, 0xa9], 1, "4a99557e4033c3539de2eb65472017cad5f9557f7a0625a09f1c3f6e2ba69c4c"),
+        ("invalid bytes", &[0xff, 0xfe, 0x00], 3, "ba778c0261008c8f71ae4061ad0162ffcbe63b52c91f89f236738131d1217ec7"),
+    ];
+    let failures: Vec<String> = rows
+        .into_iter()
+        .flat_map(|(case, bytes, chars, hash)| {
+            let repo = TempDir::new().unwrap();
+            let source = TempDir::new().unwrap();
+            let log_path = source.path().join("run.log");
+            fs::write(&log_path, bytes).unwrap();
+            let staged = open_store(repo.path()).unwrap().stage_log_path(&log_path).unwrap();
+            let checks = [
+                ("log", staged.log == LogPart { chars, hash: hash.into() }),
+                ("bytes", fs::read(&staged.path).unwrap() == bytes),
+                ("tmp", staged.path.parent() == Some(repo.path().join(".jin/tmp").as_path())),
+                ("from", staged.from == log_path),
+                ("streamed", log_part_from_path(&staged.path).unwrap() == staged.log),
+            ];
+            checks
+                .into_iter()
+                .filter(|(_, held)| !held)
+                .map(move |(what, _)| format!("{case}: {what}"))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert!(failures.is_empty(), "{failures:?}");
 }
 
 #[test]
