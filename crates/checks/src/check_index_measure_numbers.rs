@@ -4,8 +4,10 @@ use crate::read_numbers::read_numbers;
 use crate::{Check, CheckIndex, Kind, MeasureNumber};
 
 impl CheckIndex<'_> {
-    /// The numbers `check` names, by the rules `measure_numbers` states, from the index's files. A check that is not
-    /// a measure parses nothing.
+    /// The numbers `check` names, in file order: the `numbers` of the check table in the index's file at `check.file`
+    /// whose `id` value starts at the check's line and column. Empty for a check that is not a measure, or when no table matches.
+    /// `Check` carries no numbers of its own; this is how a caller gets them. A check that is not a measure parses
+    /// nothing.
     pub fn measure_numbers(&self, check: &Check) -> Vec<MeasureNumber> {
         if check.kind != Kind::Measure {
             return Vec::new();
