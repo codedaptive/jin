@@ -1,25 +1,9 @@
 //! Spec s8: git paths outside sparse patterns key by the index, even when present on disk.
 
-use super::support::{check, TempDir};
+use super::support::{check, git, TempDir};
 use checks::Kind;
 use runners::Absence;
 use std::fs;
-use std::process::Command;
-
-fn git(dir: &TempDir, args: &[&str]) {
-    let output = Command::new("git")
-        .args(args)
-        .current_dir(dir.path(""))
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_CONFIG_GLOBAL", dir.outside("no-global-config"))
-        .env("HOME", dir.outside("scratch"))
-        .env_remove("GIT_DIR")
-        .env_remove("GIT_WORK_TREE")
-        .env_remove("GIT_INDEX_FILE")
-        .output()
-        .unwrap();
-    assert!(output.status.success(), "git {args:?} failed: {}", String::from_utf8_lossy(&output.stderr));
-}
 
 fn committed() -> TempDir {
     let dir = TempDir::new();

@@ -139,6 +139,14 @@ fn a_pytest_go_or_vitest_check_is_given_its_reporting_flag_after_the_narrowing()
             args: &["-m", "pytest", "-v", "tests/test_a.py::test_x"],
         },
         Reported {
+            case: "a narrowed pytest -q run gets -vv before its node ids",
+            runner: "pytest",
+            run: &["pytest", "-q", "tests"],
+            named: &["tests/test_a.py::test_x"],
+            program: "pytest",
+            args: &["-vv", "-q", "tests/test_a.py::test_x"],
+        },
+        Reported {
             case: "plain go test gets -v",
             runner: "go",
             run: &["go", "test", "./..."],

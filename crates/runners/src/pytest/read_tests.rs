@@ -18,7 +18,8 @@ use crate::{TestEntry, TestOutcome};
 /// plugin ran again: a test whose tries end `PASSED`, or that no later line fails, is passed and flaky, with no place
 /// or message, since the plugin prints none for a try it reran; one whose last try ends `FAILED` or `ERROR` is failed,
 /// its message the failure's. The runner adds `-v` to a run that starts pytest, itself or through a Python launcher,
-/// and sets no verbosity (`report_command`), so a check written plainly is read from its `-v` lines.
+/// and sets its level to `-v`'s, leaving a run whose words already reach that level, or set it with `--verbosity`, as
+/// written (`report_command`), so a check written plainly is read from its `-v` lines.
 pub fn read_tests(log: &RunLog<'_>) -> Vec<TestEntry> {
     let mut entries: Vec<TestEntry> = Vec::new();
     // Per entry: whether every line read for it so far is a `RERUN`, so its last try is still to come.
