@@ -19,6 +19,7 @@ fn inputs() -> RunInputs {
         sealed: false,
         earlier_list: None,
         replaces: Vec::new(),
+        settles: Vec::new(),
         numbers: Vec::new(),
         log: PathBuf::new(),
         scrub: ScrubContext { repo_root: PathBuf::from("/repo"), host_name: "box".into(), env_values: Vec::new() },

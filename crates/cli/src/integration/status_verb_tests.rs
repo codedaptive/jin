@@ -1,8 +1,8 @@
 use std::fs;
 
+use super::fake_pytest::fake_pytest;
 use super::publish_receipt::publish_receipt;
 use super::scratch_repo::{Scratch, CHECK};
-use super::shell_words::shell_words;
 use receipts::Verdict;
 
 macro_rules! store_only_status_case {
@@ -39,7 +39,7 @@ fn status_names_changed_pytest_python_pin() {
     let repo = Scratch::repo();
     repo.write("jin.toml", &format!(
         "[[check]]\nid = \"demo\"\nkind = \"test\"\nrunner = \"pytest\"\ncovers = [\"tests\"]\nrun = {:?}\ntools = []\n",
-        shell_words("printf \"1 passed in 0.03s\\n\"", "echo 1 passed in 0.03s")
+        fake_pytest(&repo)
     ));
     repo.write(".gitignore", "/.jin/\n");
     repo.write("tests/test_a.py", "def test_a(): pass\n");

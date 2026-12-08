@@ -29,8 +29,12 @@ pub struct RunInputs {
     pub sealed: bool,
     /// The hash of the earlier list of test names this run was compared with; `None` when there was none.
     pub earlier_list: Option<String>,
-    /// The ids of the disputed receipts this run settles (spec s9, `replaces`); empty for any other run.
+    /// The ids of every same-key directory receipt of the check on this platform that the run stands in place of,
+    /// plus the ones it settles (spec s7 `replaces`).
     pub replaces: Vec<String>,
+    /// The ids of the disputed receipts this run settles (spec s7 `settles`), each also in `replaces`; empty for any
+    /// other run.
+    pub settles: Vec<String>,
     /// The named numbers a measure's run printed (spec s15), in the order the check names them; empty for any other
     /// run.
     pub numbers: Vec<receipts::Number>,

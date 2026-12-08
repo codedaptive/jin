@@ -22,8 +22,9 @@ pub(super) struct RunPlan<'a> {
     pub sealed: bool,
     /// The hash of the test list of the check's latest whole-run receipt, when it has one.
     pub last_list: Option<String>,
-    /// The ids of the disputed receipts this run settles, which its receipt names in `replaces`; empty otherwise.
-    pub replaces: Vec<String>,
+    /// The ids of the disputed receipts this run settles, which its receipt names in `settles` and `replaces`; empty
+    /// for any other run.
+    pub settles: Vec<String>,
     /// `--live`: the run's output also passes through on stderr.
     pub live: bool,
     /// The narrowing the check's answer was asked under (`run_narrowing`); a caller waiting on another run is

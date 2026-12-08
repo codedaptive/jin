@@ -206,10 +206,11 @@ fn disputed_names_its_tests_and_a_settled_answer_says_once_disputed() {
     let settled = CheckReport {
         verdict: Verdict::Receipt(R::Proven),
         receipt: Some("3fa9c2e1b07d55a0".to_string()),
-        replaces: vec!["1111111111111111".to_string(), "2222222222222222".to_string()],
+        settles: vec!["1111111111111111".to_string(), "2222222222222222".to_string()],
         ..CheckReport::default()
     };
     let rows = [
+        ("rerun without dispute", "status", CheckReport { replaces: vec!["1111111111111111".into()], settles: vec![], ..settled.clone() }, "on this code  receipt 3fa9c2e1b07d55a0"),
         ("two named", "status", CheckReport { disputed: vec!["t_alpha".into(), "t_beta".into()], ..disputed.clone() }, "t_alpha, t_beta passed and failed on this code  receipts 1111111111111111 (proven, macos-arm64), 2222222222222222 (failed, macos-arm64) disagree on this code"),
         ("one named, no reason", "run", CheckReport { disputed: vec!["t_alpha".into()], reason: None, ..disputed.clone() }, "t_alpha passed and failed on this code"),
         ("none named", "run", CheckReport { reason: Some("why".into()), ..disputed.clone() }, "no test both passed and failed  why"),

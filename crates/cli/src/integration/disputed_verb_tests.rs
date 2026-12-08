@@ -130,15 +130,16 @@ fn fresh_run_settles_dispute_and_later_answers_remember_it() {
     let (code, out, err) = repo.run(&["run", "--fresh"]);
     assert_eq!(code, 0, "{out} {err}");
     let ids = receipt_ids(&repo);
-    assert_eq!(ids.len(), 1, "{ids:?}");
-    let id = ids.iter().next().unwrap();
-    assert_ne!(id, &older);
-    assert_ne!(id, &newer);
+    // This tree's publish still removes same-key receipts, which spec s7 keeps; the run names them either way.
+    let id = ids.iter().find(|id| *id != &older && *id != &newer).unwrap();
     let json: Value = serde_json::from_slice(&fs::read(repo.0.join(format!("validation/jin/demo/{id}.json"))).unwrap()).unwrap();
     assert!(json["replaces"].is_array(), "{json}");
     let replaces = json["replaces"].as_array().unwrap();
     assert_eq!(replaces.len(), 2, "{json}");
     assert!(replaces.contains(&Value::String(older.clone())) && replaces.contains(&Value::String(newer.clone())), "{json}");
+    let settles = json["settles"].as_array().unwrap();
+    assert_eq!(settles.len(), 2, "{json}");
+    assert!(settles.contains(&Value::String(older.clone())) && settles.contains(&Value::String(newer.clone())), "{json}");
     let (code, out, err) = repo.run(&["status"]);
     assert_eq!(code, 0, "{out} {err}");
     assert!(out.contains("once disputed"), "{out}");
@@ -148,7 +149,10 @@ fn fresh_run_settles_dispute_and_later_answers_remember_it() {
     let json: Value = serde_json::from_str(&out).unwrap();
     let replaces = json["checks"][0]["replaces"].as_array().unwrap();
     assert_eq!(replaces.len(), 2, "{json}");
-    assert!(replaces.contains(&Value::String(older)) && replaces.contains(&Value::String(newer)), "{json}");
+    assert!(replaces.contains(&Value::String(older.clone())) && replaces.contains(&Value::String(newer.clone())), "{json}");
+    let settles = json["checks"][0]["settles"].as_array().unwrap();
+    assert_eq!(settles.len(), 2, "{json}");
+    assert!(settles.contains(&Value::String(older)) && settles.contains(&Value::String(newer)), "{json}");
     let (code, out, err) = repo.run(&["run"]);
     assert_eq!(code, 0, "{out} {err}");
     assert!(out.contains("once disputed"), "{out}");

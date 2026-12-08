@@ -76,7 +76,8 @@ fn receipt_from_run_records_the_log_in_the_file() {
         let inputs = RunInputs {
             scope: RunScope::Whole, started_ms: 1_700_000_000_000, platform: "linux-x86_64".into(),
             machine: "a1b2c3d4e5f6".into(), tools: Default::default(), commit: Some("9f3e".into()),
-            clean: Some(true), sealed: false, earlier_list: None, replaces: Vec::new(), numbers: Vec::new(), log: path,
+            clean: Some(true), sealed: false, earlier_list: None, replaces: Vec::new(), settles: Vec::new(), numbers: Vec::new(),
+            log: path,
             scrub: ScrubContext { repo_root: PathBuf::from("/repo"), host_name: "box".into(), env_values: Vec::new() },
         };
         if std::panic::catch_unwind(|| {
@@ -116,7 +117,8 @@ fn full_receipt_from_run_records_the_build_time_the_log_shows() {
         let inputs = RunInputs {
             scope: RunScope::Whole, started_ms: 1_700_000_000_000, platform: "linux-x86_64".into(),
             machine: "a1b2c3d4e5f6".into(), tools: Default::default(), commit: Some("9f3e".into()),
-            clean: Some(true), sealed: false, earlier_list: None, replaces: Vec::new(), numbers: Vec::new(), log: path,
+            clean: Some(true), sealed: false, earlier_list: None, replaces: Vec::new(), settles: Vec::new(), numbers: Vec::new(),
+            log: path,
             scrub: ScrubContext { repo_root: PathBuf::from("/repo"), host_name: "box".into(), env_values: Vec::new() },
         };
         let receipt = full_receipt_from_run(check, &[], &covered, None, &run, &inputs).receipt;

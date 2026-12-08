@@ -50,7 +50,8 @@ use std::path::Path;
 ///
 /// When two of one platform dispute on its key (spec s9), the check is disputed, naming the tests they disagree on,
 /// and nothing runs, unless the run settles it: a whole run under `--fresh`, or of a check marked `fresh`, runs, and
-/// its receipt names the disputed receipts it replaces, oldest first. Beside a dispute it does not settle, an
+/// its receipt names the disputed receipts in `settles`, oldest first, and in `replaces` beside every other same-key
+/// receipt of the check on this platform (`run_locked`). Beside a dispute it does not settle, an
 /// undisputed failure answers instead, this machine's that answers or else another named platform's that makes the
 /// verdict: the check is failed, the dispute named (`dispute_reply`). That failure, written back when it was in the
 /// store alone, is the one receipt written beside a dispute.
@@ -63,7 +64,7 @@ use std::path::Path;
 /// (proven, or flaky where flaky counts) is unproven, naming them; any other verdict keeps its own verdict and reason.
 /// What the answer, or the run's receipt, then says is `reply_with_receipt`'s: a passing one while another platform the check names has no proof of its own
 /// leaves the check unproven, naming each such platform (spec s12). The report of a check that ran or was answered
-/// names the disputed receipts its receipt replaced and the numbers a measure printed, and the check gives a candidate
+/// names the receipts its receipt replaced and settled and the numbers a measure printed, and the check gives a candidate
 /// count toward the saving, which `verb_run` credits once per session; a broken one, one with nothing to run, or an
 /// answer left unproven for an owed platform gives none, and a disputed one gives none unless its undisputed failure
 /// answers, which counts as an answer does (`dispute_reply`).

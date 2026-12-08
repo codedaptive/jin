@@ -66,9 +66,10 @@ pub struct CheckReport {
     /// `ccjin status` under its default `here`: each other platform the check names with its newest receipt, in the
     /// order named, shown beside this machine's answer (spec s8); empty otherwise.
     pub others: Vec<OtherReceipt>,
-    /// The ids of the receipts the shown receipt replaced when it settled a dispute (spec s9): the answer says
-    /// `once disputed`.
+    /// The ids of the receipts the shown receipt stands in place of under the same key (spec s7).
     pub replaces: Vec<String>,
+    /// The ids of the disputed receipts the shown receipt settled (spec s9): the answer says `once disputed`.
+    pub settles: Vec<String>,
     /// The named numbers the shown receipt holds (spec s15), in the receipt's order; empty for any other check.
     pub numbers: Vec<receipts::Number>,
     /// Notes on the check that change neither the verdict nor the exit code: for `checks`, a covers glob that matches

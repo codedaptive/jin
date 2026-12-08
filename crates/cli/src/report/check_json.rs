@@ -7,9 +7,8 @@ use receipts::{duration_word_text, verdict_label, Number};
 /// text, a missing value as null (`moved_results`, the repository-relative path an earlier results file was moved
 /// to, is always present: null when nothing was moved), tests as `{passed, failed, skipped}`, failures and flaky as
 /// `[{name, place, message}]`, gone and disputed as arrays of test names, owed as an array of platforms, others as
-/// `[{platform, verdict, receipt}]` with the receipt's verdict word, replaces as
-/// an array of receipt ids, numbers as `[{name, value, unit}]` with the value a JSON number, notes as an array of
-/// strings.
+/// `[{platform, verdict, receipt}]` with the receipt's verdict word, replaces and settles as arrays of receipt ids,
+/// numbers as `[{name, value, unit}]` with the value a JSON number, notes as an array of strings.
 pub fn check_json(c: &CheckReport) -> JsonValue {
     JsonValue::Obj(vec![
         member("id", text(&c.id)),
@@ -40,6 +39,7 @@ pub fn check_json(c: &CheckReport) -> JsonValue {
         member("owed", JsonValue::Arr(c.owed.iter().map(|p| text(p)).collect())),
         member("others", JsonValue::Arr(c.others.iter().map(other_json).collect())),
         member("replaces", JsonValue::Arr(c.replaces.iter().map(|id| text(id)).collect())),
+        member("settles", JsonValue::Arr(c.settles.iter().map(|id| text(id)).collect())),
         member("numbers", JsonValue::Arr(c.numbers.iter().map(number_json).collect())),
         member("notes", JsonValue::Arr(c.notes.iter().map(|n| text(n)).collect())),
     ])

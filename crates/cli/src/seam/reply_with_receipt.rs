@@ -36,7 +36,7 @@ pub(crate) fn reply_with_receipt(
         _ => false,
     };
     if pass && !owed.is_empty() {
-        // After a run its own report is the base, so the file it wrote, what it replaced and its numbers stay.
+        // After a run its own report is the base, so the file it wrote, what it replaced and settled and its numbers stay.
         return (owed_report(ran.unwrap_or(base), Some(receipt), &owed), count);
     }
     match ran {
@@ -54,7 +54,7 @@ fn answered(
 ) -> (CheckReport, Option<RunCount>) {
     if let Err(error) = store.remove_agreeing_locked(&receipt.check.id, key, WAIT_LINE_EVERY, &mut say_waiting) {
         // A line that cannot be written to stderr changes nothing about the answer.
-        let _ = writeln!(std::io::stderr(), "ccjin: cannot remove the receipts the answer makes redundant: {error}");
+        let _ = writeln!(std::io::stderr(), "ccjin: cannot remove the receipts and test lists the answer makes redundant: {error}");
     }
     let report = with_receipt_parts(report_from_run(base, receipt, true, None), &|id| store.full_receipt(id));
     (report, Some(run_count_of(receipt, false)))

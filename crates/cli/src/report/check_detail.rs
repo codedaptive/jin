@@ -58,10 +58,11 @@ fn disputed_detail(c: &CheckReport) -> String {
     join_present(&[Some(disputed_tests_text(&c.disputed)), c.reason.clone()])
 }
 
-/// `once disputed` when the shown receipt replaced others in settling a dispute (spec s9): a proven or failed answer that
-/// shows it says so (`ccjin run` and `ccjin status` fill it in).
+/// `once disputed` when the shown receipt settled a dispute, its `settles` not empty (spec s9): a proven or failed
+/// answer that shows it says so (`ccjin run` and `ccjin status` fill it in). A rerun that only replaced same-key
+/// receipts settled nothing, so it does not say it.
 fn once_disputed(c: &CheckReport) -> Option<&'static str> {
-    (!c.replaces.is_empty()).then_some("once disputed")
+    (!c.settles.is_empty()).then_some("once disputed")
 }
 
 /// A failed check's non-empty reason, kept on one line: a newline in it shows as `; `, the separator the runners

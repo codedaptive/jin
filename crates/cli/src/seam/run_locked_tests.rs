@@ -33,7 +33,7 @@ fn run_locked_names_the_tests_asked_for_that_did_not_run() {
             scope,
             sealed: false,
             last_list: None,
-            replaces: Vec::new(),
+            settles: Vec::new(),
             live: false,
             narrowing: &Narrowing::default(),
         };

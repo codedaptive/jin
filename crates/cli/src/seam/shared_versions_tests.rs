@@ -25,6 +25,9 @@ fn shared_versions_asks_once_per_way_of_asking() {
     let pytest = Check { runner: Some("pytest".into()), run: vec!["pytest".into(), "-k".into(), "a".into()], ..check() };
     let go = Check { runner: Some("go".into()), run: vec!["go".into(), "test".into(), "./a".into()], ..check() };
     let command = Check { kind: Kind::Command, run: vec!["make".into(), "a".into()], ..check() };
+    let vitest = Check { runner: Some("vitest".into()), ..check() };
+    let run = |words: &[&str]| words.iter().map(|word| word.to_string()).collect::<Vec<String>>();
+    let with = |base: &Check, words: &[&str]| Check { run: run(words), ..base.clone() };
     let rows: Vec<(&str, Check, Check, usize)> = vec![
         ("the same check", check(), check(), 1),
         ("another id, level and cover", check(), Check { id: "other".into(), level: Some("fast".into()), cover: Cover::Repository, ..check() }, 1),
@@ -41,6 +44,31 @@ fn shared_versions_asks_once_per_way_of_asking() {
             Check { run: vec!["/v/bin/python".into(), "-m".into(), "pytest".into(), "b.py".into(), "-v".into()], ..pytest.clone() },
             1,
         ),
+        (
+            "python -m poetry run pytest against python -m pytest",
+            with(&pytest, &["python", "-m", "poetry", "run", "pytest", "a.py"]),
+            with(&pytest, &["python", "-m", "pytest", "a.py"]),
+            2,
+        ),
+        (
+            "node vitest script paths",
+            with(&vitest, &["node", "a/node_modules/.bin/vitest", "run"]),
+            with(&vitest, &["node", "b/node_modules/.bin/vitest", "run"]),
+            2,
+        ),
+        (
+            "node vitest arguments",
+            with(&vitest, &["node", "node_modules/.bin/vitest", "run", "x.test.ts"]),
+            with(&vitest, &["node", "node_modules/.bin/vitest", "run", "y.test.ts"]),
+            1,
+        ),
+        (
+            "node vitest script against another node script",
+            with(&vitest, &["node", "node_modules/.bin/vitest", "run"]),
+            with(&vitest, &["node", "scripts/test.js", "run"]),
+            2,
+        ),
+        ("npx vitest arguments", with(&vitest, &["npx", "vitest", "run", "a"]), with(&vitest, &["npx", "vitest", "run", "b"]), 1),
         ("pytest arguments", pytest.clone(), Check { run: vec!["pytest".into(), "-k".into(), "b".into()], ..pytest }, 2),
         ("go arguments", go.clone(), Check { run: vec!["go".into(), "test".into(), "./b".into()], ..go }, 1),
         ("command arguments", command.clone(), Check { run: vec!["make".into(), "b".into()], ..command }, 1),

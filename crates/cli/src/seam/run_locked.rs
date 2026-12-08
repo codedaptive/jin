@@ -1,4 +1,5 @@
 //! run_locked: one run of a check under the folder's run lock, and the receipt it keeps (spec s7, s11).
+use super::replaces_and_settles::replaces_and_settles;
 use super::run_inputs_for::run_inputs_for;
 use super::run_plan::RunPlan;
 use super::run_scratch::RunScratch;
@@ -6,7 +7,9 @@ use super::say_waiting::say_waiting;
 use super::unrun_names::unrun_names;
 use crate::proof::cover_refs_with;
 use crate::record::{receipt_from_run, RunInputs};
-use receipts::{now_ms, read_test_list, run_exclusive_narrowed, ReceiptKey, RunAnswer, RunError, Store};
+use receipts::{
+    now_ms, open_store, read_test_list, run_exclusive_narrowed, ReceiptKey, RunAnswer, RunError, RunScope, Store, Verdict,
+};
 use runners::measure::{run_measure_and_versions_from, MeasureRun};
 use runners::{CoveredCode, RunOptions, Watch};
 use std::path::PathBuf;
@@ -26,8 +29,11 @@ pub(super) const WAIT_LINE_EVERY: Duration = Duration::from_secs(10);
 /// taken over the before code's covered entries and the plan's package paths, both read before the run, so nothing
 /// the run changes on disk moves them. A check that is not a measure gets `run_check`'s run and no numbers; a measure
 /// is run as a command and its verdict read from the numbers it printed (spec s15: proven, failed past a limit,
-/// broken when one is missing). Its receipt names the plan's `replaces`, the numbers a measure printed and, as its
-/// tools, the versions that run asked (inside the sealed copy for a sealed run; none for a run that never started).
+/// broken when one is missing). Its receipt names in `replaces` every same-key directory receipt of the check on this
+/// platform, read under the lock from a store opened afresh there (a whole run's only), with the plan's `settles`,
+/// the dispute it settles, named in both (`replaces_and_settles`; a not-available run names neither); the numbers a
+/// measure printed; and, as its tools, the versions that run asked (inside the sealed copy for a sealed run; none for
+/// a run that never started).
 /// With the answer come the names of the plan that did not run (`unrun_names`), empty when this call did not run the
 /// check, and where the run moved an earlier results file (`CheckRun::moved_results`), None when this call did not
 /// run the check or nothing was moved. Under `--live` the run's output also passes through on stderr.
@@ -41,7 +47,7 @@ pub(super) fn run_locked(
     let check = plan.check;
     let narrowing = plan.narrowing;
     let answer = run_exclusive_narrowed(store, &check.id, key, narrowing, WAIT_LINE_EVERY, &mut say_waiting, || {
-        let RunPlan { check, files, top, covered, package, names, scope, sealed, last_list, replaces, live, .. } = plan;
+        let RunPlan { check, files, top, covered, package, names, scope, sealed, last_list, settles, live, .. } = plan;
         let scratch = RunScratch::new().map_err(|error| format!("ccjin cannot make the run's scratch folder: {error}"))?;
         let last_tests = last_list.as_deref().and_then(|list| read_test_list(top, &check.id, list));
         let earlier_list = last_list.filter(|_| last_tests.is_some());
@@ -66,6 +72,17 @@ pub(super) fn run_locked(
         );
         unrun = unrun_names(&options.names, &run.entries);
         moved = run.moved_results.clone();
+        let base = run_inputs_for(top);
+        // A store opened here, under the lock: the one in hand is refreshed only when its caller waited, so a run
+        // that landed between its open and an unwaited lock would go unnamed.
+        let found = if scope == RunScope::Whole && run.outcome.verdict != Verdict::NotAvailable {
+            open_store(top)
+                .map_err(|error| format!("ccjin cannot open the store to read the receipts this run replaces: {error}"))?
+                .replaced_on_platform(&check.id, key, &base.platform)
+        } else {
+            Vec::new()
+        };
+        let (replaces, settles) = replaces_and_settles(found, settles, &run.outcome.verdict);
         // `receipt_from_run` reads the log from `scratch`, which lives until this closure returns.
         let inputs = RunInputs {
             scope,
@@ -73,10 +90,11 @@ pub(super) fn run_locked(
             sealed,
             earlier_list,
             replaces,
+            settles,
             numbers,
             log: scratch.log.clone(),
             tools,
-            ..run_inputs_for(top)
+            ..base
         };
         receipt_from_run(check, files, &receipt_covered, package.as_deref(), &run, inputs)
     });
