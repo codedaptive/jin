@@ -1,7 +1,7 @@
 use super::support::{check, junit_check, script, TempDir, FAILING_XML, PASSING_XML};
 use checks::{Kind, MeasureNumber};
 use receipts::Verdict;
-use runners::{reproduce::reproduce_measure_and_versions, Watch};
+use runners::{reproduce::{reproduce_measure_and_versions, reproduce_measure_and_versions_in}, Watch};
 use std::collections::BTreeMap;
 use std::fs;
 use std::process::Command;
@@ -136,6 +136,54 @@ fn reproduce_measure_and_versions_records_the_checkouts_tool_version() {
         assert_eq!(versions, expected, "{label}");
         assert_eq!(result.run.report.is_some(), started, "{label}");
         assert_eq!(fs::read_dir(dir.outside("scratch")).unwrap().count(), 0, "{label}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn reproduce_offline_cargo_failure_reports_how_to_fill_the_cache() {
+    let dir = TempDir::new();
+    let cargo_home = dir.outside("jin-cargo-home");
+    fs::create_dir(&cargo_home).unwrap();
+    let inherited_cargo_home = std::env::var_os("CARGO_HOME");
+    let check = check(Kind::Command, None, run());
+    let error = "error: no matching package named `itoa` found";
+    let offline = "cat <<'EOF'\n\
+error: no matching package named `itoa` found\n\
+location searched: crates.io index\n\
+required by package `probe v0.1.0 (/tmp/req82d-probe/crate)`\n\
+As a reminder, you're using offline mode (--offline) which can sometimes cause surprising resolution failures, if this error is too confusing you may wish to retry without `--offline`.\n\
+EOF\nexit 101\n";
+    fixture(&dir, offline, "");
+    let offline_revision = commit(&dir);
+    fixture(&dir, "echo 'error: no matching package named `itoa` found'\nexit 101\n", "");
+    let plain_revision = commit(&dir);
+
+    for (label, new_form, revision, expected_verdict) in [
+        ("old offline", false, &offline_revision, Verdict::Broken),
+        ("new offline", true, &offline_revision, Verdict::Broken),
+        ("not offline", false, &plain_revision, Verdict::Failed),
+    ] {
+        let (result, _) = if new_form {
+            reproduce_measure_and_versions_in(
+                &check, &[], &dir.path(""), revision, &dir.outside("output.log"), &dir.outside("scratch"),
+                &watch(), &cargo_home,
+            )
+        } else {
+            reproduce_measure_and_versions(
+                &check, &[], &dir.path(""), revision, &dir.outside("output.log"), &dir.outside("scratch"), &watch(),
+            )
+        };
+        assert_eq!(result.run.outcome.verdict, expected_verdict, "{label}: {}", result.run.outcome.reason);
+        if expected_verdict == Verdict::Broken {
+            let home = inherited_cargo_home.as_deref().map(std::path::Path::new)
+                .or(if new_form { Some(cargo_home.as_path()) } else { None });
+            let expected = match home {
+                Some(path) => format!("{error}; fill the cargo cache: CARGO_HOME={} cargo fetch", path.display()),
+                None => error.to_owned(),
+            };
+            assert_eq!(result.run.outcome.reason, expected, "{label}");
+        }
     }
 }
 

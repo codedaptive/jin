@@ -6,8 +6,11 @@ mod checkout_at;
 mod commit_arg;
 mod kept_inherited;
 mod not_run;
+mod offline_cold_cache;
 mod reproduce_env;
 mod reproduce_measure_and_versions;
+mod reproduce_measure_and_versions_in;
+mod reproduce_with_cargo_home;
 mod rustup_homes;
 mod scratch_checkout;
 mod scratch_checkout_drop;
@@ -17,8 +20,11 @@ mod commit_arg_tests;
 #[cfg(test)]
 mod kept_inherited_tests;
 #[cfg(test)]
+mod offline_cold_cache_tests;
+#[cfg(test)]
 mod reproduce_env_tests;
 #[cfg(test)]
 mod rustup_homes_tests;
 
 pub use reproduce_measure_and_versions::reproduce_measure_and_versions;
+pub use reproduce_measure_and_versions_in::reproduce_measure_and_versions_in;
