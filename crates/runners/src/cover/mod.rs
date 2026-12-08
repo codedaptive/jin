@@ -27,6 +27,7 @@ mod folder_read;
 mod folder_read_entries;
 mod head_commit;
 mod input_state;
+mod in_receipt_folders;
 mod in_sparse_patterns;
 mod index_ids;
 mod is_jj_workspace;
@@ -38,6 +39,7 @@ mod link_target_bytes;
 mod list_folder;
 mod list_gitlinks;
 mod listed_paths;
+mod missing_from_disk;
 mod nested_repository;
 mod outside_state;
 mod outside_state_type;
@@ -91,6 +93,8 @@ mod folder_listing_tests;
 #[cfg(test)]
 mod folder_read_entries_tests;
 #[cfg(test)]
+mod in_receipt_folders_tests;
+#[cfg(test)]
 mod in_sparse_patterns_tests;
 #[cfg(test)]
 mod index_ids_tests;
@@ -133,6 +137,7 @@ pub use folder_listing::folder_listing;
 pub use folder_read::FolderRead;
 pub use input_state::InputState;
 pub(crate) use list_gitlinks::list_gitlinks;
+pub use missing_from_disk::missing_from_disk;
 pub use outside_state::outside_state;
 pub use outside_state_type::OutsideState;
 pub(crate) use own_top::own_top;

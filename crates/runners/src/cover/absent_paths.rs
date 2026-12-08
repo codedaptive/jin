@@ -19,8 +19,9 @@ use super::folder_absences::folder_absences;
 /// index entry, not by that file), so cli refuses it as it refuses one that is not on disk; a tracked file missing
 /// inside the patterns, with the skip-worktree bit or without, is `Deleted`.
 ///
-/// In a jj folder `@` is the folder's commit: a path `@` holds outside the patterns whose file is not on disk is
-/// `LeftOut`; a path git tracks that `@` does not hold, or that is missing inside the patterns, is `Deleted`.
+/// In a jj folder `@` is the folder's commit: a path `@` holds outside the patterns is `LeftOut` even when its
+/// file is on disk (it keys by `@`, not by that file); a path git tracks that `@` does not hold, or that is missing
+/// inside the patterns, is `Deleted`.
 ///
 /// The contract cli's refusal (spec s7, s8) reads: it refuses a `LeftOut` path under a check's `covers` or `also`,
 /// and a check's own `jin.toml` or a path under `validation/jin/` left out, as "not checked out", with the fix. A

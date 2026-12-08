@@ -22,12 +22,15 @@ mod sealed_versions;
 mod tool_versions;
 mod scripted_cargo;
 #[cfg(unix)]
+mod missing_from_disk;
+#[cfg(unix)]
 mod unreadable_cargo;
 #[cfg(unix)]
 mod unreadable_runners;
 mod pinning;
 mod swift;
 mod pytest;
+mod pytest_quiet;
 mod flaky;
 mod reach;
 mod go;

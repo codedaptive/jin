@@ -31,16 +31,16 @@ use super::jj_sparse::jj_sparse;
 /// not absent) and is a deletion when it is not; a missing file is a deletion.
 ///
 /// In a jj workspace the folder's commit is its working-copy commit `@`, which already holds the folder's own edits.
-/// Left out is each path `@`'s tree holds outside the workspace's sparse patterns whose file is not on disk, with its
-/// kind and object id from the tree. Deleted is each git tracked entry not checked out that is inside the patterns or
-/// that `@` does not hold: a path `@` does not hold is deleted, inside the patterns or out. With a pattern `.` every
-/// path is inside the patterns, so nothing is left out and the tree is not read. A path that is not UTF-8 is dropped,
-/// since no cover item can name it.
+/// Left out is each path `@`'s tree holds outside the workspace's sparse patterns, with its kind and object id from the
+/// tree, whether or not its file is on disk, so an edit on disk outside the patterns does not key it. Deleted is each
+/// git tracked entry not checked out that is inside the patterns or that `@` does not hold: a path `@` does not hold
+/// is deleted, inside the patterns or out. With a pattern `.` every path is inside the patterns, so nothing is left
+/// out and the tree is not read. A path that is not UTF-8 is dropped, since no cover item can name it.
 ///
-/// A `.jj` folder where jj cannot run, a tree that cannot be read, an index or patterns file that cannot be read, or a
-/// path whose presence on disk cannot be looked at is an error of the whole call, naming the path, never a guess:
-/// guessing "left out" could key a deleted file as present, and guessing "not left out" could run a check without its
-/// files ("could not finish" is never a pass).
+/// A `.jj` folder where jj cannot run, a tree that cannot be read, an index or patterns file that cannot be read, or,
+/// in a git folder, a path whose presence on disk cannot be looked at is an error of the whole call, naming the path,
+/// never a guess: guessing "left out" could key a deleted file as present, and guessing "not left out" could run a
+/// check without its files ("could not finish" is never a pass).
 pub(crate) fn folder_absences(repo_root: &Path, tracked: &[TrackedEntry]) -> Result<Vec<AbsentEntry>, String> {
     let jj = jj_sparse(repo_root).map_err(|err| format!("could not read the jj workspace's sparse patterns: {err}"))?;
     let (left_out, held) = match &jj {
@@ -89,9 +89,9 @@ fn git_absence(
     Ok(absence_of(path, state, None, leaves_out, on_disk))
 }
 
-/// The paths `commit` (the workspace's `@`) holds outside `patterns`: those whose file is not on disk as left out, with
-/// their kind and object id from the tree, and every one of them as a set. With a pattern `.` both are empty and the
-/// tree is not read.
+/// The paths `commit` (the workspace's `@`) holds outside `patterns`: each as left out, with its kind and object id
+/// from the tree, whether or not its file is on disk, and every one of them as a set. With a pattern `.` both are empty
+/// and the tree is not read.
 fn jj_outside(
     repo_root: &Path,
     patterns: &[String],
@@ -110,9 +110,6 @@ fn jj_outside(
             continue;
         }
         held.insert(entry.path.clone());
-        if on_disk(repo_root, &entry.path)? {
-            continue;
-        }
         let kind = entry.kind();
         left_out.push(AbsentEntry { path: entry.path, absence: Absence::LeftOut, kind, id: Some(entry.id) });
     }

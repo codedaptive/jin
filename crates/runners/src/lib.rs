@@ -24,7 +24,7 @@ pub mod text;
 pub mod vitest;
 
 pub use cover::{absent_paths, covered_code_and_package_in, covered_code_in, covered_hash_and_package_in};
-pub use cover::{covered_hash_in, folder_clean, takes_in};
+pub use cover::{covered_hash_in, folder_clean, missing_from_disk, takes_in};
 pub use cover::{folder_listing, outside_state, read_folder, way_finding_in, way_finding_reads};
 pub use cover::{Absence, CoveredCode, EntriesReader, FolderRead, InputState, OutsideState};
 pub use entry::{TestEntry, TestOutcome};

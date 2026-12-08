@@ -1,15 +1,15 @@
 //! The pytest runner (spec s10): pytest, and unittest through it. Its place in the seam (`RUNNER`), its pins, its
 //! reading of `pytest --version` output, its command for a named set of tests (`failed_command`), which serves s13
 //! `--reach` too, given the test files as node ids, the files pytest reads by name (`reach_unplaced`), the `-v` it adds
-//! to a run that starts pytest, itself or through a Python launcher, and sets no verbosity (`report_command`; a
-//! `pytest` word under any other program, like `make pytest`, is not pytest), and its reading of a run's output: one
-//! entry per node id,
+//! to a run that starts pytest, itself or through a Python launcher, to set its level to `-v`'s, leaving a run whose
+//! words already reach that level, or set it with `--verbosity`, as written (`report_command`; a `pytest` word under
+//! any other program, like `make pytest`, is not pytest), and its reading of a run's output: one entry per node id,
 //! whether no test ran, the collection errors, the broken phrases and the verdict.
 //!
 //! Only `-v` names a skipped test by its node id (`<node id> SKIPPED`), so only a `-v` run gives skipped entries,
 //! but for an xfail (skipped too), which `-rA` also names by node id: `-rA` names a skipped test as
 //! `SKIPPED [1] <file>:<line>: <reason>`, with no node id, and a run without `-v` does not name it. A check written
-//! plainly is given `-v`, so it is read from the `-v` lines; a run that sets `-q` is not.
+//! plainly is given `-v` (a `-q` run, one more `v` per `q` its `v`s do not offset), so it is read from the `-v` lines.
 //!
 //! The Python launchers read (`is_python_launcher`, each with its reader in `launched_at`): `python`, `uv` and `uvx`,
 //! `pipx`, `env`, `poetry`, `pipenv`, `pdm`, `hatch` and `rye`. A run through one of them, in a form its reader reads,
