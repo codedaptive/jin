@@ -89,17 +89,18 @@ fn verbs_select_checks_by_skip_worktree_cover() {
                 "run" => {
                     assert_eq!(json["verb"], "run");
                     assert_eq!(json["error"], "not checked out");
-                    assert_eq!(json["paths"], serde_json::json!(["crates/b/src/lib.rs"]));
-                    assert_eq!(json["checks_by_path"]["crates/b/src/lib.rs"], serde_json::json!(["b"]));
+                    // crates/b/src tracks only lib.rs, so the refusal names the folder once.
+                    assert_eq!(json["paths"], serde_json::json!(["crates/b/src"]));
+                    assert_eq!(json["checks_by_path"]["crates/b/src"], serde_json::json!(["b"]));
                     assert!(json.get("check").is_none());
                     assert!(json.get("path").is_none());
                     assert_eq!(json["exit"], 2);
                     assert!(json.get("checks").is_none());
                     let next = json["next"].as_str().unwrap();
                     let expected = if procio::which("mr").is_some() {
-                        format!("mr need {path}")
+                        "mr need crates/b/src"
                     } else {
-                        format!("git sparse-checkout add {path}")
+                        "git sparse-checkout add crates/b/src"
                     };
                     assert_eq!(next, expected);
                     assert!(!repo.0.join(".jin").exists());

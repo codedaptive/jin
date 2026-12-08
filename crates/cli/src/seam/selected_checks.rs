@@ -6,6 +6,7 @@ use super::disk_reader::DiskReader;
 use super::covered_left_out::covered_left_out;
 use super::index_paths::index_paths;
 use super::left_out_fix::left_out_fix;
+use super::left_out_folders::left_out_folders;
 use super::left_out_paths::left_out_paths;
 use super::problem_from_checks::problem_from_checks;
 use super::SeamError;
@@ -19,11 +20,12 @@ type FirstRead = Option<FolderRead>;
 
 /// The repository's top folder holding `folder`, the declared checks `selectors` and `level` select there, in
 /// order, and the check files read. Any problem in the check files is `SeamError::Problems`. Selected checks whose
-/// `covers` or `also` take in paths the folder's sparse patterns leave out, or whose own `jin.toml` or
-/// `validation/jin/` is left out, refuse the whole selection once, naming every such path (spec s7, s8;
-/// `refuse_left_out`). The fourth element is
-/// the folder read the refusal made, Some only when that read happened; the first selected check's covered code and
-/// package paths are made from it (`covered_and_key`). It only reads: no store is opened and nothing is written.
+/// cover (`checks::in_cover`, less what its `ignore` takes out unless `also` names it) takes in paths the folder's
+/// sparse patterns leave out, or whose own `jin.toml` or
+/// `validation/jin/` is left out, refuse the whole selection once, naming every such path, and a folder whose tracked
+/// paths are all such paths once, as the folder (spec s7, s8; `refuse_left_out`). The fourth element is the folder
+/// read the refusal made, Some only when that read happened; the first selected check's covered code and package
+/// paths are made from it (`covered_and_key`). It only reads: no store is opened and nothing is written.
 pub(super) fn selected_checks(
     folder: &Path,
     selectors: &[String],
@@ -38,20 +40,22 @@ pub(super) fn selected_checks(
     let cover = |c: &Check| selection_cover(c, &reader);
     let selected: Vec<Check> =
         select_checks(&d.checked.checks, selectors, level, &index, &cover).into_iter().cloned().collect();
-    let first_read = refuse_left_out(&d.top, &selected)?;
+    let first_read = refuse_left_out(&d.top, &selected, &index)?;
     Ok((d.top, selected, d.files, first_read))
 }
 
 /// Refuses the run with one `SeamError::LeftOut` naming every path the folder at `top` leaves out that any of
-/// `selected` takes in, with the checks taking each in (`covered_left_out`), and the one fix for them all
-/// (`left_out_fix`). A path `@` does not hold is a deletion, not left out, and is never refused. A package cover is resolved from every entry git sees, left-out ones included (read from
-/// the commit or the index), so a left-out `Cargo.toml` still resolves it; the folder is read for them only when
+/// `selected` takes in, with the checks taking each in (`covered_left_out`), a folder all of whose paths in `tracked`
+/// (git's index) are such paths named once as the folder, the topmost one (`left_out_folders`), and the one fix for
+/// them all (`left_out_fix`). A path `@` does not hold is a deletion, not left out, and is never refused. A package
+/// cover is resolved from every entry git sees, left-out ones included (read from the commit or the index), so a
+/// left-out `Cargo.toml` still resolves it; the folder is read for them only when
 /// left-out paths exist and a selected check has a package cover, and a read that fails is `SeamError::Broke`; an
 /// entry holding only its git id is read under `top`. A package that cannot be resolved takes in nothing.
 /// With no refusal, that read is returned whole (None when there was none): nothing runs between it and the first
 /// check's start but opening the store, so it is that check's own start-of-run read, and the folder is read once per
 /// check rather than twice for the first.
-fn refuse_left_out(top: &Path, selected: &[Check]) -> Result<FirstRead, SeamError> {
+fn refuse_left_out(top: &Path, selected: &[Check], tracked: &[String]) -> Result<FirstRead, SeamError> {
     if selected.is_empty() {
         return Ok(None);
     }
@@ -72,6 +76,7 @@ fn refuse_left_out(top: &Path, selected: &[Check]) -> Result<FirstRead, SeamErro
     if paths.is_empty() {
         return Ok(first_read);
     }
+    let paths = left_out_folders(paths, tracked);
     let names: Vec<String> = paths.iter().map(|(path, _)| path.clone()).collect();
     let fix = left_out_fix(&names, top.join(".jj").is_dir(), procio::which("mr").is_some());
     Err(SeamError::LeftOut { paths, fix })
