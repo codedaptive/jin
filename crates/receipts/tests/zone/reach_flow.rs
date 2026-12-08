@@ -1,4 +1,4 @@
-use std::{fs, time::Duration};
+use std::fs;
 
 use receipts::{
     answer_on_platform, base_receipt_at, current_platform, open_store, proof_at_commit_with,
@@ -13,7 +13,7 @@ use crate::store::publish_fixture;
 const BUILD: &str = "build-one";
 
 #[test]
-fn reach_flow_from_base_to_proof_and_write_back() {
+fn reach_flow_from_base_to_proof() {
     let dir = tempdir().unwrap();
     let repo = dir.path();
     init(repo);
@@ -78,12 +78,4 @@ fn reach_flow_from_base_to_proof_and_write_back() {
         assert_eq!(proof.proof.checks.len(), 1);
         assert_eq!(proof.proof.checks[0].receipt.as_ref().map(|receipt| receipt.id.as_str()), expected, "reach_ok={reach_ok}");
     }
-
-    fs::remove_file(&directory_file).unwrap();
-    let mut store = open_store(repo).unwrap();
-    let interval = Duration::from_millis(10);
-    assert!(!store.write_back_locked(id, interval, &mut |_| {}).unwrap());
-    assert!(!directory_file.exists());
-    assert!(store.write_back_reach_locked(id, &base_sha, &new_key, interval, &mut |_| {}).unwrap());
-    assert_eq!(fs::read(directory_file).unwrap(), sealed.text.as_bytes());
 }

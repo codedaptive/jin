@@ -28,7 +28,6 @@ mod integration {
     mod disputed_tests_in_folder;
     mod failed_name_round_trip;
     mod write_back_narrowed_locked;
-    mod write_back_reach_narrowed_locked;
     mod cover_globs;
     mod reach_flow;
     mod reach_never_whole;

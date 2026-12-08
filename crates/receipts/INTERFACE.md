@@ -384,13 +384,13 @@ the index lock, internal and innermost.
     are never removed. It writes the index only when it removed a receipt or a list. The locked form takes the folder
     lock (unless `parallel`), then the check's lock, and skip them only when nothing would be removed and no unnamed
     list is there.
-  - `write_back_locked`, `write_back_narrowed_locked_parallel`, `write_back_reach_locked`,
-    `write_back_reach_narrowed_locked`: write a store-only receipt into the directory and answer whether it is there
-    afterwards. A later receipt of the same key on the platform stands over it. The write removes only receipts that
-    started before the written one: those under another key, and unsigned or mismatched ones when the written receipt
-    is validly signed; same-key valid receipts and newer receipts of any key stay. Each takes the folder lock (except
-    `write_back_narrowed_locked_parallel` with `parallel` true), then the check's lock, only when there is
-    something to write. The caller answers from the receipt only when the answer is true.
+  - `write_back_narrowed_locked_parallel`: write a store-only whole run's receipt the narrowing admits into the
+    directory and answer whether it is there afterwards; a receipt the narrowing refuses, any other kind, or an unknown
+    id answers false. A later receipt of the same key on the platform stands over it. The write removes only receipts
+    that started before the written one: those under another key, and unsigned or mismatched ones when the written
+    receipt is validly signed; same-key valid receipts and newer receipts of any key stay. It takes the folder lock
+    (unless `parallel`), then the check's lock, only when there is something to write. The caller answers from the
+    receipt only when the answer is true.
   - `disputed_tests_in_folder(dispute)`: `disputed_tests` read from this folder.
   - `sweep_report(max_age_ms, now_ms)`: removes the store's logs and moved results files older than `max_age_ms` at
     `now_ms`, and nothing else, and returns a `Swept`. Results, receipts, the index, marks and the shared directory are

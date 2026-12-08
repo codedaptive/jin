@@ -69,10 +69,7 @@ mod unfinished;
 mod unnamed_lists;
 mod update_directory;
 mod update_index;
-mod write_back_locked;
 mod write_back_narrowed_locked_parallel;
-mod write_back_reach_locked;
-mod write_back_reach_narrowed_locked;
 mod write_back_when;
 
 use all_kept::all_kept;
@@ -259,11 +256,5 @@ mod update_directory_tests;
 #[path = "update_index_tests.rs"]
 mod update_index_integration;
 #[cfg(test)]
-#[path = "write_back_locked_tests.rs"]
-mod write_back_locked_integration;
-#[cfg(test)]
 #[path = "write_back_narrowed_locked_parallel_tests.rs"]
 mod write_back_narrowed_locked_parallel_integration;
-#[cfg(test)]
-#[path = "write_back_reach_locked_tests.rs"]
-mod write_back_reach_locked_integration;

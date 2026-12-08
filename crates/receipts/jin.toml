@@ -24,7 +24,7 @@ level  = "zone"
 # Orc-Jin #5478 for creator #5336. Directory heap: reading 200 receipts of 10,000 covered files each through
 # read_directory_heads stays under 50 MiB of extra heap, held at tests/validation/directory_memory.rs:13; Orc-Jin #5684
 # (creator's 1.4 GB in tessera); the fixture has no reach member. Store heap: first open from a whole index and
-# reopen stay under 50 MiB, held at tests/validation/store_memory.rs:15; Orc-Jin #5843. Log heap: publishing a 200 MB
+# reopen stay under 50 MiB, held at tests/validation/store_memory.rs:16; Orc-Jin #5843. Log heap: publishing a 200 MB
 # log by path (stage_log_path, publish_staged) and its streamed LogPart (log_part_from_path) each stay under 5 MB of extra
 # heap, held at tests/validation/log_memory.rs:20; Orc-Jin #6225, REQ-90.
 [[check]]
