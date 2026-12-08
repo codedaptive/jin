@@ -26,7 +26,7 @@ pub fn open_store(repo_root: &Path) -> io::Result<Store> {
 }
 
 /// Removes every entry of `tmp/` except the file of a write still under way in a live process, so opening the
-/// store while another run writes does not break that write. `write_atomic` names its files `<pid>-...`.
+/// store while another run writes does not break that write. `write_atomic` and `write_atomic_with` name their files `<pid>-...`.
 fn empty_tmp(tmp: &Path) -> io::Result<()> {
     for path in sorted_entries(tmp) {
         if writer_alive(&path) {

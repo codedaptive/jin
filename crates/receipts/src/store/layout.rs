@@ -9,7 +9,7 @@ pub use super::store_dir::STORE_DIR;
 /// ignore file is never touched.
 pub(super) const GITIGNORE: &str = ".gitignore";
 pub(super) const GITIGNORE_TEXT: &str = "*\n";
-/// Temporary files of `write_atomic`. Every target (`.jin/` and `validation/jin/`) sits under the repository's top,
+/// Temporary files of `write_atomic` and `write_atomic_with`. Every target (`.jin/` and `validation/jin/`) sits under the repository's top,
 /// as `.jin/tmp` does, so the rename that puts a file in place stays on one filesystem, and so is atomic, unless one
 /// of those folders is mounted apart.
 pub(super) const TMP: &str = "tmp";

@@ -18,6 +18,7 @@ mod receipt_file_paths;
 mod sorted_entries;
 mod test_list_name;
 mod write_atomic;
+mod write_atomic_with;
 
 pub use check_dir::check_dir;
 pub use check_folder_candidates::check_folder_candidates;
@@ -36,6 +37,7 @@ pub(crate) use receipt_file_paths::receipt_file_paths;
 pub(crate) use sorted_entries::sorted_entries;
 pub use test_list_name::test_list_name;
 pub use write_atomic::write_atomic;
+pub(crate) use write_atomic_with::write_atomic_with;
 
 #[cfg(test)]
 mod test_receipt;
@@ -86,3 +88,6 @@ mod test_list_name_tests;
 #[cfg(test)]
 #[path = "write_atomic_tests.rs"]
 mod write_atomic_integration;
+#[cfg(test)]
+#[path = "write_atomic_with_tests.rs"]
+mod write_atomic_with_integration;
