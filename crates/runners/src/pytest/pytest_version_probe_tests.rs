@@ -33,7 +33,8 @@ fn asks_the_program_the_run_starts() {
     ];
     for (tool, program, run_args, probe_program, probe_args) in rows {
         let base = Cmd { args: run_args.iter().map(OsString::from).collect(), ..Cmd::new(program) };
-        let expected = (OsString::from(probe_program), probe_args.iter().map(OsString::from).collect::<Vec<_>>());
+        let expected =
+            Some((OsString::from(probe_program), probe_args.iter().map(OsString::from).collect::<Vec<_>>()));
         assert_eq!(pytest_version_probe(tool, &base, &|_| None), expected, "{tool} for {program}");
     }
 }

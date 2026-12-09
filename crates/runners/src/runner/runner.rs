@@ -29,7 +29,7 @@ pub(crate) struct Runner {
     /// declared tools are recorded whatever it says.
     pub(crate) versions: Option<Versions>,
     /// s10 duty 2: how each tool is asked its version, except a tool with a `tool_form` row, which is asked its row's
-    /// way; `None` asks `<tool> --version`.
+    /// way; `None` asks `<tool> --version`. A probe that gives no form for a tool leaves it `(unreadable)`.
     pub(crate) version_probe: Option<VersionProbe>,
     /// s10 duty 2: whether each tool is asked its version for a run of a command (`ProbePlan`), given the tool, the
     /// run's command and a reader that gives the text of a file named relative to the repository root (None when it

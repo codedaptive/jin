@@ -1,4 +1,4 @@
-//! `read_entry`: one listed path of a folder, read from disk.
+//! `read_entry`: one listed path of a folder, read from disk (a left-out path from what the folder holds for it).
 //!
 //! It reads real files and starts git for a directory (a submodule, a nested repository or neither), so it has no
 //! unit tests; tests/run_check proves it on unix.
@@ -28,22 +28,22 @@ use super::submodule_content::submodule_content;
 /// top of its own repository (`own_top`) is read by its commit and uncommitted changes: a declared one (with a `pin`,
 /// the commit its gitlink holds in the index) as a submodule's checkout, an error when it has no commit; any other
 /// (an untracked nested repository, or a tracked file replaced by one) by `nested_repository`, with an empty commit
-/// when it has none. A declared directory that is not its own top is a submodule not checked out (or a plain folder
-/// that replaced a gitlink); git run there would answer for the enclosing repository, whose commit and changes would
-/// then key this folder. When it is empty it keys by its pin with no changes, as receipts' reader of a commit's tree
-/// keys a gitlink, so a repository with optional submodules still runs its checks. When it holds anything (files, an
-/// empty `.git`) it is an error naming the fix (a broken gitfile fails earlier, in `own_top`, with git's own
-/// message): its files are content a run can read and git lists
-/// none of them, so keying by the pin would answer for code the hash did not see ("could not finish" is never a
-/// pass). Any other directory that is not its own top (a plain folder that replaced a tracked file) is `None`: git
+/// when it has none. A declared directory, not left out, that is not its own top is a submodule not checked out
+/// (or a plain folder that replaced a gitlink); git run there would answer for the enclosing repository, whose commit
+/// and changes would then key this folder. When it is empty it keys by its pin with no changes, as receipts' reader of
+/// a commit's tree keys a gitlink, so a repository with optional submodules still runs its checks. When it holds
+/// anything (files, an empty `.git`) it is an error naming the fix (a broken gitfile fails earlier, in `own_top`, with
+/// git's own message): its files are content a run can read and git lists none of them, so keying by the pin would
+/// answer for code the hash did not see ("could not finish" is never a pass). Any other directory that is not its own
+/// top (a plain folder that replaced a tracked file) is `None`: git
 /// lists its files one by one, and they key as files. A path that is not on disk is `None` (a tracked file deleted
 /// from the folder is not code), except a declared one, a submodule whose folder is absent, which is not checked out
 /// and keys by its pin with no changes like an empty folder. A path with `left_out`, the content the folder's commit
-/// or index holds for a path the folder's sparse patterns leave out (git's patterns, or outside a jj workspace's), and
-/// no `pin` keys by that content whether or not its file is on disk, as a full checkout would: the disk is not looked
-/// at, so an edit to a left-out file does not key it. A declared submodule keeps its pin when its folder is absent,
-/// and is read from disk when it is there. A link, a directory and left-out content take nothing from `id` or
-/// `stream`: only a plain file read from disk does.
+/// or index holds for a path the folder's sparse patterns leave out (git's patterns, or outside a jj workspace's),
+/// keys by that content whether or not its file is on disk, as a full checkout would: neither `pin` nor the disk is
+/// looked at, so an edit to a left-out file, or a left-out submodule's checkout, does not key it. A declared
+/// submodule not left out keeps its pin when its folder is absent, and is read from disk when it is there. A link, a
+/// directory and left-out content take nothing from `id` or `stream`: only a plain file read from disk does.
 pub(crate) fn read_entry(
     repo_root: &Path,
     path: &str,
@@ -56,15 +56,14 @@ pub(crate) fn read_entry(
     let path = path.strip_suffix('/').unwrap_or(path);
     let full = repo_root.join(path);
     let cannot = |err: &dyn std::fmt::Display| format!("could not read {path}: {err}");
-    let left_out = match (pin, left_out) {
-        (None, Some(content)) => return Ok(Some(CoverEntry { path: path.to_owned(), content })),
-        (_, left_out) => left_out,
-    };
+    if let Some(content) = left_out {
+        return Ok(Some(CoverEntry { path: path.to_owned(), content }));
+    }
     let meta = match std::fs::symlink_metadata(&full) {
         Ok(meta) => meta,
         Err(err) if err.kind() == ErrorKind::NotFound => {
             let pinned = pin.map(|pin| EntryContent::Submodule { commit: pin.to_owned(), uncommitted: Vec::new() });
-            return Ok(pinned.or(left_out).map(|content| CoverEntry { path: path.to_owned(), content }));
+            return Ok(pinned.map(|content| CoverEntry { path: path.to_owned(), content }));
         }
         Err(err) => return Err(cannot(&err)),
     };

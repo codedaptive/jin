@@ -78,6 +78,13 @@ pub fn git(dir: &TempDir, args: &[&str]) {
     assert!(output.status.success(), "git {args:?} failed: {}", String::from_utf8_lossy(&output.stderr));
 }
 
+/// Fails the test when jj cannot run: a missing jj is "could not finish", never a pass. jin.toml declares jj in
+/// runners-zone's tools, so a machine without it gets "not available" before any test runs.
+pub fn require_jj() {
+    let runs = Command::new("jj").arg("--version").output().is_ok_and(|output| output.status.success());
+    assert!(runs, "could not finish: jj is not on PATH");
+}
+
 impl Drop for TempDir {
     fn drop(&mut self) {
         make_removable(&self.0);

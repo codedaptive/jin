@@ -11,13 +11,13 @@ use std::process;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use ccvcslib::{GitVcs, Revision, Vcs, VcsError};
-use receipts::CoverEntry;
+use receipts::{CoverEntry, EntryContent};
 
 use super::sealed_copy::SealedCopy;
 use super::sealed_refusal::sealed_refusal;
 use super::stored_files::stored_files;
 use super::write_entry::write_entry;
-use crate::cover::list_gitlinks;
+use crate::cover::{left_out_paths, list_gitlinks};
 
 /// Numbers the copies this process makes, so two sealed runs at once never share a folder.
 static NEXT_COPY: AtomicU64 = AtomicU64::new(0);
@@ -26,15 +26,17 @@ static NEXT_COPY: AtomicU64 = AtomicU64::new(0);
 /// original or its stored blob; links with their targets; each clean submodule or nested repository from its folder
 /// under `repo_root`; all as `write_entry` says) into a new folder `sealed-<pid>-<n>` under `scratch`, and returns it
 /// as a `SealedCopy`, which removes it when dropped. The declared submodules are read once from `repo_root`'s index
-/// (`list_gitlinks`; an error is an error), and the blobs of the id-only files not on disk in one git read
-/// (`stored_files`). A list `sealed_refusal` refuses (a submodule or nested repository with changes not yet
-/// committed) is an error with its reason, and nothing is made.
+/// (`list_gitlinks`; an error is an error), the paths the folder's sparse patterns leave out once (`left_out_paths`;
+/// an error is an error), and the blobs of the id-only files left out or not on disk in one git read
+/// (`stored_files`). The entries do not carry the left-out set their read used, so `left_out_paths` is a second
+/// lookup, taken after that read. A list `sealed_refusal` refuses (a submodule or nested repository with changes not
+/// yet committed) is an error with its reason, and nothing is made.
 ///
 /// The copy is then made a git work tree whose index holds what the original's does, so the covered-code hash taken
 /// after the run (from the covered code's listing: its tracked entries and its untracked entries that are not
 /// ignored) lists the same paths as the hash taken before it, plus anything new the run wrote that is not ignored:
 /// files, links and checked-out declared submodules are added (a submodule as a gitlink), a declared submodule not
-/// checked out is recorded at its pin, and a nested repository is left untracked, as it is in the original. Each
+/// checked out is recorded at the commit its entry keys by, and a nested repository is left untracked, as it is in the original. Each
 /// added entry is recorded with its entry's kind (file, executable file, link, nested repository), not the mode
 /// `git add` saw on disk: with `core.fileMode` or `core.symlinks` off, Git for Windows' default, the add records an
 /// executable file or a link as 100644, and the after hash would differ from the before hash. Any failure after the
@@ -48,15 +50,19 @@ pub(crate) fn write_sealed_copy(
     if let Some(reason) = sealed_refusal(entries, &gitlinks) {
         return Err(reason);
     }
-    let mut stored = stored_files(entries, repo_root)?;
+    let left_out = left_out_paths(repo_root)
+        .map_err(|err| format!("could not tell which paths are left out of the folder for the sealed copy: {err}"))?;
+    let mut stored = stored_files(entries, repo_root, &left_out)?;
     let copy = SealedCopy { root: new_folder(scratch)? };
     let (mut added, mut pinned) = (Vec::new(), Vec::new());
     for entry in entries {
-        let pin = gitlinks.get(&entry.path);
-        if let Some(kind) = write_entry(&copy.root, repo_root, entry, pin.is_some(), &mut stored)? {
+        let declared = gitlinks.contains_key(&entry.path);
+        if let Some(kind) = write_entry(&copy.root, repo_root, entry, declared, &mut stored)? {
             added.push((entry.path.clone(), kind));
-        } else if let Some(pin) = pin {
-            pinned.push((entry.path.as_str(), Revision(pin.clone())));
+        } else if let (true, EntryContent::Submodule { commit, .. }) = (declared, &entry.content) {
+            // The commit the entry keys by: in a jj workspace a left-out submodule's is `@`'s, which the index's
+            // gitlink can lag.
+            pinned.push((entry.path.as_str(), Revision(commit.clone())));
         }
     }
     let vcs = GitVcs::default();

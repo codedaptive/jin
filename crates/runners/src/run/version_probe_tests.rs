@@ -29,12 +29,12 @@ fn version_probe_selects_the_program_and_toolchain() {
             rustc: ("rustc", &["--version"]),
         },
         Row {
-            name: "script argument looks like a selector",
+            name: "script argument that looks like a selector is not one",
             run: &["sh", "+nightly"],
             check_rustc: None,
             inherited_rustc: None,
             cargo: ("cargo", &["--version"]),
-            rustc: ("rustc", &["+nightly", "--version"]),
+            rustc: ("rustc", &["--version"]),
         },
         Row {
             name: "cargo path keeps selector",

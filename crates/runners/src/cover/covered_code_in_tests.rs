@@ -14,7 +14,12 @@ fn file(path: &str, executable: bool, bytes: &[u8]) -> CoverEntry {
 #[test]
 fn covered_code_in_keeps_the_folder_and_hashes_each_cover() {
     let entries = vec![file("README", false, b"r"), file("src/a.rs", false, b"a"), file("srcx/b.rs", false, b"b")];
-    let folder = FolderRead { entries: entries.clone(), tracked: BTreeSet::new(), root: PathBuf::new() };
+    let folder = FolderRead {
+        entries: entries.clone(),
+        tracked: BTreeSet::new(),
+        root: PathBuf::new(),
+        left_out: BTreeSet::new(),
+    };
     let cases = [
         (
             "paths",

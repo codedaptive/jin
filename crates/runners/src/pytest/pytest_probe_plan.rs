@@ -3,7 +3,7 @@
 use procio::Cmd;
 
 use super::is_python_launcher::is_python_launcher;
-use crate::run::tool_at;
+use crate::run::{run_words, tool_at};
 use crate::runner::ProbePlan;
 use checks::program_base_name;
 
@@ -31,8 +31,7 @@ pub(crate) fn pytest_probe_plan(tool: &str, base: &Cmd, read_root_file: &dyn Fn(
     if tool != "pytest" {
         return ProbePlan::Ask;
     }
-    let run: Vec<String> =
-        std::iter::once(&base.program).chain(&base.args).map(|w| w.to_string_lossy().into_owned()).collect();
+    let run = run_words(base);
     let Some(at) = tool_at(&run, "pytest", is_python_launcher) else {
         let program = program_base_name(&run[0]);
         let unread = is_python_launcher(program) && !program.starts_with("python");

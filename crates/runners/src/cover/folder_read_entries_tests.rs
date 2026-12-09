@@ -13,6 +13,7 @@ fn entries_gives_every_entry_of_the_read_in_order() {
         entries: vec![entry("a.rs", b"a"), entry("src/b.rs", b"b")],
         tracked: BTreeSet::new(),
         root: PathBuf::from("/repo"),
+        left_out: BTreeSet::new(),
     };
     assert_eq!(read.entries(), vec![entry("a.rs", b"a"), entry("src/b.rs", b"b")].as_slice());
 }

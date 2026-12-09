@@ -66,8 +66,9 @@ pub fn learn_check(check: &Check, repo_root: &Path, log: &Path, scratch: &Path, 
 }
 
 /// The one read of the folder before the run, its covered code and package cover from `covered_code_and_package_in`.
-/// The package cover is resolved here, not after the run, because a manifest's bytes are read from disk when asked,
-/// and the run may change them; the run's after-run hash rereads these same paths.
+/// The package cover is resolved here, not after the run, because a manifest's bytes are read from disk when asked
+/// (a left-out one as the index (git) or `@` (jj) holds it), and the run may change them; the run's after-run hash
+/// rereads these same paths.
 fn before_run(check: &Check, repo_root: &Path) -> Result<BeforeRun, String> {
     let folder = read_folder(repo_root)?;
     let (before, package) = covered_code_and_package_in(&folder, check)?;

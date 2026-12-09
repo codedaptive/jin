@@ -18,19 +18,20 @@ use super::versions_for::versions_for;
 /// check its declared `tools`, each asked its version from the folder and with the check's `env` the check runs with
 /// (the check file's folder under `root`, as given), so a rust-toolchain file there is honoured. A sealed run's
 /// versions come from `run_check_and_versions` and `run_measure_and_versions`, which ask them inside the copy. For a
-/// cargo check a leading `+<toolchain>` selector of the check's command is kept for `rustc`, and for `cargo` when the
-/// command starts cargo itself; a command that does not (a script, a shell) has `cargo` asked `cargo --version`,
-/// looked up on the check's `PATH` in its folder, with no selector, so they answer for the toolchain the check uses; an
-/// explicit `RUSTC` path (the check's, else the inherited one) is asked without it. A
-/// tool the runner records, or the check declares, that cannot be run or read is recorded as `(unreadable)`. It never
-/// runs the check, and neither it nor a run asks a pytest through a launcher that could make an environment (the
-/// runner's `probe_plan`, reading the files under `root`): a pytest a launcher starts is not asked and not recorded,
-/// declared or not, only in the exact `<launcher> run pytest` shape whose root lock names pytest (`poetry run pytest`
-/// with a `poetry.lock` naming it; pytest/mod.rs gives the shapes); is asked through `env` and `python` launchers
-/// (`env CI=1 pytest --version`); and is recorded `(unreadable)` unasked otherwise (hatch, `uvx`, `uv tool run`, a
-/// project option, an unlocked pytest). Status and the run read the same plan, so they give the same map and a
-/// receipt matches here. vitest's probe through yarn, bun or node (`vitest_version_probe`) is still asked: it runs an
-/// installed binary with no install and no script.
+/// cargo check a leading `+<toolchain>` selector of the check's command is kept for `cargo` and `rustc` only when the
+/// command starts cargo itself; a command that does not (a script, a shell) has `cargo` asked `cargo --version` and
+/// `rustc` asked `rustc --version`, with no selector, looked up on the check's `PATH` in its folder, so they answer
+/// for the toolchain the check uses; an explicit `RUSTC` path (the check's, else the inherited one) is asked without
+/// it. A tool the runner records, or the check declares, that cannot be run or read is recorded as `(unreadable)`.
+/// It never runs the check, and neither it nor a run asks a pytest through a launcher that could make an environment
+/// (the runner's `probe_plan`, reading the files under `root`): a pytest a launcher starts is not asked and not
+/// recorded, declared or not, only in the exact `<launcher> run pytest` shape whose root lock names pytest (`poetry
+/// run pytest` with a `poetry.lock` naming it; pytest/mod.rs gives the shapes); is asked through `env` and `python`
+/// launchers (`env CI=1 pytest --version`); and is recorded `(unreadable)` unasked otherwise (hatch, `uvx`, `uv tool
+/// run`, a project option, an unlocked pytest). Status and the run read the same plan, so they give the same map and
+/// a receipt matches here. vitest is asked in the form `vitest_probe_form` gives (through yarn, bun or node, say;
+/// `vitest_version_probe`): it runs an installed binary with no install and no script. A vitest run with no such form
+/// is recorded `(unreadable)` unasked.
 pub fn tool_versions(check: &Check, root: &Path) -> BTreeMap<String, String> {
     versions_for(check, &run_command(check, root, &[]))
 }

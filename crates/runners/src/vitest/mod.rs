@@ -34,6 +34,7 @@ mod failed_block;
 mod failed_block_read;
 mod failed_command;
 mod is_js_launcher;
+mod node_vitest_at;
 mod pinning_files;
 mod ran_no_tests;
 mod reach_command;
@@ -57,6 +58,8 @@ mod build_errors_tests;
 #[cfg(test)]
 mod failed_command_tests;
 #[cfg(test)]
+mod node_vitest_at_tests;
+#[cfg(test)]
 mod pinning_files_tests;
 #[cfg(test)]
 mod ran_no_tests_tests;
@@ -69,6 +72,8 @@ mod report_command_tests;
 #[cfg(test)]
 mod test_name_tests;
 #[cfg(test)]
+mod vitest_probe_form_tests;
+#[cfg(test)]
 mod vitest_probe_plan_tests;
 #[cfg(test)]
 mod vitest_verdict_tests;
@@ -80,6 +85,7 @@ mod vitest_versions_tests;
 pub use broken_phrases::BROKEN_PHRASES;
 pub use build_errors::build_errors;
 pub use failed_command::failed_command;
+pub(crate) use node_vitest_at::node_vitest_at;
 pub use pinning_files::pinning_files;
 pub use ran_no_tests::ran_no_tests;
 pub use read_tests::read_tests;

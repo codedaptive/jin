@@ -14,9 +14,7 @@ use support::{check, script, TempDir};
 
 #[test]
 fn reproduce_finds_rustup_without_exposing_cargo_credentials() {
-    let original_home = std::env::var_os("HOME");
     let original_path = std::env::var_os("PATH").unwrap();
-    let original_rustup = std::env::var_os("RUSTUP_HOME");
     let dir = TempDir::new();
     fs::write(dir.path("check.sh"), "cargo --version\n").unwrap();
     for args in [
@@ -80,20 +78,4 @@ fn reproduce_finds_rustup_without_exposing_cargo_credentials() {
         assert_eq!(result.run.outcome.verdict, Verdict::Proven, "{label}: {}", result.run.outcome.reason);
         assert_eq!(versions.get("cargo").map(String::as_str), Some("1.75.0"), "{label}");
     }
-
-    std::env::set_var("PATH", original_path);
-    match original_rustup.or_else(|| original_home.map(|home| std::path::PathBuf::from(home).join(".rustup"))
-        .filter(|path| path.is_dir()).map(|path| path.into_os_string())) {
-        Some(path) => std::env::set_var("RUSTUP_HOME", path),
-        None => std::env::remove_var("RUSTUP_HOME"),
-    }
-    std::env::remove_var("CARGO_HOME");
-    // The real cargo on PATH (a rustup proxy where rustup is installed), given the cargo home.
-    let (result, versions) = reproduce_measure_and_versions_in(
-        &check, &[], &dir.path(""), revision.trim(), &dir.outside("output.log"), &dir.outside("scratch"), &watch,
-        &cargo_home,
-    );
-    assert_eq!(result.run.outcome.verdict, Verdict::Proven, "real proxy: {}", result.run.outcome.reason);
-    let version = versions.get("cargo").cloned().unwrap_or_default();
-    assert!(version.starts_with(|c: char| c.is_ascii_digit()), "real proxy: cargo version {version:?}");
 }

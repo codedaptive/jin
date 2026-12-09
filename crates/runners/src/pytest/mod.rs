@@ -88,6 +88,7 @@ mod stats_counts_tests;
 pub use broken_phrases::BROKEN_PHRASES;
 pub use collection_errors::collection_errors;
 pub use failed_command::failed_command;
+pub(crate) use is_python_launcher::is_python_launcher;
 pub use parse_version::parse_version;
 pub use pinning_files::pinning_files;
 pub use pytest_verdict::pytest_verdict;

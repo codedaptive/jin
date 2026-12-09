@@ -11,23 +11,18 @@
 use std::ffi::OsString;
 use std::path::Path;
 
-/// For `RUSTUP_HOME`: the value `lookup` gives, as given; when it gives none and `home` holds a `.rustup` that
-/// `is_dir` says is a directory, that folder's path; otherwise no pair. For `CARGO_HOME`, always a pair: the value
-/// `lookup` gives, as given; when it gives none, `cargo_home` as given (not tested with `is_dir`). `home/.cargo` is
-/// never used.
+/// Gives `(RUSTUP_HOME, CARGO_HOME)`. The `RUSTUP_HOME` value is the one `lookup` gives, as given; when it gives
+/// none and `home` holds a `.rustup` that `is_dir` says is a directory, that folder's path; otherwise `None`. The
+/// `CARGO_HOME` value is always given: the one `lookup` gives, as given; when it gives none, `cargo_home` as given
+/// (not tested with `is_dir`). `home/.cargo` is never used.
 pub(crate) fn rustup_homes(
     lookup: &dyn Fn(&str) -> Option<OsString>,
     home: Option<&Path>,
     is_dir: &dyn Fn(&Path) -> bool,
     cargo_home: &Path,
-) -> Vec<(OsString, OsString)> {
+) -> (Option<OsString>, OsString) {
     let rustup = lookup("RUSTUP_HOME").or_else(|| {
         home.map(|home| home.join(".rustup")).filter(|path| is_dir(path)).map(|path| path.into_os_string())
     });
-    let cargo = lookup("CARGO_HOME").unwrap_or_else(|| cargo_home.as_os_str().to_owned());
-    rustup
-        .map(|value| (OsString::from("RUSTUP_HOME"), value))
-        .into_iter()
-        .chain([(OsString::from("CARGO_HOME"), cargo)])
-        .collect()
+    (rustup, lookup("CARGO_HOME").unwrap_or_else(|| cargo_home.as_os_str().to_owned()))
 }

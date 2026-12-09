@@ -13,14 +13,14 @@ pub(crate) fn go_version_probe(
     tool: &str,
     base: &Cmd,
     _inherited: &dyn Fn(&str) -> Option<OsString>,
-) -> (OsString, Vec<OsString>) {
+) -> Option<(OsString, Vec<OsString>)> {
     if tool != "go" {
-        return (tool.into(), vec!["--version".into()]);
+        return Some((tool.into(), vec!["--version".into()]));
     }
     let program = if program_base_name(&base.program.to_string_lossy()) == "go" {
         base.program.clone()
     } else {
         "go".into()
     };
-    (program, vec!["version".into()])
+    Some((program, vec!["version".into()]))
 }

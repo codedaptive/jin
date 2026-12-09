@@ -15,6 +15,6 @@ pub(crate) fn cargo_version_probe(
     tool: &str,
     base: &Cmd,
     inherited: &dyn Fn(&str) -> Option<OsString>,
-) -> (OsString, Vec<OsString>) {
-    version_probe(tool, base, inherited("RUSTC"))
+) -> Option<(OsString, Vec<OsString>)> {
+    Some(version_probe(tool, base, inherited("RUSTC")))
 }
