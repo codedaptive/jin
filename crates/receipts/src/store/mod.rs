@@ -11,7 +11,7 @@ mod directory_part;
 mod disputed_tests_in_folder;
 mod file_stamp;
 mod full_receipt;
-// Tested through its public forms, in tests/lock.
+// No test of its own: reached through publish_from and the other index writers; tests/lock/publish_locked.rs covers it.
 mod hold_index_lock;
 mod indexed_file;
 mod is_log_name;

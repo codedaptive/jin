@@ -17,6 +17,6 @@ mod run_answer_tests;
 #[cfg(test)]
 mod run_error_tests;
 
-// run_locked_staged's tests (run/run_locked_staged_tests.rs and tests/lock/staged_run_exclusive.rs) run in a test
+// run_locked_staged's tests (run/run_locked_staged_tests.rs and tests/lock/staged_run_locked.rs) run in a test
 // binary of their own, tests/lock/main.rs: a process another test of the library's binary starts holds a copy of
 // every open file, the lock files too, until it execs, so there a lock could stay taken a moment after it is dropped.
