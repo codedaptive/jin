@@ -41,10 +41,10 @@
     "level": "validation"
   },
   "code": {
-    "after": "ff064adc0d843118531aa550baa6d79177581cf688d0824f4165a8d75e540b41",
-    "before": "ff064adc0d843118531aa550baa6d79177581cf688d0824f4165a8d75e540b41",
+    "after": "8ea1f55aa47b0f262ba91ca2dc00fe332752d253761e8a1c1ad64b8b0a9509e1",
+    "before": "8ea1f55aa47b0f262ba91ca2dc00fe332752d253761e8a1c1ad64b8b0a9509e1",
     "clean": false,
-    "commit": "3e5ce5c18737042741fd32f77d3069d8020e38ee",
+    "commit": "f6609b2a284f3e1fe321b51635c575b1efeb9a14",
     "cover": "package",
     "files": {
       ".gitattributes": "80a5ca22cdb8f60cda37e75c7f4119843298c12bd60c84c9b8f3c1d6b7c94ba2",
@@ -1183,8 +1183,8 @@
       "crates/receipts/tests/zone/support.rs": "dbdec8b91f8a75f88adb65c1fdd2a55245957ff58c1bb8f17119540715146b5d",
       "crates/receipts/tests/zone/two_callers.rs": "7af000f429ad0ff1314ab54526e7d0e29a9b02bf54868002b3447b400b05dc77",
       "crates/receipts/tests/zone/write_back_narrowed_locked.rs": "6454fd6a77fef46caa6081f71bd60d9fdb0c376e2ce3c5dd82fdfd4d9bacd274",
-      "install.ps1": "dcae082c4685a71ee85a2f9ad5aee3d357a15fd3071925debf3064262fd1033e",
-      "install.sh": "89bcec7234bf747ad000325d1b319051eaef50c9888675583061fb5bb64c48a1",
+      "install.ps1": "645c7b933705677679d36b084bf62da0146b58dd05635c3d32650532ec957b43",
+      "install.sh": "b7b4a8c8b7c8fed0a78dda370eeb9e399031c4a18dd776356dc7f116bf2f38e7",
       "tao.toml": "71204c024606737ea8f620bad524f79265b0a0af0a3fbff7417e3cc116f1b560"
     },
     "paths": [],
@@ -1195,10 +1195,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "5dd16dbc52a41073",
+  "id": "53cbaac9c0c49e6a",
   "log": {
-    "chars": 1231,
-    "hash": "5e60154d3b7f85064106675f6dc97324f91aed0edeb3a880076a5197765efc5a"
+    "chars": 1386,
+    "hash": "8bc26c33f2c71f9d65c1cb7b5efc1864d1b89deff9d644208b2f631a0c091173"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -1208,7 +1208,7 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "530960ac1d1ec9c7ba365af47d3f22b9e50a5744d211f2fa4b50dd33158f017b",
+  "signature": "b9f362b9ff21e05a796e37a94dfb713e0010d2a22db8cfa33f1c5eeb3f09ec62",
   "tests": {
     "earlier_list": "74451198b68cc22d",
     "failed": 0,
@@ -1219,11 +1219,11 @@
     "skipped": 0
   },
   "time": {
-    "build_seconds": 0.08,
-    "cpu_seconds": 38.91,
+    "build_seconds": 0.24,
+    "cpu_seconds": 32.82,
     "load": null,
-    "started_ms": 1796779007285,
-    "wall_seconds": 121.219387125
+    "started_ms": 1796779612964,
+    "wall_seconds": 67.987129458
   },
   "tools": {
     "cargo": "1.95.0",
