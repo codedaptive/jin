@@ -144,7 +144,7 @@ tar -xzf "$tmp/ccjin.tar.gz" -C "$tmp"
 if [ "$os" = "macos" ]; then
   codesign --verify --deep --strict --requirement "=$MACOS_CODESIGN_REQUIREMENT" "$tmp/ccjin" \
     || { echo "ccjin: codesign verification failed (signature or signer identity)." >&2; exit 1; }
-  spctl --assess --type execute "$tmp/ccjin" \
+  spctl --assess --type open --context context:primary-signature "$tmp/ccjin" \
     || { echo "ccjin: Gatekeeper assessment failed." >&2; exit 1; }
 fi
 
