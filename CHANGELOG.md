@@ -2,6 +2,16 @@
 
 All notable changes to Code Chi Jin are recorded here. Versions are `MAJOR.MINOR.PATCH`.
 
+## 0.5.2 — 2026-12-09
+
+- A receipt records the outside inputs its check declares. Receipts written by 0.4.0 and 0.5.1 never did, so a check
+  with an outside input never answered from a receipt; each such check runs once more on 0.5.2, then answers. A run
+  reads the outside inputs once for the checks it answers from receipts.
+- `ccjin init` writes `validation/jin/** -diff merge=binary` to `.gitattributes`, in place of an older
+  `validation/jin/** -diff` line. A rename/rename conflict on a receipt is settled by keeping both new receipts.
+- A file under `validation/jin/` that is not a receipt makes only its own check unproven, and `ccjin run` skips that
+  check with exit 2. Every other check answers as usual.
+
 ## 0.5.1 — 2026-12-08
 
 - `install.sh` on macOS checks a notarized binary with `spctl --assess --type open --context

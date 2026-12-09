@@ -13,7 +13,7 @@ mod directory {
 mod receipt {
     pub use receipts::{
         read_full_receipt_file, seal_full_receipt, seal_full_receipt_built, seal_receipt, CheckPart, CodePart, LogPart,
-        Outcome, Receipt, RunScope, SealedReceipt, TestsPart, TimePart, Verdict,
+        Outcome, Reach, Receipt, RunScope, SealedReceipt, TestsPart, TimePart, Verdict,
     };
 }
 /// `publish_fixture` is test-only in the library, so its source is included here.
@@ -21,6 +21,9 @@ mod receipt {
 mod store {
     mod publish_fixture;
     pub(crate) use publish_fixture::publish_fixture;
+    /// `test_reach_receipt` is test-only in the library, so its source is included here.
+    mod test_reach_receipt;
+    pub(crate) use test_reach_receipt::test_reach_receipt;
     pub use receipts::{PublishError, Published, Store};
 }
 mod build {
@@ -42,14 +45,16 @@ mod integration {
     mod lock_held_cases;
     #[path = "lock/run_lock_tests.rs"]
     mod run_lock_cases;
-    #[path = "run/run_locked_staged_tests.rs"]
-    mod run_locked_staged_cases;
     #[path = "store/check_lock_path_tests.rs"]
     mod check_lock_path_cases;
     #[path = "../tests/lock/answer_path_locks.rs"]
     mod answer_path_locks;
     #[path = "../tests/lock/publish_locked.rs"]
     mod publish_locked_cases;
-    #[path = "../tests/lock/staged_run_exclusive.rs"]
-    mod staged_run_exclusive_cases;
+    #[path = "../tests/lock/run_locked_staged_tests.rs"]
+    mod run_locked_staged_cases;
+    #[path = "../tests/lock/staged_run_locked.rs"]
+    mod staged_run_locked_cases;
+    #[path = "../tests/lock/write_back_narrowed_locked_parallel_tests.rs"]
+    mod write_back_narrowed_locked_parallel_cases;
 }

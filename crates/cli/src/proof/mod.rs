@@ -1,10 +1,11 @@
 //! proof: the mapping from the checks, receipts and runners crates' answers onto ccjin's report: which checks a call
 //! names and the package paths a path selector is matched with, which of the entries the runners crate read each
-//! covers and the files its runner pins, a refused receipt file as a problem, a check's report where its standing on
-//! a key decides it, a check's report when the receipts matching its code disagree and the sentence that names them, a
-//! failed check's report with a dispute on another platform beside it, a check's report when a platform it names has
-//! no proof, whether a receipt's or a dispute's tests were not counted, what `ccjin status` says of a check from the
-//! receipts it is given, and what `ccjin proven` says of one from the proof at a commit.
+//! covers and the files its runner pins, a refused receipt file as a problem, the next step for files that are not
+//! receipts, a check's report where its standing on a key decides it, a check's report when the receipts matching its
+//! code disagree and the sentence that names them, a failed check's report with a dispute on another platform beside
+//! it, a check's report when a platform it names has no proof, whether a receipt's or a dispute's tests were not
+//! counted, what `ccjin status` says of a check from the receipts it is given, and what `ccjin proven` says of one from
+//! the proof at a commit.
 //! It reads nothing from the disk but, in `package_paths_at` given a reader made by `EntriesReader::at` with a top
 //! folder, a package's manifest whose entry holds only its git id (from that folder, or from git's object store for a
 //! path the folder leaves out).
@@ -17,6 +18,7 @@ mod dispute_reason;
 mod disputed_report;
 mod failed_beside_dispute;
 mod latest_receipt;
+mod not_receipt_fix;
 mod owed_report;
 mod package_paths_at;
 mod path_selects;
@@ -38,6 +40,7 @@ pub use dispute_reason::dispute_reason;
 pub use disputed_report::disputed_report;
 pub use failed_beside_dispute::failed_beside_dispute;
 pub use latest_receipt::latest_receipt;
+pub use not_receipt_fix::not_receipt_fix;
 pub use owed_report::owed_report;
 pub use package_paths_at::package_paths_at;
 pub use path_selects::path_selects;
@@ -70,6 +73,8 @@ mod disputed_report_tests;
 mod failed_beside_dispute_tests;
 #[cfg(test)]
 mod latest_receipt_tests;
+#[cfg(test)]
+mod not_receipt_fix_tests;
 #[cfg(test)]
 mod owed_report_tests;
 #[cfg(test)]

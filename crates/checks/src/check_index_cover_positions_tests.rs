@@ -26,6 +26,10 @@ covers = "package"
 id = "glob"
 run = "cargo test"
 covers = [ "src/*.rs", "lib" ]
+[[check]]
+id = "list"
+run = "cargo test"
+covers = ["src", "tests/", "Cargo.toml"]
 "#;
 
 const NESTED: &str = r#"[[check]]
@@ -52,6 +56,7 @@ fn cover_positions_answers_each_check_from_one_index() {
         ("package", vec![]),
         ("nested", vec![(4, 12)]),
         ("glob", vec![(26, 12), (26, 24)]),
+        ("list", vec![(30, 11), (30, 18), (30, 28)]),
         // `a` with its two written items replaced by one path: the lengths differ.
         ("replaced", vec![]),
     ];

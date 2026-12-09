@@ -15,6 +15,9 @@ pub struct Shown {
     /// The names of the receipt's tests, one per test the tool reports: `Some` only when they were asked for and
     /// are here, in the receipt's test list in validation/jin/ or in the run's results in this machine's store.
     pub tests: Option<Vec<String>>,
+    /// The shown receipt's named numbers in its order (a measure's, spec s7), read from its receipt file; empty for
+    /// any other receipt or when the file does not read back.
+    pub numbers: Vec<receipts::Number>,
     /// The receipt was found for a check on its code here, not by its id.
     pub for_check: bool,
     /// Found for a check answered from its receipts, and the receipts that count for that code disagree, so the

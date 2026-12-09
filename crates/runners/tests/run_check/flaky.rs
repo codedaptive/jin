@@ -1,4 +1,4 @@
-use super::support::{check, TempDir};
+use super::support::{check, require_tool, TempDir};
 use checks::{Check, Kind};
 use receipts::Verdict;
 use runners::{reproduce::reproduce_measure_and_versions_in, run_reach_and_versions, RunOptions, TestOutcome, Watch};
@@ -22,17 +22,16 @@ def test_stable():
         f.write('x')
 "#;
 
-fn pytest_check(dir: &TempDir) -> Option<Check> {
-    if !Command::new("pytest").arg("--version").output().is_ok_and(|out| out.status.success()) {
-        eprintln!("pytest --version cannot be run; skipping pytest zone test");
-        return None;
-    }
+/// A verbose pytest check whose COUNTER, STABLE and RUN_DIRS files sit beside `dir`'s repository; fails the test when
+/// pytest is not on PATH.
+fn pytest_check(dir: &TempDir) -> Check {
+    require_tool("pytest");
     let mut check = check(Kind::Test, Some("pytest"), &["pytest", "-v", "-p", "no:cacheprovider"]);
     check.env.insert("PYTHONDONTWRITEBYTECODE".into(), "1".into());
     check.env.insert("COUNTER".into(), dir.outside("counter").to_string_lossy().into_owned());
     check.env.insert("STABLE".into(), dir.outside("stable").to_string_lossy().into_owned());
     check.env.insert("RUN_DIRS".into(), dir.outside("run_dirs").to_string_lossy().into_owned());
-    Some(check)
+    check
 }
 
 fn assert_no_rerun_log(dir: &TempDir) {
@@ -43,7 +42,7 @@ fn assert_no_rerun_log(dir: &TempDir) {
 #[test]
 fn flaky_then_pass() {
     let dir = TempDir::new();
-    let Some(check) = pytest_check(&dir) else { return };
+    let check = pytest_check(&dir);
     fs::write(dir.path("test_a.py"), FLAKY_TEST).unwrap();
     let result = dir.run(&check);
     assert_eq!(result.outcome.verdict, Verdict::Flaky, "{}", result.outcome.reason);
@@ -70,7 +69,7 @@ fn flaky_then_pass() {
 #[test]
 fn named_run_does_not_rerun() {
     let dir = TempDir::new();
-    let Some(check) = pytest_check(&dir) else { return };
+    let check = pytest_check(&dir);
     fs::write(dir.path("test_a.py"), FLAKY_TEST).unwrap();
     let options = RunOptions { names: vec!["test_a.py::test_x".into()], ..RunOptions::default() };
     let result = dir.run_with(&check, &options);
@@ -86,7 +85,7 @@ fn named_run_does_not_rerun() {
 #[test]
 fn reach_run_does_not_rerun() {
     let dir = TempDir::new();
-    let Some(check) = pytest_check(&dir) else { return };
+    let check = pytest_check(&dir);
     fs::write(dir.path("test_a.py"), FLAKY_TEST).unwrap();
     let watch = Watch { tick: Duration::from_millis(100), ..Watch::default() };
     let (result, _) = run_reach_and_versions(
@@ -104,7 +103,7 @@ fn reach_run_does_not_rerun() {
 #[test]
 fn reproduce_reruns_failed_test() {
     let dir = TempDir::new();
-    let Some(check) = pytest_check(&dir) else { return };
+    let check = pytest_check(&dir);
     fs::write(dir.path("test_a.py"), FLAKY_TEST).unwrap();
     for args in [
         &["add", "test_a.py"][..],
@@ -133,7 +132,7 @@ fn reproduce_reruns_failed_test() {
 #[test]
 fn sealed_run_reruns_in_copy_and_cleans_up() {
     let dir = TempDir::new();
-    let Some(check) = pytest_check(&dir) else { return };
+    let check = pytest_check(&dir);
     fs::write(dir.path("test_a.py"), FLAKY_TEST).unwrap();
     let before: std::collections::BTreeSet<_> = fs::read_dir(dir.path("")).unwrap()
         .map(|entry| entry.unwrap().file_name()).collect();
@@ -162,7 +161,7 @@ fn sealed_run_reruns_in_copy_and_cleans_up() {
 #[test]
 fn fails_twice() {
     let dir = TempDir::new();
-    let Some(check) = pytest_check(&dir) else { return };
+    let check = pytest_check(&dir);
     fs::write(dir.path("test_a.py"), r#"import os
 from pathlib import Path
 
@@ -188,7 +187,7 @@ def test_x():
 #[test]
 fn build_failure_is_not_rerun() {
     let dir = TempDir::new();
-    let Some(check) = pytest_check(&dir) else { return };
+    let check = pytest_check(&dir);
     fs::write(dir.path("test_a.py"), r#"import os
 with open(os.environ['COUNTER'], 'a') as f:
     f.write('x')

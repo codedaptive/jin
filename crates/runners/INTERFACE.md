@@ -1,13 +1,13 @@
 # runners: the public surface
 
-What this file is: every item `src/lib.rs` exports, grouped by module, with what each promises its caller: what it takes,
-what it gives, when it errs and what it never does. Behaviour is the spec's (`docs/spec/SPEC-jin.md`): an entry names the
-section it serves and does not restate it. A plain data type promises only its fields. A path inside an entry or a
-result is repo-relative and `/`-separated. Modules `go`, `runner` and `sealed` export nothing: the go runner, the
-`Runner` table and the sealed copy are reached only through the run functions. Every item below is also reachable
-through its module's path (`runners::run::run_check` is `runners::run_check`); `cover::read_covered_code` and the
-per-runner modules (`cargo`, `pytest`, `swift`, `vitest`) and the readers `broken`, `command`, `junit` and `text` are
-reached through their module's path only.
+What this file is: every item `src/lib.rs` exports, grouped by module, with what each promises its caller: what it
+takes, what it gives, when it errs and what it never does. Behaviour is the spec's (`docs/spec/SPEC-jin.md`): an entry
+names the section it serves and does not restate it. A plain data type promises only its fields. A path inside an
+entry or a result is repo-relative and `/`-separated. Modules `go`, `runner` and `sealed` export nothing: the go
+runner, the `Runner` table and the sealed copy are reached only through the run functions. Every item below is also
+reachable through its module's path (`runners::run::run_check` is `runners::run_check`); `cover::read_covered_code`
+and the per-runner modules (`cargo`, `pytest`, `swift`, `vitest`) and the readers `broken`, `command`, `junit` and
+`text` are reached through their module's path only.
 
 ## cover (spec s8)
 
@@ -19,18 +19,26 @@ it, so a run's before and after hashes are never one shared read. One read is sh
   - A file read from disk keeps its path, kind and git id with empty bytes. The id is the index's for an unchanged
     tracked file, `uncommitted_paths`' for a changed or untracked one, or, when git gives none, the SHA-1 blob id
     streamed from the file. A file with no id keeps its bytes. A path the folder's
-    sparse patterns leave out holds what the index or commit gives for it.
+    sparse patterns leave out holds what the index or commit gives for it. Its kind is the one git records: the exec
+    bit from disk where core.fileMode is on, else from the index (an untracked file is then not executable), and a
+    file the index holds as a link is that link where core.symlinks is off.
   - `FolderRead::entries(&self)`: the read's entries, sorted by path, borrowed, so a caller digests each without
     copying it.
 - `read_folder(repo_root)`: a `FolderRead` of the folder at `repo_root`, the repository's top. A failure to list or read
-  is an error saying what and why; a `.jj` folder where jj cannot run is an error, never a deletion. So is a git folder
-  where it cannot be told whether the folder is sparse or whether the patterns leave a path out. In a git folder a
-  tracked path the sparse patterns leave out is keyed by its index entry (the commit plus any staged change), whether
-  or not its file is on disk, so an edit on disk there does not key it. A path with only the skip-worktree bit set is
-  read as it stands when its file is on disk. A tracked path missing inside the patterns, with the bit set or not, is a
-  deletion, the folder's own edit, and is not an entry. In a jj workspace a path `@` holds outside the patterns is keyed
+  is an error saying what and why (its error is `read_folder_typed`'s, as text); a `.jj` folder where jj cannot run is
+  an error, never a deletion. So is a git folder where it cannot be told whether the folder is sparse or whether the
+  patterns leave a path out. In a git folder a tracked path the sparse patterns leave out is keyed by its index entry
+  (the commit plus any staged change), whether or not its file is on disk, so an edit on disk there does not key it.
+  A path with only the skip-worktree bit set is read as it stands when its file is on disk. A tracked path missing
+  inside the patterns, with the bit set or not, is a deletion, the folder's own edit, and is not an entry. In a jj
+  workspace a path `@` holds outside the patterns is keyed
   by `@` (its kind and id), on disk or not. In a jj workspace a tracked path `@` does not hold is a deletion and is not
   an entry, on disk or not; a gitlink still keys by its pin.
+- `read_folder_typed(repo_root) -> Result<FolderRead, ReadError>`: `read_folder`'s read, with the same entries. A
+  failure is a `ReadError`: its `kind` says which step failed and its `text` is the message `read_folder` gives.
+- `ReadError`: a folder read's failure: `kind` (a `ReadErrorKind`) and `text`, the whole message. Plain data.
+- `ReadErrorKind`: `AbsentListing`, the listing of absent paths failed (`folder_absences`: the first step that asks
+  jj, which a missing jj breaks in a folder git can list); `Other`, any other step.
 - `CoveredCode`: a folder's entries as one read held them (`entries`) and the covered-code hash of the ones a check
   covers (`hash`).
 - `covered_code_in(folder, check)`: the `CoveredCode` of `check` from one read; the read's entries are copied into it.
@@ -43,9 +51,9 @@ it, so a run's before and after hashes are never one shared read. One read is sh
   together with the package paths it was taken over, as `covered_code_and_package_in` gives them, from one package
   resolution and borrowing the read: no entry is copied. The list is empty for a repository or paths cover. Its only
   error is a package cover that cannot be resolved. For read-only callers that need both, such as status.
-- `covered_hash_in(folder, check)`: the same hash as `covered_code_in(..)?.hash`, borrowing the read: no entry is copied.
-  For read-only callers; a run's before hash is not taken from a shared read. Its package manifests are read through
-  `EntriesReader::at` with the read's `root`.
+- `covered_hash_in(folder, check)`: the same hash as `covered_code_in(..)?.hash`, borrowing the read: no entry is
+  copied. For read-only callers; a run's before hash is not taken from a shared read. Its package manifests are read
+  through `EntriesReader::of` over the read.
 - `takes_in(path, check, package) -> bool`: whether `check` takes the repository-relative `path` into its covered code:
   `checks::in_cover` with the runner's pinning files and `package` (the paths a package cover resolves to, as
   `covered_hash_and_package_in` gives them), then what `ignore` takes out stays out unless `also` names it.
@@ -55,9 +63,15 @@ it, so a run's before and after hashes are never one shared read. One read is sh
 - `EntriesReader`: a `checks::RepoReader` over cover entries, so a package cover resolves from one read.
   - `EntriesReader::new(entries)`: a reader with no repository folder. It gives the bytes an entry holds. An entry that
     holds only its id is an error, except git's empty-blob id, which reads as empty bytes.
-  - `EntriesReader::at(root, entries)`: the same under the repository top `root`: an entry that holds only its id is
-    read from the file on disk, or from git's object store for a path not on disk. A `Cargo.toml` of a folder
-    read holds only its id, so it reads through `at`.
+  - `EntriesReader::at(root, entries)`: the same under the repository top `root`, for a reader over a folder read's
+    entries or covered code's entries (a run given no package, `before_and_package`, and cli's readers). An entry that
+    holds only its id is read from the file on disk, except a path the folder's sparse patterns leave out, which is
+    read from git's object store by its id (the index's in git, `@`'s in jj); a path not on disk is read from that
+    store too. Which paths are left out is asked of the folder once, on the first read of an entry holding an id
+    other than the empty blob's.
+  - `EntriesReader::of(folder)`: the same over a folder read, under the read's `root`, with the read's own left-out
+    paths, so it asks nothing more of the folder. A folder read's manifests and way-finding files are read through
+    it; a `Cargo.toml` of a folder read holds only its id, so it reads through `of`.
   - A link or submodule at a path is "`<path>` is not a file"; no entry is "no file at `<path>`". Its folder listing is
     `folder_listing` over the entries' paths.
 - `folder_listing(items, folder, kind_of)`: the entries directly in `folder` among repository-relative paths, each name
@@ -80,9 +94,10 @@ it, so a run's before and after hashes are never one shared read. One read is sh
   refuse (spec s7, s8).
 - `folder_clean(repo_root)`: whether the folder holds no edit of its own against its commit, a sparse folder with
   nothing changed inside its patterns being clean (spec s7). An unstaged edit on disk to a file the patterns leave out
-  is not an edit. A staged change to such a path, an edit to a file with only the skip-worktree bit set, and a deletion
-  git status shows or a bit-only one are edits; a path `absent_paths` lists as `Deleted` whose file is on disk is an
-  edit; an absent declared submodule is not. It errs where it cannot be told
+  is not an edit. A staged change to such a path, an edit to the content of a file with only the skip-worktree bit
+  set or, where core.fileMode is on, to its exec bit alone, and a deletion git status shows or a bit-only one are
+  edits; a path `absent_paths` lists as `Deleted` whose file is on disk is an edit; an absent declared submodule is
+  not. It errs where it cannot be told
   whether the folder is sparse or whether the patterns leave a path out. A path under `validation/jin/` or `.jin/` is
   never an edit, whether added, edited, deleted or staged; a `jin.toml` edit is (spec s7).
 - `way_finding_in(folder, check)`: the paths its runner reads only to find its way, which a learning run does not report
@@ -90,13 +105,20 @@ it, so a run's before and after hashes are never one shared read. One read is sh
 - `way_finding_reads(check, repo_root)`: `read_folder` then `way_finding_in`.
 - `InputState`, `OutsideState`: the state of one input a check reads from outside the repository, and that state beside
   the entry as the check declares it. A machine path never enters one.
-- `outside_state(check, repo_root)`: one `OutsideState` per `outside` entry, in its order. Nothing there is `Absent`.
-  A file or a plain folder is keyed by its content; a folder that is the top of its own repository by its commit and
-  changes; a git store (a folder git names as its own git directory) by its `HEAD` commit with no changes; a jj
-  workspace that is not colocated (`.jj`, no `.git`) by every file outside any `.jj` folder, at any depth, that its own `.gitignore` files
-  do not ignore, plus every file jj's working-copy commit `@` holds even where a `.gitignore` matches it, read with no
-  git (jj is asked read-only with `--ignore-working-copy`; where those ignore files or jj cannot be read, every file
-  outside any `.jj` folder counts). It writes nothing.
+- `outside_state(check, repo_root)`: one `OutsideState` per `outside` entry, in its order. A path with nothing there
+  (a dangling link included) is `Absent`. An entry that is `.jj` or under one, of any type (a file, a link or a
+  folder), is the digest of no entries and is never read. Its path decides this: the components below `repo_root` when
+  the entry lies under it, otherwise every component of its path; an entry that resolves into a `.jj` (a link, for
+  instance) is treated the same way, its target judged against the resolved `repo_root`. A file is keyed by its
+  content; a plain folder by every entry under it; a folder that is the top of its own repository by its commit and
+  changes; a git store (a folder git names as its own git directory)
+  by its `HEAD` commit with no changes; a jj workspace that is not colocated (`.jj`, no `.git`) by every entry outside
+  any `.jj` entry, at any depth, that its own `.gitignore` files do not ignore, plus every file jj's working-copy
+  commit `@` holds even where a `.gitignore` matches it (jj is asked read-only with `--ignore-working-copy`; where
+  those ignore files or jj cannot be read, every entry outside any `.jj` entry counts). A checkout or git store found
+  inside a plain folder, or inside a jj workspace outside any folder its `.gitignore` files ignore, counts by its
+  commit (a checkout with its changes too), never by its files. Under such an ignored folder a checkout or git store
+  counts for nothing, and only the files `@` holds count there, by content. It writes nothing.
 
 ## run (spec s8, s9, s10, s11)
 
@@ -131,6 +153,14 @@ it, so a run's before and after hashes are never one shared read. One read is sh
     done. The copy writes a file that holds its bytes from them, and a file that holds only its id from the file on
     disk, or from its stored blob for a path the folder leaves out. A clean submodule or nested repository is copied;
     one with changes not yet committed refuses the sealed run, as `broken` with the reason.
+- `probed_words(check)`: the leading words of the command `tool_versions` asks its version probes with, read for the
+  check; it runs nothing (spec s7, s10 duty 2). Lossy UTF-8 text for each word; the program as written, not reduced to
+  its base name. A pytest check: the words through the pytest word the run starts (`python3 -m pytest`,
+  `poetry run pytest`), else the program alone. A vitest check whose program is node: the words through the vitest
+  script node starts, else all of node's words. A cargo check: the program and the `+<toolchain>` selector when the
+  command starts cargo itself. Any other check: the program alone. An empty run gives no words. For words that are
+  UTF-8, two checks with the same kind, runner, folder, `env`, declared `tools` and `probed_words` get the same
+  `tool_versions`, given the same files under the root and the same Jin environment.
 - `tool_versions(check, root)`: tool name to version for the check's run under `root`, never running the check (spec
   s7, s10 duty 2), asked as the check's runner says. A tool the runner records (cargo's `cargo` and `rustc`, go, swift,
   vitest's node and vitest, pytest), or the check declares, that cannot be run or read is `(unreadable)`, never left
@@ -140,7 +170,8 @@ it, so a run's before and after hashes are never one shared read. One read is sh
   asked through the program that runs it (`node <its vitest script> --version` included), and is `(unreadable)` where
   Jin cannot tell which vitest runs (`env CI=1 vitest run`, `npm exec vitest`, `pnpx vitest`). For a cargo check whose
   command is not cargo itself, `cargo` is asked as `cargo --version` on the check's PATH, in the check's folder, with
-  no selector. The run and this call give the same map.
+  no selector, and `rustc` as `rustc --version` (or the `RUSTC` program) with none; a leading `+<toolchain>` is kept
+  for `cargo` and `rustc` only when the command starts cargo itself. The run and this call give the same map.
 - `build_time_from_log(check, log)`: the build time the check's runner reads from the run's log in the file at `log`,
   read line by line, as a `TimeAnswer`: `NotObserved` where it shows none or cannot be read, never `NotApplicable`
   (spec s7, s11).
@@ -157,9 +188,9 @@ it, so a run's before and after hashes are never one shared read. One read is sh
 - `reach_filter(check)`: the one glob `ts affected --filter` is given for the check's test files, or `None`.
 - `reach_unplaced(check)`: globs of files the check's runner reads by name that Tessera cannot place; a change to one
   sends the reach run whole. Empty when the runner has none.
-- `run_reach_and_versions(check, files, repo_root, log, scratch, watch, options)`: a reach run as `run_check_and_versions`
-  makes a run, with the same watch, hang and limit, and no named tests and no rerun; `None`, with nothing started, when
-  `reach_command` gives `None`. Its `missing` is always empty.
+- `run_reach_and_versions(check, files, repo_root, log, scratch, watch, options)`: a reach run as
+  `run_check_and_versions` makes a run, with the same watch, hang and limit, and no named tests and no rerun;
+  `None`, with nothing started, when `reach_command` gives `None`. Its `missing` is always empty.
 
 ## learn (spec s8)
 
@@ -193,10 +224,13 @@ it, so a run's before and after hashes are never one shared read. One read is sh
   toolchains. `CARGO_HOME` is kept when Jin's environment sets it, else `cargo_home`, a folder the caller owns and
   keeps between runs as cargo's download cache; the real home's `.cargo` is never used. The run and its version
   probes get both; the check's own `env` wins over them. A run that failed or broke while its log shows cargo's
-  offline message is `broken` (spec s14): its reason is the outcome's own when it was already `broken`, else the
-  log's first `error:` line, else its first offline line, followed by
-  `; fill the cargo cache: CARGO_HOME=<path> cargo fetch`, where `<path>` is the check's own `CARGO_HOME`, else the
-  kept or given one. Exported as `runners::reproduce::reproduce_measure_and_versions_in`, not at the crate root.
+  offline message is `broken`, by the same rule the cargo reader applies to every cargo run (`offline_cold_cache`;
+  spec s9:301, a dependency that would not resolve, and s10, the runner's broken phrases): its reason is the
+  outcome's own when it was already `broken`, else the log's first `error:` line, else its first offline line,
+  followed by `; fill the cargo cache: CARGO_HOME=<path> cargo fetch`, where `<path>` is the cargo home the
+  reproduce run used. A hint the cargo reader already ended the reason with (the fill hint, or
+  `; no CARGO_HOME, HOME or USERPROFILE is set`) is replaced, never doubled.
+  Exported as `runners::reproduce::reproduce_measure_and_versions_in`, not at the crate root.
 
 ## entry (spec s10)
 
@@ -231,10 +265,17 @@ run is started.
   - `build_errors(log)` (`pytest`: `collection_errors(log)`): the first errors of a build that failed, or `None`.
   - `<runner>_verdict(..)` (`cargo_verdict`, `pytest_verdict`, `swift_verdict`, `vitest_verdict`): the outcome of a
     finished run. A build that failed is `failed` with the build's errors as the reason; no test ran is `no tests`
-    (spec s20 item 8).
+    (spec s20 item 8). `cargo_verdict(log, entries, exit_code, broken_when, cargo_home)` also makes a `failed` or
+    `broken` outcome whose log shows cargo was offline `broken`, its reason ending
+    `; fill the cargo cache: CARGO_HOME=<cargo_home> cargo fetch`, or `; no CARGO_HOME, HOME or USERPROFILE is set`
+    when `cargo_home` is `None`; `cargo_home` (`Option<&OsStr>`) is the cargo home Jin reads from its environment for
+    an ordinary run: the check's own `CARGO_HOME`, else the inherited one, else `HOME` (or `USERPROFILE`) `/.cargo`,
+    and `None` when none of `CARGO_HOME`, `HOME` and `USERPROFILE` is set. Command checks are unchanged: their exit
+    code is the verdict (s10).
   - `failed_command(run, names)` (`swift`: `filter_command`): the `run` words narrowed to the named tests, or `None` to
     run whole. `pytest`'s is also its reach command.
-  - `pinning_files()` and `BROKEN_PHRASES`: the files that pin the toolchain and the phrases that mean a run broke.
+  - `pinning_files()` and `BROKEN_PHRASES`: the files that pin the toolchain and the phrases that mean a run broke;
+    for cargo, its offline marks (`OFFLINE_MARKS`, in `offline_cold_cache`) also make a run broken.
   - The tool's version parsers: `cargo::parse_version`, `cargo::parse_rustc_version`, `pytest::parse_version` and
     `swift::parse_swift_version`; each gives `None` for any other output.
   - `swift::xctest_entries`, `swift::testing_entries` and `swift::testing_name`: the two libraries' halves of

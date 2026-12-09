@@ -7,8 +7,9 @@ use checks::{CheckFile, Problem, RepoReader};
 use std::path::Path;
 
 /// The check files among `left_out` (repository paths the folder's sparse patterns leave out, under the repository
-/// top `top`), each read through one `runners::read_folder` and `runners::EntriesReader`, so its text is what
-/// runners hashes for it: the index entry in a git folder, `@` in a jj one. Returned as the files read, a problem
+/// top `top`), each read through one `runners::read_folder` and that read's own reader (`runners::EntriesReader::of`,
+/// with the read's left-out paths, so no second lookup), so its text is what runners hashes for it: the index entry in
+/// a git folder, `@` in a jj one. Returned as the files read, a problem
 /// for each whose bytes are not UTF-8 text, and an unchecked problem for each that cannot be read (all of them,
 /// naming the error, when the folder read fails). Nothing is read when no left-out path is a check file.
 pub(crate) fn left_out_check_files(top: &Path, left_out: &[String]) -> (Vec<CheckFile>, Vec<Problem>, Vec<Problem>) {
@@ -22,7 +23,7 @@ pub(crate) fn left_out_check_files(top: &Path, left_out: &[String]) -> (Vec<Chec
         Ok(read) => read,
         Err(e) => return (files, problems, wanted.iter().map(|path| unchecked(path, &e)).collect()),
     };
-    let reader = runners::EntriesReader::at(top, read.entries());
+    let reader = runners::EntriesReader::of(&read);
     let mut unreadable = Vec::new();
     for path in wanted {
         match reader.read_file(path).map(String::from_utf8) {

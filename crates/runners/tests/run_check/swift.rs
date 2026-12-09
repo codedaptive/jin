@@ -1,8 +1,10 @@
-use super::support::{check, TempDir};
+use super::support::{check, require_tool, TempDir};
 use checks::Kind;
 use receipts::Verdict;
 use runners::{RunOptions, TestOutcome};
+use std::collections::hash_map::DefaultHasher;
 use std::fs;
+use std::hash::{Hash, Hasher};
 use std::path::Path;
 use std::process::Command;
 
@@ -29,17 +31,10 @@ fn swift_reports_tests_and_reruns_failed_names() {
     for (_, folder) in &env {
         fs::create_dir_all(folder).unwrap();
     }
-    let found = match Command::new("xcrun").args(["--find", "swift"]).envs(env.clone()).output() {
-        Ok(output) if output.status.success() => output,
-        Ok(output) => {
-            eprintln!("xcrun could not find swift: {}", String::from_utf8_lossy(&output.stderr));
-            return;
-        }
-        Err(error) => {
-            eprintln!("xcrun is unavailable: {error}");
-            return;
-        }
-    };
+    require_tool("xcrun");
+    require_tool("swift");
+    let found = Command::new("xcrun").args(["--find", "swift"]).envs(env.clone()).output().unwrap();
+    assert!(found.status.success(), "could not finish: xcrun could not find swift: {}", String::from_utf8_lossy(&found.stderr));
     let swift = String::from_utf8(found.stdout).unwrap();
     let swift = swift.trim();
     eprintln!("swift toolchain: {swift}");
@@ -63,14 +58,17 @@ class XC: XCTestCase {
     let cache = dir.outside("swiftpm-cache");
     let config = dir.outside("swiftpm-config");
     let security = dir.outside("swiftpm-security");
-    // SwiftPM keeps the compiler's module cache in the scratch folder, so a fresh scratch rebuilds the SDK's
-    // Foundation, XCTest and Testing modules every run. One cache under cargo's test scratch
-    // folder (CARGO_TARGET_TMPDIR) is reused across runs; the compiler keys its
-    // entries by SDK and flags, so a reused entry is the same module a cold build would make.
-    // The shared compiler module cache under CARGO_TARGET_TMPDIR is not a repository: it is the build's own scratch in
-    // target/, which cargo made for test state that lasts across runs; it is keyed by SDK and flags, and cargo clean
-    // removes it. The repository the test makes is still its own and is removed.
-    let modules = Path::new(env!("CARGO_TARGET_TMPDIR")).join("swift-module-cache");
+    // SwiftPM keeps the compiler's module cache in its scratch folder, so a fresh scratch would rebuild the SDK's
+    // Foundation, XCTest and Testing modules every run; this cache lives outside it and is reused across runs. It sits
+    // under CARGO_TARGET_TMPDIR, cargo's test scratch in target/, which cargo clean removes; it is not a repository.
+    // Its entries record absolute paths, so it is keyed by a hash of this crate's absolute path: a folder whose cargo
+    // target was copied from another builds its own cache. Within it the compiler keys entries by SDK and flags, so a
+    // reused entry is the same module a cold build would make.
+    let mut hasher = DefaultHasher::new();
+    env!("CARGO_MANIFEST_DIR").hash(&mut hasher);
+    let modules = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("swift-module-cache")
+        .join(format!("{:016x}", hasher.finish()));
     let mut check = check(Kind::Test, Some("swift"), &[
         swift, "test", "--build-system", "native", "--disable-sandbox", "--scratch-path", build.to_str().unwrap(),
         "--cache-path", cache.to_str().unwrap(), "--config-path", config.to_str().unwrap(),

@@ -1,16 +1,16 @@
 //! check_json: one check's answer as a JSON object, the same facts as its plain lines.
-use super::{verdict_word, CheckReport, FailingTest, OtherReceipt, TestCounts};
+use super::{number_json, verdict_word, CheckReport, FailingTest, OtherReceipt, TestCounts};
 use crate::json::{json_count, member, JsonValue};
-use receipts::{duration_word_text, verdict_label, Number};
+use receipts::{duration_word_text, verdict_label};
 
 /// Every `CheckReport` field in declared order under its own name, but `not_counted`, written inside `tests`, and
-/// `flaky_counts`, not written (the exit code carries it): a verdict as its word, a duration word as its text, a
-/// missing value as null (`moved_results`, the repository-relative path an earlier results file was moved to, is
-/// always present: null when nothing was moved), tests as `{"not_counted": true}` when they were not counted, else
-/// as `{passed, failed, skipped}` or null, failures and flaky as `[{name, place, message}]`, gone and disputed as
-/// arrays of test names, owed as an array of platforms, others as `[{platform, verdict, receipt}]` with the receipt's
-/// verdict word, replaces and settles as arrays of receipt ids, numbers as `[{name, value, unit}]` with the value a
-/// JSON number, notes as an array of strings.
+/// `flaky_counts` (the exit code carries it) and `not_receipts` (`reason` and the next step carry it), not written: a
+/// verdict as its word, a duration word as its text, a missing value as null (`moved_results`, the repository-relative
+/// path an earlier results file was moved to, is always present: null when nothing was moved), tests as
+/// `{"not_counted": true}` when they were not counted, else as `{passed, failed, skipped}` or null, failures and flaky
+/// as `[{name, place, message}]`, gone and disputed as arrays of test names, owed as an array of platforms, others as
+/// `[{platform, verdict, receipt}]` with the receipt's verdict word, replaces and settles as arrays of receipt ids,
+/// numbers as `[{name, value, unit}]` with the value a JSON number, notes as an array of strings.
 pub fn check_json(c: &CheckReport) -> JsonValue {
     JsonValue::Obj(vec![
         member("id", text(&c.id)),
@@ -44,14 +44,6 @@ pub fn check_json(c: &CheckReport) -> JsonValue {
         member("settles", JsonValue::Arr(c.settles.iter().map(|id| text(id)).collect())),
         member("numbers", JsonValue::Arr(c.numbers.iter().map(number_json).collect())),
         member("notes", JsonValue::Arr(c.notes.iter().map(|n| text(n)).collect())),
-    ])
-}
-
-fn number_json(n: &Number) -> JsonValue {
-    JsonValue::Obj(vec![
-        member("name", text(&n.name)),
-        member("value", JsonValue::Num(n.value)),
-        member("unit", text(&n.unit)),
     ])
 }
 

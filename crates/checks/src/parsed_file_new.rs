@@ -9,7 +9,7 @@ impl<'a> ParsedFile<'a> {
     /// The parse of `text`, its line index, and the position of each check table's `id` value.
     pub(crate) fn new(text: &'a str) -> Self {
         #[cfg(test)]
-        crate::read_counts::PARSES.with(|n| n.set(n.get() + 1));
+        crate::parses::PARSES.with(|n| n.set(n.get() + 1));
         let root = DeTable::parse(text).map(|root| root.into_inner());
         let lines = LineIndex::new(text);
         let items = root.as_ref().ok().and_then(|root| root.get("check")).and_then(|items| items.get_ref().as_array());

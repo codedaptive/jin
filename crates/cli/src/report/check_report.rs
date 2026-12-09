@@ -2,7 +2,7 @@
 use super::{FailingTest, OtherReceipt, TestCounts, Verdict};
 
 /// One check's answer. The JSON form writes these fields in this order, under these names, but for `not_counted`
-/// (written inside `tests`) and `flaky_counts` (not written).
+/// (written inside `tests`), `flaky_counts` and `not_receipts` (not written).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct CheckReport {
     /// The check's id.
@@ -64,7 +64,7 @@ pub struct CheckReport {
     pub age_seconds: Option<u64>,
     /// The answer counted only receipts made on this machine's platform with its tool versions (`ccjin proven --here`; run and status match this machine by default and do not say so).
     pub here: bool,
-    /// The tests that both passed and failed on this code, by name (spec s9), on a disputed check.
+    /// The tests that both passed and failed on this code, by name (spec s9), on a disputed check; empty when the dispute's tests were not counted.
     pub disputed: Vec<String>,
     /// The named platforms with no proof of their own, in the order named, on an unproven answer (spec s12); empty
     /// otherwise.
@@ -84,4 +84,7 @@ pub struct CheckReport {
     /// A `flaky` verdict counts as proven for this check in this call (spec s9): the check sets `flaky_ok`, or the
     /// caller asked with `--flaky-ok`. Not written in JSON: the exit code carries it.
     pub flaky_counts: bool,
+    /// The repository-relative files under validation/jin/ in the check's folder that are not receipts (spec s7), in
+    /// path order: the check is unproven for them. Not written in JSON: `reason` and the next step name them.
+    pub not_receipts: Vec<String>,
 }

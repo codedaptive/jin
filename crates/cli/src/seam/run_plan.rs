@@ -29,7 +29,8 @@ pub(super) struct RunPlan<'a, 'f> {
     pub settles: Vec<String>,
     /// `--live`: the run's output also passes through on stderr.
     pub live: bool,
-    /// The narrowing the check's answer was asked under (`run_narrowing`); a caller waiting on another run is
-    /// answered by that run's receipt only under it.
+    /// The narrowing the answer was asked under, its outside state replaced by a read made before the run takes its
+    /// locks (`run_one`); a caller waiting on another run is answered by that run's receipt only under it, and the
+    /// run's receipt records its outside state.
     pub narrowing: &'a Narrowing,
 }

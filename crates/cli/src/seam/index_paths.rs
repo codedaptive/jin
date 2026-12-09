@@ -1,6 +1,5 @@
 //! index_paths: the paths a path selector may name, as the text ccjin names paths by: the checked-out ones from git's
 //! index (spec s8), then the ones not checked out.
-//! No sibling unit test: the ZIT integration::select_by_cover_verb_tests covers it.
 use super::declared::Declared;
 
 /// The tracked paths of `d` that are checked out, `d.paths[..d.tracked]`, from git's index (spec s8), followed by every

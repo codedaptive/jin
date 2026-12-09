@@ -1,9 +1,14 @@
 use super::seam_answer;
-use crate::report::Problem;
+use crate::report::{Problem, LISTING_FIX};
 use crate::seam::SeamError;
 
 fn unreadable(file: &str) -> Problem {
     Problem { file: file.into(), line: 1, col: 1, what: "cannot be read: denied".into(), fix: "fix it".into() }
+}
+
+/// A check file not on disk whose folder's absent paths cannot be listed, as `seam::unknown_check_files` makes it.
+fn unlisted(file: &str) -> Problem {
+    Problem { file: file.into(), line: 1, col: 1, what: "cannot be told: jj failed".into(), fix: LISTING_FIX.into() }
 }
 
 #[test]
@@ -23,6 +28,22 @@ fn unreadable_receipts_are_could_not_finish_with_the_next_step_by_verb() {
             false,
             "next: validation/jin/a/x.json, validation/jin/a/y.json cannot be read: make them readable, then run \
              ccjin checks again\n",
+        ),
+        (
+            "status, one check file the listing could not tell",
+            vec![unlisted("out/jin.toml")],
+            "status",
+            false,
+            "next: out/jin.toml cannot be told left out from deleted: make the listing work (in a jj folder, where jj \
+             runs), then run ccjin status again\n",
+        ),
+        (
+            "checks, an unreadable receipt and a check file the listing could not tell",
+            vec![unlisted("out/jin.toml"), unreadable("validation/jin/a/x.json")],
+            "checks",
+            false,
+            "next: validation/jin/a/x.json cannot be read: make it readable; out/jin.toml cannot be told left out \
+             from deleted: make the listing work (in a jj folder, where jj runs), then run ccjin checks again\n",
         ),
         (
             "proven, one file",

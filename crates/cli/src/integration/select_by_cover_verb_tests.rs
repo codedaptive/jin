@@ -1,5 +1,7 @@
 use super::scratch_repo::Scratch;
 use super::shell_words::shell_words;
+#[cfg(unix)]
+use super::wuji_child::wuji_child;
 
 fn fixture() -> Scratch {
     let repo = Scratch::repo();
@@ -71,50 +73,49 @@ fn verbs_select_checks_by_tracked_cover() {
     assert!(failures.is_empty(), "selection cases failed: {failures:?}");
 }
 
+// Not on Windows: its fix follows the PATH wuji_child sets, made of symlinks.
+#[cfg(unix)]
 #[test]
-fn verbs_select_checks_by_left_out_cover() {
-    let cases = [("run", 2), ("status", 6)];
-    let mut failures = Vec::new();
-    for (verb, expected_code) in cases {
-        let result = std::panic::catch_unwind(|| {
-            let repo = fixture();
-            let path = "crates/b/src/lib.rs";
-            let output = repo.git(&["sparse-checkout", "set", "--no-cone", "/*", "!/crates/b/src/lib.rs"]);
-            assert_eq!(output.code, Some(0), "{output:?}");
-            assert!(!repo.0.join(path).exists());
-            assert!(repo.0.join("crates/b/jin.toml").exists());
-            let (code, out, err) = repo.run(&[verb, path, "--json"]);
-            let json: serde_json::Value = serde_json::from_str(&out).unwrap();
-            assert_eq!(code, expected_code, "{verb} {path}: {out} {err}");
-            match verb {
-                "run" => {
-                    assert_eq!(json["verb"], "run");
-                    assert_eq!(json["error"], "not checked out");
-                    // crates/b/src tracks only lib.rs, so the refusal names the folder once.
-                    assert_eq!(json["paths"], serde_json::json!(["crates/b/src"]));
-                    assert_eq!(json["checks_by_path"]["crates/b/src"], serde_json::json!(["b"]));
-                    assert!(json.get("check").is_none());
-                    assert!(json.get("path").is_none());
-                    assert_eq!(json["exit"], 2);
-                    assert!(json.get("checks").is_none());
-                    let next = json["next"].as_str().unwrap();
-                    let expected = if procio::which("mr").is_some() {
-                        "mr need crates/b/src"
-                    } else {
-                        "git sparse-checkout add crates/b/src"
-                    };
-                    assert_eq!(next, expected);
-                    assert!(!repo.0.join(".jin").exists());
-                }
-                "status" => {
-                    let ids: Vec<_> = json["checks"].as_array().unwrap().iter()
-                        .map(|check| check["id"].as_str().unwrap()).collect();
-                    assert_eq!(ids, ["b"], "{verb} {path}: {out} {err}");
-                }
-                _ => unreachable!(),
-            }
-        });
-        if result.is_err() { failures.push(verb); }
-    }
-    assert!(failures.is_empty(), "selection cases failed: {failures:?}");
+fn run_selects_checks_by_left_out_cover() {
+    let Some(wuji) = wuji_child("integration::select_by_cover_verb_tests::run_selects_checks_by_left_out_cover") else {
+        return;
+    };
+    let repo = fixture();
+    let path = "crates/b/src/lib.rs";
+    let output = repo.git(&["sparse-checkout", "set", "--no-cone", "/*", "!/crates/b/src/lib.rs"]);
+    assert_eq!(output.code, Some(0), "{output:?}");
+    assert!(!repo.0.join(path).exists());
+    assert!(repo.0.join("crates/b/jin.toml").exists());
+    let (code, out, err) = repo.run(&["run", path, "--json"]);
+    let json: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(code, 2, "run {path}: {out} {err}");
+    assert_eq!(json["verb"], "run");
+    assert_eq!(json["error"], "not checked out");
+    // crates/b/src tracks only lib.rs, so the refusal names the folder once.
+    assert_eq!(json["paths"], serde_json::json!(["crates/b/src"]));
+    assert_eq!(json["checks_by_path"]["crates/b/src"], serde_json::json!(["b"]));
+    assert!(json.get("check").is_none());
+    assert!(json.get("path").is_none());
+    assert_eq!(json["exit"], 2);
+    assert!(json.get("checks").is_none());
+    let next = json["next"].as_str().unwrap();
+    let fix = if wuji { "ccwuji need" } else { "git sparse-checkout add" };
+    assert_eq!(next, format!("{fix} crates/b/src"));
+    assert!(!repo.0.join(".jin").exists());
+}
+
+#[test]
+fn status_selects_checks_by_left_out_cover() {
+    let repo = fixture();
+    let path = "crates/b/src/lib.rs";
+    let output = repo.git(&["sparse-checkout", "set", "--no-cone", "/*", "!/crates/b/src/lib.rs"]);
+    assert_eq!(output.code, Some(0), "{output:?}");
+    assert!(!repo.0.join(path).exists());
+    assert!(repo.0.join("crates/b/jin.toml").exists());
+    let (code, out, err) = repo.run(&["status", path, "--json"]);
+    let json: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(code, 6, "status {path}: {out} {err}");
+    let ids: Vec<_> = json["checks"].as_array().unwrap().iter()
+        .map(|check| check["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["b"], "status {path}: {out} {err}");
 }

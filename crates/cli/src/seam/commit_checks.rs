@@ -11,7 +11,7 @@ use ccvcslib::RevisionEntryKind;
 use checks::{Check, CheckFile};
 use receipts::{CommitFiles, CommitFilesError, CoverEntry};
 
-use super::problem_from_checks::problem_from_checks;
+use super::refuse_problems::refuse_problems;
 use super::seam_error_from_git::seam_error_from_git;
 use super::SeamError;
 
@@ -40,8 +40,6 @@ pub(super) fn commit_checks(top: &Path, commit: &str) -> Result<AtCommit, SeamEr
         .map(|entry| entry.path.as_str())
         .collect();
     let checked = checks::read_checks(&check_files, &|path| paths.contains(path));
-    if !checked.problems.is_empty() {
-        return Err(SeamError::Problems(checked.problems.iter().map(problem_from_checks).collect()));
-    }
+    refuse_problems(&checked)?;
     Ok((oid, entries, check_files, checked.checks))
 }

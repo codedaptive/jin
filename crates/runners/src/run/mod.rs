@@ -41,6 +41,7 @@ mod pipx_starts;
 mod pnpm_starts;
 mod poetry_starts;
 mod probe_cmd;
+mod probed_words;
 mod python_starts;
 mod read_exited;
 mod reader;
@@ -51,12 +52,14 @@ mod reader_runner;
 mod rerun_failed;
 mod rerun_names;
 mod results_path;
+mod run_cargo_home;
 mod run_check;
 mod run_check_and_versions;
 mod run_check_and_versions_with;
 mod run_check_with;
 mod run_command;
 mod run_options;
+mod run_words;
 mod rustup_starts;
 mod rye_starts;
 mod skipped_names;
@@ -133,13 +136,19 @@ mod poetry_starts_tests;
 #[cfg(test)]
 mod probe_cmd_tests;
 #[cfg(test)]
+mod probed_words_tests;
+#[cfg(test)]
 mod python_starts_tests;
 #[cfg(test)]
 mod reader_for_tests;
 #[cfg(test)]
 mod rerun_names_tests;
 #[cfg(test)]
+mod run_cargo_home_tests;
+#[cfg(test)]
 mod run_command_tests;
+#[cfg(test)]
+mod run_words_tests;
 #[cfg(test)]
 mod rustup_starts_tests;
 #[cfg(test)]
@@ -174,6 +183,7 @@ pub use check_run::CheckRun;
 pub(crate) use clean_version_output::clean_version_output;
 pub use narrows::narrows;
 pub use pinning_files_for::pinning_files_for;
+pub use probed_words::probed_words;
 pub(crate) use reader_for::reader_for;
 pub(crate) use reader_named::reader_named;
 pub use run_check::run_check;
@@ -181,6 +191,7 @@ pub use run_check_and_versions::run_check_and_versions;
 pub(crate) use run_check_and_versions_with::run_check_and_versions_with;
 pub(crate) use run_check_with::run_check_with;
 pub use run_options::RunOptions;
+pub(crate) use run_words::run_words;
 pub use skipped_names::skipped_names;
 pub(crate) use tool_at::tool_at;
 pub use tool_versions::tool_versions;

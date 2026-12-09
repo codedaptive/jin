@@ -1,11 +1,12 @@
 use std::fs;
+use std::io::{self, ErrorKind};
 use std::process;
 
 use tempfile::TempDir;
 
 use crate::receipt::{log_part_from_path, LogPart};
 
-use super::open_store;
+use super::{open_store, StageLogError};
 
 #[test]
 fn stage_log_path_copies_the_log_into_tmp_with_the_log_part_of_its_bytes() {
@@ -41,13 +42,55 @@ fn stage_log_path_copies_the_log_into_tmp_with_the_log_part_of_its_bytes() {
     assert!(failures.is_empty(), "{failures:?}");
 }
 
+/// The side the error names, read the way `StageLogError` says a caller reads it.
+fn side(error: &io::Error) -> &'static str {
+    match error.get_ref().and_then(|inner| inner.downcast_ref::<StageLogError>()) {
+        Some(StageLogError::Source(_)) => "Source",
+        Some(StageLogError::Store(_)) => "Store",
+        None => "none",
+    }
+}
+
 #[test]
-fn stage_log_path_of_a_log_that_cannot_be_opened_is_an_io_error_and_leaves_tmp_empty() {
+fn stage_log_path_of_a_log_that_cannot_be_opened_or_read_names_the_source_and_leaves_tmp_empty() {
+    // A directory opens on unix but its read fails (EISDIR). Its kind is checked on unix only: Windows refuses to open
+    // a directory as a file and reports PermissionDenied.
+    let rows = [
+        ("not found", "no such.log", Some(ErrorKind::NotFound)),
+        ("a directory", "logs", cfg!(unix).then_some(ErrorKind::IsADirectory)),
+    ];
+    let failures: Vec<String> = rows
+        .into_iter()
+        .flat_map(|(case, name, kind)| {
+            let repo = TempDir::new().unwrap();
+            fs::create_dir(repo.path().join("logs")).unwrap();
+            let store = open_store(repo.path()).unwrap();
+            let error = store.stage_log_path(&repo.path().join(name)).unwrap_err();
+            [
+                ("side", side(&error) == "Source"),
+                ("kind", kind.is_none_or(|kind| error.kind() == kind)),
+                ("tmp", fs::read_dir(repo.path().join(".jin/tmp")).unwrap().count() == 0),
+            ]
+            .into_iter()
+            .filter(|(_, held)| !held)
+            .map(move |(what, _)| format!("{case}: {what}"))
+            .collect::<Vec<_>>()
+        })
+        .collect();
+    assert!(failures.is_empty(), "{failures:?}");
+}
+
+#[test]
+fn stage_log_path_with_a_tmp_that_cannot_be_made_names_the_store() {
     let repo = TempDir::new().unwrap();
+    let log_path = repo.path().join("run.log");
+    fs::write(&log_path, b"abc").unwrap();
     let store = open_store(repo.path()).unwrap();
-    let error = store.stage_log_path(&repo.path().join("no such.log")).unwrap_err();
-    assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
-    assert_eq!(fs::read_dir(repo.path().join(".jin/tmp")).unwrap().count(), 0);
+    let tmp = repo.path().join(".jin/tmp");
+    fs::remove_dir(&tmp).unwrap();
+    fs::write(&tmp, b"").unwrap();
+    let error = store.stage_log_path(&log_path).unwrap_err();
+    assert_eq!(side(&error), "Store", "{error}");
 }
 
 #[test]

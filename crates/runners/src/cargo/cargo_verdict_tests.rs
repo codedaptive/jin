@@ -1,3 +1,5 @@
+use std::ffi::OsStr;
+
 use receipts::{Outcome, Verdict};
 
 use super::{cargo_verdict as cargo_verdict_in, read_tests};
@@ -6,7 +8,7 @@ use crate::text::RunLog;
 /// `cargo_verdict` of `output` as a log, with the entries `read_tests` reads from it, as `cargo_read` gives them.
 fn cargo_verdict(output: &str, exit_code: Option<i32>, broken_when: &[String]) -> Outcome {
     let log = RunLog::text(output);
-    cargo_verdict_in(&log, &read_tests(&log), exit_code, broken_when)
+    cargo_verdict_in(&log, &read_tests(&log), exit_code, broken_when, Some(OsStr::new("/jin/cargo")))
 }
 
 const PASSED: &str = "     Running unittests src/lib.rs (target/debug/deps/adder-1a2b3c)\n\n\
@@ -164,6 +166,20 @@ fn a_build_that_failed_with_a_non_zero_exit_is_failed_with_its_first_errors() {
     for (label, output) in [("build failed", BUILD_FAILED), ("a failed test and a build failed", with_failed_test.as_str())] {
         assert_eq!(cargo_verdict(output, Some(101), &[]), outcome(Verdict::Failed, reason, Some(101)), "{label}");
     }
+}
+
+#[test]
+fn a_run_offline_on_a_cold_cache_is_broken_naming_the_cargo_home() {
+    let output = "error: failed to get `itoa` as a dependency of package `probe v0.1.0 (/tmp/probe)`\n\n\
+Caused by:\n  attempting to make an HTTP request, but --offline was specified\n";
+    assert_eq!(
+        cargo_verdict(output, Some(101), &[]),
+        outcome(
+            Verdict::Broken,
+            "error: failed to get `itoa` as a dependency of package `probe v0.1.0 (/tmp/probe)`; fill the cargo cache: CARGO_HOME=/jin/cargo cargo fetch",
+            Some(101)
+        )
+    );
 }
 
 #[test]

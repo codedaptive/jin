@@ -39,6 +39,7 @@ fn takes_in_agrees_with_covered_hash_in() {
         .collect(),
         tracked: BTreeSet::new(),
         root: PathBuf::new(),
+        left_out: BTreeSet::new(),
     };
     let cases = [
         (

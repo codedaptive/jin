@@ -13,7 +13,7 @@ use std::path::Path;
 /// caller's environment values (all passed; the scrub replaces those of 8 or more characters, and the values of USER,
 /// LOGNAME, HOME, USERNAME and USERPROFILE whatever their length). The run's own facts are left for the caller to
 /// set: scope `Whole`, start 0, not sealed, no tools, no earlier list, no receipts replaced, none settled, no numbers,
-/// the default log part and a build time not observed.
+/// the default log part, a build time not observed and no outside state.
 pub(crate) fn run_inputs_for(top: &Path) -> RunInputs {
     let host = host_name();
     let vcs = GitVcs::default();
@@ -32,6 +32,7 @@ pub(crate) fn run_inputs_for(top: &Path) -> RunInputs {
         numbers: Vec::new(),
         log: LogPart::default(),
         build: TimeAnswer::NotObserved,
+        outside: Vec::new(),
         scrub: ScrubContext {
             repo_root: top.to_path_buf(),
             host_name: host,

@@ -2,9 +2,9 @@
 // check a PATH with node but no vitest. The real-run cases start the global vitest offline with --globals, checking
 // passing and failing entries; their home, temp and caches point to scratch removed with the throwaway project,
 // which carries its own package.json so vitest's module cache stays in its node_modules.
-// All cases return early if node is absent; the real runs also return early if vitest is absent.
+// Every case fails as "could not finish" when node is not on PATH; the real runs also when vitest is not.
 
-use super::support::{check, shell, TempDir};
+use super::support::{check, require_tool, shell, TempDir};
 use checks::Kind;
 use receipts::Verdict;
 use runners::TestOutcome;
@@ -13,9 +13,7 @@ use std::fs;
 #[test]
 fn verbose_each_rows_are_separate_passing_entries() {
     // The runner requires node even though this fixture is printed by the shell.
-    if procio::which("node").is_none() {
-        return;
-    }
+    require_tool("node");
     let dir = TempDir::new();
     fs::write(dir.path("vitest-out.txt"), "\n ✓ src/sum.test.ts > sum > adds 1 + 2 = 3 1ms
  ✓ src/sum.test.ts > sum > adds 2 + 2 = 4 1ms
@@ -40,9 +38,7 @@ fn verbose_each_rows_are_separate_passing_entries() {
 #[test]
 fn default_reporter_failure_has_named_failed_entry() {
     // The runner requires node even though this fixture is printed by the shell.
-    if procio::which("node").is_none() {
-        return;
-    }
+    require_tool("node");
     let dir = TempDir::new();
     fs::write(dir.path("vitest-out.txt"), "\n ❯ src/sum.test.ts (3 tests | 1 failed) 12ms
      × adds 2 + 2 = 5 4ms
@@ -68,9 +64,8 @@ AssertionError: expected 4 to be 5 // Object.is equality
 
 #[test]
 fn absent_vitest_program_is_not_available() {
-    let Some(node) = procio::which("node") else {
-        return;
-    };
+    require_tool("node");
+    let node = procio::which("node").expect("node runs, so PATH finds it");
     let dir = TempDir::new();
     fs::create_dir(dir.outside("bin")).unwrap();
     #[cfg(unix)]
@@ -108,9 +103,8 @@ fn scratch_env(dir: &TempDir) -> std::collections::BTreeMap<String, String> {
 
 fn real_vitest(failing: bool) {
     // The real runs need both the global offline vitest and node on the inherited PATH.
-    if procio::which("vitest").is_none() || procio::which("node").is_none() {
-        return;
-    }
+    require_tool("vitest");
+    require_tool("node");
     let dir = TempDir::new();
     // vitest keeps its caches in `node_modules` at the nearest package root above the project, so the project is
     // a package of its own: without it they land in any package folder above (a home folder's, for one).

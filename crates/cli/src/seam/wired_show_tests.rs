@@ -58,7 +58,11 @@ macro_rules! found_case {
             if $remove_store {
                 fs::remove_dir_all(repo.0.join(".jin")).unwrap();
             }
-            let shown = wired_show(&repo.0, &ShowArgs { target: id.clone(), log: $log, json: false, tests: false, anywhere: false }).unwrap();
+            let shown = wired_show(
+                &repo.0,
+                &ShowArgs { target: id.clone(), log: $log, json: false, tests: false, anywhere: false },
+            )
+            .unwrap();
             assert!(shown.is_some(), "receipt {id} should be found");
             let shown = shown.unwrap();
             assert_eq!(shown.receipt.id, id);
@@ -77,8 +81,24 @@ found_case!(wired_show_shared_with_log, Some(CHECK), RunScope::Whole, false, tru
 found_case!(wired_show_shared_without_log, Some(CHECK), RunScope::Whole, false, false, SHARED, None);
 found_case!(wired_show_shared_after_store_removed, Some(CHECK), RunScope::Whole, true, true, SHARED, None);
 found_case!(wired_show_local_with_log, Some(CHECK), RunScope::Failed, false, true, None, Some(&b"fixture log\n"[..]));
-found_case!(wired_show_local_without_check_file, None::<&str>, RunScope::Failed, false, true, None, Some(&b"fixture log\n"[..]));
-found_case!(wired_show_local_for_removed_check, Some("[[check]]\nid = \"other\"\nkind = \"command\"\nrun = \"true\"\n"), RunScope::Failed, false, true, None, Some(&b"fixture log\n"[..]));
+found_case!(
+    wired_show_local_without_check_file,
+    None::<&str>,
+    RunScope::Failed,
+    false,
+    true,
+    None,
+    Some(&b"fixture log\n"[..])
+);
+found_case!(
+    wired_show_local_for_removed_check,
+    Some("[[check]]\nid = \"other\"\nkind = \"command\"\nrun = \"true\"\n"),
+    RunScope::Failed,
+    false,
+    true,
+    None,
+    Some(&b"fixture log\n"[..])
+);
 
 #[test]
 fn wired_show_answers_none_for_an_id_no_receipt_has() {
@@ -88,7 +108,11 @@ fn wired_show_answers_none_for_an_id_no_receipt_has() {
     publish(&repo, RunScope::Whole, &["t_alpha"], serde_json::Value::Null);
     // unknown, traversal, uppercase, wrong length
     for id in ["0000000000000000", "../x", "ABCDEF0123456789", "0123456789abcde"] {
-        let result = wired_show(&repo.0, &ShowArgs { target: id.into(), log: true, json: false, tests: false, anywhere: false }).unwrap();
+        let result = wired_show(
+            &repo.0,
+            &ShowArgs { target: id.into(), log: true, json: false, tests: false, anywhere: false },
+        )
+        .unwrap();
         assert!(result.is_none(), "id {id:?}: expected None");
     }
 }
@@ -166,6 +190,15 @@ fn wired_show_finds_current_receipt_by_check() {
             assert_eq!(shown.receipt.outcome.verdict, Verdict::Proven);
         }
     }
+}
+
+#[test]
+fn wired_show_check_refuses_check_file_problems() {
+    let repo = Scratch::repo();
+    repo.write("jin.toml", &format!("{CHECK}\n{CHECK}"));
+    repo.add("jin.toml");
+    let args = ShowArgs { target: "demo".into(), log: false, json: false, tests: false, anywhere: false };
+    assert!(matches!(wired_show(&repo.0, &args), Err(SeamError::Problems(_))));
 }
 
 #[test]

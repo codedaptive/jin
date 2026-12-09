@@ -1,7 +1,7 @@
 //! `blob_contents`: stored entries of a commit or the index by the content they key as.
 //!
-//! It starts git, so it has no unit tests; tests/run_check/left_out_key.rs, tests/run_check/jj_left_out_key.rs and
-//! tests/run_check/folder_read.rs prove it on unix.
+//! It starts git, so it has no unit tests; tests/run_check/left_out_key.rs, tests/run_check/jj_left_out_key.rs,
+//! tests/run_check/pattern_left_out_key.rs and tests/run_check/folder_read.rs prove it on unix.
 
 use std::collections::BTreeMap;
 use std::path::Path;

@@ -1,17 +1,13 @@
-use super::support::{check, TempDir};
+use super::support::{check, require_tool, TempDir};
 use checks::Kind;
 use receipts::Verdict;
 use runners::{run_reach_and_versions, RunOptions, Watch};
 use std::fs;
-use std::process::Command;
 use std::time::Duration;
 
 #[test]
 fn pytest_reach_runs_only_selected_file_without_missing_tests() {
-    if !Command::new("pytest").arg("--version").output().is_ok_and(|out| out.status.success()) {
-        eprintln!("pytest --version cannot be run; skipping pytest zone test");
-        return;
-    }
+    require_tool("pytest");
     let dir = TempDir::new();
     fs::write(dir.path("test_a.py"), "def test_x():\n    assert True\n").unwrap();
     fs::write(dir.path("test_b.py"), "def test_y():\n    assert True\n").unwrap();

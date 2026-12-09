@@ -12,7 +12,7 @@ fn the_repo_has_one_commit_a_lockfile_and_an_empty_receipts_folder() {
     assert_eq!(git(&w, &repo, &["status", "--porcelain"]), "");
     assert!(repo.join("Cargo.lock").is_file());
     assert!(fs::read_to_string(repo.join("Cargo.toml")).unwrap().contains("[workspace]"));
-    assert_eq!(fs::read_to_string(repo.join(".gitattributes")).unwrap(), "validation/jin/** -diff\n");
+    assert_eq!(fs::read_to_string(repo.join(".gitattributes")).unwrap(), "validation/jin/** -diff merge=binary\n");
     let receipts = repo.join("validation/jin");
     assert_eq!(fs::read_dir(&receipts).unwrap().count(), 0);
     assert!(git(&w, &repo, &["ls-files"]).lines().any(|l| l == "src/lib.rs"));

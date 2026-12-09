@@ -1,16 +1,12 @@
-use super::support::{check, shell, TempDir};
+use super::support::{check, require_tool, shell, TempDir};
 use checks::{runner_from_run, Kind};
 use receipts::Verdict;
 use runners::TestOutcome;
 use std::fs;
-use std::process::Command;
 
 #[test]
 fn cargo_command_counts_passing_test() {
-    if !Command::new("cargo").arg("--version").output().is_ok_and(|out| out.status.success()) {
-        eprintln!("cargo --version cannot be run; skipping cargo zone test");
-        return;
-    }
+    require_tool("cargo");
     let dir = TempDir::new();
     fs::create_dir(dir.path("src")).unwrap();
     fs::write(dir.path(".gitignore"), "Cargo.lock\n").unwrap();

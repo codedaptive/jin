@@ -8,9 +8,11 @@ use crate::savings::{claim_credit, counted_runs, runs_checks_from, saved_json, s
 use crate::seam::Proving;
 use std::path::Path;
 
-/// Runs the selected checks through `world` and answers them. An exit of 2 carries no line for the record of runs,
-/// no saving and claims nothing. Any other answer carries the call's line (`runs`): on a seam error no top and no
-/// checks, else the store's top and one entry per report (`runs_checks_from`).
+/// Runs the selected checks through `world` and answers them, with the problems that kept a check from running (files
+/// that are not receipts in its folder, exit 2, next: the first one's fix). An exit of 2 with no check answered or run
+/// carries no line for the record of runs, no saving and claims nothing. Any other answer, an exit of 2 beside checks
+/// that ran or answered included, carries the call's line (`runs`): on a seam error no top and no checks, else the
+/// store's top and one entry per report (`runs_checks_from`).
 /// Otherwise the runs made or answered are credited to `session` in the ledger under the run's working-copy root
 /// (`counted_runs`, `claim_credit`; with no store opened the ledger counts as empty). With no session, or none
 /// credited, the answer is the plain one. Else it carries the saving of the credited runs: X counts the characters
@@ -24,9 +26,10 @@ pub fn verb_run(args: &RunArgs, world: &dyn Proving, folder: &Path, session: Opt
             return Answer { runs: (answer.code != 2).then(RunsCall::default), ..answer };
         }
     };
-    let report = Report { verb: "run", checks: outcome.reports, partial: args.failed, ..Report::default() };
+    let (checks, problems) = (outcome.reports, outcome.problems);
+    let report = Report { verb: "run", checks, problems, partial: args.failed, ..Report::default() };
     let answer = answer_from_report(&report, args.json);
-    if answer.code == 2 {
+    if answer.code == 2 && report.checks.is_empty() {
         return answer;
     }
     let runs = Some(RunsCall {

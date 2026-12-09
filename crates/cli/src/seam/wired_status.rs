@@ -8,7 +8,7 @@ use std::path::Path;
 /// itself and digesting entries with `receipts::entry_digest`.
 pub(crate) fn wired_status(folder: &Path, args: &StatusArgs) -> Result<Vec<CheckReport>, SeamError> {
     let seams = StatusSeams {
-        read_folder: &runners::read_folder,
+        read_folder: &runners::read_folder_typed,
         entry_digest: &receipts::entry_digest,
         tool_versions: &runners::tool_versions,
     };

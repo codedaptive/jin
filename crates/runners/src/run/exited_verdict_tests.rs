@@ -1,3 +1,4 @@
+use std::ffi::OsStr;
 use std::io::{BufRead, Cursor};
 
 use receipts::{Outcome, Verdict};
@@ -25,7 +26,7 @@ fn verdict(
     results: Option<Result<String, String>>,
 ) -> (Outcome, Vec<TestEntry>) {
     let opened = results.map(|read| read.map(|text| -> Box<dyn BufRead> { Box::new(Cursor::new(text)) }));
-    exited_verdict(reader, None, broken_when, code, &RunLog::text(output), opened)
+    exited_verdict(reader, None, broken_when, Some(OsStr::new("/jin/cargo")), code, &RunLog::text(output), opened)
 }
 
 fn outcome(verdict: Verdict, reason: &str, exit_code: i32) -> Outcome {
@@ -38,7 +39,10 @@ fn cargo_output_with_only_ignored_tests_is_no_tests_with_skipped_entries() {
         verdict(Reader::Cargo, &[], 0, CARGO_ONLY_IGNORED, None),
         (
             outcome(Verdict::NoTests, "", 0),
-            vec![TestEntry::new("ignored_one", TestOutcome::Skipped), TestEntry::new("ignored_two", TestOutcome::Skipped)]
+            vec![
+                TestEntry::new("ignored_one", TestOutcome::Skipped),
+                TestEntry::new("ignored_two", TestOutcome::Skipped),
+            ]
         )
     );
 }
@@ -146,7 +150,15 @@ fn a_test_the_tool_retried_to_a_pass_makes_a_proven_run_flaky() {
 #[test]
 fn a_command_keeps_its_exit_code_verdict_with_the_entries_its_runner_counted() {
     let counted = |broken_when: &[String], code: i32, output: &str| {
-        exited_verdict(Reader::Command, Some(Reader::Cargo), broken_when, code, &RunLog::text(output), None)
+        exited_verdict(
+            Reader::Command,
+            Some(Reader::Cargo),
+            broken_when,
+            Some(OsStr::new("/jin/cargo")),
+            code,
+            &RunLog::text(output),
+            None,
+        )
     };
     let phrases = vec!["disk quota exceeded".to_string()];
     let read = || vec![TestEntry::new("adds", TestOutcome::Passed), TestEntry::new("subtracts", TestOutcome::Failed)];
@@ -158,6 +170,11 @@ fn a_command_keeps_its_exit_code_verdict_with_the_entries_its_runner_counted() {
             "a broken_when phrase",
             counted(&phrases, 0, "write: disk quota exceeded\n"),
             (outcome(Verdict::Broken, "write: disk quota exceeded", 0), vec![]),
+        ),
+        (
+            "offline text, exit 2",
+            counted(&[], 2, "but --offline was specified\n"),
+            (outcome(Verdict::Failed, "", 2), vec![]),
         ),
     ];
     for (case, got, expected) in rows {

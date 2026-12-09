@@ -6,8 +6,11 @@ use super::declared_checks::declared_checks;
 use super::disk_reader::DiskReader;
 use super::index_paths::index_paths;
 use super::narrowing_for::narrowing_for;
-use super::problem_from_checks::problem_from_checks;
+use super::not_receipt_report::not_receipt_report;
+use super::not_receipts_of::not_receipts_of;
+use super::read_unless_jj_missing::read_unless_jj_missing;
 use super::receipt_read_once::receipt_read_once;
+use super::refuse_problems::refuse_problems;
 use super::refused_notes::refused_notes;
 use super::shared_versions::shared_versions;
 use super::status_seams::StatusSeams;
@@ -29,26 +32,31 @@ use std::path::Path;
 /// (`narrowed_for_platforms`); `--anywhere` counts any platform and tools and asks no version. With no receipt left to
 /// count by default, the check's receipts from any platform and tools (`reads.anywhere`) name the platform or the tool
 /// that differs. `--here` changes nothing. It does not read the checks' outside inputs (spec s8). The folder is read
-/// once (`seams.read_folder`): each check takes its hash from that read, with the package paths the hash was taken over
-/// (`covered_hash_and_package_in`), so what changed is named over the same package without resolving it again; the
+/// once (`seams.read_folder`; a read stopped by a missing jj is `SeamError::NotAvailable` jj,
+/// `read_unless_jj_missing`; any other failed read leaves each check unproven with why): each check takes its hash
+/// from that read, with the package paths the hash was taken over (`covered_hash_and_package_in`), so what changed is
+/// named over the same package without resolving it again; the
 /// check files are indexed once (`checks::CheckIndex`) for every check's definition hash, and a check whose receipt is
 /// on other covered code names what changed by digesting its covered subset (`seams.entry_digest`) from the read's own
 /// entries, copying none, against the covered files that receipt's own file records (`stood_files`). A receipt file is
-/// read whole (`receipt_read_once`, one answer kept per check, the last file read): that read gives the covered files,
-/// and the shown receipt's parts (`with_receipt_parts`) when it is still the last read. The store is opened once the
-/// check files have no problem, before any check is selected, so a status that selects none still opens it; any file
-/// under validation/jin/ that its index holds as not a receipt (`refused_files`) is a problem naming it (exit 2) before
-/// any answer. A store copy that is not a receipt, from any platform, whether refused when the index was built
-/// (`refused_notes`) or found so when status reads it (`without_bad_store_copies`, before narrowing), is passed over,
-/// so the answer is as after a deleted store and no reason names it, with one note per copy after the check's other
-/// notes; a copy that cannot be read (`Io`) gets no note, and a receipt file that cannot be read leaves the check
-/// standing on it unproven with why. Opening the store rebuilds a missing or stale index from validation/jin/ (item 5);
-/// a receipt in the store alone never proves (spec s7). A receipt without a valid signature by the build that made it,
-/// whatever that build (receipts' lookup), is dropped before the check is answered, with any older receipt of its key
-/// and platform it shadows, so neither is shown, not even as the receipt the check nearly had. A check whose receipts
-/// in the directory disagree on its code is disputed, naming the tests that both passed and failed (`not counted`
-/// where a receipt's tests were not counted) as their lists and skipped names in validation/jin/ and the store give them; an answer carries the receipts its receipt replaced and
-/// settled, one that settled a dispute saying once disputed, and one of a measure shows the numbers its receipt holds.
+/// read whole (`receipt_read_once`, one answer kept per check, the last file read): that read gives the covered files
+/// and the shown receipt's parts (`with_receipt_parts`), read again only when it is not the last read. The store is
+/// opened once the check files have no problem, before any check is selected, so a status that selects none still opens
+/// it. A selected check whose folder under validation/jin/ holds a file its index holds as not a receipt
+/// (`refused_files`, `not_receipts_of`) answers unproven naming each such file (`not_receipt_report`, spec s7) and is
+/// not otherwise answered; such a file in a folder no declared check owns costs nothing. A store copy that is not a
+/// receipt, from any platform, whether refused when the index was built (`refused_notes`) or found so when status reads
+/// it (`without_bad_store_copies`, before narrowing), is passed over, so the answer is as after a deleted store and no
+/// reason names it, with one note per copy after the check's other notes; a copy that cannot be read (`Io`) gets no
+/// note, and a receipt file that cannot be read leaves the check standing on it unproven with why. Opening the store
+/// rebuilds a missing or stale index from validation/jin/
+/// (item 5); a receipt in the store alone never proves (spec s7). A receipt without a valid signature by the build that
+/// made it, whatever that build (receipts' lookup), is dropped before the check is answered, with any older receipt of
+/// its key and platform it shadows, so neither is shown, not even as the receipt the check nearly had. A check whose
+/// receipts in the directory disagree on its code is disputed, naming the tests that both passed and failed (`not
+/// counted` where a receipt's tests were not counted) as their lists and skipped names in validation/jin/ and the store
+/// give them; an answer carries the receipts its receipt replaced and settled, one that settled a dispute saying once
+/// disputed, and one of a measure shows the numbers its receipt holds.
 /// Under the default `here`, each answer lists each other named platform's newest receipt beside it (`others`). Any
 /// problem in the check files is the answer; no check selected is an empty answer.
 pub(crate) fn wired_status_with(
@@ -57,21 +65,9 @@ pub(crate) fn wired_status_with(
     seams: &StatusSeams<'_>,
 ) -> Result<Vec<CheckReport>, SeamError> {
     let d = declared_checks(folder)?;
-    if !d.checked.problems.is_empty() {
-        return Err(SeamError::Problems(d.checked.problems.iter().map(problem_from_checks).collect()));
-    }
+    refuse_problems(&d.checked)?;
     let store = receipts::open_store(&d.top)
         .map_err(|e| SeamError::Broke(format!("the store .jin/ cannot be opened: {e}")))?;
-    let mut refused: Vec<_> = store
-        .refused_files()
-        .iter()
-        .filter(|e| !matches!(e, receipts::ReceiptFileError::Io { .. }))
-        .map(|e| problem_from_refused(&d.top, e))
-        .collect();
-    if !refused.is_empty() {
-        refused.sort_by(|a, b| (&a.file, a.line, a.col).cmp(&(&b.file, b.line, b.col)));
-        return Err(SeamError::Problems(refused.iter().map(problem_from_checks).collect()));
-    }
     let reader = DiskReader { top: d.top.clone(), paths: d.paths.clone() };
     let cover = |c: &checks::Check| selection_cover(c, &reader);
     let index = index_paths(&d);
@@ -80,8 +76,9 @@ pub(crate) fn wired_status_with(
         return Ok(Vec::new());
     }
     let refused = store.refused_copies();
+    let refused_files = store.refused_files();
     let check_index = checks::CheckIndex::new(&d.files);
-    let read = (seams.read_folder)(&d.top);
+    let read = read_unless_jj_missing(&d.top, seams.read_folder)?;
     let disputed_tests = |dispute: &receipts::Dispute| store.disputed_tests_in_folder(dispute);
     let read_full = |path: &Path| receipts::read_full_receipt_file(path);
     let now = receipts::now_ms();
@@ -90,6 +87,11 @@ pub(crate) fn wired_status_with(
     Ok(selected
         .into_iter()
         .map(|c| {
+            let not_receipts = not_receipts_of(&refused_files, &c.id);
+            if !not_receipts.is_empty() {
+                let problems: Vec<_> = not_receipts.into_iter().map(|e| problem_from_refused(&d.top, e)).collect();
+                return not_receipt_report(check_base(c), &problems);
+            }
             let once = receipt_read_once(&read_full);
             let files = |stood: &receipts::StoredReceipt| {
                 let folder = store.receipt_folder(stood);

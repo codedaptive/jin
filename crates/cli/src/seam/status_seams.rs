@@ -4,10 +4,10 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 /// What `ccjin status` reads through the runners and receipts crates: the repository's folder
-/// (`runners::read_folder`), the digest of one entry of that read (`receipts::entry_digest`), and one check's tool
-/// versions under a root (`runners::tool_versions`).
+/// (`runners::read_folder_typed`), the digest of one entry of that read (`receipts::entry_digest`), and one check's
+/// tool versions under a root (`runners::tool_versions`).
 pub(crate) struct StatusSeams<'a> {
-    pub(crate) read_folder: &'a dyn Fn(&Path) -> Result<runners::FolderRead, String>,
+    pub(crate) read_folder: &'a dyn Fn(&Path) -> Result<runners::FolderRead, runners::ReadError>,
     pub(crate) entry_digest: &'a dyn Fn(&receipts::CoverEntry) -> String,
     pub(crate) tool_versions: &'a dyn Fn(&checks::Check, &Path) -> BTreeMap<String, String>,
 }

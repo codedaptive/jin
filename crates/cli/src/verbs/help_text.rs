@@ -30,7 +30,7 @@ verbs:
   proven     whether a commit is proven, check by check, from the commit's own receipts; runs no check (--here asks each tool its version)
   show       one receipt: verdict, code, command, platform, tools, each failing test; starts nothing
   checks     reads and checks every jin.toml: each check and what it covers
-  init       proposes a jin.toml from the build files (never over one), makes validation/jin/, adds its line to .gitattributes
+  init       proposes a jin.toml from the build files (never over one), makes validation/jin/, puts its line in .gitattributes
   learn      runs each selected check once under Jin's tracer and reports each tracked path it read that its cover leaves out, with the also line; writes no receipt
   install    places ccjin in ~/.local/bin and offers the agent skill
   uninstall  removes exactly what install placed; receipts are never touched

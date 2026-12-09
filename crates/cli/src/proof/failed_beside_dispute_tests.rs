@@ -6,6 +6,9 @@ use super::failed_beside_dispute;
 use crate::report::{CheckReport, TestCounts, Verdict};
 use receipts::Verdict as R;
 
+/// A row: its name, the report, the dispute, the tests both passed and failed, the disputed tests and reason expected.
+type Row<'a> = (&'a str, CheckReport, &'a Dispute, Vec<String>, &'a [&'a str], String);
+
 // Every field is set today; the base keeps this literal building when receipts adds a field.
 #[allow(clippy::needless_update)]
 fn receipt(id: &str, verdict: R, platform: &str) -> Receipt {
@@ -85,22 +88,26 @@ fn failed_beside_dispute_keeps_the_failure_and_names_the_dispute() {
     };
     let why = "receipts 1111111111111111 (proven, macos-arm64), 2222222222222222 (failed, macos-arm64) disagree on \
                this code";
-    let rows = [
+    let not_counted_why = "not counted  receipts 1111111111111111 (proven, macos-arm64), 2222222222222222 (failed, \
+                           macos-arm64) disagree on this code";
+    let rows: [Row; 6] = [
         (
             "no reason, one test",
             failed(None),
             &counted,
             vec!["t_alpha".to_string()],
+            &["t_alpha"],
             "t_alpha passed and failed on this code  receipts 1111111111111111 (proven, macos-arm64), \
              2222222222222222 (failed, macos-arm64) disagree on this code"
                 .to_string(),
         ),
-        ("an empty reason, no test", failed(Some("")), &counted, Vec::new(), why.to_string()),
+        ("an empty reason, no test", failed(Some("")), &counted, Vec::new(), &[], why.to_string()),
         (
             "a failed build's first errors kept before the tests and the dispute",
             failed(Some("the build failed: error: x")),
             &counted,
             vec!["t_alpha".to_string(), "t_beta".to_string()],
+            &["t_alpha", "t_beta"],
             "the build failed: error: x  t_alpha, t_beta passed and failed on this code  receipts 1111111111111111 \
              (proven, macos-arm64), 2222222222222222 (failed, macos-arm64) disagree on this code"
                 .to_string(),
@@ -110,21 +117,30 @@ fn failed_beside_dispute_keeps_the_failure_and_names_the_dispute() {
             failed(None),
             &not_counted,
             Vec::new(),
-            "not counted  receipts 1111111111111111 (proven, macos-arm64), 2222222222222222 (failed, macos-arm64) \
-             disagree on this code"
-                .to_string(),
+            &[],
+            not_counted_why.to_string(),
+        ),
+        (
+            "a counted failure beside a dispute not counted, a test named: none disputed",
+            failed(None),
+            &not_counted,
+            vec!["t_alpha".to_string()],
+            &[],
+            not_counted_why.to_string(),
         ),
         (
             "a not-counted failure beside a dispute not counted",
             CheckReport { not_counted: true, ..failed(None) },
             &not_counted,
             Vec::new(),
+            &[],
             why.to_string(),
         ),
     ];
     let mut failures = Vec::new();
-    for (name, report, dispute, tests, reason) in rows {
-        let expected = CheckReport { disputed: tests.clone(), reason: Some(reason), ..report.clone() };
+    for (name, report, dispute, tests, disputed, reason) in rows {
+        let disputed = disputed.iter().map(|t| t.to_string()).collect();
+        let expected = CheckReport { disputed, reason: Some(reason), ..report.clone() };
         let got = failed_beside_dispute(report, dispute, tests);
         if got != expected {
             failures.push(format!("{name}: got {got:?}, expected {expected:?}"));

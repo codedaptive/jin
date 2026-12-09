@@ -19,7 +19,7 @@ use crate::report::{mismatch_text, CheckReport, OtherReceipt, Verdict};
 /// (`standing_for_key`, under its own rules and `narrowing`) decides it when it can, the whole check's receipt across
 /// its named platforms (`whole_check_receipt`: a named platform's `failed`, else `flaky` where flaky does not count,
 /// else this machine's) as its answer. Receipts that disagree on the key, with no counted failure beside them, answer
-/// disputed (`disputed_report`), with the tests `reads.disputed_tests` names; else only a receipt in the shared
+/// disputed (`disputed_report`), with the tests `reads.disputed_tests` names (none when the dispute was not counted); else only a receipt in the shared
 /// directory that answers proves or fails it (`standing_report`), and a fresh check's receipt counts only under
 /// `--max-age`. A failure beside a dispute on another platform still reports the dispute (`failed_beside_dispute`).
 /// Every other case is unproven, with the receipt it nearly had and why it does not answer: the receipt the check

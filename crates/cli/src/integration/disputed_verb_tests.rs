@@ -78,6 +78,26 @@ disputed_verb_cases! {
 }
 
 #[test]
+fn status_disputed_with_not_counted_receipt_names_no_tests() {
+    let (repo, older, _) = merged_receipts(Verdict::Failed, true);
+    let dir = repo.0.join("validation/jin/demo");
+    let path = dir.join(format!("{older}.json"));
+    let receipt = receipts::read_receipt_file(&path).unwrap();
+    fs::remove_file(path).unwrap();
+    let full = receipts::FullReceipt { receipt, not_counted: true, ..Default::default() };
+    let sealed = receipts::seal_full_receipt_built(full, this_build()).unwrap();
+    fs::write(dir.join(format!("{}.json", sealed.receipt.id)), sealed.text).unwrap();
+
+    let (code, out, err) = repo.run(&["status", "--json"]);
+    assert_eq!(code, 5, "{out} {err}");
+    let json: Value = serde_json::from_str(&out).unwrap();
+    let check = &json["checks"][0];
+    assert_eq!(check["verdict"], "disputed", "{out}");
+    assert_eq!(check["disputed"], serde_json::json!([]), "{out}");
+    assert_eq!(check["tests"], serde_json::json!({"not_counted": true}), "{out}");
+}
+
+#[test]
 fn run_disputed_does_not_run_or_replace_receipts() {
     let (repo, older, newer) = merged_receipts(Verdict::Failed, true);
     let (code, out, err) = repo.run(&["run"]);

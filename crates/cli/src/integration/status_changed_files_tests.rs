@@ -7,22 +7,6 @@ use super::scratch_repo::{Scratch, CHECK};
 use receipts::Verdict;
 
 #[test]
-fn status_refuses_a_directory_file_that_is_not_a_receipt() {
-    let repo = Scratch::fixture();
-    let id = publish_receipt(&repo.0, CHECK, Verdict::Proven, &[]);
-    // Same length and modification time, so the index still stands; the file's text no longer hashes to its id.
-    let file = repo.0.join("validation/jin/demo").join(format!("{id}.json"));
-    let modified = fs::metadata(&file).unwrap().modified().unwrap();
-    let text = fs::read_to_string(&file).unwrap();
-    fs::write(&file, text.replacen("\"proven\"", "\"failed\"", 1)).unwrap();
-    fs::File::options().write(true).open(&file).unwrap().set_modified(modified).unwrap();
-    let (code, out, err) = repo.run(&["status", "--json"]);
-    assert_eq!(code, 2, "{out} {err}");
-    assert!(out.contains(&format!("validation/jin/demo/{id}.json")), "{out} {err}");
-    assert!(out.contains("so it is not a receipt"), "{out} {err}");
-}
-
-#[test]
 fn status_ignores_a_store_file_that_is_not_a_receipt() {
     let repo = Scratch::fixture();
     let id = publish_receipt(&repo.0, CHECK, Verdict::Proven, &[]);

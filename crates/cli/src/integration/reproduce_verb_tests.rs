@@ -18,12 +18,76 @@ fn reproduce_verb_receipt_records_the_checkout_tool_versions() {
         shell_words("echo 'speed=50 ops'", "echo speed=50 ops")
     ));
     repo.commit("version fixture");
-    let (code, out, err) = invoke(&repo, &home, &["reproduce", "--check", "speed", "--at", "HEAD", "--claim", "speed=50"]);
+    let (code, out, err) =
+        invoke(&repo, &home, &["reproduce", "--check", "speed", "--at", "HEAD", "--claim", "speed=50"]);
     assert_eq!(code, 0, "{out} {err}");
     let paths = receipt_paths(&repo, "validation/jin/speed");
     assert_eq!(paths.len(), 1, "{paths:?}");
     let receipt: serde_json::Value = serde_json::from_slice(&fs::read(&paths[0]).unwrap()).unwrap();
     assert_eq!(receipt["tools"], json!({(tool): "2.0.0"}));
+}
+
+#[test]
+fn reproduce_verb_refuses_check_file_problems() {
+    let cases = [("reproducible receipt", false), ("not-clean receipt", true)];
+    let mut failures = Vec::new();
+    for (label, dirty) in cases {
+        let result = std::panic::catch_unwind(|| {
+            let repo = Scratch::repo();
+            let home = Scratch::new();
+            repo.write("jin.toml", &check());
+            repo.write("src/lib.rs", "pub fn value() -> u8 { 1 }\n");
+            repo.commit("measure fixture");
+            if dirty {
+                repo.write("src/lib.rs", "pub fn value() -> u8 { 2 }\n");
+            }
+            let (code, out, err) = invoke(&repo, &home, &["run"]);
+            assert_eq!(code, 0, "{label}: {out} {err}");
+            let paths = receipt_paths(&repo, "validation/jin/speed");
+            assert_eq!(paths.len(), 1, "{label}: {paths:?}");
+            let id = paths[0].file_stem().unwrap().to_str().unwrap().to_owned();
+            repo.commit("initial receipt");
+            repo.write("jin.toml", &format!("{}\n{}", check(), check()));
+            repo.commit("duplicate check");
+            let dirs = ["validation/jin/speed", ".jin/receipts/speed"];
+            let snapshot = |dir| {
+                let mut paths = receipt_paths(&repo, dir);
+                paths.sort();
+                paths
+            };
+            let before = dirs.map(snapshot);
+            let (code, out, err) = invoke(&repo, &home, &["reproduce", &id, "--json"]);
+            assert_eq!(code, 2, "{label}: {out} {err}");
+            let answer: serde_json::Value = serde_json::from_str(&out).unwrap();
+            assert!(!answer["problems"].as_array().unwrap().is_empty(), "{label}: {out}");
+            assert_eq!(dirs.map(snapshot), before, "{label}: receipts changed");
+        });
+        if result.is_err() {
+            failures.push(label);
+        }
+    }
+    assert!(failures.is_empty(), "reproduce cases failed: {failures:?}");
+}
+
+#[test]
+fn reproduce_verb_refuses_problems_added_during_run() {
+    let repo = Scratch::repo();
+    let home = Scratch::new();
+    let path = repo.0.join("jin.toml");
+    let run = shell_words(
+        &format!(r#"printf '\n[[check]]\nid = "speed"\nkind = "measure"\nnumbers = {{ speed = {{}} }}\nrun = "echo speed=50"\n' >> '{}'; echo 'speed=50 ops'"#, path.display()),
+        &format!("(echo. & echo [[check]] & echo id = 'speed' & echo kind = 'measure' & echo numbers = {{ speed = {{}} }} & echo run = 'echo speed=50') >> \"{}\" & echo speed=50 ops", path.display()),
+    );
+    repo.write("jin.toml", &format!(
+        "[[check]]\nid = \"speed\"\nkind = \"measure\"\nnumbers = {{ speed = {{}} }}\nrun = {run:?}\n"
+    ));
+    repo.commit("measure fixture");
+    let (code, out, err) = invoke(&repo, &home, &[
+        "reproduce", "--check", "speed", "--at", "HEAD", "--claim", "speed=50", "--json",
+    ]);
+    assert_eq!(code, 2, "{out} {err}");
+    let answer: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert!(!answer["problems"].as_array().unwrap().is_empty(), "{out}");
 }
 
 #[test]
@@ -135,7 +199,10 @@ fn reproduce_verb_repeats_receipts_and_claims() {
                 assert!(!out.lines().any(|line| line.starts_with("  receipt not kept")), "{label}: {out}");
                 assert_eq!(snapshot(dir), validation_before, "{label}: validation receipts changed");
                 let store_after = snapshot(".jin/receipts/speed");
-                assert!(store_before.iter().all(|entry| store_after.contains(entry)), "{label}: existing store receipts changed");
+                assert!(
+                    store_before.iter().all(|entry| store_after.contains(entry)),
+                    "{label}: existing store receipts changed"
+                );
                 let new: Vec<_> = receipt_paths(&repo, ".jin/receipts/speed")
                     .into_iter().filter(|path| !local_before.contains(path)).collect();
                 assert_eq!(new.len(), 1, "{label}: {new:?}");

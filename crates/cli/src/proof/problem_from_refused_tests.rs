@@ -5,7 +5,7 @@ use receipts::ReceiptFileError;
 
 use super::problem_from_refused;
 
-const FIX: &str = "only ccjin writes under validation/jin/: restore the file from git, or remove it";
+const FIX: &str = "remove validation/jin/unit/0123456789abcdef.json, or restore it from history";
 
 #[test]
 fn problem_from_refused_names_the_file_and_what_is_wrong() {
@@ -21,7 +21,7 @@ fn problem_from_refused_names_the_file_and_what_is_wrong() {
             ReceiptFileError::NotJson { path: PathBuf::from("/elsewhere/x.json") },
             "/elsewhere/x.json",
             "is not JSON, so it is not a receipt",
-            FIX,
+            "remove /elsewhere/x.json, or restore it from history",
         ),
         (
             ReceiptFileError::NameMismatch {

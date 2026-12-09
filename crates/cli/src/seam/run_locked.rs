@@ -40,7 +40,7 @@ pub(super) const WAIT_LINE_EVERY: Duration = Duration::from_secs(10);
 /// platform, read under the lock from a store opened afresh there (a whole run's only), with the plan's `settles`,
 /// the dispute it settles, named in both (`replaces_and_settles`; a not-available run names neither); the numbers a
 /// measure printed; and, as its tools, the versions that run asked (inside the sealed copy for a sealed run; none for
-/// a run that never started).
+/// a run that never started). Its `code.outside` is the plan's narrowing's outside state.
 /// With the answer come the names of the plan that did not run (`unrun_names`), empty when this call did not run the
 /// check, and where the run moved an earlier results file (`CheckRun::moved_results`), None when this call did not
 /// run the check or nothing was moved. Under `--live` the run's output also passes through on stderr.
@@ -104,6 +104,7 @@ pub(super) fn run_locked(
             log: staged.log.clone(),
             build,
             tools,
+            outside: narrowing.outside.clone().unwrap_or_default(),
             ..base
         };
         let sealed = receipt_from_run(check, index, &receipt_covered, package.as_deref(), &run, inputs)?;

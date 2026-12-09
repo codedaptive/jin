@@ -7,7 +7,7 @@
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
 use checks::{Check, MeasureNumber};
@@ -16,9 +16,9 @@ use procio::CleanRun;
 use super::checkout_at::checkout_at;
 use super::kept_inherited::kept_inherited;
 use super::not_run::not_run;
-use super::offline_cold_cache::offline_cold_cache;
 use super::reproduce_env::reproduce_env;
 use super::rustup_homes::rustup_homes;
+use crate::cargo::offline_cold_cache;
 use crate::measure::{run_measure_with, MeasureRun};
 use crate::run::{clean_version_output, versions_with, CheckRun, RunOptions, Watch};
 use crate::text::RunLog;
@@ -39,9 +39,11 @@ use crate::text::RunLog;
 /// to the run and its probes (`rustup_homes`); the check's own `env` still wins over them.
 ///
 /// A run that failed or broke while any line of its log shows that cargo was offline is `broken`
-/// (`offline_cold_cache`): with no network its cold cache could not be filled, so the run says nothing about the
-/// code. The reason names how to fill the cache the run used: the check's own `CARGO_HOME`, else Jin's, else the one
-/// the run was given.
+/// (`offline_cold_cache`, which the cargo reader also applies): with no network its cold cache could not be filled,
+/// so the run says nothing about the code. The reason names how to fill the cache this run used: the check's own
+/// `CARGO_HOME`, else Jin's, else the one the run was given. The cargo reader may already have ended the reason with
+/// a hint naming the cargo home the cargo reader used, or saying none of `CARGO_HOME`, `HOME` and `USERPROFILE` is
+/// set; this replaces it.
 ///
 /// The log is the caller's and stays. The folder made under `scratch` is removed whatever the outcome, and with it
 /// any JUnit results file the run wrote in the checkout and any earlier one moved into the checkout's own
@@ -83,12 +85,17 @@ pub(crate) fn reproduce_with_cargo_home(
     let clean = CleanRun { keep_env: Some(keep.clone()), scratch_home: true };
     // Jin's own real home: `HOME` is not on the keep list, so it is read directly.
     let real_home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from);
-    let homes = rustup_homes(
+    let (rustup_home, jin_cargo) = rustup_homes(
         &|name| std::env::var_os(name),
         real_home.as_deref(),
         &|path: &Path| path.is_dir(),
         cargo_home,
     );
+    let homes: Vec<(OsString, OsString)> = rustup_home
+        .map(|value| ("RUSTUP_HOME".into(), value))
+        .into_iter()
+        .chain([("CARGO_HOME".into(), jin_cargo.clone())])
+        .collect();
     // Inside the folder removed with the checkout, outside the checkout itself, so the run never sees it.
     let probe_log = made.root.join("version-probe.log");
     let versions = RefCell::new(BTreeMap::new());
@@ -117,15 +124,10 @@ pub(crate) fn reproduce_with_cargo_home(
         },
     );
     drop(made);
-    // The cargo home the run used: the check's own wins in the run, as it does here. `homes` always holds
-    // `CARGO_HOME`, so the last fallback, the same `cargo_home` `rustup_homes` falls back to, only satisfies the type.
-    let run_cargo_home = check
-        .env
-        .get("CARGO_HOME")
-        .map(OsStr::new)
-        .or_else(|| homes.iter().find(|(name, _)| name == "CARGO_HOME").map(|(_, value)| value.as_os_str()))
-        .unwrap_or(cargo_home.as_os_str());
-    let outcome = offline_cold_cache(measure.run.outcome, &RunLog::file(log), run_cargo_home);
+    // The cargo home the run used: the check's own when it sets one, since it wins in the run; else the one
+    // `rustup_homes` gave the run (Jin's, else `cargo_home`).
+    let run_cargo_home = check.env.get("CARGO_HOME").map(OsStr::new).unwrap_or(&jin_cargo);
+    let outcome = offline_cold_cache(measure.run.outcome, &RunLog::file(log), Some(run_cargo_home));
     (
         MeasureRun {
             run: CheckRun { outcome, results_file: None, moved_results: None, ..measure.run },

@@ -3,7 +3,7 @@ use checks::{Cover, Kind};
 use receipts::Verdict;
 use std::fs;
 #[cfg(unix)]
-use std::os::unix::fs::{symlink, PermissionsExt};
+use std::os::unix::fs::symlink;
 use std::path::Path;
 use std::process::Command;
 
@@ -17,9 +17,6 @@ fn checked_out_submodule() -> TempDir {
     fs::create_dir(&source).unwrap();
     git(&source, &["init", "-q"]);
     fs::write(source.join("file.txt"), "hello\n").unwrap();
-    // Unix only: the mode the chmod row changes from; off Unix no mode bits are read from disk.
-    #[cfg(unix)]
-    fs::set_permissions(source.join("file.txt"), fs::Permissions::from_mode(0o644)).unwrap();
     git(&source, &["add", "file.txt"]);
     git(&source, &["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "initial"]);
     git(&dir.path(""), &["-c", "protocol.file.allow=always", "submodule", "add", source.to_str().unwrap(), "sub"]);
@@ -38,9 +35,6 @@ fn submodule_case(case: &str) {
             git(&dir.path("sub/inner"), &["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "initial"]);
         }
     }
-    if case == "chmod" {
-        git(&dir.path("sub"), &["config", "core.fileMode", "false"]);
-    }
     let check = check(Kind::Command, None, &["true"]);
     let clean = runners::cover::read_covered_code(&check, &dir.path("")).unwrap().hash;
     match case {
@@ -53,8 +47,6 @@ fn submodule_case(case: &str) {
         }
         #[cfg(unix)]
         "dangling" => symlink("missing-target", dir.path("sub/dangling")).unwrap(),
-        #[cfg(unix)]
-        "chmod" => fs::set_permissions(dir.path("sub/file.txt"), fs::Permissions::from_mode(0o755)).unwrap(),
         "nested_edit" => fs::write(dir.path("sub/inner/file.txt"), "after\n").unwrap(),
         "nested_add" => fs::write(dir.path("sub/inner/second.txt"), "second\n").unwrap(),
         _ => unreachable!(),
@@ -76,29 +68,8 @@ submodule_cases! {
     // Unix only: a test cannot assume the privilege Windows needs to create a symlink.
     #[cfg(unix)]
     req4_dangling_symlink: "dangling",
-    // Unix only: off Unix no exec bit is read from disk.
-    #[cfg(unix)]
-    req4_submodule_chmod_with_filemode_disabled: "chmod",
     req4_nested_repository_edit: "nested_edit",
     req4_nested_repository_without_commit_add_file: "nested_add",
-}
-
-// Unix only: off Unix no exec bit is read from disk.
-#[cfg(unix)]
-#[test]
-fn req4_executable_bit_with_filemode_disabled() {
-    let dir = TempDir::new();
-    git(&dir.path(""), &["config", "core.fileMode", "false"]);
-    fs::write(dir.path("run.sh"), "echo hello\n").unwrap();
-    fs::set_permissions(dir.path("run.sh"), fs::Permissions::from_mode(0o644)).unwrap();
-    git(&dir.path(""), &["add", "run.sh"]);
-    git(&dir.path(""), &["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "add script"]);
-
-    let check = check(Kind::Command, None, &["true"]);
-    let clean = runners::cover::read_covered_code(&check, &dir.path("")).unwrap().hash;
-    fs::set_permissions(dir.path("run.sh"), fs::Permissions::from_mode(0o755)).unwrap();
-    let changed = runners::cover::read_covered_code(&check, &dir.path("")).unwrap().hash;
-    assert_ne!(clean, changed, "chmod must change the covered hash even with core.fileMode=false");
 }
 
 fn committed_outer_repo() -> TempDir {

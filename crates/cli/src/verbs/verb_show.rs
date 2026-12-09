@@ -62,7 +62,7 @@ fn found(args: &ShowArgs, shown: &Shown) -> Answer {
         let (status, step) = show_standing(shown);
         return answer(args.json, status, plain, members, &step.unwrap_or(shape_next));
     }
-    let mut members = show_json(receipt, shown.folder.is_some());
+    let mut members = show_json(receipt, shown.folder.is_some(), &shown.numbers);
     let (others, others_json) = show_others(&shown.others);
     if shown.for_check {
         members.push(("for_check".to_string(), JsonValue::Bool(true)));
@@ -75,7 +75,7 @@ fn found(args: &ShowArgs, shown: &Shown) -> Answer {
     } else if args.tests {
         tests_view(shown, &mut members)
     } else {
-        let mut plain = show_plain(receipt, shown.folder.as_deref());
+        let mut plain = show_plain(receipt, shown.folder.as_deref(), &shown.numbers);
         if shown.for_check && !shown.owed.is_empty() {
             plain.push_str(&format!("owed     {}\n", shown.owed.join(", ")));
         }

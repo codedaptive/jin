@@ -82,7 +82,8 @@ fn sealed_index_preserves_kinds_with_git_modes_disabled() {
     assert!(String::from_utf8_lossy(&child.stdout).contains("1 passed"));
 }
 
-// Unix only: off Unix the sealed copy writes a symlink as a plain file and reads no exec bit from disk.
+// Unix only: with core.fileMode and core.symlinks off, the sealed copy's index still records the link as 120000 and
+// the executable on disk as 100644 (the exec bit is not read), and the covered code is the same before and after.
 #[cfg(unix)]
 #[test]
 #[ignore = "run in a child with isolated Git configuration by sealed_index_preserves_kinds_with_git_modes_disabled"]
@@ -100,7 +101,7 @@ fn sealed_index_kinds_inner() {
     assert_eq!(lines.next(), Some("false"));
     assert_eq!(lines.next(), Some("false"));
     let records: Vec<Vec<&str>> = lines.map(|line| line.split_whitespace().collect()).collect();
-    for (path, mode) in [("link", "120000"), ("run.sh", "100755")] {
+    for (path, mode) in [("link", "120000"), ("run.sh", "100644")] {
         assert_eq!(records.iter().find(|record| record[3] == path).unwrap()[0], mode, "{path}");
     }
     assert_eq!(result.outcome.verdict, Verdict::Proven, "{}", result.outcome.reason);

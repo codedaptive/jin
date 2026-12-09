@@ -6,13 +6,12 @@ use std::time::Duration;
 use serde_json::json;
 use tempfile::TempDir;
 
-use crate::directory::test_receipt;
-use crate::lookup::Narrowing;
-use crate::platform::current_platform;
-use crate::receipt::{seal_receipt, seal_receipt_built, RunScope, SealedReceipt, Verdict};
-use crate::store::{open_store, publish_fixture, Store};
+use receipts::{
+    current_platform, open_store, seal_receipt, seal_receipt_built, Narrowing, RunScope, SealedReceipt, Store, Verdict,
+};
 
-use super::test_reach_receipt;
+use crate::directory::test_receipt;
+use crate::store::{publish_fixture, test_reach_receipt};
 
 /// A proven receipt of check `unit` on this platform with covered code `code` (its key's code).
 fn of_code(started_ms: u64, code: &str, name: &str) -> (SealedReceipt, Vec<String>) {

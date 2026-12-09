@@ -15,9 +15,9 @@ use super::wanted_entries::wanted_entries;
 /// Each path of `left_out` (a tracked path a git folder's sparse patterns leave out, on disk or not, with its index
 /// kind) by the content its index entry holds: `wanted_entries` picks the paths and their ids from `ids`
 /// (each tracked path's index id, as `index_ids` reads it), then `blob_contents` keys them: only a link's target is
-/// read from git, and a file keys by its id. A nested repository is
-/// skipped, since it keys by its pin already; with nothing else to read, git is not run and the map is empty. A path
-/// `ids` holds no id for, or a blob read that fails, is an error.
+/// read from git, and a file keys by its id. A nested repository is skipped, since `read_folder_typed` reads one at its
+/// pin through `blob_contents`; with nothing else to read, git is not run and the map is empty. A path `ids` holds
+/// no id for, or a blob read that fails, is an error.
 pub(crate) fn left_out_contents(
     repo_root: &Path,
     left_out: &[(String, RevisionEntryKind)],

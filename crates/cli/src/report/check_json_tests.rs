@@ -6,17 +6,20 @@ use receipts::{DurationWord, Number, Verdict as R};
 fn every_none_is_null_and_keys_keep_the_declared_order() {
     for (name, report, expected) in [
         ("not counted", CheckReport { not_counted: true, ..CheckReport::default() }, r#"{"not_counted":true}"#),
-        ("measure", CheckReport { kind: "measure".into(), not_counted: false, ..CheckReport::default() }, "null"),
-        ("counted", CheckReport { tests: Some(TestCounts { passed: 1, failed: 2, skipped: 3 }), ..CheckReport::default() }, r#"{"passed":1,"failed":2,"skipped":3}"#),
+        (
+            "counted",
+            CheckReport { tests: Some(TestCounts { passed: 1, failed: 2, skipped: 3 }), ..CheckReport::default() },
+            r#"{"passed":1,"failed":2,"skipped":3}"#,
+        ),
     ] {
         let JsonValue::Obj(members) = check_json(&report) else { panic!("check is not an object") };
         let tests = &members.iter().find(|(key, _)| key == "tests").unwrap().1;
         assert_eq!(json_text(tests), expected, "{name}");
     }
     assert_eq!(
-        json_text(&check_json(&CheckReport::default())),
+        json_text(&check_json(&CheckReport { kind: "measure".into(), ..CheckReport::default() })),
         concat!(
-            r#"{"id":"","kind":"","level":null,"verdict":"unproven","tests":null,"receipt":null,"#,
+            r#"{"id":"","kind":"measure","level":null,"verdict":"unproven","tests":null,"receipt":null,"#,
             r#""receipt_file":null,"moved_results":null,"answered":false,"ran_seconds":null,"ran_duration":null,"failures":[],"#,
             r#""flaky":[],"gone":[],"reason":null,"missing_tool":null,"changed":[],"receipt_verdict":null,"#,
             r#""platform":null,"covers":[],"local":false,"in_store_only":false,"age_seconds":null,"here":false,"#,
@@ -73,6 +76,7 @@ fn every_field_present() {
         numbers: vec![Number { name: "speed".to_string(), value: 2.5, unit: "ms".to_string() }],
         notes: vec!["jin.toml:5:11  covers \"out/*.rs\" matches no checked-out file".to_string()],
         flaky_counts: true,
+        not_receipts: vec!["validation/jin/search-unit/0123456789abcdef.json".to_string()],
     };
     assert_eq!(
         json_text(&check_json(&c)),

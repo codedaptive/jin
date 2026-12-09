@@ -14,8 +14,8 @@ use ccvcslib::{PathContent, UncommittedPath};
 /// `uncommitted` is `None` when ccvcslib could not answer (git hashes changed paths following links, so a dangling
 /// link or a link to a folder fails the whole call): then no path has git's id, since an index id alone would key a
 /// changed file by its stale content, and `read_entry` keys every plain file read from disk by the blob id streamed
-/// from its bytes, except a link checked out as a plain file (off unix), which keys as that link. A path that is not
-/// UTF-8 is an error naming it.
+/// from its bytes, except a link checked out as a plain file where core.symlinks is off, which keys as that link. A
+/// path that is not UTF-8 is an error naming it.
 pub(crate) fn added_ids(
     mut index: BTreeMap<String, String>,
     uncommitted: Option<Vec<UncommittedPath>>,

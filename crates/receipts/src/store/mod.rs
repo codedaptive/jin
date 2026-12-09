@@ -11,7 +11,9 @@ mod directory_part;
 mod disputed_tests_in_folder;
 mod file_stamp;
 mod full_receipt;
-// Tested through its public forms, in tests/lock.
+// No test of its own: reached through publish_from and the other index writers; tests/lock/publish_locked.rs runs it,
+// and concurrent_parallel_publishes_keep_every_index_entry (tests/lock/run_locked_staged_tests.rs) races eight
+// publishes for it.
 mod hold_index_lock;
 mod indexed_file;
 mod is_log_name;
@@ -54,7 +56,10 @@ mod replaced_on_platform;
 mod results;
 mod save_index;
 mod share_receipt;
+// Tested through `stage_log_path`, in stage_log_path_tests.rs.
+mod source_side;
 mod stamp_of;
+mod stage_log_error;
 mod stage_log_path;
 mod staged_log;
 mod start_mark;
@@ -65,6 +70,8 @@ mod store_check_dir;
 mod store_dir;
 mod store_index;
 mod store_receipts;
+// Tested through `stage_log_path`, in stage_log_path_tests.rs.
+mod store_side;
 mod sweep_failure;
 mod sweep_report;
 mod swept;
@@ -102,13 +109,16 @@ use remove_orphan_scopes::remove_orphan_scopes;
 use remove_unnamed_lists::remove_unnamed_lists;
 use save_index::save_index;
 use share_receipt::share_receipt;
+use source_side::SourceSide;
 use stamp_of::stamp_of;
+pub use stage_log_error::StageLogError;
 pub use staged_log::StagedLog;
 pub use start_mark::StartMark;
 pub use store::Store;
 use store_check_dir::store_check_dir;
 use store_index::StoreIndex;
 use store_receipts::store_receipts;
+use store_side::StoreSide;
 pub use sweep_failure::SweepFailure;
 pub use swept::Swept;
 use unnamed_lists::unnamed_lists;
@@ -226,6 +236,8 @@ mod save_index_integration;
 #[path = "share_receipt_tests.rs"]
 mod share_receipt_integration;
 #[cfg(test)]
+mod stage_log_error_tests;
+#[cfg(test)]
 #[path = "stage_log_path_tests.rs"]
 mod stage_log_path_integration;
 #[cfg(test)]
@@ -260,6 +272,3 @@ mod update_directory_tests;
 #[cfg(test)]
 #[path = "update_index_tests.rs"]
 mod update_index_integration;
-#[cfg(test)]
-#[path = "write_back_narrowed_locked_parallel_tests.rs"]
-mod write_back_narrowed_locked_parallel_integration;

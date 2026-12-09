@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 
 use super::scratch_repo::{Scratch, CHECK};
 
-const ATTR: &str = "validation/jin/** -diff";
+const ATTR: &str = "validation/jin/** -diff merge=binary";
 const WHY: &str = "no Cargo.toml and no pytest configuration (pyproject.toml [tool.pytest.ini_options], pytest.ini, setup.cfg [tool:pytest], tox.ini [pytest] or conftest.py) at the top of the repository";
 const ADD_ALL: &str = "git add jin.toml validation/jin .gitattributes, then: ccjin checks";
 const ADD_EXISTING: &str = "git add validation/jin .gitattributes, then: ccjin checks";
@@ -41,7 +41,7 @@ fn shape_case(cargo: bool, json_output: bool) {
         "why":null, "folder":"made", "gitattributes":"added", "changed":true, "exit":0, "next":ADD_ALL}));
     let paths = ["jin.toml", ".gitattributes", "validation/jin/.gitkeep"];
     let before: Vec<_> = paths.iter().map(|path| fs::read(repo.0.join(path)).unwrap()).collect();
-    assert_eq!(before[1], b"validation/jin/** -diff\n");
+    assert_eq!(before[1], b"validation/jin/** -diff merge=binary\n");
     assert_eq!(repo.git(&["add", "-A"]).code, Some(0));
     let (code, out, err) = repo.run(&["checks", "--json"]);
     // A missing program makes checks unavailable rather than invalid.
@@ -55,7 +55,7 @@ fn shape_case(cargo: bool, json_output: bool) {
         assert_eq!(code, 6, "{out} {err}");
         assert!(!out.lines().any(|line| line.contains(".gitkeep")), "{out}");
     }
-    let kept = "jin.toml is there already: not changed\nvalidation/jin/ is there already\n.gitattributes has validation/jin/** -diff already\nnothing changed\nnext: ccjin checks\n";
+    let kept = "jin.toml is there already: not changed\nvalidation/jin/ is there already\n.gitattributes has validation/jin/** -diff merge=binary already\nnothing changed\nnext: ccjin checks\n";
     let kept_json = json!({"verb":"init", "check_file":"kept", "shapes":[], "checks":[], "notes":[], "why":null,
         "folder":"there", "gitattributes":"there", "changed":false, "exit":0, "next":"ccjin checks"});
     init(&repo, false, kept, kept_json.clone());
@@ -79,6 +79,62 @@ shape_cases! {
     init_verb_pytest_json: false, true;
 }
 
+fn attributes_case(case: &str, json_output: bool) {
+    let repo = Scratch::repo();
+    repo.write("jin.toml", CHECK);
+    repo.write("validation/jin/.gitkeep", "");
+    let original = if case == "replace" {
+        "before text\nvalidation/jin/** -diff\nafter text\n"
+    } else {
+        "before text\nafter text\n"
+    };
+    repo.write(".gitattributes", original);
+    repo.commit("fixture");
+    let expected = if case == "replace" {
+        "before text\nvalidation/jin/** -diff merge=binary\nafter text\n"
+    } else {
+        "before text\nafter text\nvalidation/jin/** -diff merge=binary\n"
+    };
+    if case == "repeat" {
+        let (code, out, err) = repo.run(&["init", "--no-learn"]);
+        assert_eq!(code, 0, "{out} {err}");
+        assert_eq!(fs::read_to_string(repo.0.join(".gitattributes")).unwrap(), expected);
+        repo.commit("initialized");
+    }
+    let args: &[&str] = if json_output { &["init", "--no-learn", "--json"] } else { &["init", "--no-learn"] };
+    let (code, out, err) = repo.run(args);
+    assert_eq!(code, 0, "{out} {err}");
+    assert_eq!(fs::read_to_string(repo.0.join(".gitattributes")).unwrap(), expected, "{out}");
+    if json_output {
+        let report: Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(report["gitattributes"], match case { "replace" => "replaced", "add" => "added", _ => "there" }, "{out}");
+        if case == "repeat" { assert_eq!(report["changed"], false, "{out}"); }
+    } else {
+        let message = match case {
+            "replace" => "replaced validation/jin/** -diff with validation/jin/** -diff merge=binary in .gitattributes",
+            "add" => "added validation/jin/** -diff merge=binary to .gitattributes",
+            _ => ".gitattributes has validation/jin/** -diff merge=binary already",
+        };
+        assert!(out.contains(message), "{out}");
+        if case == "repeat" { assert!(out.contains("nothing changed"), "{out}"); }
+    }
+}
+
+macro_rules! attributes_cases {
+    ($( $name:ident: $case:literal, $json:expr; )*) => { $(
+        #[test]
+        fn $name() { attributes_case($case, $json); }
+    )* };
+}
+attributes_cases! {
+    init_attributes_replace_plain: "replace", false;
+    init_attributes_replace_json: "replace", true;
+    init_attributes_add_plain: "add", false;
+    init_attributes_add_json: "add", true;
+    init_attributes_repeat_plain: "repeat", false;
+    init_attributes_repeat_json: "repeat", true;
+}
+
 fn no_shape_case(json_output: bool) {
     let repo = Scratch::repo();
     repo.write("README.txt", "nothing to detect\n");
@@ -89,7 +145,7 @@ fn no_shape_case(json_output: bool) {
         "folder":"made", "gitattributes":"added", "changed":true, "exit":0, "next":"write jin.toml by hand"}));
     assert!(!repo.0.join("jin.toml").exists());
     assert!(repo.0.join("validation/jin/.gitkeep").is_file());
-    assert_eq!(fs::read(repo.0.join(".gitattributes")).unwrap(), b"validation/jin/** -diff\n");
+    assert_eq!(fs::read(repo.0.join(".gitattributes")).unwrap(), b"validation/jin/** -diff merge=binary\n");
 }
 
 fn existing_case(json_output: bool) {
@@ -102,7 +158,7 @@ fn existing_case(json_output: bool) {
     ), json!({"verb":"init", "check_file":"kept", "shapes":[], "checks":[], "notes":[], "why":null,
         "folder":"made", "gitattributes":"added", "changed":true, "exit":0, "next":ADD_EXISTING}));
     assert_eq!(fs::read(repo.0.join("jin.toml")).unwrap(), CHECK.as_bytes());
-    assert_eq!(fs::read(repo.0.join(".gitattributes")).unwrap(), b"*.png binary\nvalidation/jin/** -diff\n");
+    assert_eq!(fs::read(repo.0.join(".gitattributes")).unwrap(), b"*.png binary\nvalidation/jin/** -diff merge=binary\n");
     assert!(repo.0.join("validation/jin/.gitkeep").is_file());
 }
 

@@ -7,7 +7,7 @@ use crate::report::{CheckReport, Verdict};
 /// The report of `proof`, where the check stands at the commit (`standing`) under the caller's `narrowing`, over a
 /// base of the check's id and the standing receipt's kind and level. Receipts that disagree on the check's code, with
 /// no undisputed counted failure beside them, answer first: the check is disputed (`disputed_report`), never proven,
-/// with the tests `disputed_tests` names. Else, with `sealed`, a counted receipt that is not of a sealed run does not
+/// with the tests `disputed_tests` names (none when the dispute was not counted). Else, with `sealed`, a counted receipt that is not of a sealed run does not
 /// count: the check is unproven, saying how to make one that does. Else the standing decides it (`standing_report`);
 /// where it does not, a counted receipt that does not answer (broken, hung) shows as itself, and with none the check
 /// is unproven and only its id, kind and level are known, since the proof carries no declaration. Where a failure

@@ -25,30 +25,30 @@ fn io_problem() -> Problem {
     }
 }
 
-fn not_json_problem() -> Problem {
-    Problem {
-        file: "validation/jin/a/y.json".into(),
-        line: 1,
-        col: 1,
-        what: "is not JSON, so it is not a receipt".into(),
-        fix: "only ccjin writes under validation/jin/: restore the file from git, or remove it".into(),
-    }
+fn commit_problem() -> Problem {
+    Problem { file: "jin.toml".into(), line: 2, col: 1, what: "no run".into(), fix: "add run".into() }
 }
 
-/// One row: its name, the refused files and the answer the contract gives.
-type Row = (&'static str, Vec<ReceiptFileError>, Option<SeamError>);
+/// One row: its name, the commit's problems, the refused files and the answer the contract gives.
+type Row = (&'static str, Vec<Problem>, Vec<ReceiptFileError>, Option<SeamError>);
 
 #[test]
 fn an_io_refusal_is_could_not_finish_with_proven_fix_unless_another_problem_gives_two() {
     let rows: Vec<Row> = vec![
-        ("none", vec![], None),
-        ("io alone", vec![io()], Some(SeamError::Unreadable(vec![io_problem()]))),
-        ("io and not json", vec![io(), not_json()], Some(SeamError::Problems(vec![not_json_problem(), io_problem()]))),
-        ("not json alone", vec![not_json()], Some(SeamError::Problems(vec![not_json_problem()]))),
+        ("none", vec![], vec![], None),
+        ("io alone", vec![], vec![io()], Some(SeamError::Unreadable(vec![io_problem()]))),
+        ("io and not json", vec![], vec![io(), not_json()], Some(SeamError::Unreadable(vec![io_problem()]))),
+        ("not json alone", vec![], vec![not_json()], None),
+        (
+            "a commit problem, io and not json",
+            vec![commit_problem()],
+            vec![not_json(), io()],
+            Some(SeamError::Problems(vec![commit_problem(), io_problem()])),
+        ),
     ];
     let mut failures = Vec::new();
-    for (name, refused, want) in rows {
-        let got = proven_refusals(Path::new("/repo"), Vec::new(), &refused);
+    for (name, problems, refused, want) in rows {
+        let got = proven_refusals(Path::new("/repo"), problems, &refused);
         if got != want {
             failures.push(format!("{name}: got {got:?}, want {want:?}"));
         }

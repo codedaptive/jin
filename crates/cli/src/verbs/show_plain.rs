@@ -1,15 +1,18 @@
 //! show_plain: one receipt's facts as plain lines, for `ccjin show` (spec s6, s7).
-use receipts::{verdict_label, CodePart, Receipt};
+use receipts::{verdict_label, CodePart, Number, Receipt};
 
 use super::command_words::command_words;
 use crate::proof::tests_not_counted;
+use crate::report::number_text;
 
 /// The receipt's facts as lines, each ending "\n", labels padded to 9 characters; `folder` is the folder in the
 /// repository's `validation/jin/` that holds the receipt's file, as repo-relative text, or `None` when it is only
 /// in this machine's store. The `tests` line says `not counted` when the receipt's tests were not counted
 /// (`tests_not_counted`, spec s10), and a `measure` receipt shows no tests count (spec s7). Each flaky test
-/// (failed, then passed on a rerun) gets a `flaky` line after the failing tests. No `next:` line: the verb adds it.
-pub fn show_plain(receipt: &Receipt, folder: Option<&str>) -> String {
+/// (failed, then passed on a rerun) gets a `flaky` line after the failing tests. When `numbers` (a measure's named
+/// numbers, spec s7) is not empty, a `numbers` line after the tests' lines and before `log` gives each as
+/// `name=value unit` (`number_text`), comma-separated. No `next:` line: the verb adds it.
+pub fn show_plain(receipt: &Receipt, folder: Option<&str>, numbers: &[Number]) -> String {
     let check = &receipt.check;
     let outcome = &receipt.outcome;
     let tests = &receipt.tests;
@@ -52,6 +55,9 @@ pub fn show_plain(receipt: &Receipt, folder: Option<&str>) -> String {
     }
     if !tests.missing.is_empty() {
         line(&mut out, "gone", &tests.missing.join(", "));
+    }
+    if !numbers.is_empty() {
+        line(&mut out, "numbers", &numbers.iter().map(number_text).collect::<Vec<_>>().join(", "));
     }
     line(&mut out, "log", &format!("{} characters", receipt.log.chars));
     out

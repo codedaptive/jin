@@ -1,10 +1,13 @@
 //! Zone integration tests of ccjin across its modules: run_main with a fake seam and a HOME each test makes,
 //! and `ccjin init`, `ccjin run`, `ccjin checks`, `ccjin clean`, `ccjin status`, `ccjin proven`, `ccjin show`,
 //! `ccjin stats` and `ccjin reproduce` (with and without `--at`) through `Wired` in a git repository each test makes,
+//! `Wired.run` itself with and without `ccwuji` on PATH,
 //! non-colocated jj folders, and `wired_status_with` with counting seams.
 
 mod broken_run_moved_results_tests;
 mod checks_verb_tests;
+#[cfg(unix)]
+mod child_path;
 mod clean_verb_tests;
 mod covers_glob_tests;
 mod disputed_verb_tests;
@@ -13,8 +16,10 @@ mod flaky_exit_verb_tests;
 mod flaky_verb_tests;
 mod init_verb_tests;
 mod install_verb_tests;
+mod jj_missing_verb_tests;
 mod learn_verb_tests;
 mod left_out_check_file_tests;
+mod not_a_receipt_verb_tests;
 mod not_git_repo_verb_tests;
 mod one_folder_read_tests;
 mod parallel_checks_verb_tests;
@@ -44,9 +49,14 @@ pub(crate) mod shell_words;
 mod show_verb_fresh_dispute_tests;
 mod show_verb_fresh_tests;
 mod show_verb_legacy_tests;
+mod show_verb_measure_tests;
+mod show_verb_problems_tests;
 mod show_verdict_answers_tests;
 pub(crate) mod staged_fixture_log;
 mod stats_verb_tests;
 mod status_changed_files_tests;
 mod status_sparse_query_fails_tests;
 mod status_verb_tests;
+mod wired_run_tests;
+#[cfg(unix)]
+mod wuji_child;

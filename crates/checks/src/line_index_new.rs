@@ -7,7 +7,7 @@ impl<'t> LineIndex<'t> {
     /// when the text ends with a newline.
     pub(crate) fn new(text: &'t str) -> Self {
         #[cfg(test)]
-        crate::read_counts::LINE_INDEXES.with(|n| n.set(n.get() + 1));
+        crate::line_indexes::LINE_INDEXES.with(|n| n.set(n.get() + 1));
         let starts = std::iter::once(0).chain(text.match_indices('\n').map(|(i, _)| i + 1)).collect();
         LineIndex { text, starts }
     }

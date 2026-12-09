@@ -68,12 +68,14 @@ fn disputed_report_names_the_tests_and_each_receipt_in_order() {
             "two receipts, one test",
             vec![proven.clone(), failed.clone()],
             vec!["t_alpha".to_string()],
+            vec!["t_alpha".to_string()],
             "receipts 1111111111111111 (proven, macos-arm64), 2222222222222222 (failed, macos-arm64) disagree on this code",
             false,
         ),
         (
-            "one receipt not counted",
+            "one receipt not counted, its tests not listed",
             vec![uncounted, failed.clone()],
+            vec!["t_alpha".to_string()],
             Vec::new(),
             "receipts 1111111111111111 (proven, macos-arm64), 2222222222222222 (failed, macos-arm64) disagree on this code",
             true,
@@ -82,19 +84,20 @@ fn disputed_report_names_the_tests_and_each_receipt_in_order() {
             "dispute order kept, no test named",
             vec![failed, proven, failed_linux],
             Vec::new(),
+            Vec::new(),
             "receipts 2222222222222222 (failed, macos-arm64), 1111111111111111 (proven, macos-arm64), \
              3333333333333333 (failed, linux-x86_64) disagree on this code",
             false,
         ),
     ];
     let mut failures = Vec::new();
-    for (name, receipts, tests, reason, not_counted) in rows {
+    for (name, receipts, tests, disputed, reason, not_counted) in rows {
         let expected = CheckReport {
             not_counted,
             id: "demo".into(),
             kind: "test".into(),
             verdict: Verdict::Disputed,
-            disputed: tests.clone(),
+            disputed,
             reason: Some(reason.to_string()),
             ..CheckReport::default()
         };

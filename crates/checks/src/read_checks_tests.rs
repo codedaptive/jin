@@ -25,6 +25,7 @@ fn an_id_used_in_two_files_is_one_problem_naming_both_places_and_the_second_is_d
         fix: "give each check its own id".to_string(),
     };
     assert_eq!(ids(&got.checks), vec![("jin.toml", "a")]);
+    assert_eq!(got.checks.iter().map(|c| (c.line, c.col)).collect::<Vec<_>>(), vec![(2, 6)]);
     assert_eq!(got.problems, vec![expected.clone()]);
     assert_eq!(
         expected.to_string(),

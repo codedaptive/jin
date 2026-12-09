@@ -1,5 +1,6 @@
 //! next_step: the last line of every answer, the next step for its exit code (spec s9, s5).
 use super::ExitStatus;
+use crate::proof::not_receipt_fix;
 use crate::report::{CheckReport, Report, Verdict};
 use receipts::Verdict as R;
 
@@ -63,9 +64,19 @@ fn after_break(checks: &[CheckReport]) -> String {
     }
 }
 
-/// Exit 6, whole: with any check owed a platform's proof (spec s12), each such check in report order is to be run on
-/// each platform it is owed, after a run here of the unproven checks owed nothing; with none owed, a run.
+/// Exit 6, whole: with any check's folder holding files that are not receipts (spec s7), those files, in report order,
+/// removed or restored from history first (`not_receipt_fix`), then `run_unproven`'s step; else that step alone.
 fn after_unproven(checks: &[CheckReport]) -> String {
+    let files: Vec<String> = checks.iter().flat_map(|c| c.not_receipts.iter().cloned()).collect();
+    if files.is_empty() {
+        return run_unproven(checks);
+    }
+    format!("{}; then: {}", not_receipt_fix(&files), run_unproven(checks))
+}
+
+/// With any check owed a platform's proof (spec s12), each such check in report order is to be run on each platform it
+/// is owed, after a run here of the unproven checks owed nothing; with none owed, a run.
+fn run_unproven(checks: &[CheckReport]) -> String {
     let clauses: Vec<String> = checks
         .iter()
         .filter(|c| !c.owed.is_empty())

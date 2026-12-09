@@ -16,5 +16,5 @@ impl LineIndex<'_> {
 }
 
 #[cfg(test)]
-#[path = "line_col_tests.rs"]
-mod line_col_tests;
+#[path = "line_index_line_col_tests.rs"]
+mod line_index_line_col_tests;

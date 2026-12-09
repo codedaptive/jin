@@ -2,7 +2,8 @@
 use super::{answer_from_report, Answer};
 use crate::exit::ExitStatus;
 use crate::json::{json_text, JsonValue};
-use crate::report::{render_json, render_plain, Problem, Report};
+use crate::proof::not_receipt_fix;
+use crate::report::{render_json, render_plain, Problem, Report, LISTING_FIX};
 use crate::seam::SeamError;
 
 type Members = Vec<(String, JsonValue)>;
@@ -10,16 +11,16 @@ type Members = Vec<(String, JsonValue)>;
 /// The answer for `e` stopping `verb`. A program ccjin needs that is not installed is "could not finish" (3), never a
 /// pass and not a usage error; a program ccjin ran that failed is a broken run (5); no repository, a jj workspace
 /// that is not colocated (next: a colocated jj folder or a git checkout), a commit that does not resolve, no check
-/// file in the repository, nothing for `ccjin reproduce` to run again and a check file
-/// `ccjin init` could not propose (next: write jin.toml by hand) are usage errors (2), as are the paths the selected
-/// checks take in that the folder left out (all of them at once, a wholly left-out folder named once; next: the one
-/// fix for them all, spec s7, s8) and the
-/// check files' problems, which are answered as a report of them. Receipt files `ccjin checks` could not read on disk,
-/// and for `ccjin proven` a receipt the commit read reports as unreadable (`ReceiptFileError::Io`, which no commit
-/// read produces yet), are answered as a report of them too, but with 5 (could not finish; next: make every one of
-/// them readable, or for proven find the damaged objects and restore them). A commit with no check file has nothing
-/// to prove, so it is unproven (6, spec s12).
-/// Text ends with a `next: ` line; JSON is one object with `exit` and `next`.
+/// file in the repository, nothing for `ccjin reproduce` to run again and a check file `ccjin init` could not propose
+/// (next: write jin.toml by hand) are usage errors (2), as are the paths the selected checks take in that the folder
+/// left out (all of them at once, a wholly left-out folder named once; next: the one fix for them all, spec s7, s8)
+/// and the check files' problems, which are answered as a report of them. Files a verb could not read on disk, check
+/// files it cannot tell left out from deleted, and for `ccjin proven` a receipt the commit read reports as unreadable
+/// (`ReceiptFileError::Io`, which no commit read produces yet), are answered as a report of them too, but with 5
+/// (could not finish; next: make every one of them readable, make the listing work, or for proven find the damaged
+/// objects and restore them); files that are not receipts in a check's folder are too, with 6 (spec s7). A commit with
+/// no check file has nothing to prove, so it is unproven (6, spec s12). Text ends with a `next: ` line; JSON is one
+/// object with `exit` and `next`.
 pub fn seam_answer(e: &SeamError, verb: &'static str, json: bool) -> Answer {
     let (status, what, next, error) = match e {
         SeamError::NotAvailable { tool } => (
@@ -56,7 +57,8 @@ pub fn seam_answer(e: &SeamError, verb: &'static str, json: bool) -> Answer {
         SeamError::Problems(p) => {
             return answer_from_report(&Report { verb, problems: p.clone(), ..Report::default() }, json)
         }
-        SeamError::Unreadable(p) => return unreadable_answer(p, verb, json),
+        SeamError::Unreadable(p) => return problems_answer(p, verb, json, ExitStatus::Broke),
+        SeamError::NotReceipts(p) => return problems_answer(p, verb, json, ExitStatus::Unproven),
     };
     let code = status as u8;
     let stdout = if json {
@@ -71,28 +73,49 @@ pub fn seam_answer(e: &SeamError, verb: &'static str, json: bool) -> Answer {
     Answer { stdout, code, ..Answer::default() }
 }
 
-/// The report of `problems` (receipt files `verb` could not read) with exit 5, its next step naming every one of them:
-/// for `proven`, receipts the commit read reports as unreadable (`ReceiptFileError::Io`, which no commit read produces
-/// yet), whose damaged objects git fsck finds and which are restored from elsewhere (no permission change brings a
-/// blob back); for any other verb, files on disk to make readable. It does not go through `answer_from_report`, whose
-/// exit for any problem is 2.
-fn unreadable_answer(problems: &[Problem], verb: &'static str, json: bool) -> Answer {
-    let files = problems.iter().map(|p| p.file.as_str()).collect::<Vec<_>>().join(", ");
-    let next = if verb == "proven" {
-        format!(
-            "{files} cannot be read from the commit: find the damaged objects with git fsck and restore them (for \
-             example from the remote), then run ccjin proven again"
-        )
-    } else {
-        format!(
-            "{files} cannot be read: make {} readable, then run ccjin {verb} again",
-            if problems.len() == 1 { "it" } else { "them" }
-        )
+/// The report of `problems` exiting `status`, not through `answer_from_report`, whose exit for any problem is 2. With
+/// 6 they are files that are not receipts, and the next step is `not_receipt_fix` of them. Otherwise they are files
+/// `verb` could not read (5), and the next step names every one: for `proven`, receipts the commit read reports as
+/// unreadable (`ReceiptFileError::Io`, which no commit read produces yet), whose damaged objects git fsck finds and
+/// which are restored from elsewhere (no permission change brings a blob back); for any other verb, `not_read_next`.
+fn problems_answer(problems: &[Problem], verb: &'static str, json: bool, status: ExitStatus) -> Answer {
+    let next = match status {
+        ExitStatus::Unproven => not_receipt_fix(&problems.iter().map(|p| p.file.clone()).collect::<Vec<_>>()),
+        _ if verb == "proven" => format!(
+            "{} cannot be read from the commit: find the damaged objects with git fsck and restore them (for \
+             example from the remote), then run ccjin proven again",
+            files(&problems.iter().collect::<Vec<_>>())
+        ),
+        _ => not_read_next(problems, verb),
     };
     let r = Report { verb, problems: problems.to_vec(), ..Report::default() };
-    let code = ExitStatus::Broke as u8;
+    let code = status as u8;
     let stdout = if json { render_json(&r, code, &next, None) } else { render_plain(&r, &next) };
     Answer { stdout, code, ..Answer::default() }
+}
+
+/// The next step for files on disk `verb` could not read: those whose fix is `LISTING_FIX` (check files not on disk
+/// whose folder's absent paths cannot be listed) are told left out from deleted once the listing works, the others
+/// are made readable; the parts present are joined by "; ", others first, then `verb` is run again.
+fn not_read_next(problems: &[Problem], verb: &str) -> String {
+    let (listing, unread): (Vec<&Problem>, Vec<&Problem>) = problems.iter().partition(|p| p.fix == LISTING_FIX);
+    let mut parts = Vec::new();
+    if !unread.is_empty() {
+        let it = if unread.len() == 1 { "it" } else { "them" };
+        parts.push(format!("{} cannot be read: make {it} readable", files(&unread)));
+    }
+    if !listing.is_empty() {
+        parts.push(format!(
+            "{} cannot be told left out from deleted: make the listing work (in a jj folder, where jj runs)",
+            files(&listing)
+        ));
+    }
+    format!("{}, then run ccjin {verb} again", parts.join("; "))
+}
+
+/// The files of `problems`, joined by ", ".
+fn files(problems: &[&Problem]) -> String {
+    problems.iter().map(|p| p.file.as_str()).collect::<Vec<_>>().join(", ")
 }
 
 /// A usage error (2) saying `what`, with `next` as its next step; its JSON `error` is `what`.

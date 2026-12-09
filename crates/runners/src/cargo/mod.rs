@@ -24,6 +24,7 @@ mod has_doc_test;
 mod libtest_line;
 mod libtest_summary;
 mod manifest_entries;
+mod offline_cold_cache;
 mod package_lib;
 mod package_name;
 mod parse_rustc_version;
@@ -59,6 +60,8 @@ mod libtest_line_tests;
 #[cfg(test)]
 mod libtest_summary_tests;
 #[cfg(test)]
+mod offline_cold_cache_tests;
+#[cfg(test)]
 mod package_lib_tests;
 #[cfg(test)]
 mod package_name_tests;
@@ -83,6 +86,7 @@ pub use broken_phrases::BROKEN_PHRASES;
 pub use build_errors::build_errors;
 pub use cargo_verdict::cargo_verdict;
 pub use failed_command::failed_command;
+pub(crate) use offline_cold_cache::offline_cold_cache;
 pub use parse_rustc_version::parse_rustc_version;
 pub use parse_version::parse_version;
 pub use pinning_files::pinning_files;

@@ -235,7 +235,8 @@ full test list. It ignores itself in git. Delete it and no answer changes.
 
 **1. Draft.** `ccjin init` at the top of the repository proposes a `jin.toml` from a top `Cargo.toml` (a unit and
 an integration check per package) and from pytest configuration (one `pytest` check), makes `validation/jin/` and
-adds `validation/jin/** -diff` to `.gitattributes`. It never overwrites a `jin.toml`. Commit all three. One top
+adds `validation/jin/** -diff merge=binary` to `.gitattributes`, in place of an earlier `validation/jin/** -diff`
+line, so git never merges two receipts' text into one file. It never overwrites a `jin.toml`. Commit all three. One top
 `jin.toml` works: `ccjin run <path>` and `ccjin status <path>` select the checks declared at or under the path and
 the checks whose cover takes in a file at or under it. A check with no `covers` is selected by a path only when it
 is declared at or under that path, so a narrow run never starts a whole suite. A `jin.toml` beside the code it tests
@@ -260,8 +261,8 @@ own pin files to every cover by itself: `Cargo.lock` and `rust-toolchain.toml` f
 for pytest. With no `covers`, a check covers the whole repository and runs again after any change.
 
 **A Rust workspace:** one `jin.toml` beside each crate's `Cargo.toml`. `covers = "package"` is the package, the
-packages it depends on by path, and the files at the top of the repository other than `.md` files and its
-`jin.toml`.
+packages it depends on by path, and the files at the top of the repository other than `.md` files and any
+`jin.toml` (no cover takes in a `jin.toml`).
 
 ```toml
 # crates/store/jin.toml
@@ -367,7 +368,7 @@ Code Chi is a family of tools for teams of coding agents. Each is useful alone; 
 | Code Chi Dan (`ccdan`) | Turns a git repository into a working team of coding agents and moves each change from a written task to tested code |
 | Code Chi Ting (`ccting`) | Reads a repository's source into an index and answers questions about the code from it |
 | [Code Chi Tao](https://github.com/codedaptive/tao) (`cctao`) | Checks code against the rules a repository has chosen |
-| **Code Chi Jin** (`ccjin`) | Runs a repository's tests and builds and keeps a receipt of each run. This repository |
+| **Code Chi Jin** (`ccjin`) | Runs a repository's tests and builds and keeps a receipt of each run (this repository) |
 | [Code Chi Wuji](https://github.com/codedaptive/wuji) (`ccwuji`) | Writes git history for a team of agents; the repository stays plain git |
 | Code Chi Xiu (`ccxiu`) | Changes source code by name: edits, renames, moves and deletes across files |
 | [`ccvcslib`](https://github.com/codedaptive/ccvcslib) | The Rust library through which every Code Chi tool asks version control its questions. Jin builds against it |

@@ -1,5 +1,5 @@
 use super::init_json::init_json;
-use crate::seam::{CheckFileOutcome, InitOutcome};
+use crate::seam::{CheckFileOutcome, GitattributesLine::{Added, Replaced, There}, InitOutcome};
 use checks::Shape;
 
 #[test]
@@ -19,7 +19,7 @@ fn init_json_is_one_object_in_key_order() {
         (
             noted,
             false,
-            false,
+            There,
             "{\"verb\":\"init\",\"check_file\":\"written\",\"shapes\":[\"pytest\"],\"checks\":[\"pytest\"],\
              \"notes\":[\"pytest read ../conftest.py\",\"pytest is \\\"drafted\\\"\"],\"why\":null,\
              \"folder\":\"there\",\"gitattributes\":\"there\",\"changed\":true,\"exit\":0,\
@@ -28,7 +28,7 @@ fn init_json_is_one_object_in_key_order() {
         (
             cargo,
             true,
-            true,
+            Added,
             "{\"verb\":\"init\",\"check_file\":\"written\",\"shapes\":[\"cargo workspace\"],\
              \"checks\":[\"core-unit\",\"core-integration\"],\"notes\":[],\"why\":null,\"folder\":\"made\",\
              \"gitattributes\":\"added\",\"changed\":true,\"exit\":0,\
@@ -37,21 +37,21 @@ fn init_json_is_one_object_in_key_order() {
         (
             CheckFileOutcome::Kept { tracked: true },
             false,
-            false,
+            There,
             "{\"verb\":\"init\",\"check_file\":\"kept\",\"shapes\":[],\"checks\":[],\"notes\":[],\"why\":null,\
              \"folder\":\"there\",\"gitattributes\":\"there\",\"changed\":false,\"exit\":0,\"next\":\"ccjin checks\"}\n",
         ),
         (
             no_shape,
             true,
-            false,
+            Replaced,
             "{\"verb\":\"init\",\"check_file\":\"no shape\",\"shapes\":[],\"checks\":[],\"notes\":[],\
-             \"why\":\"no \\\"Cargo.toml\\\" here\",\"folder\":\"made\",\"gitattributes\":\"there\",\
+             \"why\":\"no \\\"Cargo.toml\\\" here\",\"folder\":\"made\",\"gitattributes\":\"replaced\",\
              \"changed\":true,\"exit\":0,\"next\":\"write jin.toml by hand\"}\n",
         ),
     ];
-    for (check_file, made_folder, added_line, expected) in rows {
-        let outcome = InitOutcome { check_file, made_folder, added_line };
+    for (check_file, made_folder, gitattributes, expected) in rows {
+        let outcome = InitOutcome { check_file, made_folder, gitattributes };
         assert_eq!(init_json(&outcome), expected, "{outcome:?}");
     }
 }

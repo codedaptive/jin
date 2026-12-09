@@ -9,7 +9,7 @@ fn sort_reads_classifies_tracked_reads() {
         "example".into(), "jin.toml".into(), vec!["true".into()], Kind::Command,
         Cover::Paths(vec!["src".into()]),
     );
-    check.also = vec!["fixtures/kept.txt".into()];
+    check.also = vec!["fixtures/kept.txt".into(), "src/kept/".into()];
     check.ignore = vec!["Cargo.lock".into(), "gen.rs".into()];
     check.results = Some("results.xml".into());
     let rows = [
@@ -24,6 +24,7 @@ fn sort_reads_classifies_tracked_reads() {
         ("src/gen.rs", true, "ignored"),
         ("fixtures/gen.rs", true, "left_out"),
         ("fixtures/kept.txt", true, "neither"),
+        ("src/kept/gen.rs", true, "neither"),
     ];
     let read: BTreeSet<String> = rows.iter().map(|(path, _, _)| (*path).into()).collect();
     let tracked: BTreeSet<String> = rows.iter().filter(|(_, tracked, _)| *tracked).map(|(path, _, _)| (*path).into()).collect();

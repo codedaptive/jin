@@ -37,13 +37,14 @@ mod has_pytest;
 mod in_cover;
 mod is_cover_glob;
 mod is_never_covered;
+mod is_receipt_folder;
 mod kind;
 mod kind_word;
 mod launcher;
 mod launcher_for;
 mod launchers;
-mod line_col;
 mod line_index;
+mod line_index_line_col;
 mod line_index_new;
 mod measure_number;
 mod manifest_file;
@@ -105,7 +106,9 @@ mod with_check_table;
 #[cfg(test)]
 mod integration;
 #[cfg(test)]
-pub(crate) mod read_counts;
+pub(crate) mod line_indexes;
+#[cfg(test)]
+pub(crate) mod parses;
 #[cfg(test)]
 pub(crate) mod test_file;
 #[cfg(test)]
@@ -126,6 +129,7 @@ pub use glob_matches::glob_matches;
 pub use in_cover::in_cover;
 pub use is_cover_glob::is_cover_glob;
 pub use is_never_covered::is_never_covered;
+pub use is_receipt_folder::is_receipt_folder;
 pub use kind::Kind;
 pub use kind_word::kind_word;
 pub use launcher::Launcher;

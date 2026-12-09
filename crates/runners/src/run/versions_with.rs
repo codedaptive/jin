@@ -25,9 +25,10 @@ type Ask<'a> = dyn Fn(&Cmd, &OsStr, &[OsString]) -> Option<String> + 'a;
 /// reads nothing): `Pinned` (a lock names the pytest a launcher starts) is never asked and is left out of the map,
 /// declared or not; `Unreadable` is never asked and is `(unreadable)`; `Ask`, or a runner with no `probe_plan`, is
 /// asked through the runner's `version_probe`, reading Jin's environment through `inherited`, or, with no runner or
-/// no `version_probe`, `<tool> --version`. The run and status call this with the same `base` and reader, so they give
-/// the same map. `ask` gives what the program printed, or None when it could not be run or read. Any other tool the
-/// runner records, or the check declares, that cannot be run or read is `(unreadable)`.
+/// no `version_probe`, `<tool> --version`; a probe that gives no form leaves the tool `(unreadable)`. The run and
+/// status call this with the same `base` and reader, so they give the same map. `ask` gives what the program printed,
+/// or None when it could not be run or read. Any other tool the runner records, or the check declares, that cannot be
+/// run or read is `(unreadable)`.
 pub(crate) fn versions_with(
     check: &Check,
     base: &Cmd,
@@ -43,7 +44,7 @@ pub(crate) fn versions_with(
     let not_asked = RefCell::new(BTreeSet::new());
     let mut versions = versions_from(check, &|tool| {
         let (program, args) = match tool_form(tool) {
-            Some((form_probe, _)) => form_probe(tool, base, inherited),
+            Some((form_probe, _)) => form_probe(tool, base, inherited)?,
             None => match plan.map_or(ProbePlan::Ask, |plan| plan(tool, base, &read_root_file)) {
                 ProbePlan::Pinned => {
                     not_asked.borrow_mut().insert(tool.to_owned());
@@ -51,7 +52,7 @@ pub(crate) fn versions_with(
                 }
                 ProbePlan::Unreadable => return None,
                 ProbePlan::Ask => match probe {
-                    Some(probe) => probe(tool, base, inherited),
+                    Some(probe) => probe(tool, base, inherited)?,
                     None => (tool.into(), vec!["--version".into()]),
                 },
             },
