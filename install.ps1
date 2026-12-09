@@ -1,7 +1,8 @@
 # install.ps1 - ccjin Windows installer
 #
 # Downloads a prebuilt ccjin.exe from GitHub Releases, verifies it against the
-# release's checksums.txt, and places it on your PATH. No build tools required.
+# release's checksums.txt (whose minisign signature it checks first, against an
+# embedded key) and places it on your PATH. No build tools required.
 #
 # Do NOT pipe this script into the interpreter (`irm ... | iex`): that runs
 # remote code before you can review it. Download it, review it, then run it.
@@ -40,9 +41,19 @@ function Remove-FromUserPath([string]$Dir) {
 }
 
 if ($Uninstall) {
-    if (Test-Path $InstallDir) { Remove-Item -Recurse -Force $InstallDir }
-    Remove-FromUserPath $InstallDir
-    Write-Host "ccjin removed ($InstallDir and its PATH entry)."
+    # Remove only what install placed: ccjin.exe, the folder if that leaves it empty, and the
+    # PATH entry only once the folder is gone.
+    $exePath = Join-Path $InstallDir 'ccjin.exe'
+    if (Test-Path $exePath) { Remove-Item -Force $exePath }
+    if ((Test-Path $InstallDir) -and -not (Get-ChildItem -Force $InstallDir | Select-Object -First 1)) {
+        Remove-Item -Force $InstallDir
+    }
+    if (-not (Test-Path $InstallDir)) {
+        Remove-FromUserPath $InstallDir
+        Write-Host "ccjin removed ($exePath, the empty folder and its PATH entry)."
+    } else {
+        Write-Host "ccjin.exe removed from $InstallDir; the folder holds other files, so it and its PATH entry were left."
+    }
     exit 0
 }
 
@@ -63,7 +74,48 @@ if (-not $Version) { Write-Error 'ccjin: could not resolve the latest version; s
 if (-not $Version.StartsWith('v')) { $Version = "v$Version" }
 if ($Version -notmatch '^v[0-9]+(\.[0-9]+){2}(-[0-9A-Za-z.-]+)?$') { Write-Error "ccjin: invalid version: $Version"; exit 1 }
 
-# 3. Download the archive and checksums.txt; verify the sha256 before extracting.
+# The release public key, embedded byte-identical to distribution/minisign.pub (line 2), so a
+# compromised download host cannot substitute a key. Key id BC4D1E6ABCB5B788.
+$MinisignPubKeyB64 = 'RWSIt7W8ah5NvMXMLQ3+T2flXrQ+J6xoDxDrL62I+8iEkR04YIAlXa12'
+
+function Test-MinisignSignature([string]$ChecksumsFile, [string]$SigFile, [string]$WorkDir) {
+    # Verification uses the minisign binary (.NET has no Ed25519 on Windows PowerShell 5.1). When it
+    # is missing, a hash-pinned minisign 0.12 release is downloaded for this run: it only supplies the
+    # verifier; the trust anchor is the embedded key above. If no verifier can be had, install aborts.
+    if (-not (Get-Command minisign -ErrorAction SilentlyContinue)) {
+        Write-Host '  minisign not found; fetching a hash-pinned copy...'
+        try {
+            $msUrl = 'https://github.com/jedisct1/minisign/releases/download/0.12/minisign-0.12-win64.zip'
+            $msSha256 = '37B600344E20C19314B2E82813DB2BFDCC408B77B876F7727889DBD46D539479'
+            $msZip = Join-Path $WorkDir 'minisign-win64.zip'
+            $msDir = Join-Path $WorkDir 'minisign-bin'
+            Invoke-WebRequest -Uri $msUrl -OutFile $msZip -UseBasicParsing
+            $got = (Get-FileHash -Path $msZip -Algorithm SHA256).Hash
+            if ($got -ne $msSha256) { throw "minisign archive SHA-256 mismatch (expected $msSha256, got $got)" }
+            Expand-Archive -Path $msZip -DestinationPath $msDir -Force
+            # The archive carries aarch64 and x86_64 builds; take the one for this machine.
+            $msArch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64' -or $env:PROCESSOR_ARCHITEW6432 -eq 'ARM64') { 'aarch64' } else { 'x86_64' }
+            $msExe = Get-ChildItem -Path $msDir -Recurse -Filter minisign.exe | Where-Object { $_.FullName -like "*$msArch*" } | Select-Object -First 1
+            if (-not $msExe) { $msExe = Get-ChildItem -Path $msDir -Recurse -Filter minisign.exe | Select-Object -First 1 }
+            if ($msExe) { $env:Path = "$($msExe.DirectoryName);$env:Path" }
+        } catch {
+            Write-Host "  minisign bootstrap failed: $($_.Exception.Message)"
+        }
+    }
+    if (-not (Get-Command minisign -ErrorAction SilentlyContinue)) {
+        Write-Error 'ccjin: release signature verification needs minisign and it could not be fetched. Install it (winget install minisign, scoop install minisign, or choco install minisign) and run this again.'
+        exit 1
+    }
+    $pubKey = Join-Path $WorkDir 'minisign.pub'
+    [IO.File]::WriteAllText($pubKey, "untrusted comment: minisign public key BC4D1E6ABCB5B788`n$MinisignPubKeyB64`n", [Text.Encoding]::ASCII)
+    $result = & minisign -V -p $pubKey -m $ChecksumsFile -x $SigFile 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "ccjin: signature verification FAILED for checksums.txt; do not proceed. $result"
+        exit 1
+    }
+}
+
+# 3. Download the archive, checksums.txt and its signature; verify both before extracting.
 $asset = "ccjin-$Version-windows-$arch.zip"
 $base = "https://github.com/$Repo/releases/download/$Version"
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ("ccjin-" + [Guid]::NewGuid().ToString('N'))
@@ -72,6 +124,9 @@ try {
     Write-Host "Installing ccjin $Version (windows-$arch)..."
     Invoke-WebRequest -Uri "$base/$asset" -OutFile (Join-Path $tmp $asset) -UseBasicParsing
     Invoke-WebRequest -Uri "$base/checksums.txt" -OutFile (Join-Path $tmp 'checksums.txt') -UseBasicParsing
+
+    Invoke-WebRequest -Uri "$base/checksums.txt.minisig" -OutFile (Join-Path $tmp 'checksums.txt.minisig') -UseBasicParsing
+    Test-MinisignSignature (Join-Path $tmp 'checksums.txt') (Join-Path $tmp 'checksums.txt.minisig') $tmp
 
     $line = Get-Content (Join-Path $tmp 'checksums.txt') | Where-Object { ($_ -split '\s+')[1] -eq $asset } | Select-Object -First 1
     if (-not $line) { Write-Error "ccjin: no checksum for $asset in checksums.txt."; exit 1 }

@@ -18,16 +18,25 @@ set -eu
 
 REPO="${CCJIN_REPO:-codedaptive/jin}"
 
-# macOS: the signing certificate must be Codedaptive's Developer ID Application
-# identity. Gatekeeper alone accepts any notarized publisher; this pins ours.
-MACOS_CODESIGN_REQUIREMENT="${CCJIN_MACOS_CODESIGN_REQUIREMENT:-certificate leaf[subject.CN] = \"Developer ID Application: Codedaptive\"}"
+# macOS: the binary must be signed by an Apple-issued certificate of Codedaptive's
+# team (G94X5T5GK7, the Developer ID Application identity release.yml signs with).
+# Gatekeeper alone accepts any notarized publisher; this pins ours.
+MACOS_CODESIGN_REQUIREMENT="${CCJIN_MACOS_CODESIGN_REQUIREMENT:-anchor apple generic and certificate leaf[subject.OU] = \"G94X5T5GK7\"}"
 INSTALL_DIR="${CCJIN_INSTALL_DIR:-$HOME/.ccjin/bin}"
 BIN_DIR="${CCJIN_BIN_DIR:-$HOME/.local/bin}"
 
 if [ "${1:-}" = "--uninstall" ]; then
-  rm -f "$BIN_DIR/ccjin"
-  rm -rf "$HOME/.ccjin"
-  echo "ccjin removed ($HOME/.ccjin, $BIN_DIR/ccjin)."
+  # Remove only what install placed: the binary, the folder if that leaves it
+  # empty, and the PATH link if it points into the install folder.
+  if [ -L "$BIN_DIR/ccjin" ] && [ "$(readlink "$BIN_DIR/ccjin")" = "$INSTALL_DIR/ccjin" ]; then
+    rm -f "$BIN_DIR/ccjin"
+  fi
+  rm -f "$INSTALL_DIR/ccjin"
+  rmdir "$INSTALL_DIR" 2>/dev/null || true
+  if [ "$INSTALL_DIR" = "$HOME/.ccjin/bin" ]; then
+    rmdir "$HOME/.ccjin" 2>/dev/null || true
+  fi
+  echo "ccjin removed ($INSTALL_DIR/ccjin and its link in $BIN_DIR); other files were left."
   exit 0
 fi
 
@@ -133,7 +142,7 @@ tar -xzf "$tmp/ccjin.tar.gz" -C "$tmp"
 
 # macOS: the signature, the pinned publisher and Gatekeeper, before placing it.
 if [ "$os" = "macos" ]; then
-  codesign --verify --deep --strict --requirement "$MACOS_CODESIGN_REQUIREMENT" "$tmp/ccjin" \
+  codesign --verify --deep --strict --requirement "=$MACOS_CODESIGN_REQUIREMENT" "$tmp/ccjin" \
     || { echo "ccjin: codesign verification failed (signature or signer identity)." >&2; exit 1; }
   spctl --assess --type execute "$tmp/ccjin" \
     || { echo "ccjin: Gatekeeper assessment failed." >&2; exit 1; }
