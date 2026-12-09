@@ -7,7 +7,10 @@
 
 ## What changed in the spec
 - **Section 4, the check file, and section 7, "Out of review".** The line `ccjin init` adds to `.gitattributes` is
-  now `validation/jin/** -diff merge=binary`. It was `validation/jin/** -diff`.
+  now `validation/jin/** -diff merge=binary`. It was `validation/jin/** -diff`. Where `.gitattributes` holds a line
+  equal to that earlier one, `ccjin init` puts the new line in its place; otherwise it adds the new line; every other
+  line is left as it is (Orc-Jin #7632). So running `ccjin init` again brings an existing repository up to date, and
+  a line someone wrote with more on it is theirs and stays.
 - **Section 7, "Parallel work merges without conflicting text"** (the heading said "without conflict"). Git can
   report a conflict where two branches each replaced the same receipt, reading the old file as renamed two ways. It
   is resolved by keeping both new receipts, each with the text its own side wrote, and leaving out the one both
