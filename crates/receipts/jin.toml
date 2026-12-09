@@ -15,8 +15,8 @@ covers = "package"
 tools  = ["git"]
 level  = "zone"
 
-# V-1, the store rebuild+answer median: threshold 436 ms = 1.5 x 290.7 ms, held at tests/validation/main.rs:34
-# (source main.rs:5-6, receipts #1682). V-2, proof_at_commit over 1,000 checks and 5,000 files: threshold 30 s,
+# V-1, the store rebuild+answer CPU median: threshold 277 ms CPU = 1.5 x 184.6 ms, held at tests/validation/main.rs:54
+# (source main.rs:8-10, receipts REQ-104). V-2, proof_at_commit over 1,000 checks and 5,000 files: threshold 30 s,
 # Orc-Jin #3913 (tests/validation/proven_many_checks.rs:23). Heap: hashing a 65 MiB file through blob_id_from_reader
 # stays under 1 MiB of extra heap, Orc-Jin #5339 (for creator #5336), held at tests/validation/memory.rs:95; the test
 # asserts it, and --nocapture keeps "extra heap: N bytes" in the log. Proof heap: under 4 MiB, held at
