@@ -51,16 +51,16 @@
     "level": "integration"
   },
   "code": {
-    "after": "db6a2f31504b3a4ad0a9eb1f032c9a1c2ebefbbe48ff9da2be8f29fc22e6eb99",
-    "before": "db6a2f31504b3a4ad0a9eb1f032c9a1c2ebefbbe48ff9da2be8f29fc22e6eb99",
+    "after": "e49c5b96bf39b5a7ccefc229dc258db6355993d613b687b083cdc39dcfb88879",
+    "before": "e49c5b96bf39b5a7ccefc229dc258db6355993d613b687b083cdc39dcfb88879",
     "clean": true,
-    "commit": "e3c35c2e53c856a19402ebca4cb933a80fbd7dd1",
+    "commit": "4bb63d9d8719dc49b6b8899df8f5bb031367ad99",
     "cover": "package",
     "files": {
       ".gitattributes": "80a5ca22cdb8f60cda37e75c7f4119843298c12bd60c84c9b8f3c1d6b7c94ba2",
       ".gitignore": "44fc927c9005ee6fdb01d5810d6703d2398b9af06b06814d204cc9483c6d2e64",
-      "Cargo.lock": "019512f4465652da69549f61717f0cde4a27f18b03bbf293a269070daef44f91",
-      "Cargo.toml": "fa8f1cfbf35ea36639f6c13169f6437cc983e43ea646d72810c6c6d64d5a73fb",
+      "Cargo.lock": "d2e2cc36ec94da6a2b89272f0471609c4ccd0ce526487d273a657ec2e634c756",
+      "Cargo.toml": "04cb9044c5244aae3f65dfa3b08d8b29c28b79a91c130088c017bcaa19967e44",
       "LICENSE": "b2af7992da6bef9961df449d7ada518cf62360ee76dc4c6c638419ac9d9fbc28",
       "Makefile": "c8bad45a6d5e55df5a20dd1b38e16f748e073338526aff7a1bd91b2c7e494fd8",
       "NOTICES": "ba7df89ae6b8d7ddd83ace6951b50992420f56d59107946613fa982702a6b230",
@@ -2556,10 +2556,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "ad8ef7e0344753d2",
+  "id": "3a72a4cac9ef3073",
   "log": {
-    "chars": 4852,
-    "hash": "ccafddae7dc75d42e095ccde90deb2e9eef07c01a7ca3fec2b8f860af46128b3"
+    "chars": 4945,
+    "hash": "fa0e9ae6862e5e26ffb1482fe4f241d23126186f2004a47db1acc35604fd7ffc"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -2569,7 +2569,7 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "1ffa4cca31ce809bba08a18d51309c627356dc516b6cdecf282b386a975d83cc",
+  "signature": "c1157a209c3544b0ace9b5bd9d7c6d41d358240de39a9bd742a64ad7987f8ba7",
   "tests": {
     "earlier_list": "db858da27272ec2e",
     "failed": 0,
@@ -2580,11 +2580,11 @@
     "skipped": 0
   },
   "time": {
-    "build_seconds": 16.94,
-    "cpu_seconds": 25.1,
+    "build_seconds": 12.06,
+    "cpu_seconds": 26.39,
     "load": null,
-    "started_ms": 1796804358126,
-    "wall_seconds": 266.166395084
+    "started_ms": 1796805465638,
+    "wall_seconds": 281.265845875
   },
   "tools": {
     "cargo": "1.95.0",
