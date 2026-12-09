@@ -40,7 +40,8 @@ pub(crate) fn reply_with_receipt(
         _ => false,
     };
     if pass && !owed.is_empty() {
-        // After a run its own report is the base, so the file it wrote, what it replaced and settled and its numbers stay.
+        // After a run its own report is the base, so the file it wrote, what it replaced and settled and its numbers
+        // stay.
         return (owed_report(ran.unwrap_or(base), Some(receipt), &owed), count);
     }
     match ran {
@@ -51,8 +52,9 @@ pub(crate) fn reply_with_receipt(
 
 /// `receipt` answering the check, after the receipts `remove_agreeing_locked_parallel` removes for `key` (older
 /// receipts of this platform whose build signature does not check, and test lists no receipt file names) are removed.
-/// When the check is parallel (`parallel`, its `parallel` flag), the removal takes only the check's lock, then the index
-/// lock, so it does not wait for other checks in the folder; otherwise it takes the folder's lock first (spec s11).
+/// When the check is parallel (`parallel`, its `parallel` flag), the removal takes only the check's lock, then the
+/// index lock, so it does not wait for other checks in the folder; otherwise it takes the folder's lock first (spec
+/// s11).
 fn answered(
     base: CheckReport,
     receipt: &Receipt,

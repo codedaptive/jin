@@ -1,6 +1,6 @@
 //! selected_checks: the declared checks a selection names, refused whole when any takes in a left-out path, and the
 //! folder read that refusal made.
-//! No sibling unit test: it runs git. The integration wired_run tests (seam::wired_run_integration) prove it.
+//! No sibling unit test: it runs git. The integration wired_run tests (integration::wired_run_tests) prove it.
 use super::declared_checks::declared_checks;
 use super::disk_reader::DiskReader;
 use super::covered_left_out::covered_left_out;

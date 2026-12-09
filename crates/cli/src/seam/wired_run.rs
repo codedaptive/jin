@@ -1,4 +1,6 @@
 //! wired_run: what `ccjin run` does through the checks, runners and receipts crates (spec s6 `ccjin run`, s7, s8, s11).
+//! No sibling unit test: it runs git and checks. The integration wired_run tests (integration::wired_run_tests)
+//! prove it.
 use super::run_one::run_one;
 use super::seam_error_from_git::seam_error_from_git;
 use super::selected_checks::selected_checks;

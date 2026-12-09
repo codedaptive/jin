@@ -33,6 +33,8 @@ fn left_out_nested_check_file_is_read() {
     assert_eq!(sparse.code, Some(0), "{sparse:?}");
     assert!(repo.0.join("jin.toml").is_file());
     assert!(!repo.0.join("out/jin.toml").exists());
+    let d = crate::seam::declared_checks(&repo.0).unwrap();
+    assert!(d.files.iter().any(|f| f.path == "out/jin.toml"), "{:?}", d.files);
 
     for verb in ["checks", "status"] {
         let (code, out, err) = repo.run(&[verb, "--json"]);
@@ -135,7 +137,18 @@ fn listing_failed_check_file_missing() {
     let (code, out, err) = repo.run(&["checks", "--json"]);
     assert_eq!(code, 5, "{out} {err}");
     let answer: Value = serde_json::from_str(&out).unwrap();
-    assert!(answer.to_string().contains("out/jin.toml"), "{out}");
+    // JSON.md: exit 5 names every check file ccjin could not check, here the one missing while the listing fails.
+    assert_eq!(answer["problems"].as_array().map(Vec::len), Some(1), "{out}");
+    assert_eq!(answer["problems"][0]["file"], "out/jin.toml", "{out}");
+}
+
+#[cfg(unix)]
+#[test]
+fn failed_listing_check_problems_take_precedence() {
+    if !super::child_path::child_path("integration::left_out_check_file_tests::failed_listing_check_problems_take_precedence", true) {
+        return;
+    }
+    super::jj_missing_verb_tests::problems_before_failed_listing();
 }
 
 #[test]

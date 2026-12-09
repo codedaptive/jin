@@ -1,6 +1,7 @@
 //! unknown_check_files: the check files ccjin cannot tell left out from deleted, when the folder's absent paths cannot
 //! be listed (spec s9: a file it could not check is never passed).
 use super::is_check_file::is_check_file;
+use crate::report::LISTING_FIX;
 use runners::Absence;
 
 /// When `absent` (`runners::absent_paths`) is an error, one problem for each check file of `not_checked_out` (the
@@ -24,7 +25,7 @@ pub(crate) fn unknown_check_files(
                 "ccjin could not check this check file: it is not on disk and the paths this folder leaves out \
                  cannot be listed, so it cannot be told left out from deleted: {e}"
             ),
-            fix: "make the listing work (in a jj folder, where jj runs), then run again".to_string(),
+            fix: LISTING_FIX.to_string(),
         })
         .collect()
 }

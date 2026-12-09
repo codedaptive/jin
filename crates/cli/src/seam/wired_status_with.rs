@@ -1,14 +1,13 @@
 //! wired_status_with: what `ccjin status` answers through the checks, receipts and runners crates (spec s8), with the
 //! runners crate's folder read and tool versions and receipts' entry digest taken through `StatusSeams`.
 //! No sibling unit test: it reads git and the store; integration/one_folder_read_tests proves it.
-use super::absent_listing_failed::absent_listing_failed;
 use super::check_base::check_base;
 use super::declared_checks::declared_checks;
 use super::disk_reader::DiskReader;
 use super::index_paths::index_paths;
-use super::jj_missing::jj_missing;
 use super::narrowing_for::narrowing_for;
 use super::problem_from_checks::problem_from_checks;
+use super::read_unless_jj_missing::read_unless_jj_missing;
 use super::receipt_read_once::receipt_read_once;
 use super::refused_notes::refused_notes;
 use super::shared_versions::shared_versions;
@@ -31,18 +30,18 @@ use std::path::Path;
 /// (`narrowed_for_platforms`); `--anywhere` counts any platform and tools and asks no version. With no receipt left to
 /// count by default, the check's receipts from any platform and tools (`reads.anywhere`) name the platform or the tool
 /// that differs. `--here` changes nothing. It does not read the checks' outside inputs (spec s8). The folder is read
-/// once (`seams.read_folder`; a read that failed at listing the absent paths (`absent_listing_failed`) in a jj folder
-/// whose jj is missing is `SeamError::NotAvailable` jj, spec s9; any other failed read leaves each check unproven with
-/// why): each check takes its hash from that read, with the package paths the hash was taken over
-/// (`covered_hash_and_package_in`), so what changed is named over the same package without resolving it again; the
+/// once (`seams.read_folder`; a read stopped by a missing jj is `SeamError::NotAvailable` jj,
+/// `read_unless_jj_missing`; any other failed read leaves each check unproven with why): each check takes its hash
+/// from that read, with the package paths the hash was taken over (`covered_hash_and_package_in`), so what changed is
+/// named over the same package without resolving it again; the
 /// check files are indexed once (`checks::CheckIndex`) for every check's definition hash, and a check whose receipt is
 /// on other covered code names what changed by digesting its covered subset (`seams.entry_digest`) from the read's own
 /// entries, copying none, against the covered files that receipt's own file records (`stood_files`). A receipt file is
-/// read whole (`receipt_read_once`, one answer kept per check, the last file read): that read gives the covered files,
-/// and the shown receipt's parts (`with_receipt_parts`) when it is still the last read. The store is opened once the
-/// check files have no problem, before any check is selected, so a status that selects none still opens it; any file
-/// under validation/jin/ that its index holds as not a receipt (`refused_files`) is a problem naming it (exit 2) before
-/// any answer. A store copy that is not a receipt, from any platform, whether refused when the index was built
+/// read whole (`receipt_read_once`, one answer kept per check, the last file read): that read gives the covered files
+/// and the shown receipt's parts (`with_receipt_parts`), read again only when it is not the last read. The store is
+/// opened once the check files have no problem, before any check is selected, so a status that selects none still
+/// opens it; any file under validation/jin/ that its index holds as not a receipt (`refused_files`) is a problem naming
+/// it (exit 2) before any answer. A store copy that is not a receipt, from any platform, whether refused when the index was built
 /// (`refused_notes`) or found so when status reads it (`without_bad_store_copies`, before narrowing), is passed over,
 /// so the answer is as after a deleted store and no reason names it, with one note per copy after the check's other
 /// notes; a copy that cannot be read (`Io`) gets no note, and a receipt file that cannot be read leaves the check
@@ -86,10 +85,7 @@ pub(crate) fn wired_status_with(
     }
     let refused = store.refused_copies();
     let check_index = checks::CheckIndex::new(&d.files);
-    let read = (seams.read_folder)(&d.top);
-    if read.as_ref().is_err_and(|why| absent_listing_failed(why)) && jj_missing(&d.top) {
-        return Err(SeamError::NotAvailable { tool: "jj".into() });
-    }
+    let read = read_unless_jj_missing(&d.top, (seams.read_folder)(&d.top))?;
     let disputed_tests = |dispute: &receipts::Dispute| store.disputed_tests_in_folder(dispute);
     let read_full = |path: &Path| receipts::read_full_receipt_file(path);
     let now = receipts::now_ms();

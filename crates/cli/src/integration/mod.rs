@@ -1,6 +1,7 @@
 //! Zone integration tests of ccjin across its modules: run_main with a fake seam and a HOME each test makes,
 //! and `ccjin init`, `ccjin run`, `ccjin checks`, `ccjin clean`, `ccjin status`, `ccjin proven`, `ccjin show`,
 //! `ccjin stats` and `ccjin reproduce` (with and without `--at`) through `Wired` in a git repository each test makes,
+//! `Wired.run` itself with and without `ccwuji` on PATH,
 //! non-colocated jj folders, and `wired_status_with` with counting seams.
 
 mod broken_run_moved_results_tests;
@@ -54,3 +55,6 @@ mod stats_verb_tests;
 mod status_changed_files_tests;
 mod status_sparse_query_fails_tests;
 mod status_verb_tests;
+mod wired_run_tests;
+#[cfg(unix)]
+mod wuji_child;

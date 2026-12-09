@@ -4,6 +4,7 @@ use super::problem_from_checks::problem_from_checks;
 use super::proof_by_narrowing::proof_by_narrowing;
 use super::proven_refusals::proven_refusals;
 use super::seam_error_from_git::seam_error_from_git;
+use super::shared_versions::shared_versions;
 use super::SeamError;
 use crate::args::ProvenArgs;
 use crate::proof::proof_report;
@@ -18,7 +19,8 @@ use std::path::Path;
 /// under validation/jin/, read from git, under `args`' `--sealed`, `--here`, `--max-age` and `--flaky-ok`. No store is
 /// opened and nothing is checked out, so any commit answers, and without `--here` every clone gives the same answer.
 /// The working folder is read only to find the repository, and under `--here` for this machine's tools' versions, asked
-/// there for each of the commit's checks, and then the answer depends on who asks. Only a receipt validly signed by the
+/// there once for each set of the commit's checks that ask them the same way (`shared_versions`), and then the answer
+/// depends on who asks. Only a receipt validly signed by the
 /// build that made it counts, whatever that build; any other leaves its platform absent, an older receipt on it not
 /// reached, so it leaves the check unproven, never failed. The commit's check-file problems, a package cover that
 /// cannot be resolved (as a check-file problem naming its fix) and the files under validation/jin/ at the commit that
@@ -75,7 +77,8 @@ fn narrowed_proof(top: &Path, args: &ProvenArgs) -> Result<(NarrowedProof, Vec<N
         return Ok(proof_by_narrowing(base, &plain, Vec::new()));
     }
     let declared = seen.into_inner();
-    let versions = |c: &Check| runners::tool_versions(c, top);
+    let tool_versions = |c: &Check| runners::tool_versions(c, top);
+    let versions = shared_versions(&tool_versions);
     let reads = narrowings_by_here(&declared, &versions, plain.max_age_ms, plain.flaky_ok, plain.now_ms)
         .into_iter()
         .map(|(narrowing, ids)| {

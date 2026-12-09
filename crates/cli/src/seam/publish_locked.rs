@@ -12,7 +12,8 @@ use super::SeamError;
 /// Publishes `output` into `store` under `check`'s run locks through `Store::publish_staged_locked`, which says on
 /// stderr through `say_waiting` each `WAIT_LINE_EVERY` it waits, takes the folder's lock unless the check is parallel
 /// and then the check's own, and reads the store's index again once it holds them. It publishes with `output.scope`:
-/// a whole run's receipt goes into validation/jin/ too, a `RunScope::Reproduce` one stays in the store (spec s14).
+/// a whole run's receipt goes into validation/jin/ too unless its verdict is `not available`, a `RunScope::Reproduce`
+/// one stays in the store (spec s14).
 /// Each failure broke the run, with its own text.
 pub(super) fn publish_locked(store: &mut Store, output: StagedRunOutput, check: &Check) -> Result<Published, SeamError> {
     store.publish_staged_locked(&check.id, check.parallel, WAIT_LINE_EVERY, &mut say_waiting, output).map_err(|error| {

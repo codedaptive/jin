@@ -26,8 +26,7 @@ use crate::proof::cover_refs_with;
 /// else not observed, and the build time is measured when `inputs.build` is, else not observed; `time` keeps the
 /// measured seconds, and a time not measured has no number (a wall or CPU field holds the 0.0 sealing writes,
 /// `build_seconds` is `None`). `log` is `inputs.log`, the staged copy's log part.
-// `..Default::default()` fills no field of this literal today (every FullReceipt field is set); it stays so the literal
-// still compiles when receipts adds a field, and clippy's `needless_update` is allowed for that.
+// Every FullReceipt field is set; `..Default::default()` keeps the literal compiling when receipts adds a field.
 #[allow(clippy::needless_update)]
 pub fn full_receipt_from_run(
     check: &Check,

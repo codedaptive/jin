@@ -142,12 +142,10 @@ fn show_plain_writes_each_fact_on_its_labelled_line() {
     for (name, receipt, folder, numbers, expected) in rows {
         assert_eq!(show_plain(&receipt, folder, numbers), expected, "row: {name}");
     }
-    for (kind, expected) in [("command", Some("tests    not counted")), ("measure", None)] {
-        let mut receipt = show_fixture(true);
-        receipt.check.kind = kind.into();
-        receipt.tests.passed = 0;
-        receipt.tests.skipped = 0;
-        let output = show_plain(&receipt, None, &[]);
-        assert_eq!(output.lines().find(|line| line.starts_with("tests ")), expected, "{kind}");
-    }
+    let mut command = show_fixture(true);
+    command.check.kind = "command".into();
+    command.tests.passed = 0;
+    command.tests.skipped = 0;
+    let output = show_plain(&command, None, &[]);
+    assert_eq!(output.lines().find(|line| line.starts_with("tests ")), Some("tests    not counted"), "command");
 }

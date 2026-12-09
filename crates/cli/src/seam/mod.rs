@@ -53,6 +53,7 @@ mod publish_locked;
 mod ran_broken;
 mod ran_reply;
 mod read_declared;
+mod read_unless_jj_missing;
 mod receipt_read_once;
 mod refusal_answer;
 mod refused_notes;
@@ -112,6 +113,9 @@ pub use shown::Shown;
 pub use wired::Wired;
 pub(crate) use status_seams::StatusSeams;
 pub(crate) use wired_status_with::wired_status_with;
+// For the ZIT integration::left_out_check_file_tests, which checks the check files a declaration read.
+#[cfg(test)]
+pub(crate) use declared_checks::declared_checks;
 
 #[cfg(test)]
 mod absent_listing_failed_tests;
@@ -143,6 +147,8 @@ mod glob_free_folder_tests;
 mod glob_notes_tests;
 #[cfg(test)]
 mod glob_problems_tests;
+#[cfg(test)]
+mod index_paths_tests;
 #[cfg(test)]
 mod is_check_file_tests;
 #[cfg(test)]
@@ -182,6 +188,8 @@ mod proven_refusals_tests;
 #[cfg(test)]
 mod ran_broken_tests;
 #[cfg(test)]
+mod read_unless_jj_missing_tests;
+#[cfg(test)]
 mod refusal_answer_tests;
 #[cfg(test)]
 mod refused_notes_tests;
@@ -215,6 +223,11 @@ mod run_scratch_drop_integration;
 mod seam_error_from_vcs_tests;
 #[cfg(test)]
 mod not_checked_out_paths_tests;
+// It reads files it writes in a temp folder, so it is in the integration group: the unit run skips paths holding
+// `integration::`.
+#[cfg(test)]
+#[path = "not_checked_out_paths_disk_tests.rs"]
+mod not_checked_out_paths_integration;
 #[cfg(test)]
 mod checked_out_paths_tests;
 #[cfg(test)]
@@ -255,10 +268,8 @@ mod wired_show_integration;
 #[cfg(test)]
 #[path = "wired_status_tests.rs"]
 mod wired_status_integration;
-// It runs checks and git, so it is in the integration group: the unit run skips paths holding `integration::`.
 #[cfg(test)]
-#[path = "wired_run_tests.rs"]
-mod wired_run_integration;
+mod with_receipt_parts_tests;
 #[cfg(test)]
 mod with_receipts_line_tests;
 #[cfg(test)]

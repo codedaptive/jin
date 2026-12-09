@@ -26,10 +26,10 @@ use std::path::Path;
 /// disk (any kind of entry) or the sparse patterns leave it out (`kept_check_file`); a deleted one, or none, is
 /// proposed (`propose`). A jin.toml git tracks that is not on disk while the absent paths cannot be listed writes
 /// nothing: not available jj (exit 3) when jj is missing in a jj folder (`jj_missing`), else broken (exit 5); the
-/// propose path refuses likewise through `declared_checks`. Then validation/jin/ is made, with an empty .gitkeep,
-/// when it is missing or holds no entry, and `validation/jin/** -diff` is added to the top .gitattributes when no
-/// line equals it. Every error of the proposal returns before anything is written, and one found in the first draft
-/// before anything is run.
+/// propose path refuses through `declared_checks`: problems in the check files read (exit 2) first, then those two.
+/// Then validation/jin/ is made, with an empty .gitkeep, when it is missing or holds no entry, and
+/// `validation/jin/** -diff` is added to the top .gitattributes when no line equals it. Every error of the
+/// proposal returns before anything is written, and one found in the first draft before anything is run.
 pub(super) fn wired_init(folder: &Path, learn: bool) -> Result<InitOutcome, SeamError> {
     let top = GitVcs::default().working_copy_root(folder).map_err(|e| seam_error_from_git(&e))?;
     let entries = GitVcs::default().tracked_entries(&top).map_err(|e| seam_error_from_git(&e))?;

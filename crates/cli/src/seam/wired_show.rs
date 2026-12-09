@@ -1,7 +1,6 @@
 //! wired_show: what `ccjin show` answers through the receipts crate.
-use super::absent_listing_failed::absent_listing_failed;
 use super::declared_checks::declared_checks;
-use super::jj_missing::jj_missing;
+use super::read_unless_jj_missing::read_unless_jj_missing;
 use super::seam_error_from_git::seam_error_from_git;
 use super::shared_folder::shared_folder;
 use super::{SeamError, Shown};
@@ -65,10 +64,9 @@ pub(crate) fn wired_show(folder: &Path, args: &ShowArgs) -> Result<Option<Shown>
 /// from any platform and tools (`unmatched_for_key`), marked with what keeps it from answering here. Both carry the
 /// owed platforms, the others and whether flaky counts, as every receipt found for the check does. `None` when there
 /// is no check file, no check of that id, or none of these gives a receipt. A folder or covered code that cannot be
-/// read (`runners::read_folder`, `runners::covered_hash_in`) is not an answer but an error: a folder read that failed
-/// at listing the absent paths (`absent_listing_failed`) in a jj folder whose jj is missing (`jj_missing`) is
-/// `SeamError::NotAvailable` jj (exit 3, spec s9); else `SeamError::Broke` ("the code check <id> covers cannot be
-/// read: ..."), which `ccjin show` exits 5 on; so is a key that cannot be made.
+/// read (`runners::read_folder`, `runners::covered_hash_in`) is not an answer but an error: a folder read stopped by a
+/// missing jj is `SeamError::NotAvailable` jj (`read_unless_jj_missing`, exit 3); else `SeamError::Broke` ("the code
+/// check <id> covers cannot be read: ..."), which `ccjin show` exits 5 on; so is a key that cannot be made.
 fn standing_for_check(folder: &Path, store: &Store, args: &ShowArgs) -> Result<Option<Shown>, SeamError> {
     let id = &args.target;
     let d = match declared_checks(folder) {
@@ -79,10 +77,7 @@ fn standing_for_check(folder: &Path, store: &Store, args: &ShowArgs) -> Result<O
         return Ok(None);
     };
     let cannot_read = |why: String| SeamError::Broke(format!("the code check {id} covers cannot be read: {why}"));
-    let jj_stops = |why: &str| absent_listing_failed(why) && jj_missing(&d.top);
-    let folder_read = runners::read_folder(&d.top).map_err(|why| {
-        if jj_stops(&why) { SeamError::NotAvailable { tool: "jj".into() } } else { cannot_read(why) }
-    })?;
+    let folder_read = read_unless_jj_missing(&d.top, runners::read_folder(&d.top))?.map_err(cannot_read)?;
     let hash = runners::covered_hash_in(&folder_read, check).map_err(cannot_read)?;
     let key = receipts::make_key(
         &hash,

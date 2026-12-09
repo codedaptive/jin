@@ -3,8 +3,9 @@ use ccvcslib::{RevisionEntryKind, TrackedEntry, WorkTreeState};
 use runners::Absence;
 use std::path::{Path, PathBuf};
 
-/// A row: its name, the listing, the tracked entries, and the answer. The listing error's answer reads the disk
-/// (`runners::missing_from_disk`), which runners' tests/run_check/missing_from_disk.rs proves.
+/// A row: its name, the listing, the tracked entries, and the answer. Every row's listing is `Ok`, so the answer is
+/// the listing. The `Err` listing's answer, read from the disk, is proved by not_checked_out_paths_disk_tests.rs, and
+/// `runners::missing_from_disk` itself by runners' tests/run_check/missing_from_disk.rs.
 type Row = (&'static str, Result<Vec<(String, Absence)>, String>, Vec<TrackedEntry>, Vec<String>);
 
 /// Every entry is `CheckedOut` and none is on disk under the root the rows pass, so an answer that holds one shows
@@ -14,7 +15,7 @@ fn entry(path: PathBuf) -> TrackedEntry {
 }
 
 #[test]
-fn not_checked_out_paths_keeps_the_listing_or_the_entries_missing_from_disk() {
+fn not_checked_out_paths_keeps_the_listing() {
     let rows: [Row; 2] = [
         ("empty listing gives none", Ok(vec![]), vec![entry("gone.rs".into())], vec![]),
         (
