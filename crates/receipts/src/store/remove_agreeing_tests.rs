@@ -8,56 +8,84 @@ use crate::key::ReceiptKey;
 use crate::lookup::{answer_on_platform, dispute_for_check, CheckRules};
 use crate::platform::current_platform;
 use crate::receipt::{seal_receipt_built, FailingTest, RunScope, SealedReceipt, Verdict};
-use crate::store::{open_store, Store};
+use crate::store::{open_store, publish_fixture, Store};
 
 const BUILD: &str = "build-one";
 
 #[test]
-fn removes_only_this_platforms_older_receipt_and_its_unreferenced_list() {
+fn removes_only_this_platforms_older_unsigned_receipt_and_its_unreferenced_list() {
     let repo = TempDir::new().unwrap();
     let mut store = open_store(repo.path()).unwrap();
     let current = crate::platform::current_platform();
     let other = if current == "linux-x86_64" { "macos-arm64" } else { "linux-x86_64" };
     let (older, _) = test_receipt("unit", &current, 1, Verdict::Proven, &["t::old"]);
-    let older = seal_receipt_built(older.receipt, BUILD);
+    let (agreeing, _) = test_receipt("unit", &current, 2, Verdict::Proven, &["t::agree"]);
+    let agreeing = seal_receipt_built(agreeing.receipt, BUILD);
     let (newer, names) = test_receipt("unit", &current, 3, Verdict::Proven, &["t::new"]);
     let newer = seal_receipt_built(newer.receipt, BUILD);
-    store.publish(&newer, &names, RunScope::Whole, b"", &json!({})).unwrap();
+    let (newer, _) = publish_fixture(&mut store, &newer, &names, RunScope::Whole, b"", &json!({})).unwrap();
     let (other_older, _) = test_receipt("unit", other, 2, Verdict::Proven, &["t::other_old"]);
-    let other_older = seal_receipt_built(other_older.receipt, BUILD);
     let (other_newer, names) = test_receipt("unit", other, 4, Verdict::Proven, &["t::other_new"]);
     let other_newer = seal_receipt_built(other_newer.receipt, BUILD);
-    store.publish(&other_newer, &names, RunScope::Whole, b"", &json!({})).unwrap();
+    let (other_newer, _) =
+        publish_fixture(&mut store, &other_newer, &names, RunScope::Whole, b"", &json!({})).unwrap();
 
     let folder = repo.path().join("validation/jin/unit");
-    let older_file = folder.join(format!("{}.json", older.receipt.id));
-    let newer_file = folder.join(format!("{}.json", newer.receipt.id));
-    let other_older_file = folder.join(format!("{}.json", other_older.receipt.id));
-    let other_newer_file = folder.join(format!("{}.json", other_newer.receipt.id));
-    let older_list = folder.join(format!("tests-{}.txt", older.receipt.tests.list));
-    let other_older_list = folder.join(format!("tests-{}.txt", other_older.receipt.tests.list));
-    fs::write(&older_file, &older.text).unwrap();
-    fs::write(&older_list, "t::old\n").unwrap();
-    fs::write(&other_older_file, &other_older.text).unwrap();
-    fs::write(&other_older_list, "t::other_old\n").unwrap();
+    let file = |id: &str| folder.join(format!("{id}.json"));
+    let list = |hash: &str| folder.join(format!("tests-{hash}.txt"));
+    for (sealed, names) in [(&older, "t::old\n"), (&agreeing, "t::agree\n"), (&other_older, "t::other_old\n")] {
+        fs::write(file(&sealed.receipt.id), &sealed.text).unwrap();
+        fs::write(list(&sealed.receipt.tests.list), names).unwrap();
+    }
     store.refresh().unwrap();
     let key = ReceiptKey { code: "c0de".into(), definition: "ab12".into() };
 
     assert_eq!(store.remove_agreeing("unit", &key).unwrap(), vec![older.receipt.id.clone()]);
+    assert!(!file(&older.receipt.id).exists());
+    assert!(!list(&older.receipt.tests.list).exists());
+    for kept in [&agreeing, &newer, &other_older, &other_newer] {
+        assert!(file(&kept.receipt.id).is_file(), "{}", kept.receipt.id);
+        assert!(list(&kept.receipt.tests.list).is_file(), "{}", kept.receipt.id);
+    }
+    let mut ids: Vec<_> = store.receipts("unit").into_iter().map(|stored| stored.receipt.id).collect();
+    ids.sort();
+    let mut expected =
+        vec![agreeing.receipt.id.clone(), newer.receipt.id.clone(), other_older.receipt.id, other_newer.receipt.id];
+    expected.sort();
+    assert_eq!(ids, expected);
+}
+
+#[test]
+fn remove_agreeing_keeps_legacy_list_named_by_other_folder() {
+    let repo = TempDir::new().unwrap();
+    let mut store = open_store(repo.path()).unwrap();
+    let current = current_platform();
+    let other = if current == "linux-x86_64" { "macos-arm64" } else { "linux-x86_64" };
+    let (older, _) = test_receipt("Unit", &current, 1, Verdict::Proven, &["t::old"]);
+    let (newer, names) = test_receipt("Unit", &current, 3, Verdict::Proven, &["t::new"]);
+    let newer = seal_receipt_built(newer.receipt, BUILD);
+    publish_fixture(&mut store, &newer, &names, RunScope::Whole, b"", &json!({})).unwrap();
+    let (other_receipt, names) = test_receipt("Unit", other, 2, Verdict::Proven, &["t::other"]);
+    let mut other_receipt = other_receipt.receipt.clone();
+    other_receipt.tests.earlier_list = Some("e4a2".into());
+    let other_receipt = seal_receipt_built(other_receipt, BUILD);
+    publish_fixture(&mut store, &other_receipt, &names, RunScope::Whole, b"", &json!({})).unwrap();
+
+    let legacy = repo.path().join("validation/jin/Unit");
+    fs::create_dir_all(&legacy).unwrap();
+    let older_file = legacy.join(format!("{}.json", older.receipt.id));
+    let older_list = legacy.join(format!("tests-{}.txt", older.receipt.tests.list));
+    let named_list = legacy.join("tests-e4a2.txt");
+    fs::write(&older_file, &older.text).unwrap();
+    fs::write(&older_list, "t::old\n").unwrap();
+    fs::write(&named_list, "t::saved\n").unwrap();
+    store.refresh().unwrap();
+    let key = ReceiptKey { code: "c0de".into(), definition: "ab12".into() };
+
+    assert_eq!(store.remove_agreeing("Unit", &key).unwrap(), vec![older.receipt.id.clone()]);
     assert!(!older_file.exists());
-    assert!(newer_file.is_file());
-    assert!(other_older_file.is_file());
-    assert!(other_newer_file.is_file());
     assert!(!older_list.exists());
-    assert!(other_older_list.is_file());
-    assert!(folder.join(format!("tests-{}.txt", newer.receipt.tests.list)).is_file());
-    assert!(folder.join(format!("tests-{}.txt", other_newer.receipt.tests.list)).is_file());
-    let ids: Vec<_> = store.receipts("unit").into_iter().map(|stored| stored.receipt.id).collect();
-    assert_eq!(ids.len(), 3);
-    assert!(ids.contains(&newer.receipt.id));
-    assert!(ids.contains(&other_older.receipt.id));
-    assert!(ids.contains(&other_newer.receipt.id));
-    assert!(!ids.contains(&older.receipt.id));
+    assert!(named_list.is_file());
 }
 
 /// A store holding a current-platform pass that ran `proven_names` (its list `proven_list`) and a failure of `t::flaky` on
@@ -78,7 +106,8 @@ fn failure_beside_pass(
     receipt.tests.failures =
         vec![FailingTest { name: "t::flaky".into(), place: "src/lib.rs:1".into(), message: "failed".into() }];
     let failed = seal_receipt_built(receipt, BUILD);
-    store.publish(&failed, &names, RunScope::Whole, b"", &json!({"t::flaky": "failed"})).unwrap();
+    let (failed, _) =
+        publish_fixture(&mut store, &failed, &names, RunScope::Whole, b"", &json!({"t::flaky": "failed"})).unwrap();
     let folder = repo.path().join("validation/jin/unit");
     let older_file = folder.join(format!("{}.json", older.receipt.id));
     let failed_file = folder.join(format!("{}.json", failed.receipt.id));
@@ -89,12 +118,10 @@ fn failure_beside_pass(
     store.refresh().unwrap();
     let index_file = repo.path().join(".jin/index.json");
     fs::write(&index_file, b"stale index").unwrap();
-    let stray_list = folder.join(format!("tests-{}.txt", "f".repeat(64)));
-    fs::write(&stray_list, "t::stray\n").unwrap();
     let key = ReceiptKey { code: "c0de".into(), definition: "ab12".into() };
 
     assert_eq!(store.remove_agreeing("unit", &key).unwrap(), Vec::<String>::new());
-    for path in [&older_file, &failed_file, &older_list, &failed_list, &stray_list] {
+    for path in [&older_file, &failed_file, &older_list, &failed_list] {
         assert!(path.is_file(), "{}", path.display());
     }
     assert_eq!(fs::read(&index_file).unwrap(), b"stale index");

@@ -1,0 +1,92 @@
+#![cfg(target_os = "macos")]
+
+mod common;
+
+use common::TempDir;
+use procio::{run_traced, CleanRun, Cmd, Outcome, RunSpec, TracedRun, Unseen, UnseenWhy};
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::PathBuf;
+use std::process::Command;
+use std::time::Duration;
+
+const HELPER_ARGS: [&str; 5] = ["--ignored", "--exact", "helper_reads_files", "--nocapture", "--test-threads=1"];
+
+fn spec(cmd: Cmd, dir: &TempDir) -> RunSpec {
+    let mut spec = RunSpec::new(cmd, dir.path("output.log"));
+    spec.hang_window = Duration::from_secs(2);
+    spec.limit = Some(Duration::from_secs(60));
+    spec.kill_grace = Duration::from_secs(1);
+    spec.tick = Duration::from_millis(100);
+    spec.alive_every = None;
+    spec
+}
+
+fn helper_cmd(role: &str) -> Cmd {
+    let mut cmd = Cmd::new(std::env::current_exe().unwrap());
+    cmd.args = HELPER_ARGS.iter().map(|arg| (*arg).into()).collect();
+    cmd.env.push(("JIN_TRACE_HELPER_ROLE".into(), role.into()));
+    cmd
+}
+
+#[test]
+#[ignore]
+fn helper_reads_files() {
+    match std::env::var("JIN_TRACE_HELPER_ROLE").as_deref() {
+        Ok("parent") => {
+            for key in ["JIN_TRACE_A", "JIN_TRACE_B"] {
+                fs::read(std::env::var_os(key).unwrap()).unwrap();
+            }
+            assert!(Command::new(std::env::current_exe().unwrap())
+                .args(HELPER_ARGS)
+                .env("JIN_TRACE_HELPER_ROLE", "child")
+                .status()
+                .unwrap()
+                .success());
+        }
+        Ok("child") => {
+            fs::read(std::env::var_os("JIN_TRACE_C").unwrap()).unwrap();
+        }
+        Ok("sh") => {
+            assert!(Command::new("/bin/sh").args(["-c", "true"]).status().unwrap().success());
+        }
+        _ => {}
+    }
+}
+
+#[test]
+fn traced_run_sees_the_program_and_its_child() {
+    let files = TempDir::new();
+    let logs = TempDir::new();
+    let dir = fs::canonicalize(&files.0).unwrap();
+    let mut cmd = helper_cmd("parent");
+    let mut expected = BTreeSet::new();
+    for (key, name) in [("JIN_TRACE_A", "a.txt"), ("JIN_TRACE_B", "b.txt"), ("JIN_TRACE_C", "c.txt")] {
+        let path = dir.join(name);
+        fs::write(&path, name).unwrap();
+        cmd.env.push((key.into(), path.clone().into_os_string()));
+        expected.insert(path);
+    }
+
+    let result: TracedRun = run_traced(&spec(cmd, &logs), &CleanRun::default());
+    assert_eq!(result.report.outcome, Outcome::Exited { code: 0 });
+    let reads: BTreeSet<_> = result.read.into_iter().filter(|path| path.starts_with(&dir)).collect();
+    assert_eq!(reads, expected);
+    assert!(result.unseen.is_empty(), "{:?}", result.unseen);
+}
+
+#[test]
+fn protected_program_is_named_never_an_empty_answer() {
+    let mut shell = Cmd::new("/bin/sh");
+    shell.args = vec!["-c".into(), "true".into()];
+    for (name, cmd) in [("run program", shell), ("child program", helper_cmd("sh"))] {
+        let logs = TempDir::new();
+        let result = run_traced(&spec(cmd, &logs), &CleanRun::default());
+        assert_eq!(result.report.outcome, Outcome::Exited { code: 0 }, "{name}");
+        assert!(
+            result.unseen.contains(&Unseen { program: PathBuf::from("/bin/sh"), why: UnseenWhy::Protected }),
+            "{name}: {:?}",
+            result.unseen
+        );
+    }
+}

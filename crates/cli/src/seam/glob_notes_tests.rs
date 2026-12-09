@@ -1,5 +1,7 @@
 use super::glob_notes::glob_notes;
 use super::unmatched_globs_tests::{one_check, read};
+use checks::CheckIndex;
+use std::cell::OnceCell;
 
 #[test]
 fn glob_notes_names_each_glob_matching_only_files_not_checked_out() {
@@ -22,6 +24,8 @@ fn glob_notes_names_each_glob_matching_only_files_not_checked_out() {
     ];
     for (case, text, want) in rows {
         let (files, checks) = read(&text);
-        assert_eq!(glob_notes(&checks, &files, &paths, &not_checked_out), want, "{case}");
+        let places = checks.iter().map(|_| OnceCell::new()).collect::<Vec<_>>();
+        let index = CheckIndex::new(&files);
+        assert_eq!(glob_notes(&checks, &places, &index, &paths, &not_checked_out), want, "{case}");
     }
 }

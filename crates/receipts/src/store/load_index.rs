@@ -1,22 +1,57 @@
-use std::fs;
-use std::io;
+use std::fs::{self, File};
+use std::io::{self, BufReader};
 use std::path::Path;
 
-use crate::directory::directory_fingerprint;
+use serde::Deserialize;
 
 use super::layout::INDEX_FILE;
-use super::{rebuild_index, save_index, StoreIndex};
+use super::{hold_index_lock, save_index, update_index, StoreIndex};
 
-/// The index from `<base>/index.json` when it reads back and was built from the directory as it stands now;
-/// otherwise (missing, unreadable, or the directory changed under it) built again from disk and saved (item 5).
+/// The version member of a saved index; an index without one is of version 0. Every other member is skipped as it
+/// streams past, so reading the version of an index of any size holds none of it.
+#[derive(Deserialize)]
+struct IndexVersion {
+    #[serde(default)]
+    version: u32,
+}
+
+/// The index for the directory and store as they stand: the one in `<base>/index.json` when it is of version
+/// `StoreIndex::VERSION` and reads back, brought up to date by `update_index`, which reads again only the directory
+/// files whose stamps changed or are racy against its `built_at_ns`, the file system's clock taken before the stamps
+/// and reads of the build that wrote it; built whole from disk when it is missing, unreadable or of another version.
+/// An index kept as it is is not saved and takes no lock. One rebuilt, even when only its build time is new, is saved
+/// under the index lock (`hold_index_lock`): the saved file is read again there, and when it is no longer the bytes
+/// first read (another writer saved meanwhile) the index is brought up to date again from that newer one, and saved
+/// only when that update says so, so a load never puts back an index without the entries another writer just added.
+/// The version is read first, streaming the file, and only an index of the current version is read whole, so an
+/// index of another shape and size is never held in memory.
 pub(super) fn load_index(repo_root: &Path, base: &Path) -> io::Result<StoreIndex> {
-    let fingerprint = directory_fingerprint(repo_root);
-    let saved =
-        fs::read(base.join(INDEX_FILE)).ok().and_then(|bytes| serde_json::from_slice::<StoreIndex>(&bytes).ok());
-    if let Some(index) = saved.filter(|index| index.fingerprint == fingerprint) {
+    let path = base.join(INDEX_FILE);
+    let first = current_bytes(&path);
+    let (index, save) = update_index(repo_root, base, parse(first.as_deref()), false);
+    if !save {
         return Ok(index);
     }
-    let index = rebuild_index(repo_root, base, fingerprint);
-    save_index(base, &index)?;
+    let _held = hold_index_lock(base)?;
+    let now = current_bytes(&path);
+    if now == first {
+        save_index(base, &index)?;
+        return Ok(index);
+    }
+    let (index, save) = update_index(repo_root, base, parse(now.as_deref()), false);
+    if save {
+        save_index(base, &index)?;
+    }
     Ok(index)
+}
+
+/// The saved index's bytes when the file is of version `StoreIndex::VERSION`; `None` when it is missing,
+/// unreadable or of another version, which is read only as far as its version member.
+fn current_bytes(path: &Path) -> Option<Vec<u8>> {
+    let header = serde_json::from_reader::<_, IndexVersion>(BufReader::new(File::open(path).ok()?)).ok()?;
+    (header.version == StoreIndex::VERSION).then(|| fs::read(path).ok()).flatten()
+}
+
+fn parse(bytes: Option<&[u8]>) -> Option<StoreIndex> {
+    serde_json::from_slice(bytes?).ok()
 }

@@ -1,13 +1,16 @@
-//! verb_run: `ccjin run`, its answer and its saving, counted once per session (spec s5, s16).
+//! verb_run: `ccjin run`, its answer, its line for the record of runs, and its saving, counted once per session
+//! (spec s5, s16).
 use super::{answer_from_report, seam_answer, Answer};
 use crate::args::RunArgs;
 use crate::exit::{exit_status_for, next_step};
 use crate::report::{render_json, Report};
-use crate::savings::{claim_credit, counted_runs, saved_json, savings_from, savings_line};
+use crate::savings::{claim_credit, counted_runs, runs_checks_from, saved_json, savings_from, savings_line, RunsCall};
 use crate::seam::Proving;
 use std::path::Path;
 
-/// Runs the selected checks through `world` and answers them. An exit of 2 carries no saving and claims nothing.
+/// Runs the selected checks through `world` and answers them. An exit of 2 carries no line for the record of runs,
+/// no saving and claims nothing. Any other answer carries the call's line (`runs`): on a seam error no top and no
+/// checks, else the store's top and one entry per report (`runs_checks_from`).
 /// Otherwise the runs made or answered are credited to `session` in the ledger under the run's working-copy root
 /// (`counted_runs`, `claim_credit`; with no store opened the ledger counts as empty). With no session, or none
 /// credited, the answer is the plain one. Else it carries the saving of the credited runs: X counts the characters
@@ -16,13 +19,21 @@ use std::path::Path;
 pub fn verb_run(args: &RunArgs, world: &dyn Proving, folder: &Path, session: Option<&str>) -> Answer {
     let outcome = match world.run(folder, args) {
         Ok(outcome) => outcome,
-        Err(e) => return seam_answer(&e, "run", args.json),
+        Err(e) => {
+            let answer = seam_answer(&e, "run", args.json);
+            return Answer { runs: (answer.code != 2).then(RunsCall::default), ..answer };
+        }
     };
     let report = Report { verb: "run", checks: outcome.reports, partial: args.failed, ..Report::default() };
     let answer = answer_from_report(&report, args.json);
     if answer.code == 2 {
         return answer;
     }
+    let runs = Some(RunsCall {
+        top: outcome.top.as_ref().map(|top| top.display().to_string()),
+        checks: runs_checks_from(&report.checks, &outcome.counts),
+    });
+    let answer = Answer { runs, ..answer };
     let top = outcome.top.as_deref();
     let counted = counted_runs(session, &outcome.counts, &mut |s, c| top.is_none_or(|top| claim_credit(top, s, c)));
     if counted.is_empty() {

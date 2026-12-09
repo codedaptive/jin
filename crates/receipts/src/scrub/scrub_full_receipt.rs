@@ -4,8 +4,9 @@ use super::{scrub_receipt, scrub_test_name, scrub_text, ScrubContext};
 
 /// `full` safe to share: the receipt as `scrub_receipt` scrubs it, the name and unit of each number and of a
 /// repeated claim (`scrub_text`), and each skipped test's name (`scrub_test_name`, as every test name is scrubbed,
-/// so a list of names minus the skipped ones still matches). The values, the tolerance and a repeated receipt's id
-/// hold nothing to take out, so they stay as given. Scrub, then seal (`seal_full_receipt`).
+/// so a list of names minus the skipped ones still matches). The values, the tolerance, a repeated receipt's id,
+/// the replaces and settles ids and `not_counted` hold nothing to take out, so they stay as given. Scrub, then seal
+/// (`seal_full_receipt`).
 pub fn scrub_full_receipt(mut full: FullReceipt, ctx: &ScrubContext) -> FullReceipt {
     full.receipt = scrub_receipt(full.receipt, ctx);
     for name in full.skipped_tests.iter_mut() {

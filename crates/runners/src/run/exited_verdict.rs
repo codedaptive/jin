@@ -1,28 +1,44 @@
 //! `exited_verdict`: the outcome and test entries of a run that exited.
 
+use std::io::BufRead;
+
 use receipts::{Outcome, Verdict};
 
+use super::flaky_verdict::flaky_verdict;
 use super::reader::Reader;
 use crate::command::command_verdict;
 use crate::runner::RunLeft;
+use crate::text::RunLog;
 use crate::TestEntry;
 
-/// The outcome and test entries `reader` gives a run that exited with `code`, from its logged `output`, `results`
-/// (the results file's text or why it could not be read; `None` when no file was read) and the check's
-/// `broken_when` phrases. A command gives no entries; a runner reads what the run left with its `read_run` (cargo
-/// reads the output, junit the results file). A runner with no `read_run` gives `not available` naming it.
-pub(crate) fn exited_verdict(
+/// The outcome and test entries `reader` gives a run that exited with `code`, from its `log` (read line by line),
+/// `results` (the results file opened to be read, or why it could not be opened; `None` when no file was opened)
+/// and the check's `broken_when` phrases. A command's outcome is `command_verdict`'s, from its exit code and `log`;
+/// its entries are those the `counted` runner's `read_run` reads from `log`, whose own outcome is discarded, so they
+/// never change the verdict; none when `counted` is `None` or has no `read_run`. A runner reads what the run left
+/// with its `read_run` (cargo reads the log, junit the results file), and a `proven` run with an entry the test tool
+/// retried to a pass is `flaky` (`flaky_verdict`); a `failed` one stays `failed` with that entry kept flaky. A
+/// runner with no `read_run` gives `not available` naming it.
+pub(crate) fn exited_verdict<'a>(
     reader: Reader,
-    broken_when: &[String],
+    counted: Option<Reader>,
+    broken_when: &'a [String],
     code: i32,
-    output: &str,
-    results: Option<Result<String, String>>,
+    log: &'a RunLog<'a>,
+    results: Option<Result<Box<dyn BufRead + 'a>, String>>,
 ) -> (Outcome, Vec<TestEntry>) {
     let Some(runner) = reader.runner() else {
-        return (command_verdict(Some(code), output, broken_when), Vec::new());
+        let entries = match counted.and_then(Reader::runner).and_then(|runner| runner.read_run) {
+            Some(read_run) => read_run(RunLeft { code, log, results: None, broken_when }).1,
+            None => Vec::new(),
+        };
+        return (command_verdict(Some(code), log, broken_when), entries);
     };
     match runner.read_run {
-        Some(read_run) => read_run(RunLeft { code, output, results, broken_when }),
+        Some(read_run) => {
+            let (outcome, entries) = read_run(RunLeft { code, log, results, broken_when });
+            (flaky_verdict(outcome, &entries), entries)
+        }
         None => {
             let outcome = Outcome { verdict: Verdict::NotAvailable, reason: runner.name.to_string(), exit_code: None };
             (outcome, Vec::new())

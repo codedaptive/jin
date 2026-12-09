@@ -1,4 +1,4 @@
-//! What runners gives cli for a reach run (spec s13 `--reach`): a check's command narrowed to the test files Ting
+//! What runners gives cli for a reach run (spec s13 `--reach`): a check's command narrowed to the test files Tessera
 //! named (`reach_command`, None when its runner cannot run that set, so the check runs whole), that narrowed run and
 //! its tool versions (`run_reach_and_versions`), the one test-file glob cli hands `ts affected --filter`
 //! (`reach_filter`), and the files the runner reads by name, a change to which sends the run whole

@@ -1,7 +1,8 @@
 //! counted_runs: which of a call's runs the tokens-saved line counts, by the session ledger (spec s16).
 use super::RunCount;
 
-/// The most checks one call counts.
+/// The most checks one call counts, as Gortex counts at most 8 files per call (the Gortex mission, "Every tool: the
+/// tokens-saved line").
 const MAX_COUNTED: usize = 8;
 
 /// The counts this call may credit, in order: none without a session; otherwise each count `claim` accepts for

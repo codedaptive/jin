@@ -1,5 +1,5 @@
 /// Whether the Rust source `source` may hold a doc test. A target-flag `cargo test` run (`--lib`, `--test`) runs no doc
-/// tests, so a reach run of a package that has one would run less than its whole run (S-122); the caller then runs the
+/// tests, so a reach run of a package that has one would run less than its whole run; the caller then runs the
 /// check whole. A false "yes" only costs a whole run, never a test left out, so every doubt answers yes. Yes when:
 /// - a `///` or `//!` line opens a fenced code block (```` ``` ```` or `~~~`, after the doc marker and spaces) whose
 ///   info string's words, split on `,` and spaces, include neither `text` nor `ignore`. Any other info string counts,

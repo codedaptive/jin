@@ -4,3 +4,7 @@
 pub(crate) fn parent_folder(path: &str) -> &str {
     path.rsplit_once('/').map_or(".", |(parent, _)| parent)
 }
+
+#[cfg(test)]
+#[path = "parent_folder_tests.rs"]
+mod parent_folder_tests;

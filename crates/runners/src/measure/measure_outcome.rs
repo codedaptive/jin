@@ -3,31 +3,46 @@
 use checks::MeasureNumber;
 use receipts::{Number, Outcome, Verdict};
 
+use crate::text::RunLog;
+
+/// A named number's value and unit as its line printed them.
+type Printed = Option<(String, String)>;
+
 /// The outcome of a measure's run that exited, from `outcome` (the run read as a command: its exit code and
-/// `broken_when` phrases), its logged `output` and the numbers the check names, and the named numbers it printed
-/// with a value that is a number, in `named` order.
+/// `broken_when` phrases), its `log` and the numbers the check names, and the named numbers it printed with a value
+/// that is a number, in `named` order. The log is read in one pass, line by line, keeping only each named number's
+/// first printed value and unit.
 ///
 /// A number is a line, trimmed, `name=value unit`: the name is the text before the first `=`, not empty and with no
 /// whitespace; the value is the text after it up to the first whitespace, and the unit the rest, trimmed. A named
 /// number's first such line is its. Other lines, and numbers the check does not name, are ignored.
 ///
-/// The first that holds decides: a `broken` outcome stays as it is; a named number not printed is `broken`, naming
-/// every one missing; a value that does not read as a finite number is `broken`, naming it and the text printed; a
-/// value below its `min` or above its `max` is `failed`, naming the number, its value and the limit; otherwise
-/// `outcome` stands. The exit code is always `outcome`'s.
+/// The first that holds decides: a log that could not be read is `broken`, `could not read the run's log: <error>`,
+/// with no numbers; a `broken` outcome stays as it is; a named number not printed is `broken`, naming every one
+/// missing; a value that does not read as a finite number is `broken`, naming it and the text printed; a value below
+/// its `min` or above its `max` is `failed`, naming the number, its value and the limit; otherwise `outcome` stands.
+/// The exit code is always `outcome`'s.
 pub(crate) fn measure_outcome(
     outcome: Outcome,
-    output: &str,
+    log: &RunLog<'_>,
     named: &[MeasureNumber],
 ) -> (Outcome, Vec<Number>) {
-    let printed: Vec<Option<(&str, &str)>> =
-        named.iter().map(|number| output.lines().find_map(|line| printed_as(line, &number.name))).collect();
+    let mut printed: Vec<Printed> = vec![None; named.len()];
+    for line in log.lines() {
+        for (number, first) in named.iter().zip(printed.iter_mut()).filter(|(_, first)| first.is_none()) {
+            *first = printed_as(&line, &number.name).map(|(value, unit)| (value.to_string(), unit.to_string()));
+        }
+    }
+    if let Some(error) = log.error() {
+        let reason = format!("could not read the run's log: {error}");
+        return (Outcome { verdict: Verdict::Broken, reason, exit_code: outcome.exit_code }, Vec::new());
+    }
     let numbers: Vec<Number> = named
         .iter()
         .zip(&printed)
         .filter_map(|(number, printed)| {
-            let (value, unit) = (*printed)?;
-            Some(Number { name: number.name.clone(), value: finite(value)?, unit: unit.to_string() })
+            let (value, unit) = printed.as_ref()?;
+            Some(Number { name: number.name.clone(), value: finite(value)?, unit: unit.clone() })
         })
         .collect();
     if outcome.verdict == Verdict::Broken {
@@ -42,18 +57,14 @@ pub(crate) fn measure_outcome(
 /// The verdict and reason the printed numbers give, when they decide one: a number missing, then a value that is not
 /// a number, then a number past its limit. `printed` holds each named number's value and unit as printed, and
 /// `numbers` those that read as numbers.
-fn measure_reason(
-    named: &[MeasureNumber],
-    printed: &[Option<(&str, &str)>],
-    numbers: &[Number],
-) -> Option<(Verdict, String)> {
+fn measure_reason(named: &[MeasureNumber], printed: &[Printed], numbers: &[Number]) -> Option<(Verdict, String)> {
     let missing: Vec<&str> =
         named.iter().zip(printed).filter(|(_, printed)| printed.is_none()).map(|(n, _)| n.name.as_str()).collect();
     if !missing.is_empty() {
         return Some((Verdict::Broken, format!("the run printed no {}", missing.join(", "))));
     }
     let not_number = named.iter().zip(printed).find_map(|(number, printed)| {
-        printed.filter(|(value, _)| finite(value).is_none()).map(|(value, _)| (number, value))
+        printed.as_ref().filter(|(value, _)| finite(value).is_none()).map(|(value, _)| (number, value))
     });
     if let Some((number, value)) = not_number {
         return Some((Verdict::Broken, format!("{} printed {value}, which is not a number", number.name)));

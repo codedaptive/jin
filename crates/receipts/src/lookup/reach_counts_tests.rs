@@ -1,6 +1,6 @@
 use serde_json::{json, Value};
 
-use crate::receipt::Verdict::{Failed, Proven};
+use crate::receipt::Verdict::{Failed, Flaky, Proven};
 use crate::receipt::{seal_full_receipt, DurationWord, Durations, FullReceipt, Reach, RunScope};
 
 use super::{fixture_base, fixture_key, fixture_reach, fixture_receipt, fixture_stored, reach_counts, CheckRules};
@@ -38,7 +38,9 @@ fn reach_counts_rows() {
             numbers: vec![],
             reproduces: None,
             replaces: vec![],
+            settles: vec![],
             skipped_tests: vec!["t::skipped".into()],
+            not_counted: false,
         })
         .unwrap()
         .text,
@@ -47,31 +49,38 @@ fn reach_counts_rows() {
     // Changed after sealing: its "id" no longer matches its own text.
     let mut tampered = sound_base.clone();
     tampered["machine"] = json!("m2");
+    let flaky_base = fixture_base(fixture_receipt("base", LINUX, 5, Flaky));
     let any = CheckRules::default();
-    let mac_only = CheckRules { platforms: vec![MAC.into()], fresh: false };
-    let linux_only = CheckRules { platforms: vec![LINUX.into()], fresh: false };
-    // Each row: case, receipt, rules, expected.
+    let mac_only = CheckRules { platforms: vec![MAC.into()], ..CheckRules::default() };
+    let linux_only = CheckRules { platforms: vec![LINUX.into()], ..CheckRules::default() };
+    // Each row: case, receipt, rules, flaky_ok, expected.
     let rows = [
-        ("sound", reach("r1", Proven, sound_base.clone()), &any, true),
-        ("base with duration words", reach("r1", Proven, words_base), &any, true),
-        ("sound, its platform named", reach("r1", Proven, sound_base.clone()), &linux_only, true),
-        ("sound, its base a full receipt with skipped names", reach("r1", Proven, full_base), &any, true),
-        ("scope Failed with a sound member", failed_scope, &any, false),
-        ("own verdict failed", reach("r1", Failed, sound_base.clone()), &any, false),
-        ("scope Whole and no member", fixture_stored("w1", LINUX, 10, Proven), &any, false),
-        ("other key", other_key, &any, false),
-        ("other platform with platforms named", reach("r1", Proven, sound_base.clone()), &mac_only, false),
-        ("base failed", reach("r1", Proven, fixture_base(fixture_receipt("base", LINUX, 5, Failed))), &any, false),
-        ("base other definition hash", reach("r1", Proven, fixture_base(other_definition)), &any, false),
-        ("base carries a reach member", reach("r1", Proven, fixture_base(nested_reach)), &any, false),
-        ("base selection reach and no member", reach("r1", Proven, fixture_base(reach_selection)), &any, false),
-        ("base id tampered", reach("r1", Proven, tampered), &any, false),
-        ("base an only run", reach("r1", Proven, fixture_base(only_base)), &any, false),
-        ("own only names beside a sound member", with_only, &any, false),
+        ("sound", reach("r1", Proven, sound_base.clone()), &any, false, true),
+        ("base with duration words", reach("r1", Proven, words_base), &any, false, true),
+        ("sound, its platform named", reach("r1", Proven, sound_base.clone()), &linux_only, false, true),
+        ("sound, its base a full receipt with skipped names", reach("r1", Proven, full_base), &any, false, true),
+        ("scope Failed with a sound member", failed_scope, &any, false, false),
+        ("own verdict failed", reach("r1", Failed, sound_base.clone()), &any, false, false),
+        ("scope Whole and no member", fixture_stored("w1", LINUX, 10, Proven), &any, false, false),
+        ("other key", other_key, &any, false, false),
+        ("other platform with platforms named", reach("r1", Proven, sound_base.clone()), &mac_only, false, false),
+        ("base failed", reach("r1", Proven, fixture_base(fixture_receipt("base", LINUX, 5, Failed))), &any, false,
+            false),
+        ("base other definition hash", reach("r1", Proven, fixture_base(other_definition)), &any, false, false),
+        ("base carries a reach member", reach("r1", Proven, fixture_base(nested_reach)), &any, false, false),
+        ("base selection reach and no member", reach("r1", Proven, fixture_base(reach_selection)), &any, false, false),
+        ("base id tampered", reach("r1", Proven, tampered), &any, false, false),
+        ("base an only run", reach("r1", Proven, fixture_base(only_base)), &any, false, false),
+        ("own only names beside a sound member", with_only, &any, false, false),
+        ("own verdict flaky", reach("r1", Flaky, sound_base.clone()), &any, false, true),
+        ("base flaky without flaky_ok", reach("r1", Proven, flaky_base.clone()), &any, false, false),
+        ("base flaky with flaky_ok", reach("r1", Proven, flaky_base.clone()), &any, true, true),
     ];
     let wrong: Vec<&str> = rows
         .iter()
-        .filter(|(_, stored, rules, expected)| reach_counts(stored, &fixture_key(), rules) != *expected)
+        .filter(|(_, stored, rules, flaky_ok, expected)| {
+            reach_counts(stored, &fixture_key(), rules, *flaky_ok) != *expected
+        })
         .map(|(case, ..)| *case)
         .collect();
     assert!(wrong.is_empty(), "rows with the wrong answer: {wrong:?}");

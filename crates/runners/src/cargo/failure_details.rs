@@ -1,37 +1,107 @@
 use super::binary_header::binary_header;
+use crate::text::RunLog;
 
-/// Each failing test's `(binary, name, place, message)` from the panic lines of colour-free cargo output, in
-/// output order. The binary is the section the panic is in, as `binary_header` opens them, empty before any:
+/// A failing test's `(binary, name, place, message)`.
+type Detail = (String, String, String, String);
+
+/// A panic whose message is still being read, its place and message so far in `detail`. `quoted` is the older
+/// format, whose message must reach its place to give a detail.
+struct Open {
+    detail: Detail,
+    quoted: bool,
+}
+
+/// What a line does to an open panic: leaves it open, or ends it with its detail or, for a quoted message that
+/// never reached its place, none.
+enum Step {
+    Open(Open),
+    Done(Option<Detail>),
+}
+
+/// Each failing test's `(binary, name, place, message)` from the panic lines of `log`, colour stripped, in output
+/// order. The binary is the section the panic is in, as `binary_header` opens them, empty before any:
 /// libtest's `---- name stdout ----` sections follow their own binary's results, and nextest's
-/// `--- STDERR: <binary-id> <name> ---` blocks name theirs. Both panic formats are read: rustc's current
+/// `--- STDERR: <binary-id> <name> ---` blocks, and its retries' `--- TRY <n> STDERR: <binary-id> <name> ---`
+/// blocks, name theirs, so a test that failed more than once has a detail for each failed try, in try order.
+/// Both panic formats are read: rustc's current
 /// `thread 'name' panicked at src/x.rs:10:5:` with the message on the lines after it, up to a blank line or a line
 /// starting `note:`, `---` or `stack backtrace:`, or another panic; and the older
 /// `thread 'name' panicked at 'message', src/x.rs:10:5`, whose message may run over several lines. Either may carry
 /// the thread id newer rustc prints after the name, as in `thread 'name' (200709960) panicked at src/x.rs:10:5:`.
-/// A panic on the thread `main` or `<unnamed>` names no test and is left out.
-pub(crate) fn failure_details(plain: &str) -> Vec<(String, String, String, String)> {
-    let lines: Vec<&str> = plain.lines().collect();
+/// A panic on the thread `main` or `<unnamed>` names no test and is left out. The log is read once, holding at
+/// most one panic's message at a time: a line that ends a message, another panic's included, closes it.
+pub(crate) fn failure_details(log: &RunLog<'_>) -> Vec<Detail> {
     let mut details = Vec::new();
     let mut binary = String::new();
-    for (index, line) in lines.iter().enumerate() {
-        if let Some(header) = binary_header(line) {
+    let mut open: Option<Open> = None;
+    for line in log.plain_lines() {
+        if let Some(panic) = open.take() {
+            settle(read_on(panic, &line), &mut open, &mut details);
+        }
+        if let Some(header) = binary_header(&line) {
             binary = header;
             continue;
         }
-        let Some((name, rest)) = panic_line(line) else { continue };
-        if name == "main" || name == "<unnamed>" {
-            continue;
-        }
-        let following = &lines[index + 1..];
-        let found = match rest.strip_prefix('\'') {
-            Some(quoted) => quoted_message(quoted, following),
-            None => message_below(rest, following),
-        };
-        if let Some((place, message)) = found {
-            details.push((binary.clone(), name.to_string(), place, message));
+        let Some((name, rest)) = panic_line(&line) else { continue };
+        if name != "main" && name != "<unnamed>" {
+            settle(opened(binary.clone(), name.to_string(), rest), &mut open, &mut details);
         }
     }
+    details.extend(open.and_then(closed));
     details
+}
+
+/// Keeps a panic still open in `open`, or a finished one's detail in `details`.
+fn settle(step: Step, open: &mut Option<Open>, details: &mut Vec<Detail>) {
+    match step {
+        Step::Open(panic) => *open = Some(panic),
+        Step::Done(detail) => details.extend(detail),
+    }
+}
+
+/// The panic of test `name` in `binary` that a panic line opens, `rest` being what follows `panicked at `. The
+/// current format's place ends the line with a `:` (none without it), its message on the lines below; the older
+/// format's quoted message is done here when the line holds its `', ` and the place.
+fn opened(binary: String, name: String, rest: &str) -> Step {
+    let Some(quoted) = rest.strip_prefix('\'') else {
+        let place = rest.trim_end().strip_suffix(':');
+        return match place {
+            Some(place) => Step::Open(Open { detail: (binary, name, place.to_string(), String::new()), quoted: false }),
+            None => Step::Done(None),
+        };
+    };
+    match quoted.rsplit_once("', ") {
+        Some((text, place)) => Step::Done(Some((binary, name, place.trim().to_string(), text.to_string()))),
+        None => Step::Open(Open { detail: (binary, name, String::new(), quoted.trim_end().to_string()), quoted: true }),
+    }
+}
+
+/// An open panic's next `line`. The current format's message is its lines, each trimmed at the end and joined by
+/// `\n`. The older format's quoted message runs, over as many lines as it needs, to the last `', ` of a line, and
+/// the place follows it.
+fn read_on(mut open: Open, line: &str) -> Step {
+    if ends_message(line) {
+        return Step::Done(closed(open));
+    }
+    let message = &mut open.detail.3;
+    if open.quoted {
+        message.push('\n');
+        if let Some((text, place)) = line.rsplit_once("', ") {
+            message.push_str(text);
+            open.detail.2 = place.trim().to_string();
+            return Step::Done(Some(open.detail));
+        }
+    } else if !message.is_empty() {
+        message.push('\n');
+    }
+    message.push_str(line.trim_end());
+    Step::Open(open)
+}
+
+/// The detail of a panic whose message ended (at a line that ends it, or at the end of the log): the current
+/// format's, with the lines read; none for a quoted message, which ended before its place.
+fn closed(open: Open) -> Option<Detail> {
+    (!open.quoted).then_some(open.detail)
 }
 
 /// The thread name and what follows `panicked at `, for a panic line: `thread 'name' panicked at ` or, with the
@@ -47,34 +117,6 @@ fn panic_line(line: &str) -> Option<(&str, &str)> {
         None => after.strip_prefix("panicked at ")?,
     };
     Some((name, rest))
-}
-
-/// The current format: the place ends the panic line with a `:`, and the message is the lines below it.
-fn message_below(rest: &str, following: &[&str]) -> Option<(String, String)> {
-    let place = rest.trim_end().strip_suffix(':')?;
-    let message: Vec<&str> =
-        following.iter().take_while(|line| !ends_message(line)).map(|line| line.trim_end()).collect();
-    Some((place.to_string(), message.join("\n")))
-}
-
-/// The older format: the quoted message runs, over as many lines as it needs, to the last `', ` of a line, and
-/// the place follows it. None when the message ends before a place is found.
-fn quoted_message(quoted: &str, following: &[&str]) -> Option<(String, String)> {
-    let mut message = String::new();
-    for (index, line) in std::iter::once(quoted).chain(following.iter().copied()).enumerate() {
-        if index > 0 {
-            if ends_message(line) {
-                return None;
-            }
-            message.push('\n');
-        }
-        if let Some((text, place)) = line.rsplit_once("', ") {
-            message.push_str(text);
-            return Some((place.trim().to_string(), message));
-        }
-        message.push_str(line.trim_end());
-    }
-    None
 }
 
 /// A line that ends a panic's message.

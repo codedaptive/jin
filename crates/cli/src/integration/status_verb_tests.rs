@@ -1,8 +1,9 @@
 use std::fs;
 
+use super::fake_pytest::fake_pytest;
 use super::publish_receipt::publish_receipt;
 use super::scratch_repo::{Scratch, CHECK};
-use super::shell_words::shell_words;
+use super::staged_fixture_log::staged_fixture_log;
 use receipts::Verdict;
 
 macro_rules! store_only_status_case {
@@ -39,7 +40,7 @@ fn status_names_changed_pytest_python_pin() {
     let repo = Scratch::repo();
     repo.write("jin.toml", &format!(
         "[[check]]\nid = \"demo\"\nkind = \"test\"\nrunner = \"pytest\"\ncovers = [\"tests\"]\nrun = {:?}\ntools = []\n",
-        shell_words("printf \"1 passed in 0.03s\\n\"", "echo 1 passed in 0.03s")
+        fake_pytest(&repo)
     ));
     repo.write(".gitignore", "/.jin/\n");
     repo.write("tests/test_a.py", "def test_a(): pass\n");
@@ -88,6 +89,58 @@ fn status_names_changed_and_untracked_files() {
     let (code, out, err) = repo.run(&["status"]);
     assert_eq!(code, 6, "{out} {err}");
     assert!(out.contains("src/a.txt") && out.contains("src/b.txt"), "{out}");
+}
+
+#[test]
+fn status_names_changed_for_overlapping_covers() {
+    let repo = Scratch::repo();
+    let mut checks = String::new();
+    for (id, cover) in [
+        ("a", "covers = [\"src/a.txt\"]\n"),
+        ("ab", "covers = [\"src/a.txt\", \"src/b.txt\"]\n"),
+        ("ac", "covers = [\"src/a.txt\", \"src/c.txt\"]\n"),
+        ("b", "covers = [\"src/b.txt\"]\n"),
+        ("bc", "covers = [\"src/b.txt\", \"src/c.txt\"]\n"),
+        ("c", "covers = [\"src/c.txt\"]\n"),
+        ("all", ""),
+    ] {
+        checks.push_str(&format!("[[check]]\nid = \"{id}\"\nkind = \"command\"\nrun = \"git status\"\n{cover}"));
+    }
+    repo.write("jin.toml", &checks);
+    repo.write(".gitignore", "/.jin/\n");
+    for path in ["src/a.txt", "src/b.txt", "src/c.txt"] {
+        repo.write(path, "one\n");
+    }
+    repo.commit("fixture");
+    let (code, out, err) = repo.run(&["run"]);
+    assert_eq!(code, 0, "{out} {err}");
+    let (code, out, err) = repo.run(&["status", "--json"]);
+    assert_eq!(code, 0, "{out} {err}");
+    let before: serde_json::Value = serde_json::from_str(&out).unwrap();
+    repo.write("src/a.txt", "two\n");
+    let (code, out, err) = repo.run(&["status", "--json"]);
+    assert_eq!(code, 6, "{out} {err}");
+    let after: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let before = before["checks"].as_array().unwrap();
+    let after = after["checks"].as_array().unwrap();
+    assert_eq!(after.len(), 7, "{out}");
+    for (id, verdict, changed) in [
+        ("a", "unproven", vec!["src/a.txt"]),
+        ("ab", "unproven", vec!["src/a.txt"]),
+        ("ac", "unproven", vec!["src/a.txt"]),
+        ("b", "proven", vec![]),
+        ("bc", "proven", vec![]),
+        ("c", "proven", vec![]),
+        ("all", "unproven", vec!["src/a.txt"]),
+    ] {
+        let original = before.iter().find(|check| check["id"] == id).unwrap();
+        let answer = after.iter().find(|check| check["id"] == id).unwrap();
+        assert_eq!(original["verdict"], "proven", "{id}: {out}");
+        assert!(original["receipt"].is_string(), "{id}: {out}");
+        assert_eq!(answer["verdict"], verdict, "{id}: {out}");
+        assert_eq!(answer["changed"], serde_json::json!(changed), "{id}: {out}");
+        assert_eq!(answer["receipt"], original["receipt"], "{id}: {out}");
+    }
 }
 
 #[test]
@@ -149,8 +202,10 @@ fn status_counts_no_receipt_without_a_build_signature() {
     fs::remove_file(path).unwrap();
     fs::remove_dir_all(repo.0.join(".jin")).unwrap();
     let unsigned = receipts::seal_receipt(receipts::Receipt { build: None, signature: None, ..receipt });
-    receipts::open_store(&repo.0).unwrap().publish(
-        &unsigned, &["t_alpha".to_string()], receipts::RunScope::Whole, b"log", &Default::default(),
+    let mut store = receipts::open_store(&repo.0).unwrap();
+    let staged = staged_fixture_log(&store, b"log");
+    store.publish_staged(
+        &unsigned, &["t_alpha".to_string()], receipts::RunScope::Whole, staged, &Default::default(),
     ).unwrap();
     let (code, out, err) = repo.run(&["status"]);
     assert_eq!(code, 6, "{out} {err}");
@@ -208,8 +263,10 @@ fn m2_fixture(platforms: bool, local: bool, foreign: bool, fresh: bool, age_ms: 
     for platform in [local.then_some(current.as_str()), foreign.then_some(other)].into_iter().flatten() {
         receipt.platform = platform.to_string();
         let sealed = receipts::seal_receipt_built(receipt.clone(), crate::build_id::this_build());
-        receipts::open_store(&repo.0).unwrap().publish(
-            &sealed, &["t_alpha".to_string()], receipts::RunScope::Whole, b"log", &Default::default(),
+        let mut store = receipts::open_store(&repo.0).unwrap();
+        let staged = staged_fixture_log(&store, b"log");
+        store.publish_staged(
+            &sealed, &["t_alpha".to_string()], receipts::RunScope::Whole, staged, &Default::default(),
         ).unwrap();
     }
     repo.commit("receipts");
@@ -240,7 +297,8 @@ m2_cases! {
     m2_platform_proven_missing: (true, true, false, false, 0), &["proven", "HEAD"], 6, ["<other>"];
     m2_platform_status_both: (true, true, true, false, 0), &["status"], 0, [];
     m2_platform_proven_both: (true, true, true, false, 0), &["proven", "HEAD"], 0, [];
-    m2_here_status_foreign_without_flag: (false, false, true, false, 0), &["status"], 0, [];
+    // Status counts only this machine's platform by default; `--here` changes nothing (spec s6, s8).
+    m2_here_status_foreign_without_flag: (false, false, true, false, 0), &["status"], 6, ["made here"];
     m2_here_status_foreign: (false, false, true, false, 0), &["status", "--here"], 6, ["made here"];
     m2_here_proven_foreign: (false, false, true, false, 0), &["proven", "HEAD", "--here"], 6, [];
     m2_here_status_local: (false, true, false, false, 0), &["status", "--here"], 0, [];
@@ -282,6 +340,8 @@ macro_rules! m2_json_cases {
 }
 
 m2_json_cases! {
-    m2_fresh_status_json_has_age_and_here: (false, true), &["status", "--json", "--max-age", "1h"], false;
-    m2_fresh_status_json_here_local: (true, false), &["status", "--json", "--here", "--max-age", "1h"], true;
+    // Status's answer never carries `here`: counting this machine's receipts is its default, and `--here` changes
+    // nothing (spec s6, s8).
+    m2_fresh_status_json_has_age_and_no_here: (true, false), &["status", "--json", "--max-age", "1h"], false;
+    m2_fresh_status_json_here_local: (true, false), &["status", "--json", "--here", "--max-age", "1h"], false;
 }

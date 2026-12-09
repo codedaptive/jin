@@ -1,4 +1,4 @@
-use checks::{read_checks, Check, CheckFile, Cover, Kind};
+use checks::{read_checks, Check, CheckFile, CheckIndex, Cover, Kind};
 use serde_json::{json, Value};
 
 use super::definition_json;
@@ -108,7 +108,7 @@ fn definition_json_holds_the_whole_definition() {
     ];
     for (name, given, files, expected) in rows {
         // Compared as text too: a JSON value holding -0.0 equals one holding 0.0, but prints `-0.0`.
-        let got = definition_json(&given, files);
+        let got = definition_json(&given, &CheckIndex::new(files));
         assert_eq!(got.to_string(), expected.to_string(), "{name}");
         assert_eq!(got, expected, "{name}");
     }

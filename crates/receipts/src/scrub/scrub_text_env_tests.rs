@@ -4,13 +4,15 @@ use crate::{scrub_text, ScrubContext};
 
 #[test]
 fn scrub_text_removes_real_person_environment_values() {
-    let cases: Vec<_> = ["USER", "LOGNAME"]
+    // USERPROFILE holds a home folder, an absolute path, so it is replaced by `[path]`; USER, LOGNAME and USERNAME
+    // hold a person's name, so each is replaced by `[env]`.
+    let cases: Vec<_> = [("USER", "[env]"), ("LOGNAME", "[env]"), ("USERNAME", "[env]"), ("USERPROFILE", "[path]")]
         .into_iter()
-        .filter_map(|name| std::env::var(name).ok().map(|value| (name, value)))
+        .filter_map(|(name, marker)| std::env::var(name).ok().map(|value| (name, marker, value)))
         .collect();
-    assert!(!cases.is_empty(), "neither USER nor LOGNAME is set in the process environment");
+    assert!(!cases.is_empty(), "none of USER, LOGNAME, USERNAME or USERPROFILE is set in the process environment");
 
-    for (name, value) in cases {
+    for (name, marker, value) in cases {
         if !value.chars().any(char::is_alphanumeric) {
             continue;
         }
@@ -19,7 +21,6 @@ fn scrub_text_removes_real_person_environment_values() {
             host_name: "buildbox-7".into(),
             env_values: vec![value.clone()],
         };
-        let expected = if value.starts_with('/') { "ran by [path] today" } else { "ran by [env] today" };
-        assert_eq!(scrub_text(&format!("ran by {value} today"), &ctx), expected, "{name}");
+        assert_eq!(scrub_text(&format!("ran by {value} today"), &ctx), format!("ran by {marker} today"), "{name}");
     }
 }

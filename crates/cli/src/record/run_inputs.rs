@@ -2,10 +2,10 @@
 //! No sibling test: it only declares a plain struct, which has no behaviour a test could fail on.
 use std::collections::BTreeMap;
 
-use receipts::{RunScope, ScrubContext};
+use receipts::{LogPart, RunScope, ScrubContext, TimeAnswer};
 
 /// The facts of one run that come from outside the check and `runners::CheckRun`, gathered by the caller so
-/// `receipt_from_run` reads no clock, no disk and no program.
+/// `receipt_from_run` reads no clock, nothing from the disk and runs no program.
 #[derive(Debug, Clone)]
 pub struct RunInputs {
     /// What kind of run it was: whole, `--failed`, with no check file, or a `ccjin reproduce` of code that is not the
@@ -27,13 +27,20 @@ pub struct RunInputs {
     pub sealed: bool,
     /// The hash of the earlier list of test names this run was compared with; `None` when there was none.
     pub earlier_list: Option<String>,
-    /// The ids of the disputed receipts this run settles (spec s9, `replaces`); empty for any other run.
+    /// The ids of every same-key directory receipt of the check on this platform that the run stands in place of,
+    /// plus the ones it settles (spec s7 `replaces`).
     pub replaces: Vec<String>,
+    /// The ids of the disputed receipts this run settles (spec s7 `settles`), each also in `replaces`; empty for any
+    /// other run.
+    pub settles: Vec<String>,
     /// The named numbers a measure's run printed (spec s15), in the order the check names them; empty for any other
     /// run.
     pub numbers: Vec<receipts::Number>,
-    /// The run's whole output, as its log holds it.
-    pub log: Vec<u8>,
+    /// The log part of the run's log as the store staged it (`Store::stage_log_path`): the receipt is sealed from it,
+    /// so it names the copy the store keeps. Its count and hash, never the text: a log can be hundreds of megabytes.
+    pub log: LogPart,
+    /// The build time the check's runner read from the staged copy (`runners::build_time_from_log`).
+    pub build: TimeAnswer,
     /// What the scrub takes out of the receipt before it is sealed.
     pub scrub: ScrubContext,
 }

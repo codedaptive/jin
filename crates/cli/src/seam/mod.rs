@@ -2,37 +2,62 @@
 //! through the checks, receipts and runners crates.
 //! Over 150 lines: it only declares the folder's modules and test modules, and re-exports.
 mod answer_written_back;
+mod broken_reply;
 mod check_base;
 mod check_file_outcome;
 mod checked_out_paths;
+mod checked_out_tracked;
 mod check_report_from_check;
 mod checks_answer;
 mod commit_checks;
+mod covered_and_key;
 mod declared;
 mod declared_checks;
 mod disk_reader;
-mod first_left_out;
+mod covered_left_out;
 mod dispute_reply;
+mod glob_free_folder;
 mod glob_notes;
 mod glob_problems;
 mod folder_key;
 mod index_paths;
 mod init_outcome;
 mod is_check_file;
+mod kept_check_file;
+mod keyed_cover;
+mod learn_outcome;
+mod learn_outcome_from;
+mod learn_proposal;
+mod learned_also;
+mod left_out_check_files;
 mod left_out_fix;
+mod left_out_folders;
+mod left_out_only;
 mod left_out_paths;
+mod moved_results_text;
 mod narrowing_for;
 mod narrowings_by_here;
+mod non_colocated_jj;
 mod not_checked_out_paths;
 mod not_run_by_name;
+mod other_platform_verdict;
+mod outside_entries;
 mod problem_from_checks;
 mod proof_by_narrowing;
 mod proposal_problems;
+mod proven_refusals;
 mod proving;
 mod publish_locked;
+mod ran_broken;
 mod ran_reply;
+mod read_declared;
+mod receipt_read_once;
+mod refusal_answer;
+mod refused_notes;
+mod replaces_and_settles;
 mod reply_with_receipt;
 mod reproduce_receipt;
+mod reproduce_scope;
 mod reproduce_target;
 mod run_inputs_for;
 mod run_locked;
@@ -47,35 +72,51 @@ mod say_waiting;
 mod seam_error;
 mod seam_error_from_git;
 mod seam_error_from_vcs;
+mod selected_checks;
 mod shared_folder;
+mod shared_versions;
 mod shown;
+pub(crate) mod staged_log_of;
 mod standing_answer;
+mod store_copy_note;
+mod status_seams;
+mod stood_files;
 mod tracked_paths;
+mod unknown_check_files;
 mod unmatched_globs;
 mod unrun_names;
 mod untracked_text;
 mod wired;
+mod wired_clean;
 mod wired_init;
+mod wired_learn;
 mod wired_proven;
 mod wired_reproduce;
 mod wired_run;
 mod wired_show;
 mod wired_status;
+mod wired_status_with;
 mod with_receipt_parts;
 mod with_receipts_line;
+mod without_bad_store_copies;
 
 pub use check_file_outcome::CheckFileOutcome;
 pub use init_outcome::InitOutcome;
+pub use learn_outcome::LearnOutcome;
 pub use proving::Proving;
 pub use run_outcome::RunOutcome;
 pub use seam_error::SeamError;
 pub use shown::Shown;
 pub use wired::Wired;
+pub(crate) use status_seams::StatusSeams;
+pub(crate) use wired_status_with::wired_status_with;
 
 // It opens the store and writes receipt files, so it is in the integration group.
 #[cfg(test)]
 #[path = "answer_written_back_tests.rs"]
 mod answer_written_back_integration;
+#[cfg(test)]
+mod broken_reply_tests;
 #[cfg(test)]
 mod check_base_tests;
 #[cfg(test)]
@@ -84,10 +125,16 @@ mod check_report_from_check_tests;
 mod checks_answer_tests;
 // It runs git, so it is in the integration group: the unit run skips paths holding `integration::`.
 #[cfg(test)]
+#[path = "covered_and_key_tests.rs"]
+mod covered_and_key_integration;
+// It runs git, so it is in the integration group: the unit run skips paths holding `integration::`.
+#[cfg(test)]
 #[path = "declared_checks_tests.rs"]
 mod declared_checks_integration;
 #[cfg(test)]
-mod first_left_out_tests;
+mod covered_left_out_tests;
+#[cfg(test)]
+mod glob_free_folder_tests;
 #[cfg(test)]
 mod glob_notes_tests;
 #[cfg(test)]
@@ -95,19 +142,47 @@ mod glob_problems_tests;
 #[cfg(test)]
 mod is_check_file_tests;
 #[cfg(test)]
+mod kept_check_file_tests;
+#[cfg(test)]
 mod left_out_fix_tests;
+#[cfg(test)]
+mod left_out_folders_tests;
+#[cfg(test)]
+mod learn_outcome_from_tests;
+#[cfg(test)]
+mod learned_also_tests;
+#[cfg(test)]
+mod left_out_only_tests;
+#[cfg(test)]
+mod moved_results_text_tests;
 #[cfg(test)]
 mod narrowing_for_tests;
 #[cfg(test)]
 mod narrowings_by_here_tests;
 #[cfg(test)]
+mod non_colocated_jj_tests;
+#[cfg(test)]
 mod not_run_by_name_tests;
+#[cfg(test)]
+mod other_platform_verdict_tests;
+#[cfg(test)]
+mod outside_entries_tests;
 #[cfg(test)]
 mod problem_from_checks_tests;
 #[cfg(test)]
 mod proof_by_narrowing_tests;
 #[cfg(test)]
 mod proposal_problems_tests;
+#[cfg(test)]
+mod proven_refusals_tests;
+#[cfg(test)]
+mod ran_broken_tests;
+#[cfg(test)]
+mod refusal_answer_tests;
+#[cfg(test)]
+mod refused_notes_tests;
+#[cfg(test)]
+mod replaces_and_settles_tests;
 // It runs git, so it is in the integration group: the unit run skips paths holding `integration::`.
 #[cfg(test)]
 #[path = "run_inputs_for_tests.rs"]
@@ -134,12 +209,24 @@ mod run_scratch_integration;
 mod run_scratch_drop_integration;
 #[cfg(test)]
 mod seam_error_from_vcs_tests;
-// It runs git, so it is in the integration group: the unit run skips paths holding `integration::`.
 #[cfg(test)]
-#[path = "not_checked_out_paths_tests.rs"]
-mod not_checked_out_paths_integration;
+mod not_checked_out_paths_tests;
+#[cfg(test)]
+mod checked_out_paths_tests;
+#[cfg(test)]
+mod checked_out_tracked_tests;
+#[cfg(test)]
+mod shared_versions_tests;
+#[cfg(test)]
+mod receipt_read_once_tests;
+#[cfg(test)]
+mod stood_files_tests;
+#[cfg(test)]
+mod store_copy_note_tests;
 #[cfg(test)]
 mod tracked_paths_tests;
+#[cfg(test)]
+mod unknown_check_files_tests;
 #[cfg(test)]
 mod unmatched_globs_tests;
 #[cfg(test)]
@@ -170,3 +257,5 @@ mod wired_status_integration;
 mod wired_run_integration;
 #[cfg(test)]
 mod with_receipts_line_tests;
+#[cfg(test)]
+mod without_bad_store_copies_tests;

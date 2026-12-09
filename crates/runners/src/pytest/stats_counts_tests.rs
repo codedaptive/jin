@@ -1,5 +1,6 @@
 use super::recorded_runs::*;
 use super::stats_counts::stats_counts;
+use crate::text::RunLog;
 
 /// A row: its case, the output, and the (count, word) pairs expected.
 type Row = (&'static str, String, Vec<(u64, &'static str)>);
@@ -22,6 +23,6 @@ fn reads_each_count_of_each_stats_line() {
     ];
     for (case, output, expected) in rows {
         let expected: Vec<(u64, String)> = expected.into_iter().map(|(n, word)| (n, word.to_string())).collect();
-        assert_eq!(stats_counts(&output), expected, "{case}");
+        assert_eq!(stats_counts(&RunLog::text(&output)), expected, "{case}");
     }
 }

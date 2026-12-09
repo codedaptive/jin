@@ -1,4 +1,7 @@
 use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use ccvcslib::{IndexEntry, Revision, RevisionEntryKind};
 
 use super::index_ids::index_ids;
 
@@ -6,36 +9,63 @@ const A: &str = "8baef1b4abc478178b004d62031cf7fe6db6f903";
 const B: &str = "e69de29bb2d1d6434b8f29ae775ad8c2e48c5391";
 const C: &str = "3b18e512dba79e4c8300dd08aeb37f8e728b8dad";
 
-/// A row: its name, the listing, and the map wanted, or a word the error must hold.
-type Row = (&'static str, Vec<u8>, Result<Vec<(&'static str, &'static str)>, &'static str>);
+/// A row: its name, the index entries, and the map wanted, or a word the error must hold (a bad path's name).
+type Row = (&'static str, Vec<IndexEntry>, Result<Vec<(&'static str, &'static str)>, &'static str>);
 
-#[test]
-fn index_ids_maps_each_path_to_its_first_records_id() {
-    let rows: [Row; 7] = [
-        ("a plain record", format!("100644 {A} 0\tplain.txt\0").into_bytes(), Ok(vec![("plain.txt", A)])),
+fn entry(path: impl Into<PathBuf>, kind: RevisionEntryKind, id: &str, stage: u8) -> IndexEntry {
+    IndexEntry { path: path.into(), kind, id: Revision(id.to_owned()), stage }
+}
+
+fn rows() -> Vec<Row> {
+    #[cfg_attr(not(unix), allow(unused_mut))]
+    let mut rows: Vec<Row> = vec![
+        ("no entries", Vec::new(), Ok(Vec::new())),
+        ("a merged path", vec![entry("plain.txt", RevisionEntryKind::File, A, 0)], Ok(vec![("plain.txt", A)])),
         (
-            "two paths",
-            format!("100755 {A} 0\trun.sh\0120000 {B} 0\tsub/link\0").into_bytes(),
+            "two merged paths, a link among them",
+            vec![
+                entry("run.sh", RevisionEntryKind::ExecutableFile, A, 0),
+                entry("sub/link", RevisionEntryKind::Link, B, 0),
+            ],
             Ok(vec![("run.sh", A), ("sub/link", B)]),
         ),
-        ("a path holding a newline", format!("100644 {B} 0\tline\nbreak\0").into_bytes(), Ok(vec![("line\nbreak", B)])),
         (
-            "an unmerged path keeps stage 1",
-            format!("100644 {A} 1\tboth.txt\0100644 {B} 2\tboth.txt\0100644 {C} 3\tboth.txt\0").into_bytes(),
+            "an unmerged path listed out of order keeps stage 1",
+            vec![
+                entry("both.txt", RevisionEntryKind::File, C, 3),
+                entry("both.txt", RevisionEntryKind::File, A, 1),
+                entry("both.txt", RevisionEntryKind::File, B, 2),
+            ],
             Ok(vec![("both.txt", A)]),
         ),
-        ("empty input", Vec::new(), Ok(Vec::new())),
-        ("a record without a TAB", format!("100644 {A} 0 plain.txt\0").into_bytes(), Err("TAB")),
         (
-            "a path that is not UTF-8",
-            [format!("100644 {A} 0\t").into_bytes(), b"bad\xff\0".to_vec()].concat(),
-            Err("not UTF-8"),
+            "a gitlink is skipped",
+            vec![
+                entry("vendor/lib", RevisionEntryKind::NestedRepository, C, 0),
+                entry("a.txt", RevisionEntryKind::File, B, 0),
+            ],
+            Ok(vec![("a.txt", B)]),
         ),
     ];
-    let failures: Vec<String> = rows
+    #[cfg(unix)]
+    {
+        use std::ffi::OsStr;
+        use std::os::unix::ffi::OsStrExt;
+        rows.push((
+            "a path that is not UTF-8",
+            vec![entry(OsStr::from_bytes(b"bad\xff"), RevisionEntryKind::File, A, 0)],
+            Err("bad"),
+        ));
+    }
+    rows
+}
+
+#[test]
+fn index_ids_maps_each_path_to_its_lowest_stage_id() {
+    let failures: Vec<String> = rows()
         .into_iter()
-        .filter_map(|(name, listing, want)| {
-            let got = index_ids(&listing);
+        .filter_map(|(name, entries, want)| {
+            let got = index_ids(&entries);
             let fine = match (&got, &want) {
                 (Ok(map), Ok(pairs)) => {
                     let wanted: BTreeMap<String, String> =

@@ -27,6 +27,7 @@ fn receipt() -> Receipt {
             commit: None,
             clean: Some(true),
             sealed: false,
+            ..Default::default()
         },
         platform: "macos-arm64".into(),
         tools: BTreeMap::new(),

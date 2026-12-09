@@ -1,4 +1,5 @@
 use super::read_tests;
+use crate::text::RunLog;
 use crate::{TestEntry, TestOutcome};
 
 fn entry(name: &str, outcome: TestOutcome) -> TestEntry {
@@ -12,6 +13,16 @@ fn failed(name: &str, place: &str, message: &str) -> TestEntry {
         place: Some(place.to_string()),
         message: Some(message.to_string()),
         flaky: false,
+    }
+}
+
+fn flaky(name: &str, place: Option<&str>, message: Option<&str>) -> TestEntry {
+    TestEntry {
+        name: name.to_string(),
+        outcome: TestOutcome::Passed,
+        place: place.map(str::to_string),
+        message: message.map(str::to_string),
+        flaky: true,
     }
 }
 
@@ -80,7 +91,7 @@ fn reads_a_result_printed_after_a_childs_output_on_its_own_line() {
         "support::world_tests::two_worlds_get_two_folders",
     ];
     assert_eq!(
-        read_tests(include_str!("testdata/accept-interleaved.out")),
+        read_tests(&RunLog::text(include_str!("testdata/accept-interleaved.out"))),
         names.iter().map(|name| entry(name, TestOutcome::Passed)).collect::<Vec<_>>()
     );
 }
@@ -88,7 +99,7 @@ fn reads_a_result_printed_after_a_childs_output_on_its_own_line() {
 #[test]
 fn reads_each_libtest_line_with_the_failures_place_and_message() {
     assert_eq!(
-        read_tests(LIBTEST_RUN),
+        read_tests(&RunLog::text(LIBTEST_RUN)),
         vec![
             entry("tests::adds", TestOutcome::Passed),
             entry("tests::needs_db", TestOutcome::Skipped),
@@ -103,7 +114,7 @@ fn bench_lines_and_the_summary_are_not_entries() {
     let output = "running 2 tests\ntest bench_sum ... bench:         120 ns/iter (+/- 4)\n\
         test parse::works ... ok\n\
         test result: ok. 1 passed; 0 failed; 0 ignored; 1 measured; 0 filtered out; finished in 0.31s\n";
-    assert_eq!(read_tests(output), vec![entry("parse::works", TestOutcome::Passed)]);
+    assert_eq!(read_tests(&RunLog::text(output)), vec![entry("parse::works", TestOutcome::Passed)]);
 }
 
 #[test]
@@ -111,7 +122,7 @@ fn reads_libtest_lines_through_colour() {
     let output = "test tests::a ... \x1b[32mok\x1b[0m\ntest tests::b ... \x1b[31mFAILED\x1b[0m\n\
         test tests::c ... \x1b[33mignored\x1b[0m\n";
     assert_eq!(
-        read_tests(output),
+        read_tests(&RunLog::text(output)),
         vec![
             entry("tests::a", TestOutcome::Passed),
             entry("tests::b", TestOutcome::Failed),
@@ -122,7 +133,10 @@ fn reads_libtest_lines_through_colour() {
 
 #[test]
 fn a_failure_with_no_panic_in_the_output_has_no_place_or_message() {
-    assert_eq!(read_tests("test tests::quiet ... FAILED\n"), vec![entry("tests::quiet", TestOutcome::Failed)]);
+    assert_eq!(
+        read_tests(&RunLog::text("test tests::quiet ... FAILED\n")),
+        vec![entry("tests::quiet", TestOutcome::Failed)]
+    );
 }
 
 const NEXTEST_RUN: &str = "    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s\n\
@@ -148,7 +162,7 @@ error: test run failed\n";
 #[test]
 fn reads_nextest_lines_by_test_path_without_progress_lines() {
     assert_eq!(
-        read_tests(NEXTEST_RUN),
+        read_tests(&RunLog::text(NEXTEST_RUN)),
         vec![
             entry("tests::adds", TestOutcome::Passed),
             failed("tests::subtracts", "src/lib.rs:15:9", "wrong difference"),
@@ -165,47 +179,126 @@ fn every_nextest_failure_status_is_failed() {
      SIGKILL [   0.001s] k a::kill\n     TIMEOUT [  30.000s] k a::timeout\n\
    LEAK-FAIL [   0.001s] k a::leak_fail\n       ABORT [   0.001s] k a::abort\n";
     let names: Vec<(String, TestOutcome)> =
-        read_tests(output).into_iter().map(|entry| (entry.name, entry.outcome)).collect();
+        read_tests(&RunLog::text(output)).into_iter().map(|entry| (entry.name, entry.outcome)).collect();
     let failing = ["a::fail", "a::abrt", "a::kill", "a::timeout", "a::leak_fail", "a::abort"];
     let expected: Vec<(String, TestOutcome)> =
         failing.iter().map(|name| (name.to_string(), TestOutcome::Failed)).collect();
     assert_eq!(names, expected);
 }
 
-#[test]
-fn a_nextest_retry_that_passes_replaces_the_failure_in_place() {
-    let output = "    TRY 1 FAIL [   0.003s] k tests::flaky\n\
-       RETRY 2/3 [         ] k tests::flaky\n\
-        PASS [   0.001s] k tests::steady\n\
+const RETRY_RUN: &str = "    Starting 1 test across 1 binary\n\
+    TRY 1 FAIL [   0.003s] k tests::flaky\n\
+--- TRY 1 STDOUT:        k tests::flaky ---\n\n\
+running 1 test\ntest tests::flaky ... FAILED\n\n\
+failures:\n\nfailures:\n    tests::flaky\n\n\
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\
+--- TRY 1 STDERR:        k tests::flaky ---\n\
+thread 'tests::flaky' panicked at src/lib.rs:7:9:\nboom\n\
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n\n\
+   RETRY 2/3 [         ] k tests::flaky\n\
     TRY 2 PASS [   0.002s] k tests::flaky\n\
-       FLAKY 2/3 [   0.002s] k tests::flaky\n";
-    assert_eq!(
-        read_tests(output),
-        vec![entry("tests::flaky", TestOutcome::Passed), entry("tests::steady", TestOutcome::Passed)]
+------------\n\
+     Summary [   0.005s] 1 test run: 1 passed (1 flaky), 0 skipped\n\
+   FLAKY 2/3 [   0.002s] k tests::flaky\n";
+
+const RETRY_BESIDE_A_FAILURE: &str = "    TRY 1 FAIL [   0.003s] k tests::flaky\n\
+--- TRY 1 STDERR:        k tests::flaky ---\n\
+thread 'tests::flaky' panicked at src/lib.rs:7:9:\nboom\n\n\
+   RETRY 2/3 [         ] k tests::flaky\n\
+    TRY 2 PASS [   0.002s] k tests::flaky\n\
+        FAIL [   0.004s] k tests::broken\n\
+--- STDOUT:              k tests::broken ---\n\n\
+running 1 test\ntest tests::broken ... FAILED\n\n\
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s\n\n\
+--- STDERR:              k tests::broken ---\n\
+thread 'tests::broken' panicked at src/lib.rs:20:5:\nwrong\n\n\
+------------\n\
+     Summary [   0.009s] 2 tests run: 1 passed (1 flaky), 1 failed, 0 skipped\n\
+   FLAKY 2/3 [   0.002s] k tests::flaky\n\
+        FAIL [   0.004s] k tests::broken\n\
+error: test run failed\n";
+
+#[test]
+fn a_test_that_passes_on_nextests_retry_is_flaky() {
+    use TestOutcome::{Failed, Passed};
+    let zero = "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
+    let one = "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
+    let block_after_the_pass = format!(
+        "    TRY 1 FAIL [   0.003s] k tests::flaky\n    TRY 2 PASS [   0.002s] k tests::flaky\n\
+         --- TRY 1 STDOUT:        k tests::flaky ---\nrunning 1 test\ntest tests::flaky ... FAILED\n{one}"
     );
+    let try_summary_beside_a_plain_block = format!(
+        "    TRY 1 FAIL [   0.003s] k tests::flaky\n--- TRY 1 STDOUT:        k tests::flaky ---\n\
+         test tests::flaky ... FAILED\n{one}    TRY 2 PASS [   0.002s] k tests::flaky\n\
+         \x20       PASS [   0.001s] k tests::steady\n--- STDOUT:              k tests::steady ---\n\
+         test tests::steady ... ok\ntest tests::steady ... FAILED\n{zero}"
+    );
+    let rows: Vec<(&str, &str, Vec<TestEntry>)> = vec![
+        (
+            "a failed try then a passing try, in place",
+            "    TRY 1 FAIL [   0.003s] k tests::flaky\n       RETRY 2/3 [         ] k tests::flaky\n\
+             \x20       PASS [   0.001s] k tests::steady\n    TRY 2 PASS [   0.002s] k tests::flaky\n\
+             \x20      FLAKY 2/3 [   0.002s] k tests::flaky\n",
+            vec![flaky("tests::flaky", None, None), entry("tests::steady", Passed)],
+        ),
+        (
+            "only within its binary",
+            "    TRY 1 FAIL [   0.003s] adder tests::flaky\n\
+             \x20       FAIL [   0.003s] adder::api tests::flaky\n\
+             \x20   TRY 2 PASS [   0.002s] adder tests::flaky\n",
+            vec![flaky("tests::flaky", None, None), entry("tests::flaky", Failed)],
+        ),
+        (
+            "a retry capture gives the failed try's panic",
+            RETRY_RUN,
+            vec![flaky("tests::flaky", Some("src/lib.rs:7:9"), Some("boom"))],
+        ),
+        (
+            "another test failing leaves it flaky",
+            RETRY_BESIDE_A_FAILURE,
+            vec![flaky("tests::flaky", Some("src/lib.rs:7:9"), Some("boom")), failed("tests::broken", "src/lib.rs:20:5", "wrong")],
+        ),
+        ("a FLAKY line alone", "   FLAKY 2/3 [   0.002s] k tests::flaky\n", vec![flaky("tests::flaky", None, None)]),
+        (
+            "a failure after the flaky pass",
+            "    TRY 1 FAIL [   0.003s] k tests::odd\n    TRY 2 PASS [   0.002s] k tests::odd\n\
+             \x20       FAIL [   0.004s] k tests::odd\n",
+            vec![entry("tests::odd", Failed)],
+        ),
+        ("a failed try's block printed after the pass", &block_after_the_pass, vec![flaky("tests::flaky", None, None)]),
+        (
+            "a retry block's summary is not its section's",
+            &try_summary_beside_a_plain_block,
+            vec![flaky("tests::flaky", None, None), entry("tests::steady", Passed)],
+        ),
+    ];
+    for (label, output, expected) in rows {
+        assert_eq!(read_tests(&RunLog::text(output)), expected, "{label}");
+    }
 }
 
 #[test]
 fn a_later_failing_try_leaves_the_test_failed() {
     let output = "    TRY 1 PASS [   0.003s] k tests::odd\n    TRY 2 FAIL [   0.003s] k tests::odd\n";
-    assert_eq!(read_tests(output), vec![entry("tests::odd", TestOutcome::Failed)]);
+    assert_eq!(read_tests(&RunLog::text(output)), vec![entry("tests::odd", TestOutcome::Failed)]);
 }
 
 #[test]
 fn reads_nextest_lines_through_colour_and_a_counter() {
     let output = "        \x1b[32;1mPASS\x1b[0m [   0.004s] ( 1/2) \x1b[35madder\x1b[0m \x1b[36mtests::\x1b[1madds\x1b[0m\n";
-    assert_eq!(read_tests(output), vec![entry("tests::adds", TestOutcome::Passed)]);
+    assert_eq!(read_tests(&RunLog::text(output)), vec![entry("tests::adds", TestOutcome::Passed)]);
 }
 
 #[test]
 fn a_status_word_without_its_time_is_not_an_entry() {
-    assert_eq!(read_tests("PASS the salt\nFAIL safe mode engaged\n"), vec![]);
+    assert_eq!(read_tests(&RunLog::text("PASS the salt\nFAIL safe mode engaged\n")), vec![]);
 }
 
 #[test]
 fn nothing_from_output_with_no_test_lines() {
-    assert_eq!(read_tests(""), vec![]);
-    assert_eq!(read_tests("running 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored\n"), vec![]);
+    assert_eq!(read_tests(&RunLog::text("")), vec![]);
+    let none_ran = "running 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored\n";
+    assert_eq!(read_tests(&RunLog::text(none_ran)), vec![]);
 }
 
 #[test]
@@ -220,7 +313,7 @@ fn one_name_in_two_libtest_binaries_is_two_entries_each_with_its_own_failure() {
         test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\
         error: 2 targets failed:\n    `--lib`\n    `--test api`\n";
     assert_eq!(
-        read_tests(output),
+        read_tests(&RunLog::text(output)),
         vec![
             failed("tests::parse", "src/lib.rs:7:5", "lib parse broke"),
             entry("tests::parse", TestOutcome::Passed),
@@ -237,7 +330,7 @@ fn a_panic_in_another_binary_is_not_given_to_a_failure_without_one() {
         test tests::parse ... FAILED\n\n---- tests::parse stdout ----\n\
         thread 'tests::parse' panicked at tests/api.rs:12:9:\napi parse broke\n";
     assert_eq!(
-        read_tests(output),
+        read_tests(&RunLog::text(output)),
         vec![
             entry("tests::parse", TestOutcome::Failed),
             failed("tests::parse", "tests/api.rs:12:9", "api parse broke"),
@@ -257,19 +350,8 @@ fn one_name_in_two_nextest_binaries_is_two_entries_each_with_its_own_failure() {
         \x20       FAIL [   0.005s] adder tests::parse\n\
         error: test run failed\n";
     assert_eq!(
-        read_tests(output),
+        read_tests(&RunLog::text(output)),
         vec![failed("tests::parse", "src/lib.rs:7:5", "lib parse broke"), entry("tests::parse", TestOutcome::Passed)]
-    );
-}
-
-#[test]
-fn a_nextest_retry_replaces_only_within_its_binary() {
-    let output = "    TRY 1 FAIL [   0.003s] adder tests::flaky\n\
-        \x20       FAIL [   0.003s] adder::api tests::flaky\n\
-        \x20   TRY 2 PASS [   0.002s] adder tests::flaky\n";
-    assert_eq!(
-        read_tests(output),
-        vec![entry("tests::flaky", TestOutcome::Passed), entry("tests::flaky", TestOutcome::Failed)]
     );
 }
 
@@ -283,7 +365,7 @@ fn one_name_in_two_crates_lib_tests_is_two_entries_the_failure_in_the_first_crat
         running 1 test\ntest tests::parse ... ok\n\n\
         test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
     assert_eq!(
-        read_tests(output),
+        read_tests(&RunLog::text(output)),
         vec![
             failed("tests::parse", "core/src/lib.rs:7:5", "core parse broke"),
             entry("tests::parse", TestOutcome::Passed),
@@ -301,7 +383,7 @@ fn two_crates_tests_api_rs_are_two_binaries_told_apart_by_their_hash() {
         running 1 test\ntest tests::serve ... ok\n\n\
         test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
     assert_eq!(
-        read_tests(output),
+        read_tests(&RunLog::text(output)),
         vec![failed("tests::serve", "server/tests/api.rs:30:5", "no port"), entry("tests::serve", TestOutcome::Passed)]
     );
 }
@@ -334,7 +416,7 @@ error: test failed, to rerun pass `--lib`\n";
 #[test]
 fn each_rstest_case_and_matrix_row_is_its_own_libtest_entry_only_the_failing_row_failed() {
     assert_eq!(
-        read_tests(RSTEST_LIBTEST_RUN),
+        read_tests(&RunLog::text(RSTEST_LIBTEST_RUN)),
         vec![
             entry("tests::adds::case_01", TestOutcome::Passed),
             entry("tests::adds::case_02_negative", TestOutcome::Passed),
@@ -361,7 +443,7 @@ fn case_1_and_case_10_are_two_entries_and_only_case_10_carries_its_panic() {
         thread 'tests::adds::case_10' panicked at src/lib.rs:21:9:\ncase ten is wrong\n\n\
         test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
     assert_eq!(
-        read_tests(output),
+        read_tests(&RunLog::text(output)),
         vec![
             entry("tests::adds::case_1", TestOutcome::Passed),
             failed("tests::adds::case_10", "src/lib.rs:21:9", "case ten is wrong"),
@@ -378,7 +460,7 @@ fn two_failing_rows_of_one_table_each_carry_their_own_panic() {
         failures:\n    tests::adds::case_1\n    tests::adds::case_3\n\n\
         test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
     assert_eq!(
-        read_tests(output),
+        read_tests(&RunLog::text(output)),
         vec![
             failed("tests::adds::case_1", "src/lib.rs:21:9", "row one"),
             entry("tests::adds::case_2_negative", TestOutcome::Passed),
@@ -404,7 +486,7 @@ error: test failed, to rerun pass `--lib`\n";
 #[test]
 fn each_test_case_row_is_its_own_libtest_entry_the_failing_row_with_its_panic() {
     assert_eq!(
-        read_tests(TEST_CASE_LIBTEST_RUN),
+        read_tests(&RunLog::text(TEST_CASE_LIBTEST_RUN)),
         vec![
             entry("tests::multiplies::_2_2_expects_4", TestOutcome::Passed),
             failed(
@@ -424,7 +506,7 @@ fn passing_table_rows_from_libtest_are_all_passed() {
         test tests::multiplies::two_times_three_is_six ... ok\ntest tests::matrix::x_1_1::y_1_3 ... ok\n\n\
         test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
     assert_eq!(
-        read_tests(output),
+        read_tests(&RunLog::text(output)),
         vec![
             entry("tests::adds::case_1", TestOutcome::Passed),
             entry("tests::adds::case_2_negative", TestOutcome::Passed),
@@ -463,7 +545,7 @@ error: test run failed\n";
 #[test]
 fn each_table_row_is_its_own_nextest_entry_each_failing_row_with_its_own_panic() {
     assert_eq!(
-        read_tests(TABLES_NEXTEST_RUN),
+        read_tests(&RunLog::text(TABLES_NEXTEST_RUN)),
         vec![
             entry("tests::adds::case_1", TestOutcome::Passed),
             entry("tests::adds::case_2_negative", TestOutcome::Passed),
@@ -484,11 +566,31 @@ fn passing_table_rows_from_nextest_are_all_passed() {
         ------------\n\
         \x20    Summary [   0.006s] 3 tests run: 3 passed, 0 skipped\n";
     assert_eq!(
-        read_tests(output),
+        read_tests(&RunLog::text(output)),
         vec![
             entry("tests::adds::case_1", TestOutcome::Passed),
             entry("tests::matrix::x_2_2::y_1_3", TestOutcome::Passed),
             entry("tests::multiplies::_2_2_expects_4", TestOutcome::Passed),
         ]
     );
+}
+
+#[test]
+fn a_failed_read_under_summaries_counting_0_failed_gives_no_entry() {
+    use TestOutcome::{Failed, Passed};
+    let zero = "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
+    let one = "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
+    let stray_line = format!("test x ... ok\ntest y ... FAILED\n{zero}");
+    let stray_bare = format!("test w ... ok\ntest x ... child\nFAILED\n{zero}");
+    let after_ok = format!("test x ... ok\ntest x ... FAILED\n{zero}");
+    let counted = format!("test z ... FAILED\n{one}");
+    let rows = [
+        ("a stray FAILED line", stray_line.as_str(), vec![entry("x", Passed)]),
+        ("a stray bare FAILED completing a pending test", stray_bare.as_str(), vec![entry("w", Passed)]),
+        ("a stray FAILED after the test's ok", after_ok.as_str(), vec![entry("x", Passed)]),
+        ("a FAILED the summary counts", counted.as_str(), vec![entry("z", Failed)]),
+    ];
+    for (label, output, expected) in rows {
+        assert_eq!(read_tests(&RunLog::text(output)), expected, "{label}");
+    }
 }

@@ -1,4 +1,4 @@
-use super::{check_lines, CheckReport, FailingTest, TestCounts, Verdict};
+use super::{check_lines, CheckReport, FailingTest, OtherReceipt, TestCounts, Verdict};
 use receipts::{Number, Verdict as R};
 
 const RECEIPT_LINE: &str = "  receipt: validation/jin/search-unit/8b21d04c7e11a3f2.json";
@@ -103,6 +103,25 @@ fn numbers_follow_the_gone_line_and_precede_the_receipt_file() {
 }
 
 #[test]
+fn other_platforms_follow_the_numbers_and_precede_the_receipt_file() {
+    let other = |platform: &str, verdict, receipt: &str| OtherReceipt {
+        platform: platform.to_string(),
+        verdict,
+        receipt: receipt.to_string(),
+    };
+    let others = vec![other("linux-x86_64", R::Proven, "5d0e7a1c9b3f2468"), other("windows-x86_64", R::Failed, "77aa")];
+    let c = CheckReport { others, ..failed_run() };
+    assert_eq!(
+        check_lines(&c, "status", 17)[5..],
+        [
+            "  other    linux-x86_64  proven  receipt 5d0e7a1c9b3f2468",
+            "  other    windows-x86_64  failed  receipt 77aa",
+            RECEIPT_LINE,
+        ]
+    );
+}
+
+#[test]
 fn a_local_run_marks_its_first_line_only() {
     let c = CheckReport { local: true, ..failed_run() };
     let lines = check_lines(&c, "run", 11);
@@ -160,5 +179,15 @@ fn notes_come_last_one_line_each() {
     assert_eq!(
         check_lines(&c, "run", 17)[5..],
         [RECEIPT_LINE, "  note: jin.toml:5:11  covers \"out/*.rs\" matches no checked-out file", "  note: b"]
+    );
+}
+
+#[test]
+fn moved_results_follow_the_receipt_file_and_precede_the_notes() {
+    let moved = Some(".jin/moved-results/1700000000000-2/results.xml".to_string());
+    let c = CheckReport { moved_results: moved, notes: vec!["b".to_string()], ..failed_run() };
+    assert_eq!(
+        check_lines(&c, "run", 17)[5..],
+        [RECEIPT_LINE, "  earlier results moved to: .jin/moved-results/1700000000000-2/results.xml", "  note: b"]
     );
 }

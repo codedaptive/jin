@@ -7,12 +7,13 @@ use crate::report::{age_text, CheckReport, Verdict};
 /// `base` answered from `standing` under `narrowing`, or `None` where the standing does not decide it and the
 /// caller answers with its own fallback: when the receipts disagree and no undisputed counted failure answers beside
 /// them, when a receipt stands that counts and does not answer (broken, hung, no tests) and no named platform lacks
-/// proof, and when none stands and `--here` is not asked. A failure that answers beside a dispute answers here as any
+/// proof, and when none stands and the narrowing has no `here`. A failure that answers beside a dispute answers here as any
 /// answer does; reporting the dispute beside it is the caller's. Every answer says whether it counted only receipts
 /// made here, and carries the shown receipt's age when the answer depends on it: under `--max-age`, or when the
-/// receipt does not count. In order: the receipt that answers (unproven when it is in this folder's store only, spec
+/// receipt does not count for its age (a `flaky` receipt that answers but does not count for want of `flaky_ok` is
+/// answered as it is, with no age). In order: the receipt that answers (unproven when it is in this folder's store only, spec
 /// s7); a fresh check's receipt that its age keeps from counting; the named platforms with no proof (`owed_report`);
-/// under `--here`, no receipt made here.
+/// with `here`, no receipt made here.
 pub fn standing_report(base: CheckReport, standing: &Standing, narrowing: &Narrowing) -> Option<CheckReport> {
     if standing.dispute.is_some() && standing.answer.is_none() {
         return None;
@@ -22,7 +23,10 @@ pub fn standing_report(base: CheckReport, standing: &Standing, narrowing: &Narro
         here: narrowing.here.is_some(),
         age_seconds: standing
             .age_ms
-            .filter(|_| shown.is_some() && (narrowing.max_age_ms.is_some() || !standing.counts))
+            .filter(|_| {
+                // An answer that does not count is a `flaky` one where flaky does not count: not an age problem.
+                shown.is_some() && (narrowing.max_age_ms.is_some() || (!standing.counts && standing.answer.is_none()))
+            })
             .map(|age| age / 1000),
         ..base
     };

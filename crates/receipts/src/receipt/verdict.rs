@@ -7,6 +7,10 @@ pub enum Verdict {
     Proven,
     #[serde(rename = "failed")]
     Failed,
+    /// Every test passed in the end, but at least one failed first and passed when run once more alone in the
+    /// same run (spec s9, s11).
+    #[serde(rename = "flaky")]
+    Flaky,
     #[serde(rename = "no tests")]
     NoTests,
     #[serde(rename = "hung")]

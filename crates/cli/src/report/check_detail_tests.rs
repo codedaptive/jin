@@ -14,6 +14,8 @@ fn check_detail_shows_failed_run_reasons() {
         ("newline", CheckReport { verdict: Verdict::Receipt(R::Failed), reason: Some("the build failed: a\nb".into()), ran_seconds: Some(3), ..CheckReport::default() }, "the build failed: a; b  ran 3 s"),
         ("wall not observed", CheckReport { verdict: Verdict::Receipt(R::Failed), reason: Some("the build failed: error: x".into()), ran_duration: Some(DurationWord::NotObserved), ..CheckReport::default() }, "the build failed: error: x  ran, wall time not observed"),
         ("answered", CheckReport { verdict: Verdict::Receipt(R::Failed), reason: Some("the build failed: error: x".into()), receipt: Some("8b21d04c7e11a3f2".into()), answered: true, ..CheckReport::default() }, "the build failed: error: x  receipt 8b21d04c7e11a3f2; nothing it covers has changed; not run again"),
+        ("decided, ran here", CheckReport { verdict: Verdict::Receipt(R::Failed), tests: counts(0, 1, 0), receipt: Some("636a8682cbf9a0a6".into()), platform: Some("linux-x86_64".into()), answered: true, ran_seconds: Some(3), ran_duration: Some(DurationWord::Measured), ..CheckReport::default() }, "1 test, 1 failed  receipt 636a8682cbf9a0a6, linux-x86_64 decides; ran here 3 s"),
+        ("decided, wall not observed", CheckReport { verdict: Verdict::Receipt(R::Failed), reason: Some("the build failed: error: x".into()), receipt: Some("636a8682cbf9a0a6".into()), platform: Some("linux-x86_64".into()), answered: true, ran_duration: Some(DurationWord::NotObserved), ..CheckReport::default() }, "the build failed: error: x  receipt 636a8682cbf9a0a6, linux-x86_64 decides; ran here, wall time not observed"),
     ];
     let mut failures = Vec::new();
     for (name, check, expected) in rows {
@@ -67,7 +69,12 @@ fn one_test_is_singular_and_one_failed_is_named() {
 #[test]
 fn run_that_ran_without_counts() {
     let c = CheckReport { verdict: Verdict::Receipt(R::Proven), ran_seconds: Some(12), ..CheckReport::default() };
-    assert_eq!(check_detail(&c, "run"), "ran 12 s");
+    for (verb, check, expected) in [
+        ("run", c, "ran 12 s"),
+        ("learn", CheckReport { verdict: Verdict::Receipt(R::Proven), ran_seconds: Some(3), ..CheckReport::default() }, "ran 3 s"),
+    ] {
+        assert_eq!(check_detail(&check, verb), expected, "{verb}");
+    }
 }
 
 #[test]
@@ -199,13 +206,16 @@ fn disputed_names_its_tests_and_a_settled_answer_says_once_disputed() {
     let settled = CheckReport {
         verdict: Verdict::Receipt(R::Proven),
         receipt: Some("3fa9c2e1b07d55a0".to_string()),
-        replaces: vec!["1111111111111111".to_string(), "2222222222222222".to_string()],
+        settles: vec!["1111111111111111".to_string(), "2222222222222222".to_string()],
         ..CheckReport::default()
     };
     let rows = [
+        ("rerun without dispute", "status", CheckReport { replaces: vec!["1111111111111111".into()], settles: vec![], ..settled.clone() }, "on this code  receipt 3fa9c2e1b07d55a0"),
         ("two named", "status", CheckReport { disputed: vec!["t_alpha".into(), "t_beta".into()], ..disputed.clone() }, "t_alpha, t_beta passed and failed on this code  receipts 1111111111111111 (proven, macos-arm64), 2222222222222222 (failed, macos-arm64) disagree on this code"),
         ("one named, no reason", "run", CheckReport { disputed: vec!["t_alpha".into()], reason: None, ..disputed.clone() }, "t_alpha passed and failed on this code"),
         ("none named", "run", CheckReport { reason: Some("why".into()), ..disputed.clone() }, "no test both passed and failed  why"),
+        ("not counted, status", "status", CheckReport { not_counted: true, reason: Some("why".into()), ..disputed.clone() }, "not counted  why"),
+        ("not counted, run, named test", "run", CheckReport { not_counted: true, disputed: vec!["t_alpha".into()], reason: Some("why".into()), ..disputed.clone() }, "not counted  why"),
         ("none named, no reason", "status", CheckReport { reason: None, ..disputed }, "no test both passed and failed"),
         ("on this code alone", "status", settled.clone(), "on this code  receipt 3fa9c2e1b07d55a0  (once disputed)"),
         ("on this code, last", "proven", CheckReport { platform: Some("macos-arm64".into()), ..settled.clone() }, "on this code  receipt 3fa9c2e1b07d55a0  (macos-arm64; once disputed)"),
@@ -220,4 +230,27 @@ fn disputed_names_its_tests_and_a_settled_answer_says_once_disputed() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn a_flaky_check_shows_its_receipt_as_a_proven_one_does() {
+    let flaky = CheckReport {
+        verdict: Verdict::Receipt(R::Flaky),
+        tests: counts(2, 0, 0),
+        receipt: Some("8b21d04c7e11a3f2".into()),
+        platform: Some("linux-x86_64".into()),
+        ..CheckReport::default()
+    };
+    let rows = [
+        ("not counted, answered", "run", CheckReport { tests: None, not_counted: true, answered: true, ..flaky.clone() }, "not counted  receipt 8b21d04c7e11a3f2, linux-x86_64; nothing it covers has changed; not run again"),
+        ("not counted, ran", "run", CheckReport { tests: None, not_counted: true, ran_seconds: Some(3), ..flaky.clone() }, "not counted  ran 3 s"),
+        ("not counted, status", "status", CheckReport { tests: None, not_counted: true, covers: vec!["src/".into()], ..flaky.clone() }, "on this code  receipt 8b21d04c7e11a3f2  (linux-x86_64; covers src/; not counted)"),
+        ("not counted, proven", "proven", CheckReport { tests: None, not_counted: true, covers: vec!["src/".into()], ..flaky.clone() }, "on this code  receipt 8b21d04c7e11a3f2  (linux-x86_64; covers src/; not counted)"),
+        ("run, answered", "run", CheckReport { answered: true, ..flaky.clone() }, "2 tests  receipt 8b21d04c7e11a3f2, linux-x86_64; nothing it covers has changed; not run again"),
+        ("run, ran", "run", CheckReport { ran_seconds: Some(4), ..flaky.clone() }, "2 tests  ran 4 s"),
+        ("status", "status", flaky.clone(), "on this code  receipt 8b21d04c7e11a3f2  (linux-x86_64)"),
+    ];
+    for (name, verb, check, expected) in rows {
+        assert_eq!(check_detail(&check, verb), expected, "{name}");
+    }
 }

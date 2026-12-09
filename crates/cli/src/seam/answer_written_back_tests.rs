@@ -2,9 +2,11 @@ use std::fs;
 
 use super::answer_written_back::answer_written_back;
 use super::run_narrowing::run_narrowing;
+use crate::args::RunArgs;
 use crate::build_id::this_build;
 use crate::integration::publish_receipt;
 use crate::integration::scratch_repo::{Scratch, CHECK};
+use crate::integration::staged_fixture_log::staged_fixture_log;
 use receipts::{Answer, CheckRules, RunScope, Verdict};
 
 /// The scratch check with id `Unit`, whose receipts sit in a folder its id maps to, not one named by the raw id.
@@ -31,8 +33,10 @@ macro_rules! write_back_case {
             let mut other_path = None;
             if $case == "another build" {
                 let sealed = receipts::seal_receipt_built(answer.receipt.clone(), "another-build");
-                receipts::open_store(&repo.0).unwrap().publish(
-                    &sealed, &["t_alpha".to_string()], RunScope::Whole, b"log", &Default::default(),
+                let mut other_store = receipts::open_store(&repo.0).unwrap();
+                let staged = staged_fixture_log(&other_store, b"log");
+                other_store.publish_staged(
+                    &sealed, &["t_alpha".to_string()], RunScope::Whole, staged, &Default::default(),
                 ).unwrap();
                 let other = repo.0.join(format!("{}/{}.json", $folder, sealed.receipt.id));
                 fs::remove_file(&other).unwrap();
@@ -45,14 +49,19 @@ macro_rules! write_back_case {
                 later.time.started_ms += 1;
                 let build = if $case == "later" { this_build() } else { "another-build" };
                 let sealed = receipts::seal_receipt_built(later, build);
-                receipts::open_store(&repo.0).unwrap().publish(
-                    &sealed, &["t_alpha".to_string()], RunScope::Whole, b"log", &Default::default(),
+                let mut later_store = receipts::open_store(&repo.0).unwrap();
+                let staged = staged_fixture_log(&later_store, b"log");
+                later_store.publish_staged(
+                    &sealed, &["t_alpha".to_string()], RunScope::Whole, staged, &Default::default(),
                 ).unwrap();
                 expected_later = Some(sealed.receipt.id);
             }
             let refused_id = answer.receipt.id.clone();
             let key = receipts::key_of(&answer.receipt);
-            let result = answer_written_back(&mut store, &repo.0, answer, &key, &CheckRules::default(), &run_narrowing(), false);
+            let files = [checks::CheckFile { path: "jin.toml".into(), text: $check.into() }];
+            let check = checks::read_checks(&files, &|_| true).checks.remove(0);
+            let narrowing = run_narrowing(&check, &repo.0, &RunArgs::default()).unwrap();
+            let result = answer_written_back(&mut store, &repo.0, answer, &key, &CheckRules::default(), &narrowing, false, false);
             match $case {
                 "written" => {
                     let (found, file) = result.unwrap();

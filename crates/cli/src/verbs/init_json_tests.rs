@@ -7,15 +7,30 @@ fn init_json_is_one_object_in_key_order() {
     let cargo = CheckFileOutcome::Written {
         shapes: vec![Shape::CargoWorkspace],
         ids: vec!["core-unit".into(), "core-integration".into()],
+        notes: Vec::new(),
+    };
+    let noted = CheckFileOutcome::Written {
+        shapes: vec![Shape::Pytest],
+        ids: vec!["pytest".into()],
+        notes: vec!["pytest read ../conftest.py".into(), "pytest is \"drafted\"".into()],
     };
     let no_shape = CheckFileOutcome::NoShape { why: "no \"Cargo.toml\" here".into() };
     let rows = [
+        (
+            noted,
+            false,
+            false,
+            "{\"verb\":\"init\",\"check_file\":\"written\",\"shapes\":[\"pytest\"],\"checks\":[\"pytest\"],\
+             \"notes\":[\"pytest read ../conftest.py\",\"pytest is \\\"drafted\\\"\"],\"why\":null,\
+             \"folder\":\"there\",\"gitattributes\":\"there\",\"changed\":true,\"exit\":0,\
+             \"next\":\"git add jin.toml, then: ccjin checks\"}\n",
+        ),
         (
             cargo,
             true,
             true,
             "{\"verb\":\"init\",\"check_file\":\"written\",\"shapes\":[\"cargo workspace\"],\
-             \"checks\":[\"core-unit\",\"core-integration\"],\"why\":null,\"folder\":\"made\",\
+             \"checks\":[\"core-unit\",\"core-integration\"],\"notes\":[],\"why\":null,\"folder\":\"made\",\
              \"gitattributes\":\"added\",\"changed\":true,\"exit\":0,\
              \"next\":\"git add jin.toml validation/jin .gitattributes, then: ccjin checks\"}\n",
         ),
@@ -23,14 +38,14 @@ fn init_json_is_one_object_in_key_order() {
             CheckFileOutcome::Kept { tracked: true },
             false,
             false,
-            "{\"verb\":\"init\",\"check_file\":\"kept\",\"shapes\":[],\"checks\":[],\"why\":null,\
+            "{\"verb\":\"init\",\"check_file\":\"kept\",\"shapes\":[],\"checks\":[],\"notes\":[],\"why\":null,\
              \"folder\":\"there\",\"gitattributes\":\"there\",\"changed\":false,\"exit\":0,\"next\":\"ccjin checks\"}\n",
         ),
         (
             no_shape,
             true,
             false,
-            "{\"verb\":\"init\",\"check_file\":\"no shape\",\"shapes\":[],\"checks\":[],\
+            "{\"verb\":\"init\",\"check_file\":\"no shape\",\"shapes\":[],\"checks\":[],\"notes\":[],\
              \"why\":\"no \\\"Cargo.toml\\\" here\",\"folder\":\"made\",\"gitattributes\":\"there\",\
              \"changed\":true,\"exit\":0,\"next\":\"write jin.toml by hand\"}\n",
         ),

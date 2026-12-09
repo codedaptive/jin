@@ -44,11 +44,11 @@ impl TempDir {
         self.run_with(check, &RunOptions::default())
     }
 
-    /// Runs under the spec's hang window (`Watch::default`, 600 s), so a real build that goes quiet on a loaded
-    /// machine is not stopped as hung; a test that needs a short window uses `run_watched`.
+    /// Runs with a short tick and grace; the hang window is the check's `idle_secs`, 600 s from `check()`, so a real
+    /// build that goes quiet on a loaded machine is not stopped as hung. A test that needs a short window sets
+    /// `idle_secs` on its check.
     pub fn run_with(&self, check: &Check, options: &RunOptions) -> CheckRun {
         let watch = Watch {
-            hang_window: Watch::default().hang_window,
             tick: Duration::from_millis(100),
             kill_grace: Duration::from_secs(1),
             alive_every: None,
@@ -62,10 +62,52 @@ impl TempDir {
     }
 }
 
+/// Runs git in `dir`'s repository without system or global config, with a scratch HOME; failures show stderr.
+pub fn git(dir: &TempDir, args: &[&str]) {
+    let output = Command::new("git")
+        .args(args)
+        .current_dir(dir.path(""))
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", dir.outside("no-global-config"))
+        .env("HOME", dir.outside("scratch"))
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_INDEX_FILE")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "git {args:?} failed: {}", String::from_utf8_lossy(&output.stderr));
+}
+
 impl Drop for TempDir {
     fn drop(&mut self) {
+        make_removable(&self.0);
         fs::remove_dir_all(&self.0).unwrap();
     }
+}
+
+/// Gives every folder under `path` owner read, write and search, so `remove_dir_all` can list and remove its entries
+/// (on unix a folder's entries can be removed only when it has write and search; a file's own mode does not matter).
+/// Files get owner write too, which removal does not need. The tools a launcher test runs (hatch, uv, pip) can leave
+/// read-only folders in the HOME and caches the fixture puts in the TempDir. Symbolic links are not followed, so
+/// nothing outside the TempDir changes. Nothing is done on other platforms: this is a unix permission case.
+fn make_removable(path: &Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let Ok(meta) = fs::symlink_metadata(path) else { return };
+        if meta.file_type().is_symlink() {
+            return;
+        }
+        let wanted = if meta.is_dir() { 0o700 } else { 0o200 };
+        let _ = fs::set_permissions(path, fs::Permissions::from_mode(meta.permissions().mode() | wanted));
+        if meta.is_dir() {
+            for entry in fs::read_dir(path).into_iter().flatten().flatten() {
+                make_removable(&entry.path());
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = path;
 }
 
 pub fn check(kind: Kind, runner: Option<&str>, command: &[&str]) -> Check {
@@ -77,8 +119,8 @@ pub fn check(kind: Kind, runner: Option<&str>, command: &[&str]) -> Check {
         Cover::Repository,
     );
     check.runner = runner.map(str::to_owned);
-    // A run past its limit is recorded as hung, so the limit matches the hang window: a working build on a
-    // loaded machine is not stopped, and a stuck one still ends.
+    // A run past its limit is recorded as hung, so the limit matches the check's default idle of 600 s: a working
+    // build on a loaded machine is not stopped, and a stuck one still ends.
     check.limit_secs = Some(600);
     check
 }

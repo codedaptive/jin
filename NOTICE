@@ -89,7 +89,7 @@ is fetched from https://github.com/codedaptive/ccvcslib by tag.
         bitflags, block-buffer, cfg-if, cpufeatures, crypto-common, digest,
         equivalent, errno, fastrand, getrandom, hashbrown, indexmap, itoa,
         libc, once_cell, proc-macro2, quote, serde, serde_core, serde_derive,
-        serde_json, serde_spanned, sha2, syn, tempfile, toml, toml_datetime,
+        serde_json, serde_spanned, sha1, sha2, syn, tempfile, toml, toml_datetime,
         toml_parser, toml_writer, typenum, version_check, windows-link,
         windows-sys
     Unlicense OR MIT:

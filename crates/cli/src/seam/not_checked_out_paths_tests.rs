@@ -1,23 +1,50 @@
 use super::not_checked_out_paths::not_checked_out_paths;
-use crate::integration::scratch_repo::Scratch;
+use ccvcslib::{RevisionEntryKind, TrackedEntry, WorkTreeState};
+use runners::Absence;
+use std::path::{Path, PathBuf};
+
+/// A row: its name, the listing, the tracked entries, the paths on disk, and the answer.
+type Row = (&'static str, Result<Vec<(String, Absence)>, String>, Vec<TrackedEntry>, Vec<&'static str>, Vec<String>);
+
+/// Every entry is `CheckedOut`, so an answer that drops one shows the state is not read.
+fn entry(path: PathBuf) -> TrackedEntry {
+    TrackedEntry { path, kind: RevisionEntryKind::File, state: WorkTreeState::CheckedOut }
+}
 
 #[test]
-fn not_checked_out_paths_lists_skip_worktree_and_missing_paths() {
-    let repo = Scratch::repo();
-    for path in ["in/a.rs", "out/a.rs", "d.rs"] {
-        repo.write(path, "content\n");
-    }
-    // each git step, in order: commit all, then narrow the cone to in/ (files at the top stay checked out).
-    let steps: [&[&str]; 3] = [
-        &["add", "-A"],
-        &["-c", "user.name=zit", "-c", "user.email=zit@example.invalid", "commit", "-q", "-m", "fixture"],
-        &["sparse-checkout", "set", "in"],
+fn not_checked_out_paths_keeps_the_listing_or_the_entries_missing_from_disk() {
+    let rows: [Row; 3] = [
+        ("empty listing gives none", Ok(vec![]), vec![entry("gone.rs".into())], vec![], vec![]),
+        (
+            "mixed left out and deleted keeps both in order; entries are not read",
+            Ok(vec![
+                ("b/x.rs".into(), Absence::LeftOut),
+                ("a/gone.rs".into(), Absence::Deleted),
+                ("a/y.rs".into(), Absence::LeftOut),
+            ]),
+            vec![entry("c/missing.rs".into())],
+            vec![],
+            vec!["b/x.rs".into(), "a/gone.rs".into(), "a/y.rs".into()],
+        ),
+        (
+            "listing error gives the entries missing from disk in entries' order",
+            Err("jj: no such workspace".into()),
+            vec![entry("z/gone.rs".into()), entry("jin.toml".into()), entry("a/gone.rs".into()), entry("a/here.rs".into())],
+            vec!["jin.toml", "a/here.rs"],
+            vec!["z/gone.rs".into(), "a/gone.rs".into()],
+        ),
     ];
-    for args in steps {
-        let output = repo.git(args);
-        assert_eq!(output.code, Some(0), "{args:?} {output:?}");
+    for (name, absent, entries, present, want) in rows {
+        let on_disk = |path: &Path| present.iter().any(|p| path == Path::new(p));
+        assert_eq!(not_checked_out_paths(absent, &entries, &on_disk), want, "{name}");
     }
-    // d.rs, tracked and deleted from the disk, is missing; out/a.rs is skip-worktree; in/a.rs is checked out.
-    std::fs::remove_file(repo.0.join("d.rs")).unwrap();
-    assert_eq!(not_checked_out_paths(&repo.0).unwrap(), ["d.rs", "out/a.rs"]);
+
+    #[cfg(unix)]
+    {
+        use std::ffi::OsStr;
+        use std::os::unix::ffi::OsStrExt;
+        let entries = [entry(PathBuf::from(OsStr::from_bytes(b"bad\xff.rs"))), entry("gone.rs".into())];
+        let answer = not_checked_out_paths(Err("jj: no such workspace".into()), &entries, &|_| false);
+        assert_eq!(answer, vec!["gone.rs".to_string()], "listing error drops a missing entry whose path is not UTF-8");
+    }
 }

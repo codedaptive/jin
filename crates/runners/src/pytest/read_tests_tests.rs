@@ -1,6 +1,27 @@
 use super::read_tests;
 use super::recorded_runs::*;
+use crate::text::RunLog;
 use crate::{TestEntry, TestOutcome};
+
+// pytest-rerunfailures is not installed here, so these two are written from its output form, not recorded: a `RERUN`
+// status per try it reran, in `-v`'s per-test lines and, with `-rR`, as `RERUN <node id>` lines in its own summary.
+const RERUN_VERBOSE: &str = "test_r.py::test_flaky RERUN                                              [ 50%]
+test_r.py::test_flaky PASSED                                             [ 50%]
+test_r.py::test_broken RERUN                                             [100%]
+test_r.py::test_broken RERUN                                             [100%]
+test_r.py::test_broken FAILED                                            [100%]
+=========================== short test summary info ============================
+FAILED test_r.py::test_broken - assert False
+==================== 1 failed, 1 passed, 3 rerun in 0.05s =====================
+";
+const RERUN_SUMMARY: &str = "=========================== rerun test summary info ============================
+RERUN test_r.py::test_flaky
+RERUN test_r.py::test_broken
+RERUN test_r.py::test_broken
+=========================== short test summary info ============================
+FAILED test_r.py::test_broken - assert False
+==================== 1 failed, 1 passed, 3 rerun in 0.05s =====================
+";
 
 fn entry(name: &str, outcome: TestOutcome, message: Option<&str>) -> TestEntry {
     TestEntry { message: message.map(str::to_string), ..TestEntry::new(name, outcome) }
@@ -72,8 +93,24 @@ fn one_entry_per_node_id_each_row_its_own() {
             vec![entry("test_a.py::test_x[a b]", Passed, None)],
         ),
         ("a status word in prose", "FAILED to connect: db::main\nnothing PASSED here\n", vec![]),
+        (
+            "-v reruns: a rerun that passes is flaky, one that fails again is failed",
+            RERUN_VERBOSE,
+            vec![
+                TestEntry { flaky: true, ..entry("test_r.py::test_flaky", Passed, None) },
+                entry("test_r.py::test_broken", Failed, Some("assert False")),
+            ],
+        ),
+        (
+            "-rR reruns: a rerun no line fails is flaky",
+            RERUN_SUMMARY,
+            vec![
+                TestEntry { flaky: true, ..entry("test_r.py::test_flaky", Passed, None) },
+                entry("test_r.py::test_broken", Failed, Some("assert False")),
+            ],
+        ),
     ];
     for (case, output, expected) in rows {
-        assert_eq!(read_tests(output), expected, "{case}");
+        assert_eq!(read_tests(&RunLog::text(output)), expected, "{case}");
     }
 }

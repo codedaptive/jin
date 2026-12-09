@@ -6,7 +6,8 @@ use super::{started_order, Dispute};
 
 /// The latest-started of the `newest` attempts (one per counted platform) that failed on a platform with no receipt
 /// in `dispute` (spec s8): a counted platform's failure makes the check `failed`, while a disputing platform's own
-/// receipts settle nothing. `answer_on_platform` and `standing_for_key` both answer from it first.
+/// receipts settle nothing. `answer_on_platform` for a check naming no platforms and `standing_for_key` without `here`
+/// answer from it first.
 pub(crate) fn undisputed_failure<'a>(
     newest: &BTreeMap<&str, &'a StoredReceipt>,
     dispute: Option<&Dispute>,

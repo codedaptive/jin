@@ -7,7 +7,7 @@ use crate::directory::test_receipt;
 use crate::receipt::{RunScope, Verdict};
 use crate::scrub::scrub_test_name;
 
-use super::open_store;
+use super::{open_store, publish_fixture};
 
 #[test]
 fn test_names_returns_the_scrubbed_names_only_when_they_hash_to_the_receipts_list() {
@@ -28,7 +28,7 @@ fn test_names_returns_the_scrubbed_names_only_when_they_hash_to_the_receipts_lis
         let repo = TempDir::new().unwrap();
         let mut store = open_store(repo.path()).unwrap();
         let (sealed, listed) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &listed);
-        store.publish(&sealed, &listed, RunScope::Failed, b"", &results).unwrap();
+        let (sealed, _) = publish_fixture(&mut store, &sealed, &listed, RunScope::Failed, b"", &results).unwrap();
         let id = sealed.receipt.id;
         if remove_results {
             fs::remove_file(repo.path().join(format!(".jin/results/{id}.json"))).unwrap();

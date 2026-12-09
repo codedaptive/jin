@@ -39,6 +39,9 @@ pub struct Check {
     pub level: Option<String>,
     /// The wall-clock limit for the run, in seconds.
     pub limit_secs: Option<u64>,
+    /// How long a run may print nothing while its whole process tree is idle before it is `hung`, in seconds;
+    /// `DEFAULT_IDLE_SECS` when the file does not say. Like `limit_secs`, not part of the definition.
+    pub idle_secs: u64,
     /// The repository-relative results file the run writes, for the `junit` and `tap` runners.
     pub results: Option<String>,
     /// Extra phrases that mean the run broke and says nothing about the code.
@@ -48,6 +51,9 @@ pub struct Check {
     /// Always run, never answered from a receipt, when `Some(true)`; `None` when the file does not say, except for a
     /// measure, which is `Some(true)`.
     pub fresh: Option<bool>,
+    /// A `flaky` verdict counts as proven for this check (spec s9); false when the file does not say. It changes how a
+    /// verdict is counted, not what runs, so it is not part of the definition.
+    pub flaky_ok: bool,
     /// The check may run while another check runs in the same folder.
     pub parallel: bool,
 }

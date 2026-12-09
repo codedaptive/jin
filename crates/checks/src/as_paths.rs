@@ -55,3 +55,7 @@ fn refusal(word: &str, path: &str, covering: bool, globs: bool) -> Option<(&'sta
     }
     is_never_covered(path).then_some(("validation/jin/, .jin/ and jin.toml are never covered", "remove this path"))
 }
+
+#[cfg(test)]
+#[path = "as_paths_tests.rs"]
+mod as_paths_tests;

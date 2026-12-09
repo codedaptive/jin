@@ -2,14 +2,22 @@ use super::left_out_fix::left_out_fix;
 
 #[test]
 fn left_out_fix_names_the_folders_own_tool() {
-    // jj, has_mr, then the command expected.
-    let rows: [(bool, bool, &str); 4] = [
-        (true, false, "jj sparse set --add crates/b/src/lib.rs"),
-        (true, true, "jj sparse set --add crates/b/src/lib.rs"),
-        (false, true, "mr need crates/b/src/lib.rs"),
-        (false, false, "git sparse-checkout add crates/b/src/lib.rs"),
+    let rows: &[(&str, &[&str], bool, bool, &str)] = &[
+        ("jj one", &["a"], true, false, "jj sparse set --add a"),
+        ("jj three", &["a", "b", "c"], true, false, "jj sparse set --add a --add b --add c"),
+        ("jj wins one", &["a"], true, true, "jj sparse set --add a"),
+        ("jj wins three", &["a", "b", "c"], true, true, "jj sparse set --add a --add b --add c"),
+        ("mr one", &["a"], false, true, "mr need a"),
+        ("mr three", &["a", "b", "c"], false, true, "mr need a; mr need b; mr need c"),
+        ("git one", &["a"], false, false, "git sparse-checkout add a"),
+        ("git three", &["a", "b", "c"], false, false, "git sparse-checkout add a b c"),
     ];
-    for (jj, has_mr, expected) in rows {
-        assert_eq!(left_out_fix("crates/b/src/lib.rs", jj, has_mr), expected, "jj={jj} has_mr={has_mr}");
+    let mut failures = Vec::new();
+    for (name, paths, jj, mortar, expected) in rows {
+        let paths: Vec<String> = paths.iter().map(|path| path.to_string()).collect();
+        let got = left_out_fix(&paths, *jj, *mortar);
+        if got != *expected { failures.push(format!("{name}: got {got:?}, expected {expected:?}")); }
+        else { eprintln!("{name}: passed"); }
     }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

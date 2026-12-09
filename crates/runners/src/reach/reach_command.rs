@@ -1,4 +1,4 @@
-//! `reach_command`: a check's command narrowed to the test files Ting named (spec s13 `--reach`).
+//! `reach_command`: a check's command narrowed to the test files Tessera named (spec s13 `--reach`).
 
 use std::path::Path;
 
@@ -7,7 +7,7 @@ use checks::Check;
 use crate::run::reader_for;
 
 /// The check's `run` words narrowed to run the test files `files` names, or None when the check's runner cannot run
-/// that set, which tells cli to run the check whole. `files` are repository-relative and `/`-separated, as Ting
+/// that set, which tells cli to run the check whole. `files` are repository-relative and `/`-separated, as Tessera
 /// prints them. The check's folder, where `run` starts, is the parent of `check.file` (the repository top when the
 /// file is at the top); files under it are kept, made relative to it, and a file not under it is left out, since the
 /// check's run cannot be running it. The kept set, possibly empty, goes to the runner's `reach_command`, which decides

@@ -4,7 +4,7 @@ use receipts::Verdict;
 use runners::cover::read_covered_code;
 use std::fs;
 
-fn workspace() -> (TempDir, Check) {
+pub(super) fn workspace() -> (TempDir, Check) {
     let dir = TempDir::new();
     fs::write(dir.path("Cargo.toml"), "[workspace]\nmembers = [\"crates/*\"]\n[workspace.dependencies]\nmid = { path = \"crates/mid\" }\n").unwrap();
     fs::write(dir.path("README.md"), "before\n").unwrap();
@@ -47,6 +47,45 @@ hash_edit_cases! {
     req3_package_readme_edit: "README.md" => false,
     req3_package_transitive_dependency_edit: "crates/leaf/src/lib.rs" => true,
     req3_package_top_level_file: "build.txt" => true,
+}
+
+#[test]
+fn covered_code_and_package_in_returns_the_hashed_cover() {
+    let (dir, mut check) = workspace();
+    let folder = runners::cover::read_folder(&dir.path("")).unwrap();
+    let (covered, paths) = runners::cover::covered_code_and_package_in(&folder, &check).unwrap();
+    assert_eq!(paths, ["Cargo.toml", "crates/app", "crates/leaf", "crates/mid"]);
+    assert_eq!(covered, runners::cover::covered_code_in(&folder, &check).unwrap());
+
+    for (path, changes_hash) in [
+        ("Cargo.toml", true),
+        ("crates/app/src/lib.rs", true),
+        ("crates/leaf/src/lib.rs", true),
+        ("crates/mid/src/lib.rs", true),
+        ("crates/other/src/lib.rs", false),
+    ] {
+        let original = fs::read(dir.path(path)).unwrap();
+        let mut edited = original.clone();
+        edited.extend_from_slice(b"\n# changed\n");
+        fs::write(dir.path(path), edited).unwrap();
+        let reread = runners::cover::read_folder(&dir.path("")).unwrap();
+        let (after, after_paths) = runners::cover::covered_code_and_package_in(&reread, &check).unwrap();
+        assert_eq!(after_paths, paths, "{path}");
+        assert_eq!(after.hash != covered.hash, changes_hash, "{path}");
+        assert_eq!(after, runners::cover::covered_code_in(&reread, &check).unwrap(), "{path}");
+        fs::write(dir.path(path), original).unwrap();
+    }
+
+    for cover in [Cover::Repository, Cover::Paths(vec!["crates/app".into()])] {
+        check.cover = cover;
+        let (covered, paths) = runners::covered_code_and_package_in(&folder, &check).unwrap();
+        assert!(paths.is_empty());
+        assert_eq!(covered, runners::cover::covered_code_in(&folder, &check).unwrap());
+        if matches!(check.cover, Cover::Repository) {
+            let rules = receipts::CoverRules { ignore: check.ignore.clone(), also: check.also.clone() };
+            assert_eq!(covered.hash, receipts::code_hash(&covered.entries, &rules));
+        }
+    }
 }
 
 #[test]

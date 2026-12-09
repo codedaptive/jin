@@ -63,7 +63,7 @@ impl Proving for NoGit {
 fn call(world: &dyn Proving, args: &[&str], session: Option<&str>) -> (u8, String, String) {
     let args: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let code = run_main(&args, world, Path::new("/repo"), None, session, 0, &mut out, &mut err);
+    let code = run_main(&args, world, Path::new("/repo"), None, None, session, 0, &mut out, &mut err);
     (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
 }
 
@@ -84,6 +84,15 @@ fn a_usage_error_under_json_is_one_object() {
         "{\"error\":\"usage\",\"what\":\"--reach is not in this build of ccjin\",\"fix\":\"run without --reach\",\
          \"exit\":2,\"next\":\"run without --reach\"}\n"
     );
+}
+
+#[test]
+fn run_reach_usage_error_has_no_runs_line() {
+    let args = ["run".to_string(), "--reach".to_string(), "main".to_string()];
+    let error = crate::args::parse_args(&args).unwrap_err();
+    let answer = crate::verbs::usage_answer(&error, false);
+    assert_eq!(answer.code, 2);
+    assert_eq!(answer.runs, None);
 }
 
 #[test]

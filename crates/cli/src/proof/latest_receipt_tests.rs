@@ -25,6 +25,7 @@ fn stored(id: &str, started_ms: u64, definition_hash: &str, scope: RunScope) -> 
             commit: None,
             clean: None,
             sealed: false,
+            ..Default::default()
         },
         platform: "macos-aarch64".into(),
         tools: BTreeMap::new(),

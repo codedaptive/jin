@@ -1,11 +1,8 @@
 use crate::cargo_package::CargoPackage;
 use crate::read_cargo_package::read_cargo_package;
+use crate::test_file::file;
 use crate::test_reader::TestReader;
 use crate::EntryKind;
-
-fn file(path: &str, bytes: &[u8]) -> (String, EntryKind, Vec<u8>) {
-    (path.into(), EntryKind::File, bytes.to_vec())
-}
 
 fn package(folder: &str, name: &str) -> (String, EntryKind, Vec<u8>) {
     file(&format!("{folder}/Cargo.toml"), format!("[package]\nname = \"{name}\"\n").as_bytes())

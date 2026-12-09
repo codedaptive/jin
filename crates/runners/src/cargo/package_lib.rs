@@ -4,8 +4,8 @@ use super::manifest_entries::manifest_entries;
 /// `src/lib.rs` exists: Some(true) when the manifest has a `[lib]` table, or `lib_rs` and no `autolib = false` in
 /// `[package]` (cargo finds `src/lib.rs` itself unless told not to); Some(false) otherwise.
 /// None, unsure, when there is no manifest, or it has no `[package]` table (a virtual workspace, where the package a
-/// run tests is not known), or the reading cannot be certain: a reach run must never run less than the whole run
-/// (S-122), and `--lib` decides whether the library's unit tests run, so a guess either way is wrong. None also when
+/// run tests is not known), or the reading cannot be certain: a reach run must never run less than the whole run,
+/// and `--lib` decides whether the library's unit tests run, so a guess either way is wrong. None also when
 /// the manifest is a workspace's too (a `[workspace]` or `[workspace.*]` table): `-p`, `default-members` or a bare
 /// `cargo test` there can test a member package whose manifest and source were not read. And None when `[lib]` has a
 /// `path` key: the library's source can then lie outside `src`, where the caller looks for doc tests.

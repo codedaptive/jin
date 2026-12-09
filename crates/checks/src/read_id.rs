@@ -20,3 +20,7 @@ pub(crate) fn read_id(value: &Spanned<DeValue<'_>>, field: &str) -> Result<Strin
     }
     Ok(id)
 }
+
+#[cfg(test)]
+#[path = "read_id_tests.rs"]
+mod read_id_tests;

@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use super::ClaimArg;
 
 /// `ccjin reproduce`'s options: a receipt to run again, or a check run at a commit against a claimed number.
@@ -13,4 +15,7 @@ pub struct ReproduceArgs {
     /// How far a number may move and still agree, as a fraction (0.6 for 60%); `None` takes receipts' default.
     pub tolerance: Option<f64>,
     pub json: bool,
+    /// Cargo's download cache for the reproduction, kept between runs: set by dispatch from the state folder, never
+    /// parsed from the command line. `None` leaves the run a cold cache under its own scratch.
+    pub cargo_home: Option<PathBuf>,
 }

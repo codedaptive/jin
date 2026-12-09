@@ -26,17 +26,15 @@
 //! `system-packages = true` and `skip-install = true`.
 
 use super::command_word::command_word;
-
-const GLOBAL_FLAGS: &[&str] =
-    &["-v", "--verbose", "-q", "--quiet", "--color", "--no-color", "--interactive", "--no-interactive"];
-const GLOBAL_VALUED: &[&str] = &["-e", "--env", "-p", "--project", "--data-dir", "--cache-dir", "--config"];
+use checks::launcher_for;
 
 /// The index of the command word in `hatch [OPTIONS] run [+x|-x ...] <command> [args...]` for the `hatch` at
 /// `run[at]`, or None for another subcommand, an option the help does not list, a help request, an `env:command`
 /// word, or no command word.
 pub(crate) fn hatch_starts(run: &[String], at: usize) -> Option<usize> {
-    let subcommand = command_word(run, at + 1, GLOBAL_FLAGS, GLOBAL_VALUED)?;
-    if run[subcommand] != "run" || matches!(run.get(subcommand + 1)?.as_str(), "-h" | "--help") {
+    let row = launcher_for("hatch")?;
+    let subcommand = command_word(run, at + 1, row.flags_before, row.valued_before)?;
+    if run[subcommand] != row.subcommand || matches!(run.get(subcommand + 1)?.as_str(), "-h" | "--help") {
         return None;
     }
     let command = (subcommand + 1..run.len()).find(|&index| !run[index].starts_with(['+', '-']))?;

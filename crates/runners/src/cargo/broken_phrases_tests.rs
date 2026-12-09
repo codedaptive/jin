@@ -1,8 +1,10 @@
 use super::BROKEN_PHRASES;
 use crate::broken::find_broken;
+use crate::text::RunLog;
 
 fn found(line: &str) -> Option<String> {
-    find_broken(&format!("   Compiling adder v0.1.0 (/tmp/adder)\n{line}\n"), BROKEN_PHRASES, &[])
+    let output = format!("   Compiling adder v0.1.0 (/tmp/adder)\n{line}\n");
+    find_broken(RunLog::text(&output).plain_lines(), BROKEN_PHRASES, &[])
 }
 
 #[test]
@@ -38,5 +40,5 @@ fn a_network_failure_is_broken() {
 #[test]
 fn an_ordinary_run_has_no_broken_phrase() {
     let output = "running 1 test\ntest tests::a ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored\n";
-    assert_eq!(find_broken(output, BROKEN_PHRASES, &[]), None);
+    assert_eq!(find_broken(RunLog::text(output).plain_lines(), BROKEN_PHRASES, &[]), None);
 }

@@ -1,0 +1,85 @@
+{
+  "build": "feef0d5aea5a",
+  "check": {
+    "definition": {
+      "also": [],
+      "broken_when": [],
+      "cover": [
+        "scripts"
+      ],
+      "env": {},
+      "file": "jin.toml",
+      "fresh": null,
+      "id": "scripts-unit",
+      "ignore": [],
+      "kind": "command",
+      "level": "unit",
+      "limit_secs": null,
+      "numbers": [],
+      "outside": [],
+      "parallel": false,
+      "platforms": [],
+      "results": null,
+      "run": [
+        "sh",
+        "scripts/test_one_tests.sh"
+      ],
+      "runner": null,
+      "starts": null,
+      "tools": []
+    },
+    "definition_hash": "0d50017a743807291e6f8cb8bfe5a68ed0b83a165d78f03893a1d39d9664f317",
+    "id": "scripts-unit",
+    "kind": "command",
+    "level": "unit"
+  },
+  "code": {
+    "after": "03b171f244a716e3890799b1a554f16a9040455a3fd6e822d830b1760287bdba",
+    "before": "03b171f244a716e3890799b1a554f16a9040455a3fd6e822d830b1760287bdba",
+    "clean": false,
+    "commit": "96c06b8a5dc7d4e32ead6308fa372d0b8ddb2df6",
+    "cover": "declared",
+    "files": {
+      "scripts/test_one.sh": "a9e0904fd3e7f240962b32a2296636ac25ac81ae8ebd8f047571777024934c35",
+      "scripts/test_one_tests.sh": "60aaec92824c88a69365ad0d9b5b28617268cef101fd0ec3b2178f6380d8051f"
+    },
+    "paths": [
+      "scripts"
+    ],
+    "sealed": false
+  },
+  "durations": {
+    "build": "not_observed",
+    "cpu": "measured",
+    "wall": "measured"
+  },
+  "id": "f037e8eeb5a26f49",
+  "log": {
+    "chars": 412,
+    "hash": "44b942521b1cf5a3b3413695d42eafc8af2e2d0be18f04515e1d05101c375548"
+  },
+  "machine": "33874ca7ef37",
+  "outcome": {
+    "exit_code": 0,
+    "reason": "",
+    "verdict": "proven"
+  },
+  "platform": "macos-arm64",
+  "selection": "all",
+  "signature": "ae7fa29adb6572fb94cdec9075511621aa960bbc1d8e3365a8492c5ad3837bd1",
+  "tests": {
+    "earlier_list": "e3b0c44298fc1c14",
+    "failures": [],
+    "list": "e3b0c44298fc1c14",
+    "missing": [],
+    "not_counted": true
+  },
+  "time": {
+    "build_seconds": null,
+    "cpu_seconds": 0.0,
+    "load": null,
+    "started_ms": 1796768296857,
+    "wall_seconds": 1.328225417
+  },
+  "tools": {}
+}

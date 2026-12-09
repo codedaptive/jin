@@ -32,8 +32,8 @@ pub(crate) fn run_check_and_versions_with(
     rerun: bool,
 ) -> (CheckRun, BTreeMap<String, String>) {
     let versions = RefCell::new(BTreeMap::new());
-    let run = run_check_with(check, repo_root, log, scratch, watch, options, rerun, &|spec| {
-        *versions.borrow_mut() = versions_for(check, &spec.cmd, true);
+    let run = run_check_with(check, repo_root, log, scratch, watch, options, None, rerun, &|spec| {
+        *versions.borrow_mut() = versions_for(check, &spec.cmd);
         procio::run_logged(spec)
     });
     (run, versions.into_inner())

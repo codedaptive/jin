@@ -1,9 +1,6 @@
-//! Spec s8: a folder whose jj sparse patterns leave tracked paths out keys those paths as the commit holds them, so it
-//! gives the same hash as a full one; a tracked path missing inside the patterns is a deletion; and a folder holding
-//! `.jj` where jj cannot run could not be read, never a pass. `absent_paths`, the decision cli's refusal is to read,
-//! tells the same left-out paths from the same deletion. jj's working-copy commit `@`, not git's index, says which
-//! paths there are: a path `@` holds outside the patterns whose file is not on disk is left out, and a path git's index
-//! holds that `@` does not is the folder's own deletion, inside the patterns or out.
+//! Spec s8: jj sparse paths held by `@` are left out and keyed by `@`, whether on disk or not. A tracked path
+//! missing inside the patterns, or held by git's index but not by `@` outside the patterns, is a deletion.
+//! `absent_paths` reports the same distinction; a folder holding `.jj` where jj cannot run cannot be read.
 // Unix only: the full folder's expected entries read an exec bit and a link from disk.
 #![cfg(unix)]
 
@@ -76,6 +73,35 @@ fn a_jj_sparse_folder_keys_like_a_full_one() {
 }
 
 #[test]
+fn a_left_out_path_held_by_at_keys_by_at() {
+    if !jj_runs() {
+        println!("skip: jj is not on PATH");
+        return;
+    }
+    let check = check(Kind::Command, None, &["true"]);
+    let mut failures = Vec::new();
+    let left = Absence::LeftOut;
+    for (case, on_disk) in [("edited on disk", true), ("off disk", false)] {
+        let dir = committed();
+        let full = runners::cover::read_covered_code(&check, &dir.path("")).unwrap();
+        jj(&dir.path(""), &["sparse", "set", "--clear", "--add", "keep"]);
+        assert!(!dir.path("plain.txt").exists(), "{case}: sparse set must leave the file out");
+        if on_disk {
+            // No jj runs after this edit, so `@` still holds the original bytes.
+            fs::write(dir.path("plain.txt"), "edited\n").unwrap();
+        }
+        let read = runners::cover::read_covered_code(&check, &dir.path("")).unwrap();
+        if read.hash != full.hash || read.entries != full.entries {
+            failures.push(format!("{case}: expected {full:?}\n  got {read:?}"));
+        }
+        check_absent(case, &dir, &[
+            ("keepx.txt", left), ("link", left), ("plain.txt", left), ("run.sh", left), ("sub/inner.txt", left),
+        ], &mut failures);
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
 fn a_path_deleted_inside_the_patterns_is_a_deletion() {
     if !jj_runs() {
         println!("skip: jj is not on PATH");
@@ -98,7 +124,7 @@ fn a_path_deleted_inside_the_patterns_is_a_deletion() {
         if case == "sub_left_out" {
             jj(&dir.path(""), &["sparse", "set", "--clear", "--add", "keep"]);
         }
-        // No jj command after the delete, so jj never snapshots it into the working-copy commit.
+        // The setup runs no jj after the delete, and the reads pass --ignore-working-copy, so `@` never holds it.
         fs::remove_file(dir.path("keep/k.txt")).unwrap();
         let read = runners::cover::read_covered_code(&check, &dir.path("")).unwrap();
         let expected: Vec<_> = full.entries.iter().filter(|entry| entry.path != "keep/k.txt").cloned().collect();

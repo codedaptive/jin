@@ -6,7 +6,7 @@ use super::fixture_stored;
 
 /// A reach run's receipt with `fixture_key`, reached from base commit `ba5e` with no tests selected, carrying
 /// `base_receipt`, in the directory with scope `Reach`, for the lookup's tests.
-pub(super) fn fixture_reach(
+pub(in crate::lookup) fn fixture_reach(
     id: &str,
     platform: &str,
     started_ms: u64,

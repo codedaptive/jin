@@ -1,4 +1,4 @@
-//! `run_reach_and_versions`: one reach run of a declared check, narrowed to the test files Ting named, and the
+//! `run_reach_and_versions`: one reach run of a declared check, narrowed to the test files Tessera named, and the
 //! tool versions it ran with (spec s13 `--reach`).
 //!
 //! It starts programs, so it has no sibling unit tests; tests/run_check/reach.rs proves it.

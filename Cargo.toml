@@ -1,14 +1,14 @@
-# Jin workspace: one crate per lane, one binary crate (cli, bin ccjin) on top.
+# Jin workspace: one crate per lane, one binary crate (cli, bin ccjin) on top (mission, Layout).
 [workspace]
 members = ["crates/*"]
 resolver = "2"
 
 [workspace.package]
-version = "0.4.0"
+version = "0.5.0"
 edition = "2021"
 publish = false
 
 # The Code Chi VCS library, pinned by tag (CHARTER-ccvcslib: each tool pins a tagged version; moving the pin is a new
 # tag here). The crates that ask version control questions name it with `ccvcslib.workspace = true`.
 [workspace.dependencies]
-ccvcslib = { git = "https://github.com/codedaptive/ccvcslib", tag = "v0.2.0" }
+ccvcslib = { git = "https://github.com/codedaptive/ccvcslib", tag = "v0.6.6" }

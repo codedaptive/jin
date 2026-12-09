@@ -110,7 +110,8 @@ fn run_writes_store_only_failure_beside_other_platform_dispute() {
     repo.write(&format!("validation/jin/demo/{}.json", failed.receipt.id), &failed.text);
 
     let before = snapshot(&repo.0.join(".jin/receipts"));
-    let (code, out, err) = repo.run(&["run", "--json"]);
+    // The check names no platforms, so only `--anywhere` lets the other platform's dispute take part (spec s6, s8).
+    let (code, out, err) = repo.run(&["run", "--json", "--anywhere"]);
     assert_eq!(code, 1, "{out} {err}");
     let json: Value = serde_json::from_str(&out).unwrap();
     let check = &json["checks"][0];
@@ -129,15 +130,16 @@ fn fresh_run_settles_dispute_and_later_answers_remember_it() {
     let (code, out, err) = repo.run(&["run", "--fresh"]);
     assert_eq!(code, 0, "{out} {err}");
     let ids = receipt_ids(&repo);
-    assert_eq!(ids.len(), 1, "{ids:?}");
-    let id = ids.iter().next().unwrap();
-    assert_ne!(id, &older);
-    assert_ne!(id, &newer);
+    // The new receipt names them in `replaces`; same-key valid receipts stay (spec s7).
+    let id = ids.iter().find(|id| *id != &older && *id != &newer).unwrap();
     let json: Value = serde_json::from_slice(&fs::read(repo.0.join(format!("validation/jin/demo/{id}.json"))).unwrap()).unwrap();
     assert!(json["replaces"].is_array(), "{json}");
     let replaces = json["replaces"].as_array().unwrap();
     assert_eq!(replaces.len(), 2, "{json}");
     assert!(replaces.contains(&Value::String(older.clone())) && replaces.contains(&Value::String(newer.clone())), "{json}");
+    let settles = json["settles"].as_array().unwrap();
+    assert_eq!(settles.len(), 2, "{json}");
+    assert!(settles.contains(&Value::String(older.clone())) && settles.contains(&Value::String(newer.clone())), "{json}");
     let (code, out, err) = repo.run(&["status"]);
     assert_eq!(code, 0, "{out} {err}");
     assert!(out.contains("once disputed"), "{out}");
@@ -147,18 +149,20 @@ fn fresh_run_settles_dispute_and_later_answers_remember_it() {
     let json: Value = serde_json::from_str(&out).unwrap();
     let replaces = json["checks"][0]["replaces"].as_array().unwrap();
     assert_eq!(replaces.len(), 2, "{json}");
-    assert!(replaces.contains(&Value::String(older)) && replaces.contains(&Value::String(newer)), "{json}");
+    assert!(replaces.contains(&Value::String(older.clone())) && replaces.contains(&Value::String(newer.clone())), "{json}");
+    let settles = json["checks"][0]["settles"].as_array().unwrap();
+    assert_eq!(settles.len(), 2, "{json}");
+    assert!(settles.contains(&Value::String(older)) && settles.contains(&Value::String(newer)), "{json}");
     let (code, out, err) = repo.run(&["run"]);
     assert_eq!(code, 0, "{out} {err}");
     assert!(out.contains("once disputed"), "{out}");
 }
 
 #[test]
-fn run_answering_from_agreeing_receipts_removes_older() {
-    let (repo, older, newer) = merged_receipts(Verdict::Proven, false);
+fn run_answering_from_agreeing_receipts_uses_newer() {
+    let (repo, _, newer) = merged_receipts(Verdict::Proven, false);
     let (code, out, err) = repo.run(&["run"]);
     assert_eq!(code, 0, "{out} {err}");
     assert!(out.contains(&newer), "{out}");
-    assert!(!repo.0.join(format!("validation/jin/demo/{older}.json")).exists());
     assert!(repo.0.join(format!("validation/jin/demo/{newer}.json")).is_file());
 }

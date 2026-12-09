@@ -12,19 +12,13 @@ fn paths(items: &[&str]) -> Cover {
     Cover::Paths(items.iter().map(|item| item.to_string()).collect())
 }
 
-/// Each check's cover set, by id, as the caller's `cover` gives it. `unit`, `lone` and `vj` have `Cover::Repository`,
-/// so `cover` is never asked for them; `whole`'s `.` comes back as `None`, the whole repository; `pkg`'s package
-/// cannot be resolved.
-fn cover_set(check: &Check) -> Result<Option<Vec<String>>, String> {
-    let set: Option<&[&str]> = match check.id.as_str() {
-        "api" => Some(&["crates/api"]),
-        "core" => Some(&["crates/core/src", "docs/core.md"]),
-        "other" => Some(&["crates-x"]),
-        "sparse" => Some(&["sparse"]),
-        "pkg" => return Err("pkgs/Cargo.toml is not in the repository".into()),
-        _ => None,
-    };
-    Ok(set.map(|items| items.iter().map(|item| item.to_string()).collect()))
+/// Each check's package paths, as the caller's `cover` gives them. `unit`, `lone` and `vj` have `Cover::Repository`,
+/// so `cover` is never asked for them; the paths covers have none; `pkg`'s package cannot be resolved.
+fn package_paths(check: &Check) -> Result<Vec<String>, String> {
+    match check.id.as_str() {
+        "pkg" => Err("pkgs/Cargo.toml is not in the repository".into()),
+        _ => Ok(Vec::new()),
+    }
 }
 
 /// A row: its name, the selectors, the level and the ids expected.
@@ -35,7 +29,7 @@ fn select_checks_keeps_the_named_checks_in_order() {
     let checks = [
         check("unit", "jin.toml", Some("unit"), Cover::Repository),
         check("api", "crates/api/jin.toml", Some("integration"), paths(&["crates/api"])),
-        check("core", "crates/core/jin.toml", Some("unit"), paths(&["crates/core/src"])),
+        Check { also: vec!["docs/core.md".into()], ..check("core", "crates/core/jin.toml", Some("unit"), paths(&["crates/core/src"])) },
         check("lone", "crates/lone/jin.toml", None, Cover::Repository),
         check("other", "crates-x/jin.toml", None, paths(&["crates-x"])),
         check("whole", "tools/jin.toml", Some("unit"), paths(&["."])),
@@ -89,7 +83,7 @@ fn select_checks_keeps_the_named_checks_in_order() {
     ];
     for (name, selectors, level, expected) in rows {
         let selectors: Vec<String> = selectors.iter().map(|s| s.to_string()).collect();
-        let selected = select_checks(&checks, &selectors, level, &tracked, &cover_set);
+        let selected = select_checks(&checks, &selectors, level, &tracked, &package_paths);
         let got: Vec<&str> = selected.iter().map(|c| c.id.as_str()).collect();
         assert_eq!(got, expected, "{name}");
     }

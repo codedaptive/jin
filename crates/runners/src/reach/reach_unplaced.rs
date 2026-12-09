@@ -1,10 +1,10 @@
-//! `reach_unplaced`: the files a check's runner reads by name, which Ting cannot place (spec s13 `--reach`).
+//! `reach_unplaced`: the files a check's runner reads by name, which Tessera cannot place (spec s13 `--reach`).
 
 use checks::Check;
 
 use crate::run::reader_for;
 
-/// Globs of the files the check's runner's tool reads by name, with no import naming them: Ting cannot place a
+/// Globs of the files the check's runner's tool reads by name, with no import naming them: Tessera cannot place a
 /// change to one, so a change matching one sends the reach run whole. The pinning files are not repeated here
 /// (`pinning_files_for` gives those). A glob with no `/` matches a file name at any depth (`conftest.py`), one with
 /// `/` that folder path at any depth (`.cargo/config.toml`, `testdata/**`); `*` stays within a segment, `**` crosses

@@ -1,4 +1,4 @@
-# The check file: what a repository or kit declares as its checks-by-running.
+# The check file: what a repository or kit declares as its checks-by-running (mission, What 1).
 [package]
 name = "checks"
 version.workspace = true

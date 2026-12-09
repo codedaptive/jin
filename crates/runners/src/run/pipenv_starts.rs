@@ -11,9 +11,9 @@
 //! takes the command word (`run_command`, `nargs="?"`) and every word after it as written (`run_args`,
 //! `nargs=argparse.REMAINDER`: "every argument after the command name ... is captured verbatim and passed through
 //! unchanged"). Its own comment says pipenv's options belong before `run` ("Use ``pipenv --verbose run …``"), so an
-//! option after `run` other than `--system` gives None. `do_run` (routines/shell.py) strips inline `NAME=value` words
-//! that prefix the command ("e.g. `pipenv run FOO=bar cmd`") and passes them as environment, so a command word with
-//! a `=` gives None too.
+//! option after `run` other than `--system` (the row's `flags_after`) gives None. `do_run` (routines/shell.py)
+//! strips inline `NAME=value` words that prefix the command ("e.g. `pipenv run FOO=bar cmd`") and passes them as
+//! environment, so a command word with a `=` gives None too.
 //!
 //! Script rule: `do_run` builds the command with `project.pipfile.build_script(command, args)`, which takes the
 //! Pipfile's `[scripts]` entry of that name first ("Args are appended to the command in [scripts] section of project
@@ -25,19 +25,18 @@
 //! folder with a Pipfile, so it creates none.
 
 use super::command_word::command_word;
-
-const FLAGS: &[&str] = &["--verbose", "-v", "--quiet", "-q", "--clear", "--site-packages", "--no-site-packages"];
-
-const VALUED: &[&str] = &["--pypi-mirror", "--python"];
+use checks::launcher_for;
 
 /// The index of the command word in `pipenv [OPTIONS] run [--system] <command> [args...]` for `run[at]` whose base
 /// name is `pipenv`, or None when the form cannot be read for certain: any subcommand but `run`, an option the help
 /// does not list, no command word, or a command word that starts with `-` or holds a `=`.
 pub(crate) fn pipenv_starts(run: &[String], at: usize) -> Option<usize> {
-    let next = command_word(run, at + 1, FLAGS, VALUED)?;
-    if run[next] != "run" {
+    let row = launcher_for("pipenv")?;
+    let next = command_word(run, at + 1, row.flags_before, row.valued_before)?;
+    if run[next] != row.subcommand {
         return None;
     }
-    let command = next + 1 + usize::from(run.get(next + 1).is_some_and(|word| word == "--system"));
+    let skipped = run.get(next + 1).is_some_and(|word| row.flags_after.contains(&word.as_str()));
+    let command = next + 1 + usize::from(skipped);
     run.get(command).filter(|word| !word.starts_with('-') && !word.contains('=')).map(|_| command)
 }

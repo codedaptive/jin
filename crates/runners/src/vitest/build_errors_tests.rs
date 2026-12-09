@@ -4,6 +4,7 @@
 // output, colour codes kept.
 
 use super::build_errors;
+use crate::text::RunLog;
 
 #[test]
 fn the_first_errors_of_files_that_failed_to_load_or_a_start_that_failed() {
@@ -47,6 +48,6 @@ fn the_first_errors_of_files_that_failed_to_load_or_a_start_that_failed() {
     ];
     for (case, output, expected) in rows {
         let expected = expected.map(|errors| errors.into_iter().map(str::to_string).collect::<Vec<_>>());
-        assert_eq!(build_errors(output), expected, "{case}");
+        assert_eq!(build_errors(&RunLog::text(output)), expected, "{case}");
     }
 }

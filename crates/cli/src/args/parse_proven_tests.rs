@@ -24,9 +24,11 @@ fn three_commits_are_refused() {
 }
 
 #[test]
-fn here_and_max_age_anywhere_and_the_last_max_age_wins() {
+fn here_flaky_ok_and_max_age_anywhere_and_the_last_max_age_wins() {
     let hour = || ProvenArgs { commit: "HEAD".to_string(), max_age_ms: Some(3_600_000), ..ProvenArgs::default() };
-    let rows: [(&[&str], Result<ProvenArgs, UsageError>); 5] = [
+    let rows: [(&[&str], Result<ProvenArgs, UsageError>); 7] = [
+        (&["HEAD", "--flaky-ok"], Ok(ProvenArgs { commit: "HEAD".to_string(), flaky_ok: true, ..ProvenArgs::default() })),
+        (&["--flaky-ok", "--here", "HEAD"], Ok(ProvenArgs { commit: "HEAD".to_string(), here: true, flaky_ok: true, ..ProvenArgs::default() })),
         (&["--here", "HEAD"], Ok(ProvenArgs { commit: "HEAD".to_string(), here: true, ..ProvenArgs::default() })),
         (&["HEAD", "--max-age", "1h"], Ok(hour())),
         (&["--max-age=1h", "HEAD"], Ok(hour())),

@@ -32,9 +32,10 @@ const LIB_EDITED: &str = "pub fn two() -> u32 {\n    2\n}\n\n#[test]\nfn t_pass(
 
 /// The text in the check's own shell's command line; a process without it is not killed.
 const OURS: &str = "CCJIN_ACCEPT_MARK";
-/// Room for a first build of a small crate and its tests.
-const MARK_LIMIT: Duration = Duration::from_secs(120);
-const CCJIN_LIMIT: Duration = Duration::from_secs(300);
+/// Room for a first build of a small crate at heavy load.
+const MARK_LIMIT: Duration = Duration::from_secs(600);
+/// A backstop only, past ccjin's own 615 s hang stop and a cold build at heavy load: a working run is never cut.
+const CCJIN_LIMIT: Duration = Duration::from_secs(1800);
 
 #[test]
 #[ignore = "acceptance: make accept"]
@@ -51,7 +52,8 @@ fn item_10_a_killed_run_leaves_nothing_and_two_callers_share_one_run() {
         #[cfg(not(windows))]
         if started {
             let done = crate::support::wait_for_mark(w, "done", 1, MARK_LIMIT);
-            c.check(done, &format!("the command ccjin left behind marks done within 120 s, saw marks {:?}", marks(w)));
+            let limit = MARK_LIMIT.as_secs();
+            c.check(done, &format!("the command ccjin left behind marks done within {limit} s, saw marks {:?}", marks(w)));
         }
         // On Windows procio runs the check in a job object that ends it with ccjin: its shell is gone.
         #[cfg(windows)]

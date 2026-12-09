@@ -8,7 +8,8 @@ use crate::as_limit::as_limit;
 use crate::as_paths::as_paths;
 use crate::as_string::as_string;
 use crate::as_strings::as_strings;
-use crate::line_col::line_col;
+use crate::default_idle_secs::DEFAULT_IDLE_SECS;
+use crate::line_index::LineIndex;
 use crate::read_cover::read_cover;
 use crate::read_field::read_field;
 use crate::read_fresh::read_fresh;
@@ -28,16 +29,17 @@ use crate::{Check, CheckFile, Kind};
 /// field lists them.
 const FIELDS: &[&str] = &[
     "id", "run", "kind", "runner", "covers", "package", "also", "outside", "ignore", "env", "tools", "platforms",
-    "level", "fresh", "limit", "parallel", "results", "broken_when", "numbers",
+    "level", "fresh", "flaky_ok", "limit", "idle", "parallel", "results", "broken_when", "numbers",
 ];
 
 /// The check the table declares, or every problem in it. `at` is the byte offset of the table's start (the `[[`
-/// of its header, or the `{` of an inline table), where a missing required field is reported; `in_repo` says
-/// whether a repository-relative path is a file in the repository.
+/// of its header, or the `{` of an inline table), where a missing required field is reported; `lines` is the line
+/// index of `file`'s text; `in_repo` says whether a repository-relative path is a file in the repository.
 pub(crate) fn read_check(
     table: &DeTable<'_>,
     at: usize,
     file: &CheckFile,
+    lines: &LineIndex<'_>,
     in_repo: &dyn Fn(&str) -> bool,
 ) -> Result<Check, Vec<ValueError>> {
     // Paths are written relative to the check file's folder.
@@ -55,7 +57,7 @@ pub(crate) fn read_check(
     let id = read_field(table, "id", &mut errors, |v, f| Ok((read_id(v, f)?, v.span().start)));
     let run = read_field(table, "run", &mut errors, |v, _| read_run(v, &file.text));
     let kind = read_field(table, "kind", &mut errors, read_kind).unwrap_or(Kind::Test);
-    // Only checked here: Check carries no numbers, and measure_numbers reads them for a caller.
+    // Only checked here: Check carries no numbers, and CheckIndex::measure_numbers reads them for a caller.
     let kind_at = table.get("kind").map_or(at, |value| value.span().start);
     read_numbers(table, kind, kind_at, &mut errors);
     let runner = read_field(table, "runner", &mut errors, as_string)
@@ -87,19 +89,31 @@ pub(crate) fn read_check(
         env: read_field(table, "env", &mut errors, as_env).unwrap_or_default(),
         tools: read_field(table, "tools", &mut errors, as_strings).unwrap_or_default(),
         level: read_field(table, "level", &mut errors, as_string),
-        limit_secs: read_field(table, "limit", &mut errors, |v, _| as_limit(v)),
+        limit_secs: read_field(table, "limit", &mut errors, as_limit),
+        idle_secs: read_field(table, "idle", &mut errors, as_limit).unwrap_or(DEFAULT_IDLE_SECS),
         results: read_field(table, "results", &mut errors, |v, f| {
             resolve_path(dir, &as_string(v, f)?, false, v.span().start)
         }),
         broken_when: read_field(table, "broken_when", &mut errors, as_strings).unwrap_or_default(),
         platforms: read_platforms(table, &mut errors),
         fresh: read_fresh(table, kind, &mut errors),
+        flaky_ok: read_field(table, "flaky_ok", &mut errors, as_bool).unwrap_or(false),
         parallel: read_field(table, "parallel", &mut errors, as_bool).unwrap_or(false),
     };
     // Without errors both required fields were read; with any, the check is dropped and its problems reported.
     let (Some((id, id_at)), Some(run), true) = (id, run, errors.is_empty()) else {
         return Err(errors);
     };
-    let (line, col) = line_col(&file.text, id_at);
+    let (line, col) = lines.line_col(id_at);
     Ok(Check { id, line, col, run, ..check })
 }
+
+#[cfg(test)]
+#[path = "read_check_defaults_tests.rs"]
+mod read_check_defaults_tests;
+#[cfg(test)]
+#[path = "read_check_errors_tests.rs"]
+mod read_check_errors_tests;
+#[cfg(test)]
+#[path = "read_check_tests.rs"]
+mod read_check_tests;

@@ -1,11 +1,9 @@
 use super::{
-    parse_checks::parse_checks, parse_init::parse_init, parse_install_args, parse_proven::parse_proven,
-    parse_reproduce::parse_reproduce, parse_run::parse_run, parse_show::parse_show, parse_status::parse_status,
-    parse_uninstall_args, Command, UsageError,
+    parse_checks::parse_checks, parse_clean::parse_clean, parse_init::parse_init, parse_install_args,
+    parse_learn::parse_learn, parse_proven::parse_proven, parse_reproduce::parse_reproduce, parse_run::parse_run,
+    parse_show::parse_show, parse_stats::parse_stats, parse_status::parse_status, parse_uninstall_args, Command,
+    UsageError,
 };
-
-/// Verbs spec s6 gives `ccjin` that this build does not have; refused by name, as the options are.
-const NOT_IN_THIS_BUILD: [&str; 1] = ["clean"];
 
 /// The command line, without the program name, as the `Command` it asks for.
 pub fn parse_args(args: &[String]) -> Result<Command, UsageError> {
@@ -22,12 +20,11 @@ pub fn parse_args(args: &[String]) -> Result<Command, UsageError> {
         "reproduce" => parse_reproduce(rest).map(Command::Reproduce),
         "checks" => parse_checks(rest).map(Command::Checks),
         "init" => parse_init(rest).map(Command::Init),
+        "learn" => parse_learn(rest).map(Command::Learn),
         "install" => parse_install_args(rest).map(Command::Install),
         "uninstall" => parse_uninstall_args(rest).map(Command::Uninstall),
-        v if NOT_IN_THIS_BUILD.contains(&v) => Err(UsageError {
-            what: format!("ccjin {v} is not in this build"),
-            fix: "ccjin help".to_string(),
-        }),
+        "stats" => parse_stats(rest).map(Command::Stats),
+        "clean" => parse_clean(rest).map(Command::Clean),
         v => Err(UsageError { what: format!("unknown verb {v}"), fix: "ccjin help".to_string() }),
     }
 }

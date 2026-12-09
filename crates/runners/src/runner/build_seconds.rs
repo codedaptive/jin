@@ -2,6 +2,8 @@
 //!
 //! No sibling unit tests: a type alias holds no logic.
 
-/// The build seconds the run's whole log shows (spec s7 and s11's build time, kept apart from test time; not a
-/// duty of spec s10); `None` when the log shows none.
-pub(crate) type BuildSeconds = fn(output: &str) -> Option<f64>;
+use crate::text::RunLog;
+
+/// The build seconds the run's log shows, read line by line (spec s7 and s11's build time, kept apart from test
+/// time; not a duty of spec s10); `None` when the log shows none.
+pub(crate) type BuildSeconds = fn(log: &RunLog<'_>) -> Option<f64>;

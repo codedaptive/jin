@@ -29,11 +29,11 @@ fn check(cover: Cover, runner: Option<&str>) -> Check {
     }
 }
 
-/// A row: its name, the check, the repository's files and the cover set expected, `Err` when it cannot be resolved.
-type Row<'a> = (&'a str, Check, &'a [(&'a str, &'a str)], Result<Option<&'a [&'a str]>, ()>);
+/// A row: its name, the check, the repository's files and the package paths expected, `Err` when it cannot be resolved.
+type Row<'a> = (&'a str, Check, &'a [(&'a str, &'a str)], Result<&'a [&'a str], ()>);
 
 #[test]
-fn selection_cover_is_the_hashed_set() {
+fn selection_cover_is_the_package_paths() {
     let package = [
         ("Cargo.lock", "lock"),
         ("README.md", "readme"),
@@ -44,14 +44,14 @@ fn selection_cover_is_the_hashed_set() {
     let mut with_starts = check(Cover::Paths(vec!["src".into(), "lib".into(), "src".into()]), None);
     with_starts.starts = Some("tools/run.sh".into());
     let rows: [Row; 5] = [
-        ("paths with also and starts", with_starts, &[], Ok(Some(&["docs/x.txt", "lib", "src", "tools/run.sh"]))),
-        ("the whole repository", check(Cover::Repository, None), &[], Ok(None)),
-        ("an item `.`", check(Cover::Paths(vec![".".into()]), None), &[], Ok(None)),
+        ("paths with also and starts", with_starts, &package, Ok(&[])),
+        ("the whole repository", check(Cover::Repository, None), &package, Ok(&[])),
+        ("an item `.`", check(Cover::Paths(vec![".".into()]), None), &package, Ok(&[])),
         (
-            "a resolved package with cargo's pinning files",
+            "a resolved package: its folder and the top files but .md, without also or pinning files",
             check(Cover::Package(None), Some("cargo")),
             &package,
-            Ok(Some(&["Cargo.lock", "crates/app", "docs/x.txt", "rust-toolchain", "rust-toolchain.toml"])),
+            Ok(&["Cargo.lock", "crates/app"]),
         ),
         (
             "a package with no manifest",
@@ -61,8 +61,7 @@ fn selection_cover_is_the_hashed_set() {
         ),
     ];
     for (name, check, files, expected) in rows {
-        let expected: Result<Option<Vec<String>>, ()> =
-            expected.map(|set| set.map(|paths| paths.iter().map(|p| p.to_string()).collect()));
+        let expected: Result<Vec<String>, ()> = expected.map(|paths| paths.iter().map(|p| p.to_string()).collect());
         assert_eq!(selection_cover(&check, &reader(files)).map_err(|_| ()), expected, "{name}");
     }
 }

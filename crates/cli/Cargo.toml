@@ -15,7 +15,7 @@ ccvcslib.workspace = true
 checks = { path = "../checks" }
 receipts = { path = "../receipts" }
 runners = { path = "../runners" }
-# receipts' RunOutput.results and CheckPart.definition are serde_json values. Never the preserve_order feature: a
+# receipts' StagedRunOutput.results and CheckPart.definition are serde_json values. Never the preserve_order feature: a
 # receipt's keys are written in sorted order and its id depends on it. float_roundtrip: without it a receipt's
 # wall_seconds or cpu_seconds can read back one bit off, and the receipt's id no longer matches its text; features
 # are shared across the build, so this holds for the receipts crate in ccjin as well.

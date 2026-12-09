@@ -3,6 +3,7 @@
 
 mod build_seconds;
 mod named_command;
+mod probe_plan;
 mod reach_command;
 mod read_run;
 mod run_left;
@@ -10,7 +11,9 @@ mod run_left;
 mod runner;
 mod version_probe;
 mod versions;
+mod way_finding;
 
+pub(crate) use probe_plan::ProbePlan;
 pub(crate) use run_left::RunLeft;
 pub(crate) use runner::Runner;
 pub(crate) use version_probe::VersionProbe;

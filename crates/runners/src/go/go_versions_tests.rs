@@ -8,8 +8,8 @@ use super::parse_go_version_tests::GO_VERSION;
 type Row<'a> = (Option<&'a str>, &'a [(&'a str, &'a str)]);
 
 #[test]
-fn go_versions_asks_go_alone_and_keeps_its_version() {
-    let rows: [Row<'_>; 2] = [(Some(GO_VERSION), &[("go", "1.27.3")]), (None, &[])];
+fn go_versions_asks_go_alone_and_records_its_version_or_unreadable() {
+    let rows: [Row<'_>; 2] = [(Some(GO_VERSION), &[("go", "1.27.3")]), (None, &[("go", "(unreadable)")])];
     for (answer, expected) in rows {
         let asked = RefCell::new(Vec::new());
         let ask = |tool: &str| {

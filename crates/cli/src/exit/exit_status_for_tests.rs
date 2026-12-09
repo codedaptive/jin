@@ -132,3 +132,30 @@ fn a_disputed_check_is_five_after_a_failure_and_before_the_rest() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+#[test]
+fn a_flaky_check_is_seven_where_flaky_does_not_count_and_proven_where_it_does() {
+    let flaky = |counts: bool| CheckReport { flaky_counts: counts, ..check("f", Verdict::Receipt(R::Flaky)) };
+    let proven = || check("p", Verdict::Receipt(R::Proven));
+    let of = |verdict: Verdict| check("o", verdict);
+    let rows = [
+        ("flaky alone, not counting", vec![flaky(false)], 7),
+        ("flaky beside proven, not counting", vec![proven(), flaky(false)], 7),
+        ("flaky counting", vec![flaky(true)], 0),
+        ("flaky counting beside proven", vec![proven(), flaky(true)], 0),
+        ("flaky counting beside unproven", vec![flaky(true), of(Verdict::Unproven)], 6),
+        ("it beats unproven", vec![of(Verdict::Unproven), flaky(false)], 7),
+        ("no tests beats it", vec![flaky(false), of(Verdict::Receipt(R::NoTests))], 4),
+        ("a missing tool beats it", vec![flaky(false), of(Verdict::Receipt(R::NotAvailable))], 3),
+        ("a break beats it", vec![flaky(false), of(Verdict::Receipt(R::Broken))], 5),
+        ("a failure beats it", vec![flaky(false), of(Verdict::Receipt(R::Failed))], 1),
+    ];
+    let mut failures = Vec::new();
+    for (name, checks, expected) in rows {
+        let got = exit_status_for(&Report { verb: "run", checks, ..Default::default() }) as u8;
+        if got != expected {
+            failures.push(format!("{name}: got {got}, expected {expected}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

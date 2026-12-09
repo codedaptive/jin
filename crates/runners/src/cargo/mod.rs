@@ -4,7 +4,7 @@
 //! Each test's result is read from its per-test line. Running one test at a time, libtest prints `test <name> ... `
 //! before the test and its status after, so a test's child process can write onto that line and the status comes
 //! alone on a later line; that status is paired with the name. The counts in libtest's `test result:` summary are
-//! compared with the results read, and a gap makes the run broken.
+//! compared with the results read, and a gap makes the run broken when a summary counts a failed test.
 //!
 //! An ignored test is a skipped entry wherever the output names it: libtest's `test <name> ... ignored` line, and
 //! nextest's `SKIP` line. `cargo test -q` prints an ignored test as one `i` with no name, and nextest at its default
@@ -36,6 +36,7 @@ mod reach_words;
 mod read_tests;
 mod runner;
 mod unread_results;
+mod way_finding;
 
 #[cfg(test)]
 mod binary_header_tests;
@@ -75,6 +76,8 @@ mod reach_words_tests;
 mod read_tests_tests;
 #[cfg(test)]
 mod unread_results_tests;
+#[cfg(test)]
+mod way_finding_tests;
 
 pub use broken_phrases::BROKEN_PHRASES;
 pub use build_errors::build_errors;

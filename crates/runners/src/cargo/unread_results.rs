@@ -1,7 +1,7 @@
 use super::binary_header::binary_header;
 use super::libtest_line::libtest_line;
 use super::libtest_summary::libtest_summary;
-use crate::text::strip_colour;
+use crate::text::RunLog;
 use crate::TestOutcome;
 
 /// What one section of the output says about its libtest results.
@@ -11,42 +11,49 @@ struct Section {
     summary: Option<(u64, u64)>,
     /// The passed and failed results `libtest_line` read in it.
     read: (u64, u64),
+    /// The names of the tests `libtest_line` read as failed in it, in the order read.
+    read_failed: Vec<String>,
     /// Whether it has a libtest per-test line: a result, or a test's start line waiting for its status.
     per_test_line: bool,
 }
 
-/// The gaps between what libtest's summary counts and the per-test results read, in `output` colour stripped
-/// (spec s9: results that could not be read make the run broken), or None when there is none. The output is
+/// The gaps between what libtest's summary counts and the per-test results read, in `log` colour stripped and
+/// read once, or None when there is none; `cargo_verdict` decides what a gap does to the run (spec s10). The log is
 /// split into sections by `binary_header`, the lines before any header being a section of their own, and each is
-/// read as `read_tests` reads it: `libtest_line` with a pending test that a header or a summary line ends. A
-/// section is compared when it has a summary and at least one per-test line; `cargo test -q` prints no per-test
-/// line and names no test, so its sections are not. Only libtest lines are counted, not nextest status lines: a
-/// nextest `--- STDOUT: ---` block opens its binary's section, and the libtest line and summary it holds agree.
-/// Each section that disagrees gives `<section>: the summary counts P passed and F failed, the test lines p
-/// passed and f failed`, without `<section>: ` for the lines before any header; the gaps, in the order their
-/// sections are first seen, are joined by `; ` after `results that could not be read: `.
-pub(crate) fn unread_results(output: &str) -> Option<String> {
-    let plain = strip_colour(output);
+/// read with `libtest_line` and a pending test that a header or a summary line ends, as `read_tests` reads it
+/// outside nextest's retry blocks; here the retry blocks are read too. A section is
+/// compared when it has a summary and at least one per-test line; `cargo test -q` prints no per-test line and
+/// names no test, so its sections are not. Only libtest lines are counted, not nextest status lines: a nextest
+/// `--- STDOUT: ---` block, or a retry's `--- TRY <n> STDOUT: ---` block, opens its binary's section, and the
+/// libtest line and summary each block holds agree, so a binary's blocks summed agree too. Each
+/// section that disagrees gives `<section>: the summary counts P passed and F failed, the test lines p passed and
+/// f failed`, without `<section>: ` for the lines before any header, followed, when its summaries count 0 failed
+/// and tests were read as failed, by ` (<name>, <name> read as failed)` in the order read; the gaps, in the order
+/// their sections are first seen, are joined by `; ` after `results that could not be read: `.
+pub(crate) fn unread_results(log: &RunLog<'_>) -> Option<String> {
     let mut sections: Vec<(String, Section)> = vec![(String::new(), Section::default())];
     let mut current = 0;
     let mut pending = None;
-    for line in plain.lines() {
-        if let Some(header) = binary_header(line) {
+    for line in log.plain_lines() {
+        if let Some(header) = binary_header(&line) {
             current = section_index(&mut sections, header);
             pending = None;
             continue;
         }
         let section = &mut sections[current].1;
-        if let Some((passed, failed)) = libtest_summary(line) {
+        if let Some((passed, failed)) = libtest_summary(&line) {
             let (summed_passed, summed_failed) = section.summary.unwrap_or_default();
             section.summary = Some((summed_passed + passed, summed_failed + failed));
             pending = None;
             continue;
         }
-        let read = libtest_line(line, &mut pending);
-        match read.as_ref().map(|(_, outcome)| outcome) {
-            Some(TestOutcome::Passed) => section.read.0 += 1,
-            Some(TestOutcome::Failed) => section.read.1 += 1,
+        let read = libtest_line(&line, &mut pending);
+        match &read {
+            Some((_, TestOutcome::Passed)) => section.read.0 += 1,
+            Some((name, TestOutcome::Failed)) => {
+                section.read.1 += 1;
+                section.read_failed.push(name.clone());
+            }
             _ => {}
         }
         section.per_test_line |= read.is_some() || pending.is_some();
@@ -71,8 +78,13 @@ fn gap(name: &str, section: &Section) -> Option<String> {
         return None;
     }
     let place = if name.is_empty() { String::new() } else { format!("{name}: ") };
+    let stray = if failed == 0 && !section.read_failed.is_empty() {
+        format!(" ({} read as failed)", section.read_failed.join(", "))
+    } else {
+        String::new()
+    };
     Some(format!(
         "{place}the summary counts {passed} passed and {failed} failed, the test lines {read_passed} passed and \
-         {read_failed} failed"
+         {read_failed} failed{stray}"
     ))
 }

@@ -14,12 +14,14 @@ fn carries_each_command_exit_code_and_the_savings_switch() {
     for verb in ["run", "status", "proven", "show", "checks", "init"] {
         assert!(SKILL_TEXT.contains(&format!("`ccjin {verb} ")), "{verb}");
     }
-    for code in 0..=6 {
+    for code in 0..=7 {
         assert!(SKILL_TEXT.contains(&format!("- {code}: ")), "{code}");
     }
     let tokens = [
         "--json",
         "--here",
+        "--anywhere",
+        "--flaky-ok",
         "--max-age <time>",
         "`saved`",
         "savings_line = false",

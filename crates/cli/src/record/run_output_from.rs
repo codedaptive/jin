@@ -1,24 +1,24 @@
-//! run_output_from: a full receipt scrubbed and sealed, in the output publishing takes.
-use receipts::{scrub_full_receipt, scrub_test_name, seal_full_receipt_built, FullReceipt, RunOutput};
+//! run_output_from: a full receipt scrubbed and sealed, with the parts publishing takes beside it.
+use receipts::{scrub_full_receipt, scrub_test_name, seal_full_receipt_built, FullReceipt};
 use runners::{CheckRun, TestEntry, TestOutcome};
 use serde_json::{json, Value};
 
-use super::RunInputs;
+use super::{RunInputs, SealedRun};
 use crate::build_id::this_build;
 
-/// `full` scrubbed with `inputs.scrub` and then sealed as made by this build (`this_build`) and signed by it, in the
-/// `RunOutput` the store publishes, beside the run's scrubbed test names, `inputs.scope` and `inputs.log`. The output's results are one object per entry of `run`:
-/// `name`, `outcome` (`passed`, `failed` or `skipped`), `place` and `message` (`null` where absent).
+/// `full` scrubbed with `inputs.scrub` and then sealed as made by this build (`this_build`) and signed by it, in a
+/// `SealedRun` beside the run's scrubbed test names and `inputs.scope`. Its log part is the one `full` already holds.
+/// The results are one object per entry of `run`: `name`, `outcome` (`passed`, `failed` or `skipped`), `place` and
+/// `message` (`null` where absent).
 /// When the seal refuses the receipt, its error is returned and nothing is made.
-pub fn run_output_from(full: FullReceipt, run: &CheckRun, inputs: RunInputs) -> Result<RunOutput, String> {
-    Ok(RunOutput {
+pub fn run_output_from(full: FullReceipt, run: &CheckRun, inputs: RunInputs) -> Result<SealedRun, String> {
+    Ok(SealedRun {
         // The seal refuses a number, a claim's value or a tolerance that is not finite; runners gives a measure's
         // numbers finite only, and the arguments of `ccjin reproduce` refuse a claim or a tolerance that is not.
         sealed: seal_full_receipt_built(scrub_full_receipt(full, &inputs.scrub), this_build()).map_err(|error| error.to_string())?,
         test_names: run.entries.iter().map(|entry| scrub_test_name(&entry.name)).collect(),
         scope: inputs.scope,
         results: Value::Array(run.entries.iter().map(result_json).collect()),
-        log: inputs.log,
     })
 }
 

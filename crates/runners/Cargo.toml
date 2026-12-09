@@ -1,4 +1,4 @@
-# The runners: one per kind of check, the first a test command, and the claim rerun.
+# The runners: one per kind of check, the first a test command, and the claim rerun (mission, What 2 and 6).
 [package]
 name = "runners"
 version.workspace = true
@@ -10,3 +10,7 @@ procio = { path = "../procio" }
 ccvcslib.workspace = true
 checks = { path = "../checks" }
 receipts = { path = "../receipts" }
+
+[[test]]
+name = "validation"
+path = "tests/validation/main.rs"

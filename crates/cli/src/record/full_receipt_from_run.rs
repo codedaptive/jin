@@ -1,43 +1,47 @@
 //! full_receipt_from_run: one run of a check turned into its full receipt, before it is scrubbed and sealed.
-use checks::{kind_word, Check, CheckFile, Cover};
+use checks::{kind_word, Check, CheckIndex, Cover};
 use receipts::{
-    check_cover_rules, check_definition_hash_with, file_digests, scrub_test_name, sha256_hex, test_list_hash,
-    CheckPart, CodePart, DurationWord, Durations, FailingTest, FullReceipt, LogPart, Receipt, TestsPart, TimeAnswer,
-    TimePart,
+    check_cover_rules, check_definition_hash_with_index, file_digests, scrub_test_name, test_list_hash, CheckPart,
+    CodePart, CoverEntry, DurationWord, Durations, FailingTest, FullReceipt, Receipt, TestsPart, TimeAnswer, TimePart,
 };
-use runners::{build_time, CheckRun, CoveredCode, TestEntry, TestOutcome};
+use runners::{CheckRun, CoveredCode, TestEntry, TestOutcome};
 
 use super::skipped_names::skipped_names;
 use super::{definition_json, RunInputs};
-use crate::proof::cover_of;
+use crate::proof::cover_refs_with;
 
 /// The full receipt of `run` (spec s7), with no id and nothing scrubbed, and no `reproduces` part: a reproduce sets
 /// that after comparing. `check` holds the check's id, kind word, level, and `definition_json` and
-/// `check_definition_hash_with`, both over `files`, the check files it was read from. `code` holds the run's hash
+/// `check_definition_hash_with_index`, both over `index`, the index of its check files. `code` holds the run's hash
 /// before it (else `covered.hash`) and after it (else the hash before), the cover word (`whole`, `declared` or
-/// `package`), the declared paths of a `Cover::Paths` check (else none), and the digest of each file `cover_of` names
-/// (`receipts::file_digests` with the check's cover rules). `tests` counts the entries by outcome, lists each failing
-/// one with its place and message (`""` where the output gave none), names the list by `receipts::test_list_hash` of
-/// the scrubbed names, and carries the run's missing tests. `flaky` lists the flaky entries in order, the same way;
-/// they count as passed. The outcome is the run's. The receipt also names the skipped tests (`skipped_names`), the
-/// receipts `inputs.replaces` names and the numbers a measure printed (`inputs.numbers`).
+/// `package`), the declared paths of a `Cover::Paths` check (else none), and the digest of each file `cover_refs_with`
+/// names in `covered` (`receipts::file_digests` with the check's cover rules), with `package`, a package cover's paths
+/// worked out before the run (None for any other cover), taken as the paths it covers; it reads no manifest.
+/// `tests` counts the entries by outcome, lists each failing one with its place and message (`""` where the output
+/// gave none), names the list by `receipts::test_list_hash` of the scrubbed names, and carries the run's missing
+/// tests. `flaky` lists the flaky entries in order, the same way; they count as passed. The outcome is the run's. The
+/// receipt also names the skipped tests (`skipped_names`), `inputs.replaces`, `inputs.settles`, the numbers a measure
+/// printed (`inputs.numbers`) and `not_counted` from the run's `tests_not_counted` (spec s10).
 /// `durations` says the wall time is measured when the run has a report and the CPU time when the report has one, each
-/// else not observed, and the build time is measured when the check's runner reads one from the log
-/// (`runners::build_time`), else not observed; `time` keeps the measured seconds, and a time not measured has no
-/// number (a wall or CPU field holds the 0.0 sealing writes, `build_seconds` is `None`). `log` holds the log's length
-/// in characters (of its bytes read as UTF-8, a bad sequence counting as one) and its SHA-256.
-/// When `cover_of` cannot read the cover (a package it cannot resolve), its error is returned and no receipt is made.
+/// else not observed, and the build time is measured when `inputs.build` is, else not observed; `time` keeps the
+/// measured seconds, and a time not measured has no number (a wall or CPU field holds the 0.0 sealing writes,
+/// `build_seconds` is `None`). `log` is `inputs.log`, the staged copy's log part.
+// `..Default::default()` fills no field of this literal today (every FullReceipt field is set); it stays so the literal
+// still compiles when receipts adds a field, and clippy's `needless_update` is allowed for that.
+#[allow(clippy::needless_update)]
 pub fn full_receipt_from_run(
     check: &Check,
-    files: &[CheckFile],
+    index: &CheckIndex<'_>,
     covered: &CoveredCode,
+    package: Option<&[String]>,
     run: &CheckRun,
     inputs: &RunInputs,
-) -> Result<FullReceipt, String> {
+) -> FullReceipt {
+    let cover: Vec<CoverEntry> = cover_refs_with(check, package, &covered.entries).into_iter().cloned().collect();
     let names: Vec<String> = run.entries.iter().map(|entry| scrub_test_name(&entry.name)).collect();
-    let (time, durations) = times(check, run, inputs.started_ms, &inputs.log);
-    // `reach`, `build` and `signature` are not set here and keep their default; the base also keeps this literal
-    // building when receipts adds a field.
+    let (time, durations) = times(run, inputs.started_ms, &inputs.build);
+    // `reach`, `only`, `build` and `signature` are not set here and keep their default; the base also keeps this
+    // literal building when receipts adds a field.
     #[allow(clippy::needless_update)]
     let receipt = Receipt {
         id: String::new(),
@@ -45,10 +49,13 @@ pub fn full_receipt_from_run(
             id: check.id.clone(),
             kind: kind_word(check.kind).to_string(),
             level: check.level.clone(),
-            definition: definition_json(check, files),
-            definition_hash: check_definition_hash_with(check, files),
+            definition: definition_json(check, index),
+            definition_hash: check_definition_hash_with_index(check, index),
         },
-        code: code_part(check, covered, run, inputs)?,
+        code: CodePart {
+            files: file_digests(&cover, &check_cover_rules(check)),
+            ..code_part(check, covered, run, inputs)
+        },
         platform: inputs.platform.clone(),
         tools: inputs.tools.clone(),
         machine: inputs.machine.clone(),
@@ -58,38 +65,41 @@ pub fn full_receipt_from_run(
         selection: "all".to_string(),
         time,
         durations: Some(durations),
-        log: LogPart {
-            chars: u64::try_from(String::from_utf8_lossy(&inputs.log).chars().count()).unwrap_or(u64::MAX),
-            hash: sha256_hex(&inputs.log),
-        },
+        log: inputs.log.clone(),
         ..Default::default()
     };
-    Ok(FullReceipt {
+    FullReceipt {
         receipt,
         numbers: inputs.numbers.clone(),
         reproduces: None,
         replaces: inputs.replaces.clone(),
+        settles: inputs.settles.clone(),
         skipped_tests: skipped_names(&run.entries),
-    })
+        not_counted: run.tests_not_counted,
+        ..Default::default()
+    }
 }
 
-fn code_part(check: &Check, covered: &CoveredCode, run: &CheckRun, inputs: &RunInputs) -> Result<CodePart, String> {
+// `files` and `outside` are not set here and keep their default (the caller sets `files`); the base also keeps this
+// literal building when CodePart gains a field.
+#[allow(clippy::needless_update)]
+fn code_part(check: &Check, covered: &CoveredCode, run: &CheckRun, inputs: &RunInputs) -> CodePart {
     let before = run.code_before.clone().unwrap_or_else(|| covered.hash.clone());
     let (cover, paths) = match &check.cover {
         Cover::Repository => ("whole", Vec::new()),
         Cover::Paths(paths) => ("declared", paths.clone()),
         Cover::Package(_) => ("package", Vec::new()),
     };
-    Ok(CodePart {
+    CodePart {
         after: run.code_after.clone().unwrap_or_else(|| before.clone()),
         before,
         cover: cover.to_string(),
         paths,
-        files: file_digests(&cover_of(check, &covered.entries)?, &check_cover_rules(check)),
         commit: inputs.commit.clone(),
         clean: inputs.clean,
         sealed: inputs.sealed,
-    })
+        ..Default::default()
+    }
 }
 
 fn tests_part(entries: &[TestEntry], names: &[String], earlier_list: Option<String>, missing: Vec<String>) -> TestsPart {
@@ -120,9 +130,9 @@ fn failing_test(entry: &TestEntry) -> FailingTest {
     }
 }
 
-/// The run's times and their words: the wall and CPU times from one reading of its report, the build time from what
-/// the check's runner reads in `log` (`runners::build_time`), measured only when it reads one.
-fn times(check: &Check, run: &CheckRun, started_ms: u64, log: &[u8]) -> (TimePart, Durations) {
+/// The run's times and their words: the wall and CPU times from one reading of its report, the build time from
+/// `build`, measured only when it is.
+fn times(run: &CheckRun, started_ms: u64, build: &TimeAnswer) -> (TimePart, Durations) {
     // A time not measured holds 0.0 only as the placeholder sealing writes: its word says it was not measured, and
     // the sealed text writes it as null.
     let (wall, wall_seconds, cpu, cpu_seconds) = match &run.report {
@@ -132,8 +142,8 @@ fn times(check: &Check, run: &CheckRun, started_ms: u64, log: &[u8]) -> (TimePar
             Some(cpu) => (DurationWord::Measured, report.wall.as_secs_f64(), DurationWord::Measured, cpu.as_secs_f64()),
         },
     };
-    let (build, build_seconds) = match build_time(check, log) {
-        TimeAnswer::Measured(seconds) => (DurationWord::Measured, Some(seconds)),
+    let (build, build_seconds) = match build {
+        TimeAnswer::Measured(seconds) => (DurationWord::Measured, Some(*seconds)),
         _ => (DurationWord::NotObserved, None),
     };
     let time = TimePart { started_ms, wall_seconds, cpu_seconds, build_seconds, load: None };

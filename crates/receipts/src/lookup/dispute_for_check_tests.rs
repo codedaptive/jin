@@ -17,7 +17,7 @@ fn dispute_for_check_counts_receipts_under_the_check_rules() {
     let mut reproduce = at("a2", LINUX, 20, Failed);
     reproduce.scope = RunScope::Reproduce;
     let named = |platforms: &[&str]| CheckRules {
-        platforms: platforms.iter().map(|p| (*p).into()).collect(), fresh: false,
+        platforms: platforms.iter().map(|p| (*p).into()).collect(), fresh: false, flaky_ok: false,
     };
     // Each row: name, receipts, rules, expected disputed ids.
     let rows = [

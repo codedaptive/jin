@@ -1,7 +1,7 @@
 use super::support::{check, TempDir};
 use checks::{Check, Kind};
 use receipts::Verdict;
-use runners::{reproduce::reproduce_measure_and_versions, run_reach_and_versions, RunOptions, TestOutcome, Watch};
+use runners::{reproduce::reproduce_measure_and_versions_in, run_reach_and_versions, RunOptions, TestOutcome, Watch};
 use std::fs;
 use std::process::Command;
 use std::time::Duration;
@@ -46,7 +46,8 @@ fn flaky_then_pass() {
     let Some(check) = pytest_check(&dir) else { return };
     fs::write(dir.path("test_a.py"), FLAKY_TEST).unwrap();
     let result = dir.run(&check);
-    assert_eq!(result.outcome.verdict, Verdict::Proven, "{}", result.outcome.reason);
+    assert_eq!(result.outcome.verdict, Verdict::Flaky, "{}", result.outcome.reason);
+    assert!(result.outcome.reason.contains("test_a.py::test_x"), "{}", result.outcome.reason);
     assert_eq!(result.entries.len(), 2);
     for (name, flaky) in [("test_a.py::test_x", true), ("test_a.py::test_stable", false)] {
         let entries: Vec<_> = result.entries.iter().filter(|entry| entry.name == name).collect();
@@ -116,10 +117,12 @@ fn reproduce_reruns_failed_test() {
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     let commit = String::from_utf8(output.stdout).unwrap();
     let watch = Watch { tick: Duration::from_millis(100), ..Watch::default() };
-    let (result, _) = reproduce_measure_and_versions(
+    let (result, _) = reproduce_measure_and_versions_in(
         &check, &[], &dir.path(""), commit.trim(), &dir.outside("output.log"), &dir.outside("scratch"), &watch,
+        &dir.outside("cargo-home"),
     );
-    assert_eq!(result.run.outcome.verdict, Verdict::Proven, "{}", result.run.outcome.reason);
+    assert_eq!(result.run.outcome.verdict, Verdict::Flaky, "{}", result.run.outcome.reason);
+    assert!(result.run.outcome.reason.contains("test_a.py::test_x"), "{}", result.run.outcome.reason);
     let entries: Vec<_> = result.run.entries.iter().filter(|entry| entry.name == "test_a.py::test_x").collect();
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].outcome, TestOutcome::Passed);
@@ -136,7 +139,8 @@ fn sealed_run_reruns_in_copy_and_cleans_up() {
         .map(|entry| entry.unwrap().file_name()).collect();
     let options = RunOptions { sealed: true, ..RunOptions::default() };
     let result = dir.run_with(&check, &options);
-    assert_eq!(result.outcome.verdict, Verdict::Proven, "{}", result.outcome.reason);
+    assert_eq!(result.outcome.verdict, Verdict::Flaky, "{}", result.outcome.reason);
+    assert!(result.outcome.reason.contains("test_a.py::test_x"), "{}", result.outcome.reason);
     let entries: Vec<_> = result.entries.iter().filter(|entry| entry.name == "test_a.py::test_x").collect();
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].outcome, TestOutcome::Passed);

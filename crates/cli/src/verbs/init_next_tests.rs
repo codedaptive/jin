@@ -3,7 +3,7 @@ use crate::seam::{CheckFileOutcome, InitOutcome};
 
 #[test]
 fn init_next_names_the_step_after_init() {
-    let written = CheckFileOutcome::Written { shapes: vec![checks::Shape::Pytest], ids: vec!["pytest".into()] };
+    let written = CheckFileOutcome::Written { shapes: vec![checks::Shape::Pytest], ids: vec!["pytest".into()], notes: Vec::new() };
     let no_shape = CheckFileOutcome::NoShape { why: "no build file".into() };
     let tracked = CheckFileOutcome::Kept { tracked: true };
     let untracked = CheckFileOutcome::Kept { tracked: false };

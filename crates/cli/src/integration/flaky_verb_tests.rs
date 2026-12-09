@@ -2,6 +2,7 @@ use std::fs;
 
 use super::publish_receipt::publish_receipt;
 use super::scratch_repo::{Scratch, CHECK};
+use super::staged_fixture_log::staged_fixture_log;
 use receipts::{FailingTest, RunScope, Verdict};
 use serde_json::json;
 
@@ -18,8 +19,10 @@ fn flaky_verb_answers() {
         FailingTest { name: "test_beta".into(), place: "tests/beta.rs:34".into(), message: "second mismatch".into() },
     ];
     let sealed = receipts::seal_receipt_built(receipt, crate::build_id::this_build());
-    receipts::open_store(&flaky_repo.0).unwrap().publish(
-        &sealed, &["t_alpha".to_string()], RunScope::Whole, b"log", &Default::default(),
+    let mut store = receipts::open_store(&flaky_repo.0).unwrap();
+    let staged = staged_fixture_log(&store, b"log");
+    store.publish_staged(
+        &sealed, &["t_alpha".to_string()], RunScope::Whole, staged, &Default::default(),
     ).unwrap();
 
     let empty_repo = Scratch::fixture();

@@ -1,14 +1,14 @@
 use super::{CoverEntry, EntryContent};
 
 fn file(path: &str, bytes: &[u8]) -> CoverEntry {
-    CoverEntry { path: path.into(), content: EntryContent::File { executable: false, bytes: bytes.to_vec() } }
+    CoverEntry { path: path.into(), content: EntryContent::file(false, bytes.to_vec()) }
 }
 
 #[test]
 fn an_entry_holds_its_path_and_content() {
     let entry = file("src/a.rs", b"fn a() {}");
     assert_eq!(entry.path, "src/a.rs");
-    assert_eq!(entry.content, EntryContent::File { executable: false, bytes: b"fn a() {}".to_vec() });
+    assert_eq!(entry.content, EntryContent::file(false, b"fn a() {}".to_vec()));
 }
 
 #[test]

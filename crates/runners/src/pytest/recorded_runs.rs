@@ -6,7 +6,7 @@
 /// `test_x` parametrized `(1, 1), (2, 3)` and `test_s` skipped (reason `no`), `-v -rA`; exit 1.
 pub(crate) const ROWS_VERBOSE: &str = r#"============================= test session starts ==============================
 platform darwin -- Python 3.15.0, pytest-9.1.1, pluggy-1.7.0 -- /opt/homebrew/opt/python@3.15/bin/python3.15
-rootdir: /private/tmp/pytest-cap/rows
+rootdir: /private/tmp/tn-pytest-cap/rows
 collecting ... collected 3 items
 
 test_a.py::test_x[1-1] PASSED                                            [ 33%]
@@ -35,7 +35,7 @@ FAILED test_a.py::test_x[2-3] - assert 2 == 3
 /// The same run with no options: only the failure is named; exit 1.
 pub(crate) const ROWS_DEFAULT: &str = r#"============================= test session starts ==============================
 platform darwin -- Python 3.15.0, pytest-9.1.1, pluggy-1.7.0
-rootdir: /private/tmp/pytest-cap/rows
+rootdir: /private/tmp/tn-pytest-cap/rows
 collected 3 items
 
 test_a.py .Fs                                                            [100%]
@@ -68,7 +68,7 @@ test_a.py::test_s \x1b[33mSKIPPED\x1b[0m (no)\x1b[31m                           
 /// `def test_x(): assert True`, `-v -rA`; exit 0.
 pub(crate) const PASS_VERBOSE: &str = r#"============================= test session starts ==============================
 platform darwin -- Python 3.15.0, pytest-9.1.1, pluggy-1.7.0 -- /opt/homebrew/opt/python@3.15/bin/python3.15
-rootdir: /private/tmp/pytest-cap/pass
+rootdir: /private/tmp/tn-pytest-cap/pass
 collecting ... collected 1 item
 
 test_a.py::test_x PASSED                                                 [100%]
@@ -87,7 +87,7 @@ pub(crate) const PASS_QUIET: &str = ".                                          
 /// One test, skipped (reason `no`), `-v -rA`; exit 0.
 pub(crate) const SKIP_VERBOSE: &str = r#"============================= test session starts ==============================
 platform darwin -- Python 3.15.0, pytest-9.1.1, pluggy-1.7.0 -- /opt/homebrew/opt/python@3.15/bin/python3.15
-rootdir: /private/tmp/pytest-cap/skip
+rootdir: /private/tmp/tn-pytest-cap/skip
 collecting ... collected 1 item
 
 test_a.py::test_s SKIPPED (no)                                           [100%]
@@ -100,7 +100,7 @@ SKIPPED [1] test_a.py:2: no
 /// An empty folder: no test file; exit 5.
 pub(crate) const NO_TESTS: &str = r#"============================= test session starts ==============================
 platform darwin -- Python 3.15.0, pytest-9.1.1, pluggy-1.7.0
-rootdir: /private/tmp/pytest-cap/empty
+rootdir: /private/tmp/tn-pytest-cap/empty
 collected 0 items
 
 ============================ no tests ran in 0.02s =============================
@@ -109,7 +109,7 @@ collected 0 items
 /// One test marked `xfail` that fails, `-v -rA`; exit 0.
 pub(crate) const XFAIL_VERBOSE: &str = r#"============================= test session starts ==============================
 platform darwin -- Python 3.15.0, pytest-9.1.1, pluggy-1.7.0 -- /opt/homebrew/opt/python@3.15/bin/python3.15
-rootdir: /private/tmp/pytest-cap/xfail
+rootdir: /private/tmp/tn-pytest-cap/xfail
 collecting ... collected 1 item
 
 test_a.py::test_known XFAIL (known)                                      [100%]
@@ -122,7 +122,7 @@ XFAIL test_a.py::test_known - known
 /// The same run with no options: no test is named, only the count; exit 0.
 pub(crate) const XFAIL_DEFAULT: &str = r#"============================= test session starts ==============================
 platform darwin -- Python 3.15.0, pytest-9.1.1, pluggy-1.7.0
-rootdir: /private/tmp/pytest-cap/xfail
+rootdir: /private/tmp/tn-pytest-cap/xfail
 collected 1 item
 
 test_a.py x                                                              [100%]
@@ -133,7 +133,7 @@ test_a.py x                                                              [100%]
 /// `test_e` whose fixture raises at setup, `test_ok`, and `test_xp` marked `xfail` that passes, `-v -rA`; exit 1.
 pub(crate) const SETUP_ERROR_VERBOSE: &str = r#"============================= test session starts ==============================
 platform darwin -- Python 3.15.0, pytest-9.1.1, pluggy-1.7.0 -- /opt/homebrew/opt/python@3.15/bin/python3.15
-rootdir: /private/tmp/pytest-cap/err
+rootdir: /private/tmp/tn-pytest-cap/err
 collecting ... collected 3 items
 
 test_a.py::test_e ERROR                                                  [ 33%]
@@ -184,12 +184,12 @@ ERROR test_a.py::test_t - RuntimeError: teardown broke
 /// `test_b.py` imports a module that does not exist, no options; exit 2.
 pub(crate) const COLLECTION_ERROR: &str = r#"============================= test session starts ==============================
 platform darwin -- Python 3.15.0, pytest-9.1.1, pluggy-1.7.0
-rootdir: /private/tmp/pytest-cap/coll
+rootdir: /private/tmp/tn-pytest-cap/coll
 collected 0 items / 1 error
 
 ==================================== ERRORS ====================================
 __________________________ ERROR collecting test_b.py __________________________
-ImportError while importing test module '/private/tmp/pytest-cap/coll/test_b.py'.
+ImportError while importing test module '/private/tmp/tn-pytest-cap/coll/test_b.py'.
 Hint: make sure your test modules/packages have valid Python names.
 Traceback:
 /opt/homebrew/Cellar/python@3.15/3.15.0_1/Frameworks/Python.framework/Versions/3.15/lib/python3.15/importlib/__init__.py:88: in import_module
@@ -212,7 +212,7 @@ test_ok.py::test_ok PASSED                                               [100%]
 
 ==================================== ERRORS ====================================
 __________________________ ERROR collecting test_b.py __________________________
-ImportError while importing test module '/private/tmp/pytest-cap/coll2/test_b.py'.
+ImportError while importing test module '/private/tmp/tn-pytest-cap/coll2/test_b.py'.
 Hint: make sure your test modules/packages have valid Python names.
 Traceback:
 test_b.py:1: in <module>
@@ -221,7 +221,7 @@ E   ModuleNotFoundError: No module named 'no_such_module'
 __________________________ ERROR collecting test_c.py __________________________
 /opt/homebrew/Cellar/python@3.15/3.15.0_1/Frameworks/Python.framework/Versions/3.15/lib/python3.15/ast.py:46: in parse
     return compile(source, filename, mode, flags,
-E     File "/private/tmp/pytest-cap/coll2/test_c.py", line 1
+E     File "/private/tmp/tn-pytest-cap/coll2/test_c.py", line 1
 E       def test_c(:
 E                  ^
 E   SyntaxError: invalid syntax
@@ -238,7 +238,7 @@ pub(crate) const INTERNAL_ERROR: &str = r#"collected 1 item
 INTERNALERROR> Traceback (most recent call last):
 INTERNALERROR>   File "/opt/homebrew/lib/python3.15/site-packages/_pytest/main.py", line 330, in wrap_session
 INTERNALERROR>     session.exitstatus = doit(config, session) or 0
-INTERNALERROR>   File "/private/tmp/pytest-cap/internal/conftest.py", line 2, in pytest_collection_modifyitems
+INTERNALERROR>   File "/private/tmp/tn-pytest-cap/internal/conftest.py", line 2, in pytest_collection_modifyitems
 INTERNALERROR>     raise RuntimeError("hook broke")
 INTERNALERROR> RuntimeError: hook broke
 
@@ -250,7 +250,7 @@ INTERNALERROR> RuntimeError: hook broke
 /// `mktemp -d` folder, written here as a fixed path); exit 1.
 pub(crate) const PLAIN_REPORTED: &str = r#"============================= test session starts ==============================
 platform darwin -- Python 3.15.2, pytest-9.1.1, pluggy-1.7.0 -- /opt/homebrew/opt/python@3.15/bin/python3.15
-rootdir: /private/tmp/pytest-cap/plain
+rootdir: /private/tmp/tn-pytest-cap/plain
 collecting ... collected 4 items
 
 test_a.py::test_pass PASSED                                              [ 25%]
@@ -275,7 +275,7 @@ FAILED test_a.py::test_fail - assert 1 == 2
 /// the rootdir was a `mktemp -d` folder, written here as a fixed path); exit 0.
 pub(crate) const XFAIL_BESIDE_PASS: &str = r#"============================= test session starts ==============================
 platform darwin -- Python 3.15.2, pytest-9.1.1, pluggy-1.7.0 -- /opt/homebrew/opt/python@3.15/bin/python3.15
-rootdir: /private/tmp/pytest-cap/xfpass
+rootdir: /private/tmp/tn-pytest-cap/xfpass
 collecting ... collected 2 items
 
 test_a.py::test_pass PASSED                                              [ 50%]

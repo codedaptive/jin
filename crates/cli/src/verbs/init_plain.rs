@@ -2,13 +2,15 @@
 use super::{init_changed::init_changed, init_next::init_next, shape_word::shape_word};
 use crate::seam::{CheckFileOutcome, InitOutcome};
 
-/// The text of `outcome`: one line for the check file, one for validation/jin/, one for the .gitattributes line,
-/// `nothing changed` when it wrote nothing, and the `next:` line last.
+/// The text of `outcome`: one line for the check file, then one `  note: ` line per note on the checks it wrote, in
+/// order, one line for validation/jin/, one for the .gitattributes line, `nothing changed` when it wrote nothing, and
+/// the `next:` line last.
 pub(crate) fn init_plain(outcome: &InitOutcome) -> String {
     let check_file = match &outcome.check_file {
-        CheckFileOutcome::Written { shapes, ids } => {
+        CheckFileOutcome::Written { shapes, ids, notes } => {
             let shapes: Vec<&str> = shapes.iter().map(|shape| shape_word(*shape)).collect();
-            format!("wrote jin.toml ({}): {}", shapes.join(", "), ids.join(", "))
+            let notes: String = notes.iter().map(|note| format!("\n  note: {note}")).collect();
+            format!("wrote jin.toml ({}): {}{notes}", shapes.join(", "), ids.join(", "))
         }
         CheckFileOutcome::Kept { .. } => "jin.toml is there already: not changed".to_string(),
         CheckFileOutcome::NoShape { why } => format!("wrote no jin.toml: {why}"),

@@ -1,13 +1,13 @@
-//! index_paths: every path in git's index, checked out or not, as the text ccjin names paths by.
-//! No sibling unit test: it runs git. The ZIT integration::select_by_cover_verb_tests covers it.
-use super::not_checked_out_paths::not_checked_out_paths;
-use super::{declared::Declared, SeamError};
+//! index_paths: the paths a path selector may name, as the text ccjin names paths by: the checked-out ones from git's
+//! index (spec s8), then the ones not checked out.
+//! No sibling unit test: the ZIT integration::select_by_cover_verb_tests covers it.
+use super::declared::Declared;
 
-/// The tracked paths of `d` that are checked out, `d.paths[..d.tracked]`, followed by every path in git's index that
-/// is not (`not_checked_out_paths`): skip-worktree, outside a sparse folder's cone, or deleted from the disk. These are
-/// the paths a path selector may name (spec s6, "a path git tracks").
-pub(crate) fn index_paths(d: &Declared) -> Result<Vec<String>, SeamError> {
-    let mut paths = d.paths[..d.tracked].to_vec();
-    paths.extend(not_checked_out_paths(&d.top)?);
-    Ok(paths)
+/// The tracked paths of `d` that are checked out, `d.paths[..d.tracked]`, from git's index (spec s8), followed by every
+/// path not checked out (`d.not_checked_out`, from `runners::absent_paths`: left out by the sparse patterns or deleted;
+/// in a jj folder the left-out ones are the paths `@` holds outside the patterns and not on disk; when that listing
+/// fails, the tracked paths missing from the disk, `read_declared`). These are the paths a path selector may name
+/// (spec s6, "a path git tracks").
+pub(crate) fn index_paths(d: &Declared) -> Vec<String> {
+    d.paths[..d.tracked].iter().chain(&d.not_checked_out).cloned().collect()
 }

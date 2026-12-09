@@ -3,8 +3,8 @@ use super::{file_digests, CoverEntry, CoverRules, EntryContent};
 #[test]
 fn each_covered_path_maps_to_its_entry_digest() {
     let entries = [
-        CoverEntry { path: "src/a".into(), content: EntryContent::File { executable: false, bytes: b"abc".to_vec() } },
-        CoverEntry { path: "bin/run".into(), content: EntryContent::File { executable: true, bytes: b"abc".to_vec() } },
+        CoverEntry { path: "src/a".into(), content: EntryContent::file(false, b"abc".to_vec()) },
+        CoverEntry { path: "bin/run".into(), content: EntryContent::file(true, b"abc".to_vec()) },
         CoverEntry { path: ".jin/index.json".into(), content: EntryContent::Link { target: "x".into() } },
         CoverEntry { path: "notes.md".into(), content: EntryContent::Link { target: "x".into() } },
     ];
@@ -14,8 +14,8 @@ fn each_covered_path_maps_to_its_entry_digest() {
     assert_eq!(
         listed,
         [
-            ("bin/run", "a080a5022d6064001b1fbb17912bfe84b0e5b570004b6dfb72043add7b594b5c"),
-            ("src/a", "40eb29fe4dafad4ea73cb8aebd0e3068407b0faeabd04394dccde1e4f5cf329c"),
+            ("bin/run", "d6187b239bcb235fc981e514503d0cf23719f25b8b1be7df9e5836e93298aeca"),
+            ("src/a", "37478d8720326282bd41b6c02edd710ec53b63c6880be1b9bba9212da5b82694"),
         ]
     );
 }

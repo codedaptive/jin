@@ -1,5 +1,6 @@
 use super::fixtures::*;
 use super::read_tests;
+use crate::text::RunLog;
 use crate::{TestEntry, TestOutcome};
 
 use TestOutcome::{Failed, Passed, Skipped};
@@ -102,7 +103,7 @@ fn reads_one_entry_per_test_and_per_argument_row() {
     ];
     for (label, output, expected) in rows {
         let expected: Vec<TestEntry> = expected.iter().map(entry).collect();
-        assert_eq!(read_tests(output), expected, "{label}");
+        assert_eq!(read_tests(&RunLog::text(output)), expected, "{label}");
     }
 }
 

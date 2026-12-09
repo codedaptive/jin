@@ -27,6 +27,7 @@ fn receipt(id: &str, verdict: R, platform: &str) -> Receipt {
             commit: None,
             clean: None,
             sealed: false,
+            ..Default::default()
         },
         platform: platform.into(),
         tools: BTreeMap::new(),
@@ -59,12 +60,23 @@ fn disputed_report_names_the_tests_and_each_receipt_in_order() {
     let proven = receipt("1111111111111111", R::Proven, "macos-arm64");
     let failed = receipt("2222222222222222", R::Failed, "macos-arm64");
     let failed_linux = receipt("3333333333333333", R::Failed, "linux-x86_64");
+    let mut uncounted = proven.clone();
+    uncounted.check.kind = "command".into();
+    uncounted.tests = TestsPart::default();
     let rows = [
         (
             "two receipts, one test",
             vec![proven.clone(), failed.clone()],
             vec!["t_alpha".to_string()],
             "receipts 1111111111111111 (proven, macos-arm64), 2222222222222222 (failed, macos-arm64) disagree on this code",
+            false,
+        ),
+        (
+            "one receipt not counted",
+            vec![uncounted, failed.clone()],
+            Vec::new(),
+            "receipts 1111111111111111 (proven, macos-arm64), 2222222222222222 (failed, macos-arm64) disagree on this code",
+            true,
         ),
         (
             "dispute order kept, no test named",
@@ -72,11 +84,13 @@ fn disputed_report_names_the_tests_and_each_receipt_in_order() {
             Vec::new(),
             "receipts 2222222222222222 (failed, macos-arm64), 1111111111111111 (proven, macos-arm64), \
              3333333333333333 (failed, linux-x86_64) disagree on this code",
+            false,
         ),
     ];
     let mut failures = Vec::new();
-    for (name, receipts, tests, reason) in rows {
+    for (name, receipts, tests, reason, not_counted) in rows {
         let expected = CheckReport {
+            not_counted,
             id: "demo".into(),
             kind: "test".into(),
             verdict: Verdict::Disputed,

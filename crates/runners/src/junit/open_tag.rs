@@ -7,6 +7,6 @@ pub(crate) struct OpenTag {
     pub(crate) attrs: Vec<(String, String)>,
     /// Whether the tag ended `/>`, so the element is closed already.
     pub(crate) self_closing: bool,
-    /// The byte offset just past the tag's `>`.
+    /// The file's byte offset just past the tag's `>`.
     pub(crate) end: usize,
 }

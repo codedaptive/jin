@@ -15,18 +15,25 @@ fn answer_on_platform_answers_from_the_asking_platform_and_lists_owed() {
     let rows = [
         ("both platforms named",
             vec![fixture_stored("a1", LINUX, 20, Verdict::Proven), fixture_stored("a2", MAC, 10, Verdict::Failed)],
-            vec![LINUX, MAC], LINUX, false, Some(("a2", MAC)), vec![]),
+            vec![LINUX, MAC], LINUX, false, Some(("a1", LINUX)), vec![]),
         ("failure on an uncounted platform",
             vec![fixture_stored("a1", LINUX, 20, Verdict::Proven), fixture_stored("a2", MAC, 10, Verdict::Failed)],
             vec![LINUX], LINUX, false, Some(("a1", LINUX)), vec![]),
-        ("a dispute on one platform beside a newest failure on another",
+        ("a dispute on the asking platform beside a newest failure on another answers nothing",
             vec![fixture_stored("a1", LINUX, 10, Verdict::Proven), fixture_stored("a2", LINUX, 20, Verdict::Failed),
+                fixture_stored("a3", MAC, 30, Verdict::Failed)], vec![LINUX, MAC], LINUX, false, None, vec![]),
+        ("another's failure alone answers nothing", vec![fixture_stored("a2", MAC, 20, Verdict::Failed)],
+            vec![LINUX, MAC], LINUX, false, None, vec![LINUX]),
+        ("asking platform's failure answers",
+            vec![fixture_stored("a1", LINUX, 10, Verdict::Failed), fixture_stored("a2", MAC, 20, Verdict::Proven)],
+            vec![LINUX, MAC], LINUX, false, Some(("a1", LINUX)), vec![]),
+        ("a dispute on another platform leaves the asking platform's proven to answer",
+            vec![fixture_stored("a1", LINUX, 10, Verdict::Proven), fixture_stored("a2", MAC, 20, Verdict::Proven),
                 fixture_stored("a3", MAC, 30, Verdict::Failed)], vec![LINUX, MAC], LINUX, false,
-            Some(("a3", MAC)), vec![]),
-        ("a newer disputed failure does not hide another platform's failure",
-            vec![fixture_stored("a1", LINUX, 10, Verdict::Proven), fixture_stored("a2", LINUX, 40, Verdict::Failed),
-                fixture_stored("a3", MAC, 30, Verdict::Failed)], vec![LINUX, MAC], LINUX, false,
-            Some(("a3", MAC)), vec![]),
+            Some(("a1", LINUX)), vec![]),
+        ("a dispute on the asking platform answers nothing beside another's proven",
+            vec![fixture_stored("a1", LINUX, 10, Verdict::Proven), fixture_stored("a2", LINUX, 20, Verdict::Failed),
+                fixture_stored("a3", MAC, 30, Verdict::Proven)], vec![LINUX, MAC], LINUX, false, None, vec![]),
         ("asking platform proven, another missing", vec![fixture_stored("a1", LINUX, 10, Verdict::Proven)],
             vec![LINUX, MAC], LINUX, false, Some(("a1", LINUX)), vec![MAC]),
         ("asking platform absent, another proven", vec![fixture_stored("a2", MAC, 20, Verdict::Proven)],
@@ -39,6 +46,9 @@ fn answer_on_platform_answers_from_the_asking_platform_and_lists_owed() {
                 fixture_stored("a3", MAC, 30, Verdict::Proven)], vec![LINUX, MAC], LINUX, false, None, vec![LINUX]),
         ("fresh is left to the caller", vec![fixture_stored("a1", LINUX, 10, Verdict::Proven)],
             vec![LINUX], LINUX, true, Some(("a1", LINUX)), vec![]),
+        ("asking platform's flaky answers and is not owed",
+            vec![fixture_stored("a1", LINUX, 10, Verdict::Flaky), fixture_stored("a2", MAC, 20, Verdict::Proven)],
+            vec![LINUX, MAC], LINUX, false, Some(("a1", LINUX)), vec![]),
         ("no platforms named answers latest proven regardless of asker",
             vec![fixture_stored("a1", LINUX, 10, Verdict::Proven), fixture_stored("a2", MAC, 20, Verdict::Proven)],
             vec![], "windows-x86_64", false, Some(("a2", MAC)), vec![]),
@@ -46,7 +56,7 @@ fn answer_on_platform_answers_from_the_asking_platform_and_lists_owed() {
             None, vec![MAC, LINUX]),
     ];
     for (name, stored, platforms, platform, fresh, expected, owed) in rows {
-        let rules = CheckRules { platforms: platforms.into_iter().map(String::from).collect(), fresh };
+        let rules = CheckRules { platforms: platforms.into_iter().map(String::from).collect(), fresh, flaky_ok: false };
         let answer = answer_on_platform(&stored, &fixture_key(), &rules, platform);
         assert_eq!(answer.answer.as_ref().map(|a| (a.receipt.id.as_str(), a.receipt.platform.as_str())), expected, "{name}");
         assert_eq!(answer.owed, owed.into_iter().map(String::from).collect::<Vec<_>>(), "{name}");
@@ -107,6 +117,8 @@ fn answer_on_platform_selects_an_answer_with_no_platforms_named() {
         ("a dispute on one platform silences the other", vec![at("a1", LINUX, 10, Verdict::Proven), at("a2", LINUX, 20, Verdict::Failed), at("a3", MAC, 30, Verdict::Proven)], fixture_key(), None),
         ("a failure in the store alone is not a dispute", vec![at("a1", LINUX, 10, Verdict::Proven), store_only_failed], fixture_key(), Some(("a2", LINUX, false))),
         ("a reach receipt alone never answers", vec![reach], fixture_key(), None),
+        ("an older flaky answers before a newer proven on another platform", vec![at("a1", MAC, 20, Verdict::Proven), at("a2", LINUX, 10, Verdict::Flaky)], fixture_key(), Some(("a2", LINUX, true))),
+        ("a failure answers before a flaky on another platform", vec![at("a1", LINUX, 10, Verdict::Failed), at("a2", MAC, 20, Verdict::Flaky)], fixture_key(), Some(("a1", LINUX, true))),
     ];
     for (name, stored, key, expected) in rows {
         let answer = answer_on_platform(&stored, &key, &CheckRules::default(), &current_platform()).answer;

@@ -9,7 +9,7 @@ use super::vitest_versions::vitest_versions;
 type Row<'a> = (&'a str, Option<&'a str>, Option<&'a str>, &'a [(&'a str, &'a str)]);
 
 #[test]
-fn records_the_versions_that_parse() {
+fn records_both_tools_and_unreadable_for_one_that_does_not_parse() {
     let rows: [Row; 5] = [
         (
             "both parse",
@@ -21,9 +21,18 @@ fn records_the_versions_that_parse() {
             ("node", "22.11.0"),
             ("vitest", "3.2.4"),
         ]),
-        ("node missing", None, Some("vitest/4.1.12 darwin-arm64 node-v26.12.0\n"), &[("vitest", "4.1.12")]),
-        ("vitest missing", Some("v26.12.0\n"), None, &[("node", "26.12.0")]),
-        ("garbage", Some("command not found: node\n"), Some("vitest/next linux-x64\nvitest/4.1.12\n"), &[]),
+        ("node missing", None, Some("vitest/4.1.12 darwin-arm64 node-v26.12.0\n"), &[
+            ("node", "(unreadable)"),
+            ("vitest", "4.1.12"),
+        ]),
+        ("vitest missing", Some("v26.12.0\n"), None, &[
+            ("node", "26.12.0"),
+            ("vitest", "(unreadable)"),
+        ]),
+        ("garbage", Some("command not found: node\n"), Some("vitest/next linux-x64\nvitest/4.1.12\n"), &[
+            ("node", "(unreadable)"),
+            ("vitest", "(unreadable)"),
+        ]),
     ];
     for (case, node, vitest, expected) in rows {
         let ask = |tool: &str| match tool {

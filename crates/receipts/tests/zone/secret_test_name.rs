@@ -2,7 +2,7 @@ use std::{fs, path::Path};
 use receipts::{open_store, scrub_test_name, seal_receipt, test_list_hash, RunScope, Verdict};
 use serde_json::json;
 use tempfile::tempdir;
-use crate::{git_support::init, support::receipt};
+use crate::{git_support::init, store::publish_fixture, support::receipt};
 
 fn assert_no_secret(path: &Path, secret: &str) {
     for entry in fs::read_dir(path).unwrap() {
@@ -26,7 +26,7 @@ fn secret_test_name_is_hashed_in_shared_list_and_never_shared_raw() {
     let mut r = sealed.receipt; r.tests.list = test_list_hash(&names);
     let list_hash = r.tests.list.clone(); let sealed = seal_receipt(r);
     let mut store = open_store(dir.path()).unwrap();
-    assert!(store.publish(&sealed, &names, RunScope::Whole, b"", &json!({})).unwrap().shared);
+    assert!(publish_fixture(&mut store, &sealed, &names, RunScope::Whole, b"", &json!({})).unwrap().1.shared);
     let shared = dir.path().join("validation/jin");
     let list = fs::read_to_string(shared.join("unit").join(format!("tests-{list_hash}.txt"))).unwrap();
     assert_eq!(list, "secret-faaa7b43e631a9e9\n");

@@ -1,10 +1,7 @@
 use crate::read_toml_file::read_toml_file;
+use crate::test_file::file;
 use crate::test_reader::TestReader;
 use crate::EntryKind;
-
-fn file(path: &str, bytes: &[u8]) -> (String, EntryKind, Vec<u8>) {
-    (path.into(), EntryKind::File, bytes.to_vec())
-}
 
 /// What a folder's `pyproject.toml` reads as: its `[project] name`, no file, or an error.
 #[derive(Debug)]

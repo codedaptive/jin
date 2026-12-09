@@ -26,10 +26,10 @@ fn small() -> Report {
 
 const CHECK_A: &str = concat!(
     r#"{"id":"a","kind":"test","level":null,"verdict":"proven","tests":null,"receipt":"3fa9c2e1b07d55a0","#,
-    r#""receipt_file":null,"answered":false,"ran_seconds":null,"ran_duration":null,"failures":[],"flaky":[],"#,
+    r#""receipt_file":null,"moved_results":null,"answered":false,"ran_seconds":null,"ran_duration":null,"failures":[],"flaky":[],"#,
     r#""gone":[],"reason":null,"missing_tool":null,"changed":[],"receipt_verdict":null,"platform":null,"covers":[],"#,
-    r#""local":false,"in_store_only":false,"age_seconds":null,"here":false,"disputed":[],"owed":[],"replaces":[],"#,
-    r#""numbers":[],"notes":[]}"#
+    r#""local":false,"in_store_only":false,"age_seconds":null,"here":false,"disputed":[],"owed":[],"others":[],"replaces":[],"#,
+    r#""settles":[],"numbers":[],"notes":[]}"#
 );
 
 #[test]

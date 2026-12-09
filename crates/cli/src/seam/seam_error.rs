@@ -4,8 +4,11 @@ use crate::report::Problem;
 /// What stopped a verb before any check had an answer.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SeamError {
-    /// The folder is not inside a git repository.
+    /// The folder is not inside a git repository, and no jj workspace lies on the way up from it.
     NotGitRepo,
+    /// The folder is in a jj workspace with no `.git` of its own (not colocated), so it is refused even inside
+    /// another repository's folder.
+    NotColocatedJj,
     /// The named commit does not resolve.
     CommitUnresolved(String),
     /// No jin.toml is tracked in the repository.
@@ -14,6 +17,12 @@ pub enum SeamError {
     NoCheckFileAt(String),
     /// The check files have problems, each at its place.
     Problems(Vec<Problem>),
+    /// Files the verb could not check, each as a problem, so it could not finish (exit 5): check files ccjin could
+    /// not check (a left-out one it cannot read, or one missing from disk when the folder's absent paths cannot be
+    /// listed), and receipt files under validation/jin/ it could not read: for `ccjin checks`, files on disk; for
+    /// `ccjin proven`, a receipt the commit read reports as unreadable (`ReceiptFileError::Io`, which no commit read
+    /// produces yet).
+    Unreadable(Vec<Problem>),
     /// A program ccjin needs (`tool`) is not installed: the verb cannot finish.
     NotAvailable { tool: String },
     /// `ccjin reproduce` has nothing to run again (a usage error): no receipt of that id, a receipt that names no
@@ -23,9 +32,12 @@ pub enum SeamError {
     /// `ccjin init`: the checks crate could not propose a check file from the build files (an unresolved
     /// `checks::CoverError`). The text is that error's message, which names the file or member and gives its fix.
     NoProposal(String),
-    /// `ccjin run`: the selected check `check` covers (by `covers` or `also`) `path`, which the folder's sparse
-    /// patterns leave out, so nothing runs (spec s8); `fix` is the command that brings the path in, the next step.
-    LeftOut { check: String, path: String, fix: String },
+    /// `ccjin run` and `ccjin learn`: every path a selected check takes in (by `checks::in_cover`, less what its
+    /// `ignore` takes out unless `also` names it; its own check file, or under `validation/jin/`) that the
+    /// folder's sparse patterns leave out, sorted and each once, with the sorted ids of the checks taking it in, so
+    /// nothing runs (spec s7, s8). A folder whose tracked paths are all such paths
+    /// is one entry, the folder's name, with its paths' ids. `fix` is the one next step that brings them all in.
+    LeftOut { paths: Vec<(String, Vec<String>)>, fix: String },
     /// A program ccjin ran failed in a way that says nothing about the checks; the text says how.
     Broke(String),
 }

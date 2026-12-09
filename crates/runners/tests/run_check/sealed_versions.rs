@@ -29,7 +29,6 @@ fn run_check_and_versions_probes_the_run_folder() {
         let mut check = check(Kind::Test, Some("cargo"), &[cargo.to_str().unwrap(), "--version"]);
         check.env.insert("RUSTC".into(), dir.outside("rustc").to_str().unwrap().into());
         let watch = Watch {
-            hang_window: Watch::default().hang_window,
             tick: Duration::from_millis(100),
             kill_grace: Duration::from_secs(1),
             alive_every: None,

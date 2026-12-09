@@ -1,5 +1,6 @@
 use super::collection_errors;
 use super::recorded_runs::*;
+use crate::text::RunLog;
 
 const MISSING_MODULE: &str = "ERROR test_b.py - ModuleNotFoundError: No module named 'no_such_module'";
 
@@ -58,6 +59,6 @@ fn gives_the_first_collection_errors_one_line_each() {
     ];
     for (case, output, expected) in rows {
         let expected = expected.map(|errors| errors.into_iter().map(str::to_string).collect::<Vec<_>>());
-        assert_eq!(collection_errors(&output), expected, "{case}");
+        assert_eq!(collection_errors(&RunLog::text(&output)), expected, "{case}");
     }
 }

@@ -8,6 +8,7 @@ use receipts::{check_dir, code_hash, open_store, read_test_list, CoverEntry, Cov
 use serde_json::json;
 use tempfile::TempDir;
 
+use crate::store::publish_fixture;
 use crate::support::receipt;
 
 fn list_entries(root: &Path, directory: &Path, entries: &mut Vec<CoverEntry>) {
@@ -21,10 +22,7 @@ fn list_entries(root: &Path, directory: &Path, entries: &mut Vec<CoverEntry>) {
         let content = if metadata.file_type().is_symlink() {
             EntryContent::Link { target: fs::read_link(&path).unwrap().to_str().unwrap().to_owned() }
         } else {
-            EntryContent::File {
-                executable: metadata.permissions().mode() & 0o111 != 0,
-                bytes: fs::read(&path).unwrap(),
-            }
+            EntryContent::file(metadata.permissions().mode() & 0o111 != 0, fs::read(&path).unwrap())
         };
         entries.push(CoverEntry { path: path.strip_prefix(root).unwrap().to_str().unwrap().to_owned(), content });
     }
@@ -50,7 +48,8 @@ fn publishing_receipt_does_not_change_cover_but_file_mode_and_content_do() {
 
     let (sealed, scope, names) = receipt(RunScope::Whole, "linux-x86_64", 100, Verdict::Proven);
     let mut store = open_store(root).unwrap();
-    assert!(store.publish(&sealed, &names, scope, b"log", &json!({})).unwrap().shared);
+    let (sealed, published) = publish_fixture(&mut store, &sealed, &names, scope, b"log", &json!({})).unwrap();
+    assert!(published.shared);
     assert!(root.join(".jin").is_dir());
     assert!(check_dir(root, "unit").join(format!("{}.json", sealed.receipt.id)).is_file());
     assert_eq!(read_test_list(root, "unit", &sealed.receipt.tests.list), Some(names));

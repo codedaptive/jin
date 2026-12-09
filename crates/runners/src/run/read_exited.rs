@@ -3,19 +3,28 @@
 //! No sibling unit tests: it reads real files, which a unit test may not. Its decisions are `exited_verdict`'s,
 //! which has its own tests; it is proved by `tests/run_check`.
 
-use std::fs;
-use std::io;
+use std::fs::File;
+use std::io::{self, BufRead, BufReader, Seek};
 use std::path::{Path, PathBuf};
 
 use checks::Check;
 use receipts::{Outcome, Verdict};
 
+use super::counted_reader::counted_reader;
 use super::exited_verdict::exited_verdict;
 use super::reader::Reader;
+use crate::junit::read_as_text;
+use crate::text::RunLog;
 use crate::TestEntry;
 
 /// The reader's outcome and entries for a run that exited with `code`, from the log and, for JUnit, the results
-/// file at `results`, and that file's path when it was read. A log that cannot be read is `broken`.
+/// file at `results`, and that file's path when it was read; a `command` check's entries are those its
+/// `counted_reader` reads from the log, none when it has none. The log is read line by line (`RunLog::file`), never
+/// held whole. A log that cannot be opened, or whose read fails partway through any pass, is `broken`. A results
+/// file that is not there is given to the reader as `the run wrote no results file at <check.results>`; one that
+/// cannot otherwise be opened or read through as UTF-8 text as
+/// `could not read the results file <check.results>: <error>`, each naming the check's declared results path; the
+/// path of neither is given back.
 pub(crate) fn read_exited(
     check: &Check,
     reader: Reader,
@@ -23,20 +32,35 @@ pub(crate) fn read_exited(
     log: &Path,
     results: Option<PathBuf>,
 ) -> (Outcome, Vec<TestEntry>, Option<PathBuf>) {
-    let output = match fs::read(log) {
-        Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
-        Err(error) => {
-            let reason = format!("could not read the run's log: {error}");
-            return (Outcome { verdict: Verdict::Broken, reason, exit_code: Some(code) }, Vec::new(), None);
-        }
+    let unread = |error: &dyn std::fmt::Display| {
+        let reason = format!("could not read the run's log: {error}");
+        (Outcome { verdict: Verdict::Broken, reason, exit_code: Some(code) }, Vec::new(), None)
     };
+    let run_log = RunLog::file(log);
+    // The log's first line is read here, since a reader may not read the log at all (a runner with no `read_run`), so
+    // a log that cannot be opened or read is `broken` whatever the reader.
+    run_log.lines().next();
     let shown = check.results.as_deref().unwrap_or_default();
-    let text = results.as_deref().map(|path| match fs::read_to_string(path) {
-        Ok(text) => Ok(text),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Err(format!("the run wrote no results file at {shown}")),
-        Err(error) => Err(format!("could not read the results file {shown}: {error}")),
+    let opened = results.as_deref().map(|path| {
+        open_results(path).map_err(|error| match error.kind() {
+            io::ErrorKind::NotFound => format!("the run wrote no results file at {shown}"),
+            _ => format!("could not read the results file {shown}: {error}"),
+        })
     });
-    let read = results.filter(|_| matches!(text, Some(Ok(_))));
-    let (outcome, entries) = exited_verdict(reader, &check.broken_when, code, &output, text);
-    (outcome, entries, read)
+    let read = results.filter(|_| matches!(opened, Some(Ok(_))));
+    let (outcome, entries) = exited_verdict(reader, counted_reader(check), &check.broken_when, code, &run_log, opened);
+    match run_log.error() {
+        Some(error) => unread(&error),
+        None => (outcome, entries, read),
+    }
+}
+
+/// The results file at `path`, read through once as text (`read_as_text`) and rewound, so a file that cannot be read
+/// (a folder, a read that fails partway, bytes that are not UTF-8) fails here, naming the file, wherever the fault
+/// is; a parse error earlier in the file would stop `read_junit` before it. Neither read holds the whole file.
+fn open_results(path: &Path) -> io::Result<Box<dyn BufRead>> {
+    let mut file = BufReader::new(File::open(path)?);
+    read_as_text(&mut file)?;
+    file.rewind()?;
+    Ok(Box::new(file))
 }

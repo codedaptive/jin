@@ -48,6 +48,6 @@ fn narrowings_by_here_asks_each_check_under_its_own_tools() {
     ];
     for (name, names, expected) in rows {
         let checks: Vec<Check> = names.iter().map(|id| check(id)).collect();
-        assert_eq!(narrowings_by_here(&checks, &versions, Some(60_000), 7), expected, "{name}");
+        assert_eq!(narrowings_by_here(&checks, &versions, Some(60_000), false, 7), expected, "{name}");
     }
 }

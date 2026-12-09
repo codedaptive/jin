@@ -1,4 +1,4 @@
-//! `Reader::report_command`: the runner's reporting flag added to a check's command (spec s10 duty 3).
+//! `Reader::report_command`: the runner's reporting flag added to a check's command (spec s10: one entry per test).
 //!
 //! No sibling unit tests: it holds only the match; `run/run_command_tests.rs` proves it through the command a
 //! check's run starts.
@@ -10,8 +10,8 @@ pub(crate) type ReportCommand = fn(&[String]) -> Vec<String>;
 
 impl Reader {
     /// The runner's own way to add its reporting flag to a check's words, so a check written plainly names each test
-    /// it ran (spec s10 duty 3). The function returns the words unchanged unless the run starts the tool itself
-    /// (pytest, vitest or go, directly or through a launcher). `None` for a runner whose plain run already names
+    /// it ran (spec s10: one entry per test). The function returns the words unchanged unless the run starts the tool
+    /// itself (pytest, vitest or go, directly or through a launcher). `None` for a runner whose plain run already names
     /// each test (in its output, or in JUnit's results file), and for `Command`. It sits here, beside the seam
     /// (`Reader::runner`), rather than as a `Runner` field, since only the command a run starts uses it.
     pub(crate) fn report_command(self) -> Option<ReportCommand> {

@@ -53,7 +53,8 @@ Jin never edits code, and it never decides what a result blocks. That stays with
 - **A run that never finished, counted as a pass.** A missing tool, a hung run and a run that found no tests each
   get their own verdict and exit code. None of them is ever "proven".
 - **A flaky test that sends the work back.** A failing test is run once more, alone. If it passes, the check is
-  proven and the receipt records the test as flaky, so the flake is on the record and nobody loops on it.
+  `flaky`, with the test named: on the record, and answered from the receipt later, so nobody loops waiting for a
+  lucky pass. It counts as proven only where you say flaky is acceptable.
 - **Proof that stays on one machine.** Receipts are committed with the change they prove. `ccjin proven <commit>`
   answers in any clone from the commit alone, with no checkout and no run, so a merge step asks once.
 - **Secrets and machine names in shared files.** A receipt is scrubbed before it is written: no path outside the
@@ -75,8 +76,35 @@ Jin never edits code, and it never decides what a result blocks. That stays with
 
 ## Install
 
-You need macOS, Linux or Windows, git, a current stable Rust toolchain to build, and the test tools your checks
-name (`cargo`, `swift`, `pytest`, `go`, `vitest`, ...).
+You need git and the test tools your checks name (`cargo`, `swift`, `pytest`, `go`, `vitest`, ...). `ccjin` itself is
+one binary for macOS (Apple silicon and Intel), Linux (x86_64 and arm64) and Windows (x64 and arm64).
+
+**curl** (macOS and Linux). The script checks the download against the release's signed `checksums.txt` and installs
+to `~/.ccjin/bin`, linked into `~/.local/bin`; it needs `minisign` for the signature check:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/codedaptive/jin/main/install.sh | sh
+```
+
+**Homebrew** (macOS and Linux):
+
+```sh
+brew install codedaptive/codechi/ccjin
+```
+
+**Windows** (PowerShell). Download the script, review it, then run it; it installs to `%LOCALAPPDATA%\ccjin\bin` and
+adds that folder to your PATH:
+
+```powershell
+irm https://raw.githubusercontent.com/codedaptive/jin/main/install.ps1 -OutFile install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+Each prints the installed version at the end; `ccjin --version` shows it again. `CCJIN_VERSION=v0.5.0` pins a
+release. To remove it: `sh -s -- --uninstall` after the curl line, `brew uninstall ccjin`, or `-Uninstall` on the
+Windows script.
+
+**From source**, with a current stable Rust toolchain:
 
 ```sh
 git clone https://github.com/codedaptive/jin
@@ -163,6 +191,9 @@ repository.
 | `ccjin reproduce <receipt>` | Runs the receipt's check again at its commit in a clean checkout and compares |
 | `ccjin checks` | Reads and checks every `jin.toml`: each check and what it covers |
 | `ccjin init` | Proposes a `jin.toml` from the build files, makes `validation/jin/`, adds its line to `.gitattributes` |
+| `ccjin learn [<check or path>...]` | Runs each selected check once under Jin's own tracer and reports each tracked file it read that its cover leaves out. Writes no receipt |
+| `ccjin stats` | What `ccjin run` did on this machine: calls, checks run and answered, time spent and saved |
+| `ccjin clean` | Removes the store's old logs and moved results files; receipts are kept |
 
 Output is plain text whose last line is the next step; `--json` gives the same facts as one object
 (`crates/cli/JSON.md`). Every verb is safe to repeat. `ccjin help` is the full reference.
@@ -181,8 +212,11 @@ The first that applies wins.
 | 5 | A run hung or broke, or a check is disputed |
 | 3 | A check's runner or tool is not available |
 | 4 | A check ran no test |
+| 7 | A check is flaky, and flaky does not count for it |
 | 6 | A check is unproven: no receipt answers, or a `--failed` run passed, which does not prove the whole check |
-| 0 | Every selected check is proven |
+| 0 | Every selected check is proven, or flaky where flaky counts for it |
+
+`ccjin learn` has its own exits; `ccjin help` lists them.
 
 ## Receipts and the store
 
@@ -271,20 +305,58 @@ also   = ["tests/conftest.py", "fixtures/"]
 level  = "unit"
 ```
 
-Behind a Python launcher (`poetry run pytest`, or `pipenv`, `pdm`, `hatch`, `rye`), add `runner = "pytest"`: ccjin
-does not work the runner out through one, and `ccjin checks` says so. With the runner named, the run is read as a
-plain `pytest` run is: every test by name, and a failed test rerun alone. For JavaScript the runner is worked out
-behind `npx`, `pnpm`, `yarn` and `bunx`; behind `bun x`, add `runner = "vitest"`.
+Behind a launcher (`poetry run pytest`, or `pipenv`, `pdm`, `hatch`, `rye`; `yarn` and `bun` for JavaScript), ccjin
+works the runner out by itself.
 
 **A mixed repository:** each language's folder gets its own `jin.toml` as above. A test that crosses them is an
 `integration` check in the top `jin.toml`, covering every folder it exercises. A command whose output no runner reads
-(a shell script, a make target) is `kind = "command"`: its exit code is the verdict, and its report says no test
-count was read.
+(a shell script, a make target) is `kind = "command"`: its exit code is the verdict. Where its output holds a tool's
+test results, such as the lines of a `cargo test`, the receipt records the counts and the failing tests; where it
+holds none, the receipt and every report say the tests were not counted, never 0.
 
 **4. Check the file before it lands.** `ccjin checks` reads every tracked `jin.toml` and prints each problem as
 `file:line:col  what  fix`; exit 0 means every file reads clean. Then `ccjin run --level unit` proves the first
 receipts, and `ccjin status` shows what is proven on the code as it stands. Commit the receipts under
 `validation/jin/` with the change they prove.
+
+**5. Find what a check reads that its cover leaves out.** A receipt is only as right as its cover: a fixture the
+tests read but `covers` and `also` do not name can change without the check running again. `ccjin learn [<check or
+path>...]` runs each selected check once under Jin's own tracer and prints each tracked file the run read outside
+its cover, with the `also` line that adds it. It writes no receipt. It exits 2 when it found such a file, 3 when part
+of the run could not be watched (on macOS, a program under `/usr/bin` or `/bin` hides what it reads; make the
+learning run on Linux for those), 5 when the run hung or broke, and 0 when the whole run was seen and read nothing
+outside the cover. `ccjin init` makes a learning run of each check it proposes and writes what it finds into `also`;
+`--no-learn` skips it.
+
+## What a receipt answers for
+
+A receipt answers `ccjin run` and `ccjin status` only for the same covered code, the same check definition, this
+machine's platform and the tool versions this machine has now. A new compiler makes each check that uses it run
+once again; the reply names the platform or tool that differs. `--anywhere` widens one call to a receipt from any
+platform and tool versions, its code and definition still matching. `ccjin proven <commit>` reads only the commit,
+so it counts a receipt from any platform unless asked with `--here`, and every clone gives it the same answer. A
+check that must be proven on each platform names them in `platforms`.
+
+**Flaky tests.** A check whose tests all passed in the end, but where one failed first and passed when run again,
+is `flaky`, exit 7, with the test named. It is not proven unless the check sets `flaky_ok = true` or the call adds
+`--flaky-ok`. A flaky receipt answers later runs like any other, so asking again starts nothing and never waits for
+a lucky pass. Setting `flaky_ok` changes how the verdict counts, not what runs, so it runs nothing again.
+
+**Side runs.** A second run of a `fresh` check, or a `--fresh` run, on the same code leaves the earlier receipt in
+`validation/jin/` and names it in its `replaces`; answers come from the newer one, and `ccjin show <id>` still shows
+the earlier one. After an edit to the covered code the next run leaves only its own receipt.
+
+**Checks side by side.** One check runs at a time in a folder; a second caller waits and is answered by the first
+run's receipt when it is for the same code. A check marked `parallel = true` does not wait for other checks in its
+folder.
+
+## What it saved
+
+Every `ccjin run` adds a line to a record kept on the machine (never shared; `stats = false` in
+`~/.config/ccjin/config.toml` stops it). `ccjin stats` reports, for the last 7 days or `--since <time>`, the calls,
+the checks run, the checks answered from a receipt and the share answered, the time spent running and the time
+saved, in total and for each repository. A check answered from the same receipt again in the same session or folder
+counts once.
 
 ## How it fits Code Chi
 
@@ -292,13 +364,13 @@ Code Chi is a family of tools for teams of coding agents. Each is useful alone; 
 
 | Tool | What it does |
 |---|---|
-| **Code Chi Dan** (`ccdan`) | Turns a git repository into a working team of coding agents and moves each change from a written task to tested code |
-| **Code Chi Ting** (`ccting`) | Reads a repository's source into an index and answers questions about the code from it |
-| **Code Chi Tao** (`cctao`) | Checks code against the rules a repository has chosen |
+| Code Chi Dan (`ccdan`) | Turns a git repository into a working team of coding agents and moves each change from a written task to tested code |
+| Code Chi Ting (`ccting`) | Reads a repository's source into an index and answers questions about the code from it |
+| [Code Chi Tao](https://github.com/codedaptive/tao) (`cctao`) | Checks code against the rules a repository has chosen |
 | **Code Chi Jin** (`ccjin`) | Runs a repository's tests and builds and keeps a receipt of each run. This repository |
-| **Code Chi Wuji** (`ccwuji`) | Writes git history for a team of agents; the repository stays plain git |
-| **Code Chi Xiu** (`ccxiu`) | Changes source code by name: edits, renames, moves and deletes across files |
-| **ccvcslib** | The Rust library through which every Code Chi tool asks version control its questions. Jin builds against it |
+| [Code Chi Wuji](https://github.com/codedaptive/wuji) (`ccwuji`) | Writes git history for a team of agents; the repository stays plain git |
+| Code Chi Xiu (`ccxiu`) | Changes source code by name: edits, renames, moves and deletes across files |
+| [`ccvcslib`](https://github.com/codedaptive/ccvcslib) | The Rust library through which every Code Chi tool asks version control its questions. Jin builds against it |
 
 Tao checks code without running it; Jin runs it. Receipts are plain files in the repository, so whatever saves and
 lands the work carries its proof along.

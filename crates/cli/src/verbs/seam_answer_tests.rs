@@ -4,9 +4,35 @@ use crate::seam::SeamError;
 
 #[test]
 fn not_a_git_repository_is_a_usage_exit() {
-    let a = seam_answer(&SeamError::NotGitRepo, "status", false);
-    assert_eq!(a.code, 2);
-    assert_eq!(a.stdout, "ccjin: not a git repository\nnext: run ccjin inside a git repository\n");
+    let rows: &[(&str, SeamError, bool, &str)] = &[
+        (
+            "no repository",
+            SeamError::NotGitRepo,
+            false,
+            "ccjin: not a git repository\nnext: run ccjin inside a git repository\n",
+        ),
+        (
+            "jj not colocated",
+            SeamError::NotColocatedJj,
+            false,
+            "ccjin: not a git repository\nnext: run in a colocated jj folder or a git checkout\n",
+        ),
+        (
+            "jj not colocated, json",
+            SeamError::NotColocatedJj,
+            true,
+            "{\"verb\":\"status\",\"error\":\"not a git repository\",\"exit\":2,\
+             \"next\":\"run in a colocated jj folder or a git checkout\"}\n",
+        ),
+    ];
+    let mut failures = Vec::new();
+    for (name, e, json, want) in rows {
+        let a = seam_answer(e, "status", *json);
+        if a.code != 2 || a.stdout != *want {
+            failures.push(format!("{name}: exit {}, stdout {:?}", a.code, a.stdout));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 #[test]
@@ -123,23 +149,15 @@ fn no_proposal_is_a_usage_exit_saying_write_it_by_hand() {
 #[test]
 fn a_left_out_path_is_a_usage_exit_whose_next_step_is_the_fix() {
     let e = SeamError::LeftOut {
-        check: "b".into(),
-        path: "crates/b/src/lib.rs".into(),
-        fix: "git sparse-checkout add crates/b/src/lib.rs".into(),
+        paths: vec![("a.txt".into(), vec!["b".into()]), ("b.txt".into(), vec!["b".into(), "c".into()])],
+        fix: "git sparse-checkout add a.txt b.txt".into(),
     };
-    let a = seam_answer(&e, "run", false);
-    assert_eq!(a.code, 2);
-    assert_eq!(
-        a.stdout,
-        "ccjin: check b covers crates/b/src/lib.rs, which this folder left out: \
-         a run without it would fail for the wrong reason\n\
-         next: git sparse-checkout add crates/b/src/lib.rs\n"
-    );
-    let a = seam_answer(&e, "run", true);
-    assert_eq!(a.code, 2);
-    assert_eq!(
-        a.stdout,
-        "{\"verb\":\"run\",\"error\":\"not checked out\",\"check\":\"b\",\"path\":\"crates/b/src/lib.rs\",\
-         \"exit\":2,\"next\":\"git sparse-checkout add crates/b/src/lib.rs\"}\n"
-    );
+    for (json, expected) in [
+        (false, "ccjin: this folder left out paths the selected checks take in, so a run without them would fail for the wrong reason: a.txt (b), b.txt (b, c)\nnext: git sparse-checkout add a.txt b.txt\n"),
+        (true, "{\"verb\":\"run\",\"error\":\"not checked out\",\"paths\":[\"a.txt\",\"b.txt\"],\"checks_by_path\":{\"a.txt\":[\"b\"],\"b.txt\":[\"b\",\"c\"]},\"exit\":2,\"next\":\"git sparse-checkout add a.txt b.txt\"}\n"),
+    ] {
+        let a = seam_answer(&e, "run", json);
+        assert_eq!(a.code, 2, "json={json}");
+        assert_eq!(a.stdout, expected, "json={json}");
+    }
 }

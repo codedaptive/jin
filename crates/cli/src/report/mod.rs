@@ -4,8 +4,12 @@ mod check_detail;
 mod check_json;
 mod check_lines;
 mod check_report;
+mod clean_json;
+mod clean_plain;
 mod disputed_tests_text;
+mod other_receipt;
 mod failing_test;
+mod mismatch_text;
 mod past_number;
 mod problem;
 mod problem_line;
@@ -18,6 +22,7 @@ mod reproduce_report;
 mod report;
 mod summary_line;
 mod test_counts;
+mod unseen_fix;
 mod verdict;
 mod verdict_word;
 
@@ -25,8 +30,12 @@ pub use age_text::age_text;
 pub use check_json::check_json;
 pub use check_lines::check_lines;
 pub use check_report::CheckReport;
+pub use clean_json::clean_json;
+pub use clean_plain::clean_plain;
 pub use disputed_tests_text::disputed_tests_text;
 pub use failing_test::FailingTest;
+pub use mismatch_text::mismatch_text;
+pub use other_receipt::OtherReceipt;
 pub use past_number::PastNumber;
 pub use problem::Problem;
 pub use problem_line::problem_line;
@@ -38,6 +47,7 @@ pub use reproduce_report::ReproduceReport;
 pub use report::Report;
 pub use summary_line::summary_line;
 pub use test_counts::TestCounts;
+pub use unseen_fix::unseen_fix;
 pub use verdict::Verdict;
 pub use verdict_word::verdict_word;
 
@@ -50,7 +60,13 @@ mod check_json_tests;
 #[cfg(test)]
 mod check_lines_tests;
 #[cfg(test)]
+mod clean_json_tests;
+#[cfg(test)]
+mod clean_plain_tests;
+#[cfg(test)]
 mod disputed_tests_text_tests;
+#[cfg(test)]
+mod mismatch_text_tests;
 #[cfg(test)]
 mod problem_line_tests;
 #[cfg(test)]
@@ -63,6 +79,8 @@ mod reproduce_json_tests;
 mod reproduce_plain_tests;
 #[cfg(test)]
 mod summary_line_tests;
+#[cfg(test)]
+mod unseen_fix_tests;
 #[cfg(test)]
 mod verdict_tests;
 #[cfg(test)]

@@ -1,7 +1,7 @@
 use super::{covered_entries, CoverEntry, CoverRules, EntryContent};
 
 fn file(path: &str) -> CoverEntry {
-    CoverEntry { path: path.into(), content: EntryContent::File { executable: false, bytes: b"x".to_vec() } }
+    CoverEntry { path: path.into(), content: EntryContent::file(false, b"x".to_vec()) }
 }
 
 fn paths(entries: &[&CoverEntry]) -> Vec<String> {

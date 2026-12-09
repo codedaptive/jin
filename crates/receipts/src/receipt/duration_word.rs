@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
-/// What a receipt knows about one of its times; the texts are the snake_case names.
+/// What a receipt knows about one of its times (Gortex edit-loop-measurements L128-137); the texts are the
+/// snake_case names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DurationWord {

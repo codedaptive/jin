@@ -40,8 +40,9 @@ fn disputed_tests_at_commit_reads_only_the_commit() {
         proven.check.id = "cargo test".into();
         proven.tests.skipped = u64::from(matches!(mode, "skipped" | "missing" | "unreadable" | "different id"));
         let full = seal_full_receipt(FullReceipt {
-            receipt: proven, numbers: vec![], reproduces: None, replaces: vec![],
+            receipt: proven, numbers: vec![], reproduces: None, replaces: vec![], settles: vec![],
             skipped_tests: if matches!(mode, "skipped" | "different id") { vec!["suite::one".into()] } else { vec![] },
+            not_counted: false,
         }).unwrap();
         let proven = full.receipt;
         let (sealed, _, _) = receipt(RunScope::Whole, "linux-x86_64", 2, Verdict::Failed);

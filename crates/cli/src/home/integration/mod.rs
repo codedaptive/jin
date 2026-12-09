@@ -1,6 +1,6 @@
 //! Zone integration tests of the home files, on disk under a HOME each test makes and removes.
 
-mod append_savings_log_tests;
+mod append_state_log_tests;
 mod read_user_config_tests;
 
 use std::path::PathBuf;

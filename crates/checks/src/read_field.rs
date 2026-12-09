@@ -21,3 +21,7 @@ pub(crate) fn read_field<T>(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "read_field_tests.rs"]
+mod read_field_tests;

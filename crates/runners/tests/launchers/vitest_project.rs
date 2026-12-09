@@ -29,7 +29,7 @@ describe('launcher', () => {
     let expected = expected_version(&dir, &check, "vitest");
     let (result, versions) = run(&dir, &check);
     let log = fs::read_to_string(dir.outside("output.log")).unwrap_or_default();
-    assert_eq!(result.outcome.verdict, Verdict::Proven, "{}\n{log}", result.outcome.reason);
+    assert_eq!(result.outcome.verdict, Verdict::Flaky, "{}\n{log}", result.outcome.reason);
     assert_eq!(result.entries.len(), 2, "{log}\n{:?}", result.entries);
     for (name, flaky) in [("sample.test.js > launcher > flaky", true), ("sample.test.js > launcher > stable", false)] {
         let entries: Vec<_> = result.entries.iter().filter(|entry| entry.name == name).collect();

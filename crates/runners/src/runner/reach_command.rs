@@ -1,4 +1,4 @@
-//! `ReachCommand`: the runner's command for a set of test files Ting named.
+//! `ReachCommand`: the runner's command for a set of test files Tessera named.
 //!
 //! No sibling unit tests: a type alias holds no logic.
 

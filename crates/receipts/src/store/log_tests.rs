@@ -6,14 +6,15 @@ use tempfile::TempDir;
 use crate::directory::test_receipt;
 use crate::receipt::{RunScope, Verdict};
 
-use super::open_store;
+use super::{open_store, publish_fixture};
 
 #[test]
 fn the_log_comes_back_whole_only_for_a_kept_receipt_id_of_the_right_form() {
     let repo = TempDir::new().unwrap();
     let mut store = open_store(repo.path()).unwrap();
     let (sealed, names) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &["a"]);
-    store.publish(&sealed, &names, RunScope::Whole, b"line one\nline two\n", &json!({})).unwrap();
+    let (sealed, _) =
+        publish_fixture(&mut store, &sealed, &names, RunScope::Whole, b"line one\nline two\n", &json!({})).unwrap();
     // Real files where the escape, empty, slash and absolute-path ids would land if joined into a path: the rows
     // for those ids pass only because the id is refused first.
     let logs = repo.path().join(".jin").join("logs");

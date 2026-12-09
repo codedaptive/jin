@@ -9,3 +9,7 @@ impl fmt::Display for CoverError {
         f.write_str(&self.message)
     }
 }
+
+#[cfg(test)]
+#[path = "cover_error_display_tests.rs"]
+mod cover_error_display_tests;

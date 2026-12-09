@@ -1,4 +1,4 @@
-//! `reach_unplaced`: the files go's test run reads by name, which Ting cannot place (spec s13 `--reach`).
+//! `reach_unplaced`: the files go's test run reads by name, which Tessera cannot place (spec s13 `--reach`).
 //!
 //! No sibling unit tests: it holds a constant table and no logic; `reach/reach_unplaced_tests.rs` reads it through
 //! the registry.

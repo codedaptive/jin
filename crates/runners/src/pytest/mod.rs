@@ -1,15 +1,15 @@
 //! The pytest runner (spec s10): pytest, and unittest through it. Its place in the seam (`RUNNER`), its pins, its
 //! reading of `pytest --version` output, its command for a named set of tests (`failed_command`), which serves s13
 //! `--reach` too, given the test files as node ids, the files pytest reads by name (`reach_unplaced`), the `-v` it adds
-//! to a run that starts pytest, itself or through a Python launcher, and sets no verbosity (`report_command`; a
-//! `pytest` word under any other program, like `make pytest`, is not pytest), and its reading of a run's output: one
-//! entry per node id,
+//! to a run that starts pytest, itself or through a Python launcher, to set its level to `-v`'s, leaving a run whose
+//! words already reach that level, or set it with `--verbosity`, as written (`report_command`; a `pytest` word under
+//! any other program, like `make pytest`, is not pytest), and its reading of a run's output: one entry per node id,
 //! whether no test ran, the collection errors, the broken phrases and the verdict.
 //!
 //! Only `-v` names a skipped test by its node id (`<node id> SKIPPED`), so only a `-v` run gives skipped entries,
 //! but for an xfail (skipped too), which `-rA` also names by node id: `-rA` names a skipped test as
 //! `SKIPPED [1] <file>:<line>: <reason>`, with no node id, and a run without `-v` does not name it. A check written
-//! plainly is given `-v`, so it is read from the `-v` lines; a run that sets `-q` is not.
+//! plainly is given `-v` (a `-q` run, one more `v` per `q` its `v`s do not offset), so it is read from the `-v` lines.
 //!
 //! The Python launchers read (`is_python_launcher`, each with its reader in `launched_at`): `python`, `uv` and `uvx`,
 //! `pipx`, `env`, `poetry`, `pipenv`, `pdm`, `hatch` and `rye`. A run through one of them, in a form its reader reads,
@@ -21,11 +21,20 @@
 //! check's own command names. `hatch run env:pytest` runs whole the same way: its one word names the environment and
 //! the command. `poetry`, `pipenv`, `pdm` and `hatch` look a project script of the command's name up first, so
 //! a project script named `pytest` runs instead and is given the added words; `rye` does so only where its
-//! virtualenv holds no program of that name. The pytest version probe (`pytest_version_probe`) asks through the run's
-//! own launcher words, `poetry run pytest --version`, so it can create the environment the launcher would create for
-//! the run; a check's `env` that stops the launcher doing so (`POETRY_VIRTUALENVS_CREATE=false`) applies to the probe
-//! too. Only a run asks that probe: `tool_versions`, which answers `ccjin status --here` and `ccjin proven --here`,
-//! starts no launcher (`probe_starts_launcher`), so there such a check's pytest version is unknown.
+//! virtualenv holds no program of that name. No pytest version ask goes through a launcher that could make an
+//! environment or run a project script (`pytest_probe_plan`), and the run and `tool_versions` (`ccjin status --here`,
+//! `ccjin proven --here`) read the same plan, so the two agree. A pytest a launcher starts is:
+//! - pinned, so neither asked nor recorded, only where its words before pytest are exactly `<maker> run`, after an
+//!   optional `env NAME=VALUE...`, and the maker's root lock names pytest (`poetry.lock`, `uv.lock`, `Pipfile.lock`,
+//!   `pdm.lock`, rye's `requirements.lock` or `requirements-dev.lock`: pinning files, `pinning_files`, in every
+//!   cover, spec s8), with no uv setting that moves a `uv run` off the root project (`UV_PROJECT` and the like) in the
+//!   check's environment or the `env` words;
+//! - asked through the launchers where they are only `env` and `python` programs, which make no environment: the
+//!   ask `env CI=1 pytest --version` starts `env`, then the pytest on PATH, as a direct run does;
+//! - recorded `(unreadable)`, unasked, otherwise: any other word before pytest (a flag such as `--no-project`,
+//!   `--with` or `pipenv run --system`, a project option such as `poetry -C sub` or `pdm run -p sub`, `uv tool run`),
+//!   such a uv setting, a launcher with no pinned shape (hatch, `pipx run`, `uvx`), a launcher form the readers cannot
+//!   follow (`pdm run --venv test pytest`), or a lock that does not name pytest.
 
 mod broken_phrases;
 mod collection_errors;
@@ -33,7 +42,7 @@ mod failed_command;
 mod is_python_launcher;
 mod parse_version;
 mod pinning_files;
-mod probe_starts_launcher;
+mod pytest_probe_plan;
 mod pytest_read;
 mod pytest_verdict;
 mod pytest_version_probe;
@@ -56,7 +65,7 @@ mod parse_version_tests;
 #[cfg(test)]
 mod pinning_files_tests;
 #[cfg(test)]
-mod probe_starts_launcher_tests;
+mod pytest_probe_plan_tests;
 #[cfg(test)]
 mod pytest_read_tests;
 #[cfg(test)]

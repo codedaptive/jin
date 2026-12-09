@@ -1,7 +1,7 @@
-use super::support::{check, script, TempDir};
+use super::support::{check, junit_check, script, TempDir, FAILING_XML, PASSING_XML};
 use checks::{Kind, MeasureNumber};
 use receipts::Verdict;
-use runners::{reproduce::reproduce_measure_and_versions, Watch};
+use runners::{reproduce::reproduce_measure_and_versions_in, Watch};
 use std::collections::BTreeMap;
 use std::fs;
 use std::process::Command;
@@ -52,7 +52,6 @@ fn fixture(dir: &TempDir, unix: &str, windows: &str) {
 
 fn watch() -> Watch {
     Watch {
-        hang_window: Duration::from_secs(60),
         tick: Duration::from_millis(100),
         kill_grace: Duration::from_secs(1),
         alive_every: None,
@@ -72,7 +71,7 @@ fn reproduces_measure_at_named_commit_and_removes_scratch() {
     let numbers = [MeasureNumber { name: "speed".into(), min: Some(10.0), max: None }];
 
     for (revision, verdict, value) in [(&a, Verdict::Proven, 50.0), (&b, Verdict::Failed, 5.0)] {
-        let (result, _) = reproduce_measure_and_versions(&check, &numbers, &dir.path(""), revision, &dir.outside("output.log"), &dir.outside("scratch"), &watch());
+        let (result, _) = reproduce_measure_and_versions_in(&check, &numbers, &dir.path(""), revision, &dir.outside("output.log"), &dir.outside("scratch"), &watch(), &dir.outside("cargo-home"));
         assert_eq!(result.run.outcome.verdict, verdict, "{revision}: {}", result.run.outcome.reason);
         assert_eq!(result.numbers.len(), 1, "{revision}");
         assert_eq!(result.numbers[0].name, "speed", "{revision}");
@@ -92,7 +91,7 @@ fn measure_with_bad_commit_is_broken_and_removes_scratch() {
     let numbers = [MeasureNumber { name: "speed".into(), min: Some(10.0), max: None }];
 
     for revision in ["0000000000000000000000000000000000000000", "no-such-ref", "-x", ""] {
-        let (result, _) = reproduce_measure_and_versions(&check, &numbers, &dir.path(""), revision, &dir.outside("output.log"), &dir.outside("scratch"), &watch());
+        let (result, _) = reproduce_measure_and_versions_in(&check, &numbers, &dir.path(""), revision, &dir.outside("output.log"), &dir.outside("scratch"), &watch(), &dir.outside("cargo-home"));
         assert_eq!(result.run.outcome.verdict, Verdict::Broken, "{revision:?}: {}", result.run.outcome.reason);
         assert!(result.numbers.is_empty(), "{revision:?}");
         assert!(result.run.report.is_none(), "{revision:?}");
@@ -101,7 +100,7 @@ fn measure_with_bad_commit_is_broken_and_removes_scratch() {
 }
 
 #[test]
-fn reproduce_measure_and_versions_records_the_checkouts_tool_version() {
+fn reproduce_measure_and_versions_in_records_the_checkouts_tool_version() {
     let dir = TempDir::new();
     fixture(&dir, "exit 0\n", "exit 0\r\n");
     let (home, profile) = (own_home(), own_profile());
@@ -116,17 +115,65 @@ fn reproduce_measure_and_versions_records_the_checkouts_tool_version() {
     script(&dir.path("rustc.sh"), "printf 'rustc 1.99.0 (shim)\\n'\n", "echo rustc 1.99.0 (shim)\r\n");
     let mut check = check(Kind::Test, Some("cargo"), run());
     check.env.insert("RUSTC".into(), "./rustc.sh".into());
+    fs::create_dir(dir.outside("bin")).unwrap();
+    script(&dir.outside("bin").join("cargo"), "echo 'cargo 1.75.0 (shim 2024-01-01)'\n", "echo cargo 1.75.0 (shim 2024-01-01)\r\n");
+    let inherited = std::env::var_os("PATH").unwrap_or_default();
+    let path = std::env::join_paths(std::iter::once(dir.outside("bin")).chain(std::env::split_paths(&inherited))).unwrap();
+    check.env.insert("PATH".into(), path.to_str().unwrap().into());
 
+    // cargo is asked as `cargo --version` from the check's PATH.
+    let committed = BTreeMap::from([
+        ("cargo".to_owned(), "1.75.0".to_owned()),
+        ("rustc".to_owned(), "1.70.0".to_owned()),
+    ]);
     for (label, revision, expected, started) in [
-        ("committed shim", commit.as_str(), BTreeMap::from([("rustc".to_owned(), "1.70.0".to_owned())]), true),
+        ("committed shim", commit.as_str(), committed, true),
         ("missing commit", "0000000000000000000000000000000000000000", BTreeMap::new(), false),
     ] {
-        let (result, versions) = reproduce_measure_and_versions(
+        let (result, versions) = reproduce_measure_and_versions_in(
             &check, &[], &dir.path(""), revision, &dir.outside("output.log"), &dir.outside("scratch"), &watch(),
+            &dir.outside("cargo-home"),
         );
         assert_eq!(versions, expected, "{label}");
         assert_eq!(result.run.report.is_some(), started, "{label}");
         assert_eq!(fs::read_dir(dir.outside("scratch")).unwrap().count(), 0, "{label}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn reproduce_offline_cargo_failure_reports_how_to_fill_the_cache() {
+    let dir = TempDir::new();
+    let cargo_home = dir.outside("jin-cargo-home");
+    fs::create_dir(&cargo_home).unwrap();
+    let inherited_cargo_home = std::env::var_os("CARGO_HOME");
+    let check = check(Kind::Command, None, run());
+    let error = "error: no matching package named `itoa` found";
+    let offline = "cat <<'EOF'\n\
+error: no matching package named `itoa` found\n\
+location searched: crates.io index\n\
+required by package `probe v0.1.0 (/tmp/req82d-probe/crate)`\n\
+As a reminder, you're using offline mode (--offline) which can sometimes cause surprising resolution failures, if this error is too confusing you may wish to retry without `--offline`.\n\
+EOF\nexit 101\n";
+    fixture(&dir, offline, "");
+    let offline_revision = commit(&dir);
+    fixture(&dir, "echo 'error: no matching package named `itoa` found'\nexit 101\n", "");
+    let plain_revision = commit(&dir);
+
+    for (label, revision, expected_verdict) in [
+        ("offline", &offline_revision, Verdict::Broken),
+        ("not offline", &plain_revision, Verdict::Failed),
+    ] {
+        let (result, _) = reproduce_measure_and_versions_in(
+            &check, &[], &dir.path(""), revision, &dir.outside("output.log"), &dir.outside("scratch"), &watch(),
+            &cargo_home,
+        );
+        assert_eq!(result.run.outcome.verdict, expected_verdict, "{label}: {}", result.run.outcome.reason);
+        if expected_verdict == Verdict::Broken {
+            let home = inherited_cargo_home.as_deref().map(std::path::Path::new).unwrap_or(cargo_home.as_path());
+            let expected = format!("{error}; fill the cargo cache: CARGO_HOME={} cargo fetch", home.display());
+            assert_eq!(result.run.outcome.reason, expected, "{label}");
+        }
     }
 }
 
@@ -144,7 +191,7 @@ fn checkout_excludes_untracked_and_ignored_files() {
     fs::write(dir.path("ignored.txt"), "ignored").unwrap();
     let check = check(Kind::Command, None, run());
 
-    let (result, _) = reproduce_measure_and_versions(&check, &[], &dir.path(""), &revision, &dir.outside("output.log"), &dir.outside("scratch"), &watch());
+    let (result, _) = reproduce_measure_and_versions_in(&check, &[], &dir.path(""), &revision, &dir.outside("output.log"), &dir.outside("scratch"), &watch(), &dir.outside("cargo-home"));
     assert_eq!(result.run.outcome.verdict, Verdict::Proven, "{}", result.run.outcome.reason);
 }
 
@@ -168,6 +215,22 @@ fn check_runs_with_only_listed_variables_and_a_scratch_home() {
     let revision = commit(&dir);
     let check = check(Kind::Command, None, run());
 
-    let (result, _) = reproduce_measure_and_versions(&check, &[], &dir.path(""), &revision, &dir.outside("output.log"), &dir.outside("scratch"), &watch());
+    let (result, _) = reproduce_measure_and_versions_in(&check, &[], &dir.path(""), &revision, &dir.outside("output.log"), &dir.outside("scratch"), &watch(), &dir.outside("cargo-home"));
     assert_eq!(result.run.outcome.verdict, Verdict::Proven, "{}", result.run.outcome.reason);
+}
+
+#[test]
+fn reproduced_junit_check_moves_nothing_in_the_repository() {
+    let dir = TempDir::new();
+    fs::write(dir.path("results.xml"), FAILING_XML).unwrap();
+    fs::write(dir.path("fixture.xml"), PASSING_XML).unwrap();
+    let revision = commit(&dir);
+    let check = junit_check("cp fixture.xml results.xml", "copy /Y fixture.xml results.xml >nul");
+
+    let (result, _) = reproduce_measure_and_versions_in(&check, &[], &dir.path(""), &revision, &dir.outside("output.log"), &dir.outside("scratch"), &watch(), &dir.outside("cargo-home"));
+    assert_eq!(result.run.outcome.verdict, Verdict::Proven, "{}", result.run.outcome.reason);
+    assert_eq!(result.run.moved_results, None);
+    assert_eq!(result.run.results_file, None);
+    assert_eq!(fs::read_to_string(dir.path("results.xml")).unwrap(), FAILING_XML);
+    assert!(!dir.path(".jin").exists());
 }

@@ -46,3 +46,7 @@ fn has_ini_options(pyproject: &DeTable<'_>) -> bool {
 fn has_line(reader: &dyn RepoReader, name: &str, header: &str) -> Result<bool, CoverError> {
     Ok(String::from_utf8_lossy(&read_repo_file(reader, name)?).lines().any(|line| line.trim() == header))
 }
+
+#[cfg(test)]
+#[path = "has_pytest_tests.rs"]
+mod has_pytest_tests;

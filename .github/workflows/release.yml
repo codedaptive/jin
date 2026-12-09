@@ -1,0 +1,415 @@
+name: Release
+
+# Builds and publishes ccjin's release packages. This is not CI: nothing here
+# runs the test suite (the suite has passed through the landing process before
+# the tag exists).
+
+on:
+  push:
+    tags:
+      # A tag with a qualifier (v1.2.0-rc1) publishes as a GitHub pre-release
+      # and never reaches the Homebrew tap.
+      - 'v*'
+  # Manual run: COMPILE-ONLY. Every signing, notarizing, upload and publish step
+  # is gated on a tag PUSH (the event type is the trust boundary; a branch named
+  # like a version would pass a tag-name check).
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: 'Platform to compile (no signing, no publishing)'
+        type: choice
+        default: all
+        options:
+          - all
+          - macos-arm64
+          - macos-x86_64
+          - linux-x86_64
+          - linux-arm64
+          - windows-x64
+          - windows-arm64
+
+permissions:
+  # Only the release job writes; build jobs run untrusted build code.
+  contents: read
+
+env:
+  # The tag name reaches steps only through this variable, never as
+  # ${{ github.ref_name }} inside a run script, and is checked against a strict
+  # version pattern before any use.
+  RELEASE_TAG: ${{ github.ref_name }}
+  PROG: ccjin
+
+jobs:
+  build-macos:
+    name: Build macOS ${{ matrix.arch }}
+    if: ${{ startsWith(github.ref, 'refs/tags/') || github.event.inputs.platform == 'all' || startsWith(github.event.inputs.platform, 'macos') }}
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            target: aarch64-apple-darwin
+          - arch: x86_64
+            target: x86_64-apple-darwin
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Build
+        run: cargo build --release --locked --target "${{ matrix.target }}" -p cli
+
+      - name: Check the binary
+        run: |
+          BIN="target/${{ matrix.target }}/release/ccjin"
+          test -x "$BIN"
+          file "$BIN" | grep -E 'Mach-O.*${{ matrix.arch }}'
+          echo "BIN=$BIN" >> "$GITHUB_ENV"
+
+      - name: Import Developer ID certificate
+        if: ${{ startsWith(github.ref, 'refs/tags/') && github.event_name == 'push' }}
+        env:
+          CERT_P12_BASE64: ${{ secrets.APPLE_SIGNING_CERT_P12 }}
+          CERT_P12_PASSWORD: ${{ secrets.APPLE_SIGNING_CERT_PASSWORD }}
+        run: |
+          if [ -z "$CERT_P12_BASE64" ]; then
+            echo "::error::APPLE_SIGNING_CERT_P12 not set; this macOS asset is not built." >&2
+            exit 1
+          fi
+          KEYCHAIN_PATH="$RUNNER_TEMP/build.keychain"
+          KEYCHAIN_PASS="$(openssl rand -base64 32)"
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          echo "$CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN_PATH" -P "$CERT_P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security list-keychain -d user -s "$KEYCHAIN_PATH"
+          rm "$RUNNER_TEMP/cert.p12"
+
+      - name: Sign
+        if: ${{ startsWith(github.ref, 'refs/tags/') && github.event_name == 'push' }}
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          IDENTITY="Developer ID Application: Codedaptive, LLC ($APPLE_TEAM_ID)"
+          # --timestamp contacts Apple's time server; retry a transient outage.
+          for attempt in 1 2 3 4 5; do
+            codesign --force --options runtime --timestamp --sign "$IDENTITY" "$BIN" && break
+            [ "$attempt" = 5 ] && { echo "::error::codesign failed 5 times" >&2; exit 1; }
+            sleep $((attempt * 10))
+          done
+          codesign --verify --deep --strict --verbose=2 "$BIN"
+
+      - name: Notarize
+        if: ${{ startsWith(github.ref, 'refs/tags/') && github.event_name == 'push' }}
+        env:
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_KEY_ISSUER: ${{ secrets.APPLE_API_KEY_ISSUER }}
+        run: |
+          KEYFILE="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY_ID}.p8"
+          echo "$APPLE_API_KEY_P8" | base64 --decode > "$KEYFILE"
+          zip -j "$RUNNER_TEMP/binary.zip" "$BIN"
+          SUBMIT_JSON="$(xcrun notarytool submit "$RUNNER_TEMP/binary.zip" \
+            --key "$KEYFILE" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_KEY_ISSUER" \
+            --output-format json --wait)"
+          echo "$SUBMIT_JSON"
+          STATUS="$(printf '%s' "$SUBMIT_JSON" | python3 -c 'import sys,json;print(json.load(sys.stdin)["status"])')"
+          rm -f "$KEYFILE"
+          if [ "$STATUS" != "Accepted" ]; then
+            echo "::error::notarization $STATUS" >&2
+            exit 1
+          fi
+
+      - name: Package
+        if: ${{ startsWith(github.ref, 'refs/tags/') && github.event_name == 'push' }}
+        run: |
+          VERSION="$RELEASE_TAG"
+          if [[ ! "$VERSION" =~ ^v[0-9]+(\.[0-9]+){2}(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "ccjin: invalid release tag: $VERSION" >&2
+            exit 1
+          fi
+          ASSET="${PROG}-${VERSION}-macos-${{ matrix.arch }}.tar.gz"
+          cp "$BIN" ccjin
+          tar -czf "$ASSET" ccjin LICENSE README.md
+          echo "ASSET=$ASSET" >> "$GITHUB_ENV"
+
+      - name: Upload asset
+        if: ${{ startsWith(github.ref, 'refs/tags/') && github.event_name == 'push' }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: macos-${{ matrix.arch }}
+          path: ${{ env.ASSET }}
+          retention-days: 1
+
+  build-linux:
+    name: Build Linux ${{ matrix.arch }}
+    if: ${{ startsWith(github.ref, 'refs/tags/') || github.event.inputs.platform == 'all' || startsWith(github.event.inputs.platform, 'linux') }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-22.04
+          - arch: arm64
+            runner: ubuntu-22.04-arm
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+
+      - name: Build
+        run: cargo build --release --locked -p cli
+
+      - name: Smoke test
+        run: ./target/release/ccjin --version
+
+      - name: Package
+        if: ${{ startsWith(github.ref, 'refs/tags/') && github.event_name == 'push' }}
+        run: |
+          VERSION="$RELEASE_TAG"
+          if [[ ! "$VERSION" =~ ^v[0-9]+(\.[0-9]+){2}(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "ccjin: invalid release tag: $VERSION" >&2
+            exit 1
+          fi
+          ASSET="${PROG}-${VERSION}-linux-${{ matrix.arch }}.tar.gz"
+          cp target/release/ccjin ccjin
+          tar -czf "$ASSET" ccjin LICENSE README.md
+          echo "ASSET=$ASSET" >> "$GITHUB_ENV"
+
+      - name: Upload asset
+        if: ${{ startsWith(github.ref, 'refs/tags/') && github.event_name == 'push' }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: linux-${{ matrix.arch }}
+          path: ${{ env.ASSET }}
+          retention-days: 1
+
+  # Build holds no signing capability: cargo runs untrusted build scripts.
+  build-windows:
+    name: Build Windows ${{ matrix.arch }}
+    if: ${{ startsWith(github.ref, 'refs/tags/') || github.event.inputs.platform == 'all' || startsWith(github.event.inputs.platform, 'windows') }}
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+            target: x86_64-pc-windows-msvc
+          - arch: arm64
+            runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Build
+        shell: pwsh
+        run: |
+          cargo build --release --locked --target ${{ matrix.target }} -p cli
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Stage
+        shell: pwsh
+        run: Copy-Item "target/${{ matrix.target }}/release/ccjin.exe" "ccjin.exe"
+
+      - name: Smoke test
+        shell: pwsh
+        run: .\ccjin.exe --version
+
+      - name: Upload unsigned binary
+        if: ${{ startsWith(github.ref, 'refs/tags/') && github.event_name == 'push' }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: windows-${{ matrix.arch }}-unsigned
+          path: ccjin.exe
+          retention-days: 1
+
+  # Trusted, cargo-free sign job: holds the Azure signing credentials and runs no
+  # build code. Tag push only.
+  sign-windows:
+    name: Sign Windows ${{ matrix.arch }}
+    if: ${{ startsWith(github.ref, 'refs/tags/') && github.event_name == 'push' }}
+    needs: build-windows
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download unsigned binary
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: windows-${{ matrix.arch }}-unsigned
+          path: .
+
+      - name: Azure signing preflight
+        shell: pwsh
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          $missing = @('AZURE_CLIENT_ID', 'AZURE_CLIENT_SECRET', 'AZURE_TENANT_ID', 'AZURE_SUBSCRIPTION_ID') |
+            Where-Object { [string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable($_)) }
+          if ($missing) {
+            Write-Output "::error::Secret(s) not set: $($missing -join ', '); not shipping an unsigned Windows asset."
+            exit 1
+          }
+
+      - name: Azure login
+        # Service-principal login with the client secret (no OIDC, nothing to set up per repository).
+        uses: azure/login@532459ea530d8321f2fb9bb10d1e0bcf23869a43 # v3.0.0
+        with:
+          creds: '{"clientId":"${{ secrets.AZURE_CLIENT_ID }}","clientSecret":"${{ secrets.AZURE_CLIENT_SECRET }}","subscriptionId":"${{ secrets.AZURE_SUBSCRIPTION_ID }}","tenantId":"${{ secrets.AZURE_TENANT_ID }}"}'
+
+      - name: Sign binary
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          cache-dependencies: false
+          endpoint: ${{ secrets.AZURE_CODESIGN_ENDPOINT }}
+          signing-account-name: ${{ secrets.AZURE_CODESIGN_ACCOUNT }}
+          certificate-profile-name: ${{ secrets.AZURE_CODESIGN_PROFILE }}
+          file-digest: SHA256
+          files: |
+            ${{ github.workspace }}\ccjin.exe
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $version = $env:RELEASE_TAG
+          if ($version -notmatch '^v[0-9]+(\.[0-9]+){2}(-[0-9A-Za-z.-]+)?$') {
+            Write-Error "ccjin: invalid release tag: $version"
+            exit 1
+          }
+          $asset = "$($env:PROG)-$version-windows-${{ matrix.arch }}.zip"
+          Compress-Archive -Path ccjin.exe, LICENSE, README.md -DestinationPath $asset
+          "ASSET=$asset" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Upload asset
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: windows-${{ matrix.arch }}
+          path: ${{ env.ASSET }}
+          retention-days: 1
+
+  release:
+    name: Create Release
+    # A missing secret fails its own job with the secret named; the release still
+    # publishes every asset that was produced (!cancelled, not success).
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') && github.event_name == 'push' }}
+    needs: [build-macos, build-linux, sign-windows]
+    # minisign is installable by apt only from Ubuntu 23.10 on.
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      # Checkout first: it cleans its directory, so it must not follow the download.
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the workspace version equals the tag
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          version="${TAG_NAME#v}"
+          if ! echo "$version" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "ERROR: tag '$TAG_NAME' is not a vMAJOR.MINOR.PATCH release tag" >&2
+            exit 1
+          fi
+          workspace="$(awk '/^\[workspace.package\]/{p=1;next} /^\[/{p=0} p && /^version *=/{gsub(/[" ]/,"",$0); sub(/version=/,"",$0); print; exit}' Cargo.toml)"
+          if [ "$workspace" != "$version" ]; then
+            echo "ERROR: Cargo.toml workspace version '$workspace' is not the tag version '$version'" >&2
+            exit 1
+          fi
+
+      - name: Download all assets
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          path: assets
+
+      - name: Write checksums.txt
+        working-directory: assets
+        run: |
+          # The unsigned Windows hand-offs are not release assets.
+          mkdir -p flat
+          find . -not -path './windows-*-unsigned/*' \( -name '*.tar.gz' -o -name '*.zip' \) \
+            -exec cp {} flat/ \;
+          (cd flat && sha256sum -- * > ../checksums.txt)
+
+      - name: Sign checksums.txt with minisign
+        working-directory: assets
+        env:
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+          MINISIGN_SECRET_KEY_PASSWORD: ${{ secrets.MINISIGN_SECRET_KEY_PASSWORD }}
+        run: |
+          if [ -z "${MINISIGN_SECRET_KEY}" ]; then
+            echo "::error::MINISIGN_SECRET_KEY not set: publishing without checksums.txt.minisig; install.sh refuses an unsigned release until it is added and the release re-run." >&2
+            exit 0
+          fi
+          sudo apt-get update
+          sudo apt-get install -y minisign
+          KEY_FILE="$(mktemp)"
+          chmod 600 "$KEY_FILE"
+          printf '%s' "${MINISIGN_SECRET_KEY}" > "$KEY_FILE"
+          echo "${MINISIGN_SECRET_KEY_PASSWORD}" | minisign -S -s "$KEY_FILE" -m checksums.txt
+          rm -f "$KEY_FILE"
+
+      - name: Create release and upload assets
+        uses: softprops/action-gh-release@718ea10b132b3b2eba29c1007bb80653f286566b # v3.0.1
+        with:
+          files: |
+            assets/checksums.txt
+            assets/checksums.txt.minisig
+            assets/flat/*
+          generate_release_notes: true
+          fail_on_unmatched_files: false
+          # A qualifier makes it a pre-release, so /releases/latest keeps pointing at stable.
+          prerelease: ${{ contains(github.ref_name, '-') }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Notify the Homebrew tap
+        # Stable tags only. Best-effort: the tap's daily run catches up.
+        if: ${{ !contains(github.ref_name, '-') }}
+        env:
+          HOMEBREW_TAP_PAT: ${{ secrets.HOMEBREW_TAP_PAT }}
+        run: |
+          if [ -z "$HOMEBREW_TAP_PAT" ]; then
+            echo "::warning::HOMEBREW_TAP_PAT not set: skipping the tap dispatch (the daily run will catch up)"
+            exit 0
+          fi
+          curl -fsSL -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $HOMEBREW_TAP_PAT" \
+            "https://api.github.com/repos/codedaptive/homebrew-codechi/dispatches" \
+            -d "{\"event_type\":\"release\",\"client_payload\":{\"tool\":\"ccjin\",\"tag\":\"$RELEASE_TAG\"}}" \
+          || echo "::warning::Homebrew tap dispatch failed; the daily run will catch up"

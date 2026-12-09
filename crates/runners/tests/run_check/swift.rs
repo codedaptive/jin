@@ -63,10 +63,19 @@ class XC: XCTestCase {
     let cache = dir.outside("swiftpm-cache");
     let config = dir.outside("swiftpm-config");
     let security = dir.outside("swiftpm-security");
+    // SwiftPM keeps the compiler's module cache in the scratch folder, so a fresh scratch rebuilds the SDK's
+    // Foundation, XCTest and Testing modules every run. One cache under cargo's test scratch
+    // folder (CARGO_TARGET_TMPDIR) is reused across runs; the compiler keys its
+    // entries by SDK and flags, so a reused entry is the same module a cold build would make.
+    // The shared compiler module cache under CARGO_TARGET_TMPDIR is not a repository: it is the build's own scratch in
+    // target/, which cargo made for test state that lasts across runs; it is keyed by SDK and flags, and cargo clean
+    // removes it. The repository the test makes is still its own and is removed.
+    let modules = Path::new(env!("CARGO_TARGET_TMPDIR")).join("swift-module-cache");
     let mut check = check(Kind::Test, Some("swift"), &[
         swift, "test", "--build-system", "native", "--disable-sandbox", "--scratch-path", build.to_str().unwrap(),
         "--cache-path", cache.to_str().unwrap(), "--config-path", config.to_str().unwrap(),
-        "--security-path", security.to_str().unwrap(),
+        "--security-path", security.to_str().unwrap(), "-Xswiftc", "-module-cache-path", "-Xswiftc",
+        modules.to_str().unwrap(),
     ]);
     for (name, value) in env {
         check.env.insert(name.into(), value);

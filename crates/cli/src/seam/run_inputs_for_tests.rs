@@ -12,8 +12,14 @@ fn commit_all(repo: &Scratch) -> String {
 fn run_inputs_for_reads_the_commit_and_whether_the_folder_is_clean() {
     let repo = Scratch::repo();
     let before_any_commit = run_inputs_for(&repo.0);
+    assert_eq!(before_any_commit.log, receipts::LogPart::default());
+    assert_eq!(before_any_commit.build, receipts::TimeAnswer::NotObserved);
     assert_eq!(before_any_commit.commit, None);
+    // No commit to compare against and no file in the folder: it holds no edit of its own (spec s7 `code`).
+    assert_eq!(before_any_commit.clean, Some(true));
     repo.write("a.txt", "one\n");
+    // A file git neither tracks nor ignores is the folder's own edit, commit or none (spec s7 `code`).
+    assert_eq!(run_inputs_for(&repo.0).clean, Some(false));
     let head = commit_all(&repo);
     let clean = run_inputs_for(&repo.0);
     assert_eq!(clean.commit.as_deref(), Some(head.as_str()));

@@ -4,7 +4,8 @@ use super::{CheckPart, CodePart, Durations, FailingTest, LogPart, Outcome, Reach
 
 /// One receipt (spec s7): what ran, against which code, with which tools, the verdict and where the evidence
 /// is. Its JSON text goes through `ReceiptMirror` both ways (`serialize_receipt`, `deserialize_receipt`), which
-/// holds the text's rules: the field names are its keys, and a time that is not measured has no number.
+/// holds the text's rules: the field names are its keys, a time that is not measured has no number, and
+/// tests that are not counted have no counts.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Receipt {
     /// The first 16 hex of the SHA-256 of the text without `id` and `signature`; set by `seal_receipt`,

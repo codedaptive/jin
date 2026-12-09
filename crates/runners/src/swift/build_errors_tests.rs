@@ -1,5 +1,6 @@
 use super::build_errors;
 use super::fixtures::{BUILD_FAILED, MIXED, PASS};
+use crate::text::RunLog;
 
 const XC_ARITH: &str = "/private/tmp/swift-capture.JF7S/ok/Tests/ArithTests/XCArithTests.swift";
 const USE_OF_ADD: &str =
@@ -43,6 +44,6 @@ error: Build failed\n";
         ),
     ];
     for (label, output, expected) in rows {
-        assert_eq!(build_errors(output), *expected, "{label}");
+        assert_eq!(build_errors(&RunLog::text(output)), *expected, "{label}");
     }
 }

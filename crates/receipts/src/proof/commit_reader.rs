@@ -1,6 +1,6 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::PathBuf;
 
 use checks::{EntryKind, FolderEntry, RepoReader};
 
@@ -8,32 +8,38 @@ use ccvcslib::{GitVcs, RevisionEntry, RevisionEntryKind, Vcs};
 
 use crate::entries::EntriesError;
 
-/// A `checks::RepoReader` over one commit's tree, as `files_at_revision` listed it (gitlinks included). Files are read
-/// from `repo`'s object store by their blob ids; folders are worked out from the tree's paths, so a gitlink is a `Folder`
-/// that lists as empty, the same as a submodule on disk. Each blob is asked of git once per reader: the bytes read are
-/// kept in `read`, by blob id, and a later read of the same blob is answered from there.
-pub(crate) struct CommitReader<'a> {
+/// A `checks::RepoReader` over one commit's tree, as `files_at_revision` listed it (gitlinks included). It holds the
+/// tree's listing (ids, paths and kinds) and none of the tree's contents: a file is read from `repo`'s object store by
+/// its blob id only when `read_file` asks for it. Folders are worked out from the tree's paths, so a gitlink is a
+/// `Folder` that lists as empty, the same as a submodule on disk. Each blob is asked of git once per reader: the bytes
+/// read are kept by blob id and a later read of the same blob is answered from there, so the cache holds only the blobs
+/// read (in practice the manifests a package cover reads). It is not `Sync`: the cache is a `RefCell`.
+pub struct CommitReader {
     /// The repository whose object store holds the tree's blobs.
-    pub(crate) repo: &'a Path,
+    pub(super) repo: PathBuf,
     /// Every file, link and gitlink of the commit's tree.
-    pub(crate) tree: &'a [RevisionEntry],
+    pub(super) tree: Vec<RevisionEntry>,
     /// The bytes of each blob read so far, by blob id.
-    pub(crate) read: RefCell<BTreeMap<String, Vec<u8>>>,
+    pub(super) read: RefCell<BTreeMap<String, Vec<u8>>>,
 }
 
-impl RepoReader for CommitReader<'_> {
+impl RepoReader for CommitReader {
     /// The blob of the tree entry at `path`: from `read` when this reader has read that blob before, else read with
-    /// one `stored_contents` question and kept. A gitlink, or no entry at `path`, is no file.
+    /// one `stored_contents` question and kept. A link is refused before any read ("<path> is not a file"); a gitlink,
+    /// or no entry at `path`, is no file.
     fn read_file(&self, path: &str) -> Result<Vec<u8>, String> {
         let entry = self.tree.iter().find(|entry| entry.path == path && kind_of(entry) != EntryKind::Folder);
         let Some(entry) = entry else {
             return Err(format!("no file at {path} in the commit"));
         };
+        if entry.kind() == RevisionEntryKind::Link {
+            return Err(format!("{path} is not a file"));
+        }
         if let Some(bytes) = self.read.borrow().get(&entry.id) {
             return Ok(bytes.clone());
         }
         let bytes = GitVcs::default()
-            .stored_contents(self.repo, std::slice::from_ref(&entry.id))
+            .stored_contents(&self.repo, std::slice::from_ref(&entry.id))
             .map_err(|error| EntriesError::from(error).to_string())?
             .pop()
             .ok_or_else(|| format!("git printed no object for {path}"))?;
@@ -46,7 +52,7 @@ impl RepoReader for CommitReader<'_> {
     fn list_folder(&self, folder: &str) -> Result<Vec<FolderEntry>, String> {
         let prefix = if folder == "." { String::new() } else { format!("{folder}/") };
         let mut listed: Vec<FolderEntry> = Vec::new();
-        for entry in self.tree {
+        for entry in &self.tree {
             let Some(rest) = entry.path.strip_prefix(&prefix) else {
                 continue;
             };
@@ -63,11 +69,11 @@ impl RepoReader for CommitReader<'_> {
 }
 
 /// The kind `entry` lists as: a link is a `Link`, a gitlink (a submodule's commit, which has no blob to read) is a
-/// `Folder`, and a file, executable or not, is a `File`.
+/// `Folder`, a folder is a `Folder`, and a file, executable or not, is a `File`.
 fn kind_of(entry: &RevisionEntry) -> EntryKind {
     match entry.kind() {
         RevisionEntryKind::Link => EntryKind::Link,
-        RevisionEntryKind::NestedRepository => EntryKind::Folder,
+        RevisionEntryKind::NestedRepository | RevisionEntryKind::Folder => EntryKind::Folder,
         RevisionEntryKind::File | RevisionEntryKind::ExecutableFile => EntryKind::File,
     }
 }

@@ -23,8 +23,8 @@ const OTHER_PACKAGE_FLAGS: &[&str] = &["--workspace", "--all", "--exclude", "--m
 /// The check's `run` words narrowed to the test files `files` names (s13 `--reach`), inserted just before `run`'s first
 /// `--` (at the end when it has none): `--lib` when the package has a library (`lib`), then `--bins --examples`, then
 /// `--test <t>` for each distinct integration-test target a file names, first seen first. A reach run may run more
-/// than a change needs, never less than the check's whole run would for it (S-122), so it keeps every target a plain
-/// `cargo test` builds or tests except the integration tests no file names: Ting cannot place unit tests (inline
+/// than a change needs, never less than the check's whole run would for it, so it keeps every target a plain
+/// `cargo test` builds or tests except the integration tests no file names: Tessera cannot place unit tests (inline
 /// `#[cfg(test)]` modules, sibling `*_tests.rs` files), so the unit tests of the library and of every binary
 /// (`src/main.rs`, `src/bin/`) all run, and the examples are built as a whole run builds them. `--lib` comes only with
 /// `lib` because cargo refuses `--lib` in a package with no library. Doc tests are the one part a target-flag run

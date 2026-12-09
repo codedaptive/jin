@@ -2,11 +2,11 @@
 //!
 //! No sibling unit tests: it holds no logic. The functions it names are proved by `pinning_files_tests.rs` (which
 //! also reads the pins through the registry), `pytest_versions_tests.rs`, `pytest_version_probe_tests.rs`,
-//! `pytest_read_tests.rs` and `failed_command_tests.rs`.
+//! `pytest_probe_plan_tests.rs`, `pytest_read_tests.rs` and `failed_command_tests.rs`.
 
 use super::failed_command::failed_command;
 use super::pinning_files::pinning_files;
-use super::probe_starts_launcher::probe_starts_launcher;
+use super::pytest_probe_plan::pytest_probe_plan;
 use super::pytest_read::pytest_read;
 use super::pytest_version_probe::pytest_version_probe;
 use super::pytest_versions::pytest_versions;
@@ -22,7 +22,7 @@ pub(crate) const RUNNER: Runner = Runner {
     tools: &[],
     versions: Some(pytest_versions),
     version_probe: Some(pytest_version_probe),
-    probe_starts_launcher: Some(probe_starts_launcher),
+    probe_plan: Some(pytest_probe_plan),
     read_run: Some(pytest_read),
     results_file: false,
     named_command: Some(failed_command),
@@ -30,4 +30,7 @@ pub(crate) const RUNNER: Runner = Runner {
     reach_filter: None,
     reach_unplaced: reach_unplaced(),
     build_seconds: None,
+    // what pytest reads to find its rootdir and config (pytest.ini, pyproject.toml, tox.ini, setup.cfg,
+    // conftest.py, the __init__.py files up the tree) configures or is imported by the tests: each is an input.
+    way_finding: None,
 };

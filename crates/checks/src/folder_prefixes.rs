@@ -4,3 +4,7 @@
 pub fn folder_prefixes(path: &str) -> impl Iterator<Item = &str> {
     path.match_indices('/').map(|(at, _)| &path[..at]).chain(std::iter::once(path))
 }
+
+#[cfg(test)]
+#[path = "folder_prefixes_tests.rs"]
+mod folder_prefixes_tests;

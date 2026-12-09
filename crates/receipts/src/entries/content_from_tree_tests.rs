@@ -5,6 +5,9 @@ use crate::entries::EntriesError;
 use crate::EntryContent;
 
 const OID: &str = "3b18e512dba79e4c8300dd08aeb37f8e728b8dad";
+// Blob ids computed outside the code, by `printf 'x\n' | git hash-object --stdin`: what a real tree's entry carries.
+const X_ID: &str = "587be6b4c3f93f93c489c0111bba5596147a26cb";
+const SH_ID: &str = "1a2485251c33a70432394c93fb89330ef214bfc9";
 
 fn entry(kind: RevisionEntryKind) -> RevisionEntry {
     RevisionEntry::new(kind, OID, "p")
@@ -13,16 +16,19 @@ fn entry(kind: RevisionEntryKind) -> RevisionEntry {
 #[test]
 fn a_regular_file_is_not_executable() {
     assert_eq!(
-        content_from_tree(&entry(RevisionEntryKind::File), Some(b"x\n".to_vec())),
-        Ok(EntryContent::File { executable: false, bytes: b"x\n".to_vec() })
+        content_from_tree(&RevisionEntry::new(RevisionEntryKind::File, X_ID, "p"), Some(b"x\n".to_vec())),
+        Ok(EntryContent::file_with_id(false, b"x\n".to_vec(), X_ID.into()))
     );
 }
 
 #[test]
 fn an_executable_file_is_executable() {
     assert_eq!(
-        content_from_tree(&entry(RevisionEntryKind::ExecutableFile), Some(b"#!/bin/sh\n".to_vec())),
-        Ok(EntryContent::File { executable: true, bytes: b"#!/bin/sh\n".to_vec() })
+        content_from_tree(
+            &RevisionEntry::new(RevisionEntryKind::ExecutableFile, SH_ID, "p"),
+            Some(b"#!/bin/sh\n".to_vec())
+        ),
+        Ok(EntryContent::file_with_id(true, b"#!/bin/sh\n".to_vec(), SH_ID.into()))
     );
 }
 

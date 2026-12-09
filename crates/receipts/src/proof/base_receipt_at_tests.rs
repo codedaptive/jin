@@ -35,7 +35,7 @@ fn base_repo(repo: &Path, held: Option<&Held>) -> (checks::Check, ReceiptKey, Op
     assert!(read.problems.is_empty(), "{:?}", read.problems);
     let covered = [CoverEntry {
         path: "src/main.txt".into(),
-        content: EntryContent::File { executable: false, bytes: b"app\n".to_vec() },
+        content: EntryContent::file(false, b"app\n".to_vec()),
     }];
     let key = check_key(&covered, &read.checks[0], &files).unwrap();
     let text = held.map(|held| {
@@ -51,7 +51,9 @@ fn base_repo(repo: &Path, held: Option<&Held>) -> (checks::Check, ReceiptKey, Op
             numbers: Vec::new(),
             reproduces: None,
             replaces: Vec::new(),
+            settles: Vec::new(),
             skipped_tests: vec!["tests::skipped_one".into()],
+            not_counted: false,
         };
         let sealed = seal_full_receipt_built(full, "fixture-build").unwrap();
         write(repo, &format!("validation/jin/app/{}.json", sealed.receipt.id), &sealed.text);

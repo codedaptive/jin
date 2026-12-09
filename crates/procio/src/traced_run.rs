@@ -1,0 +1,20 @@
+//! `TracedRun`: what a traced run returns.
+
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+
+use crate::run_report::RunReport;
+use crate::unseen::Unseen;
+
+/// A clean run's report with what the tracer saw of it (spec s8, "A learning run").
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TracedRun {
+    /// The run's report, as `run_clean` gives it.
+    pub report: RunReport,
+    /// Every path a process of the run opened, read, listed or asked about: absolute, as the process named it,
+    /// resolved at the call against its current folder (or an `*at` call's folder), and unfiltered (the caller
+    /// decides what it tracks).
+    pub read: BTreeSet<PathBuf>,
+    /// Each program whose reads were not seen, and why; empty only when the whole run was seen.
+    pub unseen: Vec<Unseen>,
+}

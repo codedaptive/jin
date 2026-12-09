@@ -7,6 +7,7 @@ use tempfile::TempDir;
 use super::fixture_receipt::{fixture_receipt, FIXTURE_ID};
 use super::{
     read_full_receipt_file, read_receipt_file, seal_full_receipt, seal_receipt, FullReceipt, Reach, ReceiptFileError,
+    RECEIPT_TEXT_PARSES,
 };
 
 fn write(dir: &TempDir, name: &str, text: &str) -> PathBuf {
@@ -33,7 +34,7 @@ fn a_sealed_full_receipt_with_a_reach_member_reads_back_whole_under_its_id() {
         tests: vec!["tests/a.rs".into()],
         base_receipt: json!({"id": "6eaa04fe3e6e095c", "time": {"wall_seconds": 1.25}}),
     });
-    let full = FullReceipt { receipt, numbers: vec![], reproduces: None, replaces: vec![], skipped_tests: vec![] };
+    let full = FullReceipt { receipt, numbers: vec![], reproduces: None, replaces: vec![], settles: vec![], skipped_tests: vec![], not_counted: false };
     let sealed = seal_full_receipt(full.clone()).unwrap();
     let path = write(&dir, &format!("{}.json", sealed.receipt.id), &sealed.text);
     let back = read_full_receipt_file(&path).unwrap();
@@ -99,4 +100,20 @@ fn a_missing_file_is_an_io_error_naming_it() {
     let dir = TempDir::new().unwrap();
     let path = dir.path().join("6eaa04fe3e6e095c.json");
     assert!(matches!(read_receipt_file(&path), Err(ReceiptFileError::Io { path: named, .. }) if named == path));
+}
+
+#[test]
+fn each_reader_parses_its_file_once() {
+    let dir = TempDir::new().unwrap();
+    let path = write(&dir, "6eaa04fe3e6e095c.json", &seal_receipt(fixture_receipt()).text);
+    type Reader = fn(&std::path::Path) -> bool;
+    let rows: [(&str, Reader); 2] = [
+        ("read_receipt_file", |path| read_receipt_file(path).is_ok()),
+        ("read_full_receipt_file", |path| read_full_receipt_file(path).is_ok()),
+    ];
+    for (case, read) in rows {
+        let before = RECEIPT_TEXT_PARSES.with(|parses| parses.get());
+        assert!(read(&path), "{case}");
+        assert_eq!(RECEIPT_TEXT_PARSES.with(|parses| parses.get()) - before, 1, "{case}");
+    }
 }

@@ -2,12 +2,38 @@
 //! one answer (`store.receipts` then `answer_on_platform`), over 2,000 receipts in `validation/jin/` (100 checks
 //! x 20). After each run, outside the timed span, it asserts the answer and that the rebuilt store holds all 2,000.
 //! It prints the median of 5 runs, then fails (panics) when the median exceeds the threshold:
-//! threshold 436 ms = 1.5 x 290.7 ms, the first benchmark record (2026-11-23, make zone-test-one
-//! DIR=crates/receipts/tests/validation, busy queue).
+//! threshold 436 ms = 1.5 x 290.7 ms, the first benchmark record (2026-11-23, on a busy machine);
+//! the threshold is the project's, validation tests
 //! V-2, the time of a proof at a commit with many checks, is in `proven_many_checks`.
+//! The heap test, the extra heap of hashing a 65 MiB file through `blob_id_from_reader`, is in `memory`.
+//! The proof heap test over a commit of 1,000 files is in `proof_memory`.
+//! The lean directory heap test is in `directory_memory`.
+//! The lean store heap test is in `store_memory`.
+//! The log heap test, publishing and hashing a 200 MB log by path, is in `log_memory`.
 
+mod directory_memory;
+mod git;
+mod log_memory;
+mod memory;
+mod proof_memory;
 mod proven_many_checks;
 mod seed_directory;
+mod store_memory;
+mod write;
+
+/// `publish_fixture` is test-only in the library, so its source is included here, with the `crate::` paths it uses.
+#[path = "../../src/store"]
+mod store {
+    mod publish_fixture;
+    pub(crate) use publish_fixture::publish_fixture;
+    pub use receipts::{PublishError, Published, Store};
+}
+mod receipt {
+    pub use receipts::{read_full_receipt_file, seal_full_receipt, seal_full_receipt_built, RunScope, SealedReceipt};
+}
+mod build {
+    pub use receipts::signature_valid;
+}
 
 use std::fs;
 use std::time::Instant;

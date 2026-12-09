@@ -7,8 +7,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// A folder under the system's temporary folder that this value made, named by the process id, the time and a
 /// counter so no two runs share one. It sits outside every check's cover, as the runners crate needs of the log and
-/// the scratch. Dropping it removes that folder and nothing else; the log's bytes are read back before then, and the
-/// store keeps them.
+/// the scratch. Dropping it removes that folder and nothing else; the store keeps a staged copy of the log, made
+/// before then.
 pub(crate) struct RunScratch {
     pub(super) folder: PathBuf,
     /// Where the run's whole output is logged; not made until the run starts.

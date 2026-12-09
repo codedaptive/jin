@@ -1,0 +1,72 @@
+use std::collections::BTreeSet;
+use std::io;
+use std::time::Duration;
+
+use crate::key::ReceiptKey;
+use crate::lock::take_run_locks;
+use crate::lookup::{counts_for_key, narrowed_candidates, Narrowing};
+use crate::receipt::Receipt;
+use crate::store::{PublishError, Published, Store};
+
+use super::{RunAnswer, RunError};
+
+/// The body of `run_locked_staged`: takes the folder's run lock unless `parallel`, then always the check's lock
+/// (`Store::check_lock_path`), in that order, holding both to the end; answers a caller that had to wait for either
+/// from a receipt published meanwhile, else marks the run started, calls `run` with the store, and keeps its output
+/// with `publish`. `run` borrows the store only while it runs, so `publish` can change it. `run_locked_staged`'s doc
+/// says what each step means.
+#[allow(clippy::too_many_arguments)] // run_locked_staged's eight inputs plus the `publish` step
+pub(super) fn run_under_lock<O, R, P>(
+    store: &mut Store,
+    check_id: &str,
+    key: &ReceiptKey,
+    narrowing: &Narrowing,
+    parallel: bool,
+    interval: Duration,
+    on_wait: &mut dyn FnMut(Duration),
+    run: R,
+    publish: P,
+) -> Result<RunAnswer, RunError>
+where
+    R: FnOnce(&Store) -> Result<O, String>,
+    P: FnOnce(&mut Store, O) -> Result<(Receipt, Published), PublishError>,
+{
+    let before: BTreeSet<String> =
+        matching(store, check_id, key, narrowing).into_iter().map(|receipt| receipt.id).collect();
+    let locks = take_run_locks(&store.lock_path(), &store.check_lock_path(check_id), parallel, interval, on_wait)
+        .map_err(io::Error::from)?;
+    if locks.waited {
+        store.refresh()?;
+        // Several new receipts can only come from several holders in turn; the latest started is the answer.
+        let first = matching(store, check_id, key, narrowing)
+            .into_iter()
+            .filter(|receipt| !before.contains(&receipt.id))
+            .max_by(|a, b| (a.time.started_ms, &a.id).cmp(&(b.time.started_ms, &b.id)));
+        if let Some(receipt) = first {
+            return Ok(RunAnswer::AnsweredByFirst(receipt));
+        }
+    }
+    let mark = store.mark_start(check_id, key)?;
+    let output = match run(&*store) {
+        Ok(output) => output,
+        Err(error) => {
+            store.clear_mark(&mark)?;
+            return Err(RunError::Run(error));
+        }
+    };
+    let (receipt, published) = publish(store, output)?;
+    store.clear_mark(&mark)?;
+    store.clear_dead_marks(check_id, key)?;
+    Ok(RunAnswer::Ran { receipt, published })
+}
+
+/// This check's receipts the store knows of that `narrowing` admits and no later refused attempt shadows
+/// (`narrowed_candidates`, which applies `narrowing.here` too), and that can answer `key`: a whole run's, never a
+/// `--failed` run's or a `not available` one (spec s7, s8).
+fn matching(store: &Store, check_id: &str, key: &ReceiptKey, narrowing: &Narrowing) -> Vec<Receipt> {
+    narrowed_candidates(&store.receipts(check_id), narrowing)
+        .into_iter()
+        .filter(|stored| counts_for_key(stored, key))
+        .map(|stored| stored.receipt)
+        .collect()
+}

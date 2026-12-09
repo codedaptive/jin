@@ -5,7 +5,7 @@ use serde_json::json;
 use crate::receipt::{CheckPart, CodePart, LogPart, Outcome, Receipt, TestsPart, TimePart, Verdict};
 
 /// A receipt with `fixture_key` and no covered files recorded, for the lookup's tests.
-pub(super) fn fixture_receipt(id: &str, platform: &str, started_ms: u64, verdict: Verdict) -> Receipt {
+pub(in crate::lookup) fn fixture_receipt(id: &str, platform: &str, started_ms: u64, verdict: Verdict) -> Receipt {
     Receipt {
         id: id.into(),
         check: CheckPart {
@@ -24,6 +24,7 @@ pub(super) fn fixture_receipt(id: &str, platform: &str, started_ms: u64, verdict
             commit: None,
             clean: None,
             sealed: false,
+            outside: Vec::new(),
         },
         platform: platform.into(),
         tools: BTreeMap::new(),

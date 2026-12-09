@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 
-use receipts::{CheckProof, CommitProof, Here, NarrowedProof, Narrowing, ReceiptKey, Standing};
+use receipts::{
+    standing_for_key, CheckProof, CheckRules, CommitProof, Here, NarrowedProof, Narrowing, ReceiptKey, Standing,
+};
 
 use super::proof_by_narrowing::proof_by_narrowing;
 
@@ -23,14 +25,9 @@ fn plain() -> Narrowing {
 /// A check `id` whose key's code is `code`, standing with `counts` at `age_ms`.
 fn entry(id: &str, code: &str, counts: bool, age_ms: u64) -> (CheckProof, Standing) {
     let key = ReceiptKey { code: code.into(), definition: "d".into() };
-    let standing = Standing {
-        answer: None,
-        receipt: None,
-        age_ms: Some(age_ms),
-        counts,
-        missing_platforms: Vec::new(),
-        dispute: None,
-    };
+    let mut standing = standing_for_key(&[], &key, &CheckRules::default(), &Narrowing::default());
+    standing.age_ms = Some(age_ms);
+    standing.counts = counts;
     (CheckProof { check: id.into(), key, receipt: None }, standing)
 }
 

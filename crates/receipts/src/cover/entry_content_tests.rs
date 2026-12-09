@@ -2,15 +2,15 @@ use super::EntryContent;
 
 #[test]
 fn the_executable_bit_alone_makes_two_files_differ() {
-    let plain = EntryContent::File { executable: false, bytes: b"x".to_vec() };
-    let exec = EntryContent::File { executable: true, bytes: b"x".to_vec() };
+    let plain = EntryContent::file(false, b"x".to_vec());
+    let exec = EntryContent::file(true, b"x".to_vec());
     assert_ne!(plain, exec);
-    assert_eq!(plain, EntryContent::File { executable: false, bytes: b"x".to_vec() });
+    assert_eq!(plain, EntryContent::file(false, b"x".to_vec()));
 }
 
 #[test]
 fn kinds_differ_even_when_they_hold_the_same_text() {
-    let file = EntryContent::File { executable: false, bytes: b"target".to_vec() };
+    let file = EntryContent::file(false, b"target".to_vec());
     let link = EntryContent::Link { target: "target".into() };
     let sub = EntryContent::Submodule { commit: "target".into(), uncommitted: Vec::new() };
     assert_ne!(file, link);

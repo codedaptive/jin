@@ -2,6 +2,23 @@
 
 All notable changes to Code Chi Jin are recorded here. Versions are `MAJOR.MINOR.PATCH`.
 
+## 0.5.0 — 2026-12-08
+
+**Built packages.** A `v*` tag now builds `ccjin` for macOS (Apple silicon and Intel), Linux (x86_64 and arm64) and
+Windows (x64 and arm64) on GitHub. Install by `install.sh`, by Homebrew (`brew install codedaptive/codechi/ccjin`) or
+by `install.ps1`; each checks the download against the release's `checksums.txt`, which is signed with minisign. The
+macOS binary is signed and notarized, and the Windows one is signed.
+
+- `ccjin learn` runs each selected check once under Jin's own tracer and reports each tracked file the run read that
+  the check's cover leaves out, with the `also` line that adds it. `ccjin init` makes a learning run of each check it
+  proposes; `--no-learn` skips it.
+- A check whose test failed and then passed when rerun is `flaky`, with its own exit code, 7. It is not proven unless
+  the check sets `flaky_ok = true` or the call adds `--flaky-ok`.
+- A receipt answers only for the same code, the same check definition, this machine's platform and its tool versions;
+  `--anywhere` widens one call, and `platforms` names where a check must be proven.
+- `ccjin stats` reports what `ccjin run` did on the machine: calls, checks run and answered, time spent and saved.
+  `ccjin clean` removes the store's old logs and moved results files.
+
 ## 0.4.0 — 2026-12-02
 
 **The first public release.**

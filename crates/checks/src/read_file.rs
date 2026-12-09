@@ -3,39 +3,45 @@
 use toml::de::{DeTable, DeValue};
 use toml::Spanned;
 
+use crate::parsed_file::ParsedFile;
 use crate::read_check::read_check;
 use crate::to_problem::to_problem;
 use crate::unknown_keys::unknown_keys;
 use crate::value_error::ValueError;
 use crate::{Check, CheckFile, Problem};
 
-/// The sound checks of `file` in the order written, and every problem in it. A file that is not TOML gives the
-/// parser's message at its span and no checks. `in_repo` is passed on to each check.
-pub(crate) fn read_file(file: &CheckFile, in_repo: &dyn Fn(&str) -> bool) -> (Vec<Check>, Vec<Problem>) {
-    let root = match DeTable::parse(&file.text) {
-        Ok(root) => root.into_inner(),
+/// The sound checks of `file` in the order written, and every problem in it, from `parsed`, the parse of its text.
+/// A file that is not TOML gives the parser's message at its span and no checks. `in_repo` is passed on to each
+/// check.
+pub(crate) fn read_file(
+    file: &CheckFile,
+    parsed: &ParsedFile<'_>,
+    in_repo: &dyn Fn(&str) -> bool,
+) -> (Vec<Check>, Vec<Problem>) {
+    let root = match &parsed.root {
+        Ok(root) => root,
         Err(e) => {
             let syntax = ValueError {
                 at: e.span().map_or(0, |span| span.start),
                 what: e.message().to_string(),
                 fix: "fix the TOML syntax".to_string(),
             };
-            return (Vec::new(), vec![to_problem(&file.path, &file.text, syntax)]);
+            return (Vec::new(), vec![to_problem(&file.path, &parsed.lines, syntax)]);
         }
     };
-    let mut errors = unknown_keys(&root, &["check"]);
+    let mut errors = unknown_keys(root, &["check"]);
     let mut checks = Vec::new();
-    for item in check_items(&root, &mut errors) {
+    for item in check_items(root, &mut errors) {
         let Some(table) = item.get_ref().as_table() else {
             errors.push(not_tables(item));
             continue;
         };
-        match read_check(table, item.span().start, file, in_repo) {
+        match read_check(table, item.span().start, file, &parsed.lines, in_repo) {
             Ok(check) => checks.push(check),
             Err(found) => errors.extend(found),
         }
     }
-    let problems = errors.into_iter().map(|e| to_problem(&file.path, &file.text, e)).collect();
+    let problems = errors.into_iter().map(|e| to_problem(&file.path, &parsed.lines, e)).collect();
     (checks, problems)
 }
 
@@ -62,3 +68,7 @@ fn not_tables(value: &Spanned<DeValue<'_>>) -> ValueError {
         fix: "write each check as a [[check]] table".to_string(),
     }
 }
+
+#[cfg(test)]
+#[path = "read_file_tests.rs"]
+mod read_file_tests;

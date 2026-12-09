@@ -34,9 +34,9 @@ use crate::{kind_word, Check, Cover, Kind, MeasureNumber};
 /// are the same limit, turning -0.0 into 0.0 keeps one value to one byte string.
 ///
 /// In it: the command (`run`), runner, kind, level, cover, starts, also and env, and for a measure its numbers with
-/// their min and max. Not in it: id, file, line, col, outside, ignore, tools, limit_secs, results, broken_when,
-/// platforms, fresh and parallel. It is built from the parsed `Check`, so TOML key order, whitespace and
-/// comments cannot change it.
+/// their min and max. Not in it: id, file, line, col, outside, ignore, tools, limit_secs, idle_secs, results,
+/// broken_when, platforms, fresh, flaky_ok and parallel. It is built from the parsed `Check`, so TOML key order,
+/// whitespace and comments cannot change it.
 ///
 /// The format is a public value: every change to it, however small, comes with a new version number in
 /// the header line, so a receipt written under one format never matches a key built under another.
@@ -104,3 +104,13 @@ fn optional(value: Option<&str>) -> String {
 fn string(value: &str) -> String {
     format!("{}:{}", value.len(), value)
 }
+
+#[cfg(test)]
+#[path = "definition_with_numbers_order_tests.rs"]
+mod definition_with_numbers_order_tests;
+#[cfg(test)]
+#[path = "definition_with_numbers_parts_tests.rs"]
+mod definition_with_numbers_parts_tests;
+#[cfg(test)]
+#[path = "definition_with_numbers_tests.rs"]
+mod definition_with_numbers_tests;

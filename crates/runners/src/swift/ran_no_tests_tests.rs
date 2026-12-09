@@ -1,5 +1,6 @@
 use super::fixtures::*;
-use super::ran_no_tests;
+use super::{ran_no_tests, read_tests};
+use crate::text::RunLog;
 
 #[test]
 fn no_tests_ran_when_nothing_passed_or_failed() {
@@ -15,6 +16,7 @@ fn no_tests_ran_when_nothing_passed_or_failed() {
         ("an xctest summary alone", "\t Executed 2 tests, with 1 test skipped and 0 failures (0 unexpected)\n", false),
     ];
     for (label, output, expected) in rows {
-        assert_eq!(ran_no_tests(output), *expected, "{label}");
+        let log = RunLog::text(output);
+        assert_eq!(ran_no_tests(&log, &read_tests(&log)), *expected, "{label}");
     }
 }

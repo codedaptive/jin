@@ -13,3 +13,7 @@ pub(crate) fn as_string(value: &Spanned<DeValue<'_>>, field: &str) -> Result<Str
         fix: format!("write {field} = \"...\""),
     })
 }
+
+#[cfg(test)]
+#[path = "as_string_tests.rs"]
+mod as_string_tests;

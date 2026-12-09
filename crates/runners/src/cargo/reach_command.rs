@@ -7,13 +7,15 @@
 use std::fs;
 use std::path::Path;
 
+use checks::MANIFEST_FILE;
+
 use super::has_doc_test::has_doc_test;
 use super::package_lib::package_lib;
 use super::package_name::package_name;
 use super::reach_words::reach_words;
 
 /// The check's `run` words narrowed to the test files `files` names (`reach_words`), for the package in `folder`, the
-/// check's folder. A narrowed run must never run less than the check's whole run (S-122), and what a whole
+/// check's folder. A narrowed run must never run less than the check's whole run, and what a whole
 /// `cargo test` runs depends on the package: `--lib` only where it has a library (`package_lib`, from
 /// `<folder>/Cargo.toml` and whether `<folder>/src/lib.rs` exists), and doc tests, which no target-flag run holds.
 /// None, and the check runs whole, when `package_lib` is unsure (no manifest, a workspace manifest, a `[lib] path`), or
@@ -26,7 +28,7 @@ use super::reach_words::reach_words;
 /// through `has_doc_test`). Known limit: the source is read as written, so a doc a procedural macro writes into the
 /// expanded code is not seen.
 pub(crate) fn reach_command(run: &[String], files: &[String], folder: &Path, at_top: bool) -> Option<Vec<String>> {
-    let manifest = fs::read_to_string(folder.join("Cargo.toml")).ok();
+    let manifest = fs::read_to_string(folder.join(MANIFEST_FILE)).ok();
     let lib = package_lib(manifest.as_deref(), folder.join("src").join("lib.rs").is_file())?;
     if lib && doc_test_under(&folder.join("src"))? {
         return None;

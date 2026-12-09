@@ -1,7 +1,7 @@
 //! claim_number: a claim given to `ccjin reproduce` as the number it compares.
 use receipts::Number;
 
-/// The claim `name=value` as a `Number` (S-95): its unit is `unit` when the claim wrote one, else the unit of the
+/// The claim `name=value` as a `Number`: its unit is `unit` when the claim wrote one, else the unit of the
 /// number named `name` in `printed`, else `""`. A claim with no unit thus agrees on the unit the run printed, and
 /// compares on its value alone.
 pub fn claim_number(name: &str, value: f64, unit: Option<&str>, printed: &[Number]) -> Number {

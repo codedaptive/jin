@@ -19,8 +19,8 @@ dependencies = [
 
 [[package]]
 name = "ccvcslib"
-version = "0.2.0"
-source = "git+https://github.com/codedaptive/ccvcslib?tag=v0.2.0#452684672cbe655af7661a0d1119814ab6dd7232"
+version = "0.6.6"
+source = "git+https://github.com/codedaptive/ccvcslib?tag=v0.6.6#5f814c95b16242ad87cbefdbb2fa82f5de391574"
 dependencies = [
  "libc",
 ]
@@ -33,14 +33,14 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "checks"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "toml",
 ]
 
 [[package]]
 name = "cli"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "ccvcslib",
  "checks",
@@ -179,7 +179,7 @@ dependencies = [
 
 [[package]]
 name = "procio"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "windows-sys",
 ]
@@ -201,7 +201,7 @@ checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 
 [[package]]
 name = "receipts"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "ccvcslib",
  "checks",
@@ -209,6 +209,7 @@ dependencies = [
  "procio",
  "serde",
  "serde_json",
+ "sha1",
  "sha2",
  "tempfile",
  "windows-sys",
@@ -216,7 +217,7 @@ dependencies = [
 
 [[package]]
 name = "runners"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "ccvcslib",
  "checks",
@@ -287,6 +288,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9c187e0a369471c550af028cba56d4f4fa2a489ad28151ae95a4d340a2a8b782"
 dependencies = [
  "serde_core",
+]
+
+[[package]]
+name = "sha1"
+version = "0.10.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a978451301f4db1d02937a4ab3ccce137717b81826e79b7d49ffe3244a13c3b8"
+dependencies = [
+ "cfg-if",
+ "cpufeatures",
+ "digest",
 ]
 
 [[package]]

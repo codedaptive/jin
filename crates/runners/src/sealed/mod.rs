@@ -5,6 +5,8 @@ mod copy_submodule;
 mod sealed_copy;
 mod sealed_copy_drop;
 mod sealed_refusal;
+mod stored_files;
+mod write_entry;
 mod write_sealed_copy;
 mod write_submodule;
 

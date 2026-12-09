@@ -29,7 +29,9 @@ fn disputed_tests_in_folder_reads_lists_and_skipped_names() {
             numbers: vec![],
             reproduces: None,
             replaces: vec![],
+            settles: vec![],
             skipped_tests: if full_location != "none" { vec!["suite::one".into()] } else { vec![] },
+            not_counted: false,
         }).unwrap();
         let proven = full.receipt;
         let (sealed, _, _) = receipt(RunScope::Whole, "linux-x86_64", 2, Verdict::Failed);

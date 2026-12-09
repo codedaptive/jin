@@ -5,20 +5,26 @@
 //! Past the 150-line limit because it is the module's bridge: declarations and re-exports only, one or two lines
 //! per file of the module.
 
+mod before_and_package;
 mod broken;
-mod build_time;
+mod build_time_from;
+mod build_time_from_log;
 mod bun_starts;
 mod check_run;
 mod clean_version_output;
 mod command_word;
+mod counted_reader;
 mod env_starts;
 mod exited_verdict;
+mod flaky_verdict;
+mod hash_after;
 mod hatch_starts;
 mod launched_at;
 mod merge_rerun;
 mod missing_for;
 mod missing_tool;
 mod move_results_aside;
+mod move_results_into_store;
 mod narrowed_words;
 mod narrows;
 mod node_starts;
@@ -35,7 +41,6 @@ mod pipx_starts;
 mod pnpm_starts;
 mod poetry_starts;
 mod probe_cmd;
-mod program_base_name;
 mod python_starts;
 mod read_exited;
 mod reader;
@@ -72,15 +77,23 @@ mod xcrun_starts;
 mod yarn_starts;
 
 #[cfg(test)]
+mod before_and_package_tests;
+#[cfg(test)]
 mod build_time_tests;
 #[cfg(test)]
 mod bun_starts_tests;
 #[cfg(test)]
+mod check_run_tests;
+#[cfg(test)]
 mod command_word_tests;
+#[cfg(test)]
+mod counted_reader_tests;
 #[cfg(test)]
 mod env_starts_tests;
 #[cfg(test)]
 mod exited_verdict_tests;
+#[cfg(test)]
+mod flaky_verdict_tests;
 #[cfg(test)]
 mod hatch_starts_tests;
 #[cfg(test)]
@@ -120,8 +133,6 @@ mod poetry_starts_tests;
 #[cfg(test)]
 mod probe_cmd_tests;
 #[cfg(test)]
-mod program_base_name_tests;
-#[cfg(test)]
 mod python_starts_tests;
 #[cfg(test)]
 mod reader_for_tests;
@@ -158,13 +169,13 @@ mod xcrun_starts_tests;
 #[cfg(test)]
 mod yarn_starts_tests;
 
-pub use build_time::build_time;
+pub use build_time_from_log::build_time_from_log;
 pub use check_run::CheckRun;
 pub(crate) use clean_version_output::clean_version_output;
 pub use narrows::narrows;
 pub use pinning_files_for::pinning_files_for;
-pub(crate) use program_base_name::program_base_name;
 pub(crate) use reader_for::reader_for;
+pub(crate) use reader_named::reader_named;
 pub use run_check::run_check;
 pub use run_check_and_versions::run_check_and_versions;
 pub(crate) use run_check_and_versions_with::run_check_and_versions_with;

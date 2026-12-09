@@ -18,7 +18,15 @@ fn latency(value: f64) -> Number {
 }
 
 fn full(numbers: Vec<Number>) -> FullReceipt {
-    FullReceipt { receipt: fixture_receipt(), numbers, reproduces: None, replaces: vec![], skipped_tests: vec![] }
+    FullReceipt {
+        receipt: fixture_receipt(),
+        numbers,
+        reproduces: None,
+        replaces: vec![],
+        settles: vec![],
+        skipped_tests: vec![],
+        not_counted: false,
+    }
 }
 
 #[test]
@@ -51,6 +59,18 @@ fn seal_full_receipt_built_ids_the_full_text_and_signs_the_id() {
     let back = full_receipt_from_bytes(Path::new(&file), sealed.text.as_bytes()).unwrap();
     assert_eq!(back.receipt, sealed.receipt);
     assert_eq!(back.numbers, [latency(12.5)]);
+
+    // Counted 3 passed and the fixture's 1 failed and 2 skipped; a not-counted text leaves them out and reads back
+    // zeros.
+    let mut uncounted = FullReceipt { not_counted: true, ..full(vec![]) };
+    uncounted.receipt.tests.passed = 3;
+    let sealed = seal_full_receipt_built(uncounted, "b1").unwrap();
+    assert_eq!((sealed.receipt.tests.passed, sealed.receipt.tests.failed, sealed.receipt.tests.skipped), (0, 0, 0));
+    assert!(signature_valid(&sealed.receipt));
+    let file = format!("{}.json", sealed.receipt.id);
+    let back = full_receipt_from_bytes(Path::new(&file), sealed.text.as_bytes()).unwrap();
+    assert_eq!(back.receipt, sealed.receipt);
+    assert!(back.not_counted);
 
     let refused = seal_full_receipt_built(full(vec![latency(f64::NAN)]), "b1");
     assert_eq!(refused, Err(NotFinite { name: "latency".into() }));

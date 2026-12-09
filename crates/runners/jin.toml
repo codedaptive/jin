@@ -35,3 +35,25 @@ run    = "cargo test --manifest-path Cargo.toml --test run_check -- --ignored --
 covers = "package"
 tools  = ["git", "go", "xcrun", "swift"]
 level  = "zone"
+
+# tests/launchers: each test runs a real launcher (pdm, hatch, pipenv, poetry with pytest; yarn, bun with node and
+# vitest) on a project it makes in a TempDir. Each skips when its launcher or tool is absent, so every one is declared
+# here: a machine without one gets "not available", never a receipt for tests that did not run.
+[[check]]
+id     = "runners-launchers"
+run    = "cargo test --manifest-path Cargo.toml --test launchers"
+covers = "package"
+tools  = ["git", "pytest", "node", "vitest", "pdm", "hatch", "pipenv", "poetry", "yarn", "bun"]
+level  = "integration"
+
+# The heap of a folder read: one folder read of a repository holding a 50 MiB file, then covered_code_in for 50
+# checks, peaks under 5 MiB of heap and holds under 5 MiB of file bytes, by git's ids and by the no-id fallback,
+# held in tests/validation/folder_read_memory.rs and
+# tests/validation/folder_read_fallback_memory.rs; the tests assert it, and --nocapture keeps their output in
+# the log.
+[[check]]
+id     = "runners-validation"
+run    = "cargo test --manifest-path Cargo.toml --release --test validation -- --nocapture"
+covers = "package"
+tools  = ["git"]
+level  = "validation"

@@ -47,3 +47,7 @@ fn content_start(span: Range<usize>, decoded: &str, text: &str) -> Option<usize>
     let quoted = text.get(span.start..span.start + 1).is_some_and(|q| q == "\"" || q == "'");
     (quoted && inner == Some(decoded)).then_some(span.start + 1)
 }
+
+#[cfg(test)]
+#[path = "read_run_tests.rs"]
+mod read_run_tests;

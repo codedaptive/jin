@@ -2,10 +2,10 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use checks::{read_checks, Check, CheckFile, Cover, Kind};
+use checks::{read_checks, Check, CheckFile, CheckIndex, Cover, Kind};
 use receipts::{
-    check_definition_hash_with, test_list_hash, CheckPart, CodePart, CoverEntry, DurationWord, Durations, EntryContent,
-    FailingTest, LogPart, Number, Outcome, Receipt, RunScope, ScrubContext, TestsPart, TimePart, Verdict,
+    check_definition_hash_with_index, test_list_hash, CheckPart, CodePart, CoverEntry, DurationWord, Durations, EntryContent,
+    FailingTest, LogPart, Number, Outcome, Receipt, RunScope, ScrubContext, TestsPart, TimeAnswer, TimePart, Verdict,
 };
 use runners::{CheckRun, CoveredCode, TestEntry, TestOutcome};
 use serde_json::{json, Value};
@@ -15,7 +15,7 @@ use crate::build_id::this_build;
 use super::{definition_json, receipt_from_run, RunInputs};
 
 fn file(path: &str, bytes: &str) -> CoverEntry {
-    CoverEntry { path: path.into(), content: EntryContent::File { executable: false, bytes: bytes.into() } }
+    CoverEntry { path: path.into(), content: EntryContent::file(false, bytes.into()) }
 }
 
 fn covered(hash: &str) -> CoveredCode {
@@ -39,7 +39,7 @@ fn names(list: &[&str]) -> Vec<String> {
     list.iter().map(|name| name.to_string()).collect()
 }
 
-fn inputs(scope: RunScope, tools: &[(&str, &str)], log: &[u8]) -> RunInputs {
+fn inputs(scope: RunScope, tools: &[(&str, &str)]) -> RunInputs {
     RunInputs {
         scope,
         started_ms: 1_700_000_000_000,
@@ -51,8 +51,10 @@ fn inputs(scope: RunScope, tools: &[(&str, &str)], log: &[u8]) -> RunInputs {
         sealed: false,
         earlier_list: Some("1111222233334444".into()),
         replaces: Vec::new(),
+        settles: Vec::new(),
         numbers: Vec::new(),
-        log: log.to_vec(),
+        log: LogPart { chars: 3, hash: "01ce0241d2a0e71a4fecd5a8d71157fe2787197732fc15d889cbcf36c38e3c68".into() },
+        build: TimeAnswer::NotObserved,
         scrub: ScrubContext { repo_root: PathBuf::from("/repo"), host_name: "box".into(), env_values: Vec::new() },
     }
 }
@@ -68,8 +70,7 @@ fn run(outcome: Outcome, entries: Vec<TestEntry>, report: Option<(u64, Option<u6
         }),
         code_before: Some("c0de".into()),
         code_after: Some("c1de".into()),
-        missing: Vec::new(),
-        results_file: None,
+        ..CheckRun::default()
     }
 }
 
@@ -80,11 +81,10 @@ fn failing(name: &str, place: &str, message: &str) -> TestEntry {
 /// A time the run measured, with its seconds; `None` for one it did not, whose seconds are the 0.0 sealing writes.
 type Measure = Option<f64>;
 
-/// The receipt a row expects, with no id: what the fixture check, its covered code and `inputs` give. No row's log
-/// holds a cargo `Finished` line, so the build is not observed.
+/// The receipt a row expects, with no id: what the fixture check, its covered code and `inputs` give.
 // The base keeps this literal building when receipts adds a field.
 #[allow(clippy::needless_update)]
-fn expected(check: &Check, code: CodePart, outcome: Outcome, tests: TestsPart, wall: Measure, cpu: Measure, log: LogPart) -> Receipt {
+fn expected(check: &Check, code: CodePart, outcome: Outcome, tests: TestsPart, wall: Measure, cpu: Measure) -> Receipt {
     let word = |time: Measure| if time.is_some() { DurationWord::Measured } else { DurationWord::NotObserved };
     Receipt {
         id: String::new(),
@@ -92,8 +92,8 @@ fn expected(check: &Check, code: CodePart, outcome: Outcome, tests: TestsPart, w
             id: "unit".into(),
             kind: checks::kind_word(check.kind).into(),
             level: check.level.clone(),
-            definition: definition_json(check, &[]),
-            definition_hash: check_definition_hash_with(check, &[]),
+            definition: definition_json(check, &CheckIndex::new(&[])),
+            definition_hash: check_definition_hash_with_index(check, &CheckIndex::new(&[])),
         },
         code,
         platform: "linux-x86_64".into(),
@@ -110,11 +110,13 @@ fn expected(check: &Check, code: CodePart, outcome: Outcome, tests: TestsPart, w
             load: None,
         },
         durations: Some(Durations { wall: word(wall), cpu: word(cpu), build: DurationWord::NotObserved }),
-        log,
+        log: LogPart { chars: 3, hash: "01ce0241d2a0e71a4fecd5a8d71157fe2787197732fc15d889cbcf36c38e3c68".into() },
         ..Default::default()
     }
 }
 
+// The rest keeps this CodePart literal building when CodePart gains a field.
+#[allow(clippy::needless_update)]
 fn code(before: &str, after: &str, cover: &str, paths: &[&str], files: &[(&str, &str)]) -> CodePart {
     CodePart {
         before: before.into(),
@@ -125,6 +127,7 @@ fn code(before: &str, after: &str, cover: &str, paths: &[&str], files: &[(&str, 
         commit: Some("9f3e".into()),
         clean: Some(true),
         sealed: false,
+        ..Default::default()
     }
 }
 
@@ -140,13 +143,14 @@ fn no_tests(list: &str) -> TestsPart {
     }
 }
 
-// printf 'file\0a' | shasum -a 256, and the same for `lock` and `x`.
-const DIGEST_A: &str = "d5834bf5e9240aff241ad460d1c4309eb13805b19f46b78fd9085263f570216d";
-const DIGEST_LOCK: &str = "830d5d7bc0e0eb56b411be600c0068f1a4d198f1a21a8d71fe630c22511bb4fb";
-const DIGEST_X: &str = "24e5fa83ea3d78ba97ff36665723f0df9e3d179e110965a34b679ad5ad27eaab";
-// printf 'file\0[package]\nname = "store"\n' | shasum -a 256, and printf 'file\0store'.
-const DIGEST_STORE_TOML: &str = "d9e3f5f3f28e816116ebd1e7e20dd44fef2c21f675b5a41581145dbc55ebb4cb";
-const DIGEST_STORE_LIB: &str = "532ffc74b3f01d8f3af6f4709d50afeb726319f0805dbbe3fde4f23d871dd2c8";
+// A file's digest is over its git blob id: printf 'file\0%s' "$(printf a | git hash-object --stdin)" | shasum -a 256,
+// and the same for `lock` and `x`.
+const DIGEST_A: &str = "eba107960c20221724e70f3d7505cb3b5d1ff8374c6e86626fe023838c90517b";
+const DIGEST_LOCK: &str = "ec3e7aa35a878cfd7c509de175e6a73963a58de64ff1ab72b577fc5f98158740";
+const DIGEST_X: &str = "5f2292d07514e2aedc342587f1b080d7303229cf5e8947738a8ef1d51f835e9e";
+// The same over the blob ids of '[package]\nname = "store"\n' and of 'store'.
+const DIGEST_STORE_TOML: &str = "47f25783994834edcde3b0934d7ab0326c0b5352dd09f53ed65dbdf5811add00";
+const DIGEST_STORE_LIB: &str = "54b91ca50c3c0306d5c4412027f2727664680c8193a39e42927ab4bddd8a3b46";
 
 /// A measure that names one number, `speed`, with a limit: the check `unit` at line 2, column 6 of the top file.
 const MEASURE_FILE: &str =
@@ -195,10 +199,10 @@ fn receipt_from_run_records_the_run() {
     let every_file = [("Cargo.lock", DIGEST_LOCK), ("docs/x.md", DIGEST_X), ("src/a.rs", DIGEST_A)];
     let measure_files = vec![CheckFile { path: "jin.toml".into(), text: MEASURE_FILE.into() }];
     let measure = read_checks(&measure_files, &|_| false).checks.into_iter().next().expect("the measure reads");
-    let measure_hash = check_definition_hash_with(&measure, &measure_files);
+    let measure_hash = check_definition_hash_with_index(&measure, &CheckIndex::new(&measure_files));
     // The fixture is only worth its rows if its numbers change the hash.
-    assert_ne!(measure_hash, check_definition_hash_with(&measure, &[]));
-    let measure_definition = definition_json(&measure, &measure_files);
+    assert_ne!(measure_hash, check_definition_hash_with_index(&measure, &CheckIndex::new(&[])));
+    let measure_definition = definition_json(&measure, &CheckIndex::new(&measure_files));
     let measured = |receipt: Receipt| Receipt {
         check: CheckPart {
             definition: measure_definition.clone(),
@@ -208,7 +212,6 @@ fn receipt_from_run_records_the_run() {
         ..receipt
     };
     let over = Outcome { verdict: Verdict::Failed, reason: "speed 100 is above its max 10".into(), exit_code: Some(0) };
-    let empty_log = || LogPart { chars: 0, hash: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855".into() };
     let rows: Vec<Row> = vec![
         (
             "a failed cargo run: counts, a scrubbed failure, the gone test, the tool's version scrubbed",
@@ -216,7 +219,7 @@ fn receipt_from_run_records_the_run() {
             Vec::new(),
             covered("feed"),
             CheckRun { missing: names(&["t_gone"]), ..run(failed.clone(), entries, Some((2500, Some(1250)))) },
-            inputs(RunScope::Whole, &[("cargo", "cargo 1.80.0 (/home/me/.cargo)")], "h\u{e9}llo\n".as_bytes()),
+            inputs(RunScope::Whole, &[("cargo", "cargo 1.80.0 (/home/me/.cargo)")]),
             Receipt {
                 tools: [("cargo".to_string(), "cargo 1.80.0 ([path])".to_string())].into_iter().collect(),
                 ..expected(
@@ -226,8 +229,6 @@ fn receipt_from_run_records_the_run() {
                     cargo_tests,
                     Some(2.5),
                     Some(1.25),
-                    // printf 'h\303\251llo\n' | shasum -a 256: 7 bytes, 6 characters.
-                    LogPart { chars: 6, hash: "b95becd154aa095f76c4ca47a5aeb8350d6dfcb838404edfc9dae06628de938d".into() },
                 )
             },
             scrubbed,
@@ -244,27 +245,29 @@ fn receipt_from_run_records_the_run() {
             Vec::new(),
             covered("feed"),
             not_started.clone(),
-            inputs(RunScope::NoCheckFile, &[], b""),
-            expected(
-                &check(),
-                code("feed", "feed", "whole", &[], &every_file),
-                missing.clone(),
-                no_tests(&test_list_hash(&[])),
-                None,
-                None,
-                empty_log(),
-            ),
+            RunInputs { log: LogPart::default(), ..inputs(RunScope::NoCheckFile, &[]) },
+            Receipt {
+                log: LogPart::default(),
+                ..expected(
+                    &check(),
+                    code("feed", "feed", "whole", &[], &every_file),
+                    missing.clone(),
+                    no_tests(&test_list_hash(&[])),
+                    None,
+                    None,
+                )
+            },
             Vec::new(),
             json!([]),
             (None, None, None),
         ),
         (
-            "a package cover, no hash after the run, no CPU reading, a log that is not UTF-8",
+            "a package cover, no hash after the run, no CPU reading",
             package.clone(),
             Vec::new(),
             two_packages("feed"),
             CheckRun { code_after: None, ..run(proven.clone(), Vec::new(), Some((1000, None))) },
-            RunInputs { replaces: names(&["0123456789abcdef", "fedcba9876543210"]), ..inputs(RunScope::Failed, &[], b"a\xffb") },
+            RunInputs { replaces: names(&["0123456789abcdef", "fedcba9876543210"]), ..inputs(RunScope::Failed, &[]) },
             expected(
                 &package,
                 code(
@@ -282,8 +285,6 @@ fn receipt_from_run_records_the_run() {
                 no_tests(&test_list_hash(&[])),
                 Some(1.0),
                 None,
-                // printf 'a\377b' | shasum -a 256: the bad byte reads as one character.
-                LogPart { chars: 3, hash: "01ce0241d2a0e71a4fecd5a8d71157fe2787197732fc15d889cbcf36c38e3c68".into() },
             ),
             Vec::new(),
             json!([]),
@@ -297,7 +298,7 @@ fn receipt_from_run_records_the_run() {
             run(over.clone(), Vec::new(), Some((1000, Some(500)))),
             RunInputs {
                 numbers: vec![Number { name: "speed".into(), value: 100.0, unit: "ops".into() }],
-                ..inputs(RunScope::Whole, &[], b"speed=100 ops\n")
+                ..inputs(RunScope::Whole, &[])
             },
             measured(expected(
                 &measure,
@@ -306,8 +307,6 @@ fn receipt_from_run_records_the_run() {
                 no_tests(&test_list_hash(&[])),
                 Some(1.0),
                 Some(0.5),
-                // printf 'speed=100 ops\n' | shasum -a 256.
-                LogPart { chars: 14, hash: "f5c0244d412d11a47f6837b3765e393ddb16680df070ae526e1f27fa7c820b77".into() },
             )),
             Vec::new(),
             json!([]),
@@ -319,7 +318,7 @@ fn receipt_from_run_records_the_run() {
             measure_files,
             covered("feed"),
             not_started,
-            inputs(RunScope::Whole, &[], b""),
+            inputs(RunScope::Whole, &[]),
             measured(expected(
                 &measure,
                 code("feed", "feed", "whole", &[], &every_file),
@@ -327,7 +326,6 @@ fn receipt_from_run_records_the_run() {
                 no_tests(&test_list_hash(&[])),
                 None,
                 None,
-                empty_log(),
             )),
             Vec::new(),
             json!([]),
@@ -335,8 +333,11 @@ fn receipt_from_run_records_the_run() {
         ),
     ];
     for (name, check, files, covered, run, inputs, receipt, test_names, results, added) in rows {
-        let (scope, log) = (inputs.scope, inputs.log.clone());
-        let out = receipt_from_run(&check, &files, &covered, &run, inputs).expect(name);
+        let scope = inputs.scope;
+        // The package row's paths as `checks::package_cover` resolves `store` in `two_packages`: its folder and the
+        // top's lock file.
+        let package = matches!(check.cover, Cover::Package(_)).then(|| names(&["Cargo.lock", "crates/store"]));
+        let out = receipt_from_run(&check, &CheckIndex::new(&files), &covered, package.as_deref(), &run, inputs).expect(name);
         let id = out.sealed.receipt.id.clone();
         assert!(id.len() == 16 && id.chars().all(|c| c.is_ascii_hexdigit()), "{name}: id {id}");
         assert!(out.sealed.text.contains(&format!("\"id\": \"{id}\"")), "{name}: the text holds the id");
@@ -351,6 +352,6 @@ fn receipt_from_run_records_the_run() {
         let built = Receipt { build: Some(this_build().into()), ..receipt };
         assert_eq!(Receipt { id: String::new(), signature: None, ..out.sealed.receipt }, built, "{name}");
         assert_eq!(out.test_names, test_names, "{name}");
-        assert_eq!((out.scope, out.log, out.results), (scope, log, results), "{name}");
+        assert_eq!((out.scope, out.results), (scope, results), "{name}");
     }
 }

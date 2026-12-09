@@ -1,5 +1,5 @@
 //! Item 14: in a session, the saving in `--json` equals a hand count and the line matches it; the same receipt in the
-//! same session counts once.
+//! same session counts once (docs/spec/SPEC-jin.md s16, SPEC-savings).
 use std::fs;
 use std::path::Path;
 

@@ -4,9 +4,9 @@ use std::path::Path;
 use super::run_plan_for::run_plan_for;
 use crate::args::RunArgs;
 use crate::record::adhoc_check;
-use checks::Check;
+use checks::{Check, CheckIndex};
 use receipts::{
-    CheckPart, CodePart, Dispute, FailingTest, LogPart, Outcome, Receipt, RunScope, TestsPart, TimePart,
+    CheckPart, CodePart, Dispute, FailingTest, LogPart, Narrowing, Outcome, Receipt, RunScope, TestsPart, TimePart,
 };
 use runners::CoveredCode;
 
@@ -32,6 +32,7 @@ fn receipt(id: &str, failing: &[&str]) -> Receipt {
             commit: None,
             clean: None,
             sealed: false,
+            ..Default::default()
         },
         platform: "macos-aarch64".into(),
         tools: BTreeMap::new(),
@@ -72,13 +73,15 @@ fn run_plan_for_runs_the_failing_tests_or_the_whole_check() {
             (&[], RunScope::Whole, Some("list-r1"), &["d1", "d2"])),
         ("a local run has no check file", &plain, true, None, None, (&[], RunScope::NoCheckFile, None, &[])),
     ];
-    for (name, args, local, latest, dispute, (names, scope, last_list, replaces)) in rows {
+    for (name, args, local, latest, dispute, (names, scope, last_list, settles)) in rows {
         let covered = CoveredCode { entries: Vec::new(), hash: "c0de".into() };
-        let plan = run_plan_for(&check, &[], Path::new("/top"), covered, latest, dispute, args, local)
+        let narrowing = Narrowing::default();
+        let index = CheckIndex::new(&[]);
+        let plan = run_plan_for(&check, &index, Path::new("/top"), covered, None, latest, dispute, args, local, &narrowing)
             .unwrap_or_else(|reason| panic!("{name}: {reason}"));
         assert_eq!(plan.names, names, "{name}");
         assert_eq!(plan.scope, scope, "{name}");
         assert_eq!(plan.last_list.as_deref(), last_list, "{name}");
-        assert_eq!(plan.replaces, replaces, "{name}");
+        assert_eq!(plan.settles, settles, "{name}");
     }
 }

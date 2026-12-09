@@ -6,7 +6,7 @@ use crate::value_error::ValueError;
 fn read(value: &str) -> Result<u64, ValueError> {
     let text = format!("limit = {value}");
     let doc = DeTable::parse(&text).unwrap();
-    as_limit(doc.get_ref().get("limit").unwrap())
+    as_limit(doc.get_ref().get("limit").unwrap(), "limit")
 }
 
 #[test]

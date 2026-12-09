@@ -27,3 +27,21 @@ fn double_dash_with_nothing_after_is_refused_even_after_a_selector() {
     let err = parse_run(&strings(&["unit", "--"])).map(|_| ()).map_err(|e| e.what);
     assert_eq!(err, Err("ccjin run -- needs a command".to_string()));
 }
+
+#[test]
+fn anywhere_and_flaky_ok_are_set_and_here_changes_nothing() {
+    let unit = || strings(&["unit"]);
+    let rows: [(&[&str], RunArgs); 5] = [
+        (&["--anywhere"], RunArgs { anywhere: true, ..RunArgs::default() }),
+        (&["unit", "--flaky-ok"], RunArgs { selectors: unit(), flaky_ok: true, ..RunArgs::default() }),
+        (&["--here"], RunArgs::default()),
+        (&["unit", "--here"], RunArgs { selectors: unit(), ..RunArgs::default() }),
+        (
+            &["--flaky-ok", "--here", "unit", "--anywhere"],
+            RunArgs { selectors: unit(), anywhere: true, flaky_ok: true, ..RunArgs::default() },
+        ),
+    ];
+    for (words, expected) in rows {
+        assert_eq!(parse_run(&strings(words)), Ok(expected), "{words:?}");
+    }
+}

@@ -3,12 +3,13 @@ use std::{fs, time::Duration};
 use receipts::{
     answer_on_platform, current_platform, narrowed_candidates, open_store, proof_at_commit_with,
     read_receipt_file, seal_receipt, seal_receipt_built, signature_valid, standing_for_key,
-    CheckRules, Narrowing, RunScope,
+    CheckRules, LogPart, Narrowing, RunScope,
 };
 use serde_json::json;
 use tempfile::tempdir;
 
 use crate::git_support::{check, commit, init, key, matching, CHECK};
+use crate::store::publish_fixture;
 
 const BUILD: &str = "build-one";
 const INTERVAL: Duration = Duration::from_millis(10);
@@ -33,7 +34,8 @@ fn only_validly_signed_receipts_count_in_lookup_and_proof() {
             _ => unreachable!(),
         };
         let mut store = open_store(repo).unwrap();
-        assert!(store.publish(&sealed, &names, RunScope::Whole, b"", &json!({})).unwrap().shared, "{kind}");
+        let (sealed, published) = publish_fixture(&mut store, &sealed, &names, RunScope::Whole, b"", &json!({})).unwrap();
+        assert!(published.shared, "{kind}");
         let narrowing = Narrowing { now_ms: 300, ..Default::default() };
         let standing = standing_for_key(&store.receipts("unit"), &key, &CheckRules::default(), &narrowing);
         assert_eq!(standing.answer.as_ref().map(|a| a.receipt.id.as_str()), counts.then_some(sealed.receipt.id.as_str()), "{kind}");
@@ -54,11 +56,12 @@ fn build_narrows_answer_and_write_back() {
     let key = key(repo, &check);
     let (plain, names) = matching(&key, &check, 100);
     let sealed = seal_receipt_built(plain.receipt, BUILD);
-    let id = &sealed.receipt.id;
-    let directory_file = repo.join(format!("validation/jin/unit/{id}.json"));
     let results = json!([{ "name": names[0] }, { "name": names[1] }]);
     let mut store = open_store(repo).unwrap();
-    assert!(store.publish(&sealed, &names, RunScope::Whole, b"", &results).unwrap().shared);
+    let (sealed, published) = publish_fixture(&mut store, &sealed, &names, RunScope::Whole, b"", &results).unwrap();
+    assert!(published.shared);
+    let id = &sealed.receipt.id;
+    let directory_file = repo.join(format!("validation/jin/unit/{id}.json"));
     let wrong = Narrowing { build: Some("other".into()), ..Default::default() };
     let right = Narrowing { build: Some(BUILD.into()), ..Default::default() };
     for (narrowing, expected) in [(&wrong, None), (&right, Some(id.as_str()))] {
@@ -66,14 +69,14 @@ fn build_narrows_answer_and_write_back() {
         let answer = answer_on_platform(&candidates, &key, &CheckRules::default(), &current_platform());
         assert_eq!(answer.answer.as_ref().map(|a| a.receipt.id.as_str()), expected);
     }
-    assert!(!store.write_back_narrowed_locked(id, &wrong, INTERVAL, &mut |_| {}).unwrap());
+    assert!(!store.write_back_narrowed_locked_parallel(id, &wrong, false, INTERVAL, &mut |_| {}).unwrap());
     assert_eq!(fs::read(&directory_file).unwrap(), sealed.text.as_bytes());
     drop(store);
     fs::remove_file(&directory_file).unwrap();
     let mut store = open_store(repo).unwrap();
-    assert!(!store.write_back_narrowed_locked(id, &wrong, INTERVAL, &mut |_| {}).unwrap());
+    assert!(!store.write_back_narrowed_locked_parallel(id, &wrong, false, INTERVAL, &mut |_| {}).unwrap());
     assert!(!directory_file.exists());
-    assert!(store.write_back_narrowed_locked(id, &right, INTERVAL, &mut |_| {}).unwrap());
+    assert!(store.write_back_narrowed_locked_parallel(id, &right, false, INTERVAL, &mut |_| {}).unwrap());
     assert_eq!(fs::read(&directory_file).unwrap(), sealed.text.as_bytes());
 }
 
@@ -86,11 +89,12 @@ fn built_receipt_round_trips_store_and_directory() {
     let key = key(repo, &check);
     let (plain, names) = matching(&key, &check, 100);
     let sealed = seal_receipt_built(plain.receipt, BUILD);
+    let mut store = open_store(repo).unwrap();
+    let (sealed, published) = publish_fixture(&mut store, &sealed, &names, RunScope::Whole, b"", &json!({})).unwrap();
+    assert!(published.shared);
     let id = &sealed.receipt.id;
     let local_file = repo.join(format!(".jin/receipts/unit/{id}.json"));
     let directory_file = repo.join(format!("validation/jin/unit/{id}.json"));
-    let mut store = open_store(repo).unwrap();
-    assert!(store.publish(&sealed, &names, RunScope::Whole, b"", &json!({})).unwrap().shared);
     assert_eq!(fs::read(&local_file).unwrap(), sealed.text.as_bytes());
     assert!(signature_valid(&store.receipt(id).unwrap().receipt));
     assert_eq!(fs::read(&directory_file).unwrap(), sealed.text.as_bytes());
@@ -127,13 +131,22 @@ fn unsigned_receipt_keeps_id_and_omits_new_members() {
     init(repo);
     let check = check(CHECK);
     let key = key(repo, &check);
-    let (sealed, names) = matching(&key, &check, 100);
-    assert_eq!(sealed.receipt.id, "7bdca488ac644ecb");
+    let (plain, names) = matching(&key, &check, 100);
+    let mut receipt = plain.receipt;
+    // The empty log's part (its hash `shasum -a 256` of no bytes), the part `publish_fixture` seals in for its
+    // empty log, so publishing keeps the id.
+    receipt.log = LogPart { chars: 0, hash: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855".into() };
+    let sealed = seal_receipt(receipt);
+    // Computed outside the code: the first 16 hex of the SHA-256 of this receipt's sorted compact JSON without its id
+    // and signature.
+    const ID: &str = "a5c8f493845f5821";
+    assert_eq!(sealed.receipt.id, ID, "{}", sealed.text);
     let value: serde_json::Value = serde_json::from_str(&sealed.text).unwrap();
     assert!(value.get("build").is_none());
     assert!(value.get("signature").is_none());
     let mut store = open_store(repo).unwrap();
-    assert!(store.publish(&sealed, &names, RunScope::Whole, b"", &json!({})).unwrap().shared);
-    let file = repo.join(format!("validation/jin/unit/{}.json", sealed.receipt.id));
-    assert_eq!(read_receipt_file(&file).unwrap().id, sealed.receipt.id);
+    let (_, published) = publish_fixture(&mut store, &sealed, &names, RunScope::Whole, b"", &json!({})).unwrap();
+    assert!(published.shared);
+    let file = repo.join(format!("validation/jin/unit/{ID}.json"));
+    assert_eq!(read_receipt_file(&file).unwrap().id, ID);
 }

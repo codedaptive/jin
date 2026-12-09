@@ -1,22 +1,37 @@
 mod support;
+mod build_time_from_log;
+mod command_counts;
 mod item8;
 mod item9;
+mod idle;
 mod item18;
 mod item20;
 mod missing;
 mod results_aside;
 mod submodule_key;
 mod left_out_key;
+mod pattern_left_out_key;
 mod jj_left_out_key;
+mod jj_deleted_outside;
+mod git_add_id;
 mod submodule_pin;
 mod package_cover;
+mod package_stood_still;
 mod cover_glob;
 mod sealed_submodule;
 mod sealed_versions;
 mod tool_versions;
+mod scripted_cargo;
+#[cfg(unix)]
+mod missing_from_disk;
+#[cfg(unix)]
+mod unreadable_cargo;
+#[cfg(unix)]
+mod unreadable_runners;
 mod pinning;
 mod swift;
 mod pytest;
+mod pytest_quiet;
 mod flaky;
 mod reach;
 mod go;
@@ -25,3 +40,8 @@ mod reproduce;
 mod relative_program;
 mod reproduce_failed_checkout;
 mod measure;
+mod folder_read;
+mod outside_state;
+mod way_finding;
+mod learn;
+mod sparse_clean;

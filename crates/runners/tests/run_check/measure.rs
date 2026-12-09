@@ -33,7 +33,6 @@ fn measure_reports_named_numbers_and_verdicts() {
             name: (*name).into(), min: *min, max: *max,
         }).collect();
         let watch = Watch {
-            hang_window: Watch::default().hang_window,
             tick: Duration::from_millis(100),
             kill_grace: Duration::from_secs(1),
             alive_every: None,
@@ -58,6 +57,43 @@ fn measure_reports_named_numbers_and_verdicts() {
             assert_eq!(result.numbers[1].unit, "ms");
         }
     }
+}
+
+#[test]
+fn measure_never_counts_tests() {
+    let rows = [
+        ("no runner", None, "printf 'p50_ms=12.5 ms\n'", "echo p50_ms=12.5 ms"),
+        (
+            "cargo runner, libtest lines", Some("cargo"),
+            "printf '%s\n' 'running 2 tests' 'test adds ... ok' 'test subtracts ... FAILED' 'test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s' 'p50_ms=12.5 ms'",
+            "echo running 2 tests & echo test adds ... ok & echo test subtracts ... FAILED & echo test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s & echo p50_ms=12.5 ms",
+        ),
+    ];
+    let mut failures = Vec::new();
+    for (label, runner, unix, windows) in rows {
+        let row = std::panic::catch_unwind(|| {
+            let dir = TempDir::new();
+            let check = check(Kind::Measure, runner, &shell(unix, windows));
+            let numbers = [MeasureNumber { name: "p50_ms".into(), min: None, max: None }];
+            let watch = Watch {
+                tick: Duration::from_millis(100),
+                kill_grace: Duration::from_secs(1),
+                alive_every: None,
+                pass_through: false,
+            };
+            let result = run_measure_and_versions(
+                &check, &numbers, &dir.path(""), &dir.outside("output.log"),
+                &dir.outside("scratch"), &watch, &RunOptions::default(),
+            ).0;
+            assert_eq!(result.run.outcome.verdict, Verdict::Proven, "{label}: {}", result.run.outcome.reason);
+            assert!(result.run.entries.is_empty(), "{label}: entries: {:?}", result.run.entries);
+            assert!(!result.run.tests_not_counted, "{label}: tests_not_counted");
+        });
+        if row.is_err() {
+            failures.push(label);
+        }
+    }
+    assert!(failures.is_empty(), "failed rows: {failures:?}");
 }
 
 #[test]
@@ -87,7 +123,6 @@ fn run_measure_and_versions_gives_the_versions_of_the_run() {
             check.tools = vec![probe.to_str().unwrap().to_owned()];
         }
         let watch = Watch {
-            hang_window: Watch::default().hang_window,
             tick: Duration::from_millis(100),
             kill_grace: Duration::from_secs(1),
             alive_every: None,

@@ -1,4 +1,4 @@
-use super::{max_age_value::max_age_value, option_error::option_error, ProvenArgs, UsageError};
+use super::{option_error::option_error, time_value::time_value, ProvenArgs, UsageError};
 
 /// `ccjin proven`'s words after the verb: exactly one commit.
 pub(crate) fn parse_proven(words: &[String]) -> Result<ProvenArgs, UsageError> {
@@ -10,8 +10,9 @@ pub(crate) fn parse_proven(words: &[String]) -> Result<ProvenArgs, UsageError> {
             "--json" => args.json = true,
             "--sealed" => args.sealed = true,
             "--here" => args.here = true,
+            "--flaky-ok" => args.flaky_ok = true,
             w if w == "--max-age" || w.starts_with("--max-age=") => {
-                args.max_age_ms = Some(max_age_value(w, &mut rest, "proven")?)
+                args.max_age_ms = Some(time_value("--max-age", w, &mut rest, "proven")?)
             }
             w if w.starts_with('-') => return Err(option_error(w, "proven")),
             _ => commits.push(word.clone()),

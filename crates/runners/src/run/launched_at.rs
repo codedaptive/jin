@@ -9,13 +9,13 @@ use super::pipenv_starts::pipenv_starts;
 use super::pipx_starts::pipx_starts;
 use super::pnpm_starts::pnpm_starts;
 use super::poetry_starts::poetry_starts;
-use super::program_base_name::program_base_name;
 use super::python_starts::python_starts;
 use super::rustup_starts::rustup_starts;
 use super::rye_starts::rye_starts;
 use super::uv_starts::uv_starts;
 use super::xcrun_starts::xcrun_starts;
 use super::yarn_starts::yarn_starts;
+use checks::program_base_name;
 
 /// The index of the word naming what the launcher at `run[at]` starts, chosen by the launcher's base name, each read
 /// from that launcher's own help, man page or source (each reader's doc says which); None for a program with no reader

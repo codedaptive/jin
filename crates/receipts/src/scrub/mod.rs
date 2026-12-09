@@ -1,11 +1,14 @@
 //! The scrub: what a shared receipt may hold (no outside path, host name, env value or secret).
 
 mod host_name;
+mod is_absolute;
 mod is_separator;
 mod is_token_char;
 mod looks_secret;
 mod machine_label;
+mod markers;
 mod message_limit;
+mod path_stops;
 mod person_values;
 mod remove_secrets;
 mod replace_env_values;
@@ -20,11 +23,14 @@ mod secret_value_start;
 mod word_core;
 
 pub use host_name::host_name;
+use is_absolute::is_absolute;
 use is_separator::is_separator;
 use is_token_char::is_token_char;
 pub use looks_secret::looks_secret;
 pub use machine_label::machine_label;
+use markers::{ENV, HOST, PATH};
 pub use message_limit::MESSAGE_LIMIT;
+use path_stops::PATH_STOPS;
 use person_values::person_values;
 pub use remove_secrets::remove_secrets;
 use replace_env_values::replace_env_values;
@@ -46,6 +52,8 @@ mod host_name_integration;
 #[cfg(test)]
 #[path = "scrub_text_env_tests.rs"]
 mod scrub_text_env_integration;
+#[cfg(test)]
+mod is_absolute_tests;
 #[cfg(test)]
 mod is_separator_tests;
 #[cfg(test)]

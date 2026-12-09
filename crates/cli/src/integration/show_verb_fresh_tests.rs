@@ -4,6 +4,7 @@ use super::publish_receipt::publish_receipt;
 use super::run_verb_support_tests::invoke;
 use super::scratch_repo::{Scratch, CHECK};
 use super::shell_words::shell_words;
+use super::staged_fixture_log::staged_fixture_log;
 use crate::build_id::this_build;
 use receipts::{RunScope, Verdict};
 
@@ -33,8 +34,10 @@ fn fixture(measure: bool, shared: bool, newest: bool, declared: bool) -> (Scratc
         older.outcome.verdict = Verdict::Failed;
         older.time.started_ms = now - 10_800_000;
         let sealed = receipts::seal_receipt_built(older, this_build());
-        let published = receipts::open_store(&repo.0).unwrap().publish(
-            &sealed, &["t_alpha".to_string()], RunScope::Whole, b"log", &Default::default(),
+        let mut store = receipts::open_store(&repo.0).unwrap();
+        let staged = staged_fixture_log(&store, b"log");
+        let published = store.publish_staged(
+            &sealed, &["t_alpha".to_string()], RunScope::Whole, staged, &Default::default(),
         ).unwrap();
         assert!(published.shared);
     }
@@ -42,8 +45,10 @@ fn fixture(measure: bool, shared: bool, newest: bool, declared: bool) -> (Scratc
     receipt.time.started_ms = now - 7_200_000;
     let sealed = receipts::seal_receipt_built(receipt, this_build());
     let scope = if shared { RunScope::Whole } else { RunScope::NoCheckFile };
-    let published = receipts::open_store(&repo.0).unwrap().publish(
-        &sealed, &["t_alpha".to_string()], scope, b"log", &Default::default(),
+    let mut store = receipts::open_store(&repo.0).unwrap();
+    let staged = staged_fixture_log(&store, b"log");
+    let published = store.publish_staged(
+        &sealed, &["t_alpha".to_string()], scope, staged, &Default::default(),
     ).unwrap();
     assert_eq!(published.shared, shared);
     repo.commit("fixture");

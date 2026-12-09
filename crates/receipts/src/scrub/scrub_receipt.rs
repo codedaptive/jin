@@ -8,7 +8,10 @@ use super::{scrub_message, scrub_test_name, scrub_text, ScrubContext};
 /// (`scrub_test_name`, spec s7 scrub paragraph). The check's
 /// definition comes from the check file, already in the repository, and the hashes and machine label hold nothing
 /// to take out, so they stay as given; so do a reach run's base, a commit id, and its base receipt, which was
-/// shared before and so already scrubbed. Scrub, then seal.
+/// shared before and so already scrubbed. Each `outside` entry and its state pass as given too: the entry is recorded
+/// exactly as `jin.toml` declares it, absolute or relative, with nothing worked out on the machine, so the check file
+/// already in the repository holds it (spec s7); beside it is only the state, digests and a commit id.
+/// Scrub, then seal.
 /// The parts a `FullReceipt` adds are scrubbed by `scrub_full_receipt`.
 pub fn scrub_receipt(mut receipt: Receipt, ctx: &ScrubContext) -> Receipt {
     for failure in receipt.tests.failures.iter_mut().chain(receipt.flaky.iter_mut()) {

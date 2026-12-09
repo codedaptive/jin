@@ -1,6 +1,8 @@
 use super::glob_problems::glob_problems;
 use super::unmatched_globs_tests::{one_check, read};
 use checks::Problem;
+use checks::CheckIndex;
+use std::cell::OnceCell;
 
 /// The problem at jin.toml:`line`:`col` for the glob `item`.
 fn unmatched(line: usize, col: usize, item: &str) -> Problem {
@@ -40,6 +42,8 @@ fn glob_problems_names_each_glob_matching_no_file() {
     ];
     for (case, text, want) in rows {
         let (files, checks) = read(&text);
-        assert_eq!(glob_problems(&checks, &files, &paths, &not_checked_out), want, "{case}");
+        let places = checks.iter().map(|_| OnceCell::new()).collect::<Vec<_>>();
+        let index = CheckIndex::new(&files);
+        assert_eq!(glob_problems(&checks, &places, &index, &paths, &not_checked_out), want, "{case}");
     }
 }

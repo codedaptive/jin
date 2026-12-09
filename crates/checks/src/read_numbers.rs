@@ -118,3 +118,7 @@ fn read_limit(limits: &DeTable<'_>, bound: &str, name: &str, errors: &mut Vec<Va
     }
     number
 }
+
+#[cfg(test)]
+#[path = "read_numbers_tests.rs"]
+mod read_numbers_tests;

@@ -2,7 +2,7 @@ use super::is_js_launcher::is_js_launcher;
 use crate::run::tool_at;
 use std::path::Path;
 
-/// The check's `run` words narrowed to the test files Ting named (s13 `--reach`): `run` with the files appended as
+/// The check's `run` words narrowed to the test files Tessera named (s13 `--reach`): `run` with the files appended as
 /// vitest's positional file filters, in the order given. None when no file is given, the run does not start vitest
 /// (`tool_at` with `is_js_launcher`, as `failed_command`: under `make test` or `npm test` the files would not reach
 /// vitest), or `run` has any `--` word: after vitest's own words the files would be passed through rather than read

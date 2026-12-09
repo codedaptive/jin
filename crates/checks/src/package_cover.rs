@@ -8,3 +8,7 @@ use crate::{resolve_package_cover, Check, RepoReader};
 pub fn package_cover(check: &Check, reader: &dyn RepoReader) -> Result<Vec<String>, String> {
     resolve_package_cover(check, reader).map_err(|e| e.to_string())
 }
+
+#[cfg(test)]
+#[path = "package_cover_tests.rs"]
+mod package_cover_tests;

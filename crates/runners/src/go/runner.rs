@@ -19,7 +19,7 @@ pub(crate) const RUNNER: Runner = Runner {
     tools: &["go"],
     versions: Some(go_versions),
     version_probe: Some(go_version_probe),
-    probe_starts_launcher: None,
+    probe_plan: None,
     read_run: Some(go_read),
     results_file: false,
     named_command: Some(named_command),
@@ -27,4 +27,7 @@ pub(crate) const RUNNER: Runner = Runner {
     reach_filter: None,
     reach_unplaced: reach_unplaced(),
     build_seconds: None,
+    // with a go.work, go reads every used module's go.mod, and their requirements take part in version
+    // selection for the tested module, so they are inputs, not only way-finding.
+    way_finding: None,
 };

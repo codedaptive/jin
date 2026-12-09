@@ -1,9 +1,10 @@
 // samples/no_test_files.txt is real recorded vitest 4.1.11 output; samples/passed.txt and samples/unhandled_error.txt
 // are real recorded 4.1.12 output (colour codes kept). The skipped, todo, `expected fail`-only and `no tests` summaries are written from the summary
-// format vitest prints (`Tests  <n> <status> | ... (<total>)`, or `no tests` when it counted none): no recorded log
-// has them.
+// format vitest prints (`Tests  <n> <status> | ... (<total>)`, or `no tests` when it counted none) and from
+// the rule's own cases: no recorded log has them.
 
-use super::ran_no_tests;
+use super::{ran_no_tests, read_tests};
+use crate::text::RunLog;
 
 const PASSED: &str = include_str!("samples/passed.txt");
 const NO_TEST_FILES: &str = include_str!("samples/no_test_files.txt");
@@ -25,6 +26,7 @@ fn says_when_no_test_ran() {
         ("a count outside a summary line", "note: Tests 5 passed elsewhere\n".into(), true),
     ];
     for (case, output, expected) in rows {
-        assert_eq!(ran_no_tests(&output), expected, "{case}");
+        let log = RunLog::text(&output);
+        assert_eq!(ran_no_tests(&log, &read_tests(&log)), expected, "{case}");
     }
 }

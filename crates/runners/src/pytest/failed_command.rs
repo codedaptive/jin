@@ -13,7 +13,7 @@ const VALUED: &[&str] = &[
 
 /// The check's `run` words narrowed to the named tests (spec s20 item 11, `--failed`; also `--only`), or None when
 /// no test is named, the run does not start pytest, or a word cannot be told apart as an option's value or a path;
-/// None runs the check whole. It is the runner's reach command too (s13 `--reach`): a test file Ting names is a
+/// None runs the check whole. It is the runner's reach command too (s13 `--reach`): a test file Tessera names is a
 /// pytest node id that names every test in the file, so `--reach` gives it the files as the names. The run starts
 /// pytest when its program is pytest or the word a Python launcher (`is_python_launcher`) starts is pytest
 /// (`tool_at`). Under any other program a `pytest` word is a make

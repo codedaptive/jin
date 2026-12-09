@@ -4,6 +4,7 @@ use toml::de::DeTable;
 
 use crate::cargo_package::CargoPackage;
 use crate::folder_file::folder_file;
+use crate::manifest_file::MANIFEST_FILE;
 use crate::manifest_path::manifest_path;
 use crate::proposal_text::{PROPOSAL_FIX, PROPOSAL_READER};
 use crate::read_toml_file::read_toml_file;
@@ -29,7 +30,7 @@ struct Declared {
 /// ASCII letters, digits, `-` and `_` (Cargo's package-name rule) is unresolved, as is a manifest `read_toml_file`
 /// cannot read. The reader failing to list a folder or read the manifest is a read failure.
 pub(crate) fn read_cargo_package(reader: &dyn RepoReader, folder: &str) -> Result<CargoPackage, CoverError> {
-    let Some(declared) = read_toml_file(reader, folder, "Cargo.toml", PROPOSAL_READER, PROPOSAL_FIX, declared)? else {
+    let Some(declared) = read_toml_file(reader, folder, MANIFEST_FILE, PROPOSAL_READER, PROPOSAL_FIX, declared)? else {
         return Err(CoverError::unresolved(format!(
             "the workspace member `{folder}` has no Cargo.toml: fix the members list, or write jin.toml by hand"
         )));
@@ -104,3 +105,7 @@ fn has_targets(reader: &dyn RepoReader, listing: &[FolderEntry], path: &str) -> 
     }
     Ok(false)
 }
+
+#[cfg(test)]
+#[path = "read_cargo_package_tests.rs"]
+mod read_cargo_package_tests;

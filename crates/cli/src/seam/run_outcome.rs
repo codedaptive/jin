@@ -3,7 +3,8 @@ use crate::report::CheckReport;
 use crate::savings::RunCount;
 use std::path::PathBuf;
 
-/// The answer of `ccjin run`: one report per check, and one count per run made or receipt that answered.
+/// The answer of `ccjin run`: one report per check, and one count per run made or receipt that answered; the
+/// counts also give each check its start and wall in the record of runs.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct RunOutcome {
     pub reports: Vec<CheckReport>,

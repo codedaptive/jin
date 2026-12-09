@@ -35,6 +35,7 @@ pub(crate) fn test_receipt(
             commit: None,
             clean: None,
             sealed: false,
+            outside: Vec::new(),
         },
         platform: platform.into(),
         tools: BTreeMap::new(),
