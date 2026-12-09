@@ -1,6 +1,8 @@
 //! The covered code of a check's folder (spec s8): every entry git sees, read from disk (from the index or the commit
 //! when the folder's sparse patterns leave it out), and the hash over the ones the check covers; and the state of the
 //! inputs a check reads from outside the repository.
+//!
+//! Past 150 lines because it is the module's bridge and declares each file on its own line.
 
 mod absence;
 mod absence_of;
@@ -22,6 +24,8 @@ mod file_bytes;
 mod file_content;
 mod folder_absences;
 mod folder_clean;
+mod folder_kind;
+mod folder_kind_type;
 mod folder_listing;
 mod folder_read;
 mod folder_read_entries;
@@ -30,6 +34,8 @@ mod input_state;
 mod in_receipt_folders;
 mod in_sparse_patterns;
 mod index_ids;
+mod is_jj_name;
+mod is_jj_path;
 mod is_jj_workspace;
 mod jj_read;
 mod jj_sparse;
@@ -40,6 +46,7 @@ mod list_folder;
 mod list_gitlinks;
 mod listed_paths;
 mod missing_from_disk;
+mod nested_entries;
 mod nested_repository;
 mod on_disk;
 mod outside_state;
@@ -99,6 +106,10 @@ mod in_receipt_folders_tests;
 mod in_sparse_patterns_tests;
 #[cfg(test)]
 mod index_ids_tests;
+#[cfg(test)]
+mod is_jj_name_tests;
+#[cfg(test)]
+mod is_jj_path_tests;
 #[cfg(test)]
 mod link_target_bytes_tests;
 #[cfg(test)]

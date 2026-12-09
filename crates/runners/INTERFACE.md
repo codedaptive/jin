@@ -1,13 +1,13 @@
 # runners: the public surface
 
-What this file is: every item `src/lib.rs` exports, grouped by module, with what each promises its caller: what it takes,
-what it gives, when it errs and what it never does. Behaviour is the spec's (`docs/spec/SPEC-jin.md`): an entry names the
-section it serves and does not restate it. A plain data type promises only its fields. A path inside an entry or a
-result is repo-relative and `/`-separated. Modules `go`, `runner` and `sealed` export nothing: the go runner, the
-`Runner` table and the sealed copy are reached only through the run functions. Every item below is also reachable
-through its module's path (`runners::run::run_check` is `runners::run_check`); `cover::read_covered_code` and the
-per-runner modules (`cargo`, `pytest`, `swift`, `vitest`) and the readers `broken`, `command`, `junit` and `text` are
-reached through their module's path only.
+What this file is: every item `src/lib.rs` exports, grouped by module, with what each promises its caller: what it
+takes, what it gives, when it errs and what it never does. Behaviour is the spec's (`docs/spec/SPEC-jin.md`): an entry
+names the section it serves and does not restate it. A plain data type promises only its fields. A path inside an
+entry or a result is repo-relative and `/`-separated. Modules `go`, `runner` and `sealed` export nothing: the go
+runner, the `Runner` table and the sealed copy are reached only through the run functions. Every item below is also
+reachable through its module's path (`runners::run::run_check` is `runners::run_check`); `cover::read_covered_code`
+and the per-runner modules (`cargo`, `pytest`, `swift`, `vitest`) and the readers `broken`, `command`, `junit` and
+`text` are reached through their module's path only.
 
 ## cover (spec s8)
 
@@ -43,9 +43,9 @@ it, so a run's before and after hashes are never one shared read. One read is sh
   together with the package paths it was taken over, as `covered_code_and_package_in` gives them, from one package
   resolution and borrowing the read: no entry is copied. The list is empty for a repository or paths cover. Its only
   error is a package cover that cannot be resolved. For read-only callers that need both, such as status.
-- `covered_hash_in(folder, check)`: the same hash as `covered_code_in(..)?.hash`, borrowing the read: no entry is copied.
-  For read-only callers; a run's before hash is not taken from a shared read. Its package manifests are read through
-  `EntriesReader::at` with the read's `root`.
+- `covered_hash_in(folder, check)`: the same hash as `covered_code_in(..)?.hash`, borrowing the read: no entry is
+  copied. For read-only callers; a run's before hash is not taken from a shared read. Its package manifests are read
+  through `EntriesReader::at` with the read's `root`.
 - `takes_in(path, check, package) -> bool`: whether `check` takes the repository-relative `path` into its covered code:
   `checks::in_cover` with the runner's pinning files and `package` (the paths a package cover resolves to, as
   `covered_hash_and_package_in` gives them), then what `ignore` takes out stays out unless `also` names it.
@@ -90,13 +90,16 @@ it, so a run's before and after hashes are never one shared read. One read is sh
 - `way_finding_reads(check, repo_root)`: `read_folder` then `way_finding_in`.
 - `InputState`, `OutsideState`: the state of one input a check reads from outside the repository, and that state beside
   the entry as the check declares it. A machine path never enters one.
-- `outside_state(check, repo_root)`: one `OutsideState` per `outside` entry, in its order. Nothing there is `Absent`.
-  A file or a plain folder is keyed by its content; a folder that is the top of its own repository by its commit and
-  changes; a git store (a folder git names as its own git directory) by its `HEAD` commit with no changes; a jj
-  workspace that is not colocated (`.jj`, no `.git`) by every file outside any `.jj` folder, at any depth, that its own `.gitignore` files
-  do not ignore, plus every file jj's working-copy commit `@` holds even where a `.gitignore` matches it, read with no
-  git (jj is asked read-only with `--ignore-working-copy`; where those ignore files or jj cannot be read, every file
-  outside any `.jj` folder counts). It writes nothing.
+- `outside_state(check, repo_root)`: one `OutsideState` per `outside` entry, in its order. A path with nothing there
+  (a dangling link included) is `Absent`. A `.jj` entry of any type (a file, a link or a folder) is the digest of no
+  entries and is never read. A file is keyed by its content; a plain folder by every entry under it; a folder that is
+  the top of its own repository by its commit and changes; a git store (a folder git names as its own git directory)
+  by its `HEAD` commit with no changes; a jj workspace that is not colocated (`.jj`, no `.git`) by every entry outside
+  any `.jj` entry, at any depth, that its own `.gitignore` files do not ignore, plus every file jj's working-copy
+  commit `@` holds even where a `.gitignore` matches it (jj is asked read-only with `--ignore-working-copy`; where
+  those ignore files or jj cannot be read, every entry outside any `.jj` entry counts). A checkout or git store found
+  inside a plain folder or a jj workspace counts by its commit (a checkout with its changes too), never by its files.
+  It writes nothing.
 
 ## run (spec s8, s9, s10, s11)
 
@@ -157,9 +160,9 @@ it, so a run's before and after hashes are never one shared read. One read is sh
 - `reach_filter(check)`: the one glob `ts affected --filter` is given for the check's test files, or `None`.
 - `reach_unplaced(check)`: globs of files the check's runner reads by name that Tessera cannot place; a change to one
   sends the reach run whole. Empty when the runner has none.
-- `run_reach_and_versions(check, files, repo_root, log, scratch, watch, options)`: a reach run as `run_check_and_versions`
-  makes a run, with the same watch, hang and limit, and no named tests and no rerun; `None`, with nothing started, when
-  `reach_command` gives `None`. Its `missing` is always empty.
+- `run_reach_and_versions(check, files, repo_root, log, scratch, watch, options)`: a reach run as
+  `run_check_and_versions` makes a run, with the same watch, hang and limit, and no named tests and no rerun;
+  `None`, with nothing started, when `reach_command` gives `None`. Its `missing` is always empty.
 
 ## learn (spec s8)
 

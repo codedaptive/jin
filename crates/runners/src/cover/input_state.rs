@@ -5,9 +5,10 @@
 pub enum InputState {
     /// A file: the digest of its content and exec bit, as `receipts::bytes_digest` gives it.
     File { digest: String },
-    /// A plain folder: the digest of every entry under it, as `tree_digest` gives it; for a jj workspace with no
-    /// `.git`, every file outside any `.jj` folder that its `.gitignore` files do not ignore, plus every file jj's `@`
-    /// holds.
+    /// A plain folder: the digest of the entries under it, as `tree_digest` gives it; for a jj workspace with no
+    /// `.git`, the entries its `.gitignore` files do not ignore, plus every file jj's `@` holds; for a declared `.jj`
+    /// entry of any type (a file, a link or a folder), the digest of no entries. In all of them a `.jj` entry of any
+    /// type is never read, and a checkout or git store inside counts by its commit (a checkout with its changes too).
     Folder { digest: String },
     /// A folder that is the top of its own repository, or a git store (a bare repository, a jj workspace's store): the
     /// commit it is on (empty when it has none) and the SHA-256 of its changes not yet committed (the SHA-256 of no
