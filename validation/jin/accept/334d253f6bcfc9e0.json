@@ -2624,10 +2624,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "29def17aba5e1185",
+  "id": "334d253f6bcfc9e0",
   "log": {
-    "chars": 4786,
-    "hash": "d990cb705c8a7509922b1dbd7b46bf05414df81d88c7be4b6af43748771ed3b9"
+    "chars": 4621,
+    "hash": "f36401a0f951e98c3389ba70d3368d6ea23c743d63b3554ebdcf23ffbd2c766f"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -2640,7 +2640,7 @@
     "af1b62668b6cfb5e"
   ],
   "selection": "all",
-  "signature": "207642ca93b1db7e567ec86b989b1a9b753388e16a627081cc97040384d13e24",
+  "signature": "e939d875b27f069345a07fa62a918a39b8cb865376def520b32ef891e898a33b",
   "tests": {
     "earlier_list": "db858da27272ec2e",
     "failed": 0,
@@ -2651,11 +2651,11 @@
     "skipped": 0
   },
   "time": {
-    "build_seconds": 31.96,
-    "cpu_seconds": 28.89,
+    "build_seconds": 0.28,
+    "cpu_seconds": 38.65,
     "load": null,
-    "started_ms": 1796852827190,
-    "wall_seconds": 298.285504291
+    "started_ms": 1796853189423,
+    "wall_seconds": 327.71972875
   },
   "tools": {
     "cargo": "1.100.1",
