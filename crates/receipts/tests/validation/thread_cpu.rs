@@ -1,8 +1,8 @@
 //! The calling thread's CPU time (user + system), which V-1 takes around its timed span: unlike wall time it does not
-//! grow when the machine is busy, and unlike the process's CPU time it leaves out the other tests the binary runs
-//! beside V-1. Uses `unsafe` for one system call, since the standard library has no per-thread CPU clock: on unix
-//! `clock_gettime(CLOCK_THREAD_CPUTIME_ID)`, on Windows `GetThreadTimes`. `GetThreadTimes` advances in clock ticks
-//! (about 15.6 ms), so on Windows the measure is coarse.
+//! count the time the thread waits for a CPU, and unlike the process's CPU time it leaves out the other tests the
+//! binary runs beside V-1. Uses `unsafe` for one system call, since the standard library has no per-thread CPU clock:
+//! on unix `clock_gettime(CLOCK_THREAD_CPUTIME_ID)`, on Windows `GetThreadTimes`. `GetThreadTimes` advances in clock
+//! ticks (about 15.6 ms), so on Windows the measure is coarse.
 
 use std::time::Duration;
 

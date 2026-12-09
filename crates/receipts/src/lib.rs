@@ -74,7 +74,7 @@ pub use scrub::{
     scrub_test_name, scrub_text, ScrubContext, MESSAGE_LIMIT,
 };
 pub use store::{
-    open_store, PublishError, PublishLockedError, Published, RefusedCopy, StagedLog, StartMark, Store, SweepFailure,
-    Swept, MOVED_RESULTS, STORE_DIR,
+    open_store, PublishError, PublishLockedError, Published, RefusedCopy, StageLogError, StagedLog, StartMark, Store,
+    SweepFailure, Swept, MOVED_RESULTS, STORE_DIR,
 };
 pub use test_names::{missing_tests, test_list_hash, test_list_text};

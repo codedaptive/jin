@@ -364,8 +364,11 @@ folder lock first unless the check is `parallel`, then the check's lock, both le
     the check's lock, after `refresh`.
   - `stage_log_path(log_path) -> io::Result<StagedLog>`: copies the log into the store's `tmp/` in one streaming pass
     that also counts and hashes it, then syncs it. `StagedLog.log` is the `LogPart` of exactly the copy's bytes,
-    whatever the file holds afterwards; seal from it. An unreadable log is the error, and nothing is left. A staged copy
-    that is never published is removed by the first `open_store` after its process ends.
+    whatever the file holds afterwards; seal from it. An error is an `io::Error` with the failed call's kind and text,
+    wrapping a `StageLogError` that names the side: `Source` when the log at `log_path` cannot be opened or read,
+    `Store` when `tmp/` cannot be made or the copy cannot be created, written or synced. On an error the copy is
+    removed, or, where that fails, the first `open_store` after its process ends removes it; a staged copy that is
+    never published is removed the same way.
   - `publish_staged(sealed, test_names, scope, staged, results)`: keeps a sealed receipt in the store and, when its kind
     allows, in the directory; the log is the staged copy, renamed into `logs/<id>.log` and never copied again. It
     removes the same check's receipts for the platform under another key, and its older unsigned or mismatched ones
@@ -387,12 +390,14 @@ folder lock first unless the check is `parallel`, then the check's lock, both le
     them it always reads the index again, then publishes. It is for a run made outside the folder, whose publish alone
     takes the locks. A lock or index failure never publishes; the staged copy is then removed by the first `open_store`
     after this process ends. The locks are let go on return.
-  - `remove_agreeing(check_id, key)`, `remove_agreeing_locked_parallel(check_id, key, parallel, interval, on_wait)`: when a newest valid receipt of this
-    platform is kept for `key` and the valid ones do not dispute, remove the older receipts of the platform and key
-    whose build signature does not check, and return their ids; older valid receipts that agree stay. Then remove the
-    lists in the check's directory folders that no receipt file names. A reach receipt and other platforms' receipts
+  - `remove_agreeing(check_id, key)`, `remove_agreeing_locked_parallel(check_id, key, parallel, interval, on_wait)`:
+    when a newest valid receipt of this platform is kept for `key` and the valid receipts of `key` that answer do not
+    dispute, remove the older receipts of the platform, of any key and any scope (`not available` aside), whose build
+    signature does not check or, for a reach receipt, whose carried base receipt is not validly signed, and return
+    their ids; older valid receipts stay. Then remove the lists in the check's directory folder, and in each store
+    folder a receipt was removed from, that no receipt file names. A valid reach receipt and other platforms' receipts
     are never removed. It writes the index only when it removed a receipt or a list. The locked form takes the folder
-    lock (unless `parallel`), then the check's lock, and skip them only when nothing would be removed and no unnamed
+    lock (unless `parallel`), then the check's lock, and skips them only when nothing would be removed and no unnamed
     list is there.
   - `write_back_narrowed_locked_parallel`: write a store-only whole run's receipt the narrowing admits into the
     directory and answer whether it is there afterwards; a receipt the narrowing refuses, any other kind, or an unknown
@@ -412,6 +417,9 @@ folder lock first unless the check is `parallel`, then the check's lock, both le
 - `StagedLog`: a log copied into the store's `tmp/` by `stage_log_path`, with its `log` part, waiting for `publish_staged`.
   `path()` is that copy's path, in `tmp/` until `publish_staged` moves it into `logs/<id>.log`; after that nothing is at
   the path.
+- `StageLogError`: the side a `stage_log_path` failure is on, as above: `Source(io::Error)` or `Store(io::Error)`.
+  The `io::Error` returned carries the inner error's kind and Display, so `{error}` prints the OS text; read the side
+  with `error.get_ref().and_then(|inner| inner.downcast_ref::<StageLogError>())`.
 - `PublishError`: `Io`, `ListMismatch` or `LogChanged { path }`.
 - `PublishLockedError`: `Folder` or `Check` (that run lock could not be taken), `Refresh` (the index could not be read
   again), each with the `io::Error`; `Publish` with `publish_staged`'s `PublishError`.

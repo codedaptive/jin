@@ -6,13 +6,14 @@ use crate::lock::{acquire_lock, LockHeld};
 
 use super::layout::INDEX_LOCK_FILE;
 
-/// How often a waiter looks again. The lock is held only for one write and one index save, so a short pause keeps
+/// How often a waiter looks again. A holder only changes `validation/jin/` and saves the index, so a short pause keeps
 /// the wait close to the holder's work; no report is made, so this is only the polling pace.
 const INDEX_LOCK_INTERVAL: Duration = Duration::from_millis(5);
 
-/// Takes the innermost lock, `<base>/index.lock`, held only around one receipt set's write to `validation/jin/` and
-/// the index's build and save, so two writers never lose an index entry. It is held briefly, so its wait is not
-/// reported. The caller may hold the folder's and the check's locks, never the other way round.
+/// Takes the innermost lock, `<base>/index.lock`, held around a writer's change to `validation/jin/` with the index
+/// update and save after it, and around a load's save of a rebuilt index (a load builds the index before taking it),
+/// so two writers never lose an index entry. It is held briefly, so its wait is not reported. The caller may hold the
+/// folder's and the check's locks, never the other way round.
 pub(super) fn hold_index_lock(base: &Path) -> io::Result<LockHeld> {
     acquire_lock(&base.join(INDEX_LOCK_FILE), INDEX_LOCK_INTERVAL, &mut |_| {})
 }
