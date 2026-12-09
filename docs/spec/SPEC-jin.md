@@ -314,7 +314,7 @@ Exit codes are fixed. The first that applies wins. The caller decides what block
 | 2 | Usage error, a problem in a check file, a file under `validation/jin/` that is not a receipt, no check matches, not a git repository, a path a selected check takes in that a sparse folder has not checked out (section 8), a commit that does not resolve |
 | 1 | At least one check failed |
 | 5 | A run hung or broke, or a check is disputed |
-| 3 | A check's runner or tool is not available; or, in a jj folder, jj is not installed and the answer needs jj's list of the paths the folder leaves out (section 8): `run`, `learn`, `status` and `show` by check always read it, `checks` and `init` only for a tracked check file that is not on disk. A jj that runs and fails is not this: `status` answers each check unproven, with why, and the other verbs that need the list stop as broken, 5 |
+| 3 | A check's runner or tool is not available; or, in a jj folder, jj is not installed and the answer needs jj's list of the paths the folder leaves out (section 8): `run`, `learn`, `status` and `show` by check always read it, `checks` and `init` only for a tracked check file that is not on disk. A jj that runs and fails is not this: the verbs that need the list stop as broken, 5, except that `status`, once it has read every check file (section 4), answers each check unproven, with why |
 | 4 | A check ran no test |
 | 7 | A check is `flaky`, and flaky does not count for it (Bob, 2026-12-02) |
 | 6 | A check is unproven: no receipt answers (`ccjin status`, `ccjin proven`), or a `--failed` or `--only` run passed, which does not prove the check |
