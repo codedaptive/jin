@@ -85,8 +85,8 @@ own pin files to every cover by itself: `Cargo.lock` and `rust-toolchain.toml` f
 for pytest. With no `covers`, a check covers the whole repository and runs again after any change.
 
 **A Rust workspace:** one `jin.toml` beside each crate's `Cargo.toml`. `covers = "package"` is the package, the
-packages it depends on by path, and the files at the top of the repository other than `.md` files and its
-`jin.toml`.
+packages it depends on by path, and the files at the top of the repository other than `.md` files and any
+`jin.toml` (no cover takes in a `jin.toml`).
 
 ```toml
 # crates/store/jin.toml
@@ -131,7 +131,7 @@ level  = "unit"
 ```
 
 Behind a launcher (`poetry run pytest`, or `pipenv`, `pdm`, `hatch`, `rye`; `yarn` and `bun` for JavaScript), ccjin
-0.4.0 works the runner out by itself. Releases before 0.4.0 cannot: there, a Python check behind a launcher adds
+0.5.0 works the runner out by itself. Releases before 0.5.0 cannot: there, a Python check behind a launcher adds
 `runner = "pytest"`, which does no harm later.
 
 **A mixed repository:** each language's folder gets its own `jin.toml` as above. A test that crosses them is an
@@ -193,7 +193,7 @@ Code Chi is a family of tools for teams of coding agents. Each is useful alone; 
 | Code Chi Dan (`ccdan`) | Turns a git repository into a working team of coding agents and moves each change from a written task to tested code |
 | Code Chi Ting (`ccting`) | Reads a repository's source into an index and answers questions about the code from it |
 | [Code Chi Tao](https://github.com/codedaptive/tao) (`cctao`) | Checks code against the rules a repository has chosen |
-| **Code Chi Jin** (`ccjin`) | Runs a repository's tests and builds and keeps a receipt of each run. This repository |
+| **Code Chi Jin** (`ccjin`) | Runs a repository's tests and builds and keeps a receipt of each run (this repository) |
 | [Code Chi Wuji](https://github.com/codedaptive/wuji) (`ccwuji`) | Writes git history for a team of agents; the repository stays plain git |
 | Code Chi Xiu (`ccxiu`) | Changes source code by name: edits, renames, moves and deletes across files |
 | [`ccvcslib`](https://github.com/codedaptive/ccvcslib) | The Rust library through which every Code Chi tool asks version control its questions. Jin builds against it |

@@ -23,3 +23,8 @@
 - **A jj that runs and fails is 5 only for the verbs that stop on it.** `status` answers each check unproven, with
   why (exit 6), as ruled in #6718. The first wording put `status` under 5 too. I grouped the verbs by the cause
   without checking each verb's answer, the same slip as in #6715.
+- **`status` is unproven only once it has read every check file** (Coord-cli #7065, from Kong's check of cli
+  wo-cli-126b). With a tracked check file not on disk and a jj that fails, left out and deleted cannot be told apart,
+  so that file cannot be read, and section 4 reads every check file git knows. `status` then does not know which
+  checks there are, so it cannot answer for each: it stops as broken, 5, like the other verbs. The row said `status`
+  is always unproven there.
