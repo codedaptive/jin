@@ -147,6 +147,7 @@ jobs:
         with:
           name: macos-${{ matrix.arch }}
           path: ${{ env.ASSET }}
+          retention-days: 1
 
   build-linux:
     name: Build Linux ${{ matrix.arch }}
@@ -193,6 +194,7 @@ jobs:
         with:
           name: linux-${{ matrix.arch }}
           path: ${{ env.ASSET }}
+          retention-days: 1
 
   # Build holds no signing capability: cargo runs untrusted build scripts.
   build-windows:
@@ -241,17 +243,16 @@ jobs:
         with:
           name: windows-${{ matrix.arch }}-unsigned
           path: ccjin.exe
+          retention-days: 1
 
-  # Trusted, cargo-free sign job: holds the OIDC capability for Azure signing and
-  # runs no build code. Tag push only.
+  # Trusted, cargo-free sign job: holds the Azure signing credentials and runs no
+  # build code. Tag push only.
   sign-windows:
     name: Sign Windows ${{ matrix.arch }}
     if: ${{ startsWith(github.ref, 'refs/tags/') && github.event_name == 'push' }}
     needs: build-windows
     runs-on: windows-latest
-    environment: release
     permissions:
-      id-token: write
       contents: read
     strategy:
       fail-fast: false
@@ -272,18 +273,22 @@ jobs:
         shell: pwsh
         env:
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
         run: |
-          if ([string]::IsNullOrEmpty($env:AZURE_CLIENT_ID)) {
-            Write-Output "::error::AZURE_CLIENT_ID not set: refusing to ship an unsigned Windows asset."
+          $missing = @('AZURE_CLIENT_ID', 'AZURE_CLIENT_SECRET', 'AZURE_TENANT_ID', 'AZURE_SUBSCRIPTION_ID') |
+            Where-Object { [string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable($_)) }
+          if ($missing) {
+            Write-Output "::error::Secret(s) not set: $($missing -join ', '); not shipping an unsigned Windows asset."
             exit 1
           }
 
       - name: Azure login
+        # Service-principal login with the client secret (no OIDC, nothing to set up per repository).
         uses: azure/login@532459ea530d8321f2fb9bb10d1e0bcf23869a43 # v3.0.0
         with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          creds: '{"clientId":"${{ secrets.AZURE_CLIENT_ID }}","clientSecret":"${{ secrets.AZURE_CLIENT_SECRET }}","subscriptionId":"${{ secrets.AZURE_SUBSCRIPTION_ID }}","tenantId":"${{ secrets.AZURE_TENANT_ID }}"}'
 
       - name: Sign binary
         uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
@@ -313,6 +318,7 @@ jobs:
         with:
           name: windows-${{ matrix.arch }}
           path: ${{ env.ASSET }}
+          retention-days: 1
 
   release:
     name: Create Release

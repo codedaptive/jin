@@ -108,8 +108,14 @@ function Test-MinisignSignature([string]$ChecksumsFile, [string]$SigFile, [strin
     }
     $pubKey = Join-Path $WorkDir 'minisign.pub'
     [IO.File]::WriteAllText($pubKey, "untrusted comment: minisign public key BC4D1E6ABCB5B788`n$MinisignPubKeyB64`n", [Text.Encoding]::ASCII)
+    # Windows PowerShell 5.1 turns a native command's stderr line into a terminating error under
+    # 'Stop', even on success; run the call under 'Continue' and judge by the exit code alone.
+    $savedPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
     $result = & minisign -V -p $pubKey -m $ChecksumsFile -x $SigFile 2>&1
-    if ($LASTEXITCODE -ne 0) {
+    $verifyExit = $LASTEXITCODE
+    $ErrorActionPreference = $savedPreference
+    if ($verifyExit -ne 0) {
         Write-Error "ccjin: signature verification FAILED for checksums.txt; do not proceed. $result"
         exit 1
     }

@@ -11,6 +11,48 @@ a codeteam-jj (v5.5) team.
 A Cargo workspace, one crate per lane: `procio` (the one place that runs another program), `checks` (the check
 file), `receipts`, `runners`, and `cli` (the binary `ccjin`).
 
+## Install
+
+You need git and the test tools your checks name (`cargo`, `swift`, `pytest`, `go`, `vitest`, ...). `ccjin` itself is
+one binary for macOS (Apple silicon and Intel), Linux (x86_64 and arm64) and Windows (x64 and arm64).
+
+**curl** (macOS and Linux). The script checks the download against the release's signed `checksums.txt` and installs
+to `~/.ccjin/bin`, linked into `~/.local/bin`; it needs `minisign` for the signature check:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/codedaptive/jin/main/install.sh | sh
+```
+
+**Homebrew** (macOS and Linux):
+
+```sh
+brew install codedaptive/codechi/ccjin
+```
+
+**Windows** (PowerShell). Download the script, review it, then run it; it installs to `%LOCALAPPDATA%\ccjin\bin` and
+adds that folder to your PATH:
+
+```powershell
+irm https://raw.githubusercontent.com/codedaptive/jin/main/install.ps1 -OutFile install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+Each prints the installed version at the end; `ccjin --version` shows it again. `CCJIN_VERSION=v0.5.0` pins a
+release. To remove it: `sh -s -- --uninstall` after the curl line, `brew uninstall ccjin`, or `-Uninstall` on the
+Windows script.
+
+**From source**, with a current stable Rust toolchain:
+
+```sh
+git clone https://github.com/codedaptive/jin
+cd jin
+cargo build --release -p cli
+./target/release/ccjin install
+```
+
+`ccjin install` places `ccjin` in `~/.local/bin` and offers a skill file for coding agents (Claude Code, Codex,
+Cursor); `ccjin uninstall` removes exactly what install placed and never touches a receipt.
+
 ## Adopting ccjin
 
 The full rules are in `docs/spec/SPEC-jin.md` (section 4, the check file; section 6, the verbs; section 10, the
@@ -141,3 +183,20 @@ Every `ccjin run` adds a line to a record kept on the machine (never shared; `st
 the checks run, the checks answered from a receipt and the share answered, the time spent running and the time
 saved, in total and for each repository. A check answered from the same receipt again in the same session or folder
 counts once.
+
+## How it fits Code Chi
+
+Code Chi is a family of tools for teams of coding agents. Each is useful alone; Jin needs none of the others.
+
+| Tool | What it does |
+|---|---|
+| Code Chi Dan (`ccdan`) | Turns a git repository into a working team of coding agents and moves each change from a written task to tested code |
+| Code Chi Ting (`ccting`) | Reads a repository's source into an index and answers questions about the code from it |
+| [Code Chi Tao](https://github.com/codedaptive/tao) (`cctao`) | Checks code against the rules a repository has chosen |
+| **Code Chi Jin** (`ccjin`) | Runs a repository's tests and builds and keeps a receipt of each run. This repository |
+| [Code Chi Wuji](https://github.com/codedaptive/wuji) (`ccwuji`) | Writes git history for a team of agents; the repository stays plain git |
+| Code Chi Xiu (`ccxiu`) | Changes source code by name: edits, renames, moves and deletes across files |
+| [`ccvcslib`](https://github.com/codedaptive/ccvcslib) | The Rust library through which every Code Chi tool asks version control its questions. Jin builds against it |
+
+Tao checks code without running it; Jin runs it. Receipts are plain files in the repository, so whatever saves and
+lands the work carries its proof along.
