@@ -1,7 +1,7 @@
 //! check_json: one check's answer as a JSON object, the same facts as its plain lines.
-use super::{verdict_word, CheckReport, FailingTest, OtherReceipt, TestCounts};
+use super::{number_json, verdict_word, CheckReport, FailingTest, OtherReceipt, TestCounts};
 use crate::json::{json_count, member, JsonValue};
-use receipts::{duration_word_text, verdict_label, Number};
+use receipts::{duration_word_text, verdict_label};
 
 /// Every `CheckReport` field in declared order under its own name, but `not_counted`, written inside `tests`, and
 /// `flaky_counts`, not written (the exit code carries it): a verdict as its word, a duration word as its text, a
@@ -44,14 +44,6 @@ pub fn check_json(c: &CheckReport) -> JsonValue {
         member("settles", JsonValue::Arr(c.settles.iter().map(|id| text(id)).collect())),
         member("numbers", JsonValue::Arr(c.numbers.iter().map(number_json).collect())),
         member("notes", JsonValue::Arr(c.notes.iter().map(|n| text(n)).collect())),
-    ])
-}
-
-fn number_json(n: &Number) -> JsonValue {
-    JsonValue::Obj(vec![
-        member("name", text(&n.name)),
-        member("value", JsonValue::Num(n.value)),
-        member("unit", text(&n.unit)),
     ])
 }
 

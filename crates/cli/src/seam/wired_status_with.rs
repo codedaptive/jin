@@ -1,10 +1,12 @@
 //! wired_status_with: what `ccjin status` answers through the checks, receipts and runners crates (spec s8), with the
 //! runners crate's folder read and tool versions and receipts' entry digest taken through `StatusSeams`.
 //! No sibling unit test: it reads git and the store; integration/one_folder_read_tests proves it.
+use super::absent_listing_failed::absent_listing_failed;
 use super::check_base::check_base;
 use super::declared_checks::declared_checks;
 use super::disk_reader::DiskReader;
 use super::index_paths::index_paths;
+use super::jj_missing::jj_missing;
 use super::narrowing_for::narrowing_for;
 use super::problem_from_checks::problem_from_checks;
 use super::receipt_read_once::receipt_read_once;
@@ -29,7 +31,9 @@ use std::path::Path;
 /// (`narrowed_for_platforms`); `--anywhere` counts any platform and tools and asks no version. With no receipt left to
 /// count by default, the check's receipts from any platform and tools (`reads.anywhere`) name the platform or the tool
 /// that differs. `--here` changes nothing. It does not read the checks' outside inputs (spec s8). The folder is read
-/// once (`seams.read_folder`): each check takes its hash from that read, with the package paths the hash was taken over
+/// once (`seams.read_folder`; a read that failed at listing the absent paths (`absent_listing_failed`) in a jj folder
+/// whose jj is missing is `SeamError::NotAvailable` jj, spec s9; any other failed read leaves each check unproven with
+/// why): each check takes its hash from that read, with the package paths the hash was taken over
 /// (`covered_hash_and_package_in`), so what changed is named over the same package without resolving it again; the
 /// check files are indexed once (`checks::CheckIndex`) for every check's definition hash, and a check whose receipt is
 /// on other covered code names what changed by digesting its covered subset (`seams.entry_digest`) from the read's own
@@ -47,8 +51,9 @@ use std::path::Path;
 /// whatever that build (receipts' lookup), is dropped before the check is answered, with any older receipt of its key
 /// and platform it shadows, so neither is shown, not even as the receipt the check nearly had. A check whose receipts
 /// in the directory disagree on its code is disputed, naming the tests that both passed and failed (`not counted`
-/// where a receipt's tests were not counted) as their lists and skipped names in validation/jin/ and the store give them; an answer carries the receipts its receipt replaced and
-/// settled, one that settled a dispute saying once disputed, and one of a measure shows the numbers its receipt holds.
+/// where a receipt's tests were not counted) as their lists and skipped names in validation/jin/ and the store give
+/// them; an answer carries the receipts its receipt replaced and settled, one that settled a dispute saying once
+/// disputed, and one of a measure shows the numbers its receipt holds.
 /// Under the default `here`, each answer lists each other named platform's newest receipt beside it (`others`). Any
 /// problem in the check files is the answer; no check selected is an empty answer.
 pub(crate) fn wired_status_with(
@@ -82,6 +87,9 @@ pub(crate) fn wired_status_with(
     let refused = store.refused_copies();
     let check_index = checks::CheckIndex::new(&d.files);
     let read = (seams.read_folder)(&d.top);
+    if read.as_ref().is_err_and(|why| absent_listing_failed(why)) && jj_missing(&d.top) {
+        return Err(SeamError::NotAvailable { tool: "jj".into() });
+    }
     let disputed_tests = |dispute: &receipts::Dispute| store.disputed_tests_in_folder(dispute);
     let read_full = |path: &Path| receipts::read_full_receipt_file(path);
     let now = receipts::now_ms();

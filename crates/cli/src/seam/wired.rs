@@ -3,8 +3,10 @@
 //! git repository (spec s8). It answers `checks` from the tracked check files, the paths git lists and the
 //! paths in git's index that are not checked out (for cover globs that match no file, or only files not checked out)
 //! and the files refused as receipts under validation/jin/ (a receipt file it cannot read, or a check file it could
-//! not check, is a problem it could not check, exit 5, unless another problem gives 2), `status` refusing the files that are not receipts (a check standing on a
-//! receipt file it cannot read is unproven, exit 6), then from the receipts
+//! not check, is a problem it could not check, exit 5, or not available jj, exit 3, when a check file could not be
+//! checked in a jj folder whose jj is missing and no receipt file cannot be read; another problem's 2 comes first),
+//! `status` refusing the files that are not receipts (a check standing on a receipt file it cannot read is unproven,
+//! exit 6), then from the receipts
 //! the store knows of (under `--here`, with this machine's tool versions asked likewise), `proven` at any commit
 //! from that commit alone (under `--here`, with this machine's tool versions asked from the working folder), both
 //! counting only receipts validly signed by the build that made them, `run` by running each check through the
@@ -21,6 +23,7 @@ use super::checks_answer::checks_answer;
 use super::read_declared::read_declared;
 use super::glob_notes::glob_notes;
 use super::glob_problems::glob_problems;
+use super::jj_missing::jj_missing;
 use super::non_colocated_jj::non_colocated_jj;
 use super::problem_from_checks::problem_from_checks;
 use super::wired_clean::wired_clean;
@@ -49,12 +52,14 @@ impl Proving for Wired {
     /// ignored. Each .json file in a check's folder under validation/jin/ that is not a receipt is a problem naming
     /// that file (spec s7). Each check file ccjin could not check (the declaration's `unchecked`) and each receipt
     /// file that cannot be read is a problem too, listed after the others, so the first problem's fix stays the next
-    /// step (exit 2); when those are the only problems, the answer is `SeamError::Unreadable` (could not finish, exit 5). Each glob item of a check's `covers` that
-    /// matches no path git lists there (tracked files that are checked out, and untracked files not ignored)
-    /// and no path in git's index, outside validation/jin/ and .jin/, is a problem at the item; one that matches
-    /// only paths in git's index that are not checked out (`not_checked_out_paths` lists them: left out by the
-    /// sparse patterns, or deleted) is a note on its check's report, which changes neither verdict nor exit. The directory is only
-    /// read, and no store is opened.
+    /// step (exit 2); when those are the only problems, the answer is `SeamError::NotAvailable` jj (exit 3) when some
+    /// check file could not be checked, the top is a jj folder whose jj is missing (`jj_missing`) and no receipt file
+    /// cannot be read (spec s9: 5 comes before 3), else `SeamError::Unreadable` (could not finish, exit 5). Each glob
+    /// item of a check's `covers` that matches no path git lists there (tracked files that are checked out, and
+    /// untracked files not ignored) and no path in git's index, outside validation/jin/ and .jin/, is a problem at the
+    /// item; one that matches only paths in git's index that are not checked out (`not_checked_out_paths` lists them:
+    /// left out by the sparse patterns, or deleted) is a note on its check's report, which changes neither verdict nor
+    /// exit. The directory is only read, and no store is opened.
     /// A folder in a jj workspace that is not colocated is refused first, as not a git repository.
     fn checks(&self, folder: &Path) -> Result<Vec<CheckReport>, SeamError> {
         readable(folder)?;
@@ -74,11 +79,14 @@ impl Proving for Wired {
             &d.not_checked_out,
         ));
         d.checked.problems.sort_by(|a, b| (&a.file, a.line, a.col).cmp(&(&b.file, b.line, b.col)));
-        let unreadable: Vec<_> = std::mem::take(&mut d.unchecked)
-            .into_iter()
-            .chain(unreadable.iter().map(|e| problem_from_refused(&d.top, e)))
-            .collect();
+        let unchecked = std::mem::take(&mut d.unchecked);
+        let jj_stops = !unchecked.is_empty() && unreadable.is_empty() && jj_missing(&d.top);
+        let unreadable: Vec<_> =
+            unchecked.into_iter().chain(unreadable.iter().map(|e| problem_from_refused(&d.top, e))).collect();
         if d.checked.problems.is_empty() && !unreadable.is_empty() {
+            if jj_stops {
+                return Err(SeamError::NotAvailable { tool: "jj".into() });
+            }
             return Err(SeamError::Unreadable(unreadable.iter().map(problem_from_checks).collect()));
         }
         d.checked.problems.extend(unreadable);

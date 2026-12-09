@@ -21,9 +21,12 @@ pub enum SeamError {
     /// not check (a left-out one it cannot read, or one missing from disk when the folder's absent paths cannot be
     /// listed), and receipt files under validation/jin/ it could not read: for `ccjin checks`, files on disk; for
     /// `ccjin proven`, a receipt the commit read reports as unreadable (`ReceiptFileError::Io`, which no commit read
-    /// produces yet).
+    /// produces yet). When a check file could not be checked in a jj folder whose jj is missing, the verbs that stop
+    /// on the absent-path listing answer `NotAvailable` jj instead.
     Unreadable(Vec<Problem>),
-    /// A program ccjin needs (`tool`) is not installed: the verb cannot finish.
+    /// A program ccjin needs (`tool`) is not installed: the verb cannot finish (exit 3). In a jj folder (its top
+    /// holds `.jj`) where jj is not found, every verb that stops on the folder's absent-path listing answers this with
+    /// `tool` jj.
     NotAvailable { tool: String },
     /// `ccjin reproduce` has nothing to run again (a usage error): no receipt of that id, a receipt that names no
     /// commit when `--at` is not given, no check of that id at the commit, or arguments of neither form.

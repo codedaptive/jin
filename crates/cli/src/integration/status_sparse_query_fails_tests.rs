@@ -6,6 +6,10 @@ use super::scratch_repo::Scratch;
 
 #[test]
 fn status_unproven_when_sparse_query_fails() {
+    #[cfg(unix)]
+    if !super::child_path::child_path("integration::status_sparse_query_fails_tests::status_unproven_when_sparse_query_fails", true) {
+        return;
+    }
     let repo = Scratch::repo();
     let program = if cfg!(windows) { "git status" } else { "true" };
     repo.write("jin.toml", &format!(
@@ -37,6 +41,9 @@ fn status_unproven_when_sparse_query_fails() {
     assert!(after["checks"][0]["receipt"].is_null(), "{out}");
     let reason = after["checks"][0]["reason"].as_str().unwrap();
     assert!(reason.contains("could not tell which paths are absent from the folder"), "{reason}");
+    #[cfg(unix)]
+    assert!(reason.contains("jj sparse list failed"), "{reason}");
+    #[cfg(not(unix))]
     assert!(reason.contains("jj could not run") || reason.contains("jj sparse list failed"), "{reason}");
 
     let (code, out, err) = repo.run(&["show", "demo"]);

@@ -64,7 +64,7 @@ pub struct CheckReport {
     pub age_seconds: Option<u64>,
     /// The answer counted only receipts made on this machine's platform with its tool versions (`ccjin proven --here`; run and status match this machine by default and do not say so).
     pub here: bool,
-    /// The tests that both passed and failed on this code, by name (spec s9), on a disputed check.
+    /// The tests that both passed and failed on this code, by name (spec s9), on a disputed check; empty when the dispute's tests were not counted.
     pub disputed: Vec<String>,
     /// The named platforms with no proof of their own, in the order named, on an unproven answer (spec s12); empty
     /// otherwise.

@@ -29,7 +29,7 @@ impl Proving for Fake {
 
 /// The fixture's proven receipt, from this machine's store, with `log` as the log the seam found.
 fn found(log: Option<&str>) -> Result<Option<Shown>, SeamError> {
-    Ok(Some(Shown { receipt: show_fixture(true), folder: None, log: log.map(|l| l.as_bytes().to_vec()), tests: None, for_check: false, disputed: false, owed: vec![], fresh_age_ms: None, dispute: None, disputed_tests: vec![], others: vec![], flaky_counts: false, unmatched: None, not_answering: false }))
+    Ok(Some(Shown { receipt: show_fixture(true), folder: None, log: log.map(|l| l.as_bytes().to_vec()), tests: None, for_check: false, disputed: false, owed: vec![], fresh_age_ms: None, dispute: None, disputed_tests: vec![], others: vec![], flaky_counts: false, unmatched: None, not_answering: false, numbers: vec![] }))
 }
 
 /// The proven fixture's facts as `show_plain` writes them (store only).
@@ -51,7 +51,7 @@ const MEMBERS: &str = concat!(
     r#""verdict":"proven","reason":"","exit_code":null,"#,
     r#""code":{"before":"c0de","after":"beef","commit":null,"clean":null,"sealed":true,"cover":"whole","paths":[]},"#,
     r#""command":null,"platform":"macos-arm64","machine":"m-1a2b","tools":{},"#,
-    r#""tests":{"passed":3,"failed":0,"skipped":1,"failures":[],"flaky":[],"gone":[]},"log":{"chars":0}"#,
+    r#""tests":{"passed":3,"failed":0,"skipped":1,"failures":[],"flaky":[],"gone":[]},"numbers":[],"log":{"chars":0}"#,
 );
 
 const GONE: &str = "ccjin: the log of receipt 0123456789abcdef is not on this machine: a log stays in the store of the \

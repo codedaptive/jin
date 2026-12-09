@@ -1,7 +1,10 @@
-use receipts::{FailingTest, Receipt};
+use receipts::{FailingTest, Number, Receipt};
 
 use super::show_fixture::show_fixture;
 use super::show_plain;
+
+/// One row: its name, the receipt, its shared folder, its numbers, the expected text.
+type Row<'a> = (&'a str, Receipt, Option<&'a str>, &'a [Number], &'a str);
 
 #[test]
 fn show_plain_writes_each_fact_on_its_labelled_line() {
@@ -16,11 +19,19 @@ fn show_plain_writes_each_fact_on_its_labelled_line() {
         FailingTest { name: "t_flap".into(), place: "search/f.rs:3".into(), message: "timed out".into() },
         FailingTest { name: "t_blink".into(), place: "search/g.rs:8".into(), message: String::new() },
     ];
-    let rows: Vec<(&str, Receipt, Option<&str>, &str)> = vec![
+    let mut measure = show_fixture(true);
+    measure.check.kind = "measure".into();
+    measure.tests.missing = vec!["t_old".into()];
+    let numbers = vec![
+        Number { name: "speed".into(), value: 100.0, unit: "ops".into() },
+        Number { name: "size".into(), value: 2.0, unit: String::new() },
+    ];
+    let rows: Vec<Row> = vec![
         (
             "shared failed receipt",
             show_fixture(false),
             Some("validation/jin/search-unit"),
+            &[],
             concat!(
                 "receipt  8b21d04c7e11a3f2  in validation/jin/search-unit/\n",
                 "check    search-unit  test  level unit\n",
@@ -42,6 +53,7 @@ fn show_plain_writes_each_fact_on_its_labelled_line() {
             "shared in the legacy folder named by the raw id",
             legacy,
             Some("validation/jin/Unit"),
+            &[],
             concat!(
                 "receipt  0123456789abcdef  in validation/jin/Unit/\n",
                 "check    Unit  test\n",
@@ -58,6 +70,7 @@ fn show_plain_writes_each_fact_on_its_labelled_line() {
             "store-only proven receipt, code moved",
             show_fixture(true),
             None,
+            &[],
             concat!(
                 "receipt  0123456789abcdef  in this machine's store only\n",
                 "check    search-unit  test\n",
@@ -74,6 +87,7 @@ fn show_plain_writes_each_fact_on_its_labelled_line() {
             "not clean, not sealed, code unmoved",
             not_clean,
             None,
+            &[],
             concat!(
                 "receipt  0123456789abcdef  in this machine's store only\n",
                 "check    search-unit  test\n",
@@ -90,6 +104,7 @@ fn show_plain_writes_each_fact_on_its_labelled_line() {
             "proven receipt with two flaky tests, one without a message",
             flaky,
             None,
+            &[],
             concat!(
                 "receipt  0123456789abcdef  in this machine's store only\n",
                 "check    search-unit  test\n",
@@ -105,16 +120,34 @@ fn show_plain_writes_each_fact_on_its_labelled_line() {
                 "log      0 characters\n",
             ),
         ),
+        (
+            "measure receipt with its numbers after the gone line, before the log",
+            measure,
+            None,
+            &numbers,
+            concat!(
+                "receipt  0123456789abcdef  in this machine's store only\n",
+                "check    search-unit  measure\n",
+                "verdict  proven\n",
+                "code     c0de  commit none  clean unknown  sealed  changed during the run\n",
+                "covers   whole\n",
+                "platform macos-arm64  machine m-1a2b\n",
+                "tools    none\n",
+                "gone     t_old\n",
+                "numbers  speed=100 ops, size=2\n",
+                "log      0 characters\n",
+            ),
+        ),
     ];
-    for (name, receipt, folder, expected) in rows {
-        assert_eq!(show_plain(&receipt, folder), expected, "row: {name}");
+    for (name, receipt, folder, numbers, expected) in rows {
+        assert_eq!(show_plain(&receipt, folder, numbers), expected, "row: {name}");
     }
     for (kind, expected) in [("command", Some("tests    not counted")), ("measure", None)] {
         let mut receipt = show_fixture(true);
         receipt.check.kind = kind.into();
         receipt.tests.passed = 0;
         receipt.tests.skipped = 0;
-        let output = show_plain(&receipt, None);
+        let output = show_plain(&receipt, None, &[]);
         assert_eq!(output.lines().find(|line| line.starts_with("tests ")), expected, "{kind}");
     }
 }

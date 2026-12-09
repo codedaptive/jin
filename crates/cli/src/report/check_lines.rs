@@ -1,7 +1,7 @@
 //! check_lines: one check's lines in the plain answer.
 use super::check_detail::check_detail;
-use super::{verdict_word, CheckReport, Verdict};
-use receipts::{verdict_label, Number, Verdict as R};
+use super::{number_text, verdict_word, CheckReport, Verdict};
+use receipts::{verdict_label, Verdict as R};
 
 /// The check's lines, without line ends: the first line (id padded to `id_width`, kind, verdict word, detail, two
 /// spaces between, `  (local)` last when local; for "checks", where nothing ran, the verdict word only when it is
@@ -52,11 +52,4 @@ pub fn check_lines(c: &CheckReport, verb: &str, id_width: usize) -> Vec<String> 
     }
     lines.extend(c.notes.iter().map(|note| format!("  note: {note}")));
     lines
-}
-
-fn number_text(n: &Number) -> String {
-    match n.unit.as_str() {
-        "" => format!("{}={}", n.name, n.value),
-        unit => format!("{}={} {unit}", n.name, n.value),
-    }
 }

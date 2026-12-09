@@ -82,7 +82,7 @@ fn refuse_left_out(top: &Path, selected: &[Check], tracked: &[String]) -> Result
     }
     let paths = left_out_folders(paths, tracked);
     let names: Vec<String> = paths.iter().map(|(path, _)| path.clone()).collect();
-    let fix = left_out_fix(&names, top.join(".jj").is_dir(), procio::which("mr").is_some());
+    let fix = left_out_fix(&names, top.join(".jj").is_dir(), procio::which("ccwuji").is_some());
     Err(SeamError::LeftOut { paths, fix })
 }
 

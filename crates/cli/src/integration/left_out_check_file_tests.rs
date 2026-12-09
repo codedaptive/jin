@@ -51,9 +51,9 @@ fn left_out_nested_check_file_is_read() {
         assert_eq!(answer["error"], "not checked out", "{out}");
         assert_eq!(answer["paths"], serde_json::json!(["out"]), "{out}");
         assert_eq!(answer["checks_by_path"], serde_json::json!({"out": ["nested"]}), "{out}");
-        // In a git folder the form depends on whether Mortar is installed (spec s8).
-        let want = if procio::which("mr").is_some() {
-            "mr need out"
+        // In a git folder the form depends on whether Wuji is installed (spec s8).
+        let want = if procio::which("ccwuji").is_some() {
+            "ccwuji need out"
         } else {
             "git sparse-checkout add out"
         };
@@ -78,9 +78,9 @@ fn selected_check_refuses_when_only_its_check_file_is_left_out() {
         assert_eq!(answer["error"], "not checked out", "{out}");
         assert_eq!(answer["paths"], serde_json::json!(["out/jin.toml"]), "{out}");
         assert_eq!(answer["checks_by_path"], serde_json::json!({"out/jin.toml": ["nested"]}), "{out}");
-        // In a git folder the form depends on whether Mortar is installed (spec s8).
-        let want = if procio::which("mr").is_some() {
-            "mr need out/jin.toml"
+        // In a git folder the form depends on whether Wuji is installed (spec s8).
+        let want = if procio::which("ccwuji").is_some() {
+            "ccwuji need out/jin.toml"
         } else {
             "git sparse-checkout add out/jin.toml"
         };
@@ -125,6 +125,10 @@ fn deleted_check_file_is_not_read() {
 
 #[test]
 fn listing_failed_check_file_missing() {
+    #[cfg(unix)]
+    if !super::child_path::child_path("integration::left_out_check_file_tests::listing_failed_check_file_missing", true) {
+        return;
+    }
     let repo = nested_repo();
     fs::remove_file(repo.0.join("out/jin.toml")).unwrap();
     fs::create_dir(repo.0.join(".jj")).unwrap();
@@ -136,6 +140,10 @@ fn listing_failed_check_file_missing() {
 
 #[test]
 fn init_listing_failed_top_check_file_missing() {
+    #[cfg(unix)]
+    if !super::child_path::child_path("integration::left_out_check_file_tests::init_listing_failed_top_check_file_missing", true) {
+        return;
+    }
     let repo = Scratch::repo();
     repo.write("jin.toml", "[[check]]\nid = \"existing\"\nkind = \"command\"\nrun = \"git status\"\n");
     repo.write("pyproject.toml", "[tool.pytest.ini_options]\n");
@@ -170,6 +178,9 @@ fn reproduce_with_failed_listing_says_why() {
     let receipt = answer["check"]["receipt"].as_str().unwrap();
     assert!(repo.0.join(format!(".jin/receipts/speed/{receipt}.json")).is_file(), "{out}");
     assert!(answer["check"]["notes"].as_array().unwrap().iter().any(|note| {
-        note.as_str().is_some_and(|note| note.contains("kept in the store only"))
+        note.as_str().is_some_and(|note| note.starts_with(concat!(
+            "kept in the store only: ccjin cannot tell whether the code it ran is the folder's own code now: ",
+            "could not tell which paths are absent from the folder: could not read the jj workspace's sparse patterns: "
+        )))
     }), "{out}");
 }

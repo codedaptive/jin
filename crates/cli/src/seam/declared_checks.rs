@@ -1,21 +1,24 @@
 //! declared_checks: what the repository holding a folder declares, refused when some check file could not be checked.
 use super::declared::Declared;
+use super::jj_missing::jj_missing;
 use super::problem_from_checks::problem_from_checks;
 use super::read_declared::read_declared;
 use super::SeamError;
 use std::path::Path;
 
-/// `read_declared`, refused when its `unchecked` is not empty: status, show, run, learn, init and reproduce's key do
-/// not answer for a folder whose check files cannot all be told apart (spec s9: a check file ccjin could not check is
-/// never passed). The refusal is `SeamError::NotAvailable` jj when the repository top holds `.jj` and jj is not
-/// installed, since a missing tool is its own exit; else `SeamError::Unreadable` with those problems (could not
-/// finish, exit 5). Only `ccjin checks` answers then, listing them (it calls `read_declared`).
+/// `read_declared`, refused when its `unchecked` is not empty: status, show, run, learn, reproduce's key and init's
+/// proposal (init keeping the top jin.toml does not call it) do not answer for a folder whose check files cannot all
+/// be told apart, since every tracked check file is read (spec s4:115). The refusal is `SeamError::NotAvailable` jj
+/// when the repository top is a jj folder whose jj is missing (`jj_missing`): such a folder cannot be read because jj
+/// is not installed, which is not available, exit 3, while a jj that runs and fails is 5 (spec s9:317); else
+/// `SeamError::Unreadable` with those problems (could not finish, exit 5). `ccjin checks` calls `read_declared` and
+/// lists them.
 pub(crate) fn declared_checks(folder: &Path) -> Result<Declared, SeamError> {
     let d = read_declared(folder)?;
     if d.unchecked.is_empty() {
         return Ok(d);
     }
-    if d.top.join(".jj").is_dir() && procio::which("jj").is_none() {
+    if jj_missing(&d.top) {
         return Err(SeamError::NotAvailable { tool: "jj".into() });
     }
     Err(SeamError::Unreadable(d.unchecked.iter().map(problem_from_checks).collect()))

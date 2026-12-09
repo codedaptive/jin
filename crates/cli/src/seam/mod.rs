@@ -1,6 +1,7 @@
 //! seam: what the verbs need from the lower crates, as a trait ccjin owns, and `Wired`, the seam that answers it
 //! through the checks, receipts and runners crates.
 //! Over 150 lines: it only declares the folder's modules and test modules, and re-exports.
+mod absent_listing_failed;
 mod answer_written_back;
 mod broken_reply;
 mod check_base;
@@ -23,6 +24,7 @@ mod folder_key;
 mod index_paths;
 mod init_outcome;
 mod is_check_file;
+mod jj_missing;
 mod kept_check_file;
 mod keyed_cover;
 mod learn_outcome;
@@ -111,6 +113,8 @@ pub use wired::Wired;
 pub(crate) use status_seams::StatusSeams;
 pub(crate) use wired_status_with::wired_status_with;
 
+#[cfg(test)]
+mod absent_listing_failed_tests;
 // It opens the store and writes receipt files, so it is in the integration group.
 #[cfg(test)]
 #[path = "answer_written_back_tests.rs"]

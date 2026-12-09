@@ -6,6 +6,7 @@
 use super::checked_out_tracked::checked_out_tracked;
 use super::declared_checks::declared_checks;
 use super::disk_reader::DiskReader;
+use super::jj_missing::jj_missing;
 use super::kept_check_file::kept_check_file;
 use super::learn_proposal::learn_proposal;
 use super::problem_from_checks::problem_from_checks;
@@ -23,9 +24,12 @@ use std::path::Path;
 
 /// Sets up the repository holding `folder` for ccjin. The top jin.toml is kept, never written over, when it is on
 /// disk (any kind of entry) or the sparse patterns leave it out (`kept_check_file`); a deleted one, or none, is
-/// proposed (`propose`). Then validation/jin/ is made, with an empty .gitkeep, when it is missing or holds no entry,
-/// and `validation/jin/** -diff` is added to the top .gitattributes when no line equals it. Every error of the
-/// proposal returns before anything is written, and one found in the first draft before anything is run.
+/// proposed (`propose`). A jin.toml git tracks that is not on disk while the absent paths cannot be listed writes
+/// nothing: not available jj (exit 3) when jj is missing in a jj folder (`jj_missing`), else broken (exit 5); the
+/// propose path refuses likewise through `declared_checks`. Then validation/jin/ is made, with an empty .gitkeep,
+/// when it is missing or holds no entry, and `validation/jin/** -diff` is added to the top .gitattributes when no
+/// line equals it. Every error of the proposal returns before anything is written, and one found in the first draft
+/// before anything is run.
 pub(super) fn wired_init(folder: &Path, learn: bool) -> Result<InitOutcome, SeamError> {
     let top = GitVcs::default().working_copy_root(folder).map_err(|e| seam_error_from_git(&e))?;
     let entries = GitVcs::default().tracked_entries(&top).map_err(|e| seam_error_from_git(&e))?;
@@ -33,7 +37,7 @@ pub(super) fn wired_init(folder: &Path, learn: bool) -> Result<InitOutcome, Seam
     let checked_out = checked_out_tracked(&entries, &absent);
     let on_disk = std::fs::symlink_metadata(top.join("jin.toml")).is_ok();
     let tracked_by_git = entries.iter().any(|entry| entry.path == Path::new("jin.toml"));
-    let check_file = match kept_check_file(on_disk, &checked_out, &absent, tracked_by_git)? {
+    let check_file = match kept_check_file(on_disk, &checked_out, &absent, tracked_by_git, jj_missing(&top))? {
         Some(tracked) => CheckFileOutcome::Kept { tracked },
         None => propose(folder, &top, checked_out, learn)?,
     };

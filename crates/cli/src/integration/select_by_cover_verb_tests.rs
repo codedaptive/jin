@@ -98,8 +98,8 @@ fn verbs_select_checks_by_left_out_cover() {
                     assert_eq!(json["exit"], 2);
                     assert!(json.get("checks").is_none());
                     let next = json["next"].as_str().unwrap();
-                    let expected = if procio::which("mr").is_some() {
-                        "mr need crates/b/src"
+                    let expected = if procio::which("ccwuji").is_some() {
+                        "ccwuji need crates/b/src"
                     } else {
                         "git sparse-checkout add crates/b/src"
                     };

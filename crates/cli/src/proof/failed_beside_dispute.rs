@@ -10,7 +10,8 @@ use crate::report::CheckReport;
 /// failed build's first errors); the names part, then the reason `disputed_report` gives. The names part is
 /// `<tests joined ", "> passed and failed on this code` when `tests` is not empty; when any receipt of `dispute` was
 /// not counted (`dispute_not_counted`, spec s10) it is `not counted` instead, or nothing when `report` is itself not
-/// counted, since its line already says so. Its verdict, receipt, platform and counts stay as they are.
+/// counted, since its line already says so. Its disputed tests are `tests`, none when `dispute` was not counted.
+/// Its verdict, receipt, platform and counts stay as they are.
 pub fn failed_beside_dispute(report: CheckReport, dispute: &Dispute, tests: Vec<String>) -> CheckReport {
     let named = if dispute_not_counted(dispute) {
         (!report.not_counted).then(|| "not counted".to_string())

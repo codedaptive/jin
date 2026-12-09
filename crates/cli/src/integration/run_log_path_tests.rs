@@ -82,11 +82,28 @@ fn run_verb_records_the_build_time_its_log_shows() {
     let seconds = receipt.time.build_seconds.unwrap();
     let log = receipts::open_store(&repo.0).unwrap().log(&receipt.id).unwrap().unwrap();
     let text = String::from_utf8(log).unwrap();
-    let logged_seconds: f64 = text.lines()
-        .find(|line| line.trim_start().starts_with("Finished "))
-        .unwrap()
-        .rsplit_once(" in ").unwrap().1
-        .strip_suffix('s').unwrap()
-        .parse().unwrap();
-    assert_eq!(seconds, logged_seconds);
+    let finished = text.lines().find(|line| line.trim_start().starts_with("Finished ")).unwrap();
+    let logged_seconds = cargo_time_seconds(finished.rsplit_once(" in ").unwrap().1);
+    assert_eq!(Some(seconds), logged_seconds, "{finished}");
+}
+
+/// The seconds of a time as cargo's `Finished` line writes it: `4.21s` under a minute, `1m 05s` from 60 seconds on
+/// (assumed: no captured output shows it).
+fn cargo_time_seconds(time: &str) -> Option<f64> {
+    let seconds = |text: &str| text.strip_suffix('s')?.parse::<f64>().ok();
+    match time.trim_end().split_once("m ") {
+        Some((minutes, rest)) => Some(minutes.parse::<f64>().ok()? * 60.0 + seconds(rest)?),
+        None => seconds(time.trim_end()),
+    }
+}
+
+#[test]
+fn cargo_time_seconds_reads_both_of_cargos_forms() {
+    let rows = [("4.21s", Some(4.21)), ("1m 05s", Some(65.0)), ("2m 00s", Some(120.0)), ("1m 05", None)];
+    let failures: Vec<String> = rows
+        .iter()
+        .filter(|(time, expected)| cargo_time_seconds(time) != *expected)
+        .map(|(time, expected)| format!("{time}: got {:?}, expected {expected:?}", cargo_time_seconds(time)))
+        .collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

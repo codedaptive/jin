@@ -133,7 +133,7 @@ fn wired_run_refuses_a_left_out_covered_path_but_runs_over_a_deleted_one() {
             match answer {
                 Err(SeamError::LeftOut { paths, fix }) => {
                     assert_eq!(paths, vec![("crates".to_string(), vec!["b".to_string()])]);
-                    assert_eq!(fix, if procio::which("mr").is_some() { "mr need crates" } else { "git sparse-checkout add crates" });
+                    assert_eq!(fix, if procio::which("ccwuji").is_some() { "ccwuji need crates" } else { "git sparse-checkout add crates" });
                 }
                 other => panic!("left out: {other:?}"),
             }
@@ -150,9 +150,9 @@ fn wired_run_refuses_a_left_out_covered_path_but_runs_over_a_deleted_one() {
 fn wired_run_refuses_a_package_cover_whose_package_is_left_out() {
     let mut failures = Vec::new();
     // `crates/b/src` tracks only lib.rs, so leaving lib.rs out names the folder once.
-    for (path, named, mr_fix, git_fix) in [
-        ("crates/b/Cargo.toml", "crates/b/Cargo.toml", "mr need crates/b/Cargo.toml", "git sparse-checkout add crates/b/Cargo.toml"),
-        ("crates/b/src/lib.rs", "crates/b/src", "mr need crates/b/src", "git sparse-checkout add crates/b/src"),
+    for (path, named, wuji_fix, git_fix) in [
+        ("crates/b/Cargo.toml", "crates/b/Cargo.toml", "ccwuji need crates/b/Cargo.toml", "git sparse-checkout add crates/b/Cargo.toml"),
+        ("crates/b/src/lib.rs", "crates/b/src", "ccwuji need crates/b/src", "git sparse-checkout add crates/b/src"),
     ] {
         let result = std::panic::catch_unwind(|| {
             let repo = Scratch::repo();
@@ -171,7 +171,7 @@ fn wired_run_refuses_a_package_cover_whose_package_is_left_out() {
                 wired_run(&repo.0, &RunArgs::default()),
                 Err(SeamError::LeftOut {
                     paths: vec![(named.into(), vec!["b".into()])],
-                    fix: if procio::which("mr").is_some() { mr_fix.into() } else { git_fix.into() },
+                    fix: if procio::which("ccwuji").is_some() { wuji_fix.into() } else { git_fix.into() },
                 }),
                 "{path}"
             );
@@ -202,7 +202,7 @@ fn wired_run_refuses_a_left_out_validation_receipt_outside_the_cover() {
         wired_run(&repo.0, &RunArgs::default()),
         Err(SeamError::LeftOut {
             paths: vec![("validation/jin".into(), vec!["b".into()])],
-            fix: if procio::which("mr").is_some() { "mr need validation/jin".into() } else { "git sparse-checkout add validation/jin".into() },
+            fix: if procio::which("ccwuji").is_some() { "ccwuji need validation/jin".into() } else { "git sparse-checkout add validation/jin".into() },
         })
     );
     assert!(!repo.0.join(".jin").exists());
@@ -261,12 +261,12 @@ fn wired_run_refuses_once_naming_left_out_root_files_and_folders() {
             }
             for path in paths { assert!(!repo.0.join(path).exists(), "{name}: {path}"); }
             if folder { assert!(repo.0.join("keep.txt").exists(), "{name}"); }
-            let fix = match (folder, is_jj, procio::which("mr").is_some()) {
+            let fix = match (folder, is_jj, procio::which("ccwuji").is_some()) {
                 (true, true, _) => "jj sparse set --add lib",
-                (true, false, true) => "mr need lib",
+                (true, false, true) => "ccwuji need lib",
                 (true, false, false) => "git sparse-checkout add lib",
                 (false, true, _) => "jj sparse set --add a.txt --add b.txt --add c.txt",
-                (false, false, true) => "mr need a.txt; mr need b.txt; mr need c.txt",
+                (false, false, true) => "ccwuji need a.txt; ccwuji need b.txt; ccwuji need c.txt",
                 (false, false, false) => "git sparse-checkout add a.txt b.txt c.txt",
             };
             let expected_paths = if folder {

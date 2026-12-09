@@ -1,5 +1,7 @@
 //! wired_show: what `ccjin show` answers through the receipts crate.
+use super::absent_listing_failed::absent_listing_failed;
 use super::declared_checks::declared_checks;
+use super::jj_missing::jj_missing;
 use super::seam_error_from_git::seam_error_from_git;
 use super::shared_folder::shared_folder;
 use super::{SeamError, Shown};
@@ -13,7 +15,8 @@ use std::path::Path;
 /// declared check has that id, the receipt `standing_for_check` finds for the code it covers now, which may be one
 /// that answers nothing here, named with why; its verdict still sets the exit code. `None` when neither gives a
 /// receipt, or the id is malformed and no check has it.
-/// A shared receipt carries the folder its file is in (`shared_folder`).
+/// A shared receipt carries the folder its file is in (`shared_folder`); a measure's receipt carries its named numbers,
+/// read again from its receipt file (`Store::full_receipt`), none when that file does not read back.
 /// The answer comes from the index `open_store` has just loaded, so no refresh is needed. The log is read only when
 /// asked, through the store, which checks the id's form before it builds any path; the test names only when asked,
 /// from the receipt's test list in validation/jin/, else from the run's results in the store. It runs no check; for a
@@ -31,14 +34,17 @@ pub(crate) fn wired_show(folder: &Path, args: &ShowArgs) -> Result<Option<Shown>
     };
     shown.folder = shared_folder(&store, &top, &shown.receipt.id);
     let receipt = &shown.receipt;
+    if receipt.check.kind == "measure" {
+        shown.numbers = store.full_receipt(&receipt.id).map(|full| full.numbers).unwrap_or_default();
+    }
     if args.log {
         shown.log = store
             .log(&receipt.id)
             .map_err(|e| SeamError::Broke(format!("the log of receipt {} cannot be read: {e}", receipt.id)))?;
     }
     if args.tests {
-        shown.tests =
-            receipts::read_test_list(&top, &receipt.check.id, &receipt.tests.list).or_else(|| store.test_names(&receipt.id));
+        shown.tests = receipts::read_test_list(&top, &receipt.check.id, &receipt.tests.list)
+            .or_else(|| store.test_names(&receipt.id));
     }
     Ok(Some(shown))
 }
@@ -59,8 +65,10 @@ pub(crate) fn wired_show(folder: &Path, args: &ShowArgs) -> Result<Option<Shown>
 /// from any platform and tools (`unmatched_for_key`), marked with what keeps it from answering here. Both carry the
 /// owed platforms, the others and whether flaky counts, as every receipt found for the check does. `None` when there
 /// is no check file, no check of that id, or none of these gives a receipt. A folder or covered code that cannot be
-/// read (`runners::read_folder`, `runners::covered_hash_in`) is not an answer but an error, `SeamError::Broke` ("the
-/// code check <id> covers cannot be read: ..."), which `ccjin show` exits 5 on; so is a key that cannot be made.
+/// read (`runners::read_folder`, `runners::covered_hash_in`) is not an answer but an error: a folder read that failed
+/// at listing the absent paths (`absent_listing_failed`) in a jj folder whose jj is missing (`jj_missing`) is
+/// `SeamError::NotAvailable` jj (exit 3, spec s9); else `SeamError::Broke` ("the code check <id> covers cannot be
+/// read: ..."), which `ccjin show` exits 5 on; so is a key that cannot be made.
 fn standing_for_check(folder: &Path, store: &Store, args: &ShowArgs) -> Result<Option<Shown>, SeamError> {
     let id = &args.target;
     let d = match declared_checks(folder) {
@@ -70,9 +78,12 @@ fn standing_for_check(folder: &Path, store: &Store, args: &ShowArgs) -> Result<O
     let Some(check) = d.checked.checks.iter().find(|c| &c.id == id) else {
         return Ok(None);
     };
-    let hash = runners::read_folder(&d.top)
-        .and_then(|f| runners::covered_hash_in(&f, check))
-        .map_err(|why| SeamError::Broke(format!("the code check {id} covers cannot be read: {why}")))?;
+    let cannot_read = |why: String| SeamError::Broke(format!("the code check {id} covers cannot be read: {why}"));
+    let jj_stops = |why: &str| absent_listing_failed(why) && jj_missing(&d.top);
+    let folder_read = runners::read_folder(&d.top).map_err(|why| {
+        if jj_stops(&why) { SeamError::NotAvailable { tool: "jj".into() } } else { cannot_read(why) }
+    })?;
+    let hash = runners::covered_hash_in(&folder_read, check).map_err(cannot_read)?;
     let key = receipts::make_key(
         &hash,
         DefinitionHash::Hex(&receipts::check_definition_hash_with_index(check, &checks::CheckIndex::new(&d.files))),
@@ -115,12 +126,12 @@ fn standing_for_check(folder: &Path, store: &Store, args: &ShowArgs) -> Result<O
 }
 
 /// A fresh check's record on `key`: among the receipts in validation/jin/ (of `stored`, which the caller has
-/// narrowed to validly signed ones on this machine's platform and tools, or under `--anywhere` to any), the newest that counts on this code
-/// (`receipts::newest_counting`: by start time, whatever its verdict, with platforms named only theirs), with its age
-/// now (spec s12). A receipt in this machine's store alone is never named. When those shared receipts disagree
-/// (`receipts::dispute_for_check`), the dispute and the tests it is about, read from validation/jin/ under the
-/// store's root and the skipped names through `store` (`Store::disputed_tests_in_folder`; spec s9: a disagreement
-/// is a verdict). `None` when no shared receipt counts.
+/// narrowed to validly signed ones on this machine's platform and tools, or under `--anywhere` to any), the newest
+/// that counts on this code (`receipts::newest_counting`: by start time, whatever its verdict, with platforms named
+/// only theirs), with its age now (spec s12). A receipt in this machine's store alone is never named. When those
+/// shared receipts disagree (`receipts::dispute_for_check`), the dispute and the tests it is about, read from
+/// validation/jin/ under the store's root and the skipped names through `store` (`Store::disputed_tests_in_folder`;
+/// spec s9: a disagreement is a verdict). `None` when no shared receipt counts.
 fn fresh_record(
     store: &Store,
     stored: &[StoredReceipt],

@@ -1,15 +1,18 @@
 //! show_json: one receipt's facts as JSON members, for `ccjin show --json` (spec s6, s7).
-use receipts::{verdict_label, FailingTest, Receipt};
+use receipts::{verdict_label, FailingTest, Number, Receipt};
 
 use super::command_words::command_words;
 use crate::json::{json_count, JsonValue};
 use crate::proof::tests_not_counted;
+use crate::report::number_json;
 
 /// The facts `show_plain` writes, as members in a fixed order: receipt, shared, check, verdict, reason,
-/// exit_code, code, command, platform, machine, tools, tests, log. The tests object opens with `"not_counted": true`
-/// in place of passed, failed and skipped when the receipt's tests were not counted (`tests_not_counted`, spec s10),
-/// and a `measure` receipt shows no tests count (spec s7). The verb adds its own members around them.
-pub fn show_json(receipt: &Receipt, shared: bool) -> Vec<(String, JsonValue)> {
+/// exit_code, code, command, platform, machine, tools, tests, numbers, log. The tests object opens with
+/// `"not_counted": true` in place of passed, failed and skipped when the receipt's tests were not counted
+/// (`tests_not_counted`, spec s10), and a `measure` receipt shows no tests count (spec s7). `numbers` is always
+/// present: `[{name, value, unit}]` (`number_json`) for a measure's named numbers, empty when there are none. The verb
+/// adds its own members around them.
+pub fn show_json(receipt: &Receipt, shared: bool, numbers: &[Number]) -> Vec<(String, JsonValue)> {
     let check = &receipt.check;
     let code = &receipt.code;
     let tests = &receipt.tests;
@@ -57,6 +60,7 @@ pub fn show_json(receipt: &Receipt, shared: bool) -> Vec<(String, JsonValue)> {
         ("machine", text(&receipt.machine)),
         ("tools", JsonValue::Obj(tools)),
         ("tests", obj(tests_members)),
+        ("numbers", JsonValue::Arr(numbers.iter().map(number_json).collect())),
         ("log", obj(vec![("chars", json_count(receipt.log.chars))])),
     ];
     members.into_iter().map(|(key, value)| (key.to_owned(), value)).collect()

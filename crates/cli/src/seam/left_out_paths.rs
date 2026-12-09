@@ -2,13 +2,14 @@
 //!
 //! It starts git and jj, so it has no sibling unit test; what it decides is left_out_only's, tested in
 //! left_out_only_tests.rs.
+use super::jj_missing::jj_missing;
 use super::left_out_only::left_out_only;
 use super::SeamError;
 use std::path::Path;
 
 /// The paths of `runners::absent_paths` for the folder at `top` that its sparse patterns leave out, in that order;
-/// a deleted path is not one of them. When the listing fails, a `.jj` folder at `top` with jj not installed is
-/// `SeamError::NotAvailable` jj; else it is `SeamError::Broke`.
+/// a deleted path is not one of them. When the listing fails, a jj folder at `top` whose jj is missing
+/// (`jj_missing`) is `SeamError::NotAvailable` jj; else it is `SeamError::Broke`.
 pub(crate) fn left_out_paths(top: &Path) -> Result<Vec<String>, SeamError> {
-    left_out_only(runners::absent_paths(top), top.join(".jj").is_dir(), procio::which("jj").is_some())
+    left_out_only(runners::absent_paths(top), jj_missing(top))
 }

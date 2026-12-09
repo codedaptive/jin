@@ -10,6 +10,8 @@ mod disputed_tests_text;
 mod other_receipt;
 mod failing_test;
 mod mismatch_text;
+mod number_json;
+mod number_text;
 mod past_number;
 mod problem;
 mod problem_line;
@@ -35,6 +37,8 @@ pub use clean_plain::clean_plain;
 pub use disputed_tests_text::disputed_tests_text;
 pub use failing_test::FailingTest;
 pub use mismatch_text::mismatch_text;
+pub use number_json::number_json;
+pub use number_text::number_text;
 pub use other_receipt::OtherReceipt;
 pub use past_number::PastNumber;
 pub use problem::Problem;
@@ -67,6 +71,10 @@ mod clean_plain_tests;
 mod disputed_tests_text_tests;
 #[cfg(test)]
 mod mismatch_text_tests;
+#[cfg(test)]
+mod number_json_tests;
+#[cfg(test)]
+mod number_text_tests;
 #[cfg(test)]
 mod problem_line_tests;
 #[cfg(test)]

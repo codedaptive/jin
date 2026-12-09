@@ -36,10 +36,8 @@ pub(crate) fn read_declared(folder: &Path) -> Result<Declared, SeamError> {
     let git = GitVcs::default();
     let top = git.working_copy_root(folder).map_err(|e| seam_error_from_git(&e))?;
     let entries = git.tracked_entries(&top).map_err(|e| seam_error_from_git(&e))?;
-    // Only NotFound is missing: a path whose presence cannot be looked at stays tracked, so reading it names the error.
-    let on_disk = |path: &Path| !matches!(top.join(path).symlink_metadata(), Err(e) if e.kind() == ErrorKind::NotFound);
     let absent = runners::absent_paths(&top);
-    let not_checked_out = not_checked_out_paths(absent.clone(), &entries, &on_disk);
+    let not_checked_out = not_checked_out_paths(absent.clone(), &entries, &top);
     let left_out: Vec<String> = match &absent {
         Ok(paths) => paths.iter().filter(|(_, a)| *a == Absence::LeftOut).map(|(path, _)| path.clone()).collect(),
         Err(_) => Vec::new(),

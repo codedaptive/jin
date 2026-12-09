@@ -5,7 +5,7 @@ use std::io::Write;
 use std::time::Duration;
 
 /// Writes `ccjin: waiting for the run already going in this folder` to stderr. Its callers hand it to the lock's wait
-/// (`run_locked_staged`, `write_back_narrowed_locked_parallel`, `remove_agreeing_locked_parallel`, `acquire_lock`),
+/// (`run_locked_staged`, `write_back_narrowed_locked_parallel`, `remove_agreeing_locked_parallel`, `publish_staged_locked`),
 /// which calls it once per `WAIT_LINE_EVERY` while another run holds the lock, so nothing above takes the wait for a
 /// hang.
 pub(super) fn say_waiting(_waited: Duration) {

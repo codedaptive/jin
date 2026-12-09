@@ -7,15 +7,15 @@ fn left_out_fix_names_the_folders_own_tool() {
         ("jj three", &["a", "b", "c"], true, false, "jj sparse set --add a --add b --add c"),
         ("jj wins one", &["a"], true, true, "jj sparse set --add a"),
         ("jj wins three", &["a", "b", "c"], true, true, "jj sparse set --add a --add b --add c"),
-        ("mr one", &["a"], false, true, "mr need a"),
-        ("mr three", &["a", "b", "c"], false, true, "mr need a; mr need b; mr need c"),
+        ("ccwuji one", &["a"], false, true, "ccwuji need a"),
+        ("ccwuji three", &["a", "b", "c"], false, true, "ccwuji need a; ccwuji need b; ccwuji need c"),
         ("git one", &["a"], false, false, "git sparse-checkout add a"),
         ("git three", &["a", "b", "c"], false, false, "git sparse-checkout add a b c"),
     ];
     let mut failures = Vec::new();
-    for (name, paths, jj, mortar, expected) in rows {
+    for (name, paths, jj, wuji, expected) in rows {
         let paths: Vec<String> = paths.iter().map(|path| path.to_string()).collect();
-        let got = left_out_fix(&paths, *jj, *mortar);
+        let got = left_out_fix(&paths, *jj, *wuji);
         if got != *expected { failures.push(format!("{name}: got {got:?}, expected {expected:?}")); }
         else { eprintln!("{name}: passed"); }
     }

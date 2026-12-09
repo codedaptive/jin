@@ -5,6 +5,8 @@
 
 mod broken_run_moved_results_tests;
 mod checks_verb_tests;
+#[cfg(unix)]
+mod child_path;
 mod clean_verb_tests;
 mod covers_glob_tests;
 mod disputed_verb_tests;
@@ -13,6 +15,7 @@ mod flaky_exit_verb_tests;
 mod flaky_verb_tests;
 mod init_verb_tests;
 mod install_verb_tests;
+mod jj_missing_verb_tests;
 mod learn_verb_tests;
 mod left_out_check_file_tests;
 mod not_git_repo_verb_tests;
@@ -44,6 +47,7 @@ pub(crate) mod shell_words;
 mod show_verb_fresh_dispute_tests;
 mod show_verb_fresh_tests;
 mod show_verb_legacy_tests;
+mod show_verb_measure_tests;
 mod show_verdict_answers_tests;
 pub(crate) mod staged_fixture_log;
 mod stats_verb_tests;
