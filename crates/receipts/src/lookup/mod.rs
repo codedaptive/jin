@@ -5,6 +5,7 @@ mod admits_where_made;
 mod agreeing_older;
 mod answer;
 mod answer_on_platform;
+mod answers_whole_run;
 mod change_kind;
 mod changed_since;
 mod changed_since_digests;
@@ -42,6 +43,7 @@ pub(crate) use admits_where_made::admits_where_made;
 pub(crate) use agreeing_older::agreeing_older;
 pub use answer::Answer;
 pub use answer_on_platform::answer_on_platform;
+pub(crate) use answers_whole_run::answers_whole_run;
 pub use change_kind::ChangeKind;
 pub use changed_since::changed_since;
 pub use changed_since_digests::changed_since_digests;
@@ -88,6 +90,8 @@ mod agreeing_older_tests;
 mod answer_on_platform_tests;
 #[cfg(test)]
 mod answer_tests;
+#[cfg(test)]
+mod answers_whole_run_tests;
 #[cfg(test)]
 mod change_kind_tests;
 #[cfg(test)]

@@ -7,8 +7,8 @@ use super::{admits_where_made, on_here_platform, started_order, Narrowing};
 /// The candidates `narrowing` admits for a check naming `platforms` (`CheckRules.platforms`), cloned, in their order:
 /// a receipt is kept when `admits_where_made` accepts it and no candidate the narrowing refuses competes with it and
 /// started later (`started_order`). Two receipts compete when they share their key (`key_of`), platform and class: a
-/// whole run (scope `Whole` or `NoCheckFile`, no reach member, not `not available`: what `counts_for_key` counts, the
-/// key aside), or a reach run from one base (scope `Reach` with a reach member, not `not available`: what
+/// whole run (scope `Whole` or `NoCheckFile`, no reach member, not `not available`: what `answers_whole_run`
+/// admits), or a reach run from one base (scope `Reach` with a reach member, not `not available`: what
 /// `reach_answer` counts, by base). A receipt of neither class, an only receipt (`only` names) under any scope
 /// included, competes with nothing, so it never shadows (spec s13). Even the default narrowing refuses a receipt
 /// without a valid build signature.

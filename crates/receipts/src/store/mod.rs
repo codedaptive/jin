@@ -11,7 +11,9 @@ mod directory_part;
 mod disputed_tests_in_folder;
 mod file_stamp;
 mod full_receipt;
-// No test of its own: reached through publish_from and the other index writers; tests/lock/publish_locked.rs covers it.
+// No test of its own: reached through publish_from and the other index writers; tests/lock/publish_locked.rs runs it,
+// and concurrent_parallel_publishes_keep_every_index_entry (tests/lock/run_locked_staged_tests.rs) races eight
+// publishes for it.
 mod hold_index_lock;
 mod indexed_file;
 mod is_log_name;
@@ -55,6 +57,7 @@ mod results;
 mod save_index;
 mod share_receipt;
 mod stamp_of;
+mod stage_log_error;
 mod stage_log_path;
 mod staged_log;
 mod start_mark;
@@ -103,6 +106,7 @@ use remove_unnamed_lists::remove_unnamed_lists;
 use save_index::save_index;
 use share_receipt::share_receipt;
 use stamp_of::stamp_of;
+pub use stage_log_error::StageLogError;
 pub use staged_log::StagedLog;
 pub use start_mark::StartMark;
 pub use store::Store;
@@ -226,6 +230,8 @@ mod save_index_integration;
 #[path = "share_receipt_tests.rs"]
 mod share_receipt_integration;
 #[cfg(test)]
+mod stage_log_error_tests;
+#[cfg(test)]
 #[path = "stage_log_path_tests.rs"]
 mod stage_log_path_integration;
 #[cfg(test)]
@@ -260,6 +266,3 @@ mod update_directory_tests;
 #[cfg(test)]
 #[path = "update_index_tests.rs"]
 mod update_index_integration;
-#[cfg(test)]
-#[path = "write_back_narrowed_locked_parallel_tests.rs"]
-mod write_back_narrowed_locked_parallel_integration;
