@@ -105,7 +105,7 @@ level     = "integration"
 | `flaky_ok` | A `flaky` verdict counts as proven for this check (section 9). It changes how a verdict is counted, not what runs, so it is not part of the check's definition, and setting it runs nothing again | false |
 | `limit` | A wall-clock limit for the run | none |
 | `idle` | How long a run may print nothing while its whole process tree uses under 1% of a CPU before it is `hung` (section 11): seconds, or a time such as `"90s"`, `"10m"` or `"2h"`. Like `limit`, it changes when a run is stopped, not what a finished run proves, so it is not part of the check's definition, and setting it runs nothing again | 600 seconds |
-| `numbers` | For a `measure`, each number the run prints and its limit: `numbers = { p50_ms = { max = 40 }, qps = { min = 900 } }`. The limits are part of the check's definition (Bob, 2026-11-21) | none |
+| `numbers` | For a `measure`, each number the run prints and its limit: `numbers = { p50_ms = { max = 40 }, qps = { min = 900 } }`. The limits are part of the check's definition (Bob, 2026-11-21); the order the numbers are written in is not, but the receipt keeps them in that order, and a reason names them in it | none |
 | `parallel` | The check may run while another check runs in the same folder | false |
 | `results` | A results file the run writes, for the `junit` and `tap` runners | none |
 | `broken_when` | Extra phrases that mean the run broke and says nothing about the code | per runner |
