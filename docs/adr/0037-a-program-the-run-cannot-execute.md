@@ -2,8 +2,8 @@
 
 - Date: 2026-12-09
 - Decided by: Designer-Jin, while Bob is away. It answers tessera's report through creator (#7805) and Orc-Jin
-  (#7807), with Coord-runners' details (#7821, #7840). My answers were #7809, #7822 and #7843. It is built as
-  runners-req114 (squash ab302372). It is on Bob's review list, and he may reverse it.
+  (#7807), with Coord-runners' details (#7821, #7840). My answers were #7809, #7822 and #7843. It is on Bob's
+  review list, and he may reverse it.
 
 ## What changed in the spec
 - **Section 4, `tools`.** A missing program in the repository makes the check `broken`, not `not available`.

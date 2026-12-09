@@ -12,7 +12,12 @@
   - `failed`: the source's 404 or 410, where go cannot find the module providing a package or on a pinned version's
     module error; and an import that the repository's own `-mod=readonly` or `-mod=vendor` forbids go to look up.
   - `broken`: every other failed lookup. That means a transport error, a 5xx, any other status (401, 403, 407, 429),
-    and every failed `git ls-remote` in direct mode, a 404 included.
+    every failed `git ls-remote` in direct mode, a 404 included, and every failed lookup in the checksum database,
+    whatever its status. The checksum line was added the same day, for Coord-runners' runners-req115 (#7857).
+  - go's own network failures are read only after its module error. The reader takes the text after the innermost
+    module error, past `verifying module: ` and a toolchain download's `download <version>: `. A line in which a
+    test's own code could not look up a host or finish a TLS handshake reads as the test's. This was added the same
+    day, for Kong's qqwnvtkw#3 and Nagatha's wkrovsqz#1.
   - A test that prints go's module error word for word is read as go.
 
 ## Why
@@ -31,10 +36,20 @@
   runners cited, in go's source, not Jin's). A host such as GitHub answers 404 alike for a repository that does not
   exist and for a private one this machine may not read, so Jin cannot tell them apart. Over ssh, git prints the same
   for both. ssh's "Connection refused" is the network, which runners' lead had proposed reading as `failed`.
+- **The checksum database.** go asks it only about a module it has already fetched (`modfetch/fetch.go:808-836`,
+  `cache.go:578-579`). It prints a failed lookup as `<path>@<version>: verifying module: <path>@<version>: <error>`
+  (`fetch.go:966-969`, `golang.org/x/mod/sumdb/client.go:216-220`). Its 404 or 410 means the database cannot see
+  the module, most often a private one this machine has not named in `GOPRIVATE` or `GONOSUMDB`, a setting of the
+  machine. It never means the code asks for a module that does not exist.
 - **`-mod=readonly` and `-mod=vendor`.** The repository's own setting forbids the lookup, so the run says the code
   imports what it does not declare.
 - **A test that prints go's words.** A run that prints a broken phrase is `broken` (section 20, item 8). Reading a
   module error only inside go's own wrapper keeps that rare.
+- **A test's own network line.** "dial tcp: lookup" and "TLS handshake timeout" are words of Go's network library,
+  which any test prints when its own code cannot reach a host, and that may be the code's fault, as with an address
+  it built wrong. go's own fetches always print inside its module error. That holds for a toolchain download too,
+  which prints `download <version>: ` and then the module error (`cmd/go/internal/toolchain/select.go:373`). So the
+  module error alone separates go's network failures from a test's.
 
 ## Cost
 - **go's default `GOPROXY`, `https://proxy.golang.org,direct`,** falls through to direct mode after a 404. It then
@@ -46,11 +61,3 @@
   "Dependencies could not be resolved" the same way. Whether a source's "does not exist" is the code's for every
   runner is a question on Bob's review list. So is whether go's "missing go.sum entry" and "updates to go.mod needed",
   `broken` today, should be `failed`. This ADR changes go only.
-
-## Code
-- **Built:** 404 and 410, `-mod`, transport errors and 5xx under go's wrapper, the direct-mode 404, and a test's
-  wrapper-shaped line (runners fe99c27b, change qqwnvtkw).
-- **To build, routed by Orc-Jin:**
-  - any status but 404 or 410 is `broken`;
-  - a pinned version's error is read as the module error;
-  - every failed `git ls-remote` in direct mode is `broken`, whatever git or ssh printed.
