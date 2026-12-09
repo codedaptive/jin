@@ -53,8 +53,12 @@ fn side(error: &io::Error) -> &'static str {
 
 #[test]
 fn stage_log_path_of_a_log_that_cannot_be_opened_or_read_names_the_source_and_leaves_tmp_empty() {
-    // A directory opens on unix but its read fails (EISDIR).
-    let rows = [("not found", "no such.log", ErrorKind::NotFound), ("a directory", "logs", ErrorKind::IsADirectory)];
+    // A directory opens on unix but its read fails (EISDIR). Its kind is checked on unix only: Windows refuses to open
+    // a directory as a file and reports PermissionDenied.
+    let rows = [
+        ("not found", "no such.log", Some(ErrorKind::NotFound)),
+        ("a directory", "logs", cfg!(unix).then_some(ErrorKind::IsADirectory)),
+    ];
     let failures: Vec<String> = rows
         .into_iter()
         .flat_map(|(case, name, kind)| {
@@ -64,7 +68,7 @@ fn stage_log_path_of_a_log_that_cannot_be_opened_or_read_names_the_source_and_le
             let error = store.stage_log_path(&repo.path().join(name)).unwrap_err();
             [
                 ("side", side(&error) == "Source"),
-                ("kind", error.kind() == kind),
+                ("kind", kind.is_none_or(|kind| error.kind() == kind)),
                 ("tmp", fs::read_dir(repo.path().join(".jin/tmp")).unwrap().count() == 0),
             ]
             .into_iter()

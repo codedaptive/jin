@@ -27,9 +27,4 @@ impl fmt::Display for StageLogError {
     }
 }
 
-impl std::error::Error for StageLogError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        let (StageLogError::Source(inner) | StageLogError::Store(inner)) = self;
-        Some(inner)
-    }
-}
+impl std::error::Error for StageLogError {}

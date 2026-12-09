@@ -10,15 +10,16 @@ use super::{counts_for_key, dispute_among, narrowing_admits, started_order, Narr
 /// mismatched receipts of the same check and platform are removed; another platform's receipt is never deleted).
 /// `candidates` are one check's receipts, of every key.
 ///
-/// The kept receipt and the dispute are chosen among the directory receipts of `platform` that count for `key` and
-/// are valid, that is whose build signature checks (`narrowing_admits` under the default narrowing). When the valid
-/// ones whose verdict answers hold both a pass (`proven` or `flaky`) and a `failed` one they dispute
-/// (`dispute_among`), and when there is none there is nothing to keep; either way nothing is returned. Otherwise the
-/// newest of them is kept, and the result is every directory receipt of the check and platform whose signature does
-/// not check, whatever its key, scope and verdict except `not available` (which never answers), that started before
-/// the kept one, oldest first: a reach, `--only` or `--failed` receipt included, since an unsigned one proves nothing.
-/// Such a receipt never decides what is kept and has no part in the dispute; one newer than the kept one stays. Valid
-/// receipts of any kind and key are never returned, and receipts of other platforms never are.
+/// The kept receipt and the dispute are chosen among the directory receipts of `platform` that count for `key` and are
+/// valid, that is whose build signature checks and, for a reach receipt, whose carried base receipt is validly signed
+/// (`narrowing_admits` under the default narrowing). When the valid ones whose verdict answers hold both a pass
+/// (`proven` or `flaky`) and a `failed` one they dispute (`dispute_among`), and when there is none there is nothing to
+/// keep; either way nothing is returned. Otherwise the newest of them is kept, and the result is every directory
+/// receipt of the check and platform whose signature does not check, or, for a reach receipt, whose carried base
+/// receipt is not validly signed, whatever its key, scope and verdict except `not available` (which never answers),
+/// that started before the kept one, oldest first: a reach, `--only` or `--failed` receipt included, since an unsigned
+/// one proves nothing. Such a receipt never decides what is kept and has no part in the dispute; one newer than the
+/// kept one stays. Valid receipts of any kind and key are never returned, and receipts of other platforms never are.
 pub(crate) fn agreeing_older<'a>(
     candidates: &'a [StoredReceipt],
     key: &ReceiptKey,
