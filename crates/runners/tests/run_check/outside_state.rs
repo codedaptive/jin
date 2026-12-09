@@ -1,4 +1,4 @@
-use super::support::{check, TempDir};
+use super::support::{check, require_jj, TempDir};
 use checks::Kind;
 use runners::{outside_state, InputState};
 use std::fs;
@@ -295,6 +295,68 @@ fn outside_state_declared_jj_folder() {
 }
 
 #[test]
+fn outside_state_declared_path_under_jj() {
+    let dir = TempDir::new();
+    let workspace = jj_workspace(&dir, "ws");
+    fs::create_dir(dir.outside("empty")).unwrap();
+    let mut check = check(Kind::Command, None, &["true"]);
+    check.outside = vec!["../ws/.jj/working_copy".into()];
+    let read = || outside_state(&check, &dir.path("")).unwrap().remove(0).state;
+    let empty = outside_folder(&dir, "../empty");
+    assert_eq!(read(), empty, "declared path under jj differs from an empty folder");
+    fs::write(workspace.join(".jj/working_copy/tree_state"), "after").unwrap();
+    assert_eq!(read(), empty, "declared path under jj changed after tree state edit");
+}
+
+#[cfg(unix)]
+#[test]
+fn outside_state_declared_link_to_jj_folder() {
+    use std::os::unix::fs::symlink;
+
+    let dir = TempDir::new();
+    let workspace = jj_workspace(&dir, "ws");
+    symlink("ws/.jj", dir.outside("jjlink")).unwrap();
+    fs::create_dir(dir.outside("empty")).unwrap();
+    let mut check = check(Kind::Command, None, &["true"]);
+    check.outside = vec!["../jjlink".into()];
+    let read = || outside_state(&check, &dir.path("")).unwrap().remove(0).state;
+    let empty = outside_folder(&dir, "../empty");
+    assert_eq!(read(), empty, "declared link to jj folder differs from an empty folder");
+    fs::write(workspace.join(".jj/working_copy/tree_state"), "after").unwrap();
+    assert_eq!(read(), empty, "declared link to jj folder changed after tree state edit");
+}
+
+#[cfg(unix)]
+#[test]
+fn outside_state_declared_link_to_file_in_jj() {
+    use std::os::unix::fs::symlink;
+
+    let dir = TempDir::new();
+    let workspace = jj_workspace(&dir, "ws");
+    symlink("ws/.jj/working_copy/tree_state", dir.outside("jjfile")).unwrap();
+    fs::create_dir(dir.outside("empty")).unwrap();
+    let mut check = check(Kind::Command, None, &["true"]);
+    check.outside = vec!["../jjfile".into()];
+    let read = || outside_state(&check, &dir.path("")).unwrap().remove(0).state;
+    let empty = outside_folder(&dir, "../empty");
+    assert_eq!(read(), empty, "declared link to file in jj differs from an empty folder");
+    fs::write(workspace.join(".jj/working_copy/tree_state"), "after").unwrap();
+    assert_eq!(read(), empty, "declared link to file in jj changed after tree state edit");
+}
+
+#[test]
+fn outside_state_declared_path_through_jj_and_back() {
+    let dir = TempDir::new();
+    let workspace = jj_workspace(&dir, "ws");
+    let mut check = check(Kind::Command, None, &["true"]);
+    check.outside = vec!["../ws/.jj/../src.txt".into()];
+    let read = || outside_state(&check, &dir.path("")).unwrap().remove(0).state;
+    let before = read();
+    fs::write(workspace.join("src.txt"), "after").unwrap();
+    assert_ne!(before, read(), "declared path through jj and back did not track the source edit");
+}
+
+#[test]
 fn outside_state_jj_workspace_source_inside_folder() {
     let dir = TempDir::new();
     let workspace = jj_workspace(&dir, "ext/ws");
@@ -422,22 +484,19 @@ fn jj(dir: &Path, args: &[&str]) {
     assert!(output.status.success(), "jj {args:?} failed: {}", String::from_utf8_lossy(&output.stderr));
 }
 
-fn real_jj_workspace(dir: &TempDir) -> Option<std::path::PathBuf> {
-    if !Command::new("jj").arg("--version").output().is_ok_and(|output| output.status.success()) {
-        println!("skip: jj is not on PATH");
-        return None;
-    }
+fn real_jj_workspace(dir: &TempDir) -> std::path::PathBuf {
+    require_jj();
     let workspace = dir.outside("ws");
     fs::create_dir(&workspace).unwrap();
     jj(&workspace, &["git", "init", "--no-colocate"]);
     assert!(workspace.join(".jj").is_dir() && !workspace.join(".git").exists());
-    Some(workspace)
+    workspace
 }
 
 #[test]
 fn outside_state_jj_ignored_untracked_edit() {
     let dir = TempDir::new();
-    let Some(workspace) = real_jj_workspace(&dir) else { return };
+    let workspace = real_jj_workspace(&dir);
     fs::write(workspace.join(".gitignore"), "build/\n").unwrap();
     jj(&workspace, &["st"]);
     fs::create_dir(workspace.join("build")).unwrap();
@@ -450,7 +509,7 @@ fn outside_state_jj_ignored_untracked_edit() {
 #[test]
 fn outside_state_jj_nonignored_edit() {
     let dir = TempDir::new();
-    let Some(workspace) = real_jj_workspace(&dir) else { return };
+    let workspace = real_jj_workspace(&dir);
     fs::write(workspace.join("source.txt"), "before").unwrap();
     jj(&workspace, &["st"]);
     let before = outside_folder(&dir, "../ws");
@@ -461,7 +520,7 @@ fn outside_state_jj_nonignored_edit() {
 #[test]
 fn outside_state_jj_ignored_tracked_edit() {
     let dir = TempDir::new();
-    let Some(workspace) = real_jj_workspace(&dir) else { return };
+    let workspace = real_jj_workspace(&dir);
     fs::write(workspace.join("kept out.txt"), "before").unwrap();
     jj(&workspace, &["st"]);
     fs::write(workspace.join(".gitignore"), "kept out.txt\n").unwrap();
@@ -471,16 +530,37 @@ fn outside_state_jj_ignored_tracked_edit() {
     assert_ne!(before, outside_folder(&dir, "../ws"), "ignored tracked edit did not change the digest");
 }
 
+/// A real jj workspace read in a child whose PATH is an empty folder, so jj is really missing there.
 #[test]
 fn outside_state_jj_unavailable_counts_ignored_edit() {
     let dir = TempDir::new();
-    let workspace = jj_workspace(&dir, "ws");
+    let workspace = real_jj_workspace(&dir);
     fs::write(workspace.join(".gitignore"), "build/\n").unwrap();
+    jj(&workspace, &["st"]);
     fs::create_dir(workspace.join("build")).unwrap();
     fs::write(workspace.join("build/out.bin"), "before").unwrap();
+    fs::create_dir(dir.outside("empty-path")).unwrap();
+    let child = Command::new(std::env::current_exe().unwrap())
+        .args(["--ignored", "--exact", "outside_state::jj_gone_counts_ignored_edit", "--nocapture", "--test-threads=1"])
+        .env("PATH", dir.outside("empty-path"))
+        .env("JIN_JJ_GONE_ROOT", &dir.0)
+        .output()
+        .unwrap();
+    let shown = format!("{}\n{}", String::from_utf8_lossy(&child.stdout), String::from_utf8_lossy(&child.stderr));
+    assert!(child.status.success() && String::from_utf8_lossy(&child.stdout).contains("1 passed"), "{shown}");
+}
+
+#[test]
+#[ignore = "helper, not a test: outside_state_jj_unavailable_counts_ignored_edit starts it with JIN_JJ_GONE_ROOT set"]
+fn jj_gone_counts_ignored_edit() {
+    let Some(root) = std::env::var_os("JIN_JJ_GONE_ROOT") else { return };
+    assert!(procio::which("jj").is_none(), "jj must be off this child's PATH");
+    // The parent owns the folder and removes it; this child never drops it, not even on a panic.
+    let dir = std::mem::ManuallyDrop::new(TempDir(std::path::PathBuf::from(root)));
     let before = outside_folder(&dir, "../ws");
-    fs::write(workspace.join("build/out.bin"), "after").unwrap();
-    assert_ne!(before, outside_folder(&dir, "../ws"), "unreadable jj workspace ignored an edit");
+    fs::write(dir.outside("ws/build/out.bin"), "after").unwrap();
+    // Without jj the ignore list cannot be checked against `@`, so the ignored edit counts.
+    assert_ne!(before, outside_folder(&dir, "../ws"), "a jj workspace jj cannot read ignored an edit");
 }
 
 fn colocated_workspace(dir: &TempDir) -> std::path::PathBuf {

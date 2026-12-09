@@ -4,7 +4,7 @@
 
 /// The kind of a folder, as `folder_kind` judges it.
 pub(crate) enum FolderKind {
-    /// An entry whose last name is `.jj`, of any type (folder, file or link): jj's own state, never read.
+    /// An entry that is `.jj` or under one, of any type (folder, file or link): jj's own state, never read.
     JjFolder,
     /// A jj workspace with no `.git`, read as `jj_workspace_entries` gives it.
     JjWorkspace,

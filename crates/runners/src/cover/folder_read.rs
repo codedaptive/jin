@@ -12,11 +12,14 @@ use receipts::CoverEntry;
 /// gives. One read serves many checks' `covered_code_in` or `covered_hash_in`. `tracked` is every path git tracks in
 /// the folder (its index entries, a tracked file deleted from disk and a submodule's gitlink path included),
 /// repository-relative with `/` as `entries` has them, which a learning run (`crate::learn`) reads. `root` is the
-/// repository top the read was taken from, under which a reader of the entries (`EntriesReader::at`) reads a file
-/// whose entry holds only its id.
+/// repository top the read was taken from, under which a reader of the entries (`EntriesReader::of`) reads a file
+/// whose entry holds only its id. `left_out` is every path the read keyed from left-out content (each path
+/// `folder_absences` finds `LeftOut`, in a git folder or a jj workspace), repository-relative with `/`: such a
+/// reader reads its file from git's object store by its id, never from disk.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FolderRead {
     pub(crate) entries: Vec<CoverEntry>,
     pub(crate) tracked: BTreeSet<String>,
     pub(crate) root: PathBuf,
+    pub(crate) left_out: BTreeSet<String>,
 }

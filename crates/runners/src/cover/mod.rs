@@ -2,7 +2,7 @@
 //! when the folder's sparse patterns leave it out), and the hash over the ones the check covers; and the state of the
 //! inputs a check reads from outside the repository.
 //!
-//! Past 150 lines because it is the module's bridge and declares each file on its own line.
+//! Over 150 lines: the folder's bridge, one declaration per file.
 
 mod absence;
 mod absence_of;
@@ -20,6 +20,7 @@ mod covered_hash_over;
 mod covered_hash_in;
 mod disk_executable;
 mod entries_reader;
+mod entries_reader_of;
 mod file_bytes;
 mod file_content;
 mod folder_absences;
@@ -31,7 +32,6 @@ mod folder_read;
 mod folder_read_entries;
 mod head_commit;
 mod input_state;
-mod in_receipt_folders;
 mod in_sparse_patterns;
 mod index_ids;
 mod is_jj_name;
@@ -41,6 +41,7 @@ mod jj_read;
 mod jj_sparse;
 mod jj_workspace_entries;
 mod left_out_contents;
+mod left_out_paths;
 mod link_target_bytes;
 mod list_folder;
 mod list_gitlinks;
@@ -56,7 +57,10 @@ mod own_top;
 mod package_paths;
 mod read_covered_code;
 mod read_entry;
+mod read_error;
+mod read_error_kind;
 mod read_folder;
+mod read_folder_typed;
 mod read_untracked;
 mod repository_changes;
 mod same_folder;
@@ -65,6 +69,7 @@ mod sparse_list_patterns;
 mod store_commit;
 mod submodule_content;
 mod takes_in;
+mod takes_in_with;
 mod tree_digest;
 mod uncommitted_bytes;
 mod unseen_paths;
@@ -93,6 +98,8 @@ mod covered_hash_over_tests;
 #[cfg(test)]
 mod covered_hash_tests;
 #[cfg(test)]
+mod entries_reader_of_tests;
+#[cfg(test)]
 mod entries_reader_tests;
 #[cfg(test)]
 mod file_content_tests;
@@ -100,8 +107,6 @@ mod file_content_tests;
 mod folder_listing_tests;
 #[cfg(test)]
 mod folder_read_entries_tests;
-#[cfg(test)]
-mod in_receipt_folders_tests;
 #[cfg(test)]
 mod in_sparse_patterns_tests;
 #[cfg(test)]
@@ -124,6 +129,8 @@ mod same_folder_tests;
 mod sparse_list_patterns_tests;
 #[cfg(test)]
 mod takes_in_tests;
+#[cfg(test)]
+mod takes_in_with_tests;
 #[cfg(test)]
 mod tree_digest_tests;
 #[cfg(test)]
@@ -148,6 +155,7 @@ pub use folder_clean::folder_clean;
 pub use folder_listing::folder_listing;
 pub use folder_read::FolderRead;
 pub use input_state::InputState;
+pub(crate) use left_out_paths::left_out_paths;
 pub(crate) use list_gitlinks::list_gitlinks;
 pub use missing_from_disk::missing_from_disk;
 pub use outside_state::outside_state;
@@ -155,7 +163,11 @@ pub use outside_state_type::OutsideState;
 pub(crate) use own_top::own_top;
 pub(crate) use package_paths::package_paths;
 pub use read_covered_code::read_covered_code;
+pub use read_error::ReadError;
+pub use read_error_kind::ReadErrorKind;
 pub use read_folder::read_folder;
+pub use read_folder_typed::read_folder_typed;
 pub use takes_in::takes_in;
+pub(crate) use takes_in_with::takes_in_with;
 pub use way_finding_in::way_finding_in;
 pub use way_finding_reads::way_finding_reads;

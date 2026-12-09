@@ -28,7 +28,8 @@ fn go_version_probe_asks_go_version_of_the_go_the_run_starts() {
         ("gofmt", &["go", "test", "./..."], ("gofmt", &["--version"])),
     ];
     for (tool, run, (program, args)) in rows {
-        let expected: (OsString, Vec<OsString>) = (program.into(), args.iter().map(Into::into).collect());
+        let expected: Option<(OsString, Vec<OsString>)> =
+            Some((program.into(), args.iter().map(Into::into).collect()));
         assert_eq!(go_version_probe(tool, &cmd(run), &|_| None), expected, "{tool} {run:?}");
     }
 }

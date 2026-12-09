@@ -6,10 +6,10 @@
 use std::path::Path;
 
 use ccvcslib::{GitVcs, Vcs};
+use checks::is_receipt_folder;
 
 use super::absence::Absence;
 use super::folder_absences::folder_absences;
-use super::in_receipt_folders::in_receipt_folders;
 use super::on_disk::on_disk;
 use super::own_edits::own_edits;
 use super::sparse_edits::sparse_edits;
@@ -36,7 +36,7 @@ pub fn folder_clean(repo_root: &Path) -> Result<bool, String> {
         .dirty_paths(repo_root)
         .map_err(|err| err.to_string())?
         .into_iter()
-        .filter(|path| !in_receipt_folders(path))
+        .filter(|path| !is_receipt_folder(path))
         .collect();
     let left_out_dirty: Vec<String> = dirty
         .iter()
@@ -44,11 +44,11 @@ pub fn folder_clean(repo_root: &Path) -> Result<bool, String> {
         .cloned()
         .collect();
     let unseen: Vec<String> =
-        unseen_paths(&tracked, &absent).into_iter().filter(|path| !in_receipt_folders(path)).collect();
+        unseen_paths(&tracked, &absent).into_iter().filter(|path| !is_receipt_folder(path)).collect();
     let mut hidden = sparse_edits(repo_root, &left_out_dirty, &unseen)?;
     let absent: Vec<(String, Absence)> = absent
         .into_iter()
-        .filter(|entry| !in_receipt_folders(&entry.path))
+        .filter(|entry| !is_receipt_folder(&entry.path))
         .map(|entry| (entry.path, entry.absence))
         .collect();
     for (path, absence) in &absent {

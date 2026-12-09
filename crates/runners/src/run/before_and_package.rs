@@ -13,7 +13,8 @@ use crate::cover::{package_paths, read_covered_code, CoveredCode, EntriesReader}
 /// The covered code before the run, `before` borrowed when given, else read from `repo_root` by `read_covered_code`,
 /// and the package paths: `package` borrowed as given when given, with no resolution of its own, else those
 /// `package_paths` resolves over the covered code's entries, read at `repo_root`. The error is the first of those two
-/// to fail.
+/// to fail. The package reads go through `EntriesReader::at`, which asks the folder which paths are left out (its doc
+/// says when).
 pub(crate) fn before_and_package<'a>(
     check: &Check,
     repo_root: &Path,

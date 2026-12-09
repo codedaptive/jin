@@ -5,6 +5,6 @@ const LAUNCHERS: &[&str] = &["uv", "uvx", "pipx", "poetry", "pipenv", "pdm", "ha
 
 /// Whether a program's base name is a Python launcher: it starts with `python` (`python`, `python3`, `python3.12`,
 /// as in `python -m pytest`) or is one of `LAUNCHERS`.
-pub(super) fn is_python_launcher(name: &str) -> bool {
+pub(crate) fn is_python_launcher(name: &str) -> bool {
     name.starts_with("python") || LAUNCHERS.contains(&name)
 }

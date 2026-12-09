@@ -22,6 +22,7 @@ fn covered_hash_and_package_in_matches_each_cover() {
         ],
         tracked: BTreeSet::new(),
         root: PathBuf::new(),
+        left_out: BTreeSet::new(),
     };
     let cases = [
         (

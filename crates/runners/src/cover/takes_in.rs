@@ -1,8 +1,9 @@
 //! `takes_in`: whether a check takes one path into its covered code.
 
-use checks::{in_cover, Check};
-use receipts::{is_covered_path, CoverRules};
+use checks::Check;
+use receipts::check_cover_rules;
 
+use super::takes_in_with;
 use crate::run::pinning_files_for;
 
 /// Whether `check` takes `path` into its covered code: `checks::in_cover` with the runner's pinning files and
@@ -10,6 +11,5 @@ use crate::run::pinning_files_for;
 /// what the check's `ignore` takes out stays out unless `also` names it (`receipts::is_covered_path`). The rule
 /// `covered_hash_over` hashes by.
 pub fn takes_in(path: &str, check: &Check, package: &[String]) -> bool {
-    in_cover(path, check, package, pinning_files_for(check.runner.as_deref()))
-        && is_covered_path(path, &CoverRules { ignore: check.ignore.clone(), also: check.also.clone() })
+    takes_in_with(path, check, package, pinning_files_for(check.runner.as_deref()), &check_cover_rules(check))
 }

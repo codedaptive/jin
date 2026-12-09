@@ -3,7 +3,7 @@ use std::ffi::OsString;
 use procio::Cmd;
 
 use super::is_python_launcher::is_python_launcher;
-use crate::run::tool_at;
+use crate::run::{run_words, tool_at};
 use checks::program_base_name;
 
 /// The program and arguments that ask `tool` its version for a run of `base`. For `pytest`: the pytest the run
@@ -18,18 +18,17 @@ pub(crate) fn pytest_version_probe(
     tool: &str,
     base: &Cmd,
     _inherited: &dyn Fn(&str) -> Option<OsString>,
-) -> (OsString, Vec<OsString>) {
+) -> Option<(OsString, Vec<OsString>)> {
     if tool != "pytest" {
-        return (tool.into(), vec!["--version".into()]);
+        return Some((tool.into(), vec!["--version".into()]));
     }
     let program = base.program.clone();
     if program_base_name(&program.to_string_lossy()).starts_with("python") {
-        return (program, ["-m", "pytest", "--version"].iter().map(OsString::from).collect());
+        return Some((program, ["-m", "pytest", "--version"].iter().map(OsString::from).collect()));
     }
-    let run: Vec<String> =
-        std::iter::once(&base.program).chain(&base.args).map(|w| w.to_string_lossy().into_owned()).collect();
-    match tool_at(&run, "pytest", is_python_launcher) {
+    let run = run_words(base);
+    Some(match tool_at(&run, "pytest", is_python_launcher) {
         Some(i) if i > 0 => (program, base.args[..i].iter().cloned().chain(["--version".into()]).collect()),
         _ => (program, vec!["--version".into()]),
-    }
+    })
 }

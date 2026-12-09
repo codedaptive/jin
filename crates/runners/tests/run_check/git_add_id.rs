@@ -1,7 +1,7 @@
 //! A covered file keys as git add would store it, including conversion and executable mode.
 #![cfg(unix)]
 
-use super::support::{check, TempDir};
+use super::support::{check, require_jj, TempDir};
 use checks::Kind;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -97,10 +97,7 @@ fn untracked_crlf_keys_like_git_commit() {
 
 #[test]
 fn jj_sparse_crlf_keys_like_lf() {
-    if !Command::new("jj").arg("--version").output().is_ok_and(|output| output.status.success()) {
-        println!("skip: jj is not on PATH");
-        return;
-    }
+    require_jj();
     let dir = TempDir::new();
     let root = dir.path("");
     let jj = |args: &[&str]| {

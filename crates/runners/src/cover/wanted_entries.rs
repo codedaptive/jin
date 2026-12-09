@@ -5,8 +5,9 @@ use std::collections::BTreeMap;
 
 use ccvcslib::RevisionEntryKind;
 
-/// Each entry of `left_out` but a nested repository (it keys by its pin already), in order, with its index object id
-/// from `ids`. A path `ids` holds no id for is the error "the index holds no entry for <path>".
+/// Each entry of `left_out` but a nested repository (`read_folder_typed` reads one at its pin
+/// through `blob_contents`), in order, with its index object id from `ids`. A path `ids` holds no id for is the error
+/// "the index holds no entry for <path>".
 pub(crate) fn wanted_entries(
     left_out: &[(String, RevisionEntryKind)],
     ids: &BTreeMap<String, String>,

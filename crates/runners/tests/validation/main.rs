@@ -4,6 +4,7 @@
 //! dangling link and each file's id is streamed (`folder_read_fallback_memory`).
 //! `run_log_memory` checks that runs of cargo, go and junit with logs of over 200 MiB peak under 50 MiB of heap
 //! (Orc-Jin #6050).
+//! `reproduce_real_proxy` reproduces a check that runs the machine's real cargo (a rustup proxy where installed).
 //! The counting allocator (`counting_alloc`) is this target's global allocator; `peak_during` reads its peak.
 
 // run_check's shared support, of which this target uses only `check` and `TempDir`.
@@ -15,6 +16,8 @@ mod folder_read_memory;
 mod folder_read_fallback_memory;
 #[cfg(unix)]
 mod run_log_memory;
+#[cfg(unix)]
+mod reproduce_real_proxy;
 #[cfg(unix)]
 mod counting_alloc;
 #[cfg(unix)]
