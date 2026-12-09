@@ -1,7 +1,7 @@
 //! `BROKEN_PHRASES`: the swift runner's phrases that mean a run broke.
 //!
-//! No sibling unit tests: it is a constant list; `swift_verdict_tests.rs` proves that a line with the SwiftPM-waiting
-//! phrase breaks the run.
+//! Sibling unit tests in `broken_phrases_tests.rs` pin the resolution-failure phrase; `swift_verdict_tests.rs`
+//! proves that a line with the SwiftPM-waiting phrase breaks the run.
 
 /// SwiftPM's and its tools' phrases that mean a run said nothing about the code, matched by `find_broken` ignoring
 /// case.

@@ -4,7 +4,8 @@ use ccvcslib::RevisionEntryKind;
 use receipts::EntryContent;
 
 /// The entry a plain file keys as. `on_disk` is its exec bit when the disk keeps one and git reads it (`None` off unix
-/// or where core.fileMode is off) and `kind` its index kind (`None` when untracked). The disk answers when `on_disk`
+/// or where core.fileMode is off, and `None` from `read_entry` for an index link where core.symlinks is off, whose
+/// kind comes from the index alone) and `kind` its index kind (`None` when untracked). The disk answers when `on_disk`
 /// is given: a file keys as a file by its own exec bit, whatever the index says. Otherwise the index kind does:
 /// `ExecutableFile` is an executable file, `Link` (a link checked out as a plain file holding its target) is that link
 /// with the bytes as its target exactly as git wrote them, and any other kind, or none, is a file that is not

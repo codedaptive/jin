@@ -52,6 +52,7 @@ mod reader_runner;
 mod rerun_failed;
 mod rerun_names;
 mod results_path;
+mod run_cargo_home;
 mod run_check;
 mod run_check_and_versions;
 mod run_check_and_versions_with;
@@ -142,6 +143,8 @@ mod python_starts_tests;
 mod reader_for_tests;
 #[cfg(test)]
 mod rerun_names_tests;
+#[cfg(test)]
+mod run_cargo_home_tests;
 #[cfg(test)]
 mod run_command_tests;
 #[cfg(test)]

@@ -7,6 +7,7 @@ use std::io::ErrorKind;
 use std::path::Path;
 
 use super::disk_executable::disk_executable;
+use super::exec_bit_git_reads::exec_bit_git_reads;
 use super::link_target_bytes::link_target_bytes;
 use super::nested_repository::nested_repository;
 use super::untracked_path::UntrackedPath;
@@ -37,7 +38,11 @@ pub(crate) fn read_untracked(dir: &Path, listed: &str, file_mode: bool) -> Resul
         UntrackedPath::Repository { path, content }
     } else {
         let bytes = std::fs::read(&full).map_err(|err| cannot(&err))?;
-        UntrackedPath::File { path, executable: file_mode && disk_executable(&meta).unwrap_or(false), bytes }
+        UntrackedPath::File {
+            path,
+            executable: exec_bit_git_reads(file_mode, disk_executable(&meta)).unwrap_or(false),
+            bytes,
+        }
     };
     Ok(Some(entry))
 }

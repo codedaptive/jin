@@ -1,7 +1,7 @@
 //! A covered file keys as git add would store it, including conversion and executable mode.
 #![cfg(unix)]
 
-use super::support::{check, require_jj, TempDir};
+use super::support::{check, jj, require_tool, TempDir};
 use checks::Kind;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -97,32 +97,16 @@ fn untracked_crlf_keys_like_git_commit() {
 
 #[test]
 fn jj_sparse_crlf_keys_like_lf() {
-    require_jj();
+    require_tool("jj");
     let dir = TempDir::new();
     let root = dir.path("");
-    let jj = |args: &[&str]| {
-        let output = Command::new("jj")
-            .args([
-                "--config",
-                "user.name=t",
-                "--config",
-                "user.email=t@example.invalid",
-                "--config",
-                "snapshot.auto-track=all()",
-            ])
-            .args(args)
-            .current_dir(&root)
-            .output()
-            .unwrap();
-        assert!(output.status.success(), "jj {args:?}: {}", String::from_utf8_lossy(&output.stderr));
-    };
-    jj(&["git", "init", "--colocate"]);
+    jj(&root, &["git", "init", "--colocate"]);
     git(&root, &["config", "core.autocrlf", "true"]);
     fs::create_dir(dir.path("keep")).unwrap();
     fs::write(dir.path("keep/file.txt"), b"one\ntwo\n").unwrap();
     fs::write(dir.path("left-out.txt"), b"outside\n").unwrap();
-    jj(&["commit", "-m", "initial"]);
-    jj(&["sparse", "set", "--clear", "--add", "keep"]);
+    jj(&root, &["commit", "-m", "initial"]);
+    jj(&root, &["sparse", "set", "--clear", "--add", "keep"]);
     assert!(!dir.path("left-out.txt").exists(), "jj sparse must leave another path out");
     let check = check(Kind::Command, None, &["true"]);
     let before = runners::cover::read_covered_code(&check, &root).unwrap();

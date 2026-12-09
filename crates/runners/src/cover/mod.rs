@@ -18,9 +18,12 @@ mod covered_hash_and_package_in;
 mod covered_hash;
 mod covered_hash_over;
 mod covered_hash_in;
+mod deleted_paths;
 mod disk_executable;
 mod entries_reader;
 mod entries_reader_of;
+mod entry_file_kind;
+mod exec_bit_git_reads;
 mod file_bytes;
 mod file_content;
 mod folder_absences;
@@ -34,6 +37,7 @@ mod head_commit;
 mod input_state;
 mod in_sparse_patterns;
 mod index_ids;
+mod is_jj_input;
 mod is_jj_name;
 mod is_jj_path;
 mod is_jj_workspace;
@@ -41,7 +45,10 @@ mod jj_read;
 mod jj_sparse;
 mod jj_workspace_entries;
 mod left_out_contents;
+mod left_out_holds;
 mod left_out_paths;
+mod left_out_reads;
+mod left_out_type;
 mod link_target_bytes;
 mod list_folder;
 mod list_gitlinks;
@@ -75,6 +82,7 @@ mod uncommitted_bytes;
 mod unseen_paths;
 mod untracked_path;
 mod walk_folder;
+mod walk_skips;
 mod wanted_entries;
 mod way_finding_in;
 mod way_finding_reads;
@@ -98,9 +106,15 @@ mod covered_hash_over_tests;
 #[cfg(test)]
 mod covered_hash_tests;
 #[cfg(test)]
+mod deleted_paths_tests;
+#[cfg(test)]
 mod entries_reader_of_tests;
 #[cfg(test)]
 mod entries_reader_tests;
+#[cfg(test)]
+mod entry_file_kind_tests;
+#[cfg(test)]
+mod exec_bit_git_reads_tests;
 #[cfg(test)]
 mod file_content_tests;
 #[cfg(test)]
@@ -115,6 +129,10 @@ mod index_ids_tests;
 mod is_jj_name_tests;
 #[cfg(test)]
 mod is_jj_path_tests;
+#[cfg(test)]
+mod left_out_holds_tests;
+#[cfg(test)]
+mod left_out_reads_tests;
 #[cfg(test)]
 mod link_target_bytes_tests;
 #[cfg(test)]
@@ -137,6 +155,8 @@ mod tree_digest_tests;
 mod uncommitted_bytes_tests;
 #[cfg(test)]
 mod unseen_paths_tests;
+#[cfg(test)]
+mod walk_skips_tests;
 #[cfg(test)]
 mod wanted_entries_tests;
 #[cfg(test)]

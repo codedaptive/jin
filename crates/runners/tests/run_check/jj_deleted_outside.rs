@@ -1,30 +1,15 @@
 //! Spec s8: a path outside jj's sparse patterns that `@` deletes is absent even if its file is on disk, and still an
 //! edit even with its committed bytes restored, where git sees no change to it.
 
-use super::support::{check, require_jj, TempDir};
+use super::support::{check, jj, require_tool, TempDir};
 use checks::Kind;
 use runners::Absence;
 use std::fs;
-use std::path::Path;
 use std::process::Command;
-
-const JJ_CONFIG: [&str; 6] = [
-    "--config",
-    "user.name=t",
-    "--config",
-    "user.email=t@example.invalid",
-    "--config",
-    "snapshot.auto-track=all()",
-];
-
-fn jj(dir: &Path, args: &[&str]) {
-    let output = Command::new("jj").args(JJ_CONFIG).args(args).current_dir(dir).output().unwrap();
-    assert!(output.status.success(), "jj {args:?} failed: {}", String::from_utf8_lossy(&output.stderr));
-}
 
 #[test]
 fn a_path_deleted_in_at_outside_the_patterns_is_deleted_on_disk_or_not() {
-    require_jj();
+    require_tool("jj");
     let check = check(Kind::Command, None, &["true"]);
     let mut failures = Vec::new();
     let rows = [

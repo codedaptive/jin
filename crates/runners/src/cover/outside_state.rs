@@ -13,7 +13,7 @@ use super::file_content::file_content;
 use super::folder_kind::folder_kind;
 use super::folder_kind_type::FolderKind;
 use super::input_state::InputState;
-use super::is_jj_path::is_jj_path;
+use super::is_jj_input::is_jj_input;
 use super::jj_workspace_entries::jj_workspace_entries;
 use super::outside_state_type::OutsideState;
 use super::tree_digest::tree_digest;
@@ -54,9 +54,7 @@ fn input_state(entry: &str, full: &Path, repo_root: &Path) -> Result<InputState,
         Err(err) if err.kind() == ErrorKind::NotFound => return Ok(InputState::Absent),
         Err(err) => return Err(err.to_string()),
     };
-    let target = std::fs::canonicalize(full).map_err(|err| err.to_string())?;
-    let root = std::fs::canonicalize(repo_root).map_err(|err| err.to_string())?;
-    if is_jj_path(full, repo_root) || is_jj_path(&target, &root) {
+    if is_jj_input(full, repo_root)? {
         return Ok(InputState::Folder { digest: tree_digest(&[]) });
     }
     if !meta.is_dir() {
@@ -64,8 +62,7 @@ fn input_state(entry: &str, full: &Path, repo_root: &Path) -> Result<InputState,
         let content = file_content(bytes, disk_executable(&meta), None, None)?;
         return Ok(InputState::File { digest: bytes_digest(&CoverEntry { path: entry.to_owned(), content }) });
     }
-    Ok(match folder_kind(full, repo_root)? {
-        FolderKind::JjFolder => InputState::Folder { digest: tree_digest(&[]) },
+    Ok(match folder_kind(full)? {
         FolderKind::JjWorkspace => InputState::Folder { digest: tree_digest(&jj_workspace_entries(full)?) },
         FolderKind::Store { commit } => checkout_state(commit, &[]),
         FolderKind::Checkout { commit, changes } => checkout_state(commit, &changes),

@@ -35,7 +35,6 @@ mod reach_command;
 mod reach_unplaced;
 mod reach_words;
 mod read_tests;
-mod run_cargo_home;
 mod runner;
 mod unread_results;
 mod way_finding;
@@ -79,8 +78,6 @@ mod reach_words_tests;
 #[cfg(test)]
 mod read_tests_tests;
 #[cfg(test)]
-mod run_cargo_home_tests;
-#[cfg(test)]
 mod unread_results_tests;
 #[cfg(test)]
 mod way_finding_tests;
@@ -95,5 +92,4 @@ pub use parse_version::parse_version;
 pub use pinning_files::pinning_files;
 pub use ran_no_tests::ran_no_tests;
 pub use read_tests::read_tests;
-pub(crate) use run_cargo_home::run_cargo_home;
 pub(crate) use runner::RUNNER;

@@ -4,30 +4,16 @@
 // Unix only: the full folder's expected entries read an exec bit and a link from disk.
 #![cfg(unix)]
 
-use super::support::{check, require_jj, TempDir};
+use super::support::{check, jj, require_tool, TempDir};
 use checks::{Kind, RepoReader};
 use receipts::EntryContent;
 use runners::Absence;
 use std::fs;
 use std::os::unix::fs::{symlink, PermissionsExt};
-use std::path::Path;
 use std::process::Command;
 
-// Every setting the setup relies on is passed with --config, so no user or team config changes what it builds; the
-// code under test runs only `sparse list` and `log -T commit_id`, which no config changes.
-const JJ_CONFIG: [&str; 6] = [
-    "--config",
-    "user.name=t",
-    "--config",
-    "user.email=t@example.invalid",
-    "--config",
-    "snapshot.auto-track=all()",
-];
-
-fn jj(dir: &Path, args: &[&str]) {
-    let output = Command::new("jj").args(JJ_CONFIG).args(args).current_dir(dir).output().unwrap();
-    assert!(output.status.success(), "jj {args:?} failed: {}", String::from_utf8_lossy(&output.stderr));
-}
+// The setup's jj calls pass `JJ_CONFIG`; the code under test runs only `sparse list` and `log -T commit_id`, which no
+// config changes.
 
 /// A colocated jj repository whose one commit holds a plain file, an executable file, a link, two subfolders and
 /// `keepx.txt`, which a pattern `keep` does not take (jj matches whole path components).
@@ -50,7 +36,7 @@ fn committed() -> TempDir {
 
 #[test]
 fn left_out_jj_gitlink_keys_by_at() {
-    require_jj();
+    require_tool("jj");
     let (dir, pin) = super::pattern_left_out_key::submodule_repo();
     let root = dir.path("");
     fs::write(dir.path("keep.txt"), "keep\n").unwrap();
@@ -70,7 +56,7 @@ fn left_out_jj_gitlink_keys_by_at() {
 
 #[test]
 fn left_out_jj_sealed_submodule_keeps_at_pin() {
-    require_jj();
+    require_tool("jj");
     let (dir, at_pin) = super::pattern_left_out_key::submodule_repo();
     let root = dir.path("");
     fs::write(dir.path("keep.txt"), "keep\n").unwrap();
@@ -85,10 +71,7 @@ fn left_out_jj_sealed_submodule_keeps_at_pin() {
     fs::remove_dir_all(dir.path("sub")).unwrap();
     super::support::git(&dir, &["update-index", "--cacheinfo", &format!("160000,{index_pin},sub")]);
 
-    let at = Command::new("jj").args(JJ_CONFIG).args(["--ignore-working-copy", "log", "--no-graph", "-r", "@", "-T", "commit_id"])
-        .current_dir(&root).output().unwrap();
-    assert!(at.status.success(), "{}", String::from_utf8_lossy(&at.stderr));
-    let at_commit = String::from_utf8(at.stdout).unwrap();
+    let at_commit = jj(&root, &["--ignore-working-copy", "log", "--no-graph", "-r", "@", "-T", "commit_id"]);
     let tree = Command::new("git").args(["ls-tree", at_commit.trim(), "sub"]).current_dir(&root).output().unwrap();
     assert!(tree.status.success());
     assert_eq!(String::from_utf8(tree.stdout).unwrap().trim(), format!("160000 commit {at_pin}\tsub"));
@@ -109,7 +92,7 @@ fn left_out_jj_sealed_submodule_keeps_at_pin() {
 
 #[test]
 fn a_jj_sparse_folder_keys_like_a_full_one() {
-    require_jj();
+    require_tool("jj");
     let check = check(Kind::Command, None, &["true"]);
     let dir = committed();
     let full = runners::cover::read_covered_code(&check, &dir.path("")).unwrap();
@@ -127,7 +110,7 @@ fn a_jj_sparse_folder_keys_like_a_full_one() {
 
 #[test]
 fn a_left_out_path_held_by_at_keys_by_at() {
-    require_jj();
+    require_tool("jj");
     let check = check(Kind::Command, None, &["true"]);
     let mut failures = Vec::new();
     let left = Absence::LeftOut;
@@ -153,7 +136,7 @@ fn a_left_out_path_held_by_at_keys_by_at() {
 
 #[test]
 fn left_out_jj_check_file_reads_at_text() {
-    require_jj();
+    require_tool("jj");
     let dir = committed();
     let root = dir.path("");
     fs::create_dir(dir.path("pkg")).unwrap();
@@ -172,7 +155,7 @@ fn left_out_jj_check_file_reads_at_text() {
 
 #[test]
 fn a_path_deleted_inside_the_patterns_is_a_deletion() {
-    require_jj();
+    require_tool("jj");
     let check = check(Kind::Command, None, &["true"]);
     let mut failures = Vec::new();
     let (left, deleted) = (Absence::LeftOut, Absence::Deleted);
@@ -226,7 +209,7 @@ fn git_lists(dir: &TempDir, path: &str) -> bool {
 
 #[test]
 fn jj_commit_not_git_index_decides_what_is_left_out() {
-    require_jj();
+    require_tool("jj");
     let check = check(Kind::Command, None, &["true"]);
     let mut failures = Vec::new();
     let left = Absence::LeftOut;

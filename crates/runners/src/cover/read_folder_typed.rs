@@ -1,19 +1,20 @@
 //! `read_folder_typed`: one read from disk of every entry git sees in a folder, each file keyed by the object id
 //! `git add` would store for it.
 //!
-//! It starts git and reads real files, so it has no unit tests; tests/run_check proves it.
+//! It starts git and reads real files, so tests/run_check proves it; the pure pieces it uses, `deleted_paths` and
+//! `left_out_reads`, have unit tests in their own files.
 
-use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 
-use ccvcslib::{GitVcs, RevisionEntryKind, Vcs};
+use ccvcslib::{GitVcs, Vcs};
 
-use super::absence::Absence;
 use super::added_ids::added_ids;
 use super::blob_contents::blob_contents;
+use super::deleted_paths::deleted_paths;
 use super::folder_absences::folder_absences;
 use super::index_ids::index_ids;
 use super::left_out_contents::left_out_contents;
+use super::left_out_reads::left_out_reads;
 use super::list_folder::list_folder;
 use super::list_gitlinks::list_gitlinks;
 use super::read_entry::read_entry;
@@ -68,23 +69,8 @@ pub fn read_folder_typed(repo_root: &Path) -> Result<FolderRead, ReadError> {
         text: format!("could not tell which paths are absent from the folder: {err}"),
     })?;
     let unseen = unseen_paths(&tracked, &absent);
-    let deleted: HashSet<String> =
-        absent.iter().filter(|entry| entry.absence == Absence::Deleted).map(|entry| entry.path.clone()).collect();
-    let mut from_commit = Vec::new();
-    let mut from_index = Vec::new();
-    let mut left_out = BTreeSet::new();
-    for entry in absent.into_iter().filter(|entry| entry.absence == Absence::LeftOut) {
-        left_out.insert(entry.path.clone());
-        let pin = match entry.kind {
-            RevisionEntryKind::NestedRepository => gitlinks.get(&entry.path),
-            _ => None,
-        };
-        match (entry.id, pin) {
-            (Some(id), _) => from_commit.push((entry.path, entry.kind, id)),
-            (None, Some(pin)) => from_commit.push((entry.path, entry.kind, pin.clone())),
-            (None, None) => from_index.push((entry.path, entry.kind)),
-        }
-    }
+    let deleted = deleted_paths(&absent);
+    let (from_commit, from_index, left_out) = left_out_reads(absent, &gitlinks);
     let vcs = GitVcs::default();
     let index = index_ids(
         &vcs.index_entries(repo_root).map_err(|err| other(format!("could not read the folder's index: {err}")))?,

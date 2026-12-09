@@ -9,6 +9,7 @@ use std::path::Path;
 use ccvcslib::{GitVcs, IndexEntry, Revision, RevisionEntryKind, Vcs};
 
 use super::disk_executable::disk_executable;
+use super::exec_bit_git_reads::exec_bit_git_reads;
 use super::head_commit::head_commit;
 
 /// A path's object id (lowercase hex) and kind, as the index or a commit holds it.
@@ -105,7 +106,7 @@ fn file_differs(repo_root: &Path, path: &str, indexed: Option<&Held>, file_mode:
         RevisionEntryKind::ExecutableFile => true,
         _ => return Ok(true),
     };
-    if !meta.is_file() || disk_executable(&meta).filter(|_| file_mode).is_some_and(|disk| disk != executable) {
+    if !meta.is_file() || exec_bit_git_reads(file_mode, disk_executable(&meta)).is_some_and(|disk| disk != executable) {
         return Ok(true);
     }
     let mut file = std::fs::File::open(&full).map_err(cannot)?;

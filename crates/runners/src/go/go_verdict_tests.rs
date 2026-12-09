@@ -21,7 +21,9 @@ fn go_verdict_takes_the_first_rule_that_applies() {
     let go_line = "go: example.com/m/x: malformed import path \"bad path\": invalid char ' '";
     let setup = format!("{go_line}\nFAIL\texample.com/m/x [setup failed]\n");
     let setup_reason = format!("the build failed: {go_line}");
-    let rows: [Row<'_>; 12] = [
+    let proxy_off = "t_test.go:4:2: example.com/dep@v1.2.0: module lookup disabled by GOPROXY=off";
+    let no_download = format!("{proxy_off}\nFAIL\texample.com/m [setup failed]\n");
+    let rows: [Row<'_>; 13] = [
         ("table-json", TABLE_JSON, Some(1), &[], Verdict::Failed, ""),
         ("broken-plain", BROKEN_PLAIN, Some(1), &[], Verdict::Failed, build),
         ("broken-json", BROKEN_JSON, Some(1), &[], Verdict::Failed, build),
@@ -32,6 +34,7 @@ fn go_verdict_takes_the_first_rule_that_applies() {
         ("all-pass json", OK_JSON, Some(0), &[], Verdict::Proven, ""),
         ("ok lines, exit 1", "ok  \texample.com/m/ok\t0.065s\n", Some(1), &[], Verdict::Failed, ""),
         ("go.sum missing", &missing_sum, Some(1), &[], Verdict::Broken, go_sum),
+        ("module download forbidden", &no_download, Some(1), &[], Verdict::Broken, proxy_off),
         ("broken_when", &fixture, Some(0), &broken_when, Verdict::Broken, refused),
         ("signal", OK_JSON, None, &[], Verdict::Broken, "the run was killed by a signal"),
     ];

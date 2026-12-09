@@ -1,4 +1,4 @@
-use super::support::{check, require_jj, TempDir};
+use super::support::{check, jj, require_tool, TempDir};
 use checks::Kind;
 use runners::{outside_state, InputState};
 use std::fs;
@@ -473,19 +473,8 @@ fn outside_state_jj_workspace_nested_bare_store() {
     assert_ne!(before, read(), "a commit pushed to the nested bare repository did not change the digest");
 }
 
-const JJ_CONFIG: [&str; 6] = [
-    "--config", "user.name=t",
-    "--config", "user.email=t@example.invalid",
-    "--config", "snapshot.auto-track=all()",
-];
-
-fn jj(dir: &Path, args: &[&str]) {
-    let output = Command::new("jj").args(JJ_CONFIG).args(args).current_dir(dir).output().unwrap();
-    assert!(output.status.success(), "jj {args:?} failed: {}", String::from_utf8_lossy(&output.stderr));
-}
-
 fn real_jj_workspace(dir: &TempDir) -> std::path::PathBuf {
-    require_jj();
+    require_tool("jj");
     let workspace = dir.outside("ws");
     fs::create_dir(&workspace).unwrap();
     jj(&workspace, &["git", "init", "--no-colocate"]);

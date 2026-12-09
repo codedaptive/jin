@@ -23,15 +23,16 @@ use crate::{TestEntry, TestOutcome};
 /// which no test ran and nextest's own no-tests guard printed `error: no tests to run` (spec s20 item 8: only
 /// skipped tests is `no tests`); a run in which no test ran is `no tests`; anything else is `proven`. Last, a
 /// `failed` or `broken` outcome whose log shows cargo was offline is `broken` (`offline_cold_cache`), its reason
-/// ending with how to fill `cargo_home`, the cargo home the run used. The outcome carries `exit_code` as given.
-/// `hung` and `not available` are decided by `run_check`, which knows it stopped the run or could not start the
-/// tool; this reads only a run that ended. Each rule that reads the log does so in a pass of its own, line by line.
+/// ending with how to fill `cargo_home`, the cargo home the run used, or saying none of `CARGO_HOME`, `HOME` and
+/// `USERPROFILE` is set. The outcome carries `exit_code` as given. `hung` and `not available` are decided by
+/// `run_check`, which knows it stopped the run or could not start the tool; this reads only a run that ended. Each rule
+/// that reads the log does so in a pass of its own, line by line.
 pub fn cargo_verdict(
     log: &RunLog<'_>,
     entries: &[TestEntry],
     exit_code: Option<i32>,
     broken_when: &[String],
-    cargo_home: &OsStr,
+    cargo_home: Option<&OsStr>,
 ) -> Outcome {
     offline_cold_cache(read_verdict(log, entries, exit_code, broken_when), log, cargo_home)
 }

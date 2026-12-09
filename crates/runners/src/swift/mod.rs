@@ -34,6 +34,8 @@ mod testing_name;
 mod xctest_entries;
 
 #[cfg(test)]
+mod broken_phrases_tests;
+#[cfg(test)]
 mod build_errors_tests;
 #[cfg(test)]
 mod build_seconds_tests;

@@ -8,7 +8,7 @@ use crate::text::RunLog;
 /// `cargo_verdict` of `output` as a log, with the entries `read_tests` reads from it, as `cargo_read` gives them.
 fn cargo_verdict(output: &str, exit_code: Option<i32>, broken_when: &[String]) -> Outcome {
     let log = RunLog::text(output);
-    cargo_verdict_in(&log, &read_tests(&log), exit_code, broken_when, OsStr::new("/jin/cargo"))
+    cargo_verdict_in(&log, &read_tests(&log), exit_code, broken_when, Some(OsStr::new("/jin/cargo")))
 }
 
 const PASSED: &str = "     Running unittests src/lib.rs (target/debug/deps/adder-1a2b3c)\n\n\

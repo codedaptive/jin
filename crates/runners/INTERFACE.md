@@ -228,7 +228,8 @@ it, so a run's before and after hashes are never one shared read. One read is sh
   spec s9:301, a dependency that would not resolve, and s10, the runner's broken phrases): its reason is the
   outcome's own when it was already `broken`, else the log's first `error:` line, else its first offline line,
   followed by `; fill the cargo cache: CARGO_HOME=<path> cargo fetch`, where `<path>` is the cargo home the
-  reproduce run used. A hint the cargo reader already ended the reason with is replaced, never doubled.
+  reproduce run used. A hint the cargo reader already ended the reason with (the fill hint, or
+  `; no CARGO_HOME, HOME or USERPROFILE is set`) is replaced, never doubled.
   Exported as `runners::reproduce::reproduce_measure_and_versions_in`, not at the crate root.
 
 ## entry (spec s10)
@@ -266,9 +267,11 @@ run is started.
     finished run. A build that failed is `failed` with the build's errors as the reason; no test ran is `no tests`
     (spec s20 item 8). `cargo_verdict(log, entries, exit_code, broken_when, cargo_home)` also makes a `failed` or
     `broken` outcome whose log shows cargo was offline `broken`, its reason ending
-    `; fill the cargo cache: CARGO_HOME=<cargo_home> cargo fetch`; `cargo_home` is the cargo home an ordinary run
-    uses: the check's own `CARGO_HOME`, else the inherited one, else `HOME` (or `USERPROFILE`) `/.cargo`. Command
-    checks are unchanged: their exit code is the verdict (s10).
+    `; fill the cargo cache: CARGO_HOME=<cargo_home> cargo fetch`, or `; no CARGO_HOME, HOME or USERPROFILE is set`
+    when `cargo_home` is `None`; `cargo_home` (`Option<&OsStr>`) is the cargo home Jin reads from its environment for
+    an ordinary run: the check's own `CARGO_HOME`, else the inherited one, else `HOME` (or `USERPROFILE`) `/.cargo`,
+    and `None` when none of `CARGO_HOME`, `HOME` and `USERPROFILE` is set. Command checks are unchanged: their exit
+    code is the verdict (s10).
   - `failed_command(run, names)` (`swift`: `filter_command`): the `run` words narrowed to the named tests, or `None` to
     run whole. `pytest`'s is also its reach command.
   - `pinning_files()` and `BROKEN_PHRASES`: the files that pin the toolchain and the phrases that mean a run broke;

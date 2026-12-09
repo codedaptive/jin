@@ -1,9 +1,9 @@
 //! `jj_workspace_entries`: the entries of a jj workspace git cannot see, read from disk.
 //!
-//! It reads the disk and starts jj, and git for a checkout or git store inside, so it has no unit tests;
-//! tests/run_check/outside_state.rs proves it.
+//! The walk reads the disk and starts jj, and git for a checkout or git store inside, so it has no unit tests;
+//! tests/run_check/outside_state.rs proves it. Its pure pieces, `LeftOut::holds` and `walk_skips`, have unit tests in
+//! their own files.
 
-use std::collections::HashSet;
 use std::path::Path;
 
 use ccvcslib::{GitVcs, Vcs};
@@ -13,8 +13,10 @@ use super::disk_executable::disk_executable;
 use super::file_content::file_content;
 use super::is_jj_name::is_jj_name;
 use super::jj_read::jj_read;
+use super::left_out_type::LeftOut;
 use super::link_target_bytes::link_target_bytes;
 use super::nested_entries::nested_entries;
+use super::walk_skips::walk_skips;
 
 /// Every entry under `dir` that is not a `.jj` entry or inside one, at any depth, and that its `.gitignore` files do
 /// not ignore, plus every file jj's `@` holds even where a `.gitignore` matches it, by its path relative to `dir`
@@ -34,24 +36,6 @@ pub(crate) fn jj_workspace_entries(dir: &Path) -> Result<Vec<CoverEntry>, String
     walk(dir, "", &left_out(dir), false, &mut entries)?;
     entries.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(entries)
-}
-
-/// What the `.gitignore` files under a workspace keep out, by path relative to it joined with `/`.
-#[derive(Default)]
-struct LeftOut {
-    /// The ignored files `@` does not hold.
-    files: HashSet<String>,
-    /// The topmost ignored folders.
-    folders: HashSet<String>,
-    /// The paths `@` holds; read only when something is ignored.
-    held: Vec<String>,
-}
-
-impl LeftOut {
-    /// Whether `@` holds `path` itself or anything under it.
-    fn holds(&self, path: &str) -> bool {
-        self.held.iter().any(|held| held == path || held.strip_prefix(path).is_some_and(|rest| rest.starts_with('/')))
-    }
 }
 
 /// The files and topmost folders under `dir`, `.jj` entries left aside, that its `.gitignore` files ignore, the files
@@ -102,7 +86,7 @@ fn walk(dir: &Path, rel: &str, left: &LeftOut, inside: bool, entries: &mut Vec<C
         }
         let path = if rel.is_empty() { name.to_owned() } else { format!("{rel}/{name}") };
         let ignored = inside || left.folders.contains(&path);
-        if left.files.contains(&path) || (ignored && !left.holds(&path)) {
+        if walk_skips(left, &path, ignored) {
             continue;
         }
         if let Some(content) = entry_content(&dir.join(&path)).map_err(|err| format!("could not read {path}: {err}"))? {

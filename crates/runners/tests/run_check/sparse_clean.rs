@@ -2,24 +2,8 @@
 //! edited on disk. An inside deletion is an edit even with only skip-worktree set. Without jj the test fails before
 //! any row runs. Receipt folders are never an edit.
 
-use super::support::{git, require_jj, TempDir};
+use super::support::{git, jj, require_tool, TempDir};
 use std::fs;
-use std::path::Path;
-use std::process::Command;
-
-const JJ_CONFIG: [&str; 6] = [
-    "--config",
-    "user.name=t",
-    "--config",
-    "user.email=t@example.invalid",
-    "--config",
-    "snapshot.auto-track=all()",
-];
-
-fn jj(dir: &Path, args: &[&str]) {
-    let output = Command::new("jj").args(JJ_CONFIG).args(args).current_dir(dir).output().unwrap();
-    assert!(output.status.success(), "jj {args:?} failed: {}", String::from_utf8_lossy(&output.stderr));
-}
 
 fn committed(is_jj: bool, name: &str) -> TempDir {
     let dir = TempDir::new();
@@ -50,7 +34,7 @@ fn committed(is_jj: bool, name: &str) -> TempDir {
 
 #[test]
 fn a_sparse_folder_is_clean_until_an_edit_inside_its_patterns() {
-    require_jj();
+    require_tool("jj");
     let mut failures = Vec::new();
     for (name, is_jj, edit, expected) in [
         ("jj clean", true, false, true),

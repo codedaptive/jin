@@ -47,6 +47,50 @@ fn filemode_off_index_link_checked_out_as_file_keeps_key() {
 }
 
 #[test]
+fn inner_repository_symlinks_off_keeps_link_key() {
+    let mut failures = Vec::new();
+    for (row, submodule) in [("submodule", true), ("nested repository", false)] {
+        let result = std::panic::catch_unwind(|| {
+            let dir = TempDir::new();
+            git(&dir, &["config", "core.symlinks", "true"]);
+            let source = if submodule { dir.outside("subsrc") } else { dir.path("nested") };
+            fs::create_dir(&source).unwrap();
+            let source_arg = source.to_str().unwrap();
+            git(&dir, &["-C", source_arg, "init", "-q"]);
+            git(&dir, &["-C", source_arg, "config", "core.symlinks", "true"]);
+            fs::write(source.join("run.sh"), "echo hello\n").unwrap();
+            symlink("run.sh", source.join("link")).unwrap();
+            git(&dir, &["-C", source_arg, "add", "run.sh", "link"]);
+            git(&dir, &["-C", source_arg, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "inner"]);
+            let inner = if submodule {
+                git(&dir, &["-c", "protocol.file.allow=always", "submodule", "add", source_arg, "sub"]);
+                "sub"
+            } else {
+                fs::write(dir.path("outer.txt"), "outer\n").unwrap();
+                git(&dir, &["add", "outer.txt"]);
+                "nested"
+            };
+            git(&dir, &["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "outer"]);
+            git(&dir, &["-C", inner, "config", "core.symlinks", "true"]);
+            let check = check(Kind::Command, None, &["true"]);
+            let before = runners::cover::read_covered_code(&check, &dir.path("")).unwrap().hash;
+            git(&dir, &["-C", inner, "config", "core.symlinks", "false"]);
+            fs::remove_file(dir.path(&format!("{inner}/link"))).unwrap();
+            fs::write(dir.path(&format!("{inner}/link")), "run.sh").unwrap();
+            let after = runners::cover::read_covered_code(&check, &dir.path("")).unwrap().hash;
+            assert_eq!(before, after, "{row}: symlinks off must keep the link key");
+        });
+        if result.is_err() {
+            eprintln!("{row}: FAIL");
+            failures.push(row);
+        } else {
+            eprintln!("{row}: PASS");
+        }
+    }
+    assert!(failures.is_empty(), "failed rows: {failures:?}");
+}
+
+#[test]
 fn filemode_off_nested_untracked_chmod_keeps_key() {
     let dir = TempDir::new();
     fs::write(dir.path("outer.txt"), "outer\n").unwrap();

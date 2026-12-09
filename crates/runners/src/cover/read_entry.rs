@@ -10,6 +10,7 @@ use ccvcslib::{FileKindSettings, RevisionEntryKind};
 use receipts::{CoverEntry, EntryContent};
 
 use super::disk_executable::disk_executable;
+use super::entry_file_kind::entry_file_kind;
 use super::file_content::file_content;
 use super::link_target_bytes::link_target_bytes;
 use super::nested_repository::nested_repository;
@@ -85,14 +86,8 @@ pub(crate) fn read_entry(
         let (commit, uncommitted) = read.map_err(|err| cannot(&err))?;
         EntryContent::Submodule { commit, uncommitted }
     } else {
-        // Where core.symlinks is off, a file whose index kind is a link keys as that link by its bytes (`file_content`
-        // ignores any id); where it is on, `git add` records the disk file as a plain file over the link: 100644, or
-        // 100755 where core.fileMode is on and the disk file is executable.
-        let index_link = kind == Some(RevisionEntryKind::Link);
-        let link = !settings.symlinks && index_link;
-        let kind = if index_link && !link { Some(RevisionEntryKind::File) } else { kind };
-        // A link takes its kind from the index alone, so the disk's exec bit is not offered for it.
-        let on_disk = if settings.file_mode && !link { disk_executable(&meta) } else { None };
+        let (kind, on_disk) = entry_file_kind(kind, settings, disk_executable(&meta));
+        let link = kind == Some(RevisionEntryKind::Link);
         let id = match id {
             None if stream && !link => Some(streamed_id(&full).map_err(|err| cannot(&err))?),
             id => id,

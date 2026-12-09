@@ -66,3 +66,47 @@ fn scripted_cargo_offline_on_a_cold_cache_is_broken() {
         }
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn scripted_cargo_with_no_home_runs_in_child() {
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .env_remove("CARGO_HOME")
+        .env_remove("HOME")
+        .env_remove("USERPROFILE")
+        .env("JIN_TEST_NO_CARGO_HOME", "1")
+        .args(["--ignored", "scripted_cargo::scripted_cargo_with_no_home_inner", "--exact", "--nocapture", "--test-threads=1"])
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "child failed:\n{stderr}\n{stdout}");
+    assert!(stdout.contains("1 passed"), "inner test did not run:\n{stdout}\n{stderr}");
+    assert!(stdout.contains("scripted_cargo_with_no_home: scenario ran"), "scenario did not run:\n{stdout}\n{stderr}");
+}
+
+#[cfg(unix)]
+#[test]
+#[ignore = "helper, not a test: scripted_cargo_with_no_home_runs_in_child starts it with JIN_TEST_NO_CARGO_HOME set and no CARGO_HOME, HOME or USERPROFILE"]
+fn scripted_cargo_with_no_home_inner() {
+    use receipts::Verdict;
+
+    if std::env::var_os("JIN_TEST_NO_CARGO_HOME").is_none() {
+        return;
+    }
+    let dir = TempDir::new();
+    script(
+        &dir.path("check.sh"),
+        "cat <<'CARGO_LOG'\nerror: failed to get `itoa` as a dependency of package `probe v0.1.0 (/tmp/probe)`\n\nCaused by:\n  attempting to make an HTTP request, but --offline was specified\nCARGO_LOG\nexit 101\n",
+        "",
+    );
+    let check = check(Kind::Test, Some("cargo"), &["sh", "check.sh"]);
+    let outcome = dir.run(&check).outcome;
+    assert_eq!(outcome.verdict, Verdict::Broken);
+    assert_eq!(outcome.exit_code, Some(101));
+    assert_eq!(
+        outcome.reason,
+        "error: failed to get `itoa` as a dependency of package `probe v0.1.0 (/tmp/probe)`; no CARGO_HOME, HOME or USERPROFILE is set"
+    );
+    println!("scripted_cargo_with_no_home: scenario ran");
+}

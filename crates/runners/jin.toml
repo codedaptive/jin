@@ -1,6 +1,7 @@
-# runners' checks. Most zone tests start real programs; the ones in measure.rs, sealed_versions.rs, reproduce.rs
-# and reproduce_rustc use a shell stand-in for cargo or rustc. runners-zone runs run_check and reproduce_rustc
-# without their #[ignore]d tests. The three tests that start a real go or swift toolchain and are slow
+# runners' checks. Most zone tests start real programs; the ones in measure.rs, sealed_versions.rs, reproduce.rs,
+# reproduce_rustc and reproduce_rustup use a shell stand-in for cargo or rustc (reproduce_rustup's stand-ins for
+# rustup's cargo and rustc proxies). runners-zone runs run_check, reproduce_rustc and reproduce_rustup without their
+# #[ignore]d tests. The three tests that start a real go or swift toolchain and are slow
 # (go.rs's only_skipped_tests_are_no_tests and go_tool_version_has_no_go_prefix, swift.rs's
 # swift_reports_tests_and_reruns_failed_names) are #[ignore]d; runners-zone-slow, also level zone, runs them
 # with -- --ignored. item18.rs's sealed_index_kinds_inner is #[ignore]d too, as a child only: its parent,
@@ -9,12 +10,19 @@
 # item18's other tests are not #[ignore]d, so --ignored would not run them anyway. outside_state.rs's
 # jj_gone_counts_ignored_edit is #[ignore]d as a child only too: its parent,
 # outside_state_jj_unavailable_counts_ignored_edit, runs it under runners-zone with JIN_JJ_GONE_ROOT set and jj off
-# its PATH. Without that variable it proves nothing, so runners-zone-slow leaves it out with --skip.
+# its PATH. pytest.rs's missing_pytest_fails_the_row_inner is the same: its parent, missing_pytest_fails_the_row,
+# runs it under runners-zone with JIN_TEST_PYTEST_ABSENT set and no programs on its PATH. scripted_cargo.rs's
+# scripted_cargo_with_no_home_inner is the same: its parent, scripted_cargo_with_no_home_runs_in_child, runs it under
+# runners-zone with JIN_TEST_NO_CARGO_HOME set and no CARGO_HOME, HOME or USERPROFILE. learn.rs's
+# helper_reads_fixture and helper_edits_manifest are the same: their parents (macOS only),
+# learn_reports_reads_outside_cover_and_honors_also and learn_sorts_reads_using_before_run_manifests, run them under
+# runners-zone with JIN_LEARN_HELPER and JIN_LEARN_EDIT set. Without their variable these children prove nothing, so
+# runners-zone-slow leaves them out with --skip.
 # Every test tool a check runs is declared in its tools; POSIX base utilities are assumed. A machine without a
-# declared tool gets "not available", never a receipt that proves tests that did not run: the pytest and go tests
-# skip without their tool, the swift test (runners-zone-slow only) without swift or xcrun, the vitest ones
-# without node (and real_vitest without vitest), and the git and jj ones fail. cargo is not declared: the cargo runner
-# adds it, and the check runs under it. xcrun is macOS only, so on Linux runners-zone-slow is not available;
+# declared tool gets "not available", never a receipt that proves tests that did not run. Run anyway without their
+# tool, the pytest, go, cargo, vitest and node, swift and xcrun, and jj tests fail ("could not finish"), pytest_quiet.rs
+# fails with its own message and the git tests fail on git's spawn error; none skips. cargo is not declared: the cargo
+# runner adds it, and the check runs under it. xcrun is macOS only, so on Linux runners-zone-slow is not available;
 # runners-zone does not need it.
 # runners has no integration:: module in its library. --skip integration:: matches nothing, kept as test_one.sh:43 has
 # it; test_one.sh:48's --lib integration:: run would find nothing, so the zone check leaves it out. A library
@@ -27,21 +35,21 @@ level  = "unit"
 
 [[check]]
 id     = "runners-zone"
-run    = "cargo test --manifest-path Cargo.toml --test run_check --test reproduce_rustc"
+run    = "cargo test --manifest-path Cargo.toml --test run_check --test reproduce_rustc --test reproduce_rustup"
 covers = "package"
 tools  = ["git", "pytest", "go", "node", "vitest", "jj"]
 level  = "zone"
 
 [[check]]
 id     = "runners-zone-slow"
-run    = "cargo test --manifest-path Cargo.toml --test run_check -- --ignored --skip item18:: --skip outside_state::jj_gone_counts_ignored_edit"
+run    = "cargo test --manifest-path Cargo.toml --test run_check -- --ignored --skip item18:: --skip outside_state::jj_gone_counts_ignored_edit --skip pytest::missing_pytest_fails_the_row_inner --skip scripted_cargo::scripted_cargo_with_no_home_inner --skip learn::helper_reads_fixture --skip learn::helper_edits_manifest"
 covers = "package"
 tools  = ["git", "go", "xcrun", "swift"]
 level  = "zone"
 
 # tests/launchers: each test runs a real launcher (pdm, hatch, pipenv, poetry with pytest; yarn, bun with node and
-# vitest) on a project it makes in a TempDir. Each skips when its launcher or tool is absent, so every one is declared
-# here: a machine without one gets "not available", never a receipt for tests that did not run.
+# vitest) on a project it makes in a TempDir. Each fails ("could not finish") when its launcher or tool is absent, and
+# every one is declared here: a machine without one gets "not available", never a receipt for tests that did not run.
 [[check]]
 id     = "runners-launchers"
 run    = "cargo test --manifest-path Cargo.toml --test launchers"

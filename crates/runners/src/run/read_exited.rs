@@ -13,7 +13,7 @@ use receipts::{Outcome, Verdict};
 use super::counted_reader::counted_reader;
 use super::exited_verdict::exited_verdict;
 use super::reader::Reader;
-use crate::cargo::run_cargo_home;
+use super::run_cargo_home::run_cargo_home;
 use crate::junit::read_as_text;
 use crate::text::RunLog;
 use crate::TestEntry;
@@ -21,9 +21,9 @@ use crate::TestEntry;
 /// The reader's outcome and entries for a run that exited with `code`, from the log and, for JUnit, the results
 /// file at `results`, and that file's path when it was read; a `command` check's entries are those its
 /// `counted_reader` reads from the log, none when it has none. The reader is given the cargo home an ordinary run uses
-/// (`run_cargo_home`: the check's own, else the inherited one, else the home's `.cargo`). The log is read line by
-/// line (`RunLog::file`), never held whole. A log that cannot be opened, or whose read fails partway through any
-/// pass, is `broken`. A results file that is not there is given to the reader as
+/// (`run_cargo_home`: the check's own, else the inherited one, else the home's `.cargo`; none when no home is set).
+/// The log is read line by line (`RunLog::file`), never held whole. A log that cannot be opened, or whose read fails
+/// partway through any pass, is `broken`. A results file that is not there is given to the reader as
 /// `the run wrote no results file at <check.results>`; one that
 /// cannot otherwise be opened or read through as UTF-8 text as
 /// `could not read the results file <check.results>: <error>`, each naming the check's declared results path; the
@@ -52,8 +52,15 @@ pub(crate) fn read_exited(
     });
     let read = results.filter(|_| matches!(opened, Some(Ok(_))));
     let cargo_home = run_cargo_home(check, &|name| std::env::var_os(name));
-    let (outcome, entries) =
-        exited_verdict(reader, counted_reader(check), &check.broken_when, &cargo_home, code, &run_log, opened);
+    let (outcome, entries) = exited_verdict(
+        reader,
+        counted_reader(check),
+        &check.broken_when,
+        cargo_home.as_deref(),
+        code,
+        &run_log,
+        opened,
+    );
     match run_log.error() {
         Some(error) => unread(&error),
         None => (outcome, entries, read),

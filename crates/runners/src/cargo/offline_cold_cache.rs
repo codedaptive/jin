@@ -13,8 +13,12 @@ use crate::text::RunLog;
 /// What cargo prints when it is offline and what it needs is not in its cache, matched ignoring case.
 const OFFLINE_MARKS: [&str; 2] = ["you're using offline mode", "but --offline was specified"];
 
-/// What starts the hint this rule appends to a reason.
+/// What starts the hint this rule appends to a reason when the run had a cargo home.
 const HINT: &str = "; fill the cargo cache: ";
+
+/// What this rule appends to a reason when the run had no cargo home to fill. It names the variables Jin read to
+/// find one, not cargo's own fallbacks.
+const NO_HOME: &str = "; no CARGO_HOME, HOME or USERPROFILE is set";
 
 /// The `outcome` of a cargo run, made `broken` when the run failed because cargo was offline: a check whose
 /// environment forbids the network (`CARGO_NET_OFFLINE`, `--offline`) cannot build on a cold cargo cache, so its
@@ -25,10 +29,10 @@ const HINT: &str = "; fill the cargo cache: ";
 /// cargo's offline messages, is returned unchanged. Otherwise the verdict is `broken` and the exit code kept; the
 /// reason is the outcome's own when it was already `broken`, else the log's first line starting with `error:`, else
 /// its first offline line, trimmed, and ends with how to fill the `cargo_home` cache:
-/// `; fill the cargo cache: CARGO_HOME=<cargo_home> cargo fetch`. A `broken` reason that already ends with such a
-/// hint (the cargo reader's, before reproduce names the cargo home its run used) has it replaced from its last
-/// `; fill the cargo cache: `, never doubled.
-pub(crate) fn offline_cold_cache(outcome: Outcome, log: &RunLog<'_>, cargo_home: &OsStr) -> Outcome {
+/// `; fill the cargo cache: CARGO_HOME=<cargo_home> cargo fetch`, or, with no `cargo_home`,
+/// `; no CARGO_HOME, HOME or USERPROFILE is set`. A `broken` reason that already ends with either (the cargo
+/// reader's, before reproduce names the cargo home its run used) has it replaced, never doubled.
+pub(crate) fn offline_cold_cache(outcome: Outcome, log: &RunLog<'_>, cargo_home: Option<&OsStr>) -> Outcome {
     if !matches!(outcome.verdict, Verdict::Failed | Verdict::Broken) {
         return outcome;
     }
@@ -51,13 +55,21 @@ pub(crate) fn offline_cold_cache(outcome: Outcome, log: &RunLog<'_>, cargo_home:
         Verdict::Broken => without_hint(outcome.reason),
         _ => first_error.unwrap_or(offline_line),
     };
-    reason.push_str(&format!("{HINT}CARGO_HOME={} cargo fetch", cargo_home.to_string_lossy()));
+    match cargo_home {
+        Some(home) => reason.push_str(&format!("{HINT}CARGO_HOME={} cargo fetch", home.to_string_lossy())),
+        None => reason.push_str(NO_HOME),
+    }
     Outcome { verdict: Verdict::Broken, reason, exit_code: outcome.exit_code }
 }
 
-/// `reason` cut before its last hint that ends it (`; fill the cargo cache: CARGO_HOME=... cargo fetch`).
+/// `reason` cut before the hint that ends it: its last `; fill the cargo cache: CARGO_HOME=... cargo fetch`, or a
+/// trailing `; no CARGO_HOME, HOME or USERPROFILE is set`.
 fn without_hint(mut reason: String) -> String {
-    if let Some(start) = reason.rfind(HINT).filter(|_| reason.ends_with(" cargo fetch")) {
+    let start = match reason.strip_suffix(NO_HOME) {
+        Some(kept) => Some(kept.len()),
+        None => reason.rfind(HINT).filter(|_| reason.ends_with(" cargo fetch")),
+    };
+    if let Some(start) = start {
         reason.truncate(start);
     }
     reason

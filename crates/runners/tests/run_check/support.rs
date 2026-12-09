@@ -78,11 +78,31 @@ pub fn git(dir: &TempDir, args: &[&str]) {
     assert!(output.status.success(), "git {args:?} failed: {}", String::from_utf8_lossy(&output.stderr));
 }
 
-/// Fails the test when jj cannot run: a missing jj is "could not finish", never a pass. jin.toml declares jj in
-/// runners-zone's tools, so a machine without it gets "not available" before any test runs.
-pub fn require_jj() {
-    let runs = Command::new("jj").arg("--version").output().is_ok_and(|output| output.status.success());
-    assert!(runs, "could not finish: jj is not on PATH");
+/// Fails the test when `program --version` does not run and exit 0: a missing tool is "could not finish", never a
+/// pass. The check that runs the test declares the tool in its jin.toml tools (cargo excepted: the cargo runner adds
+/// it), so a machine without it gets "not available" before any test runs.
+pub fn require_tool(program: &str) {
+    let runs = Command::new(program).arg("--version").output().is_ok_and(|output| output.status.success());
+    assert!(runs, "could not finish: {program} --version did not run and exit 0");
+}
+
+/// The `--config` pairs every jj call in these tests passes, so no user or team config changes what a setup builds:
+/// a fixed author, and auto-track of every file so a new file lands in `@` at the next snapshot.
+pub const JJ_CONFIG: [&str; 6] = [
+    "--config",
+    "user.name=t",
+    "--config",
+    "user.email=t@example.invalid",
+    "--config",
+    "snapshot.auto-track=all()",
+];
+
+/// Runs jj with `JJ_CONFIG` and `args` in `dir` and returns its stdout; fails the test with jj's stderr if it exits
+/// non-zero.
+pub fn jj(dir: &Path, args: &[&str]) -> String {
+    let output = Command::new("jj").args(JJ_CONFIG).args(args).current_dir(dir).output().unwrap();
+    assert!(output.status.success(), "jj {args:?} failed: {}", String::from_utf8_lossy(&output.stderr));
+    String::from_utf8(output.stdout).unwrap()
 }
 
 impl Drop for TempDir {

@@ -78,21 +78,18 @@ fn go_env(scratch: &GoScratch) -> Vec<(&'static str, String)> {
     env
 }
 
-fn go_available(scratch: &GoScratch) -> bool {
-    let available = {
-        let _run = GO_RUN.lock().unwrap_or_else(PoisonError::into_inner);
-        Command::new("go")
-            .arg("version")
-            .envs(go_env(scratch))
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|status| status.success())
-    };
-    if !available {
-        eprintln!("skipping go runner test: go version could not run successfully in scratch");
-    }
-    available
+/// Fails the test unless `go version` runs and exits 0 with the scratch environment: a missing go is "could not
+/// finish", never a pass. go has no `--version`, so `require_tool` cannot probe it.
+fn require_go(scratch: &GoScratch) {
+    let _run = GO_RUN.lock().unwrap_or_else(PoisonError::into_inner);
+    let runs = Command::new("go")
+        .arg("version")
+        .envs(go_env(scratch))
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success());
+    assert!(runs, "could not finish: go version could not run in scratch");
 }
 
 fn go_module(dir: &TempDir) {
@@ -108,9 +105,7 @@ fn go_check(scratch: &GoScratch, command: &[&str]) -> Check {
 }
 
 fn table_test(scratch: &GoScratch, flag: &str) {
-    if !go_available(scratch) {
-        return;
-    }
+    require_go(scratch);
     let dir = TempDir::new();
     go_module(&dir);
     fs::write(
@@ -156,9 +151,7 @@ fn verbose_table_entries() {
 #[test]
 fn plain_form_entries() {
     let scratch = go_scratch();
-    if !go_available(&scratch) {
-        return;
-    }
+    require_go(&scratch);
     let dir = TempDir::new();
     go_module(&dir);
     fs::write(
@@ -185,9 +178,7 @@ fn plain_form_entries() {
 #[ignore = "zone-slow: starts the real go toolchain; run by runners-zone-slow"]
 fn only_skipped_tests_are_no_tests() {
     let scratch = go_scratch();
-    if !go_available(&scratch) {
-        return;
-    }
+    require_go(&scratch);
     let dir = TempDir::new();
     go_module(&dir);
     fs::write(dir.path("skip_test.go"), "package m\nimport \"testing\"\nfunc TestSkip(t *testing.T) { t.Skip(\"not here\") }\n").unwrap();
@@ -202,9 +193,7 @@ fn only_skipped_tests_are_no_tests() {
 #[test]
 fn compile_failure_is_failed_without_entries() {
     let scratch = go_scratch();
-    if !go_available(&scratch) {
-        return;
-    }
+    require_go(&scratch);
     let dir = TempDir::new();
     go_module(&dir);
     fs::write(dir.path("broken.go"), "package m\nfunc Broken() int { return \"x\" }\n").unwrap();
@@ -221,9 +210,7 @@ fn compile_failure_is_failed_without_entries() {
 #[ignore = "zone-slow: starts the real go toolchain; run by runners-zone-slow"]
 fn go_tool_version_has_no_go_prefix() {
     let scratch = go_scratch();
-    if !go_available(&scratch) {
-        return;
-    }
+    require_go(&scratch);
     let dir = TempDir::new();
     go_module(&dir);
     let check = go_check(&scratch, &["go", "test", "-json", "./..."]);
