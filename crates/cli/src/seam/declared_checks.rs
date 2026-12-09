@@ -9,8 +9,8 @@ use std::path::Path;
 
 /// `read_declared`, refused when its `unchecked` is not empty: status, show, run, learn, reproduce's key and init's
 /// proposal (init keeping the top jin.toml does not call it) do not answer for a folder whose check files cannot all
-/// be told apart, since every tracked check file is read (spec s4:115). The first refusal that applies wins (spec s9: 2
-/// first): `SeamError::Problems` (exit 2) when the check files read have problems; else
+/// be told apart, since every tracked check file is read (spec s4:115). With something unchecked, the first refusal
+/// that applies wins (spec s9: 2 first): `SeamError::Problems` (exit 2) when the check files read have problems; else
 /// `SeamError::NotAvailable` jj when the repository top is a jj folder whose jj is missing (`jj_missing`): such a
 /// folder cannot be read because jj is not installed, which is not available, exit 3, while a jj that runs and fails
 /// is 5 (spec s9:317); else `SeamError::Unreadable` with those problems (could not finish, exit 5). With nothing

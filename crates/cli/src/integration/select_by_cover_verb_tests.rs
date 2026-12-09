@@ -1,5 +1,7 @@
 use super::scratch_repo::Scratch;
 use super::shell_words::shell_words;
+#[cfg(unix)]
+use super::wuji_child::wuji_child;
 
 fn fixture() -> Scratch {
     let repo = Scratch::repo();
@@ -71,8 +73,13 @@ fn verbs_select_checks_by_tracked_cover() {
     assert!(failures.is_empty(), "selection cases failed: {failures:?}");
 }
 
+// Not on Windows: its fix follows the PATH wuji_child sets, made of symlinks.
+#[cfg(unix)]
 #[test]
 fn verbs_select_checks_by_left_out_cover() {
+    let Some(wuji) = wuji_child("integration::select_by_cover_verb_tests::verbs_select_checks_by_left_out_cover") else {
+        return;
+    };
     let cases = [("run", 2), ("status", 6)];
     let mut failures = Vec::new();
     for (verb, expected_code) in cases {
@@ -98,12 +105,8 @@ fn verbs_select_checks_by_left_out_cover() {
                     assert_eq!(json["exit"], 2);
                     assert!(json.get("checks").is_none());
                     let next = json["next"].as_str().unwrap();
-                    let expected = if procio::which("ccwuji").is_some() {
-                        "ccwuji need crates/b/src"
-                    } else {
-                        "git sparse-checkout add crates/b/src"
-                    };
-                    assert_eq!(next, expected);
+                    let fix = if wuji { "ccwuji need" } else { "git sparse-checkout add" };
+                    assert_eq!(next, format!("{fix} crates/b/src"));
                     assert!(!repo.0.join(".jin").exists());
                 }
                 "status" => {

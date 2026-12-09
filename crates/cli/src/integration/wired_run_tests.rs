@@ -48,23 +48,41 @@ fn wired_run_records_the_package_cover_from_the_before_read() {
     for (name, run) in rows {
         let result = std::panic::catch_unwind(|| {
             let repo = Scratch::repo();
-            repo.write("jin.toml", &format!("[[check]]\nid = \"demo\"\nkind = \"command\"\nrunner = \"cargo\"\nrun = {run:?}\ncovers = \"package\"\npackage = \"pa\"\n"));
+            repo.write("jin.toml", &format!(
+                "[[check]]\nid = \"demo\"\nkind = \"command\"\nrunner = \"cargo\"\nrun = {run:?}\n\
+                 covers = \"package\"\npackage = \"pa\"\n"
+            ));
             repo.write("Cargo.toml", "[workspace]\nmembers = [\"crates/*\"]\n");
             repo.write("Cargo.lock", "# fixture lock\n");
-            repo.write("crates/a/Cargo.toml", "[package]\nname = \"pa\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[dependencies]\npb = { path = \"../b\" }\n");
+            repo.write(
+                "crates/a/Cargo.toml",
+                "[package]\nname = \"pa\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\
+                 [dependencies]\npb = { path = \"../b\" }\n",
+            );
             for (dir, package) in [("a", "pa"), ("b", "pb"), ("c", "pc")] {
                 if dir != "a" {
-                    repo.write(&format!("crates/{dir}/Cargo.toml"), &format!("[package]\nname = \"{package}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"));
+                    repo.write(
+                        &format!("crates/{dir}/Cargo.toml"),
+                        &format!("[package]\nname = \"{package}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"),
+                    );
                 }
                 repo.write(&format!("crates/{dir}/src/lib.rs"), "pub fn example() {}\n");
             }
             repo.add(".");
-            let output = repo.git(&["-c", "user.name=zit", "-c", "user.email=zit@example.invalid", "commit", "-q", "-m", "fixture"]);
+            let output = repo.git(&[
+                "-c", "user.name=zit", "-c", "user.email=zit@example.invalid", "commit", "-q", "-m", "fixture",
+            ]);
             assert_eq!(output.code, Some(0), "{name}: {output:?}");
 
             let check = checks::Check {
                 runner: Some("cargo".into()),
-                ..checks::Check::new("demo".into(), "jin.toml".into(), run, checks::Kind::Command, checks::Cover::Package(Some("pa".into())))
+                ..checks::Check::new(
+                    "demo".into(),
+                    "jin.toml".into(),
+                    run,
+                    checks::Kind::Command,
+                    checks::Cover::Package(Some("pa".into())),
+                )
             };
             let folder = runners::read_folder(&repo.0).unwrap();
             let (covered, paths) = runners::covered_code_and_package_in(&folder, &check).unwrap();
@@ -72,7 +90,10 @@ fn wired_run_records_the_package_cover_from_the_before_read() {
 
             let outcome = Wired.run(&repo.0, &RunArgs::default()).unwrap();
             if name == "manifest edited" {
-                assert!(!std::fs::read_to_string(repo.0.join("crates/a/Cargo.toml")).unwrap().contains("../b"), "{name}: command did not edit the manifest");
+                assert!(
+                    !std::fs::read_to_string(repo.0.join("crates/a/Cargo.toml")).unwrap().contains("../b"),
+                    "{name}: command did not edit the manifest"
+                );
             }
             assert_eq!(outcome.reports.len(), 1, "{name}: {outcome:?}");
             let receipt_path = match &outcome.reports[0].receipt_file {
@@ -118,18 +139,24 @@ fn wired_run_runs_an_adhoc_command_with_no_check_file() {
 #[cfg(unix)]
 #[test]
 fn wired_run_refuses_a_left_out_covered_path_but_runs_over_a_deleted_one() {
-    let Some(wuji) = wuji_child("integration::wired_run_tests::wired_run_refuses_a_left_out_covered_path_but_runs_over_a_deleted_one") else {
+    let Some(wuji) = wuji_child(
+        "integration::wired_run_tests::wired_run_refuses_a_left_out_covered_path_but_runs_over_a_deleted_one",
+    ) else {
         return;
     };
     let path = "crates/b/src/lib.rs";
     for left_out in [true, false] {
         let repo = Scratch::repo();
         let run = shell_words("exit 0", "exit 0");
-        repo.write("jin.toml", &format!("[[check]]\nid = \"b\"\nkind = \"command\"\nrun = {run:?}\ncovers = [\"crates/b\"]\n"));
+        repo.write(
+            "jin.toml",
+            &format!("[[check]]\nid = \"b\"\nkind = \"command\"\nrun = {run:?}\ncovers = [\"crates/b\"]\n"),
+        );
         repo.write(path, "tracked\n");
         repo.add("jin.toml");
         repo.add(path);
-        let output = repo.git(&["-c", "user.name=zit", "-c", "user.email=zit@example.invalid", "commit", "-q", "-m", "c"]);
+        let output =
+            repo.git(&["-c", "user.name=zit", "-c", "user.email=zit@example.invalid", "commit", "-q", "-m", "c"]);
         assert_eq!(output.code, Some(0), "{output:?}");
         if left_out {
             let output = repo.git(&["sparse-checkout", "set", "--no-cone", "/*", "!/crates/b/src/lib.rs"]);
@@ -160,24 +187,39 @@ fn wired_run_refuses_a_left_out_covered_path_but_runs_over_a_deleted_one() {
 #[cfg(unix)]
 #[test]
 fn wired_run_refuses_a_package_cover_whose_package_is_left_out() {
-    let Some(wuji) = wuji_child("integration::wired_run_tests::wired_run_refuses_a_package_cover_whose_package_is_left_out") else {
+    let Some(wuji) =
+        wuji_child("integration::wired_run_tests::wired_run_refuses_a_package_cover_whose_package_is_left_out")
+    else {
         return;
     };
     let mut failures = Vec::new();
     // `crates/b/src` tracks only lib.rs, so leaving lib.rs out names the folder once.
     for (path, named, wuji_fix, git_fix) in [
-        ("crates/b/Cargo.toml", "crates/b/Cargo.toml", "ccwuji need crates/b/Cargo.toml", "git sparse-checkout add crates/b/Cargo.toml"),
+        (
+            "crates/b/Cargo.toml",
+            "crates/b/Cargo.toml",
+            "ccwuji need crates/b/Cargo.toml",
+            "git sparse-checkout add crates/b/Cargo.toml",
+        ),
         ("crates/b/src/lib.rs", "crates/b/src", "ccwuji need crates/b/src", "git sparse-checkout add crates/b/src"),
     ] {
         let result = std::panic::catch_unwind(|| {
             let repo = Scratch::repo();
-            repo.write("jin.toml", "[[check]]\nid = \"b\"\nkind = \"test\"\nrunner = \"cargo\"\nrun = \"cargo test -p pb\"\ncovers = \"package\"\npackage = \"pb\"\n");
-            repo.write("crates/b/Cargo.toml", "[package]\nname = \"pb\"\nversion = \"0.1.0\"\nedition = \"2021\"\n");
+            repo.write(
+                "jin.toml",
+                "[[check]]\nid = \"b\"\nkind = \"test\"\nrunner = \"cargo\"\nrun = \"cargo test -p pb\"\n\
+                 covers = \"package\"\npackage = \"pb\"\n",
+            );
+            repo.write(
+                "crates/b/Cargo.toml",
+                "[package]\nname = \"pb\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            );
             repo.write("crates/b/src/lib.rs", "pub fn b() {}\n");
             repo.add("jin.toml");
             repo.add("crates/b/Cargo.toml");
             repo.add("crates/b/src/lib.rs");
-            let output = repo.git(&["-c", "user.name=zit", "-c", "user.email=zit@example.invalid", "commit", "-q", "-m", "c"]);
+            let output =
+                repo.git(&["-c", "user.name=zit", "-c", "user.email=zit@example.invalid", "commit", "-q", "-m", "c"]);
             assert_eq!(output.code, Some(0), "{path}: {output:?}");
             let output = repo.git(&["sparse-checkout", "set", "--no-cone", "/*", &format!("!/{path}")]);
             assert_eq!(output.code, Some(0), "{path}: {output:?}");
@@ -201,19 +243,25 @@ fn wired_run_refuses_a_package_cover_whose_package_is_left_out() {
 #[cfg(unix)]
 #[test]
 fn wired_run_refuses_a_left_out_validation_receipt_outside_the_cover() {
-    let Some(wuji) = wuji_child("integration::wired_run_tests::wired_run_refuses_a_left_out_validation_receipt_outside_the_cover") else {
+    let Some(wuji) =
+        wuji_child("integration::wired_run_tests::wired_run_refuses_a_left_out_validation_receipt_outside_the_cover")
+    else {
         return;
     };
     let path = "validation/jin/x.json";
     let repo = Scratch::repo();
     let run = shell_words("exit 0", "exit 0");
-    repo.write("jin.toml", &format!("[[check]]\nid = \"b\"\nkind = \"command\"\nrun = {run:?}\ncovers = [\"crates/b\"]\n"));
+    repo.write(
+        "jin.toml",
+        &format!("[[check]]\nid = \"b\"\nkind = \"command\"\nrun = {run:?}\ncovers = [\"crates/b\"]\n"),
+    );
     repo.write("crates/b/src/lib.rs", "tracked\n");
     repo.write(path, "{}\n");
     repo.add("jin.toml");
     repo.add("crates/b/src/lib.rs");
     repo.add(path);
-    let output = repo.git(&["-c", "user.name=zit", "-c", "user.email=zit@example.invalid", "commit", "-q", "-m", "c"]);
+    let output =
+        repo.git(&["-c", "user.name=zit", "-c", "user.email=zit@example.invalid", "commit", "-q", "-m", "c"]);
     assert_eq!(output.code, Some(0), "{output:?}");
     let output = repo.git(&["sparse-checkout", "set", "--no-cone", "/*", "!/validation/jin/x.json"]);
     assert_eq!(output.code, Some(0), "{output:?}");
@@ -222,7 +270,11 @@ fn wired_run_refuses_a_left_out_validation_receipt_outside_the_cover() {
         Wired.run(&repo.0, &RunArgs::default()),
         Err(SeamError::LeftOut {
             paths: vec![("validation/jin".into(), vec!["b".into()])],
-            fix: if wuji { "ccwuji need validation/jin".into() } else { "git sparse-checkout add validation/jin".into() },
+            fix: if wuji {
+                "ccwuji need validation/jin".into()
+            } else {
+                "git sparse-checkout add validation/jin".into()
+            },
         })
     );
     assert!(!repo.0.join(".jin").exists());
@@ -250,13 +302,27 @@ fn wired_run_refuses_once_naming_left_out_root_files_and_folders_in_jj() {
 #[cfg(unix)]
 #[test]
 fn wired_run_refuses_once_naming_left_out_root_files_and_folders_in_git() {
-    let Some(wuji) = wuji_child("integration::wired_run_tests::wired_run_refuses_once_naming_left_out_root_files_and_folders_in_git") else {
+    let Some(wuji) =
+        wuji_child("integration::wired_run_tests::wired_run_refuses_once_naming_left_out_root_files_and_folders_in_git")
+    else {
         return;
     };
     let mut failures: Vec<String> = Vec::new();
     for (name, folder, paths, wuji_fix, git_fix) in [
-        ("git root", false, ["a.txt", "b.txt", "c.txt"], "ccwuji need a.txt; ccwuji need b.txt; ccwuji need c.txt", "git sparse-checkout add a.txt b.txt c.txt"),
-        ("git folder", true, ["lib/a.txt", "lib/b.txt", "lib/sub/c.txt"], "ccwuji need lib", "git sparse-checkout add lib"),
+        (
+            "git root",
+            false,
+            ["a.txt", "b.txt", "c.txt"],
+            "ccwuji need a.txt; ccwuji need b.txt; ccwuji need c.txt",
+            "git sparse-checkout add a.txt b.txt c.txt",
+        ),
+        (
+            "git folder",
+            true,
+            ["lib/a.txt", "lib/b.txt", "lib/sub/c.txt"],
+            "ccwuji need lib",
+            "git sparse-checkout add lib",
+        ),
     ] {
         let fix = if wuji { wuji_fix } else { git_fix };
         if std::panic::catch_unwind(|| refuses_once(name, false, folder, paths, fix)).is_err() {
@@ -273,11 +339,15 @@ fn refuses_once(name: &str, is_jj: bool, folder: bool, paths: [&str; 3], fix: &s
     let repo = Scratch::repo();
     let run = shell_words("exit 0", "exit 0");
     let covers = if folder { "\"lib\"" } else { "\"a.txt\", \"b.txt\", \"c.txt\"" };
-    repo.write("jin.toml", &format!("[[check]]\nid = \"abc\"\nkind = \"command\"\nrun = {run:?}\ncovers = [{covers}]\n"));
+    repo.write(
+        "jin.toml",
+        &format!("[[check]]\nid = \"abc\"\nkind = \"command\"\nrun = {run:?}\ncovers = [{covers}]\n"),
+    );
     for path in paths { repo.write(path, "tracked\n"); }
     if folder { repo.write("keep.txt", "tracked\n"); }
     repo.add(".");
-    let output = repo.git(&["-c", "user.name=zit", "-c", "user.email=zit@example.invalid", "commit", "-q", "-m", "fixture"]);
+    let output =
+        repo.git(&["-c", "user.name=zit", "-c", "user.email=zit@example.invalid", "commit", "-q", "-m", "fixture"]);
     assert_eq!(output.code, Some(0), "{name}: {output:?}");
     if is_jj {
         repo.write(".git/jj-test-config.toml", "[user]\nname = \"zit\"\nemail = \"zit@example.invalid\"\n");
@@ -312,7 +382,11 @@ fn refuses_once(name: &str, is_jj: bool, folder: bool, paths: [&str; 3], fix: &s
     let expected_paths = if folder {
         vec![("lib".into(), vec!["abc".into()])]
     } else {
-        vec![("a.txt".into(), vec!["abc".into()]), ("b.txt".into(), vec!["abc".into()]), ("c.txt".into(), vec!["abc".into()])]
+        vec![
+            ("a.txt".into(), vec!["abc".into()]),
+            ("b.txt".into(), vec!["abc".into()]),
+            ("c.txt".into(), vec!["abc".into()]),
+        ]
     };
     assert_eq!(Wired.run(&repo.0, &RunArgs::default()), Err(SeamError::LeftOut {
         paths: expected_paths,

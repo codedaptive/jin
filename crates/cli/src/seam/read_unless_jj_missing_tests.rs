@@ -15,6 +15,11 @@ fn read_unless_jj_missing_passes_the_read_through_outside_a_jj_folder() {
         ("the absent listing's failure with no .jj", Err(absent.into()), Err(absent.into())),
     ];
     for (name, read, want) in rows {
-        assert_eq!(read_unless_jj_missing(Path::new("/nonexistent-top"), read), Ok(want), "{name}");
+        let top = Path::new("/nonexistent-top");
+        let read_at = |at: &Path| {
+            assert_eq!(at, top, "{name}: the read is of the top");
+            read.clone()
+        };
+        assert_eq!(read_unless_jj_missing(top, read_at), Ok(want), "{name}");
     }
 }

@@ -15,7 +15,11 @@ use super::SeamError;
 /// a whole run's receipt goes into validation/jin/ too unless its verdict is `not available`, a `RunScope::Reproduce`
 /// one stays in the store (spec s14).
 /// Each failure broke the run, with its own text.
-pub(super) fn publish_locked(store: &mut Store, output: StagedRunOutput, check: &Check) -> Result<Published, SeamError> {
+pub(super) fn publish_locked(
+    store: &mut Store,
+    output: StagedRunOutput,
+    check: &Check,
+) -> Result<Published, SeamError> {
     store.publish_staged_locked(&check.id, check.parallel, WAIT_LINE_EVERY, &mut say_waiting, output).map_err(|error| {
         SeamError::Broke(match error {
             PublishLockedError::Folder(e) => format!("the folder's run lock cannot be taken: {e}"),

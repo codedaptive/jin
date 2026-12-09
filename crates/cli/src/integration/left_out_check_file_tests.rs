@@ -5,6 +5,8 @@ use serde_json::Value;
 use super::reproduce_verb_support_tests::{check, invoke, receipt_paths};
 use super::scratch_repo::Scratch;
 use super::shell_words::shell_words;
+#[cfg(unix)]
+use super::wuji_child::wuji_child;
 
 fn nested_repo() -> Scratch {
     let repo = Scratch::repo();
@@ -26,8 +28,13 @@ fn ids(answer: &Value) -> Vec<&str> {
     answer["checks"].as_array().unwrap().iter().map(|check| check["id"].as_str().unwrap()).collect()
 }
 
+// Not on Windows: its fix follows the PATH wuji_child sets, made of symlinks.
+#[cfg(unix)]
 #[test]
 fn left_out_nested_check_file_is_read() {
+    let Some(wuji) = wuji_child("integration::left_out_check_file_tests::left_out_nested_check_file_is_read") else {
+        return;
+    };
     let repo = nested_repo();
     let sparse = repo.git(&["sparse-checkout", "set", "in"]);
     assert_eq!(sparse.code, Some(0), "{sparse:?}");
@@ -53,18 +60,21 @@ fn left_out_nested_check_file_is_read() {
         assert_eq!(answer["error"], "not checked out", "{out}");
         assert_eq!(answer["paths"], serde_json::json!(["out"]), "{out}");
         assert_eq!(answer["checks_by_path"], serde_json::json!({"out": ["nested"]}), "{out}");
-        // In a git folder the form depends on whether Wuji is installed (spec s8).
-        let want = if procio::which("ccwuji").is_some() {
-            "ccwuji need out"
-        } else {
-            "git sparse-checkout add out"
-        };
+        // In a git folder the form depends on whether Wuji is installed (spec s8): the child's PATH decides.
+        let want = if wuji { "ccwuji need out" } else { "git sparse-checkout add out" };
         assert_eq!(answer["next"], want, "{out}");
     }
 }
 
+// Not on Windows: its fix follows the PATH wuji_child sets, made of symlinks.
+#[cfg(unix)]
 #[test]
 fn selected_check_refuses_when_only_its_check_file_is_left_out() {
+    let Some(wuji) = wuji_child(
+        "integration::left_out_check_file_tests::selected_check_refuses_when_only_its_check_file_is_left_out",
+    ) else {
+        return;
+    };
     let repo = nested_repo();
     let sparse = repo.git(&[
         "sparse-checkout", "set", "--no-cone", "/jin.toml", "/in/", "/out/data.txt",
@@ -80,12 +90,8 @@ fn selected_check_refuses_when_only_its_check_file_is_left_out() {
         assert_eq!(answer["error"], "not checked out", "{out}");
         assert_eq!(answer["paths"], serde_json::json!(["out/jin.toml"]), "{out}");
         assert_eq!(answer["checks_by_path"], serde_json::json!({"out/jin.toml": ["nested"]}), "{out}");
-        // In a git folder the form depends on whether Wuji is installed (spec s8).
-        let want = if procio::which("ccwuji").is_some() {
-            "ccwuji need out/jin.toml"
-        } else {
-            "git sparse-checkout add out/jin.toml"
-        };
+        // In a git folder the form depends on whether Wuji is installed (spec s8): the child's PATH decides.
+        let want = if wuji { "ccwuji need out/jin.toml" } else { "git sparse-checkout add out/jin.toml" };
         assert_eq!(answer["next"], want, "{out}");
     }
 }
@@ -105,7 +111,10 @@ fn init_keeps_left_out_top_check_file() {
     assert_eq!(code, 0, "{out} {err}");
     let answer: Value = serde_json::from_str(&out).unwrap();
     assert_eq!(answer["check_file"], "kept", "{out}");
-    assert!(!answer["next"].as_str().unwrap().split_whitespace().any(|word| word.trim_end_matches(',') == "jin.toml"), "{out}");
+    assert!(
+        !answer["next"].as_str().unwrap().split_whitespace().any(|word| word.trim_end_matches(',') == "jin.toml"),
+        "{out}"
+    );
     assert!(!repo.0.join("jin.toml").exists(), "{out}");
 }
 
@@ -128,7 +137,10 @@ fn deleted_check_file_is_not_read() {
 #[test]
 fn listing_failed_check_file_missing() {
     #[cfg(unix)]
-    if !super::child_path::child_path("integration::left_out_check_file_tests::listing_failed_check_file_missing", true) {
+    if !super::child_path::child_path(
+        "integration::left_out_check_file_tests::listing_failed_check_file_missing",
+        true,
+    ) {
         return;
     }
     let repo = nested_repo();
@@ -145,7 +157,10 @@ fn listing_failed_check_file_missing() {
 #[cfg(unix)]
 #[test]
 fn failed_listing_check_problems_take_precedence() {
-    if !super::child_path::child_path("integration::left_out_check_file_tests::failed_listing_check_problems_take_precedence", true) {
+    if !super::child_path::child_path(
+        "integration::left_out_check_file_tests::failed_listing_check_problems_take_precedence",
+        true,
+    ) {
         return;
     }
     super::jj_missing_verb_tests::problems_before_failed_listing();
@@ -154,7 +169,10 @@ fn failed_listing_check_problems_take_precedence() {
 #[test]
 fn init_listing_failed_top_check_file_missing() {
     #[cfg(unix)]
-    if !super::child_path::child_path("integration::left_out_check_file_tests::init_listing_failed_top_check_file_missing", true) {
+    if !super::child_path::child_path(
+        "integration::left_out_check_file_tests::init_listing_failed_top_check_file_missing",
+        true,
+    ) {
         return;
     }
     let repo = Scratch::repo();

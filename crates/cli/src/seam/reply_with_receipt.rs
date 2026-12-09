@@ -17,9 +17,9 @@ use std::io::Write;
 /// (`owed_report`, over the run's report when it ran); in that case a run keeps its candidate count and its
 /// receipt, and an answer gives no count and removes nothing. Any other receipt gives `ran` with its candidate count,
 /// or answers with one (`ran` false) after the receipts `remove_agreeing_locked_parallel` removes for this
-/// platform (its older receipts of this key whose build signature does not check, and test lists no receipt file names)
-/// are removed (spec s7). When the check is parallel (`parallel`, its `parallel` flag), the removal takes only the
-/// check's lock, then the index lock, so it does not wait for other checks in the folder; otherwise it takes the
+/// platform (its older receipts of the key whose build signature does not check, and test lists no receipt file
+/// names) are removed (spec s7). When the check is parallel (`parallel`, its `parallel` flag), the removal takes only
+/// the check's lock, then the index lock, so it does not wait for other checks in the folder; otherwise it takes the
 /// folder's lock first (spec s11). When they cannot be removed, it says so on stderr and the answer stands. `verb_run`
 /// credits a candidate count once per session.
 pub(crate) fn reply_with_receipt(
@@ -62,7 +62,9 @@ fn answered(
     key: &ReceiptKey,
     parallel: bool,
 ) -> (CheckReport, Option<RunCount>) {
-    if let Err(error) = store.remove_agreeing_locked_parallel(&receipt.check.id, key, parallel, WAIT_LINE_EVERY, &mut say_waiting) {
+    if let Err(error) =
+        store.remove_agreeing_locked_parallel(&receipt.check.id, key, parallel, WAIT_LINE_EVERY, &mut say_waiting)
+    {
         // A line that cannot be written to stderr changes nothing about the answer.
         let _ = writeln!(
             std::io::stderr(),
