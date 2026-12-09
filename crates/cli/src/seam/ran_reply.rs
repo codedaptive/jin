@@ -7,6 +7,7 @@
 use super::broken_reply::broken_reply;
 use super::moved_results_text::moved_results_text;
 use super::not_run_by_name::not_run_by_name;
+use super::outside_reads::OutsideReads;
 use super::reply_with_receipt::reply_with_receipt;
 use super::run_locked::run_locked;
 use super::run_plan::RunPlan;
@@ -17,18 +18,18 @@ use crate::report::CheckReport;
 use crate::savings::RunCount;
 use receipts::{Answer, Receipt, ReceiptKey, RunAnswer, Store};
 
-/// The reply once `plan` runs on `key` (`run_locked`), over `base`. A run of this call reports its receipt, the file
-/// it wrote in validation/jin/ when it was shared there (relative to `plan.top`, in the folder `shared_folder`
-/// finds), and the tests asked for by name that did not run (`not_run_by_name`); the first run's receipt answers a
-/// caller that waited for it. Either goes through `reply_with_receipt`, with `owed`, unless `over` gives another named
-/// platform's receipt that makes the check's verdict over this machine's (`other_platform_verdict`): then that receipt
-/// answers the check, as `reply_with_receipt` gives it, and a run of this call keeps its own candidate count, names
-/// the file its own receipt was written to and carries its own wall time (`ran_seconds` and `ran_duration`, as
-/// `report_from_run` gives them for this machine's receipt), so the reply says which receipt decides and how long
-/// this machine's part ran. A run of this call also names, either way, where it moved an earlier results
-/// file, relative to `plan.top` (`moved_results_text`); a caller answered by the first run's receipt names none. A run
-/// that cannot be made gets `broken_reply`: the check broken, with why, naming any earlier results file it moved, and
-/// no count.
+/// The reply once `plan` runs on `key` (`run_locked`, which reads the outside inputs anew from `reads`), over `base`.
+/// A run of this call reports its receipt, the file it wrote in validation/jin/ when it was shared there (relative
+/// to `plan.top`, in the folder `shared_folder` finds), and the tests asked for by name that did not run
+/// (`not_run_by_name`); the first run's receipt answers a caller that waited for it. Either goes through
+/// `reply_with_receipt`, with `owed`, unless `over` gives another named platform's receipt that makes the check's
+/// verdict over this machine's (`other_platform_verdict`): then that receipt answers the check, as
+/// `reply_with_receipt` gives it, and a run of this call keeps its own candidate count, names the file its own receipt
+/// was written to and carries its own wall time (`ran_seconds` and `ran_duration`, as `report_from_run` gives them
+/// for this machine's receipt), so the reply says which receipt decides and how long this machine's part ran. A run
+/// of this call also names, either way, where it moved an earlier results file, relative to `plan.top`
+/// (`moved_results_text`); a caller answered by the first run's receipt names none. A run that cannot be made gets
+/// `broken_reply`: the check broken, with why, naming any earlier results file it moved, and no count.
 pub(super) fn ran_reply(
     base: CheckReport,
     plan: RunPlan<'_, '_>,
@@ -36,10 +37,11 @@ pub(super) fn ran_reply(
     store: &mut Store,
     key: &ReceiptKey,
     over: &dyn Fn(&Receipt) -> Option<Answer>,
+    reads: &mut OutsideReads,
 ) -> (CheckReport, Option<RunCount>) {
     let check = plan.check;
     let top = plan.top;
-    match run_locked(store, key, plan) {
+    match run_locked(store, key, plan, reads) {
         (Ok(RunAnswer::Ran { receipt, published }), unrun, moved) => {
             let moved_results = moved_results_text(moved.as_deref(), top);
             let file = published

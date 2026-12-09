@@ -379,6 +379,7 @@ verbs::help_text_tests::ends_with_a_next_step
 verbs::help_text_tests::has_the_savings_paragraph
 verbs::help_text_tests::lists_every_exit_code
 verbs::help_text_tests::names_each_verb_of_this_build_and_its_options
+verbs::help_text_tests::prints_the_pinned_help_byte_for_byte
 verbs::help_text_tests::says_which_verbs_answer_in_this_build
 verbs::init_changed_tests::init_changed_lists_what_was_written_in_order
 verbs::init_json_tests::init_json_is_one_object_in_key_order

@@ -28,6 +28,37 @@ fn reproduce_verb_receipt_records_the_checkout_tool_versions() {
 }
 
 #[test]
+fn reproduce_verb_receipt_records_outside_file_state() {
+    let repo = Scratch::repo();
+    let home = Scratch::new();
+    let outside = Scratch::new();
+    outside.write("input", "outside contents\n");
+    let path = outside.0.join("input");
+    let path = path.to_str().unwrap();
+    repo.write("jin.toml", &format!("{}outside = [{path:?}]\n", check()));
+    repo.commit("outside fixture");
+
+    let (code, out, err) = invoke(&repo, &home, &["run"]);
+    assert_eq!(code, 0, "{out} {err}");
+    let dir = "validation/jin/speed";
+    let before = receipt_paths(&repo, dir);
+    assert_eq!(before.len(), 1, "{before:?}");
+    let first: serde_json::Value = serde_json::from_slice(&fs::read(&before[0]).unwrap()).unwrap();
+    let digest = first["code"]["outside"][0]["state"]["digest"].as_str().unwrap();
+    let expected = json!([{"entry": path, "state": {"kind": "file", "digest": digest}}]);
+    assert_eq!(first["code"]["outside"], expected);
+    let id = before[0].file_stem().unwrap().to_str().unwrap();
+    repo.commit("initial receipt");
+
+    let (code, out, err) = invoke(&repo, &home, &["reproduce", id]);
+    assert_eq!(code, 0, "{out} {err}");
+    let new: Vec<_> = receipt_paths(&repo, dir).into_iter().filter(|path| !before.contains(path)).collect();
+    assert_eq!(new.len(), 1, "{new:?}");
+    let receipt: serde_json::Value = serde_json::from_slice(&fs::read(&new[0]).unwrap()).unwrap();
+    assert_eq!(receipt["code"]["outside"], expected);
+}
+
+#[test]
 fn reproduce_verb_refuses_check_file_problems() {
     let cases = [("reproducible receipt", false), ("not-clean receipt", true)];
     let mut failures = Vec::new();
@@ -75,8 +106,20 @@ fn reproduce_verb_refuses_problems_added_during_run() {
     let home = Scratch::new();
     let path = repo.0.join("jin.toml");
     let run = shell_words(
-        &format!(r#"printf '\n[[check]]\nid = "speed"\nkind = "measure"\nnumbers = {{ speed = {{}} }}\nrun = "echo speed=50"\n' >> '{}'; echo 'speed=50 ops'"#, path.display()),
-        &format!("(echo. & echo [[check]] & echo id = 'speed' & echo kind = 'measure' & echo numbers = {{ speed = {{}} }} & echo run = 'echo speed=50') >> \"{}\" & echo speed=50 ops", path.display()),
+        &format!(
+            concat!(
+                r#"printf '\n[[check]]\nid = "speed"\nkind = "measure"\n"#,
+                r#"numbers = {{ speed = {{}} }}\nrun = "echo speed=50"\n' >> '{}'; echo 'speed=50 ops'"#,
+            ),
+            path.display()
+        ),
+        &format!(
+            concat!(
+                "(echo. & echo [[check]] & echo id = 'speed' & echo kind = 'measure' & ",
+                "echo numbers = {{ speed = {{}} }} & echo run = 'echo speed=50') >> \"{}\" & echo speed=50 ops",
+            ),
+            path.display()
+        ),
     );
     repo.write("jin.toml", &format!(
         "[[check]]\nid = \"speed\"\nkind = \"measure\"\nnumbers = {{ speed = {{}} }}\nrun = {run:?}\n"

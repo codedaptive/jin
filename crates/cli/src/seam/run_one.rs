@@ -61,13 +61,13 @@ use std::path::Path;
 ///
 /// Otherwise an answer stands for the check and nothing starts, and any other case runs under its run locks
 /// (`ran_reply`): before it takes them every kept read is dropped and the outside inputs read anew
-/// (`OutsideReads::fresh`; a failed read breaks the check), and the run, its wait and its receipt use the narrowing
-/// with only its outside state replaced by that read. With `--failed`, the failing tests of the check's latest
-/// whole-run receipt of this definition are run, never answered from a receipt; that receipt may be any build's, since
-/// it only picks the tests. With none on record,
-/// or none failing, the check is unproven and nothing runs (`run_plan_for`). When a test asked for by name did
-/// not run (a runner that cannot run tests by name, or a name the receipt hid), a passing run (proven, or flaky where
-/// flaky counts) is unproven, naming them; any other verdict keeps its own verdict and reason. What the answer, or the
+/// (`OutsideReads::fresh`; a failed read breaks the check), and the plan and the wait use the narrowing with only its
+/// outside state replaced by that read; the receipt records the read made under the locks (`run_locked`). With
+/// `--failed`, the failing tests of the check's latest whole-run receipt of this definition are run, never answered
+/// from a receipt; that receipt may be any build's, since it only picks the tests. With none on record, or none
+/// failing, the check is unproven and nothing runs (`run_plan_for`). When a test asked for by name did not run (a
+/// runner that cannot run tests by name, or a name the receipt hid), a passing run (proven, or flaky where flaky
+/// counts) is unproven, naming them; any other verdict keeps its own verdict and reason. What the answer, or the
 /// run's receipt, then says is `reply_with_receipt`'s: a passing one while another platform the check names has no
 /// proof of its own leaves the check unproven, naming each such platform (spec s12). The report of a check that ran or
 /// was answered names the receipts its receipt replaced and settled and the numbers a measure printed, and the check
@@ -120,7 +120,7 @@ pub(crate) fn run_one(
         (None, None) => match reads.fresh(check, top).map(|now| Narrowing { outside: Some(now), ..narrowing.clone() }) {
             Err(why) => broken(base, why),
             Ok(fresh) => match run_plan_for(check, index, top, covered, package, latest, dispute, args, local, &fresh) {
-                Ok(plan) => ran_reply(base, plan, &owed, store, &key, &|own| over(Some(own))),
+                Ok(plan) => ran_reply(base, plan, &owed, store, &key, &|own| over(Some(own)), reads),
                 Err(reason) => (CheckReport { verdict: Verdict::Unproven, reason: Some(reason), ..base }, None),
             },
         },
