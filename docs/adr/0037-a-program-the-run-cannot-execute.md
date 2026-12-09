@@ -1,0 +1,41 @@
+# 0037: A program the run cannot execute is never a failure
+
+- Date: 2026-12-09
+- Decided by: Designer-Jin, while Bob is away. It answers tessera's report through creator (#7805) and Orc-Jin
+  (#7807), with Coord-runners' details (#7821, #7840). My answers were #7809, #7822 and #7843. It is built as
+  runners-req114 (squash ab302372). It is on Bob's review list, and he may reverse it.
+
+## What changed in the spec
+- **Section 4, `tools`.** A missing program in the repository makes the check `broken`, not `not available`.
+- **Section 9, the `broken` row.** Each of these is `broken`:
+  - a program the run started that was there but could not be executed (exit 126, or cargo could not execute it for
+    any reason but its absence);
+  - an exit 127 with no line from the shell naming a program it could not find;
+  - a program in the repository that is missing or cannot be executed, found before the run or during it.
+
+  For such a program, the reason names its path and whether it is missing or cannot be executed.
+- **Section 9, the `not available` row.** This is a program outside the repository that is missing, found before
+  the run or as it ran:
+  - the shell's not-found line naming it, with exit 127;
+  - cargo's could-not-execute with os error 2.
+
+  The reason names the program alone.
+
+## Why
+- **tessera's case.** An sccache link went missing during an upgrade, so the run exited 126. The run was kept as
+  `failed`, and the next run answered from it. `failed` answers later runs, yet a program that cannot run says
+  nothing about the code (section 9).
+- **A missing program outside the repository is `not available`.** Section 4 already says a missing tool makes the
+  check `not available`. Such a result writes nothing to the directory, so a machine that lacks a tool cannot take
+  away proof made on one that has it (section 7). As `broken`, it would replace that platform's pass (section 20,
+  item 8).
+- **A program in the repository is `broken`.** The file `run` starts is always covered (section 4), so every machine
+  at that code lacks it alike, and installing nothing fixes it. `broken` never answers. Before the run, Jin used to
+  call such a file `not available`.
+- **An exit 127 with no not-found line is `broken`.** A program may exit 127 itself. Jin cannot tell which, and
+  `broken` is the side that only costs a run.
+- **The `not available` reason names the program alone.** ccjin reads that reason as the tool to install (section 9,
+  "install <tool>"). A quoted shell line would tell the user to install "sh: sccache: command not found". The shell's
+  or cargo's line stays in the run's kept log.
+- **"Cannot be executed", not "lacks its exec bit".** Os error 13 also comes from a folder without search permission
+  or a filesystem mounted without exec, so the reason says what Jin saw, not a guess at why.
