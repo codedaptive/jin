@@ -18,6 +18,7 @@ mod cargo_read;
 mod cargo_verdict;
 mod cargo_version_probe;
 mod cargo_versions;
+mod could_not_execute;
 mod failed_command;
 mod failure_details;
 mod has_doc_test;
@@ -49,6 +50,8 @@ mod build_errors_tests;
 mod build_seconds_tests;
 #[cfg(test)]
 mod cargo_verdict_tests;
+#[cfg(test)]
+mod could_not_execute_tests;
 #[cfg(test)]
 mod failed_command_tests;
 #[cfg(test)]
@@ -85,6 +88,7 @@ mod way_finding_tests;
 pub use broken_phrases::BROKEN_PHRASES;
 pub use build_errors::build_errors;
 pub use cargo_verdict::cargo_verdict;
+pub(crate) use could_not_execute::could_not_execute;
 pub use failed_command::failed_command;
 pub(crate) use offline_cold_cache::offline_cold_cache;
 pub use parse_rustc_version::parse_rustc_version;

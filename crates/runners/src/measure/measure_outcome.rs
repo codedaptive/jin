@@ -18,9 +18,10 @@ type Printed = Option<(String, String)>;
 /// number's first such line is its. Other lines, and numbers the check does not name, are ignored.
 ///
 /// The first that holds decides: a log that could not be read is `broken`, `could not read the run's log: <error>`,
-/// with no numbers; a `broken` outcome stays as it is; a named number not printed is `broken`, naming every one
-/// missing; a value that does not read as a finite number is `broken`, naming it and the text printed; a value below
-/// its `min` or above its `max` is `failed`, naming the number, its value and the limit; otherwise `outcome` stands.
+/// with no numbers; a `broken` or `not available` outcome (as for a program the run could not execute) stays as it
+/// is; a named number not printed is `broken`, naming every one missing; a value that does not read as a finite
+/// number is `broken`, naming it and the text printed; a value below its `min` or above its `max` is `failed`, naming
+/// the number, its value and the limit; otherwise `outcome` stands.
 /// The exit code is always `outcome`'s.
 pub(crate) fn measure_outcome(
     outcome: Outcome,
@@ -45,7 +46,7 @@ pub(crate) fn measure_outcome(
             Some(Number { name: number.name.clone(), value: finite(value)?, unit: unit.clone() })
         })
         .collect();
-    if outcome.verdict == Verdict::Broken {
+    if matches!(outcome.verdict, Verdict::Broken | Verdict::NotAvailable) {
         return (outcome, numbers);
     }
     match measure_reason(named, &printed, &numbers) {

@@ -1,4 +1,6 @@
 use super::support::{check, script, TempDir};
+#[cfg(unix)]
+use super::support::git;
 use checks::Kind;
 use receipts::Verdict;
 use runners::RunOptions;
@@ -32,4 +34,87 @@ fn relative_program_runs_in_check_folder() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[cfg(unix)]
+#[test]
+fn relative_program_without_exec_bit_is_broken() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = TempDir::new();
+    fs::create_dir_all(dir.path("sub/scripts")).unwrap();
+    script(&dir.path("sub/scripts/x.sh"), "exit 0\n", "");
+    fs::set_permissions(dir.path("sub/scripts/x.sh"), fs::Permissions::from_mode(0o644)).unwrap();
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "fixture"]);
+    let mut check = check(Kind::Command, None, &["./scripts/x.sh"]);
+    check.file = "sub/jin.toml".into();
+    let result = dir.run_with(&check, &RunOptions::default());
+    assert_eq!(result.outcome.verdict, Verdict::Broken);
+    assert_eq!(result.outcome.reason, "./scripts/x.sh is in the repository but lacks its exec bit");
+}
+
+#[cfg(unix)]
+#[test]
+fn relative_program_with_missing_interpreter_is_broken() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = TempDir::new();
+    fs::create_dir_all(dir.path("sub/scripts")).unwrap();
+    fs::write(dir.path("sub/scripts/x.sh"), "#!/nonexistent/jin-no-such-interpreter\nexit 0\n").unwrap();
+    fs::set_permissions(dir.path("sub/scripts/x.sh"), fs::Permissions::from_mode(0o755)).unwrap();
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "fixture"]);
+    let mut check = check(Kind::Command, None, &["./scripts/x.sh"]);
+    check.file = "sub/jin.toml".into();
+    let result = dir.run_with(&check, &RunOptions::default());
+    assert_eq!(result.outcome.verdict, Verdict::Broken, "{}", result.outcome.reason);
+    assert_eq!(
+        result.outcome.reason,
+        "./scripts/x.sh is in the repository but could not be started: no such file, or its interpreter is missing"
+    );
+    assert_eq!(result.outcome.exit_code, None);
+}
+
+#[cfg(unix)]
+#[test]
+fn relative_program_missing_is_broken() {
+    let dir = TempDir::new();
+    fs::create_dir_all(dir.path("sub")).unwrap();
+    let mut check = check(Kind::Command, None, &["./scripts/missing.sh"]);
+    check.file = "sub/jin.toml".into();
+    let result = dir.run_with(&check, &RunOptions::default());
+    assert_eq!(result.outcome.verdict, Verdict::Broken);
+    assert_eq!(result.outcome.reason, "./scripts/missing.sh is in the repository but missing");
+}
+
+#[cfg(unix)]
+#[test]
+fn relative_program_shell_missing_external_tool_is_not_available() {
+    let dir = TempDir::new();
+    let check = check(Kind::Command, None, &["sh", "-c", "jin-no-such-tool-req114"]);
+    let result = dir.run_with(&check, &RunOptions::default());
+    assert_eq!(result.outcome.verdict, Verdict::NotAvailable);
+    assert_eq!(result.outcome.reason, "jin-no-such-tool-req114");
+}
+
+#[cfg(unix)]
+#[test]
+fn relative_program_shell_missing_repository_tool_is_broken() {
+    let dir = TempDir::new();
+    let check = check(Kind::Command, None, &["sh", "-c", "./scripts/gone.sh"]);
+    let result = dir.run_with(&check, &RunOptions::default());
+    assert_eq!(result.outcome.verdict, Verdict::Broken);
+    let reason = &result.outcome.reason;
+    assert!(reason.starts_with("./scripts/gone.sh is in the repository but missing: "), "{reason}");
+    // bash says "No such file or directory", dash "not found".
+    assert!(reason.ends_with("No such file or directory") || reason.ends_with("not found"), "{reason}");
+}
+
+#[cfg(unix)]
+#[test]
+fn shell_exit_126_is_broken() {
+    let dir = TempDir::new();
+    let check = check(Kind::Command, None, &["sh", "-c", "exit 126"]);
+    let result = dir.run_with(&check, &RunOptions::default());
+    assert_eq!(result.outcome.verdict, Verdict::Broken);
+    assert_eq!(result.outcome.reason, "exit 126: the program could not be executed");
 }

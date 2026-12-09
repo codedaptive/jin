@@ -1,7 +1,7 @@
 //! `read_exited`: the reader's outcome for a run that exited, from what it left on disk.
 //!
-//! No sibling unit tests: it reads real files, which a unit test may not. Its decisions are `exited_verdict`'s,
-//! which has its own tests; it is proved by `tests/run_check`.
+//! No sibling unit tests: it reads real files, which a unit test may not. Its decisions are `exited_verdict`'s and
+//! `cannot_execute`'s, each with its own tests; it is proved by `tests/run_check`.
 
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Seek};
@@ -10,9 +10,12 @@ use std::path::{Path, PathBuf};
 use checks::Check;
 use receipts::{Outcome, Verdict};
 
+use super::cannot_execute::cannot_execute;
 use super::counted_reader::counted_reader;
 use super::exited_verdict::exited_verdict;
+use super::inside_repo::inside_repo;
 use super::reader::Reader;
+use super::repo_roots::repo_roots;
 use super::run_cargo_home::run_cargo_home;
 use crate::junit::read_as_text;
 use crate::text::RunLog;
@@ -27,10 +30,16 @@ use crate::TestEntry;
 /// `the run wrote no results file at <check.results>`; one that
 /// cannot otherwise be opened or read through as UTF-8 text as
 /// `could not read the results file <check.results>: <error>`, each naming the check's declared results path; the
-/// path of neither is given back.
+/// path of neither is given back. A run that exited 126 or 127, or with a non-zero exit whose log has cargo's
+/// could-not-execute line, gets `cannot_execute`'s outcome in place of the reader's, a program being the repository's when, taken from `cwd` (the
+/// folder the run started in), it is under `root` (the top folder of the tree the run happened in) or its resolved
+/// form, since cargo names paths as its own resolved folder gives them (`/private/var` for `/var` on macOS). A log
+/// that cannot be read stays `broken` whatever either says.
 pub(crate) fn read_exited(
     check: &Check,
     reader: Reader,
+    root: &Path,
+    cwd: &Path,
     code: i32,
     log: &Path,
     results: Option<PathBuf>,
@@ -61,6 +70,9 @@ pub(crate) fn read_exited(
         &run_log,
         opened,
     );
+    let roots = repo_roots(root);
+    let roots = roots.each_ref().map(PathBuf::as_path);
+    let outcome = cannot_execute(code, &run_log, &|program| inside_repo(program, cwd, &roots)).unwrap_or(outcome);
     match run_log.error() {
         Some(error) => unread(&error),
         None => (outcome, entries, read),

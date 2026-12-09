@@ -1,18 +1,15 @@
 //! `run_check_with`: one run of a declared check, start to outcome (spec s8, s9, s10, s11), with the program started
 //! by the caller's `start`: it runs the `RunSpec` built here. Each caller passes its own `start`, `package` and
-//! `rerun`: `run_check_and_versions_with` (which `run_check_and_versions`, `run_check` and reach's
-//! `run_reach_and_versions` reach it through), no package; measure's `run_measure_with`, which passes on the `start`,
-//! `package` and `rerun` its own callers give: measure's `run_measure_and_versions` and reproduce's
-//! `reproduce_with_cargo_home` no package, measure's `run_measure_and_versions_from` the one paired with its
-//! before read; and learn's `learn_check`, which passes the package of its own before read, starts the program under
-//! `procio::run_traced` and passes `rerun` false.
+//! `rerun`: `run_check_and_versions_with` no package; measure's `run_measure_with` what its own callers give (none,
+//! or the one paired with measure's before read); learn's `learn_check` the package of its own before read, starting
+//! the program under `procio::run_traced`, with `rerun` false.
 //!
 //! No sibling unit tests: it starts real programs and moves real files, which a unit test may not. Its decisions
-//! are its pure parts' (`reader_for`, `run_command`, `missing_tool`, `outcome_verdict`, `exited_verdict`,
-//! `stood_still`, `narrows`, `missing_for`, and the rerun's `rerun_names` and `merge_rerun`), each with its own
-//! tests; it is proved by `tests/run_check`.
+//! are its pure parts' (`reader_for`, `run_command`, `missing_tool`, `unfound_tool`, `outcome_verdict`,
+//! `exited_verdict`, `cannot_execute`, `stood_still`, `narrows`, `missing_for`, and the rerun's `rerun_names` and
+//! `merge_rerun`), each with its own tests; it is proved by `tests/run_check`.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use checks::Check;
@@ -35,7 +32,8 @@ use super::rerun_failed::rerun_failed;
 use super::results_path::results_path;
 use super::run_command::run_command;
 use super::stood_still::stood_still;
-use super::{hash_after::hash_after, CheckRun, RunOptions, Watch};
+use super::unfound_tool::unfound_tool;
+use super::{hash_after::hash_after, inside_repo::inside_repo, repo_roots::repo_roots, CheckRun, RunOptions, Watch};
 use crate::sealed::write_sealed_copy;
 
 /// Runs `check` from its file's folder, its whole output logged to `log`, stopped as hung after the check's `idle_secs`
@@ -48,10 +46,11 @@ use crate::sealed::write_sealed_copy;
 /// `repo_root` must be the repository's top folder: the covered code's paths are relative to it. The covered code is
 /// `options.before`, or read from `repo_root` first; the package paths are `package` when given, else resolved from
 /// the before read. Nothing is started, and the report is `None`, at the first of: the covered code or its package
-/// paths cannot be read (`broken`); Jin has no runner for the check (`not available`, the runner as the reason); a
-/// sealed run's copy cannot be made, as when a submodule or nested repository has uncommitted changes (`broken`); a
-/// tool the run needs is not found (`not available`, the tool as the reason); a JUnit check names no results file or
-/// an earlier one cannot be moved out of the way (`broken`). `code_before` is set in all but the first.
+/// paths cannot be read (`broken`); Jin has no runner for the check (`not available`, naming the runner); a sealed
+/// run's copy cannot be made, as when a submodule or nested repository has uncommitted changes (`broken`); a tool the
+/// run needs is not found (`unfound_tool`: `broken` for a program in the repository that is missing or lacks its exec
+/// bit, else `not available`, naming the tool); a JUnit check names no results file or an earlier one cannot be moved
+/// out of the way (`broken`). `code_before` is set in all but the first.
 ///
 /// With `options.sealed` the run happens in a copy under `scratch` of every entry git sees, as read for the before hash
 /// (a clean checked-out submodule or nested repository cloned at its commit, a nested repository with no commit as an
@@ -61,13 +60,14 @@ use crate::sealed::write_sealed_copy;
 /// moved into `scratch` as `before-run-<name>` before the run, leaving the repository's own where it is. Otherwise it
 /// happens in `repo_root`, and an earlier results file there is moved into `repo_root`'s store, under
 /// `.jin/moved-results/`, before the run. `options.names` narrows a check whose runner has a named-set command to those
-/// tests; when it cannot (`narrows` gives false), the check runs whole. A run that exits is read by the check's reader
-/// from `log`, and for JUnit from its results file; any other end is procio's to say. With `rerun`, a run that exits
-/// and fails only because named tests failed has those tests run once more, alone, through `start` (`rerun_failed`):
-/// its output is appended to `log`, and a rerun where every one of them passes makes the outcome `flaky` with those
-/// entries flaky. The missing tests are found after that; a run that narrowed, and a `command` check's run whose tests
-/// went uncounted, report none. The covered code is then read again where the run happened, after any rerun, over
-/// exactly those package paths (`hash_after`): a changed hash is `broken` (`stood_still`).
+/// tests; when it cannot (`narrows` gives false), the check runs whole. A run that exits is read by `read_exited` from
+/// `log` and, for JUnit, its results file; any other end is procio's to say (`outcome_verdict`: a program in the
+/// repository it reports not installed is `broken`). With `rerun`, a run that exits and fails only because named tests
+/// failed has those tests run once more, alone, through `start` (`rerun_failed`): its output is appended to `log`, and
+/// a rerun where every one of them passes makes the outcome `flaky` with those entries flaky. The missing tests are
+/// found after that; a run that narrowed, and a `command` check's run whose tests went uncounted, report none. The
+/// covered code is then read again where the run happened, after any rerun, over exactly those package paths
+/// (`hash_after`): a changed hash is `broken` (`stood_still`).
 #[allow(clippy::too_many_arguments)] // each caller passes its own `start`, `package` and `rerun`
 pub(crate) fn run_check_with(
     check: &Check,
@@ -96,12 +96,13 @@ pub(crate) fn run_check_with(
     let root = copy.as_ref().map_or(repo_root, |copy| copy.root.as_path());
     let cmd = run_command(check, root, &options.names);
     let program = cmd.program.to_string_lossy().into_owned();
+    let cwd = cmd.cwd.clone().unwrap_or_else(|| root.to_path_buf());
+    let roots = repo_roots(root);
+    let roots = roots.each_ref().map(PathBuf::as_path);
     // The program is looked for the way the run will start it (its cwd, its PATH); the other tools on this PATH.
-    let found = |tool: &str| {
-        if tool == program { procio::which_for(&cmd).is_some() } else { procio::which(tool).is_some() }
-    };
+    let found = |tool: &str| (if tool == program { procio::which_for(&cmd) } else { procio::which(tool) }).is_some();
     if let Some(tool) = missing_tool(&check.tools, reader, &program, found) {
-        return not_started(not_available(tool), code_before);
+        return not_started(unfound_tool(tool, &roots, &cwd, Path::exists), code_before);
     }
     let (results, moved_results) =
         match results_path(check, reader, root, scratch, (!options.sealed).then_some(repo_root)) {
@@ -120,15 +121,13 @@ pub(crate) fn run_check_with(
     let report = start(&spec);
     let (outcome, entries, results_file) = match &report.outcome {
         ProcOutcome::Exited { code } => {
-            let (outcome, entries, results_file) = read_exited(check, reader, *code, log, results);
-            let (outcome, entries) = if rerun {
-                rerun_failed(check, reader, root, log, scratch, &spec, start, (outcome, entries))
-            } else {
-                (outcome, entries)
-            };
+            let (outcome, entries, results_file) = read_exited(check, reader, root, &cwd, *code, log, results);
+            let first = (outcome, entries);
+            let (outcome, entries) =
+                if rerun { rerun_failed(check, reader, root, log, scratch, &spec, start, first) } else { first };
             (outcome, entries, results_file)
         }
-        other => (outcome_verdict(other, &program), Vec::new(), None),
+        other => (outcome_verdict(other, &program, inside_repo(&program, &cwd, &roots)), Vec::new(), None),
     };
     let tests_not_counted = reader == Reader::Command && entries.is_empty();
     let read = !tests_not_counted

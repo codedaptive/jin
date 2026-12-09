@@ -15,8 +15,10 @@ use crate::{TestEntry, TestOutcome};
 /// in which no test ran is `no tests` (spec s20 item 8: a run of only skipped tests is one); anything else is
 /// `proven`. The reason: `broken` gives its line (or the signal), a failed build `the build failed: ` and its first
 /// errors joined by `; ` on one line, anything else is empty. The outcome carries `exit_code` as given.
-/// `hung` and `not available` are decided by `run_check`, which knows it stopped the run or could not start the
-/// tool; this reads only a run that ended.
+/// `hung` is decided by `run_check`, which knows it stopped the run; `not available` by `run_check` for a tool
+/// missing before the run, and by `read_exited` (`cannot_execute`) for an exited run naming a program outside the
+/// repository. This reads only a run that ended, and `read_exited` then lets `cannot_execute` replace a non-zero
+/// exit's outcome for exit 126 or 127, or cargo's could-not-execute line.
 pub fn vitest_verdict(
     log: &RunLog<'_>,
     exit_code: Option<i32>,

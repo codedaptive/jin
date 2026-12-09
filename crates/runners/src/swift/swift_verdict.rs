@@ -20,8 +20,10 @@ Swift Testing's 'Test run with N tests' or 'No matching test cases were run'";
 /// stripped, has none of the lines the reader knows (XCTest's `Executed N tests`, Swift Testing's `Test run with N
 /// tests`, `No matching test cases were run`) is `broken`, since nothing shows whether tests ran; a run in which no
 /// test ran is `no tests`; anything else is `proven`. The reason is empty but for `broken` and a failed build; the
-/// outcome carries `exit_code` as given. `hung` and `not available` are decided by `run_check`, which knows it stopped
-/// the run or could not start the tool.
+/// outcome carries `exit_code` as given. `hung` is decided by `run_check`, which knows it stopped the run;
+/// `not available` by `run_check` for a tool missing before the run, and by `read_exited` (`cannot_execute`) for an
+/// exited run naming a program outside the repository. `read_exited` then lets `cannot_execute` replace a non-zero
+/// exit's outcome for exit 126 or 127, or cargo's could-not-execute line.
 pub fn swift_verdict(
     log: &RunLog<'_>,
     exit_code: Option<i32>,
