@@ -7,12 +7,14 @@ use crate::args::ShowArgs;
 use ccvcslib::{GitVcs, Vcs};
 use std::path::Path;
 
-/// The receipt `args.target` names in the repository holding `folder`. First by id, in validation/jin/ (shared)
-/// or the store `.jin/`: any check's receipt, declared or not, with or without a check file. Else, when a
-/// declared check has that id, the receipt `standing_for_check` finds for the code it covers now, which may be one
-/// that answers nothing here, named with why; its verdict still sets the exit code. When no receipt has that id, any
-/// problem in the check files is `SeamError::Problems` (exit 2, spec s9), whatever the id; otherwise `None` when
-/// neither gives a receipt, or the id is malformed and no check has it.
+/// The receipt `args.target` names in the repository holding `folder`. First by id, in validation/jin/ (shared) or the
+/// store `.jin/`: any check's receipt, declared or not, with or without a check file. Else, when a declared check has
+/// that id, the receipt `standing_for_check` finds for the code it covers now, which may be one that answers nothing
+/// here, named with why; its verdict still sets the exit code. When no receipt has that id, any problem in the check
+/// files is `SeamError::Problems` (exit 2, spec s9), whatever the id, and a declared check whose folder under
+/// validation/jin/ holds files that are not receipts is `SeamError::NotReceipts` (exit 6, spec s6, s7;
+/// `standing_for_check`), so a receipt named by its id is never refused for them; otherwise `None` when neither gives a
+/// receipt, or the id is malformed and no check has it.
 /// A shared receipt carries the folder its file is in (`shared_folder`); a measure's receipt carries its named numbers,
 /// read again from its receipt file (`Store::full_receipt`), none when that file does not read back.
 /// The answer comes from the index `open_store` has just loaded, so no refresh is needed. The log is read only when

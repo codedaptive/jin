@@ -4,6 +4,7 @@ use super::declared::Declared;
 use super::jj_missing::jj_missing;
 use super::problem_from_checks::problem_from_checks;
 use super::read_declared::read_declared;
+use super::refuse_problems::refuse_problems;
 use super::SeamError;
 use std::path::Path;
 
@@ -21,9 +22,7 @@ pub(crate) fn declared_checks(folder: &Path) -> Result<Declared, SeamError> {
     if d.unchecked.is_empty() {
         return Ok(d);
     }
-    if !d.checked.problems.is_empty() {
-        return Err(SeamError::Problems(d.checked.problems.iter().map(problem_from_checks).collect()));
-    }
+    refuse_problems(&d.checked)?;
     if jj_missing(&d.top) {
         return Err(SeamError::NotAvailable { tool: "jj".into() });
     }

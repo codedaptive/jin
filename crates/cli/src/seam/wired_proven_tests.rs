@@ -3,11 +3,11 @@ use super::SeamError;
 use crate::args::ProvenArgs;
 use crate::integration::publish_receipt::publish_receipt;
 use crate::integration::scratch_repo::Scratch;
-use crate::report::Problem;
-use receipts::{FailingTest, Verdict};
+use crate::report::{CheckReport, Problem, Verdict};
+use receipts::FailingTest;
 use std::fs;
 
-fn proven_at(repo: &Scratch, commit: &str) -> Result<Vec<crate::report::CheckReport>, SeamError> {
+fn proven_at(repo: &Scratch, commit: &str) -> Result<Vec<CheckReport>, SeamError> {
     wired_proven(&repo.0, &ProvenArgs { commit: commit.to_string(), ..Default::default() })
 }
 
@@ -37,19 +37,19 @@ fn wired_proven_commit_with_no_check_file_has_nothing_to_prove() {
 }
 
 #[test]
-fn wired_proven_a_file_that_is_not_a_receipt_is_a_problem() {
+fn wired_proven_a_file_that_is_not_a_receipt_leaves_its_check_unproven() {
     let repo = Scratch::repo();
     repo.write("jin.toml", "[[check]]\nid = \"demo\"\nkind = \"command\"\nrun = \"true\"\n");
     repo.write("validation/jin/demo/0123456789abcdef.json", "not json\n");
     commit_all(&repo);
-    let problem = Problem {
-        file: "validation/jin/demo/0123456789abcdef.json".into(),
-        line: 1,
-        col: 1,
-        what: "is not JSON, so it is not a receipt".into(),
-        fix: "only ccjin writes under validation/jin/: restore the file from git, or remove it".into(),
+    let report = CheckReport {
+        id: "demo".into(),
+        verdict: Verdict::Unproven,
+        reason: Some("validation/jin/demo/0123456789abcdef.json is not JSON, so it is not a receipt".into()),
+        not_receipts: vec!["validation/jin/demo/0123456789abcdef.json".into()],
+        ..CheckReport::default()
     };
-    assert_eq!(proven_at(&repo, "HEAD"), Err(SeamError::Problems(vec![problem])));
+    assert_eq!(proven_at(&repo, "HEAD"), Ok(vec![report]));
 }
 
 macro_rules! package_problem_case {
@@ -81,13 +81,13 @@ macro_rules! disputed_folder_cases {
             repo.write(".gitignore", "/.jin/\n");
             repo.write("jin.toml", check);
             repo.write("src/a.txt", "one\n");
-            let older = publish_receipt(&repo.0, check, Verdict::Proven, &[]);
+            let older = publish_receipt(&repo.0, check, receipts::Verdict::Proven, &[]);
             let dir = repo.0.join("validation/jin/unit-4e545960f1bffc13");
             assert!(dir.is_dir());
             let mut receipt = receipts::read_receipt_file(&dir.join(format!("{older}.json"))).unwrap();
             assert!(dir.join(format!("tests-{}.txt", receipt.tests.list)).is_file());
             receipt.time.started_ms += 1;
-            receipt.outcome.verdict = Verdict::Failed;
+            receipt.outcome.verdict = receipts::Verdict::Failed;
             receipt.outcome.exit_code = Some(1);
             receipt.tests.passed = 0;
             receipt.tests.failed = 1;

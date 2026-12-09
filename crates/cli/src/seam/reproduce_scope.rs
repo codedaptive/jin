@@ -1,6 +1,7 @@
 //! reproduce_scope: where a reproduce run's receipt is kept, and why when ccjin cannot tell (spec s14).
-//! No sibling unit test: it runs git through folder_key. The ZIT
-//! integration::left_out_check_file_tests::reproduce_with_failed_listing_says_why covers it.
+//! No sibling unit test: it runs git through folder_key. The ZITs
+//! integration::left_out_check_file_tests::reproduce_with_failed_listing_says_why (the note) and
+//! integration::reproduce_verb_tests::reproduce_verb_refuses_problems_added_during_run (the Problems path) cover it.
 use std::path::Path;
 
 use receipts::{ReceiptKey, RunScope};
@@ -46,6 +47,11 @@ fn reason(e: SeamError) -> Result<String, SeamError> {
         SeamError::NoCheckFile => "no jin.toml here".to_string(),
         SeamError::NoCheckFileAt(c) => format!("commit {c} has no jin.toml"),
         SeamError::Unreadable(p) => format!("files cannot be read: {}", problems(&p)),
+        // Unreachable here: folder_key never answers NotReceipts; the arm stays because the match is exhaustive.
+        SeamError::NotReceipts(p) => format!(
+            "files under validation/jin/ are not receipts: {}",
+            p.iter().map(|p| p.file.as_str()).collect::<Vec<_>>().join(", ")
+        ),
         SeamError::NotAvailable { tool } => format!("{tool} is not installed"),
         SeamError::CannotReproduce { what, .. } => what,
         SeamError::NoProposal(what) => format!("no jin.toml proposed: {what}"),

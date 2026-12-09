@@ -43,4 +43,7 @@ pub struct RunInputs {
     pub build: TimeAnswer,
     /// What the scrub takes out of the receipt before it is sealed.
     pub scrub: ScrubContext,
+    /// The run's outside state, read before the run took its locks, in the check's declared order (spec s8); empty
+    /// for a check with none.
+    pub outside: Vec<receipts::OutsideEntry>,
 }

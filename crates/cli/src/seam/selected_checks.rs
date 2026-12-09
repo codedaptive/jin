@@ -8,7 +8,7 @@ use super::index_paths::index_paths;
 use super::left_out_fix::left_out_fix;
 use super::left_out_folders::left_out_folders;
 use super::left_out_paths::left_out_paths;
-use super::problem_from_checks::problem_from_checks;
+use super::refuse_problems::refuse_problems;
 use super::SeamError;
 use crate::proof::{select_checks, selection_cover};
 use checks::{Check, CheckFile, Cover};
@@ -32,9 +32,7 @@ pub(super) fn selected_checks(
     level: Option<&str>,
 ) -> Result<(PathBuf, Vec<Check>, Vec<CheckFile>, FirstRead), SeamError> {
     let d = declared_checks(folder)?;
-    if !d.checked.problems.is_empty() {
-        return Err(SeamError::Problems(d.checked.problems.iter().map(problem_from_checks).collect()));
-    }
+    refuse_problems(&d.checked)?;
     let index = index_paths(&d);
     let reader = DiskReader { top: d.top.clone(), paths: d.paths.clone() };
     let cover = |c: &Check| selection_cover(c, &reader);
@@ -53,8 +51,10 @@ pub(super) fn selected_checks(
 /// change. A path `@` does not hold is a deletion, not left out, and is never refused. A package
 /// cover is resolved from every entry git sees, left-out ones included (read from the commit or the index), so a
 /// left-out `Cargo.toml` still resolves it; the folder is read for them only when
-/// left-out paths exist and a selected check has a package cover, and a read that fails is `SeamError::Broke`; an
-/// entry holding only its git id is read under `top`. A package that cannot be resolved adds no package paths; its
+/// left-out paths exist and a selected check has a package cover, and a read that fails is `SeamError::Broke`. The
+/// package reader is that read's own (`runners::EntriesReader::of`: its entries and its left-out paths, so it asks the
+/// folder nothing more), or one over no entries under `top` when there was no read; an entry holding only its git id
+/// is read under `top`. A package that cannot be resolved adds no package paths; its
 /// check still takes in its `also`, starts and pinning files.
 /// With no refusal, that read is returned whole (None when there was none): nothing runs between it and the first
 /// check's start but opening the store, so it is that check's own start-of-run read, and the folder is read once per
@@ -69,7 +69,10 @@ fn refuse_left_out(top: &Path, selected: &[Check], tracked: &[String]) -> Result
     }
     let first_read =
         if selected.iter().any(|c| matches!(c.cover, Cover::Package(_))) { Some(read_once(top)?) } else { None };
-    let reader = runners::EntriesReader::at(top, first_read.as_ref().map_or(&[][..], FolderRead::entries));
+    let reader = match &first_read {
+        Some(read) => runners::EntriesReader::of(read),
+        None => runners::EntriesReader::at(top, &[]),
+    };
     let package = |c: &Check| match checks::resolve_package_cover(c, &reader) {
         Ok(paths) => Ok(Some(paths)),
         Err(e) if e.is_read_failure() => Err(e.to_string()),

@@ -25,6 +25,9 @@ pub enum SeamError {
     /// listing answer `Problems` first if the check files read have problems (exit 2), else `NotAvailable` jj in a
     /// jj folder whose jj is missing.
     Unreadable(Vec<Problem>),
+    /// `ccjin show` of a declared check whose folder under validation/jin/ holds files that are not receipts (spec s6,
+    /// s7), each as a problem naming the file: the check is unproven (exit 6).
+    NotReceipts(Vec<Problem>),
     /// A program ccjin needs (`tool`) is not installed: the verb cannot finish (exit 3). In a jj folder (its top
     /// holds `.jj`) where jj is not found, every verb that stops on the folder's absent-path listing answers this with
     /// `tool` jj.

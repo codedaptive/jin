@@ -51,7 +51,7 @@ fn status_shares_folder_and_versions(all_stale: bool) {
     let seams = StatusSeams {
         read_folder: &|path| {
             reads.set(reads.get() + 1);
-            let folder = runners::read_folder(path)?;
+            let folder = runners::read_folder_typed(path)?;
             let range = folder.entries().as_ptr_range();
             entry_range.set((range.start as usize, range.end as usize));
             Ok(folder)

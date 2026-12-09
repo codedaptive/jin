@@ -7,7 +7,7 @@ use checks::CheckIndex;
 use receipts::{check_definition_hash_with_index, make_key, DefinitionHash, ReceiptKey};
 
 use super::declared_checks::declared_checks;
-use super::problem_from_checks::problem_from_checks;
+use super::refuse_problems::refuse_problems;
 use super::SeamError;
 
 /// The key of the check `check_id` declared in the repository holding `folder`, made as `ccjin run` makes it: the
@@ -21,9 +21,7 @@ pub(super) fn folder_key(folder: &Path, check_id: &str) -> Result<Option<Receipt
         Err(SeamError::NoCheckFile) => return Ok(None),
         other => other?,
     };
-    if !declared.checked.problems.is_empty() {
-        return Err(SeamError::Problems(declared.checked.problems.iter().map(problem_from_checks).collect()));
-    }
+    refuse_problems(&declared.checked)?;
     let Some(check) = declared.checked.checks.iter().find(|check| check.id == check_id) else {
         return Ok(None);
     };

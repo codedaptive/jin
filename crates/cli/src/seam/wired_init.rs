@@ -1,6 +1,6 @@
 //! wired_init: `ccjin init` through git and the checks and runners crates: the top jin.toml kept, or one proposed
 //! from the build files and, unless `--no-learn`, learned from a learning run of each check it proposes;
-//! validation/jin/ and the .gitattributes line for receipts.
+//! validation/jin/ and the .gitattributes line for receipts, `validation/jin/** -diff merge=binary`.
 //! No sibling unit test: it writes files, runs git and starts programs. The ZITs integration::init_verb_tests and
 //! integration::left_out_check_file_tests cover it.
 use super::checked_out_tracked::checked_out_tracked;
@@ -14,7 +14,7 @@ use super::proposal_problems::proposal_problems;
 use super::seam_error_from_git::seam_error_from_git;
 use super::untracked_text::untracked_text;
 use super::with_receipts_line::with_receipts_line;
-use super::{CheckFileOutcome, InitOutcome, SeamError};
+use super::{CheckFileOutcome, GitattributesLine, InitOutcome, SeamError};
 use ccvcslib::{GitVcs, Vcs};
 use checks::{Proposal, Shape};
 use std::collections::{BTreeMap, HashSet};
@@ -28,7 +28,7 @@ use std::path::Path;
 /// nothing: not available jj (exit 3) when jj is missing in a jj folder (`jj_missing`), else broken (exit 5); the
 /// propose path refuses through `declared_checks`: problems in the check files read (exit 2) first, then those two.
 /// Then validation/jin/ is made, with an empty .gitkeep, when it is missing or holds no entry, and
-/// `validation/jin/** -diff` is added to the top .gitattributes when no line equals it. Every error of the
+/// `validation/jin/** -diff merge=binary` is put in the top .gitattributes (`add_line`). Every error of the
 /// proposal returns before anything is written, and one found in the first draft before anything is run.
 pub(super) fn wired_init(folder: &Path, learn: bool) -> Result<InitOutcome, SeamError> {
     let top = GitVcs::default().working_copy_root(folder).map_err(|e| seam_error_from_git(&e))?;
@@ -41,7 +41,7 @@ pub(super) fn wired_init(folder: &Path, learn: bool) -> Result<InitOutcome, Seam
         Some(tracked) => CheckFileOutcome::Kept { tracked },
         None => propose(folder, &top, checked_out, learn)?,
     };
-    Ok(InitOutcome { check_file, made_folder: make_folder(&top)?, added_line: add_line(&top)? })
+    Ok(InitOutcome { check_file, made_folder: make_folder(&top)?, gitattributes: add_line(&top)? })
 }
 
 /// The proposal for `top` from the files git sees (`checked_out`, the tracked files checked out, and the untracked
@@ -123,20 +123,21 @@ fn make_folder(top: &Path) -> Result<bool, SeamError> {
     Ok(true)
 }
 
-/// Adds `validation/jin/** -diff` to the top .gitattributes, made when missing, unless a line equals it; whether
-/// it did.
-fn add_line(top: &Path) -> Result<bool, SeamError> {
+/// Puts `validation/jin/** -diff merge=binary` in the top .gitattributes (`with_receipts_line`): in place of the
+/// first `validation/jin/** -diff` line, else added last, the file made when missing; writes nothing when a line
+/// equals it already. What it did.
+fn add_line(top: &Path) -> Result<GitattributesLine, SeamError> {
     let path = top.join(".gitattributes");
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => Some(text),
         Err(e) if e.kind() == ErrorKind::NotFound => None,
         Err(e) => return Err(cannot("read .gitattributes", &e)),
     };
-    let Some(new) = with_receipts_line(text.as_deref()) else {
-        return Ok(false);
+    let Some((new, done)) = with_receipts_line(text.as_deref()) else {
+        return Ok(GitattributesLine::There);
     };
     std::fs::write(&path, new).map_err(|e| cannot("write .gitattributes", &e))?;
-    Ok(true)
+    Ok(done)
 }
 
 /// A broken run: ccjin could not do `what` on the disk, for the reason `e` gives.

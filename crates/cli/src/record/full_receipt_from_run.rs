@@ -15,8 +15,8 @@ use crate::proof::cover_refs_with;
 /// `check_definition_hash_with_index`, both over `index`, the index of its check files. `code` holds the run's hash
 /// before it (else `covered.hash`) and after it (else the hash before), the cover word (`whole`, `declared` or
 /// `package`), the declared paths of a `Cover::Paths` check (else none), and the digest of each file `cover_refs_with`
-/// names in `covered` (`receipts::file_digests` with the check's cover rules), with `package`, a package cover's paths
-/// worked out before the run (None for any other cover), taken as the paths it covers; it reads no manifest.
+/// names in `covered` (`receipts::file_digests` with the check's cover rules, `package` taken as a package cover's
+/// paths: worked out before the run, None for other covers; no manifest read), and the outside state `inputs.outside`.
 /// `tests` counts the entries by outcome, lists each failing one with its place and message (`""` where the output
 /// gave none), names the list by `receipts::test_list_hash` of the scrubbed names, and carries the run's missing
 /// tests. `flaky` lists the flaky entries in order, the same way; they count as passed. The outcome is the run's. The
@@ -79,8 +79,7 @@ pub fn full_receipt_from_run(
     }
 }
 
-// `files` and `outside` are not set here and keep their default (the caller sets `files`); the base also keeps this
-// literal building when CodePart gains a field.
+// `files` keeps its default (the caller sets it); the base keeps this literal building when CodePart gains a field.
 #[allow(clippy::needless_update)]
 fn code_part(check: &Check, covered: &CoveredCode, run: &CheckRun, inputs: &RunInputs) -> CodePart {
     let before = run.code_before.clone().unwrap_or_else(|| covered.hash.clone());
@@ -97,6 +96,7 @@ fn code_part(check: &Check, covered: &CoveredCode, run: &CheckRun, inputs: &RunI
         commit: inputs.commit.clone(),
         clean: inputs.clean,
         sealed: inputs.sealed,
+        outside: inputs.outside.clone(),
         ..Default::default()
     }
 }

@@ -9,11 +9,12 @@ pub struct Answer {
     pub stderr: String,
     /// The exit code (spec s9).
     pub code: u8,
-    /// The saving: Some only for `ccjin run` in a session with at least one counted check and an exit other than 2.
+    /// The saving: Some only for `ccjin run` in a session with at least one counted check, unless it exits 2 with no
+    /// check answered or run.
     pub savings: Option<Savings>,
     /// The tokens-saved line, without its newline: Some when `savings` is, except under `--json`.
     pub line: Option<String>,
-    /// The call's line for the record of runs: Some for a `ccjin run` call that reached verb_run and does
-    /// not exit 2, None for every other verb and for a usage error.
+    /// The call's line for the record of runs: Some for a `ccjin run` call that reached verb_run, unless it exits 2
+    /// with no check answered or run; None for every other verb and for a usage error.
     pub runs: Option<RunsCall>,
 }

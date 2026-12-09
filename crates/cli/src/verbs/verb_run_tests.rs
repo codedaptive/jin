@@ -28,7 +28,13 @@ impl Proving for Fake {
 }
 
 fn check(id: &str) -> CheckReport {
-    CheckReport { id: id.into(), kind: "test".into(), verdict: Verdict::Receipt(R::Proven), answered: true, ..Default::default() }
+    CheckReport {
+        id: id.into(),
+        kind: "test".into(),
+        verdict: Verdict::Receipt(R::Proven),
+        answered: true,
+        ..Default::default()
+    }
 }
 
 fn answered(id: &str, chars: u64, wall_seconds: f64) -> RunCount {
@@ -36,7 +42,11 @@ fn answered(id: &str, chars: u64, wall_seconds: f64) -> RunCount {
 }
 
 fn outcome() -> Fake {
-    Fake(Ok(RunOutcome { reports: vec![check("unit")], counts: vec![answered("unit", 40_000, 30.0)], ..Default::default() }))
+    Fake(Ok(RunOutcome {
+        reports: vec![check("unit")],
+        counts: vec![answered("unit", 40_000, 30.0)],
+        ..Default::default()
+    }))
 }
 
 fn json() -> RunArgs {
@@ -47,11 +57,31 @@ fn json() -> RunArgs {
 fn text_run_counts_the_answered_runs_and_carries_the_line() {
     let world = Fake(Ok(RunOutcome {
         reports: vec![CheckReport { receipt: Some("receipt1".into()), ..check("unit") }],
-        counts: vec![RunCount { check: "unit".into(), receipt: "receipt1".into(), started_ms: 1000, wall_seconds: Some(30.0), chars: 40_000, ..Default::default() }],
+        counts: vec![RunCount {
+            check: "unit".into(),
+            receipt: "receipt1".into(),
+            started_ms: 1000,
+            wall_seconds: Some(30.0),
+            chars: 40_000,
+            ..Default::default()
+        }],
         ..Default::default()
     }));
     let a = verb_run(&RunArgs::default(), &world, Path::new("/r"), Some("s"));
-    assert_eq!(a.runs, Some(crate::savings::RunsCall { top: None, checks: vec![crate::savings::RunsCheck { check: "unit".into(), receipt: Some("receipt1".into()), answered: true, verdict: "proven".into(), started_ms: Some(1000), wall_seconds: Some(30.0) }] }));
+    assert_eq!(
+        a.runs,
+        Some(crate::savings::RunsCall {
+            top: None,
+            checks: vec![crate::savings::RunsCheck {
+                check: "unit".into(),
+                receipt: Some("receipt1".into()),
+                answered: true,
+                verdict: "proven".into(),
+                started_ms: Some(1000),
+                wall_seconds: Some(30.0),
+            }],
+        })
+    );
     assert_eq!(a.code, 0);
     let s = a.savings.unwrap();
     assert_eq!((s.runs, s.runs_answered, s.runs_made), (1, 1, 0));
@@ -67,7 +97,11 @@ fn text_run_counts_the_answered_runs_and_carries_the_line() {
 
 #[test]
 fn text_output_is_counted_in_characters_not_bytes() {
-    let world = Fake(Ok(RunOutcome { reports: vec![check("énoncé")], counts: vec![answered("énoncé", 4, 0.0)], ..Default::default() }));
+    let world = Fake(Ok(RunOutcome {
+        reports: vec![check("énoncé")],
+        counts: vec![answered("énoncé", 4, 0.0)],
+        ..Default::default()
+    }));
     let a = verb_run(&RunArgs::default(), &world, Path::new("/r"), Some("s"));
     let s = a.savings.unwrap();
     assert_ne!(a.stdout.len(), a.stdout.chars().count());
@@ -111,6 +145,47 @@ fn exit_2_has_no_saving_and_no_runs_line() {
 }
 
 #[test]
+fn exit_2_beside_a_check_that_ran_keeps_its_runs_line() {
+    let problem = crate::report::Problem {
+        file: "validation/jin/demo/0123456789abcdef.json".into(),
+        line: 1,
+        col: 1,
+        what: "is not JSON, so it is not a receipt".into(),
+        fix: "remove validation/jin/demo/0123456789abcdef.json, or restore it from history".into(),
+    };
+    let world = Fake(Ok(RunOutcome {
+        reports: vec![CheckReport { receipt: Some("receipt1".into()), ..check("unit") }],
+        counts: vec![RunCount {
+            check: "unit".into(),
+            receipt: "receipt1".into(),
+            started_ms: 1000,
+            wall_seconds: Some(30.0),
+            chars: 400,
+            ..Default::default()
+        }],
+        problems: vec![problem],
+        ..Default::default()
+    }));
+    let a = verb_run(&RunArgs::default(), &world, Path::new("/r"), Some("s"));
+    assert_eq!(a.code, 2);
+    assert_eq!(
+        a.runs,
+        Some(crate::savings::RunsCall {
+            top: None,
+            checks: vec![crate::savings::RunsCheck {
+                check: "unit".into(),
+                receipt: Some("receipt1".into()),
+                answered: true,
+                verdict: "proven".into(),
+                started_ms: Some(1000),
+                wall_seconds: Some(30.0),
+            }],
+        })
+    );
+    assert!(a.stdout.ends_with("next: remove validation/jin/demo/0123456789abcdef.json, or restore it from history\n"));
+}
+
+#[test]
 fn a_failed_only_run_is_partial() {
     let a = verb_run(&RunArgs { failed: true, ..Default::default() }, &outcome(), Path::new("/r"), None);
     assert_eq!(a.code, 6);
@@ -126,8 +201,27 @@ fn seam_errors_have_a_runs_line_unless_exit_is_2() {
         ("not git", SeamError::NotGitRepo, 2, None),
         ("unresolved commit", SeamError::CommitUnresolved("abc".into()), 2, None),
         ("no check file", SeamError::NoCheckFile, 2, None),
-        ("left out", SeamError::LeftOut { paths: vec![("src/lib.rs".into(), vec!["unit".into()])], fix: "git sparse-checkout add src/lib.rs".into() }, 2, None),
-        ("problems", SeamError::Problems(vec![Problem { file: "jin.toml".into(), line: 4, col: 1, what: "unknown key cmd".into(), fix: "use command".into() }]), 2, None),
+        (
+            "left out",
+            SeamError::LeftOut {
+                paths: vec![("src/lib.rs".into(), vec!["unit".into()])],
+                fix: "git sparse-checkout add src/lib.rs".into(),
+            },
+            2,
+            None,
+        ),
+        (
+            "problems",
+            SeamError::Problems(vec![Problem {
+                file: "jin.toml".into(),
+                line: 4,
+                col: 1,
+                what: "unknown key cmd".into(),
+                fix: "use command".into(),
+            }]),
+            2,
+            None,
+        ),
         ("not available", SeamError::NotAvailable { tool: "git".into() }, 3, Some(RunsCall::default())),
         ("broke", SeamError::Broke("x".into()), 5, Some(RunsCall::default())),
     ];
@@ -150,7 +244,9 @@ fn seam_errors_have_a_runs_line_unless_exit_is_2() {
 
 #[test]
 fn no_session_or_an_empty_one_has_no_saving() {
-    for (session, args) in [(None, RunArgs::default()), (None, json()), (Some(""), RunArgs::default()), (Some(""), json())] {
+    for (session, args) in
+        [(None, RunArgs::default()), (None, json()), (Some(""), RunArgs::default()), (Some(""), json())]
+    {
         let a = verb_run(&args, &outcome(), Path::new("/r"), session);
         assert_eq!(a.code, 0, "{session:?} json={}", args.json);
         assert_eq!((a.savings, a.line.as_deref()), (None, None), "{session:?} json={}", args.json);

@@ -1,7 +1,7 @@
 use super::verb_init;
 use crate::args::{InitArgs, ProvenArgs, RunArgs, ShowArgs, StatusArgs};
 use crate::report::CheckReport;
-use crate::seam::{CheckFileOutcome, InitOutcome, Proving, RunOutcome, SeamError, Shown};
+use crate::seam::{CheckFileOutcome, GitattributesLine, InitOutcome, Proving, RunOutcome, SeamError, Shown};
 use std::cell::Cell;
 use std::path::Path;
 
@@ -34,7 +34,7 @@ impl Proving for Fake {
 #[test]
 fn verb_init_answers_the_outcome_or_the_seam_error() {
     let check_file = CheckFileOutcome::Kept { tracked: true };
-    let kept = InitOutcome { check_file, made_folder: true, added_line: false };
+    let kept = InitOutcome { check_file, made_folder: true, gitattributes: GitattributesLine::There };
     let rows = [
         (
             false,
@@ -43,7 +43,7 @@ fn verb_init_answers_the_outcome_or_the_seam_error() {
             0,
             "jin.toml is there already: not changed\n\
              made validation/jin/\n\
-             .gitattributes has validation/jin/** -diff already\n\
+             .gitattributes has validation/jin/** -diff merge=binary already\n\
              next: git add validation/jin, then: ccjin checks\n",
         ),
         (

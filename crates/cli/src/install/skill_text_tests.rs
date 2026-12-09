@@ -28,6 +28,7 @@ fn carries_each_command_exit_code_and_the_savings_switch() {
         "~/.config/ccjin/config.toml",
         "[ccjin] tokens saved",
         "CODETEAM_SESSION",
+        "`validation/jin/** -diff merge=binary`",
     ];
     for token in tokens {
         assert!(SKILL_TEXT.contains(token), "{token}");

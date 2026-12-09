@@ -8,16 +8,17 @@ use super::{cmd_env, git, write_file, World};
 const MANIFEST: &str = "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[workspace]\n";
 
 /// Makes the git repository `w.root/<name>` with one commit, "base", on main: Cargo.toml (MANIFEST unless `files`
-/// has one), a .gitignore for target/ and out/, the .gitattributes line that keeps receipts out of diffs, then
+/// has one), a .gitignore for target/ and out/, the .gitattributes line `ccjin init` writes (receipts kept out of
+/// diffs and text merges), then
 /// `files`, and a Cargo.lock from the real cargo offline. validation/jin/ is made and left empty: any other file
-/// there is not a receipt, which ccjin refuses.
+/// there is not a receipt, which leaves its check unproven.
 pub fn new_repo(w: &World, name: &str, files: &[(&str, &str)]) -> PathBuf {
     let repo = w.root.join(name);
     if !files.iter().any(|(rel, _)| *rel == "Cargo.toml") {
         write_file(&repo, "Cargo.toml", MANIFEST);
     }
     write_file(&repo, ".gitignore", "target/\nout/\n");
-    write_file(&repo, ".gitattributes", "validation/jin/** -diff\n");
+    write_file(&repo, ".gitattributes", "validation/jin/** -diff merge=binary\n");
     for (rel, text) in files {
         write_file(&repo, rel, text);
     }

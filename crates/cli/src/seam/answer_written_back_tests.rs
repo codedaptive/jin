@@ -60,7 +60,7 @@ macro_rules! write_back_case {
             let key = receipts::key_of(&answer.receipt);
             let files = [checks::CheckFile { path: "jin.toml".into(), text: $check.into() }];
             let check = checks::read_checks(&files, &|_| true).checks.remove(0);
-            let narrowing = run_narrowing(&check, &repo.0, &RunArgs::default()).unwrap();
+            let narrowing = run_narrowing(&check, &repo.0, &RunArgs::default(), Vec::new());
             let result = answer_written_back(&mut store, &repo.0, answer, &key, &CheckRules::default(), &narrowing, false, false);
             match $case {
                 "written" => {

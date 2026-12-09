@@ -76,6 +76,7 @@ fn every_field_present() {
         numbers: vec![Number { name: "speed".to_string(), value: 2.5, unit: "ms".to_string() }],
         notes: vec!["jin.toml:5:11  covers \"out/*.rs\" matches no checked-out file".to_string()],
         flaky_counts: true,
+        not_receipts: vec!["validation/jin/search-unit/0123456789abcdef.json".to_string()],
     };
     assert_eq!(
         json_text(&check_json(&c)),

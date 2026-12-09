@@ -16,7 +16,7 @@ fn run_verb_records_a_fifty_megabyte_log() {
     let _: fn(&RunInputs) -> &receipts::LogPart = |i| {
         let RunInputs {
             scope: _, started_ms: _, platform: _, machine: _, tools: _, commit: _, clean: _, sealed: _,
-            earlier_list: _, replaces: _, settles: _, numbers: _, log, build: _, scrub: _,
+            earlier_list: _, replaces: _, settles: _, numbers: _, log, build: _, scrub: _, outside: _,
         } = i;
         log
     };

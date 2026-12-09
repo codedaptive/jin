@@ -5,18 +5,16 @@
 use std::path::Path;
 
 use super::declared_checks::declared_checks;
-use super::problem_from_checks::problem_from_checks;
+use super::refuse_problems::refuse_problems;
 use super::SeamError;
 
-/// `Err(SeamError::Problems)` when the folder's check files have problems, whether `declared_checks` refused them
-/// itself or returned them in its declaration; `Ok(())` otherwise. Every other error of `declared_checks`, and no
-/// check file, is `Ok(())` here: `reproduce_scope` answers for them after the run (with a note, but for no check file).
+/// Returns `Err(SeamError::Problems)` when the folder's check files have problems. That holds whether
+/// `declared_checks` refused them or returned them in its declaration. Returns `Ok(())` when there is no check file,
+/// and for every other error of `declared_checks`: `reproduce_scope` answers for those after the run.
 pub(super) fn refuse_check_file_problems(folder: &Path) -> Result<(), SeamError> {
     match declared_checks(folder) {
         Err(e @ SeamError::Problems(_)) => Err(e),
-        Ok(d) if !d.checked.problems.is_empty() => {
-            Err(SeamError::Problems(d.checked.problems.iter().map(problem_from_checks).collect()))
-        }
+        Ok(d) => refuse_problems(&d.checked),
         _ => Ok(()),
     }
 }

@@ -21,8 +21,8 @@ use crate::report::{CheckReport, Verdict};
 /// against the covered files the receipt's own file records (`reads.files`, read only then), never the stored
 /// receipt's copy. An error reading the entries answers unproven with no changed paths, the error in the reason. So
 /// does the receipt's file: one that cannot be read says so with the read's error; one that is not a receipt gives
-/// that error's text, which happens only for a file that changed during the call, as the caller refuses such a file
-/// under validation/jin/ before any answer and drops such a store copy.
+/// that error's text, which happens only for a file that changed during the call, as the caller answers a check whose
+/// folder under validation/jin/ holds such a file without asking here, and drops such a store copy.
 pub(super) fn check_changed(
     base: CheckReport,
     stood: &StoredReceipt,

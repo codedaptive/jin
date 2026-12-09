@@ -56,6 +56,7 @@ fn inputs(scope: RunScope, tools: &[(&str, &str)]) -> RunInputs {
         log: LogPart { chars: 3, hash: "01ce0241d2a0e71a4fecd5a8d71157fe2787197732fc15d889cbcf36c38e3c68".into() },
         build: TimeAnswer::NotObserved,
         scrub: ScrubContext { repo_root: PathBuf::from("/repo"), host_name: "box".into(), env_values: Vec::new() },
+        outside: Vec::new(),
     }
 }
 

@@ -2,7 +2,7 @@
 use super::{FailingTest, OtherReceipt, TestCounts, Verdict};
 
 /// One check's answer. The JSON form writes these fields in this order, under these names, but for `not_counted`
-/// (written inside `tests`) and `flaky_counts` (not written).
+/// (written inside `tests`), `flaky_counts` and `not_receipts` (not written).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct CheckReport {
     /// The check's id.
@@ -84,4 +84,7 @@ pub struct CheckReport {
     /// A `flaky` verdict counts as proven for this check in this call (spec s9): the check sets `flaky_ok`, or the
     /// caller asked with `--flaky-ok`. Not written in JSON: the exit code carries it.
     pub flaky_counts: bool,
+    /// The repository-relative files under validation/jin/ in the check's folder that are not receipts (spec s7), in
+    /// path order: the check is unproven for them. Not written in JSON: `reason` and the next step name them.
+    pub not_receipts: Vec<String>,
 }

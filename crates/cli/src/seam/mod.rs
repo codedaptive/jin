@@ -21,6 +21,7 @@ mod glob_free_folder;
 mod glob_notes;
 mod glob_problems;
 mod folder_key;
+mod gitattributes_line;
 mod index_paths;
 mod init_outcome;
 mod is_check_file;
@@ -41,9 +42,14 @@ mod narrowing_for;
 mod narrowings_by_here;
 mod non_colocated_jj;
 mod not_checked_out_paths;
+mod not_receipt_report;
+mod not_receipts_of;
 mod not_run_by_name;
 mod other_platform_verdict;
 mod outside_entries;
+mod outside_reads;
+mod outside_reads_fresh;
+mod outside_reads_kept;
 mod problem_from_checks;
 mod proof_by_narrowing;
 mod proposal_problems;
@@ -57,6 +63,7 @@ mod read_unless_jj_missing;
 mod receipt_read_once;
 mod refusal_answer;
 mod refuse_check_file_problems;
+mod refuse_problems;
 mod refused_notes;
 mod replaces_and_settles;
 mod reply_with_receipt;
@@ -107,6 +114,7 @@ mod with_receipts_line;
 mod without_bad_store_copies;
 
 pub use check_file_outcome::CheckFileOutcome;
+pub use gitattributes_line::GitattributesLine;
 pub use init_outcome::InitOutcome;
 pub use learn_outcome::LearnOutcome;
 pub use proving::Proving;
@@ -175,11 +183,21 @@ mod narrowings_by_here_tests;
 #[cfg(test)]
 mod non_colocated_jj_tests;
 #[cfg(test)]
+mod not_receipt_report_tests;
+#[cfg(test)]
+mod not_receipts_of_tests;
+#[cfg(test)]
 mod not_run_by_name_tests;
 #[cfg(test)]
 mod other_platform_verdict_tests;
 #[cfg(test)]
 mod outside_entries_tests;
+#[cfg(test)]
+#[path = "outside_reads_fresh_tests.rs"]
+mod outside_reads_fresh_integration;
+#[cfg(test)]
+#[path = "outside_reads_kept_tests.rs"]
+mod outside_reads_kept_integration;
 #[cfg(test)]
 mod problem_from_checks_tests;
 #[cfg(test)]
@@ -194,6 +212,8 @@ mod ran_broken_tests;
 mod read_unless_jj_missing_tests;
 #[cfg(test)]
 mod refusal_answer_tests;
+#[cfg(test)]
+mod refuse_problems_tests;
 #[cfg(test)]
 mod refused_notes_tests;
 #[cfg(test)]

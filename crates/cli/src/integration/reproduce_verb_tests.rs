@@ -70,12 +70,21 @@ fn reproduce_verb_refuses_check_file_problems() {
 }
 
 #[test]
-fn show_verb_check_refuses_check_file_problems() {
+fn reproduce_verb_refuses_problems_added_during_run() {
     let repo = Scratch::repo();
     let home = Scratch::new();
-    repo.write("jin.toml", &format!("{}\n{}", check(), check()));
-    repo.commit("duplicate check");
-    let (code, out, err) = invoke(&repo, &home, &["show", "speed", "--json"]);
+    let path = repo.0.join("jin.toml");
+    let run = shell_words(
+        &format!(r#"printf '\n[[check]]\nid = "speed"\nkind = "measure"\nnumbers = {{ speed = {{}} }}\nrun = "echo speed=50"\n' >> '{}'; echo 'speed=50 ops'"#, path.display()),
+        &format!("(echo. & echo [[check]] & echo id = 'speed' & echo kind = 'measure' & echo numbers = {{ speed = {{}} }} & echo run = 'echo speed=50') >> \"{}\" & echo speed=50 ops", path.display()),
+    );
+    repo.write("jin.toml", &format!(
+        "[[check]]\nid = \"speed\"\nkind = \"measure\"\nnumbers = {{ speed = {{}} }}\nrun = {run:?}\n"
+    ));
+    repo.commit("measure fixture");
+    let (code, out, err) = invoke(&repo, &home, &[
+        "reproduce", "--check", "speed", "--at", "HEAD", "--claim", "speed=50", "--json",
+    ]);
     assert_eq!(code, 2, "{out} {err}");
     let answer: serde_json::Value = serde_json::from_str(&out).unwrap();
     assert!(!answer["problems"].as_array().unwrap().is_empty(), "{out}");

@@ -1,5 +1,7 @@
 //! wired_proven: what `ccjin proven` answers through the receipts crate's proof at a commit (spec s12).
 use super::narrowings_by_here::narrowings_by_here;
+use super::not_receipt_report::not_receipt_report;
+use super::not_receipts_of::not_receipts_of;
 use super::problem_from_checks::problem_from_checks;
 use super::proof_by_narrowing::proof_by_narrowing;
 use super::proven_refusals::proven_refusals;
@@ -7,7 +9,7 @@ use super::seam_error_from_git::seam_error_from_git;
 use super::shared_versions::shared_versions;
 use super::SeamError;
 use crate::args::ProvenArgs;
-use crate::proof::proof_report;
+use crate::proof::{problem_from_refused, proof_report};
 use crate::report::{CheckReport, Problem};
 use ccvcslib::{GitVcs, Vcs};
 use checks::Check;
@@ -22,11 +24,13 @@ use std::path::Path;
 /// there once for each set of the commit's checks that ask them the same way (`shared_versions`), and then the answer
 /// depends on who asks. Only a receipt validly signed by the
 /// build that made it counts, whatever that build; any other leaves its platform absent, an older receipt on it not
-/// reached, so it leaves the check unproven, never failed. The commit's check-file problems, a package cover that
-/// cannot be resolved (as a check-file problem naming its fix) and the files under validation/jin/ at the commit that
-/// are not receipts are answered as problems (exit 2). A receipt file at the commit that git cannot read stops the
-/// commit read, so the commit is not vouched for: a broken answer (exit 5, the git error as the reason). Should
-/// receipts report one as refused with `ReceiptFileError::Io`, it is named as one it could not read (exit 5,
+/// reached, so it leaves the check unproven, never failed. The commit's check-file problems and a package cover that
+/// cannot be resolved (as a check-file problem naming its fix) are answered as problems (exit 2). A check whose folder
+/// under validation/jin/ at the commit holds a file that is not a receipt (`not_receipts_of`) answers unproven naming
+/// each such file (`not_receipt_report`, spec s7), with only its id, kind, level and `here` kept from its proof; such a
+/// file in a folder none of the commit's checks owns costs nothing. A receipt file at the commit that git cannot read
+/// stops the commit read, so the commit is not vouched for: a broken answer (exit 5, the git error as the reason).
+/// Should receipts report one as refused with `ReceiptFileError::Io`, it is named as one it could not read (exit 5,
 /// `proven_refusals`) unless another problem gives 2, when it is listed after them. A commit with no jin.toml has
 /// nothing to prove. Receipts that disagree on a check's code answer disputed, naming the tests from the commit's own
 /// files (`receipts::disputed_tests_at_commit`).
@@ -49,7 +53,16 @@ pub(crate) fn wired_proven(folder: &Path, args: &ProvenArgs) -> Result<Vec<Check
         .iter()
         .zip(&standings)
         .zip(&narrowings)
-        .map(|((check, standing), narrowing)| proof_report(check, standing, narrowing, args.sealed, &disputed))
+        .map(|((check, standing), narrowing)| {
+            let report = proof_report(check, standing, narrowing, args.sealed, &disputed);
+            let not_receipts = not_receipts_of(&proof.refused, &check.check);
+            if not_receipts.is_empty() {
+                return report;
+            }
+            let problems: Vec<_> = not_receipts.into_iter().map(|e| problem_from_refused(&top, e)).collect();
+            let CheckReport { id, kind, level, here, .. } = report;
+            not_receipt_report(CheckReport { id, kind, level, here, ..CheckReport::default() }, &problems)
+        })
         .collect())
 }
 

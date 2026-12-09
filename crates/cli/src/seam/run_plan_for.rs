@@ -12,8 +12,9 @@ use std::path::Path;
 /// tests are run by name, and with none on record, or none failing, nothing is to run and the error is why the check
 /// is unproven. A `--failed` run's scope is `Failed`; otherwise it is `NoCheckFile` for a `local` run (no check file)
 /// and `Whole` for a declared one.
-/// The run settles `dispute`, naming its receipts in `settles`, and compares its test list with `latest`'s; a run
-/// waited for answers it only under `narrowing`, the narrowing the check's answer was asked under.
+/// The run settles `dispute`, naming its receipts in `settles`, and compares its test list with `latest`'s. `narrowing`
+/// carries the outside state read before the run takes its locks: a run waited for answers it only under it, and
+/// the run's receipt records its outside state.
 // The arguments are what run_one has already read; a struct of them would repeat RunPlan's fields in another form.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn run_plan_for<'a, 'f>(

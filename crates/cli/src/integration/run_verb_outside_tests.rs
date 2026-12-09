@@ -7,6 +7,72 @@ use std::path::PathBuf;
 use super::run_verb_support_tests::snapshot;
 use super::scratch_repo::Scratch;
 
+fn assert_run(repo: &Scratch, args: &[&str], expected: &[(&str, bool)]) {
+    let (code, out, err) = repo.run(args);
+    assert_eq!(code, 0, "{out} {err}");
+    let value: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let checks = value["checks"].as_array().unwrap();
+    assert_eq!(checks.len(), expected.len(), "{out} {err}");
+    for (check, (id, answered)) in checks.iter().zip(expected) {
+        assert_eq!(check["id"], *id, "{out} {err}");
+        assert_eq!(check["verdict"], "proven", "{out} {err}");
+        assert_eq!(check["answered"], *answered, "check {id}: {out} {err}");
+    }
+}
+
+// An unchanged outside input lets the receipt answer.
+#[test]
+fn run_answers_from_receipt_with_unchanged_outside_input() {
+    let repo = Scratch::repo();
+    let outside = Scratch::new();
+    outside.write("input", "initial\n");
+    let path = outside.0.join("input");
+    repo.write("jin.toml", &format!(
+        "[[check]]\nid = \"demo\"\nkind = \"command\"\nrun = [\"sh\", \"-c\", \"true\"]\noutside = [{:?}]\n",
+        path.to_str().unwrap()
+    ));
+    repo.commit("outside receipt fixture");
+    assert_run(&repo, &["run", "demo", "--json"], &[("demo", false)]);
+    assert_run(&repo, &["run", "demo", "--json"], &[("demo", true)]);
+}
+
+// A later check sees and records the outside state changed by an earlier check.
+#[test]
+fn run_later_check_records_outside_changed_by_earlier_check() {
+    let repo = Scratch::repo();
+    let outside = Scratch::new();
+    outside.write("input", "initial\n");
+    let path = outside.0.join("input");
+    let path = path.to_str().unwrap();
+    repo.write("jin.toml", &format!(
+        "[[check]]\nid = \"a\"\nkind = \"command\"\nrun = [\"sh\", \"-c\", 'echo changed >> \"$1\"', \"sh\", {path:?}]\noutside = [{path:?}]\n\
+         [[check]]\nid = \"b\"\nkind = \"command\"\nrun = [\"sh\", \"-c\", \"true\"]\noutside = [{path:?}]\n"
+    ));
+    repo.commit("shared outside fixture");
+    assert_run(&repo, &["run", "--json"], &[("a", false), ("b", false)]);
+    assert_run(&repo, &["run", "--json"], &[("a", false), ("b", false)]);
+    assert_run(&repo, &["run", "b", "--json"], &[("b", true)]);
+}
+
+// A running check records the state after a command invalidates a shared read.
+#[test]
+fn run_records_outside_read_after_an_answer_and_an_intervening_command() {
+    let repo = Scratch::repo();
+    let outside = Scratch::new();
+    outside.write("input", "initial\n");
+    let path = outside.0.join("input");
+    let path = path.to_str().unwrap();
+    repo.write("jin.toml", &format!(
+        "[[check]]\nid = \"x\"\nkind = \"command\"\nrun = [\"sh\", \"-c\", \"true\"]\noutside = [{path:?}]\n\
+         [[check]]\nid = \"w\"\nkind = \"command\"\nrun = [\"sh\", \"-c\", 'echo changed >> \"$1\"', \"sh\", {path:?}]\nfresh = true\n\
+         [[check]]\nid = \"y\"\nkind = \"command\"\nrun = [\"sh\", \"-c\", \"true\"]\noutside = [{path:?}]\n"
+    ));
+    repo.commit("intervening command fixture");
+    assert_run(&repo, &["run", "x", "y", "--json"], &[("x", false), ("y", false)]);
+    assert_run(&repo, &["run", "--json"], &[("x", true), ("w", false), ("y", false)]);
+    assert_run(&repo, &["run", "y", "--json"], &[("y", true)]);
+}
+
 struct RestorePermissions(PathBuf);
 
 impl Drop for RestorePermissions {

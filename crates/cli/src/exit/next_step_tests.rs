@@ -236,3 +236,44 @@ fn a_flaky_check_names_the_checks_flaky_does_not_count_for() {
         assert_eq!(next_step(&report(checks), ExitStatus::Flaky), expected);
     }
 }
+
+#[test]
+fn files_that_are_not_receipts_are_removed_or_restored_before_the_run() {
+    let bad = |id: &str, files: &[&str]| CheckReport {
+        not_receipts: files.iter().map(|f| f.to_string()).collect(),
+        ..check(id, Verdict::Unproven)
+    };
+    let rows = [
+        (
+            "one file",
+            vec![bad("demo", &["validation/jin/demo/x.json"]), check("other", Verdict::Receipt(R::Proven))],
+            "remove validation/jin/demo/x.json, or restore it from history; then: ccjin run",
+        ),
+        (
+            "files of two checks, in report order",
+            vec![
+                bad("b", &["validation/jin/b/1.json", "validation/jin/b/2.json"]),
+                bad("a", &["validation/jin/a/3.json"]),
+            ],
+            "remove validation/jin/b/1.json, validation/jin/b/2.json, validation/jin/a/3.json, or restore them from \
+             history; then: ccjin run",
+        ),
+        (
+            "beside an owed check",
+            vec![
+                bad("demo", &["validation/jin/demo/x.json"]),
+                CheckReport { owed: vec!["P2".into()], ..check("unit", Verdict::Unproven) },
+            ],
+            "remove validation/jin/demo/x.json, or restore it from history; then: ccjin run demo; each platform the \
+             check names needs its own receipt: on P2, run: ccjin run unit",
+        ),
+    ];
+    let mut failures = Vec::new();
+    for (name, checks, expected) in rows {
+        let got = next_step(&Report { verb: "status", ..report(checks) }, ExitStatus::Unproven);
+        if got != expected {
+            failures.push(format!("{name}: got {got:?}, expected {expected:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
