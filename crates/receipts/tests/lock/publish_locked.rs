@@ -78,5 +78,7 @@ fn publish_staged_locked_publishes_nothing_on_each_error() {
         assert!(is_expected(&error), "{name}: {error:?}");
         assert!(!repo.path().join(format!("validation/jin/unit/{id}.json")).exists(), "{name}: receipt published");
         assert!(!repo.path().join(format!(".jin/logs/{id}.log")).exists(), "{name}: log published");
+        assert!(!repo.path().join(format!(".jin/receipts/unit/{id}.json")).exists(), "{name}: store receipt kept");
+        assert!(!repo.path().join(format!(".jin/results/{id}.json")).exists(), "{name}: results kept");
     }
 }

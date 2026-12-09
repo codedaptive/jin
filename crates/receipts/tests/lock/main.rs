@@ -50,6 +50,6 @@ mod integration {
     mod answer_path_locks;
     #[path = "../tests/lock/publish_locked.rs"]
     mod publish_locked_cases;
-    #[path = "../tests/lock/staged_run_exclusive.rs"]
-    mod staged_run_exclusive_cases;
+    #[path = "../tests/lock/staged_run_locked.rs"]
+    mod staged_run_locked_cases;
 }

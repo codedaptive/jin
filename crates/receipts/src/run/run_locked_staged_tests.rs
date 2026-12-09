@@ -103,9 +103,9 @@ fn a_caller_that_waited_runs_itself_when_the_holder_made_a_failed_scope_run() {
 
 #[test]
 fn a_caller_that_waited_runs_itself_when_the_holders_receipt_is_not_available() {
-    let mut holder_output = holder(1, None);
+    let mut holder_output = holder(1, Some("fixture-build"));
     holder_output.sealed.receipt.outcome.verdict = Verdict::NotAvailable;
-    holder_output.sealed = seal_receipt(holder_output.sealed.receipt);
+    holder_output.sealed = seal_receipt_built(holder_output.sealed.receipt, "fixture-build");
     let (answer, own_id, calls) = waiter_after(&[holder_output], &Narrowing::default());
     assert_eq!(calls, 1);
     assert!(matches!(answer, RunAnswer::Ran { receipt, .. } if receipt.id == own_id));
