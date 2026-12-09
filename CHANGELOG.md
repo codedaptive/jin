@@ -2,6 +2,11 @@
 
 All notable changes to Code Chi Jin are recorded here. Versions are `MAJOR.MINOR.PATCH`.
 
+## 0.5.1 — 2026-12-08
+
+- `install.sh` on macOS checks a notarized binary with `spctl --assess --type open --context
+  context:primary-signature`; the old check rejected every command-line binary and stopped the install.
+
 ## 0.5.0 — 2026-12-08
 
 **Built packages.** A `v*` tag now builds `ccjin` for macOS (Apple silicon and Intel), Linux (x86_64 and arm64) and
