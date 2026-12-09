@@ -34,7 +34,11 @@ fn swift_reports_tests_and_reruns_failed_names() {
     require_tool("xcrun");
     require_tool("swift");
     let found = Command::new("xcrun").args(["--find", "swift"]).envs(env.clone()).output().unwrap();
-    assert!(found.status.success(), "could not finish: xcrun could not find swift: {}", String::from_utf8_lossy(&found.stderr));
+    assert!(
+        found.status.success(),
+        "could not finish: xcrun could not find swift: {}",
+        String::from_utf8_lossy(&found.stderr)
+    );
     let swift = String::from_utf8(found.stdout).unwrap();
     let swift = swift.trim();
     eprintln!("swift toolchain: {swift}");
@@ -78,13 +82,24 @@ class XC: XCTestCase {
     for (name, value) in env {
         check.env.insert(name.into(), value);
     }
-    let path = std::env::join_paths(
-        [Path::new(swift).parent().unwrap(), Path::new("/usr/bin"), Path::new("/bin"), Path::new("/usr/sbin"), Path::new("/sbin")],
-    ).unwrap();
+    let path = std::env::join_paths([
+        Path::new(swift).parent().unwrap(),
+        Path::new("/usr/bin"),
+        Path::new("/bin"),
+        Path::new("/usr/sbin"),
+        Path::new("/sbin"),
+    ])
+    .unwrap();
     check.env.insert("PATH".into(), path.into_string().unwrap());
 
     let result = dir.run(&check);
-    assert_eq!(result.outcome.verdict, Verdict::Failed, "reason: {}; entries: {:?}", result.outcome.reason, result.entries);
+    assert_eq!(
+        result.outcome.verdict,
+        Verdict::Failed,
+        "reason: {}; entries: {:?}",
+        result.outcome.reason,
+        result.entries
+    );
     let mut entries: Vec<_> = result.entries.iter().map(|entry| (entry.name.as_str(), entry.outcome)).collect();
     entries.sort_by(|a, b| a.0.cmp(b.0));
     assert_eq!(entries, vec![
@@ -96,20 +111,40 @@ class XC: XCTestCase {
     ], "reason: {}; entries: {:?}", result.outcome.reason, result.entries);
 
     let options = RunOptions {
-        names: result.entries.iter().filter(|entry| entry.outcome == TestOutcome::Failed).map(|entry| entry.name.clone()).collect(),
+        names: result
+            .entries
+            .iter()
+            .filter(|entry| entry.outcome == TestOutcome::Failed)
+            .map(|entry| entry.name.clone())
+            .collect(),
         ..RunOptions::default()
     };
     let rerun = dir.run_with(&check, &options);
-    assert_eq!(rerun.outcome.verdict, Verdict::Failed, "reason: {}; entries: {:?}", rerun.outcome.reason, rerun.entries);
+    assert_eq!(
+        rerun.outcome.verdict,
+        Verdict::Failed,
+        "reason: {}; entries: {:?}",
+        rerun.outcome.reason,
+        rerun.entries
+    );
     for (name, present) in [
         ("SmokeTests.XC/testPasses", false),
         ("plain()", false),
         ("SmokeTests.XC/testFails", true),
         ("even(n:) [n → 3]", true),
     ] {
-        assert_eq!(rerun.entries.iter().any(|entry| entry.name == name), present, "reason: {}; entries: {:?}", rerun.outcome.reason, rerun.entries);
+        assert_eq!(
+            rerun.entries.iter().any(|entry| entry.name == name),
+            present,
+            "reason: {}; entries: {:?}",
+            rerun.outcome.reason,
+            rerun.entries
+        );
     }
 
     let versions = runners::tool_versions(&check, &dir.path(""));
-    assert!(versions.get("swift").is_some_and(|version| version.as_bytes().first().is_some_and(u8::is_ascii_digit)), "versions: {versions:?}");
+    assert!(
+        versions.get("swift").is_some_and(|version| version.as_bytes().first().is_some_and(u8::is_ascii_digit)),
+        "versions: {versions:?}"
+    );
 }

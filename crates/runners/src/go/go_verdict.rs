@@ -1,17 +1,17 @@
 use receipts::{Outcome, Verdict};
 
-use super::broken_phrases::BROKEN_PHRASES;
 use super::build_errors::build_errors;
+use super::go_broken::go_broken;
 use super::ran_no_tests::ran_no_tests;
 use super::transcript::transcript;
-use crate::broken::find_broken;
 use crate::text::RunLog;
 use crate::{TestEntry, TestOutcome};
 
 /// The outcome of a go check's finished run, from its log, the test `entries` `read_tests` reads from that log, and
 /// its exit code (spec s9, s10). The first that applies:
-/// a line of its `transcript` with one of go's broken phrases or the check's `broken_when` is `broken`, that line
-/// the reason (read from the transcript so a `-json` run's reason is the line go printed, not its event); a run
+/// the line of its `transcript` `go_broken` finds (go's broken phrases, except a module lookup `module_absent` reads
+/// as the code's fault; go's failed module fetches; the check's `broken_when`) is `broken`, that line the reason
+/// (read from the transcript so a `-json` run's reason is the line go printed, not its event); a run
 /// killed by a signal (`exit_code` None) is `broken`; a build that failed (`build_errors`) with an exit code other
 /// than 0 is `failed`, its reason `the build failed: ` and the first build errors joined by `; ` (as cargo's and
 /// swift's), even when another package's tests also failed (their entries still say so); a failed entry is
@@ -26,7 +26,7 @@ pub(crate) fn go_verdict(
     broken_when: &[String],
 ) -> Outcome {
     let outcome = |verdict, reason: String| Outcome { verdict, reason, exit_code };
-    if let Some(reason) = find_broken(transcript(log), BROKEN_PHRASES, broken_when) {
+    if let Some(reason) = go_broken(transcript(log), broken_when) {
         return outcome(Verdict::Broken, reason);
     }
     let Some(code) = exit_code else {
