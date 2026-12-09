@@ -22,11 +22,11 @@ fn generated_file(path: &str, prefix: &str, count: usize) -> CheckFile {
 #[test]
 fn check_index_reads_each_file_once_for_checks_positions_and_numbers() {
     let files = [generated_file("jin.toml", "r", 800), generated_file("x/jin.toml", "x", 5)];
-    let parses = crate::read_counts::PARSES.with(|n| n.get());
-    let indexes = crate::read_counts::LINE_INDEXES.with(|n| n.get());
+    let parses = crate::parses::PARSES.with(|n| n.get());
+    let indexes = crate::line_indexes::LINE_INDEXES.with(|n| n.get());
     let index = CheckIndex::new(&files);
-    assert_eq!(crate::read_counts::PARSES.with(|n| n.get()) - parses, 0);
-    assert_eq!(crate::read_counts::LINE_INDEXES.with(|n| n.get()) - indexes, 0);
+    assert_eq!(crate::parses::PARSES.with(|n| n.get()) - parses, 0);
+    assert_eq!(crate::line_indexes::LINE_INDEXES.with(|n| n.get()) - indexes, 0);
 
     let checked = index.checks(&|_| false);
     assert_eq!(checked.problems, Vec::new());
@@ -35,19 +35,31 @@ fn check_index_reads_each_file_once_for_checks_positions_and_numbers() {
         (index.cover_positions(check), index.measure_numbers(check))
     }).collect();
 
-    // Each table occupies eight lines; covers start on line 8*i+4, with multiline items on the next two lines.
-    // Columns count characters: the second quote after "dé2" is 18, not its byte column 19.
-    for (at, positions) in [
-        (0, vec![(4, 11), (4, 21)]),
-        (1, vec![(13, 3), (14, 3)]),
-        (2, vec![(20, 11), (20, 18)]),
-        (800, vec![(4, 11), (4, 21)]),
-    ] {
-        assert_eq!(answers[at].0, positions, "{}", checked.checks[at].id);
+    for (k, (check, (positions, measures))) in checked.checks.iter().zip(&answers).enumerate() {
+        let (prefix, i) = if k < 800 { ("r", k) } else { ("x", k - 800) };
+        assert_eq!(check.id, format!("{prefix}{i}"), "check {k}");
+        let (want_positions, want_measures) = expected(i);
+        assert_eq!(*positions, want_positions, "{}", check.id);
+        assert_eq!(*measures, want_measures, "{}", check.id);
     }
-    assert_eq!(answers[0].1, vec![MeasureNumber { name: "p50_ms".into(), min: None, max: Some(0.0) }]);
-    assert_eq!(answers[10].1, vec![MeasureNumber { name: "p50_ms".into(), min: None, max: Some(10.0) }]);
-    assert_eq!(answers[1].1, Vec::new());
-    assert_eq!(crate::read_counts::PARSES.with(|n| n.get()) - parses, 2);
-    assert_eq!(crate::read_counts::LINE_INDEXES.with(|n| n.get()) - indexes, 2);
+    assert_eq!(crate::parses::PARSES.with(|n| n.get()) - parses, 2);
+    assert_eq!(crate::line_indexes::LINE_INDEXES.with(|n| n.get()) - indexes, 2);
+}
+
+// Each table occupies eight lines; covers start on line 8*i+4;
+// where i % 10 is 1, the two items sit on the next two lines at column 3.
+// Columns count characters: the second quote after "dé2" is 18, not its byte column 19.
+fn expected(i: usize) -> (Vec<(usize, usize)>, Vec<MeasureNumber>) {
+    let line = 8 * i + 4;
+    let digits = i.to_string().len();
+    let positions = match i % 10 {
+        1 => vec![(line + 1, 3), (line + 2, 3)],
+        2 => vec![(line, 11), (line, 17 + digits)],
+        _ => vec![(line, 11), (line, 20 + digits)],
+    };
+    let measures = match i % 10 {
+        0 => vec![MeasureNumber { name: "p50_ms".into(), min: None, max: Some(i as f64) }],
+        _ => Vec::new(),
+    };
+    (positions, measures)
 }

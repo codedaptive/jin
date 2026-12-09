@@ -1,4 +1,5 @@
-use crate::read_counts::{LINE_INDEXES, PARSES};
+use crate::line_indexes::LINE_INDEXES;
+use crate::parses::PARSES;
 use crate::{CheckFile, CheckIndex};
 
 #[test]

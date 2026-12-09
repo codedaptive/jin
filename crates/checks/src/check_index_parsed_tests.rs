@@ -1,4 +1,4 @@
-use crate::read_counts::PARSES;
+use crate::parses::PARSES;
 use crate::{CheckFile, CheckIndex};
 
 #[test]

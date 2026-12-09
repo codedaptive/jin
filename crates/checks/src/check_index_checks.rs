@@ -32,7 +32,3 @@ impl CheckIndex<'_> {
         checked
     }
 }
-
-#[cfg(test)]
-#[path = "check_index_checks_tests.rs"]
-mod check_index_checks_tests;
