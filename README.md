@@ -60,7 +60,8 @@ runners). This is the short way in.
 
 **1. Draft.** `ccjin init` at the top of the repository proposes a `jin.toml` from a top `Cargo.toml` (a unit and
 an integration check per package) and from pytest configuration (one `pytest` check), makes `validation/jin/` and
-adds `validation/jin/** -diff` to `.gitattributes`. It never overwrites a `jin.toml`. Commit all three. One top
+adds `validation/jin/** -diff merge=binary` to `.gitattributes`, in place of an earlier `validation/jin/** -diff`
+line, so git never merges two receipts' text into one file. It never overwrites a `jin.toml`. Commit all three. One top
 `jin.toml` works: `ccjin run <path>` and `ccjin status <path>` select the checks declared at or under the path and
 the checks whose cover takes in a file at or under it. A check with no `covers` is selected by a path only when it
 is declared at or under that path, so a narrow run never starts a whole suite. A `jin.toml` beside the code it tests
