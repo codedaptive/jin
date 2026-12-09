@@ -7,7 +7,7 @@ use receipts::{Outcome, Verdict};
 /// signal Jin did not send and a program that could not start are `broken`. A program procio reports not installed
 /// (no such file at its spawn) is `not available`, naming `program`, unless `inside` says `program` is the
 /// repository's: then the repository is at fault, not the machine (spec s9), and it is `broken`, `<program> is in the
-/// repository but could not be started: no such file, or its interpreter is missing`, since a script whose `#!`
+/// repository but cannot be executed: no such file, or its interpreter is missing`, since a script whose `#!`
 /// interpreter is not there fails its spawn the same way. A run that exited is the reader's to decide, so `run_check`
 /// never brings one here; given one, it is `broken`, since nothing read it. The exit code is set only for that
 /// exited run.
@@ -25,7 +25,7 @@ pub(crate) fn outcome_verdict(outcome: &ProcOutcome, program: &str, inside: bool
         ProcOutcome::NotInstalled if inside => (
             Verdict::Broken,
             format!(
-                "{program} is in the repository but could not be started: no such file, or its interpreter is missing"
+                "{program} is in the repository but cannot be executed: no such file, or its interpreter is missing"
             ),
         ),
         ProcOutcome::NotInstalled => (Verdict::NotAvailable, program.to_string()),

@@ -28,8 +28,8 @@ use crate::{TestEntry, TestOutcome};
 /// stopped the run; `not available` by `run_check` for a tool missing before the run, and by `read_exited`
 /// (`cannot_execute`) for an exited run naming a program outside the repository. This reads only a run that ended,
 /// and `read_exited` then lets `cannot_execute` replace a non-zero exit's outcome for exit 126 or 127, or when the
-/// log has cargo's `could not execute process` or exit status 126 line. Each rule that reads the log does so in a pass of its own, line
-/// by line.
+/// log has cargo's `could not execute process` or exit status 126 line. Each rule that reads the log does so in a
+/// pass of its own, line by line.
 pub fn cargo_verdict(
     log: &RunLog<'_>,
     entries: &[TestEntry],

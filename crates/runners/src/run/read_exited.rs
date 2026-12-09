@@ -31,15 +31,18 @@ use crate::TestEntry;
 /// cannot otherwise be opened or read through as UTF-8 text as
 /// `could not read the results file <check.results>: <error>`, each naming the check's declared results path; the
 /// path of neither is given back. A run that exited 126 or 127, or with a non-zero exit whose log has cargo's
-/// could-not-execute line, gets `cannot_execute`'s outcome in place of the reader's, a program being the repository's when, taken from `cwd` (the
-/// folder the run started in), it is under `root` (the top folder of the tree the run happened in) or its resolved
-/// form, since cargo names paths as its own resolved folder gives them (`/private/var` for `/var` on macOS). A log
-/// that cannot be read stays `broken` whatever either says.
+/// could-not-execute line, gets `cannot_execute`'s outcome in place of the reader's, given `program` (the program the
+/// run started), a program being the repository's when, taken from `cwd` (the folder the run started in), it is under
+/// `root` (the top folder of the tree the run happened in) or its resolved form, since cargo names paths as its own
+/// resolved folder gives them (`/private/var` for `/var` on macOS). A log that cannot be read stays `broken` whatever
+/// either says.
+#[allow(clippy::too_many_arguments)] // the run's own parts, as `run_check_with` and `rerun_failed` hold them
 pub(crate) fn read_exited(
     check: &Check,
     reader: Reader,
     root: &Path,
     cwd: &Path,
+    program: &str,
     code: i32,
     log: &Path,
     results: Option<PathBuf>,
@@ -72,7 +75,8 @@ pub(crate) fn read_exited(
     );
     let roots = repo_roots(root);
     let roots = roots.each_ref().map(PathBuf::as_path);
-    let outcome = cannot_execute(code, &run_log, &|program| inside_repo(program, cwd, &roots)).unwrap_or(outcome);
+    let inside = |named: &str| inside_repo(named, cwd, &roots);
+    let outcome = cannot_execute(code, &run_log, program, &inside).unwrap_or(outcome);
     match run_log.error() {
         Some(error) => unread(&error),
         None => (outcome, entries, read),

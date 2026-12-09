@@ -49,21 +49,25 @@ pub(crate) fn rerun_failed(
     let rerun_log =
         scratch.join(format!("rerun-failed-{}-{}.log", process::id(), NEXT_LOG.fetch_add(1, Ordering::Relaxed)));
     let rerun = fs::create_dir_all(scratch).ok().and_then(|()| {
-        let report = start(&RunSpec { cmd: run_command(check, root, &names), log: rerun_log.clone(), ..spec.clone() });
-        read_rerun(check, reader, root, spec.cmd.cwd.as_deref().unwrap_or(root), &report, &rerun_log, log)
+        let cmd = run_command(check, root, &names);
+        let program = cmd.program.to_string_lossy().into_owned();
+        let report = start(&RunSpec { cmd, log: rerun_log.clone(), ..spec.clone() });
+        read_rerun(check, reader, root, spec.cmd.cwd.as_deref().unwrap_or(root), &program, &report, &rerun_log, log)
     });
     // Its bytes are in `log` by now, or the rerun counts for nothing; a file that cannot be removed goes with scratch.
     let _ = fs::remove_file(&rerun_log);
     merge_rerun(outcome, entries, &names, rerun)
 }
 
-/// The rerun's outcome and entries after its log is appended to `log`, read with `cwd` as the folder it started in;
-/// None when it did not exit or its log could not be read or appended.
+/// The rerun's outcome and entries after its log is appended to `log`, read with `cwd` as the folder it started in
+/// and `program` as the program it started; None when it did not exit or its log could not be read or appended.
+#[allow(clippy::too_many_arguments)] // the rerun's own parts, as `rerun_failed` holds them
 fn read_rerun(
     check: &Check,
     reader: Reader,
     root: &Path,
     cwd: &Path,
+    program: &str,
     report: &RunReport,
     rerun_log: &Path,
     log: &Path,
@@ -71,6 +75,6 @@ fn read_rerun(
     let mut rerun = File::open(rerun_log).ok()?;
     OpenOptions::new().append(true).open(log).and_then(|mut file| io::copy(&mut rerun, &mut file)).ok()?;
     let ProcOutcome::Exited { code } = report.outcome else { return None };
-    let (outcome, entries, _) = read_exited(check, reader, root, cwd, code, rerun_log, None);
+    let (outcome, entries, _) = read_exited(check, reader, root, cwd, program, code, rerun_log, None);
     Some((outcome, entries))
 }

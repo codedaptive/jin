@@ -2,8 +2,8 @@
 //! the watch over the run through procio, the outcome and test entries the check's reader gives what the run left,
 //! the one rerun of a failed run's failing tests, the build time its log shows, the names of the tests it skipped,
 //! whether the covered code stood still during the run, and the tests that went missing.
-//! Past the 150-line limit because it is the module's bridge: declarations and re-exports only, one or two lines
-//! per file of the module.
+//! Past the 150-line ceiling because each source file's sibling test file is declared test-only here, one
+//! `#[cfg(test)]` pair per file (small-code-files charter, Tests, line 60; the header reason is its line 40).
 
 mod before_and_package;
 mod broken;

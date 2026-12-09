@@ -1,7 +1,7 @@
 //! `BROKEN_PHRASES`: go's phrases that mean a run broke.
 //!
-//! No sibling unit tests: a constant table holds no logic. `go_verdict_tests.rs` proves a run holding one is
-//! `broken`, but for a module `module_absent` reads as the code's fault.
+//! No sibling unit tests: a constant table holds no logic. `go_verdict_tests.rs` proves a run holding some of
+//! them is `broken`, but for a module `module_absent` reads as the code's fault.
 
 /// go's phrases that mean a run said nothing about the code, matched by `find_broken` ignoring case.
 pub(crate) const BROKEN_PHRASES: &[&str] = &[
@@ -15,10 +15,6 @@ pub(crate) const BROKEN_PHRASES: &[&str] = &[
     "cannot find module providing package",
     // go.mod must change before go builds, which `-mod=readonly` forbids.
     "go: updates to go.mod needed",
-    // The network failed while resolving a module's host.
-    "dial tcp: lookup",
-    // The network failed while talking to the module proxy.
-    "TLS handshake timeout",
     // The toolchain go.mod asks for is neither installed nor allowed to download.
     "toolchain not available",
 ];

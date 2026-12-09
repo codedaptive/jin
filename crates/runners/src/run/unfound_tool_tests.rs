@@ -8,9 +8,30 @@ fn unfound_tool_cases() {
     let cases = [
         ("bare", "jq", false, Verdict::NotAvailable, "jq", None),
         ("outside", "/opt/x/y", false, Verdict::NotAvailable, "/opt/x/y", None),
-        ("relative missing", "./scripts/x.sh", false, Verdict::Broken, "./scripts/x.sh is in the repository but missing", Some("/repo/sub/scripts/x.sh")),
-        ("relative no exec", "./scripts/x.sh", true, Verdict::Broken, "./scripts/x.sh is in the repository but lacks its exec bit", Some("/repo/sub/scripts/x.sh")),
-        ("absolute no exec", "/repo/sub/run.sh", true, Verdict::Broken, "/repo/sub/run.sh is in the repository but lacks its exec bit", Some("/repo/sub/run.sh")),
+        (
+            "relative missing",
+            "./scripts/x.sh",
+            false,
+            Verdict::Broken,
+            "./scripts/x.sh is in the repository but missing",
+            Some("/repo/sub/scripts/x.sh"),
+        ),
+        (
+            "relative no exec",
+            "./scripts/x.sh",
+            true,
+            Verdict::Broken,
+            "./scripts/x.sh is in the repository but cannot be executed",
+            Some("/repo/sub/scripts/x.sh"),
+        ),
+        (
+            "absolute no exec",
+            "/repo/sub/run.sh",
+            true,
+            Verdict::Broken,
+            "/repo/sub/run.sh is in the repository but cannot be executed",
+            Some("/repo/sub/run.sh"),
+        ),
     ];
     let mut failures = Vec::new();
     for (label, tool, present, verdict, reason, expected_path) in cases {

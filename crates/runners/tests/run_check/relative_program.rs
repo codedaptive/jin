@@ -50,7 +50,7 @@ fn relative_program_without_exec_bit_is_broken() {
     check.file = "sub/jin.toml".into();
     let result = dir.run_with(&check, &RunOptions::default());
     assert_eq!(result.outcome.verdict, Verdict::Broken);
-    assert_eq!(result.outcome.reason, "./scripts/x.sh is in the repository but lacks its exec bit");
+    assert_eq!(result.outcome.reason, "./scripts/x.sh is in the repository but cannot be executed");
 }
 
 #[cfg(unix)]
@@ -69,7 +69,7 @@ fn relative_program_with_missing_interpreter_is_broken() {
     assert_eq!(result.outcome.verdict, Verdict::Broken, "{}", result.outcome.reason);
     assert_eq!(
         result.outcome.reason,
-        "./scripts/x.sh is in the repository but could not be started: no such file, or its interpreter is missing"
+        "./scripts/x.sh is in the repository but cannot be executed: no such file, or its interpreter is missing"
     );
     assert_eq!(result.outcome.exit_code, None);
 }
@@ -107,6 +107,22 @@ fn relative_program_shell_missing_repository_tool_is_broken() {
     assert!(reason.starts_with("./scripts/gone.sh is in the repository but missing: "), "{reason}");
     // bash says "No such file or directory", dash "not found".
     assert!(reason.ends_with("No such file or directory") || reason.ends_with("not found"), "{reason}");
+}
+
+#[cfg(unix)]
+#[test]
+fn relative_program_exit_126_names_repository_program() {
+    let dir = TempDir::new();
+    fs::create_dir_all(dir.path("sub/scripts")).unwrap();
+    script(&dir.path("sub/scripts/x.sh"), "exit 126\n", "");
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "fixture"]);
+    let mut check = check(Kind::Command, None, &["./scripts/x.sh"]);
+    check.file = "sub/jin.toml".into();
+    let result = dir.run_with(&check, &RunOptions::default());
+    assert_eq!(result.outcome.verdict, Verdict::Broken);
+    assert_eq!(result.outcome.reason, "./scripts/x.sh is in the repository but cannot be executed: exit 126");
+    assert_eq!(result.outcome.exit_code, Some(126));
 }
 
 #[cfg(unix)]

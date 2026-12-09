@@ -2,11 +2,14 @@
 //!
 //! No sibling unit tests: `go_verdict_tests.rs` proves a run holding one is `broken`.
 
-/// Whether `after`, the text after go's `module <path>: ` wrapper, says the fetch failed on the way, ignoring
-/// case: net/http's `Get "<url>": <error>` is a transport error; `reading <url>: <rest>` is the proxy's answer,
-/// broken when `rest` is a 5xx status or no status at all (a transport error while reading). A 4xx status is the
-/// proxy answering about the module, and anything else (such as `git ls-remote …`) is not a fetch go reports here.
-pub(crate) fn module_fetch_broken(after: &str) -> bool {
+/// Whether `after`, the text after go's innermost module error (`module <path>: ` or `<path>@<version>: `), says
+/// the fetch failed, ignoring case: net/http's `Get "<url>": <error>` is a transport error; `reading <url>: <rest>`
+/// is broken when `rest` starts with no 3-digit status (a transport error while reading) or with any status but
+/// `404` and `410`, which go reads as "not there". Those two are the code's only when `absent_is_code`: on a pinned
+/// version's module error (`<path>@<version>: `) outside the checksum database. After a plain `module <path>: ` they
+/// are any other failed lookup, and in the checksum database go asks only about a module it has already fetched, so
+/// both are broken. Anything else is not a fetch this rule reads.
+pub(crate) fn module_fetch_broken(after: &str, absent_is_code: bool) -> bool {
     let lower = after.to_lowercase();
     if lower.starts_with("get \"") {
         return true;
@@ -19,5 +22,6 @@ pub(crate) fn module_fetch_broken(after: &str) -> bool {
     let status = bytes.len() >= 3
         && bytes[..3].iter().all(u8::is_ascii_digit)
         && bytes.get(3).is_none_or(|&next| next == b' ');
-    !status || bytes[0] == b'5'
+    let not_there = status && matches!(&rest[..3], "404" | "410");
+    !(absent_is_code && not_there)
 }

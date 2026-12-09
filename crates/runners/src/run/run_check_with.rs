@@ -48,9 +48,9 @@ use crate::sealed::write_sealed_copy;
 /// the before read. Nothing is started, and the report is `None`, at the first of: the covered code or its package
 /// paths cannot be read (`broken`); Jin has no runner for the check (`not available`, naming the runner); a sealed
 /// run's copy cannot be made, as when a submodule or nested repository has uncommitted changes (`broken`); a tool the
-/// run needs is not found (`unfound_tool`: `broken` for a program in the repository that is missing or lacks its exec
-/// bit, else `not available`, naming the tool); a JUnit check names no results file or an earlier one cannot be moved
-/// out of the way (`broken`). `code_before` is set in all but the first.
+/// run needs is not found (`unfound_tool`: `broken` for a program in the repository that is missing or
+/// cannot be executed, else `not available`, naming the tool); a JUnit check names no results file or an earlier one
+/// cannot be moved out of the way (`broken`). `code_before` is set in all but the first.
 ///
 /// With `options.sealed` the run happens in a copy under `scratch` of every entry git sees, as read for the before hash
 /// (a clean checked-out submodule or nested repository cloned at its commit, a nested repository with no commit as an
@@ -121,7 +121,8 @@ pub(crate) fn run_check_with(
     let report = start(&spec);
     let (outcome, entries, results_file) = match &report.outcome {
         ProcOutcome::Exited { code } => {
-            let (outcome, entries, results_file) = read_exited(check, reader, root, &cwd, *code, log, results);
+            let (outcome, entries, results_file) =
+                read_exited(check, reader, root, &cwd, &program, *code, log, results);
             let first = (outcome, entries);
             let (outcome, entries) =
                 if rerun { rerun_failed(check, reader, root, log, scratch, &spec, start, first) } else { first };

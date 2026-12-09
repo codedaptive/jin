@@ -38,6 +38,24 @@ fn a_network_failure_is_broken() {
 }
 
 #[test]
+fn a_compiler_wrapper_that_refused_is_broken() {
+    for (label, line, expected) in [
+        (
+            "wrapper refused incremental",
+            "sccache: incremental compilation is prohibited: Unset CARGO_INCREMENTAL to continue, or set SCCACHE_ALLOW_INCREMENTAL=1 to keep caching the non-incremental parts of the build, or SCCACHE_ALLOW_INCREMENTAL=cache to cache incremental crates too.",
+            Some("sccache: incremental compilation is prohibited: Unset CARGO_INCREMENTAL to continue, or set SCCACHE_ALLOW_INCREMENTAL=1 to keep caching the non-incremental parts of the build, or SCCACHE_ALLOW_INCREMENTAL=cache to cache incremental crates too."),
+        ),
+        (
+            "wrapper refused the compiler",
+            "  sccache: caused by: Compiler not supported: \"error: Unrecognized option: 'E'\\n\\n\"",
+            Some("sccache: caused by: Compiler not supported: \"error: Unrecognized option: 'E'\\n\\n\""),
+        ),
+    ] {
+        assert_eq!(found(line).as_deref(), expected, "{label}");
+    }
+}
+
+#[test]
 fn an_ordinary_run_has_no_broken_phrase() {
     let output = "running 1 test\ntest tests::a ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored\n";
     assert_eq!(find_broken(RunLog::text(output).plain_lines(), BROKEN_PHRASES, &[]), None);

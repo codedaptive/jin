@@ -54,7 +54,7 @@ fn a_program_not_installed_is_not_available_outside_the_repository_and_broken_in
             true,
             outcome(
                 Verdict::Broken,
-                "./scripts/x.sh is in the repository but could not be started: \
+                "./scripts/x.sh is in the repository but cannot be executed: \
                  no such file, or its interpreter is missing",
                 None,
             ),

@@ -10,7 +10,7 @@ use crate::{TestEntry, TestOutcome};
 /// The outcome of a go check's finished run, from its log, the test `entries` `read_tests` reads from that log, and
 /// its exit code (spec s9, s10). The first that applies:
 /// the line of its `transcript` `go_broken` finds (go's broken phrases, except a module lookup `module_absent` reads
-/// as the code's fault; go's failed module fetches; the check's `broken_when`) is `broken`, that line the reason
+/// as the code's fault; go's failed module lookups; the check's `broken_when`) is `broken`, that line the reason
 /// (read from the transcript so a `-json` run's reason is the line go printed, not its event); a run
 /// killed by a signal (`exit_code` None) is `broken`; a build that failed (`build_errors`) with an exit code other
 /// than 0 is `failed`, its reason `the build failed: ` and the first build errors joined by `; ` (as cargo's and

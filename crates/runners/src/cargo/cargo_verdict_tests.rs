@@ -116,6 +116,35 @@ fn a_run_that_found_no_test_at_all_is_no_tests() {
 }
 
 #[test]
+fn a_compiler_wrapper_that_refused_is_broken_and_a_failing_test_stays_failed() {
+    for (label, output, verdict, reason) in [
+        (
+            "failing test mentions sccache",
+            "running 1 test\ntest tests::a ... FAILED\n\nfailures:\n\n---- tests::a stdout ----\n\
+thread 'tests::a' panicked at src/lib.rs:3:5:\nsccache: Compiler not supported\n\
+\nfailures:\n    tests::a\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out\n",
+            Verdict::Failed,
+            "",
+        ),
+        (
+            "wrapper refused the compiler",
+            "error: failed to run `rustc` to learn about target-specific information\n\n\
+Caused by:\n  process didn't exit successfully: `sccache /tmp/probe/bin/notacompiler - --crate-name ___ --print=file-names --crate-type bin --crate-type rlib --crate-type dylib --crate-type cdylib --crate-type staticlib --crate-type proc-macro --print=sysroot --print=split-debuginfo --print=crate-name --print=cfg -Wwarnings` (exit status: 2)\n  --- stderr\n  sccache: error: failed to execute compile\n  sccache: caused by: Compiler not supported: \"error: Unrecognized option: 'E'\\n\\n\"\n",
+            Verdict::Broken,
+            "sccache: caused by: Compiler not supported: \"error: Unrecognized option: 'E'\\n\\n\"",
+        ),
+        (
+            "wrapper refused incremental",
+            "error: process didn't exit successfully: `sccache /tmp/probe/bin/notacompiler -vV` (exit status: 1)\n--- stdout\nsccache: incremental compilation is prohibited: Unset CARGO_INCREMENTAL to continue, or set SCCACHE_ALLOW_INCREMENTAL=1 to keep caching the non-incremental parts of the build, or SCCACHE_ALLOW_INCREMENTAL=cache to cache incremental crates too.\n\n",
+            Verdict::Broken,
+            "sccache: incremental compilation is prohibited: Unset CARGO_INCREMENTAL to continue, or set SCCACHE_ALLOW_INCREMENTAL=1 to keep caching the non-incremental parts of the build, or SCCACHE_ALLOW_INCREMENTAL=cache to cache incremental crates too.",
+        ),
+    ] {
+        assert_eq!(cargo_verdict(output, Some(101), &[]), outcome(verdict, reason, Some(101)), "{label}");
+    }
+}
+
+#[test]
 fn a_failing_test_is_failed() {
     assert_eq!(cargo_verdict(TEST_FAILED, Some(101), &[]), outcome(Verdict::Failed, "", Some(101)));
 }

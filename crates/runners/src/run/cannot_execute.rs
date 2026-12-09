@@ -17,14 +17,21 @@ const NOT_EXECUTED: [&str; 4] = ["Permission denied", "cannot execute", "Exec fo
 /// `broken`, saying nothing about the code (spec s9), with the reasons below. An exit 0 is always `None`. In order:
 /// - cargo said it could not execute a program (`could_not_execute`): `not available` naming the program when its os
 ///   error is 2 (missing) and it is not inside; `broken` with `<program> is in the repository but missing: <reason>`
-///   when its os error is 2 and it is inside, or `<program> is in the repository but lacks its exec bit: <reason>`
+///   when its os error is 2 and it is inside, or `<program> is in the repository but cannot be executed: <reason>`
 ///   when it is inside and its os error is 13; else `broken` with cargo's reason.
-/// - exit 126: `broken` with `exit 126: the program could not be executed`, followed by `: <line>` for the log's last
-///   line (colour stripped, trimmed) holding one of `NOT_EXECUTED`.
+/// - exit 126: when `program` (the program the run started) is inside, `broken` with
+///   `<program> is in the repository but cannot be executed: exit 126`, naming `program` even when the line names
+///   another file; else `broken` with `exit 126: the program could not be executed`. Either is followed by `: <line>`
+///   for the log's last line (colour stripped, trimmed) holding one of `NOT_EXECUTED`.
 /// - exit 127: the shell's not-found line (`shell_not_found`) names a program: `not available` naming it when it is
 ///   not inside, else `broken` with `<program> is in the repository but missing: <line>`; with no such line, `broken`
 ///   with `exit 127 with no line from the shell naming a program it could not find`.
-pub(crate) fn cannot_execute(code: i32, log: &RunLog<'_>, inside: &dyn Fn(&str) -> bool) -> Option<Outcome> {
+pub(crate) fn cannot_execute(
+    code: i32,
+    log: &RunLog<'_>,
+    program: &str,
+    inside: &dyn Fn(&str) -> bool,
+) -> Option<Outcome> {
     if code == 0 {
         return None;
     }
@@ -35,14 +42,18 @@ pub(crate) fn cannot_execute(code: i32, log: &RunLog<'_>, inside: &dyn Fn(&str) 
             (Some(2), false) => outcome(Verdict::NotAvailable, program),
             (Some(2), true) => outcome(Verdict::Broken, inside_but(&program, "missing", &reason)),
             // Os error 13 is the system refusing to execute a program it found, most often for want of an exec bit
-            // (also a folder without search permission, or a noexec mount); the reason's wording is the approved one.
-            (Some(13), true) => outcome(Verdict::Broken, inside_but(&program, "lacks its exec bit", &reason)),
+            // (also a folder without search permission, or a noexec mount).
+            (Some(13), true) => outcome(Verdict::Broken, inside_but(&program, "cannot be executed", &reason)),
             _ => outcome(Verdict::Broken, reason),
         };
     }
     match code {
         126 => {
-            let mut reason = "exit 126: the program could not be executed".to_owned();
+            let mut reason = if inside(program) {
+                inside_but(program, "cannot be executed", "exit 126")
+            } else {
+                "exit 126: the program could not be executed".to_owned()
+            };
             let detail = log.plain_lines().filter(|line| NOT_EXECUTED.iter().any(|mark| line.contains(mark))).last();
             if let Some(line) = detail {
                 reason = format!("{reason}: {}", line.trim());
