@@ -14,3 +14,12 @@
 - **The folder is read once for all checks,** so status answers 3 even for a check whose own cover would not need the
   left-out listing.
 - A jj that runs and fails is a broken read, exit 5, as already ruled (#6718).
+
+## Corrected the same day (Coord-cli #6969, from Kong's check of cli wo-cli-126)
+- **The row now names when the list is needed.** `run`, `learn`, `status` and `show` by check always read the
+  folder's list of left-out paths; `checks` and `init` read it only for a tracked check file that is not on disk, and
+  otherwise answer as usual with jj missing. The first wording, "the folder cannot be read for any check", listed
+  `checks` and `init` as always stopping, which they do not and need not.
+- **A jj that runs and fails is 5 only for the verbs that stop on it.** `status` answers each check unproven, with
+  why (exit 6), as ruled in #6718. The first wording put `status` under 5 too. I grouped the verbs by the cause
+  without checking each verb's answer, the same slip as in #6715.
