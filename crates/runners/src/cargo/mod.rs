@@ -24,6 +24,7 @@ mod has_doc_test;
 mod libtest_line;
 mod libtest_summary;
 mod manifest_entries;
+mod offline_cold_cache;
 mod package_lib;
 mod package_name;
 mod parse_rustc_version;
@@ -34,6 +35,7 @@ mod reach_command;
 mod reach_unplaced;
 mod reach_words;
 mod read_tests;
+mod run_cargo_home;
 mod runner;
 mod unread_results;
 mod way_finding;
@@ -59,6 +61,8 @@ mod libtest_line_tests;
 #[cfg(test)]
 mod libtest_summary_tests;
 #[cfg(test)]
+mod offline_cold_cache_tests;
+#[cfg(test)]
 mod package_lib_tests;
 #[cfg(test)]
 mod package_name_tests;
@@ -75,6 +79,8 @@ mod reach_words_tests;
 #[cfg(test)]
 mod read_tests_tests;
 #[cfg(test)]
+mod run_cargo_home_tests;
+#[cfg(test)]
 mod unread_results_tests;
 #[cfg(test)]
 mod way_finding_tests;
@@ -83,9 +89,11 @@ pub use broken_phrases::BROKEN_PHRASES;
 pub use build_errors::build_errors;
 pub use cargo_verdict::cargo_verdict;
 pub use failed_command::failed_command;
+pub(crate) use offline_cold_cache::offline_cold_cache;
 pub use parse_rustc_version::parse_rustc_version;
 pub use parse_version::parse_version;
 pub use pinning_files::pinning_files;
 pub use ran_no_tests::ran_no_tests;
 pub use read_tests::read_tests;
+pub(crate) use run_cargo_home::run_cargo_home;
 pub(crate) use runner::RUNNER;

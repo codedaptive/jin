@@ -6,7 +6,7 @@
 use std::io::ErrorKind;
 use std::path::Path;
 
-use ccvcslib::RevisionEntryKind;
+use ccvcslib::{FileKindSettings, RevisionEntryKind};
 use receipts::{CoverEntry, EntryContent};
 
 use super::disk_executable::disk_executable;
@@ -21,10 +21,11 @@ use super::submodule_content::submodule_content;
 /// folder, the blob in `@` in a jj workspace): a link by its target
 /// (off unix with `\` turned to `/`), a file by its executable bit and: `id`, the object id `git add` would store for
 /// it, when given, with empty bytes; else, with `stream`, the SHA-1 blob id of its bytes, streamed from the file and
-/// never held, with empty bytes; else its bytes. On unix
-/// the exec bit comes from disk; off unix a file's exec bit comes from `kind`, its index kind (`None`
-/// when untracked), and a file whose index kind is a link (a link checked out as a plain file) keys as that link
-/// with its bytes as the target. A directory that is the
+/// never held, with empty bytes; else its bytes. A file's kind is the one `git add` would record from `settings`, the
+/// folder's git settings, and `kind`, its index kind (`None` when untracked): the exec bit comes from disk where the
+/// disk keeps one and `settings.file_mode` is on, else from `kind`; a file whose index kind is a link (a link checked
+/// out as a plain file) keys as that link with its bytes as the target where `settings.symlinks` is off, and as a
+/// plain file (its index kind taken as `File`) where it is on. A directory that is the
 /// top of its own repository (`own_top`) is read by its commit and uncommitted changes: a declared one (with a `pin`,
 /// the commit its gitlink holds in the index) as a submodule's checkout, an error when it has no commit; any other
 /// (an untracked nested repository, or a tracked file replaced by one) by `nested_repository`, with an empty commit
@@ -44,11 +45,13 @@ use super::submodule_content::submodule_content;
 /// looked at, so an edit to a left-out file, or a left-out submodule's checkout, does not key it. A declared
 /// submodule not left out keeps its pin when its folder is absent, and is read from disk when it is there. A link, a
 /// directory and left-out content take nothing from `id` or `stream`: only a plain file read from disk does.
+#[allow(clippy::too_many_arguments)] // each caller passes its own listing's pin, kind, settings, content and id
 pub(crate) fn read_entry(
     repo_root: &Path,
     path: &str,
     pin: Option<&str>,
     kind: Option<RevisionEntryKind>,
+    settings: FileKindSettings,
     left_out: Option<EntryContent>,
     id: Option<String>,
     stream: bool,
@@ -82,14 +85,20 @@ pub(crate) fn read_entry(
         let (commit, uncommitted) = read.map_err(|err| cannot(&err))?;
         EntryContent::Submodule { commit, uncommitted }
     } else {
-        // Off unix, a file whose index kind is a link keys as that link by its bytes; `file_content` ignores any id.
-        let link = disk_executable(&meta).is_none() && matches!(kind, Some(RevisionEntryKind::Link));
+        // Where core.symlinks is off, a file whose index kind is a link keys as that link by its bytes (`file_content`
+        // ignores any id); where it is on, `git add` records the disk file as a plain file over the link: 100644, or
+        // 100755 where core.fileMode is on and the disk file is executable.
+        let index_link = kind == Some(RevisionEntryKind::Link);
+        let link = !settings.symlinks && index_link;
+        let kind = if index_link && !link { Some(RevisionEntryKind::File) } else { kind };
+        // A link takes its kind from the index alone, so the disk's exec bit is not offered for it.
+        let on_disk = if settings.file_mode && !link { disk_executable(&meta) } else { None };
         let id = match id {
             None if stream && !link => Some(streamed_id(&full).map_err(|err| cannot(&err))?),
             id => id,
         };
         let bytes = || std::fs::read(&full).map_err(|err| err.to_string());
-        file_content(bytes, disk_executable(&meta), kind, id).map_err(|err| cannot(&err))?
+        file_content(bytes, on_disk, kind, id).map_err(|err| cannot(&err))?
     };
     Ok(Some(CoverEntry { path: path.to_owned(), content }))
 }

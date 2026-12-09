@@ -27,3 +27,42 @@ fn scripted_cargo_check_records_the_shimmed_cargo_version() {
     assert_eq!(versions.get("cargo").map(String::as_str), Some("1.75.0"));
     assert_eq!(versions.get("rustc").map(String::as_str), Some("1.76.0"));
 }
+
+#[cfg(unix)]
+#[test]
+fn scripted_cargo_offline_on_a_cold_cache_is_broken() {
+    use receipts::Verdict;
+
+    for (label, output, verdict) in [
+        (
+            "not offline",
+            "error: failed to get `itoa` as a dependency of package `probe v0.1.0 (/tmp/probe)`",
+            Verdict::Failed,
+        ),
+        (
+            "offline",
+            "error: failed to get `itoa` as a dependency of package `probe v0.1.0 (/tmp/probe)`\n\nCaused by:\n  attempting to make an HTTP request, but --offline was specified",
+            Verdict::Broken,
+        ),
+    ] {
+        let dir = TempDir::new();
+        let cargo_home = dir.outside("cargo-home");
+        script(&dir.path("check.sh"), &format!("cat <<'CARGO_LOG'\n{output}\nCARGO_LOG\nexit 101\n"), "");
+        let mut check = check(Kind::Test, Some("cargo"), &["sh", "check.sh"]);
+        check.env.insert("CARGO_HOME".into(), cargo_home.to_str().unwrap().into());
+
+        let outcome = dir.run(&check).outcome;
+        assert_eq!(outcome.verdict, verdict, "{label}");
+        if label == "offline" {
+            assert_eq!(
+                outcome.reason,
+                format!(
+                    "error: failed to get `itoa` as a dependency of package `probe v0.1.0 (/tmp/probe)`; fill the cargo cache: CARGO_HOME={} cargo fetch",
+                    cargo_home.display()
+                ),
+                "{label}"
+            );
+            assert_eq!(outcome.exit_code, Some(101), "{label}");
+        }
+    }
+}

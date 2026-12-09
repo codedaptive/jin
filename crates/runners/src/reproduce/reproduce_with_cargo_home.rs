@@ -16,9 +16,9 @@ use procio::CleanRun;
 use super::checkout_at::checkout_at;
 use super::kept_inherited::kept_inherited;
 use super::not_run::not_run;
-use super::offline_cold_cache::offline_cold_cache;
 use super::reproduce_env::reproduce_env;
 use super::rustup_homes::rustup_homes;
+use crate::cargo::offline_cold_cache;
 use crate::measure::{run_measure_with, MeasureRun};
 use crate::run::{clean_version_output, versions_with, CheckRun, RunOptions, Watch};
 use crate::text::RunLog;
@@ -39,9 +39,10 @@ use crate::text::RunLog;
 /// to the run and its probes (`rustup_homes`); the check's own `env` still wins over them.
 ///
 /// A run that failed or broke while any line of its log shows that cargo was offline is `broken`
-/// (`offline_cold_cache`): with no network its cold cache could not be filled, so the run says nothing about the
-/// code. The reason names how to fill the cache the run used: the check's own `CARGO_HOME`, else Jin's, else the one
-/// the run was given.
+/// (`offline_cold_cache`, which the cargo reader also applies): with no network its cold cache could not be filled,
+/// so the run says nothing about the code. The reason names how to fill the cache this run used: the check's own
+/// `CARGO_HOME`, else Jin's, else the one the run was given. The cargo reader may already have ended the reason with
+/// a hint naming the cargo home the cargo reader used; this replaces it.
 ///
 /// The log is the caller's and stays. The folder made under `scratch` is removed whatever the outcome, and with it
 /// any JUnit results file the run wrote in the checkout and any earlier one moved into the checkout's own

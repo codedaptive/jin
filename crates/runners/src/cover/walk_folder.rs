@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use ccvcslib::FileKindSettings;
 use receipts::CoverEntry;
 
 use super::is_jj_name::is_jj_name;
@@ -36,8 +37,10 @@ fn walk(dir: &Path, rel: &str, entries: &mut Vec<CoverEntry>) -> Result<(), Stri
         }
         let path = if rel.is_empty() { name.to_owned() } else { format!("{rel}/{name}") };
         if !real_folder(&dir.join(&path)) {
-            // A path gone from disk since the listing reads as None; walking it then fails naming it.
-            match read_entry(dir, &path, None, None, None, None, false)? {
+            // A path gone from disk since the listing reads as None; walking it then fails naming it. An input outside
+            // the repository has no index, so the disk answers its exec bit and its links.
+            let settings = FileKindSettings { file_mode: true, symlinks: true };
+            match read_entry(dir, &path, None, None, settings, None, None, false)? {
                 Some(entry) => entries.push(entry),
                 None => walk(dir, &path, entries)?,
             }

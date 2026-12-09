@@ -1,6 +1,9 @@
+use std::ffi::OsStr;
+
 use receipts::{Outcome, Verdict};
 
 use super::libtest_summary::libtest_summary;
+use super::offline_cold_cache::offline_cold_cache;
 use super::unread_results::unread_results;
 use super::{build_errors, ran_no_tests, BROKEN_PHRASES};
 use crate::broken::find_broken;
@@ -18,16 +21,23 @@ use crate::{TestEntry, TestOutcome};
 /// code other than 0, since cargo cannot finish a failed build with 0 and a passing test may print an `error[E...]`
 /// line; a failed entry is `failed` whatever the exit code; an exit code other than 0 is `failed`, except a run in
 /// which no test ran and nextest's own no-tests guard printed `error: no tests to run` (spec s20 item 8: only
-/// skipped tests is `no tests`); a run in which no test ran is `no tests`; anything else is `proven`. The outcome
-/// carries `exit_code` as given. `hung` and `not available` are decided by `run_check`, which knows it stopped the
-/// run or could not start the tool; this reads only a run that ended. Each rule that reads the log does so in a
-/// pass of its own, line by line.
+/// skipped tests is `no tests`); a run in which no test ran is `no tests`; anything else is `proven`. Last, a
+/// `failed` or `broken` outcome whose log shows cargo was offline is `broken` (`offline_cold_cache`), its reason
+/// ending with how to fill `cargo_home`, the cargo home the run used. The outcome carries `exit_code` as given.
+/// `hung` and `not available` are decided by `run_check`, which knows it stopped the run or could not start the
+/// tool; this reads only a run that ended. Each rule that reads the log does so in a pass of its own, line by line.
 pub fn cargo_verdict(
     log: &RunLog<'_>,
     entries: &[TestEntry],
     exit_code: Option<i32>,
     broken_when: &[String],
+    cargo_home: &OsStr,
 ) -> Outcome {
+    offline_cold_cache(read_verdict(log, entries, exit_code, broken_when), log, cargo_home)
+}
+
+/// `cargo_verdict`'s outcome before the offline rule: every step but the last.
+fn read_verdict(log: &RunLog<'_>, entries: &[TestEntry], exit_code: Option<i32>, broken_when: &[String]) -> Outcome {
     let outcome = |verdict, reason: String| Outcome { verdict, reason, exit_code };
     if let Some(reason) = find_broken(log.plain_lines(), BROKEN_PHRASES, broken_when) {
         return outcome(Verdict::Broken, reason);

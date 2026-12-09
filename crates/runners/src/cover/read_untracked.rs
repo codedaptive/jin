@@ -16,9 +16,10 @@ use super::untracked_path::UntrackedPath;
 /// `read_entry`, a target that is not UTF-8 is kept, not refused), off unix its UTF-8 text with `\` turned to `/`,
 /// and a target that is not UTF-8 refused; a path git lists with a trailing `/` or that stands as a directory (a nested
 /// repository) under its path without the `/` by its commit and changes; a file by its executable bit and bytes
-/// (off unix, where the disk keeps no exec bit, an untracked file is not executable). A path gone from disk since
-/// git listed it is `None`; any other read error names the path.
-pub(crate) fn read_untracked(dir: &Path, listed: &str) -> Result<Option<UntrackedPath>, String> {
+/// (an untracked file is not executable where `file_mode`, the repository's core.fileMode, is off, as `git add` then
+/// stores 100644, or off unix, where the disk keeps no exec bit). A path gone from disk since git listed it is `None`;
+/// any other read error names the path.
+pub(crate) fn read_untracked(dir: &Path, listed: &str, file_mode: bool) -> Result<Option<UntrackedPath>, String> {
     let path = listed.strip_suffix('/').unwrap_or(listed).to_owned();
     let full = dir.join(&path);
     let cannot = |err: &dyn std::fmt::Display| format!("could not read untracked {path}: {err}");
@@ -36,7 +37,7 @@ pub(crate) fn read_untracked(dir: &Path, listed: &str) -> Result<Option<Untracke
         UntrackedPath::Repository { path, content }
     } else {
         let bytes = std::fs::read(&full).map_err(|err| cannot(&err))?;
-        UntrackedPath::File { path, executable: disk_executable(&meta).unwrap_or(false), bytes }
+        UntrackedPath::File { path, executable: file_mode && disk_executable(&meta).unwrap_or(false), bytes }
     };
     Ok(Some(entry))
 }

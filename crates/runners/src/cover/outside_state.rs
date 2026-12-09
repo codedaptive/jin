@@ -29,8 +29,9 @@ use super::walk_folder::walk_folder;
 /// entries its `.gitignore` files do not ignore, plus every file `@` holds, as `jj_workspace_entries` gives them; any
 /// other folder is the digest of the entries `walk_folder` gives. In either digest a `.jj` entry of any type is never
 /// read, and a checkout or git store inside counts by its commit (a checkout with its changes too), never by its
-/// files. Any other failure to read, resolving the entry or `repo_root` included, is an error naming the declared
-/// entry. It writes nothing.
+/// files, except that in a jj workspace a checkout or git store under a folder the workspace's `.gitignore` files
+/// ignore counts for nothing: there only the files `@` holds count. Any other failure to read, resolving the entry or
+/// `repo_root` included, is an error naming the declared entry. It writes nothing.
 pub fn outside_state(check: &checks::Check, repo_root: &Path) -> Result<Vec<OutsideState>, String> {
     check
         .outside

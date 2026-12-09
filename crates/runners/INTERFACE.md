@@ -19,7 +19,9 @@ it, so a run's before and after hashes are never one shared read. One read is sh
   - A file read from disk keeps its path, kind and git id with empty bytes. The id is the index's for an unchanged
     tracked file, `uncommitted_paths`' for a changed or untracked one, or, when git gives none, the SHA-1 blob id
     streamed from the file. A file with no id keeps its bytes. A path the folder's
-    sparse patterns leave out holds what the index or commit gives for it.
+    sparse patterns leave out holds what the index or commit gives for it. Its kind is the one git records: the exec
+    bit from disk where core.fileMode is on, else from the index (an untracked file is then not executable), and a
+    file the index holds as a link is that link where core.symlinks is off.
   - `FolderRead::entries(&self)`: the read's entries, sorted by path, borrowed, so a caller digests each without
     copying it.
 - `read_folder(repo_root)`: a `FolderRead` of the folder at `repo_root`, the repository's top. A failure to list or read
@@ -92,9 +94,10 @@ it, so a run's before and after hashes are never one shared read. One read is sh
   refuse (spec s7, s8).
 - `folder_clean(repo_root)`: whether the folder holds no edit of its own against its commit, a sparse folder with
   nothing changed inside its patterns being clean (spec s7). An unstaged edit on disk to a file the patterns leave out
-  is not an edit. A staged change to such a path, an edit to a file with only the skip-worktree bit set, and a deletion
-  git status shows or a bit-only one are edits; a path `absent_paths` lists as `Deleted` whose file is on disk is an
-  edit; an absent declared submodule is not. It errs where it cannot be told
+  is not an edit. A staged change to such a path, an edit to the content of a file with only the skip-worktree bit
+  set or, where core.fileMode is on, to its exec bit alone, and a deletion git status shows or a bit-only one are
+  edits; a path `absent_paths` lists as `Deleted` whose file is on disk is an edit; an absent declared submodule is
+  not. It errs where it cannot be told
   whether the folder is sparse or whether the patterns leave a path out. A path under `validation/jin/` or `.jin/` is
   never an edit, whether added, edited, deleted or staged; a `jin.toml` edit is (spec s7).
 - `way_finding_in(folder, check)`: the paths its runner reads only to find its way, which a learning run does not report
@@ -113,8 +116,9 @@ it, so a run's before and after hashes are never one shared read. One read is sh
   any `.jj` entry, at any depth, that its own `.gitignore` files do not ignore, plus every file jj's working-copy
   commit `@` holds even where a `.gitignore` matches it (jj is asked read-only with `--ignore-working-copy`; where
   those ignore files or jj cannot be read, every entry outside any `.jj` entry counts). A checkout or git store found
-  inside a plain folder or a jj workspace counts by its commit (a checkout with its changes too), never by its files.
-  It writes nothing.
+  inside a plain folder, or inside a jj workspace outside any folder its `.gitignore` files ignore, counts by its
+  commit (a checkout with its changes too), never by its files. Under such an ignored folder a checkout or git store
+  counts for nothing, and only the files `@` holds count there, by content. It writes nothing.
 
 ## run (spec s8, s9, s10, s11)
 
@@ -220,10 +224,12 @@ it, so a run's before and after hashes are never one shared read. One read is sh
   toolchains. `CARGO_HOME` is kept when Jin's environment sets it, else `cargo_home`, a folder the caller owns and
   keeps between runs as cargo's download cache; the real home's `.cargo` is never used. The run and its version
   probes get both; the check's own `env` wins over them. A run that failed or broke while its log shows cargo's
-  offline message is `broken` (spec s14): its reason is the outcome's own when it was already `broken`, else the
-  log's first `error:` line, else its first offline line, followed by
-  `; fill the cargo cache: CARGO_HOME=<path> cargo fetch`, where `<path>` is the check's own `CARGO_HOME`, else the
-  kept or given one. Exported as `runners::reproduce::reproduce_measure_and_versions_in`, not at the crate root.
+  offline message is `broken`, by the same rule the cargo reader applies to every cargo run (`offline_cold_cache`;
+  spec s9:301, a dependency that would not resolve, and s10, the runner's broken phrases): its reason is the
+  outcome's own when it was already `broken`, else the log's first `error:` line, else its first offline line,
+  followed by `; fill the cargo cache: CARGO_HOME=<path> cargo fetch`, where `<path>` is the cargo home the
+  reproduce run used. A hint the cargo reader already ended the reason with is replaced, never doubled.
+  Exported as `runners::reproduce::reproduce_measure_and_versions_in`, not at the crate root.
 
 ## entry (spec s10)
 
@@ -258,10 +264,15 @@ run is started.
   - `build_errors(log)` (`pytest`: `collection_errors(log)`): the first errors of a build that failed, or `None`.
   - `<runner>_verdict(..)` (`cargo_verdict`, `pytest_verdict`, `swift_verdict`, `vitest_verdict`): the outcome of a
     finished run. A build that failed is `failed` with the build's errors as the reason; no test ran is `no tests`
-    (spec s20 item 8).
+    (spec s20 item 8). `cargo_verdict(log, entries, exit_code, broken_when, cargo_home)` also makes a `failed` or
+    `broken` outcome whose log shows cargo was offline `broken`, its reason ending
+    `; fill the cargo cache: CARGO_HOME=<cargo_home> cargo fetch`; `cargo_home` is the cargo home an ordinary run
+    uses: the check's own `CARGO_HOME`, else the inherited one, else `HOME` (or `USERPROFILE`) `/.cargo`. Command
+    checks are unchanged: their exit code is the verdict (s10).
   - `failed_command(run, names)` (`swift`: `filter_command`): the `run` words narrowed to the named tests, or `None` to
     run whole. `pytest`'s is also its reach command.
-  - `pinning_files()` and `BROKEN_PHRASES`: the files that pin the toolchain and the phrases that mean a run broke.
+  - `pinning_files()` and `BROKEN_PHRASES`: the files that pin the toolchain and the phrases that mean a run broke;
+    for cargo, its offline marks (`OFFLINE_MARKS`, in `offline_cold_cache`) also make a run broken.
   - The tool's version parsers: `cargo::parse_version`, `cargo::parse_rustc_version`, `pytest::parse_version` and
     `swift::parse_swift_version`; each gives `None` for any other output.
   - `swift::xctest_entries`, `swift::testing_entries` and `swift::testing_name`: the two libraries' halves of

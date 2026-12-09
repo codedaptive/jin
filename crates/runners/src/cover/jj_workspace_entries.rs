@@ -21,48 +21,77 @@ use super::nested_entries::nested_entries;
 /// joined with `/`, sorted by path, as it stands on disk. ccvcslib reads the `.gitignore` files itself, and jj is
 /// asked read-only for `@`'s list. The walk skips a `.jj` entry of any type (file, link or folder), the rule
 /// ccvcslib's ignored-file list keeps too, so no store inside one is looked for: jj keeps its own store there. Links
-/// are never followed: a link is its target. A file keys by its exec bit and its bytes, as `walk_folder` keys one. A
-/// folder holding version control counts as `nested_entries` gives it, as in `walk_folder`: a checkout by its commit
-/// and changes, a git store by its `HEAD` commit, a jj workspace with no `.git` by its own entries; git is started
-/// only for a folder that holds a `.git` entry or looks like a store. Any other folder is walked into, and empty
-/// folders add nothing. An error names the path relative to `dir`.
+/// are never followed: a link is its target. A file keys by its exec bit and its bytes, as `walk_folder` keys one.
+/// Outside ignored folders, a folder holding version control counts as `nested_entries` gives it, as in
+/// `walk_folder`: a checkout by its commit and changes, a git store by its `HEAD` commit, a jj workspace with no
+/// `.git` by its own entries; git is started only for a folder that holds a `.git` entry or looks like a store. Any
+/// other folder is walked into, and empty folders add nothing. An ignored folder in which `@` holds nothing is skipped
+/// whole; in one where `@` holds something, only the files `@` holds count, a sub-folder is entered only when `@` holds
+/// something under it, and no folder there is asked for version control, so a checkout or git store under an ignored
+/// folder counts for nothing. An error names the path relative to `dir`.
 pub(crate) fn jj_workspace_entries(dir: &Path) -> Result<Vec<CoverEntry>, String> {
     let mut entries = Vec::new();
-    walk(dir, "", &left_out(dir), &mut entries)?;
+    walk(dir, "", &left_out(dir), false, &mut entries)?;
     entries.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(entries)
 }
 
-/// The files under `dir`, `.jj` entries left aside, that its `.gitignore` files ignore and `@` does not hold, by path
-/// relative to `dir` joined with `/`. jj is not started when nothing is ignored. Where the ignore files or jj cannot
-/// answer (an unreadable `.gitignore`, a jj that cannot run or fails, a list that is not UTF-8), the set is empty and
-/// every file the walk reaches counts: that costs a rerun and never gives a wrong answer, where an error read
-/// as "everything ignored" would.
-fn left_out(dir: &Path) -> HashSet<String> {
-    let Ok(ignored) = GitVcs::default().folder_ignored_files(dir) else {
-        return HashSet::new();
+/// What the `.gitignore` files under a workspace keep out, by path relative to it joined with `/`.
+#[derive(Default)]
+struct LeftOut {
+    /// The ignored files `@` does not hold.
+    files: HashSet<String>,
+    /// The topmost ignored folders.
+    folders: HashSet<String>,
+    /// The paths `@` holds; read only when something is ignored.
+    held: Vec<String>,
+}
+
+impl LeftOut {
+    /// Whether `@` holds `path` itself or anything under it.
+    fn holds(&self, path: &str) -> bool {
+        self.held.iter().any(|held| held == path || held.strip_prefix(path).is_some_and(|rest| rest.starts_with('/')))
+    }
+}
+
+/// The files and topmost folders under `dir`, `.jj` entries left aside, that its `.gitignore` files ignore, the files
+/// `@` holds taken out, and `@`'s list. jj is not started when nothing is ignored. Where the ignore files or jj cannot
+/// answer (an unreadable `.gitignore`, a jj that cannot run or fails, a list that is not UTF-8), nothing is left out
+/// and every entry the walk reaches counts: that costs a rerun and never gives a wrong answer, where an error read as
+/// "everything ignored" would.
+fn left_out(dir: &Path) -> LeftOut {
+    let vcs = GitVcs::default();
+    let (Ok(files), Ok(folders)) = (vcs.folder_ignored_files(dir), vcs.folder_ignored_folders(dir)) else {
+        return LeftOut::default();
     };
-    let mut left: HashSet<String> = ignored
-        .iter()
-        .map(|path| path.components().map(|part| part.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/"))
-        .collect();
-    if left.is_empty() {
+    let mut left = LeftOut {
+        files: files.iter().map(|path| slash_path(path)).collect(),
+        folders: folders.iter().map(|path| slash_path(path)).collect(),
+        held: Vec::new(),
+    };
+    if left.files.is_empty() && left.folders.is_empty() {
         return left;
     }
-    let held = match jj_read(dir, &["file", "list", "-r", "@"]).map(String::from_utf8) {
-        Ok(Ok(held)) => held,
-        _ => return HashSet::new(),
+    let Ok(Ok(held)) = jj_read(dir, &["file", "list", "-r", "@"]).map(String::from_utf8) else {
+        return LeftOut::default();
     };
-    for path in held.lines().filter(|line| !line.is_empty()) {
-        left.remove(path);
+    left.held = held.lines().filter(|line| !line.is_empty()).map(str::to_owned).collect();
+    for path in &left.held {
+        left.files.remove(path);
     }
     left
 }
 
+/// `path`'s components joined with `/`.
+fn slash_path(path: &Path) -> String {
+    path.components().map(|part| part.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/")
+}
+
 /// Adds the entries under `dir`'s subfolder `rel` ("" for `dir` itself) to `entries`, skipping every `.jj` entry of
-/// any type and the files in `left` before reading them. The `.jj` skip is the walk's own, so it holds when `left` is
-/// empty because the ignore files or jj could not answer.
-fn walk(dir: &Path, rel: &str, left: &HashSet<String>, entries: &mut Vec<CoverEntry>) -> Result<(), String> {
+/// any type and the files in `left` before reading them. `inside` says `rel` is in an ignored folder: there, and in an
+/// ignored folder itself, only what `@` holds is read, and `nested_entries` is never asked. The `.jj` skip is the
+/// walk's own, so it holds when `left` is empty because the ignore files or jj could not answer.
+fn walk(dir: &Path, rel: &str, left: &LeftOut, inside: bool, entries: &mut Vec<CoverEntry>) -> Result<(), String> {
     let shown = if rel.is_empty() { "." } else { rel };
     let cannot = |err: std::io::Error| format!("could not read {shown}: {err}");
     for child in std::fs::read_dir(dir.join(rel)).map_err(cannot)? {
@@ -72,16 +101,21 @@ fn walk(dir: &Path, rel: &str, left: &HashSet<String>, entries: &mut Vec<CoverEn
             continue;
         }
         let path = if rel.is_empty() { name.to_owned() } else { format!("{rel}/{name}") };
-        if left.contains(&path) {
+        let ignored = inside || left.folders.contains(&path);
+        if left.files.contains(&path) || (ignored && !left.holds(&path)) {
             continue;
         }
         if let Some(content) = entry_content(&dir.join(&path)).map_err(|err| format!("could not read {path}: {err}"))? {
             entries.push(CoverEntry { path, content });
             continue;
         }
+        if ignored {
+            walk(dir, &path, left, true, entries)?;
+            continue;
+        }
         match nested_entries(dir, &path)? {
             Some(inner) => entries.extend(inner),
-            None => walk(dir, &path, left, entries)?,
+            None => walk(dir, &path, left, false, entries)?,
         }
     }
     Ok(())

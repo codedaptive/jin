@@ -494,6 +494,60 @@ fn real_jj_workspace(dir: &TempDir) -> std::path::PathBuf {
 }
 
 #[test]
+fn outside_state_jj_workspace_checkout_under_ignored_folder() {
+    let dir = TempDir::new();
+    let workspace = real_jj_workspace(&dir);
+    fs::write(workspace.join(".gitignore"), "vendor/\n").unwrap();
+    jj(&workspace, &["st"]);
+    let vendor = workspace.join("vendor");
+    fs::create_dir(&vendor).unwrap();
+    git(&vendor, &["init", "-q"]);
+    fs::write(vendor.join("first.txt"), "first").unwrap();
+    commit(&vendor);
+    let before = outside_folder(&dir, "../ws");
+    fs::write(vendor.join("second.txt"), "second").unwrap();
+    commit(&vendor);
+    assert_eq!(before, outside_folder(&dir, "../ws"), "ignored checkout commit changed the digest");
+}
+
+#[test]
+fn outside_state_jj_workspace_checkout_not_ignored() {
+    let dir = TempDir::new();
+    let workspace = real_jj_workspace(&dir);
+    let vendor = workspace.join("vendor");
+    fs::create_dir(&vendor).unwrap();
+    git(&vendor, &["init", "-q"]);
+    fs::write(vendor.join("first.txt"), "first").unwrap();
+    commit(&vendor);
+    let before = outside_folder(&dir, "../ws");
+    fs::write(vendor.join("second.txt"), "second").unwrap();
+    commit(&vendor);
+    assert_ne!(before, outside_folder(&dir, "../ws"), "non-ignored checkout commit did not change the digest");
+}
+
+#[test]
+fn outside_state_jj_workspace_held_file_under_ignored_git_folder() {
+    let dir = TempDir::new();
+    let workspace = real_jj_workspace(&dir);
+    let vendor = workspace.join("vendor");
+    fs::create_dir(&vendor).unwrap();
+    fs::write(vendor.join("kept.txt"), "before").unwrap();
+    jj(&workspace, &["st"]);
+    fs::write(workspace.join(".gitignore"), "vendor/\n").unwrap();
+    jj(&workspace, &["st"]);
+    jj(&workspace, &["file", "show", "-r", "@", "vendor/kept.txt"]);
+    git(&vendor, &["init", "-q"]);
+    fs::write(vendor.join("other.txt"), "other").unwrap();
+    commit(&vendor);
+    let before = outside_folder(&dir, "../ws");
+    fs::write(vendor.join("third.txt"), "third").unwrap();
+    commit(&vendor);
+    assert_eq!(before, outside_folder(&dir, "../ws"), "ignored checkout commit with a held file changed the digest");
+    fs::write(vendor.join("kept.txt"), "after").unwrap();
+    assert_ne!(before, outside_folder(&dir, "../ws"), "held file edit under ignored checkout did not change the digest");
+}
+
+#[test]
 fn outside_state_jj_ignored_untracked_edit() {
     let dir = TempDir::new();
     let workspace = real_jj_workspace(&dir);
