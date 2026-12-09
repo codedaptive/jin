@@ -3,7 +3,8 @@
 - Date: 2026-12-09
 - Decided by: Bob (question J-RECEIPT-MERGE, option (a), relayed by creator #7630), from Orc-Jin's finding #6875.
   Bob put it first, to be released: the receipt conflicts cost about thirty rebuilds by hand in one night across the
-  fleet.
+  fleet. The rule for a repository that already holds the earlier line (replace it in place) is Orc-Jin's pick
+  (#7632), taken by Designer-Jin while Bob was away.
 
 ## What changed in the spec
 - **Section 4, the check file, and section 7, "Out of review".** The line `ccjin init` adds to `.gitattributes` is
