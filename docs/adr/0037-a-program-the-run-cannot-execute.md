@@ -44,8 +44,9 @@
 - **What changed.** Section 9's `broken` row now covers a program in the repository that is there but whose
   interpreter is not (a script's `#!` program, or a binary's dynamic loader). It fails to start with "no such file",
   as a missing file does. It cannot be executed, and its reason says its interpreter is missing. This answers Kong's
-  finding on runners snpvlryz (Orc-Jin #8021, #8028).
+  finding yxwwvwrs#1, on the squash that added that sentence to section 9 (Orc-Jin #8021, #8028).
 - **Why.** The reason must say whether the program is missing or cannot be executed (above). Jin tells the two apart
   by looking for the file after the start fails. A file that is there and still starts with "no such file" lacks its
-  interpreter; nothing else gives that error. So the reason says what Jin saw, as above. Calling that file "missing"
-  would be false. The verdict was `broken` either way.
+  interpreter. A missing working folder gives that error too, but then the file is not there either, and the reason
+  says "missing". So the reason says what Jin saw, as above. Calling a file that is there "missing" would be false.
+  The verdict was `broken` either way.
