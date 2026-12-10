@@ -46,6 +46,7 @@ support::command_line_tests::a_live_process_has_its_command_line_and_a_gone_one_
 support::git_tests::a_failing_git_panics
 support::git_tests::git_runs_in_the_folder_and_returns_stdout
 support::heartbeat_start_tests::a_heartbeat_dropped_before_its_period_has_written_its_line_once
+support::host_names_tests::host_names_reads_or_names_hostname
 support::install_cargo_shim_tests::the_shim_logs_test_calls_only_and_runs_the_real_cargo
 support::json_parse_tests::broken_text_is_an_error
 support::json_parse_tests::reads_a_nested_object_in_order

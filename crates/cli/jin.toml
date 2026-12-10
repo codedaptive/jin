@@ -5,9 +5,9 @@
 # tests that are not ignored (the helpers' own tests, which start no program; the helper tests that start one are
 # ignored and run with accept).
 # Every test tool that prints a version is declared; POSIX base utilities are assumed. pgrep and hostname are not
-# declared because they print no version, and a declared tool whose version is unreadable never matches (spec s8), so
-# accept would never be proven. The tests start them directly: without pgrep item 10 leaves the check's children
-# running, and without hostname item 22 passes without looking for the host name.
+# declared: on macOS neither prints a version, and a declared tool whose version cannot be read never matches (spec
+# s8), so accept would never answer ccjin run or ccjin status from a receipt there. The tests start them directly:
+# without pgrep item 10 leaves the check's children running, and without hostname item 22 fails, naming hostname.
 [[check]]
 id     = "cli-unit"
 run    = "cargo test --manifest-path Cargo.toml --lib -- --skip integration::"

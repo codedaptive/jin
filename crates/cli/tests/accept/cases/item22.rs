@@ -3,7 +3,7 @@
 use std::fs;
 use std::process::Command;
 
-use crate::support::{ccjin, new_repo, receipt_files, run_case, snapshot};
+use crate::support::{ccjin, host_names, new_repo, receipt_files, run_case, snapshot};
 
 const CHECK_FILE: &str = "[[check]]\nid = \"demo\"\nrun = \"cargo test\"\n";
 
@@ -47,7 +47,14 @@ fn item_22_a_shared_receipt_is_scrubbed() {
             ("the log's \"Compiling\"", "Compiling".to_string()),
             ("the log's \"test result:\"", "test result:".to_string()),
         ];
-        banned.extend(host_names().into_iter().map(|name| ("the host name", name)));
+        let ran = Command::new("hostname")
+            .output()
+            .map(|out| (out.status.success(), out.stdout))
+            .map_err(|e| e.to_string());
+        match host_names(ran) {
+            Ok(names) => banned.extend(names.into_iter().map(|name| ("the host name", name))),
+            Err(why) => c.check(false, &format!("item 22 could not read the host name: {why}")),
+        }
         // Every shared file: the receipt and the lists of test names beside it.
         let shared = snapshot(&repo.join("validation/jin"));
         for (what, value) in &banned {
@@ -60,20 +67,4 @@ fn item_22_a_shared_receipt_is_scrubbed() {
             c.check(holders.is_empty(), &format!("{want}, saw it in {holders:?}"));
         }
     });
-}
-
-/// The machine's host name, and its first label when that differs; only names of three or more characters, so a
-/// short one does not match by chance.
-fn host_names() -> Vec<String> {
-    let full = Command::new("hostname")
-        .output()
-        .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_string())
-        .unwrap_or_default();
-    let short = full.split('.').next().unwrap_or_default().to_string();
-    let mut names = vec![full];
-    if names[0] != short {
-        names.push(short);
-    }
-    names.retain(|name| name.chars().count() >= 3);
-    names
 }
