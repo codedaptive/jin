@@ -10,7 +10,7 @@ use crate::{TestEntry, TestOutcome};
 /// applies: a line with one of vitest's broken phrases, a full-disk line (`find_broken`'s) or the check's `broken_when`
 /// is `broken`, that line the reason; a run killed by a signal (`exit_code` None) is `broken`; a test file that failed
 /// to load or a vitest that failed to start (`build_errors`) is `failed` whatever the exit code, whether or not tests
-/// also failed (spec s10 duty 5); a failed test is `failed` whatever the exit code; an exit code other than 0 is
+/// also failed (spec s10 duty 6); a failed test is `failed` whatever the exit code; an exit code other than 0 is
 /// `failed`, except a run in which no test ran and vitest's own guard printed `No test files found`, which it ends with
 /// exit 1; a run in which no test ran is `no tests` (spec s20 item 8: a run of only skipped tests is one); anything
 /// else is `proven`. The reason: `broken` gives its line (or the signal), a failed build `the build failed: ` and its

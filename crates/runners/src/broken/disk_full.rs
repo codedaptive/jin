@@ -12,4 +12,6 @@ pub(crate) const DISK_FULL: &[&str] = &[
     "Disk quota exceeded",
     // macOS spells it this way.
     "Disc quota exceeded",
+    // No full stop: Windows prints `... exceeded. (os error 1295)`.
+    "The requested file operation failed because the storage quota was exceeded",
 ];

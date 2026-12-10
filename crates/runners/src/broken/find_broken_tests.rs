@@ -71,7 +71,7 @@ fn a_phrase_is_matched_against_the_trimmed_line() {
 #[test]
 fn each_full_disk_line_breaks_a_run_with_no_phrases_given() {
     // (case, output, the broken reason)
-    let rows: [(&str, &str, Option<&str>); 5] = [
+    let rows: [(&str, &str, Option<&str>); 6] = [
         (
             "no space left",
             "  error: failed to write target/x: No space left on device (os error 28)\n",
@@ -88,6 +88,11 @@ fn each_full_disk_line_breaks_a_run_with_no_phrases_given() {
             Some("OSError: [Errno 122] Disk quota exceeded"),
         ),
         ("disc quota on macOS", "write /tmp/x: disc quota exceeded\n", Some("write /tmp/x: disc quota exceeded")),
+        (
+            "storage quota on Windows",
+            "Error: The requested file operation failed because the storage quota was exceeded. (os error 1295)\n",
+            Some("Error: The requested file operation failed because the storage quota was exceeded. (os error 1295)"),
+        ),
         ("out of memory is not a full disk", "fork: Cannot allocate memory\n", None),
     ];
     for (case, output, want) in rows {

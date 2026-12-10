@@ -154,7 +154,7 @@ it, so a run's before and after hashes are never one shared read. One read is sh
     disk, or from its stored blob for a path the folder leaves out. A clean submodule or nested repository is copied;
     one with changes not yet committed refuses the sealed run, as `broken` with the reason.
 - `probed_words(check)`: the leading words of the command `tool_versions` asks its version probes with, read for the
-  check; it runs nothing (spec s7, s10 duty 2). Lossy UTF-8 text for each word; the program as written, not reduced to
+  check; it runs nothing (spec s7, s10 duty 3). Lossy UTF-8 text for each word; the program as written, not reduced to
   its base name. A pytest check: the words through the pytest word the run starts (`python3 -m pytest`,
   `poetry run pytest`), else the program alone. A vitest check whose program is node: the words through the vitest
   script node starts, else all of node's words. A cargo check: the program and the `+<toolchain>` selector when the
@@ -162,7 +162,7 @@ it, so a run's before and after hashes are never one shared read. One read is sh
   UTF-8, two checks with the same kind, runner, folder, `env`, declared `tools` and `probed_words` get the same
   `tool_versions`, given the same files under the root and the same Jin environment.
 - `tool_versions(check, root)`: tool name to version for the check's run under `root`, never running the check (spec
-  s7, s10 duty 2), asked as the check's runner says. A tool the runner records (cargo's `cargo` and `rustc`, go, swift,
+  s7, s10 duty 3), asked as the check's runner says. A tool the runner records (cargo's `cargo` and `rustc`, go, swift,
   vitest's node and vitest, pytest), or the check declares, that cannot be run or read is `(unreadable)`, never left
   out. A pytest a launcher starts is left out only in the exact form `<poetry|uv|pipenv|pdm|rye> run pytest` (after an
   optional `env NAME=VALUE...`), where that launcher's lock at the repository root names pytest. Through `env` or

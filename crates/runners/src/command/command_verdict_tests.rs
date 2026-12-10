@@ -59,7 +59,7 @@ fn a_broken_when_phrase_outranks_a_failure_and_a_signal() {
 #[test]
 fn a_full_disk_line_breaks_a_command_whatever_its_exit() {
     // (case, output, the broken reason)
-    let lines: [(&str, &str, &str); 4] = [
+    let lines: [(&str, &str, &str); 5] = [
         (
             "no space left",
             "step 1 done\n   error: failed to write target/x: No space left on device (os error 28)\n",
@@ -76,6 +76,11 @@ fn a_full_disk_line_breaks_a_command_whatever_its_exit() {
             "OSError: [Errno 122] Disk quota exceeded",
         ),
         ("disc quota on macOS", "step 1 done\n write /tmp/x: Disc quota exceeded\n", "write /tmp/x: Disc quota exceeded"),
+        (
+            "storage quota on Windows",
+            "step 1 done\n  Error: The requested file operation failed because the storage quota was exceeded. (os error 1295)\n",
+            "Error: The requested file operation failed because the storage quota was exceeded. (os error 1295)",
+        ),
     ];
     for (case, output, reason) in lines {
         for exit_code in [Some(0), Some(1)] {

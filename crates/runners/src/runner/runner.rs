@@ -1,4 +1,4 @@
-//! `Runner`: one runner's answers to the seven duties of spec s10, to s13 `--reach`, to s7's build time and to s8's
+//! `Runner`: one runner's answers to the eight duties of spec s10, to s13 `--reach`, to s7's build time and to s8's
 //! learning run, as function pointers and constant tables.
 //!
 //! No sibling unit tests: it holds no logic. Each runner's values are proved by the tests of the functions it names
@@ -23,29 +23,29 @@ pub(crate) struct Runner {
     pub(crate) name: &'static str,
     /// s10 duty 1: the repository-relative files that pin the toolchain and dependencies, added to every cover.
     pub(crate) pinning_files: &'static [&'static str],
-    /// s10 duty 2: the tools that must be installed before the run starts.
+    /// s10 duty 3: the tools that must be installed before the run starts.
     pub(crate) tools: &'static [&'static str],
-    /// s10 duty 2: the tool versions the receipt records; `None` records none of the runner's own. The check's
+    /// s10 duty 3: the tool versions the receipt records; `None` records none of the runner's own. The check's
     /// declared tools are recorded whatever it says.
     pub(crate) versions: Option<Versions>,
-    /// s10 duty 2: how each tool is asked its version, except a tool with a `tool_form` row, which is asked its row's
+    /// s10 duty 3: how each tool is asked its version, except a tool with a `tool_form` row, which is asked its row's
     /// way; `None` asks `<tool> --version`. A probe that gives no form for a tool leaves it `(unreadable)`.
     pub(crate) version_probe: Option<VersionProbe>,
-    /// s10 duty 2: whether each tool is asked its version for a run of a command (`ProbePlan`), given the tool, the
+    /// s10 duty 3: whether each tool is asked its version for a run of a command (`ProbePlan`), given the tool, the
     /// run's command and a reader that gives the text of a file named relative to the repository root (None when it
     /// is absent or unreadable), so a lock file can say a launcher's pytest is pinned; `None`: every tool is asked.
     pub(crate) probe_plan: Option<PlanProbe>,
-    /// s10 duties 3, 4, 5 and 7: one entry per test, no test ran, a failed build told from failed tests with its
+    /// s10 duties 4, 5, 6 and 8: one entry per test, no test ran, a failed build told from failed tests with its
     /// first errors, and the phrases that mean the run broke. `None`: the runner is not filled, so its checks are
     /// `not available` naming it.
     pub(crate) read_run: Option<ReadRun>,
-    /// s10 duty 7: the runner's phrases that mean the run broke, so a run that printed one keeps its reader's
+    /// s10 duty 8: the runner's phrases that mean the run broke, so a run that printed one keeps its reader's
     /// outcome whatever its exit (`cannot_execute`). The shared full-disk lines are `find_broken`'s own, not listed
     /// here.
     pub(crate) broken_phrases: &'static [&'static str],
     /// Whether the run is read from the check's `results` file (moved aside before the run) rather than its output.
     pub(crate) results_file: bool,
-    /// s10 duty 6: the command for a named set of tests (`--failed`, `--only`, and the one rerun of a failed run's
+    /// s10 duty 7: the command for a named set of tests (`--failed`, `--only`, and the one rerun of a failed run's
     /// failing tests); `None` runs `run` whole and reruns nothing, as does the command's own None, which covers a run
     /// that does not start the runner's tool (`make test`, `env make go test`).
     pub(crate) named_command: Option<NamedCommand>,
