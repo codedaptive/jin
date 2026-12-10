@@ -4,6 +4,7 @@ use receipts::{Outcome, Verdict};
 
 use super::in_repository_but::in_repository_but;
 use super::shell_not_found::shell_not_found;
+use crate::broken::find_broken;
 use crate::cargo::could_not_execute;
 use crate::text::RunLog;
 
@@ -15,7 +16,11 @@ const NOT_EXECUTED: [&str; 4] = ["Permission denied", "cannot execute", "Exec fo
 /// code; `None` when the run says no such thing, so its reader's outcome stands. A program not in the repository
 /// (`inside` says which are) is `not available`, naming it, as a machine lacking an installed tool (spec s7, s9), only
 /// when it is missing: exit 127 with a shell's not-found line, or cargo's os error 2. Every other exit this names is
-/// `broken`, saying nothing about the code (spec s9), with the reasons below. An exit 0 is always `None`. In order:
+/// `broken`, saying nothing about the code (spec s9), with the reasons below. An exit 0 is always `None`, and so is a
+/// run that printed a broken phrase (`find_broken`: the runner's `phrases`, the check's `broken_when` or a full-disk
+/// line; `phrases` are the reader's as listed, so a go line `module_absent` reads as the code's fault counts too): it
+/// keeps its reader's outcome whatever its exit, `broken` with that phrase's line unless the reader reads the line
+/// otherwise, even when a program in the repository also failed (spec s10, s20 item 8). Else, in order:
 /// - cargo said it could not execute a program (`could_not_execute`): `not available` naming the program when its os
 ///   error is 2 (missing) and it is not inside; `broken` with `<program> is in the repository but missing: <reason>`
 ///   when its os error is 2 and it is inside, or `<program> is in the repository but cannot be executed: <reason>`
@@ -32,8 +37,10 @@ pub(crate) fn cannot_execute(
     log: &RunLog<'_>,
     program: &str,
     inside: &dyn Fn(&str) -> bool,
+    phrases: &[&str],
+    broken_when: &[String],
 ) -> Option<Outcome> {
-    if code == 0 {
+    if code == 0 || find_broken(log.plain_lines(), phrases, broken_when).is_some() {
         return None;
     }
     let outcome = |verdict, reason| Some(Outcome { verdict, reason, exit_code: Some(code) });

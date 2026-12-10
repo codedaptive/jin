@@ -248,18 +248,20 @@ repository (the one the run started, even when the shell's line names another fi
 `<program> is in the repository but cannot be executed: exit 126`, for one outside it
 `exit 126: the program could not be executed`, each followed by `: <line>` when the log's last line holds "Permission
 denied", "cannot execute", "Exec format error" or "bad interpreter". A 127 without such a line, and an in-repository
-program, are also `broken`.
+program, are also `broken`. These exec readings are for a run that printed no broken phrase; `read_exited` lets the
+reader keep the outcome of one that did.
 
 - `broken::find_broken(lines, builtin, extra)`: the first of `lines` (a run's `text::RunLog::plain_lines`, colour
-  already stripped), trimmed, containing a phrase of the runner's or the check's `broken_when`, ignoring case, or
-  `None`. An empty phrase is left out.
+  already stripped), trimmed, containing a phrase of the runner's, the check's `broken_when`, or a full-disk line
+  (`DISK_FULL`, read whatever the others hold), ignoring case, or `None`. An empty phrase is left out.
 - `command::command_verdict(exit_code, log, broken_when)`: a `command` check's outcome from its `text::RunLog`:
-  `broken` on a `broken_when` line or a signal, else `proven` on exit 0 and `failed` otherwise. It never gives
-  `no tests`.
+  `broken` on a full-disk line or a `broken_when` line, whatever the exit code, or on a signal; else `proven` on
+  exit 0 and `failed` otherwise. It never gives `no tests`.
 - `junit::read_junit(reader)`: the entries of a JUnit XML file read from `reader` as it streams, or an error naming why
   it cannot be read.
 - `junit::junit_verdict(..)`: the outcome of a run whose results are that file; results that cannot be read are
-  `broken`, never a pass.
+  `broken`, never a pass. A full-disk line or a `broken_when` line in the log is `broken` with that line, before
+  anything else.
 - `text::strip_colour(text)`: the text without terminal escape sequences.
 - `text::RunLog`: a run's log, read one line at a time and never held whole: `RunLog::file(path)` for a log file,
   `RunLog::text(text)` for text a caller already holds. `lines()` and `plain_lines()` (colour stripped from the stream,
@@ -278,12 +280,16 @@ program, are also `broken`.
     when `cargo_home` is `None`; `cargo_home` (`Option<&OsStr>`) is the cargo home Jin reads from its environment for
     an ordinary run: the check's own `CARGO_HOME`, else the inherited one, else `HOME` (or `USERPROFILE`) `/.cargo`,
     and `None` when none of `CARGO_HOME`, `HOME` and `USERPROFILE` is set. Command checks: their exit code is the
-    verdict (s10). For every check, runner checks included, `read_exited` gives `cannot_execute`'s outcome in place of
-    the reader's on exit 126 or 127, and on cargo's could-not-execute line with any non-zero exit.
+    verdict unless the run broke (a full-disk line or `broken_when`, s10). For every check, runner checks included,
+    `read_exited` gives `cannot_execute`'s outcome in place of the reader's on exit 126 or 127, and on cargo's
+    could-not-execute line with any non-zero exit, unless the run printed a broken phrase (the runner's
+    `broken_phrases`, the check's `broken_when`, or a full-disk line); such a run keeps its reader's outcome whatever
+    its exit.
   - `failed_command(run, names)` (`swift`: `filter_command`): the `run` words narrowed to the named tests, or `None` to
     run whole. `pytest`'s is also its reach command.
   - `pinning_files()` and `BROKEN_PHRASES`: the files that pin the toolchain and the phrases that mean a run broke;
-    for cargo, its offline marks (`OFFLINE_MARKS`, in `offline_cold_cache`) also make a run broken.
+    for cargo, its offline marks (`OFFLINE_MARKS`, in `offline_cold_cache`) also make a run broken. The operating
+    system's full-disk lines (`DISK_FULL`) are read for every runner beside these.
   - The tool's version parsers: `cargo::parse_version`, `cargo::parse_rustc_version`, `pytest::parse_version` and
     `swift::parse_swift_version`; each gives `None` for any other output.
   - `swift::xctest_entries`, `swift::testing_entries` and `swift::testing_name`: the two libraries' halves of

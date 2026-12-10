@@ -2,8 +2,6 @@
 pub const BROKEN_PHRASES: &[&str] = &[
     // pytest itself crashed (a plugin or conftest hook raised): every line of its traceback starts with this.
     "INTERNALERROR>",
-    // The disk filled: pytest or a test could not write.
-    "No space left on device",
     // An option a missing plugin owns (`--cov` without pytest-cov): pytest stopped at its arguments, so the run
     // never reached the code.
     "error: unrecognized arguments",

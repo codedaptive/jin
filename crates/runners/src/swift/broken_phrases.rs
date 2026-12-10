@@ -6,8 +6,6 @@
 /// SwiftPM's and its tools' phrases that mean a run said nothing about the code, matched by `find_broken` ignoring
 /// case.
 pub const BROKEN_PHRASES: &[&str] = &[
-    // The disk filled: the build or a test could not write.
-    "No space left on device",
     // Another SwiftPM holds the package's build folder, so this one waited on it rather than ran.
     "Another instance of SwiftPM is already running using",
     // The dependencies would not resolve or fetch, so nothing was built.

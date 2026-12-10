@@ -244,7 +244,7 @@ fn a_run_killed_by_a_signal_is_broken() {
 }
 
 #[test]
-fn a_cargo_broken_phrase_is_broken_whatever_the_exit() {
+fn a_full_disk_line_is_broken_whatever_the_exit() {
     let output = format!("{PASSED}error: failed to write target: No space left on device (os error 28)\n");
     let reason = "error: failed to write target: No space left on device (os error 28)";
     assert_eq!(cargo_verdict(&output, Some(0), &[]), outcome(Verdict::Broken, reason, Some(0)));
@@ -263,7 +263,7 @@ fn the_checks_own_broken_when_phrase_is_broken() {
 }
 
 #[test]
-fn a_broken_phrase_outranks_a_build_failure() {
+fn a_full_disk_line_outranks_a_build_failure() {
     let reason = "error: failed to write /tmp/target/debug/deps/libadder.rlib: No space left on device (os error 28)";
     let output = format!("{reason}\n{BUILD_FAILED}");
     assert_eq!(

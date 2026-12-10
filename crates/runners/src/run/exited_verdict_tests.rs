@@ -66,10 +66,10 @@ fn a_command_is_read_by_its_exit_code_with_no_entries() {
 
 #[test]
 fn a_broken_when_phrase_breaks_a_command() {
-    let phrases = vec!["disk quota exceeded".to_string()];
+    let phrases = vec!["registry unreachable".to_string()];
     assert_eq!(
-        verdict(Reader::Command, &phrases, 0, "write: disk quota exceeded\n", None),
-        (outcome(Verdict::Broken, "write: disk quota exceeded", 0), vec![])
+        verdict(Reader::Command, &phrases, 0, "fetch: registry unreachable\n", None),
+        (outcome(Verdict::Broken, "fetch: registry unreachable", 0), vec![])
     );
 }
 
@@ -160,7 +160,7 @@ fn a_command_keeps_its_exit_code_verdict_with_the_entries_its_runner_counted() {
             None,
         )
     };
-    let phrases = vec!["disk quota exceeded".to_string()];
+    let phrases = vec!["registry unreachable".to_string()];
     let read = || vec![TestEntry::new("adds", TestOutcome::Passed), TestEntry::new("subtracts", TestOutcome::Failed)];
     let rows = [
         ("failed tests, exit 0", counted(&[], 0, CARGO_ONE_FAILED), (outcome(Verdict::Proven, "", 0), read())),
@@ -168,8 +168,8 @@ fn a_command_keeps_its_exit_code_verdict_with_the_entries_its_runner_counted() {
         ("no tests in the output", counted(&[], 0, "lint clean\n"), (outcome(Verdict::Proven, "", 0), vec![])),
         (
             "a broken_when phrase",
-            counted(&phrases, 0, "write: disk quota exceeded\n"),
-            (outcome(Verdict::Broken, "write: disk quota exceeded", 0), vec![]),
+            counted(&phrases, 0, "fetch: registry unreachable\n"),
+            (outcome(Verdict::Broken, "fetch: registry unreachable", 0), vec![]),
         ),
         (
             "offline text, exit 2",

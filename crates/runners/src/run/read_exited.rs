@@ -34,8 +34,10 @@ use crate::TestEntry;
 /// could-not-execute line, gets `cannot_execute`'s outcome in place of the reader's, given `program` (the program the
 /// run started), a program being the repository's when, taken from `cwd` (the folder the run started in), it is under
 /// `root` (the top folder of the tree the run happened in) or its resolved form, since cargo names paths as its own
-/// resolved folder gives them (`/private/var` for `/var` on macOS). A log that cannot be read stays `broken` whatever
-/// either says.
+/// resolved folder gives them (`/private/var` for `/var` on macOS). A run that printed a broken phrase (the runner's
+/// `broken_phrases` as listed, the check's `broken_when` or a full-disk line) keeps the reader's outcome whatever its
+/// exit, which need not be `broken` for a go line `module_absent` reads as the code's fault. A log that cannot be read
+/// stays `broken` whatever either says.
 #[allow(clippy::too_many_arguments)] // the run's own parts, as `run_check_with` and `rerun_failed` hold them
 pub(crate) fn read_exited(
     check: &Check,
@@ -76,7 +78,16 @@ pub(crate) fn read_exited(
     let roots = repo_roots(root);
     let roots = roots.each_ref().map(PathBuf::as_path);
     let inside = |named: &str| inside_repo(named, cwd, &roots);
-    let outcome = cannot_execute(code, &run_log, program, &inside).unwrap_or(outcome);
+    // A `command` reader has no runner, so only the check's `broken_when` and the full-disk lines are its phrases.
+    let outcome = cannot_execute(
+        code,
+        &run_log,
+        program,
+        &inside,
+        reader.runner().map_or(&[][..], |runner| runner.broken_phrases),
+        &check.broken_when,
+    )
+    .unwrap_or(outcome);
     match run_log.error() {
         Some(error) => unread(&error),
         None => (outcome, entries, read),

@@ -3,6 +3,7 @@
 //! No sibling unit tests: it holds no logic. Each function it names has its own tests, and the zone test
 //! `tests/run_check/swift.rs` reads it through the registry.
 
+use super::broken_phrases::BROKEN_PHRASES;
 use super::build_seconds::build_seconds;
 use super::filter_command::filter_command;
 use super::pinning_files::pinning_files;
@@ -20,6 +21,7 @@ pub(crate) const RUNNER: Runner = Runner {
     version_probe: None,
     probe_plan: None,
     read_run: Some(swift_read),
+    broken_phrases: BROKEN_PHRASES,
     results_file: false,
     named_command: Some(filter_command),
     reach_command: None,

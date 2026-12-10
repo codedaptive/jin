@@ -11,13 +11,14 @@ use super::word::word;
 use crate::broken::find_broken;
 
 /// The first of a go run's transcript `lines`, in output order, that says the run broke, trimmed: one `find_broken`
-/// finds with go's `BROKEN_PHRASES` or the check's `broken_when`; one whose module error (where `wrapper_text` reads
-/// one, given the line before) holds a fetch `module_fetch_broken` reads as broken (a 404 or 410 there is broken
-/// unless `wrapper_text` marks it the code's and `innermost` finds it outside the checksum database); or one whose
-/// module error holds go's failed `git ls-remote` (direct mode), broken whatever git or ssh printed. For the last, the
-/// line given is the first tab-led line right after it (git's stderr, a tab before each line), or that line itself
-/// when the next line is not tab-led or the log ends. On a line `module_absent` reads as the code's fault, go's
-/// phrases do not apply; `broken_when` and a fetch failure `module_fetch_broken` reads after a module error still do.
+/// finds with go's `BROKEN_PHRASES`, its full-disk lines or the check's `broken_when`; one whose module error (where
+/// `wrapper_text` reads one, given the line before) holds a fetch `module_fetch_broken` reads as broken (a 404 or 410
+/// there is broken unless `wrapper_text` marks it the code's and `innermost` finds it outside the checksum database);
+/// or one whose module error holds go's failed `git ls-remote` (direct mode), broken whatever git or ssh printed. For
+/// the last, the line given is the first tab-led line right after it (git's stderr, a tab before each line), or that
+/// line itself when the next line is not tab-led or the log ends. On a line `module_absent` reads as the code's fault,
+/// go's phrases do not apply; the full-disk lines, `broken_when` and a fetch failure `module_fetch_broken` reads after
+/// a module error still do.
 pub(crate) fn go_broken(lines: impl IntoIterator<Item = String>, broken_when: &[String]) -> Option<String> {
     let mut git_wrapper: Option<String> = None;
     let mut previous = String::new();

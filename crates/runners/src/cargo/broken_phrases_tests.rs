@@ -8,12 +8,6 @@ fn found(line: &str) -> Option<String> {
 }
 
 #[test]
-fn a_full_disk_is_broken() {
-    let line = "error: failed to write /tmp/target/debug/deps/libadder.rlib: No space left on device (os error 28)";
-    assert_eq!(found(line), Some(line.to_string()));
-}
-
-#[test]
 fn a_dependency_that_would_not_resolve_is_broken() {
     for line in [
         "error: failed to select a version for `serde`.",

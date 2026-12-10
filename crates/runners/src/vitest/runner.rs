@@ -3,6 +3,7 @@
 //! No sibling unit tests: it holds no logic. Each function it names has its own tests (`vitest_read`: those of the
 //! functions it joins), and `tests/run_check/vitest.rs` reads it through the registry.
 
+use super::broken_phrases::BROKEN_PHRASES;
 use super::failed_command::failed_command;
 use super::pinning_files::pinning_files;
 use super::reach_command::reach_command;
@@ -25,6 +26,7 @@ pub(crate) const RUNNER: Runner = Runner {
     version_probe: Some(vitest_version_probe),
     probe_plan: Some(vitest_probe_plan),
     read_run: Some(vitest_read),
+    broken_phrases: BROKEN_PHRASES,
     results_file: false,
     named_command: Some(failed_command),
     reach_command: Some(reach_command),

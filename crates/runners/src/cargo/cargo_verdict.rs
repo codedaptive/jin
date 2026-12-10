@@ -11,25 +11,25 @@ use crate::text::RunLog;
 use crate::{TestEntry, TestOutcome};
 
 /// The outcome of a cargo check's finished run, from its log, the test entries `read_tests` reads from that log, and
-/// its exit code (spec s9, s10). The first that applies: a line with one of cargo's broken phrases or the check's
-/// `broken_when` is `broken`, that line the reason; a run killed by a signal (`exit_code` None) is `broken`; a run
-/// with a gap between libtest's summary and the per-test results read (`unread_results`) in which any libtest
-/// summary counts a failed test is `broken`, the reason naming each gap. Otherwise the gap's text, or nothing, is
-/// the reason of the branch that applies next: a build that failed is `failed`, its reason `the build failed: ` and
-/// the first errors `build_errors` reads, joined by `; ` on one line, then `; ` and the gap's text when there is a
-/// gap; it is checked before failed tests since a failed build leaves its tests unrun, and read only on an exit
-/// code other than 0, since cargo cannot finish a failed build with 0 and a passing test may print an `error[E...]`
-/// line; a failed entry is `failed` whatever the exit code; an exit code other than 0 is `failed`, except a run in
-/// which no test ran and nextest's own no-tests guard printed `error: no tests to run` (spec s20 item 8: only
-/// skipped tests is `no tests`); a run in which no test ran is `no tests`; anything else is `proven`. Last, a
-/// `failed` or `broken` outcome whose log shows cargo was offline is `broken` (`offline_cold_cache`), its reason
-/// ending with how to fill `cargo_home`, the cargo home the run used, or saying none of `CARGO_HOME`, `HOME` and
-/// `USERPROFILE` is set. The outcome carries `exit_code` as given. `hung` is decided by `run_check`, which knows it
+/// its exit code (spec s9, s10). The first that applies: a line with one of cargo's broken phrases, a full-disk line
+/// (`find_broken`'s) or the check's `broken_when` is `broken`, that line the reason; a run killed by a signal
+/// (`exit_code` None) is `broken`; a run with a gap between libtest's summary and the per-test results read
+/// (`unread_results`) in which any libtest summary counts a failed test is `broken`, the reason naming each gap.
+/// Otherwise the gap's text, or nothing, is the reason of the branch that applies next: a build that failed is
+/// `failed`, its reason `the build failed: ` and the first errors `build_errors` reads, joined by `; ` on one line,
+/// then `; ` and the gap's text when there is a gap; it is checked before failed tests since a failed build leaves its
+/// tests unrun, and read only on an exit code other than 0, since cargo cannot finish a failed build with 0 and a
+/// passing test may print an `error[E...]` line; a failed entry is `failed` whatever the exit code; an exit code other
+/// than 0 is `failed`, except a run in which no test ran and nextest's own no-tests guard printed `error: no tests to
+/// run` (spec s20 item 8: only skipped tests is `no tests`); a run in which no test ran is `no tests`; anything else is
+/// `proven`. Last, a `failed` or `broken` outcome whose log shows cargo was offline is `broken` (`offline_cold_cache`),
+/// its reason ending with how to fill `cargo_home`, the cargo home the run used, or saying none of `CARGO_HOME`, `HOME`
+/// and `USERPROFILE` is set. The outcome carries `exit_code` as given. `hung` is decided by `run_check`, which knows it
 /// stopped the run; `not available` by `run_check` for a tool missing before the run, and by `read_exited`
-/// (`cannot_execute`) for an exited run naming a program outside the repository. This reads only a run that ended,
-/// and `read_exited` then lets `cannot_execute` replace a non-zero exit's outcome for exit 126 or 127, or when the
-/// log has cargo's `could not execute process` or exit status 126 line. Each rule that reads the log does so in a
-/// pass of its own, line by line.
+/// (`cannot_execute`) for an exited run naming a program outside the repository. This reads only a run that ended, and
+/// `read_exited` then lets `cannot_execute` replace a non-zero exit's outcome for exit 126 or 127, or when the log has
+/// cargo's `could not execute process` or exit status 126 line, unless a broken phrase broke the run. Each rule that
+/// reads the log does so in a pass of its own, line by line.
 pub fn cargo_verdict(
     log: &RunLog<'_>,
     entries: &[TestEntry],

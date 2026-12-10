@@ -1,7 +1,6 @@
 /// vitest's phrases that mean a run said nothing about the code, matched by `find_broken` ignoring case.
 pub const BROKEN_PHRASES: &[&str] = &[
-    // The disk filled: vitest or a test could not write.
-    "No space left on device",
+    // Node's error code for a full disk.
     "ENOSPC",
     // The process ran out of file handles.
     "EMFILE: too many open files",

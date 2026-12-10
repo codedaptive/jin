@@ -1,7 +1,5 @@
 /// cargo's phrases that mean a run said nothing about the code, matched by `find_broken` ignoring case.
 pub const BROKEN_PHRASES: &[&str] = &[
-    // The disk filled: the build or a test could not write.
-    "No space left on device",
     // The dependencies would not resolve.
     "failed to select a version for",
     "no matching package named",

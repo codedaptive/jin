@@ -42,6 +42,14 @@ fn a_broken_when_line_wins_over_everything() {
 }
 
 #[test]
+fn a_full_disk_line_is_broken_even_with_tests_passed_and_exit_zero() {
+    assert_eq!(
+        verdict_for(&read(&[PASSED]), Some(0), "test t0 ok\n  OSError: No space left on device\n", &[]),
+        outcome(Verdict::Broken, "OSError: No space left on device", Some(0))
+    );
+}
+
+#[test]
 fn unreadable_results_are_broken_with_the_reason_even_on_exit_zero() {
     let unreadable = Err("the results file is empty".to_string());
     assert_eq!(

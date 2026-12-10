@@ -11,19 +11,20 @@ Swift Testing's 'Test run with N tests' or 'No matching test cases were run'";
 
 /// The outcome of a swift check's finished run, from its log, read line by line, its exit code and its test `entries`
 /// (`read_tests`) (spec s9, s10). The log may come from either SwiftPM build system (native or Swift Build); both are
-/// read the same way. The first that applies: a line with one of the swift runner's broken phrases or the check's
-/// `broken_when` is `broken`, that line the reason; a run killed by a signal (`exit_code` None) is `broken`; a build
-/// that failed (an exit code other than 0, which SwiftPM gives one with `error: Build failed`, and errors
-/// `build_errors` reads) is `failed`, its reason `the build failed: ` and those first errors joined by `; ` on one
-/// line, checked before failed tests since a failed build leaves its tests unrun; a failed test is `failed` whatever
-/// the exit code, and any other exit code than 0 is `failed`, both with an empty reason; a run whose log, colour
-/// stripped, has none of the lines the reader knows (XCTest's `Executed N tests`, Swift Testing's `Test run with N
-/// tests`, `No matching test cases were run`) is `broken`, since nothing shows whether tests ran; a run in which no
-/// test ran is `no tests`; anything else is `proven`. The reason is empty but for `broken` and a failed build; the
-/// outcome carries `exit_code` as given. `hung` is decided by `run_check`, which knows it stopped the run;
-/// `not available` by `run_check` for a tool missing before the run, and by `read_exited` (`cannot_execute`) for an
-/// exited run naming a program outside the repository. `read_exited` then lets `cannot_execute` replace a non-zero
-/// exit's outcome for exit 126 or 127, or cargo's could-not-execute line.
+/// read the same way. The first that applies: a line with one of the swift runner's broken phrases, a full-disk line
+/// (`find_broken`'s) or the check's `broken_when` is `broken`, that line the reason; a run killed by a signal
+/// (`exit_code` None) is `broken`; a build that failed (an exit code other than 0, which SwiftPM gives one with
+/// `error: Build failed`, and errors `build_errors` reads) is `failed`, its reason `the build failed: ` and those first
+/// errors joined by `; ` on one line, checked before failed tests since a failed build leaves its tests unrun; a
+/// failed test is `failed` whatever the exit code, and any other exit code than 0 is `failed`, both with an empty
+/// reason; a run whose log, colour stripped, has none of the lines the reader knows (XCTest's `Executed N tests`,
+/// Swift Testing's `Test run with N tests`, `No matching test cases were run`) is `broken`, since nothing shows
+/// whether tests ran; a run in which no test ran is `no tests`; anything else is `proven`. The reason is empty but for
+/// `broken` and a failed build; the outcome carries `exit_code` as given. `hung` is decided by `run_check`, which
+/// knows it stopped the run; `not available` by `run_check` for a tool missing before the run, and by `read_exited`
+/// (`cannot_execute`) for an exited run naming a program outside the repository. `read_exited` then lets
+/// `cannot_execute` replace a non-zero exit's outcome for exit 126 or 127, or cargo's could-not-execute line, unless a
+/// broken phrase broke the run.
 pub fn swift_verdict(
     log: &RunLog<'_>,
     exit_code: Option<i32>,

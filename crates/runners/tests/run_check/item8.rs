@@ -29,14 +29,14 @@ fn only_ignored_cargo_tests_are_no_tests() {
 #[test]
 fn broken_phrase_in_command_output_breaks_the_run() {
     let dir = TempDir::new();
-    let mut check = check(Kind::Command, None, &shell("echo 'disk quota exceeded'", "echo disk quota exceeded"));
-    check.broken_when.push("disk quota exceeded".into());
+    let mut check = check(Kind::Command, None, &shell("echo 'registry unreachable'", "echo registry unreachable"));
+    check.broken_when.push("registry unreachable".into());
 
     let result = dir.run(&check);
     assert_eq!(result.outcome.verdict, Verdict::Broken, "{}", result.outcome.reason);
-    assert!(result.outcome.reason.contains("disk quota exceeded"), "{}", result.outcome.reason);
+    assert!(result.outcome.reason.contains("registry unreachable"), "{}", result.outcome.reason);
     assert!(result.entries.is_empty());
-    assert!(fs::read_to_string(dir.outside("output.log")).unwrap().contains("disk quota exceeded"));
+    assert!(fs::read_to_string(dir.outside("output.log")).unwrap().contains("registry unreachable"));
 }
 
 #[test]
