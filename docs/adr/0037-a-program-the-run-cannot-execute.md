@@ -39,3 +39,13 @@
   or cargo's line stays in the run's kept log.
 - **"Cannot be executed", not "lacks its exec bit".** Os error 13 also comes from a folder without search permission
   or a filesystem mounted without exec, so the reason says what Jin saw, not a guess at why.
+
+## Added later the same day: a program whose interpreter is missing
+- **What changed.** Section 9's `broken` row now covers a program in the repository that is there but whose
+  interpreter is not (a script's `#!` program, or a binary's dynamic loader). It fails to start with "no such file",
+  as a missing file does. It cannot be executed, and its reason says its interpreter is missing. This answers Kong's
+  finding on runners snpvlryz (Orc-Jin #8021, #8028).
+- **Why.** The reason must say whether the program is missing or cannot be executed (above). Jin tells the two apart
+  by looking for the file after the start fails. A file that is there and still starts with "no such file" lacks its
+  interpreter; nothing else gives that error. So the reason says what Jin saw, as above. Calling that file "missing"
+  would be false. The verdict was `broken` either way.
