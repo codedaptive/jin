@@ -30,7 +30,6 @@ pub(super) struct RunPlan<'a, 'f> {
     /// `--live`: the run's output also passes through on stderr.
     pub live: bool,
     /// The narrowing the answer was asked under, its outside state replaced by a read made before the run takes its
-    /// locks (`run_one`); a caller waiting on another run is answered by that run's receipt only under it, and the
-    /// run's receipt records its outside state.
+    /// locks (`run_one`), used for the wait and the plan; the receipt records the read made under them (`run_locked`).
     pub narrowing: &'a Narrowing,
 }

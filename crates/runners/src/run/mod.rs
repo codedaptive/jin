@@ -2,14 +2,15 @@
 //! the watch over the run through procio, the outcome and test entries the check's reader gives what the run left,
 //! the one rerun of a failed run's failing tests, the build time its log shows, the names of the tests it skipped,
 //! whether the covered code stood still during the run, and the tests that went missing.
-//! Past the 150-line limit because it is the module's bridge: declarations and re-exports only, one or two lines
-//! per file of the module.
+//! Past the 150-line ceiling because each source file's sibling test file is declared test-only here, one
+//! `#[cfg(test)]` pair per file (small-code-files charter, Tests, line 60; the header reason is its line 40).
 
 mod before_and_package;
 mod broken;
 mod build_time_from;
 mod build_time_from_log;
 mod bun_starts;
+mod cannot_execute;
 mod check_run;
 mod clean_version_output;
 mod command_word;
@@ -19,6 +20,7 @@ mod exited_verdict;
 mod flaky_verdict;
 mod hash_after;
 mod hatch_starts;
+mod inside_repo;
 mod launched_at;
 mod merge_rerun;
 mod missing_for;
@@ -49,6 +51,7 @@ mod reader_for;
 mod reader_named;
 mod reader_report_command;
 mod reader_runner;
+mod repo_roots;
 mod rerun_failed;
 mod rerun_names;
 mod results_path;
@@ -62,11 +65,13 @@ mod run_options;
 mod run_words;
 mod rustup_starts;
 mod rye_starts;
+mod shell_not_found;
 mod skipped_names;
 mod stood_still;
 mod tool_at;
 mod tool_form;
 mod tool_versions;
+mod unfound_tool;
 mod uv_starts;
 mod version_limit;
 mod version_output;
@@ -86,6 +91,8 @@ mod build_time_tests;
 #[cfg(test)]
 mod bun_starts_tests;
 #[cfg(test)]
+mod cannot_execute_tests;
+#[cfg(test)]
 mod check_run_tests;
 #[cfg(test)]
 mod command_word_tests;
@@ -99,6 +106,8 @@ mod exited_verdict_tests;
 mod flaky_verdict_tests;
 #[cfg(test)]
 mod hatch_starts_tests;
+#[cfg(test)]
+mod inside_repo_tests;
 #[cfg(test)]
 mod launched_at_tests;
 #[cfg(test)]
@@ -154,6 +163,8 @@ mod rustup_starts_tests;
 #[cfg(test)]
 mod rye_starts_tests;
 #[cfg(test)]
+mod shell_not_found_tests;
+#[cfg(test)]
 mod skipped_names_tests;
 #[cfg(test)]
 mod stood_still_tests;
@@ -163,6 +174,8 @@ mod test_check;
 mod tool_at_tests;
 #[cfg(test)]
 mod tool_form_tests;
+#[cfg(test)]
+mod unfound_tool_tests;
 #[cfg(test)]
 mod uv_starts_tests;
 #[cfg(test)]

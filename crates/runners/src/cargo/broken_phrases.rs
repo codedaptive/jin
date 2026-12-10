@@ -12,4 +12,8 @@ pub const BROKEN_PHRASES: &[&str] = &[
     "Could not resolve host",
     "network failure",
     "failed to update registry",
+    // The compiler wrapper (sccache) refused to run: it could not identify the compiler, or incremental builds are
+    // on; nothing was built.
+    "sccache: caused by: Compiler not supported",
+    "sccache: incremental compilation is prohibited",
 ];

@@ -394,8 +394,8 @@ folder lock first unless the check is `parallel`, then the check's lock, both le
     when a newest valid receipt of this platform is kept for `key` and the valid receipts of `key` that answer do not
     dispute, remove the older receipts of the platform, of any key and any scope (`not available` aside), whose build
     signature does not check or, for a reach receipt, whose carried base receipt is not validly signed, and return
-    their ids; older valid receipts stay. Then remove the lists in the check's directory folder, and in each store
-    folder a receipt was removed from, that no receipt file names. A valid reach receipt and other platforms' receipts
+    their ids; older valid receipts stay. Then remove the lists in the check's directory folder and its legacy folder
+    (both under `validation/jin/`) that no receipt file names. A valid reach receipt and other platforms' receipts
     are never removed. It writes the index only when it removed a receipt or a list. The locked form takes the folder
     lock (unless `parallel`), then the check's lock, and skips them only when nothing would be removed and no unnamed
     list is there.

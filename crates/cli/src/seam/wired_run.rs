@@ -29,7 +29,7 @@ use std::path::Path;
 /// code and package paths made from it; every other check reads the folder itself at its start. One `CheckIndex` over
 /// the check files serves every selected check, so each file is parsed at most once in the call. One `OutsideReads`
 /// serves the call's answers from receipts with one read per outside input, and every read it keeps is dropped whenever
-/// a check starts its command (spec s8); a run reads its check's inputs again.
+/// a check that runs reads its inputs fresh (spec s8); a run reads them before it takes its locks and again under them.
 pub(crate) fn wired_run(folder: &Path, args: &RunArgs) -> Result<RunOutcome, SeamError> {
     let (top, selected, files, local, mut first_read) = match &args.adhoc {
         Some(words) => (

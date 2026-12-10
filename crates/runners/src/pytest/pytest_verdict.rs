@@ -21,8 +21,10 @@ const NO_TESTS_COLLECTED: i32 = 5;
 /// anything else is `proven`. Only `broken` and a failed collection carry a reason: the receipt and `ccjin show` keep
 /// it, so it is how the line that broke the run, or the first errors of a collection that failed, reach the user. A
 /// failed test's own entries say what failed, so its reason is empty. The outcome carries `exit_code` as
-/// `Some(code)`. A run killed by a signal, `hung` and `not available` are decided by `run_check`, which knows it
-/// stopped the run or could not start the tool; this reads only a run that exited.
+/// `Some(code)`. A run killed by a signal and `hung` are decided by `run_check`, which knows it stopped the run;
+/// `not available` by `run_check` for a tool missing before the run, and by `read_exited` (`cannot_execute`) for an
+/// exited run naming a program outside the repository. This reads only a run that exited, and `read_exited` then
+/// lets `cannot_execute` replace a non-zero exit's outcome for exit 126 or 127, or cargo's could-not-execute line.
 pub fn pytest_verdict(log: &RunLog<'_>, code: i32, broken_when: &[String], entries: &[TestEntry]) -> Outcome {
     let outcome = |verdict, reason: String| Outcome { verdict, reason, exit_code: Some(code) };
     if let Some(reason) = find_broken(log.plain_lines(), BROKEN_PHRASES, broken_when) {

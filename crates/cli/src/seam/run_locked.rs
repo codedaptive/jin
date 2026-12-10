@@ -1,4 +1,6 @@
-//! run_locked: one run of a check under the run locks its `parallel` flag asks for, and the receipt it keeps (spec s7, s11).
+//! run_locked: one run of a check under the run locks its `parallel` flag asks for, and the receipt it keeps
+//! (spec s7, s8, s11).
+use super::outside_reads::OutsideReads;
 use super::replaces_and_settles::replaces_and_settles;
 use super::run_inputs_for::run_inputs_for;
 use super::run_plan::RunPlan;
@@ -40,7 +42,8 @@ pub(super) const WAIT_LINE_EVERY: Duration = Duration::from_secs(10);
 /// platform, read under the lock from a store opened afresh there (a whole run's only), with the plan's `settles`,
 /// the dispute it settles, named in both (`replaces_and_settles`; a not-available run names neither); the numbers a
 /// measure printed; and, as its tools, the versions that run asked (inside the sealed copy for a sealed run; none for
-/// a run that never started). Its `code.outside` is the plan's narrowing's outside state.
+/// a run that never started). Its `code.outside` is the outside inputs read under the locks, just before the run
+/// (`OutsideReads::fresh` on `reads`); a read that fails breaks the check and nothing starts.
 /// With the answer come the names of the plan that did not run (`unrun_names`), empty when this call did not run the
 /// check, and where the run moved an earlier results file (`CheckRun::moved_results`), None when this call did not
 /// run the check or nothing was moved. Under `--live` the run's output also passes through on stderr.
@@ -48,14 +51,16 @@ pub(super) fn run_locked(
     store: &mut Store,
     key: &ReceiptKey,
     plan: RunPlan<'_, '_>,
+    reads: &mut OutsideReads,
 ) -> (Result<RunAnswer, RunError>, Vec<String>, Option<PathBuf>) {
     let mut unrun = Vec::new();
     let mut moved = None;
     let check = plan.check;
     let narrowing = plan.narrowing;
-    let answer = run_locked_staged(store, &check.id, key, narrowing, check.parallel, WAIT_LINE_EVERY, &mut say_waiting, |store| {
+    let run = |store: &Store| -> Result<StagedRunOutput, String> {
         let RunPlan { check, index, top, covered, package, names, scope, sealed, last_list, settles, live, .. } = plan;
-        let scratch = RunScratch::new().map_err(|error| format!("ccjin cannot make the run's scratch folder: {error}"))?;
+        let scratch =
+            RunScratch::new().map_err(|error| format!("ccjin cannot make the run's scratch folder: {error}"))?;
         let last_tests = last_list.as_deref().and_then(|list| read_test_list(top, &check.id, list));
         let earlier_list = last_list.filter(|_| last_tests.is_some());
         let options = RunOptions { names, sealed, last_tests, before: None };
@@ -65,6 +70,7 @@ pub(super) fn run_locked(
             entries: cover_refs_with(check, package.as_deref(), &covered.entries).into_iter().cloned().collect(),
             hash: covered.hash.clone(),
         };
+        let outside = reads.fresh(check, top)?;
         let started_ms = now_ms();
         let (MeasureRun { run, numbers }, tools) = run_measure_and_versions_from(
             check,
@@ -84,7 +90,9 @@ pub(super) fn run_locked(
         // that landed between its open and an unwaited lock would go unnamed.
         let found = if scope == RunScope::Whole && run.outcome.verdict != Verdict::NotAvailable {
             open_store(top)
-                .map_err(|error| format!("ccjin cannot open the store to read the receipts this run replaces: {error}"))?
+                .map_err(|error| {
+                    format!("ccjin cannot open the store to read the receipts this run replaces: {error}")
+                })?
                 .replaced_on_platform(&check.id, key, &base.platform)
         } else {
             Vec::new()
@@ -104,7 +112,7 @@ pub(super) fn run_locked(
             log: staged.log.clone(),
             build,
             tools,
-            outside: narrowing.outside.clone().unwrap_or_default(),
+            outside,
             ..base
         };
         let sealed = receipt_from_run(check, index, &receipt_covered, package.as_deref(), &run, inputs)?;
@@ -115,6 +123,8 @@ pub(super) fn run_locked(
             staged,
             results: sealed.results,
         })
-    });
+    };
+    let parallel = check.parallel;
+    let answer = run_locked_staged(store, &check.id, key, narrowing, parallel, WAIT_LINE_EVERY, &mut say_waiting, run);
     (answer, unrun, moved)
 }

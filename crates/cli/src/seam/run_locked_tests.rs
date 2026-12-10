@@ -1,3 +1,4 @@
+use super::outside_reads::OutsideReads;
 use super::run_locked::run_locked;
 use super::run_plan::RunPlan;
 use crate::integration::scratch_repo::Scratch;
@@ -38,7 +39,7 @@ fn run_locked_names_the_tests_asked_for_that_did_not_run() {
             live: false,
             narrowing: &Narrowing::default(),
         };
-        let (answer, found, _) = run_locked(&mut store, &key, plan);
+        let (answer, found, _) = run_locked(&mut store, &key, plan, &mut OutsideReads::default());
         assert_eq!(found, unrun, "{name}");
         match answer {
             Ok(RunAnswer::Ran { receipt, published }) => {

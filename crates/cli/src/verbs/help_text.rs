@@ -7,7 +7,8 @@ pub fn help_text() -> &'static str {
     "ccjin runs the checks a repository declares and keeps one receipt per run.
 
 usage:
-  ccjin run [<check or path>...] [--json] [--failed] [--fresh] [--sealed] [--live] [--level <label>] [--anywhere] [--flaky-ok]
+  ccjin run [<check or path>...] [--json] [--failed] [--fresh] [--sealed] [--live] [--level <label>] [--anywhere] \
+            [--flaky-ok]
   ccjin run [--json] -- <command>...
   ccjin status [<check or path>...] [--json] [--level <label>] [--anywhere] [--flaky-ok] [--max-age <time>]
   ccjin proven <commit> [--json] [--sealed] [--here] [--flaky-ok] [--max-age <time>]
@@ -26,12 +27,16 @@ usage:
 
 verbs:
   run        each selected check proven, failed or not: answered from a receipt where one holds, run where none does
-  status     what is proven on the code as it stands, and what changed for the rest; runs no check; asks each tool its version
-  proven     whether a commit is proven, check by check, from the commit's own receipts; runs no check (--here asks each tool its version)
+  status     what is proven on the code as it stands, and what changed for the rest; runs no check; \
+             asks each tool its version
+  proven     whether a commit is proven, check by check, from the commit's own receipts; runs no check \
+             (--here asks each tool its version)
   show       one receipt: verdict, code, command, platform, tools, each failing test; starts nothing
   checks     reads and checks every jin.toml: each check and what it covers
-  init       proposes a jin.toml from the build files (never over one), makes validation/jin/, puts its line in .gitattributes
-  learn      runs each selected check once under Jin's tracer and reports each tracked path it read that its cover leaves out, with the also line; writes no receipt
+  init       proposes a jin.toml from the build files (never over one), makes validation/jin/, \
+             puts its line in .gitattributes
+  learn      runs each selected check once under Jin's tracer and reports each tracked path it read \
+             that its cover leaves out, with the also line; writes no receipt
   install    places ccjin in ~/.local/bin and offers the agent skill
   uninstall  removes exactly what install placed; receipts are never touched
   reproduce  runs a receipt's check again at its commit in a clean checkout, or a check against a claimed number,
@@ -77,7 +82,8 @@ exit codes (the first that applies):
   2  usage error, a problem in a check file, no check matches, not a git repository, a commit that does not resolve,
      a check file ccjin init cannot propose (a build file it cannot resolve, or a clash with a check file)
   1  at least one check failed
-  5  a run hung or broke, a check is disputed, install could not write, or init could not read or write, or clean could not read the store or remove a file
+  5  a run hung or broke, a check is disputed, install could not write, or init could not read or write, \
+     or clean could not read the store or remove a file
   3  a check's runner or tool is not available
   4  a check ran no test
   7  a check is flaky, and flaky does not count for it

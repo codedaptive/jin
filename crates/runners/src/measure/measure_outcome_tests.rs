@@ -93,6 +93,13 @@ fn measure_outcome_reads_the_named_numbers() {
             named: vec![named("absent", None, None), named("p50_ms", None, Some(1.0))],
             want: (outcome(Verdict::Broken, "warning: registry down", Some(0)), vec![number("p50_ms", 12.5, "ms")]),
         },
+        Row {
+            label: "a run whose tool is not available stays not available",
+            given: outcome(Verdict::NotAvailable, "jin-no-such-tool", Some(127)),
+            output: "sh: jin-no-such-tool: command not found\n",
+            named: vec![named("qps", None, None)],
+            want: (outcome(Verdict::NotAvailable, "jin-no-such-tool", Some(127)), vec![]),
+        },
     ];
     let wrong: Vec<String> = rows
         .into_iter()

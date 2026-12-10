@@ -10,11 +10,11 @@ fn outcome(verdict: Verdict, reason: &str, exit_code: Option<i32>) -> Outcome {
 #[test]
 fn an_exited_run_no_reader_read_is_broken_with_its_code() {
     assert_eq!(
-        outcome_verdict(&ProcOutcome::Exited { code: 0 }, "cargo"),
+        outcome_verdict(&ProcOutcome::Exited { code: 0 }, "cargo", false),
         outcome(Verdict::Broken, "the run exited with code 0 but no reader read it", Some(0))
     );
     assert_eq!(
-        outcome_verdict(&ProcOutcome::Exited { code: 101 }, "cargo"),
+        outcome_verdict(&ProcOutcome::Exited { code: 101 }, "cargo", false),
         outcome(Verdict::Broken, "the run exited with code 101 but no reader read it", Some(101))
     );
 }
@@ -22,7 +22,7 @@ fn an_exited_run_no_reader_read_is_broken_with_its_code() {
 #[test]
 fn a_hang_is_hung_naming_the_window() {
     assert_eq!(
-        outcome_verdict(&ProcOutcome::Hung, "cargo"),
+        outcome_verdict(&ProcOutcome::Hung, "cargo", false),
         outcome(Verdict::Hung, "no output and almost no CPU for a whole hang window", None)
     );
 }
@@ -30,7 +30,7 @@ fn a_hang_is_hung_naming_the_window() {
 #[test]
 fn over_the_limit_is_hung_naming_the_limit() {
     assert_eq!(
-        outcome_verdict(&ProcOutcome::OverLimit, "cargo"),
+        outcome_verdict(&ProcOutcome::OverLimit, "cargo", false),
         outcome(Verdict::Hung, "the run passed the check's limit", None)
     );
 }
@@ -38,23 +38,37 @@ fn over_the_limit_is_hung_naming_the_limit() {
 #[test]
 fn a_signal_from_elsewhere_is_broken_naming_the_signal() {
     assert_eq!(
-        outcome_verdict(&ProcOutcome::KilledByOther { signal: 9 }, "cargo"),
+        outcome_verdict(&ProcOutcome::KilledByOther { signal: 9 }, "cargo", false),
         outcome(Verdict::Broken, "the run was killed by signal 9, which ccjin did not send", None)
     );
 }
 
 #[test]
-fn a_program_not_installed_is_not_available_naming_it() {
-    assert_eq!(
-        outcome_verdict(&ProcOutcome::NotInstalled, "/repo/tools/run.sh"),
-        outcome(Verdict::NotAvailable, "/repo/tools/run.sh", None)
-    );
+fn a_program_not_installed_is_not_available_outside_the_repository_and_broken_inside() {
+    let rows = [
+        ("not inside", "/opt/tools/run.sh", false, outcome(Verdict::NotAvailable, "/opt/tools/run.sh", None)),
+        ("bare name", "cargo", false, outcome(Verdict::NotAvailable, "cargo", None)),
+        (
+            "inside",
+            "./scripts/x.sh",
+            true,
+            outcome(
+                Verdict::Broken,
+                "./scripts/x.sh is in the repository but cannot be executed: \
+                 no such file, or its interpreter is missing",
+                None,
+            ),
+        ),
+    ];
+    for (label, program, inside, want) in rows {
+        assert_eq!(outcome_verdict(&ProcOutcome::NotInstalled, program, inside), want, "{label}");
+    }
 }
 
 #[test]
 fn a_program_that_could_not_start_is_broken_with_the_reason() {
     assert_eq!(
-        outcome_verdict(&ProcOutcome::CouldNotStart { reason: "permission denied".to_string() }, "make"),
+        outcome_verdict(&ProcOutcome::CouldNotStart { reason: "permission denied".to_string() }, "make", false),
         outcome(Verdict::Broken, "the run could not start: permission denied", None)
     );
 }

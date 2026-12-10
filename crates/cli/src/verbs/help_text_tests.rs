@@ -136,3 +136,8 @@ fn says_which_verbs_answer_in_this_build() {
     assert!(!help_text().contains("--trust"), "help names --trust");
     assert!(!help_text().contains("passes no run output through"), "help says --live passes nothing through");
 }
+
+#[test]
+fn prints_the_pinned_help_byte_for_byte() {
+    assert_eq!(help_text(), include_str!("help_text_expected.txt"));
+}

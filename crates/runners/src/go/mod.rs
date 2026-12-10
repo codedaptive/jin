@@ -1,19 +1,21 @@
 //! The go runner (spec s10): its place in the seam (`RUNNER`) and its reading of a `go test` run's output, plain,
 //! `-v` or `-json`: one entry per test and subtest it names, no tests, a failed build, and go's broken
-//! phrases; the `-run` command for a named set; the package command for a set of test files (`reach_command`) and
-//! the files go reads by name (`reach_unplaced`); the command with `-v` added (`report_command`); go's version from
-//! `go version`; and go's module pins.
+//! phrases and failed module lookups; the `-run` command for a named set; the package command for a set of test
+//! files (`reach_command`) and the files go reads by name (`reach_unplaced`); the command with `-v` added
+//! (`report_command`); go's version from `go version`; and go's module pins.
 //!
 //! `-json` and `-v` name every passed and skipped test (a `pass` or `skip` event, a `--- PASS:` or `--- SKIP:`
 //! line). Output of `go test` without `-v` names only failed tests, so it gives no passed or skipped entries; the
 //! runner adds `-v` to a `go test` run that asks for no per-test lines (`report_command`), so a plainly written
 //! check is read from its `-v` lines.
 
+mod after_position;
 mod broken_phrases;
 mod build_errors;
 mod failure_detail;
 mod failure_detail_add;
 mod failure_detail_found;
+mod go_broken;
 mod go_event;
 mod go_read;
 mod go_verdict;
@@ -22,6 +24,8 @@ mod go_versions;
 mod indent;
 mod is_go_launcher;
 mod json_entries;
+mod module_absent;
+mod module_fetch_broken;
 mod named_command;
 mod parse_event;
 mod parse_go_version;
@@ -40,6 +44,8 @@ mod transcript;
 mod transcript_lines;
 mod transcript_lines_next;
 
+#[cfg(test)]
+mod after_position_tests;
 #[cfg(test)]
 mod build_errors_tests;
 #[cfg(test)]

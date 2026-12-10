@@ -2,6 +2,17 @@
 
 All notable changes to Code Chi Jin are recorded here. Versions are `MAJOR.MINOR.PATCH`.
 
+## 0.5.3 — 2026-12-09
+
+- A check whose program cannot be executed is no longer a failure of your code. A program that is missing (exit 127,
+  or cargo's "could not execute process") makes the check `not available`, naming the program. A program that is in the
+  repository but not executable, or exits 126 for a reason such as a permission, a format or a missing `#!` interpreter,
+  makes it `broken`, with the reason. Neither says anything about the code.
+- Go checks read go's module lookups by go's own words: a failed fetch, a failed `git ls-remote` and the checksum
+  database are `broken`; a module version that is not there on a pinned module is the code's.
+- Version control questions come from ccvcslib v0.7.0.
+- The release workflow runs every job that reads a signing secret in the `release` environment.
+
 ## 0.5.2 — 2026-12-09
 
 - A receipt records the outside inputs its check declares. Receipts written by 0.4.0 and 0.5.1 never did, so a check

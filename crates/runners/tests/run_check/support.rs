@@ -11,8 +11,10 @@ static NEXT_DIR: AtomicU64 = AtomicU64::new(0);
 
 pub const PASSING_XML: &str =
     "<testsuite tests=\"1\"><testcase name=\"passes_again\"/></testsuite>";
-pub const FAILING_XML: &str =
-    "<testsuite tests=\"1\" failures=\"1\"><testcase name=\"fails_now\"><failure message=\"bad\"/></testcase></testsuite>";
+pub const FAILING_XML: &str = concat!(
+    "<testsuite tests=\"1\" failures=\"1\">",
+    "<testcase name=\"fails_now\"><failure message=\"bad\"/></testcase></testsuite>"
+);
 
 pub struct TempDir(pub PathBuf);
 

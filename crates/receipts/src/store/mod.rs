@@ -56,7 +56,6 @@ mod replaced_on_platform;
 mod results;
 mod save_index;
 mod share_receipt;
-// Tested through `stage_log_path`, in stage_log_path_tests.rs.
 mod source_side;
 mod stamp_of;
 mod stage_log_error;
@@ -70,7 +69,6 @@ mod store_check_dir;
 mod store_dir;
 mod store_index;
 mod store_receipts;
-// Tested through `stage_log_path`, in stage_log_path_tests.rs.
 mod store_side;
 mod sweep_failure;
 mod sweep_report;
@@ -236,6 +234,9 @@ mod save_index_integration;
 #[path = "share_receipt_tests.rs"]
 mod share_receipt_integration;
 #[cfg(test)]
+#[path = "source_side_tests.rs"]
+mod source_side_integration;
+#[cfg(test)]
 mod stage_log_error_tests;
 #[cfg(test)]
 #[path = "stage_log_path_tests.rs"]
@@ -255,6 +256,9 @@ mod store_index_incremental_integration;
 #[cfg(test)]
 #[path = "store_receipts_tests.rs"]
 mod store_receipts_integration;
+#[cfg(test)]
+#[path = "store_side_tests.rs"]
+mod store_side_integration;
 #[cfg(test)]
 #[path = "store_tests.rs"]
 mod store_integration;

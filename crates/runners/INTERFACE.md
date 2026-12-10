@@ -146,9 +146,9 @@ it, so a run's before and after hashes are never one shared read. One read is sh
   it: a new file the check covers inside a package folder, or an edit to a manifest, breaks the run; a new file at the
   top of the repository is not covered. Nothing is started, and the report is `None`, when the covered code cannot be
   read, the check's kind has no runner Jin has (a `test` check whose runner is missing, a `drive`, `measure` or `model`
-  check), a sealed copy cannot be made, a tool is missing or a results file cannot be moved. A whole run (no
-  `options.names`) reruns its failing tests once; a named run does not. A run that never starts gives an empty version
-  map.
+  check), a sealed copy cannot be made, a tool is missing (`broken` for a program in the repository that is missing or
+  cannot be executed; else `not available`) or a results file cannot be moved. A whole run (no `options.names`)
+  reruns its failing tests once; a named run does not. A run that never starts gives an empty version map.
   - A sealed run (`options.sealed`) runs in a copy under `scratch` of every entry git sees, removed when the run is
     done. The copy writes a file that holds its bytes from them, and a file that holds only its id from the file on
     disk, or from its stored blob for a path the folder leaves out. A clean submodule or nested repository is copied;
@@ -241,7 +241,14 @@ it, so a run's before and after hashes are never one shared read. One read is sh
 
 Each reads what a run left (its log, a `text::RunLog`, or a JUnit results file) and decides nothing about how the
 run is started.
-`hung` and `not available` are decided by the run, never by a reader.
+`hung` is decided by the run, never by a reader. `not available` is decided by the run for a tool missing before it
+starts, and by `cannot_execute` (in `read_exited`) for an exited run: exit 127 whose shell line names a program outside
+the repository, or cargo's could-not-execute with os error 2 on one. Exit 126 is `broken`: for a program inside the
+repository (the one the run started, even when the shell's line names another file) the reason is
+`<program> is in the repository but cannot be executed: exit 126`, for one outside it
+`exit 126: the program could not be executed`, each followed by `: <line>` when the log's last line holds "Permission
+denied", "cannot execute", "Exec format error" or "bad interpreter". A 127 without such a line, and an in-repository
+program, are also `broken`.
 
 - `broken::find_broken(lines, builtin, extra)`: the first of `lines` (a run's `text::RunLog::plain_lines`, colour
   already stripped), trimmed, containing a phrase of the runner's or the check's `broken_when`, ignoring case, or
@@ -270,8 +277,9 @@ run is started.
     `; fill the cargo cache: CARGO_HOME=<cargo_home> cargo fetch`, or `; no CARGO_HOME, HOME or USERPROFILE is set`
     when `cargo_home` is `None`; `cargo_home` (`Option<&OsStr>`) is the cargo home Jin reads from its environment for
     an ordinary run: the check's own `CARGO_HOME`, else the inherited one, else `HOME` (or `USERPROFILE`) `/.cargo`,
-    and `None` when none of `CARGO_HOME`, `HOME` and `USERPROFILE` is set. Command checks are unchanged: their exit
-    code is the verdict (s10).
+    and `None` when none of `CARGO_HOME`, `HOME` and `USERPROFILE` is set. Command checks: their exit code is the
+    verdict (s10). For every check, runner checks included, `read_exited` gives `cannot_execute`'s outcome in place of
+    the reader's on exit 126 or 127, and on cargo's could-not-execute line with any non-zero exit.
   - `failed_command(run, names)` (`swift`: `filter_command`): the `run` words narrowed to the named tests, or `None` to
     run whole. `pytest`'s is also its reach command.
   - `pinning_files()` and `BROKEN_PHRASES`: the files that pin the toolchain and the phrases that mean a run broke;

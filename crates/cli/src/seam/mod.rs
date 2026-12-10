@@ -192,9 +192,13 @@ mod not_run_by_name_tests;
 mod other_platform_verdict_tests;
 #[cfg(test)]
 mod outside_entries_tests;
+// It reads and writes files in a temp folder, so it is in the integration group: the unit run skips paths holding
+// `integration::`.
 #[cfg(test)]
 #[path = "outside_reads_fresh_tests.rs"]
 mod outside_reads_fresh_integration;
+// It reads and writes files in a temp folder, so it is in the integration group: the unit run skips paths holding
+// `integration::`.
 #[cfg(test)]
 #[path = "outside_reads_kept_tests.rs"]
 mod outside_reads_kept_integration;
