@@ -1,4 +1,7 @@
+use std::collections::BTreeMap;
+
 use receipts::{FailingTest, Number, Receipt};
+use serde_json::json;
 
 use super::show_fixture::show_fixture;
 use super::show_json;
@@ -25,6 +28,11 @@ fn show_json_writes_the_facts_as_members_in_order() {
         Number { name: "speed".into(), value: 100.0, unit: "ops".into() },
         Number { name: "ratio".into(), value: 1.5, unit: String::new() },
     ];
+    let mut takes_in = show_fixture(true);
+    takes_in.check.definition =
+        json!({"run": "cargo test", "runner": "cargo", "also": ["../lab/", "../shared/"], "starts": "scripts/run.sh"});
+    takes_in.code.files =
+        BTreeMap::from([("Cargo.lock".to_owned(), "d1".to_owned()), ("src/lib.rs".to_owned(), "d2".to_owned())]);
     let rows: Vec<Row> = vec![
         (
             "shared failed receipt",
@@ -36,7 +44,7 @@ fn show_json_writes_the_facts_as_members_in_order() {
                 r#""check":{"id":"search-unit","kind":"test","level":"unit"},"#,
                 r#""verdict":"failed","reason":"2 tests failed","exit_code":101,"#,
                 r#""code":{"before":"c0de","after":"c0de","commit":"abc123","clean":true,"sealed":false,"#,
-                r#""cover":"declared","paths":["search/","Cargo.lock"]},"#,
+                r#""cover":"declared","paths":["search/","Cargo.lock"],"also":[],"starts":null,"pins":[]},"#,
                 r#""command":["cargo","test"],"platform":"macos-arm64","machine":"m-1a2b","#,
                 r#""tools":{"cargo":"1.80.0","rustc":"1.80.0"},"#,
                 r#""tests":{"passed":86,"failed":2,"skipped":0,"failures":["#,
@@ -57,7 +65,7 @@ fn show_json_writes_the_facts_as_members_in_order() {
                 r#""check":{"id":"search-unit","kind":"test","level":null},"#,
                 r#""verdict":"proven","reason":"","exit_code":null,"#,
                 r#""code":{"before":"c0de","after":"beef","commit":null,"clean":null,"sealed":true,"#,
-                r#""cover":"whole","paths":[]},"#,
+                r#""cover":"whole","paths":[],"also":[],"starts":null,"pins":[]},"#,
                 r#""command":null,"platform":"macos-arm64","machine":"m-1a2b","tools":{},"#,
                 r#""tests":{"passed":3,"failed":0,"skipped":1,"failures":[],"flaky":[],"gone":[]},"numbers":[],"#,
                 r#""log":{"chars":0}}"#,
@@ -73,10 +81,27 @@ fn show_json_writes_the_facts_as_members_in_order() {
                 r#""check":{"id":"search-unit","kind":"measure","level":null},"#,
                 r#""verdict":"proven","reason":"","exit_code":null,"#,
                 r#""code":{"before":"c0de","after":"beef","commit":null,"clean":null,"sealed":true,"#,
-                r#""cover":"whole","paths":[]},"#,
+                r#""cover":"whole","paths":[],"also":[],"starts":null,"pins":[]},"#,
                 r#""command":null,"platform":"macos-arm64","machine":"m-1a2b","tools":{},"#,
                 r#""tests":{"failures":[],"flaky":[],"gone":[]},"#,
                 r#""numbers":[{"name":"speed","value":100,"unit":"ops"},{"name":"ratio","value":1.5,"unit":""}],"#,
+                r#""log":{"chars":0}}"#,
+            ),
+        ),
+        (
+            "also, starts and pins in the code object",
+            takes_in,
+            false,
+            &[],
+            concat!(
+                r#"{"receipt":"0123456789abcdef","shared":false,"#,
+                r#""check":{"id":"search-unit","kind":"test","level":null},"#,
+                r#""verdict":"proven","reason":"","exit_code":null,"#,
+                r#""code":{"before":"c0de","after":"beef","commit":null,"clean":null,"sealed":true,"#,
+                r#""cover":"whole","paths":[],"also":["../lab/","../shared/"],"starts":"scripts/run.sh","#,
+                r#""pins":["Cargo.lock"]},"#,
+                r#""command":null,"platform":"macos-arm64","machine":"m-1a2b","tools":{},"#,
+                r#""tests":{"passed":3,"failed":0,"skipped":1,"failures":[],"flaky":[],"gone":[]},"numbers":[],"#,
                 r#""log":{"chars":0}}"#,
             ),
         ),

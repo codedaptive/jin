@@ -17,6 +17,8 @@ use std::path::Path;
 /// receipt, or the id is malformed and no check has it.
 /// A shared receipt carries the folder its file is in (`shared_folder`); a measure's receipt carries its named numbers,
 /// read again from its receipt file (`Store::full_receipt`), none when that file does not read back.
+/// A receipt the store holds has its covered files read again from its receipt file (`receipts::receipt_files`) for its
+/// pins, none when that file does not read back.
 /// The answer comes from the index `open_store` has just loaded, so no refresh is needed. The log is read only when
 /// asked, through the store, which checks the id's form before it builds any path; the test names only when asked,
 /// from the receipt's test list in validation/jin/, else from the run's results in the store. It runs no check; for a
@@ -33,6 +35,10 @@ pub(crate) fn wired_show(folder: &Path, args: &ShowArgs) -> Result<Option<Shown>
         return Ok(None);
     };
     shown.folder = shared_folder(&store, &top, &shown.receipt.id);
+    if let Some(stored) = store.receipt(&shown.receipt.id) {
+        let folder = store.receipt_folder(&stored);
+        shown.receipt.code.files = receipts::receipt_files(&folder, &shown.receipt.id).unwrap_or_default();
+    }
     let receipt = &shown.receipt;
     if receipt.check.kind == "measure" {
         shown.numbers = store.full_receipt(&receipt.id).map(|full| full.numbers).unwrap_or_default();

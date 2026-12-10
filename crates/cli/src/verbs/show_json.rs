@@ -2,16 +2,18 @@
 use receipts::{verdict_label, FailingTest, Number, Receipt};
 
 use super::command_words::command_words;
+use super::cover_takes_in::cover_takes_in;
 use crate::json::{json_count, JsonValue};
 use crate::proof::tests_not_counted;
 use crate::report::number_json;
 
 /// The facts `show_plain` writes, as members in a fixed order: receipt, shared, check, verdict, reason,
-/// exit_code, code, command, platform, machine, tools, tests, numbers, log. The tests object opens with
-/// `"not_counted": true` in place of passed, failed and skipped when the receipt's tests were not counted
-/// (`tests_not_counted`, spec s10), and a `measure` receipt shows no tests count (spec s7). `numbers` is always
-/// present: `[{name, value, unit}]` (`number_json`) for a measure's named numbers, empty when there are none. The verb
-/// adds its own members around them.
+/// exit_code, code, command, platform, machine, tools, tests, numbers, log. The code object ends with `also` (an
+/// array), `starts` (a string, or null) and `pins` (an array), from `cover_takes_in` (spec s8), always present. The
+/// tests object opens with `"not_counted": true` in place of passed, failed and skipped when the receipt's tests were
+/// not counted (`tests_not_counted`, spec s10), and a `measure` receipt shows no tests count (spec s7). `numbers` is
+/// always present: `[{name, value, unit}]` (`number_json`) for a measure's named numbers, empty when there are none.
+/// The verb adds its own members around them.
 pub fn show_json(receipt: &Receipt, shared: bool, numbers: &[Number]) -> Vec<(String, JsonValue)> {
     let check = &receipt.check;
     let code = &receipt.code;
@@ -21,6 +23,7 @@ pub fn show_json(receipt: &Receipt, shared: bool, numbers: &[Number]) -> Vec<(St
         ("kind", text(&check.kind)),
         ("level", check.level.as_deref().map_or(JsonValue::Null, text)),
     ]);
+    let [(_, also), (_, starts), (_, pins)] = cover_takes_in(receipt);
     let code_obj = obj(vec![
         ("before", text(&code.before)),
         ("after", text(&code.after)),
@@ -29,6 +32,9 @@ pub fn show_json(receipt: &Receipt, shared: bool, numbers: &[Number]) -> Vec<(St
         ("sealed", JsonValue::Bool(code.sealed)),
         ("cover", text(&code.cover)),
         ("paths", texts(&code.paths)),
+        ("also", texts(&also)),
+        ("starts", starts.first().map_or(JsonValue::Null, |start| text(start))),
+        ("pins", texts(&pins)),
     ]);
     let mut tests_members = if tests_not_counted(receipt) {
         vec![("not_counted", JsonValue::Bool(true))]
