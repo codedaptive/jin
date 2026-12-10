@@ -1,7 +1,8 @@
 // samples/no_test_files.txt is real recorded vitest 4.1.11 output; samples/passed.txt and samples/unhandled_error.txt
-// are real recorded 4.1.12 output (colour codes kept). The skipped, todo, `expected fail`-only and `no tests` summaries are written from the summary
-// format vitest prints (`Tests  <n> <status> | ... (<total>)`, or `no tests` when it counted none) and from
-// codeteam-jj's lane_ran_no_tests cases: no recorded log has them.
+// are real recorded 4.1.12 output (colour codes kept). The skipped, todo, `expected fail`-only and `no tests`
+// summaries are written from the summary format vitest prints (`Tests  <n> <status> | ... (<total>)`, or `no tests`
+// when it counted none) and codeteam-jj's lane_ran_no_tests cases. The digit-in-status and unparsable-count
+// summaries are made-up malformed lines.
 
 use super::{ran_no_tests, read_tests};
 use crate::text::RunLog;
@@ -24,6 +25,8 @@ fn says_when_no_test_ran() {
         ("an empty part before a part that ran", format!("{NO_TEST_FILES}{PASSED}"), false),
         ("an empty part after a part that ran", format!("{PASSED}{NO_TEST_FILES}"), false),
         ("a count outside a summary line", "note: Tests 5 passed elsewhere\n".into(), true),
+        ("a status word with a digit", "      Tests  2 pass3d | 1 failed (3)\n".into(), true),
+        ("an unparsable count", "      Tests  x passed | 1 failed (3)\n".into(), true),
     ];
     for (case, output, expected) in rows {
         let log = RunLog::text(&output);
