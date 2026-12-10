@@ -40,13 +40,13 @@ env:
   PROG: ccjin
 
 jobs:
+  # Build holds no signing capability: cargo runs untrusted build scripts.
   build-macos:
     name: Build macOS ${{ matrix.arch }}
     if: ${{ startsWith(github.ref, 'refs/tags/') || github.event.inputs.platform == 'all' || startsWith(github.event.inputs.platform, 'macos') }}
     runs-on: macos-latest
-    # The signing secrets live in the 'release' environment, which only v* tags may
-    # deploy to; a manual compile-only run uses 'dispatch', which holds none.
-    environment: ${{ github.event_name == 'push' && 'release' || 'dispatch' }}
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -72,6 +72,46 @@ jobs:
         run: |
           BIN="target/${{ matrix.target }}/release/ccjin"
           test -x "$BIN"
+          file "$BIN" | grep -E 'Mach-O.*${{ matrix.arch }}'
+          cp "$BIN" ccjin
+
+      - name: Upload unsigned binary
+        if: ${{ startsWith(github.ref, 'refs/tags/') && github.event_name == 'push' }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: macos-${{ matrix.arch }}-unsigned
+          path: ccjin
+          retention-days: 1
+
+  # Trusted, cargo-free sign job: holds the Developer ID key and the notarization
+  # credentials and runs no build code. Tag push only.
+  sign-macos:
+    name: Sign macOS ${{ matrix.arch }}
+    if: ${{ startsWith(github.ref, 'refs/tags/') && github.event_name == 'push' }}
+    needs: build-macos
+    runs-on: macos-latest
+    environment: release
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x86_64]
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download unsigned binary
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: macos-${{ matrix.arch }}-unsigned
+          path: unsigned
+
+      - name: Check the binary
+        run: |
+          BIN="unsigned/ccjin"
+          chmod +x "$BIN"
           file "$BIN" | grep -E 'Mach-O.*${{ matrix.arch }}'
           echo "BIN=$BIN" >> "$GITHUB_ENV"
 
@@ -329,7 +369,7 @@ jobs:
     # A missing secret fails its own job with the secret named; the release still
     # publishes every asset that was produced (!cancelled, not success).
     if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') && github.event_name == 'push' }}
-    needs: [build-macos, build-linux, sign-windows]
+    needs: [sign-macos, build-linux, sign-windows]
     # minisign is installable by apt only from Ubuntu 23.10 on.
     runs-on: ubuntu-24.04
     environment: release
@@ -364,9 +404,9 @@ jobs:
       - name: Write checksums.txt
         working-directory: assets
         run: |
-          # The unsigned Windows hand-offs are not release assets.
+          # The unsigned macOS and Windows hand-offs are not release assets.
           mkdir -p flat
-          find . -not -path './windows-*-unsigned/*' \( -name '*.tar.gz' -o -name '*.zip' \) \
+          find . -not -path './*-unsigned/*' \( -name '*.tar.gz' -o -name '*.zip' \) \
             -exec cp {} flat/ \;
           (cd flat && sha256sum -- * > ../checksums.txt)
 

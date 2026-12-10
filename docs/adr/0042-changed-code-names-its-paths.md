@@ -10,8 +10,9 @@
   now names what changed:
   - the covered paths whose content differs between the hash before the run and the hash after it, and those added
     or removed;
-  - in byte order, the first three, then how many more;
-  - in the form `covered code changed during the run: <p1>, <p2>, <p3> and <N> more`.
+  - in byte order: one to three are each named, as `covered code changed during the run: <p1>, <p2>, <p3>`;
+  - past three, the first three are named and then how many more, as `covered code changed during the run: <p1>,
+    <p2>, <p3> and <N> more`.
 
   Every run hashed this way names them, a learning run included.
 

@@ -27,7 +27,9 @@
   stays in the log. ccjin's next step after a failure does not read the reason, so the clause changes no exit code
   and no next step.
 
-## Added later the same day: why a rerun did not finish
+## Added 2026-12-10: why a rerun did not finish
+- **Decided by:** Designer-Jin, while Bob is away, on Kong's finding rpkmpkto#2 (Orc-Jin #8056). It is on Bob's
+  review list.
 - **What changed.** Section 11's clause now says why a rerun did not finish, in the words a run's own reason would
   use. A rerun that passed the check's `limit` names the limit, and one that hung or was killed says so. The clause
   had said only that the rerun did not finish, while section 11 has a run that passes its limit name the limit.

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="904" height="350" viewBox="0 0 904 350" role="img" aria-label="ccjin status and ccjin run after a change that breaks a test">
+<title>ccjin status and ccjin run after a change that breaks a test</title>
+<rect x="0.5" y="0.5" width="903" height="349" rx="9" fill="#0d1117" stroke="#30363d"/>
+<path d="M0.5 34.5 H903.5" stroke="#30363d"/>
+<circle cx="20" cy="17" r="5.5" fill="#484f58"/>
+<circle cx="38" cy="17" r="5.5" fill="#484f58"/>
+<circle cx="56" cy="17" r="5.5" fill="#484f58"/>
+<g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', 'DejaVu Sans Mono', monospace" font-size="14" fill="#e6edf3">
+<text x="22" y="66" textLength="120.4" lengthAdjust="spacing" xml:space="preserve"><tspan fill="#7ee787">$</tspan><tspan font-weight="bold"> ccjin status</tspan></text>
+<text x="22" y="86" textLength="756.8" lengthAdjust="spacing" xml:space="preserve">invoice-unit  test  unproven  src/lib.rs changed since receipt eb60a3d1b31a46e9 (proven)</text>
+<text x="22" y="106" textLength="129.0" lengthAdjust="spacing" xml:space="preserve">next: ccjin run</text>
+<text x="22" y="146" textLength="94.6" lengthAdjust="spacing" xml:space="preserve"><tspan fill="#7ee787">$</tspan><tspan font-weight="bold"> ccjin run</tspan></text>
+<text x="22" y="166" textLength="464.4" lengthAdjust="spacing" xml:space="preserve">invoice-unit  test  failed  3 tests, 1 failed  ran 5 s</text>
+<text x="22" y="186" textLength="326.8" lengthAdjust="spacing" xml:space="preserve">  src/lib.rs:23:9  tests::tax_is_added</text>
+<text x="22" y="206" textLength="309.6" lengthAdjust="spacing" xml:space="preserve">    assertion `left == right` failed</text>
+<text x="22" y="226" textLength="103.2" lengthAdjust="spacing" xml:space="preserve">  left: 3000</text>
+<text x="22" y="246" textLength="103.2" lengthAdjust="spacing" xml:space="preserve"> right: 1200</text>
+<text x="22" y="266" textLength="516.0" lengthAdjust="spacing" xml:space="preserve">  receipt: validation/jin/invoice-unit/5110b59b3b8321ae.json</text>
+<text x="22" y="306" textLength="146.2" lengthAdjust="spacing" xml:space="preserve">1 check: 1 failed</text>
+<text x="22" y="326" textLength="662.2" lengthAdjust="spacing" xml:space="preserve">next: fix the 1 failing test above, then run: ccjin run invoice-unit --failed</text>
+</g>
+</svg>

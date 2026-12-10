@@ -41,6 +41,8 @@
   or a filesystem mounted without exec, so the reason says what Jin saw, not a guess at why.
 
 ## Added later the same day: a program whose interpreter is missing
+- **Decided by:** Designer-Jin, while Bob is away, on Kong's finding yxwwvwrs#1 (Orc-Jin #8021, #8028). It is on
+  Bob's review list.
 - **What changed.** Section 9's `broken` row now covers a program in the repository that is there but whose
   interpreter is not (a script's `#!` program, or a binary's dynamic loader). It fails to start with "no such file",
   as a missing file does. It cannot be executed, and its reason says its interpreter is missing. This answers Kong's
