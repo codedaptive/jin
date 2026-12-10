@@ -369,7 +369,7 @@ counts once.
 ## Part of Code Chi, works with MOOT
 
 Jin is one of the [Code Chi](https://code-chi.ai) tools for teams of coding agents. Each is useful alone; Jin needs
-none of the others. Jin works beside [MOOT](https://mootx01.ai), the memory layer for coding agents: Code Chi keeps each run honest, and MOOT keeps what your agents learn from one session to the next. A MOOT-aware mode, in which Jin files its flaky tests, reruns and receipts reused in MOOT so a team can see its trends, is coming.
+none of the others. Jin works beside [MOOT](https://mootx01.ai), the memory layer for coding agents: MOOT keeps what your agents learn from one session to the next. A MOOT-aware mode, in which Jin files its flaky tests, reruns and receipts reused in MOOT so a team can see its trends, is coming.
 
 | Tool | What it does |
 |---|---|
