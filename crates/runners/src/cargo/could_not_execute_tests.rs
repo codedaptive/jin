@@ -6,7 +6,7 @@ fn could_not_execute_cases() {
     let cases = [
         (
             "missing absolute",
-            "error: could not execute process `/opt/nowhere/sccache /Users/bob/.rustup/toolchains/\
+            "error: could not execute process `/opt/nowhere/sccache /home/dev/.rustup/toolchains/\
              stable-aarch64-apple-darwin/bin/rustc -vV` (never executed)\
              \n\nCaused by:\n  No such file or directory (os error 2)\n",
             Some((
@@ -17,7 +17,7 @@ fn could_not_execute_cases() {
         ),
         (
             "missing bare",
-            "error: could not execute process `nosuchsccache /Users/bob/.rustup/toolchains/\
+            "error: could not execute process `nosuchsccache /home/dev/.rustup/toolchains/\
              stable-aarch64-apple-darwin/bin/rustc -vV` (never executed)\
              \n\nCaused by:\n  No such file or directory (os error 2)\n",
             Some((
@@ -28,7 +28,7 @@ fn could_not_execute_cases() {
         ),
         (
             "permission",
-            "error: could not execute process `/tmp/p/notexec.sh /Users/bob/.rustup/toolchains/\
+            "error: could not execute process `/tmp/p/notexec.sh /home/dev/.rustup/toolchains/\
              stable-aarch64-apple-darwin/bin/rustc -vV` (never executed)\
              \n\nCaused by:\n  Permission denied (os error 13)\n",
             Some((
@@ -53,7 +53,7 @@ fn could_not_execute_cases() {
         ),
         (
             "format",
-            "error: process didn't exit successfully: `/tmp/p/elfjunk /Users/bob/.rustup/toolchains/\
+            "error: process didn't exit successfully: `/tmp/p/elfjunk /home/dev/.rustup/toolchains/\
              stable-aarch64-apple-darwin/bin/rustc -vV` (exit status: 126)\
              \n--- stderr\n/tmp/p/elfjunk: /tmp/p/elfjunk: cannot execute binary file\n\n",
             Some(("/tmp/p/elfjunk", "cargo could not execute /tmp/p/elfjunk: exit status 126", None)),

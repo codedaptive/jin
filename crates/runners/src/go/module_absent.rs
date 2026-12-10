@@ -1,6 +1,7 @@
 //! `module_absent`: a go line saying an imported package's module does not exist, the code's own fault.
 //!
-//! No sibling unit tests: `go_verdict_tests.rs` proves a run holding one is `failed`, not `broken`.
+//! No sibling unit tests: `go_verdict_tests.rs` proves a run holding one is `failed`, not `broken`, unless the
+//! lookup after its module error is in the checksum database, which `go_broken` reads as broken.
 
 /// Whether `line` says go found no module for an imported package because none exists or the repository's own
 /// build list or vendor folder lacks it, ignoring case: it holds "cannot find module providing package" and the

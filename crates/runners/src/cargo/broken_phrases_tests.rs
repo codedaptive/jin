@@ -42,8 +42,12 @@ fn a_compiler_wrapper_that_refused_is_broken() {
     for (label, line, expected) in [
         (
             "wrapper refused incremental",
-            "sccache: incremental compilation is prohibited: Unset CARGO_INCREMENTAL to continue, or set SCCACHE_ALLOW_INCREMENTAL=1 to keep caching the non-incremental parts of the build, or SCCACHE_ALLOW_INCREMENTAL=cache to cache incremental crates too.",
-            Some("sccache: incremental compilation is prohibited: Unset CARGO_INCREMENTAL to continue, or set SCCACHE_ALLOW_INCREMENTAL=1 to keep caching the non-incremental parts of the build, or SCCACHE_ALLOW_INCREMENTAL=cache to cache incremental crates too."),
+            "sccache: incremental compilation is prohibited: Unset CARGO_INCREMENTAL to continue, or set \
+SCCACHE_ALLOW_INCREMENTAL=1 to keep caching the non-incremental parts of the build, or \
+SCCACHE_ALLOW_INCREMENTAL=cache to cache incremental crates too.",
+            Some("sccache: incremental compilation is prohibited: Unset CARGO_INCREMENTAL to continue, or set \
+SCCACHE_ALLOW_INCREMENTAL=1 to keep caching the non-incremental parts of the build, or \
+SCCACHE_ALLOW_INCREMENTAL=cache to cache incremental crates too."),
         ),
         (
             "wrapper refused the compiler",

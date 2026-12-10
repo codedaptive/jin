@@ -21,6 +21,9 @@ flaky::flaky_then_pass
 flaky::named_run_does_not_rerun
 flaky::reach_run_does_not_rerun
 flaky::reproduce_reruns_failed_test
+flaky::rerun_that_cannot_execute_keeps_the_first_run
+flaky::rerun_that_is_killed_keeps_the_first_run
+flaky::rerun_whose_program_is_gone_keeps_the_first_run
 flaky::sealed_run_reruns_in_copy_and_cleans_up
 folder_read::entries_reader_at_reads_manifests_from_a_folder_read
 folder_read::one_folder_read_serves_distinct_checks

@@ -1,8 +1,8 @@
 use super::manifest_entries::manifest_entries;
 
 /// The name of the package whose Cargo.toml text is `manifest`: `[package]`'s `name` key, a plain quoted string
-/// (`"root"` or `'root'`) of the characters a crate name holds (ASCII letters, digits, `-`, `_`). A reach run that names
-/// a package (`-p`) narrows only when it names this one, since `-p` can also name a path dependency inside the
+/// (`"root"` or `'root'`) of the characters a crate name holds (ASCII letters, digits, `-`, `_`). A reach run that
+/// names a package (`-p`) narrows only when it names this one, since `-p` can also name a path dependency inside the
 /// repository whose manifest and source were not read (S-122: never less than the whole run).
 /// None, unsure, when the manifest cannot be read for certain (`manifest_entries`), has no such `name`, sets it any
 /// other way (an inherited `name.workspace = true`, a quoted or dotted key, a top-level `package.name`), or its value

@@ -45,7 +45,7 @@ fn cannot_execute_cases() {
         (
             "cargo outside", 101, "sh",
             "error: could not execute process `/opt/nowhere/sccache \
-                /Users/bob/.rustup/toolchains/stable-aarch64-apple-darwin/bin/rustc -vV` (never executed)\n\n\
+                /home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/bin/rustc -vV` (never executed)\n\n\
                 Caused by:\n  No such file or directory (os error 2)\n",
             Some((Verdict::NotAvailable, "/opt/nowhere/sccache")),
         ),
@@ -59,7 +59,7 @@ fn cannot_execute_cases() {
         (
             "cargo permission", 101, "sh",
             "error: could not execute process `/tmp/p/notexec.sh \
-                /Users/bob/.rustup/toolchains/stable-aarch64-apple-darwin/bin/rustc -vV` (never executed)\n\n\
+                /home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/bin/rustc -vV` (never executed)\n\n\
                 Caused by:\n  Permission denied (os error 13)\n",
             Some((Verdict::Broken, "cargo could not execute /tmp/p/notexec.sh: Permission denied (os error 13)")),
         ),
@@ -78,7 +78,7 @@ fn cannot_execute_cases() {
         (
             "cargo format", 101, "sh",
             "error: process didn't exit successfully: `/tmp/p/elfjunk \
-                /Users/bob/.rustup/toolchains/stable-aarch64-apple-darwin/bin/rustc -vV` (exit status: 126)\n\
+                /home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/bin/rustc -vV` (exit status: 126)\n\
                 --- stderr\n/tmp/p/elfjunk: /tmp/p/elfjunk: cannot execute binary file\n\n",
             Some((Verdict::Broken, "cargo could not execute /tmp/p/elfjunk: exit status 126")),
         ),
@@ -93,7 +93,7 @@ fn cannot_execute_cases() {
         (
             "cargo exit 0", 0, "sh",
             "error: could not execute process `/opt/nowhere/sccache \
-                /Users/bob/.rustup/toolchains/stable-aarch64-apple-darwin/bin/rustc -vV` (never executed)\n\n\
+                /home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/bin/rustc -vV` (never executed)\n\n\
                 Caused by:\n  No such file or directory (os error 2)\n",
             None,
         ),

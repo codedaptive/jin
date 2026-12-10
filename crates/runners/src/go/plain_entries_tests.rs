@@ -52,7 +52,13 @@ const PANIC_V: &str = concat!(
     "=== RUN   TestS\n",
 );
 
-const SKIPPED_V: &str = "=== RUN   TestS\n    s_test.go:3: no\n--- SKIP: TestS (0.00s)\nPASS\nok  \texample.com/m/skipped\t(cached)\n";
+const SKIPPED_V: &str = concat!(
+    "=== RUN   TestS\n",
+    "    s_test.go:3: no\n",
+    "--- SKIP: TestS (0.00s)\n",
+    "PASS\n",
+    "ok  \texample.com/m/skipped\t(cached)\n",
+);
 
 const NOTESTS_PLAIN: &str = "?   \texample.com/m/notests\t[no test files]\n";
 

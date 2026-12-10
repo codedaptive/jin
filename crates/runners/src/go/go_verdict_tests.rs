@@ -296,7 +296,137 @@ fn go_verdict_takes_the_first_rule_that_applies() {
     let mismatch_line = "go: example.com/dep@v1.2.0: verifying module: checksum mismatch";
     let mismatch = format!("{mismatch_line}\n\tdownloaded: h1:abc=\n\tgo.sum:     h1:def=\n");
     let mismatch_reason = "the build failed: go: example.com/dep@v1.2.0: verifying module: checksum mismatch";
-    let rows: [Row<'_>; 65] = [
+    let missing_sum_404_line = concat!(
+        "t_test.go:4:2: cannot find module providing package example.com/dep: module example.com/dep: ",
+        "verifying module: example.com/dep@v1.2.0: ",
+        "reading https://sum.golang.org/lookup/example.com/dep@v1.2.0: 404 Not Found",
+    );
+    let missing_sum_404 = format!("{missing_sum_404_line}\nFAIL\texample.com/m [setup failed]\n");
+    let sum_404_segment = concat!(
+        "cannot find module providing package example.com/dep: module example.com/dep: ",
+        "verifying module: example.com/dep@v1.2.0: ",
+        "reading https://sum.golang.org/lookup/example.com/dep@v1.2.0: 404 Not Found",
+    );
+    let go_missing_sum_404_line = format!("go: {sum_404_segment}");
+    let go_missing_sum_404 = format!("{go_missing_sum_404_line}\n");
+    let chain_missing_sum_404_line = format!("example.com/dep: {sum_404_segment}");
+    let chain_missing_sum_404 = format!("go: example.com/m imports\n\t{chain_missing_sum_404_line}\n");
+    let missing_503_line = concat!(
+        "t_test.go:4:2: cannot find module providing package example.com/dep: module example.com/dep: ",
+        "reading https://proxy.golang.org/example.com/dep/@v/list: 503 Service Unavailable",
+    );
+    let missing_503 = format!("{missing_503_line}\nFAIL\texample.com/m [setup failed]\n");
+    let missing_dns_line = concat!(
+        "t_test.go:4:2: cannot find module providing package example.com/dep: module example.com/dep: ",
+        "Get \"https://proxy.golang.org/example.com/dep/@v/list\": dial tcp: lookup proxy.golang.org: no such host",
+    );
+    let missing_dns = format!("{missing_dns_line}\nFAIL\texample.com/m [setup failed]\n");
+    let own_missing_sum_404 = format!(
+        "=== RUN   TestX\n{sum_404_segment}\n--- FAIL: TestX (0.00s)\nFAIL\nFAIL\texample.com/m\t0.012s\n",
+    );
+    let requirement_503_line = concat!(
+        "example.com/b@v1.1.0: reading https://proxy.golang.org/example.com/b/@v/v1.1.0.mod: ",
+        "503 Service Unavailable",
+    );
+    let requirement_503 = format!("go: example.com/a@v1.0.0 requires\n\t{requirement_503_line}\n");
+    let requirement_404_line = concat!(
+        "example.com/b@v1.1.0: reading https://proxy.golang.org/example.com/b/@v/v1.1.0.mod: ",
+        "404 Not Found",
+    );
+    let requirement_404 = format!("go: example.com/a@v1.0.0 requires\n\t{requirement_404_line}\n");
+    let requirement_404_reason = "the build failed: go: example.com/a@v1.0.0 requires";
+    let requirement_depth_2_503_line = concat!(
+        "example.com/c@v1.2.0: reading https://proxy.golang.org/example.com/c/@v/v1.2.0.mod: ",
+        "503 Service Unavailable",
+    );
+    let requirement_depth_2_503 = format!(
+        "go: example.com/a@v1.0.0 requires\n\texample.com/b@v1.1.0 requires\n\t{requirement_depth_2_503_line}\n",
+    );
+    let requirement_depth_2_404_line = concat!(
+        "example.com/c@v1.2.0: reading https://proxy.golang.org/example.com/c/@v/v1.2.0.mod: ",
+        "404 Not Found",
+    );
+    let requirement_depth_2_404 = format!(
+        "go: example.com/a@v1.0.0 requires\n\texample.com/b@v1.1.0 requires\n\t{requirement_depth_2_404_line}\n",
+    );
+    let header_pin_503_line = concat!(
+        "example.com/dep@v1.2.0: reading https://proxy.golang.org/example.com/dep/@v/v1.2.0.info: ",
+        "503 Service Unavailable",
+    );
+    let header_pin_503 = format!("# example.com/m/...\n{header_pin_503_line}\nFAIL\texample.com/m [setup failed]\n");
+    let header_pin_404_line = concat!(
+        "example.com/dep@v1.2.0: reading https://proxy.golang.org/example.com/dep/@v/v1.2.0.info: ",
+        "404 Not Found",
+    );
+    let header_pin_404 = format!("# example.com/m/...\n{header_pin_404_line}\nFAIL\texample.com/m [setup failed]\n");
+    let header_pin_404_reason = format!("the build failed: {header_pin_404_line}");
+    let header_module_503_line =
+        "module example.com/dep: reading https://proxy.golang.org/example.com/dep/@v/list: 503 Service Unavailable";
+    let header_module_503 =
+        format!("# example.com/m/...\n{header_module_503_line}\nFAIL\texample.com/m [setup failed]\n");
+    let header_module_404_line =
+        "module example.com/dep: reading https://proxy.golang.org/example.com/dep/@v/list: 404 Not Found";
+    let header_module_404 =
+        format!("# example.com/m/...\n{header_module_404_line}\nFAIL\texample.com/m [setup failed]\n");
+    let header_pattern_503_line = concat!(
+        "pattern example.com/m/...: example.com/dep@v1.2.0: ",
+        "reading https://proxy.golang.org/example.com/dep/@v/v1.2.0.info: 503 Service Unavailable",
+    );
+    let header_pattern_503 =
+        format!("# example.com/m/...\n{header_pattern_503_line}\nFAIL\texample.com/m [setup failed]\n");
+    let header_pattern_404_line = concat!(
+        "pattern example.com/m/...: example.com/dep@v1.2.0: ",
+        "reading https://proxy.golang.org/example.com/dep/@v/v1.2.0.info: 404 Not Found",
+    );
+    let header_pattern_404 =
+        format!("# example.com/m/...\n{header_pattern_404_line}\nFAIL\texample.com/m [setup failed]\n");
+    let header_pattern_404_reason = format!("the build failed: {header_pattern_404_line}");
+    let header_pattern_module_404_line = concat!(
+        "pattern example.com/m/...: module example.com/dep: ",
+        "reading https://proxy.golang.org/example.com/dep/@v/list: 404 Not Found",
+    );
+    let header_pattern_module_404 =
+        format!("# example.com/m/...\n{header_pattern_module_404_line}\nFAIL\texample.com/m [setup failed]\n");
+    let requirement_git = format!(
+        "go: example.com/a@v1.0.0 requires\n\texample.com/b@v1.1.0: invalid version: git ls-remote -q \
+         --end-of-options origin in /home/u/go/pkg/mod/cache/vcs/0f3a9c: exit status 128:\n\t{git_auth_line}\n",
+    );
+    let own_tab_pin = concat!(
+        "=== RUN   TestX\n",
+        "\texample.com/x@v1.0.0: reading https://proxy.golang.org/example.com/x/@v/v1.0.0.mod: ",
+        "503 Service Unavailable\n",
+        "--- FAIL: TestX (0.00s)\nFAIL\nFAIL\texample.com/m\t0.012s\n",
+    );
+    let own_hash_pin = concat!(
+        "=== RUN   TestX\n# setup notes\n",
+        "example.com/x@v1.0.0: reading https://proxy.golang.org/example.com/x/@v/v1.0.0.info: ",
+        "503 Service Unavailable\n",
+        "--- FAIL: TestX (0.00s)\nFAIL\nFAIL\texample.com/m\t0.012s\n",
+    );
+    let position_pattern_line = concat!(
+        "t_test.go:4:2: pattern example.com/m/...: module example.com/dep: ",
+        "reading https://proxy.golang.org/example.com/dep/@v/list: 503 Service Unavailable",
+    );
+    let position_pattern = format!("{position_pattern_line}\nFAIL\texample.com/m [setup failed]\n");
+    let position_pattern_reason = format!("the build failed: {position_pattern_line}");
+    let go_pattern_pin_line = concat!(
+        "go: pattern example.com/m/...: example.com/dep@v1.2.0: ",
+        "reading https://proxy.golang.org/example.com/dep/@v/v1.2.0.info: 503 Service Unavailable",
+    );
+    let go_pattern_pin = format!("{go_pattern_pin_line}\n");
+    let go_pattern_pin_404_line = concat!(
+        "go: pattern example.com/m/...: example.com/dep@v1.2.0: ",
+        "reading https://proxy.golang.org/example.com/dep/@v/v1.2.0.info: 404 Not Found",
+    );
+    let go_pattern_pin_404 = format!("{go_pattern_pin_404_line}\n");
+    let go_pattern_pin_404_reason = format!("the build failed: {go_pattern_pin_404_line}");
+    let own_requires_pin = concat!(
+        "=== RUN   TestX\n    t_test.go:9: the plugin requires\n",
+        "\texample.com/x@v1.0.0: reading https://proxy.golang.org/example.com/x/@v/v1.0.0.mod: ",
+        "503 Service Unavailable\n",
+        "--- FAIL: TestX (0.00s)\nFAIL\nFAIL\texample.com/m\t0.012s\n",
+    );
+    let rows: [Row<'_>; 89] = [
         ("table-json", TABLE_JSON, Some(1), &[], Verdict::Failed, ""),
         ("broken-plain", BROKEN_PLAIN, Some(1), &[], Verdict::Failed, build),
         ("broken-json", BROKEN_JSON, Some(1), &[], Verdict::Failed, build),
@@ -320,6 +450,38 @@ fn go_verdict_takes_the_first_rule_that_applies() {
         ("go: wrapper", &go_wrapper, Some(1), &[], Verdict::Broken, go_wrapper_line),
         ("go: pattern wrapper 503", &pattern, Some(1), &[], Verdict::Broken, pattern_line),
         ("import chain wrapper timeout", &chain, Some(1), &[], Verdict::Broken, chain_line),
+        ("requirement chain 503", &requirement_503, Some(1), &[], Verdict::Broken, requirement_503_line),
+        ("requirement chain 404", &requirement_404, Some(1), &[], Verdict::Failed, requirement_404_reason),
+        (
+            "requirement chain depth 2 503",
+            &requirement_depth_2_503,
+            Some(1),
+            &[],
+            Verdict::Broken,
+            requirement_depth_2_503_line,
+        ),
+        (
+            "requirement chain depth 2 404",
+            &requirement_depth_2_404,
+            Some(1),
+            &[],
+            Verdict::Failed,
+            requirement_404_reason,
+        ),
+        ("header pinned 503", &header_pin_503, Some(1), &[], Verdict::Broken, header_pin_503_line),
+        ("header pinned 404", &header_pin_404, Some(1), &[], Verdict::Failed, &header_pin_404_reason),
+        ("header module 503", &header_module_503, Some(1), &[], Verdict::Broken, header_module_503_line),
+        ("header module 404", &header_module_404, Some(1), &[], Verdict::Broken, header_module_404_line),
+        ("header pattern pinned 503", &header_pattern_503, Some(1), &[], Verdict::Broken, header_pattern_503_line),
+        ("header pattern pinned 404", &header_pattern_404, Some(1), &[], Verdict::Failed, &header_pattern_404_reason),
+        (
+            "header pattern module 404",
+            &header_pattern_module_404,
+            Some(1),
+            &[],
+            Verdict::Broken,
+            header_pattern_module_404_line,
+        ),
         ("proxy i/o timeout", &proxy_timeout, Some(1), &[], Verdict::Broken, proxy_timeout_line),
         ("proxy 503", &proxy_503, Some(1), &[], Verdict::Broken, proxy_503_line),
         ("plain module 404", &plain_404, Some(1), &[], Verdict::Broken, plain_404_line),
@@ -369,6 +531,26 @@ fn go_verdict_takes_the_first_rule_that_applies() {
         ("sumdb 410", &sum_410, Some(1), &[], Verdict::Broken, sum_410_line),
         ("toolchain", &toolchain, Some(1), &[], Verdict::Broken, toolchain_line),
         ("checksum mismatch", &mismatch, Some(1), &[], Verdict::Failed, mismatch_reason),
+        ("missing-package sumdb 404", &missing_sum_404, Some(1), &[], Verdict::Broken, missing_sum_404_line),
+        ("missing-package 503", &missing_503, Some(1), &[], Verdict::Broken, missing_503_line),
+        ("missing-package dns", &missing_dns, Some(1), &[], Verdict::Broken, missing_dns_line),
+        ("own missing-package sumdb 404", &own_missing_sum_404, Some(1), &[], Verdict::Failed, ""),
+        ("go missing-package sumdb 404", &go_missing_sum_404, Some(1), &[], Verdict::Broken, &go_missing_sum_404_line),
+        (
+            "chain missing-package sumdb 404",
+            &chain_missing_sum_404,
+            Some(1),
+            &[],
+            Verdict::Broken,
+            &chain_missing_sum_404_line,
+        ),
+        ("requirement chain git", &requirement_git, Some(1), &[], Verdict::Broken, git_auth_line),
+        ("own tab-led pinned", own_tab_pin, Some(1), &[], Verdict::Failed, ""),
+        ("own # line then pinned", own_hash_pin, Some(1), &[], Verdict::Failed, ""),
+        ("position then pattern", &position_pattern, Some(1), &[], Verdict::Failed, &position_pattern_reason),
+        ("go: pattern pinned 503", &go_pattern_pin, Some(1), &[], Verdict::Broken, go_pattern_pin_line),
+        ("go: pattern pinned 404", &go_pattern_pin_404, Some(1), &[], Verdict::Failed, &go_pattern_pin_404_reason),
+        ("own requires then tab-led pinned", own_requires_pin, Some(1), &[], Verdict::Failed, ""),
     ];
     for (name, output, exit_code, broken_when, verdict, reason) in rows {
         let expected = Outcome { verdict, reason: reason.to_string(), exit_code };

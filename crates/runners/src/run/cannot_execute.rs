@@ -36,7 +36,6 @@ pub(crate) fn cannot_execute(
         return None;
     }
     let outcome = |verdict, reason| Some(Outcome { verdict, reason, exit_code: Some(code) });
-    let inside_but = |program: &str, lack: &str, why: &str| format!("{program} is in the repository but {lack}: {why}");
     if let Some((program, reason, os_error)) = could_not_execute(log) {
         return match (os_error, inside(&program)) {
             (Some(2), false) => outcome(Verdict::NotAvailable, program),
@@ -48,26 +47,41 @@ pub(crate) fn cannot_execute(
         };
     }
     match code {
-        126 => {
-            let mut reason = if inside(program) {
-                inside_but(program, "cannot be executed", "exit 126")
-            } else {
-                "exit 126: the program could not be executed".to_owned()
-            };
-            let detail = log.plain_lines().filter(|line| NOT_EXECUTED.iter().any(|mark| line.contains(mark))).last();
-            if let Some(line) = detail {
-                reason = format!("{reason}: {}", line.trim());
-            }
-            outcome(Verdict::Broken, reason)
+        126 => outcome(Verdict::Broken, exit_126_reason(program, log, inside)),
+        127 => {
+            let (verdict, reason) = exit_127(log, inside);
+            outcome(verdict, reason)
         }
-        127 => match shell_not_found(log) {
-            Some((_, program)) if !inside(&program) => outcome(Verdict::NotAvailable, program),
-            Some((line, program)) => outcome(Verdict::Broken, inside_but(&program, "missing", &line)),
-            None => {
-                let reason = "exit 127 with no line from the shell naming a program it could not find";
-                outcome(Verdict::Broken, reason.to_owned())
-            }
-        },
         _ => None,
     }
+}
+
+/// The reason for an exit 126 of `program`, worded by whether it is inside the repository, then followed by `: <line>`
+/// for the log's last line holding one of `NOT_EXECUTED`, when there is one.
+fn exit_126_reason(program: &str, log: &RunLog<'_>, inside: &dyn Fn(&str) -> bool) -> String {
+    let reason = if inside(program) {
+        inside_but(program, "cannot be executed", "exit 126")
+    } else {
+        "exit 126: the program could not be executed".to_owned()
+    };
+    match log.plain_lines().filter(|line| NOT_EXECUTED.iter().any(|mark| line.contains(mark))).last() {
+        Some(line) => format!("{reason}: {}", line.trim()),
+        None => reason,
+    }
+}
+
+/// The verdict and reason for an exit 127: `not available` naming the program the shell could not find when it is
+/// outside the repository, else `broken`.
+fn exit_127(log: &RunLog<'_>, inside: &dyn Fn(&str) -> bool) -> (Verdict, String) {
+    match shell_not_found(log) {
+        Some((_, program)) if !inside(&program) => (Verdict::NotAvailable, program),
+        Some((line, program)) => (Verdict::Broken, inside_but(&program, "missing", &line)),
+        None => (Verdict::Broken, "exit 127 with no line from the shell naming a program it could not find".to_owned()),
+    }
+}
+
+/// The reason for a program inside the repository that `lack`s something: `<program> is in the repository but
+/// <lack>: <why>`.
+fn inside_but(program: &str, lack: &str, why: &str) -> String {
+    format!("{program} is in the repository but {lack}: {why}")
 }

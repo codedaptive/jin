@@ -184,6 +184,146 @@ def test_x():
     assert_eq!(fs::read_to_string(dir.outside("counter")).unwrap(), "2");
 }
 
+#[cfg(unix)]
+#[test]
+fn rerun_that_cannot_execute_keeps_the_first_run() {
+    use super::support::{git, script};
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = TempDir::new();
+    let mut check = pytest_check(&dir);
+    check.run[0] = "./tools/pytest".into();
+    check.env.insert("WRAPPER_CALLS".into(), dir.outside("wrapper_calls").to_string_lossy().into_owned());
+    fs::create_dir_all(dir.path("tools")).unwrap();
+    script(
+        &dir.path("tools/pytest"),
+        r#"if [ "$1" = "--version" ]; then
+  exec pytest "$@"
+fi
+if [ -f "$WRAPPER_CALLS" ]; then
+  printf x >> "$WRAPPER_CALLS"
+  exec ./tools/child
+fi
+printf x > "$WRAPPER_CALLS"
+exec pytest "$@"
+"#,
+        "",
+    );
+    fs::write(dir.path("tools/child"), "#!/bin/sh\nexit 0\n").unwrap();
+    fs::set_permissions(dir.path("tools/child"), fs::Permissions::from_mode(0o644)).unwrap();
+    fs::write(dir.path("test_a.py"), "def test_x():\n    assert False, 'run 1'\n").unwrap();
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "fixture"]);
+
+    let shell = Command::new("sh").args(["-c", "exec ./tools/child"]).current_dir(dir.path("")).output().unwrap();
+    assert_eq!(shell.status.code(), Some(126), "{}", String::from_utf8_lossy(&shell.stderr));
+
+    let result = dir.run(&check);
+    assert_eq!(result.outcome.verdict, Verdict::Failed, "{}", result.outcome.reason);
+    assert_eq!(result.outcome.exit_code, Some(1));
+    assert_eq!(result.entries.len(), 1);
+    let entry = &result.entries[0];
+    assert_eq!(entry.name, "test_a.py::test_x");
+    assert_eq!(entry.outcome, TestOutcome::Failed);
+    assert!(!entry.flaky);
+    assert!(entry.message.as_deref().unwrap().contains("run 1"), "{entry:?}");
+    let reason = &result.outcome.reason;
+    assert!(reason.contains(
+        "the rerun of the failing tests could not run: ./tools/pytest is in the repository \
+         but cannot be executed: exit 126"
+    ), "{reason}");
+    // The shell's wording for the refused exec varies (`Permission denied` or `cannot execute`), so the test asserts
+    // neither; the line Jin quotes names the child either way.
+    assert!(reason.contains("tools/child"), "{reason}");
+    assert_eq!(fs::read_to_string(dir.outside("wrapper_calls")).unwrap(), "xx");
+}
+
+#[cfg(unix)]
+#[test]
+fn rerun_that_is_killed_keeps_the_first_run() {
+    use super::support::{git, script};
+
+    let dir = TempDir::new();
+    let mut check = pytest_check(&dir);
+    check.run[0] = "./tools/pytest".into();
+    check.env.insert("WRAPPER_CALLS".into(), dir.outside("wrapper_calls").to_string_lossy().into_owned());
+    fs::create_dir_all(dir.path("tools")).unwrap();
+    script(
+        &dir.path("tools/pytest"),
+        r#"if [ "$1" = "--version" ]; then
+  exec pytest "$@"
+fi
+if [ -f "$WRAPPER_CALLS" ]; then
+  printf x >> "$WRAPPER_CALLS"
+  kill -KILL $$
+fi
+printf x > "$WRAPPER_CALLS"
+exec pytest "$@"
+"#,
+        "",
+    );
+    fs::write(dir.path("test_a.py"), "def test_x():\n    assert False, 'run 1'\n").unwrap();
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "fixture"]);
+
+    let result = dir.run(&check);
+    assert_eq!(result.outcome.verdict, Verdict::Failed, "{}", result.outcome.reason);
+    assert_eq!(result.outcome.exit_code, Some(1));
+    assert_eq!(result.entries.len(), 1);
+    let entry = &result.entries[0];
+    assert_eq!(entry.name, "test_a.py::test_x");
+    assert_eq!(entry.outcome, TestOutcome::Failed);
+    assert!(!entry.flaky);
+    assert!(entry.message.as_deref().unwrap().contains("run 1"), "{entry:?}");
+    let reason = &result.outcome.reason;
+    assert!(reason.contains("the rerun of the failing tests did not finish"), "{reason}");
+    assert!(!reason.contains("could not run"), "{reason}");
+    assert_eq!(fs::read_to_string(dir.outside("wrapper_calls")).unwrap(), "xx");
+}
+
+#[cfg(unix)]
+#[test]
+fn rerun_whose_program_is_gone_keeps_the_first_run() {
+    use super::support::{git, script};
+
+    let dir = TempDir::new();
+    let mut check = pytest_check(&dir);
+    check.run[0] = "./tools/pytest".into();
+    // As the check file's reader sets it for an in-repository program, which is then covered whatever `cover` says;
+    // `ignore` keeps the wrapper's own removal out of the covered hash, else the run is `broken` (`stood_still`).
+    check.starts = Some("tools/pytest".into());
+    check.ignore = vec!["tools/pytest".into()];
+    fs::create_dir_all(dir.path("tools")).unwrap();
+    script(
+        &dir.path("tools/pytest"),
+        r#"if [ "$1" = "--version" ]; then
+  exec pytest "$@"
+fi
+rm -f "$0"
+exec pytest "$@"
+"#,
+        "",
+    );
+    fs::write(dir.path("test_a.py"), "def test_x():\n    assert False, 'run 1'\n").unwrap();
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "fixture"]);
+
+    let result = dir.run(&check);
+    assert_eq!(result.outcome.verdict, Verdict::Failed, "{}", result.outcome.reason);
+    assert_eq!(result.outcome.exit_code, Some(1));
+    assert_eq!(result.entries.len(), 1);
+    let entry = &result.entries[0];
+    assert_eq!(entry.name, "test_a.py::test_x");
+    assert_eq!(entry.outcome, TestOutcome::Failed);
+    assert!(!entry.flaky);
+    assert!(entry.message.as_deref().unwrap().contains("run 1"), "{entry:?}");
+    let reason = &result.outcome.reason;
+    assert!(reason.contains(
+        "the rerun of the failing tests could not run: ./tools/pytest is in the repository \
+         but cannot be executed: no such file, or its interpreter is missing"
+    ), "{reason}");
+}
+
 #[test]
 fn build_failure_is_not_rerun() {
     let dir = TempDir::new();

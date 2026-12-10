@@ -8,7 +8,13 @@ fn reads_a_result_whole_or_paired_with_its_pending_name() {
     let rows = [
         ("complete ok", "test a::b ... ok", None, Some(("a::b", Passed)), None),
         ("complete FAILED", "test a::b ... FAILED", None, Some(("a::b", Failed)), None),
-        ("complete ignored with reason", "test a::b ... ignored, needs a database", None, Some(("a::b", Skipped)), None),
+        (
+            "complete ignored with reason",
+            "test a::b ... ignored, needs a database",
+            None,
+            Some(("a::b", Skipped)),
+            None,
+        ),
         ("complete line clears pending", "test a::c ... ok", Some("a::b"), Some(("a::c", Passed)), None),
         ("output glued after ok", "test a::b ... ok[CodeGraph builder]", None, Some(("a::b", Passed)), None),
         ("output glued after FAILED", "test a::b ... FAILED<output>", None, Some(("a::b", Failed)), None),

@@ -31,7 +31,8 @@ const MIXED: &str = concat!(
     "broken/b.go:3:23: cannot use \"x\" (untyped string constant) as int value in return statement\n",
     r#"{"Time":"2026-11-21T14:21:56.44563-06:00","Action":"start","Package":"example.com/m/broken"}"#,
     "\n",
-    r#"{"Time":"2026-11-21T14:21:56.445893-06:00","Action":"output","Package":"example.com/m/broken","Output":"FAIL\texample.com/m/broken [build failed]\n","OutputType":"frame"}"#,
+    r#"{"Time":"2026-11-21T14:21:56.445893-06:00","Action":"output","Package":"example.com/m/broken","#,
+    r#""Output":"FAIL\texample.com/m/broken [build failed]\n","OutputType":"frame"}"#,
     "\n",
     "FAIL",
 );

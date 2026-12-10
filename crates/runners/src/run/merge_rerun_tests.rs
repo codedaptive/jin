@@ -113,8 +113,68 @@ fn merge_rerun_folds_the_one_rerun_into_the_first_run() {
             expected: (first(), vec![x1(), y()]),
         },
     ];
-    for row in rows {
+    let unfinished = [
+        (
+            first(),
+            Row {
+                case: "in-repository program cannot execute on rerun",
+                entries: vec![x1(), y()],
+                names: &["t::x"],
+                rerun: Some((
+                    flaky(
+                        Verdict::Broken,
+                        "./tools/pytest is in the repository but cannot be executed: exit 126: \
+                         ./tools/pytest: Permission denied",
+                        126,
+                    ),
+                    vec![entry("t::x", Failed, Some(("t.py:4", "run 2 x")), false)],
+                )),
+                expected: (
+                    flaky(
+                        Verdict::Failed,
+                        "the rerun of the failing tests could not run: ./tools/pytest is in the repository \
+                         but cannot be executed: exit 126: ./tools/pytest: Permission denied",
+                        1,
+                    ),
+                    vec![x1(), y()],
+                ),
+            },
+        ),
+        (
+            first(),
+            Row {
+                case: "rerun tool is not available",
+                entries: vec![x1(), y()],
+                names: &["t::x"],
+                rerun: Some((
+                    Outcome { verdict: Verdict::NotAvailable, reason: "pytest".to_string(), exit_code: None },
+                    vec![entry("t::x", Failed, Some(("t.py:4", "run 2 x")), false)],
+                )),
+                expected: (
+                    flaky(Verdict::Failed, "the rerun of the failing tests could not run: pytest", 1),
+                    vec![x1(), y()],
+                ),
+            },
+        ),
+        (
+            flaky(Verdict::Failed, "first failure", 1),
+            Row {
+                case: "hung rerun appends to the first reason",
+                entries: vec![x1(), y()],
+                names: &["t::x"],
+                rerun: Some((
+                    Outcome { verdict: Verdict::Hung, reason: "killed".to_string(), exit_code: None },
+                    vec![entry("t::x", Failed, Some(("t.py:4", "run 2 x")), false)],
+                )),
+                expected: (
+                    flaky(Verdict::Failed, "first failure; the rerun of the failing tests did not finish", 1),
+                    vec![x1(), y()],
+                ),
+            },
+        ),
+    ];
+    for (first_outcome, row) in rows.into_iter().map(|row| (first(), row)).chain(unfinished) {
         let names: Vec<String> = row.names.iter().map(|name| (*name).to_string()).collect();
-        assert_eq!(merge_rerun(first(), row.entries, &names, row.rerun), row.expected, "{}", row.case);
+        assert_eq!(merge_rerun(first_outcome, row.entries, &names, row.rerun), row.expected, "{}", row.case);
     }
 }

@@ -6,7 +6,8 @@
 /// the fetch failed, ignoring case: net/http's `Get "<url>": <error>` is a transport error; `reading <url>: <rest>`
 /// is broken when `rest` starts with no 3-digit status (a transport error while reading) or with any status but
 /// `404` and `410`, which go reads as "not there". Those two are the code's only when `absent_is_code`: on a pinned
-/// version's module error (`<path>@<version>: `) outside the checksum database. After a plain `module <path>: ` they
+/// version's module error (`<path>@<version>: `) or one under go's `cannot find module providing package <pkg>: `,
+/// outside the checksum database. After any other plain `module <path>: ` they
 /// are any other failed lookup, and in the checksum database go asks only about a module it has already fetched, so
 /// both are broken. Anything else is not a fetch this rule reads.
 pub(crate) fn module_fetch_broken(after: &str, absent_is_code: bool) -> bool {

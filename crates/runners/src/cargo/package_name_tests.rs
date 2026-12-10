@@ -9,7 +9,11 @@ fn package_name_gives_the_packages_plain_name_or_none_when_unsure() {
         ("double-quoted name", "[package]\nname = \"root\"\nversion = \"0.1.0\"\n", Some("root")),
         ("single-quoted name", "[package]\nname = 'my-crate_2'\n", Some("my-crate_2")),
         ("name with a comment", "[package]\nname = \"root\" # the root\n", Some("root")),
-        ("name of a dependency table is not the package's", "[package]\nversion = \"1\"\n[dependencies.x]\nname = \"x\"\n", None),
+        (
+            "name of a dependency table is not the package's",
+            "[package]\nversion = \"1\"\n[dependencies.x]\nname = \"x\"\n",
+            None,
+        ),
         ("no [package] table", "[workspace]\nmembers = [\"a\"]\n", None),
         ("inherited name", "[package]\nname.workspace = true\n", None),
         ("quoted key", "[package]\n\"name\" = \"root\"\n", None),

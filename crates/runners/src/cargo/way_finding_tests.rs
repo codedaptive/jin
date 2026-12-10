@@ -41,14 +41,23 @@ fn way_finding_names_unrelated_cargo_members_and_preserves_errors() {
             "[workspace]\nmembers = [\"../far\"]\n",
             "crates/app/tests/jin.toml",
             &["true"],
-            Err("the workspace member `../far` is outside the repository: fix the members list, or write jin.toml by hand".into()),
+            Err(concat!(
+                "the workspace member `../far` is outside the repository: ",
+                "fix the members list, or write jin.toml by hand",
+            )
+            .into()),
         ),
         (
             "no members: a -p cargo cannot select",
             "[package]\nname = \"top\"\n[workspace]\n",
             "jin.toml",
             &["cargo", "test", "-p", "beta"],
-            Err("check `example`: -p beta names crates/beta/Cargo.toml, which cargo cannot select: it is not the loaded package, a member of its workspace or a path dependency of one: fix the command".into()),
+            Err(concat!(
+                "check `example`: -p beta names crates/beta/Cargo.toml, which cargo cannot select: ",
+                "it is not the loaded package, a member of its workspace or a path dependency of one: ",
+                "fix the command",
+            )
+            .into()),
         ),
         (
             "--exclude without --workspace",
@@ -60,7 +69,13 @@ fn way_finding_names_unrelated_cargo_members_and_preserves_errors() {
     ];
     let mut failures = Vec::new();
     for (name, top, file, run, want) in rows {
-        let mut check = Check::new("example".into(), file.into(), run.iter().map(|arg| arg.to_string()).collect(), Kind::Test, Cover::Package(None));
+        let mut check = Check::new(
+            "example".into(),
+            file.into(),
+            run.iter().map(|arg| arg.to_string()).collect(),
+            Kind::Test,
+            Cover::Package(None),
+        );
         check.runner = Some("cargo".into());
         let entries = workspace(top);
         let got = way_finding(&check, &EntriesReader::new(&entries));

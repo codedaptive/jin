@@ -19,7 +19,11 @@ fn reach_command_runs_the_packages_holding_the_files() {
         (&["go", "test", "./...", "./cmd"], one, Some(&["go", "test", "./pkg"])),
         (&["go", "test", "-v", "-race", "./..."], one, Some(&["go", "test", "./pkg", "-v", "-race"])),
         (&["go", "test", "-run=TestA", "./..."], one, Some(&["go", "test", "./pkg", "-run=TestA"])),
-        (&["go", "test", "-tags", "e2e", "-json", "./..."], one, Some(&["go", "test", "./pkg", "-tags", "e2e", "-json"])),
+        (
+            &["go", "test", "-tags", "e2e", "-json", "./..."],
+            one,
+            Some(&["go", "test", "./pkg", "-tags", "e2e", "-json"]),
+        ),
         (
             &["go", "test", "./...", "-args", "-flag", "./data"],
             one,

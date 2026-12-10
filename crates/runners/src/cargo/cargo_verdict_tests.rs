@@ -35,7 +35,8 @@ fn a_summary_counting_0_failed_and_more_results_than_were_read_is_proven_with_th
         cargo_verdict(include_str!("testdata/accept-unread.out"), Some(0), &[]),
         outcome(
             Verdict::Proven,
-            "results that could not be read: accept-b23a967983435fa5 tests/accept/main.rs: the summary counts 43 passed and 0 failed, the test lines 42 passed and 0 failed",
+            "results that could not be read: accept-b23a967983435fa5 tests/accept/main.rs: the summary counts 43 \
+passed and 0 failed, the test lines 42 passed and 0 failed",
             Some(0)
         )
     );
@@ -59,7 +60,8 @@ fn a_gap_is_broken_only_where_a_summary_counts_a_failure_and_is_otherwise_the_re
             Some(101),
             outcome(
                 Verdict::Failed,
-                "results that could not be read: the summary counts 2 passed and 0 failed, the test lines 1 passed and 0 failed",
+                "results that could not be read: the summary counts 2 passed and 0 failed, \
+the test lines 1 passed and 0 failed",
                 Some(101),
             ),
         ),
@@ -69,7 +71,8 @@ fn a_gap_is_broken_only_where_a_summary_counts_a_failure_and_is_otherwise_the_re
             Some(101),
             outcome(
                 Verdict::Broken,
-                "results that could not be read: the summary counts 1 passed and 1 failed, the test lines 1 passed and 0 failed",
+                "results that could not be read: the summary counts 1 passed and 1 failed, \
+the test lines 1 passed and 0 failed",
                 Some(101),
             ),
         ),
@@ -79,7 +82,8 @@ fn a_gap_is_broken_only_where_a_summary_counts_a_failure_and_is_otherwise_the_re
             Some(0),
             outcome(
                 Verdict::Proven,
-                "results that could not be read: the summary counts 1 passed and 0 failed, the test lines 1 passed and 1 failed (y read as failed)",
+                "results that could not be read: the summary counts 1 passed and 0 failed, \
+the test lines 1 passed and 1 failed (y read as failed)",
                 Some(0),
             ),
         ),
@@ -129,15 +133,24 @@ thread 'tests::a' panicked at src/lib.rs:3:5:\nsccache: Compiler not supported\n
         (
             "wrapper refused the compiler",
             "error: failed to run `rustc` to learn about target-specific information\n\n\
-Caused by:\n  process didn't exit successfully: `sccache /tmp/probe/bin/notacompiler - --crate-name ___ --print=file-names --crate-type bin --crate-type rlib --crate-type dylib --crate-type cdylib --crate-type staticlib --crate-type proc-macro --print=sysroot --print=split-debuginfo --print=crate-name --print=cfg -Wwarnings` (exit status: 2)\n  --- stderr\n  sccache: error: failed to execute compile\n  sccache: caused by: Compiler not supported: \"error: Unrecognized option: 'E'\\n\\n\"\n",
+Caused by:\n  process didn't exit successfully: `sccache /tmp/probe/bin/notacompiler - --crate-name ___ \
+--print=file-names --crate-type bin --crate-type rlib --crate-type dylib --crate-type cdylib --crate-type staticlib \
+--crate-type proc-macro --print=sysroot --print=split-debuginfo --print=crate-name --print=cfg -Wwarnings` \
+(exit status: 2)\n  --- stderr\n  sccache: error: failed to execute compile\n  sccache: caused by: \
+Compiler not supported: \"error: Unrecognized option: 'E'\\n\\n\"\n",
             Verdict::Broken,
             "sccache: caused by: Compiler not supported: \"error: Unrecognized option: 'E'\\n\\n\"",
         ),
         (
             "wrapper refused incremental",
-            "error: process didn't exit successfully: `sccache /tmp/probe/bin/notacompiler -vV` (exit status: 1)\n--- stdout\nsccache: incremental compilation is prohibited: Unset CARGO_INCREMENTAL to continue, or set SCCACHE_ALLOW_INCREMENTAL=1 to keep caching the non-incremental parts of the build, or SCCACHE_ALLOW_INCREMENTAL=cache to cache incremental crates too.\n\n",
+            "error: process didn't exit successfully: `sccache /tmp/probe/bin/notacompiler -vV` (exit status: 1)\n\
+--- stdout\nsccache: incremental compilation is prohibited: Unset CARGO_INCREMENTAL to continue, or set \
+SCCACHE_ALLOW_INCREMENTAL=1 to keep caching the non-incremental parts of the build, or \
+SCCACHE_ALLOW_INCREMENTAL=cache to cache incremental crates too.\n\n",
             Verdict::Broken,
-            "sccache: incremental compilation is prohibited: Unset CARGO_INCREMENTAL to continue, or set SCCACHE_ALLOW_INCREMENTAL=1 to keep caching the non-incremental parts of the build, or SCCACHE_ALLOW_INCREMENTAL=cache to cache incremental crates too.",
+            "sccache: incremental compilation is prohibited: Unset CARGO_INCREMENTAL to continue, or set \
+SCCACHE_ALLOW_INCREMENTAL=1 to keep caching the non-incremental parts of the build, or \
+SCCACHE_ALLOW_INCREMENTAL=cache to cache incremental crates too.",
         ),
     ] {
         assert_eq!(cargo_verdict(output, Some(101), &[]), outcome(verdict, reason, Some(101)), "{label}");
@@ -192,7 +205,10 @@ fn the_nextest_guard_line_does_not_hide_a_run_that_ran_tests() {
 fn a_build_that_failed_with_a_non_zero_exit_is_failed_with_its_first_errors() {
     let reason = "the build failed: error[E0308]: mismatched types --> src/lib.rs:2:5";
     let with_failed_test = format!("{TEST_FAILED}{BUILD_FAILED}");
-    for (label, output) in [("build failed", BUILD_FAILED), ("a failed test and a build failed", with_failed_test.as_str())] {
+    for (label, output) in [
+        ("build failed", BUILD_FAILED),
+        ("a failed test and a build failed", with_failed_test.as_str()),
+    ] {
         assert_eq!(cargo_verdict(output, Some(101), &[]), outcome(Verdict::Failed, reason, Some(101)), "{label}");
     }
 }
@@ -205,7 +221,8 @@ Caused by:\n  attempting to make an HTTP request, but --offline was specified\n"
         cargo_verdict(output, Some(101), &[]),
         outcome(
             Verdict::Broken,
-            "error: failed to get `itoa` as a dependency of package `probe v0.1.0 (/tmp/probe)`; fill the cargo cache: CARGO_HOME=/jin/cargo cargo fetch",
+            "error: failed to get `itoa` as a dependency of package `probe v0.1.0 (/tmp/probe)`; \
+fill the cargo cache: CARGO_HOME=/jin/cargo cargo fetch",
             Some(101)
         )
     );

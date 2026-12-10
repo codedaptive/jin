@@ -2,22 +2,26 @@
 //! test is rerun once, and recorded).
 //!
 //! No sibling unit tests: it starts a real program and writes, reads and removes real files, which a unit test may
-//! not. Its decisions are `rerun_names`' and `merge_rerun`'s, each with its own tests; it is proved by
-//! `tests/run_check/flaky.rs`.
+//! not. Its decisions are `rerun_names`' and `merge_rerun`'s, each with its own tests. `tests/run_check/flaky.rs`
+//! drives a rerun that passes, one that fails again, one that exits 126, one killed by another and one whose program
+//! is gone; no test drives `read_rerun`'s arms for a rerun that hung, passed its limit or could not start.
 
 use std::fs::{self, File, OpenOptions};
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use checks::Check;
 use procio::{Outcome as ProcOutcome, RunReport, RunSpec};
-use receipts::Outcome;
+use receipts::{Outcome, Verdict};
 
+use super::inside_repo::inside_repo;
 use super::merge_rerun::merge_rerun;
+use super::outcome_verdict::outcome_verdict;
 use super::read_exited::read_exited;
 use super::reader::Reader;
+use super::repo_roots::repo_roots;
 use super::rerun_names::rerun_names;
 use super::run_command::run_command;
 use crate::TestEntry;
@@ -30,9 +34,11 @@ static NEXT_LOG: AtomicU64 = AtomicU64::new(0);
 /// limit, watch, environment and folder) but a log of its own in `scratch`, since a logged run truncates its log.
 /// That log's bytes are appended to `log`, below what the first run logged, and the file is removed. A rerun that
 /// exits is read by `reader` from its log (never with a results file: a JUnit check is never rerun); `merge_rerun`
-/// gives the result. A rerun that does not exit, or whose log cannot be made, read or appended to `log`, gives no
-/// rerun result, so the first run stands. Nothing is rerun, and `first` comes back as it is, when `rerun_names` gives
-/// None.
+/// gives the result. A rerun that does not exit is not read: one that hung, passed its limit or was killed by
+/// another is `hung`, and one that could not start or whose program is not installed takes procio's outcome
+/// (`outcome_verdict`), each with no entries, so `merge_rerun` keeps the first run and adds a clause to its reason. A
+/// rerun whose log cannot be made, read or appended to `log` gives no rerun result, so the first run stands. Nothing
+/// is rerun, and `first` comes back as it is, when `rerun_names` gives None.
 #[allow(clippy::too_many_arguments)] // the first run's own parts, as `run_check_with` holds them
 pub(crate) fn rerun_failed(
     check: &Check,
@@ -60,7 +66,8 @@ pub(crate) fn rerun_failed(
 }
 
 /// The rerun's outcome and entries after its log is appended to `log`, read with `cwd` as the folder it started in
-/// and `program` as the program it started; None when it did not exit or its log could not be read or appended.
+/// and `program` as the program it started; one that did not exit has no entries and is `hung` when it did not finish
+/// (hung, over its limit, killed by another), else procio's outcome. None when its log could not be read or appended.
 #[allow(clippy::too_many_arguments)] // the rerun's own parts, as `rerun_failed` holds them
 fn read_rerun(
     check: &Check,
@@ -74,7 +81,17 @@ fn read_rerun(
 ) -> Option<(Outcome, Vec<TestEntry>)> {
     let mut rerun = File::open(rerun_log).ok()?;
     OpenOptions::new().append(true).open(log).and_then(|mut file| io::copy(&mut rerun, &mut file)).ok()?;
-    let ProcOutcome::Exited { code } = report.outcome else { return None };
-    let (outcome, entries, _) = read_exited(check, reader, root, cwd, program, code, rerun_log, None);
-    Some((outcome, entries))
+    let roots = repo_roots(root);
+    let roots = roots.each_ref().map(PathBuf::as_path);
+    let unread = || outcome_verdict(&report.outcome, program, inside_repo(program, cwd, &roots));
+    match report.outcome {
+        ProcOutcome::Exited { code } => {
+            let (outcome, entries, _) = read_exited(check, reader, root, cwd, program, code, rerun_log, None);
+            Some((outcome, entries))
+        }
+        ProcOutcome::Hung | ProcOutcome::OverLimit | ProcOutcome::KilledByOther { .. } => {
+            Some((Outcome { verdict: Verdict::Hung, ..unread() }, Vec::new()))
+        }
+        ProcOutcome::NotInstalled | ProcOutcome::CouldNotStart { .. } => Some((unread(), Vec::new())),
+    }
 }

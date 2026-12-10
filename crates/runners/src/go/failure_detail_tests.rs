@@ -24,7 +24,10 @@ fn failure_detail_reads_the_first_go_line_else_the_panic() {
             ],
             (None, some("assignment to entry in nil map [recovered, repanicked]")),
         ),
-        (&["=== RUN   TestTable", "--- FAIL: TestTable (0.00s)", "    --- FAIL: TestTable/case_2 (0.00s)"], (None, None)),
+        (
+            &["=== RUN   TestTable", "--- FAIL: TestTable (0.00s)", "    --- FAIL: TestTable/case_2 (0.00s)"],
+            (None, None),
+        ),
         (&["broken/b.go:3:23: cannot use \"x\" (untyped string constant) as int value"], (None, None)),
     ];
     for (lines, expected) in rows {
