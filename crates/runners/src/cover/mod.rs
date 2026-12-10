@@ -11,6 +11,7 @@ mod absent_entry;
 mod absent_paths;
 mod blob_contents;
 mod checkout_state;
+mod covered_changes;
 mod covered_code;
 mod covered_code_and_package_in;
 mod covered_code_in;
@@ -96,6 +97,8 @@ mod checkout_state_tests;
 #[cfg(test)]
 mod cover_check;
 #[cfg(test)]
+mod covered_changes_tests;
+#[cfg(test)]
 mod covered_code_in_tests;
 #[cfg(test)]
 mod covered_hash_and_package_in_tests;
@@ -164,6 +167,7 @@ mod way_finding_in_tests;
 
 pub use absence::Absence;
 pub use absent_paths::absent_paths;
+pub(crate) use covered_changes::covered_changes;
 pub use covered_code::CoveredCode;
 pub use covered_code_and_package_in::covered_code_and_package_in;
 pub use covered_code_in::covered_code_in;

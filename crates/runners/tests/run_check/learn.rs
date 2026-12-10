@@ -114,9 +114,12 @@ fn helper_edits_manifest() {
 #[test]
 #[cfg(target_os = "macos")]
 fn learn_sorts_reads_using_before_run_manifests() {
-    let rows = [("package", vec![]), ("way-finding", vec!["tools/gen/Cargo.toml"])];
+    let rows = [
+        ("package", vec![], "covered code changed during the run: crates/app/Cargo.toml"),
+        ("way-finding", vec!["tools/gen/Cargo.toml"], "covered code changed during the run: Cargo.toml"),
+    ];
     let mut failures = Vec::new();
-    for (name, want) in rows {
+    for (name, want, reason) in rows {
         let (dir, mut check) = super::package_cover::workspace();
         if name == "way-finding" {
             fs::create_dir_all(dir.path("tools/gen/src")).unwrap();
@@ -141,8 +144,8 @@ fn learn_sorts_reads_using_before_run_manifests() {
         if result.run.outcome.verdict != receipts::Verdict::Broken {
             failures.push(format!("{name}: verdict want Broken, got {:?}", result.run.outcome.verdict));
         }
-        if result.run.outcome.reason != "covered code changed during the run" {
-            failures.push(format!("{name}: reason want covered code changed during the run, got {:?}", result.run.outcome.reason));
+        if result.run.outcome.reason != reason {
+            failures.push(format!("{name}: reason want {reason}, got {:?}", result.run.outcome.reason));
         }
         if !result.unseen.is_empty() {
             failures.push(format!("{name}: unseen want [], got {:?}", result.unseen));
