@@ -30,6 +30,14 @@
   on each call and never answers. That costs runs, never a false answer. A `failed` receipt left by a full disk
   answered every later run until the code changed.
 
+## Added later the same day: Windows
+- **What changed.** Section 10's list now names Windows' line for a full disk, `There is not enough space on the
+  disk` (`ERROR_DISK_FULL`, os error 112). Kong found that the list named only the lines macOS and Linux print,
+  while ccjin ships for Windows too (Orc-Jin #8190).
+- **Why.** A full disk on Windows says nothing about the code either, and the operating system's message there is
+  not the one macOS and Linux print. The phrase is written without its full stop, so it still matches when a tool
+  appends the error number, as Rust's `(os error 112)`.
+
 ## What this does not decide
 - **Running out of memory** (`Cannot allocate memory`). Section 9 does not list it, and a run can exhaust memory
   through the code's own fault. It is on Bob's review list. Until he rules, a check can name the line in its
