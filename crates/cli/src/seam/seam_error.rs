@@ -11,10 +11,15 @@ pub enum SeamError {
     NotColocatedJj,
     /// The named commit does not resolve.
     CommitUnresolved(String),
-    /// No jin.toml is tracked in the repository.
-    NoCheckFile,
+    /// No jin.toml is tracked in the repository. `untracked` names the untracked, not-ignored check files at the
+    /// repository's top or at or under the folder asked, repository-relative and sorted (empty: there are none).
+    /// `ran_in` is the folder ccjin ran in, from the repository's top and '/'-separated ("" at the top).
+    NoCheckFile { untracked: Vec<String>, ran_in: String },
     /// The named commit (as resolved, full hex) holds no jin.toml: it has nothing to prove.
     NoCheckFileAt(String),
+    /// `ccjin reproduce <receipt>` with no `--at`: the receipt's own commit (full hex) holds no jin.toml, and HEAD's
+    /// tree holds one, so the receipt can be reproduced at HEAD (spec s14).
+    NoCheckFileAtReceipt(String),
     /// The check files have problems, each at its place.
     Problems(Vec<Problem>),
     /// Files the verb could not check, each as a problem, so it could not finish (exit 5): check files ccjin could

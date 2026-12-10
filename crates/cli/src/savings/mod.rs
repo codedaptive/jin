@@ -1,6 +1,8 @@
 //! savings: the tokens-saved count, the session ledger that credits each receipt once, its line, its JSON, its
-//! switch and its log line; and the record of runs, its line and the stats `ccjin stats` reads from it (spec s16).
+//! switch and its log line; the values of the user's config file; and the record of runs, its line and the stats
+//! `ccjin stats` reads from it (spec s16).
 mod claim_credit;
+mod config_value;
 mod counted_runs;
 mod run_count;
 mod runs_call;
@@ -23,6 +25,7 @@ mod utc_rfc3339;
 mod wall_union_ms;
 
 pub use claim_credit::claim_credit;
+pub use config_value::config_value;
 pub use counted_runs::counted_runs;
 pub use run_count::RunCount;
 pub use runs_call::RunsCall;
@@ -54,6 +57,8 @@ mod unix_from_rfc3339_tests;
 #[cfg(test)]
 mod wall_union_ms_tests;
 #[cfg(test)] mod integration;
+#[cfg(test)]
+mod config_value_tests;
 #[cfg(test)]
 mod counted_runs_tests;
 #[cfg(test)]

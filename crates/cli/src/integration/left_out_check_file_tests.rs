@@ -36,7 +36,7 @@ fn left_out_nested_check_file_is_read() {
         return;
     };
     let repo = nested_repo();
-    let sparse = repo.git(&["sparse-checkout", "set", "in"]);
+    let sparse = repo.git(&["sparse-checkout", "set", "--cone", "in"]);
     assert_eq!(sparse.code, Some(0), "{sparse:?}");
     assert!(repo.0.join("jin.toml").is_file());
     assert!(!repo.0.join("out/jin.toml").exists());
@@ -64,6 +64,68 @@ fn left_out_nested_check_file_is_read() {
         let want = if wuji { "ccwuji need out" } else { "git sparse-checkout add out" };
         assert_eq!(answer["next"], want, "{out}");
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn left_out_fix_from_subfolder_is_pasteable() {
+    if !super::child_path::child_path(
+        "integration::left_out_check_file_tests::left_out_fix_from_subfolder_is_pasteable", false,
+    ) {
+        return;
+    }
+    let repo = nested_repo();
+    let sparse = repo.git(&["sparse-checkout", "set", "--cone", "in"]);
+    assert_eq!(sparse.code, Some(0), "{sparse:?}");
+    assert!(!repo.0.join("out").exists());
+    let args = vec!["run".into(), "nested".into(), "--json".into()];
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    let cwd = repo.0.join("in");
+    let code = crate::run_main(&args, &crate::seam::Wired, &cwd, None, None, None, 0, &mut out, &mut err);
+    let out = String::from_utf8(out).unwrap();
+    assert_eq!(code, 2, "{out} {}", String::from_utf8_lossy(&err));
+    let answer: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(answer["paths"], serde_json::json!(["out"]), "{out}");
+    assert_eq!(answer["next"], "git sparse-checkout add ../out", "{out}");
+    let added = super::run_printed_step::run_printed_step(answer["next"].as_str().unwrap(), &cwd);
+    assert_eq!(added.code, Some(0), "{added:?}");
+    assert!(repo.0.join("out/data.txt").is_file());
+}
+
+#[cfg(unix)]
+#[test]
+fn non_cone_left_out_fix_from_two_levels_down_is_pasteable() {
+    if !super::child_path::child_path(
+        "integration::left_out_check_file_tests::non_cone_left_out_fix_from_two_levels_down_is_pasteable", false,
+    ) {
+        return;
+    }
+    let repo = nested_repo();
+    repo.write("in/sub/keep.txt", "keep\n");
+    repo.write("deep/out/data.txt", "deep\n");
+    repo.commit("non-cone fixture");
+    let sparse = repo.git(&["sparse-checkout", "set", "--no-cone", "/jin.toml", "/in/"]);
+    assert_eq!(sparse.code, Some(0), "{sparse:?}");
+    let cwd = repo.0.join("in/sub");
+    assert!(cwd.join("keep.txt").is_file());
+    assert!(!repo.0.join("out/data.txt").exists());
+    assert!(!repo.0.join("deep/out/data.txt").exists());
+
+    let args = vec!["run".into(), "nested".into(), "--json".into()];
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    let code = crate::run_main(&args, &crate::seam::Wired, &cwd, None, None, None, 0, &mut out, &mut err);
+    let out = String::from_utf8(out).unwrap();
+    assert_eq!(code, 2, "{out} {}", String::from_utf8_lossy(&err));
+    let answer: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(answer["paths"], serde_json::json!(["out"]), "{out}");
+    assert_eq!(answer["next"], "git -C ../.. sparse-checkout add /out", "{out}");
+    let added = super::run_printed_step::run_printed_step(answer["next"].as_str().unwrap(), &cwd);
+    assert_eq!(added.code, Some(0), "{added:?}");
+    assert!(repo.0.join("out/jin.toml").is_file());
+    assert!(repo.0.join("out/data.txt").is_file());
+    assert!(!repo.0.join("deep/out/data.txt").exists());
 }
 
 // Not on Windows: its fix follows the PATH wuji_child sets, made of symlinks.

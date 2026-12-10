@@ -3,6 +3,7 @@
 //!
 //! No sibling unit test: it runs git. The ZITs seam::declared_checks_integration (declared_checks_tests.rs) and
 //! integration::left_out_check_file_tests cover it.
+use super::asked_folder::asked_folder;
 use super::declared::Declared;
 use super::is_check_file::is_check_file;
 use super::left_out_check_files::left_out_check_files;
@@ -10,6 +11,7 @@ use super::not_checked_out_paths::not_checked_out_paths;
 use super::seam_error_from_git::seam_error_from_git;
 use super::tracked_paths::tracked_paths;
 use super::unknown_check_files::unknown_check_files;
+use super::untracked_check_files::untracked_check_files;
 use super::untracked_text::untracked_text;
 use super::SeamError;
 use ccvcslib::{GitVcs, Vcs};
@@ -31,7 +33,8 @@ use std::path::Path;
 /// s8). `not_checked_out` is the listing's paths (left out or deleted) or, when it cannot be made, the tracked paths
 /// missing from the disk (`not_checked_out_paths`). The UTF-8 paths that are checked out, tracked then untracked
 /// (`untracked_text`), are kept as the declaration's `paths`, with the count of tracked ones as its `tracked`.
-/// `SeamError::NoCheckFile` only when no check file was read, and none has a problem or is unchecked.
+/// `SeamError::NoCheckFile` only when no check file was read, and none has a problem or is unchecked; it names the
+/// untracked check files at the top or at or under `folder` (`untracked_check_files`).
 pub(crate) fn read_declared(folder: &Path) -> Result<Declared, SeamError> {
     let git = GitVcs::default();
     let top = git.working_copy_root(folder).map_err(|e| seam_error_from_git(&e))?;
@@ -60,7 +63,8 @@ pub(crate) fn read_declared(folder: &Path) -> Result<Declared, SeamError> {
     let mut unchecked = unknown_check_files(&absent, &not_checked_out);
     unchecked.extend(left_unchecked);
     if files.is_empty() && problems.is_empty() && unchecked.is_empty() {
-        return Err(SeamError::NoCheckFile);
+        let asked = asked_folder(folder, &top);
+        return Err(SeamError::NoCheckFile { untracked: untracked_check_files(&untracked, &asked), ran_in: asked });
     }
     let tracked_count = tracked.len();
     let paths: Vec<String> = tracked.into_iter().chain(untracked).collect();

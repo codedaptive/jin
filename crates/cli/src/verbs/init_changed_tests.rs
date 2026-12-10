@@ -15,7 +15,7 @@ fn init_changed_lists_what_was_written_in_order() {
         (CheckFileOutcome::Kept { tracked: true }, false, There, &[]),
     ];
     for (check_file, made_folder, gitattributes, expected) in rows {
-        let outcome = InitOutcome { check_file, made_folder, gitattributes };
+        let outcome = InitOutcome { check_file, made_folder, gitattributes, ran_in: String::new() };
         assert_eq!(init_changed(&outcome), expected, "{outcome:?}");
     }
 }

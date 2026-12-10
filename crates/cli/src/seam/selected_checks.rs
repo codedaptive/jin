@@ -1,6 +1,7 @@
 //! selected_checks: the declared checks a selection names, refused whole when any takes in a left-out path, and the
 //! folder read that refusal made.
 //! No sibling unit test: it runs git. The integration wired_run tests (integration::wired_run_tests) prove it.
+use super::asked_folder::asked_folder;
 use super::declared_checks::declared_checks;
 use super::disk_reader::DiskReader;
 use super::covered_left_out::covered_left_out;
@@ -9,8 +10,10 @@ use super::left_out_fix::left_out_fix;
 use super::left_out_folders::left_out_folders;
 use super::left_out_paths::left_out_paths;
 use super::refuse_problems::refuse_problems;
+use super::sparse_cone::sparse_cone;
 use super::SeamError;
 use crate::proof::{select_checks, selection_cover};
+use ccvcslib::{git_env_removed, GitEnvPolicy};
 use checks::{Check, CheckFile, Cover};
 use runners::FolderRead;
 use std::path::{Path, PathBuf};
@@ -38,7 +41,7 @@ pub(super) fn selected_checks(
     let cover = |c: &Check| selection_cover(c, &reader);
     let selected: Vec<Check> =
         select_checks(&d.checked.checks, selectors, level, &index, &cover).into_iter().cloned().collect();
-    let first_read = refuse_left_out(&d.top, &selected, &index)?;
+    let first_read = refuse_left_out(&d.top, &selected, &index, &asked_folder(folder, &d.top))?;
     Ok((d.top, selected, d.files, first_read))
 }
 
@@ -46,20 +49,21 @@ pub(super) fn selected_checks(
 /// `selected` takes in, with the checks taking each in (`covered_left_out`), a folder all of whose paths in `tracked`
 /// (as `index_paths` gives them: git's index for the checked-out paths, then every path not checked out) are such
 /// paths named once as the folder, the topmost one (`left_out_folders`), and the one fix for them all
-/// (`left_out_fix`). A stale git index in a colocated jj folder can change only which folders are named whole, and so
-/// the fix line: the refused paths themselves come from `left_out_paths` and `covered_left_out`, which it does not
-/// change. A path `@` does not hold is a deletion, not left out, and is never refused. A package
-/// cover is resolved from every entry git sees, left-out ones included (read from the commit or the index), so a
-/// left-out `Cargo.toml` still resolves it; the folder is read for them only when
-/// left-out paths exist and a selected check has a package cover, and a read that fails is `SeamError::Broke`. The
-/// package reader is that read's own (`runners::EntriesReader::of`: its entries and its left-out paths, so it asks the
-/// folder nothing more), or one over no entries under `top` when there was no read; an entry holding only its git id
-/// is read under `top`. A package that cannot be resolved adds no package paths; its
+/// (`left_out_fix`; `ran_in` is the folder ccjin ran in, from the top; its git form depends on the folder's sparse
+/// mode, read from git's effective config only when the fix is git's, `sparse_cone_at`). A stale git index in a
+/// colocated jj folder can change only which folders are named whole, and so the fix line: the refused paths
+/// themselves come from `left_out_paths` and `covered_left_out`, which it does not change. A path `@` does not hold
+/// is a deletion, not left out, and is never refused. A package cover is resolved from every entry git sees, left-out
+/// ones included (read from the commit or the index), so a left-out `Cargo.toml` still resolves it; the folder is
+/// read for them only when left-out paths exist and a selected check has a package cover, and a read that fails is
+/// `SeamError::Broke`. The package reader is that read's own (`runners::EntriesReader::of`: its entries and its
+/// left-out paths, so it asks the folder nothing more), or one over no entries under `top` when there was no read; an
+/// entry holding only its git id is read under `top`. A package that cannot be resolved adds no package paths; its
 /// check still takes in its `also`, starts and pinning files.
 /// With no refusal, that read is returned whole (None when there was none): nothing runs between it and the first
 /// check's start but opening the store, so it is that check's own start-of-run read, and the folder is read once per
 /// check rather than twice for the first.
-fn refuse_left_out(top: &Path, selected: &[Check], tracked: &[String]) -> Result<FirstRead, SeamError> {
+fn refuse_left_out(top: &Path, selected: &[Check], tracked: &[String], ran_in: &str) -> Result<FirstRead, SeamError> {
     if selected.is_empty() {
         return Ok(None);
     }
@@ -85,7 +89,9 @@ fn refuse_left_out(top: &Path, selected: &[Check], tracked: &[String]) -> Result
     }
     let paths = left_out_folders(paths, tracked);
     let names: Vec<String> = paths.iter().map(|(path, _)| path.clone()).collect();
-    let fix = left_out_fix(&names, top.join(".jj").is_dir(), procio::which("ccwuji").is_some());
+    let (jj, wuji) = (top.join(".jj").is_dir(), procio::which("ccwuji").is_some());
+    let cone = !jj && !wuji && sparse_cone_at(top);
+    let fix = left_out_fix(&names, jj, wuji, cone, ran_in);
     Err(SeamError::LeftOut { paths, fix })
 }
 
@@ -93,4 +99,16 @@ fn refuse_left_out(top: &Path, selected: &[Check], tracked: &[String]) -> Result
 fn read_once(top: &Path) -> Result<FolderRead, SeamError> {
     runners::read_folder(top)
         .map_err(|e| SeamError::Broke(format!("the folder's files cannot be read to resolve a package cover: {e}")))
+}
+
+/// Whether the folder at `top` is a cone-mode sparse checkout, as `sparse_cone` reads git's effective
+/// `core.sparseCheckoutCone`; a git that cannot start gives false (non-cone).
+fn sparse_cone_at(top: &Path) -> bool {
+    let cmd = procio::Cmd {
+        args: ["config", "--get", "--type=bool", "core.sparseCheckoutCone"].map(std::ffi::OsString::from).to_vec(),
+        cwd: Some(top.to_path_buf()),
+        env_remove: git_env_removed(GitEnvPolicy::Lifecycle, std::env::vars_os().map(|(name, _)| name)),
+        ..procio::Cmd::new("git")
+    };
+    procio::run(&cmd).is_ok_and(|out| sparse_cone(out.code, &out.stdout))
 }

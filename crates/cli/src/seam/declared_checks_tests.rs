@@ -8,7 +8,10 @@ fn declared_checks_reads_the_repository() {
     assert_eq!(declared_checks(&outside.0).unwrap_err(), SeamError::NotGitRepo);
 
     let empty = Scratch::repo();
-    assert_eq!(declared_checks(&empty.0).unwrap_err(), SeamError::NoCheckFile);
+    assert_eq!(
+        declared_checks(&empty.0).unwrap_err(),
+        SeamError::NoCheckFile { untracked: vec![], ran_in: String::new() }
+    );
 
     let repo = Scratch::repo();
     repo.write("jin.toml", CHECK);

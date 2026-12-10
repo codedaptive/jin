@@ -18,7 +18,7 @@ use super::SeamError;
 /// are; `Err(SeamError::Broke)` with a short reason when the covered code or the key cannot be read or made.
 pub(super) fn folder_key(folder: &Path, check_id: &str) -> Result<Option<ReceiptKey>, SeamError> {
     let declared = match declared_checks(folder) {
-        Err(SeamError::NoCheckFile) => return Ok(None),
+        Err(SeamError::NoCheckFile { .. }) => return Ok(None),
         other => other?,
     };
     refuse_problems(&declared.checked)?;

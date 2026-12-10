@@ -14,6 +14,7 @@ fn wo_cli_67_savings_switch() {
         ("stats = false\nsavings_line = true", "savings_line", (true, None)),
         ("stats = false\nsavings_line = false\ncolour = true", "stats", (true, warning.clone())),
         ("stats = false\nsavings_line = false\ncolour = true", "savings_line", (true, warning)),
+        ("moot = true\nstats = false", "stats", (false, None)),
     ];
     for (config, key, expected) in rows {
         assert_eq!(savings_switch(Some(config), key), expected, "{config} {key}");

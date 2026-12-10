@@ -1,5 +1,5 @@
 //! seam_answer: the answer when the seam could not give a verb its checks.
-use super::{answer_from_report, Answer};
+use super::{answer_from_report, no_check_file_reply::no_check_file_reply, Answer};
 use crate::exit::ExitStatus;
 use crate::json::{json_text, JsonValue};
 use crate::proof::not_receipt_fix;
@@ -9,18 +9,17 @@ use crate::seam::SeamError;
 type Members = Vec<(String, JsonValue)>;
 
 /// The answer for `e` stopping `verb`. A program ccjin needs that is not installed is "could not finish" (3), never a
-/// pass and not a usage error; a program ccjin ran that failed is a broken run (5); no repository, a jj workspace
-/// that is not colocated (next: a colocated jj folder or a git checkout), a commit that does not resolve, no check
-/// file in the repository, nothing for `ccjin reproduce` to run again and a check file `ccjin init` could not propose
-/// (next: write jin.toml by hand) are usage errors (2), as are the paths the selected checks take in that the folder
-/// left out (all of them at once, a wholly left-out folder named once; next: the one fix for them all, spec s7, s8)
-/// and the check files' problems, which are answered as a report of them. Files a verb could not read on disk, check
+/// pass and not a usage error; a program ccjin ran that failed is a broken run (5); no repository, a jj workspace that
+/// is not colocated (next: a colocated jj folder or a git checkout), a commit that does not resolve, no tracked check
+/// file (next: git add each one it names, from the folder ccjin ran in), nothing for `ccjin reproduce` to run again and
+/// a check file `ccjin init` could not propose (next: write jin.toml by hand) are usage errors (2), as are the paths
+/// the selected checks take in that the folder left out (all at once, a left-out folder named once; next: the one fix,
+/// spec s7, s8) and the check files' problems, answered as a report of them. Files a verb could not read on disk, check
 /// files it cannot tell left out from deleted, and for `ccjin proven` a receipt the commit read reports as unreadable
-/// (`ReceiptFileError::Io`, which no commit read produces yet), are answered as a report of them too, but with 5
-/// (could not finish; next: make every one of them readable, make the listing work, or for proven find the damaged
-/// objects and restore them); files that are not receipts in a check's folder are too, with 6 (spec s7). A commit with
-/// no check file has nothing to prove, so it is unproven (6, spec s12). Text ends with a `next: ` line; JSON is one
-/// object with `exit` and `next`.
+/// (`ReceiptFileError::Io`, which no commit read produces yet), are answered so too, but with 5 (could not finish;
+/// next: make them all readable, make the listing work, or for proven find the damaged objects and restore them); files
+/// that are not receipts in a check's folder are too, with 6 (spec s7). A commit with no check file is unproven (6,
+/// spec s12), `NoCheckFileAtReceipt` too. Text ends with a `next: ` line; JSON is one object with `exit`, `next`.
 pub fn seam_answer(e: &SeamError, verb: &'static str, json: bool) -> Answer {
     let (status, what, next, error) = match e {
         SeamError::NotAvailable { tool } => (
@@ -42,13 +41,14 @@ pub fn seam_answer(e: &SeamError, verb: &'static str, json: bool) -> Answer {
         SeamError::CommitUnresolved(c) => {
             usage(format!("commit {c} does not resolve"), "name a commit that resolves: git log")
         }
-        SeamError::NoCheckFile => {
-            usage("no jin.toml here".to_string(), "add a jin.toml, or run one command: ccjin run -- <command>")
+        SeamError::NoCheckFile { untracked, ran_in } => {
+            let (what, next, error) = no_check_file_reply(untracked, ran_in);
+            (ExitStatus::Usage, what, next, error)
         }
         SeamError::CannotReproduce { what, fix } => usage(what.clone(), fix),
         SeamError::NoProposal(what) => usage(format!("no jin.toml proposed: {what}"), "write jin.toml by hand"),
         SeamError::LeftOut { paths, fix } => left_out(paths, fix),
-        SeamError::NoCheckFileAt(c) => (
+        SeamError::NoCheckFileAt(c) | SeamError::NoCheckFileAtReceipt(c) => (
             ExitStatus::Unproven,
             format!("commit {c} has no jin.toml: nothing to prove"),
             "add a jin.toml, then: ccjin run".to_string(),

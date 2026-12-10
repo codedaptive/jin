@@ -36,6 +36,13 @@ fn wo_cli_67_stats_from() {
         ("round once", [SMALL_A, SMALL_B].join("\n"), 0, Stats { recorded: true, total: totals(2, 0, 2, 100, 0, 0, 1), repositories: vec![] }),
     ];
     for (name, text, since, expected) in rows {
-        assert_eq!(stats_from(&text, since), expected, "{name}");
+        assert_eq!(stats_from(&text, since, u64::MAX), expected, "{name}");
+    }
+    let rows = [
+        ("a line at until is outside", 2, Stats { recorded: true, total: totals(0, 0, 0, 0, 0, 0, 0), repositories: vec![] }),
+        ("a line one second before until is inside", 3, Stats { recorded: true, total: totals(1, 0, 1, 100, 0, 0, 2), repositories: vec![] }),
+    ];
+    for (name, until, expected) in rows {
+        assert_eq!(stats_from(A, 0, until), expected, "{name}");
     }
 }

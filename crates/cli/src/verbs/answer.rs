@@ -1,4 +1,5 @@
-//! Answer: what one call of `ccjin` prints and exits with, before run_main writes it.
+//! Answer: what one call of `ccjin` prints and exits with, before run_main_env writes it.
+use crate::moot::MootEvent;
 use crate::savings::{RunsCall, Savings};
 
 /// One verb's answer.
@@ -17,4 +18,7 @@ pub struct Answer {
     /// The call's line for the record of runs: Some for a `ccjin run` call that reached verb_run, unless it exits 2
     /// with no check answered or run; None for every other verb and for a usage error.
     pub runs: Option<RunsCall>,
+    /// The events MOOT-aware mode files (spec s16): Some for a `run`, `learn` or `reproduce` answer, holding the
+    /// events it met, maybe none; None for a seam error that exits 2, for every other verb and for a usage error.
+    pub moot: Option<Vec<MootEvent>>,
 }

@@ -46,6 +46,7 @@ fn report(agreed: bool, past: Vec<PastNumber>) -> ReproduceReport {
         agreed,
         past,
         cannot: None,
+        first_verdict: None,
     }
 }
 
@@ -80,5 +81,65 @@ fn verb_reproduce_answers_with_the_exit_and_next_step_of_the_seams_answer() {
         assert_eq!(a.code, code, "row: {name}");
         assert!(a.stdout.contains(says), "row: {name}: stdout lacks {says:?}:\n{}", a.stdout);
         assert_eq!(a.savings, None, "row: {name}");
+    }
+
+    let rows = [
+        (
+            "receipt commit missing, HEAD has jin.toml",
+            SeamError::NoCheckFileAtReceipt("c0ffee".into()),
+            None,
+            "next: ccjin reproduce aaaabbbbccccdddd --at HEAD",
+        ),
+        (
+            "receipt commit and HEAD missing jin.toml",
+            SeamError::NoCheckFileAt("c0ffee".into()),
+            None,
+            "next: add a jin.toml, then: ccjin run",
+        ),
+        (
+            "explicit HEAD missing jin.toml",
+            SeamError::NoCheckFileAt("c0ffee".into()),
+            Some("HEAD"),
+            "next: add a jin.toml, then: ccjin run",
+        ),
+    ];
+    let mut failures = Vec::new();
+    for (name, error, at, next) in rows {
+        let result = std::panic::catch_unwind(|| {
+            let args = ReproduceArgs {
+                receipt: Some("aaaabbbbccccdddd".into()),
+                at: at.map(str::to_string),
+                ..ReproduceArgs::default()
+            };
+            let answer = verb_reproduce(&args, &Fake(Err(error)), Path::new("/r"));
+            assert_eq!(answer.code, 6, "row: {name}");
+            assert_eq!(answer.stdout.lines().last(), Some(next), "row: {name}: {}", answer.stdout);
+        });
+        if result.is_err() {
+            failures.push(name);
+        }
+    }
+    assert!(failures.is_empty(), "no-check-file rows failed: {failures:?}");
+}
+
+#[test]
+fn verb_reproduce_answers_carry_their_moot_events() {
+    use crate::moot::MootEvent;
+    use crate::report::FailingTest;
+
+    let mut flaky = report(true, Vec::new());
+    flaky.check.verdict = Verdict::Receipt(R::Flaky);
+    flaky.check.flaky = vec![FailingTest { name: "t_one".into(), place: "src/a.rs:3".into(), message: "boom".into() }];
+    let flaky_event = MootEvent { check: "speed".into(), level: None, what: "flaky: t_one at src/a.rs:3".into() };
+    let no_receipt = SeamError::CannotReproduce { what: "no receipt abc here".into(), fix: "ccjin show abc".into() };
+    let rows = [
+        ("a proven reproduce met none", Fake(Ok(report(true, Vec::new()))), Some(vec![])),
+        ("a flaky rerun", Fake(Ok(flaky)), Some(vec![flaky_event])),
+        ("a seam error that is not exit 2", Fake(Err(SeamError::Broke("x".into()))), Some(vec![])),
+        ("a seam error of exit 2", Fake(Err(no_receipt)), None),
+    ];
+    for (name, world, moot) in rows {
+        let args = ReproduceArgs { receipt: Some("aaaabbbbccccdddd".to_string()), ..ReproduceArgs::default() };
+        assert_eq!(verb_reproduce(&args, &world, Path::new("/r")).moot, moot, "row: {name}");
     }
 }

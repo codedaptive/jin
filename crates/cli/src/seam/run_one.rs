@@ -7,6 +7,7 @@ use super::keyed_cover::KeyedCover;
 use super::other_platform_verdict::other_platform_verdict;
 use super::outside_reads::OutsideReads;
 use super::ran_reply::ran_reply;
+use super::rerun_mismatch::rerun_mismatch;
 use super::reply_with_receipt::reply_with_receipt;
 use super::run_narrowing::run_narrowing;
 use super::run_plan_for::run_plan_for;
@@ -62,18 +63,19 @@ use std::path::Path;
 /// Otherwise an answer stands for the check and nothing starts, and any other case runs under its run locks
 /// (`ran_reply`): before it takes them every kept read is dropped and the outside inputs read anew
 /// (`OutsideReads::fresh`; a failed read breaks the check), and the plan and the wait use the narrowing with only its
-/// outside state replaced by that read; the receipt records the read made under the locks (`run_locked`). With
-/// `--failed`, the failing tests of the check's latest whole-run receipt of this definition are run, never answered
-/// from a receipt; that receipt may be any build's, since it only picks the tests. With none on record, or none
-/// failing, the check is unproven and nothing runs (`run_plan_for`). When a test asked for by name did not run (a
+/// outside state replaced by that read; the receipt records the read made under the locks (`run_locked`). A run that a
+/// receipt could have answered names what kept the newest receipt of its key from answering here (`rerun_mismatch`).
+/// With `--failed`, the failing tests of the check's latest whole-run receipt of this definition are run, never
+/// answered from a receipt; that receipt may be any build's, since it only picks the tests. With none on record, or
+/// none failing, the check is unproven and nothing runs (`run_plan_for`). When a test asked for by name did not run (a
 /// runner that cannot run tests by name, or a name the receipt hid), a passing run (proven, or flaky where flaky
-/// counts) is unproven, naming them; any other verdict keeps its own verdict and reason. What the answer, or the
-/// run's receipt, then says is `reply_with_receipt`'s: a passing one while another platform the check names has no
-/// proof of its own leaves the check unproven, naming each such platform (spec s12). The report of a check that ran or
-/// was answered names the receipts its receipt replaced and settled and the numbers a measure printed, and the check
-/// gives a candidate count toward the saving, which `verb_run` credits once per session; a broken one, one with nothing
-/// to run, or an answer left unproven for an owed platform gives none, and a disputed one gives none unless its
-/// undisputed failure answers, which counts as an answer does (`dispute_reply`).
+/// counts) is unproven, naming them; any other verdict keeps its own verdict and reason. What the answer, or the run's
+/// receipt, then says is `reply_with_receipt`'s: a passing one while another platform the check names has no proof of
+/// its own leaves the check unproven, naming each such platform (spec s12). The report of a check that ran or was
+/// answered names the receipts its receipt replaced and settled and the numbers a measure printed, and the check gives
+/// a candidate count toward the saving, which `verb_run` credits once per session; a broken one, one with nothing to
+/// run, or an answer left unproven for an owed platform gives none, and a disputed one gives none unless its undisputed
+/// failure answers, which counts as an answer does (`dispute_reply`).
 // The arguments are what wired_run holds for the whole call; a struct of them would only be unpacked here.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn run_one(
@@ -120,7 +122,11 @@ pub(crate) fn run_one(
         (None, None) => match reads.fresh(check, top).map(|now| Narrowing { outside: Some(now), ..narrowing.clone() }) {
             Err(why) => broken(base, why),
             Ok(fresh) => match run_plan_for(check, index, top, covered, package, latest, dispute, args, local, &fresh) {
-                Ok(plan) => ran_reply(base, plan, &owed, store, &key, &|own| over(Some(own)), reads),
+                Ok(plan) => {
+                    let (report, count) = ran_reply(base, plan, &owed, store, &key, &|own| over(Some(own)), reads);
+                    let rerun = may_answer.then(|| rerun_mismatch(&all, &key, &narrowing)).flatten();
+                    (CheckReport { rerun, ..report }, count)
+                }
                 Err(reason) => (CheckReport { verdict: Verdict::Unproven, reason: Some(reason), ..base }, None),
             },
         },

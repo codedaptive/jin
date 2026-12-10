@@ -4,9 +4,10 @@ use receipts::Verdict as R;
 
 /// The verdicts in the order the summary counts them, spec s9's table order: the order `receipts::Verdict` declares,
 /// then `Disputed`, then `Unproven`.
-const ORDER: [Verdict; 8] = [
+const ORDER: [Verdict; 9] = [
     Verdict::Receipt(R::Proven),
     Verdict::Receipt(R::Failed),
+    Verdict::Receipt(R::Flaky),
     Verdict::Receipt(R::NoTests),
     Verdict::Receipt(R::Hung),
     Verdict::Receipt(R::Broken),

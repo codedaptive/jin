@@ -1,10 +1,12 @@
 //! init_next: the next step after `ccjin init`, shared by its text and its JSON.
 use super::init_changed::init_changed;
+use crate::path_from_folder;
 use crate::seam::{CheckFileOutcome, InitOutcome};
 
 /// The next step after `outcome`: with no shape proposed, writing jin.toml by hand; else adding to git the paths
 /// it changed, led by a kept jin.toml git does not track (which init did not change, but `ccjin checks` reads only
-/// tracked check files), and then `ccjin checks`; else, with nothing to add, `ccjin checks`.
+/// tracked check files), and then `ccjin checks`; else, with nothing to add, `ccjin checks`. Each path `git add`
+/// names is written from the folder ccjin ran in (`outcome.ran_in`), so the step works pasted there.
 pub(crate) fn init_next(outcome: &InitOutcome) -> String {
     let mut add = match outcome.check_file {
         CheckFileOutcome::NoShape { .. } => return "write jin.toml by hand".to_string(),
@@ -15,5 +17,8 @@ pub(crate) fn init_next(outcome: &InitOutcome) -> String {
     if add.is_empty() {
         return "ccjin checks".to_string();
     }
-    format!("git add {}, then: ccjin checks", add.join(" "))
+    format!(
+        "git add {}, then: ccjin checks",
+        add.iter().map(|path| path_from_folder(path, &outcome.ran_in)).collect::<Vec<_>>().join(" ")
+    )
 }
