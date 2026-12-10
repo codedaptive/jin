@@ -69,7 +69,7 @@ fn relative_program_with_missing_interpreter_is_broken() {
     assert_eq!(result.outcome.verdict, Verdict::Broken, "{}", result.outcome.reason);
     assert_eq!(
         result.outcome.reason,
-        "./scripts/x.sh is in the repository but cannot be executed: no such file, or its interpreter is missing"
+        "./scripts/x.sh is in the repository but cannot be executed: its interpreter is missing"
     );
     assert_eq!(result.outcome.exit_code, None);
 }

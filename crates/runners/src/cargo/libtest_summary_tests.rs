@@ -9,7 +9,11 @@ fn reads_the_passed_and_failed_counts_of_a_summary_line() {
             Some((3, 1)),
         ),
         ("indented", "   test result: ok. 43 passed; 0 failed; 0 ignored; 0 measured; 64 filtered out", Some((43, 0))),
-        ("ignored and filtered are not counted", "test result: ok. 0 passed; 0 failed; 7 ignored; 0 measured; 9 filtered out", Some((0, 0))),
+        (
+            "ignored and filtered are not counted",
+            "test result: ok. 0 passed; 0 failed; 7 ignored; 0 measured; 9 filtered out",
+            Some((0, 0)),
+        ),
         ("a per-test line", "test a::b ... ok", None),
         ("a count outside a summary", "note: 5 passed the lint, 2 failed it", None),
     ];

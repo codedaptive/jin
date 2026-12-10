@@ -165,6 +165,8 @@ fn kill_tree(shell: &str) {
     let _ = Command::new("taskkill").args(["/F", "/T", "/PID", shell]).status();
 }
 
+/// Cleanup only: the pids of pid's children, for kill_tree in the Reaper's drop; no assertion reads it, so pgrep
+/// missing or failing leaves the children running and fails nothing.
 #[cfg(not(windows))]
 fn children(pid: &str) -> Vec<String> {
     let out = Command::new("pgrep").args(["-P", pid]).output();

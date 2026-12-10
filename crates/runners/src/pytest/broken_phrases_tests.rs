@@ -7,7 +7,7 @@ fn finds_the_lines_that_mean_the_run_broke_and_no_other() {
     // (case, the line in the output, whether it is the broken reason)
     let rows = [
         ("pytest crashed", "INTERNALERROR> Traceback (most recent call last):", true),
-        ("disk full", "OSError: [Errno 28] No space left on device", true),
+        ("disk quota", "OSError: [Errno 122] Disk quota exceeded", true),
         ("missing plugin", "pytest: error: unrecognized arguments: --cov=x", true),
         ("no pytest for -m", "/usr/bin/python3: No module named pytest", true),
         ("import failing inside a test", "E   ModuleNotFoundError: No module named 'nothere_mod'", false),

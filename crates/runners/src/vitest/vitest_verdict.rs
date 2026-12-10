@@ -7,18 +7,18 @@ use crate::{TestEntry, TestOutcome};
 
 /// The outcome of a vitest check's finished run, from its log, read line by line, its exit code and its test
 /// `entries` (`read_tests`) (spec s9, s10). The first that
-/// applies: a line with one of vitest's broken phrases or the check's `broken_when` is `broken`, that line the
-/// reason; a run killed by a signal (`exit_code` None) is `broken`; a test file that failed to load or a vitest
-/// that failed to start (`build_errors`) is `failed` whatever the exit code, whether or not tests also failed (spec
-/// s10 duty 5); a failed test is `failed` whatever the exit code; an exit code other than 0 is `failed`, except a
-/// run in which no test ran and vitest's own guard printed `No test files found`, which it ends with exit 1; a run
-/// in which no test ran is `no tests` (spec s20 item 8: a run of only skipped tests is one); anything else is
-/// `proven`. The reason: `broken` gives its line (or the signal), a failed build `the build failed: ` and its first
-/// errors joined by `; ` on one line, anything else is empty. The outcome carries `exit_code` as given.
-/// `hung` is decided by `run_check`, which knows it stopped the run; `not available` by `run_check` for a tool
-/// missing before the run, and by `read_exited` (`cannot_execute`) for an exited run naming a program outside the
-/// repository. This reads only a run that ended, and `read_exited` then lets `cannot_execute` replace a non-zero
-/// exit's outcome for exit 126 or 127, or cargo's could-not-execute line.
+/// applies: a line with one of vitest's broken phrases, a full-disk line (`find_broken`'s) or the check's `broken_when`
+/// is `broken`, that line the reason; a run killed by a signal (`exit_code` None) is `broken`; a test file that failed
+/// to load or a vitest that failed to start (`build_errors`) is `failed` whatever the exit code, whether or not tests
+/// also failed (spec s10 duty 6); a failed test is `failed` whatever the exit code; an exit code other than 0 is
+/// `failed`, except a run in which no test ran and vitest's own guard printed `No test files found`, which it ends with
+/// exit 1; a run in which no test ran is `no tests` (spec s20 item 8: a run of only skipped tests is one); anything
+/// else is `proven`. The reason: `broken` gives its line (or the signal), a failed build `the build failed: ` and its
+/// first errors joined by `; ` on one line, anything else is empty. The outcome carries `exit_code` as given. `hung` is
+/// decided by `run_check`, which knows it stopped the run; `not available` by `run_check` for a tool missing before the
+/// run, and by `read_exited` (`cannot_execute`) for an exited run naming a program outside the repository. This reads
+/// only a run that ended, and `read_exited` then lets `cannot_execute` replace a non-zero exit's outcome for exit 126
+/// or 127, or cargo's could-not-execute line, unless a broken phrase broke the run.
 pub fn vitest_verdict(
     log: &RunLog<'_>,
     exit_code: Option<i32>,

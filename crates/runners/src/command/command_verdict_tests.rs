@@ -57,9 +57,38 @@ fn a_broken_when_phrase_outranks_a_failure_and_a_signal() {
 }
 
 #[test]
-fn the_runners_own_phrases_do_not_apply_to_a_command() {
-    assert_eq!(
-        command_verdict(Some(0), &RunLog::text("No space left on device\n"), &[]),
-        outcome(Verdict::Proven, "", Some(0))
-    );
+fn a_full_disk_line_breaks_a_command_whatever_its_exit() {
+    // (case, output, the broken reason)
+    let lines: [(&str, &str, &str); 5] = [
+        (
+            "no space left",
+            "step 1 done\n   error: failed to write target/x: No space left on device (os error 28)\n",
+            "error: failed to write target/x: No space left on device (os error 28)",
+        ),
+        (
+            "not enough space on Windows",
+            "step 1 done\n  Error: There is not enough space on the disk. (os error 112)\n",
+            "Error: There is not enough space on the disk. (os error 112)",
+        ),
+        (
+            "disk quota",
+            "step 1 done\n    OSError: [Errno 122] Disk quota exceeded\n",
+            "OSError: [Errno 122] Disk quota exceeded",
+        ),
+        ("disc quota on macOS", "step 1 done\n write /tmp/x: Disc quota exceeded\n", "write /tmp/x: Disc quota exceeded"),
+        (
+            "storage quota on Windows",
+            "step 1 done\n  Error: The requested file operation failed because the storage quota was exceeded. (os error 1295)\n",
+            "Error: The requested file operation failed because the storage quota was exceeded. (os error 1295)",
+        ),
+    ];
+    for (case, output, reason) in lines {
+        for exit_code in [Some(0), Some(1)] {
+            assert_eq!(
+                command_verdict(exit_code, &RunLog::text(output), &[]),
+                outcome(Verdict::Broken, reason, exit_code),
+                "{case}, exit {exit_code:?}"
+            );
+        }
+    }
 }

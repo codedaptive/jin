@@ -12,7 +12,7 @@ use checks::Check;
 use super::run_command::run_command;
 use super::versions_for::versions_for;
 
-/// Tool name to version for `check`'s run (spec s7, the receipt's `tools`), as the check's runner says (s10 duty 2); a
+/// Tool name to version for `check`'s run (spec s7, the receipt's `tools`), as the check's runner says (s10 duty 3); a
 /// tool with a `tool_form` row (go) is asked its row's way whatever the runner, and a runner with no `version_probe`
 /// asks any other tool `<tool> --version`. A cargo check records `cargo` and `rustc`, a swift check `swift`, and every
 /// check its declared `tools`, each asked its version from the folder and with the check's `env` the check runs with

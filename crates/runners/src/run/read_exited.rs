@@ -1,7 +1,7 @@
 //! `read_exited`: the reader's outcome for a run that exited, from what it left on disk.
 //!
-//! No sibling unit tests: it reads real files, which a unit test may not. Its decisions are `exited_verdict`'s and
-//! `cannot_execute`'s, each with its own tests; it is proved by `tests/run_check`.
+//! No sibling unit tests: it reads real files, which a unit test may not. Its decisions are `exited_verdict`'s,
+//! `cannot_execute`'s and `broken_line`'s, each with its own tests; it is proved by `tests/run_check`.
 
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Seek};
@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use checks::Check;
 use receipts::{Outcome, Verdict};
 
+use super::broken_line::broken_line;
 use super::cannot_execute::cannot_execute;
 use super::counted_reader::counted_reader;
 use super::exited_verdict::exited_verdict;
@@ -34,8 +35,10 @@ use crate::TestEntry;
 /// could-not-execute line, gets `cannot_execute`'s outcome in place of the reader's, given `program` (the program the
 /// run started), a program being the repository's when, taken from `cwd` (the folder the run started in), it is under
 /// `root` (the top folder of the tree the run happened in) or its resolved form, since cargo names paths as its own
-/// resolved folder gives them (`/private/var` for `/var` on macOS). A log that cannot be read stays `broken` whatever
-/// either says.
+/// resolved folder gives them (`/private/var` for `/var` on macOS). A run that printed a line that says it broke
+/// (`broken_line`: the runner's phrases, the check's `broken_when` or a full-disk line; for go, not a module lookup
+/// `module_absent` reads as the code's fault) keeps the reader's outcome whatever its exit. A log that cannot be read
+/// stays `broken` whatever either says.
 #[allow(clippy::too_many_arguments)] // the run's own parts, as `run_check_with` and `rerun_failed` hold them
 pub(crate) fn read_exited(
     check: &Check,
@@ -76,7 +79,8 @@ pub(crate) fn read_exited(
     let roots = repo_roots(root);
     let roots = roots.each_ref().map(PathBuf::as_path);
     let inside = |named: &str| inside_repo(named, cwd, &roots);
-    let outcome = cannot_execute(code, &run_log, program, &inside).unwrap_or(outcome);
+    let broke = || broken_line(reader, &check.broken_when, &run_log).is_some();
+    let outcome = cannot_execute(code, &run_log, program, &inside, &broke).unwrap_or(outcome);
     match run_log.error() {
         Some(error) => unread(&error),
         None => (outcome, entries, read),

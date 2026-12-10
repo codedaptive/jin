@@ -1,7 +1,8 @@
 // samples/no_test_files.txt is real recorded vitest 4.1.11 output; samples/passed.txt and samples/unhandled_error.txt
-// are real recorded 4.1.12 output (colour codes kept). The skipped, todo, `expected fail`-only and `no tests` summaries are written from the summary
-// format vitest prints (`Tests  <n> <status> | ... (<total>)`, or `no tests` when it counted none) and from
-// the rule's own cases: no recorded log has them.
+// are real recorded 4.1.12 output (colour codes kept). The skipped, todo, `expected fail`-only and `no tests`
+// summaries are written from the summary format vitest prints (`Tests  <n> <status> | ... (<total>)`, or `no tests`
+// when it counted none) and from the rule's own cases: no recorded log has them. The digit-in-status and
+// unparsable-count summaries are made-up malformed lines.
 
 use super::{ran_no_tests, read_tests};
 use crate::text::RunLog;

@@ -50,6 +50,7 @@ mod show_verb_fresh_dispute_tests;
 mod show_verb_fresh_tests;
 mod show_verb_legacy_tests;
 mod show_verb_measure_tests;
+mod show_verb_pins_tests;
 mod show_verb_problems_tests;
 mod show_verdict_answers_tests;
 pub(crate) mod staged_fixture_log;

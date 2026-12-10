@@ -2,9 +2,9 @@ use crate::TestOutcome;
 
 /// A libtest per-test result from one colour-free line, as (name, outcome), with `pending` holding the name of a
 /// test whose start line came without its status. Running one test at a time, libtest prints `test <name> ... `
-/// before it runs the test and the status after, so a child process the test starts can write onto that line and push the
-/// status down to a line of its own, sometimes after more child lines, and the test's own output can follow the
-/// status on its line:
+/// before it runs the test and the status after, so a child process the test starts can write onto that line and
+/// push the status down to a line of its own, sometimes after more child lines, and the test's own output can follow
+/// the status on its line:
 /// - `test <name> ... <text>` whose text starts with `ok`, `FAILED` or `ignored` is that result (`ok[builder]`,
 ///   `FAILED<output>` and `okay` included), and clears `pending`;
 /// - `test <name> ... <anything else>`, nothing included, is a start line: it sets `pending` to the name and gives

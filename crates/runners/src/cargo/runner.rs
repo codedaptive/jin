@@ -1,9 +1,10 @@
 //! `RUNNER`: the cargo runner's place in the seam (spec s10).
 //!
-//! No sibling unit tests: it holds no logic. Each function it names has its own tests, and `run/exited_verdict_tests.rs`,
-//! `run/missing_tool_tests.rs`, `run/versions_from_tests.rs` and `run/pinning_files_for_tests.rs` read it through the
-//! registry.
+//! No sibling unit tests: it holds no logic. Each function it names has its own tests, and
+//! `run/exited_verdict_tests.rs`, `run/missing_tool_tests.rs`, `run/versions_from_tests.rs` and
+//! `run/pinning_files_for_tests.rs` read it through the registry.
 
+use super::broken_phrases::BROKEN_PHRASES;
 use super::build_seconds::build_seconds;
 use super::cargo_read::cargo_read;
 use super::cargo_version_probe::cargo_version_probe;
@@ -25,6 +26,7 @@ pub(crate) const RUNNER: Runner = Runner {
     version_probe: Some(cargo_version_probe),
     probe_plan: None,
     read_run: Some(cargo_read),
+    broken_phrases: BROKEN_PHRASES,
     results_file: false,
     named_command: Some(failed_command),
     reach_command: Some(reach_command),

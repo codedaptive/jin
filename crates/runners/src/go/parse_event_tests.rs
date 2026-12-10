@@ -14,23 +14,38 @@ fn event(action: &str, package: Option<&str>, test: Option<&str>, output: Option
 fn parse_event_reads_test2json_lines_and_nothing_else() {
     let rows = [
         (
-            r#"{"Time":"2026-11-21T14:21:46.239335-06:00","Action":"run","Package":"example.com/m/table","Test":"TestPass"}"#,
+            concat!(
+                r#"{"Time":"2026-11-21T14:21:46.239335-06:00","Action":"run","#,
+                r#""Package":"example.com/m/table","Test":"TestPass"}"#,
+            ),
             event("run", Some("example.com/m/table"), Some("TestPass"), None),
         ),
         (
-            r#"{"Time":"2026-11-21T14:21:46-06:00","Action":"output","Package":"p","Test":"TestQ","Output":"\tsaid \"hi\"\n"}"#,
+            concat!(
+                r#"{"Time":"2026-11-21T14:21:46-06:00","Action":"output","#,
+                r#""Package":"p","Test":"TestQ","Output":"\tsaid \"hi\"\n"}"#,
+            ),
             event("output", Some("p"), Some("TestQ"), Some("\tsaid \"hi\"\n")),
         ),
         (
-            r#"{"Time":"2026-11-21T14:21:46.241246-06:00","Action":"fail","Package":"example.com/m/table","Test":"TestFail","Elapsed":0}"#,
+            concat!(
+                r#"{"Time":"2026-11-21T14:21:46.241246-06:00","Action":"fail","#,
+                r#""Package":"example.com/m/table","Test":"TestFail","Elapsed":0}"#,
+            ),
             event("fail", Some("example.com/m/table"), Some("TestFail"), None),
         ),
         (
-            r#"{"Action":"fail","Package":"example.com/m/broken","Elapsed":0.081,"FailedBuild":"example.com/m/broken [example.com/m/broken.test]"}"#,
+            concat!(
+                r#"{"Action":"fail","Package":"example.com/m/broken","Elapsed":0.081,"#,
+                r#""FailedBuild":"example.com/m/broken [example.com/m/broken.test]"}"#,
+            ),
             event("fail", Some("example.com/m/broken"), None, None),
         ),
         (
-            r##"{"ImportPath":"example.com/m/broken [example.com/m/broken.test]","Action":"build-output","Output":"# example.com/m/broken [example.com/m/broken.test]\n"}"##,
+            concat!(
+                r#"{"ImportPath":"example.com/m/broken [example.com/m/broken.test]","Action":"build-output","#,
+                r##""Output":"# example.com/m/broken [example.com/m/broken.test]\n"}"##,
+            ),
             event("build-output", None, None, Some("# example.com/m/broken [example.com/m/broken.test]\n")),
         ),
         (

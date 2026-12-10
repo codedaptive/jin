@@ -1,6 +1,6 @@
 //! The acceptance cases' helpers: a throwaway world, running ccjin and git in it, reading what they left, making the
-//! receipts a case needs, finding a real tool program on PATH, reading a process's command line, a heartbeat and the
-//! report.
+//! receipts a case needs, finding a real tool program on PATH, reading a process's command line and the host name, a
+//! heartbeat and the report.
 mod append_report;
 mod cargo_runs;
 mod case_evidence;
@@ -15,6 +15,7 @@ mod git;
 mod heartbeat;
 mod heartbeat_drop;
 mod heartbeat_start;
+mod host_names;
 mod install_cargo_shim;
 mod json;
 mod json_parse;
@@ -51,6 +52,7 @@ pub use cmd_env::cmd_env;
 pub use command_line::command_line;
 pub use git::git;
 pub use heartbeat::Heartbeat;
+pub use host_names::host_names;
 pub use install_cargo_shim::install_cargo_shim;
 pub use json::Json;
 pub use marks::marks;
@@ -96,6 +98,8 @@ mod command_line_tests;
 mod git_tests;
 #[cfg(test)]
 mod heartbeat_start_tests;
+#[cfg(test)]
+mod host_names_tests;
 #[cfg(test)]
 mod install_cargo_shim_tests;
 #[cfg(test)]

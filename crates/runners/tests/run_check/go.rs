@@ -190,6 +190,28 @@ fn only_skipped_tests_are_no_tests() {
     assert_eq!(result.outcome.verdict, Verdict::NoTests, "{}", result.outcome.reason);
 }
 
+#[cfg(unix)]
+#[test]
+fn a_run_that_printed_an_absent_module_and_exited_127_is_read_by_its_exit() {
+    let dir = TempDir::new();
+    super::support::script(
+        &dir.outside("go"),
+        "if [ \"$1\" = version ]; then echo 'go version go1.21 linux/amd64'; exit 0; fi\n\
+         printf '%s\\n' 'main.go:3:8: cannot find module providing package example.com/missing: module example.com/missing: reading https://proxy.golang.org/example.com/missing/@v/list: 404 Not Found'\n\
+         exit 127\n",
+        "",
+    );
+    let mut check = check(Kind::Test, Some("go"), &["go", "test", "./..."]);
+    check.env.insert("PATH".into(), dir.outside("").to_string_lossy().into_owned());
+
+    let result = dir.run(&check);
+    assert_eq!(result.outcome.verdict, Verdict::Broken, "{}", result.outcome.reason);
+    assert_eq!(
+        result.outcome.reason,
+        "exit 127 with no line from the shell naming a program it could not find"
+    );
+}
+
 #[test]
 fn compile_failure_is_failed_without_entries() {
     let scratch = go_scratch();

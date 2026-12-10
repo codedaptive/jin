@@ -129,13 +129,15 @@ then `exit` and `next`. A receipt found by id or by check:
 `code` members: `before` (string, the covered-code hash before the run), `after` (string, the hash after; differs from
 `before` when the code moved under the run), `commit` (string or null, the commit the folder stood on), `clean` (bool or
 null, whether the folder was clean), `sealed` (bool), `cover` (string, how the cover was decided: `whole`, `declared` or
-`package`), `paths` (array of strings, the covered paths).
+`package`), `paths` (array of strings, the covered paths), `also` (array of strings, the `also` paths the check's definition names; empty when none), `starts` (string or null, the file the check's command starts, as its definition names it; null when it names none) and `pins` (array of strings, the runner's pinning files that the cover took in, in the runner's order; empty when the receipt holds no covered files). All three are always present.
 
 `tests` members: `not_counted` (true; first, and present only when a `command` check's tests were not counted, with no `passed`, `failed` or `skipped`), `passed`, `failed`, `skipped` (numbers; none for a `measure` receipt), `failures` (array of `name`, `place`, `message` strings),
 `flaky` (array of `name`, `place`, `message` strings: the tests that failed and then passed on the rerun, with the first run's place and message; empty when none),
 `gone` (array of strings, names in the earlier list that did not run in this one).
 
 The plain facts view adds a line `numbers  <name>=<value> <unit>` (comma-separated; `<name>=<value>` when the unit is empty) after the tests' lines and before `log`, when the receipt has numbers.
+
+The plain facts view adds an `also`, a `starts` and a `pins` line after `covers`, each a comma-separated list, each left out when empty.
 
 Added after those, only when the receipt was found for a check on its code here (not by id): `for_check` (bool, always
 true), `disputed` (bool, the receipts that count for that code disagree, so the receipt shown answers nothing), `owed`

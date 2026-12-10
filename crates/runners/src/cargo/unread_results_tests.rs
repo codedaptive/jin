@@ -46,47 +46,69 @@ fn names_each_section_whose_summary_counts_other_than_the_results_read() {
         (
             "interleaved results and one unreadable, no header",
             INTERLEAVED,
-            Some("results that could not be read: the summary counts 3 passed and 0 failed, the test lines 2 passed and 0 failed"),
+            Some(concat!(
+                "results that could not be read: the summary counts 3 passed and 0 failed, ",
+                "the test lines 2 passed and 0 failed",
+            )),
         ),
         (
             "only the disagreeing binary is named",
             &b_disagrees,
-            Some("results that could not be read: b-3c4d tests/b.rs: the summary counts 2 passed and 0 failed, the test lines 1 passed and 0 failed"),
+            Some(concat!(
+                "results that could not be read: b-3c4d tests/b.rs: the summary counts 2 passed and 0 failed, ",
+                "the test lines 1 passed and 0 failed",
+            )),
         ),
         (
             "two disagreeing binaries",
             &both_disagree,
-            Some(
-                "results that could not be read: a-1a2b tests/a.rs: the summary counts 2 passed and 0 failed, the test lines 1 passed and 0 failed; \
-                 b-3c4d tests/b.rs: the summary counts 2 passed and 0 failed, the test lines 1 passed and 0 failed",
-            ),
+            Some(concat!(
+                "results that could not be read: a-1a2b tests/a.rs: the summary counts 2 passed and 0 failed, ",
+                "the test lines 1 passed and 0 failed; ",
+                "b-3c4d tests/b.rs: the summary counts 2 passed and 0 failed, the test lines 1 passed and 0 failed",
+            )),
         ),
         ("terse run names no test", TERSE, None),
         ("nextest block beside nextest status lines", NEXTEST, None),
         (
             "a nextest retry block is its binary's section",
             TRY_LOSES_ONE,
-            Some("results that could not be read: adder: the summary counts 0 passed and 1 failed, the test lines 0 passed and 0 failed"),
+            Some(concat!(
+                "results that could not be read: adder: the summary counts 0 passed and 1 failed, ",
+                "the test lines 0 passed and 0 failed",
+            )),
         ),
         (
             "a lost failed result",
             FAILED_LOST,
-            Some("results that could not be read: the summary counts 1 passed and 1 failed, the test lines 1 passed and 0 failed"),
+            Some(concat!(
+                "results that could not be read: the summary counts 1 passed and 1 failed, ",
+                "the test lines 1 passed and 0 failed",
+            )),
         ),
         (
             "other text before a result line, its own status alone after",
             GLUED_BEFORE,
-            Some("results that could not be read: the summary counts 2 passed and 0 failed, the test lines 1 passed and 0 failed"),
+            Some(concat!(
+                "results that could not be read: the summary counts 2 passed and 0 failed, ",
+                "the test lines 1 passed and 0 failed",
+            )),
         ),
         (
             "coloured summary",
             COLOURED,
-            Some("results that could not be read: the summary counts 2 passed and 0 failed, the test lines 1 passed and 0 failed"),
+            Some(concat!(
+                "results that could not be read: the summary counts 2 passed and 0 failed, ",
+                "the test lines 1 passed and 0 failed",
+            )),
         ),
         (
             "a stray FAILED under a summary counting 0 failed is named",
             STRAY_FAILED,
-            Some("results that could not be read: the summary counts 1 passed and 0 failed, the test lines 1 passed and 1 failed (y read as failed)"),
+            Some(concat!(
+                "results that could not be read: the summary counts 1 passed and 0 failed, ",
+                "the test lines 1 passed and 1 failed (y read as failed)",
+            )),
         ),
         ("output glued after the status agrees", GLUED_AFTER, None),
     ];

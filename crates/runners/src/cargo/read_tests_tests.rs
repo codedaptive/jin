@@ -256,7 +256,10 @@ fn a_test_that_passes_on_nextests_retry_is_flaky() {
         (
             "another test failing leaves it flaky",
             RETRY_BESIDE_A_FAILURE,
-            vec![flaky("tests::flaky", Some("src/lib.rs:7:9"), Some("boom")), failed("tests::broken", "src/lib.rs:20:5", "wrong")],
+            vec![
+                flaky("tests::flaky", Some("src/lib.rs:7:9"), Some("boom")),
+                failed("tests::broken", "src/lib.rs:20:5", "wrong"),
+            ],
         ),
         ("a FLAKY line alone", "   FLAKY 2/3 [   0.002s] k tests::flaky\n", vec![flaky("tests::flaky", None, None)]),
         (
@@ -285,7 +288,10 @@ fn a_later_failing_try_leaves_the_test_failed() {
 
 #[test]
 fn reads_nextest_lines_through_colour_and_a_counter() {
-    let output = "        \x1b[32;1mPASS\x1b[0m [   0.004s] ( 1/2) \x1b[35madder\x1b[0m \x1b[36mtests::\x1b[1madds\x1b[0m\n";
+    let output = concat!(
+        "        \x1b[32;1mPASS\x1b[0m [   0.004s] ( 1/2) \x1b[35madder\x1b[0m ",
+        "\x1b[36mtests::\x1b[1madds\x1b[0m\n",
+    );
     assert_eq!(read_tests(&RunLog::text(output)), vec![entry("tests::adds", TestOutcome::Passed)]);
 }
 
@@ -427,7 +433,11 @@ fn each_rstest_case_and_matrix_row_is_its_own_libtest_entry_only_the_failing_row
             entry("tests::adds::case_07", TestOutcome::Passed),
             entry("tests::adds::case_08", TestOutcome::Passed),
             entry("tests::adds::case_09", TestOutcome::Passed),
-            failed("tests::adds::case_10", "src/lib.rs:21:9", "assertion `left == right` failed\n  left: 19\n right: 20"),
+            failed(
+                "tests::adds::case_10",
+                "src/lib.rs:21:9",
+                "assertion `left == right` failed\n  left: 19\n right: 20",
+            ),
             entry("tests::matrix::x_1_1::y_1_3", TestOutcome::Passed),
             entry("tests::matrix::x_1_1::y_2_4", TestOutcome::Passed),
             entry("tests::matrix::x_2_2::y_1_3", TestOutcome::Passed),
@@ -549,7 +559,11 @@ fn each_table_row_is_its_own_nextest_entry_each_failing_row_with_its_own_panic()
         vec![
             entry("tests::adds::case_1", TestOutcome::Passed),
             entry("tests::adds::case_2_negative", TestOutcome::Passed),
-            failed("tests::adds::case_10", "src/lib.rs:21:9", "assertion `left == right` failed\n  left: 19\n right: 20"),
+            failed(
+                "tests::adds::case_10",
+                "src/lib.rs:21:9",
+                "assertion `left == right` failed\n  left: 19\n right: 20",
+            ),
             entry("tests::matrix::x_1_1::y_2_4", TestOutcome::Passed),
             entry("tests::multiplies::two_times_three_is_six", TestOutcome::Passed),
             failed("tests::multiplies::three_times_three_is_nine", "src/lib.rs:9:1", "nine is not six"),

@@ -25,8 +25,9 @@ const BOOLEAN_FLAGS: &[&str] = &[
 /// The check's `run` words narrowed to the test files `files` names (s13 `--reach`): the packages holding them,
 /// `./<dir>` for each file's folder (`.` for a file in the check's folder), distinct, first seen first, go right after
 /// the first `test` word after the go word, and `run`'s own package words are removed. A package word is a word after
-/// `test` and before `-args` that does not start with `-` and is not a flag's value; a value is the word after a `-flag`
-/// that has no `=` and is not one of `BOOLEAN_FLAGS`. Words after `-args` go to the test binary and stay as they are.
+/// `test` and before `-args` that does not start with `-` and is not a flag's value; a value is the word after a
+/// `-flag` that has no `=` and is not one of `BOOLEAN_FLAGS`. Words after `-args` go to the test binary and stay as
+/// they are.
 /// A package runs every test file in its folder, so the run holds more than the set's tests, never fewer.
 /// None, and the check runs whole, when `files` is empty, a file does not end `_test.go`, `run` does not start go
 /// (`tool_at`, `is_go_launcher`, as `named_command` reads it) or no word after the go word is exactly `test`.

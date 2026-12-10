@@ -1,4 +1,7 @@
+use std::collections::BTreeMap;
+
 use receipts::{FailingTest, Number, Receipt};
+use serde_json::json;
 
 use super::show_fixture::show_fixture;
 use super::show_plain;
@@ -26,6 +29,11 @@ fn show_plain_writes_each_fact_on_its_labelled_line() {
         Number { name: "speed".into(), value: 100.0, unit: "ops".into() },
         Number { name: "size".into(), value: 2.0, unit: String::new() },
     ];
+    let mut takes_in = show_fixture(true);
+    takes_in.check.definition =
+        json!({"run": "cargo test", "runner": "cargo", "also": ["../lab/", "../shared/"], "starts": "scripts/run.sh"});
+    takes_in.code.files =
+        BTreeMap::from([("Cargo.lock".to_owned(), "d1".to_owned()), ("src/lib.rs".to_owned(), "d2".to_owned())]);
     let rows: Vec<Row> = vec![
         (
             "shared failed receipt",
@@ -135,6 +143,26 @@ fn show_plain_writes_each_fact_on_its_labelled_line() {
                 "tools    none\n",
                 "gone     t_old\n",
                 "numbers  speed=100 ops, size=2\n",
+                "log      0 characters\n",
+            ),
+        ),
+        (
+            "also, starts and pins after covers",
+            takes_in,
+            None,
+            &[],
+            concat!(
+                "receipt  0123456789abcdef  in this machine's store only\n",
+                "check    search-unit  test\n",
+                "verdict  proven\n",
+                "code     c0de  commit none  clean unknown  sealed  changed during the run\n",
+                "covers   whole\n",
+                "also     ../lab/, ../shared/\n",
+                "starts   scripts/run.sh\n",
+                "pins     Cargo.lock\n",
+                "platform macos-arm64  machine m-1a2b\n",
+                "tools    none\n",
+                "tests    3 passed, 0 failed, 1 skipped\n",
                 "log      0 characters\n",
             ),
         ),

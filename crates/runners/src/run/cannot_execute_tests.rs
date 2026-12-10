@@ -2,6 +2,11 @@ use super::cannot_execute::cannot_execute;
 use crate::text::RunLog;
 use receipts::{Outcome, Verdict};
 
+/// The repository's programs in these cases: those named `./…` or `/repo/…`.
+fn inside(program: &str) -> bool {
+    program.starts_with("./") || program.starts_with("/repo/")
+}
+
 #[test]
 fn cannot_execute_cases() {
     let cases = [
@@ -104,9 +109,7 @@ fn cannot_execute_cases() {
     ];
     let mut failures = Vec::new();
     for (label, code, program, text, expected) in cases {
-        let actual = cannot_execute(code, &RunLog::text(text), program, &|p| {
-            p.starts_with("./") || p.starts_with("/repo/")
-        });
+        let actual = cannot_execute(code, &RunLog::text(text), program, &inside, &|| false);
         let expected = expected.map(|(verdict, reason)| Outcome {
             verdict,
             reason: reason.to_owned(),
@@ -117,4 +120,21 @@ fn cannot_execute_cases() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// A run `broke` says printed a line that says it broke keeps its reader's outcome whatever its exit: `None`.
+#[test]
+fn cannot_execute_after_a_broken_line() {
+    let cases = [
+        ("exit 127", 127, "foo", "sh: 1: foo: not found\n"),
+        ("exit 126 inside", 126, "./run.sh", "sh: ./run.sh: Permission denied\n"),
+        (
+            "cargo os error 2", 101, "sh",
+            "error: could not execute process `/opt/nowhere/sccache rustc -vV` (never executed)\n\n\
+                Caused by:\n  No such file or directory (os error 2)\n",
+        ),
+    ];
+    for (label, code, program, text) in cases {
+        assert_eq!(cannot_execute(code, &RunLog::text(text), program, &inside, &|| true), None, "{label}");
+    }
 }

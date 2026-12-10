@@ -7,6 +7,7 @@
 
 mod before_and_package;
 mod broken;
+mod broken_line;
 mod build_time_from;
 mod build_time_from_log;
 mod bun_starts;
@@ -20,6 +21,7 @@ mod exited_verdict;
 mod flaky_verdict;
 mod hash_after;
 mod hatch_starts;
+mod in_repository_but;
 mod inside_repo;
 mod launched_at;
 mod merge_rerun;
@@ -87,6 +89,8 @@ mod yarn_starts;
 #[cfg(test)]
 mod before_and_package_tests;
 #[cfg(test)]
+mod broken_line_tests;
+#[cfg(test)]
 mod build_time_tests;
 #[cfg(test)]
 mod bun_starts_tests;
@@ -106,6 +110,8 @@ mod exited_verdict_tests;
 mod flaky_verdict_tests;
 #[cfg(test)]
 mod hatch_starts_tests;
+#[cfg(test)]
+mod in_repository_but_tests;
 #[cfg(test)]
 mod inside_repo_tests;
 #[cfg(test)]

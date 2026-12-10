@@ -5,6 +5,7 @@ use std::path::Path;
 use receipts::Outcome;
 
 use super::broken::broken;
+use super::in_repository_but::in_repository_but;
 use super::inside_repo::inside_repo;
 use super::not_available::not_available;
 
@@ -18,5 +19,5 @@ pub(crate) fn unfound_tool(tool: String, roots: &[&Path], cwd: &Path, exists: im
         return not_available(tool);
     }
     let lack = if exists(&cwd.join(&tool)) { "cannot be executed" } else { "missing" };
-    broken(format!("{tool} is in the repository but {lack}"), None)
+    broken(in_repository_but(&tool, lack), None)
 }

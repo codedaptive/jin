@@ -20,8 +20,8 @@ use super::reach_words::reach_words;
 /// `<folder>/Cargo.toml` and whether `<folder>/src/lib.rs` exists), and doc tests, which no target-flag run holds.
 /// None, and the check runs whole, when `package_lib` is unsure (no manifest, a workspace manifest, a `[lib] path`), or
 /// the package has a library and a `.rs` file under `<folder>/src`, at any depth, holds a doc test (`has_doc_test`), or
-/// a folder or file there cannot be read; otherwise as `reach_words` gives. `reach_words` is given the package's own name
-/// (`package_name`) only when the check's folder is the repository top (`at_top`), so a run that names a package
+/// a folder or file there cannot be read; otherwise as `reach_words` gives. `reach_words` is given the package's own
+/// name (`package_name`) only when the check's folder is the repository top (`at_top`), so a run that names a package
 /// (`-p`) narrows only when it names the root's own package, whose manifest and source were read here.
 /// Only `.rs` files under `<folder>/src` are read for doc tests; source that can lie outside it gives None instead (a
 /// `[lib] path` through `package_lib`, a `#[path]` module, set directly or through `cfg_attr`, or an `include!`
@@ -47,7 +47,8 @@ fn doc_test_under(dir: &Path) -> Option<bool> {
         let found = if path.is_dir() {
             doc_test_under(&path)?
         } else {
-            path.extension().is_some_and(|extension| extension == "rs") && has_doc_test(&fs::read_to_string(&path).ok()?)
+            path.extension().is_some_and(|extension| extension == "rs")
+                && has_doc_test(&fs::read_to_string(&path).ok()?)
         };
         if found {
             return Some(true);

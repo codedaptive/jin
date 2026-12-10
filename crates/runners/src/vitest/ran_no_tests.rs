@@ -38,5 +38,8 @@ fn tests_summary_ran(line: &str) -> bool {
 fn count(item: &str) -> Option<(u64, &str)> {
     let (n, words) = item.split_once(' ')?;
     let words_ok = !words.is_empty() && words.split(' ').all(|word| word.chars().all(|c| c.is_ascii_alphabetic()));
-    Some((n.parse().ok()?, words)).filter(|_| words_ok)
+    if !words_ok {
+        return None;
+    }
+    Some((n.parse().ok()?, words))
 }

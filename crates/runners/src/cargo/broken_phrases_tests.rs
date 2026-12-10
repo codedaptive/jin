@@ -8,12 +8,6 @@ fn found(line: &str) -> Option<String> {
 }
 
 #[test]
-fn a_full_disk_is_broken() {
-    let line = "error: failed to write /tmp/target/debug/deps/libadder.rlib: No space left on device (os error 28)";
-    assert_eq!(found(line), Some(line.to_string()));
-}
-
-#[test]
 fn a_dependency_that_would_not_resolve_is_broken() {
     for line in [
         "error: failed to select a version for `serde`.",
@@ -42,8 +36,12 @@ fn a_compiler_wrapper_that_refused_is_broken() {
     for (label, line, expected) in [
         (
             "wrapper refused incremental",
-            "sccache: incremental compilation is prohibited: Unset CARGO_INCREMENTAL to continue, or set SCCACHE_ALLOW_INCREMENTAL=1 to keep caching the non-incremental parts of the build, or SCCACHE_ALLOW_INCREMENTAL=cache to cache incremental crates too.",
-            Some("sccache: incremental compilation is prohibited: Unset CARGO_INCREMENTAL to continue, or set SCCACHE_ALLOW_INCREMENTAL=1 to keep caching the non-incremental parts of the build, or SCCACHE_ALLOW_INCREMENTAL=cache to cache incremental crates too."),
+            "sccache: incremental compilation is prohibited: Unset CARGO_INCREMENTAL to continue, or set \
+SCCACHE_ALLOW_INCREMENTAL=1 to keep caching the non-incremental parts of the build, or \
+SCCACHE_ALLOW_INCREMENTAL=cache to cache incremental crates too.",
+            Some("sccache: incremental compilation is prohibited: Unset CARGO_INCREMENTAL to continue, or set \
+SCCACHE_ALLOW_INCREMENTAL=1 to keep caching the non-incremental parts of the build, or \
+SCCACHE_ALLOW_INCREMENTAL=cache to cache incremental crates too."),
         ),
         (
             "wrapper refused the compiler",

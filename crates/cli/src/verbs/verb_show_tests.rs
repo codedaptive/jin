@@ -49,7 +49,8 @@ const FACTS: &str = concat!(
 const MEMBERS: &str = concat!(
     r#""receipt":"0123456789abcdef","shared":false,"check":{"id":"search-unit","kind":"test","level":null},"#,
     r#""verdict":"proven","reason":"","exit_code":null,"#,
-    r#""code":{"before":"c0de","after":"beef","commit":null,"clean":null,"sealed":true,"cover":"whole","paths":[]},"#,
+    r#""code":{"before":"c0de","after":"beef","commit":null,"clean":null,"sealed":true,"cover":"whole","paths":[],"#,
+    r#""also":[],"starts":null,"pins":[]},"#,
     r#""command":null,"platform":"macos-arm64","machine":"m-1a2b","tools":{},"#,
     r#""tests":{"passed":3,"failed":0,"skipped":1,"failures":[],"flaky":[],"gone":[]},"numbers":[],"log":{"chars":0}"#,
 );

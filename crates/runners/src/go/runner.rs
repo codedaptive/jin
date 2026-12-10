@@ -3,6 +3,7 @@
 //! No sibling unit tests: it holds no logic. Each function it names has its own tests, and the zone test
 //! `tests/run_check/go.rs` reads it through the registry.
 
+use super::broken_phrases::BROKEN_PHRASES;
 use super::go_read::go_read;
 use super::go_version_probe::go_version_probe;
 use super::go_versions::go_versions;
@@ -21,6 +22,7 @@ pub(crate) const RUNNER: Runner = Runner {
     version_probe: Some(go_version_probe),
     probe_plan: None,
     read_run: Some(go_read),
+    broken_phrases: BROKEN_PHRASES,
     results_file: false,
     named_command: Some(named_command),
     reach_command: Some(reach_command),

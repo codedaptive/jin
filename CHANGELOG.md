@@ -2,6 +2,18 @@
 
 All notable changes to Code Chi Jin are recorded here. Versions are `MAJOR.MINOR.PATCH`.
 
+## 0.5.4 — 2026-12-10
+
+- Every run's output is read for the operating system's own full-disk and full-quota lines (including Windows'
+  "There is not enough space on the disk" and its storage-quota error), a command check included. Such a line makes the
+  check `broken`, and it outranks exit 126/127 and a run that was stopped as hung or killed.
+- A run's log that could not be read is `broken`, however the run ended, a run Jin stopped included. A go module lookup
+  that go's own words call the code's is still the code's, so exit 126/127 for it is read by its exit.
+- `ccjin show` also lists what a receipt's cover takes in beside its paths: the `also` files, the file the run starts and
+  the runner's pin files, in text and in `--json`. Receipts already written show them too.
+- Version control questions come from ccvcslib v0.7.1, which masks passwords in URLs in git's error text and in the
+  notice about a stuck git.
+
 ## 0.5.3 — 2026-12-09
 
 - A check whose program cannot be executed is no longer a failure of your code. A program that is missing (exit 127,

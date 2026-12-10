@@ -4,6 +4,7 @@
 //! also reads the pins through the registry), `pytest_versions_tests.rs`, `pytest_version_probe_tests.rs`,
 //! `pytest_probe_plan_tests.rs`, `pytest_read_tests.rs` and `failed_command_tests.rs`.
 
+use super::broken_phrases::BROKEN_PHRASES;
 use super::failed_command::failed_command;
 use super::pinning_files::pinning_files;
 use super::pytest_probe_plan::pytest_probe_plan;
@@ -24,6 +25,7 @@ pub(crate) const RUNNER: Runner = Runner {
     version_probe: Some(pytest_version_probe),
     probe_plan: Some(pytest_probe_plan),
     read_run: Some(pytest_read),
+    broken_phrases: BROKEN_PHRASES,
     results_file: false,
     named_command: Some(failed_command),
     reach_command: Some(|run, files, _folder, _at_top| failed_command(run, files)),
