@@ -85,7 +85,7 @@ This is a small Rust library, `invoice`, with three tests, in a git repository. 
 $ ccjin init
 wrote jin.toml (cargo workspace): invoice-unit
 made validation/jin/
-added validation/jin/** -diff to .gitattributes
+added validation/jin/** -diff merge=binary to .gitattributes
 next: git add jin.toml validation/jin .gitattributes, then: ccjin checks
 ```
 
