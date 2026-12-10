@@ -10,8 +10,8 @@ use crate::{TestEntry, TestOutcome};
 /// entries, or None when it gave none (its log could not be made, read or appended).
 ///
 /// A rerun that did not run its tests to an end Jin could read lists none of them (spec s11): one `broken` or
-/// `not available` (it broke, could not be executed, or found a tool missing) or `hung` (it hung or was killed)
-/// leaves `first` and `entries` as they are, but for one clause added to the reason (`rerun_reason`).
+/// `not available` (it broke, could not be executed, or found a tool missing) or `hung` (it hung, passed its limit
+/// or was killed) leaves `first` and `entries` as they are, but for one clause added to the reason (`rerun_reason`).
 ///
 /// When the rerun is `proven` or `flaky` and each name has at least one rerun entry, all of them passed: each of
 /// `entries`' failed tests named in `names` is passed and flaky, keeping the first run's name, place and message, and
@@ -61,13 +61,15 @@ pub(crate) fn merge_rerun(
 
 /// The first run's reason, `first`, with the clause a rerun that did not run its tests to an end adds, after a `; `
 /// when `first` is not empty: for one `broken` or `not available`, `the rerun of the failing tests could not run: <its
-/// reason>`; for one `hung`, `the rerun of the failing tests did not finish`. None for any other verdict.
+/// reason>`; for one `hung`, `the rerun of the failing tests did not finish: <its reason>`, or without `: <its
+/// reason>` when it gave none. None for any other verdict.
 fn rerun_reason(first: &str, rerun: &Outcome) -> Option<String> {
     let clause = match rerun.verdict {
         Verdict::Broken | Verdict::NotAvailable => {
             format!("the rerun of the failing tests could not run: {}", rerun.reason)
         }
-        Verdict::Hung => "the rerun of the failing tests did not finish".to_string(),
+        Verdict::Hung if rerun.reason.is_empty() => "the rerun of the failing tests did not finish".to_string(),
+        Verdict::Hung => format!("the rerun of the failing tests did not finish: {}", rerun.reason),
         _ => return None,
     };
     Some(if first.is_empty() { clause } else { format!("{first}; {clause}") })

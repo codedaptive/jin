@@ -159,11 +159,83 @@ fn merge_rerun_folds_the_one_rerun_into_the_first_run() {
         (
             flaky(Verdict::Failed, "first failure", 1),
             Row {
-                case: "hung rerun appends to the first reason",
+                case: "killed rerun",
                 entries: vec![x1(), y()],
                 names: &["t::x"],
                 rerun: Some((
-                    Outcome { verdict: Verdict::Hung, reason: "killed".to_string(), exit_code: None },
+                    Outcome {
+                        verdict: Verdict::Hung,
+                        reason: "the run was killed by signal 9, which ccjin did not send".to_string(),
+                        exit_code: None,
+                    },
+                    vec![entry("t::x", Failed, Some(("t.py:4", "run 2 x")), false)],
+                )),
+                expected: (
+                    flaky(
+                        Verdict::Failed,
+                        "first failure; the rerun of the failing tests did not finish: the run was killed by signal 9, which ccjin did not send",
+                        1,
+                    ),
+                    vec![x1(), y()],
+                ),
+            },
+        ),
+        (
+            flaky(Verdict::Failed, "first failure", 1),
+            Row {
+                case: "hung rerun",
+                entries: vec![x1(), y()],
+                names: &["t::x"],
+                rerun: Some((
+                    Outcome {
+                        verdict: Verdict::Hung,
+                        reason: "no output and almost no CPU for a whole hang window".to_string(),
+                        exit_code: None,
+                    },
+                    vec![entry("t::x", Failed, Some(("t.py:4", "run 2 x")), false)],
+                )),
+                expected: (
+                    flaky(
+                        Verdict::Failed,
+                        "first failure; the rerun of the failing tests did not finish: no output and almost no CPU for a whole hang window",
+                        1,
+                    ),
+                    vec![x1(), y()],
+                ),
+            },
+        ),
+        (
+            flaky(Verdict::Failed, "first failure", 1),
+            Row {
+                case: "over-limit rerun",
+                entries: vec![x1(), y()],
+                names: &["t::x"],
+                rerun: Some((
+                    Outcome {
+                        verdict: Verdict::Hung,
+                        reason: "the run passed the check's limit".to_string(),
+                        exit_code: None,
+                    },
+                    vec![entry("t::x", Failed, Some(("t.py:4", "run 2 x")), false)],
+                )),
+                expected: (
+                    flaky(
+                        Verdict::Failed,
+                        "first failure; the rerun of the failing tests did not finish: the run passed the check's limit",
+                        1,
+                    ),
+                    vec![x1(), y()],
+                ),
+            },
+        ),
+        (
+            flaky(Verdict::Failed, "first failure", 1),
+            Row {
+                case: "rerun with no reason",
+                entries: vec![x1(), y()],
+                names: &["t::x"],
+                rerun: Some((
+                    Outcome { verdict: Verdict::Hung, reason: "".to_string(), exit_code: None },
                     vec![entry("t::x", Failed, Some(("t.py:4", "run 2 x")), false)],
                 )),
                 expected: (

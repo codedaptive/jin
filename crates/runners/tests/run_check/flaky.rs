@@ -275,9 +275,10 @@ exec pytest "$@"
     assert_eq!(entry.outcome, TestOutcome::Failed);
     assert!(!entry.flaky);
     assert!(entry.message.as_deref().unwrap().contains("run 1"), "{entry:?}");
-    let reason = &result.outcome.reason;
-    assert!(reason.contains("the rerun of the failing tests did not finish"), "{reason}");
-    assert!(!reason.contains("could not run"), "{reason}");
+    assert_eq!(
+        result.outcome.reason,
+        "the rerun of the failing tests did not finish: the run was killed by signal 9, which ccjin did not send"
+    );
     assert_eq!(fs::read_to_string(dir.outside("wrapper_calls")).unwrap(), "xx");
 }
 
@@ -321,9 +322,10 @@ exec pytest "$@"
     assert_eq!(entry.outcome, TestOutcome::Failed);
     assert!(!entry.flaky);
     assert!(entry.message.as_deref().unwrap().contains("run 1"), "{entry:?}");
-    let reason = &result.outcome.reason;
-    assert!(reason.contains("the rerun of the failing tests did not finish"), "{reason}");
-    assert!(!reason.contains("could not run"), "{reason}");
+    assert_eq!(
+        result.outcome.reason,
+        "the rerun of the failing tests did not finish: the run passed the check's limit"
+    );
     assert_eq!(fs::read_to_string(dir.outside("wrapper_calls")).unwrap(), "xx");
 }
 
