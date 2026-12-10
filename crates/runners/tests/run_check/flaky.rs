@@ -335,8 +335,9 @@ fn rerun_past_its_limit_keeps_the_first_run() {
     let dir = TempDir::new();
     let mut check = pytest_check(&dir);
     // The limit bounds the first run as well as the rerun, so the first pytest run must finish inside it to reach the
-    // rerun; 2 s leaves a cold start room where 1 s would not.
-    check.limit_secs = Some(2);
+    // rerun; 20 s is far above a one-test pytest run on a loaded machine. The rerun sleeps until it is killed, and the
+    // limit comes long before the 600 s idle window, so the rerun ends over its limit, never as idle.
+    check.limit_secs = Some(20);
     check.run[0] = "./tools/pytest".into();
     check.env.insert("WRAPPER_CALLS".into(), dir.outside("wrapper_calls").to_string_lossy().into_owned());
     fs::create_dir_all(dir.path("tools")).unwrap();
@@ -347,7 +348,7 @@ fn rerun_past_its_limit_keeps_the_first_run() {
 fi
 if [ -f "$WRAPPER_CALLS" ]; then
   printf x >> "$WRAPPER_CALLS"
-  exec sleep 4
+  exec sleep 3600
 fi
 printf x > "$WRAPPER_CALLS"
 exec pytest "$@"

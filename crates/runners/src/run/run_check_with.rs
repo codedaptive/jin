@@ -6,8 +6,9 @@
 //!
 //! No sibling unit tests: it starts real programs and moves real files, which a unit test may not. Its decisions are
 //! its pure parts' (`reader_for`, `run_command`, `missing_tool`, `unfound_tool`, `outcome_verdict`, `broken_line`,
-//! `exited_verdict`, `cannot_execute`, `stood_still`, `narrows`, `missing_for`, and the rerun's `rerun_names` and
-//! `merge_rerun`), each with its own tests; it is proved by `tests/run_check`.
+//! `exited_verdict`, `cannot_execute`, `stood_still` and `covered_changes` through `after_read`, `narrows`,
+//! `missing_for`, and the rerun's `rerun_names` and `merge_rerun`), each with its own tests; it is proved by
+//! `tests/run_check`.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -30,9 +31,8 @@ use super::reader_for::reader_for;
 use super::rerun_failed::rerun_failed;
 use super::results_path::results_path;
 use super::run_command::run_command;
-use super::stood_still::stood_still;
 use super::unfound_tool::unfound_tool;
-use super::{hash_after::hash_after, inside_repo::inside_repo, repo_roots::repo_roots, CheckRun, RunOptions, Watch};
+use super::{after_read::after_read, inside_repo::inside_repo, repo_roots::repo_roots, CheckRun, RunOptions, Watch};
 use crate::{sealed::write_sealed_copy, text::RunLog};
 
 /// Runs `check` from its file's folder, its whole output logged to `log`, stopped as hung after the check's `idle_secs`
@@ -66,7 +66,8 @@ use crate::{sealed::write_sealed_copy, text::RunLog};
 /// (`rerun_failed`): its output is appended to `log`, and a rerun where every one of them passes makes the outcome
 /// `flaky` with those entries flaky. The missing tests are found after that; a run that narrowed, and a `command`
 /// check's run whose tests went uncounted, report none. The covered code is then read again where the run happened,
-/// after any rerun, over exactly those package paths (`hash_after`): a changed hash is `broken` (`stood_still`).
+/// after any rerun, over exactly those package paths (`after_read`): a changed hash is `broken`, its reason naming the
+/// covered paths that changed.
 #[allow(clippy::too_many_arguments)] // each caller passes its own `start`, `package` and `rerun`
 pub(crate) fn run_check_with(
     check: &Check,
@@ -135,12 +136,7 @@ pub(crate) fn run_check_with(
     let read = !tests_not_counted
         && matches!(outcome.verdict, Verdict::Proven | Verdict::Flaky | Verdict::Failed | Verdict::NoTests);
     let missing = missing_for(options.last_tests.as_deref(), narrows(check, &options.names), read, &entries);
-    let (outcome, code_after) = match hash_after(root, check, &package) {
-        Ok(after) => (stood_still(outcome, &before.hash, &after), Some(after)),
-        Err(error) => {
-            (broken(format!("could not read the covered code after the run: {error}"), outcome.exit_code), None)
-        }
-    };
+    let (outcome, code_after) = after_read(root, check, &before, &package, outcome);
     let results_file = match copy {
         Some(_) => results_file.and_then(|path| move_results_aside(&path, scratch, "results-from-sealed-").ok()?),
         None => results_file,

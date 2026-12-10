@@ -23,13 +23,13 @@ fn run_package(command: &str) -> CheckRun {
 }
 
 macro_rules! package_cover_changed_cases {
-    ($( $name:ident: $command:literal ),+ $(,)?) => {
+    ($( $name:ident: $command:literal => $reason:literal ),+ $(,)?) => {
         $(
             #[test]
             fn $name() {
                 let result = run_package($command);
                 assert_eq!(result.outcome.verdict, Verdict::Broken, "{}", result.outcome.reason);
-                assert_eq!(result.outcome.reason, "covered code changed during the run");
+                assert_eq!(result.outcome.reason, $reason);
                 assert!(result.code_before.is_some());
                 assert!(result.code_after.is_some());
                 assert_ne!(result.code_before, result.code_after);
@@ -39,15 +39,23 @@ macro_rules! package_cover_changed_cases {
 }
 
 package_cover_changed_cases! {
-    package_cover_keeps_before_run_paths_when_manifest_changes: "printf '[package]\nname = \"renamed\"\nversion = \"0.1.0\"\nedition = \"2021\"\n' > Cargo.toml",
-    package_cover_detects_new_file_in_package_folder: "printf x > src/new.rs",
+    package_cover_keeps_before_run_paths_when_manifest_changes: "printf '[package]\nname = \"renamed\"\nversion = \"0.1.0\"\nedition = \"2021\"\n' > Cargo.toml"
+        => "covered code changed during the run: crates/app/Cargo.toml",
+    package_cover_detects_new_file_in_package_folder: "printf x > src/new.rs"
+        => "covered code changed during the run: crates/app/src/new.rs",
 }
 
 #[test]
 fn run_measure_and_versions_from_rereads_passed_package_paths() {
-    for (label, path, verdict, changed) in [
-        ("passed package", "crates/other/src/lib.rs", Verdict::Broken, true),
-        ("manifest package", "crates/app/src/lib.rs", Verdict::Proven, false),
+    for (label, path, verdict, changed, reason) in [
+        (
+            "passed package",
+            "crates/other/src/lib.rs",
+            Verdict::Broken,
+            true,
+            "covered code changed during the run: crates/other/src/lib.rs",
+        ),
+        ("manifest package", "crates/app/src/lib.rs", Verdict::Proven, false, ""),
     ] {
         let (dir, mut check) = workspace();
         for args in [
@@ -80,7 +88,7 @@ fn run_measure_and_versions_from_rereads_passed_package_paths() {
         ).0.run;
         assert_eq!(result.outcome.verdict, verdict, "{label}: {}", result.outcome.reason);
         if changed {
-            assert_eq!(result.outcome.reason, "covered code changed during the run", "{label}");
+            assert_eq!(result.outcome.reason, reason, "{label}");
         }
         assert_eq!(result.code_before.as_deref(), Some(hash.as_str()), "{label}");
         assert!(result.code_after.is_some(), "{label}");
@@ -94,5 +102,5 @@ fn package_cover_ignores_new_top_level_file() {
     assert!(result.code_before.is_some());
     assert!(result.code_after.is_some());
     assert_eq!(result.code_before, result.code_after);
-    assert_ne!(result.outcome.reason, "covered code changed during the run");
+    assert!(!result.outcome.reason.starts_with("covered code changed during the run"), "{}", result.outcome.reason);
 }

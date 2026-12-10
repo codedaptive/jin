@@ -5,6 +5,7 @@
 //! Past the 150-line ceiling because each source file's sibling test file is declared test-only here, one
 //! `#[cfg(test)]` pair per file (small-code-files charter, Tests, line 60; the header reason is its line 40).
 
+mod after_read;
 mod before_and_package;
 mod broken;
 mod broken_line;
