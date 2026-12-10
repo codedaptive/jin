@@ -15,6 +15,7 @@ pub(crate) const BROKEN_PHRASES: &[&str] = &[
     "cannot find module providing package",
     // go.mod must change before go builds, which `-mod=readonly` forbids.
     "go: updates to go.mod needed",
-    // The toolchain go.mod asks for is neither installed nor allowed to download.
+    // The toolchain go chose to download (from go.mod, or GOTOOLCHAIN naming one) is "not there": the source
+    // answered 404 or 410, GOPROXY=off forbids the fetch, or go's direct lookup found no repository.
     "toolchain not available",
 ];

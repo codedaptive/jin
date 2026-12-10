@@ -426,7 +426,57 @@ fn go_verdict_takes_the_first_rule_that_applies() {
         "503 Service Unavailable\n",
         "--- FAIL: TestX (0.00s)\nFAIL\nFAIL\texample.com/m\t0.012s\n",
     );
-    let rows: [Row<'_>; 89] = [
+    let replaced_503 = concat!(
+        "example.com/dep@v1.2.0 (replaced by example.com/fork@v1.2.1): ",
+        "reading https://proxy.golang.org/example.com/fork/@v/v1.2.1.mod: 503 Service Unavailable",
+    );
+    let replaced_404 = concat!(
+        "example.com/dep@v1.2.0 (replaced by example.com/fork@v1.2.1): ",
+        "reading https://proxy.golang.org/example.com/fork/@v/v1.2.1.mod: 404 Not Found",
+    );
+    let replaced_folder = concat!(
+        "example.com/dep@v1.2.0 (replaced by ../dep): ",
+        "reading ../dep/go.mod: open /home/dev/dep/go.mod: no such file or directory",
+    );
+    let go_replaced_503_line = format!("go: {replaced_503}");
+    let go_replaced_404_line = format!("go: {replaced_404}");
+    let go_replaced_folder_line = format!("go: {replaced_folder}");
+    let go_replaced_503 = format!("{go_replaced_503_line}\n");
+    let go_replaced_404 = format!("{go_replaced_404_line}\n");
+    let go_replaced_folder = format!("{go_replaced_folder_line}\n");
+    let go_replaced_404_reason = format!("the build failed: {go_replaced_404_line}");
+    let requirement_replaced_503 = format!("go: example.com/a@v1.0.0 requires\n\t{replaced_503}\n");
+    let requirement_replaced_404 = format!("go: example.com/a@v1.0.0 requires\n\t{replaced_404}\n");
+    let requirement_replaced_folder = format!("go: example.com/a@v1.0.0 requires\n\t{replaced_folder}\n");
+    let header_replaced_503 = format!("# example.com/m/...\n{replaced_503}\nFAIL\texample.com/m [setup failed]\n");
+    let header_replaced_404 = format!("# example.com/m/...\n{replaced_404}\nFAIL\texample.com/m [setup failed]\n");
+    let header_replaced_folder = format!("# example.com/m/...\n{replaced_folder}\nFAIL\texample.com/m [setup failed]\n");
+    let header_replaced_404_reason = format!("the build failed: {replaced_404}");
+    let import_replaced_503_line = format!("example.com/dep: {replaced_503}");
+    let import_replaced_404_line = format!("example.com/dep: {replaced_404}");
+    let import_replaced_folder_line = format!("example.com/dep: {replaced_folder}");
+    let import_replaced_503 = format!("go: example.com/m imports\n\t{import_replaced_503_line}\n");
+    let import_replaced_404 = format!("go: example.com/m imports\n\t{import_replaced_404_line}\n");
+    let import_replaced_folder = format!("go: example.com/m imports\n\t{import_replaced_folder_line}\n");
+    let toolchain_404_line = concat!(
+        "go: download go1.27.4: golang.org/toolchain@v0.0.1-go1.27.4.linux-amd64.zip: ",
+        "reading https://proxy.golang.org/golang.org/toolchain/@v/v0.0.1-go1.27.4.linux-amd64.zip: 404 Not Found",
+    );
+    let toolchain_410_line = concat!(
+        "go: download go1.27.4: golang.org/toolchain@v0.0.1-go1.27.4.linux-amd64.zip: ",
+        "reading https://proxy.golang.org/golang.org/toolchain/@v/v0.0.1-go1.27.4.linux-amd64.zip: 410 Gone",
+    );
+    let toolchain_404 = format!("{toolchain_404_line}\n");
+    let toolchain_410 = format!("{toolchain_410_line}\n");
+    let toolchain_absent_line = "go: download go1.27.4 for linux/amd64: toolchain not available";
+    let toolchain_absent = format!("{toolchain_absent_line}\n");
+    let go_pin_404_line = concat!(
+        "go: example.com/dep@v1.2.0: reading https://proxy.golang.org/example.com/dep/@v/v1.2.0.info: ",
+        "404 Not Found",
+    );
+    let go_pin_404 = format!("{go_pin_404_line}\n");
+    let go_pin_404_reason = format!("the build failed: {go_pin_404_line}");
+    let rows: [Row<'_>; 105] = [
         ("table-json", TABLE_JSON, Some(1), &[], Verdict::Failed, ""),
         ("broken-plain", BROKEN_PLAIN, Some(1), &[], Verdict::Failed, build),
         ("broken-json", BROKEN_JSON, Some(1), &[], Verdict::Failed, build),
@@ -551,6 +601,50 @@ fn go_verdict_takes_the_first_rule_that_applies() {
         ("go: pattern pinned 503", &go_pattern_pin, Some(1), &[], Verdict::Broken, go_pattern_pin_line),
         ("go: pattern pinned 404", &go_pattern_pin_404, Some(1), &[], Verdict::Failed, &go_pattern_pin_404_reason),
         ("own requires then tab-led pinned", own_requires_pin, Some(1), &[], Verdict::Failed, ""),
+        ("go: replaced 503", &go_replaced_503, Some(1), &[], Verdict::Broken, &go_replaced_503_line),
+        ("go: replaced 404", &go_replaced_404, Some(1), &[], Verdict::Failed, &go_replaced_404_reason),
+        ("go: replaced folder read", &go_replaced_folder, Some(1), &[], Verdict::Broken, &go_replaced_folder_line),
+        ("requirement chain replaced 503", &requirement_replaced_503, Some(1), &[], Verdict::Broken, replaced_503),
+        (
+            "requirement chain replaced 404",
+            &requirement_replaced_404,
+            Some(1),
+            &[],
+            Verdict::Failed,
+            requirement_404_reason,
+        ),
+        (
+            "requirement chain replaced folder read",
+            &requirement_replaced_folder,
+            Some(1),
+            &[],
+            Verdict::Broken,
+            replaced_folder,
+        ),
+        ("header replaced 503", &header_replaced_503, Some(1), &[], Verdict::Broken, replaced_503),
+        ("header replaced 404", &header_replaced_404, Some(1), &[], Verdict::Failed, &header_replaced_404_reason),
+        ("header replaced folder read", &header_replaced_folder, Some(1), &[], Verdict::Broken, replaced_folder),
+        ("import chain replaced 503", &import_replaced_503, Some(1), &[], Verdict::Broken, &import_replaced_503_line),
+        (
+            "import chain replaced 404",
+            &import_replaced_404,
+            Some(1),
+            &[],
+            Verdict::Failed,
+            "the build failed: go: example.com/m imports",
+        ),
+        (
+            "import chain replaced folder read",
+            &import_replaced_folder,
+            Some(1),
+            &[],
+            Verdict::Broken,
+            &import_replaced_folder_line,
+        ),
+        ("toolchain 404", &toolchain_404, Some(1), &[], Verdict::Broken, toolchain_404_line),
+        ("toolchain 410", &toolchain_410, Some(1), &[], Verdict::Broken, toolchain_410_line),
+        ("toolchain not available", &toolchain_absent, Some(1), &[], Verdict::Broken, toolchain_absent_line),
+        ("go: pinned 404 guard", &go_pin_404, Some(1), &[], Verdict::Failed, &go_pin_404_reason),
     ];
     for (name, output, exit_code, broken_when, verdict, reason) in rows {
         let expected = Outcome { verdict, reason: reason.to_string(), exit_code };

@@ -61,13 +61,12 @@ use crate::sealed::write_sealed_copy;
 /// happens in `repo_root`, and an earlier results file there is moved into `repo_root`'s store, under
 /// `.jin/moved-results/`, before the run. `options.names` narrows a check whose runner has a named-set command to those
 /// tests; when it cannot (`narrows` gives false), the check runs whole. A run that exits is read by `read_exited` from
-/// `log` and, for JUnit, its results file; any other end is procio's to say (`outcome_verdict`: a program in the
-/// repository it reports not installed is `broken`). With `rerun`, a run that exits and fails only because named tests
-/// failed has those tests run once more, alone, through `start` (`rerun_failed`): its output is appended to `log`, and
-/// a rerun where every one of them passes makes the outcome `flaky` with those entries flaky. The missing tests are
-/// found after that; a run that narrowed, and a `command` check's run whose tests went uncounted, report none. The
-/// covered code is then read again where the run happened, after any rerun, over exactly those package paths
-/// (`hash_after`): a changed hash is `broken` (`stood_still`).
+/// `log` and, for JUnit, its results file; any other end is procio's to say (`outcome_verdict`). With `rerun`, a run
+/// that exits and fails only because named tests failed has those tests run once more, alone, through `start`
+/// (`rerun_failed`): its output is appended to `log`, and a rerun where every one of them passes makes the outcome
+/// `flaky` with those entries flaky. The missing tests are found after that; a run that narrowed, and a `command`
+/// check's run whose tests went uncounted, report none. The covered code is then read again where the run happened,
+/// after any rerun, over exactly those package paths (`hash_after`): a changed hash is `broken` (`stood_still`).
 #[allow(clippy::too_many_arguments)] // each caller passes its own `start`, `package` and `rerun`
 pub(crate) fn run_check_with(
     check: &Check,
@@ -119,6 +118,7 @@ pub(crate) fn run_check_with(
         ..RunSpec::new(cmd, log.to_path_buf())
     };
     let report = start(&spec);
+    let present = || cwd.join(&program).exists();
     let (outcome, entries, results_file) = match &report.outcome {
         ProcOutcome::Exited { code } => {
             let (outcome, entries, results_file) =
@@ -128,7 +128,7 @@ pub(crate) fn run_check_with(
                 if rerun { rerun_failed(check, reader, root, log, scratch, &spec, start, first) } else { first };
             (outcome, entries, results_file)
         }
-        other => (outcome_verdict(other, &program, inside_repo(&program, &cwd, &roots)), Vec::new(), None),
+        other => (outcome_verdict(other, &program, inside_repo(&program, &cwd, &roots), &present), Vec::new(), None),
     };
     let tests_not_counted = reader == Reader::Command && entries.is_empty();
     let read = !tests_not_counted

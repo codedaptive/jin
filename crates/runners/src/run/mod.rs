@@ -20,6 +20,7 @@ mod exited_verdict;
 mod flaky_verdict;
 mod hash_after;
 mod hatch_starts;
+mod in_repository_but;
 mod inside_repo;
 mod launched_at;
 mod merge_rerun;
@@ -106,6 +107,8 @@ mod exited_verdict_tests;
 mod flaky_verdict_tests;
 #[cfg(test)]
 mod hatch_starts_tests;
+#[cfg(test)]
+mod in_repository_but_tests;
 #[cfg(test)]
 mod inside_repo_tests;
 #[cfg(test)]

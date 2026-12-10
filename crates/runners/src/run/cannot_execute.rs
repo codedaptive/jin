@@ -2,6 +2,7 @@
 
 use receipts::{Outcome, Verdict};
 
+use super::in_repository_but::in_repository_but;
 use super::shell_not_found::shell_not_found;
 use crate::cargo::could_not_execute;
 use crate::text::RunLog;
@@ -83,5 +84,5 @@ fn exit_127(log: &RunLog<'_>, inside: &dyn Fn(&str) -> bool) -> (Verdict, String
 /// The reason for a program inside the repository that `lack`s something: `<program> is in the repository but
 /// <lack>: <why>`.
 fn inside_but(program: &str, lack: &str, why: &str) -> String {
-    format!("{program} is in the repository but {lack}: {why}")
+    format!("{}: {why}", in_repository_but(program, lack))
 }

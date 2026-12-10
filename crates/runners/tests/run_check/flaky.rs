@@ -319,8 +319,7 @@ exec pytest "$@"
     assert!(entry.message.as_deref().unwrap().contains("run 1"), "{entry:?}");
     let reason = &result.outcome.reason;
     assert!(reason.contains(
-        "the rerun of the failing tests could not run: ./tools/pytest is in the repository \
-         but cannot be executed: no such file, or its interpreter is missing"
+        "the rerun of the failing tests could not run: ./tools/pytest is in the repository but missing"
     ), "{reason}");
 }
 

@@ -5,7 +5,9 @@
 use super::after_position::after_position;
 use super::broken_phrases::BROKEN_PHRASES;
 use super::module_absent::module_absent;
+use super::module_error::module_error;
 use super::module_fetch_broken::module_fetch_broken;
+use super::word::word;
 use crate::broken::find_broken;
 
 /// The first of a go run's transcript `lines`, in output order, that says the run broke, trimmed: one `find_broken`
@@ -62,15 +64,16 @@ fn wrapper_text<'a>(line: &'a str, previous: &str) -> Option<(&'a str, bool)> {
 
 /// The module error in `rest`, the text after a leading `go: `: at its start, or after `pattern <pattern>: `
 /// (`pattern_error`), or past any space-free `<token>: ` or toolchain `download go<version>: ` segments before it.
+/// Past a toolchain download the flag is false: a toolchain go could not download is broken whatever the status.
 fn go_text(mut rest: &str) -> Option<(&str, bool)> {
+    let mut toolchain = false;
     loop {
-        if let Some(after) = go_module_error(rest).or_else(|| pattern_error(rest)) {
-            return Some(after);
+        if let Some((after, pinned)) = go_module_error(rest).or_else(|| pattern_error(rest)) {
+            return Some((after, pinned && !toolchain));
         }
-        rest = match rest.strip_prefix("download go") {
-            Some(download) => after_token(download)?,
-            None => after_token(rest)?,
-        };
+        let download = rest.strip_prefix("download go");
+        toolchain |= download.is_some();
+        rest = after_token(download.unwrap_or(rest))?;
     }
 }
 
@@ -112,19 +115,9 @@ fn pattern_error(text: &str) -> Option<(&str, bool)> {
     module_error(after_token(text.strip_prefix("pattern ")?)?)
 }
 
-/// The text after `text`'s leading pinned module error `<path>@<version>: ` (`module_error`), with true.
+/// The text after `text`'s leading pinned module error `<path>@<version>: `, replaced or not, with true.
 fn pinned_error(text: &str) -> Option<(&str, bool)> {
     module_error(text).filter(|(_, pinned)| *pinned)
-}
-
-/// The text after `text`'s leading go module error, `module <path>: ` or the pinned `<path>@<version>: `, the path
-/// and version not empty and without spaces (a version may end `/go.mod`), and whether it is the pinned form.
-fn module_error(text: &str) -> Option<(&str, bool)> {
-    let (head, after) = text.split_once(": ")?;
-    match head.strip_prefix("module ") {
-        Some(path) => word(path).then_some((after, false)),
-        None => head.split_once('@').filter(|(path, version)| word(path) && word(version)).map(|_| (after, true)),
-    }
 }
 
 /// The innermost lookup in `text`, the text after a module error, and whether a 404 or 410 in it is the code's: past a
@@ -141,9 +134,4 @@ fn innermost(text: &str, pinned: bool) -> (&str, bool) {
 fn after_token(text: &str) -> Option<&str> {
     let (token, rest) = text.split_once(": ")?;
     word(token).then_some(rest)
-}
-
-/// Whether `part` is not empty and holds no space: a path, version or token as go prints it.
-fn word(part: &str) -> bool {
-    !part.is_empty() && !part.contains(' ')
 }

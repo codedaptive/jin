@@ -25,6 +25,7 @@ mod indent;
 mod is_go_launcher;
 mod json_entries;
 mod module_absent;
+mod module_error;
 mod module_fetch_broken;
 mod named_command;
 mod parse_event;
@@ -43,6 +44,7 @@ mod runner;
 mod transcript;
 mod transcript_lines;
 mod transcript_lines_next;
+mod word;
 
 #[cfg(test)]
 mod after_position_tests;
@@ -58,6 +60,8 @@ mod go_version_probe_tests;
 mod go_versions_tests;
 #[cfg(test)]
 mod json_entries_tests;
+#[cfg(test)]
+mod module_error_tests;
 #[cfg(test)]
 mod named_command_tests;
 #[cfg(test)]
@@ -80,6 +84,8 @@ mod report_command_tests;
 mod run_pattern_tests;
 #[cfg(test)]
 mod transcript_tests;
+#[cfg(test)]
+mod word_tests;
 
 pub(crate) use go_version_probe::go_version_probe;
 pub(crate) use parse_go_version::parse_go_version;

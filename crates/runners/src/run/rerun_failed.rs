@@ -83,7 +83,8 @@ fn read_rerun(
     OpenOptions::new().append(true).open(log).and_then(|mut file| io::copy(&mut rerun, &mut file)).ok()?;
     let roots = repo_roots(root);
     let roots = roots.each_ref().map(PathBuf::as_path);
-    let unread = || outcome_verdict(&report.outcome, program, inside_repo(program, cwd, &roots));
+    let inside = inside_repo(program, cwd, &roots);
+    let unread = || outcome_verdict(&report.outcome, program, inside, &|| cwd.join(program).exists());
     match report.outcome {
         ProcOutcome::Exited { code } => {
             let (outcome, entries, _) = read_exited(check, reader, root, cwd, program, code, rerun_log, None);
