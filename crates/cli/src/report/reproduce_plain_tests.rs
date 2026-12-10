@@ -25,6 +25,7 @@ fn report(repeats: Repeated, tolerance: f64, agreed: bool) -> ReproduceReport {
         agreed,
         past: Vec::new(),
         cannot: None,
+        first_verdict: None,
     }
 }
 

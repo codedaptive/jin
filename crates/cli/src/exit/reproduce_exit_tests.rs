@@ -10,6 +10,7 @@ fn report(verdict: R, agreed: bool) -> ReproduceReport {
         agreed,
         past: Vec::new(),
         cannot: None,
+        first_verdict: None,
     }
 }
 

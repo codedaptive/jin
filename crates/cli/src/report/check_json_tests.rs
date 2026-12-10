@@ -77,6 +77,10 @@ fn every_field_present() {
         notes: vec!["jin.toml:5:11  covers \"out/*.rs\" matches no checked-out file".to_string()],
         flaky_counts: true,
         not_receipts: vec!["validation/jin/search-unit/0123456789abcdef.json".to_string()],
+        rerun: Some(receipts::Mismatch::Platform {
+            recorded: "linux-x86_64".to_string(),
+            current: "macos-arm64".to_string(),
+        }),
     };
     assert_eq!(
         json_text(&check_json(&c)),

@@ -1,19 +1,19 @@
 //! learn_next: the next step of a `ccjin learn` answer, for the exit status `learn_exit` gave it.
-use super::ExitStatus;
+use super::{no_match_next, ExitStatus};
 use crate::report::{unseen_fix, Verdict};
 use crate::seam::LearnOutcome;
 use receipts::Verdict as R;
 
 /// The next step, without its `next: ` prefix. 2: the first left-out path's `also` fix, or with none, that no check
-/// matched. 5: the first check whose reads cannot be sorted, else the first that hung or broke, to run again. 3: the
-/// fix for the first program not watched, else the first missing tool to install. 0: nothing to add. Any other status
-/// (learn_exit gives none) names the verb.
-pub fn learn_next(outcomes: &[LearnOutcome], status: ExitStatus) -> String {
+/// matched the words `asked` (`no_match_next`). 5: the first check whose reads cannot be sorted, else the first that
+/// hung or broke, to run again. 3: the fix for the first program not watched, else the first missing tool to install.
+/// 0: nothing to add. Any other status (learn_exit gives none) names the verb.
+pub fn learn_next(outcomes: &[LearnOutcome], asked: &[String], status: ExitStatus) -> String {
     match status {
         ExitStatus::Usage => outcomes
             .iter()
             .find_map(|o| o.left_out.first())
-            .map_or_else(|| "no check matches: see ccjin checks".to_string(), |p| p.fix.clone()),
+            .map_or_else(|| no_match_next(asked), |p| p.fix.clone()),
         ExitStatus::Broke => after_break(outcomes),
         ExitStatus::NotAvailable => after_unseen(outcomes),
         ExitStatus::Proven => "nothing to add: every selected check's cover holds what its run read".to_string(),

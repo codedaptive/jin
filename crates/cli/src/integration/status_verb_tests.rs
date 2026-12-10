@@ -36,6 +36,33 @@ store_only_status_case!(status_store_only_plain, &["status"], false);
 store_only_status_case!(status_store_only_json, &["status", "--json"], true);
 
 #[test]
+fn status_verb_missing_or_untracked_check_file() {
+    let mut failures = Vec::new();
+    for (untracked, json) in [(false, false), (false, true), (true, false), (true, true)] {
+        let result = std::panic::catch_unwind(|| {
+            let repo = Scratch::repo();
+            if untracked { repo.write("jin.toml", "not a valid check file"); }
+            let args: &[&str] = if json { &["status", "--json"] } else { &["status"] };
+            let (code, out, err) = repo.run(args);
+            assert_eq!(code, 2, "untracked={untracked} json={json}: {out} {err}");
+            let expected = match (untracked, json) {
+                (false, false) => concat!("ccjin: no jin.toml here\n",
+                    "next: add a jin.toml, or run one command: ccjin run -- <command>\n"),
+                (false, true) => concat!("{\"verb\":\"status\",\"error\":\"no jin.toml here\",\"exit\":2,",
+                    "\"next\":\"add a jin.toml, or run one command: ccjin run -- <command>\"}\n"),
+                (true, false) => concat!("ccjin: jin.toml is not tracked, so ccjin does not read it\n",
+                    "next: git add jin.toml, then: ccjin checks\n"),
+                (true, true) => concat!("{\"verb\":\"status\",\"error\":\"not tracked\",\"paths\":[\"jin.toml\"],",
+                    "\"exit\":2,\"next\":\"git add jin.toml, then: ccjin checks\"}\n"),
+            };
+            assert_eq!(out, expected, "untracked={untracked} json={json}");
+        });
+        if result.is_err() { failures.push((untracked, json)); }
+    }
+    assert!(failures.is_empty(), "failed cases (untracked, json): {failures:?}");
+}
+
+#[test]
 fn status_names_changed_pytest_python_pin() {
     let repo = Scratch::repo();
     repo.write("jin.toml", &format!(

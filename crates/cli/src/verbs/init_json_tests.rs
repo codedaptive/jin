@@ -51,7 +51,7 @@ fn init_json_is_one_object_in_key_order() {
         ),
     ];
     for (check_file, made_folder, gitattributes, expected) in rows {
-        let outcome = InitOutcome { check_file, made_folder, gitattributes };
+        let outcome = InitOutcome { check_file, made_folder, gitattributes, ran_in: String::new() };
         assert_eq!(init_json(&outcome), expected, "{outcome:?}");
     }
 }

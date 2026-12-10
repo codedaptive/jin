@@ -3,6 +3,7 @@
 //! validation/jin/ and the .gitattributes line for receipts, `validation/jin/** -diff merge=binary`.
 //! No sibling unit test: it writes files, runs git and starts programs. The ZITs integration::init_verb_tests and
 //! integration::left_out_check_file_tests cover it.
+use super::asked_folder::asked_folder;
 use super::checked_out_tracked::checked_out_tracked;
 use super::declared_checks::declared_checks;
 use super::disk_reader::DiskReader;
@@ -27,9 +28,9 @@ use std::path::Path;
 /// proposed (`propose`). A jin.toml git tracks that is not on disk while the absent paths cannot be listed writes
 /// nothing: not available jj (exit 3) when jj is missing in a jj folder (`jj_missing`), else broken (exit 5); the
 /// propose path refuses through `declared_checks`: problems in the check files read (exit 2) first, then those two.
-/// Then validation/jin/ is made, with an empty .gitkeep, when it is missing or holds no entry, and
-/// `validation/jin/** -diff merge=binary` is put in the top .gitattributes (`add_line`). Every error of the
-/// proposal returns before anything is written, and one found in the first draft before anything is run.
+/// Then validation/jin/ is made (`make_folder`) and the receipts line put in the top .gitattributes (`add_line`).
+/// Every error of the proposal returns before anything is written, and one found in the first draft before anything
+/// is run.
 pub(super) fn wired_init(folder: &Path, learn: bool) -> Result<InitOutcome, SeamError> {
     let top = GitVcs::default().working_copy_root(folder).map_err(|e| seam_error_from_git(&e))?;
     let entries = GitVcs::default().tracked_entries(&top).map_err(|e| seam_error_from_git(&e))?;
@@ -41,7 +42,12 @@ pub(super) fn wired_init(folder: &Path, learn: bool) -> Result<InitOutcome, Seam
         Some(tracked) => CheckFileOutcome::Kept { tracked },
         None => propose(folder, &top, checked_out, learn)?,
     };
-    Ok(InitOutcome { check_file, made_folder: make_folder(&top)?, gitattributes: add_line(&top)? })
+    Ok(InitOutcome {
+        check_file,
+        made_folder: make_folder(&top)?,
+        gitattributes: add_line(&top)?,
+        ran_in: asked_folder(folder, &top),
+    })
 }
 
 /// The proposal for `top` from the files git sees (`checked_out`, the tracked files checked out, and the untracked
@@ -60,7 +66,7 @@ fn propose(folder: &Path, top: &Path, checked_out: Vec<String>, learn: bool) -> 
     };
     let existing = match declared_checks(folder) {
         Ok(declared) => declared.files,
-        Err(SeamError::NoCheckFile) => Vec::new(),
+        Err(SeamError::NoCheckFile { .. }) => Vec::new(),
         Err(e) => return Err(e),
     };
     let in_repo: HashSet<&str> = paths.iter().map(String::as_str).collect();
@@ -83,8 +89,7 @@ fn propose(folder: &Path, top: &Path, checked_out: Vec<String>, learn: bool) -> 
     }
 }
 
-/// The checks crate's proposal from `reader` with `also` as the checks' `also` paths; a read failure is a broken run,
-/// any other error no proposal.
+/// The checks crate's proposal from `reader` and its checks' `also`; a read failure is a broken run, else no proposal.
 fn proposed(reader: &DiskReader, also: &BTreeMap<String, Vec<String>>) -> Result<Proposal, SeamError> {
     checks::propose_check_file_with_also(reader, also).map_err(|e| {
         if e.is_read_failure() { SeamError::Broke(e.to_string()) } else { SeamError::NoProposal(e.to_string()) }
@@ -111,8 +116,7 @@ fn write_proposal(
     }
 }
 
-/// Makes validation/jin/ with an empty .gitkeep when it is missing or holds no entry, so git keeps the folder;
-/// whether it did.
+/// Makes validation/jin/ with an empty .gitkeep, so git keeps it, when it is missing or holds no entry; whether it did.
 fn make_folder(top: &Path) -> Result<bool, SeamError> {
     let dir = top.join("validation/jin");
     if std::fs::read_dir(&dir).is_ok_and(|mut entries| entries.next().is_some()) {

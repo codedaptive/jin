@@ -19,6 +19,7 @@ fn report(repeats: Repeated) -> ReproduceReport {
         agreed: false,
         past: Vec::new(),
         cannot: None,
+        first_verdict: None,
     }
 }
 

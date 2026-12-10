@@ -34,7 +34,8 @@ impl Proving for Fake {
 #[test]
 fn verb_init_answers_the_outcome_or_the_seam_error() {
     let check_file = CheckFileOutcome::Kept { tracked: true };
-    let kept = InitOutcome { check_file, made_folder: true, gitattributes: GitattributesLine::There };
+    let kept =
+        InitOutcome { check_file, made_folder: true, gitattributes: GitattributesLine::There, ran_in: String::new() };
     let rows = [
         (
             false,

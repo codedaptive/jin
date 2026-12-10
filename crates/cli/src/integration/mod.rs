@@ -19,6 +19,8 @@ mod install_verb_tests;
 mod jj_missing_verb_tests;
 mod learn_verb_tests;
 mod left_out_check_file_tests;
+#[cfg(unix)]
+mod moot_mode_tests;
 mod not_a_receipt_verb_tests;
 mod not_git_repo_verb_tests;
 mod one_folder_read_tests;
@@ -33,6 +35,7 @@ mod reproduce_verb_tests;
 mod results_kept_verb_tests;
 mod run_log_path_tests;
 mod run_main_tests;
+mod run_printed_step;
 mod run_verb_answer_tests;
 mod run_verb_ignored_left_out_tests;
 mod run_verb_live_tests;

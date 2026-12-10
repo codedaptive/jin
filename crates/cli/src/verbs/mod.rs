@@ -10,6 +10,8 @@ mod init_json;
 mod init_next;
 mod init_plain;
 mod learn_report;
+mod no_check_file_at_reply;
+mod no_check_file_reply;
 mod nothing_answers;
 mod seam_answer;
 mod shape_word;
@@ -83,6 +85,10 @@ mod init_json_tests;
 mod init_next_tests;
 #[cfg(test)]
 mod init_plain_tests;
+#[cfg(test)]
+mod no_check_file_at_reply_tests;
+#[cfg(test)]
+mod no_check_file_reply_tests;
 #[cfg(test)]
 mod nothing_answers_tests;
 #[cfg(test)]

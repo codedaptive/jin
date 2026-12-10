@@ -18,4 +18,6 @@ pub struct ReproduceReport {
     /// Why the receipt cannot be reproduced from its commit or at the `--at` commit, when it cannot:
     /// the run wrote no receipt.
     pub cannot: Option<String>,
+    /// The repeated receipt's own verdict; None for a claim.
+    pub first_verdict: Option<receipts::Verdict>,
 }

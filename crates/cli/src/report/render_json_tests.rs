@@ -21,6 +21,7 @@ fn small() -> Report {
         }],
         partial: true,
         commit: Some("HEAD".to_string()),
+        asked: vec![],
     }
 }
 

@@ -175,3 +175,14 @@ fn unavailable_status_has_next_step_and_does_not_append() {
     assert!(out.lines().last().unwrap().starts_with("next: "));
     assert_eq!(fs::read_to_string(home.log()).unwrap(), "existing\n");
 }
+
+#[test]
+fn moot_on_in_the_config_leaves_run_main_answer_unchanged() {
+    for args in [&["run"][..], &["run", "--json"][..]] {
+        let plain = ScratchHome::new();
+        let baseline = invoke(&plain, args);
+        let moot = ScratchHome::new();
+        moot.config("moot = true\n");
+        assert_eq!(invoke(&moot, args), baseline, "{args:?}");
+    }
+}

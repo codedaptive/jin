@@ -14,4 +14,6 @@ pub struct Report {
     pub partial: bool,
     /// The commit `ccjin proven` was asked about.
     pub commit: Option<String>,
+    /// The check ids or paths named on the line (run and status); empty when none were.
+    pub asked: Vec<String>,
 }

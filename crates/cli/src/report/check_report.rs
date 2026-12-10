@@ -2,7 +2,7 @@
 use super::{FailingTest, OtherReceipt, TestCounts, Verdict};
 
 /// One check's answer. The JSON form writes these fields in this order, under these names, but for `not_counted`
-/// (written inside `tests`), `flaky_counts` and `not_receipts` (not written).
+/// (written inside `tests`), `flaky_counts`, `not_receipts` and `rerun` (not written).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct CheckReport {
     /// The check's id.
@@ -87,4 +87,7 @@ pub struct CheckReport {
     /// The repository-relative files under validation/jin/ in the check's folder that are not receipts (spec s7), in
     /// path order: the check is unproven for them. Not written in JSON: `reason` and the next step name them.
     pub not_receipts: Vec<String>,
+    /// Set when this run of the check ran because its newest receipt on this key was made on another platform or with
+    /// other tool versions (spec s16); not written in JSON or text.
+    pub rerun: Option<receipts::Mismatch>,
 }

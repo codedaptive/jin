@@ -6,6 +6,48 @@ use super::scratch_repo::Scratch;
 use super::shell_words::shell_words;
 
 #[test]
+fn run_verb_missing_or_untracked_check_file() {
+    let mut failures = Vec::new();
+    for (untracked, json) in [(false, false), (false, true), (true, false), (true, true)] {
+        let result = std::panic::catch_unwind(|| {
+            let repo = Scratch::repo();
+            let home = Scratch::new();
+            if untracked { repo.write("jin.toml", "not a valid check file"); }
+            let args: &[&str] = if json { &["run", "--json"] } else { &["run"] };
+            let (code, out, err) = invoke(&repo, &home, args);
+            assert_eq!(code, 2, "untracked={untracked} json={json}: {out} {err}");
+            let expected = match (untracked, json) {
+                (false, false) => concat!("ccjin: no jin.toml here\n",
+                    "next: add a jin.toml, or run one command: ccjin run -- <command>\n"),
+                (false, true) => concat!("{\"verb\":\"run\",\"error\":\"no jin.toml here\",\"exit\":2,",
+                    "\"next\":\"add a jin.toml, or run one command: ccjin run -- <command>\"}\n"),
+                (true, false) => concat!("ccjin: jin.toml is not tracked, so ccjin does not read it\n",
+                    "next: git add jin.toml, then: ccjin checks\n"),
+                (true, true) => concat!("{\"verb\":\"run\",\"error\":\"not tracked\",\"paths\":[\"jin.toml\"],",
+                    "\"exit\":2,\"next\":\"git add jin.toml, then: ccjin checks\"}\n"),
+            };
+            assert_eq!(out, expected, "untracked={untracked} json={json}");
+        });
+        if result.is_err() { failures.push((untracked, json)); }
+    }
+    assert!(failures.is_empty(), "failed cases (untracked, json): {failures:?}");
+}
+
+#[test]
+fn run_verb_names_the_unmatched_selector_in_next_step() {
+    let repo = Scratch::repo();
+    let home = Scratch::new();
+    repo.write("jin.toml", &format!(
+        "[[check]]\nid = \"demo\"\nkind = \"command\"\nrun = {:?}\n",
+        shell_words("exit 0", "exit 0")
+    ));
+    repo.commit("check fixture");
+    let (code, out, err) = invoke(&repo, &home, &["run", "nosuchcheck"]);
+    assert_eq!(code, 2, "{out} {err}");
+    assert_eq!(out.lines().last(), Some("next: no check matches \"nosuchcheck\": see ccjin checks"), "{out} {err}");
+}
+
+#[test]
 fn run_verb_receipt_records_the_tools_the_run_asked() {
     let cases: [(&str, &[&str], u8, Option<&str>); 3] = [
         ("sealed", &["run", "--sealed"], 0, Some("2.0.0")),

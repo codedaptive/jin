@@ -67,7 +67,7 @@ fn init_plain_says_what_init_did_line_by_line() {
         ),
     ];
     for (check_file, made_folder, gitattributes, expected) in rows {
-        let outcome = InitOutcome { check_file, made_folder, gitattributes };
+        let outcome = InitOutcome { check_file, made_folder, gitattributes, ran_in: String::new() };
         assert_eq!(init_plain(&outcome), expected, "{outcome:?}");
     }
 }

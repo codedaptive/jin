@@ -1,5 +1,5 @@
 //! next_step: the last line of every answer, the next step for its exit code (spec s9, s5).
-use super::ExitStatus;
+use super::{no_match_next, ExitStatus};
 use crate::proof::not_receipt_fix;
 use crate::report::{CheckReport, Report, Verdict};
 use receipts::Verdict as R;
@@ -22,7 +22,7 @@ pub fn next_step(r: &Report, s: ExitStatus) -> String {
         ExitStatus::Usage => match r.problems.first() {
             Some(p) => p.fix.clone(),
             None if r.verb == "checks" => "add a [[check]] table to a tracked jin.toml".to_string(),
-            None => "no check matches: see ccjin checks".to_string(),
+            None => no_match_next(&r.asked),
         },
         ExitStatus::Proven if r.verb == "checks" => "every check file reads clean; to prove the checks: ccjin run".to_string(),
         ExitStatus::Proven if r.checks.iter().any(|c| c.receipt_file.is_some()) => {

@@ -110,12 +110,59 @@ fn no_tracked_check_file_is_a_usage_error() {
 
 #[test]
 fn untracked_check_file_is_not_read() {
-    let repo = Scratch::repo();
-    repo.write("jin.toml", BAD);
-    let (code, out, _) = checks(&repo.0, false);
-    assert_eq!(code, 2);
-    assert!(out.lines().any(|line| line == "ccjin: no jin.toml here"), "{out}");
-    assert!(!out.contains("the check has no run"), "{out}");
+    let cases: &[(&str, &[&str], &str, &str, &str)] = &[
+        ("none", &[], "", "", ""),
+        ("top", &["jin.toml"], "", "jin.toml", "jin.toml"),
+        ("top from sub", &["jin.toml"], "sub", "jin.toml", "../jin.toml"),
+        ("subfolder", &["sub/jin.toml", "other/jin.toml"], "sub", "sub/jin.toml", "jin.toml"),
+        ("sibling only", &["other/jin.toml"], "sub", "", ""),
+        ("several", &["sub/jin.toml", "jin.toml"], "", "jin.toml, sub/jin.toml", "jin.toml sub/jin.toml"),
+    ];
+    let mut failures = Vec::new();
+    for &(name, files, cwd, display, add) in cases {
+        for json in [false, true] {
+            let result = std::panic::catch_unwind(|| {
+                let repo = Scratch::repo();
+                for file in files { repo.write(file, BAD); }
+                fs::create_dir_all(repo.0.join(cwd)).unwrap();
+                let (code, out, err) = checks(&repo.0.join(cwd), json);
+                assert_eq!(code, 2, "{name} json={json}: {out} {err}");
+                let next = if display.is_empty() {
+                    "add a jin.toml, or run one command: ccjin run -- <command>".to_string()
+                } else {
+                    format!("git add {add}, then: ccjin checks")
+                };
+                let expected = if json {
+                    let error = if display.is_empty() {
+                        "\"error\":\"no jin.toml here\"".to_string()
+                    } else {
+                        let paths = display.split(", ").map(|path| format!("\"{path}\"")).collect::<Vec<_>>();
+                        format!("\"error\":\"not tracked\",\"paths\":[{}]", paths.join(","))
+                    };
+                    format!("{{\"verb\":\"checks\",{error},\"exit\":2,\"next\":\"{next}\"}}\n")
+                } else {
+                    let what = if display.is_empty() {
+                        "no jin.toml here".to_string()
+                    } else if display.contains(", ") {
+                        format!("{display} are not tracked, so ccjin does not read them")
+                    } else {
+                        format!("{display} is not tracked, so ccjin does not read it")
+                    };
+                    format!("ccjin: {what}\nnext: {next}\n")
+                };
+                assert_eq!(out, expected, "{name} json={json}");
+                if name == "top from sub" && !json {
+                    let command = out.lines().last().unwrap().strip_prefix("next: ").unwrap()
+                        .split(", then:").next().unwrap();
+                    let added = super::run_printed_step::run_printed_step(command, &repo.0.join(cwd));
+                    assert_eq!(added.code, Some(0), "{added:?}");
+                    assert_eq!(repo.git(&["ls-files", "jin.toml"]).stdout, b"jin.toml\n");
+                }
+            });
+            if result.is_err() { failures.push((name, json)); }
+        }
+    }
+    assert!(failures.is_empty(), "failed cases (name, json): {failures:?}");
 }
 
 #[test]

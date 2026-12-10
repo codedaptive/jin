@@ -1,4 +1,4 @@
-//! init_changed: the paths `ccjin init` changed, as `git add` takes them.
+//! init_changed: the paths `ccjin init` changed, from the repository's top.
 use crate::seam::{CheckFileOutcome, GitattributesLine, InitOutcome};
 
 /// The paths `outcome` changed, in the order jin.toml, validation/jin, .gitattributes; empty when it wrote

@@ -5,17 +5,18 @@ use serde_json::Value;
 
 use super::{unix_from_rfc3339, wall_union_ms, Stats, StatsTotals};
 
-/// The stats of the record of runs `log` for the window starting at `since_unix` (spec s16). A line that is not JSON
-/// or has no readable `time` is skipped. An answer counts once per (place, check, receipt) over the whole record, at
-/// its first line, and only when that line is inside the window; a check with no receipt is neither run nor answer.
-pub fn stats_from(log: &str, since_unix: u64) -> Stats {
+/// The stats of the record of runs `log` for the window from `since_unix` up to, not including, `until_unix` (spec
+/// s16): a line is inside when `since_unix <= time < until_unix`. A line that is not JSON or has no readable `time` is
+/// skipped. An answer counts once per (place, check, receipt) over the whole record, at its first line, and only when
+/// that line is inside the window; a check with no receipt is neither run nor answer.
+pub fn stats_from(log: &str, since_unix: u64, until_unix: u64) -> Stats {
     let mut seen = HashSet::new();
     let mut recorded = false;
     let mut total = Tally::default();
     let mut repositories: BTreeMap<String, Tally> = BTreeMap::new();
     for (line, time) in log.lines().filter_map(timed_line) {
         recorded = true;
-        let Some(tally) = line_tally(&line, time >= since_unix, &mut seen) else { continue };
+        let Some(tally) = line_tally(&line, (since_unix..until_unix).contains(&time), &mut seen) else { continue };
         total.add(&tally);
         if let Some(top) = line["top"].as_str() {
             let name = Path::new(top).file_name().map_or(top.to_owned(), |n| n.to_string_lossy().into_owned());

@@ -160,6 +160,40 @@ fn install_verb_keeps_foreign_ccjin_in_bin() {
     assert_eq!(fs::read(&foreign).unwrap(), b"foreign ccjin\n");
 }
 
+#[cfg(unix)]
+#[test]
+fn install_verb_keeps_link_to_this_ccjin_and_wires_skill() {
+    let f = Fixture::new();
+    fs::create_dir(f.host.home.join(".claude")).unwrap();
+    let binary = f.host.home.join(".local").join("bin").join("ccjin");
+    fs::create_dir_all(binary.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(&f.host.exe, &binary).unwrap();
+
+    let answer = f.install(false);
+    success(&answer);
+    assert!(answer.stdout.contains(&format!("kept {}: it links to this ccjin", binary.display())), "{}", answer.stdout);
+    assert!(!answer.stdout.contains("move it away"), "{}", answer.stdout);
+    assert!(fs::symlink_metadata(&binary).unwrap().file_type().is_symlink());
+    assert_eq!(fs::read_link(&binary).unwrap(), f.host.exe);
+    assert!(answer.stdout.contains("wired skill"), "{}", answer.stdout);
+}
+
+#[cfg(unix)]
+#[test]
+fn install_verb_replaces_a_recorded_binary_changed_to_a_link() {
+    let f = Fixture::new();
+    let binary = f.host.home.join(".local/bin/ccjin");
+    success(&f.install(false));
+    fs::remove_file(&binary).unwrap();
+    std::os::unix::fs::symlink(&f.host.exe, &binary).unwrap();
+
+    let answer = f.install(false);
+    success(&answer);
+    assert!(answer.stdout.lines().any(|line| line == format!("placed {}", binary.display())), "{}", answer.stdout);
+    assert!(!answer.stdout.contains(&format!("kept {}: it links to this ccjin", binary.display())), "{}", answer.stdout);
+    assert!(!fs::symlink_metadata(&binary).unwrap().file_type().is_symlink());
+}
+
 #[test]
 fn install_verb_json_is_one_object_for_each_verb() {
     let f = Fixture::new();
