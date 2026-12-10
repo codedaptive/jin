@@ -44,6 +44,18 @@
 - A test whose own output prints a broken line before it hangs reads `broken` with that line, not `hung`. Section 10
   already accepts that cost for a test that prints a full disk's line (ADR 0040).
 
+## Added later the same day: a log that cannot be read
+- **Decided by:** Designer-Jin, while Bob is away, on Coord-runners' question from runners-req130 (#8299). It is on
+  Bob's review list with the rest of this ADR.
+- **What changed.** Section 9's `broken` row now lists a run's log that could not be read, however the run ended:
+  a run Jin stopped as `hung` or over its limit, and one something else killed, are `broken` then too, with the
+  read error as the reason. The `hung` row, section 7's run that never finished and section 11's limit say so.
+- **Why.** The rule above reads `hung` only for a run that printed no line saying it broke. With no log to read, Jin
+  cannot tell, so it cannot make that reading. The same holds for an exited run, whose reading needs its log too, so
+  the row names the log beside "results that could not be read", and one rule holds for exited and stopped runs
+  alike. No answer changes: both
+  verdicts exit 5 and neither answers a later run.
+
 ## Also in this change
 - **Section 6, the `ccjin show` row** now names what show prints of the cover beside `covers`: `also`, the file `run`
   starts and the runner's pin files. Orc-Jin ordered it from section 8's cover (#8198, creator #8197). The row now
