@@ -4,8 +4,8 @@
 //! or the one paired with measure's before read); learn's `learn_check` the package of its own before read, starting
 //! the program under `procio::run_traced`, with `rerun` false.
 //!
-//! No sibling unit tests: it starts real programs and moves real files, which a unit test may not. Its decisions
-//! are its pure parts' (`reader_for`, `run_command`, `missing_tool`, `unfound_tool`, `outcome_verdict`,
+//! No sibling unit tests: it starts real programs and moves real files, which a unit test may not. Its decisions are
+//! its pure parts' (`reader_for`, `run_command`, `missing_tool`, `unfound_tool`, `outcome_verdict`, `broken_line`,
 //! `exited_verdict`, `cannot_execute`, `stood_still`, `narrows`, `missing_for`, and the rerun's `rerun_names` and
 //! `merge_rerun`), each with its own tests; it is proved by `tests/run_check`.
 
@@ -17,13 +17,12 @@ use procio::{Outcome as ProcOutcome, RunReport, RunSpec};
 use receipts::Verdict;
 
 use super::before_and_package::before_and_package;
-use super::broken::broken;
+use super::{broken::broken, broken_line::broken_line};
 use super::missing_for::missing_for;
 use super::missing_tool::missing_tool;
 use super::move_results_aside::move_results_aside;
 use super::narrows::narrows;
-use super::not_available::not_available;
-use super::not_started::not_started;
+use super::{not_available::not_available, not_started::not_started};
 use super::outcome_verdict::outcome_verdict;
 use super::read_exited::read_exited;
 use super::reader::Reader;
@@ -34,7 +33,7 @@ use super::run_command::run_command;
 use super::stood_still::stood_still;
 use super::unfound_tool::unfound_tool;
 use super::{hash_after::hash_after, inside_repo::inside_repo, repo_roots::repo_roots, CheckRun, RunOptions, Watch};
-use crate::sealed::write_sealed_copy;
+use crate::{sealed::write_sealed_copy, text::RunLog};
 
 /// Runs `check` from its file's folder, its whole output logged to `log`, stopped as hung after the check's `idle_secs`
 /// of no output with its whole process tree idle, watched with the tick, grace, alive line and pass-through `watch`
@@ -61,8 +60,9 @@ use crate::sealed::write_sealed_copy;
 /// happens in `repo_root`, and an earlier results file there is moved into `repo_root`'s store, under
 /// `.jin/moved-results/`, before the run. `options.names` narrows a check whose runner has a named-set command to those
 /// tests; when it cannot (`narrows` gives false), the check runs whole. A run that exits is read by `read_exited` from
-/// `log` and, for JUnit, its results file; any other end is procio's to say (`outcome_verdict`). With `rerun`, a run
-/// that exits and fails only because named tests failed has those tests run once more, alone, through `start`
+/// `log` and, for JUnit, its results file; any other end is procio's to say (`outcome_verdict`), but a hang, the limit
+/// or an outside signal is `broken` when `log` says the run broke or cannot be read (`broken_line`). With `rerun`, a
+/// run that exits and fails only because named tests failed has those tests run once more, alone, through `start`
 /// (`rerun_failed`): its output is appended to `log`, and a rerun where every one of them passes makes the outcome
 /// `flaky` with those entries flaky. The missing tests are found after that; a run that narrowed, and a `command`
 /// check's run whose tests went uncounted, report none. The covered code is then read again where the run happened,
@@ -119,6 +119,7 @@ pub(crate) fn run_check_with(
     };
     let report = start(&spec);
     let present = || cwd.join(&program).exists();
+    let line = || broken_line(reader, &check.broken_when, &RunLog::file(log));
     let (outcome, entries, results_file) = match &report.outcome {
         ProcOutcome::Exited { code } => {
             let (outcome, entries, results_file) =
@@ -128,7 +129,7 @@ pub(crate) fn run_check_with(
                 if rerun { rerun_failed(check, reader, root, log, scratch, &spec, start, first) } else { first };
             (outcome, entries, results_file)
         }
-        other => (outcome_verdict(other, &program, inside_repo(&program, &cwd, &roots), &present), Vec::new(), None),
+        end => (outcome_verdict(end, &program, inside_repo(&program, &cwd, &roots), &present, &line), vec![], None),
     };
     let tests_not_counted = reader == Reader::Command && entries.is_empty();
     let read = !tests_not_counted
@@ -140,10 +141,9 @@ pub(crate) fn run_check_with(
             (broken(format!("could not read the covered code after the run: {error}"), outcome.exit_code), None)
         }
     };
-    let results_file = if copy.is_some() {
-        results_file.and_then(|path| move_results_aside(&path, scratch, "results-from-sealed-").ok().flatten())
-    } else {
-        results_file
+    let results_file = match copy {
+        Some(_) => results_file.and_then(|path| move_results_aside(&path, scratch, "results-from-sealed-").ok()?),
+        None => results_file,
     };
     CheckRun { outcome, entries, tests_not_counted, report: Some(report), code_before, code_after, missing,
         results_file, moved_results }

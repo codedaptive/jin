@@ -10,8 +10,10 @@ use crate::{TestEntry, TestOutcome};
 /// entries, or None when it gave none (its log could not be made, read or appended).
 ///
 /// A rerun that did not run its tests to an end Jin could read lists none of them (spec s11): one `broken` or
-/// `not available` (it broke, could not be executed, or found a tool missing) or `hung` (it hung, passed its limit
-/// or was killed) leaves `first` and `entries` as they are, but for one clause added to the reason (`rerun_reason`).
+/// `not available` (it broke, could not be executed, found a tool missing, or printed a line that says it broke or
+/// had a log that could not be read, and then hung, passed its limit or was killed) or `hung` (it hung, passed its
+/// limit or was killed, with neither) leaves `first` and `entries` as they are, but for one clause added to the
+/// reason (`rerun_reason`).
 ///
 /// When the rerun is `proven` or `flaky` and each name has at least one rerun entry, all of them passed: each of
 /// `entries`' failed tests named in `names` is passed and flaky, keeping the first run's name, place and message, and

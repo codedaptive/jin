@@ -39,9 +39,10 @@ pub(crate) struct Runner {
     /// first errors, and the phrases that mean the run broke. `None`: the runner is not filled, so its checks are
     /// `not available` naming it.
     pub(crate) read_run: Option<ReadRun>,
-    /// s10 duty 8: the runner's phrases that mean the run broke, so a run that printed one keeps its reader's
-    /// outcome whatever its exit (`cannot_execute`). The shared full-disk lines are `find_broken`'s own, not listed
-    /// here.
+    /// s10 duty 8: the runner's phrases that mean the run broke, read by `broken_line`, so a run that printed one
+    /// keeps its reader's outcome whatever its exit (`cannot_execute`), and one that hung, passed its limit or was
+    /// killed is `broken` with that line (`outcome_verdict`). The shared full-disk lines are `find_broken`'s own, not
+    /// listed here.
     pub(crate) broken_phrases: &'static [&'static str],
     /// Whether the run is read from the check's `results` file (moved aside before the run) rather than its output.
     pub(crate) results_file: bool,

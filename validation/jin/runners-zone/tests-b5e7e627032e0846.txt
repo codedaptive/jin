@@ -15,6 +15,7 @@ filemode_off_key::filemode_off_nested_untracked_chmod_keeps_key
 filemode_off_key::filemode_off_skip_worktree_chmod_is_clean
 filemode_off_key::filemode_off_tracked_chmod_keeps_key
 filemode_off_key::inner_repository_symlinks_off_keeps_link_key
+flaky::a_killed_rerun_that_printed_a_disk_line_keeps_the_first_run
 flaky::build_failure_is_not_rerun
 flaky::fails_twice
 flaky::flaky_then_pass
@@ -34,12 +35,15 @@ git_add_id::edit_line_endings_only
 git_add_id::jj_sparse_crlf_keys_like_lf
 git_add_id::untracked_crlf_keys_like_git_commit
 git_add_id::untracked_executable_keys_like_git_commit
+go::a_run_that_printed_an_absent_module_and_exited_127_is_read_by_its_exit
 go::compile_failure_is_failed_without_entries
 go::go_tool_version_has_no_go_prefix
 go::json_table_entries_and_failure_details
 go::only_skipped_tests_are_no_tests
 go::plain_form_entries
 go::verbose_table_entries
+idle::a_hung_run_that_printed_a_disk_line_is_broken_with_it
+idle::a_hung_run_with_an_unreadable_log_is_broken
 idle::a_silent_idle_run_is_hung_after_the_checks_idle_secs
 item18::caller_before_hash_detects_edit_before_run
 item18::covered_edit_breaks_run_and_keeps_exit_code
@@ -66,6 +70,7 @@ jj_left_out_key::jj_commit_not_git_index_decides_what_is_left_out
 jj_left_out_key::left_out_jj_check_file_reads_at_text
 jj_left_out_key::left_out_jj_gitlink_keys_by_at
 jj_left_out_key::left_out_jj_sealed_submodule_keeps_at_pin
+killed::a_killed_run_that_printed_a_broken_line_is_broken_with_it
 learn::helper_edits_manifest
 learn::helper_reads_fixture
 learn::learn_moves_earlier_results_to_store

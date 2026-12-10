@@ -6,7 +6,10 @@ use receipts::{Outcome, Verdict};
 use super::in_repository_but::in_repository_but;
 
 /// The outcome procio's `outcome` gives on its own. Stopped for a hang or for reaching the limit is `hung`; a
-/// signal Jin did not send and a program that could not start are `broken`. A program procio reports not installed
+/// signal Jin did not send and a program that could not start are `broken`. For a hang, the limit or such a signal
+/// alone, `broken` is asked for a reason: the line the run printed that says it broke, or why its log could not be
+/// read. Given one, the run is `broken` with that reason, since a line that says the run broke outranks how it ended
+/// and a log that cannot be read is broken (spec s9, s11). A program procio reports not installed
 /// (no such file at its spawn) is `not available`, naming `program`, unless `inside` says `program` is the
 /// repository's: then the repository is at fault, not the machine, and the reason names the path and whether it is
 /// missing or cannot be executed (spec s9). `present` says whether a file is at the program's path, looked for as
@@ -21,7 +24,13 @@ pub(crate) fn outcome_verdict(
     program: &str,
     inside: bool,
     present: &dyn Fn() -> bool,
+    broken: &dyn Fn() -> Option<String>,
 ) -> Outcome {
+    if matches!(outcome, ProcOutcome::Hung | ProcOutcome::OverLimit | ProcOutcome::KilledByOther { .. }) {
+        if let Some(reason) = broken() {
+            return Outcome { verdict: Verdict::Broken, reason, exit_code: None };
+        }
+    }
     let (verdict, reason) = match outcome {
         ProcOutcome::Exited { code } => {
             let reason = format!("the run exited with code {code} but no reader read it");

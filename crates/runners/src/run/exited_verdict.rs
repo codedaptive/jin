@@ -22,8 +22,8 @@ use crate::TestEntry;
 /// junit the results file), and a `proven` run with an entry the test tool retried to a pass is `flaky`
 /// (`flaky_verdict`); a `failed` one stays `failed` with that entry kept flaky.
 /// A runner with no `read_run` gives `not available` naming it. `read_exited` then lets `cannot_execute` replace a
-/// non-zero exit's outcome for exit 126 or 127, or cargo's could-not-execute line, unless a broken phrase broke the
-/// run.
+/// non-zero exit's outcome for exit 126 or 127, or cargo's could-not-execute line, unless the log holds a line that
+/// says the run broke (`broken_line`).
 pub(crate) fn exited_verdict<'a>(
     reader: Reader,
     counted: Option<Reader>,

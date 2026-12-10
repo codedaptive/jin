@@ -1,5 +1,4 @@
 use super::cannot_execute::cannot_execute;
-use crate::cargo::BROKEN_PHRASES;
 use crate::text::RunLog;
 use receipts::{Outcome, Verdict};
 
@@ -110,7 +109,7 @@ fn cannot_execute_cases() {
     ];
     let mut failures = Vec::new();
     for (label, code, program, text, expected) in cases {
-        let actual = cannot_execute(code, &RunLog::text(text), program, &inside, &[], &[]);
+        let actual = cannot_execute(code, &RunLog::text(text), program, &inside, &|| false);
         let expected = expected.map(|(verdict, reason)| Outcome {
             verdict,
             reason: reason.to_owned(),
@@ -123,54 +122,19 @@ fn cannot_execute_cases() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-/// A case of `cannot_execute_after_a_broken_phrase`: label, exit code, program, log, the runner's phrases, the check's
-/// `broken_when`, and the expected verdict and reason.
-type PhraseCase<'a> = (&'a str, i32, &'a str, String, &'a [&'a str], &'a [String], Option<(Verdict, &'a str)>);
-
-/// A run that printed a broken phrase (the runner's, the check's `broken_when` or a full-disk line) keeps its reader's
-/// outcome whatever its exit: `None`. With no such phrase in the log, the exit still reads as before.
+/// A run `broke` says printed a line that says it broke keeps its reader's outcome whatever its exit: `None`.
 #[test]
-fn cannot_execute_after_a_broken_phrase() {
-    let not_found = "sh: 1: foo: not found\n";
-    let cargo_missing = "error: could not execute process `/opt/nowhere/sccache \
-        /home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/bin/rustc -vV` (never executed)\n\n\
-        Caused by:\n  No such file or directory (os error 2)\n";
-    let registry = ["registry unreachable".to_owned()];
-    let cases: [PhraseCase; 6] = [
+fn cannot_execute_after_a_broken_line() {
+    let cases = [
+        ("exit 127", 127, "foo", "sh: 1: foo: not found\n"),
+        ("exit 126 inside", 126, "./run.sh", "sh: ./run.sh: Permission denied\n"),
         (
-            "exit 127, full disk", 127, "foo",
-            format!("{not_found}error: failed to write x: No space left on device (os error 28)\n"), &[], &[], None,
-        ),
-        (
-            "exit 127, broken_when", 127, "foo", format!("{not_found}fetch: registry unreachable\n"), &[], &registry,
-            None,
-        ),
-        (
-            "exit 127, runner phrase", 127, "foo",
-            format!("{not_found}error: failed to download from `https://static.crates.io/x`\n"), BROKEN_PHRASES, &[],
-            None,
-        ),
-        (
-            "exit 126 inside, full disk", 126, "./run.sh",
-            "sh: ./run.sh: Permission denied\nNo space left on device\n".to_owned(), &[], &[], None,
-        ),
-        ("cargo, disk quota", 101, "sh", format!("{cargo_missing}Disk quota exceeded\n"), &[], &[], None),
-        (
-            "exit 127, no phrase printed", 127, "foo", not_found.to_owned(), BROKEN_PHRASES, &registry,
-            Some((Verdict::NotAvailable, "foo")),
+            "cargo os error 2", 101, "sh",
+            "error: could not execute process `/opt/nowhere/sccache rustc -vV` (never executed)\n\n\
+                Caused by:\n  No such file or directory (os error 2)\n",
         ),
     ];
-    let mut failures = Vec::new();
-    for (label, code, program, text, phrases, broken_when, expected) in cases {
-        let actual = cannot_execute(code, &RunLog::text(&text), program, &inside, phrases, broken_when);
-        let expected = expected.map(|(verdict, reason)| Outcome {
-            verdict,
-            reason: reason.to_owned(),
-            exit_code: Some(code),
-        });
-        if actual != expected {
-            failures.push(format!("{label}: expected {expected:?}, got {actual:?}"));
-        }
+    for (label, code, program, text) in cases {
+        assert_eq!(cannot_execute(code, &RunLog::text(text), program, &inside, &|| true), None, "{label}");
     }
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

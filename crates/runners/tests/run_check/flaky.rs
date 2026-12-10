@@ -284,6 +284,51 @@ exec pytest "$@"
 
 #[cfg(unix)]
 #[test]
+fn a_killed_rerun_that_printed_a_disk_line_keeps_the_first_run() {
+    use super::support::{git, script};
+
+    let dir = TempDir::new();
+    let mut check = pytest_check(&dir);
+    check.run[0] = "./tools/pytest".into();
+    check.env.insert("WRAPPER_CALLS".into(), dir.outside("wrapper_calls").to_string_lossy().into_owned());
+    fs::create_dir_all(dir.path("tools")).unwrap();
+    script(
+        &dir.path("tools/pytest"),
+        r#"if [ "$1" = "--version" ]; then
+  exec pytest "$@"
+fi
+if [ -f "$WRAPPER_CALLS" ]; then
+  printf x >> "$WRAPPER_CALLS"
+  printf '   write /tmp/x: No space left on device\n'
+  kill -KILL $$
+fi
+printf x > "$WRAPPER_CALLS"
+exec pytest "$@"
+"#,
+        "",
+    );
+    fs::write(dir.path("test_a.py"), "def test_x():\n    assert False, 'run 1'\n").unwrap();
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "fixture"]);
+
+    let result = dir.run(&check);
+    assert_eq!(result.outcome.verdict, Verdict::Failed, "{}", result.outcome.reason);
+    assert_eq!(result.outcome.exit_code, Some(1));
+    assert_eq!(result.entries.len(), 1);
+    let entry = &result.entries[0];
+    assert_eq!(entry.name, "test_a.py::test_x");
+    assert_eq!(entry.outcome, TestOutcome::Failed);
+    assert!(!entry.flaky);
+    assert!(entry.message.as_deref().unwrap().contains("run 1"), "{entry:?}");
+    assert_eq!(fs::read_to_string(dir.outside("wrapper_calls")).unwrap(), "xx");
+    assert_eq!(
+        result.outcome.reason,
+        "the rerun of the failing tests could not run: write /tmp/x: No space left on device"
+    );
+}
+
+#[cfg(unix)]
+#[test]
 fn rerun_past_its_limit_keeps_the_first_run() {
     use super::support::{git, script};
 

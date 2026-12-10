@@ -5,6 +5,8 @@ mod filemode_off_key;
 mod item8;
 mod item9;
 mod idle;
+#[cfg(unix)]
+mod killed;
 mod item18;
 mod item20;
 mod missing;

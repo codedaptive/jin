@@ -87,7 +87,9 @@ mod transcript_tests;
 #[cfg(test)]
 mod word_tests;
 
+pub(crate) use go_broken::go_broken;
 pub(crate) use go_version_probe::go_version_probe;
 pub(crate) use parse_go_version::parse_go_version;
 pub(crate) use report_command::report_command;
 pub(crate) use runner::RUNNER;
+pub(crate) use transcript::transcript;

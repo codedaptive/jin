@@ -7,6 +7,7 @@
 
 mod before_and_package;
 mod broken;
+mod broken_line;
 mod build_time_from;
 mod build_time_from_log;
 mod bun_starts;
@@ -87,6 +88,8 @@ mod yarn_starts;
 
 #[cfg(test)]
 mod before_and_package_tests;
+#[cfg(test)]
+mod broken_line_tests;
 #[cfg(test)]
 mod build_time_tests;
 #[cfg(test)]

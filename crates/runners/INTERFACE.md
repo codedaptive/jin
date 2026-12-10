@@ -140,15 +140,17 @@ it, so a run's before and after hashes are never one shared read. One read is sh
 - `run_check_and_versions(check, repo_root, log, scratch, watch, options)`: the `CheckRun` and the tool versions the run
   ran with. It starts the check's program, logs its whole output to `log`, takes the tick, grace, alive line and
   pass-through from `watch`, and stops the run as hung after the check's `idle_secs` of no output with the whole
-  process tree idle, or at its `limit_secs` (spec s11). A run whose covered code differs after it from before is
-  `broken` (spec s8). A package cover's paths (its package folders and the top-of-repository files, as listed) are
-  worked out once from the read before the run, and the after hash is taken over those same paths in a fresh read after
-  it: a new file the check covers inside a package folder, or an edit to a manifest, breaks the run; a new file at the
-  top of the repository is not covered. Nothing is started, and the report is `None`, when the covered code cannot be
-  read, the check's kind has no runner Jin has (a `test` check whose runner is missing, a `drive`, `measure` or `model`
-  check), a sealed copy cannot be made, a tool is missing (`broken` for a program in the repository that is missing or
-  cannot be executed; else `not available`) or a results file cannot be moved. A whole run (no `options.names`)
-  reruns its failing tests once; a named run does not. A run that never starts gives an empty version map.
+  process tree idle, or at its `limit_secs` (spec s11). A run stopped so, or killed by a signal Jin did not send, is
+  `broken` when its log holds a line that says the run broke, or cannot be read (`broken_line`). A run whose covered
+  code differs after it from before is `broken` (spec s8). A package cover's paths (its package folders and the
+  top-of-repository files, as listed) are worked out once from the read before the run, and the after hash is taken
+  over those same paths in a fresh read after it: a new file the check covers inside a package folder, or an edit to a
+  manifest, breaks the run; a new file at the top of the repository is not covered. Nothing is started, and the report
+  is `None`, when the covered code cannot be read, the check's kind has no runner Jin has (a `test` check whose runner
+  is missing, a `drive`, `measure` or `model` check), a sealed copy cannot be made, a tool is missing (`broken` for a
+  program in the repository that is missing or cannot be executed; else `not available`) or a results file cannot be
+  moved. A whole run (no `options.names`) reruns its failing tests once; a named run does not. A run that never starts
+  gives an empty version map.
   - A sealed run (`options.sealed`) runs in a copy under `scratch` of every entry git sees, removed when the run is
     done. The copy writes a file that holds its bytes from them, and a file that holds only its id from the file on
     disk, or from its stored blob for a path the folder leaves out. A clean submodule or nested repository is copied;
@@ -241,15 +243,19 @@ it, so a run's before and after hashes are never one shared read. One read is sh
 
 Each reads what a run left (its log, a `text::RunLog`, or a JUnit results file) and decides nothing about how the
 run is started.
-`hung` is decided by the run, never by a reader. `not available` is decided by the run for a tool missing before it
+`hung` is decided by the run, never by a reader. A run Jin stopped as hung or at its limit, or one something else
+killed, is `broken` instead when `broken_line` reads a reason from its log: the line that says the run broke (the
+runner's phrases, go's read from its transcript by `go_broken`, the check's `broken_when`, a full-disk line), trimmed,
+or `could not read the run's log: <error>`. `not available` is decided by the run for a tool missing before it
 starts, and by `cannot_execute` (in `read_exited`) for an exited run: exit 127 whose shell line names a program outside
 the repository, or cargo's could-not-execute with os error 2 on one. Exit 126 is `broken`: for a program inside the
 repository (the one the run started, even when the shell's line names another file) the reason is
 `<program> is in the repository but cannot be executed: exit 126`, for one outside it
 `exit 126: the program could not be executed`, each followed by `: <line>` when the log's last line holds "Permission
 denied", "cannot execute", "Exec format error" or "bad interpreter". A 127 without such a line, and an in-repository
-program, are also `broken`. These exec readings are for a run that printed no broken phrase; `read_exited` lets the
-reader keep the outcome of one that did.
+program, are also `broken`. These exec readings are for a run that printed no broken line (`broken_line`); a go
+module lookup `module_absent` reads as the code's is not one, so a go run that printed one and exited 126 or 127 is
+read by its exit. `read_exited` lets the reader keep the outcome of a run that printed one.
 
 - `broken::find_broken(lines, builtin, extra)`: the first of `lines` (a run's `text::RunLog::plain_lines`, colour
   already stripped), trimmed, containing a phrase of the runner's, the check's `broken_when`, or a full-disk line
@@ -282,14 +288,15 @@ reader keep the outcome of one that did.
     and `None` when none of `CARGO_HOME`, `HOME` and `USERPROFILE` is set. Command checks: their exit code is the
     verdict unless the run broke (a full-disk line or `broken_when`, s10). For every check, runner checks included,
     `read_exited` gives `cannot_execute`'s outcome in place of the reader's on exit 126 or 127, and on cargo's
-    could-not-execute line with any non-zero exit, unless the run printed a broken phrase (the runner's
-    `broken_phrases`, the check's `broken_when`, or a full-disk line); such a run keeps its reader's outcome whatever
-    its exit.
+    could-not-execute line with any non-zero exit, unless `broken_line` reads a reason from the log (the
+    runner's `broken_phrases`, go's read by `go_broken`, which skips a line `module_absent` reads as the code's; the
+    check's `broken_when`; a full-disk line; or why the log could not be read). Such a run keeps its reader's outcome
+    whatever its exit, and one whose log could not be read is `broken` with `could not read the run's log: <error>`.
   - `failed_command(run, names)` (`swift`: `filter_command`): the `run` words narrowed to the named tests, or `None` to
     run whole. `pytest`'s is also its reach command.
   - `pinning_files()` and `BROKEN_PHRASES`: the files that pin the toolchain and the phrases that mean a run broke;
-    for cargo, its offline marks (`OFFLINE_MARKS`, in `offline_cold_cache`) also make a run broken. The operating
-    system's full-disk lines (`DISK_FULL`) are read for every runner beside these.
+    for cargo, its offline marks (`OFFLINE_MARKS`, in `offline_cold_cache`) also make an exited run broken. The
+    operating system's full-disk lines (`DISK_FULL`) are read for every runner beside these.
   - The tool's version parsers: `cargo::parse_version`, `cargo::parse_rustc_version`, `pytest::parse_version` and
     `swift::parse_swift_version`; each gives `None` for any other output.
   - `swift::xctest_entries`, `swift::testing_entries` and `swift::testing_name`: the two libraries' halves of
