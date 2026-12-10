@@ -302,7 +302,7 @@ fn rerun_past_its_limit_keeps_the_first_run() {
 fi
 if [ -f "$WRAPPER_CALLS" ]; then
   printf x >> "$WRAPPER_CALLS"
-  exec sleep 5
+  exec sleep 4
 fi
 printf x > "$WRAPPER_CALLS"
 exec pytest "$@"

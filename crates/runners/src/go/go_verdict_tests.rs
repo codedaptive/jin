@@ -450,7 +450,8 @@ fn go_verdict_takes_the_first_rule_that_applies() {
     let requirement_replaced_folder = format!("go: example.com/a@v1.0.0 requires\n\t{replaced_folder}\n");
     let header_replaced_503 = format!("# example.com/m/...\n{replaced_503}\nFAIL\texample.com/m [setup failed]\n");
     let header_replaced_404 = format!("# example.com/m/...\n{replaced_404}\nFAIL\texample.com/m [setup failed]\n");
-    let header_replaced_folder = format!("# example.com/m/...\n{replaced_folder}\nFAIL\texample.com/m [setup failed]\n");
+    let header_replaced_folder =
+        format!("# example.com/m/...\n{replaced_folder}\nFAIL\texample.com/m [setup failed]\n");
     let header_replaced_404_reason = format!("the build failed: {replaced_404}");
     let import_replaced_503_line = format!("example.com/dep: {replaced_503}");
     let import_replaced_404_line = format!("example.com/dep: {replaced_404}");
