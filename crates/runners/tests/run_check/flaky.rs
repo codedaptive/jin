@@ -283,6 +283,52 @@ exec pytest "$@"
 
 #[cfg(unix)]
 #[test]
+fn rerun_past_its_limit_keeps_the_first_run() {
+    use super::support::{git, script};
+
+    let dir = TempDir::new();
+    let mut check = pytest_check(&dir);
+    // The limit bounds the first run as well as the rerun, so the first pytest run must finish inside it to reach the
+    // rerun; 2 s leaves a cold start room where 1 s would not.
+    check.limit_secs = Some(2);
+    check.run[0] = "./tools/pytest".into();
+    check.env.insert("WRAPPER_CALLS".into(), dir.outside("wrapper_calls").to_string_lossy().into_owned());
+    fs::create_dir_all(dir.path("tools")).unwrap();
+    script(
+        &dir.path("tools/pytest"),
+        r#"if [ "$1" = "--version" ]; then
+  exec pytest "$@"
+fi
+if [ -f "$WRAPPER_CALLS" ]; then
+  printf x >> "$WRAPPER_CALLS"
+  exec sleep 5
+fi
+printf x > "$WRAPPER_CALLS"
+exec pytest "$@"
+"#,
+        "",
+    );
+    fs::write(dir.path("test_a.py"), "def test_x():\n    assert False, 'run 1'\n").unwrap();
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "fixture"]);
+
+    let result = dir.run(&check);
+    assert_eq!(result.outcome.verdict, Verdict::Failed, "{}", result.outcome.reason);
+    assert_eq!(result.outcome.exit_code, Some(1));
+    assert_eq!(result.entries.len(), 1);
+    let entry = &result.entries[0];
+    assert_eq!(entry.name, "test_a.py::test_x");
+    assert_eq!(entry.outcome, TestOutcome::Failed);
+    assert!(!entry.flaky);
+    assert!(entry.message.as_deref().unwrap().contains("run 1"), "{entry:?}");
+    let reason = &result.outcome.reason;
+    assert!(reason.contains("the rerun of the failing tests did not finish"), "{reason}");
+    assert!(!reason.contains("could not run"), "{reason}");
+    assert_eq!(fs::read_to_string(dir.outside("wrapper_calls")).unwrap(), "xx");
+}
+
+#[cfg(unix)]
+#[test]
 fn rerun_whose_program_is_gone_keeps_the_first_run() {
     use super::support::{git, script};
 

@@ -3,8 +3,8 @@
 //!
 //! No sibling unit tests: it starts a real program and writes, reads and removes real files, which a unit test may
 //! not. Its decisions are `rerun_names`' and `merge_rerun`'s, each with its own tests. `tests/run_check/flaky.rs`
-//! drives a rerun that passes, one that fails again, one that exits 126, one killed by another and one whose program
-//! is gone; no test drives `read_rerun`'s arms for a rerun that hung, passed its limit or could not start.
+//! drives a rerun that passes, one that fails again, one that exits 126, one killed by another, one that passes its
+//! limit and one whose program is gone; no test drives `read_rerun`'s arms for a rerun that hung or could not start.
 
 use std::fs::{self, File, OpenOptions};
 use std::io;
