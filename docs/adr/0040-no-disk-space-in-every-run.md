@@ -31,12 +31,21 @@
   answered every later run until the code changed.
 
 ## Added later the same day: Windows
-- **What changed.** Section 10's list now names Windows' line for a full disk, `There is not enough space on the
-  disk` (`ERROR_DISK_FULL`, os error 112). Kong found that the list named only the lines macOS and Linux print,
-  while ccjin ships for Windows too (Orc-Jin #8190).
-- **Why.** A full disk on Windows says nothing about the code either, and the operating system's message there is
-  not the one macOS and Linux print. The phrase is written without its full stop, so it still matches when a tool
-  appends the error number, as Rust's `(os error 112)`.
+- **Decided by:** Designer-Jin, while Bob is away, on Kong's findings relayed by Orc-Jin (#8190, #8215). It is on
+  Bob's review list with the rest of this ADR.
+- **What changed.** Section 10's list now names Windows' lines:
+  - for a full disk, `There is not enough space on the disk` (`ERROR_DISK_FULL`, os error 112);
+  - for a full storage quota, `The requested file operation failed because the storage quota was exceeded`
+    (`ERROR_DISK_QUOTA_EXCEEDED`, os error 1295).
+
+  Kong found that the list named only the lines macOS and Linux print, while ccjin ships for Windows too.
+- **Why.** A full disk or quota on Windows says nothing about the code either, and Windows' messages are not the ones
+  macOS and Linux print. Each phrase is the first sentence of Windows' message without its full stop, so it still
+  matches when a tool adds the error number after it, as Rust's `(os error 112)` does. Error 1295's message goes on
+  in further sentences, which are not part of the phrase.
+- **Where the quota text comes from.** The table of Windows system error codes and their messages in Zig's standard
+  library (`std/os/windows/win32error.zig`, Zig 0.16.0). The wording first offered for the finding, `The disk quota has been
+  exceeded`, is not that error's message.
 
 ## What this does not decide
 - **Running out of memory** (`Cannot allocate memory`). Section 9 does not list it, and a run can exhaust memory
