@@ -128,6 +128,11 @@ fn an_owed_check_is_run_on_each_owed_platform() {
             vec![check("a", Verdict::Unproven), owed("demo", &["P2", "P3"]), check("b", Verdict::Unproven)],
             "ccjin run a b; each platform the check names needs its own receipt: on P2 and P3, run: ccjin run demo",
         ),
+        (
+            "ids that need quoting",
+            vec![check("a b", Verdict::Unproven), owed("it's", &["P2"])],
+            "ccjin run 'a b'; each platform the check names needs its own receipt: on P2, run: ccjin run 'it'\\''s'",
+        ),
     ];
     let mut failures = Vec::new();
     for (name, checks, expected) in rows {
@@ -277,6 +282,74 @@ fn files_that_are_not_receipts_are_removed_or_restored_before_the_run() {
     let mut failures = Vec::new();
     for (name, checks, expected) in rows {
         let got = next_step(&Report { verb: "status", ..report(checks) }, ExitStatus::Unproven);
+        if got != expected {
+            failures.push(format!("{name}: got {got:?}, expected {expected:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn an_ad_hoc_check_is_run_again_by_its_words() {
+    let adhoc = |verdict: Verdict| CheckReport {
+        local: true,
+        adhoc: vec!["sh".to_string(), "-c".to_string(), "echo hi".to_string()],
+        receipt: Some("0123456789abcdef".to_string()),
+        ..check("sh -c echo hi", verdict)
+    };
+    let owed = CheckReport { owed: vec!["P2".to_string()], ..adhoc(Verdict::Unproven) };
+    let partial = Report { partial: true, ..report(vec![adhoc(Verdict::Receipt(R::Proven))]) };
+    let rows = [
+        (
+            "failed with named tests",
+            report(vec![CheckReport { failures: failing(2), ..adhoc(Verdict::Receipt(R::Failed)) }]),
+            ExitStatus::Failed,
+            "fix the 2 failing tests above, then run: ccjin run --failed -- sh -c 'echo hi'",
+        ),
+        (
+            "failed with no named test",
+            report(vec![adhoc(Verdict::Receipt(R::Failed))]),
+            ExitStatus::Failed,
+            "fix the failure above, then run: ccjin run -- sh -c 'echo hi'",
+        ),
+        (
+            "partial",
+            partial,
+            ExitStatus::Unproven,
+            "those tests pass; now the whole check: ccjin run -- sh -c 'echo hi'",
+        ),
+        (
+            "flaky",
+            report(vec![adhoc(Verdict::Receipt(R::Flaky))]),
+            ExitStatus::Flaky,
+            "a test passed only when run again: see ccjin show 0123456789abcdef; fix it, or count it with --flaky-ok",
+        ),
+        (
+            "disputed",
+            report(vec![adhoc(Verdict::Disputed)]),
+            ExitStatus::Broke,
+            "the receipts disagree: settle it with a new whole run: ccjin run --fresh -- sh -c 'echo hi'",
+        ),
+        (
+            "owed",
+            report(vec![owed]),
+            ExitStatus::Unproven,
+            "each platform the check names needs its own receipt: on P2, run: ccjin run -- sh -c 'echo hi'",
+        ),
+        (
+            "unproven here beside an owed check",
+            report(vec![
+                adhoc(Verdict::Unproven),
+                CheckReport { owed: vec!["P2".to_string()], ..check("d", Verdict::Unproven) },
+            ]),
+            ExitStatus::Unproven,
+            "ccjin run -- sh -c 'echo hi'; each platform the check names needs its own receipt: on P2, run: ccjin run \
+             d",
+        ),
+    ];
+    let mut failures = Vec::new();
+    for (name, r, status, expected) in rows {
+        let got = next_step(&r, status);
         if got != expected {
             failures.push(format!("{name}: got {got:?}, expected {expected:?}"));
         }

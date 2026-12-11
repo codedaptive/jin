@@ -52,6 +52,22 @@ fn no_check_file_reply_names_the_untracked_files() {
             "git add jin.toml, then: ccjin checks",
             not_tracked(&["sub/jin.toml"]),
         ),
+        (
+            "a space and a quote, at the top",
+            vec!["it's here/jin.toml".to_string()],
+            "",
+            "it's here/jin.toml is not tracked, so ccjin does not read it",
+            r"git add 'it'\''s here/jin.toml', then: ccjin checks",
+            not_tracked(&["it's here/jin.toml"]),
+        ),
+        (
+            "dash-led, at the top",
+            vec!["-x/jin.toml".to_string()],
+            "",
+            "-x/jin.toml is not tracked, so ccjin does not read it",
+            "git add ./-x/jin.toml, then: ccjin checks",
+            not_tracked(&["-x/jin.toml"]),
+        ),
     ];
     let mut failures = Vec::new();
     for (name, untracked, ran_in, what, next, error) in rows {

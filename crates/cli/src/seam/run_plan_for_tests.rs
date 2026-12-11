@@ -54,8 +54,8 @@ fn receipt(id: &str, failing: &[&str]) -> Receipt {
     }
 }
 
-// A row: its name, the options, whether it is local, the latest receipt and the dispute, then the plan's names,
-// scope, last list and replaced ids.
+// A row: its name, the options, whether it is local, the latest receipt and the dispute,
+// then the plan's names, scope, last list and replaced ids.
 type Row<'a> = (&'a str, &'a RunArgs, bool, Option<&'a Receipt>, Option<Dispute>, Plan<'a>);
 type Plan<'a> = (&'a [&'a str], RunScope, Option<&'a str>, &'a [&'a str]);
 
@@ -69,19 +69,30 @@ fn run_plan_for_runs_the_failing_tests_or_the_whole_check() {
     let rows: Vec<Row> = vec![
         ("--failed runs the latest receipt's failing tests", &failed, false, Some(&failing), None,
             (&["t_a", "t_b"], RunScope::Failed, Some("list-r1"), &[])),
-        ("a declared check runs whole and settles the dispute", &plain, false, Some(&failing), Some(dispute),
+        ("a declared check runs whole, settles the dispute and compares with the latest list",
+            &plain, false, Some(&failing), Some(dispute),
             (&[], RunScope::Whole, Some("list-r1"), &["d1", "d2"])),
         ("a local run has no check file", &plain, true, None, None, (&[], RunScope::NoCheckFile, None, &[])),
     ];
-    for (name, args, local, latest, dispute, (names, scope, last_list, settles)) in rows {
+    let top = Path::new("/top");
+    for (name, args, local, latest, dispute, (names, scope, plan_list, settles)) in rows {
         let covered = CoveredCode { entries: Vec::new(), hash: "c0de".into() };
         let narrowing = Narrowing::default();
         let index = CheckIndex::new(&[]);
-        let plan = run_plan_for(&check, &index, Path::new("/top"), covered, None, latest, dispute, args, local, &narrowing)
+        let plan = run_plan_for(&check, &index, top, covered, None, latest, dispute, args, local, &narrowing)
             .unwrap_or_else(|reason| panic!("{name}: {reason}"));
         assert_eq!(plan.names, names, "{name}");
         assert_eq!(plan.scope, scope, "{name}");
-        assert_eq!(plan.last_list.as_deref(), last_list, "{name}");
+        assert_eq!(plan.last_list.as_deref(), plan_list, "{name}");
         assert_eq!(plan.settles, settles, "{name}");
     }
+    let spaced = Check { id: "a b".into(), ..adhoc_check(&["true".to_string()]) };
+    let (narrowing, index) = (Narrowing::default(), CheckIndex::new(&[]));
+    let covered = CoveredCode { entries: Vec::new(), hash: "c0de".into() };
+    let none = run_plan_for(&spaced, &index, top, covered, None, None, None, &failed, false, &narrowing);
+    assert_eq!(none.err().as_deref(), Some("no failing tests on record: ccjin run 'a b'"));
+    let adhoc = adhoc_check(&["sh".to_string(), "-c".to_string(), "echo hi".to_string()]);
+    let covered = CoveredCode { entries: Vec::new(), hash: "c0de".into() };
+    let none = run_plan_for(&adhoc, &index, Path::new("/top"), covered, None, None, None, &failed, true, &narrowing);
+    assert_eq!(none.err().as_deref(), Some("no failing tests on record: ccjin run -- sh -c 'echo hi'"));
 }

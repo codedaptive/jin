@@ -27,12 +27,12 @@ pub(super) const WAIT_LINE_EVERY: Duration = Duration::from_secs(10);
 /// the first run's receipt for the same key when the plan's narrowing (`run_narrowing`) admits it
 /// (another build's, an unsigned one, or under `here` one made with other tools, or under other outside state, leaves
 /// the caller to run itself), and told on stderr at each interval that it waits. The run is keyed on the covered code
-/// already read. It is compared with the test list of the latest receipt where validation/jin/ still holds it; its log
-/// and scratch are in a `RunScratch`. Once the run has finished, its log is staged into the store (`staged_log_of`):
-/// the receipt is sealed from the staged copy's log part, its build time is read from that copy before it is
-/// published, and the copy itself is what the store keeps, so no log text is held. A staged log that is not the
-/// receipt's log part is refused at publishing and comes back as `RunError::Publish`. The check runs through
-/// `runners::measure::run_measure_and_versions_from` with the numbers the plan's index reads for it
+/// already read. It is compared with the test list of the latest whole-run receipt on its platform where
+/// validation/jin/ still holds it; its log and scratch are in a `RunScratch`. Once the run has finished, its log is
+/// staged into the store (`staged_log_of`): the receipt is sealed from the staged copy's log part, its build time is
+/// read from that copy before it is published, and the copy itself is what the store keeps, so no log text is held. A
+/// staged log that is not the receipt's log part is refused at publishing and comes back as `RunError::Publish`. The
+/// check runs through `runners::measure::run_measure_and_versions_from` with the numbers the plan's index reads for it
 /// (`CheckIndex::measure_numbers`), given the before read and its package paths as one pair: it resolves no package
 /// of its own, and its after-run hash is taken over those paths. The receipt's files are
 /// taken over the before code's covered entries and the plan's package paths, both read before the run, so nothing

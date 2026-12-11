@@ -36,4 +36,7 @@ fn show_unmatched_names_the_receipt_its_verdict_and_what_differs() {
         assert_eq!(json_text(&JsonValue::Obj(got_members)), members, "{name}");
         assert_eq!(next, step, "{name}");
     }
+    let mismatch = Mismatch::Platform { recorded: "linux-x86_64".into(), current: "macos-arm64".into() };
+    let (_, _, next) = show_unmatched("a b", &show_fixture(false), &mismatch);
+    assert_eq!(next, "ccjin run 'a b', or to see it: ccjin show 'a b' --anywhere");
 }

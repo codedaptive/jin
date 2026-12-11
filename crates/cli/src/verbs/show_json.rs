@@ -1,8 +1,8 @@
 //! show_json: one receipt's facts as JSON members, for `ccjin show --json` (spec s6, s7).
 use receipts::{verdict_label, FailingTest, Number, Receipt};
 
-use super::command_words::command_words;
 use super::cover_takes_in::cover_takes_in;
+use crate::command_words;
 use crate::json::{json_count, JsonValue};
 use crate::proof::tests_not_counted;
 use crate::report::number_json;

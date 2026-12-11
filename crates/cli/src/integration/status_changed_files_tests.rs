@@ -28,7 +28,8 @@ fn status_ignores_a_store_file_that_is_not_a_receipt() {
     let note = notes[0].as_str().unwrap();
     assert!(note.starts_with(&format!("store copy of receipt {id} is not a receipt: ")), "{out}");
     assert!(!note.ends_with(" (as of the last index build)"), "{out}");
-    assert!(note.contains(&format!(".jin/receipts/demo/{id}.json")), "{out}");
+    let copy = std::path::Path::new(".jin").join("receipts").join("demo").join(format!("{id}.json"));
+    assert!(note.contains(&copy.display().to_string()), "{out}");
     let (code, out, err) = repo.run(&["status"]);
     assert_eq!(code, 6, "{out} {err}");
     assert_eq!(out.lines().last(), Some("next: ccjin run"), "{out}");

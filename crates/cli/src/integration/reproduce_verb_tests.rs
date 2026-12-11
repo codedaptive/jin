@@ -105,6 +105,9 @@ fn reproduce_verb_refuses_problems_added_during_run() {
     let repo = Scratch::repo();
     let home = Scratch::new();
     let path = repo.0.join("jin.toml");
+    // The cmd script names the path unquoted (shell_words.rs: a cmd script must not quote its own text), so the
+    // path must hold no space.
+    assert!(!path.display().to_string().contains(' '), "{}", path.display());
     let run = shell_words(
         &format!(
             concat!(
@@ -116,7 +119,7 @@ fn reproduce_verb_refuses_problems_added_during_run() {
         &format!(
             concat!(
                 "(echo. & echo [[check]] & echo id = 'speed' & echo kind = 'measure' & ",
-                "echo numbers = {{ speed = {{}} }} & echo run = 'echo speed=50') >> \"{}\" & echo speed=50 ops",
+                "echo numbers = {{ speed = {{}} }} & echo run = 'echo speed=50') >> {} & echo speed=50 ops",
             ),
             path.display()
         ),
@@ -284,4 +287,22 @@ fn reproduce_verb_repeats_receipts_and_claims() {
         }
     }
     assert!(failures.is_empty(), "reproduce cases failed: {failures:?}");
+}
+
+#[test]
+fn reproduce_verb_fix_for_an_adhoc_receipt_with_no_commit_runs_its_words() {
+    // No commit yet, so the ad hoc run's receipt names none (run_inputs_for: `None` before the first commit).
+    let repo = Scratch::repo();
+    let home = Scratch::new();
+    let (code, out, err) = invoke(&repo, &home, &["run", "--json", "--", "sh", "-c", "exit 0"]);
+    assert_eq!(code, 0, "{out} {err}");
+    let value: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let id = value["checks"][0]["receipt"].as_str().unwrap().to_owned();
+    let (code, out, err) = invoke(&repo, &home, &["reproduce", &id]);
+    assert_eq!(code, 2, "{out} {err}");
+    assert_eq!(
+        out.lines().last(),
+        Some("next: it cannot be reproduced: run the check again: ccjin run -- sh -c 'exit 0'"),
+        "{out} {err}"
+    );
 }

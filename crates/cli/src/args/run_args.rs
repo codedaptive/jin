@@ -6,7 +6,7 @@ pub struct RunArgs {
     /// The words after `--`: one command run with no check file entry.
     pub adhoc: Option<Vec<String>>,
     pub json: bool,
-    /// Run only the tests that failed last time.
+    /// Run only the tests that failed last time on this machine's platform.
     pub failed: bool,
     /// Run even where a receipt would answer.
     pub fresh: bool,

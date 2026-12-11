@@ -28,7 +28,25 @@ fn not_run_by_name_unproves_a_pass_alone() {
             reason: reason.map(str::to_string),
             ..CheckReport::default()
         };
-        let got = not_run_by_name(report, &unrun, "demo");
+        let got = not_run_by_name(report, &unrun);
         assert_eq!((got.verdict, got.reason.as_deref()), (want_verdict, want_reason), "{name}");
+    }
+    // (case, id, ad hoc words, expected reason)
+    let steps: &[(&str, &str, &[&str], &str)] = &[
+        ("a declared id with a space", "a b", &[],
+            "--failed could not run t_b by name: run the whole check: ccjin run 'a b'"),
+        ("an ad hoc check", "cargo test", &["cargo", "test"],
+            "--failed could not run t_b by name: run the whole check: ccjin run -- cargo test"),
+        ("an ad hoc word with a space", "sh -c echo hi", &["sh", "-c", "echo hi"],
+            "--failed could not run t_b by name: run the whole check: ccjin run -- sh -c 'echo hi'"),
+    ];
+    for (name, id, adhoc, want) in steps {
+        let pass = CheckReport {
+            id: id.to_string(),
+            adhoc: adhoc.iter().map(|word| word.to_string()).collect(),
+            verdict: Verdict::Receipt(R::Proven),
+            ..CheckReport::default()
+        };
+        assert_eq!(not_run_by_name(pass, &["t_b".to_string()]).reason.as_deref(), Some(*want), "{name}");
     }
 }

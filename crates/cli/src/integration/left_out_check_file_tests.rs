@@ -214,6 +214,51 @@ fn pasted_non_cone_fix_brings_in_exactly_its_paths(
 
 #[cfg(unix)]
 #[test]
+fn jj_dash_led_left_out_fix_is_pasteable_in_sh() {
+    if procio::which("jj").is_none() {
+        eprintln!("skipping: jj is not on PATH");
+        return;
+    }
+    let repo = Scratch::repo();
+    let run = shell_words("exit 0", "exit 0");
+    repo.write("jin.toml", &format!(
+        "[[check]]\nid = \"dash\"\nkind = \"command\"\nrun = {run:?}\ncovers = [\"-x\"]\n"
+    ));
+    repo.write("-x/data.txt", "tracked\n");
+    repo.commit("jj sparse fixture");
+    repo.write(".git/jj-test-config.toml", "[user]\nname = \"zit\"\nemail = \"zit@example.invalid\"\n");
+    for args in [
+        &["git", "init", "--colocate"][..],
+        &["sparse", "set", "--clear", "--add", "jin.toml"][..],
+    ] {
+        let output = procio::run(&procio::Cmd {
+            args: args.iter().map(|arg| (*arg).into()).collect(),
+            cwd: Some(repo.0.clone()),
+            env: vec![
+                ("HOME".into(), repo.0.clone().into_os_string()),
+                ("XDG_CONFIG_HOME".into(), repo.0.join(".git/test-xdg").into_os_string()),
+                ("JJ_CONFIG".into(), repo.0.join(".git/jj-test-config.toml").into_os_string()),
+                ("GIT_CONFIG_NOSYSTEM".into(), "1".into()),
+                ("GIT_CONFIG_GLOBAL".into(), repo.0.join(".git/no-global-config").into_os_string()),
+            ],
+            env_remove: vec!["GIT_DIR".into(), "GIT_WORK_TREE".into(), "GIT_INDEX_FILE".into()],
+            ..procio::Cmd::new("jj")
+        }).unwrap();
+        assert_eq!(output.code, Some(0), "{args:?}: {output:?}");
+    }
+    assert!(repo.0.join("jin.toml").is_file());
+    assert!(!repo.0.join("-x/data.txt").exists());
+    let (code, out, err) = repo.run(&["run"]);
+    assert_eq!(code, 2, "{out} {err}");
+    let next = out.lines().last().unwrap().strip_prefix("next: ").unwrap();
+    let added = super::run_printed_in_sh::run_printed_in_sh(Path::new("/bin/sh"), next, &repo.0);
+    assert_eq!(added.code, Some(0), "{added:?}; next: {next}");
+    assert!(repo.0.join("-x/data.txt").is_file());
+    assert_eq!(next, "jj sparse set --add=-x");
+}
+
+#[cfg(unix)]
+#[test]
 fn non_cone_special_names_fix_is_pasteable_in_sh() {
     if !super::child_path::child_path(
         "integration::left_out_check_file_tests::non_cone_special_names_fix_is_pasteable_in_sh", false,

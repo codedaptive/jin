@@ -1,4 +1,5 @@
 //! wired_show: what `ccjin show` answers through the receipts crate.
+use super::adhoc_words::adhoc_words;
 use super::seam_error_from_git::seam_error_from_git;
 use super::shared_folder::shared_folder;
 use super::standing_for_check::standing_for_check;
@@ -14,7 +15,8 @@ use std::path::Path;
 /// files is `SeamError::Problems` (exit 2, spec s9), whatever the id, and a declared check whose folder under
 /// validation/jin/ holds files that are not receipts is `SeamError::NotReceipts` (exit 6, spec s6, s7;
 /// `standing_for_check`), so a receipt named by its id is never refused for them; otherwise `None` when neither gives a
-/// receipt, or the id is malformed and no check has it.
+/// receipt, or the id is malformed and no check has it. A receipt found by its id carries its ad hoc check's command
+/// words (`adhoc_words`), empty for a declared check's.
 /// A shared receipt carries the folder its file is in (`shared_folder`); a measure's receipt carries its named numbers,
 /// read again from its receipt file (`Store::full_receipt`), none when that file does not read back.
 /// A receipt the store holds has its covered files read again from its receipt file (`receipts::receipt_files`) for its
@@ -28,7 +30,7 @@ pub(crate) fn wired_show(folder: &Path, args: &ShowArgs) -> Result<Option<Shown>
     let store = receipts::open_store(&top)
         .map_err(|e| SeamError::Broke(format!("the store .jin/ cannot be opened: {e}")))?;
     let found = match store.receipt(&args.target) {
-        Some(stored) => Some(Shown { receipt: stored.receipt, ..Shown::default() }),
+        Some(stored) => Some(Shown { adhoc: adhoc_words(&stored), receipt: stored.receipt, ..Shown::default() }),
         None => standing_for_check(folder, &store, args)?,
     };
     let Some(mut shown) = found else {

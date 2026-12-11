@@ -26,13 +26,16 @@ fn learn_next_selects_the_first_applicable_action() {
     rebuilt.rebuilt = true;
     let mut missing = outcome(R::NotAvailable);
     missing.report.missing_tool = Some("tracer".into());
+    let mut spaced = outcome(R::Hung);
+    spaced.report.id = "a b".into();
     let typo = vec!["typo".to_string()];
-    let rows: [Row; 10] = [
+    let rows: [Row; 11] = [
         ("left", vec![left], &typo, ExitStatus::Usage, "add \"data\" to also"),
         ("no match asked", vec![], &typo, ExitStatus::Usage, "no check matches \"typo\": see ccjin checks"),
         ("read", vec![broken.clone(), read], &[], ExitStatus::Broke, "the runner cannot tell its own reads from the run's: cannot sort; fix that, then: ccjin learn unit"),
         ("broken reason", vec![broken], &[], ExitStatus::Broke, "the run broke: signal; run again: ccjin learn unit"),
         ("hung without reason", vec![outcome(R::Hung)], &[], ExitStatus::Broke, "the run broke; run again: ccjin learn unit"),
+        ("id quoted", vec![spaced], &[], ExitStatus::Broke, "the run broke; run again: ccjin learn 'a b'"),
         ("unseen", vec![unseen], &[], ExitStatus::NotAvailable, "start the tool by a path outside /usr/bin, /bin, /sbin and /System, or make the learning run on Linux, then: ccjin learn unit"),
         ("unseen rebuilt", vec![rebuilt], &[], ExitStatus::NotAvailable, "make the learning run on Linux, then: ccjin learn unit"),
         ("missing", vec![missing], &[], ExitStatus::NotAvailable, "install tracer"),

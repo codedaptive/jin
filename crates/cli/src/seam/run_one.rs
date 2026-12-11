@@ -13,7 +13,7 @@ use super::run_narrowing::run_narrowing;
 use super::run_plan_for::run_plan_for;
 use super::standing_answer::standing_answer;
 use crate::args::RunArgs;
-use crate::proof::latest_receipt;
+use crate::proof::latest_here;
 use crate::report::{CheckReport, Verdict};
 use crate::savings::RunCount;
 use checks::{Check, CheckIndex};
@@ -26,8 +26,8 @@ use std::path::Path;
 
 /// `check`'s report and its share of the saving, for the repository whose top is `top` and its open `store`. Its
 /// definition hash is made with `index`, over the check files it was read from, so a measure's numbers are in its key.
-/// `local` is a run with no check file (`ccjin run -- <command>`): its report is marked local and its scope is "no
-/// check file". Every report says whether a `flaky` verdict counts for the check (`flaky_counts`).
+/// `local` is a run with no check file (`ccjin run -- <command>`): its report is marked local, carries the command's
+/// words (`adhoc`), and its scope is "no check file". Every report says whether `flaky` counts (`flaky_counts`).
 ///
 /// The folder is read first (`before`: the read `selected_checks`' refusal made before the store opened, when it made
 /// one), and from it the covered code and a package cover's paths, in one answer over the manifests as they stand
@@ -65,17 +65,17 @@ use std::path::Path;
 /// (`OutsideReads::fresh`; a failed read breaks the check), and the plan and the wait use the narrowing with only its
 /// outside state replaced by that read; the receipt records the read made under the locks (`run_locked`). A run that a
 /// receipt could have answered names what kept the newest receipt of its key from answering here (`rerun_mismatch`).
-/// With `--failed`, the failing tests of the check's latest whole-run receipt of this definition are run, never
-/// answered from a receipt; that receipt may be any build's, since it only picks the tests. With none on record, or
-/// none failing, the check is unproven and nothing runs (`run_plan_for`). When a test asked for by name did not run (a
-/// runner that cannot run tests by name, or a name the receipt hid), a passing run (proven, or flaky where flaky
-/// counts) is unproven, naming them; any other verdict keeps its own verdict and reason. What the answer, or the
-/// run's receipt, then says is `reply_with_receipt`'s: a passing one while another platform the check names has no
-/// proof of its own leaves the check unproven, naming each such platform (spec s12). The report of a check that ran or
-/// was answered names the receipts its receipt replaced and settled and the numbers a measure printed, and the check
-/// gives a candidate count toward the saving, which `verb_run` credits once per session or folder; a broken one, one
-/// with nothing to run, or an answer left unproven for an owed platform gives none, and a disputed one gives none
-/// unless its undisputed failure answers, which counts as an answer does (`dispute_reply`).
+/// Its test list is compared with that of the latest whole-run receipt on this platform, any build, a `not available`
+/// one passed over (`latest_here`, spec s7, s13); with `--failed` that receipt's failing tests run, never answered from
+/// a receipt; with none, or none failing, the check is unproven and nothing runs (`run_plan_for`). When a test asked
+/// for by name did not run (a runner that cannot run tests by name, or a name the receipt hid), a passing run (proven,
+/// or flaky where flaky counts) is unproven, naming them; any other verdict keeps its own verdict and reason. What the
+/// answer, or the run's receipt, then says is `reply_with_receipt`'s: a passing one while another platform the check
+/// names has no proof of its own leaves the check unproven, naming each such platform (spec s12). The report of a
+/// check that ran or was answered names the receipts its receipt replaced and settled and the numbers a measure
+/// printed, and the check gives a candidate count toward the saving, which `verb_run` credits once per session or
+/// folder; a broken one, one with nothing to run, or an answer left unproven for an owed platform gives none, and a
+/// disputed one gives none unless its undisputed failure answers, which counts as an answer does (`dispute_reply`).
 // The arguments are what wired_run holds for the whole call; a struct of them would only be unpacked here.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn run_one(
@@ -89,7 +89,7 @@ pub(crate) fn run_one(
     reads: &mut OutsideReads,
 ) -> (CheckReport, Option<RunCount>) {
     let rules = check_rules_of(check);
-    let base = CheckReport { local, ..check_base(check) };
+    let base = CheckReport { local, adhoc: if local { check.run.clone() } else { Vec::new() }, ..check_base(check) };
     let ready = covered_and_key(check, index, top, before)
         .and_then(|cover| Ok((cover, run_narrowing(check, top, args, reads.kept(check, top)?))));
     let (KeyedCover { covered, definition, key, package }, narrowing) = match ready {
@@ -108,7 +108,6 @@ pub(crate) fn run_one(
         .filter(|a| may_answer && (a.receipt.code.sealed || !args.sealed))
         .and_then(|a| standing_answer(store, top, a, local, &key, &rules, &narrowing, args.sealed, check.parallel))
         .unzip();
-    let latest = latest_receipt(&all, &definition).map(|stored| &stored.receipt);
     let (report, count) = match (dispute.as_ref().filter(|_| !settles), answer) {
         (Some(unsettled), answer) => {
             let failed = answer.filter(|a| a.receipt.outcome.verdict == receipts::Verdict::Failed);
@@ -121,7 +120,9 @@ pub(crate) fn run_one(
         }
         (None, None) => match reads.fresh(check, top).map(|now| Narrowing { outside: Some(now), ..narrowing.clone() }) {
             Err(why) => broken(base, why),
-            Ok(fresh) => match run_plan_for(check, index, top, covered, package, latest, dispute, args, local, &fresh) {
+            Ok(fresh) => match run_plan_for(
+                check, index, top, covered, package, latest_here(&all, &definition, &current_platform()).as_ref(),
+                dispute, args, local, &fresh) {
                 Ok(plan) => {
                     let (report, count) = ran_reply(base, plan, &owed, store, &key, &|own| over(Some(own)), reads);
                     let rerun = may_answer.then(|| rerun_mismatch(&all, &key, &narrowing)).flatten();

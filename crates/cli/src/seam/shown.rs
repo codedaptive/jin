@@ -48,4 +48,9 @@ pub struct Shown {
     /// code and its verdict answers nothing (`no tests`, `hung`, `broken`; spec s8; a `not available` one never counts
     /// for the key), named with its verdict and reason; its verdict still sets the exit code. False otherwise.
     pub not_answering: bool,
+    /// Found by its id, the command words of the receipt's ad hoc check (`ccjin run -- <command>`), which name it in a
+    /// step that runs it again: as `adhoc_words` gives them, for a receipt with no check file, or a `--failed` one
+    /// whose definition is the ad hoc check's own. Empty for any other receipt, and when found for a check, which
+    /// is always a declared one.
+    pub adhoc: Vec<String>,
 }
