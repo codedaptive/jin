@@ -70,20 +70,21 @@ Do not promise:
 - that a receipt made on another platform, with other tool versions, or by another build of ccjin answers
   `ccjin run`. `ccjin status` and `ccjin proven` count a receipt from any build; `ccjin run` runs the check once;
 - that a check's command is contained. It gets the caller's environment and can do anything the user can;
-- that `ccjin learn` saw a whole run when it exits 3. On macOS it often cannot;
+- that `ccjin learn` saw a whole run when it exits 3. On macOS it cannot watch a program under the system's own
+  folders, such as `/bin/sh`;
 - the tokens-saved line. It is off by default (section 2 says how to switch it on);
 - an MCP server. The harness wiring is a skill file and nothing else.
 
 ## The path
 
 The five parts below are the same text as in [`README.md`](README.md) and [`llms.txt`](llms.txt). Every block of
-output is what ccjin 0.5.4 printed.
+output is what ccjin printed on macOS.
 
 ## 1. Get it
 
 You need git and the test tools your checks name (`cargo`, `pytest`, `swift`, `go`, `vitest`, or any command you
 already run). `ccjin` is one binary for macOS (Apple silicon and Intel), Linux (x86_64 and arm64) and Windows (x64
-and arm64).
+and arm64): tested on macOS; built for Linux and Windows. The current release is 0.5.6.
 
 **curl (macOS and Linux).**
 
@@ -97,7 +98,7 @@ verify against the key built into the script, which is the key in `distribution/
 must be signed by Codedaptive and pass Gatekeeper. The signature check needs `minisign`; without it the script
 stops and prints the command that installs it. The binary goes to `~/.ccjin/bin/ccjin` with a link at
 `~/.local/bin/ccjin`. The script ends by printing `ccjin --version`, and tells you when `~/.local/bin` is not on
-your PATH. Run the line again to upgrade. To pin a release, end the line with `| CCJIN_VERSION=v0.5.4 sh`.
+your PATH. Run the line again to upgrade. To pin a release, end the line with `| CCJIN_VERSION=v0.5.6 sh`.
 
 **Homebrew (macOS and Linux).**
 
@@ -118,7 +119,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 It checks the minisign signature on `checksums.txt` first (it fetches a hash-pinned copy of minisign when you have
 none), then the zip's SHA-256, then that `ccjin.exe` carries a valid Authenticode signature. It installs
 `%LOCALAPPDATA%\ccjin\bin\ccjin.exe` and adds that folder to your user PATH; open a new terminal to use it.
-`-ExecutionPolicy Bypass` applies to that one run. `-Version v0.5.4` pins a release.
+`-ExecutionPolicy Bypass` applies to that one run. `-Version v0.5.6` pins a release.
 
 **By hand, the Windows zip included.** Each release at
 [github.com/codedaptive/jin/releases](https://github.com/codedaptive/jin/releases) holds
@@ -146,8 +147,8 @@ sha256sum -c --ignore-missing checksums.txt           # Linux
 It must print your archive's name and `OK`. On Windows, compare the two hashes these print:
 
 ```powershell
-(Get-FileHash .\ccjin-v0.5.4-windows-x64.zip -Algorithm SHA256).Hash.ToLower()
-Select-String ccjin-v0.5.4-windows-x64.zip .\checksums.txt
+(Get-FileHash .\ccjin-v0.5.6-windows-x64.zip -Algorithm SHA256).Hash.ToLower()
+Select-String ccjin-v0.5.6-windows-x64.zip .\checksums.txt
 ```
 
 Then unpack. A tarball holds `ccjin`, `LICENSE` and `README.md`: `tar -xzf` it and put `ccjin` in a folder on your
@@ -175,7 +176,7 @@ stay. So do each repository's local store, `.jin/`, and the record of runs in `~
 
 ## 2. First success in five minutes
 
-These commands work in any git repository. The output is what ccjin 0.5.4 printed on macOS in a small Cargo
+These commands work in any git repository. The output is what ccjin printed on macOS in a small Cargo
 workspace: one crate, `invoice`, with three tests, one of which reads `fixtures/rates.csv`. Your ids will differ,
 and times such as `ran 1 s` vary from run to run.
 
@@ -427,22 +428,24 @@ when everything it read is covered.
 | 0 | The whole run was seen, and it read nothing its cover leaves out | `next: nothing to add: every selected check's cover holds what its run read` |
 | 2 | A check read a tracked path its cover leaves out, or no check matches | `next: add "fixtures" to also` |
 | 5 | A learning run hung or broke, or its reads cannot be sorted | `next: the run broke: <reason>; run again: ccjin learn <check>` |
-| 3 | Part of a run could not be watched, or a check's tool is not installed | `next: start the tool by a path outside those folders or make the learning run on Linux, then: ccjin learn slug-cases` |
+| 3 | Part of a run could not be watched, or a check's tool is not installed | `next: start the tool by a path outside /usr/bin, /bin, /sbin and /System, or make the learning run on Linux, then: ccjin learn slug-cases` |
 
 The first of 2, 5, 3, 0 that applies wins. Exit 3 is `ccjin learn` refusing to call a cover complete when it did
 not see the whole run. On macOS the system does not let Jin watch a program under `/usr/bin`, `/bin`, `/sbin` or
-`/System`. A check that starts `/bin/sh` is one such run. So is a `cargo test` that has to link, because the Rust
-compiler starts `/usr/bin/cc`; `ccjin init` then leaves the check as drafted, with a `note:` naming the program.
+`/System`. A check that starts `/bin/sh` is one such run, and `ccjin init` then leaves the check as drafted, with a
+`note:` naming the program.
 
 ```console
 $ ccjin learn
 slug-cases  command  proven  ran 1 s
-  note: /bin/sh was not watched, so what it read was not seen: start the tool by a path outside those folders or make the learning run on Linux
-next: start the tool by a path outside those folders or make the learning run on Linux, then: ccjin learn slug-cases
+  note: /bin/sh was not watched, so what it read was not seen: start the tool by a path outside /usr/bin, /bin, /sbin and /System, or make the learning run on Linux
+next: start the tool by a path outside /usr/bin, /bin, /sbin and /System, or make the learning run on Linux, then: ccjin learn slug-cases
 ```
 
-For cargo, run `ccjin learn` once more: with nothing left to build, nothing links and the whole run is seen. For a
-shell script, do what the line says and make the learning run on Linux.
+For a shell script, do what the line says and make the learning run on Linux. A `cargo test` that compiles starts
+`/usr/bin/cc` to link, so when a learning run of a `cargo` check compiled and missed such a program, `ccjin learn`
+and `ccjin init` make the run once more by themselves: with nothing left to build, nothing links, and the second run
+is the one judged. Only if that run compiled again does the note say to make the learning run on Linux.
 
 ## 4. Why try it
 
@@ -462,10 +465,8 @@ ccjin run on this machine since 2026-12-03T23:49:39Z: 18370 calls, 25835 checks 
 Your own figure is one command away: use ccjin for a week, then run `ccjin stats --since 7d`. It reads a record that
 stays on your machine.
 
-**MOOT compatible.** [MOOT](https://github.com/codedaptive/mootx01-ce) remembers across runs. Every ccjin
-answer is plain text with the next step last, or one JSON object under `--json`, and `ccjin stats --json` gives
-the week's figures. An agent that keeps its memory in MOOT can file what Jin found and learn from it across
-sessions.
+**MOOT-aware mode: built.** With `moot = true` in `~/.config/ccjin/config.toml`, Jin files its flaky tests, broken
+runs, reruns and receipt reuse into [MOOT](https://github.com/codedaptive/mootx01-ce).
 
 ## 5. Contributing
 
@@ -475,7 +476,7 @@ Jin is built with the tool it ships. From a fresh clone, with git, make and a cu
 git clone https://github.com/codedaptive/jin
 cd jin
 make check                    # type-check the whole workspace
-make test GROUP=unit          # the unit tests: 1,675 at v0.5.4
+make test GROUP=unit          # the unit tests
 make test GROUP=integration   # the integration tests
 make accept                   # the acceptance drive, on throwaway repositories
 ```
@@ -492,9 +493,10 @@ ccjin proven HEAD             # every check, read from the commit alone
 ccjin run --level unit        # the unit checks
 ```
 
-At v0.5.4, `ccjin proven HEAD` answers `proven` for all 18 checks. `ccjin run` answers only from receipts that the
-same build of ccjin wrote, so your first `ccjin run --level unit` runs the six unit checks once, 1,675 tests, and
-writes six receipts. The second answers from them and runs nothing.
+The repository declares 19 checks, six of them `unit`. `ccjin proven HEAD` reads each one's receipt from the
+commit. `ccjin run` answers only from receipts that the same build of ccjin wrote, so your first
+`ccjin run --level unit` runs the six unit checks once and writes six receipts. The second answers from them and
+runs nothing.
 
 To send a change: open an issue first when the change is large, keep the pull request to one thing, include its
 tests, and say what it does and why. [`CONTRIBUTING.md`](CONTRIBUTING.md) lists what a change is held to.
@@ -542,7 +544,7 @@ Follow these strictly:
 | `ccjin: no jin.toml here` | No check file, or one git does not track yet | `git add jin.toml`, or `ccjin init`, or `ccjin run -- <command>` |
 | `wrote no jin.toml: ...` from `ccjin init` | No `Cargo.toml` and no pytest configuration at the top | Write the five-line check by hand ([part 2](#2-first-success-in-five-minutes)) |
 | `next: no check matches: see ccjin checks` | The name or path you gave selects no check | `ccjin checks` lists the ids |
-| `<program> was not watched` from `ccjin learn` or `ccjin init` | The tracer could not follow that program, so the cover is not confirmed | For cargo on macOS, run `ccjin learn` again; otherwise follow its last line |
+| `<program> was not watched` from `ccjin learn` or `ccjin init` | The tracer could not follow that program, so the cover is not confirmed | Follow its last line. For cargo on macOS, `ccjin learn` already made a second run; its note says what is left |
 | `kept <path>/.local/bin/ccjin: it was not placed by ccjin install; move it away and run ccjin install again` | The curl script's link is already there | Nothing is wrong, and nothing needs moving. Use `ccjin install --no-place --target <harness>` to add only the skill |
 | `ccjin: commit <id> has no jin.toml: nothing to prove` from `ccjin reproduce` | The receipt was made before its check file was committed | `ccjin reproduce <receipt> --at <commit>`, naming a commit that holds the check file and the same code |
 | Every check runs once after an upgrade | `ccjin run` answers only from receipts its own build wrote | Let it run; the next call answers from the new receipts |
