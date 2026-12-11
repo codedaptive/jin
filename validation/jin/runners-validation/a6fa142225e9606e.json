@@ -10,10 +10,10 @@
       "env": {},
       "file": "crates/runners/jin.toml",
       "fresh": null,
-      "id": "runners-launchers",
+      "id": "runners-validation",
       "ignore": [],
       "kind": "test",
-      "level": "integration",
+      "level": "validation",
       "limit_secs": null,
       "numbers": [],
       "outside": [],
@@ -25,34 +25,28 @@
         "test",
         "--manifest-path",
         "Cargo.toml",
+        "--release",
         "--test",
-        "launchers"
+        "validation",
+        "--",
+        "--nocapture"
       ],
       "runner": "cargo",
       "starts": null,
       "tools": [
-        "git",
-        "pytest",
-        "node",
-        "vitest",
-        "pdm",
-        "hatch",
-        "pipenv",
-        "poetry",
-        "yarn",
-        "bun"
+        "git"
       ]
     },
-    "definition_hash": "c3a0b3d0e167d47342dba11e28771139a7ea5435507f54a66bab659cdb86949b",
-    "id": "runners-launchers",
+    "definition_hash": "6a6c25919148f6d6336ffbf1e6eb5433206a096a944551e57d1c367a74fcc8c8",
+    "id": "runners-validation",
     "kind": "test",
-    "level": "integration"
+    "level": "validation"
   },
   "code": {
     "after": "3a881c4d0caec9040881b24bdcefbdaa3b5c63850c7dd4adc2ce484bb18cdde0",
     "before": "3a881c4d0caec9040881b24bdcefbdaa3b5c63850c7dd4adc2ce484bb18cdde0",
     "clean": true,
-    "commit": "9fe06d3ba6382bce26883301e10f807402463469",
+    "commit": "fab2821b04d8ff47832c3a6ccbf9771ff9fadc59",
     "cover": "package",
     "files": {
       ".gitattributes": "bc119c1363e341913f66a5eb3029f8a8196e1ca4455daaf8aec92dc5d3836961",
@@ -1909,10 +1903,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "a3c9f14be7805d57",
+  "id": "a6fa142225e9606e",
   "log": {
-    "chars": 819,
-    "hash": "c16b51dd2fe1789f04041c11ddcae78d8c59c011398dae705acd9759e587d7a5"
+    "chars": 977,
+    "hash": "85e70bcb6e054626fc7eeb766b70261a448388ab7e71699f8b3a2513bc2502c6"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -1922,35 +1916,26 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "8c7e99c5b1bcd09faf06e8ac5a9446386c40b81c78a77946d451f6783c6d2476",
+  "signature": "6ed343aeb074929c6ca00c839baa9a25ad801f046191cdf5d46f3edc161720da",
   "tests": {
-    "earlier_list": "6d1b0e10688b4710",
+    "earlier_list": "a93daf167fe9188a",
     "failed": 0,
     "failures": [],
-    "list": "6d1b0e10688b4710",
+    "list": "a93daf167fe9188a",
     "missing": [],
-    "passed": 6,
+    "passed": 4,
     "skipped": 0
   },
   "time": {
-    "build_seconds": 1.23,
-    "cpu_seconds": 10.7,
+    "build_seconds": 53.3,
+    "cpu_seconds": 47.4,
     "load": null,
-    "started_ms": 1796957591916,
-    "wall_seconds": 14.500417541000001
+    "started_ms": 1796958006442,
+    "wall_seconds": 122.18214575
   },
   "tools": {
-    "bun": "1.4.5",
     "cargo": "1.100.1",
     "git": "2.56.0",
-    "hatch": "1.18.2",
-    "node": "v26.12.0",
-    "pdm": "2.29.7",
-    "pipenv": "2026.11.0",
-    "poetry": "2.5.1",
-    "pytest": "9.1.1",
-    "rustc": "1.100.1",
-    "vitest": "vitest/5.1.1 darwin-arm64 node-v26.12.0",
-    "yarn": "1.22.22"
+    "rustc": "1.100.1"
   }
 }
