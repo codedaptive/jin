@@ -49,10 +49,10 @@
     "level": "integration"
   },
   "code": {
-    "after": "af8541e9fb76520da35188136a84034760b09cf3bcfe8525047d575a62093a9b",
-    "before": "af8541e9fb76520da35188136a84034760b09cf3bcfe8525047d575a62093a9b",
+    "after": "0b8a4304e27858410fea1a535fb848d20dd69d26eba5be7821dc775bea6fc12d",
+    "before": "0b8a4304e27858410fea1a535fb848d20dd69d26eba5be7821dc775bea6fc12d",
     "clean": true,
-    "commit": "f632c0b7c76e5364714517276df27b1ebb15d3ba",
+    "commit": "fce8cbaba7fb76c33f3a81b3093af89e7907fa0a",
     "cover": "package",
     "files": {
       ".gitattributes": "bc119c1363e341913f66a5eb3029f8a8196e1ca4455daaf8aec92dc5d3836961",
@@ -696,7 +696,7 @@
       "crates/cli/src/seam/absent_listing_failed_tests.rs": "0181c156f9db48aa52e6b76ed963d0ed72afb28d09db75ff65e1823153771f2b",
       "crates/cli/src/seam/adhoc_words.rs": "aae333d930820311ab3e2cc0c70b55355ee89c52c500c82e940ef66a3cb568e7",
       "crates/cli/src/seam/adhoc_words_tests.rs": "598bbec52a8346dc82b646d83427aa4f1aaf03f0567bdf43480d154e83bcb1c1",
-      "crates/cli/src/seam/answer_written_back.rs": "203a10eca2792c32101cbc157256c97f7cce023ed3876300e51640bd894706e9",
+      "crates/cli/src/seam/answer_written_back.rs": "e57a2d77d059fa43bdbba9181470cd3dbe94e88e7de8c4a7c6ec5ee3dd38aa76",
       "crates/cli/src/seam/answer_written_back_tests.rs": "e3940c8700031f31669b001fbf1c9833c65471985d451e1cfddbbfe1a220a57d",
       "crates/cli/src/seam/asked_folder.rs": "e004bb9e02ef251248062df945bfdd882ad37a6ce1c8614867a1d1cb29bf75f7",
       "crates/cli/src/seam/both_runs.rs": "a54f8d7dd1a3be5227475acd8f86f0c6157c47a4ba9597abf086c87bcf503430",
@@ -2743,10 +2743,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "ab9df06b956db505",
+  "id": "5a79d8ee24681eaa",
   "log": {
-    "chars": 4949,
-    "hash": "584c7476354e0a1f502c09f06f111d53e8da6dc2c54314789d4bad978dabcc00"
+    "chars": 4773,
+    "hash": "ea3955c85ae6240eeb0c0ebe11f4edef7ec1df0df5b07717b3cd83ee6b0aab86"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -2756,7 +2756,7 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "b39168407016c0295d52e5d862fb1cf60a17da9729f7e8e79afb095534c43c57",
+  "signature": "015bbebde2e51a729cb66033e0858e70953e70396d017141c9d6ca46ab01b912",
   "tests": {
     "earlier_list": "826b6356034a28ec",
     "failed": 0,
@@ -2767,11 +2767,11 @@
     "skipped": 0
   },
   "time": {
-    "build_seconds": 17.35,
-    "cpu_seconds": 59.82,
+    "build_seconds": 23.42,
+    "cpu_seconds": 73.92,
     "load": null,
-    "started_ms": 1797000472215,
-    "wall_seconds": 488.906101083
+    "started_ms": 1797003392336,
+    "wall_seconds": 766.021670333
   },
   "tools": {
     "cargo": "1.100.1",
