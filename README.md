@@ -113,16 +113,69 @@ the check covers has changed, and answers from the receipt without running anyth
 
 ![ccjin run runs three tests and writes a receipt; a second ccjin run answers from the receipt and does not run again](docs/assets/jin-run.svg)
 
+```console
+$ ccjin run
+invoice-unit  test  proven  3 tests  ran 12 s
+  receipt: validation/jin/invoice-unit/eb60a3d1b31a46e9.json
+
+1 check: 1 proven
+next: save the receipt files under validation/jin/ with your work
+$ ccjin run
+invoice-unit  test  proven  3 tests  receipt eb60a3d1b31a46e9, macos-arm64; nothing it covers has changed; not run again
+
+1 check: 1 proven
+next: nothing to do: every selected check is proven
+```
+
 **3. Commit the receipt, and ask about the commit.** The receipt is a file under `validation/jin/`, committed with
 the change it proves. After that, `ccjin proven <commit>` answers in any clone from the commit alone, and
 `ccjin show` prints what the receipt holds: the command, the exact code, the tools and the counts.
 
 ![ccjin proven HEAD answers proven from the commit's receipt; ccjin show prints the receipt's verdict, code hash, command, platform, tools and test counts](docs/assets/jin-proven.svg)
 
+```console
+$ ccjin proven HEAD
+invoice-unit  test  proven  on this code  receipt eb60a3d1b31a46e9  (unit; macos-arm64)
+next: nothing to do: every selected check is proven
+$ ccjin show invoice-unit
+receipt  eb60a3d1b31a46e9  in validation/jin/invoice-unit/
+check    invoice-unit  test  level unit
+verdict  proven  exit code 0
+code     b1cf95b72a0b107cde3f276c0513e34705f475d7358d42ab724e37e9982d0eaf  commit c8bceae471550b40c0b9288813e02fa7246c6ffc  clean  not sealed
+covers   package
+command  cargo test --manifest-path Cargo.toml --lib
+platform macos-arm64  machine 33874ca7ef37
+tools    cargo 1.95.0, rustc 1.95.0
+tests    3 passed, 0 failed, 0 skipped
+log      496 characters
+next: the whole output: ccjin show eb60a3d1b31a46e9 --log
+```
+
+**What a receipt is, and what it is not.** A receipt is a plain JSON file that says what ran, against which code,
+with which tools, and what came of it. It is not signed: anyone who can write to the repository can write one. Its
+proof is that it can be checked: `ccjin reproduce <receipt>` runs the check again on a clean checkout of the
+receipt's commit and says whether it gives the same verdict.
+
 **4. Change the code.** After an edit to `src/lib.rs`, `ccjin status` names the file that changed and the receipt
 that no longer answers. The run then names the failing test by file and line, and its last line is the next step.
 
 ![ccjin status says src/lib.rs changed since the receipt; ccjin run reports one failed test at src/lib.rs:23 and the command to rerun it](docs/assets/jin-failed.svg)
+
+```console
+$ ccjin status
+invoice-unit  test  unproven  src/lib.rs changed since receipt eb60a3d1b31a46e9 (proven)
+next: ccjin run
+$ ccjin run
+invoice-unit  test  failed  3 tests, 1 failed  ran 5 s
+  src/lib.rs:23:9  tests::tax_is_added
+    assertion `left == right` failed
+  left: 3000
+ right: 1200
+  receipt: validation/jin/invoice-unit/5110b59b3b8321ae.json
+
+1 check: 1 failed
+next: fix the 1 failing test above, then run: ccjin run invoice-unit --failed
+```
 
 With the code fixed, `--failed` runs only the test that failed:
 
@@ -366,20 +419,31 @@ the checks run, the checks answered from a receipt and the share answered, the t
 saved, in total and for each repository. A check answered from the same receipt again in the same session or folder
 counts once.
 
+A week on the machine where Jin is built, every team on it included (2026-12-10; the report then lists each
+repository on its own line):
+
+```console
+$ ccjin stats --since 7d
+ccjin run on this machine since 2026-12-03T23:49:39Z: 18370 calls, 25835 checks run, 4679 answered from a receipt (15% answered), 1560488 s running, 269177 s saved
+```
+
+269,177 seconds is 74.8 hours of test runs that did not run again because a receipt already answered for that code.
+
 ## Part of Code Chi, works with MOOT
 
 Jin is one of the [Code Chi](https://code-chi.ai) tools for teams of coding agents. Each is useful alone; Jin needs
-none of the others. Jin works beside [MOOT](https://mootx01.ai), the memory layer for coding agents: MOOT keeps what your agents learn from one session to the next. A MOOT-aware mode, in which Jin files its flaky tests, reruns and receipts reused in MOOT so a team can see its trends, is coming.
+none of the others. Jin works beside [MOOT](https://github.com/codedaptive/mootx01-ce), the memory layer for coding agents: MOOT keeps what your agents learn from one session to the next. A MOOT-aware mode, in which Jin files its flaky tests, reruns and receipts reused in MOOT so a team can see its trends, is coming.
 
 | Tool | What it does |
 |---|---|
-| [Code Chi Dan](https://code-chi.ai/dan) (`ccdan`) | Turns a git repository into a working team of coding agents and moves each change from a written task to tested code |
+| [Code Chi Dan](https://github.com/codedaptive/dan) (`ccdan`) | Turns a git repository into a working team of coding agents and moves each change from a written task to tested code |
 | [Code Chi Ting](https://github.com/codedaptive/ting) (`ccting`) | Reads a repository's source into an index and answers questions about the code from it |
 | [Code Chi Tao](https://github.com/codedaptive/tao) (`cctao`) | Checks code against the rules a repository has chosen |
 | **Code Chi Jin** (`ccjin`) | Runs a repository's tests and builds and keeps a receipt of each run (this repository) |
 | [Code Chi Wuji](https://github.com/codedaptive/wuji) (`ccwuji`) | Writes git history for a team of agents; the repository stays plain git |
-| [Code Chi Xiu](https://code-chi.ai/xiu) (`ccxiu`) | Changes source code by name: edits, renames, moves and deletes across files |
+| [Code Chi Xiu](https://github.com/codedaptive/xiu) (`ccxiu`) | Changes source code by name: edits, renames, moves and deletes across files |
 | [`ccvcslib`](https://github.com/codedaptive/ccvcslib) | The Rust library through which every Code Chi tool asks version control its questions. Jin builds against it |
+| [MOOT](https://github.com/codedaptive/mootx01-ce) (`mootx01`) | The memory layer for coding agents: keeps what your agents learn from one session to the next |
 
 Tao checks code without running it; Jin runs it. Receipts are plain files in the repository, so whatever saves and
 lands the work carries its proof along.
