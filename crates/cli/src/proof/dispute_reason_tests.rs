@@ -5,7 +5,6 @@ use receipts::{CheckPart, CodePart, Dispute, LogPart, Outcome, Receipt, TestsPar
 
 use super::dispute_reason;
 
-// Every field is set today; the base keeps this literal building when receipts adds a field.
 #[allow(clippy::needless_update)]
 fn receipt(id: &str, verdict: R, platform: &str) -> Receipt {
     Receipt {
@@ -42,7 +41,14 @@ fn receipt(id: &str, verdict: R, platform: &str) -> Receipt {
             missing: Vec::new(),
         },
         selection: "all".into(),
-        time: TimePart { started_ms: 1, wall_seconds: 1.0, cpu_seconds: 1.0, build_seconds: None, load: None },
+        time: TimePart {
+            started_ms: 1,
+            wall_seconds: 1.0,
+            cpu_seconds: 1.0,
+            build_seconds: None,
+            load: None,
+            ..Default::default()
+        },
         log: LogPart { chars: 0, hash: "00".into() },
         ..Default::default()
     }

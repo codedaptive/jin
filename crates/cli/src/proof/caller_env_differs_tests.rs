@@ -15,6 +15,7 @@ fn stored(id: &str, started_ms: u64, platform: &str, before: &str, scope: RunSco
     stored_as(receipts::Verdict::Proven, id, started_ms, platform, before, scope, recorded)
 }
 
+#[allow(clippy::needless_update)]
 fn stored_as(
     verdict: receipts::Verdict,
     id: &str,
@@ -30,7 +31,14 @@ fn stored_as(
         code: CodePart { before: before.into(), caller_env: recorded, ..Default::default() },
         platform: platform.into(),
         outcome: Outcome { verdict, reason: String::new(), exit_code: Some(0) },
-        time: TimePart { started_ms, wall_seconds: 1.0, cpu_seconds: 1.0, build_seconds: None, load: None },
+        time: TimePart {
+            started_ms,
+            wall_seconds: 1.0,
+            cpu_seconds: 1.0,
+            build_seconds: None,
+            load: None,
+            ..Default::default()
+        },
         ..Default::default()
     };
     StoredReceipt { receipt, scope, in_directory: true }

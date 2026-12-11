@@ -1,6 +1,5 @@
 //! run_locked: one run of a check under the run locks its `parallel` flag asks for, and the receipt it keeps
 //! (spec s7, s8, s11).
-use super::caller_env_of::caller_env_of;
 use super::outside_reads::OutsideReads;
 use super::replaces_and_settles::replaces_and_settles;
 use super::run_inputs_for::run_inputs_for;
@@ -59,14 +58,14 @@ pub(super) fn run_locked(
     let check = plan.check;
     let narrowing = plan.narrowing;
     let run = |store: &Store| -> Result<StagedRunOutput, String> {
-        let RunPlan { check, index, top, covered, package, names, scope, sealed, last_list, settles, live, .. } = plan;
+        let RunPlan {
+            check, index, top, covered, package, names, scope, sealed, last_list, settles, live, caller_env, ..
+        } = plan;
         let scratch =
             RunScratch::new().map_err(|error| format!("ccjin cannot make the run's scratch folder: {error}"))?;
         let last_tests = last_list.as_deref().and_then(|list| read_test_list(top, &check.id, list));
         let earlier_list = last_list.filter(|_| last_tests.is_some());
         let options = RunOptions { names, sealed, last_tests, before: None };
-        // The receipt's covered code: only the entries its files are taken from, so the run's full copy is the one
-        // held while it runs; `full_receipt_from_run` filters them the same way and reads only the hash besides.
         let receipt_covered = CoveredCode {
             entries: cover_refs_with(check, package.as_deref(), &covered.entries).into_iter().cloned().collect(),
             hash: covered.hash.clone(),
@@ -81,14 +80,11 @@ pub(super) fn run_locked(
             &scratch.scratch,
             &Watch { pass_through: live, ..Watch::default() },
             &options,
-            // An empty package is exact for repository and paths covers: the runner reads it only for a package cover.
             (covered, package.clone().unwrap_or_default()),
         );
         unrun = unrun_names(&options.names, &run.entries);
         moved = run.moved_results.clone();
         let base = run_inputs_for(top);
-        // A store opened here, under the lock: the one in hand is refreshed only when its caller waited, so a run
-        // that landed between its open and an unwaited lock would go unnamed.
         let found = if scope == RunScope::Whole && run.outcome.verdict != Verdict::NotAvailable {
             open_store(top)
                 .map_err(|error| {
@@ -99,8 +95,6 @@ pub(super) fn run_locked(
             Vec::new()
         };
         let (replaces, settles) = replaces_and_settles(found, settles, &run.outcome.verdict);
-        // Staged once the run has returned; a process it started can still write after a kill, so the staged copy,
-        // not the file, is the log the receipt is sealed from and the store keeps.
         let (staged, build) = staged_log_of(store, check, &scratch.log)?;
         let inputs = RunInputs {
             scope,
@@ -114,7 +108,7 @@ pub(super) fn run_locked(
             build,
             tools,
             outside,
-            caller_env: caller_env_of(check),
+            caller_env,
             ..base
         };
         let sealed = receipt_from_run(check, index, &receipt_covered, package.as_deref(), &run, inputs)?;

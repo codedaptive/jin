@@ -6,8 +6,6 @@ use super::receipt_report;
 use crate::report::{CheckReport, FailingTest, TestCounts, Verdict};
 use receipts::Verdict as R;
 
-// `flaky`, `reach`, `build` and `signature` are not set here and keep their default; the base also keeps this
-// literal building when receipts adds a field.
 #[allow(clippy::needless_update)]
 fn receipt(verdict: receipts::Verdict, tests: TestsPart) -> Receipt {
     Receipt {
@@ -36,7 +34,14 @@ fn receipt(verdict: receipts::Verdict, tests: TestsPart) -> Receipt {
         outcome: Outcome { verdict, reason: String::new(), exit_code: Some(0) },
         tests,
         selection: "all".into(),
-        time: TimePart { started_ms: 1, wall_seconds: 1.0, cpu_seconds: 1.0, build_seconds: None, load: None },
+        time: TimePart {
+            started_ms: 1,
+            wall_seconds: 1.0,
+            cpu_seconds: 1.0,
+            build_seconds: None,
+            load: None,
+            ..Default::default()
+        },
         log: LogPart { chars: 0, hash: "00".into() },
         ..Default::default()
     }
