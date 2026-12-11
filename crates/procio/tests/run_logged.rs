@@ -98,19 +98,6 @@ impl Drop for ChildGuard {
 }
 
 #[test]
-fn measured_logged_run_reports_other_load() {
-    let dir = TempDir::new();
-    #[cfg(unix)]
-    let cmd = shell("sleep 60", "");
-    #[cfg(windows)]
-    let cmd = idle_tree(&dir);
-    let measured = procio::run_logged_measured(&spec(cmd, &dir));
-    assert_eq!(measured.run.outcome, Outcome::Hung);
-    let load = measured.other_load.expect("other load should be available");
-    assert!((0.0..=1.0).contains(&load), "other load out of range: {load}");
-}
-
-#[test]
 fn leftover_after_success_is_stopped() {
     let dir = TempDir::new();
     #[cfg(unix)]
@@ -201,8 +188,10 @@ fn silent_idle_tree_is_hung_and_every_process_is_gone() {
     let cmd = idle_tree(&dir);
     #[cfg(windows)]
     let started = Instant::now();
-    let report = run_logged(&spec(cmd, &dir));
-    assert_eq!(report.outcome, Outcome::Hung);
+    let measured = procio::run_logged_measured(&spec(cmd, &dir));
+    assert_eq!(measured.run.outcome, Outcome::Hung);
+    let load = measured.other_load.expect("other load should be available");
+    assert!((0.0..=1.0).contains(&load), "other load out of range: {load}");
     #[cfg(unix)]
     {
         let recorded = fs::read_to_string(dir.path("pids")).unwrap();
@@ -212,7 +201,6 @@ fn silent_idle_tree_is_hung_and_every_process_is_gone() {
             assert_gone(pid);
         }
     }
-    // On Windows, a sleeper that started but never wrote its .done file was ended before its 29 s ping finished.
     #[cfg(windows)]
     {
         thread::sleep(Duration::from_secs(35).saturating_sub(started.elapsed()));

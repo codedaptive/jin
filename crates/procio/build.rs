@@ -1,10 +1,3 @@
-//! The build script: builds the tracer library for the learning run (spec s8) and leaves its bytes at
-//! `$OUT_DIR/jin_tracer`, which `src/trace/<platform>/` embeds (`include_bytes!`). ccjin ships as one binary with
-//! nothing installed beside it, so the library travels inside it and procio writes it out for each traced run.
-//!
-//! On macOS the library is `tracelib/macos/`, on Windows `tracelib/windows/`: plain Rust with no crate dependencies,
-//! compiled as a dynamic library by the same `RUSTC` for the same `TARGET` as procio. A failed compile fails the
-//! build: a ccjin without its tracer is never shipped. A platform whose library is not built here gets an empty file.
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -13,12 +6,23 @@ use std::process::Command;
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=tracelib");
+    println!("cargo:rerun-if-env-changed=PROCIO_TYPE_CHECK");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap_or_default()).join("jin_tracer");
     match env::var("CARGO_CFG_TARGET_OS").as_deref() {
         Ok("macos") => build_macos(&out),
+        Ok("windows") if cross_type_check() => {
+            println!(
+                "cargo:warning=the Windows tracer library was skipped for a type-check (PROCIO_TYPE_CHECK=1, cross target)"
+            );
+            write_empty(&out);
+        }
         Ok("windows") => build_windows(&out),
         _ => write_empty(&out),
     }
+}
+
+fn cross_type_check() -> bool {
+    env::var("PROCIO_TYPE_CHECK").as_deref() == Ok("1") && env::var("HOST").ok() != env::var("TARGET").ok()
 }
 
 /// Compiles `tracelib/macos/lib.rs` as a dylib into `out`. The library includes procio's own
