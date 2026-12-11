@@ -13,6 +13,16 @@ fn read(value: &str) -> Result<String, ValueError> {
 fn letters_digits_dots_underscores_and_dashes_make_an_id() {
     assert_eq!(read("\"store-unit_2.x\""), Ok("store-unit_2.x".to_string()));
     assert_eq!(read("\"a..b\""), Ok("a..b".to_string()));
+    assert_eq!(read("\"a-b\""), Ok("a-b".to_string()));
+}
+
+#[test]
+fn an_id_that_starts_with_a_dash_is_an_error_at_its_value() {
+    let expected =
+        ValueError { at: 5, what: "the id starts with '-'".to_string(), fix: "rename it".to_string() };
+    for value in ["\"-x\"", "\"--all\""] {
+        assert_eq!(read(value), Err(expected.clone()), "id = {value}");
+    }
 }
 
 #[test]
