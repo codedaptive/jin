@@ -32,6 +32,7 @@ pub fn receipt(
             clean: None,
             sealed: false,
             outside: Vec::new(),
+            ..Default::default()
         },
         platform: platform.into(),
         tools: BTreeMap::new(),

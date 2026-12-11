@@ -42,7 +42,7 @@ impl Store {
         }
         let locks = take_run_locks(&self.lock_path(), &self.check_lock_path(check_id), parallel, interval, on_wait)?;
         if locks.waited {
-            self.refresh()?;
+            self.refresh();
         }
         self.remove_agreeing(check_id, key)
     }

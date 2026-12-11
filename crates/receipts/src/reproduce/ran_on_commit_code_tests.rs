@@ -14,6 +14,7 @@ fn code(clean: Option<bool>, before: &str, after: &str) -> CodePart {
         clean,
         sealed: false,
         outside: Vec::new(),
+        ..Default::default()
     }
 }
 

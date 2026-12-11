@@ -52,6 +52,9 @@ through ccvcslib. A path inside a receipt or an entry is repo-relative and `/`-s
 ## digest
 
 - `sha256_hex(bytes)`: SHA-256 as 64 lowercase hex.
+- `caller_env_hash(value: Option<&[u8]>) -> Option<String>`: what a receipt records for one variable the check names in
+  `caller_env`: `None` where it is unset, else the first 16 lowercase hex digits of the SHA-256 of its value's bytes. Set
+  and empty hashes the empty bytes, which is not `None`.
 
 ## key (spec s8)
 
@@ -110,8 +113,12 @@ no part in a dispute, whatever the start times; two that name neither still disp
 - `Answer`: the receipt that answers and whether it is in the shared directory.
 - `CheckRules`: what the check asks of its receipts: `platforms`, `fresh`, `flaky_ok`.
 - `check_rules_of(check)`: those rules from the check as declared.
-- `Narrowing`: what the caller narrows by (`here`, `max_age_ms`, `now_ms`, `reach_ok`, `flaky_ok`, `build`, `outside`).
-  The default is not a time: a caller that sets `max_age_ms` sets `now_ms` too.
+- `Narrowing`: what the caller narrows by (`here`, `max_age_ms`, `now_ms`, `reach_ok`, `flaky_ok`, `build`, `outside`, `caller_env`).
+  The default is not a time: a caller that sets `max_age_ms` sets `now_ms` too. `caller_env: Option<BTreeMap<String,
+  Option<String>>>`: `None` means not asked. `Some(map)`: each variable the check names now, with its value's hash on this
+  machine (`caller_env_hash`); `Some(empty)` for a check that names none. A receipt whose `code.caller_env` differs from
+  the map as a whole (names or values) is refused, and as the newest attempt it still hides older ones. Under `here`, a
+  receipt from another platform the check names is judged as recorded, whatever its values (spec s8).
 - `flaky_counts(rules, narrowing)`: whether a `flaky` verdict counts as proven: the check sets it or the caller asks.
 - `narrowed_candidates(candidates, narrowing)`: the candidates the narrowing admits for a check naming no platforms,
   none of them shadowed by a later receipt the narrowing refuses.
@@ -136,6 +143,10 @@ no part in a dispute, whatever the start times; two that name neither still disp
   give a receipt's list and skipped names; a receipt they cannot read passes nothing.
 - `unmatched_for_key(candidates, key, here)`: why nothing answers `key` on this machine: the newest whole-run receipt
   and its `Mismatch`, or `None` when none exists or the newest here matches.
+- `differing_caller_env(receipt, asked) -> Vec<String>`: the name of each variable whose entry differs between the
+  receipt's `code.caller_env` and `asked`, the caller's values: a changed value, unset on one side and set on the other,
+  a name the receipt does not record, or one it records that `asked` does not give. Sorted, each name once, never a
+  value or hash (spec s8).
 - `ChangeKind`: `Added`, `Removed` or `Modified`.
 - `FileChange`: a covered path and its `ChangeKind`.
 - `changed_since(receipt, entries, rules)`: the covered files that differ from the receipt's record, sorted by path. What
@@ -218,6 +229,9 @@ A receipt is never changed. Sealing makes a new one; nothing here edits a file.
   `FullReceipt` derives `Default`: `FullReceipt::default()` is a default `Receipt` with no numbers, no reproduces, no
   replaces, settles or skipped tests, and `not_counted` false, so a caller sets only the parts it has.
 - `CheckPart`, `CodePart`, `Outcome`, `TestsPart`, `TimePart`, `LogPart`: the parts of a receipt, by their fields.
+  `CodePart.caller_env: BTreeMap<String, Option<String>>`: for each variable the check names in `caller_env`, its value's
+  hash (`caller_env_hash`), or `null` where it was unset; never the value. Left out of the text when the check names
+  none, so earlier receipts keep their text and id. When present it is part of the text, and so of the signed id (spec s7).
 - `log_part_from_path(path) -> io::Result<LogPart>`: the same `chars` (the `String::from_utf8_lossy` character count, one
   U+FFFD per maximal invalid subpart, exact across read boundaries) and `hash` (`sha256_hex` of the bytes) as from the
   whole bytes, read once with each read at most 64 KiB, never held whole.
@@ -339,7 +353,7 @@ folder lock first unless the check is `parallel`, then the check's lock, both le
 - `Store`: the local store of one working folder. Its reads answer from the index loaded at `open_store` or the last
   `refresh`.
   - `refresh()`: reads the index again as `open_store` does, reading again only the directory files whose stamps
-    changed or are racy. It always returns `Ok`: an index that cannot be saved is left as it was.
+    changed or are racy. An index that cannot be saved is left as it was on disk and the one read is used all the same.
   - `receipt(id)`, `receipts(check_id)`: a receipt of any check by id, and every receipt known for a check, less those that a
     validly signed directory receipt of the same check, key and platform names in its `replaces`; those stay readable
     by `receipt(id)` and `full_receipt(id)`. A malformed id gives `None`. The directory's entry wins when an id is in
@@ -388,14 +402,15 @@ folder lock first unless the check is `parallel`, then the check's lock, both le
     `Reach` when its kind is `Reach` and `scope` is `Whole` or `Reach`, else with `scope` as passed; the directory gets
     it only when the kept scope is `Whole` or `Reach`, is its kind, and its verdict is not `not available`. The caller holds the check's lock, and `.jin/lock` for a check that is not parallel. It takes the index
     lock itself around the write to `validation/jin/` and the index update, saved when an entry changed; a save that
-    fails leaves `index.json` as it was and is not the call's error. The store's copy is written log first, then
+    fails, or an index lock that cannot be taken, leaves `index.json` as it was and is not the call's error: the answer and
+    both copies are as with the lock free. The store's copy is written log first, then
     `<id>.scope`, then `<id>.json`, then results; if the scope or the receipt cannot be written, the log is removed
     unless `<id>.json` was already kept.
   - `publish_staged_locked(check_id, parallel, interval, on_wait, output) -> Result<Published, PublishLockedError>`:
     `publish_staged` of a `StagedRunOutput`'s parts under the run locks the check's `parallel` flag asks for: the folder
     lock unless `parallel`, then the check's lock, calling `on_wait` once per `interval` while it waits. Once it holds
     them it always reads the index again, then publishes. It is for a run made outside the folder, whose publish alone
-    takes the locks. A lock failure never publishes. The index read again gives no error, so `Refresh` is not returned; the staged copy is then removed by the first `open_store`
+    takes the locks. A lock failure never publishes; the staged copy is then removed by the first `open_store`
     after this process ends. The locks are let go on return.
   - `remove_agreeing(check_id, key)`, `remove_agreeing_locked_parallel(check_id, key, parallel, interval, on_wait)`:
     when a newest valid receipt of this platform is kept for `key` and the valid receipts of `key` that answer do not
@@ -412,8 +427,10 @@ folder lock first unless the check is `parallel`, then the check's lock, both le
     that started before the written one: those under another key, and unsigned or mismatched ones when the written
     receipt is validly signed; same-key valid receipts and newer receipts of any key stay. It takes the folder lock
     (unless `parallel`), then the check's lock, only when there is something to write. The caller answers from the
-    receipt only when the answer is true. It saves the index only when an entry changed and ignores a failed save, but a
-    failed index lock is still returned as an error.
+    receipt only when the answer is true. It saves the index only when an entry changed; a failed save, or an index lock that
+    cannot be taken, leaves `index.json` as it was and is not the call's error: the file is still copied, the index is
+    updated in memory and the answer is true. A receipt made under other caller values (`Narrowing.caller_env`) is
+    refused like any other the narrowing refuses (`narrowing_admits`).
   - `disputed_tests_in_folder(dispute)`: `disputed_tests` read from this folder.
   - `sweep_report(max_age_ms, now_ms)`: removes the store's logs and moved results files older than `max_age_ms` at
     `now_ms`, and nothing else, and returns a `Swept`. Results, receipts, the index, marks and the shared directory are
@@ -429,7 +446,7 @@ folder lock first unless the check is `parallel`, then the check's lock, both le
   The `io::Error` returned carries the inner error's kind and Display, so `{error}` prints the OS text; read the side
   with `error.get_ref().and_then(|inner| inner.downcast_ref::<StageLogError>())`.
 - `PublishError`: `Io`, `ListMismatch` or `LogChanged { path }`.
-- `PublishLockedError`: `Folder` or `Check` (that run lock could not be taken), `Refresh` (not returned: `Store::refresh` gives no error; kept because the cli matches it), each with the `io::Error`; `Publish` with `publish_staged`'s `PublishError`.
+- `PublishLockedError`: `Folder` or `Check` (that run lock could not be taken), each with the `io::Error`; `Publish` with `publish_staged`'s `PublishError`.
 - `StartMark`: the mark of one attempt: check, key, process and start time.
 
 ## test_names (spec s7)

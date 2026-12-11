@@ -29,6 +29,7 @@ pub(crate) fn fixture_receipt(check: &str, code: &str, platform: &str, started_m
             clean: None,
             sealed: false,
             outside: Vec::new(),
+            ..Default::default()
         },
         platform: platform.into(),
         tools: BTreeMap::new(),

@@ -1,11 +1,14 @@
 //! The lookup: which receipt answers a key or a reach run, where a check stands under its rules and the caller's
 //! narrowing, the candidates a narrowing leaves, whether receipts disagree, and what changed since a receipt.
+//! Past 150 lines: this bridge declares every lookup file and its sibling test; splitting it means moving the lookup
+//! files into sub-folders, a change of its own.
 
 mod admits_where_made;
 mod agreeing_older;
 mod answer;
 mod answer_on_platform;
 mod answers_whole_run;
+mod caller_env_matches;
 mod change_kind;
 mod changed_since;
 mod changed_since_digests;
@@ -14,6 +17,7 @@ mod check_rules;
 mod check_rules_of;
 mod counts_for_check;
 mod counts_for_key;
+mod differing_caller_env;
 mod dispute;
 mod dispute_among;
 mod dispute_for_check;
@@ -44,6 +48,7 @@ pub(crate) use agreeing_older::agreeing_older;
 pub use answer::Answer;
 pub use answer_on_platform::answer_on_platform;
 pub(crate) use answers_whole_run::answers_whole_run;
+pub(crate) use caller_env_matches::caller_env_matches;
 pub use change_kind::ChangeKind;
 pub use changed_since::changed_since;
 pub use changed_since_digests::changed_since_digests;
@@ -52,6 +57,7 @@ pub use check_rules::CheckRules;
 pub use check_rules_of::check_rules_of;
 pub(crate) use counts_for_check::counts_for_check;
 pub(crate) use counts_for_key::counts_for_key;
+pub use differing_caller_env::differing_caller_env;
 pub use dispute::Dispute;
 pub(crate) use dispute_among::dispute_among;
 pub use dispute_for_check::dispute_for_check;
@@ -93,6 +99,8 @@ mod answer_tests;
 #[cfg(test)]
 mod answers_whole_run_tests;
 #[cfg(test)]
+mod caller_env_matches_tests;
+#[cfg(test)]
 mod change_kind_tests;
 #[cfg(test)]
 mod changed_since_digests_tests;
@@ -104,6 +112,8 @@ mod check_rules_of_tests;
 mod counts_for_check_tests;
 #[cfg(test)]
 mod counts_for_key_tests;
+#[cfg(test)]
+mod differing_caller_env_tests;
 #[cfg(test)]
 mod dispute_among_tests;
 #[cfg(test)]

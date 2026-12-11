@@ -14,7 +14,7 @@ fn a_receipt_another_store_published_is_seen_after_refresh() {
     let (sealed, names) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &["a"]);
     let (sealed, _) = publish_fixture(&mut first, &sealed, &names, RunScope::Failed, b"", &json!({})).unwrap();
     assert!(second.receipts("unit").is_empty());
-    second.refresh().unwrap();
+    second.refresh();
     let ids: Vec<_> = second.receipts("unit").into_iter().map(|stored| stored.receipt.id).collect();
     assert_eq!(ids, vec![sealed.receipt.id]);
 }

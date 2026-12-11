@@ -14,8 +14,8 @@ impl Store {
     ///
     /// A lock that cannot be taken answers `Folder` or `Check`, and `publish_staged`'s refusal or failure `Publish`.
     /// The index read again never fails (`Store::refresh`: an unreadable index is built again and a save that fails is
-    /// skipped), so it never answers `Refresh`. A lock failure never calls `publish_staged`: the staged copy is
-    /// dropped unpublished and stays in `tmp/` until the first `open_store` after this process ends.
+    /// skipped). A lock failure never calls `publish_staged`: the staged copy is dropped unpublished and stays in
+    /// `tmp/` until the first `open_store` after this process ends.
     pub fn publish_staged_locked(
         &mut self,
         check_id: &str,
@@ -29,7 +29,7 @@ impl Store {
                 LockFailure::Folder(error) => PublishLockedError::Folder(error),
                 LockFailure::Check(error) => PublishLockedError::Check(error),
             })?;
-        self.refresh().map_err(PublishLockedError::Refresh)?;
+        self.refresh();
         self.publish_staged(&output.sealed, &output.test_names, output.scope, output.staged, &output.results)
             .map_err(PublishLockedError::Publish)
     }
