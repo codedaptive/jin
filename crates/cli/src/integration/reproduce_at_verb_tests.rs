@@ -8,6 +8,58 @@ use super::scratch_repo::Scratch;
 use super::shell_words::shell_words;
 
 #[test]
+fn reproduce_verb_without_at_suggests_head_when_receipt_commit_has_no_check_file() {
+    let rows = ["HEAD has a check file", "HEAD has no check file", "explicit commit has no check file"];
+    let mut failures = Vec::new();
+    for name in rows {
+        let result = std::panic::catch_unwind(|| {
+            let repo = Scratch::repo();
+            let home = Scratch::new();
+            repo.write(".gitignore", ".jin/\nvalidation/jin/\n");
+            repo.write("unrelated.txt", "first commit\n");
+            repo.commit("commit A");
+            let a = repo.head();
+            let check = format!(
+                "[[check]]\nid = \"speed\"\nkind = \"measure\"\nnumbers = {{ speed = {{}} }}\nrun = {:?}\n",
+                shell_words("cat src/speed.txt", "type src\\speed.txt")
+            );
+            repo.write("jin.toml", &check);
+            repo.write("src/speed.txt", "speed=40 ops\n");
+            repo.add("jin.toml");
+            repo.add("src/speed.txt");
+            let (code, out, err) = invoke(&repo, &home, &["run"]);
+            assert_eq!(code, 0, "{name}: {out} {err}");
+            let paths = receipt_paths(&repo, ".jin/receipts/speed");
+            assert_eq!(paths.len(), 1, "{name}: {paths:?}");
+            let receipt: serde_json::Value = serde_json::from_slice(&fs::read(&paths[0]).unwrap()).unwrap();
+            assert_eq!(receipt["code"]["commit"], a, "{name}");
+            let id = paths[0].file_stem().unwrap().to_str().unwrap();
+            if name != "HEAD has no check file" {
+                repo.commit("commit B");
+            }
+            let args = if name == "explicit commit has no check file" {
+                vec!["reproduce", id, "--at", &a]
+            } else {
+                vec!["reproduce", id]
+            };
+            let (code, out, err) = invoke(&repo, &home, &args);
+            assert_eq!(code, 6, "{name}: {out} {err}");
+            assert!(out.contains("has no jin.toml"), "{name}: {out} {err}");
+            let expected = if name == "HEAD has a check file" {
+                format!("next: ccjin reproduce {id} --at HEAD")
+            } else {
+                "next: add a jin.toml, then: ccjin run".to_string()
+            };
+            assert_eq!(out.lines().last(), Some(expected.as_str()), "{name}: {out} {err}");
+        });
+        if result.is_err() {
+            failures.push(name);
+        }
+    }
+    assert!(failures.is_empty(), "reproduce no-check-file cases failed: {failures:?}");
+}
+
+#[test]
 fn reproduce_verb_at_reproduces_where_the_commit_holds_the_receipts_code() {
     let check = format!(
         "[[check]]\nid = \"speed\"\nkind = \"measure\"\nnumbers = {{ speed = {{}} }}\nrun = {:?}\n",

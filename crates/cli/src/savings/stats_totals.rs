@@ -1,7 +1,8 @@
 //! StatsTotals: the facts `ccjin stats` gives for one window.
 //! No sibling test: it only declares a plain struct, which has no behaviour a test could fail on.
 
-/// The facts `ccjin stats` gives for one window of the record of runs, over all of it or one repository (spec s16).
+/// The facts `ccjin stats` gives for one window of the record of runs and savings.jsonl, over all of it or one
+/// repository (spec s16).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct StatsTotals {
     /// `ccjin run` calls recorded inside the window.
@@ -18,4 +19,6 @@ pub struct StatsTotals {
     pub seconds_running: u64,
     /// Whole seconds saved: each line's union of answered walls, summed, rounded half up once.
     pub seconds_saved: u64,
+    /// Estimated tokens saved, from savings.jsonl inside the window.
+    pub tokens_saved: u64,
 }

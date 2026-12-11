@@ -5,6 +5,33 @@ use serde_json::{json, Value};
 use super::scratch_repo::Scratch;
 
 #[test]
+fn learn_verb_missing_or_untracked_check_file() {
+    let mut failures = Vec::new();
+    for (untracked, json) in [(false, false), (false, true), (true, false), (true, true)] {
+        let result = std::panic::catch_unwind(|| {
+            let repo = Scratch::repo();
+            if untracked { repo.write("jin.toml", "not a valid check file"); }
+            let args: &[&str] = if json { &["learn", "--json"] } else { &["learn"] };
+            let (code, out, err) = repo.run(args);
+            assert_eq!(code, 2, "untracked={untracked} json={json}: {out} {err}");
+            let expected = match (untracked, json) {
+                (false, false) => concat!("ccjin: no jin.toml here\n",
+                    "next: add a jin.toml, or run one command: ccjin run -- <command>\n"),
+                (false, true) => concat!("{\"verb\":\"learn\",\"error\":\"no jin.toml here\",\"exit\":2,",
+                    "\"next\":\"add a jin.toml, or run one command: ccjin run -- <command>\"}\n"),
+                (true, false) => concat!("ccjin: jin.toml is not tracked, so ccjin does not read it\n",
+                    "next: git add jin.toml, then: ccjin checks\n"),
+                (true, true) => concat!("{\"verb\":\"learn\",\"error\":\"not tracked\",\"paths\":[\"jin.toml\"],",
+                    "\"exit\":2,\"next\":\"git add jin.toml, then: ccjin checks\"}\n"),
+            };
+            assert_eq!(out, expected, "untracked={untracked} json={json}");
+        });
+        if result.is_err() { failures.push((untracked, json)); }
+    }
+    assert!(failures.is_empty(), "failed cases (untracked, json): {failures:?}");
+}
+
+#[test]
 #[ignore]
 fn helper_reads_fixture() {
     if std::env::var_os("JIN_CLI_LEARN_HELPER").is_some() {

@@ -10,4 +10,6 @@ pub struct InitOutcome {
     pub made_folder: bool,
     /// What it did about the line `validation/jin/** -diff merge=binary` in the .gitattributes at the top.
     pub gitattributes: GitattributesLine,
+    /// The folder ccjin ran in, from the repository's top and '/'-separated ("" at the top).
+    pub ran_in: String,
 }

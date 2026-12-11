@@ -176,6 +176,39 @@ other_cases! {
 }
 
 #[test]
+fn init_verb_from_subfolder_suggests_paths_relative_to_cwd() {
+    let repo = pytest_repo();
+    repo.write("sub/.gitkeep", "");
+    repo.commit("fixture");
+    let args = vec!["init".into(), "--no-learn".into()];
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    let moot = crate::moot::MootEnv::default();
+    let code = crate::run_main_env(
+        &args,
+        &crate::seam::Wired,
+        &repo.0.join("sub"),
+        None,
+        None,
+        None,
+        None,
+        0,
+        &moot,
+        &mut out,
+        &mut err,
+    );
+    let out = String::from_utf8(out).unwrap();
+    assert_eq!(code, 0, "{out} {}", String::from_utf8_lossy(&err));
+    for path in ["jin.toml", "validation/jin/.gitkeep", ".gitattributes"] {
+        assert!(repo.0.join(path).is_file(), "{path}");
+    }
+    assert_eq!(
+        out.lines().last(),
+        Some("next: git add ../jin.toml ../validation/jin ../.gitattributes, then: ccjin checks"),
+    );
+}
+
+#[test]
 fn init_verb_nested_unique_check() {
     let repo = Scratch::repo();
     let nested = "[[check]]\nid = \"sub-status\"\nkind = \"command\"\nrun = \"git status\"\n";

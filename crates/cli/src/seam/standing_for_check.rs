@@ -26,7 +26,7 @@ use std::path::Path;
 pub(super) fn standing_for_check(folder: &Path, store: &Store, args: &ShowArgs) -> Result<Option<Shown>, SeamError> {
     let id = &args.target;
     let d = match declared_checks(folder) {
-        Err(SeamError::NoCheckFile) => return Ok(None),
+        Err(SeamError::NoCheckFile { .. }) => return Ok(None),
         other => other?,
     };
     refuse_problems(&d.checked)?;

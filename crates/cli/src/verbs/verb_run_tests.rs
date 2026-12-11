@@ -89,7 +89,7 @@ fn text_run_counts_the_answered_runs_and_carries_the_line() {
     assert_eq!(s.seconds_saved, 30);
     let line = a.line.unwrap();
     assert!(line.starts_with("[ccjin] tokens saved ≈ "));
-    assert!(line.contains("vs the raw output of 1 run(s) ≈ 10,000 tok (estimate)."));
+    assert!(line.ends_with("vs the raw output of 1 run(s) ≈ 10,000 tok (estimate)"));
     assert!(!line.contains('\n'));
     assert!(!a.stdout.contains("[ccjin]"));
     assert!(a.stdout.ends_with("next: nothing to do: every selected check is proven\n"));
@@ -200,7 +200,7 @@ fn seam_errors_have_a_runs_line_unless_exit_is_2() {
     let cases = [
         ("not git", SeamError::NotGitRepo, 2, None),
         ("unresolved commit", SeamError::CommitUnresolved("abc".into()), 2, None),
-        ("no check file", SeamError::NoCheckFile, 2, None),
+        ("no check file", SeamError::NoCheckFile { untracked: vec![], ran_in: String::new() }, 2, None),
         (
             "left out",
             SeamError::LeftOut {
@@ -243,14 +243,43 @@ fn seam_errors_have_a_runs_line_unless_exit_is_2() {
 }
 
 #[test]
-fn no_session_or_an_empty_one_has_no_saving() {
+fn no_session_or_an_empty_one_still_has_the_saving() {
     for (session, args) in
         [(None, RunArgs::default()), (None, json()), (Some(""), RunArgs::default()), (Some(""), json())]
     {
         let a = verb_run(&args, &outcome(), Path::new("/r"), session);
         assert_eq!(a.code, 0, "{session:?} json={}", args.json);
-        assert_eq!((a.savings, a.line.as_deref()), (None, None), "{session:?} json={}", args.json);
-        assert!(!a.stdout.contains("\"saved\""), "{session:?}: {}", a.stdout);
+        assert_eq!(a.savings.map(|s| s.baseline_tokens), Some(10_000), "{session:?} json={}", args.json);
+        assert_eq!(a.line.is_some(), !args.json, "{session:?} json={}", args.json);
+        assert_eq!(a.stdout.contains("\"saved\""), args.json, "{session:?}: {}", a.stdout);
         assert!(a.stdout.contains("unit"), "{session:?}: {}", a.stdout);
+    }
+}
+
+#[test]
+fn answers_carry_their_moot_events() {
+    use crate::moot::MootEvent;
+    use crate::report::FailingTest;
+
+    let flaky = CheckReport {
+        level: Some("fast".into()),
+        verdict: Verdict::Receipt(R::Flaky),
+        answered: false,
+        flaky: vec![FailingTest { name: "t_one".into(), place: "src/a.rs:3".into(), message: "boom".into() }],
+        ..check("unit")
+    };
+    let flaky_event =
+        MootEvent { check: "unit".into(), level: Some("fast".into()), what: "flaky: t_one at src/a.rs:3".into() };
+    let rows = [
+        ("a proven answer met none", outcome(), Some(vec![])),
+        ("a flaky run", Fake(Ok(RunOutcome { reports: vec![flaky], ..Default::default() })), Some(vec![flaky_event])),
+        ("a seam error that is not exit 2", Fake(Err(SeamError::Broke("x".into()))), Some(vec![])),
+        ("a seam error of exit 2", Fake(Err(SeamError::NotGitRepo)), None),
+    ];
+    for (name, world, moot) in rows {
+        for args in [RunArgs::default(), json()] {
+            let a = verb_run(&args, &world, Path::new("/r"), Some("s"));
+            assert_eq!(a.moot, moot, "row: {name}, json={}", args.json);
+        }
     }
 }

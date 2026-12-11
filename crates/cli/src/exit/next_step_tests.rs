@@ -153,7 +153,13 @@ fn a_problem_gives_its_fix() {
 
 #[test]
 fn no_check_matched() {
-    assert_eq!(next_step(&report(vec![]), ExitStatus::Usage), "no check matches: see ccjin checks");
+    let rows = [
+        ("one asked", vec!["typo".into()], "no check matches \"typo\": see ccjin checks"),
+    ];
+    for (name, asked, expected) in rows {
+        let r = Report { asked, ..report(vec![]) };
+        assert_eq!(next_step(&r, ExitStatus::Usage), expected, "{name}");
+    }
 }
 
 #[test]
@@ -200,8 +206,8 @@ fn checks_with_no_declared_check_asks_for_one() {
 
 #[test]
 fn status_with_no_check_matched_still_points_at_ccjin_checks() {
-    let r = Report { verb: "status", ..report(vec![]) };
-    assert_eq!(next_step(&r, ExitStatus::Usage), "no check matches: see ccjin checks");
+    let r = Report { verb: "status", asked: vec!["typo".into()], ..report(vec![]) };
+    assert_eq!(next_step(&r, ExitStatus::Usage), "no check matches \"typo\": see ccjin checks");
 }
 
 #[test]

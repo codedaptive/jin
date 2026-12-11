@@ -1,6 +1,6 @@
 /// The numbers in ccjin's tokens-saved line (SPEC-savings, "The line", tagged [ccjin]):
-/// `[ccjin] tokens saved ≈ N (P%) — this output ≈ X tok vs the raw output of K run(s) ≈ B tok (estimate).`
-/// followed by the ask. Numbers carry thousands commas.
+/// `[ccjin] tokens saved ≈ N (P%) — this output ≈ X tok vs the raw output of K run(s) ≈ B tok (estimate)`
+/// The line ends there. Numbers carry thousands commas.
 #[derive(Debug, PartialEq, Eq)]
 pub struct SavingsLine {
     /// N, the tokens saved.
@@ -23,11 +23,10 @@ const PARTS: [&str; 5] = [
     " tok vs the raw output of ",
     " run(s) ≈ ",
 ];
-const END: &str = " tok (estimate).";
+const END: &str = " tok (estimate)";
 
 impl SavingsLine {
-    /// The numbers of `line` when it is the savings line; None otherwise. Text after "(estimate)." (the ask) is
-    /// not read.
+    /// The numbers of `line` when it is the savings line; None otherwise.
     pub fn parse(line: &str) -> Option<SavingsLine> {
         let mut rest = line;
         let mut numbers = [0u64; 5];

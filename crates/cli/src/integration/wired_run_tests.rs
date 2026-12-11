@@ -170,7 +170,7 @@ fn wired_run_refuses_a_left_out_covered_path_but_runs_over_a_deleted_one() {
             match answer {
                 Err(SeamError::LeftOut { paths, fix }) => {
                     assert_eq!(paths, vec![("crates".to_string(), vec!["b".to_string()])]);
-                    assert_eq!(fix, if wuji { "ccwuji need crates" } else { "git sparse-checkout add crates" });
+                    assert_eq!(fix, if wuji { "ccwuji need crates" } else { "git sparse-checkout add /crates" });
                 }
                 other => panic!("left out: {other:?}"),
             }
@@ -314,14 +314,14 @@ fn wired_run_refuses_once_naming_left_out_root_files_and_folders_in_git() {
             false,
             ["a.txt", "b.txt", "c.txt"],
             "ccwuji need a.txt; ccwuji need b.txt; ccwuji need c.txt",
-            "git sparse-checkout add a.txt b.txt c.txt",
+            "git sparse-checkout add /a.txt /b.txt /c.txt",
         ),
         (
             "git folder",
             true,
             ["lib/a.txt", "lib/b.txt", "lib/sub/c.txt"],
             "ccwuji need lib",
-            "git sparse-checkout add lib",
+            "git sparse-checkout add /lib",
         ),
     ] {
         let fix = if wuji { wuji_fix } else { git_fix };

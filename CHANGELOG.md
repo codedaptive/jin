@@ -2,6 +2,29 @@
 
 All notable changes to Code Chi Jin are recorded here. Versions are `MAJOR.MINOR.PATCH`.
 
+## 0.5.5 — 2026-12-10
+
+- The tokens-saved line is off by default and is a plain string with no request to the agent. Switch it on with
+  `savings_line = true` in `~/.config/ccjin/config.toml`, `CCJIN_TOKENS_SAVED=1`, or a Code Chi session
+  (`CODETEAM_SESSION`); `CCJIN_TOKENS_SAVED=0` keeps it off. The saving is recorded whichever way the switch is set,
+  and `ccjin stats` reports the estimate in total and for each repository.
+- A MOOT-aware mode, off by default (`moot = true` or `CCJIN_MOOT`): when MOOT is installed, Jin files its runs,
+  flaky tests and reruns, and a daily trend, there. Nothing changes without MOOT, and the output is the same with the
+  mode on.
+- A check file that git does not track is named, with `git add <path>` as the next step. A next step's paths are written
+  as they work from the folder `ccjin` ran in, and the fix for a sparse checkout that leaves a check file out works in
+  non-cone mode.
+- `ccjin run`, `learn` and `status` name the word no check matches. `reproduce` suggests `--at HEAD` only where HEAD has
+  a `jin.toml`. One flaky check is counted in the summary line. `ccjin install` keeps the link the curl installer made,
+  and the skill lists every verb.
+- "covered code changed during the run" names the covered paths that changed (the first three in byte order, then how
+  many more).
+- Both installers end with `ccjin init` as the next step. `install.ps1` refuses an archive member that is absolute or
+  climbs out with `..`, as `install.sh` does. In the release workflow, macOS signing runs in its own job in the
+  `release` environment, and the macOS build holds no secrets.
+- A folder that does not exist or is not a folder gives "not a git repository" (exit 2) where it gave `broken`, from
+  ccvcslib v0.7.2.
+
 ## 0.5.4 — 2026-12-10
 
 - Every run's output is read for the operating system's own full-disk and full-quota lines (including Windows'

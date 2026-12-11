@@ -44,8 +44,8 @@ fn reason(e: SeamError) -> Result<String, SeamError> {
         SeamError::NotGitRepo => "the folder is not in a git repository".to_string(),
         SeamError::NotColocatedJj => "the folder is in a jj workspace that is not colocated with git".to_string(),
         SeamError::CommitUnresolved(c) => format!("commit {c} does not resolve"),
-        SeamError::NoCheckFile => "no jin.toml here".to_string(),
-        SeamError::NoCheckFileAt(c) => format!("commit {c} has no jin.toml"),
+        SeamError::NoCheckFile { .. } => "no jin.toml here".to_string(),
+        SeamError::NoCheckFileAt(c) | SeamError::NoCheckFileAtReceipt(c) => format!("commit {c} has no jin.toml"),
         SeamError::Unreadable(p) => format!("files cannot be read: {}", problems(&p)),
         // Unreachable here: folder_key never answers NotReceipts; the arm stays because the match is exhaustive.
         SeamError::NotReceipts(p) => format!(

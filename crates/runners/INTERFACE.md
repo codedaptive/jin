@@ -142,7 +142,10 @@ it, so a run's before and after hashes are never one shared read. One read is sh
   pass-through from `watch`, and stops the run as hung after the check's `idle_secs` of no output with the whole
   process tree idle, or at its `limit_secs` (spec s11). A run stopped so, or killed by a signal Jin did not send, is
   `broken` when its log holds a line that says the run broke, or cannot be read (`broken_line`). A run whose covered
-  code differs after it from before is `broken` (spec s8). A package cover's paths (its package folders and the
+  code differs after it from before is `broken` (spec s8, "The code must have stood still"), its reason naming the
+  covered paths that changed, were added or were removed, in byte order, the first three and then how many more:
+  `covered code changed during the run: <p1>, <p2>, <p3> and <N> more` (one path:
+  `covered code changed during the run: Cargo.lock`). A package cover's paths (its package folders and the
   top-of-repository files, as listed) are worked out once from the read before the run, and the after hash is taken
   over those same paths in a fresh read after it: a new file the check covers inside a package folder, or an edit to a
   manifest, breaks the run; a new file at the top of the repository is not covered. Nothing is started, and the report

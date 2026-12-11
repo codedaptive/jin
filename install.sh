@@ -181,4 +181,4 @@ fi
 
 echo ""
 "$INSTALL_DIR/ccjin" --version
-echo "Next: run \`ccjin --help\` in a repository that has a jin.toml."
+echo "Next: in your git repository, run \`ccjin init\` (where a jin.toml is already committed: \`ccjin run\`)."

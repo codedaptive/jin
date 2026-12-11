@@ -1,8 +1,8 @@
 //! help_text: what `ccjin help` prints.
 
 /// The verbs of this build and their options, which verbs answer in this build, the exit codes (spec s9) and those of
-/// ccjin learn (s8), the tokens-saved paragraph with the record of runs that ccjin stats reads (s16), and a next step
-/// as the last line.
+/// ccjin learn (s8), the tokens-saved paragraph with the record of runs that ccjin stats reads (s16), MOOT-aware mode
+/// (s16), and a next step as the last line.
 pub fn help_text() -> &'static str {
     "ccjin runs the checks a repository declares and keeps one receipt per run.
 
@@ -41,7 +41,8 @@ verbs:
   uninstall  removes exactly what install placed; receipts are never touched
   reproduce  runs a receipt's check again at its commit in a clean checkout, or a check against a claimed number,
              and says whether the numbers agree within the tolerance; writes a receipt saying what it repeated
-  stats      what ccjin run did on this machine: calls, checks run and answered, time spent and saved; starts no check
+  stats      what ccjin run did on this machine: calls, checks run and answered, time spent and saved, \
+             tokens saved (estimate); starts no check
   clean      removes the store's logs and moved results files older than an age (30d unless told); receipts are kept
 
 this build:
@@ -97,16 +98,33 @@ ccjin learn exits (the first that applies):
   0  every selected check's cover holds what its run read; a check whose tests failed still ran to its end
 
 tokens saved:
-  ccjin counts a saving only in a session: CODETEAM_SESSION set and not empty. Without one there is no line, no
-  saved in --json and no log line. A receipt counts once per session; a new run or a new receipt counts again. The
-  marks of what counted are kept in .jin/credits at the working-copy root. At most 8 checks count per call.
-  When at least one check counts, the text output of ccjin run opens with an estimate of the tokens saved against
-  the raw output of those checks' runs, at characters / 4. It is an upper bound: the saving against reading that
-  output whole. savings_line = false in ~/.config/ccjin/config.toml turns the line and its ask off; saved in
-  --json stays. A ccjin run call appends one line to ~/.local/state/ccjin/savings.jsonl when it counted a check
-  and the exit is not 2. A ccjin run call that does not exit 2, in a session or not, appends one line to
+  ccjin counts a saving for each ccjin run call that answers or runs a check, in a session or not. A receipt counts
+  once per session (CODETEAM_SESSION), or once per working folder where no session is set; a new run or a new
+  receipt counts again. The marks of what counted are kept in .jin/credits at the working-copy root.
+  At most 8 checks count per call. The saving is an estimate of the tokens saved against the raw output of those
+  checks' runs, at characters / 4. It is an upper bound: the saving against reading that output whole. It is
+  recorded whatever the switch below says: saved in --json, and one line in ~/.local/state/ccjin/savings.jsonl for
+  a ccjin run call that counted a check, unless it exits 2 with no check run or answered. ccjin stats reports the
+  tokens saved from that file.
+  The line is off by default. Switched on, the text output of ccjin run opens with:
+  [ccjin] tokens saved ≈ N (P%) — this output ≈ X tok vs the raw output of K run(s) ≈ B tok (estimate)
+  savings_line = true in ~/.config/ccjin/config.toml switches it on. CCJIN_TOKENS_SAVED=1 switches it on for that
+  call and CCJIN_TOKENS_SAVED=0 off, whatever the file says; any other value counts as unset. CODETEAM_SESSION set
+  and not empty switches it on too, unless savings_line = false, a config file ccjin ignores, or
+  CCJIN_TOKENS_SAVED=0. There is no line when no check counts, at exit 2 with no check run or answered, or under
+  --json.
+  A ccjin run call, in a session or not, unless it exits 2 with no check run or answered, appends one line to
   ~/.local/state/ccjin/runs.jsonl (on Windows the local application data folder), which ccjin stats reads;
   stats = false in ~/.config/ccjin/config.toml stops it. The file holds local paths and stays on this machine.
+
+moot-aware mode:
+  off unless moot = true in ~/.config/ccjin/config.toml; CCJIN_MOOT=1 turns it on for one call, CCJIN_MOOT=0 off.
+  With mootx01 on the PATH, a run, learn or reproduce call that does not exit 2, or a learn that exits 2 for a
+  cover gap, files into MOOT, after its answer is written, the flaky, broken, hung, not available and disputed
+  checks it ran, reruns forced by a tool or platform change, learn's cover gaps and unwatched programs, and a
+  reproduce that did not reproduce. The first call of a UTC day also files a summary of each of the 7 days before
+  it that runs.jsonl holds and that is not yet filed. All of a call's filings share 10 s; one that times out
+  pauses the mode for an hour. Output, --json and exit codes do not change.
 
 next: ccjin checks
 "

@@ -44,13 +44,40 @@ fn an_unresolved_commit_names_it() {
 
 #[test]
 fn no_check_file_json_carries_exit_and_next() {
-    let a = seam_answer(&SeamError::NoCheckFile, "run", true);
+    let a = seam_answer(&SeamError::NoCheckFile { untracked: vec![], ran_in: String::new() }, "run", true);
     assert_eq!(a.code, 2);
     assert_eq!(
         a.stdout,
         "{\"verb\":\"run\",\"error\":\"no jin.toml here\",\"exit\":2,\
          \"next\":\"add a jin.toml, or run one command: ccjin run -- <command>\"}\n"
     );
+}
+
+#[test]
+fn an_untracked_check_file_is_named_with_git_add_next() {
+    let e = SeamError::NoCheckFile { untracked: vec!["jin.toml".to_string()], ran_in: "sub".to_string() };
+    let rows: &[(&str, bool, &str)] = &[
+        (
+            "plain, from sub",
+            false,
+            "ccjin: jin.toml is not tracked, so ccjin does not read it\n\
+             next: git add ../jin.toml, then: ccjin checks\n",
+        ),
+        (
+            "json, from sub",
+            true,
+            "{\"verb\":\"run\",\"error\":\"not tracked\",\"paths\":[\"jin.toml\"],\"exit\":2,\
+             \"next\":\"git add ../jin.toml, then: ccjin checks\"}\n",
+        ),
+    ];
+    let mut failures = Vec::new();
+    for (name, json, want) in rows {
+        let a = seam_answer(&e, "run", *json);
+        if a.code != 2 || a.stdout != *want {
+            failures.push(format!("{name}: exit {}, stdout {:?}", a.code, a.stdout));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 #[test]

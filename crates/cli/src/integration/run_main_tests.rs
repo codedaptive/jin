@@ -26,8 +26,9 @@ impl Proving for FakeWorld {
     fn show(&self, _: &Path, _: &ShowArgs) -> Result<Option<Shown>, SeamError> {
         Ok(None)
     }
-    fn run(&self, _: &Path, _: &RunArgs) -> Result<RunOutcome, SeamError> {
+    fn run(&self, folder: &Path, _: &RunArgs) -> Result<RunOutcome, SeamError> {
         Ok(RunOutcome {
+            top: Some(folder.join("repo")),
             reports: vec![CheckReport {
                 id: "unit".into(),
                 kind: "test".into(),
@@ -91,7 +92,20 @@ fn invoke(home: &ScratchHome, args: &[&str]) -> (u8, String, String) {
     let args: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
     let mut out = Vec::new();
     let mut err = Vec::new();
-    let code = crate::run_main(&args, &FakeWorld, &home.0, Some(&home.0), None, Some("s"), 86_400, &mut out, &mut err);
+    let moot = crate::moot::MootEnv::default();
+    let code = crate::run_main_env(
+        &args,
+        &FakeWorld,
+        &home.0,
+        Some(&home.0),
+        None,
+        Some("s"),
+        None,
+        86_400,
+        &moot,
+        &mut out,
+        &mut err,
+    );
     (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
 }
 
@@ -111,11 +125,50 @@ fn text_run_prints_savings_first_next_last_and_logs_the_run() {
     let first = out.lines().next().unwrap();
     assert!(first.starts_with("[ccjin] tokens saved ≈ "));
     assert!(first.contains("vs the raw output of 1 run(s) ≈ 10,000 tok"));
+    assert!(first.ends_with("(estimate)"), "{first}");
     assert!(out.lines().last().unwrap().starts_with("next: "));
     let log = only_log_line(&home);
+    let record: serde_json::Value = serde_json::from_str(&log).unwrap();
+    assert_eq!(record["top"], home.0.join("repo").display().to_string());
+    assert_eq!(record["folder"], home.0.display().to_string());
     assert!(log.contains("\"verb\":\"run\""));
     assert!(log.contains("\"baseline_tokens\":10000"));
     assert!(log.contains("\"time\":\"1970-01-02T00:00:00Z\""));
+}
+
+#[test]
+fn savings_line_switch_records_each_saving() {
+    for (name, config, session, switch, line_on, stderr_lines) in [
+        ("default", None, None, None, false, 0),
+        ("variable on over ignored file", Some("savings_line = maybe\n"), Some("s"), Some("1"), true, 1),
+        ("ignored file in session", Some("savings_line = maybe\n"), Some("s"), None, false, 1),
+    ] {
+        let home = ScratchHome::new();
+        if let Some(config) = config {
+            home.config(config);
+        }
+        let args = vec!["run".to_owned()];
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        let code = crate::run_main_env(
+            &args,
+            &FakeWorld,
+            &home.0,
+            Some(&home.0),
+            None,
+            session,
+            switch,
+            86_400,
+            &crate::moot::MootEnv::default(),
+            &mut out,
+            &mut err,
+        );
+        let out = String::from_utf8(out).unwrap();
+        assert_eq!(code, 0, "{name}: {out}");
+        assert_eq!(String::from_utf8(err).unwrap().lines().count(), stderr_lines, "{name}");
+        assert_eq!(fs::read_to_string(home.log()).unwrap().lines().count(), 1, "{name}");
+        assert_eq!(out.contains("[ccjin] tokens saved ≈ "), line_on, "{name}: {out}");
+    }
 }
 
 #[test]
@@ -129,15 +182,17 @@ fn switched_off_text_savings_still_logs() {
 }
 
 #[test]
-fn invalid_config_warns_once_and_keeps_default_and_exit() {
+fn invalid_config_warns_once_and_keeps_savings_line_off() {
     let home = ScratchHome::new();
     home.config("savings_line = maybe\n");
     let (code, out, err) = invoke(&home, &["run"]);
     assert_eq!(code, 0);
-    assert!(out.lines().next().unwrap().starts_with("[ccjin] tokens saved ≈ "));
     assert_eq!(err.lines().count(), 1);
     assert!(err.ends_with('\n'));
     assert!(err.starts_with("ccjin: ignoring ~/.config/ccjin/config.toml: "));
+    only_log_line(&home);
+    assert_eq!(fs::read_to_string(home.0.join(".local/state/ccjin/runs.jsonl")).unwrap().lines().count(), 1);
+    assert!(!out.contains("[ccjin] tokens saved"), "{out}");
 }
 
 #[test]
@@ -175,3 +230,4 @@ fn unavailable_status_has_next_step_and_does_not_append() {
     assert!(out.lines().last().unwrap().starts_with("next: "));
     assert_eq!(fs::read_to_string(home.log()).unwrap(), "existing\n");
 }
+

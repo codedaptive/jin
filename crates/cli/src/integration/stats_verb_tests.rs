@@ -3,6 +3,70 @@ use super::scratch_repo::Scratch;
 use std::fs;
 
 #[test]
+fn stats_reports_savings_in_window_and_by_repository() {
+    let folder = Scratch::new();
+    let home = Scratch::new();
+    home.write(".local/state/ccjin/runs.jsonl", concat!(
+        "{\"time\":\"1970-01-10T00:00:00Z\",\"top\":\"/work/alpha\",\"folder\":\"/work/alpha\",\"checks\":[]}\n",
+        "{\"time\":\"1970-01-10T00:00:00Z\",\"top\":\"/work/beta\",\"folder\":\"/work/beta\",\"checks\":[]}\n",
+    ));
+    home.write(".local/state/ccjin/savings.jsonl", concat!(
+        "{\"time\":\"1970-01-10T00:00:00Z\",\"top\":\"/work/alpha\",\"folder\":\"/work/alpha/sub\",",
+        "\"verb\":\"run\",\"output_tokens\":20,\"baseline_tokens\":100}\n",
+        "{\"time\":\"1970-01-10T00:00:00Z\",\"top\":\"/work/beta\",\"folder\":\"/work/beta\",",
+        "\"verb\":\"run\",\"output_tokens\":5,\"baseline_tokens\":50}\n",
+        "{\"time\":\"1970-01-10T00:00:00Z\",\"top\":null,\"folder\":\"/work\",",
+        "\"verb\":\"run\",\"output_tokens\":10,\"baseline_tokens\":40}\n",
+        "{\"time\":\"1970-01-10T00:00:00Z\",\"folder\":\"/work\",",
+        "\"verb\":\"run\",\"output_tokens\":3,\"baseline_tokens\":10}\n",
+        "{\"time\":\"1970-01-10T00:00:00Z\",\"top\":\"/work/alpha\",\"folder\":\"/work/alpha\",",
+        "\"verb\":\"run\",\"output_tokens\":50,\"baseline_tokens\":10}\n",
+        "{\"time\":\"1970-01-08T00:00:00Z\",\"top\":\"/work/alpha\",\"folder\":\"/work/alpha\",",
+        "\"verb\":\"run\",\"output_tokens\":0,\"baseline_tokens\":999}\n",
+    ));
+    for json in [true, false] {
+        let mut args = vec!["stats".to_owned(), "--since".to_owned(), "2d".to_owned()];
+        if json { args.push("--json".to_owned()); }
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        let code = crate::run_main_env(
+            &args,
+            &crate::seam::Wired,
+            &folder.0,
+            Some(&home.0),
+            None,
+            None,
+            None,
+            864_000,
+            &crate::moot::MootEnv::default(),
+            &mut out,
+            &mut err,
+        );
+        let out = String::from_utf8(out).unwrap();
+        assert_eq!(code, 0, "{out} {err:?}");
+        if json {
+            let stats: serde_json::Value = serde_json::from_str(&out).unwrap();
+            assert_eq!(stats["tokens_saved"], 162, "{out}");
+            assert!(stats["tokens_estimate"].as_str().is_some_and(|s| !s.is_empty()), "{out}");
+            let repos = stats["repositories"].as_array().unwrap();
+            assert_eq!(repos.len(), 2, "{out}");
+            for (name, expected) in [("alpha", 80), ("beta", 45)] {
+                let repo = repos.iter().find(|repo| repo["name"] == name).unwrap();
+                assert_eq!(repo["tokens_saved"], expected, "{out}");
+            }
+        } else {
+            assert!(out.lines().any(|line| {
+                line.starts_with("ccjin run on this machine since ") && line.contains("≈ 162 tokens saved (estimate)")
+            }), "{out}");
+            for (prefix, expected) in [("  alpha: ", "≈ 80 tokens saved (estimate)"),
+                                       ("  beta: ", "≈ 45 tokens saved (estimate)")] {
+                assert!(out.lines().any(|line| line.starts_with(prefix) && line.contains(expected)), "{out}");
+            }
+        }
+    }
+}
+
+#[test]
 fn run_records_and_stats_without_a_session() {
     let repo = Scratch::fixture();
     let home = Scratch::new();

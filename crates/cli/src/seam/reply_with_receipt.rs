@@ -22,7 +22,7 @@ use std::io::Write;
 /// the test lists no receipt names (spec s7). When the check is parallel (`parallel`, its `parallel` flag), the
 /// removal takes only the check's lock, then the index lock, so it does not wait for other checks in the folder;
 /// otherwise it takes the folder's lock first (spec s11). When they cannot be removed, it says so on stderr and the
-/// answer stands. `verb_run` credits a candidate count once per session.
+/// answer stands. `verb_run` credits a candidate count once per session or working folder.
 pub(crate) fn reply_with_receipt(
     base: CheckReport,
     receipt: &Receipt,

@@ -3,6 +3,7 @@
 //! Over 150 lines: it only declares the folder's modules and test modules, and re-exports.
 mod absent_listing_failed;
 mod answer_written_back;
+mod asked_folder;
 mod broken_reply;
 mod check_base;
 mod check_file_outcome;
@@ -40,6 +41,7 @@ mod left_out_paths;
 mod moved_results_text;
 mod narrowing_for;
 mod narrowings_by_here;
+mod no_check_file_at_receipt;
 mod non_colocated_jj;
 mod not_checked_out_paths;
 mod not_receipt_report;
@@ -61,6 +63,7 @@ mod ran_reply;
 mod read_declared;
 mod read_unless_jj_missing;
 mod receipt_read_once;
+mod refusal;
 mod refusal_answer;
 mod refuse_check_file_problems;
 mod refuse_problems;
@@ -70,6 +73,7 @@ mod reply_with_receipt;
 mod reproduce_receipt;
 mod reproduce_scope;
 mod reproduce_target;
+mod rerun_mismatch;
 mod run_inputs_for;
 mod run_locked;
 mod run_narrowing;
@@ -88,6 +92,7 @@ mod shared_folder;
 mod shared_versions;
 mod shown;
 mod shown_for_key;
+mod sparse_cone;
 pub(crate) mod staged_log_of;
 mod standing_answer;
 mod standing_for_check;
@@ -98,6 +103,7 @@ mod tracked_paths;
 mod unknown_check_files;
 mod unmatched_globs;
 mod unrun_names;
+mod untracked_check_files;
 mod untracked_text;
 mod wired;
 mod wired_clean;
@@ -222,6 +228,8 @@ mod refuse_problems_tests;
 mod refused_notes_tests;
 #[cfg(test)]
 mod replaces_and_settles_tests;
+#[cfg(test)]
+mod rerun_mismatch_tests;
 // It runs git, so it is in the integration group: the unit run skips paths holding `integration::`.
 #[cfg(test)]
 #[path = "run_inputs_for_tests.rs"]
@@ -264,6 +272,8 @@ mod shared_versions_tests;
 #[cfg(test)]
 mod receipt_read_once_tests;
 #[cfg(test)]
+mod sparse_cone_tests;
+#[cfg(test)]
 mod stood_files_tests;
 #[cfg(test)]
 mod store_copy_note_tests;
@@ -273,6 +283,8 @@ mod tracked_paths_tests;
 mod unknown_check_files_tests;
 #[cfg(test)]
 mod unmatched_globs_tests;
+#[cfg(test)]
+mod untracked_check_files_tests;
 #[cfg(test)]
 mod unrun_names_tests;
 // It runs git, so it is in the integration group: the unit run skips paths holding `integration::`.

@@ -1,4 +1,4 @@
-//! usage_answer: the answer to a command line ccjin cannot act on. Tested through run_main_tests.rs.
+//! usage_answer: the answer to a command line ccjin cannot act on. Tested through run_main_env_tests.rs.
 use super::Answer;
 use crate::args::UsageError;
 use crate::exit::ExitStatus;

@@ -18,7 +18,7 @@ fn covered_edit_breaks_run_and_keeps_exit_code() {
 
     let result = dir.run(&check);
     assert_eq!(result.outcome.verdict, Verdict::Broken, "{}", result.outcome.reason);
-    assert_eq!(result.outcome.reason, "covered code changed during the run");
+    assert_eq!(result.outcome.reason, "covered code changed during the run: value.txt");
     assert_eq!(result.outcome.exit_code, Some(0));
     assert!(result.code_before.is_some());
     assert!(result.code_after.is_some());
@@ -139,7 +139,7 @@ fn sealed_run_editing_its_copy_is_broken_and_cleans_up() {
 
     let result = dir.run_with(&check, &options);
     assert_eq!(result.outcome.verdict, Verdict::Broken, "{}", result.outcome.reason);
-    assert_eq!(result.outcome.reason, "covered code changed during the run");
+    assert_eq!(result.outcome.reason, "covered code changed during the run: value.txt");
     assert_eq!(fs::read_to_string(dir.path("value.txt")).unwrap(), "before\n");
     assert_no_sealed_folder(&dir);
 }
@@ -179,7 +179,7 @@ fn caller_before_hash_detects_edit_before_run() {
 
     let result = dir.run_with(&check, &options);
     assert_eq!(result.outcome.verdict, Verdict::Broken, "{}", result.outcome.reason);
-    assert_eq!(result.outcome.reason, "covered code changed during the run");
+    assert_eq!(result.outcome.reason, "covered code changed during the run: value.txt");
     assert_eq!(result.code_before, Some(hash));
 }
 
@@ -195,7 +195,7 @@ fn covered_edit_keeps_junit_entries_and_exit_code() {
 
     let result = dir.run(&check);
     assert_eq!(result.outcome.verdict, Verdict::Broken, "{}", result.outcome.reason);
-    assert_eq!(result.outcome.reason, "covered code changed during the run");
+    assert_eq!(result.outcome.reason, "covered code changed during the run: value.txt");
     assert_eq!(result.outcome.exit_code, Some(0));
     assert_eq!(result.entries.len(), 1);
     assert_eq!(result.entries[0].name, "passes_again");

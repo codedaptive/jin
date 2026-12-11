@@ -14,6 +14,7 @@ fn s5_summary() {
 #[test]
 fn one_check_is_singular() {
     assert_eq!(summary_line(&with(&[Verdict::Receipt(R::Hung)])), "1 check: 1 hung");
+    assert_eq!(summary_line(&with(&[Verdict::Receipt(R::Flaky)])), "1 check: 1 flaky");
 }
 
 #[test]
@@ -27,10 +28,11 @@ fn verdicts_in_verdict_order_whatever_the_check_order() {
         Verdict::Receipt(R::Hung),
         Verdict::Receipt(R::NoTests),
         Verdict::Receipt(R::Failed),
+        Verdict::Receipt(R::Flaky),
         Verdict::Receipt(R::Proven),
     ]);
     assert_eq!(
         summary_line(&checks),
-        "9 checks: 2 proven, 1 failed, 1 no tests, 1 hung, 1 broken, 1 not available, 1 disputed, 1 unproven"
+        "10 checks: 2 proven, 1 failed, 1 flaky, 1 no tests, 1 hung, 1 broken, 1 not available, 1 disputed, 1 unproven"
     );
 }

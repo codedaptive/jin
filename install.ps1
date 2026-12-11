@@ -140,6 +140,21 @@ try {
     $actual = (Get-FileHash -Algorithm SHA256 (Join-Path $tmp $asset)).Hash.ToLowerInvariant()
     if ($actual -ne $expected) { Write-Error "ccjin: checksum mismatch for $asset (expected $expected, got $actual)."; exit 1 }
 
+    # Refuse any archive member that is absolute or climbs out with '..', as install.sh does.
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [IO.Compression.ZipFile]::OpenRead((Join-Path $tmp $asset))
+    try {
+        foreach ($entry in $zip.Entries) {
+            $name = $entry.FullName
+            $parts = $name -split '[\\/]'
+            if ($name -match '^[\\/]' -or $name -match '^[A-Za-z]:' -or $parts -contains '..') {
+                Write-Error "ccjin: archive rejected: unsafe member path '$name'."
+                exit 1
+            }
+        }
+    }
+    finally { $zip.Dispose() }
+
     $extract = Join-Path $tmp 'x'
     Expand-Archive -Path (Join-Path $tmp $asset) -DestinationPath $extract
     $exe = Join-Path $extract 'ccjin.exe'
@@ -164,4 +179,4 @@ if (-not $userPath -or (($userPath -split ';') | ForEach-Object { $_.TrimEnd('\'
 }
 
 & (Join-Path $InstallDir 'ccjin.exe') --version
-Write-Host 'Next: run `ccjin --help` in a repository that has a jin.toml.'
+Write-Host 'Next: in your git repository, run `ccjin init` (where a jin.toml is already committed: `ccjin run`).'

@@ -5,16 +5,16 @@ use std::path::Path;
 
 use ccvcslib::{GitVcs, Vcs};
 use checks::{Check, CheckIndex};
-use receipts::{
-    key_of, now_ms, ran_on_commit_code, reproducible_at_commit, CodePart, Repeated, StagedRunOutput, DEFAULT_TOLERANCE,
-};
+use receipts::{key_of, now_ms, Repeated, StagedRunOutput, DEFAULT_TOLERANCE};
 use runners::reproduce::reproduce_measure_and_versions_in;
 use runners::{CoveredCode, Watch};
 
 use super::check_base::check_base;
 use super::commit_checks::commit_checks;
+use super::no_check_file_at_receipt::no_check_file_at_receipt;
 use super::outside_entries::outside_entries;
 use super::publish_locked::publish_locked;
+use super::refusal::refusal;
 use super::refuse_check_file_problems::refuse_check_file_problems;
 use super::reproduce_receipt::reproduce_receipt;
 use super::reproduce_scope::reproduce_scope;
@@ -30,18 +30,14 @@ use crate::args::ReproduceArgs;
 use crate::record::{claim_number, report_from_run, Against, RunInputs};
 use crate::report::{CheckReport, ReproduceReport, Verdict};
 
-/// What the reason of a receipt that cannot be reproduced from its commit says (spec s14).
-const NOT_CLEAN: &str = "the receipt's folder was not clean and its commit's covered code is not what ran";
-/// What the reason of a receipt that cannot be reproduced at the `--at` commit says.
-const NOT_AT: &str = "the covered code at the --at commit is not what the receipt ran";
-
 /// Runs the check `args` names again at its commit and compares it with the receipt it repeats or the claim, in the
 /// repository holding `folder`, opening the store `.jin/` (made when missing). The folder's check files having problems
 /// is `SeamError::Problems` (exit 2) before anything runs (`refuse_check_file_problems`), or after it when they change
 /// during the run (`reproduce_scope`). The check is read from the commit's own check files (`commit_checks`), one
 /// `CheckIndex` over which gives its numbers and its receipt's definition; one of that id missing there is
-/// `CannotReproduce`. Its outside state (spec s8), read just before the run (`runners::outside_state`), goes in the
-/// receipt; a read that fails broke, naming the entry. It runs through
+/// `CannotReproduce`, and a receipt's own commit with no jin.toml while HEAD's tree holds one is
+/// `NoCheckFileAtReceipt` (`no_check_file_at_receipt`). Its outside state (spec s8), read just before the run
+/// (`runners::outside_state`), goes in the receipt; a read that fails broke, naming the entry. It runs through
 /// `runners::reproduce::reproduce_measure_and_versions_in` in a clean checkout of the commit, its log and scratch in a
 /// `RunScratch`; cargo's cache is the environment's `CARGO_HOME` when set, else `args.cargo_home`, else `cargo-home`
 /// under the run's scratch. A run whose covered code was never read broke, with the run's reason. A repeated receipt
@@ -56,7 +52,8 @@ pub(crate) fn wired_reproduce(folder: &Path, args: &ReproduceArgs) -> Result<Rep
     let mut store = receipts::open_store(&top)
         .map_err(|e| SeamError::Broke(format!("the store .jin/ cannot be opened: {e}")))?;
     let (check_id, commit, first, claim) = reproduce_target(args, &store)?;
-    let (oid, entries, files, checks) = commit_checks(&top, &commit)?;
+    let (oid, entries, files, checks) =
+        commit_checks(&top, &commit).map_err(|e| no_check_file_at_receipt(e, args, &top))?;
     let manifests = receipts::CommitReader::new(&top, &oid)
         .map_err(|e| SeamError::Broke(format!("the code at {oid} cannot be read: {e}")))?;
     let check = checks.iter().find(|check| check.id == check_id).ok_or_else(|| SeamError::CannotReproduce {
@@ -83,11 +80,12 @@ pub(crate) fn wired_reproduce(folder: &Path, args: &ReproduceArgs) -> Result<Rep
         return Err(SeamError::Broke(measure.run.outcome.reason));
     };
     let tolerance = args.tolerance.unwrap_or(DEFAULT_TOLERANCE);
+    let first_verdict = first.as_ref().map(|first| first.receipt.outcome.verdict);
     let against = match (first, claim) {
         (Some(first), _) => match refusal(&first.receipt.code, args.at.is_some(), &code_before) {
             Some(reason) => {
                 let verdict = Verdict::Receipt(measure.run.outcome.verdict);
-                return Ok(cannot(check, verdict, Repeated::Receipt(first.receipt.id), tolerance, reason));
+                return Ok(cannot(check, verdict, &first.receipt, tolerance, reason));
             }
             None => Against::Receipt(Box::new(first)),
         },
@@ -124,27 +122,19 @@ pub(crate) fn wired_reproduce(folder: &Path, args: &ReproduceArgs) -> Result<Rep
     let mut report =
         with_receipt_parts(report_from_run(check_base(check), &receipt, false, file), &|id| store.full_receipt(id));
     report.notes.extend(note);
-    Ok(ReproduceReport { check: report, repeats, tolerance, agreed, past, cannot: None })
+    Ok(ReproduceReport { check: report, repeats, tolerance, agreed, past, cannot: None, first_verdict })
 }
 
 /// The answer for a receipt that cannot be reproduced from its commit, or at the `--at` commit: the run's verdict, no
-/// receipt, not agreed, and `reason`.
-fn cannot(check: &Check, verdict: Verdict, repeats: Repeated, tolerance: f64, reason: &str) -> ReproduceReport {
+/// receipt, not agreed, and `reason`, repeating `first` with its own verdict.
+fn cannot(check: &Check, verdict: Verdict, first: &receipts::Receipt, tolerance: f64, reason: &str) -> ReproduceReport {
     ReproduceReport {
         check: CheckReport { verdict, ..check_base(check) },
-        repeats,
+        repeats: Repeated::Receipt(first.id.clone()),
         tolerance,
         agreed: false,
         past: Vec::new(),
         cannot: Some(reason.to_string()),
+        first_verdict: Some(first.outcome.verdict),
     }
-}
-
-/// Why a receipt that ran `code` cannot be reproduced where the covered code hashes to `commit_code`, or `None` when
-/// it can. At an `--at` commit (`at`) the hashes alone decide: a clean receipt's folder stood at its own commit.
-fn refusal(code: &CodePart, at: bool, commit_code: &str) -> Option<&'static str> {
-    if at {
-        return (!ran_on_commit_code(code, commit_code)).then_some(NOT_AT);
-    }
-    (!reproducible_at_commit(code, commit_code)).then_some(NOT_CLEAN)
 }

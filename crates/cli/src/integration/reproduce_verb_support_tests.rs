@@ -1,4 +1,4 @@
-//! Fixture and helpers of the `ccjin reproduce` integration test: a measure check, run_main and receipt paths, and the
+//! Fixture and helpers of the `ccjin reproduce` integration test: a measure check, run_main_env and receipt paths, and the
 //! tool shim it and the `ccjin run` test ask for a version.
 use std::fs;
 use std::path::PathBuf;
@@ -19,7 +19,20 @@ pub(super) fn invoke(repo: &Scratch, home: &Scratch, args: &[&str]) -> (u8, Stri
     let args: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
     let mut out = Vec::new();
     let mut err = Vec::new();
-    let code = crate::run_main(&args, &crate::seam::Wired, &repo.0, Some(&home.0), None, None, 0, &mut out, &mut err);
+    let moot = crate::moot::MootEnv::default();
+    let code = crate::run_main_env(
+        &args,
+        &crate::seam::Wired,
+        &repo.0,
+        Some(&home.0),
+        None,
+        None,
+        None,
+        0,
+        &moot,
+        &mut out,
+        &mut err,
+    );
     (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
 }
 

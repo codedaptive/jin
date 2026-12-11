@@ -58,8 +58,8 @@ One object: `verb`, `commit`, `checks`, `problems`, `partial`, `exit`, `next`, a
 | `problems` | array of objects | the problems found, in the check file for one; each: `file` (string), `line` (number), `col` (number), `what` (string, what is wrong), `fix` (string, what to do about it). For `checks`: each file under `validation/jin/` that is not a receipt, as `file` (repo-relative), `line` 1, `col` 1, `what`, and `fix` `remove <file>, or restore it from history`; exit 2. For `show <check>`, a check whose folder holds such files: the same problems, exit 6. For `run`: the same problems for each selected check whose folder holds such files; that check is not run, the other checks run as usual and keep the run line and saving; exit 2. `status` and `proven` list no such file as a problem: the check whose folder holds it is unproven, with reason `<file> <what>` for each file, joined by `; `, and next `remove <files>, or restore it|them from history; then: <the usual step>`; exit 6. A file in a folder no declared check owns changes nothing. A file that cannot be read (`Io`) is unchanged. For `checks`: each receipt file it cannot read, with `what` `cannot be read: <error>` and `fix` `make the file readable by ccjin (its permissions), then run again`; exit 5 when no other problem is present, else exit 2 with these listed after the others. For `checks`, `status`, `show` (when no receipt has its id), `init` (when it proposes a jin.toml), `run` and `learn`: each check file ccjin could not check, as `file` (the check file), `line` 1, `col` 1, `what` `ccjin could not check this check file: it is not on disk and the paths this folder leaves out cannot be listed, so it cannot be told left out from deleted: <error>` (a tracked check file missing from disk while the listing fails; `fix` `make the listing work (in a jj folder, where jj runs), then run again`) or `ccjin could not check this check file: it is left out of this folder and what the folder holds for it cannot be read: <error>` (a left-out check file unreadable from the index or `@`; `fix` `make the folder readable (in a jj folder, where jj runs), then run again`); in `checks` these come before the unreadable receipt files, with the same exit rule, except that `checks` answers exit 3, `jj`, when one of these is present, no exit-2 problem is, no receipt file is unreadable, and the folder is a `.jj` folder where jj is not installed; the other verbs answer, first that applies: exit 2 with the check files' problems alone when a check file has one (`reproduce` only for problems, before it runs; `show` only when no receipt has its id) (the check files that could not be checked are not listed then); else exit 3, `jj`, in such a folder; else exit 5 with only these (see the seam error). `status` lists no unreadable receipt file as a problem: the check standing on it is unproven, with reason `receipt <id> cannot be read: <error>`. |
 | `partial` | bool | a `--failed` run: only the tests that had failed were run; false for the other verbs |
 | `exit` | number | the exit code |
-| `next` | string | the next step |
-| `saved` | object | `run` only: present when `CODETEAM_SESSION` is set and not empty, at least one check is counted, and the exit is not 2 with no check run or answered; the tokens-saved count (below) |
+| `next` | string | the next step. A command in it that names a path is written for the folder ccjin ran in: `git add` and, in a cone-mode sparse folder, `git sparse-checkout add` name each path from that folder (`../jin.toml` from `sub/`); in a non-cone one `git sparse-checkout add` runs as `git -C <up> sparse-checkout add`, with its paths from the repository's top; `jj sparse set --add` and `ccwuji need` read paths from the repository's top, so theirs are from the top. A path the reply reports (`paths`, a receipt, a problem line) is from the repository's top. At exit 2 for `run`, `status` and `learn` with no problem to fix, when no check matches: `no check matches: see ccjin checks` with no words asked, `no check matches "<word>"[, "<word>"...]: see ccjin checks` with words asked |
+| `saved` | object | `run` only: present when at least one check is counted, unless the call exits 2 with no check run or answered; in a session or not, and whatever the tokens-saved switch says; the tokens-saved count (below) |
 
 A check file's problems found while `show`, `init` or `reproduce` run are answered in this same shape, with that verb's
 name in `verb` (see the seam error). `reproduce` finds them before its run, so a refused reproduce runs nothing and
@@ -67,10 +67,11 @@ writes no receipt; `show` finds them only when no receipt has its id.
 
 ### saved (ccjin run)
 
-A check is counted at most once per session for each receipt (keyed by session name, check id and receipt id; a new run
-or a new receipt counts again), and at most 8 checks per call: the first 8 not yet counted, in the order the call's runs
-and answers are listed. `counted` lists only those checks; `runs`, `runs_made`, `runs_answered` and `baseline_*` are
-summed over them, and `seconds_saved` is the union of their measured walls (below).
+A check is counted at most once for each receipt (keyed by session name, check id and receipt id; a new run or a new
+receipt counts again). Where `CODETEAM_SESSION` is unset or empty, the working folder ccjin ran in stands for the
+session name, so asking again from the same folder saves nothing more. At most 8 checks are counted per call: the first
+8 not yet counted, in the order the call's runs and answers are listed. `counted` lists only those checks; `runs`,
+`runs_made`, `runs_answered` and `baseline_*` are summed over them, and `seconds_saved` is the union of their measured walls (below).
 
 | Member | Type | Holds |
 |---|---|---|
@@ -100,7 +101,7 @@ summed over them, and `seconds_saved` is the union of their measured walls (belo
 | `problems` | array of objects | one per path a run read that its check's cover leaves out, in order; each: `file`, `line`, `col` (the check's place in its jin.toml), `what` (`check <id> read <path>, which its cover leaves out`), `fix` (`add "<path>" to also`; for a path holding `*` or `?`, `add "<folder>" to also`, the nearest folder above it whose path holds neither, `.` at the top) |
 | `partial` | bool | false |
 | `exit` | number | the first that applies: 2 when no check was selected or a check read a path its cover leaves out; 5 when a check's reads cannot be sorted or a run hung or broke; 3 when a program was not watched or a check's tool is not available; else 0 (a failed run alone is 0) |
-| `next` | string | the next step: for 2, the first problem's `fix`, or with none `no check matches: see ccjin checks`; for 5 and 3, the step to run again or the fix; for 0, that there is nothing to add |
+| `next` | string | the next step: for 2, the first problem's `fix`, or with none `no check matches: see ccjin checks` (with words asked, `no check matches "<word>"[, "<word>"...]: see ccjin checks`); for 5 and 3, the step to run again or the fix; for 0, that there is nothing to add |
 
 What stopped the runs is answered as the seam error (below), with `learn` in `verb`.
 
@@ -233,16 +234,18 @@ Where a check file has a problem, `reproduce` answers before its run with the pr
 
 ## stats
 
-`ccjin stats [--since <time>]`: what the record of runs (runs.jsonl, below) says for the window from `since` to now; it
-starts no check. `--since` takes the `--max-age` grammar (a positive whole number and one of `s`, `m`, `h`, `d`) and
-defaults to 7 days; a `--since` that does not read is a usage error (see the seam error and usage error), exit 2.
+`ccjin stats [--since <time>]`: what the record of runs (runs.jsonl, below) and savings.jsonl (below) say for the window
+from `since` to now; it starts no check. `--since` takes the `--max-age` grammar (a positive whole number and one of
+`s`, `m`, `h`, `d`) and defaults to 7 days; a `--since` that does not read is a usage error (see the
+seam error and usage error), exit 2.
 Members in order:
 
 | Member | Type | Holds |
 |---|---|---|
 | `verb` | string | `stats` |
 | `since` | string | the start of the window, UTC, `YYYY-MM-DDTHH:MM:SSZ` |
-| `record` | bool | false when runs.jsonl has no readable line (a line counts when it is JSON with a readable `time`, whatever its date); then every number is 0 |
+| `record` | bool | false when neither runs.jsonl nor savings.jsonl holds a readable line (a line counts when it is JSON with a readable `time`, whatever its date); then every number is 0 |
+| `tokens_estimate` | string | how `tokens_saved` is counted: `characters / 4 of the raw output the answered and run checks would have shown, less this output` |
 | `calls` | number | `ccjin run` calls recorded inside the window |
 | `checks_run` | number | checks those calls ran (a check with no receipt is neither run nor answered) |
 | `checks_answered` | number | checks a receipt answered. An answer counts once per session (per working folder where the line has no session), check and receipt, and only where its first appearance in the whole record is inside the window |
@@ -250,9 +253,14 @@ Members in order:
 | `answered_unmeasured` | number | counted answers whose recorded line has no start or no wall |
 | `seconds_running` | number | the wall seconds of the runs: within one call, walls that overlap count once; the calls' milliseconds are summed and rounded once, half up |
 | `seconds_saved` | number | the same for the counted answers: the wall seconds the answering receipts' runs took |
-| `repositories` | array of objects | one per repository, sorted by name: `name` (string, the last folder name of the line's `top`), then `calls`, `checks_run`, `checks_answered`, `share_answered`, `answered_unmeasured`, `seconds_running`, `seconds_saved` (numbers, as above, over that repository's lines); a line with `top` null is in the totals only |
+| `tokens_saved` | number | the estimated tokens saved: the sum, over the savings.jsonl lines inside the window, of `baseline_tokens` less `output_tokens`, each line at least 0 |
+| `repositories` | array of objects | one per repository, sorted by name: `name` (string, the last folder name of the line's `top`), then `calls`, `checks_run`, `checks_answered`, `share_answered`, `answered_unmeasured`, `seconds_running`, `seconds_saved`, `tokens_saved` (numbers, as above, over that repository's lines); a line with `top` null, or with no `top`, is in the totals only; a repository named only in savings.jsonl appears with zero counts and its tokens |
 | `exit` | number | 0 |
 | `next` | string | `ccjin run` |
+
+The plain answer: each facts line (the totals, then one per repository) ends `, ≈ N tokens saved (estimate)`. After the
+totals line comes `  tokens saved is an estimate: characters / 4 of the raw output the answered and run checks would
+have shown, less ccjin's output`.
 
 The record: each `ccjin run` call that does not exit 2, or exits 2 beside checks that ran or answered, appends one compact line to `runs.jsonl` in `~/.local/state/ccjin/` (on Windows
 `%LOCALAPPDATA%\ccjin`), unless `stats = false` is set in `~/.config/ccjin/config.toml`. Members in order: `time`
@@ -260,6 +268,16 @@ The record: each `ccjin run` call that does not exit 2, or exits 2 beside checks
 the working folder), `session` (string, only when `CODETEAM_SESSION` is set and not empty) and `checks` (array of
 objects: `id` (string), `receipt` (string or null), `answered` (bool), `verdict` (string), `started_ms` (number or
 null) and `wall_seconds` (number or null, null where unknown)).
+
+MOOT-aware mode (spec s16) adds no member to any answer: the output, `--json` and exit code are the same with it on or
+off. Beside runs.jsonl it keeps `moot-days`, one line for each repository and day already filed (`YYYY-MM-DD`, a tab, the
+repository's top folder as runs.jsonl holds it), and `moot-paused`, the RFC 3339 UTC time a pause ends.
+
+The saving: each `ccjin run` call that has a saving (at least one check counted, not exit 2 with no check run or
+answered) appends one line to `savings.jsonl` beside runs.jsonl, whatever the tokens-saved switch says: `time` (string,
+UTC), `top` (string or null, the repository's top folder; null when no store was opened), `folder` (string, the
+working folder), `verb` (string, `run`), `output_tokens` and `baseline_tokens` (numbers). Older lines have no `top` and
+count in the totals only.
 
 ## clean
 
@@ -292,9 +310,10 @@ below, `exit`, `next`.
 | a needed program is not installed | `error` (string, `not available`), `tool` (string, the missing program; `jj` in a `.jj` folder where jj is not installed, for every verb that stops on the folder's absent-path listing (spec s9): `run` and `learn` when listing the left-out paths fails; `status` and `show` (by check) when reading the folder fails at that listing; `init` when a jin.toml git tracks is not on disk; and `checks`, `status`, `show`, `init` (proposing), `run` and `learn` when a tracked check file is missing from disk and that listing fails (`checks` only when no exit-2 problem is present and no receipt file is unreadable; `status`, `show`, `run`, `learn` and `init` (proposing) only when no check file has a problem, since a problem answers exit 2 first)) | 3 |
 | a program ccjin ran failed. When the folder's absent paths cannot be listed because jj ran and failed (jj not installed is the row above): `run` and `learn` refuse (reason `the paths this folder leaves out cannot be listed: <error>`); `status` answers each check unproven with its reason (`could not tell which paths are absent from the folder: <error>`), not through git; `show` by check is this row, reason `the code check <id> covers cannot be read: could not tell which paths are absent from the folder: <error>`; `checks` answers through git and `init` from disk. Where a tracked check file is missing from disk while the listing fails, left out cannot be told from deleted: `status`, `show`, `run` and `learn` refuse with the check file as a problem ccjin could not check (exit 2 first when a check file has a problem, else exit 5, or 3 `jj` above; see the last row), `checks` names it as a check file it could not check (exit 5 when nothing else is wrong; 3 `jj` above), and `init` writes nothing and exits 5 (3 `jj` above) when the top `jin.toml` is tracked and not on disk; when it proposes, a check file's problem answers exit 2 first | `error` (string, `broken`), `reason` (string) | 5 |
 | `ccjin proven` at a commit with a receipt file git cannot read | `error` (string, `broken`), `reason` (string, `cannot read the commit: git failed: <git error>`); `next` is `the run broke: <reason>; run again`. It is never 2. | 5 |
-| a commit with no check file | `error` (string, `no check file`) | 6 |
+| a commit with no check file | `error` (string, `no check file`); `next` is `add a jin.toml, then: ccjin run`, except for `ccjin reproduce <receipt>` without `--at` when HEAD's tree holds a jin.toml: `ccjin reproduce <receipt> --at HEAD` | 6 |
 | not a git repository, a commit that does not resolve, no check file here, nothing to reproduce, no proposal for `init` | `error` (string, the message itself, e.g. `not a git repository`); for `not a git repository`, `next` is `run ccjin inside a git repository` in a plain folder, `run in a colocated jj folder or a git checkout` in a jj workspace that is not colocated | 2 |
-| `ccjin run` and `ccjin learn`: the selected checks take in paths the folder left out; a check file the folder leaves out is read from the index or `@`, so its checks are declared, and only a selected check that takes in a left-out path is refused (what a check covers, with its `also`, `starts` file and runner's pinning files, but not a path its `ignore` takes out that `also` does not name; a check's own check file; or under `validation/jin/`); nothing runs | `error` (string, `not checked out`), `paths` (array of strings, sorted, each once: every left-out entry a selected check takes in, either a path or a folder named once without a trailing slash, when every tracked path under it is left out and taken in by a selected check; the topmost such folder, never `validation` itself, so a missing `validation/jin/` is `validation/jin`), `checks_by_path` (object: each entry of `paths`, in that order, to the sorted ids of the checks taking it in; for a folder, of any path under it); `next` is one fix for them all: `jj sparse set --add <a> --add <b>` in a jj folder, else `ccwuji need <a>; ccwuji need <b>` where Wuji is installed, else `git sparse-checkout add <a> <b>` | 2 |
+| `ccjin checks`, `run`, `status` and `learn` with no tracked jin.toml and an untracked one on disk at the repository's top or at or under the folder asked (with none on disk, the row above, unchanged) | `error` (string, `not tracked`), `paths` (array of strings, the untracked check files, repository-relative, sorted); `next` is `git add <paths>, then: ccjin checks`, each path written from the folder ccjin ran in (`git add ../jin.toml` from `sub/`) | 2 |
+| `ccjin run` and `ccjin learn`: the selected checks take in paths the folder left out; a check file the folder leaves out is read from the index or `@`, so its checks are declared, and only a selected check that takes in a left-out path is refused (what a check covers, with its `also`, `starts` file and runner's pinning files, but not a path its `ignore` takes out that `also` does not name; a check's own check file; or under `validation/jin/`); nothing runs | `error` (string, `not checked out`), `paths` (array of strings, sorted, each once: every left-out entry a selected check takes in, either a path or a folder named once without a trailing slash, when every tracked path under it is left out and taken in by a selected check; the topmost such folder, never `validation` itself, so a missing `validation/jin/` is `validation/jin`), `checks_by_path` (object: each entry of `paths`, in that order, to the sorted ids of the checks taking it in; for a folder, of any path under it); `next` is one fix for them all: `jj sparse set --add <a> --add <b>` in a jj folder, else `ccwuji need <a>; ccwuji need <b>` where Wuji is installed (both with paths from the top), else, in a cone-mode sparse folder, `git sparse-checkout add <a> <b>` (each path written from the folder ccjin ran in), in a non-cone one `git -C <up> sparse-checkout add /<a> <b/c>`, where `<up>` is the way from the folder ccjin ran in to the top (no `-C` at the top), and a path with no `/` gets a leading `/` while a path with one is written as is | 2 |
 | the check files have problems (for `reproduce`, before its run), or, for `checks`, `run` and `show <check>`, a file under `validation/jin/` that is not a receipt | not this shape: answered as the report above, `problems` filled | per the report (2; 6 for `show`) |
 | a receipt file under `validation/jin/` that `ccjin checks` cannot read, or a check file ccjin could not check (not on disk while the left-out listing fails, or left out and unreadable from the index or `@`; `checks`, `status`, `show`, `init`, `run` and `learn`), and no other problem | not this shape: answered as the report above: `problems` names every such file, `exit` 5, `next` `<files> cannot be read: make it readable, then run ccjin checks again` (`ccjin <verb>` for the other verbs; `<files>` are all of them, joined by `, `; `make them readable` for more than one); a check file not on disk while the left-out listing fails is not "cannot be read" but `<files> cannot be told left out from deleted: make the listing work (in a jj folder, where jj runs)`, alone or after the `cannot be read` part (joined by `; `), then `, then run ccjin <verb> again`; in a `.jj` folder where jj is not installed, the `not available` row (exit 3, `jj`) answers instead, except for `checks` when a receipt file under `validation/jin/` is unreadable (5) | 5 |
 
