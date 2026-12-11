@@ -31,8 +31,8 @@ same inputs. It is not an attestation:
 - When an agent's word is not enough, `ccjin reproduce <receipt>` runs the check again on a clean checkout of the
   receipt's commit and says whether the verdict matches. `ccjin run --fresh` runs whatever the receipts say.
 
-**Measured on one machine.** On the machine where Jin is built, which runs several agent teams, 4,679 of the 30,514
-checks asked for in one week were answered from a receipt (15%). That is 74.8 hours of test runs that were not
+**Measured over one week of our agent teams' runs.** 4,679 of the 30,514
+checks asked for in that week were answered from a receipt (15%). That is 74.8 hours of test runs that were not
 repeated. Your share depends on how often your agents ask about code that has not changed. `ccjin stats --since 7d`
 measures it on your machine ([What it saved](#what-it-saved)).
 
@@ -563,8 +563,7 @@ counts once.
 The time saved is the measured wall time of the runs whose receipts answered: what each of those runs took when it
 ran. It is not a measurement of a run that did not happen.
 
-Here is one week on one machine: the one where Jin is built, which runs several agent teams on their own
-repositories. The command was run on 2026-12-10, and the report then lists each repository on its own line:
+Here is one week of our agent teams' runs. The command was run on 2026-12-10, and the report then lists each repository on its own line:
 
 ```console
 $ ccjin stats --since 7d
@@ -572,7 +571,7 @@ ccjin run on this machine since 2026-12-03T23:49:39Z: 18370 calls, 25835 checks 
 ```
 
 269,177 seconds is 74.8 hours of test runs that were not repeated, because a receipt already answered for that code.
-These figures come from one machine and one set of teams. They are not a benchmark. Your share depends on how often
+These figures are one week of our agent teams' runs. Your share depends on how often
 your agents ask about code that has not changed since the last run. To measure your own, use Jin for a week, then
 run `ccjin stats --since 7d` (or `--since 1d` for one day). The record stays on your machine.
 
