@@ -79,17 +79,51 @@ verify_checksum() {
   fi
 }
 
+fetch_minisign() {
+  ms_base="https://github.com/jedisct1/minisign/releases/download/0.12"
+  if [ "$os" = "macos" ]; then
+    ms_file="minisign-0.12-macos.zip"
+    ms_sha="89000b19535765f9cffc65a65d64a820f433ef6db8020667f7570e06bf6aac63"
+  else
+    ms_file="minisign-0.12-linux.tar.gz"
+    ms_sha="9a599b48ba6eb7b1e80f12f36b94ceca7c00b7a5173c95c3efc88d9822957e73"
+  fi
+  mkdir -p "$1/minisign-bin" || return 1
+  curl -fsSL "$ms_base/$ms_file" -o "$1/$ms_file" || return 1
+  ms_got="$(sha256_file "$1/$ms_file")"
+  if [ "$ms_got" != "$ms_sha" ]; then
+    echo "ccjin: minisign archive sha256 mismatch (expected $ms_sha, got $ms_got)." >&2
+    return 1
+  fi
+  if [ "$os" = "macos" ]; then
+    unzip -q -o "$1/$ms_file" minisign -d "$1/minisign-bin" || return 1
+    ms_bin="$1/minisign-bin/minisign"
+  else
+    tar -xzf "$1/$ms_file" -C "$1/minisign-bin" || return 1
+    if [ "$arch" = "arm64" ]; then ms_dir="aarch64"; else ms_dir="x86_64"; fi
+    ms_bin="$1/minisign-bin/minisign-linux/$ms_dir/minisign"
+  fi
+  [ -f "$ms_bin" ] || return 1
+  chmod 0755 "$ms_bin" || return 1
+  printf '%s\n' "$ms_bin"
+}
+
 verify_minisign() {
   checksums_file="$1"; sig_file="$2"; pub_key_file="$3"
+  minisign_cmd="minisign"
   if ! command -v minisign >/dev/null 2>&1; then
-    echo "ccjin: minisign is required to verify the release signature and was not found." >&2
+    echo "  minisign not found; fetching a pinned copy..."
+    minisign_cmd="$(fetch_minisign "$tmp")" || minisign_cmd=""
+  fi
+  if [ -z "$minisign_cmd" ]; then
+    echo "ccjin: minisign is needed to check the release signature; it was not found and could not be fetched." >&2
     echo "  Debian/Ubuntu:  apt-get install minisign" >&2
     echo "  Arch:           pacman -S minisign" >&2
     echo "  Fedora:         dnf install minisign" >&2
     echo "  Homebrew (any): brew install minisign" >&2
     exit 1
   fi
-  minisign -V -p "$pub_key_file" -m "$checksums_file" -x "$sig_file" \
+  "$minisign_cmd" -V -p "$pub_key_file" -m "$checksums_file" -x "$sig_file" \
     || { echo "ccjin: signature verification FAILED for checksums.txt; do not proceed." >&2; exit 1; }
 }
 
