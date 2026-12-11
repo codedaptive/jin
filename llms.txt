@@ -103,6 +103,8 @@ None of these touches a repository. Your `jin.toml` and the receipts under `vali
 stay. So do each repository's local store, `.jin/`, and the record of runs in `~/.local/state/ccjin/` (on Windows,
 `%LOCALAPPDATA%\ccjin`); delete those two yourself if you want them gone.
 
+**Measure it on your own repository:** give your agent [the test recipe](https://code-chi.ai/try). It works in a scratch clone, never pushes, and reports measured bytes and time against the plain tools.
+
 ## 2. First success in five minutes
 
 These commands work in any git repository. The output is what ccjin printed on macOS in a small Cargo

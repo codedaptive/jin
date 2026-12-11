@@ -89,6 +89,8 @@ curl -fsSL https://raw.githubusercontent.com/codedaptive/jin/main/install.sh | s
 rm -r ~/.local/state/ccjin     # the record of runs that ccjin stats reads
 ```
 
+**Measure it on your own repository:** give your agent [the test recipe](https://code-chi.ai/try). It works in a scratch clone, never pushes, and reports measured bytes and time against the plain tools.
+
 ## What it needs and what it touches
 
 | | |
