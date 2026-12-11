@@ -1,5 +1,5 @@
 {
-  "build": "feef0d5aea5a",
+  "build": "60a8dc5c3d35adca5cf5a1802d8c56348be690f0",
   "check": {
     "definition": {
       "also": [],
@@ -10,7 +10,7 @@
       "env": {},
       "file": "crates/procio/jin.toml",
       "fresh": null,
-      "id": "procio-zone-lib",
+      "id": "procio-zone",
       "ignore": [],
       "kind": "test",
       "level": "zone",
@@ -25,30 +25,51 @@
         "test",
         "--manifest-path",
         "Cargo.toml",
-        "--lib",
-        "--",
-        "integration::"
+        "--test",
+        "run_clean_env",
+        "--test",
+        "run_clean_home",
+        "--test",
+        "run_clean_stderr_log",
+        "--test",
+        "run_logged",
+        "--test",
+        "run_logged_windows",
+        "--test",
+        "run_windows",
+        "--test",
+        "run_windows_cwd",
+        "--test",
+        "which_for",
+        "--test",
+        "run",
+        "--test",
+        "trace_macos",
+        "--test",
+        "trace_linux",
+        "--test",
+        "trace_windows"
       ],
       "runner": "cargo",
       "starts": null,
       "tools": []
     },
-    "definition_hash": "3e582e34be94105ba561ed45129fcccde7edc58f7c5a680ca585d5d46c8b54ce",
-    "id": "procio-zone-lib",
+    "definition_hash": "ec57fe5a9955319f66e809b735d51d811e9bb78d056178fbdc10a405a5de14bf",
+    "id": "procio-zone",
     "kind": "test",
     "level": "zone"
   },
   "code": {
-    "after": "3087d410789b114e790cebe68afa34759ff374644b7385299d1e1c1ce8f8d68b",
-    "before": "3087d410789b114e790cebe68afa34759ff374644b7385299d1e1c1ce8f8d68b",
-    "clean": false,
-    "commit": "96c06b8a5dc7d4e32ead6308fa372d0b8ddb2df6",
+    "after": "2d4c11e227d7094c3ea4e2fa8f09094ab3070b39920ae0cf9c97ffb6c2f0598a",
+    "before": "2d4c11e227d7094c3ea4e2fa8f09094ab3070b39920ae0cf9c97ffb6c2f0598a",
+    "clean": true,
+    "commit": "ce04a4c5e2278939e8bf592b293394f13749fb61",
     "cover": "package",
     "files": {
-      ".gitattributes": "80a5ca22cdb8f60cda37e75c7f4119843298c12bd60c84c9b8f3c1d6b7c94ba2",
+      ".gitattributes": "bc119c1363e341913f66a5eb3029f8a8196e1ca4455daaf8aec92dc5d3836961",
       ".gitignore": "44fc927c9005ee6fdb01d5810d6703d2398b9af06b06814d204cc9483c6d2e64",
-      "Cargo.lock": "e7df837aea2c153d08d8c890f130692c0d6a0d20e95d7225e0074f2eac45a821",
-      "Cargo.toml": "4750fe0500a552ece4a49344f06090a889f98d083b94914611caa698483d2197",
+      "Cargo.lock": "843a9f4ef61ac422f0dddbfd7e9cf6930fdd14289b5bc4bf092f33f980f5057d",
+      "Cargo.toml": "6484e701aed7782c51959f746069116916c7416eb7e1856ab45920f87741251e",
       "LICENSE": "b2af7992da6bef9961df449d7ada518cf62360ee76dc4c6c638419ac9d9fbc28",
       "Makefile": "c8bad45a6d5e55df5a20dd1b38e16f748e073338526aff7a1bd91b2c7e494fd8",
       "NOTICES": "ba7df89ae6b8d7ddd83ace6951b50992420f56d59107946613fa982702a6b230",
@@ -88,7 +109,7 @@
       "crates/procio/src/kill_group_cmd.rs": "57eeda185f29c7fd28c7967d723ad538b349d9f776e6c6400476c7bab38b05bf",
       "crates/procio/src/kill_group_cmd_tests.rs": "93022a300371c4adfd153f6d7eb3a3c6be986b289e9f838d3803ec95efc9be1a",
       "crates/procio/src/kill_timeout.rs": "2c45402765ecf2e43c1e9cc365fa291b320e239bde288d17c9556bbceb4e9950",
-      "crates/procio/src/lib.rs": "fe4d604ca10e03b2717df644ae0a80dddc953d101b8ec861e268da79f4a21ec9",
+      "crates/procio/src/lib.rs": "8a2274a3d3f4c3ec08acd90d16e5c77f69f38ee214f0c213285151cb59f1b897",
       "crates/procio/src/linux/mod.rs": "7d4cbffdcfbd94475f21661133addb8f321984c00e7a6b839dda05493a5b408f",
       "crates/procio/src/linux/parse_proc_stat.rs": "e0ca25c1297e0bbd29d53393f095935ab407fec3c0a5a215696cf98962b134d6",
       "crates/procio/src/linux/parse_proc_stat_tests.rs": "3620687c5c013d5c64f7c0fd53455144b82d6ebdde7078592154e1d48888c32d",
@@ -114,6 +135,7 @@
       "crates/procio/src/proc_error_source.rs": "e81440d8ea67d7d839b5bd961993e645ff98093c860103993fa24ac504f6e2e9",
       "crates/procio/src/proc_error_source_tests.rs": "6b38cf6aba95820d232b818351920bcf9ca664faa7133e92cc9adabf49f7fc16",
       "crates/procio/src/process_row.rs": "61c90da30e39d4894c4d0522d4e05607012192d3ea9e2bbe0ced1139e1325d96",
+      "crates/procio/src/protected_folders.rs": "f3eaf5a82413b5ea33c253281f61054cfbb6e815d36b4455cf3c43cf1df7e6fd",
       "crates/procio/src/ps_cmd.rs": "792b7445ed2822191dad2e134be16a22da96fc557f6c19ed709c73d6f05fe523",
       "crates/procio/src/ps_cmd_tests.rs": "f7cd078e6030bd66e3d46ba1c8fbb0bcd3c186596e5e03034c3a38b1806ec65e",
       "crates/procio/src/read_process_table.rs": "2472672a666650ed32f797824698fd075d96cc425afa28d114ffb5684ee51af3",
@@ -223,7 +245,7 @@
       "crates/procio/src/traced_run.rs": "ad0e3d6137e4dc9e769e7467d46211fba5e750d99bee4d5c3560620448bd4258",
       "crates/procio/src/tree_of.rs": "de941a7cc1b68582471d2975a415666f59259fbe6bc578b67d805159f9d2e9f9",
       "crates/procio/src/tree_of_tests.rs": "b296d53553ab43ed078cdcff99ff1cfe0685b34a61db60058480b80bfa873dc9",
-      "crates/procio/src/under_protected_folder.rs": "a5562243ba4027642fecb1a2790ff00f3b92cc14c626d7b29e0e414fd6df1935",
+      "crates/procio/src/under_protected_folder.rs": "90b92020cd4aaa317c1f9c72975987fbfcedb4b42ca82fd191dd4220f1658477",
       "crates/procio/src/under_protected_folder_tests.rs": "8f59cb78c2def78112f68dab9f2f1b7c6493cc1f257aa738367cb660ab878415",
       "crates/procio/src/unseen.rs": "2c1e13c84a10db74c36242cc2019583949f6a63d14d4fa35a030d76c1a8c9a2b",
       "crates/procio/src/unseen_why.rs": "90706084fb64888de9080fd6e15578813757522e03c410f2cc098d23d4600e6f",
@@ -324,6 +346,9 @@
       "crates/procio/tracelib/windows/wide_cstr.rs": "0222f6ac6babadd36a8025a3178f0adb2736a868b580056ebb1dfdea932c0f24",
       "crates/procio/tracelib/windows/write_record.rs": "de179d122f60afc351dda828e62fa37a3ae38849510bb2133bc68fc27b03aadc",
       "crates/procio/tracelib/windows/write_slot.rs": "c0fcb1e41cccb19f4b6bdc0ef01ac4430458fb31ded34a6979d8d9a052c093ba",
+      "install.ps1": "4f7c57adf1522351cc04d494e96bef8fc323f778f59da050a12ff018434eca53",
+      "install.sh": "7d77a370f7b0d10c0d2033d78c1f63f5b4947c714b5c8d76eaecd5538786d1bb",
+      "llms.txt": "fe5b657e45d521a2109061454f42990a6c8233363017b6309168b5b09595a928",
       "tao.toml": "71204c024606737ea8f620bad524f79265b0a0af0a3fbff7417e3cc116f1b560"
     },
     "paths": [],
@@ -334,10 +359,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "ccc1a9a45ea7c52f",
+  "id": "2fe242dafffbc670",
   "log": {
-    "chars": 1140,
-    "hash": "e2ec887d6c5fb42e70dd13492e4c9a444f438812a041ad3353094692dd9e6097"
+    "chars": 5448,
+    "hash": "7b51b7638063c88a8da36ed4346a28419abde1fecc1a9fa29294922bac6b0552"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -347,25 +372,28 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "1fc0243e99aee553c5e979dc0e9a0fb41c6271325ced201cbca6f3a6c8142219",
+  "signature": "d4662c5e75c0c8d9f6c54fc5d63ac9b50cd7a0db8262c5c6668a8cbc893c7f82",
   "tests": {
-    "earlier_list": "dbd74e9d1ca88fc0",
+    "earlier_list": "e0cc3d8b9b928362",
     "failed": 0,
     "failures": [],
-    "list": "dbd74e9d1ca88fc0",
+    "list": "e0cc3d8b9b928362",
     "missing": [],
-    "passed": 10,
-    "skipped": 0
+    "passed": 37,
+    "skipped": 1,
+    "skipped_names": [
+      "helper_reads_files"
+    ]
   },
   "time": {
-    "build_seconds": 0.03,
-    "cpu_seconds": 0.15,
+    "build_seconds": 14.2,
+    "cpu_seconds": 6.1,
     "load": null,
-    "started_ms": 1796768420397,
-    "wall_seconds": 3.418036125
+    "started_ms": 1796956186092,
+    "wall_seconds": 53.670601584
   },
   "tools": {
-    "cargo": "1.95.0",
-    "rustc": "1.95.0"
+    "cargo": "1.100.1",
+    "rustc": "1.100.1"
   }
 }
