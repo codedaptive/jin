@@ -1,5 +1,5 @@
 {
-  "build": "3fbeeec4c1c01f1bb815789478b920ea593cfd39",
+  "build": "78570cd7ff62bf63a064e4153ae2e2eaf12c3908",
   "check": {
     "definition": {
       "also": [],
@@ -10,7 +10,7 @@
       "env": {},
       "file": "crates/procio/jin.toml",
       "fresh": null,
-      "id": "procio-zone-lib",
+      "id": "procio-zone",
       "ignore": [],
       "kind": "test",
       "level": "zone",
@@ -25,30 +25,51 @@
         "test",
         "--manifest-path",
         "Cargo.toml",
-        "--lib",
-        "--",
-        "integration::"
+        "--test",
+        "run_clean_env",
+        "--test",
+        "run_clean_home",
+        "--test",
+        "run_clean_stderr_log",
+        "--test",
+        "run_logged",
+        "--test",
+        "run_logged_windows",
+        "--test",
+        "run_windows",
+        "--test",
+        "run_windows_cwd",
+        "--test",
+        "which_for",
+        "--test",
+        "run",
+        "--test",
+        "trace_macos",
+        "--test",
+        "trace_linux",
+        "--test",
+        "trace_windows"
       ],
       "runner": "cargo",
       "starts": null,
       "tools": []
     },
-    "definition_hash": "3e582e34be94105ba561ed45129fcccde7edc58f7c5a680ca585d5d46c8b54ce",
-    "id": "procio-zone-lib",
+    "definition_hash": "ec57fe5a9955319f66e809b735d51d811e9bb78d056178fbdc10a405a5de14bf",
+    "id": "procio-zone",
     "kind": "test",
     "level": "zone"
   },
   "code": {
-    "after": "cf20e77aa0ec67eb0bdc66490d1a97354902e7eceeaefecd9e2d9701f558d63d",
-    "before": "cf20e77aa0ec67eb0bdc66490d1a97354902e7eceeaefecd9e2d9701f558d63d",
+    "after": "a5ec0dbb47f1a235673b272df26df6733f456eef5db59d918bb5f199fae15e35",
+    "before": "a5ec0dbb47f1a235673b272df26df6733f456eef5db59d918bb5f199fae15e35",
     "clean": true,
-    "commit": "3fbeeec4c1c01f1bb815789478b920ea593cfd39",
+    "commit": "78570cd7ff62bf63a064e4153ae2e2eaf12c3908",
     "cover": "package",
     "files": {
       ".gitattributes": "bc119c1363e341913f66a5eb3029f8a8196e1ca4455daaf8aec92dc5d3836961",
       ".gitignore": "44fc927c9005ee6fdb01d5810d6703d2398b9af06b06814d204cc9483c6d2e64",
-      "Cargo.lock": "c5c977126e65bde98fdb826126154c63d86f748a3ad168fe41238e5c46ed8417",
-      "Cargo.toml": "4ecd25fe7076c3c167b0dd1b723b20400113dfa7b54d3e43111116a04019ce01",
+      "Cargo.lock": "4f2156387b78073d9beb8789d97bb8b78e7d2fc512f63adb2b93e9a9c1b6c62d",
+      "Cargo.toml": "972f7049d07c46388a12baa92c1cde09acdb6e6abbfb5be20f2d21b8015aa3f1",
       "LICENSE": "1d9affa4c6961df2353c4fe036bd66b1cd84640b4b21a252be91520d0fb91b64",
       "Makefile": "1e1587040816017522a3a74d171e72445affa156e49c99f6521272895a8b28f1",
       "NOTICE": "87429be8fe1a13ddbc195838ec7e7921bcac7ff8510fdef34018178a1ab172aa",
@@ -328,7 +349,7 @@
       "crates/procio/tracelib/windows/write_slot.rs": "c0fcb1e41cccb19f4b6bdc0ef01ac4430458fb31ded34a6979d8d9a052c093ba",
       "install.ps1": "4f7c57adf1522351cc04d494e96bef8fc323f778f59da050a12ff018434eca53",
       "install.sh": "7d77a370f7b0d10c0d2033d78c1f63f5b4947c714b5c8d76eaecd5538786d1bb",
-      "llms.txt": "07b453b034e934f1fc67353500c5a999b9644c3bf90617c85fc79784fcfb43be",
+      "llms.txt": "65134e09c3d5c6c2f95b7e351bdcd901f9fc255798d267d653433e054f4321a0",
       "tao.toml": "32513ed5388141e6c38173c9b65c364756625a7a12bc40c185dafa5192261128"
     },
     "paths": [],
@@ -339,10 +360,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "ce69f067a0b5456a",
+  "id": "22300e6a76dc553f",
   "log": {
-    "chars": 1176,
-    "hash": "1ae132a0e72a284bd1ea6c7994e77c3180134be78673faa7c0fe744543bd52a9"
+    "chars": 5589,
+    "hash": "f0341265262a75a717aeada16e6f56fc089b3773e9ae8d777d5721697e0406f6"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -352,22 +373,25 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "98df7789902117134bbf92137a990bf887995af9561874f7aca78e3d5fd20b76",
+  "signature": "6ace19e4fd962891b1b8e4d1eb3cbfd1754733423e7a212790410447b446d5e5",
   "tests": {
-    "earlier_list": "dbd74e9d1ca88fc0",
+    "earlier_list": "e0cc3d8b9b928362",
     "failed": 0,
     "failures": [],
-    "list": "dbd74e9d1ca88fc0",
+    "list": "e0cc3d8b9b928362",
     "missing": [],
-    "passed": 10,
-    "skipped": 0
+    "passed": 37,
+    "skipped": 1,
+    "skipped_names": [
+      "helper_reads_files"
+    ]
   },
   "time": {
-    "build_seconds": 0.03,
-    "cpu_seconds": 0.28,
+    "build_seconds": 1.77,
+    "cpu_seconds": 12.38,
     "load": null,
-    "started_ms": 1797000994353,
-    "wall_seconds": 5.194890208
+    "started_ms": 1797023835952,
+    "wall_seconds": 31.85779925
   },
   "tools": {
     "cargo": "1.100.1",
