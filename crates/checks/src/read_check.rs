@@ -115,6 +115,8 @@ pub(crate) fn read_check(
 mod read_caller_env;
 #[path = "run_token_name.rs"]
 pub(crate) mod run_token_name;
+#[path = "scratch_home_names.rs"]
+mod scratch_home_names;
 #[cfg(test)]
 #[path = "read_check_defaults_tests.rs"]
 mod read_check_defaults_tests;

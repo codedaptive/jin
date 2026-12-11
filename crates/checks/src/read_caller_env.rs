@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use toml::de::DeTable;
 
 use super::run_token_name::RUN_TOKEN_NAME;
+use super::scratch_home_names::SCRATCH_HOME_NAMES;
 use crate::as_strings::as_strings;
 use crate::value_error::ValueError;
 
@@ -55,6 +56,12 @@ fn refusal(name: &str, env: &BTreeMap<String, String>) -> Option<(String, String
             "remove it from caller_env".to_string(),
         ));
     }
+    if SCRATCH_HOME_NAMES.iter().any(|home| home.eq_ignore_ascii_case(name)) {
+        return Some((
+            format!("`{name}` in `caller_env` is set by reproduce for its scratch home"),
+            "name the variable that holds the folder the tests read, such as the model's own".to_string(),
+        ));
+    }
     let key = env.keys().find(|key| key.eq_ignore_ascii_case(name))?;
     Some((
         format!("`{name}` in `caller_env` is `{key}` in `env`"),
@@ -65,3 +72,6 @@ fn refusal(name: &str, env: &BTreeMap<String, String>) -> Option<(String, String
 #[cfg(test)]
 #[path = "read_caller_env_tests.rs"]
 mod read_caller_env_tests;
+#[cfg(test)]
+#[path = "read_caller_env_home_tests.rs"]
+mod read_caller_env_home_tests;
