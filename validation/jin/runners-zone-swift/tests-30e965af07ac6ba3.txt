@@ -1,0 +1,1 @@
+swift::swift_reports_tests_and_reruns_failed_names

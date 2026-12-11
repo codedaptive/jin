@@ -1,0 +1,89 @@
+{
+  "build": "6c5538c04b02629692646bf08c077ed59c8d4df4",
+  "check": {
+    "definition": {
+      "also": [],
+      "broken_when": [],
+      "cover": [
+        "scripts"
+      ],
+      "env": {},
+      "file": "jin.toml",
+      "fresh": null,
+      "id": "scripts-unit",
+      "ignore": [],
+      "kind": "command",
+      "level": "unit",
+      "limit_secs": null,
+      "numbers": [],
+      "outside": [],
+      "parallel": false,
+      "platforms": [],
+      "results": null,
+      "run": [
+        "sh",
+        "scripts/test_one_tests.sh"
+      ],
+      "runner": null,
+      "starts": null,
+      "tools": []
+    },
+    "definition_hash": "0d50017a743807291e6f8cb8bfe5a68ed0b83a165d78f03893a1d39d9664f317",
+    "id": "scripts-unit",
+    "kind": "command",
+    "level": "unit"
+  },
+  "code": {
+    "after": "06b1be74d7263f06f3548c9baa5854a6987d4f2a354330fd5a9a57ca02c1711e",
+    "before": "06b1be74d7263f06f3548c9baa5854a6987d4f2a354330fd5a9a57ca02c1711e",
+    "clean": true,
+    "commit": "6c5538c04b02629692646bf08c077ed59c8d4df4",
+    "cover": "declared",
+    "files": {
+      "scripts/test_one.sh": "211dae282f2ce3e115e2e2a32bbf6f11ed52a0cc1fdc85d695d158a98ea8c4ba",
+      "scripts/test_one_tests.sh": "60aaec92824c88a69365ad0d9b5b28617268cef101fd0ec3b2178f6380d8051f"
+    },
+    "paths": [
+      "scripts"
+    ],
+    "sealed": false
+  },
+  "durations": {
+    "build": "not_observed",
+    "cpu": "measured",
+    "wall": "measured"
+  },
+  "id": "4032dc03521c1df6",
+  "log": {
+    "chars": 412,
+    "hash": "44b942521b1cf5a3b3413695d42eafc8af2e2d0be18f04515e1d05101c375548"
+  },
+  "machine": "33874ca7ef37",
+  "outcome": {
+    "exit_code": 0,
+    "reason": "",
+    "verdict": "proven"
+  },
+  "platform": "macos-arm64",
+  "replaces": [
+    "c226e3766907b8ca",
+    "b74d33652ef6e2c4"
+  ],
+  "selection": "all",
+  "signature": "79673acd6386e37825a07282313c2444073e222e1456fd5cc774098041f06468",
+  "tests": {
+    "earlier_list": "e3b0c44298fc1c14",
+    "failures": [],
+    "list": "e3b0c44298fc1c14",
+    "missing": [],
+    "not_counted": true
+  },
+  "time": {
+    "build_seconds": null,
+    "cpu_seconds": 0.01,
+    "load": null,
+    "started_ms": 1796988235684,
+    "wall_seconds": 2.3126383329999998
+  },
+  "tools": {}
+}
