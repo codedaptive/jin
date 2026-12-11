@@ -1,4 +1,4 @@
-<img src="docs/assets/jin-hero.png" alt="Code Chi Jin: never re-run a test that already passed. Proof of every run, saved in your repo." width="100%">
+<img src="docs/assets/jin-hero.png" alt="Code Chi Jin: skip tests that already passed on the same code. A receipt for every run, saved in your repo." width="100%">
 
 <div align="center">
 
