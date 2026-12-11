@@ -129,13 +129,33 @@ fn reproduce_measure_and_versions_in_uses_scratch_token() {
 
 #[cfg(target_os = "macos")]
 #[test]
-fn learn_check_uses_token() {
+fn learn_check_with_token_uses_token() {
     let dir = TempDir::new();
     let check = token_check(&dir, "exit 0", "exit /b 0");
-    let result = runners::learn_check(&check, &dir.path(""), &dir.outside("output.log"), &dir.outside("scratch"), &Watch::default());
+    let token = runners::RunToken::make(&runners::run_token_folder(&dir.path(""))).unwrap();
+    let result = runners::learn_check_with_token(&check, &dir.path(""), &dir.outside("output.log"), &dir.outside("scratch"), &Watch::default(), &token);
+    drop(token);
     assert_eq!(result.run.outcome.verdict, Verdict::Proven, "{}", result.run.outcome.reason);
     assert_eq!(captured_token(&dir).parent().unwrap(), dir.path(".jin/tmp"));
     assert!(!dir.path(".jin").exists());
+}
+
+#[test]
+fn run_token_make_names_file_and_why() {
+    let dir = TempDir::new();
+    fs::write(dir.path("blocker"), "not a folder").unwrap();
+    let folder = dir.path("blocker").join("tmp");
+    let reason = runners::RunToken::make(&folder).expect_err("token creation should fail");
+    let prefix = format!(
+        "could not make the run token {}-run-token-",
+        folder.join(std::process::id().to_string()).display()
+    );
+    let rest = reason.strip_prefix(&prefix).expect("reason must name the token path and pid");
+    assert!(rest.len() >= 32, "reason has a short token name: {reason}");
+    let (digits, rest) = rest.split_at(32);
+    assert!(digits.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)), "{reason}");
+    let why = rest.strip_prefix(": ").expect("reason must separate the path from the error");
+    assert!(!why.is_empty(), "reason must say why token creation failed");
 }
 
 #[test]

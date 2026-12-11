@@ -8,7 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 #[cfg(target_os = "macos")]
 use checks::Cover;
 use checks::Kind;
-use runners::{learn_check, Watch};
+use runners::{learn_check_with_token, run_token_folder, RunToken, Watch};
 
 use super::support::{check, TempDir};
 #[cfg(target_os = "macos")]
@@ -23,7 +23,8 @@ fn learn_never_started_skips_folder_read() {
     fs::create_dir(dir.path("")).unwrap();
     fs::create_dir(dir.outside("scratch")).unwrap();
     let check = check(Kind::Command, None, &["true"]);
-    let result = learn_check(&check, &dir.path(""), &dir.outside("output.log"), &dir.outside("scratch"), &Watch::default());
+    let token = RunToken::make(&run_token_folder(&dir.path(""))).unwrap();
+    let result = learn_check_with_token(&check, &dir.path(""), &dir.outside("output.log"), &dir.outside("scratch"), &Watch::default(), &token);
     assert!(result.run.report.is_none());
     assert!(result.left_out.is_empty());
     assert!(result.ignored.is_empty());
@@ -38,7 +39,8 @@ fn learn_moves_earlier_results_to_store() {
     fs::write(dir.path("fixture.xml"), PASSING_XML).unwrap();
     let check = junit_check("cp fixture.xml results.xml", "copy /Y fixture.xml results.xml >nul");
 
-    let result = learn_check(&check, &dir.path(""), &dir.outside("output.log"), &dir.outside("scratch"), &Watch::default());
+    let token = RunToken::make(&run_token_folder(&dir.path(""))).unwrap();
+    let result = learn_check_with_token(&check, &dir.path(""), &dir.outside("output.log"), &dir.outside("scratch"), &Watch::default(), &token);
     assert_eq!(result.run.outcome.verdict, receipts::Verdict::Proven, "{}", result.run.outcome.reason);
     let store = dir.path(".jin/moved-results");
     assert!(store.is_dir(), "moved-results store is missing");
@@ -85,7 +87,8 @@ fn learn_reports_reads_outside_cover_and_honors_also() {
             alive_every: None,
             pass_through: false,
         };
-        let result = learn_check(&check, &dir.path(""), &dir.outside("output.log"), &dir.outside("scratch"), &watch);
+        let token = RunToken::make(&run_token_folder(&dir.path(""))).unwrap();
+        let result = learn_check_with_token(&check, &dir.path(""), &dir.outside("output.log"), &dir.outside("scratch"), &watch, &token);
         assert_eq!(result.run.outcome.verdict, receipts::Verdict::Proven, "also={also}");
         assert_eq!(result.left_out, expected, "also={also}");
         assert!(result.ignored.is_empty(), "also={also}: {:?}", result.ignored);
@@ -137,7 +140,8 @@ fn learn_sorts_reads_using_before_run_manifests() {
             alive_every: None,
             pass_through: false,
         };
-        let result = learn_check(&check, &dir.path(""), &dir.outside("output.log"), &dir.outside("scratch"), &watch);
+        let token = RunToken::make(&run_token_folder(&dir.path(""))).unwrap();
+        let result = learn_check_with_token(&check, &dir.path(""), &dir.outside("output.log"), &dir.outside("scratch"), &watch, &token);
         if result.left_out != want {
             failures.push(format!("{name}: left_out want {want:?}, got {:?}", result.left_out));
         }
