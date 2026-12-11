@@ -84,7 +84,7 @@ output is what ccjin printed on macOS.
 
 You need git and the test tools your checks name (`cargo`, `pytest`, `swift`, `go`, `vitest`, or any command you
 already run). `ccjin` is one binary for macOS (Apple silicon and Intel), Linux (x86_64 and arm64) and Windows (x64
-and arm64). The current release is 0.5.7.
+and arm64). The current release is 0.5.8.
 
 **curl (macOS and Linux).**
 
@@ -98,7 +98,7 @@ verify against the key built into the script, which is the key in `distribution/
 must be signed by Codedaptive and pass Gatekeeper. The signature check needs `minisign`; without it the script
 stops and prints the command that installs it. The binary goes to `~/.ccjin/bin/ccjin` with a link at
 `~/.local/bin/ccjin`. The script ends by printing `ccjin --version`, and tells you when `~/.local/bin` is not on
-your PATH. Run the line again to upgrade. To pin a release, end the line with `| CCJIN_VERSION=v0.5.7 sh`.
+your PATH. Run the line again to upgrade. To pin a release, end the line with `| CCJIN_VERSION=v0.5.8 sh`.
 
 **Homebrew (macOS and Linux).**
 
@@ -119,7 +119,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 It checks the minisign signature on `checksums.txt` first (it fetches a hash-pinned copy of minisign when you have
 none), then the zip's SHA-256, then that `ccjin.exe` carries a valid Authenticode signature. It installs
 `%LOCALAPPDATA%\ccjin\bin\ccjin.exe` and adds that folder to your user PATH; open a new terminal to use it.
-`-ExecutionPolicy Bypass` applies to that one run. `-Version v0.5.7` pins a release.
+`-ExecutionPolicy Bypass` applies to that one run. `-Version v0.5.8` pins a release.
 
 **By hand, the Windows zip included.** Each release at
 [github.com/codedaptive/jin/releases](https://github.com/codedaptive/jin/releases) holds
@@ -147,8 +147,8 @@ sha256sum -c --ignore-missing checksums.txt           # Linux
 It must print your archive's name and `OK`. On Windows, compare the two hashes these print:
 
 ```powershell
-(Get-FileHash .\ccjin-v0.5.7-windows-x64.zip -Algorithm SHA256).Hash.ToLower()
-Select-String ccjin-v0.5.7-windows-x64.zip .\checksums.txt
+(Get-FileHash .\ccjin-v0.5.8-windows-x64.zip -Algorithm SHA256).Hash.ToLower()
+Select-String ccjin-v0.5.8-windows-x64.zip .\checksums.txt
 ```
 
 Then unpack. A tarball holds `ccjin`, `LICENSE` and `README.md`: `tar -xzf` it and put `ccjin` in a folder on your
