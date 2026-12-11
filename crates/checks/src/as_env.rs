@@ -5,10 +5,9 @@ use std::collections::BTreeMap;
 use toml::de::DeValue;
 use toml::Spanned;
 
+use crate::read_check::run_token_name::RUN_TOKEN_NAME;
 use crate::value_error::ValueError;
 
-/// The variables of the table `value`, by name. A value that is not a table is an error at its start; a variable
-/// whose value is not a string is an error at that value.
 pub(crate) fn as_env(value: &Spanned<DeValue<'_>>, field: &str) -> Result<BTreeMap<String, String>, ValueError> {
     let table = value.get_ref().as_table().ok_or_else(|| ValueError {
         at: value.span().start,
@@ -17,13 +16,22 @@ pub(crate) fn as_env(value: &Spanned<DeValue<'_>>, field: &str) -> Result<BTreeM
     })?;
     table
         .iter()
-        .map(|(name, v)| match v.get_ref().as_str() {
-            Some(s) => Ok((name.get_ref().to_string(), s.to_string())),
-            None => Err(ValueError {
-                at: v.span().start,
-                what: format!("the value of `{}` in `{field}` is not a string", name.get_ref()),
-                fix: "write it in quotes".to_string(),
-            }),
+        .map(|(name, v)| {
+            if name.get_ref().eq_ignore_ascii_case(RUN_TOKEN_NAME) {
+                return Err(ValueError {
+                    at: name.span().start,
+                    what: format!("`{}` in `{field}` is set by Jin for each run", name.get_ref()),
+                    fix: format!("remove it from {field}"),
+                });
+            }
+            match v.get_ref().as_str() {
+                Some(s) => Ok((name.get_ref().to_string(), s.to_string())),
+                None => Err(ValueError {
+                    at: v.span().start,
+                    what: format!("the value of `{}` in `{field}` is not a string", name.get_ref()),
+                    fix: "write it in quotes".to_string(),
+                }),
+            }
         })
         .collect()
 }

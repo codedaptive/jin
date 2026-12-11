@@ -35,6 +35,21 @@ fn caller_env_keeps_its_names_in_order_and_refuses_each_bad_one_at_its_entry() {
             refused(52, "`A=1` in `caller_env` holds `=`", "write the variable name only, without `=` or a value"),
         ),
         (
+            "the run token",
+            format!("{MINIMAL}caller_env = [\"CCJIN_RUN_TOKEN\"]\n"),
+            refused(52, "`CCJIN_RUN_TOKEN` in `caller_env` is set by Jin for each run", "remove it from caller_env"),
+        ),
+        (
+            "the run token in another ASCII case",
+            format!("{MINIMAL}caller_env = [\"Ccjin_Run_Token\"]\n"),
+            refused(52, "`Ccjin_Run_Token` in `caller_env` is set by Jin for each run", "remove it from caller_env"),
+        ),
+        (
+            "a longer name that starts with the run token",
+            format!("{MINIMAL}caller_env = [\"CCJIN_RUN_TOKENS\"]\n"),
+            Ok(Check { caller_env: strings(&["CCJIN_RUN_TOKENS"]), ..minimal() }),
+        ),
+        (
             "a string, not a list",
             format!("{MINIMAL}caller_env = \"MODEL_DIR\"\n"),
             refused(51, "`caller_env` is not a list of strings", "write caller_env = [\"...\"]"),

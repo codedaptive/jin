@@ -5,12 +5,10 @@ use std::collections::BTreeMap;
 
 use toml::de::DeTable;
 
+use super::run_token_name::RUN_TOKEN_NAME;
 use crate::as_strings::as_strings;
 use crate::value_error::ValueError;
 
-/// The names `table` lists in `caller_env`, in order; empty when it lists none. A value that is not a list of strings
-/// gives the `as_strings` error; each name that is empty, holds `=`, or is a key of `env` compared without regard to
-/// ASCII case is an error at that entry, and the good names are kept.
 pub(crate) fn read_caller_env(
     table: &DeTable<'_>,
     env: &BTreeMap<String, String>,
@@ -38,7 +36,6 @@ pub(crate) fn read_caller_env(
     kept
 }
 
-/// `None` for a name `caller_env` may list; else what is wrong with it and its fix.
 fn refusal(name: &str, env: &BTreeMap<String, String>) -> Option<(String, String)> {
     if name.is_empty() {
         return Some((
@@ -52,7 +49,12 @@ fn refusal(name: &str, env: &BTreeMap<String, String>) -> Option<(String, String
             "write the variable name only, without `=` or a value".to_string(),
         ));
     }
-    // Spec s4 compares names without regard to ASCII case, so `model_dir` is refused when env sets `MODEL_DIR`.
+    if name.eq_ignore_ascii_case(RUN_TOKEN_NAME) {
+        return Some((
+            format!("`{name}` in `caller_env` is set by Jin for each run"),
+            "remove it from caller_env".to_string(),
+        ));
+    }
     let key = env.keys().find(|key| key.eq_ignore_ascii_case(name))?;
     Some((
         format!("`{name}` in `caller_env` is `{key}` in `env`"),

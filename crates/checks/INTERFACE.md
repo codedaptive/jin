@@ -29,7 +29,13 @@ Lines and columns count from 1; a column counts characters, not bytes.
   names in the order written; not part of the definition), `tools`, `level`, `limit_secs`, `idle_secs`, `results`,
   `broken_when`, `platforms`, `fresh`, `flaky_ok` (spec s9) and `parallel`. It carries no cover positions and no
   measure numbers: `CheckIndex` gives those.
-- `caller_env` refusals, each at the offending entry with its fix: a name that is also a key of `env`, compared
+- `env` refusals: a key that is `CCJIN_RUN_TOKEN`, compared without regard to ASCII case, is refused at that key,
+  since Jin sets it for each run (spec s11) (`ccjin_run_token` in `env` is set by Jin for each run, fix "remove it
+  from env"); a value that is not a string is refused at that value (fix "write it in quotes"). Reading stops at the
+  first refused entry. A near name such as `CCJIN_RUN_TOKENS` is accepted.
+- `caller_env` refusals, each at the offending entry with its fix: `CCJIN_RUN_TOKEN`, compared without regard to
+  ASCII case, since Jin sets it for each run (`Ccjin_Run_Token` in `caller_env` is set by Jin for each run, fix
+  "remove it from caller_env"; this message wins over the clash with `env`); a name that is also a key of `env`, compared
   without regard to ASCII case (`model_dir` in `caller_env` is `MODEL_DIR` in `env`, fix "env already sets it;
   remove it from caller_env"); an empty name (fix "write a variable name, or remove the empty entry"); a name holding
   `=` (fix "write the variable name only, without `=` or a value"). A value that is not a list of strings is refused as
