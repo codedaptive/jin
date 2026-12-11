@@ -37,8 +37,7 @@ repeated. Your share depends on how often your agents ask about code that has no
 measures it on your machine ([What it saved](#what-it-saved)).
 
 [![release](https://img.shields.io/github/v/release/codedaptive/jin?label=release&color=success)](https://github.com/codedaptive/jin/releases)
-![tested on macOS](https://img.shields.io/badge/tested%20on-macOS-blue)
-![built for Linux and Windows](https://img.shields.io/badge/built%20for-Linux%20·%20Windows-lightgrey)
+![tested on macOS, Linux and Windows](https://img.shields.io/badge/tested%20on-macOS%20·%20Linux%20·%20Windows-blue)
 ![license](https://img.shields.io/badge/license-MIT-success)
 
 ## First run
@@ -94,7 +93,7 @@ rm -r ~/.local/state/ccjin     # the record of runs that ccjin stats reads
 
 | | |
 |---|---|
-| **Platforms** | Tested on macOS; built for Linux and Windows. Release builds for macOS (Apple silicon and Intel), Linux (x86_64 and arm64) and Windows (x64 and arm64). The full test suite runs on macOS on Apple silicon before each release. The release workflow builds the Linux and Windows binaries and starts each one (`ccjin --version`); it does not run the test suite on them |
+| **Platforms** | Tested on macOS, Linux (Ubuntu 24.04, run under WSL) and Windows. Release builds for macOS (Apple silicon and Intel), Linux (x86_64 and arm64) and Windows (x64 and arm64). The full test suite runs on macOS on Apple silicon before each release, and it passed on Windows and on Ubuntu 24.04 under WSL, both x86_64, on 2026-12-11, with no test failing; the one check it could not run there is the Swift one, which needs Xcode. The release workflow builds every binary and starts each one (`ccjin --version`); the arm64 builds for Linux and Windows get no more than that |
 | **Required** | git, and the test tools your checks name (`cargo`, `swift`, `pytest`, `go`, `vitest`, ...). The curl installer also needs `minisign`, to check the release's signed checksums |
 | **Writes in your repository** | `jin.toml`, the check file (`ccjin init` drafts it; it never overwrites one). Receipts under `validation/jin/`, which you commit with your work. One line in `.gitattributes` (`ccjin init`). `.jin/`, the local store of logs and an index, which keeps itself out of git. Jin never edits code |
 | **Writes in your home folder** | The binary: `~/.ccjin/bin/ccjin` with a link in `~/.local/bin` from the curl installer, or `~/.local/bin/ccjin` from `ccjin install`. A skill file for Claude Code, Codex or Cursor (`skills/ccjin/SKILL.md` under `~/.claude`, `~/.codex` or `~/.cursor`) only where `ccjin install` writes one. The local records below. It reads `~/.config/ccjin/config.toml` where there is one and never writes it |
@@ -154,8 +153,8 @@ irm https://raw.githubusercontent.com/codedaptive/jin/main/install.ps1 -OutFile 
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-Each prints the installed version at the end; `ccjin --version` shows it again. The current release is 0.5.6, and
-`CCJIN_VERSION=v0.5.6` pins it. To remove it: `sh -s -- --uninstall` after the curl line, `brew uninstall ccjin`, or
+Each prints the installed version at the end; `ccjin --version` shows it again. The current release is 0.5.7, and
+`CCJIN_VERSION=v0.5.7` pins it. To remove it: `sh -s -- --uninstall` after the curl line, `brew uninstall ccjin`, or
 `-Uninstall` on the Windows script.
 
 **From source**, with a current stable Rust toolchain:
