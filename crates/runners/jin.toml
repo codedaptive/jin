@@ -69,8 +69,11 @@ level  = "integration"
 # The heap of a folder read: one folder read of a repository holding a 50 MiB file, then covered_code_in for 50
 # checks, peaks under 5 MiB of heap and holds under 5 MiB of file bytes, by git's ids and by the no-id fallback,
 # Orc-Jin #5340 (for creator #5336), held in tests/validation/folder_read_memory.rs and
-# tests/validation/folder_read_fallback_memory.rs; the tests assert it, and --nocapture keeps their output in
-# the log. tests/validation/reproduce_real_proxy.rs reproduces a check under the machine's real cargo.
+# tests/validation/folder_read_fallback_memory.rs; tests/validation/run_log_memory.rs holds runs with logs of over
+# 200 MiB under 50 MiB of heap; tests/validation/reproduce_real_proxy.rs reproduces a check under the machine's real
+# cargo. The tests assert it, and --nocapture keeps their output in the log. folder_read_fallback_memory.rs (a
+# dangling symlink) and run_log_memory.rs (sh and awk producers) are unix-only, so Windows runs folder_read_memory.rs
+# and reproduce_real_proxy.rs.
 [[check]]
 id     = "runners-validation"
 run    = "cargo test --manifest-path Cargo.toml --release --test validation -- --nocapture"
