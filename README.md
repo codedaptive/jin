@@ -21,9 +21,10 @@ answers from the receipt and does not run it. When something it covers has chang
 **What a receipt is, and what it is not.** A receipt lets agents that work together skip a run already done on the
 same inputs. It is not an attestation:
 
-- It is a plain JSON file in the repository, and anyone who can write to the repository can write one. It carries a
-  check value keyed on the `ccjin` build that wrote it, which catches a receipt edited by hand or copied by mistake.
-  It does not stop one forged with care, since anyone who knows the build can work out the key.
+- It is a plain JSON file in the repository, and anyone who can write to the repository can write one. It is
+  signed, but not as a proof against a writer: the key is made from the `ccjin` build that wrote it, and anyone who
+  knows the build can work it out. The signature catches a receipt edited by hand or copied by mistake, not one
+  forged with care.
 - It is only as right as what its check declares. An input the check does not name, such as an environment variable
   or a fixture outside its cover, can change without the check running again. The table in
   [What makes a check run again](#what-makes-a-check-run-again) lists each case and what to do about it.
@@ -32,8 +33,8 @@ same inputs. It is not an attestation:
 
 **Measured on one machine.** On the machine where Jin is built, which runs several agent teams, 4,679 of the 30,514
 checks asked for in one week were answered from a receipt (15%). That is 74.8 hours of test runs that were not
-repeated. Your share depends on how often your agents ask about code that has not changed. `ccjin stats` measures it
-on your machine ([What it saved](#what-it-saved)).
+repeated. Your share depends on how often your agents ask about code that has not changed. `ccjin stats --since 7d`
+measures it on your machine ([What it saved](#what-it-saved)).
 
 [![release](https://img.shields.io/github/v/release/codedaptive/jin?label=release&color=success)](https://github.com/codedaptive/jin/releases)
 ![platforms](https://img.shields.io/badge/platforms-macOS%20·%20Linux%20·%20Windows-blue)
@@ -499,8 +500,9 @@ next: start the tool by a path outside those folders or make the learning run on
 
 What to do, by case:
 
-- **A `cargo` check that had to link:** run `ccjin learn` once more. With nothing left to build, nothing links, and
-  the whole run is seen.
+- **A `cargo` check that had to link:** in 0.5.4 and 0.5.5, run `ccjin learn` once more. With nothing left to build,
+  nothing links, and the whole run is seen. For `ccjin init`, run `ccjin learn` after it in the same way and add the
+  `also` lines it prints.
 - **A tool you start from a system folder,** such as `/usr/bin/python3`: start one installed elsewhere, such as
   Homebrew's, by its path or ahead of the system one on `PATH`.
 - **A check that must go through a system program,** such as a shell script run by `/bin/sh`: make the learning run
@@ -553,8 +555,8 @@ ccjin run on this machine since 2026-12-03T23:49:39Z: 18370 calls, 25835 checks 
 
 269,177 seconds is 74.8 hours of test runs that were not repeated, because a receipt already answered for that code.
 These figures come from one machine and one set of teams. They are not a benchmark. Your share depends on how often
-your agents ask about code that has not changed since the last run. To measure your own, use Jin for a few days, then
-run `ccjin stats` (or `ccjin stats --since 1d` for one day). The record stays on your machine.
+your agents ask about code that has not changed since the last run. To measure your own, use Jin for a week, then
+run `ccjin stats --since 7d` (or `--since 1d` for one day). The record stays on your machine.
 
 ## Part of Code Chi, works with MOOT
 
