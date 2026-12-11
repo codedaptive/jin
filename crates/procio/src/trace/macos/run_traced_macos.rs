@@ -15,9 +15,10 @@ use crate::clean_run::CleanRun;
 use crate::find_program::find_program;
 use crate::is_executable::is_executable;
 use crate::kept_env::kept_env;
+use crate::measured::Measured;
 use crate::outcome::Outcome;
 use crate::remove_scratch_home::remove_scratch_home;
-use crate::run_clean::run_clean;
+use crate::run_clean_measured::run_clean_measured;
 use crate::trace::macos::parse_report::parse_report;
 use crate::trace::macos::report_record::ReportRecord;
 use crate::trace::macos::trace_env::trace_env;
@@ -31,30 +32,22 @@ const INSERT: &str = "DYLD_INSERT_LIBRARIES";
 
 static NEXT_TRACE: AtomicU64 = AtomicU64::new(0);
 
-/// Runs `spec` with `run_clean`, the tracer library in `DYLD_INSERT_LIBRARIES` ahead of the list the run would
-/// otherwise get, and `JIN_TRACE_DIR` naming the folder the library writes one report file per process into.
-///
-/// The library and the reports live in a trace folder of their own under the system temp folder, not in the
-/// scratch home, which `run_clean` removes before the reports are read. A trace folder that cannot be made gives
-/// `untraced`. The folder is removed after the reports are read; one that cannot be removed is named in one line
-/// on stderr and the result is still returned.
-pub(crate) fn run_traced_macos(spec: &RunSpec, clean: &CleanRun) -> TracedRun {
+pub(crate) fn run_traced_macos(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     let Ok(folder) = make_trace_folder() else { return untraced(spec, clean) };
     let reports = folder.join("reports");
     let mut traced = spec.clone();
     let existing = existing_insert(spec, clean);
     traced.cmd.env.extend(trace_env(&folder.join("libjintrace.dylib"), &reports, existing.as_deref()));
-    let report = run_clean(&traced, clean);
+    let Measured { run: report, other_load } = run_clean_measured(&traced, clean);
     let root = match report.outcome {
         Outcome::NotInstalled | Outcome::CouldNotStart { .. } => None,
         _ => Some(root_program(spec, clean)),
     };
     let (read, unseen) = traced_result(&read_reports(&reports), std::process::id(), root.as_deref());
     if let Err(error) = remove_scratch_home(&folder) {
-        // Not `eprintln!`: it panics when stderr is closed, and the result must still be returned.
         let _ = writeln!(io::stderr(), "could not remove the trace folder {}: {error}", folder.display());
     }
-    TracedRun { report, read, unseen }
+    Measured { run: TracedRun { report, read, unseen }, other_load }
 }
 
 /// Makes `jin-trace-<pid>-<nanos>-<counter>` under the system temp folder, its `reports` folder (both mode 0700,

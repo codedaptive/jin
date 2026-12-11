@@ -98,6 +98,19 @@ impl Drop for ChildGuard {
 }
 
 #[test]
+fn measured_logged_run_reports_other_load() {
+    let dir = TempDir::new();
+    #[cfg(unix)]
+    let cmd = shell("sleep 60", "");
+    #[cfg(windows)]
+    let cmd = idle_tree(&dir);
+    let measured = procio::run_logged_measured(&spec(cmd, &dir));
+    assert_eq!(measured.run.outcome, Outcome::Hung);
+    let load = measured.other_load.expect("other load should be available");
+    assert!((0.0..=1.0).contains(&load), "other load out of range: {load}");
+}
+
+#[test]
 fn leftover_after_success_is_stopped() {
     let dir = TempDir::new();
     #[cfg(unix)]

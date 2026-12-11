@@ -1,24 +1,16 @@
-//! `untraced`: a run the tracer cannot watch.
-//!
-//! No sibling unit tests: it starts a real program, which a unit test may not.
-
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use crate::clean_run::CleanRun;
-use crate::run_clean::run_clean;
+use crate::measured::Measured;
+use crate::run_clean_measured::run_clean_measured;
 use crate::traced_run::TracedRun;
 use crate::unseen::Unseen;
 use crate::unseen_why::UnseenWhy;
 use crate::RunSpec;
 
-/// Runs `spec` unwatched, so the run's verdict is still shown, and names its program as `TracerCannotStart`: `read`
-/// is empty because nothing was watched, not because nothing was read. Not a `CouldNotStart` outcome, which would
-/// say the program itself could not start.
-pub(crate) fn untraced(spec: &RunSpec, clean: &CleanRun) -> TracedRun {
-    TracedRun {
-        report: run_clean(spec, clean),
-        read: BTreeSet::new(),
-        unseen: vec![Unseen { program: PathBuf::from(&spec.cmd.program), why: UnseenWhy::TracerCannotStart }],
-    }
+pub(crate) fn untraced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
+    let Measured { run: report, other_load } = run_clean_measured(spec, clean);
+    let unseen = vec![Unseen { program: PathBuf::from(&spec.cmd.program), why: UnseenWhy::TracerCannotStart }];
+    Measured { run: TracedRun { report, read: BTreeSet::new(), unseen }, other_load }
 }

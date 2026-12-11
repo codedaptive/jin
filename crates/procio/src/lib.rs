@@ -48,8 +48,17 @@ mod linux;
 #[cfg(any(unix, windows))]
 mod logged_command;
 #[cfg(any(unix, windows))]
+mod machine_busy_between;
+#[cfg(any(unix, windows))]
+mod machine_cpu;
+#[cfg(any(target_os = "macos", test))]
+mod macos;
+#[cfg(any(unix, windows))]
 mod make_scratch_home;
+mod measured;
 mod outcome;
+#[cfg(any(unix, windows))]
+mod other_load;
 mod output;
 #[cfg(any(unix, windows))]
 mod output_bytes;
@@ -71,6 +80,8 @@ mod process_row;
 mod protected_folders;
 #[cfg(all(unix, not(target_os = "linux")))]
 mod ps_cmd;
+#[cfg(any(unix, windows))]
+mod read_machine_cpu;
 #[cfg(all(unix, not(target_os = "linux")))]
 mod read_process_table;
 #[cfg(any(unix, windows))]
@@ -88,16 +99,20 @@ mod run;
 #[cfg(any(unix, windows))]
 mod run_clean;
 #[cfg(any(unix, windows))]
+mod run_clean_measured;
+#[cfg(any(unix, windows))]
 mod run_clean_watched;
 #[cfg(any(unix, windows))]
 mod run_logged;
+#[cfg(any(unix, windows))]
+mod run_logged_measured;
 mod run_report;
 mod run_spec;
 mod run_spec_new;
 #[cfg(any(unix, windows))]
 mod run_traced;
-// Process-table readers and the tree they find: on Windows the job's accounting gives the CPU and the job holds
-// the tree.
+#[cfg(any(unix, windows))]
+mod run_traced_measured;
 #[cfg(unix)]
 mod sample_tree_cpu;
 #[cfg(any(unix, windows))]
@@ -155,6 +170,7 @@ use windows::watch_run;
 
 pub use clean_run::CleanRun;
 pub use cmd::Cmd;
+pub use measured::Measured;
 pub use outcome::Outcome;
 pub use output::Output;
 pub use proc_error::ProcError;
@@ -164,10 +180,16 @@ pub use run_report::RunReport;
 #[cfg(any(unix, windows))]
 pub use run_clean::run_clean;
 #[cfg(any(unix, windows))]
+pub use run_clean_measured::run_clean_measured;
+#[cfg(any(unix, windows))]
 pub use run_logged::run_logged;
+#[cfg(any(unix, windows))]
+pub use run_logged_measured::run_logged_measured;
 pub use run_spec::RunSpec;
 #[cfg(any(unix, windows))]
 pub use run_traced::run_traced;
+#[cfg(any(unix, windows))]
+pub use run_traced_measured::run_traced_measured;
 pub use traced_run::TracedRun;
 pub use under_protected_folder::under_protected_folder;
 pub use unseen::Unseen;
@@ -203,6 +225,10 @@ mod hang_watch_observe_tests;
 mod kept_env_tests;
 #[cfg(all(test, unix))]
 mod kill_group_cmd_tests;
+#[cfg(all(test, any(unix, windows)))]
+mod machine_busy_between_tests;
+#[cfg(all(test, any(unix, windows)))]
+mod other_load_tests;
 #[cfg(test)]
 mod output_tests;
 #[cfg(all(test, unix, not(target_os = "linux")))]

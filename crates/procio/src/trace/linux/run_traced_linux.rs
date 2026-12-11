@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use crate::clean_run::CleanRun;
+use crate::measured::Measured;
 use crate::traced_run::TracedRun;
 #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
 use crate::unseen::Unseen;
@@ -28,7 +29,7 @@ use crate::RunSpec;
 ///
 /// Every ptrace request comes from the calling thread, the one that started the program: Linux accepts requests
 /// on a tracee only from the thread that traces it. The start, the watch and the stop all run on it.
-pub(crate) fn run_traced_linux(spec: &RunSpec, clean: &CleanRun) -> TracedRun {
+pub(crate) fn run_traced_linux(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
     {
         traced(spec, clean)
@@ -39,15 +40,16 @@ pub(crate) fn run_traced_linux(spec: &RunSpec, clean: &CleanRun) -> TracedRun {
     }
 }
 
-/// The traced run, as `run_traced_linux` says, on an architecture the tracer reads.
 #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
-fn traced(spec: &RunSpec, clean: &CleanRun) -> TracedRun {
+fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     use std::io::{self, Write};
     use std::time::Instant;
 
     use crate::kept_env::kept_env;
     use crate::make_scratch_home::make_scratch_home;
+    use crate::other_load::other_load;
     use crate::outcome::Outcome;
+    use crate::read_machine_cpu::read_machine_cpu;
     use crate::remove_scratch_home::remove_scratch_home;
     use crate::run_report::RunReport;
     use crate::scratch_env::scratch_env;
@@ -58,6 +60,7 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> TracedRun {
     use crate::watch_run::watch_run;
 
     let start = Instant::now();
+    let before = read_machine_cpu();
     let mut read = BTreeSet::new();
     let mut unseen = Vec::new();
     let home = if clean.scratch_home {
@@ -66,7 +69,7 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> TracedRun {
             Err(error) => {
                 let reason = format!("could not make the scratch home: {error}");
                 let report = RunReport { outcome: Outcome::CouldNotStart { reason }, wall: start.elapsed(), cpu: None };
-                return TracedRun { report, read, unseen };
+                return Measured { run: TracedRun { report, read, unseen }, other_load: None };
             }
         }
     } else {
@@ -96,9 +99,11 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> TracedRun {
     };
     if let Some(home) = home {
         if let Err(error) = remove_scratch_home(&home) {
-            // Not `eprintln!`: it panics when stderr is closed, and the report must still be returned.
             let _ = writeln!(io::stderr(), "could not remove the scratch home {}: {error}", home.display());
         }
     }
-    TracedRun { report: RunReport { outcome, wall: start.elapsed(), cpu }, read, unseen }
+    let wall = start.elapsed();
+    let after = read_machine_cpu();
+    let other_load = other_load(before.as_ref(), after.as_ref(), cpu, wall);
+    Measured { run: TracedRun { report: RunReport { outcome, wall, cpu }, read, unseen }, other_load }
 }

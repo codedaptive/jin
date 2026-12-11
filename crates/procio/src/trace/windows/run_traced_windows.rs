@@ -12,6 +12,7 @@ use std::path::Path;
 
 use crate::clean_run::CleanRun;
 use crate::make_scratch_home::make_scratch_home;
+use crate::measured::Measured;
 use crate::remove_scratch_home::remove_scratch_home;
 use crate::run_clean_watched::run_clean_watched;
 use crate::run_spec::RunSpec;
@@ -24,14 +25,7 @@ use crate::traced_run::TracedRun;
 use crate::unseen::Unseen;
 use crate::unseen_why::UnseenWhy;
 
-/// Makes a trace folder of its own (`make_scratch_home`, whatever `clean.scratch_home` says) and writes the library
-/// and its reports folder there (`write_tracelib`); when either fails, what was made is removed and the run runs
-/// untraced (`untraced`), its program named as `TracerCannotStart`. Otherwise runs `spec` as `run_clean` does,
-/// watched by `watch_traced`, then reads the reports before the trace folder is removed. `read` is every path the reports
-/// hold; `unseen` is each process of the run with no report (`collect_trace`), then what `watch_traced` could not
-/// watch. A program that never started is one `Unseen` naming it as `NotInjected`. A trace folder that cannot be
-/// removed is named in one line on stderr and the answer is still returned.
-pub(crate) fn run_traced_windows(spec: &RunSpec, clean: &CleanRun) -> TracedRun {
+pub(crate) fn run_traced_windows(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     let program = Path::new(&spec.cmd.program);
     let Ok(folder) = make_scratch_home() else {
         return untraced(spec, clean);
@@ -44,7 +38,7 @@ pub(crate) fn run_traced_windows(spec: &RunSpec, clean: &CleanRun) -> TracedRun 
     let mut root = None;
     let mut joined = Vec::new();
     let mut watch_unseen = Vec::new();
-    let report = run_clean_watched(spec, clean, |spec, child, start| {
+    let Measured { run: report, other_load } = run_clean_watched(spec, clean, |spec, child, start| {
         root = Some(child.id());
         watch_traced(spec, child, start, &library, &mut joined, &mut watch_unseen)
     });
@@ -55,7 +49,7 @@ pub(crate) fn run_traced_windows(spec: &RunSpec, clean: &CleanRun) -> TracedRun 
         None => (BTreeSet::new(), vec![Unseen { program: program.to_path_buf(), why: UnseenWhy::NotInjected }]),
     };
     unseen.extend(watch_unseen);
-    TracedRun { report, read, unseen }
+    Measured { run: TracedRun { report, read, unseen }, other_load }
 }
 
 /// Removes the trace folder; a failure is one line on stderr.
