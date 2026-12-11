@@ -11,7 +11,9 @@ Section 5 and section 8, the sparse refusal's git step:
 - Git's escapes are made only in a non-cone folder.
 - In a cone folder, git takes folders only:
   - each path is written as it is, from the folder `ccjin` ran in;
-  - a left-out file is named by its folder, each folder once;
+  - a left-out file is named by its folder, each folder once, and a folder under another named folder is not named;
+  - a left-out file at the top of the repository is not named; where only top files are left out, the step is
+    `git sparse-checkout reapply` (added the same day, Coord-cli #8930);
   - a path that holds any of `* ? [ ] \` makes the command carry `--skip-checks`.
 
 Section 4, a check with no file:
@@ -34,6 +36,7 @@ repository on git 2.56.0 gave:
 | cone | `a*b` with `--skip-checks` | brought in `a*b`, not `ab` |
 | cone | `a\*b` with `--skip-checks` | matched nothing |
 | cone | `out/data.txt` | refused: "is not a directory" |
+| cone | `out`, with `top.txt` marked skip-worktree and gone | brought in `out/f`, and `top.txt` came back too |
 
 So in a cone folder git escapes the path itself. Escaping it first makes it match nothing, and without
 `--skip-checks` git refuses any path holding a pattern character. Cone mode cannot bring in one file, so the fix names
