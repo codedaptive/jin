@@ -19,8 +19,9 @@ enum Step {
 }
 
 /// Each failing test's `(binary, name, place, message)` from the panic lines of `log`, colour stripped, in output
-/// order. The binary is the section the panic is in, as `binary_header` opens them, empty before any:
-/// libtest's `---- name stdout ----` sections follow their own binary's results, and nextest's
+/// order, the place as the tool printed it (`read_exited` turns its `\` into `/` on Windows). The binary is the
+/// section the panic is in, as `binary_header` opens them, empty before any: libtest's `---- name stdout ----`
+/// sections follow their own binary's results, and nextest's
 /// `--- STDERR: <binary-id> <name> ---` blocks, and its retries' `--- TRY <n> STDERR: <binary-id> <name> ---`
 /// blocks, name theirs, so a test that failed more than once has a detail for each failed try, in try order.
 /// Both panic formats are read: rustc's current

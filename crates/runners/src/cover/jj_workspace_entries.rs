@@ -59,7 +59,9 @@ fn left_out(dir: &Path) -> LeftOut {
     let Ok(Ok(held)) = jj_read(dir, &["file", "list", "-r", "@"]).map(String::from_utf8) else {
         return LeftOut::default();
     };
-    left.held = held.lines().filter(|line| !line.is_empty()).map(str::to_owned).collect();
+    // jj may print each path with the platform's separator (`vendor\kept.txt` on Windows); every path here is
+    // `/`-joined.
+    left.held = held.lines().filter(|line| !line.is_empty()).map(|line| slash_path(Path::new(line))).collect();
     for path in &left.held {
         left.files.remove(path);
     }

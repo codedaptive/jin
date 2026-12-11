@@ -151,6 +151,7 @@ pinning::paths_readme
 pinning::paths_toolchain
 pinning::repository_lock
 pinning::repository_toolchain
+place_slashes::place_slashes_follow_the_platform_without_changing_the_message
 pytest::missing_pytest_fails_the_row
 pytest::missing_pytest_fails_the_row_inner
 pytest::plain_form_entries

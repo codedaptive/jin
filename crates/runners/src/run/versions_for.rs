@@ -13,7 +13,8 @@ use super::versions_with::versions_with;
 /// Tool name to version for `check`'s run (spec s7), as `versions_with` gives it, each tool asked by `version_output`
 /// from `base`'s folder and with `base`'s environment on top of Jin's own, which the runner's `version_probe`
 /// also reads; a tool with a `tool_form` row (go) is asked its row's way whatever the runner. The runner's
-/// `probe_plan` reads the repository's files from disk under the root `base`'s folder is in, so a lock that names a
+/// `probe_plan` reads the repository's files from disk under the root `base`'s folder is in (on Windows a
+/// yarn run's vitest probe also reads package.json and yarn.json files, above the root too), so a lock that names a
 /// launcher's pytest leaves it unasked and unrecorded, and a launcher it cannot ask records it `(unreadable)`, as
 /// `versions_with` says; any other tool the runner records, or the check declares, that cannot be run or read is
 /// `(unreadable)`.

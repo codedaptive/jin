@@ -7,7 +7,8 @@ pub struct TestEntry {
     pub name: String,
     /// How the test ended.
     pub outcome: TestOutcome,
-    /// Where a failure happened, `file:line` or `file:line:col`, when the output gives it.
+    /// Where a failure happened, `file:line` or `file:line:col`, when the output gives it, as the tool printed it
+    /// except that on Windows its file path has each `\` turned into `/`.
     pub place: Option<String>,
     /// The failure's message, when the output gives it.
     pub message: Option<String>,

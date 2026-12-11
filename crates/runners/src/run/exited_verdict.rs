@@ -8,6 +8,7 @@ use receipts::{Outcome, Verdict};
 use super::flaky_verdict::flaky_verdict;
 use super::reader::Reader;
 use crate::command::command_verdict;
+use crate::entry::place_slashes;
 use crate::runner::RunLeft;
 use crate::text::RunLog;
 use crate::TestEntry;
@@ -23,8 +24,31 @@ use crate::TestEntry;
 /// (`flaky_verdict`); a `failed` one stays `failed` with that entry kept flaky.
 /// A runner with no `read_run` gives `not available` naming it. `read_exited` then lets `cannot_execute` replace a
 /// non-zero exit's outcome for exit 126 or 127, or cargo's could-not-execute line, unless the log holds a line that
-/// says the run broke (`broken_line`).
+/// says the run broke (`broken_line`). With `slashes`, each entry's place, a runner's or a command's counted
+/// runner's, has each `\` turned into `/` (`place_slashes`), its name and message left as read; without it the
+/// entries come back as read.
+#[allow(clippy::too_many_arguments)] // the run's own parts, as `read_exited` holds them, and its platform's slashes
 pub(crate) fn exited_verdict<'a>(
+    reader: Reader,
+    counted: Option<Reader>,
+    broken_when: &'a [String],
+    cargo_home: Option<&'a OsStr>,
+    code: i32,
+    log: &'a RunLog<'a>,
+    results: Option<Result<Box<dyn BufRead + 'a>, String>>,
+    slashes: bool,
+) -> (Outcome, Vec<TestEntry>) {
+    let (outcome, mut entries) = read_verdict(reader, counted, broken_when, cargo_home, code, log, results);
+    if slashes {
+        for place in entries.iter_mut().filter_map(|entry| entry.place.as_mut()) {
+            *place = place_slashes(place);
+        }
+    }
+    (outcome, entries)
+}
+
+/// The outcome and entries of `exited_verdict`, before any place is given `/`.
+fn read_verdict<'a>(
     reader: Reader,
     counted: Option<Reader>,
     broken_when: &'a [String],

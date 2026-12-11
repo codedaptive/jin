@@ -82,9 +82,12 @@ pub fn git(dir: &TempDir, args: &[&str]) {
 
 /// Fails the test when `program --version` does not run and exit 0: a missing tool is "could not finish", never a
 /// pass. The check that runs the test declares the tool in its jin.toml tools (cargo excepted: the cargo runner adds
-/// it), so a machine without it gets "not available" before any test runs.
+/// it), so a machine without it gets "not available" before any test runs. The program is the file `procio::which`
+/// finds on PATH: on Windows that reads PATHEXT, so `vitest` is npm's `vitest.cmd` shim, which a bare
+/// `Command::new("vitest")` does not find.
 pub fn require_tool(program: &str) {
-    let runs = Command::new(program).arg("--version").output().is_ok_and(|output| output.status.success());
+    let runs = procio::which(program)
+        .is_some_and(|path| Command::new(path).arg("--version").output().is_ok_and(|output| output.status.success()));
     assert!(runs, "could not finish: {program} --version did not run and exit 0");
 }
 

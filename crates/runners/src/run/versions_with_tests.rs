@@ -24,7 +24,7 @@ fn versions_with_uses_inherited_rustc_and_probes_declared_tools() {
     let poetry_lock = Some("[[package]]\nname = \"pytest\"\nversion = \"9.1.1\"\n");
     let yarn = check(Kind::Test, Some("vitest"), &["yarn", "vitest", "run"]);
     // Label, check, inherited RUSTC, /repo/poetry.lock, expected asks, expected versions.
-    let rows = [
+    let mut rows = vec![
         ("inherited rustc", cargo(), Some("/opt/x/rustc"), None,
             vec![("cargo", vec!["--version"]), ("/opt/x/rustc", vec!["--version"])],
             vec![("cargo", "1.82.0"), ("rustc", "1.70.0")]),
@@ -49,6 +49,10 @@ fn versions_with_uses_inherited_rustc_and_probes_declared_tools() {
             vec![("node", vec!["--version"]), ("yarn", vec!["--silent", "exec", "--", "vitest", "--version"])],
             vec![("node", "26.12.0"), ("vitest", "4.1.12")]),
     ];
+    // On Windows the yarn probe reads the disk; vitest_probe_form_tests proves the Windows yarn form.
+    if cfg!(windows) {
+        rows.retain(|row| row.0 != "vitest through yarn");
+    }
     let mut failures = Vec::new();
     for (label, check, rustc, lock, expected_calls, expected_versions) in rows {
         let cwd = if check.file == "sub/jin.toml" { "/repo/sub" } else { "/repo" };

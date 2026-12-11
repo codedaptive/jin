@@ -14,10 +14,11 @@ use super::vitest_version_probe::vitest_version_probe;
 use super::vitest_versions::vitest_versions;
 use crate::runner::Runner;
 
-/// A vitest check: its output is read, it needs `node`, and it records node's and vitest's versions. vitest is a
-/// node program that usually runs from `node_modules` through npx, pnpm, yarn or node, so vitest itself is not looked
-/// up on PATH: it is asked through the program the run starts, and where Jin cannot tell which vitest runs it is
-/// recorded `(unreadable)` (`vitest_probe_plan`).
+/// A vitest check: its output is read, it needs `node`, and it records node's and vitest's versions. vitest is a node
+/// program that usually runs from `node_modules` through npx, pnpm, yarn or node, so vitest itself is never looked up
+/// on the process PATH: it is asked through the program the run starts (on Windows, for yarn, the first `vitest` found
+/// under PATHEXT in the bin folders yarn puts first), and where Jin cannot tell which vitest runs it is recorded
+/// `(unreadable)` (`vitest_probe_plan`).
 pub(crate) const RUNNER: Runner = Runner {
     name: "vitest",
     pinning_files: pinning_files(),
