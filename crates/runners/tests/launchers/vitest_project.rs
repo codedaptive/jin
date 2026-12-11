@@ -12,7 +12,14 @@ pub fn exercise(words: &[&str]) {
     #[cfg(unix)]
     std::os::unix::fs::symlink(&vitest, dir.path("node_modules/.bin/vitest")).unwrap();
     #[cfg(windows)]
-    super::support::script(&dir.path("node_modules/.bin/vitest"), "", &format!("\"{}\" %*\r\n", vitest.display()));
+    {
+        super::support::script(&dir.path("node_modules/.bin/vitest"), "", &format!("\"{}\" %*\r\n", vitest.display()));
+        // yarn 1 registers each node_modules/.bin entry under its file name, so `vitest.cmd` alone is no `vitest`
+        // command. npm lays out an extensionless shim beside each .cmd; written here the same way, it names the
+        // command, and cmd.exe, given its path with no extension, runs `vitest.cmd` through PATHEXT.
+        fs::write(dir.path("node_modules/.bin/vitest"), format!("#!/bin/sh\nexec \"{}\" \"$@\"\n", vitest.display()))
+            .unwrap();
+    }
     fs::write(dir.path("sample.test.js"), r#"
 const fs = require('node:fs');
 describe('launcher', () => {

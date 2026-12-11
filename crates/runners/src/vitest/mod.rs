@@ -34,7 +34,9 @@ mod failed_block;
 mod failed_block_read;
 mod failed_command;
 mod is_js_launcher;
+mod json_string;
 mod node_vitest_at;
+mod package_workspaces;
 mod pinning_files;
 mod ran_no_tests;
 mod reach_command;
@@ -50,6 +52,8 @@ mod vitest_read;
 mod vitest_verdict;
 mod vitest_version_probe;
 mod vitest_versions;
+mod workspace_member;
+mod yarn_bin_folders;
 
 #[cfg(test)]
 mod broken_phrases_tests;
@@ -58,7 +62,11 @@ mod build_errors_tests;
 #[cfg(test)]
 mod failed_command_tests;
 #[cfg(test)]
+mod json_string_tests;
+#[cfg(test)]
 mod node_vitest_at_tests;
+#[cfg(test)]
+mod package_workspaces_tests;
 #[cfg(test)]
 mod pinning_files_tests;
 #[cfg(test)]
@@ -81,6 +89,10 @@ mod vitest_verdict_tests;
 mod vitest_version_probe_tests;
 #[cfg(test)]
 mod vitest_versions_tests;
+#[cfg(test)]
+mod workspace_member_tests;
+#[cfg(test)]
+mod yarn_bin_folders_tests;
 
 pub use broken_phrases::BROKEN_PHRASES;
 pub use build_errors::build_errors;

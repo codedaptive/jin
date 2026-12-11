@@ -121,9 +121,11 @@ fn left_out_sealed_copy_holds_index_bytes() {
     fs::create_dir_all(dir.path("sub")).unwrap();
     fs::write(dir.path("sub/inner.txt"), "disk edit\n").unwrap();
     let check = check(Kind::Command, None, &super::support::shell(
-        "test \"$(cat sub/inner.txt)\" = inner", "findstr /X /C:inner sub\\inner.txt >nul"));
+        // No `/X`: on Windows it did not match the fixture's LF line "inner\n"; "disk edit" still does not match.
+        "test \"$(cat sub/inner.txt)\" = inner", "findstr /C:inner sub\\inner.txt >nul"));
     let result = dir.run_with(&check, &RunOptions { sealed: true, ..RunOptions::default() });
-    assert_eq!(result.outcome.verdict, Verdict::Proven, "{}", result.outcome.reason);
+    let log = fs::read_to_string(dir.outside("output.log")).unwrap_or_default();
+    assert_eq!(result.outcome.verdict, Verdict::Proven, "{}\n{log}", result.outcome.reason);
 }
 
 #[test]

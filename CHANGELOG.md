@@ -2,6 +2,13 @@
 
 All notable changes to Code Chi Jin are recorded here. Versions are `MAJOR.MINOR.PATCH`.
 
+## 0.5.7 — 2026-12-11
+
+- Windows: the place of a failing test is written with `/`, and `vitest` and `yarn` run there. The store index is
+  written only when an entry changes, so an answer from a receipt writes nothing under `.jin/`.
+- A next step's paths are quoted for `sh`. The fix for a cone sparse checkout names folders and adds `--skip-checks`.
+- `ccwuji` is given `--` before a path that starts with `--`.
+
 ## 0.5.6 — 2026-12-11
 
 - `ccjin learn` on macOS makes a `cargo` check's second run itself when the first one linked: the linker

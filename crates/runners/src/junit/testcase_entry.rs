@@ -43,7 +43,8 @@ pub(crate) fn testcase_entry(attrs: &[(String, String)], body: &[XmlEvent]) -> R
 }
 
 /// A Failed entry. The message is the failure's `message` attribute when it has words in it, else the first
-/// non-empty line of its text, trimmed. The place is the testcase's `file:line`, or `file` alone with no `line`.
+/// non-empty line of its text, trimmed. The place is the testcase's `file:line`, or `file` alone with no `line`, as
+/// the file wrote them (`read_exited` turns its `\` into `/` on Windows).
 fn failed_entry(
     name: String,
     case: &[(String, String)],

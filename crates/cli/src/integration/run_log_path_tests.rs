@@ -1,11 +1,15 @@
 use std::fs;
 
 use checks::{Check, Cover, Kind};
-use receipts::{DurationWord, LogPart, Verdict};
+use receipts::{DurationWord, LogPart};
+#[cfg(unix)]
+use receipts::Verdict;
 
 use crate::integration::run_verb_support_tests::{cargo_repo, invoke, shared_receipt, PASSING};
 use crate::integration::scratch_repo::Scratch;
+#[cfg(unix)]
 use crate::integration::shell_words::shell_words;
+#[cfg(unix)]
 use crate::record::RunInputs;
 use crate::seam::staged_log_of::staged_log_of;
 

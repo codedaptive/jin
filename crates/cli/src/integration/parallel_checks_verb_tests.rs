@@ -1,7 +1,11 @@
+#[cfg(unix)]
 use std::time::Duration;
 
+#[cfg(unix)]
 use super::run_verb_support_tests::invoke;
+#[cfg(unix)]
 use super::scratch_repo::Scratch;
+#[cfg(unix)]
 use super::shell_words::shell_words;
 
 #[cfg(unix)]

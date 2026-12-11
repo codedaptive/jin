@@ -24,6 +24,7 @@ mod marks;
 mod new_repo;
 mod only_receipt_id;
 mod other_platform_receipt;
+mod plain_path;
 mod ran;
 mod real_tool;
 mod receipt_files;
@@ -59,6 +60,7 @@ pub use marks::marks;
 pub use new_repo::new_repo;
 pub use only_receipt_id::only_receipt_id;
 pub use other_platform_receipt::other_platform_receipt;
+pub use plain_path::plain_path;
 pub use ran::Ran;
 pub use real_tool::real_tool;
 pub use receipt_files::receipt_files;
@@ -116,6 +118,8 @@ mod new_repo_tests;
 mod only_receipt_id_tests;
 #[cfg(test)]
 mod other_platform_receipt_tests;
+#[cfg(test)]
+mod plain_path_tests;
 #[cfg(test)]
 mod ran_tests;
 #[cfg(test)]

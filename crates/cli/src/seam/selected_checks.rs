@@ -49,8 +49,9 @@ pub(super) fn selected_checks(
 /// `selected` takes in, with the checks taking each in (`covered_left_out`), a folder all of whose paths in `tracked`
 /// (as `index_paths` gives them: git's index for the checked-out paths, then every path not checked out) are such
 /// paths named once as the folder, the topmost one (`left_out_folders`), and the one fix for them all
-/// (`left_out_fix`; `ran_in` is the folder ccjin ran in, from the top; its git form depends on the folder's sparse
-/// mode, read from git's effective config only when the fix is git's, `sparse_cone_at`). A stale git index in a
+/// (`left_out_fix`, given `tracked` to tell a file from a folder, as a cone folder's git takes folders only; `ran_in`
+/// is the folder ccjin ran in, from the top; its git form depends on the folder's sparse mode, read from git's
+/// effective config only when the fix is git's, `sparse_cone_at`). A stale git index in a
 /// colocated jj folder can change only which folders are named whole, and so the fix line: the refused paths
 /// themselves come from `left_out_paths` and `covered_left_out`, which it does not change. A path `@` does not hold
 /// is a deletion, not left out, and is never refused. A package cover is resolved from every entry git sees, left-out
@@ -91,7 +92,7 @@ fn refuse_left_out(top: &Path, selected: &[Check], tracked: &[String], ran_in: &
     let names: Vec<String> = paths.iter().map(|(path, _)| path.clone()).collect();
     let (jj, wuji) = (top.join(".jj").is_dir(), procio::which("ccwuji").is_some());
     let cone = !jj && !wuji && sparse_cone_at(top);
-    let fix = left_out_fix(&names, jj, wuji, cone, ran_in);
+    let fix = left_out_fix(&names, tracked, jj, wuji, cone, ran_in);
     Err(SeamError::LeftOut { paths, fix })
 }
 

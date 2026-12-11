@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
 use super::publish_receipt::publish_receipt;
@@ -81,11 +81,11 @@ fn run_verb_cached_failure_does_not_write_and_reports_savings() {
 
 type Files = BTreeMap<PathBuf, (Vec<u8>, SystemTime)>;
 
-// What a cached answer must leave as it was (s20:580, acceptance item 2): the files git does not ignore (the tracked
-// ones among them), validation/jin/ and the store. Every answer asks each tool its version (s6:157, s8:247), which is
+// What a cached answer must leave as it was: the files git does not ignore (the tracked
+// ones among them), validation/jin/ and the store. Every answer asks each tool its version, which is
 // not a run, and cargo may write into its own home as it answers; the check's CARGO_HOME is ignored, so the snapshot
-// leaves it out. The store's index is compared without its build time: loading the store saves a rebuilt index
-// where a file has no stamp (Windows) or a stamp is racy, with every entry as it was and only that time new.
+// leaves it out. The store is compared whole, its index included: the index is saved only when an entry changes
+// so an answered load writes nothing under .jin/.
 fn kept(repo: &Scratch) -> (Files, Files, Files) {
     let listed = repo.git(&["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
     assert_eq!(listed.code, Some(0), "{}", String::from_utf8_lossy(&listed.stderr));
@@ -95,14 +95,7 @@ fn kept(repo: &Scratch) -> (Files, Files, Files) {
         files.insert(path.clone(), (fs::read(&path).unwrap(), fs::metadata(&path).unwrap().modified().unwrap()));
     }
     assert!(!files.is_empty());
-    let mut store = snapshot(&repo.0.join(".jin"));
-    if let Some((bytes, modified)) = store.get_mut(Path::new("index.json")) {
-        let mut index: serde_json::Value = serde_json::from_slice(bytes).unwrap();
-        index.as_object_mut().unwrap().remove("built_at_ns");
-        *bytes = serde_json::to_vec(&index).unwrap();
-        *modified = SystemTime::UNIX_EPOCH;
-    }
-    (files, snapshot(&repo.0.join("validation/jin")), store)
+    (files, snapshot(&repo.0.join("validation/jin")), snapshot(&repo.0.join(".jin")))
 }
 
 // An answer from the directory does not wait for the run lock; integration uses the real lock and store.

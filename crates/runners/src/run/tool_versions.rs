@@ -30,8 +30,10 @@ use super::versions_for::versions_for;
 /// launchers (`env CI=1 pytest --version`); and is recorded `(unreadable)` unasked otherwise (hatch, `uvx`, `uv tool
 /// run`, a project option, an unlocked pytest). Status and the run read the same plan, so they give the same map and
 /// a receipt matches here. vitest is asked in the form `vitest_probe_form` gives (through yarn, bun or node, say;
-/// `vitest_version_probe`): it runs an installed binary with no install and no script. A vitest run with no such form
-/// is recorded `(unreadable)` unasked.
+/// `vitest_version_probe`; on Windows a yarn run's is the first `vitest` found under PATHEXT in the bin folders yarn
+/// puts first, found by reading package.json and yarn.json files from disk): it runs an installed binary with no
+/// install and no script. A vitest run with no such form is recorded `(unreadable)` unasked, and so is a Windows yarn
+/// run whose probe finds no such bin.
 pub fn tool_versions(check: &Check, root: &Path) -> BTreeMap<String, String> {
     versions_for(check, &run_command(check, root, &[]))
 }

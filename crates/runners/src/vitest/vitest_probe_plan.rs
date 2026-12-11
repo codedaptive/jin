@@ -14,7 +14,9 @@ pub(crate) fn vitest_probe_plan(
     base: &Cmd,
     _read_root_file: &dyn Fn(&str) -> Option<String>,
 ) -> ProbePlan {
-    if tool == "vitest" && vitest_probe_form(base).is_none() {
+    // The plan asks only whether the launcher has a form. `false` keeps yarn's form, so on Windows a yarn run is
+    // `Ask`, and a probe that finds no vitest bin gives None, which `versions_with` records `(unreadable)` the same way.
+    if tool == "vitest" && vitest_probe_form(base, false, &|| None).is_none() {
         return ProbePlan::Unreadable;
     }
     ProbePlan::Ask

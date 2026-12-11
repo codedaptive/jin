@@ -38,7 +38,8 @@ use crate::TestEntry;
 /// resolved folder gives them (`/private/var` for `/var` on macOS). A run that printed a line that says it broke
 /// (`broken_line`: the runner's phrases, the check's `broken_when` or a full-disk line; for go, not a module lookup
 /// `module_absent` reads as the code's fault) keeps the reader's outcome whatever its exit. A log that cannot be read
-/// stays `broken` whatever either says.
+/// stays `broken` whatever either says. On Windows each entry's place has each `\` turned into `/` (`place_slashes`),
+/// first run and rerun alike, since `rerun_failed` reads its rerun through `read_exited`.
 #[allow(clippy::too_many_arguments)] // the run's own parts, as `run_check_with` and `rerun_failed` hold them
 pub(crate) fn read_exited(
     check: &Check,
@@ -75,6 +76,7 @@ pub(crate) fn read_exited(
         code,
         &run_log,
         opened,
+        cfg!(windows),
     );
     let roots = repo_roots(root);
     let roots = roots.each_ref().map(PathBuf::as_path);

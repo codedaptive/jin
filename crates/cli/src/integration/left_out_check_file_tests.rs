@@ -9,6 +9,53 @@ use super::shell_words::shell_words;
 #[cfg(unix)]
 use super::wuji_child::wuji_child;
 
+#[cfg(unix)]
+#[test]
+fn cone_file_fixes_are_pasteable_in_sh() {
+    if !super::child_path::child_path(
+        "integration::left_out_check_file_tests::cone_file_fixes_are_pasteable_in_sh", false,
+    ) {
+        return;
+    }
+    for (folder, expected) in [
+        ("st*r", "git sparse-checkout add --skip-checks lib 'st*r'"),
+        (r"b\s", r"git sparse-checkout add --skip-checks 'b\s' lib"),
+    ] {
+        let repo = Scratch::repo();
+        let run = shell_words("exit 0", "exit 0");
+        repo.write("jin.toml", &format!(
+            "[[check]]\nid = \"plain\"\nkind = \"command\"\nrun = {run:?}\ncovers = [\"lib/a.txt\"]\n"
+        ));
+        repo.write(&format!("{folder}/jin.toml"), &format!(
+            "[[check]]\nid = \"special\"\nkind = \"command\"\nrun = {run:?}\ncovers = [\"a.txt\"]\n"
+        ));
+        repo.write("in/keep.txt", "keep\n");
+        for path in [
+            "lib/a.txt".to_owned(), "lib/b.txt".to_owned(), format!("{folder}/a.txt"), format!("{folder}/b.txt"),
+        ] {
+            repo.write(&path, "tracked\n");
+        }
+        repo.commit("cone file fixture");
+        let sparse = repo.git(&["sparse-checkout", "set", "--cone", "in"]);
+        assert_eq!(sparse.code, Some(0), "{folder}: {sparse:?}");
+        for path in ["lib/a.txt".to_owned(), format!("{folder}/a.txt")] {
+            assert!(!repo.0.join(&path).exists(), "{path}");
+        }
+
+        let (code, out, err) = repo.run(&["run", "plain", "special", "--json"]);
+        assert_eq!(code, 2, "{folder}: {out} {err}");
+        let answer: Value = serde_json::from_str(&out).unwrap();
+        let next = answer["next"].as_str().unwrap();
+        assert_eq!(next, expected, "{folder}: {out}");
+        let added = super::run_printed_in_sh::run_printed_in_sh(Path::new("/bin/sh"), next, &repo.0);
+        assert_eq!(added.code, Some(0), "{folder}: {added:?}");
+        for path in ["lib/a.txt".to_owned(), format!("{folder}/a.txt")] {
+            assert!(repo.0.join(&path).is_file(), "{path}");
+        }
+        eprintln!("{folder}: passed");
+    }
+}
+
 fn nested_repo() -> Scratch {
     let repo = Scratch::repo();
     let run = shell_words("exit 0", "exit 0");

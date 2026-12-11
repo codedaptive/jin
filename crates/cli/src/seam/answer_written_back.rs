@@ -17,7 +17,7 @@ use std::path::Path;
 /// the same key and platform, of any build, already in the directory), the index is read again and what answers now answers, with no
 /// file: among the receipts `narrowing` admits for the platforms `rules` names (`narrowed_for_platforms`), the receipt
 /// `answer_on_platform` gives on `key` under `rules` on this platform, a sealed run's only when `sealed` (`--sealed`), when it is in the directory and is not the refused
-/// receipt. Otherwise `None`, and the caller runs the check; a write or read that fails says so on stderr first. The
+/// receipt. Otherwise `None`, and the caller runs the check; a write that fails says so on stderr first. The
 /// refused receipt never answers. When the check is parallel (`parallel`, its `parallel` flag), the write-back takes
 /// only the check's lock, then the index lock, so it does not wait for other checks in the folder; otherwise it takes
 /// the folder's lock first (spec s11).
@@ -57,11 +57,8 @@ fn later_answer(
     narrowing: &Narrowing,
     sealed: bool,
 ) -> Option<(Answer, Option<String>)> {
-    if let Err(error) = store.refresh() {
-        // A line that cannot be written to stderr changes nothing: no answer is given.
-        let _ = writeln!(std::io::stderr(), "ccjin: cannot read the receipt index again: {error}");
-        return None;
-    }
+    // Refresh never fails: an index it cannot save is still the one read (receipts' Store::refresh).
+    let _ = store.refresh();
     let receipts = narrowed_for_platforms(&store.receipts(&refused.receipt.check.id), narrowing, &rules.platforms);
     answer_on_platform(&receipts, key, rules, &current_platform())
         .answer

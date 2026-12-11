@@ -25,6 +25,7 @@ mod sealed_submodule;
 mod sealed_versions;
 mod tool_versions;
 mod scripted_cargo;
+mod place_slashes;
 #[cfg(unix)]
 mod missing_from_disk;
 #[cfg(unix)]

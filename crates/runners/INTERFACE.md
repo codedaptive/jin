@@ -165,18 +165,23 @@ it, so a run's before and after hashes are never one shared read. One read is sh
   script node starts, else all of node's words. A cargo check: the program and the `+<toolchain>` selector when the
   command starts cargo itself. Any other check: the program alone. An empty run gives no words. For words that are
   UTF-8, two checks with the same kind, runner, folder, `env`, declared `tools` and `probed_words` get the same
-  `tool_versions`, given the same files under the root and the same Jin environment.
+  `tool_versions`, given the same files under the root (and, for a vitest run through yarn on Windows, the package.json
+  and yarn.json files its probe reads, above the root too, and the node_modules/.bin folders) and the same Jin
+  environment.
 - `tool_versions(check, root)`: tool name to version for the check's run under `root`, never running the check (spec
   s7, s10 duty 3), asked as the check's runner says. A tool the runner records (cargo's `cargo` and `rustc`, go, swift,
   vitest's node and vitest, pytest), or the check declares, that cannot be run or read is `(unreadable)`, never left
   out. A pytest a launcher starts is left out only in the exact form `<poetry|uv|pipenv|pdm|rye> run pytest` (after an
   optional `env NAME=VALUE...`), where that launcher's lock at the repository root names pytest. Through `env` or
   `python` alone it is asked as a direct pytest. Every other launcher form is `(unreadable)`, unasked. A vitest is
-  asked through the program that runs it (`node <its vitest script> --version` included), and is `(unreadable)` where
-  Jin cannot tell which vitest runs (`env CI=1 vitest run`, `npm exec vitest`, `pnpx vitest`). For a cargo check whose
-  command is not cargo itself, `cargo` is asked as `cargo --version` on the check's PATH, in the check's folder, with
-  no selector, and `rustc` as `rustc --version` (or the `RUSTC` program) with none; a leading `+<toolchain>` is kept
-  for `cargo` and `rustc` only when the command starts cargo itself. The run and this call give the same map.
+  asked through the program that runs it (`node <its vitest script> --version` included; on Windows a yarn run's vitest
+  is asked as the first `vitest` found under PATHEXT in the node_modules/.bin folders yarn 1 puts first on PATH (yarn's
+  own folder's, then its workspace root's), read from disk, never from the process PATH, and is `(unreadable)` when
+  none is there), and is `(unreadable)` where Jin cannot tell which vitest runs (`env CI=1 vitest run`,
+  `npm exec vitest`, `pnpx vitest`). For a cargo check whose command is not
+  cargo itself, `cargo` is asked as `cargo --version` on the check's PATH, in the check's folder, with no selector,
+  and `rustc` as `rustc --version` (or the `RUSTC` program) with none; a leading `+<toolchain>` is kept for `cargo`
+  and `rustc` only when the command starts cargo itself. The run and this call give the same map.
 - `build_time_from_log(check, log)`: the build time the check's runner reads from the run's log in the file at `log`,
   read line by line, as a `TimeAnswer`: `NotObserved` where it shows none or cannot be read, never `NotApplicable`
   (spec s7, s11).
@@ -241,7 +246,9 @@ it, so a run's before and after hashes are never one shared read. One read is sh
 
 ## entry (spec s10)
 
-- `TestEntry`: one test of a run: name, outcome, place, message and whether it was flaky.
+- `TestEntry`: one test of a run: name, outcome, place, message and whether it was flaky. The place is `file:line` or
+  `file:line:col` (junit's may be `file` alone) as the tool printed it, except that on Windows each `\` in its file
+  path is written `/`; the message is always as printed.
 - `TestOutcome`: `Passed`, `Failed` or `Skipped`.
 
 ## Readers (spec s9, s10)

@@ -153,8 +153,8 @@ irm https://raw.githubusercontent.com/codedaptive/jin/main/install.ps1 -OutFile 
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-Each prints the installed version at the end; `ccjin --version` shows it again. The current release is 0.5.6, and
-`CCJIN_VERSION=v0.5.6` pins it. To remove it: `sh -s -- --uninstall` after the curl line, `brew uninstall ccjin`, or
+Each prints the installed version at the end; `ccjin --version` shows it again. The current release is 0.5.7, and
+`CCJIN_VERSION=v0.5.7` pins it. To remove it: `sh -s -- --uninstall` after the curl line, `brew uninstall ccjin`, or
 `-Uninstall` on the Windows script.
 
 **From source**, with a current stable Rust toolchain:
