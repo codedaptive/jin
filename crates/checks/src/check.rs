@@ -33,6 +33,9 @@ pub struct Check {
     pub ignore: Vec<String>,
     /// Variables set for the run, with their values; part of the check's definition.
     pub env: BTreeMap<String, String>,
+    /// Names of variables taken from the caller's environment whose values key the receipt, in the order written;
+    /// empty by default. Like `outside`, not part of the definition.
+    pub caller_env: Vec<String>,
     /// Programs the check needs.
     pub tools: Vec<String>,
     /// A label such as `unit` or `integration`; a receipt of one level never answers for another.

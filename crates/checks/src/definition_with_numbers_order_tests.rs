@@ -49,6 +49,7 @@ fn fields_outside_the_definition_do_not_change_the_bytes() {
         ("broken_when", Box::new(|c| c.broken_when = words(&["linker error"]))),
         ("ignore", Box::new(|c| c.ignore = words(&["Cargo.lock"]))),
         ("outside", Box::new(|c| c.outside = words(&["/usr/lib"]))),
+        ("caller_env", Box::new(|c| c.caller_env = words(&["MODEL_DIR"]))),
         ("platforms", Box::new(|c| c.platforms = words(&["macos"]))),
         ("fresh", Box::new(|c| c.fresh = Some(true))),
         ("flaky_ok", Box::new(|c| c.flaky_ok = true)),
