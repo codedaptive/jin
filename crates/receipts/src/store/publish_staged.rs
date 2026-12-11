@@ -25,11 +25,12 @@ impl Store {
     /// run, an only receipt, a `Reach` run of a receipt with selection `all` and a `Reproduce` run of code that is not
     /// the folder's own (s14) included, is kept in the store only, so a receipt read back from the
     /// directory always has the scope it was kept with. Then the index is updated (the store's
-    /// copies read again, each directory file only when its stamp changed or is racy (`update_index`)) and saved.
+    /// copies read again, each directory file only when its stamp changed or is racy (`update_index`)), and saved
+    /// when an entry changed; a save that fails leaves `index.json` as it was and is not the call's error.
     /// The caller holds the check's lock (`check_lock_path`), and the folder's lock (`.jin/lock`) for a check that is
     /// not parallel: the scope sweep relies on the check's lock, since another process's store copy of the check has
     /// its scope written before its receipt. It takes the index lock itself around the directory's write and the
-    /// index's save.
+    /// index's update and save.
     ///
     /// The log is `staged`, the copy `stage_log_path` made: it is renamed into `logs/<id>.log`, never copied again.
     /// When `staged.log` is not the receipt's `log` part, the receipt is refused as `PublishError::LogChanged`,

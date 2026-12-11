@@ -88,6 +88,28 @@ fn remove_agreeing_keeps_legacy_list_named_by_other_folder() {
     assert!(named_list.is_file());
 }
 
+#[test]
+fn a_removal_answers_its_ids_when_the_index_cannot_be_saved() {
+    let repo = TempDir::new().unwrap();
+    let mut store = open_store(repo.path()).unwrap();
+    let current = current_platform();
+    let (older, _) = test_receipt("unit", &current, 1, Verdict::Proven, &["t::old"]);
+    let (newer, names) = test_receipt("unit", &current, 3, Verdict::Proven, &["t::new"]);
+    let newer = seal_receipt_built(newer.receipt, BUILD);
+    publish_fixture(&mut store, &newer, &names, RunScope::Whole, b"", &json!({})).unwrap();
+    let older_file = repo.path().join(format!("validation/jin/unit/{}.json", older.receipt.id));
+    fs::write(&older_file, &older.text).unwrap();
+    store.refresh().unwrap();
+    let index_file = repo.path().join(".jin/index.json");
+    fs::remove_file(&index_file).unwrap();
+    fs::create_dir(&index_file).unwrap();
+    let key = ReceiptKey { code: "c0de".into(), definition: "ab12".into() };
+
+    assert_eq!(store.remove_agreeing("unit", &key).unwrap(), vec![older.receipt.id.clone()]);
+    assert!(!older_file.exists());
+    assert!(index_file.is_dir());
+}
+
 /// A store holding a current-platform pass that ran `proven_names` (its list `proven_list`) and a failure of `t::flaky` on
 /// `failed_platform`, after `remove_agreeing` has run; it asserts that call removed and touched nothing.
 fn failure_beside_pass(

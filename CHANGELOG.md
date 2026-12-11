@@ -2,6 +2,18 @@
 
 All notable changes to Code Chi Jin are recorded here. Versions are `MAJOR.MINOR.PATCH`.
 
+## 0.5.6 — 2026-12-11
+
+- `ccjin learn` on macOS makes a `cargo` check's second run itself when the first one linked: the linker
+  (`/usr/bin/cc`) cannot be watched, and with nothing left to build the second run is seen whole. `ccjin init` learns
+  the same way, and the fix for a program under `/usr/bin`, `/bin`, `/sbin` or `/System` names those folders.
+- A next step's commands quote every path and id for `sh`. A path or id that starts with `-` is written so that no
+  command reads it as an option, and a check id may not start with `-`.
+- The earlier test list that a run is compared with, and `--failed`, use the latest receipt of this platform only.
+- The scrub takes out only the token or key it finds, not the word around it, so a name and the `=` in front of a key
+  stay readable.
+- Windows: fixes to the store and to the tests that run there.
+
 ## 0.5.5 — 2026-12-10
 
 - The tokens-saved line is off by default and is a plain string with no request to the agent. Switch it on with

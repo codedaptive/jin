@@ -40,8 +40,9 @@ that could change the answer has changed, and it never edits code.
   `validation/jin/` and put `validation/jin/** -diff merge=binary` in `.gitattributes` (replacing an earlier
   `validation/jin/** -diff` line); safe to run again. It makes a learning run of each check it proposes, unless
   `--no-learn`.
-- `ccjin learn [<check or path>...] [--json]`: run each selected check once under Jin's tracer and report each
-  tracked path it read that its cover leaves out, with the also line; writes no receipt.
+- `ccjin learn [<check or path>...] [--json]`: run each selected check once under Jin's tracer, and on macOS a
+  cargo build that linked once more, and report each tracked path it read that its cover leaves out, with the also
+  line; writes no receipt.
 - `ccjin reproduce <receipt> [--at <commit>] [--tolerance <p>%] [--json]`: run a receipt's check again at its
   commit in a clean checkout, or at `--at <commit>`, which must hold the receipt's covered code.
 - `ccjin reproduce --check <id> --at <commit> --claim <name>=<value> [--tolerance <p>%] [--json]`: run a check

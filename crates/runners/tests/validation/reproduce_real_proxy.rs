@@ -2,7 +2,7 @@
 // may reach the network), with the PATH, RUSTUP_HOME and CARGO_HOME this binary was given (else its HOME's .rustup
 // and the test's own cargo home) and a scratch HOME. It changes no process environment, since the heap tests beside
 // it run in parallel.
-use super::support::{check, TempDir};
+use super::support::{check, shell, TempDir};
 use checks::Kind;
 use receipts::Verdict;
 use runners::{reproduce::reproduce_measure_and_versions_in, Watch};
@@ -13,7 +13,7 @@ use std::time::Duration;
 #[test]
 fn reproduce_runs_the_real_cargo_proxy() {
     let dir = TempDir::new();
-    fs::write(dir.path("check.sh"), "cargo --version\n").unwrap();
+    fs::write(dir.path("fixture.txt"), "fixture\n").unwrap();
     for args in [
         &["add", "-A"][..],
         &["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "fixture"][..],
@@ -27,7 +27,7 @@ fn reproduce_runs_the_real_cargo_proxy() {
 
     let cargo_home = dir.outside("jin-cargo-home");
     fs::create_dir_all(&cargo_home).unwrap();
-    let mut check = check(Kind::Command, None, &["sh", "check.sh"]);
+    let mut check = check(Kind::Command, None, &shell("cargo --version", "cargo --version"));
     check.tools.push("cargo".into());
     let watch = Watch { tick: Duration::from_millis(100), alive_every: None, ..Watch::default() };
     let (result, versions) = reproduce_measure_and_versions_in(

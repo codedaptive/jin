@@ -2,6 +2,7 @@
 use super::{no_match_next, ExitStatus};
 use crate::proof::not_receipt_fix;
 use crate::report::{CheckReport, Report, Verdict};
+use crate::{run_step, shell_quote};
 use receipts::Verdict as R;
 
 /// The next step for `r` exiting with `s`, without the `next: ` prefix.
@@ -13,10 +14,10 @@ pub fn next_step(r: &Report, s: ExitStatus) -> String {
         ExitStatus::Broke => after_break(&r.checks),
         ExitStatus::Flaky => format!(
             "a test passed only when run again: see ccjin show {}; fix it, or count it with --flaky-ok",
-            ids(r.checks.iter().filter(|c| c.verdict == Verdict::Receipt(R::Flaky) && !c.flaky_counts))
+            shown(r.checks.iter().filter(|c| c.verdict == Verdict::Receipt(R::Flaky) && !c.flaky_counts))
         ),
         ExitStatus::Unproven if r.partial => {
-            format!("those tests pass; now the whole check: ccjin run {}", ids(r.checks.iter()))
+            format!("those tests pass; now the whole check: {}", rerun(&r.checks.iter().collect::<Vec<_>>(), &[]))
         }
         ExitStatus::Unproven => after_unproven(&r.checks),
         ExitStatus::Usage => match r.problems.first() {
@@ -24,7 +25,9 @@ pub fn next_step(r: &Report, s: ExitStatus) -> String {
             None if r.verb == "checks" => "add a [[check]] table to a tracked jin.toml".to_string(),
             None => no_match_next(&r.asked),
         },
-        ExitStatus::Proven if r.verb == "checks" => "every check file reads clean; to prove the checks: ccjin run".to_string(),
+        ExitStatus::Proven if r.verb == "checks" => {
+            "every check file reads clean; to prove the checks: ccjin run".to_string()
+        }
         ExitStatus::Proven if r.checks.iter().any(|c| c.receipt_file.is_some()) => {
             "save the receipt files under validation/jin/ with your work".to_string()
         }
@@ -36,11 +39,10 @@ pub fn next_step(r: &Report, s: ExitStatus) -> String {
 fn after_failure(checks: &[CheckReport]) -> String {
     let failed: Vec<&CheckReport> = checks.iter().filter(|c| c.verdict == Verdict::Receipt(R::Failed)).collect();
     let n: usize = failed.iter().map(|c| c.failures.len()).sum();
-    let f = ids(failed.into_iter());
     match n {
-        0 => format!("fix the failure above, then run: ccjin run {f}"),
-        1 => format!("fix the 1 failing test above, then run: ccjin run {f} --failed"),
-        _ => format!("fix the {n} failing tests above, then run: ccjin run {f} --failed"),
+        0 => format!("fix the failure above, then run: {}", rerun(&failed, &[])),
+        1 => format!("fix the 1 failing test above, then run: {}", rerun(&failed, &["--failed"])),
+        _ => format!("fix the {n} failing tests above, then run: {}", rerun(&failed, &["--failed"])),
     }
 }
 
@@ -50,8 +52,8 @@ fn after_break(checks: &[CheckReport]) -> String {
     let disputed: Vec<&CheckReport> = checks.iter().filter(|c| c.verdict == Verdict::Disputed).collect();
     if !disputed.is_empty() {
         return format!(
-            "the receipts disagree: settle it with a new whole run: ccjin run {} --fresh",
-            ids(disputed.into_iter())
+            "the receipts disagree: settle it with a new whole run: {}",
+            rerun(&disputed, &["--fresh"])
         );
     }
     match checks
@@ -80,7 +82,7 @@ fn run_unproven(checks: &[CheckReport]) -> String {
     let clauses: Vec<String> = checks
         .iter()
         .filter(|c| !c.owed.is_empty())
-        .map(|c| format!("on {}, run: ccjin run {}", platforms(&c.owed), c.id))
+        .map(|c| format!("on {}, run: {}", platforms(&c.owed), run_step(&c.id, &c.adhoc, &[])))
         .collect();
     if clauses.is_empty() {
         return "ccjin run".to_string();
@@ -91,7 +93,7 @@ fn run_unproven(checks: &[CheckReport]) -> String {
     if here.is_empty() {
         return step;
     }
-    format!("ccjin run {}; {step}", ids(here.into_iter()))
+    format!("{}; {step}", rerun(&here, &[]))
 }
 
 /// `platforms` joined ", ", with " and " before the last.
@@ -120,6 +122,19 @@ fn after_missing_tool(checks: &[CheckReport]) -> String {
     format!("install {}", tools.join(", "))
 }
 
-fn ids<'a>(checks: impl Iterator<Item = &'a CheckReport>) -> String {
-    checks.map(|c| c.id.as_str()).collect::<Vec<_>>().join(" ")
+/// The step that runs `checks` again with `options`: one check is `run_step`'s (an ad hoc run holds exactly one check,
+/// named by its words); more are `ccjin run`, each id quoted as one sh word, then each option.
+fn rerun(checks: &[&CheckReport], options: &[&str]) -> String {
+    if let [c] = checks {
+        return run_step(&c.id, &c.adhoc, options);
+    }
+    let ids: Vec<String> = checks.iter().map(|c| shell_quote(&c.id)).collect();
+    format!("ccjin run {}{}", ids.join(" "), options.iter().map(|o| format!(" {o}")).collect::<String>())
+}
+
+/// What `ccjin show` finds each of `checks` by, joined by spaces: a declared check's id quoted as one sh word; an ad
+/// hoc check's receipt id, since no selector names an ad hoc check.
+fn shown<'a>(checks: impl Iterator<Item = &'a CheckReport>) -> String {
+    let by = |c: &CheckReport| c.receipt.clone().filter(|_| !c.adhoc.is_empty()).unwrap_or_else(|| shell_quote(&c.id));
+    checks.map(by).collect::<Vec<_>>().join(" ")
 }

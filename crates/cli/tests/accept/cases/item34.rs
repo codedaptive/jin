@@ -96,6 +96,48 @@ fn item_34_init_learns_unless_disabled() {
     });
 }
 
+/// The real cargo, not the world's shim on PATH, which the tracer cannot enter: a cold build links through
+/// `/usr/bin/cc`, so learn runs the check a second time with nothing left to build.
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "acceptance: make accept"]
+fn item_34_learn_runs_a_cold_cargo_build_twice() {
+    run_case(34, |w, c| {
+        let test = concat!(
+            "#[test] fn t() {\n",
+            "    use std::io::Write;\n",
+            "    std::fs::read(\"../fixtures/data.txt\").unwrap();\n",
+            "    let mut marker = std::fs::OpenOptions::new().create(true).append(true)",
+            ".open(\"../learn-runs\").unwrap();\n",
+            "    writeln!(marker, \"ran\").unwrap();\n",
+            "}\n",
+        );
+        // RUSTC_WRAPPER empty, so no wrapper sits between cargo and rustc; CARGO_TARGET_DIR inside the repository,
+        // since a shared one would make fixtures with the same package name share one test binary.
+        let check = format!(
+            concat!(
+                "[[check]]\nid = \"core\"\nkind = \"test\"\nrunner = \"cargo\"\n",
+                "run = {:?}\ncovers = \"package\"\npackage = \"core\"\n",
+                "also = [\"fixtures/data.txt\"]\nenv = {{ RUSTC_WRAPPER = \"\", CARGO_TARGET_DIR = \"target\" }}\n",
+            ),
+            [env!("CARGO"), "test", "-p", "core"]
+        );
+        let repo = new_repo(w, "thirty-four-cold-cargo", &[
+            ("Cargo.toml", "[workspace]\nmembers = [\"core\"]\n"),
+            ("core/Cargo.toml", "[package]\nname = \"core\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"),
+            ("core/src/lib.rs", "pub fn a() {}\n"),
+            ("core/tests/t.rs", test),
+            ("fixtures/data.txt", "fixture"),
+            (".gitignore", "target/\nout/\n/learn-runs\n"),
+            ("jin.toml", &check),
+        ]);
+        let learned = ccjin(w, &repo, &["learn"]);
+        c.check(learned.code == Some(0), &format!("learn exits 0, saw {}", learned.shown()));
+        let runs = std::fs::read_to_string(repo.join("learn-runs")).unwrap_or_default();
+        c.check(runs == "ran\nran\n", &format!("the check ran twice, saw marker {runs:?}"));
+    });
+}
+
 #[cfg(target_os = "macos")]
 fn unwatched_program(_: &std::path::Path) -> Option<(String, Vec<String>)> {
     Some(("/bin/sh".into(), vec!["-c".into(), "read line < fixtures/data.txt".into()]))

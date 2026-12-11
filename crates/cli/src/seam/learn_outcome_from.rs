@@ -17,9 +17,15 @@ use std::time::Duration;
 /// not seen is never counted as passing. Each path the cover holds and `ignore` takes out is a note, in order; each
 /// path the cover leaves out is a problem at the check's place, whose fix is the `also` line: for a path holding `*`
 /// or `?`, which `also` cannot hold, the line names the nearest folder above it that holds neither
-/// (`glob_free_folder`). `unseen` and `read_error` are as given. Where the run moved an earlier results file is named
-/// relative to `top`, the repository's top (`moved_results_text`).
-pub(crate) fn learn_outcome_from(check: &checks::Check, learned: runners::LearnRun, top: &Path) -> LearnOutcome {
+/// (`glob_free_folder`). `unseen` and `read_error` are as given, and so is `rebuilt`, whether the check's second
+/// learning run compiled again. Where the run moved an earlier results file is named relative to `top`, the
+/// repository's top (`moved_results_text`).
+pub(crate) fn learn_outcome_from(
+    check: &checks::Check,
+    learned: runners::LearnRun,
+    top: &Path,
+    rebuilt: bool,
+) -> LearnOutcome {
     let run = learned.run;
     let started = run.report.is_some();
     let (verdict, reason) = match run.outcome.verdict {
@@ -54,5 +60,5 @@ pub(crate) fn learn_outcome_from(check: &checks::Check, learned: runners::LearnR
             })
         })
         .collect();
-    LearnOutcome { report, left_out, unseen: learned.unseen, read_error: learned.read_error }
+    LearnOutcome { report, left_out, unseen: learned.unseen, read_error: learned.read_error, rebuilt }
 }

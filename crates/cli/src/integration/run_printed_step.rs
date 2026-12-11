@@ -1,4 +1,4 @@
-//! Run a printed command from the folder where it was offered.
+//! Split a printed command on whitespace and run it without a shell from the folder where it was offered.
 //! No sibling unit test: it is test support, and the tests that call it exercise it.
 use std::path::Path;
 

@@ -8,7 +8,7 @@ use super::scratch_repo::Scratch;
 use super::shell_words::shell_words;
 
 #[test]
-fn reproduce_verb_without_at_suggests_head_when_receipt_commit_has_no_check_file() {
+fn reproduce_verb_suggests_head_only_when_head_has_a_check_file() {
     let rows = ["HEAD has a check file", "HEAD has no check file", "explicit commit has no check file"];
     let mut failures = Vec::new();
     for name in rows {

@@ -22,10 +22,9 @@ answers from the receipt and does not run it. When something it covers has chang
 same inputs. It is not an attestation:
 
 - It is a plain JSON file in the repository, and anyone who can write to the repository can write one. Each receipt
-  also carries a check value, worked out from the receipt's text and the `ccjin` build that wrote it. Its one job is
-  to catch a receipt that was edited by hand, damaged in a merge or copied from another build: Jin ignores a receipt
-  whose check value does not match. It is not a secret and does not show who wrote the receipt. Anyone can work the
-  value out, so a receipt made with care by someone who can write to the repository will pass it.
+  carries a check value made from the `ccjin` build that wrote it. The check value is there to catch an edit: a
+  receipt changed by hand, damaged by a merge or copied by mistake no longer matches, and it stops answering. It says
+  nothing about who wrote the receipt, since anyone with the same build can make one that matches.
 - It is only as right as what its check declares. An input the check does not name, such as an environment variable
   or a fixture outside its cover, can change without the check running again. The table in
   [What makes a check run again](#what-makes-a-check-run-again) lists each case and what to do about it.
@@ -38,7 +37,8 @@ repeated. Your share depends on how often your agents ask about code that has no
 measures it on your machine ([What it saved](#what-it-saved)).
 
 [![release](https://img.shields.io/github/v/release/codedaptive/jin?label=release&color=success)](https://github.com/codedaptive/jin/releases)
-![platforms](https://img.shields.io/badge/tested%20on%20macOS-built%20for%20Linux%20and%20Windows-blue)
+![tested on macOS](https://img.shields.io/badge/tested%20on-macOS-blue)
+![built for Linux and Windows](https://img.shields.io/badge/built%20for-Linux%20·%20Windows-lightgrey)
 ![license](https://img.shields.io/badge/license-MIT-success)
 
 ## First run
@@ -49,25 +49,25 @@ Install (macOS or Linux; [Install](#install) has Homebrew, Windows and source):
 curl -fsSL https://raw.githubusercontent.com/codedaptive/jin/main/install.sh | sh
 ```
 
-Try it on a throwaway Rust library: run its tests, ask again, then edit a file and ask again. This is `ccjin` 0.5.5 on
+Try it on a throwaway Rust library: run its tests, ask again, then edit a file and ask again. This is `ccjin` on
 macOS, and every line after a `ccjin` command is what it printed:
 
 ```console
 $ cargo new --lib greet && cd greet
 $ cargo generate-lockfile && git add -A && git commit -qm start
 $ ccjin run -- cargo test
-cargo test  test  proven  1 test  ran 13 s  (local)
+cargo test  test  proven  1 test  ran 3 s  (local)
 
 1 check: 1 proven
 next: nothing to do: every selected check is proven
 $ ccjin run -- cargo test
-cargo test  test  proven  1 test  receipt 0ca86f845ec7863f, macos-arm64; nothing it covers has changed; not run again  (local)
+cargo test  test  proven  1 test  receipt c47622810b680aca, macos-arm64; nothing it covers has changed; not run again  (local)
 
 1 check: 1 proven
 next: nothing to do: every selected check is proven
 $ echo "// an edit" >> src/lib.rs
 $ ccjin run -- cargo test
-cargo test  test  proven  1 test  ran 6 s  (local)
+cargo test  test  proven  1 test  ran 1 s  (local)
 
 1 check: 1 proven
 next: nothing to do: every selected check is proven
@@ -94,7 +94,7 @@ rm -r ~/.local/state/ccjin     # the record of runs that ccjin stats reads
 
 | | |
 |---|---|
-| **Platforms** | **Tested on macOS** (Apple silicon): the full test suite runs there before each release. **Built for** macOS on Intel, Linux (x86_64 and arm64) and Windows (x64 and arm64): the release workflow builds each binary and starts it (`ccjin --version`); it does not run the test suite on them |
+| **Platforms** | Tested on macOS; built for Linux and Windows. Release builds for macOS (Apple silicon and Intel), Linux (x86_64 and arm64) and Windows (x64 and arm64). The full test suite runs on macOS on Apple silicon before each release. The release workflow builds the Linux and Windows binaries and starts each one (`ccjin --version`); it does not run the test suite on them |
 | **Required** | git, and the test tools your checks name (`cargo`, `swift`, `pytest`, `go`, `vitest`, ...). The curl installer also needs `minisign`, to check the release's signed checksums |
 | **Writes in your repository** | `jin.toml`, the check file (`ccjin init` drafts it; it never overwrites one). Receipts under `validation/jin/`, which you commit with your work. One line in `.gitattributes` (`ccjin init`). `.jin/`, the local store of logs and an index, which keeps itself out of git. Jin never edits code |
 | **Writes in your home folder** | The binary: `~/.ccjin/bin/ccjin` with a link in `~/.local/bin` from the curl installer, or `~/.local/bin/ccjin` from `ccjin install`. A skill file for Claude Code, Codex or Cursor (`skills/ccjin/SKILL.md` under `~/.claude`, `~/.codex` or `~/.cursor`) only where `ccjin install` writes one. The local records below. It reads `~/.config/ccjin/config.toml` where there is one and never writes it |
@@ -154,9 +154,9 @@ irm https://raw.githubusercontent.com/codedaptive/jin/main/install.ps1 -OutFile 
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-Each prints the installed version at the end; `ccjin --version` shows it again. Setting `CCJIN_VERSION` to a release tag pins that
-release. To remove it: `sh -s -- --uninstall` after the curl line, `brew uninstall ccjin`, or `-Uninstall` on the
-Windows script.
+Each prints the installed version at the end; `ccjin --version` shows it again. The current release is 0.5.6, and
+`CCJIN_VERSION=v0.5.6` pins it. To remove it: `sh -s -- --uninstall` after the curl line, `brew uninstall ccjin`, or
+`-Uninstall` on the Windows script.
 
 **From source**, with a current stable Rust toolchain:
 
@@ -284,18 +284,11 @@ next: those tests pass; now the whole check: ccjin run invoice-unit
 
 **5. Make sure each receipt covers everything its tests read.** `ccjin learn` runs a check once under Jin's own
 tracer and names every tracked file the tests read that the check's cover leaves out, with the `also` line that adds
-it, so a changed fixture does not leave a stale receipt standing. Right after `ccjin init` has built the library:
-
-```console
-$ ccjin learn
-invoice-unit  test  proven  ran 3 s
-next: nothing to add: every selected check's cover holds what its run read
-```
-
-Exit 0 means the whole run was seen and read nothing outside the cover. On macOS, after you edit code, the first
-`ccjin learn` compiles again, and the linker (`/usr/bin/cc`) is a program Jin's tracer cannot watch: it says so and
-exits 3. Run it again. With nothing left to build, nothing links, and the second run is seen whole
-([step 5 of Adopting ccjin](#adopting-ccjin) has the other cases).
+it, so a changed fixture does not leave a stale receipt standing. On macOS the tracer cannot watch the linker that
+a compiling `cargo test` starts, so when the learning run of this library compiled, `ccjin learn` makes the run once
+more by itself: with nothing left to build, nothing links, and that second run is the one judged. Where part of a
+run still cannot be watched, as for a program under `/usr/bin` or `/bin`, it says so and exits 3
+([step 5 of Adopting ccjin](#adopting-ccjin) says what to do).
 
 [Adopting ccjin](#adopting-ccjin) below has a check file for a Rust workspace, a Swift package and a Python
 repository.
@@ -393,22 +386,19 @@ another machine needs: `ccjin proven <commit>` gives the same answer in every cl
 
 A receipt is never changed. A new run is a new receipt, and a run that is killed leaves no half receipt.
 
-**Receipts in diffs and pull requests.** A call answered from a receipt writes nothing. A run writes one receipt
-file and, where the runner counted tests, a small list of test names beside it. The first run of the throwaway
-library above wrote a receipt of 2,480 bytes. In Jin's own repository, whose checks run suites of up to about 1,700
-tests, the 22 receipts are 2 KB to 323 KB (median 141 KB), and in the last 60 commits, 45 carried receipts, 4.5
-files each on average and 8 at most. A run on changed code replaces the receipts that no longer answer, so a
-repository holds one standing receipt for each check and platform; git history keeps the older ones.
+**Receipts in diffs and pull requests.** Each check keeps one receipt standing for each platform. A run on changed
+code adds its receipt and removes the one it replaces, so a change shows, for each check whose cover it touched, one
+receipt removed and one added, and a `tests-<hash>.txt` list when the set of tests changed. The line `ccjin init`
+adds to `.gitattributes`, `validation/jin/** -diff merge=binary`, keeps their text out of review: `git diff` and
+`git log -p` show each receipt as one `Binary files ... differ` line, and git never merges two receipts' text. On
+GitHub, add `linguist-generated` to the same line (`validation/jin/** -diff merge=binary linguist-generated`) and a
+pull request folds the receipts away in its list of changed files.
 
-None of it needs reading in review:
-
-- `ccjin init` marks the folder `-diff`, so a diff prints `Binary files /dev/null and b/validation/jin/... differ` for a receipt, `git diff --stat`
-  prints `Bin 0 -> 2480 bytes`, and there are no lines to scroll.
-- To leave the receipts out of a diff you read, give git a pathspec: `git diff main -- . ':!validation/jin'`.
-- To fold them in the pull request on GitHub, add `validation/jin/** linguist-generated=true` to `.gitattributes`.
-  GitHub collapses files marked generated and still counts them in the file list.
-- A reviewer who wants the proof asks `ccjin proven <commit>`, or `ccjin show <check>` for one receipt, instead of
-  reading the file.
+What that costs at a busy team's pace, from Jin's own repository in the week to 2026-12-11: 241 of the 380 commits on
+`develop` touched receipts, and they wrote 821 receipts between them, three or four a commit. Its 19 checks keep one
+receipt each standing, from 2 KB to 324 KB, about 3.5 MB with their test lists; a receipt lists every path its check
+covers, so it grows with the cover. Each replaced receipt stays in git history, as any committed file does:
+the week's 821 receipts were 187 MB of text, which git stored in 90 MB.
 
 `.jin/` at the top of the working folder is the local store: an index of the directory, the logs and each run's
 full test list. It ignores itself in git. Delete it and no answer changes.
@@ -521,15 +511,17 @@ drafted with a `note:`.
 ```console
 $ ccjin learn
 slug-cases  command  proven  ran 1 s
-  note: /bin/sh was not watched, so what it read was not seen: start the tool by a path outside those folders or make the learning run on Linux
-next: start the tool by a path outside those folders or make the learning run on Linux, then: ccjin learn slug-cases
+  note: /bin/sh was not watched, so what it read was not seen: start the tool by a path outside /usr/bin, /bin, /sbin and /System, or make the learning run on Linux
+next: start the tool by a path outside /usr/bin, /bin, /sbin and /System, or make the learning run on Linux, then: ccjin learn slug-cases
 ```
 
 What to do, by case:
 
-- **A `cargo` check that had to link:** run `ccjin learn` once more. With nothing left to build, nothing links, and
-  the whole run is seen. If `ccjin init` left a `note:` on a check for this reason, run `ccjin learn` after it in the
-  same way and add the `also` lines it prints.
+- **A `cargo` check that had to link:** nothing. When a learning run of a `cargo` check compiled and missed a
+  program under those folders, `ccjin learn` makes the run once more by itself. With nothing left to build, nothing
+  links, and the second run is the one judged. `ccjin init` makes its learning runs the same way. If the second run
+  compiled again, the note says to make the learning run on Linux. Neither run sees a tracked file that only the
+  linker reads, unless a build script names it with `cargo:rerun-if-changed`.
 - **A tool you start from a system folder,** such as `/usr/bin/python3`: start one installed elsewhere, such as
   Homebrew's, by its path or ahead of the system one on `PATH`.
 - **A check that must go through a system program,** such as a shell script run by `/bin/sh`: make the learning run
@@ -587,25 +579,22 @@ run `ccjin stats --since 7d` (or `--since 1d` for one day). The record stays on 
 
 ## Part of Code Chi, works with MOOT
 
-Jin is one of the [Code Chi](https://code-chi.ai) tools for teams of coding agents. Jin needs none of the others.
-Of the rest, Xiu needs Ting and Dan needs Wuji.
+Jin is one of the [Code Chi](https://code-chi.ai) tools for teams of coding agents.
 
-| Tool | What it does |
-|---|---|
-| [Code Chi Dan](https://github.com/codedaptive/dan) (`codeteam2`; ccdan is coming) | Turns a git repository into a working team of coding agents and moves each change from a written task to tested code. Needs Wuji |
-| [Code Chi Ting](https://github.com/codedaptive/ting) (`ccting`) | Reads a repository's source into an index and answers questions about the code from it |
-| [Code Chi Tao](https://github.com/codedaptive/tao) (`cctao`) | Checks code against the rules a repository has chosen |
-| **Code Chi Jin** (`ccjin`) | Skips tests that already passed on the same inputs, with a receipt for each run (this repository) |
-| [Code Chi Wuji](https://github.com/codedaptive/wuji) (`ccwuji`) | Writes git history for a team of agents; the repository stays plain git |
-| [Code Chi Xiu](https://github.com/codedaptive/xiu) (`ccxiu`) | Edits code across files, checked before it writes. Needs Ting |
-| [`ccvcslib`](https://github.com/codedaptive/ccvcslib) | The Rust library through which every Code Chi tool asks version control its questions. Jin builds against it |
-| [MOOT](https://github.com/codedaptive/mootx01-ce) (`mootx01`) | The memory layer for coding agents: keeps what your agents learn from one session to the next |
+| Tool | Program | What it does |
+|---|---|---|
+| [Code Chi Ting](https://github.com/codedaptive/ting) | `ccting` | Reads the code and graphs it |
+| [Code Chi Tao](https://github.com/codedaptive/tao) | `cctao` | Checks the code for lint against standards |
+| **Code Chi Jin** | `ccjin` | Skips tests that already passed on the same inputs, with a receipt for each run |
+| [Code Chi Wuji](https://github.com/codedaptive/wuji) | `ccwuji` | Keeps agents apart and lands their work in plain git |
+| [Code Chi Xiu](https://github.com/codedaptive/xiu) | `ccxiu` | Edits code across files, checked before it writes |
+| [Code Chi Dan](https://github.com/codedaptive/dan) | `codeteam2` (`ccdan` is coming) | Runs a standing team of agents |
+| [`ccvcslib`](https://github.com/codedaptive/ccvcslib) | a library | The git library |
+| [MOOT](https://github.com/codedaptive/mootx01-ce) | a separate product | The memory layer for coding agents |
 
-Jin's MOOT-aware mode, which files flaky tests, reruns and receipts reused in MOOT, is planned.
+Jin's MOOT-aware mode is built: with `moot = true` in `~/.config/ccjin/config.toml`, Jin files its flaky tests, broken runs, reruns and receipt reuse into MOOT.
 
-Tao checks code against the rules a repository has chosen; Jin runs the repository's tests and keeps a receipt of
-each run. Receipts are plain files in the repository, so whatever saves and
-lands the work carries its proof along.
+Xiu needs Ting, and Dan needs Wuji. Jin needs none of the others; it builds against `ccvcslib`.
 
 ## What is in this repository
 

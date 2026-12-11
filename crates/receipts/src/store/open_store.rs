@@ -13,7 +13,8 @@ use super::{load_index, remove_if_present, Store};
 /// process, then loads the index (`load_index`): the saved one with only the directory files read again whose stamps
 /// changed or are racy against its `built_at_ns` (the file system's clock taken before the stamps and reads of the build that wrote it),
 /// or built whole from the directory and the store's own receipts when it is missing, unreadable or of another
-/// version.
+/// version. The index is saved only when an entry changed; one that cannot be saved is left as it was and the store
+/// opens all the same.
 pub fn open_store(repo_root: &Path) -> io::Result<Store> {
     let base = repo_root.join(STORE_DIR);
     for part in [TMP, RECEIPTS, LOGS, RESULTS, MARKS, LOCKS] {
@@ -23,7 +24,7 @@ pub fn open_store(repo_root: &Path) -> io::Result<Store> {
     if fs::read(base.join(GITIGNORE)).ok().as_deref() != Some(GITIGNORE_TEXT.as_bytes()) {
         write_atomic(&base.join(GITIGNORE), GITIGNORE_TEXT.as_bytes(), &base.join(TMP))?;
     }
-    let index = load_index(repo_root, &base)?;
+    let index = load_index(repo_root, &base);
     Ok(Store { root: repo_root.to_path_buf(), base, index })
 }
 

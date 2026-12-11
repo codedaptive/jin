@@ -27,6 +27,7 @@ fn fresh(id: &str, age_ms: u64, dispute: Option<Dispute>, disputed_tests: Vec<St
         unmatched: None,
         not_answering: false,
         numbers: vec![],
+        adhoc: vec![],
     }
 }
 
@@ -107,4 +108,9 @@ fn nothing_answers_names_a_fresh_checks_newest_receipt_with_its_age() {
         assert_eq!(got_members, members, "{id}");
         assert_eq!(got_next, next, "{id}");
     }
+    let shown = fresh("0123456789abcdef", 7_200_000, None, vec![]);
+    assert_eq!(
+        nothing_answers("it's", Some(&shown)).2,
+        "newest receipt 0123456789abcdef, 2 h old: ccjin run 'it'\\''s'"
+    );
 }

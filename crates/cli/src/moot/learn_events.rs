@@ -12,7 +12,8 @@ pub fn learn_events(outcomes: &[LearnOutcome]) -> Vec<MootEvent> {
         .flat_map(|o| {
             let event = |what| MootEvent { check: o.report.id.clone(), level: o.report.level.clone(), what };
             let left_out = o.left_out.iter().map(|p| format!("cover leaves out: {}; {}", p.what, p.fix));
-            let unseen = o.unseen.iter().map(|u| format!("not watched: {} ({})", u.program.display(), unseen_fix(u)));
+            let unseen =
+                o.unseen.iter().map(|u| format!("not watched: {} ({})", u.program.display(), unseen_fix(u, o.rebuilt)));
             check_events(&o.report).into_iter().chain(left_out.chain(unseen).map(event).collect::<Vec<_>>())
         })
         .collect()

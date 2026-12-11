@@ -38,7 +38,9 @@ fn learn_outcome_from_preserves_learning_facts() {
         ("not available not started", learned(R::NotAvailable, "pytest", false), R::NotAvailable, Some("pytest"), Some("pytest"), None),
     ];
     for (name, input, verdict, reason, missing, seconds) in rows {
-        let result = learn_outcome_from(&check, input, Path::new("/work/repo"));
+        let rebuilt = name == "proven";
+        let result = learn_outcome_from(&check, input, Path::new("/work/repo"), rebuilt);
+        assert_eq!(result.rebuilt, rebuilt, "{name}: rebuilt");
         assert_eq!(result.report.verdict, Verdict::Receipt(verdict), "{name}: verdict");
         assert_eq!(result.report.reason.as_deref(), reason, "{name}: reason");
         assert_eq!(result.report.missing_tool.as_deref(), missing, "{name}: missing tool");

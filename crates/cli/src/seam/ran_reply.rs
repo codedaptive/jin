@@ -61,7 +61,7 @@ pub(super) fn ran_reply(
                 };
                 return (report, Some(run_count_of(&receipt, true)));
             }
-            let report = not_run_by_name(report_from_run(base.clone(), &receipt, false, file), &unrun, &check.id);
+            let report = not_run_by_name(report_from_run(base.clone(), &receipt, false, file), &unrun);
             let ran = with_receipt_parts(report, &|id| store.full_receipt(id));
             let (report, count) = reply_with_receipt(base, &receipt, Some(ran), owed, store, key, check.parallel);
             (CheckReport { moved_results, ..report }, count)

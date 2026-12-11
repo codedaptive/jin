@@ -25,6 +25,8 @@ fn says_when_no_test_ran() {
         ("an empty part before a part that ran", format!("{NO_TEST_FILES}{PASSED}"), false),
         ("an empty part after a part that ran", format!("{PASSED}{NO_TEST_FILES}"), false),
         ("a count outside a summary line", "note: Tests 5 passed elsewhere\n".into(), true),
+        ("a status word with a digit", "      Tests  2 pass3d | 1 failed (3)\n".into(), true),
+        ("an unparsable count", "      Tests  x passed | 1 failed (3)\n".into(), true),
     ];
     for (case, output, expected) in rows {
         let log = RunLog::text(&output);

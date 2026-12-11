@@ -16,8 +16,8 @@ struct Kept {
 /// The directory's part of the index for `listing` (every directory receipt file now, in path order, with its
 /// stamp), carrying over from `previous` each file whose stamp is the one kept and not racy, and calling `read` once
 /// for each other file. A file that is not a receipt stays named, with its error, until its stamp changes. The
-/// result is what `update_directory(None, ..)` gives for the same listing and contents (spec s7: every answer equals
-/// a fresh index's); the flag is false only when nothing was read or dropped, and then the result is `previous`.
+/// result is what `update_directory(None, ..)` gives for the same listing and contents (spec s7: delete the store and
+/// no answer changes); the flag is false only when nothing was read or dropped, and then the result is `previous`.
 /// `built_at_ns` is the previous part's build time, the file system's clock taken before the stamps and reads it
 /// holds: a stamp at or after it may hide an edit made in the same tick (`is_racy`), so its file is read again.
 pub(super) fn update_directory(

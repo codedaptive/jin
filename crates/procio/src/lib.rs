@@ -68,6 +68,7 @@ mod proc_error_source;
 // Test builds keep `process_row` on every host, since the `linux` module they build reads into it.
 #[cfg(any(unix, test))]
 mod process_row;
+mod protected_folders;
 #[cfg(all(unix, not(target_os = "linux")))]
 mod ps_cmd;
 #[cfg(all(unix, not(target_os = "linux")))]
@@ -157,6 +158,7 @@ pub use cmd::Cmd;
 pub use outcome::Outcome;
 pub use output::Output;
 pub use proc_error::ProcError;
+pub use protected_folders::PROTECTED_FOLDERS;
 pub use run::run;
 pub use run_report::RunReport;
 #[cfg(any(unix, windows))]
@@ -215,6 +217,8 @@ mod poll_exit_after_pipes_tests;
 mod proc_error_display_tests;
 #[cfg(test)]
 mod proc_error_source_tests;
+#[cfg(test)]
+mod protected_folders_tests;
 #[cfg(all(test, unix, not(target_os = "linux")))]
 mod ps_cmd_tests;
 #[cfg(test)]

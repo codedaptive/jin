@@ -53,10 +53,10 @@ pub(super) fn wired_init(folder: &Path, learn: bool) -> Result<InitOutcome, Seam
 /// The proposal for `top` from the files git sees (`checked_out`, the tracked files checked out, and the untracked
 /// files not ignored), checked beside the tracked check files of the repository holding `folder`, and written when it
 /// reads cleanly. A path git gives that is not UTF-8 cannot be named to the checks crate, so it is not seen.
-/// Without `learn` the draft is written and nothing is run. With it, each drafted check is run once
-/// (`learn_proposal`); when any run read paths its cover leaves out, the proposal is made again with them as those
-/// checks' `also`, checked again beside the check files, and that text is written. The notes of the runs go with
-/// the written file either way.
+/// Without `learn` the draft is written and nothing is run. With it, each drafted check is run once, and on macOS a
+/// cargo build once more as spec s8 says (`learn_proposal`); when any run read paths its cover leaves out, the
+/// proposal is made again with them as those checks' `also`, checked again beside the check files, and that text is
+/// written. The notes of the runs go with the written file either way.
 fn propose(folder: &Path, top: &Path, checked_out: Vec<String>, learn: bool) -> Result<CheckFileOutcome, SeamError> {
     let paths: Vec<String> = checked_out.into_iter().chain(untracked_text(top)?).collect();
     let reader = DiskReader { top: top.to_path_buf(), paths: paths.clone() };

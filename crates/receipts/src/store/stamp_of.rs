@@ -19,8 +19,9 @@ pub(super) fn stamp_of(path: &Path) -> Option<FileStamp> {
     })
 }
 
-/// Always `None`: std gives no change time on this platform, so without one an edit that put the modification time
-/// back cannot be told, and each directory file is read again on every load.
+/// Always `None`: std gives no change time on this platform, so a stamp could not rule out an edit that put the
+/// modification time back. With no stamp, each directory file is read again on every load and a saved index is never
+/// used as it is.
 #[cfg(not(unix))]
 pub(super) fn stamp_of(_path: &Path) -> Option<FileStamp> {
     None

@@ -42,4 +42,18 @@ fn show_standing_gives_each_verdicts_code_and_step() {
         let (status, got) = show_standing(&shown);
         assert_eq!((status as u8, got), (code, step), "{name}");
     }
+    let mut spaced = Shown { receipt: show_fixture(true), for_check: true, disputed: true, ..Shown::default() };
+    spaced.receipt.check.id = "a b".into();
+    let step = Some("receipts disagree on this code: ccjin run 'a b' --fresh settles it".to_string());
+    assert_eq!(show_standing(&spaced), (crate::exit::ExitStatus::Broke, step));
+
+    // a flaky ad hoc receipt by id: no selector names an ad hoc check, so the step names the receipt's id
+    let mut adhoc =
+        Shown { receipt: show_fixture(true), adhoc: vec!["cargo".into(), "test".into()], ..Shown::default() };
+    adhoc.receipt.outcome.verdict = Verdict::Flaky;
+    let step = Some(
+        "a test passed only when run again: see ccjin show 0123456789abcdef; fix it, or count it with --flaky-ok"
+            .to_string(),
+    );
+    assert_eq!(show_standing(&adhoc), (crate::exit::ExitStatus::Flaky, step));
 }

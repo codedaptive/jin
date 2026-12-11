@@ -1,6 +1,4 @@
 //! refusal: why a repeated receipt cannot be reproduced where `ccjin reproduce` ran it (spec s14).
-//! No sibling unit test: `receipts::reproducible_at_commit` and `receipts::ran_on_commit_code` decide; the ZITs
-//! integration::reproduce_verb_tests and integration::reproduce_at_verb_tests cover it through `wired_reproduce`.
 use receipts::{ran_on_commit_code, reproducible_at_commit, CodePart};
 
 /// What the reason of a receipt that cannot be reproduced from its commit says (spec s14).

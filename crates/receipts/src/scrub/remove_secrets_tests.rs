@@ -20,8 +20,20 @@ fn quotes_and_commas_around_a_token_are_kept() {
 fn a_full_stop_after_a_jwt_is_kept() {
     assert_eq!(
         remove_secrets("bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2ln."),
-        "bearer [removed]."
+        "bearer [removed].[removed].[removed]."
     );
+}
+
+#[test]
+fn a_secret_looking_run_inside_a_longer_word_goes_alone() {
+    let rows: [(&str, &str, &str); 1] = [(
+        "a long run in one line of json",
+        "{\"verb\":\"reproduce\",\"path\":\"validation/jin/unit/fa7096d2931044aa.json\"}",
+        "{\"verb\":\"reproduce\",\"path\":\"[removed].json\"}",
+    )];
+    for (case, text, expected) in rows {
+        assert_eq!(remove_secrets(text), expected, "{case}");
+    }
 }
 
 #[test]

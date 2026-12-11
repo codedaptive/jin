@@ -1,5 +1,3 @@
-#![cfg(unix)]
-
 use super::peak_during::peak_during;
 use super::support::{check, TempDir};
 use checks::Kind;

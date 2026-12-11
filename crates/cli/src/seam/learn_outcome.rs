@@ -13,4 +13,7 @@ pub struct LearnOutcome {
     pub unseen: Vec<procio::Unseen>,
     /// Why the run's reads could not be sorted against the cover, when they could not.
     pub read_error: Option<String>,
+    /// The check's second learning run compiled again, so a program the system protects cannot be avoided by another
+    /// path (spec s8).
+    pub rebuilt: bool,
 }

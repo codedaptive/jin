@@ -115,13 +115,30 @@ fn a_store_copy_that_is_not_a_receipt_is_kept_whether_or_not_the_directory_has_i
 
 #[test]
 fn a_reload_reads_the_store_copies_again_only_when_the_directory_changed_or_the_caller_wrote() {
-    // Each row: case, whether a directory receipt is added, `wrote`, receipt texts parsed, whether it must be saved.
-    let rows = [
-        ("nothing changed", false, false, 0, false),
-        ("the caller wrote", false, true, 2, true),
-        ("a directory receipt added", true, false, 3, true),
-    ];
-    for (case, add_shared, wrote, parses, must_save) in rows {
+    // Each row: case, whether a store receipt is added, whether a directory receipt is added, `wrote`, receipt texts
+    // parsed, whether it must be saved. On unix an unchanged directory file is kept unread by its stamp; elsewhere
+    // there is no stamp (`stamp_of`), so every directory file is read again, the directory part counts as changed, and
+    // the store's copies are read again with it. An update that saves reads the directory's changed files a second
+    // time, after the clock; one whose entries are unchanged saves nothing.
+    let rows = if cfg!(unix) {
+        [
+            ("nothing changed", false, false, false, 0, false),
+            // The store's two copies.
+            ("the caller wrote", true, false, true, 2, true),
+            // The added directory file before and after the clock, and the store's two copies.
+            ("a directory receipt added", true, true, false, 4, true),
+        ]
+    } else {
+        [
+            // The directory file, then the store's copy.
+            ("nothing changed", false, false, false, 2, false),
+            // The directory file, the store's two copies, the directory file again after the clock.
+            ("the caller wrote", true, false, true, 4, true),
+            // The two directory files, the store's two copies, the two directory files again after the clock.
+            ("a directory receipt added", true, true, false, 6, true),
+        ]
+    };
+    for (case, add_local, add_shared, wrote, parses, must_save) in rows {
         let repo = TempDir::new().unwrap();
         let base = repo.path().join(".jin");
         let directory = repo.path().join("validation/jin/unit");
@@ -137,7 +154,9 @@ fn a_reload_reads_the_store_copies_again_only_when_the_directory_changed_or_the_
         fs::remove_dir(base.join("tmp")).unwrap();
 
         let (added_local, _) = test_receipt("unit", "linux-x86_64", 3, Verdict::Failed, &["a"]);
-        put(&base.join("receipts/unit"), &added_local, Some("\"failed\""));
+        if add_local {
+            put(&base.join("receipts/unit"), &added_local, Some("\"failed\""));
+        }
         let (added_shared, _) = test_receipt("unit", "linux-x86_64", 4, Verdict::Proven, &["a"]);
         if add_shared {
             put(&directory, &added_shared, None);
@@ -153,7 +172,7 @@ fn a_reload_reads_the_store_copies_again_only_when_the_directory_changed_or_the_
             in_directory.push((added_shared.receipt.id.clone(), true));
         }
         let mut store_only = vec![(local.receipt.id.clone(), false)];
-        if must_save {
+        if add_local {
             store_only.push((added_local.receipt.id.clone(), false));
         }
         in_directory.sort();
@@ -178,19 +197,34 @@ fn a_file_rewritten_in_the_clock_tick_of_the_build_time_is_read_again() {
     let path = folder.join(format!("{}.json", sealed.receipt.id));
     let (built, _) = update_index(repo.path(), &base, None, false);
     fs::write(&path, vec![b' '; sealed.text.len()]).unwrap();
-    let edited = stamp_of(&path).unwrap();
-    assert!(edited.ctime_ns >= built.built_at_ns.unwrap(), "an edit after the build is stamped at or after its time");
+    let rows = if cfg!(unix) {
+        let edited = stamp_of(&path).unwrap();
+        assert!(
+            edited.ctime_ns >= built.built_at_ns.unwrap(),
+            "an edit after the build is stamped at or after its time"
+        );
 
-    // On a clock whose tick holds both the build and the edit, the edit leaves the stamp the index kept, so the kept
-    // stamp is made the edited file's own (its change time cannot be set back).
-    let rows = [
-        ("same tick", edited.mtime_ns.min(edited.ctime_ns), Err(ReceiptFileError::NotJson { path: path.clone() })),
-        ("built after the edit", edited.mtime_ns.max(edited.ctime_ns) + 1, Ok(sealed.receipt.id.clone())),
-    ];
-    for (case, built_at, outcome) in rows {
-        let mut previous = built.clone();
-        previous.files[0].stamp = Some(edited);
-        previous.built_at_ns = Some(built_at);
+        // On a clock whose tick holds both the build and the edit, the edit leaves the stamp the index kept, so the
+        // kept stamp is made the edited file's own (its change time cannot be set back).
+        let kept = |built_at| {
+            let mut previous = built.clone();
+            previous.files[0].stamp = Some(edited);
+            previous.built_at_ns = Some(built_at);
+            previous
+        };
+        vec![
+            (
+                "same tick",
+                kept(edited.mtime_ns.min(edited.ctime_ns)),
+                Err(ReceiptFileError::NotJson { path: path.clone() }),
+            ),
+            ("built after the edit", kept(edited.mtime_ns.max(edited.ctime_ns) + 1), Ok(sealed.receipt.id.clone())),
+        ]
+    } else {
+        // Without a stamp the rewritten file is read again whatever the build time.
+        vec![("no stamp", built.clone(), Err(ReceiptFileError::NotJson { path: path.clone() }))]
+    };
+    for (case, previous, outcome) in rows {
         let (index, _) = update_index(repo.path(), &base, Some(previous), false);
         assert_eq!(index.files[0].outcome, outcome, "{case}");
     }

@@ -4,6 +4,9 @@ use receipts::Verdict as R;
 use runners::{CheckRun, LearnRun};
 use std::time::Duration;
 
+// (case, learning run, its second run compiled again, expected also, expected notes)
+type Row<'a> = (&'a str, LearnRun, bool, Vec<&'a str>, Vec<&'a str>);
+
 fn learned(verdict: R, reason: &str, started: bool) -> LearnRun {
     LearnRun {
         run: CheckRun {
@@ -25,29 +28,40 @@ fn learned_also_writes_what_the_learning_run_showed() {
     let mut unseen = with_left_out(learned(R::Proven, "", true));
     unseen.unseen.push(Unseen { program: "/opt/tool".into(), why: UnseenWhy::Protected });
     unseen.read_error = Some("sort failed".into());
+    let cc = || {
+        let mut run = learned(R::Proven, "", true);
+        run.unseen.push(Unseen { program: "/usr/bin/cc".into(), why: UnseenWhy::Protected });
+        run
+    };
     let mut unsorted = learned(R::Proven, "", true);
     unsorted.read_error = Some("sort failed".into());
-    let rows: [(&str, LearnRun, Vec<&str>, Vec<&str>); 10] = [
-        ("not available", with_left_out(learned(R::NotAvailable, "pytest", true)), vec![], vec!["check unit is written as drafted: pytest is not installed, so its learning run did not start"]),
-        ("not started", with_left_out(learned(R::Proven, "", false)), vec![], vec!["check unit is written as drafted: its learning run did not start"]),
-        ("hung", with_left_out(learned(R::Hung, "no output for 60s", true)), vec![], vec!["check unit is written as drafted: its learning run hung: no output for 60s"]),
-        ("hung bare", learned(R::Hung, "", true), vec![], vec!["check unit is written as drafted: its learning run hung"]),
-        ("broken", learned(R::Broken, "exit 2", true), vec![], vec!["check unit is written as drafted: its learning run broke: exit 2"]),
-        ("broken bare", learned(R::Broken, "", true), vec![], vec!["check unit is written as drafted: its learning run broke"]),
-        ("unseen and unsorted", unseen, vec![], vec![
+    let rows: [Row; 12] = [
+        ("not available", with_left_out(learned(R::NotAvailable, "pytest", true)), false, vec![], vec!["check unit is written as drafted: pytest is not installed, so its learning run did not start"]),
+        ("not started", with_left_out(learned(R::Proven, "", false)), false, vec![], vec!["check unit is written as drafted: its learning run did not start"]),
+        ("hung", with_left_out(learned(R::Hung, "no output for 60s", true)), false, vec![], vec!["check unit is written as drafted: its learning run hung: no output for 60s"]),
+        ("hung bare", learned(R::Hung, "", true), false, vec![], vec!["check unit is written as drafted: its learning run hung"]),
+        ("broken", learned(R::Broken, "exit 2", true), false, vec![], vec!["check unit is written as drafted: its learning run broke: exit 2"]),
+        ("broken bare", learned(R::Broken, "", true), false, vec![], vec!["check unit is written as drafted: its learning run broke"]),
+        ("unseen and unsorted", unseen, false, vec![], vec![
             "check unit is written as drafted: /opt/tool was not watched, so what it read was not seen: make the learning run on Linux",
             "check unit is written as drafted: its reads cannot be sorted: sort failed",
         ]),
-        ("unsorted", unsorted, vec![], vec!["check unit is written as drafted: its reads cannot be sorted: sort failed"]),
-        ("proven", with_left_out(learned(R::Proven, "", true)), vec!["data/a", "lib/c"], vec![
+        ("protected", cc(), false, vec![], vec![
+            "check unit is written as drafted: /usr/bin/cc was not watched, so what it read was not seen: start the tool by a path outside /usr/bin, /bin, /sbin and /System, or make the learning run on Linux",
+        ]),
+        ("protected rebuilt", cc(), true, vec![], vec![
+            "check unit is written as drafted: /usr/bin/cc was not watched, so what it read was not seen: make the learning run on Linux",
+        ]),
+        ("unsorted", unsorted, false, vec![], vec!["check unit is written as drafted: its reads cannot be sorted: sort failed"]),
+        ("proven", with_left_out(learned(R::Proven, "", true)), false, vec!["data/a", "lib/c"], vec![
             "check unit read data/st*r/b, which its cover leaves out; also cannot hold a path with * or ?: add \"data\" to also",
         ]),
-        ("failed", with_left_out(learned(R::Failed, "tests failed", true)), vec!["data/a", "lib/c"], vec![
+        ("failed", with_left_out(learned(R::Failed, "tests failed", true)), false, vec!["data/a", "lib/c"], vec![
             "check unit read data/st*r/b, which its cover leaves out; also cannot hold a path with * or ?: add \"data\" to also",
         ]),
     ];
-    for (name, run, also, notes) in rows {
-        let (got_also, got_notes) = learned_also("unit", &run);
+    for (name, run, rebuilt, also, notes) in rows {
+        let (got_also, got_notes) = learned_also("unit", &run, rebuilt);
         assert_eq!(got_also, also, "{name}: also");
         assert_eq!(got_notes, notes, "{name}: notes");
     }

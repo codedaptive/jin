@@ -9,7 +9,8 @@ use receipts::Verdict as R;
 /// with a note per unwatched program and one for the read error. Otherwise each `left_out` path goes into `also`,
 /// except a path holding `*` or `?`, which `also` cannot hold: it gets a note naming the glob-free folder above it
 /// to add instead. A path `checks::is_never_covered` names is skipped, since `also` refuses Jin's own paths.
-pub(crate) fn learned_also(id: &str, learned: &runners::LearnRun) -> (Vec<String>, Vec<String>) {
+/// `rebuilt`, the check's second learning run compiled again, picks each unwatched program's fix (`unseen_fix`).
+pub(crate) fn learned_also(id: &str, learned: &runners::LearnRun, rebuilt: bool) -> (Vec<String>, Vec<String>) {
     if let Some(why) = not_ended(learned) {
         return (vec![], vec![format!("check {id} is written as drafted: {why}")]);
     }
@@ -18,7 +19,7 @@ pub(crate) fn learned_also(id: &str, learned: &runners::LearnRun) -> (Vec<String
             format!(
                 "check {id} is written as drafted: {} was not watched, so what it read was not seen: {}",
                 u.program.display(),
-                unseen_fix(u)
+                unseen_fix(u, rebuilt)
             )
         });
         let sort = learned.read_error.iter().map(|e| format!("check {id} is written as drafted: its reads cannot be sorted: {e}"));

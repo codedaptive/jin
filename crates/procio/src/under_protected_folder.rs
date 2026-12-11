@@ -2,10 +2,9 @@
 
 use std::path::Path;
 
-/// The folders spec s8 names whose programs the system protects (SIP): they drop `DYLD_INSERT_LIBRARIES`.
-const PROTECTED: [&str; 4] = ["/usr/bin", "/bin", "/sbin", "/System"];
+use crate::protected_folders::PROTECTED_FOLDERS;
 
-/// True when `program` is under one of the protected folders, compared by component, so `/binx/a` is not.
+/// True when `program` is under one of `PROTECTED_FOLDERS`, compared by component, so `/binx/a` is not.
 pub fn under_protected_folder(program: &Path) -> bool {
-    PROTECTED.iter().any(|folder| program.starts_with(folder))
+    PROTECTED_FOLDERS.iter().any(|folder| program.starts_with(folder))
 }

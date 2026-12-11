@@ -1,7 +1,7 @@
 # checks: the public surface
 
 What this file is: every item `src/lib.rs` exports, with what each promises its caller: what it takes, what it gives,
-when it errs and what it never does. Behaviour is the spec's (`docs/spec/SPEC-jin.md`): an entry names the section it
+when it errs and what it never does. Behaviour is the spec's: an entry names the section it
 serves and does not restate it. A plain data type promises only its fields. checks reads no files and runs nothing: the
 caller gives it the check files' text and a `RepoReader`. Every path in or out is repository-relative and `/`-separated.
 Lines and columns count from 1; a column counts characters, not bytes.

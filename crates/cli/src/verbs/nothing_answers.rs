@@ -3,10 +3,12 @@ use crate::json::{json_count, member, JsonValue};
 use crate::proof::{dispute_not_counted, dispute_reason};
 use crate::report::{age_text, disputed_tests_text};
 use crate::seam::Shown;
+use crate::shell_quote;
 
 /// The answer to `ccjin show <target>` when nothing answers for it: its text without the `next:` line, its JSON members
 /// and its next step. `fresh` is a fresh check's record (`fresh_age_ms` set): a fresh check is always run, so its
-/// newest receipt is named as a record with its age and the next step runs the check. When that record carries a
+/// newest receipt is named as a record with its age and the next step runs the check (`target` quoted as one sh
+/// word). When that record carries a
 /// dispute, a `disputed:` line names the disputed tests (`not counted` when the dispute's tests were not counted,
 /// spec s10) and the receipts that disagree (spec s9), and the JSON adds `disputed`, `disputed_tests` and `dispute`;
 /// a dispute not counted also adds `tests` as `{"not_counted": true}` after `disputed`, with `disputed_tests` empty,
@@ -49,5 +51,5 @@ pub(crate) fn nothing_answers(target: &str, fresh: Option<&Shown>) -> (String, V
         }
         members.push(member("dispute", JsonValue::Str(reason)));
     }
-    (plain, members, format!("newest receipt {id}, {} old: ccjin run {target}", age_text(seconds)))
+    (plain, members, format!("newest receipt {id}, {} old: ccjin run {}", age_text(seconds), shell_quote(target)))
 }

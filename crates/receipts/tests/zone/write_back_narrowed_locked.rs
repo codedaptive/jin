@@ -103,3 +103,31 @@ fn write_back_narrowed_locked_writes_only_a_receipt_under_the_asked_outside_stat
     }
 }
 
+
+#[test]
+fn write_back_narrowed_locked_writes_a_receipt_when_the_index_cannot_be_saved() {
+    let repo = TempDir::new().unwrap();
+    let mut store = open_store(repo.path()).unwrap();
+    let (plain, _, names) = receipt(RunScope::Whole, &current_platform(), 1, Verdict::Proven);
+    let a = seal_receipt_built(plain.receipt, BUILD);
+    let (a, _) = publish_fixture(&mut store, &a, &names, RunScope::Whole, b"", &json!([{"name": "suite::one"}, {"name": "suite::two"}])).unwrap();
+    // A later receipt of other code takes A's place in the directory (share_receipt removes A), as in the
+    // "defaults, signed" row of `write_back_narrowed_locked_writes_only_admitted_receipts`.
+    let (plain_b, _, names) = receipt(RunScope::Whole, &current_platform(), 2, Verdict::Failed);
+    let mut other = plain_b.receipt;
+    other.code.before = "d1ff".into();
+    other.code.after = "d1ff".into();
+    let (b, _) = publish_fixture(&mut store, &seal_receipt(other), &names, RunScope::Whole, b"", &json!([{"name": "suite::one"}, {"name": "suite::two"}])).unwrap();
+    let file = repo.path().join(format!("validation/jin/unit/{}.json", a.receipt.id));
+    assert!(!file.exists(), "A absent before write-back");
+    let index_file = repo.path().join(".jin/index.json");
+    fs::remove_file(&index_file).unwrap();
+    fs::create_dir(&index_file).unwrap();
+
+    let got = store.write_back_narrowed_locked_parallel(&a.receipt.id, &Narrowing::default(), false, Duration::from_millis(10), &mut |_| {});
+
+    assert!(got.unwrap());
+    assert_eq!(fs::read(&file).ok(), Some(a.text.clone().into_bytes()));
+    assert!(repo.path().join(format!("validation/jin/unit/{}.json", b.receipt.id)).exists(), "B remains after a failed save");
+    assert!(index_file.is_dir());
+}

@@ -22,7 +22,8 @@ pub(super) struct RunPlan<'a, 'f> {
     pub names: Vec<String>,
     pub scope: RunScope,
     pub sealed: bool,
-    /// The hash of the test list of the check's latest whole-run receipt, when it has one.
+    /// The hash of the test list of the latest whole-run receipt of the check's definition on this platform, a
+    /// `not available` one passed over, when it has one.
     pub last_list: Option<String>,
     /// The ids of the disputed receipts this run settles, which its receipt names in `settles` and `replaces`; empty
     /// for any other run.

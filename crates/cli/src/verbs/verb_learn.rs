@@ -1,5 +1,5 @@
-//! verb_learn: `ccjin learn`, each selected check run once under the tracer to find what its cover leaves out (spec
-//! s8, "A learning run").
+//! verb_learn: `ccjin learn`, each selected check run under the tracer, once, and on macOS a cargo build once more
+//! (spec s8, "A learning run"), to find what its cover leaves out.
 //! No sibling ZUT: its tests would need a fake of the zone's own seam (`Proving`), which makes them ZITs (rule 11).
 //! integration::learn_verb_tests and integration::moot_mode_tests prove it; its parts are proved by the learn_report,
 //! learn_exit and learn_next tests.
