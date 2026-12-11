@@ -70,8 +70,8 @@ pub use reproduce::{
 };
 pub use run::{run_locked_staged, RunAnswer, RunError, StagedRunOutput};
 pub use scrub::{
-    host_name, looks_secret, machine_label, remove_secrets, scrub_full_receipt, scrub_message, scrub_receipt,
-    scrub_test_name, scrub_text, ScrubContext, MESSAGE_LIMIT,
+    host_name, machine_label, remove_secrets, scrub_full_receipt, scrub_message, scrub_receipt, scrub_test_name,
+    scrub_text, ScrubContext, MESSAGE_LIMIT,
 };
 pub use store::{
     open_store, PublishError, PublishLockedError, Published, RefusedCopy, StageLogError, StagedLog, StartMark, Store,

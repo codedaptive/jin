@@ -7,9 +7,9 @@ const JWT_START: &str = "eyJ";
 
 /// The byte ranges of `word` (a word with no whitespace) to take out, in order and not overlapping. `word` is cut
 /// into runs of token characters and each run is judged on its own: from where `secret_token_start` puts a token to
-/// the run's end, or the whole run when `is_long_mixed_run` takes it for a key. A JWT, three runs joined by single
-/// dots with `eyJ` in the first at its start or just after a `_` or `=`, gives a range for each part (the first from
-/// its `eyJ`), so no part survives however short.
+/// the run's end, or, when `is_long_mixed_run` takes the run for a key, the range `key_span` gives. A JWT, three runs
+/// joined by single dots with `eyJ` in the first at its start or just after a `_` or `=`, gives a range for each part
+/// (the first from its `eyJ`), so no part survives however short.
 pub(super) fn secret_spans(word: &str) -> Vec<Range<usize>> {
     let runs = runs(word);
     let mut spans = Vec::new();
@@ -24,11 +24,23 @@ pub(super) fn secret_spans(word: &str) -> Vec<Range<usize>> {
         if let Some(at) = secret_token_start(text) {
             spans.push(run.start + at..run.end);
         } else if is_long_mixed_run(text) {
-            spans.push(run.clone());
+            spans.push(key_span(text, run.clone()));
         }
         next += 1;
     }
     spans
+}
+
+/// The range to take out of `run`, whose text `text` is taken for a key: after the first `=` when a name that is not a
+/// key stands before it and the rest is a key on its own (`FOO=` stays), else the whole run, so a key's `==` padding
+/// is never a place to cut.
+fn key_span(text: &str, run: Range<usize>) -> Range<usize> {
+    match text.split_once('=') {
+        Some((name, rest)) if !name.is_empty() && !is_long_mixed_run(name) && is_long_mixed_run(rest) => {
+            run.start + name.len() + 1..run.end
+        }
+        _ => run,
+    }
 }
 
 /// The maximal stretches of token characters in `word`, in order.

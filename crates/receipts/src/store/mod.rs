@@ -54,6 +54,7 @@ mod remove_orphan_scopes;
 mod remove_unnamed_lists;
 mod replaced_on_platform;
 mod results;
+mod same_entries;
 mod save_index;
 mod share_receipt;
 mod source_side;
@@ -105,6 +106,7 @@ use refused_line::refused_line;
 use remove_if_present::remove_if_present;
 use remove_orphan_scopes::remove_orphan_scopes;
 use remove_unnamed_lists::remove_unnamed_lists;
+use same_entries::same_entries;
 use save_index::save_index;
 use share_receipt::share_receipt;
 use source_side::SourceSide;
@@ -227,6 +229,8 @@ mod remove_unnamed_lists_integration;
 #[cfg(test)]
 #[path = "replaced_on_platform_tests.rs"]
 mod replaced_on_platform_integration;
+#[cfg(test)]
+mod same_entries_tests;
 #[cfg(test)]
 #[path = "save_index_tests.rs"]
 mod save_index_integration;

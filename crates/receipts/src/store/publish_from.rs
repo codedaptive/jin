@@ -18,7 +18,8 @@ use super::{
 /// put at the store's `logs/<id>.log` by `keep_log`, given that path and the store's `tmp/`, before anything else of
 /// the receipt is kept. The store's copy and the scope sweep are the check's own files, under the caller's check
 /// lock; the directory's copy (`share_receipt`) and the index's update and save are under the index lock
-/// (`hold_index_lock`), so a parallel publish of another check never loses this one's index entry.
+/// (`hold_index_lock`), so a parallel publish of another check never loses this one's index entry. The index is
+/// saved when an entry changed; a save that fails leaves `index.json` as it was and is not the call's error.
 pub(super) fn publish_from(
     store: &mut Store,
     sealed: &SealedReceipt,
@@ -50,11 +51,13 @@ pub(super) fn publish_from(
     } else {
         Vec::new()
     };
-    let (index, _) = update_index(&store.root, &store.base, Some(std::mem::take(&mut store.index)), true);
-    let saved = save_index(&store.base, &index);
+    let (index, changed) = update_index(&store.root, &store.base, Some(std::mem::take(&mut store.index)), true);
+    if changed {
+        // Spec s7: an index that cannot be saved is left as it was and a later call builds it again.
+        let _ = save_index(&store.base, &index);
+    }
     drop(held);
     store.index = index;
-    saved?;
     Ok(Published { shared, removed })
 }
 

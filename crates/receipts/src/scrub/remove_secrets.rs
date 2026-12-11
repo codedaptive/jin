@@ -8,9 +8,9 @@ const PEM_END: &str = "-----END ";
 const PEM_DASHES: &str = "-----";
 
 /// `text` with each secret replaced by `[removed]`: a whole PEM private-key block, the value after a secret name
-/// (`password=`, `api_key:`) whole, and each run of token characters that looks like a key or token, the text
-/// either side kept (`OPENAI=[removed]`, `"[removed]",`); a JWT's parts each go and its dots stay. Whitespace and
-/// everything else is unchanged.
+/// (`password=`, `api_key:`) whole, and each run of token characters that looks like a key or token, less a name and
+/// its first `=` before a key or token, the text either side kept (`OPENAI=[removed]`, `"[removed]",`); a JWT's parts
+/// each go and its dots stay. Whitespace and everything else is unchanged.
 pub fn remove_secrets(text: &str) -> String {
     let text = remove_private_keys(text);
     let mut out = String::with_capacity(text.len());

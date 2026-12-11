@@ -52,4 +52,5 @@ mod integration {
     mod store_rebuild;
     mod store_sweep_report;
     mod two_callers;
+    mod answered_load_writes_nothing;
 }

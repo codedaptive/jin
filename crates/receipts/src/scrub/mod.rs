@@ -5,7 +5,6 @@ mod is_absolute;
 mod is_long_mixed_run;
 mod is_separator;
 mod is_token_char;
-mod looks_secret;
 mod machine_label;
 mod markers;
 mod message_limit;
@@ -29,7 +28,6 @@ use is_absolute::is_absolute;
 use is_long_mixed_run::is_long_mixed_run;
 use is_separator::is_separator;
 use is_token_char::is_token_char;
-pub use looks_secret::looks_secret;
 pub use machine_label::machine_label;
 use markers::{ENV, HOST, PATH};
 pub use message_limit::MESSAGE_LIMIT;
@@ -64,8 +62,6 @@ mod is_long_mixed_run_tests;
 mod is_separator_tests;
 #[cfg(test)]
 mod is_token_char_tests;
-#[cfg(test)]
-mod looks_secret_tests;
 #[cfg(test)]
 mod machine_label_tests;
 #[cfg(test)]

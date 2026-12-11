@@ -307,9 +307,9 @@ folder lock first unless the check is `parallel`, then the check's lock, both le
 - `ScrubContext`: what the scrub takes out: the repository root, the host name and the caller's environment values.
 - `host_name()`: this machine's host name, or an empty string when the system gives none.
 - `machine_label(configured, host_name)`: the configured name, trimmed, else 12 hex of the host name's SHA-256.
-- `looks_secret(word)`: whether a word looks like a key or token. It leans toward masking.
 - `remove_secrets(text)`: `text` with each run of token characters that looks like a key or token replaced by
-  `[removed]`, the text either side kept (`OPENAI=[removed]`); a JWT's three parts are each replaced, its dots kept; a
+  `[removed]`, less a name and its first `=` before a key or token, the text either side kept (`OPENAI=[removed]`,
+  `FOO=[removed]`); a JWT's three parts are each replaced, its dots kept; a
   whole PEM private-key block and the value after a secret name are replaced whole. Whitespace and other text are
   unchanged.
 - `scrub_text(text, ctx)`: `text` safe to share: a path under the repository root is written from its top, any other
@@ -327,8 +327,11 @@ folder lock first unless the check is `parallel`, then the check's lock, both le
   ignore file is never touched. The index is built again when it is missing, unreadable or of another version; otherwise
   only the directory files whose stamps changed or are racy against the index's `built_at_ns` are read again. An index of
   another version is never read whole. A stamp is a file's size, modification time, change time, device and inode on
-  unix; elsewhere there is no stamp, so every load reads every directory file again, a saved index is never used as it is
-  while the directory holds a receipt file, and the index is saved on each such open.
+  unix; elsewhere there is no stamp, so every load reads every directory file again and a saved index is never used as it is
+  while the directory holds a receipt file. The index is saved only when an entry changes (a file, its stamp or outcome,
+  a receipt, a refused copy, a replace), never for its build time alone: an open that changes nothing writes nothing
+  under `.jin/`. An index that cannot be saved is left as it was and the open answers the same; a later open builds it
+  again.
 - `STORE_DIR`: `.jin`, the store's folder at the top of the working folder; exported from the crate root so callers can
   use the name rather than spell it.
 - `MOVED_RESULTS`: `moved-results`, the store folder that holds the earlier results files moved out of a run's way (spec
@@ -336,7 +339,7 @@ folder lock first unless the check is `parallel`, then the check's lock, both le
 - `Store`: the local store of one working folder. Its reads answer from the index loaded at `open_store` or the last
   `refresh`.
   - `refresh()`: reads the index again as `open_store` does, reading again only the directory files whose stamps
-    changed or are racy.
+    changed or are racy. It always returns `Ok`: an index that cannot be saved is left as it was.
   - `receipt(id)`, `receipts(check_id)`: a receipt of any check by id, and every receipt known for a check, less those that a
     validly signed directory receipt of the same check, key and platform names in its `replaces`; those stay readable
     by `receipt(id)` and `full_receipt(id)`. A malformed id gives `None`. The directory's entry wins when an id is in
@@ -384,14 +387,15 @@ folder lock first unless the check is `parallel`, then the check's lock, both le
     store only. The receipt is kept with scope `Only` when its kind is `Only`, whatever `scope` is passed, with
     `Reach` when its kind is `Reach` and `scope` is `Whole` or `Reach`, else with `scope` as passed; the directory gets
     it only when the kept scope is `Whole` or `Reach`, is its kind, and its verdict is not `not available`. The caller holds the check's lock, and `.jin/lock` for a check that is not parallel. It takes the index
-    lock itself around the write to `validation/jin/` and the index save. The store's copy is written log first, then
+    lock itself around the write to `validation/jin/` and the index update, saved when an entry changed; a save that
+    fails leaves `index.json` as it was and is not the call's error. The store's copy is written log first, then
     `<id>.scope`, then `<id>.json`, then results; if the scope or the receipt cannot be written, the log is removed
     unless `<id>.json` was already kept.
   - `publish_staged_locked(check_id, parallel, interval, on_wait, output) -> Result<Published, PublishLockedError>`:
     `publish_staged` of a `StagedRunOutput`'s parts under the run locks the check's `parallel` flag asks for: the folder
     lock unless `parallel`, then the check's lock, calling `on_wait` once per `interval` while it waits. Once it holds
     them it always reads the index again, then publishes. It is for a run made outside the folder, whose publish alone
-    takes the locks. A lock or index failure never publishes; the staged copy is then removed by the first `open_store`
+    takes the locks. A lock failure never publishes. The index read again gives no error, so `Refresh` is not returned; the staged copy is then removed by the first `open_store`
     after this process ends. The locks are let go on return.
   - `remove_agreeing(check_id, key)`, `remove_agreeing_locked_parallel(check_id, key, parallel, interval, on_wait)`:
     when a newest valid receipt of this platform is kept for `key` and the valid receipts of `key` that answer do not
@@ -399,7 +403,7 @@ folder lock first unless the check is `parallel`, then the check's lock, both le
     signature does not check or, for a reach receipt, whose carried base receipt is not validly signed, and return
     their ids; older valid receipts stay. Then remove the lists in the check's directory folder and its legacy folder
     (both under `validation/jin/`) that no receipt file names. A valid reach receipt and other platforms' receipts
-    are never removed. It writes the index only when it removed a receipt or a list. The locked form takes the folder
+    are never removed. It updates the index only when it removed a receipt or a list, and saves it only when an entry changed. The locked form takes the folder
     lock (unless `parallel`), then the check's lock, and skips them only when nothing would be removed and no unnamed
     list is there.
   - `write_back_narrowed_locked_parallel`: write a store-only whole run's receipt the narrowing admits into the
@@ -408,7 +412,8 @@ folder lock first unless the check is `parallel`, then the check's lock, both le
     that started before the written one: those under another key, and unsigned or mismatched ones when the written
     receipt is validly signed; same-key valid receipts and newer receipts of any key stay. It takes the folder lock
     (unless `parallel`), then the check's lock, only when there is something to write. The caller answers from the
-    receipt only when the answer is true.
+    receipt only when the answer is true. It saves the index only when an entry changed and ignores a failed save, but a
+    failed index lock is still returned as an error.
   - `disputed_tests_in_folder(dispute)`: `disputed_tests` read from this folder.
   - `sweep_report(max_age_ms, now_ms)`: removes the store's logs and moved results files older than `max_age_ms` at
     `now_ms`, and nothing else, and returns a `Swept`. Results, receipts, the index, marks and the shared directory are
@@ -424,8 +429,7 @@ folder lock first unless the check is `parallel`, then the check's lock, both le
   The `io::Error` returned carries the inner error's kind and Display, so `{error}` prints the OS text; read the side
   with `error.get_ref().and_then(|inner| inner.downcast_ref::<StageLogError>())`.
 - `PublishError`: `Io`, `ListMismatch` or `LogChanged { path }`.
-- `PublishLockedError`: `Folder` or `Check` (that run lock could not be taken), `Refresh` (the index could not be read
-  again), each with the `io::Error`; `Publish` with `publish_staged`'s `PublishError`.
+- `PublishLockedError`: `Folder` or `Check` (that run lock could not be taken), `Refresh` (not returned: `Store::refresh` gives no error; kept because the cli matches it), each with the `io::Error`; `Publish` with `publish_staged`'s `PublishError`.
 - `StartMark`: the mark of one attempt: check, key, process and start time.
 
 ## test_names (spec s7)

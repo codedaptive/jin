@@ -49,7 +49,7 @@ type Row = (&'static str, bool, Break, fn(&PublishLockedError) -> bool);
 
 #[test]
 fn publish_staged_locked_publishes_nothing_on_each_error() {
-    let rows: [Row; 4] = [
+    let rows: [Row; 3] = [
         // A folder in the lock file's place cannot be opened as the folder's lock.
         ("folder", false, |store, _, _| fs::create_dir(store.lock_path()).unwrap(), |error| {
             matches!(error, PublishLockedError::Folder(_))
@@ -57,14 +57,6 @@ fn publish_staged_locked_publishes_nothing_on_each_error() {
         ("check", true, |store, _, _| fs::create_dir_all(store.check_lock_path("unit")).unwrap(), |error| {
             matches!(error, PublishLockedError::Check(_))
         }),
-        // A folder in the index's place reads as no index, so the index is rebuilt, and its save cannot replace it.
-        ("refresh", true, |_, repo, _| {
-            let index = repo.join(STORE_DIR).join("index.json");
-            if index.exists() {
-                fs::remove_file(&index).unwrap();
-            }
-            fs::create_dir(&index).unwrap();
-        }, |error| matches!(error, PublishLockedError::Refresh(_))),
         // Names that are not the receipt's list: publish_staged refuses the receipt.
         ("publish", true, |_, _, output| output.test_names = vec!["t::b".into()], |error| {
             matches!(error, PublishLockedError::Publish(PublishError::ListMismatch { .. }))
@@ -81,4 +73,22 @@ fn publish_staged_locked_publishes_nothing_on_each_error() {
         assert!(!repo.path().join(format!(".jin/receipts/unit/{id}.json")).exists(), "{name}: store receipt kept");
         assert!(!repo.path().join(format!(".jin/results/{id}.json")).exists(), "{name}: results kept");
     }
+}
+
+/// Spec s7: an index that cannot be saved is left as it was, and the call's answer and receipts are the same.
+#[test]
+fn a_folder_in_the_index_place_leaves_the_publish_as_it_would_be() {
+    let (repo, _logs, mut store, output) = staged_output();
+    let id = output.sealed.receipt.id.clone();
+    let text = output.sealed.text.clone();
+    let index = repo.path().join(STORE_DIR).join("index.json");
+    if index.exists() {
+        fs::remove_file(&index).unwrap();
+    }
+    fs::create_dir(&index).unwrap();
+    let published = store.publish_staged_locked("unit", true, Duration::ZERO, &mut |_| {}, output).unwrap();
+    assert_eq!(published, Published { shared: true, removed: vec![] });
+    assert_eq!(fs::read_to_string(repo.path().join(format!("validation/jin/unit/{id}.json"))).unwrap(), text);
+    assert_eq!(fs::read(repo.path().join(format!(".jin/logs/{id}.log"))).unwrap(), b"known run log\n");
+    assert!(index.is_dir());
 }

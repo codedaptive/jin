@@ -12,9 +12,10 @@ impl Store {
     /// is called once per `interval` while it waits for a lock. Once it holds them it always reads the store's index
     /// again, since another run may have published while it waited, then publishes. The locks are let go on return.
     ///
-    /// A lock that cannot be taken answers `Folder` or `Check`, an index that cannot be read again `Refresh`, and
-    /// `publish_staged`'s refusal or failure `Publish`. A lock or index failure never calls `publish_staged`: the
-    /// staged copy is dropped unpublished and stays in `tmp/` until the first `open_store` after this process ends.
+    /// A lock that cannot be taken answers `Folder` or `Check`, and `publish_staged`'s refusal or failure `Publish`.
+    /// The index read again never fails (`Store::refresh`: an unreadable index is built again and a save that fails is
+    /// skipped), so it never answers `Refresh`. A lock failure never calls `publish_staged`: the staged copy is
+    /// dropped unpublished and stays in `tmp/` until the first `open_store` after this process ends.
     pub fn publish_staged_locked(
         &mut self,
         check_id: &str,

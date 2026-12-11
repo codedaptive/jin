@@ -26,7 +26,8 @@ impl Store {
     /// taken. Only when there is something to write does it take `.jin/lock` unless `parallel` (spec s11), then the
     /// receipt's check's lock (`check_lock_path`), read the index again under them and decide again, since another
     /// run may have written the receipt, or a later one, first. The file is copied byte for byte from the store, with
-    /// those names, and the index updated and saved, under the index lock (`hold_index_lock`). `interval` and
+    /// those names, and the index updated, under the index lock (`hold_index_lock`): it is saved when an entry
+    /// changed, and a save that fails leaves `index.json` as it was and is not the call's error. `interval` and
     /// `on_wait` are the caller's, as for `acquire_lock`, for the folder's and the check's lock.
     pub(super) fn write_back_when(
         &mut self,
@@ -55,11 +56,13 @@ impl Store {
         let sealed = SealedReceipt { receipt: stored.receipt, text };
         let held = hold_index_lock(&self.base)?;
         share_receipt(&self.root, &self.base.join(TMP), &sealed, &names, true)?;
-        let (index, _) = update_index(&self.root, &self.base, Some(std::mem::take(&mut self.index)), true);
-        let saved = save_index(&self.base, &index);
+        let (index, changed) = update_index(&self.root, &self.base, Some(std::mem::take(&mut self.index)), true);
+        if changed {
+            // Spec s7: an index that cannot be saved is left as it was and a later call builds it again.
+            let _ = save_index(&self.base, &index);
+        }
         drop(held);
         self.index = index;
-        saved?;
         Ok(true)
     }
 }
