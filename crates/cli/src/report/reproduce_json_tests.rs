@@ -29,7 +29,7 @@ const CHECK: &str = "{\"id\":\"speed\",\"kind\":\"measure\",\"level\":null,\"ver
                      \"ran_duration\":null,\"failures\":[],\"flaky\":[],\"gone\":[],\"reason\":null,\"missing_tool\":null,\"changed\":[],\
                      \"receipt_verdict\":null,\"platform\":null,\"covers\":[],\"local\":false,\
                      \"in_store_only\":false,\"age_seconds\":null,\"here\":false,\"disputed\":[],\
-                     \"owed\":[],\"others\":[],\"replaces\":[],\"settles\":[],\"numbers\":[],\"notes\":[]}";
+                     \"owed\":[],\"others\":[],\"replaces\":[],\"settles\":[],\"numbers\":[],\"notes\":[],\"caller_env\":[]}";
 
 #[test]
 fn reproduce_json_writes_one_object_with_its_members_in_order() {

@@ -17,6 +17,8 @@ use super::{admits_where_made, on_here_platform, started_order, Narrowing};
 /// the older receipts it competes with: the newest governs and answers only where its outside state matches, and an
 /// older receipt under the matching state does not answer in its place (spec s8). Under `here`, one from a named other
 /// platform is not matched against the outside state (`admits_where_made`). Status and proof pass `outside` as `None`.
+/// `caller_env` works the same way: a candidate recorded under other caller's values (`caller_env_matches`) shadows, and
+/// a named other platform's is not matched against them.
 ///
 /// A caller applies it before a lookup that takes no narrowing. `answer_on_platform` finds the newest attempt of its
 /// kind on each platform first; `newest_counting` and `reach_answer` take the newest across the platforms that remain.
@@ -28,8 +30,9 @@ use super::{admits_where_made, on_here_platform, started_order, Narrowing};
 /// `platforms` names (`on_here_platform`); a dropped one neither answers nor shadows. One on this platform whose tools
 /// do not match (`mismatch_of`) is refused, so it shadows the older receipts it competes with (spec s8, the newest
 /// attempt governs). One from a named other platform is judged as recorded (`admits_where_made`): only its signature
-/// (and a reach receipt's base's) is checked, not its build, tools or outside state, since its tools and outside inputs
-/// cannot be read here; it shadows only within its own platform. The result is final for `here`: callers need no
+/// (and a reach receipt's base's) is checked, not its build, tools, outside state or
+/// caller's values, since its tools and outside inputs cannot be read here; it shadows only within its own platform.
+/// The result is final for `here`: callers need no
 /// further filter. `max_age_ms` is not read, nor is `reach_ok`: a refused reach receipt does not shadow a whole run in
 /// this function, since each lookup it feeds counts one class, while `standing_for_key` under `reach_ok` counts both
 /// classes on a platform, so there a refused reach attempt shadows a whole one.

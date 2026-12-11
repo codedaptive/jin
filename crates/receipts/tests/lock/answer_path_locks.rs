@@ -44,7 +44,7 @@ fn write_back_narrowed_locked_parallel_respects_folder_lock() {
             publish_fixture(&mut store, &sealed, &names, RunScope::Whole, b"", &json!([{"name": "t::a"}])).unwrap();
         let file = repo.path().join(format!("validation/jin/unit/{}.json", sealed.receipt.id));
         fs::remove_file(&file).unwrap();
-        store.refresh().unwrap();
+        store.refresh();
         let id = sealed.receipt.id.clone();
         let result = while_folder_locked(store, parallel, move |store, on_wait| {
             store.write_back_narrowed_locked_parallel(

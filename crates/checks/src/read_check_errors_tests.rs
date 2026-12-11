@@ -48,8 +48,9 @@ fn an_unknown_field_lists_the_fields_of_a_check() {
         let expected = ValueError {
             at: 38,
             what: format!("unknown field `{key}`"),
-            fix: "remove it, or use one of: id, run, kind, runner, covers, package, also, outside, ignore, env, tools, \
-                  platforms, level, fresh, flaky_ok, limit, idle, parallel, results, broken_when, numbers"
+            fix: "remove it, or use one of: id, run, kind, runner, covers, package, also, outside, ignore, env, \
+                  caller_env, tools, platforms, level, fresh, flaky_ok, limit, idle, parallel, results, \
+                  broken_when, numbers"
                 .to_string(),
         };
         assert_eq!(read("jin.toml", text, &never), Err(vec![expected]), "key {key}");

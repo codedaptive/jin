@@ -9,17 +9,16 @@ use crate::receipt::{shared_scope, RunScope, SealedReceipt, Verdict};
 use crate::test_names::test_list_hash;
 
 use super::layout::{LOGS, RESULTS, SCOPE_EXTENSION, TMP};
-use super::{
-    hold_index_lock, remove_orphan_scopes, save_index, share_receipt, store_check_dir, update_index, PublishError,
-    Published, Store,
-};
+use super::{hold_index_lock, remove_orphan_scopes, share_receipt, store_check_dir, PublishError, Published, Store};
 
 /// What `Store::publish_staged` does (its doc says it), with the log
 /// put at the store's `logs/<id>.log` by `keep_log`, given that path and the store's `tmp/`, before anything else of
 /// the receipt is kept. The store's copy and the scope sweep are the check's own files, under the caller's check
 /// lock; the directory's copy (`share_receipt`) and the index's update and save are under the index lock
-/// (`hold_index_lock`), so a parallel publish of another check never loses this one's index entry. The index is
-/// saved when an entry changed; a save that fails leaves `index.json` as it was and is not the call's error.
+/// (`hold_index_lock`), so a parallel publish of another check never loses this one's index entry
+/// (`Store::save_changed_index`). When the index lock cannot be taken, the directory's copy is still made when there
+/// is one and the index is updated but not saved, as with a failed save; the answer is the same and neither is the
+/// call's error.
 pub(super) fn publish_from(
     store: &mut Store,
     sealed: &SealedReceipt,
@@ -45,19 +44,17 @@ pub(super) fn publish_from(
     let shared = matches!(scope, RunScope::Whole | RunScope::Reach)
         && scope == kind
         && receipt.outcome.verdict != Verdict::NotAvailable;
-    let held = hold_index_lock(&store.base)?;
+    // An index lock that cannot be taken skips only the index save. When it is taken it is held
+    // around the share too: two checks whose folders meet on a case-insensitive disk hold different check locks, and
+    // only this lock keeps one's list sweep from removing the other's just-written list.
+    let held = hold_index_lock(&store.base).ok();
     let removed = if shared {
         share_receipt(&store.root, &store.base.join(TMP), sealed, test_names, false)?
     } else {
         Vec::new()
     };
-    let (index, changed) = update_index(&store.root, &store.base, Some(std::mem::take(&mut store.index)), true);
-    if changed {
-        // Spec s7: an index that cannot be saved is left as it was and a later call builds it again.
-        let _ = save_index(&store.base, &index);
-    }
+    store.save_changed_index(held.as_ref());
     drop(held);
-    store.index = index;
     Ok(Published { shared, removed })
 }
 

@@ -42,7 +42,7 @@ fn write_back_narrowed_locked_writes_only_admitted_receipts() {
         let file = folder.join(format!("{}.json", a.receipt.id));
         if other_build {
             fs::remove_file(&file).unwrap();
-            store.refresh().unwrap();
+            store.refresh();
         }
         assert!(!file.exists(), "{case}: A absent before write-back");
         assert!(folder.join(format!("{}.json", b.receipt.id)).exists(), "{case}: B present before write-back");
@@ -78,7 +78,7 @@ fn write_back_narrowed_locked_writes_only_a_receipt_under_the_asked_outside_stat
         let (a, _) = publish_fixture(&mut store, &a, &names, RunScope::Whole, b"", &json!([{"name": "suite::one"}, {"name": "suite::two"}])).unwrap();
         let file = repo.path().join(format!("validation/jin/unit/{}.json", a.receipt.id));
         fs::remove_file(&file).unwrap();
-        store.refresh().unwrap();
+        store.refresh();
         let later_file = if later_other_state {
             let (plain, _, names) = receipt(RunScope::Whole, &current_platform(), 2, Verdict::Failed);
             let mut recorded = plain.receipt;

@@ -16,11 +16,10 @@ use crate::seam::staged_log_of::staged_log_of;
 #[cfg(unix)]
 #[test]
 fn run_verb_records_a_fifty_megabyte_log() {
-    // The destructuring lists every field, so a field added to hold the log's text fails to compile here.
     let _: fn(&RunInputs) -> &receipts::LogPart = |i| {
         let RunInputs {
             scope: _, started_ms: _, platform: _, machine: _, tools: _, commit: _, clean: _, sealed: _,
-            earlier_list: _, replaces: _, settles: _, numbers: _, log, build: _, scrub: _, outside: _,
+            earlier_list: _, replaces: _, settles: _, numbers: _, log, build: _, scrub: _, outside: _, caller_env: _,
         } = i;
         log
     };

@@ -46,4 +46,5 @@ pub struct RunInputs {
     /// The run's outside state, read before the run took its locks, in the check's declared order (spec s8); empty
     /// for a check with none.
     pub outside: Vec<receipts::OutsideEntry>,
+    pub caller_env: BTreeMap<String, Option<String>>,
 }

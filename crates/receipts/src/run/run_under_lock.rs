@@ -36,7 +36,7 @@ where
     let locks = take_run_locks(&store.lock_path(), &store.check_lock_path(check_id), parallel, interval, on_wait)
         .map_err(io::Error::from)?;
     if locks.waited {
-        store.refresh()?;
+        store.refresh();
         // Several new receipts can only come from several holders in turn; the latest started is the answer.
         let first = matching(store, check_id, key, narrowing)
             .into_iter()

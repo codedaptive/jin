@@ -85,6 +85,7 @@ pub struct CheckReport {
     /// Notes on the check that change neither the verdict nor the exit code: for `checks`, a covers glob that matches
     /// only files in git's index that are not checked out (outside a sparse cone, or deleted).
     pub notes: Vec<String>,
+    pub caller_env: Vec<String>,
     /// A `flaky` verdict counts as proven for this check in this call (spec s9): the check sets `flaky_ok`, or the
     /// caller asked with `--flaky-ok`. Not written in JSON: the exit code carries it.
     pub flaky_counts: bool,

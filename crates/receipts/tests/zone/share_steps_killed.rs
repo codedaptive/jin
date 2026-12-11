@@ -21,7 +21,7 @@ fn receipt(check: &str, names: &[String], started_ms: u64, verdict: Verdict) -> 
         code: CodePart {
             before: "1234".into(), after: "1234".into(), cover: "whole".into(),
             paths: vec!["src".into()], files: BTreeMap::new(), commit: None, clean: None,
-            sealed: false, outside: Vec::new(),
+            sealed: false, outside: Vec::new(), ..Default::default()
         },
         platform: current_platform(), tools: BTreeMap::new(), machine: "test-machine".into(),
         outcome: Outcome { verdict, reason: "completed".into(), exit_code: Some(0) },

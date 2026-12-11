@@ -7,27 +7,11 @@ use receipts::{
 };
 
 use super::answered_by::answered_by;
+use super::caller_env_differs::caller_env_differs;
 use super::check_changed::check_changed;
 use super::{disputed_report, failed_beside_dispute, latest_receipt, standing_report, StatusReads};
 use crate::report::{mismatch_text, CheckReport, OtherReceipt, Verdict};
 
-/// `base` answered for `check` on the code it covers now, by its covered-code `hash` with the package paths that hash
-/// was taken over (empty for a check that covers no package), or why that code could not be read, under the caller's
-/// `narrowing` (by default this machine's platform and tools; receipts' lookup also requires a valid build signature).
-/// The key's definition hash is made with `index`, the caller's one index of the check files, so a measure's numbers
-/// are in it; the report says whether `flaky` counts (`flaky_counts`). Where the check stands on its key
-/// (`standing_for_key`, under its own rules and `narrowing`) decides it when it can, the whole check's receipt across
-/// its named platforms (`whole_check_receipt`: a named platform's `failed`, else `flaky` where flaky does not count,
-/// else this machine's) as its answer. Receipts that disagree on the key, with no counted failure beside them, answer
-/// disputed (`disputed_report`), with the tests `reads.disputed_tests` names (none when the dispute was not counted); else only a receipt in the shared
-/// directory that answers proves or fails it (`standing_report`), and a fresh check's receipt counts only under
-/// `--max-age`. A failure beside a dispute on another platform still reports the dispute (`failed_beside_dispute`).
-/// Every other case is unproven, with the receipt it nearly had and why it does not answer: the receipt the check
-/// stands on, else its latest receipt of this definition, else the newest at all, else none made here, naming what
-/// differs where one of the key was made elsewhere; what changed since a named receipt is read over the package paths
-/// given (`check_changed`). No answer carries the "made here" note: counting only this machine's receipts is the status
-/// default. Once the key is made, every report lists each other named platform's newest receipt beside the answer
-/// (`others`, from `standing.others`).
 pub fn check_status(
     check: &Check,
     index: &CheckIndex<'_>,
@@ -64,16 +48,15 @@ pub fn check_status(
         return disputed_report(base, dispute, (reads.disputed_tests)(dispute));
     }
     let standing = answered_by(standing, whole, narrowing.now_ms);
-    // `here` is left out so the report shows no "made here" note and falls back to what changed below.
     if let Some(report) = standing_report(base.clone(), &standing, &Narrowing { here: None, ..narrowing.clone() }) {
         return match &standing.dispute {
             Some(dispute) => failed_beside_dispute(report, dispute, (reads.disputed_tests)(dispute)),
             None => report,
         };
     }
-    // The standing receipt is always one of `candidates` (`standing_for_key` draws from them), so the find matches it;
-    // its StoredReceipt is taken from there because its files are read from its folder. With none standing, the
-    // latest receipt of this definition is named.
+    if let Some(report) = caller_env_report(&base, check, &key, narrowing, reads) {
+        return report;
+    }
     let named = standing
         .receipt
         .as_ref()
@@ -85,6 +68,20 @@ pub fn check_status(
         Some(stored) => check_changed(base, stored, check, hash, package, reads),
         None => definition_changed(base, candidates, &key, narrowing.here.as_ref(), || (reads.anywhere)(check)),
     }
+}
+
+fn caller_env_report(
+    base: &CheckReport,
+    check: &Check,
+    key: &ReceiptKey,
+    narrowing: &Narrowing,
+    reads: &StatusReads<'_>,
+) -> Option<CheckReport> {
+    let here = narrowing.here.as_ref()?;
+    let (id, names) =
+        caller_env_differs(&(reads.anywhere)(check), key, &here.platform, narrowing.caller_env.as_ref())?;
+    let why = format!("caller_env differs since receipt {id}: {}", names.join(", "));
+    Some(CheckReport { receipt: Some(id), caller_env: names, ..unproven(base.clone(), Some(why)) })
 }
 
 fn unproven(base: CheckReport, reason: Option<String>) -> CheckReport {

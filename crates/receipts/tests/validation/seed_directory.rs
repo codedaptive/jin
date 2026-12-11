@@ -70,6 +70,7 @@ fn receipt(check: &str, i: usize, started_ms: u64) -> (SealedReceipt, Vec<String
             clean: None,
             sealed: false,
             outside: Vec::new(),
+            ..Default::default()
         },
         platform: format!("v1-platform-{i:02}"),
         tools: BTreeMap::new(),

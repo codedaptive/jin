@@ -100,6 +100,31 @@ fn a_write_back_removes_an_older_other_key_receipt_and_leaves_a_newer_one() {
 }
 
 #[test]
+fn a_folder_in_the_index_lock_place_leaves_the_write_back_as_it_would_be() {
+    each_row(vec![("parallel", true), ("not parallel", false)], |case, parallel| {
+        let repo = TempDir::new().unwrap();
+        let mut store = open_store(repo.path()).unwrap();
+        let a = signed_whole(&mut store, &current_platform(), 2, "t::a", "t::a");
+        let (other, names) = of_code(1, "d1ff", "t::o");
+        publish_fixture(&mut store, &other, &names, RunScope::Whole, b"", &json!([{"name": "t::o"}])).unwrap();
+        let receipt = repo.path().join(format!("validation/jin/unit/{}.json", a.receipt.id));
+        assert!(!store.receipt(&a.receipt.id).unwrap().in_directory, "{case}: setup");
+        assert!(!receipt.exists(), "{case}: setup");
+        let index = repo.path().join(".jin/index.json");
+        let before = fs::read(&index).unwrap();
+        let lock = repo.path().join(".jin/index.lock");
+        fs::remove_file(&lock).unwrap();
+        fs::create_dir(lock).unwrap();
+
+        assert!(write_back(&mut store, &a.receipt.id, parallel, &mut 0), "{case}");
+
+        assert_eq!(fs::read(receipt).unwrap(), a.text.as_bytes(), "{case}");
+        assert_eq!(fs::read(index).unwrap(), before, "{case}");
+        assert!(store.receipt(&a.receipt.id).is_some_and(|stored| stored.in_directory), "{case}");
+    });
+}
+
+#[test]
 fn unreadable_names_take_no_lock() {
     each_row(vec![("results absent", "t::a"), ("names do not hash", "t::other")], |case, results| {
         let repo = TempDir::new().unwrap();

@@ -36,7 +36,7 @@ pub use cover::{
     code_hash_of_digests, covered_entries, entry_digest, file_digests, ignore_matches, is_covered_path, CoverEntry,
     CoverRules, EntryContent,
 };
-pub use digest::sha256_hex;
+pub use digest::{caller_env_hash, sha256_hex};
 pub use directory::{
     check_dir, check_folder_candidates, check_folder_name, legacy_check_folder, read_directory, read_directory_heads,
     read_test_list, test_list_name, write_atomic, DirectoryHeads, DirectoryListing,
@@ -45,10 +45,10 @@ pub use entries::{commit_entries, EntriesError};
 pub use key::{check_definition_hash_with_index, check_key, make_key, DefinitionHash, KeyError, ReceiptKey};
 pub use lock::{acquire_lock, LockHeld, RunLock};
 pub use lookup::{
-    answer_on_platform, changed_since, changed_since_digests, check_rules_of, dispute_for_check, disputed_tests,
-    flaky_counts, narrowed_candidates, narrowed_for_platforms, newest_counting, reach_answer, standing_for_key,
-    unmatched_for_key, whole_check_receipt, Answer, ChangeKind, CheckAnswer, CheckRules, Dispute, FileChange,
-    Narrowing, Standing,
+    answer_on_platform, changed_since, changed_since_digests, check_rules_of, differing_caller_env, dispute_for_check,
+    disputed_tests, flaky_counts, narrowed_candidates, narrowed_for_platforms, newest_counting, reach_answer,
+    standing_for_key, unmatched_for_key, whole_check_receipt, Answer, ChangeKind, CheckAnswer, CheckRules, Dispute,
+    FileChange, Narrowing, Standing,
 };
 pub use platform::{current_platform, mismatch_of, now_ms, Here, Mismatch, UNREADABLE_VERSION};
 pub use process::process_alive;

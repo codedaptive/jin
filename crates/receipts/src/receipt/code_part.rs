@@ -27,4 +27,10 @@ pub struct CodePart {
     /// is part of the text and so of the id. A receipt written before the member reads back with it empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub outside: Vec<OutsideEntry>,
+    /// Each variable the check names in `caller_env` and what the caller's environment held for it: the
+    /// first 16 hex digits of the SHA-256 of its value (`caller_env_hash`), `null` where it was unset, never the value.
+    /// Left out of the text when the check names none, so a receipt without them keeps its text and id; present, it is
+    /// part of the text and so of the id. A receipt written before the member reads back with it empty.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub caller_env: BTreeMap<String, Option<String>>,
 }

@@ -37,7 +37,7 @@ fn removes_only_this_platforms_older_unsigned_receipt_and_its_unreferenced_list(
         fs::write(file(&sealed.receipt.id), &sealed.text).unwrap();
         fs::write(list(&sealed.receipt.tests.list), names).unwrap();
     }
-    store.refresh().unwrap();
+    store.refresh();
     let key = ReceiptKey { code: "c0de".into(), definition: "ab12".into() };
 
     assert_eq!(store.remove_agreeing("unit", &key).unwrap(), vec![older.receipt.id.clone()]);
@@ -79,7 +79,7 @@ fn remove_agreeing_keeps_legacy_list_named_by_other_folder() {
     fs::write(&older_file, &older.text).unwrap();
     fs::write(&older_list, "t::old\n").unwrap();
     fs::write(&named_list, "t::saved\n").unwrap();
-    store.refresh().unwrap();
+    store.refresh();
     let key = ReceiptKey { code: "c0de".into(), definition: "ab12".into() };
 
     assert_eq!(store.remove_agreeing("Unit", &key).unwrap(), vec![older.receipt.id.clone()]);
@@ -99,7 +99,7 @@ fn a_removal_answers_its_ids_when_the_index_cannot_be_saved() {
     publish_fixture(&mut store, &newer, &names, RunScope::Whole, b"", &json!({})).unwrap();
     let older_file = repo.path().join(format!("validation/jin/unit/{}.json", older.receipt.id));
     fs::write(&older_file, &older.text).unwrap();
-    store.refresh().unwrap();
+    store.refresh();
     let index_file = repo.path().join(".jin/index.json");
     fs::remove_file(&index_file).unwrap();
     fs::create_dir(&index_file).unwrap();
@@ -137,7 +137,7 @@ fn failure_beside_pass(
     let failed_list = folder.join(format!("tests-{}.txt", failed.receipt.tests.list));
     fs::write(&older_file, &older.text).unwrap();
     fs::write(&older_list, proven_list).unwrap();
-    store.refresh().unwrap();
+    store.refresh();
     let index_file = repo.path().join(".jin/index.json");
     fs::write(&index_file, b"stale index").unwrap();
     let key = ReceiptKey { code: "c0de".into(), definition: "ab12".into() };

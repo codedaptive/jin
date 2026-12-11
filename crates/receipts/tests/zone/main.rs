@@ -49,6 +49,7 @@ mod integration {
     mod name_mismatch;
     mod only_receipt_store;
     mod outside_answer;
+    mod caller_env;
     mod store_rebuild;
     mod store_sweep_report;
     mod two_callers;

@@ -10,6 +10,7 @@
 //! folder, a package's manifest whose entry holds only its git id (from that folder, or from git's object store for a
 //! path the folder leaves out).
 mod answered_by;
+mod caller_env_differs;
 mod check_changed;
 mod check_status;
 mod cover_refs_with;
@@ -34,6 +35,7 @@ mod standing_report;
 mod status_reads;
 mod tests_not_counted;
 
+pub(crate) use caller_env_differs::caller_env_differs;
 pub use check_status::check_status;
 pub use cover_refs_with::cover_refs_with;
 pub use dispute_not_counted::dispute_not_counted;
@@ -59,6 +61,8 @@ pub use tests_not_counted::tests_not_counted;
 
 #[cfg(test)]
 mod answered_by_tests;
+#[cfg(test)]
+mod caller_env_differs_tests;
 #[cfg(test)]
 mod check_status_tests;
 #[cfg(test)]

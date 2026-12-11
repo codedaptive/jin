@@ -46,6 +46,7 @@ fn inputs(replaces: Vec<String>, numbers: Vec<Number>) -> RunInputs {
         build: TimeAnswer::NotObserved,
         scrub: ScrubContext { repo_root: PathBuf::from("/repo"), host_name: "box".into(), env_values: Vec::new() },
         outside: Vec::new(),
+        caller_env: Default::default(),
     }
 }
 
@@ -55,7 +56,14 @@ fn full_receipt_from_run_carries_the_numbers_and_replaces_and_no_reproduces() {
     let id = "0123456789abcdef".to_string();
     let earlier = "fedcba9876543210".to_string();
     let venv = OutsideEntry { entry: "/lab/venv".into(), state: OutsideState::Folder { digest: "ab12".into() } };
-    let inputs = RunInputs { settles: vec![id.clone()], outside: vec![venv], ..inputs(vec![earlier, id], vec![speed.clone()]) };
+    let caller_env: std::collections::BTreeMap<String, Option<String>> =
+        [("CI".to_string(), Some("d009fb1ae9d18278".to_string())), ("HOME_LAB".to_string(), None)].into();
+    let inputs = RunInputs {
+        settles: vec![id.clone()],
+        outside: vec![venv],
+        caller_env,
+        ..inputs(vec![earlier, id], vec![speed.clone()])
+    };
     let full = full_receipt_from_run(&check(), &CheckIndex::new(&[]), &covered(), None, &proven_run(Vec::new(), None), &inputs);
     for (input, expected) in [(true, true), (false, false)] {
         let run = CheckRun { tests_not_counted: input, ..proven_run(Vec::new(), None) };
@@ -67,6 +75,10 @@ fn full_receipt_from_run_carries_the_numbers_and_replaces_and_no_reproduces() {
     assert_eq!(
         full.receipt.code.outside,
         vec![OutsideEntry { entry: "/lab/venv".into(), state: OutsideState::Folder { digest: "ab12".into() } }]
+    );
+    assert_eq!(
+        full.receipt.code.caller_env,
+        [("CI".to_string(), Some("d009fb1ae9d18278".to_string())), ("HOME_LAB".to_string(), None)].into()
     );
     assert_eq!(
         (full.numbers, full.replaces, full.reproduces, full.receipt.id),

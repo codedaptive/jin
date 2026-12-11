@@ -34,7 +34,7 @@ fn remove_agreeing_locked_parallel_removes_the_older_unsigned_receipt_and_keeps_
             fs::write(folder.join(format!("{}.json", sealed.receipt.id)), &sealed.text).unwrap();
             fs::write(folder.join(format!("tests-{}.txt", sealed.receipt.tests.list)), names).unwrap();
         }
-        store.refresh().unwrap();
+        store.refresh();
 
         let removed =
             store.remove_agreeing_locked_parallel("unit", &key(), parallel, Duration::ZERO, &mut |_| {}).unwrap();
@@ -80,7 +80,7 @@ fn an_older_unsigned_receipt_is_removed_under_the_lock() {
     let newer_file = folder.join(format!("{}.json", newer.receipt.id));
     fs::write(&older_file, &older.text).unwrap();
     fs::write(folder.join(format!("tests-{}.txt", older.receipt.tests.list)), "t::old\n").unwrap();
-    store.refresh().unwrap();
+    store.refresh();
     // Held by this test and let go on the first report of a wait, so the call must wait for it.
     let mut held = Some(acquire_lock(&store.lock_path(), Duration::ZERO, &mut |_| {}).unwrap());
     let mut waits = 0;
@@ -118,7 +118,7 @@ fn two_receipts_on_one_platform_with_nothing_agreeing_take_no_lock() {
     let failed_file = folder.join(format!("{}.json", failed.receipt.id));
     fs::write(&older_file, &older.text).unwrap();
     fs::write(folder.join(format!("tests-{}.txt", older.receipt.tests.list)), "t::old\n").unwrap();
-    store.refresh().unwrap();
+    store.refresh();
     let index_file = repo.path().join(".jin/index.json");
     fs::write(&index_file, b"stale index").unwrap();
     let _held = acquire_lock(&store.lock_path(), Duration::ZERO, &mut |_| {}).unwrap();

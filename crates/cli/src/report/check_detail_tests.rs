@@ -220,7 +220,8 @@ fn disputed_names_its_tests_and_a_settled_answer_says_once_disputed() {
         ("on this code alone", "status", settled.clone(), "on this code  receipt 3fa9c2e1b07d55a0  (once disputed)"),
         ("on this code, last", "proven", CheckReport { platform: Some("macos-arm64".into()), ..settled.clone() }, "on this code  receipt 3fa9c2e1b07d55a0  (macos-arm64; once disputed)"),
         ("answered", "run", CheckReport { tests: counts(214, 0, 0), platform: Some("macos-arm64".into()), answered: true, ..settled.clone() }, "214 tests  receipt 3fa9c2e1b07d55a0, macos-arm64; nothing it covers has changed; not run again  once disputed"),
-        ("ran", "run", CheckReport { tests: counts(3, 0, 2), ran_seconds: Some(7), receipt: None, ..settled }, "5 tests  ran 7 s  once disputed"),
+        ("ran", "run", CheckReport { tests: counts(3, 0, 2), ran_seconds: Some(7), receipt: None, ..settled.clone() }, "5 tests  ran 7 s  once disputed"),
+        ("ran, caller_env differs", "run", CheckReport { tests: counts(3, 0, 2), ran_seconds: Some(7), receipt: None, caller_env: vec!["MODEL_DIR".into(), "TOKENIZER_DIR".into()], ..settled }, "5 tests  ran 7 s  once disputed  caller_env differs: MODEL_DIR, TOKENIZER_DIR"),
     ];
     let mut failures = Vec::new();
     for (name, verb, check, expected) in rows {

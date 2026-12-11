@@ -7,6 +7,8 @@ mod answer_written_back;
 mod asked_folder;
 mod broken_reply;
 mod both_runs;
+mod caller_env_now;
+mod caller_env_of;
 mod check_base;
 mod check_file_outcome;
 mod checked_out_paths;
@@ -153,6 +155,8 @@ mod answer_written_back_integration;
 mod both_runs_tests;
 #[cfg(test)]
 mod broken_reply_tests;
+#[cfg(test)]
+mod caller_env_now_tests;
 #[cfg(test)]
 mod check_base_tests;
 #[cfg(test)]

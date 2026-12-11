@@ -75,6 +75,26 @@ fn publish_staged_locked_publishes_nothing_on_each_error() {
     }
 }
 
+#[test]
+fn a_folder_in_the_index_lock_place_leaves_the_publish_as_it_would_be() {
+    let (repo, _logs, mut store, output) = staged_output();
+    let id = output.sealed.receipt.id.clone();
+    let text = output.sealed.text.clone();
+    let index = repo.path().join(STORE_DIR).join("index.json");
+    let before = fs::read(&index).unwrap();
+    let lock = repo.path().join(STORE_DIR).join("index.lock");
+    fs::remove_file(&lock).unwrap();
+    fs::create_dir(lock).unwrap();
+
+    let published = store.publish_staged_locked("unit", true, Duration::ZERO, &mut |_| {}, output).unwrap();
+
+    assert_eq!(published, Published { shared: true, removed: vec![] });
+    assert_eq!(fs::read(repo.path().join(format!("validation/jin/unit/{id}.json"))).unwrap(), text.as_bytes());
+    assert_eq!(fs::read(repo.path().join(format!(".jin/logs/{id}.log"))).unwrap(), b"known run log\n");
+    assert_eq!(fs::read(index).unwrap(), before);
+    assert!(store.receipt(&id).is_some_and(|stored| stored.in_directory));
+}
+
 /// Spec s7: an index that cannot be saved is left as it was, and the call's answer and receipts are the same.
 #[test]
 fn a_folder_in_the_index_place_leaves_the_publish_as_it_would_be() {

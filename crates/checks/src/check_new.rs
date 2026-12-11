@@ -28,6 +28,7 @@ impl Check {
             outside: Vec::new(),
             ignore: Vec::new(),
             env: BTreeMap::new(),
+            caller_env: Vec::new(),
             tools: Vec::new(),
             level: None,
             limit_secs: None,

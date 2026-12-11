@@ -2,6 +2,17 @@
 
 All notable changes to Code Chi Jin are recorded here. Versions are `MAJOR.MINOR.PATCH`.
 
+## 0.5.8 — 2026-12-11
+
+- A check may name caller variables in `caller_env`. Each value is recorded in the receipt as a short hash (a variable
+  that is unset is recorded as `null`), and a run with another value runs again instead of reusing the receipt. The
+  reply names each variable that differs and never prints a value. `--anywhere` widens to any values, `ccjin proven`
+  does not look at them, and `ccjin reproduce` passes them through. A name that is also in `env`, is empty or holds `=`
+  is refused.
+- Every run carries a run token: `CCJIN_RUN_TOKEN` holds the path of a file Jin makes for the run and removes when it
+  ends, so a test can check that Jin started it. It is refused in `env` and `caller_env`.
+- Dependencies: `serde_json` 1.0.157 and `serde` 1.0.230.
+
 ## 0.5.7 — 2026-12-11
 
 - Windows: the place of a failing test is written with `/`, and `vitest` and `yarn` run there. The store index is

@@ -90,6 +90,7 @@ fn every_field_is_read_and_kept() {
         outside = [\"../sibling\", \"/opt/sdk\"]\n\
         ignore = [\"Cargo.lock\"]\n\
         env = { SEARCH_BACKEND = \"sqlite\", A = \"1\" }\n\
+        caller_env = [\"MODEL_DIR\", \"CACHE\"]\n\
         tools = [\"python3\"]\n\
         platforms = [\"linux-x86_64\"]\n\
         level = \"unit\"\n\
@@ -113,6 +114,7 @@ fn every_field_is_read_and_kept() {
             ("A".to_string(), "1".to_string()),
             ("SEARCH_BACKEND".to_string(), "sqlite".to_string()),
         ]),
+        caller_env: strings(&["MODEL_DIR", "CACHE"]),
         tools: strings(&["python3"]),
         platforms: strings(&["linux-x86_64"]),
         level: Some("unit".to_string()),

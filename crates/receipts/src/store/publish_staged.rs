@@ -30,7 +30,8 @@ impl Store {
     /// The caller holds the check's lock (`check_lock_path`), and the folder's lock (`.jin/lock`) for a check that is
     /// not parallel: the scope sweep relies on the check's lock, since another process's store copy of the check has
     /// its scope written before its receipt. It takes the index lock itself around the directory's write and the
-    /// index's update and save.
+    /// index's update and save; when it cannot be taken, a shared receipt is still written to the directory and the
+    /// index is not saved.
     ///
     /// The log is `staged`, the copy `stage_log_path` made: it is renamed into `logs/<id>.log`, never copied again.
     /// When `staged.log` is not the receipt's `log` part, the receipt is refused as `PublishError::LogChanged`,

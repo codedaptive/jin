@@ -41,3 +41,30 @@ fn a_variable_that_is_not_a_string_is_an_error_at_its_value() {
     };
     assert_eq!(read("x = { A = 1 }"), Err(expected));
 }
+
+#[test]
+fn the_run_token_in_any_ascii_case_is_an_error_at_its_name() {
+    let set_by_jin = |what: &str| {
+        Err(ValueError { at: 6, what: what.to_string(), fix: "remove it from x".to_string() })
+    };
+    let rows = [
+        (
+            "the run token",
+            "x = { CCJIN_RUN_TOKEN = \"x\" }",
+            set_by_jin("`CCJIN_RUN_TOKEN` in `x` is set by Jin for each run"),
+        ),
+        (
+            "the run token in lower case",
+            "x = { ccjin_run_token = \"x\" }",
+            set_by_jin("`ccjin_run_token` in `x` is set by Jin for each run"),
+        ),
+        (
+            "a longer name that starts with the run token",
+            "x = { CCJIN_RUN_TOKENS = \"x\" }",
+            Ok(BTreeMap::from([("CCJIN_RUN_TOKENS".to_string(), "x".to_string())])),
+        ),
+    ];
+    for (case, text, expected) in rows {
+        assert_eq!(read(text), expected, "{case}");
+    }
+}

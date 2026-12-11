@@ -45,6 +45,7 @@ fn unscrubbed() -> Receipt {
             clean: Some(true),
             sealed: false,
             outside: Vec::new(),
+            ..Default::default()
         },
         platform: "linux-x86_64".into(),
         tools: BTreeMap::from([("cargo".to_owned(), "1.80.0 (/Users/someone/.cargo/bin/cargo)".to_owned())]),

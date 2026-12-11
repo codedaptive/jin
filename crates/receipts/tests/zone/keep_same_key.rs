@@ -85,7 +85,7 @@ fn write_back_keeps_newer_other_key_and_older_valid_same_key() {
     let older = seal_receipt_built(plain.receipt, "other-build");
     let folder = repo.path().join("validation/jin/unit");
     fs::write(folder.join(format!("{}.json", older.receipt.id)), &older.text).unwrap();
-    store.refresh().unwrap();
+    store.refresh();
 
     let narrowing = Narrowing { build: Some("build-one".into()), ..Default::default() };
     assert!(store.write_back_narrowed_locked_parallel(&written.receipt.id, &narrowing, false, Duration::ZERO, &mut |_| {}).unwrap());

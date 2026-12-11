@@ -9,7 +9,7 @@ use crate::lookup::started_order;
 use crate::receipt::{key_of, SealedReceipt, StoredReceipt};
 
 use super::layout::TMP;
-use super::{hold_index_lock, save_index, share_receipt, update_index, Store};
+use super::{hold_index_lock, share_receipt, Store};
 
 impl Store {
     /// Writes receipt `id` from the store into `validation/jin/` (spec s7 write-back) when the directory lacks it and
@@ -26,8 +26,10 @@ impl Store {
     /// taken. Only when there is something to write does it take `.jin/lock` unless `parallel` (spec s11), then the
     /// receipt's check's lock (`check_lock_path`), read the index again under them and decide again, since another
     /// run may have written the receipt, or a later one, first. The file is copied byte for byte from the store, with
-    /// those names, and the index updated, under the index lock (`hold_index_lock`): it is saved when an entry
-    /// changed, and a save that fails leaves `index.json` as it was and is not the call's error. `interval` and
+    /// those names, and the index updated, under the index lock (`hold_index_lock`) when it can be taken
+    /// (`save_changed_index`): it is saved when an entry changed, and a save that fails leaves `index.json` as it was.
+    /// When the index lock cannot be taken, the file is still copied and the index updated but not saved, as with a
+    /// failed save; the answer is still true and neither is the call's error. `interval` and
     /// `on_wait` are the caller's, as for `acquire_lock`, for the folder's and the check's lock.
     pub(super) fn write_back_when(
         &mut self,
@@ -45,7 +47,7 @@ impl Store {
             return Ok(false);
         };
         let _locks = take_run_locks(&self.lock_path(), &self.check_lock_path(&check_id), parallel, interval, on_wait)?;
-        self.refresh()?;
+        self.refresh();
         let stored = match decide(self, id, writable) {
             ControlFlow::Break(answer) => return Ok(answer),
             ControlFlow::Continue(stored) => stored,
@@ -54,15 +56,12 @@ impl Store {
         // and change its id.
         let text = fs::read_to_string(self.receipt_folder(&stored).join(format!("{id}.json")))?;
         let sealed = SealedReceipt { receipt: stored.receipt, text };
-        let held = hold_index_lock(&self.base)?;
+        // An index lock that cannot be taken skips only the index save; when taken it is held around
+        // the share too, as in `publish_from`, so another check's list sweep never removes this one's new list.
+        let held = hold_index_lock(&self.base).ok();
         share_receipt(&self.root, &self.base.join(TMP), &sealed, &names, true)?;
-        let (index, changed) = update_index(&self.root, &self.base, Some(std::mem::take(&mut self.index)), true);
-        if changed {
-            // Spec s7: an index that cannot be saved is left as it was and a later call builds it again.
-            let _ = save_index(&self.base, &index);
-        }
+        self.save_changed_index(held.as_ref());
         drop(held);
-        self.index = index;
         Ok(true)
     }
 }

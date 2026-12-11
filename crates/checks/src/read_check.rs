@@ -17,6 +17,7 @@ use crate::read_id::read_id;
 use crate::read_kind::read_kind;
 use crate::read_numbers::read_numbers;
 use crate::read_platforms::read_platforms;
+use read_caller_env::read_caller_env;
 use crate::read_run::read_run;
 use crate::read_starts::read_starts;
 use crate::resolve_path::resolve_path;
@@ -28,8 +29,8 @@ use crate::{Check, CheckFile, Kind};
 /// The fields a check may set: spec s4's in its order, then a measure's `numbers` (s15). The fix for an unknown
 /// field lists them.
 const FIELDS: &[&str] = &[
-    "id", "run", "kind", "runner", "covers", "package", "also", "outside", "ignore", "env", "tools", "platforms",
-    "level", "fresh", "flaky_ok", "limit", "idle", "parallel", "results", "broken_when", "numbers",
+    "id", "run", "kind", "runner", "covers", "package", "also", "outside", "ignore", "env", "caller_env", "tools",
+    "platforms", "level", "fresh", "flaky_ok", "limit", "idle", "parallel", "results", "broken_when", "numbers",
 ];
 
 /// The check the table declares, or every problem in it. `at` is the byte offset of the table's start (the `[[`
@@ -71,6 +72,7 @@ pub(crate) fn read_check(
             fix: "name the runner, or make the check a command".to_string(),
         });
     }
+    let env = read_field(table, "env", &mut errors, as_env).unwrap_or_default();
     let check = Check {
         id: String::new(),
         file: file.path.clone(),
@@ -86,7 +88,8 @@ pub(crate) fn read_check(
             .unwrap_or_default(),
         ignore: read_field(table, "ignore", &mut errors, |v, f| as_paths(v, f, dir, false, false, false))
             .unwrap_or_default(),
-        env: read_field(table, "env", &mut errors, as_env).unwrap_or_default(),
+        caller_env: read_caller_env(table, &env, &mut errors),
+        env,
         tools: read_field(table, "tools", &mut errors, as_strings).unwrap_or_default(),
         level: read_field(table, "level", &mut errors, as_string),
         limit_secs: read_field(table, "limit", &mut errors, as_limit),
@@ -108,6 +111,12 @@ pub(crate) fn read_check(
     Ok(Check { id, line, col, run, ..check })
 }
 
+#[path = "read_caller_env.rs"]
+mod read_caller_env;
+#[path = "run_token_name.rs"]
+pub(crate) mod run_token_name;
+#[path = "scratch_home_names.rs"]
+mod scratch_home_names;
 #[cfg(test)]
 #[path = "read_check_defaults_tests.rs"]
 mod read_check_defaults_tests;

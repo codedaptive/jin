@@ -37,10 +37,14 @@ fn answered_detail(c: &CheckReport) -> String {
     join_present(&[counts_part(c), failed_reason(c), Some(receipt), once_disputed(c).map(String::from)])
 }
 
-/// `{counts}  {failed reason}  {ran time}  once disputed`, each part only when known; the counts are `counts_part`'s,
-/// the time is `ran_time`'s with `ran`.
 fn ran_detail(c: &CheckReport) -> String {
-    join_present(&[counts_part(c), failed_reason(c), ran_time(c, "ran"), once_disputed(c).map(String::from)])
+    join_present(&[
+        counts_part(c),
+        failed_reason(c),
+        ran_time(c, "ran"),
+        once_disputed(c).map(String::from),
+        (!c.caller_env.is_empty()).then(|| format!("caller_env differs: {}", c.caller_env.join(", "))),
+    ])
 }
 
 /// `not counted` when the receipt's tests were not counted (spec s10), else the counts' text when there are counts.

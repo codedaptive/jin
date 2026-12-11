@@ -13,9 +13,9 @@ const INDEX_LOCK_INTERVAL: Duration = Duration::from_millis(5);
 
 /// Takes the innermost lock, `<base>/index.lock`, held around a writer's change to `validation/jin/` (each file written
 /// in `.jin/tmp/`, then renamed into place) with the index update and save after it, and around a load's save of a
-/// changed index (a load builds the index before taking it), so two writers never lose an index entry. It is held
-/// briefly, so its wait is not reported. The caller may hold the folder's and the check's locks, never the other way
-/// round.
+/// changed index (a load builds the index before taking it), so two writers never lose an index entry. A publish or
+/// write-back that cannot take it still writes and skips the index save. It is held briefly, so its wait is not
+/// reported. The caller may hold the folder's and the check's locks, never the other way round.
 pub(super) fn hold_index_lock(base: &Path) -> io::Result<LockHeld> {
     acquire_lock(&base.join(INDEX_LOCK_FILE), INDEX_LOCK_INTERVAL, &mut |_| {})
 }

@@ -5,6 +5,7 @@
 //! non-colocated jj folders, and `wired_status_with` with counting seams.
 
 mod broken_run_moved_results_tests;
+mod caller_env_verb_tests;
 mod checks_verb_tests;
 #[cfg(unix)]
 mod child_path;

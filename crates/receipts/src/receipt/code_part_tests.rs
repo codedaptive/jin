@@ -17,6 +17,7 @@ fn its_json_keys_are_the_contract_names() {
         clean: Some(false),
         sealed: true,
         outside: Vec::new(),
+        ..Default::default()
     };
     assert_eq!(
         serde_json::to_value(&part).unwrap(),
@@ -54,4 +55,36 @@ fn an_outside_entry_is_part_of_the_text_and_the_id() {
     let sealed = seal_receipt(receipt);
     assert_ne!(sealed.receipt.id, FIXTURE_ID);
     assert!(sealed.text.contains("\"outside\""), "{}", sealed.text);
+}
+
+#[test]
+fn caller_env_is_written_by_name_and_left_out_when_empty() {
+    let named = BTreeMap::from([("MODEL_DIR".to_owned(), Some("ba7816bf8f01cfea".to_owned())), ("X".to_owned(), None)]);
+    // Each row: case, the part's `caller_env`, what the JSON holds under `caller_env` (`None`: the key is absent).
+    let rows = [
+        ("none named", BTreeMap::new(), None),
+        ("hash where set, null where unset", named, Some(json!({"MODEL_DIR": "ba7816bf8f01cfea", "X": null}))),
+    ];
+    for (case, caller_env, want) in rows {
+        let value = serde_json::to_value(CodePart { caller_env, ..CodePart::default() }).unwrap();
+        assert_eq!(value.get("caller_env"), want.as_ref(), "{case}");
+    }
+}
+
+#[test]
+fn a_code_part_without_caller_env_reads_back_with_it_empty() {
+    let words = json!({
+        "before": "c0de", "after": "beef", "cover": "whole", "paths": [], "files": {},
+        "commit": null, "clean": null, "sealed": false
+    });
+    assert_eq!(serde_json::from_value::<CodePart>(words).unwrap().caller_env, BTreeMap::new());
+}
+
+#[test]
+fn a_caller_env_entry_is_part_of_the_text_and_the_id() {
+    let mut receipt = fixture_receipt();
+    receipt.code.caller_env = BTreeMap::from([("MODEL_DIR".to_owned(), Some("ba7816bf8f01cfea".to_owned()))]);
+    let sealed = seal_receipt(receipt);
+    assert_ne!(sealed.receipt.id, FIXTURE_ID);
+    assert!(sealed.text.contains("\"caller_env\""), "{}", sealed.text);
 }

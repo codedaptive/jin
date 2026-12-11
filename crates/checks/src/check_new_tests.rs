@@ -25,6 +25,7 @@ fn new_keeps_the_given_fields_and_defaults_the_rest() {
     assert_eq!(check.outside, Vec::<String>::new());
     assert_eq!(check.ignore, Vec::<String>::new());
     assert_eq!(check.env, BTreeMap::<String, String>::new());
+    assert_eq!(check.caller_env, Vec::<String>::new());
     assert_eq!(check.tools, Vec::<String>::new());
     assert_eq!(check.level, None);
     assert_eq!(check.limit_secs, None);

@@ -40,6 +40,8 @@ fn receipt(started_ms: u64) -> Receipt {
     receipt
 }
 
+type Values = BTreeMap<String, Option<String>>;
+
 fn stored(receipt: Receipt) -> StoredReceipt {
     StoredReceipt { receipt, scope: RunScope::Whole, in_directory: true }
 }
@@ -48,17 +50,15 @@ fn stored(receipt: Receipt) -> StoredReceipt {
 fn run_narrowing_keeps_only_this_builds_signed_receipts() {
     let mut forged = seal_receipt_built(receipt(4), this_build()).receipt;
     forged.signature = Some("0".repeat(64));
-    // Each row: case, the receipt, whether `ccjin run` may answer from it.
     let rows: [(&str, Receipt, bool); 4] = [
         ("this build, validly signed", seal_receipt_built(receipt(1), this_build()).receipt, true),
         ("another build, validly signed", seal_receipt_built(receipt(2), "another-build").receipt, false),
         ("unsigned", seal_receipt(receipt(3)).receipt, false),
         ("this build's id with a wrong signature", forged, false),
     ];
-    // Under --anywhere no tool is asked.
     let check = adhoc_check(&["true".to_string()]);
     let anywhere = RunArgs { anywhere: true, ..RunArgs::default() };
-    let narrowing = run_narrowing(&check, Path::new("/top"), &anywhere, Vec::new());
+    let narrowing = run_narrowing(&check, Path::new("/top"), &anywhere, Vec::new(), BTreeMap::new());
     for (case, receipt, kept) in rows {
         let id = receipt.id.clone();
         let narrowed = receipts::narrowed_candidates(&[stored(receipt)], &narrowing);
@@ -68,20 +68,27 @@ fn run_narrowing_keeps_only_this_builds_signed_receipts() {
 }
 
 #[test]
-fn run_narrowing_asks_any_platform_under_anywhere_and_always_the_outside_state() {
+fn run_narrowing_asks_the_outside_state_and_the_callers_values_unless_anywhere() {
     let check = adhoc_check(&["true".to_string()]);
     let dep = OutsideEntry { entry: "../dep".into(), state: OutsideState::File { digest: "f1".into() } };
-    // Each row: case, the options, the outside state the caller read, whether flaky counts for the call.
-    let rows = [
-        ("--anywhere", RunArgs { anywhere: true, ..RunArgs::default() }, vec![], false),
-        ("--anywhere --flaky-ok", RunArgs { anywhere: true, flaky_ok: true, ..RunArgs::default() }, vec![], true),
-        ("the outside state the caller read", RunArgs { anywhere: true, ..RunArgs::default() }, vec![dep], false),
+    let model = || BTreeMap::from([("MODEL_DIR".to_string(), Some("ea6c0f25f505d654".to_string()))]);
+    let anywhere = || RunArgs { anywhere: true, ..RunArgs::default() };
+    type Row = (&'static str, RunArgs, Vec<OutsideEntry>, Values, bool, bool, Option<Values>);
+    let rows: [Row; 6] = [
+        ("--anywhere", anywhere(), vec![], model(), false, false, None),
+        ("--anywhere --flaky-ok", RunArgs { flaky_ok: true, ..anywhere() }, vec![], BTreeMap::new(), true, false, None),
+        ("the outside state the caller read", anywhere(), vec![dep], BTreeMap::new(), false, false, None),
+        ("default: the caller's values", RunArgs::default(), vec![], model(), false, true, Some(model())),
+        ("default: names none", RunArgs::default(), vec![], BTreeMap::new(), false, true, Some(BTreeMap::new())),
+        ("default: unset", RunArgs::default(), vec![], BTreeMap::from([("MODEL_DIR".to_string(), None)]), false, true,
+            Some(BTreeMap::from([("MODEL_DIR".to_string(), None)]))),
     ];
-    for (case, args, outside, flaky_ok) in rows {
+    for (case, args, outside, caller_env, flaky_ok, here, expected_caller_env) in rows {
         let expected = outside.clone();
-        let narrowing = run_narrowing(&check, Path::new("/top"), &args, outside);
-        assert_eq!(narrowing.here, None, "{case}");
-        assert_eq!(narrowing.outside, Some(expected), "{case}: the narrowing asks the outside state it was given");
+        let narrowing = run_narrowing(&check, Path::new("/top"), &args, outside, caller_env);
+        assert_eq!(narrowing.here.is_some(), here, "{case}");
+        assert_eq!(narrowing.outside, Some(expected), "{case}");
+        assert_eq!(narrowing.caller_env, expected_caller_env, "{case}");
         assert_eq!(narrowing.build.as_deref(), Some(this_build()), "{case}");
         assert_eq!(narrowing.flaky_ok, flaky_ok, "{case}");
     }

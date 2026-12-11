@@ -55,6 +55,7 @@ mod remove_unnamed_lists;
 mod replaced_on_platform;
 mod results;
 mod same_entries;
+mod save_changed_index;
 mod save_index;
 mod share_receipt;
 mod source_side;
@@ -231,6 +232,9 @@ mod remove_unnamed_lists_integration;
 mod replaced_on_platform_integration;
 #[cfg(test)]
 mod same_entries_tests;
+#[cfg(test)]
+#[path = "save_changed_index_tests.rs"]
+mod save_changed_index_integration;
 #[cfg(test)]
 #[path = "save_index_tests.rs"]
 mod save_index_integration;

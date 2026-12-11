@@ -79,7 +79,6 @@ pub fn full_receipt_from_run(
     }
 }
 
-// `files` keeps its default (the caller sets it); the base keeps this literal building when CodePart gains a field.
 #[allow(clippy::needless_update)]
 fn code_part(check: &Check, covered: &CoveredCode, run: &CheckRun, inputs: &RunInputs) -> CodePart {
     let before = run.code_before.clone().unwrap_or_else(|| covered.hash.clone());
@@ -97,6 +96,7 @@ fn code_part(check: &Check, covered: &CoveredCode, run: &CheckRun, inputs: &RunI
         clean: inputs.clean,
         sealed: inputs.sealed,
         outside: inputs.outside.clone(),
+        caller_env: inputs.caller_env.clone(),
         ..Default::default()
     }
 }

@@ -1,6 +1,7 @@
 //! wired_status_with: what `ccjin status` answers through the checks, receipts and runners crates (spec s8), with the
 //! runners crate's folder read and tool versions and receipts' entry digest taken through `StatusSeams`.
 //! No sibling unit test: it reads git and the store; integration/one_folder_read_tests proves it.
+use super::caller_env_of::caller_env_of;
 use super::check_base::check_base;
 use super::declared_checks::declared_checks;
 use super::disk_reader::DiskReader;
@@ -23,42 +24,6 @@ use crate::proof::{check_status, problem_from_refused, select_checks, selection_
 use crate::report::CheckReport;
 use std::path::Path;
 
-/// The checks `args` selects in the repository holding `folder`, each answered from the receipts the store `.jin/`
-/// knows of on the code it covers as it stands now; a check whose code cannot be read is unproven, with why, all under
-/// `args`' `--anywhere`, `--max-age` and `--flaky-ok`, with one time asked for every check. It starts no check; by
-/// default it asks the selected checks' tools their versions, as their runs would, once for each set of checks that ask
-/// them the same way (`shared_versions`), and counts a receipt only where it was made on this machine's platform with
-/// those versions, while each other platform the check names is taken by its receipts as recorded
-/// (`narrowed_for_platforms`); `--anywhere` counts any platform and tools and asks no version. With no receipt left to
-/// count by default, the check's receipts from any platform and tools (`reads.anywhere`) name the platform or the tool
-/// that differs. `--here` changes nothing. It does not read the checks' outside inputs (spec s8). The folder is read
-/// once (`seams.read_folder`; a read stopped by a missing jj is `SeamError::NotAvailable` jj,
-/// `read_unless_jj_missing`; any other failed read leaves each check unproven with why): each check takes its hash
-/// from that read, with the package paths the hash was taken over (`covered_hash_and_package_in`), so what changed is
-/// named over the same package without resolving it again; the
-/// check files are indexed once (`checks::CheckIndex`) for every check's definition hash, and a check whose receipt is
-/// on other covered code names what changed by digesting its covered subset (`seams.entry_digest`) from the read's own
-/// entries, copying none, against the covered files that receipt's own file records (`stood_files`). A receipt file is
-/// read whole (`receipt_read_once`, one answer kept per check, the last file read): that read gives the covered files
-/// and the shown receipt's parts (`with_receipt_parts`), read again only when it is not the last read. The store is
-/// opened once the check files have no problem, before any check is selected, so a status that selects none still opens
-/// it. A selected check whose folder under validation/jin/ holds a file its index holds as not a receipt
-/// (`refused_files`, `not_receipts_of`) answers unproven naming each such file (`not_receipt_report`, spec s7) and is
-/// not otherwise answered; such a file in a folder no declared check owns costs nothing. A store copy that is not a
-/// receipt, from any platform, whether refused when the index was built (`refused_notes`) or found so when status reads
-/// it (`without_bad_store_copies`, before narrowing), is passed over, so the answer is as after a deleted store and no
-/// reason names it, with one note per copy after the check's other notes; a copy that cannot be read (`Io`) gets no
-/// note, and a receipt file that cannot be read leaves the check standing on it unproven with why. Opening the store
-/// rebuilds a missing or stale index from validation/jin/
-/// (item 5); a receipt in the store alone never proves (spec s7). A receipt without a valid signature by the build that
-/// made it, whatever that build (receipts' lookup), is dropped before the check is answered, with any older receipt of
-/// its key and platform it shadows, so neither is shown, not even as the receipt the check nearly had. A check whose
-/// receipts in the directory disagree on its code is disputed, naming the tests that both passed and failed (`not
-/// counted` where a receipt's tests were not counted) as their lists and skipped names in validation/jin/ and the store
-/// give them; an answer carries the receipts its receipt replaced and settled, one that settled a dispute saying once
-/// disputed, and one of a measure shows the numbers its receipt holds.
-/// Under the default `here`, each answer lists each other named platform's newest receipt beside it (`others`). Any
-/// problem in the check files is the answer; no check selected is an empty answer.
 pub(crate) fn wired_status_with(
     folder: &Path,
     args: &StatusArgs,
@@ -99,7 +64,10 @@ pub(crate) fn wired_status_with(
                 stood_files(full, &stood.receipt.id, &|| receipts::receipt_files(&folder, &stood.receipt.id))
             };
             let hash = read.as_ref().map_err(Clone::clone).and_then(|f| runners::covered_hash_and_package_in(f, c));
-            let narrowing = narrowing_for(c, &versions, !args.anywhere, args.max_age_ms, args.flaky_ok, now);
+            let narrowing = receipts::Narrowing {
+                caller_env: (!args.anywhere).then(|| caller_env_of(c)),
+                ..narrowing_for(c, &versions, !args.anywhere, args.max_age_ms, args.flaky_ok, now)
+            };
             let hash = hash.as_ref().map(|(hash, package)| (hash.as_str(), package.as_slice())).map_err(String::as_str);
             let platforms = receipts::check_rules_of(c).platforms;
             let stored = store.receipts(&c.id);
@@ -110,7 +78,6 @@ pub(crate) fn wired_status_with(
             let candidates = receipts::narrowed_for_platforms(&kept, &narrowing, &platforms);
             let anywhere =
                 |_: &checks::Check| receipts::narrowed_candidates(&kept, &receipts::Narrowing::default());
-            // Built per check: `StatusReads` holds one lifetime, which `kept` bounds.
             let entries = || read.as_ref().map(runners::FolderRead::entries).map_err(Clone::clone);
             let reads = StatusReads {
                 disputed_tests: &disputed_tests,

@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use crate::platform::Here;
 use crate::receipt::OutsideEntry;
 
@@ -36,4 +38,11 @@ pub struct Narrowing {
     /// with no outside inputs asks `Some(vec![])`, which a receipt with none matches; a receipt with no outside
     /// states, for a check that declares inputs, does not match.
     pub outside: Option<Vec<OutsideEntry>>,
+    /// `None`: not asked; `ccjin proven` leaves it so, since it does not look at the values, and so does `--anywhere`,
+    /// which takes any recorded values. `ccjin run` and `status` ask with `Some(map)`: each variable the
+    /// check names in `caller_env` now and its value's hash on this machine (`caller_env_hash`, `None` where unset). A
+    /// receipt whose `code.caller_env` differs from the map whole (names or values) is refused, except a named other
+    /// platform's under `here`, judged as recorded: the newest receipt still governs and answers only where the
+    /// caller's values match.
+    pub caller_env: Option<BTreeMap<String, Option<String>>>,
 }

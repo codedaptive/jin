@@ -11,6 +11,8 @@ use super::{scrub_message, scrub_test_name, scrub_text, ScrubContext};
 /// shared before and so already scrubbed. Each `outside` entry and its state pass as given too: the entry is recorded
 /// exactly as `jin.toml` declares it, absolute or relative, with nothing worked out on the machine, so the check file
 /// already in the repository holds it (spec s7); beside it is only the state, digests and a commit id.
+/// Each `caller_env` entry passes as given: the variable name as the check file declares it, and the hash of its value
+/// (`caller_env_hash`) or `null` where unset, never the value.
 /// Scrub, then seal.
 /// The parts a `FullReceipt` adds are scrubbed by `scrub_full_receipt`.
 pub fn scrub_receipt(mut receipt: Receipt, ctx: &ScrubContext) -> Receipt {

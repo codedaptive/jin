@@ -25,9 +25,21 @@ Lines and columns count from 1; a column counts characters, not bytes.
 - `Checked`: `checks` (the sound ones) and `problems` (sorted by file, line, column).
 - `Problem`: `file`, `line`, `col`, `what`, `fix`. Prints as `file:line:col  what  fix`, two spaces between.
 - `Check`: one check, read and checked. Its fields are the spec s4 keys, normalised: `id`, `file`, `line` and `col` of
-  the `id` value, `run`, `kind`, `runner`, `cover`, `starts`, `also`, `outside`, `ignore`, `env`, `tools`, `level`,
-  `limit_secs`, `idle_secs`, `results`, `broken_when`, `platforms`, `fresh`, `flaky_ok` (spec s9) and `parallel`. It
-  carries no cover positions and no measure numbers: `CheckIndex` gives those.
+  the `id` value, `run`, `kind`, `runner`, `cover`, `starts`, `also`, `outside`, `ignore`, `env`, `caller_env` (the
+  names in the order written; not part of the definition), `tools`, `level`, `limit_secs`, `idle_secs`, `results`,
+  `broken_when`, `platforms`, `fresh`, `flaky_ok` and `parallel`. It carries no cover positions and no
+  measure numbers: `CheckIndex` gives those.
+- `env` refusals: a key that is `CCJIN_RUN_TOKEN`, compared without regard to ASCII case, is refused at that key,
+  since Jin sets it for each run (`ccjin_run_token` in `env` is set by Jin for each run, fix "remove it
+  from env"); a value that is not a string is refused at that value (fix "write it in quotes"). Reading stops at the
+  first refused entry. A near name such as `CCJIN_RUN_TOKENS` is accepted.
+- `caller_env` refusals, each at the offending entry with its fix: `CCJIN_RUN_TOKEN`, compared without regard to
+  ASCII case, since Jin sets it for each run (`Ccjin_Run_Token` in `caller_env` is set by Jin for each run, fix
+  "remove it from caller_env"; this message wins over the clash with `env`); a name that is also a key of `env`, compared
+  without regard to ASCII case (`model_dir` in `caller_env` is `MODEL_DIR` in `env`, fix "env already sets it;
+  remove it from caller_env"); an empty name (fix "write a variable name, or remove the empty entry"); a name holding
+  `=` (fix "write the variable name only, without `=` or a value"). A value that is not a list of strings is refused as
+  other list fields are. The good names around a refused one are kept.
 - `Kind`: `Test` (the default), `Command`, `Drive`, `Measure`, `Model` (spec s4, s10, s15). Drive and model are parsed
   and kept with no behaviour here.
 - `kind_word(kind)`: the word the check file and the definition's `kind` line use for it.
