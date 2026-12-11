@@ -399,6 +399,8 @@ run::run_command_tests::an_empty_run_gives_an_empty_program
 run::run_command_tests::other_checks_ignore_the_names
 run::run_command_tests::the_checks_env_is_set_in_name_order
 run::run_token_folder_tests::run_token_folder_is_store_tmp
+run::run_token_for_tests::run_token_for_given_returns_the_given_token_and_makes_none
+run::run_token_make_tests::run_token_make_names_a_real_first_attempt_when_the_folder_cannot_be_made_absolute
 run::run_token_name_tests::run_token_name_rows
 run::run_words_tests::gives_the_program_then_its_arguments_as_text
 run::rustup_starts_tests::finds_the_command_rustup_runs

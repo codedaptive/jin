@@ -6,22 +6,27 @@ use std::process;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use super::run_token::{RunToken, RUN_TOKEN_LINE};
+use super::run_token::RunToken;
 use super::run_token_name::run_token_name;
 
 const ATTEMPTS: u32 = 8;
+const RUN_TOKEN_LINE: &str = "ccjin run token 1\n";
 
 impl RunToken {
     pub fn make(folder: &Path) -> Result<RunToken, String> {
+        RunToken::make_named(folder, run_token_name(process::id(), random(0)))
+    }
+
+    pub(super) fn make_named(folder: &Path, first: String) -> Result<RunToken, String> {
         let pid = process::id();
-        let folder = std::path::absolute(folder).map_err(|error| {
-            format!("could not make the run token {}: {error}", folder.join(run_token_name(pid, 0)).display())
-        })?;
+        let folder = std::path::absolute(folder).map_err(|error| reason(&folder.join(&first), &error))?;
         let mut made: Vec<PathBuf> = Vec::new();
-        let mut path = folder.join(run_token_name(pid, random(0)));
+        let mut path = folder.join(first);
         let mut last = io::Error::from(ErrorKind::AlreadyExists);
         for attempt in 0..ATTEMPTS {
-            path = folder.join(run_token_name(pid, random(attempt)));
+            if attempt > 0 {
+                path = folder.join(run_token_name(pid, random(attempt)));
+            }
             let missing = missing_folders(&folder);
             if missing.len() > made.len() {
                 made = missing;
@@ -38,8 +43,12 @@ impl RunToken {
         for folder in &made {
             let _ = fs::remove_dir(folder);
         }
-        Err(format!("could not make the run token {}: {last}", path.display()))
+        Err(reason(&path, &last))
     }
+}
+
+fn reason(path: &Path, error: &io::Error) -> String {
+    format!("could not make the run token {}: {error}", path.display())
 }
 
 fn missing_folders(folder: &Path) -> Vec<PathBuf> {

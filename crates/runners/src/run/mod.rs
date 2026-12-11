@@ -66,9 +66,13 @@ mod run_check_with;
 mod run_command;
 mod run_options;
 mod run_token;
+mod run_token_drop;
 mod run_token_folder;
+mod run_token_for;
 mod run_token_make;
 mod run_token_name;
+mod run_token_path;
+mod run_token_var;
 mod run_words;
 mod rustup_starts;
 mod rye_starts;
@@ -171,6 +175,10 @@ mod run_command_tests;
 #[cfg(test)]
 mod run_token_folder_tests;
 #[cfg(test)]
+mod run_token_for_tests;
+#[cfg(test)]
+mod run_token_make_tests;
+#[cfg(test)]
 mod run_token_name_tests;
 #[cfg(test)]
 mod run_words_tests;
@@ -221,7 +229,7 @@ pub(crate) use run_check_and_versions_with::run_check_and_versions_with;
 pub(crate) use run_check_with::run_check_with;
 pub use run_options::RunOptions;
 pub use run_token::RunToken;
-pub(crate) use run_token::RUN_TOKEN_VAR;
+pub(crate) use run_token_var::RUN_TOKEN_VAR;
 pub use run_token_folder::run_token_folder;
 pub(crate) use run_words::run_words;
 pub use skipped_names::skipped_names;

@@ -21,7 +21,8 @@ use super::results_path::results_path;
 use super::run_command::run_command;
 use super::unfound_tool::unfound_tool;
 use super::{after_read::after_read, inside_repo::inside_repo, repo_roots::repo_roots, CheckRun, RunOptions, Watch};
-use super::{run_token_folder, RunToken, TokenAt, RUN_TOKEN_VAR};
+use super::run_token_for::run_token_for;
+use super::{TokenAt, RUN_TOKEN_VAR};
 use crate::{sealed::write_sealed_copy, text::RunLog};
 
 #[allow(clippy::too_many_arguments)]
@@ -65,21 +66,10 @@ pub(crate) fn run_check_with(
             Ok(paths) => paths,
             Err(reason) => return not_started(broken(reason, None), code_before),
         };
-    let made: Result<RunToken, String>;
-    let token = match token {
-        TokenAt::Given(given) => Ok(given),
-        TokenAt::Store => {
-            made = RunToken::make(&run_token_folder(repo_root));
-            made.as_ref()
-        }
-        TokenAt::In(folder) => {
-            made = RunToken::make(folder);
-            made.as_ref()
-        }
-    };
-    let token = match token {
+    let mut made = None;
+    let token = match run_token_for(token, repo_root, &mut made) {
         Ok(token) => token,
-        Err(reason) => return not_started(broken(reason.clone(), None), code_before),
+        Err(reason) => return not_started(broken(reason, None), code_before),
     };
     cmd.env.push((RUN_TOKEN_VAR.into(), token.path().as_os_str().to_owned()));
     let spec = RunSpec {
