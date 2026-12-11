@@ -217,6 +217,8 @@ mod poll_exit_after_pipes_tests;
 mod proc_error_display_tests;
 #[cfg(test)]
 mod proc_error_source_tests;
+#[cfg(test)]
+mod protected_folders_tests;
 #[cfg(all(test, unix, not(target_os = "linux")))]
 mod ps_cmd_tests;
 #[cfg(test)]
