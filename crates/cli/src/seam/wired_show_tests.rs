@@ -9,6 +9,7 @@ use crate::integration::staged_fixture_log::staged_fixture_log;
 use crate::build_id::this_build;
 use receipts::{CheckPart, CodePart, Outcome, Receipt, RunScope, TestsPart, TimePart, Verdict};
 
+#[allow(clippy::needless_update)]
 fn publish(repo: &Scratch, scope: RunScope, names: &[&str], results: serde_json::Value) -> String {
     let names: Vec<String> = names.iter().map(|name| (*name).to_string()).collect();
     let mut store = receipts::open_store(&repo.0).unwrap();
@@ -33,7 +34,14 @@ fn publish(repo: &Scratch, scope: RunScope, names: &[&str], results: serde_json:
             list: receipts::test_list_hash(&names), earlier_list: None, missing: vec![],
         },
         selection: "all".into(),
-        time: TimePart { started_ms: 1, wall_seconds: 1.0, cpu_seconds: 1.0, build_seconds: None, load: None },
+        time: TimePart {
+            started_ms: 1,
+            wall_seconds: 1.0,
+            cpu_seconds: 1.0,
+            build_seconds: None,
+            load: None,
+            ..Default::default()
+        },
         log: staged.log.clone(),
         ..Default::default()
     };

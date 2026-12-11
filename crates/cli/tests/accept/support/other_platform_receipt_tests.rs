@@ -5,8 +5,6 @@ use receipts::{seal_receipt, CheckPart, CodePart, LogPart, Outcome, Receipt, Tes
 
 use super::{other_platform_receipt, receipt_files, receipt_id, write_file, Json, World};
 
-/// A proven receipt of check `demo` made on macos-arm64.
-// Every field is set today; the base keeps this literal building when receipts adds a field.
 #[allow(clippy::needless_update)]
 fn receipt() -> Receipt {
     Receipt {
@@ -43,7 +41,14 @@ fn receipt() -> Receipt {
             missing: Vec::new(),
         },
         selection: "all".into(),
-        time: TimePart { started_ms: 1, wall_seconds: 2.0, cpu_seconds: 1.0, build_seconds: None, load: None },
+        time: TimePart {
+            started_ms: 1,
+            wall_seconds: 2.0,
+            cpu_seconds: 1.0,
+            build_seconds: None,
+            load: None,
+            ..Default::default()
+        },
         log: LogPart { chars: 10, hash: "00".into() },
         ..Default::default()
     }

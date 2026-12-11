@@ -11,8 +11,6 @@ use receipts::{
 };
 
 fn receipt(started_ms: u64) -> Receipt {
-    // Every field but `reach`, `build` and `signature` is set; the base fills those and keeps this literal building
-    // when receipts adds a field.
     #[allow(clippy::needless_update)]
     let receipt = Receipt {
         id: String::new(),
@@ -33,7 +31,14 @@ fn receipt(started_ms: u64) -> Receipt {
             passed: 1, failed: 0, skipped: 0, failures: vec![], list: "00".into(), earlier_list: None, missing: vec![],
         },
         selection: "all".into(),
-        time: TimePart { started_ms, wall_seconds: 1.0, cpu_seconds: 1.0, build_seconds: None, load: None },
+        time: TimePart {
+            started_ms,
+            wall_seconds: 1.0,
+            cpu_seconds: 1.0,
+            build_seconds: None,
+            load: None,
+            ..Default::default()
+        },
         log: LogPart { chars: 0, hash: "00".into() },
         ..Default::default()
     };

@@ -129,11 +129,8 @@ fn failing_test(entry: &TestEntry) -> FailingTest {
     }
 }
 
-/// The run's times and their words: the wall and CPU times from one reading of its report, the build time from
-/// `build`, measured only when it is.
+#[allow(clippy::needless_update)]
 fn times(run: &CheckRun, started_ms: u64, build: &TimeAnswer) -> (TimePart, Durations) {
-    // A time not measured holds 0.0 only as the placeholder sealing writes: its word says it was not measured, and
-    // the sealed text writes it as null.
     let (wall, wall_seconds, cpu, cpu_seconds) = match &run.report {
         None => (DurationWord::NotObserved, 0.0, DurationWord::NotObserved, 0.0),
         Some(report) => match report.cpu {
@@ -145,6 +142,6 @@ fn times(run: &CheckRun, started_ms: u64, build: &TimeAnswer) -> (TimePart, Dura
         TimeAnswer::Measured(seconds) => (DurationWord::Measured, Some(*seconds)),
         _ => (DurationWord::NotObserved, None),
     };
-    let time = TimePart { started_ms, wall_seconds, cpu_seconds, build_seconds, load: None };
+    let time = TimePart { started_ms, wall_seconds, cpu_seconds, build_seconds, load: None, ..Default::default() };
     (time, Durations { wall, cpu, build })
 }

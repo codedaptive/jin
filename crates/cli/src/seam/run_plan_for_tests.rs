@@ -10,7 +10,6 @@ use receipts::{
 };
 use runners::CoveredCode;
 
-// Every field is set today; the base keeps this literal building when receipts adds a field.
 #[allow(clippy::needless_update)]
 fn receipt(id: &str, failing: &[&str]) -> Receipt {
     let failure = |name: &&str| FailingTest { name: name.to_string(), place: String::new(), message: String::new() };
@@ -48,7 +47,14 @@ fn receipt(id: &str, failing: &[&str]) -> Receipt {
             missing: Vec::new(),
         },
         selection: "all".into(),
-        time: TimePart { started_ms: 100, wall_seconds: 1.0, cpu_seconds: 1.0, build_seconds: None, load: None },
+        time: TimePart {
+            started_ms: 100,
+            wall_seconds: 1.0,
+            cpu_seconds: 1.0,
+            build_seconds: None,
+            load: None,
+            ..Default::default()
+        },
         log: LogPart { chars: 0, hash: "00".into() },
         ..Default::default()
     }
@@ -79,20 +85,28 @@ fn run_plan_for_runs_the_failing_tests_or_the_whole_check() {
         let covered = CoveredCode { entries: Vec::new(), hash: "c0de".into() };
         let narrowing = Narrowing::default();
         let index = CheckIndex::new(&[]);
-        let plan = run_plan_for(&check, &index, top, covered, None, latest, dispute, args, local, &narrowing)
+        let given = BTreeMap::from([("A".to_string(), Some("1".to_string())), ("B".to_string(), None)]);
+        let plan = run_plan_for(&check, &index, top, covered, None, latest, dispute, args, local, &narrowing, given)
             .unwrap_or_else(|reason| panic!("{name}: {reason}"));
         assert_eq!(plan.names, names, "{name}");
         assert_eq!(plan.scope, scope, "{name}");
         assert_eq!(plan.last_list.as_deref(), plan_list, "{name}");
         assert_eq!(plan.settles, settles, "{name}");
+        assert_eq!(
+            plan.caller_env,
+            BTreeMap::from([("A".to_string(), Some("1".to_string())), ("B".to_string(), None)]),
+            "{name}"
+        );
     }
     let spaced = Check { id: "a b".into(), ..adhoc_check(&["true".to_string()]) };
     let (narrowing, index) = (Narrowing::default(), CheckIndex::new(&[]));
     let covered = CoveredCode { entries: Vec::new(), hash: "c0de".into() };
-    let none = run_plan_for(&spaced, &index, top, covered, None, None, None, &failed, false, &narrowing);
+    let none =
+        run_plan_for(&spaced, &index, top, covered, None, None, None, &failed, false, &narrowing, BTreeMap::new());
     assert_eq!(none.err().as_deref(), Some("no failing tests on record: ccjin run 'a b'"));
     let adhoc = adhoc_check(&["sh".to_string(), "-c".to_string(), "echo hi".to_string()]);
     let covered = CoveredCode { entries: Vec::new(), hash: "c0de".into() };
-    let none = run_plan_for(&adhoc, &index, Path::new("/top"), covered, None, None, None, &failed, true, &narrowing);
+    let none =
+        run_plan_for(&adhoc, &index, top, covered, None, None, None, &failed, true, &narrowing, BTreeMap::new());
     assert_eq!(none.err().as_deref(), Some("no failing tests on record: ccjin run -- sh -c 'echo hi'"));
 }

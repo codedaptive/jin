@@ -40,7 +40,7 @@ pub(crate) fn run_one(
     let base = CheckReport { local, adhoc: if local { check.run.clone() } else { Vec::new() }, ..check_base(check) };
     let caller_env = caller_env_of(check);
     let ready = covered_and_key(check, index, top, before)
-        .and_then(|cover| Ok((cover, run_narrowing(check, top, args, reads.kept(check, top)?, caller_env))));
+        .and_then(|cover| Ok((cover, run_narrowing(check, top, args, reads.kept(check, top)?, caller_env.clone()))));
     let (KeyedCover { covered, definition, key, package }, narrowing) = match ready {
         Ok(ready) => ready,
         Err(why) => return broken(base, why),
@@ -71,12 +71,12 @@ pub(crate) fn run_one(
             Err(why) => broken(base, why),
             Ok(fresh) => match run_plan_for(
                 check, index, top, covered, package, latest_here(&all, &definition, &current_platform()).as_ref(),
-                dispute, args, local, &fresh) {
+                dispute, args, local, &fresh, caller_env) {
                 Ok(plan) => {
                     let (report, count) = ran_reply(base, plan, &owed, store, &key, &|own| over(Some(own)), reads);
                     let rerun = may_answer.then(|| rerun_mismatch(&all, &key, &narrowing)).flatten();
-                    let caller_env = if may_answer { run_caller_env(&all, &key, &narrowing) } else { Vec::new() };
-                    (CheckReport { rerun, caller_env, ..report }, count)
+                    let differing = if may_answer { run_caller_env(&all, &key, &narrowing) } else { Vec::new() };
+                    (CheckReport { rerun, caller_env: differing, ..report }, count)
                 }
                 Err(reason) => (CheckReport { verdict: Verdict::Unproven, reason: Some(reason), ..base }, None),
             },

@@ -4,6 +4,7 @@ use receipts::{CheckPart, CodePart, LogPart, Outcome, Receipt, RunScope, StoredR
 
 use super::latest_here;
 
+#[allow(clippy::needless_update)]
 fn stored(id: &str, started_ms: u64, platform: &str, scope: RunScope, verdict: Verdict) -> StoredReceipt {
     let receipt = Receipt {
         id: id.into(),
@@ -39,7 +40,14 @@ fn stored(id: &str, started_ms: u64, platform: &str, scope: RunScope, verdict: V
             missing: Vec::new(),
         },
         selection: "all".into(),
-        time: TimePart { started_ms, wall_seconds: 1.0, cpu_seconds: 1.0, build_seconds: None, load: None },
+        time: TimePart {
+            started_ms,
+            wall_seconds: 1.0,
+            cpu_seconds: 1.0,
+            build_seconds: None,
+            load: None,
+            ..Default::default()
+        },
         log: LogPart { chars: 0, hash: "00".into() },
         ..Default::default()
     };

@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use super::outside_reads::OutsideReads;
 use super::run_locked::run_locked;
 use super::run_plan::RunPlan;
@@ -14,7 +16,6 @@ type Row = (&'static str, Vec<String>, RunScope, Vec<String>, bool);
 fn run_locked_names_the_tests_asked_for_that_did_not_run() {
     let repo = Scratch::repo();
     repo.write("a.txt", "one\n");
-    // A command check runs whole and reads no tests, so no name asked for runs.
     let check = Check { id: "demo".into(), ..adhoc_check(&shell_words("exit 0", "exit 0")) };
     let covered = runners::cover::read_covered_code(&check, &repo.0).unwrap();
     let index = CheckIndex::new(&[]);
@@ -38,6 +39,7 @@ fn run_locked_names_the_tests_asked_for_that_did_not_run() {
             settles: Vec::new(),
             live: false,
             narrowing: &Narrowing::default(),
+            caller_env: BTreeMap::new(),
         };
         let (answer, found, _) = run_locked(&mut store, &key, plan, &mut OutsideReads::default());
         assert_eq!(found, unrun, "{name}");

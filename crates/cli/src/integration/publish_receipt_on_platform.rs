@@ -24,6 +24,7 @@ fn collect(repo: &Path, dir: &Path, entries: &mut Vec<CoverEntry>) {
     }
 }
 
+#[allow(clippy::needless_update)]
 pub(crate) fn publish_receipt_on_platform(
     repo: &Path,
     check_text: &str,
@@ -41,7 +42,6 @@ pub(crate) fn publish_receipt_on_platform(
     let names = vec!["t_alpha".to_string()];
     let mut store = receipts::open_store(repo).unwrap();
     let staged = staged_fixture_log(&store, b"log");
-    // Six fields are left to the base; the literal still builds when receipts adds a field.
     let receipt = Receipt {
         id: String::new(),
         check: CheckPart { id: check.id, kind: "command".into(), level: None, definition: Default::default(), definition_hash },
@@ -52,7 +52,14 @@ pub(crate) fn publish_receipt_on_platform(
         outcome: Outcome { verdict, reason: String::new(), exit_code: Some(0) },
         tests: TestsPart { passed: 1, failed: 0, skipped: 0, failures: vec![], list: receipts::test_list_hash(&names), earlier_list: None, missing: missing.iter().map(|s| (*s).to_string()).collect() },
         selection: "all".into(),
-        time: TimePart { started_ms: receipts::now_ms(), wall_seconds: 1.0, cpu_seconds: 1.0, build_seconds: None, load: None },
+        time: TimePart {
+            started_ms: receipts::now_ms(),
+            wall_seconds: 1.0,
+            cpu_seconds: 1.0,
+            build_seconds: None,
+            load: None,
+            ..Default::default()
+        },
         log: staged.log.clone(),
         ..Default::default()
     };

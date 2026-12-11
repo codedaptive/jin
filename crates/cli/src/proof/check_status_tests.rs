@@ -23,8 +23,6 @@ fn file(path: &str, bytes: &[u8]) -> CoverEntry {
 /// The build that signs every receipt `stored` makes.
 const BUILD: &str = "test-build";
 
-/// A receipt made on `code` (the entries it covered) for the definition hash `definition`, signed by `BUILD` over
-/// `id`, with no reach.
 #[allow(clippy::needless_update)]
 fn stored(id: &str, started_ms: u64, verdict: receipts::Verdict, code: &[CoverEntry], definition: &str) -> Receipt {
     let rules = CoverRules::default();
@@ -62,7 +60,14 @@ fn stored(id: &str, started_ms: u64, verdict: receipts::Verdict, code: &[CoverEn
             missing: Vec::new(),
         },
         selection: "all".into(),
-        time: TimePart { started_ms, wall_seconds: 1.0, cpu_seconds: 1.0, build_seconds: None, load: None },
+        time: TimePart {
+            started_ms,
+            wall_seconds: 1.0,
+            cpu_seconds: 1.0,
+            build_seconds: None,
+            load: None,
+            ..Default::default()
+        },
         log: LogPart { chars: 0, hash: "00".into() },
         build: Some(BUILD.into()),
         signature: Some(receipts::sign(id, BUILD)),

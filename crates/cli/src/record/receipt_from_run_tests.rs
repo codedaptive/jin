@@ -83,8 +83,6 @@ fn failing(name: &str, place: &str, message: &str) -> TestEntry {
 /// A time the run measured, with its seconds; `None` for one it did not, whose seconds are the 0.0 sealing writes.
 type Measure = Option<f64>;
 
-/// The receipt a row expects, with no id: what the fixture check, its covered code and `inputs` give.
-// The base keeps this literal building when receipts adds a field.
 #[allow(clippy::needless_update)]
 fn expected(check: &Check, code: CodePart, outcome: Outcome, tests: TestsPart, wall: Measure, cpu: Measure) -> Receipt {
     let word = |time: Measure| if time.is_some() { DurationWord::Measured } else { DurationWord::NotObserved };
@@ -110,6 +108,7 @@ fn expected(check: &Check, code: CodePart, outcome: Outcome, tests: TestsPart, w
             cpu_seconds: cpu.unwrap_or(0.0),
             build_seconds: None,
             load: None,
+            ..Default::default()
         },
         durations: Some(Durations { wall: word(wall), cpu: word(cpu), build: DurationWord::NotObserved }),
         log: LogPart { chars: 3, hash: "01ce0241d2a0e71a4fecd5a8d71157fe2787197732fc15d889cbcf36c38e3c68".into() },
