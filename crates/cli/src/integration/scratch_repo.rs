@@ -21,7 +21,21 @@ impl Scratch {
         let args = args.iter().map(|arg| (*arg).into()).collect::<Vec<_>>();
         let mut out = Vec::new();
         let mut err = Vec::new();
-        let code = crate::run_main(&args, &crate::seam::Wired, &self.0, None, None, None, 0, &mut out, &mut err);
+        let moot = crate::moot::MootEnv::default();
+        let code =
+            crate::run_main_env(
+                &args,
+                &crate::seam::Wired,
+                &self.0,
+                None,
+                None,
+                None,
+                None,
+                0,
+                &moot,
+                &mut out,
+                &mut err,
+            );
         (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
     }
 

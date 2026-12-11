@@ -183,8 +183,19 @@ fn init_verb_from_subfolder_suggests_paths_relative_to_cwd() {
     let args = vec!["init".into(), "--no-learn".into()];
     let mut out = Vec::new();
     let mut err = Vec::new();
-    let code = crate::run_main(
-        &args, &crate::seam::Wired, &repo.0.join("sub"), None, None, None, 0, &mut out, &mut err,
+    let moot = crate::moot::MootEnv::default();
+    let code = crate::run_main_env(
+        &args,
+        &crate::seam::Wired,
+        &repo.0.join("sub"),
+        None,
+        None,
+        None,
+        None,
+        0,
+        &moot,
+        &mut out,
+        &mut err,
     );
     let out = String::from_utf8(out).unwrap();
     assert_eq!(code, 0, "{out} {}", String::from_utf8_lossy(&err));

@@ -21,12 +21,10 @@ pub mod seam;
 pub mod verbs;
 
 mod path_from_folder;
-mod run_main;
 mod run_main_env;
 mod run_process;
 mod slash_text;
 pub(crate) use path_from_folder::path_from_folder;
-pub use run_main::run_main;
 pub use run_main_env::run_main_env;
 pub use run_process::run_process;
 pub(crate) use slash_text::slash_text;
@@ -36,6 +34,6 @@ mod integration;
 #[cfg(test)]
 mod path_from_folder_tests;
 #[cfg(test)]
-mod run_main_tests;
+mod run_main_env_tests;
 #[cfg(test)]
 mod slash_text_tests;

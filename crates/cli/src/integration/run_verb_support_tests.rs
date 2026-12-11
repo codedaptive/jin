@@ -1,4 +1,4 @@
-//! Fixtures and helpers the `ccjin run` integration tests share: a cargo repository, run_main and output readers.
+//! Fixtures and helpers the `ccjin run` integration tests share: a cargo repository, run_main_env and output readers.
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -34,7 +34,20 @@ pub(super) fn invoke_in(repo: &Scratch, home: &Scratch, args: &[&str], session: 
     let args: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
     let mut out = Vec::new();
     let mut err = Vec::new();
-    let code = crate::run_main(&args, &crate::seam::Wired, &repo.0, Some(&home.0), None, session, 0, &mut out, &mut err);
+    let moot = crate::moot::MootEnv::default();
+    let code = crate::run_main_env(
+        &args,
+        &crate::seam::Wired,
+        &repo.0,
+        Some(&home.0),
+        None,
+        session,
+        None,
+        0,
+        &moot,
+        &mut out,
+        &mut err,
+    );
     (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
 }
 

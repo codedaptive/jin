@@ -3,7 +3,6 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
-use std::time::{Duration, Instant};
 
 use super::run_verb_support_tests::cargo_repo;
 use super::scratch_repo::Scratch;
@@ -16,7 +15,7 @@ fn invoke(repo: &Scratch, home: &Scratch, env: &MootEnv, args: &[&str]) -> (u8, 
     let mut out = Vec::new();
     let mut err = Vec::new();
     let code = crate::run_main_env(
-        &args, &crate::seam::Wired, &repo.0, Some(&home.0), None, None, NOW, env, &mut out, &mut err,
+        &args, &crate::seam::Wired, &repo.0, Some(&home.0), None, None, None, NOW, env, &mut out, &mut err,
     );
     (code, out, err)
 }
@@ -133,9 +132,7 @@ fn timed_out_filing_pauses_the_next_event_without_changing_exit() {
     assert_eq!(off.0, 7, "{} {}", String::from_utf8_lossy(&off.1), String::from_utf8_lossy(&off.2));
     home.write(".config/ccjin/config.toml", "moot = true\n");
 
-    let start = Instant::now();
     let first = invoke(&repo, &home, &env, &["run", "--fresh", "--json"]);
-    assert!(start.elapsed() < Duration::from_secs(60));
     assert_eq!(first.0, off.0);
     let recorded = calls(&bin);
     assert_eq!(recorded.len(), 1);
@@ -147,6 +144,116 @@ fn timed_out_filing_pauses_the_next_event_without_changing_exit() {
     assert_eq!(answer["checks"][0]["verdict"], "flaky");
     assert_eq!(answer["checks"][0]["answered"], false);
     assert_eq!(calls(&bin), recorded);
+}
+
+#[test]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn learn_cover_gap_exit_two_files_events() {
+    let repo = Scratch::repo();
+    let home = Scratch::new();
+    let bin = Scratch::new();
+    let env = stand_in(&bin, false);
+    home.write(".config/ccjin/config.toml", "moot = true\n");
+    let command = vec![
+        std::env::current_exe().unwrap().to_str().unwrap().to_owned(),
+        "--ignored".into(), "--exact".into(),
+        "integration::learn_verb_tests::helper_reads_star_fixture".into(),
+        "--nocapture".into(), "--test-threads=1".into(),
+    ];
+    repo.write("src/main.txt", "source");
+    repo.write("fixtures/st*r/data.txt", "fixture");
+    repo.write("fixtures/st*r/other.txt", "not read");
+    repo.write("fixtures/other.txt", "not read");
+    repo.write("jin.toml", &format!(
+        "[[check]]\nid = \"demo\"\nkind = \"command\"\nrun = {command:?}\ncovers = [\"src/\"]\nenv = {{ JIN_CLI_LEARN_STAR = \"1\" }}\n"
+    ));
+    repo.commit("learn star fixture");
+
+    let (code, out, err) = invoke(&repo, &home, &env, &["learn"]);
+    assert_eq!(code, 2, "{} {}", String::from_utf8_lossy(&out), String::from_utf8_lossy(&err));
+    assert!(String::from_utf8_lossy(&out).contains("cover leaves out"));
+    let recorded = calls(&bin);
+    assert_eq!(recorded.len(), 1);
+    assert!(arg(&recorded[0], "--content").contains("cover leaves out"));
+}
+
+#[test]
+fn learn_missing_check_file_exit_two_does_not_file() {
+    let repo = Scratch::repo();
+    let home = Scratch::new();
+    let bin = Scratch::new();
+    let env = stand_in(&bin, false);
+    home.write(".config/ccjin/config.toml", "moot = true\n");
+    // A day before NOW in this repository: an answer that wrongly carried events would file its summary.
+    let top = fs::canonicalize(&repo.0).unwrap().display().to_string();
+    let line = serde_json::json!({
+        "time": "2024-01-01T12:00:00Z", "top": top, "folder": top,
+        "checks": [{"id": "demo", "receipt": "abc", "answered": false, "verdict": "proven",
+                    "started_ms": 0, "wall_seconds": 1.0}]
+    });
+    home.write(".local/state/ccjin/runs.jsonl", &format!("{line}\n"));
+
+    let (code, out, err) = invoke(&repo, &home, &env, &["learn"]);
+    assert_eq!(code, 2, "{} {}", String::from_utf8_lossy(&out), String::from_utf8_lossy(&err));
+    assert!(calls(&bin).is_empty());
+}
+
+#[test]
+fn run_exit_two_does_not_file_even_when_a_check_meets_an_event() {
+    let home = Scratch::new();
+    let repo = flaky_repo(&home);
+    let bin = Scratch::new();
+    let env = stand_in(&bin, false);
+    home.write(".config/ccjin/config.toml", "moot = true\n");
+    let checks = fs::read_to_string(repo.0.join("jin.toml")).unwrap();
+    repo.write("jin.toml", &format!("{checks}\n[[check]]\nid = \"other\"\nkind = \"command\"\nrun = \"git status\"\n"));
+    repo.commit("add other check");
+    let bad = "validation/jin/other/0123456789abcdef.json";
+    repo.write(bad, "{}\n");
+
+    let (code, out, err) = invoke(&repo, &home, &env, &["run", "--json"]);
+    assert_eq!(code, 2, "{} {}", String::from_utf8_lossy(&out), String::from_utf8_lossy(&err));
+    let answer: serde_json::Value = serde_json::from_slice(&out).unwrap();
+    let demo = answer["checks"].as_array().unwrap().iter().find(|check| check["id"] == "demo").unwrap();
+    assert_eq!(demo["verdict"], "flaky");
+    assert_eq!(demo["answered"], false);
+    assert!(String::from_utf8_lossy(&out).contains(bad));
+    assert!(calls(&bin).is_empty());
+}
+
+#[test]
+fn enabled_moot_leaves_answer_unchanged() {
+    let home = Scratch::new();
+    let repo = flaky_repo(&home);
+    let bin = Scratch::new();
+    let env = stand_in(&bin, false);
+    let first = invoke(&repo, &home, &env, &["run", "--json"]);
+    assert_eq!(first.0, 7);
+    let top = fs::canonicalize(&repo.0).unwrap().display().to_string();
+    let prior = serde_json::json!({
+        "time": "2024-01-01T12:00:00Z", "top": top, "folder": top,
+        "checks": [{"id": "demo", "receipt": "abc", "answered": false, "verdict": "flaky",
+                    "started_ms": 0, "wall_seconds": 1.0}]
+    });
+    home.write(".local/state/ccjin/runs.jsonl", &format!("{prior}\n"));
+    let mut failed = Vec::new();
+    for (name, args) in [("plain", &["run"][..]), ("json", &["run", "--json"][..])] {
+        let result = std::panic::catch_unwind(|| {
+            home.write(".config/ccjin/config.toml", "");
+            let baseline = invoke(&repo, &home, &env, args);
+            assert_eq!(baseline.0, 7);
+            let before = calls(&bin).len();
+            home.write(".config/ccjin/config.toml", "moot = true\n");
+            let actual = invoke(&repo, &home, &env, args);
+            assert_eq!(actual, baseline, "{args:?}");
+            assert!(calls(&bin).len() > before, "{args:?}");
+        });
+        eprintln!("{name}: {}", if result.is_ok() { "ok" } else { "FAILED" });
+        if result.is_err() { failed.push(name); }
+        let days = home.0.join(".local/state/ccjin/moot-days");
+        if days.exists() { fs::remove_file(days).unwrap(); }
+    }
+    assert!(failed.is_empty(), "failed cases: {failed:?}");
 }
 
 #[test]

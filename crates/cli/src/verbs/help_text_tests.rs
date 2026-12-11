@@ -101,13 +101,17 @@ fn has_the_savings_paragraph() {
         "CODETEAM_SESSION",
         ".jin/credits",
         "8 checks",
-        "savings_line = false",
+        "savings_line = true",
+        "CCJIN_TOKENS_SAVED=1",
+        "CCJIN_TOKENS_SAVED=0",
         "~/.config/ccjin/config.toml",
         "~/.local/state/ccjin/savings.jsonl",
+        "[ccjin] tokens saved",
     ];
     for token in tokens {
         assert!(paragraph.contains(token), "the tokens saved paragraph lacks: {token}");
     }
+    assert!(!paragraph.contains("tell the user"), "the tokens saved paragraph asks the agent to tell the user");
 }
 
 #[test]

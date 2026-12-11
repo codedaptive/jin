@@ -5,15 +5,16 @@ use super::{
 };
 use crate::args::{Command, ReproduceArgs};
 use crate::build_id::this_build;
-use crate::home::read_runs_log;
+use crate::home::read_state_log;
 use crate::seam::Proving;
 use std::path::Path;
 
 /// The answer for `cmd`, asking `world` about the repository holding `folder`; install and uninstall read this
 /// machine instead, `folder` as their working folder. `session` reaches `ccjin run` alone, which credits its saving
-/// to it. `ccjin stats` reads the record of runs in the state folder `state` for the window ending at `now_unix`.
-/// `ccjin clean` asks `world` to sweep the store of the repository holding `folder`. `ccjin reproduce` keeps cargo's
-/// download cache in `cargo-home` under `state`, and with no state folder leaves the run its own cold cache.
+/// to it, or to `folder` with none. `ccjin stats` reads the record of runs and the savings log in the state folder
+/// `state` for the window ending at `now_unix`. `ccjin clean` asks `world` to sweep the store of the repository
+/// holding `folder`. `ccjin reproduce` keeps cargo's download cache in `cargo-home` under `state`, and with no state
+/// folder leaves the run its own cold cache.
 pub fn dispatch(
     cmd: &Command,
     world: &dyn Proving,
@@ -36,7 +37,12 @@ pub fn dispatch(
         }
         Command::Install(args) => verb_install(args, folder),
         Command::Uninstall(args) => verb_uninstall(args, folder),
-        Command::Stats(a) => verb_stats(a, read_runs_log(state).as_deref(), now_unix),
+        Command::Stats(a) => verb_stats(
+            a,
+            read_state_log(state, "runs.jsonl").as_deref(),
+            read_state_log(state, "savings.jsonl").as_deref(),
+            now_unix,
+        ),
         Command::Clean(args) => verb_clean(args, world, folder),
         Command::Help => Answer { stdout: help_text().to_string(), ..Answer::default() },
         Command::Version => {

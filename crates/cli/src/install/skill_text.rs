@@ -2,10 +2,11 @@
 
 /// The skill file's whole text: YAML front matter (`name`, `description`), then the commands of this build (as
 /// `ccjin help` lists them, every verb and option, with the .gitattributes line `ccjin init` writes), how to
-/// resolve a rename/rename conflict on a receipt (keep both new receipts), when a saving counts (a
-/// `CODETEAM_SESSION`, once per receipt per session, at most 8 checks a call), the tokens-saved line `ccjin run`'s
-/// text opens with and its ask, that `--json` carries the numbers as `saved` instead, that `savings_line = false`
-/// turns line and ask off, and how to read the exit codes (spec s9).
+/// resolve a rename/rename conflict on a receipt (keep both new receipts), when a saving counts (once per receipt per
+/// session, or per working folder with no `CODETEAM_SESSION`; at most 8 checks a call), that it is recorded in
+/// `saved` and the savings log whatever the switch says, the tokens-saved line `ccjin run`'s text opens with where it
+/// is switched on (`savings_line = true`, `CCJIN_TOKENS_SAVED`, a session; off by default), MOOT-aware mode
+/// (`moot = true`, `CCJIN_MOOT`, filing through `mootx01`), and how to read the exit codes (spec s9).
 /// A Rust constant, compiled in: the repository holds no SKILL.md.
 pub const SKILL_TEXT: &str = "\
 ---
@@ -48,7 +49,8 @@ that could change the answer has changed, and it never edits code.
   whether its numbers agree within the tolerance (how far a number may move from the first, 10% unless told); the
   claim form says whether the number agrees within it. Both write a receipt saying what they repeated.
 - `ccjin stats [--since <time>] [--json]`: what `ccjin run` did on this machine since `<time>` (7d unless told):
-  calls, checks run and answered from a receipt, time spent running and time saved; starts no check.
+  calls, checks run and answered from a receipt, time spent running and time saved, and the tokens saved (an
+  estimate); starts no check.
 - `ccjin clean [--older-than <time>] [--json]`: remove the store's logs and moved results files older than
   `<time>` (30d unless told); receipts are kept.
 - `ccjin install [--no-place] [--target claude,codex,cursor] [--mode skill] [--location local] [-y] [--json]`:
@@ -64,16 +66,26 @@ receipts, each with the text its own side wrote, and leaving out the one both re
 
 ## Tokens saved
 
-ccjin counts a saving only in a session: `CODETEAM_SESSION` set and not empty. Without one there is no line, no
-`saved` in `--json` and no line in the savings log. A receipt counts once per session; a new run or a new receipt
-counts again. At most 8 checks count per call.
+ccjin counts a saving for each `ccjin run` call that answers or runs a check, in a session or not. A receipt counts
+once per session (`CODETEAM_SESSION`), or once per working folder where no session is set; a new run or a new
+receipt counts again. At most 8 checks count per call. The saving is recorded whatever the switch below says: as
+`saved` in `--json`, and as one line in the savings log, which `ccjin stats` reads.
 
-When at least one check counts, the first line of `ccjin run`'s text output estimates the tokens saved against the
-raw output of those checks' runs:
-`[ccjin] tokens saved ≈ N (P%) — this output ≈ X tok vs the raw output of K run(s) ≈ B tok (estimate).`
-It carries an ask: at the end of your reply, tell the user the total ccjin tokens saved this turn, the sum of each
-such line across your ccjin calls. With `--json` there is no line: the object carries the numbers as `saved`.
-`savings_line = false` in `~/.config/ccjin/config.toml` turns the line and its ask off; `saved` stays.
+The tokens-saved line is off by default. Switched on, the first line of `ccjin run`'s text output estimates the
+tokens saved against the raw output of those checks' runs:
+`[ccjin] tokens saved ≈ N (P%) — this output ≈ X tok vs the raw output of K run(s) ≈ B tok (estimate)`
+`savings_line = true` in `~/.config/ccjin/config.toml` switches it on. `CCJIN_TOKENS_SAVED=1` switches it on for
+one call and `CCJIN_TOKENS_SAVED=0` off, whatever the file says; any other value counts as unset. A
+`CODETEAM_SESSION` set and not empty switches it on too, unless the file or the variable says off. A config file
+ccjin ignores leaves it off unless `CCJIN_TOKENS_SAVED=1`. There is no line when no check counts, at exit 2 with no
+check run or answered, or under `--json`.
+
+## MOOT-aware mode
+
+`moot = true` in `~/.config/ccjin/config.toml` (or `CCJIN_MOOT=1` for one call; `CCJIN_MOOT=0` turns it off) files what
+`ccjin run`, `ccjin learn` and `ccjin reproduce` met (flaky, broken, hung, not available and disputed checks, reruns,
+cover gaps and unwatched programs, a reproduce that did not reproduce) into MOOT through `mootx01` on the `PATH`, after
+the answer is written. The output, `--json` and exit codes do not change.
 
 ## Exit codes
 

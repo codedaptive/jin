@@ -44,6 +44,8 @@ mod event_content_tests;
 #[cfg(test)]
 mod file_memory_args_tests;
 #[cfg(test)]
+mod file_memory_tests;
+#[cfg(test)]
 mod learn_events_tests;
 #[cfg(test)]
 mod moot_day_line_tests;

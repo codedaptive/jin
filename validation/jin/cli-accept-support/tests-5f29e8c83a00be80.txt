@@ -90,7 +90,7 @@ support::run_case_tests::a_panicking_body_is_a_harness_failure
 support::run_case_tests::a_passing_body_gives_a_pass_line
 support::savings_line_tests::other_lines_are_none
 support::savings_line_tests::reads_small_numbers
-support::savings_line_tests::reads_the_line_with_thousands_commas_and_the_ask_after_it
+support::savings_line_tests::reads_the_line_with_thousands_commas
 support::snapshot_diff_tests::a_gone_file_is_removed
 support::snapshot_diff_tests::a_new_file_is_added
 support::snapshot_diff_tests::other_bytes_are_changed

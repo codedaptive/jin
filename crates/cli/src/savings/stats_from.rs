@@ -1,32 +1,38 @@
 use std::collections::{BTreeMap, HashSet};
-use std::path::Path;
 
 use serde_json::Value;
 
-use super::{unix_from_rfc3339, wall_union_ms, Stats, StatsTotals};
+use super::{repository_name, tokens_saved_from, unix_from_rfc3339, wall_union_ms, Stats, StatsTotals};
 
-/// The stats of the record of runs `log` for the window from `since_unix` up to, not including, `until_unix` (spec
-/// s16): a line is inside when `since_unix <= time < until_unix`. A line that is not JSON or has no readable `time` is
-/// skipped. An answer counts once per (place, check, receipt) over the whole record, at its first line, and only when
-/// that line is inside the window; a check with no receipt is neither run nor answer.
-pub fn stats_from(log: &str, since_unix: u64, until_unix: u64) -> Stats {
+/// The stats of the record of runs `runs_log` and the savings log `savings_log` for the window from `since_unix` up
+/// to, not including, `until_unix` (spec s16): a line is inside when `since_unix <= time < until_unix`. A line that
+/// is not JSON or has no readable `time` is skipped. An answer counts once per (place, check, receipt) over the whole
+/// record, at its first line, and only when that line is inside the window; a check with no receipt is neither run
+/// nor answer. The tokens saved are `tokens_saved_from`'s; a repository found only in the savings log has zero counts
+/// and its tokens.
+pub fn stats_from(runs_log: &str, savings_log: &str, since_unix: u64, until_unix: u64) -> Stats {
     let mut seen = HashSet::new();
     let mut recorded = false;
     let mut total = Tally::default();
     let mut repositories: BTreeMap<String, Tally> = BTreeMap::new();
-    for (line, time) in log.lines().filter_map(timed_line) {
+    for (line, time) in runs_log.lines().filter_map(timed_line) {
         recorded = true;
         let Some(tally) = line_tally(&line, (since_unix..until_unix).contains(&time), &mut seen) else { continue };
         total.add(&tally);
         if let Some(top) = line["top"].as_str() {
-            let name = Path::new(top).file_name().map_or(top.to_owned(), |n| n.to_string_lossy().into_owned());
-            repositories.entry(name).or_default().add(&tally);
+            repositories.entry(repository_name(top)).or_default().add(&tally);
         }
     }
+    let (saved_recorded, tokens_saved, saved_repositories) = tokens_saved_from(savings_log, since_unix, until_unix);
+    let mut repositories: BTreeMap<String, StatsTotals> =
+        repositories.into_iter().map(|(name, tally)| (name, tally.totals())).collect();
+    for (name, tokens) in saved_repositories {
+        repositories.entry(name).or_default().tokens_saved = tokens;
+    }
     Stats {
-        recorded,
-        total: total.totals(),
-        repositories: repositories.into_iter().map(|(name, tally)| (name, tally.totals())).collect(),
+        recorded: recorded || saved_recorded,
+        total: StatsTotals { tokens_saved, ..total.totals() },
+        repositories: repositories.into_iter().collect(),
     }
 }
 
@@ -96,6 +102,7 @@ impl Tally {
             answered_unmeasured: self.unmeasured,
             seconds_running: whole_seconds(self.running_ms),
             seconds_saved: whole_seconds(self.saved_ms),
+            tokens_saved: 0,
         }
     }
 }

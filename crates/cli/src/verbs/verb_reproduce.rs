@@ -11,8 +11,8 @@ use std::path::Path;
 /// The reproduce `world` answers for `args`, with the exit code and next step `reproduce_exit` gives it. No saving.
 /// A receipt reproduced at its own commit (no `--at`) whose commit has no jin.toml while HEAD's tree holds one is
 /// answered with `--at HEAD` as the next step (spec s14); a claim, `--at`, and every other error get `seam_answer`'s
-/// answer. The answer carries its events for MOOT-aware mode (`reproduce_events`); an error carries an empty list,
-/// and none when it exits 2.
+/// answer. A report never exits 2, so its answer always carries its events for MOOT-aware mode (`reproduce_events`);
+/// an error carries an empty list, and none when it exits 2.
 pub fn verb_reproduce(args: &ReproduceArgs, world: &dyn Proving, folder: &Path) -> Answer {
     match (world.reproduce(folder, args), &args.receipt) {
         (Ok(r), _) => {

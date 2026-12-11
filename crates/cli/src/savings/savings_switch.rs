@@ -1,11 +1,12 @@
 use super::config_value;
 
-/// The value of the switch `key` (default on), from the text of `~/.config/ccjin/config.toml` (None: no file), and
-/// the one warning for stderr when the file is ignored. The switches are `savings_line` (the tokens-saved line) and
-/// `stats` (the record of runs); `config_value` reads the file. An ignored file keeps the default, on.
-pub fn savings_switch(config: Option<&str>, key: &str) -> (bool, Option<String>) {
+/// The file's value of the switch `key`, from the text of `~/.config/ccjin/config.toml` (None: no file), and the one
+/// warning for stderr when the file is ignored. The value is Some when the file sets `key = true|false` (the last one
+/// wins) and None when it does not or when the file is ignored, so the caller decides what each means. The
+/// switches are `savings_line` (the tokens-saved line) and `stats` (the record of runs); `config_value` reads the file.
+pub fn savings_switch(config: Option<&str>, key: &str) -> (Option<bool>, Option<String>) {
     match config_value(config, key) {
-        Ok(value) => (value.unwrap_or(true), None),
-        Err(warning) => (true, Some(warning)),
+        Ok(value) => (value, None),
+        Err(warning) => (None, Some(warning)),
     }
 }

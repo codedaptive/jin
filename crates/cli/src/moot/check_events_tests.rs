@@ -56,11 +56,16 @@ fn check_events_name_what_a_team_learns_from() {
         ]),
         ("not available: neither", because(R::NotAvailable, None, None), vec!["not available"]),
         (
-            "disputed, answered, names its tests",
+            "disputed, answered, files nothing",
             CheckReport { disputed: vec!["t_a".into(), "t_b".into()], ..report(Verdict::Disputed, true) },
+            vec![],
+        ),
+        (
+            "disputed, not answered, names its tests",
+            CheckReport { disputed: vec!["t_a".into(), "t_b".into()], ..report(Verdict::Disputed, false) },
             vec!["disputed: t_a, t_b"],
         ),
-        ("disputed with no tests", report(Verdict::Disputed, true), vec!["disputed"]),
+        ("disputed with no tests", report(Verdict::Disputed, false), vec!["disputed"]),
         (
             "a rerun for a tool version",
             CheckReport { rerun: Some(tool), ..report(Verdict::Receipt(R::Proven), false) },

@@ -39,6 +39,20 @@ fn day_summary_counts_one_repositorys_day() {
              seconds saved 0\nmost failed: none\nmost flaky: none\nmost broken: w 1",
         ),
         (
+            "answer seen before this day still counts within it",
+            concat!(
+                "{\"time\":\"2023-12-31T23:59:59Z\",\"top\":\"/r\",\"folder\":\"/r\",\"checks\":[",
+                "{\"id\":\"u\",\"receipt\":\"r1\",\"answered\":true,\"verdict\":\"proven\",",
+                "\"started_ms\":0,\"wall_seconds\":4.0}]}\n",
+                "{\"time\":\"2024-01-01T00:00:00Z\",\"top\":\"/r\",\"folder\":\"/r\",\"checks\":[",
+                "{\"id\":\"u\",\"receipt\":\"r1\",\"answered\":true,\"verdict\":\"proven\",",
+                "\"started_ms\":0,\"wall_seconds\":4.0}]}\n",
+            ),
+            "/r",
+            "day 2024-01-01\ncalls 1\nchecks run 0\nchecks answered from a receipt 1 (100%)\nseconds running 0\n\
+             seconds saved 4\nmost failed: none\nmost flaky: none\nmost broken: none",
+        ),
+        (
             "no record",
             "",
             "/r",

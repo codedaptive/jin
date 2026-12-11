@@ -1,4 +1,4 @@
-//! moot_paused: whether a filing that passed its limit has paused MOOT-aware mode (spec s16).
+//! moot_paused: whether a filing that timed out has paused MOOT-aware mode (spec s16).
 use crate::savings::unix_from_rfc3339;
 
 /// True when the last non-empty line of moot-paused (`text`; None: no file) is an RFC 3339 UTC time after

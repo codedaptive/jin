@@ -1,14 +1,19 @@
 use crate::json::{json_count, json_text, member, JsonValue};
 use crate::savings::{Stats, StatsTotals};
 
+/// How `tokens_saved` is counted, so a reader knows it is an estimate (spec s16).
+const TOKENS_ESTIMATE: &str =
+    "characters / 4 of the raw output the answered and run checks would have shown, less this output";
+
 /// `ccjin stats`'s JSON answer for `stats` over the window starting at `since`, with its exit code and next step:
-/// one object on one line, then "\n": verb, since, record, the seven totals, repositories (name, then the same
-/// seven), exit, next.
+/// one object on one line, then "\n": verb, since, record, tokens_estimate (how tokens_saved is counted), the eight
+/// totals, repositories (name, then the same eight), exit, next.
 pub(crate) fn stats_json(stats: &Stats, since: &str, code: u8, next: &str) -> String {
     let mut members = vec![
         member("verb", JsonValue::Str("stats".to_owned())),
         member("since", JsonValue::Str(since.to_owned())),
         member("record", JsonValue::Bool(stats.recorded)),
+        member("tokens_estimate", JsonValue::Str(TOKENS_ESTIMATE.to_owned())),
     ];
     members.extend(totals(&stats.total));
     let repositories = stats.repositories.iter().map(|(name, t)| {
@@ -31,5 +36,6 @@ fn totals(t: &StatsTotals) -> Vec<(String, JsonValue)> {
         member("answered_unmeasured", json_count(t.answered_unmeasured)),
         member("seconds_running", json_count(t.seconds_running)),
         member("seconds_saved", json_count(t.seconds_saved)),
+        member("tokens_saved", json_count(t.tokens_saved)),
     ]
 }

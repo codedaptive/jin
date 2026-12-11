@@ -3,13 +3,13 @@ use super::MootEvent;
 use crate::report::{mismatch_text, CheckReport, FailingTest, Verdict};
 use receipts::{scrub_test_name, Verdict as R};
 
-/// The events of `report`, each naming its check and level. A check answered from a receipt is none (the trend
-/// counts it), unless the answer is disputed. A flaky check names each flaky test and its place, a broken, hung or not
-/// available one its reason, and a disputed one its tests that both passed and failed; test names go through
-/// `scrub_test_name`. Any other verdict is no event. Then, whatever the verdict, a run forced by
-/// another platform or other tool versions (`rerun`) is one more event saying what differed.
+/// The events of `report`, each naming its check and level. Only a check that ran this call gives events: one
+/// answered from a receipt gives none whatever its verdict (the trend counts it). A flaky check names each flaky test
+/// and its place, a broken, hung or not available one its reason, and a disputed one its tests that both passed and
+/// failed; test names go through `scrub_test_name`. Any other verdict is no event. Then, whatever the verdict, a run
+/// forced by another platform or other tool versions (`rerun`) is one more event saying what differed.
 pub fn check_events(report: &CheckReport) -> Vec<MootEvent> {
-    if report.answered && report.verdict != Verdict::Disputed {
+    if report.answered {
         return Vec::new();
     }
     let rerun = report.rerun.as_ref().map(|m| format!("run again: {}", mismatch_text(m)));

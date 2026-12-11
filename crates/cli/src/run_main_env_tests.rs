@@ -1,8 +1,10 @@
-//! run_main with no HOME, so nothing is read or written on disk; the HOME cases are the zone integration tests.
+//! run_main_env with no HOME and an empty caller's environment, so nothing is read or written on disk and MOOT is
+//! never reached; the HOME cases are the zone integration tests.
 use crate::args::{ProvenArgs, RunArgs, ShowArgs, StatusArgs};
 use crate::build_id::this_build;
+use crate::moot::MootEnv;
 use crate::report::{CheckReport, Verdict};
-use crate::run_main;
+use crate::run_main_env;
 use crate::savings::RunCount;
 use crate::seam::{Proving, RunOutcome, SeamError, Shown};
 use std::path::Path;
@@ -63,7 +65,8 @@ impl Proving for NoGit {
 fn call(world: &dyn Proving, args: &[&str], session: Option<&str>) -> (u8, String, String) {
     let args: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let code = run_main(&args, world, Path::new("/repo"), None, None, session, 0, &mut out, &mut err);
+    let moot = MootEnv::default();
+    let code = run_main_env(&args, world, Path::new("/repo"), None, None, session, None, 0, &moot, &mut out, &mut err);
     (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
 }
 
@@ -102,7 +105,7 @@ fn a_text_run_puts_the_line_first_and_the_answer_after_it() {
     assert_eq!(err, "");
     let (first, rest) = out.split_once('\n').unwrap();
     assert!(first.starts_with("[ccjin] tokens saved ≈ "));
-    assert!(first.contains("vs the raw output of 1 run(s) ≈ 1,000 tok (estimate)."));
+    assert!(first.contains("vs the raw output of 1 run(s) ≈ 1,000 tok (estimate)"));
     assert!(rest.starts_with("unit  test  proven"));
     assert!(rest.ends_with("next: nothing to do: every selected check is proven\n"));
 }

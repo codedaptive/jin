@@ -69,13 +69,13 @@ use std::path::Path;
 /// answered from a receipt; that receipt may be any build's, since it only picks the tests. With none on record, or
 /// none failing, the check is unproven and nothing runs (`run_plan_for`). When a test asked for by name did not run (a
 /// runner that cannot run tests by name, or a name the receipt hid), a passing run (proven, or flaky where flaky
-/// counts) is unproven, naming them; any other verdict keeps its own verdict and reason. What the answer, or the run's
-/// receipt, then says is `reply_with_receipt`'s: a passing one while another platform the check names has no proof of
-/// its own leaves the check unproven, naming each such platform (spec s12). The report of a check that ran or was
-/// answered names the receipts its receipt replaced and settled and the numbers a measure printed, and the check gives
-/// a candidate count toward the saving, which `verb_run` credits once per session; a broken one, one with nothing to
-/// run, or an answer left unproven for an owed platform gives none, and a disputed one gives none unless its undisputed
-/// failure answers, which counts as an answer does (`dispute_reply`).
+/// counts) is unproven, naming them; any other verdict keeps its own verdict and reason. What the answer, or the
+/// run's receipt, then says is `reply_with_receipt`'s: a passing one while another platform the check names has no
+/// proof of its own leaves the check unproven, naming each such platform (spec s12). The report of a check that ran or
+/// was answered names the receipts its receipt replaced and settled and the numbers a measure printed, and the check
+/// gives a candidate count toward the saving, which `verb_run` credits once per session or folder; a broken one, one
+/// with nothing to run, or an answer left unproven for an owed platform gives none, and a disputed one gives none
+/// unless its undisputed failure answers, which counts as an answer does (`dispute_reply`).
 // The arguments are what wired_run holds for the whole call; a struct of them would only be unpacked here.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn run_one(

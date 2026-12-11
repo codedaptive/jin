@@ -53,7 +53,12 @@ fn carries_each_command_exit_code_and_the_savings_switch() {
     }
     let tokens = [
         "`saved`",
-        "savings_line = false",
+        "savings_line = true",
+        "CCJIN_TOKENS_SAVED=1",
+        "CCJIN_TOKENS_SAVED=0",
+        "moot = true",
+        "CCJIN_MOOT",
+        "mootx01",
         "~/.config/ccjin/config.toml",
         "[ccjin] tokens saved",
         "CODETEAM_SESSION",
@@ -62,4 +67,5 @@ fn carries_each_command_exit_code_and_the_savings_switch() {
     for token in tokens {
         assert!(SKILL_TEXT.contains(token), "{token}");
     }
+    assert!(!SKILL_TEXT.contains("tell the user"), "the skill asks the agent to tell the user");
 }

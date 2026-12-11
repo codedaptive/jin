@@ -6,7 +6,7 @@ type Row<'a> = (&'a str, &'a str, &'a str, &'a str, u64, Vec<u64>);
 /// 2024-01-02T01:23:20Z.
 const NOW: u64 = 1_704_158_600;
 
-/// Lines of the record of runs: two days of `/r` inside the week before NOW, and lines that must not count.
+/// Lines of the record of runs: three days of `/r` inside the week before NOW, and lines that must not count.
 const LOG: &str = concat!(
     "{\"time\":\"2024-01-01T12:00:00Z\",\"top\":\"/r\",\"checks\":[]}\n",
     "{\"time\":\"2023-12-30T00:00:00Z\",\"top\":\"/r\",\"checks\":[]}\n",

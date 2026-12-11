@@ -89,7 +89,7 @@ fn text_run_counts_the_answered_runs_and_carries_the_line() {
     assert_eq!(s.seconds_saved, 30);
     let line = a.line.unwrap();
     assert!(line.starts_with("[ccjin] tokens saved ≈ "));
-    assert!(line.contains("vs the raw output of 1 run(s) ≈ 10,000 tok (estimate)."));
+    assert!(line.ends_with("vs the raw output of 1 run(s) ≈ 10,000 tok (estimate)"));
     assert!(!line.contains('\n'));
     assert!(!a.stdout.contains("[ccjin]"));
     assert!(a.stdout.ends_with("next: nothing to do: every selected check is proven\n"));
@@ -243,14 +243,15 @@ fn seam_errors_have_a_runs_line_unless_exit_is_2() {
 }
 
 #[test]
-fn no_session_or_an_empty_one_has_no_saving() {
+fn no_session_or_an_empty_one_still_has_the_saving() {
     for (session, args) in
         [(None, RunArgs::default()), (None, json()), (Some(""), RunArgs::default()), (Some(""), json())]
     {
         let a = verb_run(&args, &outcome(), Path::new("/r"), session);
         assert_eq!(a.code, 0, "{session:?} json={}", args.json);
-        assert_eq!((a.savings, a.line.as_deref()), (None, None), "{session:?} json={}", args.json);
-        assert!(!a.stdout.contains("\"saved\""), "{session:?}: {}", a.stdout);
+        assert_eq!(a.savings.map(|s| s.baseline_tokens), Some(10_000), "{session:?} json={}", args.json);
+        assert_eq!(a.line.is_some(), !args.json, "{session:?} json={}", args.json);
+        assert_eq!(a.stdout.contains("\"saved\""), args.json, "{session:?}: {}", a.stdout);
         assert!(a.stdout.contains("unit"), "{session:?}: {}", a.stdout);
     }
 }

@@ -82,7 +82,20 @@ fn left_out_fix_from_subfolder_is_pasteable() {
     let mut out = Vec::new();
     let mut err = Vec::new();
     let cwd = repo.0.join("in");
-    let code = crate::run_main(&args, &crate::seam::Wired, &cwd, None, None, None, 0, &mut out, &mut err);
+    let moot = crate::moot::MootEnv::default();
+    let code = crate::run_main_env(
+        &args,
+        &crate::seam::Wired,
+        &cwd,
+        None,
+        None,
+        None,
+        None,
+        0,
+        &moot,
+        &mut out,
+        &mut err,
+    );
     let out = String::from_utf8(out).unwrap();
     assert_eq!(code, 2, "{out} {}", String::from_utf8_lossy(&err));
     let answer: Value = serde_json::from_str(&out).unwrap();
@@ -115,7 +128,20 @@ fn non_cone_left_out_fix_from_two_levels_down_is_pasteable() {
     let args = vec!["run".into(), "nested".into(), "--json".into()];
     let mut out = Vec::new();
     let mut err = Vec::new();
-    let code = crate::run_main(&args, &crate::seam::Wired, &cwd, None, None, None, 0, &mut out, &mut err);
+    let moot = crate::moot::MootEnv::default();
+    let code = crate::run_main_env(
+        &args,
+        &crate::seam::Wired,
+        &cwd,
+        None,
+        None,
+        None,
+        None,
+        0,
+        &moot,
+        &mut out,
+        &mut err,
+    );
     let out = String::from_utf8(out).unwrap();
     assert_eq!(code, 2, "{out} {}", String::from_utf8_lossy(&err));
     let answer: Value = serde_json::from_str(&out).unwrap();

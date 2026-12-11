@@ -2,30 +2,29 @@ use super::publish_receipt::publish_receipt;
 use super::run_verb_support_tests::invoke_in;
 use super::scratch_repo::{Scratch, CHECK};
 
-macro_rules! no_session_case {
-    ($name:ident, $session:expr) => {
-        #[test]
-        fn $name() {
-            let repo = Scratch::fixture();
-            let home = Scratch::new();
-            let id = publish_receipt(&repo.0, CHECK, receipts::Verdict::Proven, &[]);
-            let (code, out, err) = invoke_in(&repo, &home, &["run"], $session);
-            assert_eq!(code, 0, "{out} {err}");
-            assert!(!out.lines().any(|line| line.starts_with("[ccjin] tokens saved")), "{out}");
-            assert!(!home.0.join(".local/state/ccjin/savings.jsonl").exists());
-            let (code, out, err) = invoke_in(&repo, &home, &["run", "--json"], $session);
-            assert_eq!(code, 0, "{out} {err}");
+#[test]
+fn run_main_counts_once_per_folder_without_session_and_separately_per_session() {
+    for no_session in [None, Some("")] {
+        let repo = Scratch::fixture();
+        let home = Scratch::new();
+        let id = publish_receipt(&repo.0, CHECK, receipts::Verdict::Proven, &[]);
+        let log = home.0.join(".local/state/ccjin/savings.jsonl");
+        for (session, counted, lines) in [
+            (no_session, true, 1),
+            (no_session, false, 1),
+            (Some("s"), true, 2),
+            (Some("s"), false, 2),
+        ] {
+            let (code, out, err) = invoke_in(&repo, &home, &["run", "--json"], session);
+            assert_eq!(code, 0, "{session:?}: {out} {err}");
             let value: serde_json::Value = serde_json::from_str(&out).unwrap();
-            assert_eq!(value["checks"][0]["answered"], true);
-            assert_eq!(value["checks"][0]["receipt"], id);
-            assert!(value.get("saved").is_none(), "{out}");
-            assert!(!home.0.join(".local/state/ccjin/savings.jsonl").exists());
+            assert_eq!(value["checks"][0]["answered"], true, "{out}");
+            assert_eq!(value["checks"][0]["receipt"], id, "{out}");
+            assert_eq!(value.get("saved").is_some(), counted, "{session:?}: {out}");
+            assert_eq!(std::fs::read_to_string(&log).unwrap().lines().count(), lines, "{session:?}");
         }
-    };
+    }
 }
-
-no_session_case!(run_main_without_session_does_not_count, None);
-no_session_case!(run_main_with_empty_session_does_not_count, Some(""));
 
 #[test]
 fn run_main_counts_a_receipt_once_per_session() {
