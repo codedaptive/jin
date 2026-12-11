@@ -306,6 +306,7 @@ fn init_verb_learns_by_default() {
         }
         assert!(!text.contains("also"), "{text}");
     } else {
+        assert!(!out.contains("was not watched"), "{out}");
         let unit = text.split("[[check]]").find(|s| s.contains("\"core-unit\"")).unwrap();
         let integration = text.split("[[check]]").find(|s| s.contains("\"core-integration\"")).unwrap();
         assert!(!unit.contains("also"), "{unit}");

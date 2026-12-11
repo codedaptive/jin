@@ -29,7 +29,24 @@ impl Proving for Fake {
 
 /// The fixture's proven receipt, from this machine's store, with `log` as the log the seam found.
 fn found(log: Option<&str>) -> Result<Option<Shown>, SeamError> {
-    Ok(Some(Shown { receipt: show_fixture(true), folder: None, log: log.map(|l| l.as_bytes().to_vec()), tests: None, for_check: false, disputed: false, owed: vec![], fresh_age_ms: None, dispute: None, disputed_tests: vec![], others: vec![], flaky_counts: false, unmatched: None, not_answering: false, numbers: vec![] }))
+    Ok(Some(Shown {
+        receipt: show_fixture(true),
+        folder: None,
+        log: log.map(|l| l.as_bytes().to_vec()),
+        tests: None,
+        for_check: false,
+        disputed: false,
+        owed: vec![],
+        fresh_age_ms: None,
+        dispute: None,
+        disputed_tests: vec![],
+        others: vec![],
+        flaky_counts: false,
+        unmatched: None,
+        not_answering: false,
+        numbers: vec![],
+        adhoc: vec![],
+    }))
 }
 
 /// The proven fixture's facts as `show_plain` writes them (store only).
@@ -255,6 +272,31 @@ fn verb_show_answers_each_outcome_of_the_seam() {
     let args = ShowArgs { target: "0123456789abcdef".into(), log: true, json: false, tests: false, anywhere: false };
     let stdout = format!("{GONE}next: run it here to keep its log: ccjin run search-unit --fresh\n");
     assert_eq!(verb_show(&args, &Fake(Ok(Some(shown))), Path::new("/r")), Answer { stdout, code: 0, ..Answer::default() });
+
+    // a check id that sh would split is quoted as one word in the step that runs it, for the log and for the names
+    for (log, step) in [
+        (true, "run it here to keep its log: ccjin run 'a b' --fresh"),
+        (false, "run it here to list them: ccjin run 'a b' --fresh"),
+    ] {
+        let mut shown = found(None).unwrap().unwrap();
+        shown.receipt.check.id = "a b".into();
+        let args = ShowArgs { target: "0123456789abcdef".into(), log, json: false, tests: !log, anywhere: false };
+        let got = verb_show(&args, &Fake(Ok(Some(shown))), Path::new("/r")).stdout;
+        assert!(got.ends_with(&format!("next: {step}\n")), "{got}");
+    }
+
+    // an ad hoc receipt by id (`ccjin run -- cargo test`, no check file): no selector names its check, so the step
+    // that runs it again is `ccjin run`, the option, `--` and its command words (spec s4)
+    for (log, step) in [
+        (true, "run it here to keep its log: ccjin run --fresh -- cargo test"),
+        (false, "run it here to list them: ccjin run --fresh -- cargo test"),
+    ] {
+        let mut shown = found(None).unwrap().unwrap();
+        shown.adhoc = vec!["cargo".into(), "test".into()];
+        let args = ShowArgs { target: "0123456789abcdef".into(), log, json: false, tests: !log, anywhere: false };
+        let got = verb_show(&args, &Fake(Ok(Some(shown))), Path::new("/r")).stdout;
+        assert!(got.ends_with(&format!("next: {step}\n")), "{got}");
+    }
 
     // found for a check: each other named platform's newest receipt is one line after the facts, before next:, and an
     // object in the JSON `others` array; a receipt that stands only elsewhere names what differs and exits with its

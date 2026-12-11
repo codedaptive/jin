@@ -61,7 +61,7 @@ this build:
 
 options:
   --json           one JSON object with the same facts, plus exit and next
-  --failed         run only the tests that failed last time
+  --failed         run only the tests that failed last time on this machine's platform
   --fresh          run even where a receipt would answer
   --sealed         run in a clean checkout of exactly the code that was hashed (proven: count only sealed runs)
   --live           also pass the run's output through, for a person watching

@@ -6,6 +6,7 @@ use super::{
 };
 use crate::args::ShowArgs;
 use crate::exit::ExitStatus;
+use crate::run_step;
 use crate::json::{json_text, JsonValue};
 use crate::seam::{Proving, Shown};
 use std::path::Path;
@@ -20,17 +21,18 @@ struct View {
 }
 
 /// The receipt `args.target` names through `world`: its facts, or with `--log` its log, or with `--tests` its test
-/// names, where this machine has them. A target nothing answers for is a usage error (2), and so is a fresh check
-/// given by name, in every view: it names its newest receipt and that receipt's age, and when its receipts disagree the
-/// dispute and the disputed tests (`not counted` where the dispute's tests were not counted), and the step is
-/// `ccjin run <check>`. A check no receipt answers on this machine while one stands elsewhere names that receipt and what differs; a check whose newest receipt here answers nothing
-/// (`no tests`, `hung`, `broken`; a `not available` one never counts for the key) names it, its verdict and its reason.
-/// Every other found receipt, these two included, exits with its verdict's code (spec s9); a flaky one where flaky does
-/// not count exits 7 with the step that names the check; a check whose receipts disagree exits 5, with the step that
-/// settles it; a check passed here and still owed another platform's proof exits 6, with `ccjin run`'s step that names
-/// each owed platform. A log not here exits 0 with the step that gets it, unless the standing gives a step of its own;
-/// test names not here keep the code the receipt earns, and their next step unless the standing gives one.
-/// No saving: the tokens-saved line is `ccjin run`'s alone (spec s16).
+/// names, where this machine has them. A target nothing answers for is a usage error (2), and so is a fresh check given
+/// by name, in every view: it names its newest receipt and that receipt's age, and when its receipts disagree the
+/// dispute and the disputed tests (`not counted` where the dispute's tests were not counted), and the step is `ccjin
+/// run <check>`, the check quoted as one sh word. A check no receipt answers on this machine while one stands elsewhere
+/// names that receipt and what differs; a check whose newest receipt here answers nothing (`no tests`, `hung`,
+/// `broken`; a `not available` one never counts for the key) names it, its verdict and its reason. Every other found
+/// receipt, these two included, exits with its verdict's code (spec s9); a flaky one where flaky does not count exits 7
+/// with the step that names the check (an ad hoc check's by its receipt id); a check whose receipts disagree exits 5,
+/// with the step that settles it; a check passed here and still owed another platform's proof exits 6, with `ccjin
+/// run`'s step that names each owed platform. A log not here exits 0 with the step that gets it, unless the standing
+/// gives one; test names not here keep the code the receipt earns, and their step unless the standing gives one. A step
+/// that runs a check again is `run_step`'s (an ad hoc check by `--` and its words). No tokens-saved line (spec s16).
 pub fn verb_show(args: &ShowArgs, world: &dyn Proving, folder: &Path) -> Answer {
     match world.show(folder, args) {
         Err(e) => seam_answer(&e, "show", args.json),
@@ -90,7 +92,7 @@ fn found(args: &ShowArgs, shown: &Shown) -> Answer {
     answer(args.json, status, view.plain, members, &next)
 }
 
-/// The receipt's whole log where this machine kept it, else why it is not here.
+/// The receipt's whole log where this machine kept it, else why it is not here and `run_step`'s step with `--fresh`.
 fn log_view(shown: &Shown, members: &mut Members) -> View {
     let receipt = &shown.receipt;
     let Some(bytes) = &shown.log else {
@@ -100,7 +102,7 @@ fn log_view(shown: &Shown, members: &mut Members) -> View {
              check\n",
             receipt.id
         );
-        let next = format!("run it here to keep its log: ccjin run {} --fresh", receipt.check.id);
+        let next = format!("run it here to keep its log: {}", run_step(&receipt.check.id, &shown.adhoc, &["--fresh"]));
         return View { plain, next, here: false };
     };
     let mut plain = String::from_utf8_lossy(bytes).into_owned();
@@ -112,7 +114,7 @@ fn log_view(shown: &Shown, members: &mut Members) -> View {
 }
 
 /// The receipt's test names, each failing one marked, where they are here (its shared test list, else its results
-/// in the store), else why not.
+/// in the store), else why not, with the step that runs its check again with `--fresh` (`run_step`).
 fn tests_view(shown: &Shown, members: &mut Members) -> View {
     let receipt = &shown.receipt;
     let note = ("tests_note".to_string(), JsonValue::Str(TESTS_NOTE.to_string()));
@@ -123,7 +125,7 @@ fn tests_view(shown: &Shown, members: &mut Members) -> View {
              receipt\n",
             receipt.id
         );
-        let next = format!("run it here to list them: ccjin run {} --fresh", receipt.check.id);
+        let next = format!("run it here to list them: {}", run_step(&receipt.check.id, &shown.adhoc, &["--fresh"]));
         return View { plain, next, here: false };
     };
     let listed = JsonValue::Arr(names.iter().map(|n| JsonValue::Str(n.clone())).collect());

@@ -1,8 +1,8 @@
 //! show_plain: one receipt's facts as plain lines, for `ccjin show` (spec s6, s7).
 use receipts::{verdict_label, CodePart, Number, Receipt};
 
-use super::command_words::command_words;
 use super::cover_takes_in::cover_takes_in;
+use crate::command_words;
 use crate::proof::tests_not_counted;
 use crate::report::number_text;
 

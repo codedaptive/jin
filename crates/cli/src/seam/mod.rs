@@ -2,11 +2,11 @@
 //! through the checks, receipts and runners crates.
 //! Over 150 lines: it only declares the folder's modules and test modules, and re-exports.
 mod absent_listing_failed;
+mod adhoc_words;
 mod answer_written_back;
 mod asked_folder;
 mod broken_reply;
 mod both_runs;
-mod cargo_compiled;
 mod check_base;
 mod check_file_outcome;
 mod checked_out_paths;
@@ -143,6 +143,8 @@ pub(crate) use learn_proposal::learn_proposal;
 
 #[cfg(test)]
 mod absent_listing_failed_tests;
+#[cfg(test)]
+mod adhoc_words_tests;
 // It opens the store and writes receipt files, so it is in the integration group.
 #[cfg(test)]
 #[path = "answer_written_back_tests.rs"]
@@ -151,8 +153,6 @@ mod answer_written_back_integration;
 mod both_runs_tests;
 #[cfg(test)]
 mod broken_reply_tests;
-#[cfg(test)]
-mod cargo_compiled_tests;
 #[cfg(test)]
 mod check_base_tests;
 #[cfg(test)]

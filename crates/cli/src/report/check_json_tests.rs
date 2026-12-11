@@ -61,6 +61,7 @@ fn every_field_present() {
         platform: Some("macos-arm64".to_string()),
         covers: vec!["store/".to_string(), "Cargo.lock".to_string()],
         local: true,
+        adhoc: vec!["cargo".to_string(), "test".to_string()],
         in_store_only: true,
         age_seconds: Some(3600),
         here: true,

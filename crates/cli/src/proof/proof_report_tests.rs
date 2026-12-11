@@ -189,6 +189,13 @@ fn proof_report_answers_from_the_receipt_that_counts() {
     let rows = [
         ("unsealed receipt, any run counts", proof(Some(receipt(false))), standing(Some(receipt(false)), true), false, alpha(), proven()),
         ("sealed receipt, sealed asked", proof(Some(receipt(true))), standing(Some(receipt(true)), true), true, alpha(), proven()),
+        ("unsealed receipt, sealed asked, an id to quote",
+            CheckProof { check: "a b".into(), ..proof(Some(receipt(false))) },
+            standing(Some(receipt(false)), true), true, alpha(), CheckReport {
+                id: "a b".into(),
+                reason: Some("receipt 0123456789abcdef is not of a sealed run: ccjin run --sealed 'a b'".into()),
+                ..not_sealed.clone()
+            }),
         ("unsealed receipt, sealed asked", proof(Some(receipt(false))), standing(Some(receipt(false)), true), true, alpha(), not_sealed),
         ("no receipt", proof(None), standing(None, false), false, alpha(), no_receipt.clone()),
         ("no receipt, sealed asked", proof(None), standing(None, false), true, alpha(), no_receipt),

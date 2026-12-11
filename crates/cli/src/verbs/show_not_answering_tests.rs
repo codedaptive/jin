@@ -41,4 +41,5 @@ fn show_not_answering_names_the_newest_receipt_its_verdict_and_reason() {
         assert_eq!(json_text(&JsonValue::Obj(got_members)), members, "{name}");
         assert_eq!(next, "ccjin run search-unit", "{name}");
     }
+    assert_eq!(show_not_answering("a b", &show_fixture(false)).2, "ccjin run 'a b'");
 }

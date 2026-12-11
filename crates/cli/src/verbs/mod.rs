@@ -1,7 +1,6 @@
 //! verbs: each verb from its arguments to an answer (stdout, stderr, exit code).
 mod answer;
 mod answer_from_report;
-mod command_words;
 mod cover_takes_in;
 mod dispatch;
 mod help_text;
@@ -69,8 +68,6 @@ pub use verb_uninstall::verb_uninstall;
 
 #[cfg(test)]
 mod answer_from_report_tests;
-#[cfg(test)]
-mod command_words_tests;
 #[cfg(test)]
 mod cover_takes_in_tests;
 #[cfg(test)]

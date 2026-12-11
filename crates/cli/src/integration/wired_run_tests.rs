@@ -284,8 +284,8 @@ fn wired_run_refuses_a_left_out_validation_receipt_outside_the_cover() {
 fn wired_run_refuses_once_naming_left_out_root_files_and_folders_in_jj() {
     let mut failures: Vec<String> = Vec::new();
     for (name, folder, paths, fix) in [
-        ("jj root", false, ["a.txt", "b.txt", "c.txt"], "jj sparse set --add a.txt --add b.txt --add c.txt"),
-        ("jj folder", true, ["lib/a.txt", "lib/b.txt", "lib/sub/c.txt"], "jj sparse set --add lib"),
+        ("jj root", false, ["a.txt", "b.txt", "c.txt"], "jj sparse set --add=a.txt --add=b.txt --add=c.txt"),
+        ("jj folder", true, ["lib/a.txt", "lib/b.txt", "lib/sub/c.txt"], "jj sparse set --add=lib"),
     ] {
         if procio::which("jj").is_none() {
             failures.push(format!("{name}: jj not installed"));

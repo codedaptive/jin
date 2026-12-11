@@ -17,6 +17,7 @@ mod dispute_not_counted;
 mod dispute_reason;
 mod disputed_report;
 mod failed_beside_dispute;
+mod latest_here;
 mod latest_receipt;
 mod not_receipt_fix;
 mod owed_report;
@@ -39,6 +40,7 @@ pub use dispute_not_counted::dispute_not_counted;
 pub use dispute_reason::dispute_reason;
 pub use disputed_report::disputed_report;
 pub use failed_beside_dispute::failed_beside_dispute;
+pub use latest_here::latest_here;
 pub use latest_receipt::latest_receipt;
 pub use not_receipt_fix::not_receipt_fix;
 pub use owed_report::owed_report;
@@ -71,6 +73,8 @@ mod dispute_reason_tests;
 mod disputed_report_tests;
 #[cfg(test)]
 mod failed_beside_dispute_tests;
+#[cfg(test)]
+mod latest_here_tests;
 #[cfg(test)]
 mod latest_receipt_tests;
 #[cfg(test)]

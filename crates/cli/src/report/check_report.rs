@@ -2,7 +2,7 @@
 use super::{FailingTest, OtherReceipt, TestCounts, Verdict};
 
 /// One check's answer. The JSON form writes these fields in this order, under these names, but for `not_counted`
-/// (written inside `tests`), `flaky_counts`, `not_receipts` and `rerun` (not written).
+/// (written inside `tests`), `adhoc`, `flaky_counts`, `not_receipts` and `rerun` (not written).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct CheckReport {
     /// The check's id.
@@ -38,8 +38,9 @@ pub struct CheckReport {
     pub failures: Vec<FailingTest>,
     /// The tests that failed and then passed on the one rerun (spec s11), with the first run's place and message.
     pub flaky: Vec<FailingTest>,
-    /// The tests that ran in the check's earlier run and did not run in this one, by name (spec s9): a fact, never a
-    /// change to the verdict or the exit code.
+    /// The tests in the list of the check's latest whole-run receipt on this platform, a `not available` one passed
+    /// over, that did not run in this one, by name (spec s7, s9): a fact, never a change to the verdict or the exit
+    /// code.
     pub gone: Vec<String>,
     /// Why: the broken or hung reason, the not-available text, the unproven reason, the disputed receipts, or a
     /// failed build's first errors.
@@ -57,6 +58,9 @@ pub struct CheckReport {
     pub covers: Vec<String>,
     /// Run with no check file: the receipt is kept in the store only.
     pub local: bool,
+    /// The ad hoc check's command words (`ccjin run -- <command>`, spec s4), set with `local`: a next step runs it
+    /// again by these words, since no selector names it. Empty for a declared check. Not written in JSON.
+    pub adhoc: Vec<String>,
     /// The receipt that would answer is in this folder's store only, not in validation/jin/ (status).
     pub in_store_only: bool,
     /// How long before the question the shown receipt started, in whole seconds, when the answer depends on its age:
