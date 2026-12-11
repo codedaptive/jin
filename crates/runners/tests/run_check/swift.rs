@@ -24,7 +24,7 @@ fn swift_env(dir: &TempDir) -> Vec<(&'static str, String)> {
 }
 
 #[test]
-#[ignore = "zone-slow: builds and runs a real SwiftPM package; run by runners-zone-slow"]
+#[ignore = "zone-slow: builds and runs a real SwiftPM package; run by runners-zone-swift"]
 fn swift_reports_tests_and_reruns_failed_names() {
     let dir = TempDir::new();
     let env = swift_env(&dir);

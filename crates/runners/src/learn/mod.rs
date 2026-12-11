@@ -1,5 +1,7 @@
 //! A learning run (spec s8): one check run once, whole, under procio's tracer, and the tracked paths it read that
-//! its cover leaves out.
+//! its cover leaves out. `learn_check` makes one run; the second run spec s8 makes of a cargo check on macOS that
+//! compiled (`cargo::cargo_compiled`) and left a program the system protects unwatched is the caller's, by calling
+//! `learn_check` again.
 
 mod collapse_folders;
 mod learn_check;

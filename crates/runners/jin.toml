@@ -3,8 +3,10 @@
 # rustup's cargo and rustc proxies). runners-zone runs run_check, reproduce_rustc and reproduce_rustup without their
 # #[ignore]d tests. The three tests that start a real go or swift toolchain and are slow
 # (go.rs's only_skipped_tests_are_no_tests and go_tool_version_has_no_go_prefix, swift.rs's
-# swift_reports_tests_and_reruns_failed_names) are #[ignore]d; runners-zone-slow, also level zone, runs them
-# with -- --ignored. item18.rs's sealed_index_kinds_inner is #[ignore]d too, as a child only: its parent,
+# swift_reports_tests_and_reruns_failed_names) are #[ignore]d. runners-zone-slow, also level zone, runs the two go
+# tests with -- --ignored and leaves the swift one out with --skip swift::, so it needs git and go only;
+# runners-zone-swift, also level zone, runs the swift one alone with -- --ignored --exact. item18.rs's
+# sealed_index_kinds_inner is #[ignore]d too, as a child only: its parent,
 # sealed_index_preserves_kinds_with_git_modes_disabled, runs it under runners-zone with the Git configuration it
 # expects. Run directly it reads the machine's own, so runners-zone-slow leaves it out with --skip item18::;
 # item18's other tests are not #[ignore]d, so --ignored would not run them anyway. outside_state.rs's
@@ -22,8 +24,8 @@
 # declared tool gets "not available", never a receipt that proves tests that did not run. Run anyway without their
 # tool, the pytest, go, cargo, vitest and node, swift and xcrun, and jj tests fail ("could not finish"), pytest_quiet.rs
 # fails with its own message and the git tests fail on git's spawn error; none skips. cargo is not declared: the cargo
-# runner adds it, and the check runs under it. xcrun is macOS only, so on Linux runners-zone-slow is not available;
-# runners-zone does not need it.
+# runner adds it, and the check runs under it. xcrun is macOS only, so on Linux and Windows runners-zone-swift is not
+# available; runners-zone and runners-zone-slow do not need it.
 # runners has no integration:: module in its library. --skip integration:: matches nothing, kept as test_one.sh:43 has
 # it; test_one.sh:48's --lib integration:: run would find nothing, so the zone check leaves it out. A library
 # integration:: module added later gets a zone check of its own.
@@ -42,9 +44,16 @@ level  = "zone"
 
 [[check]]
 id     = "runners-zone-slow"
-run    = "cargo test --manifest-path Cargo.toml --test run_check -- --ignored --skip item18:: --skip outside_state::jj_gone_counts_ignored_edit --skip pytest::missing_pytest_fails_the_row_inner --skip scripted_cargo::scripted_cargo_with_no_home_inner --skip learn::helper_reads_fixture --skip learn::helper_edits_manifest"
+run    = "cargo test --manifest-path Cargo.toml --test run_check -- --ignored --skip item18:: --skip outside_state::jj_gone_counts_ignored_edit --skip pytest::missing_pytest_fails_the_row_inner --skip scripted_cargo::scripted_cargo_with_no_home_inner --skip learn::helper_reads_fixture --skip learn::helper_edits_manifest --skip swift::"
 covers = "package"
-tools  = ["git", "go", "xcrun", "swift"]
+tools  = ["git", "go"]
+level  = "zone"
+
+[[check]]
+id     = "runners-zone-swift"
+run    = "cargo test --manifest-path Cargo.toml --test run_check -- --ignored --exact swift::swift_reports_tests_and_reruns_failed_names"
+covers = "package"
+tools  = ["git", "xcrun", "swift"]
 level  = "zone"
 
 # tests/launchers: each test runs a real launcher (pdm, hatch, pipenv, poetry with pytest; yarn, bun with node and

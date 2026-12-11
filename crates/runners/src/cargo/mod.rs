@@ -1,5 +1,8 @@
 //! The cargo runner (spec s10): its place in the seam (`RUNNER`) and its reading of a `cargo test` or
-//! `cargo nextest` run's recorded output, and of `cargo --version` and `rustc --version` output.
+//! `cargo nextest` run's recorded output, and of `cargo --version` and `rustc --version` output, and whether a run's
+//! output holds the line cargo prints as it compiles a crate (`Compiling <name> v<version>`, spec s8), which, with a
+//! program the system protects left unwatched in a cargo learning run on macOS, is one of the conditions for a second
+//! run (spec s8).
 //!
 //! Each test's result is read from its per-test line. Running one test at a time, libtest prints `test <name> ... `
 //! before the test and its status after, so a test's child process can write onto that line and the status comes
@@ -14,6 +17,7 @@ mod binary_header;
 mod broken_phrases;
 mod build_errors;
 mod build_seconds;
+mod cargo_compiled;
 mod cargo_read;
 mod cargo_verdict;
 mod cargo_version_probe;
@@ -48,6 +52,8 @@ mod broken_phrases_tests;
 mod build_errors_tests;
 #[cfg(test)]
 mod build_seconds_tests;
+#[cfg(test)]
+mod cargo_compiled_tests;
 #[cfg(test)]
 mod cargo_verdict_tests;
 #[cfg(test)]
@@ -87,6 +93,7 @@ mod way_finding_tests;
 
 pub use broken_phrases::BROKEN_PHRASES;
 pub use build_errors::build_errors;
+pub use cargo_compiled::cargo_compiled;
 pub use cargo_verdict::cargo_verdict;
 pub(crate) use could_not_execute::could_not_execute;
 pub use failed_command::failed_command;

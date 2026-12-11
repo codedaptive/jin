@@ -207,7 +207,9 @@ it, so a run's before and after hashes are never one shared read. One read is sh
   run gives the covered code the run is keyed on, the package cover and the way-finding files (spec s8 item 3); the
   tracked paths the run read are sorted against those and against the tracked paths of one read taken after the run. A
   before-read that fails starts nothing and is broken. A run that never starts has no traced reads, so `left_out` and
-  `ignored` are empty.
+  `ignored` are empty. `learn_check` makes one run; the second run spec s8 makes of a cargo check on macOS whose output
+  holds cargo's `Compiling <name> v<version>` line (`cargo::cargo_compiled`) and in which a program under `/usr/bin`,
+  `/bin`, `/sbin` or `/System` was not watched is the caller's, made by calling `learn_check` again.
 
 ## measure (spec s15) and reproduce (spec s14, s15)
 
@@ -304,3 +306,5 @@ read by its exit. `read_exited` lets the reader keep the outcome of a run that p
     `swift::parse_swift_version`; each gives `None` for any other output.
   - `swift::xctest_entries`, `swift::testing_entries` and `swift::testing_name`: the two libraries' halves of
     `swift::read_tests`.
+  - `cargo::cargo_compiled(log)`: true when some line of `log`, after its leading whitespace, is cargo's
+    `Compiling <name> v<version>` line, the version starting with a digit (spec s8, a learning run's second run).

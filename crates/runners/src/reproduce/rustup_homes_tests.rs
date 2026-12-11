@@ -1,6 +1,5 @@
 use super::rustup_homes::rustup_homes;
-use std::ffi::OsString;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[test]
 fn rustup_homes_finds_rustup_and_never_the_real_home_cargo() {
@@ -22,7 +21,10 @@ fn rustup_homes_finds_rustup_and_never_the_real_home_cargo() {
             _ => None,
         };
         let is_dir = |path: &Path| directories.iter().any(|dir| path == Path::new(dir));
-        let expected: (Option<OsString>, OsString) = (expected_rustup.map(Into::into), expected_cargo.into());
-        assert_eq!(rustup_homes(&lookup, home.map(Path::new), &is_dir, Path::new(cargo_home)), expected, "{label}");
+        // Compared as paths: Path::join puts the platform's separator before .rustup (`/home/u\.rustup` on Windows),
+        // and Path equality compares components, so `/home/u/.rustup` names the same folder on every platform.
+        let (got_rustup, got_cargo) = rustup_homes(&lookup, home.map(Path::new), &is_dir, Path::new(cargo_home));
+        let actual = (got_rustup.map(PathBuf::from), PathBuf::from(got_cargo));
+        assert_eq!(actual, (expected_rustup.map(PathBuf::from), PathBuf::from(expected_cargo)), "{label}");
     }
 }
