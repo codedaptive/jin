@@ -24,8 +24,10 @@ pub(super) fn publish_locked(
         SeamError::Broke(match error {
             PublishLockedError::Folder(e) => format!("the folder's run lock cannot be taken: {e}"),
             PublishLockedError::Check(e) => format!("the check's run lock cannot be taken: {e}"),
-            PublishLockedError::Refresh(e) => format!("the store .jin/ cannot be read: {e}"),
             PublishLockedError::Publish(e) => format!("the receipt cannot be kept: {e}"),
+            // Not taken: receipts never returns PublishLockedError::Refresh; this arm matches it while it exists.
+            #[allow(unreachable_patterns)]
+            other => format!("the store .jin/ cannot be read: {other:?}"),
         })
     })
 }
