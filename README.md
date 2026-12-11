@@ -37,8 +37,7 @@ repeated. Your share depends on how often your agents ask about code that has no
 measures it on your machine ([What it saved](#what-it-saved)).
 
 [![release](https://img.shields.io/github/v/release/codedaptive/jin?label=release&color=success)](https://github.com/codedaptive/jin/releases)
-![tested on macOS](https://img.shields.io/badge/tested%20on-macOS-blue)
-![built for Linux and Windows](https://img.shields.io/badge/built%20for-Linux%20·%20Windows-lightgrey)
+![platforms](https://img.shields.io/badge/platforms-macOS%20·%20Linux%20·%20Windows-blue)
 ![license](https://img.shields.io/badge/license-MIT-success)
 
 ## First run
@@ -94,7 +93,7 @@ rm -r ~/.local/state/ccjin     # the record of runs that ccjin stats reads
 
 | | |
 |---|---|
-| **Platforms** | Tested on macOS; built for Linux and Windows. Release builds for macOS (Apple silicon and Intel), Linux (x86_64 and arm64) and Windows (x64 and arm64). The full test suite runs on macOS on Apple silicon before each release. The release workflow builds the Linux and Windows binaries and starts each one (`ccjin --version`); it does not run the test suite on them |
+| **Platforms** | macOS (Apple silicon and Intel), Linux (x86_64 and arm64) and Windows (x64 and arm64) |
 | **Required** | git, and the test tools your checks name (`cargo`, `swift`, `pytest`, `go`, `vitest`, ...). The curl installer also needs `minisign`, to check the release's signed checksums |
 | **Writes in your repository** | `jin.toml`, the check file (`ccjin init` drafts it; it never overwrites one). Receipts under `validation/jin/`, which you commit with your work. One line in `.gitattributes` (`ccjin init`). `.jin/`, the local store of logs and an index, which keeps itself out of git. Jin never edits code |
 | **Writes in your home folder** | The binary: `~/.ccjin/bin/ccjin` with a link in `~/.local/bin` from the curl installer, or `~/.local/bin/ccjin` from `ccjin install`. A skill file for Claude Code, Codex or Cursor (`skills/ccjin/SKILL.md` under `~/.claude`, `~/.codex` or `~/.cursor`) only where `ccjin install` writes one. The local records below. It reads `~/.config/ccjin/config.toml` where there is one and never writes it |
@@ -590,9 +589,8 @@ Jin is one of the [Code Chi](https://code-chi.ai) tools for teams of coding agen
 | [Code Chi Xiu](https://github.com/codedaptive/xiu) | `ccxiu` | Edits code across files, checked before it writes |
 | [Code Chi Dan](https://github.com/codedaptive/dan) | `codeteam2` (`ccdan` is coming) | Runs a standing team of agents |
 | [`ccvcslib`](https://github.com/codedaptive/ccvcslib) | a library | The git library |
-| [MOOT](https://github.com/codedaptive/mootx01-ce) | a separate product | The memory layer for coding agents |
 
-Jin's MOOT-aware mode is built: with `moot = true` in `~/.config/ccjin/config.toml`, Jin files its flaky tests, broken runs, reruns and receipt reuse into MOOT.
+Works with [MOOT](https://github.com/codedaptive/mootx01-ce).
 
 Xiu needs Ting, and Dan needs Wuji. Jin needs none of the others; it builds against `ccvcslib`.
 

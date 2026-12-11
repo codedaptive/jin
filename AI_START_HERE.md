@@ -84,7 +84,7 @@ output is what ccjin printed on macOS.
 
 You need git and the test tools your checks name (`cargo`, `pytest`, `swift`, `go`, `vitest`, or any command you
 already run). `ccjin` is one binary for macOS (Apple silicon and Intel), Linux (x86_64 and arm64) and Windows (x64
-and arm64): tested on macOS; built for Linux and Windows. The current release is 0.5.6.
+and arm64). The current release is 0.5.6.
 
 **curl (macOS and Linux).**
 
@@ -465,8 +465,7 @@ ccjin run on this machine since 2026-12-03T23:49:39Z: 18370 calls, 25835 checks 
 Your own figure is one command away: use ccjin for a week, then run `ccjin stats --since 7d`. It reads a record that
 stays on your machine.
 
-**MOOT-aware mode: built.** With `moot = true` in `~/.config/ccjin/config.toml`, Jin files its flaky tests, broken
-runs, reruns and receipt reuse into [MOOT](https://github.com/codedaptive/mootx01-ce).
+Works with [MOOT](https://github.com/codedaptive/mootx01-ce).
 
 ## 5. Contributing
 
