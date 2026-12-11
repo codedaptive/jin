@@ -57,7 +57,8 @@ fn later_answer(
     narrowing: &Narrowing,
     sealed: bool,
 ) -> Option<(Answer, Option<String>)> {
-    // Refresh never fails: an index it cannot save is still the one read (receipts' Store::refresh).
+    // Refresh never fails, so its result is dropped; the allow covers a Store::refresh that returns ().
+    #[allow(clippy::let_unit_value)]
     let _ = store.refresh();
     let receipts = narrowed_for_platforms(&store.receipts(&refused.receipt.check.id), narrowing, &rules.platforms);
     answer_on_platform(&receipts, key, rules, &current_platform())
