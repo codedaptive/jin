@@ -4,12 +4,11 @@ use std::path::{Path, PathBuf};
 
 use checks::Check;
 use procio::CleanRun;
-use receipts::{Outcome, Verdict};
 
 use super::{collapse_folders, repo_relative, sort_reads, LearnRun};
 use crate::cover::{covered_code_and_package_in, read_folder, way_finding_in, CoveredCode};
 use crate::run::{run_check_with, RunToken, TokenAt};
-use crate::{CheckRun, RunOptions, Watch};
+use crate::{RunOptions, Watch};
 
 type BeforeRun = (CoveredCode, Vec<String>, Result<BTreeSet<String>, String>);
 
@@ -23,15 +22,7 @@ pub fn learn_check_with_token(
 ) -> LearnRun {
     let (before, package, way_finding) = match before_run(check, repo_root) {
         Ok(read) => read,
-        Err(error) => {
-            let outcome = Outcome {
-                verdict: Verdict::Broken,
-                reason: format!("could not read the covered code: {error}"),
-                exit_code: None,
-            };
-            let run = CheckRun { outcome, ..CheckRun::default() };
-            return LearnRun { run, left_out: Vec::new(), ignored: Vec::new(), unseen: Vec::new(), read_error: None };
-        }
+        Err(error) => return LearnRun::broken(format!("could not read the covered code: {error}")),
     };
     let options = RunOptions { before: Some(before), ..RunOptions::default() };
     let traced = RefCell::new((BTreeSet::new(), Vec::new()));

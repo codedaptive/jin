@@ -31,7 +31,7 @@ pub(crate) fn reproduce_with_cargo_home(
         Ok(made) => made,
         Err(reason) => return (MeasureRun { run: not_run(reason), numbers: Vec::new() }, BTreeMap::new()),
     };
-    let keep = reproduce_env(cfg!(windows));
+    let keep = reproduce_env(cfg!(windows), &check.caller_env);
     let inherited = |name: &str| kept_inherited(&keep, name, &|name| std::env::var_os(name));
     let clean = CleanRun { keep_env: Some(keep.clone()), scratch_home: true };
     let real_home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from);

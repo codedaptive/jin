@@ -70,8 +70,10 @@ mod run_token_drop;
 mod run_token_folder;
 mod run_token_for;
 mod run_token_make;
+mod run_token_make_named;
 mod run_token_name;
 mod run_token_path;
+mod run_token_random;
 mod run_token_var;
 mod run_words;
 mod rustup_starts;
@@ -177,9 +179,11 @@ mod run_token_folder_tests;
 #[cfg(test)]
 mod run_token_for_tests;
 #[cfg(test)]
-mod run_token_make_tests;
+mod run_token_make_named_tests;
 #[cfg(test)]
 mod run_token_name_tests;
+#[cfg(test)]
+mod run_token_random_tests;
 #[cfg(test)]
 mod run_words_tests;
 #[cfg(test)]

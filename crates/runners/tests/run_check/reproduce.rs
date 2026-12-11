@@ -220,6 +220,29 @@ fn check_runs_with_only_listed_variables_and_a_scratch_home() {
 }
 
 #[test]
+fn reproduced_check_sees_its_caller_env_names_and_no_other_caller_variable() {
+    let dir = TempDir::new();
+    let version = std::env::var("CARGO_PKG_VERSION").expect("cargo must provide CARGO_PKG_VERSION");
+    assert!(std::env::var_os("CARGO_PKG_NAME").is_some(), "cargo must provide CARGO_PKG_NAME");
+    fixture(
+        &dir,
+        &format!("test \"$CARGO_PKG_VERSION\" = '{}' && test -z \"${{CARGO_PKG_NAME+set}}\"\n", version.replace('\'', "'\\''")),
+        &format!("if not \"%CARGO_PKG_VERSION%\"==\"{version}\" exit /b 1\r\nif defined CARGO_PKG_NAME exit /b 1\r\nexit /b 0\r\n"),
+    );
+    let revision = commit(&dir);
+
+    for (label, caller_env, verdict) in [
+        ("unnamed", vec![], Verdict::Failed),
+        ("named", vec!["CARGO_PKG_VERSION".into()], Verdict::Proven),
+    ] {
+        let mut check = check(Kind::Command, None, run());
+        check.caller_env = caller_env;
+        let (result, _) = reproduce_measure_and_versions_in(&check, &[], &dir.path(""), &revision, &dir.outside("output.log"), &dir.outside("scratch"), &watch(), &dir.outside("cargo-home"));
+        assert_eq!(result.run.outcome.verdict, verdict, "{label}: {}", result.run.outcome.reason);
+    }
+}
+
+#[test]
 fn reproduced_junit_check_moves_nothing_in_the_repository() {
     let dir = TempDir::new();
     fs::write(dir.path("results.xml"), FAILING_XML).unwrap();
