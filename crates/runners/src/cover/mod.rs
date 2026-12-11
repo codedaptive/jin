@@ -15,6 +15,7 @@ mod covered_changes;
 mod covered_code;
 mod covered_code_and_package_in;
 mod covered_code_in;
+mod covered_entries_for;
 mod covered_hash_and_package_in;
 mod covered_hash;
 mod covered_hash_over;
@@ -101,6 +102,8 @@ mod covered_changes_tests;
 #[cfg(test)]
 mod covered_code_in_tests;
 #[cfg(test)]
+mod covered_entries_for_tests;
+#[cfg(test)]
 mod covered_hash_and_package_in_tests;
 #[cfg(test)]
 mod covered_hash_in_tests;
@@ -171,6 +174,7 @@ pub(crate) use covered_changes::covered_changes;
 pub use covered_code::CoveredCode;
 pub use covered_code_and_package_in::covered_code_and_package_in;
 pub use covered_code_in::covered_code_in;
+pub(crate) use covered_entries_for::covered_entries_for;
 pub use covered_hash_and_package_in::covered_hash_and_package_in;
 pub use covered_hash_in::covered_hash_in;
 pub(crate) use covered_hash_over::covered_hash_over;
