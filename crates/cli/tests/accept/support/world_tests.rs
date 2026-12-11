@@ -1,7 +1,7 @@
 use std::fs;
 use std::panic;
 
-use super::World;
+use super::{plain_path, World};
 
 #[test]
 #[ignore = "acceptance: make accept"]
@@ -16,7 +16,8 @@ fn new_makes_the_folders_and_the_shim_and_drop_removes_them() {
     assert!(w.bin.join(shim).is_file(), "shim {shim} in {}", w.bin.display());
     assert_eq!(fs::read_to_string(&w.marks).unwrap(), "");
     assert!(!w.pids.exists());
-    assert!(w.root.starts_with(fs::canonicalize(std::env::temp_dir()).unwrap()));
+    assert!(w.root.starts_with(plain_path(fs::canonicalize(std::env::temp_dir()).unwrap())));
+    assert!(!w.root.to_string_lossy().starts_with(r"\\?\"), "root {} is verbatim", w.root.display());
     drop(w);
     assert!(!root.exists(), "{} left behind", root.display());
 }

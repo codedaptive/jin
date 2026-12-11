@@ -58,8 +58,12 @@ fn item_10_a_killed_run_leaves_nothing_and_two_callers_share_one_run() {
         // On Windows procio runs the check in a job object that ends it with ccjin: its shell is gone.
         #[cfg(windows)]
         if started {
+            let recorded = fs::read_to_string(&w.pids).unwrap_or_default();
             let left = shells_left(&w.pids);
-            c.check(left.is_empty(), &format!("the job object ends the check with ccjin within 30 s, saw alive {left:?}"));
+            let gone = !recorded.trim().is_empty() && left.is_empty();
+            let recorded: Vec<&str> = recorded.split_whitespace().collect();
+            let saw = format!("saw recorded {recorded:?}, alive {left:?}");
+            c.check(gone, &format!("the check's shell pid is recorded and the job object ends it within 30 s, {saw}"));
         }
         let left = receipt_files(&repo, "slow");
         c.check(left.is_empty(), &format!("no receipt in validation/jin/slow/ after ccjin was killed, saw {left:?}"));

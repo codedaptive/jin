@@ -135,7 +135,7 @@ pub use wired::Wired;
 pub(crate) use status_seams::StatusSeams;
 pub(crate) use wired_status_with::wired_status_with;
 // For the ZIT integration::left_out_check_file_tests, which checks the check files a declaration read.
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub(crate) use declared_checks::declared_checks;
 // For the ZIT integration::init_verb_tests::init_learning_runs_a_cold_cargo_build_twice, which calls init's learning.
 #[cfg(all(test, target_os = "macos"))]

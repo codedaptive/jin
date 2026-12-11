@@ -7,7 +7,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// One case's throwaway world: a unique folder under the system temp folder holding the repositories the case makes,
 /// a home and a cargo home for the programs it runs, the cargo shim and the marks file. Dropping it removes the folder.
 pub struct World {
-    /// The world's folder, canonicalized, so paths compare with what ccjin and git print.
+    /// The world's folder, canonicalized and in its plain (non-verbatim) form, so paths compare with what ccjin and git
+    /// print, and git, cmd and PowerShell accept it.
     pub root: PathBuf,
     /// HOME for every program the case runs: empty, so no user configuration reaches them.
     pub home: PathBuf,
@@ -34,7 +35,7 @@ impl World {
         let n = MADE.fetch_add(1, Ordering::SeqCst);
         let made = env::temp_dir().join(format!("ccjin-accept-{}-{nanos}-{n}", std::process::id()));
         fs::create_dir_all(&made).unwrap_or_else(|e| panic!("make {}: {e}", made.display()));
-        World::in_root(fs::canonicalize(&made).unwrap_or(made))
+        World::in_root(super::plain_path(fs::canonicalize(&made).unwrap_or(made)))
     }
 
     /// Fills `root`, an existing empty folder, as a world. The World owns `root` before anything is made in it, so a

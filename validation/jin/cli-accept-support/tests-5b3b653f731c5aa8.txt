@@ -71,6 +71,7 @@ support::only_receipt_id_tests::no_receipt_gives_empty
 support::only_receipt_id_tests::one_receipt_gives_its_id
 support::only_receipt_id_tests::two_receipts_give_empty
 support::other_platform_receipt_tests::the_copy_is_named_by_its_id_and_carries_the_platform_asked
+support::plain_path_tests::plain_path_drops_the_verbatim_prefix_only_where_a_plain_form_exists
 support::ran_tests::shown_keeps_the_first_300_chars_of_a_stream
 support::ran_tests::shown_names_the_exit_code_and_both_streams
 support::ran_tests::shown_says_killed_when_there_is_no_code
