@@ -6,16 +6,21 @@ fn refused(at: usize, what: &str, fix: &str) -> Result<Check, Vec<ValueError>> {
     Err(vec![ValueError { at, what: what.to_string(), fix: fix.to_string() }])
 }
 
+fn home_refused(at: usize, name: &str) -> Result<Check, Vec<ValueError>> {
+    refused(
+        at,
+        &format!("`{name}` in `caller_env` is set by reproduce for its scratch home"),
+        "name the variable that holds the folder the tests read, such as the model's own",
+    )
+}
+
 #[test]
 fn caller_env_keeps_its_names_in_order_and_refuses_each_bad_one_at_its_entry() {
-    // MINIMAL is 38 bytes. `env = { MODEL_DIR = "x" }\n` is 26, so a caller_env line after it starts at 64.
-    // `caller_env = ` is 13 bytes and `caller_env = [` 14: a value is at 51 after MINIMAL, a first item at 52.
     let env = "env = { MODEL_DIR = \"x\" }\n";
     let clash_fix = "env already sets it; remove it from caller_env";
     let rows = [
         (
             "the same name in env",
-            // 64 + 14: the item is at 78.
             format!("{MINIMAL}{env}caller_env = [\"MODEL_DIR\"]\n"),
             refused(78, "`MODEL_DIR` in `caller_env` is `MODEL_DIR` in `env`", clash_fix),
         ),
@@ -61,7 +66,6 @@ fn caller_env_keeps_its_names_in_order_and_refuses_each_bad_one_at_its_entry() {
         ),
         (
             "one bad entry among good ones",
-            // 52 + `"A", ` (5): the empty entry is at 57.
             format!("{MINIMAL}caller_env = [\"A\", \"\", \"B\"]\n"),
             refused(57, "an empty name in `caller_env`", "write a variable name, or remove the empty entry"),
         ),
@@ -71,6 +75,37 @@ fn caller_env_keeps_its_names_in_order_and_refuses_each_bad_one_at_its_entry() {
             Ok(Check { caller_env: strings(&["Z", "A"]), ..minimal() }),
         ),
     ];
+    for (case, text, expected) in rows {
+        assert_eq!(read("jin.toml", &text, &never), expected, "{case}");
+    }
+}
+
+#[test]
+fn caller_env_refuses_each_scratch_home_name_in_any_ascii_case() {
+    let written = [
+        "HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "TMPDIR", "USERPROFILE",
+        "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "HOMEDRIVE", "HOMEPATH", "Home", "Xdg_Config_Home",
+        "Xdg_Data_Home", "Xdg_Cache_Home", "Xdg_State_Home", "TmpDir", "UserProfile", "AppData", "LocalAppData",
+        "Temp", "Tmp", "HomeDrive", "HomePath",
+    ];
+    let mut rows: Vec<(String, String, Result<Check, Vec<ValueError>>)> = written
+        .iter()
+        .map(|name| {
+            (format!("{name} refused"), format!("{MINIMAL}caller_env = [\"{name}\"]\n"), home_refused(52, name))
+        })
+        .collect();
+    for near in ["HOMES", "XDG_CONFIG_HOMES"] {
+        rows.push((
+            format!("{near} accepted"),
+            format!("{MINIMAL}caller_env = [\"{near}\"]\n"),
+            Ok(Check { caller_env: strings(&[near]), ..minimal() }),
+        ));
+    }
+    rows.push((
+        "a home name also in env".to_string(),
+        format!("{MINIMAL}env = {{ HOME = \"x\" }}\ncaller_env = [\"HOME\"]\n"),
+        home_refused(73, "HOME"),
+    ));
     for (case, text, expected) in rows {
         assert_eq!(read("jin.toml", &text, &never), expected, "{case}");
     }

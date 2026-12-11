@@ -1,5 +1,3 @@
-//! Reads one check file: its TOML, its top level and each check table.
-
 use toml::de::{DeTable, DeValue};
 use toml::Spanned;
 
@@ -10,9 +8,6 @@ use crate::unknown_keys::unknown_keys;
 use crate::value_error::ValueError;
 use crate::{Check, CheckFile, Problem};
 
-/// The sound checks of `file` in the order written, and every problem in it, from `parsed`, the parse of its text.
-/// A file that is not TOML gives the parser's message at its span and no checks. `in_repo` is passed on to each
-/// check.
 pub(crate) fn read_file(
     file: &CheckFile,
     parsed: &ParsedFile<'_>,
@@ -29,7 +24,10 @@ pub(crate) fn read_file(
             return (Vec::new(), vec![to_problem(&file.path, &parsed.lines, syntax)]);
         }
     };
-    let mut errors = unknown_keys(root, &["check"]);
+    let mut errors = unknown_keys(root, &["check", "receipts"]);
+    if let Err(e) = read_receipts::read_receipts(file, root) {
+        errors.push(e);
+    }
     let mut checks = Vec::new();
     for item in check_items(root, &mut errors) {
         let Some(table) = item.get_ref().as_table() else {
@@ -45,9 +43,6 @@ pub(crate) fn read_file(
     (checks, problems)
 }
 
-/// The items of the top-level `check` array: none when the file has no `check`, and an error when it is not an
-/// array. (`toml` does not say whether an array came from `[[check]]` headers or from `check = [...]`; an inline
-/// array of tables reads the same.)
 fn check_items<'a, 'i>(root: &'a DeTable<'i>, errors: &mut Vec<ValueError>) -> &'a [Spanned<DeValue<'i>>] {
     match root.get("check") {
         None => &[],
@@ -68,6 +63,9 @@ fn not_tables(value: &Spanned<DeValue<'_>>) -> ValueError {
         fix: "write each check as a [[check]] table".to_string(),
     }
 }
+
+#[path = "read_receipts.rs"]
+pub(crate) mod read_receipts;
 
 #[cfg(test)]
 #[path = "read_file_tests.rs"]

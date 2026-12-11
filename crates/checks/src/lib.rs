@@ -1,6 +1,3 @@
-//! checks: reads the check file a repository declares, says what each check covers, works out what a package cover
-//! stands for, and proposes a check file for a repository's top.
-
 mod as_bool;
 mod as_env;
 mod as_limit;
@@ -88,6 +85,7 @@ mod read_repo_file;
 mod read_run;
 mod read_starts;
 mod read_toml_file;
+mod receipts;
 mod render_check_file;
 mod repo_reader;
 mod resolve_package_cover;
@@ -143,7 +141,9 @@ pub use problem::Problem;
 pub use program_base_name::program_base_name;
 pub use propose_check_file_with_also::propose_check_file_with_also;
 pub use proposal::Proposal;
+pub use read_check::run_token_name::RUN_TOKEN_NAME;
 pub use read_checks::read_checks;
+pub use receipts::Receipts;
 pub use repo_reader::RepoReader;
 pub use resolve_package_cover::resolve_package_cover;
 pub use runner_from_run::runner_from_run;

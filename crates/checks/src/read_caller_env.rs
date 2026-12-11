@@ -72,6 +72,3 @@ fn refusal(name: &str, env: &BTreeMap<String, String>) -> Option<(String, String
 #[cfg(test)]
 #[path = "read_caller_env_tests.rs"]
 mod read_caller_env_tests;
-#[cfg(test)]
-#[path = "read_caller_env_home_tests.rs"]
-mod read_caller_env_home_tests;

@@ -3,7 +3,11 @@ use crate::read_file::read_file;
 use crate::{Check, CheckFile, Problem};
 
 fn read(text: &str) -> (Vec<Check>, Vec<Problem>) {
-    read_file(&CheckFile { path: "jin.toml".to_string(), text: text.to_string() }, &ParsedFile::new(text), &|_| false)
+    read_at("jin.toml", text)
+}
+
+fn read_at(path: &str, text: &str) -> (Vec<Check>, Vec<Problem>) {
+    read_file(&CheckFile { path: path.to_string(), text: text.to_string() }, &ParsedFile::new(text), &|_| false)
 }
 
 fn problem(line: usize, col: usize, what: &str, fix: &str) -> Problem {
@@ -24,16 +28,29 @@ fn a_toml_syntax_error_is_one_problem_at_its_place_and_no_checks() {
 }
 
 #[test]
-fn an_unknown_top_level_key_is_a_problem_listing_check() {
+fn an_unknown_top_level_key_is_a_problem_listing_the_known_keys() {
     let rows: [(&str, &str, Vec<&str>); 2] = [
         ("name", "name = \"x\"\n", Vec::new()),
         ("signed", "signed = true\n[[check]]\nid = \"a\"\nrun = \"cargo test\"\n", vec!["a"]),
     ];
     for (key, text, expected_ids) in rows {
         let (checks, problems) = read(text);
-        let expected = problem(1, 1, &format!("unknown field `{key}`"), "remove it, or use one of: check");
+        let expected = problem(1, 1, &format!("unknown field `{key}`"), "remove it, or use one of: check, receipts");
         assert_eq!((ids(&checks), problems), (expected_ids, vec![expected]), "key {key}");
     }
+}
+
+#[test]
+fn receipts_below_the_top_file_is_a_problem_and_the_check_is_kept() {
+    let (checks, problems) = read_at("kits/a/jin.toml", "receipts = \"local\"\n[[check]]\nid = \"a\"\nrun = \"cargo test\"\n");
+    let expected = Problem {
+        file: "kits/a/jin.toml".to_string(),
+        line: 1,
+        col: 1,
+        what: "`receipts` is set below the top jin.toml".to_string(),
+        fix: "set receipts in the top jin.toml only, and remove it here".to_string(),
+    };
+    assert_eq!((ids(&checks), problems), (vec!["a"], vec![expected]));
 }
 
 #[test]
