@@ -33,6 +33,7 @@ cases::item34::item_34_learn_runs_a_cold_cargo_build_twice
 cases::item35::item_35_records_runs_and_answers
 cases::item36::item_36_same_key_reruns_keep_and_replace_the_previous_receipt
 cases::item37::item_37_command_checks_count_results_or_say_not_counted
+cases::item40::item_40_only_a_ccjin_started_run_carries_a_run_token
 support::append_report_tests::appends_each_line_making_the_folder
 support::cargo_runs_tests::counts_only_cargo_test_lines
 support::case_evidence_tests::case_evidence_gives_the_tail_of_each_jin_log

@@ -208,3 +208,80 @@ fn learn_verb_exits_5_for_exclude_without_workspace() {
     assert_eq!(code, 5, "{out} {err}");
     assert!(out.contains("--exclude can only be used together with --workspace"), "{out} {err}");
 }
+
+fn assert_no_run_tokens(repo: &Scratch) {
+    let mut dirs = vec![repo.0.join(".jin/tmp")];
+    while let Some(dir) = dirs.pop() {
+        if !dir.exists() { continue; }
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let entry = entry.unwrap();
+            assert!(!entry.file_name().to_string_lossy().contains("-run-token-"), "{:?}", entry.path());
+            if entry.file_type().unwrap().is_dir() { dirs.push(entry.path()); }
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn learn_verb_run_token_reused_for_cold_cargo_build() {
+    let repo = Scratch::repo();
+    cold_cargo_workspace(&repo);
+    repo.write(".gitignore", "/target\n/Cargo.lock\n/learn-runs\n/token-marks\n");
+    repo.write("core/tests/token.rs", concat!(
+        "#[test] fn token() {\n",
+        "    use std::io::Write;\n",
+        "    let mut marks = std::fs::OpenOptions::new().create(true).append(true)",
+        ".open(std::env::var_os(\"JIN_TOKEN_MARKS\").unwrap()).unwrap();\n",
+        "    writeln!(marks, \"{}\", std::env::var(\"CCJIN_RUN_TOKEN\").unwrap()).unwrap();\n",
+        "}\n",
+    ));
+    repo.write("jin.toml", &format!(concat!(
+        "[[check]]\nid = \"core\"\nkind = \"test\"\nrunner = \"cargo\"\n",
+        "run = {:?}\ncovers = \"package\"\npackage = \"core\"\n",
+        "also = [\"fixtures/data.txt\"]\nenv = {{ RUSTC_WRAPPER = \"\", CARGO_TARGET_DIR = \"target\", JIN_TOKEN_MARKS = {:?} }}\n",
+    ), [env!("CARGO"), "test", "-p", "core"], repo.0.join("token-marks").to_str().unwrap()));
+    repo.commit("cold cargo token fixture");
+    let (code, out, err) = repo.run(&["learn"]);
+    assert_eq!(code, 0, "{out} {err}");
+    let marks = std::fs::read_to_string(repo.0.join("token-marks")).unwrap();
+    let lines: Vec<_> = marks.lines().collect();
+    assert_eq!(lines.len(), 2, "{marks}");
+    assert_eq!(lines[0], lines[1]);
+    assert!(std::path::Path::new(lines[0]).file_name().unwrap().to_string_lossy().contains("-run-token-"), "{marks}");
+    assert_no_run_tokens(&repo);
+}
+
+#[test]
+#[ignore]
+fn helper_records_run_token() {
+    if let Some(path) = std::env::var_os("JIN_TOKEN_MARKS") {
+        use std::io::Write;
+        let mut marks = std::fs::OpenOptions::new().create(true).append(true).open(path).unwrap();
+        writeln!(marks, "{}", std::env::var("CCJIN_RUN_TOKEN").unwrap()).unwrap();
+    }
+}
+
+#[test]
+fn learn_verb_run_token_provided_and_cleaned_up() {
+    let repo = Scratch::repo();
+    let command = vec![
+        std::env::current_exe().unwrap().to_str().unwrap().to_owned(),
+        "--ignored".into(), "--exact".into(),
+        "integration::learn_verb_tests::helper_records_run_token".into(),
+        "--nocapture".into(), "--test-threads=1".into(),
+    ];
+    repo.write("src/main.txt", "source");
+    repo.write(".gitignore", "/token-marks\n");
+    repo.write("jin.toml", &format!(
+        "[[check]]\nid = \"demo\"\nkind = \"command\"\nrun = {command:?}\ncovers = [\"src/\"]\nenv = {{ JIN_TOKEN_MARKS = {:?} }}\n",
+        repo.0.join("token-marks").to_str().unwrap(),
+    ));
+    repo.commit("command token fixture");
+    let (code, out, err) = repo.run(&["learn"]);
+    assert_eq!(code, 0, "{out} {err}");
+    let marks = std::fs::read_to_string(repo.0.join("token-marks")).unwrap();
+    let lines: Vec<_> = marks.lines().collect();
+    assert_eq!(lines.len(), 1, "{marks}");
+    assert!(std::path::Path::new(lines[0]).file_name().unwrap().to_string_lossy().contains("-run-token-"));
+    assert_no_run_tokens(&repo);
+}

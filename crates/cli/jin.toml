@@ -1,9 +1,3 @@
-# cli's checks. accept is make accept's test step (spec s20 items 1 to 25, 30, 31 and 33 to 37, item 31 being the
-# built id's shape) on throwaway repositories; cargo builds ccjin for the test target itself (CARGO_BIN_EXE_ccjin),
-# and the report goes to the workspace root's target/accept/report.txt, outside every cover. The two zone checks are
-# test_one.sh's integration group: the library's integration:: and *_integration modules, and the accept target's
-# tests that are not ignored (the helpers' own tests, which start no program; the helper tests that start one are
-# ignored and run with accept).
 # Every test tool that prints a version is declared; POSIX base utilities are assumed. pgrep and hostname are not
 # declared: on macOS neither prints a version, and a declared tool whose version cannot be read never matches (spec
 # s8), so accept would never answer ccjin run or ccjin status from a receipt there. The tests start them directly:

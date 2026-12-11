@@ -52,13 +52,6 @@ pub trait Proving {
         Err(SeamError::Broke("this seam does not init".to_string()))
     }
 
-    /// Runs each selected check whole under the tracer, once, and on macOS a cargo build once more as spec s8 says,
-    /// and answers one outcome per check: the paths its runs read that its cover leaves out, the programs whose reads
-    /// were not seen, and its verdict. It writes no receipt. For a results-file (junit) check, the runners crate first
-    /// moves an earlier results file into the repository's `.jin/moved-results/`, where it is kept until `ccjin clean`
-    /// removes it by its move age, and the report names it. The run's own results file stays where the check wrote
-    /// it. `Wired` overrides it through the runners crate's learning run (`runners::learn_check`); by default a seam
-    /// does not learn and answers `SeamError::Broke`.
     fn learn(&self, _folder: &Path, _args: &LearnArgs) -> Result<Vec<LearnOutcome>, SeamError> {
         Err(SeamError::Broke("this seam does not learn".to_string()))
     }

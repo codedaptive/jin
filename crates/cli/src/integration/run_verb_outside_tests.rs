@@ -114,6 +114,12 @@ fn run_with_unreadable_outside_input_is_broken_without_evidence() {
             let reason = answer["checks"][0]["reason"].as_str().unwrap_or_else(|| panic!("{name}: {out} {err}"));
             assert!(reason.contains("could not read"), "{name}: {reason}");
             assert!(reason.contains(entry), "{name}: {reason}");
+            let (code, out, err) = repo.run(&["run", "demo"]);
+            assert_eq!(code, 5, "{name}: {out} {err}");
+            let line = out.lines().find(|l| l.starts_with("demo ")).unwrap_or_else(|| panic!("{name}: {out} {err}"));
+            assert_eq!(line.split("  ").nth(2), Some("broken"), "{name}: {line}");
+            assert!(out.contains("could not read"), "{name}: {out}");
+            assert!(out.contains(entry), "{name}: {out}");
             assert!(snapshot(&repo.0.join("validation/jin")).is_empty(), "{name}: receipt was written");
             assert!(snapshot(&repo.0.join(".jin/logs")).is_empty(), "{name}: log was written");
             assert!(!repo.0.join("ran-marker").exists(), "{name}: check ran");
