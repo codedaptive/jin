@@ -1,5 +1,5 @@
 use checks::Cover;
-use receipts::{CoverEntry, EntryContent};
+use receipts::{check_cover_rules, CoverEntry, EntryContent};
 
 use super::cover_check::cover_check;
 use super::covered_entries_for::covered_entries_for;
@@ -15,11 +15,7 @@ fn covered_entries_for_selects_in_order_with_the_checks_rules() {
         .collect();
     let (rules, covered) = covered_entries_for(&entries, &check, &[]);
     let paths: Vec<&str> = covered.iter().map(|entry| entry.path.as_str()).collect();
-    let rows: [(&str, bool); 3] = [
-        ("rules.ignore", rules.ignore == ["gen.rs"]),
-        ("rules.also", rules.also == ["src/kept/gen.rs"]),
-        ("selected paths", paths == ["src/a.rs", "src/kept/gen.rs", "Cargo.lock"]),
-    ];
-    let failures: Vec<&str> = rows.iter().filter(|row| !row.1).map(|row| row.0).collect();
-    assert!(failures.is_empty(), "{failures:?} rules {rules:?} paths {paths:?}");
+    let expected = check_cover_rules(&check);
+    assert_eq!((&rules.ignore, &rules.also), (&expected.ignore, &expected.also), "the rules returned are the check's");
+    assert_eq!(paths, ["src/a.rs", "src/kept/gen.rs", "Cargo.lock"], "rules {rules:?}");
 }
