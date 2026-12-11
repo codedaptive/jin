@@ -55,7 +55,9 @@ options:
   --live           also pass the run's output through, for a person watching
   --level <label>  select the checks of one level
   --anywhere       run, status, show: a receipt from any platform and tool versions may answer, its key and build
-                   still matching (by default only one made on this machine's platform with its tool versions does)
+                   still matching (by default only one made on this machine's platform with its tool versions does);
+                   run, status: it also passes over the caller_env values the receipt recorded (by default each
+                   variable a check names in caller_env must have the value it had, or be unset as it was)
   --flaky-ok       run, status, proven: count a flaky check as proven for this call
   --here           proven: count only receipts made on this machine's platform with its tool versions; run and
                    status still take it, and it changes nothing there

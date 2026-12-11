@@ -25,6 +25,7 @@ fn inputs() -> RunInputs {
         build: TimeAnswer::NotObserved,
         scrub: ScrubContext { repo_root: PathBuf::from("/repo"), host_name: "box".into(), env_values: Vec::new() },
         outside: Vec::new(),
+        caller_env: Default::default(),
     }
 }
 

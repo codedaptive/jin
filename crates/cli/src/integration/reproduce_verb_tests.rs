@@ -58,6 +58,41 @@ fn reproduce_verb_receipt_records_outside_file_state() {
     assert_eq!(receipt["code"]["outside"], expected);
 }
 
+struct Env(&'static str);
+
+impl Drop for Env {
+    fn drop(&mut self) {
+        std::env::remove_var(self.0);
+    }
+}
+
+#[test]
+fn reproduce_verb_receipt_records_caller_env() {
+    let set = Env("JIN_WO158_REPRO_SET");
+    let unset = Env("JIN_WO158_REPRO_UNSET");
+    std::env::set_var(set.0, "wo158-repro-value");
+    std::env::remove_var(unset.0);
+    let repo = Scratch::repo();
+    let home = Scratch::new();
+    repo.write("jin.toml", &format!("{}caller_env = [{:?}, {:?}]\n", check(), set.0, unset.0));
+    repo.commit("caller_env fixture");
+
+    let (code, out, err) = invoke(&repo, &home, &["run"]);
+    assert_eq!(code, 0, "{out} {err}");
+    let dir = "validation/jin/speed";
+    let before = receipt_paths(&repo, dir);
+    assert_eq!(before.len(), 1, "{before:?}");
+    let id = before[0].file_stem().unwrap().to_str().unwrap();
+    repo.commit("initial receipt");
+
+    let (code, out, err) = invoke(&repo, &home, &["reproduce", id]);
+    assert_eq!(code, 0, "{out} {err}");
+    let new: Vec<_> = receipt_paths(&repo, dir).into_iter().filter(|path| !before.contains(path)).collect();
+    assert_eq!(new.len(), 1, "{new:?}");
+    let receipt: serde_json::Value = serde_json::from_slice(&fs::read(&new[0]).unwrap()).unwrap();
+    assert_eq!(receipt["code"]["caller_env"], json!({(set.0): "e3e476717ffc42e5", (unset.0): null}), "{receipt}");
+}
+
 #[test]
 fn reproduce_verb_refuses_check_file_problems() {
     let cases = [("reproducible receipt", false), ("not-clean receipt", true)];

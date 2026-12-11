@@ -30,7 +30,7 @@ const CHECK_A: &str = concat!(
     r#""receipt_file":null,"moved_results":null,"answered":false,"ran_seconds":null,"ran_duration":null,"failures":[],"flaky":[],"#,
     r#""gone":[],"reason":null,"missing_tool":null,"changed":[],"receipt_verdict":null,"platform":null,"covers":[],"#,
     r#""local":false,"in_store_only":false,"age_seconds":null,"here":false,"disputed":[],"owed":[],"others":[],"replaces":[],"#,
-    r#""settles":[],"numbers":[],"notes":[]}"#
+    r#""settles":[],"numbers":[],"notes":[],"caller_env":[]}"#
 );
 
 #[test]

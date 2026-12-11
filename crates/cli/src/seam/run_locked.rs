@@ -1,5 +1,6 @@
 //! run_locked: one run of a check under the run locks its `parallel` flag asks for, and the receipt it keeps
 //! (spec s7, s8, s11).
+use super::caller_env_of::caller_env_of;
 use super::outside_reads::OutsideReads;
 use super::replaces_and_settles::replaces_and_settles;
 use super::run_inputs_for::run_inputs_for;
@@ -113,6 +114,7 @@ pub(super) fn run_locked(
             build,
             tools,
             outside,
+            caller_env: caller_env_of(check),
             ..base
         };
         let sealed = receipt_from_run(check, index, &receipt_covered, package.as_deref(), &run, inputs)?;

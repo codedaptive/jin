@@ -33,6 +33,7 @@ pub(crate) fn run_inputs_for(top: &Path) -> RunInputs {
         log: LogPart::default(),
         build: TimeAnswer::NotObserved,
         outside: Vec::new(),
+        caller_env: BTreeMap::new(),
         scrub: ScrubContext {
             repo_root: top.to_path_buf(),
             host_name: host,

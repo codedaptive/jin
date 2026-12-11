@@ -24,13 +24,15 @@ that could change the answer has changed, and it never edits code.
 
 - `ccjin run [<check or path>...] [--json] [--failed] [--fresh] [--sealed] [--live] [--level <label>]
   [--anywhere] [--flaky-ok]`: each selected check proven, failed or not, answered from a receipt where one holds,
-  run where none does. Only a receipt made on this machine's platform with its tool versions answers, unless
-  `--anywhere`. `--flaky-ok` counts a `flaky` check as proven for this call. `--live` also passes the run's output
-  through, for a person watching.
+  run where none does. Only a receipt made on this machine's platform with its tool versions answers, and only
+  where each variable the check names in `caller_env` has the value the receipt recorded (or is unset as it was),
+  unless `--anywhere`. `--flaky-ok` counts a `flaky` check as proven for this call. `--live` also passes the run's
+  output through, for a person watching.
 - `ccjin run [--json] -- <command>...`: run one command as a check, with no check file.
 - `ccjin status [<check or path>...] [--json] [--level <label>] [--anywhere] [--flaky-ok] [--max-age <time>]`:
   what is proven on the code as it stands, and what changed for the rest; runs no check, and asks each tool its
-  version.
+  version. The same receipts answer as for `ccjin run`; a check whose `caller_env` values differ from its receipt's
+  is unproven, unless `--anywhere`.
 - `ccjin proven <commit> [--json] [--sealed] [--here] [--flaky-ok] [--max-age <time>]`: whether a commit is
   proven, check by check; runs no check (`--here` asks each tool its version).
 - `ccjin show <receipt-id or check> [--json] [--log] [--tests] [--anywhere]`: one receipt: verdict, code,

@@ -9,6 +9,7 @@ use receipts::{key_of, now_ms, Repeated, StagedRunOutput, DEFAULT_TOLERANCE};
 use runners::reproduce::reproduce_measure_and_versions_in;
 use runners::{CoveredCode, Watch};
 
+use super::caller_env_of::caller_env_of;
 use super::check_base::check_base;
 use super::commit_checks::commit_checks;
 use super::no_check_file_at_receipt::no_check_file_at_receipt;
@@ -92,7 +93,6 @@ pub(crate) fn wired_reproduce(folder: &Path, args: &ReproduceArgs) -> Result<Rep
         (None, Some(c)) => Against::Claim(claim_number(&c.name, c.value, c.unit.as_deref(), &measure.numbers)),
         (None, None) => return Err(SeamError::Broke("ccjin reproduce has neither a receipt nor a claim".to_string())),
     };
-    // Staged only after the refusals above, so a refused run stages nothing.
     let (staged, build) = staged_log_of(&store, check, &scratch.log).map_err(SeamError::Broke)?;
     let inputs = RunInputs {
         started_ms,
@@ -102,6 +102,7 @@ pub(crate) fn wired_reproduce(folder: &Path, args: &ReproduceArgs) -> Result<Rep
         clean: Some(true),
         tools,
         outside,
+        caller_env: caller_env_of(check),
         ..base
     };
     let covered = CoveredCode { entries, hash: code_before };
