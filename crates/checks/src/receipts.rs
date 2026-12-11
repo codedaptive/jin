@@ -4,6 +4,3 @@ pub enum Receipts {
     Shared,
     Local,
 }
-
-#[path = "check_index_receipts.rs"]
-mod check_index_receipts;

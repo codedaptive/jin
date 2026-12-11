@@ -54,6 +54,13 @@ fn receipts_below_the_top_file_is_a_problem_and_the_check_is_kept() {
 }
 
 #[test]
+fn an_invalid_receipts_value_in_the_top_file_is_one_problem_and_the_check_is_kept() {
+    let (checks, problems) = read("receipts = \"remote\"\n[[check]]\nid = \"a\"\nrun = \"cargo test\"\n");
+    let expected = problem(1, 12, "`receipts` is neither \"local\" nor \"shared\"", "write receipts = \"local\" or receipts = \"shared\"");
+    assert_eq!((ids(&checks), problems), (vec!["a"], vec![expected]));
+}
+
+#[test]
 fn check_must_be_an_array_of_tables() {
     let what = "`check` is not an array of tables";
     let fix = "write each check as a [[check]] table";
