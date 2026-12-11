@@ -35,12 +35,14 @@ verbs:
   checks     reads and checks every jin.toml: each check and what it covers
   init       proposes a jin.toml from the build files (never over one), makes validation/jin/, \
              puts its line in .gitattributes
-  learn      runs each selected check once under Jin's tracer and reports each tracked path it read \
-             that its cover leaves out, with the also line; writes no receipt
+  learn      runs each selected check once under Jin's tracer, and on macOS a cargo build that linked once more, \
+             and reports each tracked path it read that its cover leaves out, with the also line; writes no receipt
   install    places ccjin in ~/.local/bin and offers the agent skill
   uninstall  removes exactly what install placed; receipts are never touched
-  reproduce  runs a receipt's check again at its commit in a clean checkout, or a check against a claimed number,
-             and says whether the numbers agree within the tolerance; writes a receipt saying what it repeated
+  reproduce  runs a receipt's check again at its commit in a clean checkout, or a check against a claimed number;
+             the receipt form says whether the verdicts agree, and for a measure check whether its numbers agree
+             within the tolerance; the claim form says whether the number agrees within it; writes a receipt
+             saying what it repeated
   stats      what ccjin run did on this machine: calls, checks run and answered, time spent and saved, \
              tokens saved (estimate); starts no check
   clean      removes the store's logs and moved results files older than an age (30d unless told); receipts are kept

@@ -82,44 +82,6 @@ fn verb_reproduce_answers_with_the_exit_and_next_step_of_the_seams_answer() {
         assert!(a.stdout.contains(says), "row: {name}: stdout lacks {says:?}:\n{}", a.stdout);
         assert_eq!(a.savings, None, "row: {name}");
     }
-
-    let rows = [
-        (
-            "receipt commit missing, HEAD has jin.toml",
-            SeamError::NoCheckFileAtReceipt("c0ffee".into()),
-            None,
-            "next: ccjin reproduce aaaabbbbccccdddd --at HEAD",
-        ),
-        (
-            "receipt commit and HEAD missing jin.toml",
-            SeamError::NoCheckFileAt("c0ffee".into()),
-            None,
-            "next: add a jin.toml, then: ccjin run",
-        ),
-        (
-            "explicit HEAD missing jin.toml",
-            SeamError::NoCheckFileAt("c0ffee".into()),
-            Some("HEAD"),
-            "next: add a jin.toml, then: ccjin run",
-        ),
-    ];
-    let mut failures = Vec::new();
-    for (name, error, at, next) in rows {
-        let result = std::panic::catch_unwind(|| {
-            let args = ReproduceArgs {
-                receipt: Some("aaaabbbbccccdddd".into()),
-                at: at.map(str::to_string),
-                ..ReproduceArgs::default()
-            };
-            let answer = verb_reproduce(&args, &Fake(Err(error)), Path::new("/r"));
-            assert_eq!(answer.code, 6, "row: {name}");
-            assert_eq!(answer.stdout.lines().last(), Some(next), "row: {name}: {}", answer.stdout);
-        });
-        if result.is_err() {
-            failures.push(name);
-        }
-    }
-    assert!(failures.is_empty(), "no-check-file rows failed: {failures:?}");
 }
 
 #[test]

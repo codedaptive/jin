@@ -30,6 +30,22 @@ fn left_out_fix_names_the_folders_own_tool() {
             "git -C ../.. sparse-checkout add /out lib/x.rs",
         ),
         ("git non-cone from in", &["out"], false, false, false, "in", "git -C .. sparse-checkout add /out"),
+        ("star", &["o*t"], false, false, false, "", r"git sparse-checkout add '/o\*t'"),
+        ("question", &["a?b"], false, false, false, "", r"git sparse-checkout add '/a\?b'"),
+        ("bracket", &["x[1]"], false, false, false, "", r"git sparse-checkout add '/x\[1]'"),
+        ("backslash", &[r"back\slash"], false, false, false, "", r"git sparse-checkout add '/back\\slash'"),
+        ("leading bang", &["!bang/jin.toml"], false, false, false, "", r"git sparse-checkout add '\!bang/jin.toml'"),
+        ("leading hash", &["#h/jin.toml"], false, false, false, "", r"git sparse-checkout add '\#h/jin.toml'"),
+        ("anchored bang", &["!bang"], false, false, false, "", "git sparse-checkout add /!bang"),
+        ("nested bang", &["a/!b"], false, false, false, "", "git sparse-checkout add a/!b"),
+        ("trailing space", &["trail "], false, false, false, "", r"git sparse-checkout add '/trail\ '"),
+        ("trailing spaces", &["trail  "], false, false, false, "", r"git sparse-checkout add '/trail\ \ '"),
+        ("quoted quote", &["it's[1]"], false, false, false, "", r"git sparse-checkout add '/it'\''s\[1]'"),
+        ("lone quote", &["it's"], false, false, false, "", "git sparse-checkout add /it's"),
+        (
+            "mixed from a/b", &["lib/x.rs", "o*t"], false, false, false, "a/b",
+            r"git -C ../.. sparse-checkout add lib/x.rs '/o\*t'",
+        ),
     ];
     let mut failures = Vec::new();
     for (name, paths, jj, wuji, cone, ran_in, expected) in rows {

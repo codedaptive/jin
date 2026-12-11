@@ -16,6 +16,7 @@ fn outcome(id: &str, level: Option<&str>, verdict: R, reason: Option<&str>) -> L
         left_out: Vec::new(),
         unseen: Vec::new(),
         read_error: None,
+        rebuilt: false,
     }
 }
 

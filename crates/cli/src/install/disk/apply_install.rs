@@ -28,8 +28,9 @@ pub(crate) fn apply_install(
 ) -> io::Result<()> {
     if let Some(place) = &plan.place {
         make_parent(place, placed)?;
-        let recorded = placed.contains(&RecordEntry::File(place.clone()));
-        if recorded || (!kept_link_to_exe(place, exe, lines)? && !kept_foreign(place, placed, lines)?) {
+        if placed.contains(&RecordEntry::File(place.clone()))
+            || (!kept_link_to_exe(place, exe, lines)? && !kept_foreign(place, placed, lines)?)
+        {
             write_through_temp(place, &mut File::open(exe)?, true)?;
             placed.push(RecordEntry::File(place.clone()));
             lines.push(format!("placed {}", place.display()));

@@ -5,7 +5,7 @@ use procio::{Unseen, UnseenWhy};
 use receipts::Verdict as R;
 
 fn outcome(verdict: R) -> LearnOutcome {
-    LearnOutcome { report: CheckReport { verdict: Verdict::Receipt(verdict), ..Default::default() }, left_out: vec![], unseen: vec![], read_error: None }
+    LearnOutcome { report: CheckReport { verdict: Verdict::Receipt(verdict), ..Default::default() }, left_out: vec![], unseen: vec![], read_error: None, rebuilt: false }
 }
 
 #[test]
