@@ -1,12 +1,12 @@
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use tempfile::TempDir;
 
 use crate::directory::test_receipt;
-use crate::receipt::{ReceiptFileError, Verdict};
+use crate::receipt::Verdict;
 
-use super::{load_index, open_store, save_index, update_index, RefusedCopy, StoreIndex};
+use super::{load_index, open_store, StoreIndex};
 
 /// Puts receipt `n` of check `unit` in the directory and returns its id.
 fn share(repo: &Path, n: u64) -> String {
@@ -26,8 +26,15 @@ fn on_disk(base: &Path) -> StoreIndex {
     serde_json::from_slice(&fs::read(base.join("index.json")).unwrap()).unwrap()
 }
 
+#[cfg(unix)]
 #[test]
 fn a_saved_index_for_the_directory_as_it_stands_is_used_as_it_is() {
+    use std::path::PathBuf;
+
+    use crate::receipt::ReceiptFileError;
+
+    use super::{save_index, update_index, RefusedCopy};
+
     let repo = TempDir::new().unwrap();
     let base = repo.path().join(".jin");
     share(repo.path(), 1);
@@ -48,6 +55,28 @@ fn a_saved_index_for_the_directory_as_it_stands_is_used_as_it_is() {
     assert_eq!(load_index(repo.path(), &base).unwrap(), saved);
     assert_eq!(fs::read(base.join("index.json")).unwrap(), bytes, "nothing saved");
     assert_eq!(fs::metadata(base.join("index.json")).unwrap().modified().unwrap(), written, "nothing saved");
+}
+
+/// With no stamp (`stamp_of` gives none off unix), a saved index is never used as it is while the directory holds a
+/// receipt file, so each load reads every directory file again.
+#[cfg(not(unix))]
+#[test]
+fn without_a_stamp_each_load_reads_every_directory_file_again() {
+    use crate::receipt::RECEIPT_TEXT_PARSES;
+
+    let repo = TempDir::new().unwrap();
+    let base = repo.path().join(".jin");
+    share(repo.path(), 1);
+    share(repo.path(), 2);
+    for load in 1..=3 {
+        let before = RECEIPT_TEXT_PARSES.with(|c| c.get());
+        let index = load_index(repo.path(), &base).unwrap();
+        assert_eq!(RECEIPT_TEXT_PARSES.with(|c| c.get()) - before, 2, "load {load}");
+        assert!(index.files.iter().all(|file| file.stamp.is_none()), "load {load}");
+        if load == 1 {
+            assert!(base.join("index.json").exists(), "the first load saved the index");
+        }
+    }
 }
 
 #[test]

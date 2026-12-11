@@ -308,7 +308,9 @@ folder lock first unless the check is `parallel`, then the check's lock, both le
 - `host_name()`: this machine's host name, or an empty string when the system gives none.
 - `machine_label(configured, host_name)`: the configured name, trimmed, else 12 hex of the host name's SHA-256.
 - `looks_secret(word)`: whether a word looks like a key or token. It leans toward masking.
-- `remove_secrets(text)`: `text` with each secret-looking word replaced by `[removed]`. Whitespace and other words are
+- `remove_secrets(text)`: `text` with each run of token characters that looks like a key or token replaced by
+  `[removed]`, the text either side kept (`OPENAI=[removed]`); a JWT's three parts are each replaced, its dots kept; a
+  whole PEM private-key block and the value after a secret name are replaced whole. Whitespace and other text are
   unchanged.
 - `scrub_text(text, ctx)`: `text` safe to share: a path under the repository root is written from its top, any other
   absolute path, the host name and the context's environment values are replaced by markers, then `remove_secrets`.
@@ -325,7 +327,8 @@ folder lock first unless the check is `parallel`, then the check's lock, both le
   ignore file is never touched. The index is built again when it is missing, unreadable or of another version; otherwise
   only the directory files whose stamps changed or are racy against the index's `built_at_ns` are read again. An index of
   another version is never read whole. A stamp is a file's size, modification time, change time, device and inode on
-  unix; elsewhere there is no stamp, so every directory file is read again.
+  unix; elsewhere there is no stamp, so every load reads every directory file again, a saved index is never used as it is
+  while the directory holds a receipt file, and the index is saved on each such open.
 - `STORE_DIR`: `.jin`, the store's folder at the top of the working folder; exported from the crate root so callers can
   use the name rather than spell it.
 - `MOVED_RESULTS`: `moved-results`, the store folder that holds the earlier results files moved out of a run's way (spec

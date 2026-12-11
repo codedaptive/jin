@@ -67,20 +67,6 @@ fn a_rust_test_path_through_auth_is_not_an_assignment() {
 }
 
 #[test]
-fn a_run_of_32_mixed_characters_looks_secret_and_31_does_not() {
-    // 32 characters: a1 sixteen times.
-    assert!(looks_secret("a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"));
-    // 31 characters.
-    assert!(!looks_secret("a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a"));
-}
-
-#[test]
-fn a_long_run_of_letters_alone_or_digits_alone_does_not() {
-    assert!(!looks_secret("abcdefghijabcdefghijabcdefghijabcdefghij"));
-    assert!(!looks_secret("1234567890123456789012345678901234567890"));
-}
-
-#[test]
 fn plain_words_do_not_look_secret() {
     for word in ["assertion_failed_left_right", "hello", "cargo", "src/a.rs:3", "left", "=="] {
         assert!(!looks_secret(word), "{word}");
@@ -113,23 +99,16 @@ fn a_token_after_an_underscore_looks_secret() {
 }
 
 #[test]
-fn a_long_hex_or_base64_run_looks_secret() {
-    for word in [
-        // 40 hex characters: a SHA-1.
-        "da39a3ee5e6b4b0d3255bfef95601890afd80709",
-        // 42 base64 characters, mixed case with `+`, `/` and `=`.
-        "U2VjcmV0S2V5+Zm9v/YmFyQmF6MTIzNDU2Nzg5MA==",
-    ] {
-        assert!(looks_secret(word), "{word}");
+fn a_long_mixed_run_among_punctuation_is_judged_on_its_own() {
+    let rows: [(&str, &str, bool); 2] = [
+        ("a sha-1 in quotes and a comma", "\"da39a3ee5e6b4b0d3255bfef95601890afd80709\",", true),
+        (
+            "a snake_case test path",
+            "launchers_tests::the_table_holds_the_seven_launchers_of_spec_s10_in_order",
+            false,
+        ),
+    ];
+    for (case, word, expected) in rows {
+        assert_eq!(looks_secret(word), expected, "{case}: {word}");
     }
-}
-
-#[test]
-fn a_snake_case_run_of_short_segments_does_not_look_secret() {
-    assert!(!looks_secret("launchers_tests::the_table_holds_the_seven_launchers_of_spec_s10_in_order"));
-    // The accepted limit: an all-lowercase key with underscores whose segments are all shorter than 16 characters
-    // (41 characters, segments of 10 and 8) reads as an identifier and is kept.
-    assert!(!looks_secret("a1b2c3d4e5_f6a7b8c9d0_e1f2a3b4c5_d6e7f8a9"));
-    // One segment of 16 or more characters is taken for a key: the 40 hex characters after `case_`.
-    assert!(looks_secret("case_da39a3ee5e6b4b0d3255bfef95601890afd80709"));
 }

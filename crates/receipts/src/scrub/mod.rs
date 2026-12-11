@@ -2,6 +2,7 @@
 
 mod host_name;
 mod is_absolute;
+mod is_long_mixed_run;
 mod is_separator;
 mod is_token_char;
 mod looks_secret;
@@ -18,12 +19,14 @@ mod scrub_message;
 mod scrub_receipt;
 mod scrub_test_name;
 mod scrub_text;
+mod secret_spans;
 mod secret_token_start;
 mod secret_value_start;
 mod word_core;
 
 pub use host_name::host_name;
 use is_absolute::is_absolute;
+use is_long_mixed_run::is_long_mixed_run;
 use is_separator::is_separator;
 use is_token_char::is_token_char;
 pub use looks_secret::looks_secret;
@@ -40,6 +43,7 @@ pub use scrub_message::scrub_message;
 pub use scrub_receipt::scrub_receipt;
 pub use scrub_test_name::scrub_test_name;
 pub use scrub_text::scrub_text;
+use secret_spans::secret_spans;
 use secret_token_start::secret_token_start;
 use secret_value_start::secret_value_start;
 use word_core::word_core;
@@ -54,6 +58,8 @@ mod host_name_integration;
 mod scrub_text_env_integration;
 #[cfg(test)]
 mod is_absolute_tests;
+#[cfg(test)]
+mod is_long_mixed_run_tests;
 #[cfg(test)]
 mod is_separator_tests;
 #[cfg(test)]
@@ -82,6 +88,8 @@ mod scrub_receipt_tests;
 mod scrub_test_name_tests;
 #[cfg(test)]
 mod scrub_text_tests;
+#[cfg(test)]
+mod secret_spans_tests;
 #[cfg(test)]
 mod secret_token_start_tests;
 #[cfg(test)]

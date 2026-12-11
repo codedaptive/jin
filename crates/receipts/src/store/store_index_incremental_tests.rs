@@ -1,3 +1,8 @@
+//! An open reads only new or changed receipts, and the store settles, only where a file has a stamp, which is unix
+//! (`stamp_of`); elsewhere every open reads every directory file again (load_index_tests.rs,
+//! `without_a_stamp_each_load_reads_every_directory_file_again`).
+#![cfg(unix)]
+
 use std::fs;
 use std::path::Path;
 

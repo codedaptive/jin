@@ -1,4 +1,4 @@
-use super::{looks_secret, secret_token_start, secret_value_start, word_core};
+use super::{secret_spans, secret_token_start, secret_value_start, word_core};
 
 /// What a removed secret is replaced by.
 const REMOVED: &str = "[removed]";
@@ -7,9 +7,10 @@ const PEM_BEGIN: &str = "-----BEGIN ";
 const PEM_END: &str = "-----END ";
 const PEM_DASHES: &str = "-----";
 
-/// `text` with every secret-looking word replaced by `[removed]`: a whole PEM private-key block, the value of a
-/// `name=value` or `name: value` whose name holds a secret word, and each word `looks_secret` takes for a key, the
-/// punctuation around it kept (and the name and separator before a token, as in `OPENAI=[removed]`). Whitespace and every other word are unchanged.
+/// `text` with each secret replaced by `[removed]`: a whole PEM private-key block, the value after a secret name
+/// (`password=`, `api_key:`) whole, and each run of token characters that looks like a key or token, the text
+/// either side kept (`OPENAI=[removed]`, `"[removed]",`); a JWT's parts each go and its dots stay. Whitespace and
+/// everything else is unchanged.
 pub fn remove_secrets(text: &str) -> String {
     let text = remove_private_keys(text);
     let mut out = String::with_capacity(text.len());
@@ -34,8 +35,14 @@ fn scrub_word(word: &str, value_next: bool, out: &mut String) -> bool {
         out.push_str(REMOVED);
         return false;
     }
-    if !value_next && !looks_secret(word) {
-        out.push_str(word);
+    if !value_next {
+        let mut kept = 0;
+        for span in secret_spans(word) {
+            out.push_str(&word[kept..span.start]);
+            out.push_str(REMOVED);
+            kept = span.end;
+        }
+        out.push_str(&word[kept..]);
         return false;
     }
     let (start, end) = word_core(word);
