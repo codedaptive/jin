@@ -54,6 +54,8 @@ The short version:
 | "Fix the failing test" | No. Jin names the test, its file and its line. You fix it |
 | "Decide whether this merge is blocked" | No. Jin sets an exit code; the caller decides what it blocks |
 | "Run this untrusted code safely" | No. A check's command runs as the user. Jin is not a sandbox |
+| "Prove the tests passed to someone who does not trust the repository" | No. A receipt lets agents that work together skip a run already done on the same inputs; it is not an attestation, and anyone who can write to the repository can write one. `ccjin reproduce <receipt>` runs it again in a clean checkout |
+| "Notice a change to an environment variable, a service or a file the check does not declare" | No. A receipt stands for the covered code and what the check declares. Set variables in `env`, name files in `also` or `outside`, and mark a check that depends on a service or the network `fresh`. The README's "What makes a check run again" lists each case |
 
 If the repository has no check file, offer to draft one with the user. Do not invent a repository's checks for it
 without saying what each one runs.
@@ -444,18 +446,21 @@ shell script, do what the line says and make the learning run on Linux.
 
 ## 4. Why try it
 
-**In one week, on one machine, ccjin answered 4,245 checks from a receipt and saved 70.6 hours of test runs that did
-not have to happen.** That is the 7 days to 2026-12-10 on the machine where the Code Chi agent teams build the Code
-Chi tools: 16,507 calls, 23,199 checks run, 4,245 answered from a receipt (15%), 254,121 s saved. A check answered
-from the same receipt again counts once for each session, so an agent that asks twice adds nothing to the figure.
+**In one week, on one machine, ccjin answered 4,679 checks from a receipt: 74.8 hours of test runs that were not
+repeated.** That is the 7 days to 2026-12-10 on the machine where the Code Chi agent teams build the Code Chi tools:
+18,370 calls, 25,835 checks run, 4,679 answered from a receipt (15%), 269,177 s saved. It is one machine and one set
+of teams, not a benchmark: the share depends on how often agents ask about code that has not changed. The time saved
+is the measured wall time of the runs whose receipts answered. A check answered from the same receipt again counts
+once for each session, so an agent that asks twice adds nothing to the figure.
 
 Source: the headline line of `ccjin stats --since 7d`, run on that machine on 2026-12-10:
 
 ```text
-ccjin run on this machine since 2026-12-03T15:27:28Z: 16507 calls, 23199 checks run, 4245 answered from a receipt (15% answered), 1484805 s running, 254121 s saved
+ccjin run on this machine since 2026-12-03T23:49:39Z: 18370 calls, 25835 checks run, 4679 answered from a receipt (15% answered), 1560488 s running, 269177 s saved
 ```
 
-Your own figure is one command away. `ccjin stats` reads a record that stays on your machine.
+Your own figure is one command away: use ccjin for a few days, then run `ccjin stats`. It reads a record that stays
+on your machine.
 
 **MOOT compatible.** [MOOT](https://github.com/codedaptive/mootx01-ce) remembers across runs. Every ccjin
 answer is plain text with the next step last, or one JSON object under `--json`, and `ccjin stats --json` gives
