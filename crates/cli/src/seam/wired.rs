@@ -18,9 +18,9 @@
 //! `init` by proposing a jin.toml from the build files when none is at the top, with a learning run of each
 //! proposed check before writing it (spec s4) unless `--no-learn`, making validation/jin/ and putting the
 //! .gitattributes line `validation/jin/** -diff merge=binary` in place of `validation/jin/** -diff` or adding it,
-//! `learn` by running each selected check once under the runners
-//! crate's tracer, writing no receipt, and `clean` by sweeping the store's old logs and moved
-//! results files through the receipts crate, keeping every receipt.
+//! `learn` by running each selected check under the runners
+//! crate's tracer (once, and on macOS a cargo build once more), writing no receipt, and `clean` by sweeping the
+//! store's old logs and moved results files through the receipts crate, keeping every receipt.
 use super::checks_answer::checks_answer;
 use super::read_declared::read_declared;
 use super::glob_notes::glob_notes;

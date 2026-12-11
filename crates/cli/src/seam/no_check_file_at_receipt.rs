@@ -1,7 +1,7 @@
 //! no_check_file_at_receipt: tells a receipt reproduced at its own commit, which holds no jin.toml, from a commit with
 //! nothing to prove anywhere, by whether HEAD's tree holds a check file (spec s14).
 //! No sibling unit test: it runs git. The ZIT
-//! integration::reproduce_at_verb_tests::reproduce_verb_without_at_suggests_head_when_receipt_commit_has_no_check_file
+//! integration::reproduce_at_verb_tests::reproduce_verb_suggests_head_only_when_head_has_a_check_file
 //! covers it.
 use std::path::Path;
 

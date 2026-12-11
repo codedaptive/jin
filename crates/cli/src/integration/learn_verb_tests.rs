@@ -137,6 +137,62 @@ fn learn_cargo_command(run: &str) -> (u8, String, String) {
     repo.run(&["learn"])
 }
 
+/// A cold cargo workspace with one package, `core`, whose test reads `fixtures/data.txt` and appends `ran` to the
+/// gitignored `learn-runs`, one line per run; no jin.toml and nothing committed. Shared with the init ZIT.
+#[cfg(target_os = "macos")]
+pub(super) fn cold_cargo_workspace(repo: &Scratch) {
+    repo.write("Cargo.toml", "[workspace]\nmembers = [\"core\"]\n");
+    repo.write("core/Cargo.toml", "[package]\nname = \"core\"\nversion = \"0.1.0\"\nedition = \"2021\"\n");
+    repo.write("core/src/lib.rs", "pub fn a() {}\n");
+    repo.write("core/tests/t.rs", concat!(
+        "#[test] fn t() {\n",
+        "    use std::io::Write;\n",
+        "    std::fs::read(\"../fixtures/data.txt\").unwrap();\n",
+        "    let mut marker = std::fs::OpenOptions::new().create(true).append(true)",
+        ".open(\"../learn-runs\").unwrap();\n",
+        "    writeln!(marker, \"ran\").unwrap();\n",
+        "}\n",
+    ));
+    repo.write("fixtures/data.txt", "fixture");
+    repo.write(".gitignore", "/target\n/Cargo.lock\n/learn-runs\n");
+}
+
+/// Spec s8: on macOS a cold cargo build is made once more, never a third time. Without a build script the second run
+/// finds the build done: exit 0. With one that reruns when `learn-runs` changes, the second run compiles and links
+/// again, so its unwatched linker's fix is the Linux one alone: exit 3.
+#[cfg(target_os = "macos")]
+#[test]
+fn learn_verb_runs_a_cold_cargo_build_twice() {
+    let rebuild = "fn main() { println!(\"cargo:rerun-if-changed=../learn-runs\"); }\n";
+    let folders = "start the tool by a path outside";
+    let rows: [(&str, Option<&str>, u8, Option<&str>); 2] = [
+        ("built once", None, 0, None),
+        ("rebuilt", Some(rebuild), 3, Some("make the learning run on Linux")),
+    ];
+    for (name, build_rs, expected_code, fix) in rows {
+        let repo = Scratch::repo();
+        cold_cargo_workspace(&repo);
+        if let Some(build_rs) = build_rs {
+            repo.write("core/build.rs", build_rs);
+        }
+        // RUSTC_WRAPPER empty, so no wrapper sits between cargo and rustc; CARGO_TARGET_DIR inside the repository,
+        // since the team's shared one would make fixtures with the same package name share one test binary.
+        repo.write("jin.toml", &format!(concat!(
+            "[[check]]\nid = \"core\"\nkind = \"test\"\nrunner = \"cargo\"\n",
+            "run = {:?}\ncovers = \"package\"\npackage = \"core\"\n",
+            "also = [\"fixtures/data.txt\"]\nenv = {{ RUSTC_WRAPPER = \"\", CARGO_TARGET_DIR = \"target\" }}\n",
+        ), [env!("CARGO"), "test", "-p", "core"]));
+        repo.commit("cold cargo learning fixture");
+        let (code, out, err) = repo.run(&["learn"]);
+        assert_eq!(code, expected_code, "{name}: {out} {err}");
+        if let Some(fix) = fix {
+            assert!(out.contains(fix), "{name}: {out}");
+            assert!(!out.contains(folders), "{name}: {out}");
+        }
+        assert_eq!(std::fs::read_to_string(repo.0.join("learn-runs")).unwrap(), "ran\nran\n", "{name}");
+    }
+}
+
 /// Spec s8: a `-p` name cargo cannot select is a command cargo refuses; learn exits 5 and keeps the runner's error.
 #[test]
 fn learn_verb_exits_5_for_a_package_cargo_cannot_select() {

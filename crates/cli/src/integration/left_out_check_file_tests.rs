@@ -1,4 +1,5 @@
 use std::fs;
+use std::path::Path;
 
 use serde_json::Value;
 
@@ -152,6 +153,98 @@ fn non_cone_left_out_fix_from_two_levels_down_is_pasteable() {
     assert!(repo.0.join("out/jin.toml").is_file());
     assert!(repo.0.join("out/data.txt").is_file());
     assert!(!repo.0.join("deep/out/data.txt").exists());
+}
+
+fn pasted_non_cone_fix_brings_in_exactly_its_paths(
+    sh: &Path, folders: &[(&str, &str, &str)], paths: &[&str], next: &str,
+) {
+    let repo = Scratch::repo();
+    let run = shell_words("exit 0", "exit 0");
+    repo.write("jin.toml", &format!(
+        "[[check]]\nid = \"top\"\nkind = \"command\"\nrun = {run:?}\ncovers = [\"in\"]\n"
+    ));
+    repo.write("in/sub/keep.txt", "keep\n");
+    repo.write("!bang/jin.toml", &format!(
+        "[[check]]\nid = \"bang\"\nkind = \"command\"\nrun = {run:?}\ncovers = [\"data.txt\"]\n"
+    ));
+    repo.write("!bang/data.txt", "bang\n");
+    for (folder, id, decoy) in folders {
+        repo.write(&format!("{folder}/jin.toml"), &format!(
+            "[[check]]\nid = {id:?}\nkind = \"command\"\nrun = {run:?}\ncovers = [\"wanted.txt\"]\n"
+        ));
+        repo.write(&format!("{folder}/wanted.txt"), "wanted\n");
+        repo.write(&format!("{decoy}/data.txt"), "decoy\n");
+    }
+    repo.commit("non-cone special names fixture");
+    let sparse = repo.git(&[
+        "sparse-checkout", "set", "--no-cone", "/jin.toml", "/in/", "/!bang/data.txt",
+    ]);
+    assert_eq!(sparse.code, Some(0), "{sparse:?}");
+    let cwd = repo.0.join("in/sub");
+    assert!(cwd.join("keep.txt").is_file());
+    assert!(repo.0.join("!bang/data.txt").is_file());
+    assert!(!repo.0.join("!bang/jin.toml").exists());
+    for (folder, _, decoy) in folders {
+        assert!(!repo.0.join(folder).join("wanted.txt").exists());
+        assert!(!repo.0.join(decoy).join("data.txt").exists());
+    }
+
+    let mut args = vec!["run".to_owned(), "bang".to_owned()];
+    args.extend(folders.iter().map(|(_, id, _)| (*id).to_owned()));
+    args.push("--json".to_owned());
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    let code = crate::run_main_env(
+        &args, &crate::seam::Wired, &cwd, None, None, None, None, 0,
+        &crate::moot::MootEnv::default(), &mut out, &mut err,
+    );
+    let out = String::from_utf8(out).unwrap();
+    assert_eq!(code, 2, "{out} {}", String::from_utf8_lossy(&err));
+    let answer: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(answer["paths"], serde_json::json!(paths), "{out}");
+    assert_eq!(answer["next"], next, "{out}");
+    let added = super::run_printed_in_sh::run_printed_in_sh(sh, answer["next"].as_str().unwrap(), &cwd);
+    assert_eq!(added.code, Some(0), "{added:?}");
+    assert!(repo.0.join("!bang/jin.toml").is_file());
+    for (folder, _, decoy) in folders {
+        assert!(repo.0.join(folder).join("wanted.txt").is_file());
+        assert!(!repo.0.join(decoy).join("data.txt").exists());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn non_cone_special_names_fix_is_pasteable_in_sh() {
+    if !super::child_path::child_path(
+        "integration::left_out_check_file_tests::non_cone_special_names_fix_is_pasteable_in_sh", false,
+    ) {
+        return;
+    }
+    pasted_non_cone_fix_brings_in_exactly_its_paths(
+        Path::new("/bin/sh"),
+        &[("o*t", "star", "oat"), ("it's[1]", "bracket", "it's1")],
+        &["!bang/jin.toml", "it's[1]", "o*t"],
+        r"git -C ../.. sparse-checkout add '\!bang/jin.toml' '/it'\''s\[1]' '/o\*t'",
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn non_cone_special_names_fix_is_pasteable_in_sh_on_windows() {
+    let Some(sh) = procio::which("sh") else {
+        eprintln!("skipping: sh is not on PATH");
+        return;
+    };
+    if procio::which("ccwuji").is_some() {
+        eprintln!("skipping: ccwuji is on PATH");
+        return;
+    }
+    pasted_non_cone_fix_brings_in_exactly_its_paths(
+        &sh,
+        &[("it's[1]", "bracket", "it's1")],
+        &["!bang/jin.toml", "it's[1]"],
+        r"git -C ../.. sparse-checkout add '\!bang/jin.toml' '/it'\''s\[1]'",
+    );
 }
 
 // Not on Windows: its fix follows the PATH wuji_child sets, made of symlinks.

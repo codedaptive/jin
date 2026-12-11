@@ -38,10 +38,12 @@ fn change_manifest() {
     let receipt = receipts::read_receipt_file(&receipts[0]).unwrap();
     assert_eq!(receipt.outcome.verdict, receipts::Verdict::Broken, "{out} {err}");
     let reason = &receipt.outcome.reason;
-    let suffix = reason.strip_prefix("covered code changed during the run").unwrap_or_else(|| {
-        panic!("unexpected reason {reason:?}; {out} {err}")
-    });
-    assert!(suffix.is_empty() || suffix.strip_prefix(": ").is_some_and(|paths| !paths.is_empty()), "{reason}");
+    assert!(
+        reason.starts_with("covered code changed during the run: ")
+            && reason.contains("crates/a/Cargo.toml")
+            && !reason.contains("crates/c"),
+        "unexpected reason {reason:?}; {out} {err}"
+    );
     assert!(receipt.tests.failures.iter().any(|failure| failure.name.contains("change_manifest")), "{:?}", receipt.tests.failures);
     let paths: Vec<_> = receipt.code.files.keys().map(String::as_str).collect();
     for path in ["crates/a/Cargo.toml", "crates/a/src/lib.rs", "crates/b/Cargo.toml", "crates/b/src/lib.rs"] {

@@ -42,7 +42,7 @@ fn after_break(outcomes: &[LearnOutcome]) -> String {
 /// The fix for the first program not watched, then the check to learn again; else the first missing tool.
 fn after_unseen(outcomes: &[LearnOutcome]) -> String {
     if let Some((o, u)) = outcomes.iter().find_map(|o| o.unseen.first().map(|u| (o, u))) {
-        return format!("{}, then: ccjin learn {}", unseen_fix(u), o.report.id);
+        return format!("{}, then: ccjin learn {}", unseen_fix(u, o.rebuilt), o.report.id);
     }
     let missing = outcomes.iter().find(|o| o.report.verdict == Verdict::Receipt(R::NotAvailable));
     match missing.and_then(|o| o.report.missing_tool.as_deref()) {

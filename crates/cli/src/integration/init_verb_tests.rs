@@ -266,35 +266,34 @@ fn learning_repo() -> Scratch {
 #[test]
 fn init_verb_learns_by_default() {
     let repo = learning_repo();
+    // Built first, so init's learning runs compile nothing and make no second run; the second run after a cold build
+    // is proved by init_learning_runs_a_cold_cargo_build_twice.
     let built = procio::run(&procio::Cmd {
         args: vec!["test".into(), "--no-run".into()],
         cwd: Some(repo.0.clone()),
         ..procio::Cmd::new("cargo")
     }).unwrap();
     assert_eq!(built.code, Some(0), "{built:?}");
+    let cargo = procio::which("cargo").expect("cargo on PATH");
+    let head = fs::read(&cargo).unwrap();
+    let interpreter = head.strip_prefix(b"#!").and_then(|rest| {
+        let line = String::from_utf8_lossy(rest.split(|b| *b == b'\n').next().unwrap_or_default()).into_owned();
+        line.split_whitespace().next().map(std::path::PathBuf::from)
+    });
+    let protected = procio::under_protected_folder(&cargo);
+    let drafted = cfg!(target_os = "macos")
+        && (protected || interpreter.is_some_and(|i| procio::under_protected_folder(&i)));
     let (code, out, err) = repo.run(&["init"]);
     assert_eq!(code, 0, "{out} {err}");
     let text = fs::read_to_string(repo.0.join("jin.toml")).unwrap();
     assert!(!out.contains("learning run broke"), "{out}");
     assert!(repo.0.join("learned-marker").exists(), "{out}");
-    let cargo = procio::which("cargo").expect("cargo on PATH");
-    // Which outcome happens depends on this machine's cargo: a check whose learning run did not see everything is
-    // written as drafted, with a note naming why (spec s4). That is accepted only on macOS, for a cargo under a
-    // protected folder or a script whose interpreter is under one: either drops the tracer (spec s8, "A learning run").
-    if out.contains("was not watched") {
-        let head = fs::read(&cargo).unwrap();
-        let interpreter = head.strip_prefix(b"#!").and_then(|rest| {
-            let line = String::from_utf8_lossy(rest.split(|b| *b == b'\n').next().unwrap_or_default()).into_owned();
-            line.split_whitespace().next().map(std::path::PathBuf::from)
-        });
-        let protected = procio::under_protected_folder(&cargo);
-        assert!(
-            cfg!(target_os = "macos") && (protected || interpreter.is_some_and(|i| procio::under_protected_folder(&i))),
-            "{} is not one the tracer cannot enter: {out}",
-            cargo.display()
-        );
+    if drafted {
         let fix = if protected {
-            "start the tool by a path outside those folders or make the learning run on Linux"
+            concat!(
+                "start the tool by a path outside /usr/bin, /bin, /sbin and /System, ",
+                "or make the learning run on Linux",
+            )
         } else {
             "make the learning run on Linux"
         };
@@ -372,4 +371,30 @@ fn init_verb_clash_leaves_disk_unchanged() {
     assert!(!repo.0.join("validation/jin").exists());
     assert!(!repo.0.join(".gitattributes").exists());
     assert_eq!(repo.git(&["status", "--porcelain"]).stdout, before.stdout);
+}
+
+/// Spec s4, s8: init learns from both runs of a cold cargo build on macOS. The first run's linker is unwatched, so
+/// learning from it alone would write the check as drafted with no also; from both, `core` gets its fixture's folder
+/// (spec s8: every tracked file in `fixtures` was read and left out, so the folder is named).
+#[cfg(target_os = "macos")]
+#[test]
+fn init_learning_runs_a_cold_cargo_build_twice() {
+    let repo = Scratch::repo();
+    super::learn_verb_tests::cold_cargo_workspace(&repo);
+    repo.commit("cold cargo learning fixture");
+    // RUSTC_WRAPPER empty, so no wrapper sits between cargo and rustc; CARGO_TARGET_DIR inside the repository, since
+    // the team's shared one would make fixtures with the same package name share one test binary.
+    let text = format!(concat!(
+        "[[check]]\nid = \"core\"\nkind = \"test\"\nrunner = \"cargo\"\n",
+        "run = {:?}\ncovers = \"package\"\npackage = \"core\"\nenv = {{ RUSTC_WRAPPER = \"\", CARGO_TARGET_DIR = \"target\" }}\n",
+    ), [env!("CARGO"), "test", "-p", "core"]);
+    let listed = repo.git(&["ls-files"]);
+    let tracked = String::from_utf8(listed.stdout).unwrap();
+    let in_repo = |p: &str| tracked.lines().any(|line| line == p);
+    let (also, notes) = crate::seam::learn_proposal(&repo.0, &text, &in_repo).unwrap();
+    let expected: std::collections::BTreeMap<String, Vec<String>> =
+        [("core".to_string(), vec!["fixtures".to_string()])].into();
+    assert_eq!(also, expected, "{notes:?}");
+    assert!(notes.iter().all(|note| !note.contains("was not watched")), "{notes:?}");
+    assert_eq!(fs::read_to_string(repo.0.join("learn-runs")).unwrap(), "ran\nran\n");
 }

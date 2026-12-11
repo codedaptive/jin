@@ -5,6 +5,8 @@ mod absent_listing_failed;
 mod answer_written_back;
 mod asked_folder;
 mod broken_reply;
+mod both_runs;
+mod cargo_compiled;
 mod check_base;
 mod check_file_outcome;
 mod checked_out_paths;
@@ -33,6 +35,7 @@ mod learn_outcome;
 mod learn_outcome_from;
 mod learn_proposal;
 mod learned_also;
+mod learning_run;
 mod left_out_check_files;
 mod left_out_fix;
 mod left_out_folders;
@@ -87,6 +90,7 @@ mod say_waiting;
 mod seam_error;
 mod seam_error_from_git;
 mod seam_error_from_vcs;
+mod second_run_due;
 mod selected_checks;
 mod shared_folder;
 mod shared_versions;
@@ -133,6 +137,9 @@ pub(crate) use wired_status_with::wired_status_with;
 // For the ZIT integration::left_out_check_file_tests, which checks the check files a declaration read.
 #[cfg(test)]
 pub(crate) use declared_checks::declared_checks;
+// For the ZIT integration::init_verb_tests::init_learning_runs_a_cold_cargo_build_twice, which calls init's learning.
+#[cfg(all(test, target_os = "macos"))]
+pub(crate) use learn_proposal::learn_proposal;
 
 #[cfg(test)]
 mod absent_listing_failed_tests;
@@ -141,7 +148,11 @@ mod absent_listing_failed_tests;
 #[path = "answer_written_back_tests.rs"]
 mod answer_written_back_integration;
 #[cfg(test)]
+mod both_runs_tests;
+#[cfg(test)]
 mod broken_reply_tests;
+#[cfg(test)]
+mod cargo_compiled_tests;
 #[cfg(test)]
 mod check_base_tests;
 #[cfg(test)]
@@ -223,6 +234,8 @@ mod read_unless_jj_missing_tests;
 #[cfg(test)]
 mod refusal_answer_tests;
 #[cfg(test)]
+mod refusal_tests;
+#[cfg(test)]
 mod refuse_problems_tests;
 #[cfg(test)]
 mod refused_notes_tests;
@@ -256,6 +269,8 @@ mod run_scratch_integration;
 mod run_scratch_drop_integration;
 #[cfg(test)]
 mod seam_error_from_vcs_tests;
+#[cfg(test)]
+mod second_run_due_tests;
 #[cfg(test)]
 mod not_checked_out_paths_tests;
 // It reads files it writes in a temp folder, so it is in the integration group: the unit run skips paths holding

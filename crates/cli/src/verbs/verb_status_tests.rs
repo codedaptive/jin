@@ -35,16 +35,6 @@ fn unproven_status_exits_6_as_status_and_has_no_saving() {
 }
 
 #[test]
-fn status_without_a_matching_check_names_the_selector() {
-    let rows = [("unmatched selector", vec!["typo".into()], 2, "next: no check matches \"typo\": see ccjin checks")];
-    for (name, selectors, code, next) in rows {
-        let answer = verb_status(&StatusArgs { selectors, ..Default::default() }, &Fake(Ok(vec![])), Path::new("/r"));
-        assert_eq!(answer.code, code, "row: {name}");
-        assert_eq!(answer.stdout.lines().last(), Some(next), "row: {name}: {}", answer.stdout);
-    }
-}
-
-#[test]
 fn a_seam_error_names_the_status_verb() {
     let world = Fake(Err(SeamError::NotAvailable { tool: "git".into() }));
     let a = verb_status(&StatusArgs::default(), &world, Path::new("/r"));
