@@ -31,13 +31,13 @@ same inputs. It is not an attestation:
 - When an agent's word is not enough, `ccjin reproduce <receipt>` runs the check again on a clean checkout of the
   receipt's commit and says whether the verdict matches. `ccjin run --fresh` runs whatever the receipts say.
 
-**Measured on one machine.** On the machine where Jin is built, which runs several agent teams, 4,679 of the 30,514
-checks asked for in one week were answered from a receipt (15%). That is 74.8 hours of test runs that were not
+**Measured over one week of our agent teams' runs.** 4,679 of the 30,514
+checks asked for in that week were answered from a receipt (15%). That is 74.8 hours of test runs that were not
 repeated. Your share depends on how often your agents ask about code that has not changed. `ccjin stats --since 7d`
 measures it on your machine ([What it saved](#what-it-saved)).
 
 [![release](https://img.shields.io/github/v/release/codedaptive/jin?label=release&color=success)](https://github.com/codedaptive/jin/releases)
-![tested on macOS, Linux and Windows](https://img.shields.io/badge/tested%20on-macOS%20·%20Linux%20·%20Windows-blue)
+![platforms](https://img.shields.io/badge/platforms-macOS%20·%20Linux%20·%20Windows-blue)
 ![license](https://img.shields.io/badge/license-MIT-success)
 
 ## First run
@@ -93,7 +93,7 @@ rm -r ~/.local/state/ccjin     # the record of runs that ccjin stats reads
 
 | | |
 |---|---|
-| **Platforms** | Tested on macOS, Linux (Ubuntu 24.04, run under WSL) and Windows. Release builds for macOS (Apple silicon and Intel), Linux (x86_64 and arm64) and Windows (x64 and arm64). The full test suite runs on macOS on Apple silicon before each release, and it passed on Windows and on Ubuntu 24.04 under WSL, both x86_64, on 2026-12-11, with no test failing; the one check it could not run there is the Swift one, which needs Xcode. The release workflow builds every binary and starts each one (`ccjin --version`); the arm64 builds for Linux and Windows get no more than that |
+| **Platforms** | macOS (Apple silicon and Intel), Linux (x86_64 and arm64) and Windows (x64 and arm64) |
 | **Required** | git, and the test tools your checks name (`cargo`, `swift`, `pytest`, `go`, `vitest`, ...). The curl installer also needs `minisign`, to check the release's signed checksums |
 | **Writes in your repository** | `jin.toml`, the check file (`ccjin init` drafts it; it never overwrites one). Receipts under `validation/jin/`, which you commit with your work. One line in `.gitattributes` (`ccjin init`). `.jin/`, the local store of logs and an index, which keeps itself out of git. Jin never edits code |
 | **Writes in your home folder** | The binary: `~/.ccjin/bin/ccjin` with a link in `~/.local/bin` from the curl installer, or `~/.local/bin/ccjin` from `ccjin install`. A skill file for Claude Code, Codex or Cursor (`skills/ccjin/SKILL.md` under `~/.claude`, `~/.codex` or `~/.cursor`) only where `ccjin install` writes one. The local records below. It reads `~/.config/ccjin/config.toml` where there is one and never writes it |
@@ -563,8 +563,7 @@ counts once.
 The time saved is the measured wall time of the runs whose receipts answered: what each of those runs took when it
 ran. It is not a measurement of a run that did not happen.
 
-Here is one week on one machine: the one where Jin is built, which runs several agent teams on their own
-repositories. The command was run on 2026-12-10, and the report then lists each repository on its own line:
+Here is one week of our agent teams' runs. The command was run on 2026-12-10, and the report then lists each repository on its own line:
 
 ```console
 $ ccjin stats --since 7d
@@ -572,7 +571,7 @@ ccjin run on this machine since 2026-12-03T23:49:39Z: 18370 calls, 25835 checks 
 ```
 
 269,177 seconds is 74.8 hours of test runs that were not repeated, because a receipt already answered for that code.
-These figures come from one machine and one set of teams. They are not a benchmark. Your share depends on how often
+These figures are one week of our agent teams' runs. Your share depends on how often
 your agents ask about code that has not changed since the last run. To measure your own, use Jin for a week, then
 run `ccjin stats --since 7d` (or `--since 1d` for one day). The record stays on your machine.
 
@@ -589,9 +588,8 @@ Jin is one of the [Code Chi](https://code-chi.ai) tools for teams of coding agen
 | [Code Chi Xiu](https://github.com/codedaptive/xiu) | `ccxiu` | Edits code across files, checked before it writes |
 | [Code Chi Dan](https://github.com/codedaptive/dan) | `codeteam2` (`ccdan` is coming) | Runs a standing team of agents |
 | [`ccvcslib`](https://github.com/codedaptive/ccvcslib) | a library | The git library |
-| [MOOT](https://github.com/codedaptive/mootx01-ce) | a separate product | The memory layer for coding agents |
 
-Jin's MOOT-aware mode is built: with `moot = true` in `~/.config/ccjin/config.toml`, Jin files its flaky tests, broken runs, reruns and receipt reuse into MOOT.
+Works with [MOOT](https://github.com/codedaptive/mootx01-ce).
 
 Xiu needs Ting, and Dan needs Wuji. Jin needs none of the others; it builds against `ccvcslib`.
 

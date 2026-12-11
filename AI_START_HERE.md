@@ -84,7 +84,7 @@ output is what ccjin printed on macOS.
 
 You need git and the test tools your checks name (`cargo`, `pytest`, `swift`, `go`, `vitest`, or any command you
 already run). `ccjin` is one binary for macOS (Apple silicon and Intel), Linux (x86_64 and arm64) and Windows (x64
-and arm64): tested on macOS, Linux (Ubuntu 24.04, run under WSL) and Windows. The current release is 0.5.7.
+and arm64). The current release is 0.5.7.
 
 **curl (macOS and Linux).**
 
@@ -449,14 +449,13 @@ is the one judged. Only if that run compiled again does the note say to make the
 
 ## 4. Why try it
 
-**In one week, on one machine, ccjin answered 4,679 checks from a receipt: 74.8 hours of test runs that were not
-repeated.** That is the 7 days to 2026-12-10 on the machine where the Code Chi agent teams build the Code Chi tools:
-18,370 calls, 25,835 checks run, 4,679 answered from a receipt (15%), 269,177 s saved. It is one machine and one set
-of teams, not a benchmark: the share depends on how often agents ask about code that has not changed. The time saved
+**In one week of our agent teams' runs, ccjin answered 4,679 checks from a receipt: 74.8 hours of test runs that were not
+repeated.** That is the 7 days to 2026-12-10 of the Code Chi agent teams' runs:
+18,370 calls, 25,835 checks run, 4,679 answered from a receipt (15%), 269,177 s saved. The share depends on how often agents ask about code that has not changed. The time saved
 is the measured wall time of the runs whose receipts answered. A check answered from the same receipt again counts
 once for each session, so an agent that asks twice adds nothing to the figure.
 
-Source: the headline line of `ccjin stats --since 7d`, run on that machine on 2026-12-10:
+Source: the headline line of `ccjin stats --since 7d`, run on 2026-12-10:
 
 ```text
 ccjin run on this machine since 2026-12-03T23:49:39Z: 18370 calls, 25835 checks run, 4679 answered from a receipt (15% answered), 1560488 s running, 269177 s saved
@@ -465,8 +464,7 @@ ccjin run on this machine since 2026-12-03T23:49:39Z: 18370 calls, 25835 checks 
 Your own figure is one command away: use ccjin for a week, then run `ccjin stats --since 7d`. It reads a record that
 stays on your machine.
 
-**MOOT-aware mode: built.** With `moot = true` in `~/.config/ccjin/config.toml`, Jin files its flaky tests, broken
-runs, reruns and receipt reuse into [MOOT](https://github.com/codedaptive/mootx01-ce).
+Works with [MOOT](https://github.com/codedaptive/mootx01-ce).
 
 ## 5. Contributing
 
