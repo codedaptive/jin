@@ -30,7 +30,7 @@ fn receipt(check: &str, names: &[String], started_ms: u64, verdict: Verdict) -> 
             earlier_list: None, missing: Vec::new(),
         },
         flaky: Vec::new(), selection: "all".into(), reach: None, only: None,
-        time: TimePart { started_ms, wall_seconds: 1.0, cpu_seconds: 0.5, build_seconds: None, load: None },
+        time: TimePart { started_ms, wall_seconds: 1.0, cpu_seconds: 0.5, build_seconds: None, load: None, other_load: None },
         // The `LogPart` of the log `publish` below keeps, b"log" (its SHA-256 worked out with `shasum -a 256`), so
         // publishing seals the receipt again to the same id: the kill cases block the path of an id whose publish
         // then fails, and a failed publish returns no receipt.

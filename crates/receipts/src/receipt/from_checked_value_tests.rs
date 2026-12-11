@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 use super::fixture_receipt::{fixture_receipt, FIXTURE_ID};
 use super::{from_checked_value, seal_receipt, Receipt, ReceiptFileError};
 
-const NAMED: &str = "validation/jin/unit/6eaa04fe3e6e095c.json";
+const NAMED: &str = "validation/jin/unit/547bd58662e1d24e.json";
 
 #[test]
 fn a_value_gives_the_receipt_or_a_bad_shape_naming_the_path() {

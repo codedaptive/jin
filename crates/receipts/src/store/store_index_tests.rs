@@ -28,11 +28,11 @@ fn the_index_file_holds_the_version_files_receipts_refusals_and_build_time() {
         built_at_ns: Some(1_700_000_000_123_456_789),
     };
     let text = serde_json::to_string(&index).unwrap();
-    assert!(text.starts_with(r#"{"version":3,"#), "version is the first member: {text}");
+    assert!(text.starts_with(r#"{"version":4,"#), "version is the first member: {text}");
     assert_eq!(
         serde_json::to_value(&index).unwrap(),
         json!({
-            "version": 3,
+            "version": 4,
             "files": [{
                 "path": "/repo/validation/jin/unit/a.json",
                 "stamp": {"size": 4, "mtime_ns": 10, "ctime_ns": 11, "dev": 1, "ino": 2},

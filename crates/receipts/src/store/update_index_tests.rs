@@ -45,14 +45,46 @@ fn directory_and_store_receipts_are_both_known_once_each() {
 
     let (index, save) = update_index(repo.path(), &base, None, false);
     assert!(save);
-    assert_eq!(index.version, 3);
+    assert_eq!(index.version, 4);
     let seen: Vec<_> =
         index.receipts.iter().map(|stored| (stored.receipt.id.clone(), stored.scope, stored.in_directory)).collect();
     assert_eq!(
         seen,
         vec![(shared.receipt.id.clone(), RunScope::Whole, true), (local.receipt.id.clone(), RunScope::Failed, false)]
     );
-    assert_eq!(index.replaces, BTreeMap::from([(shared.receipt.id.clone(), vec!["0000000000000001".to_owned()])]));
+    assert_eq!(
+        index.replaces,
+        BTreeMap::from([
+            (shared.receipt.id.clone(), vec!["0000000000000001".to_owned()]),
+            (local.receipt.id.clone(), vec!["0000000000000002".to_owned()]),
+        ])
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_store_only_receipts_replaces_survive_an_update_that_keeps_the_store_part() {
+    let repo = TempDir::new().unwrap();
+    let base = repo.path().join(".jin");
+    let directory = repo.path().join("validation/jin/unit");
+    let (first, _) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &["a"]);
+    let (second, _) = test_receipt("unit", "linux-x86_64", 4, Verdict::Proven, &["a"]);
+    put(&directory, &first, None);
+    put(&directory, &second, None);
+    let local = naming(2, &["0000000000000009"]);
+    put(&base.join("receipts/unit"), &local, Some("\"whole\""));
+    let (built, _) = update_index(repo.path(), &base, None, false);
+    let mut previous = settled(built);
+    previous.files.reverse();
+    previous.receipts[..2].reverse();
+    fs::remove_file(base.join(format!("receipts/unit/{}.json", local.receipt.id))).unwrap();
+
+    let before = RECEIPT_TEXT_PARSES.with(|count| count.get());
+    let (index, save) = update_index(repo.path(), &base, Some(previous), false);
+    assert_eq!(RECEIPT_TEXT_PARSES.with(|count| count.get()) - before, 0, "nothing read again");
+    assert!(save);
+    assert_eq!(seen(&index).last(), Some(&(local.receipt.id.clone(), false)));
+    assert_eq!(index.replaces, BTreeMap::from([(local.receipt.id.clone(), vec!["0000000000000009".to_owned()])]));
 }
 
 #[test]

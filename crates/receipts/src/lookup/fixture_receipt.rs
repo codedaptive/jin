@@ -44,7 +44,7 @@ pub(in crate::lookup) fn fixture_receipt(id: &str, platform: &str, started_ms: u
         selection: "all".into(),
         reach: None,
         only: None,
-        time: TimePart { started_ms, wall_seconds: 1.0, cpu_seconds: 1.0, build_seconds: None, load: None },
+        time: TimePart { started_ms, wall_seconds: 1.0, cpu_seconds: 1.0, build_seconds: None, load: None, other_load: None },
         durations: None,
         log: LogPart { chars: 0, hash: "00".into() },
         build: None,

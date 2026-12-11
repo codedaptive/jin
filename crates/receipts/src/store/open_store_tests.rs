@@ -18,7 +18,7 @@ fn the_store_and_its_parts_are_made_with_a_gitignore_holding_star() {
     open_store(repo.path()).unwrap();
     let base = repo.path().join(".jin");
     assert_eq!(fs::read_to_string(base.join(".gitignore")).unwrap(), "*\n");
-    for part in ["tmp", "receipts", "logs", "results", "marks"] {
+    for part in ["tmp", "receipts", "logs", "results", "digests", "marks"] {
         assert!(base.join(part).is_dir(), "{part}");
     }
     assert!(base.join("index.json").is_file());

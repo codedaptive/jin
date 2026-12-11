@@ -9,6 +9,7 @@
 mod check_part;
 mod checked_receipt_value;
 mod code_part;
+mod code_size;
 mod deserialize_full_receipt;
 mod deserialize_receipt;
 mod duration_word;
@@ -80,6 +81,7 @@ mod verdict_label;
 pub use check_part::CheckPart;
 use checked_receipt_value::checked_receipt_value;
 pub use code_part::CodePart;
+pub use code_size::CodeSize;
 pub use duration_word::DurationWord;
 pub use duration_word_text::duration_word_text;
 pub use durations::Durations;
@@ -145,6 +147,8 @@ mod check_part_tests;
 mod checked_receipt_value_tests;
 #[cfg(test)]
 mod code_part_tests;
+#[cfg(test)]
+mod code_size_tests;
 #[cfg(test)]
 mod duration_word_tests;
 #[cfg(test)]

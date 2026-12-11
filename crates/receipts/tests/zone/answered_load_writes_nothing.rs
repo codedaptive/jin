@@ -41,18 +41,17 @@ fn an_answered_open_leaves_the_store_byte_for_byte() {
     fs::create_dir_all(&local).unwrap();
 
     for (started, folder, id) in [
-        (100, &shared, "45fd7b3f54a6f0ad"),
-        (200, &shared, "da9718d98690d69d"),
-        (300, &local, "42591bd70cf8a929"),
+        (100, &shared, "ff7fad77cec8580d"),
+        (200, &shared, "923d07aa7beff6f2"),
+        (300, &local, "0a70362c4d9ea821"),
     ] {
         let (sealed, _, _) = receipt(RunScope::Whole, "linux-x86_64", started, Verdict::Proven);
         assert_eq!(sealed.receipt.id, id);
         fs::write(folder.join(format!("{id}.json")), sealed.text).unwrap();
     }
-    fs::write(local.join("42591bd70cf8a929.scope"), "\"failed\"").unwrap();
+    fs::write(local.join("0a70362c4d9ea821.scope"), "\"failed\"").unwrap();
 
-    // Keep this stamp racy against the filesystem clock even on a fine-grained filesystem.
-    let racy = shared.join("45fd7b3f54a6f0ad.json");
+    let racy = shared.join("ff7fad77cec8580d.json");
     let file = OpenOptions::new().write(true).open(&racy).unwrap();
     file.set_modified(file.metadata().unwrap().modified().unwrap() + Duration::from_secs(86400)).unwrap();
     drop(file);
@@ -69,9 +68,9 @@ fn an_answered_open_leaves_the_store_byte_for_byte() {
         .map(|stored| (stored.receipt.id, stored.in_directory)).collect();
     found.sort();
     assert_eq!(found, vec![
-        ("42591bd70cf8a929".to_owned(), false),
-        ("45fd7b3f54a6f0ad".to_owned(), true),
-        ("da9718d98690d69d".to_owned(), true),
+        ("0a70362c4d9ea821".to_owned(), false),
+        ("923d07aa7beff6f2".to_owned(), true),
+        ("ff7fad77cec8580d".to_owned(), true),
     ]);
     assert_eq!(snapshot(&base), before);
 }

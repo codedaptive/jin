@@ -89,7 +89,7 @@ fn receipt(check: &str, i: usize, started_ms: u64) -> (SealedReceipt, Vec<String
         selection: "all".into(),
         reach: None,
         only: None,
-        time: TimePart { started_ms, wall_seconds: 1.0, cpu_seconds: 0.5, build_seconds: None, load: None },
+        time: TimePart { started_ms, wall_seconds: 1.0, cpu_seconds: 0.5, build_seconds: None, load: None, other_load: None },
         durations: None,
         log: LogPart { chars: 3, hash: "abcd".into() },
         build: None,

@@ -32,7 +32,6 @@ impl Serialize for Receipt {
     }
 }
 
-/// The time's text: each number kept only where its word, if any, is `measured`, and `null` otherwise.
 fn time_text(time: &TimePart, durations: Option<&Durations>) -> TimeText {
     let measured = |word: fn(&Durations) -> DurationWord| durations.is_none_or(|d| word(d) == DurationWord::Measured);
     TimeText {
@@ -41,5 +40,6 @@ fn time_text(time: &TimePart, durations: Option<&Durations>) -> TimeText {
         cpu_seconds: Some(measured(|d| d.cpu).then_some(time.cpu_seconds)),
         build_seconds: Some(time.build_seconds.filter(|_| measured(|d| d.build))),
         load: time.load,
+        other_load: time.other_load,
     }
 }

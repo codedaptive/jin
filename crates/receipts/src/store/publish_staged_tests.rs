@@ -1,12 +1,22 @@
+use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use serde_json::{json, Value};
 use tempfile::TempDir;
 
 use crate::directory::test_receipt;
-use crate::receipt::{seal_receipt, LogPart, RunScope, SealedReceipt, Verdict};
+use crate::lookup::Narrowing;
+use crate::platform::current_platform;
+use crate::receipt::{seal_receipt, seal_receipt_built, LogPart, RunScope, SealedReceipt, Verdict};
+use crate::run::StagedRunOutput;
 
-use super::{open_store, publish_fixture, test_reach_receipt, PublishError, Published};
+use super::{
+    open_store, open_store_mode, publish_fixture, test_reach_receipt, PublishError, PublishLockedError, Published,
+    ReceiptsMode,
+};
 
 /// The `LogPart` of `b"abc"`.
 fn abc_part() -> LogPart {
@@ -211,4 +221,177 @@ fn a_reach_receipt_is_shared_from_a_whole_or_reach_run_and_any_other_run_stays_i
         let stored = store.receipt(&id).unwrap();
         assert_eq!((stored.scope, stored.in_directory), (kept, false), "{case}: later whole run");
     }
+}
+
+#[test]
+fn a_kept_receipt_has_its_files_digests_beside_it_and_a_failed_receipt_write_leaves_none() {
+    let two = BTreeMap::from([("src/a.rs".to_owned(), "d1".to_owned()), ("src/b.rs".to_owned(), "d2".to_owned())]);
+    let rows = [
+        ("the receipt is written", two.clone(), false),
+        ("the receipt has no files", BTreeMap::new(), false),
+        ("the receipt write fails", two.clone(), true),
+    ];
+    for (case, files, blocked) in rows {
+        let repo = TempDir::new().unwrap();
+        let mut store = open_store(repo.path()).unwrap();
+        let base = repo.path().join(".jin");
+        if blocked {
+            fs::write(base.join("receipts/unit"), b"").unwrap();
+        }
+        let (sealed, names) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &["t::a"]);
+        let mut receipt = sealed.receipt;
+        receipt.code.files = files.clone();
+        let sealed = seal_receipt(receipt);
+
+        let published = publish_fixture(&mut store, &sealed, &names, RunScope::Failed, b"the log", &json!({}));
+
+        let digests: Vec<OsString> =
+            fs::read_dir(base.join("digests")).unwrap().map(|entry| entry.unwrap().file_name()).collect();
+        if blocked {
+            assert!(published.is_err(), "{case}");
+            assert_eq!(digests, Vec::<OsString>::new(), "{case}");
+            assert_eq!(fs::read_dir(base.join("logs")).unwrap().count(), 0, "{case}");
+            continue;
+        }
+        let (sealed, _) = published.unwrap();
+        let id = &sealed.receipt.id;
+        if files.is_empty() {
+            assert_eq!(store.kept_digests(id), None, "{case}");
+            assert_eq!(digests, Vec::<OsString>::new(), "{case}");
+        } else {
+            assert_eq!(store.kept_digests(id), Some(two.clone()), "{case}");
+            assert_eq!(digests, [OsString::from(format!("{id}.json"))], "{case}");
+        }
+        let mut in_receipts: Vec<String> = fs::read_dir(base.join("receipts/unit"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        in_receipts.sort();
+        assert_eq!(in_receipts, [format!("{id}.json"), format!("{id}.scope")], "{case}");
+        assert_eq!(fs::read_dir(base.join("receipts")).unwrap().count(), 1, "{case}");
+    }
+}
+
+fn files_under(root: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(root) else {
+        return Vec::new();
+    };
+    entries
+        .map(|entry| entry.unwrap().path())
+        .flat_map(|path| if path.is_dir() { files_under(&path) } else { vec![path] })
+        .collect()
+}
+
+#[test]
+fn a_not_settled_store_refuses_a_publish_and_writes_nothing() {
+    let rows = [("publish_staged", false), ("publish_staged_locked", true)];
+    for (case, locked) in rows {
+        let repo = TempDir::new().unwrap();
+        let source = TempDir::new().unwrap();
+        let log_path = source.path().join("run.log");
+        fs::write(&log_path, b"abc").unwrap();
+        let mut store = open_store_mode(repo.path(), ReceiptsMode::NotSettled).unwrap();
+        let staged = store.stage_log_path(&log_path).unwrap();
+        let (plain, test_names) = test_receipt("unit", &current_platform(), 1, Verdict::Proven, &["t::a"]);
+        let mut receipt = plain.receipt;
+        receipt.log = staged.log.clone();
+        let sealed = seal_receipt_built(receipt, "build-one");
+        let id = sealed.receipt.id.clone();
+        let output = StagedRunOutput { sealed, test_names, scope: RunScope::Whole, staged, results: json!({}) };
+        let index_before = fs::read(repo.path().join(".jin/index.json")).ok();
+
+        let refused = if locked {
+            match store.publish_staged_locked("unit", false, Duration::ZERO, &mut |_| {}, output) {
+                Err(PublishLockedError::Publish(error)) => error,
+                other => panic!("{case}: {other:?}"),
+            }
+        } else {
+            store
+                .publish_staged(&output.sealed, &output.test_names, output.scope, output.staged, &output.results)
+                .unwrap_err()
+        };
+
+        assert_eq!(refused, PublishError::NotSettled, "{case}");
+        let base = repo.path().join(".jin");
+        assert_eq!(files_under(&repo.path().join("validation/jin")), Vec::<PathBuf>::new(), "{case}");
+        assert_eq!(files_under(&base.join("receipts")), Vec::<PathBuf>::new(), "{case}");
+        assert_eq!(files_under(&base.join("tmp")), Vec::<PathBuf>::new(), "{case}");
+        assert!(!base.join(format!("logs/{id}.log")).exists(), "{case}");
+        assert!(!base.join(format!("results/{id}.json")).exists(), "{case}");
+        assert!(!base.join("lock").exists(), "{case}");
+        assert_eq!(files_under(&base.join("locks")), Vec::<PathBuf>::new(), "{case}");
+        assert_eq!(files_under(&base.join("digests")), Vec::<PathBuf>::new(), "{case}");
+        assert_eq!(files_under(&base.join("marks")), Vec::<PathBuf>::new(), "{case}");
+        assert_eq!(fs::read(base.join("index.json")).ok(), index_before, "{case}");
+    }
+}
+
+#[test]
+fn a_not_settled_store_refuses_a_write_back_and_writes_nothing() {
+    let repo = TempDir::new().unwrap();
+    let (plain, names) = test_receipt("unit", &current_platform(), 1, Verdict::Proven, &["t::a"]);
+    let signed = seal_receipt_built(plain.receipt, "build-one");
+    let mut local = open_store_mode(repo.path(), ReceiptsMode::Local { ccjin: "0.5.8".into() }).unwrap();
+    let (sealed, _) =
+        publish_fixture(&mut local, &signed, &names, RunScope::Whole, b"", &json!([{"name": "t::a"}])).unwrap();
+    drop(local);
+    let mut store = open_store_mode(repo.path(), ReceiptsMode::NotSettled).unwrap();
+    let id = &sealed.receipt.id;
+    assert_eq!(store.test_names(id), Some(names.clone()));
+    let before = files_under(repo.path());
+
+    let error = store
+        .write_back_narrowed_locked_parallel(id, &Narrowing::default(), false, Duration::ZERO, &mut |_| {})
+        .unwrap_err();
+
+    assert_eq!(error.get_ref().and_then(|inner| inner.downcast_ref::<PublishError>()), Some(&PublishError::NotSettled));
+    assert_eq!(files_under(repo.path()), before);
+}
+
+#[test]
+fn a_not_settled_store_answers_false_for_a_receipt_a_later_directory_one_stands_over_and_writes_nothing() {
+    let repo = TempDir::new().unwrap();
+    let (plain, names) = test_receipt("unit", &current_platform(), 1, Verdict::Proven, &["t::a"]);
+    let signed = seal_receipt_built(plain.receipt, "build-one");
+    let mut local = open_store_mode(repo.path(), ReceiptsMode::Local { ccjin: "0.5.8".into() }).unwrap();
+    let (earlier, _) =
+        publish_fixture(&mut local, &signed, &names, RunScope::Whole, b"", &json!([{"name": "t::a"}])).unwrap();
+    drop(local);
+    let (plain, later_names) = test_receipt("unit", &current_platform(), 2, Verdict::Proven, &["t::a"]);
+    let signed = seal_receipt_built(plain.receipt, "build-one");
+    let mut shared = open_store(repo.path()).unwrap();
+    let (later, _) = publish_fixture(&mut shared, &signed, &later_names, RunScope::Whole, b"", &json!({})).unwrap();
+    drop(shared);
+    assert!(repo.path().join(format!("validation/jin/unit/{}.json", later.receipt.id)).exists());
+    let mut store = open_store_mode(repo.path(), ReceiptsMode::NotSettled).unwrap();
+    assert_eq!(store.test_names(&earlier.receipt.id), Some(names.clone()));
+    let before = files_under(repo.path());
+
+    let answer = store.write_back_narrowed_locked_parallel(
+        &earlier.receipt.id,
+        &Narrowing::default(),
+        false,
+        Duration::ZERO,
+        &mut |_| {},
+    );
+
+    assert!(!answer.unwrap());
+    assert_eq!(files_under(repo.path()), before);
+}
+
+#[test]
+fn a_local_not_available_publish_leaves_the_runs_log_as_it_was() {
+    let repo = TempDir::new().unwrap();
+    let mut store = open_store_mode(repo.path(), ReceiptsMode::Local { ccjin: "0.5.8".into() }).unwrap();
+    let runs_log = repo.path().join("validation/jin/unit/runs.log");
+    let (proven, names) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &["t::a"]);
+    publish_fixture(&mut store, &proven, &names, RunScope::Whole, b"", &json!({})).unwrap();
+    let before = fs::read(&runs_log).unwrap();
+
+    let (missing, names) = test_receipt("unit", "linux-x86_64", 2, Verdict::NotAvailable, &["t::a"]);
+    publish_fixture(&mut store, &missing, &names, RunScope::Whole, b"", &json!({})).unwrap();
+
+    let after = fs::read(&runs_log).unwrap();
+    assert_eq!(after, before);
+    assert!(!String::from_utf8(after).unwrap().lines().any(|line| line.contains("not-available")));
 }

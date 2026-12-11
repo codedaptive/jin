@@ -24,6 +24,7 @@ mod proof;
 mod receipt;
 mod reproduce;
 mod run;
+mod run_log;
 mod scrub;
 mod store;
 mod test_names;
@@ -47,34 +48,36 @@ pub use lock::{acquire_lock, LockHeld, RunLock};
 pub use lookup::{
     answer_on_platform, changed_since, changed_since_digests, check_rules_of, differing_caller_env, dispute_for_check,
     disputed_tests, flaky_counts, narrowed_candidates, narrowed_for_platforms, newest_counting, reach_answer,
-    standing_for_key, unmatched_for_key, whole_check_receipt, Answer, ChangeKind, CheckAnswer, CheckRules, Dispute,
-    FileChange, Narrowing, Standing,
+    standing_for_key, unmatched_for_key, whole_check_receipt, Answer, ChangeKind, ChangedFiles, CheckAnswer,
+    CheckRules, Dispute, FileChange, Narrowing, Standing,
 };
 pub use platform::{current_platform, mismatch_of, now_ms, Here, Mismatch, UNREADABLE_VERSION};
 pub use process::process_alive;
 pub use proof::{
     base_receipt_at, base_receipt_at_narrowed, commit_check_files, disputed_tests_at_commit, proof_at_commit,
-    proof_at_commit_with, CheckProof, CommitFiles, CommitFilesError, CommitProof, CommitReader, NarrowedProof,
-    PackageProblem, ProofError,
+    proof_at_commit_local, proof_at_commit_with, CheckProof, CommitFiles, CommitFilesError, CommitProof, CommitReader,
+    LocalProof, NarrowedProof, PackageProblem, ProofError,
 };
 pub use receipt::{
-    duration_word_text, key_of, log_part_from_path, read_full_receipt_file, read_receipt_file, receipt_files, receipt_id,
-    receipt_text_without_id, receipt_times, seal_full_receipt, seal_full_receipt_built, seal_receipt, seal_receipt_built,
-    verdict_answers, verdict_label, CheckPart, CodePart, DurationWord, Durations, FailingTest, FullReceipt, LogPart,
-    NotFinite, Number, Outcome, OutsideEntry, OutsideState, Reach, Receipt, ReceiptFileError, ReceiptHead, Repeated,
-    ReproducesPart, RunScope, SealedReceipt, StoredReceipt, TestsPart, TimeAnswer, TimePart, Verdict,
+    duration_word_text, key_of, log_part_from_path, read_full_receipt_file, read_receipt_file, receipt_files,
+    receipt_id, receipt_text_without_id, receipt_times, seal_full_receipt, seal_full_receipt_built, seal_receipt,
+    seal_receipt_built, verdict_answers, verdict_label, CheckPart, CodePart, CodeSize, DurationWord, Durations,
+    FailingTest, FullReceipt, LogPart, NotFinite, Number, Outcome, OutsideEntry, OutsideState, Reach, Receipt,
+    ReceiptFileError, ReceiptHead, Repeated, ReproducesPart, RunScope, SealedReceipt, StoredReceipt, TestsPart,
+    TimeAnswer, TimePart, Verdict,
 };
 pub use reproduce::{
     claim_agrees, number_agrees, ran_on_commit_code, receipt_agrees, reproducible_at_commit, verdict_agrees,
     DEFAULT_TOLERANCE,
 };
 pub use run::{run_locked_staged, RunAnswer, RunError, StagedRunOutput};
+pub use run_log::{run_log_line_valid, run_log_problems, RunLogProblem};
 pub use scrub::{
     host_name, machine_label, remove_secrets, scrub_full_receipt, scrub_message, scrub_receipt, scrub_test_name,
     scrub_text, ScrubContext, MESSAGE_LIMIT,
 };
 pub use store::{
-    open_store, PublishError, PublishLockedError, Published, RefusedCopy, StageLogError, StagedLog, StartMark, Store,
-    SweepFailure, Swept, MOVED_RESULTS, STORE_DIR,
+    open_store, open_store_mode, PublishError, PublishLockedError, Published, ReceiptsMode, RefusedCopy, StageLogError,
+    StagedLog, StartMark, Store, SweepFailure, Swept, MOVED_RESULTS, STORE_DIR,
 };
 pub use test_names::{missing_tests, test_list_hash, test_list_text};

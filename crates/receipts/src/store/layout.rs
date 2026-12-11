@@ -19,6 +19,7 @@ pub(super) const RECEIPTS: &str = "receipts";
 pub(super) const SCOPE_EXTENSION: &str = "scope";
 pub(super) const LOGS: &str = "logs";
 pub(super) const RESULTS: &str = "results";
+pub(super) const DIGESTS: &str = "digests";
 pub(super) const MARKS: &str = "marks";
 pub(super) const INDEX_FILE: &str = "index.json";
 pub(super) const LOCK_FILE: &str = "lock";

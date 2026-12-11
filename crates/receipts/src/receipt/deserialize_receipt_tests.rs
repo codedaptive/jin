@@ -1,13 +1,13 @@
 use serde_json::json;
 
-use super::fixture_receipt::{fixture_receipt, FIXTURE_TEXT};
+use super::fixture_receipt::{fixture_receipt, FIXTURE_ID, FIXTURE_TEXT};
 use super::{DurationWord, Durations, Receipt, TimePart};
 
 #[test]
 fn each_time_reads_back_from_its_word_and_number() {
     use DurationWord::{InvalidOrder, Measured as M, NotApplicable, NotObserved, Pending};
     let time = |wall_seconds, cpu_seconds, build_seconds| TimePart {
-        started_ms: 1000, wall_seconds, cpu_seconds, build_seconds, load: Some(2.0),
+        started_ms: 1000, wall_seconds, cpu_seconds, build_seconds, load: Some(2.0), other_load: None,
     };
     type Row = (&'static str, Option<Durations>, serde_json::Value, TimePart);
     let rows: [Row; 8] = [
@@ -69,9 +69,8 @@ fn inconsistent_duration_text_is_refused() {
 
 #[test]
 fn a_text_without_only_reads_back_with_no_names_and_one_with_it_reads_its_names() {
-    // FIXTURE_TEXT is a text written before `only`; given its id, as a stored text has it.
     let mut value: serde_json::Value = serde_json::from_str(FIXTURE_TEXT).unwrap();
-    value["id"] = json!("6eaa04fe3e6e095c");
+    value["id"] = json!(FIXTURE_ID);
     let old: Receipt = serde_json::from_value(value.clone()).unwrap();
     assert_eq!((old.selection.as_str(), old.only), ("all", None), "a receipt written before `only`");
     value["selection"] = json!("only");

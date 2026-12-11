@@ -8,7 +8,7 @@ use crate::key::ReceiptKey;
 use crate::lookup::{answer_on_platform, dispute_for_check, CheckRules};
 use crate::platform::current_platform;
 use crate::receipt::{seal_receipt_built, FailingTest, RunScope, SealedReceipt, Verdict};
-use crate::store::{open_store, publish_fixture, Store};
+use crate::store::{open_store, open_store_mode, publish_fixture, ReceiptsMode, Store};
 
 const BUILD: &str = "build-one";
 
@@ -182,4 +182,27 @@ fn a_failure_beside_a_pass_on_another_platform_is_kept_and_answers() {
         (failed.receipt.id.as_str(), other)
     );
     assert!(dispute_for_check(&candidates, &key, &CheckRules::default()).is_none());
+}
+
+#[test]
+fn a_local_store_removes_nothing_a_shared_one_would() {
+    let current = current_platform();
+    let rows =
+        [("local", ReceiptsMode::Local { ccjin: "0.5.8".into() }, false), ("shared", ReceiptsMode::Shared, true)];
+    for (case, mode, removed) in rows {
+        let repo = TempDir::new().unwrap();
+        let (older, _) = test_receipt("unit", &current, 1, Verdict::Proven, &["t::old"]);
+        let (newer, names) = test_receipt("unit", &current, 3, Verdict::Proven, &["t::new"]);
+        let newer = seal_receipt_built(newer.receipt, BUILD);
+        publish_fixture(&mut open_store(repo.path()).unwrap(), &newer, &names, RunScope::Whole, b"", &json!({}))
+            .unwrap();
+        let older_file = repo.path().join(format!("validation/jin/unit/{}.json", older.receipt.id));
+        fs::write(&older_file, &older.text).unwrap();
+        let mut store = open_store_mode(repo.path(), mode).unwrap();
+        let key = ReceiptKey { code: "c0de".into(), definition: "ab12".into() };
+
+        let expected = if removed { vec![older.receipt.id.clone()] } else { vec![] };
+        assert_eq!(store.remove_agreeing("unit", &key).unwrap(), expected, "{case}");
+        assert_eq!(older_file.exists(), !removed, "{case}");
+    }
 }

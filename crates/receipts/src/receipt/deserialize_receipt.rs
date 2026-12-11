@@ -39,7 +39,6 @@ impl<'de> Deserialize<'de> for Receipt {
     }
 }
 
-/// The receipt's times from their text and words, or the message naming the key that disagrees.
 fn time_part(text: TimeText, durations: Option<&Durations>) -> Result<TimePart, String> {
     let (wall_seconds, cpu_seconds, build_seconds) = match durations {
         None => (
@@ -53,7 +52,14 @@ fn time_part(text: TimeText, durations: Option<&Durations>) -> Result<TimePart, 
             worded("time.build_seconds", words.build, text.build_seconds)?,
         ),
     };
-    Ok(TimePart { started_ms: text.started_ms, wall_seconds, cpu_seconds, build_seconds, load: text.load })
+    Ok(TimePart {
+        started_ms: text.started_ms,
+        wall_seconds,
+        cpu_seconds,
+        build_seconds,
+        load: text.load,
+        other_load: text.other_load,
+    })
 }
 
 fn required(key: &str, number: Option<f64>) -> Result<f64, String> {

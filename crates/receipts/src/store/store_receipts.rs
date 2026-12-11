@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
@@ -7,28 +8,27 @@ use crate::receipt::{ReceiptFileError, RunScope, StoredReceipt};
 use super::layout::{RECEIPTS, SCOPE_EXTENSION};
 use super::RefusedCopy;
 
-/// The store's own receipts, `<base>/receipts/<folder>/<id>.json` under any folder name (each check's is named by
-/// `check_folder_name`; the check id is read from the receipt), each kept without its covered files, with the scope
-/// in its `<id>.scope` file, marked as not in the directory; and a `RefusedCopy` for each `.json` file there that
-/// does not read back as a receipt. Each file is checked as `read_receipt_file` checks it before `code.files` is
-/// taken out, one file at a time, as `read_directory_heads` reads the directory, so the read holds the lean receipts
-/// and one file. A receipt whose scope cannot be read counts as `Failed`, the scope that never answers, so a lost
-/// scope never lets a partial run answer for a whole one.
-pub(super) fn store_receipts(base: &Path) -> (Vec<StoredReceipt>, Vec<RefusedCopy>) {
+pub(super) fn store_receipts(base: &Path) -> (Vec<StoredReceipt>, Vec<RefusedCopy>, BTreeMap<String, Vec<String>>) {
     let mut receipts = Vec::new();
     let mut refused = Vec::new();
+    let mut replaces = BTreeMap::new();
     let checks = sorted_entries(&base.join(RECEIPTS));
     for path in checks.iter().flat_map(|check| sorted_entries(check)).filter(|path| is_json_file(path)) {
         match read_receipt_head(&path) {
-            Ok(head) => receipts.push(StoredReceipt {
-                receipt: head.without_files,
-                scope: scope_of(&path),
-                in_directory: false,
-            }),
+            Ok(head) => {
+                if !head.replaces.is_empty() {
+                    replaces.insert(head.without_files.id.clone(), head.replaces);
+                }
+                receipts.push(StoredReceipt {
+                    receipt: head.without_files,
+                    scope: scope_of(&path),
+                    in_directory: false,
+                });
+            }
             Err(error) => refused.push(refused_copy(&path, error)),
         }
     }
-    (receipts, refused)
+    (receipts, refused, replaces)
 }
 
 /// The run scope in the `<id>.scope` file beside `path`, or `Failed` when it cannot be read.

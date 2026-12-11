@@ -9,7 +9,7 @@ use crate::key::ReceiptKey;
 use crate::lock::acquire_lock;
 use crate::platform::current_platform;
 use crate::receipt::{seal_receipt_built, FailingTest, RunScope, Verdict};
-use crate::store::{open_store, publish_fixture};
+use crate::store::{open_store, open_store_mode, publish_fixture, ReceiptsMode};
 
 const BUILD: &str = "build-one";
 
@@ -131,4 +131,31 @@ fn two_receipts_on_one_platform_with_nothing_agreeing_take_no_lock() {
     assert!(older_file.is_file());
     assert!(failed_file.is_file());
     assert_eq!(fs::read(&index_file).unwrap(), b"stale index");
+}
+
+#[test]
+fn a_local_store_removes_nothing_a_shared_one_would_and_takes_no_lock() {
+    let rows =
+        [("local", ReceiptsMode::Local { ccjin: "0.5.8".into() }, false), ("shared", ReceiptsMode::Shared, true)];
+    for (case, mode, removed) in rows {
+        let repo = TempDir::new().unwrap();
+        let (older, _) = test_receipt("unit", &current_platform(), 1, Verdict::Proven, &["t::old"]);
+        let (newer, names) = test_receipt("unit", &current_platform(), 3, Verdict::Proven, &["t::new"]);
+        let newer = seal_receipt_built(newer.receipt, BUILD);
+        publish_fixture(&mut open_store(repo.path()).unwrap(), &newer, &names, RunScope::Whole, b"", &json!({}))
+            .unwrap();
+        let older_file = repo.path().join(format!("validation/jin/unit/{}.json", older.receipt.id));
+        fs::write(&older_file, &older.text).unwrap();
+        let mut store = open_store_mode(repo.path(), mode).unwrap();
+        let held = (!removed).then(|| acquire_lock(&store.lock_path(), Duration::ZERO, &mut |_| {}).unwrap());
+
+        let got = store
+            .remove_agreeing_locked_parallel("unit", &key(), false, Duration::ZERO, &mut |_| panic!("took the lock"))
+            .unwrap();
+        drop(held);
+
+        let expected = if removed { vec![older.receipt.id.clone()] } else { vec![] };
+        assert_eq!(got, expected, "{case}");
+        assert_eq!(older_file.exists(), !removed, "{case}");
+    }
 }

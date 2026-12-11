@@ -24,3 +24,11 @@ fn a_changed_log_names_its_path() {
         "the log /runs/unit.log changed while it was kept: its length or hash is not the one the receipt was sealed with"
     );
 }
+
+#[test]
+fn a_not_settled_store_says_nothing_is_written() {
+    assert_eq!(
+        PublishError::NotSettled.to_string(),
+        "the top jin.toml has a problem, so where receipts are kept is not settled: nothing is written"
+    );
+}

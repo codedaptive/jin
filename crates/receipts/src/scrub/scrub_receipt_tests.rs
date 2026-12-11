@@ -72,7 +72,7 @@ fn unscrubbed() -> Receipt {
         selection: "all".into(),
         reach: None,
         only: None,
-        time: TimePart { started_ms: 1000, wall_seconds: 1.5, cpu_seconds: 0.25, build_seconds: None, load: None },
+        time: TimePart { started_ms: 1000, wall_seconds: 1.5, cpu_seconds: 0.25, build_seconds: None, load: None, other_load: None },
         durations: None,
         log: LogPart { chars: 10, hash: "ffee".into() },
         build: None,

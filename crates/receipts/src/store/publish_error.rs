@@ -2,17 +2,12 @@ use std::fmt;
 use std::io;
 use std::path::PathBuf;
 
-/// Why a receipt was not published.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PublishError {
-    /// A file could not be written or removed.
     Io(String),
-    /// The test names given do not hash to the list the receipt names: `expected` is the receipt's, `got` the
-    /// names' hash.
     ListMismatch { expected: String, got: String },
-    /// The copy kept from the log is not the log the receipt was sealed with (its character count or hash differs),
-    /// as when the log changed after its `LogPart` was taken; `path` is the log given.
     LogChanged { path: PathBuf },
+    NotSettled,
 }
 
 impl fmt::Display for PublishError {
@@ -27,6 +22,9 @@ impl fmt::Display for PublishError {
                 "the log {} changed while it was kept: its length or hash is not the one the receipt was sealed with",
                 path.display()
             ),
+            PublishError::NotSettled => {
+                write!(f, "the top jin.toml has a problem, so where receipts are kept is not settled: nothing is written")
+            }
         }
     }
 }

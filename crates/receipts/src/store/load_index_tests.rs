@@ -151,7 +151,7 @@ fn an_index_of_another_version_or_none_is_rebuilt_and_saved_as_version_3() {
     let base = repo.path().join(".jin");
     let id = share(repo.path(), 1);
     let rows = [
-        ("another version", r#"{"version":4,"files":[],"receipts":[],"refused_copies":[],"replaces":{}}"#),
+        ("another version", r#"{"version":5,"files":[],"receipts":[],"refused_copies":[],"replaces":{}}"#),
         ("version 2", r#"{"version":2,"fingerprint":"x","receipts":[],"refused":[],"refused_copies":[],"replaces":{}}"#),
         ("no version", r#"{"fingerprint":"x","receipts":[],"refused":["old"]}"#),
     ];
@@ -161,7 +161,7 @@ fn an_index_of_another_version_or_none_is_rebuilt_and_saved_as_version_3() {
         let index = load_index(repo.path(), &base);
         let ids: Vec<_> = index.receipts.iter().map(|stored| stored.receipt.id.clone()).collect();
         assert_eq!(ids, vec![id.clone()], "{case}");
-        assert_eq!(index.version, 3, "{case}");
+        assert_eq!(index.version, 4, "{case}");
         assert_eq!(index.files.len(), 1, "{case}");
         assert_eq!(on_disk(&base), index, "{case}");
     }

@@ -20,10 +20,12 @@ mod commit_receipt;
 mod commit_receipts;
 mod disputed_tests_at_commit;
 mod governing_receipt;
+mod local_proof;
 mod narrowed_proof;
 mod package_paths;
 mod package_problem;
 mod proof_at_commit;
+mod proof_at_commit_local;
 mod proof_at_commit_with;
 mod proof_error;
 mod read_commit;
@@ -42,10 +44,12 @@ use commit_receipt::CommitReceipt;
 use commit_receipts::commit_receipts;
 pub use disputed_tests_at_commit::disputed_tests_at_commit;
 use governing_receipt::governing_receipt;
+pub use local_proof::LocalProof;
 pub use narrowed_proof::NarrowedProof;
 use package_paths::package_paths;
 pub use package_problem::PackageProblem;
 pub use proof_at_commit::proof_at_commit;
+pub use proof_at_commit_local::proof_at_commit_local;
 pub use proof_at_commit_with::proof_at_commit_with;
 pub use proof_error::ProofError;
 pub(crate) use read_commit::read_commit;
@@ -83,6 +87,10 @@ mod proof_at_commit_integration;
 #[cfg(test)]
 #[path = "proof_at_commit_with_tests.rs"]
 mod proof_at_commit_with_integration;
+
+#[cfg(test)]
+#[path = "proof_at_commit_local_tests.rs"]
+mod proof_at_commit_local_integration;
 
 #[cfg(test)]
 #[path = "base_receipt_at_tests.rs"]

@@ -4,7 +4,6 @@ use serde_json::json;
 
 use super::{CheckPart, CodePart, FailingTest, LogPart, Outcome, Receipt, TestsPart, TimePart, Verdict};
 
-/// A receipt with every part filled, for the receipt module's tests.
 pub(super) fn fixture_receipt() -> Receipt {
     Receipt {
         id: String::new(),
@@ -44,7 +43,14 @@ pub(super) fn fixture_receipt() -> Receipt {
         selection: "all".into(),
         reach: None,
         only: None,
-        time: TimePart { started_ms: 1000, wall_seconds: 1.5, cpu_seconds: 0.25, build_seconds: None, load: Some(2.0) },
+        time: TimePart {
+            started_ms: 1000,
+            wall_seconds: 1.5,
+            cpu_seconds: 0.25,
+            build_seconds: None,
+            load: Some(2.0),
+            other_load: None,
+        },
         durations: None,
         log: LogPart { chars: 10, hash: "ffee".into() },
         build: None,
@@ -52,8 +58,19 @@ pub(super) fn fixture_receipt() -> Receipt {
     }
 }
 
-/// The fixture's text without `id`, compact with keys sorted, written out by hand.
 pub(super) const FIXTURE_TEXT: &str = concat!(
+    r#"{"check":{"definition":{"command":"cargo test"},"definition_hash":"ab12","id":"unit","kind":"test","level":"unit"},"#,
+    r#""code":{"after":"beef","before":"c0de","clean":true,"commit":null,"cover":"whole","files":{"src/a.rs":"d1"},"paths":["src"],"sealed":false},"#,
+    r#""log":{"chars":10,"hash":"ffee"},"machine":"m1","#,
+    r#""outcome":{"exit_code":0,"reason":"no tests ran","verdict":"no tests"},"platform":"linux-x86_64","selection":"all","#,
+    r#""tests":{"earlier_list":null,"failed":1,"failures":[{"message":"boom","name":"t::x","place":"src/a.rs:3"}],"list":"0011","missing":["t::gone"],"passed":0,"skipped":2},"#,
+    r#""time":{"build_seconds":null,"cpu_seconds":0.25,"load":2.0,"other_load":null,"started_ms":1000,"wall_seconds":1.5},"#,
+    r#""tools":{"cargo":"1.80.0"}}"#,
+);
+
+pub(super) const FIXTURE_ID: &str = "547bd58662e1d24e";
+
+pub(super) const OLD_FIXTURE_TEXT: &str = concat!(
     r#"{"check":{"definition":{"command":"cargo test"},"definition_hash":"ab12","id":"unit","kind":"test","level":"unit"},"#,
     r#""code":{"after":"beef","before":"c0de","clean":true,"commit":null,"cover":"whole","files":{"src/a.rs":"d1"},"paths":["src"],"sealed":false},"#,
     r#""log":{"chars":10,"hash":"ffee"},"machine":"m1","#,
@@ -63,5 +80,4 @@ pub(super) const FIXTURE_TEXT: &str = concat!(
     r#""tools":{"cargo":"1.80.0"}}"#,
 );
 
-/// The first 16 hex of `shasum -a 256` of `FIXTURE_TEXT`.
-pub(super) const FIXTURE_ID: &str = "6eaa04fe3e6e095c";
+pub(super) const OLD_FIXTURE_ID: &str = "6eaa04fe3e6e095c";

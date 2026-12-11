@@ -3,29 +3,44 @@ use std::collections::BTreeMap;
 use serde_json::json;
 
 use super::fixture_receipt::{fixture_receipt, FIXTURE_ID};
-use super::{seal_receipt, CodePart, OutsideEntry, OutsideState};
+use super::{seal_receipt, CodePart, CodeSize, OutsideEntry, OutsideState};
 
 #[test]
-fn its_json_keys_are_the_contract_names() {
-    let part = CodePart {
+fn its_json_keys_are_the_contract_names_with_size_only_when_known() {
+    let part = |files, size| CodePart {
         before: "c0de".into(),
         after: "beef".into(),
         cover: "declared".into(),
         paths: vec!["src".into()],
-        files: BTreeMap::from([("src/a".to_owned(), "d1".to_owned())]),
+        files,
+        size,
         commit: Some("abc".into()),
         clean: Some(false),
         sealed: true,
         outside: Vec::new(),
         ..Default::default()
     };
-    assert_eq!(
-        serde_json::to_value(&part).unwrap(),
-        json!({
-            "before": "c0de", "after": "beef", "cover": "declared", "paths": ["src"],
-            "files": {"src/a": "d1"}, "commit": "abc", "clean": false, "sealed": true
-        })
-    );
+    let rows = [
+        (
+            "files, no size",
+            part(BTreeMap::from([("src/a".to_owned(), "d1".to_owned())]), None),
+            json!({
+                "before": "c0de", "after": "beef", "cover": "declared", "paths": ["src"],
+                "files": {"src/a": "d1"}, "commit": "abc", "clean": false, "sealed": true
+            }),
+        ),
+        (
+            "no files, size",
+            part(BTreeMap::new(), Some(CodeSize { files: 1, bytes: 42 })),
+            json!({
+                "before": "c0de", "after": "beef", "cover": "declared", "paths": ["src"],
+                "files": {}, "size": {"files": 1, "bytes": 42}, "commit": "abc", "clean": false, "sealed": true
+            }),
+        ),
+    ];
+    for (case, part, expected) in rows {
+        assert_eq!(serde_json::to_value(&part).unwrap(), expected, "{case}");
+    }
 }
 
 fn lab_entry() -> OutsideEntry {

@@ -42,14 +42,13 @@ fn build_and_signature_are_left_out_when_none_and_written_when_set() {
 
 #[test]
 fn an_only_runs_names_are_in_the_text_and_the_id_only_when_present() {
-    // The fixture as an `--only` run of t::a and t::b (spec s7 `selection` row), written out by hand.
     const ONLY_TEXT: &str = concat!(
         r#"{"check":{"definition":{"command":"cargo test"},"definition_hash":"ab12","id":"unit","kind":"test","level":"unit"},"#,
         r#""code":{"after":"beef","before":"c0de","clean":true,"commit":null,"cover":"whole","files":{"src/a.rs":"d1"},"paths":["src"],"sealed":false},"#,
         r#""log":{"chars":10,"hash":"ffee"},"machine":"m1","only":["t::a","t::b"],"#,
         r#""outcome":{"exit_code":0,"reason":"no tests ran","verdict":"no tests"},"platform":"linux-x86_64","selection":"only","#,
         r#""tests":{"earlier_list":null,"failed":1,"failures":[{"message":"boom","name":"t::x","place":"src/a.rs:3"}],"list":"0011","missing":["t::gone"],"passed":0,"skipped":2},"#,
-        r#""time":{"build_seconds":null,"cpu_seconds":0.25,"load":2.0,"started_ms":1000,"wall_seconds":1.5},"#,
+        r#""time":{"build_seconds":null,"cpu_seconds":0.25,"load":2.0,"other_load":null,"started_ms":1000,"wall_seconds":1.5},"#,
         r#""tools":{"cargo":"1.80.0"}}"#,
     );
     let only = Receipt {
@@ -57,10 +56,9 @@ fn an_only_runs_names_are_in_the_text_and_the_id_only_when_present() {
         only: Some(vec!["t::a".into(), "t::b".into()]),
         ..fixture_receipt()
     };
-    // Each row: case, receipt, its text without id, its id (`shasum -a 256` of the text, first 16 hex).
     let rows = [
         ("without names: today's text and id", fixture_receipt(), FIXTURE_TEXT, FIXTURE_ID),
-        ("with names", only, ONLY_TEXT, "ee8ef6a95d2a84c9"),
+        ("with names", only, ONLY_TEXT, "5662615800778e00"),
     ];
     for (case, receipt, text, id) in rows {
         assert_eq!(receipt_text_without_id(&receipt), text, "{case}");

@@ -5,13 +5,10 @@ use crate::build::signature_valid;
 use super::fixture_receipt::fixture_receipt;
 use super::{full_receipt_from_bytes, id_matches_text, seal_full_receipt_built, DurationWord, Durations, FullReceipt, NotFinite, Number};
 
-/// The id and signature of the fixture sealed by build `b1` (`seal_receipt_built_tests`), worked out in the shell.
-const BUILT_ID: &str = "78d7482ae82b50fa";
-const BUILT_SIGNATURE: &str = "120f14b476f6c7786e317307bf3fd9210b43ef663855aa9092826ebb9f153892";
-/// The first 16 hex of `shasum -a 256` of that text with `"numbers":[{"name":"latency","unit":"ms","value":12.5}],`
-/// put after `"machine":"m1",`, and the HMAC under `build_key("b1")` over that id, worked out the same way.
-const NUMBERS_ID: &str = "52bb8fefb7dcb1c9";
-const NUMBERS_SIGNATURE: &str = "bac5a5dadf8398f9645673dff0e2bec730a75891f20d29875ca9bc1b6564d9b1";
+const BUILT_ID: &str = "382e2c232970c2cc";
+const BUILT_SIGNATURE: &str = "ddbfdfe02e1c05ae6ceaa6ddafcde249bd56e373613acbdf80bdf9f40d7255ac";
+const NUMBERS_ID: &str = "24d0a802d4e31703";
+const NUMBERS_SIGNATURE: &str = "bf99a2697414d006d4e3b0ceac4e0b8fe1c0969fcf9c6d53736f9d26605b432d";
 
 fn latency(value: f64) -> Number {
     Number { name: "latency".into(), value, unit: "ms".into() }

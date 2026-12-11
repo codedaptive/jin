@@ -10,6 +10,7 @@ mod answer_on_platform;
 mod answers_whole_run;
 mod caller_env_matches;
 mod change_kind;
+mod changed_files;
 mod changed_since;
 mod changed_since_digests;
 mod check_answer;
@@ -50,6 +51,7 @@ pub use answer_on_platform::answer_on_platform;
 pub(crate) use answers_whole_run::answers_whole_run;
 pub(crate) use caller_env_matches::caller_env_matches;
 pub use change_kind::ChangeKind;
+pub use changed_files::ChangedFiles;
 pub use changed_since::changed_since;
 pub use changed_since_digests::changed_since_digests;
 pub use check_answer::CheckAnswer;
@@ -102,6 +104,8 @@ mod answers_whole_run_tests;
 mod caller_env_matches_tests;
 #[cfg(test)]
 mod change_kind_tests;
+#[cfg(test)]
+mod changed_files_tests;
 #[cfg(test)]
 mod changed_since_digests_tests;
 #[cfg(test)]

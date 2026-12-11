@@ -55,7 +55,7 @@ pub(crate) fn test_receipt(
         selection: "all".into(),
         reach: None,
         only: None,
-        time: TimePart { started_ms, wall_seconds: 1.0, cpu_seconds: 1.0, build_seconds: None, load: None },
+        time: TimePart { started_ms, wall_seconds: 1.0, cpu_seconds: 1.0, build_seconds: None, load: None, other_load: None },
         durations: None,
         log: LogPart { chars: 0, hash: String::new() },
         build: None,

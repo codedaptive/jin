@@ -57,6 +57,7 @@ pub fn receipt(
             cpu_seconds: 0.5,
             build_seconds: None,
             load: None,
+            other_load: None,
         },
         durations: None,
         log: LogPart { chars: 3, hash: "abcd".into() },

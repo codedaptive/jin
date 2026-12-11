@@ -133,13 +133,9 @@ fn unsigned_receipt_keeps_id_and_omits_new_members() {
     let key = key(repo, &check);
     let (plain, names) = matching(&key, &check, 100);
     let mut receipt = plain.receipt;
-    // The empty log's part (its hash `shasum -a 256` of no bytes), the part `publish_fixture` seals in for its
-    // empty log, so publishing keeps the id.
     receipt.log = LogPart { chars: 0, hash: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855".into() };
     let sealed = seal_receipt(receipt);
-    // Computed outside the code: the first 16 hex of the SHA-256 of this receipt's sorted compact JSON without its id
-    // and signature.
-    const ID: &str = "a5c8f493845f5821";
+    const ID: &str = "2ce586237e08bae3";
     assert_eq!(sealed.receipt.id, ID, "{}", sealed.text);
     let value: serde_json::Value = serde_json::from_str(&sealed.text).unwrap();
     assert!(value.get("build").is_none());

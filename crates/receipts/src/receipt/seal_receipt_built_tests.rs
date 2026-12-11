@@ -5,11 +5,8 @@ use crate::build::signature_valid;
 use super::fixture_receipt::fixture_receipt;
 use super::{id_matches_text, receipt_from_bytes, receipt_id, seal_receipt_built, DurationWord, Durations, Receipt};
 
-/// The first 16 hex of `shasum -a 256` of `FIXTURE_TEXT` with `"build":"b1",` put first.
-const BUILT_ID: &str = "78d7482ae82b50fa";
-/// `printf '%s' 78d7482ae82b50fa | openssl dgst -sha256 -mac HMAC -macopt hexkey:<key>`, the key being
-/// `printf 'ccjin build key v1\0b1' | shasum -a 256`: the signature is made over the id.
-const BUILT_SIGNATURE: &str = "120f14b476f6c7786e317307bf3fd9210b43ef663855aa9092826ebb9f153892";
+const BUILT_ID: &str = "382e2c232970c2cc";
+const BUILT_SIGNATURE: &str = "ddbfdfe02e1c05ae6ceaa6ddafcde249bd56e373613acbdf80bdf9f40d7255ac";
 
 #[test]
 fn seal_receipt_built_sets_build_then_id_then_signature() {

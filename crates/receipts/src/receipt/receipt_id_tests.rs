@@ -30,14 +30,12 @@ fn any_other_change_changes_the_id() {
 
 #[test]
 fn a_reach_member_is_in_the_text_and_the_id_only_when_present() {
-    // `shasum -a 256` of FIXTURE_TEXT, first 16 hex: a receipt without a reach member keeps this id.
-    let plain_id = "6eaa04fe3e6e095c";
     let reach = Reach { base: "c0de".into(), tests: vec!["tests/a.rs".into()], base_receipt: json!({"id": "x"}) };
     for (member, has_reach) in [(None, false), (Some(reach), true)] {
         let mut receipt = fixture_receipt();
         receipt.reach = member;
         let text = receipt_text_without_id(&receipt);
         assert_eq!(text.contains("\"reach\":"), has_reach, "{text}");
-        assert_eq!(receipt_id(&receipt) == plain_id, !has_reach, "{text}");
+        assert_eq!(receipt_id(&receipt) == FIXTURE_ID, !has_reach, "{text}");
     }
 }

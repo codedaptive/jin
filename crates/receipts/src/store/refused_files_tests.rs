@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use crate::receipt::ReceiptFileError;
 
-use super::{IndexedFile, Store, StoreIndex};
+use super::{IndexedFile, ReceiptsMode, Store, StoreIndex};
 
 fn file(name: &str, outcome: Result<String, ReceiptFileError>) -> IndexedFile {
     IndexedFile { path: PathBuf::from(format!("/repo/validation/jin/unit/{name}")), stamp: None, outcome }
@@ -22,8 +22,14 @@ fn the_files_that_are_not_receipts_in_path_order() {
         ],
         ..StoreIndex::default()
     };
-    let store = Store { root: PathBuf::from("/repo"), base: PathBuf::from("/repo/.jin"), index };
+    let store =
+        Store { root: PathBuf::from("/repo"), base: PathBuf::from("/repo/.jin"), index, mode: ReceiptsMode::Shared };
     assert_eq!(store.refused_files(), vec![not_json, unreadable]);
-    let empty = Store { root: PathBuf::from("/repo"), base: PathBuf::from("/repo/.jin"), index: StoreIndex::default() };
+    let empty = Store {
+        root: PathBuf::from("/repo"),
+        base: PathBuf::from("/repo/.jin"),
+        index: StoreIndex::default(),
+        mode: ReceiptsMode::Shared,
+    };
     assert!(empty.refused_files().is_empty());
 }

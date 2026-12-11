@@ -2,6 +2,7 @@
 //! Over 150 lines: a bridge that only declares, mounts and re-exports this folder's files.
 
 mod all_kept;
+mod changed_files_since;
 mod check_lock_path;
 mod clear_dead_marks;
 mod clear_mark;
@@ -18,8 +19,12 @@ mod hold_index_lock;
 mod indexed_file;
 mod is_log_name;
 mod is_racy;
+mod kept_as_shared;
 mod is_receipt_id;
+mod keep_digests;
+mod kept_digests;
 mod layout;
+mod listed_test_names;
 mod load_index;
 mod lock_path;
 mod log;
@@ -29,6 +34,7 @@ mod moved_results;
 mod named_lists;
 mod old_enough;
 mod open_store;
+mod open_store_mode;
 mod publish_error;
 // Tested through its public form, `publish_staged`.
 mod publish_from;
@@ -41,6 +47,7 @@ mod published;
 mod receipt;
 mod receipt_folder;
 mod receipts;
+mod receipts_mode;
 mod refresh;
 mod refused;
 mod refused_copies;
@@ -53,6 +60,7 @@ mod remove_if_present;
 mod remove_orphan_scopes;
 mod remove_unnamed_lists;
 mod replaced_on_platform;
+mod replaces_named;
 mod results;
 mod same_entries;
 mod save_changed_index;
@@ -93,15 +101,18 @@ use indexed_file::IndexedFile;
 use is_log_name::is_log_name;
 use is_racy::is_racy;
 use is_receipt_id::is_receipt_id;
+pub(crate) use kept_as_shared::kept_as_shared;
 pub use layout::{MOVED_RESULTS, STORE_DIR};
 use load_index::load_index;
 use moved_at_ms::moved_at_ms;
 use named_lists::named_lists;
 use old_enough::old_enough;
 pub use open_store::open_store;
+pub use open_store_mode::open_store_mode;
 pub use publish_error::PublishError;
 pub use publish_locked_error::PublishLockedError;
 pub use published::Published;
+pub use receipts_mode::ReceiptsMode;
 pub use refused_copy::RefusedCopy;
 use refused_line::refused_line;
 use remove_if_present::remove_if_present;
@@ -139,6 +150,9 @@ use test_reach_receipt::test_reach_receipt;
 #[cfg(test)]
 mod all_kept_tests;
 #[cfg(test)]
+#[path = "changed_files_since_tests.rs"]
+mod changed_files_since_integration;
+#[cfg(test)]
 #[path = "clear_dead_marks_tests.rs"]
 mod clear_dead_marks_integration;
 #[cfg(test)]
@@ -159,6 +173,14 @@ mod is_log_name_tests;
 mod is_racy_tests;
 #[cfg(test)]
 mod is_receipt_id_tests;
+#[cfg(test)]
+#[path = "keep_digests_tests.rs"]
+mod keep_digests_integration;
+#[cfg(test)]
+#[path = "kept_digests_tests.rs"]
+mod kept_digests_integration;
+#[cfg(test)]
+mod kept_as_shared_tests;
 #[cfg(test)]
 mod layout_tests;
 #[cfg(test)]
@@ -182,6 +204,9 @@ mod old_enough_tests;
 #[path = "open_store_tests.rs"]
 mod open_store_integration;
 #[cfg(test)]
+#[path = "open_store_mode_tests.rs"]
+mod open_store_mode_integration;
+#[cfg(test)]
 mod publish_error_tests;
 #[cfg(test)]
 #[path = "publish_staged_tests.rs"]
@@ -194,6 +219,8 @@ mod receipt_integration;
 #[cfg(test)]
 #[path = "receipts_tests.rs"]
 mod receipts_integration;
+#[cfg(test)]
+mod receipts_mode_tests;
 #[cfg(test)]
 #[path = "results_tests.rs"]
 mod results_integration;
@@ -230,6 +257,8 @@ mod remove_unnamed_lists_integration;
 #[cfg(test)]
 #[path = "replaced_on_platform_tests.rs"]
 mod replaced_on_platform_integration;
+#[cfg(test)]
+mod replaces_named_tests;
 #[cfg(test)]
 mod same_entries_tests;
 #[cfg(test)]

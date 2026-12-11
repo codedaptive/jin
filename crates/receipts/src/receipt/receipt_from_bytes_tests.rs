@@ -1,11 +1,11 @@
 use std::path::Path;
 
-use super::fixture_receipt::{fixture_receipt, FIXTURE_ID, FIXTURE_TEXT};
+use super::fixture_receipt::{fixture_receipt, FIXTURE_ID, OLD_FIXTURE_ID, OLD_FIXTURE_TEXT};
 use super::{
     receipt_from_bytes, receipt_times, seal_receipt, Durations, ReceiptFileError, TimeAnswer, RECEIPT_TEXT_PARSES,
 };
 
-const NAMED: &str = "validation/jin/unit/6eaa04fe3e6e095c.json";
+const NAMED: &str = "validation/jin/unit/547bd58662e1d24e.json";
 
 #[test]
 fn sealed_bytes_under_their_id_read_back() {
@@ -16,13 +16,15 @@ fn sealed_bytes_under_their_id_read_back() {
 }
 
 #[test]
-fn old_text_without_flaky_keeps_its_id() {
-    let text = FIXTURE_TEXT.replace(r#""log":{"#, &format!(r#""id":"{FIXTURE_ID}","log":{{"#));
+fn old_text_without_flaky_or_other_load_keeps_its_id() {
+    let text = OLD_FIXTURE_TEXT.replace(r#""log":{"#, &format!(r#""id":"{OLD_FIXTURE_ID}","log":{{"#));
     let mut expected = fixture_receipt();
-    expected.id = FIXTURE_ID.into();
+    expected.id = OLD_FIXTURE_ID.into();
 
-    let receipt = receipt_from_bytes(Path::new(NAMED), text.as_bytes()).unwrap();
-    assert_eq!(receipt.id, FIXTURE_ID);
+    let path = format!("validation/jin/unit/{OLD_FIXTURE_ID}.json");
+    let receipt = receipt_from_bytes(Path::new(&path), text.as_bytes()).unwrap();
+    assert_eq!(receipt.id, OLD_FIXTURE_ID);
+    assert_eq!(receipt.time.other_load, None);
     assert_eq!(receipt.durations, None);
     assert_eq!(receipt_times(&receipt), Durations {
         wall: TimeAnswer::Measured(1.5), cpu: TimeAnswer::Measured(0.25), build: TimeAnswer::NotObserved,

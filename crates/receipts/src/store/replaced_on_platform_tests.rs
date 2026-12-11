@@ -55,3 +55,17 @@ fn replaced_on_platform_lists_the_checks_directory_receipts_of_the_key_and_platf
         assert_eq!(store.replaced_on_platform(check, key, platform), expected, "{case}");
     }
 }
+
+#[test]
+fn replaced_on_platform_leaves_out_a_store_only_whole_receipt_in_a_shared_store() {
+    let repo = TempDir::new().unwrap();
+    let (whole, _) = test_receipt("unit", LINUX, 1, Verdict::Proven, &["a"]);
+    let folder = repo.path().join(".jin/receipts/unit");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join(format!("{}.json", whole.receipt.id)), &whole.text).unwrap();
+    fs::write(folder.join(format!("{}.scope", whole.receipt.id)), "\"whole\"").unwrap();
+    let store = open_store(repo.path()).unwrap();
+    let key = ReceiptKey { code: "c0de".into(), definition: "ab12".into() };
+
+    assert_eq!(store.replaced_on_platform("unit", &key, LINUX), Vec::<String>::new());
+}

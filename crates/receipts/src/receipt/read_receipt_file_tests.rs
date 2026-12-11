@@ -20,7 +20,7 @@ fn write(dir: &TempDir, name: &str, text: &str) -> PathBuf {
 fn a_sealed_receipt_under_its_id_reads_back() {
     let dir = TempDir::new().unwrap();
     let sealed = seal_receipt(fixture_receipt());
-    let path = write(&dir, "6eaa04fe3e6e095c.json", &sealed.text);
+    let path = write(&dir, "547bd58662e1d24e.json", &sealed.text);
     assert_eq!(read_receipt_file(&path).unwrap(), sealed.receipt);
 }
 
@@ -60,7 +60,7 @@ fn an_edited_receipt_under_its_old_name_is_a_name_mismatch() {
     let dir = TempDir::new().unwrap();
     let mut value: Value = serde_json::from_str(&seal_receipt(fixture_receipt()).text).unwrap();
     value["outcome"]["verdict"] = json!("proven");
-    let path = write(&dir, "6eaa04fe3e6e095c.json", &value.to_string());
+    let path = write(&dir, "547bd58662e1d24e.json", &value.to_string());
     match read_receipt_file(&path) {
         Err(ReceiptFileError::NameMismatch { path: named, name, text_id }) => {
             assert_eq!(named, path);
@@ -76,14 +76,14 @@ fn an_edited_id_field_is_a_name_mismatch() {
     let dir = TempDir::new().unwrap();
     let mut value: Value = serde_json::from_str(&seal_receipt(fixture_receipt()).text).unwrap();
     value["id"] = json!("0000000000000000");
-    let path = write(&dir, "6eaa04fe3e6e095c.json", &value.to_string());
+    let path = write(&dir, "547bd58662e1d24e.json", &value.to_string());
     assert!(matches!(read_receipt_file(&path), Err(ReceiptFileError::NameMismatch { .. })));
 }
 
 #[test]
 fn text_that_is_not_json_is_not_json() {
     let dir = TempDir::new().unwrap();
-    let path = write(&dir, "6eaa04fe3e6e095c.json", "{\"half\": ");
+    let path = write(&dir, "547bd58662e1d24e.json", "{\"half\": ");
     assert_eq!(read_receipt_file(&path), Err(ReceiptFileError::NotJson { path }));
 }
 
@@ -98,14 +98,14 @@ fn a_matching_name_on_the_wrong_shape_is_a_bad_shape() {
 #[test]
 fn a_missing_file_is_an_io_error_naming_it() {
     let dir = TempDir::new().unwrap();
-    let path = dir.path().join("6eaa04fe3e6e095c.json");
+    let path = dir.path().join("547bd58662e1d24e.json");
     assert!(matches!(read_receipt_file(&path), Err(ReceiptFileError::Io { path: named, .. }) if named == path));
 }
 
 #[test]
 fn each_reader_parses_its_file_once() {
     let dir = TempDir::new().unwrap();
-    let path = write(&dir, "6eaa04fe3e6e095c.json", &seal_receipt(fixture_receipt()).text);
+    let path = write(&dir, "547bd58662e1d24e.json", &seal_receipt(fixture_receipt()).text);
     type Reader = fn(&std::path::Path) -> bool;
     let rows: [(&str, Reader); 2] = [
         ("read_receipt_file", |path| read_receipt_file(path).is_ok()),
