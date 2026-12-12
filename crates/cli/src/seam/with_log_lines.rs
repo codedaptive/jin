@@ -9,12 +9,12 @@ pub(super) fn with_log_lines(
     if report.verdict != Verdict::Receipt(receipts::Verdict::Failed) {
         return report;
     }
-    report.log_tail.clear();
+    report.log_tail = None;
     let bytes = if receipt.machine == here { log(&receipt.id) } else { Ok(None) };
     report.whole_output = Some(match bytes {
         Ok(Some(bytes)) => {
             if report.failures.is_empty() {
-                report.log_tail = log_tail(&bytes);
+                report.log_tail = Some(log_tail(&bytes));
             }
             format!("ccjin show {} --log", receipt.id)
         }

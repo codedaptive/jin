@@ -42,6 +42,6 @@ pub struct CheckReport {
     pub flaky_counts: bool,
     pub not_receipts: Vec<String>,
     pub rerun: Option<receipts::Mismatch>,
-    pub log_tail: Vec<String>,
+    pub log_tail: Option<Vec<String>>,
     pub whole_output: Option<String>,
 }

@@ -16,6 +16,8 @@ fn every_none_is_null_and_keys_keep_the_declared_order() {
         let tests = &members.iter().find(|(key, _)| key == "tests").unwrap().1;
         assert_eq!(json_text(tests), expected, "{name}");
     }
+    let empty = CheckReport { verdict: Verdict::Receipt(R::Failed), log_tail: Some(vec![]), ..CheckReport::default() };
+    assert!(json_text(&check_json(&empty)).contains(r#""failures":[],"log_tail":[],"flaky":[]"#));
     let unknown = CheckReport { changed_not_known: true, ..CheckReport::default() };
     assert!(json_text(&check_json(&unknown)).contains(r#""changed":[],"changed_not_known":true,"#));
     assert_eq!(
@@ -88,7 +90,7 @@ fn every_field_present() {
             recorded: "linux-x86_64".to_string(),
             current: "macos-arm64".to_string(),
         }),
-        log_tail: vec!["first line".into(), "last line".into()],
+        log_tail: Some(vec!["first line".into(), "last line".into()]),
         whole_output: Some("ccjin show 8b21d04c7e11a3f2 --log".into()),
     };
     assert_eq!(
