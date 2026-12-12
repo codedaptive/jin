@@ -46,16 +46,16 @@
     "level": "zone"
   },
   "code": {
-    "after": "444e93cae996982c0d1b9a5a781a5056344f4dc702d761a942a4d35eaf70c4d2",
-    "before": "444e93cae996982c0d1b9a5a781a5056344f4dc702d761a942a4d35eaf70c4d2",
+    "after": "817cd3fa6587a16cf9a443a2b1b428514845ebaed5192eab88fa483463ea48a4",
+    "before": "817cd3fa6587a16cf9a443a2b1b428514845ebaed5192eab88fa483463ea48a4",
     "clean": true,
-    "commit": "c5aafe537c41131af0f037804c45db6308a3b558",
+    "commit": "0cf5afa31885c558b3af6674a4d03b53367fb448",
     "cover": "package",
     "files": {
       ".gitattributes": "bc119c1363e341913f66a5eb3029f8a8196e1ca4455daaf8aec92dc5d3836961",
       ".gitignore": "44fc927c9005ee6fdb01d5810d6703d2398b9af06b06814d204cc9483c6d2e64",
-      "Cargo.lock": "3a289ee3ffb63a4577b761d1fb86cb101757093ecc5b6a44bfb31f1cb7b16b90",
-      "Cargo.toml": "19b2928a95fbfff4d96987f4effd6507c5a68ad35c179f3458a5befa03ae77b8",
+      "Cargo.lock": "56c573cecd9f9149278a06d30d60d1ccddcbe5176c48c115929be1ee762e539d",
+      "Cargo.toml": "da5740f1adf96041d236699cf4481e501331e8558257e033b95b5e1d88928ef7",
       "LICENSE": "b2af7992da6bef9961df449d7ada518cf62360ee76dc4c6c638419ac9d9fbc28",
       "Makefile": "c8bad45a6d5e55df5a20dd1b38e16f748e073338526aff7a1bd91b2c7e494fd8",
       "NOTICES": "ba7df89ae6b8d7ddd83ace6951b50992420f56d59107946613fa982702a6b230",
@@ -1349,35 +1349,35 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "d09ce9f5d1f1842d",
+  "id": "3fc6ceea2db60f79",
   "log": {
-    "chars": 32015,
-    "hash": "2c5e4735416e6587f22e893258b913d785346de53823cc2ebe518b27e6cac4c2"
+    "chars": 32105,
+    "hash": "e51203032b6bb810cb0c559e596ec4a174e9aa2e1f16b66343a5007d2e9685db"
   },
   "machine": "33874ca7ef37",
   "outcome": {
     "exit_code": 0,
-    "reason": "results that could not be read: zone-22647c88ce097d9e tests/zone/main.rs: the summary counts 100 passed and 0 failed, the test lines 98 passed and 0 failed",
+    "reason": "",
     "verdict": "proven"
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "06ae67ddedcdda8a291f18b909187aefc4a9bcf1b58901ee63e7038f987d5767",
+  "signature": "036b8482c9212ae56a5a0ca817a2eb901da7f43f4ee345ca959d8002ec1633af",
   "tests": {
-    "earlier_list": null,
+    "earlier_list": "8b209964d4c687c1",
     "failed": 0,
     "failures": [],
-    "list": "8b209964d4c687c1",
+    "list": "717a2f2a56d4d69a",
     "missing": [],
-    "passed": 306,
+    "passed": 307,
     "skipped": 0
   },
   "time": {
-    "build_seconds": 111.0,
-    "cpu_seconds": 30.57,
+    "build_seconds": 86.0,
+    "cpu_seconds": 30.86,
     "load": null,
-    "started_ms": 1797081891731,
-    "wall_seconds": 156.944185542
+    "started_ms": 1797084937605,
+    "wall_seconds": 127.111180167
   },
   "tools": {
     "cargo": "1.100.1",
