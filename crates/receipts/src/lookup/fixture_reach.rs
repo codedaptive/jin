@@ -16,6 +16,11 @@ pub(in crate::lookup) fn fixture_reach(
     let mut stored = fixture_stored(id, platform, started_ms, verdict);
     stored.scope = RunScope::Reach;
     stored.receipt.selection = "reach".into();
-    stored.receipt.reach = Some(Reach { base: "ba5e".into(), tests: Vec::new(), base_receipt });
+    stored.receipt.reach = Some(Reach {
+        base: "ba5e".into(),
+        tests: Vec::new(),
+        base_receipt,
+        completeness: Vec::new(),
+    });
     stored
 }

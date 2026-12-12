@@ -11,6 +11,7 @@ pub(crate) fn test_reach_receipt(sealed: &SealedReceipt, base: &str) -> SealedRe
         base: base.into(),
         tests: vec!["tests/a.rs".into()],
         base_receipt: json!({"id": "6eaa04fe3e6e095c"}),
+        completeness: Vec::new(),
     });
     seal_receipt(receipt)
 }

@@ -136,11 +136,13 @@ fn a_reach_runs_test_names_are_scrubbed_and_its_base_and_base_receipt_stay_as_gi
         base: "a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0".into(),
         tests: vec!["tests/a.rs".into(), TOKEN_NAME.into()],
         base_receipt: base_receipt.clone(),
+        completeness: Vec::new(),
     });
     let expected = Reach {
         base: "a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0".into(),
         tests: vec!["tests/a.rs".into(), TOKEN_NAME_HASH.into()],
         base_receipt,
+        completeness: Vec::new(),
     };
     assert_eq!(scrub_receipt(receipt, &ctx()).reach, Some(expected));
 }

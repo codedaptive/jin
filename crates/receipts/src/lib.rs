@@ -44,7 +44,7 @@ pub use directory::{
 };
 pub use entries::{commit_entries, EntriesError};
 pub use key::{check_definition_hash_with_index, check_key, make_key, DefinitionHash, KeyError, ReceiptKey};
-pub use lock::{acquire_lock, LockHeld, RunLock};
+pub use lock::{acquire_lock, run_token_name, LockHeld, RunLock};
 pub use lookup::{
     answer_on_platform, changed_since, changed_since_digests, check_rules_of, differing_caller_env, dispute_for_check,
     disputed_tests, flaky_counts, narrowed_candidates, narrowed_for_platforms, newest_counting, reach_answer,
@@ -52,7 +52,7 @@ pub use lookup::{
     CheckRules, Dispute, FileChange, Narrowing, Standing,
 };
 pub use platform::{current_platform, mismatch_of, now_ms, Here, Mismatch, UNREADABLE_VERSION};
-pub use process::{is_ancestor, process_alive};
+pub use process::process_alive;
 pub use proof::{
     base_receipt_at, base_receipt_at_narrowed, check_under, commit_check_files, disputed_tests_at_commit,
     proof_at_commit, proof_at_commit_local, proof_at_commit_with, CheckProof, CommitFiles, CommitFilesError, CommitProof,

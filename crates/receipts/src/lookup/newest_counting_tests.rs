@@ -21,7 +21,12 @@ fn newest_counting_picks_the_newest_receipt_that_counts() {
     let mut reach = at("a1", "linux", 10, Proven);
     reach.scope = RunScope::Reach;
     reach.receipt.selection = "reach".into();
-    reach.receipt.reach = Some(Reach { base: "ba5e".into(), tests: Vec::new(), base_receipt: json!({}) });
+    reach.receipt.reach = Some(Reach {
+        base: "ba5e".into(),
+        tests: Vec::new(),
+        base_receipt: json!({}),
+        completeness: Vec::new(),
+    });
     let rows: Vec<Row> = vec![
         ("no receipts", vec![], vec![], false, None),
         ("another key", vec![at("a1", "linux", 10, Proven), other_key], vec![], false, Some(("a1", true))),

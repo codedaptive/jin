@@ -20,6 +20,7 @@ mod staged_log;
 mod store_check_dir;
 mod store_side;
 mod write_back_narrowed_locked_parallel;
+mod write_back_reach_locked_parallel;
 mod write_back_when;
 
 use super::{hold_index_lock, is_receipt_id, layout, remove_unnamed_lists, ReceiptsMode, Store};

@@ -108,9 +108,10 @@ key::make_key_tests::bytes_and_the_same_hex_give_the_same_key
 key::make_key_tests::definition_bytes_are_hex_encoded
 key::make_key_tests::hex_parts_are_lowercased
 key::receipt_key_tests::its_json_keys_are_code_and_definition
+lock::holder_identity_tests::reads_only_a_matching_three_field_identity
 lock::lock_failure_tests::each_failure_gives_back_its_error_unchanged
-lock::nested_run_tests::names_the_enclosing_run_and_the_alternatives
-lock::token_names_holder_tests::only_an_existing_token_in_this_store_names_the_holder
+lock::run_token_name_tests::formats_the_pid_and_padded_lowercase_hex
+lock::run_token_pid_tests::reads_only_run_token_names
 lock::wait_pause_tests::polling_is_bounded_in_milliseconds
 lookup::admits_where_made_tests::admits_where_made_judges_another_platform_as_recorded
 lookup::agreeing_older_tests::agreeing_older_returns_the_older_receipts_a_newer_valid_one_makes_removable
@@ -129,6 +130,7 @@ lookup::changed_since_tests::an_ignored_file_is_not_a_change
 lookup::changed_since_tests::jin_paths_are_never_reported
 lookup::changed_since_tests::the_same_files_change_nothing
 lookup::check_rules_of_tests::check_rules_of_copies_platforms_and_flaky_ok_and_defaults_fresh_by_kind
+lookup::class_of_tests::class_of_rows
 lookup::counts_for_check_tests::counts_for_check_applies_the_key_and_named_platforms
 lookup::counts_for_key_tests::a_receipt_with_another_key_does_not_count
 lookup::counts_for_key_tests::a_whole_run_with_the_key_counts
@@ -227,6 +229,7 @@ receipt::tests_mount::outcome_tests::its_json_keys_are_the_contract_names
 receipt::tests_mount::outside_entry_tests::its_json_words_are_the_entry_and_its_state
 receipt::tests_mount::outside_state_tests::each_kind_has_its_json_words_and_reads_back_equal
 receipt::tests_mount::present_tests::present_reads_absent_null_and_a_value_apart
+receipt::tests_mount::reach_tests::completeness_round_trips_without_changing_legacy_bytes
 receipt::tests_mount::reach_tests::its_json_has_the_contract_keys_and_reads_back_whole
 receipt::tests_mount::receipt_and_replaces_from_bytes_tests::a_text_that_repeats_replaces_is_a_bad_shape_for_the_head_reader
 receipt::tests_mount::receipt_and_replaces_from_bytes_tests::receipt_and_replaces_from_bytes_gives_both_or_the_same_refusal
@@ -419,7 +422,7 @@ store::names::named_lists_tests::named_lists_follows_list_earlier_list_and_carri
 store::publish::publish_error_display_tests::a_changed_log_names_its_path
 store::publish::publish_error_display_tests::a_list_mismatch_names_both_hashes
 store::publish::publish_error_display_tests::a_not_settled_store_says_nothing_is_written
-store::publish::publish_error_error_tests::publish_errors_keep_their_message_and_have_no_source
+store::publish::publish_error_error_tests::publish_errors_have_no_source
 store::publish::publish_error_from_io_tests::an_io_error_keeps_its_message
 store::publish::published_tests::a_cloned_published_equals_the_original
 store::publish::published_tests::a_different_shared_flag_or_removed_list_differs
@@ -431,7 +434,6 @@ store::sweep::is_log_name_tests::is_log_name_takes_only_a_receipt_id_dot_log
 store::sweep::moved_at_ms_tests::moved_at_ms_reads_millis_or_millis_dash_n_only
 store::sweep::old_enough_tests::old_enough_is_true_only_past_the_age
 store::times::test_time_tests::test_time_json_shape
-store::times::test_times_error_display_tests::display_names_the_invalid_id
 store::times::test_times_error_error_tests::test_times_errors_keep_their_message_and_have_no_source
 store::times::test_times_error_from_io_tests::from_io_keeps_the_error_text
 test_names::missing_tests_tests::missing_tests_compare_names_in_stored_form

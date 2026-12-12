@@ -19,11 +19,12 @@ impl Store {
         interval: Duration,
         on_wait: &mut dyn FnMut(Duration),
         writable: &dyn Fn(&StoredReceipt) -> bool,
+        stands_over: &dyn Fn(&StoredReceipt) -> bool,
     ) -> io::Result<bool> {
         if matches!(self.mode, ReceiptsMode::Local { .. }) {
             return Ok(self.receipt(id).is_some_and(|stored| stored.in_directory));
         }
-        let check_id = match decide(self, id, writable) {
+        let check_id = match decide(self, id, writable, stands_over) {
             ControlFlow::Break(answer) => return Ok(answer),
             ControlFlow::Continue(stored) => stored.receipt.check.id,
         };
@@ -35,7 +36,7 @@ impl Store {
         }
         let _locks = take_run_locks(&self.lock_path(), &self.check_lock_path(&check_id), parallel, interval, on_wait)?;
         self.refresh();
-        let stored = match decide(self, id, writable) {
+        let stored = match decide(self, id, writable, stands_over) {
             ControlFlow::Break(answer) => return Ok(answer),
             ControlFlow::Continue(stored) => stored,
         };
@@ -49,26 +50,31 @@ impl Store {
     }
 }
 
-/// `to_write`'s decision on receipt `id`, then the answer false when a later receipt of its key is in the directory on
-/// its platform, whatever its build, signature or outside state.
-fn decide(store: &Store, id: &str, writable: &dyn Fn(&StoredReceipt) -> bool) -> ControlFlow<bool, StoredReceipt> {
+fn decide(
+    store: &Store,
+    id: &str,
+    writable: &dyn Fn(&StoredReceipt) -> bool,
+    stands_over: &dyn Fn(&StoredReceipt) -> bool,
+) -> ControlFlow<bool, StoredReceipt> {
     let stored = to_write(store.receipt(id), writable)?;
-    if later_same_key_stands(&store.receipts(&stored.receipt.check.id), &stored) {
+    if later_same_key_stands(&store.receipts(&stored.receipt.check.id), &stored, stands_over) {
         return ControlFlow::Break(false);
     }
     ControlFlow::Continue(stored)
 }
 
-/// Whether `receipts` holds one in the directory for `stored`'s platform and key that started after it (equal start
-/// times: the greater id), whatever its build, signature or outside state: where more than one receipt for a platform
-/// matches the code, the one that started last stands (spec s7).
-fn later_same_key_stands(receipts: &[StoredReceipt], stored: &StoredReceipt) -> bool {
+fn later_same_key_stands(
+    receipts: &[StoredReceipt],
+    stored: &StoredReceipt,
+    stands_over: &dyn Fn(&StoredReceipt) -> bool,
+) -> bool {
     let key = key_of(&stored.receipt);
     receipts.iter().any(|it| {
         it.in_directory
             && it.receipt.platform == stored.receipt.platform
             && key_of(&it.receipt) == key
             && started_order(it, stored) == Ordering::Greater
+            && stands_over(it)
     })
 }
 

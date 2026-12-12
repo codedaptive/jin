@@ -91,7 +91,12 @@ fn answer_on_platform_selects_an_answer_with_no_platforms_named() {
     // A proven reach receipt on the key, stored with scope `Whole`: the reach member alone keeps it from answering.
     let mut reach = at("a1", LINUX, 10, Verdict::Proven);
     reach.receipt.selection = "reach".into();
-    reach.receipt.reach = Some(Reach { base: "ba5e".into(), tests: Vec::new(), base_receipt: json!({}) });
+    reach.receipt.reach = Some(Reach {
+        base: "ba5e".into(),
+        tests: Vec::new(),
+        base_receipt: json!({}),
+        completeness: Vec::new(),
+    });
     // Each row: name, receipts, key, expected (id, platform, in_directory); every row runs under
     // CheckRules::default(), so no platforms are named.
     let rows = [

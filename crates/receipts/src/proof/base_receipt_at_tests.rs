@@ -44,7 +44,12 @@ fn base_repo(repo: &Path, held: Option<&Held>) -> (checks::Check, ReceiptKey, Op
         receipt.check.definition_hash = key.definition.clone();
         if held.reach {
             receipt.selection = "reach".into();
-            receipt.reach = Some(Reach { base: "b45e".into(), tests: vec!["src".into()], base_receipt: json!({}) });
+            receipt.reach = Some(Reach {
+                base: "b45e".into(),
+                tests: vec!["src".into()],
+                base_receipt: json!({}),
+                completeness: Vec::new(),
+            });
         }
         let full = FullReceipt {
             receipt,

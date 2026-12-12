@@ -59,4 +59,6 @@ mod integration {
     mod staged_run_locked_cases;
     #[path = "../tests/lock/write_back_narrowed_locked_parallel_tests.rs"]
     mod write_back_narrowed_locked_parallel_cases;
+    #[path = "../tests/lock/write_back_reach_locked_parallel_tests.rs"]
+    mod write_back_reach_locked_parallel_cases;
 }

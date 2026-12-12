@@ -1,8 +1,8 @@
 use std::cmp::Ordering;
 
-use crate::receipt::{key_of, RunScope, StoredReceipt, Verdict};
+use crate::receipt::{key_of, StoredReceipt};
 
-use super::{admits_where_made, on_here_platform, started_order, Narrowing};
+use super::{admits_where_made, class_of, on_here_platform, started_order, Narrowing};
 
 /// The candidates `narrowing` admits for a check naming `platforms` (`CheckRules.platforms`), cloned, in their order:
 /// a receipt is kept when `admits_where_made` accepts it and no candidate the narrowing refuses competes with it and
@@ -61,30 +61,8 @@ pub fn narrowed_for_platforms(
         .collect()
 }
 
-/// The kind of attempt a receipt is, for which receipts shadow which.
-#[derive(PartialEq)]
-enum Class<'a> {
-    Whole,
-    Reach(&'a str),
-}
-
-/// A receipt's class; `None` for one no lookup counts: `not available`, a `--failed`, `--only` or `reproduce` run, a
-/// receipt with `only` names under any scope, a reach member stored under another scope, or a `Reach` scope without a
-/// reach member.
-fn class(stored: &StoredReceipt) -> Option<Class<'_>> {
-    if stored.receipt.outcome.verdict == Verdict::NotAvailable || stored.receipt.only.is_some() {
-        return None;
-    }
-    match (&stored.scope, &stored.receipt.reach) {
-        (RunScope::Whole | RunScope::NoCheckFile, None) => Some(Class::Whole),
-        (RunScope::Reach, Some(reach)) => Some(Class::Reach(&reach.base)),
-        _ => None,
-    }
-}
-
-/// Whether two receipts are attempts at the same thing: one key, one platform, one class.
 fn competes(a: &StoredReceipt, b: &StoredReceipt) -> bool {
-    class(a).is_some_and(|kind| class(b) == Some(kind))
+    class_of(a).is_some_and(|kind| class_of(b) == Some(kind))
         && a.receipt.platform == b.receipt.platform
         && key_of(&a.receipt) == key_of(&b.receipt)
 }

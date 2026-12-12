@@ -19,7 +19,12 @@ fn governing_receipt_rows() {
         let mut receipt = r(code, platform, started, verdict);
         receipt.selection = "reach".into();
         receipt.reach =
-            Some(Reach { base: "b45e".into(), tests: vec!["tests/a.rs".into()], base_receipt: serde_json::json!({}) });
+            Some(Reach {
+                base: "b45e".into(),
+                tests: vec!["tests/a.rs".into()],
+                base_receipt: serde_json::json!({}),
+                completeness: Vec::new(),
+            });
         receipt
     };
     let only = |code: &str, platform: &str, started: u64, verdict: Verdict| -> Receipt {

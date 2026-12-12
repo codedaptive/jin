@@ -62,7 +62,12 @@ pub fn base_receipt_at_narrowed(
     let Ok(base_receipt) = serde_json::from_slice(&bytes) else {
         return Ok(None);
     };
-    Ok(Some(Reach { base: read.commit.clone(), tests: Vec::new(), base_receipt }))
+    Ok(Some(Reach {
+        base: read.commit.clone(),
+        tests: Vec::new(),
+        base_receipt,
+        completeness: Vec::new(),
+    }))
 }
 
 /// Whether any refused file, whatever the refusal (git could not read its blob, or its text is not a receipt), lies in
