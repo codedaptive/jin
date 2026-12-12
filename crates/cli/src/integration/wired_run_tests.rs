@@ -108,7 +108,10 @@ fn wired_run_records_the_package_cover_from_the_before_read() {
                 }
             };
             let receipt: serde_json::Value = serde_json::from_slice(&std::fs::read(receipt_path).unwrap()).unwrap();
-            let files: Vec<_> = receipt["code"]["files"].as_object().unwrap().keys().map(String::as_str).collect();
+            let digests: std::collections::BTreeMap<String, String> = serde_json::from_slice(
+                &std::fs::read(repo.0.join(format!(".jin/digests/{}.json", receipt["id"].as_str().unwrap()))).unwrap(),
+            ).unwrap();
+            let files: Vec<_> = digests.into_keys().collect();
             assert_eq!(files, [
                 "Cargo.lock", "Cargo.toml", "crates/a/Cargo.toml", "crates/a/src/lib.rs",
                 "crates/b/Cargo.toml", "crates/b/src/lib.rs",
