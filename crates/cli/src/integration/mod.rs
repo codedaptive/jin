@@ -7,6 +7,7 @@
 mod broken_run_moved_results_tests;
 mod caller_env_verb_tests;
 mod checks_verb_tests;
+mod checks_verb_signature_tests;
 #[cfg(unix)]
 mod child_path;
 mod clean_verb_tests;
