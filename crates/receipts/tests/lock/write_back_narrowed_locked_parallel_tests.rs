@@ -7,7 +7,7 @@ use serde_json::json;
 use tempfile::TempDir;
 
 use receipts::{
-    current_platform, open_store, seal_receipt, seal_receipt_built, Narrowing, RunScope, SealedReceipt, Store, Verdict,
+    current_platform, key_of, open_store, seal_receipt, seal_receipt_built, Narrowing, RunScope, SealedReceipt, Store, Verdict,
 };
 
 use crate::directory::test_receipt;
@@ -29,7 +29,6 @@ fn signed_whole(store: &mut Store, platform: &str, started_ms: u64, name: &str, 
     publish_fixture(store, &sealed, &names, RunScope::Whole, b"", &json!([{ "name": results }])).unwrap().0
 }
 
-/// The parallel write-back of `id` under the default narrowing, counting the lock waits in `waits`.
 fn write_back(store: &mut Store, id: &str, parallel: bool, waits: &mut u32) -> bool {
     let narrowing = Narrowing::default();
     store
@@ -65,18 +64,23 @@ fn snapshot(root: &Path) -> BTreeMap<PathBuf, Option<Vec<u8>>> {
 }
 
 #[test]
-fn a_write_back_removes_an_older_other_key_receipt_and_leaves_a_newer_one() {
-    each_row(vec![("parallel", true), ("not parallel", false)], |case, parallel| {
+fn a_write_back_for_its_own_key_removes_an_older_other_key_receipt() {
+    each_row(vec![
+        ("parallel", (true, "same")),
+        ("not parallel", (false, "same")),
+        ("other code parallel", (true, "code")),
+        ("other code not parallel", (false, "code")),
+        ("other definition parallel", (true, "definition")),
+        ("other definition not parallel", (false, "definition")),
+    ], |case, (parallel, key_kind)| {
         let repo = TempDir::new().unwrap();
         let mut store = open_store(repo.path()).unwrap();
         let a = signed_whole(&mut store, &current_platform(), 2, "t::a", "t::a");
-        // Of other code and started before `a`: its whole run takes `a` out of the directory.
         let (older, names) = of_code(1, "d1ff", "t::o");
         let (older, _) =
             publish_fixture(&mut store, &older, &names, RunScope::Whole, b"", &json!([{"name": "t::o"}])).unwrap();
         let other = if current_platform() == "linux-x86_64" { "macos-arm64" } else { "linux-x86_64" };
         let elsewhere = signed_whole(&mut store, other, 3, "t::c", "t::c");
-        // Of other code and started after `a`, put in the directory as a pull would.
         let (newer, _) = of_code(5, "e0e0", "t::n");
         let folder = repo.path().join("validation/jin/unit");
         fs::write(folder.join(format!("{}.json", newer.receipt.id)), &newer.text).unwrap();
@@ -84,7 +88,22 @@ fn a_write_back_removes_an_older_other_key_receipt_and_leaves_a_newer_one() {
         assert!(!store.receipt(&a.receipt.id).unwrap().in_directory, "{case}: setup");
         assert!(list(&older).is_file(), "{case}: setup");
 
-        assert!(write_back(&mut store, &a.receipt.id, parallel, &mut 0), "{case}");
+        let mut key = key_of(&a.receipt);
+        match key_kind {
+            "code" => key.code = "0ther".into(),
+            "definition" => key.definition = "0ther".into(),
+            _ => {}
+        }
+        let before = snapshot(&repo.path().join("validation/jin"));
+        let written = store.write_back_narrowed_locked_parallel_for_key(
+            &a.receipt.id, &key, &Narrowing::default(), parallel, Duration::from_millis(10), &mut |_| {},
+        ).unwrap();
+        assert_eq!(written, key_kind == "same", "{case}");
+        if key_kind != "same" {
+            assert_eq!(snapshot(&repo.path().join("validation/jin")), before, "{case}");
+            assert!(!store.lock_path().exists(), "{case}: lock");
+            return;
+        }
 
         assert_eq!(fs::read(folder.join(format!("{}.json", a.receipt.id))).unwrap(), a.text.as_bytes(), "{case}");
         assert_eq!(fs::read(list(&a)).unwrap(), b"t::a\n", "{case}: list");

@@ -129,20 +129,20 @@ fn a_long_reason_is_cut() {
 }
 
 #[test]
-fn a_reach_runs_test_names_are_scrubbed_and_its_base_and_base_receipt_stay_as_given() {
+fn reach_test_names_and_completeness_are_scrubbed_but_base_and_base_receipt_stay_as_given() {
     let base_receipt = json!({"machine": "buildbox-7", "tests": {"missing": [TOKEN_NAME]}});
     let mut receipt = unscrubbed();
     receipt.reach = Some(Reach {
         base: "a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0".into(),
         tests: vec!["tests/a.rs".into(), TOKEN_NAME.into()],
         base_receipt: base_receipt.clone(),
-        completeness: Vec::new(),
+        completeness: vec!["/Users/someone/x unreadable".into(), "s3cr3tvalue".into()],
     });
     let expected = Reach {
         base: "a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0".into(),
         tests: vec!["tests/a.rs".into(), TOKEN_NAME_HASH.into()],
         base_receipt,
-        completeness: Vec::new(),
+        completeness: vec!["[path] unreadable".into(), "[env]".into()],
     };
     assert_eq!(scrub_receipt(receipt, &ctx()).reach, Some(expected));
 }

@@ -1,15 +1,18 @@
 use std::io;
 use std::time::Duration;
 
+use crate::key::ReceiptKey;
 use crate::lookup::{class_of, narrowing_admits, Class, Narrowing};
-use crate::receipt::RunScope;
+use crate::receipt::{key_of, RunScope};
 
 use super::Store;
 
 impl Store {
+    #[allow(clippy::too_many_arguments)]
     pub fn write_back_reach_locked_parallel(
         &mut self,
         id: &str,
+        key: &ReceiptKey,
         narrowing: &Narrowing,
         base: &str,
         parallel: bool,
@@ -27,6 +30,7 @@ impl Store {
             &|stored| {
                 stored.scope == RunScope::Reach
                     && class_of(stored) == Some(Class::Reach(base))
+                    && key_of(&stored.receipt) == *key
                     && narrowing_admits(&stored.receipt, narrowing)
             },
             &|later| matches!(class_of(later), Some(Class::Whole)) || class_of(later) == Some(Class::Reach(base)),

@@ -3,7 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use receipts::{current_platform, open_store, seal_receipt, seal_receipt_built, Narrowing, RunScope, SealedReceipt, Verdict};
+use receipts::{current_platform, key_of, open_store, seal_receipt, seal_receipt_built, Narrowing, RunScope, SealedReceipt, Verdict};
 use serde_json::json;
 use tempfile::TempDir;
 
@@ -42,19 +42,33 @@ fn snapshot(root: &Path) -> BTreeMap<PathBuf, Option<Vec<u8>>> {
 #[test]
 fn write_back_reach_locked_parallel() {
     let rows = [
-        ("matching base", BASE, None, true),
-        ("different requested base", OTHER_BASE, None, false),
-        ("newer other base reach", BASE, Some("other"), true),
-        ("newer same base reach", BASE, Some("same"), false),
-        ("newer whole", BASE, Some("whole"), false),
+        ("matching base", BASE, None, "same", true),
+        ("different requested base", OTHER_BASE, None, "same", false),
+        ("newer other base reach", BASE, Some("other"), "same", true),
+        ("newer same base reach", BASE, Some("same"), "same", false),
+        ("newer whole", BASE, Some("whole"), "same", false),
+        ("other code", BASE, None, "other", false),
+        ("base receipt key", BASE, None, "base", false),
     ];
     let mut failed = Vec::new();
-    for (case, base, newer, expected) in rows {
+    for (case, base, newer, key_kind, expected) in rows {
         for parallel in [false, true] {
             if std::thread::spawn(move || {
                 let repo = TempDir::new().unwrap();
                 let mut store = open_store(repo.path()).unwrap();
                 let (target, names) = reach(2, BASE);
+                let base_receipt = &target.receipt.reach.as_ref().unwrap().base_receipt;
+                let base_key = key_of(&test_receipt("unit", &current_platform(), 2, Verdict::Proven, &["t::a"]).0.receipt);
+                assert_eq!(base_receipt["code"]["before"], base_key.code, "{case}: base code");
+                assert_eq!(base_receipt["check"]["definition_hash"], base_key.definition, "{case}: base definition");
+                let target = if key_kind == "base" {
+                    let mut receipt = target.receipt;
+                    receipt.code.before = "d1fe".into();
+                    receipt.code.after = "d1fe".into();
+                    seal_receipt_built(receipt, "build-one")
+                } else {
+                    target
+                };
                 let (target, _) = publish_fixture(
                     &mut store, &target, &names, RunScope::Reach, b"", &json!([{"name": "t::a"}]),
                 ).unwrap();
@@ -82,8 +96,17 @@ fn write_back_reach_locked_parallel() {
                     store.refresh();
                 }
                 let before = snapshot(&directory);
+                let mut key = key_of(&target.receipt);
+                match key_kind {
+                    "other" => key.code = "0ther".into(),
+                    "base" => {
+                        assert_ne!(key, base_key, "{case}: setup");
+                        key = base_key;
+                    }
+                    _ => {}
+                }
                 let answer = store.write_back_reach_locked_parallel(
-                    &target.receipt.id, &Narrowing::default(), base, parallel, Duration::from_millis(10), &mut |_| {},
+                    &target.receipt.id, &key, &Narrowing::default(), base, parallel, Duration::from_millis(10), &mut |_| {},
                 ).unwrap();
                 assert_eq!(answer, expected, "{case}, parallel={parallel}");
                 if expected {
@@ -91,7 +114,7 @@ fn write_back_reach_locked_parallel() {
                 } else {
                     assert!(!file.exists(), "{case}");
                     assert_eq!(snapshot(&directory), before, "{case}");
-                    if base == OTHER_BASE {
+                    if base == OTHER_BASE || key_kind != "same" {
                         assert!(!store.lock_path().exists(), "{case}: lock");
                     }
                 }

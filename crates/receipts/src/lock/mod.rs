@@ -46,9 +46,6 @@ use queue_front::queue_front;
 #[path = "held_by_enclosing_run_tests.rs"]
 mod held_by_enclosing_run_integration;
 #[cfg(test)]
-#[path = "held_run_lock_tests.rs"]
-mod held_run_lock_integration;
-#[cfg(test)]
 mod holder_identity_tests;
 #[cfg(test)]
 mod lock_failure_tests;

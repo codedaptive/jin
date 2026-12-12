@@ -26,6 +26,13 @@ mod store {
     pub(crate) use test_reach_receipt::test_reach_receipt;
     pub use receipts::{PublishError, Published, Store};
 }
+#[path = "../../src/lock"]
+mod lock {
+    use receipts::LockHeld;
+    #[allow(dead_code)]
+    mod held_run_lock;
+    pub(crate) use held_run_lock::HeldRunLock;
+}
 mod build {
     pub use receipts::signature_valid;
 }
@@ -37,10 +44,13 @@ mod test_names {
 /// leaves the library's unit tests out. Their `super::` imports resolve to the `use` line at the top of this module.
 #[path = "../../src"]
 mod integration {
+    use crate::lock::HeldRunLock;
     use receipts::{acquire_lock, run_locked_staged, RunAnswer, RunError, StagedRunOutput};
 
     #[path = "lock/acquire_lock_tests.rs"]
     mod acquire_lock_cases;
+    #[path = "lock/held_run_lock_tests.rs"]
+    mod held_run_lock_cases;
     #[path = "lock/lock_held_tests.rs"]
     mod lock_held_cases;
     #[path = "lock/run_lock_tests.rs"]
