@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use super::scratch_repo::Scratch;
 use crate::args::{InstallArgs, UninstallArgs};
-use crate::install::{install_answer, uninstall_answer, InstallHost};
+use crate::install::{install_answer, uninstall_answer, Harness, InstallHost};
 use crate::verbs::Answer;
 
 const EXE: &[u8] = b"fake ccjin executable\n";
@@ -89,6 +89,45 @@ fn snapshot(root: &Path) -> BTreeMap<PathBuf, Entry> {
 fn success(answer: &Answer) {
     assert_eq!(answer.code, 0, "{}", answer.stdout);
     assert!(answer.stdout.lines().last().unwrap().starts_with("next: "), "{}", answer.stdout);
+}
+
+macro_rules! install_target_cases {
+    ($( $name:ident: $targets:expr, $claude:expr, $codex:expr, $grok:expr; )*) => { $(
+        #[test]
+        fn $name() {
+            let f = Fixture::new();
+            for folder in [".claude", ".codex", ".grok", ".cursor"] {
+                fs::create_dir(f.host.home.join(folder)).unwrap();
+            }
+            let args = InstallArgs { no_place: false, targets: $targets, local: false, yes: true, json: false };
+            success(&install_answer(&args, &f.host, &mut |_| panic!("unexpected picker")));
+            for (folder, expected) in [
+                (".claude", $claude), (".codex", $codex), (".grok", $grok), (".cursor", false),
+            ] {
+                assert_eq!(f.host.home.join(folder).join("skills/ccjin/SKILL.md").is_file(), expected, "{folder}");
+                if !expected {
+                    assert!(!f.host.home.join(folder).join("skills").exists(), "{folder}");
+                }
+            }
+        }
+    )* };
+}
+
+install_target_cases! {
+    install_verb_target_claude: Some(vec![Harness::Claude]), true, false, false;
+    install_verb_target_codex: Some(vec![Harness::Codex]), false, true, false;
+    install_verb_target_grok: Some(vec![Harness::Grok]), false, false, true;
+    install_verb_yes_detects_grok: None, true, true, true;
+}
+
+#[test]
+fn uninstall_verb_removes_legacy_cursor_skill() {
+    let f = Fixture::new();
+    let skill = f.host.home.join(".cursor/skills/ccjin/SKILL.md");
+    f.root.write("home/.cursor/skills/ccjin/SKILL.md", "old skill\n");
+    f.root.write("home/.local/state/ccjin/installed", &format!("file {}\n", skill.display()));
+    success(&f.uninstall(false));
+    assert!(!skill.exists());
 }
 
 #[test]

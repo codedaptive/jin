@@ -36,7 +36,7 @@ fn carries_each_command_exit_code_and_the_savings_switch() {
         ("clean", "`ccjin clean [--older-than <time>] [--json]`"),
         (
             "install",
-            "`ccjin install [--no-place] [--target claude,codex,cursor] [--mode skill] [--location local] [-y] [--json]`",
+            "`ccjin install [--no-place] [--target claude,codex,grok] [--mode skill] [--location local] [-y] [--json]`",
         ),
         ("uninstall", "`ccjin uninstall [--json]`"),
         ("help", "`ccjin help`"),

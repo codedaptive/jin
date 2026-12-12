@@ -1,5 +1,4 @@
-//! run_locked: one run of a check under the run locks its `parallel` flag asks for, and the receipt it keeps
-//! (spec s7, s8, s11).
+use super::store_mode::store_mode;
 use super::outside_reads::OutsideReads;
 use super::replaces_and_settles::replaces_and_settles;
 use super::run_inputs_for::run_inputs_for;
@@ -11,7 +10,7 @@ use super::unrun_names::unrun_names;
 use crate::proof::cover_refs_with;
 use crate::record::{receipt_from_run, RunInputs};
 use receipts::{
-    now_ms, open_store, read_test_list, run_locked_staged, ReceiptKey, RunAnswer, RunError, RunScope, StagedRunOutput,
+    now_ms, open_store_mode, read_test_list, run_locked_staged, ReceiptKey, RunAnswer, RunError, RunScope, StagedRunOutput,
     Store, Verdict,
 };
 use runners::measure::{run_measure_and_versions_from, MeasureRun};
@@ -19,34 +18,8 @@ use runners::{CoveredCode, RunOptions, Watch};
 use std::path::PathBuf;
 use std::time::Duration;
 
-/// How often a caller waiting on the run already going in the folder says so on stderr (spec s11).
 pub(super) const WAIT_LINE_EVERY: Duration = Duration::from_secs(10);
 
-/// Runs the plan's check through `receipts::run_locked_staged`: a parallel check takes only its own lock and never
-/// waits for another check; a non-parallel one takes the folder's lock, then its own. A waiting caller is answered by
-/// the first run's receipt for the same key when the plan's narrowing (`run_narrowing`) admits it
-/// (another build's, an unsigned one, or under `here` one made with other tools, or under other outside state, leaves
-/// the caller to run itself), and told on stderr at each interval that it waits. The run is keyed on the covered code
-/// already read. It is compared with the test list of the latest whole-run receipt on its platform where
-/// validation/jin/ still holds it; its log and scratch are in a `RunScratch`. Once the run has finished, its log is
-/// staged into the store (`staged_log_of`): the receipt is sealed from the staged copy's log part, its build time is
-/// read from that copy before it is published, and the copy itself is what the store keeps, so no log text is held. A
-/// staged log that is not the receipt's log part is refused at publishing and comes back as `RunError::Publish`. The
-/// check runs through `runners::measure::run_measure_and_versions_from` with the numbers the plan's index reads for it
-/// (`CheckIndex::measure_numbers`), given the before read and its package paths as one pair: it resolves no package
-/// of its own, and its after-run hash is taken over those paths. The receipt's files are
-/// taken over the before code's covered entries and the plan's package paths, both read before the run, so nothing
-/// the run changes on disk moves them. A check that is not a measure gets `run_check`'s run and no numbers; a measure
-/// is run as a command and its verdict read from the numbers it printed (spec s15: proven, failed past a limit,
-/// broken when one is missing). Its receipt names in `replaces` every same-key directory receipt of the check on this
-/// platform, read under the lock from a store opened afresh there (a whole run's only), with the plan's `settles`,
-/// the dispute it settles, named in both (`replaces_and_settles`; a not-available run names neither); the numbers a
-/// measure printed; and, as its tools, the versions that run asked (inside the sealed copy for a sealed run; none for
-/// a run that never started). Its `code.outside` is the outside inputs read under the locks, just before the run
-/// (`OutsideReads::fresh` on `reads`); a read that fails breaks the check and nothing starts.
-/// With the answer come the names of the plan that did not run (`unrun_names`), empty when this call did not run the
-/// check, and where the run moved an earlier results file (`CheckRun::moved_results`), None when this call did not
-/// run the check or nothing was moved. Under `--live` the run's output also passes through on stderr.
 pub(super) fn run_locked(
     store: &mut Store,
     key: &ReceiptKey,
@@ -59,11 +32,14 @@ pub(super) fn run_locked(
     let narrowing = plan.narrowing;
     let run = |store: &Store| -> Result<StagedRunOutput, String> {
         let RunPlan {
-            check, index, top, covered, package, names, scope, sealed, last_list, settles, live, caller_env, ..
+            check, index, top, covered, package, names, scope, sealed, last_receipt, last_list, settles, live,
+            caller_env, ..
         } = plan;
         let scratch =
             RunScratch::new().map_err(|error| format!("ccjin cannot make the run's scratch folder: {error}"))?;
-        let last_tests = last_list.as_deref().and_then(|list| read_test_list(top, &check.id, list));
+        let last_tests = last_receipt
+            .and_then(|id| store.listed_test_names(&id))
+            .or_else(|| last_list.as_deref().and_then(|list| read_test_list(top, &check.id, list)));
         let earlier_list = last_list.filter(|_| last_tests.is_some());
         let options = RunOptions { names, sealed, last_tests, before: None };
         let receipt_covered = CoveredCode {
@@ -86,7 +62,7 @@ pub(super) fn run_locked(
         moved = run.moved_results.clone();
         let base = run_inputs_for(top);
         let found = if scope == RunScope::Whole && run.outcome.verdict != Verdict::NotAvailable {
-            open_store(top)
+            open_store_mode(top, store_mode(index, &[]))
                 .map_err(|error| {
                     format!("ccjin cannot open the store to read the receipts this run replaces: {error}")
                 })?

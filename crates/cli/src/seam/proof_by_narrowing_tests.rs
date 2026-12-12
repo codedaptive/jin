@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use receipts::{
-    standing_for_key, CheckProof, CheckRules, CommitProof, Here, NarrowedProof, Narrowing, ReceiptKey, Standing,
+    standing_for_key, CheckProof, CheckRules, CommitProof, Here, LocalProof, Narrowing, ReceiptKey, Standing,
 };
 
 use super::proof_by_narrowing::proof_by_narrowing;
@@ -22,7 +22,6 @@ fn plain() -> Narrowing {
     Narrowing { here: None, max_age_ms: None, now_ms: 7, ..Default::default() }
 }
 
-/// A check `id` whose key's code is `code`, standing with `counts` at `age_ms`.
 fn entry(id: &str, code: &str, counts: bool, age_ms: u64) -> (CheckProof, Standing) {
     let key = ReceiptKey { code: code.into(), definition: "d".into() };
     let mut standing = standing_for_key(&[], &key, &CheckRules::default(), &Narrowing::default());
@@ -31,7 +30,8 @@ fn entry(id: &str, code: &str, counts: bool, age_ms: u64) -> (CheckProof, Standi
     (CheckProof { check: id.into(), key, receipt: None }, standing)
 }
 
-fn read(entries: Vec<(CheckProof, Standing)>) -> NarrowedProof {
+fn read(entries: Vec<(CheckProof, Standing)>) -> LocalProof {
+    let local = vec![false; entries.len()];
     let (checks, standings) = entries.into_iter().unzip();
     let proof = CommitProof {
         commit: "c0ffee".into(),
@@ -40,7 +40,7 @@ fn read(entries: Vec<(CheckProof, Standing)>) -> NarrowedProof {
         problems: Vec::new(),
         refused: Vec::new(),
     };
-    NarrowedProof { proof, standings }
+    LocalProof { proof, standings, local }
 }
 
 fn want(
@@ -54,25 +54,25 @@ fn ids(names: &[&str]) -> Vec<String> {
     names.iter().map(|name| (*name).into()).collect()
 }
 
-/// A case: its name, the reads per group, and per check in the commit's order its proof, standing and narrowing.
-type Row = (&'static str, Vec<(Narrowing, Vec<String>, NarrowedProof)>, Vec<(CheckProof, Standing, Narrowing)>);
+type Row = (&'static str, Vec<(Narrowing, Vec<String>, LocalProof)>, Vec<(CheckProof, Standing, Narrowing)>, [bool; 2]);
 
 #[test]
 fn proof_by_narrowing_takes_each_check_from_its_own_group() {
-    // The commit's order is a, then b; the plain read counts neither.
     let base = || read(vec![entry("a", "plain-a", false, 0), entry("b", "plain-b", false, 0)]);
+    let mut stored = read(vec![entry("b", "stored-b", true, 2), entry("a", "stored-a", true, 1)]);
+    stored.local = vec![true, false];
     let rows: Vec<Row> = vec![
         (
             "group 1 asks a and counts a, not b; group 2 asks b and counts b, not a: each keeps its own group's",
             vec![
                 (narrowing("1.80"), ids(&["a"]), read(vec![entry("a", "g1-a", true, 1), entry("b", "g1-b", false, 2)])),
-                // Group 2's read gives its checks in the other order, so a match by position would swap them.
                 (narrowing("1.79"), ids(&["b"]), read(vec![entry("b", "g2-b", true, 4), entry("a", "g2-a", false, 3)])),
             ],
             vec![
                 want(entry("a", "g1-a", true, 1), narrowing("1.80")),
                 want(entry("b", "g2-b", true, 4), narrowing("1.79")),
             ],
+            [false, false],
         ),
         (
             "no groups: every check keeps its plain read",
@@ -81,10 +81,18 @@ fn proof_by_narrowing_takes_each_check_from_its_own_group() {
                 want(entry("a", "plain-a", false, 0), plain()),
                 want(entry("b", "plain-b", false, 0), plain()),
             ],
+            [false, false],
+        ),
+        (
+            "the local marker follows b in reversed order",
+            vec![(narrowing("1.80"), ids(&["b"]), stored)],
+            vec![want(entry("a", "plain-a", false, 0), plain()), want(entry("b", "stored-b", true, 2), narrowing("1.80"))],
+            [false, true],
         ),
     ];
-    for (name, reads, expected) in rows {
+    for (name, reads, expected, flags) in rows {
         let (got, narrowings) = proof_by_narrowing(base(), &plain(), reads);
+        assert_eq!(got.local, flags, "{name}");
         let got: Vec<_> = got
             .proof
             .checks

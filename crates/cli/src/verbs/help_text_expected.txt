@@ -9,7 +9,7 @@ usage:
   ccjin checks [--json]
   ccjin init [--json] [--no-learn]
   ccjin learn [<check or path>...] [--json]
-  ccjin install [--no-place] [--target claude,codex,cursor] [--mode skill] [--location local] [-y] [--json]
+  ccjin install [--no-place] [--target claude,codex,grok] [--mode skill] [--location local] [-y] [--json]
   ccjin uninstall [--json]
   ccjin reproduce <receipt> [--at <commit>] [--tolerance <p>%] [--json]
   ccjin reproduce --check <id> --at <commit> --claim <name>=<value> [--tolerance <p>%] [--json]

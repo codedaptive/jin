@@ -51,6 +51,14 @@ fn s5_run() -> Report {
 }
 
 #[test]
+fn reply_notes_follow_checks_before_the_summary() {
+    let r = Report { notes: vec!["first".into(), "second".into()], ..s5_run() };
+    assert!(render_plain(&r, "fix").ends_with(
+        "not installed\nnote: first\nnote: second\n\n3 checks: 1 proven, 1 failed, 1 not available\nnext: fix\n"
+    ));
+}
+
+#[test]
 fn s5_run_example_line_by_line() {
     let text = render_plain(&s5_run(), "fix the 2 failing tests above, then run: ccjin run search-unit --failed");
     let expected = [

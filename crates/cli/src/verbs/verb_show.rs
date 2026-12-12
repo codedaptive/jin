@@ -6,6 +6,7 @@ use super::{
 };
 use crate::args::ShowArgs;
 use crate::exit::ExitStatus;
+use crate::report::log_not_here;
 use crate::run_step;
 use crate::json::{json_text, JsonValue};
 use crate::seam::{Proving, Shown};
@@ -92,16 +93,11 @@ fn found(args: &ShowArgs, shown: &Shown) -> Answer {
     answer(args.json, status, view.plain, members, &next)
 }
 
-/// The receipt's whole log where this machine kept it, else why it is not here and `run_step`'s step with `--fresh`.
 fn log_view(shown: &Shown, members: &mut Members) -> View {
     let receipt = &shown.receipt;
     let Some(bytes) = &shown.log else {
         members.push(("log_text".to_string(), JsonValue::Null));
-        let plain = format!(
-            "ccjin: the log of receipt {} is not on this machine: a log stays in the store of the machine that ran the \
-             check\n",
-            receipt.id
-        );
+        let plain = format!("ccjin: {}\n", log_not_here(&receipt.id));
         let next = format!("run it here to keep its log: {}", run_step(&receipt.check.id, &shown.adhoc, &["--fresh"]));
         return View { plain, next, here: false };
     };

@@ -23,12 +23,11 @@ fn report(repeats: Repeated) -> ReproduceReport {
     }
 }
 
-/// check_json of `report`'s check, written out by hand.
 const CHECK: &str = "{\"id\":\"speed\",\"kind\":\"measure\",\"level\":null,\"verdict\":\"proven\",\"tests\":null,\
                      \"receipt\":\"1111222233334444\",\"receipt_file\":null,\"moved_results\":null,\"answered\":false,\"ran_seconds\":null,\
                      \"ran_duration\":null,\"failures\":[],\"flaky\":[],\"gone\":[],\"reason\":null,\"missing_tool\":null,\"changed\":[],\
-                     \"receipt_verdict\":null,\"platform\":null,\"covers\":[],\"local\":false,\
-                     \"in_store_only\":false,\"age_seconds\":null,\"here\":false,\"disputed\":[],\
+                     \"changed_not_known\":false,\"receipt_verdict\":null,\"platform\":null,\"covers\":[],\"local\":false,\
+                     \"in_store_only\":false,\"age_seconds\":null,\"here\":false,\"proof\":null,\"disputed\":[],\
                      \"owed\":[],\"others\":[],\"replaces\":[],\"settles\":[],\"numbers\":[],\"notes\":[],\"caller_env\":[]}";
 
 #[test]

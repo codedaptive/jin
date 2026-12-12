@@ -20,6 +20,7 @@ fn init_plain_says_what_init_did_line_by_line() {
             noted,
             false,
             There,
+            false,
             "wrote jin.toml (pytest): pytest\n  \
              note: pytest read ../shared/conftest.py, which also cannot hold\n  \
              note: pytest is drafted\n\
@@ -31,6 +32,7 @@ fn init_plain_says_what_init_did_line_by_line() {
             cargo,
             true,
             Added,
+            false,
             "wrote jin.toml (cargo workspace, pytest): core-unit, core-integration, pytest\n\
              made validation/jin/\n\
              added validation/jin/** -diff merge=binary to .gitattributes\n\
@@ -40,6 +42,7 @@ fn init_plain_says_what_init_did_line_by_line() {
             CheckFileOutcome::Kept { tracked: true },
             false,
             There,
+            false,
             "jin.toml is there already: not changed\n\
              validation/jin/ is there already\n\
              .gitattributes has validation/jin/** -diff merge=binary already\n\
@@ -50,6 +53,7 @@ fn init_plain_says_what_init_did_line_by_line() {
             CheckFileOutcome::Kept { tracked: true },
             false,
             Replaced,
+            false,
             "jin.toml is there already: not changed\n\
              validation/jin/ is there already\n\
              replaced validation/jin/** -diff with validation/jin/** -diff merge=binary in .gitattributes\n\
@@ -59,15 +63,27 @@ fn init_plain_says_what_init_did_line_by_line() {
             no_shape,
             false,
             There,
+            false,
             "wrote no jin.toml: no Cargo.toml at the top of the repository\n\
              validation/jin/ is there already\n\
              .gitattributes has validation/jin/** -diff merge=binary already\n\
              nothing changed\n\
              next: write jin.toml by hand\n",
         ),
+        (
+            CheckFileOutcome::Kept { tracked: true },
+            false,
+            There,
+            true,
+            "jin.toml is there already: not changed\n\
+             validation/jin/ is there already\n\
+             .gitattributes has validation/jin/** -diff merge=binary already\n\
+             added validation/jin/**/runs.log merge=union to .gitattributes\n\
+             next: git add .gitattributes, then: ccjin checks\n",
+        ),
     ];
-    for (check_file, made_folder, gitattributes, expected) in rows {
-        let outcome = InitOutcome { check_file, made_folder, gitattributes, ran_in: String::new() };
+    for (check_file, made_folder, gitattributes, run_log_line, expected) in rows {
+        let outcome = InitOutcome { check_file, made_folder, gitattributes, run_log_line, ran_in: String::new() };
         assert_eq!(init_plain(&outcome), expected, "{outcome:?}");
     }
 }

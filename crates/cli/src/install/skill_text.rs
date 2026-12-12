@@ -1,13 +1,3 @@
-//! `SKILL_TEXT`: the skill `ccjin install` writes into each harness it wires.
-
-/// The skill file's whole text: YAML front matter (`name`, `description`), then the commands of this build (as
-/// `ccjin help` lists them, every verb and option, with the .gitattributes line `ccjin init` writes), how to
-/// resolve a rename/rename conflict on a receipt (keep both new receipts), when a saving counts (once per receipt per
-/// session, or per working folder with no `CODETEAM_SESSION`; at most 8 checks a call), that it is recorded in
-/// `saved` and the savings log whatever the switch says, the tokens-saved line `ccjin run`'s text opens with where it
-/// is switched on (`savings_line = true`, `CCJIN_TOKENS_SAVED`, a session; off by default), MOOT-aware mode
-/// (`moot = true`, `CCJIN_MOOT`, filing through `mootx01`), and how to read the exit codes (spec s9).
-/// A Rust constant, compiled in: the repository holds no SKILL.md.
 pub const SKILL_TEXT: &str = "\
 ---
 name: ccjin
@@ -56,7 +46,7 @@ that could change the answer has changed, and it never edits code.
   estimate); starts no check.
 - `ccjin clean [--older-than <time>] [--json]`: remove the store's logs and moved results files older than
   `<time>` (30d unless told); receipts are kept.
-- `ccjin install [--no-place] [--target claude,codex,cursor] [--mode skill] [--location local] [-y] [--json]`:
+- `ccjin install [--no-place] [--target claude,codex,grok] [--mode skill] [--location local] [-y] [--json]`:
   place ccjin in `~/.local/bin` and offer the agent skill.
 - `ccjin uninstall [--json]`: remove exactly what install placed; receipts are never touched.
 - `ccjin help`: the commands, options and exit codes of this build.

@@ -11,7 +11,7 @@ use receipts::Verdict as R;
 struct FakeWorld;
 
 impl Proving for FakeWorld {
-    fn checks(&self, _: &Path) -> Result<Vec<CheckReport>, SeamError> {
+    fn checks_reply(&self, _: &Path) -> Result<(Vec<CheckReport>, Vec<String>), SeamError> {
         Err(SeamError::NotAvailable { tool: "git".into() })
     }
 

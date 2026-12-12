@@ -5,12 +5,11 @@ use crate::seam::{Proving, RunOutcome, SeamError, Shown};
 use std::path::Path;
 use receipts::Verdict as R;
 
-/// A seam whose checks answers with fixed checks or an error; the other verbs are not asked here.
 struct Fake(Result<Vec<CheckReport>, SeamError>);
 
 impl Proving for Fake {
-    fn checks(&self, _: &Path) -> Result<Vec<CheckReport>, SeamError> {
-        self.0.clone()
+    fn checks_reply(&self, _: &Path) -> Result<(Vec<CheckReport>, Vec<String>), SeamError> {
+        Ok((self.0.clone()?, vec!["jin.toml: merge=union".into()]))
     }
     fn status(&self, _: &Path, _: &StatusArgs) -> Result<Vec<CheckReport>, SeamError> {
         unreachable!()
@@ -33,6 +32,13 @@ fn the_checks_are_answered_as_the_checks_verb() {
     assert_eq!(a.code, 0);
     assert!(a.stdout.starts_with("{\"verb\":\"checks\","));
     assert_eq!(a.savings, None);
+}
+
+#[test]
+fn a_reply_note_needs_no_check_and_keeps_the_exit_of_no_checks() {
+    let a = verb_checks(&ChecksArgs { json: false }, &Fake(Ok(vec![])), Path::new("/r"));
+    assert_eq!(a.code, 2);
+    assert!(a.stdout.starts_with("note: jin.toml: merge=union\nnext: "));
 }
 
 #[test]

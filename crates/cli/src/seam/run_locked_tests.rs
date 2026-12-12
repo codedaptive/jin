@@ -9,7 +9,6 @@ use crate::record::adhoc_check;
 use checks::{Check, CheckIndex};
 use receipts::{check_definition_hash_with_index, make_key, DefinitionHash, Narrowing, RunAnswer, RunScope};
 
-/// A row: its name, the names asked for, the run's scope, the names expected not to run, and whether it is shared.
 type Row = (&'static str, Vec<String>, RunScope, Vec<String>, bool);
 
 #[test]
@@ -35,6 +34,7 @@ fn run_locked_names_the_tests_asked_for_that_did_not_run() {
             names,
             scope,
             sealed: false,
+            last_receipt: None,
             last_list: None,
             settles: Vec::new(),
             live: false,

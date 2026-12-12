@@ -12,7 +12,7 @@ type Row<'a> = (&'a str, Result<Swept, SeamError>, &'a CleanArgs, u8, &'a str);
 struct Cleans(Result<Swept, SeamError>);
 
 impl Proving for Cleans {
-    fn checks(&self, _: &Path) -> Result<Vec<CheckReport>, SeamError> {
+    fn checks_reply(&self, _: &Path) -> Result<(Vec<CheckReport>, Vec<String>), SeamError> {
         unreachable!()
     }
     fn status(&self, _: &Path, _: &StatusArgs) -> Result<Vec<CheckReport>, SeamError> {

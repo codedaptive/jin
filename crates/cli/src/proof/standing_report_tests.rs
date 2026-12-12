@@ -62,7 +62,6 @@ fn stood(verdict: R, in_directory: bool) -> Option<Answer> {
     Some(Answer { receipt: receipt(verdict), in_directory })
 }
 
-/// A standing whose receipt (if any) is `age_ms` old.
 fn standing(answer: Option<Answer>, receipt: Option<Answer>, counts: bool, age_ms: u64) -> Standing {
     let key = ReceiptKey { code: "c0de".into(), definition: "ab12".into() };
     let mut standing = standing_for_key(&[], &key, &CheckRules::default(), &Narrowing::default());
@@ -117,7 +116,7 @@ fn standing_report_answers_where_the_standing_decides() {
     };
     let mut disputed = too_old.clone();
     disputed.dispute = Some(Dispute { receipts: vec![receipt(R::Proven)] });
-    let rows: Vec<(&str, Standing, Narrowing, Option<CheckReport>)> = vec![
+    let rows = vec![
         ("disputed", disputed, asked(true, Some(3_600_000)), None),
         ("answers, nothing narrowed", proven_counts.clone(), asked(false, None), Some(proven())),
         ("answers under --here", proven_counts.clone(), asked(true, None), Some(CheckReport { here: true, ..proven() })),
@@ -198,7 +197,15 @@ fn standing_report_answers_where_the_standing_decides() {
         ("no receipt, nothing narrowed", standing(None, None, false, 0), asked(false, None), None),
         ("a hung receipt counts", standing(None, stood(R::Hung, true), true, 45_000), asked(false, None), None),
     ];
-    for (name, standing, narrowing, expected) in rows {
-        assert_eq!(standing_report(base(), &standing, &narrowing), expected, "{name}");
+    let local_row = (
+        "store receipt counts in local mode",
+        standing(stood(R::Proven, false), stood(R::Proven, false), true, 45_000),
+        asked(false, None),
+        Some(proven()),
+    );
+    for ((name, standing, narrowing, expected), store_stands) in
+        rows.into_iter().map(|row| (row, false)).chain([(local_row, true)])
+    {
+        assert_eq!(standing_report(base(), &standing, &narrowing, store_stands), expected, "{name}");
     }
 }

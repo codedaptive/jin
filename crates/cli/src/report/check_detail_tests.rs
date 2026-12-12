@@ -8,7 +8,33 @@ fn counts(passed: u64, failed: u64, skipped: u64) -> Option<TestCounts> {
 
 #[test]
 fn check_detail_shows_failed_run_reasons() {
+    let ran = CheckReport {
+        verdict: Verdict::Receipt(R::Failed),
+        ran_seconds: Some(3),
+        changed_since: Some(super::OtherReceipt { platform: "linux-x86_64".into(), verdict: R::Proven, receipt: "abc".into() }),
+        ..CheckReport::default()
+    };
     let rows = [
+        (
+            "changed files named",
+            CheckReport { changed: vec!["src/a.txt".into()], settles: vec!["def".into()], ..ran.clone() },
+            "ran 3 s  src/a.txt changed since receipt abc (proven)  once disputed",
+        ),
+        (
+            "broken run with changed files",
+            CheckReport {
+                verdict: Verdict::Receipt(R::Broken),
+                reason: Some("boom".into()),
+                changed: vec!["src/a.txt".into()],
+                ..ran.clone()
+            },
+            "boom  src/a.txt changed since receipt abc (proven)",
+        ),
+        (
+            "changed files not known",
+            CheckReport { changed_not_known: true, ..ran },
+            "ran 3 s  the covered code changed since receipt abc (proven); which files is not known here",
+        ),
         ("ran", CheckReport { verdict: Verdict::Receipt(R::Failed), reason: Some("the build failed: error: x".into()), ran_seconds: Some(3), ..CheckReport::default() }, "the build failed: error: x  ran 3 s"),
         ("counts", CheckReport { verdict: Verdict::Receipt(R::Failed), tests: counts(0, 1, 0), reason: Some("the build failed: error: x".into()), ran_seconds: Some(1), ..CheckReport::default() }, "1 test, 1 failed  the build failed: error: x  ran 1 s"),
         ("newline", CheckReport { verdict: Verdict::Receipt(R::Failed), reason: Some("the build failed: a\nb".into()), ran_seconds: Some(3), ..CheckReport::default() }, "the build failed: a; b  ran 3 s"),
@@ -120,14 +146,25 @@ fn covers_alone_still_gets_its_parentheses_on_a_failed_proven() {
 }
 
 #[test]
-fn unproven_names_every_changed_file() {
+fn unproven_reports_known_and_unknown_changed_files() {
+    let unknown = CheckReport {
+        receipt: Some("abc".into()),
+        changed_not_known: true,
+        receipt_verdict: Some(Verdict::Receipt(R::Failed)),
+        ..CheckReport::default()
+    };
     let c = CheckReport {
         receipt: Some("8b21d04c7e11a3f2".to_string()),
         changed: vec!["a.rs".to_string(), "b.rs".to_string()],
         receipt_verdict: Some(Verdict::Receipt(R::Proven)),
         ..CheckReport::default()
     };
-    assert_eq!(check_detail(&c, "status"), "a.rs, b.rs changed since receipt 8b21d04c7e11a3f2 (proven)");
+    for (report, expected) in [
+        (c, "a.rs, b.rs changed since receipt 8b21d04c7e11a3f2 (proven)"),
+        (unknown, "the covered code changed since receipt abc (failed); which files is not known here; ccjin run runs the check again"),
+    ] {
+        assert_eq!(check_detail(&report, "status"), expected);
+    }
 }
 
 #[test]

@@ -1,10 +1,6 @@
-//! init_plain: `ccjin init`'s text answer.
 use super::{init_changed::init_changed, init_next::init_next, shape_word::shape_word};
 use crate::seam::{CheckFileOutcome, GitattributesLine, InitOutcome};
 
-/// The text of `outcome`: one line for the check file, then one `  note: ` line per note on the checks it wrote, in
-/// order, one line for validation/jin/, one for the .gitattributes line, `nothing changed` when it wrote nothing, and
-/// the `next:` line last.
 pub(crate) fn init_plain(outcome: &InitOutcome) -> String {
     let check_file = match &outcome.check_file {
         CheckFileOutcome::Written { shapes, ids, notes } => {
@@ -23,6 +19,11 @@ pub(crate) fn init_plain(outcome: &InitOutcome) -> String {
         }
         GitattributesLine::There => ".gitattributes has validation/jin/** -diff merge=binary already",
     };
+    let union = if outcome.run_log_line {
+        "added validation/jin/**/runs.log merge=union to .gitattributes\n"
+    } else {
+        ""
+    };
     let nothing = if init_changed(outcome).is_empty() { "nothing changed\n" } else { "" };
-    format!("{check_file}\n{folder}\n{line}\n{nothing}next: {}\n", init_next(outcome))
+    format!("{check_file}\n{folder}\n{line}\n{union}{nothing}next: {}\n", init_next(outcome))
 }

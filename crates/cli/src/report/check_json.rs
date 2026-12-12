@@ -1,10 +1,9 @@
-//! check_json: one check's answer as a JSON object, the same facts as its plain lines.
 use super::{number_json, verdict_word, CheckReport, FailingTest, OtherReceipt, TestCounts};
 use crate::json::{json_count, member, JsonValue};
 use receipts::{duration_word_text, verdict_label};
 
 pub fn check_json(c: &CheckReport) -> JsonValue {
-    JsonValue::Obj(vec![
+    let mut members = vec![
         member("id", text(&c.id)),
         member("kind", text(&c.kind)),
         member("level", optional_text(&c.level)),
@@ -17,11 +16,17 @@ pub fn check_json(c: &CheckReport) -> JsonValue {
         member("ran_seconds", c.ran_seconds.map_or(JsonValue::Null, json_count)),
         member("ran_duration", c.ran_duration.map_or(JsonValue::Null, |w| text(duration_word_text(w)))),
         member("failures", JsonValue::Arr(c.failures.iter().map(failure_json).collect())),
+    ];
+    if !c.log_tail.is_empty() {
+        members.push(member("log_tail", JsonValue::Arr(c.log_tail.iter().map(|line| text(line)).collect())));
+    }
+    members.extend([
         member("flaky", JsonValue::Arr(c.flaky.iter().map(failure_json).collect())),
         member("gone", JsonValue::Arr(c.gone.iter().map(|g| text(g)).collect())),
         member("reason", optional_text(&c.reason)),
         member("missing_tool", optional_text(&c.missing_tool)),
         member("changed", JsonValue::Arr(c.changed.iter().map(|f| text(f)).collect())),
+        member("changed_not_known", JsonValue::Bool(c.changed_not_known)),
         member("receipt_verdict", c.receipt_verdict.map_or(JsonValue::Null, |v| text(verdict_word(v)))),
         member("platform", optional_text(&c.platform)),
         member("covers", JsonValue::Arr(c.covers.iter().map(|p| text(p)).collect())),
@@ -29,6 +34,7 @@ pub fn check_json(c: &CheckReport) -> JsonValue {
         member("in_store_only", JsonValue::Bool(c.in_store_only)),
         member("age_seconds", c.age_seconds.map_or(JsonValue::Null, json_count)),
         member("here", JsonValue::Bool(c.here)),
+        member("proof", if c.local_proof { text("local") } else { JsonValue::Null }),
         member("disputed", JsonValue::Arr(c.disputed.iter().map(|t| text(t)).collect())),
         member("owed", JsonValue::Arr(c.owed.iter().map(|p| text(p)).collect())),
         member("others", JsonValue::Arr(c.others.iter().map(other_json).collect())),
@@ -37,7 +43,8 @@ pub fn check_json(c: &CheckReport) -> JsonValue {
         member("numbers", JsonValue::Arr(c.numbers.iter().map(number_json).collect())),
         member("notes", JsonValue::Arr(c.notes.iter().map(|n| text(n)).collect())),
         member("caller_env", JsonValue::Arr(c.caller_env.iter().map(|name| text(name)).collect())),
-    ])
+    ]);
+    JsonValue::Obj(members)
 }
 
 fn other_json(o: &OtherReceipt) -> JsonValue {

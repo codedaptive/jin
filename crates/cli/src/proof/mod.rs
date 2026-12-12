@@ -12,6 +12,7 @@
 mod answered_by;
 mod caller_env_differs;
 mod check_changed;
+pub(crate) use check_changed::check_changed;
 mod check_status;
 mod cover_refs_with;
 mod dispute_not_counted;
@@ -26,13 +27,14 @@ mod package_paths_at;
 mod path_selects;
 mod problem_from_refused;
 mod proof_report;
-mod receipt_files_read;
+mod receipt_read;
 mod receipt_report;
 mod repo_relative;
 mod select_checks;
 mod selection_cover;
 mod standing_report;
 mod status_reads;
+mod store_stands;
 mod tests_not_counted;
 
 pub(crate) use caller_env_differs::caller_env_differs;
@@ -50,13 +52,14 @@ pub use package_paths_at::package_paths_at;
 pub use path_selects::path_selects;
 pub use problem_from_refused::problem_from_refused;
 pub use proof_report::proof_report;
-pub use receipt_files_read::ReceiptFilesRead;
+pub use receipt_read::ReceiptRead;
 pub use receipt_report::receipt_report;
 pub use repo_relative::repo_relative;
 pub use select_checks::select_checks;
 pub use selection_cover::selection_cover;
 pub use standing_report::standing_report;
 pub use status_reads::StatusReads;
+pub use store_stands::store_stands;
 pub use tests_not_counted::tests_not_counted;
 
 #[cfg(test)]
@@ -103,5 +106,7 @@ mod select_checks_tests;
 mod selection_cover_tests;
 #[cfg(test)]
 mod standing_report_tests;
+#[cfg(test)]
+mod store_stands_tests;
 #[cfg(test)]
 mod tests_not_counted_tests;

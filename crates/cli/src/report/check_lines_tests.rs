@@ -43,6 +43,45 @@ fn a_failed_run_lists_each_failure_then_the_receipt_file() {
 }
 
 #[test]
+fn log_tail_precedes_the_receipt_and_whole_output_follows_it() {
+    let tail = vec![
+        "src/store.rs:41:5: unused variable `id`".into(),
+        "error: could not compile `store` due to 1 previous error".into(),
+        "make: *** [lint] Error 101".into(),
+    ];
+    let rows = [
+        (
+            tail,
+            Some("validation/jin/lint/5c0e7a91d2b34f68.json".into()),
+            Some("ccjin show 5c0e7a91d2b34f68 --log".into()),
+            vec![
+                "  last 3 lines of its output:",
+                "    src/store.rs:41:5: unused variable `id`",
+                "    error: could not compile `store` due to 1 previous error",
+                "    make: *** [lint] Error 101",
+                "  receipt: validation/jin/lint/5c0e7a91d2b34f68.json",
+                "  whole output: ccjin show 5c0e7a91d2b34f68 --log",
+            ],
+        ),
+        (vec![], None, Some("log not here".into()), vec!["  whole output: log not here"]),
+        (vec![], None, None, vec![]),
+    ];
+    for (log_tail, receipt_file, whole_output, expected) in rows {
+        let c = CheckReport {
+            id: "lint".into(),
+            kind: "command".into(),
+            verdict: Verdict::Receipt(R::Failed),
+            not_counted: true,
+            log_tail,
+            receipt_file,
+            whole_output,
+            ..CheckReport::default()
+        };
+        assert_eq!(check_lines(&c, "run", 4)[1..], expected, "{expected:?}");
+    }
+}
+
+#[test]
 fn gone_tests_follow_the_failures_and_precede_the_receipt_file() {
     let c = CheckReport { gone: vec!["t_beta".to_string(), "t_gamma".to_string()], ..failed_run() };
     assert_eq!(
@@ -127,6 +166,14 @@ fn a_local_run_marks_its_first_line_only() {
     let lines = check_lines(&c, "run", 11);
     assert_eq!(lines[0], "search-unit  test  failed  88 tests, 2 failed  ran 41 s  (local)");
     assert_eq!(lines[5], "  receipt: validation/jin/search-unit/8b21d04c7e11a3f2.json");
+}
+
+#[test]
+fn local_proof_follows_the_local_marker_when_present() {
+    for (local, suffix) in [(false, "  local proof"), (true, "  (local)  local proof")] {
+        let c = CheckReport { local, local_proof: true, ..failed_run() };
+        assert!(check_lines(&c, "proven", 11)[0].ends_with(suffix), "{suffix}");
+    }
 }
 
 #[test]

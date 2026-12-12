@@ -16,13 +16,15 @@ fn every_none_is_null_and_keys_keep_the_declared_order() {
         let tests = &members.iter().find(|(key, _)| key == "tests").unwrap().1;
         assert_eq!(json_text(tests), expected, "{name}");
     }
+    let unknown = CheckReport { changed_not_known: true, ..CheckReport::default() };
+    assert!(json_text(&check_json(&unknown)).contains(r#""changed":[],"changed_not_known":true,"#));
     assert_eq!(
         json_text(&check_json(&CheckReport { kind: "measure".into(), ..CheckReport::default() })),
         concat!(
             r#"{"id":"","kind":"measure","level":null,"verdict":"unproven","tests":null,"receipt":null,"#,
             r#""receipt_file":null,"moved_results":null,"answered":false,"ran_seconds":null,"ran_duration":null,"failures":[],"#,
-            r#""flaky":[],"gone":[],"reason":null,"missing_tool":null,"changed":[],"receipt_verdict":null,"#,
-            r#""platform":null,"covers":[],"local":false,"in_store_only":false,"age_seconds":null,"here":false,"#,
+            r#""flaky":[],"gone":[],"reason":null,"missing_tool":null,"changed":[],"changed_not_known":false,"receipt_verdict":null,"#,
+            r#""platform":null,"covers":[],"local":false,"in_store_only":false,"age_seconds":null,"here":false,"proof":null,"#,
             r#""disputed":[],"owed":[],"others":[],"replaces":[],"settles":[],"numbers":[],"notes":[],"caller_env":[]}"#
         )
     );
@@ -57,6 +59,8 @@ fn every_field_present() {
         reason: Some("why".to_string()),
         missing_tool: Some("docker".to_string()),
         changed: vec!["a.py".to_string(), "b.py".to_string()],
+        changed_not_known: false,
+        changed_since: Some(OtherReceipt { platform: "macos-arm64".into(), verdict: R::Proven, receipt: "abc".into() }),
         receipt_verdict: Some(Verdict::Receipt(R::NoTests)),
         platform: Some("macos-arm64".to_string()),
         covers: vec!["store/".to_string(), "Cargo.lock".to_string()],
@@ -65,6 +69,7 @@ fn every_field_present() {
         in_store_only: true,
         age_seconds: Some(3600),
         here: true,
+        local_proof: true,
         disputed: vec!["t_alpha".to_string(), "t_delta".to_string()],
         owed: vec!["linux-x86_64".to_string(), "windows-x86_64".to_string()],
         others: vec![OtherReceipt {
@@ -83,6 +88,8 @@ fn every_field_present() {
             recorded: "linux-x86_64".to_string(),
             current: "macos-arm64".to_string(),
         }),
+        log_tail: vec!["first line".into(), "last line".into()],
+        whole_output: Some("ccjin show 8b21d04c7e11a3f2 --log".into()),
     };
     assert_eq!(
         json_text(&check_json(&c)),
@@ -93,10 +100,11 @@ fn every_field_present() {
             r#""moved_results":".jin/moved-results/1700000000000/results.xml","answered":true,"#,
             r#""ran_seconds":41,"ran_duration":"measured","#,
             r#""failures":[{"name":"t","place":"a.py:5","message":"assert 3 == 4"}],"#,
+            r#""log_tail":["first line","last line"],"#,
             r#""flaky":[{"name":"u","place":"b.py:8","message":"timed out"}],"gone":["t_beta","t_gamma"],"#,
-            r#""reason":"why","missing_tool":"docker","changed":["a.py","b.py"],"receipt_verdict":"no tests","#,
+            r#""reason":"why","missing_tool":"docker","changed":["a.py","b.py"],"changed_not_known":false,"receipt_verdict":"no tests","#,
             r#""platform":"macos-arm64","covers":["store/","Cargo.lock"],"local":true,"#,
-            r#""in_store_only":true,"age_seconds":3600,"here":true,"#,
+            r#""in_store_only":true,"age_seconds":3600,"here":true,"proof":"local","#,
             r#""disputed":["t_alpha","t_delta"],"owed":["linux-x86_64","windows-x86_64"],"#,
             r#""others":[{"platform":"linux-x86_64","verdict":"no tests","receipt":"5d0e7a1c9b3f2468"}],"#,
             r#""replaces":["3fa9c2e1b07d55a0","8b21d04c7e11a3f2"],"settles":["8b21d04c7e11a3f2"],"#,

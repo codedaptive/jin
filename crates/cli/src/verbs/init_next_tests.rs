@@ -35,7 +35,7 @@ fn init_next_names_the_step_after_init() {
         ),
     ];
     for (check_file, made_folder, gitattributes, ran_in, expected) in rows {
-        let outcome = InitOutcome { check_file, made_folder, gitattributes, ran_in: ran_in.to_string() };
+        let outcome = InitOutcome { check_file, made_folder, gitattributes, run_log_line: false, ran_in: ran_in.to_string() };
         assert_eq!(init_next(&outcome), expected, "{outcome:?}");
     }
 }
