@@ -8,9 +8,9 @@ pub fn check_lines(c: &CheckReport, verb: &str, id_width: usize) -> Vec<String> 
         lines.push(format!("  {}  {}", f.place, f.name));
         lines.push(format!("    {}", f.message));
     }
-    if !c.log_tail.is_empty() {
-        lines.push(format!("  last {} lines of its output:", c.log_tail.len()));
-        lines.extend(c.log_tail.iter().map(|line| format!("    {line}")));
+    if let Some(tail) = c.log_tail.as_ref().filter(|t| !t.is_empty()) {
+        lines.push(format!("  last {} lines of its output:", tail.len()));
+        lines.extend(tail.iter().map(|line| format!("    {line}")));
     }
     for f in &c.flaky {
         lines.push(format!("  flaky  {}  {}", f.place, f.name));

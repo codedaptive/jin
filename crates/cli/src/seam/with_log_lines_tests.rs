@@ -18,24 +18,27 @@ fn with_log_lines_reads_only_local_failed_logs() {
         ..failed.clone()
     };
     let proven = CheckReport { verdict: Verdict::Receipt(Proven), ..failed.clone() };
+    let output = Ok(Some("error\n\nexit 1\n"));
     let rows = [
-        ("local", &failed, "here", Ok(true), show, vec!["error", "exit 1"], read),
-        ("named", &named, "here", Ok(true), show, vec![], read),
-        ("remote", &failed, "away", Ok(true), missing, vec![], &[]),
-        ("gone", &failed, "here", Ok(false), missing, vec![], read),
-        ("unreadable", &failed, "here", Err("denied"), unreadable, vec![], read),
-        ("pass", &proven, "here", Ok(true), None, vec![], &[]),
+        ("local", &failed, "here", output, show, Some(vec!["error".into(), "exit 1".into()]), read),
+        ("empty", &failed, "here", Ok(Some("")), show, Some(vec![]), read),
+        ("blank", &failed, "here", Ok(Some(" \n\t\n")), show, Some(vec![]), read),
+        ("named", &named, "here", output, show, None, read),
+        ("remote", &failed, "away", output, missing, None, &[]),
+        ("gone", &failed, "here", Ok(None), missing, None, read),
+        ("unreadable", &failed, "here", Err("denied"), unreadable, None, read),
+        ("pass", &proven, "here", output, None, None, &[]),
     ];
     for (name, report, machine, available, whole, tail, ids) in rows {
         let receipt = Receipt { id: "5c0e7a91d2b34f68".into(), machine: machine.into(), ..Receipt::default() };
         let asked = RefCell::new(Vec::<String>::new());
         let log = |id: &str| {
             asked.borrow_mut().push(id.into());
-            available.map(|exists| exists.then(|| b"error\n\nexit 1\n".to_vec())).map_err(std::io::Error::other)
+            available.map(|text| text.map(|s| s.as_bytes().to_vec())).map_err(std::io::Error::other)
         };
         let expected = CheckReport {
             whole_output: whole.map(Into::into),
-            log_tail: tail.into_iter().map(Into::into).collect(),
+            log_tail: tail,
             ..report.clone()
         };
         assert_eq!(with_log_lines(report.clone(), &receipt, "here", &log), expected, "{name}");
