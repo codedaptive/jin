@@ -22,7 +22,7 @@ fn a_receipt_comes_back_without_its_files_with_its_scope_and_not_in_the_director
     let (plain, _) = test_receipt("unit", "linux-x86_64", 1, Verdict::Proven, &["a"]);
     let mut with_files = plain.receipt;
     with_files.code.files = BTreeMap::from([("src/a.rs".to_owned(), "d1".to_owned())]);
-    let sealed = seal_receipt(with_files);
+    let sealed = crate::receipt::legacy_with_files(seal_receipt(with_files));
     let folder = base.path().join("receipts/unit");
     fs::create_dir_all(&folder).unwrap();
     fs::write(folder.join(format!("{}.json", sealed.receipt.id)), &sealed.text).unwrap();

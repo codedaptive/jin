@@ -26,6 +26,7 @@ fn read_directory_heads_keeps_lean_receipts_in_order_and_the_same_refusals() {
         let sealed = seal_full_receipt(FullReceipt {
             receipt, numbers: vec![], reproduces: None, replaces: replaces.clone(), settles: vec![], skipped_tests: vec![], not_counted: false,
         }).unwrap();
+        let sealed = crate::receipt::legacy_with_files(sealed);
         let folder = top.join(check);
         fs::create_dir_all(&folder).unwrap();
         fs::write(folder.join(format!("{}.json", sealed.receipt.id)), &sealed.text).unwrap();

@@ -32,6 +32,8 @@ fn snapshot(root: &Path) -> BTreeMap<PathBuf, Entry> {
     entries
 }
 
+const IDS: [&str; 3] = ["3c9cf8c8b0c4cde4", "d147ab921d5fc9b3", "f5c79d842912ed5c"];
+
 #[test]
 fn an_answered_open_leaves_the_store_byte_for_byte() {
     let repo = TempDir::new().unwrap();
@@ -40,18 +42,17 @@ fn an_answered_open_leaves_the_store_byte_for_byte() {
     fs::create_dir_all(&shared).unwrap();
     fs::create_dir_all(&local).unwrap();
 
-    for (started, folder, id) in [
-        (100, &shared, "ff7fad77cec8580d"),
-        (200, &shared, "923d07aa7beff6f2"),
-        (300, &local, "0a70362c4d9ea821"),
-    ] {
+    let mut ids = Vec::new();
+    for (started, folder) in [(100, &shared), (200, &shared), (300, &local)] {
         let (sealed, _, _) = receipt(RunScope::Whole, "linux-x86_64", started, Verdict::Proven);
-        assert_eq!(sealed.receipt.id, id);
-        fs::write(folder.join(format!("{id}.json")), sealed.text).unwrap();
+        fs::write(folder.join(format!("{}.json", sealed.receipt.id)), sealed.text).unwrap();
+        ids.push(sealed.receipt.id);
     }
-    fs::write(local.join("0a70362c4d9ea821.scope"), "\"failed\"").unwrap();
+    assert_eq!(ids, IDS);
+    let [first, second, local_id] = IDS;
+    fs::write(local.join(format!("{local_id}.scope")), "\"failed\"").unwrap();
 
-    let racy = shared.join("ff7fad77cec8580d.json");
+    let racy = shared.join(format!("{first}.json"));
     let file = OpenOptions::new().write(true).open(&racy).unwrap();
     file.set_modified(file.metadata().unwrap().modified().unwrap() + Duration::from_secs(86400)).unwrap();
     drop(file);
@@ -67,10 +68,8 @@ fn an_answered_open_leaves_the_store_byte_for_byte() {
     let mut found: Vec<_> = store.receipts("unit").into_iter()
         .map(|stored| (stored.receipt.id, stored.in_directory)).collect();
     found.sort();
-    assert_eq!(found, vec![
-        ("0a70362c4d9ea821".to_owned(), false),
-        ("923d07aa7beff6f2".to_owned(), true),
-        ("ff7fad77cec8580d".to_owned(), true),
-    ]);
+    let mut expected = vec![(local_id.to_owned(), false), (second.to_owned(), true), (first.to_owned(), true)];
+    expected.sort();
+    assert_eq!(found, expected);
     assert_eq!(snapshot(&base), before);
 }

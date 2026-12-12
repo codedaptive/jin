@@ -19,7 +19,6 @@ pub(super) fn fixture_receipt() -> Receipt {
             after: "beef".into(),
             cover: "whole".into(),
             paths: vec!["src".into()],
-            files: BTreeMap::from([("src/a.rs".to_owned(), "d1".to_owned())]),
             commit: None,
             clean: Some(true),
             sealed: false,
@@ -60,7 +59,7 @@ pub(super) fn fixture_receipt() -> Receipt {
 
 pub(super) const FIXTURE_TEXT: &str = concat!(
     r#"{"check":{"definition":{"command":"cargo test"},"definition_hash":"ab12","id":"unit","kind":"test","level":"unit"},"#,
-    r#""code":{"after":"beef","before":"c0de","clean":true,"commit":null,"cover":"whole","files":{"src/a.rs":"d1"},"paths":["src"],"sealed":false},"#,
+    r#""code":{"after":"beef","before":"c0de","clean":true,"commit":null,"cover":"whole","paths":["src"],"sealed":false},"#,
     r#""log":{"chars":10,"hash":"ffee"},"machine":"m1","#,
     r#""outcome":{"exit_code":0,"reason":"no tests ran","verdict":"no tests"},"platform":"linux-x86_64","selection":"all","#,
     r#""tests":{"earlier_list":null,"failed":1,"failures":[{"message":"boom","name":"t::x","place":"src/a.rs:3"}],"list":"0011","missing":["t::gone"],"passed":0,"skipped":2},"#,
@@ -68,7 +67,7 @@ pub(super) const FIXTURE_TEXT: &str = concat!(
     r#""tools":{"cargo":"1.80.0"}}"#,
 );
 
-pub(super) const FIXTURE_ID: &str = "547bd58662e1d24e";
+pub(super) const FIXTURE_ID: &str = "56435e1292a2fa4e";
 
 pub(super) const OLD_FIXTURE_TEXT: &str = concat!(
     r#"{"check":{"definition":{"command":"cargo test"},"definition_hash":"ab12","id":"unit","kind":"test","level":"unit"},"#,

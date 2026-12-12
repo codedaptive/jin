@@ -6,9 +6,9 @@ use super::checked_receipt_value;
 use super::fixture_receipt::{fixture_receipt, FIXTURE_ID};
 use super::{seal_receipt, ReceiptFileError, RECEIPT_TEXT_PARSES};
 
-const NAMED: &str = "validation/jin/unit/547bd58662e1d24e.json";
+const NAMED: &str = "validation/jin/unit/56435e1292a2fa4e.json";
 const OTHER: &str = "validation/jin/unit/0000000000000000.json";
-const EDITED_ID: &str = "d74890f662b13612";
+const EDITED_ID: &str = "8d553a6b9da8853c";
 
 /// The sealed fixture's bytes after `edit`.
 fn edited(edit: impl FnOnce(&mut Value)) -> Vec<u8> {

@@ -1,15 +1,30 @@
+use std::collections::BTreeMap;
 use std::fs;
 
 use receipts::{
     code_hash_of_digests, commit_entries, file_digests, open_store, read_receipt_file, seal_receipt, ChangeKind,
-    ChangedFiles, CoverEntry, CoverRules, EntryContent, FileChange, RunScope, Verdict,
+    ChangedFiles, CoverEntry, CoverRules, EntryContent, FileChange, RunScope, SealedReceipt, Verdict,
 };
-use serde_json::json;
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use tempfile::tempdir;
 
 use crate::git_support::{commit, git, init, write};
 use crate::store::publish_fixture;
 use crate::support::receipt;
+
+fn old_receipt(mut sealed: SealedReceipt, files: &BTreeMap<String, String>) -> SealedReceipt {
+    let mut value: Value = serde_json::from_str(&sealed.text).unwrap();
+    value["code"]["files"] = serde_json::to_value(files).unwrap();
+    let object = value.as_object_mut().unwrap();
+    object.remove("id");
+    object.remove("signature");
+    sealed.receipt.id = format!("{:x}", Sha256::digest(serde_json::to_vec(&value).unwrap()))[..16].to_owned();
+    value["id"] = json!(sealed.receipt.id);
+    sealed.text = format!("{}\n", serde_json::to_string_pretty(&value).unwrap());
+    sealed.receipt.code.files = files.clone();
+    sealed
+}
 
 fn changed_files_case(clean: bool, missing_commit: bool, remove_sidecar: bool, wrong_hash: bool, extra_changes: bool, embedded: bool, expected: ChangedFiles) {
     let dir = tempdir().unwrap();
@@ -25,18 +40,27 @@ fn changed_files_case(clean: bool, missing_commit: bool, remove_sidecar: bool, w
     let mut receipt = sealed.receipt;
     receipt.code.before = if wrong_hash { "wrong-hash".into() } else { code_hash_of_digests(&before, &rules) };
     receipt.code.after = receipt.code.before.clone();
-    receipt.code.files = if embedded { before.clone() } else { Default::default() };
+    receipt.code.files = Default::default();
     receipt.code.clean = Some(clean);
     receipt.code.commit = Some(if missing_commit { "0123456789abcdef0123456789abcdef01234567".into() } else { head });
-    let sealed = seal_receipt(receipt);
     let mut store = open_store(repo).unwrap();
-    let (published, _) = publish_fixture(&mut store, &sealed, &names, scope, b"", &json!({})).unwrap();
+    let published = if embedded {
+        let log = repo.join("run.log");
+        fs::write(&log, b"").unwrap();
+        let staged = store.stage_log_path(&log).unwrap();
+        receipt.log = staged.log.clone();
+        let legacy = old_receipt(seal_receipt(receipt), &before);
+        store.publish_staged(&legacy, &names, scope, staged, &json!({})).unwrap();
+        legacy
+    } else {
+        publish_fixture(&mut store, &seal_receipt(receipt), &names, scope, b"", &json!({})).unwrap().0
+    };
     let id = published.receipt.id;
     let indexed = store.receipt(&id).unwrap().receipt;
     assert!(indexed.code.files.is_empty());
     let sidecar = repo.join(".jin/digests").join(format!("{id}.json"));
     match (embedded, remove_sidecar) {
-        (true, true) => fs::remove_file(&sidecar).unwrap(),
+        (true, true) if sidecar.exists() => fs::remove_file(&sidecar).unwrap(),
         (false, false) => fs::write(&sidecar, serde_json::to_vec(&before).unwrap()).unwrap(),
         _ => {}
     }

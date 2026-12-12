@@ -14,7 +14,7 @@ fn receipt_head_from_bytes_keeps_fields_and_refuses_the_same_bytes() {
         ("src/a.rs".into(), "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into()),
         ("src/b.rs".into(), "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into()),
     ]);
-    let sealed = seal_receipt(fixture);
+    let sealed = super::legacy_with_files(seal_receipt(fixture));
     let folder = PathBuf::from("validation/jin/unit");
     let path = folder.join(format!("{}.json", sealed.receipt.id));
     let mut expected = sealed.receipt.clone();

@@ -5,8 +5,8 @@ use crate::build::signature_valid;
 use super::fixture_receipt::fixture_receipt;
 use super::{id_matches_text, receipt_from_bytes, receipt_id, seal_receipt_built, DurationWord, Durations, Receipt};
 
-const BUILT_ID: &str = "382e2c232970c2cc";
-const BUILT_SIGNATURE: &str = "ddbfdfe02e1c05ae6ceaa6ddafcde249bd56e373613acbdf80bdf9f40d7255ac";
+const BUILT_ID: &str = "fe512993aab5b7e9";
+const BUILT_SIGNATURE: &str = "e965af253df06aaff7c30905bc0094f10869ca1928e2a3fce44b098dbaade1a0";
 
 #[test]
 fn seal_receipt_built_sets_build_then_id_then_signature() {

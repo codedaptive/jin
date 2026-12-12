@@ -7,6 +7,7 @@ mod base_receipt_at;
 mod base_receipt_at_narrowed;
 mod check_proof;
 mod check_read;
+mod check_under;
 mod commit_check_files;
 mod commit_files;
 mod commit_files_error;
@@ -34,6 +35,7 @@ pub use base_receipt_at::base_receipt_at;
 pub use base_receipt_at_narrowed::base_receipt_at_narrowed;
 pub use check_proof::CheckProof;
 pub(crate) use check_read::CheckRead;
+pub use check_under::check_under;
 pub use commit_check_files::commit_check_files;
 pub use commit_files::CommitFiles;
 pub use commit_files_error::CommitFilesError;
@@ -61,6 +63,8 @@ use fixture_receipt::fixture_receipt;
 
 #[cfg(test)]
 mod check_proof_tests;
+#[cfg(test)]
+mod check_under_tests;
 #[cfg(test)]
 mod commit_files_error_tests;
 #[cfg(test)]

@@ -5,7 +5,7 @@ use super::{
     receipt_from_bytes, receipt_times, seal_receipt, Durations, ReceiptFileError, TimeAnswer, RECEIPT_TEXT_PARSES,
 };
 
-const NAMED: &str = "validation/jin/unit/547bd58662e1d24e.json";
+const NAMED: &str = "validation/jin/unit/56435e1292a2fa4e.json";
 
 #[test]
 fn sealed_bytes_under_their_id_read_back() {
@@ -20,6 +20,7 @@ fn old_text_without_flaky_or_other_load_keeps_its_id() {
     let text = OLD_FIXTURE_TEXT.replace(r#""log":{"#, &format!(r#""id":"{OLD_FIXTURE_ID}","log":{{"#));
     let mut expected = fixture_receipt();
     expected.id = OLD_FIXTURE_ID.into();
+    expected.code.files.insert("src/a.rs".into(), "d1".into());
 
     let path = format!("validation/jin/unit/{OLD_FIXTURE_ID}.json");
     let receipt = receipt_from_bytes(Path::new(&path), text.as_bytes()).unwrap();

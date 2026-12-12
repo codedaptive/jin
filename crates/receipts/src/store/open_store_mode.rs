@@ -5,17 +5,17 @@ use std::path::Path;
 use crate::directory::{sorted_entries, write_atomic};
 use crate::process::process_alive;
 
-use super::layout::{DIGESTS, GITIGNORE, GITIGNORE_TEXT, LOCKS, LOGS, MARKS, RECEIPTS, RESULTS, STORE_DIR, TMP};
+use super::layout::{DIGESTS, GITIGNORE, GITIGNORE_TEXT, LOCKS, LOGS, MARKS, RECEIPTS, RESULTS, STORE_DIR, TMP_DIR};
 use super::{load_index, remove_if_present, ReceiptsMode, Store};
 
 pub fn open_store_mode(repo_root: &Path, mode: ReceiptsMode) -> io::Result<Store> {
     let base = repo_root.join(STORE_DIR);
-    for part in [TMP, RECEIPTS, LOGS, RESULTS, DIGESTS, MARKS, LOCKS] {
+    for part in [TMP_DIR, RECEIPTS, LOGS, RESULTS, DIGESTS, MARKS, LOCKS] {
         fs::create_dir_all(base.join(part))?;
     }
-    empty_tmp(&base.join(TMP))?;
+    empty_tmp(&base.join(TMP_DIR))?;
     if fs::read(base.join(GITIGNORE)).ok().as_deref() != Some(GITIGNORE_TEXT.as_bytes()) {
-        write_atomic(&base.join(GITIGNORE), GITIGNORE_TEXT.as_bytes(), &base.join(TMP))?;
+        write_atomic(&base.join(GITIGNORE), GITIGNORE_TEXT.as_bytes(), &base.join(TMP_DIR))?;
     }
     let index = load_index(repo_root, &base);
     Ok(Store { root: repo_root.to_path_buf(), base, index, mode })

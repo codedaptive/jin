@@ -8,7 +8,7 @@ use crate::lock::take_run_locks;
 use crate::lookup::started_order;
 use crate::receipt::{key_of, SealedReceipt, StoredReceipt};
 
-use super::layout::TMP;
+use super::layout::TMP_DIR;
 use super::{hold_index_lock, share_receipt, PublishError, ReceiptsMode, Store};
 
 impl Store {
@@ -42,7 +42,7 @@ impl Store {
         let text = fs::read_to_string(self.receipt_folder(&stored).join(format!("{id}.json")))?;
         let sealed = SealedReceipt { receipt: stored.receipt, text };
         let held = hold_index_lock(&self.base).ok();
-        share_receipt(&self.root, &self.base.join(TMP), &sealed, &names, true)?;
+        share_receipt(&self.root, &self.base.join(TMP_DIR), &sealed, &names, true)?;
         self.save_changed_index(held.as_ref());
         drop(held);
         Ok(true)

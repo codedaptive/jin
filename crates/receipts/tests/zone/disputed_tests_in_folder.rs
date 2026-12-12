@@ -1,8 +1,33 @@
-use receipts::{check_folder_name, seal_full_receipt, test_list_name, Dispute, FailingTest, FullReceipt, RunScope, Verdict};
+use receipts::{check_dir, check_folder_name, open_store_mode, seal_full_receipt, seal_receipt, test_list_name, Dispute, FailingTest, FullReceipt, ReceiptsMode, RunScope, Verdict};
+use serde_json::json;
 use tempfile::TempDir;
 
 use crate::git_support::{git, write};
+use crate::store::publish_fixture;
 use crate::support::receipt;
+
+#[test]
+fn disputed_tests_in_folder_reads_local_receipt_names() {
+    let repo = TempDir::new().unwrap();
+    let root = repo.path();
+    git(root, &["init"]);
+    let mut store = open_store_mode(root, ReceiptsMode::Local { ccjin: "0.5.8".into() }).unwrap();
+    let (proven, _, names) = receipt(RunScope::Whole, "linux-x86_64", 1, Verdict::Proven);
+    let results = json!([{ "name": "suite::one" }, { "name": "suite::two" }]);
+    let (proven, _) = publish_fixture(&mut store, &proven, &names, RunScope::Whole, b"", &results).unwrap();
+    let (failed, _, names) = receipt(RunScope::Whole, "linux-x86_64", 2, Verdict::Failed);
+    let mut failed = failed.receipt;
+    failed.tests.failures = ["suite::one", "suite::two"].iter().map(|name| FailingTest {
+        name: (*name).into(), place: "test.rs:1".into(), message: "failed".into(),
+    }).collect();
+    let (failed, _) = publish_fixture(&mut store, &seal_receipt(failed), &names, RunScope::Whole, b"", &results).unwrap();
+    let folders: Vec<_> = std::fs::read_dir(root.join("validation/jin")).unwrap().map(|entry| entry.unwrap().path()).collect();
+    assert_eq!(folders, vec![check_dir(root, "unit")]);
+    let files: Vec<_> = std::fs::read_dir(&folders[0]).unwrap().map(|entry| entry.unwrap().file_name()).collect();
+    assert_eq!(files, vec!["runs.log"]);
+    let dispute = Dispute { receipts: vec![proven.receipt, failed.receipt] };
+    assert_eq!(store.disputed_tests_in_folder(&dispute), vec!["suite::one", "suite::two"]);
+}
 
 type Row = (&'static str, Option<&'static str>, &'static str, &'static [&'static str]);
 
