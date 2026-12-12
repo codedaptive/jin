@@ -58,7 +58,7 @@ fn names_each_section_whose_summary_counts_other_than_the_results_read() {
     let a_agrees = format!("{A_HEADER}{A_AGREES}");
     let b_waits = format!("{A_HEADER}{A_AGREES}{B_HEADER}{B_WAITS}");
     let both_wait = format!("{A_HEADER}{B_WAITS}{B_HEADER}{B_WAITS}");
-    let rows: [(&str, &str, Option<&str>); 16] = [
+    let rows: [(&str, &str, Option<&str>); 17] = [
         ("parent and child summaries agree", PARENT_RESULT_AFTER_CHILD_START, None),
         ("agreeing single binary", &a_agrees, None),
         ("interleaved results reconcile without a header", INTERLEAVED, None),
@@ -86,6 +86,14 @@ fn names_each_section_whose_summary_counts_other_than_the_results_read() {
             Some(concat!(
                 "results that could not be read: adder: the summary counts 0 passed and 1 failed, ",
                 "the test lines 0 passed and 0 failed (tests::x outcome not read)",
+            )),
+        ),
+        (
+            "zero failed still names unread outcomes",
+            super::read_tests_tests::ZERO_FAILED_GAP,
+            Some(concat!(
+                "results that could not be read: a-1a2b tests/a.rs: the summary counts 2 passed and 0 failed, ",
+                "the test lines 1 passed and 0 failed (a, b outcome not read)",
             )),
         ),
         (

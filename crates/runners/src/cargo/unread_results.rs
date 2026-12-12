@@ -14,11 +14,14 @@ struct Section {
 
 pub(crate) fn unread_results(log: &RunLog<'_>) -> Option<String> {
     let mut sections = vec![(String::new(), Section::default())];
+    let mut stretches = Vec::new();
+    let mut failed_names = Vec::new();
     let mut current = 0;
     let mut stretch = LibtestSection::default();
     for (at, line) in log.plain_lines().enumerate() {
         if let Some(header) = binary_header(&line) {
-            fold(&mut sections[current].1, stretch);
+            stretches.push((current, stretch, failed_names));
+            failed_names = Vec::new();
             stretch = LibtestSection::default();
             current = section_index(&mut sections, header);
             continue;
@@ -27,11 +30,23 @@ pub(crate) fn unread_results(log: &RunLog<'_>) -> Option<String> {
             let section = &mut sections[current].1;
             section.per_test_line = true;
             if outcome == TestOutcome::Failed {
-                section.read_failed.push(name);
+                failed_names.push(name);
             }
         }
     }
-    fold(&mut sections[current].1, stretch);
+    stretches.push((current, stretch, failed_names));
+    for (index, stretch, _) in &stretches {
+        if let Some((passed, failed)) = stretch.summary {
+            let counts = sections[*index].1.summary.get_or_insert((0, 0));
+            counts.0 += passed;
+            counts.1 += failed;
+        }
+    }
+    for (index, stretch, failures) in stretches {
+        let section = &mut sections[index].1;
+        section.read_failed.extend(failures);
+        fold(section, stretch);
+    }
     let gaps: Vec<String> = sections.iter().filter_map(|(name, section)| gap(name, section)).collect();
     (!gaps.is_empty()).then(|| format!("results that could not be read: {}", gaps.join("; ")))
 }
@@ -45,17 +60,12 @@ fn section_index(sections: &mut Vec<(String, Section)>, name: String) -> usize {
 
 fn fold(section: &mut Section, mut stretch: LibtestSection) {
     section.per_test_line |= !stretch.waiting.is_empty();
-    for (name, outcome, message, _) in stretch.settle() {
+    for (name, outcome, message, _) in stretch.settle(section.summary.map(|(_, failed)| failed)) {
         if message.is_some() {
             section.unread.push(name);
         } else if outcome == TestOutcome::Failed {
             section.read_failed.push(name);
         }
-    }
-    if let Some((passed, failed)) = stretch.summary {
-        let counts = section.summary.get_or_insert((0, 0));
-        counts.0 += passed;
-        counts.1 += failed;
     }
     section.read.0 += stretch.read.0;
     section.read.1 += stretch.read.1;

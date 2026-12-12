@@ -25,7 +25,7 @@ pub fn read_tests(log: &RunLog<'_>) -> Vec<TestEntry> {
     for (at, line) in log.plain_lines().enumerate() {
         if let Some(header) = binary_header(&line) {
             if !in_try {
-                settle(&mut entries, &binary, section);
+                settle(&mut entries, &binary, section, &summary_failed);
             }
             section = LibtestSection::default();
             binary = header;
@@ -49,7 +49,7 @@ pub fn read_tests(log: &RunLog<'_>) -> Vec<TestEntry> {
         }
     }
     if !in_try {
-        settle(&mut entries, &binary, section);
+        settle(&mut entries, &binary, section, &summary_failed);
     }
     let mut ordered: Vec<_> = entries.into_iter().collect();
     ordered.sort_by_key(|(_, reading)| reading.first);
@@ -73,16 +73,14 @@ fn reading(
     reading
 }
 
-fn settle(entries: &mut Entries, binary: &str, mut section: LibtestSection) {
-    for (name, outcome, message, seen) in section.settle() {
+fn settle(entries: &mut Entries, binary: &str, mut section: LibtestSection, summary_failed: &HashMap<String, u64>) {
+    for (name, outcome, message, seen) in section.settle(summary_failed.get(binary).copied()) {
         let reading = reading(entries, binary.to_owned(), name, outcome, seen);
         if reading.nextest {
             continue;
         }
         record(&mut reading.entry, outcome, false);
-        if let Some(message) = message {
-            reading.entry.message = Some(message.to_owned());
-        }
+        reading.entry.message = message.filter(|_| outcome == TestOutcome::Failed).map(str::to_owned);
     }
 }
 

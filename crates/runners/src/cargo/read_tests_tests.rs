@@ -689,6 +689,10 @@ test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 448 filtered out; fi
 test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.52s
 ";
 
+pub(super) const ZERO_FAILED_GAP: &str = "     Running tests/a.rs (target/debug/deps/a-1a2b)\n\
+    running 3 tests\ntest a ... \ntest b ... \ntest c ... ok\nok\n\
+    test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
+
 #[test]
 fn keeps_every_waiting_name_in_first_seen_order() {
     use TestOutcome::{Failed, Passed};
@@ -719,6 +723,24 @@ fn keeps_every_waiting_name_in_first_seen_order() {
     };
     let rows = [
         ("process cap", PROCESS_CAP, process_cap.iter().map(|name| entry(name, Passed)).collect()),
+        (
+            "zero failed keeps unread names without messages",
+            ZERO_FAILED_GAP,
+            vec![entry("a", Passed), entry("b", Passed), entry("c", Passed)],
+        ),
+        (
+            "a later stretch counts zero failures",
+            "--- STDOUT: k a ---\ntest a ... \n--- STDOUT: k b ---\ntest result: ok. 1 passed; 0 failed;",
+            vec![entry("a", Passed)],
+        ),
+        (
+            "a later stretch counts a failure",
+            "--- STDOUT: k a ---\ntest a ... \n--- STDOUT: k b ---\ntest result: FAILED. 0 passed; 1 failed;",
+            vec![TestEntry {
+                message: Some("outcome not read: the test result counts do not match the tests read".to_owned()),
+                ..entry("a", Failed)
+            }],
+        ),
         (
             "one ambiguous ok",
             "test a ... \ntest b ... \nok\ntest result: ok. 2 passed; 0 failed;",
