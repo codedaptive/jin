@@ -6,6 +6,7 @@ use super::problem_from_checks::problem_from_checks;
 use super::problem_from_run_log::problem_from_run_log;
 use super::read_declared::read_declared;
 use super::run_log_union_note::run_log_union_note;
+use super::signature_problems::signature_problems;
 use super::store_mode::store_mode;
 use super::SeamError;
 use crate::proof::problem_from_refused;
@@ -16,11 +17,11 @@ use std::path::Path;
 
 pub(super) fn wired_checks(folder: &Path) -> Result<(Vec<CheckReport>, Vec<String>), SeamError> {
     let mut d = read_declared(folder)?;
-    let (unreadable, refused): (Vec<_>, Vec<_>) = receipts::read_directory_heads(&d.top)
-        .refused
-        .into_iter()
-        .partition(|e| matches!(e, ReceiptFileError::Io { .. }));
+    let heads = receipts::read_directory_heads(&d.top);
+    let (unreadable, refused): (Vec<_>, Vec<_>) =
+        heads.refused.into_iter().partition(|e| matches!(e, ReceiptFileError::Io { .. }));
     d.checked.problems.extend(refused.iter().map(|e| problem_from_refused(&d.top, e)));
+    d.checked.problems.extend(signature_problems(&d.top, &heads.heads));
     let check_index = checks::CheckIndex::new(&d.files);
     let local = matches!(store_mode(&check_index, &d.checked.problems), receipts::ReceiptsMode::Local { .. });
     if local {

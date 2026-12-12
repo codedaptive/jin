@@ -102,6 +102,7 @@ mod shared_folder;
 mod shared_versions;
 mod shown;
 mod shown_for_key;
+mod signature_problems;
 mod sparse_cone;
 pub(crate) mod staged_log_of;
 mod standing_answer;
@@ -304,6 +305,8 @@ mod checked_out_tracked_tests;
 mod shared_versions_tests;
 #[cfg(test)]
 mod receipt_read_once_tests;
+#[cfg(test)]
+mod signature_problems_tests;
 #[cfg(test)]
 mod sparse_cone_tests;
 #[cfg(test)]
