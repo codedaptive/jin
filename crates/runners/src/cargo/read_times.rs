@@ -1,7 +1,6 @@
 use std::collections::HashMap;
 
 use super::binary_header::binary_header;
-use super::libtest_summary::libtest_summary;
 use crate::text::RunLog;
 use crate::TestTime;
 
@@ -14,7 +13,7 @@ pub(crate) fn read_times(log: &RunLog<'_>) -> Vec<TestTime> {
             target = target_name(&line, header);
             continue;
         }
-        if libtest_summary(&line).is_some() {
+        if line.trim().starts_with("test result:") {
             if let Some((name, seconds)) = target.take().zip(summary_seconds(&line)) {
                 times.push(TestTime { name, seconds });
             }
