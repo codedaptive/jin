@@ -24,9 +24,11 @@ fn show_verb_lists_the_pins_a_stored_receipt_took_in() {
         .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
         .collect();
     assert_eq!(paths.len(), 1, "{paths:?}");
-    let receipt: serde_json::Value = serde_json::from_slice(&fs::read(&paths[0]).unwrap()).unwrap();
-    assert!(receipt["code"]["files"].get("Cargo.lock").is_some(), "receipt did not take in Cargo.lock: {receipt}");
     let id = paths[0].file_stem().unwrap().to_str().unwrap();
+    let digests: serde_json::Value = serde_json::from_slice(
+        &fs::read(repo.0.join(format!(".jin/digests/{id}.json"))).unwrap(),
+    ).unwrap();
+    assert!(digests.get("Cargo.lock").is_some(), "receipt did not take in Cargo.lock: {digests}");
 
     let (code, out, err) = invoke(&repo, &home, &["show", id]);
     assert_eq!(code, 0, "{out} {err}");

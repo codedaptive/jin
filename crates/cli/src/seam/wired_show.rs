@@ -20,9 +20,13 @@ pub(crate) fn wired_show(folder: &Path, args: &ShowArgs) -> Result<Option<Shown>
         return Ok(None);
     };
     shown.folder = shared_folder(&store, &top, &shown.receipt.id);
-    if let Some(stored) = store.receipt(&shown.receipt.id) {
-        let folder = store.receipt_folder(&stored);
-        shown.receipt.code.files = receipts::receipt_files(&folder, &shown.receipt.id).unwrap_or_default();
+    if store.receipt(&shown.receipt.id).is_some() {
+        let definition = &shown.receipt.check.definition;
+        let rules = receipts::CoverRules {
+            ignore: serde_json::from_value(definition["ignore"].clone()).unwrap_or_default(),
+            also: serde_json::from_value(definition["also"].clone()).unwrap_or_default(),
+        };
+        shown.receipt.code.files = store.covered_files(&shown.receipt, None, &rules).unwrap_or_default();
     }
     let receipt = &shown.receipt;
     if receipt.check.kind == "measure" {
