@@ -30,6 +30,7 @@ pub(crate) fn publish_fixture(
     let receipt_path = dir.path().join(format!("{}.json", sealed.receipt.id));
     fs::write(&receipt_path, &sealed.text)?;
     let mut full = read_full_receipt_file(&receipt_path).expect("test fixture: the sealed receipt reads back");
+    full.receipt.code.files.clone_from(&sealed.receipt.code.files);
     full.receipt.log = staged.log.clone();
     let resealed = match sealed.receipt.build.as_deref().filter(|_| signature_valid(&sealed.receipt)) {
         Some(build) => seal_full_receipt_built(full, build),

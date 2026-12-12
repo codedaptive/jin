@@ -12,7 +12,7 @@ fn sealing_sets_the_id() {
 fn the_text_is_pretty_sorted_json_with_a_trailing_newline() {
     let sealed = seal_receipt(fixture_receipt());
     assert!(sealed.text.starts_with("{\n  \"check\": {\n    \"definition\": {\n"), "{}", sealed.text);
-    assert!(sealed.text.contains("\n  \"id\": \"547bd58662e1d24e\",\n"), "{}", sealed.text);
+    assert!(sealed.text.contains("\n  \"id\": \"56435e1292a2fa4e\",\n"), "{}", sealed.text);
     assert!(sealed.text.ends_with("}\n"));
     assert!(!sealed.text.ends_with("\n\n"));
 }

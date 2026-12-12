@@ -15,7 +15,7 @@ fn receipt_files_returns_files_or_the_read_refusal() {
     ]);
     let mut fixture = fixture_receipt();
     fixture.code.files = files.clone();
-    let sealed = seal_receipt(fixture);
+    let sealed = super::legacy_with_files(seal_receipt(fixture));
     fs::write(dir.path().join(format!("{}.json", sealed.receipt.id)), &sealed.text).unwrap();
     let wrong = "0000000000000000";
     fs::write(dir.path().join(format!("{wrong}.json")), &sealed.text).unwrap();

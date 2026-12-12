@@ -135,7 +135,7 @@ fn unsigned_receipt_keeps_id_and_omits_new_members() {
     let mut receipt = plain.receipt;
     receipt.log = LogPart { chars: 0, hash: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855".into() };
     let sealed = seal_receipt(receipt);
-    const ID: &str = "2ce586237e08bae3";
+    const ID: &str = "1b3ea1767d0713e1";
     assert_eq!(sealed.receipt.id, ID, "{}", sealed.text);
     let value: serde_json::Value = serde_json::from_str(&sealed.text).unwrap();
     assert!(value.get("build").is_none());

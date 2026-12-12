@@ -49,8 +49,9 @@ where
         }
     };
     let published = publish(store, output);
-    store.clear_mark(&mark)?;
+    let cleared = store.clear_mark(&mark);
     let (receipt, published) = published?;
+    cleared?;
     store.clear_dead_marks(check_id, key)?;
     Ok(RunAnswer::Ran { receipt, published })
 }

@@ -44,7 +44,7 @@ fn build_and_signature_are_left_out_when_none_and_written_when_set() {
 fn an_only_runs_names_are_in_the_text_and_the_id_only_when_present() {
     const ONLY_TEXT: &str = concat!(
         r#"{"check":{"definition":{"command":"cargo test"},"definition_hash":"ab12","id":"unit","kind":"test","level":"unit"},"#,
-        r#""code":{"after":"beef","before":"c0de","clean":true,"commit":null,"cover":"whole","files":{"src/a.rs":"d1"},"paths":["src"],"sealed":false},"#,
+        r#""code":{"after":"beef","before":"c0de","clean":true,"commit":null,"cover":"whole","paths":["src"],"sealed":false},"#,
         r#""log":{"chars":10,"hash":"ffee"},"machine":"m1","only":["t::a","t::b"],"#,
         r#""outcome":{"exit_code":0,"reason":"no tests ran","verdict":"no tests"},"platform":"linux-x86_64","selection":"only","#,
         r#""tests":{"earlier_list":null,"failed":1,"failures":[{"message":"boom","name":"t::x","place":"src/a.rs:3"}],"list":"0011","missing":["t::gone"],"passed":0,"skipped":2},"#,
@@ -58,7 +58,7 @@ fn an_only_runs_names_are_in_the_text_and_the_id_only_when_present() {
     };
     let rows = [
         ("without names: today's text and id", fixture_receipt(), FIXTURE_TEXT, FIXTURE_ID),
-        ("with names", only, ONLY_TEXT, "5662615800778e00"),
+        ("with names", only, ONLY_TEXT, "a8a1de82c7eae26c"),
     ];
     for (case, receipt, text, id) in rows {
         assert_eq!(receipt_text_without_id(&receipt), text, "{case}");

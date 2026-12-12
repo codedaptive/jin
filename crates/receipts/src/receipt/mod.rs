@@ -140,6 +140,10 @@ pub use verdict_label::verdict_label;
 
 #[cfg(test)]
 mod fixture_receipt;
+#[cfg(test)]
+mod legacy_with_files;
+#[cfg(test)]
+pub(crate) use legacy_with_files::legacy_with_files;
 
 #[cfg(test)]
 mod check_part_tests;

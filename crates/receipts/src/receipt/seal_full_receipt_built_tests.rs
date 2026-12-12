@@ -5,10 +5,10 @@ use crate::build::signature_valid;
 use super::fixture_receipt::fixture_receipt;
 use super::{full_receipt_from_bytes, id_matches_text, seal_full_receipt_built, DurationWord, Durations, FullReceipt, NotFinite, Number};
 
-const BUILT_ID: &str = "382e2c232970c2cc";
-const BUILT_SIGNATURE: &str = "ddbfdfe02e1c05ae6ceaa6ddafcde249bd56e373613acbdf80bdf9f40d7255ac";
-const NUMBERS_ID: &str = "24d0a802d4e31703";
-const NUMBERS_SIGNATURE: &str = "bf99a2697414d006d4e3b0ceac4e0b8fe1c0969fcf9c6d53736f9d26605b432d";
+const BUILT_ID: &str = "fe512993aab5b7e9";
+const BUILT_SIGNATURE: &str = "e965af253df06aaff7c30905bc0094f10869ca1928e2a3fce44b098dbaade1a0";
+const NUMBERS_ID: &str = "673e9e1428114326";
+const NUMBERS_SIGNATURE: &str = "218da74c998e689b78fa41d9f74302f886e64e404cd9aa6a6222f7d894ab0f8a";
 
 fn latency(value: f64) -> Number {
     Number { name: "latency".into(), value, unit: "ms".into() }

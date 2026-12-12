@@ -10,6 +10,7 @@ pub struct CodePart {
     pub after: String,
     pub cover: String,
     pub paths: Vec<String>,
+    #[serde(default, skip_serializing)]
     pub files: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<CodeSize>,

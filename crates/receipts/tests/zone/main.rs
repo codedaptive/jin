@@ -50,6 +50,7 @@ mod integration {
     mod name_mismatch;
     mod only_receipt_store;
     mod receipts_local;
+    mod receipt_without_files;
     mod outside_answer;
     mod caller_env;
     mod store_rebuild;

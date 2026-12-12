@@ -1,6 +1,6 @@
 use crate::directory::write_atomic;
 
-use super::super::layout::{RESULTS, TIMES_SUFFIX, TMP};
+use super::super::layout::{RESULTS, TIMES_SUFFIX, TMP_DIR};
 use super::super::{is_receipt_id, ReceiptsMode, Store};
 use super::{TestTime, TestTimesError};
 
@@ -13,8 +13,9 @@ impl Store {
             return Err(TestTimesError::NotAReceiptId(id.to_owned()));
         }
         let target = self.base.join(RESULTS).join(format!("{id}.{TIMES_SUFFIX}"));
-        let bytes = serde_json::to_vec_pretty(times).map_err(std::io::Error::other)?;
-        write_atomic(&target, &bytes, &self.base.join(TMP))?;
+        let finite: Vec<_> = times.iter().filter(|time| time.wall_seconds.is_finite()).collect();
+        let bytes = serde_json::to_vec_pretty(&finite).map_err(std::io::Error::other)?;
+        write_atomic(&target, &bytes, &self.base.join(TMP_DIR))?;
         Ok(())
     }
 }

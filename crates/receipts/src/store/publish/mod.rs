@@ -2,6 +2,9 @@ mod changed_files_since;
 mod keep_digests;
 mod kept_digests;
 mod publish_error;
+mod publish_error_display;
+mod publish_error_error;
+mod publish_error_from_io;
 mod publish_from;
 mod publish_locked_error;
 mod publish_staged;
@@ -43,7 +46,9 @@ mod keep_digests_integration;
 #[path = "kept_digests_tests.rs"]
 mod kept_digests_integration;
 #[cfg(test)]
-mod publish_error_tests;
+mod publish_error_display_tests;
+#[cfg(test)]
+mod publish_error_from_io_tests;
 #[cfg(test)]
 #[path = "publish_staged_tests.rs"]
 mod publish_staged_integration;

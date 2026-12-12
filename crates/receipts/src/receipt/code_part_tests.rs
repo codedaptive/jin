@@ -26,7 +26,7 @@ fn its_json_keys_are_the_contract_names_with_size_only_when_known() {
             part(BTreeMap::from([("src/a".to_owned(), "d1".to_owned())]), None),
             json!({
                 "before": "c0de", "after": "beef", "cover": "declared", "paths": ["src"],
-                "files": {"src/a": "d1"}, "commit": "abc", "clean": false, "sealed": true
+                "commit": "abc", "clean": false, "sealed": true
             }),
         ),
         (
@@ -34,13 +34,23 @@ fn its_json_keys_are_the_contract_names_with_size_only_when_known() {
             part(BTreeMap::new(), Some(CodeSize { files: 1, bytes: 42 })),
             json!({
                 "before": "c0de", "after": "beef", "cover": "declared", "paths": ["src"],
-                "files": {}, "size": {"files": 1, "bytes": 42}, "commit": "abc", "clean": false, "sealed": true
+                "size": {"files": 1, "bytes": 42}, "commit": "abc", "clean": false, "sealed": true
             }),
         ),
     ];
     for (case, part, expected) in rows {
         assert_eq!(serde_json::to_value(&part).unwrap(), expected, "{case}");
+        assert!(serde_json::from_value::<CodePart>(expected).unwrap().files.is_empty(), "{case}");
     }
+}
+
+#[test]
+fn an_older_code_part_reads_its_files() {
+    let words = json!({
+        "before": "c0de", "after": "beef", "cover": "whole", "paths": ["src"],
+        "files": {"src/a": "d1"}, "commit": null, "clean": null, "sealed": false
+    });
+    assert_eq!(serde_json::from_value::<CodePart>(words).unwrap().files, BTreeMap::from([("src/a".into(), "d1".into())]));
 }
 
 fn lab_entry() -> OutsideEntry {

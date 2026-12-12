@@ -10,7 +10,7 @@ use crate::run_log::{run_log_line, write_run_log};
 use crate::test_names::test_list_hash;
 
 use super::keep_digests::keep_digests;
-use super::layout::{DIGESTS, LOGS, RESULTS, SCOPE_EXTENSION, TMP};
+use super::layout::{DIGESTS, LOGS, RESULTS, SCOPE_EXTENSION, TMP_DIR};
 use super::{
     hold_index_lock, remove_orphan_scopes, share_receipt, store_check_dir, PublishError, Published, ReceiptsMode, Store,
 };
@@ -51,7 +51,7 @@ pub(super) fn publish_from(
         }
         _ => {
             let removed = if shared {
-                share_receipt(&store.root, &store.base.join(TMP), sealed, test_names, false)?
+                share_receipt(&store.root, &store.base.join(TMP_DIR), sealed, test_names, false)?
             } else {
                 Vec::new()
             };
@@ -66,7 +66,7 @@ pub(super) fn publish_from(
 fn log_local_run(store: &Store, receipt: &Receipt, ccjin: &str) -> io::Result<()> {
     let kept = store_check_dir(&store.base, &receipt.check.id).join(format!("{}.json", receipt.id));
     let not_counted = read_full_receipt_file(&kept).is_ok_and(|full| full.not_counted);
-    write_run_log(&store.root, &store.base.join(TMP), &receipt.check.id, &run_log_line(receipt, not_counted, ccjin))
+    write_run_log(&store.root, &store.base.join(TMP_DIR), &receipt.check.id, &run_log_line(receipt, not_counted, ccjin))
 }
 
 fn keep_local(
@@ -76,7 +76,7 @@ fn keep_local(
     keep_log: impl FnOnce(&Path, &Path) -> io::Result<()>,
     results: &Value,
 ) -> io::Result<()> {
-    let tmp = base.join(TMP);
+    let tmp = base.join(TMP_DIR);
     let id = &sealed.receipt.id;
     let log = base.join(LOGS).join(format!("{id}.log"));
     let kept_before = store_check_dir(base, &sealed.receipt.check.id).join(format!("{id}.json")).exists();
