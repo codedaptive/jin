@@ -133,6 +133,16 @@ fn wired_show_outside_git() {
 }
 
 #[test]
+fn wired_show_reads_digests_kept_only_in_the_store() {
+    let repo = Scratch::repo();
+    let id = publish(&repo, RunScope::Failed, &["t_alpha"], serde_json::Value::Null);
+    repo.write(&format!(".jin/digests/{id}.json"), r#"{"Cargo.lock":"ab12"}"#);
+    let args = ShowArgs { target: id, log: false, json: false, tests: false, anywhere: false };
+    let shown = wired_show(&repo.0, &args).unwrap().unwrap();
+    assert_eq!(shown.receipt.code.files, BTreeMap::from([("Cargo.lock".into(), "ab12".into())]));
+}
+
+#[test]
 fn wired_show_reads_shared_test_names_when_requested() {
     for (scope, tests, expected) in [
         (RunScope::Whole, true, Some(vec!["t_alpha".to_string()])),
