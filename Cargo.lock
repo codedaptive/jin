@@ -19,8 +19,8 @@ dependencies = [
 
 [[package]]
 name = "ccvcslib"
-version = "1.0.4"
-source = "git+https://github.com/codedaptive/ccvcslib?tag=v1.0.4#03a7426914a274a7544d94de9a888c5c23bfa4ba"
+version = "1.0.5"
+source = "git+https://github.com/codedaptive/ccvcslib?tag=v1.0.5#11839747fc668b014f9f2e8274320ca82aed3873"
 dependencies = [
  "libc",
 ]
@@ -33,14 +33,14 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "checks"
-version = "0.5.8"
+version = "1.0.0-rc.1"
 dependencies = [
  "toml",
 ]
 
 [[package]]
 name = "cli"
-version = "0.5.8"
+version = "1.0.0-rc.1"
 dependencies = [
  "ccvcslib",
  "checks",
@@ -179,7 +179,7 @@ dependencies = [
 
 [[package]]
 name = "procio"
-version = "0.5.8"
+version = "1.0.0-rc.1"
 dependencies = [
  "windows-sys",
 ]
@@ -201,7 +201,7 @@ checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 
 [[package]]
 name = "receipts"
-version = "0.5.8"
+version = "1.0.0-rc.1"
 dependencies = [
  "ccvcslib",
  "checks",
@@ -217,7 +217,7 @@ dependencies = [
 
 [[package]]
 name = "runners"
-version = "0.5.8"
+version = "1.0.0-rc.1"
 dependencies = [
  "ccvcslib",
  "checks",
