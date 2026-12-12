@@ -13,6 +13,7 @@ mod build_time_from;
 mod build_time_from_log;
 mod bun_starts;
 mod cannot_execute;
+mod check_folder;
 mod check_run;
 mod clean_version_output;
 mod command_word;
@@ -108,6 +109,8 @@ mod build_time_tests;
 mod bun_starts_tests;
 #[cfg(test)]
 mod cannot_execute_tests;
+#[cfg(test)]
+mod check_folder_tests;
 #[cfg(test)]
 mod check_run_tests;
 #[cfg(test)]
@@ -237,6 +240,7 @@ mod yarn_starts_tests;
 
 pub use build_time_from_log::build_time_from_log;
 pub use check_run::CheckRun;
+pub(crate) use check_folder::check_folder;
 pub(crate) use clean_version_output::clean_version_output;
 pub use narrows::narrows;
 pub use pinning_files_for::pinning_files_for;
