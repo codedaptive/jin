@@ -1,4 +1,3 @@
-//! run_plan_for: how one check of `ccjin run` is to run, when a run is what it needs (spec s9, s13 `--failed`).
 use super::run_plan::RunPlan;
 use crate::args::RunArgs;
 use crate::run_step;
@@ -43,6 +42,7 @@ pub(super) fn run_plan_for<'a, 'f>(
             (false, false) => RunScope::Whole,
         },
         sealed: args.sealed,
+        last_receipt: latest.map(|latest| latest.id.clone()),
         last_list: latest.map(|latest| latest.tests.list.clone()),
         settles: dispute.map_or_else(Vec::new, |dispute| dispute.receipts.into_iter().map(|r| r.id).collect()),
         live: args.live,

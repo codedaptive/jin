@@ -9,6 +9,28 @@ const WHY: &str = "no Cargo.toml and no pytest configuration (pyproject.toml [to
 const ADD_ALL: &str = "git add jin.toml validation/jin .gitattributes, then: ccjin checks";
 const ADD_EXISTING: &str = "git add validation/jin .gitattributes, then: ccjin checks";
 
+macro_rules! init_help_cases {
+    ($( $name:ident: $flag:literal; )*) => { $(
+        #[test]
+        fn $name() {
+            let repo = Scratch::repo();
+            repo.write("pyproject.toml", "[tool.pytest.ini_options]\n");
+            let (code, out, err) = repo.run(&["init", $flag]);
+            assert_eq!(code, 0, "{out} {err}");
+            assert_eq!(out, crate::verbs::help_text());
+            assert!(err.is_empty(), "{err}");
+            assert!(!repo.0.join("jin.toml").exists());
+            assert!(!repo.0.join(".gitattributes").exists());
+            assert!(!repo.0.join("validation").exists());
+        }
+    )* };
+}
+
+init_help_cases! {
+    init_verb_help_long: "--help";
+    init_verb_help_short: "-h";
+}
+
 fn init(repo: &Scratch, json_output: bool, text: &str, expected: Value) {
     let args: &[&str] = if json_output { &["init", "--no-learn", "--json"] } else { &["init", "--no-learn"] };
     let (code, out, err) = repo.run(args);
@@ -38,7 +60,7 @@ fn shape_case(cargo: bool, json_output: bool) {
         "wrote jin.toml ({shape}): {}\nmade validation/jin/\nadded {ATTR} to .gitattributes\nnext: {ADD_ALL}\n",
         ids.join(", ")
     ), json!({"verb":"init", "check_file":"written", "shapes":[shape], "checks":ids, "notes":[],
-        "why":null, "folder":"made", "gitattributes":"added", "changed":true, "exit":0, "next":ADD_ALL}));
+        "why":null, "folder":"made", "gitattributes":"added", "run_log_line":false, "changed":true, "exit":0, "next":ADD_ALL}));
     let paths = ["jin.toml", ".gitattributes", "validation/jin/.gitkeep"];
     let before: Vec<_> = paths.iter().map(|path| fs::read(repo.0.join(path)).unwrap()).collect();
     assert_eq!(before[1], b"validation/jin/** -diff merge=binary\n");
@@ -57,7 +79,7 @@ fn shape_case(cargo: bool, json_output: bool) {
     }
     let kept = "jin.toml is there already: not changed\nvalidation/jin/ is there already\n.gitattributes has validation/jin/** -diff merge=binary already\nnothing changed\nnext: ccjin checks\n";
     let kept_json = json!({"verb":"init", "check_file":"kept", "shapes":[], "checks":[], "notes":[], "why":null,
-        "folder":"there", "gitattributes":"there", "changed":false, "exit":0, "next":"ccjin checks"});
+        "folder":"there", "gitattributes":"there", "run_log_line":false, "changed":false, "exit":0, "next":"ccjin checks"});
     init(&repo, false, kept, kept_json.clone());
     init(&repo, true, kept, kept_json);
     for (path, original) in paths.iter().zip(before) {
@@ -142,7 +164,7 @@ fn no_shape_case(json_output: bool) {
     init(&repo, json_output, &format!(
         "wrote no jin.toml: {WHY}\nmade validation/jin/\nadded {ATTR} to .gitattributes\nnext: write jin.toml by hand\n"
     ), json!({"verb":"init", "check_file":"no shape", "shapes":[], "checks":[], "notes":[], "why":WHY,
-        "folder":"made", "gitattributes":"added", "changed":true, "exit":0, "next":"write jin.toml by hand"}));
+        "folder":"made", "gitattributes":"added", "run_log_line":false, "changed":true, "exit":0, "next":"write jin.toml by hand"}));
     assert!(!repo.0.join("jin.toml").exists());
     assert!(repo.0.join("validation/jin/.gitkeep").is_file());
     assert_eq!(fs::read(repo.0.join(".gitattributes")).unwrap(), b"validation/jin/** -diff merge=binary\n");
@@ -156,7 +178,7 @@ fn existing_case(json_output: bool) {
     init(&repo, json_output, &format!(
         "jin.toml is there already: not changed\nmade validation/jin/\nadded {ATTR} to .gitattributes\nnext: {ADD_EXISTING}\n"
     ), json!({"verb":"init", "check_file":"kept", "shapes":[], "checks":[], "notes":[], "why":null,
-        "folder":"made", "gitattributes":"added", "changed":true, "exit":0, "next":ADD_EXISTING}));
+        "folder":"made", "gitattributes":"added", "run_log_line":false, "changed":true, "exit":0, "next":ADD_EXISTING}));
     assert_eq!(fs::read(repo.0.join("jin.toml")).unwrap(), CHECK.as_bytes());
     assert_eq!(fs::read(repo.0.join(".gitattributes")).unwrap(), b"*.png binary\nvalidation/jin/** -diff merge=binary\n");
     assert!(repo.0.join("validation/jin/.gitkeep").is_file());
@@ -242,7 +264,7 @@ fn init_verb_kept_untracked_check() {
     let next = "git add jin.toml, then: ccjin checks";
     init(&repo, false, &format!("jin.toml is there already: not changed\nvalidation/jin/ is there already\n.gitattributes has {ATTR} already\nnothing changed\nnext: {next}\n"), json!(null));
     init(&repo, true, "", json!({"verb":"init", "check_file":"kept", "shapes":[], "checks":[], "notes":[], "why":null,
-        "folder":"there", "gitattributes":"there", "changed":false, "exit":0, "next":next}));
+        "folder":"there", "gitattributes":"there", "run_log_line":false, "changed":false, "exit":0, "next":next}));
     assert_eq!(fs::read(repo.0.join("jin.toml")).unwrap(), CHECK.as_bytes());
 }
 

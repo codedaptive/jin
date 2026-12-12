@@ -2,7 +2,7 @@ use super::choose_targets;
 use crate::args::InstallArgs;
 use crate::install::Harness;
 
-const BOTH: [Harness; 2] = [Harness::Claude, Harness::Cursor];
+const BOTH: [Harness; 2] = [Harness::Claude, Harness::Grok];
 
 fn never(_: &[Harness]) -> Vec<Harness> {
     panic!("the picker must not be asked")
@@ -11,7 +11,7 @@ fn never(_: &[Harness]) -> Vec<Harness> {
 #[test]
 fn targets_yes_and_no_terminal_without_the_picker() {
     let named = InstallArgs {
-        targets: Some(vec![Harness::Cursor, Harness::Codex, Harness::Claude, Harness::Cursor]),
+        targets: Some(vec![Harness::Grok, Harness::Codex, Harness::Claude, Harness::Grok]),
         ..Default::default()
     };
     let yes = InstallArgs { yes: true, ..Default::default() };
@@ -21,7 +21,7 @@ fn targets_yes_and_no_terminal_without_the_picker() {
             &named,
             &BOTH,
             true,
-            vec![Harness::Cursor, Harness::Claude],
+            vec![Harness::Grok, Harness::Claude],
             vec!["codex not found (no .codex folder in HOME); not wired"],
         ),
         (&yes, &BOTH, true, BOTH.to_vec(), vec![]),
@@ -31,14 +31,14 @@ fn targets_yes_and_no_terminal_without_the_picker() {
             false,
             vec![],
             vec!["no terminal to ask which harnesses to wire, so none was; to wire them, run ccjin install \
-                  --target claude,cursor -y"],
+                  --target claude,grok -y"],
         ),
         (
             &InstallArgs::default(),
             &[],
             true,
             vec![],
-            vec!["no harness found (looked for .claude, .codex, .cursor in HOME); no skill wired"],
+            vec!["no harness found (looked for .claude, .codex, .grok in HOME); no skill wired"],
         ),
     ];
     for (args, detected, interactive, chosen, notes) in rows {
@@ -52,8 +52,8 @@ fn at_a_terminal_the_picker_gets_the_detected_list_and_its_answer_is_used() {
     let mut asked = Vec::new();
     let mut pick = |choices: &[Harness]| {
         asked.push(choices.to_vec());
-        vec![Harness::Cursor]
+        vec![Harness::Grok]
     };
-    assert_eq!(choose_targets(&InstallArgs::default(), &BOTH, true, &mut pick), (vec![Harness::Cursor], vec![]));
+    assert_eq!(choose_targets(&InstallArgs::default(), &BOTH, true, &mut pick), (vec![Harness::Grok], vec![]));
     assert_eq!(asked, vec![BOTH.to_vec()]);
 }

@@ -1,15 +1,10 @@
-//! Proving: the seam between the verbs and the lower crates. ccjin owns this trait: `Wired` answers every verb through
-//! the checks, receipts and runners crates.
 use super::{InitOutcome, LearnOutcome, RunOutcome, SeamError, Shown};
 use crate::args::{InitArgs, LearnArgs, ProvenArgs, ReproduceArgs, RunArgs, ShowArgs, StatusArgs};
 use crate::report::{CheckReport, ReproduceReport};
 use std::path::Path;
 
-/// Everything the verbs need from the lower crates, for the repository holding `folder`.
 pub trait Proving {
-    /// Every check declared in the repository holding `folder`, or the problems in its check files. `Wired` reads
-    /// and checks every tracked jin.toml with the checks crate (REQ-CHECKS).
-    fn checks(&self, folder: &Path) -> Result<Vec<CheckReport>, SeamError>;
+    fn checks_reply(&self, folder: &Path) -> Result<(Vec<CheckReport>, Vec<String>), SeamError>;
 
     /// The selected checks' answers from their receipts, with what changed since each; no check runs. `Wired`
     /// answers it from the receipts the store knows of; unless `--anywhere` it asks this machine's tools their versions

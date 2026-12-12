@@ -2,10 +2,6 @@
 use super::{age_text, disputed_tests_text, verdict_word, CheckReport, TestCounts, Verdict};
 use receipts::{duration_word_text, DurationWord, Verdict as R};
 
-/// The detail for `verb` ("run", "learn", "status", "proven" or "checks"), shown after the check's kind and verdict
-/// word; for `checks` the verdict word appears only when the check is not available. A proven, failed or flaky check
-/// (the verdicts that answer, spec s8) shows its receipt as answered, what it ran, or the receipt on this code; a
-/// learning run's shows what it ran, as a run that ran does. Empty when there is nothing to say.
 pub(crate) fn check_detail(c: &CheckReport, verb: &str) -> String {
     match (verb, c.verdict) {
         ("checks", _) => c.reason.clone().unwrap_or_default(),
@@ -14,11 +10,15 @@ pub(crate) fn check_detail(c: &CheckReport, verb: &str) -> String {
         (_, Verdict::Receipt(R::Proven | R::Failed | R::Flaky)) => on_this_code_detail(c),
         (_, Verdict::Disputed) => disputed_detail(c),
         (_, Verdict::Unproven) => unproven_detail(c),
-        (_, Verdict::Receipt(R::NotAvailable)) => c
-            .reason
-            .clone()
-            .unwrap_or_else(|| format!("{} is not installed", c.missing_tool.as_deref().unwrap_or_default())),
-        _ => c.reason.clone().unwrap_or_default(),
+        _ => {
+            let reason = match (c.verdict, &c.reason) {
+                (Verdict::Receipt(R::NotAvailable), None) => {
+                    Some(format!("{} is not installed", c.missing_tool.as_deref().unwrap_or_default()))
+                }
+                _ => c.reason.clone(),
+            };
+            join_present(&[reason, if verb == "run" { changed_clause(c) } else { None }])
+        }
     }
 }
 
@@ -37,11 +37,21 @@ fn answered_detail(c: &CheckReport) -> String {
     join_present(&[counts_part(c), failed_reason(c), Some(receipt), once_disputed(c).map(String::from)])
 }
 
+fn changed_clause(c: &CheckReport) -> Option<String> {
+    let prior = c.changed_since.as_ref()?;
+    let since = format!("changed since receipt {} ({})", prior.receipt, verdict_word(Verdict::Receipt(prior.verdict)));
+    if c.changed_not_known {
+        return Some(format!("the covered code {since}; which files is not known here"));
+    }
+    (!c.changed.is_empty()).then(|| format!("{} {since}", c.changed.join(", ")))
+}
+
 fn ran_detail(c: &CheckReport) -> String {
     join_present(&[
         counts_part(c),
         failed_reason(c),
         ran_time(c, "ran"),
+        changed_clause(c),
         once_disputed(c).map(String::from),
         (!c.caller_env.is_empty()).then(|| format!("caller_env differs: {}", c.caller_env.join(", "))),
     ])
@@ -112,17 +122,16 @@ fn on_this_code_detail(c: &CheckReport) -> String {
     join_present(&[Some(line), failed_reason(c)])
 }
 
-/// What changed since the old receipt, or why the check is unproven.
 fn unproven_detail(c: &CheckReport) -> String {
-    if c.changed.is_empty() {
+    if c.changed.is_empty() && !c.changed_not_known {
         return c.reason.clone().unwrap_or_else(|| "no receipt for this code".to_string());
     }
+    let receipt = c.receipt.as_deref().unwrap_or_default();
     let old = c.receipt_verdict.map(|v| format!(" ({})", verdict_word(v))).unwrap_or_default();
-    format!(
-        "{} changed since receipt {}{old}",
-        c.changed.join(", "),
-        c.receipt.as_deref().unwrap_or_default()
-    )
+    if c.changed_not_known {
+        return format!("the covered code changed since receipt {receipt}{old}; which files is not known here; ccjin run runs the check again");
+    }
+    format!("{} changed since receipt {receipt}{old}", c.changed.join(", "))
 }
 
 /// `{n} tests` (`1 test`), plus `, {failed} failed` when any failed.

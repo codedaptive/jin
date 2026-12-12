@@ -10,6 +10,9 @@ mod disputed_tests_text;
 mod other_receipt;
 mod failing_test;
 mod listing_fix;
+mod log_not_here;
+mod log_tail;
+mod log_unreadable;
 mod mismatch_text;
 mod number_json;
 mod number_text;
@@ -38,6 +41,9 @@ pub use clean_plain::clean_plain;
 pub use disputed_tests_text::disputed_tests_text;
 pub use failing_test::FailingTest;
 pub(crate) use listing_fix::LISTING_FIX;
+pub use log_not_here::log_not_here;
+pub use log_tail::log_tail;
+pub use log_unreadable::log_unreadable;
 pub use mismatch_text::mismatch_text;
 pub use number_json::number_json;
 pub use number_text::number_text;
@@ -71,6 +77,12 @@ mod clean_json_tests;
 mod clean_plain_tests;
 #[cfg(test)]
 mod disputed_tests_text_tests;
+#[cfg(test)]
+mod log_not_here_tests;
+#[cfg(test)]
+mod log_tail_tests;
+#[cfg(test)]
+mod log_unreadable_tests;
 #[cfg(test)]
 mod mismatch_text_tests;
 #[cfg(test)]

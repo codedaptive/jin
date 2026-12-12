@@ -35,6 +35,7 @@ fn dir(path: &str) -> RecordEntry {
 #[test]
 fn each_line_form_reads_back_and_other_lines_are_skipped() {
     let rows = [
+        ("file /home/.cursor/skills/ccjin/SKILL.md\n", vec![file("/home/.cursor/skills/ccjin/SKILL.md")]),
         (
             "dir /h/.local/bin\nfile /h/.local/bin/ccjin\n",
             vec![dir("/h/.local/bin"), file("/h/.local/bin/ccjin")],

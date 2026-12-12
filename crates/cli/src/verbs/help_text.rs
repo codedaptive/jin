@@ -1,8 +1,3 @@
-//! help_text: what `ccjin help` prints.
-
-/// The verbs of this build and their options, which verbs answer in this build, the exit codes (spec s9) and those of
-/// ccjin learn (s8), the tokens-saved paragraph with the record of runs that ccjin stats reads (s16), MOOT-aware mode
-/// (s16), and a next step as the last line.
 pub fn help_text() -> &'static str {
     "ccjin runs the checks a repository declares and keeps one receipt per run.
 
@@ -16,7 +11,7 @@ usage:
   ccjin checks [--json]
   ccjin init [--json] [--no-learn]
   ccjin learn [<check or path>...] [--json]
-  ccjin install [--no-place] [--target claude,codex,cursor] [--mode skill] [--location local] [-y] [--json]
+  ccjin install [--no-place] [--target claude,codex,grok] [--mode skill] [--location local] [-y] [--json]
   ccjin uninstall [--json]
   ccjin reproduce <receipt> [--at <commit>] [--tolerance <p>%] [--json]
   ccjin reproduce --check <id> --at <commit> --claim <name>=<value> [--tolerance <p>%] [--json]

@@ -2,6 +2,7 @@
 //! the built ccjin. HOME is the world's empty home holding one bystander file, and stdin is null, so the skill offer
 //! must not wait for an answer. The bin folder install picks is read from what it placed.
 use std::collections::BTreeMap;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -23,6 +24,9 @@ const LIMIT: Duration = Duration::from_secs(60);
 fn item_15_install_and_uninstall_place_and_remove_exactly_their_files() {
     run_case(15, |w, c| {
         write_file(&w.home, ".local/bin/other-tool", "#!/bin/sh\necho other\n");
+        for folder in [".claude", ".codex", ".grok", ".cursor"] {
+            fs::create_dir_all(w.home.join(folder)).unwrap();
+        }
         let repo = new_repo(w, "fifteen", &[("jin.toml", CHECK_FILE), ("src/lib.rs", LIB)]);
         let ran = ccjin(w, &repo, &["run"]);
         let made = ran.code == Some(0) && !receipt_files(&repo, "demo").is_empty();
@@ -33,9 +37,22 @@ fn item_15_install_and_uninstall_place_and_remove_exactly_their_files() {
         let outside = outside_home(w);
         let program = PathBuf::from(env!("CARGO_BIN_EXE_ccjin"));
 
-        if !verb(c, w, &repo, &program, "install") {
-            return;
+        let offer = run(w, &repo, &program, &["install"]);
+        c.check(offer.code == Some(0), &format!("install offer exits 0, saw {}", offer.shown()));
+        c.check(
+            offer.stdout.split_whitespace().any(|word| word == "claude,codex,grok"),
+            &format!("install offers claude,codex,grok, saw {}", offer.shown()),
+        );
+        for folder in [".claude", ".codex", ".grok", ".cursor"] {
+            c.check(!w.home.join(folder).join("skills/ccjin/SKILL.md").exists(), &format!("no skill in {folder}"));
         }
+        c.check(fs::read_dir(w.home.join(".cursor")).unwrap().next().is_none(), "cursor folder stays empty");
+        let grok = run(w, &repo, &program, &["install", "--target", "grok"]);
+        c.check(grok.code == Some(0), &format!("install target grok exits 0, saw {}", grok.shown()));
+        c.check(w.home.join(".grok/skills/ccjin/SKILL.md").is_file(), "grok skill installed");
+        let cursor = run(w, &repo, &program, &["install", "--target", "cursor"]);
+        c.check(cursor.code == Some(2), &format!("install target cursor exits 2, saw {}", cursor.shown()));
+        c.check(fs::read_dir(w.home.join(".cursor")).unwrap().next().is_none(), "cursor folder stays empty");
         let installed = snapshot(&w.home);
         let added: Vec<&String> = installed.keys().filter(|rel| !home.contains_key(*rel)).collect();
         c.check(!added.is_empty(), "ccjin install places at least one file in the home, saw none");
@@ -57,6 +74,7 @@ fn item_15_install_and_uninstall_place_and_remove_exactly_their_files() {
         }
         let diff = snapshot_diff(&home, &snapshot(&w.home));
         c.check(diff.is_none(), &format!("after ccjin uninstall the home is as before install, saw {diff:?}"));
+        c.check(fs::read_dir(w.home.join(".cursor")).unwrap().next().is_none(), "cursor folder stays empty");
         let diff = snapshot_diff(&receipts, &snapshot(&receipts_dir));
         c.check(diff.is_none(), &format!("ccjin uninstall leaves the receipts untouched, saw {diff:?}"));
     });

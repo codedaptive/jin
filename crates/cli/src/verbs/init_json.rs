@@ -1,11 +1,7 @@
-//! init_json: `ccjin init`'s JSON answer.
 use super::{init_changed::init_changed, init_next::init_next, shape_word::shape_word};
 use crate::json::{json_text, JsonValue};
 use crate::seam::{CheckFileOutcome, GitattributesLine, InitOutcome};
 
-/// One line: the object `verb`, `check_file` ("written", "kept" or "no shape"), `shapes`, `checks`, `notes` (init's
-/// notes on the checks it wrote, empty unless written), `why` (null unless no shape), `folder` ("made" or "there"),
-/// `gitattributes` ("added", "replaced" or "there"), `changed`, `exit` (0) and `next`, in that order.
 pub(crate) fn init_json(outcome: &InitOutcome) -> String {
     let text = |s: &str| JsonValue::Str(s.to_string());
     let (check_file, shapes, checks, notes, why) = match &outcome.check_file {
@@ -33,6 +29,7 @@ pub(crate) fn init_json(outcome: &InitOutcome) -> String {
         ("why".to_string(), why),
         ("folder".to_string(), text(if outcome.made_folder { "made" } else { "there" })),
         ("gitattributes".to_string(), text(gitattributes)),
+        ("run_log_line".to_string(), JsonValue::Bool(outcome.run_log_line)),
         ("changed".to_string(), JsonValue::Bool(!init_changed(outcome).is_empty())),
         ("exit".to_string(), JsonValue::Int(0)),
         ("next".to_string(), text(&init_next(outcome))),

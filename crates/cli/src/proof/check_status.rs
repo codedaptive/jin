@@ -48,7 +48,7 @@ pub fn check_status(
         return disputed_report(base, dispute, (reads.disputed_tests)(dispute));
     }
     let standing = answered_by(standing, whole, narrowing.now_ms);
-    if let Some(report) = standing_report(base.clone(), &standing, &Narrowing { here: None, ..narrowing.clone() }) {
+    if let Some(report) = standing_report(base.clone(), &standing, &Narrowing { here: None, ..narrowing.clone() }, super::store_stands(index)) {
         return match &standing.dispute {
             Some(dispute) => failed_beside_dispute(report, dispute, (reads.disputed_tests)(dispute)),
             None => report,

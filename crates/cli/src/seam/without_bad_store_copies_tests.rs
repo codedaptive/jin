@@ -1,5 +1,4 @@
 use std::cell::Cell;
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use receipts::{Receipt, ReceiptFileError, RunScope, StoredReceipt};
@@ -12,7 +11,7 @@ fn stored(id: &str, in_directory: bool) -> StoredReceipt {
 
 #[test]
 fn without_bad_store_copies_drops_only_store_copies_that_are_not_receipts() {
-    type Read = Result<BTreeMap<String, String>, ReceiptFileError>;
+    type Read = Result<Receipt, ReceiptFileError>;
     type Row = (&'static str, StoredReceipt, Read, bool, Vec<&'static str>, usize);
     let mismatch = ReceiptFileError::NameMismatch {
         path: PathBuf::from("/r/.jin/receipts/abc.json"),
@@ -20,10 +19,9 @@ fn without_bad_store_copies_drops_only_store_copies_that_are_not_receipts() {
         text_id: "def".into(),
     };
     let io = ReceiptFileError::Io { path: PathBuf::from("/r/.jin/receipts/abc.json"), error: "denied".into() };
-    // name, the candidate, what its read returns, kept, the notes, times read.
     let rows: [Row; 4] = [
         ("directory candidate", stored("abc", true), Err(mismatch.clone()), true, vec![], 0),
-        ("store copy read whole", stored("abc", false), Ok(BTreeMap::new()), true, vec![], 1),
+        ("store copy read whole", stored("abc", false), Ok(Receipt::default()), true, vec![], 1),
         (
             "store copy not a receipt",
             stored("abc", false),

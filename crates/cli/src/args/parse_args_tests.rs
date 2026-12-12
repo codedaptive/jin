@@ -28,8 +28,25 @@ fn empty_args_ask_for_a_verb() {
 
 #[test]
 fn help_forms_give_help() {
-    for form in ["help", "--help", "-h"] {
-        assert_eq!(parse(&[form]), Ok(Command::Help), "{form}");
+    for words in [
+        &["help"][..],
+        &["--help"],
+        &["-h"],
+        &["init", "--help"],
+        &["init", "-h"],
+        &["init", "--json", "--help"],
+        &["run", "--level", "unit", "-h"],
+        &["status", "some-check", "--help"],
+        &["bogus", "--help"],
+    ] {
+        assert_eq!(parse(words), Ok(Command::Help), "{words:?}");
+    }
+    for (words, json, command) in [
+        (&["run", "--", "cargo", "--help"][..], false, ["cargo", "--help"]),
+        (&["run", "--json", "--", "cargo", "-h"], true, ["cargo", "-h"]),
+    ] {
+        let expected = RunArgs { json, adhoc: Some(strings(&command)), ..RunArgs::default() };
+        assert_eq!(parse(words), Ok(Command::Run(expected)), "{words:?}");
     }
 }
 

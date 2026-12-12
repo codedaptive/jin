@@ -20,7 +20,7 @@ fn names_each_verb_of_this_build_and_its_options() {
         "  ccjin checks [--json]",
         "  ccjin init [--json] [--no-learn]",
         "  ccjin learn [<check or path>...] [--json]",
-        "  ccjin install [--no-place] [--target claude,codex,cursor] [--mode skill] [--location local] [-y] \
+        "  ccjin install [--no-place] [--target claude,codex,grok] [--mode skill] [--location local] [-y] \
          [--json]",
         "  ccjin uninstall [--json]",
         "  ccjin reproduce <receipt> [--at <commit>] [--tolerance <p>%] [--json]",

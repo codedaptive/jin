@@ -5,13 +5,15 @@ use super::{
     UsageError,
 };
 
-/// The command line, without the program name, as the `Command` it asks for.
 pub fn parse_args(args: &[String]) -> Result<Command, UsageError> {
     let Some((verb, rest)) = args.split_first() else {
         return Err(UsageError { what: "no verb".to_string(), fix: "ccjin help".to_string() });
     };
+    if args.iter().take_while(|word| *word != "--").any(|word| matches!(word.as_str(), "--help" | "-h")) {
+        return Ok(Command::Help);
+    }
     match verb.as_str() {
-        "help" | "--help" | "-h" => Ok(Command::Help),
+        "help" => Ok(Command::Help),
         "--version" | "-V" => Ok(Command::Version),
         "run" => parse_run(rest).map(Command::Run),
         "status" => parse_status(rest).map(Command::Status),

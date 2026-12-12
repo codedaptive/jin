@@ -8,7 +8,7 @@ use std::path::Path;
 struct Fake(Result<Vec<CheckReport>, SeamError>);
 
 impl Proving for Fake {
-    fn checks(&self, _: &Path) -> Result<Vec<CheckReport>, SeamError> {
+    fn checks_reply(&self, _: &Path) -> Result<(Vec<CheckReport>, Vec<String>), SeamError> {
         unreachable!()
     }
     fn status(&self, _: &Path, _: &StatusArgs) -> Result<Vec<CheckReport>, SeamError> {

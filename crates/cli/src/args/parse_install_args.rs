@@ -1,10 +1,6 @@
 use super::{option_error::option_error, InstallArgs, UsageError};
 use crate::install::Harness;
 
-/// `ccjin install`'s words after the verb: `--no-place`, `-y`, `--json`, `--target <list>` (commas between
-/// claude, codex and cursor; each kept once, in order), `--mode skill` and `--location local`. Any other value of
-/// those, any other option and a word that is not an option are usage errors. A flag given twice keeps its last
-/// value.
 pub fn parse_install_args(words: &[String]) -> Result<InstallArgs, UsageError> {
     let mut args = InstallArgs::default();
     let mut rest = words.iter();
@@ -13,7 +9,7 @@ pub fn parse_install_args(words: &[String]) -> Result<InstallArgs, UsageError> {
             "--no-place" => args.no_place = true,
             "-y" => args.yes = true,
             "--json" => args.json = true,
-            "--target" => args.targets = Some(targets(&value("--target", "claude,codex,cursor", &mut rest)?)?),
+            "--target" => args.targets = Some(targets(&value("--target", "claude,codex,grok", &mut rest)?)?),
             "--mode" => only("--mode", &value("--mode", "skill", &mut rest)?, "skill")?,
             "--location" => {
                 only("--location", &value("--location", "local", &mut rest)?, "local")?;
@@ -40,13 +36,12 @@ fn value<'a>(flag: &str, form: &str, rest: &mut impl Iterator<Item = &'a String>
     }
 }
 
-/// The harnesses `list` names, each once in order; an unknown or empty name is a usage error naming it.
 fn targets(list: &str) -> Result<Vec<Harness>, UsageError> {
     let mut chosen = Vec::new();
     for name in list.split(',') {
         let harness = Harness::from_name(name).ok_or_else(|| UsageError {
             what: format!("unknown harness '{name}' in --target"),
-            fix: "ccjin install --target with claude, codex or cursor, commas between them".to_string(),
+            fix: "ccjin install --target with claude, codex or grok, commas between them".to_string(),
         })?;
         if !chosen.contains(&harness) {
             chosen.push(harness);

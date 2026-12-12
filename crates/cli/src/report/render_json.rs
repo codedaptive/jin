@@ -1,9 +1,6 @@
-//! render_json: the `--json` answer of one verb, the same facts as the plain answer.
 use super::{check_json, Problem, Report};
 use crate::json::{json_text, JsonValue};
 
-/// One object on one line, then "\n": verb, commit (or null), checks, problems, partial, exit, next, and `saved`
-/// last only when given.
 pub fn render_json(r: &Report, exit: u8, next: &str, saved: Option<JsonValue>) -> String {
     let mut members = vec![
         ("verb".to_string(), JsonValue::Str(r.verb.to_string())),
@@ -11,9 +8,12 @@ pub fn render_json(r: &Report, exit: u8, next: &str, saved: Option<JsonValue>) -
         ("checks".to_string(), JsonValue::Arr(r.checks.iter().map(check_json).collect())),
         ("problems".to_string(), JsonValue::Arr(r.problems.iter().map(problem_json).collect())),
         ("partial".to_string(), JsonValue::Bool(r.partial)),
-        ("exit".to_string(), JsonValue::Int(i64::from(exit))),
-        ("next".to_string(), JsonValue::Str(next.to_string())),
     ];
+    if !r.notes.is_empty() {
+        members.push(("notes".to_string(), JsonValue::Arr(r.notes.iter().cloned().map(JsonValue::Str).collect())));
+    }
+    members.push(("exit".to_string(), JsonValue::Int(i64::from(exit))));
+    members.push(("next".to_string(), JsonValue::Str(next.to_string())));
     if let Some(s) = saved {
         members.push(("saved".to_string(), s));
     }

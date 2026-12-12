@@ -17,6 +17,11 @@ fn dir(path: &str) -> RecordEntry {
 fn files_then_other_folders_then_the_record_then_its_folders() {
     let rows = [
         (
+            vec![dir("/home/.cursor/skills/ccjin"), file("/home/.cursor/skills/ccjin/SKILL.md")],
+            vec![file("/home/.cursor/skills/ccjin/SKILL.md"), dir("/home/.cursor/skills/ccjin"), file(RECORD)],
+            vec![],
+        ),
+        (
             vec![
                 dir("/h/.local"),
                 dir("/h/.local/state"),

@@ -10,7 +10,7 @@ use std::path::Path;
 struct Fake(Result<InitOutcome, SeamError>, Cell<Option<bool>>);
 
 impl Proving for Fake {
-    fn checks(&self, _: &Path) -> Result<Vec<CheckReport>, SeamError> {
+    fn checks_reply(&self, _: &Path) -> Result<(Vec<CheckReport>, Vec<String>), SeamError> {
         unreachable!()
     }
     fn status(&self, _: &Path, _: &StatusArgs) -> Result<Vec<CheckReport>, SeamError> {
@@ -34,8 +34,13 @@ impl Proving for Fake {
 #[test]
 fn verb_init_answers_the_outcome_or_the_seam_error() {
     let check_file = CheckFileOutcome::Kept { tracked: true };
-    let kept =
-        InitOutcome { check_file, made_folder: true, gitattributes: GitattributesLine::There, ran_in: String::new() };
+    let kept = InitOutcome {
+        check_file,
+        made_folder: true,
+        gitattributes: GitattributesLine::There,
+        run_log_line: false,
+        ran_in: String::new(),
+    };
     let rows = [
         (
             false,
@@ -53,7 +58,7 @@ fn verb_init_answers_the_outcome_or_the_seam_error() {
             Ok(kept),
             0,
             "{\"verb\":\"init\",\"check_file\":\"kept\",\"shapes\":[],\"checks\":[],\"notes\":[],\"why\":null,\
-             \"folder\":\"made\",\"gitattributes\":\"there\",\"changed\":true,\"exit\":0,\
+             \"folder\":\"made\",\"gitattributes\":\"there\",\"run_log_line\":false,\"changed\":true,\"exit\":0,\
              \"next\":\"git add validation/jin, then: ccjin checks\"}\n",
         ),
         (

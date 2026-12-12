@@ -1,7 +1,5 @@
-//! seam: what the verbs need from the lower crates, as a trait ccjin owns, and `Wired`, the seam that answers it
-//! through the checks, receipts and runners crates.
-//! Over 150 lines: it only declares the folder's modules and test modules, and re-exports.
 mod absent_listing_failed;
+mod add_gitattributes_lines;
 mod adhoc_words;
 mod answer_written_back;
 mod asked_folder;
@@ -44,6 +42,7 @@ mod left_out_folders;
 mod left_out_only;
 mod left_out_paths;
 mod moved_results_text;
+mod narrowed_proof;
 mod narrowing_for;
 mod narrowings_by_here;
 mod no_check_file_at_receipt;
@@ -53,11 +52,13 @@ mod not_receipt_report;
 mod not_receipts_of;
 mod not_run_by_name;
 mod other_platform_verdict;
+mod open_store_at;
 mod outside_entries;
 mod outside_reads;
 mod outside_reads_fresh;
 mod outside_reads_kept;
 mod problem_from_checks;
+mod problem_from_run_log;
 mod proof_by_narrowing;
 mod proposal_problems;
 mod proven_refusals;
@@ -67,6 +68,7 @@ mod ran_broken;
 mod ran_reply;
 mod read_declared;
 mod read_unless_jj_missing;
+mod receipt_from_file;
 mod receipt_read_once;
 mod refusal;
 mod refusal_answer;
@@ -81,6 +83,8 @@ mod reproduce_target;
 mod rerun_mismatch;
 mod run_inputs_for;
 mod run_locked;
+mod run_log_union_note;
+mod run_names_changed;
 mod run_narrowing;
 mod run_one;
 mod run_outcome;
@@ -103,8 +107,11 @@ pub(crate) mod staged_log_of;
 mod standing_answer;
 mod standing_for_check;
 mod store_copy_note;
+mod store_mode;
 mod status_seams;
 mod stood_files;
+mod this_machine;
+mod top_store_mode;
 mod tracked_paths;
 mod unknown_check_files;
 mod unmatched_globs;
@@ -112,6 +119,7 @@ mod unrun_names;
 mod untracked_check_files;
 mod untracked_text;
 mod wired;
+mod wired_checks;
 mod wired_clean;
 mod wired_init;
 mod wired_learn;
@@ -121,8 +129,10 @@ mod wired_run;
 mod wired_show;
 mod wired_status;
 mod wired_status_with;
+mod with_log_lines;
 mod with_receipt_parts;
 mod with_receipts_line;
+mod with_run_log_line;
 mod without_bad_store_copies;
 
 pub use check_file_outcome::CheckFileOutcome;
@@ -226,6 +236,8 @@ mod outside_reads_kept_integration;
 #[cfg(test)]
 mod problem_from_checks_tests;
 #[cfg(test)]
+mod problem_from_run_log_tests;
+#[cfg(test)]
 mod proof_by_narrowing_tests;
 #[cfg(test)]
 mod proposal_problems_tests;
@@ -262,6 +274,8 @@ mod run_one_integration;
 #[cfg(test)]
 mod run_narrowing_tests;
 #[cfg(test)]
+mod run_log_union_note_tests;
+#[cfg(test)]
 mod run_plan_for_tests;
 // It makes and removes folders, so it is in the integration group: the unit run skips paths holding `integration::`.
 #[cfg(test)]
@@ -297,6 +311,10 @@ mod stood_files_tests;
 #[cfg(test)]
 mod store_copy_note_tests;
 #[cfg(test)]
+mod store_mode_tests;
+#[cfg(test)]
+mod this_machine_tests;
+#[cfg(test)]
 mod tracked_paths_tests;
 #[cfg(test)]
 mod unknown_check_files_tests;
@@ -327,8 +345,12 @@ mod wired_show_integration;
 #[path = "wired_status_tests.rs"]
 mod wired_status_integration;
 #[cfg(test)]
+mod with_log_lines_tests;
+#[cfg(test)]
 mod with_receipt_parts_tests;
 #[cfg(test)]
 mod with_receipts_line_tests;
+#[cfg(test)]
+mod with_run_log_line_tests;
 #[cfg(test)]
 mod without_bad_store_copies_tests;

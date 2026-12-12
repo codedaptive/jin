@@ -17,7 +17,7 @@ fn missing(tool: &str) -> SeamError {
 }
 
 impl Proving for Named {
-    fn checks(&self, _: &Path) -> Result<Vec<CheckReport>, SeamError> {
+    fn checks_reply(&self, _: &Path) -> Result<(Vec<CheckReport>, Vec<String>), SeamError> {
         Err(missing("checks-method"))
     }
     fn status(&self, _: &Path, _: &StatusArgs) -> Result<Vec<CheckReport>, SeamError> {

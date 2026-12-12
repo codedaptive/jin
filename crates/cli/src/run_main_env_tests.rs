@@ -14,7 +14,7 @@ use receipts::Verdict as R;
 struct OneAnswered;
 
 impl Proving for OneAnswered {
-    fn checks(&self, _: &Path) -> Result<Vec<CheckReport>, SeamError> {
+    fn checks_reply(&self, _: &Path) -> Result<(Vec<CheckReport>, Vec<String>), SeamError> {
         unreachable!()
     }
     fn status(&self, _: &Path, _: &StatusArgs) -> Result<Vec<CheckReport>, SeamError> {
@@ -45,7 +45,7 @@ impl Proving for OneAnswered {
 struct NoGit;
 
 impl Proving for NoGit {
-    fn checks(&self, _: &Path) -> Result<Vec<CheckReport>, SeamError> {
+    fn checks_reply(&self, _: &Path) -> Result<(Vec<CheckReport>, Vec<String>), SeamError> {
         Err(SeamError::NotAvailable { tool: "git".into() })
     }
     fn status(&self, _: &Path, _: &StatusArgs) -> Result<Vec<CheckReport>, SeamError> {

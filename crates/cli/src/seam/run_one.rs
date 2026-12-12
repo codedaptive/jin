@@ -1,5 +1,3 @@
-//! run_one: one selected check of `ccjin run`, answered from a receipt or run under its run locks (spec s7, s8,
-//! s11, s13 `--failed`).
 use super::caller_env_of::caller_env_of;
 use super::check_base::check_base;
 use super::covered_and_key::covered_and_key;
@@ -10,6 +8,7 @@ use super::outside_reads::OutsideReads;
 use super::ran_reply::ran_reply;
 use super::rerun_mismatch::rerun_mismatch;
 use super::reply_with_receipt::reply_with_receipt;
+use super::run_names_changed::run_names_changed;
 use super::run_narrowing::run_narrowing;
 use super::run_plan_for::run_plan_for;
 use super::standing_answer::standing_answer;
@@ -53,9 +52,10 @@ pub(crate) fn run_one(
     let standing = standing_for_key(&stored, &key, &rules, &narrowing);
     let over = |own: Option<&receipts::Receipt>| other_platform_verdict(&standing, own, &rules, &narrowing);
     let CheckAnswer { answer, owed } = answer_on_platform(&stored, &key, &rules, &current_platform());
+    let store_stands = crate::proof::store_stands(index);
     let (answer, file) = answer
         .filter(|a| may_answer && (a.receipt.code.sealed || !args.sealed))
-        .and_then(|a| standing_answer(store, top, a, local, &key, &rules, &narrowing, args.sealed, check.parallel))
+        .and_then(|a| standing_answer(store, top, a, local || store_stands, &key, &rules, &narrowing, args.sealed, check.parallel))
         .unzip();
     let (report, count) = match (dispute.as_ref().filter(|_| !settles), answer) {
         (Some(unsettled), answer) => {
@@ -69,17 +69,22 @@ pub(crate) fn run_one(
         }
         (None, None) => match reads.fresh(check, top).map(|now| Narrowing { outside: Some(now), ..narrowing.clone() }) {
             Err(why) => broken(base, why),
-            Ok(fresh) => match run_plan_for(
-                check, index, top, covered, package, latest_here(&all, &definition, &current_platform()).as_ref(),
-                dispute, args, local, &fresh, caller_env) {
-                Ok(plan) => {
-                    let (report, count) = ran_reply(base, plan, &owed, store, &key, &|own| over(Some(own)), reads);
-                    let rerun = may_answer.then(|| rerun_mismatch(&all, &key, &narrowing)).flatten();
-                    let differing = if may_answer { run_caller_env(&all, &key, &narrowing) } else { Vec::new() };
-                    (CheckReport { rerun, caller_env: differing, ..report }, count)
+            Ok(fresh) => {
+                let latest = latest_here(&all, &definition, &current_platform());
+                let (changed, changed_not_known, changed_since) =
+                    run_names_changed(&*store, &all, latest.as_ref(), check, &covered, package.as_deref());
+                match run_plan_for(
+                    check, index, top, covered, package, latest.as_ref(), dispute, args, local, &fresh, caller_env,
+                ) {
+                    Ok(plan) => {
+                        let (report, count) = ran_reply(base, plan, &owed, store, &key, &|own| over(Some(own)), reads);
+                        let rerun = may_answer.then(|| rerun_mismatch(&all, &key, &narrowing)).flatten();
+                        let differing = if may_answer { run_caller_env(&all, &key, &narrowing) } else { Vec::new() };
+                        (CheckReport { changed, changed_not_known, changed_since, rerun, caller_env: differing, ..report }, count)
+                    }
+                    Err(reason) => (CheckReport { verdict: Verdict::Unproven, reason: Some(reason), ..base }, None),
                 }
-                Err(reason) => (CheckReport { verdict: Verdict::Unproven, reason: Some(reason), ..base }, None),
-            },
+            }
         },
     };
     (CheckReport { receipt_file: file.flatten().or(report.receipt_file), ..report }, count)
@@ -91,15 +96,10 @@ fn run_caller_env(all: &[receipts::StoredReceipt], key: &ReceiptKey, narrowing: 
         .unwrap_or_default()
 }
 
-/// `base` broken for `why`, with no count.
 fn broken(base: CheckReport, why: String) -> (CheckReport, Option<RunCount>) {
     (CheckReport { verdict: Verdict::Receipt(receipts::Verdict::Broken), reason: Some(why), ..base }, None)
 }
 
-/// Whether this run settles a dispute on `key`, and whether a receipt may answer the check in place of a run. A whole
-/// run under `--fresh`, or of a check marked `fresh`, settles; a `--failed` run never does, since its receipt stays in
-/// the store and replaces nothing in the directory. No receipt answers `--failed`, `--fresh`, a `fresh` check, or a
-/// check with a run on `key` that never finished.
 fn settles_and_may_answer(check: &Check, args: &RunArgs, store: &Store, key: &ReceiptKey) -> (bool, bool) {
     let fresh = args.fresh || check.fresh == Some(true);
     (!args.failed && fresh, !(args.failed || fresh || store.unfinished(&check.id, key)))

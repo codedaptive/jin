@@ -1,6 +1,4 @@
-//! wired_reproduce: what `ccjin reproduce` does through the checks, runners and receipts crates (spec s7, s11, s14).
-//! No sibling unit test: it runs git and the check and writes a real store; the ZITs in
-//! integration::reproduce_verb_tests and integration::reproduce_at_verb_tests cover it.
+use super::open_store_at::open_store_at;
 use std::path::Path;
 
 use ccvcslib::{GitVcs, Vcs};
@@ -31,27 +29,10 @@ use crate::args::ReproduceArgs;
 use crate::record::{claim_number, report_from_run, Against, RunInputs};
 use crate::report::{CheckReport, ReproduceReport, Verdict};
 
-/// Runs the check `args` names again at its commit and compares it with the receipt it repeats or the claim, in the
-/// repository holding `folder`, opening the store `.jin/` (made when missing). The folder's check files having problems
-/// is `SeamError::Problems` (exit 2) before anything runs (`refuse_check_file_problems`), or after it when they change
-/// during the run (`reproduce_scope`). The check is read from the commit's own check files (`commit_checks`), one
-/// `CheckIndex` over which gives its numbers and its receipt's definition; one of that id missing there is
-/// `CannotReproduce`, and a receipt's own commit with no jin.toml while HEAD's tree holds one is
-/// `NoCheckFileAtReceipt` (`no_check_file_at_receipt`). Its outside state (spec s8), read just before the run
-/// (`runners::outside_state`), goes in the receipt; a read that fails broke, naming the entry. It runs through
-/// `runners::reproduce::reproduce_measure_and_versions_in` in a clean checkout of the commit, its log and scratch in a
-/// `RunScratch`; cargo's cache is the environment's `CARGO_HOME` when set, else `args.cargo_home`, else `cargo-home`
-/// under the run's scratch. A run whose covered code was never read broke, with the run's reason. A repeated receipt
-/// `receipts::reproducible_at_commit` refuses (with `--at`, `receipts::ran_on_commit_code`) writes no receipt: the
-/// answer carries the run's verdict and why (`refusal`). Else the log is staged (`staged_log_of`), the receipt made
-/// (`reproduce_receipt`) and published under its check's locks (`publish_locked`) where `reproduce_scope` says, with
-/// its note; the answer is the report (its receipt file only when in validation/jin/), the agreement and the
-/// tolerance (`args.tolerance`, else `receipts::DEFAULT_TOLERANCE`).
 pub(crate) fn wired_reproduce(folder: &Path, args: &ReproduceArgs) -> Result<ReproduceReport, SeamError> {
     refuse_check_file_problems(folder)?;
     let top = GitVcs::default().working_copy_root(folder).map_err(|e| seam_error_from_git(&e))?;
-    let mut store = receipts::open_store(&top)
-        .map_err(|e| SeamError::Broke(format!("the store .jin/ cannot be opened: {e}")))?;
+    let mut store = open_store_at(&top)?;
     let (check_id, commit, first, claim) = reproduce_target(args, &store)?;
     let (oid, entries, files, checks) =
         commit_checks(&top, &commit).map_err(|e| no_check_file_at_receipt(e, args, &top))?;
@@ -126,8 +107,6 @@ pub(crate) fn wired_reproduce(folder: &Path, args: &ReproduceArgs) -> Result<Rep
     Ok(ReproduceReport { check: report, repeats, tolerance, agreed, past, cannot: None, first_verdict })
 }
 
-/// The answer for a receipt that cannot be reproduced from its commit, or at the `--at` commit: the run's verdict, no
-/// receipt, not agreed, and `reason`, repeating `first` with its own verdict.
 fn cannot(check: &Check, verdict: Verdict, first: &receipts::Receipt, tolerance: f64, reason: &str) -> ReproduceReport {
     ReproduceReport {
         check: CheckReport { verdict, ..check_base(check) },

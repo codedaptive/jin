@@ -62,7 +62,6 @@ fn proof(receipt: Option<Receipt>) -> CheckProof {
     CheckProof { check: "unit".into(), key: ReceiptKey { code: "c0de".into(), definition: "ab12".into() }, receipt }
 }
 
-/// Where the check stands: `receipt` stands, counting or not, and answers when it counts and is proven or failed.
 fn standing(receipt: Option<Receipt>, counts: bool) -> Standing {
     let receipt = receipt.map(|receipt| Answer { receipt, in_directory: true });
     let answers = |stood: &Answer| counts && matches!(stood.receipt.outcome.verdict, R::Proven | R::Failed);
@@ -79,7 +78,6 @@ fn hung() -> Receipt {
     Receipt { outcome: Outcome { verdict: R::Hung, reason: "time limit".into(), exit_code: None }, ..receipt(false) }
 }
 
-/// The failed receipt `fedcba9876543210` of `receipt(false)`'s code and platform.
 fn failed() -> Receipt {
     Receipt {
         id: "fedcba9876543210".into(),
@@ -88,9 +86,6 @@ fn failed() -> Receipt {
     }
 }
 
-/// `standing` with its receipts in dispute, `receipt(false)` and `failed()`, and no other platform failing: as
-/// `standing_for_key` gives it, the failure stands on the larger id (their start times are equal), and it neither
-/// counts nor answers.
 fn disputed(mut standing: Standing) -> Standing {
     standing.answer = None;
     standing.receipt = Some(Answer { receipt: failed(), in_directory: true });
@@ -99,8 +94,6 @@ fn disputed(mut standing: Standing) -> Standing {
     standing
 }
 
-/// `disputed`'s dispute on linux-x86_64 beside a failed receipt `5555555555555555` on macos-aarch64, which counts
-/// and answers.
 fn failed_beside() -> (CheckProof, Standing) {
     let other = Receipt { id: "5555555555555555".into(), platform: "macos-aarch64".into(), ..failed() };
     let mut disputed = disputed(standing(Some(other.clone()), true));
@@ -115,7 +108,6 @@ fn flaky() -> Receipt {
     Receipt { outcome: Outcome { verdict: R::Flaky, reason: String::new(), exit_code: Some(0) }, ..receipt(false) }
 }
 
-/// `flaky()` standing and answering, as `standing_for_key` gives it: it counts only where flaky counts.
 fn flaky_answers(counts: bool) -> Standing {
     let mut standing = standing(Some(flaky()), counts);
     standing.answer = standing.receipt.clone();
@@ -191,7 +183,6 @@ fn proof_report_answers_from_the_receipt_that_counts() {
     let shows_flaky = |counts: bool| CheckReport { verdict: Verdict::Receipt(R::Flaky), flaky_counts: counts, ..proven() };
     let (beside_proof, beside_standing) = failed_beside();
     let alpha = || vec!["t_alpha".to_string()];
-    // name, proof, standing, sealed asked, the tests the reads name for a dispute, answer
     let rows = [
         ("unsealed receipt, any run counts", proof(Some(receipt(false))), standing(Some(receipt(false)), true), false, alpha(), proven()),
         ("sealed receipt, sealed asked", proof(Some(receipt(true))), standing(Some(receipt(true)), true), true, alpha(), proven()),
@@ -216,8 +207,14 @@ fn proof_report_answers_from_the_receipt_that_counts() {
     ];
     #[allow(clippy::needless_update)]
     let narrowing = Narrowing { here: None, max_age_ms: None, now_ms: 7_200_001, ..Default::default() };
-    for (name, proof, standing, sealed, names, want) in rows {
+    let mut stored = standing(Some(receipt(false)), true);
+    stored.answer.as_mut().unwrap().in_directory = false;
+    stored.receipt.as_mut().unwrap().in_directory = false;
+    let local_row = ("local store proof", proof(Some(receipt(false))), stored, false, alpha(), proven());
+    for ((name, proof, standing, sealed, names, want), store_stands) in
+        rows.into_iter().map(|row| (row, false)).chain([(local_row, true)])
+    {
         let reads = |_: &Dispute| names.clone();
-        assert_eq!(proof_report(&proof, &standing, &narrowing, sealed, &reads), want, "{name}");
+        assert_eq!(proof_report(&proof, &standing, &narrowing, sealed, &reads, store_stands), want, "{name}");
     }
 }

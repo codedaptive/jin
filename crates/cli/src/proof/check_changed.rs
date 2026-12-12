@@ -1,29 +1,15 @@
-//! check_changed: why a check's receipt does not answer, naming what changed since it (spec s8, `ccjin status`).
 use std::collections::BTreeMap;
 
 use checks::{Check, Cover};
 use receipts::{
-    changed_since_digests, check_cover_rules, code_hash_of_digests, verdict_label, CodePart, Receipt, ReceiptFileError,
+    check_cover_paths, check_cover_rules, code_hash_of_digests, verdict_label, ChangedFiles, Receipt, ReceiptFileError,
     StoredReceipt,
 };
 
 use super::{cover_refs_with, StatusReads};
 use crate::report::{CheckReport, Verdict};
 
-/// The check's receipt (the one it stands on, else its latest) does not answer: its code changed (the changed paths
-/// say which), or its verdict never answers. A receipt on the same covered-code `hash` reads no entries and digests
-/// none (no file can differ), has no changed paths and the does-not-answer reason. Else ccjin's reading of the cover
-/// (`cover_refs_with` over `reads.entries`) is borrowed from those entries and each entry of it digested once through
-/// `reads.digest`. A package check is read over `package`, the paths the runners crate resolved its package to when it
-/// took `hash`, so the package is not resolved a second time (one it cannot resolve gives no `hash` and never reaches
-/// here); any other check is read as its cover is written, and `package` (empty for it) is not used. The changed
-/// paths are named only when those digests hash to the runners crate's `hash`, the files the key was taken over, and
-/// against the covered files the receipt's own file records (`reads.files`, read only then), never the stored
-/// receipt's copy. An error reading the entries answers unproven with no changed paths, the error in the reason. So
-/// does the receipt's file: one that cannot be read says so with the read's error; one that is not a receipt gives
-/// that error's text, which happens only for a file that changed during the call, as the caller answers a check whose
-/// folder under validation/jin/ holds such a file without asking here, and drops such a store copy.
-pub(super) fn check_changed(
+pub(crate) fn check_changed(
     base: CheckReport,
     stood: &StoredReceipt,
     check: &Check,
@@ -64,8 +50,8 @@ pub(super) fn check_changed(
         );
         return CheckReport { verdict: Verdict::Unproven, reason: Some(why), ..named };
     }
-    let files = match (reads.files)(stood) {
-        Ok(files) => files,
+    let recorded = match (reads.receipt)(stood) {
+        Ok(recorded) => recorded,
         Err(error) => {
             let why = match error {
                 ReceiptFileError::Io { error, .. } => format!("receipt {} cannot be read: {error}", receipt.id),
@@ -74,11 +60,21 @@ pub(super) fn check_changed(
             return CheckReport { verdict: Verdict::Unproven, reason: Some(why), ..named };
         }
     };
-    let recorded = Receipt { code: CodePart { files, ..Default::default() }, ..Default::default() };
-    let changed: Vec<String> =
-        changed_since_digests(&recorded, &digests, &rules).into_iter().map(|change| change.path).collect();
-    let reason = changed.is_empty().then(|| does_not_answer(receipt));
-    CheckReport { changed, verdict: Verdict::Unproven, reason, ..named }
+    let under = cover_paths(check, package);
+    let (changed, changed_not_known) = match (reads.changed)(&recorded, under.as_deref(), &digests, &rules) {
+        ChangedFiles::Named(changes) => (changes.into_iter().map(|change| change.path).collect(), false),
+        ChangedFiles::NotKnown => (Vec::new(), true),
+    };
+    let reason = (!changed_not_known && changed.is_empty()).then(|| does_not_answer(receipt));
+    CheckReport { changed, changed_not_known, verdict: Verdict::Unproven, reason, ..named }
+}
+
+fn cover_paths(check: &Check, package: Option<&[String]>) -> Option<Vec<String>> {
+    let pins: Vec<String> = runners::pinning_files_for(check.runner.as_deref()).iter().copied().map(String::from).collect();
+    match package {
+        Some(paths) => check_cover_paths(&Check { cover: Cover::Paths(paths.to_vec()), ..check.clone() }, &pins),
+        None => check_cover_paths(check, &pins),
+    }
 }
 
 fn does_not_answer(receipt: &Receipt) -> String {
