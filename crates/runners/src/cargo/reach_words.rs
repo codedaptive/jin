@@ -1,8 +1,8 @@
 use super::failed_command::LAUNCHERS;
+use super::is_flag::is_flag;
 use crate::run::tool_at;
 
-/// cargo's flags that pick which targets a run builds and tests, each also written `<flag>=<value>`.
-const TARGET_FLAGS: &[&str] = &[
+pub(super) const TARGET_FLAGS: &[&str] = &[
     "--lib",
     "--bins",
     "--bin",
@@ -81,13 +81,6 @@ pub(crate) fn reach_words(
     }
     words.extend_from_slice(&run[separator..]);
     Some(words)
-}
-
-/// Whether `word` is one of `flags`, alone or followed by `=`.
-fn is_flag(word: &str, flags: &[&str]) -> bool {
-    flags
-        .iter()
-        .any(|flag| word.strip_prefix(flag).is_some_and(|rest| rest.is_empty() || rest.starts_with('=')))
 }
 
 /// The packages `words` name, in order: the word after `-p` or `--package`, or the value joined to it (`-p<name>`,

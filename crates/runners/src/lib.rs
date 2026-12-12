@@ -1,9 +1,3 @@
-//! runners: one declared check's run, started through procio and watched for hangs and its limit, and each
-//! runner's reading of what the run left: the outcome it gives (`receipts::Outcome`: verdict, reason, exit code),
-//! the test entries it finds and the build time its log shows, each runner filling the seam in `runner` (spec s10)
-//! from its own folder; and a learning run (`learn`), one check run under procio's tracer, its reads sorted against
-//! the check's cover.
-
 pub mod broken;
 pub mod cargo;
 pub mod command;
@@ -19,6 +13,7 @@ pub mod reproduce;
 pub mod run;
 pub mod runner;
 pub mod sealed;
+pub mod shared_builds;
 pub mod swift;
 pub mod text;
 pub mod vitest;
@@ -34,3 +29,4 @@ pub use reach::{reach_command, reach_filter, reach_unplaced};
 pub use run::{build_time_from_log, narrows, pinning_files_for, probed_words, skipped_names, tool_versions};
 pub use run::{run_token_folder, CheckRun, RunOptions, RunToken, Watch};
 pub use run::{run_check, run_check_and_versions};
+pub use shared_builds::{run_shared_builds, SharedBuild};

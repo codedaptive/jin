@@ -122,9 +122,9 @@ fn reads_parent_and_child_in_first_seen_order() {
         read_tests(&RunLog::text(PARENT_RESULT_AFTER_CHILD_START)),
         vec![
             entry("git_vcs_refs::ref_value_answers_a_branch_a_symbolic_refs_target_and_none_for_absent_or_corrupt", Passed),
-            entry("git_vcs_process_cap::cap_child", Passed),
             entry("git_vcs_refs::refs_under_an_empty_prefix_lists_every_ref", Passed),
             entry("git_vcs_ref_writes::put_on_branch_changes_only_the_requested_head", Passed),
+            entry("git_vcs_process_cap::cap_child", Passed),
         ]
     );
 }

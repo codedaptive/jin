@@ -59,7 +59,14 @@ fn names_each_section_whose_summary_counts_other_than_the_results_read() {
     let b_waits = format!("{A_HEADER}{A_AGREES}{B_HEADER}{B_WAITS}");
     let both_wait = format!("{A_HEADER}{B_WAITS}{B_HEADER}{B_WAITS}");
     let rows: [(&str, &str, Option<&str>); 18] = [
-        ("parent and child summaries agree", PARENT_RESULT_AFTER_CHILD_START, None),
+        (
+            "a copy's whole line is the binary's",
+            PARENT_RESULT_AFTER_CHILD_START,
+            Some(concat!(
+                "results that could not be read: vcs-5e95cb21a63f4013 tests/vcs/main.rs: ",
+                "the summary counts 3 passed and 0 failed, the test lines 4 passed and 0 failed",
+            )),
+        ),
         ("agreeing single binary", &a_agrees, None),
         ("interleaved results reconcile without a header", INTERLEAVED, None),
         ("second binary reconciles", &b_waits, None),

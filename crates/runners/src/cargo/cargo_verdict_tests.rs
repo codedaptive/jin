@@ -50,6 +50,25 @@ fn settlement_leaves_a_gap_broken_only_where_a_summary_counts_a_failure() {
         test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
     let rows = [
         (
+            "a copy's FAILED count does not fail the binary",
+            "running 2 tests\ntest a ... ok\nrunning 1 test\ntest result: FAILED. 0 passed; 1 failed;\n\
+             test b ... ok\ntest result: ok. 2 passed; 0 failed;",
+            Some(0),
+            outcome(Verdict::Proven, "", Some(0)),
+        ),
+        (
+            "a copy's failure does not turn a parent gap into a broken run",
+            "running 2 tests\ntest a ... ok\nrunning 1 test\ntest result: FAILED. 0 passed; 1 failed;\n\
+             test result: ok. 2 passed; 0 failed;",
+            Some(0),
+            outcome(
+                Verdict::Proven,
+                "results that could not be read: the summary counts 2 passed and 0 failed, \
+                 the test lines 1 passed and 0 failed",
+                Some(0),
+            ),
+        ),
+        (
             "a reconciled pass with a non-zero exit",
             lost_pass,
             Some(101),
