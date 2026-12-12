@@ -37,8 +37,10 @@ mod plain_entries;
 mod ran_no_tests;
 mod reach_command;
 mod reach_unplaced;
+mod read_times;
 mod read_tests;
 mod report_command;
+mod result_line;
 mod run_pattern;
 mod runner;
 mod transcript;
@@ -79,7 +81,11 @@ mod reach_command_tests;
 #[cfg(test)]
 mod read_tests_tests;
 #[cfg(test)]
+mod read_times_tests;
+#[cfg(test)]
 mod report_command_tests;
+#[cfg(test)]
+mod result_line_tests;
 #[cfg(test)]
 mod run_pattern_tests;
 #[cfg(test)]

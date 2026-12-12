@@ -1,12 +1,15 @@
+use std::fs::File;
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use checks::Check;
-use procio::{Outcome as ProcOutcome, RunReport, RunSpec};
+use checks::{Check, RUN_TOKEN_NAME};
+use procio::{Measured, Outcome as ProcOutcome, RunReport, RunSpec};
 use receipts::Verdict;
 
 use super::before_and_package::before_and_package;
 use super::{broken::broken, broken_line::broken_line};
+use super::{counted_reader::counted_reader, exited_times::exited_times};
 use super::missing_for::missing_for;
 use super::missing_tool::missing_tool;
 use super::move_results_aside::move_results_aside;
@@ -22,7 +25,7 @@ use super::run_command::run_command;
 use super::unfound_tool::unfound_tool;
 use super::{after_read::after_read, inside_repo::inside_repo, repo_roots::repo_roots, CheckRun, RunOptions, Watch};
 use super::run_token_for::run_token_for;
-use super::{TokenAt, RUN_TOKEN_VAR};
+use super::TokenAt;
 use crate::{sealed::write_sealed_copy, text::RunLog};
 
 #[allow(clippy::too_many_arguments)]
@@ -36,7 +39,7 @@ pub(crate) fn run_check_with(
     package: Option<&[String]>,
     rerun: bool,
     token: TokenAt<'_>,
-    start: &dyn Fn(&RunSpec) -> RunReport,
+    start: &dyn Fn(&RunSpec) -> Measured<RunReport>,
 ) -> CheckRun {
     let (before, package) = match before_and_package(check, repo_root, options.before.as_ref(), package) {
         Ok(read) => read,
@@ -71,7 +74,7 @@ pub(crate) fn run_check_with(
         Ok(token) => token,
         Err(reason) => return not_started(broken(reason, None), code_before),
     };
-    cmd.env.push((RUN_TOKEN_VAR.into(), token.path().as_os_str().to_owned()));
+    cmd.env.push((RUN_TOKEN_NAME.into(), token.path().as_os_str().to_owned()));
     let spec = RunSpec {
         limit: check.limit_secs.map(Duration::from_secs),
         hang_window: Duration::from_secs(check.idle_secs),
@@ -81,19 +84,25 @@ pub(crate) fn run_check_with(
         pass_through: watch.pass_through,
         ..RunSpec::new(cmd, log.to_path_buf())
     };
-    let report = start(&spec);
+    let Measured { run: report, other_load } = start(&spec);
     let present = || cwd.join(&program).exists();
     let line = || broken_line(reader, &check.broken_when, &RunLog::file(log));
-    let (outcome, entries, results_file) = match &report.outcome {
+    let (outcome, entries, results_file, test_times) = match &report.outcome {
         ProcOutcome::Exited { code } => {
             let (outcome, entries, results_file) =
                 read_exited(check, reader, root, &cwd, &program, *code, log, results);
+            let opened = results_file.as_deref().and_then(|path| File::open(path).ok());
+            let opened = opened.map(|file| -> Box<dyn BufRead> { Box::new(BufReader::new(file)) });
+            let test_times = exited_times(reader, counted_reader(check), &RunLog::file(log), opened);
             let first = (outcome, entries);
             let (outcome, entries) =
                 if rerun { rerun_failed(check, reader, root, log, scratch, &spec, start, first) } else { first };
-            (outcome, entries, results_file)
+            (outcome, entries, results_file, test_times)
         }
-        end => (outcome_verdict(end, &program, inside_repo(&program, &cwd, &roots), &present, &line), vec![], None),
+        end => {
+            let outcome = outcome_verdict(end, &program, inside_repo(&program, &cwd, &roots), &present, &line);
+            (outcome, vec![], None, vec![])
+        }
     };
     let tests_not_counted = reader == Reader::Command && entries.is_empty();
     let read = !tests_not_counted
@@ -104,6 +113,6 @@ pub(crate) fn run_check_with(
         Some(_) => results_file.and_then(|path| move_results_aside(&path, scratch, "results-from-sealed-").ok()?),
         None => results_file,
     };
-    CheckRun { outcome, entries, tests_not_counted, report: Some(report), code_before, code_after, missing,
-        results_file, moved_results }
+    CheckRun { outcome, entries, tests_not_counted, report: Some(report), other_load, test_times, code_before,
+        code_after, missing, results_file, moved_results }
 }

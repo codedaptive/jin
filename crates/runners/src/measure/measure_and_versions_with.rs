@@ -23,7 +23,7 @@ pub(crate) fn measure_and_versions_with(
     let run = run_measure_with(
         check, numbers, repo_root, log, scratch, watch, options, package, rerun, TokenAt::Store, &|spec| {
             *versions.borrow_mut() = versions_for(check, &spec.cmd);
-            procio::run_logged(spec)
+            procio::run_logged_measured(spec)
         },
     );
     (run, versions.into_inner())

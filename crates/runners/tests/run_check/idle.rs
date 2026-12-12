@@ -1,6 +1,7 @@
 use super::support::{self, TempDir};
 use checks::Kind;
 use procio::Outcome;
+#[cfg(unix)]
 use receipts::Verdict;
 use runners::RunOptions;
 

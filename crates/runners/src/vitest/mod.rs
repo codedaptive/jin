@@ -42,6 +42,7 @@ mod ran_no_tests;
 mod reach_command;
 mod reach_unplaced;
 mod read_tests;
+mod read_times;
 mod report_command;
 mod runner;
 mod test_name;
@@ -75,6 +76,8 @@ mod ran_no_tests_tests;
 mod reach_command_tests;
 #[cfg(test)]
 mod read_tests_tests;
+#[cfg(test)]
+mod read_times_tests;
 #[cfg(test)]
 mod report_command_tests;
 #[cfg(test)]

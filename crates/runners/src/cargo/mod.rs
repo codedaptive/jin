@@ -40,6 +40,7 @@ mod reach_command;
 mod reach_unplaced;
 mod reach_words;
 mod read_tests;
+mod read_times;
 mod runner;
 mod unread_results;
 mod way_finding;
@@ -86,6 +87,8 @@ mod ran_no_tests_tests;
 mod reach_words_tests;
 #[cfg(test)]
 mod read_tests_tests;
+#[cfg(test)]
+mod read_times_tests;
 #[cfg(test)]
 mod unread_results_tests;
 #[cfg(test)]

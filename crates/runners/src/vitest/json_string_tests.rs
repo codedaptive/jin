@@ -1,11 +1,10 @@
 use super::json_string::json_string;
 
-/// Label, the input, the decoded string and what remains of the input after it (None when the string is bad).
 type Row = (&'static str, &'static str, Option<(&'static str, &'static str)>);
 
 #[test]
 fn reads_one_json_string_and_decodes_its_escapes() {
-    let rows: [Row; 16] = [
+    let rows: [Row; 24] = [
         ("plain", r#""packages/*""#, Some(("packages/*", ""))),
         ("quote", r#""a\"b""#, Some(("a\"b", ""))),
         ("backslash", r#""a\\b""#, Some(("a\\b", ""))),
@@ -18,7 +17,15 @@ fn reads_one_json_string_and_decodes_its_escapes() {
         ("e acute", r#""café""#, Some(("café", ""))),
         ("surrogate pair", r#""😀""#, Some(("😀", ""))),
         ("rest after the string", r#""a" : [1]"#, Some(("a", " : [1]"))),
-        ("lone surrogate", r#""\ud83d x""#, None),
+        ("lone surrogate", r#""\ud83d x""#, Some(("\u{FFFD} x", ""))),
+        ("lone low", r#""\udc00""#, Some(("\u{FFFD}", ""))),
+        ("high at end", r#""a\ud83d""#, Some(("a\u{FFFD}", ""))),
+        ("high then letter", r#""\ud83dA""#, Some(("\u{FFFD}A", ""))),
+        ("high then non-low escape", r#""\ud83d\u0041""#, Some(("\u{FFFD}A", ""))),
+        ("high then literal scalar", r#""\ud83d😀""#, Some(("\u{FFFD}😀", ""))),
+        ("high then pair", r#""\ud83d\ud83d\ude00""#, Some(("\u{FFFD}😀", ""))),
+        ("high then bad hex", r#""\ud83d\uzzzz""#, None),
+        ("escaped pair", r#""\ud83d\ude00""#, Some(("😀", ""))),
         ("unknown escape", r#""\q""#, None),
         ("unterminated", r#""abc"#, None),
         ("raw newline", "\"a\nb\"", None),

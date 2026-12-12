@@ -27,7 +27,7 @@ pub use cover::{absent_paths, covered_code_and_package_in, covered_code_in, cove
 pub use cover::{covered_hash_in, folder_clean, missing_from_disk, takes_in};
 pub use cover::{folder_listing, outside_state, read_folder, read_folder_typed, way_finding_in, way_finding_reads};
 pub use cover::{Absence, CoveredCode, EntriesReader, FolderRead, InputState, OutsideState, ReadError, ReadErrorKind};
-pub use entry::{TestEntry, TestOutcome};
+pub use entry::{TestEntry, TestOutcome, TestTime};
 pub use learn::{learn_check_with_token, LearnRun};
 pub use reach::run_reach_and_versions;
 pub use reach::{reach_command, reach_filter, reach_unplaced};

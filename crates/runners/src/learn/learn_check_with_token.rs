@@ -30,7 +30,7 @@ pub fn learn_check_with_token(
         check, repo_root, log, scratch, watch, &options, Some(&package), false, TokenAt::Given(token), &|spec| {
             let traced_run = procio::run_traced(spec, &CleanRun::default());
             *traced.borrow_mut() = (traced_run.read, traced_run.unseen);
-            traced_run.report
+            procio::Measured { run: traced_run.report, other_load: None }
         },
     );
     let (read, unseen) = traced.into_inner();

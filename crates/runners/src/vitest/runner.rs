@@ -8,6 +8,7 @@ use super::failed_command::failed_command;
 use super::pinning_files::pinning_files;
 use super::reach_command::reach_command;
 use super::reach_unplaced::reach_unplaced;
+use super::read_times::read_times;
 use super::vitest_probe_plan::vitest_probe_plan;
 use super::vitest_read::vitest_read;
 use super::vitest_version_probe::vitest_version_probe;
@@ -37,4 +38,5 @@ pub(crate) const RUNNER: Runner = Runner {
     // its config and workspace files (vitest or vite config, a workspace file and each project's config,
     // package.json, tsconfig) set how tests are found and transformed; which are only way-finding is unsure.
     way_finding: None,
+    read_times: Some(|log, _| read_times(log)),
 };

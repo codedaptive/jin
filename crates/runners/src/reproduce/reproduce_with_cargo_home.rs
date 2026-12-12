@@ -69,7 +69,7 @@ pub(crate) fn reproduce_with_cargo_home(
                 &|base, program, args| clean_version_output(base, program, args, &clean, &probe_log),
                 &|path| std::fs::read_to_string(path).ok(),
             );
-            procio::run_clean(&spec, &clean)
+            procio::run_clean_measured(&spec, &clean)
         },
     );
     drop(made);

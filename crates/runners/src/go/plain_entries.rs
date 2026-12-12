@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use super::failure_detail::FailureDetail;
 use super::indent::indent;
 use super::pending_failure::PendingFailure;
+use super::result_line::result_line;
 use crate::{TestEntry, TestOutcome};
 
 /// One entry per line of a plain `go test` transcript which, trimmed, is `--- PASS: <name> (<secs>)`,
@@ -30,7 +31,7 @@ pub(crate) fn plain_entries(lines: impl IntoIterator<Item = String>) -> Vec<Test
         if let Some(name) = opener(&line) {
             opened.insert(name.to_string(), FailureDetail::default());
         }
-        let Some((name, outcome)) = result_line(&line) else { continue };
+        let Some((name, outcome, _)) = result_line(&line) else { continue };
         let before = opened.remove(name).unwrap_or_default();
         entries.push(TestEntry::new(name, outcome));
         if outcome == TestOutcome::Failed {
@@ -42,20 +43,6 @@ pub(crate) fn plain_entries(lines: impl IntoIterator<Item = String>) -> Vec<Test
         failure.read(None, &mut entries);
     }
     entries
-}
-
-/// The name and outcome of a `--- PASS|FAIL|SKIP: <name> (<secs>)` line.
-fn result_line(line: &str) -> Option<(&str, TestOutcome)> {
-    let rest = line.trim().strip_prefix("--- ")?;
-    let (word, rest) = rest.split_once(": ")?;
-    let outcome = match word {
-        "PASS" => TestOutcome::Passed,
-        "FAIL" => TestOutcome::Failed,
-        "SKIP" => TestOutcome::Skipped,
-        _ => return None,
-    };
-    let (name, secs) = rest.rsplit_once(" (")?;
-    secs.ends_with(')').then_some((name, outcome))
 }
 
 /// The test a `=== RUN`, `=== NAME` or `=== CONT` line names.

@@ -120,7 +120,7 @@ fn a_pytest_go_or_vitest_check_is_given_its_reporting_flag_after_the_narrowing()
             run: &["pytest", "search/tests"],
             named: &[],
             program: "pytest",
-            args: &["-v", "search/tests"],
+            args: &["--durations=0", "-v", "search/tests"],
         },
         Reported {
             case: "pytest -v is not doubled",
@@ -128,7 +128,7 @@ fn a_pytest_go_or_vitest_check_is_given_its_reporting_flag_after_the_narrowing()
             run: &["pytest", "-v", "tests"],
             named: &[],
             program: "pytest",
-            args: &["-v", "tests"],
+            args: &["--durations=0", "-v", "tests"],
         },
         Reported {
             case: "a narrowed pytest run gets -v before its node ids",
@@ -136,7 +136,7 @@ fn a_pytest_go_or_vitest_check_is_given_its_reporting_flag_after_the_narrowing()
             run: &["python3", "-m", "pytest", "-k", "slow", "tests"],
             named: &["tests/test_a.py::test_x"],
             program: "python3",
-            args: &["-m", "pytest", "-v", "tests/test_a.py::test_x"],
+            args: &["-m", "pytest", "--durations=0", "-v", "tests/test_a.py::test_x"],
         },
         Reported {
             case: "a narrowed pytest -q run gets -vv before its node ids",
@@ -144,7 +144,7 @@ fn a_pytest_go_or_vitest_check_is_given_its_reporting_flag_after_the_narrowing()
             run: &["pytest", "-q", "tests"],
             named: &["tests/test_a.py::test_x"],
             program: "pytest",
-            args: &["-vv", "-q", "tests/test_a.py::test_x"],
+            args: &["--durations=0", "-vv", "-q", "tests/test_a.py::test_x"],
         },
         Reported {
             case: "plain go test gets -v",

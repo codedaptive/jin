@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use checks::{Check, Kind, MeasureNumber};
-use procio::{RunReport, RunSpec};
+use procio::{Measured, RunReport, RunSpec};
 
 use super::measure_outcome::measure_outcome;
 use super::MeasureRun;
@@ -20,7 +20,7 @@ pub(crate) fn run_measure_with(
     package: Option<&[String]>,
     rerun: bool,
     token: TokenAt<'_>,
-    start: &dyn Fn(&RunSpec) -> RunReport,
+    start: &dyn Fn(&RunSpec) -> Measured<RunReport>,
 ) -> MeasureRun {
     if check.kind != Kind::Measure {
         let run = run_check_with(check, repo_root, log, scratch, watch, options, package, rerun, token, start);

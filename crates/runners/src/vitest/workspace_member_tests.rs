@@ -2,7 +2,7 @@ use super::workspace_member::workspace_member;
 
 #[test]
 fn matches_a_folder_against_the_roots_patterns_as_yarn_1_does() {
-    let rows: [(&[&str], &str, bool); 17] = [
+    let rows: [(&[&str], &str, bool); 16] = [
         (&["packages/*"], "packages/app", true),
         (&["packages/*"], "packages/app/x", false),
         (&["packages/*"], "other/app", false),
@@ -19,7 +19,6 @@ fn matches_a_folder_against_the_roots_patterns_as_yarn_1_does() {
         (&["packages/*", "!packages/skip"], "packages/keep", true),
         (&["p?ckages/*"], "packages/app", true),
         (&["p?ckages/*"], "pckages/app", false),
-        (&["{a,b}"], "a", false),
     ];
     let mut failures = Vec::new();
     for (patterns, relative, expected) in rows {
@@ -30,4 +29,9 @@ fn matches_a_folder_against_the_roots_patterns_as_yarn_1_does() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn brace_patterns_are_not_read() {
+    assert!(!workspace_member(&["{a,b}".to_string()], "a"));
 }

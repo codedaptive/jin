@@ -11,6 +11,7 @@ mod junit_verdict;
 mod open_tag;
 mod read_as_text;
 mod read_junit;
+mod read_times;
 mod read_token;
 mod scan_attribute;
 mod scan_open_tag;
@@ -32,6 +33,8 @@ mod junit_verdict_tests;
 mod read_as_text_tests;
 #[cfg(test)]
 mod read_junit_tests;
+#[cfg(test)]
+mod read_times_tests;
 #[cfg(test)]
 mod scan_attribute_tests;
 #[cfg(test)]

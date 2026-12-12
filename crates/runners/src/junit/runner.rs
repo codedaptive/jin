@@ -4,6 +4,7 @@
 //! registry.
 
 use super::junit_read::junit_read;
+use super::read_times::read_times;
 use crate::runner::Runner;
 
 /// A check whose results are a JUnit XML file: that file is read, moved aside before the run; it pins nothing and
@@ -26,4 +27,5 @@ pub(crate) const RUNNER: Runner = Runner {
     // the runner reads a results file; the tool is whatever the check's command runs, so it knows of
     // nothing that tool reads only to find its way.
     way_finding: None,
+    read_times: Some(|_, results| results.map_or_else(Vec::new, read_times)),
 };
