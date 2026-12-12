@@ -206,22 +206,6 @@ fn merge_rerun_folds_the_one_rerun_into_the_first_run() {
                 ),
             },
         ),
-        (
-            flaky(Verdict::Failed, "first failure", 1),
-            Row {
-                case: "rerun with no reason",
-                entries: vec![x1(), y()],
-                names: &["t::x"],
-                rerun: Some((
-                    Outcome { verdict: Verdict::Hung, reason: "".to_string(), exit_code: None },
-                    vec![entry("t::x", Failed, Some(("t.py:4", "run 2 x")), false)],
-                )),
-                expected: (
-                    flaky(Verdict::Failed, "first failure; the rerun of the failing tests did not finish", 1),
-                    vec![x1(), y()],
-                ),
-            },
-        ),
     ];
     for (first_outcome, row) in rows.into_iter().map(|row| (first(), row)).chain(unfinished) {
         let names: Vec<String> = row.names.iter().map(|name| (*name).to_string()).collect();

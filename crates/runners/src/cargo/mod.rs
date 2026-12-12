@@ -79,6 +79,8 @@ mod libtest_section_read_tests;
 #[cfg(test)]
 mod libtest_section_settle_tests;
 #[cfg(test)]
+mod libtest_section_tests;
+#[cfg(test)]
 mod libtest_summary_tests;
 #[cfg(test)]
 mod nextest_line_tests;

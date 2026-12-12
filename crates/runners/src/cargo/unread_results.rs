@@ -35,12 +35,9 @@ pub(crate) fn unread_results(log: &RunLog<'_>) -> Option<String> {
         }
     }
     stretches.push((current, stretch, failed_names));
-    for (index, stretch, _) in &stretches {
-        if let Some((passed, failed)) = stretch.summary {
-            let counts = sections[*index].1.summary.get_or_insert((0, 0));
-            counts.0 += passed;
-            counts.1 += failed;
-        }
+    let counts = LibtestSection::binary_counts(log);
+    for (name, section) in &mut sections {
+        section.summary = counts.get(name).copied();
     }
     for (index, stretch, failures) in stretches {
         let section = &mut sections[index].1;

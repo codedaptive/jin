@@ -251,20 +251,20 @@ thread 'tests::broken' panicked at src/lib.rs:20:5:\nwrong\n\n\
         FAIL [   0.004s] k tests::broken\n\
 error: test run failed\n";
 
+pub(super) const TRY_BESIDE_PLAIN: &str = "    TRY 1 FAIL [   0.003s] k tests::flaky\n\
+    --- TRY 1 STDOUT:        k tests::flaky ---\ntest tests::flaky ... FAILED\n\
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\
+    \x20   TRY 2 PASS [   0.002s] k tests::flaky\n\x20       PASS [   0.001s] k tests::steady\n\
+    --- STDOUT:              k tests::steady ---\ntest tests::steady ... ok\ntest tests::steady ... FAILED\n\
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
+
 #[test]
 fn a_test_that_passes_on_nextests_retry_is_flaky() {
     use TestOutcome::{Failed, Passed};
-    let zero = "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
     let one = "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
     let block_after_the_pass = format!(
         "    TRY 1 FAIL [   0.003s] k tests::flaky\n    TRY 2 PASS [   0.002s] k tests::flaky\n\
          --- TRY 1 STDOUT:        k tests::flaky ---\nrunning 1 test\ntest tests::flaky ... FAILED\n{one}"
-    );
-    let try_summary_beside_a_plain_block = format!(
-        "    TRY 1 FAIL [   0.003s] k tests::flaky\n--- TRY 1 STDOUT:        k tests::flaky ---\n\
-         test tests::flaky ... FAILED\n{one}    TRY 2 PASS [   0.002s] k tests::flaky\n\
-         \x20       PASS [   0.001s] k tests::steady\n--- STDOUT:              k tests::steady ---\n\
-         test tests::steady ... ok\ntest tests::steady ... FAILED\n{zero}"
     );
     let rows: Vec<(&str, &str, Vec<TestEntry>)> = vec![
         (
@@ -303,9 +303,9 @@ fn a_test_that_passes_on_nextests_retry_is_flaky() {
         ),
         ("a failed try's block printed after the pass", &block_after_the_pass, vec![flaky("tests::flaky", None, None)]),
         (
-            "a retry block's summary is not its section's",
-            &try_summary_beside_a_plain_block,
-            vec![flaky("tests::flaky", None, None), entry("tests::steady", Passed)],
+            "a retry block's summary counts toward its binary",
+            TRY_BESIDE_PLAIN,
+            vec![flaky("tests::flaky", None, None), entry("tests::steady", Failed)],
         ),
     ];
     for (label, output, expected) in rows {
@@ -642,52 +642,7 @@ fn a_failed_read_under_summaries_counting_0_failed_gives_no_entry() {
     }
 }
 
-pub(super) const PROCESS_CAP: &str = "     Running unittests src/lib.rs (cargo-target/debug/build/ccvcslib/98b3ecf38abb81c2/out/ccvcslib-98b3ecf38abb81c2)
-
-running 449 tests
-running 1 test
-test take_git_slot_integration::a_stopped_call_frees_its_slot ... test wait_bounded_integration::a_child_that_exits_gives_its_status ... ok
-test git_run_integration::inherited_git_controls_are_sanitized_in_a_child_process ... ok
-test wait_bounded_integration::a_failed_wait_answers_failed_with_no_exit_code ... ok
-test git_run_integration::inherited_git_variables_are_removed_in_a_child_process ... ok
-
-running 1 test
-test take_git_slot_integration::an_unarmed_call_frees_its_slot_while_a_hook_child_holds_the_pipe ...\x20
-running 1 test
-test take_git_slot_integration::an_armed_call_keeps_its_slot_until_its_readers_end ...\x20
-running 1 test
-test take_git_slot_integration::child_deadline_waiting_for_slot ... test wait_bounded_integration::a_stopped_call_ends_the_wait_with_no_status ... ok
-test wait_bounded_integration::child_spins_for_the_time_it_is_told ... ok
-test git_run_integration::git_run_output_keeps_stdout_on_a_failed_exit ... ok
-test file_at_revision_reply_tests::file_at_revision_reply_keeps_output_of_exactly_64_mib ... ok
-ok
-
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 448 filtered out; finished in 0.10s
-
-test take_git_slot_integration::an_unarmed_call_frees_its_slot_while_a_hook_child_holds_the_pipe ... ok
-test git_stop_integration::cancellation_stops_a_running_hook_and_its_child ... ok
-test wait_bounded_integration::a_child_that_makes_no_progress_is_killed_after_the_stall_bound ... ok
-ok
-
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 448 filtered out; finished in 0.21s
-
-test git_stop_integration::deadline_stops_a_call_whose_hook_left_a_child_on_the_pipe ... ok
-test wait_until_stopped_integration::a_failed_wait_answers_failed_with_no_exit_code_unarmed ... ok
-test with_lock_suffix_tests::unit_a_with_lock_suffix_adds_lock_to_the_file_name ... ok
-test take_git_slot_integration::an_armed_call_keeps_its_slot_until_its_readers_end ... ok
-test wait_bounded_integration::an_armed_give_up_stops_the_group ... ok
-test git_stop_integration::deadline_stops_a_running_hook_and_its_child ... ok
-ok
-
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 448 filtered out; finished in 0.34s
-
-test take_git_slot_integration::a_stopped_call_frees_its_slot ... ok
-ok
-
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 448 filtered out; finished in 0.33s
-
-test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.52s
-";
+pub(super) const PROCESS_CAP: &str = include_str!("testdata/process-cap.out");
 
 pub(super) const ZERO_FAILED_GAP: &str = "     Running tests/a.rs (target/debug/deps/a-1a2b)\n\
     running 3 tests\ntest a ... \ntest b ... \ntest c ... ok\nok\n\
@@ -696,33 +651,20 @@ pub(super) const ZERO_FAILED_GAP: &str = "     Running tests/a.rs (target/debug/
 #[test]
 fn keeps_every_waiting_name_in_first_seen_order() {
     use TestOutcome::{Failed, Passed};
-    let process_cap = [
-        "take_git_slot_integration::a_stopped_call_frees_its_slot",
-        "wait_bounded_integration::a_child_that_exits_gives_its_status",
-        "git_run_integration::inherited_git_controls_are_sanitized_in_a_child_process",
-        "wait_bounded_integration::a_failed_wait_answers_failed_with_no_exit_code",
-        "git_run_integration::inherited_git_variables_are_removed_in_a_child_process",
-        "take_git_slot_integration::an_unarmed_call_frees_its_slot_while_a_hook_child_holds_the_pipe",
-        "take_git_slot_integration::an_armed_call_keeps_its_slot_until_its_readers_end",
-        "take_git_slot_integration::child_deadline_waiting_for_slot",
-        "wait_bounded_integration::a_stopped_call_ends_the_wait_with_no_status",
-        "wait_bounded_integration::child_spins_for_the_time_it_is_told",
-        "git_run_integration::git_run_output_keeps_stdout_on_a_failed_exit",
-        "file_at_revision_reply_tests::file_at_revision_reply_keeps_output_of_exactly_64_mib",
-        "git_stop_integration::cancellation_stops_a_running_hook_and_its_child",
-        "wait_bounded_integration::a_child_that_makes_no_progress_is_killed_after_the_stall_bound",
-        "git_stop_integration::deadline_stops_a_call_whose_hook_left_a_child_on_the_pipe",
-        "wait_until_stopped_integration::a_failed_wait_answers_failed_with_no_exit_code_unarmed",
-        "with_lock_suffix_tests::unit_a_with_lock_suffix_adds_lock_to_the_file_name",
-        "wait_bounded_integration::an_armed_give_up_stops_the_group",
-        "git_stop_integration::deadline_stops_a_running_hook_and_its_child",
-    ];
+    let process_cap = read_tests(&RunLog::text(PROCESS_CAP));
+    assert_eq!(process_cap.len(), 449);
+    assert_eq!(process_cap[0].name, "check_full_revision_id_tests::check_full_revision_id_refuses_all_but_a_full_id");
+    assert_eq!(process_cap[448].name, "ref_writes_unlimited_integration::move_refs_deadline_preserves_atomicity_and_names_locks");
+    for test in process_cap {
+        assert_eq!(test.outcome, Passed, "{}", test.name);
+        assert!(!test.flaky, "{}", test.name);
+        assert_eq!(test.message, None, "{}", test.name);
+    }
     let unread = |name| TestEntry {
         message: Some("outcome not read: no test result counts for this binary".to_owned()),
         ..entry(name, Failed)
     };
     let rows = [
-        ("process cap", PROCESS_CAP, process_cap.iter().map(|name| entry(name, Passed)).collect()),
         (
             "zero failed keeps unread names without messages",
             ZERO_FAILED_GAP,

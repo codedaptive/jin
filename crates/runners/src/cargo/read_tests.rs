@@ -3,7 +3,6 @@ use std::collections::HashMap;
 use super::binary_header::binary_header;
 use super::failure_details::failure_details;
 use super::libtest_section::LibtestSection;
-use super::libtest_summary::libtest_summary;
 use super::nextest_line::nextest_line;
 use crate::text::RunLog;
 use crate::{TestEntry, TestOutcome};
@@ -21,7 +20,10 @@ pub fn read_tests(log: &RunLog<'_>) -> Vec<TestEntry> {
     let mut binary = String::new();
     let mut section = LibtestSection::default();
     let mut in_try = false;
-    let summary_failed = summary_failed(log);
+    let summary_failed: HashMap<String, u64> = LibtestSection::binary_counts(log)
+        .into_iter()
+        .map(|(binary, (_, failed))| (binary, failed))
+        .collect();
     for (at, line) in log.plain_lines().enumerate() {
         if let Some(header) = binary_header(&line) {
             if !in_try {
@@ -91,21 +93,6 @@ fn record(entry: &mut TestEntry, outcome: TestOutcome, flaky: bool) {
 
 fn try_block(header: &str) -> bool {
     header.trim_start().starts_with("--- TRY ")
-}
-
-fn summary_failed(log: &RunLog<'_>) -> HashMap<String, u64> {
-    let mut section = String::new();
-    let mut in_try = false;
-    let mut failed: HashMap<String, u64> = HashMap::new();
-    for line in log.plain_lines() {
-        if let Some(header) = binary_header(&line) {
-            section = header;
-            in_try = try_block(&line);
-        } else if let Some((_, count)) = libtest_summary(&line).filter(|_| !in_try) {
-            *failed.entry(section.clone()).or_default() += count;
-        }
-    }
-    failed
 }
 
 fn add_failure_details(entries: &mut [((String, String), Reading)], log: &RunLog<'_>) {

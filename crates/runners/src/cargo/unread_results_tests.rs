@@ -58,12 +58,20 @@ fn names_each_section_whose_summary_counts_other_than_the_results_read() {
     let a_agrees = format!("{A_HEADER}{A_AGREES}");
     let b_waits = format!("{A_HEADER}{A_AGREES}{B_HEADER}{B_WAITS}");
     let both_wait = format!("{A_HEADER}{B_WAITS}{B_HEADER}{B_WAITS}");
-    let rows: [(&str, &str, Option<&str>); 17] = [
+    let rows: [(&str, &str, Option<&str>); 18] = [
         ("parent and child summaries agree", PARENT_RESULT_AFTER_CHILD_START, None),
         ("agreeing single binary", &a_agrees, None),
         ("interleaved results reconcile without a header", INTERLEAVED, None),
         ("second binary reconciles", &b_waits, None),
         ("both binaries reconcile independently", &both_wait, None),
+        (
+            "a retry block's summary counts toward its binary",
+            super::read_tests_tests::TRY_BESIDE_PLAIN,
+            Some(concat!(
+                "results that could not be read: k: the summary counts 1 passed and 1 failed, ",
+                "the test lines 1 passed and 2 failed",
+            )),
+        ),
         ("process cap", super::read_tests_tests::PROCESS_CAP, None),
         (
             "interleaved summary fragments and repeated child names",
