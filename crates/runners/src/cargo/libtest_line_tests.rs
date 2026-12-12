@@ -4,8 +4,20 @@ use crate::TestOutcome;
 #[test]
 fn reads_a_result_whole_or_paired_with_its_pending_name() {
     use TestOutcome::{Failed, Passed, Skipped};
-    // (label, line, pending before, result, pending after)
     let rows = [
+        ("nested pass", "test a ... test b ... ok", None, Some(("b", Passed)), Some("a")),
+        ("nested failure", "test a ... test b ... FAILED", None, Some(("b", Failed)), Some("a")),
+        ("nested start wins", "test a ... test b ... ", None, None, Some("b")),
+        ("nearest start", "test a ... test b ... test c ... ignored", None, Some(("c", Skipped)), Some("b")),
+        ("nested bench", "test a ... test sum ... bench:  1 ns/iter (+/- 0)", None, None, Some("a")),
+        ("child text without delimiter", "test a ... test data ready", None, None, Some("a")),
+        (
+            "parent result after child start",
+            "test git_vcs_process_cap::cap_child ... test git_vcs_refs::refs_under_an_empty_prefix_lists_every_ref ... ok",
+            None,
+            Some(("git_vcs_refs::refs_under_an_empty_prefix_lists_every_ref", Passed)),
+            Some("git_vcs_process_cap::cap_child"),
+        ),
         ("complete ok", "test a::b ... ok", None, Some(("a::b", Passed)), None),
         ("complete FAILED", "test a::b ... FAILED", None, Some(("a::b", Failed)), None),
         (

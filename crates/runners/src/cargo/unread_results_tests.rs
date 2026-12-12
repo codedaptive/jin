@@ -36,12 +36,29 @@ const GLUED_AFTER: &str = "test a ... ok[CodeGraph builder]\n\
 const COLOURED: &str = "test x ... ok\ntest y ... child textok\n\
     test result: \x1b[32mok\x1b[0m. \x1b[1m2\x1b[0m passed; 0 failed; 0 ignored; 0 measured\n";
 
+const PARENT_RESULT_AFTER_CHILD_START: &str = "     Running tests/vcs/main.rs (cargo-target/debug/build/ccvcslib/5e95cb21a63f4013/out/vcs-5e95cb21a63f4013)
+
+running 355 tests
+test git_vcs_refs::ref_value_answers_a_branch_a_symbolic_refs_target_and_none_for_absent_or_corrupt ... ok
+
+running 1 test
+test git_vcs_process_cap::cap_child ... test git_vcs_refs::refs_under_an_empty_prefix_lists_every_ref ... ok
+test git_vcs_ref_writes::put_on_branch_changes_only_the_requested_head ... ok
+
+running 1 test
+test git_vcs_process_cap::cap_child ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 354 filtered out; finished in 0.48s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+";
+
 #[test]
 fn names_each_section_whose_summary_counts_other_than_the_results_read() {
     let a_agrees = format!("{A_HEADER}{A_AGREES}");
     let b_disagrees = format!("{A_HEADER}{A_AGREES}{B_HEADER}{B_LOSES_ONE}");
     let both_disagree = format!("{A_HEADER}{B_LOSES_ONE}{B_HEADER}{B_LOSES_ONE}");
-    let rows: [(&str, &str, Option<&str>); 12] = [
+    let rows: [(&str, &str, Option<&str>); 13] = [
+        ("parent and child summaries agree", PARENT_RESULT_AFTER_CHILD_START, None),
         ("agreeing single binary", &a_agrees, None),
         (
             "interleaved results and one unreadable, no header",

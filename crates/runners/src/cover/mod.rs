@@ -11,6 +11,11 @@ mod absent_entry;
 mod absent_paths;
 mod blob_contents;
 mod checkout_state;
+mod command_cover;
+mod command_input;
+mod command_input_words;
+mod command_inputs;
+mod command_inputs_type;
 mod covered_changes;
 mod covered_code;
 mod covered_code_and_package_in;
@@ -37,6 +42,7 @@ mod folder_read;
 mod folder_read_entries;
 mod head_commit;
 mod input_state;
+mod input_state_at;
 mod in_sparse_patterns;
 mod index_ids;
 mod is_jj_input;
@@ -64,6 +70,8 @@ mod outside_state_type;
 mod own_edits;
 mod own_top;
 mod package_paths;
+mod normalise;
+mod path_is_dir;
 mod read_covered_code;
 mod read_entry;
 mod read_error;
@@ -95,6 +103,10 @@ mod absence_of_tests;
 mod added_ids_tests;
 #[cfg(test)]
 mod checkout_state_tests;
+#[cfg(test)]
+mod command_cover_tests;
+#[cfg(test)]
+mod command_input_words_tests;
 #[cfg(test)]
 mod cover_check;
 #[cfg(test)]
@@ -144,6 +156,8 @@ mod link_target_bytes_tests;
 #[cfg(test)]
 mod listed_paths_tests;
 #[cfg(test)]
+mod normalise_tests;
+#[cfg(test)]
 mod own_edits_tests;
 #[cfg(test)]
 mod package_paths_tests;
@@ -170,6 +184,10 @@ mod way_finding_in_tests;
 
 pub use absence::Absence;
 pub use absent_paths::absent_paths;
+pub(crate) use command_cover::command_cover;
+pub(crate) use command_input_words::command_input_words;
+pub use command_inputs::command_inputs;
+pub use command_inputs_type::CommandInputs;
 pub(crate) use covered_changes::covered_changes;
 pub use covered_code::CoveredCode;
 pub use covered_code_and_package_in::covered_code_and_package_in;
@@ -186,10 +204,12 @@ pub use input_state::InputState;
 pub(crate) use left_out_paths::left_out_paths;
 pub(crate) use list_gitlinks::list_gitlinks;
 pub use missing_from_disk::missing_from_disk;
+pub(crate) use normalise::normalise;
 pub use outside_state::outside_state;
 pub use outside_state_type::OutsideState;
 pub(crate) use own_top::own_top;
 pub(crate) use package_paths::package_paths;
+pub(crate) use path_is_dir::path_is_dir;
 pub use read_covered_code::read_covered_code;
 pub use read_error::ReadError;
 pub use read_error_kind::ReadErrorKind;

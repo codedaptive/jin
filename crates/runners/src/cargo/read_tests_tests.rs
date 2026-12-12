@@ -96,6 +96,36 @@ fn reads_a_result_printed_after_a_childs_output_on_its_own_line() {
     );
 }
 
+const PARENT_RESULT_AFTER_CHILD_START: &str = "     Running tests/vcs/main.rs (cargo-target/debug/build/ccvcslib/5e95cb21a63f4013/out/vcs-5e95cb21a63f4013)
+
+running 355 tests
+test git_vcs_refs::ref_value_answers_a_branch_a_symbolic_refs_target_and_none_for_absent_or_corrupt ... ok
+
+running 1 test
+test git_vcs_process_cap::cap_child ... test git_vcs_refs::refs_under_an_empty_prefix_lists_every_ref ... ok
+test git_vcs_ref_writes::put_on_branch_changes_only_the_requested_head ... ok
+
+running 1 test
+test git_vcs_process_cap::cap_child ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 354 filtered out; finished in 0.48s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+";
+
+#[test]
+fn reads_parent_and_child_in_result_order() {
+    use TestOutcome::Passed;
+    assert_eq!(
+        read_tests(&RunLog::text(PARENT_RESULT_AFTER_CHILD_START)),
+        vec![
+            entry("git_vcs_refs::ref_value_answers_a_branch_a_symbolic_refs_target_and_none_for_absent_or_corrupt", Passed),
+            entry("git_vcs_refs::refs_under_an_empty_prefix_lists_every_ref", Passed),
+            entry("git_vcs_ref_writes::put_on_branch_changes_only_the_requested_head", Passed),
+            entry("git_vcs_process_cap::cap_child", Passed),
+        ]
+    );
+}
+
 #[test]
 fn reads_each_libtest_line_with_the_failures_place_and_message() {
     assert_eq!(

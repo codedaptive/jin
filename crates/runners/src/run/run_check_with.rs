@@ -41,7 +41,7 @@ pub(crate) fn run_check_with(
     token: TokenAt<'_>,
     start: &dyn Fn(&RunSpec) -> Measured<RunReport>,
 ) -> CheckRun {
-    let (before, package) = match before_and_package(check, repo_root, options.before.as_ref(), package) {
+    let (before, package, cover) = match before_and_package(check, repo_root, options.before.as_ref(), package) {
         Ok(read) => read,
         Err(error) => return not_started(broken(format!("could not read the covered code: {error}"), None), None),
     };
@@ -108,7 +108,7 @@ pub(crate) fn run_check_with(
     let read = !tests_not_counted
         && matches!(outcome.verdict, Verdict::Proven | Verdict::Flaky | Verdict::Failed | Verdict::NoTests);
     let missing = missing_for(options.last_tests.as_deref(), narrows(check, &options.names), read, &entries);
-    let (outcome, code_after) = after_read(root, check, &before, &package, outcome);
+    let (outcome, code_after) = after_read(root, &cover, &before, &package, outcome);
     let results_file = match copy {
         Some(_) => results_file.and_then(|path| move_results_aside(&path, scratch, "results-from-sealed-").ok()?),
         None => results_file,
