@@ -6,6 +6,19 @@ use tempfile::TempDir;
 use super::open_store;
 use crate::cover::CoverRules;
 use crate::receipt::Receipt;
+use crate::test_repo::{git, repo_with};
+
+#[test]
+fn covered_files_returns_none_when_the_commit_covers_no_files() {
+    let repo = TempDir::new().unwrap();
+    repo_with(repo.path(), &[("src/a.rs", "fn a() {}\n")]);
+    let store = open_store(repo.path()).unwrap();
+    let mut receipt = Receipt { id: "0123456789abcdef".into(), ..Default::default() };
+    receipt.code.clean = Some(true);
+    receipt.code.commit = Some(git(repo.path(), &["rev-parse", "HEAD"]));
+    receipt.code.before = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855".into();
+    assert_eq!(store.covered_files(&receipt, Some(&["docs".to_owned()]), &CoverRules::default()), None);
+}
 
 #[test]
 fn covered_files_returns_the_first_nonempty_record() {

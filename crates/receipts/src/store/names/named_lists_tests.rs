@@ -17,7 +17,12 @@ fn plain(list: &str, earlier: Option<&str>) -> Receipt {
 
 fn reach_on(base: serde_json::Value) -> Receipt {
     let mut receipt = plain("aaaa", None);
-    receipt.reach = Some(Reach { base: "base-commit".into(), tests: vec!["t::a".into()], base_receipt: base });
+    receipt.reach = Some(Reach {
+        base: "base-commit".into(),
+        tests: vec!["t::a".into()],
+        base_receipt: base,
+        completeness: Vec::new(),
+    });
     receipt
 }
 

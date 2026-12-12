@@ -17,7 +17,12 @@ const BUILD: &str = "build-one";
 fn reach_on(base_receipt: Value) -> Receipt {
     let mut receipt = fixture_receipt("", "linux-x86_64", 10, Verdict::Proven);
     receipt.selection = "reach".into();
-    receipt.reach = Some(Reach { base: "ba5e".into(), tests: Vec::new(), base_receipt });
+    receipt.reach = Some(Reach {
+        base: "ba5e".into(),
+        tests: Vec::new(),
+        base_receipt,
+        completeness: Vec::new(),
+    });
     seal_receipt_built(receipt, BUILD).receipt
 }
 

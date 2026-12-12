@@ -158,6 +158,7 @@ fn rotation_keeps_every_named_list_and_removes_unnamed_lists() {
                     base: "base-commit".into(),
                     tests: vec!["t::mac".into()],
                     base_receipt: serde_json::from_str(&seal_receipt(base).text).unwrap(),
+                    completeness: Vec::new(),
                 });
             }
             Reference::None => {}

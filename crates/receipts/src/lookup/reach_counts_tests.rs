@@ -21,7 +21,12 @@ fn reach_counts_rows() {
     other_definition.check.definition_hash = "cd34".into();
     let mut nested_reach = fixture_receipt("base", LINUX, 5, Proven);
     nested_reach.selection = "reach".into();
-    nested_reach.reach = Some(Reach { base: "0ld".into(), tests: Vec::new(), base_receipt: sound_base.clone() });
+    nested_reach.reach = Some(Reach {
+        base: "0ld".into(),
+        tests: Vec::new(),
+        base_receipt: sound_base.clone(),
+        completeness: Vec::new(),
+    });
     let mut reach_selection = fixture_receipt("base", LINUX, 5, Proven);
     reach_selection.selection = "reach".into();
     let mut failed_scope = reach("r1", Proven, sound_base.clone());

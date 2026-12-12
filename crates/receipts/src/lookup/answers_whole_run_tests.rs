@@ -16,7 +16,12 @@ fn stored_as(scope: RunScope) -> StoredReceipt {
 fn reach_stored_as(scope: RunScope) -> StoredReceipt {
     let mut stored = stored_as(scope);
     stored.receipt.selection = "reach".into();
-    stored.receipt.reach = Some(Reach { base: "ba5e".into(), tests: Vec::new(), base_receipt: json!({}) });
+    stored.receipt.reach = Some(Reach {
+        base: "ba5e".into(),
+        tests: Vec::new(),
+        base_receipt: json!({}),
+        completeness: Vec::new(),
+    });
     stored
 }
 

@@ -13,7 +13,12 @@ fn its_optional_parts_are_left_out_when_empty_and_written_when_set() {
     }
     let mut set = mirror();
     set.flaky = vec![FailingTest { name: "t::f".into(), place: "src/a.rs:7".into(), message: "first".into() }];
-    set.reach = Some(Reach { base: "c0de".into(), tests: vec!["tests/a.rs".into()], base_receipt: json!({}) });
+    set.reach = Some(Reach {
+        base: "c0de".into(),
+        tests: vec!["tests/a.rs".into()],
+        base_receipt: json!({}),
+        completeness: Vec::new(),
+    });
     set.only = Some(vec!["t::a".into()]);
     set.durations = Some(Durations { wall: DurationWord::Measured, cpu: DurationWord::Pending, build: DurationWord::NotApplicable });
     set.build = Some("b1".into());

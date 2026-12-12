@@ -5,7 +5,12 @@ use super::{shared_scope, Reach, RunScope};
 
 #[test]
 fn a_receipt_reads_as_only_reach_or_whole_from_its_own_text() {
-    let reach = || Some(Reach { base: "c0de".into(), tests: vec!["tests/a.rs".into()], base_receipt: json!({}) });
+    let reach = || Some(Reach {
+        base: "c0de".into(),
+        tests: vec!["tests/a.rs".into()],
+        base_receipt: json!({}),
+        completeness: Vec::new(),
+    });
     let only = || Some(vec!["t::a".to_owned()]);
     // Each row: selection, reach member, only names, expected scope (spec s7 store table, s13).
     for (selection, member, names, expected) in [
