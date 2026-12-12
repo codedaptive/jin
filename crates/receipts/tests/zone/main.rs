@@ -54,6 +54,7 @@ mod integration {
     mod caller_env;
     mod store_rebuild;
     mod store_sweep_report;
+    mod test_times_round_trip;
     mod two_callers;
     mod answered_load_writes_nothing;
 }

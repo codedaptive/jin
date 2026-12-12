@@ -11,7 +11,7 @@ use crate::git_support::{commit, git, init, write};
 use crate::store::publish_fixture;
 use crate::support::receipt;
 
-fn changed_files_case(clean: bool, missing_commit: bool, remove_sidecar: bool, wrong_hash: bool, extra_changes: bool, legacy: bool, expected: ChangedFiles) {
+fn changed_files_case(clean: bool, missing_commit: bool, remove_sidecar: bool, wrong_hash: bool, extra_changes: bool, embedded: bool, expected: ChangedFiles) {
     let dir = tempdir().unwrap();
     let repo = dir.path();
     init(repo);
@@ -25,28 +25,22 @@ fn changed_files_case(clean: bool, missing_commit: bool, remove_sidecar: bool, w
     let mut receipt = sealed.receipt;
     receipt.code.before = if wrong_hash { "wrong-hash".into() } else { code_hash_of_digests(&before, &rules) };
     receipt.code.after = receipt.code.before.clone();
-    receipt.code.files = before.clone();
+    receipt.code.files = if embedded { before.clone() } else { Default::default() };
     receipt.code.clean = Some(clean);
     receipt.code.commit = Some(if missing_commit { "0123456789abcdef0123456789abcdef01234567".into() } else { head });
     let sealed = seal_receipt(receipt);
-    assert_eq!(sealed.receipt.code.files, before);
-
     let mut store = open_store(repo).unwrap();
     let (published, _) = publish_fixture(&mut store, &sealed, &names, scope, b"", &json!({})).unwrap();
-    assert_eq!(published.receipt.code.files, before);
-    let id = published.receipt.id.clone();
+    let id = published.receipt.id;
     let indexed = store.receipt(&id).unwrap().receipt;
     assert!(indexed.code.files.is_empty());
-    let given = if legacy {
-        read_receipt_file(&repo.join(".jin/receipts/unit").join(format!("{id}.json"))).unwrap()
-    } else {
-        indexed
-    };
-    if remove_sidecar {
-        drop(store);
-        fs::remove_file(repo.join(".jin/digests").join(format!("{id}.json"))).unwrap();
-        store = open_store(repo).unwrap();
+    let sidecar = repo.join(".jin/digests").join(format!("{id}.json"));
+    match (embedded, remove_sidecar) {
+        (true, true) => fs::remove_file(&sidecar).unwrap(),
+        (false, false) => fs::write(&sidecar, serde_json::to_vec(&before).unwrap()).unwrap(),
+        _ => {}
     }
+    assert_eq!(sidecar.exists(), !remove_sidecar);
 
     write(repo, "src/main.txt", "modified\n");
     if extra_changes {
@@ -58,14 +52,19 @@ fn changed_files_case(clean: bool, missing_commit: bool, remove_sidecar: bool, w
             path: path.into(), content: EntryContent::file(false, bytes),
         })).collect();
     let now = file_digests(&entries, &rules);
-    assert_eq!(store.changed_files_since(&given, Some(&under), &now, &rules), expected);
+    if embedded {
+        let full = read_receipt_file(&repo.join(".jin/receipts/unit").join(format!("{id}.json"))).unwrap();
+        assert_eq!(full.code.files, before);
+        assert_eq!(store.changed_files_since(&full, Some(&under), &now, &rules), expected);
+    }
+    assert_eq!(store.changed_files_since(&indexed, Some(&under), &now, &rules), expected);
 }
 
 macro_rules! case {
-    ($name:ident, $clean:expr, $missing:expr, $remove:expr, $wrong:expr, $extra:expr, $legacy:expr, $expected:expr) => {
+    ($name:ident, $clean:expr, $missing:expr, $remove:expr, $wrong:expr, $extra:expr, $embedded:expr, $expected:expr) => {
         #[test]
         fn $name() {
-            changed_files_case($clean, $missing, $remove, $wrong, $extra, $legacy, $expected);
+            changed_files_case($clean, $missing, $remove, $wrong, $extra, $embedded, $expected);
         }
     };
 }

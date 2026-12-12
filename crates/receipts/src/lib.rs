@@ -78,6 +78,6 @@ pub use scrub::{
 };
 pub use store::{
     open_store, open_store_mode, PublishError, PublishLockedError, Published, ReceiptsMode, RefusedCopy, StageLogError,
-    StagedLog, StartMark, Store, SweepFailure, Swept, MOVED_RESULTS, STORE_DIR,
+    StagedLog, StartMark, Store, SweepFailure, Swept, TestTime, TestTimesError, MOVED_RESULTS, STORE_DIR, TMP_DIR,
 };
 pub use test_names::{missing_tests, test_list_hash, test_list_text};

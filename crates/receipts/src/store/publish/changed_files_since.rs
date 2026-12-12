@@ -4,7 +4,7 @@ use std::path::Path;
 use crate::cover::{code_hash_of_digests, file_digests, CoverRules};
 use crate::entries::commit_entries;
 use crate::lookup::{changed_since_digests, ChangedFiles};
-use crate::receipt::{CodePart, Receipt};
+use crate::receipt::{receipt_files, CodePart, Receipt};
 
 use super::Store;
 
@@ -18,6 +18,10 @@ impl Store {
     ) -> ChangedFiles {
         let record = Some(receipt.code.files.clone())
             .filter(|files| !files.is_empty())
+            .or_else(|| {
+                let stored = self.receipt(&receipt.id)?;
+                receipt_files(&self.receipt_folder(&stored), &receipt.id).ok().filter(|files| !files.is_empty())
+            })
             .or_else(|| self.kept_digests(&receipt.id))
             .or_else(|| commit_digests(&self.root, receipt, under, rules));
         let Some(files) = record else {

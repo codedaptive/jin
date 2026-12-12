@@ -105,8 +105,6 @@ mod caller_env_matches_tests;
 #[cfg(test)]
 mod change_kind_tests;
 #[cfg(test)]
-mod changed_files_tests;
-#[cfg(test)]
 mod changed_since_digests_tests;
 #[cfg(test)]
 mod changed_since_tests;

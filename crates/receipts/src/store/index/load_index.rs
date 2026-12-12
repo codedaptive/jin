@@ -15,19 +15,7 @@ struct IndexVersion {
     version: u32,
 }
 
-/// The index for the directory and store as they stand: the one in `<base>/index.json` when it is of version
-/// `StoreIndex::VERSION` and reads back, brought up to date by `update_index`, which reads again only the directory
-/// files whose stamps changed or are racy against its `built_at_ns`, the file system's clock taken before the stamps
-/// and reads of the build that wrote it; built whole from disk when it is missing, unreadable or of another version.
-/// The index is saved only when `update_index` says so, that is when there was none or an entry changed, never for
-/// its build time alone (spec s7); a load that saves nothing writes nothing and takes no lock. A save is made under
-/// the index lock (`hold_index_lock`): the saved file is read again there, and when it is no longer the bytes first
-/// read (another writer saved meanwhile) the index is brought up to date again from that newer one, and saved only
-/// when that update says so, so a load never puts back an index without the entries another writer just added. When
-/// the lock cannot be taken or the save fails, `index.json` is left as it was and the index is returned unsaved: the
-/// answer is the same, and a later load builds it again (spec s7). The version is read first, streaming the file, and
-/// only an index of the current version is read whole, so an index of another shape and size is never held in memory.
-pub(super) fn load_index(repo_root: &Path, base: &Path) -> StoreIndex {
+pub(in crate::store) fn load_index(repo_root: &Path, base: &Path) -> StoreIndex {
     let path = base.join(INDEX_FILE);
     let first = current_bytes(&path);
     let (index, save) = update_index(repo_root, base, parse(first.as_deref()), false);

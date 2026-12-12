@@ -10,12 +10,7 @@ use crate::store::{PublishError, Published, Store};
 
 use super::{RunAnswer, RunError};
 
-/// The body of `run_locked_staged`: takes the folder's run lock unless `parallel`, then always the check's lock
-/// (`Store::check_lock_path`), in that order, holding both to the end; answers a caller that had to wait for either
-/// from a receipt published meanwhile, else marks the run started, calls `run` with the store, and keeps its output
-/// with `publish`. `run` borrows the store only while it runs, so `publish` can change it. `run_locked_staged`'s doc
-/// says what each step means.
-#[allow(clippy::too_many_arguments)] // run_locked_staged's eight inputs plus the `publish` step
+#[allow(clippy::too_many_arguments)]
 pub(super) fn run_under_lock<O, R, P>(
     store: &mut Store,
     check_id: &str,
@@ -37,7 +32,6 @@ where
         .map_err(io::Error::from)?;
     if locks.waited {
         store.refresh();
-        // Several new receipts can only come from several holders in turn; the latest started is the answer.
         let first = matching(store, check_id, key, narrowing)
             .into_iter()
             .filter(|receipt| !before.contains(&receipt.id))
@@ -54,8 +48,9 @@ where
             return Err(RunError::Run(error));
         }
     };
-    let (receipt, published) = publish(store, output)?;
+    let published = publish(store, output);
     store.clear_mark(&mark)?;
+    let (receipt, published) = published?;
     store.clear_dead_marks(check_id, key)?;
     Ok(RunAnswer::Ran { receipt, published })
 }

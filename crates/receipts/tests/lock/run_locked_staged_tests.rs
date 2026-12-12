@@ -6,7 +6,10 @@ use std::sync::{mpsc, Arc, Barrier};
 use std::thread;
 use std::time::Duration;
 
-use receipts::{open_store, seal_receipt, seal_receipt_built, Here, Narrowing, Receipt, ReceiptKey, RunScope, Store, Verdict};
+use receipts::{
+    open_store, open_store_mode, seal_receipt, seal_receipt_built, Here, Narrowing, PublishError, Receipt, ReceiptKey,
+    ReceiptsMode, RunScope, Store, Verdict,
+};
 use serde_json::json;
 use tempfile::TempDir;
 
@@ -66,6 +69,16 @@ fn a_failed_run_leaves_no_receipt_and_no_mark() {
     assert_eq!(error, RunError::Run("boom".into()));
     assert!(store.receipts("unit").is_empty());
     assert!(!repo.path().join("validation").exists());
+    assert_eq!(marks(repo.path()), 0);
+}
+
+#[test]
+fn a_refused_publish_returns_the_publish_error_and_leaves_no_mark() {
+    let repo = repo();
+    let mut store = open_store_mode(repo.path(), ReceiptsMode::NotSettled).unwrap();
+    let error = run_locked_staged(&mut store, "unit", &key(), &Narrowing::default(), false, INTERVAL, &mut |_| {},
+        |store| Ok(output(store, repo.path(), "unit", 1, RunScope::Whole))).unwrap_err();
+    assert_eq!(error, RunError::Publish(PublishError::NotSettled));
     assert_eq!(marks(repo.path()), 0);
 }
 
