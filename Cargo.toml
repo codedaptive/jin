@@ -1,4 +1,3 @@
-# Jin workspace: one crate per lane, one binary crate (cli, bin ccjin) on top (mission, Layout).
 [workspace]
 members = ["crates/*"]
 resolver = "2"
@@ -9,4 +8,4 @@ edition = "2021"
 publish = false
 
 [workspace.dependencies]
-ccvcslib = { git = "https://github.com/codedaptive/ccvcslib", tag = "v1.0.0" }
+ccvcslib = { git = "https://github.com/codedaptive/ccvcslib", tag = "v1.0.4" }
