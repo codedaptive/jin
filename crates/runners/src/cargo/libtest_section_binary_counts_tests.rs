@@ -7,6 +7,17 @@ use crate::text::RunLog;
 fn binary_counts_total_every_stretch_with_a_summary() {
     let rows = [
         (
+            "copies' counts stay out",
+            "running 3 tests\nrunning 1 test\ntest result: ok. 1 passed; 0 failed;\n\
+             test result: ok. 3 passed; 0 failed;",
+            HashMap::from([(String::new(), (3, 0))]),
+        ),
+        (
+            "process cap",
+            super::read_tests_tests::PROCESS_CAP,
+            HashMap::from([("ccvcslib-98b3ecf38abb81c2 unittests src/lib.rs".into(), (449, 0))]),
+        ),
+        (
             "before any header",
             "test result: ok. 3 passed; 0 failed;",
             HashMap::from([(String::new(), (3, 0))]),
