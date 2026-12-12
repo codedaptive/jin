@@ -18,7 +18,8 @@ fn broken_line_rows() {
         ),
         (
             "full disk, go json", Reader::Go, &[],
-            "{\"Action\":\"output\",\"Package\":\"example.com/m\",\"Output\":\"    write /tmp/x: No space left on device\\n\"}\n",
+            "{\"Action\":\"output\",\"Package\":\"example.com/m\",\
+             \"Output\":\"    write /tmp/x: No space left on device\\n\"}\n",
             Some("write /tmp/x: No space left on device"),
         ),
         (

@@ -104,6 +104,9 @@ test git_vcs_refs::ref_value_answers_a_branch_a_symbolic_refs_target_and_none_fo
 running 1 test
 test git_vcs_process_cap::cap_child ... test git_vcs_refs::refs_under_an_empty_prefix_lists_every_ref ... ok
 test git_vcs_ref_writes::put_on_branch_changes_only_the_requested_head ... ok
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 354 filtered out; finished in 0.40s
 
 running 1 test
 test git_vcs_process_cap::cap_child ... ok
@@ -113,15 +116,15 @@ test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 ";
 
 #[test]
-fn reads_parent_and_child_in_result_order() {
+fn reads_parent_and_child_in_first_seen_order() {
     use TestOutcome::Passed;
     assert_eq!(
         read_tests(&RunLog::text(PARENT_RESULT_AFTER_CHILD_START)),
         vec![
             entry("git_vcs_refs::ref_value_answers_a_branch_a_symbolic_refs_target_and_none_for_absent_or_corrupt", Passed),
+            entry("git_vcs_process_cap::cap_child", Passed),
             entry("git_vcs_refs::refs_under_an_empty_prefix_lists_every_ref", Passed),
             entry("git_vcs_ref_writes::put_on_branch_changes_only_the_requested_head", Passed),
-            entry("git_vcs_process_cap::cap_child", Passed),
         ]
     );
 }
@@ -636,5 +639,132 @@ fn a_failed_read_under_summaries_counting_0_failed_gives_no_entry() {
     ];
     for (label, output, expected) in rows {
         assert_eq!(read_tests(&RunLog::text(output)), expected, "{label}");
+    }
+}
+
+pub(super) const PROCESS_CAP: &str = "     Running unittests src/lib.rs (cargo-target/debug/build/ccvcslib/98b3ecf38abb81c2/out/ccvcslib-98b3ecf38abb81c2)
+
+running 449 tests
+running 1 test
+test take_git_slot_integration::a_stopped_call_frees_its_slot ... test wait_bounded_integration::a_child_that_exits_gives_its_status ... ok
+test git_run_integration::inherited_git_controls_are_sanitized_in_a_child_process ... ok
+test wait_bounded_integration::a_failed_wait_answers_failed_with_no_exit_code ... ok
+test git_run_integration::inherited_git_variables_are_removed_in_a_child_process ... ok
+
+running 1 test
+test take_git_slot_integration::an_unarmed_call_frees_its_slot_while_a_hook_child_holds_the_pipe ...\x20
+running 1 test
+test take_git_slot_integration::an_armed_call_keeps_its_slot_until_its_readers_end ...\x20
+running 1 test
+test take_git_slot_integration::child_deadline_waiting_for_slot ... test wait_bounded_integration::a_stopped_call_ends_the_wait_with_no_status ... ok
+test wait_bounded_integration::child_spins_for_the_time_it_is_told ... ok
+test git_run_integration::git_run_output_keeps_stdout_on_a_failed_exit ... ok
+test file_at_revision_reply_tests::file_at_revision_reply_keeps_output_of_exactly_64_mib ... ok
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 448 filtered out; finished in 0.10s
+
+test take_git_slot_integration::an_unarmed_call_frees_its_slot_while_a_hook_child_holds_the_pipe ... ok
+test git_stop_integration::cancellation_stops_a_running_hook_and_its_child ... ok
+test wait_bounded_integration::a_child_that_makes_no_progress_is_killed_after_the_stall_bound ... ok
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 448 filtered out; finished in 0.21s
+
+test git_stop_integration::deadline_stops_a_call_whose_hook_left_a_child_on_the_pipe ... ok
+test wait_until_stopped_integration::a_failed_wait_answers_failed_with_no_exit_code_unarmed ... ok
+test with_lock_suffix_tests::unit_a_with_lock_suffix_adds_lock_to_the_file_name ... ok
+test take_git_slot_integration::an_armed_call_keeps_its_slot_until_its_readers_end ... ok
+test wait_bounded_integration::an_armed_give_up_stops_the_group ... ok
+test git_stop_integration::deadline_stops_a_running_hook_and_its_child ... ok
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 448 filtered out; finished in 0.34s
+
+test take_git_slot_integration::a_stopped_call_frees_its_slot ... ok
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 448 filtered out; finished in 0.33s
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.52s
+";
+
+pub(super) const ZERO_FAILED_GAP: &str = "     Running tests/a.rs (target/debug/deps/a-1a2b)\n\
+    running 3 tests\ntest a ... \ntest b ... \ntest c ... ok\nok\n\
+    test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
+
+#[test]
+fn keeps_every_waiting_name_in_first_seen_order() {
+    use TestOutcome::{Failed, Passed};
+    let process_cap = [
+        "take_git_slot_integration::a_stopped_call_frees_its_slot",
+        "wait_bounded_integration::a_child_that_exits_gives_its_status",
+        "git_run_integration::inherited_git_controls_are_sanitized_in_a_child_process",
+        "wait_bounded_integration::a_failed_wait_answers_failed_with_no_exit_code",
+        "git_run_integration::inherited_git_variables_are_removed_in_a_child_process",
+        "take_git_slot_integration::an_unarmed_call_frees_its_slot_while_a_hook_child_holds_the_pipe",
+        "take_git_slot_integration::an_armed_call_keeps_its_slot_until_its_readers_end",
+        "take_git_slot_integration::child_deadline_waiting_for_slot",
+        "wait_bounded_integration::a_stopped_call_ends_the_wait_with_no_status",
+        "wait_bounded_integration::child_spins_for_the_time_it_is_told",
+        "git_run_integration::git_run_output_keeps_stdout_on_a_failed_exit",
+        "file_at_revision_reply_tests::file_at_revision_reply_keeps_output_of_exactly_64_mib",
+        "git_stop_integration::cancellation_stops_a_running_hook_and_its_child",
+        "wait_bounded_integration::a_child_that_makes_no_progress_is_killed_after_the_stall_bound",
+        "git_stop_integration::deadline_stops_a_call_whose_hook_left_a_child_on_the_pipe",
+        "wait_until_stopped_integration::a_failed_wait_answers_failed_with_no_exit_code_unarmed",
+        "with_lock_suffix_tests::unit_a_with_lock_suffix_adds_lock_to_the_file_name",
+        "wait_bounded_integration::an_armed_give_up_stops_the_group",
+        "git_stop_integration::deadline_stops_a_running_hook_and_its_child",
+    ];
+    let unread = |name| TestEntry {
+        message: Some("outcome not read: no test result counts for this binary".to_owned()),
+        ..entry(name, Failed)
+    };
+    let rows = [
+        ("process cap", PROCESS_CAP, process_cap.iter().map(|name| entry(name, Passed)).collect()),
+        (
+            "zero failed keeps unread names without messages",
+            ZERO_FAILED_GAP,
+            vec![entry("a", Passed), entry("b", Passed), entry("c", Passed)],
+        ),
+        (
+            "a later stretch counts zero failures",
+            "--- STDOUT: k a ---\ntest a ... \n--- STDOUT: k b ---\ntest result: ok. 1 passed; 0 failed;",
+            vec![entry("a", Passed)],
+        ),
+        (
+            "a later stretch counts a failure",
+            "--- STDOUT: k a ---\ntest a ... \n--- STDOUT: k b ---\ntest result: FAILED. 0 passed; 1 failed;",
+            vec![TestEntry {
+                message: Some("outcome not read: the test result counts do not match the tests read".to_owned()),
+                ..entry("a", Failed)
+            }],
+        ),
+        (
+            "one ambiguous ok",
+            "test a ... \ntest b ... \nok\ntest result: ok. 2 passed; 0 failed;",
+            vec![entry("a", Passed), entry("b", Passed)],
+        ),
+        (
+            "listed failure",
+            "test a ... \ntest b ... \nFAILED\nok\n\nfailures:\n    b\n\ntest result: FAILED. 1 passed; 1 failed;",
+            vec![entry("a", Passed), entry("b", Failed)],
+        ),
+        (
+            "one waiting",
+            "test a ... child\nFAILED\ntest result: FAILED. 0 passed; 1 failed;",
+            vec![entry("a", Failed)],
+        ),
+        ("no counts", "test a ... \ntest b ... \nok", vec![unread("a"), unread("b")]),
+        (
+            "nextest status survives settlement",
+            "        PASS [   0.004s] k tests::x\n--- STDOUT:              k tests::x ---\nrunning 1 test\n\
+             test tests::x ... \ntest tests::y ... \n        PASS [   0.004s] k tests::z",
+            vec![entry("tests::x", Passed), unread("tests::y"), entry("tests::z", Passed)],
+        ),
+    ];
+    for (label, log, expected) in rows {
+        assert_eq!(read_tests(&RunLog::text(log)), expected, "{label}");
     }
 }

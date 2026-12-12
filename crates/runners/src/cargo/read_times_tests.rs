@@ -101,6 +101,13 @@ fn read_times_gives_a_time_per_target_or_nextest_test() {
             vec![time("tests::steady", 0.004), time("tests::shaky", 0.031), time("tests::crash", 0.25)],
         ),
         ("a nextest block holding a summary", SUMMARY_IN_BLOCK, Vec::new()),
+        (
+            "a child's unprefixed summary before the target's own",
+            "     Running tests/vcs/main.rs (target/debug/deps/vcs-5e95cb21)\n\nrunning 2 tests\n\
+             ok. 1 passed; 0 failed; 0 ignored; 0 measured; 354 filtered out; finished in 2.41s\n\
+             test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.73s\n",
+            vec![time("tests/vcs/main.rs", 7.73)],
+        ),
     ];
     for (case, text, expected) in rows {
         assert_eq!(read_times(&RunLog::text(text)), expected, "{case}");

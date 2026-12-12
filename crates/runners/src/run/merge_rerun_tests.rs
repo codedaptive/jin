@@ -164,7 +164,7 @@ fn merge_rerun_folds_the_one_rerun_into_the_first_run() {
                 names: &["t::x"],
                 rerun: Some((
                     Outcome {
-                        verdict: Verdict::Hung,
+                        verdict: Verdict::Broken,
                         reason: "the run was killed by signal 9, which ccjin did not send".to_string(),
                         exit_code: None,
                     },
@@ -173,7 +173,7 @@ fn merge_rerun_folds_the_one_rerun_into_the_first_run() {
                 expected: (
                     flaky(
                         Verdict::Failed,
-                        "first failure; the rerun of the failing tests did not finish: the run was killed by signal 9, \
+                        "first failure; the rerun of the failing tests could not run: the run was killed by signal 9, \
                          which ccjin did not send",
                         1,
                     ),

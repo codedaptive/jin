@@ -277,7 +277,7 @@ exec pytest "$@"
     assert!(entry.message.as_deref().unwrap().contains("run 1"), "{entry:?}");
     assert_eq!(
         result.outcome.reason,
-        "the rerun of the failing tests did not finish: the run was killed by signal 9, which ccjin did not send"
+        "the rerun of the failing tests could not run: the run was killed by signal 9, which ccjin did not send"
     );
     assert_eq!(fs::read_to_string(dir.outside("wrapper_calls")).unwrap(), "xx");
 }

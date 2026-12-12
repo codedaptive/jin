@@ -25,10 +25,15 @@ mod cargo_versions;
 mod could_not_execute;
 mod failed_command;
 mod failure_details;
+mod failures_list_name;
 mod has_doc_test;
 mod libtest_line;
+mod libtest_section;
+mod libtest_section_read;
+mod libtest_section_settle;
 mod libtest_summary;
 mod manifest_entries;
+mod nextest_line;
 mod offline_cold_cache;
 mod package_lib;
 mod package_name;
@@ -64,11 +69,19 @@ mod failed_command_tests;
 #[cfg(test)]
 mod failure_details_tests;
 #[cfg(test)]
+mod failures_list_name_tests;
+#[cfg(test)]
 mod has_doc_test_tests;
 #[cfg(test)]
 mod libtest_line_tests;
 #[cfg(test)]
+mod libtest_section_read_tests;
+#[cfg(test)]
+mod libtest_section_settle_tests;
+#[cfg(test)]
 mod libtest_summary_tests;
+#[cfg(test)]
+mod nextest_line_tests;
 #[cfg(test)]
 mod offline_cold_cache_tests;
 #[cfg(test)]

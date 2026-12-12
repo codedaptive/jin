@@ -1,16 +1,19 @@
-/// The passed and failed counts of a colour-free libtest summary line,
-/// `test result: FAILED. 3 passed; 1 failed; 2 ignored; 0 measured; 5 filtered out; finished in 0.00s`, here (3, 1);
-/// None for any other line. Ignored, measured and filtered-out tests did not pass or fail, so they are not
-/// counted. A count the line does not give is 0.
 pub(crate) fn libtest_summary(line: &str) -> Option<(u64, u64)> {
-    let counts = line.trim().strip_prefix("test result:")?;
-    let words: Vec<&str> = counts.split_whitespace().collect();
+    let line = line.trim();
+    let prefixed = line.strip_prefix("test result:");
+    if prefixed.is_none() && !matches!(line.split_whitespace().next()?, "ok." | "FAILED.") {
+        return None;
+    }
+    let words: Vec<&str> = prefixed.unwrap_or(line).split_whitespace().collect();
     let count = |label: &str| {
         words
             .windows(2)
-            .find(|pair| pair[1].trim_end_matches([';', ',', '.']) == label)
-            .and_then(|pair| pair[0].parse::<u64>().ok())
-            .unwrap_or(0)
+            .filter(|pair| pair[1].trim_end_matches([';', ',', '.']) == label)
+            .find_map(|pair| pair[0].parse::<u64>().ok())
     };
-    Some((count("passed"), count("failed")))
+    let failed = count("failed");
+    if prefixed.is_none() && failed.is_none() {
+        return None;
+    }
+    Some((count("passed")?, failed.unwrap_or(0)))
 }
