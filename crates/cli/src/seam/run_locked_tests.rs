@@ -13,18 +13,19 @@ type Row = (&'static str, Vec<String>, RunScope, Vec<String>, bool);
 
 #[test]
 fn run_locked_names_the_tests_asked_for_that_did_not_run() {
-    let repo = Scratch::repo();
-    repo.write("a.txt", "one\n");
     let check = Check { id: "demo".into(), ..adhoc_check(&shell_words("exit 0", "exit 0")) };
-    let covered = runners::cover::read_covered_code(&check, &repo.0).unwrap();
     let index = CheckIndex::new(&[]);
-    let key = make_key(&covered.hash, DefinitionHash::Hex(&check_definition_hash_with_index(&check, &index))).unwrap();
-    let mut store = receipts::open_store(&repo.0).unwrap();
     let rows: Vec<Row> = vec![
         ("a whole run asks for no names", Vec::new(), RunScope::Whole, Vec::new(), true),
         ("--failed names a command check cannot run", vec!["t_b".into()], RunScope::Failed, vec!["t_b".into()], false),
     ];
     for (name, names, scope, unrun, shared) in rows {
+        let repo = Scratch::repo();
+        repo.write("a.txt", "one\n");
+        let covered = runners::cover::read_covered_code(&check, &repo.0).unwrap();
+        let key =
+            make_key(&covered.hash, DefinitionHash::Hex(&check_definition_hash_with_index(&check, &index))).unwrap();
+        let mut store = receipts::open_store(&repo.0).unwrap();
         let plan = RunPlan {
             check: &check,
             index: &index,

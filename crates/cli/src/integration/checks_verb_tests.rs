@@ -67,7 +67,7 @@ fn checks_reports_unreadable_receipts_and_prioritizes_non_receipts() {
     }
 }
 
-fn checks(folder: &Path, json: bool) -> (u8, String, String) {
+pub(crate) fn checks(folder: &Path, json: bool) -> (u8, String, String) {
     let args = if json { vec!["checks".into(), "--json".into()] } else { vec!["checks".into()] };
     let mut out = Vec::new();
     let mut err = Vec::new();

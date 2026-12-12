@@ -17,8 +17,8 @@ pub fn check_json(c: &CheckReport) -> JsonValue {
         member("ran_duration", c.ran_duration.map_or(JsonValue::Null, |w| text(duration_word_text(w)))),
         member("failures", JsonValue::Arr(c.failures.iter().map(failure_json).collect())),
     ];
-    if !c.log_tail.is_empty() {
-        members.push(member("log_tail", JsonValue::Arr(c.log_tail.iter().map(|line| text(line)).collect())));
+    if let Some(tail) = &c.log_tail {
+        members.push(member("log_tail", JsonValue::Arr(tail.iter().map(|line| text(line)).collect())));
     }
     members.extend([
         member("flaky", JsonValue::Arr(c.flaky.iter().map(failure_json).collect())),

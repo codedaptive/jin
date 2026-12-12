@@ -51,7 +51,7 @@ fn log_tail_precedes_the_receipt_and_whole_output_follows_it() {
     ];
     let rows = [
         (
-            tail,
+            Some(tail),
             Some("validation/jin/lint/5c0e7a91d2b34f68.json".into()),
             Some("ccjin show 5c0e7a91d2b34f68 --log".into()),
             vec![
@@ -63,8 +63,9 @@ fn log_tail_precedes_the_receipt_and_whole_output_follows_it() {
                 "  whole output: ccjin show 5c0e7a91d2b34f68 --log",
             ],
         ),
-        (vec![], None, Some("log not here".into()), vec!["  whole output: log not here"]),
-        (vec![], None, None, vec![]),
+        (None, None, Some("log not here".into()), vec!["  whole output: log not here"]),
+        (None, None, None, vec![]),
+        (Some(vec![]), None, None, vec![]),
     ];
     for (log_tail, receipt_file, whole_output, expected) in rows {
         let c = CheckReport {

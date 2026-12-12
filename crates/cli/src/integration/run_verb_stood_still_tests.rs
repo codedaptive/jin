@@ -45,9 +45,11 @@ fn change_manifest() {
         "unexpected reason {reason:?}; {out} {err}"
     );
     assert!(receipt.tests.failures.iter().any(|failure| failure.name.contains("change_manifest")), "{:?}", receipt.tests.failures);
-    let paths: Vec<_> = receipt.code.files.keys().map(String::as_str).collect();
+    let digests: std::collections::BTreeMap<String, String> = serde_json::from_slice(
+        &fs::read(repo.0.join(format!(".jin/digests/{}.json", receipt.id))).unwrap(),
+    ).unwrap();
     for path in ["crates/a/Cargo.toml", "crates/a/src/lib.rs", "crates/b/Cargo.toml", "crates/b/src/lib.rs"] {
-        assert!(paths.contains(&path), "missing {path}; code.files: {paths:?}");
+        assert!(digests.contains_key(path), "missing {path}; digests: {digests:?}");
     }
-    assert!(!paths.iter().any(|path| path.starts_with("crates/c/")), "unexpected crates/c in code.files: {paths:?}");
+    assert!(!digests.keys().any(|path| path.starts_with("crates/c/")), "unexpected crates/c in digests: {digests:?}");
 }

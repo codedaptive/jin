@@ -36,6 +36,17 @@ fn failed_command_shows_log_tail_and_whole_output() {
 }
 
 #[test]
+fn silent_failed_command_has_an_empty_log_tail() {
+    let repo = Scratch::repo();
+    repo.write("jin.toml", "[[check]]\nid = \"demo\"\nkind = \"command\"\nrun = [\"sh\", \"-c\", \"exit 1\"]\n");
+    repo.commit("fixture");
+    let (code, json, err) = repo.run(&["run", "--json"]);
+    assert_eq!(code, 1, "{json} {err}");
+    let report: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(report["checks"][0]["log_tail"], serde_json::json!([]));
+}
+
+#[test]
 fn failed_test_is_named_without_log_tail() {
     let repo = cargo_repo(FAILING);
     let (code, plain, err) = repo.run(&["run"]);
