@@ -1,22 +1,31 @@
 use crate::TestOutcome;
 
-pub(crate) fn libtest_line(line: &str, pending: &mut Option<String>) -> Option<(String, TestOutcome)> {
+pub(crate) fn libtest_line(
+    line: &str,
+    at: usize,
+    waiting: &mut Vec<(String, (usize, usize))>,
+) -> Option<(String, TestOutcome, (usize, usize))> {
     let line = line.trim();
     let Some((mut name, mut status)) = test_line(line) else {
         let outcome = bare_status_outcome(line)?;
-        return pending.take().map(|name| (name, outcome));
+        if waiting.len() != 1 {
+            return None;
+        }
+        return waiting.pop().map(|(name, seen)| (name, outcome, seen));
     };
-    let mut outer = None;
+    let mut depth = 0;
     while let Some(inner) = test_line(status) {
-        outer = Some(name);
+        waiting.push((name.to_owned(), (at, depth)));
+        depth += 1;
         (name, status) = inner;
     }
-    let outcome = status_prefix_outcome(status);
-    if outcome.is_none() && !status.starts_with("bench:") {
-        outer = Some(name);
+    if let Some(outcome) = status_prefix_outcome(status) {
+        return Some((name.to_owned(), outcome, (at, depth)));
     }
-    *pending = outer.map(str::to_string);
-    outcome.map(|outcome| (name.to_string(), outcome))
+    if !status.starts_with("bench:") {
+        waiting.push((name.to_owned(), (at, depth)));
+    }
+    None
 }
 
 fn test_line(line: &str) -> Option<(&str, &str)> {

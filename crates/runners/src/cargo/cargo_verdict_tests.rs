@@ -30,20 +30,15 @@ fn outcome(verdict: Verdict, reason: &str, exit_code: Option<i32>) -> Outcome {
 }
 
 #[test]
-fn a_summary_counting_0_failed_and_more_results_than_were_read_is_proven_with_the_gap_as_reason() {
+fn settlement_reconciles_all_43_accept_tests_without_a_gap() {
     assert_eq!(
         cargo_verdict(include_str!("testdata/accept-unread.out"), Some(0), &[]),
-        outcome(
-            Verdict::Proven,
-            "results that could not be read: accept-b23a967983435fa5 tests/accept/main.rs: the summary counts 43 \
-passed and 0 failed, the test lines 42 passed and 0 failed",
-            Some(0)
-        )
+        outcome(Verdict::Proven, "", Some(0))
     );
 }
 
 #[test]
-fn a_gap_is_broken_only_where_a_summary_counts_a_failure_and_is_otherwise_the_reason() {
+fn settlement_leaves_a_gap_broken_only_where_a_summary_counts_a_failure() {
     let zero = "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
     let lost_pass = "test x ... ok\ntest y ... child textok\n\
         test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
@@ -55,15 +50,10 @@ fn a_gap_is_broken_only_where_a_summary_counts_a_failure_and_is_otherwise_the_re
         test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
     let rows = [
         (
-            "a 0-failed gap with a non-zero exit",
+            "a reconciled pass with a non-zero exit",
             lost_pass,
             Some(101),
-            outcome(
-                Verdict::Failed,
-                "results that could not be read: the summary counts 2 passed and 0 failed, \
-the test lines 1 passed and 0 failed",
-                Some(101),
-            ),
+            outcome(Verdict::Failed, "", Some(101)),
         ),
         (
             "a gap where a summary counts a failure",
@@ -72,7 +62,7 @@ the test lines 1 passed and 0 failed",
             outcome(
                 Verdict::Broken,
                 "results that could not be read: the summary counts 1 passed and 1 failed, \
-the test lines 1 passed and 0 failed",
+the test lines 1 passed and 0 failed (y outcome not read)",
                 Some(101),
             ),
         ),
