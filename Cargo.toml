@@ -8,7 +8,5 @@ version = "0.5.8"
 edition = "2021"
 publish = false
 
-# The Code Chi VCS library, pinned by tag (CHARTER-ccvcslib: each tool pins a tagged version; moving the pin is a new
-# tag here). The crates that ask version control questions name it with `ccvcslib.workspace = true`.
 [workspace.dependencies]
-ccvcslib = { git = "https://github.com/codedaptive/ccvcslib", tag = "v0.7.2" }
+ccvcslib = { git = "https://github.com/codedaptive/ccvcslib", tag = "v1.0.0" }

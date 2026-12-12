@@ -1,5 +1,5 @@
 {
-  "build": "b4fd2cbbf22961f313de1ee2af472948ffb2f903",
+  "build": "009091143db90d9e999e44d589e2db0d01ddcbb0",
   "check": {
     "definition": {
       "also": [],
@@ -40,21 +40,20 @@
     "level": "unit"
   },
   "code": {
-    "after": "c6138b5eb14385345ecebe50981cb6dd2c5777658a72c4b70607b00fde6c9419",
-    "before": "c6138b5eb14385345ecebe50981cb6dd2c5777658a72c4b70607b00fde6c9419",
+    "after": "569eb198ced1ae6170c17c2f2ecc5b4f3d18aaaa6131d20816579bf5ea34974d",
+    "before": "569eb198ced1ae6170c17c2f2ecc5b4f3d18aaaa6131d20816579bf5ea34974d",
     "clean": true,
-    "commit": "02cc698479e0a026ca87b3e944da32a88b6d3be1",
+    "commit": "977e78e3dac395079b6a49c180ddcf982718981b",
     "cover": "package",
     "files": {
       ".gitattributes": "bc119c1363e341913f66a5eb3029f8a8196e1ca4455daaf8aec92dc5d3836961",
       ".gitignore": "44fc927c9005ee6fdb01d5810d6703d2398b9af06b06814d204cc9483c6d2e64",
-      "Cargo.lock": "4f2156387b78073d9beb8789d97bb8b78e7d2fc512f63adb2b93e9a9c1b6c62d",
-      "Cargo.toml": "972f7049d07c46388a12baa92c1cde09acdb6e6abbfb5be20f2d21b8015aa3f1",
+      "Cargo.lock": "3a289ee3ffb63a4577b761d1fb86cb101757093ecc5b6a44bfb31f1cb7b16b90",
+      "Cargo.toml": "19b2928a95fbfff4d96987f4effd6507c5a68ad35c179f3458a5befa03ae77b8",
       "LICENSE": "b2af7992da6bef9961df449d7ada518cf62360ee76dc4c6c638419ac9d9fbc28",
       "Makefile": "c8bad45a6d5e55df5a20dd1b38e16f748e073338526aff7a1bd91b2c7e494fd8",
       "NOTICES": "ba7df89ae6b8d7ddd83ace6951b50992420f56d59107946613fa982702a6b230",
       "crates/checks/Cargo.toml": "de87f8f9acdf6cbe5731727e138648c65c3592afbe744b844b6bed3d2e304c37",
-      "crates/checks/INTERFACE.md": "33ba9f3b8f4a6143a4caf3ab2d8bc98f5663e815eff97ffadc78c4d36d0bc8c2",
       "crates/checks/src/as_bool.rs": "099595b08a271d8651bbfa29061ce157e7f98b5785695d1cba49e59bf3483f82",
       "crates/checks/src/as_bool_tests.rs": "34c26915d2167ba4fb9cf14e55b115f263376a7bd41e930015c46e3abc0f2c9a",
       "crates/checks/src/as_env.rs": "490deaab9756823e2653587da40049bdc63ed7925b02c24606f76925e720d414",
@@ -269,7 +268,7 @@
       "crates/checks/src/with_check_table.rs": "3d63bda2254a986d6192cb5b117b24995d40550c1e3b52d11199904e833f8a58",
       "crates/checks/src/with_check_table_tests.rs": "3c03386898c9f76b44b4ef03bcb3ae9dd95dc0314e1b51c4212544eae05c78bc",
       "install.ps1": "4f7c57adf1522351cc04d494e96bef8fc323f778f59da050a12ff018434eca53",
-      "install.sh": "7d77a370f7b0d10c0d2033d78c1f63f5b4947c714b5c8d76eaecd5538786d1bb",
+      "install.sh": "6a644f65cf824c06cdbd6b46b33f091ec680c197e2a211d284b682d556a7ea08",
       "llms.txt": "65134e09c3d5c6c2f95b7e351bdcd901f9fc255798d267d653433e054f4321a0",
       "tao.toml": "71204c024606737ea8f620bad524f79265b0a0af0a3fbff7417e3cc116f1b560"
     },
@@ -281,10 +280,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "e60c0ab98ad6bcd3",
+  "id": "8f9f0db722a5e383",
   "log": {
-    "chars": 25035,
-    "hash": "a5c1d006cf3207d75b5f327b505f46d492b504b63963ebd4c52b610b1adcb953"
+    "chars": 25172,
+    "hash": "78af1f3d42637ecf9f811e306289dba8bd6738d2873b096186754a83df52d385"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -294,24 +293,22 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "16900353dc905307fcfa31d8284e65ddfbc7bd26611159f98e9abb7950808c00",
+  "signature": "994603b110505cb57a08bef087cb3a0e1f7e123bcaa9dce3cc93706adba4fc6b",
   "tests": {
-    "earlier_list": "35a11eddb91ce0ca",
+    "earlier_list": "fc08d3d14f21754d",
     "failed": 0,
     "failures": [],
     "list": "fc08d3d14f21754d",
-    "missing": [
-      "receipts::check_index_receipts::check_index_receipts_tests::receipts_reads_the_top_jin_toml_only"
-    ],
+    "missing": [],
     "passed": 244,
     "skipped": 0
   },
   "time": {
-    "build_seconds": 1.83,
-    "cpu_seconds": 0.68,
+    "build_seconds": 4.6,
+    "cpu_seconds": 3.86,
     "load": null,
-    "started_ms": 1797024918649,
-    "wall_seconds": 4.309708958
+    "started_ms": 1797044325543,
+    "wall_seconds": 5.97990875
   },
   "tools": {
     "cargo": "1.100.1",

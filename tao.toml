@@ -1,7 +1,14 @@
-# Jin's rule file for cctao check (creator #7261: Tao in the check slot from day one), taken from Mortar's: every
-# clippy warning is an error over all targets, and one public symbol per product file (small-files rule 1).
 version = 1
 owner = "orc"
+baseline = ["standard@2"]
+
+[[override]]
+rule = "tm-rust-suppression"
+off = true
+
+[[override]]
+rule = "tm-rust-allow-without-reason"
+off = true
 
 [[rule]]
 id = "clippy-warnings"
