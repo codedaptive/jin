@@ -49,6 +49,8 @@ mod integration {
     mod check_lock_path_cases;
     #[path = "../tests/lock/answer_path_locks.rs"]
     mod answer_path_locks;
+    #[path = "../tests/lock/lock_order.rs"]
+    mod lock_order;
     #[path = "../tests/lock/publish_locked.rs"]
     mod publish_locked_cases;
     #[path = "../tests/lock/run_locked_staged_tests.rs"]

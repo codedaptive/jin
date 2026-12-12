@@ -12,5 +12,6 @@ pub(super) const MARKS: &str = "marks";
 pub(super) const INDEX_FILE: &str = "index.json";
 pub(super) const LOCK_FILE: &str = "lock";
 pub(super) const LOCKS: &str = "locks";
+pub(crate) const QUEUE: &str = "queue";
 pub(super) const INDEX_LOCK_FILE: &str = "index.lock";
 pub(super) const TIMES_SUFFIX: &str = "times.json";

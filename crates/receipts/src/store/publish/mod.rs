@@ -1,4 +1,5 @@
 mod changed_files_since;
+mod covered_files;
 mod keep_digests;
 mod kept_digests;
 mod publish_error;
@@ -40,6 +41,9 @@ use super::{open_store, open_store_mode, publish_fixture, test_reach_receipt};
 #[path = "changed_files_since_tests.rs"]
 mod changed_files_since_integration;
 #[cfg(test)]
+#[path = "covered_files_tests.rs"]
+mod covered_files_integration;
+#[cfg(test)]
 #[path = "keep_digests_tests.rs"]
 mod keep_digests_integration;
 #[cfg(test)]
@@ -47,6 +51,8 @@ mod keep_digests_integration;
 mod kept_digests_integration;
 #[cfg(test)]
 mod publish_error_display_tests;
+#[cfg(test)]
+mod publish_error_error_tests;
 #[cfg(test)]
 mod publish_error_from_io_tests;
 #[cfg(test)]

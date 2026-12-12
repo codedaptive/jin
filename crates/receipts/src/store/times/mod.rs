@@ -14,6 +14,8 @@ mod test_time_tests;
 #[cfg(test)]
 mod test_times_error_display_tests;
 #[cfg(test)]
+mod test_times_error_error_tests;
+#[cfg(test)]
 mod test_times_error_from_io_tests;
 #[cfg(test)]
 #[path = "test_times_tests.rs"]

@@ -1,11 +1,3 @@
-//! The receipt: its parts, its JSON text and id, the sealed file and reading one back; a receipt kept without its
-//! covered files (`ReceiptHead`) and reading one receipt's files back (`receipt_files`); the full receipt with the
-//! parts added after milestone 1 (numbers, reproduces, replaces, settles, skipped names, not counted), its JSON text
-//! written and read through a mirror of the milestone-1 layout, sealed and read the same way; either sealed by a
-//! build and signed; a reach run's member and the scope of a receipt read from the directory or a commit; the word
-//! for each of a receipt's times and its text, and the times it answers.
-//! Over 150 lines: a bridge that only declares, mounts and re-exports this folder's files.
-
 mod check_part;
 mod checked_receipt_value;
 mod code_part;
@@ -36,7 +28,6 @@ mod present;
 mod reach;
 mod read_full_receipt_file;
 mod read_receipt_file;
-// The file is named after the type it holds; the module of that name is allowed.
 #[allow(clippy::module_inception)]
 mod receipt;
 mod receipt_and_replaces_from_bytes;
@@ -146,132 +137,4 @@ mod legacy_with_files;
 pub(crate) use legacy_with_files::legacy_with_files;
 
 #[cfg(test)]
-mod check_part_tests;
-#[cfg(test)]
-mod checked_receipt_value_tests;
-#[cfg(test)]
-mod code_part_tests;
-#[cfg(test)]
-mod code_size_tests;
-#[cfg(test)]
-mod duration_word_tests;
-#[cfg(test)]
-mod duration_word_text_tests;
-#[cfg(test)]
-mod deserialize_receipt_tests;
-#[cfg(test)]
-mod durations_tests;
-#[cfg(test)]
-mod failing_test_tests;
-#[cfg(test)]
-mod from_checked_value_tests;
-#[cfg(test)]
-mod full_receipt_from_bytes_tests;
-#[cfg(test)]
-mod full_receipt_tests;
-#[cfg(test)]
-mod id_matches_text_tests;
-#[cfg(test)]
-mod id_of_text_tests;
-#[cfg(test)]
-mod key_of_tests;
-#[cfg(test)]
-mod log_part_chunked_tests;
-// Reads a real file, so it runs in the integration group (its module name ends in `integration`).
-#[cfg(test)]
-#[path = "log_part_from_path_tests.rs"]
-mod log_part_from_path_integration;
-#[cfg(test)]
-mod log_part_tests;
-#[cfg(test)]
-mod normalise_times_tests;
-#[cfg(test)]
-mod not_finite_tests;
-#[cfg(test)]
-mod number_tests;
-#[cfg(test)]
-mod outcome_tests;
-#[cfg(test)]
-mod outside_entry_tests;
-#[cfg(test)]
-mod outside_state_tests;
-#[cfg(test)]
-mod present_tests;
-#[cfg(test)]
-mod reach_tests;
-// Tests on real files, processes or the clock run in the integration group: their module name ends in
-// `integration`, which the unit run skips (scripts/test_one.sh).
-#[cfg(test)]
-#[path = "read_receipt_file_tests.rs"]
-mod read_receipt_file_integration;
-#[cfg(test)]
-mod receipt_and_replaces_from_bytes_tests;
-#[cfg(test)]
-mod receipt_file_error_tests;
-#[cfg(test)]
-#[path = "receipt_files_tests.rs"]
-mod receipt_files_integration;
-#[cfg(test)]
-mod receipt_from_bytes_tests;
-#[cfg(test)]
-mod receipt_head_from_bytes_tests;
-#[cfg(test)]
-mod receipt_head_tests;
-#[cfg(test)]
-mod receipt_id_tests;
-#[cfg(test)]
-mod receipt_mirror_tests;
-#[cfg(test)]
-mod receipt_tests;
-#[cfg(test)]
-mod receipt_text_without_id_tests;
-#[cfg(test)]
-mod receipt_times_tests;
-#[cfg(test)]
-mod receipt_value_tests;
-#[cfg(test)]
-mod repeated_tests;
-#[cfg(test)]
-mod replaces_of_tests;
-#[cfg(test)]
-mod reproduces_part_tests;
-#[cfg(test)]
-mod run_scope_tests;
-#[cfg(test)]
-mod seal_full_receipt_built_tests;
-#[cfg(test)]
-mod seal_full_receipt_tests;
-#[cfg(test)]
-mod seal_receipt_built_tests;
-#[cfg(test)]
-mod seal_receipt_tests;
-#[cfg(test)]
-mod sealed_receipt_tests;
-#[cfg(test)]
-mod serialize_receipt_tests;
-#[cfg(test)]
-mod shared_scope_tests;
-#[cfg(test)]
-mod stored_receipt_tests;
-#[cfg(test)]
-mod tests_part_tests;
-#[cfg(test)]
-mod tests_text_from_part_tests;
-#[cfg(test)]
-mod tests_text_into_part_tests;
-#[cfg(test)]
-mod tests_text_tests;
-#[cfg(test)]
-mod time_part_tests;
-#[cfg(test)]
-mod time_text_tests;
-#[cfg(test)]
-mod value_text_without_id_tests;
-#[cfg(test)]
-mod value_with_unique_keys_tests;
-#[cfg(test)]
-mod verdict_answers_tests;
-#[cfg(test)]
-mod verdict_label_tests;
-#[cfg(test)]
-mod verdict_tests;
+mod tests_mount;

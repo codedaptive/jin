@@ -34,7 +34,9 @@ where
         store.refresh();
         let first = matching(store, check_id, key, narrowing)
             .into_iter()
-            .filter(|receipt| !before.contains(&receipt.id))
+            .filter(|receipt| {
+                !before.contains(&receipt.id) || locks.held_since_ms.is_some_and(|t| receipt.time.started_ms >= t)
+            })
             .max_by(|a, b| (a.time.started_ms, &a.id).cmp(&(b.time.started_ms, &b.id)));
         if let Some(receipt) = first {
             return Ok(RunAnswer::AnsweredByFirst(receipt));

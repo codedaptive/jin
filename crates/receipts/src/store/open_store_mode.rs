@@ -5,12 +5,12 @@ use std::path::Path;
 use crate::directory::{sorted_entries, write_atomic};
 use crate::process::process_alive;
 
-use super::layout::{DIGESTS, GITIGNORE, GITIGNORE_TEXT, LOCKS, LOGS, MARKS, RECEIPTS, RESULTS, STORE_DIR, TMP_DIR};
+use super::layout::{DIGESTS, GITIGNORE, GITIGNORE_TEXT, LOCKS, LOGS, MARKS, QUEUE, RECEIPTS, RESULTS, STORE_DIR, TMP_DIR};
 use super::{load_index, remove_if_present, ReceiptsMode, Store};
 
 pub fn open_store_mode(repo_root: &Path, mode: ReceiptsMode) -> io::Result<Store> {
     let base = repo_root.join(STORE_DIR);
-    for part in [TMP_DIR, RECEIPTS, LOGS, RESULTS, DIGESTS, MARKS, LOCKS] {
+    for part in [TMP_DIR, RECEIPTS, LOGS, RESULTS, DIGESTS, MARKS, LOCKS, QUEUE] {
         fs::create_dir_all(base.join(part))?;
     }
     empty_tmp(&base.join(TMP_DIR))?;

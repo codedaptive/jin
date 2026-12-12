@@ -52,7 +52,7 @@ pub use lookup::{
     CheckRules, Dispute, FileChange, Narrowing, Standing,
 };
 pub use platform::{current_platform, mismatch_of, now_ms, Here, Mismatch, UNREADABLE_VERSION};
-pub use process::process_alive;
+pub use process::{is_ancestor, process_alive};
 pub use proof::{
     base_receipt_at, base_receipt_at_narrowed, check_under, commit_check_files, disputed_tests_at_commit,
     proof_at_commit, proof_at_commit_local, proof_at_commit_with, CheckProof, CommitFiles, CommitFilesError, CommitProof,

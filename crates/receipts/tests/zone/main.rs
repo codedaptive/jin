@@ -48,6 +48,8 @@ mod integration {
     mod long_check_id;
     mod log_changed;
     mod name_mismatch;
+    #[cfg(unix)]
+    mod nested_run;
     mod only_receipt_store;
     mod receipts_local;
     mod receipt_without_files;

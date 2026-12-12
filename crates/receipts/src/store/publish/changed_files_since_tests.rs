@@ -1,5 +1,4 @@
 use std::collections::BTreeMap;
-use std::fs;
 
 use tempfile::TempDir;
 
@@ -19,7 +18,7 @@ fn named(pairs: &[(&str, ChangeKind)]) -> ChangedFiles {
 }
 
 #[test]
-fn changed_files_since_names_from_the_first_record_it_finds() {
+fn changed_files_since_names_changes_or_reports_not_known() {
     let id = "0123456789abcdef";
     let commit = Some("0123456789abcdef0123456789abcdef01234567".to_owned());
     let then = [("src/a.rs", "d1"), ("src/b.rs", "d2")];
@@ -29,16 +28,13 @@ fn changed_files_since_names_from_the_first_record_it_finds() {
         ("src/c.rs", ChangeKind::Added),
     ]);
     let rows = [
-        ("its own files over a sidecar", map(&then), Some(r#"{"src/x.rs":"d9"}"#), Some(true), expected),
-        ("no record, clean not known", map(&[]), None, None, ChangedFiles::NotKnown),
+        ("its own files", map(&then), Some(true), expected),
+        ("no record, clean not known", map(&[]), None, ChangedFiles::NotKnown),
     ];
     let now = map(&[("src/a.rs", "d1x"), ("src/c.rs", "d3")]);
-    for (case, files, sidecar, clean, expected) in rows {
+    for (case, files, clean, expected) in rows {
         let repo = TempDir::new().unwrap();
         let store = open_store(repo.path()).unwrap();
-        if let Some(text) = sidecar {
-            fs::write(repo.path().join(format!(".jin/digests/{id}.json")), text).unwrap();
-        }
         let receipt = Receipt {
             id: id.into(),
             code: CodePart { files, clean, commit: commit.clone(), ..Default::default() },

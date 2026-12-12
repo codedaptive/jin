@@ -10,7 +10,7 @@ level  = "unit"
 # test under an integration:: module. The one filter keeps all three and none of the library's unit tests.
 [[check]]
 id     = "receipts-zone"
-run    = "cargo test --manifest-path Cargo.toml --lib --test lock --test zone -- integration::"
+run    = "cargo test --no-fail-fast --manifest-path Cargo.toml --lib --test lock --test zone -- integration::"
 covers = "package"
 tools  = ["git"]
 level  = "zone"

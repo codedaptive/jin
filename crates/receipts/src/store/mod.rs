@@ -29,6 +29,7 @@ mod tmp_dir;
 use index::hold_index_lock;
 use is_receipt_id::is_receipt_id;
 pub(crate) use kept_as_shared::kept_as_shared;
+pub(crate) use layout::QUEUE;
 pub use layout::{MOVED_RESULTS, STORE_DIR, TMP_DIR};
 use index::load_index;
 pub use open_store::open_store;
