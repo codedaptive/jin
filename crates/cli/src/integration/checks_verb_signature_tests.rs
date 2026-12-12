@@ -58,7 +58,12 @@ fn checks_reports_bad_receipt_signatures() {
             let problems = output["problems"].as_array().unwrap();
             assert_eq!(problems.len(), 1, "{case}: {json}");
             assert_eq!(problems[0]["file"], relative, "{case}: {json}");
-            assert!(problems[0]["what"].as_str().unwrap().contains("signature"), "{case}: {json}");
+            let what = if case == "missing" {
+                "has no signature, so it proves nothing"
+            } else {
+                "does not match its build"
+            };
+            assert!(problems[0]["what"].as_str().unwrap().contains(what), "{case}: {json}");
         });
         if result.is_err() {
             failures.push(case);

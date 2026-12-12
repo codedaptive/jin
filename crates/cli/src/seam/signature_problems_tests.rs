@@ -6,12 +6,13 @@ use std::path::Path;
 fn signature_problems_identifies_each_invalid_receipt() {
     let top = Path::new("/repo");
     let id = "0123456789abcdef";
-    for (case, build, signature, count) in [
-        ("valid", Some("b1"), Some(sign(id, "b1")), 0),
-        ("no signature", Some("b1"), None, 1),
-        ("no build", None, Some(sign(id, "b1")), 1),
-        ("zeroed", Some("b1"), Some("0".repeat(64)), 1),
-        ("wrong build", Some("b1"), Some(sign(id, "other-build")), 1),
+    let mismatch = "its signature does not match its build b1, so it proves nothing";
+    for (case, build, signature, what) in [
+        ("valid", Some("b1"), Some(sign(id, "b1")), None),
+        ("no signature", Some("b1"), None, Some("has no signature, so it proves nothing")),
+        ("no build", None, Some(sign(id, "b1")), Some("has no build, so its signature proves nothing")),
+        ("zeroed", Some("b1"), Some("0".repeat(64)), Some(mismatch)),
+        ("wrong build", Some("b1"), Some(sign(id, "other-build")), Some(mismatch)),
     ] {
         let head = ReceiptHead {
             without_files: Receipt {
@@ -24,11 +25,10 @@ fn signature_problems_identifies_each_invalid_receipt() {
             replaces: vec![],
         };
         let problems = signature_problems(top, &[head]);
-        assert_eq!(problems.len(), count, "{case}");
-        for problem in problems {
-            assert_eq!(problem.file, "validation/jin/demo/0123456789abcdef.json", "{case}");
-            assert_eq!((problem.line, problem.col), (1, 1), "{case}");
-            assert!(problem.what.contains("signature"), "{case}");
-        }
+        let found: Vec<_> =
+            problems.iter().map(|p| (p.file.as_str(), p.line, p.col, p.what.as_str())).collect();
+        let expected: Vec<_> =
+            what.map(|w| ("validation/jin/demo/0123456789abcdef.json", 1, 1, w)).into_iter().collect();
+        assert_eq!(found, expected, "{case}");
     }
 }
