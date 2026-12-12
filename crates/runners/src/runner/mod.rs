@@ -6,6 +6,7 @@ mod named_command;
 mod probe_plan;
 mod reach_command;
 mod read_run;
+mod read_times;
 mod run_left;
 #[allow(clippy::module_inception)] // the file is named after its one symbol, `Runner`, as every file in this crate is
 mod runner;

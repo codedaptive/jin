@@ -7,6 +7,7 @@ use super::broken_phrases::BROKEN_PHRASES;
 use super::build_seconds::build_seconds;
 use super::filter_command::filter_command;
 use super::pinning_files::pinning_files;
+use super::read_times::read_times;
 use super::swift_read::swift_read;
 use super::swift_versions::swift_versions;
 use crate::runner::Runner;
@@ -31,4 +32,5 @@ pub(crate) const RUNNER: Runner = Runner {
     // SwiftPM reads Package.swift, Package.resolved and the manifests of the local packages it depends on;
     // each of those shapes the build, so none is only way-finding.
     way_finding: None,
+    read_times: Some(|log, _| read_times(log)),
 };

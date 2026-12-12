@@ -1,13 +1,8 @@
-//! `json_string`: one JSON string read from a character cursor, its escapes decoded.
-
 use std::iter::Peekable;
 use std::str::Chars;
 
 type Cursor<'a> = Peekable<Chars<'a>>;
 
-/// The quoted string at the cursor with its escapes decoded, leaving the cursor after its closing quote; None when it
-/// does not start with a quote, never ends, holds a raw control character, holds an escape JSON does not have or
-/// holds a lone surrogate.
 pub(super) fn json_string(chars: &mut Cursor<'_>) -> Option<String> {
     chars.next_if_eq(&'"')?;
     let mut text = String::new();
@@ -21,7 +16,6 @@ pub(super) fn json_string(chars: &mut Cursor<'_>) -> Option<String> {
     }
 }
 
-/// The character an escape stands for, read after its backslash.
 fn escape(chars: &mut Cursor<'_>) -> Option<char> {
     Some(match chars.next()? {
         c @ ('"' | '\\' | '/') => c,
@@ -35,17 +29,20 @@ fn escape(chars: &mut Cursor<'_>) -> Option<char> {
     })
 }
 
-/// The character of a `\uXXXX` escape, read after its `u`; a surrogate pair makes one character, a lone surrogate
-/// gives None.
 fn unicode(chars: &mut Cursor<'_>) -> Option<char> {
     let first = hex4(chars)?;
     if !(0xD800..0xDC00).contains(&first) {
-        return char::from_u32(first);
+        return Some(char::from_u32(first).unwrap_or(char::REPLACEMENT_CHARACTER));
     }
-    chars.next_if_eq(&'\\')?;
-    chars.next_if_eq(&'u')?;
-    let second = hex4(chars)?;
-    (0xDC00..0xE000).contains(&second).then(|| char::from_u32(0x10000 + ((first - 0xD800) << 10) + (second - 0xDC00)))?
+    let mut lookahead = chars.clone();
+    if lookahead.next() != Some('\\') || lookahead.next() != Some('u') {
+        return Some(char::REPLACEMENT_CHARACTER);
+    }
+    let Some(second @ 0xDC00..=0xDFFF) = hex4(&mut lookahead) else {
+        return Some(char::REPLACEMENT_CHARACTER);
+    };
+    *chars = lookahead;
+    char::from_u32(0x10000 + ((first - 0xD800) << 10) + (second - 0xDC00))
 }
 
 fn hex4(chars: &mut Cursor<'_>) -> Option<u32> {

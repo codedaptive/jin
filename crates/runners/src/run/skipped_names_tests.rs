@@ -9,6 +9,8 @@ fn run_with(entries: Vec<TestEntry>) -> CheckRun {
         entries,
         tests_not_counted: false,
         report: None,
+        other_load: None,
+        test_times: Vec::new(),
         code_before: None,
         code_after: None,
         missing: Vec::new(),

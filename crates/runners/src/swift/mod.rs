@@ -16,6 +16,7 @@ mod broken_phrases;
 mod build_errors;
 mod build_seconds;
 mod filter_command;
+mod filter_name;
 mod is_place;
 mod issue;
 mod issue_line;
@@ -24,6 +25,7 @@ mod parse_swift_version;
 mod pinning_files;
 mod ran_no_tests;
 mod read_issues;
+mod read_times;
 mod read_tests;
 mod runner;
 mod swift_read;
@@ -42,6 +44,8 @@ mod build_seconds_tests;
 #[cfg(test)]
 mod filter_command_tests;
 #[cfg(test)]
+mod filter_name_tests;
+#[cfg(test)]
 mod fixtures;
 #[cfg(test)]
 mod is_place_tests;
@@ -51,6 +55,8 @@ mod parse_swift_version_tests;
 mod pinning_files_tests;
 #[cfg(test)]
 mod ran_no_tests_tests;
+#[cfg(test)]
+mod read_times_tests;
 #[cfg(test)]
 mod read_tests_tests;
 #[cfg(test)]

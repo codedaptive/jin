@@ -24,6 +24,7 @@ mod cover_glob;
 mod sealed_submodule;
 mod sealed_versions;
 mod tool_versions;
+mod test_times;
 mod scripted_cargo;
 mod place_slashes;
 #[cfg(unix)]

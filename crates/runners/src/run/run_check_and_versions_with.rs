@@ -20,7 +20,7 @@ pub(crate) fn run_check_and_versions_with(
     let versions = RefCell::new(BTreeMap::new());
     let run = run_check_with(check, repo_root, log, scratch, watch, options, None, rerun, TokenAt::Store, &|spec| {
         *versions.borrow_mut() = versions_for(check, &spec.cmd);
-        procio::run_logged(spec)
+        procio::run_logged_measured(spec)
     });
     (run, versions.into_inner())
 }

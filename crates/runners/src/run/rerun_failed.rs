@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use std::process;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use checks::Check;
-use procio::{Outcome as ProcOutcome, RunReport, RunSpec};
+use checks::{Check, RUN_TOKEN_NAME};
+use procio::{Measured, Outcome as ProcOutcome, RunReport, RunSpec};
 use receipts::{Outcome, Verdict};
 
 use super::broken_line::broken_line;
@@ -17,7 +17,6 @@ use super::reader::Reader;
 use super::repo_roots::repo_roots;
 use super::rerun_names::rerun_names;
 use super::run_command::run_command;
-use super::RUN_TOKEN_VAR;
 use crate::text::RunLog;
 use crate::TestEntry;
 
@@ -32,7 +31,7 @@ pub(crate) fn rerun_failed(
     log: &Path,
     scratch: &Path,
     spec: &RunSpec,
-    start: &dyn Fn(&RunSpec) -> RunReport,
+    start: &dyn Fn(&RunSpec) -> Measured<RunReport>,
     first: (Outcome, Vec<TestEntry>),
 ) -> (Outcome, Vec<TestEntry>) {
     let (outcome, entries) = first;
@@ -41,9 +40,9 @@ pub(crate) fn rerun_failed(
         scratch.join(format!("rerun-failed-{}-{}.log", process::id(), NEXT_LOG.fetch_add(1, Ordering::Relaxed)));
     let rerun = fs::create_dir_all(scratch).ok().and_then(|()| {
         let mut cmd = run_command(check, root, &names);
-        cmd.env.extend(spec.cmd.env.iter().filter(|(key, _)| key == RUN_TOKEN_VAR).cloned());
+        cmd.env.extend(spec.cmd.env.iter().filter(|(key, _)| key == RUN_TOKEN_NAME).cloned());
         let program = cmd.program.to_string_lossy().into_owned();
-        let report = start(&RunSpec { cmd, log: rerun_log.clone(), ..spec.clone() });
+        let report = start(&RunSpec { cmd, log: rerun_log.clone(), ..spec.clone() }).run;
         read_rerun(check, reader, root, spec.cmd.cwd.as_deref().unwrap_or(root), &program, &report, &rerun_log, log)
     });
     let _ = fs::remove_file(&rerun_log);

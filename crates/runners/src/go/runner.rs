@@ -11,6 +11,7 @@ use super::named_command::named_command;
 use super::pinning_files::pinning_files;
 use super::reach_command::reach_command;
 use super::reach_unplaced::reach_unplaced;
+use super::read_times::read_times;
 use crate::runner::Runner;
 
 /// A `go test` check: its output is read, plain or `-json`, it needs `go`, and it records go's version.
@@ -32,4 +33,5 @@ pub(crate) const RUNNER: Runner = Runner {
     // with a go.work, go reads every used module's go.mod, and their requirements take part in version
     // selection for the tested module, so they are inputs, not only way-finding.
     way_finding: None,
+    read_times: Some(|log, _| read_times(log)),
 };

@@ -2,7 +2,8 @@ use super::package_workspaces::package_workspaces;
 
 #[test]
 fn reads_the_workspace_patterns_as_yarn_1_does() {
-    let rows: [(&str, &str, Option<&[&str]>); 26] = [
+    let rows: [(&str, &str, Option<&[&str]>); 27] = [
+        ("lone surrogate", r#"{"workspaces":["a\ud83d"]}"#, Some(&["a\u{FFFD}"])),
         ("plain array", r#"{"name":"r","workspaces":["packages/*","tools/cli"]}"#, Some(&["packages/*", "tools/cli"])),
         ("byte order mark", "\u{feff}{\"workspaces\":[\"a\"]}", Some(&["a"])),
         ("empty array", r#"{ "workspaces" : [ ] }"#, Some(&[])),

@@ -25,7 +25,7 @@ test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; 
 LOG
 exit 101
 ",
-        r"echo running 1 test
+        &r"echo running 1 test
 echo test tests::subtracts ... FAILED
 echo.
 echo failures:
@@ -39,7 +39,8 @@ echo     tests::subtracts
 echo.
 echo test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 exit /b 101
-",
+"
+        .replace('\n', "\r\n"),
     );
     let run: &[&str] = if cfg!(windows) { &["cmd", "/C", "check.sh.cmd"] } else { &["sh", "check.sh"] };
     let result = dir.run(&check(Kind::Test, Some("cargo"), run));
