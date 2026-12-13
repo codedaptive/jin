@@ -1,7 +1,7 @@
 //! Gathering the feedback for one `prove`.
 
+use crate::context::Context;
 use cjin_cases::{TestCase, TestKind};
-use cjin_execution::Context;
 use cjin_feedback::{feedback, Looked};
 use cjin_report::{Feedback, Ran};
 use cjin_runner_cargo::Cargo;

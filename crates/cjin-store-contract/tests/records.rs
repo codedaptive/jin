@@ -26,12 +26,13 @@ fn registration_and_reverse_index() {
 fn inventory_and_platform_are_scoped() {
     both(|db| {
         let rows = [Row::new(WT, "file", "v")];
-        db.save_inventory("src", "key", &rows, &["a".into()]).unwrap();
+        db.save_inventory("src", "key", &rows, &["a".into()], &["skip".into()]).unwrap();
         assert!(db.inventories_of("other").unwrap().is_empty());
         let inv = db.inventories_of("src").unwrap().pop().unwrap();
         assert_eq!(inv.key, "key");
         assert_eq!(inv.rows, rows);
         assert_eq!(inv.tests, ["a"]);
+        assert_eq!(inv.ignored, ["skip"]);
         db.set_recorded("p", 1).unwrap();
         assert!(db.is_recorded("p").unwrap());
         assert!(!db.is_recorded("q").unwrap());

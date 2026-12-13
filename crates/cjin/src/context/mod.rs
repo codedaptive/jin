@@ -2,12 +2,25 @@
 mod tool_copies;
 use cjin_cases::JinConfig;
 use cjin_config::config_from_text;
-use cjin_execution::{Context, Evaluator};
+use cjin_evaluator::Evaluator;
 use cjin_repo::Repository;
 use cjin_repo_git::{git_lines, open_repo, read_tree, Git};
 use cjin_store_db::store_path;
 use cjin_tree::CommitTree;
+use std::collections::BTreeSet;
 use std::path::Path;
+use std::path::PathBuf;
+
+/// The program owns the repository and machine state used by a verb.
+pub(crate) struct Context {
+    pub repo: cjin_repo::Repo,
+    pub config: JinConfig,
+    pub tracked: BTreeSet<String>,
+    pub visible: BTreeSet<String>,
+    pub evaluator: Evaluator,
+    pub state: PathBuf,
+    pub tools: Option<PathBuf>,
+}
 /// The `jin.toml` at the top of the worktree (or the file `CJIN_CONFIG` names). Err with the cause and the fix: a missing file, a file in Jin 1's
 /// form (`[[check]]`), a parse error, or a runner of a kind Jin 2.0 does not know.
 fn load_config(top: &Path) -> Result<JinConfig, String> {
@@ -24,22 +37,14 @@ pub(crate) fn open_context() -> Result<Context, String> {
     let cwd = std::env::current_dir().map_err(|e| format!("4:current folder: {e}"))?;
     let repo = open_repo(&cwd)?;
     let config = load_config(&repo.top)?;
-    let cjin_repo::Files { tracked, visible } = Git.files(&repo.top).map_err(|e| format!("4:{e}"))?;
+    let cjin_repo::Files { tracked, mut visible } = Git.files(&repo.top).map_err(|e| format!("4:{e}"))?;
     let state = state_dir(&repo.id)?;
     std::fs::create_dir_all(&state).map_err(|e| format!("4:{}: {e}", state.display()))?;
-    let evaluator = Evaluator::with_visible(&repo.top, CommitTree::from_paths(visible.iter()));
+    let private = state.parent().unwrap_or(&state).canonicalize().map_err(|e| format!("4:{e}"))?;
+    visible.retain(|p| !repo.top.join(p).starts_with(&private));
+    let evaluator = Evaluator::with_visible(&repo.top, CommitTree::from_paths(visible.iter())).excluding(private);
     let tools = tool_copies::tool_copies(&state);
-    Ok(Context {
-        repo,
-        config,
-        tracked,
-        visible,
-        evaluator,
-        state,
-        tracer: Box::new(cjin_tracer_procio::Procio(procio::run_traced)),
-        tools,
-        watch: None,
-    })
+    Ok(Context { repo, config, tracked, visible, evaluator, state, tools })
 }
 
 /// The context of `commit` in the repository holding the current folder: that commit's `jin.toml`, its files as the
@@ -58,17 +63,7 @@ pub(crate) fn open_context_at(commit: &str) -> Result<Context, String> {
     let state = state_dir(&repo.id)?;
     let evaluator = Evaluator::at_commit(&repo.top, tree);
     let visible = std::collections::BTreeSet::clone(&tracked);
-    Ok(Context {
-        repo,
-        config,
-        tracked,
-        visible,
-        evaluator,
-        state,
-        tracer: Box::new(cjin_tracer_procio::Procio(procio::run_traced)),
-        tools: None,
-        watch: None,
-    })
+    Ok(Context { repo, config, tracked, visible, evaluator, state, tools: None })
 }
 
 /// Private tools and caches sit beside the repository database.

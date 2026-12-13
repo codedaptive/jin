@@ -10,13 +10,13 @@ use std::sync::Arc;
 /// The workspace root of the package at `root`: the highest folder from the package up to the worktree's top whose
 /// `Cargo.toml` has a `[workspace]` table, else the package itself.
 pub(super) fn workspace_of(runner: &Cargo, root: &str) -> PathBuf {
-    let mut found = runner.ctx.repo.top.join(root);
-    let mut dir = Some(runner.ctx.repo.top.join(root));
+    let mut found = runner.ctx.evaluator.top().join(root);
+    let mut dir = Some(runner.ctx.evaluator.top().join(root));
     while let Some(d) = dir {
         if std::fs::read_to_string(d.join("Cargo.toml")).is_ok_and(|t| t.lines().any(|l| l.trim() == "[workspace]")) {
             found = d.clone();
         }
-        if d == runner.ctx.repo.top {
+        if d == runner.ctx.evaluator.top() {
             break;
         }
         dir = d.parent().map(Path::to_path_buf);
@@ -32,11 +32,11 @@ impl Cargo<'_> {
             return Ok(meta.clone());
         }
         let manifest = workspace.join("Cargo.toml");
-        let host = super::cargo_graph::host_triple(self);
-        let text = self.run_command(
+        let host = super::cargo_graph::host_triple();
+        let text = super::run_command::run_command(
             &cargo(),
             &["metadata", "--format-version", "1", "--filter-platform", &host, "--manifest-path", &manifest.to_string_lossy()],
-            &self.ctx.repo.top,
+            self.ctx.evaluator.top(),
         )?;
         let meta: Arc<Value> = Arc::new(serde_json::from_str(&text).map_err(|e| format!("4:cargo metadata: {e}"))?);
         self.metadata.lock().unwrap_or_else(|e| e.into_inner()).insert(workspace, meta.clone());

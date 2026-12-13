@@ -8,6 +8,5 @@ publish.workspace = true
 cjin-rows = { path = "../cjin-rows" }
 cjin-tracer = { path = "../cjin-tracer" }
 cjin-tracer-procio = { path = "../cjin-tracer-procio" }
-procio = { path = "../procio" }
 tempfile = "3"
 tracer-fake = { path = "../tracer-fake" }

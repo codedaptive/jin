@@ -3,8 +3,8 @@ use cjin_tracer::{Traced, Tracer};
 use procio::{CleanRun, Cmd, Outcome, ReadKind, RunSpec};
 use std::path::Path;
 use std::time::Duration;
-/// Prepares the command and translates the report from the process runner wired by the program.
-pub struct Procio(pub fn(&RunSpec, &CleanRun) -> procio::TracedRun);
+/// Runs commands with procio and translates its trace into input kinds.
+pub struct Procio;
 impl Tracer for Procio {
     fn trace(
         &self,
@@ -49,7 +49,7 @@ impl Tracer for Procio {
         };
         let mut kept: Vec<std::ffi::OsString> = vec!["PATH".into()];
         kept.extend(keep.iter().map(Into::into));
-        let run = (self.0)(&spec, &CleanRun { keep_env: Some(kept), scratch_home: true });
+        let run = procio::run_traced(&spec, &CleanRun { keep_env: Some(kept), scratch_home: true });
         let output = std::fs::read_to_string(&log).unwrap_or_default();
         let _ = std::fs::remove_file(&log);
         let _ = std::fs::remove_dir_all(&tmp);

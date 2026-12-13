@@ -1,9 +1,17 @@
 use cjin_rows::*;
+
+/// These strings are persisted in registrations and compared across releases.
 #[test]
-fn identity_includes_kind_name_and_hash() {
-    let row = Row::new(WT, "p", "v");
-    assert_eq!((&*row.kind, &*row.name, &*row.hash), ("wt", "p", "v"));
-    assert_ne!(row, Row::new(STAT, "p", "v"));
-    assert_ne!(row, Row::new(WT, "p", "other"));
-    assert_ne!(row, Row::new(WT, "q", "v"));
+fn stored_kinds_and_path_states_are_stable() {
+    for (kind, label) in [(WT, "wt"), (STAT, "stat"), (LIST, "list"), (OUT, "out"), (ENV, "env"), (DECL, "decl"), (GROUP, "group")] {
+        let row = Row::new(kind, String::from("a dir/x"), "raw+hash");
+        assert_eq!((row.kind.as_str(), row.name.as_str(), row.hash.as_str()), (label, "a dir/x", "raw+hash"));
+    }
+    assert_eq!((ABSENT, DIRECTORY), ("-", "d"));
+}
+
+#[test]
+fn hashes_the_git_blob_header_as_well_as_the_bytes() {
+    assert_eq!(blob_id(b""), "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391");
+    assert_eq!(blob_id(b"hello\n"), "ce013625030ba8dba906f756967f9e9ca394464a");
 }

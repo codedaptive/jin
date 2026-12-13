@@ -5,6 +5,8 @@ use cjin_rows::Row;
 pub struct Discovery {
     pub rows: Vec<Row>,
     pub tests: Vec<String>,
+    /// Names excluded from the inventory by the test framework.
+    pub ignored: Vec<String>,
 }
 
 /// A test's outcome (`pass`, `fail`, `error`), why when it is an error, its output, its duration, and its

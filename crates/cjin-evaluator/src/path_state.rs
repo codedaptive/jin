@@ -1,6 +1,6 @@
 //! What a path holds now.
 
-use super::blob_id;
+use cjin_rows::blob_id;
 use std::path::Path;
 
 use cjin_rows::{ABSENT, DIRECTORY};

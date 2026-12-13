@@ -7,10 +7,10 @@ use support::{both, run};
 #[test]
 fn concurrent_observations_survive() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("proof");
+    std::env::set_var("CJIN_STATE_DIR", dir.path());
     let memory = Memory::default();
     concurrent(|| memory.clone());
-    concurrent(|| open_store(path.to_str().unwrap(), OpenMode::Write).unwrap());
+    concurrent(|| open_store("proof", OpenMode::Write).unwrap());
 }
 fn concurrent<S: Store>(connect: impl Fn() -> S + Sync) {
     let barrier = std::sync::Barrier::new(2);

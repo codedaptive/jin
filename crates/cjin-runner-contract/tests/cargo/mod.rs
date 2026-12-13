@@ -1,0 +1,134 @@
+use super::*;
+use cjin_cases::TestKind;
+use cjin_rows::WT;
+use cjin_runner_cargo::Cargo;
+use std::{env, fs, path::Path};
+use tracer_fake::Fake;
+
+const DOC: &str = "r:sample/doc/lib::src/lib.rs - answer (line 1)";
+const ID: &str = "r:sample/unit/sample::one";
+const LIB: &str = r#"/// ```
+/// assert_eq!(sample::answer(),42);
+/// ```
+pub fn answer() -> i32 { 42 }
+#[test]
+fn one() {
+    let dir = std::env::current_dir().unwrap();
+    assert_eq!(dir, std::path::Path::new(&std::env::var_os("CARGO_MANIFEST_DIR").unwrap()));
+    assert_eq!(std::env::current_exe().unwrap().parent().unwrap(), dir.parent().unwrap().join("state/bin"));
+    assert_eq!(include_str!("../input"), "compiled");
+}
+#[test] #[ignore] fn skipped() { panic!("ignored") }
+"#;
+
+/// Use the compiling toolchain even when the outer run gives the test a scratch home.
+fn prepare(top: &Path) {
+    let bin = Path::new(env!("CARGO")).parent().unwrap();
+    let path = env::var_os("PATH").unwrap();
+    env::set_var("PATH", env::join_paths([bin.to_path_buf()].into_iter().chain(env::split_paths(&path))).unwrap());
+    env::set_var("CARGO", env!("CARGO"));
+    env::set_var("CARGO_NET_OFFLINE", "true");
+    env::set_var("CARGO_TARGET_DIR", top.join("target"));
+    env::set_var("CARGO_HOME", top.join("cargo-home"));
+    fs::create_dir_all(top.join(".cargo")).unwrap();
+    let config = format!(
+        r#"[net]
+offline = true
+[build]
+rustc = '{0}/rustc'
+rustdoc = '{0}/rustdoc'
+target-dir = '{1}/target'
+jobs = 1
+[profile.test]
+debug = 0
+incremental = false
+codegen-units = 1
+"#,
+        bin.display(),
+        top.display()
+    );
+    fs::write(top.join(".cargo/config.toml"), config).unwrap();
+    fs::create_dir_all(top.join("sample/src")).unwrap();
+    fs::write(top.join("sample/Cargo.toml"), "[package]\nname='sample'\nversion='0.1.0'\nedition='2021'\n").unwrap();
+    fs::write(top.join("sample/src/lib.rs"), LIB).unwrap();
+    fs::write(top.join("sample/input"), "compiled").unwrap();
+}
+
+#[test]
+fn cargo_lists_and_runs_one_case() {
+    fixture("cargo", |ctx| {
+        let top = ctx.evaluator.top();
+        prepare(top);
+        let config = &ctx.config.runners[0];
+        let visible = ["sample/src/lib.rs".to_owned()].into();
+        let cargo = Cargo::new(ctx, &visible);
+        cargo.prebuild_cargo(&config.roots);
+        let meta = cargo.workspace_meta("sample").unwrap();
+        assert!(std::sync::Arc::ptr_eq(&meta, &cargo.workspace_meta("sample").unwrap()));
+        assert_eq!(meta["target_directory"], top.join("target").to_str().unwrap());
+        let row = ctx.evaluator.now(WT, "sample/input");
+        assert_eq!(row.hash, cjin_rows::blob_id(b"compiled"));
+        let unit = check(&cargo, config, ID, &[DOC], &["r:sample/unit/sample::skipped"], &row);
+        let source = ctx.evaluator.now(WT, "sample/src/lib.rs");
+        assert!(unit.rows.contains(&source), "missing the compiled library from dep-info");
+        assert!(!unit.rows.iter().any(|r| r.name.starts_with("state/")));
+        let doc = TestCase::parse(DOC, config).unwrap();
+        let result = cargo.run(&doc).unwrap();
+        assert_eq!(result.refused, None, "{}", result.output);
+        assert_eq!(result.outcome, "pass", "{} {}", result.why, result.output);
+        let (_, _, members) = result.group.unwrap();
+        assert!(members.contains(&source));
+        validated_copy_and_doctest_commands(ctx, &doc);
+    });
+}
+
+/// Use the same compiled crate to check refusals and the exact commands the tracer receives.
+fn validated_copy_and_doctest_commands(ctx: Execution, doc: &TestCase) {
+    let top = ctx.evaluator.top();
+    let config = &ctx.config.runners[0];
+    let visible = Default::default();
+    let tracer = Fake::new([unseen(), unseen()]);
+    let runner = Cargo::new(Execution { tracer: &tracer, ..ctx }, &visible);
+    check_refusal(&runner, config, ID);
+    check_refusal(&runner, config, DOC);
+    let calls = tracer.calls.lock().unwrap();
+    assert_eq!(calls.len(), 2);
+    for call in calls.iter() {
+        assert_eq!(call.keep, ctx.config.caller_env);
+        assert_eq!(call.tools.as_deref(), ctx.tools);
+    }
+    let copy = Path::new(&calls[0].program);
+    assert_eq!(copy.parent().unwrap(), ctx.state.join("bin"));
+    let bytes = fs::read(copy).unwrap();
+    let suffix = format!("-{}", &cjin_rows::blob_id(&bytes)[..16]);
+    let original = copy.file_name().unwrap().to_str().unwrap().strip_suffix(&suffix).unwrap();
+    let built = find_binary(&top.join("target"), original).expect("compiled test in fixture target");
+    assert_eq!(bytes, fs::read(built).unwrap());
+    assert!(copy.metadata().unwrap().permissions().readonly());
+    assert_eq!(calls[0].args, ["one", "--exact", "--test-threads=1"]);
+    assert_eq!(calls[0].cwd, top.join("sample"));
+    assert_eq!(calls[0].env, [("CARGO_MANIFEST_DIR".into(), top.join("sample").display().to_string())]);
+    assert_eq!(calls[1].program, env!("CARGO"));
+    assert_eq!(&calls[1].cwd, top);
+    let TestKind::Cargo { name, .. } = &doc.kind else { panic!() };
+    assert_eq!(calls[1].args, ["test", "--doc", "--manifest-path", top.join("sample/Cargo.toml").to_str().unwrap(), "--", name]);
+    assert_eq!(calls[1].env.len(), 2);
+    for (key, default) in [("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup")] {
+        let expected = env::var(key).unwrap_or_else(|_| format!("{}/{default}", env::var("HOME").unwrap()));
+        assert!(calls[1].env.contains(&(key.into(), expected)));
+    }
+}
+
+fn find_binary(dir: &Path, name: &str) -> Option<std::path::PathBuf> {
+    for entry in fs::read_dir(dir).unwrap().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            if let Some(binary) = find_binary(&path, name) {
+                return Some(binary);
+            }
+        } else if entry.file_name() == name {
+            return Some(path);
+        }
+    }
+    None
+}

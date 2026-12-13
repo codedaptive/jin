@@ -1,9 +1,9 @@
 //! Running the planned tests one at a time.
 
+use crate::context::Context;
 use cjin_cases::TestCase;
 use cjin_diff::registration_key;
-use cjin_execution::platform;
-use cjin_execution::Context;
+use cjin_evaluator::platform;
 use cjin_limits::WALL;
 use cjin_report::Ran;
 use cjin_runner::TestRun;
@@ -28,7 +28,7 @@ pub(crate) fn run_planned(
             return Ok((ran, cases.len() - n, refusals));
         }
         let run =
-            runners.select(&ctx.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?.kind).run(case)?;
+            runners.select(&ctx.config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?.kind).run(case)?;
         if let Some(why) = run.refused {
             refusals.push(why);
             continue;

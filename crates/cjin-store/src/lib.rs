@@ -21,6 +21,8 @@ pub struct StoredInventory {
     pub key: String,
     pub rows: Vec<Row>,
     pub tests: Vec<String>,
+    /// Ignored names are retained for findings only.
+    pub ignored: Vec<String>,
 }
 
 /// What one invocation did.
@@ -89,7 +91,7 @@ pub trait Inventories {
     fn inventories_of(&self, source: &str) -> Result<Vec<StoredInventory>, String>;
     /// Records the tests a complete, successful discovery of `source` listed, under its registration `key` and
     /// `rows`, in one transaction.
-    fn save_inventory(&self, source: &str, key: &str, rows: &[Row], tests: &[String]) -> Result<(), String>;
+    fn save_inventory(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String]) -> Result<(), String>;
 }
 
 /// Batches kept for one repository.

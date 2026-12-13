@@ -66,6 +66,13 @@ pub struct JinConfig {
     pub feedback: FeedbackConfig,
 }
 
+impl JinConfig {
+    /// Looks up a configured runner by its name.
+    pub fn runner(&self, name: &str) -> Option<&RunnerConfig> {
+        self.runners.iter().find(|r| r.name == name)
+    }
+}
+
 /// How a test is run alone.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TestKind {

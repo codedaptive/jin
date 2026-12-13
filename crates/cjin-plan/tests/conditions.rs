@@ -61,3 +61,17 @@ fn only_matching_keys_can_dispute() {
     assert!(both.to_run.is_empty());
     assert!(!both.environment_only);
 }
+
+#[test]
+fn recheck_refreshes_disputes_and_rejects_edited_inputs() {
+    let db = Memory::default();
+    let rows = [Row::new(WT, "file", "1")];
+    save(&db, "key", &rows, "pass");
+    let current = |r: &Row| r.hash.clone();
+    let mut report = cjin_report::Report { answered: plan(&current, &db, vec![case()]).unwrap().answered, ..Default::default() };
+    save(&db, "key", &rows, "fail");
+    cjin_plan::recheck_answers(&current, &db, &mut report).unwrap();
+    assert_eq!(report.answered[0].1.outcome, "disputed");
+    let error = cjin_plan::recheck_answers(&|_| "2".into(), &db, &mut report).unwrap_err();
+    assert!(error.contains("file changed while this prove ran (p:a no longer matches)"));
+}

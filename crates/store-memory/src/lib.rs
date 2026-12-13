@@ -68,8 +68,8 @@ impl Inventories for Memory {
     fn inventories_of(&self, source: &str) -> Result<Vec<StoredInventory>, String> {
         Ok(self.0.lock().unwrap().inventories.iter().filter(|((s, _), _)| s == source).map(|(_, inv)| inv.clone()).collect())
     }
-    fn save_inventory(&self, source: &str, key: &str, rows: &[Row], tests: &[String]) -> Result<(), String> {
-        let inv = StoredInventory { key: key.into(), rows: rows.to_vec(), tests: tests.to_vec() };
+    fn save_inventory(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String]) -> Result<(), String> {
+        let inv = StoredInventory { key: key.into(), rows: rows.to_vec(), tests: tests.to_vec(), ignored: ignored.to_vec() };
         self.0.lock().unwrap().inventories.insert((source.into(), key.into()), inv);
         Ok(())
     }

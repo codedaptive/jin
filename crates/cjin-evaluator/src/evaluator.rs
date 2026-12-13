@@ -11,8 +11,9 @@ use std::sync::Mutex;
 /// worktree rows are evaluated against that commit's tree instead (`proven <commit>`); rows outside the worktree
 /// always against this machine.
 pub struct Evaluator {
-    pub top: PathBuf,
-    cache: Mutex<HashMap<(String, String), String>>,
+    pub(super) top: PathBuf,
+    pub(super) private: Option<PathBuf>,
+    pub(super) cache: Mutex<HashMap<(String, String), String>>,
     commit: Option<cjin_tree::CommitTree>,
     /// The worktree's folders' member names as git sees them (tracked and untracked, not ignored).
     visible: Option<cjin_tree::CommitTree>,
@@ -21,17 +22,23 @@ pub struct Evaluator {
 impl Evaluator {
     /// Evaluates the worktree with filesystem listings.
     pub fn new(top: &Path) -> Evaluator {
-        Evaluator { top: top.to_path_buf(), cache: Mutex::new(HashMap::new()), commit: None, visible: None }
+        Evaluator { private: None, top: top.to_path_buf(), cache: Mutex::new(HashMap::new()), commit: None, visible: None }
     }
 
     /// An evaluator of the worktree whose listings are taken from `visible` (git's view of its files).
     pub fn with_visible(top: &Path, visible: cjin_tree::CommitTree) -> Evaluator {
-        Evaluator { top: top.to_path_buf(), cache: Mutex::new(HashMap::new()), commit: None, visible: Some(visible) }
+        Evaluator { private: None, top: top.to_path_buf(), cache: Mutex::new(HashMap::new()), commit: None, visible: Some(visible) }
     }
 
     /// An evaluator of worktree rows against `tree`.
     pub fn at_commit(top: &Path, tree: cjin_tree::CommitTree) -> Evaluator {
-        Evaluator { top: top.to_path_buf(), cache: Mutex::new(HashMap::new()), commit: Some(tree), visible: None }
+        Evaluator { private: None, top: top.to_path_buf(), cache: Mutex::new(HashMap::new()), commit: Some(tree), visible: None }
+    }
+
+    /// Omits Jin's state directory from discovery and traced inputs.
+    pub fn excluding(mut self, state: PathBuf) -> Self {
+        self.private = Some(state);
+        self
     }
 
     /// Computes a plain row's hash and caches it until the next reset.
@@ -67,19 +74,6 @@ impl Evaluator {
             DECL => row.name.strip_prefix("version:").map_or_else(|| "?".to_string(), version_of),
             _ => "?".to_string(),
         }
-    }
-
-    /// Forgets every hash, so the next evaluation reads the tree again (after a test ran and may have written).
-    pub fn forget(&self) {
-        self.cache.lock().unwrap_or_else(|e| e.into_inner()).clear();
-    }
-
-    /// `row` with its hash now.
-    pub fn now(&self, kind: &str, name: impl AsRef<str>) -> Row {
-        let name = name.as_ref();
-        let probe = Row::new(kind, name, "");
-        let hash = self.current(&probe);
-        Row::new(kind, name, hash)
     }
 }
 

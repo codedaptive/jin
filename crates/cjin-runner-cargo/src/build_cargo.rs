@@ -11,12 +11,12 @@ pub(super) fn build_cargo(runner: &Cargo, root: &str) -> Result<CargoBuild, Stri
     if let Some(build) = runner.builds.lock().unwrap_or_else(|e| e.into_inner()).get(root) {
         return Ok(build.clone());
     }
-    let manifest = runner.ctx.repo.top.join(root).join("Cargo.toml");
+    let manifest = runner.ctx.evaluator.top().join(root).join("Cargo.toml");
     let manifest = manifest.to_string_lossy();
-    let out = runner.run_command(
+    let out = super::run_command::run_command(
         &cargo(),
         &["test", "--no-run", "--message-format=json", "--manifest-path", &manifest],
-        &runner.ctx.repo.top,
+        runner.ctx.evaluator.top(),
     )?;
     store_builds(runner, &[root.to_string()], &out)?;
     runner
@@ -40,8 +40,7 @@ impl Cargo<'_> {
         for root in todo {
             by_workspace.entry(super::workspace_meta::workspace_of(self, &root)).or_default().push(root);
         }
-        let all_roots: Vec<&String> =
-            self.ctx.config.runners.iter().filter(|r| r.kind == "cargo").flat_map(|r| &r.roots).collect();
+        let all_roots: Vec<&String> = self.ctx.config.runners.iter().filter(|r| r.kind == "cargo").flat_map(|r| &r.roots).collect();
         for (workspace, wanted) in by_workspace {
             let Ok(meta) = self.workspace_meta(&wanted[0]) else { continue };
             let mut args: Vec<String> =
@@ -49,7 +48,7 @@ impl Cargo<'_> {
             args.push(workspace.join("Cargo.toml").to_string_lossy().into_owned());
             let mut packages = Vec::new();
             for root in all_roots.iter().filter(|r| super::workspace_meta::workspace_of(self, r) == workspace) {
-                let manifest = self.ctx.repo.top.join(root).join("Cargo.toml");
+                let manifest = self.ctx.evaluator.top().join(root).join("Cargo.toml");
                 let name = meta["packages"]
                     .as_array()
                     .into_iter()
@@ -62,14 +61,14 @@ impl Cargo<'_> {
                     packages.push((name.to_string(), root.to_string()));
                 }
             }
-            let output = (self.output)(std::process::Command::new(cargo()).args(&args).current_dir(&self.ctx.repo.top));
+            let output = std::process::Command::new(cargo()).args(&args).current_dir(self.ctx.evaluator.top()).output();
             let Ok(output) = output else { continue };
             let out = String::from_utf8_lossy(&output.stdout);
             let built: Vec<String> = wanted.iter().filter(|root| has_test_artifact(self, root, &out)).cloned().collect();
             if store_builds(self, &built, &out).is_err() || !output.status.success() {
                 continue;
             }
-            if let Some(doctests) = super::list_doctests::list_doctests(&workspace, &packages, &meta, &self.ctx.repo.top) {
+            if let Some(doctests) = super::list_doctests::list_doctests(&workspace, &packages, &meta, self.ctx.evaluator.top()) {
                 let mut builds = self.builds.lock().unwrap_or_else(|e| e.into_inner());
                 for (root, names) in doctests {
                     if let Some(build) = builds.get_mut(&root) {
@@ -83,7 +82,7 @@ impl Cargo<'_> {
 
 /// Whether cargo's JSON `out` holds a test binary of the package at `root`.
 fn has_test_artifact(runner: &Cargo, root: &str, out: &str) -> bool {
-    let wanted = runner.ctx.repo.top.join(root).join("Cargo.toml");
+    let wanted = runner.ctx.evaluator.top().join(root).join("Cargo.toml");
     out.lines().filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok()).any(|m| {
         m["reason"] == "compiler-artifact"
             && m["profile"]["test"] == true
@@ -104,7 +103,7 @@ fn build_of(runner: &Cargo, root: &str, out: &str) -> Result<CargoBuild, String>
     let workspace = super::workspace_meta::workspace_of(runner, root);
     let (graph, has_lib) = cargo_graph(runner, root)?;
     let mut build = CargoBuild { workspace, has_lib, graph, ..CargoBuild::default() };
-    let wanted = runner.ctx.repo.top.join(root).join("Cargo.toml");
+    let wanted = runner.ctx.evaluator.top().join(root).join("Cargo.toml");
     for line in out.lines() {
         let Ok(m) = serde_json::from_str::<serde_json::Value>(line) else { continue };
         let ours = m["manifest_path"].as_str().map(PathBuf::from) == Some(wanted.clone());

@@ -66,3 +66,26 @@ pub fn plan(current: &dyn Fn(&cjin_rows::Row) -> String, db: &dyn Store, tests: 
     }
     Ok(out)
 }
+
+/// Before success, matches every test it answered or ran again, reading the tree afresh and the outcomes in a
+/// fresh read: a file edited during the `prove` refuses it, and a failure or dispute another process recorded
+/// meanwhile under a matching registration is seen.
+pub fn recheck_answers(
+    current: &dyn Fn(&cjin_rows::Row) -> String,
+    db: &dyn Store,
+    report: &mut cjin_report::Report,
+) -> Result<(), String> {
+    let answered: Vec<_> = report.answered.iter().map(|(c, _)| c.clone()).collect();
+    let ran: Vec<_> = report.ran.iter().map(|r| r.case.clone()).collect();
+    let fresh = plan(current, db, answered.iter().chain(ran.iter()).cloned().collect())?;
+    if let Some((case, why)) = fresh.to_run.first() {
+        return Err(format!(
+            "{} changed while this prove ran ({} no longer matches). Prove again when nothing is editing the tree.",
+            why.join(", "),
+            case.id
+        ));
+    }
+    let ids: std::collections::BTreeSet<&String> = answered.iter().map(|c| &c.id).collect();
+    report.answered = fresh.answered.into_iter().filter(|(c, _)| ids.contains(&c.id)).collect();
+    Ok(())
+}

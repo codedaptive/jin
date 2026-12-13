@@ -214,6 +214,7 @@ dependencies = [
  "cjin-depth",
  "cjin-diff",
  "cjin-discovery",
+ "cjin-evaluator",
  "cjin-execution",
  "cjin-feedback",
  "cjin-limits",
@@ -229,7 +230,7 @@ dependencies = [
  "cjin-store-db",
  "cjin-tracer-procio",
  "cjin-tree",
- "procio",
+ "notify",
  "serde_json",
 ]
 
@@ -279,20 +280,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "cjin-evaluator"
+version = "1.0.0-rc.1"
+dependencies = [
+ "cjin-rows",
+ "cjin-tree",
+ "notify",
+ "tempfile",
+]
+
+[[package]]
 name = "cjin-execution"
 version = "1.0.0-rc.1"
 dependencies = [
  "cjin-cases",
  "cjin-diff",
+ "cjin-evaluator",
  "cjin-limits",
  "cjin-outcome",
- "cjin-repo",
  "cjin-rows",
  "cjin-runner",
  "cjin-tracer",
- "cjin-tree",
- "notify",
- "sha1",
  "tempfile",
  "tracer-fake",
 ]
@@ -362,6 +370,9 @@ dependencies = [
 [[package]]
 name = "cjin-rows"
 version = "1.0.0-rc.1"
+dependencies = [
+ "sha1",
+]
 
 [[package]]
 name = "cjin-runner"
@@ -376,10 +387,13 @@ name = "cjin-runner-cargo"
 version = "1.0.0-rc.1"
 dependencies = [
  "cjin-cases",
+ "cjin-evaluator",
  "cjin-execution",
  "cjin-rows",
  "cjin-runner",
  "serde_json",
+ "tempfile",
+ "tracer-fake",
 ]
 
 [[package]]
@@ -387,15 +401,15 @@ name = "cjin-runner-contract"
 version = "1.0.0-rc.1"
 dependencies = [
  "cjin-cases",
+ "cjin-evaluator",
  "cjin-execution",
- "cjin-repo",
  "cjin-rows",
  "cjin-runner",
  "cjin-runner-cargo",
  "cjin-runner-pytest",
  "cjin-tracer",
+ "cjin-tracer-procio",
  "runner-fake",
- "serde_json",
  "tempfile",
  "tracer-fake",
 ]
@@ -436,6 +450,7 @@ dependencies = [
  "ccsrv-db",
  "cjin-rows",
  "cjin-store",
+ "serde_json",
  "sha2 0.10.9",
  "tempfile",
 ]
@@ -451,7 +466,6 @@ dependencies = [
  "cjin-rows",
  "cjin-tracer",
  "cjin-tracer-procio",
- "procio",
  "tempfile",
  "tracer-fake",
 ]

@@ -9,14 +9,11 @@ cjin-cases = { path = "../cjin-cases" }
 cjin-diff = { path = "../cjin-diff" }
 cjin-limits = { path = "../cjin-limits" }
 cjin-outcome = { path = "../cjin-outcome" }
-cjin-repo = { path = "../cjin-repo" }
 cjin-rows = { path = "../cjin-rows" }
 cjin-runner = { path = "../cjin-runner" }
 cjin-tracer = { path = "../cjin-tracer" }
-cjin-tree = { path = "../cjin-tree" }
-notify = { version = "6", default-features = false, features = ["macos_fsevent"] }
-sha1 = "0.10"
 
 [dev-dependencies]
+cjin-evaluator = { path = "../cjin-evaluator" }
 tempfile = "3"
 tracer-fake = { path = "../tracer-fake" }

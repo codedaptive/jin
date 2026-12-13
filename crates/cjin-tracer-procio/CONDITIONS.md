@@ -5,4 +5,4 @@ Implementation. The shared suite in `cjin-tracer-contract/tests/` covers `cjin-t
 | Public operation | Condition | Test |
 |---|---|---|
 | `Tracer::trace` | Returns exit status, output and the opened path with its worktree read kind. | `returns_exit_output_and_opened_path` |
-| `Procio::trace` | A real shell reads LICENSE. A nested macOS trace reports the unseen shell because the enclosing trace owns that read. Verify its registration with `cjin tests-for LICENSE`. | `real_process_reports_ownership_of_the_read` |
+| `Procio::trace` | Homebrew bash opens LICENSE. The nested trace sees its open, with no unseen program. | `real_process_reports_ownership_of_the_read` |

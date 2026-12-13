@@ -18,7 +18,7 @@ use crate::kept_env::kept_env;
 use crate::measured::Measured;
 use crate::outcome::Outcome;
 use crate::remove_scratch_home::remove_scratch_home;
-use crate::run_clean_measured::run_clean_measured;
+use crate::run_clean_watched::run_clean_watched;
 use crate::trace::macos::parse_report::parse_report;
 use crate::trace::macos::report_record::ReportRecord;
 use crate::trace::macos::trace_env::trace_env;
@@ -26,6 +26,7 @@ use crate::trace::macos::traced_result::traced_result;
 use crate::trace::macos::tracer_library::TRACER_LIBRARY;
 use crate::trace::untraced::untraced;
 use crate::traced_run::TracedRun;
+use crate::watch_run::watch_run;
 use crate::RunSpec;
 
 const INSERT: &str = "DYLD_INSERT_LIBRARIES";
@@ -38,12 +39,22 @@ pub(crate) fn run_traced_macos(spec: &RunSpec, clean: &CleanRun) -> Measured<Tra
     let mut traced = spec.clone();
     let existing = existing_insert(spec, clean);
     traced.cmd.env.extend(trace_env(&folder.join("libjintrace.dylib"), &reports, existing.as_deref()));
-    let Measured { run: report, other_load } = run_clean_measured(&traced, clean);
+    let mut pid = None;
+    let Measured { run: report, other_load } = run_clean_watched(&traced, clean, |spec, child, start| {
+        pid = Some(child.id());
+        watch_run(spec, child, start)
+    });
     let root = match report.outcome {
         Outcome::NotInstalled | Outcome::CouldNotStart { .. } => None,
         _ => Some(root_program(spec, clean)),
     };
-    let (read, kinds, unseen) = traced_result(&read_reports(&reports), std::process::id(), root.as_deref());
+    let mut records = read_reports(&reports);
+    if records.is_empty() {
+        if let Some(pid) = pid {
+            records = super::nested_reports::nested_reports(pid);
+        }
+    }
+    let (read, kinds, unseen) = traced_result(&records, std::process::id(), root.as_deref());
     if let Err(error) = remove_scratch_home(&folder) {
         let _ = writeln!(io::stderr(), "could not remove the trace folder {}: {error}", folder.display());
     }
@@ -60,9 +71,7 @@ fn make_trace_folder() -> io::Result<PathBuf> {
     let mut builder = DirBuilder::new();
     builder.mode(0o700);
     builder.create(&folder)?;
-    let filled = builder
-        .create(folder.join("reports"))
-        .and_then(|()| fs::write(folder.join("libjintrace.dylib"), TRACER_LIBRARY));
+    let filled = builder.create(folder.join("reports")).and_then(|()| fs::write(folder.join("libjintrace.dylib"), TRACER_LIBRARY));
     if let Err(error) = filled {
         let _ = remove_scratch_home(&folder);
         return Err(error);
@@ -89,8 +98,7 @@ fn existing_insert(spec: &RunSpec, clean: &CleanRun) -> Option<OsString> {
 /// a bare name searched on the PATH the run sees. One not found is the name as given.
 fn root_program(spec: &RunSpec, clean: &CleanRun) -> PathBuf {
     let kept = clean.keep_env.as_ref().map(|keep| kept_env(keep, std::env::vars_os(), false));
-    match find_program(&spec.cmd, kept.as_deref(), &[], |name: &OsStr| std::env::var_os(name), is_executable, false)
-    {
+    match find_program(&spec.cmd, kept.as_deref(), &[], |name: &OsStr| std::env::var_os(name), is_executable, false) {
         Some(found) => std::path::absolute(&found).unwrap_or(found),
         None => PathBuf::from(&spec.cmd.program),
     }
@@ -98,7 +106,7 @@ fn root_program(spec: &RunSpec, clean: &CleanRun) -> PathBuf {
 
 /// Each report file in `reports` whose name is a pid, with its records, in pid order. A folder or file that cannot
 /// be read gives nothing for it: what it held was not seen, and `traced_result` names the programs that wrote none.
-fn read_reports(reports: &Path) -> Vec<(u32, Vec<ReportRecord>)> {
+pub(super) fn read_reports(reports: &Path) -> Vec<(u32, Vec<ReportRecord>)> {
     let Ok(entries) = fs::read_dir(reports) else { return Vec::new() };
     let mut found: Vec<(u32, Vec<ReportRecord>)> = entries
         .flatten()

@@ -6,3 +6,5 @@ Data. Reports describe executed tests separately from cached answers.
 |---|---|---|
 | `Feedback::json, text` | A deep finding carries a warning. Disabled recommendations remain null in JSON. | `deep_warning_and_optional_recommendation` |
 | `Report::json, text` | Output preserves the disputed flag, failure details, counts and exit code. | `report_distinguishes_ran_from_disputed_answers` |
+| `finish::exit_code` | Work left wins unless refused. A failed test wins over refusal, and clean completion succeeds. | `unfinished_batches_then_failures_then_refusals_then_success` |
+| `finish::changed_files` | Shows the ten most common paths in count order with stable ties. | `changed_files_orders_by_count_then_name_and_limits_to_ten` |

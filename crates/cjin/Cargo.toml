@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+cjin-evaluator = { path = "../cjin-evaluator" }
 ccsrv-db = { path = "../../../ccsrvlib/crates/ccsrv-db" }
 cjin-cases = { path = "../cjin-cases" }
 cjin-config = { path = "../cjin-config" }
@@ -25,6 +26,6 @@ cjin-runner-pytest = { path = "../cjin-runner-pytest" }
 cjin-store = { path = "../cjin-store" }
 cjin-store-db = { path = "../cjin-store-db" }
 cjin-tracer-procio = { path = "../cjin-tracer-procio" }
-procio = { path = "../procio" }
 cjin-tree = { path = "../cjin-tree" }
 serde_json = "1"
+notify = { version = "6", default-features = false, features = ["macos_fsevent"] }

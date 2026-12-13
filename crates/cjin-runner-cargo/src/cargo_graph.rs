@@ -17,7 +17,7 @@ pub(super) fn cargo_graph(runner: &Cargo, root: &str) -> Result<(Vec<Row>, bool)
     let dir_of = |p: &Value| Path::new(p["manifest_path"].as_str().unwrap_or("")).parent().map(Path::to_path_buf);
     let root_pkg = local
         .iter()
-        .find(|p| dir_of(p).as_deref() == Some(runner.ctx.repo.top.join(root).as_path()))
+        .find(|p| dir_of(p).as_deref() == Some(runner.ctx.evaluator.top().join(root).as_path()))
         .ok_or_else(|| format!("{root} is not a cargo package"))?;
     let has_lib = root_pkg["targets"]
         .as_array()
@@ -54,7 +54,7 @@ pub(super) fn cargo_graph(runner: &Cargo, root: &str) -> Result<(Vec<Row>, bool)
 }
 
 fn rel(runner: &Cargo, dir: &Path) -> Option<String> {
-    dir.strip_prefix(&runner.ctx.repo.top).ok().map(|r| r.to_string_lossy().replace('\\', "/"))
+    dir.strip_prefix(runner.ctx.evaluator.top()).ok().map(|r| r.to_string_lossy().replace('\\', "/"))
 }
 
 /// The files (tracked, or new and not ignored) of the package in `dir` that build it: everything but its `tests/`, `benches/` and `examples/`
@@ -65,7 +65,6 @@ fn package_rows(runner: &Cargo, dir: &str, local_dirs: &[String]) -> Vec<Row> {
         local_dirs.iter().filter(|d| d.as_str() != dir && d.starts_with(&prefix)).map(|d| format!("{d}/")).collect();
     let skipped = ["tests/", "benches/", "examples/"].map(|s| format!("{prefix}{s}"));
     runner
-        .ctx
         .visible
         .iter()
         .filter(|f| f.starts_with(&prefix))
@@ -75,8 +74,10 @@ fn package_rows(runner: &Cargo, dir: &str, local_dirs: &[String]) -> Vec<Row> {
 }
 
 /// The host's target triple (`rustc -vV`), so the graph holds only this platform's dependencies.
-pub(super) fn host_triple(runner: &Cargo) -> String {
-    let out = (runner.output)(std::process::Command::new("rustc").arg("-vV"))
+pub(super) fn host_triple() -> String {
+    let out = std::process::Command::new("rustc")
+        .arg("-vV")
+        .output()
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
         .unwrap_or_default();
     out.lines().find_map(|l| l.strip_prefix("host: ")).unwrap_or(env!("CJIN_HOST")).to_string()

@@ -1,17 +1,17 @@
-use cjin_execution::Context;
+use cjin_execution::Execution;
 use std::path::PathBuf;
 /// The validated binary copied into Jin's private folder under its own hash, read-only, so a build that replaces
 /// the original during the run cannot change what runs.
-pub(super) fn validated_copy(ctx: &Context, binary: &std::path::Path) -> Result<PathBuf, String> {
+pub(super) fn validated_copy(ctx: &Execution<'_>, binary: &std::path::Path) -> Result<PathBuf, String> {
     let bytes = std::fs::read(binary).map_err(|e| format!("{}: {e}", binary.display()))?;
     let name = format!(
         "{}-{}",
         binary.file_name().map_or("test".into(), |n| n.to_string_lossy().into_owned()),
-        &cjin_execution::blob_id(&bytes)[..16]
+        &cjin_rows::blob_id(&bytes)[..16]
     );
-    let copy = ctx.bin_dir().join(name);
+    let copy = ctx.state.join("bin").join(name);
     if !copy.is_file() {
-        std::fs::create_dir_all(ctx.bin_dir()).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(ctx.state.join("bin")).map_err(|e| e.to_string())?;
         let temp = copy.with_extension("partial");
         std::fs::write(&temp, &bytes).map_err(|e| e.to_string())?;
         set_read_only_executable(&temp)?;

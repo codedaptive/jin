@@ -1,4 +1,5 @@
 //! What a prove invocation reports.
+pub mod finish;
 use cjin_cases::TestCase;
 use serde_json::json;
 

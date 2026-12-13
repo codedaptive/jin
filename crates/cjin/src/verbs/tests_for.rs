@@ -1,9 +1,9 @@
 //! `cjin tests-for`: the tests registered on files, for other tools (Ting's blast radius).
 
 use ccsrv_db::OpenMode;
-use cjin_execution::Evaluator;
+use cjin_evaluator::Evaluator;
 use cjin_repo_git::open_repo;
-use cjin_rows::WT;
+use cjin_rows::{RowSource, WT};
 use cjin_store::*;
 use cjin_store_db::open_store;
 use serde_json::json;
@@ -21,7 +21,7 @@ pub(crate) fn tests_for(args: &[String]) -> i32 {
         let mut tests = Vec::new();
         let mut seen = std::collections::BTreeSet::new();
         for file in files {
-            let row = evaluator.now(WT, file.trim_start_matches("./").to_string());
+            let row = evaluator.now(WT, file.trim_start_matches("./"));
             for (test, key) in db.tests_for_paths(&row.name, Some(&row.hash))? {
                 if !seen.insert((row.name.clone(), test.clone())) {
                     continue;

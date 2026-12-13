@@ -1,4 +1,8 @@
-//! One registration row.
+//! Registration rows and the interface for reading their current state.
+use sha1::{Digest, Sha1};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 /// A worktree path (relative, `/`-separated); its hash is its `path_state`.
 pub const WT: &str = "wt";
@@ -35,3 +39,40 @@ impl Row {
 pub const ABSENT: &str = "-";
 /// The state of a directory.
 pub const DIRECTORY: &str = "d";
+
+/// The git blob id of `bytes`: the SHA-1 of `blob <length>\0` and the bytes, in hex, as `git hash-object` gives.
+pub fn blob_id(bytes: &[u8]) -> String {
+    let mut hasher = Sha1::new();
+    hasher.update(format!("blob {}\0", bytes.len()).as_bytes());
+    hasher.update(bytes);
+    hasher.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Files read by a command and any untracked paths that prevent recording.
+pub struct ReadRows {
+    pub rows: Vec<Row>,
+    pub untracked: Vec<String>,
+}
+
+/// Supplies worktree and machine inputs for discovery and execution.
+pub trait RowSource {
+    /// Returns the absolute worktree root.
+    fn top(&self) -> &Path;
+    /// Identifies paths in Jin's own state.
+    fn private(&self, path: &Path) -> bool;
+    /// Drops cached hashes before a fresh observation.
+    fn forget(&self);
+    /// Reads the state of one named input.
+    fn now(&self, kind: &str, name: &str) -> Row;
+    /// Lists the directories that determine which tests exist.
+    fn list_rows(&self, root: &str) -> Vec<Row>;
+    /// Classifies traced paths and checks that git tracks the worktree inputs.
+    fn rows_from_reads(
+        &self,
+        reads: &BTreeSet<PathBuf>,
+        kinds: &BTreeMap<PathBuf, &'static str>,
+        tracked: &BTreeSet<String>,
+    ) -> ReadRows;
+    /// Finds a worktree input edited during a build or test.
+    fn changed_since(&self, rows: &[Row], started: SystemTime) -> Option<String>;
+}

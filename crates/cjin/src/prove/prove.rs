@@ -1,18 +1,22 @@
 //! `cjin prove`.
 
 use super::feedback_of::{planned_feedback, ran_feedback};
-use super::finish::{alive, changed_files, exit_code, recheck_answers};
+use super::finish::alive;
 use super::run_planned::run_planned;
 use super::{plan, ProveArgs};
 use crate::context::open_context;
 use ccsrv_db::OpenMode;
 use cjin_discovery::discover_all;
-use cjin_execution::platform;
+use cjin_evaluator::platform;
 use cjin_feedback::tests_per_package;
 use cjin_limits::{fitting, MAX_ESTIMATE_MS, MAX_TESTS};
+use cjin_plan::recheck_answers;
+use cjin_report::finish::{changed_files, exit_code};
 use cjin_report::Report;
+use cjin_rows::RowSource;
 use cjin_store::*;
 use cjin_store_db::open_store;
+use notify::Watcher;
 use std::time::Instant;
 
 /// Proves the worktree: discovers, plans, refuses what the rules refuse, runs what fits, and prints the report.
@@ -54,14 +58,18 @@ fn prove_inner(args: &ProveArgs, started: Instant) -> Result<Report, String> {
 }
 
 fn prove_once(args: &ProveArgs, started: Instant) -> Result<Report, String> {
-    let mut ctx = open_context()?;
-    ctx.watch = Some(cjin_execution::Watch::start(&ctx.repo.top)?);
+    let ctx = open_context()?;
+    let changes = cjin_evaluator::watch::Changes::new(&ctx.repo.top)?;
+    let error = |e| format!("4:cannot watch {}: {e}", ctx.repo.top.display());
+    let mut watch = notify::recommended_watcher(changes.clone()).map_err(error)?;
+    watch.watch(&ctx.repo.top, notify::RecursiveMode::Recursive).map_err(error)?;
     let db = open_store(&ctx.repo.id, OpenMode::Write).map_err(|e| format!("4:{e}"))?;
     if !args.record && !db.is_recorded(&platform()).map_err(|e| format!("4:{e}"))? {
         return Err("This repository is not recorded on this machine. cjin prove --record.".into());
     }
-    let runners = crate::runners::Runners::new(&ctx);
-    let (tests, _relisted) = discover_all(
+    let events = || changes.take();
+    let runners = crate::runners::Runners::new(&ctx, &events);
+    let (tests, _relisted, ignored) = discover_all(
         &ctx.config.runners,
         &|kind| runners.select(kind),
         &|roots| runners.cargo.prebuild_cargo(roots),
@@ -72,6 +80,10 @@ fn prove_once(args: &ProveArgs, started: Instant) -> Result<Report, String> {
     let per_package = tests_per_package(&tests);
     let mut planned = plan(&|row| ctx.evaluator.current(row), &db, tests)?;
     let mut report = Report { inventory, answered: std::mem::take(&mut planned.answered), ..Report::default() };
+    if let Some(message) = ignored {
+        db.save_finding("ignored", "", &[], &message)?;
+        report.findings.push(message);
+    }
     if args.plan {
         for (case, why) in &planned.to_run {
             println!("would run {} ({})", case.id, why.join(", "));
@@ -95,7 +107,12 @@ fn prove_once(args: &ProveArgs, started: Instant) -> Result<Report, String> {
     if batched {
         let minutes = planned.estimate_ms.iter().sum::<i64>() as f64 / 60000.0;
         let batches = planned.to_run.len().div_ceil(MAX_TESTS.max(fit.max(1)));
-        println!("This change needs {} tests, about {minutes:.1} min, in {batches} batches of at most {MAX_TESTS} tests and {} min: {}.", planned.to_run.len(), MAX_ESTIMATE_MS / 60000, changed_files(&planned.to_run));
+        println!(
+            "This change needs {} tests, about {minutes:.1} min, in {batches} batches of at most {MAX_TESTS} tests and {} min: {}.",
+            planned.to_run.len(),
+            MAX_ESTIMATE_MS / 60000,
+            changed_files(&planned.to_run)
+        );
     }
     let cases: Vec<_> = planned.to_run.iter().take(fit).cloned().collect();
     let roots: Vec<String> = cases
@@ -114,7 +131,8 @@ fn prove_once(args: &ProveArgs, started: Instant) -> Result<Report, String> {
         ran_feedback(&runners.cargo, &ctx, &db, &report.ran, &per_package)?
     };
     report.remaining = left + planned.to_run.len() - fit;
-    recheck_answers(&ctx, &db, &mut report)?;
+    ctx.evaluator.forget();
+    recheck_answers(&|r| ctx.evaluator.current(r), &db, &mut report)?;
     report.exit = exit_code(&report, &refusals);
     if !refusals.is_empty() {
         report.refusal = Some(refusals.join(" "));
@@ -122,23 +140,6 @@ fn prove_once(args: &ProveArgs, started: Instant) -> Result<Report, String> {
     if args.record && report.remaining == 0 && refusals.is_empty() {
         db.set_recorded(&platform(), inventory as i64)?;
     }
-    let kind = if args.record {
-        "record"
-    } else if args.tool_changed {
-        "tool-changed"
-    } else {
-        "prove"
-    };
-    let call = Invocation {
-        caller: "cjin",
-        kind,
-        reason: args.because.as_deref().unwrap_or(""),
-        picked: inventory as i64,
-        answered: report.answered.len() as i64,
-        ran: report.ran.len() as i64,
-        refused: refusals.len() as i64,
-        seconds: started.elapsed().as_secs() as i64,
-    };
-    db.save_invocation(&call)?;
+    super::finish::save_invocation(&db, args, &report, refusals.len(), started)?;
     Ok(report)
 }

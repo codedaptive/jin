@@ -8,15 +8,16 @@ use cjin_runner::Runner;
 use cjin_store::Store;
 /// The tests of every runner's roots. A source with a stored inventory whose registration still matches every
 /// row is answered from it; any other is listed again and the new inventory recorded. Also returns the sources
-/// listed again.
+/// listed again and a single finding naming ignored tests across all sources.
 pub fn discover_all<'a>(
     configs: &[RunnerConfig],
     select: &dyn Fn(&str) -> &'a dyn Runner,
     prebuild: &dyn Fn(&[String]),
     current: &dyn Fn(&Row) -> String,
     db: &dyn Store,
-) -> Result<(Vec<TestCase>, Vec<String>), String> {
+) -> Result<(Vec<TestCase>, Vec<String>, Option<String>), String> {
     let mut tests = Vec::new();
+    let mut ignored = std::collections::BTreeSet::new();
     let mut relisted = Vec::new();
     let mut found_stored = std::collections::HashMap::new();
     let mut to_build = Vec::new();
@@ -35,20 +36,24 @@ pub fn discover_all<'a>(
         for root in &runner.roots {
             let source = format!("{}:{root}", runner.name);
             let matching = found_stored.remove(&source).flatten();
-            let ids = match matching {
-                Some(inventory) => inventory.tests,
+            let (ids, excluded) = match matching {
+                Some(inventory) => (inventory.tests, inventory.ignored),
                 None => {
                     let listed = select(&runner.kind).list(runner, root);
                     let found = listed.map_err(|e| gone_files(current, db, &source, e))?;
-                    db.save_inventory(&source, &registration_key(&found.rows), &found.rows, &found.tests)?;
+                    db.save_inventory(&source, &registration_key(&found.rows), &found.rows, &found.tests, &found.ignored)?;
                     relisted.push(source);
-                    found.tests
+                    (found.tests, found.ignored)
                 }
             };
+            ignored.extend(excluded);
             tests.extend(ids.iter().filter_map(|id| TestCase::parse(id, runner)));
         }
     }
-    Ok((tests, relisted))
+    let finding = (!ignored.is_empty()).then(|| {
+        format!("{} tests are marked ignored and never run: {}", ignored.len(), ignored.into_iter().collect::<Vec<_>>().join(", "))
+    });
+    Ok((tests, relisted, finding))
 }
 
 /// A failed listing explained by deleted or renamed source files: each test registered on a worktree file that no
