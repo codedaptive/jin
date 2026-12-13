@@ -130,6 +130,9 @@ fn with_tools(role: &str) {
     // The test binary treats a script path or other lone argument as a test name filter.
     std::os::unix::fs::symlink(std::env::current_exe().unwrap(), files.path("true")).unwrap();
     let mut cmd = helper_cmd(role);
+    // The nested monitor looks up ps and kill on PATH. Keep those protected system
+    // programs out of this trace so it observes only the requested substitutions.
+    cmd.env.push(("PATH".into(), files.0.clone().into()));
     cmd.env.push(("JIN_TOOLS".into(), files.0.clone().into()));
     cmd.env.push(("EXPECTED_TOOLS".into(), files.0.clone().into()));
     let result = run_traced(&spec(cmd, &files), &CleanRun::default());

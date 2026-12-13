@@ -61,9 +61,9 @@ impl RowSource for Evaluator {
     /// Turns every read into a row by how it was used (`kinds`; a path with no kind was opened): a worktree path only
     /// looked at into a `stat` row (whether it exists, so a new module that would shadow an import is caught), a folder
     /// listed into a `list` row (its member names), a file opened into a `wt` row (its contents); a file outside the
-    /// worktree into an `out` row. Left out: the
-    /// temporary folders and Jin's private state, devices, git's own folders, build output under
-    /// `target/`, bytecode caches, and cargo's own bookkeeping (its global cache, package lock, registry index and
+    /// worktree into an `out` row. Skips scratch files outside the worktree, a dedicated temporary folder inside it,
+    /// Jin's private state, devices, git's own folders, build output under `target/`, bytecode caches,
+    /// and cargo's own bookkeeping (its global cache, package lock, registry index and
     /// download cache; the sources it unpacks stay rows). An existing worktree file that is not in `tracked` is refused.
     fn rows_from_reads(
         &self,
@@ -73,10 +73,11 @@ impl RowSource for Evaluator {
     ) -> ReadRows {
         let mut out = ReadRows { rows: Vec::new(), untracked: Vec::new() };
         let temp = std::env::temp_dir();
+        let temp = temp.canonicalize().unwrap_or(temp);
         for raw in reads {
             let kind = kinds.get(raw).copied().unwrap_or(WT);
             let read = canonical(raw);
-            if self.private(&read) || is_noise(&read, &temp) {
+            if self.private(&read) || is_noise(&read, &temp, &self.top) {
                 continue;
             }
             if let Ok(rel) = read.strip_prefix(&self.top) {

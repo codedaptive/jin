@@ -6,11 +6,30 @@ use cjin_store::{Batches, Inventories, Observations, SavedRun};
 use cjin_store_db::{open_store, Database};
 
 impl Fixture {
-    fn listed(&self, ids: &[&str]) -> Database {
-        self.config("[[runner]]\nname='p'\nkind='pytest'\nroots=['sample']");
+    fn store(&self) -> Database {
         let repo = cjin_repo_git::open_repo(&std::env::current_dir().unwrap()).unwrap();
         let path = self.0.join(repo.id);
-        let db = open_store(path.to_str().unwrap(), OpenMode::Write).unwrap();
+        open_store(path.to_str().unwrap(), OpenMode::Write).unwrap()
+    }
+
+    /// Reuse fifty answers and give the next ten changed tests a full batch of estimated time.
+    #[cfg(unix)]
+    pub(super) fn seed_batch(&self, plan: &Value) {
+        let db = self.store();
+        let platform = Row::new(DECL, "platform", cjin_evaluator::platform());
+        for (index, case) in plan["tests"].as_array().unwrap().iter().take(60).enumerate() {
+            let test = case["test"].as_str().unwrap();
+            if index < 50 {
+                save(&db, test, "pass", platform.clone(), 20);
+            } else {
+                save(&db, test, "pass", Row::new(WT, "Cargo.toml", "old"), 30_000);
+            }
+        }
+    }
+
+    fn listed(&self, ids: &[&str]) -> Database {
+        self.config("[[runner]]\nname='p'\nkind='pytest'\nroots=['sample']");
+        let db = self.store();
         let ids: Vec<_> = ids.iter().map(|id| id.to_string()).collect();
         let listing = [Row::new(DECL, "platform", cjin_evaluator::platform())];
         db.save_inventory("p:sample", "listing", &listing, &ids, &[]).unwrap();
@@ -19,12 +38,12 @@ impl Fixture {
     }
 }
 
-fn save(db: &dyn Observations, test: &str, outcome: &str, row: Row) -> String {
+fn save(db: &dyn Observations, test: &str, outcome: &str, row: Row, duration_ms: i64) -> String {
     db.save_run(&SavedRun {
         test,
         key: "key",
         rows: &[row],
-        duration_ms: 20,
+        duration_ms,
         platform: &cjin_evaluator::platform(),
         outcome,
         output: "",
@@ -39,9 +58,9 @@ fn proven_returns_matching_result_ids_and_explains_missing_proof() {
     let fixture = Fixture::new();
     let db = fixture.listed(&["p:pass", "p:fail", "p:changed", "p:new"]);
     let row = Row::new(DECL, "platform", cjin_evaluator::platform());
-    let pass = save(&db, "p:pass", "pass", row.clone());
-    let fail = save(&db, "p:fail", "fail", row);
-    save(&db, "p:changed", "pass", Row::new(WT, "Cargo.toml", "old"));
+    let pass = save(&db, "p:pass", "pass", row.clone(), 20);
+    let fail = save(&db, "p:fail", "fail", row, 20);
+    save(&db, "p:changed", "pass", Row::new(WT, "Cargo.toml", "old"), 20);
     let value = fixture.run(&["proven"], 1);
     assert_eq!(value["inventory"], 4);
     assert_eq!(value["answered"], 2);
@@ -62,7 +81,7 @@ fn proven_returns_matching_result_ids_and_explains_missing_proof() {
 fn proven_passes_with_the_recorded_id_and_no_runs() {
     let fixture = Fixture::new();
     let db = fixture.listed(&["p:one"]);
-    let id = save(&db, "p:one", "pass", Row::new(DECL, "platform", cjin_evaluator::platform()));
+    let id = save(&db, "p:one", "pass", Row::new(DECL, "platform", cjin_evaluator::platform()), 20);
     let result = fixture.run(&["proven"], 0);
     assert_eq!(result["ran"], 0);
     assert_eq!(result["answered"], 1);
@@ -75,7 +94,7 @@ fn proven_passes_with_the_recorded_id_and_no_runs() {
 fn environment_change_refuses_with_values_and_pending_reason() {
     let fixture = Fixture::new();
     let db = fixture.listed(&["p:one"]);
-    save(&db, "p:one", "pass", Row::new(DECL, "platform", "previous"));
+    save(&db, "p:one", "pass", Row::new(DECL, "platform", "previous"), 20);
     let result = fixture.run(&["prove"], 3);
     assert_eq!(result["remaining"], 1);
     assert_eq!(result["tests"][0]["why"], json!(["platform"]));

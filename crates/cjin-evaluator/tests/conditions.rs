@@ -76,9 +76,7 @@ fn watch_reports_an_edit_and_drains_it() {
 
 #[test]
 fn excludes_private_state_and_tools_but_not_neighbors() {
-    // Scratch paths are already ignored. Put the worktree beside the running test so the exclusion itself is exercised.
-    let exe = std::env::current_exe().unwrap();
-    let tmp = tempfile::tempdir_in(exe.parent().unwrap()).unwrap();
+    let tmp = tempfile::tempdir().unwrap();
     let top = tmp.path().canonicalize().unwrap();
     let state = top.join("state");
     std::fs::create_dir_all(state.join("id/tools")).unwrap();
@@ -91,4 +89,19 @@ fn excludes_private_state_and_tools_but_not_neighbors() {
     assert_eq!(result.rows, [Row::new(WT, "state-other", "-")]);
     assert_eq!(result.untracked, ["neighbor"]);
     assert_eq!(eval.list_rows(".").iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["."]);
+}
+
+#[test]
+fn temporary_worktree_keeps_tracked_inputs_but_skips_sibling_scratch() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("repo");
+    std::fs::create_dir(&repo).unwrap();
+    let input = repo.join("input");
+    let scratch = tmp.path().join("scratch");
+    std::fs::write(&input, "tracked").unwrap();
+    std::fs::write(&scratch, "temporary").unwrap();
+    let eval = Evaluator::new(&repo.canonicalize().unwrap());
+    let result = eval.rows_from_reads(&[input, scratch].into(), &Default::default(), &["input".into()].into());
+    assert_eq!(result.rows, [Row::new(WT, "input", blob_id(b"tracked"))]);
+    assert!(result.untracked.is_empty());
 }

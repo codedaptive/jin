@@ -21,14 +21,14 @@ fn one() {
 "#;
 
 /// Use the compiling toolchain even when the outer run gives the test a scratch home.
-fn prepare(top: &Path) {
+fn prepare(top: &Path, state: &Path) {
     let bin = Path::new(env!("CARGO")).parent().unwrap();
     let path = env::var_os("PATH").unwrap();
     env::set_var("PATH", env::join_paths([bin.to_path_buf()].into_iter().chain(env::split_paths(&path))).unwrap());
     env::set_var("CARGO", env!("CARGO"));
     env::set_var("CARGO_NET_OFFLINE", "true");
     env::set_var("CARGO_TARGET_DIR", top.join("target"));
-    env::set_var("CARGO_HOME", top.join("cargo-home"));
+    env::set_var("CARGO_HOME", state.join("cargo-home"));
     fs::create_dir_all(top.join(".cargo")).unwrap();
     let config = format!(
         r#"[net]
@@ -55,9 +55,10 @@ codegen-units = 1
 
 #[test]
 fn cargo_lists_and_runs_one_case() {
-    fixture("cargo", |ctx| {
+    let tracked = [".cargo/config.toml", "sample/Cargo.toml", "sample/Cargo.lock", "sample/input", "sample/src/lib.rs"];
+    fixture("cargo", &tracked, |ctx| {
         let top = ctx.evaluator.top();
-        prepare(top);
+        prepare(top, ctx.state);
         let config = &ctx.config.runners[0];
         let visible = ["sample/src/lib.rs".to_owned()].into();
         let cargo = Cargo::new(ctx, &visible);

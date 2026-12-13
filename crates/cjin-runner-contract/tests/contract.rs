@@ -15,7 +15,7 @@ fn config(kind: &str) -> JinConfig {
     JinConfig { runners: vec![runner], ..Default::default() }
 }
 
-fn fixture(kind: &str, check: impl FnOnce(Execution)) {
+fn fixture(kind: &str, tracked: &[&str], check: impl FnOnce(Execution)) {
     let tmp = tempfile::tempdir().unwrap();
     let top = tmp.path().canonicalize().unwrap();
     std::fs::create_dir(top.join("sample")).unwrap();
@@ -23,7 +23,7 @@ fn fixture(kind: &str, check: impl FnOnce(Execution)) {
     let evaluator = Evaluator::new(&top).excluding(state.clone());
     check(Execution {
         config: &config(kind),
-        tracked: &Default::default(),
+        tracked: &tracked.iter().map(|path| path.to_string()).collect(),
         evaluator: &evaluator,
         state: &state,
         tracer: &Procio,
