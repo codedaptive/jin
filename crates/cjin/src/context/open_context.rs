@@ -23,5 +23,5 @@ pub fn open_context() -> Result<Context, String> {
     let untracked: Vec<String> = untracked.iter().map(|p| p.to_string_lossy().replace('\\', "/")).collect();
     let evaluator = Evaluator::with_visible(&repo.top, CommitTree::from_paths(tracked.iter().chain(untracked.iter())));
     let tools = None;
-    Ok(Context { repo, config, tracked, evaluator, state, builds: Mutex::new(HashMap::new()), tools })
+    Ok(Context { repo, config, tracked, evaluator, state, builds: Mutex::new(HashMap::new()), tools, watch: None })
 }

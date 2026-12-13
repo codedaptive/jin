@@ -11,6 +11,7 @@ mod rows;
 mod run;
 mod store;
 mod verbs;
+mod watch;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();

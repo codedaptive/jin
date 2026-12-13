@@ -15,6 +15,9 @@ pub const TEST_DEADLINE: Duration = Duration::from_secs(30);
 pub fn run_test(ctx: &Context, case: &TestCase) -> Result<TestRun, String> {
     // Taken before any row is hashed, so an edit between hashing and running is caught too.
     let started = std::time::SystemTime::now();
+    if let Some(watch) = &ctx.watch {
+        watch.take();
+    }
     ctx.evaluator.forget();
     let runner = ctx.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
     let mut rows = Vec::new();
@@ -66,7 +69,7 @@ pub fn run_test(ctx: &Context, case: &TestCase) -> Result<TestRun, String> {
     let read = rows_from_reads(&run.reads, &run.kinds, &ctx.evaluator, &ctx.tracked, &skip);
     let (linkers, unseen): (Vec<&String>, Vec<&String>) = run.unseen.iter().partition(|u| is_inert(u));
     rows.extend(linkers.iter().map(|u| ctx.evaluator.now(crate::rows::OUT, u.split(" (").next().unwrap_or(u))));
-    let edited = changed_since(ctx, &rows, &read.rows, started);
+    let edited = changed_since(ctx, &rows, &read.rows, started).or_else(|| watched_change(ctx, &rows, &read.rows));
     let refused = if let Some(file) = edited {
         Some(format!("{file} changed while {} ran. Prove again when nothing is editing the tree.", case.id))
     } else if !unseen.is_empty() {
@@ -137,4 +140,19 @@ fn changed_since(ctx: &Context, before: &[crate::rows::Row], read: &[crate::rows
         .filter(|r| r.kind == WT || r.kind == LIST || r.kind == STAT)
         .find(|r| std::fs::metadata(ctx.repo.top.join(&r.name)).and_then(|m| m.modified()).is_ok_and(|t| t >= started))
         .map(|r| r.name.clone())
+}
+
+/// The first input of the test a file event named while it ran (a listed folder counts when an entry in it
+/// changed). A lost event counts as a change of everything.
+fn watched_change(ctx: &Context, before: &[crate::rows::Row], read: &[crate::rows::Row]) -> Option<String> {
+    use crate::rows::{LIST, STAT, WT};
+    let (changed, lost) = ctx.watch.as_ref()?.take();
+    if lost {
+        return Some("the worktree (a file event was lost)".into());
+    }
+    before.iter().chain(read).filter(|r| r.kind == WT || r.kind == STAT || r.kind == LIST).find_map(|r| {
+        let hit = changed.contains(&r.name)
+            || (r.kind == LIST && changed.iter().any(|c| c.rsplit_once('/').map_or(r.name.is_empty() || r.name == ".", |(parent, _)| parent == r.name)));
+        hit.then(|| r.name.clone())
+    })
 }

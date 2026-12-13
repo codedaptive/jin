@@ -34,7 +34,9 @@ pub fn prove(args: &ProveArgs) -> i32 {
 }
 
 fn prove_inner(args: &ProveArgs, started: Instant) -> Result<Report, String> {
-    let ctx = open_context()?;
+    let mut ctx = open_context()?;
+    ctx.watch = Some(crate::watch::Watch::start(&ctx.repo.top)?);
+    let ctx = ctx;
     let db = open_store(&ctx.repo.id, OpenMode::Write).map_err(|e| format!("4:{e}"))?;
     if !args.record && !is_recorded(&db, &platform()).map_err(|e| format!("4:{e}"))? {
         return Err("This repository is not recorded on this machine. cjin prove --record.".into());
