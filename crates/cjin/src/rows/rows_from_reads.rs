@@ -18,7 +18,8 @@ pub struct ReadRows {
 /// listed into a `list` row (its member names), a file opened into a `wt` row (its contents); a file outside the
 /// worktree into an `out` row. Left out: the
 /// temporary folders and `skip` (the test's scratch home), devices, git's own folders, build output under
-/// `target/`, and bytecode caches. An existing worktree file that is not in `tracked` is refused.
+/// `target/`, bytecode caches, and cargo's own bookkeeping (its global cache, package lock, registry index and
+/// download cache; the sources it unpacks stay rows). An existing worktree file that is not in `tracked` is refused.
 pub fn rows_from_reads(
     reads: &BTreeSet<PathBuf>,
     kinds: &BTreeMap<PathBuf, ReadKind>,
@@ -74,6 +75,9 @@ fn is_noise(path: &Path, temp: &Path, skip: &[PathBuf]) -> bool {
             .any(|p| text.starts_with(p))
         || text.contains("/__pycache__")
         || text.contains("/.pytest_cache")
+        || [".cargo/.global-cache", ".cargo/.package-cache", ".cargo/registry/index/", ".cargo/registry/cache/", ".cargo/git/db/"]
+            .iter()
+            .any(|cargo_state| text.contains(cargo_state))
 }
 
 fn is_build_output(rel: &str) -> bool {
