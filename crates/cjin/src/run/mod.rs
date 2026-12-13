@@ -9,4 +9,4 @@ pub use run_command::run_command;
 pub use run_test::{run_test, TEST_DEADLINE};
 pub use runner_outcome::{cargo_outcome, pytest_outcome};
 pub use test_run::TestRun;
-pub use traced::traced;
+pub use traced::traced_with;

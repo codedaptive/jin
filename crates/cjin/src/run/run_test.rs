@@ -1,6 +1,6 @@
 //! Running one test.
 
-use super::{cargo_outcome, pytest_outcome, traced, TestRun};
+use super::{cargo_outcome, pytest_outcome, traced_with, TestRun};
 use crate::context::Context;
 use crate::discover::{build_cargo, build_level_rows, cargo, TestCase, TestKind};
 use crate::rows::{rows_from_dep_info, rows_from_reads, DECL, ENV};
@@ -47,7 +47,7 @@ pub fn run_test(ctx: &Context, case: &TestCase) -> Result<TestRun, String> {
     for var in &ctx.config.caller_env {
         rows.push(ctx.evaluator.now(ENV, var.clone()));
     }
-    let run = traced(&program, &args, &cwd, &ctx.config.caller_env, &env, TEST_DEADLINE);
+    let run = traced_with(&program, &args, &cwd, &ctx.config.caller_env, &env, TEST_DEADLINE, ctx.tools.as_deref());
     let (outcome, why) = match (&case.kind, run.code) {
         (_, None) => ("error".to_string(), run.why.clone()),
         (TestKind::Pytest { .. }, code) => pytest_outcome(code, &run.output),
@@ -55,7 +55,7 @@ pub fn run_test(ctx: &Context, case: &TestCase) -> Result<TestRun, String> {
     };
     ctx.evaluator.forget();
     let read = rows_from_reads(&run.reads, &run.kinds, &ctx.evaluator, &ctx.tracked, &skip);
-    let (linkers, unseen): (Vec<&String>, Vec<&String>) = run.unseen.iter().partition(|u| is_linker(u));
+    let (linkers, unseen): (Vec<&String>, Vec<&String>) = run.unseen.iter().partition(|u| is_inert(u));
     rows.extend(linkers.iter().map(|u| ctx.evaluator.now(crate::rows::OUT, u.split(" (").next().unwrap_or(u))));
     let refused = if !unseen.is_empty() {
         let names: Vec<&str> = unseen.iter().map(|u| u.as_str()).collect();
@@ -103,11 +103,14 @@ fn toolchain_env() -> Vec<(String, String)> {
     vec![("CARGO_HOME".into(), get("CARGO_HOME", ".cargo")), ("RUSTUP_HOME".into(), get("RUSTUP_HOME", ".rustup"))]
 }
 
-/// Until Jin carries its own compiler and linker copies (spec section 8), the system's C compiler driver and linker,
-/// which macOS protects from the tracer, are accepted unseen when a doctest links: they read build artifacts, not
-/// test inputs, and each is registered by its path.
-fn is_linker(unseen: &str) -> bool {
+/// Programs the tracer cannot see on macOS (the system protects them, and they are built for arm64e, which the
+/// tracer's library cannot load into) that are accepted unseen because they read no worktree file by their nature:
+/// small utilities that report or wait, and the C compiler driver and linker when a doctest links (they read build
+/// artifacts). Each is registered by its path. A shell or any program that can read files the test names is never
+/// on this list.
+fn is_inert(unseen: &str) -> bool {
     let program = unseen.split(" (").next().unwrap_or(unseen);
     let name = std::path::Path::new(program).file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
-    ["cc", "c++", "clang", "clang++", "ld", "ld64", "xcrun", "ar"].contains(&name.as_str())
+    ["true", "false", "sleep", "ps", "kill", "uname", "date", "hostname", "id", "whoami", "cc", "c++", "clang", "clang++", "ld", "ld64", "xcrun", "ar"]
+        .contains(&name.as_str())
 }

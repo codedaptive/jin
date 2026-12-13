@@ -17,9 +17,10 @@ pub struct Traced {
     pub unseen: Vec<String>,
 }
 
-/// Runs `program args` in `cwd` traced, with a fresh scratch home, only `PATH` and `keep` inherited, a fixed
+/// Runs `program args` in `cwd` traced, with a fresh scratch home, Jin's program copies (`tools`) first on `PATH`,
+/// only `PATH` and `keep` inherited, a fixed
 /// locale and time zone plus `env`, and a deadline of `limit`.
-pub fn traced(program: &str, args: &[String], cwd: &Path, keep: &[String], env: &[(String, String)], limit: Duration) -> Traced {
+pub fn traced_with(program: &str, args: &[String], cwd: &Path, keep: &[String], env: &[(String, String)], limit: Duration, tools: Option<&Path>) -> Traced {
     let mut cmd = Cmd::new(program);
     cmd.args = args.iter().map(Into::into).collect();
     cmd.cwd = Some(cwd.to_path_buf());
@@ -27,8 +28,17 @@ pub fn traced(program: &str, args: &[String], cwd: &Path, keep: &[String], env: 
         cmd.env.push((k.into(), v.into()));
     }
     cmd.env.extend(env.iter().map(|(k, v)| (k.into(), v.into())));
+    if let Some(tools) = tools {
+        let path = format!("{}:{}", tools.display(), std::env::var("PATH").unwrap_or_default());
+        cmd.env.push(("PATH".into(), path.into()));
+    }
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    // A short temporary folder of the test's own: Unix socket paths are limited to about 100 bytes, and the
+    // scratch home's folder is long.
+    let tmp = std::path::PathBuf::from(format!("/tmp/cj-{}-{n}", std::process::id()));
+    let _ = std::fs::create_dir_all(&tmp);
+    cmd.env.push(("TMPDIR".into(), tmp.clone().into_os_string()));
     let log = std::env::temp_dir().join(format!("cjin-run-{}-{n}.log", std::process::id()));
     let spec = RunSpec {
         cmd,
@@ -46,6 +56,7 @@ pub fn traced(program: &str, args: &[String], cwd: &Path, keep: &[String], env: 
     let run = procio::run_traced(&spec, &CleanRun { keep_env: Some(kept), scratch_home: true });
     let output = std::fs::read_to_string(&log).unwrap_or_default();
     let _ = std::fs::remove_file(&log);
+    let _ = std::fs::remove_dir_all(&tmp);
     let (code, why) = match &run.report.outcome {
         Outcome::Exited { code } => (Some(*code), String::new()),
         Outcome::Hung => (None, "it stopped answering".to_string()),

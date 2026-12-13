@@ -19,5 +19,6 @@ pub fn open_context() -> Result<Context, String> {
     let state = db.parent().map(|p| p.join(&repo.id)).ok_or("4:no state folder")?;
     std::fs::create_dir_all(&state).map_err(|e| format!("4:{}: {e}", state.display()))?;
     let evaluator = Evaluator::new(&repo.top);
-    Ok(Context { repo, config, tracked, evaluator, state, builds: Mutex::new(HashMap::new()) })
+    let tools = None;
+    Ok(Context { repo, config, tracked, evaluator, state, builds: Mutex::new(HashMap::new()), tools })
 }

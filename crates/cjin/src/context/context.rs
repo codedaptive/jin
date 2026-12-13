@@ -16,6 +16,8 @@ pub struct Context {
     pub evaluator: Evaluator,
     pub state: PathBuf,
     pub builds: Mutex<HashMap<String, CargoBuild>>,
+    /// A folder put first on every test's `PATH` (Jin's own program copies, when it has them).
+    pub tools: Option<PathBuf>,
 }
 
 impl Context {

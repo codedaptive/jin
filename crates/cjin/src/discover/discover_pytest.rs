@@ -5,7 +5,7 @@ use super::Discovery;
 use crate::config::RunnerConfig;
 use crate::context::Context;
 use crate::rows::{rows_from_reads, DECL};
-use crate::run::traced;
+use crate::run::traced_with;
 use std::time::Duration;
 
 /// `pytest --collect-only -q <root>`, traced: its node ids, and as its registration the files collection read,
@@ -15,7 +15,7 @@ pub fn discover_pytest(ctx: &Context, runner: &RunnerConfig, root: &str) -> Resu
     let python = runner.program.clone().unwrap_or_else(|| "python3".to_string());
     let args: Vec<String> = ["-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", root].iter().map(|s| s.to_string()).collect();
     let env = python_env(ctx);
-    let run = traced(&python, &args, &ctx.repo.top, &ctx.config.caller_env, &env, Duration::from_secs(300));
+    let run = traced_with(&python, &args, &ctx.repo.top, &ctx.config.caller_env, &env, Duration::from_secs(300), ctx.tools.as_deref());
     if !run.unseen.is_empty() {
         return Err(format!("4:the tracer could not see {} while listing {root}.", run.unseen.join(", ")));
     }
