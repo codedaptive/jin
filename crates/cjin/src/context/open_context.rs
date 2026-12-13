@@ -3,7 +3,8 @@
 use super::Context;
 use crate::config::load_config;
 use crate::repo::{open_repo, tracked_paths};
-use crate::rows::Evaluator;
+use crate::rows::{CommitTree, Evaluator};
+use ccvcslib::{GitVcs, Vcs};
 use crate::store::store_path;
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -18,7 +19,9 @@ pub fn open_context() -> Result<Context, String> {
     let db = store_path(&repo.id).map_err(|e| format!("4:{e}"))?;
     let state = db.parent().map(|p| p.join(&repo.id)).ok_or("4:no state folder")?;
     std::fs::create_dir_all(&state).map_err(|e| format!("4:{}: {e}", state.display()))?;
-    let evaluator = Evaluator::new(&repo.top);
+    let untracked = GitVcs::default().untracked_entries(&repo.top).map_err(|e| format!("4:untracked files: {e}"))?;
+    let untracked: Vec<String> = untracked.iter().map(|p| p.to_string_lossy().replace('\\', "/")).collect();
+    let evaluator = Evaluator::with_visible(&repo.top, CommitTree::from_paths(tracked.iter().chain(untracked.iter())));
     let tools = None;
     Ok(Context { repo, config, tracked, evaluator, state, builds: Mutex::new(HashMap::new()), tools })
 }

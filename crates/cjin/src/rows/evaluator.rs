@@ -6,15 +6,30 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-/// Evaluates rows against the current tree and machine, each (kind, name) once per invocation.
+/// Evaluates rows against the current tree and machine, each (kind, name) once per invocation. With `commit`,
+/// worktree rows are evaluated against that commit's tree instead (`proven <commit>`); rows outside the worktree
+/// always against this machine.
 pub struct Evaluator {
     pub top: PathBuf,
     cache: Mutex<HashMap<(String, String), String>>,
+    commit: Option<super::CommitTree>,
+    /// The worktree's folders' member names as git sees them (tracked and untracked, not ignored).
+    visible: Option<super::CommitTree>,
 }
 
 impl Evaluator {
     pub fn new(top: &Path) -> Evaluator {
-        Evaluator { top: top.to_path_buf(), cache: Mutex::new(HashMap::new()) }
+        Evaluator { top: top.to_path_buf(), cache: Mutex::new(HashMap::new()), commit: None, visible: None }
+    }
+
+    /// An evaluator of the worktree whose listings are taken from `visible` (git's view of its files).
+    pub fn with_visible(top: &Path, visible: super::CommitTree) -> Evaluator {
+        Evaluator { top: top.to_path_buf(), cache: Mutex::new(HashMap::new()), commit: None, visible: Some(visible) }
+    }
+
+    /// An evaluator of worktree rows against `tree`.
+    pub fn at_commit(top: &Path, tree: super::CommitTree) -> Evaluator {
+        Evaluator { top: top.to_path_buf(), cache: Mutex::new(HashMap::new()), commit: Some(tree), visible: None }
     }
 
     /// The hash `row`'s kind and name have now.
@@ -23,7 +38,20 @@ impl Evaluator {
         if let Some(hash) = self.cache.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
             return hash.clone();
         }
-        let hash = match row.kind.as_str() {
+        let hash = match (row.kind.as_str(), &self.commit) {
+            (WT, Some(tree)) => tree.state(&row.name),
+            (STAT, Some(tree)) => match tree.state(&row.name).as_str() { "-" => "-".into(), "d" => "d".into(), _ => "f".into() },
+            (LIST, Some(tree)) => tree.list(&row.name),
+            (LIST, None) if self.visible.is_some() => self.visible.as_ref().map_or_else(String::new, |v| v.list(&row.name)),
+            _ => self.machine(row),
+        };
+        self.cache.lock().unwrap_or_else(|e| e.into_inner()).insert(key, hash.clone());
+        hash
+    }
+
+    /// The hash of `row` in the worktree and on this machine.
+    fn machine(&self, row: &Row) -> String {
+        match row.kind.as_str() {
             WT => path_state(&self.top.join(&row.name), false),
             OUT => path_state(Path::new(&row.name), true),
             LIST => list_state(&self.top.join(&row.name)),
@@ -32,9 +60,7 @@ impl Evaluator {
             DECL if row.name == "platform" => platform(),
             DECL => row.name.strip_prefix("version:").map_or_else(|| "?".to_string(), version_of),
             _ => "?".to_string(),
-        };
-        self.cache.lock().unwrap_or_else(|e| e.into_inner()).insert(key, hash.clone());
-        hash
+        }
     }
 
     /// Forgets every hash, so the next evaluation reads the tree again (after a test ran and may have written).

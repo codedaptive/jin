@@ -8,8 +8,8 @@ use crate::store::{inventories_of, open_store};
 use ccsrv_db::OpenMode;
 
 /// Exit 0 when every test of the worktree has a matching, undisputed pass; 1 when one does not (or a discovery
-/// source changed); 4 when it cannot answer. Only the worktree as it is: a commit other than a clean HEAD is not
-/// answered yet (exit 4).
+/// source changed); 4 when it cannot answer. With a commit, that commit's `jin.toml` and tree are matched (spec
+/// section 12), and rows outside the worktree are matched with this machine.
 pub fn proven(args: &[String]) -> i32 {
     let json = args.iter().any(|a| a == "--json");
     match proven_inner(args) {
@@ -25,15 +25,10 @@ pub fn proven(args: &[String]) -> i32 {
 }
 
 fn proven_inner(args: &[String]) -> Result<(i32, String), String> {
-    let ctx = open_context()?;
-    if let Some(commit) = args.iter().find(|a| !a.starts_with("--")) {
-        let head = crate::repo::git_lines(&ctx.repo.top, &["rev-parse", "HEAD"])?;
-        let dirty = !crate::repo::git_lines(&ctx.repo.top, &["status", "--porcelain", "--untracked-files=no"])?.is_empty();
-        let wanted = crate::repo::git_lines(&ctx.repo.top, &["rev-parse", commit])?;
-        if head != wanted || dirty {
-            return Err(format!("4:proven at {commit} needs that commit checked out with no changes; other commits are not answered yet."));
-        }
-    }
+    let ctx = match args.iter().find(|a| !a.starts_with("--")) {
+        Some(commit) => crate::context::open_context_at(commit)?,
+        None => open_context()?,
+    };
     let db = open_store(&ctx.repo.id, OpenMode::ReadOnly).map_err(|e| format!("4:{e}"))?;
     let mut tests = Vec::new();
     for runner in &ctx.config.runners {

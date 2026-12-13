@@ -1,5 +1,6 @@
 //! Registration rows: one (kind, name, hash) each, whose change can change a test's result (spec section 5).
 
+mod commit_tree;
 mod diff_rows;
 mod evaluator;
 mod list_state;
@@ -8,6 +9,7 @@ mod row;
 mod rows_from_dep_info;
 mod rows_from_reads;
 mod version_of;
+pub use commit_tree::CommitTree;
 pub use diff_rows::diff_rows;
 pub use evaluator::Evaluator;
 pub use list_state::list_state;

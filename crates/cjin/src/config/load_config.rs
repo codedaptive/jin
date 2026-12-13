@@ -9,13 +9,18 @@ pub fn load_config(top: &Path) -> Result<JinConfig, String> {
     let path = top.join("jin.toml");
     let text = std::fs::read_to_string(&path)
         .map_err(|e| format!("{}: {e}. Write a jin.toml with a [[runner]] table for each test runner.", path.display()))?;
+    config_from_text(&text, &path)
+}
+
+/// `jin.toml`'s text, parsed and checked; `path` names it in messages.
+pub fn config_from_text(text: &str, path: &Path) -> Result<JinConfig, String> {
     if text.lines().any(|line| line.trim() == "[[check]]") {
         return Err(format!(
             "{} is in Jin 1's form ([[check]]). Jin 2.0 reads [[runner]] tables: name, kind, roots.",
             path.display()
         ));
     }
-    let config: JinConfig = toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+    let config: JinConfig = toml::from_str(text).map_err(|e| format!("{}: {e}", path.display()))?;
     for runner in &config.runners {
         if !["pytest", "cargo"].contains(&runner.kind.as_str()) {
             return Err(format!(
