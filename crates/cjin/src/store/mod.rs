@@ -3,6 +3,7 @@
 mod all_observations;
 mod all_registrations;
 mod changed_registrations;
+mod claim_batch;
 mod forget_test;
 mod inventories_of;
 mod open_store;
@@ -20,6 +21,7 @@ mod tests_for_paths;
 pub use all_observations::{all_observations, Observation};
 pub use all_registrations::all_registrations;
 pub use changed_registrations::changed_registrations;
+pub use claim_batch::{claim_batch, release_batch};
 pub use registrations_index::{registrations_index, rows_of};
 pub use forget_test::forget_test;
 pub use inventories_of::inventories_of;

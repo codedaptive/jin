@@ -34,6 +34,19 @@ pub fn prove(args: &ProveArgs) -> i32 {
 }
 
 fn prove_inner(args: &ProveArgs, started: Instant) -> Result<Report, String> {
+    if !args.is_batch() || args.plan {
+        return prove_once(args, started);
+    }
+    let ctx_repo = crate::repo::open_repo(&std::env::current_dir().map_err(|e| format!("4:{e}"))?)?;
+    let db = open_store(&ctx_repo.id, OpenMode::Write).map_err(|e| format!("4:{e}"))?;
+    let kind = if args.record { "record" } else { "tool-changed" };
+    crate::store::claim_batch(&db, kind)?;
+    let result = prove_once(args, started);
+    crate::store::release_batch(&db, kind)?;
+    result
+}
+
+fn prove_once(args: &ProveArgs, started: Instant) -> Result<Report, String> {
     let mut ctx = open_context()?;
     ctx.watch = Some(crate::watch::Watch::start(&ctx.repo.top)?);
     let ctx = ctx;
