@@ -30,17 +30,28 @@ pub fn prebuild_cargo(ctx: &Context, roots: &[String]) {
         let Ok(meta) = super::workspace_meta::workspace_meta(ctx, &roots[0]) else { continue };
         let mut args: Vec<String> = ["test", "--no-run", "--message-format=json", "--manifest-path"].map(String::from).to_vec();
         args.push(workspace.join("Cargo.toml").to_string_lossy().into_owned());
+        let mut packages = Vec::new();
         for root in &roots {
             let manifest = ctx.repo.top.join(root).join("Cargo.toml");
             let name = meta["packages"].as_array().into_iter().flatten().find(|p| p["manifest_path"].as_str().map(std::path::Path::new) == Some(manifest.as_path())).and_then(|p| p["name"].as_str());
             if let Some(name) = name {
                 args.push("-p".into());
                 args.push(name.to_string());
+                packages.push((name.to_string(), root.clone()));
             }
         }
         let refs: Vec<&str> = args.iter().map(String::as_str).collect();
-        if let Ok(out) = run_command(&cargo(), &refs, &ctx.repo.top) {
-            let _ = store_builds(ctx, &roots, &out);
+        let Ok(out) = run_command(&cargo(), &refs, &ctx.repo.top) else { continue };
+        if store_builds(ctx, &roots, &out).is_err() {
+            continue;
+        }
+        if let Some(doctests) = super::list_doctests::list_doctests(&workspace, &packages, &meta, &ctx.repo.top) {
+            let mut builds = ctx.builds.lock().unwrap_or_else(|e| e.into_inner());
+            for (root, names) in doctests {
+                if let Some(build) = builds.get_mut(&root) {
+                    build.doctests = Some(names);
+                }
+            }
         }
     }
 }

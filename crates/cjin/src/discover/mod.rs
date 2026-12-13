@@ -7,6 +7,7 @@ mod discover_all;
 mod discover_cargo;
 mod discover_pytest;
 mod discovery;
+mod list_doctests;
 mod list_rows;
 mod test_case;
 mod workspace_meta;

@@ -23,7 +23,9 @@ pub fn discover_cargo(ctx: &Context, runner: &RunnerConfig, root: &str) -> Resul
         }
         rows.extend(rows_from_dep_info(&binary.with_extension("d"), &build.workspace, &ctx.evaluator)?);
     }
-    if build.has_lib {
+    if let (true, Some(names)) = (build.has_lib, &build.doctests) {
+        tests.extend(names.iter().map(|name| format!("{}:{root}/doc/lib::{name}", runner.name)));
+    } else if build.has_lib {
         let manifest = ctx.repo.top.join(root).join("Cargo.toml");
         let out = run_command(&cargo(), &["test", "--doc", "--manifest-path", &manifest.to_string_lossy(), "--", "--list", "--format", "terse"], &ctx.repo.top)?;
         tests.extend(out.lines().filter_map(|l| l.strip_suffix(": test")).map(|name| format!("{}:{root}/doc/lib::{name}", runner.name)));
