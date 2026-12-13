@@ -13,6 +13,7 @@ pub struct Traced {
     pub output: String,
     pub wall: Duration,
     pub reads: BTreeSet<PathBuf>,
+    pub kinds: std::collections::BTreeMap<PathBuf, procio::ReadKind>,
     pub unseen: Vec<String>,
 }
 
@@ -54,5 +55,5 @@ pub fn traced(program: &str, args: &[String], cwd: &Path, keep: &[String], env: 
         Outcome::CouldNotStart { reason } => (None, format!("{program} could not start: {reason}")),
     };
     let unseen = run.unseen.iter().map(|u| format!("{} ({:?})", u.program.display(), u.why)).collect();
-    Traced { code, why, output, wall: run.report.wall, reads: run.read, unseen }
+    Traced { code, why, output, wall: run.report.wall, reads: run.read, kinds: run.kinds, unseen }
 }

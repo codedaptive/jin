@@ -43,11 +43,11 @@ pub(crate) fn run_traced_macos(spec: &RunSpec, clean: &CleanRun) -> Measured<Tra
         Outcome::NotInstalled | Outcome::CouldNotStart { .. } => None,
         _ => Some(root_program(spec, clean)),
     };
-    let (read, unseen) = traced_result(&read_reports(&reports), std::process::id(), root.as_deref());
+    let (read, kinds, unseen) = traced_result(&read_reports(&reports), std::process::id(), root.as_deref());
     if let Err(error) = remove_scratch_home(&folder) {
         let _ = writeln!(io::stderr(), "could not remove the trace folder {}: {error}", folder.display());
     }
-    Measured { run: TracedRun { report, read, unseen }, other_load }
+    Measured { run: TracedRun { report, read, kinds, unseen }, other_load }
 }
 
 /// Makes `jin-trace-<pid>-<nanos>-<counter>` under the system temp folder, its `reports` folder (both mode 0700,

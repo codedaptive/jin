@@ -8,7 +8,7 @@ fn start(ppid: u32, exe: &str) -> ReportRecord {
 }
 
 fn read(base: &str, path: &str) -> ReportRecord {
-    ReportRecord::Read { base: PathBuf::from(base), path: PathBuf::from(path) }
+    ReportRecord::Read { base: PathBuf::from(base), path: PathBuf::from(path), kind: crate::ReadKind::Open }
 }
 
 fn exec(pid: u32, program: &str, base: &str) -> ReportRecord {

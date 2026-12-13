@@ -29,7 +29,7 @@ pub fn discover_pytest(ctx: &Context, runner: &RunnerConfig, root: &str) -> Resu
         .filter(|l| l.contains("::") && !l.starts_with(' '))
         .map(|l| format!("{}:{}", runner.name, l.trim()))
         .collect();
-    let read = rows_from_reads(&run.reads, &ctx.evaluator, &ctx.tracked, &[ctx.pycache()]);
+    let read = rows_from_reads(&run.reads, &run.kinds, &ctx.evaluator, &ctx.tracked, &[ctx.pycache()]);
     if let Some(file) = read.untracked.first() {
         return Err(format!("Listing {root} read {file}, which git does not track. Add it, or stop reading it."));
     }

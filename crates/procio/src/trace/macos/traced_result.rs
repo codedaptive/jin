@@ -1,6 +1,6 @@
 //! `traced_result`: what a traced run read and which of its programs were not seen, from its report files.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use crate::trace::macos::report_record::ReportRecord;
@@ -23,8 +23,9 @@ pub(crate) fn traced_result(
     reports: &[(u32, Vec<ReportRecord>)],
     parent: u32,
     root: Option<&Path>,
-) -> (BTreeSet<PathBuf>, Vec<Unseen>) {
+) -> (BTreeSet<PathBuf>, BTreeMap<PathBuf, crate::ReadKind>, Vec<Unseen>) {
     let mut read = BTreeSet::new();
+    let mut kinds: BTreeMap<PathBuf, crate::ReadKind> = BTreeMap::new();
     let mut unseen = Vec::new();
     if let Some(root) = root {
         let started = reports
@@ -38,8 +39,11 @@ pub(crate) fn traced_result(
     for (owner, records) in reports {
         for (index, record) in records.iter().enumerate() {
             match record {
-                ReportRecord::Read { base, path } => {
-                    read.insert(resolve_read(base, path));
+                ReportRecord::Read { base, path, kind } => {
+                    let resolved = resolve_read(base, path);
+                    let strongest = kinds.get(&resolved).map_or(*kind, |k| (*k).max(*kind));
+                    kinds.insert(resolved.clone(), strongest);
+                    read.insert(resolved);
                 }
                 ReportRecord::Exec { pid, program, base } => {
                     let program = resolve_read(base, program);
@@ -57,7 +61,7 @@ pub(crate) fn traced_result(
             }
         }
     }
-    (read, unseen)
+    (read, kinds, unseen)
 }
 
 /// Whether an `execve`'s new image never loaded the library, given the records after its `X` in the same file: the

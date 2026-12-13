@@ -1,6 +1,6 @@
 //! A row's hash now.
 
-use super::{list_state, version_of, Row, DECL, ENV, LIST, OUT, WT};
+use super::{list_state, version_of, Row, DECL, ENV, LIST, OUT, STAT, WT};
 use crate::repo::{path_state, platform};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -27,6 +27,7 @@ impl Evaluator {
             WT => path_state(&self.top.join(&row.name), false),
             OUT => path_state(Path::new(&row.name), true),
             LIST => list_state(&self.top.join(&row.name)),
+            STAT => exists_as(&self.top.join(&row.name)),
             ENV => std::env::var(&row.name).unwrap_or_else(|_| "-".to_string()),
             DECL if row.name == "platform" => platform(),
             DECL => row.name.strip_prefix("version:").map_or_else(|| "?".to_string(), version_of),
@@ -47,5 +48,14 @@ impl Evaluator {
         let probe = Row::new(kind, name, "");
         let hash = self.current(&probe);
         Row::new(kind, name, hash)
+    }
+}
+
+/// `f` for a file, `d` for a folder, `-` when absent.
+fn exists_as(path: &Path) -> String {
+    match std::fs::metadata(path) {
+        Ok(m) if m.is_dir() => "d".into(),
+        Ok(_) => "f".into(),
+        Err(_) => "-".into(),
     }
 }

@@ -54,7 +54,7 @@ pub fn run_test(ctx: &Context, case: &TestCase) -> Result<TestRun, String> {
         (TestKind::Cargo { name, .. }, code) => cargo_outcome(code, &run.output, name),
     };
     ctx.evaluator.forget();
-    let read = rows_from_reads(&run.reads, &ctx.evaluator, &ctx.tracked, &skip);
+    let read = rows_from_reads(&run.reads, &run.kinds, &ctx.evaluator, &ctx.tracked, &skip);
     let (linkers, unseen): (Vec<&String>, Vec<&String>) = run.unseen.iter().partition(|u| is_linker(u));
     rows.extend(linkers.iter().map(|u| ctx.evaluator.now(crate::rows::OUT, u.split(" (").next().unwrap_or(u))));
     let refused = if !unseen.is_empty() {

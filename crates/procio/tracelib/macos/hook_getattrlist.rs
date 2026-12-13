@@ -3,7 +3,7 @@
 
 use std::ffi::{c_char, c_int, c_uint, c_void};
 
-use crate::record_read::record_read;
+use crate::record_read::record_access;
 use crate::sys::AT_FDCWD;
 
 extern "C" {
@@ -17,6 +17,6 @@ pub(crate) unsafe extern "C" fn hook_getattrlist(
 ) -> c_int {
     // SAFETY: the caller's own arguments, passed on to the call it made.
     let result = unsafe { getattrlist(path, list, buf, size, options) };
-    record_read(AT_FDCWD, path);
+    record_access(b'T', AT_FDCWD, path);
     result
 }

@@ -24,7 +24,7 @@ pub(crate) enum ReportRecord {
         exe: PathBuf,
     },
     /// `R`: a path read, listed or asked about.
-    Read { base: PathBuf, path: PathBuf },
+    Read { base: PathBuf, path: PathBuf, kind: crate::ReadKind },
     /// `X`: process `pid` is about to run `program`.
     Exec { pid: u32, program: PathBuf, base: PathBuf },
     /// `F`: the last `Exec` of this process (an `execve`) failed.

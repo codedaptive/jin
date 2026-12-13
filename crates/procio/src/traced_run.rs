@@ -1,6 +1,6 @@
 //! `TracedRun`: what a traced run returns.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use crate::run_report::RunReport;
@@ -15,6 +15,9 @@ pub struct TracedRun {
     /// resolved at the call against its current folder (or an `*at` call's folder), and unfiltered (the caller
     /// decides what it tracks).
     pub read: BTreeSet<PathBuf>,
+    /// How each path in `read` was used, the strongest use kept (a file opened, a folder listed, or a path only
+    /// looked at); a path with no entry was opened. Only the macOS tracer tells the kinds apart today.
+    pub kinds: BTreeMap<PathBuf, crate::ReadKind>,
     /// Each program whose reads were not seen, and why; empty only when the whole run was seen.
     pub unseen: Vec<Unseen>,
 }

@@ -1,6 +1,8 @@
 //! Rows from what a traced run read.
 
-use super::{Evaluator, Row, OUT, WT};
+use super::{Evaluator, Row, LIST, OUT, STAT, WT};
+use procio::ReadKind;
+use std::collections::BTreeMap;
 use crate::repo::ABSENT;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -11,20 +13,24 @@ pub struct ReadRows {
     pub untracked: Vec<String>,
 }
 
-/// Turns every read into a row: a worktree path into a `wt` row (a file, a folder or an absent path, so a new
-/// module that would shadow an import is caught), a file outside the worktree into an `out` row. Left out: the
+/// Turns every read into a row by how it was used (`kinds`; a path with no kind was opened): a worktree path only
+/// looked at into a `stat` row (whether it exists, so a new module that would shadow an import is caught), a folder
+/// listed into a `list` row (its member names), a file opened into a `wt` row (its contents); a file outside the
+/// worktree into an `out` row. Left out: the
 /// temporary folders and `skip` (the test's scratch home), devices, git's own folders, build output under
 /// `target/`, and bytecode caches. An existing worktree file that is not in `tracked` is refused.
 pub fn rows_from_reads(
     reads: &BTreeSet<PathBuf>,
+    kinds: &BTreeMap<PathBuf, ReadKind>,
     evaluator: &Evaluator,
     tracked: &BTreeSet<String>,
     skip: &[PathBuf],
 ) -> ReadRows {
     let mut out = ReadRows { rows: Vec::new(), untracked: Vec::new() };
     let temp = std::env::temp_dir();
-    for read in reads {
-        let read = canonical(read);
+    for raw in reads {
+        let kind = kinds.get(raw).copied().unwrap_or(ReadKind::Open);
+        let read = canonical(raw);
         if is_noise(&read, &temp, skip) {
             continue;
         }
@@ -33,8 +39,12 @@ pub fn rows_from_reads(
             if rel.is_empty() || is_build_output(&rel) {
                 continue;
             }
-            let row = evaluator.now(WT, rel.clone());
-            if row.hash != ABSENT && row.hash != crate::repo::DIRECTORY && !tracked.contains(&rel) {
+            let row = match kind {
+                ReadKind::Probe => evaluator.now(STAT, &rel),
+                ReadKind::List => evaluator.now(LIST, &rel),
+                ReadKind::Open => evaluator.now(WT, &rel),
+            };
+            if row.kind == WT && row.hash != ABSENT && row.hash != crate::repo::DIRECTORY && !tracked.contains(&rel) {
                 out.untracked.push(rel);
                 continue;
             }

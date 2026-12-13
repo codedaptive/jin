@@ -49,7 +49,7 @@ pub(crate) fn run_traced_windows(spec: &RunSpec, clean: &CleanRun) -> Measured<T
         None => (BTreeSet::new(), vec![Unseen { program: program.to_path_buf(), why: UnseenWhy::NotInjected }]),
     };
     unseen.extend(watch_unseen);
-    Measured { run: TracedRun { report, read, unseen }, other_load }
+    Measured { run: TracedRun { report, read, kinds: Default::default(), unseen }, other_load }
 }
 
 /// Removes the trace folder; a failure is one line on stderr.

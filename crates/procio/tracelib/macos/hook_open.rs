@@ -9,7 +9,7 @@
 
 use std::ffi::{c_char, c_int, c_uint, c_void};
 
-use crate::record_read::record_read;
+use crate::record_read::record_access;
 use crate::sys::AT_FDCWD;
 
 extern "C" {
@@ -21,6 +21,13 @@ extern "C" {
 
 /// The only flag that makes `open` read `mode`; 0x200 is its value in macOS's `<sys/fcntl.h>`.
 const O_CREAT: c_int = 0x200;
+/// macOS's `O_DIRECTORY`: an open that lists a folder.
+const O_DIRECTORY: c_int = 0x100000;
+
+/// `L` for an open of a folder to list it, else `R`.
+fn open_kind(flags: c_int) -> u8 {
+    if flags & O_DIRECTORY != 0 { b'L' } else { b'R' }
+}
 
 #[cfg(target_arch = "aarch64")]
 #[allow(clippy::too_many_arguments)]
@@ -30,7 +37,7 @@ pub(crate) unsafe extern "C" fn hook_open(
 ) -> c_int {
     // SAFETY: the caller's own arguments, passed on to the call it made; `mode` only when it passed one.
     let result = unsafe { real_open(path, flags, mode) };
-    record_read(AT_FDCWD, path);
+    record_access(open_kind(flags), AT_FDCWD, path);
     result
 }
 
@@ -38,7 +45,7 @@ pub(crate) unsafe extern "C" fn hook_open(
 pub(crate) unsafe extern "C" fn hook_open(path: *const c_char, flags: c_int, mode: c_uint) -> c_int {
     // SAFETY: the caller's own arguments, passed on to the call it made; `mode` only when it passed one.
     let result = unsafe { real_open(path, flags, mode) };
-    record_read(AT_FDCWD, path);
+    record_access(open_kind(flags), AT_FDCWD, path);
     result
 }
 
@@ -50,7 +57,7 @@ pub(crate) unsafe extern "C" fn hook_openat(
 ) -> c_int {
     // SAFETY: the caller's own arguments, passed on to the call it made; `mode` only when it passed one.
     let result = unsafe { real_openat(fd, path, flags, mode) };
-    record_read(fd, path);
+    record_access(open_kind(flags), fd, path);
     result
 }
 
@@ -58,14 +65,14 @@ pub(crate) unsafe extern "C" fn hook_openat(
 pub(crate) unsafe extern "C" fn hook_openat(fd: c_int, path: *const c_char, flags: c_int, mode: c_uint) -> c_int {
     // SAFETY: the caller's own arguments, passed on to the call it made; `mode` only when it passed one.
     let result = unsafe { real_openat(fd, path, flags, mode) };
-    record_read(fd, path);
+    record_access(open_kind(flags), fd, path);
     result
 }
 
 pub(crate) unsafe extern "C" fn hook_opendir(path: *const c_char) -> *mut c_void {
     // SAFETY: the caller's own argument, passed on to the call it made.
     let result = unsafe { opendir(path) };
-    record_read(AT_FDCWD, path);
+    record_access(b'L', AT_FDCWD, path);
     result
 }
 

@@ -12,7 +12,7 @@ pub use diff_rows::diff_rows;
 pub use evaluator::Evaluator;
 pub use list_state::list_state;
 pub use registration_key::registration_key;
-pub use row::{Row, DECL, ENV, LIST, OUT, WT};
+pub use row::{Row, DECL, ENV, LIST, OUT, STAT, WT};
 pub use rows_from_dep_info::rows_from_dep_info;
 pub use rows_from_reads::rows_from_reads;
 pub use version_of::version_of;

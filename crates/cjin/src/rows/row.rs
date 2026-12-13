@@ -2,6 +2,8 @@
 
 /// A worktree path (relative, `/`-separated); its hash is its `path_state`.
 pub const WT: &str = "wt";
+/// A worktree path only looked at (stat, access): its hash is whether it exists and as what (`f`, `d` or `-`).
+pub const STAT: &str = "stat";
 /// A path outside the worktree (absolute): the toolchain, the environment, a declared `outside` input; hashed by
 /// size and modification time.
 pub const OUT: &str = "out";

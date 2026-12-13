@@ -22,7 +22,7 @@ pub(crate) fn parse_report(bytes: &[u8]) -> Vec<ReportRecord> {
 /// The record of kind `kind` whose fields start `bytes`, and the bytes after it.
 fn record(kind: u8, bytes: &[u8]) -> Option<(ReportRecord, &[u8])> {
     let count = match kind {
-        b'S' | b'R' => 2,
+        b'S' | b'R' | b'T' | b'L' => 2,
         b'X' => 3,
         b'F' => 0,
         _ => return None,
@@ -37,7 +37,9 @@ fn record(kind: u8, bytes: &[u8]) -> Option<(ReportRecord, &[u8])> {
     let path = |field: &[u8]| PathBuf::from(OsStr::from_bytes(field));
     let record = match (kind, fields.as_slice()) {
         (b'S', [ppid, exe]) => ReportRecord::Start { ppid: pid(ppid)?, exe: path(exe) },
-        (b'R', [base, read]) => ReportRecord::Read { base: path(base), path: path(read) },
+        (b'R', [base, read]) => ReportRecord::Read { base: path(base), path: path(read), kind: crate::ReadKind::Open },
+        (b'T', [base, read]) => ReportRecord::Read { base: path(base), path: path(read), kind: crate::ReadKind::Probe },
+        (b'L', [base, read]) => ReportRecord::Read { base: path(base), path: path(read), kind: crate::ReadKind::List },
         (b'X', [runner, program, base]) => {
             ReportRecord::Exec { pid: pid(runner)?, program: path(program), base: path(base) }
         }
