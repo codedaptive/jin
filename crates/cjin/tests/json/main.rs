@@ -114,6 +114,10 @@ esac
     fixture.config(&format!(
         "[[runner]]\nname='p'\nkind='pytest'\nroots=['sample']\nprogram={program:?}"
     ));
+    let plan = fixture.run(&["prove", "--plan"], 0);
+    assert_eq!(plan["batches"]["tests"], 61);
+    assert_eq!(plan["ran"], 0);
+    assert_eq!(plan["remaining"], 61);
     let value = fixture.run(&["prove"], 5);
     assert_eq!(value["ran"], 60);
     assert_eq!(value["remaining"], 1);
@@ -122,4 +126,10 @@ esac
     assert_eq!(value["batches"]["files"], json!({"new test": 61}));
     assert!(value["batches"]["minutes"].is_number());
     assert_eq!(value["tests"][0]["why"], json!(["new test"]));
+    assert_eq!(value["tests"][60]["outcome"], "unproven");
+    let last = fixture.run(&["prove"], 0);
+    assert_eq!(last["ran"], 1);
+    assert_eq!(last["batches"]["tests"], 1);
+    assert_eq!(last["batches"]["count"], 1);
+    assert_eq!(last["batches"]["files"], json!({"new test": 1}));
 }

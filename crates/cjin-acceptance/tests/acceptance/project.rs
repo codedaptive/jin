@@ -16,7 +16,7 @@ impl Language {
                 let repo = Repo::new(
                     "[[runner]]\nname='py'\nkind='pytest'\nprogram='/opt/homebrew/bin/python3'\nroots=['suite']\n",
                 );
-                repo.write("pytest.ini", "[pytest]\n");
+                repo.write("pytest.ini", "[pytest]\naddopts = --disable-plugin-autoload --assert=plain\n");
                 repo
             }
         }
@@ -62,6 +62,7 @@ impl Language {
         repo
     }
 
+    #[cfg(test)]
     pub fn add(self, repo: &Repo, name: &str, rust: &str, python: &str) {
         match self {
             Rust => repo.write(
@@ -79,7 +80,8 @@ impl Language {
 impl Repo {
     pub fn cargo(roots: &[&str], feedback: &str) -> Self {
         let repo = Self::new(&format!(
-            "[[runner]]\nname='rs'\nkind='cargo'\nroots={roots:?}\n[feedback]\n{feedback}\n"
+            "caller_env=['RUSTC_WRAPPER','CARGO_NET_OFFLINE','CARGO_TARGET_DIR','CARGO_PROFILE_TEST_DEBUG','CARGO_INCREMENTAL']\n\
+             [[runner]]\nname='rs'\nkind='cargo'\nroots={roots:?}\n[feedback]\n{feedback}\n"
         ));
         repo.write("Cargo.toml", &format!("[workspace]\nresolver='2'\nmembers={roots:?}\n"));
         for root in roots {
@@ -89,10 +91,13 @@ impl Repo {
     }
 
     pub fn package(&self, name: &str, extra: &str) {
+        // A stable prerelease distinguishes same-named packages in the shared target.
+        let thread = std::thread::current();
+        let case = thread.name().unwrap_or("drive").replace([':', '_'], "-");
         let package = name.rsplit('/').next().unwrap();
         self.write(
             &format!("{name}/Cargo.toml"),
-            &format!("[package]\nname='{package}'\nversion='0.1.0'\nedition='2021'\n{extra}\n"),
+            &format!("[package]\nname='{package}'\nversion='0.1.0-{case}'\nedition='2021'\n{extra}\n"),
         );
     }
 }

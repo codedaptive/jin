@@ -13,6 +13,12 @@ use cjin_report::Report;
 /// Keeps the report assembled so far. Only prove recognizes explicit refusal tags.
 /// Every untagged error, including watcher or store failures, is a fault.
 pub(crate) fn problem(mut report: Report, error: &str, json: bool, allow_refusal: bool) -> i32 {
+    if let Some(finding) = error.strip_prefix("1:").filter(|_| allow_refusal) {
+        report.exit = 1;
+        report.findings.push(finding.to_owned());
+        println!("{}", if json { report.json() } else { report.text() });
+        return report.exit;
+    }
     let refusal = error.strip_prefix("3:");
     report.exit = if allow_refusal && refusal.is_some() { 3 } else { 4 };
     let message = refusal.or_else(|| error.strip_prefix("4:")).unwrap_or(error);

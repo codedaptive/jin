@@ -14,6 +14,9 @@ pub struct CargoBuild {
     pub workspace: PathBuf,
     pub has_lib: bool,
     pub graph: Vec<Row>,
+    /// The library test harness uses its own dep-info in place of the normal library.
+    pub library_target: Option<String>,
+    pub library: Vec<Row>,
     /// The library's doctest names, when they were listed with the rest of its workspace.
     pub doctests: Option<Vec<String>>,
 }

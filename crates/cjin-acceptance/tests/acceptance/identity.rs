@@ -49,7 +49,10 @@ pub const N: usize = 1;"#,
     );
     let guide = "```rust\nassert_eq!(suite::N, 1);\n```\n\n```rust\nassert!(suite::N > 0);\n```\n";
     repo.write("suite/guide.md", guide);
-    let first = repo.record(2);
+    repo.commit();
+    let recorded = repo.text(&["prove", "--record"], 0);
+    assert_eq!(recorded.lines().filter(|l| l.starts_with("ran pass ")).count(), 2, "{recorded}");
+    let first = repo.prove(2, &[]);
     let ids: Vec<_> = first["tests"]
         .as_array()
         .unwrap()
@@ -57,8 +60,19 @@ pub const N: usize = 1;"#,
         .map(|row| row["test"].as_str().unwrap())
         .collect();
     assert_ne!(ids[0], ids[1]);
-    assert!(ids.iter().all(|id| id.starts_with("rs:suite/doc/lib::")), "{first}");
-    repo.prove(2, &[]);
+    for line in [1, 5] {
+        let id = format!("rs:suite/doc/lib::suite/src/lib.rs - (line {line})");
+        assert!(ids.contains(&id.as_str()), "{first}");
+    }
     repo.write("suite/guide.md", &guide.replace("> 0", ">= 1"));
     repo.prove(2, &ids);
+}
+
+#[test]
+fn ignored_rust_test_is_a_finding_outside_the_inventory() {
+    let repo = Rust.repo();
+    repo.write("suite/tests/skip.rs", "#[ignore] #[test] fn test_skip() { panic!() }");
+    let report = repo.record(0);
+    let finding = report["findings"][0].as_str().unwrap();
+    assert!(finding.contains("ignored") && finding.contains(&Rust.id("skip")), "{report}");
 }

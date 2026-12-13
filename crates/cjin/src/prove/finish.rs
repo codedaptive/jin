@@ -37,26 +37,3 @@ pub(super) fn save_invocation(
     };
     db.save_invocation(&call)
 }
-
-/// Counts batches in plan order using the same time and size limits that govern execution.
-pub(super) fn batches(plan: &cjin_plan::Plan, json: bool) -> cjin_report::Batches {
-    use cjin_limits::{fitting, MAX_ESTIMATE_MS, MAX_TESTS};
-    use cjin_report::finish::{changed_files, file_counts};
-    let tests = plan.to_run.len();
-    let mut estimates = plan.estimate_ms.as_slice();
-    let minutes = estimates.iter().sum::<i64>() as f64 / 60000.0;
-    let mut count = 0;
-    while !estimates.is_empty() {
-        estimates = &estimates[fitting(estimates).max(1)..];
-        count += 1;
-    }
-    let files = file_counts(&plan.to_run);
-    if !json {
-        println!(
-            "This change needs {tests} tests, about {minutes:.1} min, in {count} batches of at most {MAX_TESTS} tests and {} min: {}.",
-            MAX_ESTIMATE_MS / 60000,
-            changed_files(&files)
-        );
-    }
-    cjin_report::Batches { tests, minutes, count, files }
-}

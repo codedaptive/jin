@@ -15,9 +15,8 @@ its own Git repository and exercises the public command.
 | Removing a test drops its ID | `selection::removed_test_leaves_the_inventory` |
 | A runtime data edit selects the reader | `runtime::changed_data_reruns_only_its_reader` |
 | A skip is an error and fails the gate | `runtime::skipping_is_an_error_and_never_proves` |
-| A 61-test change names each batch and exits 5 then 0 | `batches::sixty_one_tests_run_in_two_named_batches` |
-| Editing between batches selects another test | `batches::an_edit_between_batches_selects_another_test` |
-| Combined publication tip needs three batches before the commit gate | `batches::merged_tip_finishes_three_batches_before_the_gate` |
+| A 61-test plan names two batches, and an edit adds just its reader | `batches::sixty_one_tests_need_two_batches` |
+| The merged tip needs three batches and planning cannot prove it | `batches::merged_tip_needs_three_batches` |
 | Tracer startup failure refuses before execution | `runtime::tracer_start_failure_refuses_before_test_execution` |
 | An edit during a run discards its observation | `runtime::editing_an_input_during_the_run_refuses_the_result` |
 | File lookup returns the reader and its result ID | `selection::tests_for_returns_only_the_matching_reader` |
@@ -26,6 +25,10 @@ its own Git repository and exercises the public command.
 
 | Condition | Language-specific case |
 | --- | --- |
+| 61 new tests per language run once across exits 5 and 0, including a newly selected reader | `batch-drive` and `batch-drive python` |
+| The merged tip for each language runs 60, 60 and 1, with a closed gate before every batch | `batch-drive` and `batch-drive python` |
+| Ignored Rust names appear as findings outside the inventory | `identity::ignored_rust_test_is_a_finding_outside_the_inventory` |
+| A test listing its own directory still depends on the members | `runtime::a_user_listing_in_the_collection_directory_still_counts` |
 | New pytest setup affects an existing test | `runtime::new_conftest_changes_an_existing_test` |
 | A new Python module shadows an import | `runtime::a_new_module_shadows_the_original_import` |
 | Python runtime reads exceed 200 files | `runtime::reading_over_two_hundred_worktree_files_gets_wide_feedback` |

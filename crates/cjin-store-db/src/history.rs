@@ -68,3 +68,20 @@ impl History for Database {
             .map_err(|e| e.to_string())
     }
 }
+
+impl Database {
+    /// Reports whether the preceding ordinary proof left work, for the closing batch announcement.
+    pub fn continuing_proof(&self) -> Result<bool, String> {
+        self.0
+            .read(|store| {
+                let calls = store.query("invocations", None, &[], None, None).map_err(Db::kit)?;
+                let latest = calls.iter().max_by_key(|r| text_of(r, "id"));
+                Ok(latest.is_some_and(|r| {
+                    text_of(r, "kind") == "prove"
+                        && int_of(r, "refused") == 0
+                        && int_of(r, "picked") > int_of(r, "answered") + int_of(r, "ran")
+                }))
+            })
+            .map_err(|e| e.to_string())
+    }
+}

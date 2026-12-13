@@ -27,19 +27,29 @@ pub fn begin(ctx: &Execution<'_>) -> std::time::SystemTime {
     started
 }
 /// Runs a prepared test and refuses uncertain observations.
-pub fn execute(ctx: &Execution<'_>, case: &TestCase, started: std::time::SystemTime, command: Command) -> Result<TestRun, String> {
+pub fn execute(
+    ctx: &Execution<'_>,
+    case: &TestCase,
+    started: std::time::SystemTime,
+    command: Command,
+    classify: impl FnOnce(&mut std::collections::BTreeMap<PathBuf, &'static str>),
+) -> Result<TestRun, String> {
     let Command { program, args, cwd, env, mut rows, graph } = command;
     rows.push(ctx.evaluator.now(DECL, "platform"));
     for var in &ctx.config.caller_env {
         rows.push(ctx.evaluator.now(ENV, var));
     }
-    let run = ctx.tracer.trace(&program, &args, &cwd, &ctx.config.caller_env, &env, TEST_DEADLINE, ctx.tools);
+    let mut run = ctx.tracer.trace(&program, &args, &cwd, &ctx.config.caller_env, &env, TEST_DEADLINE, ctx.tools);
+    if run.unseen.iter().any(|e| !e.ends_with(" (Protected)")) {
+        return Err(format!("4:the tracer could not see {}; its reads are unknown.", run.unseen.join(", ")));
+    }
     let (outcome, why) = match (&case.kind, run.code) {
         (_, None) => ("error".to_string(), run.why.clone()),
         (TestKind::Pytest { .. }, code) => pytest_outcome(code, &run.output),
         (TestKind::Cargo { name, .. }, code) => cargo_outcome(code, &run.output, name),
     };
     ctx.evaluator.forget();
+    classify(&mut run.kinds);
     let read = ctx.evaluator.rows_from_reads(&run.reads, &run.kinds, ctx.tracked);
     let mut unseen = Vec::new();
     for entry in &run.unseen {

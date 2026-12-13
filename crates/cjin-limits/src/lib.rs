@@ -23,3 +23,25 @@ pub fn fitting(estimates: &[i64]) -> usize {
 
 /// Each test's deadline (spec section 9).
 pub const TEST_DEADLINE: Duration = Duration::from_secs(30);
+
+/// Estimated minutes and number of invocations for the same selection in both report formats.
+pub fn batch_totals(estimates: &[i64]) -> (f64, usize) {
+    let minutes = estimates.iter().sum::<i64>() as f64 / 60000.0;
+    let mut rest = estimates;
+    let mut batches = 0;
+    while !rest.is_empty() {
+        rest = &rest[fitting(rest).max(1)..];
+        batches += 1;
+    }
+    (minutes, batches)
+}
+
+/// Summarizes the current selection, including the final partial batch after a fresh diff.
+pub fn batch_message(estimates: &[i64], changed: &str) -> Option<String> {
+    let count = estimates.len();
+    let (minutes, batches) = batch_totals(estimates);
+    (count > 0).then(|| format!(
+        "This change needs {count} tests, about {minutes:.1} min, in {batches} batches of at most {MAX_TESTS} tests and {} min: {changed}.",
+        MAX_ESTIMATE_MS / 60000
+    ))
+}

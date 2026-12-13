@@ -1,0 +1,77 @@
+"""Keep finder probes and distinguish framework scans from listings made by tests."""
+
+import importlib.machinery
+import os
+import sys
+
+destination = sys.argv.pop(1)
+root = os.getcwd() + os.sep
+framework = set()
+explicit = set()
+finder = importlib.machinery.FileFinder
+original = finder.find_spec
+
+
+def observe(event, args):
+    if event not in ("os.listdir", "os.scandir"):
+        return
+    path = args[0] if args else None
+    if isinstance(path, int):
+        return
+    path = os.path.abspath(os.fsdecode(path or "."))
+    if not path.startswith(root):
+        return
+    caller = sys._getframe(1)
+    module = caller.f_globals.get("__name__")
+    name = caller.f_code.co_name
+    if caller.f_code is finder._fill_cache.__code__ or (
+        module == "_pytest.pathlib" and name == "scandir"
+        and caller.f_back is not None
+        and caller.f_back.f_globals.get("__name__") in ("_pytest.main", "_pytest.python")
+    ):
+        framework.add(path)
+    else:
+        explicit.add(path)
+
+
+def find_spec(self, fullname, target=None):
+    """Probe candidates hidden by FileFinder's cached listing in loader order."""
+    spec = original(self, fullname, target)
+    if (os.path.abspath(self.path) + os.sep).startswith(root):
+        base = os.path.join(self.path, fullname.rpartition(".")[2])
+        for stem in (os.path.join(base, "__init__"), base):
+            for suffix, _ in self._loaders:
+                candidate = stem + suffix
+                if spec and candidate == spec.origin:
+                    return spec
+                try:
+                    os.stat(candidate)
+                except OSError:
+                    pass
+    return spec
+
+
+sys.addaudithook(observe)
+finder.find_spec = find_spec
+import pytest
+
+
+class SelectedNode:
+    """Pytest asks about siblings only after accepting the requested path and its parents."""
+
+    @pytest.hookimpl(tryfirst=True)
+    def pytest_ignore_collect(self, collection_path, config):
+        # Keep pytest from probing unrelated siblings when running one explicit node.
+        requested = os.path.abspath(sys.argv[-1].split("::", 1)[0])
+        path = os.path.abspath(collection_path)
+        if path != requested and not requested.startswith(path + os.sep):
+            return True
+        return None
+
+
+try:
+    sys.exit(pytest.main(sys.argv[1:], plugins=[SelectedNode()]))
+finally:
+    with open(destination, "xb") as stream:
+        for directory in framework - explicit:
+            stream.write(os.fsencode(directory) + b"\0")

@@ -64,6 +64,10 @@ both!(deleted_source_names_the_stranded_test, |lang| {
     let out = repo.text(&["prove"], 1);
     let expected = format!("{} tests {}, which no longer exists", lang.id("one"), lang.source());
     assert!(out.contains(&expected), "{out}");
+    let report = repo.json(&["prove"], 1);
+    assert_eq!(report.get("refusal"), Some(&serde_json::Value::Null), "{report}");
+    assert!(report["findings"][0].as_str().unwrap().contains(&expected), "{report}");
+    assert!(report["tests"].is_array() && report["feedback"].is_array(), "{report}");
 });
 
 both!(removed_test_leaves_the_inventory, |lang| {

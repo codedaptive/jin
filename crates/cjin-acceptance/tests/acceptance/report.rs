@@ -10,9 +10,8 @@ impl Repo {
         let stdout = String::from_utf8_lossy(&out.stdout);
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert_eq!(out.status.code(), Some(exit), "{stdout}{stderr}");
-        let json = stdout.lines().last().unwrap_or_default();
-        let report: Value = serde_json::from_str(json).unwrap_or_else(|e| panic!("{e}: {stdout}{stderr}"));
-        if args[0] == "prove" {
+        let report: Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {stdout}{stderr}"));
+        if matches!(args[0], "prove" | "proven") {
             assert_eq!(report["exit"], exit, "{report}");
         }
         report

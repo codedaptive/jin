@@ -107,6 +107,12 @@ fn build_of(runner: &Cargo, root: &str, out: &str) -> Result<CargoBuild, String>
     for line in out.lines() {
         let Ok(m) = serde_json::from_str::<serde_json::Value>(line) else { continue };
         let ours = m["manifest_path"].as_str().map(PathBuf::from) == Some(wanted.clone());
+        if ours {
+            if let Some(rows) = super::library::library_rows(&m, &build.workspace, runner.ctx.evaluator)? {
+                build.library_target = m["target"]["name"].as_str().map(String::from);
+                build.library = rows;
+            }
+        }
         let is_test = m["reason"] == "compiler-artifact" && m["profile"]["test"] == true && ours;
         let (Some(exe), Some(name)) = (m["executable"].as_str(), m["target"]["name"].as_str()) else { continue };
         let kinds = m["target"]["kind"].as_array().cloned().unwrap_or_default();
@@ -121,6 +127,7 @@ fn build_of(runner: &Cargo, root: &str, out: &str) -> Result<CargoBuild, String>
             build.binaries.insert(format!("{kind}/{name}"), PathBuf::from(exe));
         }
     }
+    super::library::separate_profiles(&mut build, runner.ctx.evaluator)?;
     Ok(build)
 }
 

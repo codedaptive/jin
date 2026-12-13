@@ -52,8 +52,11 @@ impl Repo {
         let mut cmd = Command::new(program);
         cmd.current_dir(&self.root)
             .env_remove("CJIN_CONFIG")
+            .env("CARGO", env!("CARGO"))
+            .env("CARGO_PROFILE_TEST_DEBUG", "0")
+            .env("CARGO_INCREMENTAL", "0")
             .env("CJIN_STATE_DIR", self.home.path().join("state"))
-            .env("CARGO_TARGET_DIR", self.home.path().join("build"));
+            .env("CARGO_TARGET_DIR", self.home.path().parent().unwrap().join("cargo-target"));
         cmd
     }
 

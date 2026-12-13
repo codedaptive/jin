@@ -9,9 +9,9 @@ use ccsrv_db::OpenMode;
 use cjin_discovery::discover_all;
 use cjin_evaluator::platform;
 use cjin_feedback::tests_per_package;
-use cjin_limits::fitting;
+use cjin_limits::{batch_message, batch_totals, fitting};
 use cjin_plan::recheck_answers;
-use cjin_report::finish::exit_code;
+use cjin_report::finish::{changed_files, exit_code, file_counts};
 use cjin_report::Report;
 use cjin_rows::RowSource;
 use cjin_store::*;
@@ -72,6 +72,21 @@ fn prove_once(args: &ProveArgs, started: Instant, report: &mut Report) -> Result
         db.save_finding("ignored", "", &[], &message)?;
         report.findings.push(message);
     }
+    let fit = fitting(&planned.estimate_ms);
+    let batched = fit < planned.to_run.len();
+    let announce = !args.is_batch()
+        && !planned.to_run.is_empty()
+        && (!planned.environment_only || args.plan)
+        && (batched || db.continuing_proof().map_err(|e| format!("4:{e}"))?);
+    if args.json && (announce || (args.is_batch() && batched)) {
+        let (minutes, count) = batch_totals(&planned.estimate_ms);
+        report.batches = Some(cjin_report::Batches { tests: planned.to_run.len(), minutes, count, files: file_counts(&planned.to_run) });
+    } else if !args.json && announce {
+        let changed = changed_files(&file_counts(&planned.to_run));
+        if let Some(message) = batch_message(&planned.estimate_ms, &changed) {
+            println!("{message}");
+        }
+    }
     if args.plan {
         if !args.json {
             for (case, why) in &planned.to_run {
@@ -90,11 +105,6 @@ fn prove_once(args: &ProveArgs, started: Instant, report: &mut Report) -> Result
             return Ok(());
         }
     }
-    let fit = fitting(&planned.estimate_ms);
-    let batched = fit < planned.to_run.len();
-    if batched && (args.json || !args.is_batch()) {
-        report.batches = Some(super::finish::batches(&planned, args.json));
-    }
     let cases = &planned.to_run[..fit];
     let roots: Vec<String> = cases
         .iter()
@@ -111,7 +121,8 @@ fn prove_once(args: &ProveArgs, started: Instant, report: &mut Report) -> Result
     } else {
         ran_feedback(&runners.cargo, &ctx, &db, &report.ran, &per_package)?
     };
-    report.remaining = left + planned.to_run.len() - fit;
+    report.pending = planned.to_run.split_off(fit - left);
+    report.remaining = report.pending.len();
     ctx.evaluator.forget();
     recheck_answers(&|r| ctx.evaluator.current(r), &db, report)?;
     report.exit = exit_code(report, &refusals);
