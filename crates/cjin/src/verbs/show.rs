@@ -6,8 +6,8 @@ use crate::store::{all_registrations, open_store};
 use ccsrv_db::{text_of, Db, OpenMode};
 use std::collections::BTreeSet;
 
-/// `--gaps`: every tracked source file no test is registered on. `--findings` (the default): the findings, newest
-/// last.
+/// `--gaps`: every tracked source file no test is registered on. Otherwise the findings, newest last, then the
+/// repository summary.
 pub fn show(args: &[String]) -> i32 {
     let gaps = args.iter().any(|a| a == "--gaps");
     let shown = (|| -> Result<Vec<String>, String> {
@@ -22,9 +22,13 @@ pub fn show(args: &[String]) -> i32 {
         db.read(|store| {
             let mut rows = store.query("findings", None, &[], None, None).map_err(Db::kit)?;
             rows.sort_by_key(|r| ccsrv_db::int_of(r, "time"));
-            Ok(rows.iter().map(|r| format!("{}: {}", text_of(r, "kind"), text_of(r, "message"))).collect())
+            Ok(rows.iter().map(|r| format!("{}: {}", text_of(r, "kind"), text_of(r, "message"))).collect::<Vec<_>>())
         })
         .map_err(|e| e.to_string())
+        .and_then(|mut lines| {
+            lines.extend(super::summary::summary(&db)?);
+            Ok(lines)
+        })
     })();
     match shown {
         Ok(lines) => {
