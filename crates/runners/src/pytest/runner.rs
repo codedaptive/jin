@@ -7,6 +7,7 @@ use super::pytest_version_probe::pytest_version_probe;
 use super::pytest_versions::pytest_versions;
 use super::reach_unplaced::reach_unplaced;
 use super::read_times::read_times;
+use crate::runner::CANNOT_NAME;
 use crate::runner::Runner;
 
 pub(crate) const RUNNER: Runner = Runner {
@@ -20,7 +21,7 @@ pub(crate) const RUNNER: Runner = Runner {
     broken_phrases: BROKEN_PHRASES,
     results_file: false,
     named_command: Some(failed_command),
-    reach_command: Some(|run, files, _folder, _at_top| failed_command(run, files)),
+    reach_command: Some(|run, files, _, _| failed_command(run, files).ok_or_else(|| CANNOT_NAME.to_string())),
     reach_filter: None,
     reach_unplaced: reach_unplaced(),
     build_seconds: None,

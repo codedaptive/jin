@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 use std::process;
 
 use super::run_token::RunToken;
-use super::run_token_name::run_token_name;
 use super::run_token_random::random;
 
 const ATTEMPTS: u32 = 8;
@@ -19,7 +18,7 @@ impl RunToken {
         let mut last = io::Error::from(ErrorKind::AlreadyExists);
         for attempt in 0..ATTEMPTS {
             if attempt > 0 {
-                path = folder.join(run_token_name(pid, random(attempt)));
+                path = folder.join(receipts::run_token_name(pid, random(attempt)));
             }
             let missing = missing_folders(&folder);
             if missing.len() > made.len() {

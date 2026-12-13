@@ -1,8 +1,3 @@
-//! `RUNNER`: the go runner's place in the seam (spec s10).
-//!
-//! No sibling unit tests: it holds no logic. Each function it names has its own tests, and the zone test
-//! `tests/run_check/go.rs` reads it through the registry.
-
 use super::broken_phrases::BROKEN_PHRASES;
 use super::go_read::go_read;
 use super::go_version_probe::go_version_probe;
@@ -12,9 +7,9 @@ use super::pinning_files::pinning_files;
 use super::reach_command::reach_command;
 use super::reach_unplaced::reach_unplaced;
 use super::read_times::read_times;
+use crate::runner::CANNOT_NAME;
 use crate::runner::Runner;
 
-/// A `go test` check: its output is read, plain or `-json`, it needs `go`, and it records go's version.
 pub(crate) const RUNNER: Runner = Runner {
     name: "go",
     pinning_files: pinning_files(),
@@ -26,12 +21,12 @@ pub(crate) const RUNNER: Runner = Runner {
     broken_phrases: BROKEN_PHRASES,
     results_file: false,
     named_command: Some(named_command),
-    reach_command: Some(reach_command),
+    reach_command: Some(|run, files, folder, at_top| {
+        reach_command(run, files, folder, at_top).ok_or_else(|| CANNOT_NAME.to_string())
+    }),
     reach_filter: None,
     reach_unplaced: reach_unplaced(),
     build_seconds: None,
-    // with a go.work, go reads every used module's go.mod, and their requirements take part in version
-    // selection for the tested module, so they are inputs, not only way-finding.
     way_finding: None,
     read_times: Some(|log, _| read_times(log)),
 };

@@ -3,6 +3,7 @@ mod broken_phrases;
 mod build_errors;
 mod build_seconds;
 mod cargo_compiled;
+mod cargo_name_words;
 mod cargo_read;
 mod cargo_test_parts;
 mod cargo_verdict;
@@ -12,15 +13,20 @@ mod could_not_execute;
 mod failed_command;
 mod failure_details;
 mod failures_list_name;
+mod has_bin_path;
 mod has_doc_test;
+mod has_path_attribute;
 mod is_flag;
+mod lib_path;
 mod libtest_line;
 mod libtest_section;
 mod libtest_section_binary_counts;
 mod libtest_section_read;
 mod libtest_section_settle;
 mod libtest_summary;
+mod libtest_words;
 mod manifest_entries;
+mod module_filter;
 mod nextest_line;
 mod offline_cold_cache;
 mod package_lib;
@@ -30,8 +36,11 @@ mod parse_version;
 mod pinning_files;
 mod ran_no_tests;
 mod reach_command;
+mod reach_package;
 mod reach_unplaced;
 mod reach_words;
+mod reached;
+mod reached_file;
 mod read_tests;
 mod read_times;
 mod runner;
@@ -50,6 +59,8 @@ mod build_seconds_tests;
 #[cfg(test)]
 mod cargo_compiled_tests;
 #[cfg(test)]
+mod cargo_name_words_tests;
+#[cfg(test)]
 mod cargo_verdict_tests;
 #[cfg(test)]
 mod could_not_execute_tests;
@@ -60,7 +71,13 @@ mod failure_details_tests;
 #[cfg(test)]
 mod failures_list_name_tests;
 #[cfg(test)]
+mod has_bin_path_tests;
+#[cfg(test)]
 mod has_doc_test_tests;
+#[cfg(test)]
+mod has_path_attribute_tests;
+#[cfg(test)]
+mod lib_path_tests;
 #[cfg(test)]
 mod libtest_line_tests;
 #[cfg(test)]
@@ -71,6 +88,10 @@ mod libtest_section_read_tests;
 mod libtest_section_settle_tests;
 #[cfg(test)]
 mod libtest_summary_tests;
+#[cfg(test)]
+mod libtest_words_tests;
+#[cfg(test)]
+mod module_filter_tests;
 #[cfg(test)]
 mod nextest_line_tests;
 #[cfg(test)]
@@ -89,6 +110,8 @@ mod pinning_files_tests;
 mod ran_no_tests_tests;
 #[cfg(test)]
 mod reach_words_tests;
+#[cfg(test)]
+mod reached_file_tests;
 #[cfg(test)]
 mod read_tests_tests;
 #[cfg(test)]

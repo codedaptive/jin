@@ -25,6 +25,7 @@ pub use cover::{Absence, CoveredCode, EntriesReader, FolderRead, InputState, Out
 pub use entry::{TestEntry, TestOutcome, TestTime};
 pub use learn::{learn_check_with_token, LearnRun};
 pub use reach::run_reach_and_versions;
+pub use reach::{reach_command_or_reason, run_reach_or_reason};
 pub use reach::{reach_command, reach_filter, reach_unplaced};
 pub use run::{build_time_from_log, narrows, pinning_files_for, probed_words, skipped_names, tool_versions};
 pub use run::{run_token_folder, CheckRun, RunOptions, RunToken, Watch};
