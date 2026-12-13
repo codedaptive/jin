@@ -38,6 +38,10 @@ pub fn run_test(ctx: &Context, case: &TestCase) -> Result<TestRun, String> {
             } else {
                 let binary = build.binaries.get(&format!("{kind}/{target}")).ok_or_else(|| format!("{root} has no {kind} target {target}"))?;
                 rows.extend(rows_from_dep_info(&binary.with_extension("d"), &build.workspace, &ctx.evaluator)?);
+                let built = std::fs::metadata(binary).and_then(|m| m.modified()).map_err(|e| format!("{}: {e}", binary.display()))?;
+                if let Some(file) = changed_since(ctx, &rows, &[], built) {
+                    return Err(format!("{file} changed after {} was built. Prove again when nothing is editing the tree.", case.id));
+                }
                 let copy = validated_copy(ctx, binary)?;
                 let dir = ctx.repo.top.join(root);
                 let env = vec![("CARGO_MANIFEST_DIR".to_string(), dir.to_string_lossy().into_owned())];
