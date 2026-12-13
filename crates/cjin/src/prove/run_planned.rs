@@ -28,7 +28,7 @@ pub fn run_planned(ctx: &Context, db: &Db, cases: &[(TestCase, Vec<String>)], st
         }
         let result_id = record(db, case, &run)?;
         let seconds = run.duration_ms as f64 / 1000.0;
-        ran.push(Ran { case: case.clone(), outcome: run.outcome, why_error: run.why, seconds, result_id, output: run.output, rows: run.rows, why: why.clone(), duration_ms: run.duration_ms });
+        ran.push(Ran { case: case.clone(), outcome: run.outcome, why_error: run.why, seconds, result_id, output: run.output, rows: run.rows.iter().cloned().chain(run.group.iter().flat_map(|g| g.2.iter().cloned())).collect(), why: why.clone(), duration_ms: run.duration_ms });
     }
     Ok((ran, 0, refusals))
 }
@@ -45,6 +45,7 @@ fn record(db: &Db, case: &TestCase, run: &TestRun) -> Result<String, String> {
         outcome: &run.outcome,
         output: &run.output,
         caller: "cjin",
+        group: run.group.as_ref().map(|(n, h, m)| (n.as_str(), h.as_str(), m.as_slice())),
     };
     let id = save_run(db, &saved)?;
     let file = vec![case.file()];

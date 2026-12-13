@@ -3,7 +3,7 @@
 use super::{answer_of, Answer};
 use crate::context::Context;
 use crate::discover::TestCase;
-use crate::rows::{diff_rows, DECL, OUT};
+use crate::rows::{DECL, OUT};
 use crate::store::{all_observations, changed_registrations, registrations_index, rows_of};
 use ccsrv_db::Db;
 
@@ -20,6 +20,8 @@ pub struct Plan {
 /// The plan for `tests`: the diff and lookup give the registrations a change touches; a test with an untouched
 /// registration is answered from that registration's observations; the rest run.
 pub fn plan(ctx: &Context, db: &Db, tests: Vec<TestCase>) -> Result<Plan, String> {
+    let groups = crate::store::all_groups(db)?;
+    ctx.evaluator.add_groups(groups.clone());
     let affected = changed_registrations(db, &ctx.evaluator)?;
     let index = registrations_index(db)?;
     let observations = all_observations(db)?;
@@ -40,8 +42,10 @@ pub fn plan(ctx: &Context, db: &Db, tests: Vec<TestCase>) -> Result<Plan, String
             Some((key, _, _)) => rows_of(db, &case.id, key)?,
             None => Vec::new(),
         };
-        let diff = diff_rows(&changed, &ctx.evaluator);
-        let why: Vec<String> = if diff.is_empty() { vec!["new test".into()] } else { diff.iter().map(|r| r.name.clone()).collect() };
+        let diff = crate::rows::changed_members(&changed, &groups, &ctx.evaluator);
+        let mut why: Vec<String> = if diff.is_empty() { vec!["new test".into()] } else { diff.iter().map(|r| r.name.clone()).collect() };
+        why.sort();
+        why.dedup();
         out.environment_only &= !diff.is_empty() && diff.iter().all(|r| r.kind == OUT || r.kind == DECL);
         out.estimate_ms.push(newest.map_or(1000, |r| r.1));
         out.to_run.push((case, why));

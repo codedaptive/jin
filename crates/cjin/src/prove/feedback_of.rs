@@ -31,11 +31,16 @@ pub fn ran_feedback(ctx: &Context, db: &Db, ran: &[Ran], per_package: &BTreeMap<
 /// The feedback on tests that would run (a limit refusal, `--plan`), from their stored registrations.
 pub fn planned_feedback(ctx: &Context, db: &Db, to_run: &[(TestCase, Vec<String>)], per_package: &BTreeMap<String, usize>) -> Result<Vec<Feedback>, String> {
     let regs = all_registrations(db)?;
+    let groups = crate::store::all_groups(db)?;
+    let expanded: std::collections::HashMap<String, Vec<crate::rows::Row>> = to_run
+        .iter()
+        .filter_map(|(case, _)| regs.by_test.get(&case.id).and_then(|r| r.values().max_by_key(|rows| rows.len())).map(|rows| (case.id.clone(), crate::rows::expand_groups(rows, &groups))))
+        .collect();
     let empty = Vec::new();
     let looked: Vec<Looked> = to_run
         .iter()
         .map(|(case, why)| {
-            let rows = regs.by_test.get(&case.id).and_then(|r| r.values().max_by_key(|rows| rows.len())).unwrap_or(&empty);
+            let rows = expanded.get(&case.id).unwrap_or(&empty);
             let duration_ms = *regs.duration_ms.get(&case.id).unwrap_or(&0);
             Looked { id: &case.id, rows, duration_ms, why, pytest: matches!(case.kind, TestKind::Pytest { .. }) }
         })

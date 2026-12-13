@@ -12,4 +12,6 @@ pub struct TestRun {
     pub duration_ms: i64,
     pub rows: Vec<Row>,
     pub refused: Option<String>,
+    /// The package's compilation graph, registered through the one group row in `rows`: (name, hash, members).
+    pub group: Option<(String, String, Vec<Row>)>,
 }

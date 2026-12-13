@@ -15,7 +15,9 @@ pub fn show(args: &[String]) -> i32 {
         let db = open_store(&ctx.repo.id, OpenMode::ReadOnly)?;
         if gaps {
             let regs = all_registrations(&db)?;
-            let read: BTreeSet<&str> = regs.by_test.values().flat_map(|r| r.values()).flatten().filter(|r| r.kind == WT).map(|r| r.name.as_str()).collect();
+            let groups = crate::store::all_groups(&db)?;
+            let members: Vec<crate::rows::Row> = groups.values().flatten().cloned().collect();
+            let read: BTreeSet<&str> = regs.by_test.values().flat_map(|r| r.values()).flatten().chain(members.iter()).filter(|r| r.kind == WT).map(|r| r.name.as_str()).collect();
             let source = |f: &&String| [".py", ".rs", ".go", ".swift", ".ts", ".php", ".pl"].iter().any(|e| f.ends_with(e));
             return Ok(ctx.tracked.iter().filter(source).filter(|f| !read.contains(f.as_str())).map(|f| format!("{f} is read by no test.")).collect());
         }

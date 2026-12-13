@@ -94,8 +94,11 @@ pub fn feedback(looked: &[Looked], verb: &str, tests_per_package: &BTreeMap<Stri
 /// The number of existing `.rs` worktree files per package folder (the nearest folder above each file with a `Cargo.toml`).
 fn rust_files_by_package(rows: &[Row], top: &Path) -> BTreeMap<String, usize> {
     let mut counts = BTreeMap::new();
-    for row in rows.iter().filter(|r| r.kind == WT && r.name.ends_with(".rs") && r.hash != crate::repo::ABSENT) {
-        let mut dir = Path::new(&row.name).parent();
+    let distinct: std::collections::BTreeSet<&Row> = rows.iter().filter(|r| r.kind == WT && r.name.ends_with(".rs") && r.hash != crate::repo::ABSENT).collect();
+    let names: std::collections::BTreeSet<&str> = distinct.iter().map(|r| r.name.as_str()).collect();
+    for row in names.into_iter().map(|name| Row::new(WT, name, "")) {
+        let name = row.name.clone();
+        let mut dir = Path::new(&name).parent();
         while let Some(d) = dir {
             if top.join(d).join("Cargo.toml").is_file() {
                 *counts.entry(d.to_string_lossy().into_owned()).or_insert(0) += 1;

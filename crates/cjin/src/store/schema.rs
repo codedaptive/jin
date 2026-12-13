@@ -34,6 +34,11 @@ pub fn schema() -> SchemaDeclaration {
         ),
         t("findings", vec![C::text("id"), C::text("kind"), C::text("test"), C::text("files"), C::text("message"), C::int("time")], &["id"]),
         t("row_hashes", row_cols(), &["kind", "name", "hash"]),
+        t(
+            "groups",
+            vec![C::text("name"), C::text("hash"), C::text("kind"), C::text("member"), C::text("member_hash")],
+            &["name", "hash", "kind", "member"],
+        ),
         t("claims", vec![C::text("kind"), C::int("pid"), C::int("time")], &["kind"]),
         t("recordings", vec![C::text("platform"), C::int("tests"), C::int("completed")], &["platform"]),
     ];
@@ -44,5 +49,6 @@ pub fn schema() -> SchemaDeclaration {
         index("registration_rows_test", "registration_rows", &["test"]),
         index("paths_name", "paths", &["kind", "name"]),
         index("observations_test", "observations", &["test", "key"]),
+        index("groups_member", "groups", &["kind", "member", "member_hash"]),
     ])
 }

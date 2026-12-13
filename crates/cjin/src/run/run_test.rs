@@ -3,7 +3,7 @@
 use super::{cargo_outcome, pytest_outcome, traced_with, TestRun};
 use crate::context::Context;
 use crate::discover::{build_cargo, build_level_rows, cargo, TestCase, TestKind};
-use crate::rows::{rows_from_dep_info, rows_from_reads, DECL, ENV};
+use crate::rows::{rows_from_dep_info, rows_from_reads, Row, DECL, ENV};
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -21,6 +21,7 @@ pub fn run_test(ctx: &Context, case: &TestCase) -> Result<TestRun, String> {
     ctx.evaluator.forget();
     let runner = ctx.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
     let mut rows = Vec::new();
+    let mut graph: Option<(String, Vec<Row>)> = None;
     let (program, args, cwd, env, skip) = match &case.kind {
         TestKind::Pytest { node } => {
             let python = runner.program.clone().unwrap_or_else(|| "python3".into());
@@ -30,7 +31,9 @@ pub fn run_test(ctx: &Context, case: &TestCase) -> Result<TestRun, String> {
         }
         TestKind::Cargo { root, kind, target, name } => {
             let build = build_cargo(ctx, root)?;
-            rows.extend(build.graph.iter().cloned());
+            if !build.graph.is_empty() {
+                graph = Some((format!("cargo:{root}"), build.graph.clone()));
+            }
             rows.extend(build_level_rows(ctx, root));
             if kind == "doc" {
                 let manifest = ctx.repo.top.join(root).join("Cargo.toml").to_string_lossy().into_owned();
@@ -44,7 +47,7 @@ pub fn run_test(ctx: &Context, case: &TestCase) -> Result<TestRun, String> {
                 let built = std::fs::metadata(binary).and_then(|m| m.modified()).map_err(|e| format!("{}: {e}", binary.display()))?;
                 if let Some(file) = changed_since(ctx, &compiled, &[], built) {
                     let why = format!("{file} changed after {} was built. Prove again when nothing is editing the tree.", case.id);
-                    return Ok(TestRun { outcome: "error".into(), why: why.clone(), output: String::new(), duration_ms: 0, rows: Vec::new(), refused: Some(why) });
+                    return Ok(TestRun { outcome: "error".into(), why: why.clone(), output: String::new(), duration_ms: 0, rows: Vec::new(), refused: Some(why), group: None });
                 }
                 rows.extend(compiled);
                 let copy = validated_copy(ctx, binary)?;
@@ -69,7 +72,9 @@ pub fn run_test(ctx: &Context, case: &TestCase) -> Result<TestRun, String> {
     let read = rows_from_reads(&run.reads, &run.kinds, &ctx.evaluator, &ctx.tracked, &skip);
     let (linkers, unseen): (Vec<&String>, Vec<&String>) = run.unseen.iter().partition(|u| is_inert(u));
     rows.extend(linkers.iter().map(|u| ctx.evaluator.now(crate::rows::OUT, u.split(" (").next().unwrap_or(u))));
-    let edited = changed_since(ctx, &rows, &read.rows, started).or_else(|| watched_change(ctx, &rows, &read.rows));
+    let graph_rows: Vec<Row> = graph.as_ref().map(|g| g.1.clone()).unwrap_or_default();
+    let before: Vec<Row> = rows.iter().chain(graph_rows.iter()).cloned().collect();
+    let edited = changed_since(ctx, &before, &read.rows, started).or_else(|| watched_change(ctx, &before, &read.rows));
     let refused = if let Some(file) = edited {
         Some(format!("{file} changed while {} ran. Prove again when nothing is editing the tree.", case.id))
     } else if !unseen.is_empty() {
@@ -78,10 +83,16 @@ pub fn run_test(ctx: &Context, case: &TestCase) -> Result<TestRun, String> {
     } else {
         read.untracked.first().map(|f| format!("{} read {f}, which git does not track. Add it to git, or stop reading it.", case.id))
     };
-    rows.extend(read.rows);
+    let in_group: std::collections::BTreeSet<(String, String)> = graph_rows.iter().map(|r| (r.kind.clone(), r.name.clone())).collect();
+    rows.extend(read.rows.into_iter().filter(|r| !in_group.contains(&(r.kind.clone(), r.name.clone()))));
+    let group = graph.map(|(name, members)| {
+        let row = crate::rows::group_row(&name, &members);
+        rows.push(row.clone());
+        (name, row.hash, members)
+    });
     rows.sort();
     rows.dedup_by(|a, b| a.kind == b.kind && a.name == b.name);
-    Ok(TestRun { outcome, why, output: run.output, duration_ms: run.wall.as_millis() as i64, rows, refused })
+    Ok(TestRun { outcome, why, output: run.output, duration_ms: run.wall.as_millis() as i64, rows, refused, group })
 }
 
 /// The validated binary copied into Jin's private folder under its own hash, read-only, so a build that replaces

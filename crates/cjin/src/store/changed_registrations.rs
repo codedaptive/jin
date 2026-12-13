@@ -15,8 +15,9 @@ pub fn changed_registrations(db: &Db, evaluator: &Evaluator) -> Result<BTreeSet<
         }
         let mut affected = BTreeSet::new();
         for ((kind, name), hashes) in by_name {
-            let now = evaluator.current(&Row::new(&kind, name.clone(), ""));
-            for hash in hashes.iter().filter(|h| **h != now) {
+            // A group's hash now depends on which stored group it is, so each stored hash is evaluated.
+            let changed: Vec<&String> = hashes.iter().filter(|h| evaluator.current(&Row::new(&kind, name.clone(), h.as_str())) != **h).collect();
+            for hash in changed {
                 let which = all_eq("paths", &[("kind", &kind), ("name", &name), ("hash", hash)]);
                 for row in store.query("paths", Some(&which), &[], None, None).map_err(Db::kit)? {
                     affected.insert((text_of(&row, "test"), text_of(&row, "key")));

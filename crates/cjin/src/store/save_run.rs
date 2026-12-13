@@ -14,6 +14,8 @@ pub struct SavedRun<'a> {
     pub outcome: &'a str,
     pub output: &'a str,
     pub caller: &'a str,
+    /// A group row's members to store once: (name, hash, members).
+    pub group: Option<(&'a str, &'a str, &'a [Row])>,
 }
 
 /// Writes the registration (kept when it exists), its rows, its reverse-index rows, the observation (always
@@ -30,6 +32,9 @@ pub fn save_run(db: &Db, run: &SavedRun) -> Result<String, String> {
             store.upsert("paths", values(&fields, &[]), &keys(&["kind", "name", "hash", "test", "key"])).map_err(Db::kit)?;
             let distinct = [("kind", row.kind.as_str()), ("name", row.name.as_str()), ("hash", row.hash.as_str())];
             store.upsert("row_hashes", values(&distinct, &[]), &keys(&["kind", "name", "hash"])).map_err(Db::kit)?;
+        }
+        if let Some((name, hash, members)) = run.group {
+            super::save_group(store, name, hash, members)?;
         }
         let observation = values(
             &[("id", &id), ("test", run.test), ("key", run.key), ("outcome", run.outcome), ("caller", run.caller)],

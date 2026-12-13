@@ -7,10 +7,11 @@ use ccsrv_db::Db;
 /// The median number of worktree files per test (newest registration of each), and the five broadest tests.
 pub fn summary(db: &Db) -> Result<Vec<String>, String> {
     let regs = all_registrations(db)?;
+    let groups = crate::store::all_groups(db)?;
     let mut sizes: Vec<(usize, &String)> = regs
         .by_test
         .iter()
-        .filter_map(|(test, keys)| keys.values().map(|rows| rows.iter().filter(|r| r.kind == WT).count()).max().map(|n| (n, test)))
+        .filter_map(|(test, keys)| keys.values().map(|rows| crate::rows::expand_groups(rows, &groups).iter().filter(|r| r.kind == WT).count()).max().map(|n| (n, test)))
         .collect();
     if sizes.is_empty() {
         return Ok(vec!["No test is recorded.".into()]);

@@ -11,6 +11,8 @@ pub const OUT: &str = "out";
 pub const LIST: &str = "list";
 /// An environment variable from `caller_env`; its hash is the value.
 pub const ENV: &str = "env";
+/// A group of rows stored once (`group_row`); its hash is the digest of its members' hashes.
+pub const GROUP: &str = "group";
 /// A declaration: a tool's version (`version:<command>`) or the platform.
 pub const DECL: &str = "decl";
 
