@@ -47,6 +47,7 @@ pub fn run_test(ctx: &Context, case: &TestCase) -> Result<TestRun, String> {
     for var in &ctx.config.caller_env {
         rows.push(ctx.evaluator.now(ENV, var.clone()));
     }
+    let started = std::time::SystemTime::now();
     let run = traced_with(&program, &args, &cwd, &ctx.config.caller_env, &env, TEST_DEADLINE, ctx.tools.as_deref());
     let (outcome, why) = match (&case.kind, run.code) {
         (_, None) => ("error".to_string(), run.why.clone()),
@@ -57,7 +58,10 @@ pub fn run_test(ctx: &Context, case: &TestCase) -> Result<TestRun, String> {
     let read = rows_from_reads(&run.reads, &run.kinds, &ctx.evaluator, &ctx.tracked, &skip);
     let (linkers, unseen): (Vec<&String>, Vec<&String>) = run.unseen.iter().partition(|u| is_inert(u));
     rows.extend(linkers.iter().map(|u| ctx.evaluator.now(crate::rows::OUT, u.split(" (").next().unwrap_or(u))));
-    let refused = if !unseen.is_empty() {
+    let edited = changed_since(ctx, &rows, &read.rows, started);
+    let refused = if let Some(file) = edited {
+        Some(format!("{file} changed while {} ran. Prove again when nothing is editing the tree.", case.id))
+    } else if !unseen.is_empty() {
         let names: Vec<&str> = unseen.iter().map(|u| u.as_str()).collect();
         Some(format!("the tracer could not see {}; its reads are unknown.", names.join(", ")))
     } else {
@@ -113,4 +117,16 @@ fn is_inert(unseen: &str) -> bool {
     let name = std::path::Path::new(program).file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
     ["true", "false", "sleep", "ps", "kill", "uname", "date", "hostname", "id", "whoami", "cc", "c++", "clang", "clang++", "ld", "ld64", "xcrun", "ar"]
         .contains(&name.as_str())
+}
+
+/// The first worktree input (of the build rows taken before the run, or of what the run read) modified since
+/// `started`: its result is thrown away, since it may have read a file in one state and be registered on another.
+fn changed_since(ctx: &Context, before: &[crate::rows::Row], read: &[crate::rows::Row], started: std::time::SystemTime) -> Option<String> {
+    use crate::rows::{LIST, STAT, WT};
+    before
+        .iter()
+        .chain(read)
+        .filter(|r| r.kind == WT || r.kind == LIST || r.kind == STAT)
+        .find(|r| std::fs::metadata(ctx.repo.top.join(&r.name)).and_then(|m| m.modified()).is_ok_and(|t| t >= started))
+        .map(|r| r.name.clone())
 }

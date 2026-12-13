@@ -84,12 +84,19 @@ fn prove_inner(args: &ProveArgs, started: Instant) -> Result<Report, String> {
     Ok(report)
 }
 
-/// Re-reads the outcomes of the answered tests in a fresh read, so a dispute or failure another process recorded
+/// Before success, matches every test it answered or ran again, reading the tree afresh and the outcomes in a
+/// fresh read: a file edited during the `prove` refuses it, and a failure or dispute another process recorded
 /// meanwhile under a matching registration is seen.
 fn recheck_answers(ctx: &crate::context::Context, db: &ccsrv_db::Db, report: &mut Report) -> Result<(), String> {
-    let cases: Vec<_> = report.answered.iter().map(|(c, _)| c.clone()).collect();
-    let fresh = plan(ctx, db, cases)?;
-    report.answered = fresh.answered;
+    ctx.evaluator.forget();
+    let answered: Vec<_> = report.answered.iter().map(|(c, _)| c.clone()).collect();
+    let ran: Vec<_> = report.ran.iter().map(|r| r.case.clone()).collect();
+    let fresh = plan(ctx, db, answered.iter().chain(ran.iter()).cloned().collect())?;
+    if let Some((case, why)) = fresh.to_run.first() {
+        return Err(format!("{} changed while this prove ran ({} no longer matches). Prove again when nothing is editing the tree.", why.join(", "), case.id));
+    }
+    let ids: std::collections::BTreeSet<&String> = answered.iter().map(|c| &c.id).collect();
+    report.answered = fresh.answered.into_iter().filter(|(c, _)| ids.contains(&c.id)).collect();
     Ok(())
 }
 
