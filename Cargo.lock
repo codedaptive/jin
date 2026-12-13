@@ -220,6 +220,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cjin-acceptance"
+version = "1.0.0-rc.1"
+dependencies = [
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "cli"
 version = "1.0.0-rc.1"
 dependencies = [
