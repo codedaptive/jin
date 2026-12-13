@@ -1,11 +1,12 @@
-//! Building one test-only package's test binaries.
+//! Building one package's test binaries.
 
+use super::cargo_graph::cargo_graph;
 use crate::context::{CargoBuild, Context};
 use crate::run::run_command;
 use std::path::PathBuf;
 
-/// `cargo test --no-run` for the package at `root`, once per invocation: each test target's binary. A failed
-/// build is an error.
+/// `cargo test --no-run` for the package at `root`, once per invocation: each test binary by `<kind>/<target>`,
+/// and the package's local compilation graph. A failed build is an error.
 pub fn build_cargo(ctx: &Context, root: &str) -> Result<CargoBuild, String> {
     if let Some(build) = ctx.builds.lock().unwrap_or_else(|e| e.into_inner()).get(root) {
         return Ok(build.clone());
@@ -15,12 +16,18 @@ pub fn build_cargo(ctx: &Context, root: &str) -> Result<CargoBuild, String> {
     let out = run_command(&cargo(), &["test", "--no-run", "--message-format=json", "--manifest-path", &manifest], &ctx.repo.top)?;
     let located = run_command(&cargo(), &["locate-project", "--workspace", "--message-format", "plain", "--manifest-path", &manifest], &ctx.repo.top)?;
     let workspace = PathBuf::from(located.trim()).parent().map(PathBuf::from).unwrap_or_else(|| ctx.repo.top.clone());
-    let mut build = CargoBuild { workspace, ..CargoBuild::default() };
+    let (graph, has_lib) = cargo_graph(ctx, root)?;
+    let mut build = CargoBuild { workspace, has_lib, graph, ..CargoBuild::default() };
+    let wanted = ctx.repo.top.join(root).join("Cargo.toml");
     for line in out.lines() {
-        let Ok(message) = serde_json::from_str::<serde_json::Value>(line) else { continue };
-        let is_test = message["reason"] == "compiler-artifact" && message["profile"]["test"] == true;
-        if let (true, Some(exe), Some(name)) = (is_test, message["executable"].as_str(), message["target"]["name"].as_str()) {
-            build.binaries.insert(name.to_string(), PathBuf::from(exe));
+        let Ok(m) = serde_json::from_str::<serde_json::Value>(line) else { continue };
+        let ours = m["manifest_path"].as_str().map(PathBuf::from) == Some(wanted.clone());
+        let is_test = m["reason"] == "compiler-artifact" && m["profile"]["test"] == true && ours;
+        let (Some(exe), Some(name)) = (m["executable"].as_str(), m["target"]["name"].as_str()) else { continue };
+        let kinds = m["target"]["kind"].as_array().cloned().unwrap_or_default();
+        let kind = if kinds.iter().any(|k| k == "test") { "test" } else if kinds.iter().any(|k| k == "lib" || k == "bin" || k == "proc-macro") { "unit" } else { continue };
+        if is_test {
+            build.binaries.insert(format!("{kind}/{name}"), PathBuf::from(exe));
         }
     }
     ctx.builds.lock().unwrap_or_else(|e| e.into_inner()).insert(root.to_string(), build.clone());

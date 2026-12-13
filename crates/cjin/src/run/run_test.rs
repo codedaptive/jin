@@ -2,8 +2,8 @@
 
 use super::{cargo_outcome, pytest_outcome, traced, TestRun};
 use crate::context::Context;
-use crate::discover::{build_cargo, TestCase, TestKind};
-use crate::rows::{rows_from_dep_info, rows_from_reads, ENV, DECL, WT};
+use crate::discover::{build_cargo, build_level_rows, cargo, TestCase, TestKind};
+use crate::rows::{rows_from_dep_info, rows_from_reads, DECL, ENV};
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -22,19 +22,25 @@ pub fn run_test(ctx: &Context, case: &TestCase) -> Result<TestRun, String> {
             let args = ["-m", "pytest", "-p", "no:cacheprovider", "-q", node.as_str()].map(String::from).to_vec();
             (python, args, ctx.repo.top.clone(), crate::discover::python_env(ctx), vec![ctx.pycache()])
         }
-        TestKind::Cargo { root, target, name } => {
+        TestKind::Cargo { root, kind, target, name } => {
             let build = build_cargo(ctx, root)?;
-            let binary = build.binaries.get(target).ok_or_else(|| format!("{root} has no test target {target}"))?;
-            rows.extend(rows_from_dep_info(&binary.with_extension("d"), &build.workspace, &ctx.evaluator)?);
-            for file in [format!("{root}/Cargo.toml"), "Cargo.lock".into(), "rust-toolchain.toml".into()] {
-                rows.push(ctx.evaluator.now(WT, file));
+            rows.extend(build.graph.iter().cloned());
+            rows.extend(build_level_rows(ctx, root));
+            if kind == "doc" {
+                let manifest = ctx.repo.top.join(root).join("Cargo.toml").to_string_lossy().into_owned();
+                // rustdoc does not match doctest names with --exact; the full name is the filter, and the outcome checks that
+                // exactly the named doctest ran.
+                let args = ["test", "--doc", "--manifest-path", &manifest, "--", name.as_str()].map(String::from).to_vec();
+                (cargo(), args, ctx.repo.top.clone(), toolchain_env(), Vec::new())
+            } else {
+                let binary = build.binaries.get(&format!("{kind}/{target}")).ok_or_else(|| format!("{root} has no {kind} target {target}"))?;
+                rows.extend(rows_from_dep_info(&binary.with_extension("d"), &build.workspace, &ctx.evaluator)?);
+                let copy = validated_copy(ctx, binary)?;
+                let dir = ctx.repo.top.join(root);
+                let env = vec![("CARGO_MANIFEST_DIR".to_string(), dir.to_string_lossy().into_owned())];
+                let args = vec![name.clone(), "--exact".into(), "--test-threads=1".into()];
+                (copy.to_string_lossy().into_owned(), args, dir, env, vec![ctx.bin_dir()])
             }
-            rows.push(ctx.evaluator.now(DECL, "version:rustc -vV"));
-            let copy = validated_copy(ctx, binary)?;
-            let dir = ctx.repo.top.join(root);
-            let env = vec![("CARGO_MANIFEST_DIR".to_string(), dir.to_string_lossy().into_owned())];
-            let args = vec![name.clone(), "--exact".into(), "--test-threads=1".into()];
-            (copy.to_string_lossy().into_owned(), args, dir, env, vec![ctx.bin_dir()])
         }
     };
     rows.push(ctx.evaluator.now(DECL, "platform"));
@@ -45,12 +51,15 @@ pub fn run_test(ctx: &Context, case: &TestCase) -> Result<TestRun, String> {
     let (outcome, why) = match (&case.kind, run.code) {
         (_, None) => ("error".to_string(), run.why.clone()),
         (TestKind::Pytest { .. }, code) => pytest_outcome(code, &run.output),
-        (TestKind::Cargo { .. }, code) => cargo_outcome(code, &run.output),
+        (TestKind::Cargo { name, .. }, code) => cargo_outcome(code, &run.output, name),
     };
     ctx.evaluator.forget();
     let read = rows_from_reads(&run.reads, &ctx.evaluator, &ctx.tracked, &skip);
-    let refused = if !run.unseen.is_empty() {
-        Some(format!("the tracer could not see {}; its reads are unknown.", run.unseen.join(", ")))
+    let (linkers, unseen): (Vec<&String>, Vec<&String>) = run.unseen.iter().partition(|u| is_linker(u));
+    rows.extend(linkers.iter().map(|u| ctx.evaluator.now(crate::rows::OUT, u.split(" (").next().unwrap_or(u))));
+    let refused = if !unseen.is_empty() {
+        let names: Vec<&str> = unseen.iter().map(|u| u.as_str()).collect();
+        Some(format!("the tracer could not see {}; its reads are unknown.", names.join(", ")))
     } else {
         read.untracked.first().map(|f| format!("{} read {f}, which git does not track. Add it to git, or stop reading it.", case.id))
     };
@@ -85,4 +94,20 @@ fn set_read_only_executable(path: &std::path::Path) -> Result<(), String> {
 #[cfg(not(unix))]
 fn set_read_only_executable(_path: &std::path::Path) -> Result<(), String> {
     Ok(())
+}
+
+/// What cargo needs under a scratch home: the real toolchain and cargo homes.
+fn toolchain_env() -> Vec<(String, String)> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let get = |var: &str, default: &str| std::env::var(var).unwrap_or_else(|_| format!("{home}/{default}"));
+    vec![("CARGO_HOME".into(), get("CARGO_HOME", ".cargo")), ("RUSTUP_HOME".into(), get("RUSTUP_HOME", ".rustup"))]
+}
+
+/// Until Jin carries its own compiler and linker copies (spec section 8), the system's C compiler driver and linker,
+/// which macOS protects from the tracer, are accepted unseen when a doctest links: they read build artifacts, not
+/// test inputs, and each is registered by its path.
+fn is_linker(unseen: &str) -> bool {
+    let program = unseen.split(" (").next().unwrap_or(unseen);
+    let name = std::path::Path::new(program).file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
+    ["cc", "c++", "clang", "clang++", "ld", "ld64", "xcrun", "ar"].contains(&name.as_str())
 }

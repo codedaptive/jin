@@ -3,6 +3,7 @@
 use super::limits::{fitting, MAX_ESTIMATE_MS, MAX_TESTS};
 use super::report::Report;
 use super::run_planned::run_planned;
+use super::feedback_of::{planned_feedback, ran_feedback, tests_per_package};
 use super::{plan, ProveArgs};
 use crate::context::open_context;
 use crate::discover::discover_all;
@@ -40,13 +41,15 @@ fn prove_inner(args: &ProveArgs, started: Instant) -> Result<Report, String> {
     }
     let (tests, _relisted) = discover_all(&ctx, &db)?;
     let inventory = tests.len();
+    let per_package = tests_per_package(&tests);
     let mut planned = plan(&ctx, &db, tests)?;
-    let mut report = Report { exit: 0, inventory, answered: std::mem::take(&mut planned.answered), ran: Vec::new(), remaining: 0, refusal: None, findings: Vec::new() };
+    let mut report = Report { exit: 0, inventory, answered: std::mem::take(&mut planned.answered), ran: Vec::new(), remaining: 0, refusal: None, findings: Vec::new(), feedback: Vec::new() };
     if args.plan {
         for (case, why) in &planned.to_run {
             println!("would run {} ({})", case.id, why.join(", "));
         }
         report.remaining = planned.to_run.len();
+        report.feedback = planned_feedback(&ctx, &db, &planned.to_run, &per_package)?;
         return Ok(report);
     }
     if planned.environment_only && !args.is_batch() {
@@ -59,11 +62,13 @@ fn prove_inner(args: &ProveArgs, started: Instant) -> Result<Report, String> {
         report.exit = 3;
         let minutes = planned.estimate_ms.iter().sum::<i64>() as f64 / 60000.0;
         report.refusal = Some(format!("This change needs {} tests, about {minutes:.1} min (the limit is {MAX_TESTS} tests and {} min): {}. Split the change or the tests.", planned.to_run.len(), MAX_ESTIMATE_MS / 60000, changed_files(&planned.to_run)));
+        report.feedback = planned_feedback(&ctx, &db, &planned.to_run, &per_package)?;
         return Ok(report);
     }
-    let cases: Vec<_> = planned.to_run.iter().take(fit).map(|(c, _)| c.clone()).collect();
+    let cases: Vec<_> = planned.to_run.iter().take(fit).cloned().collect();
     let (ran, left, refusals) = run_planned(&ctx, &db, &cases, started)?;
     report.ran = ran;
+    report.feedback = ran_feedback(&ctx, &db, &report.ran, &per_package)?;
     report.remaining = left + planned.to_run.len() - fit;
     recheck_answers(&ctx, &db, &mut report)?;
     report.exit = exit_code(&report, &refusals);

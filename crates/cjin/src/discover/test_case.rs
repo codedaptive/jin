@@ -7,12 +7,12 @@ use crate::config::RunnerConfig;
 pub enum TestKind {
     /// `pytest <node>`.
     Pytest { node: String },
-    /// `<binary of target in package root> --exact <name>`.
-    Cargo { root: String, target: String, name: String },
+    /// Kind `test` or `unit`: `<binary of target> <name> --exact`; kind `doc`: `cargo test --doc -- --exact <name>`.
+    Cargo { root: String, kind: String, target: String, name: String },
 }
 
-/// A test: its stable id (`<runner>:<node id>` for pytest, `<runner>:<package>/<target>::<name>` for cargo),
-/// its runner and how to run it.
+/// A test: its stable id (`<runner>:<node id>` for pytest, `<runner>:<package>/<kind>/<target>::<name>` for
+/// cargo, so equal names in two targets or kinds never meet), its runner and how to run it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TestCase {
     pub id: String,
@@ -28,8 +28,9 @@ impl TestCase {
             "pytest" => TestKind::Pytest { node: rest.to_string() },
             _ => {
                 let (path, name) = rest.split_once("::")?;
-                let (root, target) = path.rsplit_once('/')?;
-                TestKind::Cargo { root: root.to_string(), target: target.to_string(), name: name.to_string() }
+                let mut parts = path.rsplitn(3, '/');
+                let (target, kind, root) = (parts.next()?, parts.next()?, parts.next()?);
+                TestKind::Cargo { root: root.into(), kind: kind.into(), target: target.into(), name: name.into() }
             }
         };
         Some(TestCase { id: id.to_string(), runner: runner.name.clone(), kind })
@@ -39,7 +40,8 @@ impl TestCase {
     pub fn file(&self) -> String {
         match &self.kind {
             TestKind::Pytest { node } => node.split("::").next().unwrap_or(node).to_string(),
-            TestKind::Cargo { root, target, .. } => format!("{root}/tests/{target}.rs"),
+            TestKind::Cargo { root, kind, target, .. } if kind == "test" => format!("{root}/tests/{target}.rs"),
+            TestKind::Cargo { root, .. } => format!("{root}/src"),
         }
     }
 }

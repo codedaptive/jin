@@ -10,8 +10,13 @@ pub fn pytest_outcome(code: Option<i32>, output: &str) -> (String, String) {
     verdict(code, passed, failed, other, summary.unwrap_or("no summary"))
 }
 
-/// libtest's verdict on one `--exact` name, from its `test result:` line.
-pub fn cargo_outcome(code: Option<i32>, output: &str) -> (String, String) {
+/// libtest's verdict on one test `name`, from its `test result:` line; an error unless the run reports exactly that
+/// test by name.
+pub fn cargo_outcome(code: Option<i32>, output: &str, name: &str) -> (String, String) {
+    let named = output.lines().filter(|l| l.starts_with("test ") && l.contains(" ... ")).collect::<Vec<_>>();
+    if named.len() != 1 || !named[0].starts_with(&format!("test {name} ... ")) {
+        return ("error".into(), format!("the runner did not run exactly {name}"));
+    }
     let summary = output.lines().rev().find(|l| l.trim_start().starts_with("test result:"));
     let count = |word: &str| summary.map_or(0, |line| count_before(line, word));
     let (passed, failed) = (count("passed"), count("failed"));
