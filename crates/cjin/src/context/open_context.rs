@@ -23,6 +23,6 @@ pub fn open_context() -> Result<Context, String> {
     let untracked: Vec<String> = untracked.iter().map(|p| p.to_string_lossy().replace('\\', "/")).collect();
     let visible: std::collections::BTreeSet<String> = tracked.iter().cloned().chain(untracked.into_iter().filter(|p| !p.ends_with('/'))).collect();
     let evaluator = Evaluator::with_visible(&repo.top, CommitTree::from_paths(visible.iter()));
-    let tools = None;
+    let tools = super::tool_copies::tool_copies(&state);
     Ok(Context { repo, config, tracked, visible, evaluator, state, builds: Mutex::new(HashMap::new()), tools, watch: None, metadata: Mutex::new(HashMap::new()) })
 }

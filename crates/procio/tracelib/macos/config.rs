@@ -9,6 +9,8 @@ pub(crate) struct Config {
     pub(crate) library: PathBuf,
     /// `JIN_TRACE_DIR` at load: the folder of per-process report files.
     pub(crate) reports: PathBuf,
+    /// `JIN_TOOLS` at load: Jin's traceable copies of protected programs (`substitute`), passed on to children.
+    pub(crate) tools: Option<PathBuf>,
 }
 
 /// Set once by the constructor when `JIN_TRACE_DIR` is set; unset, every hook passes its call straight through.

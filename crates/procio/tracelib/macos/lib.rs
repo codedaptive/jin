@@ -26,6 +26,7 @@ mod record_bytes;
 mod record_exec;
 mod record_read;
 mod report_fd;
+mod substitute;
 mod sys;
 #[path = "../../src/trace/macos/trace_env.rs"]
 mod trace_env;

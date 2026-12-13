@@ -24,7 +24,8 @@ extern "C" fn init() {
         else {
             return;
         };
-        let config = Config { library: PathBuf::from(OsStr::from_bytes(library)), reports: PathBuf::from(reports) };
+        let tools = env::var_os("JIN_TOOLS").filter(|dir| !dir.is_empty()).map(PathBuf::from);
+        let config = Config { library: PathBuf::from(OsStr::from_bytes(library)), reports: PathBuf::from(reports), tools };
         if CONFIG.set(config).is_ok() {
             if let Some(config) = CONFIG.get() {
                 report_fd(config);

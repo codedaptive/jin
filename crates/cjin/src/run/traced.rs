@@ -31,6 +31,7 @@ pub fn traced_with(program: &str, args: &[String], cwd: &Path, keep: &[String], 
     if let Some(tools) = tools {
         let path = format!("{}:{}", tools.display(), std::env::var("PATH").unwrap_or_default());
         cmd.env.push(("PATH".into(), path.into()));
+        cmd.env.push(("JIN_TOOLS".into(), tools.as_os_str().to_owned()));
     }
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);

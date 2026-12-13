@@ -5,6 +5,7 @@ use std::ffi::{c_char, c_int, c_void};
 use crate::config::CONFIG;
 use crate::quietly::quietly;
 use crate::record_exec::record_exec;
+use crate::substitute::{substitute, Substitute};
 use crate::traced_envp::traced_envp;
 
 extern "C" {
@@ -21,8 +22,18 @@ pub(crate) unsafe extern "C" fn hook_posix_spawn(
     argv: *const *const c_char, envp: *const *const c_char,
 ) -> c_int {
     let mut traced = None;
-    quietly(|| traced = CONFIG.get().and_then(|config| traced_envp(config, envp)));
+    let mut sub = None;
+    quietly(|| {
+        let Some(config) = CONFIG.get() else { return };
+        traced = traced_envp(config, envp);
+        if traced.is_some() {
+            sub = substitute(config, path, argv);
+        }
+    });
     let env = traced.as_ref().map_or(envp, |(_, pointers)| pointers.as_ptr());
+    let sub_argv = sub.as_ref().and_then(Substitute::argv_ptrs);
+    let path = sub.as_ref().map_or(path, |s| s.path.as_ptr());
+    let argv = sub_argv.as_ref().map_or(argv, |a| a.as_ptr());
     let mut own = 0;
     let child = if pid.is_null() { &mut own as *mut c_int } else { pid };
     // SAFETY: the caller's arguments, with `child` a valid pid slot and `env` either its own envp or one whose

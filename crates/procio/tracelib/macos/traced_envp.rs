@@ -26,13 +26,17 @@ pub(crate) fn traced_envp(config: &Config, envp: *const *const c_char) -> Option
         let bytes = unsafe { CStr::from_ptr(entry) }.to_bytes();
         if let Some(value) = bytes.strip_prefix(b"DYLD_INSERT_LIBRARIES=") {
             existing = Some(OsStr::from_bytes(value));
-        } else if !bytes.starts_with(b"JIN_TRACE_DIR=") {
+        } else if !bytes.starts_with(b"JIN_TRACE_DIR=") && !bytes.starts_with(b"JIN_TOOLS=") {
             kept.push(entry);
         }
         // SAFETY: `entry` was not the null terminator, so the next element is still in the array.
         at = unsafe { at.add(1) };
     }
-    let added = trace_env(&config.library, &config.reports, existing)
+    let mut pairs = trace_env(&config.library, &config.reports, existing);
+    if let Some(tools) = &config.tools {
+        pairs.push(("JIN_TOOLS".into(), tools.as_os_str().to_owned()));
+    }
+    let added = pairs
         .into_iter()
         .map(|(name, value)| {
             let mut entry = name.into_vec();
