@@ -19,30 +19,35 @@ pub fn build_cargo(ctx: &Context, root: &str) -> Result<CargoBuild, String> {
 }
 
 /// Builds the test binaries of every package of `roots` not built yet in this invocation, in one cargo run per
-/// workspace (much faster than one per package). A failed build is left for `build_cargo` to report per package.
+/// workspace (much faster than one per package). Each run selects every configured cargo root of that workspace,
+/// not only the ones wanted, so cargo unifies features the same way every time and never rebuilds a dependency
+/// for a different package set. A package that fails to build is left for `build_cargo` to report.
 pub fn prebuild_cargo(ctx: &Context, roots: &[String]) {
     let todo: Vec<String> = roots.iter().filter(|r| !ctx.builds.lock().unwrap_or_else(|e| e.into_inner()).contains_key(*r)).cloned().collect();
     let mut by_workspace: std::collections::BTreeMap<PathBuf, Vec<String>> = std::collections::BTreeMap::new();
     for root in todo {
         by_workspace.entry(super::workspace_meta::workspace_of(ctx, &root)).or_default().push(root);
     }
-    for (workspace, roots) in by_workspace {
-        let Ok(meta) = super::workspace_meta::workspace_meta(ctx, &roots[0]) else { continue };
-        let mut args: Vec<String> = ["test", "--no-run", "--message-format=json", "--manifest-path"].map(String::from).to_vec();
+    let all_roots: Vec<&String> = ctx.config.runners.iter().filter(|r| r.kind == "cargo").flat_map(|r| &r.roots).collect();
+    for (workspace, wanted) in by_workspace {
+        let Ok(meta) = super::workspace_meta::workspace_meta(ctx, &wanted[0]) else { continue };
+        let mut args: Vec<String> = ["test", "--no-run", "--keep-going", "--message-format=json", "--manifest-path"].map(String::from).to_vec();
         args.push(workspace.join("Cargo.toml").to_string_lossy().into_owned());
         let mut packages = Vec::new();
-        for root in &roots {
+        for root in all_roots.iter().filter(|r| super::workspace_meta::workspace_of(ctx, r) == workspace) {
             let manifest = ctx.repo.top.join(root).join("Cargo.toml");
             let name = meta["packages"].as_array().into_iter().flatten().find(|p| p["manifest_path"].as_str().map(std::path::Path::new) == Some(manifest.as_path())).and_then(|p| p["name"].as_str());
             if let Some(name) = name {
                 args.push("-p".into());
                 args.push(name.to_string());
-                packages.push((name.to_string(), root.clone()));
+                packages.push((name.to_string(), root.to_string()));
             }
         }
-        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
-        let Ok(out) = run_command(&cargo(), &refs, &ctx.repo.top) else { continue };
-        if store_builds(ctx, &roots, &out).is_err() {
+        let output = std::process::Command::new(cargo()).args(&args).current_dir(&ctx.repo.top).output();
+        let Ok(output) = output else { continue };
+        let out = String::from_utf8_lossy(&output.stdout);
+        let built: Vec<String> = wanted.iter().filter(|root| has_test_artifact(ctx, root, &out)).cloned().collect();
+        if store_builds(ctx, &built, &out).is_err() || !output.status.success() {
             continue;
         }
         if let Some(doctests) = super::list_doctests::list_doctests(&workspace, &packages, &meta, &ctx.repo.top) {
@@ -54,6 +59,14 @@ pub fn prebuild_cargo(ctx: &Context, roots: &[String]) {
             }
         }
     }
+}
+
+/// Whether cargo's JSON `out` holds a test binary of the package at `root`.
+fn has_test_artifact(ctx: &Context, root: &str, out: &str) -> bool {
+    let wanted = ctx.repo.top.join(root).join("Cargo.toml");
+    out.lines().filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok()).any(|m| {
+        m["reason"] == "compiler-artifact" && m["profile"]["test"] == true && m["manifest_path"].as_str().map(PathBuf::from) == Some(wanted.clone())
+    })
 }
 
 /// Records, for each of `roots`, the test binaries cargo's JSON `out` reports for it and its compilation graph.
