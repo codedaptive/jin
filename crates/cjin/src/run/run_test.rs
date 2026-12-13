@@ -126,7 +126,7 @@ fn toolchain_env() -> Vec<(String, String)> {
 fn is_inert(unseen: &str) -> bool {
     let program = unseen.split(" (").next().unwrap_or(unseen);
     let name = std::path::Path::new(program).file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
-    ["true", "false", "sleep", "ps", "kill", "uname", "date", "hostname", "id", "whoami", "cc", "c++", "clang", "clang++", "ld", "ld64", "xcrun", "ar"]
+    ["true", "false", "sleep", "ps", "kill", "uname", "date", "hostname", "id", "whoami", "vm_stat", "sysctl", "sw_vers", "getconf", "cc", "c++", "clang", "clang++", "ld", "ld64", "xcrun", "ar"]
         .contains(&name.as_str())
 }
 
