@@ -6,7 +6,8 @@ const USAGE: &str = "usage: cjin prove [--record] [--plan] [--json] [--tool-chan
        cjin proven [<commit>] [--json]
        cjin tests-for <file>... [--json]
        cjin forget <test> --because <reason>
-       cjin show [--gaps | --findings]";
+       cjin show [--gaps | --findings]
+       cjin --version";
 
 /// Runs the verb in `args` and returns its exit code.
 pub(crate) fn dispatch(args: &[String]) -> i32 {
@@ -27,6 +28,12 @@ pub(crate) fn dispatch(args: &[String]) -> i32 {
         "tests-for" => super::tests_for::tests_for(rest),
         "forget" => super::forget::forget(rest),
         "show" => super::show::show(rest),
+        "version" | "--version" | "-V" => {
+            // The build id comes from CJIN_BUILD at release build time only (spec section 15: test builds embed no
+            // repository identification).
+            println!("cjin {} ({})", env!("CARGO_PKG_VERSION"), option_env!("CJIN_BUILD").unwrap_or("dev"));
+            0
+        }
         "help" | "--help" | "-h" => {
             println!("{USAGE}");
             0
