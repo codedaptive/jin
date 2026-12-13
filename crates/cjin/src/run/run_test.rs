@@ -13,6 +13,9 @@ pub const TEST_DEADLINE: Duration = Duration::from_secs(30);
 /// Runs `case` alone, traced, and builds its registration: the build record (cargo's dependency file), what it
 /// read, and the build-level rows.
 pub fn run_test(ctx: &Context, case: &TestCase) -> Result<TestRun, String> {
+    // Taken before any row is hashed, so an edit between hashing and running is caught too.
+    let started = std::time::SystemTime::now();
+    ctx.evaluator.forget();
     let runner = ctx.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
     let mut rows = Vec::new();
     let (program, args, cwd, env, skip) = match &case.kind {
@@ -47,7 +50,6 @@ pub fn run_test(ctx: &Context, case: &TestCase) -> Result<TestRun, String> {
     for var in &ctx.config.caller_env {
         rows.push(ctx.evaluator.now(ENV, var.clone()));
     }
-    let started = std::time::SystemTime::now();
     let run = traced_with(&program, &args, &cwd, &ctx.config.caller_env, &env, TEST_DEADLINE, ctx.tools.as_deref());
     let (outcome, why) = match (&case.kind, run.code) {
         (_, None) => ("error".to_string(), run.why.clone()),
