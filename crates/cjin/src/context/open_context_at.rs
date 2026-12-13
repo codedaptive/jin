@@ -24,5 +24,6 @@ pub fn open_context_at(commit: &str) -> Result<Context, String> {
     let db = store_path(&repo.id).map_err(|e| format!("4:{e}"))?;
     let state = db.parent().map(|p| p.join(&repo.id)).ok_or("4:no state folder")?;
     let evaluator = Evaluator::at_commit(&repo.top, tree);
-    Ok(Context { repo, config, tracked, evaluator, state, builds: Mutex::new(HashMap::new()), tools: None, watch: None })
+    let visible = std::collections::BTreeSet::clone(&tracked);
+    Ok(Context { repo, config, tracked, visible, evaluator, state, builds: Mutex::new(HashMap::new()), tools: None, watch: None })
 }

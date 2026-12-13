@@ -3,10 +3,11 @@
 use super::JinConfig;
 use std::path::Path;
 
-/// The `jin.toml` at the top of the worktree. Err with the cause and the fix: a missing file, a file in Jin 1's
+/// The `jin.toml` at the top of the worktree (or the file `CJIN_CONFIG` names). Err with the cause and the fix: a missing file, a file in Jin 1's
 /// form (`[[check]]`), a parse error, or a runner of a kind Jin 2.0 does not know.
 pub fn load_config(top: &Path) -> Result<JinConfig, String> {
-    let path = top.join("jin.toml");
+    // `CJIN_CONFIG` names another file, for a worker proving part of a repository on its own.
+    let path = std::env::var_os("CJIN_CONFIG").map_or_else(|| top.join("jin.toml"), std::path::PathBuf::from);
     let text = std::fs::read_to_string(&path)
         .map_err(|e| format!("{}: {e}. Write a jin.toml with a [[runner]] table for each test runner.", path.display()))?;
     config_from_text(&text, &path)

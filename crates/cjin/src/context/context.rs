@@ -13,6 +13,8 @@ pub struct Context {
     pub repo: Repo,
     pub config: JinConfig,
     pub tracked: BTreeSet<String>,
+    /// Git's view of the worktree's files: tracked, and untracked but not ignored (a new file not added yet).
+    pub visible: BTreeSet<String>,
     pub evaluator: Evaluator,
     pub state: PathBuf,
     pub builds: Mutex<HashMap<String, CargoBuild>>,

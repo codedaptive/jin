@@ -21,7 +21,8 @@ pub fn open_context() -> Result<Context, String> {
     std::fs::create_dir_all(&state).map_err(|e| format!("4:{}: {e}", state.display()))?;
     let untracked = GitVcs::default().untracked_entries(&repo.top).map_err(|e| format!("4:untracked files: {e}"))?;
     let untracked: Vec<String> = untracked.iter().map(|p| p.to_string_lossy().replace('\\', "/")).collect();
-    let evaluator = Evaluator::with_visible(&repo.top, CommitTree::from_paths(tracked.iter().chain(untracked.iter())));
+    let visible: std::collections::BTreeSet<String> = tracked.iter().cloned().chain(untracked.into_iter().filter(|p| !p.ends_with('/'))).collect();
+    let evaluator = Evaluator::with_visible(&repo.top, CommitTree::from_paths(visible.iter()));
     let tools = None;
-    Ok(Context { repo, config, tracked, evaluator, state, builds: Mutex::new(HashMap::new()), tools, watch: None })
+    Ok(Context { repo, config, tracked, visible, evaluator, state, builds: Mutex::new(HashMap::new()), tools, watch: None })
 }

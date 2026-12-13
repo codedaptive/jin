@@ -9,12 +9,13 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 /// The rows of every local (path or workspace) package the package at `root` links or builds with, its own library
-/// included: each one's tracked sources (its `tests/`, `benches/` and `examples/` left out, and nested packages) and
+/// included: each one's sources as git sees them (tracked, or new and not ignored) (its `tests/`, `benches/` and `examples/` left out, and nested packages) and
 /// manifest. The root's dev-dependencies count; for other packages, normal and build dependencies (procedural macros
 /// and build scripts among them). Also whether the root has a library.
 pub fn cargo_graph(ctx: &Context, root: &str) -> Result<(Vec<Row>, bool), String> {
     let manifest = ctx.repo.top.join(root).join("Cargo.toml");
-    let text = run_command(&cargo(), &["metadata", "--format-version", "1", "--manifest-path", &manifest.to_string_lossy()], &ctx.repo.top)?;
+    let host = host_triple();
+    let text = run_command(&cargo(), &["metadata", "--format-version", "1", "--filter-platform", &host, "--manifest-path", &manifest.to_string_lossy()], &ctx.repo.top)?;
     let meta: Value = serde_json::from_str(&text).map_err(|e| format!("4:cargo metadata: {e}"))?;
     let packages = meta["packages"].as_array().cloned().unwrap_or_default();
     let local: Vec<&Value> = packages.iter().filter(|p| p["source"].is_null()).collect();
@@ -58,16 +59,22 @@ fn rel(ctx: &Context, dir: &Path) -> Option<String> {
     dir.strip_prefix(&ctx.repo.top).ok().map(|r| r.to_string_lossy().replace('\\', "/"))
 }
 
-/// The tracked files of the package in `dir` that build it: everything but its `tests/`, `benches/` and `examples/`
+/// The files (tracked, or new and not ignored) of the package in `dir` that build it: everything but its `tests/`, `benches/` and `examples/`
 /// and the packages nested in it.
 fn package_rows(ctx: &Context, dir: &str, local_dirs: &[String]) -> Vec<Row> {
     let prefix = if dir.is_empty() { String::new() } else { format!("{dir}/") };
     let nested: Vec<String> = local_dirs.iter().filter(|d| d.as_str() != dir && d.starts_with(&prefix)).map(|d| format!("{d}/")).collect();
     let skipped = ["tests/", "benches/", "examples/"].map(|s| format!("{prefix}{s}"));
-    ctx.tracked
+    ctx.visible
         .iter()
         .filter(|f| f.starts_with(&prefix))
         .filter(|f| !skipped.iter().any(|s| f.starts_with(s.as_str())) && !nested.iter().any(|n| f.starts_with(n.as_str())))
         .map(|f| ctx.evaluator.now(WT, f))
         .collect()
+}
+
+/// The host's target triple (`rustc -vV`), so the graph holds only this platform's dependencies.
+fn host_triple() -> String {
+    let out = std::process::Command::new("rustc").arg("-vV").output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+    out.lines().find_map(|l| l.strip_prefix("host: ")).unwrap_or(env!("CJIN_HOST")).to_string()
 }
