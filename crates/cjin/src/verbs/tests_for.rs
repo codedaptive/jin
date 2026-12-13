@@ -1,0 +1,50 @@
+//! `cjin tests-for`: the tests registered on files, for other tools (Ting's blast radius).
+
+use crate::repo::open_repo;
+use crate::rows::{Evaluator, WT};
+use crate::store::{all_observations, open_store, tests_for_paths};
+use ccsrv_db::OpenMode;
+use serde_json::json;
+
+/// Prints the tests registered on each file at its current hash, with their newest outcome, opening the
+/// database read-only. `--json` prints `{"version": 1, "tests": [{"test", "file", "result_id", "outcome", "time"}]}`.
+pub fn tests_for(args: &[String]) -> i32 {
+    let json_out = args.iter().any(|a| a == "--json");
+    let files: Vec<&String> = args.iter().filter(|a| !a.starts_with("--")).collect();
+    let answer = (|| -> Result<Vec<serde_json::Value>, String> {
+        let repo = open_repo(&std::env::current_dir().map_err(|e| e.to_string())?)?;
+        let db = open_store(&repo.id, OpenMode::ReadOnly)?;
+        let evaluator = Evaluator::new(&repo.top);
+        let observations = all_observations(&db)?;
+        let mut tests = Vec::new();
+        let mut seen = std::collections::BTreeSet::new();
+        for file in files {
+            let row = evaluator.now(WT, file.trim_start_matches("./").to_string());
+            for (test, key) in tests_for_paths(&db, &row.name, Some(&row.hash))? {
+                if !seen.insert((row.name.clone(), test.clone())) {
+                    continue;
+                }
+                let newest = observations.get(&(test.clone(), key)).and_then(|o| o.last().cloned());
+                let (id, outcome) = newest.map_or((String::new(), "none".to_string()), |o| (o.id, o.outcome));
+                tests.push(json!({"test": test, "file": row.name, "result_id": id, "outcome": outcome, "time": 0}));
+            }
+        }
+        Ok(tests)
+    })();
+    match answer {
+        Ok(tests) => {
+            if json_out {
+                println!("{}", json!({"version": 1, "tests": tests}));
+            } else {
+                for t in &tests {
+                    println!("{} {} {}", t["file"].as_str().unwrap_or(""), t["outcome"].as_str().unwrap_or(""), t["test"].as_str().unwrap_or(""));
+                }
+            }
+            0
+        }
+        Err(e) => {
+            eprintln!("cjin: {e}");
+            4
+        }
+    }
+}

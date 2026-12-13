@@ -1,0 +1,36 @@
+//! The invocation's context.
+
+use super::CargoBuild;
+use crate::config::{JinConfig, RunnerConfig};
+use crate::repo::Repo;
+use crate::rows::Evaluator;
+use std::collections::{BTreeSet, HashMap};
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+/// Everything a verb shares: `state` is Jin's own folder on this machine (bytecode cache, validated binaries).
+pub struct Context {
+    pub repo: Repo,
+    pub config: JinConfig,
+    pub tracked: BTreeSet<String>,
+    pub evaluator: Evaluator,
+    pub state: PathBuf,
+    pub builds: Mutex<HashMap<String, CargoBuild>>,
+}
+
+impl Context {
+    /// The runner named `name`.
+    pub fn runner(&self, name: &str) -> Option<&RunnerConfig> {
+        self.config.runners.iter().find(|r| r.name == name)
+    }
+
+    /// Jin's bytecode folder for Python (`PYTHONPYCACHEPREFIX`), so no cache is written in the worktree.
+    pub fn pycache(&self) -> PathBuf {
+        self.state.join("pycache")
+    }
+
+    /// The folder validated test binaries are copied to before they run.
+    pub fn bin_dir(&self) -> PathBuf {
+        self.state.join("bin")
+    }
+}
