@@ -1,7 +1,7 @@
 //! A package's local compilation graph.
 
 use super::Cargo;
-use cjin_rows::{Row, WT};
+use cjin_rows::{Row, OUT, WT};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -47,8 +47,13 @@ pub(super) fn cargo_graph(runner: &Cargo, root: &str) -> Result<(Vec<Row>, bool)
         if is_root && !has_lib {
             continue;
         }
-        let Some(dir) = dir_of(pkg).and_then(|d| rel(runner, &d)) else { continue };
-        rows.extend(package_rows(runner, &dir, &local_dirs));
+        let Some(abs) = dir_of(pkg) else { continue };
+        match rel(runner, &abs) {
+            Some(dir) => rows.extend(package_rows(runner, &dir, &local_dirs)),
+            // A path dependency outside the worktree (another repository on this machine): its files are outside
+            // rows, so an edit there is an environment change (spec section 4 and 6.2).
+            None => rows.extend(outside_rows(runner, &abs)),
+        }
     }
     Ok((rows, has_lib))
 }
@@ -71,6 +76,31 @@ fn package_rows(runner: &Cargo, dir: &str, local_dirs: &[String]) -> Vec<Row> {
         .filter(|f| !skipped.iter().any(|s| f.starts_with(s.as_str())) && !nested.iter().any(|n| f.starts_with(n.as_str())))
         .map(|f| runner.ctx.evaluator.now(WT, f))
         .collect()
+}
+
+/// The files of a package outside the worktree that build it, as outside rows: everything under its folder but its
+/// `target/`, `.git/`, `tests/`, `benches/` and `examples/`.
+fn outside_rows(runner: &Cargo, dir: &Path) -> Vec<Row> {
+    let skipped = ["target", ".git", "tests", "benches", "examples"];
+    let mut rows = Vec::new();
+    let mut pending = vec![dir.to_path_buf()];
+    while let Some(folder) = pending.pop() {
+        let Ok(entries) = std::fs::read_dir(&folder) else { continue };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let top_level = folder == dir;
+            if top_level && skipped.iter().any(|s| entry.file_name() == *s) {
+                continue;
+            }
+            match entry.file_type() {
+                Ok(t) if t.is_dir() => pending.push(path),
+                Ok(t) if t.is_file() => rows.push(runner.ctx.evaluator.now(OUT, &path.to_string_lossy())),
+                _ => {}
+            }
+        }
+    }
+    rows.sort();
+    rows
 }
 
 /// The host's target triple (`rustc -vV`), so the graph holds only this platform's dependencies.
