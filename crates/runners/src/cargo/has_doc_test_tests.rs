@@ -5,7 +5,9 @@ type Row<'a> = (&'a str, &'a str, bool);
 
 #[test]
 fn has_doc_test_finds_a_fenced_block_rustdoc_runs() {
-    let rows: [Row<'_>; 30] = [
+    let rows: [Row<'_>; 32] = [
+        ("path binding", "let path = \"x\";\nfn f() {}\n", false),
+        ("path argument", "fn f(path: &str) -> &str { path }\n", false),
         ("doc through cfg_attr", "#[cfg_attr(feature = \"x\", doc = \"Adds.\")]\npub fn f() {}\n", true),
         ("a #[path] module", "#[path = \"../shared/a.rs\"]\nmod a;\n", true),
         ("a path through cfg_attr", "#[cfg_attr(unix, path = \"../unix/a.rs\")]\nmod a;\n", true),

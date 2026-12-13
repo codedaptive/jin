@@ -1,6 +1,6 @@
 use checks::Kind;
 
-use super::reach_command_tests::check;
+use super::reach_command_or_reason_tests::check;
 use super::reach_filter::reach_filter;
 
 #[test]

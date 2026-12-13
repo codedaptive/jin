@@ -1,58 +1,98 @@
-//! `reach_command`: cargo's `ReachCommand`, which reads the package in the check's folder before it narrows a run.
-//!
-//! No sibling unit tests: it reads files. tests/run_check/reach.rs proves it on packages it makes in a throwaway
-//! folder; `reach_words_tests.rs`, `package_lib_tests.rs`, `package_name_tests.rs` and `has_doc_test_tests.rs` prove
-//! the pure parts.
-
 use std::fs;
+use std::io;
 use std::path::Path;
 
 use checks::MANIFEST_FILE;
 
+use super::has_bin_path::has_bin_path;
 use super::has_doc_test::has_doc_test;
+use super::has_path_attribute::has_path_attribute;
+use super::lib_path::lib_path;
 use super::package_lib::package_lib;
 use super::package_name::package_name;
+use super::reach_package::ReachPackage;
 use super::reach_words::reach_words;
+use crate::runner::CANNOT_NAME;
 
-/// The check's `run` words narrowed to the test files `files` names (`reach_words`), for the package in `folder`, the
-/// check's folder. A narrowed run must never run less than the check's whole run (S-122), and what a whole
-/// `cargo test` runs depends on the package: `--lib` only where it has a library (`package_lib`, from
-/// `<folder>/Cargo.toml` and whether `<folder>/src/lib.rs` exists), and doc tests, which no target-flag run holds.
-/// None, and the check runs whole, when `package_lib` is unsure (no manifest, a workspace manifest, a `[lib] path`), or
-/// the package has a library and a `.rs` file under `<folder>/src`, at any depth, holds a doc test (`has_doc_test`), or
-/// a folder or file there cannot be read; otherwise as `reach_words` gives. `reach_words` is given the package's own
-/// name (`package_name`) only when the check's folder is the repository top (`at_top`), so a run that names a package
-/// (`-p`) narrows only when it names the root's own package, whose manifest and source were read here.
-/// Only `.rs` files under `<folder>/src` are read for doc tests; source that can lie outside it gives None instead (a
-/// `[lib] path` through `package_lib`, a `#[path]` module, set directly or through `cfg_attr`, or an `include!`
-/// through `has_doc_test`). Known limit: the source is read as written, so a doc a procedural macro writes into the
-/// expanded code is not seen.
-pub(crate) fn reach_command(run: &[String], files: &[String], folder: &Path, at_top: bool) -> Option<Vec<String>> {
-    let manifest = fs::read_to_string(folder.join(MANIFEST_FILE)).ok();
-    let lib = package_lib(manifest.as_deref(), folder.join("src").join("lib.rs").is_file())?;
-    if lib && doc_test_under(&folder.join("src"))? {
-        return None;
+const DOC_TEST: &str = "the package holds a doc test";
+const PATH_MODULE: &str = "a #[path] module may hold a doc test";
+const LIB_PATH_UNREAD: &str = "the library's path in Cargo.toml cannot be read";
+const LIB_PATH_PARENT: &str = "the library's path in Cargo.toml goes through ..";
+
+pub(crate) fn reach_command(run: &[String], files: &[String], folder: &Path, at_top: bool) -> Result<Vec<String>, String> {
+    let manifest = fs::read_to_string(folder.join(MANIFEST_FILE)).map_err(|_| CANNOT_NAME)?;
+    let src = folder.join("src");
+    let lib = package_lib(Some(&manifest), src.join("lib.rs").is_file()).ok_or(CANNOT_NAME)?;
+    let path = lib_path(&manifest).ok_or(LIB_PATH_UNREAD)?;
+    if path.as_deref().is_some_and(|path| path.split('/').any(|part| part == "..")) {
+        return Err(LIB_PATH_PARENT.to_string());
     }
-    let own_package = manifest.as_deref().filter(|_| at_top).and_then(package_name);
-    reach_words(run, files, own_package.as_deref(), lib)
+    if lib {
+        check_docs(folder, &src, path.as_deref())?;
+    }
+    let own_package = at_top.then(|| package_name(&manifest)).flatten();
+    let moved = path.is_some() || has_bin_path(&manifest);
+    let package = ReachPackage {
+        own_package: own_package.as_deref(),
+        own_manifest: &|value| folder.join(value) == folder.join(MANIFEST_FILE),
+        lib,
+        has_main: &|dir| folder.join(dir).join("main.rs").is_file(),
+        moved: &|dir| {
+            if moved && Path::new(dir).ends_with("src") {
+                return true;
+            }
+            let root = folder.join(dir);
+            root.try_exists().unwrap_or(true) && any_rust_file(&root, has_path_attribute, false).unwrap_or(true)
+        },
+    };
+    reach_words(run, files, &package)
 }
 
-/// Whether a `.rs` file under `dir`, at any depth, holds a doc test, read in sorted order; None when a folder or file
-/// cannot be read, since an unread file may hold one.
-fn doc_test_under(dir: &Path) -> Option<bool> {
-    let mut paths: Vec<_> =
-        fs::read_dir(dir).ok()?.map(|entry| entry.map(|entry| entry.path())).collect::<Result<_, _>>().ok()?;
-    paths.sort();
-    for path in paths {
-        let found = if path.is_dir() {
-            doc_test_under(&path)?
-        } else {
-            path.extension().is_some_and(|extension| extension == "rs")
-                && has_doc_test(&fs::read_to_string(&path).ok()?)
-        };
-        if found {
-            return Some(true);
+fn check_docs(folder: &Path, src: &Path, path: Option<&str>) -> Result<(), String> {
+    let mut roots = Vec::new();
+    if let Some(path) = path {
+        let root = folder.join(Path::new(path).parent().ok_or(LIB_PATH_UNREAD)?);
+        if root == folder {
+            return check_roots(&[root], true);
+        }
+        if !root.starts_with(src) {
+            roots.push(root);
         }
     }
-    Some(false)
+    if roots.is_empty() || src.try_exists().map_err(|_| CANNOT_NAME)? {
+        roots.push(src.to_path_buf());
+    }
+    check_roots(&roots, false)
+}
+
+fn check_roots(roots: &[std::path::PathBuf], package_scan: bool) -> Result<(), String> {
+    let scan = |matches: fn(&str) -> bool, reason: &str| {
+        for root in roots {
+            if any_rust_file(root, matches, package_scan).map_err(|_| CANNOT_NAME)? {
+                return Err(reason.to_string());
+            }
+        }
+        Ok(())
+    };
+    scan(has_path_attribute, PATH_MODULE)?;
+    scan(has_doc_test, DOC_TEST)
+}
+
+fn any_rust_file(dir: &Path, matches: fn(&str) -> bool, package_scan: bool) -> io::Result<bool> {
+    let mut paths: Vec<_> = fs::read_dir(dir)?.map(|entry| entry.map(|entry| entry.path())).collect::<io::Result<_>>()?;
+    paths.sort();
+    for path in paths {
+        let found = if path.metadata()?.is_dir() {
+            if package_scan && path.file_name().is_some_and(|name| name.to_string_lossy().starts_with('.')) {
+                continue;
+            }
+            any_rust_file(&path, matches, package_scan)?
+        } else {
+            path.extension().is_some_and(|extension| extension == "rs") && matches(&fs::read_to_string(&path)?)
+        };
+        if found {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }

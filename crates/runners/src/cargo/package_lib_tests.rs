@@ -20,13 +20,14 @@ fn package_lib_says_whether_the_package_has_a_library_or_none_when_unsure() {
     let bins = format!("{PACKAGE}\n[[bin]]\nname = \"tool\"\n");
     let multi_line = format!("{PACKAGE}description = \"\"\"\n[lib]\n\"\"\"\n");
     let array_line = "[package]\nname = \"p\"\nkeywords = [\n[\"a\"],\n]\n";
-    let rows: [Row<'_>; 20] = [
+    let rows: [Row<'_>; 21] = [
         ("no manifest", None, true, None),
         ("virtual workspace", Some("[workspace]\nmembers = [\"a\"]\n"), true, None),
         ("src/lib.rs found", Some(PACKAGE), true, Some(true)),
         ("no src/lib.rs", Some(PACKAGE), false, Some(false)),
         ("a [lib] table", Some(&lib_table), false, Some(true)),
-        ("a [lib] table with a path", Some(&lib_path), true, None),
+        ("a [lib] table with a path", Some(&lib_path), true, Some(true)),
+        ("quoted path key", Some("[package]\n[lib]\n\"path\" = \"x.rs\"\n"), false, None),
         ("a package root that is also a workspace", Some(&root_workspace), true, None),
         ("a package root with a [workspace.dependencies] table", Some(&workspace_deps), false, None),
         ("a top-level workspace key", Some("workspace.members = [\"a\"]\n[package]\nname = \"p\"\n"), false, None),
