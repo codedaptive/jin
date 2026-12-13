@@ -17,12 +17,25 @@ pub fn rows_from_dep_info(dep_info: &Path, base: &Path, evaluator: &Evaluator) -
             let path = normalize(&base.join(&dep));
             if let Ok(rel) = path.strip_prefix(&evaluator.top) {
                 rows.push(evaluator.now(WT, rel.to_string_lossy().replace('\\', "/")));
+            } else if !pinned_elsewhere(&path) && path.is_file() {
+                // A local path dependency outside the worktree (another repository on this machine): its sources
+                // change with no change to the lock file, so each is a row of its own.
+                rows.push(evaluator.now(super::OUT, path.to_string_lossy()));
             }
         }
     }
     rows.sort();
     rows.dedup();
     Ok(rows)
+}
+
+/// Whether `path` is pinned by something other than its own content: a registry or git dependency's source (the lock
+/// file's rows) or the toolchain's (rustc's version row).
+fn pinned_elsewhere(path: &Path) -> bool {
+    let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
+    let cargo = std::env::var_os("CARGO_HOME").map(std::path::PathBuf::from).unwrap_or_else(|| home.join(".cargo"));
+    let rustup = std::env::var_os("RUSTUP_HOME").map(std::path::PathBuf::from).unwrap_or_else(|| home.join(".rustup"));
+    [cargo.join("registry"), cargo.join("git"), rustup].iter().any(|dir| path.starts_with(dir))
 }
 
 /// The space-separated paths of a make rule, with `\ ` as an escaped space.
