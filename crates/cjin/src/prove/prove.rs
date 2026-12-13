@@ -81,6 +81,14 @@ fn prove_once(args: &ProveArgs, started: Instant) -> Result<Report, String> {
         return Ok(report);
     }
     let cases: Vec<_> = planned.to_run.iter().take(fit).cloned().collect();
+    let roots: Vec<String> = cases
+        .iter()
+        .filter_map(|(c, _)| match &c.kind {
+            crate::discover::TestKind::Cargo { root, .. } => Some(root.clone()),
+            _ => None,
+        })
+        .collect();
+    crate::discover::prebuild_cargo(&ctx, &roots);
     let (ran, left, refusals) = run_planned(&ctx, &db, &cases, started)?;
     report.ran = ran;
     report.feedback = ran_feedback(&ctx, &db, &report.ran, &per_package)?;

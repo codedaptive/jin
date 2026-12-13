@@ -16,11 +16,24 @@ use ccsrv_db::Db;
 pub fn discover_all(ctx: &Context, db: &Db) -> Result<(Vec<TestCase>, Vec<String>), String> {
     let mut tests = Vec::new();
     let mut relisted = Vec::new();
+    let mut found_stored = std::collections::HashMap::new();
+    let mut to_build = Vec::new();
     for runner in &ctx.config.runners {
         for root in &runner.roots {
             let source = format!("{}:{root}", runner.name);
             let stored = inventories_of(db, &source)?;
             let matching = stored.into_iter().find(|inv| !inv.rows.is_empty() && diff_rows(&inv.rows, &ctx.evaluator).is_empty());
+            if matching.is_none() && runner.kind == "cargo" {
+                to_build.push(root.clone());
+            }
+            found_stored.insert(source, matching);
+        }
+    }
+    super::prebuild_cargo(ctx, &to_build);
+    for runner in &ctx.config.runners {
+        for root in &runner.roots {
+            let source = format!("{}:{root}", runner.name);
+            let matching = found_stored.remove(&source).flatten();
             let ids = match matching {
                 Some(inventory) => inventory.tests,
                 None => {

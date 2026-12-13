@@ -14,8 +14,48 @@ pub fn build_cargo(ctx: &Context, root: &str) -> Result<CargoBuild, String> {
     let manifest = ctx.repo.top.join(root).join("Cargo.toml");
     let manifest = manifest.to_string_lossy();
     let out = run_command(&cargo(), &["test", "--no-run", "--message-format=json", "--manifest-path", &manifest], &ctx.repo.top)?;
-    let located = run_command(&cargo(), &["locate-project", "--workspace", "--message-format", "plain", "--manifest-path", &manifest], &ctx.repo.top)?;
-    let workspace = PathBuf::from(located.trim()).parent().map(PathBuf::from).unwrap_or_else(|| ctx.repo.top.clone());
+    store_builds(ctx, &[root.to_string()], &out)?;
+    ctx.builds.lock().unwrap_or_else(|e| e.into_inner()).get(root).cloned().ok_or_else(|| format!("{root}: cargo built no test target"))
+}
+
+/// Builds the test binaries of every package of `roots` not built yet in this invocation, in one cargo run per
+/// workspace (much faster than one per package). A failed build is left for `build_cargo` to report per package.
+pub fn prebuild_cargo(ctx: &Context, roots: &[String]) {
+    let todo: Vec<String> = roots.iter().filter(|r| !ctx.builds.lock().unwrap_or_else(|e| e.into_inner()).contains_key(*r)).cloned().collect();
+    let mut by_workspace: std::collections::BTreeMap<PathBuf, Vec<String>> = std::collections::BTreeMap::new();
+    for root in todo {
+        by_workspace.entry(super::workspace_meta::workspace_of(ctx, &root)).or_default().push(root);
+    }
+    for (workspace, roots) in by_workspace {
+        let Ok(meta) = super::workspace_meta::workspace_meta(ctx, &roots[0]) else { continue };
+        let mut args: Vec<String> = ["test", "--no-run", "--message-format=json", "--manifest-path"].map(String::from).to_vec();
+        args.push(workspace.join("Cargo.toml").to_string_lossy().into_owned());
+        for root in &roots {
+            let manifest = ctx.repo.top.join(root).join("Cargo.toml");
+            let name = meta["packages"].as_array().into_iter().flatten().find(|p| p["manifest_path"].as_str().map(std::path::Path::new) == Some(manifest.as_path())).and_then(|p| p["name"].as_str());
+            if let Some(name) = name {
+                args.push("-p".into());
+                args.push(name.to_string());
+            }
+        }
+        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+        if let Ok(out) = run_command(&cargo(), &refs, &ctx.repo.top) {
+            let _ = store_builds(ctx, &roots, &out);
+        }
+    }
+}
+
+/// Records, for each of `roots`, the test binaries cargo's JSON `out` reports for it and its compilation graph.
+fn store_builds(ctx: &Context, roots: &[String], out: &str) -> Result<(), String> {
+    for root in roots {
+        let build = build_of(ctx, root, out)?;
+        ctx.builds.lock().unwrap_or_else(|e| e.into_inner()).insert(root.to_string(), build);
+    }
+    Ok(())
+}
+
+fn build_of(ctx: &Context, root: &str, out: &str) -> Result<CargoBuild, String> {
+    let workspace = super::workspace_meta::workspace_of(ctx, root);
     let (graph, has_lib) = cargo_graph(ctx, root)?;
     let mut build = CargoBuild { workspace, has_lib, graph, ..CargoBuild::default() };
     let wanted = ctx.repo.top.join(root).join("Cargo.toml");
@@ -30,7 +70,6 @@ pub fn build_cargo(ctx: &Context, root: &str) -> Result<CargoBuild, String> {
             build.binaries.insert(format!("{kind}/{name}"), PathBuf::from(exe));
         }
     }
-    ctx.builds.lock().unwrap_or_else(|e| e.into_inner()).insert(root.to_string(), build.clone());
     Ok(build)
 }
 

@@ -22,6 +22,8 @@ pub struct Context {
     pub tools: Option<PathBuf>,
     /// The worktree's file events, while `prove` runs.
     pub watch: Option<crate::watch::Watch>,
+    /// Each cargo workspace's metadata, read once.
+    pub metadata: Mutex<HashMap<PathBuf, std::sync::Arc<serde_json::Value>>>,
 }
 
 impl Context {

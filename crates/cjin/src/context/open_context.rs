@@ -24,5 +24,5 @@ pub fn open_context() -> Result<Context, String> {
     let visible: std::collections::BTreeSet<String> = tracked.iter().cloned().chain(untracked.into_iter().filter(|p| !p.ends_with('/'))).collect();
     let evaluator = Evaluator::with_visible(&repo.top, CommitTree::from_paths(visible.iter()));
     let tools = None;
-    Ok(Context { repo, config, tracked, visible, evaluator, state, builds: Mutex::new(HashMap::new()), tools, watch: None })
+    Ok(Context { repo, config, tracked, visible, evaluator, state, builds: Mutex::new(HashMap::new()), tools, watch: None, metadata: Mutex::new(HashMap::new()) })
 }

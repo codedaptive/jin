@@ -1,9 +1,7 @@
 //! A package's local compilation graph.
 
-use super::build_cargo::cargo;
 use crate::context::Context;
 use crate::rows::{Row, WT};
-use crate::run::run_command;
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -13,10 +11,7 @@ use std::path::Path;
 /// manifest. The root's dev-dependencies count; for other packages, normal and build dependencies (procedural macros
 /// and build scripts among them). Also whether the root has a library.
 pub fn cargo_graph(ctx: &Context, root: &str) -> Result<(Vec<Row>, bool), String> {
-    let manifest = ctx.repo.top.join(root).join("Cargo.toml");
-    let host = host_triple();
-    let text = run_command(&cargo(), &["metadata", "--format-version", "1", "--filter-platform", &host, "--manifest-path", &manifest.to_string_lossy()], &ctx.repo.top)?;
-    let meta: Value = serde_json::from_str(&text).map_err(|e| format!("4:cargo metadata: {e}"))?;
+    let meta = super::workspace_meta::workspace_meta(ctx, root)?;
     let packages = meta["packages"].as_array().cloned().unwrap_or_default();
     let local: Vec<&Value> = packages.iter().filter(|p| p["source"].is_null()).collect();
     let dir_of = |p: &Value| Path::new(p["manifest_path"].as_str().unwrap_or("")).parent().map(Path::to_path_buf);
@@ -74,7 +69,7 @@ fn package_rows(ctx: &Context, dir: &str, local_dirs: &[String]) -> Vec<Row> {
 }
 
 /// The host's target triple (`rustc -vV`), so the graph holds only this platform's dependencies.
-fn host_triple() -> String {
+pub fn host_triple() -> String {
     let out = std::process::Command::new("rustc").arg("-vV").output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
     out.lines().find_map(|l| l.strip_prefix("host: ")).unwrap_or(env!("CJIN_HOST")).to_string()
 }
