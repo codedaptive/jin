@@ -62,6 +62,7 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     let start = Instant::now();
     let before = read_machine_cpu();
     let mut read = BTreeSet::new();
+    let mut kinds = std::collections::BTreeMap::new();
     let mut unseen = Vec::new();
     let home = if clean.scratch_home {
         match make_scratch_home() {
@@ -88,6 +89,7 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
             Some(mut tracer) => {
                 let watched = watch_traced(spec, &mut tracer, start);
                 read = tracer.read;
+                kinds = tracer.kinds;
                 unseen.append(&mut tracer.unseen);
                 watched
             }
@@ -105,5 +107,5 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     let wall = start.elapsed();
     let after = read_machine_cpu();
     let other_load = other_load(before.as_ref(), after.as_ref(), cpu, wall);
-    Measured { run: TracedRun { report: RunReport { outcome, wall, cpu }, read, kinds: Default::default(), unseen }, other_load }
+    Measured { run: TracedRun { report: RunReport { outcome, wall, cpu }, read, kinds, unseen }, other_load }
 }

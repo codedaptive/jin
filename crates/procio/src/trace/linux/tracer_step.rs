@@ -12,6 +12,7 @@ use std::io;
 use std::ptr::null_mut;
 
 use crate::trace::linux::get_regs::{get_regs, HOST};
+use crate::trace::linux::read_kind_of::read_kind_of;
 use crate::trace::linux::record_call::record_call;
 use crate::trace::linux::step::Step;
 use crate::trace::linux::sys::{
@@ -96,12 +97,24 @@ impl Tracer {
     /// Records the path the call `pid` is entering names, or names its program unseen, once per program and why, when the
     /// call is a 32-bit one or could not be read while `pid` was alive.
     fn on_entry(&mut self, pid: i32) {
-        let seen = get_regs(pid).and_then(|regs| match regs.and_then(|regs| traced_call_of(HOST, &regs)) {
-            Some(call) => record_call(pid, call),
-            None => Ok(None),
+        let mut kind = crate::ReadKind::Open;
+        let seen = get_regs(pid).and_then(|regs| {
+            if let Some(regs) = &regs {
+                kind = read_kind_of(HOST, regs);
+            }
+            match regs.and_then(|regs| traced_call_of(HOST, &regs)) {
+                Some(call) => record_call(pid, call),
+                None => Ok(None),
+            }
         });
         match seen {
-            Ok(path) => self.read.extend(path),
+            Ok(path) => {
+                if let Some(path) = path {
+                    let strongest = self.kinds.get(&path).map_or(kind, |k| (*k).max(kind));
+                    self.kinds.insert(path.clone(), strongest);
+                    self.read.insert(path);
+                }
+            }
             Err(why) => {
                 let found = tracee_unseen(pid, why);
                 if !self.unseen.contains(&found) {
