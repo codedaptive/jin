@@ -1,8 +1,10 @@
 //! Each trace has its own open report for this process.
 
-use std::fs::{self, File, OpenOptions};
+use std::ffi::CString;
+use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
 use std::mem::ManuallyDrop;
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::os::unix::io::{AsRawFd, FromRawFd};
 use std::os::unix::process::parent_id;
@@ -12,11 +14,13 @@ use std::sync::atomic::{AtomicI32, AtomicU32, AtomicU64, Ordering::Relaxed};
 
 use crate::executable_path::executable_path;
 use crate::record_bytes::record_bytes;
+use crate::sys::unlink;
 use crate::trace_env::INTACT;
 
 /// The pid changes after a fork. The device and inode tell a reused descriptor from ours.
 pub(crate) struct Report {
     pub(crate) folder: PathBuf,
+    marker: CString,
     fd: AtomicI32,
     pid: AtomicU32,
     dev: AtomicU64,
@@ -27,6 +31,8 @@ impl Report {
     /// Opens this layer's report as soon as the library loads, even if the program reads nothing.
     pub(crate) fn start(folder: PathBuf) -> Self {
         let report = Self {
+            // The folder came from the environment, so it cannot contain a NUL.
+            marker: CString::new(folder.join(INTACT).as_os_str().as_bytes()).unwrap_or_default(),
             folder,
             fd: AtomicI32::new(-1),
             pid: AtomicU32::new(0),
@@ -39,9 +45,20 @@ impl Report {
         report
     }
 
-    /// Removes the run's success marker. This needs no spare descriptor or space for a new record.
+    /// Safe even when a signal interrupted recording. The path was built at startup.
+    pub(crate) fn remove_marker(&self) -> bool {
+        // SAFETY: the report owns the NUL-terminated path for the lifetime of the hook.
+        unsafe { unlink(self.marker.as_ptr()) == 0 }
+    }
+
+    /// A fork child may be unable to create its own file or remove the marker. In that
+    /// case leave an invalid record in the inherited report, unless the fd was reused.
     pub(crate) fn lost(&self) {
-        let _ = fs::remove_file(self.folder.join(INTACT));
+        if !self.remove_marker() {
+            if let Some((mut file, true)) = self.open_report() {
+                let _ = file.write(b"?");
+            }
+        }
     }
 
     /// Appends one whole record or marks this trace incomplete.
@@ -51,21 +68,27 @@ impl Report {
         }
     }
 
+    /// Checks the descriptor's identity even after a fork and tells whether the file is still linked.
+    fn open_report(&self) -> Option<(ManuallyDrop<File>, bool)> {
+        let fd = self.fd.load(Relaxed);
+        if fd < 0 {
+            return None;
+        }
+        // SAFETY: ManuallyDrop leaves the descriptor open. Check its identity before writing.
+        let file = ManuallyDrop::new(unsafe { File::from_raw_fd(fd) });
+        let meta = file.metadata().ok()?;
+        (meta.dev() == self.dev.load(Relaxed) && meta.ino() == self.ino.load(Relaxed))
+            .then_some((file, meta.nlink() != 0))
+    }
+
     /// Reopens after a fork or a close. Each opening writes a complete start record first.
     fn file(&self) -> io::Result<ManuallyDrop<File>> {
         let pid = process::id();
-        let fd = self.fd.load(Relaxed);
-        if self.pid.load(Relaxed) == pid && fd >= 0 {
-            // SAFETY: ManuallyDrop leaves the descriptor open. Check its identity before writing.
-            let file = ManuallyDrop::new(unsafe { File::from_raw_fd(fd) });
-            if let Ok(meta) = file.metadata() {
-                if meta.dev() == self.dev.load(Relaxed) && meta.ino() == self.ino.load(Relaxed) {
-                    if meta.nlink() == 0 {
-                        self.lost();
-                    } else {
-                        return Ok(file);
-                    }
-                }
+        if self.pid.load(Relaxed) == pid {
+            match self.open_report() {
+                Some((file, true)) => return Ok(file),
+                Some((_, false)) => self.lost(),
+                None => {}
             }
         }
         let mut file = OpenOptions::new().append(true).create(true).mode(0o600).open(self.folder.join(pid.to_string()))?;

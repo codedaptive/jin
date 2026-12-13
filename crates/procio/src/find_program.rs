@@ -77,7 +77,7 @@ fn placed(cwd: &Path, candidate: &Path) -> PathBuf {
 /// (`kept` when given, else `inherited`), then `extra`, then `cmd.env_remove`, then `cmd.env`; within a list the
 /// last entry wins. Names compare ignoring ASCII case when `windows`, as Windows' do, and exactly otherwise. Read
 /// from the last step back, the first step that mentions the name decides.
-fn seen(
+pub(crate) fn seen(
     name: &str,
     cmd: &Cmd,
     kept: Option<&[(OsString, OsString)]>,

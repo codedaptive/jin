@@ -12,13 +12,11 @@ use crate::unseen_why::UnseenWhy;
 /// From `reports` (each process's pid with its file's records), the paths read and the programs not seen. `parent`
 /// is the pid that started the run; `root` the run's own program, `None` when the run never started.
 ///
-/// `read` is every `R` record, resolved. A program is not seen, and named `Protected`, when it is under a protected
-/// folder, or when it never loaded the library: the run's own program when no file starts with an `S` whose parent
-/// is `parent`; a spawned program when the file of the pid that runs it holds no `S`; an `execve`d one when the next
-/// `S`, `F` or `X` in its own file is an `X` or the end of the file (the new image dropped the library, as a hardened
-/// program does). An `execve` followed by `F` never ran, so it is not named for missing the library; one to a
-/// protected folder is still named. `unseen` holds each program
-/// once, in the order found, the run's own program first.
+/// Resolve each read and keep its strongest kind. Name a program once, root first, if it is
+/// protected, if another layer substituted it for a run without tools, or if it never loaded
+/// the library. The root needs a start from this parent. A spawn needs a start in the child's
+/// file. An exec needs a later start in its own file unless it failed. A protected path is
+/// still named after a failed exec.
 pub(crate) fn traced_result(
     reports: &[(u32, Vec<ReportRecord>)],
     parent: u32,
@@ -27,13 +25,19 @@ pub(crate) fn traced_result(
     let mut read = BTreeSet::new();
     let mut kinds: BTreeMap<PathBuf, crate::ReadKind> = BTreeMap::new();
     let mut unseen = Vec::new();
+    let mut protected = |program: PathBuf| {
+        let found = Unseen { program, why: UnseenWhy::Protected };
+        if !unseen.contains(&found) {
+            unseen.push(found);
+        }
+    };
     if let Some(root) = root {
         let started = reports
             .iter()
             .flat_map(|(_, records)| records)
             .any(|record| matches!(record, ReportRecord::Start { ppid, .. } if *ppid == parent));
         if under_protected_folder(root) || !started {
-            unseen.push(Unseen { program: root.to_path_buf(), why: UnseenWhy::Protected });
+            protected(root.to_path_buf());
         }
     }
     for (owner, records) in reports {
@@ -45,6 +49,7 @@ pub(crate) fn traced_result(
                     kinds.insert(resolved.clone(), strongest);
                     read.insert(resolved);
                 }
+                ReportRecord::Protected(program) => protected(program.clone()),
                 ReportRecord::Exec { pid, program, base } => {
                     let program = resolve_read(base, program);
                     let missed = if *pid == *owner {
@@ -52,9 +57,8 @@ pub(crate) fn traced_result(
                     } else {
                         !reports.iter().any(|(other, records)| other == pid && records.iter().any(|record| matches!(record, ReportRecord::Start { .. })))
                     };
-                    let found = Unseen { program, why: UnseenWhy::Protected };
-                    if (under_protected_folder(&found.program) || missed) && !unseen.contains(&found) {
-                        unseen.push(found);
+                    if under_protected_folder(&program) || missed {
+                        protected(program);
                     }
                 }
                 ReportRecord::Start { .. } | ReportRecord::ExecFailed => {}

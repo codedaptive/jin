@@ -2,11 +2,11 @@
 
 use std::cell::Cell;
 
+use crate::config::CONFIG;
 use crate::sys::__error;
 
 thread_local! {
-    /// True while this thread is recording. A libc call made while recording (getcwd may stat or open) reaches the
-    /// hooks again; this makes it pass straight through.
+    /// A second hook on the same thread must not enter the recorder again.
     static INSIDE: Cell<bool> = const { Cell::new(false) };
 }
 
@@ -15,13 +15,16 @@ thread_local! {
 pub(crate) fn quietly(record: impl FnOnce()) {
     // SAFETY: `__error` returns this thread's errno location, valid for as long as the thread runs.
     let errno = unsafe { *__error() };
-    // A thread past its thread-locals' end gives Err: it records nothing.
-    let _ = INSIDE.try_with(|inside| {
-        if !inside.replace(true) {
-            record();
-            inside.set(false);
+    if matches!(INSIDE.try_with(|inside| inside.replace(true)), Ok(false)) {
+        record();
+        let _ = INSIDE.try_with(|inside| inside.set(false));
+    } else if let Some(config) = CONFIG.get() {
+        // Re-entry can be a signal handler. During thread teardown TLS can be gone.
+        // Neither case can safely allocate, reopen reports or enter the recorder.
+        for report in &config.reports {
+            report.remove_marker();
         }
-    });
+    }
     // SAFETY: as above; this thread's own errno location.
     unsafe { *__error() = errno };
 }

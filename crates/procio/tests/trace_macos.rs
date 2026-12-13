@@ -34,6 +34,25 @@ fn helper_cmd(role: &str) -> Cmd {
 #[ignore]
 fn helper_reads_files() {
     match std::env::var("JIN_TRACE_HELPER_ROLE").as_deref() {
+        Ok("substitutions") => nested_macos::substitutions(),
+        Ok("script") => nested_macos::script_run(),
+        Ok("inherit") => {
+            let tools = std::env::var_os("EXPECTED_TOOLS").unwrap();
+            assert_eq!(std::env::var_os("JIN_TOOLS"), Some(tools));
+            let logs = TempDir::new();
+            let clean = CleanRun { keep_env: Some(vec!["JIN_TOOLS".into()]), scratch_home: false };
+            let result = run_traced(&spec(helper_cmd("inherited tool"), &logs), &clean);
+            assert_eq!(result.report.outcome, Outcome::Exited { code: 0 });
+            assert!(result.unseen.is_empty(), "{:?}", result.unseen);
+        }
+        Ok("inherited tool") => {
+            assert!(Command::new("/usr/bin/true").arg("no_matching_test").status().unwrap().success());
+        }
+        Ok("report") => nested_macos::report(),
+        Ok("tools") => {
+            let path = std::env::var_os("SCRIPT").unwrap();
+            assert!(Command::new(path).status().unwrap().success());
+        }
         Ok("nested") => nested_macos::inner_run(),
         Ok("exec") => nested_macos::exec_child(),
         Ok("parent") => {
@@ -82,7 +101,9 @@ fn traced_run_sees_the_program_and_its_child() {
 fn protected_program_is_named_never_an_empty_answer() {
     let mut shell = Cmd::new("/bin/sh");
     shell.args = vec!["-c".into(), "true".into()];
-    for (name, cmd) in [("run program", shell), ("child program", helper_cmd("sh"))] {
+    // This run asks for no tools even when the test runner has its own copies.
+    for (name, mut cmd) in [("run program", shell), ("child program", helper_cmd("sh"))] {
+        cmd.env_remove.push("JIN_TOOLS".into());
         let logs = TempDir::new();
         let result = run_traced(&spec(cmd, &logs), &CleanRun::default());
         assert_eq!(result.report.outcome, Outcome::Exited { code: 0 }, "{name}");
@@ -92,4 +113,27 @@ fn protected_program_is_named_never_an_empty_answer() {
             result.unseen
         );
     }
+}
+
+#[test]
+fn a_substituted_interpreter_does_not_hide_the_requested_script() {
+    with_tools("script");
+}
+
+#[test]
+fn the_child_keeps_its_own_tools_and_recognizes_inherited_tools() {
+    with_tools("inherit");
+}
+
+fn with_tools(role: &str) {
+    let files = TempDir::new();
+    // The test binary treats a script path or other lone argument as a test name filter.
+    std::os::unix::fs::symlink(std::env::current_exe().unwrap(), files.path("true")).unwrap();
+    let mut cmd = helper_cmd(role);
+    cmd.env.push(("JIN_TOOLS".into(), files.0.clone().into()));
+    cmd.env.push(("EXPECTED_TOOLS".into(), files.0.clone().into()));
+    let result = run_traced(&spec(cmd, &files), &CleanRun::default());
+    let log = fs::read_to_string(files.path("output.log")).unwrap();
+    assert_eq!(result.report.outcome, Outcome::Exited { code: 0 }, "{:?}", log.lines().take(8).collect::<Vec<_>>());
+    assert!(result.unseen.is_empty(), "{:?}", result.unseen);
 }

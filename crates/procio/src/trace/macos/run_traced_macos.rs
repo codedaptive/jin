@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::clean_run::CleanRun;
-use crate::find_program::find_program;
+use crate::find_program::{find_program, seen};
 use crate::is_executable::is_executable;
 use crate::kept_env::kept_env;
 use crate::measured::Measured;
@@ -28,24 +28,24 @@ use crate::trace::untraced::untraced;
 use crate::traced_run::TracedRun;
 use crate::{RunSpec, Unseen, UnseenWhy};
 
-const INSERT: &str = "DYLD_INSERT_LIBRARIES";
-
 static NEXT_TRACE: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) fn run_traced_macos(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     let Ok(folder) = make_trace_folder() else { return untraced(spec, clean) };
     let reports = folder.join(REPORTS);
     let mut traced = spec.clone();
-    let existing = existing_insert(spec, clean);
+    let kept = clean.keep_env.as_ref().map(|keep| kept_env(keep, std::env::vars_os(), false));
+    let value = |name| seen(name, &spec.cmd, kept.as_deref(), &[], &|key| std::env::var_os(key), false);
+    let existing = value("DYLD_INSERT_LIBRARIES");
+    // An enclosing tracer may still supply its copy when this run did not ask for tools.
+    let requested = std::env::var_os("JIN_TRACE_DIR").is_some()
+        && !value("JIN_TOOLS").is_some_and(|path| !path.is_empty());
     traced.cmd.env.extend(trace_env(&folder.join(LIBRARY), &reports, existing.as_deref()));
     let Measured { run: report, other_load } = run_clean_measured(&traced, clean);
     let root = match report.outcome {
         Outcome::NotInstalled | Outcome::CouldNotStart { .. } => None,
-        _ => Some(root_program(spec, clean)),
+        _ => Some(root_program(spec, kept.as_deref())),
     };
-    // An enclosing tracer can run its copy even when this run never asked for tools.
-    let tools = spec.cmd.env.iter().rev().find(|(name, _)| name == "JIN_TOOLS");
-    let requested = std::env::var_os("JIN_TRACE_DIR").is_some() && !tools.is_some_and(|(_, path)| !path.is_empty());
     let (records, complete) = read_reports(&reports, requested);
     let (read, kinds, mut unseen) = traced_result(&records, std::process::id(), root.as_deref());
     if let Some(program) = root.filter(|_| !complete) {
@@ -78,26 +78,10 @@ fn make_trace_folder() -> io::Result<PathBuf> {
     Ok(folder)
 }
 
-/// The `DYLD_INSERT_LIBRARIES` the run would get without the tracer, in `command_for`'s order: the last pair in
-/// `cmd.env`; else none when `cmd.env_remove` names it; else the inherited value, when `clean` keeps it.
-fn existing_insert(spec: &RunSpec, clean: &CleanRun) -> Option<OsString> {
-    if let Some((_, value)) = spec.cmd.env.iter().rev().find(|(name, _)| name == INSERT) {
-        return Some(value.clone());
-    }
-    if spec.cmd.env_remove.iter().any(|name| name == INSERT) {
-        return None;
-    }
-    match &clean.keep_env {
-        Some(keep) if !keep.iter().any(|name| name == INSERT) => None,
-        _ => std::env::var_os(INSERT),
-    }
-}
-
 /// The run's own program as the spawn found it: a path joined to `cmd.cwd` (or the current folder) when relative,
 /// a bare name searched on the PATH the run sees. One not found is the name as given.
-fn root_program(spec: &RunSpec, clean: &CleanRun) -> PathBuf {
-    let kept = clean.keep_env.as_ref().map(|keep| kept_env(keep, std::env::vars_os(), false));
-    match find_program(&spec.cmd, kept.as_deref(), &[], |name: &OsStr| std::env::var_os(name), is_executable, false)
+fn root_program(spec: &RunSpec, kept: Option<&[(OsString, OsString)]>) -> PathBuf {
+    match find_program(&spec.cmd, kept, &[], |name: &OsStr| std::env::var_os(name), is_executable, false)
     {
         Some(found) => std::path::absolute(&found).unwrap_or(found),
         None => PathBuf::from(&spec.cmd.program),

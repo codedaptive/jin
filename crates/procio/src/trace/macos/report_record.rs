@@ -7,7 +7,7 @@
 //! - `R` (open), `T` (probe) and `L` (list), 2 fields: base and path. The base is empty when the path is absolute; else the current folder, or the
 //!   folder of an `*at` call's descriptor.
 //! - `X`, 3 fields: the pid that will run the program, the program as passed, and its base (as for `R`).
-//! - `Y`, 4 fields: the same as `X` for a tool copy, followed by the original protected path.
+//! - `Y`, 4 fields: the pid, the tool copy, the base for either relative path, and the requested program or script.
 //! - `F`, no fields: the `execve` just recorded did not happen.
 //!
 //! A record cut short at the end of a file makes the trace incomplete.
@@ -28,6 +28,8 @@ pub(crate) enum ReportRecord {
     Read { base: PathBuf, path: PathBuf, kind: crate::ReadKind },
     /// `X`: process `pid` is about to run `program`.
     Exec { pid: u32, program: PathBuf, base: PathBuf },
+    /// A substitution seen by a run without tools. The copy's start cannot vouch for the requested path.
+    Protected(PathBuf),
     /// `F`: the last `Exec` of this process (an `execve`) failed.
     ExecFailed,
 }

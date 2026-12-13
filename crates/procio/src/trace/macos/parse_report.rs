@@ -5,9 +5,10 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 
 use crate::trace::macos::report_record::ReportRecord;
+use crate::trace::macos::resolve_read::resolve_read;
 
 /// Returns the readable prefix and whether it covers every byte. A run without tool copies
-/// sees the protected name it requested when another layer substituted a copy.
+/// sees the requested program or script as protected when another layer substituted a copy.
 pub(crate) fn parse_report(bytes: &[u8], requested: bool) -> (Vec<ReportRecord>, bool) {
     let mut records = Vec::new();
     let mut rest = bytes;
@@ -41,8 +42,9 @@ fn record(kind: u8, bytes: &[u8], requested: bool) -> Option<(ReportRecord, &[u8
         (b'R', [base, read]) => ReportRecord::Read { base: path(base), path: path(read), kind: crate::ReadKind::Open },
         (b'T', [base, read]) => ReportRecord::Read { base: path(base), path: path(read), kind: crate::ReadKind::Probe },
         (b'L', [base, read]) => ReportRecord::Read { base: path(base), path: path(read), kind: crate::ReadKind::List },
-        (b'Y', [runner, _, _, asked]) if requested => {
-            ReportRecord::Exec { pid: pid(runner)?, program: path(asked), base: PathBuf::new() }
+        (b'Y', [runner, _, base, asked]) if requested => {
+            pid(runner)?;
+            ReportRecord::Protected(resolve_read(&path(base), &path(asked)))
         }
         (b'X' | b'Y', [runner, program, base, ..]) => {
             ReportRecord::Exec { pid: pid(runner)?, program: path(program), base: path(base) }
