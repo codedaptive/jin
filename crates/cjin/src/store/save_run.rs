@@ -28,6 +28,8 @@ pub fn save_run(db: &Db, run: &SavedRun) -> Result<String, String> {
             let fields = [("test", run.test), ("key", run.key), ("kind", row.kind.as_str()), ("name", row.name.as_str()), ("hash", row.hash.as_str())];
             store.upsert("registration_rows", values(&fields, &[]), &keys(&["test", "key", "kind", "name"])).map_err(Db::kit)?;
             store.upsert("paths", values(&fields, &[]), &keys(&["kind", "name", "hash", "test", "key"])).map_err(Db::kit)?;
+            let distinct = [("kind", row.kind.as_str()), ("name", row.name.as_str()), ("hash", row.hash.as_str())];
+            store.upsert("row_hashes", values(&distinct, &[]), &keys(&["kind", "name", "hash"])).map_err(Db::kit)?;
         }
         let observation = values(
             &[("id", &id), ("test", run.test), ("key", run.key), ("outcome", run.outcome), ("caller", run.caller)],

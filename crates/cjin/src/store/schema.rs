@@ -33,6 +33,7 @@ pub fn schema() -> SchemaDeclaration {
             &["id"],
         ),
         t("findings", vec![C::text("id"), C::text("kind"), C::text("test"), C::text("files"), C::text("message"), C::int("time")], &["id"]),
+        t("row_hashes", row_cols(), &["kind", "name", "hash"]),
         t("recordings", vec![C::text("platform"), C::int("tests"), C::int("completed")], &["platform"]),
     ];
     let index = |name: &str, table: &str, cols: &[&str]| {

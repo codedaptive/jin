@@ -2,10 +2,12 @@
 
 mod all_observations;
 mod all_registrations;
+mod changed_registrations;
 mod forget_test;
 mod inventories_of;
 mod open_store;
 mod predicates;
+mod registrations_index;
 mod recording;
 mod save_feedback;
 mod save_finding;
@@ -17,6 +19,8 @@ mod store_path;
 mod tests_for_paths;
 pub use all_observations::{all_observations, Observation};
 pub use all_registrations::all_registrations;
+pub use changed_registrations::changed_registrations;
+pub use registrations_index::{registrations_index, rows_of};
 pub use forget_test::forget_test;
 pub use inventories_of::inventories_of;
 pub use open_store::open_store;
