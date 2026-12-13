@@ -1,6 +1,6 @@
 #![cfg(unix)]
 //! Exercise the adapter through the same process interface Cargo and rustc provide.
-use cjin_cases::{JinConfig, RunnerConfig};
+use cjin_cases::{JinConfig, RunnerConfig, TestCase};
 use cjin_evaluator::Evaluator;
 use cjin_execution::Execution;
 use cjin_rows::{RowSource, OUT, WT};
@@ -24,6 +24,9 @@ fn builds_all_configured_roots_and_parses_compiler_and_libtest_output() {
     fs::create_dir_all(top.join("b")).unwrap();
     fs::write(top.join("Cargo.toml"), "[workspace]\n").unwrap();
     fs::write(top.join("a/src/lib.rs"), "library").unwrap();
+    fs::write(top.join("a/src/checks.rs"), "tests").unwrap();
+    fs::write(top.join("a/guide.md"), "normal library").unwrap();
+    fs::write(top.join("sample-abc.d"), "libsample-abc.rlib: a/src/lib.rs a/guide.md\n").unwrap();
     let outside = dir.join("local source.rs");
     fs::write(&outside, "outside").unwrap();
     let binary = top.join("suite");
@@ -33,6 +36,8 @@ fn builds_all_configured_roots_and_parses_compiler_and_libtest_output() {
         {"id":"a","name":"alpha","manifest_path":manifest,"targets":[target]},
         {"id":"b","name":"beta","manifest_path":top.join("b/Cargo.toml"),"targets":[]}
     ],"resolve":{"nodes":[{"id":"a","deps":[]}]}});
+    let library = json!({"reason":"compiler-artifact","profile":{"test":false},
+        "manifest_path":manifest,"target":target,"filenames":[top.join("libsample-abc.rlib")]});
     let artifact = json!({"reason":"compiler-artifact","profile":{"test":true},
         "manifest_path":manifest,"target":target,"executable":binary});
     script(
@@ -47,8 +52,8 @@ echo 'host: test-target'"#,
 echo "$*" >> calls
 case "$1 $2" in
   "metadata --format-version") echo '{metadata}' ;;
-  "test --no-run") echo '{artifact}' ;;
-  "test --doc") echo '  Doc-tests sample' >&2; echo 'src/lib.rs - one (line 1): test' ;;
+  "test --no-run") echo '{library}'; echo '{artifact}' ;;
+  "test --doc") echo '  Doc-tests sample' >&2; echo 'src/lib.rs - (line 1): test'; echo 'src/lib.rs - (line 11): test' ;;
   *) exit 1 ;;
 esac"#
         ),
@@ -61,7 +66,7 @@ esac"#
   *) exit 1 ;;
 esac"#,
     );
-    fs::write(binary.with_extension("d"), "suite.d: ignore\nsuite: a/src/lib.rs ../local\\ source.rs ../missing\n").unwrap();
+    fs::write(binary.with_extension("d"), "suite.d: ignore\nsuite: a/src/lib.rs a/src/checks.rs ../local\\ source.rs ../missing\n").unwrap();
     env::set_var("CARGO", top.join("cargo"));
     env::set_var("PATH", &top);
     let config = JinConfig {
@@ -69,23 +74,40 @@ esac"#,
         ..Default::default()
     };
     let evaluator = Evaluator::new(&top);
+    let tracer = tracer_fake::Fake::new([Default::default(), Default::default()]);
+    let visible = ["a/src/lib.rs".into(), "a/src/checks.rs".into(), "a/guide.md".into()].into();
     let ctx = Execution {
         config: &config,
         evaluator: &evaluator,
         state: &dir,
-        tracer: &tracer_fake::Fake::new([]),
-        tracked: &Default::default(),
+        tracer: &tracer,
+        tracked: &visible,
         events: None,
         tools: None,
     };
     let runner = Cargo::new(ctx, ctx.tracked);
     runner.prebuild_cargo(&["a".into()]);
     let found = runner.list(&config.runners[0], "a").unwrap();
-    assert_eq!(found.tests, ["r:a/unit/sample::one", "r:a/doc/lib::src/lib.rs - one (line 1)"]);
+    assert_eq!(found.tests, ["r:a/unit/sample::one", "r:a/doc/lib::src/lib.rs - (line 1)", "r:a/doc/lib::src/lib.rs - (line 11)"]);
     assert_eq!(found.ignored, ["r:a/unit/sample::skipped"]);
     assert!(found.rows.contains(&evaluator.now(WT, "a/src/lib.rs")));
     let external: Vec<_> = found.rows.iter().filter(|r| r.kind == OUT).cloned().collect();
     assert_eq!(external, [evaluator.now(OUT, outside.to_str().unwrap())]);
+    let hash = cjin_rows::blob_id(&fs::read(&binary).unwrap());
+    let staged = dir.join(format!("bin/suite-{}.partial", &hash[..16]));
+    fs::create_dir_all(&staged).unwrap();
+    let run = |index: usize| runner.run(&TestCase::parse(&found.tests[index], &config.runners[0]).unwrap()).unwrap();
+    let unit = run(0);
+    assert!(staged.is_dir(), "another writer's staging path was disturbed");
+    let doc = run(1);
+    let traced = tracer.calls.lock().unwrap();
+    assert_eq!(&traced[1].args[5..], ["1)", "--skip=11)"]);
+    let checks = evaluator.now(WT, "a/src/checks.rs");
+    let guide = evaluator.now(WT, "a/guide.md");
+    assert!(unit.rows.contains(&checks) && !unit.rows.contains(&guide));
+    assert!(!unit.group.is_some_and(|g| g.2.contains(&guide)));
+    let members = doc.group.unwrap().2;
+    assert!(members.contains(&guide) && !members.contains(&checks));
     let calls = fs::read_to_string(top.join("calls")).unwrap();
     let path = top.join("Cargo.toml");
     let path = path.display();

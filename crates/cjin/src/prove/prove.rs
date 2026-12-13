@@ -9,7 +9,7 @@ use ccsrv_db::OpenMode;
 use cjin_discovery::discover_all;
 use cjin_evaluator::platform;
 use cjin_feedback::tests_per_package;
-use cjin_limits::{fitting, MAX_ESTIMATE_MS, MAX_TESTS};
+use cjin_limits::{batch_message, fitting};
 use cjin_plan::recheck_answers;
 use cjin_report::finish::{changed_files, exit_code};
 use cjin_report::Report;
@@ -23,10 +23,10 @@ use std::time::Instant;
 /// Returns the exit code.
 pub(crate) fn prove(args: &ProveArgs) -> i32 {
     let started = Instant::now();
-    match prove_inner(args, started) {
-        Ok(report) => {
-            println!("{}", if args.json { report.json() } else { report.text() });
-            report.exit
+    let report = match prove_inner(args, started) {
+        Ok(report) => report,
+        Err(message) if message.starts_with("1:") => {
+            Report { exit: 1, findings: vec![message[2..].into()], ..Report::default() }
         }
         Err(message) => {
             let (code, message) = match message.strip_prefix("4:") {
@@ -38,9 +38,11 @@ pub(crate) fn prove(args: &ProveArgs) -> i32 {
             } else {
                 eprintln!("cjin: {message}");
             }
-            code
+            return code;
         }
-    }
+    };
+    println!("{}", if args.json { report.json() } else { report.text() });
+    report.exit
 }
 
 fn prove_inner(args: &ProveArgs, started: Instant) -> Result<Report, String> {
@@ -84,6 +86,15 @@ fn prove_once(args: &ProveArgs, started: Instant) -> Result<Report, String> {
         db.save_finding("ignored", "", &[], &message)?;
         report.findings.push(message);
     }
+    let fit = fitting(&planned.estimate_ms);
+    let batched = !args.is_batch() && fit < planned.to_run.len();
+    if !args.json && !args.is_batch() && !planned.to_run.is_empty() && (!planned.environment_only || args.plan)
+        && (batched || db.continuing_proof().map_err(|e| format!("4:{e}"))?)
+    {
+        if let Some(message) = batch_message(&planned.estimate_ms, &changed_files(&planned.to_run)) {
+            println!("{message}");
+        }
+    }
     if args.plan {
         for (case, why) in &planned.to_run {
             println!("would run {} ({})", case.id, why.join(", "));
@@ -99,20 +110,6 @@ fn prove_once(args: &ProveArgs, started: Instant) -> Result<Report, String> {
             planned.to_run.len()
         ));
         return Ok(report);
-    }
-    let fit = fitting(&planned.estimate_ms);
-    // A change over the limits runs in batches (spec section 9): this invocation runs the first batch of the
-    // selection, computed afresh, and says how big the change is and why.
-    let batched = fit < planned.to_run.len() && !args.is_batch();
-    if batched {
-        let minutes = planned.estimate_ms.iter().sum::<i64>() as f64 / 60000.0;
-        let batches = planned.to_run.len().div_ceil(MAX_TESTS.max(fit.max(1)));
-        println!(
-            "This change needs {} tests, about {minutes:.1} min, in {batches} batches of at most {MAX_TESTS} tests and {} min: {}.",
-            planned.to_run.len(),
-            MAX_ESTIMATE_MS / 60000,
-            changed_files(&planned.to_run)
-        );
     }
     let cases: Vec<_> = planned.to_run.iter().take(fit).cloned().collect();
     let roots: Vec<String> = cases

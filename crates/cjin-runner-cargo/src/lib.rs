@@ -3,6 +3,8 @@ mod build_cargo;
 mod cargo_build;
 mod cargo_graph;
 mod cargo_list;
+mod doctest;
+mod library;
 mod list_doctests;
 mod rows_from_dep_info;
 mod run_command;
@@ -42,6 +44,7 @@ impl Runner for Cargo<'_> {
         let mut tests = Vec::new();
         let mut ignored = Vec::new();
         let mut rows = build.graph.clone();
+        rows.extend(build.library.iter().cloned());
         for (target, binary) in &build.binaries {
             for (name, skip) in cargo_list(binary, &ctx.evaluator.top().join(root))? {
                 let id = format!("{}:{root}/{target}::{name}", runner.name);
@@ -53,18 +56,9 @@ impl Runner for Cargo<'_> {
             }
             rows.extend(rows_from_dep_info(&binary.with_extension("d"), &build.workspace, ctx.evaluator)?);
         }
-        if let (true, Some(names)) = (build.has_lib, &build.doctests) {
+        if build.has_lib {
+            let names = build.doc_names(ctx.evaluator.top(), root)?;
             tests.extend(names.iter().map(|name| format!("{}:{root}/doc/lib::{name}", runner.name)));
-        } else if build.has_lib {
-            let manifest = ctx.evaluator.top().join(root).join("Cargo.toml");
-            let out = run_command::run_command(
-                &cargo(),
-                &["test", "--doc", "--manifest-path", &manifest.to_string_lossy(), "--", "--list", "--format", "terse"],
-                ctx.evaluator.top(),
-            )?;
-            tests.extend(
-                out.lines().filter_map(|l| l.strip_suffix(": test")).map(|name| format!("{}:{root}/doc/lib::{name}", runner.name)),
-            );
         }
         rows.extend(build_level_rows(ctx, root));
         rows.extend(ctx.evaluator.list_rows(root));
@@ -81,15 +75,18 @@ impl Runner for Cargo<'_> {
         let mut rows = Vec::new();
         let mut graph = None;
         let build = build_cargo(self, root)?;
-        if !build.graph.is_empty() {
-            graph = Some((format!("cargo:{root}"), build.graph.clone()));
+        let mut members = build.graph.clone();
+        if kind != "unit" || build.library_target.as_ref() != Some(target) {
+            members.extend(build.library.iter().cloned());
+        }
+        if !members.is_empty() {
+            graph = Some((format!("cargo:{root}"), members));
         }
         rows.extend(build_level_rows(ctx, root));
         let (program, args, cwd, env) = if kind == "doc" {
             let manifest = ctx.evaluator.top().join(root).join("Cargo.toml").to_string_lossy().into_owned();
-            // rustdoc does not match doctest names with --exact; the full name is the filter, and the outcome checks that
-            // exactly the named doctest ran.
-            let args = ["test", "--doc", "--manifest-path", &manifest, "--", name.as_str()].map(String::from).to_vec();
+            let mut args = ["test", "--doc", "--manifest-path", &manifest, "--"].map(String::from).to_vec();
+            args.extend(doctest::selector(&build.doc_names(ctx.evaluator.top(), root)?, name)?);
             (cargo(), args, ctx.evaluator.top().to_owned(), toolchain_env())
         } else {
             let binary =
@@ -115,7 +112,7 @@ impl Runner for Cargo<'_> {
             let args = vec![name.clone(), "--exact".into(), "--test-threads=1".into()];
             (copy.to_string_lossy().into_owned(), args, dir, env)
         };
-        execute(ctx, case, started, Command { program, args, cwd, env, rows, graph })
+        execute(ctx, case, started, Command { program, args, cwd, env, rows, graph }, |_| {})
     }
 }
 /// The rows every cargo test of `root` shares: its manifest, the workspace manifest, the lock file, the toolchain

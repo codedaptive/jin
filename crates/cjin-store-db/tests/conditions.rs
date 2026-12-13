@@ -26,3 +26,22 @@ fn future_jin_schema_is_refused() {
         assert!(message.contains("newer"), "{message}");
     }
 }
+
+#[test]
+fn only_an_unfinished_proof_announces_a_continuation() {
+    use cjin_store::{History, Invocation};
+    let dir = tempfile::tempdir().unwrap();
+    std::env::set_var("CJIN_STATE_DIR", dir.path());
+    let db = open_store("batch", OpenMode::Write).unwrap();
+    assert!(!db.continuing_proof().unwrap());
+    for (kind, refused, answered, ran, more) in [
+        ("record", 0, 1, 60, false),
+        ("prove", 1, 1, 60, false),
+        ("prove", 0, 1, 60, true),
+        ("prove", 0, 61, 1, false),
+    ] {
+        let call = Invocation { kind, refused, ran, caller: "cjin", reason: "", picked: 62, answered, seconds: 0 };
+        db.save_invocation(&call).unwrap();
+        assert_eq!(db.continuing_proof().unwrap(), more);
+    }
+}

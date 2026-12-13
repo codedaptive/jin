@@ -61,7 +61,10 @@ fn failed_listing_names_the_test_of_a_deleted_file() {
         group: None,
     })
     .unwrap();
+    let fault = Fake { listing_error: Some("4:trace lost".into()), ..Default::default() };
+    let err = discover_all(&configs, &|_| &fault, &|_| {}, &|_| "-".into(), &db).unwrap_err();
+    assert_eq!(err, "4:trace lost");
     let runner = Fake { listing_error: Some("broken listing".into()), ..Default::default() };
     let err = discover_all(&configs, &|_| &runner, &|_| {}, &|_| "-".into(), &db).unwrap_err();
-    assert_eq!(err, "r:t tests p/a.py, which no longer exists. Delete the test or point it at the new file.");
+    assert_eq!(err, "1:r:t tests p/a.py, which no longer exists. Delete the test or point it at the new file.");
 }

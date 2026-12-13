@@ -12,7 +12,8 @@ pub(super) fn validated_copy(ctx: &Execution<'_>, binary: &std::path::Path) -> R
     let copy = ctx.state.join("bin").join(name);
     if !copy.is_file() {
         std::fs::create_dir_all(ctx.state.join("bin")).map_err(|e| e.to_string())?;
-        let temp = copy.with_extension("partial");
+        // Concurrent proofs may publish the same hash. Each writer owns its staging file.
+        let temp = copy.with_extension(format!("{}.partial", std::process::id()));
         std::fs::write(&temp, &bytes).map_err(|e| e.to_string())?;
         set_read_only_executable(&temp)?;
         std::fs::rename(&temp, &copy).map_err(|e| e.to_string())?;

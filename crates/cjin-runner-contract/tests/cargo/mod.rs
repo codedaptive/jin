@@ -1,5 +1,4 @@
 use super::*;
-use cjin_cases::TestKind;
 use cjin_rows::WT;
 use cjin_runner_cargo::Cargo;
 use std::{env, fs, path::Path};
@@ -78,12 +77,12 @@ fn cargo_lists_and_runs_one_case() {
         assert_eq!(result.outcome, "pass", "{} {}", result.why, result.output);
         let (_, _, members) = result.group.unwrap();
         assert!(members.contains(&source));
-        validated_copy_and_doctest_commands(ctx, &doc);
+        validated_copy_and_doctest_commands(ctx);
     });
 }
 
 /// Use the same compiled crate to check refusals and the exact commands the tracer receives.
-fn validated_copy_and_doctest_commands(ctx: Execution, doc: &TestCase) {
+fn validated_copy_and_doctest_commands(ctx: Execution) {
     let top = ctx.evaluator.top();
     let config = &ctx.config.runners[0];
     let visible = Default::default();
@@ -110,8 +109,7 @@ fn validated_copy_and_doctest_commands(ctx: Execution, doc: &TestCase) {
     assert_eq!(calls[0].env, [("CARGO_MANIFEST_DIR".into(), top.join("sample").display().to_string())]);
     assert_eq!(calls[1].program, env!("CARGO"));
     assert_eq!(&calls[1].cwd, top);
-    let TestKind::Cargo { name, .. } = &doc.kind else { panic!() };
-    assert_eq!(calls[1].args, ["test", "--doc", "--manifest-path", top.join("sample/Cargo.toml").to_str().unwrap(), "--", name]);
+    assert_eq!(calls[1].args, ["test", "--doc", "--manifest-path", top.join("sample/Cargo.toml").to_str().unwrap(), "--", "1)"]);
     assert_eq!(calls[1].env.len(), 2);
     for (key, default) in [("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup")] {
         let expected = env::var(key).unwrap_or_else(|_| format!("{}/{default}", env::var("HOME").unwrap()));

@@ -59,6 +59,9 @@ pub fn discover_all<'a>(
 /// A failed listing explained by deleted or renamed source files: each test registered on a worktree file that no
 /// longer exists (spec 6.3). Without such a file, the listing's own error.
 fn gone_files(current: &dyn Fn(&Row) -> String, db: &dyn Store, source: &str, error: String) -> String {
+    if error.starts_with("4:") {
+        return error;
+    }
     let Ok(stored) = db.inventories_of(source) else { return error };
     let mut lines = Vec::new();
     for row in stored.iter().flat_map(|i| &i.rows).filter(|r| r.kind == WT && r.hash != ABSENT) {
@@ -75,7 +78,7 @@ fn gone_files(current: &dyn Fn(&Row) -> String, db: &dyn Store, source: &str, er
     if lines.is_empty() {
         error
     } else {
-        lines.join("\n")
+        format!("1:{}", lines.join("\n"))
     }
 }
 
