@@ -1,0 +1,8 @@
+[package]
+name = "tracer-fake"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+cjin-tracer = { path = "../cjin-tracer" }

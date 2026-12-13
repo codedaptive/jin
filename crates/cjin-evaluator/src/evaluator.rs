@@ -1,0 +1,87 @@
+//! A row's hash now.
+
+use super::{list_state::list_state, version_of::version_of};
+use super::{path_state::path_state, platform};
+use cjin_rows::{Row, DECL, ENV, LIST, OUT, STAT, WT};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+/// Evaluates rows against the current tree and machine, each (kind, name) once per invocation. With `commit`,
+/// worktree rows are evaluated against that commit's tree instead (`proven <commit>`); rows outside the worktree
+/// always against this machine.
+pub struct Evaluator {
+    pub(super) top: PathBuf,
+    pub(super) private: Option<PathBuf>,
+    pub(super) cache: Mutex<HashMap<(String, String), String>>,
+    commit: Option<cjin_tree::CommitTree>,
+    /// The worktree's folders' member names as git sees them (tracked and untracked, not ignored).
+    visible: Option<cjin_tree::CommitTree>,
+}
+
+impl Evaluator {
+    /// Evaluates the worktree with filesystem listings.
+    pub fn new(top: &Path) -> Evaluator {
+        Evaluator { private: None, top: top.to_path_buf(), cache: Mutex::new(HashMap::new()), commit: None, visible: None }
+    }
+
+    /// An evaluator of the worktree whose listings are taken from `visible` (git's view of its files).
+    pub fn with_visible(top: &Path, visible: cjin_tree::CommitTree) -> Evaluator {
+        Evaluator { private: None, top: top.to_path_buf(), cache: Mutex::new(HashMap::new()), commit: None, visible: Some(visible) }
+    }
+
+    /// An evaluator of worktree rows against `tree`.
+    pub fn at_commit(top: &Path, tree: cjin_tree::CommitTree) -> Evaluator {
+        Evaluator { private: None, top: top.to_path_buf(), cache: Mutex::new(HashMap::new()), commit: Some(tree), visible: None }
+    }
+
+    /// Omits Jin's state directory from discovery and traced inputs.
+    pub fn excluding(mut self, state: PathBuf) -> Self {
+        self.private = Some(state);
+        self
+    }
+
+    /// Computes a plain row's hash and caches it until the next reset.
+    pub fn current(&self, row: &Row) -> String {
+        let key = (row.kind.clone(), row.name.clone());
+        if let Some(hash) = self.cache.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
+            return hash.clone();
+        }
+        let hash = match (row.kind.as_str(), &self.commit) {
+            (WT, Some(tree)) => tree.state(&row.name),
+            (STAT, Some(tree)) => match tree.state(&row.name).as_str() {
+                "-" => "-".into(),
+                "d" => "d".into(),
+                _ => "f".into(),
+            },
+            (LIST, Some(tree)) => tree.list(&row.name),
+            (LIST, None) if self.visible.is_some() => self.visible.as_ref().map_or_else(String::new, |v| v.list(&row.name)),
+            _ => self.machine(row),
+        };
+        self.cache.lock().unwrap_or_else(|e| e.into_inner()).insert(key, hash.clone());
+        hash
+    }
+
+    /// The hash of `row` in the worktree and on this machine.
+    fn machine(&self, row: &Row) -> String {
+        match row.kind.as_str() {
+            WT => path_state(&self.top.join(&row.name), false),
+            OUT => path_state(Path::new(&row.name), true),
+            LIST => list_state(&self.top.join(&row.name)),
+            STAT => exists_as(&self.top.join(&row.name)),
+            ENV => std::env::var(&row.name).unwrap_or_else(|_| "-".to_string()),
+            DECL if row.name == "platform" => platform(),
+            DECL => row.name.strip_prefix("version:").map_or_else(|| "?".to_string(), version_of),
+            _ => "?".to_string(),
+        }
+    }
+}
+
+/// `f` for a file, `d` for a folder, `-` when absent.
+fn exists_as(path: &Path) -> String {
+    match std::fs::metadata(path) {
+        Ok(m) if m.is_dir() => "d".into(),
+        Ok(_) => "f".into(),
+        Err(_) => "-".into(),
+    }
+}

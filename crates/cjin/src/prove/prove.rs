@@ -1,20 +1,27 @@
 //! `cjin prove`.
 
-use super::limits::{fitting, MAX_ESTIMATE_MS, MAX_TESTS};
-use super::report::Report;
+use super::feedback_of::{planned_feedback, ran_feedback};
+use super::finish::alive;
 use super::run_planned::run_planned;
-use super::feedback_of::{planned_feedback, ran_feedback, tests_per_package};
 use super::{plan, ProveArgs};
 use crate::context::open_context;
-use crate::discover::discover_all;
-use crate::repo::platform;
-use crate::store::{is_recorded, open_store, save_invocation, set_recorded, Invocation};
 use ccsrv_db::OpenMode;
+use cjin_discovery::discover_all;
+use cjin_evaluator::platform;
+use cjin_feedback::tests_per_package;
+use cjin_limits::{fitting, MAX_ESTIMATE_MS, MAX_TESTS};
+use cjin_plan::recheck_answers;
+use cjin_report::finish::{changed_files, exit_code};
+use cjin_report::Report;
+use cjin_rows::RowSource;
+use cjin_store::*;
+use cjin_store_db::open_store;
+use notify::Watcher;
 use std::time::Instant;
 
 /// Proves the worktree: discovers, plans, refuses what the rules refuse, runs what fits, and prints the report.
 /// Returns the exit code.
-pub fn prove(args: &ProveArgs) -> i32 {
+pub(crate) fn prove(args: &ProveArgs) -> i32 {
     let started = Instant::now();
     match prove_inner(args, started) {
         Ok(report) => {
@@ -22,7 +29,10 @@ pub fn prove(args: &ProveArgs) -> i32 {
             report.exit
         }
         Err(message) => {
-            let (code, message) = match message.strip_prefix("4:") { Some(m) => (4, m.to_string()), None => (3, message) };
+            let (code, message) = match message.strip_prefix("4:") {
+                Some(m) => (4, m.to_string()),
+                None => (3, message),
+            };
             if args.json {
                 println!("{}", serde_json::json!({"exit": code, "refusal": message}));
             } else {
@@ -37,39 +47,57 @@ fn prove_inner(args: &ProveArgs, started: Instant) -> Result<Report, String> {
     if !args.is_batch() || args.plan {
         return prove_once(args, started);
     }
-    let ctx_repo = crate::repo::open_repo(&std::env::current_dir().map_err(|e| format!("4:{e}"))?)?;
+    let ctx_repo = cjin_repo_git::open_repo(&std::env::current_dir().map_err(|e| format!("4:{e}"))?)?;
     let db = open_store(&ctx_repo.id, OpenMode::Write).map_err(|e| format!("4:{e}"))?;
     let kind = if args.record { "record" } else { "tool-changed" };
-    crate::store::claim_batch(&db, kind)?;
+    let pid = std::process::id() as i64;
+    db.claim_batch(kind, pid, &alive)?;
     let result = prove_once(args, started);
-    crate::store::release_batch(&db, kind)?;
+    db.release_batch(kind, pid)?;
     result
 }
 
 fn prove_once(args: &ProveArgs, started: Instant) -> Result<Report, String> {
-    let mut ctx = open_context()?;
-    ctx.watch = Some(crate::watch::Watch::start(&ctx.repo.top)?);
-    let ctx = ctx;
+    let ctx = open_context()?;
+    let changes = cjin_evaluator::watch::Changes::new(&ctx.repo.top)?;
+    let error = |e| format!("4:cannot watch {}: {e}", ctx.repo.top.display());
+    let mut watch = notify::recommended_watcher(changes.clone()).map_err(error)?;
+    watch.watch(&ctx.repo.top, notify::RecursiveMode::Recursive).map_err(error)?;
     let db = open_store(&ctx.repo.id, OpenMode::Write).map_err(|e| format!("4:{e}"))?;
-    if !args.record && !is_recorded(&db, &platform()).map_err(|e| format!("4:{e}"))? {
+    if !args.record && !db.is_recorded(&platform()).map_err(|e| format!("4:{e}"))? {
         return Err("This repository is not recorded on this machine. cjin prove --record.".into());
     }
-    let (tests, _relisted) = discover_all(&ctx, &db)?;
+    let events = || changes.take();
+    let runners = crate::runners::Runners::new(&ctx, &events);
+    let (tests, _relisted, ignored) = discover_all(
+        &ctx.config.runners,
+        &|kind| runners.select(kind),
+        &|roots| runners.cargo.prebuild_cargo(roots),
+        &|r| ctx.evaluator.current(r),
+        &db,
+    )?;
     let inventory = tests.len();
     let per_package = tests_per_package(&tests);
-    let mut planned = plan(&ctx, &db, tests)?;
-    let mut report = Report { exit: 0, inventory, answered: std::mem::take(&mut planned.answered), ran: Vec::new(), remaining: 0, refusal: None, findings: Vec::new(), feedback: Vec::new() };
+    let mut planned = plan(&|row| ctx.evaluator.current(row), &db, tests)?;
+    let mut report = Report { inventory, answered: std::mem::take(&mut planned.answered), ..Report::default() };
+    if let Some(message) = ignored {
+        db.save_finding("ignored", "", &[], &message)?;
+        report.findings.push(message);
+    }
     if args.plan {
         for (case, why) in &planned.to_run {
             println!("would run {} ({})", case.id, why.join(", "));
         }
         report.remaining = planned.to_run.len();
-        report.feedback = planned_feedback(&ctx, &db, &planned.to_run, &per_package)?;
+        report.feedback = planned_feedback(&runners.cargo, &ctx, &db, &planned.to_run, &per_package)?;
         return Ok(report);
     }
     if planned.environment_only && !args.is_batch() {
         report.exit = 3;
-        report.refusal = Some(format!("{} tests changed only outside the worktree (a tool or package). cjin prove --tool-changed --because \"<reason>\".", planned.to_run.len()));
+        report.refusal = Some(format!(
+            "{} tests changed only outside the worktree (a tool or package). cjin prove --tool-changed --because \"<reason>\".",
+            planned.to_run.len()
+        ));
         return Ok(report);
     }
     let fit = fitting(&planned.estimate_ms);
@@ -79,66 +107,39 @@ fn prove_once(args: &ProveArgs, started: Instant) -> Result<Report, String> {
     if batched {
         let minutes = planned.estimate_ms.iter().sum::<i64>() as f64 / 60000.0;
         let batches = planned.to_run.len().div_ceil(MAX_TESTS.max(fit.max(1)));
-        println!("This change needs {} tests, about {minutes:.1} min, in {batches} batches of at most {MAX_TESTS} tests and {} min: {}.", planned.to_run.len(), MAX_ESTIMATE_MS / 60000, changed_files(&planned.to_run));
+        println!(
+            "This change needs {} tests, about {minutes:.1} min, in {batches} batches of at most {MAX_TESTS} tests and {} min: {}.",
+            planned.to_run.len(),
+            MAX_ESTIMATE_MS / 60000,
+            changed_files(&planned.to_run)
+        );
     }
     let cases: Vec<_> = planned.to_run.iter().take(fit).cloned().collect();
     let roots: Vec<String> = cases
         .iter()
         .filter_map(|(c, _)| match &c.kind {
-            crate::discover::TestKind::Cargo { root, .. } => Some(root.clone()),
+            cjin_cases::TestKind::Cargo { root, .. } => Some(root.clone()),
             _ => None,
         })
         .collect();
-    crate::discover::prebuild_cargo(&ctx, &roots);
-    let (ran, left, refusals) = run_planned(&ctx, &db, &cases, started)?;
+    runners.cargo.prebuild_cargo(&roots);
+    let (ran, left, refusals) = run_planned(&runners, &ctx, &db, &cases, started)?;
     report.ran = ran;
-    report.feedback = if batched { planned_feedback(&ctx, &db, &planned.to_run, &per_package)? } else { ran_feedback(&ctx, &db, &report.ran, &per_package)? };
+    report.feedback = if batched {
+        planned_feedback(&runners.cargo, &ctx, &db, &planned.to_run, &per_package)?
+    } else {
+        ran_feedback(&runners.cargo, &ctx, &db, &report.ran, &per_package)?
+    };
     report.remaining = left + planned.to_run.len() - fit;
-    recheck_answers(&ctx, &db, &mut report)?;
+    ctx.evaluator.forget();
+    recheck_answers(&|r| ctx.evaluator.current(r), &db, &mut report)?;
     report.exit = exit_code(&report, &refusals);
     if !refusals.is_empty() {
         report.refusal = Some(refusals.join(" "));
     }
     if args.record && report.remaining == 0 && refusals.is_empty() {
-        set_recorded(&db, &platform(), inventory as i64)?;
+        db.set_recorded(&platform(), inventory as i64)?;
     }
-    let kind = if args.record { "record" } else if args.tool_changed { "tool-changed" } else { "prove" };
-    let call = Invocation { caller: "cjin", kind, reason: args.because.as_deref().unwrap_or(""), picked: inventory as i64, answered: report.answered.len() as i64, ran: report.ran.len() as i64, refused: refusals.len() as i64, seconds: started.elapsed().as_secs() as i64 };
-    save_invocation(&db, &call)?;
+    super::finish::save_invocation(&db, args, &report, refusals.len(), started)?;
     Ok(report)
-}
-
-/// Before success, matches every test it answered or ran again, reading the tree afresh and the outcomes in a
-/// fresh read: a file edited during the `prove` refuses it, and a failure or dispute another process recorded
-/// meanwhile under a matching registration is seen.
-fn recheck_answers(ctx: &crate::context::Context, db: &ccsrv_db::Db, report: &mut Report) -> Result<(), String> {
-    ctx.evaluator.forget();
-    let answered: Vec<_> = report.answered.iter().map(|(c, _)| c.clone()).collect();
-    let ran: Vec<_> = report.ran.iter().map(|r| r.case.clone()).collect();
-    let fresh = plan(ctx, db, answered.iter().chain(ran.iter()).cloned().collect())?;
-    if let Some((case, why)) = fresh.to_run.first() {
-        return Err(format!("{} changed while this prove ran ({} no longer matches). Prove again when nothing is editing the tree.", why.join(", "), case.id));
-    }
-    let ids: std::collections::BTreeSet<&String> = answered.iter().map(|c| &c.id).collect();
-    report.answered = fresh.answered.into_iter().filter(|(c, _)| ids.contains(&c.id)).collect();
-    Ok(())
-}
-
-fn exit_code(report: &Report, refusals: &[String]) -> i32 {
-    // Work left comes first, so a failure in an early batch does not stop the batches; the last batch reports it.
-    let bad = report.ran.iter().any(|r| r.outcome != "pass") || report.answered.iter().any(|(_, a)| a.outcome != "pass");
-    if report.remaining > 0 && refusals.is_empty() { 5 } else if bad { 1 } else if !refusals.is_empty() { 3 } else { 0 }
-}
-
-/// Each changed file and how many planned tests read it, most first.
-fn changed_files(to_run: &[(crate::discover::TestCase, Vec<String>)]) -> String {
-    let mut counts: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
-    for (_, why) in to_run {
-        for file in why {
-            *counts.entry(file).or_default() += 1;
-        }
-    }
-    let mut list: Vec<_> = counts.into_iter().collect();
-    list.sort_by(|a, b| b.1.cmp(&a.1));
-    list.iter().take(10).map(|(f, n)| format!("{f} ({n})")).collect::<Vec<_>>().join(", ")
 }

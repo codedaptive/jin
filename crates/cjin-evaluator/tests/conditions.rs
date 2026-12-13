@@ -1,0 +1,94 @@
+use cjin_evaluator::{platform, watch::Changes, Evaluator};
+use cjin_rows::{blob_id, Row, RowSource, DECL, LIST, STAT, WT};
+use cjin_tree::CommitTree;
+
+#[test]
+fn worktree_cache_refreshes_and_preserves_kinds() {
+    let tmp = tempfile::tempdir().unwrap();
+    let eval = Evaluator::new(tmp.path());
+    let path = tmp.path().join("x");
+    assert_eq!(eval.now(WT, "x").hash, "-");
+    std::fs::write(&path, "").unwrap();
+    assert_eq!(eval.now(WT, "x").hash, "-");
+    eval.forget();
+    assert_eq!(eval.current(&Row::new(WT, "x", "old")), blob_id(b""));
+    assert_eq!(eval.now(STAT, "x").hash, "f");
+    assert_eq!(eval.now(DECL, "platform").hash, platform());
+    assert_eq!(platform(), format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH));
+}
+#[test]
+fn visible_listings_and_commit_states_override_disk() {
+    let tmp = tempfile::tempdir().unwrap();
+    let paths = ["dir/file".into()];
+    let mut tree = CommitTree::from_paths(paths.iter());
+    let expected = tree.list("dir");
+    tree.states.insert("dir/file".into(), "abc".into());
+    let at = Evaluator::at_commit(tmp.path(), tree);
+    assert_eq!(at.now(WT, "dir/file").hash, "abc");
+    assert_eq!(at.now(LIST, "dir").hash, expected);
+    let live = Evaluator::with_visible(tmp.path(), CommitTree::from_paths(paths.iter()));
+    assert_eq!(live.now(WT, "dir/file").hash, "-");
+    assert_eq!(live.now(LIST, "dir").hash, expected);
+}
+#[test]
+fn listing_skips_hidden_cache_and_target() {
+    let tmp = tempfile::tempdir().unwrap();
+    for d in ["src", "target", ".git", "__pycache__"] {
+        std::fs::create_dir_all(tmp.path().join("root").join(d)).unwrap();
+    }
+    let rows = Evaluator::new(tmp.path()).list_rows("root");
+    assert_eq!(rows.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["root", "root/src"]);
+}
+#[test]
+fn skips_scratch_and_registers_missing_probes() {
+    let cwd = std::env::current_dir().unwrap().canonicalize().unwrap();
+    let path = cwd.join("absent-probe");
+    let reads = [path.clone(), std::env::temp_dir().join("scratch")].into();
+    let kinds = [(path, STAT)].into();
+    let result = Evaluator::new(&cwd).rows_from_reads(&reads, &kinds, &Default::default());
+    assert_eq!(result.rows, [Row::new(STAT, "absent-probe", "-")]);
+    assert!(result.untracked.is_empty());
+}
+#[test]
+fn watch_reports_an_edit_and_drains_it() {
+    use notify::{Config, EventHandler, PollWatcher, RecursiveMode, Watcher};
+    let tmp = tempfile::tempdir().unwrap();
+    let top = tmp.path().canonicalize().unwrap();
+    let mut changes = Changes::new(&top).unwrap();
+    let mut watch = PollWatcher::new(changes.clone(), Config::default().with_manual_polling()).unwrap();
+    watch.watch(&top, RecursiveMode::Recursive).unwrap();
+    std::fs::write(top.join("changed"), "new").unwrap();
+    watch.poll().unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        let (paths, lost) = changes.take();
+        assert!(!lost);
+        if paths.contains("changed") {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "missing file event");
+    }
+    assert_eq!(changes.take(), (Default::default(), false));
+    changes.handle_event(Err(notify::Error::generic("lost")));
+    assert!(changes.take().1);
+    assert!(changes.take().1);
+}
+
+#[test]
+fn excludes_private_state_and_tools_but_not_neighbors() {
+    // Scratch paths are already ignored. Put the worktree beside the running test so the exclusion itself is exercised.
+    let exe = std::env::current_exe().unwrap();
+    let tmp = tempfile::tempdir_in(exe.parent().unwrap()).unwrap();
+    let top = tmp.path().canonicalize().unwrap();
+    let state = top.join("state");
+    std::fs::create_dir_all(state.join("id/tools")).unwrap();
+    std::fs::write(state.join("db"), "private").unwrap();
+    std::fs::write(state.join("id/tools/bash"), "tool").unwrap();
+    std::fs::write(top.join("neighbor"), "visible").unwrap();
+    let eval = Evaluator::new(&top).excluding(state.clone());
+    let reads = [state.join("db"), state.join("id/tools/bash"), top.join("state-other"), top.join("neighbor")].into();
+    let result = eval.rows_from_reads(&reads, &Default::default(), &Default::default());
+    assert_eq!(result.rows, [Row::new(WT, "state-other", "-")]);
+    assert_eq!(result.untracked, ["neighbor"]);
+    assert_eq!(eval.list_rows(".").iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["."]);
+}

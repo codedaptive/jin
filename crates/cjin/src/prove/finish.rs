@@ -1,0 +1,39 @@
+//! Check whether another batch still owns its claim.
+use cjin_report::Report;
+use cjin_store::{History, Invocation};
+
+pub(super) fn alive(pid: i64) -> bool {
+    std::process::Command::new("kill")
+        .args(["-0", &pid.to_string()])
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+/// Records the counts and duration of the completed invocation.
+pub(super) fn save_invocation(
+    db: &dyn History,
+    args: &super::ProveArgs,
+    report: &Report,
+    refused: usize,
+    started: std::time::Instant,
+) -> Result<(), String> {
+    let kind = if args.record {
+        "record"
+    } else if args.tool_changed {
+        "tool-changed"
+    } else {
+        "prove"
+    };
+    let call = Invocation {
+        caller: "cjin",
+        kind,
+        reason: args.because.as_deref().unwrap_or(""),
+        picked: report.inventory as i64,
+        answered: report.answered.len() as i64,
+        ran: report.ran.len() as i64,
+        refused: refused as i64,
+        seconds: started.elapsed().as_secs() as i64,
+    };
+    db.save_invocation(&call)
+}

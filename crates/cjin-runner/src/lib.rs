@@ -1,0 +1,33 @@
+//! Listing a source and executing an individual case.
+use cjin_cases::{RunnerConfig, TestCase};
+use cjin_rows::Row;
+/// A complete, successful listing of one source: its registration rows and its test ids.
+pub struct Discovery {
+    pub rows: Vec<Row>,
+    pub tests: Vec<String>,
+    /// Names excluded from the inventory by the test framework.
+    pub ignored: Vec<String>,
+}
+
+/// A test's outcome (`pass`, `fail`, `error`), why when it is an error, its output, its duration, and its
+/// registration rows (built from its build record, its trace and the build-level rows). `refused` is set when
+/// the run must not be recorded (the tracer could not see a program, or the test read an untracked file).
+#[derive(Clone)]
+pub struct TestRun {
+    pub outcome: String,
+    pub why: String,
+    pub output: String,
+    pub duration_ms: i64,
+    pub rows: Vec<Row>,
+    pub refused: Option<String>,
+    /// The package's compilation graph, registered through the one group row in `rows`: (name, hash, members).
+    pub group: Option<(String, String, Vec<Row>)>,
+}
+
+/// A runner bound to one invocation.
+pub trait Runner {
+    /// Returns a complete inventory or a listing error.
+    fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, String>;
+    /// Executes exactly the selected case and reports its inputs and any refusal.
+    fn run(&self, case: &TestCase) -> Result<TestRun, String>;
+}

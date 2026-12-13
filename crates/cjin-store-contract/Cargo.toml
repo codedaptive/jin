@@ -1,0 +1,13 @@
+[package]
+name = "cjin-store-contract"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dev-dependencies]
+ccsrv-db = { path = "../../../ccsrvlib/crates/ccsrv-db" }
+cjin-rows = { path = "../cjin-rows" }
+cjin-store = { path = "../cjin-store" }
+cjin-store-db = { path = "../cjin-store-db" }
+store-memory = { path = "../store-memory" }
+tempfile = "3"

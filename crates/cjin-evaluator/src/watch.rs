@@ -1,0 +1,55 @@
+//! The operating system's file events for the worktree.
+
+use notify::{Event, EventHandler};
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+/// The event handler and the proof share changed paths and a sticky lost-event flag.
+#[derive(Clone)]
+pub struct Changes {
+    root: PathBuf,
+    changed: Arc<Mutex<BTreeSet<String>>>,
+    lost: Arc<AtomicBool>,
+}
+
+impl Changes {
+    /// Uses the same absolute paths as the operating system's event source.
+    pub fn new(top: &Path) -> Result<Self, String> {
+        let root = top.canonicalize().map_err(|e| format!("{}: {e}", top.display()))?;
+        Ok(Self { root, changed: Default::default(), lost: Default::default() })
+    }
+
+    /// Drains changed paths after allowing pending events to arrive. Lost events invalidate the whole proof.
+    pub fn take(&self) -> (BTreeSet<String>, bool) {
+        std::thread::sleep(std::time::Duration::from_millis(60));
+        let set = std::mem::take(&mut *self.changed.lock().unwrap_or_else(|e| e.into_inner()));
+        (set, self.lost.load(Ordering::SeqCst))
+    }
+}
+
+impl EventHandler for Changes {
+    fn handle_event(&mut self, event: notify::Result<Event>) {
+        match event {
+            Ok(event) if event.need_rescan() => self.lost.store(true, Ordering::SeqCst),
+            Ok(event) if !event.kind.is_access() => {
+                let mut set = self.changed.lock().unwrap_or_else(|e| e.into_inner());
+                set.extend(event.paths.iter().filter_map(|path| relevant(&self.root, path)));
+            }
+            Ok(_) => {}
+            Err(_) => self.lost.store(true, Ordering::SeqCst),
+        }
+    }
+}
+
+/// `path` relative to the worktree, or None for git's and jj's folders, build output and bytecode caches.
+fn relevant(top: &Path, path: &Path) -> Option<String> {
+    let rel = path.strip_prefix(top).ok()?.to_string_lossy().replace('\\', "/");
+    let first = rel.split('/').next().unwrap_or("");
+    let noise = [".git", ".jj", "target"].contains(&first)
+        || rel.contains("/target/")
+        || rel.contains("__pycache__")
+        || rel.contains(".pytest_cache");
+    (!noise && !rel.is_empty()).then_some(rel)
+}

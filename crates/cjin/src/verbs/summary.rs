@@ -1,17 +1,21 @@
 //! The repository summary `cjin show` ends with (spec section 11).
 
-use crate::rows::WT;
-use crate::store::all_registrations;
-use ccsrv_db::Db;
+use cjin_rows::WT;
+use cjin_store::*;
 
 /// The median number of worktree files per test (newest registration of each), and the five broadest tests.
-pub fn summary(db: &Db) -> Result<Vec<String>, String> {
-    let regs = all_registrations(db)?;
-    let groups = crate::store::all_groups(db)?;
+pub(crate) fn summary(db: &dyn Store) -> Result<Vec<String>, String> {
+    let regs = db.all_registrations()?;
+    let groups = db.all_groups()?;
     let mut sizes: Vec<(usize, &String)> = regs
         .by_test
         .iter()
-        .filter_map(|(test, keys)| keys.values().map(|rows| crate::rows::expand_groups(rows, &groups).iter().filter(|r| r.kind == WT).count()).max().map(|n| (n, test)))
+        .filter_map(|(test, keys)| {
+            keys.values()
+                .map(|rows| cjin_diff::expand_groups(rows, &groups).iter().filter(|r| r.kind == WT).count())
+                .max()
+                .map(|n| (n, test))
+        })
         .collect();
     if sizes.is_empty() {
         return Ok(vec!["No test is recorded.".into()]);

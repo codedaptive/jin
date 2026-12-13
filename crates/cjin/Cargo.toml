@@ -1,22 +1,31 @@
-# cjin: Jin 2.0, prove only what changed (SPEC-jin-2.0-prove-only-what-changed.md). Built beside ccjin until it
-# replaces it; its records live in a database opened through ccsrvlib's ccsrv-db.
 [package]
 name = "cjin"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
-[[bin]]
-name = "cjin"
-path = "src/main.rs"
-
 [dependencies]
+cjin-evaluator = { path = "../cjin-evaluator" }
 ccsrv-db = { path = "../../../ccsrvlib/crates/ccsrv-db" }
-ccvcslib.workspace = true
-notify = { version = "6", default-features = false, features = ["macos_fsevent"] }
-procio = { path = "../procio" }
-serde = { version = "1", features = ["derive"] }
+cjin-cases = { path = "../cjin-cases" }
+cjin-config = { path = "../cjin-config" }
+cjin-depth = { path = "../cjin-depth" }
+cjin-diff = { path = "../cjin-diff" }
+cjin-discovery = { path = "../cjin-discovery" }
+cjin-execution = { path = "../cjin-execution" }
+cjin-feedback = { path = "../cjin-feedback" }
+cjin-limits = { path = "../cjin-limits" }
+cjin-plan = { path = "../cjin-plan" }
+cjin-repo = { path = "../cjin-repo" }
+cjin-repo-git = { path = "../cjin-repo-git" }
+cjin-report = { path = "../cjin-report" }
+cjin-rows = { path = "../cjin-rows" }
+cjin-runner = { path = "../cjin-runner" }
+cjin-runner-cargo = { path = "../cjin-runner-cargo" }
+cjin-runner-pytest = { path = "../cjin-runner-pytest" }
+cjin-store = { path = "../cjin-store" }
+cjin-store-db = { path = "../cjin-store-db" }
+cjin-tracer-procio = { path = "../cjin-tracer-procio" }
+cjin-tree = { path = "../cjin-tree" }
 serde_json = "1"
-sha1 = "0.10"
-sha2 = "0.10"
-toml = "1"
+notify = { version = "6", default-features = false, features = ["macos_fsevent"] }

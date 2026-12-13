@@ -9,7 +9,7 @@ const HOMEBREW: &str = "/opt/homebrew";
 /// program under its plain name) to Homebrew's builds, which the tracer can load into. The folder goes first on
 /// each test's `PATH`, and the tracer runs a link in place of `/bin/<name>` (and of a script's `#!` program). None
 /// on other systems (nothing there is protected) or when Homebrew's bash is not installed.
-pub fn tool_copies(state: &Path) -> Option<PathBuf> {
+pub(crate) fn tool_copies(state: &Path) -> Option<PathBuf> {
     if !cfg!(target_os = "macos") {
         return None;
     }
