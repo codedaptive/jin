@@ -1,21 +1,27 @@
-//! `record_exec`: the `X` record for a program a process is about to run.
+//! `record_exec`: the launch record for a program a process is about to run.
 
 use std::ffi::{c_char, CStr};
 
 use crate::config::Config;
 use crate::path_base::path_base;
+use crate::substitute::Substitute;
 use crate::sys::AT_FDCWD;
 use crate::write_record::write_record;
 
-/// Records that process `pid` runs `program`, as passed, with the folder a relative `program` is resolved against.
-/// Called from inside `quietly`.
-pub(crate) fn record_exec(config: &Config, pid: u32, program: *const c_char) {
-    if program.is_null() {
+/// Records the image that runs. For a direct tool substitution, also keep the protected name
+/// requested by the caller so a nested trace can report it even when the outer trace supplied a copy.
+pub(crate) fn record_exec(config: &Config, pid: u32, asked: *const c_char, sub: Option<&Substitute>) {
+    if asked.is_null() {
         return;
     }
     // SAFETY: a non-null program path given to execve or posix_spawn is a NUL-terminated string, alive for the call.
-    let program = unsafe { CStr::from_ptr(program) };
-    if let Some(base) = path_base(AT_FDCWD, program) {
-        write_record(config, b'X', &[pid.to_string().as_bytes(), program.to_bytes(), &base]);
+    let asked = unsafe { CStr::from_ptr(asked) };
+    let program = sub.map_or(asked, |s| s.path.as_c_str());
+    let Some(base) = path_base(AT_FDCWD, program) else { return config.lost() };
+    let pid = pid.to_string();
+    if sub.is_some_and(|s| s.argv.is_none()) {
+        write_record(config, b'Y', &[pid.as_bytes(), program.to_bytes(), &base, asked.to_bytes()]);
+    } else {
+        write_record(config, b'X', &[pid.as_bytes(), program.to_bytes(), &base]);
     }
 }

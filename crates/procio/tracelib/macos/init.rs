@@ -1,4 +1,4 @@
-//! The constructor: reads the environment once at load and starts this process's report file.
+//! The constructor: reads the environment once at load and starts this process's reports.
 
 use std::env;
 use std::ffi::OsStr;
@@ -7,15 +7,15 @@ use std::path::PathBuf;
 
 use crate::config::{Config, CONFIG};
 use crate::quietly::quietly;
-use crate::report_fd::report_fd;
+use crate::report_fd::Report;
 
 /// dyld runs each pointer in `__DATA,__mod_init_func` once the image and its dependencies are loaded.
 #[used]
 #[link_section = "__DATA,__mod_init_func"]
 static INIT: extern "C" fn() = init;
 
-/// With `JIN_TRACE_DIR` and `DYLD_INSERT_LIBRARIES` both set, keeps them and opens the report file, which writes the
-/// `S` record. A process missing either is not traced.
+/// With `JIN_TRACE_DIR` and `DYLD_INSERT_LIBRARIES` both set, writes a start record for each layer.
+/// A process missing either is not traced.
 extern "C" fn init() {
     quietly(|| {
         let Some(reports) = env::var_os("JIN_TRACE_DIR").filter(|dir| !dir.is_empty()) else { return };
@@ -25,11 +25,7 @@ extern "C" fn init() {
             return;
         };
         let tools = env::var_os("JIN_TOOLS").filter(|dir| !dir.is_empty()).map(PathBuf::from);
-        let config = Config { library: PathBuf::from(OsStr::from_bytes(library)), reports: PathBuf::from(reports), tools };
-        if CONFIG.set(config).is_ok() {
-            if let Some(config) = CONFIG.get() {
-                report_fd(config);
-            }
-        }
+        let reports = env::split_paths(&reports).filter(|p| !p.as_os_str().is_empty()).map(Report::start).collect();
+        let _ = CONFIG.set(Config { library: PathBuf::from(OsStr::from_bytes(library)), reports, tools });
     });
 }

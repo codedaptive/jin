@@ -21,6 +21,8 @@ pub(crate) fn record_access(kind: u8, dirfd: c_int, path: *const c_char) {
         let path = unsafe { CStr::from_ptr(path) };
         if let Some(base) = path_base(dirfd, path) {
             write_record(config, kind, &[&base, path.to_bytes()]);
+        } else {
+            config.lost();
         }
     });
 }

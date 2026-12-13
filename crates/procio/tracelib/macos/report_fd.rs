@@ -1,47 +1,83 @@
-//! `report_fd`: this process's report file, `<JIN_TRACE_DIR>/<pid>`.
+//! Each trace has its own open report for this process.
 
-use std::fs::{File, OpenOptions};
-use std::io::Write;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Write};
 use std::mem::ManuallyDrop;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
-use std::os::unix::io::{FromRawFd, IntoRawFd, RawFd};
+use std::os::unix::io::{AsRawFd, FromRawFd};
 use std::os::unix::process::parent_id;
+use std::path::PathBuf;
 use std::process;
 use std::sync::atomic::{AtomicI32, AtomicU32, AtomicU64, Ordering::Relaxed};
 
-use crate::config::Config;
 use crate::executable_path::executable_path;
 use crate::record_bytes::record_bytes;
+use crate::trace_env::INTACT;
 
-/// The open report file, the pid it was opened for, and its device and inode, which tell it from a file the
-/// program opened on the same number after closing ours.
-static FD: AtomicI32 = AtomicI32::new(-1);
-static PID: AtomicU32 = AtomicU32::new(0);
-static DEV: AtomicU64 = AtomicU64::new(0);
-static INO: AtomicU64 = AtomicU64::new(0);
+/// The pid changes after a fork. The device and inode tell a reused descriptor from ours.
+pub(crate) struct Report {
+    pub(crate) folder: PathBuf,
+    fd: AtomicI32,
+    pid: AtomicU32,
+    dev: AtomicU64,
+    ino: AtomicU64,
+}
 
-/// The report file's descriptor, opened again when this process is not the one it was opened for (a fork without
-/// an exec) or the descriptor no longer is that file. Each opening writes the `S` record first. None when the file
-/// cannot be opened: the record is skipped.
-pub(crate) fn report_fd(config: &Config) -> Option<RawFd> {
-    let pid = process::id();
-    let fd = FD.load(Relaxed);
-    if PID.load(Relaxed) == pid && fd >= 0 {
-        // SAFETY: `fd` is a descriptor number this library opened; ManuallyDrop never closes it here, and on a
-        // number the program closed `metadata` fails or names another file.
-        let file = ManuallyDrop::new(unsafe { File::from_raw_fd(fd) });
-        if file.metadata().is_ok_and(|meta| meta.dev() == DEV.load(Relaxed) && meta.ino() == INO.load(Relaxed)) {
-            return Some(fd);
+impl Report {
+    /// Opens this layer's report as soon as the library loads, even if the program reads nothing.
+    pub(crate) fn start(folder: PathBuf) -> Self {
+        let report = Self {
+            folder,
+            fd: AtomicI32::new(-1),
+            pid: AtomicU32::new(0),
+            dev: AtomicU64::new(0),
+            ino: AtomicU64::new(0),
+        };
+        if report.file().is_err() {
+            report.lost();
+        }
+        report
+    }
+
+    /// Removes the run's success marker. This needs no spare descriptor or space for a new record.
+    pub(crate) fn lost(&self) {
+        let _ = fs::remove_file(self.folder.join(INTACT));
+    }
+
+    /// Appends one whole record or marks this trace incomplete.
+    pub(crate) fn append(&self, bytes: &[u8]) {
+        if !self.file().and_then(|mut file| file.write(bytes)).is_ok_and(|n| n == bytes.len()) {
+            self.lost();
         }
     }
-    let mut file = OpenOptions::new().append(true).create(true).mode(0o600).open(config.reports.join(pid.to_string())).ok()?;
-    let start = record_bytes(b'S', &[parent_id().to_string().as_bytes(), &executable_path().unwrap_or_default()]);
-    file.write(&start).ok()?;
-    let meta = file.metadata().ok()?;
-    let fd = file.into_raw_fd();
-    DEV.store(meta.dev(), Relaxed);
-    INO.store(meta.ino(), Relaxed);
-    PID.store(pid, Relaxed);
-    FD.store(fd, Relaxed);
-    Some(fd)
+
+    /// Reopens after a fork or a close. Each opening writes a complete start record first.
+    fn file(&self) -> io::Result<ManuallyDrop<File>> {
+        let pid = process::id();
+        let fd = self.fd.load(Relaxed);
+        if self.pid.load(Relaxed) == pid && fd >= 0 {
+            // SAFETY: ManuallyDrop leaves the descriptor open. Check its identity before writing.
+            let file = ManuallyDrop::new(unsafe { File::from_raw_fd(fd) });
+            if let Ok(meta) = file.metadata() {
+                if meta.dev() == self.dev.load(Relaxed) && meta.ino() == self.ino.load(Relaxed) {
+                    if meta.nlink() == 0 {
+                        self.lost();
+                    } else {
+                        return Ok(file);
+                    }
+                }
+            }
+        }
+        let mut file = OpenOptions::new().append(true).create(true).mode(0o600).open(self.folder.join(pid.to_string()))?;
+        let start = record_bytes(b'S', &[parent_id().to_string().as_bytes(), &executable_path().unwrap_or_default()]);
+        if file.write(&start)? != start.len() {
+            return Err(io::ErrorKind::WriteZero.into());
+        }
+        let meta = file.metadata()?;
+        self.dev.store(meta.dev(), Relaxed);
+        self.ino.store(meta.ino(), Relaxed);
+        self.pid.store(pid, Relaxed);
+        self.fd.store(file.as_raw_fd(), Relaxed);
+        Ok(ManuallyDrop::new(file))
+    }
 }

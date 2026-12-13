@@ -32,19 +32,19 @@ pub(crate) unsafe extern "C" fn hook_posix_spawn(
     });
     let env = traced.as_ref().map_or(envp, |(_, pointers)| pointers.as_ptr());
     let sub_argv = sub.as_ref().and_then(Substitute::argv_ptrs);
-    let path = sub.as_ref().map_or(path, |s| s.path.as_ptr());
+    let program = sub.as_ref().map_or(path, |s| s.path.as_ptr());
     let argv = sub_argv.as_ref().map_or(argv, |a| a.as_ptr());
     let mut own = 0;
     let child = if pid.is_null() { &mut own as *mut c_int } else { pid };
     // SAFETY: the caller's arguments, with `child` a valid pid slot and `env` either its own envp or one whose
     // strings `traced` keeps alive.
-    let result = unsafe { posix_spawn(child, path, actions, attrs, argv, env) };
+    let result = unsafe { posix_spawn(child, program, actions, attrs, argv, env) };
     if result == 0 && traced.is_some() {
         // SAFETY: `child` is the caller's slot or `own`, which posix_spawn filled on success.
         let started = unsafe { *child };
         quietly(|| {
             if let Some(config) = CONFIG.get() {
-                record_exec(config, started as u32, path);
+                record_exec(config, started as u32, path, sub.as_ref());
             }
         });
     }

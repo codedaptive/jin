@@ -21,12 +21,12 @@ use crate::remove_scratch_home::remove_scratch_home;
 use crate::run_clean_measured::run_clean_measured;
 use crate::trace::macos::parse_report::parse_report;
 use crate::trace::macos::report_record::ReportRecord;
-use crate::trace::macos::trace_env::trace_env;
+use crate::trace::macos::trace_env::{trace_env, INTACT, LIBRARY, REPORTS};
 use crate::trace::macos::traced_result::traced_result;
 use crate::trace::macos::tracer_library::TRACER_LIBRARY;
 use crate::trace::untraced::untraced;
 use crate::traced_run::TracedRun;
-use crate::RunSpec;
+use crate::{RunSpec, Unseen, UnseenWhy};
 
 const INSERT: &str = "DYLD_INSERT_LIBRARIES";
 
@@ -34,16 +34,23 @@ static NEXT_TRACE: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) fn run_traced_macos(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     let Ok(folder) = make_trace_folder() else { return untraced(spec, clean) };
-    let reports = folder.join("reports");
+    let reports = folder.join(REPORTS);
     let mut traced = spec.clone();
     let existing = existing_insert(spec, clean);
-    traced.cmd.env.extend(trace_env(&folder.join("libjintrace.dylib"), &reports, existing.as_deref()));
+    traced.cmd.env.extend(trace_env(&folder.join(LIBRARY), &reports, existing.as_deref()));
     let Measured { run: report, other_load } = run_clean_measured(&traced, clean);
     let root = match report.outcome {
         Outcome::NotInstalled | Outcome::CouldNotStart { .. } => None,
         _ => Some(root_program(spec, clean)),
     };
-    let (read, kinds, unseen) = traced_result(&read_reports(&reports), std::process::id(), root.as_deref());
+    // An enclosing tracer can run its copy even when this run never asked for tools.
+    let tools = spec.cmd.env.iter().rev().find(|(name, _)| name == "JIN_TOOLS");
+    let requested = std::env::var_os("JIN_TRACE_DIR").is_some() && !tools.is_some_and(|(_, path)| !path.is_empty());
+    let (records, complete) = read_reports(&reports, requested);
+    let (read, kinds, mut unseen) = traced_result(&records, std::process::id(), root.as_deref());
+    if let Some(program) = root.filter(|_| !complete) {
+        unseen.push(Unseen { program, why: UnseenWhy::ReadLost });
+    }
     if let Err(error) = remove_scratch_home(&folder) {
         let _ = writeln!(io::stderr(), "could not remove the trace folder {}: {error}", folder.display());
     }
@@ -61,8 +68,9 @@ fn make_trace_folder() -> io::Result<PathBuf> {
     builder.mode(0o700);
     builder.create(&folder)?;
     let filled = builder
-        .create(folder.join("reports"))
-        .and_then(|()| fs::write(folder.join("libjintrace.dylib"), TRACER_LIBRARY));
+        .create(folder.join(REPORTS))
+        .and_then(|()| fs::write(folder.join(REPORTS).join(INTACT), []))
+        .and_then(|()| fs::write(folder.join(LIBRARY), TRACER_LIBRARY));
     if let Err(error) = filled {
         let _ = remove_scratch_home(&folder);
         return Err(error);
@@ -96,17 +104,29 @@ fn root_program(spec: &RunSpec, clean: &CleanRun) -> PathBuf {
     }
 }
 
-/// Each report file in `reports` whose name is a pid, with its records, in pid order. A folder or file that cannot
-/// be read gives nothing for it: what it held was not seen, and `traced_result` names the programs that wrote none.
-fn read_reports(reports: &Path) -> Vec<(u32, Vec<ReportRecord>)> {
-    let Ok(entries) = fs::read_dir(reports) else { return Vec::new() };
-    let mut found: Vec<(u32, Vec<ReportRecord>)> = entries
-        .flatten()
-        .filter_map(|entry| {
-            let pid = entry.file_name().to_str()?.parse().ok()?;
-            fs::read(entry.path()).ok().map(|bytes| (pid, parse_report(&bytes)))
-        })
-        .collect();
+/// Keeps every readable record in pid order. An unreadable or damaged file or a missing
+/// success marker makes the trace incomplete even when the process wrote its start record.
+fn read_reports(reports: &Path, requested: bool) -> (Vec<(u32, Vec<ReportRecord>)>, bool) {
+    let Ok(entries) = fs::read_dir(reports) else { return (Vec::new(), false) };
+    let mut found = Vec::new();
+    let mut complete = reports.join(INTACT).is_file();
+    for entry in entries {
+        let Ok(entry) = entry else {
+            complete = false;
+            continue;
+        };
+        if entry.file_name() == INTACT {
+            continue;
+        }
+        let pid = entry.file_name().to_str().and_then(|name| name.parse().ok());
+        let (Some(pid), Ok(bytes)) = (pid, fs::read(entry.path())) else {
+            complete = false;
+            continue;
+        };
+        let (records, whole) = parse_report(&bytes, requested);
+        complete &= whole && matches!(records.first(), Some(ReportRecord::Start { .. }));
+        found.push((pid, records));
+    }
     found.sort_by_key(|(pid, _)| *pid);
-    found
+    (found, complete)
 }

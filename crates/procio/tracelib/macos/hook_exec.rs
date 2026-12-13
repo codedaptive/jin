@@ -26,8 +26,7 @@ pub(crate) unsafe extern "C" fn hook_execve(
         traced = traced_envp(config, envp);
         if traced.is_some() {
             sub = substitute(config, path, argv);
-            let program = sub.as_ref().map_or(path, |s: &Substitute| s.path.as_ptr());
-            record_exec(config, process::id(), program);
+            record_exec(config, process::id(), path, sub.as_ref());
         }
     });
     let env = traced.as_ref().map_or(envp, |(_, pointers)| pointers.as_ptr());

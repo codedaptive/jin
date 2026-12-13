@@ -1,6 +1,7 @@
 #![cfg(target_os = "macos")]
 
 mod common;
+mod nested_macos;
 
 use common::TempDir;
 use procio::{run_traced, CleanRun, Cmd, Outcome, RunSpec, TracedRun, Unseen, UnseenWhy};
@@ -33,6 +34,8 @@ fn helper_cmd(role: &str) -> Cmd {
 #[ignore]
 fn helper_reads_files() {
     match std::env::var("JIN_TRACE_HELPER_ROLE").as_deref() {
+        Ok("nested") => nested_macos::inner_run(),
+        Ok("exec") => nested_macos::exec_child(),
         Ok("parent") => {
             for key in ["JIN_TRACE_A", "JIN_TRACE_B"] {
                 fs::read(std::env::var_os(key).unwrap()).unwrap();

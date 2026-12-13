@@ -1,13 +1,9 @@
 //! jintrace: the learning tracer's library on macOS (spec s8 "A learning run"). procio names it in
-//! `DYLD_INSERT_LIBRARIES` with `JIN_TRACE_DIR` set to a folder; dyld then sends every call this library interposes
-//! here first, from every image but this one. Each call that reads, lists or asks about a path appends a record to
-//! `<JIN_TRACE_DIR>/<pid>` and returns the real call's result unchanged; each exec and spawn passes the library on to
-//! the program started. With `JIN_TRACE_DIR` unset at load it records nothing and passes every call through.
+//! `DYLD_INSERT_LIBRARIES`. Each process appends records to its own file in every folder
+//! listed in `JIN_TRACE_DIR`. Spawn and exec carry the library and the folders to the next
+//! program. Without `JIN_TRACE_DIR` the hooks pass calls through unchanged.
 //!
-//! The record format, which procio's parser reads: one kind byte, then a fixed number of fields, each ended by a NUL
-//! byte. `S` start (parent pid, own executable path); `R` read (base, path); `X` exec (pid that runs the program,
-//! program path, base); `F` the exec just recorded failed (no fields). The base is empty for an absolute path, else
-//! the folder a relative path was resolved against.
+//! Procio describes the record format in `src/trace/macos/report_record.rs`.
 //!
 //! Built by procio's `build.rs` with plain rustc: std only, no crates, `panic=abort`, so no code here may panic.
 

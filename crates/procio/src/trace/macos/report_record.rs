@@ -4,12 +4,13 @@
 //! is records back to back; each is one kind byte, then a fixed number of fields, each field ending in a NUL byte:
 //! - `S`, 2 fields: the parent's pid (decimal) and the process's own executable path. Written when the file is
 //!   opened, so a file starts with one; a process that execs into another traced image appends another.
-//! - `R`, 2 fields: base and path. The base is empty when the path is absolute; else the current folder, or the
+//! - `R` (open), `T` (probe) and `L` (list), 2 fields: base and path. The base is empty when the path is absolute; else the current folder, or the
 //!   folder of an `*at` call's descriptor.
 //! - `X`, 3 fields: the pid that will run the program, the program as passed, and its base (as for `R`).
+//! - `Y`, 4 fields: the same as `X` for a tool copy, followed by the original protected path.
 //! - `F`, no fields: the `execve` just recorded did not happen.
 //!
-//! A record cut short at the end of a file (a process killed while writing) is ignored.
+//! A record cut short at the end of a file makes the trace incomplete.
 
 use std::path::PathBuf;
 

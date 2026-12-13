@@ -6,24 +6,25 @@ use std::path::PathBuf;
 
 use crate::trace::macos::report_record::ReportRecord;
 
-/// The records of `bytes`, in order (format: `report_record`). Parsing stops at the first record it cannot read:
-/// an unknown kind byte, a pid that is not decimal, or a record cut short at the end of the file.
-pub(crate) fn parse_report(bytes: &[u8]) -> Vec<ReportRecord> {
+/// Returns the readable prefix and whether it covers every byte. A run without tool copies
+/// sees the protected name it requested when another layer substituted a copy.
+pub(crate) fn parse_report(bytes: &[u8], requested: bool) -> (Vec<ReportRecord>, bool) {
     let mut records = Vec::new();
     let mut rest = bytes;
     while let Some((&kind, after)) = rest.split_first() {
-        let Some((record, next)) = record(kind, after) else { break };
+        let Some((record, next)) = record(kind, after, requested) else { break };
         records.push(record);
         rest = next;
     }
-    records
+    (records, rest.is_empty())
 }
 
 /// The record of kind `kind` whose fields start `bytes`, and the bytes after it.
-fn record(kind: u8, bytes: &[u8]) -> Option<(ReportRecord, &[u8])> {
+fn record(kind: u8, bytes: &[u8], requested: bool) -> Option<(ReportRecord, &[u8])> {
     let count = match kind {
         b'S' | b'R' | b'T' | b'L' => 2,
         b'X' => 3,
+        b'Y' => 4,
         b'F' => 0,
         _ => return None,
     };
@@ -40,7 +41,10 @@ fn record(kind: u8, bytes: &[u8]) -> Option<(ReportRecord, &[u8])> {
         (b'R', [base, read]) => ReportRecord::Read { base: path(base), path: path(read), kind: crate::ReadKind::Open },
         (b'T', [base, read]) => ReportRecord::Read { base: path(base), path: path(read), kind: crate::ReadKind::Probe },
         (b'L', [base, read]) => ReportRecord::Read { base: path(base), path: path(read), kind: crate::ReadKind::List },
-        (b'X', [runner, program, base]) => {
+        (b'Y', [runner, _, _, asked]) if requested => {
+            ReportRecord::Exec { pid: pid(runner)?, program: path(asked), base: PathBuf::new() }
+        }
+        (b'X' | b'Y', [runner, program, base, ..]) => {
             ReportRecord::Exec { pid: pid(runner)?, program: path(program), base: path(base) }
         }
         _ => ReportRecord::ExecFailed,

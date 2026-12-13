@@ -2,18 +2,18 @@
 
 use std::ffi::{c_char, CStr, CString, OsStr};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::path::Path;
 use std::ptr;
 
 use crate::config::Config;
-use crate::trace_env::trace_env;
+use crate::trace_env::{trace_env, LIBRARY, REPORTS};
 
-/// `envp` (null meaning an empty one) without its `DYLD_INSERT_LIBRARIES=` and `JIN_TRACE_DIR=` entries, then the
-/// pairs `trace_env` gives for this library, the reports folder and the dropped insert list, so a child started with
-/// a cleared environment is still traced and the caller's own libraries load after ours. Returns the added strings,
-/// which must outlive the call, and the null-terminated array to pass. None when a pair cannot be a C string.
+/// Keeps every enclosing trace even when the child clears its environment. The returned strings
+/// own the memory behind the added pointers until spawn or exec returns.
 pub(crate) fn traced_envp(config: &Config, envp: *const *const c_char) -> Option<(Vec<CString>, Vec<*const c_char>)> {
     let mut kept = Vec::new();
     let mut existing = None;
+    let mut offered = None;
     let mut at = envp;
     while !at.is_null() {
         // SAFETY: `envp` is a null-terminated array of NUL-terminated strings, as execve and posix_spawn require;
@@ -26,13 +26,32 @@ pub(crate) fn traced_envp(config: &Config, envp: *const *const c_char) -> Option
         let bytes = unsafe { CStr::from_ptr(entry) }.to_bytes();
         if let Some(value) = bytes.strip_prefix(b"DYLD_INSERT_LIBRARIES=") {
             existing = Some(OsStr::from_bytes(value));
-        } else if !bytes.starts_with(b"JIN_TRACE_DIR=") && !bytes.starts_with(b"JIN_TOOLS=") {
+        } else if let Some(value) = bytes.strip_prefix(b"JIN_TRACE_DIR=") {
+            offered = Some(Path::new(OsStr::from_bytes(value)));
+        } else if !bytes.starts_with(b"JIN_TOOLS=") {
             kept.push(entry);
         }
         // SAFETY: `entry` was not the null terminator, so the next element is still in the array.
         at = unsafe { at.add(1) };
     }
-    let mut pairs = trace_env(&config.library, &config.reports, existing);
+    let mut folders: Vec<_> = config.reports.iter().map(|report| report.folder.as_path()).collect();
+    // Only a new run supplies a single new folder and the matching dylib. An inherited list
+    // or a stray environment variable cannot add a destination or replace the active ones.
+    if let (Some(folder), Some(insert)) = (offered, existing) {
+        let mut libraries = insert.as_bytes().splitn(2, |byte| *byte == b':');
+        if !folders.contains(&folder)
+            && folder.ends_with(REPORTS)
+            && libraries.next() == Some(folder.with_file_name(LIBRARY).as_os_str().as_bytes())
+        {
+            folders.push(folder);
+            existing = libraries.next().map(OsStr::from_bytes);
+        }
+    }
+    let Ok(reports) = std::env::join_paths(folders) else {
+        config.lost();
+        return None;
+    };
+    let mut pairs = trace_env(&config.library, Path::new(&reports), existing);
     if let Some(tools) = &config.tools {
         pairs.push(("JIN_TOOLS".into(), tools.as_os_str().to_owned()));
     }
