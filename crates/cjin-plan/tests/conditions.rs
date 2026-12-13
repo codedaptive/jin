@@ -5,7 +5,11 @@ use cjin_store::{Observation, Observations, SavedRun};
 use store_memory::Memory;
 
 fn case() -> TestCase {
-    TestCase { id: "p:a".into(), runner: "p".into(), kind: TestKind::Pytest { node: "a".into() } }
+    TestCase {
+        id: "p:a".into(),
+        runner: "p".into(),
+        kind: TestKind::Pytest { node: "a".into() },
+    }
 }
 fn save(db: &Memory, key: &str, rows: &[Row], outcome: &str) {
     db.save_run(&SavedRun {
@@ -23,9 +27,18 @@ fn save(db: &Memory, key: &str, rows: &[Row], outcome: &str) {
 }
 #[test]
 fn disputes_and_outcome_precedence() {
-    let p = Observation { id: "1".into(), outcome: "pass".into() };
-    let f = Observation { id: "2".into(), outcome: "fail".into() };
-    let e = Observation { id: "3".into(), outcome: "error".into() };
+    let p = Observation {
+        id: "1".into(),
+        outcome: "pass".into(),
+    };
+    let f = Observation {
+        id: "2".into(),
+        outcome: "fail".into(),
+    };
+    let e = Observation {
+        id: "3".into(),
+        outcome: "error".into(),
+    };
     assert!(answer_of(&[]).is_none());
     for bad in [&f, &e] {
         let a = answer_of(&[&p, bad]).unwrap();
@@ -68,10 +81,28 @@ fn recheck_refreshes_disputes_and_rejects_edited_inputs() {
     let rows = [Row::new(WT, "file", "1")];
     save(&db, "key", &rows, "pass");
     let current = |r: &Row| r.hash.clone();
-    let mut report = cjin_report::Report { answered: plan(&current, &db, vec![case()]).unwrap().answered, ..Default::default() };
+    let mut report = cjin_report::Report {
+        answered: plan(&current, &db, vec![case()]).unwrap().answered,
+        ..Default::default()
+    };
     save(&db, "key", &rows, "fail");
     cjin_plan::recheck_answers(&current, &db, &mut report).unwrap();
     assert_eq!(report.answered[0].1.outcome, "disputed");
     let error = cjin_plan::recheck_answers(&|_| "2".into(), &db, &mut report).unwrap_err();
-    assert!(error.contains("file changed while this prove ran (p:a no longer matches)"));
+    assert_eq!(
+        error,
+        "3:file changed while p:a ran. Prove again when nothing is editing the tree."
+    );
+}
+
+#[test]
+fn environment_refusal_names_the_row_values_and_fix() {
+    let db = Memory::default();
+    save(&db, "key", &[Row::new(DECL, "pytest", "8")], "pass");
+    let changed = plan(&|_| "9".into(), &db, vec![case()]).unwrap();
+    assert_eq!(
+        changed.environment_refusal().unwrap(),
+        r#"pytest changed from 8 to 9; 1 units need a run. ccjin prove --tool-changed --because "<reason>""#
+    );
+    assert_eq!(plan(&|_| "8".into(), &db, vec![case()]).unwrap().environment_refusal(), None);
 }

@@ -65,7 +65,8 @@ fn untracked_open_refuses_recording() {
     let mut trace = report();
     trace.reads.insert(top.join("Cargo.toml"));
     let result = run(&top, trace, &[], Default::default(), |_, _| {});
-    assert!(result.refused.unwrap().contains("read Cargo.toml, which git does not track"));
+    assert_eq!(result.refused.unwrap(),
+        "p:test reads Cargo.toml, which git does not track. Track it, or declare it as outside in jin.toml.");
 }
 
 #[test]

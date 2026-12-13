@@ -50,9 +50,6 @@ pub(crate) fn show(args: &[String]) -> i32 {
             }
             0
         }
-        Err(e) => {
-            eprintln!("cjin: {}", e.trim_start_matches("4:"));
-            4
-        }
+        Err(e) => super::problem(Default::default(), &e, false, false),
     }
 }

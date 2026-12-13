@@ -1,4 +1,5 @@
-//! What a prove invocation reports.
+//! Reports for prove and proven.
+mod json;
 pub mod finish;
 use cjin_cases::TestCase;
 use serde_json::json;
@@ -53,7 +54,15 @@ pub struct Ran {
     pub duration_ms: i64,
 }
 
-/// The whole result of one `prove`.
+/// The size and cause of a selection that spans several invocations.
+pub struct Batches {
+    pub tests: usize,
+    pub minutes: f64,
+    pub count: usize,
+    pub files: std::collections::BTreeMap<String, usize>,
+}
+
+/// The whole result of one proof request.
 #[derive(Default)]
 pub struct Report {
     pub exit: i32,
@@ -61,26 +70,15 @@ pub struct Report {
     pub answered: Vec<(TestCase, Answer)>,
     pub ran: Vec<Ran>,
     pub remaining: usize,
+    /// Tests that still need a result, with the reasons they were selected.
+    pub pending: Vec<(TestCase, Vec<String>)>,
+    pub batches: Option<Batches>,
     pub refusal: Option<String>,
     pub findings: Vec<String>,
     pub feedback: Vec<Feedback>,
 }
 
 impl Report {
-    /// The report as spec section 11's JSON.
-    pub fn json(&self) -> String {
-        let mut tests: Vec<serde_json::Value> = self
-            .answered
-            .iter()
-            .map(|(c, a)| json!({"test": c.id, "result_id": a.result_id, "outcome": a.outcome, "seconds": 0, "answered": true, "disputed": a.outcome == "disputed"}))
-            .collect();
-        tests.extend(self.ran.iter().map(|r| json!({"test": r.case.id, "result_id": r.result_id, "outcome": r.outcome, "seconds": r.seconds, "answered": false, "disputed": false})));
-        json!({"exit": self.exit, "inventory": self.inventory, "answered": self.answered.len(), "ran": self.ran.len(),
-               "remaining": self.remaining, "tests": tests, "refusal": self.refusal, "findings": self.findings,
-               "feedback": self.feedback.iter().map(|f| f.json()).collect::<Vec<_>>()})
-        .to_string()
-    }
-
     /// The report for a person: each test that ran or did not pass, then one summary line.
     pub fn text(&self) -> String {
         let mut lines = Vec::new();

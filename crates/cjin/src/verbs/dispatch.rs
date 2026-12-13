@@ -20,6 +20,7 @@ pub(crate) fn dispatch(args: &[String]) -> i32 {
     match verb {
         "prove" => match ProveArgs::parse(rest) {
             Ok(parsed) => prove(&parsed),
+            Err(e) if rest.iter().any(|arg| arg == "--json") => super::problem(Default::default(), &format!("3:{e}"), true, true),
             Err(e) => usage(&e),
         },
         "proven" => super::proven::proven(rest),

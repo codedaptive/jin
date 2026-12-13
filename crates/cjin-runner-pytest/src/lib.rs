@@ -30,7 +30,8 @@ impl Runner for Pytest<'_> {
             .collect();
         let read = ctx.evaluator.rows_from_reads(&run.reads, &run.kinds, ctx.tracked);
         if let Some(file) = read.untracked.first() {
-            return Err(format!("Listing {root} read {file}, which git does not track. Add it, or stop reading it."));
+            let message = cjin_execution::untracked_read(&format!("Listing {root}"), file);
+            return Err(format!("3:{message}"));
         }
         let mut rows = read.rows;
         rows.extend(ctx.evaluator.list_rows(root));

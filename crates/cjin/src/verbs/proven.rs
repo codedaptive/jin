@@ -1,55 +1,71 @@
-//! `cjin proven`: whether every test is proven, running and writing nothing.
+//! Check proof without running a test or recording a result.
 
 use crate::context::open_context;
 use ccsrv_db::OpenMode;
 use cjin_cases::TestCase;
 use cjin_discovery::matching_inventory;
 use cjin_plan::plan;
+use cjin_report::Report;
 use cjin_store_db::open_store;
 
-/// Exit 0 when every test of the worktree has a matching, undisputed pass; 1 when one does not (or a discovery
-/// source changed); 4 when it cannot answer. With a commit, that commit's `jin.toml` and tree are matched (spec
-/// section 12), and rows outside the worktree are matched with this machine.
+/// Exit 0 requires an undisputed matching pass for every test. Missing proof exits 1 and faults exit 4.
 pub(crate) fn proven(args: &[String]) -> i32 {
     let json = args.iter().any(|a| a == "--json");
-    match proven_inner(args) {
-        Ok((code, why)) => {
-            if json {
-                println!("{}", serde_json::json!({"exit": code, "why": why}))
-            } else {
-                println!("{why}")
-            }
-            code
-        }
-        Err(e) => {
-            eprintln!("cjin: {}", e.trim_start_matches("4:"));
-            4
-        }
+    let mut report = Report::default();
+    if let Err(e) = proven_inner(args, &mut report) {
+        return super::problem(report, &e, json, false);
     }
+    if json {
+        println!("{}", report.json());
+    } else if let Some(why) = report.findings.first() {
+        println!("{why}");
+    } else {
+        println!("proven: {} tests pass.", report.answered.len());
+    }
+    report.exit
 }
 
-fn proven_inner(args: &[String]) -> Result<(i32, String), String> {
+/// A stale listing cannot supply test ids. Keep the matching sources and explain each missing one.
+fn proven_inner(args: &[String], report: &mut Report) -> Result<(), String> {
     let ctx = match args.iter().find(|a| !a.starts_with("--")) {
         Some(commit) => crate::context::open_context_at(commit)?,
         None => open_context()?,
     };
-    let db = open_store(&ctx.repo.id, OpenMode::ReadOnly).map_err(|e| format!("4:{e}"))?;
+    let db = open_store(&ctx.repo.id, OpenMode::ReadOnly)?;
     let mut tests = Vec::new();
     for runner in &ctx.config.runners {
         for root in &runner.roots {
             let source = format!("{}:{root}", runner.name);
             let Some(inv) = matching_inventory(&db, &source, &|r| ctx.evaluator.current(r))? else {
-                return Ok((1, format!("not proven: the tests of {source} changed since they were listed.")));
+                report
+                    .findings
+                    .push(format!("not proven: the tests of {source} changed since they were listed."));
+                continue;
             };
             tests.extend(inv.tests.iter().filter_map(|id| TestCase::parse(id, runner)));
         }
     }
+    report.inventory = tests.len();
     let planned = plan(&|row| ctx.evaluator.current(row), &db, tests)?;
-    if let Some((case, why)) = planned.to_run.first() {
-        return Ok((1, format!("not proven: {} must run ({}); {} tests in all.", case.id, why.join(", "), planned.to_run.len())));
+    report.answered = planned.answered;
+    report.pending = planned.to_run;
+    report.remaining = report.pending.len();
+    for (case, why) in &report.pending {
+        report.findings.push(format!(
+            "not proven: {} must run ({}); {} tests in all.",
+            case.id,
+            why.join(", "),
+            report.remaining
+        ));
     }
-    if let Some((case, answer)) = planned.answered.iter().find(|(_, a)| a.outcome != "pass") {
-        return Ok((1, format!("not proven: {} is {} (result {}).", case.id, answer.outcome, answer.result_id)));
+    for (case, answer) in &report.answered {
+        if answer.outcome != "pass" {
+            report.findings.push(format!(
+                "not proven: {} is {} (result {}).",
+                case.id, answer.outcome, answer.result_id
+            ));
+        }
     }
-    Ok((0, format!("proven: {} tests pass.", planned.answered.len())))
+    report.exit = i32::from(!report.findings.is_empty());
+    Ok(())
 }

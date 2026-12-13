@@ -36,9 +36,6 @@ pub(crate) fn forget(args: &[String]) -> i32 {
             println!("forgot {n} observations of {test}.");
             0
         }
-        Err(e) => {
-            eprintln!("cjin: {}", e.trim_start_matches("4:"));
-            4
-        }
+        Err(e) => super::problem(Default::default(), &e, false, false),
     }
 }

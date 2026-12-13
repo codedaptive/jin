@@ -14,7 +14,10 @@ pub fn answer_of(observations: &[&Observation]) -> Option<Answer> {
         (_, _, true) => "error",
         _ => "pass",
     };
-    Some(Answer { outcome: outcome.to_string(), result_id: last.id.clone() })
+    Some(Answer {
+        outcome: outcome.to_string(),
+        result_id: last.id.clone(),
+    })
 }
 
 /// Every current test, split: those a matching registration answers, and those that run, each with why (its
@@ -25,6 +28,8 @@ pub struct Plan {
     pub to_run: Vec<(TestCase, Vec<String>)>,
     pub estimate_ms: Vec<i64>,
     pub environment_only: bool,
+    /// The old and current values needed for the environment refusal, grouped by changed input.
+    environment: std::collections::BTreeMap<(String, String, String), usize>,
 }
 
 /// The plan for `tests`: the diff and lookup give the registrations a change touches; a test with an untouched
@@ -35,7 +40,13 @@ pub fn plan(current: &dyn Fn(&cjin_rows::Row) -> String, db: &dyn Store, tests: 
     let affected = db.changed_registrations(&evaluate)?;
     let index = db.registrations_index()?;
     let observations = db.all_observations()?;
-    let mut out = Plan { answered: Vec::new(), to_run: Vec::new(), estimate_ms: Vec::new(), environment_only: true };
+    let mut out = Plan {
+        answered: Vec::new(),
+        to_run: Vec::new(),
+        estimate_ms: Vec::new(),
+        environment_only: true,
+        environment: Default::default(),
+    };
     for case in tests {
         let regs = index.get(&case.id).cloned().unwrap_or_default();
         let matching: Vec<_> = regs
@@ -53,11 +64,20 @@ pub fn plan(current: &dyn Fn(&cjin_rows::Row) -> String, db: &dyn Store, tests: 
             None => Vec::new(),
         };
         let diff = cjin_diff::changed_members(&changed, &groups, &evaluate);
-        let mut why: Vec<String> =
-            if diff.is_empty() { vec!["new test".into()] } else { diff.iter().map(|r| r.name.clone()).collect() };
+        let mut why: Vec<String> = if diff.is_empty() {
+            vec!["new test".into()]
+        } else {
+            diff.iter().map(|r| r.name.clone()).collect()
+        };
         why.sort();
         why.dedup();
         out.environment_only &= !diff.is_empty() && diff.iter().all(|r| r.kind == OUT || r.kind == DECL);
+        if out.environment_only {
+            for row in &diff {
+                let change = (row.name.clone(), row.hash.clone(), evaluate(row));
+                *out.environment.entry(change).or_default() += 1;
+            }
+        }
         out.estimate_ms.push(newest.map_or(1000, |r| r.1));
         out.to_run.push((case, why));
     }
@@ -65,6 +85,17 @@ pub fn plan(current: &dyn Fn(&cjin_rows::Row) -> String, db: &dyn Store, tests: 
         out.environment_only = false;
     }
     Ok(out)
+}
+
+impl Plan {
+    /// Names the changed rows and the command that authorizes the environment batch (detail §6.3).
+    pub fn environment_refusal(&self) -> Option<String> {
+        self.environment_only.then(|| {
+            self.environment.iter().map(|((row, old, new), n)| {
+                format!(r#"{row} changed from {old} to {new}; {n} units need a run. ccjin prove --tool-changed --because "<reason>""#)
+            }).collect::<Vec<_>>().join("\n")
+        })
+    }
 }
 
 /// Before success, matches every test it answered or ran again, reading the tree afresh and the outcomes in a
@@ -80,7 +111,7 @@ pub fn recheck_answers(
     let fresh = plan(current, db, answered.iter().chain(ran.iter()).cloned().collect())?;
     if let Some((case, why)) = fresh.to_run.first() {
         return Err(format!(
-            "{} changed while this prove ran ({} no longer matches). Prove again when nothing is editing the tree.",
+            "3:{} changed while {} ran. Prove again when nothing is editing the tree.",
             why.join(", "),
             case.id
         ));

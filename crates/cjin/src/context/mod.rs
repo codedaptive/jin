@@ -31,8 +31,7 @@ fn load_config(top: &Path) -> Result<JinConfig, String> {
     config_from_text(&text, &path)
 }
 
-/// The context of the worktree holding the current folder. Err is the refusal message (exit 3) or, prefixed
-/// `4:`, a failure of Jin itself.
+/// The context of the worktree holding the current folder. Only errors marked `3:` are refusals.
 pub(crate) fn open_context() -> Result<Context, String> {
     let cwd = std::env::current_dir().map_err(|e| format!("4:current folder: {e}"))?;
     let repo = open_repo(&cwd)?;

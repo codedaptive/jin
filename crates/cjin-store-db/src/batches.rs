@@ -15,7 +15,7 @@ impl Batches for Database {
                     let pid = int_of(row, "pid");
                     if pid != me && alive(pid) {
                         return Err(ccsrv_db::DbError::Backend(format!(
-                            "another {kind} run (process {pid}) holds this repository; wait for it to finish"
+                            "3:A batch run is already running (pid {pid}). Wait for it."
                         )));
                     }
                 }

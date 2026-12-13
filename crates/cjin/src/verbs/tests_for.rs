@@ -49,9 +49,6 @@ pub(crate) fn tests_for(args: &[String]) -> i32 {
             }
             0
         }
-        Err(e) => {
-            eprintln!("cjin: {e}");
-            4
-        }
+        Err(e) => super::problem(Default::default(), &e, false, false),
     }
 }

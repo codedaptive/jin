@@ -59,7 +59,7 @@ pub fn execute(ctx: &Execution<'_>, case: &TestCase, started: std::time::SystemT
     } else if !unseen.is_empty() {
         Some(format!("the tracer could not see {}; its reads are unknown.", unseen.join(", ")))
     } else {
-        read.untracked.first().map(|f| format!("{} read {f}, which git does not track. Add it to git, or stop reading it.", case.id))
+        read.untracked.first().map(|f| super::untracked_read(&case.id, f))
     };
     let in_group: std::collections::BTreeSet<(String, String)> = graph_rows.iter().map(|r| (r.kind.clone(), r.name.clone())).collect();
     rows.extend(read.rows.into_iter().filter(|r| !in_group.contains(&(r.kind.clone(), r.name.clone()))));

@@ -19,14 +19,13 @@ impl Repository for Git {
         Ok(Files { tracked, visible })
     }
 }
-/// The repository of the worktree that holds `dir`. Refused: a folder outside any worktree, a shallow clone
-/// (its root commit is not the repository's), and a repository with no commit.
+/// Finds the repository root. Only a shallow clone is a policy refusal.
 pub fn open_repo(dir: &Path) -> Result<Repo, String> {
     let top =
         GitVcs::default().working_copy_root(dir).map_err(|e| format!("{} is not in a git worktree ({e}).", dir.display()))?;
     let shallow = git_lines(&top, &["rev-parse", "--is-shallow-repository"])?;
     if shallow.first().map(String::as_str) == Some("true") {
-        return Err("Shallow clone: run git fetch --unshallow, then prove.".to_string());
+        return Err("3:Shallow clone: run git fetch --unshallow, then prove.".to_string());
     }
     let roots =
         git_lines(&top, &["rev-list", "--max-parents=0", "HEAD"]).map_err(|e| format!("{e}. Commit once before proving."))?;
