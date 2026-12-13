@@ -105,3 +105,21 @@ fn temporary_worktree_keeps_tracked_inputs_but_skips_sibling_scratch() {
     assert_eq!(result.rows, [Row::new(WT, "input", blob_id(b"tracked"))]);
     assert!(result.untracked.is_empty());
 }
+#[test]
+fn a_rescan_inside_build_output_loses_nothing_but_one_in_sources_voids_the_proof() {
+    use notify::event::{Event, EventKind, Flag};
+    use notify::EventHandler;
+    let tmp = tempfile::tempdir().unwrap();
+    let top = tmp.path().canonicalize().unwrap();
+    let rescan = |path: std::path::PathBuf| Event::new(EventKind::Other).add_path(path).set_flag(Flag::Rescan);
+    let mut changes = Changes::new(&top).unwrap();
+    changes.handle_event(Ok(rescan(top.join("target/debug/deps"))));
+    changes.handle_event(Ok(rescan(top.join("target-x/release"))));
+    changes.handle_event(Ok(rescan(top.join(".git/objects"))));
+    assert!(!changes.take().1);
+    changes.handle_event(Ok(rescan(top.join("src"))));
+    assert!(changes.take().1);
+    let mut whole = Changes::new(&top).unwrap();
+    whole.handle_event(Ok(Event::new(EventKind::Other).set_flag(Flag::Rescan)));
+    assert!(whole.take().1);
+}

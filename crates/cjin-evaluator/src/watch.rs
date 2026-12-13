@@ -32,7 +32,13 @@ impl Changes {
 impl EventHandler for Changes {
     fn handle_event(&mut self, event: notify::Result<Event>) {
         match event {
-            Ok(event) if event.need_rescan() => self.lost.store(true, Ordering::SeqCst),
+            // A rescan request names the folder whose events were dropped: one inside build output or git's own
+            // folders loses nothing Jin reads; anywhere else (or with no folder named) the proof is void.
+            Ok(event) if event.need_rescan() => {
+                if event.paths.is_empty() || event.paths.iter().any(|path| relevant(&self.root, path).is_some() || path == &self.root) {
+                    self.lost.store(true, Ordering::SeqCst)
+                }
+            }
             Ok(event) if !event.kind.is_access() => {
                 let mut set = self.changed.lock().unwrap_or_else(|e| e.into_inner());
                 set.extend(event.paths.iter().filter_map(|path| relevant(&self.root, path)));
@@ -48,6 +54,7 @@ fn relevant(top: &Path, path: &Path) -> Option<String> {
     let rel = path.strip_prefix(top).ok()?.to_string_lossy().replace('\\', "/");
     let first = rel.split('/').next().unwrap_or("");
     let noise = [".git", ".jj", "target"].contains(&first)
+        || first.starts_with("target-")
         || rel.contains("/target/")
         || rel.contains("__pycache__")
         || rel.contains(".pytest_cache");
