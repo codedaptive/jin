@@ -1,6 +1,7 @@
 //! `prove`: answer every test whose registration matches, run the rest within the limits (spec 6.2, 9).
 
 mod answer;
+mod deep;
 mod feedback;
 mod feedback_of;
 mod limits;

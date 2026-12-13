@@ -17,3 +17,4 @@ pub use discover_all::discover_all;
 pub use discover_pytest::python_env;
 pub use discovery::Discovery;
 pub use test_case::{TestCase, TestKind};
+pub use workspace_meta::workspace_meta;

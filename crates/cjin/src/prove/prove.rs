@@ -73,12 +73,13 @@ fn prove_once(args: &ProveArgs, started: Instant) -> Result<Report, String> {
         return Ok(report);
     }
     let fit = fitting(&planned.estimate_ms);
-    if fit < planned.to_run.len() && !args.is_batch() {
-        report.exit = 3;
+    // A change over the limits runs in batches (spec section 9): this invocation runs the first batch of the
+    // selection, computed afresh, and says how big the change is and why.
+    let batched = fit < planned.to_run.len() && !args.is_batch();
+    if batched {
         let minutes = planned.estimate_ms.iter().sum::<i64>() as f64 / 60000.0;
-        report.refusal = Some(format!("This change needs {} tests, about {minutes:.1} min (the limit is {MAX_TESTS} tests and {} min): {}. Split the change or the tests.", planned.to_run.len(), MAX_ESTIMATE_MS / 60000, changed_files(&planned.to_run)));
-        report.feedback = planned_feedback(&ctx, &db, &planned.to_run, &per_package)?;
-        return Ok(report);
+        let batches = planned.to_run.len().div_ceil(MAX_TESTS.max(fit.max(1)));
+        println!("This change needs {} tests, about {minutes:.1} min, in {batches} batches of at most {MAX_TESTS} tests and {} min: {}.", planned.to_run.len(), MAX_ESTIMATE_MS / 60000, changed_files(&planned.to_run));
     }
     let cases: Vec<_> = planned.to_run.iter().take(fit).cloned().collect();
     let roots: Vec<String> = cases
@@ -91,7 +92,7 @@ fn prove_once(args: &ProveArgs, started: Instant) -> Result<Report, String> {
     crate::discover::prebuild_cargo(&ctx, &roots);
     let (ran, left, refusals) = run_planned(&ctx, &db, &cases, started)?;
     report.ran = ran;
-    report.feedback = ran_feedback(&ctx, &db, &report.ran, &per_package)?;
+    report.feedback = if batched { planned_feedback(&ctx, &db, &planned.to_run, &per_package)? } else { ran_feedback(&ctx, &db, &report.ran, &per_package)? };
     report.remaining = left + planned.to_run.len() - fit;
     recheck_answers(&ctx, &db, &mut report)?;
     report.exit = exit_code(&report, &refusals);
@@ -124,8 +125,9 @@ fn recheck_answers(ctx: &crate::context::Context, db: &ccsrv_db::Db, report: &mu
 }
 
 fn exit_code(report: &Report, refusals: &[String]) -> i32 {
+    // Work left comes first, so a failure in an early batch does not stop the batches; the last batch reports it.
     let bad = report.ran.iter().any(|r| r.outcome != "pass") || report.answered.iter().any(|(_, a)| a.outcome != "pass");
-    if bad { 1 } else if !refusals.is_empty() { 3 } else if report.remaining > 0 { 5 } else { 0 }
+    if report.remaining > 0 && refusals.is_empty() { 5 } else if bad { 1 } else if !refusals.is_empty() { 3 } else { 0 }
 }
 
 /// Each changed file and how many planned tests read it, most first.

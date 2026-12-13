@@ -30,9 +30,14 @@ pub struct Feedback {
 impl Feedback {
     /// The two lines the model reads.
     pub fn text(&self) -> String {
+        let head = if self.kind == "deep" {
+            format!("code slop warning: test too deep. Potential bad code structure detected.\n{}", self.nature)
+        } else {
+            format!("inefficient tests detected: {}", self.nature)
+        };
         match &self.recommendation {
-            Some(r) => format!("inefficient tests detected: {}\nrecommendation: {r}", self.nature),
-            None => format!("inefficient tests detected: {}", self.nature),
+            Some(r) => format!("{head}\nrecommendation: {r}"),
+            None => head,
         }
     }
 

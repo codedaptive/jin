@@ -25,7 +25,8 @@ pub fn ran_feedback(ctx: &Context, db: &Db, ran: &[Ran], per_package: &BTreeMap<
         .iter()
         .map(|r| Looked { id: &r.case.id, rows: &r.rows, duration_ms: r.duration_ms, why: &r.why, pytest: matches!(r.case.kind, TestKind::Pytest { .. }) })
         .collect();
-    store(db, feedback(&looked, "ran", per_package, &ctx.repo.top, ctx.config.feedback.recommendations))
+    let roots: Vec<(&str, &str)> = ran.iter().filter_map(|r| cargo_root(&r.case)).collect();
+    store(db, with_deep(ctx, &roots, feedback(&looked, "ran", per_package, &ctx.repo.top, ctx.config.feedback.recommendations)))
 }
 
 /// The feedback on tests that would run (a limit refusal, `--plan`), from their stored registrations.
@@ -45,7 +46,23 @@ pub fn planned_feedback(ctx: &Context, db: &Db, to_run: &[(TestCase, Vec<String>
             Looked { id: &case.id, rows, duration_ms, why, pytest: matches!(case.kind, TestKind::Pytest { .. }) }
         })
         .collect();
-    store(db, feedback(&looked, "would run", per_package, &ctx.repo.top, ctx.config.feedback.recommendations))
+    let roots: Vec<(&str, &str)> = to_run.iter().filter_map(|(case, _)| cargo_root(case)).collect();
+    store(db, with_deep(ctx, &roots, feedback(&looked, "would run", per_package, &ctx.repo.top, ctx.config.feedback.recommendations)))
+}
+
+/// The code slop warnings first, then the other kinds.
+fn with_deep(ctx: &Context, roots: &[(&str, &str)], rest: Vec<Feedback>) -> Vec<Feedback> {
+    let mut all = super::deep::deep_feedback(ctx, roots, &ctx.config.feedback);
+    all.extend(rest);
+    all
+}
+
+/// A cargo test's id and package root.
+fn cargo_root(case: &TestCase) -> Option<(&str, &str)> {
+    match &case.kind {
+        TestKind::Cargo { root, .. } => Some((case.id.as_str(), root.as_str())),
+        _ => None,
+    }
 }
 
 fn store(db: &Db, found: Vec<Feedback>) -> Result<Vec<Feedback>, String> {
