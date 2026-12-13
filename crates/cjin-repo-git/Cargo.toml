@@ -1,0 +1,13 @@
+[package]
+name = "cjin-repo-git"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+ccvcslib.workspace = true
+cjin-repo = { path = "../cjin-repo" }
+cjin-tree = { path = "../cjin-tree" }
+
+[dev-dependencies]
+tempfile = "3"

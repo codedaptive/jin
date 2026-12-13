@@ -1,41 +1,62 @@
 //! Gathering the feedback for one `prove`.
 
-use super::report::Ran;
-use super::{feedback, Feedback, Looked};
-use crate::context::Context;
-use crate::discover::{TestCase, TestKind};
-use crate::store::{all_registrations, save_feedback};
-use ccsrv_db::Db;
+use cjin_cases::{TestCase, TestKind};
+use cjin_execution::Context;
+use cjin_feedback::{feedback, Looked};
+use cjin_report::{Feedback, Ran};
+use cjin_runner_cargo::Cargo;
+use cjin_store::*;
+
 use std::collections::BTreeMap;
 
-/// How many current tests each cargo package root has (a micro-lib holds at most 50).
-pub fn tests_per_package(tests: &[TestCase]) -> BTreeMap<String, usize> {
-    let mut counts = BTreeMap::new();
-    for case in tests {
-        if let TestKind::Cargo { root, .. } = &case.kind {
-            *counts.entry(root.clone()).or_insert(0) += 1;
-        }
-    }
-    counts
-}
-
 /// The feedback on the tests that ran, each kind stored once as a finding.
-pub fn ran_feedback(ctx: &Context, db: &Db, ran: &[Ran], per_package: &BTreeMap<String, usize>) -> Result<Vec<Feedback>, String> {
+pub(crate) fn ran_feedback(
+    cargo: &Cargo,
+    ctx: &Context,
+    db: &dyn Store,
+    ran: &[Ran],
+    per_package: &BTreeMap<String, usize>,
+) -> Result<Vec<Feedback>, String> {
     let looked: Vec<Looked> = ran
         .iter()
-        .map(|r| Looked { id: &r.case.id, rows: &r.rows, duration_ms: r.duration_ms, why: &r.why, pytest: matches!(r.case.kind, TestKind::Pytest { .. }) })
+        .map(|r| Looked {
+            id: &r.case.id,
+            rows: &r.rows,
+            duration_ms: r.duration_ms,
+            why: &r.why,
+            pytest: matches!(r.case.kind, TestKind::Pytest { .. }),
+        })
         .collect();
     let roots: Vec<(&str, &str)> = ran.iter().filter_map(|r| cargo_root(&r.case)).collect();
-    store(db, with_deep(ctx, &roots, feedback(&looked, "ran", per_package, &ctx.repo.top, ctx.config.feedback.recommendations)))
+    store(
+        db,
+        with_deep(
+            cargo,
+            ctx,
+            &roots,
+            feedback(&looked, "ran", per_package, &packages(ctx, &looked), ctx.config.feedback.recommendations),
+        ),
+    )
 }
 
 /// The feedback on tests that would run (a limit refusal, `--plan`), from their stored registrations.
-pub fn planned_feedback(ctx: &Context, db: &Db, to_run: &[(TestCase, Vec<String>)], per_package: &BTreeMap<String, usize>) -> Result<Vec<Feedback>, String> {
-    let regs = all_registrations(db)?;
-    let groups = crate::store::all_groups(db)?;
-    let expanded: std::collections::HashMap<String, Vec<crate::rows::Row>> = to_run
+pub(crate) fn planned_feedback(
+    cargo: &Cargo,
+    ctx: &Context,
+    db: &dyn Store,
+    to_run: &[(TestCase, Vec<String>)],
+    per_package: &BTreeMap<String, usize>,
+) -> Result<Vec<Feedback>, String> {
+    let regs = db.all_registrations()?;
+    let groups = db.all_groups()?;
+    let expanded: std::collections::HashMap<String, Vec<cjin_rows::Row>> = to_run
         .iter()
-        .filter_map(|(case, _)| regs.by_test.get(&case.id).and_then(|r| r.values().max_by_key(|rows| rows.len())).map(|rows| (case.id.clone(), crate::rows::expand_groups(rows, &groups))))
+        .filter_map(|(case, _)| {
+            regs.by_test
+                .get(&case.id)
+                .and_then(|r| r.values().max_by_key(|rows| rows.len()))
+                .map(|rows| (case.id.clone(), cjin_diff::expand_groups(rows, &groups)))
+        })
         .collect();
     let empty = Vec::new();
     let looked: Vec<Looked> = to_run
@@ -47,12 +68,28 @@ pub fn planned_feedback(ctx: &Context, db: &Db, to_run: &[(TestCase, Vec<String>
         })
         .collect();
     let roots: Vec<(&str, &str)> = to_run.iter().filter_map(|(case, _)| cargo_root(case)).collect();
-    store(db, with_deep(ctx, &roots, feedback(&looked, "would run", per_package, &ctx.repo.top, ctx.config.feedback.recommendations)))
+    store(
+        db,
+        with_deep(
+            cargo,
+            ctx,
+            &roots,
+            feedback(&looked, "would run", per_package, &packages(ctx, &looked), ctx.config.feedback.recommendations),
+        ),
+    )
 }
 
 /// The code slop warnings first, then the other kinds.
-fn with_deep(ctx: &Context, roots: &[(&str, &str)], rest: Vec<Feedback>) -> Vec<Feedback> {
-    let mut all = super::deep::deep_feedback(ctx, roots, &ctx.config.feedback);
+fn with_deep(cargo: &Cargo, ctx: &Context, roots: &[(&str, &str)], rest: Vec<Feedback>) -> Vec<Feedback> {
+    let mut metadata = BTreeMap::new();
+    for (_, root) in roots {
+        if !metadata.contains_key(*root) {
+            if let Ok(meta) = cargo.workspace_meta(root) {
+                metadata.insert(root.to_string(), meta);
+            }
+        }
+    }
+    let mut all = cjin_depth::deep_feedback(&ctx.repo.top, &metadata, roots, &ctx.config.feedback);
     all.extend(rest);
     all
 }
@@ -65,9 +102,23 @@ fn cargo_root(case: &TestCase) -> Option<(&str, &str)> {
     }
 }
 
-fn store(db: &Db, found: Vec<Feedback>) -> Result<Vec<Feedback>, String> {
+fn store(db: &dyn Store, found: Vec<Feedback>) -> Result<Vec<Feedback>, String> {
     for f in &found {
-        save_feedback(db, &f.kind, &f.tests, &f.text())?;
+        db.save_feedback(&f.kind, &f.tests, &f.text())?;
     }
     Ok(found)
+}
+
+/// Resolve manifest folders once before counting sources.
+fn packages(ctx: &Context, tests: &[Looked]) -> std::collections::BTreeSet<String> {
+    tests
+        .iter()
+        .flat_map(|t| t.rows)
+        .filter(|r| r.kind == cjin_rows::WT && r.name.ends_with(".rs"))
+        .flat_map(|r| std::path::Path::new(&r.name).ancestors().skip(1))
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .filter(|dir| ctx.repo.top.join(dir).join("Cargo.toml").is_file())
+        .map(|d| d.to_string_lossy().into_owned())
+        .collect()
 }

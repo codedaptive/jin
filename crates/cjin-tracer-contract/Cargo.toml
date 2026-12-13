@@ -1,0 +1,13 @@
+[package]
+name = "cjin-tracer-contract"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dev-dependencies]
+cjin-rows = { path = "../cjin-rows" }
+cjin-tracer = { path = "../cjin-tracer" }
+cjin-tracer-procio = { path = "../cjin-tracer-procio" }
+procio = { path = "../procio" }
+tempfile = "3"
+tracer-fake = { path = "../tracer-fake" }

@@ -1,17 +1,9 @@
-//! `prove`: answer every test whose registration matches, run the rest within the limits (spec 6.2, 9).
-
-mod answer;
-mod deep;
-mod feedback;
+//! Plan and execute a proof.
 mod feedback_of;
-mod limits;
-mod plan;
+mod finish;
 mod prove;
 mod prove_args;
-mod report;
 mod run_planned;
-pub use answer::{answer_of, Answer};
-pub use feedback::{feedback, Feedback, Looked};
-pub use plan::plan;
-pub use prove::prove;
-pub use prove_args::ProveArgs;
+use cjin_plan::plan;
+pub(crate) use prove::prove;
+pub(crate) use prove_args::ProveArgs;

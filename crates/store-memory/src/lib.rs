@@ -1,0 +1,76 @@
+//! Share one proof history among in-memory clients.
+mod history;
+mod registrations;
+use cjin_rows::Row;
+use cjin_store::*;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::{Arc, Mutex};
+type Key = (String, String);
+#[derive(Default)]
+struct State {
+    seq: i64,
+    runs: HashMap<Key, Vec<(Observation, bool, String)>>,
+    rows: HashMap<Key, Vec<Row>>,
+    index: HashMap<Key, (i64, i64)>,
+    groups: HashMap<Key, Vec<Row>>,
+    inventories: BTreeMap<Key, StoredInventory>,
+    claims: HashMap<String, i64>,
+    recorded: HashSet<String>,
+    findings: Vec<(String, String, Option<Vec<String>>)>,
+    invocations: Vec<(String, String, String, i64, i64, i64, i64, i64)>,
+}
+/// Cloning a handle shares its history and claim table.
+#[derive(Clone, Default)]
+pub struct Memory(Arc<Mutex<State>>);
+impl Store for Memory {}
+impl Observations for Memory {
+    fn save_run(&self, run: &SavedRun) -> Result<String, String> {
+        let mut state = self.0.lock().unwrap();
+        state.seq += 1;
+        let time = state.seq;
+        let key = (run.test.into(), run.key.into());
+        state.index.insert(key.clone(), (run.duration_ms, time));
+        state.rows.insert(key.clone(), run.rows.to_vec());
+        if let Some((name, hash, members)) = run.group {
+            state.groups.insert((name.into(), hash.into()), members.to_vec());
+        }
+        let id = time.to_string();
+        let obs = Observation { id: id.clone(), outcome: run.outcome.into() };
+        state.runs.entry(key).or_default().push((obs, false, run.output.into()));
+        Ok(id)
+    }
+    fn all_observations(&self) -> Result<HashMap<Key, Vec<Observation>>, String> {
+        let state = self.0.lock().unwrap();
+        let mut out = HashMap::new();
+        for (key, records) in &state.runs {
+            let active: Vec<_> = records.iter().filter(|r| !r.1).map(|r| r.0.clone()).collect();
+            if !active.is_empty() {
+                out.insert(key.clone(), active);
+            }
+        }
+        Ok(out)
+    }
+    fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String> {
+        let mut state = self.0.lock().unwrap();
+        let mut count = 0;
+        for key in keys {
+            if let Some(records) = state.runs.get_mut(&(test.into(), key.clone())) {
+                for r in records {
+                    r.1 = true;
+                    count += 1;
+                }
+            }
+        }
+        Ok(count)
+    }
+}
+impl Inventories for Memory {
+    fn inventories_of(&self, source: &str) -> Result<Vec<StoredInventory>, String> {
+        Ok(self.0.lock().unwrap().inventories.iter().filter(|((s, _), _)| s == source).map(|(_, inv)| inv.clone()).collect())
+    }
+    fn save_inventory(&self, source: &str, key: &str, rows: &[Row], tests: &[String]) -> Result<(), String> {
+        let inv = StoredInventory { key: key.into(), rows: rows.to_vec(), tests: tests.to_vec() };
+        self.0.lock().unwrap().inventories.insert((source.into(), key.into()), inv);
+        Ok(())
+    }
+}

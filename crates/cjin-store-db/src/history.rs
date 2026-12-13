@@ -1,0 +1,70 @@
+//! History in the repository database.
+use super::predicates::*;
+use super::Database;
+use ccsrv_db::int_of;
+use ccsrv_db::text_of;
+use ccsrv_db::Db;
+use cjin_store::*;
+use sha2::{Digest, Sha256};
+impl History for Database {
+    /// Stores the feedback as a finding whose id is the hash of its kind and tests, so the same feedback is kept once.
+    fn save_feedback(&self, kind: &str, tests: &[String], message: &str) -> Result<(), String> {
+        let joined = tests.join("\n");
+        let digest = Sha256::digest(format!("{kind}\n{joined}").as_bytes());
+        let id: String = digest.iter().take(12).map(|b| format!("{b:02x}")).collect();
+        self.0
+            .write(|store| {
+                let row = values(
+                    &[("id", &id), ("kind", kind), ("test", ""), ("files", &joined), ("message", message)],
+                    &[("time", now_ms())],
+                );
+                store.upsert("findings", row, &keys(&["id"])).map(|_| ()).map_err(Db::kit)
+            })
+            .map_err(|e| e.to_string())
+    }
+
+    /// Appends a finding: its kind (`slow`, `over-broad`, `error`, `disputed`, `gap`), the test, the files and the message.
+    fn save_finding(&self, kind: &str, test: &str, files: &[String], message: &str) -> Result<(), String> {
+        self.0
+            .write(|store| {
+                let (id, files) = (new_id(), files.join("\n"));
+                let row = values(
+                    &[("id", &id), ("kind", kind), ("test", test), ("files", &files), ("message", message)],
+                    &[("time", now_ms())],
+                );
+                store.insert("findings", row).map(|_| ()).map_err(Db::kit)
+            })
+            .map_err(|e| e.to_string())
+    }
+
+    /// Appends the invocation's row.
+    fn save_invocation(&self, call: &Invocation) -> Result<(), String> {
+        self.0
+            .write(|store| {
+                let id = new_id();
+                let row = values(
+                    &[("id", &id), ("caller", call.caller), ("kind", call.kind), ("reason", call.reason)],
+                    &[
+                        ("picked", call.picked),
+                        ("answered", call.answered),
+                        ("ran", call.ran),
+                        ("refused", call.refused),
+                        ("seconds", call.seconds),
+                    ],
+                );
+                store.insert("invocations", row).map(|_| ()).map_err(Db::kit)
+            })
+            .map_err(|e| e.to_string())
+    }
+
+    /// Returns the findings in time order with their kinds.
+    fn findings(&self) -> Result<Vec<(String, String)>, String> {
+        self.0
+            .read(|store| {
+                let mut rows = store.query("findings", None, &[], None, None).map_err(Db::kit)?;
+                rows.sort_by_key(|r| int_of(r, "time"));
+                Ok(rows.iter().map(|r| (text_of(r, "kind"), text_of(r, "message"))).collect::<Vec<_>>())
+            })
+            .map_err(|e| e.to_string())
+    }
+}

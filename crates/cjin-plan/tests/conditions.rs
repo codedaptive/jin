@@ -1,0 +1,63 @@
+use cjin_cases::{TestCase, TestKind};
+use cjin_plan::{answer_of, plan};
+use cjin_rows::{Row, DECL, WT};
+use cjin_store::{Observation, Observations, SavedRun};
+use store_memory::Memory;
+
+fn case() -> TestCase {
+    TestCase { id: "p:a".into(), runner: "p".into(), kind: TestKind::Pytest { node: "a".into() } }
+}
+fn save(db: &Memory, key: &str, rows: &[Row], outcome: &str) {
+    db.save_run(&SavedRun {
+        test: "p:a",
+        key,
+        rows,
+        duration_ms: 31,
+        platform: "p",
+        outcome,
+        output: "",
+        caller: "test",
+        group: None,
+    })
+    .unwrap();
+}
+#[test]
+fn disputes_and_outcome_precedence() {
+    let p = Observation { id: "1".into(), outcome: "pass".into() };
+    let f = Observation { id: "2".into(), outcome: "fail".into() };
+    let e = Observation { id: "3".into(), outcome: "error".into() };
+    assert!(answer_of(&[]).is_none());
+    for bad in [&f, &e] {
+        let a = answer_of(&[&p, bad]).unwrap();
+        assert_eq!(a.result_id, bad.id);
+        assert_eq!(a.outcome, "disputed");
+    }
+    assert_eq!(answer_of(&[&e, &f]).unwrap().outcome, "fail");
+    assert_eq!(answer_of(&[&e]).unwrap().outcome, "error");
+    assert_eq!(answer_of(&[&p]).unwrap().outcome, "pass");
+}
+#[test]
+fn new_and_changed_tests_keep_reasons_and_estimates() {
+    let db = Memory::default();
+    let fresh = plan(&|_| "x".into(), &db, vec![case()]).unwrap();
+    assert_eq!(fresh.estimate_ms, [1000]);
+    assert_eq!(fresh.to_run[0].1, ["new test"]);
+    assert!(!fresh.environment_only);
+    save(&db, "k", &[Row::new(DECL, "rustc", "old")], "pass");
+    let changed = plan(&|_| "new".into(), &db, vec![case()]).unwrap();
+    assert!(changed.environment_only);
+    assert_eq!(changed.to_run[0].1, ["rustc"]);
+    assert_eq!(changed.estimate_ms, [31]);
+}
+#[test]
+fn only_matching_keys_can_dispute() {
+    let db = Memory::default();
+    save(&db, "k", &[Row::new(WT, "a", "1")], "pass");
+    save(&db, "l", &[Row::new(WT, "b", "1")], "fail");
+    let one = plan(&|r| if r.name == "a" { "1".into() } else { "2".into() }, &db, vec![case()]).unwrap();
+    assert_eq!(one.answered[0].1.outcome, "pass");
+    let both = plan(&|_| "1".into(), &db, vec![case()]).unwrap();
+    assert_eq!(both.answered[0].1.outcome, "disputed");
+    assert!(both.to_run.is_empty());
+    assert!(!both.environment_only);
+}

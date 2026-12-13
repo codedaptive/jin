@@ -1,0 +1,12 @@
+[package]
+name = "cjin-runner-cargo"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+cjin-cases = { path = "../cjin-cases" }
+cjin-execution = { path = "../cjin-execution" }
+cjin-rows = { path = "../cjin-rows" }
+cjin-runner = { path = "../cjin-runner" }
+serde_json = "1"

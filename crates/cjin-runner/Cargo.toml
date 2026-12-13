@@ -1,0 +1,9 @@
+[package]
+name = "cjin-runner"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+cjin-cases = { path = "../cjin-cases" }
+cjin-rows = { path = "../cjin-rows" }

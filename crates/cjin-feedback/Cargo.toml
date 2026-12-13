@@ -1,0 +1,10 @@
+[package]
+name = "cjin-feedback"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+cjin-cases = { path = "../cjin-cases" }
+cjin-report = { path = "../cjin-report" }
+cjin-rows = { path = "../cjin-rows" }

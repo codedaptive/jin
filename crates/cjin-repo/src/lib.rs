@@ -1,0 +1,23 @@
+//! An open repository.
+
+use std::path::PathBuf;
+
+/// The worktree's top folder and the repository's id: the hash of its root commit (the lowest when there are
+/// several), so every clone, worktree and workspace on the machine shares one database.
+#[derive(Debug, Clone)]
+pub struct Repo {
+    pub top: PathBuf,
+    pub id: String,
+}
+
+/// The paths known to Git and the additional files a new build can see.
+#[derive(Default, Clone, Debug)]
+pub struct Files {
+    pub tracked: std::collections::BTreeSet<String>,
+    pub visible: std::collections::BTreeSet<String>,
+}
+/// A worktree's file inventory.
+pub trait Repository {
+    /// Includes untracked files in visible paths unless ignored. Paths use forward slashes.
+    fn files(&self, top: &std::path::Path) -> Result<Files, String>;
+}

@@ -1,0 +1,10 @@
+[package]
+name = "cjin-tracer-procio"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+cjin-rows = { path = "../cjin-rows" }
+cjin-tracer = { path = "../cjin-tracer" }
+procio = { path = "../procio" }

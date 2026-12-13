@@ -9,7 +9,7 @@ const USAGE: &str = "usage: cjin prove [--record] [--plan] [--json] [--tool-chan
        cjin show [--gaps | --findings]";
 
 /// Runs the verb in `args` and returns its exit code.
-pub fn dispatch(args: &[String]) -> i32 {
+pub(crate) fn dispatch(args: &[String]) -> i32 {
     let (verb, rest) = match args.split_first() {
         Some((verb, rest)) => (verb.as_str(), rest),
         None => {

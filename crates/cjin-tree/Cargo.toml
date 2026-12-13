@@ -1,0 +1,9 @@
+[package]
+name = "cjin-tree"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+cjin-rows = { path = "../cjin-rows" }
+sha2 = "0.10"

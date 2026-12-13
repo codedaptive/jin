@@ -1,0 +1,19 @@
+[package]
+name = "cjin-runner-contract"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dev-dependencies]
+cjin-cases = { path = "../cjin-cases" }
+cjin-execution = { path = "../cjin-execution" }
+cjin-repo = { path = "../cjin-repo" }
+cjin-rows = { path = "../cjin-rows" }
+cjin-runner = { path = "../cjin-runner" }
+cjin-runner-cargo = { path = "../cjin-runner-cargo" }
+cjin-runner-pytest = { path = "../cjin-runner-pytest" }
+cjin-tracer = { path = "../cjin-tracer" }
+runner-fake = { path = "../runner-fake" }
+serde_json = "1"
+tempfile = "3"
+tracer-fake = { path = "../tracer-fake" }
