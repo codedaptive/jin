@@ -37,11 +37,13 @@ pub fn run_test(ctx: &Context, case: &TestCase) -> Result<TestRun, String> {
                 (cargo(), args, ctx.repo.top.clone(), toolchain_env(), Vec::new())
             } else {
                 let binary = build.binaries.get(&format!("{kind}/{target}")).ok_or_else(|| format!("{root} has no {kind} target {target}"))?;
-                rows.extend(rows_from_dep_info(&binary.with_extension("d"), &build.workspace, &ctx.evaluator)?);
+                let compiled = rows_from_dep_info(&binary.with_extension("d"), &build.workspace, &ctx.evaluator)?;
                 let built = std::fs::metadata(binary).and_then(|m| m.modified()).map_err(|e| format!("{}: {e}", binary.display()))?;
-                if let Some(file) = changed_since(ctx, &rows, &[], built) {
-                    return Err(format!("{file} changed after {} was built. Prove again when nothing is editing the tree.", case.id));
+                if let Some(file) = changed_since(ctx, &compiled, &[], built) {
+                    let why = format!("{file} changed after {} was built. Prove again when nothing is editing the tree.", case.id);
+                    return Ok(TestRun { outcome: "error".into(), why: why.clone(), output: String::new(), duration_ms: 0, rows: Vec::new(), refused: Some(why) });
                 }
+                rows.extend(compiled);
                 let copy = validated_copy(ctx, binary)?;
                 let dir = ctx.repo.top.join(root);
                 let env = vec![("CARGO_MANIFEST_DIR".to_string(), dir.to_string_lossy().into_owned())];
