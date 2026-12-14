@@ -77,7 +77,7 @@ fn unreported_program_used_by_a_script_is_refused() {
 }
 
 #[test]
-fn two_invocations_cannot_share_a_target_during_a_run() {
+fn finishing_the_builds_releases_the_target_while_metadata_stays_cached() {
     let Some(dir) = fixture() else { return };
     let top = dir.join("work");
     let output = top.join("a/target");
@@ -96,12 +96,12 @@ fn two_invocations_cannot_share_a_target_during_a_run() {
         tracked: &Default::default(), events: None, tools: None };
     let start = || Cargo::new(ctx, ctx.tracked).with_build_reads(&store);
     let case = TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap();
-    let first = start();
+    let mut first = start();
     first.prebuild_cargo(&["a".into()]);
-    let other = start().run(&case);
-    assert!(matches!(&other, Err(RunError::Fatal(e)) if e.contains("cannot lock Cargo target")), "{other:?}");
+    let meta = first.workspace_meta("a").unwrap();
     first.run(&case).unwrap();
-    drop(first);
+    first.finish_builds();
+    assert!(std::sync::Arc::ptr_eq(&meta, &first.workspace_meta("a").unwrap()));
     start().run(&case).unwrap();
 }
 

@@ -13,9 +13,9 @@ cjin-execution = { path = "../cjin-execution" }
 cjin-rows = { path = "../cjin-rows" }
 cjin-runner = { path = "../cjin-runner" }
 serde_json = "1"
+tempfile = "3"
 
 [dev-dependencies]
-tempfile = "3"
 cjin-tracer-procio = { path = "../cjin-tracer-procio" }
 store-memory = { path = "../store-memory" }
 cjin-evaluator = { path = "../cjin-evaluator" }

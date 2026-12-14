@@ -23,7 +23,7 @@ impl Cargo<'_> {
             return super::library::archives(&output);
         }
         let target = meta["target_directory"].as_str().ok_or("missing Cargo target directory")?;
-        self.outputs.lock().unwrap_or_else(|e| e.into_inner()).reserve(Path::new(target))?;
+        self.outputs.lock().unwrap_or_else(|e| e.into_inner()).reserve(Path::new(target), self.ctx.evaluator.top())?;
         let mut cleaned = BTreeSet::new();
         loop {
             let started = SystemTime::now();

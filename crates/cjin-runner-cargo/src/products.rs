@@ -80,6 +80,7 @@ impl Artifacts {
         let target = meta["target_directory"].as_str().ok_or("cargo metadata omitted target_directory")?;
         self.candidates(runner, meta, Path::new(target));
         self.files.retain(|_, (_, p)| p.workspace != workspace);
+        self.staged.retain(|path, _| self.files.contains_key(&super::snapshot::resolved(path)));
         self.targets.insert(Path::new(target).canonicalize().map_err(|e| format!("{target}: {e}"))?);
         let units = runner.reads.map(|_| super::compilation::Compilation::from_output(meta, out)).transpose()?.unwrap_or_default();
         for message in out.lines().filter_map(|line| serde_json::from_str::<Value>(line).ok()) {

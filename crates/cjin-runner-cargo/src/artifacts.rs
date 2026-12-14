@@ -6,26 +6,14 @@ use std::path::{Path, PathBuf};
 use super::snapshot::{resolved, stamp, Stamp};
 #[derive(Default)]
 pub(super) struct Artifacts {
-    locks: BTreeMap<PathBuf, std::fs::File>,
+    pub(super) staged: BTreeMap<PathBuf, super::harness::Harness>,
+    pub(super) locks: BTreeMap<PathBuf, super::target_lock::TargetLock>,
     pub(super) candidates: BTreeMap<PathBuf, String>,
     pub(super) targets: BTreeSet<PathBuf>,
     pub(super) files: BTreeMap<PathBuf, (Stamp, Producer)>,
 }
 
 impl Artifacts {
-    /// Keep the lock through discovery and every test, even between Cargo commands.
-    pub(super) fn reserve(&mut self, target: &Path) -> Result<(), String> {
-        std::fs::create_dir_all(target).map_err(|e| e.to_string())?;
-        let dir = target.canonicalize().map_err(|e| e.to_string())?;
-        if !self.locks.contains_key(&dir) {
-            let lock = std::fs::File::options().create(true).truncate(false).read(true).write(true)
-                .open(dir.join(".cjin-lock")).map_err(|e| e.to_string())?;
-            lock.try_lock().map_err(|e| format!("cannot lock Cargo target {}: {e}", dir.display()))?;
-            self.locks.insert(dir, lock);
-        }
-        Ok(())
-    }
-
     /// Snapshot only the local files that this build reported.
     pub(super) fn add(&mut self, path: &Path, producer: Producer) {
         if let Ok(file) = path.canonicalize() {

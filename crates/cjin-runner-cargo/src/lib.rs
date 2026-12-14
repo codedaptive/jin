@@ -1,5 +1,7 @@
 //! The cargo runner and the compilation records it reuses.
 mod artifacts;
+mod target_lock;
+mod harness;
 mod build_files;
 mod snapshot;
 mod candidates;
@@ -106,24 +108,16 @@ impl Runner for Cargo<'_> {
             args.extend(doctest::selector(&build.doc_names(ctx.evaluator.top(), root)?, name)?);
             (cargo(), args, ctx.evaluator.top().to_owned(), doctest::environment(&build))
         } else {
-            let binary =
-                build.binaries.get(&format!("{kind}/{target}")).ok_or_else(|| format!("{root} has no {kind} target {target}"))?;
-            rows.extend(self.outputs.lock().unwrap_or_else(|e| e.into_inner()).harness(self, binary)?);
-            let compiled = rows_from_dep_info(&binary.with_extension("d"), &build.workspace, &build.target_dir, ctx.evaluator)?;
-            let built = std::fs::metadata(binary).and_then(|m| m.modified()).map_err(|e| format!("{}: {e}", binary.display()))?;
-            if let Some(file) = ctx.evaluator.changed_since(&compiled, built) {
-                let why = format!("{file} changed after {} was built. Prove again when nothing is editing the tree.", case.id);
-                return Err(RunError::Pending { message: why, fault: None, tracer_fault: false, tree_changed: true });
-            }
-            rows.extend(compiled);
-            let copy = validated_copy(ctx, binary)?;
-            self.outputs.lock().unwrap_or_else(|e| e.into_inner()).copy(binary, &copy)?;
+            let copy = self.outputs.lock().unwrap_or_else(|e| e.into_inner()).launch(self, &build, case, &mut rows)?;
             let dir = ctx.evaluator.top().join(root);
             let env = vec![("CARGO_MANIFEST_DIR".to_string(), dir.to_string_lossy().into_owned())];
             let args = vec![name.clone(), "--exact".into(), "--test-threads=1".into()];
             (copy.to_string_lossy().into_owned(), args, dir, env)
         };
-        self.run_prepared(case, started, Command { program, args, cwd, env, rows, graph }, known)
+        let result = self.run_prepared(case, started, Command { program, args, cwd, env, rows, graph }, known);
+        self.outputs.lock().unwrap_or_else(|e| e.into_inner()).locks
+            .retain(|_, guard| guard.last_use.as_ref() != Some(&case.id));
+        result
     }
 }
 /// The rows every cargo test of `root` shares: its manifest, the workspace manifest, the lock file, the toolchain

@@ -23,7 +23,7 @@ impl Cargo<'_> {
             }
         }
         self.prebuild_cargo(&roots.into_iter().collect::<Vec<_>>());
-        Ok(())
+        self.outputs.lock().unwrap_or_else(|e| e.into_inner()).stage_private(self, cases)
     }
 
     /// A changed or missing product must go through the same build as its consumer again.

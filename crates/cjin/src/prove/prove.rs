@@ -58,7 +58,7 @@ fn prove_once(
         return Err("3:This repository is not recorded on this machine. ccjin prove --record.".into());
     }
     let events = || changes.take();
-    let runners = crate::runners::Runners::new(ctx, db, &events);
+    let mut runners = crate::runners::Runners::new(ctx, db, &events);
     let (tests, _relisted, ignored) = discover_all(
         &ctx.config.runners,
         &|kind| runners.select(kind),
@@ -91,6 +91,7 @@ fn prove_once(
         }
     }
     if args.plan {
+        runners.cargo.finish_builds();
         if !args.json {
             for (case, why) in &planned.to_run {
                 println!("would run {} ({})", case.id, why.join(", "));
@@ -114,6 +115,7 @@ fn prove_once(
         let config = ctx.config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
         runners.select(&config.kind).run(case)
     });
+    runners.cargo.finish_builds();
     report.pending.extend_from_slice(&planned.to_run[fit..]);
     report.remaining = report.pending.len();
     result?;
