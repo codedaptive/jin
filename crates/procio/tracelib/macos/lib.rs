@@ -22,8 +22,13 @@ mod record_bytes;
 mod record_exec;
 mod record_read;
 mod report_fd;
+mod runtime;
+mod signature;
+mod signed_copy;
 mod substitute;
 mod sys;
+#[path = "../../src/trace/macos/tool_image.rs"]
+mod tool_image;
 #[path = "../../src/trace/macos/trace_env.rs"]
 mod trace_env;
 mod traced_envp;

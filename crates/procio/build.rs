@@ -29,6 +29,7 @@ fn cross_type_check() -> bool {
 /// `src/trace/macos/trace_env.rs`, so that file is watched too.
 fn build_macos(out: &Path) {
     println!("cargo:rerun-if-changed=src/trace/macos/trace_env.rs");
+    println!("cargo:rerun-if-changed=src/trace/macos/tool_image.rs");
     let rustc = env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
     let target = env::var("TARGET").unwrap_or_default();
     let output = Command::new(rustc)

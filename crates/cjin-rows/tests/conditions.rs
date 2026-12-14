@@ -3,7 +3,7 @@ use cjin_rows::*;
 /// These strings are persisted in registrations and compared across releases.
 #[test]
 fn stored_kinds_and_path_states_are_stable() {
-    for (kind, label) in [(WT, "wt"), (STAT, "stat"), (LIST, "list"), (OUT, "out"), (ENV, "env"), (DECL, "decl"), (GROUP, "group")] {
+    for (kind, label) in [(WT, "wt"), (STAT, "stat"), (LIST, "list"), (OUT, "out"), (PROGRAM, "program"), (ENV, "env"), (DECL, "decl"), (GROUP, "group")] {
         let row = Row::new(kind, String::from("a dir/x"), "raw+hash");
         assert_eq!((row.kind.as_str(), row.name.as_str(), row.hash.as_str()), (label, "a dir/x", "raw+hash"));
     }

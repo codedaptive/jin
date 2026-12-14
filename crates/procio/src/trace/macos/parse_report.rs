@@ -13,7 +13,9 @@ pub(crate) fn parse_report(bytes: &[u8], requested: bool) -> (Vec<ReportRecord>,
     let mut records = Vec::new();
     let mut rest = bytes;
     while let Some((&kind, after)) = rest.split_first() {
-        let Some((record, next)) = record(kind, after, requested) else { break };
+        let Some((record, next)) = record(kind, after, requested) else {
+            break;
+        };
         records.push(record);
         rest = next;
     }
@@ -25,7 +27,7 @@ fn record(kind: u8, bytes: &[u8], requested: bool) -> Option<(ReportRecord, &[u8
     let count = match kind {
         b'S' | b'R' | b'T' | b'L' => 2,
         b'X' => 3,
-        b'Y' => 4,
+        b'Y' | b'D' => 4,
         b'F' => 0,
         _ => return None,
     };
@@ -45,6 +47,20 @@ fn record(kind: u8, bytes: &[u8], requested: bool) -> Option<(ReportRecord, &[u8
         (b'Y', [runner, _, base, asked]) if requested => {
             pid(runner)?;
             ReportRecord::Protected(resolve_read(&path(base), &path(asked)))
+        }
+        (b'D', [runner, reason, base, asked]) => ReportRecord::Tool {
+            pid: pid(runner)?,
+            original: resolve_read(&path(base), &path(asked)),
+            copy: Err(String::from_utf8_lossy(reason).into_owned()),
+        },
+        (b'Y', [runner, program, base, asked])
+            if path(program).ancestors().nth(2).is_some_and(|dir| dir.ends_with(super::tool_image::HARDENED)) =>
+        {
+            ReportRecord::Tool {
+                pid: pid(runner)?,
+                original: resolve_read(&path(base), &path(asked)),
+                copy: Ok(path(program)),
+            }
         }
         (b'X' | b'Y', [runner, program, base, ..]) => {
             ReportRecord::Exec { pid: pid(runner)?, program: path(program), base: path(base) }

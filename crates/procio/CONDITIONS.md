@@ -23,3 +23,8 @@
 - An unresolved path, re-entry during recording or a hook after thread-local teardown
   loses a record for every layer. The hook removes each layer's marker.
 - Linux and Windows tracing are unchanged.
+
+With tools enabled, a native hardened executable outside the system folders runs from a copy keyed by the
+original's SHA-256. Both a PATH link and a direct launch retain the original in the substitution record.
+An unsuccessful copy, a missing start or an original changed during the run prevents proof. The cjin
+`runtime-drive` fixture exercises this through the program.

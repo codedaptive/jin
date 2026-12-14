@@ -1,16 +1,10 @@
 //! Supply a known inventory through the store interface to isolate the verbs from discovery and tracing.
 use super::*;
-use ccsrv_db::OpenMode;
 use cjin_rows::{Row, DECL, WT};
 use cjin_store::{Batches, Inventories, Observations, SavedRun};
-use cjin_store_db::{open_store, Database};
+use cjin_store_db::Database;
 
 impl Fixture {
-    pub(super) fn store(&self) -> Database {
-        let repo = cjin_repo_git::open_repo(&std::env::current_dir().unwrap()).unwrap();
-        open_store(&self.0, &repo.id, OpenMode::Write).unwrap()
-    }
-
     /// Reuse fifty answers and give the next ten changed tests a full batch of estimated time.
     #[cfg(unix)]
     pub(super) fn seed_batch(&self, plan: &Value) {

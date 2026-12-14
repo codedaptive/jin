@@ -39,7 +39,10 @@ pub(crate) unsafe extern "C" fn hook_execve(
     if traced.is_some() {
         quietly(|| {
             if let Some(config) = CONFIG.get() {
+                // SAFETY: __error points to this thread's errno.
+                let error = unsafe { *crate::sys::__error() };
                 write_record(config, b'F', &[]);
+                crate::record_exec::failed_copy(config, sub.as_ref(), error);
             }
         });
     }

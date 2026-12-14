@@ -3,7 +3,7 @@
 //! macOS's own programs (`/bin/sh`, `/bin/cp`, `/usr/bin/env` and the like) are protected: dyld loads no inserted
 //! library into them, so what they read is never seen. With `JIN_TOOLS` naming a folder of traceable copies
 //! (Homebrew builds), an exec of a protected program whose name has a copy there runs the copy instead, and so does a
-//! script whose `#!` line names such a program. Anything else runs as asked.
+//! script whose `#!` line names such a program. Hardened third-party tools get an ad hoc signed copy on demand.
 
 use std::ffi::{c_char, CStr, CString};
 use std::io::Read;
@@ -17,6 +17,8 @@ use crate::config::Config;
 /// takes the script as an argument).
 pub(crate) struct Substitute {
     pub(crate) path: CString,
+    pub(crate) original: Option<CString>,
+    pub(crate) failure: Option<String>,
     pub(crate) argv: Option<Vec<CString>>,
 }
 
@@ -39,7 +41,10 @@ pub(crate) fn substitute(config: &Config, path: *const c_char, argv: *const *con
     // SAFETY: a non-null program path given to execve or posix_spawn is a NUL-terminated string, alive for the call.
     let asked = unsafe { CStr::from_ptr(path) }.to_bytes();
     if protected(asked) {
-        return Some(Substitute { path: copy_of(tools, asked)?, argv: None });
+        return Some(Substitute { original: None, failure: None, path: copy_of(tools, asked)?, argv: None });
+    }
+    if let Some(runtime) = crate::runtime::runtime(tools, asked) {
+        return Some(runtime);
     }
     let (interpreter, arg) = shebang(asked)?;
     if !protected(&interpreter) {
@@ -52,7 +57,7 @@ pub(crate) fn substitute(config: &Config, path: *const c_char, argv: *const *con
     }
     new_argv.push(CString::new(asked).ok()?);
     new_argv.extend(caller_args(argv).into_iter().skip(1));
-    Some(Substitute { path: copy, argv: Some(new_argv) })
+    Some(Substitute { original: None, failure: None, path: copy, argv: Some(new_argv) })
 }
 
 /// Whether `path` is one of macOS's protected program folders.
@@ -64,7 +69,7 @@ fn protected(path: &[u8]) -> bool {
 fn copy_of(tools: &Path, program: &[u8]) -> Option<CString> {
     let name = program.rsplit(|b| *b == b'/').next().filter(|n| !n.is_empty())?;
     let copy = tools.join(std::ffi::OsStr::from_bytes(name));
-    if !copy.is_file() {
+    if !copy.is_file() || crate::runtime::is_link(tools, &copy) {
         return None;
     }
     CString::new(copy.as_os_str().as_bytes()).ok()

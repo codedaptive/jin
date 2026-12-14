@@ -11,6 +11,8 @@ pub const STAT: &str = "stat";
 /// A path outside the worktree (absolute): the toolchain, the environment, a declared `outside` input; hashed by
 /// size and modification time.
 pub const OUT: &str = "out";
+/// The original executable behind a traced copy, by absolute path and file contents.
+pub const PROGRAM: &str = "program";
 /// A worktree folder's member names; its hash is `list_state`.
 pub const LIST: &str = "list";
 /// An environment variable from `caller_env`; its hash is the value.

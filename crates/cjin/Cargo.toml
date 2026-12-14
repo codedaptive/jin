@@ -33,3 +33,8 @@ notify = { version = "6", default-features = false, features = ["macos_fsevent"]
 
 [dev-dependencies]
 rusqlite = "0.31"
+
+# Only the fixture setup runs outside cjin. The system signing tool is itself protected.
+[[example]]
+name = "runtime-drive"
+path = "tests/json/runtime_drive.rs"

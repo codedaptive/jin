@@ -9,6 +9,7 @@ pub(crate) mod report_record;
 pub(crate) mod resolve_read;
 #[cfg(target_os = "macos")]
 pub(crate) mod run_traced_macos;
+pub(crate) mod tool_image;
 pub(crate) mod trace_env;
 pub(crate) mod traced_result;
 #[cfg(target_os = "macos")]

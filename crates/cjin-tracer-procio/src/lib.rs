@@ -61,8 +61,15 @@ impl Tracer for Procio {
             Outcome::NotInstalled => (None, format!("{program} is not installed")),
             Outcome::CouldNotStart { reason } => (None, format!("{program} could not start: {reason}")),
         };
-        let unseen = run.unseen.iter().map(|u| format!("{} ({:?})", u.program.display(), u.why)).collect();
-        Traced {
+        let unseen = run.unseen.iter().map(|u| {
+            #[cfg(target_os = "macos")]
+            if let Some(copy) = run.tool_copies.get(&u.program) {
+                let reason = copy.as_ref().err().map(String::as_str).unwrap_or("the signed copy did not load the tracer");
+                return format!("{} ({reason}) (Protected)", u.program.display());
+            }
+            format!("{} ({:?})", u.program.display(), u.why)
+        }).collect();
+        let result = Traced {
             code,
             why,
             output,
@@ -84,6 +91,16 @@ impl Tracer for Procio {
                 .collect(),
             leftovers: run.leftovers,
             unseen,
+        };
+        #[cfg(target_os = "macos")]
+        let mut result = result;
+        #[cfg(target_os = "macos")]
+        for (original, copy) in run.tool_copies {
+            if copy.is_ok() {
+                result.reads.insert(original.clone());
+                result.kinds.insert(original, cjin_rows::PROGRAM);
+            }
         }
+        result
     }
 }

@@ -76,6 +76,10 @@ impl RowSource for Evaluator {
         let temp = temp.canonicalize().unwrap_or(temp);
         for raw in reads {
             let kind = kinds.get(raw).copied().unwrap_or(WT);
+            if kind == cjin_rows::PROGRAM {
+                out.rows.push(self.now(kind, &raw.to_string_lossy()));
+                continue;
+            }
             let read = canonical(raw);
             if self.private(&read) || is_noise(&read, &temp, &self.top) {
                 continue;

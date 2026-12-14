@@ -1,61 +1,14 @@
 //! Check the gate's entire stdout, including anything printed before or after the object.
 #[cfg(unix)]
 mod faults;
+#[cfg(target_os = "macos")]
+mod installed;
+mod fixture;
+use fixture::Fixture;
 mod proof;
 mod python;
 use serde_json::{json, Value};
-use std::{fs, path::PathBuf, process::Command};
-
-struct Fixture(PathBuf);
-
-impl Fixture {
-    /// Use the checkout read-only with a private configuration and empty state for each test.
-    fn new() -> Self {
-        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!("gate-{}-{n}", std::process::id()));
-        fs::create_dir(&dir).unwrap();
-        let fixture = Self(dir);
-        fixture.config("");
-        fixture
-    }
-
-    fn config(&self, config: &str) {
-        fs::write(self.0.join("jin.toml"), config).unwrap();
-    }
-
-    fn command(&self) -> Command {
-        let mut cmd = Command::new(std::env::var_os("CJIN_BIN").unwrap_or_else(|| env!("CARGO_BIN_EXE_cjin").into()));
-        cmd
-            .env("CJIN_CONFIG", self.0.join("jin.toml"))
-            .env("CJIN_STATE_DIR", &self.0);
-        cmd
-    }
-
-    fn run(&self, args: &[&str], exit: i32) -> Value {
-        let out = self.command().args(args)
-            .arg("--json")
-            .output()
-            .unwrap();
-        assert_eq!(out.status.code(), Some(exit), "{out:?}");
-        let value: Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|err| panic!("{err}: {out:?}"));
-        assert_eq!(value["exit"], exit);
-        for key in ["inventory", "answered", "ran", "remaining"] {
-            assert!(value[key].is_u64(), "{key}: {value}");
-        }
-        for key in ["tests", "feedback", "findings"] {
-            assert!(value[key].is_array(), "{key}: {value}");
-        }
-        assert!(value.get("refusal").is_some());
-        value
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).unwrap();
-    }
-}
+use std::{fs, process::Command};
 
 #[test]
 fn unrecorded_refusal_gives_the_exact_fix() {

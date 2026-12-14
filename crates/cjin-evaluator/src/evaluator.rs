@@ -66,6 +66,7 @@ impl Evaluator {
     fn machine(&self, row: &Row) -> String {
         match row.kind.as_str() {
             WT => path_state(&self.top.join(&row.name), false),
+            cjin_rows::PROGRAM => path_state(Path::new(&row.name), false),
             OUT => path_state(Path::new(&row.name), true),
             LIST => list_state(&self.top.join(&row.name)),
             STAT => exists_as(&self.top.join(&row.name)),

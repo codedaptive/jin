@@ -45,3 +45,18 @@ A zero in an adapter or stand-in means the shared suite exercises it. Each crate
 | [runner-fake](../runner-fake/CONDITIONS.md) | Development stand-in | 1 | 0 |
 | [store-memory](../store-memory/CONDITIONS.md) | Development stand-in | 3 | 0 |
 | [tracer-fake](../tracer-fake/CONDITIONS.md) | Development stand-in | 1 | 0 |
+
+## Hardened programs on macOS
+
+`installed_ccwuji_version_records` runs the installed Wuji through a fixture test and checks the original's registration.
+The signing driver builds its fixture outside the trace because macOS protects `codesign` itself.
+The driver runs each fixture through cjin. From the checkout root with the worker target set, run
+
+```sh
+cargo build --release -p cjin
+cargo build -p cjin --example runtime-drive
+CJIN_BIN="$CARGO_TARGET_DIR/release/cjin" "$CARGO_TARGET_DIR/debug/examples/runtime-drive"
+```
+
+The driver checks both launch forms, substitution records, original bytes, reuse, replacement with the same
+size and modification time, and refusals for an unusable cache folder and a still-hardened cached image.

@@ -52,13 +52,20 @@ pub(crate) fn traced_result(
                     read.insert(resolved);
                 }
                 ReportRecord::Protected(program) => note(program.clone(), UnseenWhy::Protected),
-                ReportRecord::Exec { pid, program, base } => {
-                    let program = resolve_read(base, program);
+                ReportRecord::Exec { pid, .. } | ReportRecord::Tool { pid, .. } => {
                     let missed = if *pid == *owner {
                         exec_missed(&records[index + 1..])
                     } else {
                         !reports.iter().any(|(other, records)| other == pid && records.iter().any(|record| matches!(record, ReportRecord::Start { .. })))
                     };
+                    if let ReportRecord::Tool { original, .. } = record {
+                        if missed {
+                            note(original.clone(), UnseenWhy::Protected);
+                        }
+                        continue;
+                    }
+                    let ReportRecord::Exec { program, base, .. } = record else { continue };
+                    let program = resolve_read(base, program);
                     if under_protected_folder(&program) {
                         note(program, UnseenWhy::Protected);
                     } else if missed {

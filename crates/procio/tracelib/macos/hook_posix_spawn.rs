@@ -39,7 +39,13 @@ pub(crate) unsafe extern "C" fn hook_posix_spawn(
     // SAFETY: the caller's arguments, with `child` a valid pid slot and `env` either its own envp or one whose
     // strings `traced` keeps alive.
     let result = unsafe { posix_spawn(child, program, actions, attrs, argv, env) };
-    if result == 0 && traced.is_some() {
+    if result != 0 && sub.is_some() {
+        quietly(|| {
+            if let Some(config) = CONFIG.get() {
+                crate::record_exec::failed_copy(config, sub.as_ref(), result);
+            }
+        });
+    } else if result == 0 && traced.is_some() {
         // SAFETY: `child` is the caller's slot or `own`, which posix_spawn filled on success.
         let started = unsafe { *child };
         quietly(|| {

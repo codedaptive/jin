@@ -1,0 +1,69 @@
+//! Resolve a tools link back through the test's PATH on every launch. A stale
+//! link must never select yesterday's bytes or shadow a different installation.
+use crate::signature::hardened;
+use crate::signed_copy::signed_copy;
+use crate::substitute::Substitute;
+use crate::tool_image::HARDENED;
+use std::ffi::{CString, OsStr};
+use std::fs::{self, File};
+use std::os::fd::AsRawFd;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+
+pub(super) fn runtime(tools: &Path, asked: &[u8]) -> Option<Substitute> {
+    let asked = Path::new(OsStr::from_bytes(asked));
+    let name = asked.file_name()?;
+    let alias = asked.parent() == Some(tools) && is_link(tools, asked);
+    let original = if alias {
+        on_path(tools, name).unwrap_or_else(|| tools.join(HARDENED).join("missing").join(name))
+    } else {
+        asked.to_owned()
+    };
+    let redirect = |path: &Path, failure| {
+        Some(Substitute {
+            path: CString::new(path.as_os_str().as_bytes()).ok()?,
+            original: Some(CString::new(original.as_os_str().as_bytes()).ok()?),
+            failure,
+            argv: None,
+        })
+    };
+    let Some(file) = candidate(&original) else {
+        return if alias { redirect(&original, None) } else { None };
+    };
+    let link = alias || on_path(tools, name).as_deref() == Some(&original);
+    match signed_copy(tools, name, file, link) {
+        Ok(copy) => redirect(&copy, None),
+        Err(error) => redirect(&original, Some(format!("cannot prepare traced copy: {error}"))),
+    }
+}
+
+/// System programs reached through a symlink are still system programs.
+fn candidate(path: &Path) -> Option<File> {
+    if system(path) {
+        return None;
+    }
+    let file = File::open(path).ok()?;
+    let meta = file.metadata().ok()?;
+    if !meta.is_file() || meta.permissions().mode() & 0o111 == 0 || hardened(&file) != Some(true) {
+        return None;
+    }
+    let bytes = crate::path_base::descriptor_path(file.as_raw_fd())?;
+    let real = Path::new(OsStr::from_bytes(&bytes));
+    (!system(real)).then_some(file)
+}
+
+fn system(path: &Path) -> bool {
+    ["/System", "/usr", "/bin", "/sbin"].iter().any(|dir| path.starts_with(dir))
+}
+
+pub(super) fn is_link(tools: &Path, path: &Path) -> bool {
+    fs::read_link(path).is_ok_and(|target| target.starts_with(tools.join(HARDENED)))
+}
+
+fn on_path(tools: &Path, name: &OsStr) -> Option<PathBuf> {
+    std::env::split_paths(&std::env::var_os("PATH")?)
+        .filter(|dir| dir != tools)
+        .map(|dir| dir.join(name))
+        .find(|p| p.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0))
+}

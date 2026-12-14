@@ -27,6 +27,11 @@ pub(crate) fn path_base(dirfd: c_int, path: &CStr) -> Option<Vec<u8>> {
     } else {
         dirfd
     };
+    descriptor_path(dirfd)
+}
+
+/// The kernel resolves symlinks without calling back into the interposed stat hooks.
+pub(crate) fn descriptor_path(dirfd: c_int) -> Option<Vec<u8>> {
     let mut buf = [0u8; MAXPATHLEN];
     // SAFETY: F_GETPATH writes at most MAXPATHLEN bytes, NUL-terminated, into `buf`, or fails on a bad descriptor.
     if unsafe { fcntl(dirfd, F_GETPATH, buf.as_mut_ptr()) } == -1 {
