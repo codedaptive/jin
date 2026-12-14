@@ -12,6 +12,7 @@ use std::path::Path;
 use std::ptr;
 
 use crate::config::Config;
+use crate::under_protected_folder::under_protected_folder;
 
 /// The program to run in place of the one asked for, and its arguments when they change (a script's interpreter
 /// takes the script as an argument).
@@ -40,29 +41,27 @@ pub(crate) fn substitute(config: &Config, path: *const c_char, argv: *const *con
     }
     // SAFETY: a non-null program path given to execve or posix_spawn is a NUL-terminated string, alive for the call.
     let asked = unsafe { CStr::from_ptr(path) }.to_bytes();
-    if protected(asked) {
+    if under_protected_folder(Path::new(std::ffi::OsStr::from_bytes(asked))) {
         return Some(Substitute { original: None, failure: None, path: copy_of(tools, asked)?, argv: None });
     }
     if let Some(runtime) = crate::runtime::runtime(tools, asked) {
         return Some(runtime);
     }
     let (interpreter, arg) = shebang(asked)?;
-    if !protected(&interpreter) {
-        return None;
-    }
-    let copy = copy_of(tools, &interpreter)?;
-    let mut new_argv = vec![copy.clone()];
+    let (mut sub, first) = if under_protected_folder(Path::new(std::ffi::OsStr::from_bytes(&interpreter))) {
+        let copy = copy_of(tools, &interpreter)?;
+        (Substitute { original: None, failure: None, path: copy.clone(), argv: None }, copy)
+    } else {
+        (crate::runtime::runtime(tools, &interpreter)?, CString::new(interpreter).ok()?)
+    };
+    let mut new_argv = vec![first];
     if let Some(arg) = arg {
         new_argv.push(CString::new(arg).ok()?);
     }
     new_argv.push(CString::new(asked).ok()?);
     new_argv.extend(caller_args(argv).into_iter().skip(1));
-    Some(Substitute { original: None, failure: None, path: copy, argv: Some(new_argv) })
-}
-
-/// Whether `path` is one of macOS's protected program folders.
-fn protected(path: &[u8]) -> bool {
-    [&b"/bin/"[..], b"/sbin/", b"/usr/bin/", b"/usr/sbin/", b"/usr/libexec/"].iter().any(|dir| path.starts_with(dir))
+    sub.argv = Some(new_argv);
+    Some(sub)
 }
 
 /// `<tools>/<file name of program>`, when it exists.

@@ -43,7 +43,7 @@ pub(crate) enum ReportRecord {
 pub(super) fn copies(
     reports: Vec<(u32, Vec<ReportRecord>)>,
     unseen: &mut Vec<crate::Unseen>,
-) -> std::collections::BTreeMap<PathBuf, Result<PathBuf, String>> {
+) -> std::collections::BTreeMap<PathBuf, Result<String, String>> {
     let mut tools = std::collections::BTreeMap::new();
     for event in reports.into_iter().flat_map(|(_, records)| records) {
         let ReportRecord::Tool { original, copy, .. } = event else {
@@ -54,17 +54,17 @@ pub(super) fn copies(
             *prior = Err(copy.err().unwrap_or_else(|| "the program changed during the run".into()));
         }
     }
-    for (original, copy) in &mut tools {
-        let Ok(image) = copy else { continue };
-        let digest = std::fs::read(original).and_then(|bytes| super::tool_image::content_hash(&bytes));
-        if !digest.is_ok_and(|key| image.parent().is_some_and(|dir| dir.ends_with(key))) {
-            *copy = Err("the installed program changed during the run".into());
-        }
-    }
-    for (program, copy) in &tools {
-        if copy.is_err() && !unseen.iter().any(|u| &u.program == program) {
+    tools.into_iter().map(|(program, copy)| {
+        let result = copy.and_then(|image| {
+            let hash = std::fs::read(&program).and_then(|bytes| super::tool_image::content_hash(&bytes));
+            match hash {
+                Ok(key) if image.parent().is_some_and(|dir| dir.ends_with(&key)) => Ok(key),
+                _ => Err("the installed program changed during the run".into()),
+            }
+        });
+        if result.is_err() && !unseen.iter().any(|u| u.program == program) {
             unseen.push(crate::Unseen { program: program.clone(), why: crate::UnseenWhy::Protected });
         }
-    }
-    tools
+        (program, result)
+    }).collect()
 }

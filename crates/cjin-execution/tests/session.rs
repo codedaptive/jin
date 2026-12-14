@@ -8,6 +8,8 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use tracer_fake::Fake;
 
+#[path = "session/programs.rs"]
+mod programs;
 fn report() -> Traced {
     Traced { code: Some(0), output: "1 passed in 0.01s".into(), ..Default::default() }
 }

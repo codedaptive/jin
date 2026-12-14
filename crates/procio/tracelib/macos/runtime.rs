@@ -1,6 +1,7 @@
 //! Resolve a tools link back through the test's PATH on every launch. A stale
 //! link must never select yesterday's bytes or shadow a different installation.
-use crate::signature::hardened;
+use crate::signature::{signature, Signature};
+use crate::under_protected_folder::under_protected_folder;
 use crate::signed_copy::signed_copy;
 use crate::substitute::Substitute;
 use crate::tool_image::HARDENED;
@@ -28,9 +29,12 @@ pub(super) fn runtime(tools: &Path, asked: &[u8]) -> Option<Substitute> {
             argv: None,
         })
     };
-    let Some(file) = candidate(&original) else {
+    let Some((file, cause)) = candidate(&original) else {
         return if alias { redirect(&original, None) } else { None };
     };
+    if let Some(cause) = cause {
+        return redirect(&original, Some(format!("cannot prepare traced copy: {cause}")));
+    }
     let link = alias || on_path(tools, name).as_deref() == Some(&original);
     match signed_copy(tools, name, file, link) {
         Ok(copy) => redirect(&copy, None),
@@ -39,22 +43,19 @@ pub(super) fn runtime(tools: &Path, asked: &[u8]) -> Option<Substitute> {
 }
 
 /// System programs reached through a symlink are still system programs.
-fn candidate(path: &Path) -> Option<File> {
-    if system(path) {
+fn candidate(path: &Path) -> Option<(File, Option<&'static str>)> {
+    if under_protected_folder(path) {
         return None;
     }
     let file = File::open(path).ok()?;
     let meta = file.metadata().ok()?;
-    if !meta.is_file() || meta.permissions().mode() & 0o111 == 0 || hardened(&file) != Some(true) {
+    if !meta.is_file() || meta.permissions().mode() & 0o111 == 0 {
         return None;
     }
+    let Signature::Hardened(cause) = signature(&file)? else { return None };
     let bytes = crate::path_base::descriptor_path(file.as_raw_fd())?;
     let real = Path::new(OsStr::from_bytes(&bytes));
-    (!system(real)).then_some(file)
-}
-
-fn system(path: &Path) -> bool {
-    ["/System", "/usr", "/bin", "/sbin"].iter().any(|dir| path.starts_with(dir))
+    (!under_protected_folder(real)).then_some((file, cause))
 }
 
 pub(super) fn is_link(tools: &Path, path: &Path) -> bool {

@@ -69,7 +69,14 @@ impl Tracer for Procio {
             }
             format!("{} ({:?})", u.program.display(), u.why)
         }).collect();
-        let result = Traced {
+        #[cfg(target_os = "macos")]
+        let programs = run.tool_copies.into_iter().filter_map(|(path, copy)| {
+            copy.ok().map(|hash| (path, hash))
+        }).collect();
+        #[cfg(not(target_os = "macos"))]
+        let programs = Default::default();
+        Traced {
+            programs,
             code,
             why,
             output,
@@ -91,16 +98,6 @@ impl Tracer for Procio {
                 .collect(),
             leftovers: run.leftovers,
             unseen,
-        };
-        #[cfg(target_os = "macos")]
-        let mut result = result;
-        #[cfg(target_os = "macos")]
-        for (original, copy) in run.tool_copies {
-            if copy.is_ok() {
-                result.reads.insert(original.clone());
-                result.kinds.insert(original, cjin_rows::PROGRAM);
-            }
         }
-        result
     }
 }

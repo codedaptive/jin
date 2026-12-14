@@ -50,7 +50,7 @@ impl Runner for Pytest<'_> {
         if count != Some(tests.len()) {
             return Err(format!("4:incomplete pytest listing for {root}."));
         }
-        let read = ctx.evaluator.rows_from_reads(&run.reads, &run.kinds, ctx.tracked);
+        let read = ctx.read_rows(&run);
         if let Some(file) = read.untracked.first() {
             let message = cjin_execution::untracked_read(&format!("Listing {root}"), file);
             return Err(format!("3:{message}"));

@@ -8,9 +8,16 @@ const MH_MAGIC_64: u32 = 0xfeedfacf;
 const LC_CODE_SIGNATURE: u32 = 0x1d;
 const CS_RUNTIME: u32 = 0x10000;
 
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Signature {
+    Plain,
+    /// A reason the signed program cannot safely move, if any.
+    Hardened(Option<&'static str>),
+}
+
 /// The native executable slice must be traceable on this CPU. In particular,
 /// arm64e (subtype 2, ignoring capability bits) cannot load Jin's arm64 library.
-pub(super) fn hardened(file: &File) -> Option<bool> {
+pub(super) fn signature(file: &File) -> Option<Signature> {
     let start = native_slice(file)?;
     let mut header = [0; 32];
     file.read_exact_at(&mut header, start).ok()?;
@@ -29,18 +36,37 @@ pub(super) fn hardened(file: &File) -> Option<bool> {
     let mut commands = vec![0; size];
     file.read_exact_at(&mut commands, start.checked_add(32)?).ok()?;
     let mut rest = commands.as_slice();
+    let mut cause = None;
+    let mut signed = None;
     for _ in 0..word(16)? {
         let len = little(rest, 4)? as usize;
         if len < 8 || len > rest.len() {
             return None;
         }
-        if little(rest, 0)? == LC_CODE_SIGNATURE && len >= 16 {
-            let offset = start.checked_add(little(rest, 8)?.into())?;
-            return runtime_flag(file, offset, little(rest, 12)?);
+        let cmd = rest.get(..len)?;
+        match little(cmd, 0)? & 0x7fff_ffff {
+            LC_CODE_SIGNATURE => {
+                let offset = start.checked_add(little(cmd, 8)?.into())?;
+                signed = Some(runtime_flag(file, offset, little(cmd, 12)?)?);
+            }
+            // Dylib loads (ordinary, weak, re-export, lazy, upward), dyld and rpaths.
+            0xc | 0x18 | 0x1f | 0x20 | 0x23 | 0xe | 0x1c => {
+                let path = cmd.get(little(cmd, 8)? as usize..)?;
+                if path.starts_with(b"@executable_path") {
+                    cause = Some("load command uses @executable_path");
+                } else if path.starts_with(b"@loader_path") {
+                    cause = Some("load command uses @loader_path");
+                }
+            }
+            _ => {}
         }
         rest = rest.get(len..)?;
     }
-    Some(false)
+    Some(match signed {
+        Some((true, true)) => Signature::Hardened(Some("code signature has entitlements")),
+        Some((true, false)) => Signature::Hardened(cause),
+        _ => Signature::Plain,
+    })
 }
 
 /// Universal binaries have a big-endian table of 32- or 64-bit file offsets.
@@ -68,27 +94,35 @@ fn native_slice(file: &File) -> Option<u64> {
 
 /// Slot zero of the embedded signature is the primary CodeDirectory. Its
 /// flags are the ones printed by codesign -d, including ad hoc signatures.
-fn runtime_flag(file: &File, offset: u64, size: u32) -> Option<bool> {
+fn runtime_flag(file: &File, offset: u64, size: u32) -> Option<(bool, bool)> {
     let mut head = [0; 12];
     file.read_exact_at(&mut head, offset).ok()?;
     let len = big(&head, 4)?;
     if big(&head, 0)? != 0xfade0cc0 || len > size {
         return None;
     }
-    for i in 0..big(&head, 8)?.min(128) {
+    let count = big(&head, 8)?;
+    if count > 128 || 12 + count * 8 > len {
+        return None;
+    }
+    let mut runtime = None;
+    let mut entitled = false;
+    for i in 0..count {
         let mut slot = [0; 8];
         file.read_exact_at(&mut slot, offset.checked_add(12 + u64::from(i) * 8)?).ok()?;
-        if big(&slot, 0)? == 0 {
+        let kind = big(&slot, 0)?;
+        entitled |= matches!(kind, 5 | 7); // XML and DER entitlement slots.
+        if kind == 0 {
             let at = big(&slot, 4)?;
             if at.checked_add(16)? > len {
                 return None;
             }
             let mut directory = [0; 16];
             file.read_exact_at(&mut directory, offset.checked_add(at.into())?).ok()?;
-            return (big(&directory, 0)? == 0xfade0c02).then_some(big(&directory, 12)? & CS_RUNTIME != 0);
+            runtime = (big(&directory, 0)? == 0xfade0c02).then_some(big(&directory, 12)? & CS_RUNTIME != 0);
         }
     }
-    None
+    Some((runtime?, entitled))
 }
 
 fn little(bytes: &[u8], at: usize) -> Option<u32> {

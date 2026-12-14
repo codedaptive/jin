@@ -23,3 +23,7 @@ mod resolve_read_tests;
 mod trace_env_tests;
 #[cfg(test)]
 mod traced_result_tests;
+
+#[cfg(all(test, target_os = "macos"))]
+#[path = "../../../tests/runtime/reports.rs"]
+mod reports;

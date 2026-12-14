@@ -29,6 +29,11 @@ pub(crate) unsafe extern "C" fn hook_execve(
             record_exec(config, process::id(), path, sub.as_ref());
         }
     });
+    if sub.as_ref().is_some_and(|s| s.failure.is_some()) {
+        // SAFETY: __error points to this thread's errno.
+        unsafe { *crate::sys::__error() = crate::sys::EPERM };
+        return -1;
+    }
     let env = traced.as_ref().map_or(envp, |(_, pointers)| pointers.as_ptr());
     let sub_argv = sub.as_ref().and_then(Substitute::argv_ptrs);
     let path = sub.as_ref().map_or(path, |s| s.path.as_ptr());

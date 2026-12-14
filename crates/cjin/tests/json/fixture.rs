@@ -1,4 +1,4 @@
-//! Private state and a small pytest runner shared by the CLI tests and the signing driver.
+//! Private state and a small pytest runner shared by the CLI tests.
 use ccsrv_db::OpenMode;
 use cjin_store_db::{open_store, Database};
 use serde_json::Value;
@@ -93,11 +93,11 @@ else:
 
 #[cfg(target_os = "macos")]
 pub(super) fn registered(fixture: &Fixture, program: &std::path::Path, count: usize) {
-    use cjin_rows::{blob_id, Row, PROGRAM};
+    use cjin_rows::{program_hash, Row, PROGRAM};
     use cjin_store::RegistrationIndex;
     let rows = fixture.store().all_registrations().unwrap();
     assert_eq!(rows.latest_key.len(), count);
-    let hash = format!("{}+x", blob_id(&fs::read(program).unwrap()));
+    let hash = format!("{}+x", program_hash(&fs::read(program).unwrap()));
     let expected = Row::new(PROGRAM, program.to_str().unwrap(), hash);
     for (test, key) in &rows.latest_key {
         let inputs = &rows.by_test[test][key];

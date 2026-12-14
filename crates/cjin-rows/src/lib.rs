@@ -50,6 +50,11 @@ pub fn blob_id(bytes: &[u8]) -> String {
     hasher.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// The SHA-256 key used by the macOS tracer before signing a copy.
+pub fn program_hash(bytes: &[u8]) -> String {
+    format!("{:x}", sha2::Sha256::digest(bytes))
+}
+
 /// Files read by a command and any untracked paths that prevent recording.
 pub struct ReadRows {
     pub rows: Vec<Row>,
