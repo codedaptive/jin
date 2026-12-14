@@ -13,6 +13,8 @@ pub struct Traced {
     pub wall: Duration,
     pub reads: BTreeSet<PathBuf>,
     pub kinds: std::collections::BTreeMap<PathBuf, &'static str>,
+    /// The installed programs whose bytes were verified against a traced copy.
+    pub programs: std::collections::BTreeMap<PathBuf, String>,
     /// Live children stopped after the test ended.
     pub leftovers: Vec<u32>,
     pub unseen: Vec<String>,

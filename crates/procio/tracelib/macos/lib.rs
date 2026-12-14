@@ -17,6 +17,10 @@ mod hook_posix_spawn;
 mod hook_stat;
 mod init;
 mod path_base;
+#[path = "../../src/protected_folders.rs"]
+mod protected_folders;
+#[path = "../../src/under_protected_folder.rs"]
+mod under_protected_folder;
 mod quietly;
 mod record_bytes;
 mod record_exec;
@@ -24,7 +28,9 @@ mod record_read;
 mod report_fd;
 mod runtime;
 mod signature;
+mod sign;
 mod signed_copy;
+mod original_hash;
 mod substitute;
 mod sys;
 #[path = "../../src/trace/macos/tool_image.rs"]

@@ -2,4 +2,4 @@
 
 /// The folders spec s8 names that macOS protects (System Integrity Protection, SIP). The system drops
 /// `DYLD_INSERT_LIBRARIES` for programs under them, so on macOS the tracer cannot watch a program under them.
-pub const PROTECTED_FOLDERS: [&str; 4] = ["/usr/bin", "/bin", "/sbin", "/System"];
+pub const PROTECTED_FOLDERS: [&str; 4] = ["/usr", "/bin", "/sbin", "/System"];

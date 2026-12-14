@@ -28,8 +28,14 @@ pub(crate) unsafe extern "C" fn hook_posix_spawn(
         traced = traced_envp(config, envp);
         if traced.is_some() {
             sub = substitute(config, path, argv);
+            if sub.as_ref().is_some_and(|s| s.failure.is_some()) {
+                record_exec(config, std::process::id(), path, sub.as_ref());
+            }
         }
     });
+    if sub.as_ref().is_some_and(|s| s.failure.is_some()) {
+        return crate::sys::EPERM;
+    }
     let env = traced.as_ref().map_or(envp, |(_, pointers)| pointers.as_ptr());
     let sub_argv = sub.as_ref().and_then(Substitute::argv_ptrs);
     let program = sub.as_ref().map_or(path, |s| s.path.as_ptr());

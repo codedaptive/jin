@@ -25,6 +25,7 @@
 - Linux and Windows tracing are unchanged.
 
 With tools enabled, a native hardened executable outside the system folders runs from a copy keyed by the
-original's SHA-256. Both a PATH link and a direct launch retain the original in the substitution record.
-An unsuccessful copy, a missing start or an original changed during the run prevents proof. The cjin
-`runtime-drive` fixture exercises this through the program.
+original's SHA-256. A PATH link, a direct launch and a script interpreter retain the original in the substitution
+record. An unsuccessful copy, a missing start or a changed original prevents proof. The tests in
+`tests/runtime/` cover Mach-O slices, launch records, conflicting copies and the per-run hash cache.
+The cjin JSON tests exercise the complete launch and registration.

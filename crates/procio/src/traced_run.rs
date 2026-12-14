@@ -20,9 +20,9 @@ pub struct TracedRun {
     pub kinds: BTreeMap<PathBuf, crate::ReadKind>,
     /// Each program whose reads were not seen, and why; empty only when the whole run was seen.
     pub unseen: Vec<Unseen>,
-    /// Hardened programs named by the test and their traced copies or preparation errors.
+    /// Hardened programs named by the test and the verified SHA-256 of each original or a copy error.
     #[cfg(target_os = "macos")]
-    pub tool_copies: BTreeMap<PathBuf, Result<PathBuf, String>>,
+    pub tool_copies: BTreeMap<PathBuf, Result<String, String>>,
     /// Processes still alive when their root ended, stopped before the next run.
     pub leftovers: Vec<u32>,
 }

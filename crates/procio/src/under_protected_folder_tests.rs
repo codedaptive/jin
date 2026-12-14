@@ -9,9 +9,10 @@ fn under_protected_folder_is_true_under_the_sip_folders_only() {
         ("/bin/sh", true),
         ("/sbin/ping", true),
         ("/System/Library/CoreServices/tool", true),
-        ("/usr/local/bin/tool", false),
+        ("/usr/local/bin/tool", true),
         ("/binx/a", false),
-        ("/usr/binary/a", false),
+        ("/usrx/a", false),
+        ("/usr/binary/a", true),
         ("/Users/me/bin/sh", false),
         ("bin/sh", false),
     ] {

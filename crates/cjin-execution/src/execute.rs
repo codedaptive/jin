@@ -61,7 +61,7 @@ pub fn execute(
     ctx.evaluator.forget();
     let mut shared = std::collections::BTreeSet::new();
     let scans = classify(super::TraceInputs { reads: &mut run.reads, kinds: &mut run.kinds, shared: &mut shared });
-    let read = ctx.evaluator.rows_from_reads(&run.reads, &run.kinds, ctx.tracked);
+    let read = ctx.read_rows(&run);
     for path in inert {
         if !ctx.evaluator.private(std::path::Path::new(path)) {
             rows.push(ctx.evaluator.now(cjin_rows::OUT, path));

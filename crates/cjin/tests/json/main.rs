@@ -2,7 +2,7 @@
 #[cfg(unix)]
 mod faults;
 #[cfg(target_os = "macos")]
-mod installed;
+mod runtime_drive;
 mod fixture;
 use fixture::Fixture;
 mod proof;

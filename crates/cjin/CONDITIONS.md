@@ -48,15 +48,8 @@ A zero in an adapter or stand-in means the shared suite exercises it. Each crate
 
 ## Hardened programs on macOS
 
-`installed_ccwuji_version_records` runs the installed Wuji through a fixture test and checks the original's registration.
-The signing driver builds its fixture outside the trace because macOS protects `codesign` itself.
-The driver runs each fixture through cjin. From the checkout root with the worker target set, run
-
-```sh
-cargo build --release -p cjin
-cargo build -p cjin --example runtime-drive
-CJIN_BIN="$CARGO_TARGET_DIR/release/cjin" "$CARGO_TARGET_DIR/debug/examples/runtime-drive"
-```
-
-The driver checks both launch forms, substitution records, original bytes, reuse, replacement with the same
-size and modification time, and refusals for an unusable cache folder and a still-hardened cached image.
+The build script signs the test programs before tracing begins. The JSON tests in `runtime_drive` launch them
+by name, full path and interpreter line. They check the recorded original, unchanged installed bytes, answer
+reuse and replacement at the same size and modification time. The refusal cases check the program name and
+cause, no registration and EPERM from the launch. They cover a blocked cache, a still-hardened or altered
+image, entitlements and both forms of location-dependent load commands.

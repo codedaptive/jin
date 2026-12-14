@@ -28,6 +28,18 @@ pub struct Execution<'a> {
     pub events: Option<&'a dyn Fn() -> (BTreeSet<String>, bool)>,
 }
 
+impl Execution<'_> {
+    /// A program row describes the original that supplied the image. Reopening its path
+    /// here could register a replacement instead. Keep the verified hash even for a probe.
+    pub fn read_rows(&self, run: &cjin_tracer::Traced) -> cjin_rows::ReadRows {
+        let mut read = self.evaluator.rows_from_reads(&run.reads, &run.kinds, self.tracked);
+        for (path, hash) in &run.programs {
+            read.rows.push(cjin_rows::Row::new(cjin_rows::PROGRAM, path.to_string_lossy(), format!("{hash}+x")));
+        }
+        read
+    }
+}
+
 /// An untracked input prevents both discovery and test recording (detail §5.2).
 pub fn untracked_read(unit: &str, file: &str) -> String {
     format!("{unit} reads {file}, which git does not track. Track it, or declare it as outside in jin.toml.")
