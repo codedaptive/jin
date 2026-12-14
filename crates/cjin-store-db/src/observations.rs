@@ -29,6 +29,7 @@ impl Observations for Database {
     /// Writes the registration (kept when it exists), its rows, its reverse-index rows, the observation (always
     /// appended) and the output, in one immediate transaction. Returns the observation's id (the result id).
     fn save_run(&self, run: &SavedRun) -> Result<String, String> {
+        let imports = serde_json::to_string(run.imports).map_err(|e| e.to_string())?;
         let id = new_id();
         let time = now_ms();
         self.0
@@ -38,6 +39,13 @@ impl Observations for Database {
                     &[("duration_ms", run.duration_ms), ("time", time)],
                 );
                 store.upsert("registrations", reg, &keys(&["test", "key"])).map_err(Db::kit)?;
+                let identity = [("test", run.test), ("key", run.key)];
+                if run.imports.is_empty() {
+                    store.delete("imports", &all_eq("imports", &identity)).map_err(Db::kit)?;
+                } else {
+                    let data = values(&[identity[0], identity[1], ("edges", &imports)], &[]);
+                    store.upsert("imports", data, &keys(&["test", "key"])).map_err(Db::kit)?;
+                }
                 for row in run.rows {
                     let fields = [
                         ("test", run.test),

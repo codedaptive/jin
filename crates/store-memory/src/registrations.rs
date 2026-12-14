@@ -12,10 +12,21 @@ impl RegistrationIndex for Memory {
             let prev = latest.entry(test).or_insert(0);
             if time > *prev {
                 *prev = time;
+                out.latest_key.insert(test.clone(), key.clone());
                 out.duration_ms.insert(test.clone(), duration);
             }
         }
         Ok(out)
+    }
+    fn imports_for(&self, keys: &[(&str, &str)]) -> Result<ImportsByTest, String> {
+        let state = self.0.lock().unwrap();
+        let mut imports = ImportsByTest::new();
+        for &(test, key) in keys {
+            if let Some(edges) = state.imports.get(&(test.into(), key.into())) {
+                imports.insert(test.to_owned(), edges.clone());
+            }
+        }
+        Ok(imports)
     }
     fn registrations_index(&self) -> Result<HashMap<String, Vec<(String, i64, i64)>>, String> {
         let mut out: HashMap<_, Vec<_>> = HashMap::new();

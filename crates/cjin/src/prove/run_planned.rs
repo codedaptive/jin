@@ -11,31 +11,43 @@ use cjin_store::*;
 
 use std::time::Instant;
 
+/// Only completed runs supply reports and depth feedback.
+#[derive(Default)]
+pub(super) struct Batch {
+    pub ran: Vec<Ran>,
+    pub imports: ImportsByTest,
+    pub left: usize,
+    pub refusals: Vec<String>,
+}
+
 /// Runs `cases` in order and records each in its own transaction. Stops before a test that could not finish
 /// inside the wall (`WALL`); the tests left are returned. A run Jin must not record (a tracer that could not see,
 /// an untracked read) is reported as a refusal and not recorded.
-pub(crate) fn run_planned(
+pub(super) fn run_planned(
     runners: &crate::runners::Runners,
     ctx: &Context,
     db: &dyn Store,
     cases: &[(TestCase, Vec<String>)],
     started: Instant,
-) -> Result<(Vec<Ran>, usize, Vec<String>), String> {
-    let mut ran = Vec::new();
-    let mut refusals = Vec::new();
+) -> Result<Batch, String> {
+    let mut batch = Batch::default();
     for (n, (case, why)) in cases.iter().enumerate() {
         if started.elapsed() + cjin_limits::TEST_DEADLINE > WALL {
-            return Ok((ran, cases.len() - n, refusals));
+            batch.left = cases.len() - n;
+            break;
         }
         let run =
             runners.select(&ctx.config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?.kind).run(case)?;
         if let Some(why) = run.refused {
-            refusals.push(why);
+            batch.refusals.push(why);
             continue;
         }
         let result_id = record(db, case, &run)?;
         let seconds = run.duration_ms as f64 / 1000.0;
-        ran.push(Ran {
+        if !run.imports.is_empty() {
+            batch.imports.insert(case.id.clone(), run.imports);
+        }
+        batch.ran.push(Ran {
             case: case.clone(),
             outcome: run.outcome,
             why_error: run.why,
@@ -47,7 +59,7 @@ pub(crate) fn run_planned(
             duration_ms: run.duration_ms,
         });
     }
-    Ok((ran, 0, refusals))
+    Ok(batch)
 }
 
 /// Records the run and, for an error, a finding.
@@ -57,6 +69,7 @@ fn record(db: &dyn Store, case: &TestCase, run: &TestRun) -> Result<String, Stri
         test: &case.id,
         key: &key,
         rows: &run.rows,
+        imports: &run.imports,
         duration_ms: run.duration_ms,
         platform: &platform(),
         outcome: &run.outcome,

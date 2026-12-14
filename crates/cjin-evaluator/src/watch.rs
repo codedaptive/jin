@@ -56,7 +56,6 @@ fn relevant(top: &Path, path: &Path) -> Option<String> {
     let noise = [".git", ".jj", "target"].contains(&first)
         || first.starts_with("target-")
         || rel.contains("/target/")
-        || rel.contains("__pycache__")
-        || rel.contains(".pytest_cache");
+        || rel.split('/').any(cjin_tree::python_cache);
     (!noise && !rel.is_empty()).then_some(rel)
 }

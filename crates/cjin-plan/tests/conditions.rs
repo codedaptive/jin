@@ -21,6 +21,7 @@ fn save(db: &Memory, key: &str, rows: &[Row], outcome: &str) {
         outcome,
         output: "",
         caller: "test",
+        imports: &[],
         group: None,
     })
     .unwrap();

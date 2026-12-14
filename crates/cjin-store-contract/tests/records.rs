@@ -62,3 +62,81 @@ fn feedback_replaces_and_findings_append() {
         .unwrap();
     })
 }
+
+#[test]
+fn import_feedback_replaces_only_the_same_registration_and_never_becomes_an_input() {
+    both(|db| {
+        let rows = [Row::new(WT, "t", "hash")];
+        let edges = [("t".to_owned(), "a".to_owned())];
+        for key in ["first", "second"] {
+            let mut saved = run(key, "pass", &rows);
+            saved.imports = &edges;
+            db.save_run(&saved).unwrap();
+        }
+        db.save_run(&run("second", "pass", &rows)).unwrap();
+        let registrations = db.all_registrations().unwrap();
+        assert_eq!(registrations.latest_key["a"], "second");
+        assert!(db.imports_for(&[("a", &registrations.latest_key["a"])]).unwrap().is_empty());
+        assert_eq!(db.imports_for(&[("a", "first")]).unwrap()["a"], edges);
+        assert_eq!(db.rows_of("a", "first").unwrap(), rows);
+        db.changed_registrations(&|row| {
+            assert_eq!(row, &rows[0]);
+            row.hash.clone()
+        })
+        .unwrap();
+    })
+}
+
+#[test]
+fn feedback_reads_only_the_requested_test_and_key() {
+    both(|db| {
+        for (test, key) in [("a", "old"), ("a", "latest"), ("b", "latest")] {
+            let edges = [(test.to_owned(), key.to_owned())];
+            let mut saved = run(key, "pass", &[]);
+            saved.test = test;
+            saved.imports = &edges;
+            db.save_run(&saved).unwrap();
+        }
+        let imports = db.imports_for(&[("a", "latest")]).unwrap();
+        assert_eq!(imports.len(), 1);
+        assert_eq!(imports["a"], [("a".into(), "latest".into())]);
+    });
+}
+
+#[test]
+fn show_and_proven_read_a_b4bba42e_store_without_migration() {
+    use cjin_store::{Inventories, Observations};
+    use cjin_store_db::{open_store, store_path};
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("jin.toml");
+    std::fs::write(&config, "[[runner]]\nname='p'\nkind='pytest'\nroots=['sample']").unwrap();
+    let repo = cjin_repo_git::open_repo(&std::env::current_dir().unwrap()).unwrap();
+    let name = dir.path().join(repo.id);
+    let id = name.to_str().unwrap();
+    let db = open_store(id, ccsrv_db::OpenMode::Write).unwrap();
+    let hash = cjin_rows::blob_id(&std::fs::read(repo.top.join("Cargo.toml")).unwrap());
+    let rows = [Row::new(WT, "Cargo.toml", hash)];
+    let mut saved = run("k", "pass", &rows);
+    saved.test = "p:sample/t.py::one";
+    db.save_inventory("p:sample", "listing", &rows, &[saved.test.into()], &[]).unwrap();
+    db.save_run(&saved).unwrap();
+    drop(db);
+
+    // The imports table is the entire schema delta from b4bba42e.
+    let path = store_path(id).unwrap();
+    rusqlite::Connection::open(&path).unwrap().execute("DROP TABLE imports", []).unwrap();
+    let binary = std::env::var_os("CJIN_BIN").expect("set CJIN_BIN to the release cjin");
+    for (verb, expected) in [("show", saved.test), ("proven", "proven: 1 tests pass.")] {
+        let out = std::process::Command::new(&binary)
+            .env("CJIN_CONFIG", &config)
+            .env("CJIN_STATE_DIR", dir.path())
+            .arg(verb)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert!(String::from_utf8_lossy(&out.stdout).contains(expected), "{out:?}");
+    }
+    let sql = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='imports'";
+    let count: i64 = rusqlite::Connection::open(path).unwrap().query_row(sql, [], |row| row.get(0)).unwrap();
+    assert_eq!(count, 0);
+}

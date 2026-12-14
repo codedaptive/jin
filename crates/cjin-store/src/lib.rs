@@ -12,8 +12,13 @@ pub struct Observation {
 #[derive(Default)]
 pub struct Registrations {
     pub by_test: HashMap<String, BTreeMap<String, Vec<Row>>>,
+    /// The registration used for each test’s most recent run.
+    pub latest_key: HashMap<String, String>,
     pub duration_ms: HashMap<String, i64>,
 }
+
+/// Nonempty import graphs for feedback, one run per test.
+pub type ImportsByTest = HashMap<String, Vec<(String, String)>>;
 
 /// One stored discovery: its registration rows and the tests it listed.
 #[derive(Clone)]
@@ -42,6 +47,8 @@ pub struct SavedRun<'a> {
     pub test: &'a str,
     pub key: &'a str,
     pub rows: &'a [Row],
+    /// The imports observed by this run, saved for future feedback.
+    pub imports: &'a [(String, String)],
     pub duration_ms: i64,
     pub platform: &'a str,
     pub outcome: &'a str,
@@ -67,6 +74,8 @@ pub trait Observations {
 pub trait RegistrationIndex {
     /// Every registration in the database, read in one pass.
     fn all_registrations(&self) -> Result<Registrations, String>;
+    /// Read only the specified (test, key) pairs for depth feedback.
+    fn imports_for(&self, keys: &[(&str, &str)]) -> Result<ImportsByTest, String>;
     /// Each test's registrations as (key, duration in ms, time), newest last.
     fn registrations_index(&self) -> Result<HashMap<String, Vec<(String, i64, i64)>>, String>;
     /// The rows of one registration.

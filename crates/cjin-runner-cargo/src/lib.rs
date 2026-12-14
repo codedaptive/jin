@@ -96,6 +96,7 @@ impl Runner for Cargo<'_> {
             if let Some(file) = ctx.evaluator.changed_since(&compiled, built) {
                 let why = format!("{file} changed after {} was built. Prove again when nothing is editing the tree.", case.id);
                 return Ok(TestRun {
+                    imports: vec![],
                     outcome: "error".into(),
                     why: why.clone(),
                     output: String::new(),
@@ -112,7 +113,7 @@ impl Runner for Cargo<'_> {
             let args = vec![name.clone(), "--exact".into(), "--test-threads=1".into()];
             (copy.to_string_lossy().into_owned(), args, dir, env)
         };
-        execute(ctx, case, started, Command { program, args, cwd, env, rows, graph }, |_| {})
+        execute(ctx, case, started, Command { program, args, cwd, env, rows, graph }, |_| Ok(()))
     }
 }
 /// The rows every cargo test of `root` shares: its manifest, the workspace manifest, the lock file, the toolchain

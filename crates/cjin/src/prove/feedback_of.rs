@@ -15,6 +15,7 @@ pub(crate) fn ran_feedback(
     ctx: &Context,
     db: &dyn Store,
     ran: &[Ran],
+    imports: &ImportsByTest,
     per_package: &BTreeMap<String, usize>,
 ) -> Result<Vec<Feedback>, String> {
     let looked: Vec<Looked> = ran
@@ -27,13 +28,13 @@ pub(crate) fn ran_feedback(
             pytest: matches!(r.case.kind, TestKind::Pytest { .. }),
         })
         .collect();
-    let roots: Vec<(&str, &str)> = ran.iter().filter_map(|r| cargo_root(&r.case)).collect();
     store(
         db,
         with_deep(
             cargo,
             ctx,
-            &roots,
+            ran.iter().map(|r| &r.case),
+            imports,
             feedback(&looked, "ran", per_package, &packages(ctx, &looked), ctx.config.feedback.recommendations),
         ),
     )
@@ -49,47 +50,66 @@ pub(crate) fn planned_feedback(
 ) -> Result<Vec<Feedback>, String> {
     let regs = db.all_registrations()?;
     let groups = db.all_groups()?;
-    let expanded: std::collections::HashMap<String, Vec<cjin_rows::Row>> = to_run
-        .iter()
-        .filter_map(|(case, _)| {
-            regs.by_test
-                .get(&case.id)
-                .and_then(|r| r.values().max_by_key(|rows| rows.len()))
-                .map(|rows| (case.id.clone(), cjin_diff::expand_groups(rows, &groups)))
-        })
-        .collect();
-    let empty = Vec::new();
+    let mut keys = Vec::new();
+    let mut expanded = Vec::new();
+    for (case, _) in to_run {
+        let registrations = regs.by_test.get(&case.id);
+        let rows = if matches!(case.kind, TestKind::Pytest { .. }) {
+            regs.latest_key.get(&case.id).and_then(|key| {
+                if !cjin_depth::is_program(&ctx.config.feedback, &case.file()) {
+                    keys.push((case.id.as_str(), key.as_str()));
+                }
+                registrations?.get(key)
+            })
+        } else {
+            registrations.and_then(|r| r.values().max_by_key(|rows| rows.len()))
+        };
+        expanded.push(rows.map(|r| cjin_diff::expand_groups(r, &groups)).unwrap_or_default());
+    }
+    let imports = if keys.is_empty() { ImportsByTest::new() } else { db.imports_for(&keys)? };
     let looked: Vec<Looked> = to_run
         .iter()
-        .map(|(case, why)| {
-            let rows = expanded.get(&case.id).unwrap_or(&empty);
+        .zip(&expanded)
+        .map(|((case, why), rows)| {
             let duration_ms = *regs.duration_ms.get(&case.id).unwrap_or(&0);
             Looked { id: &case.id, rows, duration_ms, why, pytest: matches!(case.kind, TestKind::Pytest { .. }) }
         })
         .collect();
-    let roots: Vec<(&str, &str)> = to_run.iter().filter_map(|(case, _)| cargo_root(case)).collect();
     store(
         db,
         with_deep(
             cargo,
             ctx,
-            &roots,
+            to_run.iter().map(|(case, _)| case),
+            &imports,
             feedback(&looked, "would run", per_package, &packages(ctx, &looked), ctx.config.feedback.recommendations),
         ),
     )
 }
 
 /// The code slop warnings first, then the other kinds.
-fn with_deep(cargo: &Cargo, ctx: &Context, roots: &[(&str, &str)], rest: Vec<Feedback>) -> Vec<Feedback> {
+fn with_deep<'a>(
+    cargo: &Cargo,
+    ctx: &Context,
+    cases: impl Iterator<Item = &'a TestCase> + Clone,
+    imports: &ImportsByTest,
+    rest: Vec<Feedback>,
+) -> Vec<Feedback> {
+    let roots: Vec<_> = cases.clone().filter_map(cargo_root).collect();
     let mut metadata = BTreeMap::new();
-    for (_, root) in roots {
+    for (_, root) in &roots {
         if !metadata.contains_key(*root) {
             if let Ok(meta) = cargo.workspace_meta(root) {
                 metadata.insert(root.to_string(), meta);
             }
         }
     }
-    let mut all = cjin_depth::deep_feedback(&ctx.repo.top, &metadata, roots, &ctx.config.feedback);
+    let mut all = cjin_depth::deep_feedback(&ctx.repo.top, &metadata, &roots, &ctx.config.feedback);
+    let python = cases.filter_map(|case| {
+        let edges = imports.get(&case.id)?;
+        Some((case.id.as_str(), case.file(), edges.as_slice()))
+    });
+    all.extend(cjin_depth::python::findings(python, &ctx.config.feedback));
     all.extend(rest);
     all
 }

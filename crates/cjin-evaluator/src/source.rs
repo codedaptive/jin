@@ -49,7 +49,7 @@ impl RowSource for Evaluator {
             let Ok(entries) = std::fs::read_dir(self.top.join(&rel)) else { continue };
             for entry in entries.filter_map(|e| e.ok()) {
                 let name = entry.file_name().to_string_lossy().into_owned();
-                let skip = name.starts_with('.') || name == "__pycache__" || name == "target";
+                let skip = name.starts_with('.') || cjin_tree::python_cache(&name) || name == "target";
                 if !skip && entry.path().is_dir() {
                     pending.push(if rel.is_empty() || rel == "." { name } else { format!("{rel}/{name}") });
                 }

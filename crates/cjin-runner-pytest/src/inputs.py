@@ -1,11 +1,10 @@
 """Keep finder probes and distinguish framework scans from listings made by tests."""
 
 import importlib.machinery
-import os
-import sys
 
 destination = sys.argv.pop(1)
-root = os.getcwd() + os.sep
+probes = set()
+startup = set()
 framework = set()
 explicit = set()
 finder = importlib.machinery.FileFinder
@@ -19,7 +18,7 @@ def observe(event, args):
     if isinstance(path, int):
         return
     path = os.path.abspath(os.fsdecode(path or "."))
-    if not path.startswith(root):
+    if not path.startswith(top):
         return
     caller = sys._getframe(1)
     module = caller.f_globals.get("__name__")
@@ -37,17 +36,16 @@ def observe(event, args):
 def find_spec(self, fullname, target=None):
     """Probe candidates hidden by FileFinder's cached listing in loader order."""
     spec = original(self, fullname, target)
-    if (os.path.abspath(self.path) + os.sep).startswith(root):
-        base = os.path.join(self.path, fullname.rpartition(".")[2])
+    folder = os.path.abspath(self.path)
+    if (folder + os.sep).startswith(top):
+        base = os.path.join(folder, fullname.rpartition(".")[2])
         for stem in (os.path.join(base, "__init__"), base):
             for suffix, _ in self._loaders:
                 candidate = stem + suffix
                 if spec and candidate == spec.origin:
                     return spec
-                try:
-                    os.stat(candidate)
-                except OSError:
-                    pass
+                # The evaluator checks these paths once. No extra system call inside the traced interpreter.
+                probes.add(candidate)
     return spec
 
 
@@ -55,9 +53,17 @@ sys.addaudithook(observe)
 finder.find_spec = find_spec
 import pytest
 
+warm_environment()
+
 
 class SelectedNode:
     """Pytest asks about siblings only after accepting the requested path and its parents."""
+
+    @pytest.hookimpl(tryfirst=True)
+    def pytest_collectstart(self, collector):
+        """Pytest and the parent conftests usually make the same probes across many tests."""
+        if isinstance(collector, pytest.Module) and not startup:
+            startup.update(probes)
 
     @pytest.hookimpl(tryfirst=True)
     def pytest_ignore_collect(self, collection_path, config):
@@ -72,6 +78,4 @@ class SelectedNode:
 try:
     sys.exit(pytest.main(sys.argv[1:], plugins=[SelectedNode()]))
 finally:
-    with open(destination, "xb") as stream:
-        for directory in framework - explicit:
-            stream.write(os.fsencode(directory) + b"\0")
+    write_scans(destination, edges, probes, startup, framework - explicit)

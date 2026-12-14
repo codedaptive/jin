@@ -1,3 +1,7 @@
+mod imports;
+mod listings;
+mod cache;
+mod scans;
 use super::*;
 use cjin_runner_pytest::Pytest;
 use tracer_fake::Fake;
@@ -15,11 +19,16 @@ fn pytest_lists_and_runs_one_node() {
         assert!(version.hash.starts_with("Python 3."), "{version:?}");
         let result = check(&Pytest(ctx), config, ID, &[], &[], &version);
         assert!(result.output.contains("1 passed"));
-        let listing = Traced { code: Some(0), output: "sample/test_a.py::test_one\n".into(), ..Default::default() };
+        let listing = Traced {
+            code: Some(0),
+            output: "warning::not_a_node\nCJIN_NODE sample/test_a.py::test_one\nCJIN_COUNT 1\n".into(),
+            ..Default::default()
+        };
         let tracer = Fake::new([listing, unseen()]);
         let runner = Pytest(Execution { tracer: &tracer, ..ctx });
         assert_eq!(runner.list(config, "sample").unwrap().tests, [ID]);
-        check_refusal(&runner, config, ID);
+        let error = runner.run(&TestCase::parse(ID, config).unwrap()).err().unwrap();
+        assert!(error.starts_with("4:") && error.contains(UNSEEN), "{error}");
         let calls = tracer.calls.lock().unwrap();
         assert_eq!(calls.len(), 2);
         for call in calls.iter() {
@@ -33,38 +42,45 @@ fn pytest_lists_and_runs_one_node() {
                 ]
             );
         }
-        assert_eq!(calls[0].args, ["-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", "sample"]);
+        assert_eq!(&calls[0].args[2..], ["--collect-only", "--rootdir=.", "-q", "-p", "no:cacheprovider", "sample"]);
         assert_eq!(calls[1].args[0], "-c");
         assert!(calls[1].args[1].contains("pytest.main("));
-        assert_eq!(&calls[1].args[3..], ["-p", "no:cacheprovider", "-q", "sample/test_a.py::test_one"]);
+        assert_eq!(&calls[1].args[3..], ["-p", "no:cacheprovider", "--rootdir=.", "-q", "sample/test_a.py::test_one"]);
     });
 }
 
 #[test]
-fn framework_scans_keep_shadow_candidates_and_user_listings() {
-    use cjin_rows::{LIST, STAT};
-    let tracked = ["sample/test_other.py", "value.py", "pytest.ini", "sample/test_a.py"];
-    fixture("pytest", &tracked, |ctx| {
+fn bare_test_modules_with_the_same_name_collect_separately() {
+    let paths = ["sample/test_a.py", "sample/nested/test_a.py", "sample/pytest.ini"];
+    fixture("pytest", &paths, |ctx| {
         let top = ctx.evaluator.top();
-        std::fs::write(top.join("value.py"), "N = 1").unwrap();
-        std::fs::write(top.join("pytest.ini"), "[pytest]\n").unwrap();
-        std::fs::write(top.join("sample/test_a.py"), r#"import os
-from value import N
-def test_one(): assert N
-def test_names(): assert os.listdir("sample")
-"#).unwrap();
-        std::fs::write(top.join("sample/test_other.py"), "def test_other(): pass").unwrap();
-        let runner = Pytest(ctx);
-        let rows = |id: &str| {
-            let result = runner.run(&TestCase::parse(id, &ctx.config.runners[0]).unwrap()).unwrap();
-            assert_eq!(result.refused, None, "{}", result.output);
-            assert_eq!(result.outcome, "pass", "{}", result.output);
-            result.rows
-        };
-        let inputs = rows(ID);
-        assert!(!inputs.iter().any(|r| r.kind == LIST && r.name == "sample"));
-        assert!(!inputs.iter().any(|r| r.name == "sample/test_other.py"));
-        assert!(inputs.contains(&Row::new(STAT, "sample/value.py", "-")));
-        assert!(rows("r:sample/test_a.py::test_names").iter().any(|r| r.kind == LIST && r.name == "sample"));
+        std::fs::create_dir(top.join("sample/nested")).unwrap();
+        std::fs::write(top.join(paths[2]), "[pytest]\n").unwrap();
+        for (path, name) in paths.iter().zip(["one", "two"]) {
+            std::fs::write(top.join(path), format!("def test_{name}(): pass")).unwrap();
+        }
+        let mut result = Pytest(ctx).list(&ctx.config.runners[0], "sample").unwrap();
+        result.tests.sort();
+        assert_eq!(result.tests, ["r:sample/nested/test_a.py::test_two", ID]);
     });
+}
+
+#[test]
+fn incomplete_collection_never_replaces_an_inventory() {
+    fixture("pytest", &[], |ctx| {
+        for output in ["CJIN_NODE sample/test_a.py::test_one\n", "CJIN_COUNT 10000\n"] {
+            let tracer = Fake::new([Traced { code: Some(0), output: output.into(), ..Default::default() }]);
+            let runner = Pytest(Execution { tracer: &tracer, ..ctx });
+            assert!(matches!(runner.list(&ctx.config.runners[0], "sample"), Err(e) if e.starts_with("4:incomplete")));
+        }
+    });
+}
+
+/// Run one pytest node and fail the fixture if the runner could not record it.
+fn passing(ctx: Execution, id: &str) -> TestRun {
+    let case = TestCase::parse(id, &ctx.config.runners[0]).unwrap();
+    let result = Pytest(ctx).run(&case).unwrap();
+    assert_eq!(result.refused, None, "{}", result.output);
+    assert_eq!(result.outcome, "pass", "{}", result.output);
+    result
 }

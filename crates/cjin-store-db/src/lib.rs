@@ -21,7 +21,7 @@ use std::path::PathBuf;
 /// the reverse index on its first writing open.
 pub fn open_store(repository_id: &str, mode: OpenMode) -> Result<Database, String> {
     let path = store_path(repository_id)?;
-    let db = Db::open(&path, &schema(), mode).map_err(|e| e.to_string())?;
+    let db = Db::open(&path, &schema(mode), mode).map_err(|e| e.to_string())?;
     if mode == OpenMode::Write {
         fill_row_hashes(&db)?;
     }

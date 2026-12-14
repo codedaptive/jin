@@ -1,0 +1,60 @@
+use super::*;
+use cjin_rows::{LIST, STAT, WT};
+
+fn with_listing(id: &str, check: impl FnOnce(&[Row], &dyn cjin_rows::RowSource)) {
+    let tracked = ["sample/test_other.py", "value.py", "pytest.ini", "sample/test_a.py"];
+    fixture("pytest", &tracked, |ctx| {
+        let top = ctx.evaluator.top();
+        std::fs::write(top.join("value.py"), "N = 1").unwrap();
+        std::fs::write(top.join("pytest.ini"), "[pytest]\n").unwrap();
+        std::fs::write(
+            top.join("sample/test_a.py"),
+            r#"import os
+from value import N
+def test_one(): assert N
+def test_names(): assert os.listdir("sample")
+"#,
+        )
+        .unwrap();
+        std::fs::write(top.join("sample/test_other.py"), "def test_other(): pass").unwrap();
+        check(&passing(ctx, id).rows, ctx.evaluator);
+    });
+}
+
+#[test]
+fn framework_scans_do_not_register_a_directory_listing() {
+    with_listing(ID, |rows, _| assert!(!rows.iter().any(|r| r.kind == LIST && r.name == "sample")));
+}
+
+#[test]
+fn selecting_one_node_does_not_probe_a_sibling_test() {
+    with_listing(ID, |rows, _| assert!(!rows.iter().any(|r| r.name == "sample/test_other.py")));
+}
+
+#[test]
+fn earlier_shadow_candidates_are_registered_as_missing() {
+    with_listing(ID, |inputs, _| {
+        for path in ["sample/value.py", "sample/value.pyc", "value/__init__.py"] {
+            assert!(inputs.contains(&Row::new(STAT, path, "-")), "{path}");
+        }
+        #[cfg(unix)]
+        assert!(inputs.contains(&Row::new(STAT, "value.so", "-")));
+    });
+}
+
+#[test]
+fn the_resolved_module_is_registered_by_content() {
+    with_listing(ID, |rows, evaluator| assert!(rows.contains(&evaluator.now(WT, "value.py"))));
+}
+
+#[test]
+fn the_finder_stops_at_the_resolved_module() {
+    with_listing(ID, |rows, _| assert!(!rows.iter().any(|r| r.name == "value.pyc")));
+}
+
+#[test]
+fn a_directory_listing_requested_by_the_test_is_registered() {
+    with_listing("r:sample/test_a.py::test_names", |rows, _| {
+        assert!(rows.iter().any(|r| r.kind == LIST && r.name == "sample"));
+    });
+}

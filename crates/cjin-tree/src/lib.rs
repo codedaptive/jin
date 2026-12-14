@@ -40,10 +40,15 @@ impl CommitTree {
         listing_hash(names.iter())
     }
 }
+/// Only the exact cache directory names are disposable. Similarly named inputs still count.
+pub fn python_cache(name: &str) -> bool {
+    matches!(name, "__pycache__" | ".pytest_cache")
+}
+
 /// Hashes member names in sorted order, excluding Python caches.
 pub fn listing_hash<'a>(names: impl Iterator<Item = &'a String>) -> String {
     let mut hasher = Sha256::new();
-    for name in names.filter(|n| *n != "__pycache__" && *n != ".pytest_cache") {
+    for name in names.filter(|n| !python_cache(n)) {
         hasher.update(name.as_bytes());
         hasher.update([0u8]);
     }

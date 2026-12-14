@@ -65,6 +65,7 @@ fn fake_lists_and_runs_one_case() {
     let config = config("pytest");
     let row = Row::new(DECL, "platform", cjin_evaluator::platform());
     let result = TestRun {
+        imports: vec![],
         outcome: "pass".into(),
         why: String::new(),
         output: String::new(),

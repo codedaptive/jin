@@ -25,10 +25,28 @@ impl RegistrationIndex for Database {
                     out.by_test.entry(test.clone()).or_default().entry(text_of(&row, "key")).or_default();
                     if latest.get(&test).map_or(true, |t| time >= *t) {
                         latest.insert(test.clone(), time);
+                        out.latest_key.insert(test.clone(), text_of(&row, "key"));
                         out.duration_ms.insert(test, int_of(&row, "duration_ms"));
                     }
                 }
                 Ok(out)
+            })
+            .map_err(|e| e.to_string())
+    }
+
+    fn imports_for(&self, keys: &[(&str, &str)]) -> Result<ImportsByTest, String> {
+        self.0
+            .read(|store| {
+                let mut imports = ImportsByTest::new();
+                for &(test, key) in keys {
+                    let which = all_eq("imports", &[("test", test), ("key", key)]);
+                    for row in store.query("imports", Some(&which), &[], None, None).map_err(Db::kit)? {
+                        let edges = serde_json::from_str(&text_of(&row, "edges"))
+                            .map_err(|e| ccsrv_db::DbError::Backend(format!("invalid import feedback: {e}")))?;
+                        imports.insert(test.to_owned(), edges);
+                    }
+                }
+                Ok(imports)
             })
             .map_err(|e| e.to_string())
     }

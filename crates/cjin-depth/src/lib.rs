@@ -3,6 +3,8 @@
 use cjin_cases::FeedbackConfig;
 use cjin_report::Feedback;
 mod packages;
+mod paths;
+pub mod python;
 use packages::{local_packages, package_id};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
@@ -33,26 +35,24 @@ pub fn deep_feedback(
         let Some(meta) = metadata.get(root) else { continue };
         let packages = local_packages(&meta);
         let manifest = top.join(root).join("Cargo.toml");
-        let Some(tested) = package_id(&meta, &manifest) else { continue };
+        let Some(tested) = package_id(&meta, &manifest) else {
+            continue;
+        };
         let Some(package) = packages.get(&tested) else { continue };
-        if !package.has_lib || config.programs.iter().any(|p| glob(p, &package.name)) {
+        if !package.has_lib || is_program(config, &package.name) {
             continue;
         }
-        let mut memo = HashMap::new();
-        let mut best: Vec<String> = Vec::new();
-        for first in package.normal.iter().chain(&package.dev) {
-            let path = longest(first, &packages, &mut memo, &mut Vec::new());
-            if path.len() > best.len() {
-                best = path;
-            }
-        }
-        let depth = best.len();
+        // Only the test target takes dev edges. Its package can also occur as a normal dependency.
+        let direct = package.normal.iter().chain(&package.dev).map(|id| ("", id.as_str()));
+        let normal = packages.iter().flat_map(|(id, p)| p.normal.iter().map(move |child| (id.as_str(), child.as_str())));
+        let best = paths::longest("", direct.chain(normal), usize::MAX);
+        let compiled = best.reachable;
+        let depth = best.links.len();
         if depth <= config.max_depth {
             continue;
         }
-        let compiled = reach(package, &packages);
         let names: Vec<&str> = std::iter::once(package.name.as_str())
-            .chain(best.iter().filter_map(|id| packages.get(id).map(|p| p.name.as_str())))
+            .chain(best.links.iter().filter_map(|(_, id)| packages.get(*id).map(|p| p.name.as_str())))
             .collect();
         let nature = format!(
             "{} tests of {} compile {compiled} local crates; the longest path has {depth} links: {}.",
@@ -71,45 +71,9 @@ pub fn deep_feedback(
     out
 }
 
-/// The longest path of normal local library dependencies starting at `id`, `id` included. Cargo forbids cycles of
-/// normal dependencies; `on_path` guards against one anyway.
-fn longest(
-    id: &str,
-    packages: &HashMap<String, Package>,
-    memo: &mut HashMap<String, Vec<String>>,
-    on_path: &mut Vec<String>,
-) -> Vec<String> {
-    if let Some(found) = memo.get(id) {
-        return found.clone();
-    }
-    if on_path.iter().any(|p| p == id) {
-        return Vec::new();
-    }
-    on_path.push(id.to_string());
-    let mut best = Vec::new();
-    for dep in packages.get(id).map(|p| p.normal.as_slice()).unwrap_or(&[]) {
-        let path = longest(dep, packages, memo, on_path);
-        if path.len() > best.len() {
-            best = path;
-        }
-    }
-    on_path.pop();
-    let mut path = vec![id.to_string()];
-    path.extend(best);
-    memo.insert(id.to_string(), path.clone());
-    path
-}
-
-/// How many local crates a test of `package` compiles: everything its normal and dev dependencies reach.
-fn reach(package: &Package, packages: &HashMap<String, Package>) -> usize {
-    let mut seen = std::collections::HashSet::new();
-    let mut stack: Vec<&String> = package.normal.iter().chain(&package.dev).collect();
-    while let Some(id) = stack.pop() {
-        if seen.insert(id.clone()) {
-            stack.extend(packages.get(id).map(|p| p.normal.iter().collect::<Vec<_>>()).unwrap_or_default());
-        }
-    }
-    seen.len() + 1
+/// Program tests are exempt from depth feedback.
+pub fn is_program(config: &FeedbackConfig, name: &str) -> bool {
+    config.programs.iter().any(|pattern| glob(pattern, name))
 }
 
 /// Whether `name` matches `pattern`, where `*` matches any run of characters.

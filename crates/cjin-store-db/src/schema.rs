@@ -2,13 +2,13 @@
 
 use ccsrv_db::persistence_kit::{ColumnDeclaration as C, IndexDeclaration, SchemaDeclaration, TableDeclaration};
 
-/// Schema version 1 of `ccjin`: the tables of spec section 10 that cjin writes today.
-pub(super) fn schema() -> SchemaDeclaration {
+/// Read-only verbs use the original version 1 tables. Only a writer can add feedback storage.
+pub(super) fn schema(mode: ccsrv_db::OpenMode) -> SchemaDeclaration {
     let t = |name: &str, columns: Vec<C>, key: &[&str]| {
         TableDeclaration::new(name, columns, key.iter().map(|k| k.to_string()).collect())
     };
     let row_cols = || vec![C::text("kind"), C::text("name"), C::text("hash")];
-    let tables = vec![
+    let mut tables = vec![
         t("inventory", vec![C::text("source"), C::text("key"), C::text("tests"), C::int("time")], &["source", "key"]),
         t("inventory_rows", [vec![C::text("source"), C::text("key")], row_cols()].concat(), &["source", "key", "kind", "name"]),
         t(
@@ -61,6 +61,9 @@ pub(super) fn schema() -> SchemaDeclaration {
         t("claims", vec![C::text("kind"), C::int("pid"), C::int("time")], &["kind"]),
         t("recordings", vec![C::text("platform"), C::int("tests"), C::int("completed")], &["platform"]),
     ];
+    if mode == ccsrv_db::OpenMode::Write {
+        tables.push(t("imports", vec![C::text("test"), C::text("key"), C::text("edges")], &["test", "key"]));
+    }
     let index =
         |name: &str, table: &str, cols: &[&str]| IndexDeclaration::new(name, table, cols.iter().map(|c| c.to_string()).collect());
     SchemaDeclaration::new("ccjin", 1, tables).with_indices(vec![

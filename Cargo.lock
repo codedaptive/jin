@@ -430,6 +430,7 @@ dependencies = [
  "cjin-execution",
  "cjin-rows",
  "cjin-runner",
+ "serde_json",
 ]
 
 [[package]]
@@ -444,9 +445,11 @@ name = "cjin-store-contract"
 version = "2.0.0"
 dependencies = [
  "ccsrv-db",
+ "cjin-repo-git",
  "cjin-rows",
  "cjin-store",
  "cjin-store-db",
+ "rusqlite",
  "store-memory",
  "tempfile",
 ]

@@ -1,0 +1,14 @@
+"""Write one complete record for the pytest runner."""
+import json
+import os
+
+
+def write_scans(destination, edges=(), probes=(), startup=(), listings=()):
+    """Mark the end only after every import, finder probe and framework listing was written."""
+    with open(destination, "xb") as stream:
+        stream.write(json.dumps(sorted(edges), separators=(",", ":")).encode() + b"\0")
+        for candidate in probes:
+            stream.write((b"S" if candidate in startup else b"T") + os.fsencode(candidate) + b"\0")
+        for directory in listings:
+            stream.write(b"L" + os.fsencode(directory) + b"\0")
+        stream.write(b"done\0")

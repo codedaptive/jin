@@ -14,6 +14,8 @@ pub struct Discovery {
 /// the run must not be recorded (the tracer could not see a program, or the test read an untracked file).
 #[derive(Clone)]
 pub struct TestRun {
+    /// Registered imports for depth feedback only. These do not participate in the proof key.
+    pub imports: Vec<(String, String)>,
     pub outcome: String,
     pub why: String,
     pub output: String,

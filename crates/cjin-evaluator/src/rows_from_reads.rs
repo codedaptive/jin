@@ -15,8 +15,7 @@ pub(super) fn is_noise(path: &Path, temp: &Path, top: &Path) -> bool {
     (path.starts_with(temp) && !top.starts_with(temp))
         || (!path.starts_with(top) && system_temp.iter().any(|p| text.starts_with(p)))
         || ["/dev/", "/proc/", "/System/"].iter().any(|p| text.starts_with(p))
-        || text.contains("/__pycache__")
-        || text.contains("/.pytest_cache")
+        || text.split('/').any(cjin_tree::python_cache)
         || [".cargo/.global-cache", ".cargo/.package-cache", ".cargo/registry/index/", ".cargo/registry/cache/", ".cargo/git/db/"]
             .iter()
             .any(|cargo_state| text.contains(cargo_state))

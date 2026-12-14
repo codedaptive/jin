@@ -33,7 +33,7 @@ fn run(
     let mut command = Command { program: "python".into(), args: vec![], cwd: top.into(), env: vec![], rows: vec![], graph: None };
     let started = begin(&ctx);
     prepare(&evaluator, &mut command);
-    execute(&ctx, &case, started, command, |_| {})
+    execute(&ctx, &case, started, command, |_| Ok(()))
 }
 
 #[test]

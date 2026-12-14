@@ -58,6 +58,7 @@ fn failed_listing_names_the_test_of_a_deleted_file() {
         outcome: "pass",
         output: "",
         caller: "test",
+        imports: &[],
         group: None,
     })
     .unwrap();

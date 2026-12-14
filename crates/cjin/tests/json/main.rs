@@ -1,5 +1,6 @@
 //! Check the gate's entire stdout, including anything printed before or after the object.
 mod proof;
+mod python;
 use serde_json::{json, Value};
 use std::{fs, path::PathBuf, process::Command};
 
@@ -92,20 +93,23 @@ fn over_limit_prove_stdout_is_one_json_object_with_exit_five() {
     fixture.run(&["prove", "--record"], 0);
     // A tiny stand-in for pytest speaks its listing and single-test protocols.
     let program = fixture.0.join("runner");
-    let bash = if cfg!(target_os = "macos") {
-        "/opt/homebrew/bin/bash"
-    } else {
-        "/bin/bash"
-    };
+    let python = if cfg!(target_os = "macos") { "/opt/homebrew/bin/python3" } else { "/usr/bin/env python3" };
+    let writer = cjin_runner_pytest::SCAN_WRITER;
     fs::write(
         &program,
         format!(
-            r#"#!{bash}
-case "$*" in
-    --version) echo fixture ;;
-    *--collect-only*) for i in {{1..61}}; do echo "sample.py::test_$i"; done ;;
-    *) echo '1 passed in 0.01s' ;;
-esac
+            r#"#!{python}
+import sys
+{writer}
+if sys.argv[1:] == ["--version"]:
+    print("fixture")
+elif "--collect-only" in sys.argv:
+    for i in range(1, 62):
+        print(f"CJIN_NODE sample.py::test_{{i}}")
+    print("CJIN_COUNT 61")
+else:
+    write_scans(sys.argv[3])
+    print("1 passed in 0.01s")
 "#
         ),
     )

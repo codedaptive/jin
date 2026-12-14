@@ -12,5 +12,5 @@ pub(super) fn both(check: impl Fn(&dyn Store)) {
     check(&open_store("proof", OpenMode::Write).unwrap());
 }
 pub(super) fn run<'a>(key: &'a str, outcome: &'a str, rows: &'a [Row]) -> SavedRun<'a> {
-    SavedRun { test: "a", key, rows, duration_ms: 42, platform: "p", outcome, output: "log", caller: "test", group: None }
+    SavedRun { test: "a", key, rows, duration_ms: 42, platform: "p", outcome, output: "log", caller: "test", imports: &[], group: None }
 }

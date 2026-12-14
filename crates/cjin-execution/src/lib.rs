@@ -7,6 +7,14 @@ pub use execute::{begin, execute, Command};
 use std::collections::BTreeSet;
 use std::path::Path;
 
+/// Runner-specific observations can refine listings and add finder probes. Shared paths are
+/// stored together after the normal read, untracked-file and edit checks.
+pub struct TraceInputs<'a> {
+    pub reads: &'a mut BTreeSet<std::path::PathBuf>,
+    pub kinds: &'a mut std::collections::BTreeMap<std::path::PathBuf, &'static str>,
+    pub shared: &'a mut BTreeSet<std::path::PathBuf>,
+}
+
 /// Resources borrowed by a runner during a proof. Events return the changed paths and whether any were lost.
 #[derive(Clone, Copy)]
 pub struct Execution<'a> {

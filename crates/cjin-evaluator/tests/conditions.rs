@@ -123,3 +123,20 @@ fn a_rescan_inside_build_output_loses_nothing_but_one_in_sources_voids_the_proof
     whole.handle_event(Ok(Event::new(EventKind::Other).set_flag(Flag::Rescan)));
     assert!(whole.take().1);
 }
+
+#[test]
+fn cache_names_must_match_a_whole_component_in_reads_and_events() {
+    use notify::{event::Event, EventHandler, EventKind};
+    let tmp = tempfile::tempdir().unwrap();
+    let top = tmp.path().canonicalize().unwrap();
+    let mut changes = Changes::new(&top).unwrap();
+    let paths = ["__pycache__/a.pyc", ".pytest_cache/v/cache", "__pycache__notes", ".pytest_cache_data", "tool.pyc"];
+    let reads = paths.map(|p| top.join(p));
+    for path in &reads {
+        changes.handle_event(Ok(Event::new(EventKind::Any).add_path(path.clone())));
+    }
+    let visible = paths[2..].iter().map(|s| s.to_string()).collect();
+    let result = Evaluator::new(&top).rows_from_reads(&reads.into(), &Default::default(), &visible);
+    assert_eq!(changes.take(), (visible.clone(), false));
+    assert_eq!(result.rows.into_iter().map(|r| r.name).collect::<std::collections::BTreeSet<_>>(), visible);
+}

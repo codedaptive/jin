@@ -32,9 +32,9 @@ pub fn execute(
     case: &TestCase,
     started: std::time::SystemTime,
     command: Command,
-    classify: impl FnOnce(&mut std::collections::BTreeMap<PathBuf, &'static str>),
+    classify: impl FnOnce(super::TraceInputs<'_>) -> Result<(), String>,
 ) -> Result<TestRun, String> {
-    let Command { program, args, cwd, env, mut rows, graph } = command;
+    let Command { program, args, cwd, env, mut rows, mut graph } = command;
     rows.push(ctx.evaluator.now(DECL, "platform"));
     for var in &ctx.config.caller_env {
         rows.push(ctx.evaluator.now(ENV, var));
@@ -49,7 +49,11 @@ pub fn execute(
         (TestKind::Cargo { name, .. }, code) => cargo_outcome(code, &run.output, name),
     };
     ctx.evaluator.forget();
-    classify(&mut run.kinds);
+    let mut shared = std::collections::BTreeSet::new();
+    classify(super::TraceInputs { reads: &mut run.reads, kinds: &mut run.kinds, shared: &mut shared })
+        .map_err(|error| {
+            if run.unseen.is_empty() { error } else { format!("{error}; the tracer could not see {}", run.unseen.join(", ")) }
+        })?;
     let read = ctx.evaluator.rows_from_reads(&run.reads, &run.kinds, ctx.tracked);
     let mut unseen = Vec::new();
     for entry in &run.unseen {
@@ -61,8 +65,8 @@ pub fn execute(
             unseen.push(entry.as_str());
         }
     }
-    let graph_rows = graph.as_ref().map(|g| g.1.as_slice()).unwrap_or_default();
-    let inputs: Vec<Row> = rows.iter().chain(graph_rows).chain(&read.rows).cloned().collect();
+    let compiled = graph.iter().flat_map(|(_, rows)| rows);
+    let inputs: Vec<Row> = rows.iter().chain(compiled).chain(&read.rows).cloned().collect();
     let edited = ctx.evaluator.changed_since(&inputs, started).or_else(|| watched_change(ctx, &inputs));
     let refused = if let Some(file) = edited {
         Some(format!("{file} changed while {} ran. Prove again when nothing is editing the tree.", case.id))
@@ -71,6 +75,15 @@ pub fn execute(
     } else {
         read.untracked.first().map(|f| super::untracked_read(&case.id, f))
     };
+    if graph.is_none() && !shared.is_empty() {
+        let members: Vec<_> = read.rows.iter()
+            .filter(|r| r.kind == cjin_rows::STAT && shared.contains(&ctx.evaluator.top().join(&r.name)))
+            .cloned().collect();
+        if !members.is_empty() {
+            graph = Some((format!("{}:startup", case.runner), members));
+        }
+    }
+    let graph_rows = graph.as_ref().map(|g| g.1.as_slice()).unwrap_or_default();
     let in_group: std::collections::BTreeSet<(String, String)> = graph_rows.iter().map(|r| (r.kind.clone(), r.name.clone())).collect();
     rows.extend(read.rows.into_iter().filter(|r| !in_group.contains(&(r.kind.clone(), r.name.clone()))));
     let group = graph.map(|(name, members)| {
@@ -92,7 +105,7 @@ pub fn execute(
             return Err(format!("unknown test {}", case.id));
         }
     }
-    Ok(TestRun { outcome, why, output: run.output, duration_ms: run.wall.as_millis() as i64, rows, refused, group })
+    Ok(TestRun { outcome, why, output: run.output, duration_ms: run.wall.as_millis() as i64, rows, refused, group, imports: vec![] })
 }
 
 /// Programs the tracer cannot see on macOS (the system protects them, and they are built for arm64e, which the

@@ -48,6 +48,7 @@ fn save(db: &dyn Observations, test: &str, outcome: &str, row: Row, duration_ms:
         outcome,
         output: "",
         caller: "fixture",
+        imports: &[],
         group: None,
     })
     .unwrap()

@@ -2,7 +2,7 @@
 
 use super::feedback_of::{planned_feedback, ran_feedback};
 use super::finish::alive;
-use super::run_planned::run_planned;
+use super::run_planned::{run_planned, Batch};
 use super::{plan, ProveArgs};
 use crate::context::open_context;
 use ccsrv_db::OpenMode;
@@ -114,12 +114,12 @@ fn prove_once(args: &ProveArgs, started: Instant, report: &mut Report) -> Result
         })
         .collect();
     runners.cargo.prebuild_cargo(&roots);
-    let (ran, left, refusals) = run_planned(&runners, &ctx, &db, cases, started)?;
+    let Batch { ran, imports, left, refusals } = run_planned(&runners, &ctx, &db, cases, started)?;
     report.ran = ran;
     report.feedback = if batched && !args.is_batch() {
         planned_feedback(&runners.cargo, &ctx, &db, &planned.to_run, &per_package)?
     } else {
-        ran_feedback(&runners.cargo, &ctx, &db, &report.ran, &per_package)?
+        ran_feedback(&runners.cargo, &ctx, &db, &report.ran, &imports, &per_package)?
     };
     report.pending = planned.to_run.split_off(fit - left);
     report.remaining = report.pending.len();
