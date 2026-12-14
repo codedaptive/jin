@@ -127,3 +127,17 @@ fn only_successful_exclusive_creation_is_scratch() {
         assert!(!run.writes.contains(&old) && !run.created.contains(&old));
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn invalid_bytes_do_not_erase_a_child_error() {
+    let tmp = tempfile::tempdir().unwrap();
+    let output = "�child.py:3: RuntimeError";
+    let fake = tracer_fake::Fake::new([Traced { output: output.into(), ..Default::default() }]);
+    for tracer in [&fake as &dyn Tracer, &Procio] {
+        let args = ["-c".into(), r"printf '\377child.py:3: RuntimeError' >&2".into()];
+        let tools = cfg!(target_os = "macos").then(|| Path::new("/opt/homebrew/bin"));
+        let run = tracer.trace("bash", &args, tmp.path(), &[], &[], Duration::from_secs(5), tools);
+        assert_eq!(run.output, output);
+    }
+}

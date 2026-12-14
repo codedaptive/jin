@@ -10,6 +10,8 @@ use serde_json::json;
 pub struct Answer {
     pub outcome: String,
     pub result_id: String,
+    /// Output from a matching failure, including any captured child traceback.
+    pub message: String,
 }
 
 /// One kind of inefficiency: the tests, the nature (always given) and the recommendation (None when `jin.toml`
@@ -91,12 +93,12 @@ impl Report {
                 if r.why_error.is_empty() { String::new() } else { format!(" ({})", r.why_error) }
             ));
             if r.outcome != "pass" {
-                let tail: Vec<&str> = r.output.lines().rev().take(15).collect();
-                lines.extend(tail.into_iter().rev().map(|l| format!("    {l}")));
+                lines.extend(r.output.trim().lines().map(|l| format!("    {l}")));
             }
         }
         for (c, a) in self.answered.iter().filter(|(_, a)| a.outcome != "pass") {
             lines.push(format!("answered {} {} (result {})", a.outcome, c.id, a.result_id));
+            lines.extend(a.message.trim().lines().map(|l| format!("    {l}")));
         }
         if let Some(refusal) = &self.refusal {
             lines.push(format!("refused: {refusal}"));

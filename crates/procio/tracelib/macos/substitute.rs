@@ -3,7 +3,7 @@
 //! macOS's own programs (`/bin/sh`, `/bin/cp`, `/usr/bin/env` and the like) are protected: dyld loads no inserted
 //! library into them, so what they read is never seen. With `JIN_TOOLS` naming a folder of traceable copies
 //! (Homebrew builds), an exec of a protected program whose name has a copy there runs the copy instead, and so does a
-//! script whose `#!` line names such a program. Hardened third-party tools get an ad hoc signed copy on demand.
+//! script whose `#!` line names such a program. Other system executables and hardened tools get a signed copy on demand.
 
 use std::ffi::{c_char, CStr, CString};
 use std::io::Read;
@@ -41,19 +41,12 @@ pub(crate) fn substitute(config: &Config, path: *const c_char, argv: *const *con
     }
     // SAFETY: a non-null program path given to execve or posix_spawn is a NUL-terminated string, alive for the call.
     let asked = unsafe { CStr::from_ptr(path) }.to_bytes();
-    if under_protected_folder(Path::new(std::ffi::OsStr::from_bytes(asked))) {
-        return Some(Substitute { original: None, failure: None, path: copy_of(tools, asked)?, argv: None });
-    }
-    if let Some(runtime) = crate::runtime::runtime(tools, asked) {
-        return Some(runtime);
+    if let Some(sub) = program(tools, asked) {
+        return Some(sub);
     }
     let (interpreter, arg) = shebang(asked)?;
-    let (mut sub, first) = if under_protected_folder(Path::new(std::ffi::OsStr::from_bytes(&interpreter))) {
-        let copy = copy_of(tools, &interpreter)?;
-        (Substitute { original: None, failure: None, path: copy.clone(), argv: None }, copy)
-    } else {
-        (crate::runtime::runtime(tools, &interpreter)?, CString::new(interpreter).ok()?)
-    };
+    let mut sub = program(tools, &interpreter)?;
+    let first = if sub.original.is_some() { CString::new(interpreter).ok()? } else { sub.path.clone() };
     let mut new_argv = vec![first];
     if let Some(arg) = arg {
         new_argv.push(CString::new(arg).ok()?);
@@ -62,6 +55,16 @@ pub(crate) fn substitute(config: &Config, path: *const c_char, argv: *const *con
     new_argv.extend(caller_args(argv).into_iter().skip(1));
     sub.argv = Some(new_argv);
     Some(sub)
+}
+
+/// Prefer the configured replacement for a protected name, including in a script.
+fn program(tools: &Path, asked: &[u8]) -> Option<Substitute> {
+    if under_protected_folder(Path::new(std::ffi::OsStr::from_bytes(asked))) {
+        if let Some(path) = copy_of(tools, asked) {
+            return Some(Substitute { original: None, failure: None, path, argv: None });
+        }
+    }
+    crate::runtime::runtime(tools, asked)
 }
 
 /// `<tools>/<file name of program>`, when it exists.

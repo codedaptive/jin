@@ -50,7 +50,7 @@ impl Tracer for Procio {
         let mut kept: Vec<std::ffi::OsString> = vec!["PATH".into()];
         kept.extend(keep.iter().map(Into::into));
         let run = procio::run_traced(&spec, &CleanRun { keep_env: Some(kept), scratch_home: true });
-        let output = std::fs::read_to_string(&log).unwrap_or_default();
+        let output = String::from_utf8_lossy(&std::fs::read(&log).unwrap_or_default()).into_owned();
         let _ = std::fs::remove_file(&log);
         let _ = std::fs::remove_dir_all(&tmp);
         let (code, why) = match &run.report.outcome {

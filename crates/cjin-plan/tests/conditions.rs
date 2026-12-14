@@ -45,6 +45,7 @@ fn disputes_and_outcome_precedence() {
         let a = answer_of(&[&p, bad]).unwrap();
         assert_eq!(a.result_id, bad.id);
         assert_eq!(a.outcome, "disputed");
+        assert_eq!(answer_of(&[bad, &p]).unwrap().result_id, bad.id);
     }
     assert_eq!(answer_of(&[&e, &f]).unwrap().outcome, "fail");
     assert_eq!(answer_of(&[&e]).unwrap().outcome, "error");

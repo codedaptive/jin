@@ -9,17 +9,17 @@ impl Report {
         let mut tests: Vec<_> = self
             .answered
             .iter()
-            .map(|(case, a)| entry(&case.id, Some(&a.result_id), &a.outcome, 0.0, true, &[]))
+            .map(|(case, a)| entry(&case.id, Some(&a.result_id), &a.outcome, 0.0, true, &[], &a.message))
             .collect();
         tests.extend(
             self.ran
                 .iter()
-                .map(|r| entry(&r.case.id, Some(&r.result_id), &r.outcome, r.seconds, false, &r.why)),
+                .map(|r| entry(&r.case.id, Some(&r.result_id), &r.outcome, r.seconds, false, &r.why, &r.output)),
         );
         tests.extend(
             self.pending
                 .iter()
-                .map(|(case, why)| entry(&case.id, None, "unproven", 0.0, false, why)),
+                .map(|(case, why)| entry(&case.id, None, "unproven", 0.0, false, why, "")),
         );
         let mut report = json!({
             "exit": self.exit, "inventory": self.inventory, "answered": self.answered.len(),
@@ -34,7 +34,11 @@ impl Report {
 }
 
 /// A pending test has no result id. Only a matching observation counts as an answer.
-fn entry(test: &str, id: Option<&str>, outcome: &str, seconds: f64, answered: bool, why: &[String]) -> Value {
-    json!({"test": test, "result_id": id, "outcome": outcome, "seconds": seconds,
-           "answered": answered, "disputed": outcome == "disputed", "why": why})
+fn entry(test: &str, id: Option<&str>, outcome: &str, seconds: f64, answered: bool, why: &[String], output: &str) -> Value {
+    let mut row = json!({"test": test, "result_id": id, "outcome": outcome, "seconds": seconds,
+           "answered": answered, "disputed": outcome == "disputed", "why": why});
+    if !matches!(outcome, "pass" | "unproven") && !output.trim().is_empty() {
+        row["message"] = json!(output.trim());
+    }
+    row
 }

@@ -15,23 +15,28 @@ export CARGO_NET_OFFLINE=true CARGO_TARGET_DIR=$HOME/devlop/jin-jB/target-jB
 export RUSTUP_HOME="$HOME/.rustup" CARGO_HOME="$HOME/.cargo"
 cargo build --release -p cjin
 cargo build -p cjin-acceptance --example batch-drive
-mkdir -p "$CARGO_TARGET_DIR/target/fixtures"
+mkdir -p crates/cjin-acceptance/target/fixtures
 export CJIN_BIN="$CARGO_TARGET_DIR/release/cjin"
 "$CARGO_TARGET_DIR/debug/examples/batch-drive" || exit $?
 "$CARGO_TARGET_DIR/debug/examples/batch-drive" python || exit $?
 export CJIN_CONFIG="$PWD/crates/cjin-acceptance/jin.toml"
 export CJIN_STATE_DIR="$CARGO_TARGET_DIR/cjin-state"
+mkdir -p "$CJIN_STATE_DIR/runner"
+cp "$CJIN_BIN" "$CJIN_STATE_DIR/runner/cjin"
+export CJIN_BIN="$CJIN_STATE_DIR/runner/cjin"
 while :; do
-    "$CJIN_BIN" prove --record
+    "$CARGO_TARGET_DIR/release/cjin" prove --record
     code=$?
     [ "$code" = 5 ] || break
 done
-"$CJIN_BIN" prove
+"$CARGO_TARGET_DIR/release/cjin" prove
 cargo check --workspace --tests
 ```
 
-The worktrees live under `$CARGO_TARGET_DIR/target/fixtures` because the tracer ignores
-system temporary folders. Keep the worker target outside those folders.
+The worktrees live under `crates/cjin-acceptance/target/fixtures`. The outer
+Cargo runner checks every read under its own target against the test build.
+Keep fixture builds and the release executable used by nested tests outside
+that build's artifacts.
 The driver warms the shared Cargo target in that folder. Each case assigns
 a distinct package version so crates with the same name stay independent.
 

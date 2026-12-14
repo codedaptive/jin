@@ -57,7 +57,8 @@ unsafe impl Sync for Interpose {}
 /// files pick the x86_64 names.
 #[used]
 #[link_section = "__DATA,__interpose"]
-static INTERPOSE: [Interpose; 11] = [
+static INTERPOSE: [Interpose; 12] = [
+    Interpose { replacement: hook_open::hook_fopen as *const (), original: hook_open::fopen as *const () },
     Interpose { replacement: hook_open::hook_open as *const (), original: hook_open::open as *const () },
     Interpose { replacement: hook_open::hook_openat as *const (), original: hook_open::openat as *const () },
     Interpose { replacement: hook_open::hook_opendir as *const (), original: hook_open::opendir as *const () },

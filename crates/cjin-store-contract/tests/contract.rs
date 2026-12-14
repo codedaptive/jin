@@ -37,6 +37,19 @@ fn concurrent<S: Store>(connect: impl Fn() -> S + Sync) {
 }
 
 #[test]
+fn failure_output_belongs_to_its_result_even_after_a_later_run() {
+    both(|db| {
+        let text = format!("child.py:8: RuntimeError: broken\n{}", "x".repeat(70_000));
+        let mut failed = run("k", "fail", &[]);
+        failed.output = &text;
+        let id = db.save_run(&failed).unwrap();
+        db.save_run(&run("k", "pass", &[])).unwrap();
+        assert_eq!(db.output_for(&id).unwrap().as_deref(), Some(text.as_str()));
+        assert_eq!(db.output_for("unknown").unwrap(), None);
+    });
+}
+
+#[test]
 fn forget_only_selected_keys() {
     both(|db| {
         for (key, outcome) in [("k", "pass"), ("k", "error"), ("other", "fail")] {

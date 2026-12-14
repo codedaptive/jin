@@ -58,6 +58,8 @@ pub struct SavedRun<'a> {
 pub trait Observations {
     /// The observations of each (test, key) that are not forgotten, oldest first.
     fn all_observations(&self) -> Result<HashMap<(String, String), Vec<Observation>>, String>;
+    /// Read the saved runner output by result id. Older results may have lost their logs.
+    fn output_for(&self, id: &str) -> Result<Option<String>, String>;
     /// Writes the registration (kept when it exists), its rows, its reverse-index rows, the observation (always
     /// appended) and the output, in one immediate transaction. Returns the observation's id (the result id).
     fn save_run(&self, run: &SavedRun) -> Result<String, String>;

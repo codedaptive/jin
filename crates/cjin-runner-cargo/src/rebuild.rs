@@ -75,13 +75,14 @@ impl Cargo<'_> {
     }
 }
 
+const BUILD_TOOLS: &[&str] = &["ld", "ld64", "xcrun", "ar", "ranlib", "libtool", "strip", "dsymutil", "codesign"];
+
 /// System link and signing tools are only accepted during compilation.
 pub(super) fn protected_tool(entry: &str) -> Option<&str> {
     let tool = entry.strip_suffix(" (Protected)")?;
     let path = Path::new(tool);
     let system = ["/usr/bin", "/Applications/Xcode.app/Contents/Developer", "/Library/Developer/CommandLineTools"];
-    let allowed = ["ld", "ld64", "xcrun", "ar", "ranlib", "libtool", "strip", "dsymutil", "codesign"];
-    (system.iter().any(|dir| path.starts_with(dir)) && allowed.contains(&path.file_name()?.to_str()?)).then_some(tool)
+    (system.iter().any(|dir| path.starts_with(dir)) && BUILD_TOOLS.contains(&path.file_name()?.to_str()?)).then_some(tool)
 }
 
 /// Cargo's doctest listing must use the same compiler and linker as the traced build.
@@ -90,6 +91,8 @@ pub(super) fn build_env() -> Vec<(String, String)> {
     // A prior incremental session has no Cargo artifact or recorded inputs.
     env.push(("CARGO_INCREMENTAL".into(), "0".into()));
     if cfg!(target_os = "macos") {
+        // The system dispatcher and signer must run in place. Still check every unseen launch.
+        env.push(("JIN_SYSTEM_TOOLS".into(), BUILD_TOOLS.join(":")));
         let clang = Path::new(cjin_execution::homebrew::PREFIX).join("opt/llvm/bin/clang");
         if clang.is_file() {
             env.push(("CC".into(), clang.display().to_string()));

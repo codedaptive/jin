@@ -22,7 +22,7 @@ pub(super) fn signed_copy(tools: &Path, name: &OsStr, mut file: File, link: bool
         let mut image = File::open(&copy)?;
         if copy.is_symlink()
             || image.metadata()?.permissions().mode() & 0o100 == 0
-            || signature(&image) != Some(Signature::Plain)
+            || signature(&image, true) != Some(Signature::Plain)
         {
             return Err(io::Error::other("the cached copy has no traceable signature"));
         }

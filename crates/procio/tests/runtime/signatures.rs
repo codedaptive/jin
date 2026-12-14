@@ -8,7 +8,7 @@ fn inspect(bytes: &[u8]) -> Option<Signature> {
     std::fs::write(&path, bytes).unwrap();
     let file = File::open(&path).unwrap();
     std::fs::remove_file(path).unwrap();
-    signature(&file)
+    signature(&file, false)
 }
 
 const CPU: u32 = if cfg!(target_arch = "aarch64") { 0x0100000c } else { 0x01000007 };

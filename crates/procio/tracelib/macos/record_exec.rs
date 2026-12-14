@@ -78,7 +78,8 @@ fn record_tool(config: &Config, kind: u8, fields: [&[u8]; 4]) {
             && !p.components().any(|c| c == std::path::Component::ParentDir);
         local(original_path) && local(tools)
     });
-    if !generated {
+    // A rejected preparation started no child. Only its owner refused the launch.
+    if !generated && kind != b'D' {
         return write_record(config, kind, &fields);
     }
     owner.append(&record_bytes(kind, &fields));

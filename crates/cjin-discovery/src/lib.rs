@@ -57,8 +57,7 @@ pub fn discover_all<'a>(
     Ok((tests, relisted, finding))
 }
 
-/// A failed listing explained by deleted or renamed source files: each test registered on a worktree file that no
-/// longer exists (spec 6.3). Without such a file, the listing's own error.
+/// Name tests of missing files before the listing error. Keep tracer faults separate.
 fn gone_files(current: &dyn Fn(&Row) -> String, db: &dyn Store, source: &str, error: String) -> String {
     if error.starts_with("4:") {
         return error;
@@ -79,7 +78,7 @@ fn gone_files(current: &dyn Fn(&Row) -> String, db: &dyn Store, source: &str, er
     if lines.is_empty() {
         error
     } else {
-        format!("1:{}", lines.join("\n"))
+        format!("1:{}\n{error}", lines.join("\n"))
     }
 }
 

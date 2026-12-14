@@ -41,6 +41,12 @@ both!(failure_stays_failed_without_rerunning, |lang| {
         let row = test(report, &id);
         assert_eq!(row["outcome"], "fail", "{report}");
         assert_eq!(row["answered"], answered, "{report}");
+        let message = row["message"].as_str().unwrap();
+        let (location, failure) = match lang {
+            Rust => ("one.rs:2:", "assertion failed: VALUE > 0"),
+            Python => ("test_one.py:2", "AssertionError"),
+        };
+        assert!(message.contains(location) && message.contains(failure), "{message}");
     }
     assert_eq!(first["ran"], 1);
     assert_eq!(next["ran"], 0);
@@ -95,4 +101,36 @@ both!(tests_for_returns_only_the_matching_reader, |lang| {
     assert_eq!(row["file"], lang.source());
     assert_eq!(row["outcome"], "pass");
     assert_eq!(row["result_id"], test(&first, &id)["result_id"]);
+});
+
+// A child writes the exception to stderr. The parent's assertion alone cannot identify the fault.
+both!(child_exception_survives_recording, |lang| {
+    let repo = lang.repo();
+    repo.write("child.py", "raise RuntimeError('child failed 36190')\n");
+    lang.add(
+        &repo, "child",
+        r#"let status = std::process::Command::new("/opt/homebrew/bin/python3")
+            .arg("../child.py").status().unwrap();
+        assert!(status.success(), "child exit");"#,
+        "import subprocess, sys\n    assert subprocess.call([sys.executable, 'child.py']) == 0, 'child exit'",
+    );
+    repo.commit();
+    let first = repo.json(&["prove", "--record"], 1);
+    let cached = repo.json(&["prove"], 1);
+    let id = lang.id("child");
+    let failure = test(&first, &id);
+    let answer = test(&cached, &id);
+    assert_eq!(failure["outcome"], "fail", "{first}");
+    assert_eq!(answer["answered"], true, "{cached}");
+    assert_eq!(failure["result_id"], answer["result_id"]);
+    assert_eq!(failure["message"], answer["message"]);
+    let location = match lang {
+        Rust => "child.rs:",
+        Python => "test_child.py:",
+    };
+    for text in [failure["message"].as_str().unwrap().to_string(), repo.text(&["prove"], 1), repo.text(&["show"], 0)] {
+        for expected in ["RuntimeError: child failed 36190", "child.py\", line 1", "child exit", location] {
+            assert!(text.contains(expected), "missing {expected}: {text}");
+        }
+    }
 });

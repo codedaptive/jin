@@ -13,6 +13,7 @@ use crate::record_read::record_access;
 use crate::sys::AT_FDCWD;
 
 extern "C" {
+    pub(crate) fn fopen(path: *const c_char, mode: *const c_char) -> *mut c_void;
     pub(crate) fn open(path: *const c_char, flags: c_int, ...) -> c_int;
     pub(crate) fn openat(fd: c_int, path: *const c_char, flags: c_int, ...) -> c_int;
     #[cfg_attr(target_arch = "x86_64", link_name = "opendir$INODE64")]
@@ -97,4 +98,14 @@ unsafe fn real_open(path: *const c_char, flags: c_int, mode: c_uint) -> c_int {
 unsafe fn real_openat(fd: c_int, path: *const c_char, flags: c_int, mode: c_uint) -> c_int {
     // SAFETY: the caller's arguments; the variadic `mode` is passed exactly when `openat` reads it.
     unsafe { if flags & O_CREAT != 0 { openat(fd, path, flags, mode) } else { openat(fd, path, flags) } }
+}
+
+/// System utilities can read through stdio without an interposable open call.
+pub(crate) unsafe extern "C" fn hook_fopen(path: *const c_char, mode: *const c_char) -> *mut c_void {
+    // SAFETY: both arguments are the caller's live NUL-terminated strings.
+    let file = unsafe { fopen(path, mode) };
+    let mode = unsafe { std::ffi::CStr::from_ptr(mode) }.to_bytes();
+    let writing = !file.is_null() && (mode.first() != Some(&b'r') || mode.contains(&b'+'));
+    record_access(if writing { b'W' } else { b'R' }, AT_FDCWD, path);
+    file
 }

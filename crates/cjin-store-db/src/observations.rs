@@ -26,6 +26,14 @@ impl Observations for Database {
             .map_err(|e| e.to_string())
     }
 
+    fn output_for(&self, id: &str) -> Result<Option<String>, String> {
+        self.0.read(|store| {
+            let which = eq("outputs", "id", id);
+            let rows = store.query("outputs", Some(&which), &[], None, None).map_err(Db::kit)?;
+            Ok(rows.first().map(|row| text_of(row, "text")))
+        }).map_err(|e| e.to_string())
+    }
+
     /// Writes the registration (kept when it exists), its rows, its reverse-index rows, the observation (always
     /// appended) and the output, in one immediate transaction. Returns the observation's id (the result id).
     fn save_run(&self, run: &SavedRun) -> Result<String, String> {
@@ -71,8 +79,13 @@ impl Observations for Database {
                     &[("forgotten", 0), ("time", time)],
                 );
                 store.insert("observations", observation).map_err(Db::kit)?;
-                let kept: String = run.output.chars().rev().take(64 * 1024).collect::<Vec<_>>().into_iter().rev().collect();
-                store.insert("outputs", values(&[("id", &id), ("text", &kept)], &[])).map_err(Db::kit)?;
+                // Captured streams can follow the traceback. Keep the entire failure.
+                let kept = if run.outcome == "pass" {
+                    run.output.char_indices().rev().nth(64 * 1024 - 1).map_or(run.output, |(i, _)| &run.output[i..])
+                } else {
+                    run.output
+                };
+                store.insert("outputs", values(&[("id", &id), ("text", kept)], &[])).map_err(Db::kit)?;
                 Ok(())
             })
             .map_err(|e| e.to_string())?;

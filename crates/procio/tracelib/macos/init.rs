@@ -17,6 +17,7 @@ static INIT: extern "C" fn() = init;
 /// With `JIN_TRACE_DIR` and `DYLD_INSERT_LIBRARIES` both set, writes a start record for each layer.
 /// A process missing either is not traced.
 extern "C" fn init() {
+    crate::quietly::initialize();
     quietly(|| {
         let Some(reports) = env::var_os("JIN_TRACE_DIR").filter(|dir| !dir.is_empty()) else { return };
         let Some(inserted) = env::var_os("DYLD_INSERT_LIBRARIES") else { return };

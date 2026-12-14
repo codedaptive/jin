@@ -22,7 +22,20 @@ pub(crate) fn summary(db: &dyn Store) -> Result<Vec<String>, String> {
     }
     sizes.sort();
     let median = sizes[sizes.len() / 2].0;
-    let mut out = vec![format!("{} tests; a test reads a median of {median} worktree files.", sizes.len())];
+    let observations = db.all_observations()?;
+    let mut out = Vec::new();
+    for (_, test) in &sizes {
+        let Some(key) = regs.latest_key.get(*test) else { continue };
+        let Some(runs) = observations.get(&((*test).clone(), key.clone())) else { continue };
+        let Some(last) = cjin_plan::answer_of(&runs.iter().collect::<Vec<_>>()) else { continue };
+        if last.outcome != "pass" {
+            out.push(format!("{} {test} (result {})", last.outcome, last.result_id));
+            if let Some(output) = db.output_for(&last.result_id)? {
+                out.extend(output.trim().lines().map(|l| format!("    {l}")));
+            }
+        }
+    }
+    out.push(format!("{} tests; a test reads a median of {median} worktree files.", sizes.len()));
     out.push("Broadest tests:".into());
     out.extend(sizes.iter().rev().take(5).map(|(n, t)| format!("  {n} files: {t}")));
     Ok(out)

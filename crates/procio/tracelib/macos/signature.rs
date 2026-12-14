@@ -15,9 +15,8 @@ pub(super) enum Signature {
     Hardened(Option<&'static str>),
 }
 
-/// The native executable slice must be traceable on this CPU. In particular,
-/// arm64e (subtype 2, ignoring capability bits) cannot load Jin's arm64 library.
-pub(super) fn signature(file: &File) -> Option<Signature> {
+/// Inspect the native slice, including arm64e for system programs and their copies.
+pub(super) fn signature(file: &File, system: bool) -> Option<Signature> {
     let start = native_slice(file)?;
     let mut header = [0; 32];
     file.read_exact_at(&mut header, start).ok()?;
@@ -25,7 +24,7 @@ pub(super) fn signature(file: &File) -> Option<Signature> {
     if word(0)? != MH_MAGIC_64
         || word(4)? != CPU
         || word(12)? != 2
-        || (cfg!(target_arch = "aarch64") && word(8)? & 0xffffff == 2)
+        || (!system && cfg!(target_arch = "aarch64") && word(8)? & 0xffffff == 2)
     {
         return None;
     }
@@ -63,7 +62,7 @@ pub(super) fn signature(file: &File) -> Option<Signature> {
         rest = rest.get(len..)?;
     }
     Some(match signed {
-        Some((true, true)) => Signature::Hardened(Some("code signature has entitlements")),
+        Some((runtime, true)) if runtime || system => Signature::Hardened(Some("code signature has entitlements")),
         Some((true, false)) => Signature::Hardened(cause),
         _ => Signature::Plain,
     })

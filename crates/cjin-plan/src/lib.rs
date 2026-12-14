@@ -14,9 +14,12 @@ pub fn answer_of(observations: &[&Observation]) -> Option<Answer> {
         (_, _, true) => "error",
         _ => "pass",
     };
+    // A disputed result must point to the observation that supplied the diagnostic.
+    let result = observations.iter().rev().find(|o| o.outcome == outcome || (outcome == "disputed" && o.outcome != "pass"));
     Some(Answer {
         outcome: outcome.to_string(),
-        result_id: last.id.clone(),
+        result_id: result.copied().unwrap_or(last).id.clone(),
+        message: String::new(),
     })
 }
 
@@ -57,7 +60,10 @@ pub fn plan(current: &dyn Fn(&cjin_rows::Row) -> String, db: &dyn Store, tests: 
             .filter(|(key, _, _)| !affected.contains(&(case.id.clone(), key.clone())))
             .flat_map(|(key, _, _)| observations.get(&(case.id.clone(), key.clone())).into_iter().flatten())
             .collect();
-        if let Some(answer) = answer_of(&matching) {
+        if let Some(mut answer) = answer_of(&matching) {
+            if answer.outcome != "pass" {
+                answer.message = db.output_for(&answer.result_id)?.unwrap_or_default();
+            }
             out.answered.push((case, answer));
             continue;
         }

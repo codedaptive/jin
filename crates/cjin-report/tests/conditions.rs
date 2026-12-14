@@ -40,6 +40,7 @@ fn report_distinguishes_ran_from_disputed_answers() {
             Answer {
                 outcome: "disputed".into(),
                 result_id: "1".into(),
+                message: "child failed".into(),
             },
         )],
         ran: vec![ran],
@@ -54,6 +55,9 @@ fn report_distinguishes_ran_from_disputed_answers() {
     assert_eq!(json["tests"][0]["why"], serde_json::json!([]));
     assert_eq!(json["tests"][1]["why"], serde_json::json!(["src/lib.rs"]));
     assert!(json.get("batches").is_none());
+    assert_eq!(json["tests"][0]["message"], "child failed");
+    assert_eq!(json["tests"][1]["message"], "bad");
+    assert!(r.text().contains("    child failed"));
     assert!(r.text().contains("    bad"));
     assert!(r.text().ends_with("2 tests: 1 answered, 1 ran, 0 remaining. exit 1"));
 }
@@ -68,7 +72,7 @@ fn tracer_faults_then_refusals_then_work_then_failures_then_success() {
         runner: "p".into(),
         kind: TestKind::Pytest { node: "x".into() },
     };
-    report.answered.push((case, Answer { outcome: "fail".into(), result_id: "r".into() }));
+    report.answered.push((case, Answer { outcome: "fail".into(), result_id: "r".into(), message: String::new() }));
     assert_eq!(exit_code(&report, false), 1);
     report.remaining = 1;
     assert_eq!(exit_code(&report, false), 5);

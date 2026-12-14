@@ -12,9 +12,10 @@ pub(super) struct Repo {
 }
 
 impl Repo {
-    /// Put the worktree in ignored build output. Jin excludes the system temp tree from read tracing.
+    /// Cargo probes every ancestor of a fixture for configuration. Keep the nested
+    /// repositories in this crate's ignored output, outside the outer Cargo target.
     pub fn new(config: &str) -> Self {
-        let base = PathBuf::from(env::var_os("CARGO_TARGET_DIR").unwrap()).join("target/fixtures");
+        let base = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/fixtures");
         fs::create_dir_all(&base).unwrap();
         let home = tempfile::tempdir_in(base).unwrap();
         let root = home.path().join("repo");

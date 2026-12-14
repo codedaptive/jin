@@ -34,10 +34,13 @@ pub fn execute(
     command: Command,
     classify: impl FnOnce(super::TraceInputs<'_>) -> Result<(), String>,
 ) -> Result<TestRun, RunError> {
-    let Command { program, args, cwd, env, mut rows, mut graph } = command;
+    let Command { program, args, cwd, mut env, mut rows, mut graph } = command;
     rows.push(ctx.evaluator.now(DECL, "platform"));
     for var in &ctx.config.caller_env {
         rows.push(ctx.evaluator.now(ENV, var));
+    }
+    if cfg!(target_os = "macos") && ctx.tools.is_some() && !env.iter().any(|(name, _)| name == "JIN_SYSTEM_TOOLS") {
+        env.push(("JIN_SYSTEM_TOOLS".into(), IN_PLACE.join(":")));
     }
     let mut run = ctx.tracer.trace(&program, &args, &cwd, &ctx.config.caller_env, &env, TEST_DEADLINE, ctx.tools);
     let mut inert = Vec::new();
@@ -112,20 +115,18 @@ pub fn execute(
     Ok(TestRun { outcome, why, output: run.output, duration_ms: run.wall.as_millis() as i64, rows, group, imports: vec![] })
 }
 
-/// Programs the tracer cannot see on macOS (the system protects them, and they are built for arm64e, which the
-/// tracer's library cannot load into) that are accepted unseen because they read no worktree file by their nature:
-/// small utilities that report or wait, and the C compiler driver and linker when a doctest links (they read build
-/// artifacts). Each is registered by its path. A shell or any program that can read files the test names is never
-/// on this list.
+/// The process monitor needs its entitlements. Apple's toolchain dispatchers
+/// locate the active developer tools from their installed paths.
+const IN_PLACE: &[&str] = &["ps", "cc", "c++", "clang", "clang++", "ld", "ld64", "xcrun", "ar"];
+
+/// Utilities that report or wait without reading test inputs may still be
+/// registered by path when the runner has no traceable tools.
 fn inert_program(unseen: &str) -> Option<&str> {
     let program = unseen.strip_suffix(" (Protected)")?;
     let name = std::path::Path::new(program).file_name()?.to_str()?;
-    [
-        "true", "false", "echo", "printf", "sleep", "ps", "kill", "uname", "date", "hostname", "id", "whoami", "vm_stat", "sysctl",
-        "sw_vers", "getconf", "cc", "c++", "clang", "clang++", "ld", "ld64", "xcrun", "ar",
-    ]
-    .contains(&name)
-    .then_some(program)
+    let inert = ["true", "false", "echo", "printf", "sleep", "kill", "uname", "date", "hostname", "id", "whoami",
+        "vm_stat", "sysctl", "sw_vers", "getconf"];
+    (IN_PLACE.contains(&name) || inert.contains(&name)).then_some(program)
 }
 
 /// The first input of the test a file event named while it ran (a listed folder counts when an entry in it

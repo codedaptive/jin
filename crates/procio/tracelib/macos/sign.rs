@@ -68,7 +68,7 @@ pub(super) fn sign(stage: &Path) -> io::Result<()> {
     if status != 0 {
         return Err(io::Error::other(format!("codesign failed (wait status {status})")));
     }
-    if signature(&File::open(stage)?) != Some(Signature::Plain) {
+    if signature(&File::open(stage)?, true) != Some(Signature::Plain) {
         return Err(io::Error::other("codesign did not produce a traceable signature"));
     }
     Ok(())

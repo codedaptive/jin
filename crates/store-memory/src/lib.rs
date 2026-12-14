@@ -64,6 +64,10 @@ impl Observations for Memory {
         state.runs.entry(key).or_default().push((obs, false, run.output.into()));
         Ok(id)
     }
+    fn output_for(&self, id: &str) -> Result<Option<String>, String> {
+        let state = self.0.lock().unwrap();
+        Ok(state.runs.values().flatten().find(|(obs, _, _)| obs.id == id).map(|r| r.2.clone()))
+    }
     fn all_observations(&self) -> Result<HashMap<Key, Vec<Observation>>, String> {
         let state = self.0.lock().unwrap();
         let mut out = HashMap::new();
