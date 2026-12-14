@@ -6,11 +6,20 @@ use std::path::PathBuf;
 use crate::run_report::RunReport;
 use crate::unseen::Unseen;
 
+/// Paths used by one process, with its parent so callers can include child tools.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct ProcessReads {
+    pub parent: u32,
+    pub image: PathBuf,
+    pub paths: BTreeMap<PathBuf, crate::ReadKind>,
+}
+
 /// A clean run's report with what the tracer saw of it (spec s8, "A learning run").
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TracedRun {
     /// The run's report, as `run_clean` gives it.
     pub report: RunReport,
+    pub processes: BTreeMap<u32, ProcessReads>,
     /// Every path a process of the run opened, read, listed or asked about: absolute, as the process named it,
     /// resolved at the call against its current folder (or an `*at` call's folder), and unfiltered (the caller
     /// decides what it tracks).

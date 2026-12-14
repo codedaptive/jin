@@ -1,0 +1,95 @@
+//! A test's first observation of a program schedules a retry, never an observation.
+use super::{snapshot::stamp, execute, Cargo, Command, RunError, TestCase, TestKind, TestRun};
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+use std::time::SystemTime;
+
+fn owner(program: &str) -> Option<&str> {
+    program.rsplitn(3, '/').nth(2)
+}
+
+impl Cargo<'_> {
+    /// Include the packages that own known products even when they have no selected tests.
+    pub fn prebuild_selected(&self, cases: &[(TestCase, Vec<String>)]) -> Result<(), String> {
+        let mut roots = BTreeSet::new();
+        for (case, _) in cases {
+            if let TestKind::Cargo { root, .. } = &case.kind {
+                roots.insert(root.clone());
+                if let Some(store) = self.reads {
+                    for program in store.programs(&case.id)? {
+                        roots.extend(owner(&program).map(str::to_owned));
+                    }
+                }
+            }
+        }
+        self.prebuild_cargo(&roots.into_iter().collect::<Vec<_>>());
+        Ok(())
+    }
+
+    /// A changed or missing product must go through the same build as its consumer again.
+    pub(super) fn prepare(&self, root: &str, programs: &BTreeSet<String>) -> Result<(), String> {
+        if programs.is_empty() {
+            return Ok(());
+        }
+        let mut roots = BTreeSet::new();
+        {
+            let outputs = self.outputs.lock().unwrap_or_else(|e| e.into_inner());
+            for program in programs {
+                let valid = outputs.files.iter().any(|(path, (before, producer))| {
+                    producer.program.as_ref() == Some(program) && stamp(path).as_ref() == Some(before)
+                        && producer.stored(self, &before.hash).is_ok_and(|r| r.is_some())
+                });
+                if !valid {
+                    roots.insert(owner(program).ok_or("invalid cargo program")?.to_owned());
+                }
+            }
+        }
+        if roots.is_empty() {
+            return Ok(());
+        }
+        roots.insert(root.into());
+        let mut builds = self.builds.lock().unwrap_or_else(|e| e.into_inner());
+        for r in &roots {
+            builds.remove(r);
+        }
+        drop(builds);
+        self.prebuild_cargo(&roots.into_iter().collect::<Vec<_>>());
+        let builds = self.builds.lock().unwrap_or_else(|e| e.into_inner());
+        for program in programs {
+            if let Some(Err(e)) = builds.get(owner(program).unwrap()) {
+                return Err(e.clone());
+            }
+        }
+        drop(builds);
+        let outputs = self.outputs.lock().unwrap_or_else(|e| e.into_inner());
+        for program in programs {
+            if !outputs.files.values().any(|(_, p)| p.program.as_ref() == Some(program)) {
+                return Err(format!("Cargo did not report {program}"));
+            }
+        }
+        Ok(())
+    }
+
+    /// Learn only from complete traces and confirm the compiler supplied every new program.
+    pub(super) fn run_prepared(&self, case: &TestCase, started: SystemTime, command: Command,
+        known: BTreeSet<String>) -> Result<TestRun, RunError> {
+        let mut used = BTreeSet::new();
+        let launched = PathBuf::from(&command.program);
+        let run = execute(&self.ctx, case, started, command, |trace| {
+            self.outputs.lock().unwrap_or_else(|e| e.into_inner()).register(self, &case.id, &launched, trace, &mut used);
+            Ok(())
+        })?;
+        let new: BTreeSet<_> = used.difference(&known).cloned().collect();
+        if new.is_empty() {
+            return Ok(run);
+        }
+        let TestKind::Cargo { root, .. } = &case.kind else { unreachable!() };
+        self.prepare(root, &new)?;
+        let mut learned = Vec::new();
+        for program in new {
+            self.reads.ok_or_else(|| "missing build store".to_owned())?.learn_program(&case.id, &program)?;
+            learned.push(program.rsplit('/').next().unwrap().to_owned());
+        }
+        Err(RunError::Learned(learned))
+    }
+}

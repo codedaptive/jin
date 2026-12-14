@@ -1,0 +1,32 @@
+//! Preserve each process's input set before combining the whole trace.
+use super::{report_record::ReportRecord, resolve_read::resolve_read};
+use crate::traced_run::ProcessReads;
+use std::collections::BTreeMap;
+
+pub(super) fn processes(reports: &[(u32, Vec<ReportRecord>)]) -> BTreeMap<u32, ProcessReads> {
+    let mut result = BTreeMap::new();
+    for (pid, records) in reports {
+        let mut process = ProcessReads::default();
+        for record in records {
+            match record {
+                ReportRecord::Start { exe, ppid } => {
+                    process.parent = *ppid;
+                    process.image = exe.clone();
+                }
+                ReportRecord::Read { base, path, kind } => {
+                    process.paths.entry(resolve_read(base, path))
+                        .and_modify(|k| *k = (*k).max(*kind)).or_insert(*kind);
+                }
+                ReportRecord::Exec { program, base, .. } => {
+                    process.paths.insert(resolve_read(base, program), crate::ReadKind::Open);
+                }
+                ReportRecord::Tool { original, .. } => {
+                    process.paths.insert(original.clone(), crate::ReadKind::Open);
+                }
+                _ => {}
+            }
+        }
+        result.insert(*pid, process);
+    }
+    result
+}

@@ -57,6 +57,9 @@ pub(crate) unsafe extern "C" fn hook_posix_spawn(
         quietly(|| {
             if let Some(config) = CONFIG.get() {
                 record_exec(config, started as u32, path, sub.as_ref());
+                // SAFETY: a successful spawn used this NUL-terminated path, still alive here.
+                let image = unsafe { std::ffi::CStr::from_ptr(program) };
+                crate::await_start::await_start(config, started as u32, image);
             }
         });
     }

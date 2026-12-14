@@ -33,7 +33,7 @@ pub(crate) const HOST: Arch = Arch::Aarch64;
 /// call never runs); `Err(ReadLost)` when the registers could not be read while it was alive; `Err(Compat32)` when
 /// the call is a 32-bit one (`x86_64_compat32`, from the syscall info or cs), which the 64-bit table cannot decode.
 #[cfg(target_arch = "x86_64")]
-pub(crate) fn get_regs(pid: i32) -> Result<Option<SyscallRegs>, UnseenWhy> {
+pub(crate) fn get_regs(pid: i32) -> Result<Option<(SyscallRegs, i64)>, UnseenWhy> {
     use crate::trace::linux::sys::PTRACE_GETREGS;
     use crate::trace::linux::x86_64_compat32::x86_64_compat32;
     use crate::trace::linux::x86_64_regs::x86_64_regs;
@@ -48,7 +48,7 @@ pub(crate) fn get_regs(pid: i32) -> Result<Option<SyscallRegs>, UnseenWhy> {
     if x86_64_compat32(info, &words) {
         return Err(UnseenWhy::Compat32);
     }
-    Ok(Some(x86_64_regs(&words)))
+    Ok(Some((x86_64_regs(&words), words[10] as i64)))
 }
 
 /// The registers of `pid`, stopped at a syscall entry. `Ok(None)` when the tracee is gone (killed meanwhile, so the
@@ -56,7 +56,7 @@ pub(crate) fn get_regs(pid: i32) -> Result<Option<SyscallRegs>, UnseenWhy> {
 /// the call is an AArch32 one (`aarch64_compat32`, from the syscall info or the length of the register set the
 /// kernel wrote), which the 64-bit table cannot decode.
 #[cfg(target_arch = "aarch64")]
-pub(crate) fn get_regs(pid: i32) -> Result<Option<SyscallRegs>, UnseenWhy> {
+pub(crate) fn get_regs(pid: i32) -> Result<Option<(SyscallRegs, i64)>, UnseenWhy> {
     use crate::trace::linux::aarch64_compat32::aarch64_compat32;
     use crate::trace::linux::aarch64_regs::aarch64_regs;
     use crate::trace::linux::sys::{NT_PRSTATUS, PTRACE_GETREGSET};
@@ -83,7 +83,7 @@ pub(crate) fn get_regs(pid: i32) -> Result<Option<SyscallRegs>, UnseenWhy> {
     if aarch64_compat32(info, iov.len) {
         return Err(UnseenWhy::Compat32);
     }
-    Ok(Some(aarch64_regs(&words)))
+    Ok(Some((aarch64_regs(&words), words[0] as i64)))
 }
 
 /// The first eight bytes of `pid`'s `struct ptrace_syscall_info` (op and arch), or `None` when the kernel lacks
@@ -98,7 +98,7 @@ fn syscall_info(pid: i32) -> Option<u64> {
 
 /// The outcome of a register read that failed, from the error it left: `Ok(None)` when the tracee is gone,
 /// `Err(ReadLost)` otherwise (`read_lost`).
-fn failed() -> Result<Option<SyscallRegs>, UnseenWhy> {
+fn failed() -> Result<Option<(SyscallRegs, i64)>, UnseenWhy> {
     if read_lost(&io::Error::last_os_error()) {
         Err(UnseenWhy::ReadLost)
     } else {

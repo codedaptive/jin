@@ -33,10 +33,9 @@ pub(super) fn list_doctests(
     }
     let (mut reader, writer) = std::io::pipe().ok()?;
     let mut command = Command::new(cargo());
+    command.envs(super::rebuild::build_env());
     command.args(["test", "--doc", "--no-fail-fast", "--manifest-path"]).arg(workspace.join("Cargo.toml"));
-    for (name, _) in packages {
-        command.args(["-p", name]);
-    }
+    command.arg("--workspace");
     command.args(["--", "--list", "--format", "terse"]).current_dir(top);
     command.stdout(writer.try_clone().ok()?).stderr(writer);
     let mut child = command.spawn().ok()?;

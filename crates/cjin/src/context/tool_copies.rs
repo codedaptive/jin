@@ -2,8 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-/// Homebrew's builds that stand in for macOS's protected programs, by the name a test runs them under.
-const HOMEBREW: &str = "/opt/homebrew";
+use cjin_execution::homebrew;
 
 /// On macOS, `<state>/tools`: links named for protected programs (`sh`, `bash`, `git`, and every GNU coreutils
 /// program under its plain name) to Homebrew's builds, which the tracer can load into. The folder goes first on
@@ -13,23 +12,16 @@ pub(crate) fn tool_copies(state: &Path) -> Option<PathBuf> {
     if !cfg!(target_os = "macos") {
         return None;
     }
-    let bash = Path::new(HOMEBREW).join("bin/bash");
     let dir = state.join("tools");
     std::fs::create_dir_all(&dir).ok()?;
     let dir = dir.canonicalize().ok()?;
-    if !bash.is_file() {
-        return Some(dir);
+    for name in homebrew::RETIRED {
+        let link = dir.join(name);
+        if link.is_symlink() {
+            std::fs::remove_file(link).ok()?;
+        }
     }
-    let mut links: Vec<(String, PathBuf)> = vec![("sh".into(), bash.clone()), ("bash".into(), bash)];
-    let git = Path::new(HOMEBREW).join("bin/git");
-    if git.is_file() {
-        links.push(("git".into(), git));
-    }
-    let gnubin = Path::new(HOMEBREW).join("opt/coreutils/libexec/gnubin");
-    for entry in std::fs::read_dir(&gnubin).into_iter().flatten().flatten() {
-        links.push((entry.file_name().to_string_lossy().into_owned(), entry.path()));
-    }
-    for (name, target) in links {
+    for (name, target) in homebrew::links(Path::new(homebrew::PREFIX)) {
         let link = dir.join(&name);
         if std::fs::read_link(&link).ok().as_deref() != Some(target.as_path()) {
             let _ = std::fs::remove_file(&link);

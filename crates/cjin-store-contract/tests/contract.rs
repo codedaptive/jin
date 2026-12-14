@@ -82,3 +82,28 @@ fn only_a_new_attempt_changes_a_tests_fault_or_retires_its_finding() {
         assert!(db.findings().unwrap().is_empty());
     });
 }
+
+#[test]
+fn build_reads_belong_to_one_unit_and_artifact_and_replace_as_a_set() {
+    both(|db| {
+        let rows = [cjin_rows::Row::new("wt", "data", "first")];
+        db.save_build_reads("bin", "bytes", &rows).unwrap();
+        assert_eq!(db.build_reads("bin", "bytes").unwrap().unwrap(), rows);
+        assert_eq!(db.build_reads("test", "bytes").unwrap(), None);
+        assert_eq!(db.build_reads("bin", "other").unwrap(), None);
+        db.save_build_reads("bin", "bytes", &[]).unwrap();
+        assert_eq!(db.build_reads("bin", "bytes").unwrap(), Some(vec![]));
+    });
+}
+
+#[test]
+fn learned_programs_are_per_test_and_never_count_as_proof() {
+    both(|db| {
+        for program in ["bin/tool", "example/tool", "bin/tool"] {
+            db.learn_program("a", program).unwrap();
+        }
+        assert_eq!(db.programs("a").unwrap(), ["bin/tool".into(), "example/tool".into()].into());
+        assert!(db.programs("b").unwrap().is_empty());
+        assert!(db.registrations_index().unwrap().is_empty() && db.all_observations().unwrap().is_empty());
+    });
+}

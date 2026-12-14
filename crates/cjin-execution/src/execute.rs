@@ -60,8 +60,15 @@ pub fn execute(
     };
     ctx.evaluator.forget();
     let mut shared = std::collections::BTreeSet::new();
-    let scans = classify(super::TraceInputs { reads: &mut run.reads, kinds: &mut run.kinds, shared: &mut shared });
-    let read = ctx.read_rows(&run);
+    let mut derived = Vec::new();
+    let (mut changed, mut refusal) = (None, None);
+    let scans = classify(super::TraceInputs {
+        processes: &run.processes, created: &run.created,
+        writes: &run.writes, reads: &mut run.reads, kinds: &mut run.kinds, shared: &mut shared,
+        programs: &mut run.programs, rows: &mut derived, changed: &mut changed, refusal: &mut refusal,
+    });
+    let mut read = ctx.read_rows(&run);
+    read.rows.extend(derived);
     for path in inert {
         if !ctx.evaluator.private(std::path::Path::new(path)) {
             rows.push(ctx.evaluator.now(cjin_rows::OUT, path));
@@ -69,8 +76,9 @@ pub fn execute(
     }
     let compiled = graph.iter().flat_map(|(_, rows)| rows);
     let inputs: Vec<Row> = rows.iter().chain(compiled).chain(&read.rows).cloned().collect();
-    let edited = ctx.evaluator.changed_since(&inputs, started).or_else(|| watched_change(ctx, &inputs));
-    super::check::observations(&case.id, &causes, scans.err(), &run.leftovers, edited, read.untracked.first())?;
+    let edited = changed.or_else(|| ctx.evaluator.changed_since(&inputs, started)).or_else(|| watched_change(ctx, &inputs));
+    let refusal = refusal.or_else(|| read.untracked.first().map(|file| super::untracked_read(&case.id, file)));
+    super::check::observations(&case.id, &causes, scans.err(), &run.leftovers, edited, refusal)?;
     if graph.is_none() && !shared.is_empty() {
         let members: Vec<_> = read.rows.iter()
             .filter(|r| r.kind == cjin_rows::STAT && shared.contains(&ctx.evaluator.top().join(&r.name)))

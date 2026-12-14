@@ -48,7 +48,10 @@ pub fn plan(current: &dyn Fn(&cjin_rows::Row) -> String, db: &dyn Store, tests: 
         environment: Default::default(),
     };
     for case in tests {
-        let regs = index.get(&case.id).cloned().unwrap_or_default();
+        let mut regs = index.get(&case.id).cloned().unwrap_or_default();
+        if matches!(case.kind, cjin_cases::TestKind::Cargo { .. }) {
+            regs.retain(|(key, _, _)| key.starts_with(cjin_store::CARGO_EVIDENCE));
+        }
         let matching: Vec<_> = regs
             .iter()
             .filter(|(key, _, _)| !affected.contains(&(case.id.clone(), key.clone())))

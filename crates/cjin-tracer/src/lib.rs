@@ -3,14 +3,26 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+/// A process and the paths it used, separate from its siblings.
+#[derive(Default, Clone)]
+pub struct Process {
+    pub parent: u32,
+    pub image: PathBuf,
+    pub paths: std::collections::BTreeMap<PathBuf, &'static str>,
+}
+
 /// What a traced command did: its exit code (None when it did not exit by itself), its output, how long it took,
 /// what it read, and the programs the tracer could not see.
 #[derive(Default, Clone)]
 pub struct Traced {
     pub code: Option<i32>,
+    pub processes: std::collections::BTreeMap<u32, Process>,
     pub why: String,
     pub output: String,
     pub wall: Duration,
+    /// Files this command successfully created with exclusive access.
+    pub created: BTreeSet<PathBuf>,
+    pub writes: BTreeSet<PathBuf>,
     pub reads: BTreeSet<PathBuf>,
     pub kinds: std::collections::BTreeMap<PathBuf, &'static str>,
     /// The installed programs whose bytes were verified against a traced copy.

@@ -8,7 +8,7 @@ pub(crate) struct Runners<'a> {
     python: Pytest<'a>,
 }
 impl<'a> Runners<'a> {
-    pub(crate) fn new(ctx: &'a Context, events: &'a dyn Fn() -> (std::collections::BTreeSet<String>, bool)) -> Self {
+    pub(crate) fn new(ctx: &'a Context, reads: &'a dyn cjin_store::BuildReads, events: &'a dyn Fn() -> (std::collections::BTreeSet<String>, bool)) -> Self {
         let execution = cjin_execution::Execution {
             config: &ctx.config,
             tracked: &ctx.tracked,
@@ -18,7 +18,7 @@ impl<'a> Runners<'a> {
             tracer: &cjin_tracer_procio::Procio,
             events: Some(events),
         };
-        Self { cargo: Cargo::new(execution, &ctx.visible), python: Pytest(execution) }
+        Self { cargo: Cargo::new(execution, &ctx.visible).with_build_reads(reads), python: Pytest(execution) }
     }
     pub(crate) fn select(&self, kind: &str) -> &dyn Runner {
         if kind == "pytest" {

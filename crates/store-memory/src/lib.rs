@@ -3,7 +3,7 @@ mod history;
 mod registrations;
 use cjin_rows::Row;
 use cjin_store::*;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 type Key = (String, String);
 #[derive(Default)]
@@ -13,6 +13,8 @@ struct State {
     rows: HashMap<Key, Vec<Row>>,
     imports: HashMap<Key, Vec<(String, String)>>,
     index: HashMap<Key, (i64, i64)>,
+    programs: HashMap<String, BTreeSet<String>>,
+    builds: HashMap<Key, Vec<Row>>,
     groups: HashMap<Key, Vec<Row>>,
     inventories: BTreeMap<Key, StoredInventory>,
     claims: HashMap<String, i64>,
@@ -25,6 +27,22 @@ struct State {
 #[derive(Clone, Default)]
 pub struct Memory(Arc<Mutex<State>>);
 impl Store for Memory {}
+impl BuildReads for Memory {
+    fn programs(&self, test: &str) -> Result<BTreeSet<String>, String> {
+        Ok(self.0.lock().unwrap().programs.get(test).cloned().unwrap_or_default())
+    }
+    fn learn_program(&self, test: &str, program: &str) -> Result<(), String> {
+        self.0.lock().unwrap().programs.entry(test.into()).or_default().insert(program.into());
+        Ok(())
+    }
+    fn build_reads(&self, unit: &str, artifact: &str) -> Result<Option<Vec<Row>>, String> {
+        Ok(self.0.lock().unwrap().builds.get(&(unit.into(), artifact.into())).cloned())
+    }
+    fn save_build_reads(&self, unit: &str, artifact: &str, rows: &[Row]) -> Result<(), String> {
+        self.0.lock().unwrap().builds.insert((unit.into(), artifact.into()), rows.to_vec());
+        Ok(())
+    }
+}
 impl Observations for Memory {
     fn save_run(&self, run: &SavedRun) -> Result<String, String> {
         let mut state = self.0.lock().unwrap();

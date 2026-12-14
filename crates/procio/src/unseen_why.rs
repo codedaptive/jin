@@ -8,7 +8,7 @@ pub enum UnseenWhy {
     Protected,
     /// Linux: `ptrace` was refused (yama's ptrace_scope, seccomp, a container).
     TraceForbidden,
-    /// Windows: a process the tracer library could not be loaded into.
+    /// The library could not load, or a spawned child ended without ever announcing its start.
     NotInjected,
     /// The tracer itself could not start on this machine.
     TracerCannotStart,

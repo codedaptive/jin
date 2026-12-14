@@ -1,5 +1,6 @@
 //! Proof records in ccsrv-db.
 mod batches;
+mod build_reads;
 mod history;
 mod inventories;
 mod observations;

@@ -15,5 +15,5 @@ pub(crate) fn untraced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> 
     Measured { run: TracedRun {
         #[cfg(target_os = "macos")]
         tool_copies: Default::default(),
-        report, read: BTreeSet::new(), kinds: Default::default(), leftovers: vec![], unseen }, other_load }
+        report, processes: Default::default(), read: BTreeSet::new(), kinds: Default::default(), leftovers: vec![], unseen }, other_load }
 }

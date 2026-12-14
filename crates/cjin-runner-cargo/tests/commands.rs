@@ -15,25 +15,38 @@ fn script(path: &Path, body: &str) {
     fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
 }
 
-#[test]
-fn builds_all_configured_roots_and_parses_compiler_and_libtest_output() {
+#[path = "commands/artifacts.rs"]
+mod artifacts;
+#[path = "commands/build_inputs.rs"]
+mod build_inputs;
+#[path = "commands/rebuild.rs"]
+mod rebuild;
+
+/// Give the command stand-ins their own process environment.
+fn fixture() -> Option<std::path::PathBuf> {
     let Some(dir) = env::var_os("JIN_COMMANDS_FIXTURE") else {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path().canonicalize().unwrap();
         let top = dir.join("work");
         let output = std::process::Command::new(env::current_exe().unwrap())
-            .args(["--exact", "builds_all_configured_roots_and_parses_compiler_and_libtest_output"])
+            .args(["--exact", std::thread::current().name().unwrap()])
             .env("JIN_COMMANDS_FIXTURE", dir)
             .env("CARGO", top.join("cargo"))
             .env("PATH", top)
             .output().unwrap();
         assert!(output.status.success(), "{output:?}");
         assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"), "{output:?}");
-        return;
+        return None;
     };
-    let dir = std::path::PathBuf::from(dir);
+    Some(dir.into())
+}
+
+#[test]
+fn different_root_selections_build_the_same_workspace_and_list_the_requested_tests() {
+    let Some(dir) = fixture() else { return };
     let top = dir.join("work");
     fs::create_dir_all(top.join("a/src")).unwrap();
+    fs::create_dir_all(top.join("target")).unwrap();
     fs::create_dir_all(top.join("b")).unwrap();
     fs::write(top.join("Cargo.toml"), "[workspace]\n").unwrap();
     fs::write(top.join("a/src/lib.rs"), "library").unwrap();
@@ -45,7 +58,7 @@ fn builds_all_configured_roots_and_parses_compiler_and_libtest_output() {
     let binary = top.join("suite");
     let manifest = top.join("a/Cargo.toml");
     let target = json!({"name":"sample","kind":["lib"]});
-    let metadata = json!({"packages":[
+    let metadata = json!({"target_directory":top.join("target"),"packages":[
         {"id":"a","name":"alpha","manifest_path":manifest,"targets":[target]},
         {"id":"b","name":"beta","manifest_path":top.join("b/Cargo.toml"),"targets":[]}
     ],"resolve":{"nodes":[{"id":"a","deps":[]}]}});
@@ -65,7 +78,7 @@ echo 'host: test-target'"#,
 echo "$*" >> calls
 case "$1 $2" in
   "metadata --format-version") echo '{metadata}' ;;
-  "test --no-run") echo '{library}'; echo '{artifact}' ;;
+  "build --profile") echo '{library}'; echo '{artifact}' ;;
   "test --doc") echo '  Doc-tests sample' >&2; echo 'src/lib.rs - (line 1): test'; echo 'src/lib.rs - (line 11): test' ;;
   *) exit 1 ;;
 esac"#
@@ -119,6 +132,7 @@ esac"#,
     assert!(!unit.group.is_some_and(|g| g.2.contains(&guide)));
     let members = doc.group.unwrap().2;
     assert!(members.contains(&guide) && !members.contains(&checks));
+    runner.prebuild_cargo(&["b".into()]);
     let calls = fs::read_to_string(top.join("calls")).unwrap();
     let path = top.join("Cargo.toml");
     let path = path.display();
@@ -126,8 +140,9 @@ esac"#,
         calls.lines().collect::<Vec<_>>(),
         [
             format!("metadata --format-version 1 --filter-platform test-target --manifest-path {path}"),
-            format!("test --no-run --keep-going --message-format=json --manifest-path {path} -p alpha -p beta"),
-            format!("test --doc --no-fail-fast --manifest-path {path} -p alpha -p beta -- --list --format terse"),
+            format!("build --profile test --tests --bins --examples --keep-going --workspace --message-format=json --manifest-path {path}"),
+            format!("test --doc --no-fail-fast --manifest-path {path} --workspace -- --list --format terse"),
+            format!("build --profile test --tests --bins --examples --keep-going --workspace --message-format=json --manifest-path {path}"),
         ]
     );
 }

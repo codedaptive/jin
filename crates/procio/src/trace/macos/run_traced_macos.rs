@@ -56,7 +56,17 @@ pub(crate) fn run_traced_macos(spec: &RunSpec, clean: &CleanRun) -> Measured<Tra
         _ => Some(root_program(spec, kept.as_deref())),
     };
     let (records, complete) = read_reports(&reports, requested);
-    let (read, kinds, mut unseen) = traced_result(&records, std::process::id(), root.as_deref());
+    let (mut read, mut kinds, mut unseen) = traced_result(&records, std::process::id(), root.as_deref());
+    // Executing an image need not call open in user code. Its constructor names what actually ran.
+    for record in records.iter().flat_map(|(_, events)| events) {
+        if let ReportRecord::Start { exe, ppid } = record {
+            if *ppid != std::process::id() && exe.is_absolute() {
+                read.insert(exe.clone());
+                kinds.entry(exe.clone()).and_modify(|k| *k = (*k).max(crate::ReadKind::Open)).or_insert(crate::ReadKind::Open);
+            }
+        }
+    }
+    let processes = super::process_reads::processes(&records);
     let tool_copies = super::report_record::copies(records, &mut unseen);
     if let Some(program) = root.filter(|_| !complete) {
         unseen.push(Unseen { program, why: UnseenWhy::ReadLost });
@@ -64,7 +74,7 @@ pub(crate) fn run_traced_macos(spec: &RunSpec, clean: &CleanRun) -> Measured<Tra
     if let Err(error) = remove_scratch_home(&folder) {
         let _ = writeln!(io::stderr(), "could not remove the trace folder {}: {error}", folder.display());
     }
-    Measured { run: TracedRun { report, read, kinds, leftovers, unseen, tool_copies }, other_load }
+    Measured { run: TracedRun { report, processes, read, kinds, leftovers, unseen, tool_copies }, other_load }
 }
 
 /// Makes `jin-trace-<pid>-<nanos>-<counter>` under the system temp folder, its `reports` folder (both mode 0700,

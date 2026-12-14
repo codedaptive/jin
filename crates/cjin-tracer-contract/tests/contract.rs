@@ -58,3 +58,72 @@ fn reports_a_live_child_separately_from_the_exit_code() {
         assert_eq!(run.leftovers[0], run.output.trim().parse::<u32>().unwrap());
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn a_successful_write_open_is_also_a_content_read() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().canonicalize().unwrap();
+    let path = dir.join("output");
+    let fake = tracer_fake::Fake::new([Traced {
+        code: Some(0),
+        reads: [path.clone()].into(),
+        writes: [path.clone()].into(),
+        kinds: [(path.clone(), cjin_rows::WT)].into(),
+        ..Default::default()
+    }]);
+    for tracer in [&fake as &dyn Tracer, &Procio] {
+        let args = ["-c".into(), "echo value > output && read -r value < output".into()];
+        let run = tracer.trace("bash", &args, &dir, &[], &[], Duration::from_secs(5), cfg!(target_os = "macos").then(|| Path::new("/opt/homebrew/bin")));
+        assert_eq!(run.code, Some(0));
+        assert!(run.writes.contains(&path), "{:?}", run.writes);
+        assert!(run.reads.contains(&path));
+        assert_eq!(run.kinds[&path], cjin_rows::WT);
+    }
+}
+
+#[test]
+fn process_reads_keep_a_child_separate_from_its_parent() {
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path().canonicalize().unwrap();
+    let (a, b) = (dir.join("a"), dir.join("b"));
+    for file in [&a, &b] {
+        std::fs::write(file, "value\n").unwrap();
+    }
+    let process = |parent, path| cjin_tracer::Process {
+        parent, paths: [(path, cjin_rows::WT)].into(), ..Default::default()
+    };
+    let fake = tracer_fake::Fake::new([Traced {
+        processes: [(1, process(0, a.clone())), (2, process(1, b.clone()))].into(), ..Default::default()
+    }]);
+    for tracer in [&fake as &dyn Tracer, &Procio] {
+        let args = ["-c".into(), "read x < a; bash -c 'read y < b'; echo done".into()];
+        let tools = cfg!(target_os = "macos").then(|| Path::new("/opt/homebrew/bin"));
+        let run = tracer.trace("bash", &args, &dir, &[], &[], Duration::from_secs(5), tools);
+        let child = run.processes.values().find(|p| p.paths.contains_key(&b)).unwrap();
+        let parent = &run.processes[&child.parent];
+        assert!(parent.paths.contains_key(&a) && !parent.paths.contains_key(&b));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn only_successful_exclusive_creation_is_scratch() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().canonicalize().unwrap();
+    let new = dir.join("new");
+    let old = dir.join("old");
+    std::fs::write(&old, "before").unwrap();
+    let fake = tracer_fake::Fake::new([Traced {
+        code: Some(0), created: [new.clone()].into(), writes: [new.clone()].into(), ..Default::default()
+    }]);
+    for tracer in [&fake as &dyn Tracer, &Procio] {
+        let args = ["-c".into(), "set -C; echo data > new && ! echo data > old".into()];
+        let tools = cfg!(target_os = "macos").then(|| Path::new("/opt/homebrew/bin"));
+        let run = tracer.trace("bash", &args, &dir, &[], &[], Duration::from_secs(5), tools);
+        assert_eq!(run.code, Some(0), "{}", run.output);
+        assert!(run.created.contains(&new), "{:?}", run.created);
+        assert!(run.writes.contains(&new));
+        assert!(!run.writes.contains(&old) && !run.created.contains(&old));
+    }
+}

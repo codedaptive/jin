@@ -4,11 +4,12 @@
 //! is records back to back; each is one kind byte, then a fixed number of fields, each field ending in a NUL byte:
 //! - `S`, 2 fields: the parent's pid (decimal) and the process's own executable path. Written when the file is
 //!   opened, so a file starts with one; a process that execs into another traced image appends another.
-//! - `R` (open), `T` (probe) and `L` (list), 2 fields: base and path. The base is empty when the path is absolute; else the current folder, or the
+//! - `R` (open), `W` (open for writing), `C` (exclusive creation), `T` (probe) and `L` (list), 2 fields: base and path. The base is empty when the path is absolute; else the current folder, or the
 //!   folder of an `*at` call's descriptor.
 //! - `X`, 3 fields: the pid that will run the program, the program as passed, and its base (as for `R`).
 //! - `Y`, 4 fields: the pid, the tool copy, the base for either relative path, and the requested program or script.
 //! - `D`, 4 fields: the pid, why preparing or starting the copy failed, the base and the original.
+//! - `N`, 1 field: a spawned pid whose start had not appeared when its parent resumed.
 //! - `F`, no fields: the `execve` just recorded did not happen.
 //!
 //! A record cut short at the end of a file makes the trace incomplete.
@@ -21,8 +22,6 @@ pub(crate) enum ReportRecord {
     /// `S`: the library started in this process.
     Start {
         ppid: u32,
-        // Parsed so each record is read whole and checked; no rule of `traced_result` reads it.
-        #[allow(dead_code)]
         exe: PathBuf,
     },
     /// `R`: a path read, listed or asked about.
@@ -33,6 +32,8 @@ pub(crate) enum ReportRecord {
     Tool { pid: u32, original: PathBuf, copy: Result<PathBuf, String> },
     /// A substitution seen by a run without tools. The copy's start cannot vouch for the requested path.
     Protected(PathBuf),
+    /// The parent returned from spawn before this child announced itself.
+    NoStart(u32),
     /// `F`: the last `Exec` of this process (an `execve`) failed.
     ExecFailed,
 }

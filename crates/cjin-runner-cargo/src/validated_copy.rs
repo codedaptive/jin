@@ -4,12 +4,7 @@ use std::path::PathBuf;
 /// the original during the run cannot change what runs.
 pub(super) fn validated_copy(ctx: &Execution<'_>, binary: &std::path::Path) -> Result<PathBuf, String> {
     let bytes = std::fs::read(binary).map_err(|e| format!("{}: {e}", binary.display()))?;
-    let name = format!(
-        "{}-{}",
-        binary.file_name().map_or("test".into(), |n| n.to_string_lossy().into_owned()),
-        &cjin_rows::blob_id(&bytes)[..16]
-    );
-    let copy = ctx.state.join("bin").join(name);
+    let copy = copy_path(ctx.state, binary, &cjin_rows::blob_id(&bytes));
     if !copy.is_file() {
         std::fs::create_dir_all(ctx.state.join("bin")).map_err(|e| e.to_string())?;
         // Concurrent proofs may publish the same hash. Each writer owns its staging file.
@@ -19,6 +14,12 @@ pub(super) fn validated_copy(ctx: &Execution<'_>, binary: &std::path::Path) -> R
         std::fs::rename(&temp, &copy).map_err(|e| e.to_string())?;
     }
     Ok(copy)
+}
+
+/// The original filename and content key identify a copy across invocations.
+pub(super) fn copy_path(state: &std::path::Path, binary: &std::path::Path, hash: &str) -> PathBuf {
+    let name = binary.file_name().map_or("test".into(), |n| n.to_string_lossy());
+    state.join("bin").join(format!("{name}-{}", &hash[..16]))
 }
 
 #[cfg(unix)]

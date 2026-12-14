@@ -6,7 +6,7 @@ use std::path::Path;
 
 /// The worktree files a cargo dependency file (`<binary>.d`) names as compiled into its target, as `wt` rows with
 /// their hashes now. Relative paths are rustc's, relative to the workspace root `base`. Files outside the worktree (registry sources) are left to the lock file's rows.
-pub(super) fn rows_from_dep_info(dep_info: &Path, base: &Path, evaluator: &dyn RowSource) -> Result<Vec<Row>, String> {
+pub(super) fn rows_from_dep_info(dep_info: &Path, base: &Path, target_dir: &Path, evaluator: &dyn RowSource) -> Result<Vec<Row>, String> {
     let text = std::fs::read_to_string(dep_info).map_err(|e| format!("{}: {e}", dep_info.display()))?;
     let mut rows = Vec::new();
     for line in text.lines() {
@@ -16,7 +16,7 @@ pub(super) fn rows_from_dep_info(dep_info: &Path, base: &Path, evaluator: &dyn R
         }
         for dep in split_escaped(deps) {
             let path = normalize(&base.join(&dep));
-            if evaluator.private(&path) {
+            if path.starts_with(target_dir) || evaluator.private(&path) {
                 continue;
             }
             if let Ok(rel) = path.strip_prefix(evaluator.top()) {
@@ -35,7 +35,7 @@ pub(super) fn rows_from_dep_info(dep_info: &Path, base: &Path, evaluator: &dyn R
 
 /// Whether `path` is pinned by something other than its own content: a registry or git dependency's source (the lock
 /// file's rows) or the toolchain's (rustc's version row).
-fn pinned_elsewhere(path: &Path) -> bool {
+pub(super) fn pinned_elsewhere(path: &Path) -> bool {
     let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
     let cargo = std::env::var_os("CARGO_HOME").map(std::path::PathBuf::from).unwrap_or_else(|| home.join(".cargo"));
     let rustup = std::env::var_os("RUSTUP_HOME").map(std::path::PathBuf::from).unwrap_or_else(|| home.join(".rustup"));

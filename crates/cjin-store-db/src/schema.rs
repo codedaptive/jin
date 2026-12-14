@@ -62,6 +62,8 @@ pub(super) fn schema(mode: ccsrv_db::OpenMode) -> SchemaDeclaration {
         t("recordings", vec![C::text("platform"), C::int("tests"), C::int("completed")], &["platform"]),
     ];
     if mode == ccsrv_db::OpenMode::Write {
+        tables.push(t("test_programs", vec![C::text("test"), C::text("program")], &["test", "program"]));
+        tables.push(t("crate_builds", vec![C::text("unit"), C::text("artifact"), C::text("reads")], &["unit", "artifact"]));
         tables.push(t("last_faults", vec![C::text("test"), C::text("message")], &["test"]));
         tables.push(t("imports", vec![C::text("test"), C::text("key"), C::text("edges")], &["test", "key"]));
     }

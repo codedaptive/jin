@@ -1,6 +1,7 @@
 //! Run a prepared test and decide whether its result can be recorded.
 mod check;
 mod execute;
+pub mod homebrew;
 use cjin_cases::JinConfig;
 use cjin_rows::RowSource;
 use cjin_tracer::Tracer;
@@ -11,8 +12,17 @@ use std::path::Path;
 /// Runner-specific observations can refine listings and add finder probes. Shared paths are
 /// stored together after the normal read, untracked-file and edit checks.
 pub struct TraceInputs<'a> {
+    pub processes: &'a std::collections::BTreeMap<u32, cjin_tracer::Process>,
+    pub created: &'a BTreeSet<std::path::PathBuf>,
+    pub writes: &'a BTreeSet<std::path::PathBuf>,
     pub reads: &'a mut BTreeSet<std::path::PathBuf>,
     pub kinds: &'a mut std::collections::BTreeMap<std::path::PathBuf, &'static str>,
+    /// Replace derived files and signed program rows with their producer's inputs.
+    pub rows: &'a mut Vec<cjin_rows::Row>,
+    pub programs: &'a mut std::collections::BTreeMap<std::path::PathBuf, String>,
+    /// A changed build output invalidates the plan. An unknown producer refuses this test alone.
+    pub changed: &'a mut Option<String>,
+    pub refusal: &'a mut Option<String>,
     pub shared: &'a mut BTreeSet<std::path::PathBuf>,
 }
 
@@ -43,4 +53,18 @@ impl Execution<'_> {
 /// An untracked input prevents both discovery and test recording (detail §5.2).
 pub fn untracked_read(unit: &str, file: &str) -> String {
     format!("{unit} reads {file}, which git does not track. Track it, or declare it as outside in jin.toml.")
+}
+
+/// Whether a file can be launched as a program on this platform.
+pub fn executable(path: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        path.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    }
+    #[cfg(not(unix))]
+    {
+        path.is_file() && path.extension().and_then(|e| e.to_str())
+            .is_some_and(|ext| ["exe", "com", "cmd", "bat"].iter().any(|e| ext.eq_ignore_ascii_case(e)))
+    }
 }

@@ -69,11 +69,12 @@ pub(crate) fn traced_result(
                     if under_protected_folder(&program) {
                         note(program, UnseenWhy::Protected);
                     } else if missed {
-                        // A missing start from a traceable child is a lost record, even for an inert name.
-                        note(program, UnseenWhy::ReadLost);
+                        let absent = pid != owner && records[index + 1..].contains(&ReportRecord::NoStart(*pid))
+                            && !reports.iter().any(|(other, _)| other == pid);
+                        note(program, if absent { UnseenWhy::NotInjected } else { UnseenWhy::ReadLost });
                     }
                 }
-                ReportRecord::Start { .. } | ReportRecord::ExecFailed => {}
+                ReportRecord::Start { .. } | ReportRecord::NoStart(_) | ReportRecord::ExecFailed => {}
             }
         }
     }
@@ -84,7 +85,7 @@ pub(crate) fn traced_result(
 /// next `S`, `F` or `X` decides; an `S` is the library starting in it, an `F` is an exec that never happened.
 fn exec_missed(after: &[ReportRecord]) -> bool {
     !matches!(
-        after.iter().find(|record| !matches!(record, ReportRecord::Read { .. })),
+        after.iter().find(|record| !matches!(record, ReportRecord::Read { .. } | ReportRecord::NoStart(_))),
         Some(ReportRecord::Start { .. } | ReportRecord::ExecFailed)
     )
 }

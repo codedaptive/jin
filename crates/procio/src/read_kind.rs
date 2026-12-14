@@ -8,4 +8,8 @@ pub enum ReadKind {
     Probe,
     List,
     Open,
+    /// A successful write-capable open. Its contents still count as an input.
+    Write,
+    /// This run created the file with a successful exclusive open.
+    Create,
 }

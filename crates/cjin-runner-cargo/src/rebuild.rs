@@ -1,0 +1,95 @@
+//! Run the test-profile build once, then clean only packages with unverifiable cached outputs.
+use super::{cargo, compilation::Compilation, toolchain_env, Cargo};
+use cjin_tracer::Traced;
+use serde_json::Value;
+use std::collections::BTreeSet;
+use std::path::Path;
+use std::time::SystemTime;
+
+pub(super) const FLAGS: [&str; 5] = ["RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "RUSTC", "RUSTC_WRAPPER", "RUSTUP_TOOLCHAIN"];
+
+impl Cargo<'_> {
+    /// Keep Cargo's package selection, feature unification, profile and output location identical on retry.
+    pub(super) fn compile(&self, workspace: &Path, meta: &Value) -> Result<String, String> {
+        let manifest = workspace.join("Cargo.toml").display().to_string();
+        let mut args = ["build", "--profile", "test", "--tests", "--bins", "--examples", "--keep-going",
+            "--workspace", "--message-format=json", "--manifest-path", &manifest].map(String::from).to_vec();
+        if super::library::has_library(meta) {
+            args.push("--lib".into());
+        }
+        if self.reads.is_none() {
+            let args: Vec<_> = args.iter().map(String::as_str).collect();
+            let output = super::run_command::run_command(&cargo(), &args, self.ctx.evaluator.top())?;
+            return super::library::archives(&output);
+        }
+        let target = meta["target_directory"].as_str().ok_or("missing Cargo target directory")?;
+        self.outputs.lock().unwrap_or_else(|e| e.into_inner()).reserve(Path::new(target))?;
+        let mut cleaned = BTreeSet::new();
+        loop {
+            let started = SystemTime::now();
+            let mut trace = self.trace_build(&args)?;
+            trace.output = super::library::archives(&trace.output)?;
+            self.ctx.evaluator.forget();
+            let units = Compilation::from_output(meta, &trace.output)?;
+            let missing = self.verify(&units, &trace, started, meta)?;
+            if missing.is_empty() {
+                return Ok(trace.output);
+            }
+            let mut clean = std::process::Command::new(cargo());
+            clean.current_dir(self.ctx.evaluator.top()).args(["clean", "--profile", "test", "--manifest-path", &manifest]);
+            for package in missing {
+                if !cleaned.insert(package.clone()) {
+                    return Err(format!("no matching traced build reads after rebuilding {package}"));
+                }
+                clean.args(["-p", &package]);
+            }
+            let out = clean.output().map_err(|e| e.to_string())?;
+            if !out.status.success() {
+                return Err(format!("cargo clean: {}", String::from_utf8_lossy(&out.stderr)));
+            }
+        }
+    }
+
+    fn trace_build(&self, args: &[String]) -> Result<Traced, String> {
+        let mut keep = FLAGS.map(String::from).to_vec();
+        keep.extend(["CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "CARGO_NET_OFFLINE", "CARGO_BUILD_TARGET",
+            "CARGO_INCREMENTAL", "SDKROOT", "MACOSX_DEPLOYMENT_TARGET"].map(String::from));
+        let env = build_env();
+        let trace = self.ctx.tracer.trace(&cargo(), args, self.ctx.evaluator.top(), &keep, &env, cjin_limits::WALL, self.ctx.tools);
+        if trace.code != Some(0) {
+            let tail: Vec<_> = trace.output.lines().filter(|l| !l.starts_with("{\"reason\":\"compiler-artifact\"")).rev().take(10).collect();
+            return Err(format!("Cargo build failed {}: {}", trace.why, tail.join("\n")));
+        }
+        let missed: Vec<_> = trace.unseen.iter().filter(|entry| protected_tool(entry).is_none()).collect();
+        if !missed.is_empty() || !trace.leftovers.is_empty() {
+            return Err(format!("incomplete Cargo build trace: {missed:?}, live children {:?}", trace.leftovers));
+        }
+        Ok(trace)
+    }
+}
+
+/// System link and signing tools are only accepted during compilation.
+pub(super) fn protected_tool(entry: &str) -> Option<&str> {
+    let tool = entry.strip_suffix(" (Protected)")?;
+    let path = Path::new(tool);
+    let system = ["/usr/bin", "/Applications/Xcode.app/Contents/Developer", "/Library/Developer/CommandLineTools"];
+    let allowed = ["ld", "ld64", "xcrun", "ar", "ranlib", "libtool", "strip", "dsymutil", "codesign"];
+    (system.iter().any(|dir| path.starts_with(dir)) && allowed.contains(&path.file_name()?.to_str()?)).then_some(tool)
+}
+
+/// Cargo's doctest listing must use the same compiler and linker as the traced build.
+pub(super) fn build_env() -> Vec<(String, String)> {
+    let mut env = toolchain_env();
+    // A prior incremental session has no Cargo artifact or recorded inputs.
+    env.push(("CARGO_INCREMENTAL".into(), "0".into()));
+    if cfg!(target_os = "macos") {
+        let clang = Path::new(cjin_execution::homebrew::PREFIX).join("opt/llvm/bin/clang");
+        if clang.is_file() {
+            env.push(("CC".into(), clang.display().to_string()));
+            env.push(("CXX".into(), clang.with_file_name("clang++").display().to_string()));
+            let host = super::cargo_graph::host_triple().to_uppercase().replace('-', "_");
+            env.push((format!("CARGO_TARGET_{host}_LINKER"), clang.display().to_string()));
+        }
+    }
+    env
+}

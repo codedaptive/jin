@@ -20,7 +20,7 @@ pub(crate) fn traced_call_of(arch: Arch, regs: &SyscallRegs) -> Option<TracedCal
         #[cfg(any(target_arch = "x86_64", test))]
         Arch::X86_64 => match regs.nr {
             // open, stat, lstat, access, execve
-            2 | 4 | 6 | 21 | 59 => Some(path()),
+            2 | 4 | 6 | 21 | 59 | 85 => Some(path()),
             // getdents64
             217 => Some(listing()),
             // openat, newfstatat, faccessat, execveat, statx, openat2, faccessat2

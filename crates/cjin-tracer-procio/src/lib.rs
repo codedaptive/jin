@@ -82,22 +82,23 @@ impl Tracer for Procio {
             output,
             wall: run.report.wall,
             reads: run.read,
-            kinds: run
-                .kinds
-                .into_iter()
-                .map(|(path, kind)| {
-                    (
-                        path,
-                        match kind {
-                            ReadKind::Probe => cjin_rows::STAT,
-                            ReadKind::List => cjin_rows::LIST,
-                            ReadKind::Open => cjin_rows::WT,
-                        },
-                    )
-                })
-                .collect(),
+            created: run.kinds.iter().filter(|(_, k)| **k == ReadKind::Create).map(|(p, _)| p.clone()).collect(),
+            writes: run.kinds.iter().filter(|(_, kind)| **kind >= ReadKind::Write).map(|(path, _)| path.clone()).collect(),
+            kinds: kinds(run.kinds),
+            processes: run.processes.into_iter().map(|(pid, p)| (pid, cjin_tracer::Process {
+                parent: p.parent, image: p.image, paths: kinds(p.paths),
+            })).collect(),
             leftovers: run.leftovers,
             unseen,
         }
     }
+}
+
+fn kinds(paths: std::collections::BTreeMap<std::path::PathBuf, ReadKind>)
+    -> std::collections::BTreeMap<std::path::PathBuf, &'static str> {
+    paths.into_iter().map(|(path, kind)| (path, match kind {
+        ReadKind::Probe => cjin_rows::STAT,
+        ReadKind::List => cjin_rows::LIST,
+        ReadKind::Open | ReadKind::Write | ReadKind::Create => cjin_rows::WT,
+    })).collect()
 }

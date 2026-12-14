@@ -24,9 +24,20 @@ const O_CREAT: c_int = 0x200;
 /// macOS's `O_DIRECTORY`: an open that lists a folder.
 const O_DIRECTORY: c_int = 0x100000;
 
-/// `L` for an open of a folder to list it, else `R`.
-fn open_kind(flags: c_int) -> u8 {
-    if flags & O_DIRECTORY != 0 { b'L' } else { b'R' }
+/// A successful open with O_WRONLY, O_RDWR or O_TRUNC can change the file.
+fn open_kind(flags: c_int, result: c_int) -> u8 {
+    const O_ACCMODE: c_int = 3;
+    const O_TRUNC: c_int = 0x400;
+    const O_EXCL: c_int = 0x800;
+    if result >= 0 && flags & (O_CREAT | O_EXCL) == O_CREAT | O_EXCL {
+        b'C'
+    } else if result >= 0 && flags & (O_ACCMODE | O_TRUNC) != 0 {
+        b'W'
+    } else if flags & O_DIRECTORY != 0 {
+        b'L'
+    } else {
+        b'R'
+    }
 }
 
 #[cfg(target_arch = "aarch64")]
@@ -37,7 +48,7 @@ pub(crate) unsafe extern "C" fn hook_open(
 ) -> c_int {
     // SAFETY: the caller's own arguments, passed on to the call it made; `mode` only when it passed one.
     let result = unsafe { real_open(path, flags, mode) };
-    record_access(open_kind(flags), AT_FDCWD, path);
+    record_access(open_kind(flags, result), AT_FDCWD, path);
     result
 }
 
@@ -45,7 +56,7 @@ pub(crate) unsafe extern "C" fn hook_open(
 pub(crate) unsafe extern "C" fn hook_open(path: *const c_char, flags: c_int, mode: c_uint) -> c_int {
     // SAFETY: the caller's own arguments, passed on to the call it made; `mode` only when it passed one.
     let result = unsafe { real_open(path, flags, mode) };
-    record_access(open_kind(flags), AT_FDCWD, path);
+    record_access(open_kind(flags, result), AT_FDCWD, path);
     result
 }
 
@@ -57,7 +68,7 @@ pub(crate) unsafe extern "C" fn hook_openat(
 ) -> c_int {
     // SAFETY: the caller's own arguments, passed on to the call it made; `mode` only when it passed one.
     let result = unsafe { real_openat(fd, path, flags, mode) };
-    record_access(open_kind(flags), fd, path);
+    record_access(open_kind(flags, result), fd, path);
     result
 }
 
@@ -65,7 +76,7 @@ pub(crate) unsafe extern "C" fn hook_openat(
 pub(crate) unsafe extern "C" fn hook_openat(fd: c_int, path: *const c_char, flags: c_int, mode: c_uint) -> c_int {
     // SAFETY: the caller's own arguments, passed on to the call it made; `mode` only when it passed one.
     let result = unsafe { real_openat(fd, path, flags, mode) };
-    record_access(open_kind(flags), fd, path);
+    record_access(open_kind(flags, result), fd, path);
     result
 }
 

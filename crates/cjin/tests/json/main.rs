@@ -6,6 +6,8 @@ mod runtime_drive;
 mod fixture;
 use fixture::Fixture;
 mod proof;
+#[cfg(unix)]
+mod products;
 mod python;
 use serde_json::{json, Value};
 use std::{fs, process::Command};

@@ -1,5 +1,7 @@
 //! The operations on one repository’s proof records.
 use cjin_rows::Row;
+/// Cargo keys before this version did not prove the inputs of launched programs.
+pub const CARGO_EVIDENCE: &str = "cargo-v3:";
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 /// One run's outcome and its id.
 #[derive(Debug, Clone)]
@@ -7,7 +9,6 @@ pub struct Observation {
     pub id: String,
     pub outcome: String,
 }
-
 /// Each test's registrations (key to rows) and its last duration in milliseconds.
 #[derive(Default)]
 pub struct Registrations {
@@ -16,10 +17,8 @@ pub struct Registrations {
     pub latest_key: HashMap<String, String>,
     pub duration_ms: HashMap<String, i64>,
 }
-
 /// Nonempty import graphs for feedback, one run per test.
 pub type ImportsByTest = HashMap<String, Vec<(String, String)>>;
-
 /// One stored discovery: its registration rows and the tests it listed.
 #[derive(Clone)]
 pub struct StoredInventory {
@@ -29,7 +28,6 @@ pub struct StoredInventory {
     /// Ignored names are retained for findings only.
     pub ignored: Vec<String>,
 }
-
 /// What one invocation did.
 pub struct Invocation<'a> {
     pub caller: &'a str,
@@ -41,7 +39,6 @@ pub struct Invocation<'a> {
     pub refused: i64,
     pub seconds: i64,
 }
-
 /// One test run to record: its registration (key and rows), how long it took, its outcome and output.
 pub struct SavedRun<'a> {
     pub test: &'a str,
@@ -57,7 +54,6 @@ pub struct SavedRun<'a> {
     /// A group row's members to store once: (name, hash, members).
     pub group: Option<(&'a str, &'a str, &'a [Row])>,
 }
-
 /// Observations kept for one repository.
 pub trait Observations {
     /// The observations of each (test, key) that are not forgotten, oldest first.
@@ -69,7 +65,6 @@ pub trait Observations {
     /// in one transaction; returns how many.
     fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String>;
 }
-
 /// Registrations kept for one repository.
 pub trait RegistrationIndex {
     /// Every registration in the database, read in one pass.
@@ -84,7 +79,6 @@ pub trait RegistrationIndex {
     /// in the reverse index. Returns the (test, key) of every registration with a changed row.
     fn changed_registrations(&self, current: &dyn Fn(&Row) -> String) -> Result<BTreeSet<(String, String)>, String>;
 }
-
 /// Paths kept for one repository.
 pub trait Paths {
     /// Every stored group's members, by (name, hash).
@@ -93,7 +87,6 @@ pub trait Paths {
     /// that holds it.
     fn tests_for_paths(&self, name: &str, hash: Option<&str>) -> Result<BTreeSet<(String, String)>, String>;
 }
-
 /// Inventories kept for one repository.
 pub trait Inventories {
     /// Every inventory stored for `source`, one per registration key.
@@ -102,7 +95,6 @@ pub trait Inventories {
     /// `rows`, in one transaction.
     fn save_inventory(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String]) -> Result<(), String>;
 }
-
 /// Batches kept for one repository.
 pub trait Batches {
     /// Claims batch kind `kind` (`record`, `tool-changed`) for this process, checked and taken in one immediate
@@ -115,13 +107,10 @@ pub trait Batches {
     /// Records that the recording run for `platform` completed with `tests` tests.
     fn set_recorded(&self, platform: &str, tests: i64) -> Result<(), String>;
 }
-
 /// A finding keyed by the affected test, retired when its next attempt succeeds.
 pub const REPEATED_FAULT: &str = "repeated fault";
-
 /// The latest trace problems by test. They never supply proof evidence.
 pub type Faults = BTreeMap<String, String>;
-
 /// History kept for one repository.
 pub trait History {
     /// Updates only completed and faulting tests, retiring stale repeat findings and returning prior faults.
@@ -135,6 +124,13 @@ pub trait History {
     /// Returns the findings in time order with their kinds.
     fn findings(&self) -> Result<Vec<(String, String)>, String>;
 }
-
+/// Traced compilation inputs for the exact unit and artifact bytes.
+pub trait BuildReads {
+    /// Programs seen in this test's earlier traces, even before its first proof.
+    fn programs(&self, test: &str) -> Result<BTreeSet<String>, String>;
+    fn learn_program(&self, test: &str, program: &str) -> Result<(), String>;
+    fn build_reads(&self, unit: &str, artifact: &str) -> Result<Option<Vec<Row>>, String>;
+    fn save_build_reads(&self, unit: &str, artifact: &str, rows: &[Row]) -> Result<(), String>;
+}
 /// All the records used together by a verb.
-pub trait Store: Observations + RegistrationIndex + Paths + Inventories + Batches + History {}
+pub trait Store: BuildReads + Observations + RegistrationIndex + Paths + Inventories + Batches + History {}

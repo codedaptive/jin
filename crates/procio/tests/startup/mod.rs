@@ -75,10 +75,14 @@ pub(super) fn missing_child() {
 }
 
 mod publication;
+mod burst;
 
 pub(super) fn child_test() {
     match env::var("JIN_TRACE_HELPER_ROLE").unwrap().as_str() {
         "leftovers" => leave_children(),
+        "burst" => burst::burst(),
+        "image" => burst::image(),
+        "announcements" => burst::announcements(),
         "fork" => publication::fork_child(),
         _ => publication::spawn_child(),
     }

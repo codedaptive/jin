@@ -28,6 +28,8 @@ pub struct TestRun {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RunError {
     Fatal(String),
+    /// The first trace taught the runner which programs to prepare for the next invocation.
+    Learned(Vec<String>),
     Pending {
         message: String,
         /// Only failures of the tracer and programs it could not see count towards a repeat.

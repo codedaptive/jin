@@ -58,7 +58,7 @@ fn prove_once(
         return Err("3:This repository is not recorded on this machine. ccjin prove --record.".into());
     }
     let events = || changes.take();
-    let runners = crate::runners::Runners::new(ctx, &events);
+    let runners = crate::runners::Runners::new(ctx, db, &events);
     let (tests, _relisted, ignored) = discover_all(
         &ctx.config.runners,
         &|kind| runners.select(kind),
@@ -109,14 +109,7 @@ fn prove_once(
         }
     }
     let cases = &planned.to_run[..fit];
-    let roots: Vec<String> = cases
-        .iter()
-        .filter_map(|(c, _)| match &c.kind {
-            cjin_cases::TestKind::Cargo { root, .. } => Some(root.clone()),
-            _ => None,
-        })
-        .collect();
-    runners.cargo.prebuild_cargo(&roots);
+    runners.cargo.prebuild_selected(cases)?;
     let result = batch.run(db, &platform(), cases, report, || started.elapsed() + TEST_DEADLINE <= WALL, |case| {
         let config = ctx.config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
         runners.select(&config.kind).run(case)

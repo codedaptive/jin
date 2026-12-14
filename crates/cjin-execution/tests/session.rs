@@ -10,6 +10,8 @@ use tracer_fake::Fake;
 
 #[path = "session/programs.rs"]
 mod programs;
+#[path = "session/homebrew.rs"]
+mod homebrew;
 fn report() -> Traced {
     Traced { code: Some(0), output: "1 passed in 0.01s".into(), ..Default::default() }
 }
@@ -132,6 +134,7 @@ fn broken_traces_never_return_a_recordable_result() {
         trace.unseen.push(unseen.into());
         let error = pending(run(Path::new("."), trace, &[], Default::default(), |_, _| {}), true, false);
         assert!(error.contains(unseen), "{error}");
+        assert!(!unseen.ends_with("(NotInjected)") || error.contains("killed before the tracer loaded"), "{error}");
     }
 }
 

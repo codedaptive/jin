@@ -37,6 +37,15 @@ impl Batch {
             }
             let run = match run(case) {
                 Ok(run) => run,
+                Err(RunError::Learned(programs)) => {
+                    let messages: Vec<_> = programs.iter()
+                        .map(|name| format!("program {name} is now built under the tracer; prove again")).collect();
+                    for message in &messages {
+                        report.findings.push(format!("{}: {message}", case.id));
+                    }
+                    report.pending.push((case.clone(), messages));
+                    continue;
+                }
                 Err(RunError::Fatal(error)) => {
                     report.pending.push((case.clone(), why.clone()));
                     result = Err(error);
@@ -101,7 +110,10 @@ impl Batch {
 
 /// Records the run and, for an error, a finding.
 fn record(db: &dyn Store, case: &TestCase, run: &TestRun, platform: &str) -> Result<String, String> {
-    let key = registration_key(&run.rows);
+    let mut key = registration_key(&run.rows);
+    if matches!(case.kind, cjin_cases::TestKind::Cargo { .. }) {
+        key.insert_str(0, CARGO_EVIDENCE);
+    }
     let saved = SavedRun {
         test: &case.id,
         key: &key,

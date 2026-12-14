@@ -1,114 +1,76 @@
 //! Building one package's test binaries.
 
-use super::cargo_graph::cargo_graph;
+use super::cargo_graph::{cargo_graph, Compilation};
 
 use super::{Cargo, CargoBuild};
 use std::path::PathBuf;
 
-/// `cargo test --no-run` for the package at `root`, once per invocation: each test binary by `<kind>/<target>`,
+/// Build the package once per invocation and keep each test binary by kind and target,
 /// and the package's local compilation graph. A failed build is an error.
 pub(super) fn build_cargo(runner: &Cargo, root: &str) -> Result<CargoBuild, String> {
-    if let Some(build) = runner.builds.lock().unwrap_or_else(|e| e.into_inner()).get(root) {
-        return Ok(build.clone());
-    }
-    let manifest = runner.ctx.evaluator.top().join(root).join("Cargo.toml");
-    let manifest = manifest.to_string_lossy();
-    let out = super::run_command::run_command(
-        &cargo(),
-        &["test", "--no-run", "--message-format=json", "--manifest-path", &manifest],
-        runner.ctx.evaluator.top(),
-    )?;
-    store_builds(runner, &[root.to_string()], &out)?;
-    runner
-        .builds
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .get(root)
-        .cloned()
-        .ok_or_else(|| format!("{root}: cargo built no test target"))
+    runner.prebuild_cargo(&[root.to_owned()]);
+    runner.builds.lock().unwrap_or_else(|e| e.into_inner()).get(root).cloned()
+        .unwrap_or_else(|| Err(format!("{root}: cargo built no test target")))
 }
 
 impl Cargo<'_> {
-    /// Builds the test binaries of every package of `roots` not built yet in this invocation, in one cargo run per
-    /// workspace (much faster than one per package). Each run selects every configured cargo root of that workspace,
-    /// not only the ones wanted, so cargo unifies features the same way every time and never rebuilds a dependency
-    /// for a different package set. A package that fails to build is left for `build_cargo` to report.
+    /// Build all members together. Requested roots only select which listings to return.
     pub fn prebuild_cargo(&self, roots: &[String]) {
         let todo: Vec<String> =
             roots.iter().filter(|r| !self.builds.lock().unwrap_or_else(|e| e.into_inner()).contains_key(*r)).cloned().collect();
         let mut by_workspace: std::collections::BTreeMap<PathBuf, Vec<String>> = std::collections::BTreeMap::new();
-        for root in todo {
+        for root in todo.into_iter().collect::<std::collections::BTreeSet<_>>() {
             by_workspace.entry(super::workspace_meta::workspace_of(self, &root)).or_default().push(root);
         }
-        let all_roots: Vec<&String> = self.ctx.config.runners.iter().filter(|r| r.kind == "cargo").flat_map(|r| &r.roots).collect();
         for (workspace, wanted) in by_workspace {
-            let Ok(meta) = self.workspace_meta(&wanted[0]) else { continue };
-            let mut args: Vec<String> =
-                ["test", "--no-run", "--keep-going", "--message-format=json", "--manifest-path"].map(String::from).to_vec();
-            args.push(workspace.join("Cargo.toml").to_string_lossy().into_owned());
-            let mut packages = Vec::new();
-            for root in all_roots.iter().filter(|r| super::workspace_meta::workspace_of(self, r) == workspace) {
-                let manifest = self.ctx.evaluator.top().join(root).join("Cargo.toml");
-                let name = meta["packages"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .find(|p| p["manifest_path"].as_str().map(std::path::Path::new) == Some(manifest.as_path()))
-                    .and_then(|p| p["name"].as_str());
-                if let Some(name) = name {
-                    args.push("-p".into());
-                    args.push(name.to_string());
-                    packages.push((name.to_string(), root.to_string()));
-                }
-            }
-            let output = std::process::Command::new(cargo()).args(&args).current_dir(self.ctx.evaluator.top()).output();
-            let Ok(output) = output else { continue };
-            let out = String::from_utf8_lossy(&output.stdout);
-            let built: Vec<String> = wanted.iter().filter(|root| has_test_artifact(self, root, &out)).cloned().collect();
-            if store_builds(self, &built, &out).is_err() || !output.status.success() {
-                continue;
-            }
-            if let Some(doctests) = super::list_doctests::list_doctests(&workspace, &packages, &meta, self.ctx.evaluator.top()) {
+            if let Err(error) = self.build_workspace(&workspace, &wanted) {
                 let mut builds = self.builds.lock().unwrap_or_else(|e| e.into_inner());
-                for (root, names) in doctests {
-                    if let Some(build) = builds.get_mut(&root) {
-                        build.doctests = Some(names);
-                    }
+                for root in wanted {
+                    builds.insert(root, Err(error.clone()));
                 }
             }
         }
     }
-}
 
-/// Whether cargo's JSON `out` holds a test binary of the package at `root`.
-fn has_test_artifact(runner: &Cargo, root: &str, out: &str) -> bool {
-    let wanted = runner.ctx.evaluator.top().join(root).join("Cargo.toml");
-    out.lines().filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok()).any(|m| {
-        m["reason"] == "compiler-artifact"
-            && m["profile"]["test"] == true
-            && m["manifest_path"].as_str().map(PathBuf::from) == Some(wanted.clone())
-    })
-}
-
-/// Records, for each of `roots`, the test binaries cargo's JSON `out` reports for it and its compilation graph.
-fn store_builds(runner: &Cargo, roots: &[String], out: &str) -> Result<(), String> {
-    for root in roots {
-        let build = build_of(runner, root, out)?;
-        runner.builds.lock().unwrap_or_else(|e| e.into_inner()).insert(root.to_string(), build);
+    pub(super) fn build_workspace(&self, workspace: &std::path::Path, wanted: &[String]) -> Result<(), String> {
+        let meta = self.workspace_meta(&wanted[0])?;
+        let mut packages = Vec::new();
+        for root in wanted {
+            let manifest = self.ctx.evaluator.top().join(root).join("Cargo.toml");
+            let name = meta["packages"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|p| p["manifest_path"].as_str().map(std::path::Path::new) == Some(manifest.as_path()))
+                .and_then(|p| p["name"].as_str());
+            if let Some(name) = name {
+                packages.push((name.to_string(), root.to_string()));
+            }
+        }
+        let out = self.compile(workspace, &meta)?;
+        self.outputs.lock().unwrap_or_else(|e| e.into_inner()).collect(self, workspace, &meta, &out)?;
+        let mut docs = super::list_doctests::list_doctests(workspace, &packages, &meta, self.ctx.evaluator.top());
+        for root in wanted {
+            let mut build = build_of(self, root, &out)?;
+            build.doctests = docs.as_mut().and_then(|docs| docs.remove(root));
+            self.builds.lock().unwrap_or_else(|e| e.into_inner()).insert(root.clone(), Ok(build));
+        }
+        Ok(())
     }
-    Ok(())
 }
 
 fn build_of(runner: &Cargo, root: &str, out: &str) -> Result<CargoBuild, String> {
     let workspace = super::workspace_meta::workspace_of(runner, root);
-    let (graph, has_lib) = cargo_graph(runner, root)?;
-    let mut build = CargoBuild { workspace, has_lib, graph, ..CargoBuild::default() };
+    let (graph, has_lib) = cargo_graph(runner, root, Compilation::Harness)?;
+    let meta = runner.workspace_meta(root)?;
+    let target_dir = PathBuf::from(meta["target_directory"].as_str().ok_or("missing target directory")?);
+    let mut build = CargoBuild { workspace, target_dir, has_lib, graph, ..CargoBuild::default() };
     let wanted = runner.ctx.evaluator.top().join(root).join("Cargo.toml");
     for line in out.lines() {
         let Ok(m) = serde_json::from_str::<serde_json::Value>(line) else { continue };
         let ours = m["manifest_path"].as_str().map(PathBuf::from) == Some(wanted.clone());
         if ours {
-            if let Some(rows) = super::library::library_rows(&m, &build.workspace, runner.ctx.evaluator)? {
+            if let Some(rows) = super::library::library_rows(&m, &build, runner.ctx.evaluator)? {
                 build.library_target = m["target"]["name"].as_str().map(String::from);
                 build.library = rows;
             }

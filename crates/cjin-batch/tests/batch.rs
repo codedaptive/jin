@@ -78,11 +78,12 @@ fn fixture(errors: &[(&str, RunError)], expected: &[&str], calls: &[&str], exit:
     assert_eq!(report.remaining, cases.len() - expected.len());
     for (case, why) in &report.pending {
         assert!(!index.contains_key(&case.id));
-        assert_eq!(why, &["new test"]);
+        if !report.findings.iter().any(|line| line.starts_with(&case.id)) {
+            assert_eq!(why, &["new test"]);
+        }
     }
     report
 }
-
 #[test]
 fn a_lost_record_or_unannounced_child_leaves_only_its_test_pending() {
     for cause in ["ReadLost", "NotInjected"] {
@@ -92,14 +93,12 @@ fn a_lost_record_or_unannounced_child_leaves_only_its_test_pending() {
         assert_eq!(report.refusal.as_deref(), Some(cause));
     }
 }
-
 #[test]
 fn an_unseen_reader_refuses_only_its_test() {
     let failure = pending("reader (Protected)", false, false);
     let report = fixture(&[("unseen", failure)], &["first", "last"], &["first", "unseen", "last"], 3);
     assert_eq!(report.pending[0].0.id, "unseen");
 }
-
 #[test]
 fn a_changed_tree_keeps_the_prefix_and_stops_before_the_next_launch() {
     let failure = pending("target-t2/debug changed", false, true);
@@ -107,7 +106,6 @@ fn a_changed_tree_keeps_the_prefix_and_stops_before_the_next_launch() {
     assert_eq!(report.pending[0].0.id, "edit");
     assert_eq!(report.pending[1].0.id, "last");
 }
-
 #[test]
 fn a_tracer_fault_wins_in_either_order_and_both_diagnoses_survive() {
     let mut problems = [
@@ -126,16 +124,22 @@ fn a_tracer_fault_wins_in_either_order_and_both_diagnoses_survive() {
         problems.reverse();
     }
 }
-
 #[test]
 fn a_global_fault_stops_immediately() {
     let error = RunError::Fatal("4:startup failed".into());
     fixture(&[("start", error)], &["first"], &["first", "start"], 4);
 }
-
 #[test]
 fn unknown_test_does_not_stop_launches_or_count_as_a_trace_fault() {
     let failure = RunError::unknown("missing");
     let report = fixture(&[("missing", failure)], &["first", "last"], &["first", "missing", "last"], 3);
     assert_eq!(report.refusal.as_deref(), Some("unknown test missing"));
+}
+
+#[test]
+fn learned_program_requests_a_retry_without_a_refusal_or_observation() {
+    let failure = RunError::Learned(vec!["tool".into()]);
+    let report = fixture(&[("new", failure)], &["first", "last"], &["first", "new", "last"], 5);
+    assert_eq!(report.pending[0].1, ["program tool is now built under the tracer; prove again"]);
+    assert!(report.refusal.is_none());
 }

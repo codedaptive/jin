@@ -6,11 +6,18 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::Path;
 
+/// The harness supplies its own dep-info separately. A program also needs its producing package.
+pub(super) enum Compilation {
+    Harness,
+    Product { dev: bool },
+}
+
 /// The rows of every local (path or workspace) package the package at `root` links or builds with, its own library
 /// included: each one's sources as git sees them (tracked, or new and not ignored) (its `tests/`, `benches/` and `examples/` left out, and nested packages) and
-/// manifest. The root's dev-dependencies count; for other packages, normal and build dependencies (procedural macros
+/// manifest. Tests and examples include the root’s dev-dependencies; for other packages, normal and build dependencies (procedural macros
 /// and build scripts among them). Also whether the root has a library.
-pub(super) fn cargo_graph(runner: &Cargo, root: &str) -> Result<(Vec<Row>, bool), String> {
+pub(super) fn cargo_graph(runner: &Cargo, root: &str, unit: Compilation) -> Result<(Vec<Row>, bool), String> {
+    let dev = !matches!(unit, Compilation::Product { dev: false });
     let meta = runner.workspace_meta(root)?;
     let packages = meta["packages"].as_array().cloned().unwrap_or_default();
     let local: Vec<&Value> = packages.iter().filter(|p| p["source"].is_null()).collect();
@@ -24,27 +31,12 @@ pub(super) fn cargo_graph(runner: &Cargo, root: &str) -> Result<(Vec<Row>, bool)
         .into_iter()
         .flatten()
         .any(|t| t["kind"].as_array().is_some_and(|k| k.iter().any(|k| k == "lib" || k == "proc-macro")));
-    let nodes = meta["resolve"]["nodes"].as_array().cloned().unwrap_or_default();
-    let mut reached: BTreeSet<String> = BTreeSet::new();
-    let mut pending = vec![(root_pkg["id"].as_str().unwrap_or("").to_string(), true)];
-    while let Some((id, is_root)) = pending.pop() {
-        if !reached.insert(id.clone()) {
-            continue;
-        }
-        let Some(node) = nodes.iter().find(|n| n["id"] == id.as_str()) else { continue };
-        for dep in node["deps"].as_array().into_iter().flatten() {
-            let kinds = dep["dep_kinds"].as_array().cloned().unwrap_or_default();
-            let used = is_root || kinds.iter().any(|k| k["kind"].is_null() || k["kind"] == "build");
-            if used {
-                pending.push((dep["pkg"].as_str().unwrap_or("").to_string(), false));
-            }
-        }
-    }
+    let reached = dependencies(&meta, root_pkg, dev);
     let local_dirs: Vec<String> = local.iter().filter_map(|p| dir_of(p)).filter_map(|d| rel(runner, &d)).collect();
     let mut rows = Vec::new();
     for pkg in local.iter().filter(|p| reached.contains(p["id"].as_str().unwrap_or(""))) {
         let is_root = pkg["id"] == root_pkg["id"];
-        if is_root && !has_lib {
+        if is_root && !has_lib && matches!(unit, Compilation::Harness) {
             continue;
         }
         let Some(abs) = dir_of(pkg) else { continue };
@@ -111,4 +103,25 @@ pub(super) fn host_triple() -> String {
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
         .unwrap_or_default();
     out.lines().find_map(|l| l.strip_prefix("host: ")).unwrap_or(env!("CJIN_HOST")).to_string()
+}
+
+/// Walk only normal and build edges below the root.
+pub(super) fn dependencies(meta: &Value, root: &Value, dev: bool) -> BTreeSet<String> {
+    let nodes = meta["resolve"]["nodes"].as_array().cloned().unwrap_or_default();
+    let mut reached: BTreeSet<String> = BTreeSet::new();
+    let mut pending = vec![(root["id"].as_str().unwrap_or("").to_string(), true)];
+    while let Some((id, is_root)) = pending.pop() {
+        if !reached.insert(id.clone()) {
+            continue;
+        }
+        let Some(node) = nodes.iter().find(|n| n["id"] == id.as_str()) else { continue };
+        for dep in node["deps"].as_array().into_iter().flatten() {
+            let kinds = dep["dep_kinds"].as_array().cloned().unwrap_or_default();
+            let used = (is_root && dev) || kinds.iter().any(|k| k["kind"].is_null() || k["kind"] == "build");
+            if used {
+                pending.push((dep["pkg"].as_str().unwrap_or("").to_string(), false));
+            }
+        }
+    }
+    reached
 }

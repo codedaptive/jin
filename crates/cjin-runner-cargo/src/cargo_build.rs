@@ -12,6 +12,7 @@ use std::path::PathBuf;
 pub struct CargoBuild {
     pub binaries: BTreeMap<String, PathBuf>,
     pub workspace: PathBuf,
+    pub target_dir: PathBuf,
     pub has_lib: bool,
     pub graph: Vec<Row>,
     /// The library test harness uses its own dep-info in place of the normal library.

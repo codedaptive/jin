@@ -8,14 +8,22 @@ pub(super) fn observations(
     scans: Option<String>,
     leftovers: &[u32],
     edited: Option<String>,
-    untracked: Option<&String>,
+    refusal: Option<String>,
 ) -> Result<(), RunError> {
     let tracer_fault = scans.is_some() || unseen.iter().any(|e| !e.ends_with(" (Protected)"));
     let mut reasons = Vec::new();
     if !unseen.is_empty() {
         reasons.push(format!("{id}: the tracer could not see {}. Its reads are unknown.", unseen.join(", ")));
+        if unseen.iter().any(|e| e.ends_with(" (NotInjected)")) {
+            reasons.push("A child did not announce its start. It may have been killed before the tracer loaded.".into());
+        }
         if unseen.iter().any(|e| e.ends_with(" (Protected)")) {
             reasons.push("Use a traceable copy of the program.".into());
+            let packages: std::collections::BTreeSet<_> = unseen.iter().filter_map(|s| super::homebrew::formula(s)).collect();
+            if !packages.is_empty() {
+                let names = packages.into_iter().collect::<Vec<_>>().join(", ");
+                reasons.push(format!("Homebrew provides traceable copies through {names}."));
+            }
         }
     }
     if let Some(error) = scans {
@@ -33,9 +41,7 @@ pub(super) fn observations(
     if let Some(file) = &edited {
         reasons.push(format!("{file} changed while {id} ran. Prove again when nothing is editing the tree."));
     } else if reasons.is_empty() {
-        if let Some(file) = untracked {
-            reasons.push(super::untracked_read(id, file));
-        }
+        reasons.extend(refusal);
     }
     if reasons.is_empty() {
         return Ok(());

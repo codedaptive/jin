@@ -7,6 +7,7 @@
 //!
 //! Built by procio's `build.rs` with plain rustc: std only, no crates, `panic=abort`, so no code here may panic.
 
+mod await_start;
 mod config;
 mod executable_path;
 mod hook_access;
