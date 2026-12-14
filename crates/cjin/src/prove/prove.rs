@@ -70,7 +70,12 @@ fn prove_once(
     let per_package = tests_per_package(&tests);
     let mut planned = plan(&|row| ctx.evaluator.current(row), db, tests)?;
     report.answered = std::mem::take(&mut planned.answered);
-    report.remaining = planned.to_run.len();
+    report.pending = std::mem::take(&mut planned.held);
+    let held = report.pending.len();
+    report.remaining = planned.to_run.len() + held;
+    if !args.plan && !planned.retired.is_empty() {
+        db.clear_pending(&planned.retired.iter().map(String::as_str).collect::<Vec<_>>())?;
+    }
     if let Some(message) = ignored {
         db.save_finding("ignored", "", &[], &message)?;
         report.findings.push(message);
@@ -98,14 +103,14 @@ fn prove_once(
             }
         }
         report.feedback = planned_feedback(&runners.cargo, ctx, db, &planned.to_run, &per_package)?;
-        report.pending = planned.to_run;
+        report.pending.extend(planned.to_run);
         return Ok(());
     }
     if !args.is_batch() {
         if let Some(message) = planned.environment_refusal() {
             report.exit = 3;
             report.refusal = Some(message);
-            report.pending = planned.to_run;
+            report.pending.extend(planned.to_run);
             return Ok(());
         }
     }
@@ -130,6 +135,9 @@ fn prove_once(
             (Some(local), Some(change)) => local.push_str(&format!("\n{change}")),
             _ => return Err(error),
         }
+    }
+    if held > 0 && report.remaining == held {
+        report.refusal = Some(report.pending.iter().flat_map(|(_, why)| why.iter().cloned()).collect::<Vec<_>>().join("\n"));
     }
     report.exit = exit_code(report, batch.tracer_fault);
     if args.record && report.remaining == 0 {

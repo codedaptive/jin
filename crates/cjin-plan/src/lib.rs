@@ -29,6 +29,10 @@ pub fn answer_of(observations: &[&Observation]) -> Option<Answer> {
 pub struct Plan {
     pub answered: Vec<(TestCase, Answer)>,
     pub to_run: Vec<(TestCase, Vec<String>)>,
+    /// Unanswered tests whose last refusal still applies, outside the launch budget.
+    pub held: Vec<(TestCase, Vec<String>)>,
+    /// Old diagnoses superseded by new inputs or a matching answer.
+    pub retired: Vec<String>,
     pub estimate_ms: Vec<i64>,
     pub environment_only: bool,
     /// The old and current values needed for the environment refusal, grouped by changed input.
@@ -43,7 +47,10 @@ pub fn plan(current: &dyn Fn(&cjin_rows::Row) -> String, db: &dyn Store, tests: 
     let affected = db.changed_registrations(&evaluate)?;
     let index = db.registrations_index()?;
     let observations = db.all_observations()?;
+    let mut pending = db.pending_tests()?;
     let mut out = Plan {
+        held: Vec::new(),
+        retired: Vec::new(),
         answered: Vec::new(),
         to_run: Vec::new(),
         estimate_ms: Vec::new(),
@@ -60,7 +67,15 @@ pub fn plan(current: &dyn Fn(&cjin_rows::Row) -> String, db: &dyn Store, tests: 
             .filter(|(key, _, _)| !affected.contains(&(case.id.clone(), key.clone())))
             .flat_map(|(key, _, _)| observations.get(&(case.id.clone(), key.clone())).into_iter().flatten())
             .collect();
-        if let Some(mut answer) = answer_of(&matching) {
+        let answer = answer_of(&matching);
+        if let Some((reason, inputs)) = pending.remove(&case.id) {
+            if answer.is_none() && inputs.iter().all(|r| current(r) == r.hash) {
+                out.held.push((case, vec![reason]));
+                continue;
+            }
+            out.retired.push(case.id.clone());
+        }
+        if let Some(mut answer) = answer {
             if answer.outcome != "pass" {
                 answer.message = db.output_for(&answer.result_id)?.unwrap_or_default();
             }
@@ -118,7 +133,7 @@ pub fn recheck_answers(
     let answered: Vec<_> = report.answered.iter().map(|(c, _)| c.clone()).collect();
     let ran: Vec<_> = report.ran.iter().map(|r| r.case.clone()).collect();
     let fresh = plan(current, db, answered.iter().chain(ran.iter()).cloned().collect())?;
-    if let Some((case, why)) = fresh.to_run.first() {
+    if let Some((case, why)) = fresh.to_run.first().or_else(|| fresh.held.first()) {
         return Err(format!(
             "3:{} changed while {} ran. Prove again when nothing is editing the tree.",
             why.join(", "),

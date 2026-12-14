@@ -18,6 +18,12 @@ pub(crate) fn parse_report(text: &str) -> ProcessReport {
         match (fields.next(), fields.next(), fields.next()) {
             (Some("image"), Some(image), _) => report.image = Some(PathBuf::from(image)),
             (Some("cwd"), Some(folder), _) => cwd = Some(folder),
+            (Some(kind @ ("create" | "write")), Some(named), _) => {
+                let path = resolve_against(cwd, named);
+                let access = if kind == "create" { crate::ReadKind::Create } else { crate::ReadKind::Write };
+                report.writes.entry(path.clone()).and_modify(|k| *k = (*k).max(access)).or_insert(access);
+                report.read.insert(path);
+            }
             (Some("path"), Some(named), _) => {
                 report.read.insert(resolve_against(cwd, named));
             }

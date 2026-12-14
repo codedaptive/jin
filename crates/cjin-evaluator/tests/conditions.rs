@@ -26,7 +26,7 @@ fn visible_listings_and_commit_states_override_disk() {
     let at = Evaluator::at_commit(tmp.path(), tree);
     assert_eq!(at.now(WT, "dir/file").hash, "abc");
     assert_eq!(at.now(LIST, "dir").hash, expected);
-    let live = Evaluator::with_visible(tmp.path(), CommitTree::from_paths(paths.iter()));
+    let live = Evaluator::with_visible(tmp.path(), CommitTree::from_paths(paths.iter()), &Default::default());
     assert_eq!(live.now(WT, "dir/file").hash, "-");
     assert_eq!(live.now(LIST, "dir").hash, expected);
 }
@@ -45,7 +45,7 @@ fn skips_scratch_and_registers_missing_probes() {
     let path = cwd.join("absent-probe");
     let reads = [path.clone(), std::env::temp_dir().join("scratch")].into();
     let kinds = [(path, STAT)].into();
-    let result = Evaluator::new(&cwd).rows_from_reads(&reads, &kinds, &Default::default());
+    let result = Evaluator::new(&cwd).rows_from_reads(&reads, &kinds, &Default::default(), &Default::default());
     assert_eq!(result.rows, [Row::new(STAT, "absent-probe", "-")]);
     assert!(result.untracked.is_empty());
 }
@@ -85,7 +85,7 @@ fn excludes_private_state_and_tools_but_not_neighbors() {
     std::fs::write(top.join("neighbor"), "visible").unwrap();
     let eval = Evaluator::new(&top).excluding(state.clone());
     let reads = [state.join("db"), state.join("id/tools/bash"), top.join("state-other"), top.join("neighbor")].into();
-    let result = eval.rows_from_reads(&reads, &Default::default(), &Default::default());
+    let result = eval.rows_from_reads(&reads, &Default::default(), &Default::default(), &Default::default());
     assert_eq!(result.rows, [Row::new(WT, "state-other", "-")]);
     assert_eq!(result.untracked, ["neighbor"]);
     assert_eq!(eval.list_rows(".").iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["."]);
@@ -101,7 +101,7 @@ fn temporary_worktree_keeps_tracked_inputs_but_skips_sibling_scratch() {
     std::fs::write(&input, "tracked").unwrap();
     std::fs::write(&scratch, "temporary").unwrap();
     let eval = Evaluator::new(&repo.canonicalize().unwrap());
-    let result = eval.rows_from_reads(&[input, scratch].into(), &Default::default(), &["input".into()].into());
+    let result = eval.rows_from_reads(&[input, scratch].into(), &Default::default(), &["input".into()].into(), &Default::default());
     assert_eq!(result.rows, [Row::new(WT, "input", blob_id(b"tracked"))]);
     assert!(result.untracked.is_empty());
 }
@@ -136,7 +136,7 @@ fn cache_names_must_match_a_whole_component_in_reads_and_events() {
         changes.handle_event(Ok(Event::new(EventKind::Any).add_path(path.clone())));
     }
     let visible = paths[2..].iter().map(|s| s.to_string()).collect();
-    let result = Evaluator::new(&top).rows_from_reads(&reads.into(), &Default::default(), &visible);
+    let result = Evaluator::new(&top).rows_from_reads(&reads.into(), &Default::default(), &visible, &Default::default());
     assert_eq!(changes.take(), (visible.clone(), false));
     assert_eq!(result.rows.into_iter().map(|r| r.name).collect::<std::collections::BTreeSet<_>>(), visible);
 }

@@ -70,10 +70,12 @@ impl RowSource for Evaluator {
         reads: &BTreeSet<PathBuf>,
         kinds: &BTreeMap<PathBuf, &'static str>,
         tracked: &BTreeSet<String>,
+        created: &BTreeSet<PathBuf>,
     ) -> ReadRows {
-        let mut out = ReadRows { rows: Vec::new(), untracked: Vec::new() };
+        let mut out = ReadRows { rows: Vec::new(), untracked: Vec::new(), outputs: BTreeSet::new() };
         let temp = std::env::temp_dir();
         let temp = temp.canonicalize().unwrap_or(temp);
+        let owned: BTreeSet<_> = created.iter().map(|p| canonical(p)).collect();
         for raw in reads {
             let kind = kinds.get(raw).copied().unwrap_or(WT);
             let read = canonical(raw);
@@ -83,6 +85,10 @@ impl RowSource for Evaluator {
             if let Ok(rel) = read.strip_prefix(&self.top) {
                 let rel = rel.to_string_lossy().replace('\\', "/");
                 if rel.is_empty() || is_build_output(&rel) {
+                    continue;
+                }
+                if !tracked.contains(&rel) && owned.contains(&read) {
+                    out.outputs.insert(rel);
                     continue;
                 }
                 let row = self.now(kind, &rel);
@@ -95,6 +101,7 @@ impl RowSource for Evaluator {
                 out.rows.push(self.now(OUT, &read.to_string_lossy()));
             }
         }
+        self.exclude_outputs(&mut out.rows, &out.outputs);
         out.rows.sort();
         out.rows.dedup();
         out

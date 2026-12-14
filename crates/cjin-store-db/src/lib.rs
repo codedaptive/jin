@@ -52,3 +52,15 @@ fn fill_row_hashes(db: &Db) -> Result<(), String> {
 pub fn store_path(state: &Path, repository_id: &str) -> PathBuf {
     state.join(format!("{repository_id}.db"))
 }
+
+/// Encode a snapshot without tying the row interface to a storage format.
+fn encode_rows(rows: &[cjin_rows::Row]) -> Result<String, String> {
+    let fields: Vec<_> = rows.iter().map(|r| [&r.kind, &r.name, &r.hash]).collect();
+    serde_json::to_string(&fields).map_err(|e| e.to_string())
+}
+
+/// Read a complete snapshot or report the malformed record.
+fn decode_rows(text: &str) -> Result<Vec<cjin_rows::Row>, String> {
+    let rows: Vec<[String; 3]> = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    Ok(rows.into_iter().map(|[kind, name, hash]| cjin_rows::Row { kind, name, hash }).collect())
+}

@@ -7,6 +7,7 @@ use crate::trace::windows::process_report::ProcessReport;
 fn report(image: Option<&str>, read: &[&str], children: &[(u32, &str)], unseen: &[(u32, &str)]) -> ProcessReport {
     ProcessReport {
         image: image.map(PathBuf::from),
+        writes: Default::default(),
         read: read.iter().map(PathBuf::from).collect::<BTreeSet<_>>(),
         children: children.iter().map(|(pid, image)| (*pid, PathBuf::from(image))).collect(),
         unseen: unseen.iter().map(|(pid, image)| (*pid, PathBuf::from(image))).collect(),

@@ -108,3 +108,19 @@ fn environment_refusal_names_the_row_values_and_fix() {
     );
     assert_eq!(plan(&|_| "8".into(), &db, vec![case()]).unwrap().environment_refusal(), None);
 }
+
+#[test]
+fn recurring_refusals_have_no_estimate_until_the_reason_or_an_input_changes() {
+    use cjin_store::History;
+    let db = Memory::default();
+    let inputs = [Row::new(WT, "a", "code"), Row::new(WT, "data", "after")];
+    db.save_pending("p:a", "edited data", &inputs).unwrap();
+    let same = plan(&|r| r.hash.clone(), &db, vec![case()]).unwrap();
+    assert_eq!(same.held[0].1, ["edited data"]);
+    assert!(same.estimate_ms.is_empty() && same.answered.is_empty() && same.to_run.is_empty());
+    for name in ["a", "data"] {
+        let next = plan(&|r| if r.name == name { "new".into() } else { r.hash.clone() }, &db, vec![case()]).unwrap();
+        assert_eq!(next.retired, ["p:a"]);
+        assert_eq!(next.to_run[0].0, case());
+    }
+}

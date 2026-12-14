@@ -51,6 +51,7 @@ pub(crate) fn run_traced_windows(spec: &RunSpec, clean: &CleanRun) -> Measured<T
     };
     let mut processes = std::collections::BTreeMap::<u32, crate::traced_run::ProcessReads>::new();
     let mut read = read;
+    let mut kinds = std::collections::BTreeMap::new();
     for (pid, owner) in reports {
         for (child, image) in owner.children {
             processes.entry(child).or_default().parent = pid;
@@ -59,9 +60,13 @@ pub(crate) fn run_traced_windows(spec: &RunSpec, clean: &CleanRun) -> Measured<T
         let process = processes.entry(pid).or_default();
         process.image = owner.image.unwrap_or_default();
         process.paths = owner.read.into_iter().map(|path| (path, crate::ReadKind::Open)).collect();
+        for (path, access) in owner.writes {
+            process.paths.insert(path.clone(), access);
+            kinds.entry(path).and_modify(|k: &mut crate::ReadKind| *k = (*k).max(access)).or_insert(access);
+        }
     }
     unseen.extend(watch_unseen);
-    Measured { run: TracedRun { report, processes, read, kinds: Default::default(), leftovers, unseen }, other_load }
+    Measured { run: TracedRun { report, processes, read, kinds, leftovers, unseen }, other_load }
 }
 
 /// Removes the trace folder; a failure is one line on stderr.

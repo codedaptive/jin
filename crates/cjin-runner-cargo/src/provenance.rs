@@ -74,7 +74,7 @@ impl Cargo<'_> {
                 }
             }
             let reads = kinds.keys().cloned().collect();
-            let inputs = evaluator.rows_from_reads(&reads, &kinds, self.visible);
+            let inputs = evaluator.rows_from_reads(&reads, &kinds, self.visible, &BTreeSet::new());
             if let Some(path) = inputs.untracked.first() {
                 return Err(cjin_execution::untracked_read(&unit.package, path));
             }

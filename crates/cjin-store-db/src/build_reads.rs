@@ -27,15 +27,11 @@ impl BuildReads for Database {
             let rows = store.query("crate_builds", Some(&which), &[], Some(1), None).map_err(Db::kit)?;
             Ok(rows.first().map(|r| text_of(r, "reads")))
         }).map_err(|e| e.to_string())?;
-        raw.map(|text| {
-            let rows: Vec<[String; 3]> = serde_json::from_str(&text).map_err(|e| e.to_string())?;
-            Ok(rows.into_iter().map(|[kind, name, hash]| Row { kind, name, hash }).collect())
-        }).transpose()
+        raw.as_deref().map(super::decode_rows).transpose()
     }
 
     fn save_build_reads(&self, unit: &str, artifact: &str, rows: &[Row]) -> Result<(), String> {
-        let fields: Vec<_> = rows.iter().map(|r| [&r.kind, &r.name, &r.hash]).collect();
-        let reads = serde_json::to_string(&fields).map_err(|e| e.to_string())?;
+        let reads = super::encode_rows(rows)?;
         self.0.write(|store| {
             let row = values(&[("unit", unit), ("artifact", artifact), ("reads", &reads)], &[]);
             store.upsert("crate_builds", row, &keys(&["unit", "artifact"])).map(|_| ()).map_err(Db::kit)

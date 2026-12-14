@@ -56,15 +56,21 @@ impl Batch {
                     fault,
                     tracer_fault,
                     tree_changed,
+                    retry_on_change,
                 }) => {
-                    report.pending.push((case.clone(), why.clone()));
+                    if let Some(inputs) = retry_on_change {
+                        report.pending.push((case.clone(), vec![message.clone()]));
+                        result = db.save_pending(&case.id, &message, &inputs);
+                    } else {
+                        report.pending.push((case.clone(), why.clone()));
+                    }
                     self.tracer_fault |= tracer_fault;
                     self.refused += 1;
                     refusals.push(message);
                     if let Some(fault) = fault {
                         self.faults.insert(case.id.clone(), fault);
                     }
-                    if tree_changed {
+                    if tree_changed || result.is_err() {
                         break;
                     }
                     continue;
@@ -78,6 +84,11 @@ impl Batch {
                     break;
                 }
             };
+            if !run.leftovers.is_empty() {
+                let finding = format!("{} left behind {}. Remove test outputs before returning.", case.id, run.leftovers.join(", "));
+                db.save_feedback("leftover", std::slice::from_ref(&case.id), &finding)?;
+                report.findings.push(finding);
+            }
             let seconds = run.duration_ms as f64 / 1000.0;
             if !run.imports.is_empty() {
                 self.imports.insert(case.id.clone(), run.imports);

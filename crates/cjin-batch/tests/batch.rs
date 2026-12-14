@@ -12,7 +12,7 @@ fn pending(message: &str, tracer_fault: bool, tree_changed: bool) -> RunError {
         message: message.into(),
         fault: (!tree_changed).then(|| message.into()),
         tracer_fault,
-        tree_changed,
+        tree_changed, retry_on_change: None,
     }
 }
 
@@ -51,7 +51,7 @@ fn fixture(errors: &[(&str, RunError)], expected: &[&str], calls: &[&str], exit:
                 why: String::new(),
                 output: String::new(),
                 duration_ms: 20,
-                imports: vec![],
+                leftovers: vec![], imports: vec![],
                 rows: vec![Row::new(WT, &case.id, "h")],
                 group: None,
             })

@@ -42,7 +42,7 @@ pub(crate) fn open_context() -> Result<Context, String> {
     std::fs::create_dir_all(&state).map_err(|e| format!("4:{}: {e}", state.display()))?;
     let private = state_folder.canonicalize().map_err(|e| format!("4:{e}"))?;
     visible.retain(|p| !repo.top.join(p).starts_with(&private));
-    let evaluator = Evaluator::with_visible(&repo.top, CommitTree::from_paths(visible.iter())).excluding(private);
+    let evaluator = Evaluator::with_visible(&repo.top, CommitTree::from_paths(visible.iter()), &tracked).excluding(private);
     let tools = tool_copies::tool_copies(&state);
     Ok(Context { repo, config, tracked, visible, evaluator, state_folder, state, tools })
 }

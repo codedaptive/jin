@@ -113,8 +113,16 @@ pub trait Batches {
 pub const REPEATED_FAULT: &str = "repeated fault";
 /// The latest trace problems by test. They never supply proof evidence.
 pub type Faults = BTreeMap<String, String>;
+/// A refusal with its post-run inputs, keyed by test. These rows never answer a proof.
+pub type PendingTests = BTreeMap<String, (String, Vec<Row>)>;
 /// History kept for one repository.
 pub trait History {
+    /// Return the latest recurring refusal and retry conditions for each pending test.
+    fn pending_tests(&self) -> Result<PendingTests, String>;
+    /// Replace this test's refusal without creating a registration or observation.
+    fn save_pending(&self, test: &str, reason: &str, inputs: &[Row]) -> Result<(), String>;
+    /// Retire diagnoses that no longer apply.
+    fn clear_pending(&self, tests: &[&str]) -> Result<(), String>;
     /// Updates only completed and faulting tests, retiring stale repeat findings and returning prior faults.
     fn update_faults(&self, completed: &[&str], faults: &Faults) -> Result<Faults, String>;
     /// Stores the feedback as a finding whose id is the hash of its kind and tests, so the same feedback is kept once.

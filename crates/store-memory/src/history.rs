@@ -27,6 +27,20 @@ impl Batches for Memory {
     }
 }
 impl History for Memory {
+    fn pending_tests(&self) -> Result<PendingTests, String> {
+        Ok(self.0.lock().unwrap().pending.clone())
+    }
+    fn save_pending(&self, test: &str, reason: &str, inputs: &[Row]) -> Result<(), String> {
+        self.0.lock().unwrap().pending.insert(test.into(), (reason.into(), inputs.to_vec()));
+        Ok(())
+    }
+    fn clear_pending(&self, tests: &[&str]) -> Result<(), String> {
+        let mut state = self.0.lock().unwrap();
+        for test in tests {
+            state.pending.remove(*test);
+        }
+        Ok(())
+    }
     fn update_faults(&self, completed: &[&str], faults: &Faults) -> Result<Faults, String> {
         let mut state = self.0.lock().unwrap();
         let previous = state.faults.clone();
@@ -52,7 +66,9 @@ impl History for Memory {
         Ok(())
     }
     fn findings(&self) -> Result<Vec<(String, String)>, String> {
-        Ok(self.0.lock().unwrap().findings.iter().map(|(k, m, _)| (k.clone(), m.clone())).collect())
+        let state = self.0.lock().unwrap();
+        Ok(state.findings.iter().map(|(k, m, _)| (k.clone(), m.clone()))
+            .chain(state.pending.values().map(|(m, _)| ("pending".into(), m.clone()))).collect())
     }
     fn save_invocation(&self, c: &Invocation) -> Result<(), String> {
         self.0.lock().unwrap().invocations.push((

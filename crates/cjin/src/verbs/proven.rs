@@ -49,6 +49,7 @@ fn proven_inner(args: &[String], report: &mut Report) -> Result<(), String> {
     let planned = plan(&|row| ctx.evaluator.current(row), &db, tests)?;
     report.answered = planned.answered;
     report.pending = planned.to_run;
+    report.pending.extend(planned.held);
     report.remaining = report.pending.len();
     for (case, why) in &report.pending {
         report.findings.push(format!(

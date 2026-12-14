@@ -120,3 +120,20 @@ fn learned_programs_are_per_test_and_never_count_as_proof() {
         assert!(db.registrations_index().unwrap().is_empty() && db.all_observations().unwrap().is_empty());
     });
 }
+
+#[test]
+fn a_pending_diagnosis_is_replaceable_and_never_counts_as_evidence() {
+    both(|db| {
+        let rows = vec![cjin_rows::Row::new("wt", "data", "after")];
+        db.save_pending("a", "child", &[]).unwrap();
+        db.save_pending("b", "other", &[]).unwrap();
+        db.save_pending("a", "edited", &rows).unwrap();
+        assert_eq!(db.pending_tests().unwrap()["a"], ("edited".into(), rows));
+        assert_eq!(db.findings().unwrap().len(), 2);
+        assert!(db.all_observations().unwrap().is_empty());
+        assert!(db.registrations_index().unwrap().is_empty());
+        db.clear_pending(&["a"]).unwrap();
+        assert_eq!(db.pending_tests().unwrap().len(), 1);
+        assert_eq!(db.findings().unwrap(), [("pending".into(), "other".into())]);
+    });
+}
