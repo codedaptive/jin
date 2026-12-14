@@ -52,7 +52,10 @@ esac"#));
             assert!(matches!(result, Err(cjin_runner::RunError::Fatal(e)) if e.contains("ReadLost")));
             assert!(store.programs(&case.id).unwrap().is_empty());
         } else {
-            assert!(matches!(result, Err(cjin_runner::RunError::Learned(_))), "{result:?}");
+            let Err(cjin_runner::RunError::Learned(keys)) = result else { panic!("{result:?}") };
+            assert_eq!(keys, ["a/bin/the-program"]);
+            assert!(store.programs(&case.id).unwrap().is_empty());
+            store.learn_program(&case.id, &keys[0]).unwrap();
             let run = runner.run(&case).unwrap();
             assert!(run.rows.contains(&evaluator.now(WT, "the-program")));
         }

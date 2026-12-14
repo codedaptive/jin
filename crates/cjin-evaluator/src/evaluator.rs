@@ -13,7 +13,8 @@ use std::sync::Mutex;
 pub struct Evaluator {
     pub(super) top: PathBuf,
     pub(super) private: Option<PathBuf>,
-    pub(super) cache: Mutex<HashMap<(String, String), String>>,
+    // Each recording worker resets only its own view before and after a trace.
+    pub(super) cache: Mutex<HashMap<std::thread::ThreadId, HashMap<(String, String), String>>>,
     commit: Option<cjin_tree::CommitTree>,
     /// The worktree's folders' member names as git sees them (tracked and untracked, not ignored).
     visible: Option<cjin_tree::CommitTree>,
@@ -44,7 +45,8 @@ impl Evaluator {
     /// Computes a plain row's hash and caches it until the next reset.
     pub fn current(&self, row: &Row) -> String {
         let key = (row.kind.clone(), row.name.clone());
-        if let Some(hash) = self.cache.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
+        let thread = std::thread::current().id();
+        if let Some(hash) = self.cache.lock().unwrap_or_else(|e| e.into_inner()).get(&thread).and_then(|rows| rows.get(&key)) {
             return hash.clone();
         }
         let hash = match (row.kind.as_str(), &self.commit) {
@@ -58,7 +60,7 @@ impl Evaluator {
             (LIST, None) if self.visible.is_some() => self.visible.as_ref().map_or_else(String::new, |v| v.list(&row.name)),
             _ => self.machine(row),
         };
-        self.cache.lock().unwrap_or_else(|e| e.into_inner()).insert(key, hash.clone());
+        self.cache.lock().unwrap_or_else(|e| e.into_inner()).entry(thread).or_default().insert(key, hash.clone());
         hash
     }
 

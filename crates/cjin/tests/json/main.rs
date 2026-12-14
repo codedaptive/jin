@@ -80,3 +80,7 @@ fn over_limit_prove_stdout_is_one_json_object_with_exit_five() {
     assert_eq!(last["batches"]["count"], 1);
     assert_eq!(last["batches"]["files"], json!({"new test": 1}));
 }
+
+mod upgrade;
+#[cfg(unix)]
+mod recording;

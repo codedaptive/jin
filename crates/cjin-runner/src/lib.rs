@@ -28,7 +28,7 @@ pub struct TestRun {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RunError {
     Fatal(String),
-    /// The first trace taught the runner which programs to prepare for the next invocation.
+    /// The batch must save these program identities in plan order before retrying the test.
     Learned(Vec<String>),
     Pending {
         message: String,
@@ -53,10 +53,24 @@ impl From<String> for RunError {
     }
 }
 
+/// A refused source may name tests for diagnostics, never for proof.
+#[derive(Debug, Clone)]
+pub enum ListingError {
+    Fatal(String),
+    Pending { message: String, tracer_fault: bool, tests: Vec<String> },
+}
+
+impl From<String> for ListingError {
+    /// Build and infrastructure failures stop discovery.
+    fn from(error: String) -> Self {
+        Self::Fatal(error)
+    }
+}
+
 /// A runner bound to one invocation.
 pub trait Runner {
     /// Returns a complete inventory or a listing error.
-    fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, String>;
+    fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError>;
     /// Executes exactly the selected case and reports its inputs and any refusal.
     fn run(&self, case: &TestCase) -> Result<TestRun, RunError>;
 }

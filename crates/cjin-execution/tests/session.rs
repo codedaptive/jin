@@ -30,7 +30,7 @@ fn run(
         evaluator: &evaluator,
         state: top,
         tools: None,
-        events: Some(&|| events.clone()),
+        events: Some(&|_| events.clone()),
         tracked: &tracked.iter().map(|s| s.to_string()).collect(),
     };
     let case = TestCase { id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test".into() } };

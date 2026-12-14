@@ -27,7 +27,7 @@ use cargo_list::cargo_list;
 use cjin_cases::{RunnerConfig, TestCase, TestKind};
 use cjin_execution::{begin, execute, Command, Execution};
 use cjin_rows::{Row, DECL, WT};
-use cjin_runner::{Discovery, RunError, Runner, TestRun};
+use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
 use rows_from_dep_info::rows_from_dep_info;
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
@@ -37,33 +37,37 @@ use validated_copy::{toolchain_env, validated_copy};
 pub struct Cargo<'a> {
     ctx: Execution<'a>,
     visible: &'a BTreeSet<String>,
-    reads: Option<&'a dyn cjin_store::BuildReads>,
+    reads: Option<&'a (dyn cjin_store::BuildReads + Sync)>,
     outputs: Mutex<artifacts::Artifacts>,
+    parallel: bool,
+    access: std::sync::RwLock<()>,
     builds: Mutex<HashMap<String, Result<CargoBuild, String>>>,
     metadata: Mutex<HashMap<PathBuf, Arc<serde_json::Value>>>,
 }
 impl<'a> Cargo<'a> {
     /// Starts with empty build and metadata caches.
     pub fn new(ctx: Execution<'a>, visible: &'a BTreeSet<String>) -> Self {
-        Self { ctx, visible, reads: None, outputs: Mutex::default(), builds: Mutex::default(), metadata: Mutex::default() }
+        Self { ctx, visible, parallel: false, access: Default::default(), reads: None, outputs: Mutex::default(), builds: Mutex::default(), metadata: Mutex::default() }
     }
     /// Use the repository's compilation evidence for harnesses and products alike.
-    pub fn with_build_reads(mut self, reads: &'a dyn cjin_store::BuildReads) -> Self {
+    pub fn with_build_reads(mut self, reads: &'a (dyn cjin_store::BuildReads + Sync)) -> Self {
         self.reads = Some(reads);
         self
     }
 }
 impl Runner for Cargo<'_> {
-    fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, String> {
+    fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
         let ctx = &self.ctx;
         let build = build_cargo(self, root)?;
         let mut tests = Vec::new();
+        let pending = |message, tests| ListingError::Pending { message, tracer_fault: true, tests };
         let mut ignored = Vec::new();
         let mut rows = build.graph.clone();
         rows.extend(build.library.iter().cloned());
         for (target, binary) in &build.binaries {
             rows.extend(self.outputs.lock().unwrap_or_else(|e| e.into_inner()).harness(self, binary)?);
-            for (name, skip) in cargo_list(binary, &ctx.evaluator.top().join(root))? {
+            let names = cargo_list(binary, &ctx.evaluator.top().join(root)).map_err(|e| pending(e, tests.clone()))?;
+            for (name, skip) in names {
                 let id = format!("{}:{root}/{target}::{name}", runner.name);
                 if skip {
                     ignored.push(id)
@@ -74,7 +78,7 @@ impl Runner for Cargo<'_> {
             rows.extend(rows_from_dep_info(&binary.with_extension("d"), &build.workspace, &build.target_dir, ctx.evaluator)?);
         }
         if build.has_lib {
-            let names = build.doc_names(ctx.evaluator.top(), root)?;
+            let names = build.doc_names(ctx.evaluator.top(), root).map_err(|e| pending(e, tests.clone()))?;
             tests.extend(names.iter().map(|name| format!("{}:{root}/doc/lib::{name}", runner.name)));
         }
         rows.extend(build_level_rows(ctx, root));
@@ -93,6 +97,7 @@ impl Runner for Cargo<'_> {
         let mut graph = None;
         let known = self.reads.map(|s| s.programs(&case.id)).transpose()?.unwrap_or_default();
         self.prepare(root, &known)?;
+        let shared = self.access.read().unwrap_or_else(|e| e.into_inner());
         let build = build_cargo(self, root)?;
         let mut members = build.graph.clone();
         if kind != "unit" || build.library_target.as_ref() != Some(target) {
@@ -114,9 +119,11 @@ impl Runner for Cargo<'_> {
             let args = vec![name.clone(), "--exact".into(), "--test-threads=1".into()];
             (copy.to_string_lossy().into_owned(), args, dir, env)
         };
-        let result = self.run_prepared(case, started, Command { program, args, cwd, env, rows, graph }, known);
-        self.outputs.lock().unwrap_or_else(|e| e.into_inner()).locks
-            .retain(|_, guard| guard.last_use.as_ref() != Some(&case.id));
+        let result = self.run_prepared(shared, case, started, Command { program, args, cwd, env, rows, graph }, known);
+        if !self.parallel {
+            self.outputs.lock().unwrap_or_else(|e| e.into_inner()).locks
+                .retain(|_, guard| guard.last_use.as_ref() != Some(&case.id));
+        }
         result
     }
 }

@@ -10,7 +10,8 @@ fn owner(program: &str) -> Option<&str> {
 
 impl Cargo<'_> {
     /// Include the packages that own known products even when they have no selected tests.
-    pub fn prebuild_selected(&self, cases: &[(TestCase, Vec<String>)]) -> Result<(), String> {
+    pub fn prebuild_selected(&mut self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<(), String> {
+        self.parallel = jobs > 1;
         let mut roots = BTreeSet::new();
         for (case, _) in cases {
             if let TestKind::Cargo { root, .. } = &case.kind {
@@ -47,6 +48,7 @@ impl Cargo<'_> {
         if roots.is_empty() {
             return Ok(());
         }
+        let _exclusive = self.access.write().unwrap_or_else(|e| e.into_inner());
         roots.insert(root.into());
         let mut builds = self.builds.lock().unwrap_or_else(|e| e.into_inner());
         for r in &roots {
@@ -71,7 +73,7 @@ impl Cargo<'_> {
     }
 
     /// Learn only from complete traces and confirm the compiler supplied every new program.
-    pub(super) fn run_prepared(&self, case: &TestCase, started: SystemTime, command: Command,
+    pub(super) fn run_prepared(&self, shared: std::sync::RwLockReadGuard<'_, ()>, case: &TestCase, started: SystemTime, command: Command,
         known: BTreeSet<String>) -> Result<TestRun, RunError> {
         let mut used = BTreeSet::new();
         let launched = PathBuf::from(&command.program);
@@ -79,17 +81,14 @@ impl Cargo<'_> {
             self.outputs.lock().unwrap_or_else(|e| e.into_inner()).register(self, &case.id, &launched, trace, &mut used);
             Ok(())
         })?;
+        drop(shared);
         let new: BTreeSet<_> = used.difference(&known).cloned().collect();
         if new.is_empty() {
             return Ok(run);
         }
         let TestKind::Cargo { root, .. } = &case.kind else { unreachable!() };
         self.prepare(root, &new)?;
-        let mut learned = Vec::new();
-        for program in new {
-            self.reads.ok_or_else(|| "missing build store".to_owned())?.learn_program(&case.id, &program)?;
-            learned.push(program.rsplit('/').next().unwrap().to_owned());
-        }
-        Err(RunError::Learned(learned))
+        // Only the batch knows whether a preceding attempt invalidated this trace.
+        Err(RunError::Learned(new.into_iter().collect()))
     }
 }

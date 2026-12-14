@@ -1,18 +1,18 @@
 //! A runner with a known inventory and one result per case.
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_rows::Row;
-use cjin_runner::{Discovery, RunError, Runner, TestRun};
+use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
 use std::collections::BTreeMap;
 /// Cases in a single source, indexed by their stable identifiers.
 #[derive(Default)]
 pub struct Fake {
-    pub listing_error: Option<String>,
+    pub listing_error: Option<ListingError>,
     pub ignored: Vec<String>,
     pub rows: Vec<Row>,
     pub results: BTreeMap<String, Result<TestRun, RunError>>,
 }
 impl Runner for Fake {
-    fn list(&self, _runner: &RunnerConfig, _root: &str) -> Result<Discovery, String> {
+    fn list(&self, _runner: &RunnerConfig, _root: &str) -> Result<Discovery, ListingError> {
         if let Some(error) = &self.listing_error {
             return Err(error.clone());
         }

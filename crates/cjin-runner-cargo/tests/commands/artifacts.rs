@@ -95,8 +95,9 @@ fn stale_release_from_another_build_is_refused() {
 #[test]
 fn each_workspace_program_is_learned_even_when_its_bytes_are_identical() {
     run_fixture(|runner, case, _, _| {
-        for _ in 0..2 {
-            assert!(matches!(runner.run(case), Err(RunError::Learned(names)) if names == ["the-program"]));
+        for owner in ["a", "b"] {
+            let expected = format!("{owner}/bin/the-program");
+            assert!(matches!(runner.run(case), Err(RunError::Learned(names)) if names == [expected.clone()]));
         }
     }, |a, b, _, _, _| [a, b].map(|d| report(&d.join("debug/the-program"))).into());
 }

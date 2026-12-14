@@ -73,7 +73,7 @@ fn incomplete_collection_never_replaces_an_inventory() {
         for output in ["CJIN_NODE sample/test_a.py::test_one\n", "CJIN_COUNT 10000\n"] {
             let tracer = Fake::new([Traced { code: Some(0), output: output.into(), ..Default::default() }]);
             let runner = Pytest(Execution { tracer: &tracer, ..ctx });
-            assert!(matches!(runner.list(&ctx.config.runners[0], "sample"), Err(e) if e.starts_with("4:incomplete")));
+            assert!(matches!(runner.list(&ctx.config.runners[0], "sample"), Err(cjin_runner::ListingError::Pending { message, tracer_fault: true, .. }) if message.starts_with("incomplete")));
         }
     });
 }

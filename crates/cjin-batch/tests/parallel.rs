@@ -1,0 +1,105 @@
+//! Compare the serial and concurrent paths with identical test responses.
+use cjin_batch::Batch;
+use cjin_cases::{TestCase, TestKind};
+use cjin_report::Report;
+use cjin_rows::{Row, WT};
+use cjin_runner::{RunError, TestRun};
+use cjin_store::{Observations, RegistrationIndex};
+use std::sync::{atomic::{AtomicUsize, Ordering::SeqCst}, Barrier};
+use store_memory::Memory;
+
+fn cases() -> Vec<(TestCase, Vec<String>)> {
+    (0..6).map(|i| {
+        let node = i.to_string();
+        let case = TestCase { id: format!("p:{i}"), runner: "p".into(), kind: TestKind::Pytest { node } };
+        (case, vec!["new test".into()])
+    }).collect()
+}
+
+fn response(case: &TestCase) -> Result<TestRun, RunError> {
+    if case.id == "p:2" {
+        return Err(RunError::unknown(&case.id));
+    }
+    Ok(TestRun {
+        outcome: if case.id == "p:4" { "fail" } else { "pass" }.into(),
+        output: case.id.clone(), why: String::new(), duration_ms: 1,
+        imports: vec![(case.id.clone(), "module".into())],
+        rows: vec![Row::new(WT, &case.id, "hash")], group: None,
+    })
+}
+
+#[test]
+fn concurrent_results_match_serial_in_plan_order_even_with_a_refusal() {
+    let collect = |jobs| {
+        let db = Memory::default();
+        let mut batch = Batch::default();
+        let mut report = Report::default();
+        let barrier = Barrier::new(jobs);
+        let active = AtomicUsize::new(0);
+        let peak = AtomicUsize::new(0);
+        batch.run(&db, "host", &cases(), &mut report, jobs, || true, |case| {
+            peak.fetch_max(active.fetch_add(1, SeqCst) + 1, SeqCst);
+            barrier.wait();
+            if case.id == "p:0" {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            active.fetch_sub(1, SeqCst);
+            response(case)
+        }).unwrap();
+        assert_eq!(peak.load(SeqCst), jobs);
+        (report.json(), batch.imports, db.all_registrations().unwrap().by_test, db.registrations_index().unwrap())
+    };
+    assert_eq!(collect(1), collect(3));
+}
+
+#[test]
+fn an_edit_discards_later_attempts_already_in_flight() {
+    let db = Memory::default();
+    let mut report = Report::default();
+    let barrier = Barrier::new(3);
+    Batch::default().run(&db, "host", &cases(), &mut report, 3, || true, |case| {
+        if case.id.as_str() <= "p:2" {
+            barrier.wait();
+        }
+        if case.id == "p:1" {
+            return Err(RunError::Pending {
+                message: "edited".into(), tree_changed: true, tracer_fault: false, fault: None,
+            });
+        }
+        response(case)
+    }).unwrap();
+    assert_eq!(report.remaining, 5);
+    assert_eq!(report.ran[0].case.id, "p:0");
+    assert_eq!(db.all_observations().unwrap().len(), 1);
+}
+
+#[test]
+fn the_wall_is_checked_for_each_launch() {
+    let mut report = Report::default();
+    let mut permits = 2;
+    Batch::default().run(&Memory::default(), "host", &cases(), &mut report, 3, || {
+        permits -= 1;
+        permits >= 0
+    }, response).unwrap();
+    assert_eq!(report.ran.len(), 2);
+    assert_eq!(report.remaining, 4);
+}
+
+#[test]
+fn only_programs_seen_before_a_stop_are_learned() {
+    use cjin_store::BuildReads;
+    let db = Memory::default();
+    let mut report = Report::default();
+    let barrier = Barrier::new(3);
+    let result = Batch::default().run(&db, "host", &cases()[..3], &mut report, 3, || true, |case| {
+        barrier.wait();
+        if case.id == "p:1" {
+            return Err(RunError::Fatal("stop".into()));
+        }
+        Err(RunError::Learned(vec!["app/bin/tool".into()]))
+    });
+    assert_eq!(result, Err("stop".into()));
+    assert_eq!(db.programs("p:0").unwrap(), ["app/bin/tool".into()].into());
+    assert!(db.programs("p:2").unwrap().is_empty());
+    assert_eq!(report.pending[0].1, ["program tool is now built under the tracer; prove again"]);
+}

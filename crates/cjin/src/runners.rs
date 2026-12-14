@@ -8,7 +8,11 @@ pub(crate) struct Runners<'a> {
     python: Pytest<'a>,
 }
 impl<'a> Runners<'a> {
-    pub(crate) fn new(ctx: &'a Context, reads: &'a dyn cjin_store::BuildReads, events: &'a dyn Fn() -> (std::collections::BTreeSet<String>, bool)) -> Self {
+    pub(crate) fn new(
+        ctx: &'a Context,
+        reads: &'a (dyn cjin_store::BuildReads + Sync),
+        events: &'a (dyn Fn(std::time::SystemTime) -> (std::collections::BTreeSet<String>, bool) + Sync),
+    ) -> Self {
         let execution = cjin_execution::Execution {
             config: &ctx.config,
             tracked: &ctx.tracked,

@@ -5,8 +5,18 @@ use cjin_diff::diff_rows;
 use cjin_rows::registration_key;
 use cjin_rows::Row;
 use cjin_rows::{ABSENT, WT};
-use cjin_runner::Runner;
+use cjin_runner::{ListingError, Runner};
 use cjin_store::Store;
+/// Incomplete listings can only supply pending names and reasons. A source
+/// without any known names still blocks recording completion.
+#[derive(Default, Debug)]
+pub struct Refused {
+    pub pending: Vec<(TestCase, Vec<String>)>,
+    pub messages: Vec<String>,
+    pub findings: Vec<String>,
+    pub tracer_fault: bool,
+}
+
 /// The tests of every runner's roots. A source with a stored inventory whose registration still matches every
 /// row is answered from it; any other is listed again and the new inventory recorded. Also returns the sources
 /// listed again and a single finding naming ignored tests across all sources.
@@ -16,7 +26,8 @@ pub fn discover_all<'a>(
     prebuild: &dyn Fn(&[String]),
     current: &dyn Fn(&Row) -> String,
     db: &dyn Store,
-) -> Result<(Vec<TestCase>, Vec<String>, Option<String>), String> {
+) -> Result<(Vec<TestCase>, Vec<String>, Option<String>, Refused), String> {
+    let mut refused = Refused::default();
     let mut tests = Vec::new();
     let mut ignored = std::collections::BTreeSet::new();
     let mut relisted = Vec::new();
@@ -40,8 +51,31 @@ pub fn discover_all<'a>(
             let (ids, excluded) = match matching {
                 Some(inventory) => (inventory.tests, inventory.ignored),
                 None => {
-                    let listed = select(&runner.kind).list(runner, root);
-                    let found = listed.map_err(|e| gone_files(current, db, &source, e))?;
+                    let found = match select(&runner.kind).list(runner, root) {
+                        Ok(found) => found,
+                        Err(ListingError::Fatal(error)) => {
+                            if error.starts_with("4:") { return Err(error); }
+                            return Err(gone_files(current, db, &db.inventories_of(&source)?, error));
+                        }
+                        Err(ListingError::Pending { message, tracer_fault, mut tests }) => {
+                            let stored = db.inventories_of(&source)?;
+                            let diagnosis = gone_files(current, db, &stored, message);
+                            let reason = if let Some(finding) = diagnosis.strip_prefix("1:") {
+                                refused.findings.push(finding.to_owned());
+                                finding.to_owned()
+                            } else {
+                                let reason = format!("{source}: {diagnosis}");
+                                refused.messages.push(reason.clone());
+                                refused.tracer_fault |= tracer_fault;
+                                reason
+                            };
+                            tests.extend(stored.into_iter().flat_map(|inv| inv.tests));
+                            let mut seen = std::collections::BTreeSet::new();
+                            refused.pending.extend(tests.iter().filter(|id| seen.insert(*id))
+                                .filter_map(|id| TestCase::parse(id, runner)).map(|case| (case, vec![reason.clone()])));
+                            continue;
+                        }
+                    };
                     db.save_inventory(&source, &registration_key(&found.rows), &found.rows, &found.tests, &found.ignored)?;
                     relisted.push(source);
                     (found.tests, found.ignored)
@@ -54,15 +88,11 @@ pub fn discover_all<'a>(
     let finding = (!ignored.is_empty()).then(|| {
         format!("{} tests are marked ignored and never run: {}", ignored.len(), ignored.into_iter().collect::<Vec<_>>().join(", "))
     });
-    Ok((tests, relisted, finding))
+    Ok((tests, relisted, finding, refused))
 }
 
 /// Name tests of missing files before the listing error. Keep tracer faults separate.
-fn gone_files(current: &dyn Fn(&Row) -> String, db: &dyn Store, source: &str, error: String) -> String {
-    if error.starts_with("4:") {
-        return error;
-    }
-    let Ok(stored) = db.inventories_of(source) else { return error };
+fn gone_files(current: &dyn Fn(&Row) -> String, db: &dyn Store, stored: &[cjin_store::StoredInventory], error: String) -> String {
     let mut lines = Vec::new();
     for row in stored.iter().flat_map(|i| &i.rows).filter(|r| r.kind == WT && r.hash != ABSENT) {
         if current(row) != ABSENT {

@@ -22,11 +22,12 @@ pub fn answer_of(observations: &[&Observation]) -> Option<Answer> {
         message: String::new(),
     })
 }
-
 /// Every current test, split: those a matching registration answers, and those that run, each with why (its
 /// changed rows, or that it is new). `environment_only` is true when every test that runs changed only outside
 /// the worktree.
 pub struct Plan {
+    /// Matching Cargo observations that predate traced build inputs, counted once per test.
+    pub reopened: usize,
     pub answered: Vec<(TestCase, Answer)>,
     pub to_run: Vec<(TestCase, Vec<String>)>,
     pub estimate_ms: Vec<i64>,
@@ -34,7 +35,6 @@ pub struct Plan {
     /// The old and current values needed for the environment refusal, grouped by changed input.
     environment: std::collections::BTreeMap<(String, String, String), usize>,
 }
-
 /// The plan for `tests`: the diff and lookup give the registrations a change touches; a test with an untouched
 /// registration is answered from that registration's observations; the rest run.
 pub fn plan(current: &dyn Fn(&cjin_rows::Row) -> String, db: &dyn Store, tests: Vec<TestCase>) -> Result<Plan, String> {
@@ -44,6 +44,7 @@ pub fn plan(current: &dyn Fn(&cjin_rows::Row) -> String, db: &dyn Store, tests: 
     let index = db.registrations_index()?;
     let observations = db.all_observations()?;
     let mut out = Plan {
+        reopened: 0,
         answered: Vec::new(),
         to_run: Vec::new(),
         estimate_ms: Vec::new(),
@@ -52,8 +53,14 @@ pub fn plan(current: &dyn Fn(&cjin_rows::Row) -> String, db: &dyn Store, tests: 
     };
     for case in tests {
         let mut regs = index.get(&case.id).cloned().unwrap_or_default();
+        let mut legacy = false;
         if matches!(case.kind, cjin_cases::TestKind::Cargo { .. }) {
-            regs.retain(|(key, _, _)| key.starts_with(cjin_store::CARGO_EVIDENCE));
+            regs.retain(|(key, _, _)| {
+                let compatible = key.starts_with(cjin_store::CARGO_EVIDENCE);
+                let pair = (case.id.clone(), key.clone());
+                legacy |= !compatible && !affected.contains(&pair) && observations.contains_key(&pair);
+                compatible
+            });
         }
         let matching: Vec<_> = regs
             .iter()
@@ -73,7 +80,11 @@ pub fn plan(current: &dyn Fn(&cjin_rows::Row) -> String, db: &dyn Store, tests: 
             None => Vec::new(),
         };
         let diff = cjin_diff::changed_members(&changed, &groups, &evaluate);
-        let mut why: Vec<String> = if diff.is_empty() {
+        let mut why: Vec<String> = if legacy {
+            out.reopened += 1;
+            out.environment_only = false;
+            vec!["missing Cargo build inputs".into()]
+        } else if diff.is_empty() {
             vec!["new test".into()]
         } else {
             diff.iter().map(|r| r.name.clone()).collect()
@@ -97,6 +108,13 @@ pub fn plan(current: &dyn Fn(&cjin_rows::Row) -> String, db: &dyn Store, tests: 
 }
 
 impl Plan {
+    /// Explain a change of evidence without making Jin's release number an input.
+    pub fn upgrade_notice(&self) -> Option<String> {
+        (self.reopened > 0).then(|| format!(
+            "Cargo now traces build inputs for test binaries and workspace programs. Reopened {} {}.",
+            self.reopened, if self.reopened == 1 { "test" } else { "tests" }
+        ))
+    }
     /// Names the changed rows and the command that authorizes the environment batch (detail §6.3).
     pub fn environment_refusal(&self) -> Option<String> {
         self.environment_only.then(|| {
@@ -106,7 +124,6 @@ impl Plan {
         })
     }
 }
-
 /// Before success, matches every test it answered or ran again, reading the tree afresh and the outcomes in a
 /// fresh read: a file edited during the `prove` refuses it, and a failure or dispute another process recorded
 /// meanwhile under a matching registration is seen.

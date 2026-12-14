@@ -16,9 +16,9 @@ impl RowSource for Evaluator {
         self.private.as_ref().is_some_and(|dir| path.starts_with(dir))
     }
 
-    /// Forgets every hash, so the next evaluation reads the tree again (after a test ran and may have written).
+    /// The next evaluation on this worker reads the tree again after a test may have written.
     fn forget(&self) {
-        self.cache.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.cache.lock().unwrap_or_else(|e| e.into_inner()).remove(&std::thread::current().id());
     }
 
     /// `row` with its hash now.

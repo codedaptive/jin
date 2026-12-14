@@ -1,4 +1,5 @@
-//! Running the planned tests one at a time.
+//! Record completed tests in plan order.
+mod schedule;
 
 use cjin_cases::TestCase;
 use cjin_rows::registration_key;
@@ -24,32 +25,39 @@ impl Batch {
         platform: &str,
         cases: &[(TestCase, Vec<String>)],
         report: &mut Report,
-        mut ready: impl FnMut() -> bool,
-        mut run: impl FnMut(&TestCase) -> Result<TestRun, RunError>,
+        jobs: usize,
+        ready: impl FnMut() -> bool + Send,
+        run: impl Fn(&TestCase) -> Result<TestRun, RunError> + Sync,
     ) -> Result<(), String> {
-        let mut remaining = cases.iter();
-        let mut refusals = Vec::new();
+        let mut attempted = 0;
+        let mut refusals: Vec<_> = report.refusal.take().into_iter().collect();
         let mut result = Ok(());
-        while let Some((case, why)) = remaining.next() {
-            if !ready() {
-                report.pending.push((case.clone(), why.clone()));
-                break;
-            }
-            let run = match run(case) {
+        schedule::schedule(cases, jobs, ready, run, |index, attempt| {
+            let (case, why) = &cases[index];
+            attempted += 1;
+            let run = match attempt {
                 Ok(run) => run,
                 Err(RunError::Learned(programs)) => {
-                    let messages: Vec<_> = programs.iter()
-                        .map(|name| format!("program {name} is now built under the tracer; prove again")).collect();
+                    let mut messages = Vec::new();
+                    for program in programs {
+                        if let Err(error) = db.learn_program(&case.id, &program) {
+                            report.pending.push((case.clone(), why.clone()));
+                            result = Err(error);
+                            return false;
+                        }
+                        let name = program.rsplit('/').next().unwrap();
+                        messages.push(format!("program {name} is now built under the tracer; prove again"));
+                    }
                     for message in &messages {
                         report.findings.push(format!("{}: {message}", case.id));
                     }
                     report.pending.push((case.clone(), messages));
-                    continue;
+                    return true;
                 }
                 Err(RunError::Fatal(error)) => {
                     report.pending.push((case.clone(), why.clone()));
                     result = Err(error);
-                    break;
+                    return false;
                 }
                 Err(RunError::Pending {
                     message,
@@ -65,9 +73,9 @@ impl Batch {
                         self.faults.insert(case.id.clone(), fault);
                     }
                     if tree_changed {
-                        break;
+                        return false;
                     }
-                    continue;
+                    return true;
                 }
             };
             let result_id = match record(db, case, &run, platform) {
@@ -75,7 +83,7 @@ impl Batch {
                 Err(error) => {
                     report.pending.push((case.clone(), why.clone()));
                     result = Err(error);
-                    break;
+                    return false;
                 }
             };
             let seconds = run.duration_ms as f64 / 1000.0;
@@ -98,8 +106,9 @@ impl Batch {
                 why: why.clone(),
                 duration_ms: run.duration_ms,
             });
-        }
-        report.pending.extend(remaining.cloned());
+            true
+        });
+        report.pending.extend_from_slice(&cases[attempted..]);
         report.remaining = report.pending.len();
         if !refusals.is_empty() {
             report.refusal = Some(refusals.join("\n"));

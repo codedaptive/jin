@@ -24,6 +24,8 @@ fn a_doc_test_replaces_a_matching_unversioned_203_observation() {
     db.set_recorded(&platform, 1).unwrap();
     let run = prove(&fixture, true, 0);
     assert_eq!(run["tests"][0]["test"], test);
+    assert_eq!(run["tests"][0]["why"], serde_json::json!(["missing Cargo build inputs"]));
+    assert!(run["findings"].to_string().contains("Reopened 1 test."), "{run}");
     assert_eq!(run["ran"], 1);
     assert_eq!(prove(&fixture, false, 0)["answered"], 1);
 }

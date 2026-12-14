@@ -19,10 +19,10 @@ fn relists_only_changed_roots() {
     let configs = [RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into(), "b".into()], program: None }];
     let runner = Fake { rows: vec![Row::new(WT, "b", "new")], ..Fake::default() };
     db.save_inventory("r:a", "match", &[Row::new(WT, "a", "new")], &["r:a/unit/lib::one".into()], &[]).unwrap();
-    let (tests, listed, _) = discover_all(&configs, &|_| &runner, &|roots| assert_eq!(roots, ["b"]), &|_| "new".into(), &db).unwrap();
+    let (tests, listed, _, _) = discover_all(&configs, &|_| &runner, &|roots| assert_eq!(roots, ["b"]), &|_| "new".into(), &db).unwrap();
     assert_eq!(tests[0].id, "r:a/unit/lib::one");
     assert_eq!(listed, ["r:b"]);
-    let (_, listed, _) =
+    let (_, listed, _, _) =
         discover_all(&configs, &|_| panic!("cached test listed"), &|roots| assert!(roots.is_empty()), &|_| "new".into(), &db).unwrap();
     assert!(listed.is_empty());
 }
@@ -35,7 +35,7 @@ fn one_ignored_finding_survives_cached_discovery() {
     db.save_inventory("r:a", "k", &[row.clone()], &[], &["r:a/unit/lib::skip".into()]).unwrap();
     let runner = Fake { rows: vec![row], ignored: vec!["r:b/unit/lib::other".into()], ..Default::default() };
     for expected in [vec!["r:b"], vec![]] {
-        let (tests, listed, finding) = discover_all(&configs, &|_| &runner, &|_| {}, &|r| r.hash.clone(), &db).unwrap();
+        let (tests, listed, finding, _) = discover_all(&configs, &|_| &runner, &|_| {}, &|r| r.hash.clone(), &db).unwrap();
         assert!(tests.is_empty());
         assert_eq!(listed, expected);
         assert_eq!(finding.unwrap(), "2 tests are marked ignored and never run: r:a/unit/lib::skip, r:b/unit/lib::other");
@@ -62,10 +62,28 @@ fn failed_listing_keeps_its_error_after_the_test_of_a_deleted_file() {
         group: None,
     })
     .unwrap();
-    let fault = Fake { listing_error: Some("4:trace lost".into()), ..Default::default() };
+    let fault = Fake { listing_error: Some(cjin_runner::ListingError::Fatal("4:trace lost".into())), ..Default::default() };
     let err = discover_all(&configs, &|_| &fault, &|_| {}, &|_| "-".into(), &db).unwrap_err();
     assert_eq!(err, "4:trace lost");
-    let runner = Fake { listing_error: Some("build failed: missing feature".into()), ..Default::default() };
+    let runner = Fake { listing_error: Some(cjin_runner::ListingError::Fatal("build failed: missing feature".into())), ..Default::default() };
     let err = discover_all(&configs, &|_| &runner, &|_| {}, &|_| "-".into(), &db).unwrap_err();
     assert_eq!(err, "1:r:t tests p/a.py, which no longer exists. Delete the test or point it at the new file.\nbuild failed: missing feature");
+}
+
+#[test]
+fn a_fault_leaves_prior_names_pending_and_does_not_block_another_source() {
+    let db = Memory::default();
+    let config = RunnerConfig { name: "r".into(), kind: "pytest".into(), roots: vec!["a".into(), "b".into()], program: None };
+    db.save_inventory("r:a", "old", &[Row::new(WT, "a", "old")], &["r:stale".into()], &[]).unwrap();
+    db.save_inventory("r:b", "match", &[Row::new(WT, "b", "now")], &["r:current".into()], &[]).unwrap();
+    let error = cjin_runner::ListingError::Pending { message: "trace lost".into(), tracer_fault: true, tests: vec![] };
+    let runner = Fake { listing_error: Some(error), ..Default::default() };
+    let (tests, listed, _, refused) = discover_all(&[config], &|_| &runner, &|_| {}, &|_| "now".into(), &db).unwrap();
+    assert!(listed.is_empty());
+    assert!(refused.tracer_fault);
+    assert_eq!(tests.len(), 1);
+    assert_eq!(tests[0].id, "r:current");
+    assert_eq!(refused.pending[0].0.id, "r:stale");
+    assert_eq!(refused.pending[0].1, ["r:a: trace lost"]);
+    assert_eq!(db.inventories_of("r:a").unwrap()[0].key, "old");
 }

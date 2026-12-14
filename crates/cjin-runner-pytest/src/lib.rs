@@ -3,7 +3,7 @@ use cjin_cases::{RunnerConfig, TestCase, TestKind};
 use cjin_execution::{begin, execute, Command, Execution};
 mod scans;
 use cjin_rows::DECL;
-use cjin_runner::{Discovery, RunError, Runner, TestRun};
+use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
 use std::time::Duration;
 /// Python source for programs that produce the pytest runner's scan records.
 pub const SCAN_WRITER: &str = include_str!("writer.py");
@@ -11,7 +11,7 @@ pub const SCAN_WRITER: &str = include_str!("writer.py");
 /// Uses the configured Python interpreter.
 pub struct Pytest<'a>(pub Execution<'a>);
 impl Runner for Pytest<'_> {
-    fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, String> {
+    fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
         let ctx = &self.0;
         let python = runner.program.clone().unwrap_or_else(|| "python3".to_string());
         let args: Vec<String> =
@@ -29,31 +29,37 @@ impl Runner for Pytest<'_> {
             Duration::from_secs(300),
             ctx.tools,
         );
-        if !run.unseen.is_empty() {
-            return Err(format!("4:the tracer could not see {} while listing {root}.", run.unseen.join(", ")));
-        }
-        if !matches!(run.code, Some(0) | Some(5)) {
-            let tail: Vec<&str> = run.output.lines().rev().take(20).collect();
-            return Err(format!(
-                "Listing {root} failed ({}):\n{}",
-                run.why,
-                tail.into_iter().rev().collect::<Vec<_>>().join("\n")
-            ));
-        }
         let tests: Vec<_> = run
             .output
             .lines()
             .filter_map(|line| line.strip_prefix("CJIN_NODE "))
             .map(|l| format!("{}:{l}", runner.name))
             .collect();
+        let pending = |message, tracer_fault| ListingError::Pending { message, tracer_fault, tests: tests.clone() };
+        if let Some(error) = cjin_execution::startup_error(root, &run.unseen) {
+            return Err(error.into());
+        }
+        if !run.unseen.is_empty() {
+            let fault = run.unseen.iter().any(|cause| !cause.ends_with(" (Protected)"));
+            return Err(pending(format!("the tracer could not see {} while listing {root}.", run.unseen.join(", ")), fault));
+        }
+        if !run.leftovers.is_empty() {
+            return Err(pending(format!("Listing {root} left child processes running {:?}.", run.leftovers), false));
+        }
+        if !matches!(run.code, Some(0) | Some(5)) {
+            let tail: Vec<&str> = run.output.lines().rev().take(20).collect();
+            return Err(pending(format!(
+                "Listing {root} failed ({}):\n{}", run.why, tail.into_iter().rev().collect::<Vec<_>>().join("\n")
+            ), true));
+        }
         let count = run.output.lines().find_map(|l| l.strip_prefix("CJIN_COUNT ")?.parse::<usize>().ok());
         if count != Some(tests.len()) {
-            return Err(format!("4:incomplete pytest listing for {root}."));
+            return Err(pending(format!("incomplete pytest listing for {root}."), true));
         }
         let read = ctx.read_rows(&run);
         if let Some(file) = read.untracked.first() {
             let message = cjin_execution::untracked_read(&format!("Listing {root}"), file);
-            return Err(format!("3:{message}"));
+            return Err(pending(message, false));
         }
         let mut rows = read.rows;
         rows.extend(ctx.evaluator.list_rows(root));

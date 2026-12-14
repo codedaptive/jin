@@ -20,9 +20,6 @@ pub struct Command {
 pub fn begin(ctx: &Execution<'_>) -> std::time::SystemTime {
     // Taken before any row is hashed, so an edit between hashing and running is caught too.
     let started = std::time::SystemTime::now();
-    if let Some(events) = ctx.events {
-        events();
-    }
     ctx.evaluator.forget();
     started
 }
@@ -53,8 +50,8 @@ pub fn execute(
     }
     causes.sort_unstable();
     causes.dedup();
-    if causes.iter().any(|e| e.ends_with(" (TracerCannotStart)") || e.ends_with(" (TraceForbidden)")) {
-        return Err(RunError::Fatal(format!("4:{}: the tracer could not start for {}. Check tracing permissions.", case.id, causes.join(", "))));
+    if let Some(error) = super::startup_error(&case.id, &run.unseen) {
+        return Err(RunError::Fatal(error));
     }
     let (outcome, why) = match (&case.kind, run.code) {
         (_, None) => ("error".to_string(), run.why.clone()),
@@ -79,7 +76,7 @@ pub fn execute(
     }
     let compiled = graph.iter().flat_map(|(_, rows)| rows);
     let inputs: Vec<Row> = rows.iter().chain(compiled).chain(&read.rows).cloned().collect();
-    let edited = changed.or_else(|| ctx.evaluator.changed_since(&inputs, started)).or_else(|| watched_change(ctx, &inputs));
+    let edited = changed.or_else(|| ctx.evaluator.changed_since(&inputs, started)).or_else(|| watched_change(ctx, &inputs, started));
     let refusal = refusal.or_else(|| read.untracked.first().map(|file| super::untracked_read(&case.id, file)));
     super::check::observations(&case.id, &causes, scans.err(), &run.leftovers, edited, refusal)?;
     if graph.is_none() && !shared.is_empty() {
@@ -131,9 +128,9 @@ fn inert_program(unseen: &str) -> Option<&str> {
 
 /// The first input of the test a file event named while it ran (a listed folder counts when an entry in it
 /// changed). A lost event counts as a change of everything.
-fn watched_change(ctx: &Execution<'_>, inputs: &[Row]) -> Option<String> {
+fn watched_change(ctx: &Execution<'_>, inputs: &[Row], started: std::time::SystemTime) -> Option<String> {
     use cjin_rows::{LIST, STAT, WT};
-    let (changed, lost) = (ctx.events?)();
+    let (changed, lost) = (ctx.events?)(started);
     if lost {
         return Some("the worktree (a file event was lost)".into());
     }

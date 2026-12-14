@@ -31,11 +31,11 @@ pub struct TraceInputs<'a> {
 pub struct Execution<'a> {
     pub config: &'a JinConfig,
     pub tracked: &'a BTreeSet<String>,
-    pub evaluator: &'a dyn RowSource,
+    pub evaluator: &'a (dyn RowSource + Sync),
     pub state: &'a Path,
-    pub tracer: &'a dyn Tracer,
+    pub tracer: &'a (dyn Tracer + Sync),
     pub tools: Option<&'a Path>,
-    pub events: Option<&'a dyn Fn() -> (BTreeSet<String>, bool)>,
+    pub events: Option<&'a (dyn Fn(std::time::SystemTime) -> (BTreeSet<String>, bool) + Sync)>,
 }
 
 impl Execution<'_> {
@@ -48,6 +48,12 @@ impl Execution<'_> {
         }
         read
     }
+}
+
+/// A tracer that cannot start makes every source unsafe to run.
+pub fn startup_error(unit: &str, unseen: &[String]) -> Option<String> {
+    unseen.iter().any(|e| e.ends_with(" (TracerCannotStart)") || e.ends_with(" (TraceForbidden)"))
+        .then(|| format!("4:{unit}: the tracer could not start for {}. Check tracing permissions.", unseen.join(", ")))
 }
 
 /// An untracked input prevents both discovery and test recording (detail §5.2).

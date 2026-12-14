@@ -21,7 +21,7 @@ fn fixture(errors: &[(&str, RunError)], expected: &[&str], calls: &[&str], exit:
     let store = Memory::default();
     let mut report = Report::default();
     let mut batch = Batch::default();
-    let mut launched = Vec::new();
+    let launched = std::sync::Mutex::new(Vec::new());
     let cases: Vec<_> = ["first"]
         .into_iter()
         .chain(errors.iter().map(|e| e.0))
@@ -40,9 +40,9 @@ fn fixture(errors: &[(&str, RunError)], expected: &[&str], calls: &[&str], exit:
         "host",
         &cases,
         &mut report,
-        || true,
+        1, || true,
         |case| {
-            launched.push(case.id.clone());
+            launched.lock().unwrap().push(case.id.clone());
             if let Some((_, error)) = errors.iter().find(|(id, _)| *id == case.id) {
                 return Err(error.clone());
             }
@@ -57,7 +57,7 @@ fn fixture(errors: &[(&str, RunError)], expected: &[&str], calls: &[&str], exit:
             })
         },
     );
-    assert_eq!(launched, calls);
+    assert_eq!(launched.into_inner().unwrap(), calls);
     for (test, error) in errors {
         if let RunError::Pending { fault, .. } = error {
             assert_eq!(batch.faults.get(*test), fault.as_ref());

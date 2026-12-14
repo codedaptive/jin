@@ -9,9 +9,9 @@ use cjin_discovery::discover_all;
 use cjin_evaluator::platform;
 use cjin_batch::Batch;
 use cjin_feedback::tests_per_package;
-use cjin_limits::{batch_message, batch_totals, fitting, TEST_DEADLINE, WALL};
+use cjin_limits::{fitting, TEST_DEADLINE, WALL};
 use cjin_plan::recheck_answers;
-use cjin_report::finish::{changed_files, exit_code, file_counts};
+use cjin_report::finish::exit_code;
 use cjin_report::Report;
 use cjin_rows::RowSource;
 use cjin_store::*;
@@ -50,46 +50,47 @@ fn prove_once(
     args: &ProveArgs, started: Instant, report: &mut Report, ctx: &crate::context::Context,
     db: &cjin_store_db::Database, batch: &mut Batch,
 ) -> Result<(), String> {
+    let jobs = super::jobs::jobs(args.record)?;
     let changes = cjin_evaluator::watch::Changes::new(&ctx.repo.top)?;
     let error = |e| format!("4:cannot watch {}: {e}", ctx.repo.top.display());
     let mut watch = notify::recommended_watcher(changes.clone()).map_err(error)?;
     watch.watch(&ctx.repo.top, notify::RecursiveMode::Recursive).map_err(error)?;
     if !args.record && !db.is_recorded(&platform()).map_err(|e| format!("4:{e}"))? {
+        if !db.registrations_index()?.is_empty() {
+            return Err("3:Recording is incomplete on this machine. Resume with ccjin prove --record.".into());
+        }
         return Err("3:This repository is not recorded on this machine. ccjin prove --record.".into());
     }
-    let events = || changes.take();
+    let events = |started| changes.since(started);
     let mut runners = crate::runners::Runners::new(ctx, db, &events);
-    let (tests, _relisted, ignored) = discover_all(
+    let (tests, _relisted, ignored, refused) = discover_all(
         &ctx.config.runners,
         &|kind| runners.select(kind),
         &|roots| runners.cargo.prebuild_cargo(roots),
         &|r| ctx.evaluator.current(r),
         db,
     )?;
-    report.inventory = tests.len();
+    if !refused.messages.is_empty() {
+        batch.tracer_fault = refused.tracer_fault;
+        batch.refused += refused.messages.len();
+        report.refusal = Some(refused.messages.join("\n"));
+    }
+    let gone = !refused.findings.is_empty();
+    report.findings.extend(refused.findings);
+    report.pending = refused.pending;
+    report.inventory = tests.len() + report.pending.len();
     let per_package = tests_per_package(&tests);
     let mut planned = plan(&|row| ctx.evaluator.current(row), db, tests)?;
+    report.findings.extend(planned.upgrade_notice());
     report.answered = std::mem::take(&mut planned.answered);
-    report.remaining = planned.to_run.len();
+    report.remaining = planned.to_run.len() + report.pending.len();
     if let Some(message) = ignored {
         db.save_finding("ignored", "", &[], &message)?;
         report.findings.push(message);
     }
     let fit = fitting(&planned.estimate_ms);
     let batched = fit < planned.to_run.len();
-    let announce = !args.is_batch()
-        && !planned.to_run.is_empty()
-        && (!planned.environment_only || args.plan)
-        && (batched || db.continuing_proof().map_err(|e| format!("4:{e}"))?);
-    if args.json && (announce || (args.is_batch() && batched)) {
-        let (minutes, count) = batch_totals(&planned.estimate_ms);
-        report.batches = Some(cjin_report::Batches { tests: planned.to_run.len(), minutes, count, files: file_counts(&planned.to_run) });
-    } else if !args.json && announce {
-        let changed = changed_files(&file_counts(&planned.to_run));
-        if let Some(message) = batch_message(&planned.estimate_ms, &changed) {
-            println!("{message}");
-        }
-    }
+    super::finish::announce(args, report, || db.continuing_proof(), &planned, batched)?;
     if args.plan {
         runners.cargo.finish_builds();
         if !args.json {
@@ -98,20 +99,25 @@ fn prove_once(
             }
         }
         report.feedback = planned_feedback(&runners.cargo, ctx, db, &planned.to_run, &per_package)?;
-        report.pending = planned.to_run;
+        report.pending.extend(planned.to_run);
+        if report.refusal.is_some() || gone {
+            report.exit = if report.refusal.is_none() { 1 } else { exit_code(report, batch.tracer_fault) };
+        }
         return Ok(());
     }
     if !args.is_batch() {
         if let Some(message) = planned.environment_refusal() {
-            report.exit = 3;
-            report.refusal = Some(message);
-            report.pending = planned.to_run;
+            let refusal = report.refusal.get_or_insert_with(String::new);
+            if !refusal.is_empty() { refusal.push('\n'); }
+            refusal.push_str(&message);
+            report.exit = exit_code(report, batch.tracer_fault);
+            report.pending.extend(planned.to_run);
             return Ok(());
         }
     }
     let cases = &planned.to_run[..fit];
-    runners.cargo.prebuild_selected(cases)?;
-    let result = batch.run(db, &platform(), cases, report, || started.elapsed() + TEST_DEADLINE <= WALL, |case| {
+    runners.cargo.prebuild_selected(cases, jobs)?;
+    let result = batch.run(db, &platform(), cases, report, jobs, || started.elapsed() + TEST_DEADLINE <= WALL, |case| {
         let config = ctx.config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
         runners.select(&config.kind).run(case)
     });
@@ -132,7 +138,10 @@ fn prove_once(
         }
     }
     report.exit = exit_code(report, batch.tracer_fault);
-    if args.record && report.remaining == 0 {
+    if gone && report.refusal.is_none() {
+        report.exit = 1;
+    }
+    if args.record && report.remaining == 0 && report.refusal.is_none() && !gone {
         db.set_recorded(&platform(), report.inventory as i64)?;
     }
     super::finish::save_invocation(db, args, report, batch.refused, started)
