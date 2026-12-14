@@ -1,6 +1,6 @@
 //! Drive the batch with one controlled response per test and verify both proof tables.
 use cjin_cases::{TestCase, TestKind};
-use cjin_execution::batch::Batch;
+use cjin_batch::Batch;
 use cjin_report::{finish::exit_code, Report};
 use cjin_rows::{Row, WT};
 use cjin_runner::{RunError, TestRun};
@@ -10,6 +10,7 @@ use store_memory::Memory;
 fn pending(message: &str, tracer_fault: bool, tree_changed: bool) -> RunError {
     RunError::Pending {
         message: message.into(),
+        fault: (!tree_changed).then(|| message.into()),
         tracer_fault,
         tree_changed,
     }
@@ -57,6 +58,11 @@ fn fixture(errors: &[(&str, RunError)], expected: &[&str], calls: &[&str], exit:
         },
     );
     assert_eq!(launched, calls);
+    for (test, error) in errors {
+        if let RunError::Pending { fault, .. } = error {
+            assert_eq!(batch.faults.get(*test), fault.as_ref());
+        }
+    }
     match result {
         Ok(()) => assert_eq!(exit_code(&report, batch.tracer_fault), exit),
         Err(e) => assert_eq!(e, "4:startup failed"),
@@ -125,4 +131,11 @@ fn a_tracer_fault_wins_in_either_order_and_both_diagnoses_survive() {
 fn a_global_fault_stops_immediately() {
     let error = RunError::Fatal("4:startup failed".into());
     fixture(&[("start", error)], &["first"], &["first", "start"], 4);
+}
+
+#[test]
+fn unknown_test_does_not_stop_launches_or_count_as_a_trace_fault() {
+    let failure = RunError::unknown("missing");
+    let report = fixture(&[("missing", failure)], &["first", "last"], &["first", "missing", "last"], 3);
+    assert_eq!(report.refusal.as_deref(), Some("unknown test missing"));
 }

@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+cjin-batch = { path = "../cjin-batch" }
 cjin-evaluator = { path = "../cjin-evaluator" }
 ccsrv-db = { path = "../../../ccsrvlib/crates/ccsrv-db" }
 cjin-cases = { path = "../cjin-cases" }
@@ -29,3 +30,6 @@ cjin-tracer-procio = { path = "../cjin-tracer-procio" }
 cjin-tree = { path = "../cjin-tree" }
 serde_json = "1"
 notify = { version = "6", default-features = false, features = ["macos_fsevent"] }
+
+[dev-dependencies]
+rusqlite = "0.31"

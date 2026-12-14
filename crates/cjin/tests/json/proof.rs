@@ -8,8 +8,7 @@ use cjin_store_db::{open_store, Database};
 impl Fixture {
     pub(super) fn store(&self) -> Database {
         let repo = cjin_repo_git::open_repo(&std::env::current_dir().unwrap()).unwrap();
-        let path = self.0.join(repo.id);
-        open_store(path.to_str().unwrap(), OpenMode::Write).unwrap()
+        open_store(&self.0, &repo.id, OpenMode::Write).unwrap()
     }
 
     /// Reuse fifty answers and give the next ten changed tests a full batch of estimated time.

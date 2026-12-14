@@ -73,3 +73,45 @@ pub(super) fn missing_child() {
     assert!(child.wait().unwrap().success());
     fs::remove_file(reports().join(child.id().to_string())).unwrap();
 }
+
+mod publication;
+
+pub(super) fn child_test() {
+    match env::var("JIN_TRACE_HELPER_ROLE").unwrap().as_str() {
+        "leftovers" => leave_children(),
+        "fork" => publication::fork_child(),
+        _ => publication::spawn_child(),
+    }
+}
+
+/// The second child starts a new group, so only the trace connects it to its root.
+fn leave_children() {
+    use std::os::unix::process::CommandExt;
+    let mut pids = Vec::new();
+    for detached in [false, true] {
+        let mut cmd = Command::new("/bin/sleep");
+        if detached {
+            cmd.process_group(0);
+        }
+        pids.push(cmd.arg("20").spawn().unwrap().id().to_string());
+    }
+    fs::write(env::var_os("CHILD_PIDS").unwrap(), pids.join(" ")).unwrap();
+}
+
+#[test]
+fn both_group_and_reparented_children_are_reported_and_stopped() {
+    let logs = TempDir::new();
+    let mut cmd = helper_cmd("leftovers");
+    cmd.env.push(("CHILD_PIDS".into(), logs.path("pids").into()));
+    let run = run_traced(&spec(cmd, &logs), &CleanRun::default());
+    assert_eq!(run.report.outcome, Outcome::Exited { code: 0 });
+    let pids = fs::read_to_string(logs.path("pids")).unwrap();
+    let mut expected: Vec<u32> = pids.split_whitespace().map(|s| s.parse().unwrap()).collect();
+    expected.sort_unstable();
+    assert_eq!(run.leftovers, expected);
+    for pid in expected {
+        // SAFETY: signal zero only checks whether the reported process still exists.
+        assert_eq!(unsafe { libc::kill(pid as i32, 0) }, -1, "{pid} is still running");
+        assert_eq!(std::io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
+    }
+}

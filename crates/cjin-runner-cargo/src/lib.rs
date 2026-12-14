@@ -95,7 +95,7 @@ impl Runner for Cargo<'_> {
             let built = std::fs::metadata(binary).and_then(|m| m.modified()).map_err(|e| format!("{}: {e}", binary.display()))?;
             if let Some(file) = ctx.evaluator.changed_since(&compiled, built) {
                 let why = format!("{file} changed after {} was built. Prove again when nothing is editing the tree.", case.id);
-                return Err(RunError::Pending { message: why, tracer_fault: false, tree_changed: true });
+                return Err(RunError::Pending { message: why, fault: None, tracer_fault: false, tree_changed: true });
             }
             rows.extend(compiled);
             let copy = validated_copy(ctx, binary)?;

@@ -7,6 +7,9 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+
 [target.'cfg(windows)'.dependencies]
 # Win32_Foundation: HANDLE and CloseHandle; Win32_Security: CreateJobObjectW's attributes;
 # Win32_System_JobObjects: the job object, its kill-on-close limit, accounting and termination;

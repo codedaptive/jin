@@ -1,19 +1,9 @@
-//! `stop_tree`: stop a run's whole process tree, by process id, never by name.
-//!
-//! It stops a run that Jin ends (hung, over the limit) and the leftovers of a run whose program has exited (the
-//! child is then a zombie, not yet reaped). The tree is found in a snapshot of the process table by `tree_of`: the
-//! child's process group and every process under the child or under a group member. Known limit: a process that left
-//! the group and was reparented to init before the first snapshot is not reached; one reparented after it but before
-//! the fresh read that precedes the KILL gets SIGTERM only.
-//!
-//! No sibling unit tests: it signals real processes, which a unit test may not. Its pure parts (`tree_of`,
-//! `signal_cmd`, `kill_group_cmd`) have their own; it is proved by the integration tests in `tests/run_logged.rs`.
-
+//! Stop the process tree while its root still owns the group id.
 use std::io;
 use std::num::NonZeroU32;
 use std::process::{Child, ExitStatus};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use crate::kill_group_cmd::kill_group_cmd;
 use crate::process_row::ProcessRow;
@@ -23,32 +13,53 @@ use crate::signal::Signal;
 use crate::signal_cmd::signal_cmd;
 use crate::tree_of::tree_of;
 
-/// Sends SIGTERM to every process of `child`'s tree in a first snapshot, children first, then to `child`; waits up
-/// to `grace`, polling every `tick`, for all of them to end. Then SIGKILLs the tree as a second snapshot shows it
-/// (children first, alive ones only), then `child`, then the child's process group (its id is the child's pid:
-/// `spawn_logged` makes the child a group leader). When that second snapshot cannot be read, only `child` and the
-/// group are killed. Returns the child's exit status once reaped. A tree with nothing alive (a zombie child and no
-/// leftovers) skips the wait.
-///
-/// The child must not be reaped before the call, and is reaped only at the end, after the group kill: until then
-/// its pid, and so its group id, cannot be reused by another process, so a tree found at the time of a signal never
-/// holds a stranger. First-snapshot pids serve only the TERM and the wait, never the KILL: one that ended during
-/// the grace may have been reused by then. An unreadable table counts every process as still alive, so the wait then
-/// runs the whole grace.
-pub(crate) fn stop_tree(child: &mut Child, grace: Duration, tick: Duration) -> io::Result<ExitStatus> {
+/// Stop live children first. Recheck ownership before escalating, including
+/// traced children that changed groups and were adopted by init.
+pub(crate) fn stop_tree(
+    child: &mut Child,
+    spec: &crate::RunSpec,
+    initial: Option<&[ProcessRow]>,
+    traced: &dyn Fn() -> Vec<u32>,
+    leftovers: &mut Vec<u32>,
+) -> io::Result<ExitStatus> {
     let root = child.id();
-    let mut tree = read_process_table().map_or_else(Vec::new, |rows| tree_of(&rows, root));
-    tree.push(root);
-    signal_each(&tree, Signal::Term);
-    let deadline = Instant::now() + grace;
-    while Instant::now() < deadline && any_alive(&tree) {
-        thread::sleep(tick);
+    let live = |rows: &[ProcessRow]| {
+        let mut known = traced();
+        #[cfg(target_os = "macos")]
+        if rows.is_empty() {
+            known.extend(crate::macos::processes::group(root));
+        }
+        let mut rows = rows.to_vec();
+        // Each adopted child seeds the walk for its own descendants.
+        for row in rows.iter_mut().filter(|r| known.contains(&r.pid)) {
+            row.pgid = root;
+        }
+        let mut tree = tree_of(&rows, root);
+        tree.retain(|&pid| is_alive(&rows, pid));
+        for pid in known.drain(..) {
+            if pid > 1 && pid != root && !tree.contains(&pid) {
+                tree.push(pid);
+            }
+        }
+        tree
+    };
+    let snapshot = || live(&read_process_table().unwrap_or_default());
+    let mut tree = initial.map_or_else(snapshot, live);
+    leftovers.extend_from_slice(&tree);
+    if initial.is_none() || !tree.is_empty() {
+        tree.push(root);
+        signal_each(&tree, Signal::Term);
+        let deadline = Instant::now() + spec.kill_grace;
+        while Instant::now() < deadline && any_alive(&tree) {
+            thread::sleep(spec.tick);
+        }
+        let mut kill = snapshot();
+        leftovers.extend_from_slice(&kill);
+        leftovers.sort_unstable();
+        leftovers.dedup();
+        kill.push(root);
+        signal_each(&kill, Signal::Kill);
     }
-    let mut kill = read_process_table().map_or_else(Vec::new, |rows| {
-        tree_of(&rows, root).into_iter().filter(|&pid| is_alive(&rows, pid)).collect()
-    });
-    kill.push(root);
-    signal_each(&kill, Signal::Kill);
     if let Some(pgid) = NonZeroU32::new(root) {
         let _ = run(&kill_group_cmd(pgid));
     }
@@ -64,7 +75,13 @@ fn signal_each(pids: &[u32], signal: Signal) {
 
 /// Whether any of `pids` is alive in a fresh table; true when the table cannot be read.
 fn any_alive(pids: &[u32]) -> bool {
-    read_process_table().is_none_or(|rows| pids.iter().any(|&pid| is_alive(&rows, pid)))
+    if let Some(rows) = read_process_table() {
+        return pids.iter().any(|&pid| is_alive(&rows, pid));
+    }
+    #[cfg(target_os = "macos")]
+    return pids.iter().any(|&pid| crate::macos::processes::live(pid).is_some());
+    #[cfg(not(target_os = "macos"))]
+    true
 }
 
 /// Alive: listed and not a zombie (a zombie has ended and only waits to be reaped).

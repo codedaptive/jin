@@ -18,7 +18,8 @@ use crate::kept_env::kept_env;
 use crate::measured::Measured;
 use crate::outcome::Outcome;
 use crate::remove_scratch_home::remove_scratch_home;
-use crate::run_clean_measured::run_clean_measured;
+use crate::run_clean_watched::run_clean_watched;
+use crate::watch_run::watch_run;
 use crate::trace::macos::parse_report::parse_report;
 use crate::trace::macos::report_record::ReportRecord;
 use crate::trace::macos::trace_env::{trace_env, INTACT, LIBRARY, REPORTS};
@@ -41,7 +42,15 @@ pub(crate) fn run_traced_macos(spec: &RunSpec, clean: &CleanRun) -> Measured<Tra
     let requested = std::env::var_os("JIN_TRACE_DIR").is_some()
         && !value("JIN_TOOLS").is_some_and(|path| !path.is_empty());
     traced.cmd.env.extend(trace_env(&folder.join(LIBRARY), &reports, existing.as_deref()));
-    let Measured { run: report, other_load } = run_clean_measured(&traced, clean);
+    let mut leftovers = Vec::new();
+    let since = SystemTime::now();
+    let Measured { run: report, other_load } = run_clean_watched(&traced, clean, |spec, child, start| {
+        let detached = || {
+            let (records, _) = read_reports(&reports, false);
+            super::detached::detached(&reports, &records, since)
+        };
+        watch_run(spec, child, start, &detached, &mut leftovers)
+    });
     let root = match report.outcome {
         Outcome::NotInstalled | Outcome::CouldNotStart { .. } => None,
         _ => Some(root_program(spec, kept.as_deref())),
@@ -54,7 +63,7 @@ pub(crate) fn run_traced_macos(spec: &RunSpec, clean: &CleanRun) -> Measured<Tra
     if let Err(error) = remove_scratch_home(&folder) {
         let _ = writeln!(io::stderr(), "could not remove the trace folder {}: {error}", folder.display());
     }
-    Measured { run: TracedRun { report, read, kinds, unseen }, other_load }
+    Measured { run: TracedRun { report, read, kinds, leftovers, unseen }, other_load }
 }
 
 /// Makes `jin-trace-<pid>-<nanos>-<counter>` under the system temp folder, its `reports` folder (both mode 0700,
@@ -93,7 +102,13 @@ fn root_program(spec: &RunSpec, kept: Option<&[(OsString, OsString)]>) -> PathBu
 fn read_reports(reports: &Path, requested: bool) -> (Vec<(u32, Vec<ReportRecord>)>, bool) {
     let Ok(entries) = fs::read_dir(reports) else { return (Vec::new(), false) };
     let mut found = Vec::new();
-    let mut complete = reports.join(INTACT).is_file();
+    // A fork may have no parent launch record. Its abandoned, unlinked start
+    // still loses the trace. A kill after linking leaves two names for one file.
+    use std::os::unix::fs::MetadataExt;
+    let mut complete = reports.join(INTACT).is_file() && reports.parent().and_then(|dir| fs::read_dir(dir).ok())
+        .is_some_and(|mut entries| entries.all(|entry| entry.is_ok_and(|e| {
+            !e.file_name().as_encoded_bytes().starts_with(b"starting-") || e.metadata().is_ok_and(|m| m.nlink() > 1)
+        })));
     for entry in entries {
         let Ok(entry) = entry else {
             complete = false;

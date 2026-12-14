@@ -17,7 +17,7 @@ pub(crate) fn forget(args: &[String]) -> i32 {
     };
     let done = (|| -> Result<usize, String> {
         let ctx = open_context()?;
-        let db = open_store(&ctx.repo.id, OpenMode::Write)?;
+        let db = open_store(&ctx.state_folder, &ctx.repo.id, OpenMode::Write)?;
         let regs = db.all_registrations()?;
         let keys: Vec<String> = regs
             .by_test

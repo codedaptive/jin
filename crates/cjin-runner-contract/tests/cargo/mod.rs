@@ -21,14 +21,8 @@ fn one() {
 "#;
 
 /// Use the compiling toolchain even when the outer run gives the test a scratch home.
-fn prepare(top: &Path, state: &Path) {
+fn prepare(top: &Path) {
     let bin = Path::new(env!("CARGO")).parent().unwrap();
-    let path = env::var_os("PATH").unwrap();
-    env::set_var("PATH", env::join_paths([bin.to_path_buf()].into_iter().chain(env::split_paths(&path))).unwrap());
-    env::set_var("CARGO", env!("CARGO"));
-    env::set_var("CARGO_NET_OFFLINE", "true");
-    env::set_var("CARGO_TARGET_DIR", top.join("target"));
-    env::set_var("CARGO_HOME", state.join("cargo-home"));
     fs::create_dir_all(top.join(".cargo")).unwrap();
     let config = format!(
         r#"[net]
@@ -55,10 +49,25 @@ codegen-units = 1
 
 #[test]
 fn cargo_lists_and_runs_one_case() {
+    if env::var_os("JIN_CARGO_FIXTURE").is_none() {
+        let bin = Path::new(env!("CARGO")).parent().unwrap();
+        let path = env::var_os("PATH").unwrap();
+        let home = tempfile::tempdir().unwrap();
+        let output = std::process::Command::new(env::current_exe().unwrap())
+            .args(["--exact", "cargo::cargo_lists_and_runs_one_case"])
+            .env("JIN_CARGO_FIXTURE", "1")
+            .env("PATH", env::join_paths([bin.to_path_buf()].into_iter().chain(env::split_paths(&path))).unwrap())
+            .env("CARGO", env!("CARGO")).env("CARGO_NET_OFFLINE", "true")
+            .env_remove("CARGO_TARGET_DIR").env("CARGO_HOME", home.path())
+            .output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"), "{output:?}");
+        return;
+    }
     let tracked = [".cargo/config.toml", "sample/Cargo.toml", "sample/Cargo.lock", "sample/input", "sample/src/lib.rs"];
     fixture("cargo", &tracked, |ctx| {
         let top = ctx.evaluator.top();
-        prepare(top, ctx.state);
+        prepare(top);
         let config = &ctx.config.runners[0];
         let visible = ["sample/src/lib.rs".to_owned()].into();
         let cargo = Cargo::new(ctx, &visible);

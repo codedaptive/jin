@@ -1,7 +1,8 @@
 //! Reuse a matching inventory or ask its runner for a new listing.
 use cjin_cases::RunnerConfig;
 use cjin_cases::TestCase;
-use cjin_diff::{diff_rows, registration_key};
+use cjin_diff::diff_rows;
+use cjin_rows::registration_key;
 use cjin_rows::Row;
 use cjin_rows::{ABSENT, WT};
 use cjin_runner::Runner;

@@ -209,6 +209,7 @@ name = "cjin"
 version = "2.0.0"
 dependencies = [
  "ccsrv-db",
+ "cjin-batch",
  "cjin-cases",
  "cjin-config",
  "cjin-depth",
@@ -231,6 +232,7 @@ dependencies = [
  "cjin-tracer-procio",
  "cjin-tree",
  "notify",
+ "rusqlite",
  "serde_json",
 ]
 
@@ -240,6 +242,18 @@ version = "2.0.0"
 dependencies = [
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "cjin-batch"
+version = "2.0.0"
+dependencies = [
+ "cjin-cases",
+ "cjin-report",
+ "cjin-rows",
+ "cjin-runner",
+ "cjin-store",
+ "store-memory",
 ]
 
 [[package]]
@@ -271,7 +285,6 @@ name = "cjin-diff"
 version = "2.0.0"
 dependencies = [
  "cjin-rows",
- "sha2 0.10.9",
 ]
 
 [[package]]
@@ -302,16 +315,12 @@ name = "cjin-execution"
 version = "2.0.0"
 dependencies = [
  "cjin-cases",
- "cjin-diff",
  "cjin-evaluator",
  "cjin-limits",
  "cjin-outcome",
- "cjin-report",
  "cjin-rows",
  "cjin-runner",
- "cjin-store",
  "cjin-tracer",
- "store-memory",
  "tempfile",
  "tracer-fake",
 ]
@@ -383,6 +392,7 @@ name = "cjin-rows"
 version = "2.0.0"
 dependencies = [
  "sha1",
+ "sha2 0.10.9",
 ]
 
 [[package]]
@@ -1314,6 +1324,7 @@ dependencies = [
 name = "procio"
 version = "2.0.0"
 dependencies = [
+ "libc",
  "windows-sys 0.61.2",
 ]
 

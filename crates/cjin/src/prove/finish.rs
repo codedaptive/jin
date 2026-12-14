@@ -38,13 +38,17 @@ pub(super) fn save_invocation(
     db.save_invocation(&call)
 }
 
-/// Only consecutive proofs with the same test and diagnosis warrant an owner finding.
+/// Only consecutive attempts at the same test with the same diagnosis warrant an owner finding.
 pub(super) fn repeats(db: &dyn History, faults: &cjin_store::Faults, report: &mut Report) -> Result<(), String> {
-    let previous = db.replace_faults(faults)?;
+    if report.ran.is_empty() && faults.is_empty() {
+        return Ok(());
+    }
+    let completed: Vec<_> = report.ran.iter().map(|r| r.case.id.as_str()).collect();
+    let previous = db.update_faults(&completed, faults)?;
     for (test, message) in faults {
         if previous.get(test) == Some(message) {
             let finding = format!("Owner action needed after two consecutive attempts. {message}");
-            db.save_feedback("repeated fault", std::slice::from_ref(test), &finding)?;
+            db.save_feedback(cjin_store::REPEATED_FAULT, std::slice::from_ref(test), &finding)?;
             report.findings.push(finding);
         }
     }

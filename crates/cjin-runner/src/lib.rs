@@ -28,7 +28,20 @@ pub struct TestRun {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RunError {
     Fatal(String),
-    Pending { message: String, tracer_fault: bool, tree_changed: bool },
+    Pending {
+        message: String,
+        /// Only failures of the tracer and programs it could not see count towards a repeat.
+        fault: Option<String>,
+        tracer_fault: bool,
+        tree_changed: bool,
+    },
+}
+
+impl RunError {
+    /// The selected test disappeared, so only this test needs to be tried again.
+    pub fn unknown(id: &str) -> Self {
+        Self::Pending { message: format!("unknown test {id}"), fault: None, tracer_fault: false, tree_changed: false }
+    }
 }
 
 impl From<String> for RunError {

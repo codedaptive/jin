@@ -7,10 +7,9 @@ use support::{both, run};
 #[test]
 fn concurrent_observations_survive() {
     let dir = tempfile::tempdir().unwrap();
-    std::env::set_var("CJIN_STATE_DIR", dir.path());
     let memory = Memory::default();
     concurrent(|| memory.clone());
-    concurrent(|| open_store("proof", OpenMode::Write).unwrap());
+    concurrent(|| open_store(dir.path(), "proof", OpenMode::Write).unwrap());
 }
 fn concurrent<S: Store>(connect: impl Fn() -> S + Sync) {
     let barrier = std::sync::Barrier::new(2);
@@ -64,14 +63,20 @@ fn claims_exclude_live_owners_only() {
 }
 
 #[test]
-fn only_the_previous_proof_supplies_faults_and_none_are_evidence() {
+fn only_a_new_attempt_changes_a_tests_fault_or_retires_its_finding() {
     both(|db| {
-        let first = [("a".into(), "missing".into()), ("b".into(), "lost".into())].into();
+        let first: Faults = [("a".into(), "missing".into()), ("b".into(), "lost".into())].into();
         let next = [("a".into(), "unseen".into())].into();
-        assert!(db.replace_faults(&first).unwrap().is_empty());
-        assert_eq!(db.replace_faults(&next).unwrap(), first);
-        assert_eq!(db.replace_faults(&Faults::new()).unwrap(), next);
-        assert!(db.replace_faults(&first).unwrap().is_empty());
+        assert!(db.update_faults(&[], &first).unwrap().is_empty());
+        for id in ["a", "b"] {
+            db.save_feedback(REPEATED_FAULT, &[id.into()], id).unwrap();
+        }
+        assert_eq!(db.update_faults(&["c"], &next).unwrap(), first);
+        assert_eq!(db.findings().unwrap(), [(REPEATED_FAULT.into(), "b".into())]);
+        let previous = db.update_faults(&["a", "b"], &Faults::new()).unwrap();
+        assert_eq!(previous["b"], "lost");
+        assert_eq!(previous["a"], "unseen");
+        assert!(db.update_faults(&[], &first).unwrap().is_empty());
         assert!(db.registrations_index().unwrap().is_empty());
         assert!(db.all_observations().unwrap().is_empty());
         assert!(db.findings().unwrap().is_empty());

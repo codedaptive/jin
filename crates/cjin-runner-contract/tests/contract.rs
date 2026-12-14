@@ -43,7 +43,9 @@ fn check(runner: &dyn Runner, config: &RunnerConfig, id: &str, extra: &[&str], i
     assert!(result.rows.contains(row), "{:?}", result.rows);
     let unknown = TestCase::parse(&format!("{id}_missing"), config).unwrap();
     match runner.run(&unknown) {
-        Err(RunError::Fatal(e)) => assert!(e.contains(&unknown.id), "{e}"),
+        Err(RunError::Pending { message, fault: None, tracer_fault: false, tree_changed: false }) => {
+            assert!(message.contains(&unknown.id), "{message}");
+        }
         Err(other) => panic!("{other:?}"),
         Ok(r) => panic!("unknown test accepted: {r:?}"),
     }
@@ -63,7 +65,7 @@ fn check_fault(runner: &dyn Runner, config: &RunnerConfig, id: &str, cause: &str
     let error = runner.run(&TestCase::parse(id, config).unwrap()).unwrap_err();
     match (cause, error) {
         (START, RunError::Fatal(reason)) => assert!(reason.contains(START)),
-        (LOST, RunError::Pending { message, tracer_fault: true, tree_changed: false }) => {
+        (LOST, RunError::Pending { message, tracer_fault: true, tree_changed: false, .. }) => {
             assert!(message.contains(id) && message.contains(LOST), "{message}");
         }
         (_, other) => panic!("{id} reported {other:?} for {cause}"),
@@ -72,7 +74,7 @@ fn check_fault(runner: &dyn Runner, config: &RunnerConfig, id: &str, cause: &str
 
 fn check_refusal(runner: &dyn Runner, config: &RunnerConfig, id: &str) {
     let error = runner.run(&TestCase::parse(id, config).unwrap()).unwrap_err();
-    assert!(matches!(error, RunError::Pending { message, tracer_fault: false, tree_changed: false } if message.contains(UNSEEN)));
+    assert!(matches!(error, RunError::Pending { message, tracer_fault: false, tree_changed: false, .. } if message.contains(UNSEEN)));
 }
 
 #[test]
@@ -92,10 +94,10 @@ fn fake_lists_and_runs_one_case() {
     let mut runner = runner_fake::Fake { rows: vec![row.clone()], results: [(id.into(), Ok(result))].into(), ..Default::default() };
     check(&runner, &config.runners[0], id, &[], &[], &row);
     runner.results.insert(id.into(), Err(RunError::Pending {
-        message: format!("{id}: the tracer could not see {UNSEEN}"), tracer_fault: false, tree_changed: false,
+        message: format!("{id}: the tracer could not see {UNSEEN}"), fault: Some(UNSEEN.into()), tracer_fault: false, tree_changed: false,
     }));
     check_refusal(&runner, &config.runners[0], id);
-    let lost = RunError::Pending { message: format!("{id}: {LOST}"), tracer_fault: true, tree_changed: false };
+    let lost = RunError::Pending { message: format!("{id}: {LOST}"), fault: Some(LOST.into()), tracer_fault: true, tree_changed: false };
     for (cause, error) in [(LOST, lost), (START, RunError::Fatal(START.into()))] {
         runner.results.insert(id.into(), Err(error));
         check_fault(&runner, &config.runners[0], id, cause);

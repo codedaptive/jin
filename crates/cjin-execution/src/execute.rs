@@ -70,7 +70,7 @@ pub fn execute(
     let compiled = graph.iter().flat_map(|(_, rows)| rows);
     let inputs: Vec<Row> = rows.iter().chain(compiled).chain(&read.rows).cloned().collect();
     let edited = ctx.evaluator.changed_since(&inputs, started).or_else(|| watched_change(ctx, &inputs));
-    super::check::observations(&case.id, &causes, scans.err(), edited, read.untracked.first())?;
+    super::check::observations(&case.id, &causes, scans.err(), &run.leftovers, edited, read.untracked.first())?;
     if graph.is_none() && !shared.is_empty() {
         let members: Vec<_> = read.rows.iter()
             .filter(|r| r.kind == cjin_rows::STAT && shared.contains(&ctx.evaluator.top().join(&r.name)))
@@ -83,7 +83,7 @@ pub fn execute(
     let in_group: std::collections::BTreeSet<(String, String)> = graph_rows.iter().map(|r| (r.kind.clone(), r.name.clone())).collect();
     rows.extend(read.rows.into_iter().filter(|r| !in_group.contains(&(r.kind.clone(), r.name.clone()))));
     let group = graph.map(|(name, members)| {
-        let row = cjin_diff::group_row(&name, &members);
+        let row = cjin_rows::group_row(&name, &members);
         rows.push(row.clone());
         (name, row.hash, members)
     });
@@ -98,7 +98,7 @@ pub fn execute(
             }
         };
         if missing {
-            return Err(format!("unknown test {}", case.id).into());
+            return Err(RunError::unknown(&case.id));
         }
     }
     Ok(TestRun { outcome, why, output: run.output, duration_ms: run.wall.as_millis() as i64, rows, group, imports: vec![] })

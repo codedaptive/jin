@@ -82,6 +82,7 @@ impl Tracer for Procio {
                     )
                 })
                 .collect(),
+            leftovers: run.leftovers,
             unseen,
         }
     }

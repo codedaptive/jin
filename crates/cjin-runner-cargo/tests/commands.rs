@@ -17,8 +17,21 @@ fn script(path: &Path, body: &str) {
 
 #[test]
 fn builds_all_configured_roots_and_parses_compiler_and_libtest_output() {
-    let tmp = tempfile::tempdir().unwrap();
-    let dir = tmp.path().canonicalize().unwrap();
+    let Some(dir) = env::var_os("JIN_COMMANDS_FIXTURE") else {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().canonicalize().unwrap();
+        let top = dir.join("work");
+        let output = std::process::Command::new(env::current_exe().unwrap())
+            .args(["--exact", "builds_all_configured_roots_and_parses_compiler_and_libtest_output"])
+            .env("JIN_COMMANDS_FIXTURE", dir)
+            .env("CARGO", top.join("cargo"))
+            .env("PATH", top)
+            .output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"), "{output:?}");
+        return;
+    };
+    let dir = std::path::PathBuf::from(dir);
     let top = dir.join("work");
     fs::create_dir_all(top.join("a/src")).unwrap();
     fs::create_dir_all(top.join("b")).unwrap();
@@ -67,8 +80,6 @@ esac"#
 esac"#,
     );
     fs::write(binary.with_extension("d"), "suite.d: ignore\nsuite: a/src/lib.rs a/src/checks.rs ../local\\ source.rs ../missing\n").unwrap();
-    env::set_var("CARGO", top.join("cargo"));
-    env::set_var("PATH", &top);
     let config = JinConfig {
         runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into(), "b".into()], program: None }],
         ..Default::default()

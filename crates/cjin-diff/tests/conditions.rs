@@ -1,15 +1,5 @@
 use cjin_diff::*;
-use cjin_rows::{Row, GROUP, WT};
-#[test]
-fn keys_ignore_order_and_repeats_but_include_state() {
-    let a = Row::new(WT, "a", "1");
-    let b = Row::new(WT, "b", "2");
-    let k = registration_key(&[a.clone(), b.clone()]);
-    assert_eq!(k, registration_key(&[b.clone(), a.clone(), a.clone()]));
-    assert_ne!(k, registration_key(&[a, Row::new(WT, "b", "3")]));
-    assert_eq!(group_row("g", &[b.clone()]).kind, GROUP);
-    assert_eq!(group_row("g", &[b.clone()]).hash, registration_key(&[b]));
-}
+use cjin_rows::{registration_key, Row, GROUP, WT};
 #[test]
 fn diff_names_only_changed_inputs() {
     let rows = [Row::new(WT, "a", "1"), Row::new(WT, "b", "2")];

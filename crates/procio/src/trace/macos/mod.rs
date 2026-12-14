@@ -2,6 +2,8 @@
 //! reading of the reports it writes.
 
 #[cfg(target_os = "macos")]
+mod detached;
+#[cfg(target_os = "macos")]
 pub(crate) mod parse_report;
 pub(crate) mod report_record;
 pub(crate) mod resolve_read;

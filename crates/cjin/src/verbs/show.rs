@@ -13,7 +13,7 @@ pub(crate) fn show(args: &[String]) -> i32 {
     let gaps = args.iter().any(|a| a == "--gaps");
     let shown = (|| -> Result<Vec<String>, String> {
         let ctx = open_context()?;
-        let db = open_store(&ctx.repo.id, OpenMode::ReadOnly)?;
+        let db = open_store(&ctx.state_folder, &ctx.repo.id, OpenMode::ReadOnly)?;
         if gaps {
             let regs = db.all_registrations()?;
             let groups = db.all_groups()?;

@@ -6,16 +6,31 @@ use ccsrv_db::text_of;
 use ccsrv_db::Db;
 use cjin_store::*;
 use sha2::{Digest, Sha256};
+
+/// Feedback is unique per kind and ordered list of tests.
+fn feedback_id(kind: &str, joined: &str) -> String {
+    let digest = Sha256::digest(format!("{kind}\n{joined}").as_bytes());
+    digest.iter().take(12).map(|b| format!("{b:02x}")).collect()
+}
+
 impl History for Database {
-    fn replace_faults(&self, faults: &Faults) -> Result<Faults, String> {
+    fn update_faults(&self, completed: &[&str], faults: &Faults) -> Result<Faults, String> {
         self.0.write(|store| {
             let mut previous = Faults::new();
             for row in store.query("last_faults", None, &[], None, None).map_err(Db::kit)? {
                 let test = text_of(&row, "test");
-                if !faults.contains_key(&test) {
-                    store.delete("last_faults", &eq("last_faults", "test", &test)).map_err(Db::kit)?;
-                }
                 previous.insert(test, text_of(&row, "message"));
+            }
+            for test in completed {
+                if previous.contains_key(*test) {
+                    store.delete("last_faults", &eq("last_faults", "test", test)).map_err(Db::kit)?;
+                }
+            }
+            for test in completed.iter().copied().chain(faults.keys().map(String::as_str)) {
+                if !faults.contains_key(test) || previous.get(test) != faults.get(test) {
+                    let id = feedback_id(REPEATED_FAULT, test);
+                    store.delete("findings", &eq("findings", "id", &id)).map_err(Db::kit)?;
+                }
             }
             for (test, message) in faults {
                 let row = values(&[("test", test), ("message", message)], &[]);
@@ -28,8 +43,7 @@ impl History for Database {
     /// Stores the feedback as a finding whose id is the hash of its kind and tests, so the same feedback is kept once.
     fn save_feedback(&self, kind: &str, tests: &[String], message: &str) -> Result<(), String> {
         let joined = tests.join("\n");
-        let digest = Sha256::digest(format!("{kind}\n{joined}").as_bytes());
-        let id: String = digest.iter().take(12).map(|b| format!("{b:02x}")).collect();
+        let id = feedback_id(kind, &joined);
         self.0
             .write(|store| {
                 let row = values(

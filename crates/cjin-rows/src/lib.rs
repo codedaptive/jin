@@ -76,3 +76,27 @@ pub trait RowSource {
     /// Finds a worktree input edited during a build or test.
     fn changed_since(&self, rows: &[Row], started: SystemTime) -> Option<String>;
 }
+
+/// The hash of `rows`, sorted and without repeats: two runs that read the same inputs in the same states share
+/// a key.
+pub fn registration_key(rows: &[Row]) -> String {
+    let mut sorted: Vec<&Row> = rows.iter().collect();
+    sorted.sort();
+    sorted.dedup();
+    let mut hasher = sha2::Sha256::new();
+    for row in sorted {
+        for field in [&row.kind, &row.name, &row.hash] {
+            hasher.update(field.as_bytes());
+            hasher.update([0u8]);
+        }
+        hasher.update(b"\n");
+    }
+    hasher.finalize().iter().take(16).map(|b| format!("{b:02x}")).collect()
+}
+
+/// One row standing for `members` (a package's whole local compilation graph, shared by every test of the package):
+/// its name, and as its hash the digest of the members' hashes. A registration holds this one row; the members are
+/// stored once per (name, hash).
+pub fn group_row(name: &str, members: &[Row]) -> Row {
+    Row::new(GROUP, name, registration_key(members))
+}

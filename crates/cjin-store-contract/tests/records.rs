@@ -111,9 +111,8 @@ fn show_and_proven_read_a_b4bba42e_store_without_migration() {
     let config = dir.path().join("jin.toml");
     std::fs::write(&config, "[[runner]]\nname='p'\nkind='pytest'\nroots=['sample']").unwrap();
     let repo = cjin_repo_git::open_repo(&std::env::current_dir().unwrap()).unwrap();
-    let name = dir.path().join(repo.id);
-    let id = name.to_str().unwrap();
-    let db = open_store(id, ccsrv_db::OpenMode::Write).unwrap();
+    let id = &repo.id;
+    let db = open_store(dir.path(), id, ccsrv_db::OpenMode::Write).unwrap();
     let hash = cjin_rows::blob_id(&std::fs::read(repo.top.join("Cargo.toml")).unwrap());
     let rows = [Row::new(WT, "Cargo.toml", hash)];
     let mut saved = run("k", "pass", &rows);
@@ -123,7 +122,7 @@ fn show_and_proven_read_a_b4bba42e_store_without_migration() {
     drop(db);
 
     // Both newer tables must remain absent on a read-only open.
-    let path = store_path(id).unwrap();
+    let path = store_path(dir.path(), id);
     rusqlite::Connection::open(&path).unwrap().execute_batch("DROP TABLE imports; DROP TABLE last_faults;").unwrap();
     let binary = std::env::var_os("CJIN_BIN").expect("set CJIN_BIN to the release cjin");
     for (verb, expected) in [("show", saved.test), ("proven", "proven: 1 tests pass.")] {

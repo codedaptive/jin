@@ -1,0 +1,15 @@
+[package]
+name = "cjin-batch"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+cjin-cases = { path = "../cjin-cases" }
+cjin-store = { path = "../cjin-store" }
+cjin-report = { path = "../cjin-report" }
+cjin-rows = { path = "../cjin-rows" }
+cjin-runner = { path = "../cjin-runner" }
+
+[dev-dependencies]
+store-memory = { path = "../store-memory" }

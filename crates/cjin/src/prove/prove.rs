@@ -7,7 +7,7 @@ use crate::context::open_context;
 use ccsrv_db::OpenMode;
 use cjin_discovery::discover_all;
 use cjin_evaluator::platform;
-use cjin_execution::batch::Batch;
+use cjin_batch::Batch;
 use cjin_feedback::tests_per_package;
 use cjin_limits::{batch_message, batch_totals, fitting, TEST_DEADLINE, WALL};
 use cjin_plan::recheck_answers;
@@ -32,7 +32,7 @@ pub(crate) fn prove(args: &ProveArgs) -> i32 {
 
 fn prove_inner(args: &ProveArgs, started: Instant, report: &mut Report) -> Result<(), String> {
     let ctx = open_context()?;
-    let db = open_store(&ctx.repo.id, OpenMode::Write).map_err(|e| format!("4:{e}"))?;
+    let db = open_store(&ctx.state_folder, &ctx.repo.id, OpenMode::Write).map_err(|e| format!("4:{e}"))?;
     let kind = if args.record { "record" } else { "tool-changed" };
     let pid = std::process::id() as i64;
     let claim = args.is_batch() && !args.plan;
@@ -42,11 +42,8 @@ fn prove_inner(args: &ProveArgs, started: Instant, report: &mut Report) -> Resul
     let mut batch = Batch::default();
     let result = prove_once(args, started, report, &ctx, &db, &mut batch);
     let history = if args.plan { Ok(()) } else { super::finish::repeats(&db, &batch.faults, report) };
-    if claim {
-        db.release_batch(kind, pid)?;
-    }
-    history?;
-    result
+    let release = if claim { db.release_batch(kind, pid) } else { Ok(()) };
+    result.and(history).and(release)
 }
 
 fn prove_once(
@@ -143,5 +140,5 @@ fn prove_once(
     if args.record && report.remaining == 0 {
         db.set_recorded(&platform(), report.inventory as i64)?;
     }
-    super::finish::save_invocation(db, args, report, batch.faults.len(), started)
+    super::finish::save_invocation(db, args, report, batch.refused, started)
 }

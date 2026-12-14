@@ -5,7 +5,6 @@ use cjin_config::config_from_text;
 use cjin_evaluator::Evaluator;
 use cjin_repo::Repository;
 use cjin_repo_git::{git_lines, open_repo, read_tree, Git};
-use cjin_store_db::store_path;
 use cjin_tree::CommitTree;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -18,6 +17,7 @@ pub(crate) struct Context {
     pub tracked: BTreeSet<String>,
     pub visible: BTreeSet<String>,
     pub evaluator: Evaluator,
+    pub state_folder: PathBuf,
     pub state: PathBuf,
     pub tools: Option<PathBuf>,
 }
@@ -37,13 +37,14 @@ pub(crate) fn open_context() -> Result<Context, String> {
     let repo = open_repo(&cwd)?;
     let config = load_config(&repo.top)?;
     let cjin_repo::Files { tracked, mut visible } = Git.files(&repo.top).map_err(|e| format!("4:{e}"))?;
-    let state = state_dir(&repo.id)?;
+    let state_folder = state_folder()?;
+    let state = state_folder.join(&repo.id);
     std::fs::create_dir_all(&state).map_err(|e| format!("4:{}: {e}", state.display()))?;
-    let private = state.parent().unwrap_or(&state).canonicalize().map_err(|e| format!("4:{e}"))?;
+    let private = state_folder.canonicalize().map_err(|e| format!("4:{e}"))?;
     visible.retain(|p| !repo.top.join(p).starts_with(&private));
     let evaluator = Evaluator::with_visible(&repo.top, CommitTree::from_paths(visible.iter())).excluding(private);
     let tools = tool_copies::tool_copies(&state);
-    Ok(Context { repo, config, tracked, visible, evaluator, state, tools })
+    Ok(Context { repo, config, tracked, visible, evaluator, state_folder, state, tools })
 }
 
 /// The context of `commit` in the repository holding the current folder: that commit's `jin.toml`, its files as the
@@ -59,14 +60,25 @@ pub(crate) fn open_context_at(commit: &str) -> Result<Context, String> {
     let config = config_from_text(&text.join("\n"), Path::new(&format!("{commit}:jin.toml")))?;
     let tree = read_tree(&repo.top, &full)?;
     let tracked = tree.states.iter().filter(|(_, s)| s.as_str() != "d").map(|(p, _)| p.clone()).collect();
-    let state = state_dir(&repo.id)?;
+    let state_folder = state_folder()?;
+    let state = state_folder.join(&repo.id);
     let evaluator = Evaluator::at_commit(&repo.top, tree);
     let visible = std::collections::BTreeSet::clone(&tracked);
-    Ok(Context { repo, config, tracked, visible, evaluator, state, tools: None })
+    Ok(Context { repo, config, tracked, visible, evaluator, state_folder, state, tools: None })
 }
 
-/// Private tools and caches sit beside the repository database.
-fn state_dir(id: &str) -> Result<std::path::PathBuf, String> {
-    let db = store_path(id).map_err(|e| format!("4:{e}"))?;
-    db.parent().map(|p| p.join(id)).ok_or_else(|| "4:no state folder".into())
+/// All caches and the database share the same state folder for this invocation.
+pub(crate) fn state_folder() -> Result<PathBuf, String> {
+    if let Some(dir) = std::env::var_os("CJIN_STATE_DIR").filter(|d| !d.is_empty()) {
+        return Ok(PathBuf::from(dir));
+    }
+    let base = if cfg!(windows) {
+        std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
+    } else {
+        std::env::var_os("XDG_STATE_HOME")
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/state")))
+    };
+    base.map(|b| b.join("ccjin")).ok_or_else(|| "4:No home folder for the database; set CJIN_STATE_DIR.".into())
 }

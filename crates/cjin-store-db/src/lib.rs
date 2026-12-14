@@ -14,13 +14,13 @@ use ccsrv_db::persistence_kit::StoragePredicate;
 use ccsrv_db::{text_of, Db, OpenMode};
 use predicates::{keys, values};
 use schema::schema;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// The database of repository `repository_id`, opened for writing (created when missing) or read-only (never
 /// created). Err is the message for exit 4. A database written before `row_hashes` existed gets it filled from
 /// the reverse index on its first writing open.
-pub fn open_store(repository_id: &str, mode: OpenMode) -> Result<Database, String> {
-    let path = store_path(repository_id)?;
+pub fn open_store(state: &Path, repository_id: &str, mode: OpenMode) -> Result<Database, String> {
+    let path = store_path(state, repository_id);
     let db = Db::open(&path, &schema(mode), mode).map_err(|e| e.to_string())?;
     if mode == OpenMode::Write {
         fill_row_hashes(&db)?;
@@ -47,20 +47,7 @@ fn fill_row_hashes(db: &Db) -> Result<(), String> {
     .map_err(|e| e.to_string())
 }
 
-/// `<state>/ccjin/<repository id>.db`, outside every worktree: `<state>` is `CJIN_STATE_DIR` when set, else
-/// `$XDG_STATE_HOME`, else `~/.local/state` (`%LOCALAPPDATA%` on Windows).
-pub fn store_path(repository_id: &str) -> Result<PathBuf, String> {
-    let file = format!("{repository_id}.db");
-    if let Some(dir) = std::env::var_os("CJIN_STATE_DIR").filter(|d| !d.is_empty()) {
-        return Ok(PathBuf::from(dir).join(file));
-    }
-    let base = if cfg!(windows) {
-        std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
-    } else {
-        std::env::var_os("XDG_STATE_HOME")
-            .map(PathBuf::from)
-            .filter(|p| p.is_absolute())
-            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/state")))
-    };
-    base.map(|b| b.join("ccjin").join(file)).ok_or_else(|| "No home folder for the database; set CJIN_STATE_DIR.".into())
+/// The repository database in the caller's state folder.
+pub fn store_path(state: &Path, repository_id: &str) -> PathBuf {
+    state.join(format!("{repository_id}.db"))
 }

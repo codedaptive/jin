@@ -19,6 +19,6 @@ impl Runner for Fake {
         Ok(Discovery { ignored: self.ignored.clone(), rows: self.rows.clone(), tests: self.results.keys().cloned().collect() })
     }
     fn run(&self, case: &TestCase) -> Result<TestRun, RunError> {
-        self.results.get(&case.id).cloned().unwrap_or_else(|| Err(format!("unknown test {}", case.id).into()))
+        self.results.get(&case.id).cloned().unwrap_or_else(|| Err(RunError::unknown(&case.id)))
     }
 }

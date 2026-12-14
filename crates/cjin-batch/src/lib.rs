@@ -1,7 +1,7 @@
 //! Running the planned tests one at a time.
 
 use cjin_cases::TestCase;
-use cjin_diff::registration_key;
+use cjin_rows::registration_key;
 use cjin_report::{Ran, Report};
 use cjin_runner::{RunError, TestRun};
 use cjin_store::*;
@@ -10,6 +10,7 @@ use cjin_store::*;
 #[derive(Default)]
 pub struct Batch {
     pub imports: ImportsByTest,
+    pub refused: usize,
     pub faults: Faults,
     pub tracer_fault: bool,
 }
@@ -27,6 +28,7 @@ impl Batch {
         mut run: impl FnMut(&TestCase) -> Result<TestRun, RunError>,
     ) -> Result<(), String> {
         let mut remaining = cases.iter();
+        let mut refusals = Vec::new();
         let mut result = Ok(());
         while let Some((case, why)) = remaining.next() {
             if !ready() {
@@ -42,19 +44,31 @@ impl Batch {
                 }
                 Err(RunError::Pending {
                     message,
+                    fault,
                     tracer_fault,
                     tree_changed,
                 }) => {
                     report.pending.push((case.clone(), why.clone()));
                     self.tracer_fault |= tracer_fault;
-                    self.faults.insert(case.id.clone(), message);
+                    self.refused += 1;
+                    refusals.push(message);
+                    if let Some(fault) = fault {
+                        self.faults.insert(case.id.clone(), fault);
+                    }
                     if tree_changed {
                         break;
                     }
                     continue;
                 }
             };
-            let result_id = record(db, case, &run, platform)?;
+            let result_id = match record(db, case, &run, platform) {
+                Ok(id) => id,
+                Err(error) => {
+                    report.pending.push((case.clone(), why.clone()));
+                    result = Err(error);
+                    break;
+                }
+            };
             let seconds = run.duration_ms as f64 / 1000.0;
             if !run.imports.is_empty() {
                 self.imports.insert(case.id.clone(), run.imports);
@@ -78,8 +92,8 @@ impl Batch {
         }
         report.pending.extend(remaining.cloned());
         report.remaining = report.pending.len();
-        if !self.faults.is_empty() {
-            report.refusal = Some(self.faults.values().cloned().collect::<Vec<_>>().join("\n"));
+        if !refusals.is_empty() {
+            report.refusal = Some(refusals.join("\n"));
         }
         result
     }

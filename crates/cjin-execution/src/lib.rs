@@ -1,5 +1,4 @@
 //! Run a prepared test and decide whether its result can be recorded.
-pub mod batch;
 mod check;
 mod execute;
 use cjin_cases::JinConfig;

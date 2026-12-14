@@ -31,7 +31,7 @@ fn proven_inner(args: &[String], report: &mut Report) -> Result<(), String> {
         Some(commit) => crate::context::open_context_at(commit)?,
         None => open_context()?,
     };
-    let db = open_store(&ctx.repo.id, OpenMode::ReadOnly)?;
+    let db = open_store(&ctx.state_folder, &ctx.repo.id, OpenMode::ReadOnly)?;
     let mut tests = Vec::new();
     for runner in &ctx.config.runners {
         for root in &runner.roots {

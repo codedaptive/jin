@@ -79,12 +79,13 @@ fn a_missing_record_is_retried_and_the_second_fault_reaches_the_owner() {
     fixture.pytest(3, "pass");
     let fixed = fixture.run(&["prove", "--record"], 0);
     assert_eq!(fixed["ran"], 1);
+    assert!(!fixture.findings().contains("repeated fault"));
     assert_eq!(fixed["tests"][2]["test"], id);
     assert_eq!(fixture.run(&["prove"], 0)["answered"], 3);
 }
 
 #[test]
-fn a_different_diagnosis_or_an_intervening_proof_breaks_the_streak() {
+fn a_different_diagnosis_breaks_the_streak_but_a_skipped_test_keeps_it() {
     let fixture = Fixture::new();
     fixture.run(&["prove", "--record"], 0);
     fixture.pytest(1, "sys.exit(0)");
@@ -97,5 +98,41 @@ fn a_different_diagnosis_or_an_intervening_proof_breaks_the_streak() {
     fixture.run(&["prove"], 0);
     fixture.pytest(1, "open(sys.argv[3], 'wb').close(); sys.exit(0)");
     fixture.run(&["prove"], 4);
-    assert!(!fixture.findings().contains("repeated fault"));
+    assert!(fixture.findings().contains("repeated fault"));
+}
+
+#[test]
+fn a_failed_record_keeps_pending_work_and_outranks_a_failed_history_write() {
+    let fixture = Fixture::new();
+    fixture.pytest(4, "if sys.argv[-1].endswith('test_2'): sys.exit(0)");
+    drop(fixture.store());
+    let repo = cjin_repo_git::open_repo(&std::env::current_dir().unwrap()).unwrap();
+    let path = cjin_store_db::store_path(&fixture.0, &repo.id);
+    rusqlite::Connection::open(path).unwrap().execute_batch("
+        CREATE TRIGGER recording BEFORE INSERT ON observations WHEN NEW.test LIKE '%test_3'
+        BEGIN SELECT RAISE(ABORT, 'recording failed'); END;
+        CREATE TRIGGER history BEFORE INSERT ON last_faults
+        BEGIN SELECT RAISE(ABORT, 'history failed'); END;
+    ").unwrap();
+    let report = fixture.run(&["prove", "--record"], 4);
+    let message = report["refusal"].as_str().unwrap();
+    assert!(message.contains("cannot read pytest scans") && message.contains("recording failed"), "{message}");
+    assert!(!message.contains("history failed"));
+    assert_eq!(report["ran"], 1);
+    assert_eq!(report["remaining"], 3);
+    assert_eq!(report["tests"].as_array().unwrap().len(), 4);
+    assert_eq!(fixture.store().all_observations().unwrap().len(), 1);
+}
+
+#[test]
+fn a_live_child_refuses_only_its_test_with_a_fix() {
+    let fixture = Fixture::new();
+    fixture.pytest(2, "if sys.argv[-1].endswith('test_1'): import subprocess; subprocess.Popen(['/bin/sleep', '20'])");
+    let report = fixture.run(&["prove", "--record"], 3);
+    assert_eq!(report["ran"], 1);
+    assert_eq!(report["remaining"], 1);
+    assert_eq!(report["tests"][0]["test"], "p:sample.py::test_2");
+    let message = report["refusal"].as_str().unwrap();
+    assert!(message.contains("test_1 left child") && message.contains("wait for every child"), "{message}");
+    assert!(!fixture.store().registrations_index().unwrap().contains_key("p:sample.py::test_1"));
 }

@@ -6,17 +6,13 @@ publish.workspace = true
 
 [dependencies]
 cjin-cases = { path = "../cjin-cases" }
-cjin-diff = { path = "../cjin-diff" }
 cjin-limits = { path = "../cjin-limits" }
 cjin-outcome = { path = "../cjin-outcome" }
-cjin-store = { path = "../cjin-store" }
-cjin-report = { path = "../cjin-report" }
 cjin-rows = { path = "../cjin-rows" }
 cjin-runner = { path = "../cjin-runner" }
 cjin-tracer = { path = "../cjin-tracer" }
 
 [dev-dependencies]
 cjin-evaluator = { path = "../cjin-evaluator" }
-store-memory = { path = "../store-memory" }
 tempfile = "3"
 tracer-fake = { path = "../tracer-fake" }

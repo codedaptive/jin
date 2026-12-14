@@ -6,6 +6,7 @@ pub(super) fn observations(
     id: &str,
     unseen: &[&str],
     scans: Option<String>,
+    leftovers: &[u32],
     edited: Option<String>,
     untracked: Option<&String>,
 ) -> Result<(), RunError> {
@@ -23,6 +24,12 @@ pub(super) fn observations(
     if tracer_fault {
         reasons.push("Repeat the same command. If it recurs, report this tracer fault to Jin's creator.".into());
     }
+    let fault = (!reasons.is_empty()).then(|| reasons.join(" "));
+    if !leftovers.is_empty() {
+        reasons.push(format!(
+            "{id} left child processes running {leftovers:?}. Stop and wait for every child before the test ends."
+        ));
+    }
     if let Some(file) = &edited {
         reasons.push(format!("{file} changed while {id} ran. Prove again when nothing is editing the tree."));
     } else if reasons.is_empty() {
@@ -33,5 +40,5 @@ pub(super) fn observations(
     if reasons.is_empty() {
         return Ok(());
     }
-    Err(RunError::Pending { message: reasons.join(" "), tracer_fault, tree_changed: edited.is_some() })
+    Err(RunError::Pending { message: reasons.join(" "), fault, tracer_fault, tree_changed: edited.is_some() })
 }

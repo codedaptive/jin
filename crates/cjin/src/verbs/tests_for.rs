@@ -15,7 +15,7 @@ pub(crate) fn tests_for(args: &[String]) -> i32 {
     let files: Vec<&String> = args.iter().filter(|a| !a.starts_with("--")).collect();
     let answer = (|| -> Result<Vec<serde_json::Value>, String> {
         let repo = open_repo(&std::env::current_dir().map_err(|e| e.to_string())?)?;
-        let db = open_store(&repo.id, OpenMode::ReadOnly)?;
+        let db = open_store(&crate::context::state_folder()?, &repo.id, OpenMode::ReadOnly)?;
         let evaluator = Evaluator::new(&repo.top);
         let observations = db.all_observations()?;
         let mut tests = Vec::new();

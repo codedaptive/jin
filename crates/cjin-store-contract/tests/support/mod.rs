@@ -8,8 +8,7 @@ use store_memory::Memory;
 pub(super) fn both(check: impl Fn(&dyn Store)) {
     check(&Memory::default());
     let dir = tempfile::tempdir().unwrap();
-    std::env::set_var("CJIN_STATE_DIR", dir.path());
-    check(&open_store("proof", OpenMode::Write).unwrap());
+    check(&open_store(dir.path(), "proof", OpenMode::Write).unwrap());
 }
 pub(super) fn run<'a>(key: &'a str, outcome: &'a str, rows: &'a [Row]) -> SavedRun<'a> {
     SavedRun { test: "a", key, rows, duration_ms: 42, platform: "p", outcome, output: "log", caller: "test", imports: &[], group: None }

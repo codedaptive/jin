@@ -10,7 +10,7 @@ fn interrupted(body: &str) -> String {
         error = Pytest(ctx).run(&case).err();
     });
     match error {
-        Some(RunError::Pending { message, tracer_fault: true, tree_changed: false }) => message,
+        Some(RunError::Pending { message, tracer_fault: true, tree_changed: false, .. }) => message,
         other => panic!("expected a local trace fault, got {other:?}"),
     }
 }

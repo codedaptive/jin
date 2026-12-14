@@ -105,10 +105,21 @@ impl Report {
     /// constructor then leaves just the parent's launch, never an empty pid file.
     fn started_file(&self, pid: u32, start: &[u8]) -> io::Result<File> {
         let path = self.folder.join(pid.to_string());
-        if self.pid.load(Relaxed) == 0 {
+        if self.pid.load(Relaxed) != pid {
             // Stage beside reports, inside the private folder the runner removes.
-            let staging = self.folder.with_file_name(format!("starting-{pid}"));
-            let file = append_start(&staging, start, true)?;
+            let mut n = 0u64;
+            let (staging, file) = loop {
+                let staging = self.folder.with_file_name(format!("starting-{pid}-{n}"));
+                match append_start(&staging, start, true) {
+                    Ok(file) => break (staging, file),
+                    Err(e) if e.kind() == io::ErrorKind::AlreadyExists => n += 1,
+                    Err(e) => return Err(e),
+                }
+            };
+            // Only the selected nested trace pauses for the publication fault test.
+            if self.folder.with_file_name("delay-link").exists() {
+                std::thread::sleep(std::time::Duration::from_secs(5));
+            }
             let linked = std::fs::hard_link(&staging, &path);
             let _ = std::fs::remove_file(staging);
             match linked {
@@ -117,7 +128,7 @@ impl Report {
                 Err(e) => return Err(e),
             }
         }
-        // An exec must keep the previous image's records. Fork and reopen also append.
+        // An exec must keep the previous image's records. Reopening a descriptor also appends.
         append_start(&path, start, false)
     }
 }

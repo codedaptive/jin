@@ -64,13 +64,14 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     let mut read = BTreeSet::new();
     let mut kinds = std::collections::BTreeMap::new();
     let mut unseen = Vec::new();
+    let mut leftovers = Vec::new();
     let home = if clean.scratch_home {
         match make_scratch_home() {
             Ok(home) => Some(home),
             Err(error) => {
                 let reason = format!("could not make the scratch home: {error}");
                 let report = RunReport { outcome: Outcome::CouldNotStart { reason }, wall: start.elapsed(), cpu: None };
-                return Measured { run: TracedRun { report, read, kinds: Default::default(), unseen }, other_load: None };
+                return Measured { run: TracedRun { report, read, kinds: Default::default(), leftovers, unseen }, other_load: None };
             }
         }
     } else {
@@ -83,11 +84,11 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
         Err(outcome) => (outcome, None),
         Ok(TracedStart::Forbidden(mut child)) => {
             unseen.push(untraced(UnseenWhy::TraceForbidden));
-            watch_run(spec, &mut child, start)
+            watch_run(spec, &mut child, start, &|| vec![], &mut leftovers)
         }
         Ok(TracedStart::Traced(mut child)) => match Tracer::start(child.id() as i32) {
             Some(mut tracer) => {
-                let watched = watch_traced(spec, &mut tracer, start);
+                let watched = watch_traced(spec, &mut tracer, start, &mut leftovers);
                 read = tracer.read;
                 kinds = tracer.kinds;
                 unseen.append(&mut tracer.unseen);
@@ -95,7 +96,7 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
             }
             None => {
                 unseen.push(untraced(UnseenWhy::TracerCannotStart));
-                watch_run(spec, &mut child, start)
+                watch_run(spec, &mut child, start, &|| vec![], &mut leftovers)
             }
         },
     };
@@ -107,5 +108,5 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     let wall = start.elapsed();
     let after = read_machine_cpu();
     let other_load = other_load(before.as_ref(), after.as_ref(), cpu, wall);
-    Measured { run: TracedRun { report: RunReport { outcome, wall, cpu }, read, kinds, unseen }, other_load }
+    Measured { run: TracedRun { report: RunReport { outcome, wall, cpu }, read, kinds, leftovers, unseen }, other_load }
 }

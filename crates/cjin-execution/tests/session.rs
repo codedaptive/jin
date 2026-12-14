@@ -37,7 +37,8 @@ fn run(
 }
 
 fn pending(result: Result<TestRun, RunError>, fault: bool, changed: bool) -> String {
-    let RunError::Pending { message, tracer_fault, tree_changed } = result.unwrap_err() else { panic!("fatal error") };
+    let RunError::Pending { message, tracer_fault, tree_changed, fault: repeat } = result.unwrap_err() else { panic!("fatal error") };
+    assert_eq!(repeat.is_some(), fault || message.contains("(Protected)"), "{message}");
     assert_eq!((tracer_fault, tree_changed), (fault, changed), "{message}");
     message
 }
