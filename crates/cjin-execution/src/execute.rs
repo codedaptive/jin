@@ -4,7 +4,7 @@ use cjin_cases::{TestCase, TestKind};
 use cjin_limits::TEST_DEADLINE;
 use cjin_outcome::{cargo_outcome, pytest_outcome};
 use cjin_rows::{Row, DECL, ENV};
-use cjin_runner::TestRun;
+use cjin_runner::{RunError, TestRun};
 use std::path::PathBuf;
 
 /// A prepared test invocation and its compile-time inputs.
@@ -33,15 +33,25 @@ pub fn execute(
     started: std::time::SystemTime,
     command: Command,
     classify: impl FnOnce(super::TraceInputs<'_>) -> Result<(), String>,
-) -> Result<TestRun, String> {
+) -> Result<TestRun, RunError> {
     let Command { program, args, cwd, env, mut rows, mut graph } = command;
     rows.push(ctx.evaluator.now(DECL, "platform"));
     for var in &ctx.config.caller_env {
         rows.push(ctx.evaluator.now(ENV, var));
     }
     let mut run = ctx.tracer.trace(&program, &args, &cwd, &ctx.config.caller_env, &env, TEST_DEADLINE, ctx.tools);
-    if run.unseen.iter().any(|e| !e.ends_with(" (Protected)")) {
-        return Err(format!("4:the tracer could not see {}; its reads are unknown.", run.unseen.join(", ")));
+    let mut inert = Vec::new();
+    let mut causes = Vec::new();
+    for entry in &run.unseen {
+        match inert_program(entry) {
+            Some(path) => inert.push(path),
+            None => causes.push(entry.as_str()),
+        }
+    }
+    causes.sort_unstable();
+    causes.dedup();
+    if causes.iter().any(|e| e.ends_with(" (TracerCannotStart)") || e.ends_with(" (TraceForbidden)")) {
+        return Err(RunError::Fatal(format!("4:{}: the tracer could not start for {}. Check tracing permissions.", case.id, causes.join(", "))));
     }
     let (outcome, why) = match (&case.kind, run.code) {
         (_, None) => ("error".to_string(), run.why.clone()),
@@ -50,31 +60,17 @@ pub fn execute(
     };
     ctx.evaluator.forget();
     let mut shared = std::collections::BTreeSet::new();
-    classify(super::TraceInputs { reads: &mut run.reads, kinds: &mut run.kinds, shared: &mut shared })
-        .map_err(|error| {
-            if run.unseen.is_empty() { error } else { format!("{error}; the tracer could not see {}", run.unseen.join(", ")) }
-        })?;
+    let scans = classify(super::TraceInputs { reads: &mut run.reads, kinds: &mut run.kinds, shared: &mut shared });
     let read = ctx.evaluator.rows_from_reads(&run.reads, &run.kinds, ctx.tracked);
-    let mut unseen = Vec::new();
-    for entry in &run.unseen {
-        if let Some(path) = inert_program(entry) {
-            if !ctx.evaluator.private(std::path::Path::new(path)) {
-                rows.push(ctx.evaluator.now(cjin_rows::OUT, path));
-            }
-        } else {
-            unseen.push(entry.as_str());
+    for path in inert {
+        if !ctx.evaluator.private(std::path::Path::new(path)) {
+            rows.push(ctx.evaluator.now(cjin_rows::OUT, path));
         }
     }
     let compiled = graph.iter().flat_map(|(_, rows)| rows);
     let inputs: Vec<Row> = rows.iter().chain(compiled).chain(&read.rows).cloned().collect();
     let edited = ctx.evaluator.changed_since(&inputs, started).or_else(|| watched_change(ctx, &inputs));
-    let refused = if let Some(file) = edited {
-        Some(format!("{file} changed while {} ran. Prove again when nothing is editing the tree.", case.id))
-    } else if !unseen.is_empty() {
-        Some(format!("the tracer could not see {}; its reads are unknown.", unseen.join(", ")))
-    } else {
-        read.untracked.first().map(|f| super::untracked_read(&case.id, f))
-    };
+    super::check::observations(&case.id, &causes, scans.err(), edited, read.untracked.first())?;
     if graph.is_none() && !shared.is_empty() {
         let members: Vec<_> = read.rows.iter()
             .filter(|r| r.kind == cjin_rows::STAT && shared.contains(&ctx.evaluator.top().join(&r.name)))
@@ -93,7 +89,7 @@ pub fn execute(
     });
     rows.sort();
     rows.dedup_by(|a, b| a.kind == b.kind && a.name == b.name);
-    if refused.is_none() && outcome == "error" {
+    if outcome == "error" {
         let missing = match case.kind {
             TestKind::Cargo { .. } => run.code == Some(0) && run.output.lines().any(|l| l == "running 0 tests"),
             TestKind::Pytest { .. } => {
@@ -102,10 +98,10 @@ pub fn execute(
             }
         };
         if missing {
-            return Err(format!("unknown test {}", case.id));
+            return Err(format!("unknown test {}", case.id).into());
         }
     }
-    Ok(TestRun { outcome, why, output: run.output, duration_ms: run.wall.as_millis() as i64, rows, refused, group, imports: vec![] })
+    Ok(TestRun { outcome, why, output: run.output, duration_ms: run.wall.as_millis() as i64, rows, group, imports: vec![] })
 }
 
 /// Programs the tracer cannot see on macOS (the system protects them, and they are built for arm64e, which the

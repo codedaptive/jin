@@ -2,6 +2,7 @@
 
 mod common;
 mod nested_macos;
+mod startup;
 
 use common::TempDir;
 use procio::{run_traced, CleanRun, Cmd, Outcome, RunSpec, TracedRun, Unseen, UnseenWhy};
@@ -34,6 +35,10 @@ fn helper_cmd(role: &str) -> Cmd {
 #[ignore]
 fn helper_reads_files() {
     match std::env::var("JIN_TRACE_HELPER_ROLE").as_deref() {
+        Ok("missing child") => startup::missing_child(),
+        Ok("reap") => startup::reap(),
+        Ok("park") => std::thread::sleep(Duration::from_secs(10)),
+        Ok("truncate") => startup::truncate(),
         Ok("substitutions") => nested_macos::substitutions(),
         Ok("script") => nested_macos::script_run(),
         Ok("inherit") => {

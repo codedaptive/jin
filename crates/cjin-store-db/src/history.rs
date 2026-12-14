@@ -7,6 +7,24 @@ use ccsrv_db::Db;
 use cjin_store::*;
 use sha2::{Digest, Sha256};
 impl History for Database {
+    fn replace_faults(&self, faults: &Faults) -> Result<Faults, String> {
+        self.0.write(|store| {
+            let mut previous = Faults::new();
+            for row in store.query("last_faults", None, &[], None, None).map_err(Db::kit)? {
+                let test = text_of(&row, "test");
+                if !faults.contains_key(&test) {
+                    store.delete("last_faults", &eq("last_faults", "test", &test)).map_err(Db::kit)?;
+                }
+                previous.insert(test, text_of(&row, "message"));
+            }
+            for (test, message) in faults {
+                let row = values(&[("test", test), ("message", message)], &[]);
+                store.upsert("last_faults", row, &keys(&["test"])).map_err(Db::kit)?;
+            }
+            Ok(previous)
+        }).map_err(|e| e.to_string())
+    }
+
     /// Stores the feedback as a finding whose id is the hash of its kind and tests, so the same feedback is kept once.
     fn save_feedback(&self, kind: &str, tests: &[String], message: &str) -> Result<(), String> {
         let joined = tests.join("\n");

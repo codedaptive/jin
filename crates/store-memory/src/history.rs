@@ -27,6 +27,9 @@ impl Batches for Memory {
     }
 }
 impl History for Memory {
+    fn replace_faults(&self, faults: &Faults) -> Result<Faults, String> {
+        Ok(std::mem::replace(&mut self.0.lock().unwrap().faults, faults.clone()))
+    }
     fn save_feedback(&self, kind: &str, tests: &[String], message: &str) -> Result<(), String> {
         let mut state = self.0.lock().unwrap();
         state.findings.retain(|(k, _, t)| k != kind || t.as_deref() != Some(tests));

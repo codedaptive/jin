@@ -24,13 +24,15 @@ fn pytest_lists_and_runs_one_node() {
             output: "warning::not_a_node\nCJIN_NODE sample/test_a.py::test_one\nCJIN_COUNT 1\n".into(),
             ..Default::default()
         };
-        let tracer = Fake::new([listing, unseen()]);
+        let tracer = Fake::new([listing, unseen(UNSEEN), unseen(LOST), unseen(START)]);
         let runner = Pytest(Execution { tracer: &tracer, ..ctx });
         assert_eq!(runner.list(config, "sample").unwrap().tests, [ID]);
         let error = runner.run(&TestCase::parse(ID, config).unwrap()).err().unwrap();
-        assert!(error.starts_with("4:") && error.contains(UNSEEN), "{error}");
+        assert!(matches!(error, RunError::Pending { message, tracer_fault: true, .. } if message.contains(UNSEEN)));
+        check_fault(&runner, config, ID, LOST);
+        check_fault(&runner, config, ID, START);
         let calls = tracer.calls.lock().unwrap();
-        assert_eq!(calls.len(), 2);
+        assert_eq!(calls.len(), 4);
         for call in calls.iter() {
             assert_eq!(call.program, PYTHON);
             assert_eq!(&call.cwd, top);
@@ -80,7 +82,6 @@ fn incomplete_collection_never_replaces_an_inventory() {
 fn passing(ctx: Execution, id: &str) -> TestRun {
     let case = TestCase::parse(id, &ctx.config.runners[0]).unwrap();
     let result = Pytest(ctx).run(&case).unwrap();
-    assert_eq!(result.refused, None, "{}", result.output);
     assert_eq!(result.outcome, "pass", "{}", result.output);
     result
 }

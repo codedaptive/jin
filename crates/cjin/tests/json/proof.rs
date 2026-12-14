@@ -6,7 +6,7 @@ use cjin_store::{Batches, Inventories, Observations, SavedRun};
 use cjin_store_db::{open_store, Database};
 
 impl Fixture {
-    fn store(&self) -> Database {
+    pub(super) fn store(&self) -> Database {
         let repo = cjin_repo_git::open_repo(&std::env::current_dir().unwrap()).unwrap();
         let path = self.0.join(repo.id);
         open_store(path.to_str().unwrap(), OpenMode::Write).unwrap()

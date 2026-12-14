@@ -37,3 +37,16 @@ pub(super) fn save_invocation(
     };
     db.save_invocation(&call)
 }
+
+/// Only consecutive proofs with the same test and diagnosis warrant an owner finding.
+pub(super) fn repeats(db: &dyn History, faults: &cjin_store::Faults, report: &mut Report) -> Result<(), String> {
+    let previous = db.replace_faults(faults)?;
+    for (test, message) in faults {
+        if previous.get(test) == Some(message) {
+            let finding = format!("Owner action needed after two consecutive attempts. {message}");
+            db.save_feedback("repeated fault", std::slice::from_ref(test), &finding)?;
+            report.findings.push(finding);
+        }
+    }
+    Ok(())
+}

@@ -23,6 +23,11 @@ pub(super) fn local_packages(meta: &Value) -> HashMap<String, Package> {
         let (mut normal, mut dev) = (Vec::new(), Vec::new());
         for dep in node["deps"].as_array().into_iter().flatten() {
             let pkg = dep["pkg"].as_str().unwrap_or_default();
+            // A test can enable features on its own library with a path = "." dev-dependency.
+            // That library is already the start of the path.
+            if pkg == id {
+                continue;
+            }
             match local.get(pkg) {
                 Some((_, _, false)) => {}
                 _ => continue,

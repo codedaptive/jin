@@ -17,6 +17,7 @@ struct State {
     inventories: BTreeMap<Key, StoredInventory>,
     claims: HashMap<String, i64>,
     recorded: HashSet<String>,
+    faults: Faults,
     findings: Vec<(String, String, Option<Vec<String>>)>,
     invocations: Vec<(String, String, String, i64, i64, i64, i64, i64)>,
 }

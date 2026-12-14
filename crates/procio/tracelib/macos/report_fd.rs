@@ -8,7 +8,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::os::unix::io::{AsRawFd, FromRawFd};
 use std::os::unix::process::parent_id;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process;
 use std::sync::atomic::{AtomicI32, AtomicU32, AtomicU64, Ordering::Relaxed};
 
@@ -91,11 +91,8 @@ impl Report {
                 None => {}
             }
         }
-        let mut file = OpenOptions::new().append(true).create(true).mode(0o600).open(self.folder.join(pid.to_string()))?;
         let start = record_bytes(b'S', &[parent_id().to_string().as_bytes(), &executable_path().unwrap_or_default()]);
-        if file.write(&start)? != start.len() {
-            return Err(io::ErrorKind::WriteZero.into());
-        }
+        let file = self.started_file(pid, &start)?;
         let meta = file.metadata()?;
         self.dev.store(meta.dev(), Relaxed);
         self.ino.store(meta.ino(), Relaxed);
@@ -103,4 +100,33 @@ impl Report {
         self.fd.store(file.as_raw_fd(), Relaxed);
         Ok(ManuallyDrop::new(file))
     }
+
+    /// Publish a new process's report only when its start is complete. A kill in the
+    /// constructor then leaves just the parent's launch, never an empty pid file.
+    fn started_file(&self, pid: u32, start: &[u8]) -> io::Result<File> {
+        let path = self.folder.join(pid.to_string());
+        if self.pid.load(Relaxed) == 0 {
+            // Stage beside reports, inside the private folder the runner removes.
+            let staging = self.folder.with_file_name(format!("starting-{pid}"));
+            let file = append_start(&staging, start, true)?;
+            let linked = std::fs::hard_link(&staging, &path);
+            let _ = std::fs::remove_file(staging);
+            match linked {
+                Ok(()) => return Ok(file),
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(e) => return Err(e),
+            }
+        }
+        // An exec must keep the previous image's records. Fork and reopen also append.
+        append_start(&path, start, false)
+    }
+}
+
+/// One write keeps the start together even if several threads reopen the report.
+fn append_start(path: &Path, start: &[u8], exclusive: bool) -> io::Result<File> {
+    let mut file = OpenOptions::new().append(true).create(true).create_new(exclusive).mode(0o600).open(path)?;
+    if file.write(start)? != start.len() {
+        return Err(io::ErrorKind::WriteZero.into());
+    }
+    Ok(file)
 }

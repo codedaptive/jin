@@ -18,8 +18,14 @@ fn exec(pid: u32, program: &str, base: &str) -> ReportRecord {
     ReportRecord::Exec { pid, program: PathBuf::from(program), base: PathBuf::from(base) }
 }
 
-fn protected(programs: &[&str]) -> Vec<Unseen> {
-    programs.iter().map(|program| Unseen { program: PathBuf::from(program), why: UnseenWhy::Protected }).collect()
+fn expected(programs: &[&str]) -> Vec<Unseen> {
+    programs.iter().map(|program| Unseen {
+        program: PathBuf::from(program),
+        why: match *program {
+            "/bin/sh" | "/usr/bin/env" => UnseenWhy::Protected,
+            _ => UnseenWhy::ReadLost,
+        },
+    }).collect()
 }
 
 #[test]
@@ -96,6 +102,6 @@ fn traced_result_collects_reads_and_names_each_program_not_seen() {
         let read_expected: BTreeSet<PathBuf> = read_expected.into_iter().map(PathBuf::from).collect();
         let (read, kinds, unseen) = traced_result(&reports, parent, root.map(Path::new));
         assert!(kinds.values().all(|k| *k == crate::ReadKind::Open), "{name}");
-        assert_eq!((read, unseen), (read_expected, protected(&unseen_expected)), "{name}");
+        assert_eq!((read, unseen), (read_expected, expected(&unseen_expected)), "{name}");
     }
 }

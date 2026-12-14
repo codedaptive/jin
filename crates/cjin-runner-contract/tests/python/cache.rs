@@ -6,7 +6,6 @@ fn with_cache(check: impl FnOnce(&std::path::Path, TestRun)) {
         let case = TestCase::parse(ID, &ctx.config.runners[0]).unwrap();
         let result = Pytest(ctx).run(&case).unwrap();
         assert_eq!(result.outcome, "pass", "{}", result.output);
-        assert_eq!(result.refused, None);
         check(ctx.state, result);
     });
 }

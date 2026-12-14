@@ -9,12 +9,15 @@ fn interrupted(body: &str) -> String {
         let case = TestCase::parse(ID, &ctx.config.runners[0]).unwrap();
         error = Pytest(ctx).run(&case).err();
     });
-    error.expect("an interrupted trace returned a test result")
+    match error {
+        Some(RunError::Pending { message, tracer_fault: true, tree_changed: false }) => message,
+        other => panic!("expected a local trace fault, got {other:?}"),
+    }
 }
 
 #[test]
 fn missing_scans_are_a_tracer_fault() {
-    assert!(interrupted("pass").starts_with("4:cannot read pytest scans"));
+    assert!(interrupted("pass").contains("cannot read pytest scans"));
 }
 
 #[test]
@@ -23,7 +26,7 @@ fn truncated_scans_are_a_tracer_fault() {
     path = sys.orig_argv[3]
     write_scans(path, probes=['/missing.py'])
     os.truncate(path, os.path.getsize(path) - 1)"#;
-    assert!(interrupted(body).starts_with("4:incomplete pytest scans"));
+    assert!(interrupted(body).contains("incomplete pytest scans"));
 }
 
 #[test]

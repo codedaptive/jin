@@ -74,7 +74,6 @@ fn cargo_lists_and_runs_one_case() {
         assert!(!unit.rows.iter().any(|r| r.name.starts_with("state/")));
         let doc = TestCase::parse(DOC, config).unwrap();
         let result = cargo.run(&doc).unwrap();
-        assert_eq!(result.refused, None, "{}", result.output);
         assert_eq!(result.outcome, "pass", "{} {}", result.why, result.output);
         let (_, _, members) = result.group.unwrap();
         assert!(members.contains(&source));
@@ -87,12 +86,14 @@ fn validated_copy_and_doctest_commands(ctx: Execution) {
     let top = ctx.evaluator.top();
     let config = &ctx.config.runners[0];
     let visible = Default::default();
-    let tracer = Fake::new([unseen(), unseen()]);
+    let tracer = Fake::new([unseen(UNSEEN), unseen(UNSEEN), unseen(LOST), unseen(START)]);
     let runner = Cargo::new(Execution { tracer: &tracer, ..ctx }, &visible);
     check_refusal(&runner, config, ID);
     check_refusal(&runner, config, DOC);
+    check_fault(&runner, config, ID, LOST);
+    check_fault(&runner, config, ID, START);
     let calls = tracer.calls.lock().unwrap();
-    assert_eq!(calls.len(), 2);
+    assert_eq!(calls.len(), 4);
     for call in calls.iter() {
         assert_eq!(call.keep, ctx.config.caller_env);
         assert_eq!(call.tools.as_deref(), ctx.tools);

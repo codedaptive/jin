@@ -16,6 +16,24 @@ fn graph() -> BTreeMap<String, Arc<Value>> {
     [("a".into(), Arc::new(json!({"packages":packages,"resolve":{"nodes":nodes}})))].into()
 }
 #[test]
+fn integration_test_using_its_own_library_starts_at_that_library() {
+    let mut meta = graph();
+    let value = Arc::make_mut(meta.get_mut("a").unwrap());
+    value["packages"][0]["targets"] = json!([{"kind":["lib"]},{"kind":["test"],"name":"integration"}]);
+    value["resolve"]["nodes"][0]["deps"] = json!([
+        {"pkg":"a","dep_kinds":[{"kind":"dev"}]},
+        {"pkg":"b","dep_kinds":[{"kind":null}]}
+    ]);
+    let tests = [("rs:a/test/integration::uses_library", "a")];
+    let mut config = FeedbackConfig { max_depth: 4, ..Default::default() };
+    assert!(deep_feedback("/repo".as_ref(), &meta, &tests, &config).is_empty());
+    config.max_depth = 3;
+    let found = deep_feedback("/repo".as_ref(), &meta, &tests, &config);
+    assert!(found[0].nature.ends_with("compile 5 local crates; the longest path has 4 links: a → b → c → d → e."));
+    assert!(found[0].recommendation.as_ref().unwrap().starts_with("make a depend on an interface of b "));
+}
+
+#[test]
 fn longest_path_follows_dev_only_at_root() {
     let config = FeedbackConfig { interfaces: vec!["b*".into()], ..Default::default() };
     let found = deep_feedback("/repo".as_ref(), &graph(), &[("one", "a"), ("two", "a")], &config);

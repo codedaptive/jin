@@ -1,0 +1,128 @@
+//! Drive the batch with one controlled response per test and verify both proof tables.
+use cjin_cases::{TestCase, TestKind};
+use cjin_execution::batch::Batch;
+use cjin_report::{finish::exit_code, Report};
+use cjin_rows::{Row, WT};
+use cjin_runner::{RunError, TestRun};
+use cjin_store::{Observations, RegistrationIndex};
+use store_memory::Memory;
+
+fn pending(message: &str, tracer_fault: bool, tree_changed: bool) -> RunError {
+    RunError::Pending {
+        message: message.into(),
+        tracer_fault,
+        tree_changed,
+    }
+}
+
+/// Test a problem between successful runs. A stopped batch must never call the last runner.
+fn fixture(errors: &[(&str, RunError)], expected: &[&str], calls: &[&str], exit: i32) -> Report {
+    let store = Memory::default();
+    let mut report = Report::default();
+    let mut batch = Batch::default();
+    let mut launched = Vec::new();
+    let cases: Vec<_> = ["first"]
+        .into_iter()
+        .chain(errors.iter().map(|e| e.0))
+        .chain(["last"])
+        .map(|id| {
+            let case = TestCase {
+                id: id.into(),
+                runner: "p".into(),
+                kind: TestKind::Pytest { node: id.into() },
+            };
+            (case, vec!["new test".into()])
+        })
+        .collect();
+    let result = batch.run(
+        &store,
+        "host",
+        &cases,
+        &mut report,
+        || true,
+        |case| {
+            launched.push(case.id.clone());
+            if let Some((_, error)) = errors.iter().find(|(id, _)| *id == case.id) {
+                return Err(error.clone());
+            }
+            Ok(TestRun {
+                outcome: "pass".into(),
+                why: String::new(),
+                output: String::new(),
+                duration_ms: 20,
+                imports: vec![],
+                rows: vec![Row::new(WT, &case.id, "h")],
+                group: None,
+            })
+        },
+    );
+    assert_eq!(launched, calls);
+    match result {
+        Ok(()) => assert_eq!(exit_code(&report, batch.tracer_fault), exit),
+        Err(e) => assert_eq!(e, "4:startup failed"),
+    }
+    let index = store.registrations_index().unwrap();
+    let observations = store.all_observations().unwrap();
+    assert_eq!((index.len(), observations.len()), (expected.len(), expected.len()));
+    for id in expected {
+        let key = &index[*id][0].0;
+        assert_eq!(observations[&(id.to_string(), key.clone())][0].outcome, "pass");
+    }
+    assert_eq!(report.ran.len(), expected.len());
+    assert_eq!(report.remaining, cases.len() - expected.len());
+    for (case, why) in &report.pending {
+        assert!(!index.contains_key(&case.id));
+        assert_eq!(why, &["new test"]);
+    }
+    report
+}
+
+#[test]
+fn a_lost_record_or_unannounced_child_leaves_only_its_test_pending() {
+    for cause in ["ReadLost", "NotInjected"] {
+        let failure = pending(cause, true, false);
+        let report = fixture(&[("lost", failure)], &["first", "last"], &["first", "lost", "last"], 4);
+        assert_eq!(report.pending[0].0.id, "lost");
+        assert_eq!(report.refusal.as_deref(), Some(cause));
+    }
+}
+
+#[test]
+fn an_unseen_reader_refuses_only_its_test() {
+    let failure = pending("reader (Protected)", false, false);
+    let report = fixture(&[("unseen", failure)], &["first", "last"], &["first", "unseen", "last"], 3);
+    assert_eq!(report.pending[0].0.id, "unseen");
+}
+
+#[test]
+fn a_changed_tree_keeps_the_prefix_and_stops_before_the_next_launch() {
+    let failure = pending("target-t2/debug changed", false, true);
+    let report = fixture(&[("edit", failure)], &["first"], &["first", "edit"], 3);
+    assert_eq!(report.pending[0].0.id, "edit");
+    assert_eq!(report.pending[1].0.id, "last");
+}
+
+#[test]
+fn a_tracer_fault_wins_in_either_order_and_both_diagnoses_survive() {
+    let mut problems = [
+        ("a", pending("a lost", true, false)),
+        ("b", pending("b unseen", false, false)),
+    ];
+    for _ in 0..2 {
+        let report = fixture(
+            &problems,
+            &["first", "last"],
+            &["first", problems[0].0, problems[1].0, "last"],
+            4,
+        );
+        let message = report.refusal.unwrap();
+        assert!(message.contains("a lost") && message.contains("b unseen"));
+        problems.reverse();
+    }
+}
+
+#[test]
+fn a_global_fault_stops_immediately() {
+    let error = RunError::Fatal("4:startup failed".into());
+    fixture(&[("start", error)], &["first"], &["first", "start"], 4);
+}

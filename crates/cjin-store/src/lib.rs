@@ -116,8 +116,13 @@ pub trait Batches {
     fn set_recorded(&self, platform: &str, tests: i64) -> Result<(), String>;
 }
 
+/// The last proof's local problems, by test. They never supply proof evidence.
+pub type Faults = BTreeMap<String, String>;
+
 /// History kept for one repository.
 pub trait History {
+    /// Replaces the previous proof's faults in one transaction and returns that previous set.
+    fn replace_faults(&self, faults: &Faults) -> Result<Faults, String>;
     /// Stores the feedback as a finding whose id is the hash of its kind and tests, so the same feedback is kept once.
     fn save_feedback(&self, kind: &str, tests: &[String], message: &str) -> Result<(), String>;
     /// Appends a finding: its kind (`slow`, `over-broad`, `error`, `disputed`, `gap`), the test, the files and the message.

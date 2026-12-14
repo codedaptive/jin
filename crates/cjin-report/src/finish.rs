@@ -1,16 +1,16 @@
 //! Batch diagnostics and final status.
 use super::Report;
 use std::collections::BTreeMap;
-/// Work left wins over a failure unless a refusal prevents progress.
-pub fn exit_code(report: &Report, refusals: &[String]) -> i32 {
-    // Work left comes first, so a failure in an early batch does not stop the batches; the last batch reports it.
-    let bad = report.ran.iter().any(|r| r.outcome != "pass") || report.answered.iter().any(|(_, a)| a.outcome != "pass");
-    if report.remaining > 0 && refusals.is_empty() {
-        5
-    } else if bad {
-        1
-    } else if !refusals.is_empty() {
+/// A local problem requires attention even when more work would normally request another batch.
+pub fn exit_code(report: &Report, tracer_fault: bool) -> i32 {
+    if tracer_fault {
+        4
+    } else if report.refusal.is_some() {
         3
+    } else if report.remaining > 0 {
+        5
+    } else if report.ran.iter().any(|r| r.outcome != "pass") || report.answered.iter().any(|(_, a)| a.outcome != "pass") {
+        1
     } else {
         0
     }

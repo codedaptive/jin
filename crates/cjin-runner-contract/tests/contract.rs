@@ -5,7 +5,7 @@ use cjin_cases::{JinConfig, RunnerConfig, TestCase};
 use cjin_evaluator::Evaluator;
 use cjin_execution::Execution;
 use cjin_rows::{Row, DECL};
-use cjin_runner::{Runner, TestRun};
+use cjin_runner::{RunError, Runner, TestRun};
 use cjin_tracer::Traced;
 use cjin_tracer_procio::Procio;
 
@@ -39,25 +39,40 @@ fn check(runner: &dyn Runner, config: &RunnerConfig, id: &str, extra: &[&str], i
     assert!(found.rows.contains(row), "{:?}", found.rows);
     let case = TestCase::parse(id, config).unwrap();
     let result = runner.run(&case).unwrap();
-    assert_eq!(result.refused, None, "{}", result.output);
     assert_eq!(result.outcome, "pass", "{} {}", result.why, result.output);
     assert!(result.rows.contains(row), "{:?}", result.rows);
     let unknown = TestCase::parse(&format!("{id}_missing"), config).unwrap();
     match runner.run(&unknown) {
-        Err(e) => assert!(e.contains(&unknown.id), "{e}"),
-        Ok(r) => panic!("unknown test accepted: {} {} {:?}", r.why, r.output, r.refused),
+        Err(RunError::Fatal(e)) => assert!(e.contains(&unknown.id), "{e}"),
+        Err(other) => panic!("{other:?}"),
+        Ok(r) => panic!("unknown test accepted: {r:?}"),
     }
     result
 }
 
 const UNSEEN: &str = "reader (Protected)";
-fn unseen() -> Traced {
-    Traced { unseen: vec![UNSEEN.into()], ..Default::default() }
+const LOST: &str = "child (ReadLost)";
+const START: &str = "tracer (TracerCannotStart)";
+
+fn unseen(cause: &str) -> Traced {
+    Traced { unseen: vec![cause.into()], ..Default::default() }
+}
+
+/// Every runner keeps lost records local and stops on a tracer startup failure.
+fn check_fault(runner: &dyn Runner, config: &RunnerConfig, id: &str, cause: &str) {
+    let error = runner.run(&TestCase::parse(id, config).unwrap()).unwrap_err();
+    match (cause, error) {
+        (START, RunError::Fatal(reason)) => assert!(reason.contains(START)),
+        (LOST, RunError::Pending { message, tracer_fault: true, tree_changed: false }) => {
+            assert!(message.contains(id) && message.contains(LOST), "{message}");
+        }
+        (_, other) => panic!("{id} reported {other:?} for {cause}"),
+    }
 }
 
 fn check_refusal(runner: &dyn Runner, config: &RunnerConfig, id: &str) {
-    let result = runner.run(&TestCase::parse(id, config).unwrap()).unwrap();
-    assert!(result.refused.unwrap().contains(UNSEEN));
+    let error = runner.run(&TestCase::parse(id, config).unwrap()).unwrap_err();
+    assert!(matches!(error, RunError::Pending { message, tracer_fault: false, tree_changed: false } if message.contains(UNSEEN)));
 }
 
 #[test]
@@ -71,12 +86,18 @@ fn fake_lists_and_runs_one_case() {
         output: String::new(),
         duration_ms: 10,
         rows: vec![row.clone()],
-        refused: None,
         group: None,
     };
     let id = python::ID;
-    let mut runner = runner_fake::Fake { rows: vec![row.clone()], results: [(id.into(), result)].into(), ..Default::default() };
+    let mut runner = runner_fake::Fake { rows: vec![row.clone()], results: [(id.into(), Ok(result))].into(), ..Default::default() };
     check(&runner, &config.runners[0], id, &[], &[], &row);
-    runner.results.get_mut(id).unwrap().refused = Some(format!("the tracer could not see {UNSEEN}"));
+    runner.results.insert(id.into(), Err(RunError::Pending {
+        message: format!("{id}: the tracer could not see {UNSEEN}"), tracer_fault: false, tree_changed: false,
+    }));
     check_refusal(&runner, &config.runners[0], id);
+    let lost = RunError::Pending { message: format!("{id}: {LOST}"), tracer_fault: true, tree_changed: false };
+    for (cause, error) in [(LOST, lost), (START, RunError::Fatal(START.into()))] {
+        runner.results.insert(id.into(), Err(error));
+        check_fault(&runner, &config.runners[0], id, cause);
+    }
 }

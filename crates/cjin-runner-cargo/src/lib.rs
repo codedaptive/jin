@@ -16,7 +16,7 @@ use cargo_list::cargo_list;
 use cjin_cases::{RunnerConfig, TestCase, TestKind};
 use cjin_execution::{begin, execute, Command, Execution};
 use cjin_rows::{Row, DECL, WT};
-use cjin_runner::{Discovery, Runner, TestRun};
+use cjin_runner::{Discovery, RunError, Runner, TestRun};
 use rows_from_dep_info::rows_from_dep_info;
 use std::collections::BTreeSet;
 
@@ -65,11 +65,11 @@ impl Runner for Cargo<'_> {
         Ok(Discovery { rows, tests, ignored })
     }
 
-    fn run(&self, case: &TestCase) -> Result<TestRun, String> {
+    fn run(&self, case: &TestCase) -> Result<TestRun, RunError> {
         let ctx = &self.ctx;
         let started = begin(ctx);
         let TestKind::Cargo { root, kind, target, name } = &case.kind else {
-            return Err(format!("{} is not a cargo test", case.id));
+            return Err(format!("{} is not a cargo test", case.id).into());
         };
         ctx.config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
         let mut rows = Vec::new();
@@ -95,16 +95,7 @@ impl Runner for Cargo<'_> {
             let built = std::fs::metadata(binary).and_then(|m| m.modified()).map_err(|e| format!("{}: {e}", binary.display()))?;
             if let Some(file) = ctx.evaluator.changed_since(&compiled, built) {
                 let why = format!("{file} changed after {} was built. Prove again when nothing is editing the tree.", case.id);
-                return Ok(TestRun {
-                    imports: vec![],
-                    outcome: "error".into(),
-                    why: why.clone(),
-                    output: String::new(),
-                    duration_ms: 0,
-                    rows: Vec::new(),
-                    refused: Some(why),
-                    group: None,
-                });
+                return Err(RunError::Pending { message: why, tracer_fault: false, tree_changed: true });
             }
             rows.extend(compiled);
             let copy = validated_copy(ctx, binary)?;

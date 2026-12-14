@@ -25,8 +25,8 @@ pub(crate) fn traced_result(
     let mut read = BTreeSet::new();
     let mut kinds: BTreeMap<PathBuf, crate::ReadKind> = BTreeMap::new();
     let mut unseen = Vec::new();
-    let mut protected = |program: PathBuf| {
-        let found = Unseen { program, why: UnseenWhy::Protected };
+    let mut note = |program: PathBuf, why| {
+        let found = Unseen { program, why };
         if !unseen.contains(&found) {
             unseen.push(found);
         }
@@ -36,8 +36,10 @@ pub(crate) fn traced_result(
             .iter()
             .flat_map(|(_, records)| records)
             .any(|record| matches!(record, ReportRecord::Start { ppid, .. } if *ppid == parent));
-        if under_protected_folder(root) || !started {
-            protected(root.to_path_buf());
+        if under_protected_folder(root) {
+            note(root.to_path_buf(), UnseenWhy::Protected);
+        } else if !started {
+            note(root.to_path_buf(), UnseenWhy::ReadLost);
         }
     }
     for (owner, records) in reports {
@@ -49,7 +51,7 @@ pub(crate) fn traced_result(
                     kinds.insert(resolved.clone(), strongest);
                     read.insert(resolved);
                 }
-                ReportRecord::Protected(program) => protected(program.clone()),
+                ReportRecord::Protected(program) => note(program.clone(), UnseenWhy::Protected),
                 ReportRecord::Exec { pid, program, base } => {
                     let program = resolve_read(base, program);
                     let missed = if *pid == *owner {
@@ -57,8 +59,11 @@ pub(crate) fn traced_result(
                     } else {
                         !reports.iter().any(|(other, records)| other == pid && records.iter().any(|record| matches!(record, ReportRecord::Start { .. })))
                     };
-                    if under_protected_folder(&program) || missed {
-                        protected(program);
+                    if under_protected_folder(&program) {
+                        note(program, UnseenWhy::Protected);
+                    } else if missed {
+                        // A missing start from a traceable child is a lost record, even for an inert name.
+                        note(program, UnseenWhy::ReadLost);
                     }
                 }
                 ReportRecord::Start { .. } | ReportRecord::ExecFailed => {}

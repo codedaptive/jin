@@ -3,7 +3,7 @@ use cjin_cases::{RunnerConfig, TestCase, TestKind};
 use cjin_execution::{begin, execute, Command, Execution};
 mod scans;
 use cjin_rows::DECL;
-use cjin_runner::{Discovery, Runner, TestRun};
+use cjin_runner::{Discovery, RunError, Runner, TestRun};
 use std::time::Duration;
 /// Python source for programs that produce the pytest runner's scan records.
 pub const SCAN_WRITER: &str = include_str!("writer.py");
@@ -63,11 +63,11 @@ impl Runner for Pytest<'_> {
         Ok(Discovery { rows, tests, ignored: vec![] })
     }
 
-    fn run(&self, case: &TestCase) -> Result<TestRun, String> {
+    fn run(&self, case: &TestCase) -> Result<TestRun, RunError> {
         let ctx = &self.0;
         let started = begin(ctx);
         let TestKind::Pytest { node } = &case.kind else {
-            return Err(format!("{} is not a pytest test", case.id));
+            return Err(format!("{} is not a pytest test", case.id).into());
         };
         let runner = ctx.config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
         let mut rows = Vec::new();

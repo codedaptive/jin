@@ -10,9 +10,8 @@ pub struct Discovery {
 }
 
 /// A test's outcome (`pass`, `fail`, `error`), why when it is an error, its output, its duration, and its
-/// registration rows (built from its build record, its trace and the build-level rows). `refused` is set when
-/// the run must not be recorded (the tracer could not see a program, or the test read an untracked file).
-#[derive(Clone)]
+/// registration rows. Only complete runs can supply an outcome.
+#[derive(Clone, Debug)]
 pub struct TestRun {
     /// Registered imports for depth feedback only. These do not participate in the proof key.
     pub imports: Vec<(String, String)>,
@@ -21,9 +20,22 @@ pub struct TestRun {
     pub output: String,
     pub duration_ms: i64,
     pub rows: Vec<Row>,
-    pub refused: Option<String>,
     /// The package's compilation graph, registered through the one group row in `rows`: (name, hash, members).
     pub group: Option<(String, String, Vec<Row>)>,
+}
+
+/// A failed attempt has no registration or outcome. Only a local problem can leave the batch running.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RunError {
+    Fatal(String),
+    Pending { message: String, tracer_fault: bool, tree_changed: bool },
+}
+
+impl From<String> for RunError {
+    /// Preparation and infrastructure errors stop the invocation unless explicitly scoped to a test.
+    fn from(message: String) -> Self {
+        Self::Fatal(message)
+    }
 }
 
 /// A runner bound to one invocation.
@@ -31,5 +43,5 @@ pub trait Runner {
     /// Returns a complete inventory or a listing error.
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, String>;
     /// Executes exactly the selected case and reports its inputs and any refusal.
-    fn run(&self, case: &TestCase) -> Result<TestRun, String>;
+    fn run(&self, case: &TestCase) -> Result<TestRun, RunError>;
 }

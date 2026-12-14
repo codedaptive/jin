@@ -306,9 +306,12 @@ dependencies = [
  "cjin-evaluator",
  "cjin-limits",
  "cjin-outcome",
+ "cjin-report",
  "cjin-rows",
  "cjin-runner",
+ "cjin-store",
  "cjin-tracer",
+ "store-memory",
  "tempfile",
  "tracer-fake",
 ]

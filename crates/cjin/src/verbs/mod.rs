@@ -22,8 +22,12 @@ pub(crate) fn problem(mut report: Report, error: &str, json: bool, allow_refusal
     let refusal = error.strip_prefix("3:");
     report.exit = if allow_refusal && refusal.is_some() { 3 } else { 4 };
     let message = refusal.or_else(|| error.strip_prefix("4:")).unwrap_or(error);
+    let message = match report.refusal.take() {
+        Some(local) => format!("{local}\n{message}"),
+        None => message.to_owned(),
+    };
     if json {
-        report.refusal = Some(message.to_owned());
+        report.refusal = Some(message);
         println!("{}", report.json());
     } else {
         eprintln!("cjin: {message}");

@@ -109,7 +109,8 @@ pub(super) fn substitutions() {
             let result = run_traced(&spec(cmd, &logs), &clean);
             assert_eq!(result.report.outcome, Outcome::Exited { code: 0 });
             let names = if tools { &["/tools/missing"][..] } else { &["/work/script", "/work/other"] };
-            let mut expected: Vec<_> = names.iter().map(|p| Unseen { program: p.into(), why: UnseenWhy::Protected }).collect();
+            let why = if tools { UnseenWhy::ReadLost } else { UnseenWhy::Protected };
+            let mut expected: Vec<_> = names.iter().map(|p| Unseen { program: p.into(), why }).collect();
             if lost {
                 expected.push(Unseen { program: env::current_exe().unwrap(), why: UnseenWhy::ReadLost });
             }
@@ -120,8 +121,7 @@ pub(super) fn substitutions() {
 
 /// The first copy starts. The second does not. Each substituted a different script.
 pub(super) fn report() {
-    let dirs = env::var_os("JIN_TRACE_DIR").unwrap();
-    let folder = env::split_paths(&dirs).last().unwrap();
+    let folder = super::startup::reports();
     let mut bytes = b"S1\0/runner\0Y0\0/tools/sh\0\0/work/script\0S1\0/tools/sh\0".to_vec();
     bytes.extend_from_slice(b"Y0\0/tools/missing\0\0/work/other\0");
     match env::var("JIN_TRACE_FAULT").unwrap().as_str() {

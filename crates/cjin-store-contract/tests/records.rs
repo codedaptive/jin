@@ -122,9 +122,9 @@ fn show_and_proven_read_a_b4bba42e_store_without_migration() {
     db.save_run(&saved).unwrap();
     drop(db);
 
-    // The imports table is the entire schema delta from b4bba42e.
+    // Both newer tables must remain absent on a read-only open.
     let path = store_path(id).unwrap();
-    rusqlite::Connection::open(&path).unwrap().execute("DROP TABLE imports", []).unwrap();
+    rusqlite::Connection::open(&path).unwrap().execute_batch("DROP TABLE imports; DROP TABLE last_faults;").unwrap();
     let binary = std::env::var_os("CJIN_BIN").expect("set CJIN_BIN to the release cjin");
     for (verb, expected) in [("show", saved.test), ("proven", "proven: 1 tests pass.")] {
         let out = std::process::Command::new(&binary)
@@ -136,7 +136,7 @@ fn show_and_proven_read_a_b4bba42e_store_without_migration() {
         assert!(out.status.success(), "{out:?}");
         assert!(String::from_utf8_lossy(&out.stdout).contains(expected), "{out:?}");
     }
-    let sql = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='imports'";
+    let sql = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('imports','last_faults')";
     let count: i64 = rusqlite::Connection::open(path).unwrap().query_row(sql, [], |row| row.get(0)).unwrap();
     assert_eq!(count, 0);
 }

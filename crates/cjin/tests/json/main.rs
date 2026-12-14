@@ -1,4 +1,6 @@
 //! Check the gate's entire stdout, including anything printed before or after the object.
+#[cfg(unix)]
+mod faults;
 mod proof;
 mod python;
 use serde_json::{json, Value};
@@ -22,11 +24,16 @@ impl Fixture {
         fs::write(self.0.join("jin.toml"), config).unwrap();
     }
 
-    fn run(&self, args: &[&str], exit: i32) -> Value {
-        let out = Command::new(env!("CARGO_BIN_EXE_cjin"))
+    fn command(&self) -> Command {
+        let mut cmd = Command::new(std::env::var_os("CJIN_BIN").unwrap_or_else(|| env!("CARGO_BIN_EXE_cjin").into()));
+        cmd
             .env("CJIN_CONFIG", self.0.join("jin.toml"))
-            .env("CJIN_STATE_DIR", &self.0)
-            .args(args)
+            .env("CJIN_STATE_DIR", &self.0);
+        cmd
+    }
+
+    fn run(&self, args: &[&str], exit: i32) -> Value {
+        let out = self.command().args(args)
             .arg("--json")
             .output()
             .unwrap();
@@ -88,36 +95,9 @@ fn missing_listings_name_every_unproven_source() {
 #[cfg(unix)]
 #[test]
 fn over_limit_prove_stdout_is_one_json_object_with_exit_five() {
-    use std::os::unix::fs::PermissionsExt;
     let fixture = Fixture::new();
     fixture.run(&["prove", "--record"], 0);
-    // A tiny stand-in for pytest speaks its listing and single-test protocols.
-    let program = fixture.0.join("runner");
-    let python = if cfg!(target_os = "macos") { "/opt/homebrew/bin/python3" } else { "/usr/bin/env python3" };
-    let writer = cjin_runner_pytest::SCAN_WRITER;
-    fs::write(
-        &program,
-        format!(
-            r#"#!{python}
-import sys
-{writer}
-if sys.argv[1:] == ["--version"]:
-    print("fixture")
-elif "--collect-only" in sys.argv:
-    for i in range(1, 62):
-        print(f"CJIN_NODE sample.py::test_{{i}}")
-    print("CJIN_COUNT 61")
-else:
-    write_scans(sys.argv[3])
-    print("1 passed in 0.01s")
-"#
-        ),
-    )
-    .unwrap();
-    fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
-    fixture.config(&format!(
-        "[[runner]]\nname='p'\nkind='pytest'\nroots=['sample']\nprogram={program:?}"
-    ));
+    fixture.pytest(61, "pass");
     let plan = fixture.run(&["prove", "--plan"], 0);
     assert_eq!(plan["batches"]["tests"], 61);
     assert_eq!(plan["ran"], 0);

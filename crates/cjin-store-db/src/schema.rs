@@ -2,7 +2,7 @@
 
 use ccsrv_db::persistence_kit::{ColumnDeclaration as C, IndexDeclaration, SchemaDeclaration, TableDeclaration};
 
-/// Read-only verbs use the original version 1 tables. Only a writer can add feedback storage.
+/// Read-only verbs use the original version 1 tables. Only a writer can add feedback and fault storage.
 pub(super) fn schema(mode: ccsrv_db::OpenMode) -> SchemaDeclaration {
     let t = |name: &str, columns: Vec<C>, key: &[&str]| {
         TableDeclaration::new(name, columns, key.iter().map(|k| k.to_string()).collect())
@@ -62,6 +62,7 @@ pub(super) fn schema(mode: ccsrv_db::OpenMode) -> SchemaDeclaration {
         t("recordings", vec![C::text("platform"), C::int("tests"), C::int("completed")], &["platform"]),
     ];
     if mode == ccsrv_db::OpenMode::Write {
+        tables.push(t("last_faults", vec![C::text("test"), C::text("message")], &["test"]));
         tables.push(t("imports", vec![C::text("test"), C::text("key"), C::text("edges")], &["test", "key"]));
     }
     let index =

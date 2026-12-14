@@ -59,30 +59,25 @@ fn report_distinguishes_ran_from_disputed_answers() {
 }
 
 #[test]
-fn unfinished_batches_then_failures_then_refusals_then_success() {
+fn tracer_faults_then_refusals_then_work_then_failures_then_success() {
     use cjin_report::finish::exit_code;
     let mut report = Report::default();
-    let refused = ["unseen".into()];
-    assert_eq!(exit_code(&report, &[]), 0);
-    assert_eq!(exit_code(&report, &refused), 3);
+    assert_eq!(exit_code(&report, false), 0);
     let case = TestCase {
         id: "p:x".into(),
         runner: "p".into(),
         kind: TestKind::Pytest { node: "x".into() },
     };
-    report.answered.push((
-        case,
-        Answer {
-            outcome: "fail".into(),
-            result_id: "r".into(),
-        },
-    ));
-    assert_eq!(exit_code(&report, &refused), 1);
+    report.answered.push((case, Answer { outcome: "fail".into(), result_id: "r".into() }));
+    assert_eq!(exit_code(&report, false), 1);
     report.remaining = 1;
-    assert_eq!(exit_code(&report, &[]), 5);
-    assert_eq!(exit_code(&report, &refused), 1);
+    assert_eq!(exit_code(&report, false), 5);
+    report.refusal = Some("unseen".into());
+    assert_eq!(exit_code(&report, false), 3);
+    assert_eq!(exit_code(&report, true), 4);
     report.answered.clear();
-    assert_eq!(exit_code(&report, &refused), 3);
+    assert_eq!(exit_code(&report, false), 3);
+    assert_eq!(exit_code(&report, true), 4);
 }
 
 #[test]

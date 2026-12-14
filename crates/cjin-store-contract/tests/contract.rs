@@ -62,3 +62,18 @@ fn claims_exclude_live_owners_only() {
         db.claim_batch("record", 1, &|_| true).unwrap();
     })
 }
+
+#[test]
+fn only_the_previous_proof_supplies_faults_and_none_are_evidence() {
+    both(|db| {
+        let first = [("a".into(), "missing".into()), ("b".into(), "lost".into())].into();
+        let next = [("a".into(), "unseen".into())].into();
+        assert!(db.replace_faults(&first).unwrap().is_empty());
+        assert_eq!(db.replace_faults(&next).unwrap(), first);
+        assert_eq!(db.replace_faults(&Faults::new()).unwrap(), next);
+        assert!(db.replace_faults(&first).unwrap().is_empty());
+        assert!(db.registrations_index().unwrap().is_empty());
+        assert!(db.all_observations().unwrap().is_empty());
+        assert!(db.findings().unwrap().is_empty());
+    });
+}
