@@ -1,5 +1,5 @@
 //! Keep rustc and its children with the unit that wrote the dep-info. Cargo's own reads never enter a unit.
-use super::{compilation::{key, Compilation}, rebuild::FLAGS, Cargo};
+use super::{compilation::{key, Compilation}, rebuild::flags, Cargo};
 use super::{snapshot::resolved, build_files::{BuildFiles, combined}};
 use cjin_rows::{ENV, WT};
 use cjin_tracer::{Process, Traced};
@@ -89,7 +89,7 @@ impl Cargo<'_> {
                 }
                 rows.extend(prior.unwrap());
             }
-            rows.extend(FLAGS.iter().map(|key| evaluator.now(ENV, key)));
+            rows.extend(flags(&self.ctx).iter().map(|key| evaluator.now(ENV, key)));
 
             inputs_by_unit[index] = rows;
             save.push((identity, &unit.hash, index));

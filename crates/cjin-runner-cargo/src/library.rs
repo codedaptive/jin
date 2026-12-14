@@ -44,26 +44,22 @@ pub(super) fn has_library(meta: &serde_json::Value) -> bool {
         .any(|t| matches!(t["kind"][0].as_str(), Some("lib" | "proc-macro")))
 }
 
-/// With --lib Cargo reports the published archive. Its metadata names the original rustdoc loads.
-/// Verify both before adding the original to the list of outputs.
-pub(super) fn archives(output: &str) -> Result<String, String> {
+/// Cargo publishes workspace libraries under short names. Register the compiler's
+/// original as well, after checking it against the published bytes.
+pub(super) fn archives(output: &str, trace: Option<&cjin_tracer::Traced>) -> Result<String, String> {
     let mut text = String::new();
     for line in output.lines() {
         let mut changed = None;
-        if line.contains(".rmeta") && line.contains(".rlib") {
-            if let Ok(mut m) = serde_json::from_str::<serde_json::Value>(line) {
-                if let Some(files) = m["filenames"].as_array_mut() {
-                    let find = |ext: &str| files.iter().filter_map(|v| v.as_str()).find(|s| s.ends_with(ext)).map(Path::new);
-                    if let (Some(published), Some(meta)) = (find(".rlib"), find(".rmeta")) {
-                        let original = meta.with_extension("rlib");
-                        if original != published {
-                            let bytes = |p: &Path| std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()));
-                            if bytes(&original)? != bytes(published)? {
-                                return Err(format!("{} differs from its Cargo archive", published.display()));
-                            }
-                            files.insert(0, serde_json::json!(original));
-                            changed = Some(m.to_string());
+        if let Ok(mut message) = serde_json::from_str::<serde_json::Value>(line) {
+            if message["reason"] == "compiler-artifact" && message["profile"]["test"] == false {
+                if let Some((published, original)) = originals(&message, trace)? {
+                    let bytes = |p: &Path| std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()));
+                    if original != published {
+                        if bytes(&original)? != bytes(published)? {
+                            return Err(format!("{} differs from its Cargo library", published.display()));
                         }
+                        message["filenames"].as_array_mut().unwrap().insert(0, serde_json::json!(original));
+                        changed = Some(message.to_string());
                     }
                 }
             }
@@ -72,4 +68,42 @@ pub(super) fn archives(output: &str) -> Result<String, String> {
         text.push('\n');
     }
     Ok(text)
+}
+
+/// An rmeta names the matching archive. A host macro has no rmeta, so use
+/// Cargo's own accesses to its hashed dylib, never a directory scan.
+fn originals<'a>(message: &'a serde_json::Value, trace: Option<&cjin_tracer::Traced>)
+    -> Result<Option<(&'a Path, std::path::PathBuf)>, String> {
+    let Some(files) = message["filenames"].as_array() else { return Ok(None) };
+    let find = |ext: &str| files.iter().filter_map(|v| v.as_str()).find(|s| s.ends_with(ext)).map(Path::new);
+    if let (Some(published), Some(meta)) = (find(".rlib"), find(".rmeta")) {
+        return Ok(Some((published, meta.with_extension("rlib"))));
+    }
+    if message["target"]["kind"][0] != "proc-macro" {
+        return Ok(None);
+    }
+    let Some(trace) = trace else { return Ok(None) };
+    let Some(published) = find(std::env::consts::DLL_SUFFIX) else { return Ok(None) };
+    let Some(dir) = published.parent().filter(|p| p.ends_with("debug")) else { return Ok(None) };
+    let stem = published.file_stem().and_then(|s| s.to_str()).ok_or("invalid macro name")?;
+    let dir = super::snapshot::resolved(dir);
+    let mut candidates = std::collections::BTreeSet::new();
+    for process in trace.processes.values().filter(|p| p.image.file_stem().is_some_and(|s| s == "cargo")) {
+        for path in process.paths.keys().filter(|p| p.extension() == published.extension()) {
+            let path = super::snapshot::resolved(path);
+            let Some(hash) = path.file_stem().and_then(|s| s.to_str())
+                .and_then(|s| super::compilation::suffix(s, stem)) else { continue };
+            let Ok(relative) = path.strip_prefix(&dir) else { continue };
+            let Some(parent) = relative.parent() else { continue };
+            let per_unit = parent.starts_with("build") && parent.components().count() == 4
+                && parent.ends_with(Path::new(hash).join("out"));
+            if (per_unit || parent == Path::new("deps")) && path.is_file() {
+                candidates.insert(path);
+            }
+        }
+    }
+    if candidates.len() != 1 {
+        return Err(format!("expected one traced compiler output for {}: {candidates:?}", published.display()));
+    }
+    Ok(Some((published, candidates.pop_first().unwrap())))
 }

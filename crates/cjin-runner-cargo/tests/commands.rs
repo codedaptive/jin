@@ -21,7 +21,8 @@ mod artifacts;
 mod build_inputs;
 #[path = "commands/rebuild.rs"]
 mod rebuild;
-
+#[path = "commands/libraries.rs"]
+mod libraries;
 /// Give the command stand-ins their own process environment.
 fn fixture() -> Option<std::path::PathBuf> {
     let Some(dir) = env::var_os("JIN_COMMANDS_FIXTURE") else {

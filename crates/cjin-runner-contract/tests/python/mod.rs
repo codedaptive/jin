@@ -82,6 +82,6 @@ fn incomplete_collection_never_replaces_an_inventory() {
 fn passing(ctx: Execution, id: &str) -> TestRun {
     let case = TestCase::parse(id, &ctx.config.runners[0]).unwrap();
     let result = Pytest(ctx).run(&case).unwrap();
-    assert_eq!(result.outcome, "pass", "{}", result.output);
+    assert_passed(&result);
     result
 }

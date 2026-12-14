@@ -16,6 +16,10 @@ fn config(kind: &str) -> JinConfig {
 }
 
 fn fixture(kind: &str, tracked: &[&str], check: impl FnOnce(Execution)) {
+    // Each pytest fixture starts with an empty checked-hash cache. Keep concurrent
+    // cold starts from consuming a node's deadline before its interpreter exits.
+    static PYTEST: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _cold_start = (kind == "pytest").then(|| PYTEST.lock().unwrap_or_else(|e| e.into_inner()));
     let tmp = tempfile::tempdir().unwrap();
     let top = tmp.path().canonicalize().unwrap();
     std::fs::create_dir(top.join("sample")).unwrap();
@@ -32,6 +36,11 @@ fn fixture(kind: &str, tracked: &[&str], check: impl FnOnce(Execution)) {
     });
 }
 
+/// Keep the process diagnosis and duration even if the framework printed a passing summary.
+fn assert_passed(result: &TestRun) {
+    assert_eq!(result.outcome, "pass", "{} ({} ms)\n{}", result.why, result.duration_ms, result.output);
+}
+
 fn check(runner: &dyn Runner, config: &RunnerConfig, id: &str, extra: &[&str], ignored: &[&str], row: &Row) -> TestRun {
     let found = runner.list(config, "sample").unwrap();
     assert_eq!(found.tests, [id].into_iter().chain(extra.iter().copied()).collect::<Vec<_>>());
@@ -39,7 +48,7 @@ fn check(runner: &dyn Runner, config: &RunnerConfig, id: &str, extra: &[&str], i
     assert!(found.rows.contains(row), "{:?}", found.rows);
     let case = TestCase::parse(id, config).unwrap();
     let result = runner.run(&case).unwrap();
-    assert_eq!(result.outcome, "pass", "{} {}", result.why, result.output);
+    assert_passed(&result);
     assert!(result.rows.contains(row), "{:?}", result.rows);
     let unknown = TestCase::parse(&format!("{id}_missing"), config).unwrap();
     match runner.run(&unknown) {

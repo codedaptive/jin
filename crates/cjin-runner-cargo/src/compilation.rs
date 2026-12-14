@@ -25,6 +25,12 @@ pub(super) fn product(message: &Value) -> Option<(&str, &str)> {
         .then_some((kind, target["name"].as_str()?))
 }
 
+/// Rustc appends a sixteen-digit hexadecimal hash to the crate name.
+pub(super) fn suffix<'a>(stem: &'a str, name: &str) -> Option<&'a str> {
+    stem.strip_prefix(name)?.strip_prefix('-')
+        .filter(|hash| hash.len() == 16 && hash.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
 impl Compilation {
     /// Registry and git sources are pinned by Cargo.lock. Local path dependencies need their own evidence.
     pub(super) fn from_output(meta: &Value, output: &str) -> Result<Vec<Self>, String> {
@@ -60,8 +66,7 @@ impl Compilation {
         let Some(stem) = path.file_stem().and_then(|p| p.to_str()) else { return false };
         if let Some((_, name)) = product(&self.message) {
             let name = name.replace('-', "_");
-            return stem == name || stem.strip_prefix(&name).and_then(|s| s.strip_prefix('-'))
-                .is_some_and(|hash| hash.len() == 16 && hash.bytes().all(|b| b.is_ascii_hexdigit()));
+            return stem == name || suffix(stem, &name).is_some();
         }
         let file = self.image.file_stem().and_then(|p| p.to_str()).unwrap_or("");
         self.image.parent() == path.parent() && file.strip_prefix("lib") == Some(stem)

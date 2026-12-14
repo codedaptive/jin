@@ -25,14 +25,17 @@ use crate::trace::macos::report_record::ReportRecord;
 use crate::trace::macos::trace_env::{trace_env, INTACT, LIBRARY, REPORTS};
 use crate::trace::macos::traced_result::traced_result;
 use crate::trace::macos::tracer_library::TRACER_LIBRARY;
-use crate::trace::untraced::untraced;
+use crate::trace::untraced::failed;
 use crate::traced_run::TracedRun;
 use crate::{RunSpec, Unseen, UnseenWhy};
 
 static NEXT_TRACE: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) fn run_traced_macos(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
-    let Ok(folder) = make_trace_folder() else { return untraced(spec, clean) };
+    let folder = match make_trace_folder() {
+        Ok(folder) => folder,
+        Err(error) => return failed(spec, error),
+    };
     let reports = folder.join(REPORTS);
     let mut traced = spec.clone();
     let kept = clean.keep_env.as_ref().map(|keep| kept_env(keep, std::env::vars_os(), false));

@@ -136,7 +136,7 @@ fn build_level_rows(ctx: &Execution<'_>, root: &str) -> Vec<Row> {
     .map(|f| ctx.evaluator.now(WT, f))
     .collect();
     rows.push(ctx.evaluator.now(DECL, "version:rustc -vV"));
-    rows.extend(rebuild::FLAGS.iter().map(|key| ctx.evaluator.now(cjin_rows::ENV, key)));
+    rows.extend(rebuild::flags(ctx).iter().map(|key| ctx.evaluator.now(cjin_rows::ENV, key)));
     rows.push(ctx.evaluator.now(DECL, "platform"));
     rows
 }

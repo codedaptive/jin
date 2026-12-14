@@ -6,7 +6,14 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::SystemTime;
 
-pub(super) const FLAGS: [&str; 5] = ["RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "RUSTC", "RUSTC_WRAPPER", "RUSTUP_TOOLCHAIN"];
+const FLAGS: [&str; 5] = ["RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "RUSTC", "RUSTC_WRAPPER", "RUSTUP_TOOLCHAIN"];
+
+/// The build and rustdoc must use the same declared Cargo profile overrides.
+pub(super) fn flags(ctx: &cjin_execution::Execution<'_>) -> Vec<String> {
+    let mut keys = FLAGS.map(String::from).to_vec();
+    keys.extend(ctx.config.caller_env.iter().filter(|key| key.starts_with("CARGO_PROFILE_")).cloned());
+    keys
+}
 
 impl Cargo<'_> {
     /// Keep Cargo's package selection, feature unification, profile and output location identical on retry.
@@ -20,7 +27,7 @@ impl Cargo<'_> {
         if self.reads.is_none() {
             let args: Vec<_> = args.iter().map(String::as_str).collect();
             let output = super::run_command::run_command(&cargo(), &args, self.ctx.evaluator.top())?;
-            return super::library::archives(&output);
+            return super::library::archives(&output, None);
         }
         let target = meta["target_directory"].as_str().ok_or("missing Cargo target directory")?;
         self.outputs.lock().unwrap_or_else(|e| e.into_inner()).reserve(Path::new(target), self.ctx.evaluator.top())?;
@@ -28,7 +35,7 @@ impl Cargo<'_> {
         loop {
             let started = SystemTime::now();
             let mut trace = self.trace_build(&args)?;
-            trace.output = super::library::archives(&trace.output)?;
+            trace.output = super::library::archives(&trace.output, Some(&trace))?;
             self.ctx.evaluator.forget();
             let units = Compilation::from_output(meta, &trace.output)?;
             let missing = self.verify(&units, &trace, started, meta)?;
@@ -51,18 +58,18 @@ impl Cargo<'_> {
     }
 
     fn trace_build(&self, args: &[String]) -> Result<Traced, String> {
-        let mut keep = FLAGS.map(String::from).to_vec();
+        let mut keep = flags(&self.ctx);
         keep.extend(["CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "CARGO_NET_OFFLINE", "CARGO_BUILD_TARGET",
             "CARGO_INCREMENTAL", "SDKROOT", "MACOSX_DEPLOYMENT_TARGET"].map(String::from));
         let env = build_env();
         let trace = self.ctx.tracer.trace(&cargo(), args, self.ctx.evaluator.top(), &keep, &env, cjin_limits::WALL, self.ctx.tools);
+        let missed: Vec<_> = trace.unseen.iter().filter(|entry| protected_tool(entry).is_none()).collect();
+        if !missed.is_empty() || !trace.leftovers.is_empty() {
+            return Err(format!("incomplete Cargo build trace: {missed:?}, live children {:?} {}", trace.leftovers, trace.why));
+        }
         if trace.code != Some(0) {
             let tail: Vec<_> = trace.output.lines().filter(|l| !l.starts_with("{\"reason\":\"compiler-artifact\"")).rev().take(10).collect();
             return Err(format!("Cargo build failed {}: {}", trace.why, tail.join("\n")));
-        }
-        let missed: Vec<_> = trace.unseen.iter().filter(|entry| protected_tool(entry).is_none()).collect();
-        if !missed.is_empty() || !trace.leftovers.is_empty() {
-            return Err(format!("incomplete Cargo build trace: {missed:?}, live children {:?}", trace.leftovers));
         }
         Ok(trace)
     }

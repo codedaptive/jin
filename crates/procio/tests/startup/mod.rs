@@ -119,3 +119,27 @@ fn both_group_and_reparented_children_are_reported_and_stopped() {
         assert_eq!(std::io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
     }
 }
+
+/// Neither a clean home nor a failed log open should be needed to prevent execution.
+#[test]
+fn a_bad_trace_directory_prevents_launch() {
+    let Some(dir) = env::var_os("JIN_START_FIXTURE").map(std::path::PathBuf::from) else {
+        let dir = TempDir::new();
+        let file = dir.path("file");
+        fs::write(&file, "not a directory").unwrap();
+        let output = Command::new(env::current_exe().unwrap())
+            .args(["--exact", std::thread::current().name().unwrap()])
+            .env("JIN_START_FIXTURE", &dir.0)
+            .env("TMPDIR", file)
+            .output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
+        assert!(!dir.path("ran").exists());
+        return;
+    };
+    let mut cmd = procio::Cmd::new("/usr/bin/touch");
+    cmd.args.push(dir.join("ran").into());
+    let run = run_traced(&procio::RunSpec::new(cmd, dir.join("log")), &CleanRun::default());
+    assert!(matches!(run.report.outcome, Outcome::CouldNotStart { reason } if reason.contains("trace folder")));
+    assert!(run.unseen.iter().any(|e| e.why == UnseenWhy::TracerCannotStart));
+}
