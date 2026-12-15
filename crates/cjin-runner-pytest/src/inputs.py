@@ -84,4 +84,4 @@ class SelectedNode(CaseReports):
 try:
     sys.exit(pytest.main(sys.argv[1:], plugins=[SelectedNode()]))
 finally:
-    write_scans(destination, edges, probes, startup, framework - explicit, results())
+    write_scans(destination, edges, probes, startup, framework - explicit, results(), session_reads)

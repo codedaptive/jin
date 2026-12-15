@@ -5,7 +5,13 @@ use serde_json::Value;
 
 impl Repo {
     pub fn json(&self, args: &[&str], exit: i32) -> Value {
+        self.json_with_env(args, exit, &[])
+    }
+
+    /// Set variables on this invocation only, leaving other fixtures untouched.
+    pub fn json_with_env(&self, args: &[&str], exit: i32, env: &[(&str, &str)]) -> Value {
         let mut cmd = self.cjin(args);
+        cmd.envs(env.iter().copied());
         let out = cmd.arg("--json").output().unwrap();
         let stdout = String::from_utf8_lossy(&out.stdout);
         let stderr = String::from_utf8_lossy(&out.stderr);

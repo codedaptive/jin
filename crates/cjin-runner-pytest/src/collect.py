@@ -1,5 +1,6 @@
 """Collect with pytest's normal search path, even when test folders reuse a filename."""
 
+import json
 import pytest
 
 warm_environment()
@@ -26,4 +27,6 @@ class Inventory:
         print("CJIN_COUNT", len(session.items))
 
 
-sys.exit(pytest.main(sys.argv[1:], plugins=[Inventory()]))
+status = pytest.main(sys.argv[1:], plugins=[Inventory()])
+print("CJIN_ENV", json.dumps(sorted(session_reads)))
+sys.exit(status)

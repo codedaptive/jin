@@ -1,9 +1,9 @@
 //! Registration rows and the interface for reading their current state.
+pub mod session;
 use sha1::{Digest, Sha1};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
-
 /// A worktree path (relative, `/`-separated); its hash is its `path_state`.
 pub const WT: &str = "wt";
 /// A worktree path only looked at (stat, access): its hash is whether it exists and as what (`f`, `d` or `-`).

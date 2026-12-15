@@ -3,7 +3,7 @@ use super::Execution;
 use cjin_cases::{TestCase, TestKind};
 use cjin_limits::TEST_DEADLINE;
 use cjin_outcome::{cargo_outcome, pytest_outcome};
-use cjin_rows::{Row, DECL, ENV};
+use cjin_rows::{session, Row, DECL, ENV};
 use cjin_runner::{RunError, TestRun};
 use std::path::PathBuf;
 
@@ -33,13 +33,14 @@ pub fn execute(
 ) -> Result<TestRun, RunError> {
     let Command { program, args, cwd, mut env, mut rows, mut graph } = command;
     rows.push(ctx.evaluator.now(DECL, "platform"));
-    for var in &ctx.config.caller_env {
+    let keep = session::inherited(&ctx.config.caller_env, matches!(case.kind, TestKind::Pytest { .. }));
+    for var in session::common(&ctx.config.caller_env) {
         rows.push(ctx.evaluator.now(ENV, var));
     }
     if cfg!(target_os = "macos") && ctx.tools.is_some() && !env.iter().any(|(name, _)| name == "JIN_SYSTEM_TOOLS") {
         env.push(("JIN_SYSTEM_TOOLS".into(), IN_PLACE.join(":")));
     }
-    let mut run = ctx.tracer.trace(&program, &args, &cwd, &ctx.config.caller_env, &env, TEST_DEADLINE, ctx.tools);
+    let mut run = ctx.tracer.trace(&program, &args, &cwd, &keep, &env, TEST_DEADLINE, ctx.tools);
     ctx.register_utilities(&mut run, &mut rows);
     let mut causes = Vec::new();
     for entry in &run.unseen {

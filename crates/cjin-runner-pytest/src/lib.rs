@@ -4,7 +4,7 @@ use cjin_execution::{begin, execute, Command, Execution};
 mod scans;
 mod results;
 mod trace;
-use cjin_rows::DECL;
+use cjin_rows::{session, DECL};
 use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
 use std::time::Duration;
 /// Python source for programs that produce the pytest runner's scan records.
@@ -16,8 +16,9 @@ impl Runner for Pytest<'_> {
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
         let ctx = &self.0;
         let python = runner.program.clone().unwrap_or_else(|| "python3".to_string());
+        let script = [bootstrap(ctx), include_str!("collect.py").into()].join("\n");
         let args: Vec<String> =
-            ["-c", concat!(include_str!("environment.py"), "\n", include_str!("collect.py")), "--collect-only", "--rootdir=.", "-q", "-p", "no:cacheprovider", root]
+            ["-c", &script, "--collect-only", "--rootdir=.", "-q", "-p", "no:cacheprovider", root]
                 .iter()
                 .map(|s| s.to_string())
                 .collect();
@@ -26,7 +27,7 @@ impl Runner for Pytest<'_> {
             &python,
             &args,
             ctx.evaluator.top(),
-            &ctx.config.caller_env,
+            &session::inherited(&ctx.config.caller_env, true),
             &env,
             Duration::from_secs(300),
             ctx.tools,
@@ -69,7 +70,10 @@ impl Runner for Pytest<'_> {
         }
         rows.extend(read.rows);
         rows.extend(ctx.evaluator.list_rows(root));
-        rows.extend(ctx.config.caller_env.iter().map(|key| ctx.evaluator.now(cjin_rows::ENV, key)));
+        for data in run.output.lines().filter_map(|line| line.strip_prefix("CJIN_ENV ")) {
+            session_rows(ctx, data, &mut rows).map_err(|message| pending(message, true))?;
+        }
+        rows.extend(session::common(&ctx.config.caller_env).map(|key| ctx.evaluator.now(cjin_rows::ENV, key)));
         rows.push(environment.row);
         rows.push(ctx.evaluator.now(DECL, "platform"));
         Ok(Discovery { rows, tests, ignored: vec![] })
@@ -91,4 +95,23 @@ fn python_env(ctx: &Execution<'_>) -> Vec<(String, String)> {
         ("PYTHONDONTWRITEBYTECODE".into(), "1".into()),
         ("PYTHONPYCACHEPREFIX".into(), ctx.state.join("pycache").to_string_lossy().into_owned()),
     ]
+}
+
+/// Pass names only in the script. Values still require a caller_env declaration.
+fn bootstrap(ctx: &Execution<'_>) -> String {
+    let names: Vec<_> = ctx.config.caller_env.iter()
+        .filter(|name| session::lookup(name)).collect();
+    let names = serde_json::to_string(&names).unwrap();
+    format!("{}\nsession_reads = observe_session({names})", include_str!("environment.py"))
+}
+
+/// A lookup of an absent key is also evidence. TMPDIR always names the test's own scratch space.
+fn session_rows(ctx: &Execution<'_>, data: &str, rows: &mut Vec<cjin_rows::Row>) -> Result<(), String> {
+    let names: Vec<String> = serde_json::from_str(data).map_err(|_| "invalid pytest environment reads")?;
+    for name in names {
+        if session::lookup(&name) && !name.contains(['=', '\0']) {
+            rows.push(ctx.evaluator.now(session::READ, &name));
+        }
+    }
+    Ok(())
 }

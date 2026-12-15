@@ -34,7 +34,7 @@ impl Evaluator {
         cache.entry(runner.to_owned()).or_insert_with(|| {
             let mut command = Command::new(program);
             command.current_dir(&self.top).env_clear().env("PYTHONDONTWRITEBYTECODE", "1");
-            for name in keep.iter().map(String::as_str).chain(["PATH", "SYSTEMROOT"]) {
+            for name in cjin_rows::session::common(keep).chain(["PATH", "SYSTEMROOT"]) {
                 if let Some(value) = std::env::var_os(name) { command.env(name, value); }
             }
             let output = command.args(["-c", include_str!("fingerprint.py")]).output()

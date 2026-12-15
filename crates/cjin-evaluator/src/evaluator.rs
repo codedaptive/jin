@@ -2,7 +2,7 @@
 
 use super::{list_state::list_state, version_of::version_of};
 use super::{path_state::path_state, platform};
-use cjin_rows::{Row, DECL, ENV, LIST, OUT, STAT, WT};
+use cjin_rows::{session, Row, DECL, ENV, LIST, OUT, STAT, WT};
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -54,6 +54,11 @@ impl Evaluator {
 
     /// Computes a plain row's hash and caches it until the next reset.
     pub fn current(&self, row: &Row) -> String {
+        // Old blanket declarations carry no evidence of a lookup. Each stored
+        // value must match itself, even when several logins share the cache.
+        if row.kind == ENV && session::volatile(&row.name) {
+            return row.hash.clone();
+        }
         // Two tests can list the same directory and leave different files.
         if row.kind == LIST {
             if let Some((_, excluded)) = row.hash.split_once('/') {
@@ -93,6 +98,8 @@ impl Evaluator {
             OUT => path_state(Path::new(&row.name), true),
             LIST => list_state(&self.top.join(&row.name)),
             STAT => exists_as(&self.top.join(&row.name)),
+            session::READ => std::env::var_os(&row.name).map_or_else(|| cjin_rows::ABSENT.into(),
+                |value| cjin_rows::program_hash(value.as_encoded_bytes())),
             ENV => std::env::var(&row.name).unwrap_or_else(|_| "-".to_string()),
             DECL if row.isolation_file().is_some() => Row::isolation(row.isolation_file().unwrap(), &self.separate, false).hash,
             DECL if row.name.starts_with("python:") => self.python_hash(&row.name[7..]),

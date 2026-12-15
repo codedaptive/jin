@@ -26,3 +26,16 @@ fn keys_ignore_order_and_repeats_but_include_state() {
     assert_eq!(group_row("g", &[b.clone()]).kind, GROUP);
     assert_eq!(group_row("g", &[b.clone()]).hash, registration_key(&[b]));
 }
+
+#[test]
+fn only_named_python_lookups_can_use_login_values() {
+    let volatile = [
+        "SSH_AUTH_SOCK", "TERM_SESSION_ID", "TERM_PROGRAM", "TERM_PROGRAM_VERSION", "__CF_USER_TEXT_ENCODING",
+        "SECURITYSESSIONID", "LaunchInstanceID", "XPC_SERVICE_NAME", "SHLVL", "OLDPWD", "PWD", "_", "COLORTERM",
+        "ITERM_PROFILE", "HERDR_PANE", "CODEX_THREAD_ID", "CLAUDE_SESSION_ID", "CLAUDE_CODE_SESSION_ID",
+    ].map(String::from);
+    let stable = ["MY_PWD", "TERM", "CLAUDE_MODEL", "SSH_HOST", "FEATURE"].map(String::from);
+    let names = [volatile.as_slice(), &stable, &["TMPDIR".into()]].concat();
+    assert_eq!(session::inherited(&names, false), stable);
+    assert_eq!(session::inherited(&names, true), [&volatile[..], &stable].concat());
+}

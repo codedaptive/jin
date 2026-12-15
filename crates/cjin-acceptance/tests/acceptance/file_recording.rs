@@ -66,3 +66,22 @@ def test_read():
     repo.record(2);
     repo.prove(2, &[]);
 }
+
+/// Changing the login must leave the untouched file answered, including a bulk environment copy.
+#[test]
+fn a_different_ssh_socket_reopens_only_the_named_reader() {
+    let repo = Python.repo();
+    let config = std::fs::read_to_string(repo.root.join("jin.toml")).unwrap();
+    repo.write("jin.toml", &format!("caller_env=['SSH_AUTH_SOCK','TERM_SESSION_ID','TMPDIR']\n{config}"));
+    Python.add(&repo, "ordinary", "", "import os\n    assert 'SSH_AUTH_SOCK' not in dict(os.environ)");
+    Python.add(&repo, "reader", "", "import os\n    assert os.environ.get('SSH_AUTH_SOCK') in ('one', 'two')");
+    repo.commit();
+    let prove = |args: &[&str], socket: &str, terminal: &str| {
+        repo.json_with_env(args, 0, &[("SSH_AUTH_SOCK", socket), ("TERM_SESSION_ID", terminal)])
+    };
+    report::counts(&prove(&["prove", "--record"], "one", "a"), 2, 2);
+    let changed = prove(&["prove"], "two", "b");
+    report::counts(&changed, 2, 1);
+    assert_eq!(report::test(&changed, &Python.id("reader"))["why"], serde_json::json!(["SSH_AUTH_SOCK"]));
+    report::counts(&prove(&["prove"], "two", "c"), 2, 0);
+}

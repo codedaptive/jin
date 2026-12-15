@@ -104,3 +104,24 @@ def test_one():
         }
     });
 }
+
+#[test]
+fn listing_registers_only_observed_session_keys_and_keeps_regular_declarations() {
+    fixture("pytest", &[], |ctx| {
+        let mut config = ctx.config.clone();
+        config.caller_env = ["SSH_AUTH_SOCK", "TERM_PROGRAM", "TMPDIR", "FEATURE"].map(String::from).into();
+        let listing = Traced {
+            code: Some(5),
+            output: "CJIN_COUNT 0\nCJIN_ENV [\"SSH_AUTH_SOCK\",\"TMPDIR\",\"HOME\"]\n".into(),
+            ..Default::default()
+        };
+        let tracer = Fake::new([listing]);
+        let runner = Pytest(Execution { config: &config, tracer: &tracer, ..ctx });
+        let listing = runner.list(&config.runners[0], "sample").unwrap();
+        let keys: Vec<_> = listing.rows.iter()
+            .filter(|r| matches!(r.kind.as_str(), cjin_rows::session::READ | cjin_rows::ENV))
+            .map(|r| (r.kind.as_str(), r.name.as_str())).collect();
+        assert_eq!(keys, [(cjin_rows::session::READ, "SSH_AUTH_SOCK"), (cjin_rows::ENV, "FEATURE")]);
+        assert_eq!(tracer.calls.lock().unwrap()[0].keep, ["SSH_AUTH_SOCK", "TERM_PROGRAM", "FEATURE"]);
+    });
+}

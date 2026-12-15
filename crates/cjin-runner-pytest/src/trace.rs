@@ -35,7 +35,7 @@ impl Pytest<'_> {
         }
         let parent = format!("scan_parent = {pid}");
         let script = [
-            include_str!("environment.py"), include_str!("imports.py"), SCAN_WRITER,
+            &bootstrap(ctx), include_str!("imports.py"), SCAN_WRITER,
             include_str!("reports.py"), &parent, include_str!("inputs.py"),
         ].join("\n");
         let mut args = vec![
@@ -60,7 +60,7 @@ impl Pytest<'_> {
             |trace| {
                 code = trace.code;
                 retain_inputs(&environment, trace.reads, ctx.evaluator.top());
-                imports = scans::read(&scans, trace, &mut reports)?;
+                imports = scans::read(&scans, trace, &mut reports, ctx)?;
                 Ok(())
             },
         )?;

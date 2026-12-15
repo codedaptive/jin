@@ -41,3 +41,15 @@ fn a_record_change_or_path_reorder_changes_only_the_affected_fingerprint() {
     write(["other", "site-packages"]);
     assert_ne!(after[0], inspect()[0]);
 }
+
+#[test]
+fn blanket_session_rows_match_each_old_login_but_observed_reads_are_checked() {
+    use cjin_rows::{session, Row, ENV};
+    let evaluator = Evaluator::new(std::path::Path::new("."));
+    for old in ["first", "second"] {
+        let row = Row::new(ENV, "SSH_AUTH_SOCK", old);
+        assert_eq!(evaluator.current(&row), old);
+        assert_ne!(evaluator.current(&Row::new(session::READ, &row.name, old)), old);
+        assert_ne!(evaluator.current(&Row::new(ENV, "CJIN_STABLE_SETTING", old)), old);
+    }
+}
