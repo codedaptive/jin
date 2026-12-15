@@ -1,4 +1,4 @@
-//! Indexing the inputs of a database written before they were indexed, once, on its first writing open.
+//! Bringing an older database up to date on its first writing open: its inputs indexed, its receipts dropped.
 use super::predicates::*;
 use ccsrv_db::{int_of, text_of, Db, DbError};
 
@@ -28,6 +28,20 @@ pub(super) fn index_inputs(db: &Db) -> Result<(), String> {
             for member in members {
                 store.upsert("input_members", values(&[("digest", &digest)], &[("position", member)]), &keys(&["digest", "position"]))
                     .map_err(Db::kit)?;
+            }
+        }
+        Ok(())
+    }).map_err(|e| e.to_string())
+}
+
+/// Drops every receipt of a database written by an older schema, with its states and indexes, in one transaction; its
+/// results stay (ruling 41). Receipts are rebuilt as work happens.
+pub(super) fn drop_receipts(db: &Db) -> Result<(), String> {
+    db.write(|store| {
+        for table in ["receipts", "receipt_states", "receipt_tests", "receipt_children"] {
+            for row in store.query(table, None, &[], None, None).map_err(Db::kit)? {
+                let column = if table == "receipt_tests" || table == "receipt_children" { "receipt" } else { "id" };
+                store.delete(table, &eq(table, column, &text_of(&row, column))).map_err(Db::kit)?;
             }
         }
         Ok(())

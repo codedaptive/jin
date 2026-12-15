@@ -7,8 +7,8 @@ use std::path::Path;
 /// The worktree at `top` as `FileStates`: each index entry's id (its lowest stage for an unmerged path), replaced by
 /// the id of the worktree's bytes for a file git lists as changed; a file a sparse checkout leaves out keeps its
 /// index entry's id; a tracked file deleted from the worktree is `-`; a new file git does not ignore holds the id of
-/// its bytes. Err naming the file when one git lists cannot be read, or a link whose target cannot be read or does
-/// not exist: such a file is never taken as absent.
+/// its bytes. Err naming the file when one git lists cannot be read, or a checked-out link, changed or clean, whose
+/// target cannot be read or does not exist: such a file is never taken as absent.
 pub(super) fn file_states(top: &Path) -> Result<FileStates, String> {
     let vcs = GitVcs::default();
     let mut index: BTreeMap<String, (RevisionEntryKind, String)> = BTreeMap::new();
@@ -23,7 +23,7 @@ pub(super) fn file_states(top: &Path) -> Result<FileStates, String> {
         let state = match entry.state {
             WorkTreeState::LeftOut => indexed(kind, id),
             WorkTreeState::Missing => cjin_rows::ABSENT.to_string(),
-            WorkTreeState::CheckedOut if dirty.contains(&path) => worktree(top, &path, kind, id)?,
+            WorkTreeState::CheckedOut if dirty.contains(&path) || matches!(kind, RevisionEntryKind::Link) => worktree(top, &path, kind, id)?,
             WorkTreeState::CheckedOut => indexed(kind, id),
         };
         states.insert(path, state);

@@ -59,11 +59,11 @@ impl EventHandler for Changes {
     }
 }
 
-/// `path` relative to the worktree, or None for git's and jj's folders, build output and bytecode caches.
+/// `path` relative to the worktree, or None for git's, jj's and Jin 1's folders, build output and bytecode caches.
 fn relevant(top: &Path, path: &Path, include_cache_dir: bool) -> Option<String> {
     let rel = path.strip_prefix(top).ok()?.to_string_lossy().replace('\\', "/");
     let first = rel.split('/').next().unwrap_or("");
-    let noise = [".git", ".jj", "target"].contains(&first)
+    let noise = [".git", ".jj", ".jin", "target"].contains(&first)
         || first.starts_with("target-")
         || rel.contains("/target/")
         || (rel.split('/').any(cjin_tree::python_cache) && !(include_cache_dir && path.ends_with(cjin_tree::BYTECODE_CACHE)));

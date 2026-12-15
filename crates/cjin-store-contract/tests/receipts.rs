@@ -146,7 +146,7 @@ fn version_two_changes_only_on_a_writing_open() {
             assert_eq!(count(obsolete), 3);
             assert_eq!(count("SELECT count(*) FROM sqlite_master WHERE name='receipts'"), 0);
         } else {
-            assert_eq!(count(version), 5);
+            assert_eq!(count(version), 6);
             assert_eq!(count(obsolete), 0);
             db.save_receipt(&receipt).unwrap();
             db.save_receipt(&receipt).unwrap();
@@ -155,4 +155,29 @@ fn version_two_changes_only_on_a_writing_open() {
     }
     let reader = open_store(dir.path(), "proof", ReadOnly).unwrap();
     assert_eq!(reader.receipt(&receipt.id()).unwrap(), Some(receipt));
+}
+
+#[test]
+fn r41_opening_an_older_database_drops_its_receipts_and_keeps_its_results() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let result = db.save_run(&run("key", "pass", &[])).unwrap();
+    let receipt = proof(&result, "hash");
+    db.save_receipt(&receipt).unwrap();
+    drop(db);
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    sql.execute_batch("UPDATE _storagekit_migrations SET version=5 WHERE kit_id='ccjin';").unwrap();
+    let reader = open_store(dir.path(), "proof", ReadOnly).unwrap();
+    assert_eq!(reader.receipt(&receipt.id()).unwrap(), None, "an older database's receipt was read");
+    assert_eq!(reader.latest_receipt("repo", "zut").unwrap(), None);
+    drop(reader);
+    let db = open_store(dir.path(), "proof", Write).unwrap();
+    assert_eq!(db.receipt(&receipt.id()).unwrap(), None);
+    assert_eq!(db.observations_of(&["a".into()]).unwrap()[&("a".into(), "key".into())][0].id, result);
+    let count = |table: &str| sql.query_row::<i64, _, _>(&format!("SELECT count(*) FROM {table}"), [], |row| row.get(0)).unwrap();
+    for table in ["receipts", "receipt_states", "receipt_tests", "receipt_children"] {
+        assert_eq!(count(table), 0, "{table} kept rows");
+    }
+    db.save_receipt(&receipt).unwrap();
+    assert_eq!(db.receipt(&receipt.id()).unwrap(), Some(receipt));
 }

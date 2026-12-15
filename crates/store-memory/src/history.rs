@@ -28,7 +28,7 @@ impl History for Memory {
             state.faults.remove(*test);
         }
         state.faults.extend(faults.clone());
-        Ok(previous)
+        Ok(previous.into_iter().filter(|(test, _)| completed.contains(&test.as_str()) || faults.contains_key(test)).collect())
     }
     fn save_findings(&self, findings: &[Finding]) -> Result<(), String> {
         let mut state = self.0.lock().unwrap();

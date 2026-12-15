@@ -120,5 +120,9 @@ pub(super) fn schema(mode: ccsrv_db::OpenMode, version: i32) -> SchemaDeclaratio
             operations: vec![SchemaOperation::AddColumn { table: "receipt_states".into(), column: C::int("complete").with_default(ccsrv_db::persistence_kit::TypedValue::Int(0)) }],
         });
     }
+    if version >= 6 {
+        indices.push(index("receipt_states_sequence", "receipt_states", &["sequence"]));
+        migrations.push(Migration { from_version: 5, to_version: 6, operations: Vec::new() });
+    }
     SchemaDeclaration::new("ccjin", version, tables).with_indices(indices).with_migrations(migrations)
 }

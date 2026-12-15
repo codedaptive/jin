@@ -3,7 +3,7 @@ mod groups_for;
 mod receipts;
 pub use groups_for::groups_for;
 pub use cjin_receipt::{HeldTest, Receipt};
-pub use receipts::{Receipts, REFUSED_RECEIPT};
+pub use receipts::{Receipts, States, REFUSED_RECEIPT};
 use cjin_rows::Row;
 /// Cargo keys before this version did not prove the inputs of launched programs.
 pub const CARGO_EVIDENCE: &str = "cargo-v3:";
@@ -110,7 +110,8 @@ pub trait History {
     fn save_pending(&self, test: &str, reason: &str, inputs: &[Row]) -> Result<(), String>;
     /// Retire diagnoses that no longer apply.
     fn clear_pending(&self, tests: &[&str]) -> Result<(), String>;
-    /// Updates only completed and faulting tests, retiring stale repeat findings and returning prior faults.
+    /// Updates only completed and faulting tests, retiring stale repeat findings, and returns the prior faults of those
+    /// tests alone: no other test's fault is read.
     fn update_faults(&self, completed: &[&str], faults: &Faults) -> Result<Faults, String>;
     /// Store all messages from a batch together.
     fn save_findings(&self, findings: &[Finding]) -> Result<(), String>;

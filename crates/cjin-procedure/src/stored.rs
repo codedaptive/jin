@@ -5,7 +5,7 @@ use crate::World;
 use cjin_cases::{TestCase, TestKind};
 use cjin_nodes::ROOT;
 use cjin_report::Answer;
-use cjin_rows::{Row, LIST, NODE, STAT, WT};
+use cjin_rows::{Row, CLAIM, LIST, NODE, STAT, WT};
 use cjin_store::{groups_for, CARGO_EVIDENCE};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -22,18 +22,20 @@ pub(crate) struct Stored {
     pub rows: Vec<(String, Vec<Row>)>,
     /// The files whose cases ran apart last time, from the newest registrations of the tests to run.
     pub candidates: BTreeSet<String>,
-    /// The rows each test that runs adds to what it reads: the changed files that reach it at their content now
-    /// (ruling 32) and, above the zones, the code of each zone it reaches (ruling 8).
+    /// The rows each test that runs adds to what it reads: Ting's claims at their content now (ruling 32) and, above
+    /// the zones, the code of each zone it reaches (ruling 8).
     pub claims: BTreeMap<String, Vec<Row>>,
     pub foreign: Vec<String>,
 }
 
 /// One picked test of node `id` at `level`, with its file, judged against its stored results. A stored result answers
-/// only when every row of one of its registrations still holds, every such registration judged together, where:
-/// a read outside the test's zone (for a test of a zone) never makes it stale and is reported (ruling 5); a test
-/// Ting reaches from the changed files was recorded at the current content of each of them that reaches it (ruling
-/// 32); a test above the zones that reaches a changed zone was recorded at that zone's code (ruling 8). A cargo
-/// registration from before build inputs were traced answers for nothing. A refusal whose inputs changed is retired.
+/// only when every row of one of its registrations still holds, every such registration judged together, where: a
+/// read outside the test's zone (for a test of a zone) never makes it stale and is reported (ruling 5); each file Ting
+/// claims reaches the test (the changed files that reach it now, and every file its newest registration claimed) was
+/// recorded at its current content, and a file it never recorded does not answer (ruling 32); a test above the zones
+/// that reaches a changed zone was recorded at that zone's code (ruling 8). Ting's claims are kept as `CLAIM` rows,
+/// apart from what the tracer saw. A cargo registration from before build inputs were traced answers for nothing. A
+/// refusal whose inputs changed is retired.
 pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, changed: &Changed,
     picked: Vec<(TestCase, Vec<String>)>, files: &BTreeMap<String, String>) -> Result<Stored, String> {
     let store = world.store;
@@ -49,6 +51,10 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
     let reach = scope.reach.get(&changed.files);
     let node = scope.node(id);
     let covered = |row: &Row| id == ROOT || !matches!(row.kind.as_str(), WT | STAT | LIST) || within(&node.paths, &row.name);
+    let stale = |row: &Row| match row.kind.as_str() {
+        CLAIM => world.rows.now(WT, &row.name).hash != row.hash,
+        _ => covered(row) && current(row) != row.hash,
+    };
     let mut out = Stored {
         answered: Vec::new(), held: Vec::new(), to_run: Vec::new(), estimates: Vec::new(), rows: Vec::new(),
         candidates: BTreeSet::new(), claims: BTreeMap::new(), foreign: Vec::new(),
@@ -61,9 +67,13 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
             Some(_) => scope.reaching(world, &changed.files, file)?,
             None => Vec::new(),
         };
-        let mut claims: Vec<Row> = reaching.iter().map(|f| world.rows.now(WT, f)).collect();
-        claims.extend(scope.zones.iter().filter(|z| why.contains(&format!("reaches {z}, which changed")))
-            .map(|z| Row::new(NODE, z.as_str(), scope.code(z).0)));
+        let newest = regs.latest_key.get(&case.id).and_then(|key| regs.by_test.get(&case.id)?.get(key));
+        let newest_rows = newest.map(|rows| cjin_diff::expand_groups(rows, &groups)).unwrap_or_default();
+        let mut claimed: BTreeSet<String> = reaching.into_iter().collect();
+        claimed.extend(newest_rows.iter().filter(|r| r.kind == CLAIM).map(|r| r.name.clone()));
+        let mut claims: Vec<Row> = claimed.iter().map(|f| Row::new(CLAIM, f.as_str(), world.rows.now(WT, f).hash)).collect();
+        claims.extend(scope.tree.children(ROOT).into_iter().filter(|z| why.contains(&format!("reaches {}, which changed", z.id)))
+            .map(|z| Row::new(NODE, z.id.as_str(), scope.code(&z.id).0)));
         let cargo = matches!(case.kind, TestKind::Cargo { .. });
         let mut seen = Vec::new();
         let mut held = Vec::new();
@@ -73,8 +83,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
                 continue;
             }
             let rows = cjin_diff::expand_groups(rows, &groups);
-            let recorded = claims.iter().all(|claim| rows.contains(claim));
-            if !recorded || rows.iter().filter(|r| covered(r)).any(|r| current(r) != r.hash) {
+            if !claims.iter().all(|claim| recorded(&rows, claim)) || rows.iter().any(|r| stale(r)) {
                 continue;
             }
             foreign.extend(rows.iter().filter(|r| r.kind == WT && !covered(r)).map(|r| r.name.clone()));
@@ -101,7 +110,6 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
                     }
                     retired.push(case.id.clone());
                 }
-                let newest = regs.latest_key.get(&case.id).and_then(|key| regs.by_test.get(&case.id)?.get(key));
                 out.candidates.extend(newest.into_iter().flatten().filter_map(|r| r.candidate().map(str::to_owned)));
                 out.estimates.push(regs.duration_ms.get(&case.id).copied().unwrap_or(1000));
                 out.claims.insert(case.id.clone(), claims);
@@ -115,10 +123,22 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
     Ok(out)
 }
 
-/// The line saying `test`, of a zone at `level`, read `paths` outside its zone (ruling 5), or None when it read none.
+/// Whether `rows`, a stored registration, recorded `claim`: a zone's code as the claim has it, or the claimed file at
+/// the claim's content, as Ting's claim or as a read the tracer saw. A file it never recorded does not answer.
+fn recorded(rows: &[Row], claim: &Row) -> bool {
+    if claim.kind == NODE {
+        return rows.contains(claim);
+    }
+    rows.iter().any(|r| (r.kind == CLAIM || r.kind == WT) && r.name == claim.name && r.hash == claim.hash)
+}
+
+/// The line saying `test`, of a zone at `level`, read `paths` in other zones (ruling 5), or None when it read none. A
+/// file in no zone is no other zone's (ruling 40).
 pub(crate) fn outside_reads(scope: &Scope, level: &str, test: &str, paths: &BTreeSet<String>) -> Option<String> {
-    let first = paths.iter().next()?;
-    let zone = scope.tree.path_to(first).into_iter().find(|n| n.id.starts_with("zone:")).map_or("no zone".to_string(), |n| n.id.clone());
-    let more = if paths.len() > 1 { format!(" and {} more files outside its zone", paths.len() - 1) } else { String::new() };
+    let zoned: Vec<(&String, String)> = paths.iter()
+        .filter_map(|p| scope.tree.path_to(p).into_iter().find(|n| n.id.starts_with("zone:")).map(|n| (p, n.id.clone())))
+        .collect();
+    let (first, zone) = zoned.first()?;
+    let more = if zoned.len() > 1 { format!(" and {} more files outside its zone", zoned.len() - 1) } else { String::new() };
     Some(format!("{test} is declared {level} but reads {first} in {zone}{more}; those reads never make it stale."))
 }

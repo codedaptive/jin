@@ -1,4 +1,4 @@
-// codechi:test zit
+// codechi:test rit
 use cjin_repo::{FileStates, Files, Repository};
 use cjin_repo_git::Git;
 use cjin_rows::blob_id;
@@ -156,6 +156,10 @@ fn a_link_whose_target_is_missing_is_an_error_never_a_state() {
     std::os::unix::fs::symlink("nowhere", top.join("zone/dangling")).unwrap();
     let error = Git.file_states(top).unwrap_err();
     assert!(error.contains("zone/dangling is a link to nowhere, which cannot be reached"), "{error}");
+    git(top, &["add", "zone/dangling"]);
+    git(top, &["commit", "-q", "-m", "a committed dangling link"]);
+    let clean = Git.file_states(top).unwrap_err();
+    assert!(clean.contains("zone/dangling is a link to nowhere, which cannot be reached"), "a clean link escaped: {clean}");
 }
 
 #[test]

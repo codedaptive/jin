@@ -11,6 +11,8 @@ use cjin_store::Store;
 /// without any known names still blocks recording completion.
 #[derive(Default, Debug)]
 pub struct Refused {
+    /// Every source (`runner:root`) whose listing failed, whether or not any of its tests is known.
+    pub failed: Vec<String>,
     pub pending: Vec<(TestCase, Vec<String>)>,
     pub messages: Vec<String>,
     pub findings: Vec<String>,
@@ -58,6 +60,7 @@ pub fn discover_all<'a>(
                             return Err(gone_files(current, db, &db.inventories_of(&source)?, error));
                         }
                         Err(ListingError::Pending { message, tracer_fault, mut tests }) => {
+                            refused.failed.push(source.clone());
                             let stored = db.inventories_of(&source)?;
                             let diagnosis = gone_files(current, db, &stored, message);
                             let reason = if let Some(finding) = diagnosis.strip_prefix("1:") {

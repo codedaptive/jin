@@ -1,4 +1,4 @@
-// codechi:test zut
+// codechi:test rit
 use cjin_cases::{TestCase, TestKind};
 use cjin_feedback::{feedback, tests_per_package, Looked};
 use cjin_rows::{Row, WT};

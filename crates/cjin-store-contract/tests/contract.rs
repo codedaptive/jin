@@ -73,7 +73,7 @@ fn only_a_new_attempt_changes_a_tests_fault_or_retires_its_finding() {
         for id in ["a", "b"] {
             db.save_feedback(REPEATED_FAULT, &[id.into()], id).unwrap();
         }
-        assert_eq!(db.update_faults(&["c"], &next).unwrap(), first);
+        assert_eq!(db.update_faults(&["c"], &next).unwrap(), [("a".to_string(), "missing".to_string())].into());
         assert_eq!(db.findings().unwrap(), [(REPEATED_FAULT.into(), "b".into())]);
         let previous = db.update_faults(&["a", "b"], &Faults::new()).unwrap();
         assert_eq!(previous["b"], "lost");

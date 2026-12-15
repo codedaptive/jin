@@ -113,6 +113,10 @@ impl Scope {
         if untouched > 0 {
             findings.push(format!("{untouched} zones have no changed file and were not visited."));
         }
+        let unzoned = scope.tree.unzoned().len();
+        if unzoned > 0 {
+            findings.push(format!("{unzoned} files lie in no zone; they belong to the repository node only."));
+        }
         if scope.zones.is_empty() && !scope.root {
             findings.push(format!("nothing changed against {} or against any receipt; nothing to prove.", ask.base));
         }
@@ -125,9 +129,21 @@ impl Scope {
         self.tree.node(id).unwrap_or_else(|| self.tree.root())
     }
 
-    /// Whether `file` lies inside the scope: in a zone in scope, or anywhere when the repository node is.
-    pub(crate) fn inside(&self, file: &str) -> bool {
-        self.root || self.zones.iter().any(|zone| within(&self.node(zone).paths, file))
+    /// The zones holding any of `files`, by id.
+    pub(crate) fn zones_of(&self, files: &[String]) -> Vec<String> {
+        let zones: BTreeSet<String> = files.iter()
+            .filter_map(|f| self.tree.path_to(f).into_iter().find(|n| n.id.starts_with("zone:")).map(|n| n.id.clone())).collect();
+        zones.into_iter().collect()
+    }
+
+    /// Whether Ting's entry for `file`, declaring `level` (None: no declaration), is looked at (ruling 30): a file in a
+    /// zone in scope; with the repository node in scope, a file in no zone or one declaring a level above the zones.
+    pub(crate) fn admits(&self, file: &str, level: Option<&str>) -> bool {
+        if self.zones.iter().any(|zone| within(&self.node(zone).paths, file)) {
+            return true;
+        }
+        let zoned = self.tree.path_to(file).iter().any(|n| n.id.starts_with("zone:"));
+        self.root && (!zoned || level.is_some_and(|l| self.tree.tier_of(l) == Some(self.tree.root().tier)))
     }
 
     /// Whether `file` is a test file declaring `level` that belongs to node `id` at that level.
@@ -179,14 +195,16 @@ impl Scope {
         Ok(reached)
     }
 
-    /// Whether a file of node `id` differs from the state its newest receipt at one of `levels` stored (ruling 20): the
-    /// change is taken against a node's receipt, so a commit made without proving still touches it. Only the files'
-    /// states are compared; nothing else of the receipt is read.
+    /// Whether a file of node `id` differs from the state its newest receipt at one of `levels` stored, or a declared
+    /// outside file it carries has other bytes now (ruling 20): the change is taken against a node's receipt, so a
+    /// commit made without proving still touches it. Only the states are compared; nothing else of the receipt is read.
     fn moved_since_receipt(&self, world: &World, id: &str, levels: &[String]) -> Result<bool, String> {
         let (_, now) = self.code(id);
         for level in levels {
-            if let Some(receipt) = world.store.latest_receipt(id, level).map_err(|e| format!("4:{e}"))? {
-                if !receipt.changed(&now).is_empty() {
+            if let Some(stored) = world.store.latest_states(id, level).map_err(|e| format!("4:{e}"))? {
+                let edited = now.iter().any(|(path, state)| stored.files.get(path) != Some(state));
+                let gone = stored.files.keys().any(|path| !now.contains_key(path));
+                if edited || gone || stored.outside.iter().any(|(path, hash)| outside_moved(world, path, hash)) {
                     return Ok(true);
                 }
             }
@@ -199,9 +217,7 @@ impl Scope {
         let (_, now) = self.code(id);
         let receipt = world.store.latest_receipt(id, level).map_err(|e| format!("4:{e}"))?;
         if let Some(receipt) = receipt {
-            let outside = receipt.outside.iter()
-                .filter(|(path, hash)| world.rows.current(&Row::new(OUT, path.as_str(), hash.as_str())) != **hash)
-                .map(|(path, _)| path.clone()).collect();
+            let outside = receipt.outside.iter().filter(|(path, hash)| outside_moved(world, path, hash)).map(|(path, _)| path.clone()).collect();
             return Ok(Changed { files: receipt.changed(&now), outside, receipt: Some(receipt) });
         }
         let node = self.node(id);
@@ -220,7 +236,7 @@ impl Scope {
         let levels = &world.config.levels;
         let mut unknown = Vec::new();
         for file in world.ting.test_files().map_err(|e| format!("3:{e}"))? {
-            if !self.inside(&file.path) {
+            if !self.admits(&file.path, file.level.as_deref()) {
                 continue;
             }
             match file.level {
@@ -249,6 +265,11 @@ impl Scope {
         findings.extend(remarks.into_iter().map(|remark| format!("Ting: {remark}")));
         Ok(())
     }
+}
+
+/// Whether the declared outside file `path` no longer has the bytes hashed `hash`.
+fn outside_moved(world: &World, path: &str, hash: &str) -> bool {
+    world.rows.current(&Row::new(OUT, path, hash)) != hash
 }
 
 /// Whether `file` is one of `paths` or lies inside one, by whole path parts.

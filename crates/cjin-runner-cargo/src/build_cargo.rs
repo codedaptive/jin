@@ -14,7 +14,7 @@ pub(super) fn build_cargo(runner: &Cargo, root: &str) -> Result<CargoBuild, Stri
 }
 
 impl Cargo<'_> {
-    /// Build all members together. Requested roots only select which listings to return.
+    /// Builds the packages of `roots` together, one cargo build per workspace, and nothing else (ruling 42).
     pub fn prebuild_cargo(&self, roots: &[String]) {
         let todo: Vec<String> =
             roots.iter().filter(|r| !self.builds.lock().unwrap_or_else(|e| e.into_inner()).contains_key(*r)).cloned().collect();
@@ -35,19 +35,23 @@ impl Cargo<'_> {
     pub(super) fn build_workspace(&self, workspace: &std::path::Path, wanted: &[String]) -> Result<(), String> {
         let meta = self.workspace_meta(&wanted[0])?;
         let mut packages = Vec::new();
+        let mut ids = Vec::new();
         for root in wanted {
             let manifest = self.ctx.evaluator.top().join(root).join("Cargo.toml");
-            let name = meta["packages"]
+            let package = meta["packages"]
                 .as_array()
                 .into_iter()
                 .flatten()
-                .find(|p| p["manifest_path"].as_str().map(std::path::Path::new) == Some(manifest.as_path()))
-                .and_then(|p| p["name"].as_str());
-            if let Some(name) = name {
+                .find(|p| p["manifest_path"].as_str().map(std::path::Path::new) == Some(manifest.as_path()));
+            if let Some((name, id)) = package.and_then(|p| Some((p["name"].as_str()?, p["id"].as_str()?))) {
                 packages.push((name.to_string(), root.to_string()));
+                ids.push(id.to_string());
             }
         }
-        let out = self.compile(workspace, &meta)?;
+        if ids.is_empty() {
+            return Err(format!("{}: no package of the workspace has its manifest there", wanted.join(", ")));
+        }
+        let out = self.compile(workspace, &meta, &ids)?;
         self.outputs.lock().unwrap_or_else(|e| e.into_inner()).collect(self, workspace, &meta, &out)?;
         let mut docs = super::list_doctests::list_doctests(workspace, &packages, &meta, self.ctx.evaluator.top());
         for root in wanted {

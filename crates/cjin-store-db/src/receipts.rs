@@ -1,11 +1,10 @@
 use super::{predicates::*, Database};
 use ccsrv_db::persistence_kit::{Column, OrderClause, RowStore, StoragePredicate};
 use ccsrv_db::{int_of, text_of, Db, DbError};
-use cjin_store::{Receipt, Receipts, REFUSED_RECEIPT};
+use cjin_store::{Receipt, Receipts, States, REFUSED_RECEIPT};
 use std::collections::BTreeSet;
 
-/// The schema version that stores each receipt's file and outside hashes (`receipt_states`).
-const STATES: i32 = 4;
+use super::RECEIPTS;
 
 impl Receipts for Database {
     /// Saves `receipt` in one transaction with what it stands on: refused (Err starting with `REFUSED_RECEIPT`) when
@@ -37,6 +36,7 @@ impl Receipts for Database {
             store.insert("receipts", row).map_err(Db::kit)?;
             let order = [OrderClause::descending(Column::new("receipt_states", "sequence"))];
             let last = store.query("receipt_states", None, &order, Some(1), None).map_err(Db::kit)?;
+
             let sequence = last.first().map_or(1, |row| int_of(row, "sequence") + 1);
             let mut ints = vec![("sequence", sequence)];
             if indexed {
@@ -68,7 +68,7 @@ impl Receipts for Database {
     }
 
     fn latest_receipt(&self, node: &str, level: &str) -> Result<Option<Receipt>, String> {
-        if self.1 < STATES {
+        if self.1 < RECEIPTS {
             return Ok(None);
         }
         let order = [OrderClause::descending(Column::new("receipt_states", "sequence"))];
@@ -80,6 +80,23 @@ impl Receipts for Database {
             Some(row) => self.receipt(&text_of(row, "id")),
             None => Ok(None),
         }
+    }
+
+    fn latest_states(&self, node: &str, level: &str) -> Result<Option<States>, String> {
+        if self.1 < RECEIPTS {
+            return Ok(None);
+        }
+        let order = [OrderClause::descending(Column::new("receipt_states", "sequence"))];
+        let which = all_eq("receipt_states", &[("node", node), ("level", level)]);
+        let rows = self.0.read(|store| {
+            store.query("receipt_states", Some(&which), &order, Some(1), None).map_err(Db::kit)
+        }).map_err(|e| e.to_string())?;
+        let Some(row) = rows.first() else { return Ok(None) };
+        let error = |e: serde_json::Error| e.to_string();
+        Ok(Some(States {
+            files: serde_json::from_str(&text_of(row, "files")).map_err(error)?,
+            outside: serde_json::from_str(&text_of(row, "outside")).map_err(error)?,
+        }))
     }
 }
 
@@ -132,9 +149,9 @@ pub(super) fn remove_standing_on(store: &dyn RowStore, tests: &[&str]) -> Result
 
 impl Database {
     /// The newest receipt `which` selects, with its file and outside hashes and what it stands for; None when it has
-    /// none stored (a receipt written before they were kept answers for nothing).
+    /// none stored, or the database is older than this schema (ruling 41: its receipts answer for nothing).
     fn read_receipt(&self, which: StoragePredicate) -> Result<Option<Receipt>, String> {
-        if self.1 < STATES {
+        if self.1 < RECEIPTS {
             return Ok(None);
         }
         let order = [OrderClause::descending(Column::new("receipts", "sequence"))];

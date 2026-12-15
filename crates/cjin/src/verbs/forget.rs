@@ -30,7 +30,7 @@ pub(crate) fn forget(args: &[String]) -> i32 {
         let mut seen = Vec::new();
         for (key, rows) in regs.by_test.get(test).into_iter().flatten() {
             let mut rows = cjin_diff::expand_groups(rows, &groups);
-            rows.retain(|row| row.kind != cjin_rows::NODE);
+            rows.retain(|row| row.kind != cjin_rows::NODE && row.kind != cjin_rows::CLAIM);
             if !rows.is_empty() && !diff_rows(&rows, &|r| ctx.evaluator.current(r)).is_empty() {
                 continue;
             }

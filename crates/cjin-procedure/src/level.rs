@@ -20,7 +20,8 @@ pub(crate) enum Step {
 impl Run<'_> {
     /// Node `id` at `level`. Decided to hold by its receipt: say nothing more. Otherwise answer the picked tests from
     /// their stored results, run the rest, and write the receipt when every test holds (ruling 34: a test the runner
-    /// gives no result for is never a pass; a level with no test holds and says so). `children` are the receipts
+    /// gives no result for is never a pass; a level with no test holds and says so). A runner root it needed whose
+    /// listing failed blocks it, known test ids or none. `children` are the receipts
     /// below it relied on.
     pub(crate) fn level(&mut self, id: &str, level: &str, children: Vec<String>, report: &mut Report) -> Result<Step, String> {
         let key = (id.to_string(), level.to_string());
@@ -30,8 +31,11 @@ impl Run<'_> {
             None => return Ok(Step::Blocked(format!("{level} was not decided in {id}"))),
         };
         let world = self.world;
+        if let Some(source) = self.failed_for(id, level) {
+            return Ok(Step::Blocked(format!("{level} did not hold in {id} (the listing of {source} failed)")));
+        }
         let changed = self.scope.changed.get(&key).cloned().unwrap_or_default();
-        let cases = self.cases(id, level, &picked);
+        let cases = self.cases(id, level, &picked, report)?;
         let files: BTreeMap<String, String> = self.files_of().into_iter().map(|(t, f)| (t.to_string(), f.to_string())).collect();
         let (ran, pending, refusal) = (report.ran.len(), report.pending.len(), report.refusal.clone());
         let stored = stored(world, &self.scope, id, level, &changed, cases, &files)?;
@@ -83,7 +87,11 @@ impl Run<'_> {
                 }
                 Ok(Step::Holds(rid))
             }
-            Err(why) => Ok(Step::Blocked(format!("{level} did not hold in {id} (its receipt was refused: {why})"))),
+            Err(why) => {
+                self.refused = true;
+                report.findings.push(format!("{id} {level}: the store refused its receipt: {why}"));
+                Ok(Step::Blocked(format!("{level} did not hold in {id} (its receipt was refused: {why})")))
+            }
         }
     }
 

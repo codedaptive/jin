@@ -50,9 +50,11 @@ impl History for Database {
     fn update_faults(&self, completed: &[&str], faults: &Faults) -> Result<Faults, String> {
         self.0.write(|store| {
             let mut previous = Faults::new();
-            for row in store.query("last_faults", None, &[], None, None).map_err(Db::kit)? {
-                let test = text_of(&row, "test");
-                previous.insert(test, text_of(&row, "message"));
+            let asked: std::collections::BTreeSet<&str> = completed.iter().copied().chain(faults.keys().map(String::as_str)).collect();
+            for test in asked {
+                for row in store.query("last_faults", Some(&eq("last_faults", "test", test)), &[], Some(1), None).map_err(Db::kit)? {
+                    previous.insert(test.to_string(), text_of(&row, "message"));
+                }
             }
             for test in completed {
                 if previous.contains_key(*test) {

@@ -25,6 +25,9 @@ pub const GROUP: &str = "group";
 /// 8): its name is the node's id, its hash the node's code hash when the test ran. The procedure judges it; it is no
 /// file and the evaluator never reads it.
 pub const NODE: &str = "node";
+/// A worktree file Ting said reaches the test when it ran, at its path state then. Jin claimed it; the tracer did not
+/// see it read. The procedure judges it; the evaluator never reads it.
+pub const CLAIM: &str = "ting";
 /// A declaration: the platform, or a test file's isolation. Rows stored by earlier versions also hold a tool's
 /// version (`version:<command>`) or a Python environment (`python:<runner>`); those never change.
 pub const DECL: &str = "decl";

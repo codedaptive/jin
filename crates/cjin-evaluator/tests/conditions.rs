@@ -107,6 +107,16 @@ fn temporary_worktree_keeps_tracked_inputs_but_skips_sibling_scratch() {
     assert!(result.untracked.is_empty());
 }
 #[test]
+fn a_read_of_jin_ones_state_folder_is_neither_a_row_nor_refused() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().canonicalize().unwrap();
+    std::fs::create_dir(repo.join(".jin")).unwrap();
+    let ignore = repo.join(".jin/.gitignore");
+    std::fs::write(&ignore, "*").unwrap();
+    let result = Evaluator::new(&repo).rows_from_reads(&[ignore].into(), &Default::default(), &Default::default(), &Default::default());
+    assert!(result.rows.is_empty() && result.untracked.is_empty(), "{:?} {:?}", result.rows, result.untracked);
+}
+#[test]
 fn a_rescan_inside_build_output_loses_nothing_but_one_in_sources_voids_the_proof() {
     use notify::event::{Event, EventKind, Flag};
     use notify::EventHandler;

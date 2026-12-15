@@ -36,10 +36,12 @@ pub(super) fn separate_profiles(build: &mut super::CargoBuild, evaluator: &dyn R
     Ok(())
 }
 
-/// A library-only package otherwise builds just the harness. Rustdoc needs the ordinary library too.
-pub(super) fn has_library(meta: &serde_json::Value) -> bool {
+/// Whether a package of `packages` (package ids) has a library: a library-only package otherwise builds just the
+/// harness, and rustdoc needs the ordinary library too.
+pub(super) fn has_library(meta: &serde_json::Value, packages: &[String]) -> bool {
     let Some(members) = meta["workspace_members"].as_array() else { return false };
-    meta["packages"].as_array().into_iter().flatten().filter(|p| members.contains(&p["id"]))
+    meta["packages"].as_array().into_iter().flatten()
+        .filter(|p| members.contains(&p["id"]) && p["id"].as_str().is_some_and(|id| packages.iter().any(|w| w == id)))
         .flat_map(|p| p["targets"].as_array().into_iter().flatten())
         .any(|t| matches!(t["kind"][0].as_str(), Some("lib" | "proc-macro")))
 }

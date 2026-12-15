@@ -15,12 +15,16 @@ pub(super) fn flags(ctx: &cjin_execution::Execution<'_>) -> Vec<String> {
 }
 
 impl Cargo<'_> {
-    /// Keep Cargo's package selection, feature unification, profile and output location identical on retry.
-    pub(super) fn compile(&self, workspace: &Path, meta: &Value) -> Result<String, String> {
+    /// Builds the packages `packages` (package ids) alone, never the workspace (ruling 42), keeping Cargo's package
+    /// selection, feature unification, profile and output location identical on retry.
+    pub(super) fn compile(&self, workspace: &Path, meta: &Value, packages: &[String]) -> Result<String, String> {
         let manifest = workspace.join("Cargo.toml").display().to_string();
         let mut args = ["build", "--profile", "test", "--tests", "--bins", "--examples", "--keep-going",
-            "--workspace", "--message-format=json", "--manifest-path", &manifest].map(String::from).to_vec();
-        if super::library::has_library(meta) {
+            "--message-format=json", "--manifest-path", &manifest].map(String::from).to_vec();
+        for package in packages {
+            args.extend(["-p".to_string(), package.clone()]);
+        }
+        if super::library::has_library(meta, packages) {
             args.push("--lib".into());
         }
         if self.reads.is_none() {

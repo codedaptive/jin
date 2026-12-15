@@ -1,10 +1,11 @@
 // codechi:test rit
 //! A small repository behind the stand-ins: zones `a` and `b`, a file in no zone, tests at three levels.
+mod refusing;
 use cjin_cases::{JinConfig, RunnerConfig, TestCase, ZoneConfig};
 use cjin_procedure::{prove, Ask, Proved, Runners, World};
 use cjin_repo::FileStates;
 use cjin_report::Report;
-use cjin_rows::{ReadRows, Row, RowSource, WT};
+use cjin_rows::{ReadRows, Row, RowSource, OUT, WT};
 use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
 use cjin_ting::{Note, Reach, TestFile};
 use std::collections::{BTreeMap, BTreeSet};
@@ -39,6 +40,14 @@ pub struct Repo {
     pub silent: Vec<String>,
     /// The file of each cargo-style test (`rs:`), written inside product code.
     pub inline: BTreeMap<String, String>,
+    /// Test files Ting reaches only through uncertain edges.
+    pub uncertain: Vec<String>,
+    /// Runner roots (`runner:root`) whose listing fails, naming no test.
+    pub failing: Vec<String>,
+    /// Files outside the worktree (absolute paths), each declared `outside`, with their states.
+    pub outside: BTreeMap<String, String>,
+    /// Whether the store refuses every receipt.
+    pub refuse: bool,
     pub store: Memory,
 }
 
@@ -56,7 +65,8 @@ impl Repo {
         let outcomes = TESTS.iter().map(|(f, _)| (id(f), "pass".to_string())).collect();
         Repo {
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), outcomes,
-            reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), store: Memory::default(),
+            reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(),
+            outside: BTreeMap::new(), refuse: false, store: Memory::default(),
         }
     }
 
@@ -73,17 +83,20 @@ impl Repo {
         files.extend(self.declared.iter().map(|(f, l)| TestFile { path: f.clone(), level: Some(l.clone()) }));
         let level_of = |test: &String| files.iter().find(|f| f.path == *test).and_then(|f| f.level.clone());
         let reaches = self.reaches.iter().map(|(file, tests)| {
-            let tests = tests.iter().map(|t| (t.clone(), level_of(t))).collect();
-            (file.clone(), Reach { tests, notes: self.notes.clone(), ..Reach::default() })
+            let tests: BTreeMap<String, Option<String>> = tests.iter().map(|t| (t.clone(), level_of(t))).collect();
+            let uncertain = self.uncertain.iter().filter(|u| tests.contains_key(*u)).cloned().collect();
+            (file.clone(), Reach { tests, uncertain, notes: self.notes.clone(), ..Reach::default() })
         }).collect();
         let ting = ting_fake::Fake { files: files.clone(), reaches, passages: BTreeMap::new() };
         let repo = repo_fake::Fake(
             Default::default(), FileStates(self.states.clone()), [("HEAD".to_string(), FileStates(self.base.clone()))].into(),
         );
-        let runners = Fakes { results: self.results(), inline: self.inline.clone() };
-        let rows = States(self.states.clone(), PathBuf::from("/repo"));
+        let runners = Fakes { results: self.results(), inline: self.inline.clone(), failing: self.failing.clone() };
+        let rows = States(self.states.clone(), PathBuf::from("/repo"), self.outside.clone());
+        let refusing = refusing::Refusing(&self.store);
+        let store: &dyn cjin_store::Store = if self.refuse { &refusing } else { &self.store };
         let world = World {
-            top: Path::new("/repo"), config: &config, store: &self.store, ting: &ting, repo: &repo, runners: &runners,
+            top: Path::new("/repo"), config: &config, store, ting: &ting, repo: &repo, runners: &runners,
             rows: &rows, platform: "test", ready: &|| true,
         };
         let ask = Ask { level: level.into(), zone: zone.map(String::from), base: "HEAD".into(), plan, full, because: "asked".into() };
@@ -112,7 +125,10 @@ impl Repo {
             let file = self.inline.get(test).cloned().unwrap_or_else(|| test.trim_start_matches("py:").split("::").next().unwrap().to_string());
             let zone_source = format!("{}/src.py", file.split('/').next().unwrap());
             let read = self.reads.get(test).cloned().unwrap_or_else(|| vec![zone_source]);
-            let rows = std::iter::once(&file).chain(&read).map(|f| Row::new(WT, f.as_str(), self.state(f))).collect();
+            let rows = std::iter::once(&file).chain(&read).map(|f| match self.outside.get(f) {
+                Some(state) => Row::new(OUT, f.as_str(), state.as_str()),
+                None => Row::new(WT, f.as_str(), self.state(f)),
+            }).collect();
             let run = TestRun { leftovers: vec![], input_gap: 0, outcome: outcome.clone(), why: String::new(), output: String::new(),
                 duration_ms: 5, rows, group: None };
             (test.clone(), Ok(run))
@@ -133,11 +149,12 @@ pub fn ran(report: &Report) -> Vec<String> {
     report.ran.iter().map(|r| r.case.id.clone()).collect()
 }
 
-/// One runner for both kinds: each root lists the tests whose ids name it; a cargo-style test is written in the
-/// product file `inline` names.
+/// One runner for both kinds: each root lists the tests whose ids name it, except a `failing` root, whose listing
+/// fails naming no test; a cargo-style test is written in the product file `inline` names.
 struct Fakes {
     results: BTreeMap<String, Result<TestRun, RunError>>,
     inline: BTreeMap<String, String>,
+    failing: Vec<String>,
 }
 
 impl Runners for Fakes {
@@ -148,6 +165,9 @@ impl Runners for Fakes {
 
 impl Runner for Fakes {
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
+        if self.failing.contains(&format!("{}:{root}", runner.name)) {
+            return Err(ListingError::Pending { message: format!("{root} cannot be listed"), tracer_fault: false, tests: Vec::new() });
+        }
         let tests = self.results.keys().filter(|id| {
             let rest = id.strip_prefix(&format!("{}:", runner.name));
             rest.is_some_and(|rest| rest.starts_with(&format!("{root}/")))
@@ -164,8 +184,9 @@ impl Runner for Fakes {
     }
 }
 
-/// Every worktree row's state is the repository's; a declaration (`decl`) never changes.
-struct States(BTreeMap<String, String>, PathBuf);
+/// Every worktree row's state is the repository's, an outside file's is its own; a declaration (`decl`) never
+/// changes.
+struct States(BTreeMap<String, String>, PathBuf, BTreeMap<String, String>);
 
 impl RowSource for States {
     fn top(&self) -> &Path {
@@ -174,12 +195,12 @@ impl RowSource for States {
     fn private(&self, _: &Path) -> bool {
         false
     }
-    fn declared_outside(&self, _: &Path) -> bool {
-        false
+    fn declared_outside(&self, path: &Path) -> bool {
+        self.2.contains_key(path.to_string_lossy().as_ref())
     }
     fn forget(&self) {}
     fn now(&self, kind: &str, name: &str) -> Row {
-        Row::new(kind, name, self.0.get(name).cloned().unwrap_or_else(|| "-".into()))
+        Row::new(kind, name, self.0.get(name).or_else(|| self.2.get(name)).cloned().unwrap_or_else(|| "-".into()))
     }
     fn current(&self, row: &Row) -> String {
         if row.kind == cjin_rows::DECL {

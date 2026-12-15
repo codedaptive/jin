@@ -33,6 +33,11 @@ pub(crate) struct Run<'a> {
     pub proved: Proved,
     /// A listing named a test of a file that no longer exists.
     pub gone: bool,
+    /// The sources (`runner:root`) each node and level needed listed, and those whose listing failed.
+    pub wants: BTreeMap<(String, String), BTreeSet<String>>,
+    pub failed: BTreeSet<String>,
+    /// The store refused a receipt this run wrote.
+    pub refused: bool,
 }
 
 /// Proves the change at `ask.level` into `report`, whose exit it sets. Only the scope is looked at (ruling 30): each
@@ -42,13 +47,14 @@ pub(crate) struct Run<'a> {
 /// every test); otherwise its tests are picked. Then the runner roots the picks need are listed, once each; an
 /// undeclared test file the change reaches is refused here, before anything runs. Then each node climbs its levels:
 /// the picked tests are answered from stored results or run, and the receipt is written when every test of the level
-/// holds; a level that does not hold blocks the levels above it. With `plan`, the decisions are reported and nothing
+/// holds; a level that does not hold blocks the levels above it, and so does a runner root it needed whose listing
+/// failed. A receipt the store refuses makes the exit non-zero. With `plan`, the decisions are reported and nothing
 /// is listed, run or written. Err `3:` when Jin refuses, with the cause and the fix; `4:` when it cannot run.
 pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, String> {
     let scope = Scope::open(world, ask, &mut report.findings)?;
     let mut run = Run {
         world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), spent: Vec::new(), product: BTreeSet::new(),
-        proved: Proved::default(), gone: false,
+        proved: Proved::default(), gone: false, wants: BTreeMap::new(), failed: BTreeSet::new(), refused: false,
     };
     let result = run.walk(report);
     world.runners.finish();
@@ -56,6 +62,9 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
     report.remaining = report.pending.len();
     report.inventory = report.answered.len() + report.ran.len() + report.pending.len();
     report.exit = if run.gone && report.refusal.is_none() { 1 } else { cjin_report::finish::exit_code(report, run.proved.tracer_fault) };
+    if run.refused && report.exit == 0 {
+        report.exit = 1;
+    }
     Ok(run.proved)
 }
 
@@ -150,10 +159,13 @@ impl Run<'_> {
                 let more = if other.len() > 3 { format!(" and {} more", other.len() - 3) } else { String::new() };
                 report.planned.push(format!("{id} {level}: any test the runner lists inside {}{more} (changed or reached, declaring no level)", names.join(", ")));
             }
+            for (file, why) in &picked.uncertain {
+                report.planned.push(format!("{id} {level}: the tests in {file} no earlier run saw read the change ({})", why.join(", ")));
+            }
             for (test, why) in &picked.ids {
                 report.planned.push(format!("{id} {level}: {test}, if it is a test of this level ({})", why.join(", ")));
             }
-            if picked.all.is_none() && picked.files.is_empty() && picked.ids.is_empty() {
+            if picked.all.is_none() && picked.files.is_empty() && picked.uncertain.is_empty() && picked.ids.is_empty() {
                 report.planned.push(format!("{id} {level}: no test; the change reaches none at this level."));
             }
         }

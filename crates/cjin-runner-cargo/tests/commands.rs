@@ -44,7 +44,7 @@ fn fixture() -> Option<std::path::PathBuf> {
 }
 
 #[test]
-fn different_root_selections_build_the_same_workspace_and_list_the_requested_tests() {
+fn each_root_selection_builds_its_own_packages_and_never_the_workspace() {
     let Some(dir) = fixture() else { return };
     let top = dir.join("work");
     fs::create_dir_all(top.join("a/src")).unwrap();
@@ -142,9 +142,9 @@ esac"#,
         calls.lines().collect::<Vec<_>>(),
         [
             format!("metadata --format-version 1 --filter-platform test-target --manifest-path {path}"),
-            format!("build --profile test --tests --bins --examples --keep-going --workspace --message-format=json --manifest-path {path}"),
+            format!("build --profile test --tests --bins --examples --keep-going --message-format=json --manifest-path {path} -p a"),
             format!("test --doc --no-fail-fast --manifest-path {path} -p alpha -- --list --format terse"),
-            format!("build --profile test --tests --bins --examples --keep-going --workspace --message-format=json --manifest-path {path}"),
+            format!("build --profile test --tests --bins --examples --keep-going --message-format=json --manifest-path {path} -p b"),
         ]
     );
 }

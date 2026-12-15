@@ -8,11 +8,14 @@ use std::collections::BTreeMap;
 
 /// The tests picked for one node at one level: with `all` (a full run) every test of the node there; the test files
 /// whose every test runs (Ting reaches them, they are new or changed, or, above the zones, they reach a zone that
-/// changed), each with why; and the test ids an earlier run saw read a changed file, each run by its own id.
+/// changed), each with why; the test files Ting reaches only through uncertain edges, whose tests run only when no
+/// earlier run recorded their reads (ruling 39); and the test ids an earlier run saw read a changed file, each run by
+/// its own id.
 #[derive(Debug, Default, Clone)]
 pub(crate) struct Selection {
     pub all: Option<String>,
     pub files: BTreeMap<String, Vec<String>>,
+    pub uncertain: BTreeMap<String, Vec<String>>,
     pub ids: BTreeMap<String, Vec<String>>,
 }
 
@@ -27,16 +30,21 @@ impl Selection {
 
 /// The tests of node `id` at `level` the change needs: the test files Ting reaches from the changed files, the test
 /// files that are themselves new or changed, the product files changed (their tests run, ruling 19), and the ids whose
-/// earlier recorded reads include a changed file. Above the zones, a test file that reaches a zone in scope is
-/// picked unless Ting says the reach goes through the zone's interface (ruling 8), and `findings` says so each time.
+/// earlier recorded reads include a changed file or a changed declared outside file. A test file Ting reaches only
+/// through uncertain edges is kept apart (ruling 39). Above the zones, a test file that reaches a zone whose files
+/// differ from the repository's receipt (or, with none, the base) is picked unless Ting says the reach goes through
+/// the zone's interface (ruling 8), and `findings` says so each time; in a full run, every zone in scope counts.
 /// With `full`, every test of the node at that level. Nothing else.
 pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, changed: &Changed, full: Option<&str>,
     findings: &mut Vec<String>) -> Result<Selection, String> {
     let mut picked = Selection { all: full.map(|because| format!("full run: {because}")), ..Selection::default() };
     if let Some(reach) = scope.reach.get(&changed.files) {
         for test in reach.tests.keys().filter(|f| scope.owns(id, level, f) || scope.owns_product(id, level, f)) {
-            let why = if reach.uncertain.contains(test) { "reached through uncertain edges" } else { "reached from the change" };
-            Selection::add(&mut picked.files, test, why.to_string());
+            if reach.uncertain.contains(test) {
+                Selection::add(&mut picked.uncertain, test, "reached through uncertain edges".to_string());
+            } else {
+                Selection::add(&mut picked.files, test, "reached from the change".to_string());
+            }
         }
     }
     for file in changed.files.iter().filter(|f| scope.owns(id, level, f)) {
@@ -46,7 +54,11 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
         Selection::add(&mut picked.files, file, "changed".to_string());
     }
     if id == ROOT {
-        for zone in &scope.zones {
+        let mut zones = scope.zones_of(&changed.files);
+        if full.is_some() {
+            zones.extend(scope.zones.iter().filter(|z| !zones.contains(z)).cloned().collect::<Vec<_>>());
+        }
+        for zone in &zones {
             for test in scope.zone_reach(world, zone)?.iter().filter(|f| scope.owns(id, level, f)) {
                 let why = match world.ting.passage(test, &scope.node(zone).paths).map_err(|e| format!("3:{e}"))? {
                     Passage::Through => continue,
