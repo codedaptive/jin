@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Check the proof, retry and repeated-fault finding through the CLI.
 use super::*;
 use cjin_store::{Observations, RegistrationIndex};

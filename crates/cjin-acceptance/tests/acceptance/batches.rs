@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Plan the smallest changes crossing one and two batch boundaries.
 
 use super::*;

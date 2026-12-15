@@ -1,3 +1,4 @@
+// codechi:test rit
 //! A traced pytest test can run another project or launch its own temporary programs.
 use super::Python;
 

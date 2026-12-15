@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Exercise the evidence boundary in a real Cargo workspace.
 use super::*;
 

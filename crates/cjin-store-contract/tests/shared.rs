@@ -1,3 +1,4 @@
+// codechi:test zit
 //! Shared inputs, atomic publication and upgrades of recorded databases.
 mod support;
 use ccsrv_db::OpenMode::{ReadOnly, Write};

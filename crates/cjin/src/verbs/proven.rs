@@ -6,6 +6,7 @@ use cjin_cases::TestCase;
 use cjin_discovery::matching_inventory;
 use cjin_plan::plan;
 use cjin_report::Report;
+use cjin_rows::RowSource;
 use cjin_store_db::open_store;
 
 /// Exit 0 requires an undisputed matching pass for every test. Missing proof exits 1 and faults exit 4.

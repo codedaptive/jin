@@ -5,8 +5,16 @@ impl Receipt {
     /// SHA-256 of length-prefixed fields and counted lists, independent of list order.
     pub fn id(&self) -> String {
         let mut hash = Sha256::new();
-        for field in [&self.node, &self.level, &self.code, &self.outcome] {
+        for field in [&self.node, &self.level, &self.code] {
             append(&mut hash, field);
+        }
+        for map in [&self.files, &self.outside] {
+            hash.update(map.len().to_string());
+            hash.update(b":");
+            for (path, state) in map {
+                append(&mut hash, path);
+                append(&mut hash, state);
+            }
         }
         let mut tests: Vec<_> = self.tests.iter().collect();
         tests.sort_unstable();

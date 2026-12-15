@@ -21,4 +21,9 @@ impl Receipts for Memory {
         Ok(state.receipts.iter().rev().find(|(_, r)| r.node == node && r.level == level && r.code == code)
             .map(|(_, r)| r.clone()))
     }
+
+    fn latest_receipt(&self, node: &str, level: &str) -> Result<Option<Receipt>, String> {
+        let state = self.0.lock().map_err(|e| e.to_string())?;
+        Ok(state.receipts.iter().rev().find(|(_, r)| r.node == node && r.level == level).map(|(_, r)| r.clone()))
+    }
 }

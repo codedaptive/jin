@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Register the inputs of a compiler, its host macros and its children.
 use super::*;
 use cjin_runner::RunError;

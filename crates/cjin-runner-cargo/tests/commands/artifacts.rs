@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Cargo names a package's binary but never the stale example, release build or out copy.
 use super::*;
 use cjin_runner::RunError;

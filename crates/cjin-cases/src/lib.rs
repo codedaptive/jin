@@ -2,14 +2,13 @@
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
-mod test_root;
+mod root;
 mod zone_config;
-pub use test_root::TestRoot;
+pub use root::TestRoot;
 pub use zone_config::ZoneConfig;
 
 /// A runner: `kind` is `pytest` or `cargo`; `roots` are the folders it discovers tests in (for cargo, each a
-/// test-only package), each with its level when `jin.toml` gives one; `program` is the interpreter for pytest
-/// (default `python3`).
+/// package); `program` is the interpreter for pytest (default `python3`).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RunnerConfig {

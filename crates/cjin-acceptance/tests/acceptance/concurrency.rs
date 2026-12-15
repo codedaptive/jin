@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Exercise concurrent writers only through independent cjin processes.
 
 use super::*;

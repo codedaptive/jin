@@ -1,3 +1,4 @@
+// codechi:test zut
 use cjin_tree::{listing_hash, CommitTree};
 #[test]
 fn listings_include_parents_and_skip_caches() {

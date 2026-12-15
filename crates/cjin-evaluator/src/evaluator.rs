@@ -60,15 +60,6 @@ impl Evaluator {
         self
     }
 
-    /// Computes a plain row's hash and caches it until the next reset. A kept row (`stored::kept`) and a session
-    /// variable keep their stored hash, so neither ever makes a result stale.
-    pub fn current(&self, row: &Row) -> String {
-        if super::stored::kept(row, &self.outside) {
-            return row.hash.clone();
-        }
-        self.fresh(row)
-    }
-
     /// A row's hash now, read again even for a kept row; a session variable keeps its stored hash.
     pub(super) fn fresh(&self, row: &Row) -> String {
         if row.kind == ENV && session::volatile(&row.name) {
@@ -103,8 +94,8 @@ impl Evaluator {
     /// The hash of `row` in the worktree and on this machine.
     fn machine(&self, row: &Row) -> String {
         match row.kind.as_str() {
-            WT => path_state(&self.top.join(&row.name), false),
-            OUT => path_state(Path::new(&row.name), true),
+            WT => path_state(&self.top.join(&row.name)),
+            OUT => path_state(Path::new(&row.name)),
             LIST => list_state(&self.top.join(&row.name)),
             STAT => exists_as(&self.top.join(&row.name)),
             session::READ => std::env::var_os(&row.name).map_or_else(|| cjin_rows::ABSENT.into(),

@@ -7,7 +7,8 @@ use std::path::Path;
 /// The worktree at `top` as `FileStates`: each index entry's id (its lowest stage for an unmerged path), replaced by
 /// the id of the worktree's bytes for a file git lists as changed; a file a sparse checkout leaves out keeps its
 /// index entry's id; a tracked file deleted from the worktree is `-`; a new file git does not ignore holds the id of
-/// its bytes.
+/// its bytes. Err naming the file when one git lists cannot be read, or a link whose target cannot be read: such a
+/// file is never taken as absent.
 pub(super) fn file_states(top: &Path) -> Result<FileStates, String> {
     let vcs = GitVcs::default();
     let mut index: BTreeMap<String, (RevisionEntryKind, String)> = BTreeMap::new();
@@ -22,7 +23,7 @@ pub(super) fn file_states(top: &Path) -> Result<FileStates, String> {
         let state = match entry.state {
             WorkTreeState::LeftOut => indexed(kind, id),
             WorkTreeState::Missing => cjin_rows::ABSENT.to_string(),
-            WorkTreeState::CheckedOut if dirty.contains(&path) => worktree(top, &path, kind, id),
+            WorkTreeState::CheckedOut if dirty.contains(&path) => worktree(top, &path, kind, id)?,
             WorkTreeState::CheckedOut => indexed(kind, id),
         };
         states.insert(path, state);
@@ -30,7 +31,7 @@ pub(super) fn file_states(top: &Path) -> Result<FileStates, String> {
     for path in vcs.untracked_entries(top).map_err(|e| format!("untracked files: {e}"))? {
         let path = slashed(&path);
         if !path.ends_with('/') {
-            let state = worktree(top, &path, &RevisionEntryKind::File, "");
+            let state = worktree(top, &path, &RevisionEntryKind::File, "")?;
             states.insert(path, state);
         }
     }
@@ -51,20 +52,25 @@ fn indexed(kind: &RevisionEntryKind, id: &str) -> String {
 }
 
 /// The state of the worktree's `path`: the blob id of a file's bytes (`+x` when executable) or of a link's target
-/// (`@`); a nested repository keeps its index id; `-` when absent.
-fn worktree(top: &Path, path: &str, kind: &RevisionEntryKind, id: &str) -> String {
+/// (`@`); a nested repository keeps its index id; `-` when nothing is there. Err when the file or the link's target
+/// cannot be read.
+fn worktree(top: &Path, path: &str, kind: &RevisionEntryKind, id: &str) -> Result<String, String> {
     let full = top.join(path);
-    let Ok(meta) = std::fs::symlink_metadata(&full) else { return cjin_rows::ABSENT.to_string() };
+    let meta = match std::fs::symlink_metadata(&full) {
+        Ok(meta) => meta,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(cjin_rows::ABSENT.to_string()),
+        Err(e) => return Err(format!("{path} cannot be read: {e}")),
+    };
     if meta.file_type().is_symlink() {
-        let target = std::fs::read_link(&full).map(|t| t.to_string_lossy().into_owned()).unwrap_or_default();
-        return format!("{}@", cjin_rows::blob_id(target.as_bytes()));
+        let target = std::fs::read_link(&full).map_err(|e| format!("{path} is a link whose target cannot be read: {e}"))?;
+        return Ok(format!("{}@", cjin_rows::blob_id(target.to_string_lossy().as_bytes())));
     }
     if meta.is_dir() {
-        return indexed(kind, id);
+        return Ok(indexed(kind, id));
     }
-    let Ok(bytes) = std::fs::read(&full) else { return cjin_rows::ABSENT.to_string() };
+    let bytes = std::fs::read(&full).map_err(|e| format!("{path} cannot be read: {e}"))?;
     let blob = cjin_rows::blob_id(&bytes);
-    if executable(&meta, kind) { format!("{blob}+x") } else { blob }
+    Ok(if executable(&meta, kind) { format!("{blob}+x") } else { blob })
 }
 
 #[cfg(unix)]

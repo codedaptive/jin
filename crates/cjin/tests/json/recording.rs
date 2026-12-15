@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Run more than one source or trace through the real proof command.
 use super::*;
 use cjin_store::{Inventories, RegistrationIndex};

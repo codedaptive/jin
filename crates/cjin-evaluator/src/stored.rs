@@ -1,12 +1,16 @@
 //! The rows a result keeps as they were stored.
-use cjin_rows::{settled, Row, OUT};
+use cjin_rows::{settled, Row, OUT, STAT, WT};
 use std::path::{Component, Path, PathBuf};
 
-/// True for a row that keeps its stored hash: a settled row (`cjin_rows::settled`), or a file outside the worktree
-/// that no entry of `outside` holds. Tools, packages, compilers and other repositories' source never make a result
-/// stale; a declared outside file does.
-pub(super) fn kept(row: &Row, outside: &[PathBuf]) -> bool {
-    settled(row) || row.kind == OUT && !declared(outside, Path::new(&row.name))
+/// True for a row that keeps its stored hash: a settled row (`cjin_rows::settled`), or a file outside the worktree,
+/// unless an entry of `outside` holds its file. A declaration wins over settling, lock and toolchain files included.
+pub(super) fn kept(row: &Row, outside: &[PathBuf], top: &Path) -> bool {
+    let file = match row.kind.as_str() {
+        OUT => PathBuf::from(&row.name),
+        WT | STAT => top.join(&row.name),
+        _ => return settled(row),
+    };
+    !declared(outside, &file) && (settled(row) || row.kind == OUT)
 }
 
 /// Whether one of `outside` is `path` or a folder holding it.

@@ -1,3 +1,4 @@
+// codechi:test zit
 //! The same operations on a fresh database and a shared memory store.
 use ccsrv_db::OpenMode;
 use cjin_rows::Row;

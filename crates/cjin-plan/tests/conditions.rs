@@ -1,3 +1,4 @@
+// codechi:test zut
 use cjin_cases::{TestCase, TestKind};
 use cjin_plan::{answer_of, plan};
 use cjin_rows::{Row, DECL, WT};

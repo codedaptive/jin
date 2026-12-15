@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Assertions on the public JSON report. Keep the command output in failed assertions.
 
 use super::Repo;

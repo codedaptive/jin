@@ -4,4 +4,4 @@ caller_env = ["CJIN_BIN", "CARGO_HOME", "RUSTUP_HOME", "CARGO_NET_OFFLINE", "RUS
 [[runner]]
 name = "rs"
 kind = "cargo"
-roots = [{ path = "crates/cjin-acceptance", level = "zit" }]
+roots = ["crates/cjin-acceptance"]

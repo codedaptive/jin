@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The registration, the saved finding and the next selection must agree.
 use super::*;
 

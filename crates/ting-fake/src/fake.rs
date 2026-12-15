@@ -21,6 +21,8 @@ impl Ting for Fake {
         let mut result = Reach::default();
         for reach in changed.iter().filter_map(|path| self.reaches.get(path)) {
             result.complete &= reach.complete;
+            result.notes.extend(reach.notes.iter().filter(|note| !result.notes.contains(note)).cloned().collect::<Vec<_>>());
+            result.stale.extend(reach.stale.iter().filter(|file| !result.stale.contains(file)).cloned().collect::<Vec<_>>());
             for (test, level) in &reach.tests {
                 if !reach.uncertain.contains(test) {
                     result.uncertain.remove(test);

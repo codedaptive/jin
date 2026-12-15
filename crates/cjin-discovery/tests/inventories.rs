@@ -1,3 +1,4 @@
+// codechi:test zut
 use cjin_cases::RunnerConfig;
 use cjin_discovery::{discover_all, matching_inventory};
 use cjin_rows::{Row, WT};

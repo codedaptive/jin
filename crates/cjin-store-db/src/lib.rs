@@ -24,11 +24,11 @@ use std::path::{Path, PathBuf};
 /// the reverse index on its first writing open.
 pub fn open_store(state: &Path, repository_id: &str, mode: OpenMode) -> Result<Database, String> {
     let path = store_path(state, repository_id);
-    let (db, version) = match Db::open(&path, &schema(mode, 3), mode) {
-        Err(ccsrv_db::DbError::Older { found: version @ (1 | 2), .. }) if mode == OpenMode::ReadOnly => {
+    let (db, version) = match Db::open(&path, &schema(mode, 4), mode) {
+        Err(ccsrv_db::DbError::Older { found: version @ (1..=3), .. }) if mode == OpenMode::ReadOnly => {
             (Db::open(&path, &schema(mode, version), mode).map_err(|e| e.to_string())?, version)
         }
-        result => (result.map_err(|e| e.to_string())?, 3),
+        result => (result.map_err(|e| e.to_string())?, 4),
     };
     if mode == OpenMode::Write {
         fill_row_hashes(&db)?;

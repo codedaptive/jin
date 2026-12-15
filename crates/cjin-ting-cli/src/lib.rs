@@ -4,9 +4,9 @@ mod cli_ting;
 mod from_env;
 mod new;
 mod parse_reach;
-mod parse_tests;
+mod parse_listing;
 mod run;
 
 pub use cli_ting::CliTing;
 pub use parse_reach::parse_reach;
-pub use parse_tests::parse_tests;
+pub use parse_listing::parse_tests;

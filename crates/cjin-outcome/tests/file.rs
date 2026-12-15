@@ -1,3 +1,4 @@
+// codechi:test zut
 use cjin_outcome::cargo_file;
 
 #[test]

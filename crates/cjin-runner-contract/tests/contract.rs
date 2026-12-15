@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The same selection and refusal rules for real programs and stand-ins.
 mod grouped;
 mod cargo;

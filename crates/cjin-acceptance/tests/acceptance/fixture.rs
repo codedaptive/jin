@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Keep the fixture, its build output and its store separate from the worker's own proof.
 
 use std::env;

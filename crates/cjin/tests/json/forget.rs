@@ -1,12 +1,13 @@
+// codechi:test rit
 //! `forget` clears only an error or a dispute.
 use super::*;
 use cjin_store::{Observations, SavedRun};
 
-fn seed(fixture: &Fixture, test: &str, outcomes: &[&str]) {
+fn seed(fixture: &Fixture, test: &str, outcomes: &[(&str, &str)]) {
     let db = fixture.store();
-    for outcome in outcomes {
+    for (key, outcome) in outcomes {
         let run = SavedRun {
-            test, key: "k", rows: &[], duration_ms: 1, platform: "p", outcome, output: "", caller: "test", group: None,
+            test, key, rows: &[], duration_ms: 1, platform: "p", outcome, output: "", caller: "test", group: None,
         };
         db.save_run(&run).unwrap();
     }
@@ -17,13 +18,14 @@ fn forget(fixture: &Fixture, test: &str) -> std::process::Output {
 }
 
 #[test]
-fn forget_clears_an_error_or_a_dispute_and_never_a_pass_or_a_failure() {
+fn forget_judges_every_matching_registration_together_and_clears_only_an_error_or_a_dispute() {
     let fixture = Fixture::new();
     for (test, outcomes, cleared) in [
-        ("p:error", &["error"][..], true),
-        ("p:disputed", &["pass", "fail"], true),
-        ("p:fail", &["fail"], false),
-        ("p:pass", &["pass"], false),
+        ("p:error", &[("k", "error")][..], true),
+        ("p:disputed", &[("k", "pass"), ("k", "fail")], true),
+        ("p:split", &[("k", "pass"), ("other", "fail")], true),
+        ("p:fail", &[("k", "fail"), ("other", "fail")], false),
+        ("p:pass", &[("k", "pass")], false),
     ] {
         seed(&fixture, test, outcomes);
         let out = forget(&fixture, test);

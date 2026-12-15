@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Each case drives the installed command in its own disposable Git repository.
 
 mod fixture;

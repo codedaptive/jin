@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Simulate Linux's real process images and Cargo's symlinked output paths.
 use super::*;
 use cjin_runner::RunError;
@@ -6,6 +7,11 @@ use cjin_tracer::{Process, Traced};
 use store_memory::Memory;
 
 fn script_run(read: &str, expected: Option<&str>) {
+    script_run_storing(read, expected, &[]);
+}
+
+/// `script_run` with `stored` added to the program's stored build reads.
+fn script_run_storing(read: &str, expected: Option<&str>, stored: &[cjin_rows::Row]) {
     let Some(dir) = fixture() else { return };
     let top = dir.join("work");
     let target = dir.join("real");
@@ -41,7 +47,8 @@ fn script_run(read: &str, expected: Option<&str>) {
     let evaluator = Evaluator::new(&top);
     let store = Memory::default();
     rebuild::cached(&store, &fresh, &fresh, |unit| {
-        let rows = [evaluator.now(WT, "program-input")];
+        let mut rows = vec![evaluator.now(WT, "program-input")];
+        rows.extend(stored.iter().cloned());
         store.save_build_reads(unit, &cjin_rows::blob_id(b"built"), &rows).unwrap();
         vec![]
     });
@@ -59,6 +66,13 @@ fn script_run(read: &str, expected: Option<&str>) {
 #[test]
 fn build_script_launching_a_workspace_program_inherits_its_build_reads() {
     script_run("debug/the-program", Some("program-input"));
+}
+
+#[test]
+fn a_settled_row_never_makes_stored_build_reads_stale() {
+    let lock = cjin_rows::Row::new(WT, "Cargo.lock", "an older lock");
+    let toolchain = cjin_rows::Row::new(cjin_rows::DECL, "version:rustc -vV", "an older compiler");
+    script_run_storing("debug/the-program", Some("program-input"), &[lock, toolchain]);
 }
 
 #[test]

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Each trace owns its own scratch files. A refused test has no proof.
 use super::*;
 use std::fs;

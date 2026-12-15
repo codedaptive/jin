@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Check the gate's entire stdout, including anything printed before or after the object.
 #[cfg(unix)]
 mod faults;
@@ -6,7 +7,6 @@ mod runtime_drive;
 mod fixture;
 use fixture::Fixture;
 mod forget;
-mod level;
 mod proof;
 #[cfg(unix)]
 mod products;

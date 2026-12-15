@@ -1,3 +1,4 @@
+// codechi:test rit
 use cjin_rows::{Row, GROUP, WT};
 use cjin_store::Invocation;
 mod support;

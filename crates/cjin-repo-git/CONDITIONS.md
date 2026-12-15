@@ -6,5 +6,6 @@ Implementation. The shared suite in `cjin-repo-contract/tests/` covers `cjin-rep
 |---|---|---|
 | `Repository::files` | Both sets include indexed paths. Only the visible set includes nonignored new files. Ignored files are absent. | `visible_adds_only_unignored_files` |
 | `Repository::file_states, FileStates::file, code_hash` | A file holds its index entry's id, or its worktree bytes' id when edited; a deleted file is absent; a file a sparse checkout leaves out is its index entry; a new unignored file is hashed and an ignored one left out; an executable carries `+x`. A zone's code hash covers its paths by whole parts and changes only with them. | `file_states_are_the_index_with_worktree_edits_and_a_left_out_file_is_its_index_entry` |
+| `Repository::file_states` | A file git lists that cannot be read is an error naming it, never absent. | `an_unreadable_file_is_an_error_never_absent` |
 | `open_repo, git_lines, read_tree` | A folder outside a worktree yields errors instead of an empty repository or tree. | `rejects_non_worktree_and_unknown_tree` |
 | `open_repo, read_tree` | A merge selects the lowest root id. The commit keeps original file, executable, directory and absent states. | `lowest_root_and_commit_states_survive_worktree_changes` |

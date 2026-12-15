@@ -24,14 +24,13 @@ pub(crate) fn prove(args: &ProveArgs) -> i32 {
     println!("{}", if args.json { report.json() } else { report.text() });
     report.exit
 }
-/// With `--level`, only the test roots of that level are listed, and the level is chosen before any test is listed
-/// or any history is read.
+/// `--level` must name one of `jin.toml`'s levels.
 fn prove_inner(args: &ProveArgs, started: Instant, report: &mut Report) -> Result<(), String> {
     let ctx = open_context()?;
-    let runners = match &args.level {
-        Some(level) => cjin_config::at_level(&ctx.config, level).map_err(|e| format!("3:{e}"))?.runners,
-        None => ctx.config.runners.clone(),
-    };
+    if let Some(level) = args.level.as_ref().filter(|level| !ctx.config.levels.contains(level)) {
+        return Err(format!("3:{level} is not one of the levels in jin.toml (levels: {}).", ctx.config.levels.join(", ")));
+    }
+    let runners = ctx.config.runners.clone();
     let db = open_store(&ctx.state_folder, &ctx.repo.id, OpenMode::Write).map_err(|e| format!("4:{e}"))?;
     let mut batch = Batch::default();
     let result = prove_once(args, started, report, &ctx, &runners, &db, &mut batch);

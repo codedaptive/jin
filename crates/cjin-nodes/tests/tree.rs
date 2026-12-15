@@ -1,3 +1,4 @@
+// codechi:test zut
 use cjin_cases::ZoneConfig;
 use cjin_nodes::{Tree, ROOT};
 
@@ -18,7 +19,8 @@ fn the_repository_holds_its_zones_and_each_zone_its_units() {
     let root = tree.root();
     assert_eq!(root.id, ROOT);
     assert_eq!(root.files.len(), 7);
-    assert_eq!(root.children, ["unit:Makefile", "unit:crates/clients/x.rs", "unit:tests/whole.rs", "zone:cli", "zone:store"]);
+    assert_eq!(root.children, ["zone:cli", "zone:store"]);
+    assert_eq!(root.tier, 2);
     let store = tree.node("zone:store").unwrap();
     assert_eq!((store.tier, store.parent.as_deref()), (1, Some(ROOT)));
     assert_eq!(store.paths, ["crates/store", "crates/store-db"]);
@@ -33,7 +35,7 @@ fn the_repository_holds_its_zones_and_each_zone_its_units() {
 #[test]
 fn a_zone_holds_whole_path_parts_only() {
     let tree = tree();
-    assert_eq!(tree.path_to("crates/clients/x.rs").iter().map(|n| n.id.as_str()).collect::<Vec<_>>(), ["unit:crates/clients/x.rs", ROOT]);
+    assert_eq!(tree.path_to("crates/clients/x.rs").iter().map(|n| n.id.as_str()).collect::<Vec<_>>(), [ROOT]);
     assert_eq!(tree.path_to("crates/cli/src/main.rs").iter().map(|n| n.id.as_str()).collect::<Vec<_>>(),
         ["unit:crates/cli/src/main.rs", "zone:cli", ROOT]);
     assert!(tree.path_to("nowhere.rs").is_empty());
@@ -67,4 +69,27 @@ fn levels_past_the_top_tier_belong_to_the_repository() {
     let tree = Tree::build(&levels, &zones, &["z/f.rs".to_string()]);
     assert_eq!(tree.owner("z/f.rs", "d").unwrap().id, ROOT);
     assert_eq!(tree.owner("z/f.rs", "a").unwrap().id, "zone:z");
+}
+
+#[test]
+fn a_file_in_no_zone_belongs_to_the_repository_only() {
+    let tree = tree();
+    assert_eq!(tree.unzoned(), ["Makefile", "crates/clients/x.rs", "tests/whole.rs"]);
+    assert!(tree.node("unit:Makefile").is_none());
+    assert_eq!(tree.owner("crates/clients/x.rs", "rit").unwrap().id, ROOT);
+}
+
+#[test]
+fn tiers_come_from_the_structure() {
+    let levels = ["zut", "zit", "rit"].map(String::from);
+    let none = Tree::build(&levels, &[], &["a.rs".to_string()]);
+    assert_eq!(none.root().tier, 1);
+    assert_eq!(none.owner("a.rs", "zut").unwrap().id, ROOT);
+    let empty = [ZoneConfig { name: "z".into(), paths: vec!["z".into()] }];
+    let tree = Tree::build(&levels, &empty, &["a.rs".to_string()]);
+    assert_eq!((tree.root().tier, tree.node("zone:z").unwrap().tier), (2, 1));
+    assert_eq!(tree.at_tier(1).iter().map(|n| n.id.as_str()).collect::<Vec<_>>(), ["zone:z"]);
+    assert_eq!(tree.tier_of("zit"), Some(1));
+    assert_eq!(tree.tier_of("rit"), Some(2));
+    assert_eq!(tree.tier_of("top"), None);
 }

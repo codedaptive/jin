@@ -14,3 +14,5 @@ Implementation of the `RowSource` interface. Worktree inputs, file events and ma
 | `Evaluator::current` | An undeclared file outside the worktree, a program, a lock file, a compiler variable, the platform, an isolation, a tool version and a Python environment keep their stored hash. | `rows_outside_the_code_keep_their_stored_hash` |
 | `Evaluator::with_outside, current, declared_outside` | A file under a declared `outside` entry makes a result stale when it changes; a read outside the worktree is a row only when declared. | `a_file_declared_outside_makes_a_result_stale` |
 | `Evaluator::current` | An edited worktree file still differs from its stored hash. | `an_edited_worktree_file_is_still_stale` |
+| `Evaluator::current` | A declared outside file is compared by its bytes: an edit of the same size and time is stale. | `a_declared_outside_file_is_compared_by_its_bytes` |
+| `Evaluator::current, rows_from_reads` | A declaration wins over every exclusion: a declared lock or toolchain file, or a file under `target/`, is a row and stale when edited. | `a_declaration_wins_over_lock_toolchain_and_every_exclusion` |

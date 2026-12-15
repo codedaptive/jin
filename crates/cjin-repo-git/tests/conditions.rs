@@ -1,3 +1,4 @@
+// codechi:test zut
 use cjin_repo_git::{git_lines, open_repo, read_tree};
 #[test]
 fn rejects_non_worktree_and_unknown_tree() {

@@ -1,3 +1,4 @@
+// codechi:test zut
 //! Drive the batch with one controlled response per test and verify both proof tables.
 use cjin_cases::{TestCase, TestKind};
 use cjin_batch::Batch;

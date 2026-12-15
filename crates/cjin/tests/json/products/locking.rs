@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Two independent proofs publish different programs to the same Cargo target.
 use super::*;
 use std::process::{Child, Stdio};

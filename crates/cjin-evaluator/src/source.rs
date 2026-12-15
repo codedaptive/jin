@@ -31,6 +31,14 @@ impl RowSource for Evaluator {
         let hash = self.fresh(&probe);
         Row::new(kind, name, hash)
     }
+
+    /// A kept row (`stored::kept`) and a session variable keep their stored hash; every other row is read again.
+    fn current(&self, row: &Row) -> String {
+        if super::stored::kept(row, &self.outside, &self.top) {
+            return row.hash.clone();
+        }
+        self.fresh(row)
+    }
     /// The first worktree input (of the build rows taken before the run, or of what the run read) modified since
     /// `started`: its result is thrown away, since it may have read a file in one state and be registered on another.
     fn changed_since(&self, rows: &[Row], started: SystemTime) -> Option<String> {
@@ -65,10 +73,11 @@ impl RowSource for Evaluator {
     /// Turns every read into a row by how it was used (`kinds`; a path with no kind was opened): a worktree path only
     /// looked at into a `stat` row (whether it exists, so a new module that would shadow an import is caught), a folder
     /// listed into a `list` row (its member names), a file opened into a `wt` row (its contents); a file outside the
-    /// worktree into an `out` row only when `jin.toml` declares it under `outside`. Skips scratch files outside the worktree, a dedicated temporary folder inside it,
-    /// Jin's private state, devices, git's own folders, build output under `target/`, bytecode caches,
-    /// and cargo's own bookkeeping (its global cache, package lock, registry index and
-    /// download cache; the sources it unpacks stay rows). An existing worktree file that is not in `tracked` is refused.
+    /// worktree into an `out` row only when `jin.toml` declares it under `outside`. Skips scratch files outside the
+    /// worktree, a dedicated temporary folder inside it, Jin's private state, devices, git's own folders, build output
+    /// under `target/`, bytecode caches, and cargo's own bookkeeping (its global cache, package lock, registry index
+    /// and download cache; the sources it unpacks stay rows), unless `outside` declares the file: a declaration wins
+    /// over every exclusion. An existing worktree file that is not in `tracked` is refused.
     fn rows_from_reads(
         &self,
         reads: &BTreeSet<PathBuf>,
@@ -83,13 +92,14 @@ impl RowSource for Evaluator {
         for raw in reads {
             let kind = kinds.get(raw).copied().unwrap_or(WT);
             let read = canonical(raw);
-            if self.private(&read) || is_noise(&read, &temp, &self.top) {
+            let declared = self.declared_outside(&read);
+            if !declared && (self.private(&read) || is_noise(&read, &temp, &self.top)) {
                 continue;
             }
             let output = self.is_output(&read, &owned, tracked);
             if let Ok(rel) = read.strip_prefix(&self.top) {
                 let rel = rel.to_string_lossy().replace('\\', "/");
-                if rel.is_empty() || is_build_output(&rel) {
+                if rel.is_empty() || !declared && is_build_output(&rel) {
                     continue;
                 }
                 if output {
@@ -97,12 +107,12 @@ impl RowSource for Evaluator {
                     continue;
                 }
                 let row = self.now(kind, &rel);
-                if row.kind == WT && row.hash != ABSENT && row.hash != cjin_rows::DIRECTORY && !tracked.contains(&rel) {
+                if row.kind == WT && row.hash != ABSENT && row.hash != cjin_rows::DIRECTORY && !declared && !tracked.contains(&rel) {
                     out.untracked.push(rel);
                     continue;
                 }
                 out.rows.push(row);
-            } else if !output && read.is_file() && self.declared_outside(&read) {
+            } else if !output && read.is_file() && declared {
                 out.rows.push(self.now(OUT, &read.to_string_lossy()));
             }
         }

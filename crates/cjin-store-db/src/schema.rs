@@ -86,10 +86,20 @@ pub(super) fn schema(mode: ccsrv_db::OpenMode, version: i32) -> SchemaDeclaratio
         C::text("tests"), C::text("children"), C::int("sequence"),
     ], &["id"]));
     indices.push(index("receipts_lookup", "receipts", &["node", "level", "code", "sequence"]));
-    SchemaDeclaration::new("ccjin", version, tables).with_indices(indices).with_migrations(vec![Migration {
+    if version >= 4 {
+        tables.push(t("receipt_states", vec![
+            C::text("id"), C::text("node"), C::text("level"), C::text("files"), C::text("outside"), C::int("sequence"),
+        ], &["id"]));
+        indices.push(index("receipt_states_latest", "receipt_states", &["node", "level", "sequence"]));
+    }
+    let mut migrations = vec![Migration {
         from_version: 2,
         to_version: 3,
         operations: ["claims", "recordings", "imports"].into_iter()
             .map(|name| SchemaOperation::DropTable { name: name.into() }).collect(),
-    }])
+    }];
+    if version >= 4 {
+        migrations.push(Migration { from_version: 3, to_version: 4, operations: Vec::new() });
+    }
+    SchemaDeclaration::new("ccjin", version, tables).with_indices(indices).with_migrations(migrations)
 }

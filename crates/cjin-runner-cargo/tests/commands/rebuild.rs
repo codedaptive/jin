@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Scripted Cargo traces distinguish a cached unit from another compilation with identical bytes.
 use super::*;
 use cjin_store::BuildReads;

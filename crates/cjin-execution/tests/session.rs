@@ -1,3 +1,4 @@
+// codechi:test rit
 use cjin_cases::{TestCase, TestKind};
 use cjin_evaluator::Evaluator;
 use cjin_execution::{begin, execute, Command, Execution};

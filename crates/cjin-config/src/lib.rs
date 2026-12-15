@@ -1,12 +1,10 @@
 //! Checks the format and runner declarations of a configuration.
-mod at_level;
 mod check_levels;
 mod check_zones;
-pub use at_level::at_level;
 use cjin_cases::JinConfig;
 use std::path::Path;
-/// `jin.toml`'s text, parsed and checked; `path` names it in messages. A root's level must be one of `levels`, and
-/// each zone path belongs to one zone.
+/// `jin.toml`'s text, parsed and checked; `path` names it in messages. The level words are distinct single words,
+/// a root is a folder alone (a test's level comes from its declaration), and each zone path belongs to one zone.
 pub fn config_from_text(text: &str, path: &Path) -> Result<JinConfig, String> {
     if text.lines().any(|line| line.trim() == "[[check]]") {
         return Err(format!(

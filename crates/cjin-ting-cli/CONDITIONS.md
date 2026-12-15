@@ -13,3 +13,5 @@ The shared suite is in `cjin-ting-contract`.
 | `reach`, `passage` | Empty changes and passage need no executable | `missing_program_only_affects_remote_queries` |
 | `parse_tests` | Preserves declared words and absent levels | `listing_preserves_words_and_nulls` |
 | `parse_reach` | Accepts omitted test levels and uncertainty | `optional_reach_fields_can_be_absent` |
+| `parse_reach` | Keeps Ting's completeness reasons and stale files as Ting gave them; an unsettled read has no tests and its `cut-short` reason | `reasons_and_stale_files_are_kept_as_ting_gave_them` |
+| `Note::stops, Reach::stops, remarks` | Only an incomplete index, a stale file, a cut-short answer or an unrun query stops; other notes are remarks | `only_an_incomplete_stale_cut_short_or_unrun_answer_stops` |

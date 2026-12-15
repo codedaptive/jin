@@ -1,3 +1,4 @@
+// codechi:test zut
 use cjin_limits::fitting;
 #[test]
 fn stops_at_first_overflow() {

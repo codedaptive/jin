@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Private state and a small pytest runner shared by the CLI tests.
 use ccsrv_db::OpenMode;
 use cjin_store_db::{open_store, Database};

@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::*;
 
 fn with_cache(check: impl FnOnce(&std::path::Path, TestRun)) {

@@ -1,3 +1,4 @@
+// codechi:test zut
 use cjin_evaluator::Evaluator;
 use cjin_rows::{Row, RowSource, DECL, ENV, OUT, PROGRAM, WT};
 
@@ -61,4 +62,43 @@ fn an_edited_worktree_file_is_still_stale() {
     std::fs::write(tmp.path().join("a.rs"), "two").unwrap();
     eval.forget();
     assert_ne!(eval.current(&row), row.hash);
+}
+
+#[test]
+fn a_declared_outside_file_is_compared_by_its_bytes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let file = outside.path().join("model.bin");
+    std::fs::write(&file, "one").unwrap();
+    let when = std::fs::metadata(&file).unwrap().modified().unwrap();
+    let eval = Evaluator::new(tmp.path()).with_outside(&[file.to_string_lossy().into_owned()]);
+    let row = eval.now(OUT, &file.to_string_lossy());
+    std::fs::write(&file, "two").unwrap();
+    std::fs::File::options().write(true).open(&file).unwrap().set_modified(when).unwrap();
+    eval.forget();
+    assert_ne!(eval.current(&row), row.hash);
+}
+
+#[test]
+fn a_declaration_wins_over_lock_toolchain_and_every_exclusion() {
+    let tmp = tempfile::tempdir().unwrap();
+    let top = tmp.path().canonicalize().unwrap();
+    std::fs::create_dir(top.join("target")).unwrap();
+    for name in ["Cargo.lock", "rust-toolchain.toml", "target/model.bin"] {
+        std::fs::write(top.join(name), "one").unwrap();
+    }
+    let declared = ["Cargo.lock", "rust-toolchain.toml", "target/model.bin"].map(String::from);
+    let eval = Evaluator::new(&top).with_outside(&declared);
+    let rows: Vec<Row> = declared.iter().map(|name| eval.now(WT, name)).collect();
+    let reads = declared.iter().map(|name| top.join(name)).collect();
+    let read = eval.rows_from_reads(&reads, &Default::default(), &Default::default(), &Default::default());
+    assert_eq!(read.rows.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["Cargo.lock", "rust-toolchain.toml", "target/model.bin"]);
+    assert!(read.untracked.is_empty());
+    for name in &declared {
+        std::fs::write(top.join(name), "two").unwrap();
+    }
+    eval.forget();
+    for row in rows {
+        assert_ne!(eval.current(&row), row.hash, "{row:?}");
+    }
 }

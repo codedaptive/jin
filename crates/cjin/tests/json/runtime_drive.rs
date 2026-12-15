@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Each installed program is separate from the private state of the cjin under test.
 use super::fixture::{registered, Fixture};
 use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf};

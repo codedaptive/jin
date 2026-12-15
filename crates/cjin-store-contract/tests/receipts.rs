@@ -1,3 +1,4 @@
+// codechi:test zit
 mod support;
 use ccsrv_db::OpenMode::{ReadOnly, Write};
 use cjin_receipt::{HeldTest, Receipt};
@@ -6,32 +7,41 @@ use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
 use support::{both, run};
 
-fn proof(result: &str, outcome: &str) -> Receipt {
+fn proof(result: &str, code: &str) -> Receipt {
     Receipt::new(
-        "repo".into(), "zut".into(), "hash".into(),
-        vec![HeldTest { test: "a".into(), result: result.into(), outcome: outcome.into() }],
+        "repo".into(), "zut".into(), code.into(),
+        [("a.rs".to_string(), code.to_string())].into(), [("/data/x".to_string(), "9".to_string())].into(),
+        vec![HeldTest { test: "a".into(), result: result.into(), outcome: "pass".into() }],
         vec![("child".into(), "pass".into())],
-    )
+    ).unwrap()
 }
 
 #[test]
-fn receipts_keep_the_newest_exact_match() {
+fn receipts_keep_the_newest_exact_match_with_their_file_and_outside_hashes() {
     both(|db| {
         assert_eq!(db.receipt("missing").unwrap(), None);
-        let first = proof("one", "pass");
+        assert_eq!(db.latest_receipt("repo", "zut").unwrap(), None);
+        let first = proof("one", "hash");
         let id = db.save_receipt(&first).unwrap();
         assert_eq!(id, first.id());
         assert_eq!(db.receipt_for("repo", "zut", "hash").unwrap().as_ref(), Some(&first));
         for (node, level, code) in [("zone", "zut", "hash"), ("repo", "zit", "hash"), ("repo", "zut", "old")] {
             assert_eq!(db.receipt_for(node, level, code).unwrap(), None);
         }
-        let newest = proof("two", "fail");
+        let newest = proof("two", "hash");
         let next = db.save_receipt(&newest).unwrap();
         assert_ne!(next, id);
         assert_eq!(db.save_receipt(&first).unwrap(), id);
         assert_eq!(db.receipt(&id).unwrap(), Some(first));
         assert_eq!(db.receipt(&next).unwrap().as_ref(), Some(&newest));
-        assert_eq!(db.receipt_for("repo", "zut", "hash").unwrap(), Some(newest));
+        assert_eq!(db.receipt_for("repo", "zut", "hash").unwrap().as_ref(), Some(&newest));
+        let other = proof("three", "other");
+        db.save_receipt(&other).unwrap();
+        let latest = db.latest_receipt("repo", "zut").unwrap().unwrap();
+        assert_eq!(latest, other);
+        assert_eq!(latest.files["a.rs"], "other");
+        assert_eq!(latest.outside["/data/x"], "9");
+        assert_eq!(db.latest_receipt("repo", "zit").unwrap(), None);
     });
 }
 
@@ -75,7 +85,7 @@ fn version_two_changes_only_on_a_writing_open() {
     let count = |query| sql.query_row::<i64, _, _>(query, [], |row| row.get(0)).unwrap();
     let version = "SELECT version FROM _storagekit_migrations WHERE kit_id='ccjin'";
     let obsolete = "SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('claims','recordings','imports')";
-    let receipt = proof(&result, "pass");
+    let receipt = proof(&result, "hash");
     for mode in [ReadOnly, Write] {
         let db = open_store(dir.path(), "proof", mode).unwrap();
         assert_eq!(db.observations_of(&["a".into()]).unwrap()[&("a".into(), "key".into())][0].id, result);
@@ -86,7 +96,7 @@ fn version_two_changes_only_on_a_writing_open() {
             assert_eq!(count(obsolete), 3);
             assert_eq!(count("SELECT count(*) FROM sqlite_master WHERE name='receipts'"), 0);
         } else {
-            assert_eq!(count(version), 3);
+            assert_eq!(count(version), 4);
             assert_eq!(count(obsolete), 0);
             db.save_receipt(&receipt).unwrap();
             db.save_receipt(&receipt).unwrap();

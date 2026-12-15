@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Freeze the key formats shipped in 2.0.3 and 2.0.4 independently of the writer under test.
 use super::*;
 use cjin_store::{Inventories, Observations, SavedRun};

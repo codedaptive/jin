@@ -1,20 +1,34 @@
 use crate::{HeldTest, Receipt};
+use std::collections::BTreeMap;
 
 impl Receipt {
-    /// Each child supplies its id and outcome. Every test and child must pass.
+    /// The receipt of a node at a level, or Err naming what did not pass: every held test and every child (its id and
+    /// outcome) must be a pass, since an error, a dispute or a blocked child writes no receipt.
     pub fn new(
         node: String,
         level: String,
         code: String,
+        files: BTreeMap<String, String>,
+        outside: BTreeMap<String, String>,
         tests: Vec<HeldTest>,
         children: Vec<(String, String)>,
-    ) -> Self {
-        let passed = tests.iter().all(|test| test.outcome == "pass")
-            && children.iter().all(|(_, outcome)| outcome == "pass");
-        Self {
-            node, level, code, tests,
-            children: children.into_iter().map(|(id, _)| id).collect(),
-            outcome: if passed { "pass" } else { "fail" }.into(),
+    ) -> Result<Self, String> {
+        if let Some(test) = tests.iter().find(|test| test.outcome != "pass") {
+            return Err(format!("{} is {} (result {}); a receipt is only ever a pass.", test.test, test.outcome, test.result));
         }
+        if let Some((id, outcome)) = children.iter().find(|(_, outcome)| outcome != "pass") {
+            return Err(format!("the receipt below, {id}, is {outcome}; a receipt is only ever a pass."));
+        }
+        let children = children.into_iter().map(|(id, _)| id).collect();
+        Ok(Self { node, level, code, files, outside, tests, children })
+    }
+
+    /// The files whose state differs between this receipt and `now` (path to state): edited, new or gone.
+    pub fn changed(&self, now: &BTreeMap<String, String>) -> Vec<String> {
+        let edited = now.iter().filter(|(path, state)| self.files.get(*path) != Some(state)).map(|(path, _)| path.clone());
+        let gone = self.files.keys().filter(|path| !now.contains_key(*path)).cloned();
+        let mut changed: Vec<String> = edited.chain(gone).collect();
+        changed.sort();
+        changed
     }
 }

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! The same small project expressed as a Cargo package or a pytest suite.
 
 use super::{Python, Repo, Rust};

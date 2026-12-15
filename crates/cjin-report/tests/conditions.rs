@@ -1,3 +1,4 @@
+// codechi:test zut
 use cjin_cases::{TestCase, TestKind};
 use cjin_report::{Answer, Feedback, Ran, Report};
 #[test]

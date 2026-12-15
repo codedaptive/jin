@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Run the actual batches with cjin as the outer runner. Each selected test has its own deadline.
 
 mod batches;

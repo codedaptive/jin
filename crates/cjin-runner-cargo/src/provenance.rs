@@ -49,7 +49,7 @@ impl Cargo<'_> {
             let identity = key(&unit.message);
             let prior = store.build_reads(&identity, &unit.hash)?;
             let valid = prior.as_ref().is_some_and(|rows| !rows.is_empty()
-                && rows.iter().all(|r| evaluator.now(&r.kind, &r.name) == *r));
+                && rows.iter().all(|r| evaluator.current(r) == r.hash));
             let script = unit.message["target"]["kind"][0] == "custom-build";
             if unit.fresh && (!script || kinds.is_empty()) {
                 if !valid {

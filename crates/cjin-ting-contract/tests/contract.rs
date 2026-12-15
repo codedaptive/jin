@@ -1,4 +1,5 @@
-use cjin_ting::{Passage, Reach, TestFile, Ting, TingError};
+// codechi:test zit
+use cjin_ting::{Note, Passage, Reach, TestFile, Ting, TingError};
 use cjin_ting_cli::CliTing;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -26,10 +27,14 @@ case "$*" in
         fi
         [ "$files" = "src/x.rs
 src/y.rs" ]
-        echo '{"changedFiles":["src/x.rs","src/y.rs"],"affectedTests":["a.rs","tests/b.rs"],"testLevels":{"a.rs":"zut"},"uncertainTests":["tests/b.rs"],"totalDependentsTraversed":2,"basis":"graph-reachability","completeness":{"complete":false,"reasons":[{"kind":"name-only"}]},"indexState":{}}' ;;
+        echo '{"changedFiles":["src/x.rs","src/y.rs"],"affectedTests":["a.rs","tests/b.rs"],"testLevels":{"a.rs":"zut"},"uncertainTests":["tests/b.rs"],"totalDependentsTraversed":2,"basis":"graph-reachability","completeness":{"complete":false,"reasons":[{"kind":"name-only"},{"kind":"stale","detail":"1 file changed"}]},"indexState":{},"staleFiles":["src/x.rs"]}' ;;
     *) exit 2 ;;
 esac
 "#;
+
+fn notes() -> Vec<Note> {
+    vec![Note { kind: "name-only".into(), detail: "".into() }, Note { kind: "stale".into(), detail: "1 file changed".into() }]
+}
 
 fn check(ting: &dyn Ting) {
     assert_eq!(ting.test_files().unwrap(), [
@@ -40,9 +45,11 @@ fn check(ting: &dyn Ting) {
         tests: [("a.rs".into(), Some("zut".into())), ("tests/b.rs".into(), None)].into(),
         uncertain: ["tests/b.rs".into()].into(),
         complete: false,
+        notes: notes(),
+        stale: vec!["src/x.rs".into()],
     });
     for changes in [vec![], vec!["unknown".into()]] {
-        assert_eq!(ting.reach(&changes).unwrap(), Reach { tests: [].into(), uncertain: [].into(), complete: true });
+        assert_eq!(ting.reach(&changes).unwrap(), Reach::default());
     }
     assert_eq!(ting.passage("a.rs", &["src".into()]).unwrap(), Passage::CannotSay);
 }
@@ -61,6 +68,8 @@ fn both_answer_the_same_questions() {
                 tests: [("tests/b.rs".into(), None), ("a.rs".into(), Some("zut".into()))].into(),
                 uncertain: ["a.rs".into(), "tests/b.rs".into()].into(),
                 complete: false,
+                notes: notes(),
+                stale: vec!["src/x.rs".into()],
             }),
             ("src/y.rs".into(), Reach {
                 tests: [("a.rs".into(), Some("zut".into()))].into(),
@@ -110,4 +119,18 @@ fn uninitialized_repository_names_the_init_command() {
         assert_eq!(error, TingError::NoIndex(dir.path().into()));
         assert!(error.to_string().contains(&format!("ccting init {}", dir.path().display())));
     }
+}
+
+#[test]
+fn only_an_incomplete_stale_cut_short_or_unrun_answer_stops() {
+    let note = |kind: &str| Note { kind: kind.into(), detail: format!("{kind} detail") };
+    for kind in ["incomplete-index", "stale", "cut-short", "not-run"] {
+        assert!(note(kind).stops(), "{kind}");
+    }
+    for kind in ["unresolved", "name-only", "dynamic", "not-indexed"] {
+        assert!(!note(kind).stops(), "{kind}");
+    }
+    let reach = Reach { notes: vec![note("unresolved"), note("cut-short")], stale: vec!["a.rs".into()], ..Reach::default() };
+    assert_eq!(reach.stops(), ["cut-short: cut-short detail", "stale: a.rs"]);
+    assert_eq!(reach.remarks(), ["unresolved: unresolved detail"]);
 }

@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Keep the workspace's shell check discoverable by the Cargo runner.
 
 #[test]

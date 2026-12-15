@@ -1,3 +1,4 @@
+// codechi:test rit
 #![cfg(unix)]
 //! Exercise the adapter through the same process interface Cargo and rustc provide.
 use cjin_cases::{JinConfig, RunnerConfig, TestCase};

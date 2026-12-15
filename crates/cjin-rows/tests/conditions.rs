@@ -1,3 +1,4 @@
+// codechi:test zut
 use cjin_rows::*;
 
 /// These strings are persisted in registrations and compared across releases.

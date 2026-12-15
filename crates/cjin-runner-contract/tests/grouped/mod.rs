@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Each runner must account for all requested names, even on a mixed verdict.
 use super::*;
 

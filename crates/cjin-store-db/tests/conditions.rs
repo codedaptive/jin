@@ -1,3 +1,4 @@
+// codechi:test zut
 use ccsrv_db::{persistence_kit::SchemaDeclaration, Db, OpenMode};
 use cjin_store_db::{open_store, store_path};
 
@@ -17,7 +18,7 @@ fn existing_version_reopens_read_only() {
 fn future_jin_schema_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let id = "future";
-    let schema = SchemaDeclaration::new("ccjin", 4, vec![]);
+    let schema = SchemaDeclaration::new("ccjin", 5, vec![]);
     drop(Db::open(&store_path(dir.path(), id), &schema, OpenMode::Write).unwrap());
     for mode in [OpenMode::Write, OpenMode::ReadOnly] {
         let message = open_store(dir.path(), id, mode).err().expect("future schema");

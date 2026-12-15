@@ -1,3 +1,4 @@
+// codechi:test zut
 use cjin_cases::{RunnerConfig, TestCase, TestKind};
 fn config(kind: &str) -> RunnerConfig {
     RunnerConfig { name: "r".into(), kind: kind.into(), roots: vec![], program: None }

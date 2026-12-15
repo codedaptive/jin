@@ -1,3 +1,4 @@
+// codechi:test rit
 //! A real workspace with two ways to run the same product and an undeclared build input.
 use super::{Command, Fixture, Value, fs};
 use std::{env, path::Path};

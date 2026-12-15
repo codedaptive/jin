@@ -102,12 +102,15 @@ pub trait RowSource {
         }
         !path.strip_prefix(self.top()).is_ok_and(|p| tracked.contains(&p.to_string_lossy().replace('\\', "/")))
     }
-    /// Whether `jin.toml` declares `path`, outside the worktree, under `outside`.
+    /// Whether `jin.toml`'s `outside` declares `path`, or a folder holding it, inside the worktree or outside it.
     fn declared_outside(&self, path: &Path) -> bool;
     /// Drops cached hashes before a fresh observation.
     fn forget(&self);
     /// Reads the state of one named input.
     fn now(&self, kind: &str, name: &str) -> Row;
+    /// The hash `row` is judged by: its stored hash for a row that never makes a result stale (a settled row, or an
+    /// undeclared file outside the worktree), otherwise its hash now. A declared file is always read again.
+    fn current(&self, row: &Row) -> String;
     /// Lists the directories that determine which tests exist.
     fn list_rows(&self, root: &str) -> Vec<Row>;
     /// Classifies traced paths and checks that git tracks the worktree inputs.

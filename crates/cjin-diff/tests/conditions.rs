@@ -1,3 +1,4 @@
+// codechi:test zut
 use cjin_diff::*;
 use cjin_rows::{registration_key, Row, GROUP, WT};
 #[test]

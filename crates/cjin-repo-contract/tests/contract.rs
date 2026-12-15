@@ -1,3 +1,4 @@
+// codechi:test zit
 use cjin_repo::{FileStates, Files, Repository};
 use cjin_repo_git::Git;
 use cjin_rows::blob_id;
@@ -92,4 +93,22 @@ fn file_states_are_the_index_with_worktree_edits_and_a_left_out_file_is_its_inde
     states_fixture(top);
     check_states(&Git, top);
     check_states(&repo_fake::Fake(Files::default(), expected()), top);
+}
+
+#[cfg(unix)]
+#[test]
+fn an_unreadable_file_is_an_error_never_absent() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    states_fixture(top);
+    let edited = top.join("zone/edited");
+    std::fs::set_permissions(&edited, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let unreadable = std::fs::read(&edited).is_err();
+    let answer = Git.file_states(top);
+    std::fs::set_permissions(&edited, std::fs::Permissions::from_mode(0o644)).unwrap();
+    if unreadable {
+        let error = answer.unwrap_err();
+        assert!(error.contains("zone/edited cannot be read"), "{error}");
+    }
 }

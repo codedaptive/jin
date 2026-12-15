@@ -5,18 +5,13 @@ use std::path::Path;
 
 use cjin_rows::{ABSENT, DIRECTORY};
 /// The state of `path`: `-` when absent, `d` for a directory, the git blob id of a file's bytes followed by `+x`
-/// when it is executable, and, when `by_stat`, a file's size and modification time instead of its bytes (for the
-/// many files outside the worktree a test loads).
-pub(super) fn path_state(path: &Path, by_stat: bool) -> String {
+/// when it is executable. Inside the worktree and outside it alike, a file is compared by its bytes.
+pub(super) fn path_state(path: &Path) -> String {
     let Ok(meta) = std::fs::metadata(path) else {
         return ABSENT.to_string();
     };
     if meta.is_dir() {
         return DIRECTORY.to_string();
-    }
-    if by_stat {
-        let mtime = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
-        return format!("s{}:{}", meta.len(), mtime.map_or(0, |d| d.as_nanos()));
     }
     file_state(path, &meta, blob_id)
 }

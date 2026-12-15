@@ -38,13 +38,14 @@ impl Producer {
         }
     }
 
-    /// A Cargo freshness decision cannot certify an undeclared build input.
+    /// A Cargo freshness decision cannot certify an undeclared build input. A stored read is judged as every stored
+    /// row is (`RowSource::current`): a settled row never makes it stale.
     pub(super) fn stored(&self, runner: &Cargo, hash: &str) -> Result<Option<Vec<Row>>, String> {
         let Some(store) = runner.reads else { return Ok(None) };
         let rows = store.build_reads(&self.unit, self.primary.as_deref().unwrap_or(hash))?.filter(|r| !r.is_empty())
             .ok_or("no stored build reads for these artifact bytes")?;
         for row in rows.iter().chain(&self.linked) {
-            if runner.ctx.evaluator.now(&row.kind, &row.name) != *row {
+            if runner.ctx.evaluator.current(row) != row.hash {
                 return Err(format!("stored build reads changed at {}", row.name));
             }
         }

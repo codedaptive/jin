@@ -1,3 +1,4 @@
+// codechi:test zit
 use ccsrv_db::OpenMode;
 use cjin_store::*;
 use cjin_store_db::open_store;

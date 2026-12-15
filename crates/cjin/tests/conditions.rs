@@ -1,3 +1,4 @@
+// codechi:test rit
 use std::process::Command;
 
 /// Use the release under acceptance when supplied. Cargo may replace its debug executable during a proof.

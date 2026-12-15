@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Change one input behind a linked library, keeping the test itself untouched.
 
 use super::*;

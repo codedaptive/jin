@@ -1,3 +1,4 @@
+// codechi:test rit
 //! Supply a known inventory through the store interface to isolate the verbs from discovery and tracing.
 use super::*;
 use cjin_rows::{Row, DECL, WT};

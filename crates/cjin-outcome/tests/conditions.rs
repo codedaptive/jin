@@ -1,3 +1,4 @@
+// codechi:test zut
 use cjin_outcome::*;
 #[test]
 fn pytest_requires_one_consistent_verdict() {
