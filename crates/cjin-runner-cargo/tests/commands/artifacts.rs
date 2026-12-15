@@ -104,14 +104,14 @@ fn each_workspace_program_is_learned_even_when_its_bytes_are_identical() {
 }
 
 #[test]
-fn a_write_refuses_one_test_but_an_external_replacement_stops_the_plan() {
+fn a_write_and_an_external_replacement_refuse_only_the_reader() {
     run_fixture(|runner, case, _, dir| {
         let bin = dir.join("debug/the-program");
         let replacement = dir.join("replacement");
         fs::write(&replacement, "built").unwrap();
         fs::rename(replacement, bin).unwrap();
         local(runner.run(case), "for writing");
-        assert!(matches!(runner.run(case), Err(RunError::Pending { tree_changed: true, .. })));
+        assert!(matches!(runner.run(case), Err(RunError::Pending { tree_changed: true, retry_on_change: Some(_), .. })));
     }, |_, dir, _, _, _| {
         let path = dir.join("debug/the-program");
         vec![Traced { writes: [path.clone()].into(), ..report(&path) }, report(&path)]

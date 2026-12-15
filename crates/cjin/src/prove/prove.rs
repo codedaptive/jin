@@ -130,12 +130,9 @@ fn prove_once(
         ran_feedback(&runners.cargo, ctx, db, &report.ran, &batch.imports, &per_package)?
     };
     ctx.evaluator.forget();
-    if let Err(error) = recheck_answers(&|r| ctx.evaluator.current(r), db, report) {
-        match (&mut report.refusal, error.strip_prefix("3:")) {
-            (Some(local), Some(change)) => local.push_str(&format!("\n{change}")),
-            _ => return Err(error),
-        }
-    }
+    let before = report.remaining;
+    recheck_answers(&|r| ctx.evaluator.current(r), db, report)?;
+    batch.refused += report.remaining - before;
     if blocked > listings && report.remaining == blocked {
         let held = report.pending[listings..].iter().flat_map(|(_, why)| why.iter().cloned());
         report.refusal = Some(report.refusal.take().into_iter().chain(held).collect::<Vec<_>>().join("\n"));

@@ -1,7 +1,7 @@
 //! Check every available input even when another part of this test's trace is missing.
 use cjin_runner::RunError;
 
-/// A damaged trace outranks a refusal. An edit also stops launches under the current plan.
+/// A damaged trace outranks a refusal. An input edit holds only this test.
 pub(super) fn observations(
     id: &str,
     unseen: &[&str],
@@ -41,7 +41,7 @@ pub(super) fn observations(
         ));
     }
     if let Some(file) = &edited {
-        reasons.push(format!("{file} changed while {id} ran. Prove again when nothing is editing the tree."));
+        reasons.push(cjin_rows::changed_while(file, id));
     } else if reasons.is_empty() {
         reasons.extend(refusal);
     }

@@ -86,11 +86,14 @@ impl Artifacts {
         self.stage(runner, build, binary)?;
         let staged = &self.staged[binary];
         rows.extend(self.harness(runner, binary)?);
+        rows.extend(staged.compiled.iter().cloned());
         if let Some(file) = runner.ctx.evaluator.changed_since(&staged.compiled, staged.built) {
             let why = format!("{file} changed after {} was built. Prove again when nothing is editing the tree.", case.id);
-            return Err(RunError::Pending { message: why, fault: None, tracer_fault: false, tree_changed: true, retry_on_change: None });
+            let inputs = rows.iter().map(|r| runner.ctx.evaluator.now(&r.kind, &r.name)).collect();
+            return Err(RunError::Pending {
+                message: why, fault: None, tracer_fault: false, tree_changed: true, retry_on_change: Some(inputs),
+            });
         }
-        rows.extend(staged.compiled.iter().cloned());
         let copy = staged.copy.clone();
         self.copy(binary, &copy)?;
         Ok(copy)

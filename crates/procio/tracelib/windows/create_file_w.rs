@@ -28,9 +28,12 @@ unsafe extern "system" fn hook(name: *const u16, access: u32, share: u32, securi
         // SAFETY: the caller's arguments, passed unchanged to the function it called.
         |_| unsafe { original(name, access, share, security, disposition, flags, template) },
         |result| {
+            // CREATE_ALWAYS and OPEN_ALWAYS report ERROR_ALREADY_EXISTS for a prior file.
+            // SAFETY: GetLastError reads the calling thread's last error.
+            let created = disposition == 1 || (matches!(disposition, 2 | 4) && unsafe { crate::ffi::GetLastError() } == 0);
             // SAFETY: the caller's NUL-terminated name, which the call has just read.
             if let Some(path) = unsafe { wide_cstr(name) } {
-                record_open(path, result != INVALID_HANDLE_VALUE, disposition == 1, access);
+                record_open(path, result != INVALID_HANDLE_VALUE, created, access);
             }
         },
     )

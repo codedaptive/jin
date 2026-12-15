@@ -1,4 +1,5 @@
 //! Decide which tests need a run.
+mod notice;
 use cjin_cases::TestCase;
 use cjin_report::Answer;
 use cjin_rows::{DECL, OUT};
@@ -108,27 +109,8 @@ pub fn plan(current: &dyn Fn(&cjin_rows::Row) -> String, db: &dyn Store, tests: 
     out.environment_only &= !out.to_run.is_empty();
     Ok(out)
 }
-
-impl Plan {
-    /// Explain a change of evidence without making Jin's release number an input.
-    pub fn upgrade_notice(&self) -> Option<String> {
-        (self.reopened > 0).then(|| format!(
-            "Cargo now traces build inputs for test binaries and workspace programs. Reopened {} {}.",
-            self.reopened, if self.reopened == 1 { "test" } else { "tests" }
-        ))
-    }
-    /// Names the changed rows and the command that authorizes the environment batch (detail §6.3).
-    pub fn environment_refusal(&self) -> Option<String> {
-        self.environment_only.then(|| {
-            self.environment.iter().map(|((row, old, new), n)| {
-                format!(r#"{row} changed from {old} to {new}; {n} units need a run. ccjin prove --tool-changed --because "<reason>""#)
-            }).collect::<Vec<_>>().join("\n")
-        })
-    }
-}
-/// Before success, matches every test it answered or ran again, reading the tree afresh and the outcomes in a
-/// fresh read: a file edited during the `prove` refuses it, and a failure or dispute another process recorded
-/// meanwhile under a matching registration is seen.
+/// Recheck every answer against fresh inputs and observations. Keep matching peers and
+/// their result IDs. Remember each late change against the inputs present after the edit.
 pub fn recheck_answers(
     current: &dyn Fn(&cjin_rows::Row) -> String,
     db: &dyn Store,
@@ -136,14 +118,31 @@ pub fn recheck_answers(
 ) -> Result<(), String> {
     let answered = report.answered.iter().map(|(case, _)| case);
     let cases = answered.chain(report.ran.iter().map(|run| &run.case));
-    let fresh = plan(current, db, cases.cloned().collect())?;
-    if let Some((case, why)) = fresh.to_run.first().or_else(|| fresh.held.first()) {
-        return Err(format!(
-            "3:{} changed while {} ran. Prove again when nothing is editing the tree.",
-            why.join(", "), case.id
-        ));
+    let mut fresh = plan(current, db, cases.cloned().collect())?;
+    if !fresh.to_run.is_empty() {
+        let index = db.registrations_index()?;
+        let groups = db.all_groups()?;
+        for (case, why) in fresh.to_run {
+            let reason = cjin_rows::changed_while(&why.join(", "), &case.id);
+            if let Some((key, _, _)) = index.get(&case.id).and_then(|keys| keys.last()) {
+                let mut inputs = cjin_diff::expand_groups(&db.rows_of(&case.id, key)?, &groups);
+                for row in &mut inputs {
+                    row.hash = current(row);
+                }
+                db.save_pending(&case.id, &reason, &inputs)?;
+            }
+            fresh.held.push((case, vec![reason]));
+        }
     }
-    let ids: std::collections::BTreeSet<&String> = report.answered.iter().map(|(c, _)| &c.id).collect();
+    let ids: std::collections::BTreeSet<_> = report.answered.iter().map(|(c, _)| &c.id).collect();
     report.answered = fresh.answered.into_iter().filter(|(c, _)| ids.contains(&c.id)).collect();
+    if !fresh.held.is_empty() {
+        let refused: std::collections::BTreeSet<_> = fresh.held.iter().map(|(c, _)| &c.id).collect();
+        report.ran.retain(|r| !refused.contains(&r.case.id));
+        let reasons = fresh.held.iter().flat_map(|(_, why)| why.iter().cloned());
+        report.refusal = Some(report.refusal.take().into_iter().chain(reasons).collect::<Vec<_>>().join("\n"));
+        report.pending.extend(fresh.held);
+        report.remaining = report.pending.len();
+    }
     Ok(())
 }

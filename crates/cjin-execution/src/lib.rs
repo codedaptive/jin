@@ -21,7 +21,7 @@ pub struct TraceInputs<'a> {
     /// Replace derived files and signed program rows with their producer's inputs.
     pub rows: &'a mut Vec<cjin_rows::Row>,
     pub programs: &'a mut std::collections::BTreeMap<std::path::PathBuf, String>,
-    /// A changed build output invalidates the plan. An unknown producer refuses this test alone.
+    /// A changed build output holds this test until its inputs change.
     pub changed: &'a mut Option<String>,
     pub refusal: &'a mut Option<String>,
     pub shared: &'a mut BTreeSet<std::path::PathBuf>,
@@ -44,7 +44,7 @@ impl Execution<'_> {
     pub fn register_utilities(&self, run: &mut cjin_tracer::Traced, rows: &mut Vec<cjin_rows::Row>) {
         run.unseen.retain(|entry| {
             let Some(path) = cjin_tracer::accepted_unseen(entry) else { return true };
-            if !self.evaluator.private(Path::new(path)) {
+            if !self.evaluator.private(Path::new(path)) && !self.evaluator.is_output(Path::new(path), &run.created, self.tracked) {
                 rows.push(self.evaluator.now(cjin_rows::OUT, path));
             }
             false
@@ -54,14 +54,11 @@ impl Execution<'_> {
     /// A program row describes the original that supplied the image. Reopening its path
     /// here could register a replacement instead. Keep the verified hash even for a probe.
     pub fn read_rows(&self, run: &cjin_tracer::Traced) -> cjin_rows::ReadRows {
-        // A write inside a newly created directory cannot overwrite a prior member.
-        let mut created = run.created.clone();
-        created.extend(run.writes.iter().filter(|p| {
-            p.parent().is_some_and(|dir| run.created.contains(dir))
-                && p.file_name().is_some()
-        }).cloned());
-        let mut read = self.evaluator.rows_from_reads(&run.reads, &run.kinds, self.tracked, &created);
+        let mut read = self.evaluator.rows_from_reads(&run.reads, &run.kinds, self.tracked, &run.created);
         for (path, hash) in &run.programs {
+            if self.evaluator.is_output(path, &run.created, self.tracked) {
+                continue;
+            }
             read.rows.push(cjin_rows::Row::new(cjin_rows::PROGRAM, path.to_string_lossy(), format!("{hash}+x")));
         }
         read

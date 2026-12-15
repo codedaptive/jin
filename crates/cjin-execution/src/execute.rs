@@ -44,7 +44,8 @@ pub fn execute(
     let mut causes = Vec::new();
     for entry in &run.unseen {
         match compiler_tool(entry) {
-            Some(path) if ctx.evaluator.private(std::path::Path::new(path)) => {}
+            Some(path) if ctx.evaluator.private(std::path::Path::new(path))
+                || ctx.evaluator.is_output(std::path::Path::new(path), &run.created, ctx.tracked) => {}
             Some(path) => rows.push(ctx.evaluator.now(cjin_rows::OUT, path)),
             None => causes.push(entry.as_str()),
         }

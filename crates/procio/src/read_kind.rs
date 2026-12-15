@@ -10,6 +10,6 @@ pub enum ReadKind {
     Open,
     /// A successful write-capable open. Its contents still count as an input.
     Write,
-    /// This run created a directory or exclusively created a file.
+    /// This run created a directory or a file.
     Create,
 }

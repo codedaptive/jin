@@ -33,7 +33,7 @@ pub struct Traced {
     pub why: String,
     pub output: String,
     pub wall: Duration,
-    /// Directories and exclusive files successfully created by this process tree.
+    /// The private temp root and paths created by this process tree.
     pub created: BTreeSet<PathBuf>,
     pub writes: BTreeSet<PathBuf>,
     pub reads: BTreeSet<PathBuf>,

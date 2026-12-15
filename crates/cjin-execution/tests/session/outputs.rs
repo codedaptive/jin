@@ -8,6 +8,7 @@ fn a_created_name_cannot_hide_a_tracked_replacement_or_a_sibling_edit() {
         let mut trace = report();
         trace.reads.insert(top.join("scratch"));
         trace.created = trace.reads.clone();
+        trace.reads.insert(top.join(changed));
         let events = (["scratch".into(), "neighbor".into()].into(), false);
         let error = run(&top, trace, &[changed], events, |_, _| {});
         assert!(pending(error, false, true).contains(&format!("{changed} changed while")));
@@ -69,4 +70,30 @@ fn another_workers_first_bytecode_cache_does_not_invalidate_a_directory_probe() 
         cmd.rows.push(eval.now(cjin_rows::STAT, "pkg"));
         std::fs::create_dir(top.join("pkg/__pycache__")).unwrap();
     }).unwrap();
+}
+
+#[test]
+fn created_programs_and_temp_descendants_never_register_but_a_neighbor_does() {
+    let top = Path::new("/project");
+    let mut trace = report();
+    let root = Path::new("/private/tmp/cj-123-4");
+    let child = root.join("pytest/test_case/tools/bash");
+    let outside = Path::new("/elsewhere/created");
+    let other = Path::new("/private/tmp/cj-123-40/bash");
+    trace.created.extend([root.to_owned(), outside.to_owned()]);
+    trace.programs = [child, outside.into(), other.into()].map(|p| (p, "hash".into())).into();
+    trace.unseen.push(format!("{}/bin/echo (Protected)", root.display()));
+    let test = run(top, trace, &[], Default::default(), |_, _| {}).unwrap();
+    let programs: Vec<_> = test.rows.iter().filter(|r| r.kind == cjin_rows::PROGRAM || r.kind == OUT).collect();
+    assert_eq!(programs, [&Row::new(cjin_rows::PROGRAM, other.to_string_lossy(), "hash+x")]);
+}
+
+#[test]
+fn another_workers_tracked_edit_does_not_refuse_an_unrelated_reader() {
+    let top = std::env::current_dir().unwrap();
+    let mut trace = report();
+    trace.reads.insert(top.join("Cargo.toml"));
+    let events = (["other".into()].into(), false);
+    let test = run(&top, trace, &["Cargo.toml", "other"], events, |_, _| {}).unwrap();
+    assert!(test.rows.iter().any(|r| r.name == "Cargo.toml"));
 }

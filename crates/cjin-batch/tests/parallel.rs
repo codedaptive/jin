@@ -54,7 +54,7 @@ fn concurrent_results_match_serial_in_plan_order_even_with_a_refusal() {
 }
 
 #[test]
-fn an_edit_discards_later_attempts_already_in_flight() {
+fn an_edit_keeps_in_flight_results_and_later_launches() {
     let db = Memory::default();
     let mut report = Report::default();
     let barrier = Barrier::new(3);
@@ -70,11 +70,11 @@ fn an_edit_discards_later_attempts_already_in_flight() {
         }
         response(case)
     }).unwrap();
-    assert_eq!(report.remaining, 5);
-    assert_eq!(report.ran[0].case.id, "p:0");
-    assert_eq!(db.all_observations().unwrap().len(), 1);
+    assert_eq!(report.remaining, 2); // The editor and the unknown test.
+    assert_eq!(report.ran.iter().map(|r| r.case.id.as_str()).collect::<Vec<_>>(), ["p:0", "p:3", "p:4", "p:5"]);
+    assert_eq!(db.all_observations().unwrap().len(), 4);
     assert_eq!(db.pending_tests().unwrap()["p:1"], ("edited".into(), vec![Row::new(WT, "file", "after")]));
-    assert_eq!(report.findings.len(), 1);
+    assert_eq!(report.findings.len(), 4);
     assert!(report.findings[0].contains("p:0.tmp"));
 }
 

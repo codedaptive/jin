@@ -34,7 +34,10 @@ unsafe extern "system" fn hook(file: *mut Handle, access: u32, attributes: *cons
             if options & FILE_OPEN_BY_FILE_ID == 0 {
                 // SAFETY: the caller's OBJECT_ATTRIBUTES, which the call has just read.
                 if let Some(path) = unsafe { object_path(attributes) } {
-                    record_open(path, result == 0, disposition == 2, access);
+                    // SAFETY: on success IO_STATUS_BLOCK.Information is the second pointer-sized
+                    // field. FILE_CREATED distinguishes creation from opening or overwriting.
+                    let created = result == 0 && !io.is_null() && unsafe { io.cast::<usize>().add(1).read_unaligned() } == 2;
+                    record_open(path, result == 0, created, access);
                 }
             }
         },

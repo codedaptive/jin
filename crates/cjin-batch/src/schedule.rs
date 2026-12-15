@@ -35,7 +35,7 @@ pub(super) fn schedule(
     }
 }
 
-/// Stop assigning work on an invalid plan. Only a fully published group permits the next one.
+/// Stop assigning work on a fatal error. Only a fully published group permits the next one.
 fn parallel(
     cases: &[(TestCase, Vec<String>)],
     jobs: usize,
@@ -64,7 +64,7 @@ fn parallel(
                     state.next - 1
                 };
                 let result = run(&cases[index].0);
-                if matches!(result, Err(RunError::Fatal(_) | RunError::Pending { tree_changed: true, .. })) {
+                if matches!(result, Err(RunError::Fatal(_))) {
                     queue.lock().unwrap().stopped = true;
                 }
                 if send.send((index, result)).is_err() {

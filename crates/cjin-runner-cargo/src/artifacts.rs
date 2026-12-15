@@ -53,6 +53,9 @@ impl Artifacts {
         let writes: BTreeSet<_> = trace.writes.iter().map(|p| resolved(p)).collect();
         let paths: BTreeSet<_> = trace.reads.iter().chain(trace.programs.keys()).chain(trace.writes).cloned().collect();
         for path in paths {
+            if runner.ctx.evaluator.is_output(&path, trace.created, runner.ctx.tracked) {
+                continue;
+            }
             let file = resolved(&path);
             let Some((before, producer)) = self.files.get(&file) else {
                 // Jin's private state may itself live inside target. Its tool links and
@@ -76,11 +79,6 @@ impl Artifacts {
                 }
                 if !program && !writes.contains(&file) && trace.kinds.get(&path) != Some(&cjin_rows::LIST)
                     && (self.targets.contains(&file) || self.bundle_probe(&file))
-                {
-                    continue;
-                }
-                if !program && trace.created.contains(&path) && target.is_some_and(|dir| file.starts_with(dir.join("tmp")))
-                    && !cjin_execution::executable(&file)
                 {
                     continue;
                 }

@@ -10,7 +10,7 @@ impl Tracer {
             let Some((regs, _)) = regs else { return Ok(()) };
             let Some(call) = traced_call_of(HOST, &regs) else { return Ok(()) };
             if let Some(path) = record_call(pid, call)? {
-                let mut kind = read_kind_of(pid, HOST, &regs)?;
+                let mut kind = read_kind_of(pid, HOST, &regs, &path)?;
                 if kind >= ReadKind::Write {
                     self.pending.insert(pid, (path.clone(), kind));
                     kind = ReadKind::Open;

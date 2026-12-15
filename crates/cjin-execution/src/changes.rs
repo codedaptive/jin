@@ -39,9 +39,7 @@ pub(super) fn edited(
     let directory = |name: &str| parents.contains(name) && !ctx.tracked.contains(name)
         && ctx.evaluator.now(STAT, name).hash == cjin_rows::DIRECTORY;
     events.retain(|name| !outputs.contains(name) && !directory(name));
-    if let Some(file) = events.iter().find(|file| ctx.tracked.contains(*file)) {
-        return Some(file.clone());
-    }
+    // The watcher covers every worker. Only this trace's inputs can refuse this test.
     for row in inputs.iter().filter(|r| matches!(r.kind.as_str(), WT | STAT | LIST)) {
         if events.contains(&row.name) {
             return Some(row.name.clone());

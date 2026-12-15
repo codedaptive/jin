@@ -28,11 +28,10 @@ pub fn record_path(path: String, kind: &str) {
     report.write(&format!("{kind}\t{path}\n"));
 }
 
-/// Only a successful exclusive create proves ownership. Other write opens
-/// matter when the caller also created the containing directory.
-pub fn record_open(path: String, success: bool, exclusive: bool, access: u32) {
+/// Keep newly created paths separate from writes to existing files.
+pub fn record_open(path: String, success: bool, created: bool, access: u32) {
     // GENERIC_WRITE, FILE_WRITE_DATA and FILE_APPEND_DATA.
-    let kind = match (success, exclusive) {
+    let kind = match (success, created) {
         (true, true) => "create",
         (true, false) if access & 0x4000_0006 != 0 => "write",
         _ => "path",

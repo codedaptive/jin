@@ -100,11 +100,11 @@ fn an_unseen_reader_refuses_only_its_test() {
     assert_eq!(report.pending[0].0.id, "unseen");
 }
 #[test]
-fn a_changed_tree_keeps_the_prefix_and_stops_before_the_next_launch() {
+fn a_changed_input_keeps_the_prefix_and_runs_the_next_test() {
     let failure = pending("target-t2/debug changed", false, true);
-    let report = fixture(&[("edit", failure)], &["first"], &["first", "edit"], 3);
+    let report = fixture(&[("edit", failure)], &["first", "last"], &["first", "edit", "last"], 3);
     assert_eq!(report.pending[0].0.id, "edit");
-    assert_eq!(report.pending[1].0.id, "last");
+    assert_eq!(report.refusal.as_deref(), Some("target-t2/debug changed"));
 }
 #[test]
 fn a_tracer_fault_wins_in_either_order_and_both_diagnoses_survive() {

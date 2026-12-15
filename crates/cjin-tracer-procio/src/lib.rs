@@ -36,6 +36,8 @@ impl Tracer for Procio {
         // scratch home's folder is long.
         let tmp = std::path::PathBuf::from(format!("/tmp/cj-{}-{n}", std::process::id()));
         let _ = std::fs::create_dir_all(&tmp);
+        // Capture both spellings before the test can remove the folder or replace it.
+        let real_tmp = tmp.canonicalize().ok();
         cmd.env.push(("TMPDIR".into(), tmp.clone().into_os_string()));
         let log = std::env::temp_dir().join(format!("cjin-run-{}-{n}.log", std::process::id()));
         let spec = RunSpec {
@@ -54,7 +56,11 @@ impl Tracer for Procio {
         let run = procio::run_traced(&spec, &CleanRun { keep_env: Some(kept), scratch_home: true });
         let output = String::from_utf8_lossy(&std::fs::read(&log).unwrap_or_default()).into_owned();
         let _ = std::fs::remove_file(&log);
+        let mut created: std::collections::BTreeSet<_> = run.kinds.iter()
+            .filter(|(_, k)| **k == ReadKind::Create).map(|(p, _)| p.clone()).collect();
+        created.extend(real_tmp);
         let _ = std::fs::remove_dir_all(&tmp);
+        created.insert(tmp);
         let (code, why) = match &run.report.outcome {
             Outcome::Exited { code } => (Some(*code), String::new()),
             Outcome::Hung => (None, "it stopped answering".to_string()),
@@ -84,7 +90,7 @@ impl Tracer for Procio {
             output,
             wall: run.report.wall,
             reads: run.read,
-            created: run.kinds.iter().filter(|(_, k)| **k == ReadKind::Create).map(|(p, _)| p.clone()).collect(),
+            created,
             writes: run.kinds.iter().filter(|(_, kind)| **kind >= ReadKind::Write).map(|(path, _)| path.clone()).collect(),
             kinds: kinds(run.kinds),
             processes: run.processes.into_iter().map(|(pid, p)| (pid, cjin_tracer::Process {

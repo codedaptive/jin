@@ -68,11 +68,15 @@ both!(next_recording_skips_the_editor_until_its_input_changes, |lang| {
     lang.add(&repo, "z", "", "pass");
     repo.commit();
     let first = repo.json(&["prove", "--record"], 3);
-    assert_eq!(first["ran"], 0, "{first}");
+    assert_eq!(first["ran"], 1, "{first}");
+    assert_eq!(first["remaining"], 1);
+    let peer = report::test(&first, &lang.id("z"));
+    assert_eq!(peer["outcome"], "pass");
     let second = repo.json(&["prove", "--record"], 3);
-    assert_eq!(second["ran"], 1, "{second}");
+    assert_eq!(second["ran"], 0, "{second}");
+    assert_eq!(second["answered"], 1);
+    assert_eq!(report::test(&second, &lang.id("z"))["result_id"], peer["result_id"]);
     assert_eq!(second["remaining"], 1);
-    assert_eq!(second["tests"][0]["test"], lang.id("z"));
     assert!(report::test(&second, &lang.id("a"))["why"].to_string().contains("data changed while"));
     assert_eq!(fs::read_to_string(repo.root.join("data")).unwrap(), "edit!");
     let gaps = repo.text(&["show", "--gaps"], 0);
@@ -123,4 +127,23 @@ fn python_bytecode_creation_and_replacement_keep_the_package_proven() {
     repo.prove(1, &[&Python.id("cache")]);
     assert_ne!(fs::read(file).unwrap(), before);
     repo.prove(1, &[]);
+}
+
+#[test]
+fn rewritten_tmp_path_script_and_its_peers_are_all_answered() {
+    let repo = Python.repo();
+    Python.add(&repo, "a", "", "pass");
+    repo.write("suite/test_script.py", r#"import subprocess
+def test_script(tmp_path):
+    script = tmp_path / 'tools' / 'bash'
+    script.parent.mkdir()
+    script.write_text('#!/bin/sh\necho first\n')
+    script.chmod(0o755)
+    assert subprocess.check_output([script]) == b'first\n'
+    script.write_text('#!/bin/sh\necho second\n')
+    assert subprocess.check_output([script]) == b'second\n'
+"#);
+    Python.add(&repo, "z", "", "pass");
+    repo.record(3);
+    repo.prove(3, &[]);
 }

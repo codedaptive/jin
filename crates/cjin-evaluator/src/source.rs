@@ -82,12 +82,13 @@ impl RowSource for Evaluator {
             if self.private(&read) || is_noise(&read, &temp, &self.top) {
                 continue;
             }
+            let output = self.is_output(&read, &owned, tracked);
             if let Ok(rel) = read.strip_prefix(&self.top) {
                 let rel = rel.to_string_lossy().replace('\\', "/");
                 if rel.is_empty() || is_build_output(&rel) {
                     continue;
                 }
-                if !tracked.contains(&rel) && owned.contains(&read) {
+                if output {
                     out.outputs.insert(rel);
                     continue;
                 }
@@ -97,7 +98,7 @@ impl RowSource for Evaluator {
                     continue;
                 }
                 out.rows.push(row);
-            } else if read.is_file() {
+            } else if !output && read.is_file() {
                 out.rows.push(self.now(OUT, &read.to_string_lossy()));
             }
         }

@@ -20,7 +20,7 @@ pub struct Batch {
 }
 
 impl Batch {
-    /// Commit the completed prefix after the workers stop. Never launch another test after an input changed.
+    /// Publish completed results in plan order. Only infrastructure failures stop the batch.
     /// The caller supplies the runner and checks the wall before each launch.
     pub fn run(
         &mut self,
@@ -67,8 +67,8 @@ impl Batch {
                     message,
                     fault,
                     tracer_fault,
-                    tree_changed,
                     retry_on_change,
+                    ..
                 }) => {
                     if let Some(inputs) = retry_on_change {
                         report.pending.push((case.clone(), vec![message.clone()]));
@@ -82,7 +82,7 @@ impl Batch {
                     if let Some(fault) = fault {
                         self.faults.insert(case.id.clone(), fault);
                     }
-                    return !tree_changed && result.is_ok();
+                    return result.is_ok();
                 }
             };
             completed.push(record::Completed { case, why, run });

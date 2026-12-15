@@ -90,11 +90,15 @@ fn recheck_refreshes_disputes_and_rejects_edited_inputs() {
     save(&db, "key", &rows, "fail");
     cjin_plan::recheck_answers(&current, &db, &mut report).unwrap();
     assert_eq!(report.answered[0].1.outcome, "disputed");
-    let error = cjin_plan::recheck_answers(&|_| "2".into(), &db, &mut report).unwrap_err();
-    assert_eq!(
-        error,
-        "3:file changed while p:a ran. Prove again when nothing is editing the tree."
-    );
+    let changed = |_: &Row| "2".to_string();
+    cjin_plan::recheck_answers(&changed, &db, &mut report).unwrap();
+    let reason = "file changed while p:a ran. Prove again when nothing is editing the tree.";
+    assert_eq!(report.refusal.as_deref(), Some(reason));
+    assert!(report.answered.is_empty());
+    assert_eq!(report.remaining, 1);
+    assert_eq!(report.pending[0].1, [reason]);
+    assert_eq!(plan(&changed, &db, vec![case()]).unwrap().held, report.pending);
+    assert_eq!(plan(&|_| "3".into(), &db, vec![case()]).unwrap().to_run.len(), 1);
 }
 
 #[test]
