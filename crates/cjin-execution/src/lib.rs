@@ -1,5 +1,6 @@
 //! Run a prepared test and decide whether its result can be recorded.
 mod check;
+mod changes;
 mod execute;
 pub mod homebrew;
 use cjin_cases::JinConfig;
@@ -42,7 +43,13 @@ impl Execution<'_> {
     /// A program row describes the original that supplied the image. Reopening its path
     /// here could register a replacement instead. Keep the verified hash even for a probe.
     pub fn read_rows(&self, run: &cjin_tracer::Traced) -> cjin_rows::ReadRows {
-        let mut read = self.evaluator.rows_from_reads(&run.reads, &run.kinds, self.tracked);
+        // A write inside a newly created directory cannot overwrite a prior member.
+        let mut created = run.created.clone();
+        created.extend(run.writes.iter().filter(|p| {
+            p.parent().is_some_and(|dir| run.created.contains(dir))
+                && p.file_name().is_some()
+        }).cloned());
+        let mut read = self.evaluator.rows_from_reads(&run.reads, &run.kinds, self.tracked, &created);
         for (path, hash) in &run.programs {
             read.rows.push(cjin_rows::Row::new(cjin_rows::PROGRAM, path.to_string_lossy(), format!("{hash}+x")));
         }

@@ -16,20 +16,22 @@ pub fn answer_of(observations: &[&Observation]) -> Option<Answer> {
     };
     // A disputed result must point to the observation that supplied the diagnostic.
     let result = observations.iter().rev().find(|o| o.outcome == outcome || (outcome == "disputed" && o.outcome != "pass"));
-    Some(Answer {
-        outcome: outcome.to_string(),
-        result_id: result.copied().unwrap_or(last).id.clone(),
-        message: String::new(),
-    })
+    let result_id = result.copied().unwrap_or(last).id.clone();
+    Some(Answer { outcome: outcome.to_string(), result_id, message: String::new() })
 }
 /// Every current test, split: those a matching registration answers, and those that run, each with why (its
 /// changed rows, or that it is new). `environment_only` is true when every test that runs changed only outside
 /// the worktree.
+#[derive(Default)]
 pub struct Plan {
     /// Matching Cargo observations that predate traced build inputs, counted once per test.
     pub reopened: usize,
     pub answered: Vec<(TestCase, Answer)>,
     pub to_run: Vec<(TestCase, Vec<String>)>,
+    /// Unanswered tests whose last refusal still applies, outside the launch budget.
+    pub held: Vec<(TestCase, Vec<String>)>,
+    /// Old diagnoses superseded by new inputs or a matching answer.
+    pub retired: Vec<String>,
     pub estimate_ms: Vec<i64>,
     pub environment_only: bool,
     /// The old and current values needed for the environment refusal, grouped by changed input.
@@ -43,14 +45,8 @@ pub fn plan(current: &dyn Fn(&cjin_rows::Row) -> String, db: &dyn Store, tests: 
     let affected = db.changed_registrations(&evaluate)?;
     let index = db.registrations_index()?;
     let observations = db.all_observations()?;
-    let mut out = Plan {
-        reopened: 0,
-        answered: Vec::new(),
-        to_run: Vec::new(),
-        estimate_ms: Vec::new(),
-        environment_only: true,
-        environment: Default::default(),
-    };
+    let mut pending = db.pending_tests()?;
+    let mut out = Plan { environment_only: true, ..Default::default() };
     for case in tests {
         let mut regs = index.get(&case.id).cloned().unwrap_or_default();
         let mut legacy = false;
@@ -67,7 +63,15 @@ pub fn plan(current: &dyn Fn(&cjin_rows::Row) -> String, db: &dyn Store, tests: 
             .filter(|(key, _, _)| !affected.contains(&(case.id.clone(), key.clone())))
             .flat_map(|(key, _, _)| observations.get(&(case.id.clone(), key.clone())).into_iter().flatten())
             .collect();
-        if let Some(mut answer) = answer_of(&matching) {
+        let answer = answer_of(&matching);
+        if let Some((reason, inputs)) = pending.remove(&case.id) {
+            if answer.is_none() && inputs.iter().all(|r| current(r) == r.hash) {
+                out.held.push((case, vec![reason]));
+                continue;
+            }
+            out.retired.push(case.id.clone());
+        }
+        if let Some(mut answer) = answer {
             if answer.outcome != "pass" {
                 answer.message = db.output_for(&answer.result_id)?.unwrap_or_default();
             }
@@ -101,9 +105,7 @@ pub fn plan(current: &dyn Fn(&cjin_rows::Row) -> String, db: &dyn Store, tests: 
         out.estimate_ms.push(newest.map_or(1000, |r| r.1));
         out.to_run.push((case, why));
     }
-    if out.to_run.is_empty() {
-        out.environment_only = false;
-    }
+    out.environment_only &= !out.to_run.is_empty();
     Ok(out)
 }
 
@@ -132,17 +134,16 @@ pub fn recheck_answers(
     db: &dyn Store,
     report: &mut cjin_report::Report,
 ) -> Result<(), String> {
-    let answered: Vec<_> = report.answered.iter().map(|(c, _)| c.clone()).collect();
-    let ran: Vec<_> = report.ran.iter().map(|r| r.case.clone()).collect();
-    let fresh = plan(current, db, answered.iter().chain(ran.iter()).cloned().collect())?;
-    if let Some((case, why)) = fresh.to_run.first() {
+    let answered = report.answered.iter().map(|(case, _)| case);
+    let cases = answered.chain(report.ran.iter().map(|run| &run.case));
+    let fresh = plan(current, db, cases.cloned().collect())?;
+    if let Some((case, why)) = fresh.to_run.first().or_else(|| fresh.held.first()) {
         return Err(format!(
             "3:{} changed while {} ran. Prove again when nothing is editing the tree.",
-            why.join(", "),
-            case.id
+            why.join(", "), case.id
         ));
     }
-    let ids: std::collections::BTreeSet<&String> = answered.iter().map(|c| &c.id).collect();
+    let ids: std::collections::BTreeSet<&String> = report.answered.iter().map(|(c, _)| &c.id).collect();
     report.answered = fresh.answered.into_iter().filter(|(c, _)| ids.contains(&c.id)).collect();
     Ok(())
 }

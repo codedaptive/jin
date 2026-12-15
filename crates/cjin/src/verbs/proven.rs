@@ -50,6 +50,7 @@ fn proven_inner(args: &[String], report: &mut Report) -> Result<(), String> {
     report.findings.extend(planned.upgrade_notice());
     report.answered = planned.answered;
     report.pending = planned.to_run;
+    report.pending.extend(planned.held);
     report.remaining = report.pending.len();
     for (case, why) in &report.pending {
         report.findings.push(format!(

@@ -11,6 +11,7 @@ mod await_start;
 mod config;
 mod executable_path;
 mod hook_access;
+mod hook_create;
 mod hook_exec;
 mod hook_getattrlist;
 mod hook_open;
@@ -57,7 +58,11 @@ unsafe impl Sync for Interpose {}
 /// files pick the x86_64 names.
 #[used]
 #[link_section = "__DATA,__interpose"]
-static INTERPOSE: [Interpose; 12] = [
+static INTERPOSE: [Interpose; 16] = [
+    Interpose { replacement: hook_create::hook_mkdir as *const (), original: hook_create::mkdir as *const () },
+    Interpose { replacement: hook_create::hook_mkdirat as *const (), original: hook_create::mkdirat as *const () },
+    Interpose { replacement: hook_create::hook_mkdtemp as *const (), original: hook_create::mkdtemp as *const () },
+    Interpose { replacement: hook_create::hook_mkstemp as *const (), original: hook_create::mkstemp as *const () },
     Interpose { replacement: hook_open::hook_fopen as *const (), original: hook_open::fopen as *const () },
     Interpose { replacement: hook_open::hook_open as *const (), original: hook_open::open as *const () },
     Interpose { replacement: hook_open::hook_openat as *const (), original: hook_open::openat as *const () },

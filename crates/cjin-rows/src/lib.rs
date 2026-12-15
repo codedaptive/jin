@@ -59,6 +59,8 @@ pub fn program_hash(bytes: &[u8]) -> String {
 pub struct ReadRows {
     pub rows: Vec<Row>,
     pub untracked: Vec<String>,
+    /// Worktree names owned by this process tree, even if already removed.
+    pub outputs: BTreeSet<String>,
 }
 
 /// Supplies worktree and machine inputs for discovery and execution.
@@ -79,6 +81,7 @@ pub trait RowSource {
         reads: &BTreeSet<PathBuf>,
         kinds: &BTreeMap<PathBuf, &'static str>,
         tracked: &BTreeSet<String>,
+        created: &BTreeSet<PathBuf>,
     ) -> ReadRows;
     /// Finds a worktree input edited during a build or test.
     fn changed_since(&self, rows: &[Row], started: SystemTime) -> Option<String>;

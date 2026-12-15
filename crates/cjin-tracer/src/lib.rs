@@ -20,7 +20,7 @@ pub struct Traced {
     pub why: String,
     pub output: String,
     pub wall: Duration,
-    /// Files this command successfully created with exclusive access.
+    /// Directories and exclusive files successfully created by this process tree.
     pub created: BTreeSet<PathBuf>,
     pub writes: BTreeSet<PathBuf>,
     pub reads: BTreeSet<PathBuf>,

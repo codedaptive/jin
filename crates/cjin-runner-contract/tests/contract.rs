@@ -52,7 +52,7 @@ fn check(runner: &dyn Runner, config: &RunnerConfig, id: &str, extra: &[&str], i
     assert!(result.rows.contains(row), "{:?}", result.rows);
     let unknown = TestCase::parse(&format!("{id}_missing"), config).unwrap();
     match runner.run(&unknown) {
-        Err(RunError::Pending { message, fault: None, tracer_fault: false, tree_changed: false }) => {
+        Err(RunError::Pending { message, fault: None, tracer_fault: false, tree_changed: false, .. }) => {
             assert!(message.contains(&unknown.id), "{message}");
         }
         Err(other) => panic!("{other:?}"),
@@ -91,7 +91,7 @@ fn fake_lists_and_runs_one_case() {
     let config = config("pytest");
     let row = Row::new(DECL, "platform", cjin_evaluator::platform());
     let result = TestRun {
-        imports: vec![],
+        leftovers: vec![], imports: vec![],
         outcome: "pass".into(),
         why: String::new(),
         output: String::new(),
@@ -103,10 +103,10 @@ fn fake_lists_and_runs_one_case() {
     let mut runner = runner_fake::Fake { rows: vec![row.clone()], results: [(id.into(), Ok(result))].into(), ..Default::default() };
     check(&runner, &config.runners[0], id, &[], &[], &row);
     runner.results.insert(id.into(), Err(RunError::Pending {
-        message: format!("{id}: the tracer could not see {UNSEEN}"), fault: Some(UNSEEN.into()), tracer_fault: false, tree_changed: false,
+        message: format!("{id}: the tracer could not see {UNSEEN}"), fault: Some(UNSEEN.into()), tracer_fault: false, tree_changed: false, retry_on_change: None,
     }));
     check_refusal(&runner, &config.runners[0], id);
-    let lost = RunError::Pending { message: format!("{id}: {LOST}"), fault: Some(LOST.into()), tracer_fault: true, tree_changed: false };
+    let lost = RunError::Pending { message: format!("{id}: {LOST}"), fault: Some(LOST.into()), tracer_fault: true, tree_changed: false, retry_on_change: None };
     for (cause, error) in [(LOST, lost), (START, RunError::Fatal(START.into()))] {
         runner.results.insert(id.into(), Err(error));
         check_fault(&runner, &config.runners[0], id, cause);

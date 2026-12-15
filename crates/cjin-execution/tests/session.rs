@@ -4,14 +4,14 @@ use cjin_execution::{begin, execute, Command, Execution};
 use cjin_rows::{Row, RowSource, GROUP, LIST, OUT, WT};
 use cjin_runner::{RunError, TestRun};
 use cjin_tracer::Traced;
-use std::collections::BTreeSet;
-use std::path::Path;
+use std::{collections::BTreeSet, path::Path};
 use tracer_fake::Fake;
-
 #[path = "session/programs.rs"]
 mod programs;
 #[path = "session/homebrew.rs"]
 mod homebrew;
+#[path = "session/outputs.rs"]
+mod outputs;
 fn report() -> Traced {
     Traced { code: Some(0), output: "1 passed in 0.01s".into(), ..Default::default() }
 }
@@ -41,7 +41,7 @@ fn run(
 }
 
 fn pending(result: Result<TestRun, RunError>, fault: bool, changed: bool) -> String {
-    let RunError::Pending { message, tracer_fault, tree_changed, fault: repeat } = result.unwrap_err() else { panic!("fatal error") };
+    let RunError::Pending { message, tracer_fault, tree_changed, fault: repeat, .. } = result.unwrap_err() else { panic!("fatal error") };
     assert_eq!(repeat.is_some(), fault || message.contains("(Protected)"), "{message}");
     assert_eq!((tracer_fault, tree_changed), (fault, changed), "{message}");
     message

@@ -7,8 +7,9 @@ pub(super) fn observations(
     unseen: &[&str],
     scans: Option<String>,
     leftovers: &[u32],
-    edited: Option<String>,
+    edited: Option<&str>,
     refusal: Option<String>,
+    snapshot: impl FnOnce() -> Vec<cjin_rows::Row>,
 ) -> Result<(), RunError> {
     let tracer_fault = scans.is_some() || unseen.iter().any(|e| !e.ends_with(" (Protected)"));
     let mut reasons = Vec::new();
@@ -46,5 +47,7 @@ pub(super) fn observations(
     if reasons.is_empty() {
         return Ok(());
     }
-    Err(RunError::Pending { message: reasons.join(" "), fault, tracer_fault, tree_changed: edited.is_some() })
+    let recurring = !leftovers.is_empty() || edited.is_some_and(|name| name != super::changes::LOST);
+    let retry_on_change = recurring.then(snapshot);
+    Err(RunError::Pending { retry_on_change, message: reasons.join(" "), fault, tracer_fault, tree_changed: edited.is_some() })
 }

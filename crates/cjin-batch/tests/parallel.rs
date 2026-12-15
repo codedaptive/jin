@@ -4,7 +4,7 @@ use cjin_cases::{TestCase, TestKind};
 use cjin_report::Report;
 use cjin_rows::{Row, WT};
 use cjin_runner::{RunError, TestRun};
-use cjin_store::{Observations, RegistrationIndex};
+use cjin_store::{History, Observations, RegistrationIndex};
 use std::sync::{atomic::{AtomicUsize, Ordering::SeqCst}, Barrier};
 use store_memory::Memory;
 
@@ -23,6 +23,7 @@ fn response(case: &TestCase) -> Result<TestRun, RunError> {
     Ok(TestRun {
         outcome: if case.id == "p:4" { "fail" } else { "pass" }.into(),
         output: case.id.clone(), why: String::new(), duration_ms: 1,
+        leftovers: vec![format!("{}.tmp", case.id)],
         imports: vec![(case.id.clone(), "module".into())],
         rows: vec![Row::new(WT, &case.id, "hash")], group: None,
     })
@@ -63,6 +64,7 @@ fn an_edit_discards_later_attempts_already_in_flight() {
         }
         if case.id == "p:1" {
             return Err(RunError::Pending {
+                retry_on_change: Some(vec![Row::new(WT, "file", "after")]),
                 message: "edited".into(), tree_changed: true, tracer_fault: false, fault: None,
             });
         }
@@ -71,6 +73,9 @@ fn an_edit_discards_later_attempts_already_in_flight() {
     assert_eq!(report.remaining, 5);
     assert_eq!(report.ran[0].case.id, "p:0");
     assert_eq!(db.all_observations().unwrap().len(), 1);
+    assert_eq!(db.pending_tests().unwrap()["p:1"], ("edited".into(), vec![Row::new(WT, "file", "after")]));
+    assert_eq!(report.findings.len(), 1);
+    assert!(report.findings[0].contains("p:0.tmp"));
 }
 
 #[test]
@@ -102,4 +107,30 @@ fn only_programs_seen_before_a_stop_are_learned() {
     assert_eq!(db.programs("p:0").unwrap(), ["app/bin/tool".into()].into());
     assert!(db.programs("p:2").unwrap().is_empty());
     assert_eq!(report.pending[0].1, ["program tool is now built under the tracer; prove again"]);
+}
+
+#[test]
+fn a_recurring_refusal_keeps_the_listing_diagnosis_and_allows_parallel_peers() {
+    let db = Memory::default();
+    let mut cases = cases();
+    let listing = cases.pop().unwrap();
+    let mut report = Report {
+        pending: vec![listing.clone()], refusal: Some("listing refused".into()), ..Default::default()
+    };
+    let inputs = vec![Row::new(WT, "switch", "on")];
+    Batch::default().run(&db, "host", &cases, &mut report, 3, || true, |case| {
+        if case.id == "p:2" {
+            return Err(RunError::Pending {
+                message: "left child".into(), tree_changed: false, tracer_fault: false, fault: None,
+                retry_on_change: Some(inputs.clone()),
+            });
+        }
+        response(case)
+    }).unwrap();
+    assert_eq!(report.ran.len(), 4);
+    assert_eq!(report.remaining, 2);
+    assert_eq!(report.pending[0].0.id, listing.0.id);
+    assert_eq!(report.pending[1].1, ["left child"]);
+    assert_eq!(report.refusal.as_deref(), Some("listing refused\nleft child"));
+    assert_eq!(db.pending_tests().unwrap()["p:2"], ("left child".into(), inputs));
 }

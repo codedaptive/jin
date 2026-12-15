@@ -13,6 +13,8 @@ pub struct Discovery {
 /// registration rows. Only complete runs can supply an outcome.
 #[derive(Clone, Debug)]
 pub struct TestRun {
+    /// Untracked files or directories this test left in the worktree.
+    pub leftovers: Vec<String>,
     /// Registered imports for depth feedback only. These do not participate in the proof key.
     pub imports: Vec<(String, String)>,
     pub outcome: String,
@@ -36,13 +38,15 @@ pub enum RunError {
         fault: Option<String>,
         tracer_fault: bool,
         tree_changed: bool,
+        /// Post-run inputs for a recurring refusal. Transient faults must always retry.
+        retry_on_change: Option<Vec<Row>>,
     },
 }
 
 impl RunError {
     /// The selected test disappeared, so only this test needs to be tried again.
     pub fn unknown(id: &str) -> Self {
-        Self::Pending { message: format!("unknown test {id}"), fault: None, tracer_fault: false, tree_changed: false }
+        Self::Pending { message: format!("unknown test {id}"), fault: None, tracer_fault: false, tree_changed: false, retry_on_change: None }
     }
 }
 

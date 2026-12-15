@@ -64,21 +64,24 @@ impl Batch {
                     fault,
                     tracer_fault,
                     tree_changed,
+                    retry_on_change,
                 }) => {
-                    report.pending.push((case.clone(), why.clone()));
+                    if let Some(inputs) = retry_on_change {
+                        report.pending.push((case.clone(), vec![message.clone()]));
+                        result = db.save_pending(&case.id, &message, &inputs);
+                    } else {
+                        report.pending.push((case.clone(), why.clone()));
+                    }
                     self.tracer_fault |= tracer_fault;
                     self.refused += 1;
                     refusals.push(message);
                     if let Some(fault) = fault {
                         self.faults.insert(case.id.clone(), fault);
                     }
-                    if tree_changed {
-                        return false;
-                    }
-                    return true;
+                    return !tree_changed && result.is_ok();
                 }
             };
-            let result_id = match record(db, case, &run, platform) {
+            let result_id = match record(db, case, &run, platform, &mut report.findings) {
                 Ok(id) => id,
                 Err(error) => {
                     report.pending.push((case.clone(), why.clone()));
@@ -97,12 +100,7 @@ impl Batch {
                 seconds,
                 result_id,
                 output: run.output,
-                rows: run
-                    .rows
-                    .iter()
-                    .cloned()
-                    .chain(run.group.iter().flat_map(|g| g.2.iter().cloned()))
-                    .collect(),
+                rows: run.rows.iter().chain(run.group.iter().flat_map(|g| &g.2)).cloned().collect(),
                 why: why.clone(),
                 duration_ms: run.duration_ms,
             });
@@ -117,8 +115,8 @@ impl Batch {
     }
 }
 
-/// Records the run and, for an error, a finding.
-fn record(db: &dyn Store, case: &TestCase, run: &TestRun, platform: &str) -> Result<String, String> {
+/// Save the run and any error or leftover feedback in plan order.
+fn record(db: &dyn Store, case: &TestCase, run: &TestRun, platform: &str, findings: &mut Vec<String>) -> Result<String, String> {
     let mut key = registration_key(&run.rows);
     if matches!(case.kind, cjin_cases::TestKind::Cargo { .. }) {
         key.insert_str(0, CARGO_EVIDENCE);
@@ -139,6 +137,11 @@ fn record(db: &dyn Store, case: &TestCase, run: &TestRun, platform: &str) -> Res
     let file = vec![case.file()];
     if run.outcome == "error" {
         db.save_finding("error", &case.id, &file, &format!("{}: {}", case.id, run.why))?;
+    }
+    if !run.leftovers.is_empty() {
+        let finding = format!("{} left behind {}. Remove test outputs before returning.", case.id, run.leftovers.join(", "));
+        db.save_feedback("leftover", std::slice::from_ref(&case.id), &finding)?;
+        findings.push(finding);
     }
     Ok(id)
 }

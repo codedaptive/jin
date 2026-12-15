@@ -19,12 +19,12 @@ pub(crate) fn traced_call_of(arch: Arch, regs: &SyscallRegs) -> Option<TracedCal
     match arch {
         #[cfg(any(target_arch = "x86_64", test))]
         Arch::X86_64 => match regs.nr {
-            // open, stat, lstat, access, execve
-            2 | 4 | 6 | 21 | 59 | 85 => Some(path()),
+            // open, stat, lstat, access, execve, mkdir, creat
+            2 | 4 | 6 | 21 | 59 | 83 | 85 => Some(path()),
             // getdents64
             217 => Some(listing()),
-            // openat, newfstatat, faccessat, execveat, statx, openat2, faccessat2
-            257 | 262 | 269 | 322 | 332 | 437 | 439 => Some(at()),
+            // openat, mkdirat, newfstatat, faccessat, execveat, statx, openat2, faccessat2
+            257 | 258 | 262 | 269 | 322 | 332 | 437 | 439 => Some(at()),
             _ => None,
         },
         #[cfg(any(target_arch = "aarch64", test))]
@@ -33,8 +33,8 @@ pub(crate) fn traced_call_of(arch: Arch, regs: &SyscallRegs) -> Option<TracedCal
             221 => Some(path()),
             // getdents64
             61 => Some(listing()),
-            // faccessat, openat, newfstatat, execveat, statx, openat2, faccessat2
-            48 | 56 | 79 | 281 | 291 | 437 | 439 => Some(at()),
+            // mkdirat, faccessat, openat, newfstatat, execveat, statx, openat2, faccessat2
+            34 | 48 | 56 | 79 | 281 | 291 | 437 | 439 => Some(at()),
             _ => None,
         },
     }

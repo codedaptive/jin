@@ -11,16 +11,14 @@ use cjin_batch::Batch;
 use cjin_feedback::tests_per_package;
 use cjin_limits::{fitting, TEST_DEADLINE, WALL};
 use cjin_plan::recheck_answers;
-use cjin_report::finish::exit_code;
-use cjin_report::Report;
+use cjin_report::{finish::exit_code, Report};
 use cjin_rows::RowSource;
 use cjin_store::*;
 use cjin_store_db::open_store;
 use notify::Watcher;
 use std::time::Instant;
 
-/// Proves the worktree: discovers, plans, refuses what the rules refuse, runs what fits, and prints the report.
-/// Returns the exit code.
+/// Prove the worktree, print the report and return its exit code.
 pub(crate) fn prove(args: &ProveArgs) -> i32 {
     let mut report = Report::default();
     if let Err(message) = prove_inner(args, Instant::now(), &mut report) {
@@ -36,9 +34,7 @@ fn prove_inner(args: &ProveArgs, started: Instant, report: &mut Report) -> Resul
     let kind = if args.record { "record" } else { "tool-changed" };
     let pid = std::process::id() as i64;
     let claim = args.is_batch() && !args.plan;
-    if claim {
-        db.claim_batch(kind, pid, &alive)?;
-    }
+    if claim { db.claim_batch(kind, pid, &alive)?; }
     let mut batch = Batch::default();
     let result = prove_once(args, started, report, &ctx, &db, &mut batch);
     let history = if args.plan { Ok(()) } else { super::finish::repeats(&db, &batch.faults, report) };
@@ -63,12 +59,9 @@ fn prove_once(
     }
     let events = |started| changes.since(started);
     let mut runners = crate::runners::Runners::new(ctx, db, &events);
-    let (tests, _relisted, ignored, refused) = discover_all(
-        &ctx.config.runners,
-        &|kind| runners.select(kind),
-        &|roots| runners.cargo.prebuild_cargo(roots),
-        &|r| ctx.evaluator.current(r),
-        db,
+    let (tests, _, ignored, refused) = discover_all(
+        &ctx.config.runners, &|kind| runners.select(kind), &|roots| runners.cargo.prebuild_cargo(roots),
+        &|r| ctx.evaluator.current(r), db,
     )?;
     if !refused.messages.is_empty() {
         batch.tracer_fault = refused.tracer_fault;
@@ -83,7 +76,13 @@ fn prove_once(
     let mut planned = plan(&|row| ctx.evaluator.current(row), db, tests)?;
     report.findings.extend(planned.upgrade_notice());
     report.answered = std::mem::take(&mut planned.answered);
-    report.remaining = planned.to_run.len() + report.pending.len();
+    let listings = report.pending.len();
+    report.pending.append(&mut planned.held);
+    let blocked = report.pending.len();
+    report.remaining = planned.to_run.len() + blocked;
+    if !args.plan && !planned.retired.is_empty() {
+        db.clear_pending(&planned.retired.iter().map(String::as_str).collect::<Vec<_>>())?;
+    }
     if let Some(message) = ignored {
         db.save_finding("ignored", "", &[], &message)?;
         report.findings.push(message);
@@ -137,10 +136,11 @@ fn prove_once(
             _ => return Err(error),
         }
     }
-    report.exit = exit_code(report, batch.tracer_fault);
-    if gone && report.refusal.is_none() {
-        report.exit = 1;
+    if blocked > listings && report.remaining == blocked {
+        let held = report.pending[listings..].iter().flat_map(|(_, why)| why.iter().cloned());
+        report.refusal = Some(report.refusal.take().into_iter().chain(held).collect::<Vec<_>>().join("\n"));
     }
+    report.exit = if gone && report.refusal.is_none() { 1 } else { exit_code(report, batch.tracer_fault) };
     if args.record && report.remaining == 0 && report.refusal.is_none() && !gone {
         db.set_recorded(&platform(), report.inventory as i64)?;
     }

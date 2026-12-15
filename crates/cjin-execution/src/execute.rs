@@ -75,10 +75,15 @@ pub fn execute(
         }
     }
     let compiled = graph.iter().flat_map(|(_, rows)| rows);
-    let inputs: Vec<Row> = rows.iter().chain(compiled).chain(&read.rows).cloned().collect();
-    let edited = changed.or_else(|| ctx.evaluator.changed_since(&inputs, started)).or_else(|| watched_change(ctx, &inputs, started));
+    let mut inputs: Vec<Row> = rows.iter().chain(compiled).chain(&read.rows).cloned().collect();
+    inputs.extend(read.untracked.iter().map(|file| ctx.evaluator.now(cjin_rows::WT, file)));
+    let edited = changed.or_else(|| super::changes::edited(ctx, &inputs, &read.outputs, started));
     let refusal = refusal.or_else(|| read.untracked.first().map(|file| super::untracked_read(&case.id, file)));
-    super::check::observations(&case.id, &causes, scans.err(), &run.leftovers, edited, refusal)?;
+    super::check::observations(&case.id, &causes, scans.err(), &run.leftovers, edited.as_deref(), refusal,
+        || super::changes::snapshot(ctx, &inputs, edited.as_deref()))?;
+    let leftovers = read.outputs.into_iter()
+        .filter(|name| ctx.evaluator.now(cjin_rows::STAT, name).hash != cjin_rows::ABSENT)
+        .collect();
     if graph.is_none() && !shared.is_empty() {
         let members: Vec<_> = read.rows.iter()
             .filter(|r| r.kind == cjin_rows::STAT && shared.contains(&ctx.evaluator.top().join(&r.name)))
@@ -109,7 +114,7 @@ pub fn execute(
             return Err(RunError::unknown(&case.id));
         }
     }
-    Ok(TestRun { outcome, why, output: run.output, duration_ms: run.wall.as_millis() as i64, rows, group, imports: vec![] })
+    Ok(TestRun { leftovers, outcome, why, output: run.output, duration_ms: run.wall.as_millis() as i64, rows, group, imports: vec![] })
 }
 
 /// The process monitor needs its entitlements. Apple's toolchain dispatchers
@@ -124,22 +129,4 @@ fn inert_program(unseen: &str) -> Option<&str> {
     let inert = ["true", "false", "echo", "printf", "sleep", "kill", "uname", "date", "hostname", "id", "whoami",
         "vm_stat", "sysctl", "sw_vers", "getconf"];
     (IN_PLACE.contains(&name) || inert.contains(&name)).then_some(program)
-}
-
-/// The first input of the test a file event named while it ran (a listed folder counts when an entry in it
-/// changed). A lost event counts as a change of everything.
-fn watched_change(ctx: &Execution<'_>, inputs: &[Row], started: std::time::SystemTime) -> Option<String> {
-    use cjin_rows::{LIST, STAT, WT};
-    let (changed, lost) = (ctx.events?)(started);
-    if lost {
-        return Some("the worktree (a file event was lost)".into());
-    }
-    inputs.iter().filter(|r| r.kind == WT || r.kind == STAT || r.kind == LIST).find_map(|r| {
-        let hit = changed.contains(&r.name)
-            || (r.kind == LIST
-                && changed
-                    .iter()
-                    .any(|c| c.rsplit_once('/').map_or(r.name.is_empty() || r.name == ".", |(parent, _)| parent == r.name)));
-        hit.then(|| r.name.clone())
-    })
 }

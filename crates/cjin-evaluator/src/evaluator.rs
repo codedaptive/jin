@@ -3,7 +3,7 @@
 use super::{list_state::list_state, version_of::version_of};
 use super::{path_state::path_state, platform};
 use cjin_rows::{Row, DECL, ENV, LIST, OUT, STAT, WT};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -15,25 +15,27 @@ pub struct Evaluator {
     pub(super) private: Option<PathBuf>,
     // Each recording worker resets only its own view before and after a trace.
     pub(super) cache: Mutex<HashMap<std::thread::ThreadId, HashMap<(String, String), String>>>,
-    commit: Option<cjin_tree::CommitTree>,
+    pub(super) tracked: BTreeSet<String>,
+    pub(super) commit: Option<cjin_tree::CommitTree>,
     /// The worktree's folders' member names as git sees them (tracked and untracked, not ignored).
-    visible: Option<cjin_tree::CommitTree>,
+    pub(super) visible: Option<cjin_tree::CommitTree>,
 }
 
 impl Evaluator {
     /// Evaluates the worktree with filesystem listings.
     pub fn new(top: &Path) -> Evaluator {
-        Evaluator { private: None, top: top.to_path_buf(), cache: Mutex::new(HashMap::new()), commit: None, visible: None }
+        Evaluator { private: None, top: top.to_path_buf(), cache: Mutex::new(HashMap::new()),
+            tracked: BTreeSet::new(), commit: None, visible: None }
     }
 
     /// An evaluator of the worktree whose listings are taken from `visible` (git's view of its files).
-    pub fn with_visible(top: &Path, visible: cjin_tree::CommitTree) -> Evaluator {
-        Evaluator { private: None, top: top.to_path_buf(), cache: Mutex::new(HashMap::new()), commit: None, visible: Some(visible) }
+    pub fn with_visible(top: &Path, visible: cjin_tree::CommitTree, tracked: &BTreeSet<String>) -> Evaluator {
+        Evaluator { tracked: tracked.clone(), visible: Some(visible), ..Self::new(top) }
     }
 
     /// An evaluator of worktree rows against `tree`.
     pub fn at_commit(top: &Path, tree: cjin_tree::CommitTree) -> Evaluator {
-        Evaluator { private: None, top: top.to_path_buf(), cache: Mutex::new(HashMap::new()), commit: Some(tree), visible: None }
+        Evaluator { commit: Some(tree), ..Self::new(top) }
     }
 
     /// Omits Jin's state directory from discovery and traced inputs.
@@ -44,6 +46,12 @@ impl Evaluator {
 
     /// Computes a plain row's hash and caches it until the next reset.
     pub fn current(&self, row: &Row) -> String {
+        // Two tests can list the same directory and leave different files.
+        if row.kind == LIST {
+            if let Some((_, excluded)) = row.hash.split_once('/') {
+                return self.filtered_listing(&row.name, excluded);
+            }
+        }
         let key = (row.kind.clone(), row.name.clone());
         let thread = std::thread::current().id();
         if let Some(hash) = self.cache.lock().unwrap_or_else(|e| e.into_inner()).get(&thread).and_then(|rows| rows.get(&key)) {

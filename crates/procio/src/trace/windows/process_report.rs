@@ -10,6 +10,8 @@ pub(crate) struct ProcessReport {
     pub image: Option<PathBuf>,
     /// Each path the process named, resolved against its current folder at the call (`resolve_against`).
     pub read: BTreeSet<PathBuf>,
+    /// Successful write opens, keeping exclusive creation across later opens.
+    pub writes: std::collections::BTreeMap<PathBuf, crate::ReadKind>,
     /// The processes it started with the library loaded: pid and program.
     pub children: Vec<(u32, PathBuf)>,
     /// The processes it started that the library could not be loaded into: pid and program.

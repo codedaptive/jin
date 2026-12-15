@@ -34,6 +34,7 @@ pub(crate) fn show(args: &[String]) -> i32 {
                 .filter(source)
                 .filter(|f| !read.contains(f.as_str()))
                 .map(|f| format!("{f} is read by no test."))
+                .chain(db.pending_tests()?.into_iter().map(|(test, (reason, _))| format!("pending {test}: {reason}")))
                 .collect());
         }
         db.findings()

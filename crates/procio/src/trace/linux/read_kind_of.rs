@@ -21,6 +21,7 @@ pub(super) fn read_kind_of(pid: i32, arch: Arch, regs: &SyscallRegs) -> Result<R
             4 | 6 | 21 | 262 | 269 | 332 | 439 => ReadKind::Probe,
             217 => ReadKind::List,
             2 => open(second, 0o200000),
+            83 | 258 => ReadKind::Create, // mkdir, mkdirat
             85 => ReadKind::Write, // creat
             257 | 437 => open(flags, 0o200000),
             _ => ReadKind::Open,
@@ -28,6 +29,7 @@ pub(super) fn read_kind_of(pid: i32, arch: Arch, regs: &SyscallRegs) -> Result<R
         #[cfg(any(target_arch = "aarch64", test))]
         Arch::Aarch64 => match regs.nr {
             48 | 79 | 291 | 439 => ReadKind::Probe,
+            34 => ReadKind::Create, // mkdirat
             61 => ReadKind::List,
             56 | 437 => open(flags, 0o40000),
             _ => ReadKind::Open,
