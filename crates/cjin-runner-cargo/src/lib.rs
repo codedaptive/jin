@@ -58,6 +58,10 @@ impl<'a> Cargo<'a> {
     }
 }
 impl Runner for Cargo<'_> {
+    fn file_of(&self, case: &TestCase) -> Result<String, String> {
+        self.test_file(case)
+    }
+
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
         let ctx = &self.ctx;
         let build = build_cargo(self, root)?;

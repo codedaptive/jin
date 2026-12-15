@@ -122,7 +122,8 @@ fn refusal_keeps_counts_findings_and_tests_without_a_result() {
             "exit": 3, "inventory": 1, "answered": 0, "ran": 0, "remaining": 1,
             "tests": [{"test": "p:t", "outcome": "unproven", "result_id": null, "answered": false,
                        "disputed": false, "seconds": 0.0, "why": ["new test"]}],
-            "refusal": "cannot proceed", "findings": ["one finding"], "feedback": []
+            "refusal": "cannot proceed", "findings": ["one finding"], "feedback": [],
+            "receipts": [], "not_run": [], "planned": []
         })
     );
 }
@@ -145,4 +146,30 @@ fn batch_size_time_count_and_files_are_in_the_json() {
         value["batches"],
         serde_json::json!({"tests":11, "minutes":5.5, "count":2, "files":{"shared.rs":11}})
     );
+}
+
+#[test]
+fn text_says_what_ran_then_what_was_answered_then_what_did_not_run_then_what_was_refused() {
+    let case = |id: &str| TestCase { id: id.into(), runner: "p".into(), kind: TestKind::Pytest { node: id.into() } };
+    let ran = cjin_report::Ran {
+        case: case("p:ran"), outcome: "pass".into(), why_error: String::new(), seconds: 0.1, result_id: "1".into(),
+        output: String::new(), rows: vec![], why: vec![], duration_ms: 100,
+    };
+    let answer = cjin_report::Answer { outcome: "pass".into(), result_id: "2".into(), message: String::new() };
+    let report = Report {
+        ran: vec![ran],
+        answered: vec![(case("p:answered"), answer)],
+        receipts: vec!["zone:a zut: receipt 0123 holds.".into()],
+        planned: vec!["zone:a zit: the tests in t.py (reached from the change)".into()],
+        not_run: vec!["zone:a zit: not run; zut did not hold in zone:a (1 did not pass).".into()],
+        refusal: Some("a.py declares no level.".into()),
+        ..Default::default()
+    };
+    let text = report.text();
+    let order = ["ran pass", "held zone:a zut", "answered pass p:answered", "would run zone:a zit", "not run: zone:a zit", "refused: a.py"];
+    let at: Vec<usize> = order.iter().map(|line| text.find(line).unwrap_or_else(|| panic!("{line}: {text}"))).collect();
+    assert!(at.windows(2).all(|w| w[0] < w[1]), "{text}");
+    let value: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
+    assert_eq!(value["receipts"], serde_json::json!(["zone:a zut: receipt 0123 holds."]));
+    assert_eq!(value["not_run"].as_array().unwrap().len(), 1);
 }

@@ -100,4 +100,8 @@ pub trait Runner {
     }
     /// Run these selected cases from one file, returning one result per case in request order.
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError>;
+    /// The repository-relative file the case is written in.
+    fn file_of(&self, case: &TestCase) -> Result<String, String> {
+        Ok(case.file())
+    }
 }

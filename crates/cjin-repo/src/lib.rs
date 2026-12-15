@@ -25,4 +25,7 @@ pub trait Repository {
     /// Every file git sees in the worktree at `top` with its state, from git's index plus the worktree's edits
     /// (`FileStates`).
     fn file_states(&self, top: &std::path::Path) -> Result<FileStates, String>;
+    /// Every file of revision `rev` in the repository at `top`, with its state as `file_states` writes it. Err when
+    /// `rev` is not a revision there.
+    fn file_states_at(&self, top: &std::path::Path, rev: &str) -> Result<FileStates, String>;
 }

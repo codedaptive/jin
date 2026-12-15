@@ -23,6 +23,7 @@ roots = [
     "crates/cjin-nodes",
     "crates/cjin-outcome",
     "crates/cjin-plan",
+    "crates/cjin-procedure",
     "crates/cjin-receipt",
     "crates/cjin-repo-contract",
     "crates/cjin-repo-git",
@@ -76,7 +77,7 @@ paths = ["crates/cjin-ting", "crates/cjin-ting-cli", "crates/ting-fake", "crates
 
 [[zone]]
 name = "procedure"
-paths = ["crates/cjin-plan", "crates/cjin-discovery", "crates/cjin-batch", "crates/cjin-feedback"]
+paths = ["crates/cjin-plan", "crates/cjin-procedure", "crates/cjin-discovery", "crates/cjin-batch", "crates/cjin-feedback"]
 
 [[zone]]
 name = "cli"

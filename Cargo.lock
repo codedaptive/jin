@@ -353,6 +353,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "cjin-procedure"
+version = "2.0.11"
+dependencies = [
+ "cjin-batch",
+ "cjin-cases",
+ "cjin-diff",
+ "cjin-discovery",
+ "cjin-limits",
+ "cjin-nodes",
+ "cjin-repo",
+ "cjin-report",
+ "cjin-rows",
+ "cjin-runner",
+ "cjin-store",
+ "cjin-ting",
+ "repo-fake",
+ "runner-fake",
+ "store-memory",
+ "ting-fake",
+]
+
+[[package]]
 name = "cjin-receipt"
 version = "2.0.11"
 dependencies = [

@@ -1,0 +1,25 @@
+[package]
+name = "cjin-procedure"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+cjin-batch = { path = "../cjin-batch" }
+cjin-cases = { path = "../cjin-cases" }
+cjin-diff = { path = "../cjin-diff" }
+cjin-discovery = { path = "../cjin-discovery" }
+cjin-limits = { path = "../cjin-limits" }
+cjin-nodes = { path = "../cjin-nodes" }
+cjin-repo = { path = "../cjin-repo" }
+cjin-report = { path = "../cjin-report" }
+cjin-rows = { path = "../cjin-rows" }
+cjin-runner = { path = "../cjin-runner" }
+cjin-store = { path = "../cjin-store" }
+cjin-ting = { path = "../cjin-ting" }
+
+[dev-dependencies]
+repo-fake = { path = "../repo-fake" }
+runner-fake = { path = "../runner-fake" }
+store-memory = { path = "../store-memory" }
+ting-fake = { path = "../ting-fake" }

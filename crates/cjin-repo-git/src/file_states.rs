@@ -38,6 +38,28 @@ pub(super) fn file_states(top: &Path) -> Result<FileStates, String> {
     Ok(FileStates(states))
 }
 
+/// The files of revision `rev` as `FileStates`: each blob's id with `+x` for an executable, `@` for a link and `/`
+/// for a nested repository, as `file_states` writes them. Err naming `rev` when it is not a revision of the
+/// repository at `top`.
+pub(super) fn file_states_at(top: &Path, rev: &str) -> Result<FileStates, String> {
+    let lines = super::git_lines(top, &["ls-tree", "-r", "--full-tree", &format!("{rev}^{{tree}}")])
+        .map_err(|e| format!("{rev} is not a revision here ({e})."))?;
+    let mut states = BTreeMap::new();
+    for line in lines {
+        let Some((meta, path)) = line.split_once('\t') else { continue };
+        let fields: Vec<&str> = meta.split(' ').collect();
+        let [mode, _, oid] = fields[..] else { continue };
+        let state = match mode {
+            "100755" => format!("{oid}+x"),
+            "120000" => format!("{oid}@"),
+            "160000" => format!("{oid}/"),
+            _ => oid.to_string(),
+        };
+        states.insert(path.to_string(), state);
+    }
+    Ok(FileStates(states))
+}
+
 fn slashed(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }

@@ -1,0 +1,147 @@
+// codechi:test zut
+//! One test per rule of the procedure, against the stand-ins.
+mod stand_ins;
+use cjin_store::Receipts;
+use stand_ins::{id, ran, Repo};
+
+#[test]
+fn run_and_write() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    let (report, proved) = repo.prove("zut", None, false, false);
+    proved.unwrap();
+    assert_eq!(ran(&report), [id("a/test_one.py")]);
+    assert_eq!(report.exit, 0, "{}", report.text());
+    let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
+    assert_eq!(receipt.tests.iter().map(|t| t.test.clone()).collect::<Vec<_>>(), [id("a/test_one.py")]);
+    assert_eq!(receipt.files["a/src.py"], "2");
+    assert!(report.findings.iter().any(|f| f.starts_with("zone:a zut holds; receipt ")), "{:?}", report.findings);
+}
+
+#[test]
+fn trust() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.prove("zut", None, false, false).1.unwrap();
+    repo.edit("a/src.py", "3");
+    repo.prove("zut", None, false, false).1.unwrap();
+    repo.edit("a/src.py", "2");
+    let (report, proved) = repo.prove("zut", None, false, false);
+    proved.unwrap();
+    assert!(ran(&report).is_empty(), "{}", report.text());
+    assert!(report.receipts[0].starts_with("zone:a zut: receipt "), "{:?}", report.receipts);
+    assert_eq!(report.exit, 0);
+}
+
+#[test]
+fn descend() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    let zut = repo.prove("zut", None, false, false);
+    assert_eq!(ran(&zut.0), [id("a/test_one.py")]);
+    let (report, proved) = repo.prove("zit", None, false, false);
+    proved.unwrap();
+    assert_eq!(ran(&report), [id("a/test_two.py")], "{}", report.text());
+    let below = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
+    let zit = repo.store.latest_receipt("zone:a", "zit").unwrap().unwrap();
+    assert_eq!(zit.children, [below.id()]);
+}
+
+#[test]
+fn block() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.outcomes.insert(id("a/test_one.py"), "fail".into());
+    let (report, proved) = repo.prove("rit", None, false, false);
+    proved.unwrap();
+    assert_eq!(ran(&report), [id("a/test_one.py")]);
+    assert_eq!(report.exit, 1);
+    assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap(), None);
+    assert_eq!(report.not_run, [
+        "zone:a zit: not run; zut did not hold in zone:a (1 did not pass).",
+        "repo rit: not run; zut did not hold in zone:a (1 did not pass).",
+    ]);
+    let text = report.text();
+    let (ran_at, not_run_at) = (text.find("ran fail").unwrap(), text.find("not run: zone:a zit").unwrap());
+    assert!(ran_at < not_run_at, "{text}");
+}
+
+#[test]
+fn untouched_zone_not_visited() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    let (report, proved) = repo.prove("zit", None, false, false);
+    proved.unwrap();
+    assert!(!ran(&report).contains(&id("b/test_b.py")));
+    assert_eq!(repo.store.latest_receipt("zone:b", "zut").unwrap(), None);
+    assert!(report.findings.contains(&"1 zones have no changed file and were not visited.".to_string()), "{:?}", report.findings);
+}
+
+#[test]
+fn no_result_not_run() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    let (report, proved) = repo.prove("zut", None, false, false);
+    proved.unwrap();
+    assert!(!ran(&report).contains(&id("a/test_three.py")));
+    assert_eq!(report.exit, 0);
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_some());
+}
+
+#[test]
+fn undeclared_refused() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.undeclared = vec!["a/test_new.py".into(), "b/test_old.py".into()];
+    repo.reaches.get_mut("a/src.py").unwrap().push("a/test_new.py".into());
+    let (report, proved) = repo.prove("zut", None, false, false);
+    let refused = proved.unwrap_err();
+    assert!(refused.starts_with("3:a/test_new.py declares no level. Add this line at its top: # codechi:test <level>"), "{refused}");
+    assert!(!refused.contains("b/test_old.py"));
+    assert!(report.ran.is_empty());
+}
+
+#[test]
+fn ting_incomplete_refused() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.notes = vec![cjin_ting::Note { kind: "cut-short".into(), detail: "every try saw a write".into() }];
+    let (report, proved) = repo.prove("zut", None, false, false);
+    let refused = proved.unwrap_err();
+    assert!(refused.starts_with("3:Ting's answer cannot be used (cut-short: every try saw a write). Run ccting sync /repo"), "{refused}");
+    assert!(report.ran.is_empty());
+    repo.notes = vec![cjin_ting::Note { kind: "unresolved".into(), detail: "3 references".into() }];
+    let (report, proved) = repo.prove("zut", None, false, false);
+    proved.unwrap();
+    assert!(report.findings.contains(&"Ting: unresolved: 3 references".to_string()), "{:?}", report.findings);
+}
+
+#[test]
+fn full_run() {
+    let repo = Repo::new();
+    let (report, proved) = repo.prove("rit", None, false, true);
+    proved.unwrap();
+    let mut ran = ran(&report);
+    ran.sort();
+    let mut every: Vec<String> = stand_ins::TESTS.iter().map(|(f, _)| id(f)).collect();
+    every.sort();
+    assert_eq!(ran, every, "{}", report.text());
+    assert_eq!(report.exit, 0);
+    assert!(repo.store.latest_receipt("repo", "rit").unwrap().is_some());
+    assert!(report.findings.contains(&"Ting cannot yet say whether top/test_all.py reaches zone:a through its interface.".to_string()));
+    assert_eq!(report.findings.iter().filter(|f| f.contains("public interface")).count(), 1);
+}
+
+#[test]
+fn plan_runs_and_writes_nothing() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    let (report, proved) = repo.prove("zit", Some("a"), true, false);
+    proved.unwrap();
+    assert!(report.ran.is_empty());
+    assert_eq!(report.planned, [
+        "zone:a zut: the tests in a/test_one.py (reached from the change)",
+        "zone:a zit: the tests in a/test_two.py (reached from the change)",
+    ]);
+    assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap(), None);
+}

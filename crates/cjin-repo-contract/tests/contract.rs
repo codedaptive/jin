@@ -24,7 +24,7 @@ fn visible_adds_only_unignored_files() {
     std::fs::write(top.join(".git/info/exclude"), "ignored\n").unwrap();
     check(&Git, top);
     let files = Files { tracked: ["tracked".into()].into(), visible: ["tracked".into(), "new".into()].into() };
-    check(&repo_fake::Fake(files, FileStates::default()), top);
+    check(&repo_fake::Fake(files, FileStates::default(), Default::default()), top);
 }
 
 /// What `file_states` answers for the worktree `states_fixture` makes.
@@ -92,7 +92,41 @@ fn file_states_are_the_index_with_worktree_edits_and_a_left_out_file_is_its_inde
     let top = dir.path();
     states_fixture(top);
     check_states(&Git, top);
-    check_states(&repo_fake::Fake(Files::default(), expected()), top);
+    check_states(&repo_fake::Fake(Files::default(), expected(), committed()), top);
+}
+
+/// What `file_states_at` answers for the commit `states_fixture` makes.
+fn committed() -> std::collections::BTreeMap<String, FileStates> {
+    let states = FileStates([
+        ("zone/kept", blob_id(b"kept")),
+        ("zone/edited", blob_id(b"before")),
+        ("zone/gone", blob_id(b"gone")),
+        ("zone/left", blob_id(b"left in the index")),
+        ("zone/tool", format!("{}+x", blob_id(b"run"))),
+        ("other/file", blob_id(b"other")),
+    ].into_iter().map(|(p, s)| (p.to_string(), s)).collect());
+    [("HEAD".to_string(), states)].into()
+}
+
+fn check_revision(repo: &dyn Repository, top: &Path) {
+    let base = repo.file_states_at(top, "HEAD").unwrap();
+    assert_eq!(base, committed()["HEAD"]);
+    let now = repo.file_states(top).unwrap();
+    let changed: Vec<&String> = now.0.keys().chain(base.0.keys()).filter(|p| now.file(p) != base.file(p)).collect();
+    let mut changed: Vec<&str> = changed.into_iter().map(String::as_str).collect();
+    changed.sort();
+    changed.dedup();
+    assert_eq!(changed, ["zone/edited", "zone/gone", "zone/new"]);
+    assert!(repo.file_states_at(top, "no-such-revision").unwrap_err().contains("no-such-revision is not a revision here"));
+}
+
+#[test]
+fn a_revisions_file_states_are_written_as_the_worktrees_are() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    states_fixture(top);
+    check_revision(&Git, top);
+    check_revision(&repo_fake::Fake(Files::default(), expected(), committed()), top);
 }
 
 #[cfg(unix)]

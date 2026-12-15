@@ -74,10 +74,17 @@ pub struct Report {
     pub refusal: Option<String>,
     pub findings: Vec<String>,
     pub feedback: Vec<Feedback>,
+    /// Each node and level answered from its receipt, one line each.
+    pub receipts: Vec<String>,
+    /// What was not run and why: a level blocked by the one below it, a test written in a product file, one line each.
+    pub not_run: Vec<String>,
+    /// With `--plan`, what would run and why, one line each.
+    pub planned: Vec<String>,
 }
 
 impl Report {
-    /// The report for a person: each test that ran or did not pass, then one summary line.
+    /// The report for a person, in this order: what ran and its outcome; what was answered from a receipt or a stored
+    /// result; what was not run and why; what Jin refused and the fix; then the findings and one summary line.
     pub fn text(&self) -> String {
         let mut lines = Vec::new();
         for r in &self.ran {
@@ -92,10 +99,14 @@ impl Report {
                 lines.extend(r.output.trim().lines().map(|l| format!("    {l}")));
             }
         }
-        for (c, a) in self.answered.iter().filter(|(_, a)| a.outcome != "pass") {
+        lines.extend(self.receipts.iter().map(|line| format!("held {line}")));
+        for (c, a) in &self.answered {
             lines.push(format!("answered {} {} (result {})", a.outcome, c.id, a.result_id));
-            lines.extend(a.message.trim().lines().map(|l| format!("    {l}")));
+            lines.extend(a.message.trim().lines().filter(|_| a.outcome != "pass").map(|l| format!("    {l}")));
         }
+        lines.extend(self.planned.iter().map(|line| format!("would run {line}")));
+        lines.extend(self.pending.iter().map(|(case, why)| format!("not run {} ({})", case.id, why.join(", "))));
+        lines.extend(self.not_run.iter().map(|line| format!("not run: {line}")));
         if let Some(refusal) = &self.refusal {
             lines.push(format!("refused: {refusal}"));
         }

@@ -24,7 +24,8 @@ impl Report {
         let mut report = json!({
             "exit": self.exit, "inventory": self.inventory, "answered": self.answered.len(),
             "ran": self.ran.len(), "remaining": self.remaining, "tests": tests, "refusal": self.refusal,
-            "findings": self.findings, "feedback": self.feedback.iter().map(|f| f.json()).collect::<Vec<_>>()
+            "findings": self.findings, "feedback": self.feedback.iter().map(|f| f.json()).collect::<Vec<_>>(),
+            "receipts": self.receipts, "not_run": self.not_run, "planned": self.planned
         });
         if let Some(b) = &self.batches {
             report["batches"] = json!({"tests": b.tests, "minutes": b.minutes, "count": b.count, "files": b.files});

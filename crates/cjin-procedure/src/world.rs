@@ -1,0 +1,37 @@
+//! The interfaces the procedure works over.
+use cjin_cases::{JinConfig, TestCase};
+use cjin_repo::Repository;
+use cjin_rows::RowSource;
+use cjin_runner::Runner;
+use cjin_store::Store;
+use cjin_ting::Ting;
+use std::collections::BTreeSet;
+use std::path::Path;
+
+/// The runners of one invocation, by kind, and the preparation a selection needs before it runs.
+pub trait Runners: Sync {
+    /// The runner of `kind` (`cargo`, `pytest`).
+    fn runner(&self, kind: &str) -> &dyn Runner;
+    /// Builds what listing `roots` needs, before any is listed.
+    fn prebuild(&self, _roots: &[String]) {}
+    /// Prepares `cases` to run; returns the ids of those that need the workers to themselves.
+    fn prepare(&self, _cases: &[(TestCase, Vec<String>)]) -> Result<BTreeSet<String>, String> {
+        Ok(BTreeSet::new())
+    }
+    /// Releases what the runs held.
+    fn finish(&self) {}
+}
+
+/// Everything one proof reads and writes through: the worktree's top, `jin.toml`, the store, Ting, the repository,
+/// the runners, the rows' current state, this platform, and whether another test may still start.
+pub struct World<'a> {
+    pub top: &'a Path,
+    pub config: &'a JinConfig,
+    pub store: &'a dyn Store,
+    pub ting: &'a dyn Ting,
+    pub repo: &'a dyn Repository,
+    pub runners: &'a dyn Runners,
+    pub rows: &'a (dyn RowSource + Sync),
+    pub platform: &'a str,
+    pub ready: &'a (dyn Fn() -> bool + Sync),
+}

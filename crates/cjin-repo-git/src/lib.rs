@@ -22,6 +22,9 @@ impl Repository for Git {
     fn file_states(&self, top: &Path) -> Result<FileStates, String> {
         file_states::file_states(top)
     }
+    fn file_states_at(&self, top: &Path, rev: &str) -> Result<FileStates, String> {
+        file_states::file_states_at(top, rev)
+    }
 }
 /// Finds the repository root. Only a shallow clone is a policy refusal.
 pub fn open_repo(dir: &Path) -> Result<Repo, String> {

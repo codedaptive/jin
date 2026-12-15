@@ -1,6 +1,6 @@
 //! The operations on one repository’s proof records.
 mod receipts;
-pub use cjin_receipt::Receipt;
+pub use cjin_receipt::{HeldTest, Receipt};
 pub use receipts::Receipts;
 use cjin_rows::Row;
 /// Cargo keys before this version did not prove the inputs of launched programs.
