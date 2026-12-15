@@ -2,8 +2,8 @@
 
 use ccsrv_db::persistence_kit::{ColumnDeclaration as C, IndexDeclaration, SchemaDeclaration, TableDeclaration};
 
-/// Read-only verbs use the original version 1 tables. Only a writer can add feedback and fault storage.
-pub(super) fn schema(mode: ccsrv_db::OpenMode) -> SchemaDeclaration {
+/// Version two adds shared sets. Both versions can read older evidence without adding optional tables.
+pub(super) fn schema(mode: ccsrv_db::OpenMode, version: i32) -> SchemaDeclaration {
     let t = |name: &str, columns: Vec<C>, key: &[&str]| {
         TableDeclaration::new(name, columns, key.iter().map(|k| k.to_string()).collect())
     };
@@ -61,6 +61,12 @@ pub(super) fn schema(mode: ccsrv_db::OpenMode) -> SchemaDeclaration {
         t("claims", vec![C::text("kind"), C::int("pid"), C::int("time")], &["kind"]),
         t("recordings", vec![C::text("platform"), C::int("tests"), C::int("completed")], &["platform"]),
     ];
+    if version >= 2 {
+        tables.push(t("input_blocks", vec![C::int("id"), C::text("data")], &["id"]));
+        tables.push(t("input_sets", vec![C::text("digest"), C::text("members")], &["digest"]));
+        tables.push(t("input_links", vec![C::text("scope"), C::text("owner"), C::text("key"), C::text("digest")],
+            &["scope", "owner", "key"]));
+    }
     if mode == ccsrv_db::OpenMode::Write {
         tables.push(t("test_programs", vec![C::text("test"), C::text("program")], &["test", "program"]));
         tables.push(t("crate_builds", vec![C::text("unit"), C::text("artifact"), C::text("reads")], &["unit", "artifact"]));
@@ -69,7 +75,7 @@ pub(super) fn schema(mode: ccsrv_db::OpenMode) -> SchemaDeclaration {
     }
     let index =
         |name: &str, table: &str, cols: &[&str]| IndexDeclaration::new(name, table, cols.iter().map(|c| c.to_string()).collect());
-    SchemaDeclaration::new("ccjin", 1, tables).with_indices(vec![
+    SchemaDeclaration::new("ccjin", version, tables).with_indices(vec![
         index("registration_rows_test", "registration_rows", &["test"]),
         index("paths_name", "paths", &["kind", "name"]),
         index("observations_test", "observations", &["test", "key"]),

@@ -9,8 +9,8 @@ fn owner(program: &str) -> Option<&str> {
 }
 
 impl Cargo<'_> {
-    /// Include the packages that own known products even when they have no selected tests.
-    pub fn prebuild_selected(&mut self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<(), String> {
+    /// Build the selected tests and their known products. Return the tests that may run nested builds.
+    pub fn prebuild_selected(&mut self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<BTreeSet<String>, String> {
         self.parallel = jobs > 1;
         let mut roots = BTreeSet::new();
         for (case, _) in cases {

@@ -45,25 +45,29 @@ impl BuildReads for Memory {
     }
 }
 impl Observations for Memory {
-    fn save_run(&self, run: &SavedRun) -> Result<String, String> {
+    fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
         let mut state = self.0.lock().unwrap();
-        state.seq += 1;
-        let time = state.seq;
-        let key = (run.test.into(), run.key.into());
-        state.index.insert(key.clone(), (run.duration_ms, time));
-        state.rows.insert(key.clone(), run.rows.to_vec());
-        if run.imports.is_empty() {
-            state.imports.remove(&key);
-        } else {
-            state.imports.insert(key.clone(), run.imports.to_vec());
+        let mut ids = Vec::with_capacity(runs.len());
+        for run in runs {
+            state.seq += 1;
+            let time = state.seq;
+            let key = (run.test.into(), run.key.into());
+            state.index.insert(key.clone(), (run.duration_ms, time));
+            state.rows.insert(key.clone(), run.rows.to_vec());
+            if run.imports.is_empty() {
+                state.imports.remove(&key);
+            } else {
+                state.imports.insert(key.clone(), run.imports.to_vec());
+            }
+            if let Some((name, hash, members)) = run.group {
+                state.groups.insert((name.into(), hash.into()), members.to_vec());
+            }
+            let id = time.to_string();
+            let obs = Observation { id: id.clone(), outcome: run.outcome.into() };
+            state.runs.entry(key).or_default().push((obs, false, run.output.into()));
+            ids.push(id);
         }
-        if let Some((name, hash, members)) = run.group {
-            state.groups.insert((name.into(), hash.into()), members.to_vec());
-        }
-        let id = time.to_string();
-        let obs = Observation { id: id.clone(), outcome: run.outcome.into() };
-        state.runs.entry(key).or_default().push((obs, false, run.output.into()));
-        Ok(id)
+        Ok(ids)
     }
     fn output_for(&self, id: &str) -> Result<Option<String>, String> {
         let state = self.0.lock().unwrap();

@@ -1,28 +1,48 @@
 //! Workers own their traces. Only the calling thread publishes results, in plan order.
 use cjin_cases::TestCase;
 use cjin_runner::{RunError, TestRun};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{mpsc, Mutex};
 
 type Attempt = Result<TestRun, RunError>;
 
-/// Stop assigning work as soon as a worker sees an invalid plan. Drain all earlier
-/// attempts before reporting the error. Later speculative results never reach the store.
+/// Drain the pool before a nested build. Check the remaining wall time after the
+/// drain, so waiting for earlier tests cannot consume a new test's deadline.
 pub(super) fn schedule(
     cases: &[(TestCase, Vec<String>)],
     jobs: usize,
+    exclusive: &BTreeSet<String>,
     mut ready: impl FnMut() -> bool + Send,
     run: impl Fn(&TestCase) -> Attempt + Sync,
     mut publish: impl FnMut(usize, Attempt) -> bool,
 ) {
-    if jobs <= 1 {
-        for (index, (case, _)) in cases.iter().enumerate() {
-            if !ready() || !publish(index, run(case)) {
-                break;
+    let alone = |case: &TestCase| jobs <= 1 || exclusive.contains(&case.id);
+    let mut offset = 0;
+    for group in cases.chunk_by(|a, b| alone(&a.0) == alone(&b.0)) {
+        if alone(&group[0].0) {
+            for (case, _) in group {
+                if !ready() || !publish(offset, run(case)) {
+                    return;
+                }
+                offset += 1;
             }
+        } else {
+            if !parallel(group, jobs, &mut ready, &run, |i, result| publish(offset + i, result)) {
+                return;
+            }
+            offset += group.len();
         }
-        return;
     }
+}
+
+/// Stop assigning work on an invalid plan. Only a fully published group permits the next one.
+fn parallel(
+    cases: &[(TestCase, Vec<String>)],
+    jobs: usize,
+    ready: impl FnMut() -> bool + Send,
+    run: impl Fn(&TestCase) -> Attempt + Sync,
+    mut publish: impl FnMut(usize, Attempt) -> bool,
+) -> bool {
     struct Queue<F> {
         next: usize,
         ready: F,
@@ -60,10 +80,11 @@ pub(super) fn schedule(
             while let Some(attempt) = done.remove(&next) {
                 if !publish(next, attempt) {
                     queue.lock().unwrap().stopped = true;
-                    return;
+                    return false;
                 }
                 next += 1;
             }
         }
-    });
+        next == cases.len()
+    })
 }

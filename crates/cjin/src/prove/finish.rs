@@ -45,14 +45,17 @@ pub(super) fn repeats(db: &dyn History, faults: &cjin_store::Faults, report: &mu
     }
     let completed: Vec<_> = report.ran.iter().map(|r| r.case.id.as_str()).collect();
     let previous = db.update_faults(&completed, faults)?;
+    let mut messages = Vec::new();
     for (test, message) in faults {
         if previous.get(test) == Some(message) {
             let finding = format!("Owner action needed after two consecutive attempts. {message}");
-            db.save_feedback(cjin_store::REPEATED_FAULT, std::slice::from_ref(test), &finding)?;
+            messages.push(cjin_store::Finding::Feedback {
+                kind: cjin_store::REPEATED_FAULT, tests: std::slice::from_ref(test), message: finding.clone(),
+            });
             report.findings.push(finding);
         }
     }
-    Ok(())
+    db.save_findings(&messages)
 }
 
 /// Announce a multi-batch selection once, in the requested format.

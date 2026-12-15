@@ -12,3 +12,4 @@ Development contract. This test-only package exports no library API. The shared 
 | `Store::save_inventory, inventories_of` | The source scopes its tests, rows and key. | `inventory_and_platform_are_scoped` |
 | `Store::set_recorded, is_recorded` | Completion is scoped to a platform. | `inventory_and_platform_are_scoped` |
 | `Store::save_feedback, save_finding, findings, save_invocation` | Repeated feedback replaces its message. Independent findings append and a summary can be saved. | `feedback_replaces_and_findings_append` |
+| `Store::save_runs` | Two overlapping sets share the common read, keep distinct outputs and select only readers of the changed version. | `overlapping_sets_keep_their_own_readers_and_outputs` |

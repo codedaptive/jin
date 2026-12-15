@@ -134,3 +134,6 @@ fn a_recurring_refusal_keeps_the_listing_diagnosis_and_allows_parallel_peers() {
     assert_eq!(report.refusal.as_deref(), Some("listing refused\nleft child"));
     assert_eq!(db.pending_tests().unwrap()["p:2"], ("left child".into(), inputs));
 }
+
+#[path = "parallel/exclusive.rs"]
+mod exclusive;

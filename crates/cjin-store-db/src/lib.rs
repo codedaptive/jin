@@ -2,16 +2,18 @@
 mod batches;
 mod build_reads;
 mod history;
+mod inputs;
 mod inventories;
+mod links;
+mod record;
 mod observations;
 mod paths;
 mod predicates;
 mod registrations;
 mod schema;
 /// A connection to the proof store.
-pub struct Database(Db);
+pub struct Database(Db, Option<std::sync::Mutex<inputs::Dictionary>>);
 impl cjin_store::Store for Database {}
-use ccsrv_db::persistence_kit::StoragePredicate;
 use ccsrv_db::{text_of, Db, OpenMode};
 use predicates::{keys, values};
 use schema::schema;
@@ -22,19 +24,26 @@ use std::path::{Path, PathBuf};
 /// the reverse index on its first writing open.
 pub fn open_store(state: &Path, repository_id: &str, mode: OpenMode) -> Result<Database, String> {
     let path = store_path(state, repository_id);
-    let db = Db::open(&path, &schema(mode), mode).map_err(|e| e.to_string())?;
+    // A writer upgrades the schema in place. Old evidence stays indexed and usable.
+    // A read-only command must not create the shared tables in a version 1 store.
+    let db = match Db::open(&path, &schema(mode, 2), mode) {
+        Err(ccsrv_db::DbError::Older { found: 1, .. }) if mode == OpenMode::ReadOnly => {
+            return Db::open(&path, &schema(mode, 1), mode).map(|db| Database(db, None)).map_err(|e| e.to_string());
+        }
+        result => result.map_err(|e| e.to_string())?,
+    };
     if mode == OpenMode::Write {
         fill_row_hashes(&db)?;
     }
-    Ok(Database(db))
+    Ok(Database(db, Some(Default::default())))
 }
 
 fn fill_row_hashes(db: &Db) -> Result<(), String> {
-    let none: Option<&StoragePredicate> = None;
-    let (have, paths) = db
-        .read(|store| Ok((store.count("row_hashes", none).map_err(Db::kit)?, store.count("paths", none).map_err(Db::kit)?)))
-        .map_err(|e| e.to_string())?;
-    if have > 0 || paths == 0 {
+    let needs_index = db.read(|store| {
+        let empty = |table| store.query(table, None, &[], Some(1), None).map(|r| r.is_empty()).map_err(Db::kit);
+        Ok(empty("row_hashes")? && !empty("paths")?)
+    }).map_err(|e| e.to_string())?;
+    if !needs_index {
         return Ok(());
     }
     db.write(|store| {

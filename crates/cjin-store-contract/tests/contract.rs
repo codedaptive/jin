@@ -21,7 +21,7 @@ fn concurrent<S: Store>(connect: impl Fn() -> S + Sync) {
                 scope.spawn(move || {
                     let client = connect();
                     barrier.wait();
-                    client.save_run(&run("k", outcome, &[])).unwrap()
+                    client.save_run(&run("k", outcome, &[cjin_rows::Row::new("wt", "shared", "one")])).unwrap()
                 })
             })
             .map(|t| t.join().unwrap())
@@ -34,6 +34,7 @@ fn concurrent<S: Store>(connect: impl Fn() -> S + Sync) {
         assert!(kept.iter().any(|o| &o.id == id && o.outcome == result));
     }
     assert_eq!(first.registrations_index().unwrap()["a"].len(), 1);
+    assert_eq!(first.tests_for_paths("shared", Some("one")).unwrap().len(), 1);
 }
 
 #[test]

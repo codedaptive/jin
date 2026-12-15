@@ -41,10 +41,13 @@ fn inventory_and_platform_are_scoped() {
 #[test]
 fn feedback_replaces_and_findings_append() {
     both(|db| {
-        for m in ["old", "new"] {
-            db.save_feedback("slow", &["test".into()], m).unwrap();
-            db.save_finding("error", "test", &[], m).unwrap();
-        }
+        use cjin_store::Finding;
+        let tests = ["test".into()];
+        let entries: Vec<_> = ["old", "new"].into_iter().flat_map(|message| [
+            Finding::Feedback { kind: "slow", tests: &tests, message: message.into() },
+            Finding::Event { kind: "error", test: "test", files: vec![], message: message.into() },
+        ]).collect();
+        db.save_findings(&entries).unwrap();
         let found = db.findings().unwrap();
         assert_eq!(found.len(), 3);
         assert!(found.contains(&("slow".into(), "new".into())));

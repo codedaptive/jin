@@ -55,14 +55,17 @@ impl History for Memory {
         state.faults.extend(faults.clone());
         Ok(previous)
     }
-    fn save_feedback(&self, kind: &str, tests: &[String], message: &str) -> Result<(), String> {
+    fn save_findings(&self, findings: &[Finding]) -> Result<(), String> {
         let mut state = self.0.lock().unwrap();
-        state.findings.retain(|(k, _, t)| k != kind || t.as_deref() != Some(tests));
-        state.findings.push((kind.into(), message.into(), Some(tests.to_vec())));
-        Ok(())
-    }
-    fn save_finding(&self, kind: &str, _test: &str, _files: &[String], message: &str) -> Result<(), String> {
-        self.0.lock().unwrap().findings.push((kind.into(), message.into(), None));
+        for finding in findings {
+            match finding {
+                Finding::Feedback { kind, tests, message } => {
+                    state.findings.retain(|(k, _, t)| k != kind || t.as_deref() != Some(*tests));
+                    state.findings.push(((*kind).into(), message.clone(), Some(tests.to_vec())));
+                }
+                Finding::Event { kind, message, .. } => state.findings.push(((*kind).into(), message.clone(), None)),
+            }
+        }
         Ok(())
     }
     fn findings(&self) -> Result<Vec<(String, String)>, String> {

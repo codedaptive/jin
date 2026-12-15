@@ -1,14 +1,12 @@
 //! Two independent proofs publish different programs to the same Cargo target.
 use super::*;
 use std::process::{Child, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 fn project(value: &str) -> Fixture {
     let fixture = Fixture::new();
     let top = fixture.0.join("project");
-    workspace(&top);
-    fs::remove_file(top.join("app/build.rs")).unwrap();
-    fs::write(top.join("app/src/main.rs"), MAIN.replace("env!(\"VALUE\")", &format!("{value:?}"))).unwrap();
+    workspace(&top, App::Plain(value));
     fixture.config("caller_env=['TURN']\n[[runner]]\nname='rs'\nkind='cargo'\nroots=['app']");
     let pause = fixture.0.join("pause");
     let ready = fixture.0.join("ready");
@@ -16,8 +14,7 @@ fn project(value: &str) -> Fixture {
 #[test] fn launch() {{
     if std::path::Path::new({pause:?}).exists() {{
         std::fs::write({ready:?}, "").unwrap();
-        for _ in 0..1000 {{
-            if !std::path::Path::new({pause:?}).exists() {{ break; }}
+        while std::path::Path::new({pause:?}).exists() {{
             std::thread::sleep(std::time::Duration::from_millis(10));
         }}
     }}
@@ -46,25 +43,50 @@ fn result(child: Child, code: i32) -> Value {
         test["test"], test["outcome"], test["answered"], report["refusal"]])
 }
 
+/// Only the suite deadline limits a live child. Fail promptly if it exits without signalling.
 fn wait_for(child: &mut Child, check: impl Fn() -> bool) {
-    let start = Instant::now();
     while !check() {
         assert!(child.try_wait().unwrap().is_none(), "child exited before rendezvous");
-        assert!(start.elapsed() < Duration::from_secs(9), "missing rendezvous");
         std::thread::sleep(Duration::from_millis(10));
     }
+}
+
+/// Wait for the entire diagnostic, even when stderr arrives in several writes.
+fn waiting(child: &mut Child, fixture: &Fixture) {
+    wait_for(child, || announced(&fs::read_to_string(fixture.0.join("stderr")).unwrap()));
+}
+
+fn announced(stderr: &str) -> bool {
+    stderr.split_inclusive('\n').any(|line| line.starts_with("cjin: waiting for ") && line.ends_with('\n'))
+}
+
+#[test]
+fn the_waiter_must_finish_its_diagnostic_before_the_holder_is_released() {
+    let partial = "starting\ncjin: waiting for cjin 42";
+    assert!(!announced(partial));
+    assert!(announced(&format!("{partial} in repo to finish with target\n")));
+}
+
+/// Teach the test its product identity without a separate discovery build.
+/// Its first proof still has to build the program, run it and validate its inputs.
+fn known_visitor(f: &Fixture) {
+    use cjin_store::BuildReads;
+    let repo = cjin_repo_git::open_repo(&f.0.join("project")).unwrap();
+    let state = f.0.join("state");
+    fs::create_dir_all(&state).unwrap();
+    let db = cjin_store_db::open_store(&state, &repo.id, ccsrv_db::OpenMode::Write).unwrap();
+    db.learn_program("rs:app/test/launch::launch", "app/bin/visitor").unwrap();
 }
 
 fn contend(kill: bool) {
     let first = project("first");
     let second = project("second");
     let target = first.0.join("project/target");
-    let serial = |f: &Fixture| {
-        result(start(f, &target, "serial"), 5);
-        result(start(f, &target, "serial"), 0)
-    };
-    let first_result = (!kill).then(|| serial(&first));
-    let second_result = serial(&second);
+    known_visitor(&second);
+    let first_result = (!kill).then(|| {
+        known_visitor(&first);
+        result(start(&first, &target, "serial"), 0)
+    });
     let pause = first.0.join("pause");
     fs::write(&pause, "").unwrap();
     let mut holder = start(&first, &target, "parallel");
@@ -72,13 +94,13 @@ fn contend(kill: bool) {
     if kill {
         let cancelled = project("cancelled");
         let mut blocked = start(&cancelled, &target, "parallel");
-        wait_for(&mut blocked, || fs::read_to_string(cancelled.0.join("stderr")).unwrap().contains("cjin: waiting for "));
+        waiting(&mut blocked, &cancelled);
         blocked.kill().unwrap();
         assert!(!blocked.wait().unwrap().success());
     }
     let mut waiter = start(&second, &target, "parallel");
     let stderr = || fs::read_to_string(second.0.join("stderr")).unwrap();
-    wait_for(&mut waiter, || stderr().contains("cjin: waiting for "));
+    waiting(&mut waiter, &second);
     let expected = format!("cjin: waiting for cjin {} in {} to finish with {}", holder.id(),
         first.0.join("project").canonicalize().unwrap().display(), target.canonicalize().unwrap().display());
     assert!(stderr().contains(&expected), "{}", stderr());
@@ -90,8 +112,10 @@ fn contend(kill: bool) {
     if let Some(expected) = first_result {
         assert_eq!(result(holder, 0), expected);
     }
-    assert_eq!(result(waiter, 0), second_result);
+    let parallel = result(waiter, 0);
     assert_eq!(stderr().matches("cjin: waiting for ").count(), 1);
+    // Changing TURN forces a real sequential run against the image the waiter published.
+    assert_eq!(parallel, result(start(&second, &target, "serial"), 0));
 }
 
 #[test]

@@ -26,6 +26,13 @@ impl Inventories for Database {
                         inventory.rows.push(Row::new(&text_of(&row, "kind"), text_of(&row, "name"), text_of(&row, "hash")));
                     }
                 }
+                self.visit(store, "inventory", &[("owner", source)], |owners, ids, rows| {
+                    for (_, key) in owners {
+                        if let Some(inv) = by_key.get_mut(&key) {
+                            inv.rows = ids.iter().map(|&i| rows[i].clone()).collect();
+                        }
+                    }
+                })?;
                 Ok(by_key.into_values().collect())
             })
             .map_err(|e| e.to_string())
@@ -35,24 +42,12 @@ impl Inventories for Database {
     /// `rows`, in one transaction.
     fn save_inventory(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String]) -> Result<(), String> {
         let listed = serde_json::to_string(&(tests, ignored)).map_err(|e| e.to_string())?;
-        self.0
-            .write(|store| {
-                let inventory = values(&[("source", source), ("key", key), ("tests", &listed)], &[("time", now_ms())]);
-                store.upsert("inventory", inventory, &keys(&["source", "key"])).map_err(Db::kit)?;
-                for row in rows {
-                    let fields = [
-                        ("source", source),
-                        ("key", key),
-                        ("kind", row.kind.as_str()),
-                        ("name", row.name.as_str()),
-                        ("hash", row.hash.as_str()),
-                    ];
-                    store
-                        .upsert("inventory_rows", values(&fields, &[]), &keys(&["source", "key", "kind", "name"]))
-                        .map_err(Db::kit)?;
-                }
-                Ok(())
-            })
-            .map_err(|e| e.to_string())
+        let identity = keys(&["source", "key"]);
+        self.publish(|inputs| {
+            inputs.link("inventory", source, key, rows)?;
+            Ok(values(&[("source", source), ("key", key), ("tests", &listed)], &[("time", now_ms())]))
+        }, |store, inventory| {
+            store.upsert("inventory", inventory, &identity).map(|_| ()).map_err(Db::kit)
+        })
     }
 }

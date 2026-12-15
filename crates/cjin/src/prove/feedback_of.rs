@@ -123,9 +123,10 @@ fn cargo_root(case: &TestCase) -> Option<(&str, &str)> {
 }
 
 fn store(db: &dyn Store, found: Vec<Feedback>) -> Result<Vec<Feedback>, String> {
-    for f in &found {
-        db.save_feedback(&f.kind, &f.tests, &f.text())?;
-    }
+    let messages: Vec<_> = found.iter().map(|f| Finding::Feedback {
+        kind: &f.kind, tests: &f.tests, message: f.text(),
+    }).collect();
+    db.save_findings(&messages)?;
     Ok(found)
 }
 

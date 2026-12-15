@@ -6,8 +6,7 @@ fn a_doc_test_replaces_a_matching_unversioned_203_observation() {
     use cjin_store::{Batches, Observations, SavedRun};
     let fixture = Fixture::new();
     let top = fixture.0.join("project");
-    workspace(&top);
-    fs::remove_file(top.join("app/tests/launch.rs")).unwrap();
+    workspace(&top, App::Docs);
     fs::write(top.join("app/src/lib.rs"), "/// ```\n/// assert_eq!(visitor::n(), 1);\n/// ```\npub fn n() -> i32 { 1 }").unwrap();
     cjin_repo_git::git_lines(&top, &["add", "."]).unwrap();
     fixture.config("[[runner]]\nname='rs'\nkind='cargo'\nroots=['app']");
@@ -34,7 +33,7 @@ fn a_doc_test_replaces_a_matching_unversioned_203_observation() {
 fn a_script_must_not_certify_a_program_cargo_replaces_later() {
     let fixture = Fixture::new();
     let top = fixture.0.join("project");
-    workspace(&top);
+    workspace(&top, App::Script);
     fixture.config("[[runner]]\nname='rs'\nkind='cargo'\nroots=['app']");
     let mut cargo = Command::new(env!("CARGO"));
     prepare(&fixture, &mut cargo);

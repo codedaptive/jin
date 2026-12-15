@@ -1,4 +1,5 @@
 //! Record completed tests in plan order.
+mod record;
 mod schedule;
 
 use cjin_cases::TestCase;
@@ -10,6 +11,8 @@ use cjin_store::*;
 /// Local problems have no result id, registration or import graph.
 #[derive(Default)]
 pub struct Batch {
+    /// Tests that need the worker pool to themselves for nested builds.
+    pub exclusive: std::collections::BTreeSet<String>,
     pub imports: ImportsByTest,
     pub refused: usize,
     pub faults: Faults,
@@ -17,7 +20,7 @@ pub struct Batch {
 }
 
 impl Batch {
-    /// Commit each complete run independently. Never launch another test after an input changed.
+    /// Commit the completed prefix after the workers stop. Never launch another test after an input changed.
     /// The caller supplies the runner and checks the wall before each launch.
     pub fn run(
         &mut self,
@@ -29,10 +32,11 @@ impl Batch {
         ready: impl FnMut() -> bool + Send,
         run: impl Fn(&TestCase) -> Result<TestRun, RunError> + Sync,
     ) -> Result<(), String> {
+        let mut completed = Vec::new();
         let mut attempted = 0;
         let mut refusals: Vec<_> = report.refusal.take().into_iter().collect();
         let mut result = Ok(());
-        schedule::schedule(cases, jobs, ready, run, |index, attempt| {
+        schedule::schedule(cases, jobs, &self.exclusive, ready, run, |index, attempt| {
             let (case, why) = &cases[index];
             attempted += 1;
             let run = match attempt {
@@ -81,67 +85,15 @@ impl Batch {
                     return !tree_changed && result.is_ok();
                 }
             };
-            let result_id = match record(db, case, &run, platform, &mut report.findings) {
-                Ok(id) => id,
-                Err(error) => {
-                    report.pending.push((case.clone(), why.clone()));
-                    result = Err(error);
-                    return false;
-                }
-            };
-            let seconds = run.duration_ms as f64 / 1000.0;
-            if !run.imports.is_empty() {
-                self.imports.insert(case.id.clone(), run.imports);
-            }
-            report.ran.push(Ran {
-                case: case.clone(),
-                outcome: run.outcome,
-                why_error: run.why,
-                seconds,
-                result_id,
-                output: run.output,
-                rows: run.rows.iter().chain(run.group.iter().flat_map(|g| &g.2)).cloned().collect(),
-                why: why.clone(),
-                duration_ms: run.duration_ms,
-            });
+            completed.push(record::Completed { case, why, run });
             true
         });
+        let publication = record::record(self, db, platform, report, completed);
         report.pending.extend_from_slice(&cases[attempted..]);
         report.remaining = report.pending.len();
         if !refusals.is_empty() {
             report.refusal = Some(refusals.join("\n"));
         }
-        result
+        publication.and(result)
     }
-}
-
-/// Save the run and any error or leftover feedback in plan order.
-fn record(db: &dyn Store, case: &TestCase, run: &TestRun, platform: &str, findings: &mut Vec<String>) -> Result<String, String> {
-    let mut key = registration_key(&run.rows);
-    if matches!(case.kind, cjin_cases::TestKind::Cargo { .. }) {
-        key.insert_str(0, CARGO_EVIDENCE);
-    }
-    let saved = SavedRun {
-        test: &case.id,
-        key: &key,
-        rows: &run.rows,
-        imports: &run.imports,
-        duration_ms: run.duration_ms,
-        platform,
-        outcome: &run.outcome,
-        output: &run.output,
-        caller: "cjin",
-        group: run.group.as_ref().map(|(n, h, m)| (n.as_str(), h.as_str(), m.as_slice())),
-    };
-    let id = db.save_run(&saved)?;
-    let file = vec![case.file()];
-    if run.outcome == "error" {
-        db.save_finding("error", &case.id, &file, &format!("{}: {}", case.id, run.why))?;
-    }
-    if !run.leftovers.is_empty() {
-        let finding = format!("{} left behind {}. Remove test outputs before returning.", case.id, run.leftovers.join(", "));
-        db.save_feedback("leftover", std::slice::from_ref(&case.id), &finding)?;
-        findings.push(finding);
-    }
-    Ok(id)
 }

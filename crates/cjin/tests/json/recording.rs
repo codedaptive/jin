@@ -58,9 +58,20 @@ fn recording_workers_keep_separate_homes_temporary_folders_and_scan_files() {
     for directory in [os.environ['HOME'], os.environ['TMPDIR']]:
         with open(os.path.join(directory, 'owned'), 'x') as f:
             f.write(sys.argv[-1])"#);
-    let report = fixture.run(&["prove", "--record"], 0);
-    assert_eq!(report["ran"], 6);
-    assert_eq!(fixture.run(&["prove"], 0)["answered"], 6);
+    let record = |jobs: &str| {
+        let state = Fixture::new();
+        let out = fixture.command().env("CJIN_RECORD_JOBS", jobs).env("CJIN_STATE_DIR", &state.0)
+            .args(["prove", "--record", "--json"]).output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+        let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(report["ran"], 6);
+        let proof = fixture.command().env("CJIN_STATE_DIR", &state.0).args(["prove", "--json"]).output().unwrap();
+        assert!(proof.status.success(), "{proof:?}");
+        assert_eq!(serde_json::from_slice::<Value>(&proof.stdout).unwrap()["answered"], 6);
+        let saved = state.store().all_registrations().unwrap();
+        (saved.latest_key, saved.by_test)
+    };
+    assert_eq!(record("1"), record("3"));
 }
 
 #[test]
@@ -75,4 +86,17 @@ fn invalid_recording_width_is_rejected_only_when_recording() {
         assert_eq!(out.status.code(), Some(if record { 4 } else { 0 }));
         assert_eq!(String::from_utf8_lossy(&out.stderr).contains("CJIN_RECORD_JOBS"), record);
     }
+}
+
+#[test]
+fn recording_without_a_worker_setting_gives_each_test_exclusive_use() {
+    let fixture = Fixture::new();
+    let marker = fixture.0.join("occupied");
+    fixture.pytest(6, &format!(r#"import os, atexit
+    os.mkdir({marker:?})
+    atexit.register(os.rmdir, {marker:?})"#));
+    let out = fixture.command().env_remove("CJIN_RECORD_JOBS")
+        .args(["prove", "--record", "--json"]).output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(serde_json::from_slice::<Value>(&out.stdout).unwrap()["ran"], 6);
 }

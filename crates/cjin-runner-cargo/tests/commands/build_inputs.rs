@@ -109,3 +109,16 @@ fn finishing_the_builds_releases_the_target_while_metadata_stays_cached() {
 fn a_stale_data_file_in_deps_is_not_an_input_of_this_unit() {
     script_run("debug/deps/stale.data", None);
 }
+
+#[test]
+fn only_harnesses_with_a_cargo_executable_dependency_request_exclusive_recording() {
+    artifacts::run_fixture(|runner, case, first, _| {
+        let selected = [(case.clone(), vec![])];
+        let info = first.join("debug/suite-a.d");
+        for (variable, nested) in [("CARGO_MANIFEST_DIR", false), ("CARGO", true)] {
+            fs::write(&info, format!("suite: check.rs\n# env-dep:{variable}=/tools/cargo\n")).unwrap();
+            let alone = runner.prebuild_selected(&selected, 4).unwrap();
+            assert_eq!(alone.contains(&case.id), nested);
+        }
+    }, |_, _, _, _, _| vec![]);
+}

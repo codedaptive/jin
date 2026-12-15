@@ -16,22 +16,35 @@ fn check(program: &str) {
 #[test] fn by_path() { check("../target/debug/visitor"); }
 "#;
 
-/// Give the scratch index an existing root commit without changing the checkout.
-fn workspace(top: &Path) {
+enum App<'a> { Script, Plain(&'a str), Docs }
+
+/// Build only the targets the case exercises. The visitor itself has no unit tests.
+fn workspace(top: &Path, app: App<'_>) {
     let repo = cjin_repo_git::open_repo(&env::current_dir().unwrap()).unwrap();
     let objects = cjin_repo_git::git_lines(&repo.top, &["rev-parse", "--path-format=absolute", "--git-path", "objects"]).unwrap();
     fs::create_dir_all(top.join("app/src")).unwrap();
-    fs::create_dir_all(top.join("app/tests")).unwrap();
     cjin_repo_git::git_lines(top, &["init", "-q"]).unwrap();
     fs::write(top.join(".git/objects/info/alternates"), format!("{}\n", objects[0])).unwrap();
     fs::write(top.join(".git/HEAD"), format!("{}\n", repo.id)).unwrap();
     fs::write(top.join(".gitignore"), "/target\n").unwrap();
     fs::write(top.join("Cargo.toml"), "[workspace]\nmembers=['app']\nresolver='2'\n[profile.test]\ndebug=0\nincremental=false\ncodegen-units=1\n").unwrap();
-    fs::write(top.join("app/Cargo.toml"), "[package]\nname='visitor'\nversion='0.1.0'\nedition='2021'\n").unwrap();
-    fs::write(top.join("app/src/main.rs"), MAIN).unwrap();
-    fs::write(top.join("app/tests/launch.rs"), TEST).unwrap();
-    fs::write(top.join("app/build.rs"), SCRIPT).unwrap();
-    fs::write(top.join("hidden"), "one").unwrap();
+    let mut manifest = "[package]\nname='visitor'\nversion='0.1.0'\nedition='2021'\n".to_string();
+    if matches!(app, App::Docs) {
+        manifest.push_str("[lib]\ntest=false\n");
+    } else {
+        manifest.push_str("[[bin]]\nname='visitor'\npath='src/main.rs'\ntest=false\n");
+        let main = if let App::Plain(value) = app {
+            MAIN.replace("env!(\"VALUE\")", &format!("{value:?}"))
+        } else {
+            fs::write(top.join("app/build.rs"), SCRIPT).unwrap();
+            fs::write(top.join("hidden"), "one").unwrap();
+            MAIN.to_owned()
+        };
+        fs::create_dir_all(top.join("app/tests")).unwrap();
+        fs::write(top.join("app/src/main.rs"), main).unwrap();
+        fs::write(top.join("app/tests/launch.rs"), TEST).unwrap();
+    }
+    fs::write(top.join("app/Cargo.toml"), manifest).unwrap();
     fs::write(top.join("Cargo.lock"), "version = 4\n\n[[package]]\nname = \"visitor\"\nversion = \"0.1.0\"\n").unwrap();
     cjin_repo_git::git_lines(top, &["add", "."]).unwrap();
 }
@@ -78,7 +91,7 @@ fn prove(fixture: &Fixture, record: bool, expected: i32) -> Value {
 fn launches(change: Change) {
     let fixture = Fixture::new();
     let top = fixture.0.join("project");
-    workspace(&top);
+    workspace(&top, if matches!(change, Change::ScriptInput) { App::Script } else { App::Plain("one") });
     fixture.config("[[runner]]\nname='rs'\nkind='cargo'\nroots=['app']");
     let prove = |record, expected| prove(&fixture, record, expected);
     let first = prove(true, 5);
@@ -107,7 +120,8 @@ fn launches(change: Change) {
             return;
         }
         Change::Source => {
-            fs::write(top.join("app/src/main.rs"), MAIN.replace("v1", "v2")).unwrap();
+            let source = top.join("app/src/main.rs");
+            fs::write(&source, fs::read_to_string(&source).unwrap().replace("v1", "v2")).unwrap();
             b"v2-one"
         }
         Change::ScriptInput => {

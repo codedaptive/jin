@@ -115,7 +115,7 @@ fn prove_once(
         }
     }
     let cases = &planned.to_run[..fit];
-    runners.cargo.prebuild_selected(cases, jobs)?;
+    batch.exclusive = runners.cargo.prebuild_selected(cases, jobs)?;
     let result = batch.run(db, &platform(), cases, report, jobs, || started.elapsed() + TEST_DEADLINE <= WALL, |case| {
         let config = ctx.config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
         runners.select(&config.kind).run(case)

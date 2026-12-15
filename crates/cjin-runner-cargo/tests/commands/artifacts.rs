@@ -46,7 +46,7 @@ pub(super) fn workspace(top: &Path, name: &str, target: &Path) -> (String, Trace
     (format!(r#"*"/{name}/Cargo.toml"*) echo '{meta}' ;;"#), report)
 }
 
-pub(super) fn run_fixture(check: impl FnOnce(&Cargo, &TestCase, &Path, &Path), reports: impl FnOnce(&Path, &Path, &Memory, &str, [&Traced; 2]) -> Vec<Traced>) {
+pub(super) fn run_fixture(check: impl FnOnce(&mut Cargo, &TestCase, &Path, &Path), reports: impl FnOnce(&Path, &Path, &Memory, &str, [&Traced; 2]) -> Vec<Traced>) {
     let Some(dir) = fixture() else { return };
     let top = dir.join("work");
     let first = top.join("a/target");
@@ -69,12 +69,13 @@ pub(super) fn run_fixture(check: impl FnOnce(&Cargo, &TestCase, &Path, &Path), r
     let tracer = tracer_fake::Fake::new([first_build, second_build].into_iter().chain(runs));
     let ctx = Execution {
         config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
-        tracked: &["hidden".to_owned()].into(), events: None, tools: None,
+        tracked: &["hidden", "sdk/include/header.h", "sdk/clang.cfg"].map(String::from).into(),
+        events: None, tools: None,
     };
-    let runner = Cargo::new(ctx, ctx.tracked).with_build_reads(&store);
+    let mut runner = Cargo::new(ctx, ctx.tracked).with_build_reads(&store);
     let config = &config.runners[0];
     runner.prebuild_cargo(&config.roots);
-    check(&runner, &TestCase::parse("r:a/test/suite::one", config).unwrap(), &first, &outside);
+    check(&mut runner, &TestCase::parse("r:a/test/suite::one", config).unwrap(), &first, &outside);
 }
 
 #[test]

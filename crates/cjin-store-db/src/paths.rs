@@ -17,6 +17,11 @@ impl Paths for Database {
                     let member = Row::new(&text_of(&row, "kind"), text_of(&row, "member"), text_of(&row, "member_hash"));
                     out.entry((text_of(&row, "name"), text_of(&row, "hash"))).or_default().push(member);
                 }
+                self.visit(store, "group", &[], |owners, ids, rows| {
+                    for owner in owners {
+                        out.insert(owner, ids.iter().map(|&i| rows[i].clone()).collect());
+                    }
+                })?;
                 Ok(out)
             })
             .map_err(|e| e.to_string())
@@ -27,20 +32,26 @@ impl Paths for Database {
     fn tests_for_paths(&self, name: &str, hash: Option<&str>) -> Result<BTreeSet<(String, String)>, String> {
         self.0
             .read(|store| {
-                let mut pairs = vec![("kind", "wt"), ("name", name)];
-                if let Some(hash) = hash {
-                    pairs.push(("hash", hash));
-                }
-                let rows = store.query("paths", Some(&all_eq("paths", &pairs)), &[], None, None).map_err(Db::kit)?;
-                let mut out: BTreeSet<(String, String)> = rows.iter().map(|r| (text_of(r, "test"), text_of(r, "key"))).collect();
+                let matches = |row: &Row| row.kind == cjin_rows::WT && row.name == name
+                    && hash.is_none_or(|h| h == row.hash);
+                let mut groups = BTreeSet::new();
                 let mut member = vec![("kind", "wt"), ("member", name)];
-                if let Some(hash) = hash {
-                    member.push(("member_hash", hash));
-                }
+                if let Some(hash) = hash { member.push(("member_hash", hash)); }
                 for group in store.query("groups", Some(&all_eq("groups", &member)), &[], None, None).map_err(Db::kit)? {
-                    let (gname, ghash) = (text_of(&group, "name"), text_of(&group, "hash"));
-                    let via = [("kind", "group"), ("name", gname.as_str()), ("hash", ghash.as_str())];
-                    for r in store.query("paths", Some(&all_eq("paths", &via)), &[], None, None).map_err(Db::kit)? {
+                    groups.insert(Row::new(cjin_rows::GROUP, text_of(&group, "name"), text_of(&group, "hash")));
+                }
+                self.visit(store, "group", &[], |owners, ids, rows| {
+                    if ids.iter().any(|&i| matches(&rows[i])) {
+                        groups.extend(owners.into_iter().map(|(n, h)| Row::new(cjin_rows::GROUP, n, h)));
+                    }
+                })?;
+                let mut out = self.select_inputs(store, |r| matches(r) || groups.contains(r))?;
+                let mut pairs = vec![("kind", "wt"), ("name", name)];
+                if let Some(hash) = hash { pairs.push(("hash", hash)); }
+                let direct = all_eq("paths", &pairs);
+                let via = groups.iter().map(|g| all_eq("paths", &[("kind", &g.kind), ("name", &g.name), ("hash", &g.hash)]));
+                for which in std::iter::once(direct).chain(via) {
+                    for r in store.query("paths", Some(&which), &[], None, None).map_err(Db::kit)? {
                         out.insert((text_of(&r, "test"), text_of(&r, "key")));
                     }
                 }
@@ -48,23 +59,4 @@ impl Paths for Database {
             })
             .map_err(|e| e.to_string())
     }
-}
-/// Stores group (`name`, `hash`)'s members, inside the caller's transaction.
-pub(super) fn save_group(
-    store: &dyn ccsrv_db::persistence_kit::RowStore,
-    name: &str,
-    hash: &str,
-    members: &[Row],
-) -> Result<(), ccsrv_db::DbError> {
-    for m in members {
-        let fields = [
-            ("name", name),
-            ("hash", hash),
-            ("kind", m.kind.as_str()),
-            ("member", m.name.as_str()),
-            ("member_hash", m.hash.as_str()),
-        ];
-        store.upsert("groups", values(&fields, &[]), &keys(&["name", "hash", "kind", "member"])).map_err(Db::kit)?;
-    }
-    Ok(())
 }

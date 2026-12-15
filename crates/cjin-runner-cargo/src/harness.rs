@@ -1,5 +1,6 @@
 //! A private test harness can run after another build replaces the shared target.
 use super::{artifacts::Artifacts, rows_from_dep_info, validated_copy, Cargo, CargoBuild, Row, RunError, TestCase, TestKind};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -30,9 +31,10 @@ impl Artifacts {
 
     /// Only rustdoc and tests that may launch a workspace product still need shared files.
     /// A first launch can cross package boundaries before it has a recorded producer.
-    pub(super) fn stage_private(&mut self, runner: &Cargo, cases: &[(TestCase, Vec<String>)]) -> Result<(), String> {
+    pub(super) fn stage_private(&mut self, runner: &Cargo, cases: &[(TestCase, Vec<String>)]) -> Result<BTreeSet<String>, String> {
+        let mut exclusive = BTreeSet::new();
         if self.locks.is_empty() {
-            return Ok(());
+            return Ok(exclusive);
         }
         let last = cases.iter().rev().find(|(case, _)| matches!(case.kind, TestKind::Cargo { .. }));
         for (dir, lock) in &mut self.locks {
@@ -42,10 +44,23 @@ impl Artifacts {
             }
         }
         let builds = runner.builds.lock().unwrap_or_else(|e| e.into_inner());
-        let mut docs = std::collections::BTreeMap::new();
+        let mut docs = BTreeMap::new();
+        let mut nested = BTreeMap::new();
         for (case, _) in cases {
             let TestKind::Cargo { root, kind, target, .. } = &case.kind else { continue };
             let Some(Ok(build)) = builds.get(root) else { continue };
+            // rustc records env!("CARGO") for the whole harness. Read it once before releasing
+            // the target lock. Nested Cargo pools compete for the same 30 second test budget.
+            if runner.parallel && kind != "doc" {
+                let binary = build.binary(root, kind, target)?;
+                if *nested.entry(binary).or_insert_with(|| {
+                    std::fs::read_to_string(binary.with_extension("d")).is_ok_and(|info| {
+                        info.lines().any(|line| line.starts_with("# env-dep:CARGO="))
+                    })
+                }) {
+                    exclusive.insert(case.id.clone());
+                }
+            }
             let dir = super::snapshot::resolved(&build.target_dir);
             if self.locks.get(&dir).is_some_and(|lock| lock.last_use.is_some()) {
                 continue;
@@ -60,7 +75,7 @@ impl Artifacts {
             lock.last_use = lock.last_use.take().or_else(|| docs.remove(dir));
             lock.last_use.is_some()
         });
-        Ok(())
+        Ok(exclusive)
     }
 
     /// Check the build inputs and the private image again for each execution.

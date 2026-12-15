@@ -69,33 +69,26 @@ impl History for Database {
         }).map_err(|e| e.to_string())
     }
 
-    /// Stores the feedback as a finding whose id is the hash of its kind and tests, so the same feedback is kept once.
-    fn save_feedback(&self, kind: &str, tests: &[String], message: &str) -> Result<(), String> {
-        let joined = tests.join("\n");
-        let id = feedback_id(kind, &joined);
-        self.0
-            .write(|store| {
-                let row = values(
-                    &[("id", &id), ("kind", kind), ("test", ""), ("files", &joined), ("message", message)],
-                    &[("time", now_ms())],
-                );
-                store.upsert("findings", row, &keys(&["id"])).map(|_| ()).map_err(Db::kit)
-            })
-            .map_err(|e| e.to_string())
-    }
-
-    /// Appends a finding: its kind (`slow`, `over-broad`, `error`, `disputed`, `gap`), the test, the files and the message.
-    fn save_finding(&self, kind: &str, test: &str, files: &[String], message: &str) -> Result<(), String> {
-        self.0
-            .write(|store| {
-                let (id, files) = (new_id(), files.join("\n"));
-                let row = values(
-                    &[("id", &id), ("kind", kind), ("test", test), ("files", &files), ("message", message)],
-                    &[("time", now_ms())],
-                );
-                store.insert("findings", row).map(|_| ()).map_err(Db::kit)
-            })
-            .map_err(|e| e.to_string())
+    fn save_findings(&self, findings: &[Finding]) -> Result<(), String> {
+        if findings.is_empty() { return Ok(()); }
+        let rows: Vec<_> = findings.iter().map(|finding| {
+            let (id, kind, test, files, message) = match finding {
+                Finding::Feedback { kind, tests, message } => {
+                    let joined = tests.join("\n");
+                    (feedback_id(kind, &joined), *kind, "", joined, message)
+                }
+                Finding::Event { kind, test, files, message } => (new_id(), *kind, *test, files.join("\n"), message),
+            };
+            values(&[("id", &id), ("kind", kind), ("test", test), ("files", &files), ("message", message)],
+                &[("time", now_ms())])
+        }).collect();
+        let key = keys(&["id"]);
+        self.0.write(|store| {
+            for row in rows {
+                store.upsert("findings", row, &key).map_err(Db::kit)?;
+            }
+            Ok(())
+        }).map_err(|e| e.to_string())
     }
 
     /// Appends the invocation's row.

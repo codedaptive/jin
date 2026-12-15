@@ -13,8 +13,10 @@ pub(super) fn all_eq(table: &str, pairs: &[(&str, &str)]) -> StoragePredicate {
     StoragePredicate::And(pairs.iter().map(|(c, v)| eq(table, c, v)).collect())
 }
 
+pub(super) type Values = BTreeMap<String, TypedValue>;
+
 /// A row of text and integer values.
-pub(super) fn values(text: &[(&str, &str)], ints: &[(&str, i64)]) -> BTreeMap<String, TypedValue> {
+pub(super) fn values(text: &[(&str, &str)], ints: &[(&str, i64)]) -> Values {
     let mut row = BTreeMap::new();
     for (c, v) in text {
         row.insert(c.to_string(), TypedValue::Text(v.to_string()));
