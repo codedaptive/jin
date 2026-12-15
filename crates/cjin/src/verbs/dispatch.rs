@@ -28,18 +28,19 @@ pub(crate) fn dispatch(args: &[String]) -> i32 {
         "tests-for" => super::tests_for::tests_for(rest),
         "forget" => super::forget::forget(rest),
         "show" => super::show::show(rest),
-        "version" | "--version" | "-V" => {
-            // The build id comes from CJIN_BUILD at release build time only (spec section 15: test builds embed no
-            // repository identification).
-            println!("cjin {} ({})", env!("CARGO_PKG_VERSION"), option_env!("CJIN_BUILD").unwrap_or("dev"));
-            0
-        }
-        "help" | "--help" | "-h" => {
-            println!("{USAGE}");
-            0
-        }
+        "version" | "--version" | "-V" => version(false),
+        "help" | "--help" | "-h" => version(true),
         other => usage(&format!("unknown verb {other}.")),
     }
+}
+
+/// Print Cargo's version and the release build ID, followed by usage for help requests.
+fn version(with_usage: bool) -> i32 {
+    println!("cjin {} ({})", env!("CARGO_PKG_VERSION"), option_env!("CJIN_BUILD").unwrap_or("dev"));
+    if with_usage {
+        println!("{USAGE}");
+    }
+    0
 }
 
 fn usage(why: &str) -> i32 {

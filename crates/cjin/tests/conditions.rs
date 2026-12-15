@@ -1,12 +1,31 @@
 use std::process::Command;
+
+/// Use the release under acceptance when supplied. Cargo may replace its debug executable during a proof.
+fn cjin() -> Command {
+    Command::new(std::env::var_os("CJIN_BIN").unwrap_or_else(|| env!("CARGO_BIN_EXE_cjin").into()))
+}
+
 #[test]
-fn usage_and_missing_reason_have_distinct_exits() {
-    // Use the release under acceptance when supplied. Cargo may replace its debug executable during a proof.
-    let binary = std::env::var_os("CJIN_BIN").unwrap_or_else(|| env!("CARGO_BIN_EXE_cjin").into());
-    let help = Command::new(&binary).arg("--help").output().unwrap();
-    assert!(help.status.success());
-    assert!(String::from_utf8_lossy(&help.stdout).contains("tests-for"));
-    let bad = Command::new(&binary).args(["prove", "--tool-changed"]).output().unwrap();
+fn version_and_help_identify_the_cargo_release() {
+    for flag in ["--version", "--help"] {
+        let output = cjin().arg(flag).output().unwrap();
+        assert!(output.status.success(), "{flag}: {output:?}");
+        let text = String::from_utf8(output.stdout).unwrap();
+        let mut lines = text.lines();
+        let mut header = lines.next().unwrap().split_whitespace();
+        assert_eq!(header.next(), Some("cjin"));
+        assert_eq!(header.next(), Some(env!("CARGO_PKG_VERSION")));
+        if flag == "--help" {
+            assert!(lines.any(|line| line.contains("tests-for")));
+        } else {
+            assert!(lines.next().is_none());
+        }
+    }
+}
+
+#[test]
+fn tool_change_without_a_reason_is_refused() {
+    let bad = cjin().args(["prove", "--tool-changed"]).output().unwrap();
     assert_eq!(bad.status.code(), Some(3));
     assert!(String::from_utf8_lossy(&bad.stderr).contains("--because"));
 }
