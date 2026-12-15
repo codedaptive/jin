@@ -93,7 +93,7 @@ fn fake_lists_and_runs_one_case() {
     let row = Row::new(DECL, "platform", cjin_evaluator::platform());
     let result = TestRun {
         input_gap: 0,
-        leftovers: vec![], imports: vec![],
+        leftovers: vec![],
         outcome: "pass".into(),
         why: String::new(),
         output: String::new(),

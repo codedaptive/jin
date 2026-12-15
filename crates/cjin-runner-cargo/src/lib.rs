@@ -102,22 +102,14 @@ impl Runner for Cargo<'_> {
         self.trace(cases, &names)
     }
 }
-/// The rows every cargo test of `root` shares: its manifest, the workspace manifest, the lock file, the toolchain
-/// pin, cargo's configuration, rustc's version and the platform.
+/// The rows every cargo test of `root` shares: its manifest, the workspace manifest, cargo's configuration, the
+/// build flags and the platform. The lock file, the toolchain pin and rustc's version are not among them: a new
+/// compiler or package makes no result stale.
 fn build_level_rows(ctx: &Execution<'_>, root: &str) -> Vec<Row> {
-    let mut rows: Vec<Row> = [
-        format!("{root}/Cargo.toml"),
-        "Cargo.toml".into(),
-        "Cargo.lock".into(),
-        "rust-toolchain.toml".into(),
-        "rust-toolchain".into(),
-        ".cargo/config.toml".into(),
-        ".cargo/config".into(),
-    ]
-    .iter()
-    .map(|f| ctx.evaluator.now(WT, f))
-    .collect();
-    rows.push(ctx.evaluator.now(DECL, "version:rustc -vV"));
+    let mut rows: Vec<Row> = [format!("{root}/Cargo.toml"), "Cargo.toml".into(), ".cargo/config.toml".into(), ".cargo/config".into()]
+        .iter()
+        .map(|f| ctx.evaluator.now(WT, f))
+        .collect();
     rows.extend(rebuild::flags(ctx).iter().map(|key| ctx.evaluator.now(cjin_rows::ENV, key)));
     rows.push(ctx.evaluator.now(DECL, "platform"));
     rows

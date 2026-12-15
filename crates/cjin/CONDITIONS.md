@@ -4,7 +4,9 @@ Program. The binary exports no Rust API. The executable test checks the CLI befo
 
 | Public operation | Condition | Test |
 |---|---|---|
-| `cjin` | Help succeeds. A tool change without a reason exits 3 and explains the flag. | `usage_and_missing_reason_have_distinct_exits` |
+| `cjin` | Help succeeds. | `version_and_help_identify_the_cargo_release` |
+| `cjin prove --level` | A missing level word exits 3 and explains the flag. | `level_without_a_word_is_refused` |
+| `cjin prove --level` | Only the roots of the level are listed; a root with no level is refused by name before any listing. | `level::level_lists_only_its_roots_and_refuses_a_root_with_no_level` |
 
 ## J4 crate map
 
@@ -16,7 +18,6 @@ A zero in an adapter or stand-in means the shared suite exercises it. Each crate
 | [cjin](../cjin/CONDITIONS.md) | Program | 18 | 1 |
 | [cjin-cases](../cjin-cases/CONDITIONS.md) | Data | 2 | 2 |
 | [cjin-config](../cjin-config/CONDITIONS.md) | Pure logic | 2 | 2 |
-| [cjin-depth](../cjin-depth/CONDITIONS.md) | Pure logic | 3 | 3 |
 | [cjin-diff](../cjin-diff/CONDITIONS.md) | Pure logic | 2 | 3 |
 | [cjin-discovery](../cjin-discovery/CONDITIONS.md) | Logic | 2 | 4 |
 | [cjin-evaluator](../cjin-evaluator/CONDITIONS.md) | Implementation | 9 | 6 |

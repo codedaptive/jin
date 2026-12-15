@@ -31,11 +31,9 @@ fn load_config(top: &Path) -> Result<JinConfig, String> {
     config_from_text(&text, &path)
 }
 
-/// Only the current runner declaration can identify a Python environment.
+/// The evaluator knows which test files run one case per process.
 fn environments(config: &JinConfig, evaluator: Evaluator) -> Evaluator {
-    let programs = config.runners.iter().filter(|r| r.kind == "pytest")
-        .map(|r| (r.name.clone(), r.program.clone().unwrap_or_else(|| "python3".into())));
-    evaluator.with_python(programs, &config.caller_env).with_isolation(&config.feedback.per_case)
+    evaluator.with_isolation(&config.feedback.per_case)
 }
 
 /// The context of the worktree holding the current folder. Only errors marked `3:` are refusals.

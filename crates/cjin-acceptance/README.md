@@ -25,7 +25,7 @@ mkdir -p "$CJIN_STATE_DIR/runner"
 cp "$CJIN_BIN" "$CJIN_STATE_DIR/runner/cjin"
 export CJIN_BIN="$CJIN_STATE_DIR/runner/cjin"
 while :; do
-    "$CARGO_TARGET_DIR/release/cjin" prove --record
+    "$CARGO_TARGET_DIR/release/cjin" prove
     code=$?
     [ "$code" = 5 ] || break
 done

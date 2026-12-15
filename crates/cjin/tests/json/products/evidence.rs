@@ -3,7 +3,7 @@ use super::*;
 
 #[test]
 fn a_doc_test_replaces_a_matching_unversioned_203_observation() {
-    use cjin_store::{Batches, Observations, SavedRun};
+    use cjin_store::{Observations, SavedRun};
     let fixture = Fixture::new();
     let top = fixture.0.join("project");
     workspace(&top, App::Docs);
@@ -18,15 +18,14 @@ fn a_doc_test_replaces_a_matching_unversioned_203_observation() {
     let test = "rs:app/doc/lib::app/src/lib.rs - n (line 1)";
     db.save_run(&SavedRun {
         test, key: &cjin_rows::registration_key(&rows), rows: &rows, outcome: "fail", duration_ms: 1,
-        caller: "cjin", imports: &[], group: None, output: "", platform: &platform,
+        caller: "cjin", group: None, output: "", platform: &platform,
     }).unwrap();
-    db.set_recorded(&platform, 1).unwrap();
-    let run = prove(&fixture, true, 0);
+    let run = prove(&fixture, 0);
     assert_eq!(run["tests"][0]["test"], test);
     assert_eq!(run["tests"][0]["why"], serde_json::json!(["missing Cargo build inputs"]));
     assert!(run["findings"].to_string().contains("Reopened 1 test."), "{run}");
     assert_eq!(run["ran"], 1);
-    assert_eq!(prove(&fixture, false, 0)["answered"], 1);
+    assert_eq!(prove(&fixture, 0)["answered"], 1);
 }
 
 #[test]
@@ -43,7 +42,7 @@ fn a_script_must_not_certify_a_program_cargo_replaces_later() {
         assert!(std::process::Command::new("../target/debug/visitor").status().unwrap().success());"#);
     fs::write(top.join("app/build.rs"), script).unwrap();
     fs::write(top.join("app/src/main.rs"), MAIN.replace("v1", "v2")).unwrap();
-    let run = prove(&fixture, true, 4);
+    let run = prove(&fixture, 4);
     assert!(run["refusal"].as_str().unwrap().contains("visitor during its replacement"), "{run}");
     assert_eq!(run["ran"], 0);
 }

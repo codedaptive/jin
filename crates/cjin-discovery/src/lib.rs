@@ -34,7 +34,7 @@ pub fn discover_all<'a>(
     let mut found_stored = std::collections::HashMap::new();
     let mut to_build = Vec::new();
     for runner in configs {
-        for root in &runner.roots {
+        for root in runner.roots.iter().map(|r| &r.path) {
             let source = format!("{}:{root}", runner.name);
             let matching = matching_inventory(db, &source, current)?;
             if matching.is_none() && runner.kind == "cargo" {
@@ -45,7 +45,7 @@ pub fn discover_all<'a>(
     }
     prebuild(&to_build);
     for runner in configs {
-        for root in &runner.roots {
+        for root in runner.roots.iter().map(|r| &r.path) {
             let source = format!("{}:{root}", runner.name);
             let matching = found_stored.remove(&source).flatten();
             let (ids, excluded) = match matching {

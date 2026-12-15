@@ -53,7 +53,7 @@ fn fixture(errors: &[(&str, RunError)], expected: &[&str], calls: &[&str], exit:
                 why: String::new(),
                 output: String::new(),
                 duration_ms: 20,
-                leftovers: vec![], imports: vec![],
+                leftovers: vec![],
                 rows: vec![Row::new(WT, &case.id, "h")],
                 group: None,
             }])

@@ -23,7 +23,7 @@ fn registration_and_reverse_index() {
     })
 }
 #[test]
-fn inventory_and_platform_are_scoped() {
+fn inventories_are_scoped_by_source() {
     both(|db| {
         let rows = [Row::new(WT, "file", "v")];
         db.save_inventory("src", "key", &rows, &["a".into()], &["skip".into()]).unwrap();
@@ -33,9 +33,6 @@ fn inventory_and_platform_are_scoped() {
         assert_eq!(inv.rows, rows);
         assert_eq!(inv.tests, ["a"]);
         assert_eq!(inv.ignored, ["skip"]);
-        db.set_recorded("p", 1).unwrap();
-        assert!(db.is_recorded("p").unwrap());
-        assert!(!db.is_recorded("q").unwrap());
     })
 }
 #[test]
@@ -64,46 +61,6 @@ fn feedback_replaces_and_findings_append() {
         })
         .unwrap();
     })
-}
-
-#[test]
-fn import_feedback_replaces_only_the_same_registration_and_never_becomes_an_input() {
-    both(|db| {
-        let rows = [Row::new(WT, "t", "hash")];
-        let edges = [("t".to_owned(), "a".to_owned())];
-        for key in ["first", "second"] {
-            let mut saved = run(key, "pass", &rows);
-            saved.imports = &edges;
-            db.save_run(&saved).unwrap();
-        }
-        db.save_run(&run("second", "pass", &rows)).unwrap();
-        let registrations = db.all_registrations().unwrap();
-        assert_eq!(registrations.latest_key["a"], "second");
-        assert!(db.imports_for(&[("a", &registrations.latest_key["a"])]).unwrap().is_empty());
-        assert_eq!(db.imports_for(&[("a", "first")]).unwrap()["a"], edges);
-        assert_eq!(db.rows_of("a", "first").unwrap(), rows);
-        db.changed_registrations(&|row| {
-            assert_eq!(row, &rows[0]);
-            row.hash.clone()
-        })
-        .unwrap();
-    })
-}
-
-#[test]
-fn feedback_reads_only_the_requested_test_and_key() {
-    both(|db| {
-        for (test, key) in [("a", "old"), ("a", "latest"), ("b", "latest")] {
-            let edges = [(test.to_owned(), key.to_owned())];
-            let mut saved = run(key, "pass", &[]);
-            saved.test = test;
-            saved.imports = &edges;
-            db.save_run(&saved).unwrap();
-        }
-        let imports = db.imports_for(&[("a", "latest")]).unwrap();
-        assert_eq!(imports.len(), 1);
-        assert_eq!(imports["a"], [("a".into(), "latest".into())]);
-    });
 }
 
 #[test]

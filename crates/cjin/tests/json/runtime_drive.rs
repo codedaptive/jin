@@ -50,22 +50,11 @@ impl Runtime {
 
     fn record(&self) {
         self.runner(&format!("{NAME:?}"));
-        assert_eq!(self.state.run(&["prove", "--record"], 0)["ran"], 1);
+        assert_eq!(self.state.run(&["prove"], 0)["ran"], 1);
     }
 
     fn output(&self) -> String {
         fs::read_to_string(self.dir.0.join("output")).unwrap()
-    }
-
-    fn copy(&self) -> PathBuf {
-        fs::read_link(self.tools.join(NAME)).unwrap()
-    }
-
-    fn replace(&self) {
-        let modified = self.program.metadata().unwrap().modified().unwrap();
-        assert_eq!(ONE.len(), TWO.len());
-        self.install(TWO);
-        fs::File::options().write(true).open(&self.program).unwrap().set_modified(modified).unwrap();
     }
 }
 
@@ -81,7 +70,7 @@ fn path_search_records_the_installed_program() {
 fn full_path_records_the_installed_program() {
     let tool = Runtime::new(ONE);
     tool.runner(&format!("{:?}", tool.program));
-    assert_eq!(tool.state.run(&["prove", "--record"], 0)["ran"], 1);
+    assert_eq!(tool.state.run(&["prove"], 0)["ran"], 1);
     assert_eq!(tool.output(), "one\n");
     registered(&tool.state, &tool.program, 1);
 }
@@ -101,35 +90,13 @@ fn unchanged_program_reuses_the_answer() {
 }
 
 #[test]
-fn replacement_gets_a_new_copy() {
-    let tool = Runtime::new(ONE);
-    tool.record();
-    let first = tool.copy();
-    tool.replace();
-    tool.state.run(&["prove"], 0);
-    let second = tool.copy();
-    assert_ne!(first.parent(), second.parent());
-    assert!(first.is_file() && second.is_file());
-}
-
-#[test]
-fn same_size_and_mtime_replacement_reruns() {
-    let tool = Runtime::new(ONE);
-    tool.record();
-    tool.replace();
-    assert_eq!(tool.state.run(&["prove"], 0)["ran"], 1);
-    assert_eq!(tool.output(), "two\n");
-    registered(&tool.state, &tool.program, 1);
-}
-
-#[test]
 fn shebang_preserves_interpreter_optional_argument_script_and_caller_arguments() {
     let tool = Runtime::new(ONE);
     let script = tool.dir.0.join("script");
     fs::write(&script, format!("#!{} two words\n", tool.program.display())).unwrap();
     fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
     tool.runner(&format!("{script:?}, 'a', 'b'"));
-    tool.state.run(&["prove", "--record"], 0);
+    tool.state.run(&["prove"], 0);
     assert_eq!(tool.output(), format!("one\n{}\ntwo words\n{}\na\nb\n", tool.program.display(), script.display()));
     registered(&tool.state, &tool.program, 1);
 }
@@ -140,7 +107,7 @@ fn repeated_launch_reuses_a_verified_image() {
     tool.state.pytest(1, &format!(r#"import subprocess
     for _ in range(2):
         assert subprocess.check_output([{program:?}]) == b"one\n""#, program = tool.program));
-    tool.state.run(&["prove", "--record"], 0);
+    tool.state.run(&["prove"], 0);
     let copy = tool.tools.join(".hardened").join(cjin_rows::program_hash(ONE)).join(NAME);
     let hash = fs::read_to_string(copy.with_added_extension("sha256")).unwrap();
     assert_eq!(hash, cjin_rows::program_hash(&fs::read(copy).unwrap()));

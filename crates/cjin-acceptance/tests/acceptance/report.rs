@@ -26,7 +26,7 @@ impl Repo {
     /// Establish a known passing inventory before making the change under test.
     pub fn record(&self, count: usize) -> Value {
         self.commit();
-        let report = self.json(&["prove", "--record"], 0);
+        let report = self.json(&["prove"], 0);
         counts(&report, count, count);
         report
     }

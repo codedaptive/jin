@@ -1,9 +1,8 @@
 # How Jin 2.0 records tests
 
-Run `cjin prove --record` after you [configure the runners](../README.md#first-recording).
+Run `cjin prove` after you [configure the runners](../README.md#first-run).
 Jin asks each runner to list its tests. Together those lists form the **inventory**.
-Recording gives every test in the inventory an outcome on this machine and platform.
-A recording can be complete even if a test failed.
+A test with no stored result has not run yet, so `cjin prove` runs it.
 
 ## What makes a test run again
 
@@ -52,29 +51,15 @@ Changing the setting makes Jin check the cases again under the new policy.
 
 If a small edit still selects many tests, inspect `cjin show`. A shared
 build dependency or a fixture loaded by every case can explain the selection.
-Jin also flags slow tests and long chains of dependencies. To keep the findings
+Jin also flags slow tests. To keep the findings
 and omit the suggested fixes, set `recommendations = false` under `[feedback]`.
 
-## What the Python environment fingerprint includes
+## What never makes a test run again
 
-A **fingerprint** is a hash that represents the Python environment. Jin
-computes one for each pytest runner and shares it across that runner's
-workers. It includes the interpreter executable and version, the order of
-the directories Python searches for imports, installed package records
-and file metadata. Jin still tracks files in the repository individually.
-
-Jin checks the fingerprint again at the end of a proof. Changing interpreters,
-installing a package or changing import order can affect all tests that use
-that runner. If Jin reports that only the environment changed, explain the
-change when you run the affected tests.
-
-```sh
-cjin prove --tool-changed --because "Changed the Python interpreter"
-```
-
-Jin's own release number is separate from test inputs. An upgrade can reuse
-earlier results when they contain the required inputs. If Jin reports that
-a previous recording lacks a Python fingerprint, resume with `cjin prove --record`.
+A stored result goes stale only when its code or its test is edited. Files
+and programs outside the repository, tool versions, the lock file, the
+toolchain pin and the Python environment are not inputs: a new compiler,
+tool or package makes no result stale.
 
 ## How Jin traces programs on macOS
 
@@ -94,19 +79,14 @@ A program that requires special permissions in its signature (entitlements)
 can prevent copying. If Jin cannot account for the program, it leaves the
 affected work pending and identifies the program in the diagnostic.
 
-## Finishing a recording
-
-Jin records in batches with one worker by default. To record independent
-files in parallel, set `CJIN_RECORD_JOBS` to a positive integer. Jin caps
-the worker count at the parallelism the operating system reports. Ordinary
-proofs and tool changes use one worker.
+## Finishing a run
 
 | Situation | What to do |
 | --- | --- |
-| Exit `5` or an interrupted recording | Repeat `cjin prove --record`. Jin reuses completed results that still match. |
+| Exit `5` or an interrupted run | Repeat `cjin prove`. Jin reuses completed results that still match. |
 | A runner could not finish listing tests | Fix the reported cause and resume. Jin keeps the source pending until it has a complete list. |
 | A tracing fault affected one test | Check the diagnostic and correct the tracing problem. Other work can finish without giving that test a result. |
-| A test failed | Inspect `cjin show`, fix the cause and run `cjin prove` once recording is complete. |
+| A test failed | Inspect `cjin show`, fix the cause and run `cjin prove` again. |
 
 Use `cjin show --gaps` to see pending tests and source files that no recorded
 test reads. Use `cjin proven` to check whether the working tree is proven

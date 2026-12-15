@@ -57,55 +57,6 @@ fn caller_environment_is_a_listing_input() {
 }
 
 #[test]
-fn cached_absolute_import_skips_frame_path_and_name_lookups() {
-    fixture("pytest", &["sample/test_a.py", "helper.py"], |ctx| {
-        let test = r#"import importlib.util, os, sys
-def test_one():
-    import helper
-    def unexpected(*args):
-        raise AssertionError("cached import repeated a lookup")
-    saved = sys._getframe, os.path.abspath, importlib.util.resolve_name
-    try:
-        sys._getframe = os.path.abspath = importlib.util.resolve_name = unexpected
-        import helper
-    finally:
-        sys._getframe, os.path.abspath, importlib.util.resolve_name = saved
-"#;
-        std::fs::write(ctx.evaluator.top().join("sample/test_a.py"), test).unwrap();
-        std::fs::write(ctx.evaluator.top().join("helper.py"), "").unwrap();
-        let case = TestCase::parse(ID, &ctx.config.runners[0]).unwrap();
-        let result = Pytest(ctx).run(&case).unwrap();
-        assert_eq!(result.outcome, "pass", "{}", result.output);
-        assert_eq!(result.imports, [("sample/test_a.py".into(), "helper.py".into())]);
-    });
-}
-
-#[test]
-fn relative_module_filenames_follow_the_working_directory() {
-    let files = ["sample/test_a.py", "helper.py", "sample/helper.py"];
-    fixture("pytest", &files, |ctx| {
-        let test = r#"import os, sys, types
-def test_one():
-    helper = types.ModuleType('relative_helper')
-    helper.__file__ = 'helper.py'
-    sys.modules['relative_helper'] = helper
-    for directory in ('.', 'sample'):
-        os.chdir(directory)
-        with open('helper.py') as source:
-            source.read()
-        import relative_helper
-"#;
-        for (file, body) in files.iter().zip([test, "first", "second"]) {
-            std::fs::write(ctx.evaluator.top().join(file), body).unwrap();
-        }
-        let result = passing(ctx, ID);
-        for file in &files[1..] {
-            assert!(result.imports.contains(&(files[0].into(), (*file).into())), "{:?}", result.imports);
-        }
-    });
-}
-
-#[test]
 fn listing_registers_only_observed_session_keys_and_keeps_regular_declarations() {
     fixture("pytest", &[], |ctx| {
         let mut config = ctx.config.clone();

@@ -34,9 +34,9 @@ interpreter with pytest installed if it differs from python3.
 
 ## Record and prove
 
-Run `cjin prove --record` once per machine and platform. Cargo and pytest
-normally record cases in the same file together, with shared inputs and
-individual outcomes. Jin stores results in a local SQLite database shared
+`cjin prove` runs every test with no stored result. A stored result goes stale
+only when its code or its test is edited. Cargo and pytest normally run cases
+in the same file together, with shared inputs and individual outcomes. Jin stores results in a local SQLite database shared
 by clones and worktrees of the repository on this machine.
 
 - `cjin prove --plan` previews the selection. A plan establishes no proof.

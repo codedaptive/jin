@@ -64,19 +64,6 @@ fn forget_only_selected_keys() {
     })
 }
 #[test]
-fn claims_exclude_live_owners_only() {
-    both(|db| {
-        db.claim_batch("record", 1, &|_| true).unwrap();
-        db.release_batch("record", 2).unwrap();
-        assert!(db.claim_batch("record", 2, &|_| true).is_err());
-        db.claim_batch("tool-changed", 2, &|_| true).unwrap();
-        db.claim_batch("record", 2, &|_| false).unwrap();
-        db.release_batch("record", 2).unwrap();
-        db.claim_batch("record", 1, &|_| true).unwrap();
-    })
-}
-
-#[test]
 fn only_a_new_attempt_changes_a_tests_fault_or_retires_its_finding() {
     both(|db| {
         let first: Faults = [("a".into(), "missing".into()), ("b".into(), "lost".into())].into();

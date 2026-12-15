@@ -67,12 +67,12 @@ both!(next_recording_skips_the_editor_until_its_input_changes, |lang| {
         "value = open('data').read()\n    if value != 'fixed': open('data', 'w').write(value + '!')");
     lang.add(&repo, "z", "", "pass");
     repo.commit();
-    let first = repo.json(&["prove", "--record"], 3);
+    let first = repo.json(&["prove"], 3);
     assert_eq!(first["ran"], 1, "{first}");
     assert_eq!(first["remaining"], 1);
     let peer = report::test(&first, &lang.id("z"));
     assert_eq!(peer["outcome"], "pass");
-    let second = repo.json(&["prove", "--record"], 3);
+    let second = repo.json(&["prove"], 3);
     assert_eq!(second["ran"], 0, "{second}");
     assert_eq!(second["answered"], 1);
     assert_eq!(report::test(&second, &lang.id("z"))["result_id"], peer["result_id"]);
@@ -83,7 +83,7 @@ both!(next_recording_skips_the_editor_until_its_input_changes, |lang| {
     assert!(gaps.contains(&lang.id("a")) && gaps.contains("data changed while"), "{gaps}");
     repo.json(&["proven"], 1);
     repo.write("data", "fixed");
-    let fixed = repo.json(&["prove", "--record"], 0);
+    let fixed = repo.json(&["prove"], 0);
     report::counts(&fixed, 2, 1);
     assert!(!repo.text(&["show", "--gaps"], 0).contains(&lang.id("a")));
     repo.prove(2, &[]);

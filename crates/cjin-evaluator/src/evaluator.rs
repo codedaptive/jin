@@ -1,6 +1,6 @@
 //! A row's hash now.
 
-use super::{list_state::list_state, version_of::version_of};
+use super::list_state::list_state;
 use super::{path_state::path_state, platform};
 use cjin_rows::{session, Row, DECL, ENV, LIST, OUT, STAT, WT};
 use std::collections::{BTreeSet, HashMap};
@@ -12,7 +12,6 @@ use std::sync::Mutex;
 /// always against this machine.
 pub struct Evaluator {
     pub(super) separate: BTreeSet<String>,
-    pub(super) python: super::python::Python,
     pub(super) top: PathBuf,
     pub(super) private: Option<PathBuf>,
     // Each recording worker resets only its own view before and after a trace.
@@ -26,7 +25,7 @@ pub struct Evaluator {
 impl Evaluator {
     /// Evaluates the worktree with filesystem listings.
     pub fn new(top: &Path) -> Evaluator {
-        Evaluator { separate: BTreeSet::new(), python: Default::default(), private: None, top: top.to_path_buf(), cache: Mutex::new(HashMap::new()),
+        Evaluator { separate: BTreeSet::new(), private: None, top: top.to_path_buf(), cache: Mutex::new(HashMap::new()),
             tracked: BTreeSet::new(), commit: None, visible: None }
     }
 
@@ -52,10 +51,17 @@ impl Evaluator {
         self
     }
 
-    /// Computes a plain row's hash and caches it until the next reset.
+    /// Computes a plain row's hash and caches it until the next reset. A row outside the code (`stored::kept`) and
+    /// a session variable keep their stored hash, so neither ever makes a result stale.
     pub fn current(&self, row: &Row) -> String {
-        // Old blanket declarations carry no evidence of a lookup. Each stored
-        // value must match itself, even when several logins share the cache.
+        if super::stored::kept(row) {
+            return row.hash.clone();
+        }
+        self.fresh(row)
+    }
+
+    /// A row's hash now, read again even for a row outside the code; a session variable keeps its stored hash.
+    pub(super) fn fresh(&self, row: &Row) -> String {
         if row.kind == ENV && session::volatile(&row.name) {
             return row.hash.clone();
         }
@@ -89,12 +95,6 @@ impl Evaluator {
     fn machine(&self, row: &Row) -> String {
         match row.kind.as_str() {
             WT => path_state(&self.top.join(&row.name), false),
-            cjin_rows::PROGRAM => {
-                let path = Path::new(&row.name);
-                path.metadata().map_or_else(|_| cjin_rows::ABSENT.into(), |meta| {
-                    super::path_state::file_state(path, &meta, cjin_rows::program_hash)
-                })
-            }
             OUT => path_state(Path::new(&row.name), true),
             LIST => list_state(&self.top.join(&row.name)),
             STAT => exists_as(&self.top.join(&row.name)),
@@ -102,10 +102,7 @@ impl Evaluator {
                 |value| cjin_rows::program_hash(value.as_encoded_bytes())),
             ENV => std::env::var(&row.name).unwrap_or_else(|_| "-".to_string()),
             DECL if row.isolation_file().is_some() => Row::isolation(row.isolation_file().unwrap(), &self.separate, false).hash,
-            DECL if row.name.starts_with("python:") => self.python_hash(&row.name[7..]),
-            DECL if row.legacy_python() => "missing Python fingerprint".into(),
             DECL if row.name == "platform" => platform(),
-            DECL => row.name.strip_prefix("version:").map_or_else(|| "?".to_string(), version_of),
             _ => "?".to_string(),
         }
     }

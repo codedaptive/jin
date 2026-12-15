@@ -8,9 +8,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 impl RowSource for Evaluator {
-    fn python_environment(&self, runner: &str, program: &str, keep: &[String]) -> Result<cjin_rows::PythonEnvironment, String> {
-        self.inspect(runner, program, keep)
-    }
     fn top(&self) -> &Path {
         &self.top
     }
@@ -27,7 +24,7 @@ impl RowSource for Evaluator {
     /// `row` with its hash now.
     fn now(&self, kind: &str, name: &str) -> Row {
         let probe = Row::new(kind, name, "");
-        let hash = self.current(&probe);
+        let hash = self.fresh(&probe);
         Row::new(kind, name, hash)
     }
     /// The first worktree input (of the build rows taken before the run, or of what the run read) modified since

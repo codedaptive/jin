@@ -15,8 +15,6 @@ pub struct Discovery {
 pub struct TestRun {
     /// Untracked files or directories this test left in the worktree.
     pub leftovers: Vec<String>,
-    /// Registered imports for depth feedback only. These do not participate in the proof key.
-    pub imports: Vec<(String, String)>,
     /// Largest number of distinct runtime inputs missing from any case in the file.
     pub input_gap: usize,
     pub outcome: String,

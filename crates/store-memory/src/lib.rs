@@ -3,7 +3,7 @@ mod history;
 mod registrations;
 use cjin_rows::Row;
 use cjin_store::*;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 type Key = (String, String);
 #[derive(Default)]
@@ -11,20 +11,17 @@ struct State {
     seq: i64,
     runs: HashMap<Key, Vec<(Observation, bool, String)>>,
     rows: HashMap<Key, Vec<Row>>,
-    imports: HashMap<Key, Vec<(String, String)>>,
     index: HashMap<Key, (i64, i64)>,
     programs: HashMap<String, BTreeSet<String>>,
     builds: HashMap<Key, Vec<Row>>,
     groups: HashMap<Key, Vec<Row>>,
     inventories: BTreeMap<Key, StoredInventory>,
-    claims: HashMap<String, i64>,
-    recorded: HashSet<String>,
     faults: Faults,
     pending: PendingTests,
     findings: Vec<(String, String, Option<Vec<String>>)>,
     invocations: Vec<(String, String, String, i64, i64, i64, i64, i64)>,
 }
-/// Cloning a handle shares its history and claim table.
+/// Cloning a handle shares its history.
 #[derive(Clone, Default)]
 pub struct Memory(Arc<Mutex<State>>);
 impl Store for Memory {}
@@ -54,11 +51,6 @@ impl Observations for Memory {
             let key = (run.test.into(), run.key.into());
             state.index.insert(key.clone(), (run.duration_ms, time));
             state.rows.insert(key.clone(), run.rows.to_vec());
-            if run.imports.is_empty() {
-                state.imports.remove(&key);
-            } else {
-                state.imports.insert(key.clone(), run.imports.to_vec());
-            }
             if let Some((name, hash, members)) = run.group {
                 state.groups.insert((name.into(), hash.into()), members.to_vec());
             }

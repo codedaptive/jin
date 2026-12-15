@@ -79,7 +79,7 @@ fn a_different_ssh_socket_reopens_only_the_named_reader() {
     let prove = |args: &[&str], socket: &str, terminal: &str| {
         repo.json_with_env(args, 0, &[("SSH_AUTH_SOCK", socket), ("TERM_SESSION_ID", terminal)])
     };
-    report::counts(&prove(&["prove", "--record"], "one", "a"), 2, 2);
+    report::counts(&prove(&["prove"], "one", "a"), 2, 2);
     let changed = prove(&["prove"], "two", "b");
     report::counts(&changed, 2, 1);
     assert_eq!(report::test(&changed, &Python.id("reader"))["why"], serde_json::json!(["SSH_AUTH_SOCK"]));

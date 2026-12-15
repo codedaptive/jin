@@ -1,4 +1,4 @@
-//! The worker queue must isolate incomplete launches and keep record batches on file boundaries.
+//! The worker queue must isolate incomplete launches.
 use cjin_batch::Batch;
 use cjin_cases::{TestCase, TestKind};
 use cjin_report::Report;
@@ -9,18 +9,6 @@ use store_memory::Memory;
 fn case(file: &str, index: usize) -> (TestCase, Vec<String>) {
     let node = format!("{file}::test_{index}");
     (TestCase { id: format!("p:{node}"), runner: "p".into(), kind: TestKind::Pytest { node } }, vec![])
-}
-
-#[test]
-fn a_file_crossing_the_recording_limit_stays_whole() {
-    let mut cases: Vec<_> = (0..61).map(|n| case("wide.py", n)).collect();
-    cases.insert(1, case("other.py", 1));
-    let mut times = vec![1; 62];
-    times[1] = 5;
-    let batch = Batch::default();
-    assert_eq!(batch.recording_prefix(&mut cases, &mut times, 1), 61);
-    assert_eq!(cases[61].0.file(), "other.py");
-    assert_eq!(times[61], 5);
 }
 
 #[test]
@@ -42,7 +30,7 @@ fn configured_cases_and_incomplete_file_reports_use_individual_launches() {
 fn passed() -> TestRun {
     TestRun {
         input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
-        imports: vec![], leftovers: vec![], duration_ms: 1, rows: vec![], group: None,
+        leftovers: vec![], duration_ms: 1, rows: vec![], group: None,
     }
 }
 

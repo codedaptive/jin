@@ -77,9 +77,7 @@ fn a_late_output_error_rolls_back_the_entire_batch() {
 #[test]
 fn a_recorded_version_one_store_keeps_results_and_reverse_lookups_after_upgrade() {
     let dir = tempfile::tempdir().unwrap();
-    let old = open_store(dir.path(), "proof", Write).unwrap();
-    old.set_recorded("p", 1).unwrap();
-    drop(old);
+    drop(open_store(dir.path(), "proof", Write).unwrap());
     // Give the fixture the exact physical rows and schema ledger used by 2.0.5 and 2.0.6.
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     sql.execute_batch("DROP TABLE input_links; DROP TABLE input_sets; DROP TABLE input_blocks;
@@ -96,7 +94,6 @@ fn a_recorded_version_one_store_keeps_results_and_reverse_lookups_after_upgrade(
     let rows = [Row::new(WT, "module", "one")];
     for mode in [ReadOnly, Write, ReadOnly] {
         let db = open_store(dir.path(), "proof", mode).unwrap();
-        assert!(db.is_recorded("p").unwrap());
         assert_eq!(db.inventories_of("py").unwrap()[0].rows, rows);
         assert_eq!(db.rows_of("a", "old").unwrap(), rows);
         assert_eq!(db.all_observations().unwrap()[&("a".into(), "old".into())][0].id, "result");

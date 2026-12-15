@@ -18,7 +18,7 @@ impl Artifacts {
                 let Some(kind @ ("bin" | "example")) = t["kind"][0].as_str() else { continue };
                 let dir = if kind == "example" { debug.join("examples") } else { debug.clone() };
                 let path = dir.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
-                let configured = runner.ctx.config.runners.iter().any(|r| r.kind == "cargo" && r.roots.contains(&root));
+                let configured = runner.ctx.config.runners.iter().any(|r| r.kind == "cargo" && r.roots.iter().any(|t| t.path == root));
                 let requested = (!configured).then(|| format!("{root}/{kind}/{name}"));
                 programs.entry(path).and_modify(|p| *p = None).or_insert(requested);
             }

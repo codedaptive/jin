@@ -34,7 +34,7 @@ both!(failure_stays_failed_without_rerunning, |lang| {
     let repo = lang.sample();
     lang.value(&repo, -1);
     repo.commit();
-    let first = repo.json(&["prove", "--record"], 1);
+    let first = repo.json(&["prove"], 1);
     let next = repo.json(&["prove"], 1);
     let id = lang.id("one");
     for (report, answered) in [(&first, false), (&next, true)] {
@@ -115,7 +115,7 @@ both!(child_exception_survives_recording, |lang| {
         "import subprocess, sys\n    assert subprocess.call([sys.executable, 'child.py']) == 0, 'child exit'",
     );
     repo.commit();
-    let first = repo.json(&["prove", "--record"], 1);
+    let first = repo.json(&["prove"], 1);
     let cached = repo.json(&["prove"], 1);
     let id = lang.id("child");
     let failure = test(&first, &id);

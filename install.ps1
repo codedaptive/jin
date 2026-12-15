@@ -140,4 +140,4 @@ if (-not $userPath -or (($userPath -split ';') | ForEach-Object { $_.TrimEnd('\'
     Write-Host "Added $InstallDir to your PATH. Open a new terminal to use it."
 }
 & (Join-Path $InstallDir 'cjin.exe') --version
-Write-Host 'Next, review jin.toml in a trusted repository and run cjin prove --record.'
+Write-Host 'Next, review jin.toml in a trusted repository and run cjin prove.'

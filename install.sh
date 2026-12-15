@@ -146,4 +146,4 @@ if [ -n "$_winner" ] && [ "$_winner" != "$BIN_DIR/cjin" ]; then
   echo "Remove it, or put $BIN_DIR first on your PATH."
 fi
 "$INSTALL_DIR/cjin" --version
-echo "Next, review jin.toml in a trusted repository and run cjin prove --record."
+echo "Next, review jin.toml in a trusted repository and run cjin prove."

@@ -22,7 +22,7 @@ def test_nested(tmp_path):
     run('git', 'init', '-q')
     run('git', 'add', '.')
     run('git', '-c', 'user.name=Fixture', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'inner')
-    run({:?}, 'prove', '--record')
+    run({:?}, 'prove')
     run({:?}, 'prove')
 "#, binary.get_program(), binary.get_program()));
     repo.record(1);

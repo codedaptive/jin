@@ -24,8 +24,8 @@ fn version_and_help_identify_the_cargo_release() {
 }
 
 #[test]
-fn tool_change_without_a_reason_is_refused() {
-    let bad = cjin().args(["prove", "--tool-changed"]).output().unwrap();
+fn level_without_a_word_is_refused() {
+    let bad = cjin().args(["prove", "--level"]).output().unwrap();
     assert_eq!(bad.status.code(), Some(3));
-    assert!(String::from_utf8_lossy(&bad.stderr).contains("--because"));
+    assert!(String::from_utf8_lossy(&bad.stderr).contains("--level needs a level"));
 }

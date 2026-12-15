@@ -20,7 +20,6 @@ pub struct Batch {
     pub candidates: std::collections::BTreeSet<String>,
     /// Tests that need the worker pool to themselves for nested builds.
     pub exclusive: std::collections::BTreeSet<String>,
-    pub imports: ImportsByTest,
     pub refused: usize,
     pub faults: Faults,
     pub tracer_fault: bool,

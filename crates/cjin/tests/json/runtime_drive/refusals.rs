@@ -12,7 +12,7 @@ impl Runtime {
     except OSError as error:
         if error.errno == errno.EPERM:
             open({result:?}, "w").write("EPERM")"#, program = self.program));
-        let value = self.state.run(&["prove", "--record"], 3);
+        let value = self.state.run(&["prove"], 3);
         let message = value["refusal"].as_str().unwrap();
         assert!(message.contains(self.program.to_str().unwrap()) && message.contains(cause), "{message}");
         assert!(self.state.store().registrations_index().unwrap().is_empty());

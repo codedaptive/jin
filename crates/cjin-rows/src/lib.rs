@@ -8,9 +8,9 @@ use std::time::SystemTime;
 pub const WT: &str = "wt";
 /// A worktree path only looked at (stat, access): its hash is whether it exists and as what (`f`, `d` or `-`).
 pub const STAT: &str = "stat";
-/// An absolute path outside the tree, hashed by size and modification time.
+/// An absolute path outside the tree, hashed by size and modification time. It never makes a result stale.
 pub const OUT: &str = "out";
-/// The original executable behind a traced copy, by absolute path and file contents.
+/// The original executable behind a traced copy, by absolute path and file contents. It never makes a result stale.
 pub const PROGRAM: &str = "program";
 /// A worktree folder's member names; its hash is `list_state`.
 pub const LIST: &str = "list";
@@ -18,7 +18,8 @@ pub const LIST: &str = "list";
 pub const ENV: &str = "env";
 /// A group of rows stored once (`group_row`); its hash is the digest of its members' hashes.
 pub const GROUP: &str = "group";
-/// A declaration: a tool's version (`version:<command>`) or the platform.
+/// A declaration: the platform, or a test file's isolation. Rows stored by earlier versions also hold a tool's
+/// version (`version:<command>`) or a Python environment (`python:<runner>`); those never change.
 pub const DECL: &str = "decl";
 
 /// A row: its kind, its path or name, and the hash it had when the test ran.
@@ -30,11 +31,6 @@ pub struct Row {
 }
 
 impl Row {
-    /// Before environment fingerprints pytest declared only its interpreter version.
-    pub fn legacy_python(&self) -> bool {
-        self.kind == DECL && self.name.starts_with("version:") && self.name.ends_with(" --version")
-    }
-
     /// The isolation policy is a proof input because it changes fixture and process lifetime.
     pub fn isolation(file: &str, separate: &BTreeSet<String>, candidate: bool) -> Self {
         let prefix = if candidate { "candidate" } else { "isolation" };
@@ -86,17 +82,8 @@ pub fn changed_while(file: &str, id: &str) -> String {
     format!("{file} changed while {id} ran. Prove again when nothing is editing the tree.")
 }
 
-/// One declaration covers only interpreter-owned paths outside the repository.
-#[derive(Clone)]
-pub struct PythonEnvironment {
-    pub row: Row,
-    pub roots: Vec<PathBuf>,
-}
-
 /// Supplies worktree and machine inputs for discovery and execution.
 pub trait RowSource {
-    /// Resolve the interpreter and the paths represented by its fingerprint.
-    fn python_environment(&self, runner: &str, program: &str, keep: &[String]) -> Result<PythonEnvironment, String>;
     /// Returns the absolute worktree root.
     fn top(&self) -> &Path;
     /// Identifies paths in Jin's own state.

@@ -34,7 +34,7 @@ fn proven_inner(args: &[String], report: &mut Report) -> Result<(), String> {
     let db = open_store(&ctx.state_folder, &ctx.repo.id, OpenMode::ReadOnly)?;
     let mut tests = Vec::new();
     for runner in &ctx.config.runners {
-        for root in &runner.roots {
+        for root in runner.roots.iter().map(|r| &r.path) {
             let source = format!("{}:{root}", runner.name);
             let Some(inv) = matching_inventory(&db, &source, &|r| ctx.evaluator.current(r))? else {
                 report

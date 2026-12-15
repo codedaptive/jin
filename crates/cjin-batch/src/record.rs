@@ -14,7 +14,6 @@ impl Completed<'_> {
             test: &self.case.id,
             key,
             rows: &run.rows,
-            imports: &run.imports,
             duration_ms: run.duration_ms,
             platform,
             outcome: &run.outcome,
@@ -25,11 +24,8 @@ impl Completed<'_> {
     }
 
     /// Only committed results enter the report. Move the rows instead of copying every path.
-    fn report(self, batch: &mut Batch, report: &mut Report, result_id: String) {
+    fn report(self, report: &mut Report, result_id: String) {
         let Self { case, why, mut run } = self;
-        if !run.imports.is_empty() {
-            batch.imports.insert(case.id.clone(), run.imports);
-        }
         if let Some((_, _, members)) = run.group {
             run.rows.extend(members);
         }
@@ -103,7 +99,7 @@ pub(super) fn record(
     }
     let result = db.save_findings(&findings);
     for (done, id) in runs.into_iter().zip(ids) {
-        done.report(batch, report, id);
+        done.report(report, id);
     }
     publication.and(result)
 }

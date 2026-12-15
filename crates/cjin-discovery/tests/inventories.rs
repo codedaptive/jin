@@ -58,7 +58,6 @@ fn failed_listing_keeps_its_error_after_the_test_of_a_deleted_file() {
         outcome: "pass",
         output: "",
         caller: "test",
-        imports: &[],
         group: None,
     })
     .unwrap();

@@ -10,7 +10,6 @@ cjin-evaluator = { path = "../cjin-evaluator" }
 ccsrv-db = { path = "../../../ccsrvlib/crates/ccsrv-db" }
 cjin-cases = { path = "../cjin-cases" }
 cjin-config = { path = "../cjin-config" }
-cjin-depth = { path = "../cjin-depth" }
 cjin-diff = { path = "../cjin-diff" }
 cjin-discovery = { path = "../cjin-discovery" }
 cjin-execution = { path = "../cjin-execution" }

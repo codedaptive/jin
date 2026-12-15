@@ -25,7 +25,6 @@ fn response(case: &TestCase) -> Result<TestRun, RunError> {
         outcome: if case.id == "p:4" { "fail" } else { "pass" }.into(),
         output: case.id.clone(), why: String::new(), duration_ms: 1,
         leftovers: vec![format!("{}.tmp", case.id)],
-        imports: vec![(case.id.clone(), "module".into())],
         rows: vec![Row::new(WT, &case.id, "hash")], group: None,
     })
 }
@@ -50,7 +49,7 @@ fn concurrent_results_match_serial_in_plan_order_even_with_a_refusal() {
             response(case).map(|run| vec![run])
         }).unwrap();
         assert_eq!(peak.load(SeqCst), jobs);
-        (report.json(), batch.imports, db.all_registrations().unwrap().by_test, db.registrations_index().unwrap())
+        (report.json(), db.all_registrations().unwrap().by_test, db.registrations_index().unwrap())
     };
     assert_eq!(collect(1), collect(3));
 }

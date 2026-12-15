@@ -1,42 +1,39 @@
 # Set CJIN_BIN to the cjin executable the acceptance tests should drive.
 caller_env = ["CJIN_BIN", "CARGO_HOME", "RUSTUP_HOME", "CARGO_NET_OFFLINE", "RUSTC_WRAPPER", "CARGO_TARGET_DIR"]
 
-[feedback]
-programs = ["cjin-acceptance"]
-
 [[runner]]
 name = "rs"
 kind = "cargo"
+# Each test root has a level: zut for a crate's own tests, zit for tests across crates.
 roots = [
     # The command's tests include the path checks in scripts/test_one_tests.sh.
-    "crates/cjin",
-    "crates/cjin-acceptance",
-    "crates/cjin-batch",
-    "crates/cjin-cases",
-    "crates/cjin-config",
-    "crates/cjin-depth",
-    "crates/cjin-diff",
-    "crates/cjin-discovery",
-    "crates/cjin-evaluator",
-    "crates/cjin-execution",
-    "crates/cjin-feedback",
-    "crates/cjin-limits",
-    "crates/cjin-outcome",
-    "crates/cjin-plan",
-    "crates/cjin-repo-contract",
-    "crates/cjin-repo-git",
-    "crates/cjin-report",
-    "crates/cjin-rows",
-    "crates/cjin-runner-cargo",
-    "crates/cjin-runner-contract",
-    "crates/cjin-store-contract",
-    "crates/cjin-store-db",
-    "crates/cjin-tracer-contract",
-    "crates/cjin-tree",
-    "crates/procio",
+    { path = "crates/cjin", level = "zit" },
+    { path = "crates/cjin-acceptance", level = "zit" },
+    { path = "crates/cjin-batch", level = "zut" },
+    { path = "crates/cjin-cases", level = "zut" },
+    { path = "crates/cjin-config", level = "zut" },
+    { path = "crates/cjin-diff", level = "zut" },
+    { path = "crates/cjin-discovery", level = "zut" },
+    { path = "crates/cjin-evaluator", level = "zut" },
+    { path = "crates/cjin-execution", level = "zut" },
+    { path = "crates/cjin-feedback", level = "zut" },
+    { path = "crates/cjin-limits", level = "zut" },
+    { path = "crates/cjin-outcome", level = "zut" },
+    { path = "crates/cjin-plan", level = "zut" },
+    { path = "crates/cjin-repo-contract", level = "zit" },
+    { path = "crates/cjin-repo-git", level = "zut" },
+    { path = "crates/cjin-report", level = "zut" },
+    { path = "crates/cjin-rows", level = "zut" },
+    { path = "crates/cjin-runner-cargo", level = "zut" },
+    { path = "crates/cjin-runner-contract", level = "zit" },
+    { path = "crates/cjin-store-contract", level = "zit" },
+    { path = "crates/cjin-store-db", level = "zut" },
+    { path = "crates/cjin-tracer-contract", level = "zit" },
+    { path = "crates/cjin-tree", level = "zut" },
+    { path = "crates/procio", level = "zut" },
     # Keep discovering the workspace's existing Jin 1 suites.
-    "crates/checks",
-    "crates/cli",
-    "crates/receipts",
-    "crates/runners",
+    { path = "crates/checks", level = "zut" },
+    { path = "crates/cli", level = "zit" },
+    { path = "crates/receipts", level = "zut" },
+    { path = "crates/runners", level = "zut" },
 ]

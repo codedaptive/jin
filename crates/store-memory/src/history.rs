@@ -1,31 +1,5 @@
-//! Claims, completed recordings and the findings shown to the user.
+//! Pending refusals, faults and the findings shown to the user.
 use super::*;
-impl Batches for Memory {
-    fn claim_batch(&self, kind: &str, me: i64, alive: &dyn Fn(i64) -> bool) -> Result<(), String> {
-        let mut state = self.0.lock().unwrap();
-        if let Some(&pid) = state.claims.get(kind) {
-            if pid != me && alive(pid) {
-                return Err(format!("another {kind} run (process {pid}) holds this repository; wait for it to finish"));
-            }
-        }
-        state.claims.insert(kind.into(), me);
-        Ok(())
-    }
-    fn release_batch(&self, kind: &str, me: i64) -> Result<(), String> {
-        let mut state = self.0.lock().unwrap();
-        if state.claims.get(kind) == Some(&me) {
-            state.claims.remove(kind);
-        }
-        Ok(())
-    }
-    fn is_recorded(&self, platform: &str) -> Result<bool, String> {
-        Ok(self.0.lock().unwrap().recorded.contains(platform))
-    }
-    fn set_recorded(&self, platform: &str, _tests: i64) -> Result<(), String> {
-        self.0.lock().unwrap().recorded.insert(platform.into());
-        Ok(())
-    }
-}
 impl History for Memory {
     fn pending_tests(&self) -> Result<PendingTests, String> {
         Ok(self.0.lock().unwrap().pending.clone())

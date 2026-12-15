@@ -14,10 +14,10 @@ prove the working tree or a commit.
    `program` selects.
 3. Review the build scripts and tests before working in an unfamiliar
    repository. Even a plan can invoke build tools and collect tests.
-4. If this repository needs its first recording on this machine, run
-   `cjin prove --record`. Resume an interrupted recording the same way.
-   For Cargo and pytest, cases in a file normally share a process during
-   recording. Jin reports results for each case.
+4. A test with no stored result has not run yet; `cjin prove` runs it.
+   `cjin prove --level <word>` proves only the test roots `jin.toml` gives
+   that level. For Cargo and pytest, cases in a file normally share a
+   process. Jin reports results for each case.
 
 ## Work on a change
 
@@ -52,10 +52,7 @@ means Jin computed a selection. Only a completed proof or a successful
 - **1 — unproven.** If a commit lacks matching results, prove the intended
   tree first. For a failure, inspect `cjin show` and fix its cause. Jin
   reuses a matching failure. A skipped test or an error cannot prove a test.
-- **3 — refused.** Read the cause. If Jin reports an environment change,
-  verify what changed before using
-  `cjin prove --tool-changed --because "<reason>"`. A Python package change
-  can affect every case using that Python environment.
+- **3 — refused.** Read the cause and resolve it.
 - **4 — Jin could not answer.** Report the diagnostic and resolve the
   configuration, database or tracing problem before claiming proof.
 - **5 — another batch remains.** Repeat the original command with its flags.
@@ -71,5 +68,5 @@ code and any unresolved test IDs or refusals. Keep result IDs for follow-up.
 Use `cjin show --gaps` to inspect source files with no recorded readers.
 
 See [how recording works](docs/jJ-recording-spec.md) for file isolation,
-environment fingerprints and traced programs, or [contributing](CONTRIBUTING.md)
+traced programs, or [contributing](CONTRIBUTING.md)
 to work on Jin itself.

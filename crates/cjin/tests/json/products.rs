@@ -78,11 +78,10 @@ fn prepare(fixture: &Fixture, cmd: &mut Command) {
         .env("CARGO_TARGET_DIR", top.join("target")).env("RUSTC_WRAPPER", "");
 }
 
-fn prove(fixture: &Fixture, record: bool, expected: i32) -> Value {
+fn prove(fixture: &Fixture, expected: i32) -> Value {
     let mut cmd = fixture.command();
     prepare(fixture, &mut cmd);
     cmd.env("CJIN_STATE_DIR", fixture.0.join("state")).args(["prove", "--json"]);
-    if record { cmd.arg("--record"); }
     let out = cmd.output().unwrap();
     assert_eq!(out.status.code(), Some(expected), "{out:?}");
     serde_json::from_slice::<Value>(&out.stdout).unwrap()
@@ -93,8 +92,8 @@ fn launches(change: Change) {
     let top = fixture.0.join("project");
     workspace(&top, if matches!(change, Change::ScriptInput) { App::Script } else { App::Plain("one") });
     fixture.config("[[runner]]\nname='rs'\nkind='cargo'\nroots=['app']");
-    let prove = |record, expected| prove(&fixture, record, expected);
-    let first = prove(true, 5);
+    let prove = |expected| prove(&fixture, expected);
+    let first = prove(5);
     assert_eq!(first["remaining"], 2, "{first}");
     for test in first["tests"].as_array().unwrap() {
         assert_eq!(test["outcome"], "unproven");
@@ -112,11 +111,11 @@ fn launches(change: Change) {
         assert!(build.status.success(), "{build:?}");
         fs::rename(stale, &program).unwrap();
     }
-    assert_eq!(prove(true, 0)["ran"], 2);
+    assert_eq!(prove(0)["ran"], 2);
     assert_eq!(output(), b"v1-one");
     let expected = match change {
         Change::Profile => {
-            assert_eq!(prove(false, 0)["answered"], 2);
+            assert_eq!(prove(0)["answered"], 2);
             return;
         }
         Change::Source => {
@@ -129,7 +128,7 @@ fn launches(change: Change) {
             b"v1-two"
         }
     };
-    assert_eq!(prove(false, 0)["ran"], 2);
+    assert_eq!(prove(0)["ran"], 2);
     assert_eq!(output(), expected);
 }
 

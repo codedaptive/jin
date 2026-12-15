@@ -66,7 +66,7 @@ fn entitled_system_program_names_the_refusal() {
     except PermissionError:
         pass"#);
     repo.commit();
-    let out = repo.json(&["prove", "--record"], 3);
+    let out = repo.json(&["prove"], 3);
     let reason = out["refusal"].as_str().unwrap();
     assert!(reason.contains("/usr/bin/log") && reason.contains("entitlements"), "{out}");
     assert_eq!(out["ran"], 0);
@@ -107,7 +107,7 @@ fn external_edit_holds_only_the_reader_between_two_passing_tests() {
     Python.add(&repo, "z", "", "pass");
     repo.commit();
     let first = thread::scope(|scope| {
-        let running = scope.spawn(|| repo.json(&["prove", "--record"], 3));
+        let running = scope.spawn(|| repo.json(&["prove"], 3));
         for _ in 0..1000 {
             if marker.is_file() || running.is_finished() { break; }
             thread::sleep(Duration::from_millis(10));
@@ -121,7 +121,7 @@ fn external_edit_holds_only_the_reader_between_two_passing_tests() {
     assert!(reason.to_string().contains("input changed while"), "{first}");
     assert_eq!(first["ran"], 2, "{first}");
     assert_eq!(first["remaining"], 1);
-    let next = repo.json(&["prove", "--record"], 3);
+    let next = repo.json(&["prove"], 3);
     assert_eq!(next["ran"], 0, "{next}");
     assert_eq!(next["answered"], 2);
     assert_eq!(report::test(&next, &reader)["why"], *reason);
@@ -131,6 +131,6 @@ fn external_edit_holds_only_the_reader_between_two_passing_tests() {
         assert_eq!(report::test(&next, &id)["result_id"], report::test(&first, &id)["result_id"]);
     }
     repo.write("input", "fixed");
-    report::counts(&repo.json(&["prove", "--record"], 0), 3, 1);
+    report::counts(&repo.json(&["prove"], 0), 3, 1);
     repo.prove(3, &[]);
 }

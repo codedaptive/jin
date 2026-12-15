@@ -19,18 +19,6 @@ fn simultaneous(repo: &Repo, count: usize) -> Vec<Output> {
         .collect()
 }
 
-both!(simultaneous_first_opens_agree_recording_is_needed, |lang| {
-    let repo = lang.sample();
-    repo.commit();
-    for result in simultaneous(&repo, 4) {
-        let out = fixture::checked(result, 3);
-        assert!(out.contains("--record"), "{out}");
-    }
-    let recorded = repo.json(&["prove", "--record"], 0);
-    report::counts(&recorded, 1, 1);
-    repo.prove(1, &[]);
-});
-
 both!(conflicting_writers_leave_a_dispute, |lang| {
     let repo = lang.sample();
     repo.record(1);

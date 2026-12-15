@@ -5,22 +5,12 @@ mod faults;
 mod runtime_drive;
 mod fixture;
 use fixture::Fixture;
+mod level;
 mod proof;
 #[cfg(unix)]
 mod products;
-mod python;
 use serde_json::{json, Value};
 use std::{fs, process::Command};
-
-#[test]
-fn unrecorded_refusal_gives_the_exact_fix() {
-    let value = Fixture::new().run(&["prove"], 3);
-    assert_eq!(
-        value["refusal"],
-        "This repository is not recorded on this machine. cjin prove --record."
-    );
-    assert_eq!(value["inventory"], 0);
-}
 
 #[test]
 fn plain_config_error_and_proven_fault_are_json_exit_four() {
@@ -37,7 +27,7 @@ fn plain_config_error_and_proven_fault_are_json_exit_four() {
 #[test]
 fn missing_listings_name_every_unproven_source() {
     let fixture = Fixture::new();
-    fixture.run(&["prove", "--record"], 0);
+    fixture.run(&["prove"], 0);
     fixture.config("[[runner]]\nname='p'\nkind='pytest'\nroots=['a','b']");
     let value = fixture.run(&["proven"], 1);
     assert_eq!(value["ran"], 0);
@@ -51,7 +41,6 @@ fn missing_listings_name_every_unproven_source() {
 #[test]
 fn over_limit_prove_stdout_is_one_json_object_with_exit_five() {
     let fixture = Fixture::new();
-    fixture.run(&["prove", "--record"], 0);
     fixture.pytest(61, "pass");
     let plan = fixture.run(&["prove", "--plan"], 0);
     assert_eq!(plan["batches"]["tests"], 61);

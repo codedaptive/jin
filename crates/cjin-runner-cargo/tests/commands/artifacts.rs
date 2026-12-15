@@ -74,7 +74,7 @@ pub(super) fn run_fixture(check: impl FnOnce(&mut Cargo, &TestCase, &Path, &Path
     };
     let mut runner = Cargo::new(ctx, ctx.tracked).with_build_reads(&store);
     let config = &config.runners[0];
-    runner.prebuild_cargo(&config.roots);
+    runner.prebuild_cargo(&config.roots.iter().map(|r| r.path.clone()).collect::<Vec<_>>());
     check(&mut runner, &TestCase::parse("r:a/test/suite::one", config).unwrap(), &first, &outside);
 }
 

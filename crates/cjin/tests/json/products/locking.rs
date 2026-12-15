@@ -30,7 +30,7 @@ fn start(f: &Fixture, target: &Path, turn: &str) -> Child {
     let mut cmd = f.command();
     prepare(f, &mut cmd);
     cmd.env("CJIN_STATE_DIR", f.0.join("state")).env("CARGO_TARGET_DIR", target).env("TURN", turn)
-        .args(["prove", "--record", "--json"]).stdout(Stdio::piped())
+        .args(["prove", "--json"]).stdout(Stdio::piped())
         .stderr(fs::File::create(f.0.join("stderr")).unwrap()).spawn().unwrap()
 }
 

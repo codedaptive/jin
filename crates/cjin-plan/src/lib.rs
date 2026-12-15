@@ -2,7 +2,7 @@
 mod notices;
 use cjin_cases::TestCase;
 use cjin_report::Answer;
-use cjin_rows::{Row, DECL, OUT};
+use cjin_rows::Row;
 use cjin_store::{Observation, Store};
 /// A pass alongside a failure or error is disputed. No observations means no answer.
 pub fn answer_of(observations: &[&Observation]) -> Option<Answer> {
@@ -24,7 +24,6 @@ pub fn answer_of(observations: &[&Observation]) -> Option<Answer> {
 pub struct Plan {
     /// Matching Cargo observations that predate traced build inputs, counted once per test.
     pub reopened: usize,
-    python_reopened: usize,
     /// Files whose last run attributed different repository reads to their cases.
     pub candidates: std::collections::BTreeSet<String>,
     pub answered: Vec<(TestCase, Answer)>,
@@ -34,10 +33,6 @@ pub struct Plan {
     /// Old diagnoses superseded by new inputs or a matching answer.
     pub retired: Vec<String>,
     pub estimate_ms: Vec<i64>,
-    /// All launches are due to changes outside the worktree.
-    pub environment_only: bool,
-    /// The old and current values needed for the environment refusal, grouped by changed input.
-    environment: std::collections::BTreeMap<(String, String, String), usize>,
 }
 /// Match registrations against current inputs and explain each required launch.
 pub fn plan(current: &dyn Fn(&Row) -> String, db: &dyn Store, tests: Vec<TestCase>) -> Result<Plan, String> {
@@ -47,7 +42,7 @@ pub fn plan(current: &dyn Fn(&Row) -> String, db: &dyn Store, tests: Vec<TestCas
     let index = db.registrations_index()?;
     let observations = db.all_observations()?;
     let mut pending = db.pending_tests()?;
-    let mut out = Plan { environment_only: true, ..Default::default() };
+    let mut out = Plan::default();
     for case in tests {
         let mut regs = index.get(&case.id).cloned().unwrap_or_default();
         let mut legacy = false;
@@ -87,12 +82,8 @@ pub fn plan(current: &dyn Fn(&Row) -> String, db: &dyn Store, tests: Vec<TestCas
         };
         out.candidates.extend(changed.iter().filter_map(|r| r.candidate().map(str::to_owned)));
         let diff = cjin_diff::changed_members(&changed, &groups, &evaluate);
-        let old_python = matches!(case.kind, cjin_cases::TestKind::Pytest { .. })
-            && diff.iter().any(|r| r.legacy_python());
-        if old_python { out.python_reopened += 1; }
         let mut why: Vec<String> = if legacy {
             out.reopened += 1;
-            out.environment_only = false;
             vec!["missing Cargo build inputs".into()]
         } else if diff.is_empty() {
             vec!["new test".into()]
@@ -101,17 +92,9 @@ pub fn plan(current: &dyn Fn(&Row) -> String, db: &dyn Store, tests: Vec<TestCas
         };
         why.sort();
         why.dedup();
-        out.environment_only &= !diff.is_empty() && diff.iter().all(|r| r.kind == OUT || r.kind == DECL && r.isolation_file().is_none());
-        if out.environment_only {
-            for row in &diff {
-                let change = (row.name.clone(), row.hash.clone(), evaluate(row));
-                *out.environment.entry(change).or_default() += 1;
-            }
-        }
         out.estimate_ms.push(newest.map_or(1000, |r| r.1));
         out.to_run.push((case, why));
     }
-    out.environment_only &= !out.to_run.is_empty();
     Ok(out)
 }
 /// Recheck every answer against fresh inputs and observations. Keep matching peers and

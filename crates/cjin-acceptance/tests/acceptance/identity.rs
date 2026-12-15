@@ -50,7 +50,7 @@ pub const N: usize = 1;"#,
     let guide = "```rust\nassert_eq!(suite::N, 1);\n```\n\n```rust\nassert!(suite::N > 0);\n```\n";
     repo.write("suite/guide.md", guide);
     repo.commit();
-    let recorded = repo.text(&["prove", "--record"], 0);
+    let recorded = repo.text(&["prove"], 0);
     assert_eq!(recorded.lines().filter(|l| l.starts_with("ran pass ")).count(), 2, "{recorded}");
     let first = repo.prove(2, &[]);
     let ids: Vec<_> = first["tests"]

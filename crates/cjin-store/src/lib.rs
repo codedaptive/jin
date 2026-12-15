@@ -17,8 +17,6 @@ pub struct Registrations {
     pub latest_key: HashMap<String, String>,
     pub duration_ms: HashMap<String, i64>,
 }
-/// Nonempty import graphs for feedback, one run per test.
-pub type ImportsByTest = HashMap<String, Vec<(String, String)>>;
 /// One stored discovery: its registration rows and the tests it listed.
 #[derive(Clone)]
 pub struct StoredInventory {
@@ -44,8 +42,6 @@ pub struct SavedRun<'a> {
     pub test: &'a str,
     pub key: &'a str,
     pub rows: &'a [Row],
-    /// The imports observed by this run, saved for future feedback.
-    pub imports: &'a [(String, String)],
     pub duration_ms: i64,
     pub platform: &'a str,
     pub outcome: &'a str,
@@ -71,8 +67,6 @@ pub trait Observations {
 pub trait RegistrationIndex {
     /// Every registration in the database, read in one pass.
     fn all_registrations(&self) -> Result<Registrations, String>;
-    /// Read only the specified (test, key) pairs for depth feedback.
-    fn imports_for(&self, keys: &[(&str, &str)]) -> Result<ImportsByTest, String>;
     /// Each test's registrations as (key, duration in ms, time), newest last.
     fn registrations_index(&self) -> Result<HashMap<String, Vec<(String, i64, i64)>>, String>;
     /// The rows of one registration.
@@ -91,16 +85,6 @@ pub trait Inventories {
     fn inventories_of(&self, source: &str) -> Result<Vec<StoredInventory>, String>;
     /// Store a successful listing and its inputs together.
     fn save_inventory(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String]) -> Result<(), String>;
-}
-pub trait Batches {
-    /// Claim a free or abandoned batch atomically, or name its live owner.
-    fn claim_batch(&self, kind: &str, me: i64, alive: &dyn Fn(i64) -> bool) -> Result<(), String>;
-    /// Gives the claim up when this process holds it.
-    fn release_batch(&self, kind: &str, me: i64) -> Result<(), String>;
-    /// True when the recording run completed for `platform`.
-    fn is_recorded(&self, platform: &str) -> Result<bool, String>;
-    /// Records that the recording run for `platform` completed with `tests` tests.
-    fn set_recorded(&self, platform: &str, tests: i64) -> Result<(), String>;
 }
 /// A finding keyed by the affected test, retired when its next attempt succeeds.
 pub const REPEATED_FAULT: &str = "repeated fault";
@@ -144,4 +128,4 @@ pub trait BuildReads {
     fn save_build_reads(&self, unit: &str, artifact: &str, rows: &[Row]) -> Result<(), String>;
 }
 /// All the records used together by a verb.
-pub trait Store: BuildReads + Observations + RegistrationIndex + Paths + Inventories + Batches + History {}
+pub trait Store: BuildReads + Observations + RegistrationIndex + Paths + Inventories + History {}

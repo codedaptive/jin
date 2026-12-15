@@ -119,7 +119,7 @@ pub fn execute(
             return Err(RunError::unknown(&case.id));
         }
     }
-    Ok(TestRun { input_gap: 0, leftovers, outcome, why, output: run.output, duration_ms: run.wall.as_millis() as i64, rows, group, imports: vec![] })
+    Ok(TestRun { input_gap: 0, leftovers, outcome, why, output: run.output, duration_ms: run.wall.as_millis() as i64, rows, group })
 }
 
 /// Apple's toolchain dispatchers locate developer tools from their installed paths.

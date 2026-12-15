@@ -12,7 +12,7 @@ cause instead of running the whole suite.
 
 macOS | Linux | Windows
 
-[Install](#install) · [First recording](#first-recording) · [Commands](#commands) ·
+[Install](#install) · [First run](#first-run) · [Commands](#commands) ·
 [Recording guide](docs/jJ-recording-spec.md) · [Agent guide](AI_START_HERE.md)
 
 ## Install
@@ -29,7 +29,7 @@ cjin --version
 cjin --help
 ```
 
-## First recording
+## First run
 
 Start in a Git repository you trust, with at least one commit and its full
 history. Jin uses the repository's build tools and test runners under your
@@ -54,10 +54,14 @@ Set `program` to the Python interpreter that has pytest installed. It defaults
 to `python3`. A mixed project can have both kinds of runner. Commit `jin.toml`
 so Jin can also check the configuration at a particular commit.
 
-Record the repository once on each machine and platform.
+Each root can carry a level, one word such as `zut`: write it as
+`{ path = "crates/cjin-limits", level = "zut" }`. `cjin prove --level zut`
+then proves only the roots of that level, and refuses when a root has no level.
+
+A test with no stored result has not run yet, so the first `cjin prove` runs it.
 
 ```sh
-cjin prove --record
+cjin prove
 ```
 
 Jin groups selected test cases by file for Cargo and pytest. Each case gets
@@ -94,7 +98,7 @@ use `cjin proven` without a commit to check the working tree.
 
 | Command | When to use it |
 | --- | --- |
-| `cjin prove --record` | Start or resume the first recording. |
+| `cjin prove --level <word>` | Prove only the test roots of that level. |
 | `cjin prove --plan` | Preview the selection without running the selected tests. |
 | `cjin prove` | Find new tests, match earlier results and run the tests that still need results. |
 | `cjin proven [<commit>]` | Check whether every test has a matching, undisputed pass. |
@@ -121,15 +125,11 @@ a proven tree, `1` for missing proof and `4` when Jin cannot answer.
 | `4` | Jin could not complete the operation. Check the diagnostic for a tracing, configuration or database problem. |
 | `5` | More work remains. Repeat the same command. |
 
-When a tool or Python environment changes, Jin may ask you to account for
-that change. Give the actual reason, for example after upgrading pytest.
-
-```sh
-cjin prove --tool-changed --because "Upgraded pytest"
-```
+A stored result goes stale only when its code or its test is edited. A new
+compiler, tool, package or Python environment makes no result stale.
 
 The [recording guide](docs/jJ-recording-spec.md) explains how Jin tracks
-inputs, when to isolate cases and how to resolve incomplete recordings.
+inputs and when to isolate cases.
 
 ## Project information
 

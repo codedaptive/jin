@@ -66,27 +66,6 @@ fn changing_included_documentation_reruns_the_linked_test() {
 }
 
 #[test]
-fn outside_path_dependency_changes_rerun_the_linked_test() {
-    let repo = linked(
-        "[dependencies]\nleaf={path='../../leaf'}",
-        "pub const N: usize = leaf::N;",
-    );
-    repo.package("../leaf", "");
-    repo.write("../leaf/src/lib.rs", LEAF);
-    repo.record(1);
-    repo.write("../leaf/src/lib.rs", "pub const N: usize = 4;");
-    let ordinary = repo.cjin(&["prove"]).output().unwrap();
-    let report = repo.json(
-        &["prove", "--tool-changed", "--because", "edited local path dependency"],
-        0,
-    );
-    let refusal = fixture::checked(ordinary, 3);
-    assert!(refusal.contains("--tool-changed"), "{refusal}");
-    report::counts(&report, 1, 1);
-    assert_eq!(report::test(&report, &Rust.id("link"))["answered"], false, "{report}");
-}
-
-#[test]
 fn three_includes_track_each_input_and_ignore_the_fourth() {
     let repo = Rust.repo();
     for name in ["a", "b", "c", "d"] {

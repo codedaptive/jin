@@ -20,7 +20,6 @@ its own Git repository and exercises the public command.
 | Tracer startup failure refuses before execution | `runtime::tracer_start_failure_refuses_before_test_execution` |
 | An edit during a run discards its observation | `runtime::editing_an_input_during_the_run_refuses_the_result` |
 | File lookup returns the reader and its result ID | `selection::tests_for_returns_only_the_matching_reader` |
-| Multiple first opens share a usable store | `concurrency::simultaneous_first_opens_agree_recording_is_needed` |
 | Two processes produce conflicting outcomes on the same input | `concurrency::conflicting_writers_leave_a_dispute` |
 
 | Condition | Language-specific case |
@@ -37,16 +36,11 @@ its own Git repository and exercises the public command.
 | Build-only dependency | `graph::changing_a_build_only_dependency_reruns_the_test` |
 | Procedural macro | `graph::changing_a_procedural_macro_reruns_the_test` |
 | Included documentation | `graph::changing_included_documentation_reruns_the_linked_test` |
-| Local path dependency outside Git, using §6.2 scheduled proof | `graph::outside_path_dependency_changes_rerun_the_linked_test` |
 | Crate exceeds 20 source files | `feedback::twenty_one_source_files_get_a_split_recommendation` |
 | Recommendations off leaves the finding intact | `feedback::disabling_recommendations_keeps_the_broad_finding` |
 | Duplicate names in separate packages | `identity::equal_names_in_two_cargo_packages_stay_apart`, `identity::equal_names_in_two_python_packages_stay_apart` |
 | Only the Rust unit test needs its test-only module | `identity::a_unit_test_registers_its_test_only_module` |
 | Two individually identified doctests register a documentation include | `identity::doctests_run_alone_and_register_included_examples` |
-| Longest path exceeds configured depth | `feedback::above_max_depth_warns_with_the_longest_path` |
-| Library, interface, types and helper fit the limit | `feedback::library_at_max_depth_gets_no_warning` |
-| Declared program is exempt from depth warnings | `feedback::a_declared_program_gets_no_depth_warning` |
-| Dev-dependency cycle has finite measured depth | `feedback::dev_dependency_cycle_has_a_finite_depth` |
 
 ## Release checks outside the fixture interface
 

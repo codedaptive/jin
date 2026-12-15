@@ -28,7 +28,7 @@ both!(editing_an_input_during_the_run_refuses_the_result, |lang| {
         "old = open('data.txt').read()\n    open('data.txt', 'w').write(old + '!')",
     );
     repo.commit();
-    let report = repo.json(&["prove", "--record"], 3);
+    let report = repo.json(&["prove"], 3);
     let why = report["refusal"].as_str().unwrap();
     assert!(why.contains("data.txt") && why.contains("changed while"), "{report}");
     assert_eq!(fs::read_to_string(repo.root.join("data.txt")).unwrap(), "before!");
@@ -49,7 +49,7 @@ both!(skipping_is_an_error_and_never_proves, |lang| {
         }
     };
     repo.commit();
-    let report = repo.json(&["prove", "--record"], 1);
+    let report = repo.json(&["prove"], 1);
     assert_eq!(test(&report, &id)["outcome"], "error", "{report}");
     repo.json(&["proven"], 1);
 });

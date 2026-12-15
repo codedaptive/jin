@@ -21,7 +21,6 @@ fn save(db: &Memory, key: &str, rows: &[Row], outcome: &str) {
         outcome,
         output: "",
         caller: "test",
-        imports: &[],
         group: None,
     })
     .unwrap();
@@ -57,10 +56,8 @@ fn new_and_changed_tests_keep_reasons_and_estimates() {
     let fresh = plan(&|_| "x".into(), &db, vec![case()]).unwrap();
     assert_eq!(fresh.estimate_ms, [1000]);
     assert_eq!(fresh.to_run[0].1, ["new test"]);
-    assert!(!fresh.environment_only);
     save(&db, "k", &[Row::new(DECL, "rustc", "old")], "pass");
     let changed = plan(&|_| "new".into(), &db, vec![case()]).unwrap();
-    assert!(changed.environment_only);
     assert_eq!(changed.to_run[0].1, ["rustc"]);
     assert_eq!(changed.estimate_ms, [31]);
 }
@@ -74,7 +71,6 @@ fn only_matching_keys_can_dispute() {
     let both = plan(&|_| "1".into(), &db, vec![case()]).unwrap();
     assert_eq!(both.answered[0].1.outcome, "disputed");
     assert!(both.to_run.is_empty());
-    assert!(!both.environment_only);
 }
 
 #[test]
@@ -99,18 +95,6 @@ fn recheck_refreshes_disputes_and_rejects_edited_inputs() {
     assert_eq!(report.pending[0].1, [reason]);
     assert_eq!(plan(&changed, &db, vec![case()]).unwrap().held, report.pending);
     assert_eq!(plan(&|_| "3".into(), &db, vec![case()]).unwrap().to_run.len(), 1);
-}
-
-#[test]
-fn environment_refusal_names_the_row_values_and_fix() {
-    let db = Memory::default();
-    save(&db, "key", &[Row::new(DECL, "pytest", "8")], "pass");
-    let changed = plan(&|_| "9".into(), &db, vec![case()]).unwrap();
-    assert_eq!(
-        changed.environment_refusal().unwrap(),
-        r#"pytest changed from 8 to 9; 1 units need a run. cjin prove --tool-changed --because "<reason>""#
-    );
-    assert_eq!(plan(&|_| "8".into(), &db, vec![case()]).unwrap().environment_refusal(), None);
 }
 
 #[test]

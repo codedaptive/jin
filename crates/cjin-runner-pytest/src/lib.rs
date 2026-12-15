@@ -61,8 +61,6 @@ impl Runner for Pytest<'_> {
         if count != Some(tests.len()) {
             return Err(pending(format!("incomplete pytest listing for {root}."), true));
         }
-        let environment = ctx.evaluator.python_environment(&runner.name, &python, &ctx.config.caller_env)?;
-        trace::retain_inputs(&environment, &mut run.reads, ctx.evaluator.top());
         let read = ctx.read_rows(&run);
         if let Some(file) = read.untracked.first() {
             let message = cjin_execution::untracked_read(&format!("Listing {root}"), file);
@@ -74,7 +72,6 @@ impl Runner for Pytest<'_> {
             session_rows(ctx, data, &mut rows).map_err(|message| pending(message, true))?;
         }
         rows.extend(session::common(&ctx.config.caller_env).map(|key| ctx.evaluator.now(cjin_rows::ENV, key)));
-        rows.push(environment.row);
         rows.push(ctx.evaluator.now(DECL, "platform"));
         Ok(Discovery { rows, tests, ignored: vec![] })
     }

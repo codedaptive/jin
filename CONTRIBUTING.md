@@ -43,7 +43,7 @@ is a working example of a Cargo runner. The fixtures use `CJIN_BIN` to
 locate the executable under test and `CJIN_STATE_DIR` to keep each
 repository's database separate.
 
-1. Run `cjin prove --record`. Whenever a command exits with `5`, repeat
+1. Run `cjin prove`. Whenever a command exits with `5`, repeat
    it to finish the remaining batches.
 2. Change one input. Compare `cjin prove --plan` with `cjin prove --json`.
    Check both the tests that ran and the ones Jin answered from storage.

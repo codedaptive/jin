@@ -72,7 +72,7 @@ fn cargo_lists_and_runs_one_case() {
         let config = &ctx.config.runners[0];
         let visible = ["sample/src/lib.rs".to_owned()].into();
         let cargo = Cargo::new(ctx, &visible);
-        cargo.prebuild_cargo(&config.roots);
+        cargo.prebuild_cargo(&config.roots.iter().map(|r| r.path.clone()).collect::<Vec<_>>());
         let meta = cargo.workspace_meta("sample").unwrap();
         assert!(std::sync::Arc::ptr_eq(&meta, &cargo.workspace_meta("sample").unwrap()));
         assert_eq!(meta["target_directory"], top.join("target").to_str().unwrap());
