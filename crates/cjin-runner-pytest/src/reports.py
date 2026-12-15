@@ -1,0 +1,57 @@
+"""Keep case diagnostics separate from the complete process trace."""
+reports = {}
+active = None
+case_reads = {}
+
+
+def case_input(event, args):
+    """Attribute local reads for feedback only. Selection uses the unfiltered trace."""
+    if active is None or event not in ("open", "os.listdir", "os.scandir") or not args:
+        return
+    if not isinstance(args[0], (bytes, str)):
+        return
+    path = os.path.abspath(os.fsdecode(args[0]))
+    if path.startswith(top):
+        case_reads[active].add(path[len(top):].replace(os.sep, "/"))
+
+
+class CaseReports:
+    def pytest_runtest_logstart(self, nodeid, location):
+        global active
+        active = nodeid
+        case_reads[nodeid] = set()
+
+    def pytest_runtest_logfinish(self, nodeid, location):
+        global active
+        active = None
+
+    def pytest_runtest_logreport(self, report):
+        """Save every phase so teardown errors cannot be mistaken for passes."""
+        status = report.outcome
+        if status == "skipped" or hasattr(report, "wasxfail") or (report.failed and report.when != "call"):
+            status = "error"
+        text = report.longreprtext
+        if hasattr(report, "wasxfail"):
+            text += "\n" + str(report.wasxfail)
+        text += "".join(f"\n{label}\n{body}" for label, body in report.sections)
+        phases = reports.setdefault(report.nodeid, [])
+        phases.append((report.when, status, text, report.duration))
+
+
+def results():
+    """Invalid or repeated phase sequences force an isolated retry."""
+    rows = {}
+    for node, phases in reports.items():
+        names, statuses, texts, times = zip(*phases)
+        if names not in (("setup", "call", "teardown"), ("setup", "teardown")):
+            return {}
+        if "error" in statuses:
+            outcome = "error"
+        elif "failed" in statuses:
+            outcome = "fail"
+        elif len(names) == 3 and set(statuses) == {"passed"}:
+            outcome = "pass"
+        else:
+            return {}
+        rows[node] = (outcome, "\n".join(filter(None, texts)), round(sum(times) * 1000), sorted(case_reads[node]))
+    return rows

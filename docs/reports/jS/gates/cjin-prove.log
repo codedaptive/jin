@@ -1,0 +1,5 @@
+answered error rs:crates/cjin/test/json::python::python_depth_warns_once_at_four_links_and_is_quiet_at_three (result 18f15c96b046bbf0-12c54-0)
+    running 1 test
+    test python::python_depth_warns_once_at_four_links_and_is_quiet_at_three ...
+refused: crates/cjin-evaluator/src/fingerprint.py changed while rs:crates/cjin-runner-contract/test/contract::python::imports::a_cached_import_still_links_the_test_to_the_package ran. Prove again when nothing is editing the tree.
+231 tests: 230 answered, 0 ran, 1 remaining. exit 3

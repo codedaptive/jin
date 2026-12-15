@@ -31,6 +31,13 @@ fn load_config(top: &Path) -> Result<JinConfig, String> {
     config_from_text(&text, &path)
 }
 
+/// Only the current runner declaration can identify a Python environment.
+fn environments(config: &JinConfig, evaluator: Evaluator) -> Evaluator {
+    let programs = config.runners.iter().filter(|r| r.kind == "pytest")
+        .map(|r| (r.name.clone(), r.program.clone().unwrap_or_else(|| "python3".into())));
+    evaluator.with_python(programs, &config.caller_env).with_isolation(&config.feedback.per_case)
+}
+
 /// The context of the worktree holding the current folder. Only errors marked `3:` are refusals.
 pub(crate) fn open_context() -> Result<Context, String> {
     let cwd = std::env::current_dir().map_err(|e| format!("4:current folder: {e}"))?;
@@ -44,6 +51,7 @@ pub(crate) fn open_context() -> Result<Context, String> {
     visible.retain(|p| !repo.top.join(p).starts_with(&private));
     let evaluator = Evaluator::with_visible(&repo.top, CommitTree::from_paths(visible.iter()), &tracked).excluding(private);
     let tools = tool_copies::tool_copies(&state);
+    let evaluator = environments(&config, evaluator);
     Ok(Context { repo, config, tracked, visible, evaluator, state_folder, state, tools })
 }
 
@@ -64,6 +72,7 @@ pub(crate) fn open_context_at(commit: &str) -> Result<Context, String> {
     let state = state_folder.join(&repo.id);
     let evaluator = Evaluator::at_commit(&repo.top, tree);
     let visible = std::collections::BTreeSet::clone(&tracked);
+    let evaluator = environments(&config, evaluator);
     Ok(Context { repo, config, tracked, visible, evaluator, state_folder, state, tools: None })
 }
 

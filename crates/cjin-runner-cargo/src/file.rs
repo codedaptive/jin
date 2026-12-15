@@ -1,0 +1,61 @@
+//! Launch one harness with all requested exact names.
+use super::*;
+
+impl Cargo<'_> {
+    pub(super) fn trace(&self, cases: &[&TestCase], names: &[&str]) -> Result<Vec<TestRun>, RunError> {
+        let case = cases[0];
+        let ctx = &self.ctx;
+        let started = begin(ctx);
+        let TestKind::Cargo { root, kind, target, name } = &case.kind else {
+            return Err(format!("{} is not a cargo test", case.id).into());
+        };
+        ctx.config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
+        let mut rows = Vec::new();
+        let mut graph = None;
+        let mut known = BTreeSet::new();
+        if let Some(store) = self.reads {
+            for item in cases { known.extend(store.programs(&item.id)?); }
+        }
+        self.prepare(root, &known)?;
+        let shared = self.access.read().unwrap_or_else(|e| e.into_inner());
+        let build = build_cargo(self, root)?;
+        let mut members = build.graph.clone();
+        if kind != "unit" || build.library_target.as_ref() != Some(target) {
+            members.extend(build.library.iter().cloned());
+        }
+        if !members.is_empty() {
+            graph = Some((format!("cargo:{root}"), members));
+        }
+        rows.extend(build_level_rows(ctx, root));
+        let (program, args, cwd, env) = if kind == "doc" {
+            let manifest = ctx.evaluator.top().join(root).join("Cargo.toml").to_string_lossy().into_owned();
+            let mut args = ["test", "--doc", "--manifest-path", &manifest, "--"].map(String::from).to_vec();
+            args.extend(doctest::selector(&build.doc_names(ctx.evaluator.top(), root)?, name)?);
+            (cargo(), args, ctx.evaluator.top().to_owned(), doctest::environment(&build))
+        } else {
+            let copy = self.outputs.lock().unwrap_or_else(|e| e.into_inner()).launch(self, &build, case, &mut rows)?;
+            let dir = ctx.evaluator.top().join(root);
+            let mut env = vec![("CARGO_MANIFEST_DIR".to_string(), dir.to_string_lossy().into_owned())];
+            if cases.len() > 1 { env.push(("JIN_NAMED_READS".into(), "1".into())); }
+            let mut args: Vec<_> = names.iter().map(|n| n.to_string()).collect();
+            args.extend(["--exact".into(), "--test-threads=1".into()]);
+            (copy.to_string_lossy().into_owned(), args, dir, env)
+        };
+        let result = self.run_prepared(shared, case, started, Command { program, args, cwd, env, rows, graph }, known, names);
+        let (run, code) = result?;
+        let results = if cases.len() == 1 {
+            vec![run]
+        } else {
+            let verdicts = cjin_outcome::cargo_file(code, &run.output, names).ok_or_else(|| RunError::unknown(&case.id))?;
+            verdicts.into_iter().map(|(outcome, output)| TestRun {
+                duration_ms: run.duration_ms / cases.len() as i64, outcome, output, why: String::new(), ..run.clone()
+            }).collect()
+        };
+        // An incomplete group can still need its products for the individual retries.
+        if !self.parallel {
+            self.outputs.lock().unwrap_or_else(|e| e.into_inner()).locks
+                .retain(|_, guard| guard.last_use.as_ref() != Some(&cases.last().unwrap().id));
+        }
+        Ok(results)
+    }
+}

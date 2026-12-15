@@ -31,6 +31,27 @@ pub struct Row {
 }
 
 impl Row {
+    /// Before environment fingerprints pytest declared only its interpreter version.
+    pub fn legacy_python(&self) -> bool {
+        self.kind == DECL && self.name.starts_with("version:") && self.name.ends_with(" --version")
+    }
+
+    /// The isolation policy is a proof input because it changes fixture and process lifetime.
+    pub fn isolation(file: &str, separate: &BTreeSet<String>, candidate: bool) -> Self {
+        let prefix = if candidate { "candidate" } else { "isolation" };
+        Self::new(DECL, format!("{prefix}:{file}"), if separate.contains(file) { "case" } else { "file" })
+    }
+
+    /// Remember divergence without invalidating the union that first proved it.
+    pub fn candidate(&self) -> Option<&str> {
+        self.name.strip_prefix("candidate:").filter(|_| self.kind == DECL)
+    }
+
+    /// Both policy rows depend on the explicit configuration for this file.
+    pub fn isolation_file(&self) -> Option<&str> {
+        self.candidate().or_else(|| self.name.strip_prefix("isolation:").filter(|_| self.kind == DECL))
+    }
+
     /// Keeps the kind, name and recorded hash together.
     pub fn new(kind: &str, name: impl Into<String>, hash: impl Into<String>) -> Row {
         Row { kind: kind.to_string(), name: name.into(), hash: hash.into() }
@@ -63,8 +84,17 @@ pub struct ReadRows {
     pub outputs: BTreeSet<String>,
 }
 
+/// One declaration covers only interpreter-owned paths outside the repository.
+#[derive(Clone)]
+pub struct PythonEnvironment {
+    pub row: Row,
+    pub roots: Vec<PathBuf>,
+}
+
 /// Supplies worktree and machine inputs for discovery and execution.
 pub trait RowSource {
+    /// Resolve the interpreter and the paths represented by its fingerprint.
+    fn python_environment(&self, runner: &str, program: &str, keep: &[String]) -> Result<PythonEnvironment, String>;
     /// Returns the absolute worktree root.
     fn top(&self) -> &Path;
     /// Identifies paths in Jin's own state.

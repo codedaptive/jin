@@ -36,6 +36,11 @@ impl Tracer {
     fn access(&mut self, pid: i32, path: PathBuf, kind: ReadKind) {
         self.kinds.entry(path.clone()).and_modify(|k| *k = (*k).max(kind)).or_insert(kind);
         self.process(pid).paths.entry(path.clone()).and_modify(|k| *k = (*k).max(kind)).or_insert(kind);
+        if self.named_reads && pid != self.root && self.groups.get(&pid) == Some(&(self.root as u32)) {
+            if let Ok(name) = std::fs::read_to_string(format!("/proc/{pid}/comm")) {
+                self.process(pid).named.entry(name.trim_end().into()).or_default().insert(path.clone());
+            }
+        }
         self.read.insert(path);
     }
 

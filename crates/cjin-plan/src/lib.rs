@@ -1,4 +1,5 @@
 //! Decide which tests need a run.
+mod notices;
 use cjin_cases::TestCase;
 use cjin_report::Answer;
 use cjin_rows::{DECL, OUT};
@@ -26,6 +27,9 @@ pub fn answer_of(observations: &[&Observation]) -> Option<Answer> {
 pub struct Plan {
     /// Matching Cargo observations that predate traced build inputs, counted once per test.
     pub reopened: usize,
+    python_reopened: usize,
+    /// Files whose last run attributed different repository reads to their cases.
+    pub candidates: std::collections::BTreeSet<String>,
     pub answered: Vec<(TestCase, Answer)>,
     pub to_run: Vec<(TestCase, Vec<String>)>,
     /// Unanswered tests whose last refusal still applies, outside the launch budget.
@@ -83,7 +87,11 @@ pub fn plan(current: &dyn Fn(&cjin_rows::Row) -> String, db: &dyn Store, tests: 
             Some((key, _, _)) => db.rows_of(&case.id, key)?,
             None => Vec::new(),
         };
+        out.candidates.extend(changed.iter().filter_map(|r| r.candidate().map(str::to_owned)));
         let diff = cjin_diff::changed_members(&changed, &groups, &evaluate);
+        let old_python = matches!(case.kind, cjin_cases::TestKind::Pytest { .. })
+            && diff.iter().any(|r| r.legacy_python());
+        if old_python { out.python_reopened += 1; }
         let mut why: Vec<String> = if legacy {
             out.reopened += 1;
             out.environment_only = false;
@@ -95,7 +103,7 @@ pub fn plan(current: &dyn Fn(&cjin_rows::Row) -> String, db: &dyn Store, tests: 
         };
         why.sort();
         why.dedup();
-        out.environment_only &= !diff.is_empty() && diff.iter().all(|r| r.kind == OUT || r.kind == DECL);
+        out.environment_only &= !diff.is_empty() && diff.iter().all(|r| r.kind == OUT || r.kind == DECL && r.isolation_file().is_none());
         if out.environment_only {
             for row in &diff {
                 let change = (row.name.clone(), row.hash.clone(), evaluate(row));
@@ -109,23 +117,6 @@ pub fn plan(current: &dyn Fn(&cjin_rows::Row) -> String, db: &dyn Store, tests: 
     Ok(out)
 }
 
-impl Plan {
-    /// Explain a change of evidence without making Jin's release number an input.
-    pub fn upgrade_notice(&self) -> Option<String> {
-        (self.reopened > 0).then(|| format!(
-            "Cargo now traces build inputs for test binaries and workspace programs. Reopened {} {}.",
-            self.reopened, if self.reopened == 1 { "test" } else { "tests" }
-        ))
-    }
-    /// Names the changed rows and the command that authorizes the environment batch (detail §6.3).
-    pub fn environment_refusal(&self) -> Option<String> {
-        self.environment_only.then(|| {
-            self.environment.iter().map(|((row, old, new), n)| {
-                format!(r#"{row} changed from {old} to {new}; {n} units need a run. ccjin prove --tool-changed --because "<reason>""#)
-            }).collect::<Vec<_>>().join("\n")
-        })
-    }
-}
 /// Before success, matches every test it answered or ran again, reading the tree afresh and the outcomes in a
 /// fresh read: a file edited during the `prove` refuses it, and a failure or dispute another process recorded
 /// meanwhile under a matching registration is seen.

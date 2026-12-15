@@ -1,0 +1,18 @@
+ran pass  3.43s p:suite/test_pair.py::test_a
+ran pass  3.43s p:suite/test_pair.py::test_b
+2 tests: 0 answered, 2 ran, 0 remaining. exit 0
+per_case: suite/test_pair.py is a per-case candidate. At least one case used 1 fewer inputs than the file union. Jin will retry cases separately on the next change. To require this on every machine, set [feedback] per_case = ["suite/test_pair.py"].
+2 tests; a test reads a median of 4 worktree files.
+Broadest tests:
+  4 files: p:suite/test_pair.py::test_b
+  4 files: p:suite/test_pair.py::test_a
+ran pass  6.64s p:suite/test_pair.py::test_a
+ran pass  6.05s p:suite/test_pair.py::test_b
+inefficient tests detected: 2 tests took over 5 s: p:suite/test_pair.py::test_a (6.6 s), p:suite/test_pair.py::test_b (6.1 s).
+recommendation: make p:suite/test_pair.py::test_a faster or split it; a test should finish in under 5 s.
+2 tests: 0 answered, 2 ran, 0 remaining. exit 0
+ran pass  5.98s p:suite/test_pair.py::test_a
+inefficient tests detected: 1 tests took over 5 s: p:suite/test_pair.py::test_a (6.0 s).
+recommendation: make p:suite/test_pair.py::test_a faster or split it; a test should finish in under 5 s.
+2 tests: 1 answered, 1 ran, 0 remaining. exit 0
+2 tests: 2 answered, 0 ran, 0 remaining. exit 0

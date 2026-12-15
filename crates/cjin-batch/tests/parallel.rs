@@ -21,6 +21,7 @@ fn response(case: &TestCase) -> Result<TestRun, RunError> {
         return Err(RunError::unknown(&case.id));
     }
     Ok(TestRun {
+        input_gap: 0,
         outcome: if case.id == "p:4" { "fail" } else { "pass" }.into(),
         output: case.id.clone(), why: String::new(), duration_ms: 1,
         leftovers: vec![format!("{}.tmp", case.id)],
@@ -38,14 +39,15 @@ fn concurrent_results_match_serial_in_plan_order_even_with_a_refusal() {
         let barrier = Barrier::new(jobs);
         let active = AtomicUsize::new(0);
         let peak = AtomicUsize::new(0);
-        batch.run(&db, "host", &cases(), &mut report, jobs, || true, |case| {
+        batch.run(&db, "host", &cases(), &mut report, jobs, || true, |unit| {
+            let case = unit[0];
             peak.fetch_max(active.fetch_add(1, SeqCst) + 1, SeqCst);
             barrier.wait();
             if case.id == "p:0" {
                 std::thread::sleep(std::time::Duration::from_millis(10));
             }
             active.fetch_sub(1, SeqCst);
-            response(case)
+            response(case).map(|run| vec![run])
         }).unwrap();
         assert_eq!(peak.load(SeqCst), jobs);
         (report.json(), batch.imports, db.all_registrations().unwrap().by_test, db.registrations_index().unwrap())
@@ -58,7 +60,8 @@ fn an_edit_discards_later_attempts_already_in_flight() {
     let db = Memory::default();
     let mut report = Report::default();
     let barrier = Barrier::new(3);
-    Batch::default().run(&db, "host", &cases(), &mut report, 3, || true, |case| {
+    Batch::default().run(&db, "host", &cases(), &mut report, 3, || true, |unit| {
+        let case = unit[0];
         if case.id.as_str() <= "p:2" {
             barrier.wait();
         }
@@ -68,7 +71,7 @@ fn an_edit_discards_later_attempts_already_in_flight() {
                 message: "edited".into(), tree_changed: true, tracer_fault: false, fault: None,
             });
         }
-        response(case)
+        response(case).map(|run| vec![run])
     }).unwrap();
     assert_eq!(report.remaining, 5);
     assert_eq!(report.ran[0].case.id, "p:0");
@@ -85,7 +88,7 @@ fn the_wall_is_checked_for_each_launch() {
     Batch::default().run(&Memory::default(), "host", &cases(), &mut report, 3, || {
         permits -= 1;
         permits >= 0
-    }, response).unwrap();
+    }, |unit| response(unit[0]).map(|run| vec![run])).unwrap();
     assert_eq!(report.ran.len(), 2);
     assert_eq!(report.remaining, 4);
 }
@@ -96,7 +99,8 @@ fn only_programs_seen_before_a_stop_are_learned() {
     let db = Memory::default();
     let mut report = Report::default();
     let barrier = Barrier::new(3);
-    let result = Batch::default().run(&db, "host", &cases()[..3], &mut report, 3, || true, |case| {
+    let result = Batch::default().run(&db, "host", &cases()[..3], &mut report, 3, || true, |unit| {
+        let case = unit[0];
         barrier.wait();
         if case.id == "p:1" {
             return Err(RunError::Fatal("stop".into()));
@@ -118,14 +122,15 @@ fn a_recurring_refusal_keeps_the_listing_diagnosis_and_allows_parallel_peers() {
         pending: vec![listing.clone()], refusal: Some("listing refused".into()), ..Default::default()
     };
     let inputs = vec![Row::new(WT, "switch", "on")];
-    Batch::default().run(&db, "host", &cases, &mut report, 3, || true, |case| {
+    Batch::default().run(&db, "host", &cases, &mut report, 3, || true, |unit| {
+        let case = unit[0];
         if case.id == "p:2" {
             return Err(RunError::Pending {
                 message: "left child".into(), tree_changed: false, tracer_fault: false, fault: None,
                 retry_on_change: Some(inputs.clone()),
             });
         }
-        response(case)
+        response(case).map(|run| vec![run])
     }).unwrap();
     assert_eq!(report.ran.len(), 4);
     assert_eq!(report.remaining, 2);

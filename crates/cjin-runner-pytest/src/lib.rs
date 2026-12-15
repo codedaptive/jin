@@ -2,6 +2,8 @@
 use cjin_cases::{RunnerConfig, TestCase, TestKind};
 use cjin_execution::{begin, execute, Command, Execution};
 mod scans;
+mod results;
+mod trace;
 use cjin_rows::DECL;
 use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
 use std::time::Duration;
@@ -58,6 +60,8 @@ impl Runner for Pytest<'_> {
         if count != Some(tests.len()) {
             return Err(pending(format!("incomplete pytest listing for {root}."), true));
         }
+        let environment = ctx.evaluator.python_environment(&runner.name, &python, &ctx.config.caller_env)?;
+        trace::retain_inputs(&environment, &mut run.reads, ctx.evaluator.top());
         let read = ctx.read_rows(&run);
         if let Some(file) = read.untracked.first() {
             let message = cjin_execution::untracked_read(&format!("Listing {root}"), file);
@@ -66,53 +70,19 @@ impl Runner for Pytest<'_> {
         rows.extend(read.rows);
         rows.extend(ctx.evaluator.list_rows(root));
         rows.extend(ctx.config.caller_env.iter().map(|key| ctx.evaluator.now(cjin_rows::ENV, key)));
-        rows.push(ctx.evaluator.now(DECL, &format!("version:{python} --version")));
+        rows.push(environment.row);
         rows.push(ctx.evaluator.now(DECL, "platform"));
         Ok(Discovery { rows, tests, ignored: vec![] })
     }
 
-    fn run(&self, case: &TestCase) -> Result<TestRun, RunError> {
-        let ctx = &self.0;
-        let started = begin(ctx);
-        let TestKind::Pytest { node } = &case.kind else {
-            return Err(format!("{} is not a pytest test", case.id).into());
-        };
-        let runner = ctx.config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
-        let mut rows = Vec::new();
-        let python = runner.program.clone().unwrap_or_else(|| "python3".into());
-        rows.push(ctx.evaluator.now(DECL, &format!("version:{python} --version")));
-        std::fs::create_dir_all(ctx.state).map_err(|e| format!("4:cannot prepare pytest trace: {e}"))?;
-        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let scans = ctx.state.join(format!("scans-{}-{n}", std::process::id()));
-        if scans.exists() {
-            std::fs::remove_file(&scans).map_err(|e| format!("4:cannot clear old pytest trace: {e}"))?;
-        }
-        let script = [include_str!("environment.py"), include_str!("imports.py"), SCAN_WRITER, include_str!("inputs.py")].join("\n");
-        let args = vec![
-            "-c".into(),
-            script,
-            scans.to_string_lossy().into_owned(),
-            "-p".into(),
-            "no:cacheprovider".into(),
-            "--rootdir=.".into(),
-            "-q".into(),
-            node.clone(),
-        ];
-
-        let mut imports = Vec::new();
-        let mut result = execute(
-            ctx,
-            case,
-            started,
-            Command { program: python, args, cwd: ctx.evaluator.top().to_owned(), env: python_env(ctx), rows, graph: None },
-            |trace| {
-                imports = scans::read(&scans, trace)?;
-                Ok(())
-            },
-        )?;
-        result.imports = scans::registered(&result.rows, imports, ctx.evaluator.top(), &ctx.config.outside);
-        Ok(result)
+    fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
+        let case = cases.first().ok_or_else(|| "empty pytest selection".to_string())?;
+        let runner = self.0.config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
+        let nodes = cases.iter().map(|c| match &c.kind {
+            TestKind::Pytest { node } if c.runner == case.runner && c.file() == case.file() => Ok(node.clone()),
+            _ => Err(format!("{} is outside the selected pytest file", c.id)),
+        }).collect::<Result<Vec<_>, _>>()?;
+        self.trace(runner, cases, nodes)
     }
 }
 /// What Python runs with: no bytecode written in the worktree, Jin's own bytecode folder.

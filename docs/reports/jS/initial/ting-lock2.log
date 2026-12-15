@@ -1,0 +1,10 @@
+cjin: Cargo build failed it passed its 360 s deadline:   MACOSX_DEPLOYMENT_TARGET = None
+  cargo:rerun-if-env-changed=MACOSX_DEPLOYMENT_TARGET
+  CRATE_CC_NO_DEFAULTS = None
+  cargo:rerun-if-env-changed=CRATE_CC_NO_DEFAULTS
+  cargo:rerun-if-env-changed=CC_ENABLE_DEBUG_OUTPUT
+  CC = Some(/opt/homebrew/opt/llvm/bin/clang)
+  cargo:rerun-if-env-changed=CC
+  HOST_CC = None
+  cargo:rerun-if-env-changed=HOST_CC
+  CC_aarch64_apple_darwin = None

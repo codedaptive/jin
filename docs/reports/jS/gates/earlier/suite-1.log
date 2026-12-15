@@ -1,0 +1,20 @@
+cjin: waiting for cjin 95676 in /private/tmp/jS.lakwJm/ting to finish with /Users/bob/devlop/jin-jS/target-jS
+ran pass  0.36s rs:crates/cjin/test/conditions::usage_and_missing_reason_have_distinct_exits
+ran pass  6.82s rs:crates/cjin/test/json::faults::a_different_diagnosis_breaks_the_streak_but_a_skipped_test_keeps_it
+ran pass  6.82s rs:crates/cjin/test/json::faults::a_failed_record_keeps_pending_work_and_outranks_a_failed_history_write
+ran pass  6.82s rs:crates/cjin/test/json::faults::a_live_child_refuses_only_its_test_with_a_fix
+ran pass  6.82s rs:crates/cjin/test/json::faults::a_missing_record_is_retried_and_the_second_fault_reaches_the_owner
+ran pass  2.62s rs:crates/cjin/test/json::missing_listings_name_every_unproven_source
+ran pass  2.62s rs:crates/cjin/test/json::over_limit_prove_stdout_is_one_json_object_with_exit_five
+ran pass  2.62s rs:crates/cjin/test/json::plain_config_error_and_proven_fault_are_json_exit_four
+ran pass  2.62s rs:crates/cjin/test/json::unrecorded_refusal_gives_the_exact_fix
+ran pass  15.88s rs:crates/cjin/test/json::products::a_program_source_edit_reruns_both_launches
+ran pass  25.02s rs:crates/cjin/test/json::products::a_release_image_cannot_stand_in_for_the_traced_product
+finding: 1 tests are marked ignored and never run: rs:crates/procio/test/trace_macos::helper_reads_files
+inefficient tests detected: 11 tests in crates/cjin-runner-cargo rerun when any of its 26 files changes; ran 11 new tests.
+recommendation: split crates/cjin-runner-cargo into micro-libs of related functions, each with its own tests.
+inefficient tests detected: 11 tests in crates/procio rerun when any of its 297 files changes; ran 11 new tests.
+recommendation: split crates/procio into micro-libs of related functions, each with its own tests.
+inefficient tests detected: 6 tests took over 5 s: rs:crates/cjin/test/json::faults::a_different_diagnosis_breaks_the_streak_but_a_skipped_test_keeps_it (6.8 s), rs:crates/cjin/test/json::faults::a_failed_record_keeps_pending_work_and_outranks_a_failed_history_write (6.8 s), rs:crates/cjin/test/json::faults::a_live_child_refuses_only_its_test_with_a_fix (6.8 s), rs:crates/cjin/test/json::faults::a_missing_record_is_retried_and_the_second_fault_reaches_the_owner (6.8 s), rs:crates/cjin/test/json::products::a_program_source_edit_reruns_both_launches (15.9 s), rs:crates/cjin/test/json::products::a_release_image_cannot_stand_in_for_the_traced_product (25.0 s).
+recommendation: make rs:crates/cjin/test/json::faults::a_different_diagnosis_breaks_the_streak_but_a_skipped_test_keeps_it faster or split it; a test should finish in under 5 s.
+433 tests: 0 answered, 11 ran, 422 remaining. exit 5

@@ -1,4 +1,5 @@
 //! Execute a traced process in a scratch home.
+use std::collections::BTreeSet;
 use cjin_tracer::{Traced, Tracer};
 use procio::{CleanRun, Cmd, Outcome, ReadKind, RunSpec};
 use std::path::Path;
@@ -77,8 +78,14 @@ impl Tracer for Procio {
         }).collect();
         #[cfg(not(target_os = "macos"))]
         let programs = Default::default();
+        let mut named = std::collections::BTreeMap::<_, BTreeSet<_>>::new();
+        for process in run.processes.values().filter(|p| p.parent == std::process::id()) {
+            for (name, paths) in &process.named {
+                named.entry(name.clone()).or_default().extend(paths.iter().cloned());
+            }
+        }
         Traced {
-            programs,
+            named, programs,
             code,
             why,
             output,

@@ -7,7 +7,8 @@ fn nested_builds_run_alone_between_two_parallel_groups() {
     let pair = Barrier::new(2);
     let completed = AtomicUsize::new(0);
     let mut report = Report::default();
-    batch.run(&Memory::default(), "host", &cases(), &mut report, 4, || true, |case| {
+    batch.run(&Memory::default(), "host", &cases(), &mut report, 4, || true, |unit| {
+        let case = unit[0];
         match case.id.as_str() {
             "p:2" => assert_eq!(completed.load(SeqCst), 2),
             "p:3" => assert_eq!(completed.load(SeqCst), 3),
@@ -19,7 +20,7 @@ fn nested_builds_run_alone_between_two_parallel_groups() {
             }
         }
         completed.fetch_add(1, SeqCst);
-        response(case)
+        response(case).map(|run| vec![run])
     }).unwrap();
     assert_eq!(completed.load(SeqCst), 6);
     assert_eq!(report.ran.iter().map(|r| r.case.id.as_str()).collect::<Vec<_>>(), ["p:0", "p:1", "p:3", "p:4", "p:5"]);
@@ -32,7 +33,7 @@ fn a_partial_parallel_group_cannot_start_the_following_exclusive_test() {
     let mut permits = [true, false, true].into_iter();
     let mut report = Report::default();
     batch.run(&Memory::default(), "host", &cases(), &mut report, 2,
-        || permits.next().unwrap_or(false), response).unwrap();
+        || permits.next().unwrap_or(false), |unit| response(unit[0]).map(|run| vec![run])).unwrap();
     assert_eq!(report.ran.len(), 1);
     assert_eq!(report.remaining, 5);
     assert_eq!(permits.next(), Some(true));
@@ -44,14 +45,15 @@ fn an_untraceable_child_keeps_its_reason_and_later_tests_run() {
         let db = Memory::default();
         let mut report = Report::default();
         let message = "xcodebuild (NotInjected)";
-        Batch::default().run(&db, "host", &cases(), &mut report, jobs, || true, |case| {
+        Batch::default().run(&db, "host", &cases(), &mut report, jobs, || true, |unit| {
+            let case = unit[0];
             if case.id == "p:2" {
                 return Err(RunError::Pending {
                     message: message.into(), fault: Some(message.into()), tree_changed: false, tracer_fault: false,
                     retry_on_change: Some(vec![Row::new(WT, "input", "unchanged")]),
                 });
             }
-            response(case)
+            response(case).map(|run| vec![run])
         }).unwrap();
         assert_eq!(report.ran.len(), 5);
         assert_eq!(report.ran.last().unwrap().case.id, "p:5");

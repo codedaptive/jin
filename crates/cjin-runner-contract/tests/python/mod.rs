@@ -15,8 +15,8 @@ fn pytest_lists_and_runs_one_node() {
         let top = ctx.evaluator.top();
         std::fs::write(top.join("sample/test_a.py"), "def test_one():\n    assert 1 + 1 == 2\n").unwrap();
         let config = &ctx.config.runners[0];
-        let version = ctx.evaluator.now(DECL, &format!("version:{PYTHON} --version"));
-        assert!(version.hash.starts_with("Python 3."), "{version:?}");
+        let version = ctx.evaluator.python_environment("r", PYTHON, &[]).unwrap().row;
+        assert_eq!(version.hash.len(), 64);
         let result = check(&Pytest(ctx), config, ID, &[], &[], &version);
         assert!(result.output.contains("1 passed"));
         let listing = Traced {

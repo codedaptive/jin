@@ -74,6 +74,8 @@ import sys
 {writer}
 if sys.argv[1:] == ["--version"]:
     print("fixture")
+elif len(sys.argv) == 3 and sys.argv[1] == "-c":
+    print(json.dumps(["0" * 64, []]))
 elif "--collect-only" in sys.argv:
     for i in range(1, {count} + 1):
         print(f"CJIN_NODE sample.py::test_{{i}}")

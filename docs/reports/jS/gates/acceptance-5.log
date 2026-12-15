@@ -1,0 +1,178 @@
+ran pass  11.01s rs:crates/cjin-acceptance/test/acceptance::selection::unchanged_proof_runs_nothing::python
+ran pass  22.53s rs:crates/cjin-acceptance/test/acceptance::selection::unchanged_proof_runs_nothing::rust
+answered error rs:crates/cjin-acceptance/test/acceptance::batches::merged_tip_needs_three_batches::rust (result 18f15a9bbb596be8-9378-1)
+    running 1 test
+    test batches::merged_tip_needs_three_batches::rust ... FAILED
+    
+    failures:
+    
+    ---- batches::merged_tip_needs_three_batches::rust stdout ----
+    
+    thread 'batches::merged_tip_needs_three_batches::rust' (218452666) panicked at crates/cjin-acceptance/tests/acceptance/fixture.rs:71:9:
+    assertion `left == right` failed: 
+      left: None
+     right: Some(0)
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+    
+    
+    failures:
+        batches::merged_tip_needs_three_batches::rust
+    
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 70 filtered out; finished in 30.65s
+answered error rs:crates/cjin-acceptance/test/acceptance::batches::sixty_one_tests_need_two_batches::rust (result 18f15b82c2067de0-4c55-0)
+    running 1 test
+    test batches::sixty_one_tests_need_two_batches::rust ... FAILED
+    
+    failures:
+    
+    ---- batches::sixty_one_tests_need_two_batches::rust stdout ----
+    
+    thread 'batches::sixty_one_tests_need_two_batches::rust' (218973276) panicked at crates/cjin-acceptance/tests/acceptance/fixture.rs:71:9:
+    assertion `left == right` failed: 
+      left: None
+     right: Some(0)
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+    
+    
+    failures:
+        batches::sixty_one_tests_need_two_batches::rust
+    
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 70 filtered out; finished in 30.22s
+answered error rs:crates/cjin-acceptance/test/acceptance::graph::three_includes_track_each_input_and_ignore_the_fourth (result 18f15bd08c64e430-124a4-4)
+    running 1 test
+    test graph::three_includes_track_each_input_and_ignore_the_fourth ... FAILED
+    
+    failures:
+    
+    ---- graph::three_includes_track_each_input_and_ignore_the_fourth stdout ----
+    
+    thread 'graph::three_includes_track_each_input_and_ignore_the_fourth' (219238388) panicked at crates/cjin-acceptance/tests/acceptance/report.rs:12:9:
+    assertion `left == right` failed: 
+      left: None
+     right: Some(0)
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+    
+    
+    failures:
+        graph::three_includes_track_each_input_and_ignore_the_fourth
+    
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 70 filtered out; finished in 30.56s
+answered error rs:crates/cjin-acceptance/test/acceptance::graph::transitive_local_library_changes_rerun_the_test (result 18f15bd08c64e430-124a4-5)
+    running 1 test
+    test graph::transitive_local_library_changes_rerun_the_test ... FAILED
+    
+    failures:
+    
+    ---- graph::transitive_local_library_changes_rerun_the_test stdout ----
+    
+    thread 'graph::transitive_local_library_changes_rerun_the_test' (219259542) panicked at crates/cjin-acceptance/tests/acceptance/report.rs:12:9:
+    assertion `left == right` failed: 
+      left: None
+     right: Some(0)
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+    
+    
+    failures:
+        graph::transitive_local_library_changes_rerun_the_test
+    
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 70 filtered out; finished in 30.79s
+answered error rs:crates/cjin-acceptance/test/acceptance::identity::a_unit_test_registers_its_test_only_module (result 18f15bd08c64e430-124a4-6)
+    running 1 test
+    test identity::a_unit_test_registers_its_test_only_module ... FAILED
+    
+    failures:
+    
+    ---- identity::a_unit_test_registers_its_test_only_module stdout ----
+    
+    thread 'identity::a_unit_test_registers_its_test_only_module' (219298039) panicked at crates/cjin-acceptance/tests/acceptance/report.rs:12:9:
+    assertion `left == right` failed: 
+      left: None
+     right: Some(0)
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+    
+    
+    failures:
+        identity::a_unit_test_registers_its_test_only_module
+    
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 70 filtered out; finished in 30.32s
+answered error rs:crates/cjin-acceptance/test/acceptance::identity::doctests_run_alone_and_register_included_examples (result 18f15bd08c64e430-124a4-7)
+    running 1 test
+    test identity::doctests_run_alone_and_register_included_examples ... FAILED
+    
+    failures:
+    
+    ---- identity::doctests_run_alone_and_register_included_examples stdout ----
+    
+    thread 'identity::doctests_run_alone_and_register_included_examples' (219326896) panicked at crates/cjin-acceptance/tests/acceptance/fixture.rs:71:9:
+    assertion `left == right` failed: 
+      left: None
+     right: Some(0)
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+    
+    
+    failures:
+        identity::doctests_run_alone_and_register_included_examples
+    
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 70 filtered out; finished in 30.37s
+answered error rs:crates/cjin-acceptance/test/acceptance::identity::equal_names_in_two_cargo_packages_stay_apart (result 18f15bd08c64e430-124a4-8)
+    running 1 test
+    test identity::equal_names_in_two_cargo_packages_stay_apart ... FAILED
+    
+    failures:
+    
+    ---- identity::equal_names_in_two_cargo_packages_stay_apart stdout ----
+    
+    thread 'identity::equal_names_in_two_cargo_packages_stay_apart' (219354466) panicked at crates/cjin-acceptance/tests/acceptance/report.rs:12:9:
+    assertion `left == right` failed: 
+      left: None
+     right: Some(0)
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+    
+    
+    failures:
+        identity::equal_names_in_two_cargo_packages_stay_apart
+    
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 70 filtered out; finished in 30.30s
+answered error rs:crates/cjin-acceptance/test/acceptance::outputs::child_refusal_waits_for_changed_input::rust (result 18f15c1f17090050-861b-1)
+    running 1 test
+    test outputs::child_refusal_waits_for_changed_input::rust ... FAILED
+    
+    failures:
+    
+    ---- outputs::child_refusal_waits_for_changed_input::rust stdout ----
+    
+    thread 'outputs::child_refusal_waits_for_changed_input::rust' (219458942) panicked at crates/cjin-acceptance/tests/acceptance/report.rs:12:9:
+    assertion `left == right` failed: 
+      left: None
+     right: Some(3)
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+    
+    
+    failures:
+        outputs::child_refusal_waits_for_changed_input::rust
+    
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 70 filtered out; finished in 30.21s
+answered error rs:crates/cjin-acceptance/test/acceptance::selection::tests_for_returns_only_the_matching_reader::rust (result 18f15c6d029fb818-4c5f-16)
+    running 1 test
+    test selection::tests_for_returns_only_the_matching_reader::rust ... FAILED
+    
+    failures:
+    
+    ---- selection::tests_for_returns_only_the_matching_reader::rust stdout ----
+    
+    thread 'selection::tests_for_returns_only_the_matching_reader::rust' (219837846) panicked at crates/cjin-acceptance/tests/acceptance/report.rs:12:9:
+    assertion `left == right` failed: 
+      left: None
+     right: Some(0)
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+    
+    
+    failures:
+        selection::tests_for_returns_only_the_matching_reader::rust
+    
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 70 filtered out; finished in 30.76s
+inefficient tests detected: 2 tests in crates/cjin-acceptance rerun when any of its 13 files changes; ran 2 new tests.
+recommendation: split crates/cjin-acceptance into micro-libs of related functions, each with its own tests.
+inefficient tests detected: 2 tests took over 5 s: rs:crates/cjin-acceptance/test/acceptance::selection::unchanged_proof_runs_nothing::python (11.0 s), rs:crates/cjin-acceptance/test/acceptance::selection::unchanged_proof_runs_nothing::rust (22.5 s).
+recommendation: make rs:crates/cjin-acceptance/test/acceptance::selection::unchanged_proof_runs_nothing::python faster or split it; a test should finish in under 5 s.
+71 tests: 69 answered, 2 ran, 0 remaining. exit 1

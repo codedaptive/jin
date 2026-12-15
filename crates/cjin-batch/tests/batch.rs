@@ -41,12 +41,14 @@ fn fixture(errors: &[(&str, RunError)], expected: &[&str], calls: &[&str], exit:
         &cases,
         &mut report,
         1, || true,
-        |case| {
+        |unit| {
+            let case = unit[0];
             launched.lock().unwrap().push(case.id.clone());
             if let Some((_, error)) = errors.iter().find(|(id, _)| *id == case.id) {
                 return Err(error.clone());
             }
-            Ok(TestRun {
+            Ok(vec![TestRun {
+                input_gap: 0,
                 outcome: "pass".into(),
                 why: String::new(),
                 output: String::new(),
@@ -54,7 +56,7 @@ fn fixture(errors: &[(&str, RunError)], expected: &[&str], calls: &[&str], exit:
                 leftovers: vec![], imports: vec![],
                 rows: vec![Row::new(WT, &case.id, "h")],
                 group: None,
-            })
+            }])
         },
     );
     assert_eq!(launched.into_inner().unwrap(), calls);

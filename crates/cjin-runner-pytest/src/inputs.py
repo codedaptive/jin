@@ -56,7 +56,10 @@ import pytest
 warm_environment()
 
 
-class SelectedNode:
+sys.addaudithook(case_input)
+
+
+class SelectedNode(CaseReports):
     """Pytest asks about siblings only after accepting the requested path and its parents."""
 
     @pytest.hookimpl(tryfirst=True)
@@ -78,4 +81,4 @@ class SelectedNode:
 try:
     sys.exit(pytest.main(sys.argv[1:], plugins=[SelectedNode()]))
 finally:
-    write_scans(destination, edges, probes, startup, framework - explicit)
+    write_scans(destination, edges, probes, startup, framework - explicit, results())

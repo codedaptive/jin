@@ -11,6 +11,8 @@ use std::sync::Mutex;
 /// worktree rows are evaluated against that commit's tree instead (`proven <commit>`); rows outside the worktree
 /// always against this machine.
 pub struct Evaluator {
+    pub(super) separate: BTreeSet<String>,
+    pub(super) python: super::python::Python,
     pub(super) top: PathBuf,
     pub(super) private: Option<PathBuf>,
     // Each recording worker resets only its own view before and after a trace.
@@ -24,7 +26,7 @@ pub struct Evaluator {
 impl Evaluator {
     /// Evaluates the worktree with filesystem listings.
     pub fn new(top: &Path) -> Evaluator {
-        Evaluator { private: None, top: top.to_path_buf(), cache: Mutex::new(HashMap::new()),
+        Evaluator { separate: BTreeSet::new(), python: Default::default(), private: None, top: top.to_path_buf(), cache: Mutex::new(HashMap::new()),
             tracked: BTreeSet::new(), commit: None, visible: None }
     }
 
@@ -36,6 +38,12 @@ impl Evaluator {
     /// An evaluator of worktree rows against `tree`.
     pub fn at_commit(top: &Path, tree: cjin_tree::CommitTree) -> Evaluator {
         Evaluator { commit: Some(tree), ..Self::new(top) }
+    }
+
+    /// Reopen only the files whose requested isolation changed.
+    pub fn with_isolation(mut self, files: &[String]) -> Self {
+        self.separate.extend(files.iter().cloned());
+        self
     }
 
     /// Omits Jin's state directory from discovery and traced inputs.
@@ -86,6 +94,9 @@ impl Evaluator {
             LIST => list_state(&self.top.join(&row.name)),
             STAT => exists_as(&self.top.join(&row.name)),
             ENV => std::env::var(&row.name).unwrap_or_else(|_| "-".to_string()),
+            DECL if row.isolation_file().is_some() => Row::isolation(row.isolation_file().unwrap(), &self.separate, false).hash,
+            DECL if row.name.starts_with("python:") => self.python_hash(&row.name[7..]),
+            DECL if row.legacy_python() => "missing Python fingerprint".into(),
             DECL if row.name == "platform" => platform(),
             DECL => row.name.strip_prefix("version:").map_or_else(|| "?".to_string(), version_of),
             _ => "?".to_string(),

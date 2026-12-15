@@ -64,7 +64,7 @@ pub fn execute(
     let mut derived = Vec::new();
     let (mut changed, mut refusal) = (None, None);
     let scans = classify(super::TraceInputs {
-        processes: &run.processes, created: &run.created,
+        code: run.code, named: &run.named, processes: &run.processes, created: &run.created,
         writes: &run.writes, reads: &mut run.reads, kinds: &mut run.kinds, shared: &mut shared,
         programs: &mut run.programs, rows: &mut derived, changed: &mut changed, refusal: &mut refusal,
     });
@@ -110,7 +110,7 @@ pub fn execute(
             return Err(RunError::unknown(&case.id));
         }
     }
-    Ok(TestRun { leftovers, outcome, why, output: run.output, duration_ms: run.wall.as_millis() as i64, rows, group, imports: vec![] })
+    Ok(TestRun { input_gap: 0, leftovers, outcome, why, output: run.output, duration_ms: run.wall.as_millis() as i64, rows, group, imports: vec![] })
 }
 
 /// Apple's toolchain dispatchers locate developer tools from their installed paths.

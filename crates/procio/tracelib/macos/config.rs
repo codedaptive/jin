@@ -6,6 +6,8 @@ use std::sync::OnceLock;
 
 /// Where reports go and the library's own path, for the environment of every process it sees started.
 pub(crate) struct Config {
+    /// Named thread reads provide feedback for a grouped harness.
+    pub(crate) named_reads: bool,
     /// The first entry of `DYLD_INSERT_LIBRARIES` at load, which procio puts first: this library.
     pub(crate) library: PathBuf,
     /// `JIN_TRACE_DIR` at load: one destination for each enclosing run, outermost first.

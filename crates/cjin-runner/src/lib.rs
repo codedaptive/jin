@@ -17,6 +17,8 @@ pub struct TestRun {
     pub leftovers: Vec<String>,
     /// Registered imports for depth feedback only. These do not participate in the proof key.
     pub imports: Vec<(String, String)>,
+    /// Largest number of distinct runtime inputs missing from any case in the file.
+    pub input_gap: usize,
     pub outcome: String,
     pub why: String,
     pub output: String,
@@ -24,6 +26,23 @@ pub struct TestRun {
     pub rows: Vec<Row>,
     /// The package's compilation graph, registered through the one group row in `rows`: (name, hash, members).
     pub group: Option<(String, String, Vec<Row>)>,
+}
+
+impl TestRun {
+    /// Measure the largest gap using observed worktree reads only. Never narrow the proof rows.
+    pub fn gap<'a>(&self, cases: impl IntoIterator<Item = &'a mut std::collections::BTreeSet<String>>) -> usize {
+        let registered: std::collections::BTreeSet<_> = self.rows.iter()
+            .filter(|r| matches!(r.kind.as_str(), cjin_rows::WT | cjin_rows::LIST | cjin_rows::STAT))
+            .map(|r| r.name.as_str()).collect();
+        let mut union = std::collections::BTreeSet::new();
+        let mut least = usize::MAX;
+        for paths in cases {
+            paths.retain(|p| registered.contains(p.as_str()));
+            least = least.min(paths.len());
+            union.extend(paths.iter().cloned());
+        }
+        union.len().saturating_sub(least)
+    }
 }
 
 /// A failed attempt has no registration or outcome. Only a local problem can leave the batch running.
@@ -76,5 +95,11 @@ pub trait Runner {
     /// Returns a complete inventory or a listing error.
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError>;
     /// Executes exactly the selected case and reports its inputs and any refusal.
-    fn run(&self, case: &TestCase) -> Result<TestRun, RunError>;
+    fn run(&self, case: &TestCase) -> Result<TestRun, RunError> {
+        let mut runs = self.run_file(&[case])?;
+        if runs.len() != 1 { return Err(RunError::unknown(&case.id)); }
+        Ok(runs.remove(0))
+    }
+    /// Run these selected cases from one file, returning one result per case in request order.
+    fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError>;
 }

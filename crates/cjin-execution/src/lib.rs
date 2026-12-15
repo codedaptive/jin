@@ -13,6 +13,8 @@ use std::path::Path;
 /// Runner-specific observations can refine listings and add finder probes. Shared paths are
 /// stored together after the normal read, untracked-file and edit checks.
 pub struct TraceInputs<'a> {
+    pub code: Option<i32>,
+    pub named: &'a std::collections::BTreeMap<String, BTreeSet<std::path::PathBuf>>,
     pub processes: &'a std::collections::BTreeMap<u32, cjin_tracer::Process>,
     pub created: &'a BTreeSet<std::path::PathBuf>,
     pub writes: &'a BTreeSet<std::path::PathBuf>,

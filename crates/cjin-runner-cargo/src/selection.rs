@@ -74,17 +74,36 @@ impl Cargo<'_> {
 
     /// Learn only from complete traces and confirm the compiler supplied every new program.
     pub(super) fn run_prepared(&self, shared: std::sync::RwLockReadGuard<'_, ()>, case: &TestCase, started: SystemTime, command: Command,
-        known: BTreeSet<String>) -> Result<TestRun, RunError> {
+        known: BTreeSet<String>, names: &[&str]) -> Result<(TestRun, Option<i32>), RunError> {
+        let mut code = None;
         let mut used = BTreeSet::new();
         let launched = PathBuf::from(&command.program);
-        let run = execute(&self.ctx, case, started, command, |trace| {
+        let mut named = Vec::new();
+        let mut run = execute(&self.ctx, case, started, command, |trace| {
+            code = trace.code;
+            if names.len() > 1 {
+                for name in names {
+                    let mut paths = BTreeSet::new();
+                    for (label, reads) in trace.named {
+                        if name == label || (label.len() >= 15 && name.starts_with(label)) {
+                            for path in reads {
+                                if let Ok(local) = super::snapshot::resolved(path).strip_prefix(self.ctx.evaluator.top()) {
+                                    paths.insert(local.to_string_lossy().replace('\\', "/"));
+                                }
+                            }
+                        }
+                    }
+                    named.push(paths);
+                }
+            }
             self.outputs.lock().unwrap_or_else(|e| e.into_inner()).register(self, &case.id, &launched, trace, &mut used);
             Ok(())
         })?;
         drop(shared);
         let new: BTreeSet<_> = used.difference(&known).cloned().collect();
         if new.is_empty() {
-            return Ok(run);
+            run.input_gap = run.gap(&mut named);
+            return Ok((run, code));
         }
         let TestKind::Cargo { root, .. } = &case.kind else { unreachable!() };
         self.prepare(root, &new)?;

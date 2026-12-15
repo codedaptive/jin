@@ -26,6 +26,8 @@ pub(crate) enum ReportRecord {
     },
     /// `R`: a path read, listed or asked about.
     Read { base: PathBuf, path: PathBuf, kind: crate::ReadKind },
+    /// `B`: an additional named-thread attribution for a read.
+    Named { thread: String, base: PathBuf, path: PathBuf },
     /// `X`: process `pid` is about to run `program`.
     Exec { pid: u32, program: PathBuf, base: PathBuf },
     /// A hardened program and the signed image that ran, or why Jin could not make it.

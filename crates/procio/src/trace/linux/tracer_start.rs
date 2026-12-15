@@ -46,7 +46,7 @@ impl Tracer {
             }
         }
         let mut tracer =
-            Tracer { root, pending: HashMap::new(), groups: HashMap::new(), processes: Default::default(), tracees: HashMap::new(), read: BTreeSet::new(), kinds: Default::default(), unseen: Vec::new(), root_end: None };
+            Tracer { root, named_reads: false, pending: HashMap::new(), groups: HashMap::new(), processes: Default::default(), tracees: HashMap::new(), read: BTreeSet::new(), kinds: Default::default(), unseen: Vec::new(), root_end: None };
         let event = wait_event_of(status);
         if matches!(event, WaitEvent::Exited { .. } | WaitEvent::Killed { .. }) {
             tracer.root_end = Some(event);

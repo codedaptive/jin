@@ -1,5 +1,7 @@
 //! The cargo runner and the compilation records it reuses.
 mod artifacts;
+mod file;
+mod source;
 mod target_lock;
 mod harness;
 mod build_files;
@@ -86,45 +88,18 @@ impl Runner for Cargo<'_> {
         Ok(Discovery { rows, tests, ignored })
     }
 
-    fn run(&self, case: &TestCase) -> Result<TestRun, RunError> {
-        let ctx = &self.ctx;
-        let started = begin(ctx);
-        let TestKind::Cargo { root, kind, target, name } = &case.kind else {
+    fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
+        let case = cases.first().ok_or_else(|| "empty cargo selection".to_string())?;
+        let TestKind::Cargo { root, kind, target, .. } = &case.kind else {
             return Err(format!("{} is not a cargo test", case.id).into());
         };
-        ctx.config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
-        let mut rows = Vec::new();
-        let mut graph = None;
-        let known = self.reads.map(|s| s.programs(&case.id)).transpose()?.unwrap_or_default();
-        self.prepare(root, &known)?;
-        let shared = self.access.read().unwrap_or_else(|e| e.into_inner());
-        let build = build_cargo(self, root)?;
-        let mut members = build.graph.clone();
-        if kind != "unit" || build.library_target.as_ref() != Some(target) {
-            members.extend(build.library.iter().cloned());
-        }
-        if !members.is_empty() {
-            graph = Some((format!("cargo:{root}"), members));
-        }
-        rows.extend(build_level_rows(ctx, root));
-        let (program, args, cwd, env) = if kind == "doc" {
-            let manifest = ctx.evaluator.top().join(root).join("Cargo.toml").to_string_lossy().into_owned();
-            let mut args = ["test", "--doc", "--manifest-path", &manifest, "--"].map(String::from).to_vec();
-            args.extend(doctest::selector(&build.doc_names(ctx.evaluator.top(), root)?, name)?);
-            (cargo(), args, ctx.evaluator.top().to_owned(), doctest::environment(&build))
-        } else {
-            let copy = self.outputs.lock().unwrap_or_else(|e| e.into_inner()).launch(self, &build, case, &mut rows)?;
-            let dir = ctx.evaluator.top().join(root);
-            let env = vec![("CARGO_MANIFEST_DIR".to_string(), dir.to_string_lossy().into_owned())];
-            let args = vec![name.clone(), "--exact".into(), "--test-threads=1".into()];
-            (copy.to_string_lossy().into_owned(), args, dir, env)
-        };
-        let result = self.run_prepared(shared, case, started, Command { program, args, cwd, env, rows, graph }, known);
-        if !self.parallel {
-            self.outputs.lock().unwrap_or_else(|e| e.into_inner()).locks
-                .retain(|_, guard| guard.last_use.as_ref() != Some(&case.id));
-        }
-        result
+        let names = cases.iter().map(|c| match &c.kind {
+            TestKind::Cargo { root: r, kind: k, target: t, name }
+                if c.runner == case.runner && r == root && k == kind && t == target => Ok(name.as_str()),
+            _ => Err(format!("{} is outside the selected cargo target", c.id)),
+        }).collect::<Result<Vec<_>, _>>()?;
+        if kind == "doc" && names.len() != 1 { return Err("rustdoc requires an isolated example".to_string().into()); }
+        self.trace(cases, &names)
     }
 }
 /// The rows every cargo test of `root` shares: its manifest, the workspace manifest, the lock file, the toolchain
