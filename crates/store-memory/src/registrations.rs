@@ -3,20 +3,10 @@ use super::*;
 use std::collections::BTreeSet;
 impl RegistrationIndex for Memory {
     fn all_registrations(&self) -> Result<Registrations, String> {
-        let state = self.0.lock().unwrap();
-        let mut out = Registrations::default();
-        let mut latest = HashMap::new();
-        for ((test, key), rows) in &state.rows {
-            out.by_test.entry(test.clone()).or_default().insert(key.clone(), rows.clone());
-            let (duration, time) = state.index[&(test.clone(), key.clone())];
-            let prev = latest.entry(test).or_insert(0);
-            if time > *prev {
-                *prev = time;
-                out.latest_key.insert(test.clone(), key.clone());
-                out.duration_ms.insert(test.clone(), duration);
-            }
-        }
-        Ok(out)
+        self.registrations_where(None)
+    }
+    fn registrations_of(&self, tests: &[String]) -> Result<Registrations, String> {
+        self.registrations_where(Some(tests))
     }
     fn registrations_index(&self) -> Result<HashMap<String, Vec<(String, i64, i64)>>, String> {
         let mut out: HashMap<_, Vec<_>> = HashMap::new();
@@ -51,5 +41,24 @@ impl Paths for Memory {
                     && state.groups.get(&(r.name.clone(), r.hash.clone())).is_some_and(|g| g.iter().any(matches))
         };
         Ok(state.rows.iter().filter(|(_, rows)| rows.iter().any(reads)).map(|(k, _)| k.clone()).collect())
+    }
+}
+
+impl Memory {
+    fn registrations_where(&self, tests: Option<&[String]>) -> Result<Registrations, String> {
+        let state = self.0.lock().map_err(|e| e.to_string())?;
+        let mut out = Registrations::default();
+        let mut latest = HashMap::new();
+        for ((test, key), rows) in selected(&state.rows, tests) {
+            out.by_test.entry(test.clone()).or_default().insert(key.clone(), rows.clone());
+            let (duration, time) = state.index[&(test.clone(), key.clone())];
+            let prev = latest.entry(test).or_insert(0);
+            if time > *prev {
+                *prev = time;
+                out.latest_key.insert(test.clone(), key.clone());
+                out.duration_ms.insert(test.clone(), duration);
+            }
+        }
+        Ok(out)
     }
 }

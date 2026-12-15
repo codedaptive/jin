@@ -1,4 +1,7 @@
 //! The operations on one repository’s proof records.
+mod receipts;
+pub use cjin_receipt::Receipt;
+pub use receipts::Receipts;
 use cjin_rows::Row;
 /// Cargo keys before this version did not prove the inputs of launched programs.
 pub const CARGO_EVIDENCE: &str = "cargo-v3:";
@@ -67,6 +70,8 @@ pub trait Observations {
     fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String>;
 }
 pub trait RegistrationIndex {
+    /// Only the named tests, including their latest keys and durations.
+    fn registrations_of(&self, tests: &[String]) -> Result<Registrations, String>;
     /// Every registration in the database, read in one pass.
     fn all_registrations(&self) -> Result<Registrations, String>;
     /// Each test's registrations as (key, duration in ms, time), newest last.
@@ -130,4 +135,4 @@ pub trait BuildReads {
     fn save_build_reads(&self, unit: &str, artifact: &str, rows: &[Row]) -> Result<(), String>;
 }
 /// All the records used together by a verb.
-pub trait Store: BuildReads + Observations + RegistrationIndex + Paths + Inventories + History {}
+pub trait Store: Receipts + BuildReads + Observations + RegistrationIndex + Paths + Inventories + History {}

@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dev-dependencies]
+cjin-receipt = { path = "../cjin-receipt" }
 ccsrv-db = { path = "../../../ccsrvlib/crates/ccsrv-db" }
 cjin-repo-git = { path = "../cjin-repo-git" }
 rusqlite = "0.31"

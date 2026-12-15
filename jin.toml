@@ -1,14 +1,17 @@
+# The level words, lowest first.
+levels = ["zut", "zit", "rit"]
 # Set CJIN_BIN to the cjin executable the acceptance tests should drive.
 caller_env = ["CJIN_BIN", "CARGO_HOME", "RUSTUP_HOME", "CARGO_NET_OFFLINE", "RUSTC_WRAPPER", "CARGO_TARGET_DIR"]
 
 [[runner]]
 name = "rs"
 kind = "cargo"
-# Each test root has a level: zut for a crate's own tests, zit for tests across crates.
+# Each test root has a level: zut for a crate's own tests, zit for a zone's crates together, rit for the whole
+# repository.
 roots = [
     # The command's tests include the path checks in scripts/test_one_tests.sh.
-    { path = "crates/cjin", level = "zit" },
-    { path = "crates/cjin-acceptance", level = "zit" },
+    { path = "crates/cjin", level = "rit" },
+    { path = "crates/cjin-acceptance", level = "rit" },
     { path = "crates/cjin-batch", level = "zut" },
     { path = "crates/cjin-cases", level = "zut" },
     { path = "crates/cjin-config", level = "zut" },
@@ -18,8 +21,10 @@ roots = [
     { path = "crates/cjin-execution", level = "zut" },
     { path = "crates/cjin-feedback", level = "zut" },
     { path = "crates/cjin-limits", level = "zut" },
+    { path = "crates/cjin-nodes", level = "zut" },
     { path = "crates/cjin-outcome", level = "zut" },
     { path = "crates/cjin-plan", level = "zut" },
+    { path = "crates/cjin-receipt", level = "zut" },
     { path = "crates/cjin-repo-contract", level = "zit" },
     { path = "crates/cjin-repo-git", level = "zut" },
     { path = "crates/cjin-report", level = "zut" },
@@ -28,6 +33,8 @@ roots = [
     { path = "crates/cjin-runner-contract", level = "zit" },
     { path = "crates/cjin-store-contract", level = "zit" },
     { path = "crates/cjin-store-db", level = "zut" },
+    { path = "crates/cjin-ting-cli", level = "zut" },
+    { path = "crates/cjin-ting-contract", level = "zit" },
     { path = "crates/cjin-tracer-contract", level = "zit" },
     { path = "crates/cjin-tree", level = "zut" },
     { path = "crates/procio", level = "zut" },
@@ -37,3 +44,46 @@ roots = [
     { path = "crates/receipts", level = "zut" },
     { path = "crates/runners", level = "zut" },
 ]
+
+# The zones: each holds an interface crate with its implementations, stand-ins and contract suite, or a layer of
+# pure logic. A crate belongs to the zone whose interface it serves.
+[[zone]]
+name = "model"
+paths = ["crates/cjin-cases", "crates/cjin-config", "crates/cjin-nodes", "crates/cjin-receipt", "crates/cjin-report", "crates/cjin-limits"]
+
+[[zone]]
+name = "rows"
+paths = ["crates/cjin-rows", "crates/cjin-tree", "crates/cjin-diff", "crates/cjin-evaluator"]
+
+[[zone]]
+name = "repo"
+paths = ["crates/cjin-repo", "crates/cjin-repo-git", "crates/repo-fake", "crates/cjin-repo-contract"]
+
+[[zone]]
+name = "store"
+paths = ["crates/cjin-store", "crates/cjin-store-db", "crates/store-memory", "crates/cjin-store-contract"]
+
+[[zone]]
+name = "tracer"
+paths = ["crates/cjin-tracer", "crates/cjin-tracer-procio", "crates/tracer-fake", "crates/cjin-tracer-contract"]
+
+[[zone]]
+name = "runner"
+paths = ["crates/cjin-runner", "crates/cjin-runner-cargo", "crates/cjin-runner-pytest", "crates/runner-fake", "crates/cjin-runner-contract", "crates/cjin-execution", "crates/cjin-outcome"]
+
+[[zone]]
+name = "ting"
+paths = ["crates/cjin-ting", "crates/cjin-ting-cli", "crates/ting-fake", "crates/cjin-ting-contract"]
+
+[[zone]]
+name = "procedure"
+paths = ["crates/cjin-plan", "crates/cjin-discovery", "crates/cjin-batch", "crates/cjin-feedback"]
+
+[[zone]]
+name = "cli"
+paths = ["crates/cjin", "crates/cjin-acceptance"]
+
+# Jin 1 (ccjin), kept beside the rebuild.
+[[zone]]
+name = "jin1"
+paths = ["crates/procio", "crates/checks", "crates/receipts", "crates/runners", "crates/cli"]

@@ -1,4 +1,6 @@
 //! An open repository.
+mod file_states;
+pub use file_states::FileStates;
 
 use std::path::PathBuf;
 
@@ -20,4 +22,7 @@ pub struct Files {
 pub trait Repository {
     /// Includes untracked files in visible paths unless ignored. Paths use forward slashes.
     fn files(&self, top: &std::path::Path) -> Result<Files, String>;
+    /// Every file git sees in the worktree at `top` with its state, from git's index plus the worktree's edits
+    /// (`FileStates`).
+    fn file_states(&self, top: &std::path::Path) -> Result<FileStates, String>;
 }

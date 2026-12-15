@@ -1,14 +1,14 @@
 use cjin_cases::{TestCase, TestKind};
 use cjin_report::{Answer, Feedback, Ran, Report};
 #[test]
-fn deep_warning_and_optional_recommendation() {
+fn feedback_names_its_nature_and_an_optional_recommendation() {
     let mut f = Feedback {
         kind: "deep".into(),
         nature: "long".into(),
         tests: vec!["t".into()],
         recommendation: None,
     };
-    assert!(f.text().starts_with("code slop warning: test too deep."));
+    assert_eq!(f.text(), "inefficient tests detected: long");
     assert!(f.json()["recommendation"].is_null());
     f.recommendation = Some("split".into());
     assert!(f.text().ends_with("recommendation: split"));

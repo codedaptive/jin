@@ -4,6 +4,8 @@ Interface. The shared suite in `cjin-store-contract/tests/` covers `cjin-store-d
 
 | Public operation | Condition | Test |
 |---|---|---|
+| `Receipts::save_receipt, receipt, receipt_for` | Saves are idempotent. Exact node, level and code select the newest receipt. | `receipts_keep_the_newest_exact_match` |
+| `Observations::observations_of, RegistrationIndex::registrations_of` | Only named tests contribute history, keys and durations. | `history_is_scoped_to_named_tests` |
 | `Store::save_run, all_observations` | Concurrent writers append distinct IDs and leave one registration. | `concurrent_observations_survive` |
 | `Store::forget_test` | Hides only observations of selected keys and keeps registrations. | `forget_only_selected_keys` |
 | `Store::all_registrations, registrations_index, rows_of` | Duration, keys and input rows survive a save. | `registration_and_reverse_index` |

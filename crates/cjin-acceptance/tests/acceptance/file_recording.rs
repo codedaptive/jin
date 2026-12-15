@@ -1,7 +1,7 @@
 //! The registration, the saved finding and the next selection must agree.
 use super::*;
 
-both!(the_file_union_reopens_both_cases_until_configured_separately, |lang| {
+both!(the_file_union_reopens_both_cases_once_and_a_new_isolation_reruns_nothing, |lang| {
     let repo = lang.repo();
     let (file, first, second) = match lang {
         Python => {
@@ -31,7 +31,7 @@ def test_b(): assert open('b').read()
     let mut config = std::fs::read_to_string(repo.root.join("jin.toml")).unwrap();
     if !config.contains("[feedback]") { config.push_str("\n[feedback]\n"); }
     repo.write("jin.toml", &format!("{config}\nper_case = [{file:?}]\n"));
-    repo.prove(2, &[first, second]);
+    repo.prove(2, &[]);
     repo.write("a", "3");
     repo.prove(2, &[first]);
 });

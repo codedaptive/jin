@@ -18,35 +18,41 @@ A zero in an adapter or stand-in means the shared suite exercises it. Each crate
 | Crate | Kind | Rust files | Tests |
 |---|---|---:|---:|
 | [cjin](../cjin/CONDITIONS.md) | Program | 18 | 1 |
-| [cjin-cases](../cjin-cases/CONDITIONS.md) | Data | 2 | 2 |
-| [cjin-config](../cjin-config/CONDITIONS.md) | Pure logic | 2 | 2 |
+| [cjin-cases](../cjin-cases/CONDITIONS.md) | Data | 4 | 2 |
+| [cjin-config](../cjin-config/CONDITIONS.md) | Pure logic | 5 | 8 |
 | [cjin-diff](../cjin-diff/CONDITIONS.md) | Pure logic | 2 | 3 |
 | [cjin-discovery](../cjin-discovery/CONDITIONS.md) | Logic | 2 | 4 |
-| [cjin-evaluator](../cjin-evaluator/CONDITIONS.md) | Implementation | 9 | 6 |
+| [cjin-evaluator](../cjin-evaluator/CONDITIONS.md) | Implementation | 12 | 16 |
 | [cjin-execution](../cjin-execution/CONDITIONS.md) | Logic | 3 | 5 |
 | [cjin-feedback](../cjin-feedback/CONDITIONS.md) | Pure logic | 2 | 4 |
 | [cjin-limits](../cjin-limits/CONDITIONS.md) | Pure logic | 2 | 1 |
 | [cjin-outcome](../cjin-outcome/CONDITIONS.md) | Pure logic | 2 | 2 |
 | [cjin-plan](../cjin-plan/CONDITIONS.md) | Logic | 2 | 4 |
-| [cjin-repo](../cjin-repo/CONDITIONS.md) | Interface | 1 | 0 |
-| [cjin-repo-contract](../cjin-repo-contract/CONDITIONS.md) | Development contract | 1 | 1 |
-| [cjin-repo-git](../cjin-repo-git/CONDITIONS.md) | Implementation | 2 | 2 |
+| [cjin-receipt](../cjin-receipt/CONDITIONS.md) | Pure logic | 6 | 2 |
+| [cjin-nodes](../cjin-nodes/CONDITIONS.md) | Pure logic | 6 | 5 |
+| [cjin-repo](../cjin-repo/CONDITIONS.md) | Interface | 2 | 0 |
+| [cjin-repo-contract](../cjin-repo-contract/CONDITIONS.md) | Development contract | 1 | 2 |
+| [cjin-repo-git](../cjin-repo-git/CONDITIONS.md) | Implementation | 3 | 2 |
 | [cjin-report](../cjin-report/CONDITIONS.md) | Pure logic | 3 | 4 |
-| [cjin-rows](../cjin-rows/CONDITIONS.md) | Interface | 2 | 2 |
+| [cjin-rows](../cjin-rows/CONDITIONS.md) | Interface | 4 | 5 |
 | [cjin-runner](../cjin-runner/CONDITIONS.md) | Interface | 1 | 0 |
 | [cjin-runner-cargo](../cjin-runner-cargo/CONDITIONS.md) | Implementation | 12 | 1 |
 | [cjin-runner-contract](../cjin-runner-contract/CONDITIONS.md) | Development contract | 3 | 3 |
 | [cjin-runner-pytest](../cjin-runner-pytest/CONDITIONS.md) | Implementation | 1 | 0 |
-| [cjin-store](../cjin-store/CONDITIONS.md) | Interface | 1 | 0 |
-| [cjin-store-contract](../cjin-store-contract/CONDITIONS.md) | Development contract | 3 | 6 |
-| [cjin-store-db](../cjin-store-db/CONDITIONS.md) | Implementation | 10 | 2 |
+| [cjin-store](../cjin-store/CONDITIONS.md) | Interface | 2 | 0 |
+| [cjin-store-contract](../cjin-store-contract/CONDITIONS.md) | Development contract | 5 | 19 |
+| [cjin-store-db](../cjin-store-db/CONDITIONS.md) | Implementation | 14 | 3 |
+| [cjin-ting](../cjin-ting/CONDITIONS.md) | Interface | 6 | 0 |
+| [cjin-ting-cli](../cjin-ting-cli/CONDITIONS.md) | Implementation | 8 | 2 |
+| [cjin-ting-contract](../cjin-ting-contract/CONDITIONS.md) | Development contract | 1 | 4 |
 | [cjin-tracer](../cjin-tracer/CONDITIONS.md) | Interface | 1 | 0 |
 | [cjin-tracer-contract](../cjin-tracer-contract/CONDITIONS.md) | Development contract | 1 | 2 |
 | [cjin-tracer-procio](../cjin-tracer-procio/CONDITIONS.md) | Implementation | 1 | 0 |
 | [cjin-tree](../cjin-tree/CONDITIONS.md) | Data | 2 | 1 |
 | [repo-fake](../repo-fake/CONDITIONS.md) | Development stand-in | 1 | 0 |
 | [runner-fake](../runner-fake/CONDITIONS.md) | Development stand-in | 1 | 0 |
-| [store-memory](../store-memory/CONDITIONS.md) | Development stand-in | 3 | 0 |
+| [store-memory](../store-memory/CONDITIONS.md) | Development stand-in | 4 | 0 |
+| [ting-fake](../ting-fake/CONDITIONS.md) | Development stand-in | 2 | 0 |
 | [tracer-fake](../tracer-fake/CONDITIONS.md) | Development stand-in | 1 | 0 |
 
 ## Hardened programs on macOS

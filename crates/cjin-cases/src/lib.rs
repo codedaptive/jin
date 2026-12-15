@@ -3,7 +3,9 @@ use serde::Deserialize;
 use std::collections::BTreeMap;
 
 mod test_root;
+mod zone_config;
 pub use test_root::TestRoot;
+pub use zone_config::ZoneConfig;
 
 /// A runner: `kind` is `pytest` or `cargo`; `roots` are the folders it discovers tests in (for cargo, each a
 /// test-only package), each with its level when `jin.toml` gives one; `program` is the interpreter for pytest
@@ -41,13 +43,18 @@ fn yes() -> bool {
     true
 }
 
-/// `[[runner]]` tables, and the declarations: `outside` (files outside the worktree a test may read, hashed), `caller_env` (variables a test sees, whose
-/// values are rows), `tools` (programs tests run), `platforms` (test id prefix to the platforms it runs on) and `[feedback]`.
+/// `[[runner]]` tables, `levels` (the level words, lowest first), `[[zone]]` tables, and the declarations: `outside`
+/// (files outside the worktree a test may read, hashed), `caller_env` (variables a test sees, whose values are rows),
+/// `tools` (programs tests run), `platforms` (test id prefix to the platforms it runs on) and `[feedback]`.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct JinConfig {
     #[serde(default, rename = "runner")]
     pub runners: Vec<RunnerConfig>,
+    #[serde(default)]
+    pub levels: Vec<String>,
+    #[serde(default, rename = "zone")]
+    pub zones: Vec<ZoneConfig>,
     #[serde(default)]
     pub outside: Vec<String>,
     #[serde(default)]

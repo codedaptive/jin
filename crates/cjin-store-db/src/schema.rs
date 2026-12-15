@@ -1,8 +1,8 @@
 //! The database's tables.
 
-use ccsrv_db::persistence_kit::{ColumnDeclaration as C, IndexDeclaration, SchemaDeclaration, TableDeclaration};
+use ccsrv_db::persistence_kit::{ColumnDeclaration as C, IndexDeclaration, Migration, SchemaOperation, SchemaDeclaration, TableDeclaration};
 
-/// Version two adds shared sets. Both versions can read older evidence without adding optional tables.
+/// Older readers omit the tables introduced after their recorded version.
 pub(super) fn schema(mode: ccsrv_db::OpenMode, version: i32) -> SchemaDeclaration {
     let t = |name: &str, columns: Vec<C>, key: &[&str]| {
         TableDeclaration::new(name, columns, key.iter().map(|k| k.to_string()).collect())
@@ -58,8 +58,6 @@ pub(super) fn schema(mode: ccsrv_db::OpenMode, version: i32) -> SchemaDeclaratio
             vec![C::text("name"), C::text("hash"), C::text("kind"), C::text("member"), C::text("member_hash")],
             &["name", "hash", "kind", "member"],
         ),
-        t("claims", vec![C::text("kind"), C::int("pid"), C::int("time")], &["kind"]),
-        t("recordings", vec![C::text("platform"), C::int("tests"), C::int("completed")], &["platform"]),
     ];
     if version >= 2 {
         tables.push(t("input_blocks", vec![C::int("id"), C::text("data")], &["id"]));
@@ -71,14 +69,27 @@ pub(super) fn schema(mode: ccsrv_db::OpenMode, version: i32) -> SchemaDeclaratio
         tables.push(t("test_programs", vec![C::text("test"), C::text("program")], &["test", "program"]));
         tables.push(t("crate_builds", vec![C::text("unit"), C::text("artifact"), C::text("reads")], &["unit", "artifact"]));
         tables.push(t("last_faults", vec![C::text("test"), C::text("message")], &["test"]));
-        tables.push(t("imports", vec![C::text("test"), C::text("key"), C::text("edges")], &["test", "key"]));
     }
     let index =
         |name: &str, table: &str, cols: &[&str]| IndexDeclaration::new(name, table, cols.iter().map(|c| c.to_string()).collect());
-    SchemaDeclaration::new("ccjin", version, tables).with_indices(vec![
+    let mut indices = vec![
         index("registration_rows_test", "registration_rows", &["test"]),
         index("paths_name", "paths", &["kind", "name"]),
         index("observations_test", "observations", &["test", "key"]),
         index("groups_member", "groups", &["kind", "member", "member_hash"]),
-    ])
+    ];
+    if version < 3 {
+        return SchemaDeclaration::new("ccjin", version, tables).with_indices(indices);
+    }
+    tables.push(t("receipts", vec![
+        C::text("id"), C::text("node"), C::text("level"), C::text("code"), C::text("outcome"),
+        C::text("tests"), C::text("children"), C::int("sequence"),
+    ], &["id"]));
+    indices.push(index("receipts_lookup", "receipts", &["node", "level", "code", "sequence"]));
+    SchemaDeclaration::new("ccjin", version, tables).with_indices(indices).with_migrations(vec![Migration {
+        from_version: 2,
+        to_version: 3,
+        operations: ["claims", "recordings", "imports"].into_iter()
+            .map(|name| SchemaOperation::DropTable { name: name.into() }).collect(),
+    }])
 }

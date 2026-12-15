@@ -81,7 +81,7 @@ fn sdk_aliases_and_linker_process_order_preserve_rows_but_a_header_edit_changes_
         assert_eq!(direct, build());
         assert!(direct.iter().any(|r| r.kind == WT && r.name == "sdk/include/header.h"));
         assert!(direct.iter().any(|r| r.kind == WT && r.name == "sdk/clang.cfg"));
-        assert!(direct.iter().any(|r| r.kind == OUT && r.name.ends_with("/bin/env")));
+        assert!(!direct.iter().any(|r| r.kind == OUT), "an undeclared file outside the worktree is no row");
         fs::write(top.join("sdk/include/header.h"), "second").unwrap();
         assert_ne!(registration_key(&direct), registration_key(&build()));
     }, |first, _, _, _, [a, _]| {

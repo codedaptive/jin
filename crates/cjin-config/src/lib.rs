@@ -1,9 +1,12 @@
 //! Checks the format and runner declarations of a configuration.
 mod at_level;
+mod check_levels;
+mod check_zones;
 pub use at_level::at_level;
 use cjin_cases::JinConfig;
 use std::path::Path;
-/// `jin.toml`'s text, parsed and checked; `path` names it in messages. A root's level must be one word.
+/// `jin.toml`'s text, parsed and checked; `path` names it in messages. A root's level must be one of `levels`, and
+/// each zone path belongs to one zone.
 pub fn config_from_text(text: &str, path: &Path) -> Result<JinConfig, String> {
     if text.lines().any(|line| line.trim() == "[[check]]") {
         return Err(format!(
@@ -21,12 +24,8 @@ pub fn config_from_text(text: &str, path: &Path) -> Result<JinConfig, String> {
                 runner.kind
             ));
         }
-        for root in &runner.roots {
-            let level = root.level.as_deref().unwrap_or("word");
-            if level.is_empty() || level.contains(char::is_whitespace) {
-                return Err(format!("{}: root {} has level {level:?}; a level is one word.", path.display(), root.path));
-            }
-        }
     }
+    check_levels::check_levels(&config).map_err(|e| format!("{}: {e}", path.display()))?;
+    check_zones::check_zones(&config).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(config)
 }

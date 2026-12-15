@@ -7,5 +7,6 @@ publish.workspace = true
 [dev-dependencies]
 cjin-repo = { path = "../cjin-repo" }
 cjin-repo-git = { path = "../cjin-repo-git" }
+cjin-rows = { path = "../cjin-rows" }
 repo-fake = { path = "../repo-fake" }
 tempfile = "3"

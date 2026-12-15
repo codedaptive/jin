@@ -1,3 +1,4 @@
+levels = ["zut", "zit", "rit"]
 caller_env = ["CJIN_BIN", "CARGO_HOME", "RUSTUP_HOME", "CARGO_NET_OFFLINE", "RUSTC_WRAPPER", "CARGO_TARGET_DIR"]
 
 [[runner]]

@@ -330,6 +330,13 @@ name = "cjin-limits"
 version = "2.0.11"
 
 [[package]]
+name = "cjin-nodes"
+version = "2.0.11"
+dependencies = [
+ "cjin-cases",
+]
+
+[[package]]
 name = "cjin-outcome"
 version = "2.0.11"
 
@@ -346,8 +353,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "cjin-receipt"
+version = "2.0.11"
+dependencies = [
+ "serde",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "cjin-repo"
 version = "2.0.11"
+dependencies = [
+ "sha2 0.10.9",
+]
 
 [[package]]
 name = "cjin-repo-contract"
@@ -355,6 +373,7 @@ version = "2.0.11"
 dependencies = [
  "cjin-repo",
  "cjin-repo-git",
+ "cjin-rows",
  "repo-fake",
  "tempfile",
 ]
@@ -365,6 +384,7 @@ version = "2.0.11"
 dependencies = [
  "ccvcslib",
  "cjin-repo",
+ "cjin-rows",
  "cjin-tree",
  "tempfile",
 ]
@@ -447,6 +467,7 @@ dependencies = [
 name = "cjin-store"
 version = "2.0.11"
 dependencies = [
+ "cjin-receipt",
  "cjin-rows",
 ]
 
@@ -455,6 +476,7 @@ name = "cjin-store-contract"
 version = "2.0.11"
 dependencies = [
  "ccsrv-db",
+ "cjin-receipt",
  "cjin-repo-git",
  "cjin-rows",
  "cjin-store",
@@ -474,6 +496,29 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "tempfile",
+]
+
+[[package]]
+name = "cjin-ting"
+version = "2.0.11"
+
+[[package]]
+name = "cjin-ting-cli"
+version = "2.0.11"
+dependencies = [
+ "cjin-ting",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "cjin-ting-contract"
+version = "2.0.11"
+dependencies = [
+ "cjin-ting",
+ "cjin-ting-cli",
+ "tempfile",
+ "ting-fake",
 ]
 
 [[package]]
@@ -1688,6 +1733,13 @@ dependencies = [
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "ting-fake"
+version = "2.0.11"
+dependencies = [
+ "cjin-ting",
 ]
 
 [[package]]

@@ -1,6 +1,7 @@
 //! Git worktrees and commit trees.
+mod file_states;
 use ccvcslib::{GitVcs, Vcs};
-use cjin_repo::{Files, Repo, Repository};
+use cjin_repo::{FileStates, Files, Repo, Repository};
 use cjin_tree::CommitTree;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -17,6 +18,9 @@ impl Repository for Git {
         let visible: std::collections::BTreeSet<String> =
             tracked.iter().cloned().chain(untracked.into_iter().filter(|p| !p.ends_with('/'))).collect();
         Ok(Files { tracked, visible })
+    }
+    fn file_states(&self, top: &Path) -> Result<FileStates, String> {
+        file_states::file_states(top)
     }
 }
 /// Finds the repository root. Only a shallow clone is a policy refusal.

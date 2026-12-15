@@ -5,13 +5,14 @@ mod inputs;
 mod inventories;
 mod links;
 mod record;
+mod receipts;
 mod observations;
 mod paths;
 mod predicates;
 mod registrations;
 mod schema;
 /// A connection to the proof store.
-pub struct Database(Db, Option<std::sync::Mutex<inputs::Dictionary>>);
+pub struct Database(Db, Option<std::sync::Mutex<inputs::Dictionary>>, i32);
 impl cjin_store::Store for Database {}
 use ccsrv_db::{text_of, Db, OpenMode};
 use predicates::{keys, values};
@@ -23,18 +24,16 @@ use std::path::{Path, PathBuf};
 /// the reverse index on its first writing open.
 pub fn open_store(state: &Path, repository_id: &str, mode: OpenMode) -> Result<Database, String> {
     let path = store_path(state, repository_id);
-    // A writer upgrades the schema in place. Old evidence stays indexed and usable.
-    // A read-only command must not create the shared tables in a version 1 store.
-    let db = match Db::open(&path, &schema(mode, 2), mode) {
-        Err(ccsrv_db::DbError::Older { found: 1, .. }) if mode == OpenMode::ReadOnly => {
-            return Db::open(&path, &schema(mode, 1), mode).map(|db| Database(db, None)).map_err(|e| e.to_string());
+    let (db, version) = match Db::open(&path, &schema(mode, 3), mode) {
+        Err(ccsrv_db::DbError::Older { found: version @ (1 | 2), .. }) if mode == OpenMode::ReadOnly => {
+            (Db::open(&path, &schema(mode, version), mode).map_err(|e| e.to_string())?, version)
         }
-        result => result.map_err(|e| e.to_string())?,
+        result => (result.map_err(|e| e.to_string())?, 3),
     };
     if mode == OpenMode::Write {
         fill_row_hashes(&db)?;
     }
-    Ok(Database(db, Some(Default::default())))
+    Ok(Database(db, (version >= 2).then(Default::default), version))
 }
 
 fn fill_row_hashes(db: &Db) -> Result<(), String> {

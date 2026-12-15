@@ -1,5 +1,6 @@
 //! Share one proof history among in-memory clients.
 mod history;
+mod receipts;
 mod registrations;
 use cjin_rows::Row;
 use cjin_store::*;
@@ -9,8 +10,9 @@ type Key = (String, String);
 #[derive(Default)]
 struct State {
     seq: i64,
-    runs: HashMap<Key, Vec<(Observation, bool, String)>>,
-    rows: HashMap<Key, Vec<Row>>,
+    receipts: Vec<(String, Receipt)>,
+    runs: BTreeMap<Key, Vec<(Observation, bool, String)>>,
+    rows: BTreeMap<Key, Vec<Row>>,
     index: HashMap<Key, (i64, i64)>,
     programs: HashMap<String, BTreeSet<String>>,
     builds: HashMap<Key, Vec<Row>>,
@@ -66,10 +68,10 @@ impl Observations for Memory {
         Ok(state.runs.values().flatten().find(|(obs, _, _)| obs.id == id).map(|r| r.2.clone()))
     }
     fn all_observations(&self) -> Result<HashMap<Key, Vec<Observation>>, String> {
-        self.observations_where(|_| true)
+        self.observations_where(None)
     }
     fn observations_of(&self, tests: &[String]) -> Result<HashMap<Key, Vec<Observation>>, String> {
-        self.observations_where(|test| tests.iter().any(|t| t == test))
+        self.observations_where(Some(tests))
     }
     fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String> {
         let mut state = self.0.lock().unwrap();
@@ -96,15 +98,26 @@ impl Inventories for Memory {
     }
 }
 impl Memory {
-    fn observations_where(&self, wanted: impl Fn(&str) -> bool) -> Result<HashMap<Key, Vec<Observation>>, String> {
-        let state = self.0.lock().unwrap();
+    fn observations_where(&self, tests: Option<&[String]>) -> Result<HashMap<Key, Vec<Observation>>, String> {
+        let state = self.0.lock().map_err(|e| e.to_string())?;
         let mut out = HashMap::new();
-        for (key, records) in state.runs.iter().filter(|(key, _)| wanted(&key.0)) {
+        for (key, records) in selected(&state.runs, tests) {
             let active: Vec<_> = records.iter().filter(|r| !r.1).map(|r| r.0.clone()).collect();
             if !active.is_empty() {
                 out.insert(key.clone(), active);
             }
         }
         Ok(out)
+    }
+}
+
+fn selected<'a, T>(
+    entries: &'a BTreeMap<Key, T>, tests: Option<&'a [String]>,
+) -> Box<dyn Iterator<Item = (&'a Key, &'a T)> + 'a> {
+    match tests {
+        None => Box::new(entries.iter()),
+        Some(names) => Box::new(names.iter().flat_map(move |name| {
+            entries.range((name.clone(), String::new())..).take_while(move |(key, _)| key.0 == *name)
+        })),
     }
 }

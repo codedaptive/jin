@@ -81,9 +81,8 @@ fn show_and_proven_read_a_b4bba42e_store_without_migration() {
     db.save_run(&saved).unwrap();
     drop(db);
 
-    // All newer tables must remain absent on a read-only open.
     let path = store_path(dir.path(), id);
-    let sql = "DROP TABLE imports; DROP TABLE last_faults; DROP TABLE crate_builds; DROP TABLE test_programs;";
+    let sql = "DROP TABLE IF EXISTS imports; DROP TABLE last_faults; DROP TABLE crate_builds; DROP TABLE test_programs;";
     rusqlite::Connection::open(&path).unwrap().execute_batch(sql).unwrap();
     let binary = std::env::var_os("CJIN_BIN").expect("set CJIN_BIN to the release cjin");
     for (verb, expected) in [("show", saved.test), ("proven", "proven: 1 tests pass.")] {
