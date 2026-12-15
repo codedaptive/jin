@@ -24,8 +24,14 @@ impl Tracer for Procio {
         }
         cmd.env.extend(env.iter().map(|(k, v)| (k.into(), v.into())));
         if let Some(tools) = tools {
-            let path = format!("{}:{}", tools.display(), std::env::var("PATH").unwrap_or_default());
-            cmd.env.push(("PATH".into(), path.into()));
+            // A nested Jin inherits the outer runner's PATH. Only this run's copies
+            // should take precedence over the installed programs.
+            let inherited = std::env::var_os("PATH").unwrap_or_default();
+            let outer = std::env::var_os("JIN_TOOLS").map(std::path::PathBuf::from);
+            let dirs = std::env::split_paths(&inherited).filter(|dir| Some(dir) != outer.as_ref());
+            let path = std::env::join_paths(std::iter::once(tools.to_owned()).chain(dirs))
+                .unwrap_or(inherited);
+            cmd.env.push(("PATH".into(), path));
             #[cfg(target_os = "macos")]
             cmd.env.push(("JIN_UNSEEN".into(), cjin_tracer::ACCEPTED_UNSEEN.join(":").into()));
             cmd.env.push(("JIN_TOOLS".into(), tools.as_os_str().to_owned()));

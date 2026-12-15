@@ -66,7 +66,8 @@ pub fn plan(current: &dyn Fn(&cjin_rows::Row) -> String, db: &dyn Store, tests: 
             .collect();
         let answer = answer_of(&matching);
         if let Some((reason, inputs)) = pending.remove(&case.id) {
-            if answer.is_none() && inputs.iter().all(|r| current(r) == r.hash) {
+            let obsolete = notice::obsolete_refusal(&reason);
+            if answer.is_none() && !obsolete && inputs.iter().all(|r| current(r) == r.hash) {
                 out.held.push((case, vec![reason]));
                 continue;
             }

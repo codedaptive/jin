@@ -6,7 +6,7 @@ use std::time::Duration;
 /// These system utilities can run in place. Even without a trace their paths are inputs.
 pub const ACCEPTED_UNSEEN: &[&str] = &[
     "true", "false", "echo", "printf", "sleep", "ps", "kill", "uname", "date", "hostname", "id", "whoami",
-    "vm_stat", "sysctl", "sw_vers", "getconf", "launchctl",
+    "vm_stat", "sysctl", "sw_vers", "getconf", "launchctl", "lsof",
 ];
 
 /// A failed copy or a missing trace is never an ordinary protected launch.

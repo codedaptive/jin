@@ -24,7 +24,6 @@ pub(super) fn signature(file: &File, system: bool) -> Option<Signature> {
     if word(0)? != MH_MAGIC_64
         || word(4)? != CPU
         || word(12)? != 2
-        || (!system && cfg!(target_arch = "aarch64") && word(8)? & 0xffffff == 2)
     {
         return None;
     }
@@ -61,9 +60,15 @@ pub(super) fn signature(file: &File, system: bool) -> Option<Signature> {
         }
         rest = rest.get(len..)?;
     }
+    // A test can copy a platform executable out of /bin. Its signature still keeps dyld
+    // from loading the tracer, even though the new name is an ordinary temporary file.
+    let platform = signed.is_some_and(|(_, _, platform)| platform);
+    if !system && !platform && cfg!(target_arch = "aarch64") && word(8)? & 0xffffff == 2 {
+        return None;
+    }
     Some(match signed {
-        Some((runtime, true)) if runtime || system => Signature::Hardened(Some("code signature has entitlements")),
-        Some((true, false)) => Signature::Hardened(cause),
+        Some((runtime, true, _)) if runtime || system || platform => Signature::Hardened(Some("code signature has entitlements")),
+        Some((runtime, false, _)) if runtime || platform => Signature::Hardened(cause),
         _ => Signature::Plain,
     })
 }
@@ -93,7 +98,7 @@ fn native_slice(file: &File) -> Option<u64> {
 
 /// Slot zero of the embedded signature is the primary CodeDirectory. Its
 /// flags are the ones printed by codesign -d, including ad hoc signatures.
-fn runtime_flag(file: &File, offset: u64, size: u32) -> Option<(bool, bool)> {
+fn runtime_flag(file: &File, offset: u64, size: u32) -> Option<(bool, bool, bool)> {
     let mut head = [0; 12];
     file.read_exact_at(&mut head, offset).ok()?;
     let len = big(&head, 4)?;
@@ -106,6 +111,7 @@ fn runtime_flag(file: &File, offset: u64, size: u32) -> Option<(bool, bool)> {
     }
     let mut runtime = None;
     let mut entitled = false;
+    let mut platform = false;
     for i in 0..count {
         let mut slot = [0; 8];
         file.read_exact_at(&mut slot, offset.checked_add(12 + u64::from(i) * 8)?).ok()?;
@@ -118,10 +124,19 @@ fn runtime_flag(file: &File, offset: u64, size: u32) -> Option<(bool, bool)> {
             }
             let mut directory = [0; 16];
             file.read_exact_at(&mut directory, offset.checked_add(at.into())?).ok()?;
+            // The CodeDirectory platform byte is zero for a non-platform binary.
+            if big(&directory, 4)? >= 39 {
+                if at.checked_add(39)? > len {
+                    return None;
+                }
+                let mut byte = [0];
+                file.read_exact_at(&mut byte, offset.checked_add(u64::from(at) + 38)?).ok()?;
+                platform = byte[0] != 0;
+            }
             runtime = (big(&directory, 0)? == 0xfade0c02).then_some(big(&directory, 12)? & CS_RUNTIME != 0);
         }
     }
-    Some((runtime?, entitled))
+    Some((runtime?, entitled, platform))
 }
 
 fn little(bytes: &[u8], at: usize) -> Option<u32> {

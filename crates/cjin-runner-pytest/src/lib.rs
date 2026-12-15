@@ -88,7 +88,10 @@ impl Runner for Pytest<'_> {
         if scans.exists() {
             std::fs::remove_file(&scans).map_err(|e| format!("4:cannot clear old pytest trace: {e}"))?;
         }
-        let script = [include_str!("environment.py"), include_str!("imports.py"), SCAN_WRITER, include_str!("inputs.py")].join("\n");
+        let parent = format!("scan_parent = {}", std::process::id());
+        let script = [
+            include_str!("environment.py"), include_str!("imports.py"), SCAN_WRITER, &parent, include_str!("inputs.py"),
+        ].join("\n");
         let args = vec![
             "-c".into(),
             script,

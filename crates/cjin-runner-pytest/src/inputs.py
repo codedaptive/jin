@@ -3,6 +3,9 @@
 import importlib.machinery
 
 destination = sys.argv.pop(1)
+# A new interpreter can replay sys.orig_argv, including the outer scan destination.
+if os.getppid() != scan_parent:
+    scan_owner = None
 probes = set()
 startup = set()
 framework = set()

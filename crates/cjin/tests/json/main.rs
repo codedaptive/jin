@@ -17,7 +17,7 @@ fn unrecorded_refusal_gives_the_exact_fix() {
     let value = Fixture::new().run(&["prove"], 3);
     assert_eq!(
         value["refusal"],
-        "This repository is not recorded on this machine. ccjin prove --record."
+        "This repository is not recorded on this machine. cjin prove --record."
     );
     assert_eq!(value["inventory"], 0);
 }

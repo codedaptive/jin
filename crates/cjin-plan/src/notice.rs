@@ -13,8 +13,14 @@ impl Plan {
     pub fn environment_refusal(&self) -> Option<String> {
         self.environment_only.then(|| {
             self.environment.iter().map(|((row, old, new), n)| {
-                format!(r#"{row} changed from {old} to {new}; {n} units need a run. ccjin prove --tool-changed --because "<reason>""#)
+                format!(r#"{row} changed from {old} to {new}; {n} units need a run. cjin prove --tool-changed --because "<reason>""#)
             }).collect::<Vec<_>>().join("\n")
         })
     }
+}
+
+/// Jin 2.0.9 held login shells indefinitely on unchanged inputs. Retry its old
+/// diagnosis now that the tracer makes a copy. Keep actual copy failures held.
+pub(super) fn obsolete_refusal(reason: &str) -> bool {
+    reason.contains(": the tracer could not see /usr/libexec/path_helper (Protected).")
 }
