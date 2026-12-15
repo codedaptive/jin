@@ -1,100 +1,63 @@
 # Contributing to Code Chi Jin
 
-Thank you for your interest in Code Chi Jin. This document explains how to contribute.
+Open an issue to report a problem or discuss a larger change. For a test
+selection problem, include the smallest edit that reproduces it, the runner
+configuration, the platform, the output of `cjin --version` and the command
+you used. Explain which tests you expected Jin to select and what it selected.
+Remove secrets and private paths from any output you share.
 
-The short version: **contributions are open.** Open an issue to report a problem or propose an idea, or open a pull
-request to contribute code.
+Report security problems through the
+[private reporting channel](SECURITY.md#reporting-a-vulnerability).
 
----
+## Set up the workspace
 
-## Issues: tell us what you know
+Use Git, Make and stable Rust with Cargo. Keep a checkout of `ccsrvlib`
+beside Jin so Cargo can resolve the local `ccsrv-db` dependency declared in
+[the command's manifest](crates/cjin/Cargo.toml). Run `make check` at the
+workspace root to type-check the workspace and its targets. Follow the
+[source installation instructions](README.md#install) to install `cjin`.
 
-If you have found a bug, seen a wrong verdict, a receipt that answered when it should not have, or a test tool whose
-output a runner misreads, **open an issue and tell us.** You do not need to have a fix in hand.
+## Follow a proof through the code
 
-Good issues include: what you ran, what you expected, what `ccjin` printed, the output of `ccjin --version`, and,
-for a runner problem, the test tool's raw output.
+| Step | Where to look |
+| --- | --- |
+| Parse a command and open the working tree or a commit | [Command line](crates/cjin/src) and [Git adapter](crates/cjin-repo-git/src) |
+| Read runner settings and list the tests | [Configuration](crates/cjin-config/src), [test identities](crates/cjin-cases/src) and [discovery](crates/cjin-discovery/src) |
+| Compare recorded inputs with their current values and choose tests | [Input evaluation](crates/cjin-evaluator/src), [comparison](crates/cjin-diff/src) and [selection](crates/cjin-plan/src) |
+| Group cases by file and start the selected work | [Batches](crates/cjin-batch/src), [Cargo](crates/cjin-runner-cargo/src) and [pytest](crates/cjin-runner-pytest/src) |
+| Follow child processes and record file access | [Execution](crates/cjin-execution/src), [tracing adapter](crates/cjin-tracer-procio/src) and [process tracing](crates/procio) |
+| Save inputs and outcomes, then explain the result | [Storage interface](crates/cjin-store/src), [database](crates/cjin-store-db/src), [feedback](crates/cjin-feedback/src) and [reports](crates/cjin-report/src) |
 
-How the code moves is worth knowing when you file: development happens on the `develop` branch and lands on `main`
-as each release is validated. `main` is the stable line; releases are tags on it.
+## Check a change
 
----
+Start with the smallest example that distinguishes the intended behavior.
+For example, when changing file grouping, check that cases with different
+outcomes keep their own result IDs and that a partial report cannot pass
+the other cases. See the [batch examples](crates/cjin-batch/tests/files.rs)
+and the [recording guide](docs/jJ-recording-spec.md).
 
-## Build and test from a fresh clone
+For an end-to-end check, use a disposable Git repository with a committed
+`jin.toml` and the relevant runner. The [acceptance fixtures](crates/cjin-acceptance/tests/acceptance)
+show how to set one up for Rust or Python. The [acceptance configuration](crates/cjin-acceptance/jin.toml)
+is a working example of a Cargo runner. The fixtures use `CJIN_BIN` to
+locate the executable under test and `CJIN_STATE_DIR` to keep each
+repository's database separate.
 
-You need git, make and a current stable Rust toolchain. The first build fetches the crates `Cargo.lock` names, and
-`ccvcslib` from GitHub by its tag.
+1. Run `cjin prove --record`. Whenever a command exits with `5`, repeat
+   it to finish the remaining batches.
+2. Change one input. Compare `cjin prove --plan` with `cjin prove --json`.
+   Check both the tests that ran and the ones Jin answered from storage.
+3. Restore the original input. Use `cjin proven` to check that the earlier
+   results match again. Use `cjin proven HEAD` to check the committed tree.
 
-```bash
-git clone https://github.com/codedaptive/jin
-cd jin
-make check                    # type-check the whole workspace
-make test GROUP=unit          # unit tests: 1,675 at v0.5.4
-make test GROUP=integration   # integration tests
-make accept                   # the acceptance drive, on throwaway repositories
-```
+For changes to command output, check the human-readable message, JSON fields
+and exit code together. The [command tests](crates/cjin/tests/json) exercise
+these interfaces.
 
-Start with the smallest test that proves your change:
+## Send a pull request
 
-```bash
-make test-one DIR=crates/checks                 # one crate's unit tests
-make test-one DIR=crates/checks/src/<module>    # one module's unit tests
-make test-one DIR=crates/cli/tests/<target>     # one integration test target
-```
+Keep each change focused. Explain the behavior it changes, include a regression
+test and describe how you checked it. Keep test data local and clean up any
+temporary repositories or child processes the test creates.
 
-What each group runs:
-
-| Group | What it runs |
-|---|---|
-| `unit` | Each crate's library tests, less its `integration` modules |
-| `integration` | Each crate's `integration` modules, then every test target in its `tests/` folder except `validation` |
-| `validation` | Each crate's `validation` test target, in release |
-
-To build the binary, `cargo build --release --locked -p cli` gives `target/release/ccjin`.
-
-### The repository proves itself with ccjin
-
-Jin declares its own checks, one `jin.toml` at the top of the repository and one beside each crate, and commits
-their receipts under `validation/jin/`. With `ccjin` installed:
-
-```bash
-ccjin proven HEAD                       # every check, read from the commit alone; runs nothing
-ccjin checks                            # the checks and what each covers
-ccjin run --level unit                  # the unit checks
-ccjin run --level unit crates/checks    # only the unit checks that cover that crate
-```
-
-At v0.5.4, `ccjin proven HEAD` answers `proven` for all 18 checks. `ccjin run` answers only from receipts that the
-same build of ccjin wrote, so your first `ccjin run --level unit` runs the six unit checks once and writes six
-receipts; after that it answers from them until the code a check covers changes.
-
----
-
-## Pull requests
-
-Pull requests are open and welcome. Before you invest significant effort in a large change, open an issue first to
-check the direction. Keep changes focused, include tests, and describe what the change does and why.
-
-What a change is held to:
-
-- One public symbol per file, with its tests in a sibling `<name>_tests.rs`; files stay small.
-- A unit test is given a program's output; it does not run the program. A test that runs a real program runs it in
-  a throwaway repository it made and removes. No test reaches the network.
-- "Could not finish" is never a pass, and a receipt is never changed.
-- Text output keeps the next step as its last line, and every fact in it is in `--json` too
-  (`crates/cli/JSON.md`). Exit codes are fixed.
-- A crate depends only on the crates below it: `procio`, `checks`, `receipts`, `runners`, `cli`.
-
-Contributions are accepted under the MIT license in `LICENSE`.
-
----
-
-## Reporting security issues
-
-**Do not report security-sensitive issues in public.** See [`SECURITY.md`](SECURITY.md) for the private contact.
-
----
-
-## A note on conduct
-
-Engage in good faith, assume good faith in others, and keep discussion focused on the work. That covers it.
+Contributions use the [MIT license](LICENSE).
