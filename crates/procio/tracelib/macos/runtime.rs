@@ -65,7 +65,7 @@ fn candidate(path: &Path) -> Option<(File, Option<&'static str>)> {
     }
     let bytes = crate::path_base::descriptor_path(file.as_raw_fd())?;
     let real = Path::new(OsStr::from_bytes(&bytes));
-    let system = SYSTEM.iter().any(|dir| real.starts_with(dir));
+    let system = real == Path::new("/usr/libexec/path_helper") || SYSTEM.iter().any(|dir| real.starts_with(dir));
     // A runner may require the installed linker or signer. The ordinary
     // protected launch record still goes to every layer for its own checks.
     if system && under_protected_folder(path) && std::env::var_os("JIN_SYSTEM_TOOLS")

@@ -15,8 +15,8 @@ use crate::unseen_why::UnseenWhy;
 /// Resolve each read and keep its strongest kind. Name a program once, root first, if it is
 /// protected, if another layer substituted it for a run without tools, or if it never loaded
 /// the library. The root needs a start from this parent. A spawn needs a start in the child's
-/// file. An exec needs a later start in its own file unless it failed. A protected path is
-/// still named after a failed exec.
+/// file. An exec needs a later start in its own file unless it failed. Keep a
+/// failed protected launch as a path probe because no new image ran.
 pub(crate) fn traced_result(
     reports: &[(u32, Vec<ReportRecord>)],
     parent: u32,
@@ -54,7 +54,23 @@ pub(crate) fn traced_result(
                 ReportRecord::Protected(program) => note(program.clone(), UnseenWhy::Protected),
                 ReportRecord::Exec { pid, .. } | ReportRecord::Tool { pid, .. } => {
                     let missed = if *pid == *owner {
-                        exec_missed(&records[index + 1..])
+                        // A failed exec returns to its caller, which can try the next PATH entry.
+                        match records[index + 1..].iter().find(|r| {
+                            !matches!(r, ReportRecord::Read { .. } | ReportRecord::Named { .. } | ReportRecord::NoStart(_))
+                        }) {
+                            Some(ReportRecord::ExecFailed) => {
+                                if let ReportRecord::Exec { program, base, .. } = record {
+                                    let path = resolve_read(base, program);
+                                    if under_protected_folder(&path) {
+                                        kinds.entry(path.clone()).or_insert(crate::ReadKind::Probe);
+                                        read.insert(path);
+                                    }
+                                }
+                                continue;
+                            }
+                            Some(ReportRecord::Start { .. }) => false,
+                            _ => true,
+                        }
                     } else {
                         !reports.iter().any(|(other, records)| other == pid && records.iter().any(|record| matches!(record, ReportRecord::Start { .. })))
                     };
@@ -79,13 +95,4 @@ pub(crate) fn traced_result(
         }
     }
     (read, kinds, unseen)
-}
-
-/// Whether an `execve`'s new image never loaded the library, given the records after its `X` in the same file: the
-/// next `S`, `F` or `X` decides; an `S` is the library starting in it, an `F` is an exec that never happened.
-fn exec_missed(after: &[ReportRecord]) -> bool {
-    !matches!(
-        after.iter().find(|record| !matches!(record, ReportRecord::Read { .. } | ReportRecord::Named { .. } | ReportRecord::NoStart(_))),
-        Some(ReportRecord::Start { .. } | ReportRecord::ExecFailed)
-    )
 }

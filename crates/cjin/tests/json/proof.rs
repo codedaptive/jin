@@ -95,7 +95,7 @@ fn environment_change_refuses_with_values_and_pending_reason() {
     assert_eq!(
         result["refusal"],
         format!(
-            r#"platform changed from previous to {}; 1 units need a run. ccjin prove --tool-changed --because "<reason>""#,
+            r#"platform changed from previous to {}; 1 units need a run. cjin prove --tool-changed --because "<reason>""#,
             cjin_evaluator::platform()
         )
     );

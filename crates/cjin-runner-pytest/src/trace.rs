@@ -28,11 +28,16 @@ impl Pytest<'_> {
         std::fs::create_dir_all(ctx.state).map_err(|e| format!("4:cannot prepare pytest trace: {e}"))?;
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let scans = ctx.state.join(format!("scans-{}-{n}", std::process::id()));
+        let pid = std::process::id();
+        let scans = ctx.state.join(format!("scans-{pid}-{n}"));
         if scans.exists() {
             std::fs::remove_file(&scans).map_err(|e| format!("4:cannot clear old pytest trace: {e}"))?;
         }
-        let script = [include_str!("environment.py"), include_str!("imports.py"), SCAN_WRITER, include_str!("reports.py"), include_str!("inputs.py")].join("\n");
+        let parent = format!("scan_parent = {pid}");
+        let script = [
+            include_str!("environment.py"), include_str!("imports.py"), SCAN_WRITER,
+            include_str!("reports.py"), &parent, include_str!("inputs.py"),
+        ].join("\n");
         let mut args = vec![
             "-c".into(),
             script,

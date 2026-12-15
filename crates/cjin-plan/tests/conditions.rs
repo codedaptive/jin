@@ -108,7 +108,7 @@ fn environment_refusal_names_the_row_values_and_fix() {
     let changed = plan(&|_| "9".into(), &db, vec![case()]).unwrap();
     assert_eq!(
         changed.environment_refusal().unwrap(),
-        r#"pytest changed from 8 to 9; 1 units need a run. ccjin prove --tool-changed --because "<reason>""#
+        r#"pytest changed from 8 to 9; 1 units need a run. cjin prove --tool-changed --because "<reason>""#
     );
     assert_eq!(plan(&|_| "8".into(), &db, vec![case()]).unwrap().environment_refusal(), None);
 }
@@ -126,5 +126,23 @@ fn recurring_refusals_have_no_estimate_until_the_reason_or_an_input_changes() {
         let next = plan(&|r| if r.name == name { "new".into() } else { r.hash.clone() }, &db, vec![case()]).unwrap();
         assert_eq!(next.retired, ["p:a"]);
         assert_eq!(next.to_run[0].0, case());
+    }
+}
+
+#[test]
+fn only_the_old_unavailable_login_helper_becomes_runnable_again() {
+    use cjin_store::History;
+    let db = Memory::default();
+    for (program, retry) in [
+        ("/usr/libexec/path_helper", true),
+        ("/usr/libexec/path_helper (cannot prepare traced copy: signing failed)", false),
+        ("/usr/sbin/lsof", false),
+    ] {
+        let reason = format!("p:a: the tracer could not see {program} (Protected). Its reads are unknown.");
+        db.save_pending("p:a", &reason, &[Row::new(WT, "a", "code")]).unwrap();
+        let next = plan(&|r| r.hash.clone(), &db, vec![case()]).unwrap();
+        assert_eq!(!next.to_run.is_empty(), retry);
+        assert_eq!(!next.retired.is_empty(), retry);
+        assert_eq!(next.held.is_empty(), retry);
     }
 }

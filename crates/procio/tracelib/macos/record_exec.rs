@@ -69,15 +69,23 @@ fn record_tool(config: &Config, kind: u8, fields: [&[u8]; 4]) {
     let Some((owner, outer)) = config.reports.split_last() else { return };
     let [pid, image, base, original] = fields;
     let original_path = Path::new(OsStr::from_bytes(original));
-    let generated = !outer.is_empty() && owner.folder.parent().and_then(Path::parent).is_some_and(|temp| {
-        let Some(tools) = config.tools.as_ref() else { return false };
+    let local_copy = |temp: &Path, require_tools: bool| {
+        if !temp.is_absolute() || temp.parent().is_none() {
+            return false;
+        }
         let Ok(dir) = std::fs::File::open(temp) else { return false };
         let Some(bytes) = crate::path_base::descriptor_path(dir.as_raw_fd()) else { return false };
         let real = Path::new(OsStr::from_bytes(&bytes));
         let local = |p: &Path| (p.starts_with(temp) || p.starts_with(&real))
             && !p.components().any(|c| c == std::path::Component::ParentDir);
-        local(original_path) && local(tools)
-    });
+        local(original_path) && (!require_tools || config.tools.as_deref().is_some_and(local))
+    };
+    // The inner runner cleans its test's TMPDIR before the enclosing trace can
+    // rehash a stub there. Its own tools can be in a separate state folder.
+    let generated = !outer.is_empty() && (
+        owner.folder.parent().and_then(Path::parent).is_some_and(|temp| local_copy(temp, true))
+        || std::env::var_os("TMPDIR").is_some_and(|tmp| local_copy(Path::new(&tmp), false))
+    );
     // A rejected preparation started no child. Only its owner refused the launch.
     if !generated && kind != b'D' {
         return write_record(config, kind, &fields);

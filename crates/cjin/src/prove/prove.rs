@@ -49,9 +49,9 @@ fn prove_once(
     watch.watch(&ctx.repo.top, notify::RecursiveMode::Recursive).map_err(error)?;
     if !args.record && !db.is_recorded(&platform()).map_err(|e| format!("4:{e}"))? {
         if !db.registrations_index()?.is_empty() {
-            return Err("3:Recording is incomplete on this machine. Resume with ccjin prove --record.".into());
+            return Err("3:Recording is incomplete on this machine. Resume with cjin prove --record.".into());
         }
-        return Err("3:This repository is not recorded on this machine. ccjin prove --record.".into());
+        return Err("3:This repository is not recorded on this machine. cjin prove --record.".into());
     }
     let events = |started| changes.since(started);
     let mut runners = crate::runners::Runners::new(ctx, db, &events);

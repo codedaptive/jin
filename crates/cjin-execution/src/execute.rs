@@ -76,7 +76,14 @@ pub fn execute(
     inputs.extend(read.untracked.iter().map(|file| ctx.evaluator.now(cjin_rows::WT, file)));
     let edited = changed.or_else(|| super::changes::edited(ctx, &inputs, &read.outputs, &run, started));
     let refusal = refusal.or_else(|| read.untracked.first().map(|file| super::untracked_read(&case.id, file)));
-    super::check::observations(&case.id, &causes, scans.err(), &run.leftovers, edited.as_deref(), refusal,
+    let scan_error = scans.err().map(|error| {
+        if run.code.is_none() && !run.why.is_empty() {
+            format!("{} before pytest could finish recording: {error}", run.why)
+        } else {
+            error
+        }
+    });
+    super::check::observations(&case.id, &causes, scan_error, &run.leftovers, edited.as_deref(), refusal,
         || super::changes::snapshot(ctx, &inputs, edited.as_deref()))?;
     let leftovers = read.outputs.into_iter()
         .filter(|name| ctx.evaluator.now(cjin_rows::STAT, name).hash != cjin_rows::ABSENT)
