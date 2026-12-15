@@ -1,7 +1,9 @@
 //! The operations on one repository’s proof records.
+mod groups_for;
 mod receipts;
+pub use groups_for::groups_for;
 pub use cjin_receipt::{HeldTest, Receipt};
-pub use receipts::Receipts;
+pub use receipts::{Receipts, REFUSED_RECEIPT};
 use cjin_rows::Row;
 /// Cargo keys before this version did not prove the inputs of launched programs.
 pub const CARGO_EVIDENCE: &str = "cargo-v3:";
@@ -58,7 +60,9 @@ pub trait Observations {
     fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Vec<Observation>>, String>;
     /// Read the saved runner output by result id. Older results may have lost their logs.
     fn output_for(&self, id: &str) -> Result<Option<String>, String>;
-    /// Publish all registrations, observations and outputs atomically. Return ids in plan order.
+    /// Publish all registrations, observations and outputs atomically. Return ids in plan order. A result that is not a
+    /// pass removes, in the same transaction, every receipt that held a result of its test and every receipt that
+    /// relied on a removed one (ruling 35).
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String>;
     /// Return the id of one newly appended observation.
     fn save_run(&self, run: &SavedRun) -> Result<String, String> {
@@ -74,8 +78,8 @@ pub trait RegistrationIndex {
     fn rows_of(&self, test: &str, key: &str) -> Result<Vec<Row>, String>;
 }
 pub trait Paths {
-    /// Every stored group's members, by (name, hash).
-    fn all_groups(&self) -> Result<HashMap<(String, String), Vec<Row>>, String>;
+    /// The members of each group of `wanted` (name, hash) that is stored, by (name, hash); no other group is read.
+    fn groups_of(&self, wanted: &[(String, String)]) -> Result<HashMap<(String, String), Vec<Row>>, String>;
     /// Find direct and grouped readers of a path, optionally at one hash.
     fn tests_for_paths(&self, name: &str, hash: Option<&str>) -> Result<BTreeSet<(String, String)>, String>;
     /// The (test, key) of every registration holding a row of `kind` named `name`, at any hash, directly or through a

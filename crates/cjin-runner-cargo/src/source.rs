@@ -5,10 +5,15 @@ use std::path::Path;
 
 impl Cargo<'_> {
     /// Cargo names the target root, including custom paths. Follow conventional external
-    /// modules as far as their source files exist. Inline modules stay in their parent.
+    /// modules as far as their source files exist. Inline modules stay in their parent. A doctest is written in the
+    /// file rustdoc names it by (`src/lib.rs - item (line N)`, relative to its package or to the workspace) when that file is visible.
     pub fn test_file(&self, case: &TestCase) -> Result<String, String> {
         let TestKind::Cargo { root, kind, target, name } = &case.kind else { return Ok(case.file()) };
-        if kind == "doc" { return Ok(case.file()); }
+        if kind == "doc" {
+            let path = name.split(" - ").next().unwrap_or_default().replace('\\', "/");
+            let named = [format!("{root}/{path}"), path].into_iter().find(|file| self.visible.contains(file));
+            return Ok(named.unwrap_or_else(|| case.file()));
+        }
         let top = self.ctx.evaluator.top();
         let manifest = top.join(root).join("Cargo.toml");
         if !manifest.is_file() { return Ok(case.file()); }

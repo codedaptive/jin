@@ -2,8 +2,9 @@ use crate::{HeldTest, Receipt};
 use std::collections::BTreeMap;
 
 impl Receipt {
-    /// The receipt of a node at a level, or Err naming what did not pass: every held test and every child (its id and
-    /// outcome) must be a pass, since an error, a dispute or a blocked child writes no receipt.
+    /// The receipt of a node at a level, standing for only the tests it holds (not `complete`), or Err naming what did
+    /// not pass: every held test and every child (its id and outcome) must be a pass, since an error, a dispute or a
+    /// blocked child writes no receipt.
     pub fn new(
         node: String,
         level: String,
@@ -20,7 +21,7 @@ impl Receipt {
             return Err(format!("the receipt below, {id}, is {outcome}; a receipt is only ever a pass."));
         }
         let children = children.into_iter().map(|(id, _)| id).collect();
-        Ok(Self { node, level, code, files, outside, tests, children })
+        Ok(Self { node, level, code, files, outside, tests, children, complete: false })
     }
 
     /// The files whose state differs between this receipt and `now` (path to state): edited, new or gone.

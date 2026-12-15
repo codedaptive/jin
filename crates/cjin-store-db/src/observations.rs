@@ -23,18 +23,22 @@ impl Observations for Database {
         }).map_err(|e| e.to_string())
     }
 
+    /// Every result that did not pass removes, in the same transaction, the receipts that stood on its test and every
+    /// receipt above them (ruling 35).
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
         if runs.is_empty() { return Ok(vec![]); }
         let ids: Vec<_> = runs.iter().map(|_| new_id()).collect();
         let identity = keys(&["test", "key"]);
-        self.publish(|inputs| {
+        let rows_of = || runs.iter().flat_map(|run| run.rows.iter().chain(run.group.into_iter().flat_map(|g| g.2))).cloned().collect();
+        let failed: Vec<&str> = runs.iter().filter(|run| run.outcome != "pass").map(|run| run.test).collect();
+        self.publish(rows_of, |inputs| {
             runs.iter().zip(&ids).map(|(run, id)| super::record::Record::prepare(run, id, inputs))
                 .collect::<Result<Vec<_>, _>>()
         }, |store, records| {
             for record in records {
                 record.write(store, &identity)?;
             }
-            Ok(())
+            super::receipts::remove_standing_on(store, &failed)
         })?;
         Ok(ids)
     }

@@ -25,9 +25,10 @@ pub(crate) fn prove(args: &ProveArgs) -> i32 {
     report.exit
 }
 
-/// With `--plan`, the store is only read (an empty one when the repository has none yet) and nothing runs.
+/// With `--plan`, the store is only read (an empty one when the repository has none yet), nothing runs, and nothing is
+/// created: no database, no state folder, no tool link, no build (ruling 38).
 fn prove_inner(args: &ProveArgs, started: Instant, report: &mut Report) -> Result<(), String> {
-    let ctx = open_context()?;
+    let ctx = open_context(!args.plan)?;
     if args.plan {
         if store_path(&ctx.state_folder, &ctx.repo.id).exists() {
             let db = open_store(&ctx.state_folder, &ctx.repo.id, OpenMode::ReadOnly).map_err(|e| format!("4:{e}"))?;

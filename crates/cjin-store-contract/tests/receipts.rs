@@ -8,12 +8,62 @@ use rusqlite::Connection;
 use support::{both, run};
 
 fn proof(result: &str, code: &str) -> Receipt {
+    receipt("repo", "zut", "a", result, code, &[])
+}
+
+fn receipt(node: &str, level: &str, test: &str, result: &str, code: &str, children: &[&str]) -> Receipt {
     Receipt::new(
-        "repo".into(), "zut".into(), code.into(),
+        node.into(), level.into(), code.into(),
         [("a.rs".to_string(), code.to_string())].into(), [("/data/x".to_string(), "9".to_string())].into(),
-        vec![HeldTest { test: "a".into(), result: result.into(), outcome: "pass".into() }],
-        vec![("child".into(), "pass".into())],
+        vec![HeldTest { test: test.into(), result: result.into(), outcome: "pass".into() }],
+        children.iter().map(|c| (c.to_string(), "pass".to_string())).collect(),
     ).unwrap()
+}
+
+#[test]
+fn a_result_that_did_not_pass_removes_every_receipt_that_stood_on_it_and_above() {
+    both(|db| {
+        let ids = db.save_runs(&[run("k", "pass", &[]), SavedRun { test: "b", ..run("k", "pass", &[]) }]).unwrap();
+        let zut = db.save_receipt(&receipt("zone:z", "zut", "a", &ids[0], "h", &[])).unwrap();
+        let zit = db.save_receipt(&receipt("zone:z", "zit", "b", &ids[1], "h", &[&zut])).unwrap();
+        let top = db.save_receipt(&receipt("repo", "rit", "c", "r", "h", &[&zit])).unwrap();
+        let other = db.save_receipt(&receipt("zone:y", "zut", "b", &ids[1], "h", &[])).unwrap();
+        db.save_runs(&[run("other", "fail", &[])]).unwrap();
+        for gone in [&zut, &zit, &top] {
+            assert_eq!(db.receipt(gone).unwrap(), None);
+        }
+        assert_eq!(db.receipt_for("zone:z", "zut", "h").unwrap(), None);
+        assert!(db.receipt(&other).unwrap().is_some());
+        assert_eq!(db.latest_receipt("zone:z", "zit").unwrap(), None);
+    });
+}
+
+#[test]
+fn a_receipt_on_a_disputed_result_or_a_missing_receipt_below_is_refused() {
+    both(|db| {
+        let ids = db.save_runs(&[run("k", "pass", &[])]).unwrap();
+        let below = receipt("zone:z", "zut", "a", &ids[0], "h", &[]);
+        let missing = db.save_receipt(&receipt("zone:z", "zit", "a", &ids[0], "h", &[&below.id()])).unwrap_err();
+        assert!(missing.starts_with(cjin_store::REFUSED_RECEIPT) && missing.contains("no longer holds"), "{missing}");
+        db.save_runs(&[run("k", "fail", &[])]).unwrap();
+        let disputed = db.save_receipt(&below).unwrap_err();
+        assert!(disputed.starts_with(cjin_store::REFUSED_RECEIPT) && disputed.contains("a is disputed"), "{disputed}");
+        db.forget_test("a", &["k".into()]).unwrap();
+        let ids = db.save_runs(&[run("k", "pass", &[])]).unwrap();
+        db.save_receipt(&receipt("zone:z", "zut", "a", &ids[0], "h", &[])).unwrap();
+    });
+}
+
+#[test]
+fn a_receipt_keeps_what_it_stands_for() {
+    both(|db| {
+        let mut whole = proof("one", "hash");
+        whole.complete = true;
+        let id = db.save_receipt(&whole).unwrap();
+        assert!(db.receipt(&id).unwrap().unwrap().complete);
+        let part = db.save_receipt(&proof("two", "hash")).unwrap();
+        assert!(!db.receipt(&part).unwrap().unwrap().complete);
+    });
 }
 
 #[test]
@@ -96,7 +146,7 @@ fn version_two_changes_only_on_a_writing_open() {
             assert_eq!(count(obsolete), 3);
             assert_eq!(count("SELECT count(*) FROM sqlite_master WHERE name='receipts'"), 0);
         } else {
-            assert_eq!(count(version), 4);
+            assert_eq!(count(version), 5);
             assert_eq!(count(obsolete), 0);
             db.save_receipt(&receipt).unwrap();
             db.save_receipt(&receipt).unwrap();

@@ -76,8 +76,9 @@ impl RowSource for Evaluator {
     /// worktree into an `out` row only when `jin.toml` declares it under `outside`. Skips scratch files outside the
     /// worktree, a dedicated temporary folder inside it, Jin's private state, devices, git's own folders, build output
     /// under `target/`, bytecode caches, and cargo's own bookkeeping (its global cache, package lock, registry index
-    /// and download cache; the sources it unpacks stay rows), unless `outside` declares the file: a declaration wins
-    /// over every exclusion. An existing worktree file that is not in `tracked` is refused.
+    /// and download cache; the sources it unpacks stay rows), and files the command created, unless `outside` declares
+    /// the file: a declaration wins over every exclusion, a created file included. An existing worktree file that is
+    /// not in `tracked` is refused.
     fn rows_from_reads(
         &self,
         reads: &BTreeSet<PathBuf>,
@@ -96,7 +97,7 @@ impl RowSource for Evaluator {
             if !declared && (self.private(&read) || is_noise(&read, &temp, &self.top)) {
                 continue;
             }
-            let output = self.is_output(&read, &owned, tracked);
+            let output = !declared && self.is_output(&read, &owned, tracked);
             if let Ok(rel) = read.strip_prefix(&self.top) {
                 let rel = rel.to_string_lossy().replace('\\', "/");
                 if rel.is_empty() || !declared && is_build_output(&rel) {
@@ -112,7 +113,7 @@ impl RowSource for Evaluator {
                     continue;
                 }
                 out.rows.push(row);
-            } else if !output && read.is_file() && declared {
+            } else if declared && read.is_file() {
                 out.rows.push(self.now(OUT, &read.to_string_lossy()));
             }
         }

@@ -11,7 +11,9 @@ fn registration_and_reverse_index() {
         let mut saved = run("k", "pass", &rows);
         saved.group = Some(("g", "v", &members));
         db.save_run(&saved).unwrap();
-        assert_eq!(db.all_groups().unwrap()[&("g".into(), "v".into())], members);
+        assert_eq!(db.groups_of(&[("g".into(), "v".into())]).unwrap()[&("g".into(), "v".into())], members);
+        assert!(db.groups_of(&[("g".into(), "other".into())]).unwrap().is_empty());
+        assert_eq!(cjin_store::groups_for(db, &rows).unwrap().len(), 1);
         assert_eq!(db.registrations_of(&["a".into()]).unwrap().duration_ms["a"], 42);
         assert_eq!(db.rows_of("a", "k").unwrap().len(), 2);
         let readers = [("a".to_string(), "k".to_string())].into();

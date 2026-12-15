@@ -21,6 +21,10 @@ pub const LIST: &str = "list";
 pub const ENV: &str = "env";
 /// A group of rows stored once (`group_row`); its hash is the digest of its members' hashes.
 pub const GROUP: &str = "group";
+/// The code of a node a test above the zones reached without Ting saying it went through the node's interface (ruling
+/// 8): its name is the node's id, its hash the node's code hash when the test ran. The procedure judges it; it is no
+/// file and the evaluator never reads it.
+pub const NODE: &str = "node";
 /// A declaration: the platform, or a test file's isolation. Rows stored by earlier versions also hold a tool's
 /// version (`version:<command>`) or a Python environment (`python:<runner>`); those never change.
 pub const DECL: &str = "decl";

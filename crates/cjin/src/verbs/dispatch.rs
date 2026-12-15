@@ -3,7 +3,7 @@
 use crate::prove::{prove, ProveArgs};
 
 const USAGE: &str = "usage: cjin prove --level <word> [--zone <name>] [--plan] [--base <rev>] [--json]
-       cjin prove --level <word> --full --because <reason> [--json]
+       cjin prove --level <word> --full --because <reason> [--zone <name>] [--json]
        cjin proven --level <word> [--zone <name>] [--json]
        cjin tests-for <file>... [--json]
        cjin forget <test> --because <reason>

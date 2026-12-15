@@ -12,7 +12,7 @@ pub(crate) fn show(args: &[String]) -> i32 {
         return 3;
     }
     let shown = (|| -> Result<Vec<String>, String> {
-        let ctx = open_context()?;
+        let ctx = open_context(false)?;
         let db = open_store(&ctx.state_folder, &ctx.repo.id, OpenMode::ReadOnly)?;
         Ok(db.findings()?.into_iter().map(|(kind, message)| format!("{kind}: {message}")).collect())
     })();

@@ -1,4 +1,4 @@
-// codechi:test zut
+// codechi:test rit
 //! Compare the serial and concurrent paths with identical test responses.
 use cjin_batch::Batch;
 use cjin_cases::{TestCase, TestKind};

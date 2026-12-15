@@ -1,37 +1,64 @@
-//! Which tests of a node at a level the change needs (rulings 18 to 21).
+//! Which tests of a node at a level the change needs (rulings 8, 20, 21, 33).
 use crate::scope::{Changed, Scope};
 use crate::World;
+use cjin_nodes::ROOT;
 use cjin_rows::{LIST, OUT, STAT, WT};
+use cjin_ting::Passage;
 use std::collections::BTreeMap;
 
-/// The tests picked for one node at one level: test files with why each was picked, and test ids an earlier run saw
-/// read a changed file, with the file.
-#[derive(Debug, Default)]
+/// The tests picked for one node at one level: with `all` (a full run) every test of the node there; the test files
+/// whose every test runs (Ting reaches them, they are new or changed, or, above the zones, they reach a zone that
+/// changed), each with why; and the test ids an earlier run saw read a changed file, each run by its own id.
+#[derive(Debug, Default, Clone)]
 pub(crate) struct Selection {
+    pub all: Option<String>,
     pub files: BTreeMap<String, Vec<String>>,
     pub ids: BTreeMap<String, Vec<String>>,
 }
 
-/// The tests of node `id` at `level` the change needs: those Ting reaches from the changed files, those whose earlier
-/// recorded reads include a changed file, and test files that are themselves new or changed. With `full`, every test
-/// file of the node at that level. Nothing else.
-pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, changed: &Changed, full: Option<&str>)
-    -> Result<Selection, String> {
-    let mut picked = Selection::default();
-    let ours = |file: &str| scope.owns(id, level, file);
-    if let Some(because) = full {
-        for file in scope.listing.keys().filter(|f| ours(f)) {
-            picked.files.entry(file.clone()).or_default().push(format!("full run: {because}"));
+impl Selection {
+    fn add(map: &mut BTreeMap<String, Vec<String>>, key: &str, why: String) {
+        let reasons = map.entry(key.to_string()).or_default();
+        if !reasons.contains(&why) {
+            reasons.push(why);
         }
     }
+}
+
+/// The tests of node `id` at `level` the change needs: the test files Ting reaches from the changed files, the test
+/// files that are themselves new or changed, the product files changed (their tests run, ruling 19), and the ids whose
+/// earlier recorded reads include a changed file. Above the zones, a test file that reaches a zone in scope is
+/// picked unless Ting says the reach goes through the zone's interface (ruling 8), and `findings` says so each time.
+/// With `full`, every test of the node at that level. Nothing else.
+pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, changed: &Changed, full: Option<&str>,
+    findings: &mut Vec<String>) -> Result<Selection, String> {
+    let mut picked = Selection { all: full.map(|because| format!("full run: {because}")), ..Selection::default() };
     if let Some(reach) = scope.reach.get(&changed.files) {
-        for test in reach.tests.keys().filter(|f| ours(f)) {
+        for test in reach.tests.keys().filter(|f| scope.owns(id, level, f) || scope.owns_product(id, level, f)) {
             let why = if reach.uncertain.contains(test) { "reached through uncertain edges" } else { "reached from the change" };
-            picked.files.entry(test.clone()).or_default().push(why.to_string());
+            Selection::add(&mut picked.files, test, why.to_string());
         }
     }
-    for file in changed.files.iter().filter(|f| ours(f)) {
-        picked.files.entry(file.clone()).or_default().push("new or changed test file".to_string());
+    for file in changed.files.iter().filter(|f| scope.owns(id, level, f)) {
+        Selection::add(&mut picked.files, file, "new or changed test file".to_string());
+    }
+    for file in changed.files.iter().filter(|f| !scope.declared.contains_key(*f) && scope.owns_product(id, level, f)) {
+        Selection::add(&mut picked.files, file, "changed".to_string());
+    }
+    if id == ROOT {
+        for zone in &scope.zones {
+            for test in scope.zone_reach(world, zone)?.iter().filter(|f| scope.owns(id, level, f)) {
+                let why = match world.ting.passage(test, &scope.node(zone).paths).map_err(|e| format!("3:{e}"))? {
+                    Passage::Through => continue,
+                    Passage::Around => format!("{test} reaches {zone} around its interface; the zone's receipt is not trusted for it."),
+                    Passage::CannotSay => format!("Ting cannot yet say whether {test} reaches {zone} through its interface."),
+                };
+                if !findings.contains(&why) {
+                    findings.push(why);
+                }
+                Selection::add(&mut picked.files, test, format!("reaches {zone}, which changed"));
+            }
+        }
     }
     let mut reads = Vec::new();
     for file in &changed.files {
@@ -41,15 +68,8 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
     reads.extend(changed.outside.iter().map(|file| (OUT, file.as_str(), file)));
     for (kind, name, file) in reads {
         for (test, _) in world.store.readers(kind, name).map_err(|e| format!("4:{e}"))? {
-            let why = format!("an earlier run read {file}");
-            let reasons = picked.ids.entry(test).or_default();
-            if !reasons.contains(&why) {
-                reasons.push(why);
-            }
+            Selection::add(&mut picked.ids, &test, format!("an earlier run read {file}"));
         }
-    }
-    for reasons in picked.files.values_mut() {
-        reasons.dedup();
     }
     Ok(picked)
 }

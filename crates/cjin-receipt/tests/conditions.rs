@@ -48,8 +48,12 @@ fn receipt_id_is_canonical() {
     let mut other = receipt.clone();
     other.files.insert("b.rs".into(), "2".into());
     assert_ne!(other.id(), expected);
-    let mut other = receipt;
+    let mut other = receipt.clone();
     other.outside.insert("/data/y".into(), "3".into());
+    assert_ne!(other.id(), expected);
+    let mut other = receipt;
+    assert!(!other.complete);
+    other.complete = true;
     assert_ne!(other.id(), expected);
 }
 

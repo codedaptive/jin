@@ -1,17 +1,33 @@
 //! The one procedure.
+use crate::cases::Listed;
+use crate::holds::broken;
 use crate::level::Step;
 use crate::scope::Scope;
+use crate::select::{select, Selection};
 use crate::{Ask, Proved, World};
 use cjin_nodes::ROOT;
 use cjin_report::Report;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-/// One proof under way: what it works over and asks for, its scope, the estimates of the tests run so far, the product
-/// files already reported, and what it leaves its caller.
+/// How a node at a level stands before anything runs: its receipt holds (by its id), or these tests are picked.
+pub(crate) enum Decision {
+    Holds(String),
+    Picked(Selection),
+}
+
+/// One proof under way: what it works over and asks for, its scope, each node and level's decision, what each runner
+/// root listed, the estimates of the tests run so far, the product files already reported, and what it leaves its
+/// caller.
 pub(crate) struct Run<'a> {
     pub world: &'a World<'a>,
     pub ask: &'a Ask,
     pub scope: Scope,
+    pub decided: BTreeMap<(String, String), Decision>,
+    /// The nodes and levels in the order they were decided: zones by id, then the repository; levels lowest first.
+    pub order: Vec<(String, String)>,
+    pub listed: BTreeMap<String, Vec<Listed>>,
+    /// The tests a refused listing left without a result.
+    pub unlisted: Vec<cjin_cases::TestCase>,
     pub spent: Vec<i64>,
     pub product: BTreeSet<String>,
     pub proved: Proved,
@@ -19,15 +35,21 @@ pub(crate) struct Run<'a> {
     pub gone: bool,
 }
 
-/// Proves the change at `ask.level` into `report`, whose exit it sets. Each zone the change touches (every zone with
-/// `full`), from its lowest level up to the level asked or the top zone level: a receipt that matches is trusted;
-/// otherwise the tests the change needs run and the receipt is written when every test of the level holds; a level
-/// that does not hold blocks the levels above it. When the level asked is above the zones and every visited zone
-/// holds, the repository node's tests the same way. Err `3:` when Jin refuses, with the cause and the fix; `4:` when
-/// it cannot run.
+/// Proves the change at `ask.level` into `report`, whose exit it sets. Only the scope is looked at (ruling 30): each
+/// zone the change touches (every zone, or the one named, with `full`), from its lowest level up to the level asked or
+/// the top zone level, and, when the level asked is above the zones, the repository node. First each node and level
+/// is decided: a receipt that matches its code and still holds is trusted (with `full`, only one that stands for
+/// every test); otherwise its tests are picked. Then the runner roots the picks need are listed, once each; an
+/// undeclared test file the change reaches is refused here, before anything runs. Then each node climbs its levels:
+/// the picked tests are answered from stored results or run, and the receipt is written when every test of the level
+/// holds; a level that does not hold blocks the levels above it. With `plan`, the decisions are reported and nothing
+/// is listed, run or written. Err `3:` when Jin refuses, with the cause and the fix; `4:` when it cannot run.
 pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, String> {
     let scope = Scope::open(world, ask, &mut report.findings)?;
-    let mut run = Run { world, ask, scope, spent: Vec::new(), product: BTreeSet::new(), proved: Proved::default(), gone: false };
+    let mut run = Run {
+        world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), spent: Vec::new(), product: BTreeSet::new(),
+        proved: Proved::default(), gone: false,
+    };
     let result = run.walk(report);
     world.runners.finish();
     result?;
@@ -38,38 +60,110 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
 }
 
 impl Run<'_> {
+    /// The nodes in scope, each with its levels: the zones, then the repository node.
+    fn nodes(&self) -> Vec<(String, Vec<String>)> {
+        let mut nodes: Vec<(String, Vec<String>)> = self.scope.zones.iter().map(|z| (z.clone(), self.scope.zone_levels.clone())).collect();
+        if self.scope.root {
+            nodes.push((ROOT.to_string(), self.scope.repo_levels.clone()));
+        }
+        nodes
+    }
+
     fn walk(&mut self, report: &mut Report) -> Result<(), String> {
+        let nodes = self.nodes();
         if !self.scope.zones.is_empty() {
             report.findings.push("Ting cannot yet tell whether the change reaches a zone's public interface.".into());
         }
+        for (id, levels) in &nodes {
+            for level in levels {
+                let decision = self.decide(id, level, report)?;
+                self.decided.insert((id.clone(), level.clone()), decision);
+                self.order.push((id.clone(), level.clone()));
+            }
+        }
+        if self.ask.plan {
+            self.plan(report);
+            return Ok(());
+        }
+        let picks: Vec<(String, String, Selection)> = self.decided.iter()
+            .filter_map(|((id, level), d)| match d { Decision::Picked(s) => Some((id.clone(), level.clone(), s.clone())), _ => None })
+            .collect();
+        let borrowed: Vec<(String, String, &Selection)> = picks.iter().map(|(i, l, s)| (i.clone(), l.clone(), s)).collect();
+        self.list(&borrowed, report)?;
         let mut tops = Vec::new();
         let mut blocked = Vec::new();
-        for zone in self.scope.zones.clone() {
-            let levels = self.scope.zone_levels.clone();
-            match self.climb(&zone, &levels, Vec::new(), report)? {
+        for (id, levels) in nodes.iter().filter(|(id, _)| id != ROOT) {
+            match self.climb(id, levels, Vec::new(), report)? {
                 Ok(top) => tops.extend(top),
                 Err(why) => blocked.push(why),
             }
         }
-        let levels = self.scope.repo_levels.clone();
-        let quiet = levels.iter().all(|level| {
-            self.scope.changed.get(&(ROOT.to_string(), level.clone())).is_none_or(|c| c.is_empty())
-        });
-        if levels.is_empty() || quiet && !self.ask.full && self.scope.zones.is_empty() {
-            return Ok(());
-        }
-        if !blocked.is_empty() {
-            for level in &levels {
-                report.not_run.push(format!("{ROOT} {level}: not run; {}.", blocked.join("; ")));
+        if let Some((_, levels)) = nodes.iter().find(|(id, _)| id == ROOT) {
+            if !blocked.is_empty() {
+                for level in levels {
+                    report.not_run.push(format!("{ROOT} {level}: not run; {}.", blocked.join("; ")));
+                }
+                return Ok(());
             }
-            return Ok(());
+            self.climb(ROOT, levels, tops, report)?.ok();
         }
-        self.climb(ROOT, &levels, tops, report)?.ok();
         Ok(())
     }
 
-    /// Node `id` from the first of `levels` up: Ok with the receipt of the last level that holds (none under
-    /// `--plan`), or Err with why a level did not hold; the levels above it are reported as not run.
+    /// Node `id` at `level` before anything runs: its receipt for the current code, when it still holds (and, with
+    /// `full`, stands for every test), or the tests the change picks.
+    fn decide(&self, id: &str, level: &str, report: &mut Report) -> Result<Decision, String> {
+        let world = self.world;
+        let (code, _) = self.scope.code(id);
+        if let Some(receipt) = world.store.receipt_for(id, level, &code).map_err(|e| format!("4:{e}"))? {
+            match broken(world, &receipt)? {
+                None if self.ask.full && !receipt.complete => {
+                    report.findings.push(format!("{id} {level}: receipt {} stands only for the tests it holds; a full run does not trust it.", &receipt.id()[..12]));
+                }
+                None => {
+                    let rid = receipt.id();
+                    let stands = if receipt.complete { "every test" } else { "the tests it holds" };
+                    report.receipts.push(format!("{id} {level}: receipt {} holds ({stands}, {} tests).", &rid[..12], receipt.tests.len()));
+                    return Ok(Decision::Holds(rid));
+                }
+                Some(why) => report.findings.push(format!("{id} {level}: receipt {} no longer holds: {why}.", &receipt.id()[..12])),
+            }
+        }
+        let changed = self.scope.changed.get(&(id.to_string(), level.to_string())).cloned().unwrap_or_default();
+        let full = self.ask.full.then_some(self.ask.because.as_str());
+        Ok(Decision::Picked(select(world, &self.scope, id, level, &changed, full, &mut report.findings)?))
+    }
+
+    /// Says, for each node and level, the receipt that holds or what would run and why; nothing is listed or run.
+    fn plan(&self, report: &mut Report) {
+        for (id, level) in &self.order {
+            let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())) else { continue };
+            if let Some(all) = &picked.all {
+                report.planned.push(format!("{id} {level}: every test ({all})"));
+            }
+            let (declared, other): (Vec<_>, Vec<_>) = picked.files.iter().partition(|(file, _)| self.scope.declared.contains_key(*file));
+            for (file, why) in declared {
+                report.planned.push(format!("{id} {level}: the tests in {file} ({})", why.join(", ")));
+            }
+            if !other.is_empty() {
+                let names: Vec<&str> = other.iter().take(3).map(|(file, _)| file.as_str()).collect();
+                let more = if other.len() > 3 { format!(" and {} more", other.len() - 3) } else { String::new() };
+                report.planned.push(format!("{id} {level}: any test the runner lists inside {}{more} (changed or reached, declaring no level)", names.join(", ")));
+            }
+            for (test, why) in &picked.ids {
+                report.planned.push(format!("{id} {level}: {test}, if it is a test of this level ({})", why.join(", ")));
+            }
+            if picked.all.is_none() && picked.files.is_empty() && picked.ids.is_empty() {
+                report.planned.push(format!("{id} {level}: no test; the change reaches none at this level."));
+            }
+        }
+        if !self.decided.is_empty() {
+            report.findings.push("--plan lists nothing and builds nothing: stored results are judged when the tests are listed.".into());
+        }
+    }
+
+    /// Node `id` from the first of `levels` up: Ok with the receipt of the last level that holds, or Err with why a
+    /// level did not hold; the levels above it are reported as not run.
     fn climb(&mut self, id: &str, levels: &[String], children: Vec<String>, report: &mut Report)
         -> Result<Result<Option<String>, String>, String> {
         let mut below = children;
@@ -77,8 +171,8 @@ impl Run<'_> {
         for (at, level) in levels.iter().enumerate() {
             match self.level(id, level, below.clone(), report)? {
                 Step::Holds(receipt) => {
-                    below = receipt.iter().cloned().collect();
-                    top = receipt;
+                    below = vec![receipt.clone()];
+                    top = Some(receipt);
                 }
                 Step::Blocked(why) => {
                     for above in &levels[at + 1..] {

@@ -7,8 +7,9 @@ use cjin_rows::RowSource;
 use cjin_store::*;
 use cjin_store_db::open_store;
 
-/// Judges the observations of all of the test's registrations that match the tree together, reading only that
-/// test's history; when together they are an error or a dispute, marks them forgotten so the next `prove` decides
+/// Judges the observations of all of the test's registrations that match the tree together (a node row, the code of
+/// a zone a test above the zones reached, is the procedure's and is not judged here), reading only that test's
+/// history; when together they are an error or a dispute, marks them forgotten so the next `prove` decides
 /// afresh. A pass or a plain failure is never reopened: nothing changes and the exit is 3. Needs
 /// `--because "<reason>"`, which is recorded.
 pub(crate) fn forget(args: &[String]) -> i32 {
@@ -19,16 +20,17 @@ pub(crate) fn forget(args: &[String]) -> i32 {
         return 3;
     };
     let done = (|| -> Result<Result<usize, String>, String> {
-        let ctx = open_context()?;
+        let ctx = open_context(true)?;
         let db = open_store(&ctx.state_folder, &ctx.repo.id, OpenMode::Write)?;
         let named = std::slice::from_ref(test);
         let regs = db.registrations_of(named)?;
-        let groups = db.all_groups()?;
+        let groups = groups_for(&db, regs.by_test.get(test).into_iter().flatten().flat_map(|(_, rows)| rows))?;
         let observations = db.observations_of(named)?;
         let mut keys = Vec::new();
         let mut seen = Vec::new();
         for (key, rows) in regs.by_test.get(test).into_iter().flatten() {
-            let rows = cjin_diff::expand_groups(rows, &groups);
+            let mut rows = cjin_diff::expand_groups(rows, &groups);
+            rows.retain(|row| row.kind != cjin_rows::NODE);
             if !rows.is_empty() && !diff_rows(&rows, &|r| ctx.evaluator.current(r)).is_empty() {
                 continue;
             }

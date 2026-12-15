@@ -10,8 +10,9 @@ impl RegistrationIndex for Memory {
     }
 }
 impl Paths for Memory {
-    fn all_groups(&self) -> Result<HashMap<Key, Vec<Row>>, String> {
-        Ok(self.0.lock().unwrap().groups.clone())
+    fn groups_of(&self, wanted: &[Key]) -> Result<HashMap<Key, Vec<Row>>, String> {
+        let state = self.0.lock().unwrap();
+        Ok(wanted.iter().filter_map(|key| state.groups.get(key).map(|rows| (key.clone(), rows.clone()))).collect())
     }
     fn tests_for_paths(&self, name: &str, hash: Option<&str>) -> Result<BTreeSet<Key>, String> {
         self.readers_of(cjin_rows::WT, name, hash)

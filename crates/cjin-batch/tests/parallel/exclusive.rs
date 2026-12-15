@@ -1,4 +1,4 @@
-// codechi:test zut
+// codechi:test rit
 use super::*;
 
 #[test]

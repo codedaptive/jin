@@ -7,7 +7,8 @@ use std::path::Path;
 /// The worktree files a cargo dependency file (`<binary>.d`) names as compiled into its target, as `wt` rows with
 /// their hashes now. Relative paths are rustc's, relative to the workspace root `base`. A file outside the worktree
 /// is a row only when `jin.toml` declares it under `outside`: registry sources, the toolchain's and other
-/// repositories' source never make a result stale.
+/// repositories' source never make a result stale. A declared file is a row even inside the target folder: a
+/// declaration wins over every exclusion.
 pub(super) fn rows_from_dep_info(dep_info: &Path, base: &Path, target_dir: &Path, evaluator: &dyn RowSource) -> Result<Vec<Row>, String> {
     let text = std::fs::read_to_string(dep_info).map_err(|e| format!("{}: {e}", dep_info.display()))?;
     let mut rows = Vec::new();
@@ -18,12 +19,13 @@ pub(super) fn rows_from_dep_info(dep_info: &Path, base: &Path, target_dir: &Path
         }
         for dep in split_escaped(deps) {
             let path = normalize(&base.join(&dep));
-            if path.starts_with(target_dir) || evaluator.private(&path) {
+            let declared = evaluator.declared_outside(&path);
+            if !declared && (path.starts_with(target_dir) || evaluator.private(&path)) {
                 continue;
             }
             if let Ok(rel) = path.strip_prefix(evaluator.top()) {
                 rows.push(evaluator.now(WT, &rel.to_string_lossy().replace('\\', "/")));
-            } else if evaluator.declared_outside(&path) && path.is_file() {
+            } else if declared && path.is_file() {
                 rows.push(evaluator.now(cjin_rows::OUT, &path.to_string_lossy()));
             }
         }

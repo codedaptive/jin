@@ -26,13 +26,11 @@ impl Inventories for Database {
                         inventory.rows.push(Row::new(&text_of(&row, "kind"), text_of(&row, "name"), text_of(&row, "hash")));
                     }
                 }
-                self.visit(store, "inventory", &[("owner", source)], |owners, ids, rows| {
-                    for (_, key) in owners {
-                        if let Some(inv) = by_key.get_mut(&key) {
-                            inv.rows = ids.iter().map(|&i| rows[i].clone()).collect();
-                        }
+                for (_, key, digest) in self.links_of(store, "inventory", source, None)? {
+                    if let Some(inv) = by_key.get_mut(&key) {
+                        inv.rows = self.set_rows(store, &digest)?;
                     }
-                })?;
+                }
                 Ok(by_key.into_values().collect())
             })
             .map_err(|e| e.to_string())
@@ -43,7 +41,7 @@ impl Inventories for Database {
     fn save_inventory(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String]) -> Result<(), String> {
         let listed = serde_json::to_string(&(tests, ignored)).map_err(|e| e.to_string())?;
         let identity = keys(&["source", "key"]);
-        self.publish(|inputs| {
+        self.publish(|| rows.to_vec(), |inputs| {
             inputs.link("inventory", source, key, rows)?;
             Ok(values(&[("source", source), ("key", key), ("tests", &listed)], &[("time", now_ms())]))
         }, |store, inventory| {

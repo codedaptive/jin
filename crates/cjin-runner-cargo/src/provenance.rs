@@ -62,8 +62,8 @@ impl Cargo<'_> {
             if kinds.is_empty() {
                 return Err(format!("no compiler trace for {}", unit.image.display()));
             }
-            kinds.retain(|p, _| !evaluator.private(p));
-            if let Err(reason) = files.classify(index, unit, &mut kinds, &mut edges[index]) {
+            kinds.retain(|p, _| !evaluator.private(p) || evaluator.declared_outside(p));
+            if let Err(reason) = files.classify(index, unit, &mut kinds, &mut edges[index], &|p| evaluator.declared_outside(p)) {
                 errors.insert(reason);
                 continue;
             }

@@ -36,19 +36,23 @@ fn environments(config: &JinConfig, evaluator: Evaluator) -> Evaluator {
     evaluator.with_isolation(&config.feedback.per_case).with_outside(&config.outside)
 }
 
-/// The context of the worktree holding the current folder. Only errors marked `3:` are refusals.
-pub(crate) fn open_context() -> Result<Context, String> {
+/// The context of the worktree holding the current folder. Only errors marked `3:` are refusals. With `write`, the
+/// state folder is made when missing and the traceable tool copies are linked into it; without, nothing is created
+/// or changed (ruling 38: `prove --plan` and `proven`).
+pub(crate) fn open_context(write: bool) -> Result<Context, String> {
     let cwd = std::env::current_dir().map_err(|e| format!("4:current folder: {e}"))?;
     let repo = open_repo(&cwd)?;
     let config = load_config(&repo.top)?;
     let cjin_repo::Files { tracked, mut visible } = Git.files(&repo.top).map_err(|e| format!("4:{e}"))?;
     let state_folder = state_folder()?;
     let state = state_folder.join(&repo.id);
-    std::fs::create_dir_all(&state).map_err(|e| format!("4:{}: {e}", state.display()))?;
-    let private = state_folder.canonicalize().map_err(|e| format!("4:{e}"))?;
+    if write {
+        std::fs::create_dir_all(&state).map_err(|e| format!("4:{}: {e}", state.display()))?;
+    }
+    let private = state_folder.canonicalize().unwrap_or_else(|_| state_folder.clone());
     visible.retain(|p| !repo.top.join(p).starts_with(&private));
     let evaluator = Evaluator::with_visible(&repo.top, CommitTree::from_paths(visible.iter()), &tracked).excluding(private);
-    let tools = tool_copies::tool_copies(&state);
+    let tools = if write { tool_copies::tool_copies(&state) } else { None };
     let evaluator = environments(&config, evaluator);
     Ok(Context { repo, config, tracked, visible, evaluator, state_folder, state, tools })
 }

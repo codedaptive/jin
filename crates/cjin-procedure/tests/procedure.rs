@@ -1,4 +1,4 @@
-// codechi:test zut
+// codechi:test rit
 //! One test per rule of the procedure, against the stand-ins.
 mod stand_ins;
 use cjin_store::Receipts;
@@ -94,6 +94,9 @@ fn undeclared_refused() {
     repo.edit("a/src.py", "2");
     repo.undeclared = vec!["a/test_new.py".into(), "b/test_old.py".into()];
     repo.reaches.get_mut("a/src.py").unwrap().push("a/test_new.py".into());
+    for file in ["a/test_new.py", "b/test_old.py"] {
+        repo.outcomes.insert(id(file), "pass".into());
+    }
     let (report, proved) = repo.prove("zut", None, false, false);
     let refused = proved.unwrap_err();
     assert!(refused.starts_with("3:a/test_new.py declares no level. Add this line at its top: # codechi:test <level>"), "{refused}");
@@ -141,6 +144,7 @@ fn plan_runs_and_writes_nothing() {
     assert!(report.ran.is_empty());
     assert_eq!(report.planned, [
         "zone:a zut: the tests in a/test_one.py (reached from the change)",
+        "zone:a zut: any test the runner lists inside a/src.py (changed or reached, declaring no level)",
         "zone:a zit: the tests in a/test_two.py (reached from the change)",
     ]);
     assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap(), None);

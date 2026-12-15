@@ -1,74 +1,64 @@
-//! Resolve the input sets referenced by a selection of tests, groups or inventories.
+//! The input sets linked to tests, groups and inventories, read by owner or by the rows they hold, never all at once.
+use super::inputs::{among, among_ints, rows_at, CHUNK};
 use super::predicates::*;
 use super::Database;
 use ccsrv_db::persistence_kit::RowStore;
-use ccsrv_db::{text_of, Db, DbError};
+use ccsrv_db::{int_of, text_of, Db, DbError};
 use cjin_rows::{program_hash, Row};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 
-type Owner = (String, String);
+/// One link: its owner (a test, a group's name, a source), its key and the digest of its set.
+pub(super) type Link = (String, String, String);
 
 impl Database {
-    /// Visit each referenced set once, regardless of how many owners share it.
-    pub(super) fn visit(
-        &self, store: &dyn RowStore, scope: &str, filter: &[(&str, &str)],
-        mut visit: impl FnMut(Vec<Owner>, &[usize], &[Row]),
-    ) -> Result<(), DbError> {
-        let Some(cache) = &self.1 else { return Ok(()) };
-        let mut pairs = vec![("scope", scope)];
-        pairs.extend_from_slice(filter);
-        let mut owners = HashMap::<String, Vec<Owner>>::new();
-        let which = all_eq("input_links", &pairs);
-        for link in store.query("input_links", Some(&which), &[], None, None).map_err(Db::kit)? {
-            let owner = (text_of(&link, "owner"), text_of(&link, "key"));
-            owners.entry(text_of(&link, "digest")).or_default().push(owner);
+    /// The links of `scope` whose owner (and key, when given) match.
+    pub(super) fn links_of(&self, store: &dyn RowStore, scope: &str, owner: &str, key: Option<&str>) -> Result<Vec<Link>, DbError> {
+        if self.1 < super::INDEXED {
+            return Ok(Vec::new());
         }
-        if owners.is_empty() { return Ok(()); }
-        let rows = cache.lock().unwrap().load(store)?;
-        let requested = (!filter.is_empty() || owners.len() < 8).then(|| owners.keys().cloned().collect::<Vec<_>>());
-        let mut consume = |set: &ccsrv_db::persistence_kit::StorageRow| -> Result<(), DbError> {
-            let digest = text_of(set, "digest");
-            let Some(links) = owners.remove(&digest) else { return Ok(()) };
-            let data = text_of(set, "members");
-            let ids: Vec<usize> = serde_json::from_str(&data).map_err(|e| DbError::Backend(e.to_string()))?;
-            if program_hash(data.as_bytes()) != digest || ids.iter().any(|&i| i >= rows.len()) {
-                return Err(DbError::Backend(format!("invalid input set {digest}")));
-            }
-            visit(links, &ids, &rows);
-            Ok(())
-        };
-        if let Some(digests) = requested {
-            for digest in digests {
-                let which = eq("input_sets", "digest", &digest);
-                for set in store.query("input_sets", Some(&which), &[], None, None).map_err(Db::kit)? {
-                    consume(&set)?;
-                }
-            }
-        } else {
-            for set in store.query("input_sets", None, &[], None, None).map_err(Db::kit)? {
-                consume(&set)?;
-            }
-        }
-        match owners.keys().next() {
-            Some(digest) => Err(DbError::Backend(format!("missing input set {digest}"))),
-            None => Ok(()),
-        }
+        let mut pairs = vec![("scope", scope), ("owner", owner)];
+        pairs.extend(key.map(|k| ("key", k)));
+        let found = store.query("input_links", Some(&all_eq("input_links", &pairs)), &[], None, None).map_err(Db::kit)?;
+        Ok(found.iter().map(|l| (text_of(l, "owner"), text_of(l, "key"), text_of(l, "digest"))).collect())
     }
 
-    /// Memoize by dictionary position so overlapping sets evaluate each input at most once.
-    pub(super) fn select_inputs(
-        &self, store: &dyn RowStore, mut select: impl FnMut(&Row) -> bool,
-    ) -> Result<BTreeSet<Owner>, DbError> {
-        let mut selected = BTreeSet::new();
-        let mut seen = Vec::new();
-        self.visit(store, "test", &[], |owners, ids, rows| {
-            seen.resize(rows.len(), None);
-            let mut matched = false;
-            for &i in ids {
-                matched |= *seen[i].get_or_insert_with(|| select(&rows[i]));
+    /// The rows of the set `digest`. Err when the set is missing, its members do not hash to its digest, or a member
+    /// is not in the dictionary.
+    pub(super) fn set_rows(&self, store: &dyn RowStore, digest: &str) -> Result<Vec<Row>, DbError> {
+        let sets = store.query("input_sets", Some(&eq("input_sets", "digest", digest)), &[], Some(1), None).map_err(Db::kit)?;
+        let Some(set) = sets.first() else { return Err(DbError::Backend(format!("missing input set {digest}"))) };
+        let data = text_of(set, "members");
+        let positions: Vec<usize> = serde_json::from_str(&data).map_err(|e| DbError::Backend(e.to_string()))?;
+        if program_hash(data.as_bytes()) != digest {
+            return Err(DbError::Backend(format!("invalid input set {digest}")));
+        }
+        rows_at(store, &positions)
+    }
+
+    /// The (scope, owner, key) of every link whose set holds a row of `kind` and `name` (at `hash` when given), found
+    /// through the dictionary's index and the sets' member index.
+    pub(super) fn holders(&self, store: &dyn RowStore, kind: &str, name: &str, hash: Option<&str>)
+        -> Result<BTreeSet<(String, String, String)>, DbError> {
+        let mut out = BTreeSet::new();
+        if self.1 < super::INDEXED {
+            return Ok(out);
+        }
+        let mut pairs = vec![("kind", kind), ("name", name)];
+        pairs.extend(hash.map(|h| ("hash", h)));
+        let rows = store.query("input_rows", Some(&all_eq("input_rows", &pairs)), &[], None, None).map_err(Db::kit)?;
+        let positions: Vec<i64> = rows.iter().map(|r| int_of(r, "position")).collect();
+        let mut digests = BTreeSet::new();
+        for chunk in positions.chunks(CHUNK) {
+            for member in store.query("input_members", Some(&among_ints("input_members", "position", chunk)), &[], None, None).map_err(Db::kit)? {
+                digests.insert(text_of(&member, "digest"));
             }
-            if matched { selected.extend(owners); }
-        })?;
-        Ok(selected)
+        }
+        let digests: Vec<&str> = digests.iter().map(String::as_str).collect();
+        for chunk in digests.chunks(CHUNK) {
+            for link in store.query("input_links", Some(&among("input_links", "digest", chunk)), &[], None, None).map_err(Db::kit)? {
+                out.insert((text_of(&link, "scope"), text_of(&link, "owner"), text_of(&link, "key")));
+            }
+        }
+        Ok(out)
     }
 }

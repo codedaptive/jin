@@ -2,9 +2,9 @@
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
-mod root;
+mod test_root;
 mod zone_config;
-pub use root::TestRoot;
+pub use test_root::TestRoot;
 pub use zone_config::ZoneConfig;
 
 /// A runner: `kind` is `pytest` or `cargo`; `roots` are the folders it discovers tests in (for cargo, each a

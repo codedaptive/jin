@@ -87,9 +87,11 @@ pub(super) fn schema(mode: ccsrv_db::OpenMode, version: i32) -> SchemaDeclaratio
     ], &["id"]));
     indices.push(index("receipts_lookup", "receipts", &["node", "level", "code", "sequence"]));
     if version >= 4 {
-        tables.push(t("receipt_states", vec![
-            C::text("id"), C::text("node"), C::text("level"), C::text("files"), C::text("outside"), C::int("sequence"),
-        ], &["id"]));
+        let mut states = vec![C::text("id"), C::text("node"), C::text("level"), C::text("files"), C::text("outside"), C::int("sequence")];
+        if version >= 5 {
+            states.push(C::int("complete").with_default(ccsrv_db::persistence_kit::TypedValue::Int(0)));
+        }
+        tables.push(t("receipt_states", states, &["id"]));
         indices.push(index("receipt_states_latest", "receipt_states", &["node", "level", "sequence"]));
     }
     let mut migrations = vec![Migration {
@@ -100,6 +102,23 @@ pub(super) fn schema(mode: ccsrv_db::OpenMode, version: i32) -> SchemaDeclaratio
     }];
     if version >= 4 {
         migrations.push(Migration { from_version: 3, to_version: 4, operations: Vec::new() });
+    }
+    if version >= 5 {
+        tables.push(t("input_rows", vec![C::int("position"), C::text("kind"), C::text("name"), C::text("hash")], &["position"]));
+        tables.push(t("input_members", vec![C::text("digest"), C::int("position")], &["digest", "position"]));
+        tables.push(t("receipt_tests", vec![C::text("test"), C::text("receipt")], &["test", "receipt"]));
+        tables.push(t("receipt_children", vec![C::text("child"), C::text("receipt")], &["child", "receipt"]));
+        indices.push(index("input_rows_row", "input_rows", &["kind", "name", "hash"]));
+        indices.push(index("input_rows_name", "input_rows", &["name"]));
+        indices.push(index("input_members_position", "input_members", &["position"]));
+        indices.push(index("input_links_digest", "input_links", &["digest"]));
+        indices.push(index("receipt_tests_receipt", "receipt_tests", &["receipt"]));
+        indices.push(index("receipt_children_receipt", "receipt_children", &["receipt"]));
+        migrations.push(Migration {
+            from_version: 4,
+            to_version: 5,
+            operations: vec![SchemaOperation::AddColumn { table: "receipt_states".into(), column: C::int("complete").with_default(ccsrv_db::persistence_kit::TypedValue::Int(0)) }],
+        });
     }
     SchemaDeclaration::new("ccjin", version, tables).with_indices(indices).with_migrations(migrations)
 }

@@ -35,7 +35,7 @@ fn proven_inner(args: &[String], report: &mut Report) -> Result<(), String> {
         }
     }
     let level = level.ok_or("3:proven needs --level <word>, one of jin.toml's levels.")?;
-    let ctx = open_context()?;
+    let ctx = open_context(false)?;
     let empty = store_memory::Memory::default();
     let db;
     let store: &(dyn cjin_store::Store + Sync) = if store_path(&ctx.state_folder, &ctx.repo.id).exists() {

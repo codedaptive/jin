@@ -2,7 +2,7 @@
 
 /// `--level <word>` (required: the level to prove up to), `--zone <name>` (that zone only), `--plan` (say what would
 /// run and why, run and write nothing), `--full --because "<reason>"` (the procedure from the repository node over
-/// every zone), `--base <rev>` (what the change is taken against where a node has no receipt; HEAD when not given)
+/// every zone, or over the one zone `--zone` names, ruling 37), `--base <rev>` (what the change is taken against where a node has no receipt; HEAD when not given)
 /// and `--json`.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct ProveArgs {

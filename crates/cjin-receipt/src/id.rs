@@ -2,7 +2,7 @@ use crate::Receipt;
 use sha2::{Digest, Sha256};
 
 impl Receipt {
-    /// SHA-256 of length-prefixed fields and counted lists, independent of list order.
+    /// SHA-256 of length-prefixed fields and counted lists, independent of list order, and of what the receipt stands for.
     pub fn id(&self) -> String {
         let mut hash = Sha256::new();
         for field in [&self.node, &self.level, &self.code] {
@@ -32,6 +32,7 @@ impl Receipt {
         for id in children {
             append(&mut hash, id);
         }
+        append(&mut hash, if self.complete { "complete" } else { "partial" });
         format!("{:x}", hash.finalize())
     }
 }

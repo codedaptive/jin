@@ -7,8 +7,8 @@ use std::path::Path;
 /// The worktree at `top` as `FileStates`: each index entry's id (its lowest stage for an unmerged path), replaced by
 /// the id of the worktree's bytes for a file git lists as changed; a file a sparse checkout leaves out keeps its
 /// index entry's id; a tracked file deleted from the worktree is `-`; a new file git does not ignore holds the id of
-/// its bytes. Err naming the file when one git lists cannot be read, or a link whose target cannot be read: such a
-/// file is never taken as absent.
+/// its bytes. Err naming the file when one git lists cannot be read, or a link whose target cannot be read or does
+/// not exist: such a file is never taken as absent.
 pub(super) fn file_states(top: &Path) -> Result<FileStates, String> {
     let vcs = GitVcs::default();
     let mut index: BTreeMap<String, (RevisionEntryKind, String)> = BTreeMap::new();
@@ -42,7 +42,7 @@ pub(super) fn file_states(top: &Path) -> Result<FileStates, String> {
 /// for a nested repository, as `file_states` writes them. Err naming `rev` when it is not a revision of the
 /// repository at `top`.
 pub(super) fn file_states_at(top: &Path, rev: &str) -> Result<FileStates, String> {
-    let lines = super::git_lines(top, &["ls-tree", "-r", "--full-tree", &format!("{rev}^{{tree}}")])
+    let lines = super::git_records(top, &["ls-tree", "-r", "-z", "--full-tree", &format!("{rev}^{{tree}}")])
         .map_err(|e| format!("{rev} is not a revision here ({e})."))?;
     let mut states = BTreeMap::new();
     for line in lines {
@@ -75,7 +75,7 @@ fn indexed(kind: &RevisionEntryKind, id: &str) -> String {
 
 /// The state of the worktree's `path`: the blob id of a file's bytes (`+x` when executable) or of a link's target
 /// (`@`); a nested repository keeps its index id; `-` when nothing is there. Err when the file or the link's target
-/// cannot be read.
+/// cannot be read, or the link's target does not exist.
 fn worktree(top: &Path, path: &str, kind: &RevisionEntryKind, id: &str) -> Result<String, String> {
     let full = top.join(path);
     let meta = match std::fs::symlink_metadata(&full) {
@@ -85,6 +85,9 @@ fn worktree(top: &Path, path: &str, kind: &RevisionEntryKind, id: &str) -> Resul
     };
     if meta.file_type().is_symlink() {
         let target = std::fs::read_link(&full).map_err(|e| format!("{path} is a link whose target cannot be read: {e}"))?;
+        if let Err(e) = std::fs::metadata(&full) {
+            return Err(format!("{path} is a link to {}, which cannot be reached: {e}", target.display()));
+        }
         return Ok(format!("{}@", cjin_rows::blob_id(target.to_string_lossy().as_bytes())));
     }
     if meta.is_dir() {

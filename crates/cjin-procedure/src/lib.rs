@@ -1,9 +1,12 @@
 //! The one procedure, over the Store, Ting, Repo and Runner interfaces: for a change and a level, each zone the change
-//! touches is proved from its lowest level up, trusting a receipt that matches, running the tests the change needs and
-//! writing the receipt when every test of a level holds; a level that does not hold blocks the levels above it.
+//! touches is proved from its lowest level up, trusting a receipt that matches and still holds, running the tests the
+//! change needs and writing the receipt when every test of a level holds; a level that does not hold blocks the levels
+//! above it.
 mod answer_of;
 mod ask;
+mod cases;
 mod declaration;
+mod holds;
 mod level;
 mod proved;
 mod prove;

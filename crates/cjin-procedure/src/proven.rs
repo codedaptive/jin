@@ -1,14 +1,16 @@
 //! Step 1 of the procedure alone (ruling 11).
+use crate::holds::broken;
 use crate::World;
 use cjin_nodes::{Tree, ROOT};
 use cjin_report::Report;
-use cjin_rows::{Row, ABSENT, OUT};
+use cjin_rows::ABSENT;
 
 /// Whether every zone (or the zone `zone`) holds at `level` and every level below it, and, when `level` is above the
 /// zones and no zone is named, the repository node: each node and level answered from a receipt that matches its
-/// code and its declared outside files, and nothing else. Nothing runs and nothing is written. Each receipt that
-/// holds is said; each node and level with none is a finding; the exit is 0 when all hold, else 1. Err `3:` for an
-/// unlisted level or zone.
+/// code, whose declared outside files are unchanged and whose receipts below it still hold (ruling 34), and nothing
+/// else. Each receipt that holds is said with what it stands for (every test, or the tests it holds); each node and
+/// level with none is a finding. Nothing runs, nothing is written and nothing is created. The exit is 0 when all
+/// hold, else 1. Err `3:` for an unlisted level or zone.
 pub fn proven(world: &World, level: &str, zone: Option<&str>, report: &mut Report) -> Result<(), String> {
     let levels = &world.config.levels;
     let at = levels.iter().position(|word| word == level)
@@ -35,12 +37,19 @@ pub fn proven(world: &World, level: &str, zone: Option<&str>, report: &mut Repor
         let asked = if id == ROOT { &repo_levels } else { &zone_levels };
         for word in asked.iter() {
             let receipt = world.store.receipt_for(id, word, &code).map_err(|e| format!("4:{e}"))?;
-            let holds = receipt.filter(|r| r.outside.iter().all(|(p, h)| world.rows.current(&Row::new(OUT, p.as_str(), h.as_str())) == *h));
-            match holds {
-                Some(receipt) => report.receipts.push(format!("{id} {word}: receipt {} holds.", &receipt.id()[..12])),
-                None => {
+            let why = match &receipt {
+                Some(receipt) => broken(world, receipt)?.map(|why| format!(": its receipt no longer holds ({why})")),
+                None => Some(" has no receipt for its code".to_string()),
+            };
+            match (receipt, why) {
+                (Some(receipt), None) => {
+                    let stands = if receipt.complete { "every test" } else { "the tests it holds" };
+                    report.receipts.push(format!("{id} {word}: receipt {} holds ({stands}, {} tests).", &receipt.id()[..12], receipt.tests.len()));
+                }
+                (_, why) => {
                     missing += 1;
-                    report.findings.push(format!("not proven: {id} {word} has no receipt for its code. prove --level {word} proves it."));
+                    let why = why.unwrap_or_default();
+                    report.findings.push(format!("not proven: {id} {word}{why}. prove --level {word} proves it."));
                 }
             }
         }

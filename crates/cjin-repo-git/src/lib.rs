@@ -50,11 +50,23 @@ pub fn git_lines(dir: &Path, args: &[&str]) -> Result<Vec<String>, String> {
     }
     Ok(String::from_utf8_lossy(&output.stdout).lines().map(str::to_string).collect())
 }
-/// The tree of `commit` in the repository at `top` (`git ls-tree -r -t`).
+/// The NUL-ended records git prints for `args` (which must ask for `-z`) in `dir`, or Err with git's message: paths
+/// come as git stores them, never quoted.
+pub fn git_records(dir: &Path, args: &[&str]) -> Result<Vec<String>, String> {
+    let output =
+        Command::new("git").arg("-C").arg(dir).args(args).output().map_err(|e| format!("git {}: {e}", args.join(" ")))?;
+    if !output.status.success() {
+        return Err(format!("git {}: {}", args.join(" "), String::from_utf8_lossy(&output.stderr).trim()));
+    }
+    let text = String::from_utf8(output.stdout).map_err(|e| format!("git {}: a path is not UTF-8 ({e})", args.join(" ")))?;
+    Ok(text.split('\0').filter(|record| !record.is_empty()).map(str::to_string).collect())
+}
+
+/// The tree of `commit` in the repository at `top` (`git ls-tree -r -t -z`).
 pub fn read_tree(top: &Path, commit: &str) -> Result<CommitTree, String> {
     let mut tree = CommitTree { states: BTreeMap::new(), members: BTreeMap::new() };
     tree.members.insert(String::new(), BTreeSet::new());
-    for line in git_lines(top, &["ls-tree", "-r", "-t", "--full-tree", commit])? {
+    for line in git_records(top, &["ls-tree", "-r", "-t", "-z", "--full-tree", commit])? {
         let Some((meta, path)) = line.split_once('\t') else { continue };
         let fields: Vec<&str> = meta.split(' ').collect();
         let [mode, kind, oid] = fields[..] else { continue };

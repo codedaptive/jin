@@ -61,6 +61,8 @@ impl Observations for Memory {
             state.runs.entry(key).or_default().push((obs, false, run.output.into()));
             ids.push(id);
         }
+        let failed: Vec<&str> = runs.iter().filter(|run| run.outcome != "pass").map(|run| run.test).collect();
+        receipts::remove_standing_on(&mut state.receipts, &failed);
         Ok(ids)
     }
     fn output_for(&self, id: &str) -> Result<Option<String>, String> {

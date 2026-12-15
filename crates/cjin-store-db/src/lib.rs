@@ -11,8 +11,14 @@ mod paths;
 mod predicates;
 mod registrations;
 mod schema;
-/// A connection to the proof store.
-pub struct Database(Db, Option<std::sync::Mutex<inputs::Dictionary>>, i32);
+mod upgrade;
+/// A connection to the proof store and the schema version it was opened at.
+pub struct Database(Db, i32);
+/// The schema version this build writes.
+const VERSION: i32 = 5;
+/// The schema version from which inputs are indexed by row and by set member; a reader of an older database sees only
+/// the old per-row tables.
+const INDEXED: i32 = 5;
 impl cjin_store::Store for Database {}
 use ccsrv_db::{text_of, Db, OpenMode};
 use predicates::{keys, values};
@@ -21,19 +27,21 @@ use std::path::{Path, PathBuf};
 
 /// The database of repository `repository_id`, opened for writing (created when missing) or read-only (never
 /// created). Err is the message for exit 4. A database written before `row_hashes` existed gets it filled from
-/// the reverse index on its first writing open.
+/// the reverse index on its first writing open; one written before inputs were indexed gets its dictionary and sets
+/// indexed on its first writing open.
 pub fn open_store(state: &Path, repository_id: &str, mode: OpenMode) -> Result<Database, String> {
     let path = store_path(state, repository_id);
-    let (db, version) = match Db::open(&path, &schema(mode, 4), mode) {
-        Err(ccsrv_db::DbError::Older { found: version @ (1..=3), .. }) if mode == OpenMode::ReadOnly => {
+    let (db, version) = match Db::open(&path, &schema(mode, VERSION), mode) {
+        Err(ccsrv_db::DbError::Older { found: version @ 1..VERSION, .. }) if mode == OpenMode::ReadOnly => {
             (Db::open(&path, &schema(mode, version), mode).map_err(|e| e.to_string())?, version)
         }
-        result => (result.map_err(|e| e.to_string())?, 4),
+        result => (result.map_err(|e| e.to_string())?, VERSION),
     };
     if mode == OpenMode::Write {
         fill_row_hashes(&db)?;
+        upgrade::index_inputs(&db)?;
     }
-    Ok(Database(db, (version >= 2).then(Default::default), version))
+    Ok(Database(db, version))
 }
 
 fn fill_row_hashes(db: &Db) -> Result<(), String> {

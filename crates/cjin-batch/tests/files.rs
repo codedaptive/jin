@@ -1,4 +1,4 @@
-// codechi:test zut
+// codechi:test rit
 //! The worker queue must isolate incomplete launches.
 use cjin_batch::Batch;
 use cjin_cases::{TestCase, TestKind};
