@@ -19,12 +19,18 @@ pub(crate) fn forget(args: &[String]) -> i32 {
         let ctx = open_context()?;
         let db = open_store(&ctx.state_folder, &ctx.repo.id, OpenMode::Write)?;
         let regs = db.all_registrations()?;
+        // Registrations made a file at a time hold shared input groups; expand them before comparing with the tree.
+        // An error that read nothing (a crash before any read, a deadline) has no rows and is the machine's to clear.
+        let groups = db.all_groups()?;
         let keys: Vec<String> = regs
             .by_test
             .get(test)
             .into_iter()
             .flatten()
-            .filter(|(_, rows)| !rows.is_empty() && diff_rows(rows, &|r| ctx.evaluator.current(r)).is_empty())
+            .filter(|(_, rows)| {
+                let rows = cjin_diff::expand_groups(rows, &groups);
+                rows.is_empty() || diff_rows(&rows, &|r| ctx.evaluator.current(r)).is_empty()
+            })
             .map(|(k, _)| k.clone())
             .collect();
         let count = db.forget_test(test, &keys)?;
