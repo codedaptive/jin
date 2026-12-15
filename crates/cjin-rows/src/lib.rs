@@ -8,8 +8,7 @@ use std::time::SystemTime;
 pub const WT: &str = "wt";
 /// A worktree path only looked at (stat, access): its hash is whether it exists and as what (`f`, `d` or `-`).
 pub const STAT: &str = "stat";
-/// A path outside the worktree (absolute): the toolchain, the environment, a declared `outside` input; hashed by
-/// size and modification time.
+/// An absolute path outside the tree, hashed by size and modification time.
 pub const OUT: &str = "out";
 /// The original executable behind a traced copy, by absolute path and file contents.
 pub const PROGRAM: &str = "program";
@@ -31,15 +30,34 @@ pub struct Row {
 }
 
 impl Row {
-    /// Keeps the kind, name and recorded hash together.
+    /// Before environment fingerprints pytest declared only its interpreter version.
+    pub fn legacy_python(&self) -> bool {
+        self.kind == DECL && self.name.starts_with("version:") && self.name.ends_with(" --version")
+    }
+
+    /// The isolation policy is a proof input because it changes fixture and process lifetime.
+    pub fn isolation(file: &str, separate: &BTreeSet<String>, candidate: bool) -> Self {
+        let prefix = if candidate { "candidate" } else { "isolation" };
+        Self::new(DECL, format!("{prefix}:{file}"), if separate.contains(file) { "case" } else { "file" })
+    }
+
+    /// Remember divergence without invalidating the union that first proved it.
+    pub fn candidate(&self) -> Option<&str> {
+        self.name.strip_prefix("candidate:").filter(|_| self.kind == DECL)
+    }
+
+    /// Both policy rows depend on the explicit configuration for this file.
+    pub fn isolation_file(&self) -> Option<&str> {
+        self.candidate().or_else(|| self.name.strip_prefix("isolation:").filter(|_| self.kind == DECL))
+    }
+
     pub fn new(kind: &str, name: impl Into<String>, hash: impl Into<String>) -> Row {
         Row { kind: kind.to_string(), name: name.into(), hash: hash.into() }
     }
 }
 
-/// The state of a path that does not exist.
+/// Path states for missing entries and directories.
 pub const ABSENT: &str = "-";
-/// The state of a directory.
 pub const DIRECTORY: &str = "d";
 
 /// The git blob id of `bytes`: the SHA-1 of `blob <length>\0` and the bytes, in hex, as `git hash-object` gives.
@@ -63,13 +81,22 @@ pub struct ReadRows {
     pub outputs: BTreeSet<String>,
 }
 
-/// The same diagnosis applies during execution and the final review of saved inputs.
+/// Explain an edit detected during execution or final review.
 pub fn changed_while(file: &str, id: &str) -> String {
     format!("{file} changed while {id} ran. Prove again when nothing is editing the tree.")
 }
 
+/// One declaration covers only interpreter-owned paths outside the repository.
+#[derive(Clone)]
+pub struct PythonEnvironment {
+    pub row: Row,
+    pub roots: Vec<PathBuf>,
+}
+
 /// Supplies worktree and machine inputs for discovery and execution.
 pub trait RowSource {
+    /// Resolve the interpreter and the paths represented by its fingerprint.
+    fn python_environment(&self, runner: &str, program: &str, keep: &[String]) -> Result<PythonEnvironment, String>;
     /// Returns the absolute worktree root.
     fn top(&self) -> &Path;
     /// Identifies paths in Jin's own state.
@@ -93,18 +120,14 @@ pub trait RowSource {
     fn list_rows(&self, root: &str) -> Vec<Row>;
     /// Classifies traced paths and checks that git tracks the worktree inputs.
     fn rows_from_reads(
-        &self,
-        reads: &BTreeSet<PathBuf>,
-        kinds: &BTreeMap<PathBuf, &'static str>,
-        tracked: &BTreeSet<String>,
-        created: &BTreeSet<PathBuf>,
+        &self, reads: &BTreeSet<PathBuf>, kinds: &BTreeMap<PathBuf, &'static str>,
+        tracked: &BTreeSet<String>, created: &BTreeSet<PathBuf>,
     ) -> ReadRows;
     /// Finds a worktree input edited during a build or test.
     fn changed_since(&self, rows: &[Row], started: SystemTime) -> Option<String>;
 }
 
-/// The hash of `rows`, sorted and without repeats: two runs that read the same inputs in the same states share
-/// a key.
+/// Hash the sorted, distinct rows so identical inputs share a key.
 pub fn registration_key(rows: &[Row]) -> String {
     let mut sorted: Vec<&Row> = rows.iter().collect();
     sorted.sort();
@@ -120,9 +143,7 @@ pub fn registration_key(rows: &[Row]) -> String {
     hasher.finalize().iter().take(16).map(|b| format!("{b:02x}")).collect()
 }
 
-/// One row standing for `members` (a package's whole local compilation graph, shared by every test of the package):
-/// its name, and as its hash the digest of the members' hashes. A registration holds this one row; the members are
-/// stored once per (name, hash).
+/// Represent shared inputs by their group name and the digest of their rows.
 pub fn group_row(name: &str, members: &[Row]) -> Row {
     Row::new(GROUP, name, registration_key(members))
 }

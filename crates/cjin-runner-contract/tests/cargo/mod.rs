@@ -17,6 +17,7 @@ fn one() {
     assert_eq!(std::env::current_exe().unwrap().parent().unwrap(), dir.parent().unwrap().join("state/bin"));
     assert_eq!(include_str!("../input"), "compiled");
 }
+#[test] fn two() { assert_eq!(std::fs::read_to_string("input").unwrap(), "compiled"); panic!("only_bad"); }
 #[test] #[ignore] fn skipped() { panic!("ignored") }
 "#;
 
@@ -77,7 +78,9 @@ fn cargo_lists_and_runs_one_case() {
         assert_eq!(meta["target_directory"], top.join("target").to_str().unwrap());
         let row = ctx.evaluator.now(WT, "sample/input");
         assert_eq!(row.hash, cjin_rows::blob_id(b"compiled"));
-        let unit = check(&cargo, config, ID, &[DOC], &["r:sample/unit/sample::skipped"], &row);
+        let bad = "r:sample/unit/sample::two";
+        let unit = check(&cargo, config, ID, &[bad, DOC], &["r:sample/unit/sample::skipped"], &row);
+        grouped::check_group(&cargo, config, ID, bad);
         let source = ctx.evaluator.now(WT, "sample/src/lib.rs");
         assert!(unit.rows.contains(&source), "missing the compiled library from dep-info");
         assert!(!unit.rows.iter().any(|r| r.name.starts_with("state/")));

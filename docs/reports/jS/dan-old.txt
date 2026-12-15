@@ -1,0 +1,5 @@
+1 5 332s 996 tests: 0 answered, 368 ran, 628 remaining. exit 5
+2 5 679s 996 tests: 368 answered, 288 ran, 340 remaining. exit 5
+3 5 1036s 996 tests: 656 answered, 216 ran, 124 remaining. exit 5
+4 0 1179s 996 tests: 872 answered, 124 ran, 0 remaining. exit 0
+7132	/private/tmp/jS.lakwJm/dan-old-state/a72f91bd7766164e84828865d3d2d7025cf4882e.db

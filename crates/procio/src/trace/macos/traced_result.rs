@@ -74,7 +74,7 @@ pub(crate) fn traced_result(
                         note(program, if absent { UnseenWhy::NotInjected } else { UnseenWhy::ReadLost });
                     }
                 }
-                ReportRecord::Start { .. } | ReportRecord::NoStart(_) | ReportRecord::ExecFailed => {}
+                ReportRecord::Named { .. } | ReportRecord::Start { .. } | ReportRecord::NoStart(_) | ReportRecord::ExecFailed => {}
             }
         }
     }
@@ -85,7 +85,7 @@ pub(crate) fn traced_result(
 /// next `S`, `F` or `X` decides; an `S` is the library starting in it, an `F` is an exec that never happened.
 fn exec_missed(after: &[ReportRecord]) -> bool {
     !matches!(
-        after.iter().find(|record| !matches!(record, ReportRecord::Read { .. } | ReportRecord::NoStart(_))),
+        after.iter().find(|record| !matches!(record, ReportRecord::Read { .. } | ReportRecord::Named { .. } | ReportRecord::NoStart(_))),
         Some(ReportRecord::Start { .. } | ReportRecord::ExecFailed)
     )
 }

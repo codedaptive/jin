@@ -65,6 +65,11 @@ pub(super) fn record(
     batch: &mut Batch, db: &dyn Store, platform: &str, report: &mut Report, mut runs: Vec<Completed>,
 ) -> Result<(), String> {
     if runs.is_empty() { return Ok(()); }
+    for done in &mut runs {
+        let file = batch.file(done.case);
+        let candidate = done.run.input_gap > 0 || batch.candidates.contains(&file);
+        done.run.rows.push(cjin_rows::Row::isolation(&file, &batch.per_case, candidate));
+    }
     let keys: Vec<_> = runs.iter().map(|done| {
         let mut key = registration_key(&done.run.rows);
         if matches!(done.case.kind, cjin_cases::TestKind::Cargo { .. }) {
@@ -76,7 +81,13 @@ pub(super) fn record(
     let (ids, publication) = publish(db, &saved);
     report.pending.extend(runs.drain(ids.len()..).map(|done| (done.case.clone(), done.why.to_vec())));
     let mut findings = Vec::new();
+    let mut candidates = std::collections::BTreeSet::new();
     for Completed { case, run, .. } in &runs {
+        if run.input_gap > 0 && candidates.insert(batch.file(case)) {
+            let file = batch.file(case);
+            let message = format!("{file} is a per-case candidate. At least one case used {} fewer inputs than the file union. Jin will retry cases separately on the next change. To require this on every machine, set [feedback] per_case = [{file:?}].", run.input_gap);
+            findings.push(Finding::Feedback { kind: "per_case", tests: std::slice::from_ref(&case.id), message });
+        }
         if run.outcome == "error" {
             findings.push(Finding::Event {
                 kind: "error", test: &case.id, files: vec![case.file()], message: format!("{}: {}", case.id, run.why),

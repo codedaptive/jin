@@ -14,6 +14,7 @@ use crate::unseen::Unseen;
 pub(crate) struct Tracer {
     /// The run's program: the root of the traced tree, and the child this process started.
     pub(crate) root: i32,
+    pub(crate) named_reads: bool,
     pub(crate) groups: HashMap<i32, u32>,
     pub(crate) processes: std::collections::BTreeMap<u32, crate::traced_run::ProcessReads>,
     /// Write-capable opens awaiting a successful exit stop, by thread id.

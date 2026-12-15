@@ -9,6 +9,8 @@ use crate::unseen::Unseen;
 /// Paths used by one process, with its parent so callers can include child tools.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct ProcessReads {
+    /// Paths attributed to named threads for feedback, independent of the proof trace.
+    pub named: BTreeMap<String, BTreeSet<PathBuf>>,
     pub parent: u32,
     pub image: PathBuf,
     pub paths: BTreeMap<PathBuf, crate::ReadKind>,

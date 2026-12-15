@@ -1,6 +1,7 @@
 //! Record completed tests in plan order.
 mod record;
 mod schedule;
+mod files;
 
 use cjin_cases::TestCase;
 use cjin_rows::registration_key;
@@ -11,6 +12,12 @@ use cjin_store::*;
 /// Local problems have no result id, registration or import graph.
 #[derive(Default)]
 pub struct Batch {
+    /// Actual source paths for harnesses whose stable ids name a target.
+    pub files: std::collections::BTreeMap<String, String>,
+    /// Test files whose cases are isolated by configuration.
+    pub per_case: std::collections::BTreeSet<String>,
+    /// Earlier file observations with divergent inputs.
+    pub candidates: std::collections::BTreeSet<String>,
     /// Tests that need the worker pool to themselves for nested builds.
     pub exclusive: std::collections::BTreeSet<String>,
     pub imports: ImportsByTest,
@@ -30,15 +37,21 @@ impl Batch {
         report: &mut Report,
         jobs: usize,
         ready: impl FnMut() -> bool + Send,
-        run: impl Fn(&TestCase) -> Result<TestRun, RunError> + Sync,
+        run: impl Fn(&[&TestCase]) -> Result<Vec<TestRun>, RunError> + Sync,
     ) -> Result<(), String> {
         let mut completed = Vec::new();
         let mut attempted = 0;
         let mut refusals: Vec<_> = report.refusal.take().into_iter().collect();
         let mut result = Ok(());
-        schedule::schedule(cases, jobs, &self.exclusive, ready, run, |index, attempt| {
+        let units = cases.chunk_by(|a, b| self.together(&a.0, &b.0))
+            .map(|chunk| chunk.iter().map(|(case, _)| case).collect()).collect::<Vec<_>>();
+        schedule::schedule(&units, jobs, &self.exclusive, ready, run, |index, attempt| {
             let (case, why) = &cases[index];
             attempted += 1;
+            let Some(attempt) = attempt else {
+                report.pending.push((case.clone(), why.clone()));
+                return true;
+            };
             let run = match attempt {
                 Ok(run) => run,
                 Err(RunError::Learned(programs)) => {

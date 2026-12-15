@@ -13,6 +13,8 @@ fn with_cache(check: impl FnOnce(&std::path::Path, TestRun)) {
 #[test]
 fn startup_probes_are_shared() {
     with_cache(|_, result| {
+        assert_eq!(result.rows.iter().filter(|r| r.name == "python:r").count(), 1);
+        assert!(!result.rows.iter().any(|r| r.kind == cjin_rows::OUT && r.name.contains("/site-packages/")));
         let (name, hash, probes) = result.group.as_ref().expect("shared startup probes");
         assert!(result.rows.contains(&Row::new(cjin_rows::GROUP, name, hash)));
         assert!(probes.iter().all(|r| r.kind == cjin_rows::STAT));

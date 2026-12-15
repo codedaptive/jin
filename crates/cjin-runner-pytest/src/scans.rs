@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 /// Without the final record the test may be missing shadow candidates. Reject the whole run.
-pub(super) fn read(path: &Path, trace: TraceInputs<'_>) -> Result<Vec<(String, String)>, String> {
+pub(super) fn read(path: &Path, trace: TraceInputs<'_>, reports: &mut super::results::Reports) -> Result<Vec<(String, String)>, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("cannot read pytest scans: {e}"))?;
     let _ = std::fs::remove_file(path);
     let incomplete = "incomplete pytest scans";
@@ -14,6 +14,10 @@ pub(super) fn read(path: &Path, trace: TraceInputs<'_>) -> Result<Vec<(String, S
     let imports = serde_json::from_str(records.next().ok_or(incomplete)?).map_err(|_| incomplete)?;
     for record in records {
         let (kind, name) = record.split_at_checked(1).ok_or(incomplete)?;
+        if kind == "P" {
+            *reports = serde_json::from_str(name).map_err(|_| incomplete)?;
+            continue;
+        }
         let path = Path::new(name);
         if !path.is_absolute() {
             return Err(incomplete.into());

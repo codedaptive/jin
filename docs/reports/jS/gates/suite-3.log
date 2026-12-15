@@ -1,0 +1,61 @@
+ran pass  3.03s rs:crates/cjin-runner-contract/test/contract::python::bare_test_modules_with_the_same_name_collect_separately
+ran pass  3.03s rs:crates/cjin-runner-contract/test/contract::python::incomplete_collection_never_replaces_an_inventory
+ran pass  3.03s rs:crates/cjin-runner-contract/test/contract::python::pytest_lists_and_runs_one_node
+ran pass  3.32s rs:crates/cjin-runner-contract/test/contract::python::cache::cached_absolute_import_skips_frame_path_and_name_lookups
+ran pass  3.32s rs:crates/cjin-runner-contract/test/contract::python::cache::caller_environment_is_a_listing_input
+ran pass  3.32s rs:crates/cjin-runner-contract/test/contract::python::cache::environment_bytecode_uses_checked_hashes
+ran pass  3.32s rs:crates/cjin-runner-contract/test/contract::python::cache::relative_module_filenames_follow_the_working_directory
+ran pass  3.32s rs:crates/cjin-runner-contract/test/contract::python::cache::startup_probes_are_shared
+ran pass  4.02s rs:crates/cjin-runner-contract/test/contract::python::imports::a_relative_import_links_the_package_to_its_child
+ran pass  4.02s rs:crates/cjin-runner-contract/test/contract::python::imports::bytecode_is_not_a_registered_input
+ran pass  4.02s rs:crates/cjin-runner-contract/test/contract::python::imports::importing_a_package_does_not_write_bytecode_in_the_worktree
+ran pass  4.02s rs:crates/cjin-runner-contract/test/contract::python::imports::modules_found_on_an_inserted_path_are_registered_by_content
+ran pass  4.02s rs:crates/cjin-runner-contract/test/contract::python::imports::opening_python_source_as_data_creates_no_import
+ran pass  4.02s rs:crates/cjin-runner-contract/test/contract::python::imports::registered_imports_from_conftest_survive_even_when_unreachable_from_the_test
+ran pass  3.64s rs:crates/cjin-runner-contract/test/contract::python::listings::a_directory_listing_requested_by_the_test_is_registered
+ran pass  3.64s rs:crates/cjin-runner-contract/test/contract::python::listings::earlier_shadow_candidates_are_registered_as_missing
+ran pass  3.64s rs:crates/cjin-runner-contract/test/contract::python::listings::framework_scans_do_not_register_a_directory_listing
+ran pass  3.64s rs:crates/cjin-runner-contract/test/contract::python::listings::selecting_one_node_does_not_probe_a_sibling_test
+ran pass  3.64s rs:crates/cjin-runner-contract/test/contract::python::listings::the_finder_stops_at_the_resolved_module
+ran pass  3.64s rs:crates/cjin-runner-contract/test/contract::python::listings::the_resolved_module_is_registered_by_content
+ran pass  4.73s rs:crates/cjin-runner-contract/test/contract::python::scans::missing_scans_are_a_tracer_fault
+ran pass  4.73s rs:crates/cjin-runner-contract/test/contract::python::scans::tracked_virtualenv_and_declared_outside_modules_never_count
+ran pass  4.73s rs:crates/cjin-runner-contract/test/contract::python::scans::truncated_scans_are_a_tracer_fault
+ran pass  4.73s rs:crates/cjin-runner-contract/test/contract::python::scans::unregistered_modules_cannot_bridge_to_a_registered_file
+ran pass  0.10s rs:crates/cjin-store-contract/test/contract::a_pending_diagnosis_is_replaceable_and_never_counts_as_evidence
+ran pass  0.10s rs:crates/cjin-store-contract/test/contract::build_reads_belong_to_one_unit_and_artifact_and_replace_as_a_set
+ran pass  0.10s rs:crates/cjin-store-contract/test/contract::claims_exclude_live_owners_only
+ran pass  0.10s rs:crates/cjin-store-contract/test/contract::concurrent_observations_survive
+ran pass  0.10s rs:crates/cjin-store-contract/test/contract::failure_output_belongs_to_its_result_even_after_a_later_run
+ran pass  0.10s rs:crates/cjin-store-contract/test/contract::forget_only_selected_keys
+ran pass  0.10s rs:crates/cjin-store-contract/test/contract::learned_programs_are_per_test_and_never_count_as_proof
+ran pass  0.10s rs:crates/cjin-store-contract/test/contract::only_a_new_attempt_changes_a_tests_fault_or_retires_its_finding
+ran pass  0.40s rs:crates/cjin-store-contract/test/records::feedback_reads_only_the_requested_test_and_key
+ran pass  0.40s rs:crates/cjin-store-contract/test/records::feedback_replaces_and_findings_append
+ran pass  0.40s rs:crates/cjin-store-contract/test/records::import_feedback_replaces_only_the_same_registration_and_never_becomes_an_input
+ran pass  0.40s rs:crates/cjin-store-contract/test/records::inventory_and_platform_are_scoped
+ran pass  0.40s rs:crates/cjin-store-contract/test/records::registration_and_reverse_index
+ran pass  0.40s rs:crates/cjin-store-contract/test/records::show_and_proven_read_a_b4bba42e_store_without_migration
+ran pass  0.24s rs:crates/cjin-store-contract/test/shared::a_large_repeated_set_is_stored_once_across_batches_and_discovery
+ran pass  0.24s rs:crates/cjin-store-contract/test/shared::a_late_output_error_rolls_back_the_entire_batch
+ran pass  0.24s rs:crates/cjin-store-contract/test/shared::a_missing_or_invalid_input_set_cannot_supply_a_match
+ran pass  0.24s rs:crates/cjin-store-contract/test/shared::a_recorded_version_one_store_keeps_results_and_reverse_lookups_after_upgrade
+ran pass  0.24s rs:crates/cjin-store-contract/test/shared::overlapping_sets_keep_their_own_readers_and_outputs
+ran pass  0.25s rs:crates/cjin-store-db/test/conditions::existing_version_reopens_read_only
+ran pass  0.25s rs:crates/cjin-store-db/test/conditions::future_jin_schema_is_refused
+ran pass  0.25s rs:crates/cjin-store-db/test/conditions::only_an_unfinished_proof_announces_a_continuation
+ran pass  0.29s rs:crates/cjin-tracer-contract/test/contract::a_successful_write_open_is_also_a_content_read
+ran pass  0.29s rs:crates/cjin-tracer-contract/test/contract::invalid_bytes_do_not_erase_a_child_error
+ran pass  0.29s rs:crates/cjin-tracer-contract/test/contract::only_successful_exclusive_creation_is_scratch
+ran pass  0.29s rs:crates/cjin-tracer-contract/test/contract::process_reads_keep_a_child_separate_from_its_parent
+ran pass  0.29s rs:crates/cjin-tracer-contract/test/contract::real_process_reports_ownership_of_the_read
+ran pass  0.29s rs:crates/cjin-tracer-contract/test/contract::reports_a_live_child_separately_from_the_exit_code
+ran pass  0.29s rs:crates/cjin-tracer-contract/test/contract::returns_exit_output_and_opened_path
+ran pass  0.43s rs:crates/cjin-tracer-contract/test/directories::a_child_owns_only_the_directory_it_successfully_created
+ran pass  0.32s rs:crates/cjin-tree/test/conditions::listings_include_parents_and_skip_caches
+finding: 1 tests are marked ignored and never run: rs:crates/procio/test/trace_macos::helper_reads_files
+inefficient tests detected: 24 tests in crates/cjin-runner-cargo rerun when any of its 26 files changes; this change edited 3 files and ran 24 tests.
+recommendation: split crates/cjin-runner-cargo into micro-libs of related functions, each with its own tests.
+inefficient tests detected: 32 tests in crates/procio rerun when any of its 297 files changes; this change edited 3 files and ran 32 tests.
+recommendation: split crates/procio into micro-libs of related functions, each with its own tests.
+433 tests: 175 answered, 55 ran, 203 remaining. exit 5

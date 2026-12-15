@@ -26,7 +26,7 @@ pub(crate) fn parse_report(bytes: &[u8], requested: bool) -> (Vec<ReportRecord>,
 fn record(kind: u8, bytes: &[u8], requested: bool) -> Option<(ReportRecord, &[u8])> {
     let count = match kind {
         b'S' | b'R' | b'C' | b'W' | b'T' | b'L' => 2,
-        b'X' => 3,
+        b'X' | b'B' => 3,
         b'Y' | b'D' => 4,
         b'N' => 1,
         b'F' => 0,
@@ -41,6 +41,9 @@ fn record(kind: u8, bytes: &[u8], requested: bool) -> Option<(ReportRecord, &[u8
     }
     let path = |field: &[u8]| PathBuf::from(OsStr::from_bytes(field));
     let record = match (kind, fields.as_slice()) {
+        (b'B', [thread, base, read]) => ReportRecord::Named {
+            thread: String::from_utf8_lossy(thread).into_owned(), base: path(base), path: path(read),
+        },
         (b'N', [child]) => ReportRecord::NoStart(pid(child)?),
         (b'S', [ppid, exe]) => ReportRecord::Start { ppid: pid(ppid)?, exe: path(exe) },
         (b'C', [base, read]) => ReportRecord::Read { base: path(base), path: path(read), kind: crate::ReadKind::Create },

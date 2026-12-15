@@ -3,10 +3,12 @@ import json
 import os
 
 
-def write_scans(destination, edges=(), probes=(), startup=(), listings=()):
+def write_scans(destination, edges=(), probes=(), startup=(), listings=(), reports=None):
     """Mark the end only after every import, finder probe and framework listing was written."""
     with open(destination, "xb") as stream:
         stream.write(json.dumps(sorted(edges), separators=(",", ":")).encode() + b"\0")
+        if reports is not None:
+            stream.write(b"P" + json.dumps(reports, separators=(",", ":")).encode() + b"\0")
         for candidate in probes:
             stream.write((b"S" if candidate in startup else b"T") + os.fsencode(candidate) + b"\0")
         for directory in listings:

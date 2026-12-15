@@ -13,6 +13,9 @@ pub(super) fn processes(reports: &[(u32, Vec<ReportRecord>)]) -> BTreeMap<u32, P
                     process.parent = *ppid;
                     process.image = exe.clone();
                 }
+                ReportRecord::Named { thread, base, path } => {
+                    process.named.entry(thread.clone()).or_default().insert(resolve_read(base, path));
+                }
                 ReportRecord::Read { base, path, kind } => {
                     process.paths.entry(resolve_read(base, path))
                         .and_modify(|k| *k = (*k).max(*kind)).or_insert(*kind);

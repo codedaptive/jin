@@ -58,3 +58,46 @@ fn a_204_recording_keeps_the_same_cargo_and_python_results() {
         }
     }
 }
+
+#[test]
+fn a_version_only_python_registration_reopens_with_an_upgrade_notice() {
+    let fixture = Fixture::new();
+    fixture.config("[[runner]]\nname='p'\nkind='pytest'\nroots=['tests']");
+    let db = fixture.store();
+    let platform = cjin_evaluator::platform();
+    let rows = [cjin_rows::Row::new(cjin_rows::DECL, "platform", &platform)];
+    let test = "p:tests/test_x.py::one";
+    db.save_inventory("p:tests", "listing", &rows, &[test.into()], &[]).unwrap();
+    let rows = [cjin_rows::Row::new(cjin_rows::DECL, "version:python3 --version", "Python 3.15")];
+    db.save_run(&SavedRun {
+        test, key: &cjin_rows::registration_key(&rows), rows: &rows, outcome: "pass", duration_ms: 1,
+        platform: &platform, caller: "cjin", imports: &[], group: None, output: "",
+    }).unwrap();
+    let plan = fixture.run(&["prove", "--record", "--plan"], 0);
+    assert_eq!(plan["remaining"], 1);
+    assert!(plan["findings"].to_string().contains("Python environment fingerprint"));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_changed_fingerprint_reopens_every_case_of_only_that_runner() {
+    let fixture = Fixture::new();
+    fixture.pytest(2, "pass");
+    let python = fixture.0.join("runner");
+    let other = fixture.0.join("other");
+    fs::copy(&python, &other).unwrap();
+    let config = fs::read_to_string(fixture.0.join("jin.toml")).unwrap();
+    fixture.config(&format!("{config}\n[[runner]]\nname='other'\nkind='pytest'\nroots=['sample']\nprogram={other:?}"));
+    assert_eq!(fixture.run(&["prove", "--record"], 0)["ran"], 4);
+    let original = fs::read_to_string(&python).unwrap();
+    fs::write(&python, original.replace("\"0\" * 64", "\"1\" * 64")).unwrap();
+    let refused = fixture.run(&["prove"], 3);
+    assert_eq!(refused["answered"], 2);
+    assert_eq!(refused["remaining"], 2);
+    assert!(refused["refusal"].as_str().unwrap().contains("python:p changed"));
+    let fresh = fixture.run(&["prove", "--tool-changed", "--because", "package changed"], 0);
+    assert_eq!(fresh["ran"], 2);
+    for case in fresh["tests"].as_array().unwrap() {
+        assert_eq!(case["answered"], case["test"].as_str().unwrap().starts_with("other:"));
+    }
+}

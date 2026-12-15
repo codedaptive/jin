@@ -1,0 +1,9 @@
+caller_env = ["CJIN_BIN", "CARGO_HOME", "RUSTUP_HOME", "CARGO_NET_OFFLINE", "RUSTC_WRAPPER", "CARGO_TARGET_DIR"]
+
+[feedback]
+programs = ["cjin-acceptance"]
+
+[[runner]]
+name = "rs"
+kind = "cargo"
+roots = ["crates/cjin", "crates/cjin-batch", "crates/cjin-cases", "crates/cjin-config", "crates/cjin-depth", "crates/cjin-diff", "crates/cjin-discovery", "crates/cjin-evaluator", "crates/cjin-execution", "crates/cjin-feedback", "crates/cjin-limits", "crates/cjin-outcome", "crates/cjin-plan", "crates/cjin-repo-contract", "crates/cjin-repo-git", "crates/cjin-report", "crates/cjin-rows", "crates/cjin-runner-cargo", "crates/cjin-runner-contract", "crates/cjin-store-contract", "crates/cjin-store-db", "crates/cjin-tracer-contract", "crates/cjin-tree"]

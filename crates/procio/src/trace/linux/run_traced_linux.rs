@@ -89,6 +89,7 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
         }
         Ok(TracedStart::Traced(mut child)) => match Tracer::start(child.id() as i32) {
             Some(mut tracer) => {
+                tracer.named_reads = spec.cmd.env.iter().any(|(key, value)| key == "JIN_NAMED_READS" && value == "1");
                 let watched = watch_traced(spec, &mut tracer, start, &mut leftovers);
                 processes = tracer.processes;
                 read = tracer.read;

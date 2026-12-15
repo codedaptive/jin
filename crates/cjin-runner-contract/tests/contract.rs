@@ -1,4 +1,5 @@
 //! The same selection and refusal rules for real programs and stand-ins.
+mod grouped;
 mod cargo;
 mod python;
 use cjin_cases::{JinConfig, RunnerConfig, TestCase};
@@ -91,6 +92,7 @@ fn fake_lists_and_runs_one_case() {
     let config = config("pytest");
     let row = Row::new(DECL, "platform", cjin_evaluator::platform());
     let result = TestRun {
+        input_gap: 0,
         leftovers: vec![], imports: vec![],
         outcome: "pass".into(),
         why: String::new(),

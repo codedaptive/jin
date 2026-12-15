@@ -1,0 +1,4 @@
+   Compiling cjin-runner-pytest v2.0.8 (/Users/bob/devlop/jin-jS/crates/cjin-runner-pytest)
+   Compiling cjin-evaluator v2.0.8 (/Users/bob/devlop/jin-jS/crates/cjin-evaluator)
+   Compiling cjin v2.0.8 (/Users/bob/devlop/jin-jS/crates/cjin)
+    Finished `release` profile [optimized] target(s) in 22.46s

@@ -8,6 +8,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 impl RowSource for Evaluator {
+    fn python_environment(&self, runner: &str, program: &str, keep: &[String]) -> Result<cjin_rows::PythonEnvironment, String> {
+        self.inspect(runner, program, keep)
+    }
     fn top(&self) -> &Path {
         &self.top
     }

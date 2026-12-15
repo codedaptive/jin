@@ -1,11 +1,10 @@
 //! Decide which tests need a run.
-mod notice;
+mod notices;
 use cjin_cases::TestCase;
 use cjin_report::Answer;
-use cjin_rows::{DECL, OUT};
+use cjin_rows::{Row, DECL, OUT};
 use cjin_store::{Observation, Store};
-/// The answer from `observations` (all matching registrations together): a pass and a fail or error among them
-/// is a dispute; otherwise a fail or error wins over a pass; None when there is none.
+/// A pass alongside a failure or error is disputed. No observations means no answer.
 pub fn answer_of(observations: &[&Observation]) -> Option<Answer> {
     let last = observations.last()?;
     let has = |o: &str| observations.iter().any(|x| x.outcome == o);
@@ -20,13 +19,14 @@ pub fn answer_of(observations: &[&Observation]) -> Option<Answer> {
     let result_id = result.copied().unwrap_or(last).id.clone();
     Some(Answer { outcome: outcome.to_string(), result_id, message: String::new() })
 }
-/// Every current test, split: those a matching registration answers, and those that run, each with why (its
-/// changed rows, or that it is new). `environment_only` is true when every test that runs changed only outside
-/// the worktree.
+/// Split current tests into answers, launches and outstanding refusals.
 #[derive(Default)]
 pub struct Plan {
     /// Matching Cargo observations that predate traced build inputs, counted once per test.
     pub reopened: usize,
+    python_reopened: usize,
+    /// Files whose last run attributed different repository reads to their cases.
+    pub candidates: std::collections::BTreeSet<String>,
     pub answered: Vec<(TestCase, Answer)>,
     pub to_run: Vec<(TestCase, Vec<String>)>,
     /// Unanswered tests whose last refusal still applies, outside the launch budget.
@@ -34,15 +34,15 @@ pub struct Plan {
     /// Old diagnoses superseded by new inputs or a matching answer.
     pub retired: Vec<String>,
     pub estimate_ms: Vec<i64>,
+    /// All launches are due to changes outside the worktree.
     pub environment_only: bool,
     /// The old and current values needed for the environment refusal, grouped by changed input.
     environment: std::collections::BTreeMap<(String, String, String), usize>,
 }
-/// The plan for `tests`: the diff and lookup give the registrations a change touches; a test with an untouched
-/// registration is answered from that registration's observations; the rest run.
-pub fn plan(current: &dyn Fn(&cjin_rows::Row) -> String, db: &dyn Store, tests: Vec<TestCase>) -> Result<Plan, String> {
+/// Match registrations against current inputs and explain each required launch.
+pub fn plan(current: &dyn Fn(&Row) -> String, db: &dyn Store, tests: Vec<TestCase>) -> Result<Plan, String> {
     let groups = db.all_groups()?;
-    let evaluate = |row: &cjin_rows::Row| cjin_diff::current_hash(row, &groups, current);
+    let evaluate = |row: &Row| cjin_diff::current_hash(row, &groups, current);
     let affected = db.changed_registrations(&evaluate)?;
     let index = db.registrations_index()?;
     let observations = db.all_observations()?;
@@ -84,7 +84,11 @@ pub fn plan(current: &dyn Fn(&cjin_rows::Row) -> String, db: &dyn Store, tests: 
             Some((key, _, _)) => db.rows_of(&case.id, key)?,
             None => Vec::new(),
         };
+        out.candidates.extend(changed.iter().filter_map(|r| r.candidate().map(str::to_owned)));
         let diff = cjin_diff::changed_members(&changed, &groups, &evaluate);
+        let old_python = matches!(case.kind, cjin_cases::TestKind::Pytest { .. })
+            && diff.iter().any(|r| r.legacy_python());
+        if old_python { out.python_reopened += 1; }
         let mut why: Vec<String> = if legacy {
             out.reopened += 1;
             out.environment_only = false;
@@ -96,7 +100,7 @@ pub fn plan(current: &dyn Fn(&cjin_rows::Row) -> String, db: &dyn Store, tests: 
         };
         why.sort();
         why.dedup();
-        out.environment_only &= !diff.is_empty() && diff.iter().all(|r| r.kind == OUT || r.kind == DECL);
+        out.environment_only &= !diff.is_empty() && diff.iter().all(|r| r.kind == OUT || r.kind == DECL && r.isolation_file().is_none());
         if out.environment_only {
             for row in &diff {
                 let change = (row.name.clone(), row.hash.clone(), evaluate(row));
@@ -111,11 +115,7 @@ pub fn plan(current: &dyn Fn(&cjin_rows::Row) -> String, db: &dyn Store, tests: 
 }
 /// Recheck every answer against fresh inputs and observations. Keep matching peers and
 /// their result IDs. Remember each late change against the inputs present after the edit.
-pub fn recheck_answers(
-    current: &dyn Fn(&cjin_rows::Row) -> String,
-    db: &dyn Store,
-    report: &mut cjin_report::Report,
-) -> Result<(), String> {
+pub fn recheck_answers(current: &dyn Fn(&Row) -> String, db: &dyn Store, report: &mut cjin_report::Report) -> Result<(), String> {
     let answered = report.answered.iter().map(|(case, _)| case);
     let cases = answered.chain(report.ran.iter().map(|run| &run.case));
     let mut fresh = plan(current, db, cases.cloned().collect())?;

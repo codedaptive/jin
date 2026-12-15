@@ -1,5 +1,4 @@
 //! `cjin prove`.
-
 use super::feedback_of::{planned_feedback, ran_feedback};
 use super::finish::alive;
 use super::{plan, ProveArgs};
@@ -9,7 +8,7 @@ use cjin_discovery::discover_all;
 use cjin_evaluator::platform;
 use cjin_batch::Batch;
 use cjin_feedback::tests_per_package;
-use cjin_limits::{fitting, fitting_wide, TEST_DEADLINE, WALL};
+use cjin_limits::{TEST_DEADLINE, WALL};
 use cjin_plan::recheck_answers;
 use cjin_report::{finish::exit_code, Report};
 use cjin_rows::RowSource;
@@ -17,7 +16,6 @@ use cjin_store::*;
 use cjin_store_db::open_store;
 use notify::Watcher;
 use std::time::Instant;
-
 /// Prove the worktree, print the report and return its exit code.
 pub(crate) fn prove(args: &ProveArgs) -> i32 {
     let mut report = Report::default();
@@ -27,7 +25,6 @@ pub(crate) fn prove(args: &ProveArgs) -> i32 {
     println!("{}", if args.json { report.json() } else { report.text() });
     report.exit
 }
-
 fn prove_inner(args: &ProveArgs, started: Instant, report: &mut Report) -> Result<(), String> {
     let ctx = open_context()?;
     let db = open_store(&ctx.state_folder, &ctx.repo.id, OpenMode::Write).map_err(|e| format!("4:{e}"))?;
@@ -41,7 +38,6 @@ fn prove_inner(args: &ProveArgs, started: Instant, report: &mut Report) -> Resul
     let release = if claim { db.release_batch(kind, pid) } else { Ok(()) };
     result.and(history).and(release)
 }
-
 fn prove_once(
     args: &ProveArgs, started: Instant, report: &mut Report, ctx: &crate::context::Context,
     db: &cjin_store_db::Database, batch: &mut Batch,
@@ -87,7 +83,7 @@ fn prove_once(
         db.save_finding("ignored", "", &[], &message)?;
         report.findings.push(message);
     }
-    let fit = if args.record { fitting_wide(&planned.estimate_ms, jobs) } else { fitting(&planned.estimate_ms) };
+    let fit = super::jobs::prefix(batch, &runners.cargo, ctx, &mut planned, args.record, jobs)?;
     let batched = fit < planned.to_run.len();
     super::finish::announce(args, report, || db.continuing_proof(), &planned, batched)?;
     if args.plan {
@@ -116,9 +112,10 @@ fn prove_once(
     }
     let cases = &planned.to_run[..fit];
     batch.exclusive = runners.cargo.prebuild_selected(cases, jobs)?;
-    let result = batch.run(db, &platform(), cases, report, jobs, || started.elapsed() + TEST_DEADLINE <= WALL, |case| {
+    let result = batch.run(db, &platform(), cases, report, jobs, || started.elapsed() + TEST_DEADLINE <= WALL, |unit| {
+        let case = unit[0];
         let config = ctx.config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
-        runners.select(&config.kind).run(case)
+        runners.select(&config.kind).run_file(unit)
     });
     runners.cargo.finish_builds();
     report.pending.extend_from_slice(&planned.to_run[fit..]);
@@ -129,6 +126,7 @@ fn prove_once(
     } else {
         ran_feedback(&runners.cargo, ctx, db, &report.ran, &batch.imports, &per_package)?
     };
+    ctx.evaluator.refresh_python();
     ctx.evaluator.forget();
     let before = report.remaining;
     recheck_answers(&|r| ctx.evaluator.current(r), db, report)?;

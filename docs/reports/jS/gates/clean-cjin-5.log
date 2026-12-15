@@ -1,0 +1,77 @@
+ran pass  21.49s rs:crates/cjin-runner-contract/test/contract::python::imports::bytecode_is_not_a_registered_input
+ran pass  21.18s rs:crates/cjin-runner-contract/test/contract::python::imports::importing_a_package_does_not_write_bytecode_in_the_worktree
+ran pass  19.01s rs:crates/cjin-runner-contract/test/contract::python::imports::modules_found_on_an_inserted_path_are_registered_by_content
+ran pass  19.86s rs:crates/cjin-runner-contract/test/contract::python::imports::opening_python_source_as_data_creates_no_import
+ran pass  17.71s rs:crates/cjin-runner-contract/test/contract::python::imports::registered_imports_from_conftest_survive_even_when_unreachable_from_the_test
+ran pass  18.44s rs:crates/cjin-runner-contract/test/contract::python::listings::a_directory_listing_requested_by_the_test_is_registered
+ran pass  17.22s rs:crates/cjin-runner-contract/test/contract::python::listings::earlier_shadow_candidates_are_registered_as_missing
+ran pass  18.87s rs:crates/cjin-runner-contract/test/contract::python::listings::framework_scans_do_not_register_a_directory_listing
+answered error rs:crates/cjin/test/json::products::a_release_image_cannot_stand_in_for_the_traced_product (result 18f15d88c2c76f20-1044b-9)
+    running 1 test
+    test products::a_release_image_cannot_stand_in_for_the_traced_product ... FAILED
+    
+    failures:
+    
+    ---- products::a_release_image_cannot_stand_in_for_the_traced_product stdout ----
+    
+    thread 'products::a_release_image_cannot_stand_in_for_the_traced_product' (220490420) panicked at crates/cjin/tests/json/products.rs:112:9:
+    Output { status: ExitStatus(unix_wait_status(25856)), stdout: "", stderr: "   Compiling visitor v0.1.0 (/private/tmp/cj-66635-11/gate-86023-0/project/app)\nerror: could not compile `visitor` (bin \"visitor\")\n\nCaused by:\n  process didn't exit successfully: `rustc --crate-name visitor --edition=2021 app/src/main.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat,unused-externs-silent --crate-type bin --emit=dep-info,link -C opt-level=3 -C embed-bitcode=no --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values())' -C metadata=4e8b47bdc544004d --out-dir /tmp/cj-66635-11/gate-86023-0/project/target/release/build/visitor/106a1c91597dcc28/out -C strip=debuginfo --force-warn=unused_crate_dependencies` (signal: 15, SIGTERM: termination signal)\n" }
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+    
+    
+    failures:
+        products::a_release_image_cannot_stand_in_for_the_traced_product
+    
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 45 filtered out; finished in 30.15s
+answered error rs:crates/cjin/test/json::products::an_undeclared_script_read_reruns_both_launches (result 18f15d88c2c76f20-1044b-10)
+    running 1 test
+    test products::an_undeclared_script_read_reruns_both_launches ...
+answered error rs:crates/cjin/test/json::products::evidence::a_doc_test_replaces_a_matching_unversioned_203_observation (result 18f15d88c2c76f20-1044b-11)
+    running 1 test
+    test products::evidence::a_doc_test_replaces_a_matching_unversioned_203_observation ... FAILED
+    
+    failures:
+    
+    ---- products::evidence::a_doc_test_replaces_a_matching_unversioned_203_observation stdout ----
+    
+    thread 'products::evidence::a_doc_test_replaces_a_matching_unversioned_203_observation' (220576400) panicked at crates/cjin/tests/json/products.rs:87:5:
+    assertion `left == right` failed: Output { status: ExitStatus(unix_wait_status(15)), stdout: "", stderr: "" }
+      left: None
+     right: Some(0)
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+    
+    
+    failures:
+        products::evidence::a_doc_test_replaces_a_matching_unversioned_203_observation
+    
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 45 filtered out; finished in 30.40s
+answered error rs:crates/cjin/test/json::python::python_depth_warns_once_at_four_links_and_is_quiet_at_three (result 18f15dd6bf170d10-129cd-8)
+    running 1 test
+    test python::python_depth_warns_once_at_four_links_and_is_quiet_at_three ...
+answered error rs:crates/cjin-runner-contract/test/contract::cargo::cargo_lists_and_runs_one_case (result 18f15e5d9fef5be0-15918-24)
+    running 1 test
+    test cargo::cargo_lists_and_runs_one_case ... FAILED
+    
+    failures:
+    
+    ---- cargo::cargo_lists_and_runs_one_case stdout ----
+    
+    thread 'cargo::cargo_lists_and_runs_one_case' (221074077) panicked at crates/cjin-runner-contract/tests/cargo/mod.rs:64:9:
+    Output { status: ExitStatus(unix_wait_status(15)), stdout: "\nrunning 1 test\n", stderr: "" }
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+    
+    
+    failures:
+        cargo::cargo_lists_and_runs_one_case
+    
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 28 filtered out; finished in 30.10s
+answered error rs:crates/cjin-runner-contract/test/contract::python::pytest_lists_and_runs_one_node (result 18f15e5d9fef5fc8-15918-30)
+    running 1 test
+    test python::pytest_lists_and_runs_one_node ...
+inefficient tests detected: 8 tests in crates/cjin-runner-cargo rerun when any of its 26 files changes; this change edited 1 files and ran 8 tests.
+recommendation: split crates/cjin-runner-cargo into micro-libs of related functions, each with its own tests.
+inefficient tests detected: 8 tests in crates/procio rerun when any of its 297 files changes; this change edited 1 files and ran 8 tests.
+recommendation: split crates/procio into micro-libs of related functions, each with its own tests.
+inefficient tests detected: 8 tests took over 5 s: rs:crates/cjin-runner-contract/test/contract::python::imports::bytecode_is_not_a_registered_input (21.5 s), rs:crates/cjin-runner-contract/test/contract::python::imports::importing_a_package_does_not_write_bytecode_in_the_worktree (21.2 s), rs:crates/cjin-runner-contract/test/contract::python::imports::modules_found_on_an_inserted_path_are_registered_by_content (19.0 s), rs:crates/cjin-runner-contract/test/contract::python::imports::opening_python_source_as_data_creates_no_import (19.9 s), rs:crates/cjin-runner-contract/test/contract::python::imports::registered_imports_from_conftest_survive_even_when_unreachable_from_the_test (17.7 s), rs:crates/cjin-runner-contract/test/contract::python::listings::a_directory_listing_requested_by_the_test_is_registered (18.4 s), rs:crates/cjin-runner-contract/test/contract::python::listings::earlier_shadow_candidates_are_registered_as_missing (17.2 s), rs:crates/cjin-runner-contract/test/contract::python::listings::framework_scans_do_not_register_a_directory_listing (18.9 s).
+recommendation: make rs:crates/cjin-runner-contract/test/contract::python::imports::bytecode_is_not_a_registered_input faster or split it; a test should finish in under 5 s.
+231 tests: 185 answered, 8 ran, 38 remaining. exit 5

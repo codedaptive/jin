@@ -28,6 +28,8 @@ pub struct Process {
 /// what it read, and the programs the tracer could not see.
 #[derive(Default, Clone)]
 pub struct Traced {
+    /// Runtime reads by test thread, used only to identify divergent cases.
+    pub named: std::collections::BTreeMap<String, BTreeSet<PathBuf>>,
     pub code: Option<i32>,
     pub processes: std::collections::BTreeMap<u32, Process>,
     pub why: String,
