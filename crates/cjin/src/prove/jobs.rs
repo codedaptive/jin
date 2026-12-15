@@ -1,6 +1,7 @@
 //! Choose the recording width once per invocation.
 
-/// Ordinary proofs and tool changes are serial. A user may reduce recording concurrency.
+/// Ordinary proofs and tool changes are serial. Recording defaults to the performance cores; CJIN_RECORD_JOBS sets it
+/// anywhere from 1 to every core.
 pub(super) fn jobs(record: bool) -> Result<usize, String> {
     if !record {
         return Ok(1);
@@ -9,7 +10,8 @@ pub(super) fn jobs(record: bool) -> Result<usize, String> {
     match std::env::var_os("CJIN_RECORD_JOBS") {
         None => Ok(cores),
         Some(value) => value.to_str().and_then(|s| s.parse::<usize>().ok())
-            .filter(|n| *n > 0).map(|n| n.min(cores))
+            .filter(|n| *n > 0)
+            .map(|n| n.min(std::thread::available_parallelism().map_or(cores, usize::from)))
             .ok_or_else(|| "4:CJIN_RECORD_JOBS must be a positive integer.".into()),
     }
 }

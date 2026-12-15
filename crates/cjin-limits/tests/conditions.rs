@@ -17,3 +17,14 @@ fn batch_sizes_include_the_last_selection_and_estimate_splits() {
         assert!(line.contains(&format!("in {batches} batches of at most 60 tests and 5 min: src (1).")));
     }
 }
+
+#[test]
+fn a_wide_recording_takes_the_serial_bounds_per_worker() {
+    let quick = vec![1_000_i64; 1_000];
+    assert_eq!(cjin_limits::fitting(&quick), cjin_limits::MAX_TESTS);
+    assert_eq!(cjin_limits::fitting_wide(&quick, 1), cjin_limits::MAX_TESTS);
+    assert_eq!(cjin_limits::fitting_wide(&quick, 6), cjin_limits::MAX_TESTS * 6);
+    let slow = vec![60_000_i64; 100];
+    assert_eq!(cjin_limits::fitting_wide(&slow, 2), 10);
+    assert_eq!(cjin_limits::fitting_wide(&quick, 0), cjin_limits::MAX_TESTS);
+}

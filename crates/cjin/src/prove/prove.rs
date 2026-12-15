@@ -9,7 +9,7 @@ use cjin_discovery::discover_all;
 use cjin_evaluator::platform;
 use cjin_batch::Batch;
 use cjin_feedback::tests_per_package;
-use cjin_limits::{fitting, TEST_DEADLINE, WALL};
+use cjin_limits::{fitting, fitting_wide, TEST_DEADLINE, WALL};
 use cjin_plan::recheck_answers;
 use cjin_report::{finish::exit_code, Report};
 use cjin_rows::RowSource;
@@ -87,7 +87,7 @@ fn prove_once(
         db.save_finding("ignored", "", &[], &message)?;
         report.findings.push(message);
     }
-    let fit = fitting(&planned.estimate_ms);
+    let fit = if args.record { fitting_wide(&planned.estimate_ms, jobs) } else { fitting(&planned.estimate_ms) };
     let batched = fit < planned.to_run.len();
     super::finish::announce(args, report, || db.continuing_proof(), &planned, batched)?;
     if args.plan {

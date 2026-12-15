@@ -11,10 +11,17 @@ pub const WALL: Duration = Duration::from_secs(6 * 60);
 
 /// How many of the planned tests fit one invocation, by count and estimate, in order.
 pub fn fitting(estimates: &[i64]) -> usize {
+    fitting_wide(estimates, 1)
+}
+
+/// How many fit one recording invocation that runs `width` tests at once: each worker gets the bounds one serial
+/// invocation has, so the wall time of the invocation stays that of a serial one.
+pub fn fitting_wide(estimates: &[i64], width: usize) -> usize {
+    let width = width.max(1);
     let mut total = 0;
     for (n, ms) in estimates.iter().enumerate() {
         total += ms;
-        if n >= MAX_TESTS || total > MAX_ESTIMATE_MS {
+        if n >= MAX_TESTS * width || total > MAX_ESTIMATE_MS * width as i64 {
             return n;
         }
     }
