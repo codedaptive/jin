@@ -58,6 +58,7 @@ impl Cargo<'_> {
 
     fn trace_build(&self, args: &[String]) -> Result<Traced, String> {
         let mut keep = flags(&self.ctx);
+        keep.retain(|key| !WRAPPERS.contains(&key.as_str()));
         keep.extend(["CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "CARGO_NET_OFFLINE", "CARGO_BUILD_TARGET",
             "CARGO_INCREMENTAL", "SDKROOT", "MACOSX_DEPLOYMENT_TARGET"].map(String::from));
         let env = build_env();
@@ -87,9 +88,15 @@ pub(super) fn protected_tool(entry: &str) -> Option<&str> {
     (system.iter().any(|dir| path.starts_with(dir)) && BUILD_TOOLS.contains(&path.file_name()?.to_str()?)).then_some(tool)
 }
 
+/// The variables that put a wrapper around rustc; the traced build clears each.
+const WRAPPERS: [&str; 3] = ["RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER", "CARGO_BUILD_RUSTC_WRAPPER"];
+
 /// Cargo's doctest listing must use the same compiler and linker as the traced build.
 pub(super) fn build_env() -> Vec<(String, String)> {
     let mut env = toolchain_env();
+    // A compiler wrapper (sccache, a cache server) compiles outside the traced process tree, or not at all on a hit:
+    // the build would have no compiler trace. The traced build runs rustc itself.
+    env.extend(WRAPPERS.iter().map(|key| (key.to_string(), String::new())));
     // A prior incremental session has no Cargo artifact or recorded inputs.
     env.push(("CARGO_INCREMENTAL".into(), "0".into()));
     if cfg!(target_os = "macos") {
