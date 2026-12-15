@@ -20,13 +20,15 @@ pub struct Evaluator {
     pub(super) commit: Option<cjin_tree::CommitTree>,
     /// The worktree's folders' member names as git sees them (tracked and untracked, not ignored).
     pub(super) visible: Option<cjin_tree::CommitTree>,
+    /// `jin.toml`'s `outside` entries, resolved (`stored::resolve`).
+    pub(super) outside: Vec<PathBuf>,
 }
 
 impl Evaluator {
     /// Evaluates the worktree with filesystem listings.
     pub fn new(top: &Path) -> Evaluator {
         Evaluator { separate: BTreeSet::new(), private: None, top: top.to_path_buf(), cache: Mutex::new(HashMap::new()),
-            tracked: BTreeSet::new(), commit: None, visible: None }
+            tracked: BTreeSet::new(), commit: None, visible: None, outside: Vec::new() }
     }
 
     /// An evaluator of the worktree whose listings are taken from `visible` (git's view of its files).
@@ -45,22 +47,29 @@ impl Evaluator {
         self
     }
 
+    /// Files under one of `entries` (`jin.toml`'s `outside`) make a result stale when they change; no other file
+    /// outside the worktree does.
+    pub fn with_outside(mut self, entries: &[String]) -> Self {
+        self.outside = super::stored::resolve(&self.top, entries);
+        self
+    }
+
     /// Omits Jin's state directory from discovery and traced inputs.
     pub fn excluding(mut self, state: PathBuf) -> Self {
         self.private = Some(state);
         self
     }
 
-    /// Computes a plain row's hash and caches it until the next reset. A row outside the code (`stored::kept`) and
-    /// a session variable keep their stored hash, so neither ever makes a result stale.
+    /// Computes a plain row's hash and caches it until the next reset. A kept row (`stored::kept`) and a session
+    /// variable keep their stored hash, so neither ever makes a result stale.
     pub fn current(&self, row: &Row) -> String {
-        if super::stored::kept(row) {
+        if super::stored::kept(row, &self.outside) {
             return row.hash.clone();
         }
         self.fresh(row)
     }
 
-    /// A row's hash now, read again even for a row outside the code; a session variable keeps its stored hash.
+    /// A row's hash now, read again even for a kept row; a session variable keeps its stored hash.
     pub(super) fn fresh(&self, row: &Row) -> String {
         if row.kind == ENV && session::volatile(&row.name) {
             return row.hash.clone();

@@ -1,5 +1,7 @@
 //! Registration rows and the interface for reading their current state.
 pub mod session;
+mod settled;
+pub use settled::{settled, COMPILER_ENV};
 use sha1::{Digest, Sha1};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -8,7 +10,8 @@ use std::time::SystemTime;
 pub const WT: &str = "wt";
 /// A worktree path only looked at (stat, access): its hash is whether it exists and as what (`f`, `d` or `-`).
 pub const STAT: &str = "stat";
-/// An absolute path outside the tree, hashed by size and modification time. It never makes a result stale.
+/// An absolute path outside the tree, hashed by size and modification time. It makes a result stale only when
+/// `jin.toml` declares it under `outside`.
 pub const OUT: &str = "out";
 /// The original executable behind a traced copy, by absolute path and file contents. It never makes a result stale.
 pub const PROGRAM: &str = "program";
@@ -99,6 +102,8 @@ pub trait RowSource {
         }
         !path.strip_prefix(self.top()).is_ok_and(|p| tracked.contains(&p.to_string_lossy().replace('\\', "/")))
     }
+    /// Whether `jin.toml` declares `path`, outside the worktree, under `outside`.
+    fn declared_outside(&self, path: &Path) -> bool;
     /// Drops cached hashes before a fresh observation.
     fn forget(&self);
     /// Reads the state of one named input.

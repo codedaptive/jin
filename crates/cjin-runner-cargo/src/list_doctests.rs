@@ -8,8 +8,7 @@ use std::path::Path;
 use std::process::Command;
 
 /// The doctest names of each library of `packages` (package name to root), from one
-/// `cargo test --doc -- --list` over the workspace with the same package set as its build, so cargo builds
-/// nothing again. cargo's `Doc-tests <lib>` header (stderr) and rustdoc's list (stdout) share one pipe, so each
+/// `cargo test --doc -- --list` that selects those packages alone (`-p <name>` each, never `--workspace`). cargo's `Doc-tests <lib>` header (stderr) and rustdoc's list (stdout) share one pipe, so each
 /// list follows its header. None when the run fails; each package is then listed alone.
 pub(super) fn list_doctests(
     workspace: &Path,
@@ -18,6 +17,7 @@ pub(super) fn list_doctests(
     top: &Path,
 ) -> Option<BTreeMap<String, Vec<String>>> {
     let mut lib_to_root = BTreeMap::new();
+    let mut selected = Vec::new();
     for (name, root) in packages {
         let package = meta["packages"].as_array()?.iter().find(|p| p["name"] == name.as_str())?;
         let lib = package["targets"]
@@ -26,6 +26,7 @@ pub(super) fn list_doctests(
             .find(|t| t["kind"].as_array().is_some_and(|k| k.iter().any(|k| k == "lib" || k == "proc-macro")));
         if let Some(lib) = lib.and_then(|t| t["name"].as_str()) {
             lib_to_root.insert(lib.replace('-', "_"), root.clone());
+            selected.push(name.as_str());
         }
     }
     if lib_to_root.is_empty() {
@@ -35,7 +36,9 @@ pub(super) fn list_doctests(
     let mut command = Command::new(cargo());
     command.envs(super::rebuild::build_env());
     command.args(["test", "--doc", "--no-fail-fast", "--manifest-path"]).arg(workspace.join("Cargo.toml"));
-    command.arg("--workspace");
+    for name in selected {
+        command.args(["-p", name]);
+    }
     command.args(["--", "--list", "--format", "terse"]).current_dir(top);
     command.stdout(writer.try_clone().ok()?).stderr(writer);
     let mut child = command.spawn().ok()?;

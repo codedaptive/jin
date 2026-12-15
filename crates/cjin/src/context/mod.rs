@@ -31,9 +31,9 @@ fn load_config(top: &Path) -> Result<JinConfig, String> {
     config_from_text(&text, &path)
 }
 
-/// The evaluator knows which test files run one case per process.
+/// The evaluator knows which test files run one case per process and which files outside the worktree are declared.
 fn environments(config: &JinConfig, evaluator: Evaluator) -> Evaluator {
-    evaluator.with_isolation(&config.feedback.per_case)
+    evaluator.with_isolation(&config.feedback.per_case).with_outside(&config.outside)
 }
 
 /// The context of the worktree holding the current folder. Only errors marked `3:` are refusals.

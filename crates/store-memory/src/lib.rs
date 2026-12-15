@@ -66,15 +66,10 @@ impl Observations for Memory {
         Ok(state.runs.values().flatten().find(|(obs, _, _)| obs.id == id).map(|r| r.2.clone()))
     }
     fn all_observations(&self) -> Result<HashMap<Key, Vec<Observation>>, String> {
-        let state = self.0.lock().unwrap();
-        let mut out = HashMap::new();
-        for (key, records) in &state.runs {
-            let active: Vec<_> = records.iter().filter(|r| !r.1).map(|r| r.0.clone()).collect();
-            if !active.is_empty() {
-                out.insert(key.clone(), active);
-            }
-        }
-        Ok(out)
+        self.observations_where(|_| true)
+    }
+    fn observations_of(&self, tests: &[String]) -> Result<HashMap<Key, Vec<Observation>>, String> {
+        self.observations_where(|test| tests.iter().any(|t| t == test))
     }
     fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String> {
         let mut state = self.0.lock().unwrap();
@@ -98,5 +93,18 @@ impl Inventories for Memory {
         let inv = StoredInventory { key: key.into(), rows: rows.to_vec(), tests: tests.to_vec(), ignored: ignored.to_vec() };
         self.0.lock().unwrap().inventories.insert((source.into(), key.into()), inv);
         Ok(())
+    }
+}
+impl Memory {
+    fn observations_where(&self, wanted: impl Fn(&str) -> bool) -> Result<HashMap<Key, Vec<Observation>>, String> {
+        let state = self.0.lock().unwrap();
+        let mut out = HashMap::new();
+        for (key, records) in state.runs.iter().filter(|(key, _)| wanted(&key.0)) {
+            let active: Vec<_> = records.iter().filter(|r| !r.1).map(|r| r.0.clone()).collect();
+            if !active.is_empty() {
+                out.insert(key.clone(), active);
+            }
+        }
+        Ok(out)
     }
 }

@@ -1,4 +1,4 @@
-//! `cjin forget`: clearing an error or dispute the machine caused.
+//! `cjin forget`: clearing an error or a dispute.
 
 use crate::context::open_context;
 use ccsrv_db::OpenMode;
@@ -6,8 +6,10 @@ use cjin_diff::diff_rows;
 use cjin_store::*;
 use cjin_store_db::open_store;
 
-/// Marks every observation of the test's registrations that match the tree forgotten, so the next `prove`
-/// decides afresh. Needs `--because "<reason>"`, which is recorded.
+/// Marks forgotten the observations of each of the test's registrations that match the tree and whose result is an
+/// error or a dispute, so the next `prove` decides afresh. A pass or a plain failure is never reopened: when the
+/// test has no error or dispute to clear, nothing changes and the exit is 3. Needs `--because "<reason>"`, which is
+/// recorded.
 pub(crate) fn forget(args: &[String]) -> i32 {
     let test = args.iter().find(|a| !a.starts_with("--"));
     let because = args.iter().position(|a| a == "--because").and_then(|i| args.get(i + 1));
@@ -15,32 +17,42 @@ pub(crate) fn forget(args: &[String]) -> i32 {
         eprintln!("cjin: forget needs <test> --because \"<reason>\".");
         return 3;
     };
-    let done = (|| -> Result<usize, String> {
+    let done = (|| -> Result<Result<usize, String>, String> {
         let ctx = open_context()?;
         let db = open_store(&ctx.state_folder, &ctx.repo.id, OpenMode::Write)?;
         let regs = db.all_registrations()?;
-        // Registrations made a file at a time hold shared input groups; expand them before comparing with the tree.
-        // An error that read nothing (a crash before any read, a deadline) has no rows and is the machine's to clear.
         let groups = db.all_groups()?;
-        let keys: Vec<String> = regs
-            .by_test
-            .get(test)
-            .into_iter()
-            .flatten()
-            .filter(|(_, rows)| {
-                let rows = cjin_diff::expand_groups(rows, &groups);
-                rows.is_empty() || diff_rows(&rows, &|r| ctx.evaluator.current(r)).is_empty()
-            })
-            .map(|(k, _)| k.clone())
-            .collect();
+        let observations = db.observations_of(&[test.clone()])?;
+        let mut kept = Vec::new();
+        let mut keys = Vec::new();
+        for (key, rows) in regs.by_test.get(test).into_iter().flatten() {
+            let rows = cjin_diff::expand_groups(rows, &groups);
+            if !rows.is_empty() && !diff_rows(&rows, &|r| ctx.evaluator.current(r)).is_empty() {
+                continue;
+            }
+            let seen: Vec<&Observation> = observations.get(&(test.clone(), key.clone())).into_iter().flatten().collect();
+            match cjin_plan::answer_of(&seen).map(|a| a.outcome) {
+                Some(outcome) if outcome == "error" || outcome == "disputed" => keys.push(key.clone()),
+                Some(outcome) => kept.push(outcome),
+                None => {}
+            }
+        }
+        if keys.is_empty() {
+            let held = if kept.is_empty() { "no result on this tree".to_string() } else { format!("a {}", kept.join(" and a ")) };
+            return Ok(Err(format!("{test} has {held}. forget clears only an error or a dispute.")));
+        }
         let count = db.forget_test(test, &keys)?;
         db.save_finding("forgotten", test, &[], because)?;
-        Ok(count)
+        Ok(Ok(count))
     })();
     match done {
-        Ok(n) => {
+        Ok(Ok(n)) => {
             println!("forgot {n} observations of {test}.");
             0
+        }
+        Ok(Err(refused)) => {
+            eprintln!("cjin: {refused}");
+            3
         }
         Err(e) => super::problem(Default::default(), &e, false, false),
     }

@@ -3,29 +3,23 @@ use super::predicates::*;
 use super::Database;
 use ccsrv_db::int_of;
 use ccsrv_db::text_of;
+use ccsrv_db::persistence_kit::StoragePredicate;
 use ccsrv_db::Db;
 use cjin_store::*;
 use std::collections::HashMap;
 impl Observations for Database {
     /// The observations of each (test, key) that are not forgotten, oldest first.
     fn all_observations(&self) -> Result<HashMap<(String, String), Vec<Observation>>, String> {
-        self.0
-            .read(|store| {
-                let mut out: HashMap<(String, String), Vec<Observation>> = HashMap::new();
-                let mut rows = store.query("observations", None, &[], None, None).map_err(Db::kit)?;
-                rows.sort_by_key(|r| int_of(r, "time"));
-                for row in rows {
-                    if int_of(&row, "forgotten") != 0 {
-                        continue;
-                    }
-                    let observation = Observation { id: text_of(&row, "id"), outcome: text_of(&row, "outcome") };
-                    out.entry((text_of(&row, "test"), text_of(&row, "key"))).or_default().push(observation);
-                }
-                Ok(out)
-            })
-            .map_err(|e| e.to_string())
+        self.observations_where(None)
     }
 
+    fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Vec<Observation>>, String> {
+        let mut out = HashMap::new();
+        for test in tests {
+            out.extend(self.observations_where(Some(&eq("observations", "test", test)))?);
+        }
+        Ok(out)
+    }
     fn output_for(&self, id: &str) -> Result<Option<String>, String> {
         self.0.read(|store| {
             let which = eq("outputs", "id", id);
@@ -61,6 +55,24 @@ impl Observations for Database {
                     count += store.update("observations", values(&[], &[("forgotten", 1)]), &which).map_err(Db::kit)?;
                 }
                 Ok(count)
+            })
+            .map_err(|e| e.to_string())
+    }
+}
+
+impl Database {
+    /// The observations that are not forgotten, of the tests `which` selects (every test when None), oldest first.
+    fn observations_where(&self, which: Option<&StoragePredicate>) -> Result<HashMap<(String, String), Vec<Observation>>, String> {
+        self.0
+            .read(|store| {
+                let mut out: HashMap<(String, String), Vec<Observation>> = HashMap::new();
+                let mut rows = store.query("observations", which, &[], None, None).map_err(Db::kit)?;
+                rows.sort_by_key(|r| int_of(r, "time"));
+                for row in rows.into_iter().filter(|row| int_of(row, "forgotten") == 0) {
+                    let observation = Observation { id: text_of(&row, "id"), outcome: text_of(&row, "outcome") };
+                    out.entry((text_of(&row, "test"), text_of(&row, "key"))).or_default().push(observation);
+                }
+                Ok(out)
             })
             .map_err(|e| e.to_string())
     }

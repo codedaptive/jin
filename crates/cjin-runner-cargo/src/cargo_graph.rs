@@ -13,8 +13,9 @@ pub(super) enum Compilation {
 }
 
 /// The rows of every local (path or workspace) package the package at `root` links or builds with, its own library
-/// included: each one's sources as git sees them (tracked, or new and not ignored) (its `tests/`, `benches/` and `examples/` left out, and nested packages) and
-/// manifest. Tests and examples include the root’s dev-dependencies; for other packages, normal and build dependencies (procedural macros
+/// included: each one's sources as git sees them (tracked, or new and not ignored) (its `tests/`, `benches/` and
+/// `examples/` left out, and nested packages) and manifest. A package outside the worktree has rows only when
+/// `jin.toml` declares its folder under `outside`: other repositories' source never makes a result stale. Tests and examples include the root’s dev-dependencies; for other packages, normal and build dependencies (procedural macros
 /// and build scripts among them). Also whether the root has a library.
 pub(super) fn cargo_graph(runner: &Cargo, root: &str, unit: Compilation) -> Result<(Vec<Row>, bool), String> {
     let dev = !matches!(unit, Compilation::Product { dev: false });
@@ -42,9 +43,8 @@ pub(super) fn cargo_graph(runner: &Cargo, root: &str, unit: Compilation) -> Resu
         let Some(abs) = dir_of(pkg) else { continue };
         match rel(runner, &abs) {
             Some(dir) => rows.extend(package_rows(runner, &dir, &local_dirs)),
-            // A path dependency outside the worktree (another repository on this machine): its files are outside
-            // rows, so an edit there is an environment change (spec section 4 and 6.2).
-            None => rows.extend(outside_rows(runner, &abs)),
+            None if runner.ctx.evaluator.declared_outside(&abs) => rows.extend(outside_rows(runner, &abs)),
+            None => {}
         }
     }
     Ok((rows, has_lib))

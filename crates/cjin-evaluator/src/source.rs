@@ -16,6 +16,10 @@ impl RowSource for Evaluator {
         self.private.as_ref().is_some_and(|dir| path.starts_with(dir))
     }
 
+    fn declared_outside(&self, path: &Path) -> bool {
+        super::stored::declared(&self.outside, path)
+    }
+
     /// The next evaluation on this worker reads the tree again after a test may have written.
     fn forget(&self) {
         self.cache.lock().unwrap_or_else(|e| e.into_inner()).remove(&std::thread::current().id());
@@ -61,7 +65,7 @@ impl RowSource for Evaluator {
     /// Turns every read into a row by how it was used (`kinds`; a path with no kind was opened): a worktree path only
     /// looked at into a `stat` row (whether it exists, so a new module that would shadow an import is caught), a folder
     /// listed into a `list` row (its member names), a file opened into a `wt` row (its contents); a file outside the
-    /// worktree into an `out` row. Skips scratch files outside the worktree, a dedicated temporary folder inside it,
+    /// worktree into an `out` row only when `jin.toml` declares it under `outside`. Skips scratch files outside the worktree, a dedicated temporary folder inside it,
     /// Jin's private state, devices, git's own folders, build output under `target/`, bytecode caches,
     /// and cargo's own bookkeeping (its global cache, package lock, registry index and
     /// download cache; the sources it unpacks stay rows). An existing worktree file that is not in `tracked` is refused.
@@ -98,7 +102,7 @@ impl RowSource for Evaluator {
                     continue;
                 }
                 out.rows.push(row);
-            } else if !output && read.is_file() {
+            } else if !output && read.is_file() && self.declared_outside(&read) {
                 out.rows.push(self.now(OUT, &read.to_string_lossy()));
             }
         }

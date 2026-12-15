@@ -29,3 +29,12 @@ fn level_without_a_word_is_refused() {
     assert_eq!(bad.status.code(), Some(3));
     assert!(String::from_utf8_lossy(&bad.stderr).contains("--level needs a level"));
 }
+
+#[test]
+fn base_without_a_revision_is_refused_and_runs_nothing() {
+    for args in [&["prove", "--base"][..], &["prove", "--base", "--plan"]] {
+        let bad = cjin().args(args).output().unwrap();
+        assert_eq!(bad.status.code(), Some(3), "{args:?}");
+        assert!(String::from_utf8_lossy(&bad.stderr).contains("--base needs a revision"), "{args:?}");
+    }
+}

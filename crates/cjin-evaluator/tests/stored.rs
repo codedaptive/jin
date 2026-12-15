@@ -1,5 +1,5 @@
 use cjin_evaluator::Evaluator;
-use cjin_rows::{Row, RowSource, DECL, OUT, PROGRAM, WT};
+use cjin_rows::{Row, RowSource, DECL, ENV, OUT, PROGRAM, WT};
 
 #[test]
 fn rows_outside_the_code_keep_their_stored_hash() {
@@ -7,19 +7,49 @@ fn rows_outside_the_code_keep_their_stored_hash() {
     let outside = tempfile::tempdir().unwrap();
     let file = outside.path().join("lib.py");
     std::fs::write(&file, "one").unwrap();
+    std::fs::write(tmp.path().join("Cargo.lock"), "one").unwrap();
     let eval = Evaluator::new(tmp.path());
     let out = eval.now(OUT, &file.to_string_lossy());
+    let lock = eval.now(WT, "Cargo.lock");
     assert_ne!(out.hash, "-");
     std::fs::write(&file, "a longer two").unwrap();
+    std::fs::write(tmp.path().join("Cargo.lock"), "two").unwrap();
     eval.forget();
     for row in [
         out,
+        lock,
         Row::new(PROGRAM, "/usr/bin/true", "old+x"),
         Row::new(DECL, "version:rustc -vV", "rustc 1.0"),
         Row::new(DECL, "python:py", "old environment"),
+        Row::new(DECL, "platform", "another-platform"),
+        Row::new(DECL, "isolation:a.py", "another isolation"),
+        Row::new(ENV, "RUSTFLAGS", "an older flag"),
     ] {
         assert_eq!(eval.current(&row), row.hash, "{row:?}");
     }
+}
+
+#[test]
+fn a_file_declared_outside_makes_a_result_stale() {
+    let tmp = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let data = outside.path().join("data");
+    std::fs::create_dir(&data).unwrap();
+    let file = data.join("model.bin");
+    std::fs::write(&file, "one").unwrap();
+    let eval = Evaluator::new(tmp.path()).with_outside(&[data.to_string_lossy().into_owned()]);
+    assert!(eval.declared_outside(&file));
+    let other = outside.path().join("other");
+    std::fs::write(&other, "x").unwrap();
+    assert!(!eval.declared_outside(&other));
+    let reads = [file.clone(), other].into_iter().collect();
+    let read = eval.rows_from_reads(&reads, &Default::default(), &Default::default(), &Default::default());
+    let names: Vec<_> = read.rows.iter().filter(|r| r.kind == OUT).map(|r| r.name.clone()).collect();
+    assert_eq!(names, [file.canonicalize().unwrap().to_string_lossy().into_owned()]);
+    let row = eval.now(OUT, &file.to_string_lossy());
+    std::fs::write(&file, "a longer two").unwrap();
+    eval.forget();
+    assert_ne!(eval.current(&row), row.hash);
 }
 
 #[test]

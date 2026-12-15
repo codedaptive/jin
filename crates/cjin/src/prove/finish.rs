@@ -22,7 +22,7 @@ pub(super) fn save_invocation(
     db.save_invocation(&call)
 }
 
-/// Only consecutive attempts at the same test with the same diagnosis warrant an owner finding.
+/// Two consecutive attempts at the same test with the same diagnosis are a repeated-fault finding.
 pub(super) fn repeats(db: &dyn History, faults: &cjin_store::Faults, report: &mut Report) -> Result<(), String> {
     if report.ran.is_empty() && faults.is_empty() {
         return Ok(());
@@ -32,7 +32,7 @@ pub(super) fn repeats(db: &dyn History, faults: &cjin_store::Faults, report: &mu
     let mut messages = Vec::new();
     for (test, message) in faults {
         if previous.get(test) == Some(message) {
-            let finding = format!("Owner action needed after two consecutive attempts. {message}");
+            let finding = format!("{test} gave the same fault on two consecutive attempts. {message}");
             messages.push(cjin_store::Finding::Feedback {
                 kind: cjin_store::REPEATED_FAULT, tests: std::slice::from_ref(test), message: finding.clone(),
             });

@@ -98,7 +98,7 @@ esac"#,
         runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into(), "b".into()], program: None }],
         ..Default::default()
     };
-    let evaluator = Evaluator::new(&top);
+    let evaluator = Evaluator::new(&top).with_outside(&[outside.to_string_lossy().into_owned()]);
     let tracer = tracer_fake::Fake::new([Default::default(), Default::default()]);
     let visible = ["a/src/lib.rs".into(), "a/src/checks.rs".into(), "a/guide.md".into()].into();
     let ctx = Execution {
@@ -142,7 +142,7 @@ esac"#,
         [
             format!("metadata --format-version 1 --filter-platform test-target --manifest-path {path}"),
             format!("build --profile test --tests --bins --examples --keep-going --workspace --message-format=json --manifest-path {path}"),
-            format!("test --doc --no-fail-fast --manifest-path {path} --workspace -- --list --format terse"),
+            format!("test --doc --no-fail-fast --manifest-path {path} -p alpha -- --list --format terse"),
             format!("build --profile test --tests --bins --examples --keep-going --workspace --message-format=json --manifest-path {path}"),
         ]
     );

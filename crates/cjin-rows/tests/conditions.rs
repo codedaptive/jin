@@ -39,3 +39,25 @@ fn only_named_python_lookups_can_use_login_values() {
     assert_eq!(session::inherited(&names, false), stable);
     assert_eq!(session::inherited(&names, true), [&volatile[..], &stable].concat());
 }
+
+#[test]
+fn lock_toolchain_compiler_platform_and_isolation_rows_are_settled() {
+    for row in [
+        Row::new(WT, "Cargo.lock", "x"),
+        Row::new(WT, "sub/Cargo.lock", "x"),
+        Row::new(WT, "rust-toolchain.toml", "x"),
+        Row::new(STAT, "rust-toolchain", "f"),
+        Row::new(ENV, "RUSTFLAGS", "-C x"),
+        Row::new(ENV, "CARGO_PROFILE_TEST_OPT_LEVEL", "3"),
+        Row::new(DECL, "platform", "macos-aarch64"),
+        Row::new(DECL, "isolation:a.py", "case"),
+        Row::new(DECL, "candidate:a.py", "file"),
+        Row::new(DECL, "version:rustc -vV", "1"),
+        Row::new(PROGRAM, "/usr/bin/true", "x"),
+    ] {
+        assert!(settled(&row), "{row:?}");
+    }
+    for row in [Row::new(WT, "src/lib.rs", "x"), Row::new(WT, "Cargo.toml", "x"), Row::new(ENV, "MODEL_DIR", "x"), Row::new(OUT, "/a", "x")] {
+        assert!(!settled(&row), "{row:?}");
+    }
+}

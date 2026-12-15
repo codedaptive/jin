@@ -5,7 +5,9 @@ use cjin_rows::{Row, WT};
 use std::path::Path;
 
 /// The worktree files a cargo dependency file (`<binary>.d`) names as compiled into its target, as `wt` rows with
-/// their hashes now. Relative paths are rustc's, relative to the workspace root `base`. Files outside the worktree (registry sources) are left to the lock file's rows.
+/// their hashes now. Relative paths are rustc's, relative to the workspace root `base`. A file outside the worktree
+/// is a row only when `jin.toml` declares it under `outside`: registry sources, the toolchain's and other
+/// repositories' source never make a result stale.
 pub(super) fn rows_from_dep_info(dep_info: &Path, base: &Path, target_dir: &Path, evaluator: &dyn RowSource) -> Result<Vec<Row>, String> {
     let text = std::fs::read_to_string(dep_info).map_err(|e| format!("{}: {e}", dep_info.display()))?;
     let mut rows = Vec::new();
@@ -21,9 +23,7 @@ pub(super) fn rows_from_dep_info(dep_info: &Path, base: &Path, target_dir: &Path
             }
             if let Ok(rel) = path.strip_prefix(evaluator.top()) {
                 rows.push(evaluator.now(WT, &rel.to_string_lossy().replace('\\', "/")));
-            } else if !pinned_elsewhere(&path) && path.is_file() {
-                // A local path dependency outside the worktree (another repository on this machine): its sources
-                // change with no change to the lock file, so each is a row of its own.
+            } else if evaluator.declared_outside(&path) && path.is_file() {
                 rows.push(evaluator.now(cjin_rows::OUT, &path.to_string_lossy()));
             }
         }

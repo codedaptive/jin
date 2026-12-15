@@ -11,5 +11,6 @@ Implementation of the `RowSource` interface. Worktree inputs, file events and ma
 | `rows_from_reads` | A missing probe is registered by existence. Scratch reads are omitted. | `skips_scratch_and_registers_missing_probes` |
 | `Changes::handle_event, take` | A polled write produces an event, draining clears paths and notification errors persist. | `watch_reports_an_edit_and_drains_it` |
 | `Evaluator::excluding` | Private state and tool reads are omitted. A similar prefix and an unrelated untracked input remain visible. | `excludes_private_state_and_tools_but_not_neighbors` |
-| `Evaluator::current` | A file or program outside the worktree, a tool version and a Python environment keep their stored hash. | `rows_outside_the_code_keep_their_stored_hash` |
+| `Evaluator::current` | An undeclared file outside the worktree, a program, a lock file, a compiler variable, the platform, an isolation, a tool version and a Python environment keep their stored hash. | `rows_outside_the_code_keep_their_stored_hash` |
+| `Evaluator::with_outside, current, declared_outside` | A file under a declared `outside` entry makes a result stale when it changes; a read outside the worktree is a row only when declared. | `a_file_declared_outside_makes_a_result_stale` |
 | `Evaluator::current` | An edited worktree file still differs from its stored hash. | `an_edited_worktree_file_is_still_stale` |

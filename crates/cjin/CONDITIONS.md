@@ -6,6 +6,8 @@ Program. The binary exports no Rust API. The executable test checks the CLI befo
 |---|---|---|
 | `cjin` | Help succeeds. | `version_and_help_identify_the_cargo_release` |
 | `cjin prove --level` | A missing level word exits 3 and explains the flag. | `level_without_a_word_is_refused` |
+| `cjin prove --base` | A missing revision exits 3 and explains the flag; `--base --plan` is that refusal and runs nothing. | `base_without_a_revision_is_refused_and_runs_nothing` |
+| `cjin forget` | Clears an error or a dispute on the tree; a pass or a plain failure is kept and exits 3. | `forget::forget_clears_an_error_or_a_dispute_and_never_a_pass_or_a_failure` |
 | `cjin prove --level` | Only the roots of the level are listed; a root with no level is refused by name before any listing. | `level::level_lists_only_its_roots_and_refuses_a_root_with_no_level` |
 
 ## J4 crate map

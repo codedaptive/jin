@@ -28,7 +28,7 @@ use cargo_build::CargoBuild;
 use cargo_list::cargo_list;
 use cjin_cases::{RunnerConfig, TestCase, TestKind};
 use cjin_execution::{begin, execute, Command, Execution};
-use cjin_rows::{Row, DECL, WT};
+use cjin_rows::{Row, WT};
 use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
 use rows_from_dep_info::rows_from_dep_info;
 use std::collections::{BTreeSet, HashMap};
@@ -102,15 +102,12 @@ impl Runner for Cargo<'_> {
         self.trace(cases, &names)
     }
 }
-/// The rows every cargo test of `root` shares: its manifest, the workspace manifest, cargo's configuration, the
-/// build flags and the platform. The lock file, the toolchain pin and rustc's version are not among them: a new
+/// The rows every cargo test of `root` shares: its manifest, the workspace manifest and cargo's configuration. The
+/// lock file, the toolchain pin, rustc's version, the compiler variables and the platform are not among them: a new
 /// compiler or package makes no result stale.
 fn build_level_rows(ctx: &Execution<'_>, root: &str) -> Vec<Row> {
-    let mut rows: Vec<Row> = [format!("{root}/Cargo.toml"), "Cargo.toml".into(), ".cargo/config.toml".into(), ".cargo/config".into()]
+    [format!("{root}/Cargo.toml"), "Cargo.toml".into(), ".cargo/config.toml".into(), ".cargo/config".into()]
         .iter()
         .map(|f| ctx.evaluator.now(WT, f))
-        .collect();
-    rows.extend(rebuild::flags(ctx).iter().map(|key| ctx.evaluator.now(cjin_rows::ENV, key)));
-    rows.push(ctx.evaluator.now(DECL, "platform"));
-    rows
+        .collect()
 }

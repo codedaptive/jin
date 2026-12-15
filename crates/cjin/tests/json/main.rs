@@ -5,6 +5,7 @@ mod faults;
 mod runtime_drive;
 mod fixture;
 use fixture::Fixture;
+mod forget;
 mod level;
 mod proof;
 #[cfg(unix)]

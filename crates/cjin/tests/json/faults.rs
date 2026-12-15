@@ -1,4 +1,4 @@
-//! Check the proof, retry and owner finding through the CLI.
+//! Check the proof, retry and repeated-fault finding through the CLI.
 use super::*;
 use cjin_store::{Observations, RegistrationIndex};
 
@@ -11,7 +11,7 @@ impl Fixture {
 }
 
 #[test]
-fn a_missing_record_is_retried_and_the_second_fault_reaches_the_owner() {
+fn a_missing_record_is_retried_and_the_second_fault_is_a_finding() {
     let fixture = Fixture::new();
     fixture.pytest(3, "if sys.argv[-1].endswith('test_2'): sys.exit(0)");
     let id = "p:sample.py::test_2";
@@ -38,6 +38,7 @@ fn a_missing_record_is_retried_and_the_second_fault_reaches_the_owner() {
         assert_eq!(shown.matches("repeated fault").count(), usize::from(attempt >= 2), "{shown}");
         if attempt >= 2 {
             assert!(shown.contains(message), "{shown}");
+            assert!(shown.contains("same fault on two consecutive attempts") && !shown.contains("Owner"), "{shown}");
         }
     }
     fixture.pytest(3, "pass");

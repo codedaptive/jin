@@ -6,11 +6,10 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::SystemTime;
 
-const FLAGS: [&str; 5] = ["RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "RUSTC", "RUSTC_WRAPPER", "RUSTUP_TOOLCHAIN"];
-
-/// The build and rustdoc must use the same declared Cargo profile overrides.
+/// The compiler variables the build and rustdoc pass through: `cjin_rows::COMPILER_ENV` and the declared Cargo
+/// profile overrides. They steer the build; they are never rows.
 pub(super) fn flags(ctx: &cjin_execution::Execution<'_>) -> Vec<String> {
-    let mut keys = FLAGS.map(String::from).to_vec();
+    let mut keys = cjin_rows::COMPILER_ENV.map(String::from).to_vec();
     keys.extend(ctx.config.caller_env.iter().filter(|key| key.starts_with("CARGO_PROFILE_")).cloned());
     keys
 }
