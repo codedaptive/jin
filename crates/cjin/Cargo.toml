@@ -15,7 +15,7 @@ cjin-discovery = { path = "../cjin-discovery" }
 cjin-execution = { path = "../cjin-execution" }
 cjin-feedback = { path = "../cjin-feedback" }
 cjin-limits = { path = "../cjin-limits" }
-cjin-plan = { path = "../cjin-plan" }
+cjin-procedure = { path = "../cjin-procedure" }
 cjin-repo = { path = "../cjin-repo" }
 cjin-repo-git = { path = "../cjin-repo-git" }
 cjin-report = { path = "../cjin-report" }
@@ -26,7 +26,9 @@ cjin-runner-pytest = { path = "../cjin-runner-pytest" }
 cjin-store = { path = "../cjin-store" }
 cjin-store-db = { path = "../cjin-store-db" }
 cjin-tracer-procio = { path = "../cjin-tracer-procio" }
+cjin-ting-cli = { path = "../cjin-ting-cli" }
 cjin-tree = { path = "../cjin-tree" }
+store-memory = { path = "../store-memory" }
 serde_json = "1"
 notify = { version = "6", default-features = false, features = ["macos_fsevent"] }
 

@@ -21,14 +21,8 @@ fn overlapping_sets_keep_their_own_readers_and_outputs() {
         assert_eq!(ids.len(), 2);
         assert_eq!(db.output_for(&ids[0]).unwrap().unwrap(), "log");
         assert_eq!(db.output_for(&ids[1]).unwrap().unwrap(), "broken");
-        let seen = std::cell::Cell::new(0);
-        let changed = db.changed_registrations(&|row| {
-            seen.set(seen.get() + 1);
-            if row.name == "base" { row.hash.clone() } else { "two".into() }
-        }).unwrap();
-        assert_eq!(seen.get(), 3);
-        assert_eq!(changed, [("a".into(), "a".into())].into());
-        assert_eq!(db.tests_for_paths("module", Some("one")).unwrap(), changed);
+        let readers = [("a".to_string(), "a".to_string())].into();
+        assert_eq!(db.tests_for_paths("module", Some("one")).unwrap(), readers);
         assert_eq!(db.tests_for_paths("base", None).unwrap().len(), 2);
         assert_eq!(db.rows_of("other", "b").unwrap(), second);
     });
@@ -68,8 +62,8 @@ fn a_late_output_error_rolls_back_the_entire_batch() {
     let rows = [Row::new(WT, "input", "one")];
     let rejected = SavedRun { output: "reject", ..run("second", "fail", &rows) };
     assert!(db.save_runs(&[run("first", "pass", &rows), rejected]).unwrap_err().contains("rejected output"));
-    assert!(db.all_observations().unwrap().is_empty());
-    assert!(db.registrations_index().unwrap().is_empty());
+    assert!(db.observations_of(&["a".into()]).unwrap().is_empty());
+    assert!(db.registrations_of(&["a".into()]).unwrap().by_test.is_empty());
     assert!(db.tests_for_paths("input", None).unwrap().is_empty());
     db.save_run(&run("retry", "pass", &rows)).unwrap();
     assert_eq!(db.rows_of("a", "retry").unwrap(), rows);
@@ -97,14 +91,13 @@ fn a_recorded_version_one_store_keeps_results_and_reverse_lookups_after_upgrade(
         let db = open_store(dir.path(), "proof", mode).unwrap();
         assert_eq!(db.inventories_of("py").unwrap()[0].rows, rows);
         assert_eq!(db.rows_of("a", "old").unwrap(), rows);
-        assert_eq!(db.all_observations().unwrap()[&("a".into(), "old".into())][0].id, "result");
+        assert_eq!(db.observations_of(&["a".into()]).unwrap()[&("a".into(), "old".into())][0].id, "result");
         assert_eq!(db.output_for("result").unwrap().unwrap(), "original");
         if mode == Write {
             db.save_run(&run("new", "pass", &[Row::new(WT, "module", "two")])).unwrap();
         }
-        let changed = db.changed_registrations(&|_| "two".into()).unwrap();
-        assert_eq!(changed, [("a".into(), "old".into())].into());
-        assert_eq!(db.tests_for_paths("module", Some("one")).unwrap(), changed);
+        let readers = [("a".to_string(), "old".to_string())].into();
+        assert_eq!(db.tests_for_paths("module", Some("one")).unwrap(), readers);
     }
 }
 
@@ -116,7 +109,6 @@ fn a_missing_or_invalid_input_set_cannot_supply_a_match() {
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     for damage in ["UPDATE input_sets SET members='[]'", "DELETE FROM input_sets"] {
         sql.execute_batch(damage).unwrap();
-        assert!(db.changed_registrations(&|r| r.hash.clone()).is_err());
         assert!(db.rows_of("a", "k").is_err());
     }
 }

@@ -12,15 +12,19 @@ fn feedback_id(kind: &str, joined: &str) -> String {
 }
 
 impl History for Database {
-    fn pending_tests(&self) -> Result<PendingTests, String> {
-        let which = eq("findings", "kind", "pending");
-        let rows = self.0.read(|store| {
-            store.query("findings", Some(&which), &[], None, None).map_err(Db::kit)
-        }).map_err(|e| e.to_string())?;
-        rows.iter().map(|row| {
-            let inputs = super::decode_rows(&text_of(row, "files"))?;
-            Ok((text_of(row, "test"), (text_of(row, "message"), inputs)))
-        }).collect()
+    fn pending_of(&self, tests: &[String]) -> Result<PendingTests, String> {
+        let mut out = PendingTests::new();
+        for test in tests {
+            let which = eq("findings", "id", &feedback_id("pending", test));
+            let rows = self.0.read(|store| {
+                store.query("findings", Some(&which), &[], None, None).map_err(Db::kit)
+            }).map_err(|e| e.to_string())?;
+            for row in rows {
+                let inputs = super::decode_rows(&text_of(&row, "files"))?;
+                out.insert(text_of(&row, "test"), (text_of(&row, "message"), inputs));
+            }
+        }
+        Ok(out)
     }
 
     fn save_pending(&self, test: &str, reason: &str, inputs: &[cjin_rows::Row]) -> Result<(), String> {

@@ -82,7 +82,8 @@ fn an_edit_in_a_file_holds_only_its_reader_and_the_batch_continues() {
     assert_eq!(calls.into_inner().unwrap(), [2, 1, 1, 1]);
     assert_eq!(batch.refused, 1);
     assert_eq!(report.pending, [(reader.clone(), vec!["edited".into()])]);
-    assert_eq!(db.pending_tests().unwrap()[&reader.id], ("edited".into(), inputs));
+    assert_eq!(db.pending_of(std::slice::from_ref(&reader.id)).unwrap()[&reader.id], ("edited".into(), inputs));
     assert_eq!(report.ran.iter().map(|r| &r.case.id).collect::<Vec<_>>(), [&cases[1].0.id, &cases[2].0.id]);
-    assert_eq!(db.all_observations().unwrap().len(), 2);
+    let ids: Vec<String> = cases.iter().map(|(case, _)| case.id.clone()).collect();
+    assert_eq!(db.observations_of(&ids).unwrap().len(), 2);
 }

@@ -41,7 +41,7 @@ pub struct Cargo<'a> {
     visible: &'a BTreeSet<String>,
     reads: Option<&'a (dyn cjin_store::BuildReads + Sync)>,
     outputs: Mutex<artifacts::Artifacts>,
-    parallel: bool,
+    parallel: std::sync::atomic::AtomicBool,
     access: std::sync::RwLock<()>,
     builds: Mutex<HashMap<String, Result<CargoBuild, String>>>,
     metadata: Mutex<HashMap<PathBuf, Arc<serde_json::Value>>>,
@@ -49,7 +49,7 @@ pub struct Cargo<'a> {
 impl<'a> Cargo<'a> {
     /// Starts with empty build and metadata caches.
     pub fn new(ctx: Execution<'a>, visible: &'a BTreeSet<String>) -> Self {
-        Self { ctx, visible, parallel: false, access: Default::default(), reads: None, outputs: Mutex::default(), builds: Mutex::default(), metadata: Mutex::default() }
+        Self { ctx, visible, parallel: Default::default(), access: Default::default(), reads: None, outputs: Mutex::default(), builds: Mutex::default(), metadata: Mutex::default() }
     }
     /// Use the repository's compilation evidence for harnesses and products alike.
     pub fn with_build_reads(mut self, reads: &'a (dyn cjin_store::BuildReads + Sync)) -> Self {

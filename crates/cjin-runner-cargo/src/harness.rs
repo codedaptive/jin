@@ -51,7 +51,7 @@ impl Artifacts {
             let Some(Ok(build)) = builds.get(root) else { continue };
             // rustc records env!("CARGO") for the whole harness. Read it once before releasing
             // the target lock. Nested Cargo pools compete for the same 30 second test budget.
-            if runner.parallel && kind != "doc" {
+            if runner.parallel.load(std::sync::atomic::Ordering::Relaxed) && kind != "doc" {
                 let binary = build.binary(root, kind, target)?;
                 if *nested.entry(binary).or_insert_with(|| {
                     std::fs::read_to_string(binary.with_extension("d")).is_ok_and(|info| {

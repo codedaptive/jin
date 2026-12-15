@@ -12,13 +12,11 @@ fn registration_and_reverse_index() {
         saved.group = Some(("g", "v", &members));
         db.save_run(&saved).unwrap();
         assert_eq!(db.all_groups().unwrap()[&("g".into(), "v".into())], members);
-        assert_eq!(db.all_registrations().unwrap().duration_ms["a"], 42);
+        assert_eq!(db.registrations_of(&["a".into()]).unwrap().duration_ms["a"], 42);
         assert_eq!(db.rows_of("a", "k").unwrap().len(), 2);
-        assert!(db.changed_registrations(&|r| r.hash.clone()).unwrap().is_empty());
-        let changed = db.changed_registrations(&|_| "-".into()).unwrap();
-        assert_eq!(changed.len(), 1);
+        let readers = [("a".to_string(), "k".to_string())].into();
         for path in ["x", "y"] {
-            assert_eq!(db.tests_for_paths(path, Some("h")).unwrap(), changed);
+            assert_eq!(db.tests_for_paths(path, Some("h")).unwrap(), readers);
             assert!(db.tests_for_paths(path, Some("wrong")).unwrap().is_empty());
         }
     })
@@ -70,7 +68,7 @@ fn show_and_proven_read_a_b4bba42e_store_without_migration() {
     use cjin_store_db::{open_store, store_path};
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path().join("jin.toml");
-    std::fs::write(&config, "[[runner]]\nname='p'\nkind='pytest'\nroots=['sample']").unwrap();
+    std::fs::write(&config, "levels=['zut']\n[[runner]]\nname='p'\nkind='pytest'\nroots=['sample']").unwrap();
     let repo = cjin_repo_git::open_repo(&std::env::current_dir().unwrap()).unwrap();
     let id = &repo.id;
     let db = open_store(dir.path(), id, ccsrv_db::OpenMode::Write).unwrap();
@@ -86,17 +84,31 @@ fn show_and_proven_read_a_b4bba42e_store_without_migration() {
     let sql = "DROP TABLE IF EXISTS imports; DROP TABLE last_faults; DROP TABLE crate_builds; DROP TABLE test_programs;";
     rusqlite::Connection::open(&path).unwrap().execute_batch(sql).unwrap();
     let binary = std::env::var_os("CJIN_BIN").expect("set CJIN_BIN to the release cjin");
-    for (verb, expected) in [("show", saved.test), ("proven", "proven: 1 tests pass.")] {
+    for (args, exit, expected) in [(&["show"][..], 0, ""), (&["proven", "--level", "zut"], 1, "not proven: repo zut has no receipt")] {
         let out = std::process::Command::new(&binary)
             .env("CJIN_CONFIG", &config)
             .env("CJIN_STATE_DIR", dir.path())
-            .arg(verb)
+            .args(args)
             .output()
             .unwrap();
-        assert!(out.status.success(), "{out:?}");
+        assert_eq!(out.status.code(), Some(exit), "{out:?}");
         assert!(String::from_utf8_lossy(&out.stdout).contains(expected), "{out:?}");
     }
     let sql = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('imports','last_faults','crate_builds','test_programs')";
     let count: i64 = rusqlite::Connection::open(path).unwrap().query_row(sql, [], |row| row.get(0)).unwrap();
     assert_eq!(count, 0);
+}
+
+#[test]
+fn readers_are_found_by_the_kind_of_row_they_recorded() {
+    both(|db| {
+        let rows = [Row::new(cjin_rows::STAT, "new.py", "-"), Row::new(cjin_rows::LIST, "suite", "names"), Row::new(WT, "x", "h")];
+        db.save_run(&run("k", "pass", &rows)).unwrap();
+        let readers: std::collections::BTreeSet<_> = [("a".to_string(), "k".to_string())].into();
+        assert_eq!(db.readers(cjin_rows::STAT, "new.py").unwrap(), readers);
+        assert_eq!(db.readers(cjin_rows::LIST, "suite").unwrap(), readers);
+        assert_eq!(db.readers(WT, "x").unwrap(), readers);
+        assert!(db.readers(WT, "new.py").unwrap().is_empty());
+        assert!(db.tests_for_paths("new.py", None).unwrap().is_empty());
+    })
 }

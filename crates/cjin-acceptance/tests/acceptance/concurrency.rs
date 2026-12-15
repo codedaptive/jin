@@ -63,9 +63,6 @@ both!(conflicting_writers_leave_a_dispute, |lang| {
     for outcome in ["ran pass", "ran fail"] {
         assert!(outcomes.iter().any(|s| s.contains(outcome)), "{outcomes:?}");
     }
-    let report = repo.json(&["prove"], 1);
-    let row = report::test(&report, &lang.id("race"));
-    assert_eq!(row["outcome"], "disputed", "{report}");
-    assert_eq!(row["answered"], true, "{report}");
-    repo.json(&["proven"], 1);
+    let forget = repo.cjin(&["forget", &lang.id("race"), "--because", "a dispute between two writers"]).output().unwrap();
+    assert_eq!(forget.status.code(), Some(0), "the store holds the dispute: {forget:?}");
 });

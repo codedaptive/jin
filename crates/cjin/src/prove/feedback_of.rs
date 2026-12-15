@@ -1,7 +1,7 @@
 //! Gathering the feedback for one `prove`.
 
 use crate::context::Context;
-use cjin_cases::{TestCase, TestKind};
+use cjin_cases::TestKind;
 use cjin_feedback::{feedback, Looked};
 use cjin_report::{Feedback, Ran};
 use cjin_store::*;
@@ -26,36 +26,6 @@ pub(crate) fn ran_feedback(
         })
         .collect();
     store(db, feedback(&looked, "ran", per_package, &packages(ctx, &looked), ctx.config.feedback.recommendations))
-}
-
-/// The feedback on tests that would run (a limit refusal, `--plan`), from their stored registrations.
-pub(crate) fn planned_feedback(
-    ctx: &Context,
-    db: &dyn Store,
-    to_run: &[(TestCase, Vec<String>)],
-    per_package: &BTreeMap<String, usize>,
-) -> Result<Vec<Feedback>, String> {
-    let regs = db.all_registrations()?;
-    let groups = db.all_groups()?;
-    let mut expanded = Vec::new();
-    for (case, _) in to_run {
-        let registrations = regs.by_test.get(&case.id);
-        let rows = if matches!(case.kind, TestKind::Pytest { .. }) {
-            regs.latest_key.get(&case.id).and_then(|key| registrations?.get(key))
-        } else {
-            registrations.and_then(|r| r.values().max_by_key(|rows| rows.len()))
-        };
-        expanded.push(rows.map(|r| cjin_diff::expand_groups(r, &groups)).unwrap_or_default());
-    }
-    let looked: Vec<Looked> = to_run
-        .iter()
-        .zip(&expanded)
-        .map(|((case, why), rows)| {
-            let duration_ms = *regs.duration_ms.get(&case.id).unwrap_or(&0);
-            Looked { id: &case.id, rows, duration_ms, why, pytest: matches!(case.kind, TestKind::Pytest { .. }) }
-        })
-        .collect();
-    store(db, feedback(&looked, "would run", per_package, &packages(ctx, &looked), ctx.config.feedback.recommendations))
 }
 
 fn store(db: &dyn Store, found: Vec<Feedback>) -> Result<Vec<Feedback>, String> {

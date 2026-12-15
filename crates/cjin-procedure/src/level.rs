@@ -50,11 +50,16 @@ impl Run<'_> {
             }
             return Ok(Step::Holds(None));
         }
+        let (ran, pending, refusal) = (report.ran.len(), report.pending.len(), report.refusal.clone());
         let cases = self.cases(id, level, &wanted, report)?;
         let stored = stored(world.store, world.rows, cases)?;
-        let (ran, pending, refusal) = (report.ran.len(), report.pending.len(), report.refusal.clone());
         report.answered.extend(stored.answered.iter().cloned());
-        self.run_batch(&stored.to_run, &stored.estimates, report)?;
+        if !stored.held.is_empty() {
+            let reasons = stored.held.iter().flat_map(|(_, why)| why.iter().cloned());
+            report.refusal = Some(report.refusal.take().into_iter().chain(reasons).collect::<Vec<_>>().join("\n"));
+            report.pending.extend(stored.held.iter().cloned());
+        }
+        self.run_batch(&stored.to_run, &stored.estimates, stored.candidates.clone(), report)?;
         let failed = stored.answered.iter().map(|(c, a)| (&c.id, &a.outcome)).chain(report.ran[ran..].iter().map(|r| (&r.case.id, &r.outcome)))
             .filter(|(_, outcome)| *outcome != "pass").count();
         let left = report.pending.len() - pending;
@@ -115,6 +120,7 @@ impl Run<'_> {
             let joined = report.refusal.take().into_iter().chain(refused.messages).collect::<Vec<_>>().join("\n");
             report.refusal = Some(joined);
         }
+        self.gone |= !refused.findings.is_empty();
         report.findings.extend(refused.findings);
         report.pending.extend(refused.pending);
         report.findings.extend(ignored);
@@ -139,12 +145,13 @@ impl Run<'_> {
     }
 
     /// Runs `to_run` through the batch, as many as fit this invocation's limits; the rest are left for the next.
-    fn run_batch(&mut self, to_run: &[(TestCase, Vec<String>)], estimates: &[i64], report: &mut Report) -> Result<(), String> {
+    fn run_batch(&mut self, to_run: &[(TestCase, Vec<String>)], estimates: &[i64], candidates: BTreeSet<String>,
+        report: &mut Report) -> Result<(), String> {
         let world = self.world;
         let all: Vec<i64> = self.spent.iter().chain(estimates).copied().collect();
         let fit = cjin_limits::fitting(&all).saturating_sub(self.spent.len()).min(to_run.len());
         let cases = &to_run[..fit];
-        let mut batch = Batch { per_case: world.config.feedback.per_case.iter().cloned().collect(), ..Batch::default() };
+        let mut batch = Batch { per_case: world.config.feedback.per_case.iter().cloned().collect(), candidates, ..Batch::default() };
         if !cases.is_empty() {
             batch.exclusive = world.runners.prepare(cases)?;
             for (case, _) in cases {

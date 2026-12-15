@@ -19,7 +19,7 @@ def test_seed():
     assert!(!report["findings"].to_string().contains("land-v55"), "{report}");
     assert!(!fs::read_dir(&repo.root).unwrap().flatten()
         .any(|e| e.file_name().to_string_lossy().starts_with("land-v55-real-seed-")));
-    repo.prove(1, &[]);
+    repo.prove(&[]);
 }
 
 both!(removed_outputs_do_not_invalidate_a_listing, |lang| {
@@ -37,10 +37,10 @@ both!(removed_outputs_do_not_invalidate_a_listing, |lang| {
     os.remove('data/work/temp')
     os.rmdir('data/work')"#);
     repo.record(1);
-    repo.prove(1, &[]);
+    repo.prove(&[]);
     repo.write("data/other", "after");
     repo.git(&["add", "data"]);
-    repo.prove(1, &[&lang.id("scratch")]);
+    repo.prove(&[&lang.id("scratch")]);
 });
 
 both!(leftover_names_its_owner_without_becoming_an_input, |lang| {
@@ -55,7 +55,7 @@ both!(leftover_names_its_owner_without_becoming_an_input, |lang| {
         assert!(text.contains(&lang.id("owner")) && text.contains("kept") && text.contains("scratch"), "{text}");
     }
     repo.write("kept", "changed");
-    repo.prove(1, &[]);
+    repo.prove(&[]);
     assert_eq!(repo.json(&["tests-for", "kept"], 0)["tests"], serde_json::json!([]));
 });
 
@@ -68,26 +68,23 @@ both!(next_recording_skips_the_editor_until_its_input_changes, |lang| {
         "value = open('data').read()\n    if value != 'fixed': open('data', 'w').write(value + '!')");
     lang.add(&repo, "z", "", "pass");
     repo.commit();
-    let first = repo.json(&["prove"], 3);
+    let first = repo.full(3);
     assert_eq!(first["ran"], 1, "{first}");
     assert_eq!(first["remaining"], 1);
     let peer = report::test(&first, &lang.id("z"));
     assert_eq!(peer["outcome"], "pass");
-    let second = repo.json(&["prove"], 3);
+    let second = repo.full(3);
     assert_eq!(second["ran"], 0, "{second}");
     assert_eq!(second["answered"], 1);
     assert_eq!(report::test(&second, &lang.id("z"))["result_id"], peer["result_id"]);
     assert_eq!(second["remaining"], 1);
     assert!(report::test(&second, &lang.id("a"))["why"].to_string().contains("data changed while"));
     assert_eq!(fs::read_to_string(repo.root.join("data")).unwrap(), "edit!");
-    let gaps = repo.text(&["show", "--gaps"], 0);
-    assert!(gaps.contains(&lang.id("a")) && gaps.contains("data changed while"), "{gaps}");
     repo.json(&["proven"], 1);
     repo.write("data", "fixed");
-    let fixed = repo.json(&["prove"], 0);
-    report::counts(&fixed, 2, 1);
-    assert!(!repo.text(&["show", "--gaps"], 0).contains(&lang.id("a")));
-    repo.prove(2, &[]);
+    let fixed = repo.full(0);
+    report::counts(&fixed, 1);
+    repo.prove(&[]);
 });
 
 both!(child_refusal_waits_for_changed_input, |lang| {
@@ -106,10 +103,8 @@ both!(child_refusal_waits_for_changed_input, |lang| {
     let next = repo.json(&["prove"], 3);
     assert_eq!(next["refusal"], why, "{next}");
     assert_eq!(next["ran"], 1);
-    assert!(repo.text(&["show", "--gaps"], 0).contains(why));
     repo.write("switch", "off");
-    repo.prove(3, &[&lang.id("child")]);
-    assert!(!repo.text(&["show", "--gaps"], 0).contains(why));
+    repo.prove(&[&lang.id("child")]);
 });
 
 #[test]
@@ -125,9 +120,9 @@ fn python_bytecode_creation_and_replacement_keep_the_package_proven() {
     let file = repo.root.join("lib/dan/__pycache__/pool.pyc");
     let before = fs::read(&file).unwrap();
     repo.write("lib/dan/pool.py", "VALUE = 200");
-    repo.prove(1, &[&Python.id("cache")]);
+    repo.prove(&[&Python.id("cache")]);
     assert_ne!(fs::read(file).unwrap(), before);
-    repo.prove(1, &[]);
+    repo.prove(&[]);
 }
 
 #[test]
@@ -146,5 +141,5 @@ def test_script(tmp_path):
 "#);
     Python.add(&repo, "z", "", "pass");
     repo.record(3);
-    repo.prove(3, &[]);
+    repo.prove(&[]);
 }

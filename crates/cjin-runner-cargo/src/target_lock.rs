@@ -68,8 +68,8 @@ impl Artifacts {
 
 impl Cargo<'_> {
     /// Release shared outputs and their build records. Feedback needs only the workspace metadata.
-    pub fn finish_builds(&mut self) {
-        self.builds.get_mut().unwrap_or_else(|e| e.into_inner()).clear();
-        *self.outputs.get_mut().unwrap_or_else(|e| e.into_inner()) = Artifacts::default();
+    pub fn finish_builds(&self) {
+        self.builds.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        *self.outputs.lock().unwrap_or_else(|e| e.into_inner()) = Artifacts::default();
     }
 }

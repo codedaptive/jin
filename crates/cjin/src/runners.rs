@@ -1,17 +1,21 @@
-//! Select a runner for each configured source.
+//! The runner of each configured kind, as the procedure asks for them.
 use crate::context::Context;
+use cjin_cases::TestCase;
 use cjin_runner::Runner;
 use cjin_runner_cargo::Cargo;
 use cjin_runner_pytest::Pytest;
+use std::collections::BTreeSet;
+
 pub(crate) struct Runners<'a> {
     pub cargo: Cargo<'a>,
     python: Pytest<'a>,
 }
+
 impl<'a> Runners<'a> {
     pub(crate) fn new(
         ctx: &'a Context,
         reads: &'a (dyn cjin_store::BuildReads + Sync),
-        events: &'a (dyn Fn(std::time::SystemTime) -> (std::collections::BTreeSet<String>, bool) + Sync),
+        events: &'a (dyn Fn(std::time::SystemTime) -> (BTreeSet<String>, bool) + Sync),
     ) -> Self {
         let execution = cjin_execution::Execution {
             config: &ctx.config,
@@ -24,11 +28,26 @@ impl<'a> Runners<'a> {
         };
         Self { cargo: Cargo::new(execution, &ctx.visible).with_build_reads(reads), python: Pytest(execution) }
     }
-    pub(crate) fn select(&self, kind: &str) -> &dyn Runner {
+}
+
+impl cjin_procedure::Runners for Runners<'_> {
+    fn runner(&self, kind: &str) -> &dyn Runner {
         if kind == "pytest" {
             &self.python
         } else {
             &self.cargo
         }
+    }
+
+    fn prebuild(&self, roots: &[String]) {
+        self.cargo.prebuild_cargo(roots);
+    }
+
+    fn prepare(&self, cases: &[(TestCase, Vec<String>)]) -> Result<BTreeSet<String>, String> {
+        self.cargo.prebuild_selected(cases, 1)
+    }
+
+    fn finish(&self) {
+        self.cargo.finish_builds();
     }
 }

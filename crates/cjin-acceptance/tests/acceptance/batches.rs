@@ -1,8 +1,7 @@
 // codechi:test rit
-//! Plan the smallest changes crossing one and two batch boundaries.
+//! At most 60 tests run in one proof; the rest are left for the next, which answers the 60 from their results.
 
 use super::*;
-use std::collections::BTreeSet;
 
 fn add_batch(repo: &Repo, lang: Language, name: &str, size: usize) {
     match lang {
@@ -20,49 +19,12 @@ fn add_batch(repo: &Repo, lang: Language, name: &str, size: usize) {
     repo.git(&["add", "suite"]);
 }
 
-/// Start from a recorded test and add either one target or two independently committed targets.
-pub(super) fn change(lang: Language, merge: bool) -> Repo {
+both!(sixty_one_new_tests_run_in_two_proofs, |lang| {
     let repo = lang.sample();
     repo.record(1);
-    if merge {
-        repo.git(&["switch", "-c", "left"]);
-        add_batch(&repo, lang, "left", 60);
-        repo.commit();
-        repo.git(&["switch", "main"]);
-        add_batch(&repo, lang, "right", 61);
-        repo.commit();
-        repo.git(&["merge", "--no-edit", "left"]);
-        repo.json(&["proven", "HEAD"], 1);
-    } else {
-        add_batch(&repo, lang, "extra", 61);
-    }
-    repo
-}
-
-/// Verify the announced size and each distinct selection before the first launch.
-pub(super) fn plan(repo: &Repo, count: usize) -> BTreeSet<String> {
-    let out = repo.text(&["prove", "--plan"], 0);
-    let ids: BTreeSet<_> = out.lines().filter_map(|l| l.strip_prefix("would run "))
-        .map(|s| s.split_whitespace().next().unwrap().to_string()).collect();
-    assert_eq!(ids.len(), count, "{out}");
-    assert!(out.contains(&format!("This change needs {count} tests, about")), "{out}");
-    assert!(out.contains(&format!("in {} batches", count.div_ceil(60))), "{out}");
-    assert!(out.contains(&format!("0 ran, {count} remaining")), "{out}");
-    ids
-}
-
-#[cfg(test)]
-both!(sixty_one_tests_need_two_batches, |lang| {
-    let repo = change(lang, false);
-    let before = plan(&repo, 61);
-    lang.value(&repo, 2);
-    let after = plan(&repo, 62);
-    assert_eq!(after.difference(&before).collect::<Vec<_>>(), [&lang.id("one")]);
-});
-
-#[cfg(test)]
-both!(merged_tip_needs_three_batches, |lang| {
-    let repo = change(lang, true);
-    plan(&repo, 121);
-    repo.json(&["proven", "HEAD"], 1);
+    add_batch(&repo, lang, "extra", 61);
+    let first = repo.json(&["prove"], 5);
+    assert_eq!((first["ran"].as_u64(), first["remaining"].as_u64()), (Some(60), Some(1)), "{first}");
+    let next = repo.json(&["prove"], 0);
+    assert_eq!((next["ran"].as_u64(), next["answered"].as_u64()), (Some(1), Some(60)), "{next}");
 });

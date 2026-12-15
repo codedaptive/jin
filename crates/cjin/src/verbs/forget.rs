@@ -39,7 +39,7 @@ pub(crate) fn forget(args: &[String]) -> i32 {
                 keys.push(key.clone());
             }
         }
-        let outcome = cjin_plan::answer_of(&seen).map(|answer| answer.outcome);
+        let outcome = cjin_procedure::answer_of(&seen).map(|answer| answer.outcome);
         match outcome.as_deref() {
             Some("error" | "disputed") => {}
             Some(held) => return Ok(Err(format!("{test} has a {held}. forget clears only an error or a dispute."))),

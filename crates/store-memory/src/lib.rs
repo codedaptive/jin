@@ -67,9 +67,6 @@ impl Observations for Memory {
         let state = self.0.lock().unwrap();
         Ok(state.runs.values().flatten().find(|(obs, _, _)| obs.id == id).map(|r| r.2.clone()))
     }
-    fn all_observations(&self) -> Result<HashMap<Key, Vec<Observation>>, String> {
-        self.observations_where(None)
-    }
     fn observations_of(&self, tests: &[String]) -> Result<HashMap<Key, Vec<Observation>>, String> {
         self.observations_where(Some(tests))
     }

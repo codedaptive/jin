@@ -2,30 +2,30 @@
 
 Each row for both languages names a module under `tests/acceptance`.
 Append `::rust` or `::python` to get the individual case. Each case creates
-its own Git repository and exercises the public command.
+its own Git repository, indexed by Ting, and exercises the public command at level zut. A fixture's test files
+declare their level; `record` is the first proof, a full run, after which each proof runs only what the change needs.
 
 | Condition | Both runners |
 | --- | --- |
 | One changed source selects only its reader | `selection::one_file_selects_only_its_reader` |
 | An unchanged proof runs nothing | `selection::unchanged_proof_runs_nothing` |
-| Returning to either branch reuses its result ID | `selection::returning_to_either_branch_reuses_its_result` |
+| Returning to either branch is answered by its receipt | `selection::returning_to_either_branch_is_answered_by_its_receipt` |
 | Failure is reused until its input changes | `selection::failure_stays_failed_without_rerunning` |
 | Adding a test runs it once and registers it | `selection::new_test_runs_once_and_registers` |
 | Deleting production source names the stranded test and file | `selection::deleted_source_names_the_stranded_test` |
 | Removing a test drops its ID | `selection::removed_test_leaves_the_inventory` |
 | A runtime data edit selects the reader | `runtime::changed_data_reruns_only_its_reader` |
-| A skip is an error and fails the gate | `runtime::skipping_is_an_error_and_never_proves` |
-| A 61-test plan names two batches, and an edit adds just its reader | `batches::sixty_one_tests_need_two_batches` |
-| The merged tip needs three batches and planning cannot prove it | `batches::merged_tip_needs_three_batches` |
+| 61 new tests run 60 and exit 5, then 1 with the 60 answered | `batches::sixty_one_new_tests_run_in_two_proofs` |
 | Tracer startup failure refuses before execution | `runtime::tracer_start_failure_refuses_before_test_execution` |
 | An edit during a run discards its observation | `runtime::editing_an_input_during_the_run_refuses_the_result` |
 | File lookup returns the reader and its result ID | `selection::tests_for_returns_only_the_matching_reader` |
-| Two processes produce conflicting outcomes on the same input | `concurrency::conflicting_writers_leave_a_dispute` |
+| Two processes produce conflicting outcomes on the same input; a full run shows the dispute | `concurrency::conflicting_writers_leave_a_dispute` |
+| A file's cases share one registration; a new isolation runs nothing | `file_recording::the_file_union_reopens_both_cases_once_and_a_new_isolation_reruns_nothing` |
+| A refused editor is held until its input changes | `outputs::next_recording_skips_the_editor_until_its_input_changes`, `outputs::child_refusal_waits_for_changed_input` |
 
 | Condition | Language-specific case |
 | --- | --- |
-| 61 new tests per language run once across exits 5 and 0, including a newly selected reader | `batch-drive` and `batch-drive python` |
-| The merged tip for each language runs 60, 60 and 1, with a closed gate before every batch | `batch-drive` and `batch-drive python` |
+| A Python skip is an error and fails the gate | `runtime::skipping_is_an_error_and_never_proves` |
 | Ignored Rust names appear as findings outside the inventory | `identity::ignored_rust_test_is_a_finding_outside_the_inventory` |
 | A test listing its own directory still depends on the members | `runtime::a_user_listing_in_the_collection_directory_still_counts` |
 | New pytest setup affects an existing test | `runtime::new_conftest_changes_an_existing_test` |
@@ -39,8 +39,8 @@ its own Git repository and exercises the public command.
 | Crate exceeds 20 source files | `feedback::twenty_one_source_files_get_a_split_recommendation` |
 | Recommendations off leaves the finding intact | `feedback::disabling_recommendations_keeps_the_broad_finding` |
 | Duplicate names in separate packages | `identity::equal_names_in_two_cargo_packages_stay_apart`, `identity::equal_names_in_two_python_packages_stay_apart` |
-| Only the Rust unit test needs its test-only module | `identity::a_unit_test_registers_its_test_only_module` |
-| Two individually identified doctests register a documentation include | `identity::doctests_run_alone_and_register_included_examples` |
+| A Rust unit test in a product file is never run and its file is named | `identity::a_unit_test_is_written_in_a_product_file_and_never_runs` |
+| Doctests are written in a product file: never run, named once | `identity::a_doctest_is_written_in_a_product_file_and_never_runs` |
 
 ## Release checks outside the fixture interface
 
@@ -52,3 +52,9 @@ its own Git repository and exercises the public command.
   lost-record injection in procio. Public cjin reports expose test registrations and outcomes.
 - Dan's median of at most 20 tests over the next 20 real changes after recording requires Dan's history.
   A synthetic repository cannot supply that measurement.
+
+## Removed with the recording run and whole-repository planning (k3)
+
+- The batch drive (`batch-drive`), the batch announcement and `proven <commit>` over a merged tip.
+- A changed caller variable (`SSH_AUTH_SOCK`) reopening its reader: only an edit of the code or the test, or of a
+  declared outside file, makes a result stale.

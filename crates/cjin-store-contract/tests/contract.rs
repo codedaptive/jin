@@ -28,13 +28,13 @@ fn concurrent<S: Store>(connect: impl Fn() -> S + Sync) {
             .map(|t| t.join().unwrap())
     });
     assert_ne!(ids[0], ids[1]);
-    let obs = first.all_observations().unwrap();
+    let obs = first.observations_of(&["a".into()]).unwrap();
     let kept = &obs[&("a".into(), "k".into())];
     assert_eq!(kept.len(), 2);
     for (id, result) in ids.iter().zip(["pass", "fail"]) {
         assert!(kept.iter().any(|o| &o.id == id && o.outcome == result));
     }
-    assert_eq!(first.registrations_index().unwrap()["a"].len(), 1);
+    assert_eq!(first.registrations_of(&["a".into()]).unwrap().by_test["a"].len(), 1);
     assert_eq!(first.tests_for_paths("shared", Some("one")).unwrap().len(), 1);
 }
 
@@ -58,10 +58,10 @@ fn forget_only_selected_keys() {
             db.save_run(&run(key, outcome, &[])).unwrap();
         }
         assert_eq!(db.forget_test("a", &["k".into()]).unwrap(), 2);
-        let kept = db.all_observations().unwrap();
+        let kept = db.observations_of(&["a".into()]).unwrap();
         assert_eq!(kept.len(), 1);
         assert_eq!(kept[&("a".into(), "other".into())][0].outcome, "fail");
-        assert_eq!(db.registrations_index().unwrap()["a"].len(), 2);
+        assert_eq!(db.registrations_of(&["a".into()]).unwrap().by_test["a"].len(), 2);
     })
 }
 #[test]
@@ -79,8 +79,9 @@ fn only_a_new_attempt_changes_a_tests_fault_or_retires_its_finding() {
         assert_eq!(previous["b"], "lost");
         assert_eq!(previous["a"], "unseen");
         assert!(db.update_faults(&[], &first).unwrap().is_empty());
-        assert!(db.registrations_index().unwrap().is_empty());
-        assert!(db.all_observations().unwrap().is_empty());
+        let named = ["a".to_string(), "b".into(), "c".into()];
+        assert!(db.registrations_of(&named).unwrap().by_test.is_empty());
+        assert!(db.observations_of(&named).unwrap().is_empty());
         assert!(db.findings().unwrap().is_empty());
     });
 }
@@ -106,7 +107,8 @@ fn learned_programs_are_per_test_and_never_count_as_proof() {
         }
         assert_eq!(db.programs("a").unwrap(), ["bin/tool".into(), "example/tool".into()].into());
         assert!(db.programs("b").unwrap().is_empty());
-        assert!(db.registrations_index().unwrap().is_empty() && db.all_observations().unwrap().is_empty());
+        let named = ["a".to_string(), "b".into()];
+        assert!(db.registrations_of(&named).unwrap().by_test.is_empty() && db.observations_of(&named).unwrap().is_empty());
     });
 }
 
@@ -117,12 +119,14 @@ fn a_pending_diagnosis_is_replaceable_and_never_counts_as_evidence() {
         db.save_pending("a", "child", &[]).unwrap();
         db.save_pending("b", "other", &[]).unwrap();
         db.save_pending("a", "edited", &rows).unwrap();
-        assert_eq!(db.pending_tests().unwrap()["a"], ("edited".into(), rows));
+        let named = ["a".to_string(), "b".into()];
+        assert_eq!(db.pending_of(&named).unwrap()["a"], ("edited".into(), rows));
+        assert_eq!(db.pending_of(&["b".into()]).unwrap().len(), 1);
         assert_eq!(db.findings().unwrap().len(), 2);
-        assert!(db.all_observations().unwrap().is_empty());
-        assert!(db.registrations_index().unwrap().is_empty());
+        assert!(db.observations_of(&named).unwrap().is_empty());
+        assert!(db.registrations_of(&named).unwrap().by_test.is_empty());
         db.clear_pending(&["a"]).unwrap();
-        assert_eq!(db.pending_tests().unwrap().len(), 1);
+        assert_eq!(db.pending_of(&named).unwrap().len(), 1);
         assert_eq!(db.findings().unwrap(), [("pending".into(), "other".into())]);
     });
 }

@@ -52,7 +52,7 @@ impl Cargo<'_> {
             }).collect()
         };
         // An incomplete group can still need its products for the individual retries.
-        if !self.parallel {
+        if !self.parallel.load(std::sync::atomic::Ordering::Relaxed) {
             self.outputs.lock().unwrap_or_else(|e| e.into_inner()).locks
                 .retain(|_, guard| guard.last_use.as_ref() != Some(&cases.last().unwrap().id));
         }

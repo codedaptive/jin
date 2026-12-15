@@ -74,7 +74,7 @@ fn sdk_aliases_and_linker_process_order_preserve_rows_but_a_header_edit_changes_
     use cjin_rows::registration_key;
     artifacts::run_fixture(|runner, case, first, _| {
         let top = first.parent().unwrap().parent().unwrap();
-        let mut build = || {
+        let build = || {
             runner.finish_builds();
             runner.run(case).unwrap().rows
         };

@@ -50,7 +50,9 @@ fn concurrent_results_match_serial_in_plan_order_even_with_a_refusal() {
             response(case).map(|run| vec![run])
         }).unwrap();
         assert_eq!(peak.load(SeqCst), jobs);
-        (report.json(), db.all_registrations().unwrap().by_test, db.registrations_index().unwrap())
+        let ids: Vec<String> = cases().iter().map(|(case, _)| case.id.clone()).collect();
+        let regs = db.registrations_of(&ids).unwrap();
+        (report.json(), regs.by_test, regs.latest_key)
     };
     assert_eq!(collect(1), collect(3));
 }
@@ -75,8 +77,9 @@ fn an_edit_keeps_in_flight_results_and_later_launches() {
     }).unwrap();
     assert_eq!(report.remaining, 2); // The editor and the unknown test.
     assert_eq!(report.ran.iter().map(|r| r.case.id.as_str()).collect::<Vec<_>>(), ["p:0", "p:3", "p:4", "p:5"]);
-    assert_eq!(db.all_observations().unwrap().len(), 4);
-    assert_eq!(db.pending_tests().unwrap()["p:1"], ("edited".into(), vec![Row::new(WT, "file", "after")]));
+    let ids: Vec<String> = cases().iter().map(|(case, _)| case.id.clone()).collect();
+    assert_eq!(db.observations_of(&ids).unwrap().len(), 4);
+    assert_eq!(db.pending_of(&ids).unwrap()["p:1"], ("edited".into(), vec![Row::new(WT, "file", "after")]));
     assert_eq!(report.findings.len(), 4);
     assert!(report.findings[0].contains("p:0.tmp"));
 }
@@ -137,7 +140,7 @@ fn a_recurring_refusal_keeps_the_listing_diagnosis_and_allows_parallel_peers() {
     assert_eq!(report.pending[0].0.id, listing.0.id);
     assert_eq!(report.pending[1].1, ["left child"]);
     assert_eq!(report.refusal.as_deref(), Some("listing refused\nleft child"));
-    assert_eq!(db.pending_tests().unwrap()["p:2"], ("left child".into(), inputs));
+    assert_eq!(db.pending_of(&["p:2".to_string()]).unwrap()["p:2"], ("left child".into(), inputs));
 }
 
 #[path = "parallel/exclusive.rs"]

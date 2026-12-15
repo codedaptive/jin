@@ -8,11 +8,6 @@ use ccsrv_db::Db;
 use cjin_store::*;
 use std::collections::HashMap;
 impl Observations for Database {
-    /// The observations of each (test, key) that are not forgotten, oldest first.
-    fn all_observations(&self) -> Result<HashMap<(String, String), Vec<Observation>>, String> {
-        self.observations_where(None)
-    }
-
     fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Vec<Observation>>, String> {
         let mut out = HashMap::new();
         for test in tests {

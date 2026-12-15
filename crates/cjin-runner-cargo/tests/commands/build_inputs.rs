@@ -110,7 +110,7 @@ fn finishing_the_builds_releases_the_target_while_metadata_stays_cached() {
         tracked: &Default::default(), events: None, tools: None };
     let start = || Cargo::new(ctx, ctx.tracked).with_build_reads(&store);
     let case = TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap();
-    let mut first = start();
+    let first = start();
     first.prebuild_cargo(&["a".into()]);
     let meta = first.workspace_meta("a").unwrap();
     first.run(&case).unwrap();

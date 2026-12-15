@@ -70,11 +70,12 @@ fn fixture(errors: &[(&str, RunError)], expected: &[&str], calls: &[&str], exit:
         Ok(()) => assert_eq!(exit_code(&report, batch.tracer_fault), exit),
         Err(e) => assert_eq!(e, "4:startup failed"),
     }
-    let index = store.registrations_index().unwrap();
-    let observations = store.all_observations().unwrap();
+    let ids: Vec<String> = cases.iter().map(|(case, _)| case.id.clone()).collect();
+    let index = store.registrations_of(&ids).unwrap().latest_key;
+    let observations = store.observations_of(&ids).unwrap();
     assert_eq!((index.len(), observations.len()), (expected.len(), expected.len()));
     for id in expected {
-        let key = &index[*id][0].0;
+        let key = &index[*id];
         assert_eq!(observations[&(id.to_string(), key.clone())][0].outcome, "pass");
     }
     assert_eq!(report.ran.len(), expected.len());

@@ -60,7 +60,8 @@ fn an_untraceable_child_keeps_its_reason_and_later_tests_run() {
         assert_eq!(report.ran.last().unwrap().case.id, "p:5");
         assert_eq!(report.remaining, 1);
         assert_eq!(report.pending[0].1, [message]);
-        assert_eq!(db.pending_tests().unwrap()["p:2"].0, message);
-        assert!(!db.registrations_index().unwrap().contains_key("p:2"));
+        let two = ["p:2".to_string()];
+        assert_eq!(db.pending_of(&two).unwrap()["p:2"].0, message);
+        assert!(!db.registrations_of(&two).unwrap().by_test.contains_key("p:2"));
     }
 }

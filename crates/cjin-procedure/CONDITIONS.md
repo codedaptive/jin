@@ -16,3 +16,4 @@ The one procedure, over the Store, Ting, Repo and Runner interfaces. The tests d
 | `prove` | `full` visits every zone and the repository node and runs tests with no stored result; Ting's silence on interfaces is said once per run, and per test above the zones. | `full_run` |
 | `prove` | `plan` says what would run and why, and runs and writes nothing. | `plan_runs_and_writes_nothing` |
 | `answer_of` | A pass beside a failure or an error is disputed; no observation is no answer. | `run_and_write` |
+| `prove` | A test refused for a reason whose inputs are unchanged is held, not run (exit 3); once they change it runs. | `a_refusal_holds_its_test_until_its_inputs_change` |

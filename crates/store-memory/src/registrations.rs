@@ -2,30 +2,11 @@
 use super::*;
 use std::collections::BTreeSet;
 impl RegistrationIndex for Memory {
-    fn all_registrations(&self) -> Result<Registrations, String> {
-        self.registrations_where(None)
-    }
     fn registrations_of(&self, tests: &[String]) -> Result<Registrations, String> {
         self.registrations_where(Some(tests))
     }
-    fn registrations_index(&self) -> Result<HashMap<String, Vec<(String, i64, i64)>>, String> {
-        let mut out: HashMap<_, Vec<_>> = HashMap::new();
-        for ((test, key), (ms, time)) in &self.0.lock().unwrap().index {
-            out.entry(test.clone()).or_default().push((key.clone(), *ms, *time));
-        }
-        for keys in out.values_mut() {
-            keys.sort_by_key(|k| k.2);
-        }
-        Ok(out)
-    }
     fn rows_of(&self, test: &str, key: &str) -> Result<Vec<Row>, String> {
         Ok(self.0.lock().unwrap().rows.get(&(test.into(), key.into())).cloned().unwrap_or_default())
-    }
-    fn changed_registrations(&self, current: &dyn Fn(&Row) -> String) -> Result<BTreeSet<Key>, String> {
-        let state = self.0.lock().unwrap();
-        let changed: BTreeSet<_> =
-            state.rows.values().flatten().collect::<BTreeSet<_>>().into_iter().filter(|r| current(r) != r.hash).collect();
-        Ok(state.rows.iter().filter(|(_, rows)| rows.iter().any(|r| changed.contains(r))).map(|(k, _)| k.clone()).collect())
     }
 }
 impl Paths for Memory {
@@ -33,8 +14,17 @@ impl Paths for Memory {
         Ok(self.0.lock().unwrap().groups.clone())
     }
     fn tests_for_paths(&self, name: &str, hash: Option<&str>) -> Result<BTreeSet<Key>, String> {
+        self.readers_of(cjin_rows::WT, name, hash)
+    }
+    fn readers(&self, kind: &str, name: &str) -> Result<BTreeSet<Key>, String> {
+        self.readers_of(kind, name, None)
+    }
+}
+
+impl Memory {
+    fn readers_of(&self, kind: &str, name: &str, hash: Option<&str>) -> Result<BTreeSet<Key>, String> {
         let state = self.0.lock().unwrap();
-        let matches = |r: &Row| r.kind == cjin_rows::WT && r.name == name && hash.is_none_or(|h| h == r.hash);
+        let matches = |r: &Row| r.kind == kind && r.name == name && hash.is_none_or(|h| h == r.hash);
         let reads = |r: &Row| {
             matches(r)
                 || r.kind == cjin_rows::GROUP

@@ -51,9 +51,9 @@ fn protected_program_registers_its_own_read() {
     result = subprocess.run(['/usr/bin/sandbox-exec', '-f', 'profile.sb', '/usr/bin/true'])
     assert result.returncode > 0"#);
     repo.record(1);
-    repo.prove(1, &[]);
+    repo.prove(&[]);
     repo.write("profile.sb", "(another invalid profile)");
-    repo.prove(1, &[&Python.id("profile")]);
+    repo.prove(&[&Python.id("profile")]);
 }
 
 /// No diagnostic from the caller can turn a refused launch into proof.
@@ -67,7 +67,7 @@ fn entitled_system_program_names_the_refusal() {
     except PermissionError:
         pass"#);
     repo.commit();
-    let out = repo.json(&["prove"], 3);
+    let out = repo.full(3);
     let reason = out["refusal"].as_str().unwrap();
     assert!(reason.contains("/usr/bin/log") && reason.contains("entitlements"), "{out}");
     assert_eq!(out["ran"], 0);
@@ -86,7 +86,7 @@ fn protected_stdio_read_selects_only_its_reader() {
         assert subprocess.check_output(['/usr/bin/sed', '-n', '1p', 'data.txt']) in (b'one\n', b'two\n')"#);
     repo.record(2);
     repo.write("data.txt", "two\n");
-    repo.prove(2, &[&Python.id("sed")]);
+    repo.prove(&[&Python.id("sed")]);
 }
 
 /// The fixture changes a tracked file only after the reader has consumed its original bytes.
@@ -108,7 +108,7 @@ fn external_edit_holds_only_the_reader_between_two_passing_tests() {
     Python.add(&repo, "z", "", "pass");
     repo.commit();
     let first = thread::scope(|scope| {
-        let running = scope.spawn(|| repo.json(&["prove"], 3));
+        let running = scope.spawn(|| repo.full(3));
         for _ in 0..1000 {
             if marker.is_file() || running.is_finished() { break; }
             thread::sleep(Duration::from_millis(10));
@@ -122,7 +122,7 @@ fn external_edit_holds_only_the_reader_between_two_passing_tests() {
     assert!(reason.to_string().contains("input changed while"), "{first}");
     assert_eq!(first["ran"], 2, "{first}");
     assert_eq!(first["remaining"], 1);
-    let next = repo.json(&["prove"], 3);
+    let next = repo.full(3);
     assert_eq!(next["ran"], 0, "{next}");
     assert_eq!(next["answered"], 2);
     assert_eq!(report::test(&next, &reader)["why"], *reason);
@@ -132,6 +132,6 @@ fn external_edit_holds_only_the_reader_between_two_passing_tests() {
         assert_eq!(report::test(&next, &id)["result_id"], report::test(&first, &id)["result_id"]);
     }
     repo.write("input", "fixed");
-    report::counts(&repo.json(&["prove"], 0), 3, 1);
-    repo.prove(3, &[]);
+    report::counts(&repo.full(0), 1);
+    repo.prove(&[]);
 }

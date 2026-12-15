@@ -1,6 +1,7 @@
 //! Which tests of a node at a level the change needs (rulings 18 to 21).
 use crate::scope::{Changed, Scope};
 use crate::World;
+use cjin_rows::{LIST, OUT, STAT, WT};
 use std::collections::BTreeMap;
 
 /// The tests picked for one node at one level: test files with why each was picked, and test ids an earlier run saw
@@ -32,8 +33,14 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
     for file in changed.files.iter().filter(|f| ours(f)) {
         picked.files.entry(file.clone()).or_default().push("new or changed test file".to_string());
     }
-    for file in changed.files.iter().chain(&changed.outside) {
-        for (test, _) in world.store.tests_for_paths(file, None).map_err(|e| format!("4:{e}"))? {
+    let mut reads = Vec::new();
+    for file in &changed.files {
+        let folder = file.rsplit_once('/').map_or(".", |(folder, _)| folder);
+        reads.extend([(WT, file.as_str(), file), (STAT, file.as_str(), file), (LIST, folder, file)]);
+    }
+    reads.extend(changed.outside.iter().map(|file| (OUT, file.as_str(), file)));
+    for (kind, name, file) in reads {
+        for (test, _) in world.store.readers(kind, name).map_err(|e| format!("4:{e}"))? {
             let why = format!("an earlier run read {file}");
             let reasons = picked.ids.entry(test).or_default();
             if !reasons.contains(&why) {

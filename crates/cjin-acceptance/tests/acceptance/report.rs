@@ -24,18 +24,24 @@ impl Repo {
         report
     }
 
-    /// Establish a known passing inventory before making the change under test.
+    /// Commit, then the first proof: a full run, which runs every test (none has a result yet) and writes the
+    /// receipt the next proofs are taken against.
     pub fn record(&self, count: usize) -> Value {
         self.commit();
-        let report = self.json(&["prove"], 0);
-        counts(&report, count, count);
+        let report = self.full(0);
+        counts(&report, count);
         report
     }
 
-    /// Check the exact set of tests that ran, including the empty set.
-    pub fn prove(&self, inventory: usize, ran: &[&str]) -> Value {
+    /// A full run, asked for by a person: every test, a stored result answering where it still holds.
+    pub fn full(&self, exit: i32) -> Value {
+        self.json(&["prove", "--level", "zut", "--full", "--because", "the fixture asks"], exit)
+    }
+
+    /// Check the exact set of tests that ran, including the empty set. Only the tests the change needs are reported.
+    pub fn prove(&self, ran: &[&str]) -> Value {
         let report = self.json(&["prove"], 0);
-        counts(&report, inventory, ran.len());
+        counts(&report, ran.len());
         for id in ran {
             assert_eq!(test(&report, id)["answered"], false, "{report}");
         }
@@ -43,12 +49,10 @@ impl Repo {
     }
 }
 
-pub(super) fn counts(report: &Value, inventory: usize, ran: usize) {
-    assert_eq!(report["inventory"], inventory, "{report}");
-    assert_eq!(report["answered"], inventory - ran, "{report}");
+/// `ran` tests ran and none is left.
+pub(super) fn counts(report: &Value, ran: usize) {
     assert_eq!(report["ran"], ran, "{report}");
     assert_eq!(report["remaining"], 0, "{report}");
-    assert_eq!(report["tests"].as_array().unwrap().len(), inventory, "{report}");
 }
 
 pub(super) fn test<'a>(report: &'a Value, id: &str) -> &'a Value {

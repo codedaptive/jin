@@ -1,74 +1,56 @@
-//! Check proof without running a test or recording a result.
-
+//! `cjin proven`: whether receipts hold, with nothing run and nothing written.
 use crate::context::open_context;
 use ccsrv_db::OpenMode;
-use cjin_cases::TestCase;
-use cjin_discovery::matching_inventory;
-use cjin_plan::plan;
+use cjin_procedure::World;
 use cjin_report::Report;
-use cjin_rows::RowSource;
-use cjin_store_db::open_store;
+use cjin_repo_git::Git;
+use cjin_store_db::{open_store, store_path};
+use cjin_ting_cli::CliTing;
 
-/// Exit 0 requires an undisputed matching pass for every test. Missing proof exits 1 and faults exit 4.
+/// `proven --level <word> [--zone <name>] [--json]`: exit 0 when every node asked for holds by a receipt that matches
+/// its code, 1 when one does not, 3 for a flag or word not understood, 4 when Jin cannot read.
 pub(crate) fn proven(args: &[String]) -> i32 {
     let json = args.iter().any(|a| a == "--json");
     let mut report = Report::default();
     if let Err(e) = proven_inner(args, &mut report) {
-        return super::problem(report, &e, json, false);
+        return super::problem(report, &e, json, true);
     }
     if json {
         println!("{}", report.json());
-    } else if let Some(why) = report.findings.first() {
-        println!("{why}");
     } else {
-        println!("proven: {} tests pass.", report.answered.len());
+        println!("{}", report.text());
     }
     report.exit
 }
 
-/// A stale listing cannot supply test ids. Keep the matching sources and explain each missing one.
 fn proven_inner(args: &[String], report: &mut Report) -> Result<(), String> {
-    let ctx = match args.iter().find(|a| !a.starts_with("--")) {
-        Some(commit) => crate::context::open_context_at(commit)?,
-        None => open_context()?,
+    let (mut level, mut zone) = (None, None);
+    let mut rest = args.iter();
+    while let Some(arg) = rest.next() {
+        match arg.as_str() {
+            "--json" => {}
+            "--level" => level = rest.next().filter(|w| !w.starts_with("--")).cloned(),
+            "--zone" => zone = Some(rest.next().filter(|w| !w.starts_with("--")).cloned().ok_or("3:--zone needs a zone of jin.toml.")?),
+            other => return Err(format!("3:proven does not take {other}.")),
+        }
+    }
+    let level = level.ok_or("3:proven needs --level <word>, one of jin.toml's levels.")?;
+    let ctx = open_context()?;
+    let empty = store_memory::Memory::default();
+    let db;
+    let store: &(dyn cjin_store::Store + Sync) = if store_path(&ctx.state_folder, &ctx.repo.id).exists() {
+        db = open_store(&ctx.state_folder, &ctx.repo.id, OpenMode::ReadOnly).map_err(|e| format!("4:{e}"))?;
+        &db
+    } else {
+        &empty
     };
-    let db = open_store(&ctx.state_folder, &ctx.repo.id, OpenMode::ReadOnly)?;
-    let mut tests = Vec::new();
-    for runner in &ctx.config.runners {
-        for root in runner.roots.iter().map(|r| &r.path) {
-            let source = format!("{}:{root}", runner.name);
-            let Some(inv) = matching_inventory(&db, &source, &|r| ctx.evaluator.current(r))? else {
-                report
-                    .findings
-                    .push(format!("not proven: the tests of {source} changed since they were listed."));
-                continue;
-            };
-            tests.extend(inv.tests.iter().filter_map(|id| TestCase::parse(id, runner)));
-        }
-    }
-    report.inventory = tests.len();
-    let planned = plan(&|row| ctx.evaluator.current(row), &db, tests)?;
-    report.findings.extend(planned.upgrade_notice());
-    report.answered = planned.answered;
-    report.pending = planned.to_run;
-    report.pending.extend(planned.held);
-    report.remaining = report.pending.len();
-    for (case, why) in &report.pending {
-        report.findings.push(format!(
-            "not proven: {} must run ({}); {} tests in all.",
-            case.id,
-            why.join(", "),
-            report.remaining
-        ));
-    }
-    for (case, answer) in &report.answered {
-        if answer.outcome != "pass" {
-            report.findings.push(format!(
-                "not proven: {} is {} (result {}).",
-                case.id, answer.outcome, answer.result_id
-            ));
-        }
-    }
-    report.exit = i32::from(!report.findings.is_empty());
-    Ok(())
+    let events = |_| (Default::default(), false);
+    let runners = crate::runners::Runners::new(&ctx, store, &events);
+    let ting = CliTing::from_env(&ctx.repo.top);
+    let platform = cjin_evaluator::platform();
+    let world = World {
+        top: &ctx.repo.top, config: &ctx.config, store, ting: &ting, repo: &Git, runners: &runners,
+        rows: &ctx.evaluator, platform: &platform, ready: &|| false,
+    };
+    cjin_procedure::proven(&world, &level, zone.as_deref(), report)
 }

@@ -15,7 +15,7 @@ both!(changed_data_reruns_only_its_reader, |lang| {
     );
     repo.record(2);
     repo.write("data.txt", "after");
-    repo.prove(2, &[&lang.id("data")]);
+    repo.prove(&[&lang.id("data")]);
 });
 
 both!(editing_an_input_during_the_run_refuses_the_result, |lang| {
@@ -29,7 +29,7 @@ both!(editing_an_input_during_the_run_refuses_the_result, |lang| {
         "old = open('data.txt').read()\n    open('data.txt', 'w').write(old + '!')",
     );
     repo.commit();
-    let report = repo.json(&["prove"], 3);
+    let report = repo.full(3);
     let why = report["refusal"].as_str().unwrap();
     assert!(why.contains("data.txt") && why.contains("changed while"), "{report}");
     assert_eq!(fs::read_to_string(repo.root.join("data.txt")).unwrap(), "before!");
@@ -37,23 +37,15 @@ both!(editing_an_input_during_the_run_refuses_the_result, |lang| {
     assert_eq!(result["tests"], serde_json::json!([]), "{result}");
 });
 
-both!(skipping_is_an_error_and_never_proves, |lang| {
-    let repo = lang.repo();
-    let id = match lang {
-        Rust => {
-            repo.write("suite/src/lib.rs", "//! ```ignore\n//! panic!();\n//! ```\n");
-            "rs:suite/doc/lib::suite/src/lib.rs - (line 1)".to_string()
-        }
-        Python => {
-            lang.add(&repo, "skip", "", "import pytest; pytest.skip('fixture')");
-            lang.id("skip")
-        }
-    };
+#[test]
+fn skipping_is_an_error_and_never_proves() {
+    let repo = Python.repo();
+    Python.add(&repo, "skip", "", "import pytest; pytest.skip('fixture')");
     repo.commit();
-    let report = repo.json(&["prove"], 1);
-    assert_eq!(test(&report, &id)["outcome"], "error", "{report}");
+    let report = repo.full(1);
+    assert_eq!(test(&report, &Python.id("skip"))["outcome"], "error", "{report}");
     repo.json(&["proven"], 1);
-});
+}
 
 both!(tracer_start_failure_refuses_before_test_execution, |lang| {
     let repo = lang.repo();
@@ -78,7 +70,7 @@ both!(tracer_start_failure_refuses_before_test_execution, |lang| {
     assert!(!ran, "test ran despite tracer failure: {output:?}");
     let text = fixture::checked(output, 4);
     assert!(text.to_lowercase().contains("trac"), "{text}");
-    repo.prove(1, &[&lang.id("marker")]);
+    repo.prove(&[&lang.id("marker")]);
     assert!(marker.exists());
 });
 

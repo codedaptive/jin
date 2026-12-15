@@ -54,8 +54,6 @@ pub struct SavedRun<'a> {
     pub group: Option<(&'a str, &'a str, &'a [Row])>,
 }
 pub trait Observations {
-    /// The observations of each (test, key) that are not forgotten, oldest first.
-    fn all_observations(&self) -> Result<HashMap<(String, String), Vec<Observation>>, String>;
     /// The observations of each (test, key) of `tests` only that are not forgotten, oldest first.
     fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Vec<Observation>>, String>;
     /// Read the saved runner output by result id. Older results may have lost their logs.
@@ -72,20 +70,17 @@ pub trait Observations {
 pub trait RegistrationIndex {
     /// Only the named tests, including their latest keys and durations.
     fn registrations_of(&self, tests: &[String]) -> Result<Registrations, String>;
-    /// Every registration in the database, read in one pass.
-    fn all_registrations(&self) -> Result<Registrations, String>;
-    /// Each test's registrations as (key, duration in ms, time), newest last.
-    fn registrations_index(&self) -> Result<HashMap<String, Vec<(String, i64, i64)>>, String>;
     /// The rows of one registration.
     fn rows_of(&self, test: &str, key: &str) -> Result<Vec<Row>, String>;
-    /// Evaluate each distinct row once and return the registrations with changed inputs.
-    fn changed_registrations(&self, current: &dyn Fn(&Row) -> String) -> Result<BTreeSet<(String, String)>, String>;
 }
 pub trait Paths {
     /// Every stored group's members, by (name, hash).
     fn all_groups(&self) -> Result<HashMap<(String, String), Vec<Row>>, String>;
     /// Find direct and grouped readers of a path, optionally at one hash.
     fn tests_for_paths(&self, name: &str, hash: Option<&str>) -> Result<BTreeSet<(String, String)>, String>;
+    /// The (test, key) of every registration holding a row of `kind` named `name`, at any hash, directly or through a
+    /// group: the tests an earlier run saw open, probe, list or read it.
+    fn readers(&self, kind: &str, name: &str) -> Result<BTreeSet<(String, String)>, String>;
 }
 pub trait Inventories {
     /// Every inventory stored for `source`, one per registration key.
@@ -105,8 +100,8 @@ pub enum Finding<'a> {
     Event { kind: &'a str, test: &'a str, files: Vec<String>, message: String },
 }
 pub trait History {
-    /// Return the latest recurring refusal and retry conditions for each pending test.
-    fn pending_tests(&self) -> Result<PendingTests, String>;
+    /// The latest recurring refusal and retry conditions of each of `tests` that has one.
+    fn pending_of(&self, tests: &[String]) -> Result<PendingTests, String>;
     /// Replace this test's refusal without creating a registration or observation.
     fn save_pending(&self, test: &str, reason: &str, inputs: &[Row]) -> Result<(), String>;
     /// Retire diagnoses that no longer apply.

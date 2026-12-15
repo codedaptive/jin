@@ -8,8 +8,8 @@ use cjin_store::*;
 use cjin_store_db::open_store;
 use serde_json::json;
 
-/// Prints the tests registered on each file at its current hash, with their newest outcome, opening the
-/// database read-only. `--json` prints `{"version": 1, "tests": [{"test", "file", "result_id", "outcome", "time"}]}`.
+/// Prints the tests registered on each file at its current hash, with their newest outcome, reading only those
+/// tests' history from the database opened read-only. `--json` prints `{"version": 1, "tests": [{"test", "file", "result_id", "outcome", "time"}]}`.
 pub(crate) fn tests_for(args: &[String]) -> i32 {
     let json_out = args.iter().any(|a| a == "--json");
     let files: Vec<&String> = args.iter().filter(|a| !a.starts_with("--")).collect();
@@ -17,7 +17,6 @@ pub(crate) fn tests_for(args: &[String]) -> i32 {
         let repo = open_repo(&std::env::current_dir().map_err(|e| e.to_string())?)?;
         let db = open_store(&crate::context::state_folder()?, &repo.id, OpenMode::ReadOnly)?;
         let evaluator = Evaluator::new(&repo.top);
-        let observations = db.all_observations()?;
         let mut tests = Vec::new();
         let mut seen = std::collections::BTreeSet::new();
         for file in files {
@@ -26,6 +25,7 @@ pub(crate) fn tests_for(args: &[String]) -> i32 {
                 if !seen.insert((row.name.clone(), test.clone())) {
                     continue;
                 }
+                let observations = db.observations_of(std::slice::from_ref(&test))?;
                 let newest = observations.get(&(test.clone(), key)).and_then(|o| o.last().cloned());
                 let (id, outcome) = newest.map_or((String::new(), "none".to_string()), |o| (o.id, o.outcome));
                 tests.push(json!({"test": test, "file": row.name, "result_id": id, "outcome": outcome, "time": 0}));

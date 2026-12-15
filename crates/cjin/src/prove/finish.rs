@@ -1,4 +1,4 @@
-//! What a proof leaves behind: its invocation row, repeated faults, and the batch announcement.
+//! What a proof leaves behind: its invocation row and repeated faults.
 use cjin_report::Report;
 use cjin_store::{History, Invocation};
 
@@ -40,22 +40,4 @@ pub(super) fn repeats(db: &dyn History, faults: &cjin_store::Faults, report: &mu
         }
     }
     db.save_findings(&messages)
-}
-
-/// Announce a multi-batch selection once, in the requested format.
-pub(super) fn announce(args: &super::ProveArgs, report: &mut Report, continuing: impl FnOnce() -> Result<bool, String>,
-    planned: &cjin_plan::Plan, batched: bool) -> Result<(), String> {
-    use cjin_limits::{batch_message, batch_totals};
-    use cjin_report::finish::{changed_files, file_counts};
-    let announce = !planned.to_run.is_empty() && (batched || continuing().map_err(|e| format!("4:{e}"))?);
-    if args.json && announce {
-        let (minutes, count) = batch_totals(&planned.estimate_ms);
-        report.batches = Some(cjin_report::Batches { tests: planned.to_run.len(), minutes, count, files: file_counts(&planned.to_run) });
-    } else if !args.json && announce {
-        let changed = changed_files(&file_counts(&planned.to_run));
-        if let Some(message) = batch_message(&planned.estimate_ms, &changed) {
-            println!("{message}");
-        }
-    }
-    Ok(())
 }

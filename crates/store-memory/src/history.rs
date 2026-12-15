@@ -1,8 +1,9 @@
 //! Pending refusals, faults and the findings shown to the user.
 use super::*;
 impl History for Memory {
-    fn pending_tests(&self) -> Result<PendingTests, String> {
-        Ok(self.0.lock().unwrap().pending.clone())
+    fn pending_of(&self, tests: &[String]) -> Result<PendingTests, String> {
+        let state = self.0.lock().unwrap();
+        Ok(state.pending.iter().filter(|(test, _)| tests.contains(test)).map(|(t, p)| (t.clone(), p.clone())).collect())
     }
     fn save_pending(&self, test: &str, reason: &str, inputs: &[Row]) -> Result<(), String> {
         self.0.lock().unwrap().pending.insert(test.into(), (reason.into(), inputs.to_vec()));

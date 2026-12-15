@@ -1,21 +1,21 @@
 //! `cjin prove`.
-use super::feedback_of::{planned_feedback, ran_feedback};
-use super::{plan, ProveArgs};
-use crate::context::open_context;
+use super::feedback_of::ran_feedback;
+use super::ProveArgs;
+use crate::context::{open_context, Context};
 use ccsrv_db::OpenMode;
-use cjin_discovery::discover_all;
 use cjin_evaluator::platform;
-use cjin_batch::Batch;
 use cjin_feedback::tests_per_package;
 use cjin_limits::{TEST_DEADLINE, WALL};
-use cjin_plan::recheck_answers;
-use cjin_report::{finish::exit_code, Report};
-use cjin_rows::RowSource;
-use cjin_store::*;
-use cjin_store_db::open_store;
+use cjin_procedure::{Ask, World};
+use cjin_report::Report;
+use cjin_repo_git::Git;
+use cjin_store::Store;
+use cjin_store_db::{open_store, store_path};
+use cjin_ting_cli::CliTing;
 use notify::Watcher;
 use std::time::Instant;
-/// Prove the worktree, print the report and return its exit code.
+
+/// Prove the change at `--level`, print the report and return its exit code.
 pub(crate) fn prove(args: &ProveArgs) -> i32 {
     let mut report = Report::default();
     if let Err(message) = prove_inner(args, Instant::now(), &mut report) {
@@ -24,98 +24,50 @@ pub(crate) fn prove(args: &ProveArgs) -> i32 {
     println!("{}", if args.json { report.json() } else { report.text() });
     report.exit
 }
-/// `--level` must name one of `jin.toml`'s levels.
+
+/// With `--plan`, the store is only read (an empty one when the repository has none yet) and nothing runs.
 fn prove_inner(args: &ProveArgs, started: Instant, report: &mut Report) -> Result<(), String> {
     let ctx = open_context()?;
-    if let Some(level) = args.level.as_ref().filter(|level| !ctx.config.levels.contains(level)) {
-        return Err(format!("3:{level} is not one of the levels in jin.toml (levels: {}).", ctx.config.levels.join(", ")));
+    if args.plan {
+        if store_path(&ctx.state_folder, &ctx.repo.id).exists() {
+            let db = open_store(&ctx.state_folder, &ctx.repo.id, OpenMode::ReadOnly).map_err(|e| format!("4:{e}"))?;
+            return prove_with(args, started, report, &ctx, &db);
+        }
+        return prove_with(args, started, report, &ctx, &store_memory::Memory::default());
     }
-    let runners = ctx.config.runners.clone();
     let db = open_store(&ctx.state_folder, &ctx.repo.id, OpenMode::Write).map_err(|e| format!("4:{e}"))?;
-    let mut batch = Batch::default();
-    let result = prove_once(args, started, report, &ctx, &runners, &db, &mut batch);
-    let history = if args.plan { Ok(()) } else { super::finish::repeats(&db, &batch.faults, report) };
-    result.and(history)
+    prove_with(args, started, report, &ctx, &db)
 }
-fn prove_once(
-    args: &ProveArgs, started: Instant, report: &mut Report, ctx: &crate::context::Context,
-    configs: &[cjin_cases::RunnerConfig], db: &cjin_store_db::Database, batch: &mut Batch,
-) -> Result<(), String> {
+
+fn prove_with<S: Store + Sync>(args: &ProveArgs, started: Instant, report: &mut Report, ctx: &Context, db: &S) -> Result<(), String> {
     let changes = cjin_evaluator::watch::Changes::new(&ctx.repo.top)?;
     let error = |e| format!("4:cannot watch {}: {e}", ctx.repo.top.display());
     let mut watch = notify::recommended_watcher(changes.clone()).map_err(error)?;
-    watch.watch(&ctx.repo.top, notify::RecursiveMode::Recursive).map_err(error)?;
+    if !args.plan {
+        watch.watch(&ctx.repo.top, notify::RecursiveMode::Recursive).map_err(error)?;
+    }
     let events = |started| changes.since(started);
-    let mut runners = crate::runners::Runners::new(ctx, db, &events);
-    let (tests, _, ignored, refused) = discover_all(
-        configs, &|kind| runners.select(kind), &|roots| runners.cargo.prebuild_cargo(roots),
-        &|r| ctx.evaluator.current(r), db,
-    )?;
-    if !refused.messages.is_empty() {
-        batch.tracer_fault = refused.tracer_fault;
-        batch.refused += refused.messages.len();
-        report.refusal = Some(refused.messages.join("\n"));
-    }
-    let gone = !refused.findings.is_empty();
-    report.findings.extend(refused.findings);
-    report.pending = refused.pending;
-    report.inventory = tests.len() + report.pending.len();
-    let per_package = tests_per_package(&tests);
-    let mut planned = plan(&|row| ctx.evaluator.current(row), db, tests)?;
-    report.findings.extend(planned.upgrade_notice());
-    report.answered = std::mem::take(&mut planned.answered);
-    let listings = report.pending.len();
-    report.pending.append(&mut planned.held);
-    let blocked = report.pending.len();
-    report.remaining = planned.to_run.len() + blocked;
-    if !args.plan && !planned.retired.is_empty() {
-        db.clear_pending(&planned.retired.iter().map(String::as_str).collect::<Vec<_>>())?;
-    }
-    if let Some(message) = ignored {
-        db.save_finding("ignored", "", &[], &message)?;
-        report.findings.push(message);
-    }
-    let fit = super::prepare::prefix(batch, &runners.cargo, ctx, &mut planned)?;
-    let batched = fit < planned.to_run.len();
-    super::finish::announce(args, report, || db.continuing_proof(), &planned, batched)?;
+    let runners = crate::runners::Runners::new(ctx, db, &events);
+    let ting = CliTing::from_env(&ctx.repo.top);
+    let ready = || started.elapsed() + TEST_DEADLINE <= WALL;
+    let platform = platform();
+    let world = World {
+        top: &ctx.repo.top, config: &ctx.config, store: db, ting: &ting, repo: &Git, runners: &runners,
+        rows: &ctx.evaluator, platform: &platform, ready: &ready,
+    };
+    let ask = Ask {
+        level: args.level.clone(), zone: args.zone.clone(), base: args.base.clone().unwrap_or_else(|| "HEAD".into()),
+        plan: args.plan, full: args.full, because: args.because.clone().unwrap_or_default(),
+    };
+    let proved = cjin_procedure::prove(&world, &ask, report)?;
     if args.plan {
-        runners.cargo.finish_builds();
-        if !args.json {
-            for (case, why) in &planned.to_run {
-                println!("would run {} ({})", case.id, why.join(", "));
-            }
-        }
-        report.feedback = planned_feedback(ctx, db, &planned.to_run, &per_package)?;
-        report.pending.extend(planned.to_run);
-        if report.refusal.is_some() || gone {
-            report.exit = if report.refusal.is_none() { 1 } else { exit_code(report, batch.tracer_fault) };
-        }
         return Ok(());
     }
-    let cases = &planned.to_run[..fit];
-    batch.exclusive = runners.cargo.prebuild_selected(cases, 1)?;
-    let result = batch.run(db, &platform(), cases, report, 1, || started.elapsed() + TEST_DEADLINE <= WALL, |unit| {
-        let case = unit[0];
-        let config = ctx.config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
-        runners.select(&config.kind).run_file(unit)
-    });
-    runners.cargo.finish_builds();
-    report.pending.extend_from_slice(&planned.to_run[fit..]);
-    report.remaining = report.pending.len();
-    result?;
-    report.feedback = if batched {
-        planned_feedback(ctx, db, &planned.to_run, &per_package)?
-    } else {
-        ran_feedback(ctx, db, &report.ran, &per_package)?
-    };
-    ctx.evaluator.forget();
-    let before = report.remaining;
-    recheck_answers(&|r| ctx.evaluator.current(r), db, report)?;
-    batch.refused += report.remaining - before;
-    if blocked > listings && report.remaining == blocked {
-        let held = report.pending[listings..].iter().flat_map(|(_, why)| why.iter().cloned());
-        report.refusal = Some(report.refusal.take().into_iter().chain(held).collect::<Vec<_>>().join("\n"));
+    if let Some(because) = &args.because {
+        db.save_finding("full run", "", &[], because)?;
     }
-    report.exit = if gone && report.refusal.is_none() { 1 } else { exit_code(report, batch.tracer_fault) };
-    super::finish::save_invocation(db, report, batch.refused, started)
+    let tests: Vec<_> = report.answered.iter().map(|(case, _)| case.clone()).chain(report.ran.iter().map(|r| r.case.clone())).collect();
+    report.feedback = ran_feedback(ctx, db, &report.ran, &tests_per_package(&tests))?;
+    super::finish::repeats(db, &proved.faults, report)?;
+    super::finish::save_invocation(db, report, usize::from(report.refusal.is_some()), started)
 }

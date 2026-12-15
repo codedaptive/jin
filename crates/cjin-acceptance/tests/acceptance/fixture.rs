@@ -25,13 +25,24 @@ impl Repo {
         repo.git(&["init", "-b", "main"]);
         repo.git(&["config", "user.name", "Fixture"]);
         repo.git(&["config", "user.email", "fixture@example.invalid"]);
-        repo.write("jin.toml", config);
+        fs::write(repo.root.join(".git/info/exclude"), ".ccting/\n").unwrap();
+        repo.write("jin.toml", &format!("levels=['zut','zit','rit']\n{config}"));
         repo
     }
 
+    /// Writes `text` to `file`; a test file (`tests/<name>.rs`, `test_<name>.py`) first declares its level, zut.
     pub fn write(&self, file: &str, text: &str) {
         let path = self.root.join(file);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let name = file.rsplit('/').next().unwrap();
+        let header = if file.contains("tests/") && name.ends_with(".rs") {
+            "// codechi:test zut\n"
+        } else if name.starts_with("test_") && name.ends_with(".py") {
+            "# codechi:test zut\n"
+        } else {
+            ""
+        };
+        let text = if text.starts_with(header) { text.to_string() } else { format!("{header}{text}") };
         fs::write(path, text).unwrap();
     }
 
@@ -62,10 +73,25 @@ impl Repo {
         cmd
     }
 
+    /// The command `cjin <args>`. `prove` and `proven` are at level zut unless `args` name a level, and Ting's index
+    /// of the fixture is brought up to date first.
     pub fn cjin(&self, args: &[&str]) -> Command {
         let mut cmd = self.command(&env::var("CJIN_BIN").expect("set CJIN_BIN as in README.md"));
         cmd.args(args);
+        if matches!(args.first(), Some(&"prove" | &"proven")) {
+            self.index();
+            if !args.contains(&"--level") {
+                cmd.args(["--level", "zut"]);
+            }
+        }
         cmd
+    }
+
+    /// Ting's index of the fixture, made or synced.
+    pub fn index(&self) {
+        let ting = env::var("CJIN_CCTING").unwrap_or_else(|_| "ccting".into());
+        let verb = if self.root.join(".ccting").is_dir() { "sync" } else { "init" };
+        run(Command::new(ting).arg(verb).arg(&self.root), 0);
     }
 
     pub fn text(&self, args: &[&str], exit: i32) -> String {

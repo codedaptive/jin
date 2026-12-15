@@ -39,3 +39,28 @@ fn base_without_a_revision_is_refused_and_runs_nothing() {
         assert!(String::from_utf8_lossy(&bad.stderr).contains("--base needs a revision"), "{args:?}");
     }
 }
+
+#[test]
+fn prove_needs_a_level_and_full_needs_a_reason() {
+    for (args, needle) in [
+        (&["prove"][..], "prove needs --level <word>"),
+        (&["prove", "--plan"], "prove needs --level <word>"),
+        (&["prove", "--level", "zut", "--full"], "--full needs --because"),
+        (&["prove", "--level", "zut", "--because", "why"], "--full needs --because"),
+        (&["prove", "--level", "zut", "--zone"], "--zone needs a zone"),
+    ] {
+        let bad = cjin().args(args).output().unwrap();
+        assert_eq!(bad.status.code(), Some(3), "{args:?}");
+        assert!(String::from_utf8_lossy(&bad.stderr).contains(needle), "{args:?}: {bad:?}");
+    }
+}
+
+#[test]
+fn proven_needs_a_level_and_show_takes_no_flag() {
+    let proven = cjin().args(["proven"]).output().unwrap();
+    assert_eq!(proven.status.code(), Some(3));
+    assert!(String::from_utf8_lossy(&proven.stderr).contains("proven needs --level <word>"), "{proven:?}");
+    let show = cjin().args(["show", "--gaps"]).output().unwrap();
+    assert_eq!(show.status.code(), Some(3));
+    assert!(String::from_utf8_lossy(&show.stderr).contains("show does not take --gaps"), "{show:?}");
+}

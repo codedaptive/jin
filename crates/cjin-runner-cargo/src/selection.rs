@@ -10,8 +10,8 @@ fn owner(program: &str) -> Option<&str> {
 
 impl Cargo<'_> {
     /// Build the selected tests and their known products. Return the tests that may run nested builds.
-    pub fn prebuild_selected(&mut self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<BTreeSet<String>, String> {
-        self.parallel = jobs > 1;
+    pub fn prebuild_selected(&self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<BTreeSet<String>, String> {
+        self.parallel.store(jobs > 1, std::sync::atomic::Ordering::Relaxed);
         let mut roots = BTreeSet::new();
         for (case, _) in cases {
             if let TestKind::Cargo { root, .. } = &case.kind {

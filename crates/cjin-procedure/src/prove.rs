@@ -15,6 +15,8 @@ pub(crate) struct Run<'a> {
     pub spent: Vec<i64>,
     pub product: BTreeSet<String>,
     pub proved: Proved,
+    /// A listing named a test of a file that no longer exists.
+    pub gone: bool,
 }
 
 /// Proves the change at `ask.level` into `report`, whose exit it sets. Each zone the change touches (every zone with
@@ -25,13 +27,13 @@ pub(crate) struct Run<'a> {
 /// it cannot run.
 pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, String> {
     let scope = Scope::open(world, ask, &mut report.findings)?;
-    let mut run = Run { world, ask, scope, spent: Vec::new(), product: BTreeSet::new(), proved: Proved::default() };
+    let mut run = Run { world, ask, scope, spent: Vec::new(), product: BTreeSet::new(), proved: Proved::default(), gone: false };
     let result = run.walk(report);
     world.runners.finish();
     result?;
     report.remaining = report.pending.len();
     report.inventory = report.answered.len() + report.ran.len() + report.pending.len();
-    report.exit = cjin_report::finish::exit_code(report, run.proved.tracer_fault);
+    report.exit = if run.gone && report.refusal.is_none() { 1 } else { cjin_report::finish::exit_code(report, run.proved.tracer_fault) };
     Ok(run.proved)
 }
 

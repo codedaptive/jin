@@ -17,7 +17,7 @@ fn linked(manifest: &str, library: &str) -> Repo {
 fn change(repo: &Repo, path: &str, after: &str) {
     repo.record(1);
     repo.write(path, after);
-    repo.prove(1, &[&Rust.id("link")]);
+    repo.prove(&[&Rust.id("link")]);
 }
 
 #[test]
@@ -84,12 +84,12 @@ include!("../src/c.rs");
     );
     repo.record(1);
     repo.write("suite/src/d.rs", "const D: u8 = 2;");
-    repo.prove(1, &[]);
+    repo.prove(&[]);
     for name in ["a", "b", "c"] {
         repo.write(
             &format!("suite/src/{name}.rs"),
             &format!("const {}: u8 = 2;", name.to_uppercase()),
         );
-        repo.prove(1, &[&Rust.id("three")]);
+        repo.prove(&[&Rust.id("three")]);
     }
 }

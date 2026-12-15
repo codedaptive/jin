@@ -1,12 +1,18 @@
 # cjin
 
-Program. The binary exports no Rust API. The executable test checks the CLI before a repository is opened.
+Program. The binary exports no Rust API. `prove --level` runs the one procedure (`cjin-procedure`) over this
+repository's store, Ting (`ccting`), git and runners; `proven --level` is its step 1 alone. The executable tests check
+the CLI's flags and refusals; the procedure's rules are tested in `cjin-procedure` and end to end in `cjin-acceptance`.
 
 | Public operation | Condition | Test |
 |---|---|---|
 | `cjin` | Help succeeds. | `version_and_help_identify_the_cargo_release` |
 | `cjin prove --level` | A missing level word exits 3 and explains the flag. | `level_without_a_word_is_refused` |
 | `cjin prove --base` | A missing revision exits 3 and explains the flag; `--base --plan` is that refusal and runs nothing. | `base_without_a_revision_is_refused_and_runs_nothing` |
+| `cjin prove, proven, show` | `prove` and `proven` need `--level`; `--full` needs `--because` and the reverse; `--zone` needs a name; `show` takes no flag. | `prove_needs_a_level_and_full_needs_a_reason`, `proven_needs_a_level_and_show_takes_no_flag` |
+| `cjin prove, proven` | A `jin.toml` that does not parse is exit 4 in JSON. | `plain_config_error_is_json_exit_four_for_prove_and_proven` |
+| `cjin prove, proven` | A level `jin.toml` does not list is refused (exit 3) before anything runs. | `an_unlisted_level_is_refused_before_anything_runs` |
+| `cjin prove, proven --zone` | A zone `jin.toml` does not declare is refused. | `an_undeclared_zone_is_refused` |
 | `cjin forget` | Judges every registration of the test that matches the tree together, reading only that test's history; clears an error or a dispute, keeps a pass or a plain failure and exits 3. | `forget::forget_judges_every_matching_registration_together_and_clears_only_an_error_or_a_dispute` |
 
 ## J4 crate map
@@ -26,7 +32,7 @@ A zero in an adapter or stand-in means the shared suite exercises it. Each crate
 | [cjin-feedback](../cjin-feedback/CONDITIONS.md) | Pure logic | 2 | 4 |
 | [cjin-limits](../cjin-limits/CONDITIONS.md) | Pure logic | 2 | 1 |
 | [cjin-outcome](../cjin-outcome/CONDITIONS.md) | Pure logic | 2 | 2 |
-| [cjin-plan](../cjin-plan/CONDITIONS.md) | Logic | 2 | 4 |
+| [cjin-procedure](../cjin-procedure/CONDITIONS.md) | Logic | 13 | 11 |
 | [cjin-receipt](../cjin-receipt/CONDITIONS.md) | Pure logic | 6 | 2 |
 | [cjin-nodes](../cjin-nodes/CONDITIONS.md) | Pure logic | 6 | 5 |
 | [cjin-repo](../cjin-repo/CONDITIONS.md) | Interface | 2 | 0 |

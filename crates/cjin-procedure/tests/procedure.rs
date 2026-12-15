@@ -145,3 +145,23 @@ fn plan_runs_and_writes_nothing() {
     ]);
     assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap(), None);
 }
+
+#[test]
+fn a_refusal_holds_its_test_until_its_inputs_change() {
+    use cjin_store::History;
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    let inputs = [cjin_rows::Row::new(cjin_rows::WT, "a/data", "1")];
+    repo.edit("a/data", "1");
+    repo.store.save_pending(&id("a/test_one.py"), "a/data changed while it ran", &inputs).unwrap();
+    let (report, proved) = repo.prove("zut", None, false, false);
+    proved.unwrap();
+    assert!(report.ran.is_empty(), "{}", report.text());
+    assert_eq!(report.exit, 3);
+    assert_eq!(report.refusal.as_deref(), Some("a/data changed while it ran"));
+    repo.edit("a/data", "2");
+    let (report, proved) = repo.prove("zut", None, false, false);
+    proved.unwrap();
+    assert_eq!(ran(&report), [id("a/test_one.py")]);
+    assert_eq!(report.exit, 0);
+}

@@ -218,7 +218,7 @@ dependencies = [
  "cjin-execution",
  "cjin-feedback",
  "cjin-limits",
- "cjin-plan",
+ "cjin-procedure",
  "cjin-repo",
  "cjin-repo-git",
  "cjin-report",
@@ -228,11 +228,13 @@ dependencies = [
  "cjin-runner-pytest",
  "cjin-store",
  "cjin-store-db",
+ "cjin-ting-cli",
  "cjin-tracer-procio",
  "cjin-tree",
  "notify",
  "rusqlite",
  "serde_json",
+ "store-memory",
 ]
 
 [[package]]
@@ -339,18 +341,6 @@ dependencies = [
 [[package]]
 name = "cjin-outcome"
 version = "2.0.11"
-
-[[package]]
-name = "cjin-plan"
-version = "2.0.11"
-dependencies = [
- "cjin-cases",
- "cjin-diff",
- "cjin-report",
- "cjin-rows",
- "cjin-store",
- "store-memory",
-]
 
 [[package]]
 name = "cjin-procedure"

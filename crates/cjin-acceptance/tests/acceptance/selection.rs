@@ -7,34 +7,33 @@ both!(one_file_selects_only_its_reader, |lang| {
     lang.add(&repo, "other", "", "pass");
     repo.record(2);
     lang.value(&repo, 2);
-    repo.prove(2, &[&lang.id("one")]);
+    repo.prove(&[&lang.id("one")]);
 });
 
 both!(unchanged_proof_runs_nothing, |lang| {
     let repo = lang.sample();
     repo.record(1);
-    repo.prove(1, &[]);
+    repo.prove(&[]);
 });
 
-both!(returning_to_either_branch_reuses_its_result, |lang| {
+both!(returning_to_either_branch_is_answered_by_its_receipt, |lang| {
     let repo = lang.sample();
-    let main = repo.record(1);
+    repo.record(1);
     repo.git(&["switch", "-c", "other"]);
     lang.value(&repo, 2);
     repo.commit();
-    let id = lang.id("one");
-    let other = repo.prove(1, &[&id]);
-    for (branch, previous) in [("main", main), ("other", other)] {
-        repo.git(&["switch", branch]);
-        let now = repo.prove(1, &[]);
-        assert_eq!(test(&now, &id)["result_id"], test(&previous, &id)["result_id"]);
-    }
+    repo.prove(&[&lang.id("one")]);
+    repo.git(&["switch", "main"]);
+    let main = repo.prove(&[]);
+    assert_eq!(main["receipts"].as_array().unwrap().len(), 1, "{main}");
+    repo.git(&["switch", "other"]);
+    repo.prove(&[]);
 });
 
 both!(failure_stays_failed_without_rerunning, |lang| {
     let repo = lang.sample();
+    repo.record(1);
     lang.value(&repo, -1);
-    repo.commit();
     let first = repo.json(&["prove"], 1);
     let next = repo.json(&["prove"], 1);
     let id = lang.id("one");
@@ -44,15 +43,15 @@ both!(failure_stays_failed_without_rerunning, |lang| {
         assert_eq!(row["answered"], answered, "{report}");
         let message = row["message"].as_str().unwrap();
         let (location, failure) = match lang {
-            Rust => ("one.rs:2:", "assertion failed: VALUE > 0"),
-            Python => ("test_one.py:2", "AssertionError"),
+            Rust => ("one.rs:3:", "assertion failed: VALUE > 0"),
+            Python => ("test_one.py:3", "AssertionError"),
         };
         assert!(message.contains(location) && message.contains(failure), "{message}");
     }
     assert_eq!(first["ran"], 1);
     assert_eq!(next["ran"], 0);
     lang.value(&repo, 1);
-    repo.prove(1, &[&id]);
+    repo.prove(&[]);
 });
 
 both!(new_test_runs_once_and_registers, |lang| {
@@ -60,8 +59,8 @@ both!(new_test_runs_once_and_registers, |lang| {
     repo.record(1);
     lang.add(&repo, "new", "", "pass");
     repo.git(&["add", "suite"]);
-    repo.prove(2, &[&lang.id("new")]);
-    repo.prove(2, &[]);
+    repo.prove(&[&lang.id("new")]);
+    repo.prove(&[]);
 });
 
 both!(deleted_source_names_the_stranded_test, |lang| {
@@ -73,7 +72,7 @@ both!(deleted_source_names_the_stranded_test, |lang| {
     assert!(out.contains(&expected), "{out}");
     let report = repo.json(&["prove"], 1);
     assert_eq!(report.get("refusal"), Some(&serde_json::Value::Null), "{report}");
-    assert!(report["findings"][0].as_str().unwrap().contains(&expected), "{report}");
+    assert!(report["findings"].as_array().unwrap().iter().any(|f| f.as_str().unwrap().contains(&expected)), "{report}");
     assert!(report["tests"].is_array() && report["feedback"].is_array(), "{report}");
 });
 
@@ -86,8 +85,7 @@ both!(removed_test_leaves_the_inventory, |lang| {
         Python => "suite/test_other.py",
     };
     repo.git(&["rm", path]);
-    let report = repo.prove(1, &[]);
-    test(&report, &lang.id("one"));
+    let report = repo.prove(&[]);
     assert!(!report.to_string().contains(&lang.id("other")), "{report}");
 });
 
@@ -105,7 +103,7 @@ both!(tests_for_returns_only_the_matching_reader, |lang| {
 });
 
 // A child writes the exception to stderr. The parent's assertion alone cannot identify the fault.
-both!(child_exception_survives_recording, |lang| {
+both!(child_exception_survives_the_first_proof, |lang| {
     let repo = lang.repo();
     repo.write("child.py", "raise RuntimeError('child failed 36190')\n");
     lang.add(
@@ -116,8 +114,8 @@ both!(child_exception_survives_recording, |lang| {
         "import subprocess, sys\n    assert subprocess.call([sys.executable, 'child.py']) == 0, 'child exit'",
     );
     repo.commit();
-    let first = repo.json(&["prove"], 1);
-    let cached = repo.json(&["prove"], 1);
+    let first = repo.full(1);
+    let cached = repo.full(1);
     let id = lang.id("child");
     let failure = test(&first, &id);
     let answer = test(&cached, &id);
@@ -129,7 +127,8 @@ both!(child_exception_survives_recording, |lang| {
         Rust => "child.rs:",
         Python => "test_child.py:",
     };
-    for text in [failure["message"].as_str().unwrap().to_string(), repo.text(&["prove"], 1), repo.text(&["show"], 0)] {
+    let again = repo.text(&["prove", "--level", "zut", "--full", "--because", "again"], 1);
+    for text in [failure["message"].as_str().unwrap().to_string(), again] {
         for expected in ["RuntimeError: child failed 36190", "child.py\", line 1", "child exit", location] {
             assert!(text.contains(expected), "missing {expected}: {text}");
         }
