@@ -19,7 +19,7 @@ declare their level; `record` is the first proof, a full run, after which each p
 | Tracer startup failure refuses before execution | `runtime::tracer_start_failure_refuses_before_test_execution` |
 | An edit during a run discards its observation | `runtime::editing_an_input_during_the_run_refuses_the_result` |
 | File lookup returns the reader and its result ID | `selection::tests_for_returns_only_the_matching_reader` |
-| Two processes produce conflicting outcomes on the same input; a full run shows the dispute | `concurrency::conflicting_writers_leave_a_dispute` |
+| Two processes produce conflicting outcomes on the same input; `prove` answers the dispute, `proven` holds nothing, `forget` clears it | `concurrency::conflicting_writers_leave_a_dispute` |
 | A file's cases share one registration; a new isolation runs nothing | `file_recording::the_file_union_reopens_both_cases_once_and_a_new_isolation_reruns_nothing` |
 | A refused editor is held until its input changes | `outputs::next_recording_skips_the_editor_until_its_input_changes`, `outputs::child_refusal_waits_for_changed_input` |
 
@@ -39,8 +39,8 @@ declare their level; `record` is the first proof, a full run, after which each p
 | Crate exceeds 20 source files | `feedback::twenty_one_source_files_get_a_split_recommendation` |
 | Recommendations off leaves the finding intact | `feedback::disabling_recommendations_keeps_the_broad_finding` |
 | Duplicate names in separate packages | `identity::equal_names_in_two_cargo_packages_stay_apart`, `identity::equal_names_in_two_python_packages_stay_apart` |
-| A Rust unit test in a product file is never run and its file is named | `identity::a_unit_test_is_written_in_a_product_file_and_never_runs` |
-| Doctests are written in a product file: never run, named once | `identity::a_doctest_is_written_in_a_product_file_and_never_runs` |
+| A Rust unit test in a product file runs as a zut test of its file, with one feedback line on the cost and the fix (ruling 19) | `identity::a_unit_test_in_a_product_file_runs_with_its_feedback_line` |
+| A doctest runs as a test of the product file rustdoc names, said once | `identity::a_doctest_in_a_product_file_runs_with_one_feedback_line` |
 
 ## Release checks outside the fixture interface
 
@@ -58,3 +58,8 @@ declare their level; `record` is the first proof, a full run, after which each p
 - The batch drive (`batch-drive`), the batch announcement and `proven <commit>` over a merged tip.
 - A changed caller variable (`SSH_AUTH_SOCK`) reopening its reader: only an edit of the code or the test, or of a
   declared outside file, makes a result stale.
+
+| Condition | Case |
+| --- | --- |
+| A test whose run leaves no record is retried; the same fault twice is a finding, retired when it completes | `faults::a_missing_record_is_retried_and_the_second_fault_is_a_finding` |
+| Two proofs sharing a Cargo target take turns; the waiter names the holder once, and both pass | `locking::a_shared_target_is_taken_in_turn_and_the_waiter_names_the_holder` |

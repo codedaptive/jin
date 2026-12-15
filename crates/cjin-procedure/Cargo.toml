@@ -20,6 +20,5 @@ cjin-ting = { path = "../cjin-ting" }
 
 [dev-dependencies]
 repo-fake = { path = "../repo-fake" }
-runner-fake = { path = "../runner-fake" }
 store-memory = { path = "../store-memory" }
 ting-fake = { path = "../ting-fake" }

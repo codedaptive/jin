@@ -112,3 +112,26 @@ fn a_missing_or_invalid_input_set_cannot_supply_a_match() {
         assert!(db.rows_of("a", "k").is_err());
     }
 }
+
+#[test]
+fn inputs_kept_in_blocks_are_indexed_on_the_first_writing_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let members = [Row::new(WT, "member", "m")];
+    let rows = [Row::new(WT, "module", "one"), Row::new(cjin_rows::GROUP, "g", "v")];
+    db.save_run(&SavedRun { group: Some(("g", "v", &members)), ..run("k", "pass", &rows) }).unwrap();
+    drop(db);
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    let mut read = sql.prepare("SELECT kind, name, hash FROM input_rows ORDER BY position").unwrap();
+    let triples: Vec<[String; 3]> = read.query_map([], |r| Ok([r.get(0)?, r.get(1)?, r.get(2)?])).unwrap().map(Result::unwrap).collect();
+    drop(read);
+    let block = serde_json::to_string(&triples).unwrap();
+    sql.execute("INSERT INTO input_blocks (id, data) VALUES (0, ?1)", [block]).unwrap();
+    sql.execute_batch("DELETE FROM input_rows; DELETE FROM input_members;").unwrap();
+    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let readers = [("a".to_string(), "k".to_string())].into();
+    assert_eq!(db.tests_for_paths("module", Some("one")).unwrap(), readers);
+    assert_eq!(db.tests_for_paths("member", None).unwrap(), readers);
+    assert_eq!(db.rows_of("a", "k").unwrap(), rows);
+    assert_eq!(db.groups_of(&[("g".into(), "v".into())]).unwrap()[&("g".into(), "v".into())], members);
+}

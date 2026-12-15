@@ -102,3 +102,19 @@ fn a_declaration_wins_over_lock_toolchain_and_every_exclusion() {
         assert_ne!(eval.current(&row), row.hash, "{row:?}");
     }
 }
+
+#[test]
+fn a_declared_file_the_command_created_is_still_a_row() {
+    let tmp = tempfile::tempdir().unwrap();
+    let top = tmp.path().canonicalize().unwrap();
+    std::fs::write(top.join("made.bin"), "made").unwrap();
+    let declared = ["made.bin".to_string()];
+    let created = [top.join("made.bin")].into();
+    let reads = [top.join("made.bin")].into();
+    let plain = Evaluator::new(&top);
+    assert!(plain.rows_from_reads(&reads, &Default::default(), &Default::default(), &created).rows.is_empty());
+    let eval = Evaluator::new(&top).with_outside(&declared);
+    let read = eval.rows_from_reads(&reads, &Default::default(), &Default::default(), &created);
+    assert_eq!(read.rows.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["made.bin"]);
+    assert!(read.outputs.is_empty());
+}

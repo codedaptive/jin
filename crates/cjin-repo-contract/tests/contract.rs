@@ -146,3 +146,36 @@ fn an_unreadable_file_is_an_error_never_absent() {
         assert!(error.contains("zone/edited cannot be read"), "{error}");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn a_link_whose_target_is_missing_is_an_error_never_a_state() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    states_fixture(top);
+    std::os::unix::fs::symlink("nowhere", top.join("zone/dangling")).unwrap();
+    let error = Git.file_states(top).unwrap_err();
+    assert!(error.contains("zone/dangling is a link to nowhere, which cannot be reached"), "{error}");
+}
+
+#[test]
+fn a_revisions_paths_are_read_as_git_stores_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    let odd = ["zone/caf\u{e9}.txt", "zone/two words", "zone/quote\"d"];
+    std::fs::create_dir_all(top.join("zone")).unwrap();
+    for name in odd {
+        std::fs::write(top.join(name), name).unwrap();
+    }
+    git(top, &["init", "-q"]);
+    git(top, &["add", "."]);
+    git(top, &["commit", "-q", "-m", "odd"]);
+    let states = Git.file_states_at(top, "HEAD").unwrap();
+    assert_eq!(states.0.keys().map(String::as_str).collect::<Vec<_>>(), {
+        let mut sorted = odd.to_vec();
+        sorted.sort();
+        sorted
+    });
+    let tree = cjin_repo_git::read_tree(top, "HEAD").unwrap();
+    assert!(odd.iter().all(|name| tree.states.contains_key(*name)), "{:?}", tree.states.keys());
+}

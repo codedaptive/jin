@@ -27,19 +27,21 @@ fn equal_names_in_two_python_packages_stay_apart() {
 }
 
 #[test]
-fn a_unit_test_is_written_in_a_product_file_and_never_runs() {
+fn a_unit_test_in_a_product_file_runs_with_its_feedback_line() {
     let repo = Rust.repo();
     repo.write("suite/src/lib.rs", "#[cfg(test)] mod checks;\npub const N: usize = 1;");
     repo.write("suite/src/checks.rs", "#[test] fn unit() { assert_eq!(super::N, 1); }");
     Rust.add(&repo, "integration", "assert_eq!(suite::N, 1);", "");
-    let report = repo.record(1);
-    let not_run = report["not_run"].to_string();
-    assert!(not_run.contains("suite/src/checks.rs: a test written inside a product file is never run"), "{report}");
-    assert!(!report.to_string().contains("rs:suite/unit/suite::checks::unit\",\"result_id"), "{report}");
+    let report = repo.record(2);
+    assert_eq!(report::test(&report, "rs:suite/unit/suite::checks::unit")["outcome"], "pass", "{report}");
+    let findings = report["findings"].to_string();
+    assert!(findings.contains("suite/src/checks.rs holds 1 tests inside product code; they run as zut tests of the file"), "{report}");
+    assert!(findings.contains("#[cfg(test)] mod tests;"), "{report}");
+    assert_eq!(report["exit"], 0);
 }
 
 #[test]
-fn a_doctest_is_written_in_a_product_file_and_never_runs() {
+fn a_doctest_in_a_product_file_runs_with_one_feedback_line() {
     let repo = Rust.repo();
     repo.write(
         "suite/src/lib.rs",
@@ -48,9 +50,10 @@ pub const N: usize = 1;"#,
     );
     repo.write("suite/guide.md", "```rust\nassert_eq!(suite::N, 1);\n```\n");
     Rust.add(&repo, "integration", "assert_eq!(suite::N, 1);", "");
-    let report = repo.record(1);
-    let not_run: Vec<&str> = report["not_run"].as_array().unwrap().iter().map(|l| l.as_str().unwrap()).collect();
-    assert_eq!(not_run.iter().filter(|l| l.contains("a test written inside a product file is never run")).count(), 1, "{report}");
+    let report = repo.record(2);
+    let findings: Vec<&str> = report["findings"].as_array().unwrap().iter().map(|l| l.as_str().unwrap()).collect();
+    assert_eq!(findings.iter().filter(|l| l.contains("tests inside product code")).count(), 1, "{report}");
+    assert!(findings.iter().any(|l| l.starts_with("suite/src/lib.rs holds 1 tests inside product code")), "{report}");
 }
 
 #[test]

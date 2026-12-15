@@ -3,6 +3,7 @@
 mod fixture;
 use fixture::Fixture;
 mod forget;
+mod read_only;
 
 #[test]
 fn plain_config_error_is_json_exit_four_for_prove_and_proven() {

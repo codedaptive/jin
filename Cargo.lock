@@ -359,7 +359,6 @@ dependencies = [
  "cjin-store",
  "cjin-ting",
  "repo-fake",
- "runner-fake",
  "store-memory",
  "ting-fake",
 ]
@@ -494,6 +493,7 @@ dependencies = [
  "cjin-store",
  "cjin-store-db",
  "rusqlite",
+ "serde_json",
  "store-memory",
  "tempfile",
 ]

@@ -1,7 +1,8 @@
 # cjin-procedure
 
 The one procedure, over the Store, Ting, Repo and Runner interfaces. The tests drive it with `store-memory`,
-`ting-fake`, `repo-fake` and `runner-fake` (`tests/stand_ins`).
+`ting-fake`, `repo-fake` and a stand-in runner (`tests/stand_ins`); since they reach other zones' implementations they
+are `rit`.
 
 | Public operation | Condition | Test |
 |---|---|---|
@@ -11,9 +12,20 @@ The one procedure, over the Store, Ting, Repo and Runner interfaces. The tests d
 | `prove` | A level that does not hold writes no receipt and blocks every level above it, the repository's too; the output says which blocked which, after what ran. | `block` |
 | `prove` | A zone with no changed file is not visited, and the count is given. | `untouched_zone_not_visited` |
 | `prove` | A test with no stored result that the change does not reach is left alone; the receipt is still written. | `no_result_not_run` |
-| `prove` | An undeclared test file the change reaches is refused (exit 3) with the line to add; nothing runs. | `undeclared_refused` |
+| `prove` | An undeclared test file (the runner lists tests in it, it declares nothing) the change reaches is refused (exit 3) with the line to add, before anything runs. | `undeclared_refused` |
 | `prove` | Ting's incomplete answer is refused with its reason and the fix; another note is printed and the run goes on. | `ting_incomplete_refused` |
 | `prove` | `full` visits every zone and the repository node and runs tests with no stored result; Ting's silence on interfaces is said once per run, and per test above the zones. | `full_run` |
 | `prove` | `plan` says what would run and why, and runs and writes nothing. | `plan_runs_and_writes_nothing` |
 | `answer_of` | A pass beside a failure or an error is disputed; no observation is no answer. | `run_and_write` |
 | `prove` | A test refused for a reason whose inputs are unchanged is held, not run (exit 3); once they change it runs. | `a_refusal_holds_its_test_until_its_inputs_change` |
+| `prove` | Ruling 30: only the zones the change touches are looked at: a bad declaration, an undeclared file or a reached test in another zone is not read, checked, listed or refused. | `r30_nothing_outside_the_scope_is_read_checked_or_refused` |
+| `prove` | Ruling 31: a file Ting lists by its path alone, in which the runner lists no test, is no test file and refuses nothing. | `r31_a_path_guess_never_makes_a_test_file` |
+| `prove` | Ruling 32: a stored result answers a test Ting reaches only when recorded at the current content of each changed file that reaches it, whatever it read; a read in another zone never makes it stale and is reported; the same code and the same failure is not run again. | `r32_tings_reach_alone_makes_a_result_stale_and_the_same_failure_is_not_run_again` |
+| `prove` | Ruling 33: a test picked by its recorded reads alone runs by its own id; the other tests of its file keep their results. | `r33_a_test_picked_by_its_reads_runs_alone` |
+| `prove` | Ruling 34: a receipt says whether it stands for every test; a full run trusts only one that does; a level with no test holds and says so; a test the runner gives no result for is never a pass. | `r34_a_receipt_says_what_it_stands_for_and_a_missing_result_is_never_a_pass` |
+| `prove` | Ruling 35: a failure recorded for a test removes the receipts that stood on it and every one above; the next proof trusts none of them. | `r35_a_failure_removes_every_receipt_that_stood_on_it` |
+| `prove` | Ruling 36: a declared level `levels` does not list is refused, naming the file and the listed words. | `r36_a_declared_level_not_listed_is_refused_in_scope` |
+| `prove` | Ruling 37: `full` with a zone runs every test of that zone and nothing else. | `r37_a_full_run_of_one_zone` |
+| `prove` | Ruling 38: `plan` lists, runs and writes nothing. | `r38_plan_lists_runs_and_writes_nothing` |
+| `prove` | Ruling 19: a test inside a product file runs as a test of the lowest level of its file, with one feedback line per file on the cost and the fix; the exit is unchanged. | `r19_a_test_inside_a_product_file_runs_with_its_feedback_line` |
+| `prove` | Ruling 20: the change is taken against a zone's receipt, so a commit made without proving still touches the zone. | `r20_a_commit_made_without_proving_still_touches_the_zone` |

@@ -40,6 +40,8 @@ mod identity;
 mod runtime;
 mod outputs;
 mod children;
+mod faults;
+mod locking;
 
 /// Only sandbox-exec opens the profile. An invalid profile stops before applying a sandbox.
 #[cfg(target_os = "macos")]

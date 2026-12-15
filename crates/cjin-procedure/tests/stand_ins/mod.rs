@@ -1,11 +1,11 @@
-// codechi:test zut
+// codechi:test rit
 //! A small repository behind the stand-ins: zones `a` and `b`, a file in no zone, tests at three levels.
-use cjin_cases::{JinConfig, RunnerConfig, ZoneConfig};
+use cjin_cases::{JinConfig, RunnerConfig, TestCase, ZoneConfig};
 use cjin_procedure::{prove, Ask, Proved, Runners, World};
 use cjin_repo::FileStates;
 use cjin_report::Report;
 use cjin_rows::{ReadRows, Row, RowSource, WT};
-use cjin_runner::{RunError, Runner, TestRun};
+use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
 use cjin_ting::{Note, Reach, TestFile};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -27,10 +27,18 @@ pub fn id(file: &str) -> String {
 pub struct Repo {
     pub states: BTreeMap<String, String>,
     pub base: BTreeMap<String, String>,
+    /// Test files Ting lists with no declaration, and with a declared word of their own.
     pub undeclared: Vec<String>,
+    pub declared: Vec<(String, String)>,
     pub reaches: BTreeMap<String, Vec<String>>,
     pub notes: Vec<Note>,
     pub outcomes: BTreeMap<String, String>,
+    /// Besides its own file, the files each test reads; a test not named reads its zone's `src.py`.
+    pub reads: BTreeMap<String, Vec<String>>,
+    /// Tests the runner lists but gives no result for.
+    pub silent: Vec<String>,
+    /// The file of each cargo-style test (`rs:`), written inside product code.
+    pub inline: BTreeMap<String, String>,
     pub store: Memory,
 }
 
@@ -46,7 +54,10 @@ impl Repo {
             ("b/src.py".to_string(), vec!["b/test_b.py".to_string(), "top/test_all.py".into()]),
         ].into();
         let outcomes = TESTS.iter().map(|(f, _)| (id(f), "pass".to_string())).collect();
-        Repo { base: states.clone(), states, undeclared: Vec::new(), reaches, notes: Vec::new(), outcomes, store: Memory::default() }
+        Repo {
+            base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), outcomes,
+            reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), store: Memory::default(),
+        }
     }
 
     /// Edits `file` in the worktree.
@@ -56,15 +67,10 @@ impl Repo {
 
     /// Proves at `level` with `--base HEAD`, and `zone`, `plan` and `full` as given.
     pub fn prove(&self, level: &str, zone: Option<&str>, plan: bool, full: bool) -> (Report, Result<Proved, String>) {
-        let mut config = JinConfig {
-            levels: ["zut", "zit", "rit"].map(String::from).to_vec(),
-            zones: ["a", "b"].iter().map(|z| ZoneConfig { name: z.to_string(), paths: vec![z.to_string()] }).collect(),
-            ..JinConfig::default()
-        };
-        let roots = ["a", "b", "top"].iter().map(|r| (*r).into()).collect();
-        config.runners.push(RunnerConfig { name: "py".into(), kind: "pytest".into(), roots, program: None });
+        let config = self.config();
         let mut files: Vec<TestFile> = TESTS.iter().map(|(f, l)| TestFile { path: f.to_string(), level: Some(l.to_string()) }).collect();
         files.extend(self.undeclared.iter().map(|f| TestFile { path: f.clone(), level: None }));
+        files.extend(self.declared.iter().map(|(f, l)| TestFile { path: f.clone(), level: Some(l.clone()) }));
         let level_of = |test: &String| files.iter().find(|f| f.path == *test).and_then(|f| f.level.clone());
         let reaches = self.reaches.iter().map(|(file, tests)| {
             let tests = tests.iter().map(|t| (t.clone(), level_of(t))).collect();
@@ -74,15 +80,7 @@ impl Repo {
         let repo = repo_fake::Fake(
             Default::default(), FileStates(self.states.clone()), [("HEAD".to_string(), FileStates(self.base.clone()))].into(),
         );
-        let results = self.outcomes.iter().map(|(test, outcome)| {
-            let file = test.trim_start_matches("py:").split("::").next().unwrap();
-            let zone_source = format!("{}/src.py", file.split('/').next().unwrap());
-            let rows = [file.to_string(), zone_source].iter().map(|f| Row::new(WT, f.as_str(), self.state(f))).collect();
-            let run = TestRun { leftovers: vec![], input_gap: 0, outcome: outcome.clone(), why: String::new(), output: String::new(),
-                duration_ms: 5, rows, group: None };
-            (test.clone(), Ok::<TestRun, RunError>(run))
-        }).collect();
-        let runners = Fakes(runner_fake::Fake { results, ..Default::default() });
+        let runners = Fakes { results: self.results(), inline: self.inline.clone() };
         let rows = States(self.states.clone(), PathBuf::from("/repo"));
         let world = World {
             top: Path::new("/repo"), config: &config, store: &self.store, ting: &ting, repo: &repo, runners: &runners,
@@ -92,6 +90,37 @@ impl Repo {
         let mut report = Report::default();
         let proved = prove(&world, &ask, &mut report);
         (report, proved)
+    }
+
+    /// `jin.toml`: levels zut, zit, rit; zones `a` and `b`; a pytest runner (`py`) over `a`, `b` and `top`, and a
+    /// cargo runner (`rs`) over `a`.
+    fn config(&self) -> JinConfig {
+        let mut config = JinConfig {
+            levels: ["zut", "zit", "rit"].map(String::from).to_vec(),
+            zones: ["a", "b"].iter().map(|z| ZoneConfig { name: z.to_string(), paths: vec![z.to_string()] }).collect(),
+            ..JinConfig::default()
+        };
+        let roots = ["a", "b", "top"].iter().map(|r| (*r).into()).collect();
+        config.runners.push(RunnerConfig { name: "py".into(), kind: "pytest".into(), roots, program: None });
+        config.runners.push(RunnerConfig { name: "rs".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None });
+        config
+    }
+
+    /// Each test's run: its outcome, and as its rows its own file and what it reads, at their states now.
+    fn results(&self) -> BTreeMap<String, Result<TestRun, RunError>> {
+        let mut results: BTreeMap<String, Result<TestRun, RunError>> = self.outcomes.iter().map(|(test, outcome)| {
+            let file = self.inline.get(test).cloned().unwrap_or_else(|| test.trim_start_matches("py:").split("::").next().unwrap().to_string());
+            let zone_source = format!("{}/src.py", file.split('/').next().unwrap());
+            let read = self.reads.get(test).cloned().unwrap_or_else(|| vec![zone_source]);
+            let rows = std::iter::once(&file).chain(&read).map(|f| Row::new(WT, f.as_str(), self.state(f))).collect();
+            let run = TestRun { leftovers: vec![], input_gap: 0, outcome: outcome.clone(), why: String::new(), output: String::new(),
+                duration_ms: 5, rows, group: None };
+            (test.clone(), Ok(run))
+        }).collect();
+        for test in &self.silent {
+            results.insert(test.clone(), Err(RunError::unknown(test)));
+        }
+        results
     }
 
     fn state(&self, file: &str) -> String {
@@ -104,15 +133,38 @@ pub fn ran(report: &Report) -> Vec<String> {
     report.ran.iter().map(|r| r.case.id.clone()).collect()
 }
 
-struct Fakes(runner_fake::Fake);
+/// One runner for both kinds: each root lists the tests whose ids name it; a cargo-style test is written in the
+/// product file `inline` names.
+struct Fakes {
+    results: BTreeMap<String, Result<TestRun, RunError>>,
+    inline: BTreeMap<String, String>,
+}
 
 impl Runners for Fakes {
     fn runner(&self, _: &str) -> &dyn Runner {
-        &self.0
+        self
     }
 }
 
-/// Every worktree row's state is the repository's.
+impl Runner for Fakes {
+    fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
+        let tests = self.results.keys().filter(|id| {
+            let rest = id.strip_prefix(&format!("{}:", runner.name));
+            rest.is_some_and(|rest| rest.starts_with(&format!("{root}/")))
+        }).cloned().collect();
+        Ok(Discovery { ignored: Vec::new(), rows: Vec::new(), tests })
+    }
+
+    fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
+        cases.iter().map(|case| self.results.get(&case.id).cloned().unwrap_or_else(|| Err(RunError::unknown(&case.id)))).collect()
+    }
+
+    fn file_of(&self, case: &TestCase) -> Result<String, String> {
+        Ok(self.inline.get(&case.id).cloned().unwrap_or_else(|| case.file()))
+    }
+}
+
+/// Every worktree row's state is the repository's; a declaration (`decl`) never changes.
 struct States(BTreeMap<String, String>, PathBuf);
 
 impl RowSource for States {
@@ -130,6 +182,9 @@ impl RowSource for States {
         Row::new(kind, name, self.0.get(name).cloned().unwrap_or_else(|| "-".into()))
     }
     fn current(&self, row: &Row) -> String {
+        if row.kind == cjin_rows::DECL {
+            return row.hash.clone();
+        }
         self.now(&row.kind, &row.name).hash
     }
     fn list_rows(&self, _: &str) -> Vec<Row> {
