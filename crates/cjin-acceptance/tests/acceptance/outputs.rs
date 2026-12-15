@@ -106,3 +106,21 @@ both!(child_refusal_waits_for_changed_input, |lang| {
     repo.prove(3, &[&lang.id("child")]);
     assert!(!repo.text(&["show", "--gaps"], 0).contains(why));
 });
+
+#[test]
+fn python_bytecode_creation_and_replacement_keep_the_package_proven() {
+    let repo = Python.repo();
+    repo.write("lib/dan/pool.py", "VALUE = 1");
+    Python.add(&repo, "cache", "", r#"import os, sys, py_compile
+    assert sys.pycache_prefix == os.environ['PYTHONPYCACHEPREFIX']
+    assert sys.pycache_prefix.endswith('/state/' + os.path.basename(os.path.dirname(sys.pycache_prefix)) + '/pycache')
+    assert 'pool.py' in os.listdir('lib/dan')
+    py_compile.compile('lib/dan/pool.py', cfile='lib/dan/__pycache__/pool.pyc', doraise=True)"#);
+    repo.record(1);
+    let file = repo.root.join("lib/dan/__pycache__/pool.pyc");
+    let before = fs::read(&file).unwrap();
+    repo.write("lib/dan/pool.py", "VALUE = 200");
+    repo.prove(1, &[&Python.id("cache")]);
+    assert_ne!(fs::read(file).unwrap(), before);
+    repo.prove(1, &[]);
+}

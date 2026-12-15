@@ -26,10 +26,10 @@ impl Changes {
     pub fn take(&self) -> (BTreeSet<String>, bool) {
         std::thread::sleep(std::time::Duration::from_millis(60));
         let set = std::mem::take(&mut *self.changed.lock().unwrap_or_else(|e| e.into_inner()));
-        (set.into_keys().collect(), self.lost.load(Ordering::SeqCst))
+        (set.into_keys().filter(|p| !Path::new(p).ends_with(cjin_tree::BYTECODE_CACHE)).collect(), self.lost.load(Ordering::SeqCst))
     }
 
-    /// Each overlapping test sees every path changed since its own start.
+    /// Include cache directory events so overlapping tests can account for the parent's timestamp.
     pub fn since(&self, started: SystemTime) -> (BTreeSet<String>, bool) {
         std::thread::sleep(std::time::Duration::from_millis(60));
         let set = self.changed.lock().unwrap_or_else(|e| e.into_inner());
@@ -44,14 +44,14 @@ impl EventHandler for Changes {
             // A rescan request names the folder whose events were dropped: one inside build output or git's own
             // folders loses nothing Jin reads; anywhere else (or with no folder named) the proof is void.
             Ok(event) if event.need_rescan() => {
-                if event.paths.is_empty() || event.paths.iter().any(|path| relevant(&self.root, path).is_some() || path == &self.root) {
+                if event.paths.is_empty() || event.paths.iter().any(|path| relevant(&self.root, path, false).is_some() || path == &self.root) {
                     self.lost.store(true, Ordering::SeqCst)
                 }
             }
             Ok(event) if !event.kind.is_access() => {
                 let mut set = self.changed.lock().unwrap_or_else(|e| e.into_inner());
                 let now = SystemTime::now();
-                set.extend(event.paths.iter().filter_map(|path| relevant(&self.root, path)).map(|path| (path, now)));
+                set.extend(event.paths.iter().filter_map(|path| relevant(&self.root, path, true)).map(|path| (path, now)));
             }
             Ok(_) => {}
             Err(_) => self.lost.store(true, Ordering::SeqCst),
@@ -60,12 +60,12 @@ impl EventHandler for Changes {
 }
 
 /// `path` relative to the worktree, or None for git's and jj's folders, build output and bytecode caches.
-fn relevant(top: &Path, path: &Path) -> Option<String> {
+fn relevant(top: &Path, path: &Path, include_cache_dir: bool) -> Option<String> {
     let rel = path.strip_prefix(top).ok()?.to_string_lossy().replace('\\', "/");
     let first = rel.split('/').next().unwrap_or("");
     let noise = [".git", ".jj", "target"].contains(&first)
         || first.starts_with("target-")
         || rel.contains("/target/")
-        || rel.split('/').any(cjin_tree::python_cache);
+        || (rel.split('/').any(cjin_tree::python_cache) && !(include_cache_dir && path.ends_with(cjin_tree::BYTECODE_CACHE)));
     (!noise && !rel.is_empty()).then_some(rel)
 }

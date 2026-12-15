@@ -26,7 +26,8 @@ extern "C" fn init() {
             return;
         };
         let tools = env::var_os("JIN_TOOLS").filter(|dir| !dir.is_empty()).map(PathBuf::from);
+        let unseen = env::var_os("JIN_UNSEEN");
         let reports = env::split_paths(&reports).filter(|p| !p.as_os_str().is_empty()).map(Report::start).collect();
-        let _ = CONFIG.set(Config { library: PathBuf::from(OsStr::from_bytes(library)), reports, tools });
+        let _ = CONFIG.set(Config { library: PathBuf::from(OsStr::from_bytes(library)), reports, tools, unseen });
     });
 }

@@ -4,7 +4,7 @@ use cjin_store::{Batches, Inventories, RegistrationIndex};
 
 #[cfg(target_os = "macos")]
 #[test]
-fn entitled_launchctl_refuses_only_its_listing_and_can_be_retried() {
+fn entitled_log_refuses_only_its_listing_and_can_be_retried() {
     let fixture = Fixture::new();
     fixture.pytest(1, "pass");
     let program = fixture.0.join("runner");
@@ -12,7 +12,7 @@ fn entitled_launchctl_refuses_only_its_listing_and_can_be_retried() {
     let listing = original.replace("    for i in range", r#"    if sys.argv[-1] == 'integration':
         import subprocess
         try:
-            subprocess.run(['/bin/launchctl', 'help'])
+            subprocess.run(['/usr/bin/log', 'help'])
         except OSError:
             pass
         print("CJIN_NODE integration.py::test_launch")
@@ -26,7 +26,7 @@ fn entitled_launchctl_refuses_only_its_listing_and_can_be_retried() {
     assert_eq!(report["remaining"], 1);
     assert_eq!(report["tests"][1]["test"], "p:integration.py::test_launch");
     let message = report["refusal"].as_str().unwrap();
-    for part in ["integration", "/bin/launchctl", "entitlements"] {
+    for part in ["integration", "/usr/bin/log", "entitlements"] {
         assert!(message.contains(part), "{message}");
     }
     assert_eq!(report["tests"][1]["why"][0], message);
@@ -99,4 +99,42 @@ fn recording_without_a_worker_setting_gives_each_test_exclusive_use() {
         .args(["prove", "--record", "--json"]).output().unwrap();
     assert!(out.status.success(), "{out:?}");
     assert_eq!(serde_json::from_slice::<Value>(&out.stdout).unwrap()["ran"], 6);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn accepted_utilities_run_before_copying_in_collection_and_in_a_clean_child() {
+    let fixture = Fixture::new();
+    fixture.pytest(1, "pass");
+    let program = fixture.0.join("runner");
+    // The sandbox can deny ps itself. execve records the requested image even then.
+    // A copy failure would instead refuse the trace and leave no registration.
+    let launches = r#"import subprocess
+attempt = """
+import os, sys
+tool = sys.argv[1]
+try:
+    os.execve(tool, [tool, 'help'], os.environ)
+except PermissionError:
+    if tool != '/bin/ps':
+        raise
+"""
+for tool in ['/bin/ps', '/bin/launchctl', '/usr/bin/true']:
+    subprocess.run([sys.executable, '-c', attempt, tool], env={}, check=True, capture_output=True)"#;
+    let script = fs::read_to_string(&program).unwrap()
+        .replace("elif \"--collect-only\" in sys.argv:", &format!(
+            "    sys.exit(0)\n{launches}\nif \"--collect-only\" in sys.argv:"
+        ));
+    fs::write(&program, script).unwrap();
+    let result = fixture.run(&["prove", "--record"], 0);
+    assert_eq!(result["ran"], 1);
+    let db = fixture.store();
+    let listings = db.inventories_of("p:sample").unwrap();
+    let saved = db.all_registrations().unwrap();
+    let test = "p:sample.py::test_1";
+    for rows in [&listings[0].rows, &saved.by_test[test][&saved.latest_key[test]]] {
+        for tool in ["/bin/ps", "/bin/launchctl", "/usr/bin/true"] {
+            assert!(rows.iter().any(|r| r.kind == cjin_rows::OUT && r.name == tool), "{tool}: {rows:?}");
+        }
+    }
 }

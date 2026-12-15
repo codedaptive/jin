@@ -15,6 +15,7 @@ pub(crate) fn traced_envp(config: &Config, envp: *const *const c_char) -> Option
     let mut existing = None;
     let mut offered = None;
     let mut has_tools = false;
+    let mut has_unseen = false;
     let mut at = envp;
     while !at.is_null() {
         // SAFETY: `envp` is a null-terminated array of NUL-terminated strings, as execve and posix_spawn require;
@@ -30,6 +31,7 @@ pub(crate) fn traced_envp(config: &Config, envp: *const *const c_char) -> Option
         } else if let Some(value) = bytes.strip_prefix(b"JIN_TRACE_DIR=") {
             offered = Some(Path::new(OsStr::from_bytes(value)));
         } else {
+            has_unseen |= bytes.starts_with(b"JIN_UNSEEN=");
             has_tools |= bytes.starts_with(b"JIN_TOOLS=");
             kept.push(entry);
         }
@@ -57,6 +59,9 @@ pub(crate) fn traced_envp(config: &Config, envp: *const *const c_char) -> Option
     // A caller's own setting wins, including an explicit empty value.
     if let Some(tools) = config.tools.as_ref().filter(|_| !has_tools) {
         pairs.push(("JIN_TOOLS".into(), tools.as_os_str().to_owned()));
+    }
+    if let Some(names) = config.unseen.as_ref().filter(|_| !has_unseen) {
+        pairs.push(("JIN_UNSEEN".into(), names.clone()));
     }
     let added = pairs
         .into_iter()

@@ -40,11 +40,12 @@ pub fn execute(
         env.push(("JIN_SYSTEM_TOOLS".into(), IN_PLACE.join(":")));
     }
     let mut run = ctx.tracer.trace(&program, &args, &cwd, &ctx.config.caller_env, &env, TEST_DEADLINE, ctx.tools);
-    let mut inert = Vec::new();
+    ctx.register_utilities(&mut run, &mut rows);
     let mut causes = Vec::new();
     for entry in &run.unseen {
-        match inert_program(entry) {
-            Some(path) => inert.push(path),
+        match compiler_tool(entry) {
+            Some(path) if ctx.evaluator.private(std::path::Path::new(path)) => {}
+            Some(path) => rows.push(ctx.evaluator.now(cjin_rows::OUT, path)),
             None => causes.push(entry.as_str()),
         }
     }
@@ -69,15 +70,10 @@ pub fn execute(
     });
     let mut read = ctx.read_rows(&run);
     read.rows.extend(derived);
-    for path in inert {
-        if !ctx.evaluator.private(std::path::Path::new(path)) {
-            rows.push(ctx.evaluator.now(cjin_rows::OUT, path));
-        }
-    }
     let compiled = graph.iter().flat_map(|(_, rows)| rows);
     let mut inputs: Vec<Row> = rows.iter().chain(compiled).chain(&read.rows).cloned().collect();
     inputs.extend(read.untracked.iter().map(|file| ctx.evaluator.now(cjin_rows::WT, file)));
-    let edited = changed.or_else(|| super::changes::edited(ctx, &inputs, &read.outputs, started));
+    let edited = changed.or_else(|| super::changes::edited(ctx, &inputs, &read.outputs, &run, started));
     let refusal = refusal.or_else(|| read.untracked.first().map(|file| super::untracked_read(&case.id, file)));
     super::check::observations(&case.id, &causes, scans.err(), &run.leftovers, edited.as_deref(), refusal,
         || super::changes::snapshot(ctx, &inputs, edited.as_deref()))?;
@@ -117,16 +113,11 @@ pub fn execute(
     Ok(TestRun { leftovers, outcome, why, output: run.output, duration_ms: run.wall.as_millis() as i64, rows, group, imports: vec![] })
 }
 
-/// The process monitor needs its entitlements. Apple's toolchain dispatchers
-/// locate the active developer tools from their installed paths.
-const IN_PLACE: &[&str] = &["ps", "cc", "c++", "clang", "clang++", "ld", "ld64", "xcrun", "ar"];
+/// Apple's toolchain dispatchers locate developer tools from their installed paths.
+const IN_PLACE: &[&str] = &["cc", "c++", "clang", "clang++", "ld", "ld64", "xcrun", "ar"];
 
-/// Utilities that report or wait without reading test inputs may still be
-/// registered by path when the runner has no traceable tools.
-fn inert_program(unseen: &str) -> Option<&str> {
+fn compiler_tool(unseen: &str) -> Option<&str> {
     let program = unseen.strip_suffix(" (Protected)")?;
     let name = std::path::Path::new(program).file_name()?.to_str()?;
-    let inert = ["true", "false", "echo", "printf", "sleep", "kill", "uname", "date", "hostname", "id", "whoami",
-        "vm_stat", "sysctl", "sw_vers", "getconf"];
-    (IN_PLACE.contains(&name) || inert.contains(&name)).then_some(program)
+    IN_PLACE.contains(&name).then_some(program)
 }

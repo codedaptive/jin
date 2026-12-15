@@ -37,3 +37,27 @@ fn a_partial_parallel_group_cannot_start_the_following_exclusive_test() {
     assert_eq!(report.remaining, 5);
     assert_eq!(permits.next(), Some(true));
 }
+
+#[test]
+fn an_untraceable_child_keeps_its_reason_and_later_tests_run() {
+    for jobs in [1, 3] {
+        let db = Memory::default();
+        let mut report = Report::default();
+        let message = "xcodebuild (NotInjected)";
+        Batch::default().run(&db, "host", &cases(), &mut report, jobs, || true, |case| {
+            if case.id == "p:2" {
+                return Err(RunError::Pending {
+                    message: message.into(), fault: Some(message.into()), tree_changed: false, tracer_fault: false,
+                    retry_on_change: Some(vec![Row::new(WT, "input", "unchanged")]),
+                });
+            }
+            response(case)
+        }).unwrap();
+        assert_eq!(report.ran.len(), 5);
+        assert_eq!(report.ran.last().unwrap().case.id, "p:5");
+        assert_eq!(report.remaining, 1);
+        assert_eq!(report.pending[0].1, [message]);
+        assert_eq!(db.pending_tests().unwrap()["p:2"].0, message);
+        assert!(!db.registrations_index().unwrap().contains_key("p:2"));
+    }
+}

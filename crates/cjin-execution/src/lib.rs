@@ -40,6 +40,17 @@ pub struct Execution<'a> {
 }
 
 impl Execution<'_> {
+    /// Register accepted utilities for both discovery and execution. Keep other diagnoses intact.
+    pub fn register_utilities(&self, run: &mut cjin_tracer::Traced, rows: &mut Vec<cjin_rows::Row>) {
+        run.unseen.retain(|entry| {
+            let Some(path) = cjin_tracer::accepted_unseen(entry) else { return true };
+            if !self.evaluator.private(Path::new(path)) {
+                rows.push(self.evaluator.now(cjin_rows::OUT, path));
+            }
+            false
+        });
+    }
+
     /// A program row describes the original that supplied the image. Reopening its path
     /// here could register a replacement instead. Keep the verified hash even for a probe.
     pub fn read_rows(&self, run: &cjin_tracer::Traced) -> cjin_rows::ReadRows {

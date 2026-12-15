@@ -11,11 +11,12 @@ pub(super) fn observations(
     refusal: Option<String>,
     snapshot: impl FnOnce() -> Vec<cjin_rows::Row>,
 ) -> Result<(), RunError> {
-    let tracer_fault = scans.is_some() || unseen.iter().any(|e| !e.ends_with(" (Protected)"));
+    let unannounced = |entry: &&str| entry.ends_with(" (NotInjected)");
+    let tracer_fault = scans.is_some() || unseen.iter().any(|e| !e.ends_with(" (Protected)") && !unannounced(e));
     let mut reasons = Vec::new();
     if !unseen.is_empty() {
         reasons.push(format!("{id}: the tracer could not see {}. Its reads are unknown.", unseen.join(", ")));
-        if unseen.iter().any(|e| e.ends_with(" (NotInjected)")) {
+        if unseen.iter().any(unannounced) {
             reasons.push("A child did not announce its start. It may have been killed before the tracer loaded.".into());
         }
         if unseen.iter().any(|e| e.ends_with(" (Protected)")) {
@@ -47,7 +48,9 @@ pub(super) fn observations(
     if reasons.is_empty() {
         return Ok(());
     }
-    let recurring = !leftovers.is_empty() || edited.is_some_and(|name| name != super::changes::LOST);
+    // A child we cannot trace belongs to this test. A lost record still needs a fresh attempt.
+    let recurring = (!unseen.is_empty() && !tracer_fault) || !leftovers.is_empty()
+        || edited.is_some_and(|name| name != super::changes::LOST);
     let retry_on_change = recurring.then(snapshot);
     Err(RunError::Pending { retry_on_change, message: reasons.join(" "), fault, tracer_fault, tree_changed: edited.is_some() })
 }

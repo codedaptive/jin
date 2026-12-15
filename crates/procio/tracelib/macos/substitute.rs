@@ -12,7 +12,7 @@ use std::path::Path;
 use std::ptr;
 
 use crate::config::Config;
-use crate::under_protected_folder::under_protected_folder;
+use crate::runtime::runtime;
 
 /// The program to run in place of the one asked for, and its arguments when they change (a script's interpreter
 /// takes the script as an argument).
@@ -35,17 +35,17 @@ impl Substitute {
 
 /// The substitute for running `path` with `argv`, when there is one. Called from inside `quietly`.
 pub(crate) fn substitute(config: &Config, path: *const c_char, argv: *const *const c_char) -> Option<Substitute> {
-    let tools = config.tools.as_deref()?;
+    config.tools.as_ref()?;
     if path.is_null() {
         return None;
     }
     // SAFETY: a non-null program path given to execve or posix_spawn is a NUL-terminated string, alive for the call.
     let asked = unsafe { CStr::from_ptr(path) }.to_bytes();
-    if let Some(sub) = program(tools, asked) {
+    if let Some(sub) = runtime(config, asked) {
         return Some(sub);
     }
     let (interpreter, arg) = shebang(asked)?;
-    let mut sub = program(tools, &interpreter)?;
+    let mut sub = runtime(config, &interpreter)?;
     let first = if sub.original.is_some() { CString::new(interpreter).ok()? } else { sub.path.clone() };
     let mut new_argv = vec![first];
     if let Some(arg) = arg {
@@ -57,18 +57,8 @@ pub(crate) fn substitute(config: &Config, path: *const c_char, argv: *const *con
     Some(sub)
 }
 
-/// Prefer the configured replacement for a protected name, including in a script.
-fn program(tools: &Path, asked: &[u8]) -> Option<Substitute> {
-    if under_protected_folder(Path::new(std::ffi::OsStr::from_bytes(asked))) {
-        if let Some(path) = copy_of(tools, asked) {
-            return Some(Substitute { original: None, failure: None, path, argv: None });
-        }
-    }
-    crate::runtime::runtime(tools, asked)
-}
-
 /// `<tools>/<file name of program>`, when it exists.
-fn copy_of(tools: &Path, program: &[u8]) -> Option<CString> {
+pub(super) fn copy_of(tools: &Path, program: &[u8]) -> Option<CString> {
     let name = program.rsplit(|b| *b == b'/').next().filter(|n| !n.is_empty())?;
     let copy = tools.join(std::ffi::OsStr::from_bytes(name));
     if !copy.is_file() || crate::runtime::is_link(tools, &copy) {

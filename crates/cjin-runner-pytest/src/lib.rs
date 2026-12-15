@@ -20,7 +20,7 @@ impl Runner for Pytest<'_> {
                 .map(|s| s.to_string())
                 .collect();
         let env = python_env(ctx);
-        let run = ctx.tracer.trace(
+        let mut run = ctx.tracer.trace(
             &python,
             &args,
             ctx.evaluator.top(),
@@ -39,6 +39,8 @@ impl Runner for Pytest<'_> {
         if let Some(error) = cjin_execution::startup_error(root, &run.unseen) {
             return Err(error.into());
         }
+        let mut rows = Vec::new();
+        ctx.register_utilities(&mut run, &mut rows);
         if !run.unseen.is_empty() {
             let fault = run.unseen.iter().any(|cause| !cause.ends_with(" (Protected)"));
             return Err(pending(format!("the tracer could not see {} while listing {root}.", run.unseen.join(", ")), fault));
@@ -61,7 +63,7 @@ impl Runner for Pytest<'_> {
             let message = cjin_execution::untracked_read(&format!("Listing {root}"), file);
             return Err(pending(message, false));
         }
-        let mut rows = read.rows;
+        rows.extend(read.rows);
         rows.extend(ctx.evaluator.list_rows(root));
         rows.extend(ctx.config.caller_env.iter().map(|key| ctx.evaluator.now(cjin_rows::ENV, key)));
         rows.push(ctx.evaluator.now(DECL, &format!("version:{python} --version")));

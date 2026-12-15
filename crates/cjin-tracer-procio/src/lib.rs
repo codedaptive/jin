@@ -26,6 +26,8 @@ impl Tracer for Procio {
         if let Some(tools) = tools {
             let path = format!("{}:{}", tools.display(), std::env::var("PATH").unwrap_or_default());
             cmd.env.push(("PATH".into(), path.into()));
+            #[cfg(target_os = "macos")]
+            cmd.env.push(("JIN_UNSEEN".into(), cjin_tracer::ACCEPTED_UNSEEN.join(":").into()));
             cmd.env.push(("JIN_TOOLS".into(), tools.as_os_str().to_owned()));
         }
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);

@@ -79,6 +79,9 @@ const BUILD_TOOLS: &[&str] = &["ld", "ld64", "xcrun", "ar", "ranlib", "libtool",
 
 /// System link and signing tools are only accepted during compilation.
 pub(super) fn protected_tool(entry: &str) -> Option<&str> {
+    if let Some(path) = cjin_tracer::accepted_unseen(entry) {
+        return Some(path);
+    }
     let tool = entry.strip_suffix(" (Protected)")?;
     let path = Path::new(tool);
     let system = ["/usr/bin", "/Applications/Xcode.app/Contents/Developer", "/Library/Developer/CommandLineTools"];

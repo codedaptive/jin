@@ -29,3 +29,16 @@ fn a_worker_never_reuses_another_workers_cached_hash() {
     });
     assert_eq!(evaluator.now(WT, "file"), before);
 }
+
+#[test]
+fn overlapping_workers_see_cache_creation_without_counting_bytecode_as_an_edit() {
+    let tmp = tempfile::tempdir().unwrap();
+    let top = tmp.path().canonicalize().unwrap();
+    let mut changes = Changes::new(&top).unwrap();
+    let start = std::time::SystemTime::now();
+    for name in ["lib/__pycache__", "lib/__pycache__/pool.pyc", "lib/pool.py"] {
+        changes.handle_event(Ok(Event::new(EventKind::Any).add_path(top.join(name))));
+    }
+    assert_eq!(changes.since(start), (["lib/__pycache__".into(), "lib/pool.py".into()].into(), false));
+    assert_eq!(changes.take(), (["lib/pool.py".into()].into(), false));
+}

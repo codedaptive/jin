@@ -3,7 +3,7 @@
 use crate::signature::{signature, Signature};
 use crate::under_protected_folder::under_protected_folder;
 use crate::signed_copy::signed_copy;
-use crate::substitute::Substitute;
+use crate::substitute::{copy_of, Substitute};
 use crate::tool_image::HARDENED;
 use std::ffi::{CString, OsStr};
 use std::fs::{self, File};
@@ -12,7 +12,11 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-pub(super) fn runtime(tools: &Path, asked: &[u8]) -> Option<Substitute> {
+const SYSTEM: [&str; 4] = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"];
+
+/// Resolve old tools links first. Test the installed name before selecting any copy.
+pub(super) fn runtime(config: &crate::config::Config, asked: &[u8]) -> Option<Substitute> {
+    let tools = config.tools.as_deref()?;
     let asked = Path::new(OsStr::from_bytes(asked));
     let name = asked.file_name()?;
     let alias = asked.parent() == Some(tools) && is_link(tools, asked);
@@ -29,6 +33,16 @@ pub(super) fn runtime(tools: &Path, asked: &[u8]) -> Option<Substitute> {
             argv: None,
         })
     };
+    if original.parent().is_some_and(|dir| SYSTEM.iter().any(|root| dir == Path::new(root)))
+        && config.unseen.as_ref().is_some_and(|names| std::env::split_paths(names).any(|n| n.as_os_str() == name))
+    {
+        return if alias { redirect(&original, None) } else { None };
+    }
+    if under_protected_folder(asked) {
+        if let Some(path) = copy_of(tools, asked.as_os_str().as_bytes()) {
+            return Some(Substitute { original: None, failure: None, path, argv: None });
+        }
+    }
     let Some((file, cause)) = candidate(&original) else {
         return if alias { redirect(&original, None) } else { None };
     };
@@ -51,8 +65,8 @@ fn candidate(path: &Path) -> Option<(File, Option<&'static str>)> {
     }
     let bytes = crate::path_base::descriptor_path(file.as_raw_fd())?;
     let real = Path::new(OsStr::from_bytes(&bytes));
-    let system = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"].iter().any(|dir| real.starts_with(dir));
-    // A runner may require the installed linker or process monitor. The ordinary
+    let system = SYSTEM.iter().any(|dir| real.starts_with(dir));
+    // A runner may require the installed linker or signer. The ordinary
     // protected launch record still goes to every layer for its own checks.
     if system && under_protected_folder(path) && std::env::var_os("JIN_SYSTEM_TOOLS")
         .is_some_and(|names| std::env::split_paths(&names).any(|n| Some(n.as_os_str()) == path.file_name()))

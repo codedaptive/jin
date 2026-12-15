@@ -3,6 +3,19 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+/// These system utilities can run in place. Even without a trace their paths are inputs.
+pub const ACCEPTED_UNSEEN: &[&str] = &[
+    "true", "false", "echo", "printf", "sleep", "ps", "kill", "uname", "date", "hostname", "id", "whoami",
+    "vm_stat", "sysctl", "sw_vers", "getconf", "launchctl",
+];
+
+/// A failed copy or a missing trace is never an ordinary protected launch.
+pub fn accepted_unseen(entry: &str) -> Option<&str> {
+    let path = entry.strip_suffix(" (Protected)")?;
+    let name = Path::new(path).file_name()?.to_str()?;
+    ACCEPTED_UNSEEN.contains(&name).then_some(path)
+}
+
 /// A process and the paths it used, separate from its siblings.
 #[derive(Default, Clone)]
 pub struct Process {

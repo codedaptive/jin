@@ -12,6 +12,8 @@ pub(crate) struct Config {
     pub(crate) reports: Vec<Report>,
     /// `JIN_TOOLS` at load: Jin's traceable copies of protected programs (`substitute`), passed on to children.
     pub(crate) tools: Option<PathBuf>,
+    /// System utilities the runner registers by path, even in a child with a fresh environment.
+    pub(crate) unseen: Option<std::ffi::OsString>,
 }
 
 /// Set once by the constructor when `JIN_TRACE_DIR` is set; unset, every hook passes its call straight through.

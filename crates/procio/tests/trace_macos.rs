@@ -140,6 +140,7 @@ fn with_tools(role: &str) {
     // programs out of this trace so it observes only the requested substitutions.
     cmd.env.push(("PATH".into(), files.0.clone().into()));
     cmd.env.push(("JIN_TOOLS".into(), files.0.clone().into()));
+    cmd.env.push(("JIN_UNSEEN".into(), "".into()));
     cmd.env.push(("EXPECTED_TOOLS".into(), files.0.clone().into()));
     let result = run_traced(&spec(cmd, &files), &CleanRun::default());
     let log = fs::read_to_string(files.path("output.log")).unwrap();

@@ -42,7 +42,7 @@ fn run(
 
 fn pending(result: Result<TestRun, RunError>, fault: bool, changed: bool) -> String {
     let RunError::Pending { message, tracer_fault, tree_changed, fault: repeat, .. } = result.unwrap_err() else { panic!("fatal error") };
-    assert_eq!(repeat.is_some(), fault || message.contains("(Protected)"), "{message}");
+    assert_eq!(repeat.is_some(), fault || message.contains("(Protected)") || message.contains("(NotInjected)"), "{message}");
     assert_eq!((tracer_fault, tree_changed), (fault, changed), "{message}");
     message
 }
@@ -99,7 +99,7 @@ fn compilation_members_do_not_repeat_as_read_rows() {
 fn only_protected_inert_programs_are_registered_unseen() {
     let programs = [
         "true", "false", "echo", "printf", "sleep", "ps", "kill", "uname", "date", "hostname", "id", "whoami", "vm_stat", "sysctl",
-        "sw_vers", "getconf", "cc", "c++", "clang", "clang++", "ld", "ld64", "xcrun", "ar",
+        "sw_vers", "getconf", "launchctl", "cc", "c++", "clang", "clang++", "ld", "ld64", "xcrun", "ar",
     ];
     let mut trace = report();
     trace.unseen = programs.iter().map(|n| format!("/usr/bin/{n} (Protected)")).collect();
@@ -132,7 +132,7 @@ fn broken_traces_never_return_a_recordable_result() {
     for unseen in ["reader", "/usr/bin/ld (ReadLost)", "true (NotInjected)", "cc"] {
         let mut trace = report();
         trace.unseen.push(unseen.into());
-        let error = pending(run(Path::new("."), trace, &[], Default::default(), |_, _| {}), true, false);
+        let error = pending(run(Path::new("."), trace, &[], Default::default(), |_, _| {}), !unseen.ends_with("(NotInjected)"), false);
         assert!(error.contains(unseen), "{error}");
         assert!(!unseen.ends_with("(NotInjected)") || error.contains("killed before the tracer loaded"), "{error}");
     }

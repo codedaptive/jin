@@ -40,9 +40,12 @@ impl CommitTree {
         listing_hash(names.iter())
     }
 }
+/// Python creates this directory beside a module when it first writes bytecode.
+pub const BYTECODE_CACHE: &str = "__pycache__";
+
 /// Only the exact cache directory names are disposable. Similarly named inputs still count.
 pub fn python_cache(name: &str) -> bool {
-    matches!(name, "__pycache__" | ".pytest_cache")
+    matches!(name, BYTECODE_CACHE | ".pytest_cache")
 }
 
 /// Hashes member names in sorted order, excluding Python caches.
