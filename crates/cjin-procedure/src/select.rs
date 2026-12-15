@@ -72,6 +72,7 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
             }
         }
     }
+    picked.uncertain.retain(|file, _| !picked.files.contains_key(file));
     let mut reads = Vec::new();
     for file in &changed.files {
         let folder = file.rsplit_once('/').map_or(".", |(folder, _)| folder);
