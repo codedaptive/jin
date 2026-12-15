@@ -107,6 +107,7 @@ fn accepted_utilities_run_before_copying_in_collection_and_in_a_clean_child() {
     let fixture = Fixture::new();
     fixture.pytest(1, "pass");
     let program = fixture.0.join("runner");
+    // ps accepts -L to list keywords. It reads "help" as options ending in -p without a pid.
     // The sandbox can deny ps itself. execve records the requested image even then.
     // A copy failure would instead refuse the trace and leave no registration.
     let launches = r#"import subprocess
@@ -114,13 +115,18 @@ attempt = """
 import os, sys
 tool = sys.argv[1]
 try:
-    os.execve(tool, [tool, 'help'], os.environ)
+    os.execve(tool, sys.argv[1:], os.environ)
 except PermissionError:
     if tool != '/bin/ps':
         raise
+    print('ps denied')
 """
-for tool in ['/bin/ps', '/bin/launchctl', '/usr/bin/true']:
-    subprocess.run([sys.executable, '-c', attempt, tool], env={}, check=True, capture_output=True)"#;
+for args in [['/bin/ps', '-L'], ['/bin/launchctl', 'help'], ['/usr/bin/true']]:
+    child = subprocess.run([sys.executable, '-c', attempt, *args], env={}, check=True, stdout=subprocess.PIPE)
+    if args[0] == '/bin/ps' and child.stdout != b'ps denied\n':
+        assert b'pid' in child.stdout.split(), child.stdout
+    if args[0] == '/bin/launchctl':
+        assert b'launchctl' in child.stdout, child.stdout"#;
     let script = fs::read_to_string(&program).unwrap()
         .replace("elif \"--collect-only\" in sys.argv:", &format!(
             "    sys.exit(0)\n{launches}\nif \"--collect-only\" in sys.argv:"
