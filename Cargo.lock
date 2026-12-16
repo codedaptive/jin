@@ -229,9 +229,11 @@ dependencies = [
  "cjin-runner-pytest",
  "cjin-store",
  "cjin-store-db",
+ "cjin-ting",
  "cjin-ting-cli",
  "cjin-tracer-procio",
  "cjin-tree",
+ "cjin-zonemap",
  "notify",
  "rusqlite",
  "serde_json",
@@ -565,6 +567,13 @@ version = "2.0.11"
 dependencies = [
  "cjin-rows",
  "sha2 0.10.9",
+]
+
+[[package]]
+name = "cjin-zonemap"
+version = "2.0.11"
+dependencies = [
+ "cjin-cases",
 ]
 
 [[package]]

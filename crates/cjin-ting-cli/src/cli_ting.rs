@@ -32,4 +32,18 @@ impl Ting for CliTing {
     fn passage(&self, _: &str, _: &[String]) -> Result<Passage, TingError> {
         Ok(Passage::CannotSay)
     }
+
+    /// `ccting affected --depth 1` from `files`, counting as found only the files under `among` (one glob from the
+    /// project's root): a found file ends the walk, and depth 1 keeps to direct users. Ting's note that depth 1 cut the
+    /// walk short is that choice, not a gap, and is dropped.
+    fn dependents(&self, files: &[String], among: &[String]) -> Result<Reach, TingError> {
+        if files.is_empty() || among.is_empty() {
+            return Ok(Reach::default());
+        }
+        let glob = format!("/{{{}}}", among.iter().flat_map(|p| [p.clone(), format!("{p}/**")]).collect::<Vec<_>>().join(","));
+        let mut reach = parse_reach(&self.run(&["affected", "--json", "--depth", "1", "--filter", &glob, "-p"], Some(files))?)?;
+        reach.notes.retain(|note| !(note.kind == "cut-short" && note.detail.contains("depth")));
+        reach.complete = reach.notes.is_empty();
+        Ok(reach)
+    }
 }

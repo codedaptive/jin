@@ -23,6 +23,8 @@ mod rows_from_dep_info;
 mod run_command;
 mod validated_copy;
 mod workspace_meta;
+mod packages;
+pub use packages::packages;
 use build_cargo::{build_cargo, cargo};
 use cargo_build::CargoBuild;
 use cargo_list::cargo_list;

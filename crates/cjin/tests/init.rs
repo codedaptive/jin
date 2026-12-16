@@ -1,0 +1,66 @@
+// codechi:test rit
+//! `cjin init` (ruling 46) on a scratch cargo workspace indexed by Ting: package `a` depends on `b`, and a's zut test
+//! uses b's code.
+use std::path::Path;
+use std::process::{Command, Output};
+
+fn write(top: &Path, file: &str, text: &str) {
+    let path = top.join(file);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+fn ting() -> String {
+    std::env::var("CJIN_CCTING").unwrap_or_else(|_| "ccting".into())
+}
+
+/// Whether Ting's server runs in this home: ccting starts one when none runs, and it outlives the command.
+fn serving() -> bool {
+    let out = Command::new(ting()).arg("daemon").output().unwrap();
+    String::from_utf8_lossy(&out.stdout).trim_start().starts_with("pid ")
+}
+
+fn init(top: &Path) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_cjin")).current_dir(top).env_remove("CJIN_CONFIG").arg("init").output().unwrap()
+}
+
+#[test]
+fn r46_init_drafts_one_zone_per_package_and_says_which_to_merge_the_same_every_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    write(top, "Cargo.toml", "[workspace]\nmembers = [\"crates/a\", \"crates/b\"]\nresolver = \"2\"\n");
+    write(top, "crates/b/Cargo.toml", "[package]\nname = \"b\"\nversion = \"0.1.0\"\nedition = \"2021\"\n");
+    write(top, "crates/b/src/lib.rs", "pub fn two() -> u32 {\n    2\n}\n");
+    write(top, "crates/a/Cargo.toml", "[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\nb = { path = \"../b\" }\n");
+    write(top, "crates/a/src/lib.rs", "pub fn four() -> u32 {\n    b::two() * 2\n}\n");
+    write(top, "crates/a/tests/t.rs", "// codechi:test zut\nuse b::two;\n\n#[test]\nfn doubles() {\n    assert_eq!(a::four(), two() * 2);\n}\n");
+    let config = "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"rs\"\nkind = \"cargo\"\nroots = [\"crates/a\", \"crates/b\"]\n";
+    write(top, "jin.toml", config);
+    std::fs::write(top.join(".gitignore"), ".ccting/\ntarget/\n").unwrap();
+    for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
+        assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
+    }
+    let before = serving();
+    let indexed = Command::new(ting()).arg("init").arg(top).output().unwrap();
+    let first = init(top);
+    let written = std::fs::read_to_string(top.join("jin.toml")).unwrap();
+    let second = init(top);
+    let third = init(top);
+    if !before && serving() {
+        Command::new(ting()).args(["daemon", "--stop"]).output().unwrap();
+    }
+    assert!(indexed.status.success(), "{indexed:?}");
+    let text = |out: &Output| format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert_eq!(first.status.code(), Some(0), "{}", text(&first));
+    assert!(written.starts_with(config), "init changed what jin.toml held: {written}");
+    for table in ["[[zone]]\nname = \"a\"\npaths = [\"crates/a\"]", "[[zone]]\nname = \"b\"\npaths = [\"crates/b\"]"] {
+        assert!(written.contains(table), "{written}");
+    }
+    let report = text(&first);
+    assert!(report.contains("cjin init wrote 2 zones"), "{report}");
+    assert!(report.contains("1. a -> b: 2 of 3 files, 1 test"), "{report}");
+    assert!(report.contains("1 test file of a, declared zut, uses b's code directly (crates/a/tests/t.rs)"), "{report}");
+    assert_eq!(std::fs::read_to_string(top.join("jin.toml")).unwrap(), written, "a second run changed the zones");
+    assert!(text(&second).contains("jin.toml declares 2 zones; cjin init leaves them as they are."), "{}", text(&second));
+    assert_eq!(text(&second), text(&third), "the same input gave another output");
+}

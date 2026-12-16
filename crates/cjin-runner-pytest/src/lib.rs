@@ -4,6 +4,8 @@ use cjin_execution::{begin, execute, Command, Execution};
 mod scans;
 mod results;
 mod trace;
+mod packages;
+pub use packages::packages;
 use cjin_rows::{session, DECL};
 use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
 use std::time::Duration;

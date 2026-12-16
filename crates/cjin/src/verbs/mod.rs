@@ -2,6 +2,7 @@
 
 mod dispatch;
 mod forget;
+mod init;
 mod new_test;
 mod proven;
 mod remaining;

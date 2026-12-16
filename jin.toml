@@ -36,6 +36,7 @@ roots = [
     "crates/cjin-ting-contract",
     "crates/cjin-tracer-contract",
     "crates/cjin-tree",
+    "crates/cjin-zonemap",
     "crates/procio",
     # Keep discovering the workspace's existing Jin 1 suites.
     "crates/checks",
@@ -48,7 +49,7 @@ roots = [
 # pure logic. A crate belongs to the zone whose interface it serves.
 [[zone]]
 name = "model"
-paths = ["crates/cjin-cases", "crates/cjin-config", "crates/cjin-nodes", "crates/cjin-receipt", "crates/cjin-report", "crates/cjin-limits"]
+paths = ["crates/cjin-cases", "crates/cjin-config", "crates/cjin-nodes", "crates/cjin-receipt", "crates/cjin-report", "crates/cjin-limits", "crates/cjin-zonemap"]
 
 [[zone]]
 name = "rows"

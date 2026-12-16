@@ -8,4 +8,10 @@ pub trait Ting {
     fn reach(&self, changed: &[String]) -> Result<Reach, TingError>;
     /// Describes the route from a test to a zone.
     fn passage(&self, test: &str, zone_paths: &[String]) -> Result<Passage, TingError>;
+    /// The files under `among` (each a file or a folder) that use a file of `files` directly, through one edge of the
+    /// index's dependency graph, as the answer's `tests`, with Ting's completeness notes. A Ting that cannot answer
+    /// says so.
+    fn dependents(&self, _files: &[String], _among: &[String]) -> Result<Reach, TingError> {
+        Err(TingError::Other("this Ting cannot list the files that use a file".into()))
+    }
 }
