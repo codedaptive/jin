@@ -41,8 +41,8 @@ impl Ended {
 pub fn run_bounded(command: &mut Command) -> Result<Ended, String> {
     let program = command.get_program().to_string_lossy().into_owned();
     let (limit, bounded) = crate::build_limit();
-    if bounded && limit.is_zero() {
-        return Ok(Ended { status: None, stdout: String::new(), stderr: String::new(), limit, bounded });
+    if let Some(ended) = too_late() {
+        return Ok(ended);
     }
     let mut child = own_group(command).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
         .map_err(|e| format!("{program}: {e}"))?;
@@ -50,6 +50,13 @@ pub fn run_bounded(command: &mut Command) -> Result<Ended, String> {
     let status = wait_bounded(&mut child, limit)?;
     let (stdout, stderr) = pipes.finish();
     Ok(Ended { status, stdout: String::from_utf8_lossy(&stdout).into_owned(), stderr: String::from_utf8_lossy(&stderr).into_owned(), limit, bounded })
+}
+
+/// What a command left that was never started because the invocation's bound has passed: stopped by the bound; None
+/// while there is time left.
+pub(crate) fn too_late() -> Option<Ended> {
+    let (limit, bounded) = crate::build_limit();
+    (bounded && limit.is_zero()).then(|| Ended { status: None, stdout: String::new(), stderr: String::new(), limit, bounded })
 }
 
 /// The standard output and error of a child, read by threads of their own as it runs.

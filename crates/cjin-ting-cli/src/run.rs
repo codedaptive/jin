@@ -8,8 +8,12 @@ impl CliTing {
     /// Runs `ccting args` (the repository's top after a last `-p`; `changed` on its standard input, written by a thread
     /// of its own so a call that stops reading cannot hold Jin past the bound), in a process group of its own, stopped
     /// with every process it started at the invocation's deadline when it has one (ruling 61); its output is read until
-    /// its pipes close or a moment after it ends, so a process it left running cannot hold Jin.
+    /// its pipes close or a moment after it ends, so a process it left running cannot hold Jin. Once the deadline has
+    /// passed, no call is started.
     pub(crate) fn run(&self, args: &[&str], changed: Option<&[String]>) -> Result<String, TingError> {
+        if self.past_deadline() {
+            return Err(stopped(args));
+        }
         let mut command = Command::new(&self.program);
         command.args(args).stdout(Stdio::piped()).stderr(Stdio::piped());
         if args.last() == Some(&"-p") {
@@ -33,12 +37,9 @@ impl CliTing {
             if let Some(status) = child.try_wait().map_err(|e| TingError::Other(e.to_string()))? {
                 break status;
             }
-            if self.deadline.is_some_and(|end| Instant::now() >= end) {
+            if self.past_deadline() {
                 cjin_runner::stop_tree(&mut child);
-                return Err(TingError::Other(format!(
-                    "ccting {} was stopped at the bound --within gave this invocation, with every process it started. Give a \
-                     larger --within, or none.", args.join(" ")
-                )));
+                return Err(stopped(args));
             }
             std::thread::sleep(Duration::from_millis(10));
         };
@@ -62,4 +63,17 @@ impl CliTing {
         sent.map_err(|e| TingError::Other(e.to_string()))?;
         String::from_utf8(stdout).map_err(|e| TingError::Other(e.to_string()))
     }
+
+    /// Whether the invocation's deadline, when it has one, has passed.
+    fn past_deadline(&self) -> bool {
+        self.deadline.is_some_and(|end| Instant::now() >= end)
+    }
+}
+
+/// The error of a `ccting args` call the invocation's bound stopped, or kept from starting.
+fn stopped(args: &[&str]) -> TingError {
+    TingError::Other(format!(
+        "ccting {} was stopped at the bound --within gave this invocation, with every process it started. Give a larger \
+         --within, or none.", args.join(" ")
+    ))
 }

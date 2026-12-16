@@ -14,3 +14,4 @@ Interface. The shared suite in `cjin-runner-contract/tests/` covers `cjin-runner
 | `run_bounded`, `wait_bounded`, `own_group`, `stop_tree` | Ruling 61: at the bound an untraced command is stopped with every process it started, nothing added to the bound | `r61_a_command_stopped_at_the_bound_takes_every_process_it_started_with_it` |
 | `run_bounded`, `build_limit` | The bound has no one-second floor: once it has passed no command starts | `a_command_after_the_bound_gets_no_second_more` |
 | `Pipes`, `run_bounded` | Reading a command's output is bounded once it has ended: a process it left holding the pipes never holds Jin | `a_process_left_holding_the_output_open_does_not_hold_jin` |
+| `run_bounded_merged` | Ruling 61, k13 review: a command whose output and error are read as one (Cargo's doctest listing) is never started once the bound has passed | `r61_a_merged_command_is_never_started_once_the_bound_has_passed` |

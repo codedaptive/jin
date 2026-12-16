@@ -19,7 +19,13 @@ pub(super) enum Compilation {
 /// `tests/`, `benches/` and `examples/` left out, and nested packages) and manifest. A package outside the worktree has rows only when
 /// `jin.toml` declares its folder under `outside`: other repositories' source never makes a result stale. Tests and examples include the root’s dev-dependencies; for other packages, normal and build dependencies (procedural macros
 /// and build scripts among them). Also whether the root has a library.
-pub(super) fn cargo_graph(runner: &Cargo, root: &str, unit: Compilation) -> Result<(Vec<Row>, bool), String> {
+///
+/// With `links` (the packages, by cargo's id, whose library a unit's compiler read: what it really links, from its
+/// traced build reads; `Cargo::linked`), only those packages, and the root's build script, which runs for each of its
+/// targets: no other dependency of the package and not the root's own library unless the unit links it (the k13
+/// review). Without (an untraced build), every package the package reaches.
+pub(super) fn cargo_graph(runner: &Cargo, root: &str, unit: Compilation, links: Option<&BTreeSet<String>>)
+    -> Result<(Vec<Row>, bool), String> {
     let dev = !matches!(unit, Compilation::Product { dev: false });
     let meta = runner.workspace_meta(root)?;
     let packages = meta["packages"].as_array().cloned().unwrap_or_default();
@@ -38,12 +44,23 @@ pub(super) fn cargo_graph(runner: &Cargo, root: &str, unit: Compilation) -> Resu
     let local_dirs: Vec<String> = local.iter().filter_map(|p| dir_of(p)).filter_map(|d| rel(runner, &d)).collect();
     let mut rows = Vec::new();
     for pkg in local.iter().filter(|p| reached.contains(p["id"].as_str().unwrap_or(""))) {
+        let id = pkg["id"].as_str().unwrap_or("");
         let is_root = pkg["id"] == root_pkg["id"];
-        if is_root && !has_lib && matches!(unit, Compilation::Harness) {
+        let linked = links.map_or(!(is_root && !has_lib && matches!(unit, Compilation::Harness)), |links| links.contains(id));
+        if !linked && (!is_root || links.is_none()) {
             continue;
         }
         let Some(abs) = dir_of(pkg) else { continue };
-        let compiled = runner.compiled.lock().unwrap_or_else(|e| e.into_inner()).get(pkg["id"].as_str().unwrap_or("")).cloned().flatten();
+        let mut compiled = runner.compiled.lock().unwrap_or_else(|e| e.into_inner()).get(id).cloned();
+        if !linked && compiled.is_none() {
+            // The root, built by this invocation, that the unit does not link: no library and no build script of its
+            // was compiled, so none is what the unit is built from.
+            compiled = Some(super::compiled_inputs::Compiled { library: Vec::new(), script: Some(Vec::new()) });
+        }
+        let compiled = compiled.and_then(|c| {
+            let script = c.script?;
+            Some(if linked { c.library.into_iter().chain(script).collect() } else { script })
+        });
         match (rel(runner, &abs), compiled) {
             (Some(dir), Some(read)) => {
                 rows.extend(read);

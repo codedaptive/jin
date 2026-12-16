@@ -1,5 +1,6 @@
 //! Placing each listed test where Ting declares it (ruling 58), many tests to a question (ruling 70); a test Ting
 //! cannot place belongs to its test target as a whole (ruling 81).
+use super::place_names::{is_method, segment, shared_names};
 use super::Cargo;
 use cjin_cases::{path_within, RunnerConfig, TestCase, TestKind};
 use std::collections::{BTreeMap, BTreeSet};
@@ -15,7 +16,10 @@ impl Cargo<'_> {
     /// in several files alike, by where names are written: the file its module path leads to when that file is the one
     /// file the name of the module holding it is written in (a module of tests a macro made), else the files its last
     /// name is written in at all, chosen the same way; a name written in many files is then asked of the file its
-    /// module path leads to alone (a test a macro made from a table of names there). A test still unplaced (no
+    /// module path leads to alone (a test a macro made from a table of names there). A test whose name more than one
+    /// function of its harness bears (`shared_names`: another of its tests, or declarations in two of its files) is
+    /// never placed by the name: only in the file its module path leads to (`guess`) among those found, at every step
+    /// (the k13 review). A test still unplaced (no
     /// declaration, or several files alike) belongs to its test target as a whole (`target_folder`, ending in `/`); the
     /// listing goes on. Without Ting, nothing is placed. An error is Ting's failure to answer.
     pub(super) fn place(&self, runner: &RunnerConfig, ids: &[String], harnesses: &BTreeMap<String, BTreeSet<String>>) -> Result<(), String> {
@@ -72,14 +76,19 @@ impl Cargo<'_> {
                 }
                 Ok(out)
             };
+            let mut shared = BTreeSet::new();
+            let strict = |case: &TestCase, shared: &BTreeSet<String>| segment(case, 1).is_some_and(|name| shared.contains(&name));
             let mut left: Vec<&TestCase> = cases;
             for depth in [1, 2] {
                 let names: Vec<String> = left.iter().filter_map(|case| segment(case, depth)).collect::<BTreeSet<_>>().into_iter().collect();
                 let found = ask(&names, true)?;
+                if depth == 1 {
+                    shared = shared_names(&left, &found);
+                }
                 let mut next = Vec::new();
                 for case in left {
                     let files: BTreeSet<String> = segment(case, depth).and_then(|name| found.get(&name)).into_iter().flatten().cloned().collect();
-                    match self.choose(case, &files)? {
+                    match self.choose(case, &files, strict(case, &shared))? {
                         Some(file) => self.put(case, file),
                         None => next.push(case),
                     }
@@ -101,7 +110,7 @@ impl Cargo<'_> {
                     continue;
                 }
                 let files = at(1);
-                match (self.choose(case, &files)?, guess) {
+                match (self.choose(case, &files, strict(case, &shared))?, guess) {
                     (Some(file), _) => self.put(case, file),
                     (None, Some(guess)) if files.len() > 1 && !files.contains(&guess) => doubtful.entry(guess).or_default().push(case),
                     (None, _) => self.put(case, self.target_folder(case)?),
@@ -130,8 +139,12 @@ impl Cargo<'_> {
     /// The one file of `files` (where Ting declares the test's name among the files its harness was compiled from)
     /// `case` is written in, if one can be told: the only one, the file its module path leads to when that path is
     /// not ambiguous, the only one in its target's folder, or the only one named after the module holding the test (a
-    /// module kept by `#[path]` in a file of its own name); otherwise none.
-    fn choose(&self, case: &TestCase, files: &BTreeSet<String>) -> Result<Option<String>, String> {
+    /// module kept by `#[path]` in a file of its own name); otherwise none. With `strict` (the test's name is shared in
+    /// its harness, `shared_names`), only the file its module path leads to, never one told by the name alone.
+    fn choose(&self, case: &TestCase, files: &BTreeSet<String>, strict: bool) -> Result<Option<String>, String> {
+        if strict {
+            return Ok(self.guess(case)?.filter(|guess| files.contains(guess)));
+        }
         if files.len() <= 1 {
             return Ok(files.iter().next().cloned());
         }
@@ -151,17 +164,4 @@ impl Cargo<'_> {
         let named: Vec<&&String> = pool.iter().filter(|f| stem(f) == holder).collect();
         Ok((named.len() == 1).then(|| (*named[0]).clone()))
     }
-}
-
-/// Whether Ting's qualified name `qualified` names a method (`Owner::name`, its owner a type, named in upper camel
-/// case), which no test can be, rather than a free function (`name`, or `module::name`).
-fn is_method(qualified: &str) -> bool {
-    qualified.rsplit_once("::").and_then(|(owner, _)| owner.rsplit("::").next()).is_some_and(|owner| owner.starts_with(char::is_uppercase))
-}
-
-/// The `depth`th name of `case`'s path from its end (1: the test's own name; 2: the module holding it), if any.
-fn segment(case: &TestCase, depth: usize) -> Option<String> {
-    let TestKind::Cargo { name, .. } = &case.kind else { return None };
-    let parts: Vec<&str> = name.split("::").collect();
-    parts.len().checked_sub(depth).map(|at| parts[at].to_string())
 }

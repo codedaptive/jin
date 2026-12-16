@@ -11,7 +11,8 @@ impl Cargo<'_> {
     /// other (a stored id no listing names now, which may no longer exist) is followed from its target's root through
     /// the conventional module files that exist, an inline module staying in its parent, while each step leads to one
     /// file. A test none of these places (Ting could not, or a step leads to two files) belongs to its test target as a
-    /// whole: its placement is the target's folder with a trailing `/` (`target_folder`).
+    /// whole: its placement is the target's folder with a trailing `/` (`target_folder`). A program's test stored under
+    /// its id from before k13 is placed as the program's test (`current`).
     pub fn test_file(&self, case: &TestCase) -> Result<String, String> {
         let TestKind::Cargo { root, kind, name, .. } = &case.kind else { return Ok(case.file()) };
         if kind == "doc" {
@@ -19,16 +20,43 @@ impl Cargo<'_> {
             let named = [cjin_cases::path_join(root, &path), path].into_iter().find(|file| self.visible.contains(file));
             return Ok(named.unwrap_or_else(|| case.file()));
         }
-        if let Some(file) = self.placed.lock().unwrap_or_else(|e| e.into_inner()).get(&case.id) {
-            return Ok(file.clone());
+        if let Some(file) = self.placement(root, &case.id)? {
+            return Ok(file);
         }
-        if let Some(file) = self.kept_place(root, &case.id)? {
+        let case = &self.current(case)?;
+        if let Some(file) = self.placement(root, &case.id)? {
             return Ok(file);
         }
         match self.guess(case)? {
             Some(file) => Ok(file),
             None => self.target_folder(case),
         }
+    }
+
+    /// Where Ting placed test `id` of package `root`: for this invocation's listing, or for a stored listing.
+    fn placement(&self, root: &str, id: &str) -> Result<Option<String>, String> {
+        if let Some(file) = self.placed.lock().unwrap_or_else(|e| e.into_inner()).get(id) {
+            return Ok(Some(file.clone()));
+        }
+        self.kept_place(root, id)
+    }
+
+    /// The case `case` is now (the k13 review). Before k13 a program's own tests had a library's ids
+    /// (`<root>/unit/<program>`, now `<root>/bin/<program>`): a `unit` test whose target Cargo names as one of its
+    /// package's programs and as none of its libraries is that program's test. Any other case is itself, an old id of a
+    /// library and program sharing a name too: it stays the library's, never guessed to be the program's.
+    pub(super) fn current(&self, case: &TestCase) -> Result<TestCase, String> {
+        let TestKind::Cargo { root, kind, target, name } = &case.kind else { return Ok(case.clone()) };
+        if kind != "unit" {
+            return Ok(case.clone());
+        }
+        let targets = self.package_targets(root)?;
+        let kinds: Vec<&str> = targets.iter().filter(|t| t["name"] == *target).filter_map(super::build_cargo::harness_kind).collect();
+        if kinds.contains(&"unit") || !kinds.contains(&"bin") {
+            return Ok(case.clone());
+        }
+        let kind = TestKind::Cargo { root: root.clone(), kind: "bin".into(), target: target.clone(), name: name.clone() };
+        Ok(TestCase { id: format!("{}:{root}/bin/{target}::{name}", case.runner), runner: case.runner.clone(), kind })
     }
 
     /// Whether `file` holds a Rust test module alone: named so (`cjin_cases::is_test_module_file`), or, whatever its
@@ -55,17 +83,22 @@ impl Cargo<'_> {
     pub(super) fn target_source(&self, case: &TestCase) -> Result<Option<String>, String> {
         let TestKind::Cargo { root, kind, target, .. } = &case.kind else { return Ok(None) };
         let top = self.ctx.evaluator.top();
-        let manifest = top.join(root).join("Cargo.toml");
+        Ok(self.package_targets(root)?.iter()
+            .find(|t| t["name"] == *target && super::build_cargo::harness_kind(t) == Some(kind.as_str()))
+            .and_then(|t| t["src_path"].as_str()).and_then(|p| Path::new(p).strip_prefix(top).ok())
+            .map(|p| p.to_string_lossy().replace('\\', "/")))
+    }
+
+    /// The targets Cargo names in package `root` (`cargo metadata`); none when it has no manifest.
+    fn package_targets(&self, root: &str) -> Result<Vec<serde_json::Value>, String> {
+        let manifest = self.ctx.evaluator.top().join(root).join("Cargo.toml");
         if !manifest.is_file() {
-            return Ok(None);
+            return Ok(Vec::new());
         }
         let metadata = self.workspace_meta(root)?;
         Ok(metadata["packages"].as_array().into_iter().flatten()
             .find(|p| p["manifest_path"].as_str().map(Path::new) == Some(&manifest))
-            .and_then(|p| p["targets"].as_array()).into_iter().flatten()
-            .find(|t| t["name"] == *target && super::build_cargo::harness_kind(t) == Some(kind.as_str()))
-            .and_then(|t| t["src_path"].as_str()).and_then(|p| Path::new(p).strip_prefix(top).ok())
-            .map(|p| p.to_string_lossy().replace('\\', "/")))
+            .and_then(|p| p["targets"].as_array()).cloned().unwrap_or_default())
     }
 
     /// The file `case`'s module path leads to from its target's root, through the conventional module files that

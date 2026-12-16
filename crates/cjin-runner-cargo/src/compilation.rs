@@ -72,24 +72,3 @@ impl Compilation {
         self.image.parent() == path.parent() && file.strip_prefix("lib") == Some(stem)
     }
 }
-
-impl super::Cargo<'_> {
-    /// Add a dependency's reads only to units that use that crate. Sibling harnesses and products stay separate.
-    pub(super) fn linked(&self, meta: &Value, message: &Value, units: &[Compilation], dev: bool)
-        -> Result<Vec<cjin_rows::Row>, String> {
-        let Some(store) = self.reads else { return Ok(Vec::new()) };
-        let root = serde_json::json!({"id": message["package_id"]});
-        let reached = super::cargo_graph::dependencies(meta, &root, dev);
-        let mut rows = Vec::new();
-        for unit in units {
-            let m = &unit.message;
-            if m["executable"].is_string() || !reached.contains(m["package_id"].as_str().unwrap_or("")) {
-                continue;
-            }
-            rows.extend(store.build_reads(&key(m), &unit.hash)?.ok_or("missing dependency build reads")?);
-        }
-        rows.sort();
-        rows.dedup();
-        Ok(rows)
-    }
-}

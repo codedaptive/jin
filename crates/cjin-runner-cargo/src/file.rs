@@ -18,10 +18,7 @@ impl Cargo<'_> {
         self.prepare(root, &known)?;
         let shared = self.access.read().unwrap_or_else(|e| e.into_inner());
         let build = build_cargo(self, root)?;
-        let mut members = build.graph.clone();
-        if kind != "unit" || build.library_target.as_ref() != Some(target) {
-            members.extend(build.library.iter().cloned());
-        }
+        let mut members = self.harness_graph(&build, root, kind, target)?;
         members.extend(build_level_rows(ctx, root));
         let (program, args, cwd, env) = if kind == "doc" {
             let manifest = ctx.evaluator.top().join(root).join("Cargo.toml").to_string_lossy().into_owned();
@@ -67,5 +64,23 @@ impl Cargo<'_> {
                 .retain(|_, guard| guard.last_use.as_ref() != Some(&cases.last().unwrap().id));
         }
         Ok(results)
+    }
+
+    /// The local packages harness `<kind>/<target>` of `build` (package `root`) is built from besides its own compile:
+    /// those it really links and its package's build script, as its traced build reads tell (`cargo_graph` with its
+    /// links; the k13 review: no other dependency of the package, and the library only when the harness links it).
+    /// Without them (an untraced build, a doctest), every package the package reaches, and the library for any
+    /// harness but its own.
+    fn harness_graph(&self, build: &CargoBuild, root: &str, kind: &str, target: &str) -> Result<Vec<cjin_rows::Row>, String> {
+        let links = build.binary(root, kind, target).ok()
+            .and_then(|binary| self.outputs.lock().unwrap_or_else(|e| e.into_inner()).links(binary));
+        if let Some(links) = links {
+            return Ok(super::cargo_graph::cargo_graph(self, root, super::cargo_graph::Compilation::Harness, Some(&links))?.0);
+        }
+        let mut members = build.graph.clone();
+        if kind != "unit" || build.library_target.as_deref() != Some(target) {
+            members.extend(build.library.iter().cloned());
+        }
+        Ok(members)
     }
 }

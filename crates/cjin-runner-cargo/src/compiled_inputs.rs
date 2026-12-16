@@ -5,20 +5,29 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+/// What the compiler read for one local package, for what is linked into what uses it (ruling 79): its library's (or
+/// procedural macro's) own compile, `library`; its build script's compile and the files it said it reruns for,
+/// `script`, None when it names none, so cargo reruns it, and rebuilds every unit of the package, when any file of the
+/// package changes. A build script runs for every target of its package, whatever links its library.
+#[derive(Clone, Debug)]
+pub(super) struct Compiled {
+    pub library: Vec<Row>,
+    pub script: Option<Vec<Row>>,
+}
+
 /// For each package (by cargo's id) a build's messages (`out`, cargo's JSON lines) name, what of it is linked into
-/// what uses it: the files the dep-info of its library or procedural macro and of its build script names, and the
-/// files its build script said it reruns for (`cargo:rerun-if-changed`). A package whose build script names no such
-/// file is rebuilt by cargo when any of its files changes, so it is None: every file of the package. Its programs,
-/// examples and test harnesses are left out: nothing links them, so an edit to one makes no other unit stale (a
-/// program a test starts is followed through its own producer, a harness through its own dep-info). `base` is the
-/// workspace's root and `target` its build folder; `meta` is `cargo metadata` for it.
+/// what uses it (`Compiled`): the files the dep-info of its library or procedural macro names, and those its build
+/// script's dep-info and its `cargo:rerun-if-changed` lines name. Its programs, examples and test harnesses are left
+/// out: nothing links them, so an edit to one makes no other unit stale (a program a test starts is followed through
+/// its own producer, a harness through its own dep-info). `base` is the workspace's root and `target` its build
+/// folder; `meta` is `cargo metadata` for it.
 pub(super) fn compiled_inputs(out: &str, base: &Path, target: &Path, meta: &Value, evaluator: &dyn RowSource)
-    -> Result<HashMap<String, Option<Vec<Row>>>, String> {
-    let mut inputs: HashMap<String, Option<Vec<Row>>> = HashMap::new();
+    -> Result<HashMap<String, Compiled>, String> {
+    let mut inputs: HashMap<String, Compiled> = HashMap::new();
     for line in out.lines() {
         let Ok(message) = serde_json::from_str::<Value>(line) else { continue };
         let Some(package) = message["package_id"].as_str() else { continue };
-        let rows = match message["reason"].as_str() {
+        let (rows, script) = match message["reason"].as_str() {
             Some("compiler-artifact") if message["profile"]["test"] != true && linked(&message["target"]) => {
                 let mut rows = Vec::new();
                 for file in message["filenames"].as_array().into_iter().flatten().filter_map(Value::as_str) {
@@ -26,25 +35,28 @@ pub(super) fn compiled_inputs(out: &str, base: &Path, target: &Path, meta: &Valu
                         rows.extend(rows_from_dep_info(&info, base, target, evaluator)?);
                     }
                 }
-                Some(rows)
+                (Some(rows), message["target"]["kind"].as_array().into_iter().flatten().any(|k| k == "custom-build"))
             }
             Some("build-script-executed") => {
                 let Some(out_dir) = message["out_dir"].as_str() else { continue };
                 let output = Path::new(out_dir).parent().map(|p| p.join("output")).unwrap_or_default();
                 let dir = package_dir(meta, package);
-                rerun_rows(&output, dir.as_deref(), evaluator)
+                (rerun_rows(&output, dir.as_deref(), evaluator), true)
             }
             _ => continue,
         };
-        let entry = inputs.entry(package.to_string()).or_insert_with(|| Some(Vec::new()));
-        match (entry.as_mut(), rows) {
-            (Some(all), Some(rows)) => all.extend(rows),
-            _ => *entry = None,
+        let entry = inputs.entry(package.to_string()).or_insert_with(|| Compiled { library: Vec::new(), script: Some(Vec::new()) });
+        match (script, entry.script.as_mut(), rows) {
+            (false, _, rows) => entry.library.extend(rows.unwrap_or_default()),
+            (true, Some(all), Some(rows)) => all.extend(rows),
+            (true, _, _) => entry.script = None,
         }
     }
-    for rows in inputs.values_mut().flatten() {
-        rows.sort();
-        rows.dedup();
+    for compiled in inputs.values_mut() {
+        for rows in std::iter::once(&mut compiled.library).chain(compiled.script.as_mut()) {
+            rows.sort();
+            rows.dedup();
+        }
     }
     Ok(inputs)
 }

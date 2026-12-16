@@ -73,7 +73,7 @@ impl Cargo<'_> {
 
 fn build_of(runner: &Cargo, root: &str, out: &str) -> Result<CargoBuild, String> {
     let workspace = super::workspace_meta::workspace_of(runner, root);
-    let (graph, has_lib) = cargo_graph(runner, root, Compilation::Harness)?;
+    let (graph, has_lib) = cargo_graph(runner, root, Compilation::Harness, None)?;
     let meta = runner.workspace_meta(root)?;
     let target_dir = PathBuf::from(meta["target_directory"].as_str().ok_or("missing target directory")?);
     let mut build = CargoBuild { workspace, target_dir, has_lib, graph, ..CargoBuild::default() };

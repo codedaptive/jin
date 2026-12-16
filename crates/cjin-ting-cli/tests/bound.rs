@@ -59,3 +59,14 @@ fn a_ting_call_that_leaves_its_output_open_does_not_hold_jin() {
     let _ = ting.reach(&["a.rs".to_string()]);
     assert!(started.elapsed() < Duration::from_secs(10), "the call held Jin {:?} after ccting ended", started.elapsed());
 }
+
+/// Ruling 61, k13 review: once the invocation's bound has passed no Ting call is started at all. The stand-in here
+/// does not exist, so a call that is started says the program is missing; one that is not says it was stopped at the
+/// bound.
+#[test]
+fn r61_no_ting_call_is_started_once_the_bound_has_passed() {
+    let dir = tempfile::tempdir().unwrap();
+    let ting = CliTing::new(dir.path().join("absent-ccting"), dir.path()).with_deadline(Some(Instant::now()));
+    let answer = ting.reach(&["a.rs".to_string()]);
+    assert!(answer.as_ref().is_err_and(|e| e.to_string().contains("was stopped at the bound")), "a call was started past the bound: {answer:?}");
+}

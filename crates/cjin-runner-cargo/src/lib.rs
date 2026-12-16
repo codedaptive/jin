@@ -15,6 +15,7 @@ mod compiled_inputs;
 mod selection;
 mod kept_failures;
 mod place;
+mod place_names;
 mod kept_places;
 mod build_cargo;
 mod cargo_build;
@@ -22,6 +23,7 @@ mod cargo_graph;
 mod cargo_list;
 mod doctest;
 mod library;
+mod links;
 mod list_doctests;
 mod rows_from_dep_info;
 mod run_command;
@@ -66,8 +68,8 @@ pub struct Cargo<'a> {
     /// What this run has to say once.
     notes: Mutex<Vec<String>>,
     /// What the compiler read for each local package this invocation built, by cargo's id: for what is linked into its
-    /// users, its library and build script (ruling 79); None for a package cargo rebuilds when any of its files changes.
-    compiled: Mutex<HashMap<String, Option<Vec<Row>>>>,
+    /// users, its library and build script apart (ruling 79).
+    compiled: Mutex<HashMap<String, compiled_inputs::Compiled>>,
     /// The packages whose kept placements were read this invocation.
     places_loaded: Mutex<BTreeSet<String>>,
 }
@@ -90,8 +92,9 @@ impl<'a> Cargo<'a> {
         self.ting = Some(ting);
         self
     }
-    /// Builds only what listing the tests needs (ruling 70): the test targets, untraced, with no example and no
-    /// doctest; a doctest is never listed. For `cjin init`, which runs nothing.
+    /// Builds only what listing the tests needs (ruling 70): the test targets, and the library and programs on their
+    /// own, which tell a test module of any name (ruling 77), untraced, with no example and no doctest; a doctest is
+    /// never listed. For `cjin init`, which runs nothing.
     pub fn listing_only(mut self) -> Self {
         self.listing_only = true;
         self.reads = None;

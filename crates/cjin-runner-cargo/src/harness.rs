@@ -11,8 +11,14 @@ pub(super) struct Harness {
 }
 
 impl CargoBuild {
-    fn binary(&self, root: &str, kind: &str, target: &str) -> Result<&Path, String> {
-        self.binaries.get(&format!("{kind}/{target}")).map(PathBuf::as_path)
+    /// The test binary of `<kind>/<target>` of package `root`. Before k13 a program's own tests had a library's ids
+    /// (`unit/<program>`): a `unit` target this build has no library harness of, but a program harness of that name,
+    /// is that program's (the k13 review: a test stored under its old id is neither lost nor run in another harness;
+    /// a library of the name keeps it).
+    pub(super) fn binary(&self, root: &str, kind: &str, target: &str) -> Result<&Path, String> {
+        self.binaries.get(&format!("{kind}/{target}"))
+            .or_else(|| (kind == "unit").then(|| self.binaries.get(&format!("bin/{target}"))).flatten())
+            .map(PathBuf::as_path)
             .ok_or_else(|| format!("{root} has no {kind} target {target}"))
     }
 }

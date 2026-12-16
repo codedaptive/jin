@@ -40,7 +40,7 @@ impl Cargo<'_> {
                 continue;
             }
             let Some(owner) = program.rsplitn(3, '/').nth(2) else { continue };
-            rows.extend(cargo_graph(self, owner, Compilation::Product { dev: false }).map(|(graph, _)| graph).unwrap_or_default());
+            rows.extend(cargo_graph(self, owner, Compilation::Product { dev: false }, None).map(|(graph, _)| graph).unwrap_or_default());
             rows.extend(build_level_rows(&self.ctx, owner));
         }
         rows

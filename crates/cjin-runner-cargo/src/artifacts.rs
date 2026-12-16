@@ -33,6 +33,11 @@ impl Artifacts {
         Ok(rows)
     }
 
+    /// The packages harness `binary` links, by cargo's id (`Cargo::linked`); None when nothing tells.
+    pub(super) fn links(&self, binary: &Path) -> Option<BTreeSet<String>> {
+        self.files.get(&resolved(binary)).and_then(|(_, producer)| producer.links.clone())
+    }
+
     /// A validated test copy has the same producer as its original.
     pub(super) fn copy(&mut self, binary: &Path, copy: &Path) -> Result<(), String> {
         let Some((original, producer)) = self.files.get(&resolved(binary)) else {

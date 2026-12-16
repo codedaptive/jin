@@ -46,9 +46,11 @@ impl BuildFiles {
         Ok(Self { target, outputs, generated, directories, search })
     }
 
-    /// Keep ordinary inputs. Replace each target read with an edge to its producer. A file `declared` (under
-    /// `outside`) is always kept: a declaration wins over every exclusion, the target folder and pinned sources
-    /// included.
+    /// Keep ordinary inputs. Replace each target read with an edge to its producer; a target file only looked at
+    /// (`stat`: rustc resolves the path of every `--extern` crate Cargo gives it, though it loads only those the unit
+    /// uses) is no use of its producer and makes no edge (the k13 review: a unit is built from what it links). A file
+    /// `declared` (under `outside`) is always kept: a declaration wins over every exclusion, the target folder and
+    /// pinned sources included.
     pub(super) fn classify(&self, index: usize, unit: &Compilation, kinds: &mut BTreeMap<PathBuf, &'static str>,
         dependencies: &mut BTreeSet<usize>, declared: &dyn Fn(&Path) -> bool) -> Result<(), String> {
         let mut own = BTreeSet::new();
@@ -81,7 +83,7 @@ impl BuildFiles {
                 return false;
             }
             if let Some(owner) = self.outputs.get(&file) {
-                if let Some(other) = owner.filter(|i| *i != index) {
+                if let Some(other) = owner.filter(|i| *i != index && *kind != cjin_rows::STAT) {
                     dependencies.insert(other);
                 }
             } else if !unit.owns(&file) && !own.iter().any(|dir| file.starts_with(dir))

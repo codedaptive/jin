@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 /// Runs `name` again in a process of its own with the compiling toolchain, offline and with an empty Cargo home, as
 /// `cargo_lists_and_runs_one_case` does; true in that process.
-fn isolated(name: &str) -> bool {
+pub(super) fn isolated(name: &str) -> bool {
     if env::var_os("JIN_CARGO_FIXTURE").is_some() {
         return true;
     }
@@ -26,14 +26,14 @@ fn isolated(name: &str) -> bool {
 }
 
 /// Writes `text` to `file` under `top`.
-fn write(top: &Path, file: &str, text: &str) {
+pub(super) fn write(top: &Path, file: &str, text: &str) {
     let path = top.join(file);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, text).unwrap();
 }
 
 /// The files of the package `sample`, as a visible set.
-fn visible(top: &Path) -> BTreeSet<String> {
+pub(super) fn visible(top: &Path) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     let mut pending = vec![top.join("sample")];
     while let Some(dir) = pending.pop() {
@@ -50,7 +50,7 @@ fn visible(top: &Path) -> BTreeSet<String> {
 }
 
 /// A Ting that declares each (name, file) of `found` as a free function there.
-fn declaring(found: &[(&str, &str)]) -> ting_fake::Fake {
+pub(super) fn declaring(found: &[(&str, &str)]) -> ting_fake::Fake {
     let mut ting = ting_fake::Fake::default();
     for (name, file) in found {
         ting.declarations.entry(name.to_string()).or_default().push(Declaration { path: file.to_string(), qualified: name.to_string() });
@@ -58,7 +58,7 @@ fn declaring(found: &[(&str, &str)]) -> ting_fake::Fake {
     ting
 }
 
-fn file_of(runner: &Cargo, config: &RunnerConfig, id: &str) -> String {
+pub(super) fn file_of(runner: &Cargo, config: &RunnerConfig, id: &str) -> String {
     runner.file_of(&TestCase::parse(id, config).unwrap()).unwrap()
 }
 

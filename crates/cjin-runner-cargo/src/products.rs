@@ -10,6 +10,8 @@ pub(super) struct Producer {
     primary: Option<String>,
     pub(super) program: Option<String>,
     pub(super) linked: Vec<Row>,
+    /// The packages whose library it links, by cargo's id (`Cargo::linked`); None when nothing tells.
+    pub(super) links: Option<std::collections::BTreeSet<String>>,
     root: String,
     workspace: PathBuf,
     source: Option<PathBuf>,
@@ -32,6 +34,7 @@ impl Producer {
             primary: None,
             program: super::compilation::product(message).map(|(kind, name)| format!("{root}/{kind}/{name}")),
             linked: Vec::new(),
+            links: None,
             root: root.into(), workspace: workspace.into(), info,
             source: target["src_path"].as_str().map(PathBuf::from),
             dev: test || target["kind"][0] == "example",
@@ -67,7 +70,7 @@ impl Producer {
     /// reads: the local packages it links, the products linked into it, its manifests, its root source and the files
     /// its dep-info names.
     pub(super) fn compiled(&self, runner: &Cargo) -> Result<Vec<Row>, String> {
-        let (mut rows, _) = cargo_graph(runner, &self.root, Compilation::Product { dev: self.dev })?;
+        let (mut rows, _) = cargo_graph(runner, &self.root, Compilation::Product { dev: self.dev }, self.links.as_ref())?;
         rows.extend(self.linked.iter().cloned());
         rows.extend(build_level_rows(&runner.ctx, &self.root));
         let evaluator = runner.ctx.evaluator;
@@ -106,7 +109,7 @@ impl Artifacts {
                     producer.primary = units.iter().find(|u| u.message == message).map(|u| u.hash.clone());
                 }
                 if message["executable"].is_string() {
-                    producer.linked = runner.linked(meta, &message, &units, producer.dev)?;
+                    (producer.linked, producer.links) = runner.linked(meta, &message, &units, producer.dev)?;
                 }
                 self.add(path, producer);
             }

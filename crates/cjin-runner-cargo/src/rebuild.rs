@@ -16,18 +16,20 @@ pub(super) fn flags(ctx: &cjin_execution::Execution<'_>) -> Vec<String> {
 
 impl Cargo<'_> {
     /// Builds the packages `packages` (package ids) alone, never the workspace (ruling 42), keeping Cargo's package
-    /// selection, feature unification, profile and output location identical on retry.
+    /// selection, feature unification, profile and output location identical on retry. Listing alone builds no
+    /// example, but builds the library and the programs on their own: what tells a test module of any name from the
+    /// code it tests (ruling 77, the k13 review), when no `tests/` target has them built.
     pub(super) fn compile(&self, workspace: &Path, meta: &Value, packages: &[String]) -> Result<String, String> {
         let manifest = workspace.join("Cargo.toml").display().to_string();
         let mut args = ["build", "--profile", "test", "--tests", "--bins", "--examples", "--keep-going",
             "--message-format=json", "--manifest-path", &manifest].map(String::from).to_vec();
         if self.listing_only {
-            args.retain(|arg| arg != "--bins" && arg != "--examples");
+            args.retain(|arg| arg != "--examples");
         }
         for package in packages {
             args.extend(["-p".to_string(), package.clone()]);
         }
-        if super::library::has_library(meta, packages) && !self.listing_only {
+        if super::library::has_library(meta, packages) {
             args.push("--lib".into());
         }
         if self.reads.is_none() {

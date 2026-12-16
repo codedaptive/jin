@@ -7,19 +7,19 @@ use std::fs;
 use std::process::Command;
 
 /// Writes `text` to `file` as it is, with no declaration line added.
-fn raw(repo: &Repo, file: &str, text: &str) {
+pub(super) fn raw(repo: &Repo, file: &str, text: &str) {
     let path = repo.root.join(file);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, text).unwrap();
 }
 
 /// Adds a zone named `name` holding `paths` to the fixture's `jin.toml`.
-fn zone(repo: &Repo, name: &str, paths: &[&str]) {
+pub(super) fn zone(repo: &Repo, name: &str, paths: &[&str]) {
     let text = fs::read_to_string(repo.root.join("jin.toml")).unwrap();
     raw(repo, "jin.toml", &format!("{text}\n[[zone]]\nname = \"{name}\"\npaths = {paths:?}\n"));
 }
 
-fn plan(repo: &Repo) -> String {
+pub(super) fn plan(repo: &Repo) -> String {
     checked(repo.cjin(&["prove", "--level", "zut", "--plan"]).output().unwrap(), 0)
 }
 
