@@ -26,7 +26,8 @@ pub(crate) struct Context {
 pub(crate) fn load_config(top: &Path) -> Result<JinConfig, String> {
     let path = std::env::var_os("CJIN_CONFIG").map_or_else(|| top.join("jin.toml"), std::path::PathBuf::from);
     let text = std::fs::read_to_string(&path).map_err(|e| {
-        format!("{}: {e}. Write a jin.toml, then run cjin init, which drafts the zones:\n{}", path.display(), cjin_config::JIN2_TEMPLATE)
+        format!("{}: {e}. Run cjin init: it writes jin.toml with the runners it finds at the top of the repository and drafts \
+            the zones. Or write it yourself, starting from:\n{}", path.display(), cjin_config::template_for(top))
     })?;
     let config = config_from_text(&text, &path)?;
     cjin_config::require_levels(&config, &path).map_err(|e| format!("3:{e}"))?;
@@ -52,9 +53,18 @@ fn environments(config: &JinConfig, evaluator: Evaluator) -> Evaluator {
 /// state folder is made when missing and the traceable tool copies are linked into it; without, nothing is created
 /// or changed (ruling 38: `prove --plan` and `proven`).
 pub(crate) fn open_context(write: bool) -> Result<Context, String> {
+    open_context_with(write, None)
+}
+
+/// `open_context`, with `config` in place of the `jin.toml` on disk when given (`cjin init`, which writes the file only
+/// once it succeeds, ruling 76).
+pub(crate) fn open_context_with(write: bool, config: Option<JinConfig>) -> Result<Context, String> {
     let cwd = std::env::current_dir().map_err(|e| format!("4:current folder: {e}"))?;
     let repo = open_repo(&cwd)?;
-    let config = package_roots(&repo.top, load_config(&repo.top)?)?;
+    let config = match config {
+        Some(config) => config,
+        None => package_roots(&repo.top, load_config(&repo.top)?)?,
+    };
     let cjin_repo::Files { tracked, mut visible } = Git.files(&repo.top).map_err(|e| format!("4:{e}"))?;
     let state_folder = state_folder()?;
     let state = state_folder.join(&repo.id);

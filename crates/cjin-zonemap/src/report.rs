@@ -49,7 +49,7 @@ pub fn report(survey: &Survey) -> String {
     out.push_str("\nHow far each zone reaches into another, worst first\n");
     out.push_str("  Measured: for each zone B, Ting (ccting affected --depth 1) listed the files outside B that use a file of B \
         directly, through one edge of its dependency graph. \"A -> B: n of m files\" counts the files of A among them, out \
-        of all of A's files; \"tests\" counts those that declare a zone level. Code that reaches B only through other \
+        of all of A's files; \"tests\" counts the test files among them, whether they declare a level or not. Code that reaches B only through other \
         files is not counted.\n");
     let notes = if survey.notes.is_empty() { "none".to_string() } else { survey.notes.join("; ") };
     out.push_str(&format!("  Ting's notes on its answers: {notes}.\n"));

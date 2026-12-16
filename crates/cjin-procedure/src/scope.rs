@@ -2,6 +2,7 @@
 //! from the base revision or from the state the zone's newest receipt stored) and, when the level asked is above the
 //! zones, the repository node; the files changed in each at each level; Ting's declarations
 //! inside them; Ting's reach from their changes. Nothing outside is read, checked or refused.
+use crate::declaration_only::declaration_only;
 use crate::{Ask, World};
 use cjin_nodes::{Node, Tree, ROOT};
 use cjin_repo::FileStates;
@@ -41,8 +42,10 @@ pub(crate) struct Scope {
     pub guessed: BTreeSet<String>,
     /// Ting's reach from each distinct set of changed files in scope.
     pub reach: BTreeMap<Vec<String>, Reach>,
-    /// The files that differ from the base revision.
+    /// The files that differ from the base revision, less those whose only edit is their declaration line (ruling 75).
     pub moved: BTreeSet<String>,
+    /// The files whose only edit since the base revision is their declaration line.
+    declared_only: BTreeSet<String>,
     /// Ting's reach from each changed file alone, asked only when a stored result needs it (ruling 32).
     per_file: RefCell<BTreeMap<String, BTreeSet<String>>>,
     /// Ting's reach from all the files of a zone, asked only for the tests above the zones (ruling 8).
@@ -81,11 +84,13 @@ impl Scope {
             None => tree.children(ROOT).iter().map(|zone| zone.id.clone()).collect(),
         };
         let base = world.repo.file_states_at(world.top, &ask.base).map_err(|e| format!("3:{e}"))?;
-        let moved: BTreeSet<String> = states.0.iter().filter(|(f, s)| base.0.get(*f) != Some(*s)).map(|(f, _)| f.clone())
-            .chain(base.0.keys().filter(|f| !states.0.contains_key(*f)).cloned()).collect();
+        let declared_only: BTreeSet<String> = states.0.iter().filter(|(f, s)| base.0.get(*f).is_some_and(|b| b != *s))
+            .filter(|(f, s)| declaration_only(world, f, base.file(f), s)).map(|(f, _)| f.clone()).collect();
+        let moved: BTreeSet<String> = states.0.iter().filter(|(f, s)| base.0.get(*f) != Some(*s) && !declared_only.contains(*f))
+            .map(|(f, _)| f.clone()).chain(base.0.keys().filter(|f| !states.0.contains_key(*f)).cloned()).collect();
         let mut scope = Scope {
             tree, states, zone_levels, repo_levels, zones: Vec::new(), root: false, changed: BTreeMap::new(),
-            declared: BTreeMap::new(), guessed: BTreeSet::new(), reach: BTreeMap::new(), moved,
+            declared: BTreeMap::new(), guessed: BTreeSet::new(), reach: BTreeMap::new(), moved, declared_only,
             per_file: RefCell::default(), whole_zone: RefCell::default(),
         };
         let mut untouched = 0;
@@ -269,17 +274,21 @@ impl Scope {
         Ok(false)
     }
 
-    /// The files of node `id` changed at `level`, against its newest receipt there or, with none, the base revision.
+    /// The files of node `id` changed at `level`, against its newest receipt there or, with none, the base revision; a
+    /// test file whose only edit is its declaration line is not among them (ruling 75).
     fn changed_at(&self, world: &World, id: &str, level: &str, base: &FileStates) -> Result<Changed, String> {
         let (_, now) = self.code(id);
         let receipt = world.store.latest_receipt(id, level).map_err(|e| format!("4:{e}"))?;
         if let Some(receipt) = receipt {
             let outside = receipt.outside.iter().filter(|(path, hash)| outside_moved(world, path, hash)).map(|(path, _)| path.clone()).collect();
-            return Ok(Changed { files: receipt.changed(&now), outside, receipt: Some(receipt) });
+            let files = receipt.changed(&now).into_iter()
+                .filter(|f| !declaration_only(world, f, receipt.files.get(f).map_or("-", String::as_str), self.states.file(f))).collect();
+            return Ok(Changed { files, outside, receipt: Some(receipt) });
         }
         let node = self.node(id);
         let inside = |file: &str| id == ROOT || within(&node.paths, file);
-        let mut files: BTreeSet<String> = now.iter().filter(|(f, s)| base.0.get(*f) != Some(*s)).map(|(f, _)| f.clone()).collect();
+        let mut files: BTreeSet<String> = now.iter().filter(|(f, s)| base.0.get(*f) != Some(*s) && !self.declared_only.contains(*f))
+            .map(|(f, _)| f.clone()).collect();
         files.extend(base.0.keys().filter(|f| inside(f) && !now.contains_key(*f)).cloned());
         Ok(Changed { files: files.into_iter().collect(), outside: Vec::new(), receipt: None })
     }

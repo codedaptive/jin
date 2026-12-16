@@ -1,17 +1,18 @@
 //! The test files of a repository as its runners list them, for `cjin init`.
-use crate::context::open_context;
+use crate::context::open_context_with;
 use cjin_cases::TestKind;
 use cjin_procedure::Runners as _;
 use cjin_ting::Ting;
 use std::collections::BTreeSet;
 
-/// The files the runners of `jin.toml` list tests in (ruling 64), each runner's roots listed as `prove` lists them
+/// The files the runners of `config` (`jin.toml` as `cjin init` will write it) list tests in (ruling 64), each runner's roots listed as `prove` lists them
 /// (stored nowhere: each listing is made again by the next `prove`). A file holding Cargo unit tests counts only when
 /// Ting also lists it as a test file (`known`): otherwise it is product code holding tests, which runs with no
 /// declaration (ruling 19); a doc test's file never counts. Also the runner kinds whose listing failed, each with why:
 /// their test files are not known, each said as one line.
-pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<String>) -> Result<(BTreeSet<String>, Vec<String>), String> {
-    let ctx = open_context(true)?;
+pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<String>, config: &cjin_cases::JinConfig)
+    -> Result<(BTreeSet<String>, Vec<String>), String> {
+    let ctx = open_context_with(true, Some(config.clone()))?;
     let store = store_memory::Memory::default();
     let events = |_| (Default::default(), false);
     let runners = crate::runners::Runners::for_listing(&ctx, &events, ting);
@@ -32,7 +33,8 @@ pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<Strin
         }
         let Some(config) = ctx.config.runner(&case.runner) else { continue };
         let file = runners.runner(&config.kind).file_of(&case)?;
-        if matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "unit") && !known.contains(&file) {
+        let module = cjin_cases::is_test_module_file(&file);
+        if matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "unit") && !known.contains(&file) && !module {
             continue;
         }
         files.insert(file);

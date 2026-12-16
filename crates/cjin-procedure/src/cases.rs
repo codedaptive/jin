@@ -9,6 +9,9 @@ use cjin_report::Report;
 use cjin_rows::Row;
 use std::collections::{BTreeMap, BTreeSet};
 
+/// The kind of the stored note on a runner root's last listing (ruling 78).
+pub(crate) const LISTING: &str = "listing";
+
 /// A listed test, the file it is written in, and how that file stands.
 #[derive(Clone)]
 pub(crate) struct Listed {
@@ -18,7 +21,7 @@ pub(crate) struct Listed {
 }
 
 /// A test file declaring its level; a file of product code holding tests (ruling 19); a test file with no
-/// declaration (ruling 31).
+/// declaration (ruling 31), a Rust test module in a file of its own among them (ruling 77).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FileKind {
     Declared,
@@ -35,19 +38,12 @@ impl Run<'_> {
     pub(crate) fn list(&mut self, selections: &[(String, String, &Selection)], report: &mut Report) -> Result<(), String> {
         let mut wanted: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         let mut wants: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
-        let touched = self.scope.touched_undeclared();
+        let mut roots_of: BTreeMap<String, String> = BTreeMap::new();
         for (id, level, picked) in selections {
-            for runner in &self.world.config.runners {
-                for target in runner.roots.iter().flat_map(|root| targets(&self.scope, id, runner, &root.path, picked)) {
-                    let inside = |path: &str| within(std::slice::from_ref(&target), path);
-                    let named_file = picked.files.keys().chain(picked.uncertain.keys()).any(|file| inside(file));
-                    let named_id = picked.ids.keys().filter_map(|test| TestCase::parse(test, runner)).any(|case| inside(&id_path(&case)));
-                    let undeclared = touched.iter().any(|file| inside(file) && self.scope.overlaps(id, file));
-                    if picked.all.is_some() || named_file || named_id || undeclared {
-                        wanted.entry(runner.name.clone()).or_default().insert(target.clone());
-                        wants.entry((id.clone(), level.clone())).or_default().insert(format!("{}:{target}", runner.name));
-                    }
-                }
+            for (runner, root, target) in self.needed(id, picked) {
+                wants.entry((id.clone(), level.clone())).or_default().insert(format!("{runner}:{target}"));
+                roots_of.insert(format!("{runner}:{target}"), format!("{runner}:{root}"));
+                wanted.entry(runner).or_default().insert(target);
             }
         }
         for (key, sources) in wants {
@@ -68,6 +64,7 @@ impl Run<'_> {
         let (tests, _, ignored, refused) = cjin_discovery::discover_all(
             &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, world.store,
         )?;
+        self.remember_listings(&configs, &refused, &roots_of)?;
         if !refused.messages.is_empty() {
             self.proved.tracer_fault |= refused.tracer_fault;
             let joined = report.refusal.take().into_iter().chain(refused.messages).collect::<Vec<_>>().join("\n");
@@ -90,7 +87,8 @@ impl Run<'_> {
             let file = runners.runner(&config.kind).file_of(&case)?;
             let kind = if self.scope.declared.contains_key(&file) {
                 FileKind::Declared
-            } else if matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "unit" || kind == "doc") {
+            } else if matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "doc")
+                || matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "unit") && !cjin_cases::is_test_module_file(&file) {
                 FileKind::Product
             } else {
                 undeclared.insert(file.clone());
@@ -116,6 +114,61 @@ impl Run<'_> {
             return Err(format!("3:{}", empty.join("\n")));
         }
         Ok(())
+    }
+
+    /// The runner roots node `id` needs listed for `picked`, each as (runner, configured root, the target listed in
+    /// it): every target of a full run; otherwise one holding a picked file, a picked id's path, or an undeclared file
+    /// the change touches in the node. The same for listing and planning.
+    pub(crate) fn needed(&self, id: &str, picked: &Selection) -> Vec<(String, String, String)> {
+        let touched = self.scope.touched_undeclared();
+        let mut out = Vec::new();
+        for runner in &self.world.config.runners {
+            for root in &runner.roots {
+                for target in targets(&self.scope, id, runner, &root.path, picked) {
+                    let inside = |path: &str| within(std::slice::from_ref(&target), path);
+                    let named_file = picked.files.keys().chain(picked.uncertain.keys()).any(|file| inside(file));
+                    let named_id = picked.ids.keys().filter_map(|test| TestCase::parse(test, runner)).any(|case| inside(&id_path(&case)));
+                    let undeclared = touched.iter().any(|file| inside(file) && self.scope.overlaps(id, file));
+                    if picked.all.is_some() || named_file || named_id || undeclared {
+                        out.push((runner.name.clone(), root.path.clone(), target));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Keeps, for each configured runner root this listing covered, whether its tests could be listed for the files
+    /// of that root now: the cause when not, so that a plan made before the files change refuses for that root and says
+    /// why (ruling 78); nothing when they could, which clears an earlier failure.
+    fn remember_listings(&self, configs: &[RunnerConfig], refused: &cjin_discovery::Refused, roots_of: &BTreeMap<String, String>)
+        -> Result<(), String> {
+        let mut by_root: BTreeMap<&String, Option<String>> = BTreeMap::new();
+        for runner in configs {
+            for target in &runner.roots {
+                let source = format!("{}:{}", runner.name, target.path);
+                let Some(root) = roots_of.get(&source) else { continue };
+                let why = refused.failed.contains(&source).then(|| {
+                    refused.messages.iter().find(|m| m.starts_with(&format!("{source}:"))).cloned().unwrap_or_else(|| format!("{source}: its listing failed"))
+                });
+                let entry = by_root.entry(root).or_default();
+                if entry.is_none() {
+                    *entry = why;
+                }
+            }
+        }
+        for (root, why) in by_root {
+            let code = self.scope.states.code_hash(&[root.split_once(':').map_or("", |(_, r)| r).to_string()]);
+            let message = format!("{root}\t{code}\t{}", why.unwrap_or_default().replace(['\t', '\n'], " "));
+            self.world.store.save_feedback(LISTING, std::slice::from_ref(root), &message).map_err(|e| format!("4:{e}"))?;
+        }
+        Ok(())
+    }
+
+    /// The cause a stored listing of runner root `root` (`runner:root`) failed with, when it failed for the files that
+    /// root holds now (ruling 78).
+    pub(crate) fn listing_failed(&self, root: &str) -> Result<Option<String>, String> {
+        listing_failed(self.world, &self.scope, root)
     }
 
     /// The listed tests of node `id` at `level` that `picked` names, each with why: every test of a picked file and a
@@ -221,4 +274,16 @@ pub(crate) fn id_path(case: &TestCase) -> String {
         TestKind::Pytest { node } | TestKind::Swift { node } => node.split("::").next().unwrap_or(node).to_string(),
         TestKind::Cargo { root, .. } => root.clone(),
     }
+}
+
+/// The cause the stored listing of runner root `root` (`runner:root`) failed with, when it failed for the files that
+/// root holds now (ruling 78).
+pub(crate) fn listing_failed(world: &crate::World, scope: &Scope, root: &str) -> Result<Option<String>, String> {
+    let code = scope.states.code_hash(&[root.split_once(':').map_or("", |(_, r)| r).to_string()]);
+    let rows = world.store.findings().map_err(|e| format!("4:{e}"))?;
+    let last = rows.iter().rev().filter(|(kind, _)| kind == LISTING).filter_map(|(_, m)| {
+        let mut parts = m.splitn(3, '\t');
+        Some((parts.next()?, parts.next()?, parts.next()?))
+    }).find(|(source, _, _)| *source == root);
+    Ok(last.filter(|(_, at, why)| *at == code && !why.is_empty()).map(|(_, _, why)| why.to_string()))
 }

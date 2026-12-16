@@ -60,7 +60,7 @@ impl Ting for CliTing {
             return Ok(Reach::default());
         }
         let mut reach = Reach::default();
-        for glob in globs(among) {
+        for glob in path_globs(among) {
             let found = parse_reach(&self.run(&["affected", "--json", "--depth", "1", "--filter", &glob, "-p"], Some(files))?)?;
             reach.tests.extend(found.tests);
             reach.uncertain.extend(found.uncertain);
@@ -89,8 +89,9 @@ fn escape(name: &str) -> String {
 /// The longest glob one call is given: one argument stays well under every platform's limit on it.
 const GLOB_BYTES: usize = 64 * 1024;
 
-/// `among` as globs (`/{a,a/**,b,b/**}`), each under `GLOB_BYTES` unless one path alone is longer.
-fn globs(among: &[String]) -> Vec<String> {
+/// `among` as globs (`/{a,a/**,b,b/**}`), each under `GLOB_BYTES` unless one path alone is longer: one call of
+/// `dependents` each.
+pub fn path_globs(among: &[String]) -> Vec<String> {
     let mut out = Vec::new();
     let mut parts: Vec<String> = Vec::new();
     let mut size = 0;
@@ -148,7 +149,7 @@ impl CliTing {
                 todo.push(second.to_vec());
                 continue;
             }
-            if answer.truncated {
+            if answer.truncated && declares {
                 return Err(TingError::Other(format!("ccting grep cut its answer short for the declarations of {}", batch[0])));
             }
             for (name, found) in answer.found {

@@ -3,9 +3,11 @@ use serde::Deserialize;
 use std::collections::BTreeMap;
 
 mod normal_path;
+mod test_module;
 mod test_root;
 mod zone_config;
 pub use normal_path::{normal_path, path_join, path_within};
+pub use test_module::is_test_module_file;
 pub use test_root::TestRoot;
 pub use zone_config::ZoneConfig;
 

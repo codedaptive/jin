@@ -12,8 +12,9 @@ use cjin_report::Report;
 /// no stored failure, error or dispute of a test of the node there answers for the code now, whether a listing names
 /// that test now or not (ruling 43, as `prove` judges it). Each receipt that holds is said with what it stands for
 /// (every test, or the tests it holds); each node and level with none is a finding. Nothing runs, nothing is written
-/// and nothing is created. The exit is 0 when all hold, else 1. Err `3:` for an unlisted level or zone, or when Ting
-/// cannot answer.
+/// and nothing is created. The exit is 0 when all hold, else 1; 3, saying why, when a runner root of a node in scope
+/// last failed to list its tests for the files it holds now (ruling 78). Err `3:` for an unlisted level or zone, or
+/// when Ting cannot answer.
 pub fn proven(world: &World, level: &str, zone: Option<&str>, report: &mut Report) -> Result<(), String> {
     let ask = Ask { level: level.to_string(), zone: zone.map(String::from), base: "HEAD".into(), full: true, ..Ask::default() };
     let mut findings = Vec::new();
@@ -24,8 +25,18 @@ pub fn proven(world: &World, level: &str, zone: Option<&str>, report: &mut Repor
         nodes.push((ROOT.to_string(), &scope.repo_levels));
     }
     let mut missing = 0;
+    let mut unlistable = Vec::new();
     for (id, asked) in &nodes {
         let (code, _) = scope.code(id);
+        for runner in &world.config.runners {
+            for root in runner.roots.iter().filter(|root| scope.overlaps(id, &root.path)) {
+                let source = format!("{}:{}", runner.name, root.path);
+                if let Some(why) = crate::cases::listing_failed(world, &scope, &source)? {
+                    unlistable.push(format!("{id}: its tests cannot be known: the last listing of {source} failed for the files it \
+                        holds now ({why}). Fix what stopped it, then prove."));
+                }
+            }
+        }
         for word in asked.iter() {
             let receipt = world.store.receipt_for(id, word, &code).map_err(|e| format!("4:{e}"))?;
             let mut why = match &receipt {
@@ -54,5 +65,10 @@ pub fn proven(world: &World, level: &str, zone: Option<&str>, report: &mut Repor
         }
     }
     report.exit = i32::from(missing > 0);
+    if !unlistable.is_empty() {
+        unlistable.dedup();
+        report.refusal = Some(unlistable.join("\n"));
+        report.exit = 3;
+    }
     Ok(())
 }

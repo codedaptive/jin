@@ -1,11 +1,11 @@
 //! `cjin init` (rulings 46, 55, 56 and 62 to 65).
-use cjin_config::{config_from_text, JIN2_TEMPLATE, LEVELS_LINE};
+use cjin_config::{config_from_text, template_for, LEVELS_LINE};
 use cjin_nodes::Tree;
 use cjin_repo::Repository;
 use cjin_repo_git::Git;
 use cjin_ting::Ting;
 use cjin_ting_cli::CliTing;
-use cjin_zonemap::{add_paths, draft, placements, proposed_level, report, zone_tables, Survey};
+use cjin_zonemap::{add_paths, draft, placements, proposed_level, report, zone_tables, zones_used, Survey};
 use super::init_progress::Progress;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -56,24 +56,25 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     let repo = cjin_repo_git::open_repo(&cwd)?;
     let path = std::env::var_os("CJIN_CONFIG").map_or_else(|| repo.top.join("jin.toml"), std::path::PathBuf::from);
     let mut done = Vec::new();
+    let mut pending: Option<String> = None;
     let mut text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound && !undeclared => {
-            let tables = super::init_runners::detected(&repo.top);
+            let tables = cjin_config::detected_runners(&repo.top);
             if tables.is_empty() {
                 return Err(format!("3:{}: {e}, and no Cargo.toml, Python project file or Package.swift lies at the top of the \
                     repository for cjin init to start it from. Write it with the level words, lowest first, and a [[runner]] per \
-                    test runner, then run cjin init again:\n{JIN2_TEMPLATE}", path.display()));
+                    test runner, then run cjin init again:\n{}", path.display(), template_for(&repo.top)));
             }
             let text = format!("{LEVELS_LINE}\n\n{}\n", tables.join("\n\n"));
-            replace(&path, &text)?;
+            pending = Some(text.clone());
             done.push(format!("There was no jin.toml; cjin init wrote one with the level words and the runners it found at the top of \
                 the repository ({} [[runner]] tables, ruling 71). Check their roots: a root is a folder the runner lists tests in.", tables.len()));
             text
         }
         Err(e) => return Err(format!(
             "3:{}: {e}. Write it first with the level words, lowest first, and a [[runner]] per test runner, or run cjin init, \
-             which writes it from the runners it finds:\n{JIN2_TEMPLATE}", path.display()
+             which writes it from the runners it finds:\n{}", path.display(), template_for(&repo.top)
         )),
     };
     let mut config = config_from_text(&text, &path).map_err(refusal)?;
@@ -83,13 +84,20 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
         }
         text = format!("{LEVELS_LINE}\n{text}");
         config = config_from_text(&text, &path).map_err(refusal)?;
-        replace(&path, &text)?;
+        pending = Some(text.clone());
         done.push(format!("jin.toml listed no levels; cjin init wrote {LEVELS_LINE} at its top (ruling 63)."));
     }
     let mut config = crate::context::package_roots(&repo.top, config)?;
     let roots: usize = config.runners.iter().map(|r| r.roots.len()).sum();
-    progress.stage(&format!("reading the build units and listing the tests of {roots} runner roots (a Cargo package's test \
-        targets are built, untraced; nothing else is built)."));
+    let kinds: BTreeSet<&str> = config.runners.iter().map(|r| r.kind.as_str()).collect();
+    let builds: Vec<&str> = kinds.iter().filter_map(|kind| match *kind {
+        "cargo" => Some("a Cargo package's test targets are built, untraced"),
+        "swift" => Some("a Swift package's tests are built (swift build --build-tests)"),
+        "pytest" => Some("pytest collects its tests"),
+        _ => None,
+    }).collect();
+    progress.stage(&format!("reading the build units and listing the tests of {roots} runner roots ({}; nothing else is \
+        built).", builds.join("; ")));
     let states = Git.file_states(&repo.top).map_err(|e| format!("4:{e}"))?;
     let files: Vec<String> = states.0.iter().filter(|(_, s)| s.as_str() != "-").map(|(f, _)| f.clone()).collect();
     let mut survey = Survey { files, done, ..Survey::default() };
@@ -140,7 +148,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
             let parsed = config_from_text(&written, &path).map_err(|e| format!("3:the drafted zones are not valid ({e}); jin.toml is unchanged."))?;
             config.zones = parsed.zones;
             if !undeclared {
-                replace(&path, &written)?;
+                pending = Some(written.clone());
             }
             survey.done.push(format!(
                 "jin.toml declared no zone; cjin init wrote {} zones to it, one per build unit (a cargo package as cargo \
@@ -171,7 +179,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
             declared.insert(file.path, level);
         }
     }
-    let (mut tests, failed) = super::init_listed::listed_test_files(&ting, &known)?;
+    let (mut tests, failed) = super::init_listed::listed_test_files(&ting, &known, &config)?;
     if !failed.is_empty() {
         return Err(format!(
             "3:{}\nSo the test files of that listing are not known, and cjin init never guesses them from file names (ruling \
@@ -182,8 +190,13 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     tests.extend(declared.keys().cloned());
     survey.tests = tests.clone();
     let sources = survey.files.len() - tests.len().min(survey.files.len());
-    progress.stage(&format!("measuring {} test files against {} zones ({sources} other files) through Ting, many files to a \
-        question.", tests.len(), survey.zones.len()));
+    let others: Vec<String> = survey.files.iter().filter(|f| !tests.contains(*f)).cloned().collect();
+    let measuring = measure_calls(&survey, &tests);
+    let counting = if undeclared { super::init_own::most_calls(&config.zones, &survey.files, &tests, &missing, &others) } else { 0 };
+    let ceiling = measuring * if drafted && !undeclared { 2 } else { 1 } + counting;
+    progress.limit(ceiling);
+    progress.stage(&format!("measuring {} test files against {} zones ({sources} other files) through Ting: {measuring} calls, \
+        one per zone. Ting is asked at most {ceiling} times from here on, whatever the number of test files.", tests.len(), survey.zones.len()));
     let notes = measure(&ting, &repo.top, &mut survey, &tests, progress)?;
     let unit_folders: Vec<String> = test_units.iter().map(|(folder, _)| folder.clone()).collect();
     let (placed, outside) = placements(&survey, &tests, &unit_folders);
@@ -204,12 +217,25 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
                 .filter(|f| !tests.contains(*f) && found.paths.iter().any(|p| cjin_cases::path_within(p, f))).cloned().collect();
             sources.insert(zone.clone(), own);
         }
-        let foreign: BTreeSet<String> = homes.iter()
-            .filter(|(test, zone)| survey.used.iter().any(|(used, users)| used != *zone && users.contains(*test))).map(|(t, _)| t.clone()).collect();
-        progress.stage(&format!("counting the files of its own zone each of {} test files uses.", homes.len()));
-        let others: Vec<String> = survey.files.iter().filter(|f| !tests.contains(*f)).cloned().collect();
-        survey.own = super::init_own::own_uses(&ting, &homes, &sources, &foreign, &others, progress)?;
         let placed_files: BTreeSet<&String> = missing.iter().filter(|f| drafted && placed.iter().any(|(_, p)| cjin_cases::path_within(p, f))).collect();
+        let counted: BTreeMap<String, String> = homes.iter()
+            .filter(|(test, _)| zones_used(&survey, test).len() <= usize::from(placed_files.contains(test)))
+            .map(|(t, z)| (t.clone(), z.clone())).collect();
+        let seen: BTreeMap<String, BTreeSet<String>> = counted.iter().map(|(test, home)| {
+            let used = survey.used.iter().filter(|(zone, users)| *zone != home && users.contains(test)).map(|(z, _)| z.clone()).collect();
+            (test.clone(), used)
+        }).collect();
+        let asking = super::init_own::Asking::new(&counted, &seen, &others);
+        let calls = asking.calls(&sources);
+        progress.stage(&format!("counting the files of its own zone each of {} test files uses ({} more use another zone's code \
+            and go above the zones): {calls} Ting calls, the zones in {} classes, {} filter{} to a question.", counted.len(),
+            homes.len() - counted.len(), asking.classes.len(), asking.filters.len(), if asking.filters.len() == 1 { "" } else { "s" }));
+        if asking.mixed > 0 {
+            eprintln!("cjin init: {} test files share a question with a zone Ting says they use (bound by name only, and ruled out \
+                by their package's dependencies), as the zones need more classes than {}: such a use may count as their own, \
+                proposing the zone level for a test of one file.", asking.mixed, asking.classes.len());
+        }
+        survey.own = super::init_own::own_uses(&ting, &counted, &sources, &asking, progress)?;
         let mut lines = String::new();
         let mut unknown = Vec::new();
         for file in &missing {
@@ -236,11 +262,14 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
             survey.done.push(format!("  {zone}\t{file}"));
         }
     } else if !placed.is_empty() {
-        let now = std::fs::read_to_string(&path).map_err(|e| format!("4:{}: {e}", path.display()))?;
+        let now = match &pending {
+            Some(text) => text.clone(),
+            None => std::fs::read_to_string(&path).map_err(|e| format!("4:{}: {e}", path.display()))?,
+        };
         let edited = add_paths(&now, &placed).and_then(|text| config_from_text(&text, &path).ok().map(|config| (text, config)));
         match edited {
             Some((text, edited)) => {
-                replace(&path, &text)?;
+                pending = Some(text);
                 config.zones = edited.zones;
                 for (zone, file) in &placed {
                     survey.done.push(format!("{file} sits beside the code and was measured to use only zone {zone}'s code; cjin \
@@ -269,7 +298,23 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
             (path, a tab, the line), from what it was measured to use.", missing.len()));
     }
     survey.notes.extend(notes);
+    if let Some(text) = &pending {
+        replace(&path, text)?;
+    }
     Ok(report(&survey))
+}
+
+/// The calls `measure` makes: one per zone, more only for a zone whose question names more paths than one call takes.
+fn measure_calls(survey: &Survey, tests: &BTreeSet<String>) -> usize {
+    let zone_of = |file: &String| survey.zones.iter().any(|z| z.paths.iter().any(|p| cjin_cases::path_within(p, file)));
+    let loose: Vec<&String> = tests.iter().filter(|f| !zone_of(f)).collect();
+    let zoned: Vec<&String> = survey.files.iter().filter(|f| zone_of(f)).collect();
+    let loose_folders = super::init_own::folders(loose.into_iter(), zoned.into_iter());
+    survey.zones.iter().map(|zone| {
+        let mut among: Vec<String> = survey.zones.iter().filter(|z| z.name != zone.name).flat_map(|z| z.paths.clone()).collect();
+        among.extend(loose_folders.iter().cloned());
+        cjin_ting_cli::path_globs(&among).len()
+    }).sum()
 }
 
 /// Asks Ting, for each zone, which files outside it use its files directly (`survey.used`), among the other zones'
@@ -287,8 +332,10 @@ fn measure(ting: &CliTing, top: &std::path::Path, survey: &mut Survey, tests: &B
         let own: Vec<String> = survey.files.iter().filter(|f| inside(f)).cloned().collect();
         let mut among: Vec<String> = survey.zones.iter().filter(|z| z.name != zone.name).flat_map(|z| z.paths.clone()).collect();
         among.extend(loose_folders.iter().cloned());
+        let calls = cjin_ting_cli::path_globs(&among).len();
+        progress.allow(calls)?;
         let reach = ting.dependents(&own, &among).map_err(|e| format!("3:{e}"))?;
-        progress.asked();
+        progress.asked(calls);
         let stops = reach.stops();
         if !stops.is_empty() {
             return Err(format!("3:Ting's answer cannot be used ({}). Run ccting sync {}, then cjin init again.", stops.join("; "), top.display()));

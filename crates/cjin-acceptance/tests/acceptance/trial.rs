@@ -62,7 +62,7 @@ fn item_1_undeclared_lists_only_test_files_and_a_declared_helper_is_told_to_drop
     repo.commit();
     let proved = repo.json(&["prove", "--level", "zit", "--full", "--because", "the trial"], 0);
     assert_eq!(proved["ran"], 2, "{proved}");
-    raw(&repo, "crates/a/tests/common/mod.rs", "// codechi:test zut\npub fn helper() -> i32 {\n    1\n}\n");
+    raw(&repo, "crates/a/tests/common/mod.rs", "// codechi:test zut\npub fn helper() -> i32 {\n    2 - 1\n}\n");
     repo.index();
     let refused = checked(repo.cjin(&["prove", "--level", "zut"]).output().unwrap(), 3);
     assert!(refused.contains("crates/a/tests/common/mod.rs declares level zut, but the runner lists no test in it"), "{refused}");

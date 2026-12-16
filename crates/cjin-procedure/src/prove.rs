@@ -107,7 +107,12 @@ impl Run<'_> {
         }
         if self.ask.plan {
             report.plan = true;
-            self.plan(report);
+            let unlistable = self.unlistable()?;
+            self.plan(report, &unlistable);
+            if !unlistable.is_empty() {
+                let lines = unlistable.iter().map(|((id, level), why)| format!("{id} {level}: {why}"));
+                report.refusal = Some(report.refusal.take().into_iter().chain(lines).collect::<Vec<_>>().join("\n"));
+            }
             if !self.decided.is_empty() {
                 report.size = Some(self.plan_size()?);
             }
@@ -183,10 +188,37 @@ impl Run<'_> {
         Ok(Decision::Picked(picked))
     }
 
-    /// Says, for each node and level, the receipt that holds or what would run and why; nothing is listed or run.
-    fn plan(&self, report: &mut Report) {
+    /// Each picked node and level that needs a runner root listed whose last listing failed for the files it holds
+    /// now, with why: its tests cannot be known, so a plan refuses for it (ruling 78).
+    fn unlistable(&self) -> Result<BTreeMap<(String, String), String>, String> {
+        let mut out = BTreeMap::new();
         for (id, level) in &self.order {
             let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())) else { continue };
+            let roots: BTreeSet<String> = self.needed(id, picked).into_iter().map(|(runner, root, _)| format!("{runner}:{root}")).collect();
+            for source in roots {
+                if let Some(why) = self.listing_failed(&source)? {
+                    out.entry((id.clone(), level.clone())).or_insert(format!(
+                        "its tests cannot be known: the last listing of {source} failed for the files it holds now ({why}). Fix \
+                         what stopped it; until then cjin prove refuses here too."
+                    ));
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// Says, for each node and level, the receipt that holds or what would run and why; nothing is listed or run. A
+    /// node and level whose tests cannot be listed (`unlistable`) is said so, and one the change reaches only through
+    /// files declaring no level is not yet known; neither is ever "no test" (ruling 78).
+    fn plan(&self, report: &mut Report, unlistable: &BTreeMap<(String, String), String>) {
+        let reached = |file: &String| self.scope.guessed.contains(file) || self.scope.reach.values().any(|r| r.tests.contains_key(file));
+        let touched: BTreeSet<String> = self.scope.touched_undeclared().into_iter().filter(reached).collect();
+        for (id, level) in &self.order {
+            let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())) else { continue };
+            if let Some(why) = unlistable.get(&(id.clone(), level.clone())) {
+                report.planned.push(format!("{id} {level}: {why}"));
+                continue;
+            }
             if let Some(all) = &picked.all {
                 report.planned.push(format!("{id} {level}: every test ({all})"));
             }
@@ -206,7 +238,21 @@ impl Run<'_> {
                 report.planned.push(format!("{id} {level}: {test}, if it is a test of this level ({})", why.join(", ")));
             }
             if picked.all.is_none() && picked.files.is_empty() && picked.uncertain.is_empty() && picked.ids.is_empty() {
-                report.planned.push(format!("{id} {level}: no test; the change reaches none at this level."));
+                let mine: Vec<&String> = touched.iter().filter(|file| match self.scope.zone_of(file) {
+                    Some(zone) => zone == *id,
+                    None => id == ROOT,
+                }).collect();
+                if mine.is_empty() {
+                    report.planned.push(format!("{id} {level}: no test; the change reaches none at this level."));
+                } else {
+                    let names: Vec<&str> = mine.iter().take(3).map(|f| f.as_str()).collect();
+                    let more = if mine.len() > 3 { format!(" and {} more", mine.len() - 3) } else { String::new() };
+                    report.planned.push(format!(
+                        "{id} {level}: not yet known: the change reaches {}{more}, declaring no level; a proof lists {} first and \
+                         refuses each one the runner lists tests in until it declares its level.",
+                        names.join(", "), if mine.len() == 1 { "it" } else { "them" }
+                    ));
+                }
             }
         }
         if !self.decided.is_empty() {

@@ -6,9 +6,11 @@ use std::time::{Duration, Instant};
 /// How long a stage goes on before another line says it is still going.
 const EVERY: Duration = Duration::from_secs(20);
 
-/// The stage under way, when the last line was said, how many questions Ting has answered, and whether `init` is done.
+/// The stage under way, when the last line was said, how many calls Ting has answered, and whether `init` is done.
 pub(crate) struct Progress {
     started: Instant,
+    /// The most calls Ting is asked, said before the first (ruling 70).
+    ceiling: Mutex<Option<usize>>,
     state: Mutex<(String, Instant, usize, bool)>,
     wake: Condvar,
 }
@@ -17,7 +19,7 @@ impl Progress {
     /// Runs `act` with a progress that says a line at least every 30 seconds until `act` returns.
     pub(crate) fn around<R>(act: impl FnOnce(&Progress) -> R) -> R {
         let now = Instant::now();
-        let progress = Progress { started: now, state: Mutex::new((String::new(), now, 0, false)), wake: Condvar::new() };
+        let progress = Progress { started: now, ceiling: Mutex::new(None), state: Mutex::new((String::new(), now, 0, false)), wake: Condvar::new() };
         std::thread::scope(|scope| {
             scope.spawn(|| progress.tick());
             let out = act(&progress);
@@ -35,9 +37,29 @@ impl Progress {
         eprintln!("cjin init: {what}");
     }
 
-    /// One more question answered by Ting.
-    pub(crate) fn asked(&self) {
-        self.state.lock().unwrap_or_else(|e| e.into_inner()).2 += 1;
+    /// `calls` more calls answered by Ting.
+    pub(crate) fn asked(&self, calls: usize) {
+        self.state.lock().unwrap_or_else(|e| e.into_inner()).2 += calls;
+    }
+
+    /// Sets the most calls Ting is asked from here on, counting those already made.
+    pub(crate) fn limit(&self, calls: usize) {
+        *self.ceiling.lock().unwrap_or_else(|e| e.into_inner()) = Some(self.calls() + calls);
+    }
+
+    /// Ok when `calls` more calls keep within the ceiling; Err (`4:`) otherwise, before any is made.
+    pub(crate) fn allow(&self, calls: usize) -> Result<(), String> {
+        match *self.ceiling.lock().unwrap_or_else(|e| e.into_inner()) {
+            Some(most) if self.calls() + calls > most => Err(format!(
+                "4:cjin init would ask Ting more than the {most} calls it said it would; this is a fault in Jin. Nothing was written."
+            )),
+            _ => Ok(()),
+        }
+    }
+
+    /// The calls Ting has answered so far.
+    pub(crate) fn calls(&self) -> usize {
+        self.state.lock().unwrap_or_else(|e| e.into_inner()).2
     }
 
     fn tick(&self) {
@@ -49,7 +71,7 @@ impl Progress {
                 continue;
             }
             state.1 = Instant::now();
-            eprintln!("cjin init: still {} ({} s so far; Ting has answered {} questions)", stage_or_start(&state.0),
+            eprintln!("cjin init: still {} ({} s so far; Ting has answered {} calls)", stage_or_start(&state.0),
                 self.started.elapsed().as_secs(), state.2);
         }
     }

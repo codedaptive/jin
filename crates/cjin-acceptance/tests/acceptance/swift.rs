@@ -6,7 +6,7 @@
 use super::report::{counts, test};
 use super::*;
 
-const ZONES: &str = "[[runner]]\nname = \"sw\"\nkind = \"swift\"\nroots = [\".\"]\n\n\
+pub(super) const ZONES: &str = "[[runner]]\nname = \"sw\"\nkind = \"swift\"\nroots = [\".\"]\n\n\
     [[zone]]\nname = \"core\"\npaths = [\"Sources/Core\", \"Tests/CoreTests\"]\n\n\
     [[zone]]\nname = \"shop\"\npaths = [\"Sources/Shop\", \"Tests/ShopTests\"]\n";
 

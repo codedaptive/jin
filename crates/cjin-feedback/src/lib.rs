@@ -44,16 +44,20 @@ pub fn feedback(
         }
     }
     for (package, (files, tests)) in broad {
-        let edited: std::collections::BTreeSet<&String> =
-            tests.iter().flat_map(|t| t.why.iter()).filter(|w| *w != "new test").collect();
+        let mut reasons: Vec<&String> = Vec::new();
+        for why in tests.iter().flat_map(|t| t.why.iter()) {
+            if !reasons.contains(&why) {
+                reasons.push(why);
+            }
+        }
         let name = if package.is_empty() { "the root package".to_string() } else { package.clone() };
+        let shown: Vec<&str> = reasons.iter().take(3).map(|w| w.as_str()).collect();
+        let more = if reasons.len() > 3 { format!(" and {} more", reasons.len() - 3) } else { String::new() };
         out.push(Feedback {
             kind: "broad".into(),
             tests: tests.iter().map(|t| t.id.to_string()).collect(),
-            nature: match edited.len() {
-                0 => format!("{} tests in {name} rerun when any of its {files} files changes; {verb} {} new tests.", tests.len(), tests.len()),
-                n => format!("{} tests in {name} rerun when any of its {files} files changes; this change edited {n} files and {verb} {} tests.", tests.len(), tests.len()),
-            },
+            nature: format!("{} tests in {name} are built from its {files} files, so an edit to any of them picks all {} again; \
+                this change {verb} them because: {}{more}.", tests.len(), tests.len(), shown.join("; ")),
             recommendation: recommend.then(|| format!("split {name} into micro-libs of related functions, each with its own tests.")),
         });
     }
