@@ -87,8 +87,8 @@ fn item_2_an_undeclared_test_module_file_is_refused_with_its_line_not_run_as_pro
     raw(&repo, "crates/a/src/tests.rs", "use super::*;\n\n#[test]\nfn one_is_one() {\n    assert_eq!(one(), 1, \"one\");\n}\n");
     let out = repo.cjin(&["prove", "--level", "zut", "--base", "HEAD"]).output().unwrap();
     let text = checked(out, 3);
-    assert!(text.contains("crates/a/src/ws_tests.rs declares no level. Add this line at its top: // codechi:test <level>"), "{text}");
-    assert!(text.contains("crates/a/src/tests.rs declares no level. Add this line at its top: // codechi:test <level>"), "{text}");
+    assert!(text.contains("crates/a/src/ws_tests.rs declares no level. Add this line on its first lines, before any code (an attribute such as #![cfg(unix)] is code): // codechi:test <level>"), "{text}");
+    assert!(text.contains("crates/a/src/tests.rs declares no level. Add this line on its first lines, before any code (an attribute such as #![cfg(unix)] is code): // codechi:test <level>"), "{text}");
     assert!(!text.contains("inside product code"), "{text}");
 }
 

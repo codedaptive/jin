@@ -45,7 +45,8 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
                 None => file_of(world, &test.test)?,
             };
             let listed_without = files.values().any(|f| Some(f) == file.as_ref()) && !files.contains_key(&test.test);
-            if file.as_deref().is_some_and(|f| !renewed.contains(f)) && !listed_without {
+            let elsewhere = file.as_deref().is_some_and(|f| scope.declared.get(f).is_some_and(|l| l != level));
+            if file.as_deref().is_some_and(|f| !renewed.contains(f)) && !listed_without && !elsewhere {
                 tests.insert(test.test.clone(), test.clone());
             }
         }

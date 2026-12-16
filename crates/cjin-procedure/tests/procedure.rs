@@ -99,7 +99,7 @@ fn undeclared_refused() {
     }
     let (report, proved) = repo.prove("zut", None, false, false);
     let refused = proved.unwrap_err();
-    assert!(refused.starts_with("3:a/test_new.py declares no level. Add this line at its top: # codechi:test <level>"), "{refused}");
+    assert!(refused.starts_with("3:a/test_new.py declares no level. Add this line on its first lines, before any code (an attribute such as #![cfg(unix)] is code): # codechi:test <level>"), "{refused}");
     assert!(!refused.contains("b/test_old.py"));
     assert!(report.ran.is_empty());
 }

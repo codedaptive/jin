@@ -24,8 +24,21 @@ pub fn declaration_line(file: &str, level: &str) -> Option<String> {
     comment_marker(file).map(|marker| format!("{marker} codechi:test {level}"))
 }
 
-/// The exact line `file` adds at its top, in its language's comment, to declare its level.
-pub(crate) fn declaration(file: &str, levels: &[String]) -> String {
+/// Where a declaration goes, said wherever one is asked for (ruling 84).
+pub const PLACE: &str = "on its first lines, before any code (an attribute such as #![cfg(unix)] is code)";
+
+/// The exact line `file` (under `top`) adds on its first lines, before any code, in its language's comment, to
+/// declare its level (ruling 84); when the file already holds `codechi:test` text that Ting did not record as its
+/// declaration, on which line it is and that it must come before any code.
+pub(crate) fn declaration(top: &std::path::Path, file: &str, levels: &[String]) -> String {
     let marker = comment_marker(file).unwrap_or("//");
-    format!("{file} declares no level. Add this line at its top: {marker} codechi:test <level>, <level> one of {}.", levels.join(", "))
+    let mut line = format!("{file} declares no level. Add this line {PLACE}: {marker} codechi:test <level>, <level> one of {}.", levels.join(", "));
+    let text = std::fs::read(top.join(file)).map(|bytes| String::from_utf8_lossy(&bytes).into_owned()).unwrap_or_default();
+    if let Some(at) = text.lines().position(|l| l.contains("codechi:test")) {
+        line.push_str(&format!(
+            " It holds codechi:test on line {}, which Ting did not record as its declaration: the declaration must come before \
+             any code, so move that line to the top.", at + 1
+        ));
+    }
+    line
 }

@@ -8,7 +8,7 @@ use cjin_nodes::{Node, Tree, ROOT};
 use cjin_repo::FileStates;
 use cjin_rows::{Row, ABSENT, OUT};
 use cjin_store::Receipt;
-use cjin_ting::Reach;
+use cjin_ting::{Reach, TestFile};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -50,6 +50,8 @@ pub(crate) struct Scope {
     per_file: RefCell<BTreeMap<String, BTreeSet<String>>>,
     /// Ting's reach from all the files of a zone, asked only for the tests above the zones (ruling 8).
     whole_zone: RefCell<BTreeMap<String, BTreeMap<String, bool>>>,
+    /// Ting's test files, asked once, and only when a file differs.
+    ting_files: RefCell<Option<Vec<TestFile>>>,
 }
 
 impl Scope {
@@ -84,27 +86,40 @@ impl Scope {
             None => tree.children(ROOT).iter().map(|zone| zone.id.clone()).collect(),
         };
         let base = world.repo.file_states_at(world.top, &ask.base).map_err(|e| format!("3:{e}"))?;
-        let declared_only: BTreeSet<String> = states.0.iter().filter(|(f, s)| base.0.get(*f).is_some_and(|b| b != *s))
-            .filter(|(f, s)| declaration_only(world, f, base.file(f), s)).map(|(f, _)| f.clone()).collect();
-        let moved: BTreeSet<String> = states.0.iter().filter(|(f, s)| base.0.get(*f) != Some(*s) && !declared_only.contains(*f))
-            .map(|(f, _)| f.clone()).chain(base.0.keys().filter(|f| !states.0.contains_key(*f)).cloned()).collect();
         let mut scope = Scope {
             tree, states, zone_levels, repo_levels, zones: Vec::new(), root: false, changed: BTreeMap::new(),
-            declared: BTreeMap::new(), guessed: BTreeSet::new(), reach: BTreeMap::new(), moved, declared_only,
-            per_file: RefCell::default(), whole_zone: RefCell::default(),
+            declared: BTreeMap::new(), guessed: BTreeSet::new(), reach: BTreeMap::new(), moved: BTreeSet::new(),
+            declared_only: BTreeSet::new(), per_file: RefCell::default(), whole_zone: RefCell::default(), ting_files: RefCell::default(),
         };
-        let mut untouched = 0;
-        for id in candidates {
-            let paths = scope.node(&id).paths.clone();
+        let edited: Vec<(String, String, String)> = scope.states.0.iter().filter(|(f, s)| base.0.get(*f).is_some_and(|b| b != *s))
+            .map(|(f, s)| (f.clone(), base.file(f).to_string(), s.clone())).collect();
+        scope.declared_only = scope.declaration_only(world, edited, true)?;
+        scope.moved = scope.states.0.iter().filter(|(f, s)| base.0.get(*f) != Some(*s) && !scope.declared_only.contains(*f))
+            .map(|(f, _)| f.clone()).chain(base.0.keys().filter(|f| !scope.states.0.contains_key(*f)).cloned()).collect();
+        let mut quiet = Vec::new();
+        for id in &candidates {
+            let paths = scope.node(id).paths.clone();
             let levels = scope.zone_levels.clone();
-            if ask.full || scope.moved.iter().any(|file| within(&paths, file)) || scope.moved_since_receipt(world, &id, &levels)? {
-                scope.zones.push(id);
+            if ask.full || scope.moved.iter().any(|file| within(&paths, file)) || scope.moved_since_receipt(world, id, &levels)? {
+                scope.zones.push(id.clone());
             } else {
-                untouched += 1;
+                quiet.push(id.clone());
             }
         }
         let levels = scope.repo_levels.clone();
         scope.root = !levels.is_empty() && (ask.full || !scope.moved.is_empty() || scope.moved_since_receipt(world, ROOT, &levels)?);
+        let nothing = scope.zones.is_empty() && !scope.root;
+        let unsettled = if nothing { scope.unsettled_in(world, &quiet, !levels.is_empty())? } else { Vec::new() };
+        let failing: Vec<String> = quiet.iter().filter(|zone| unsettled.iter().any(|case| scope.near(zone, case))).cloned().collect();
+        if !failing.is_empty() {
+            findings.push(format!(
+                "{} zones with no changed file hold a stored result that is not a pass; they are visited, so a failure that still \
+                 answers for their code is checked.", failing.len()
+            ));
+        }
+        scope.zones = candidates.iter().filter(|id| scope.zones.contains(id) || failing.contains(id)).cloned().collect();
+        let untouched = quiet.len() - failing.len();
+        scope.root |= !levels.is_empty() && !unsettled.is_empty();
         for id in scope.zones.clone() {
             for level in scope.zone_levels.clone() {
                 let changed = scope.changed_at(world, &id, &level, &base)?;
@@ -129,6 +144,21 @@ impl Scope {
         }
         scope.ask_ting(world, ask.zone.is_some(), findings)?;
         Ok(scope)
+    }
+
+    /// The tests holding a stored result that is not a pass, told from their ids alone, that may belong to one of the
+    /// zones `quiet` or, with `top`, to any node. Asked only when no file changed against the base or any receipt (the
+    /// base moved past every edit), so that a stored failure that still answers for the code is checked before nothing
+    /// is said to need proving (ruling 43); otherwise only the zones the change touches are looked at (ruling 30). The
+    /// store is asked once, only for the ids those nodes' tests can start with.
+    fn unsettled_in(&self, world: &World, quiet: &[String], top: bool) -> Result<Vec<cjin_cases::TestCase>, String> {
+        if quiet.is_empty() && !top {
+            return Ok(Vec::new());
+        }
+        let paths: Vec<&String> = quiet.iter().flat_map(|zone| self.node(zone).paths.iter()).collect();
+        let prefixes = crate::failing::prefixes_of(world, &paths, top);
+        let found = world.store.unsettled_among(&prefixes).map_err(|e| format!("4:{e}"))?;
+        Ok(found.iter().filter_map(|test| world.config.runners.iter().find_map(|runner| cjin_cases::TestCase::parse(test, runner))).collect())
     }
 
     /// The node with `id`.
@@ -205,14 +235,42 @@ impl Scope {
     }
 
     /// Whether `file` is a test file declaring `level` that belongs to node `id` at that level.
+    /// A test Ting could not place in a file (`file` is its test target's folder with a trailing `/`) belongs to node
+    /// `id` at the level its target's declared test files share (ruling 81).
     pub(crate) fn owns(&self, id: &str, level: &str, file: &str) -> bool {
+        if file.ends_with('/') {
+            return self.target_level(file).is_ok_and(|l| l == level) && self.target_owner(file, level).is_some_and(|owner| owner == id);
+        }
         self.declared.get(file).is_some_and(|l| l == level) && self.tree.owner(file, level).is_ok_and(|owner| owner.id == id)
+    }
+
+    /// The level of a test Ting could not place in a file, which belongs to its test target as a whole (`file`, the
+    /// target's folder with a trailing `/`, ruling 81): the level every declared test file inside the folder shares.
+    /// Err with the levels they declare when they differ, or with none when no file there declares one.
+    pub(crate) fn target_level(&self, file: &str) -> Result<String, Vec<String>> {
+        let folder = [file.trim_end_matches('/').to_string()];
+        let levels: BTreeSet<&String> = self.declared.iter().filter(|(f, _)| within(&folder, f)).map(|(_, l)| l).collect();
+        match levels.iter().collect::<Vec<_>>().as_slice() {
+            [one] => Ok((**one).clone()),
+            _ => Err(levels.into_iter().cloned().collect()),
+        }
+    }
+
+    /// The node holding the test target whose folder is `file` (with its trailing `/`) at `level`, by id: the node
+    /// holding a file inside the folder.
+    fn target_owner(&self, file: &str, level: &str) -> Option<String> {
+        let folder = [file.trim_end_matches('/').to_string()];
+        let inside = self.tree.root().files.iter().find(|f| within(&folder, f))?;
+        self.tree.owner(inside, level).ok().map(|owner| owner.id.clone())
     }
 
     /// Whether `file` belongs to node `id` at `level` as a file of product code holding tests: they are tests of
     /// the lowest level, of their own file, and belong to the node holding it at that level (ruling 19).
     pub(crate) fn owns_product(&self, id: &str, level: &str, file: &str) -> bool {
         let lowest = self.tree.levels().first().is_some_and(|l| l == level);
+        if file.ends_with('/') {
+            return lowest && self.target_level(file).is_err_and(|levels| levels.is_empty()) && self.target_owner(file, level).is_some_and(|owner| owner == id);
+        }
         lowest && !self.declared.contains_key(file) && self.tree.owner(file, level).is_ok_and(|owner| owner.id == id)
     }
 
@@ -281,8 +339,10 @@ impl Scope {
         let receipt = world.store.latest_receipt(id, level).map_err(|e| format!("4:{e}"))?;
         if let Some(receipt) = receipt {
             let outside = receipt.outside.iter().filter(|(path, hash)| outside_moved(world, path, hash)).map(|(path, _)| path.clone()).collect();
-            let files = receipt.changed(&now).into_iter()
-                .filter(|f| !declaration_only(world, f, receipt.files.get(f).map_or("-", String::as_str), self.states.file(f))).collect();
+            let changed = receipt.changed(&now);
+            let edited = changed.iter().map(|f| (f.clone(), receipt.files.get(f).cloned().unwrap_or_else(|| "-".into()), self.states.file(f).to_string())).collect();
+            let only = self.declaration_only(world, edited, false)?;
+            let files = changed.into_iter().filter(|f| !only.contains(f)).collect();
             return Ok(Changed { files, outside, receipt: Some(receipt) });
         }
         let node = self.node(id);
@@ -291,6 +351,28 @@ impl Scope {
             .map(|(f, _)| f.clone()).collect();
         files.extend(base.0.keys().filter(|f| inside(f) && !now.contains_key(*f)).cloned());
         Ok(Changed { files: files.into_iter().collect(), outside: Vec::new(), receipt: None })
+    }
+
+    /// Ting's test files, each with the level it declares, asked of Ting once.
+    fn test_files(&self, world: &World) -> Result<Vec<TestFile>, String> {
+        if let Some(files) = self.ting_files.borrow().as_ref() {
+            return Ok(files.clone());
+        }
+        let files = world.ting.test_files().map_err(|e| format!("3:{e}"))?;
+        *self.ting_files.borrow_mut() = Some(files.clone());
+        Ok(files)
+    }
+
+    /// The files of `edited` (file, state before, state now) whose only edit is their declaration line (ruling 75),
+    /// looking only at those Ting lists as test files declaring a level, all at once (ruling 83); with `relevel` false,
+    /// not one whose level changed (`declaration_only`). Ting is not asked when nothing is edited.
+    fn declaration_only(&self, world: &World, edited: Vec<(String, String, String)>, relevel: bool) -> Result<BTreeSet<String>, String> {
+        if edited.is_empty() {
+            return Ok(BTreeSet::new());
+        }
+        let declared: BTreeSet<String> = self.test_files(world)?.into_iter().filter(|f| f.level.is_some()).map(|f| f.path).collect();
+        let tests: Vec<(String, String, String)> = edited.into_iter().filter(|(f, _, _)| declared.contains(f)).collect();
+        Ok(declaration_only(world, &tests, relevel))
     }
 
     /// Ting's declarations inside the scope and its reach from every changed set in scope. Refuses a declared level
@@ -306,7 +388,7 @@ impl Scope {
         let top = self.tree.root().tier;
         let mut unknown = Vec::new();
         let mut unplaced = BTreeSet::new();
-        for file in world.ting.test_files().map_err(|e| format!("3:{e}"))? {
+        for file in self.test_files(world)? {
             let zone_level = file.level.as_deref().is_some_and(|l| self.tree.tier_of(l).is_some_and(|t| t < top));
             if zone_level && self.zone_of(&file.path).is_none() {
                 unplaced.insert((file.path.clone(), file.level.clone().unwrap_or_default()));

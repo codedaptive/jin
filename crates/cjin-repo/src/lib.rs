@@ -28,9 +28,10 @@ pub trait Repository {
     /// Every file of revision `rev` in the repository at `top`, with its state as `file_states` writes it. Err when
     /// `rev` is not a revision there.
     fn file_states_at(&self, top: &std::path::Path, rev: &str) -> Result<FileStates, String>;
-    /// The bytes git stores under blob id `id` in the repository at `top` (a state's id, without its `+x`, `@` or `/`
-    /// mark), or None when the repository holds no such blob or cannot be asked.
-    fn blob(&self, _top: &std::path::Path, _id: &str) -> Option<Vec<u8>> {
-        None
+    /// The bytes git stores under each blob id of `ids` in the repository at `top` (a state's id, without its `+x`,
+    /// `@` or `/` mark), all asked at once; an id the repository holds no blob for, or every id when it cannot be
+    /// asked, is left out.
+    fn blobs(&self, _top: &std::path::Path, _ids: &[String]) -> std::collections::BTreeMap<String, Vec<u8>> {
+        std::collections::BTreeMap::new()
     }
 }

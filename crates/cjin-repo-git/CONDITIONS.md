@@ -11,3 +11,4 @@ Implementation. The shared suite in `cjin-repo-contract/tests/` covers `cjin-rep
 | `open_repo, git_lines, read_tree` | A folder outside a worktree yields errors instead of an empty repository or tree. | `rejects_non_worktree_and_unknown_tree` |
 | `open_repo, read_tree` | A merge selects the lowest root id. The commit keeps original file, executable, directory and absent states. | `lowest_root_and_commit_states_survive_worktree_changes` |
 | `git_records` | Reads git's NUL-ended records, so paths are never quoted (covered by the contract suite's `a_revisions_paths_are_read_as_git_stores_them`). | `a_revisions_paths_are_read_as_git_stores_them` |
+| `Repository::blobs` | Ruling 83: many blobs are read with one `git cat-file --batch`; an id git does not hold, or one that is not a blob id, is left out | `blobs_are_read_together_and_a_missing_one_is_left_out` |

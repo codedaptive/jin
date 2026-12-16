@@ -250,6 +250,9 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
             eprintln!("cjin: {} test files are left out: Jin does not know how a comment is written in them, so it cannot give their \
                 line ({}).", unknown.len(), unknown.join(", "));
         }
+        if !lines.is_empty() {
+            eprintln!("cjin init: put each line {} of its file; Ting does not record one written after code (ruling 84).", cjin_procedure::PLACE);
+        }
         return Ok(lines);
     }
     if !placed.is_empty() && !drafted {

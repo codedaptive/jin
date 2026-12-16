@@ -1,4 +1,5 @@
 //! Git worktrees and commit trees.
+mod blobs;
 mod file_states;
 use ccvcslib::{GitVcs, Vcs};
 use cjin_repo::{FileStates, Files, Repo, Repository};
@@ -25,12 +26,8 @@ impl Repository for Git {
     fn file_states_at(&self, top: &Path, rev: &str) -> Result<FileStates, String> {
         file_states::file_states_at(top, rev)
     }
-    fn blob(&self, top: &Path, id: &str) -> Option<Vec<u8>> {
-        if id.is_empty() || !id.chars().all(|c| c.is_ascii_hexdigit()) {
-            return None;
-        }
-        let output = Command::new("git").arg("-C").arg(top).args(["cat-file", "blob", id]).output().ok()?;
-        output.status.success().then_some(output.stdout)
+    fn blobs(&self, top: &Path, ids: &[String]) -> BTreeMap<String, Vec<u8>> {
+        blobs::blobs(top, ids)
     }
 }
 /// Finds the repository root. Only a shallow clone is a policy refusal.

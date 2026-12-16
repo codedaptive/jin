@@ -22,7 +22,7 @@ impl Report {
                 .map(|(case, why)| entry(&case.id, None, "unproven", 0.0, false, why, "")),
         );
         let report = json!({
-            "exit": self.exit, "inventory": (!self.plan && !self.total_unknown).then_some(self.inventory), "answered": self.answered.len(),
+            "exit": self.exit, "inventory": (!self.plan && !self.total_unknown).then_some(self.inventory), "answered": self.answered.len() + self.held,
             "ran": self.ran.len(), "remaining": self.remaining, "tests": tests, "refusal": self.refusal,
             "findings": self.findings, "feedback": self.feedback.iter().map(|f| f.json()).collect::<Vec<_>>(),
             "receipts": self.receipts, "not_run": self.not_run, "planned": self.planned, "size": self.size

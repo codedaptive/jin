@@ -26,6 +26,7 @@ pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<Strin
         Err(e) if e.starts_with("4:") => return Err(e),
         Err(e) => return Ok((BTreeSet::new(), vec![format!("a runner's listing failed: {e}")])),
     };
+    remember(&ctx, &refused)?;
     let mut files = BTreeSet::new();
     for case in tests {
         if matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "doc") {
@@ -46,4 +47,22 @@ pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<Strin
         format!("the {kind} runner's listing failed: {why}")
     }).collect();
     Ok((files, failed))
+}
+
+/// Keeps in Jin's store, for each runner root `init` listed, whether its tests could be listed for its files now (ruling
+/// 78): a plan made right after a failed `init` then refuses for that root, with no proof needed first.
+fn remember(ctx: &crate::context::Context, refused: &cjin_discovery::Refused) -> Result<(), String> {
+    use cjin_repo::Repository as _;
+    let db = cjin_store_db::open_store(&ctx.state_folder, &ctx.repo.id, ccsrv_db::OpenMode::Write).map_err(|e| format!("4:{e}"))?;
+    let states = cjin_repo_git::Git.file_states(&ctx.repo.top).map_err(|e| format!("4:{e}"))?;
+    for runner in &ctx.config.runners {
+        for root in &runner.roots {
+            let source = format!("{}:{}", runner.name, root.path);
+            let why = refused.failed.contains(&source).then(|| {
+                refused.messages.iter().find(|m| m.starts_with(source.as_str())).cloned().unwrap_or_else(|| format!("{source}: its listing failed"))
+            });
+            cjin_procedure::remember_listing(&db, &states, &source, why.as_deref())?;
+        }
+    }
+    Ok(())
 }

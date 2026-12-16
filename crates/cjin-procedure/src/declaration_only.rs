@@ -1,24 +1,83 @@
-//! A test file whose only edit is its declaration line (ruling 75).
+//! A test file whose only edit is its declaration line (rulings 75 and 83).
 use crate::World;
+use std::collections::{BTreeMap, BTreeSet};
 
-/// Whether `file` went from state `before` to state `now` (each as `FileStates` writes it) by its declaration line
-/// alone: the line added or given another level, every other line the same (a file that declares none now is not
-/// looked at). Such a file is not a new or
-/// changed test file, so committing declarations selects nothing (ruling 75). The earlier bytes are git's blob for
-/// `before`; the bytes now are the file on disk, or git's blob for `now` when the worktree leaves the file out. False
-/// whenever either cannot be read, the file is new or gone, or its mode changed.
-pub(crate) fn declaration_only(world: &World, file: &str, before: &str, now: &str) -> bool {
-    let (old_id, old_mark) = split(before);
-    let (new_id, new_mark) = split(now);
-    if old_id.is_empty() || new_id.is_empty() || old_mark != new_mark || old_id == new_id {
-        return false;
+/// The files of `edits` (each a file with its state before and now, as `FileStates` writes them) that went from the
+/// one to the other by their declaration line alone (ruling 75): the line added, or given another level, among the
+/// first lines of the file before any code, and every other byte the same. Such a file is not a new or changed test
+/// file, so committing declarations selects nothing. Only `edits` are looked at, and the caller passes only the test
+/// files that differ (ruling 83); the earlier bytes of all of them are read from git at once, and so are the bytes now
+/// of those the worktree leaves out; the others are read from disk. A file is left out whenever either state cannot be
+/// read, it is new or gone, or its mode changed.
+/// With `relevel` false, a file whose declaration names another level now is not among them: its tests moved from one
+/// level to another, which a receipt holding them must see (k12 review).
+pub(crate) fn declaration_only(world: &World, edits: &[(String, String, String)], relevel: bool) -> BTreeSet<String> {
+    let edits: Vec<(&String, &str, &str)> = edits.iter().filter_map(|(file, before, now)| {
+        let (old_id, old_mark) = split(before);
+        let (new_id, new_mark) = split(now);
+        (!old_id.is_empty() && !new_id.is_empty() && old_mark == new_mark && old_id != new_id).then_some((file, old_id, new_id))
+    }).collect();
+    if edits.is_empty() {
+        return BTreeSet::new();
     }
-    let Some(new) = std::fs::read(world.top.join(file)).ok().or_else(|| world.repo.blob(world.top, new_id)) else { return false };
-    if !lines(&new).any(is_declaration) {
-        return false;
+    let mut on_disk: BTreeMap<&String, Vec<u8>> = BTreeMap::new();
+    let mut ids: Vec<String> = Vec::new();
+    for (file, old_id, new_id) in &edits {
+        ids.push(old_id.to_string());
+        match std::fs::read(world.top.join(file.as_str())) {
+            Ok(bytes) => {
+                on_disk.insert(file, bytes);
+            }
+            Err(_) => ids.push(new_id.to_string()),
+        }
     }
-    let Some(old) = world.repo.blob(world.top, old_id) else { return false };
-    lines(&old).filter(|l| !is_declaration(l)).eq(lines(&new).filter(|l| !is_declaration(l)))
+    let blobs = world.repo.blobs(world.top, &ids);
+    edits.into_iter().filter(|(file, old_id, new_id)| {
+        let new = on_disk.get(file).or_else(|| blobs.get(*new_id));
+        match (blobs.get(*old_id), new) {
+            (Some(old), Some(new)) => only_declaration(old, new, relevel),
+            _ => false,
+        }
+    }).map(|(file, _, _)| file.clone()).collect()
+}
+
+/// Whether `new` is `old` with a declaration line added or (with `relevel`) its level changed, and nothing else: with
+/// the declaration line of each (`header_declaration`) taken out whole, line end included, the two are the same bytes.
+/// A declaration anywhere else (inside a multiline literal, after code) is not one.
+pub(crate) fn only_declaration(old: &[u8], new: &[u8], relevel: bool) -> bool {
+    let Some(at) = header_declaration(new) else { return false };
+    let stripped = [&new[..at.0], &new[at.1..]].concat();
+    if old == stripped.as_slice() {
+        return true;
+    }
+    header_declaration(old).is_some_and(|was| {
+        let same = old[was.0..was.1].split(|b| b.is_ascii_whitespace()).filter(|w| !w.is_empty())
+            .eq(new[at.0..at.1].split(|b| b.is_ascii_whitespace()).filter(|w| !w.is_empty()));
+        (relevel || same) && [&old[..was.0], &old[was.1..]].concat() == stripped
+    })
+}
+
+/// The byte range, line end included, of the declaration line among the first lines of `bytes`: those before any
+/// code, each blank or a line comment (`//`, or `#` that does not open an attribute such as `#![cfg(unix)]`).
+pub(crate) fn header_declaration(bytes: &[u8]) -> Option<(usize, usize)> {
+    let mut start = 0;
+    while start < bytes.len() {
+        let end = bytes[start..].iter().position(|b| *b == b'\n').map_or(bytes.len(), |n| start + n + 1);
+        let line = std::str::from_utf8(&bytes[start..end]).ok()?.trim();
+        if is_declaration(line) {
+            return Some((start, end));
+        }
+        if !(line.is_empty() || is_line_comment(line)) {
+            return None;
+        }
+        start = end;
+    }
+    None
+}
+
+/// Whether the trimmed `line` is a line comment: `//`, or `#` not opening an attribute (`#[`, `#![`).
+fn is_line_comment(line: &str) -> bool {
+    line.starts_with("//") || (line.starts_with('#') && !line.starts_with("#[") && !line.starts_with("#!["))
 }
 
 /// A state's blob id and its mark (`+x`, `@`, `/`, or none); an absent file (`-`) has no id.
@@ -27,16 +86,12 @@ fn split(state: &str) -> (&str, &str) {
     state.split_at(at)
 }
 
-/// The lines of `bytes`, each without its line end.
-fn lines(bytes: &[u8]) -> impl Iterator<Item = &[u8]> {
-    bytes.split(|b| *b == b'\n').map(|line| line.strip_suffix(b"\r").unwrap_or(line))
-}
-
-/// Whether `line` is a declaration: a `//` or `#` comment holding `codechi:test` and one word.
-fn is_declaration(line: &[u8]) -> bool {
-    let Ok(text) = std::str::from_utf8(line) else { return false };
-    let text = text.trim();
-    let Some(rest) = text.strip_prefix("//").or_else(|| text.strip_prefix('#')) else { return false };
+/// Whether the trimmed `line` is a declaration: a line comment holding `codechi:test` and one word.
+fn is_declaration(line: &str) -> bool {
+    if !is_line_comment(line) {
+        return false;
+    }
+    let rest = line.trim_start_matches('/').trim_start_matches('#').trim_start_matches('!');
     let Some(word) = rest.trim_start().strip_prefix("codechi:test") else { return false };
     word.starts_with(char::is_whitespace) && word.split_whitespace().count() == 1
 }

@@ -47,6 +47,8 @@ mod trial;
 mod review_k10;
 mod trial2;
 mod review_k11;
+mod trial3;
+mod review_k12;
 
 /// Only sandbox-exec opens the profile. An invalid profile stops before applying a sandbox.
 #[cfg(target_os = "macos")]

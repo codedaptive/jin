@@ -45,7 +45,8 @@ Ting is not asked what the file reaches. Runs, builds and writes nothing.
         "forget" => "cjin forget <test> --because <reason>: clears a stored error or dispute of one test, so the next proof
 runs it. A pass or a plain failure is never cleared.",
         "new-test" => "cjin new-test <path> --level <word> [--print]: creates a new test file holding only the line that
-declares its level, in its language's comment form, and says what remains to do. --print shows the line and where
+declares its level, in its language's comment form, and says what remains to do. The line stays on the first lines
+of the file, before any code (an attribute such as #![cfg(unix)] is code). --print shows the line and where
 the file would belong, and creates nothing. An existing file is never changed.",
         "init" => "cjin init [--undeclared]: writes jin.toml when there is none (the levels and the runners it finds: a Cargo
 workspace, a Python project, a Swift package); drafts the zone map when it declares none (one zone per build unit),
@@ -57,7 +58,9 @@ every test target of a package); then Ting is asked once per zone and, with --un
 the largest zone, each one call whatever the number of test files: the most calls is said before the first. A line on
 standard error says each stage and, at least every 30 s, that it goes on.
   --undeclared        print only the test files the runners list tests in that declare no level, one per line as
-                      <path>, a tab, and the line it needs; change nothing.",
+                      <path>, a tab, and the line it needs; change nothing. Each line goes on the first lines of its
+                      file, before any code (an attribute such as #![cfg(unix)] is code): Ting does not record a
+                      declaration written after code.",
         "show" => "cjin show: the stored findings of this repository, oldest first.",
         _ => return None,
     })

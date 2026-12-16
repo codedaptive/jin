@@ -31,7 +31,7 @@ pub fn proven(world: &World, level: &str, zone: Option<&str>, report: &mut Repor
         for runner in &world.config.runners {
             for root in runner.roots.iter().filter(|root| scope.overlaps(id, &root.path)) {
                 let source = format!("{}:{}", runner.name, root.path);
-                if let Some(why) = crate::cases::listing_failed(world, &scope, &source)? {
+                if let Some(why) = crate::listing::listing_failed(world.store, &scope.states, &source)? {
                     unlistable.push(format!("{id}: its tests cannot be known: the last listing of {source} failed for the files it \
                         holds now ({why}). Fix what stopped it, then prove."));
                 }

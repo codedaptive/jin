@@ -70,7 +70,7 @@ pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, St
     report.findings.extend(world.runners.notes());
     result?;
     report.remaining = report.pending.len();
-    report.inventory = report.answered.len() + report.ran.len() + report.pending.len();
+    report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
     report.total_unknown = !run.failed.is_empty() || !run.unlisted.is_empty();
     report.exit = if run.gone && report.refusal.is_none() { 1 } else { cjin_report::finish::exit_code(report, run.proved.tracer_fault) };
     if run.refused && report.exit == 0 {
@@ -109,6 +109,11 @@ impl Run<'_> {
             report.plan = true;
             let unlistable = self.unlistable()?;
             self.plan(report, &unlistable);
+            let modules: Vec<String> = self.scope.touched_undeclared().into_iter().filter(|f| cjin_cases::is_test_module_file(f))
+                .map(|f| crate::declaration::declaration(self.world.top, &f, &self.world.config.levels)).collect();
+            if !modules.is_empty() {
+                report.refusal = Some(report.refusal.take().into_iter().chain(modules).collect::<Vec<_>>().join("\n"));
+            }
             if !unlistable.is_empty() {
                 let lines = unlistable.iter().map(|((id, level), why)| format!("{id} {level}: {why}"));
                 report.refusal = Some(report.refusal.take().into_iter().chain(lines).collect::<Vec<_>>().join("\n"));
@@ -175,6 +180,7 @@ impl Run<'_> {
                     let rid = receipt.id();
                     let stands = if receipt.complete { "every test" } else { "the tests it holds" };
                     report.receipts.push(format!("{id} {level}: receipt {} holds ({stands}, {} tests).", &rid[..12], receipt.tests.len()));
+                    report.held += receipt.tests.len();
                     return Ok(Decision::Holds(rid));
                 }
                 Some(why) => report.findings.push(format!("{id} {level}: receipt {} no longer holds: {why}.", &receipt.id()[..12])),
@@ -194,7 +200,7 @@ impl Run<'_> {
         let mut out = BTreeMap::new();
         for (id, level) in &self.order {
             let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())) else { continue };
-            let roots: BTreeSet<String> = self.needed(id, picked).into_iter().map(|(runner, root, _)| format!("{runner}:{root}")).collect();
+            let roots: BTreeSet<String> = self.needed(id, picked).into_iter().map(|(runner, _, target)| format!("{runner}:{target}")).collect();
             for source in roots {
                 if let Some(why) = self.listing_failed(&source)? {
                     out.entry((id.clone(), level.clone())).or_insert(format!(
@@ -212,7 +218,7 @@ impl Run<'_> {
     /// files declaring no level is not yet known; neither is ever "no test" (ruling 78).
     fn plan(&self, report: &mut Report, unlistable: &BTreeMap<(String, String), String>) {
         let reached = |file: &String| self.scope.guessed.contains(file) || self.scope.reach.values().any(|r| r.tests.contains_key(file));
-        let touched: BTreeSet<String> = self.scope.touched_undeclared().into_iter().filter(reached).collect();
+        let touched: BTreeSet<String> = self.scope.touched_undeclared().into_iter().filter(reached).filter(|f| !self.refused_module(f)).collect();
         for (id, level) in &self.order {
             let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())) else { continue };
             if let Some(why) = unlistable.get(&(id.clone(), level.clone())) {
@@ -222,7 +228,8 @@ impl Run<'_> {
             if let Some(all) = &picked.all {
                 report.planned.push(format!("{id} {level}: every test ({all})"));
             }
-            let (declared, other): (Vec<_>, Vec<_>) = picked.files.iter().partition(|(file, _)| self.scope.declared.contains_key(*file));
+            let (declared, other): (Vec<_>, Vec<_>) = picked.files.iter().filter(|(file, _)| !self.refused_module(file))
+                .partition(|(file, _)| self.scope.declared.contains_key(*file));
             for (file, why) in declared {
                 report.planned.push(format!("{id} {level}: the tests in {file} ({})", why.join(", ")));
             }
@@ -231,7 +238,7 @@ impl Run<'_> {
                 let more = if other.len() > 3 { format!(" and {} more", other.len() - 3) } else { String::new() };
                 report.planned.push(format!("{id} {level}: any test the runner lists inside {}{more} (changed or reached, declaring no level)", names.join(", ")));
             }
-            for (file, why) in &picked.uncertain {
+            for (file, why) in picked.uncertain.iter().filter(|(file, _)| !self.refused_module(file)) {
                 report.planned.push(format!("{id} {level}: the tests in {file} no earlier run saw read the change ({})", why.join(", ")));
             }
             for (test, why) in &picked.ids {
@@ -258,6 +265,12 @@ impl Run<'_> {
         if !self.decided.is_empty() {
             report.findings.push("--plan lists nothing and builds nothing: stored results are judged when the tests are listed.".into());
         }
+    }
+
+    /// Whether `file` is a Rust test module in a file of its own (ruling 77) that declares no level: a plan reaching it
+    /// refuses with the line to add, as a proof does, and never says its tests would run (ruling 18).
+    fn refused_module(&self, file: &str) -> bool {
+        !self.scope.declared.contains_key(file) && cjin_cases::is_test_module_file(file)
     }
 
     /// Node `id` from the first of `levels` up: Ok with the receipt of the last level that holds, or Err with why a

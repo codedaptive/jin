@@ -49,11 +49,11 @@ fn run(args: &[String]) -> Result<String, String> {
         format!("3:Jin does not know how a comment is written in {file}. Name the file with its language's extension (.rs, .py, .swift, ...).")
     })?;
     if repo.top.join(&file).exists() {
-        return Err(format!("3:{file} exists. Jin creates only a new test file and never changes an existing one; to declare its level, add this line at its top yourself: {line}"));
+        return Err(format!("3:{file} exists. Jin creates only a new test file and never changes an existing one; to declare its level, add this line yourself {}: {line}", cjin_procedure::PLACE));
     }
     let (owner, placement) = place(&config, &file, &level)?;
     super::linked_away::linked_away(&repo.top, &file, &config)?;
-    let mut out = format!("{file}\n  line:      {line}\n  placement: {placement}\n");
+    let mut out = format!("{file}\n  line:      {line} (it stays {}: Ting does not record one written after code)\n  placement: {placement}\n", cjin_procedure::PLACE);
     if print {
         out.push_str("--print: nothing was created.\n");
     } else {

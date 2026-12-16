@@ -21,19 +21,25 @@ pub(crate) fn unsettled(world: &World, scope: &Scope) -> Result<BTreeSet<String>
 /// and for a cargo runner a test of a package whose folder holds it (`<package>/<kind>/`), the top-level package
 /// (`/<kind>/`) included. Every test of a runner only when the repository node holds the lowest level (no zone).
 pub(crate) fn prefixes(world: &World, scope: &Scope) -> Vec<String> {
-    let mut out = std::collections::BTreeSet::new();
     let lowest = world.config.levels.first();
     let everything = scope.root && lowest.is_some_and(|l| scope.repo_levels.contains(l));
     let mut paths: Vec<&String> = scope.zones.iter().flat_map(|zone| scope.node(zone).paths.iter()).collect();
     if scope.root {
         paths.extend(scope.declared.iter().filter(|(_, level)| scope.repo_levels.contains(level)).map(|(file, _)| file));
     }
+    prefixes_of(world, &paths, everything)
+}
+
+/// How the id of a test written under one of `paths` starts, as `prefixes` says; every test of a runner with
+/// `everything`.
+pub(crate) fn prefixes_of(world: &World, paths: &[&String], everything: bool) -> Vec<String> {
+    let mut out = std::collections::BTreeSet::new();
     for runner in &world.config.runners {
         if everything {
             out.insert(format!("{}:", runner.name));
             continue;
         }
-        for path in &paths {
+        for path in paths {
             out.insert(format!("{}:{path}/", runner.name));
             out.insert(format!("{}:{path}::", runner.name));
             if runner.kind == "cargo" {

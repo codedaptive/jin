@@ -42,3 +42,22 @@ fn lowest_root_and_commit_states_survive_worktree_changes() {
     assert_eq!(snapshot.state("absent"), "-");
     assert_eq!(snapshot.members["dir"], ["file".into()].into());
 }
+
+/// Ruling 83: many blobs are read with one git process; an id git does not hold, or one that is not a blob id, is
+/// left out, and bytes with no line end or with line ends inside them come back as they are.
+#[test]
+fn blobs_are_read_together_and_a_missing_one_is_left_out() {
+    use cjin_repo::Repository;
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path().canonicalize().unwrap();
+    git_lines(&top, &["init", "-q"]).unwrap();
+    std::fs::write(top.join("a"), "one\ntwo\n").unwrap();
+    std::fs::write(top.join("b"), "no line end").unwrap();
+    let a = git_lines(&top, &["hash-object", "-w", "a"]).unwrap().remove(0);
+    let b = git_lines(&top, &["hash-object", "-w", "b"]).unwrap().remove(0);
+    let missing = "0123456789012345678901234567890123456789".to_string();
+    let read = cjin_repo_git::Git.blobs(&top, &[a.clone(), missing.clone(), b.clone(), "not-an-id".into()]);
+    assert_eq!(read.get(&a).map(Vec::as_slice), Some(&b"one\ntwo\n"[..]));
+    assert_eq!(read.get(&b).map(Vec::as_slice), Some(&b"no line end"[..]));
+    assert_eq!(read.len(), 2, "{:?}", read.keys().collect::<Vec<_>>());
+}

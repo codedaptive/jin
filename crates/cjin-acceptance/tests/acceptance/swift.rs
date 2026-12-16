@@ -115,6 +115,6 @@ fn an_undeclared_swift_test_file_the_change_touches_is_refused_with_its_line() {
     repo.git(&["add", "-A"]);
     let report = repo.json(&["prove"], 3);
     let refusal = report["refusal"].as_str().unwrap_or_default();
-    assert!(refusal.contains("Tests/CoreTests/RoundTests.swift declares no level. Add this line at its top: // codechi:test <level>"), "{report}");
+    assert!(refusal.contains("Tests/CoreTests/RoundTests.swift declares no level. Add this line on its first lines, before any code (an attribute such as #![cfg(unix)] is code): // codechi:test <level>"), "{report}");
     assert_eq!(report["ran"], 0, "{report}");
 }

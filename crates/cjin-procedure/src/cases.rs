@@ -9,9 +9,6 @@ use cjin_report::Report;
 use cjin_rows::Row;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The kind of the stored note on a runner root's last listing (ruling 78).
-pub(crate) const LISTING: &str = "listing";
-
 /// A listed test, the file it is written in, and how that file stands.
 #[derive(Clone)]
 pub(crate) struct Listed {
@@ -21,12 +18,16 @@ pub(crate) struct Listed {
 }
 
 /// A test file declaring its level; a file of product code holding tests (ruling 19); a test file with no
-/// declaration (ruling 31), a Rust test module in a file of its own among them (ruling 77).
+/// declaration (ruling 31), a Rust test module in a file of its own among them (ruling 77); a test Ting could not place
+/// in a file, which belongs to its test target as a whole (ruling 81), at the level the target's declared test files
+/// share (`Target`) or, when they declare different levels or none, at none (`Untold`: left out and named).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FileKind {
     Declared,
     Product,
     Undeclared,
+    Target,
+    Untold,
 }
 
 impl Run<'_> {
@@ -38,11 +39,9 @@ impl Run<'_> {
     pub(crate) fn list(&mut self, selections: &[(String, String, &Selection)], report: &mut Report) -> Result<(), String> {
         let mut wanted: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         let mut wants: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
-        let mut roots_of: BTreeMap<String, String> = BTreeMap::new();
         for (id, level, picked) in selections {
-            for (runner, root, target) in self.needed(id, picked) {
+            for (runner, _, target) in self.needed(id, picked) {
                 wants.entry((id.clone(), level.clone())).or_default().insert(format!("{runner}:{target}"));
-                roots_of.insert(format!("{runner}:{target}"), format!("{runner}:{root}"));
                 wanted.entry(runner).or_default().insert(target);
             }
         }
@@ -64,7 +63,7 @@ impl Run<'_> {
         let (tests, _, ignored, refused) = cjin_discovery::discover_all(
             &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, world.store,
         )?;
-        self.remember_listings(&configs, &refused, &roots_of)?;
+        self.remember_listings(&configs, &refused)?;
         if !refused.messages.is_empty() {
             self.proved.tracer_fault |= refused.tracer_fault;
             let joined = report.refusal.take().into_iter().chain(refused.messages).collect::<Vec<_>>().join("\n");
@@ -82,10 +81,25 @@ impl Run<'_> {
             }
         }
         let mut undeclared: BTreeSet<String> = BTreeSet::new();
+        let mut unplaced = 0;
+        let mut untold = Vec::new();
         for case in tests {
             let Some(config) = world.config.runner(&case.runner).cloned() else { continue };
             let file = runners.runner(&config.kind).file_of(&case)?;
-            let kind = if self.scope.declared.contains_key(&file) {
+            let unit = matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "unit");
+            let kind = if file.ends_with('/') {
+                unplaced += 1;
+                match self.scope.target_level(&file) {
+                    Ok(_) => FileKind::Target,
+                    Err(levels) if levels.is_empty() && unit => FileKind::Product,
+                    Err(levels) => {
+                        if self.scope.admits(&file, None) {
+                            untold.push(untold_test(&case.id, &file, &levels));
+                        }
+                        FileKind::Untold
+                    }
+                }
+            } else if self.scope.declared.contains_key(&file) {
                 FileKind::Declared
             } else if matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "doc")
                 || matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "unit") && !cjin_cases::is_test_module_file(&file) {
@@ -100,10 +114,17 @@ impl Run<'_> {
             let Some(target) = listed_in else { continue };
             self.listed.entry(format!("{}:{target}", config.name)).or_default().push(Listed { case, file, kind });
         }
+        if unplaced > 0 {
+            report.findings.push(format!(
+                "Ting could not place {unplaced} listed tests in a file; each belongs to its test target as a whole and runs when \
+                 any file the target is built from changes (ruling 81). The cause is Ting's index, not the repository."
+            ));
+        }
+        report.findings.extend(untold);
         let (refuse, quiet): (Vec<&String>, Vec<&String>) = undeclared.iter().filter(|f| self.scope.admits(f, None))
             .partition(|f| self.scope.touches(f));
         if !refuse.is_empty() {
-            let lines: Vec<String> = refuse.iter().map(|f| declaration(f, &world.config.levels)).collect();
+            let lines: Vec<String> = refuse.iter().map(|f| declaration(world.top, f, &world.config.levels)).collect();
             return Err(format!("3:{}", lines.join("\n")));
         }
         if !quiet.is_empty() {
@@ -138,37 +159,26 @@ impl Run<'_> {
         out
     }
 
-    /// Keeps, for each configured runner root this listing covered, whether its tests could be listed for the files
-    /// of that root now: the cause when not, so that a plan made before the files change refuses for that root and says
-    /// why (ruling 78); nothing when they could, which clears an earlier failure.
-    fn remember_listings(&self, configs: &[RunnerConfig], refused: &cjin_discovery::Refused, roots_of: &BTreeMap<String, String>)
-        -> Result<(), String> {
-        let mut by_root: BTreeMap<&String, Option<String>> = BTreeMap::new();
+    /// Keeps, for each runner target this listing covered, whether its tests could be listed for the files of that
+    /// target now: the cause when not, so that a plan made before the files change refuses for it and says why (ruling
+    /// 78); nothing when they could, which clears an earlier failure of that target alone.
+    fn remember_listings(&self, configs: &[RunnerConfig], refused: &cjin_discovery::Refused) -> Result<(), String> {
         for runner in configs {
             for target in &runner.roots {
                 let source = format!("{}:{}", runner.name, target.path);
-                let Some(root) = roots_of.get(&source) else { continue };
                 let why = refused.failed.contains(&source).then(|| {
                     refused.messages.iter().find(|m| m.starts_with(&format!("{source}:"))).cloned().unwrap_or_else(|| format!("{source}: its listing failed"))
                 });
-                let entry = by_root.entry(root).or_default();
-                if entry.is_none() {
-                    *entry = why;
-                }
+                crate::listing::remember_listing(self.world.store, &self.scope.states, &source, why.as_deref())?;
             }
-        }
-        for (root, why) in by_root {
-            let code = self.scope.states.code_hash(&[root.split_once(':').map_or("", |(_, r)| r).to_string()]);
-            let message = format!("{root}\t{code}\t{}", why.unwrap_or_default().replace(['\t', '\n'], " "));
-            self.world.store.save_feedback(LISTING, std::slice::from_ref(root), &message).map_err(|e| format!("4:{e}"))?;
         }
         Ok(())
     }
 
-    /// The cause a stored listing of runner root `root` (`runner:root`) failed with, when it failed for the files that
-    /// root holds now (ruling 78).
-    pub(crate) fn listing_failed(&self, root: &str) -> Result<Option<String>, String> {
-        listing_failed(self.world, &self.scope, root)
+    /// The cause a stored listing of a target sharing files with `source` (`runner:path`) failed with, when it failed
+    /// for the files that target holds now (ruling 78).
+    pub(crate) fn listing_failed(&self, source: &str) -> Result<Option<String>, String> {
+        crate::listing::listing_failed(self.world.store, &self.scope.states, source)
     }
 
     /// The listed tests of node `id` at `level` that `picked` names, each with why: every test of a picked file and a
@@ -185,7 +195,8 @@ impl Run<'_> {
             let belongs = match listed.kind {
                 FileKind::Declared => self.scope.owns(id, level, &listed.file),
                 FileKind::Product => self.scope.owns_product(id, level, &listed.file),
-                FileKind::Undeclared => false,
+                FileKind::Target => self.scope.owns(id, level, &listed.file),
+                FileKind::Undeclared | FileKind::Untold => false,
             };
             if !belongs || !seen.insert(listed.case.id.clone()) {
                 continue;
@@ -193,6 +204,9 @@ impl Run<'_> {
             let mut why: Vec<String> = picked.all.iter().cloned().collect();
             why.extend(picked.files.get(&listed.file).into_iter().flatten().cloned());
             why.extend(picked.ids.get(&listed.case.id).into_iter().flatten().cloned());
+            if listed.file.ends_with('/') {
+                why.extend(self.target_reached(id, level, &listed.file, picked));
+            }
             if !why.is_empty() {
                 why.dedup();
                 out.push((listed.clone(), why));
@@ -233,6 +247,15 @@ impl Run<'_> {
             let file = self.world.runners.runner(&runner.kind).file_of(case).ok();
             id == ROOT || file.is_none_or(|f| within(&self.scope.node(id).paths, &f))
         }).count()
+    }
+
+    /// Why a test of the test target whose folder is `file` (Ting could not place it in a file) is picked, if it is:
+    /// a file inside the folder was picked, reached or changed for node `id` at `level` (ruling 81).
+    fn target_reached(&self, id: &str, level: &str, file: &str, picked: &Selection) -> Option<String> {
+        let folder = [file.trim_end_matches('/').to_string()];
+        let changed = self.scope.changed.get(&(id.to_string(), level.to_string()));
+        let mut files = picked.files.keys().chain(picked.uncertain.keys()).chain(changed.into_iter().flat_map(|c| c.files.iter()));
+        files.any(|f| within(&folder, f)).then(|| format!("a file of its test target {} changed or was reached; Ting could not place it in a file", folder[0]))
     }
 
     /// Every listed test's file, by test id.
@@ -276,14 +299,13 @@ pub(crate) fn id_path(case: &TestCase) -> String {
     }
 }
 
-/// The cause the stored listing of runner root `root` (`runner:root`) failed with, when it failed for the files that
-/// root holds now (ruling 78).
-pub(crate) fn listing_failed(world: &crate::World, scope: &Scope, root: &str) -> Result<Option<String>, String> {
-    let code = scope.states.code_hash(&[root.split_once(':').map_or("", |(_, r)| r).to_string()]);
-    let rows = world.store.findings().map_err(|e| format!("4:{e}"))?;
-    let last = rows.iter().rev().filter(|(kind, _)| kind == LISTING).filter_map(|(_, m)| {
-        let mut parts = m.splitn(3, '\t');
-        Some((parts.next()?, parts.next()?, parts.next()?))
-    }).find(|(source, _, _)| *source == root);
-    Ok(last.filter(|(_, at, why)| *at == code && !why.is_empty()).map(|(_, _, why)| why.to_string()))
+/// Why the test `test`, which Ting could not place in a file, is left out: the declared test files of its target
+/// (`file`, its folder with a trailing `/`) declare `levels`, different ones or none, so its level cannot be told (ruling
+/// 81).
+fn untold_test(test: &str, file: &str, levels: &[String]) -> String {
+    let why = if levels.is_empty() { "none of them declares a level".to_string() } else { format!("they declare different levels ({})", levels.join(", ")) };
+    format!(
+        "{test} is left out: Ting could not place it in a file, so it belongs to its test target {file} as a whole, and the \
+         target's test files cannot give it a level: {why}. Its node's receipt stands only for the tests it holds (partial)."
+    )
 }

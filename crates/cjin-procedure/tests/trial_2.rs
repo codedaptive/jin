@@ -21,7 +21,7 @@ fn r77_a_test_module_file_with_no_declaration_is_refused_with_its_line() {
     repo.edit("a/one_tests.rs", "2");
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
     let error = proved.err().unwrap_or_default();
-    assert!(error.contains("a/one_tests.rs declares no level. Add this line at its top: // codechi:test <level>"),
+    assert!(error.contains("a/one_tests.rs declares no level. Add this line on its first lines, before any code (an attribute such as #![cfg(unix)] is code): // codechi:test <level>"),
         "{error} {}", report.text());
     assert!(!ran(&report).contains(&test), "an undeclared test module ran: {}", report.text());
     assert!(!report.text().contains("inside product code"), "{}", report.text());
