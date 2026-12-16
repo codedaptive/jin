@@ -112,4 +112,9 @@ pub trait Runner {
     fn file_of(&self, case: &TestCase) -> Result<String, String> {
         Ok(case.file())
     }
+    /// Whether `file` holds a test module alone (ruling 77): by its name (`tests.rs`, `*_tests.rs`), or by what the
+    /// runner knows of how it is built.
+    fn is_test_module(&self, file: &str) -> bool {
+        cjin_cases::is_test_module_file(file)
+    }
 }

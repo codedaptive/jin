@@ -86,7 +86,7 @@ impl Run<'_> {
         for case in tests {
             let Some(config) = world.config.runner(&case.runner).cloned() else { continue };
             let file = runners.runner(&config.kind).file_of(&case)?;
-            let unit = matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "unit");
+            let unit = matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "unit" || kind == "bin");
             let kind = if file.ends_with('/') {
                 unplaced += 1;
                 match self.scope.target_level(&file) {
@@ -102,7 +102,7 @@ impl Run<'_> {
             } else if self.scope.declared.contains_key(&file) {
                 FileKind::Declared
             } else if matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "doc")
-                || matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "unit") && !cjin_cases::is_test_module_file(&file) {
+                || unit && !runners.runner(&config.kind).is_test_module(&file) {
                 FileKind::Product
             } else {
                 undeclared.insert(file.clone());

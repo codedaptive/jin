@@ -34,8 +34,8 @@ pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<Strin
         }
         let Some(config) = ctx.config.runner(&case.runner) else { continue };
         let file = runners.runner(&config.kind).file_of(&case)?;
-        let module = cjin_cases::is_test_module_file(&file);
-        if matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "unit") && !known.contains(&file) && !module {
+        let module = runners.runner(&config.kind).is_test_module(&file);
+        if matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "unit" || kind == "bin") && !known.contains(&file) && !module {
             continue;
         }
         files.insert(file);

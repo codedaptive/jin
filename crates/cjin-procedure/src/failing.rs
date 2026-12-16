@@ -45,7 +45,7 @@ pub(crate) fn prefixes_of(world: &World, paths: &[&String], everything: bool) ->
             if runner.kind == "cargo" {
                 let mut folder = Some(path.as_str());
                 while let Some(at) = folder {
-                    for kind in ["unit", "test", "doc"] {
+                    for kind in ["unit", "bin", "test", "doc"] {
                         out.insert(format!("{}:{at}/{kind}/", runner.name));
                     }
                     folder = Some(at.rsplit_once('/').map_or("", |(up, _)| up)).filter(|_| !at.is_empty());

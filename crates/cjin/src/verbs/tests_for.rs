@@ -41,7 +41,7 @@ pub(crate) fn tests_for(args: &[String]) -> i32 {
             let case = config.runners.iter().find_map(|runner| cjin_cases::TestCase::parse(test, runner))?;
             match declared.get(&case.file()) {
                 Some(level) => level.clone(),
-                None if matches!(&case.kind, cjin_cases::TestKind::Cargo { kind, .. } if kind == "unit" || kind == "doc") => config.levels.first().cloned(),
+                None if matches!(&case.kind, cjin_cases::TestKind::Cargo { kind, .. } if kind == "unit" || kind == "bin" || kind == "doc") => config.levels.first().cloned(),
                 None => None,
             }
         };

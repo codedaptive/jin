@@ -103,6 +103,10 @@ impl Runner for Cargo<'_> {
         self.test_file(case)
     }
 
+    fn is_test_module(&self, file: &str) -> bool {
+        Cargo::is_test_module(self, file)
+    }
+
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
         let ctx = &self.ctx;
         let build = build_cargo(self, root)?;
