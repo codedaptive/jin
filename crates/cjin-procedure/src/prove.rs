@@ -60,13 +60,14 @@ pub(crate) struct Run<'a> {
 /// the fix; `4:` when it cannot run.
 pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, String> {
     let scope = Scope::open(world, ask, &mut report.findings)?;
-    let unsettled = if scope.changed.is_empty() { BTreeSet::new() } else { world.store.unsettled().map_err(|e| format!("4:{e}"))? };
+    let unsettled = if scope.changed.is_empty() { BTreeSet::new() } else { crate::failing::unsettled(world, &scope)? };
     let mut run = Run {
         world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), prepared: BTreeMap::new(), product: BTreeSet::new(),
         proved: Proved::default(), gone: false, wants: BTreeMap::new(), failed: BTreeSet::new(), refused: false, unsettled,
     };
     let result = run.walk(report);
     world.runners.finish();
+    report.findings.extend(world.runners.notes());
     result?;
     report.remaining = report.pending.len();
     report.inventory = report.answered.len() + report.ran.len() + report.pending.len();

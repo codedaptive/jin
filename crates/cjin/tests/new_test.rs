@@ -139,14 +139,21 @@ fn r44_refuses_a_path_whose_folder_links_out_of_the_repository_or_into_another_z
 }
 
 #[test]
-fn a_swift_test_file_is_placed_in_its_test_target_and_worded_so_jin_finds_its_tests() {
+fn a_swift_test_file_is_checked_against_the_test_targets_its_package_declares() {
     let scratch = Scratch::new();
-    let placed = scratch.new_test(&["crates/store/Tests/StoreTests/ReceiptTests.swift", "--level", "zut", "--print"]);
+    std::fs::create_dir_all(scratch.top().join("crates/store/Sources/Store")).unwrap();
+    std::fs::write(scratch.top().join("crates/store/Sources/Store/Store.swift"), "public let store = 1\n").unwrap();
+    std::fs::write(scratch.top().join("crates/store/Package.swift"), "// swift-tools-version:5.9\nimport PackageDescription\n\n\
+        let package = Package(name: \"Store\", targets: [.target(name: \"Store\"), \
+        .testTarget(name: \"StoreTests\", dependencies: [\"Store\"], path: \"checks/StoreTests\")])\n").unwrap();
+    let placed = scratch.new_test(&["crates/store/checks/StoreTests/ReceiptTests.swift", "--level", "zut", "--print"]);
     let printed = text(&placed);
-    assert!(printed.contains("part of test target StoreTests (crates/store/Tests/StoreTests)"), "{printed}");
-    assert!(printed.contains("declare each XCTestCase class, @Suite type or free @Test function in one file only"), "{printed}");
+    assert!(printed.contains("part of test target StoreTests (crates/store/checks/StoreTests)"), "{printed}");
+    assert!(printed.contains("Jin asks Ting where each test SwiftPM lists is declared"), "{printed}");
     assert!(printed.contains("class ReceiptTests: XCTestCase"), "{printed}");
-    let astray = scratch.new_test(&["crates/store/Sources/Store/ReceiptTests.swift", "--level", "zut", "--print"]);
+    let astray = scratch.new_test(&["crates/store/Tests/StoreTests/ReceiptTests.swift", "--level", "zut", "--print"]);
     let printed = text(&astray);
-    assert!(printed.contains("Move it into a test target's folder") && printed.contains("crates/store/Tests/<Target>/"), "{printed}");
+    assert!(printed.contains("Move it into a test target's folder") && printed.contains("StoreTests in crates/store/checks/StoreTests/"),
+        "a folder named Tests/<Target> was taken for a test target its package does not declare: {printed}");
+    assert!(!scratch.top().join("crates/store/.build").exists(), "SwiftPM wrote into the checkout");
 }

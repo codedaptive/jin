@@ -17,9 +17,11 @@ const EXAMPLE: &str = "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname 
 /// lists: `cargo metadata` for a cargo runner; for a pytest runner, the repository's top-level Python packages,
 /// wherever its tests are; for a swift runner, the targets `Package.swift` declares, a test target being no zone of
 /// its own) and appends it to `jin.toml`, replacing the file in one step; zones that exist are never
-/// changed. A test file in no zone measured to use one zone's code (Ting's direct uses, or a Swift test target's
-/// dependencies) has its path, or its test target's folder, added to that zone; one using several is left outside and
-/// proposed at the level above the zones (ruling 56). Then, every run, prints the map with every build unit, how far each zone reaches into another (Ting's
+/// changed. The test files are those the runners list tests in (a runner whose listing fails: by their names, and
+/// said). Each is measured by itself: Ting's direct uses of it, less those its build unit rules out. In zones drafted
+/// now, a test file in no zone measured to use one zone's code has its path, or its whole test target's folder when
+/// every file of it goes there, added to that zone; one using several is left outside and proposed at the level
+/// above the zones (ruling 56). Zones that existed are only told what to add. Then, every run, prints the map with every build unit, how far each zone reaches into another (Ting's
 /// direct dependents, one question per zone), and the steps that finish the map. Exit 3 with the cause and the fix
 /// when `jin.toml` is missing or wrong or Ting cannot answer; 4 when Jin cannot run.
 pub(crate) fn init(args: &[String]) -> i32 {
@@ -67,7 +69,8 @@ fn run(args: &[String]) -> Result<String, String> {
                 }
             }
             "swift" => {
-                for (name, folder, deps, test) in cjin_runner_swift::units(&repo.top, &roots, runner.program.as_deref()).map_err(|e| format!("4:{e}"))? {
+                let scratch = crate::context::state_folder()?.join(&repo.id).join("swift-init");
+                for (name, folder, deps, test) in cjin_runner_swift::units(&repo.top, &roots, runner.program.as_deref(), &scratch).map_err(|e| format!("4:{e}"))? {
                     survey.units.push((folder.clone(), Some(deps.clone())));
                     if !test {
                         units.push((name, folder));
@@ -91,7 +94,8 @@ fn run(args: &[String]) -> Result<String, String> {
     units.sort_by(|a, b| a.1.cmp(&b.1));
     units.dedup_by(|a, b| a.1 == b.1);
     survey.names.extend(units.iter().map(|(name, folder)| (folder.clone(), name.clone())));
-    if config.zones.is_empty() {
+    let drafted = config.zones.is_empty();
+    if drafted {
         let (zones, left) = draft(&units);
         if zones.is_empty() {
             survey.done.push("jin.toml declares no zone, and the runners' package lists hold no build unit; write the zones by hand.".into());
@@ -116,40 +120,43 @@ fn run(args: &[String]) -> Result<String, String> {
     let zone_levels: Vec<&String> = config.levels.iter().filter(|l| tree.tier_of(l).is_some_and(|t| t < top)).collect();
     survey.above = config.levels.iter().filter(|l| tree.tier_of(l) == Some(top)).cloned().collect();
     let ting = CliTing::from_env(&repo.top);
+    let (mut tests, failed) = super::init_listed::listed_test_files(&ting)?;
+    let kinds: BTreeSet<&str> = failed.iter().map(|(kind, _)| kind.as_str()).collect();
+    tests.extend(test_like(&config, &survey.files, &test_units, &kinds));
+    for (kind, why) in &failed {
+        survey.done.push(format!("the {kind} runner's listing failed, so its test files are told by their names until it lists: {why}"));
+    }
     let mut declared = BTreeMap::new();
-    let mut tests: BTreeSet<String> = test_like(&config, &survey.files, &test_units);
     for file in ting.test_files().map_err(|e| format!("3:{e}"))? {
-        match file.level {
-            Some(level) => {
-                if zone_levels.contains(&&level) {
-                    survey.zone_tests.insert(file.path.clone(), level.clone());
-                }
-                declared.insert(file.path, level);
+        if let Some(level) = file.level {
+            if zone_levels.contains(&&level) {
+                survey.zone_tests.insert(file.path.clone(), level.clone());
             }
-            None => {
-                tests.insert(file.path);
-            }
+            declared.insert(file.path, level);
         }
     }
     let missing: BTreeSet<String> = tests.iter().filter(|f| !declared.contains_key(*f)).cloned().collect();
     tests.extend(declared.keys().cloned());
     let notes = measure(&ting, &repo.top, &mut survey, &tests)?;
-    let by_unit = unit_zones(&survey, &test_units);
-    let path_of = |file: &str| test_units.iter().map(|(folder, _)| folder).filter(|f| cjin_cases::path_within(f, file))
-        .max_by_key(|f| f.len()).cloned().unwrap_or_else(|| file.to_string());
-    let (placed, outside) = placements(&survey, &tests, &by_unit, path_of);
+    let unit_folders: Vec<String> = test_units.iter().map(|(folder, _)| folder.clone()).collect();
+    let (placed, outside) = placements(&survey, &tests, &unit_folders);
     let lowest = config.levels.first().cloned().unwrap_or_default();
     let above = survey.above.first().cloned().unwrap_or_else(|| lowest.clone());
     if undeclared {
         let placed_files: BTreeSet<&String> = missing.iter().filter(|f| placed.iter().any(|(_, p)| cjin_cases::path_within(p, f))).collect();
         let lines: Vec<String> = missing.iter().map(|file| {
-            let level = proposed_level(&survey, file, &by_unit, placed_files.contains(file), &lowest, &above);
+            let level = proposed_level(&survey, file, drafted && placed_files.contains(file), &lowest, &above);
             let marker = cjin_procedure::comment_marker(file).unwrap_or("//");
             format!("{file}\t{marker} codechi:test {level}\n")
         }).collect();
         return Ok(lines.concat());
     }
-    if !placed.is_empty() {
+    if !placed.is_empty() && !drafted {
+        for (zone, file) in &placed {
+            survey.done.push(format!("{file} sits beside the code and was measured to use only zone {zone}'s code; add {file:?} \
+                to zone {zone}'s paths in jin.toml to prove it with the zone (cjin init never changes zones that exist)."));
+        }
+    } else if !placed.is_empty() {
         let now = std::fs::read_to_string(&path).map_err(|e| format!("4:{}: {e}", path.display()))?;
         let edited = add_paths(&now, &placed).and_then(|text| config_from_text(&text, &path).ok().map(|config| (text, config)));
         match edited {
@@ -211,20 +218,12 @@ fn measure(ting: &CliTing, top: &std::path::Path, survey: &mut Survey, tests: &B
         one it bound by name only may be counted", kinds.into_iter().collect::<Vec<_>>().join(", "))).into_iter().collect())
 }
 
-/// For each test unit that lists what it depends on (a Swift test target), by its folder, the zones holding those units.
-fn unit_zones(survey: &Survey, test_units: &[(String, Vec<String>)]) -> BTreeMap<String, BTreeSet<String>> {
-    test_units.iter().map(|(folder, deps)| {
-        let zones = deps.iter().filter_map(|dep| survey.zones.iter()
-            .find(|z| z.paths.iter().any(|p| cjin_cases::path_within(p, dep))).map(|z| z.name.clone())).collect();
-        (folder.clone(), zones)
-    }).collect()
-}
-
-/// The repository's files that are test files by where and how they are named, for the runners `config` has: a Rust
-/// file directly in a `tests/` folder (or a `tests/<name>/main.rs`), or a `tests.rs` or `*_tests.rs`; a Python
-/// `test_*.py` or `*_test.py`; a Swift file in a test target's folder (`test_units`).
-fn test_like(config: &cjin_cases::JinConfig, files: &[String], test_units: &[(String, Vec<String>)]) -> BTreeSet<String> {
-    let has = |kind: &str| config.runners.iter().any(|r| r.kind == kind);
+/// The repository's files that are test files by where and how they are named, for the runners of `kinds` (those
+/// whose listing failed) that `config` has: a Rust file directly in a `tests/` folder (or a `tests/<name>/main.rs`),
+/// or a `tests.rs` or `*_tests.rs`; a Python `test_*.py` or `*_test.py`; a Swift file in a test target's folder
+/// (`test_units`).
+fn test_like(config: &cjin_cases::JinConfig, files: &[String], test_units: &[(String, Vec<String>)], kinds: &BTreeSet<&str>) -> BTreeSet<String> {
+    let has = |kind: &str| kinds.contains(kind) && config.runners.iter().any(|r| r.kind == kind);
     files.iter().filter(|file| {
         let parts: Vec<&str> = file.split('/').collect();
         let name = parts.last().copied().unwrap_or_default();

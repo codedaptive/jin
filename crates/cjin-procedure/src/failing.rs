@@ -6,6 +6,15 @@ use crate::World;
 use cjin_cases::TestCase;
 use std::collections::{BTreeMap, BTreeSet};
 
+/// The tests holding a stored result that is not a pass that may belong to a node in `scope`, told from their ids
+/// alone before anything is listed: the rest of the store's answer is dropped at once and never looked at again.
+pub(crate) fn unsettled(world: &World, scope: &Scope) -> Result<BTreeSet<String>, String> {
+    let all = world.store.unsettled().map_err(|e| format!("4:{e}"))?;
+    Ok(all.into_iter().filter(|test| {
+        world.config.runners.iter().find_map(|runner| TestCase::parse(test, runner)).is_some_and(|case| scope.may_hold(&case))
+    }).collect())
+}
+
 /// How the reason a test was picked for its stored failure, error or dispute starts.
 pub(crate) const STORED: &str = "a stored ";
 

@@ -1,14 +1,20 @@
-//! One test file's selected tests run together, traced, and read back test by test.
+//! One test file's selected tests run together, untraced (ruling 59), and read back test by test.
 use super::*;
 use cjin_cases::TestKind;
-use cjin_execution::{begin, execute, Command};
+use cjin_rows::{session, DECL, ENV};
+use cjin_runner::{past_limit, wait_bounded, TEST_DEADLINE};
+use std::io::Read;
+use std::process::{Command, Stdio};
+use std::time::Instant;
 
 impl Swift<'_> {
-    /// Runs `cases`, all of one file, with one `swift test --skip-build` and one exact `--filter` per test, and reads
-    /// each test's end from XCTest's lines and Swift Testing's xUnit file. A result records the files the test target
-    /// is built from (its group). A test with no end in the output is unknown (the run is retried test by test); a
-    /// skipped test is an error, never a pass.
-    pub(crate) fn trace(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
+    /// Runs `cases`, all of one file, with one `swift test --skip-build` and one exact `--filter` per test, as SwiftPM is
+    /// normally run (no switch turns its sandbox off), given 30 s for each test; reads each test's end from XCTest's
+    /// lines and Swift Testing's xUnit file. A result covers what its test target is built from (its group), as the
+    /// build saw it: a file of it changed since the build leaves the tests to run again. A test with no end in the
+    /// output is unknown (the run is retried test by test); a result for a test not asked for refuses the run; a
+    /// skipped test is an error, never a pass; a test whose own time passed 30 s is its error.
+    pub(crate) fn run_untraced(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
         let ctx = &self.ctx;
         let case = *cases.first().ok_or_else(|| "empty swift selection".to_string())?;
         let runner = ctx.config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
@@ -24,61 +30,102 @@ impl Swift<'_> {
         }
         let package = self.package(runner, &file)?;
         let target = package.test_target_of(&file).ok_or_else(|| RunError::unknown(&case.id))?.name.clone();
-        self.build(runner, &package, &target).map_err(|e| format!("4:{e}"))?;
-        let started = begin(ctx);
+        let built = self.build(runner, &package).map_err(|e| format!("4:{e}"))?;
+        let swift = self.swift(Some(runner));
+        let scratch = self.scratch(&package.root);
         std::fs::create_dir_all(ctx.state).map_err(|e| format!("4:cannot prepare a swift run: {e}"))?;
-        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
         let xunit = ctx.state.join(format!("swift-{}-{n}.xml", std::process::id()));
         let testing_xml = ctx.state.join(format!("swift-{}-{n}-swift-testing.xml", std::process::id()));
         for path in [&xunit, &testing_xml] {
             let _ = std::fs::remove_file(path);
         }
-        let mut args = vec!["test".to_string(), "--skip-build".into(), "--disable-sandbox".into(), "--test-product".into(), target.clone()];
+        let mut command = Command::new(&swift);
+        command.args(["test", "--skip-build", "--scratch-path"]).arg(&scratch);
         for id in &ids {
-            args.extend(["--filter".to_string(), filter(id)]);
+            command.args(["--filter", &filter(id)]);
         }
-        args.extend(["--xunit-output".to_string(), xunit.to_string_lossy().into_owned()]);
-        let covered = self.covered(&package, &target);
-        let command = Command {
-            program: self.swift(Some(runner)), cases: cases.len(), args, cwd: ctx.evaluator.top().join(&package.root),
-            env: self.developer_dir(), rows: Vec::new(), graph: Some((format!("swift:{}", package.closure(&target).iter().map(|t| t.name.as_str()).collect::<Vec<_>>().join("+")), covered)),
-        };
-        let mut code = None;
-        let run = execute(ctx, case, started, command, |trace| {
-            code = trace.code;
-            Ok(())
+        command.arg("--xunit-output").arg(&xunit).current_dir(ctx.evaluator.top().join(&package.root));
+        command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        self.note(UNTRACED);
+        let started = Instant::now();
+        let mut child = command.spawn().map_err(|e| format!("4:{swift} test: {e}"))?;
+        let (mut out, mut err) = (child.stdout.take().ok_or("4:no standard output".to_string())?, child.stderr.take().ok_or("4:no standard error".to_string())?);
+        let reader = std::thread::spawn(move || {
+            let mut text = String::new();
+            let _ = out.read_to_string(&mut text);
+            text
         });
+        let errors = std::thread::spawn(move || {
+            let mut text = String::new();
+            let _ = err.read_to_string(&mut text);
+            text
+        });
+        let status = wait_bounded(&mut child, TEST_DEADLINE * cases.len() as u32)?;
+        let wall = started.elapsed().as_millis() as i64;
+        let output = format!("{}{}", reader.join().unwrap_or_default(), errors.join().unwrap_or_default());
         let xml = std::fs::read_to_string(&testing_xml).unwrap_or_default();
         for path in [&xunit, &testing_xml] {
             let _ = std::fs::remove_file(path);
         }
-        let run = run?;
-        if run.outcome == "error" && code.is_none() {
-            return if cases.len() == 1 { Ok(vec![run]) } else { Err(RunError::unknown(&case.id)) };
+        ctx.evaluator.forget();
+        let members = self.covered(&swift, &package, &target)?;
+        if let Some(moved) = members.iter().find(|row| built.get(&row.name) != Some(&row.hash)) {
+            return Err(RunError::Pending {
+                message: format!("{}: {} changed after the Swift build; its tests run again on the next build.", case.id, moved.name),
+                fault: None, tracer_fault: false, tree_changed: true, retry_on_change: None,
+            });
         }
-        let mut ended = xctest(&run.output);
-        ended.extend(testing(&xml));
-        let found: Vec<Option<&(String, f64)>> = ids.iter().map(|id| ended.get(id)).collect();
-        if found.iter().any(Option::is_none) {
-            return Err(RunError::unknown(&cases[found.iter().position(Option::is_none).unwrap_or(0)].id));
-        }
-        let failed = found.iter().flatten().any(|(outcome, _)| outcome != "pass");
-        if code != Some(0) && !failed {
+        let mut rows = vec![ctx.evaluator.now(DECL, "platform")];
+        rows.extend(session::common(&ctx.config.caller_env).into_iter().map(|var| ctx.evaluator.now(ENV, var)));
+        let name = format!("swift:{}", package.closure(&target).iter().map(|t| t.name.as_str()).collect::<Vec<_>>().join("+"));
+        let group_row = cjin_rows::group_row(&name, &members);
+        rows.push(group_row.clone());
+        rows.sort();
+        let base = TestRun {
+            leftovers: Vec::new(), input_gap: 0, outcome: "error".into(), why: String::new(), output: String::new(),
+            duration_ms: wall, rows, group: Some((name, group_row.hash, members)),
+        };
+        let Some(status) = status else {
             if cases.len() > 1 {
                 return Err(RunError::unknown(&case.id));
             }
-            let why = format!("swift test exited with {code:?} though the test passed");
-            return Ok(vec![TestRun { outcome: "error".into(), why, ..run }]);
+            let why = format!("it ran past the {} s limit on one test and was stopped: the test is slow. Make it faster, or split it.",
+                TEST_DEADLINE.as_secs());
+            return Ok(vec![TestRun { why, output, ..base }]);
+        };
+        let mut ended = xctest(&output, &target);
+        ended.extend(testing(&xml));
+        if let Some(stray) = ended.keys().find(|id| !ids.contains(id)) {
+            let message = format!(
+                "{}: swift test also gave a result for {stray}, which was not asked for, so no result of the run is kept.", case.id
+            );
+            return Err(RunError::Pending { message, fault: None, tracer_fault: false, tree_changed: false, retry_on_change: None });
         }
-        let own: f64 = found.iter().flatten().map(|(_, s)| s).sum();
-        let overhead = (run.duration_ms - (own * 1000.0) as i64).max(0) / cases.len() as i64;
-        Ok(found.into_iter().flatten().map(|(outcome, seconds)| {
-            let (outcome, why) = match outcome.as_str() {
+        let found: Vec<Option<&End>> = ids.iter().map(|id| ended.get(id)).collect();
+        if let Some(missing) = found.iter().position(Option::is_none) {
+            return Err(RunError::unknown(&cases[missing].id));
+        }
+        let failed = found.iter().flatten().any(|end| end.outcome != "pass");
+        if !status.success() && !failed {
+            if cases.len() > 1 {
+                return Err(RunError::unknown(&case.id));
+            }
+            let why = format!("swift test exited with {status} though the test passed");
+            return Ok(vec![TestRun { why, output, ..base }]);
+        }
+        let own: f64 = found.iter().flatten().map(|end| end.seconds).sum();
+        let overhead = (wall - (own * 1000.0) as i64).max(0) / cases.len() as i64;
+        Ok(found.into_iter().flatten().map(|end| {
+            let (outcome, why) = match end.outcome.as_str() {
                 "skipped" => ("error".to_string(), "the test was skipped when run, so it proves nothing".to_string()),
                 other => (other.to_string(), String::new()),
             };
-            TestRun { outcome, why, duration_ms: overhead + (seconds * 1000.0) as i64, ..run.clone() }
+            let own_ms = (end.seconds * 1000.0) as i64;
+            let mut run = TestRun { outcome, why, output: end.output.clone(), duration_ms: overhead + own_ms, ..base.clone() };
+            past_limit(&mut run, own_ms);
+            run
         }).collect())
     }
 }

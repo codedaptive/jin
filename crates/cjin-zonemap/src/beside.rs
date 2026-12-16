@@ -1,39 +1,45 @@
 //! Test files that sit beside the code (ruling 56) and test files that declare no level (ruling 55): what each was
 //! measured to use, where it belongs, and the line it needs.
-use crate::reach::zone_of;
+use crate::reach::{possible, zone_of};
 use crate::Survey;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The zones other than its own whose code `file` was measured to use: Ting's direct uses (`survey.used`), and, for a
-/// file of a build unit that lists what it depends on as a test unit (a Swift test target), the zones of those units
-/// (`by_unit`, by the unit's folder).
-pub fn zones_used(survey: &Survey, file: &str, by_unit: &BTreeMap<String, BTreeSet<String>>) -> BTreeSet<String> {
+/// The zones other than its own whose code `file` was measured to use: Ting's direct uses of that file alone
+/// (`survey.used`), less those its build unit rules out (it depends on no unit of the zone, `reach::possible`). What
+/// the unit holding the file depends on adds no use: one file of a test target that depends on two units may use one.
+pub fn zones_used(survey: &Survey, file: &str) -> BTreeSet<String> {
     let own = zone_of(survey, file);
-    let mut zones: BTreeSet<String> = survey.used.iter().filter(|(_, users)| users.contains(file)).map(|(zone, _)| zone.clone()).collect();
-    for (folder, used) in by_unit {
-        if cjin_cases::path_within(folder, file) {
-            zones.extend(used.iter().cloned());
-        }
-    }
-    zones.retain(|z| Some(z) != own.as_ref());
-    zones
+    survey.used.iter().filter(|(zone, users)| users.contains(file) && possible(survey, file, zone) && Some(*zone) != own.as_ref())
+        .map(|(zone, _)| zone.clone()).collect()
 }
 
-/// Where each test file of `tests` that lies in no zone goes: into the one zone it was measured to use, as the path
-/// `path_of` gives it (the file, or its build unit's folder), or, when it uses several zones or none, left outside the
-/// zones, with those zones. Placements come once per path.
-pub fn placements(survey: &Survey, tests: &BTreeSet<String>, by_unit: &BTreeMap<String, BTreeSet<String>>,
-    path_of: impl Fn(&str) -> String) -> (Vec<(String, String)>, Vec<(String, Vec<String>)>) {
-    let mut placed: BTreeSet<(String, String)> = BTreeSet::new();
+/// Where each test file of `tests` that lies in no zone goes: into the one zone it was measured to use, or, when it
+/// uses several zones or none, left outside the zones, with those zones. A test unit's folder (one of `units`, a Swift
+/// test target) is placed whole when every test file of it in no zone goes to the same zone; otherwise its files are
+/// placed one by one.
+pub fn placements(survey: &Survey, tests: &BTreeSet<String>, units: &[String]) -> (Vec<(String, String)>, Vec<(String, Vec<String>)>) {
+    let mut each: BTreeMap<String, String> = BTreeMap::new();
     let mut outside = Vec::new();
     for file in tests.iter().filter(|f| zone_of(survey, f).is_none()) {
-        let used = zones_used(survey, file, by_unit);
+        let used = zones_used(survey, file);
         if used.len() == 1 {
-            placed.insert((used.into_iter().next().unwrap_or_default(), path_of(file)));
+            each.insert(file.clone(), used.into_iter().next().unwrap_or_default());
         } else {
             outside.push((file.clone(), used.into_iter().collect()));
         }
     }
+    let mut placed: BTreeSet<(String, String)> = BTreeSet::new();
+    for folder in units {
+        let files: Vec<&String> = tests.iter().filter(|f| zone_of(survey, f).is_none() && cjin_cases::path_within(folder, f)).collect();
+        let zones: BTreeSet<Option<&String>> = files.iter().map(|f| each.get(*f)).collect();
+        if let (false, [Some(zone)]) = (files.is_empty(), zones.into_iter().collect::<Vec<_>>().as_slice()) {
+            placed.insert(((*zone).clone(), folder.clone()));
+            for file in files {
+                each.remove(file);
+            }
+        }
+    }
+    placed.extend(each.into_iter().map(|(file, zone)| (zone, file)));
     let mut placed: Vec<(String, String)> = placed.into_iter().collect();
     placed.sort_by(|a, b| a.1.cmp(&b.1));
     (placed, outside)
@@ -74,10 +80,9 @@ fn name_of(line: &str) -> Option<&str> {
 
 /// The level `file` is proposed at: the lowest level when it lies in a zone (or is placed in one, `placed`) and was
 /// measured to use no other zone's code; otherwise `above`, the first level above the zones.
-pub fn proposed_level<'a>(survey: &Survey, file: &str, by_unit: &BTreeMap<String, BTreeSet<String>>, placed: bool, lowest: &'a str,
-    above: &'a str) -> &'a str {
+pub fn proposed_level<'a>(survey: &Survey, file: &str, placed: bool, lowest: &'a str, above: &'a str) -> &'a str {
     let zoned = placed || zone_of(survey, file).is_some();
-    if zoned && zones_used(survey, file, by_unit).len() <= usize::from(placed) {
+    if zoned && zones_used(survey, file).len() <= usize::from(placed) {
         lowest
     } else {
         above

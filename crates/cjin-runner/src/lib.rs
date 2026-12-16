@@ -1,6 +1,8 @@
 //! Listing a source and executing an individual case.
+mod bounded;
 mod limits;
-pub use limits::{bound_builds, build_limit, BUILD_DEADLINE, TEST_DEADLINE};
+pub use bounded::{run_bounded, wait_bounded, Ended};
+pub use limits::{bound_invocation, build_limit, deadline, past_limit, BUILD_DEADLINE, TEST_DEADLINE};
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_rows::Row;
 /// A complete, successful listing of one source: its registration rows and its test ids.

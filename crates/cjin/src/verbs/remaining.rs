@@ -4,7 +4,7 @@ use cjin_cases::JinConfig;
 /// The steps left for the new test file `file`: tracking it in git, wiring it into its runner (by language and place), writing tests the
 /// runner lists (or `prove` refuses the file, ruling 45), and adding its folder to a runner's roots when no runner of
 /// `config` looks there.
-pub(crate) fn remaining(config: &JinConfig, file: &str) -> Vec<String> {
+pub(crate) fn remaining(config: &JinConfig, file: &str, top: &std::path::Path) -> Vec<String> {
     let (folder, name) = file.rsplit_once('/').unwrap_or(("", file));
     let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
     let ext = name.rsplit_once('.').map(|(_, ext)| ext.to_ascii_lowercase()).unwrap_or_default();
@@ -40,7 +40,7 @@ pub(crate) fn remaining(config: &JinConfig, file: &str) -> Vec<String> {
             }
             steps.push("Write functions named test_* in it; pytest collects them.".to_string());
         }
-        "swift" => steps.extend(swift_steps(config, file, folder, stem)),
+        "swift" => steps.extend(swift_steps(config, file, folder, stem, top)),
         _ => steps.push("Write the tests in the form its runner collects.".to_string()),
     }
     let watched = config.runners.iter().any(|runner| runner.roots.iter().any(|root| {
@@ -61,35 +61,65 @@ pub(crate) fn remaining(config: &JinConfig, file: &str) -> Vec<String> {
     steps
 }
 
-/// The Swift steps for `file` (in `folder`, named `stem`): SwiftPM builds a test file only inside a test target's folder
-/// (`Tests/<Target>/` of a package a swift runner looks at, unless `Package.swift` gives the target another path), and
-/// Jin finds a listed test's file by the type or function that declares it, so one file declares each.
-fn swift_steps(config: &JinConfig, file: &str, folder: &str, stem: &str) -> Vec<String> {
-    let package = config.runners.iter().filter(|r| r.kind == "swift").flat_map(|r| r.roots.iter().map(|root| root.path.clone()))
-        .filter(|root| cjin_cases::path_within(root, file)).max_by_key(String::len);
+/// The Swift steps for `file` (in `folder`, named `stem`): SwiftPM builds a test file only inside a test target's
+/// folder, as the package's own description gives it (`swift package dump-package` of the nearest `Package.swift` at or
+/// above the file, inside a root of a swift runner); and Jin asks Ting where each listed test is declared (ruling 58),
+/// so each test function is declared once.
+fn swift_steps(config: &JinConfig, file: &str, folder: &str, stem: &str, top: &std::path::Path) -> Vec<String> {
+    let runner = config.runners.iter().filter(|r| r.kind == "swift")
+        .filter(|r| r.roots.iter().any(|root| cjin_cases::path_within(&root.path, file))).max_by_key(|r| r.roots.len());
+    let mut package = folder.to_string();
+    let found = loop {
+        if top.join(&package).join("Package.swift").is_file() {
+            break Some(package);
+        }
+        if package.is_empty() {
+            break None;
+        }
+        package = package.rsplit_once('/').map_or(String::new(), |(parent, _)| parent.to_string());
+    };
     let mut steps = Vec::new();
-    let inside = package.as_deref().map(|root| file.strip_prefix(root).unwrap_or(file).trim_start_matches('/'));
-    let target = inside.and_then(|rest| rest.strip_prefix("Tests/")).and_then(|rest| rest.split_once('/')).map(|(target, _)| target);
-    match (&package, target) {
-        (Some(root), Some(target)) => steps.push(format!(
-            "SwiftPM builds it as part of test target {target} ({}): if Package.swift declares no .testTarget(name: \"{target}\", \
-             dependencies: [...]), add one naming the targets it tests (Jin never changes an existing file).",
-            cjin_cases::path_join(root, &format!("Tests/{target}"))
-        )),
-        (Some(root), None) => steps.push(format!(
-            "Move it into a test target's folder: SwiftPM builds a test file only there ({}/Tests/<Target>/, or the path \
-             Package.swift gives a .testTarget); {folder}/ is none.", if root.is_empty() { "." } else { root }
+    match (runner, found) {
+        (Some(runner), Some(root)) => {
+            let scratch = crate::context::state_folder().unwrap_or_else(|_| std::env::temp_dir()).join("swift-new-test");
+            match cjin_runner_swift::units(top, std::slice::from_ref(&root), runner.program.as_deref(), &scratch) {
+                Ok(units) => {
+                    let tests: Vec<(String, String)> = units.into_iter().filter(|(_, _, _, test)| *test).map(|(name, folder, _, _)| (name, folder)).collect();
+                    match tests.iter().filter(|(_, f)| cjin_cases::path_within(f, file)).max_by_key(|(_, f)| f.len()) {
+                        Some((target, at)) => steps.push(format!(
+                            "SwiftPM builds it as part of test target {target} ({at}), as {}/Package.swift declares it.",
+                            if root.is_empty() { "." } else { &root }
+                        )),
+                        None if tests.is_empty() => steps.push(format!(
+                            "{}/Package.swift declares no test target: add a .testTarget(name: ..., dependencies: [...]) whose \
+                             folder holds {file} (Jin never changes an existing file).", if root.is_empty() { "." } else { &root }
+                        )),
+                        None => steps.push(format!(
+                            "Move it into a test target's folder: SwiftPM builds a test file only there, and {folder}/ is none \
+                             (test targets of {}/Package.swift: {}).", if root.is_empty() { "." } else { &root },
+                            tests.iter().map(|(name, f)| format!("{name} in {f}/")).collect::<Vec<_>>().join(", ")
+                        )),
+                    }
+                }
+                Err(why) => steps.push(format!(
+                    "Put it in a test target's folder; Jin could not read {}/Package.swift to say which ({why}).",
+                    if root.is_empty() { "." } else { &root }
+                )),
+            }
+        }
+        (Some(_), None) => steps.push(format!(
+            "No Package.swift lies at or above {folder}/: put it in a test target's folder of a Swift package."
         )),
         (None, _) => steps.push(format!(
-            "Keep it in a test target's folder of a Swift package (Tests/<Target>/; {folder}/ now), and add that package's \
-             folder to a [[runner]] of kind swift."
+            "Keep it in a test target's folder of a Swift package ({folder}/ now), and add that package's folder to a \
+             [[runner]] of kind swift."
         )),
     }
     steps.push(format!(
         "Write the tests: `import XCTest` and a class {stem}: XCTestCase with test methods, or `import Testing` and @Test \
-         functions (in a @Suite type when they share a name with another file's). Jin finds a test's file by the type or \
-         free function that declares it: declare each XCTestCase class, @Suite type or free @Test function in one file \
-         only, and name the class after the file ({stem})."
+         functions. Jin asks Ting where each test SwiftPM lists is declared, and refuses a listing with a test Ting cannot \
+         place in one file of its target: declare each test method or free @Test function once, and keep the index \
+         current (ccting sync)."
     ));
     steps
 }

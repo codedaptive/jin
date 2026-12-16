@@ -1,11 +1,12 @@
 use crate::{parse_reach, parse_tests};
-use cjin_ting::{Passage, Reach, TestFile, Ting, TingError};
+use cjin_ting::{Declaration, Passage, Reach, TestFile, Ting, TingError};
 use std::path::PathBuf;
 
-/// A Ting executable and the repository it answers for.
+/// A Ting executable, the repository it answers for, and the invocation's deadline, past which no call runs.
 pub struct CliTing {
     pub(crate) program: PathBuf,
     pub(crate) top: PathBuf,
+    pub(crate) deadline: Option<std::time::Instant>,
 }
 
 impl Ting for CliTing {
@@ -31,6 +32,11 @@ impl Ting for CliTing {
 
     fn passage(&self, _: &str, _: &[String]) -> Result<Passage, TingError> {
         Ok(Passage::CannotSay)
+    }
+
+    /// `ccting query <name> --json`, keeping the functions and methods named exactly `name`.
+    fn declared(&self, name: &str) -> Result<Vec<Declaration>, TingError> {
+        crate::parse_query::parse_query(&self.run(&["query", name, "--json", "--limit", "500", "-p"], None)?, name)
     }
 
     /// `ccting affected --depth 1` from `files`, counting as found only the files under `among` (one glob from the

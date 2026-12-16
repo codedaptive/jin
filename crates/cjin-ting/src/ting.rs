@@ -1,4 +1,4 @@
-use crate::{Passage, Reach, TestFile, TingError};
+use crate::{Declaration, Passage, Reach, TestFile, TingError};
 
 /// Queries use repository-relative paths with forward slashes.
 pub trait Ting {
@@ -13,5 +13,11 @@ pub trait Ting {
     /// says so.
     fn dependents(&self, _files: &[String], _among: &[String]) -> Result<Reach, TingError> {
         Err(TingError::Other("this Ting cannot list the files that use a file".into()))
+    }
+    /// Every function or method named exactly `name` the index holds, each with its file and qualified name, so a
+    /// runner whose test tool names a test but not its file finds where it is declared (ruling 58). A Ting that
+    /// cannot answer says so.
+    fn declared(&self, _name: &str) -> Result<Vec<Declaration>, TingError> {
+        Err(TingError::Other("this Ting cannot say where a function is declared".into()))
     }
 }

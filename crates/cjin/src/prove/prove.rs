@@ -49,11 +49,12 @@ fn prove_with<S: Store + Sync>(args: &ProveArgs, started: Instant, report: &mut 
         watch.watch(&ctx.repo.top, notify::RecursiveMode::Recursive).map_err(error)?;
     }
     let events = |started| changes.since(started);
-    let runners = crate::runners::Runners::new(ctx, db, &events);
-    let ting = CliTing::from_env(&ctx.repo.top);
+    let end = args.within.map(|within| started + within + cjin_runner::TEST_DEADLINE);
+    let ting = CliTing::from_env(&ctx.repo.top).with_deadline(end);
+    let runners = crate::runners::Runners::new(ctx, db, &events, &ting);
     let bound = Bound::new(args.within, started);
-    if let Some(within) = args.within {
-        cjin_runner::bound_builds(started + within + cjin_runner::TEST_DEADLINE);
+    if let Some(end) = end {
+        cjin_runner::bound_invocation(end);
     }
     let ready = |need| bound.ready(need);
     let fits = |need| bound.fits(need);

@@ -34,7 +34,10 @@ impl RegistrationIndex for Database {
 }
 
 impl Database {
-    /// The registrations of `test` only: its old per-row registrations, its linked sets and its keys and durations.
+    /// The registrations of `test` only: its old per-row registrations, its linked sets and its keys and durations. A
+    /// save numbers its registration past every earlier one of the test, so two newest registrations sharing a time
+    /// were saved before that, in one millisecond: which is newer cannot be told, so the test has none here and its
+    /// stored results answer nothing until it runs again.
     fn registrations_where(&self, test: &str) -> Result<Registrations, String> {
         self.0
             .read(|store| {
@@ -48,18 +51,33 @@ impl Database {
                     let inputs = self.set_rows(store, &digest)?;
                     out.by_test.entry(owner).or_default().insert(key, inputs);
                 }
-                let mut latest: HashMap<String, i64> = HashMap::new();
+                let mut latest: HashMap<String, (i64, usize)> = HashMap::new();
                 for row in store.query("registrations", Some(&which("registrations")), &[], None, None).map_err(Db::kit)? {
                     let (test, time) = (text_of(&row, "test"), int_of(&row, "time"));
                     out.by_test.entry(test.clone()).or_default().entry(text_of(&row, "key")).or_default();
-                    if latest.get(&test).map_or(true, |t| time >= *t) {
-                        latest.insert(test.clone(), time);
-                        out.latest_key.insert(test.clone(), text_of(&row, "key"));
-                        out.duration_ms.insert(test, int_of(&row, "duration_ms"));
+                    match latest.get(&test) {
+                        Some((t, ties)) if time == *t => {
+                            latest.insert(test.clone(), (time, ties + 1));
+                        }
+                        Some((t, _)) if time < *t => {}
+                        _ => {
+                            latest.insert(test.clone(), (time, 1));
+                            out.latest_key.insert(test.clone(), text_of(&row, "key"));
+                            out.duration_ms.insert(test, int_of(&row, "duration_ms"));
+                        }
                     }
+                }
+                for (test, _) in latest.into_iter().filter(|(_, (_, ties))| *ties > 1) {
+                    out.by_test.remove(&test);
+                    out.latest_key.remove(&test);
+                    out.duration_ms.remove(&test);
                 }
                 Ok(out)
             })
             .map_err(|e| e.to_string())
     }
 }
+
+#[cfg(test)]
+#[path = "registrations_tests.rs"]
+mod tests;

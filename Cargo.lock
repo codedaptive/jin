@@ -454,10 +454,12 @@ dependencies = [
  "cjin-runner-cargo",
  "cjin-runner-pytest",
  "cjin-runner-swift",
+ "cjin-ting",
  "cjin-tracer",
  "cjin-tracer-procio",
  "runner-fake",
  "tempfile",
+ "ting-fake",
  "tracer-fake",
 ]
 
@@ -480,7 +482,9 @@ dependencies = [
  "cjin-execution",
  "cjin-rows",
  "cjin-runner",
+ "cjin-ting",
  "serde_json",
+ "ting-fake",
 ]
 
 [[package]]

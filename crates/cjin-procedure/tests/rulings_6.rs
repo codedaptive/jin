@@ -98,6 +98,7 @@ fn r51_a_killed_run_keeps_the_results_of_the_files_it_finished() {
 fn r48_the_size_is_said_before_anything_runs_and_plan_says_what_it_cannot_count() {
     let mut repo = Repo::new();
     repo.listing_rows = true;
+    repo.cargo_roots.clear();
     repo.edit("a/src.py", "2");
     let (plan, _) = repo.prove("zut", Some("a"), true, false);
     let size = plan.size.clone().unwrap_or_default();

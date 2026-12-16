@@ -45,6 +45,9 @@ impl Cargo<'_> {
         let (run, code) = result?;
         let results = if cases.len() == 1 {
             vec![run]
+        } else if run.duration_ms > cjin_runner::TEST_DEADLINE.as_millis() as i64 {
+            // libtest gives no test's own time by a documented option: past one test's limit, any of them may be slow.
+            return Err(RunError::unknown(&case.id));
         } else {
             let verdicts = cjin_outcome::cargo_file(code, &run.output, names).ok_or_else(|| RunError::unknown(&case.id))?;
             verdicts.into_iter().map(|(outcome, output)| TestRun {

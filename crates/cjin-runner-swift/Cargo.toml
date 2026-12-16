@@ -10,3 +10,7 @@ cjin-cases = { path = "../cjin-cases" }
 cjin-execution = { path = "../cjin-execution" }
 cjin-rows = { path = "../cjin-rows" }
 cjin-runner = { path = "../cjin-runner" }
+cjin-ting = { path = "../cjin-ting" }
+
+[dev-dependencies]
+ting-fake = { path = "../ting-fake" }

@@ -23,6 +23,8 @@ pub(super) fn split(cases: &[&TestCase], mut reports: Reports, code: Option<i32>
             return Err(invalid());
         }
         let why = if outcome == "error" { output.clone() } else { String::new() };
-        Ok(TestRun { outcome, output, why, duration_ms: overhead + duration, input_gap, ..run.clone() })
+        let mut test = TestRun { outcome, output, why, duration_ms: overhead + duration, input_gap, ..run.clone() };
+        cjin_runner::past_limit(&mut test, duration);
+        Ok(test)
     }).collect()
 }

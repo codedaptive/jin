@@ -1,5 +1,6 @@
 // codechi:test rit
-//! Each runner must account for all requested names, even on a mixed verdict.
+//! Each runner must account for all requested names, even on a mixed verdict, and each result covers the file the
+//! passing test uses: read while it ran, or, for a runner that runs untraced, among what it is built from.
 use super::*;
 
 pub(super) fn check_group(runner: &dyn Runner, config: &RunnerConfig, good: &str, bad: &str) {
@@ -13,7 +14,8 @@ pub(super) fn check_group(runner: &dyn Runner, config: &RunnerConfig, good: &str
     assert!(!runs[1].output.contains("only_bad"));
     assert_eq!(runs[0].rows, runs[1].rows);
     assert_eq!(runs[0].group, runs[1].group);
-    assert!(runs[1].rows.iter().any(|r| std::path::Path::new(&r.name).ends_with("input") && r.kind == cjin_rows::WT));
+    let covered: Vec<&Row> = runs[1].rows.iter().chain(runs[1].group.iter().flat_map(|(_, _, members)| members)).collect();
+    assert!(covered.iter().any(|r| std::path::Path::new(&r.name).ends_with("input") && r.kind == cjin_rows::WT), "{covered:?}");
 }
 
 #[test]

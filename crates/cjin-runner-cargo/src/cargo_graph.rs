@@ -97,11 +97,7 @@ fn outside_rows(runner: &Cargo, dir: &Path) -> Vec<Row> {
 
 /// The host's target triple (`rustc -vV`), so the graph holds only this platform's dependencies.
 pub(super) fn host_triple() -> String {
-    let out = std::process::Command::new("rustc")
-        .arg("-vV")
-        .output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
-        .unwrap_or_default();
+    let out = cjin_runner::run_bounded(std::process::Command::new("rustc").arg("-vV")).map(|ended| ended.stdout).unwrap_or_default();
     out.lines().find_map(|l| l.strip_prefix("host: ")).unwrap_or(env!("CJIN_HOST")).to_string()
 }
 

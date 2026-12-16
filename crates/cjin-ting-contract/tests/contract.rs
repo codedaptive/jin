@@ -1,5 +1,5 @@
 // codechi:test zit
-use cjin_ting::{Note, Passage, Reach, TestFile, Ting, TingError};
+use cjin_ting::{Declaration, Note, Passage, Reach, TestFile, Ting, TingError};
 use cjin_ting_cli::CliTing;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -28,6 +28,8 @@ case "$*" in
         [ "$files" = "src/x.rs
 src/y.rs" ]
         echo '{"changedFiles":["src/x.rs","src/y.rs"],"affectedTests":["a.rs","tests/b.rs"],"testLevels":{"a.rs":"zut"},"uncertainTests":["tests/b.rs"],"totalDependentsTraversed":2,"basis":"graph-reachability","completeness":{"complete":false,"reasons":[{"kind":"name-only"},{"kind":"stale","detail":"1 file changed"}]},"indexState":{},"staleFiles":["src/x.rs"]}' ;;
+    "query testMore --json --limit 500 -p $top")
+        echo '{"results":[{"node":{"kind":"method","name":"testMore","qualifiedName":"PriceTests::testMore","filePath":"T/More.swift"},"score":9},{"node":{"kind":"method","name":"testMoreThings","qualifiedName":"A::testMoreThings","filePath":"T/A.swift"},"score":3},{"node":{"kind":"variable","name":"testMore","qualifiedName":"testMore","filePath":"T/B.swift"},"score":1}],"indexState":[]}' ;;
     *) exit 2 ;;
 esac
 "#;
@@ -52,6 +54,7 @@ fn check(ting: &dyn Ting) {
         assert_eq!(ting.reach(&changes).unwrap(), Reach::default());
     }
     assert_eq!(ting.passage("a.rs", &["src".into()]).unwrap(), Passage::CannotSay);
+    assert_eq!(ting.declared("testMore").unwrap(), [Declaration { path: "T/More.swift".into(), qualified: "PriceTests::testMore".into() }]);
 }
 
 #[test]
@@ -77,6 +80,7 @@ fn both_answer_the_same_questions() {
             }),
         ].into(),
         passages: [(("a.rs".into(), vec!["other".into()]), Passage::Around)].into(),
+        declarations: [("testMore".into(), vec![Declaration { path: "T/More.swift".into(), qualified: "PriceTests::testMore".into() }])].into(),
     };
     check(&fake);
     assert_eq!(fake.passage("a.rs", &["other".into()]).unwrap(), Passage::Around);

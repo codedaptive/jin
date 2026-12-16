@@ -40,3 +40,4 @@ A writer upgrades a version 1 database without copying the old per-test rows or 
 Lookups combine the original tables and new links. Existing data keeps its original disk footprint.
 A version 1 reader can still read an untouched database. After the upgrade, old binaries refuse the newer schema.
 | `Paths::readers` | A registration is found by the kind and name of each row it recorded: a probe, a listing or an opened file. | `readers_are_found_by_the_kind_of_row_they_recorded` |
+| `RegistrationIndex::registrations_of` | Two newest registrations saved before the upgrade in one millisecond answer nothing until the test runs again | `a_tie_between_registrations_from_before_the_upgrade_answers_nothing` |

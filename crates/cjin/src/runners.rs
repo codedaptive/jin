@@ -18,6 +18,7 @@ impl<'a> Runners<'a> {
         ctx: &'a Context,
         reads: &'a (dyn cjin_store::BuildReads + Sync),
         events: &'a (dyn Fn(std::time::SystemTime) -> (BTreeSet<String>, bool) + Sync),
+        ting: &'a (dyn cjin_ting::Ting + Sync),
     ) -> Self {
         let execution = cjin_execution::Execution {
             config: &ctx.config,
@@ -28,7 +29,7 @@ impl<'a> Runners<'a> {
             tracer: &cjin_tracer_procio::Procio,
             events: Some(events),
         };
-        Self { cargo: Cargo::new(execution, &ctx.visible).with_build_reads(reads), python: Pytest(execution), swift: Swift::new(execution) }
+        Self { cargo: Cargo::new(execution, &ctx.visible).with_build_reads(reads), python: Pytest(execution), swift: Swift::new(execution, Some(ting)) }
     }
 }
 
@@ -46,11 +47,15 @@ impl cjin_procedure::Runners for Runners<'_> {
     }
 
     fn prepare(&self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<BTreeSet<String>, String> {
-        self.swift.prepare(cases)?;
+        self.swift.prepare(cases, jobs)?;
         self.cargo.prebuild_selected(cases, jobs)
     }
 
     fn finish(&self) {
         self.cargo.finish_builds();
+    }
+
+    fn notes(&self) -> Vec<String> {
+        self.swift.notes()
     }
 }

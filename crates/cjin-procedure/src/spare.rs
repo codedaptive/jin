@@ -49,7 +49,7 @@ fn spareable(world: &World, ids: &[String]) -> Result<BTreeSet<String>, String> 
 }
 
 /// Before anything is listed or built, drops from `picked` (node `id`) each file Ting reaches only through uncertain
-/// edges whose every test, as the current stored listings of the roots holding it name them, ruling 39 leaves alone and none
+/// edges whose every test, as the current stored listings of every source the run would list it from name them, ruling 39 leaves alone and none
 /// of which has a stored failure, error or dispute (`unsettled`); `findings` says so per file whose tests are not
 /// picked otherwise. Such a file is not itself new or changed (that picks it whole), so the tests a listing named in
 /// it are its tests. A file no stored listing names a test of stays, to be listed and judged by its tests' stored
@@ -57,8 +57,9 @@ fn spareable(world: &World, ids: &[String]) -> Result<BTreeSet<String>, String> 
 pub(crate) fn spare_unlisted(world: &World, scope: &Scope, id: &str, picked: &mut Selection, unsettled: &BTreeSet<String>,
     findings: &mut Vec<String>) -> Result<(), String> {
     let files: Vec<String> = picked.uncertain.keys().cloned().collect();
+    let asked = picked.clone();
     for file in files {
-        let known = listed_tests(world, scope, id, &file)?.unwrap_or_default();
+        let known = listed_tests(world, scope, id, &file, &asked)?.unwrap_or_default();
         if known.is_empty() || known.iter().any(|test| unsettled.contains(test)) {
             continue;
         }
@@ -77,28 +78,41 @@ pub(crate) fn spare_unlisted(world: &World, scope: &Scope, id: &str, picked: &mu
     Ok(())
 }
 
-/// The tests the current stored listings of the roots holding `file` (and of node `id`'s paths inside them) name in
-/// it: a listing counts only while every input it recorded is unchanged, so a test added since is never missed. None
-/// when none of them has a current stored listing.
-pub(crate) fn listed_tests(world: &World, scope: &Scope, id: &str, file: &str) -> Result<Option<BTreeSet<String>>, String> {
+/// The tests the current stored listings name in `file`. Every runner whose roots hold the file must have a current
+/// stored listing of it, from its root, a path of node `id` inside the root or a source the run would list with
+/// `picked` (`cases::targets`), so one runner's listing never stands for another's: a listing counts only while every
+/// input it recorded is unchanged, so a test added since is never missed. None when no runner's root holds the file
+/// or one runner has no current stored listing of it.
+pub(crate) fn listed_tests(world: &World, scope: &Scope, id: &str, file: &str, picked: &Selection) -> Result<Option<BTreeSet<String>>, String> {
     let mut known = BTreeSet::new();
-    let mut listed = false;
+    let mut runners = 0;
     for runner in &world.config.runners {
-        let mut sources: BTreeSet<String> = runner.roots.iter().filter(|root| within(std::slice::from_ref(&root.path), file))
-            .map(|root| root.path.clone()).collect();
+        let roots: Vec<&String> = runner.roots.iter().map(|root| &root.path).filter(|root| within(std::slice::from_ref(*root), file)).collect();
+        if roots.is_empty() {
+            continue;
+        }
+        runners += 1;
+        let mut sources: BTreeSet<String> = roots.iter().map(|root| (*root).clone()).collect();
         sources.extend(scope.node(id).paths.iter().filter(|p| within(std::slice::from_ref(*p), file)).cloned());
+        sources.extend(roots.iter().flat_map(|root| crate::cases::targets(scope, id, runner, root, picked))
+            .filter(|source| within(std::slice::from_ref(source), file)));
+        let mut current = false;
         for source in sources {
-            let current = |row: &cjin_rows::Row| world.rows.current(row);
-            if let Some(inventory) = cjin_discovery::matching_inventory(world.store, &format!("{}:{source}", runner.name), &current)? {
-                listed = true;
-                for test in inventory.tests {
-                    let Some(case) = TestCase::parse(&test, runner) else { continue };
-                    if within(&[id_path(&case)], file) && file_of(world, &test)?.as_deref() == Some(file) {
-                        known.insert(test);
-                    }
+            let now = |row: &cjin_rows::Row| world.rows.current(row);
+            let Some(inventory) = cjin_discovery::matching_inventory(world.store, &format!("{}:{source}", runner.name), &now)? else {
+                continue;
+            };
+            current = true;
+            for test in inventory.tests {
+                let Some(case) = TestCase::parse(&test, runner) else { continue };
+                if within(&[id_path(&case)], file) && file_of(world, &test)?.as_deref() == Some(file) {
+                    known.insert(test);
                 }
             }
         }
+        if !current {
+            return Ok(None);
+        }
     }
-    Ok(listed.then_some(known))
+    Ok((runners > 0).then_some(known))
 }

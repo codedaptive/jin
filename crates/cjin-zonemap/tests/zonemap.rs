@@ -132,17 +132,38 @@ fn a_test_beside_the_code_goes_to_the_one_zone_it_uses_and_one_using_two_stays_o
     let mut survey = survey();
     survey.files.extend(["tests/test_b.py", "tests/test_both.py", "Tests/ATests/x.swift"].map(String::from));
     survey.used.get_mut("b").unwrap().extend(["tests/test_b.py".to_string(), "tests/test_both.py".to_string()]);
-    survey.used.get_mut("a").unwrap().insert("tests/test_both.py".to_string());
-    let by_unit = [("Tests/ATests".to_string(), ["a".to_string()].into())].into();
+    survey.used.get_mut("a").unwrap().extend(["tests/test_both.py".to_string(), "Tests/ATests/x.swift".to_string()]);
+    survey.units.push(("Tests/ATests".into(), Some(vec!["crates/a".into()])));
     let tests = ["tests/test_b.py", "tests/test_both.py", "Tests/ATests/x.swift", "crates/a/tests/t.rs"].map(String::from).into();
-    let (placed, outside) = placements(&survey, &tests, &by_unit, |f| if f.starts_with("Tests/ATests") { "Tests/ATests".into() } else { f.to_string() });
+    let (placed, outside) = placements(&survey, &tests, &["Tests/ATests".to_string()]);
     assert_eq!(placed, [("a".to_string(), "Tests/ATests".to_string()), ("b".to_string(), "tests/test_b.py".to_string())]);
     assert_eq!(outside, [("tests/test_both.py".to_string(), vec!["a".to_string(), "b".to_string()])]);
-    assert_eq!(proposed_level(&survey, "tests/test_b.py", &by_unit, true, "zut", "rit"), "zut");
-    assert_eq!(proposed_level(&survey, "tests/test_both.py", &by_unit, false, "zut", "rit"), "rit");
-    assert_eq!(proposed_level(&survey, "crates/a/tests/t.rs", &by_unit, false, "zut", "rit"), "rit", "it uses b, another zone");
+    assert_eq!(proposed_level(&survey, "tests/test_b.py", true, "zut", "rit"), "zut");
+    assert_eq!(proposed_level(&survey, "tests/test_both.py", false, "zut", "rit"), "rit");
+    assert_eq!(proposed_level(&survey, "crates/a/tests/t.rs", false, "zut", "rit"), "rit", "it uses b, another zone");
     let text = "levels = [\"zut\"]\n\n[[zone]]\nname = \"a\"\npaths = [\"crates/a\"]\n\n[[zone]]\nname = \"b\"\npaths = [\"crates/b\"]\n";
     let edited = add_paths(text, &placed).unwrap();
     assert!(edited.contains("name = \"a\"\npaths = [\"crates/a\", \"Tests/ATests\"]") && edited.contains("paths = [\"crates/b\", \"tests/test_b.py\"]"), "{edited}");
     assert_eq!(add_paths(text, &[("c".to_string(), "x".to_string())]), None);
+}
+
+/// A test target depending on zones a and b holds two test files: one uses only a, the other a and b. Each is
+/// measured by itself: the first is placed in a alone, the second stays outside; the target's folder is not placed
+/// whole. A use the unit rules out (a test target depending only on a, said to use b) is dropped.
+#[test]
+fn each_test_file_is_measured_by_itself_and_a_use_its_unit_rules_out_is_dropped() {
+    use cjin_zonemap::{placements, proposed_level, zones_used};
+    let mut survey = survey();
+    survey.files.extend(["Tests/ABTests/one.swift", "Tests/ABTests/two.swift", "Tests/ATests/x.swift"].map(String::from));
+    survey.units.push(("Tests/ABTests".into(), Some(vec!["crates/a".into(), "crates/b".into()])));
+    survey.units.push(("Tests/ATests".into(), Some(vec!["crates/a".into()])));
+    survey.used.get_mut("a").unwrap().extend(["Tests/ABTests/one.swift", "Tests/ABTests/two.swift", "Tests/ATests/x.swift"].map(String::from));
+    survey.used.get_mut("b").unwrap().extend(["Tests/ABTests/two.swift", "Tests/ATests/x.swift"].map(String::from));
+    assert_eq!(zones_used(&survey, "Tests/ATests/x.swift"), ["a".to_string()].into(), "a use its unit's dependencies rule out was kept");
+    let tests = ["Tests/ABTests/one.swift", "Tests/ABTests/two.swift", "Tests/ATests/x.swift"].map(String::from).into();
+    let units = ["Tests/ABTests".to_string(), "Tests/ATests".to_string()];
+    let (placed, outside) = placements(&survey, &tests, &units);
+    assert_eq!(placed, [("a".to_string(), "Tests/ABTests/one.swift".to_string()), ("a".to_string(), "Tests/ATests".to_string())]);
+    assert_eq!(outside, [("Tests/ABTests/two.swift".to_string(), vec!["a".to_string(), "b".to_string()])]);
+    assert_eq!(proposed_level(&survey, "Tests/ABTests/one.swift", true, "zut", "rit"), "zut", "its target's other dependency was counted");
 }

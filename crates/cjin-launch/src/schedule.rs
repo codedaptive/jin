@@ -18,7 +18,8 @@ fn stops(error: &RunError) -> bool {
 /// `exclusive`) alone. Before every launch, each one-at-a-time retry included, `ready` is asked whether the time the
 /// run needs (`need`) is left; a no stops every worker before its next launch. `publish` gets each unit's attempts
 /// (None for a test never launched) by the unit's place, as soon as that unit finished, whatever units before it are
-/// still running (ruling 51); false from it stops the launches. A unit never launched is never published. A run that
+/// still running (ruling 51); false from it stops the launches, while the units already under way finish and are
+/// published too, so a failure for good loses no finished run. A unit never launched is never published. A run that
 /// started programs not seen before has them learned (`learn`) and is run again, up to `rounds` times, by the same
 /// worker before its result is handed on, so no other launch of that worker overlaps it.
 #[allow(clippy::too_many_arguments)]
@@ -94,13 +95,17 @@ pub(super) fn schedule(
             }
             drop(send);
             let mut published = 0;
+            let mut failed = false;
             for (index, results) in receive {
                 let mut attempts: Vec<Option<Attempt>> = results.into_iter().map(Some).collect();
                 attempts.resize_with(group[index].len(), || None);
                 published += 1;
-                if !publish(offset + index, attempts) { stop(); return false; }
+                if !publish(offset + index, attempts) {
+                    stop();
+                    failed = true;
+                }
             }
-            published == group.len() && !stopped.load(Ordering::Acquire)
+            !failed && published == group.len() && !stopped.load(Ordering::Acquire)
         });
         if !complete { return; }
         offset += group.len();

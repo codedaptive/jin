@@ -1,6 +1,5 @@
 //! The size of a proof, said before anything runs (ruling 48).
 use crate::prove::{Decision, Run};
-use crate::scope::within;
 use crate::spare::listed_tests;
 use crate::stored::stored;
 use cjin_cases::TestCase;
@@ -50,7 +49,7 @@ impl Run<'_> {
             let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())) else { continue };
             let mut tests: BTreeMap<String, Vec<String>> = BTreeMap::new();
             if let Some(all) = &picked.all {
-                match self.current_tests(id, level)? {
+                match self.current_tests(id, level, picked)? {
                     Some(known) => {
                         for test in known {
                             tests.entry(test).or_insert_with(|| vec![all.clone()]);
@@ -61,17 +60,25 @@ impl Run<'_> {
                     }
                 }
             }
+            let mut doubtful = BTreeSet::new();
             for (file, why) in picked.files.iter().chain(&picked.uncertain) {
-                let Some(known) = listed_tests(world, &self.scope, id, file)? else {
+                let Some(known) = listed_tests(world, &self.scope, id, file, picked)? else {
                     size.unknown.insert(file.clone());
                     continue;
                 };
                 for test in known {
+                    if !picked.files.contains_key(file) && !tests.contains_key(&test) {
+                        doubtful.insert(test.clone());
+                    }
                     tests.entry(test).or_insert_with(|| why.clone());
                 }
             }
             for (test, why) in &picked.ids {
+                doubtful.remove(test);
                 tests.entry(test.clone()).or_insert_with(|| why.clone());
+            }
+            if picked.all.is_some() {
+                doubtful.clear();
             }
             let mut cases = Vec::new();
             let mut files = BTreeMap::new();
@@ -81,7 +88,8 @@ impl Run<'_> {
                 cases.push((case, why));
             }
             let changed = self.scope.changed.get(&(id.clone(), level.clone())).cloned().unwrap_or_default();
-            let judged = stored(world, &self.scope, id, level, &changed, cases, &files, false)?;
+            let mut judged = stored(world, &self.scope, id, level, &changed, cases, &files, false)?;
+            crate::spare::spare(world, &mut judged, &doubtful)?;
             for ((case, why), ms) in judged.to_run.iter().zip(&judged.estimates) {
                 size.tests += 1;
                 match ms {
@@ -97,17 +105,18 @@ impl Run<'_> {
         Ok(size.line(true))
     }
 
-    /// Every test of node `id` at `level` the current stored listings of the runner roots sharing files with it name
-    /// (a pytest root's listing of the node's paths inside it counts for the root); None when one such root has no
-    /// current stored listing.
-    fn current_tests(&self, id: &str, level: &str) -> Result<Option<BTreeSet<String>>, String> {
+    /// Every test of node `id` at `level` the current stored listings name: each runner root sharing files with the
+    /// node needs one, of the root, of a path of the node inside it, or of a source the run would list with `picked`
+    /// (`cases::targets`); None when one such root has none.
+    fn current_tests(&self, id: &str, level: &str, picked: &crate::select::Selection) -> Result<Option<BTreeSet<String>>, String> {
         let world = self.world;
         let current = |row: &cjin_rows::Row| world.rows.current(row);
         let mut known = BTreeSet::new();
         for runner in &world.config.runners {
             for root in runner.roots.iter().filter(|root| self.scope.overlaps(id, &root.path)) {
-                let mut sources = vec![root.path.clone()];
-                sources.extend(self.scope.node(id).paths.iter().filter(|p| within(std::slice::from_ref(&root.path), p)).cloned());
+                let mut sources: BTreeSet<String> = [root.path.clone()].into();
+                sources.extend(self.scope.node(id).paths.iter().filter(|p| crate::scope::within(std::slice::from_ref(&root.path), p)).cloned());
+                sources.extend(crate::cases::targets(&self.scope, id, runner, &root.path, picked));
                 let mut found = false;
                 for source in sources {
                     let Some(inventory) = cjin_discovery::matching_inventory(world.store, &format!("{}:{source}", runner.name), &current)? else {

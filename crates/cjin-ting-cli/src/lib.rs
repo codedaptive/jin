@@ -3,6 +3,7 @@
 mod cli_ting;
 mod from_env;
 mod new;
+mod parse_query;
 mod parse_reach;
 mod parse_tests;
 mod run;

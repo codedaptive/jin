@@ -5,7 +5,8 @@ use std::collections::BTreeSet;
 /// as (name, folder), sorted by folder, wherever the tests are (a `src/` layout, a package beside a `tests/` folder):
 /// a regular package, a folder holding `__init__.py` whose parent holds none; and a namespace package, a folder with no
 /// `__init__.py` that holds Python code, either directly in a `src/` folder (or at the top of one) or at the
-/// repository's top holding modules of its own. The regular packages inside a namespace package are its parts, not
+/// repository's top holding modules that lie in no regular package, at any depth (`acme/billing/core.py` with no
+/// `__init__.py` on the way is namespace package `acme`). The regular packages inside a namespace package are its parts, not
 /// packages of their own. A test folder (`tests`, `test`) is no build unit, nor anything inside it; hidden folders,
 /// `__pycache__`, `node_modules`, virtual environments, `site-packages`, `target`, `docs` and `scripts` are passed over.
 pub fn packages(files: &[String]) -> Vec<(String, String)> {
@@ -23,7 +24,7 @@ pub fn packages(files: &[String]) -> Vec<(String, String)> {
             if !marked.contains(folder) && !marked.iter().any(|m| folder.starts_with(&format!("{m}/"))) {
                 namespaces.insert(folder);
             }
-        } else if parts.len() == 2 && parts[1] != "__init__.py" && !marked.contains(parts[0]) && parts[0] != "src" {
+        } else if parts.len() >= 2 && parts[0] != "src" && !marked.iter().any(|m| file.starts_with(&format!("{m}/"))) {
             namespaces.insert(&file[..parts[0].len()]);
         }
     }

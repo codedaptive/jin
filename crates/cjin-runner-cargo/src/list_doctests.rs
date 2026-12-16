@@ -9,7 +9,8 @@ use std::process::Command;
 
 /// The doctest names of each library of `packages` (package name to root), from one
 /// `cargo test --doc -- --list` that selects those packages alone (`-p <name>` each, never `--workspace`). cargo's `Doc-tests <lib>` header (stderr) and rustdoc's list (stdout) share one pipe, so each
-/// list follows its header. None when the run fails; each package is then listed alone.
+/// list follows its header. None when the run fails or the invocation's deadline stops it; each package is then listed
+/// alone, under the same deadline.
 pub(super) fn list_doctests(
     workspace: &Path,
     packages: &[(String, String)],
@@ -41,11 +42,16 @@ pub(super) fn list_doctests(
     }
     command.args(["--", "--list", "--format", "terse"]).current_dir(top);
     command.stdout(writer.try_clone().ok()?).stderr(writer);
+    command.stdin(std::process::Stdio::null());
     let mut child = command.spawn().ok()?;
     drop(command);
-    let mut text = String::new();
-    reader.read_to_string(&mut text).ok()?;
-    if !child.wait().ok()?.success() {
+    let read = std::thread::spawn(move || {
+        let mut text = String::new();
+        reader.read_to_string(&mut text).map(|_| text)
+    });
+    let status = cjin_runner::wait_bounded(&mut child, cjin_runner::build_limit().0).ok()?;
+    let text = read.join().ok()?.ok()?;
+    if !status?.success() {
         return None;
     }
     let mut found: BTreeMap<String, Vec<String>> = lib_to_root.values().map(|r| (r.clone(), Vec::new())).collect();

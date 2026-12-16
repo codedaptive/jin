@@ -22,3 +22,12 @@ fn namespace_packages_are_found_beside_regular_ones() {
         ("shop".to_string(), "src/shop".to_string()), ("lint".to_string(), "tools/lint".to_string()),
     ]);
 }
+
+#[test]
+fn a_namespace_package_whose_code_is_only_in_nested_folders_is_found() {
+    let files = [
+        "acme/billing/core.py", "acme/billing/rules/tax.py", "acme/shipping/__init__.py", "acme/shipping/rates.py",
+        "tools/lint/__init__.py", "tests/test_core.py",
+    ].map(String::from);
+    assert_eq!(packages(&files), [("acme".to_string(), "acme".to_string()), ("lint".to_string(), "tools/lint".to_string())]);
+}

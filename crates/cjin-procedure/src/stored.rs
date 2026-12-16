@@ -89,11 +89,12 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
             if cargo && !key.starts_with(CARGO_EVIDENCE) {
                 continue;
             }
+            let read: Vec<String> = rows.iter().filter(|r| r.kind == WT && !covered(r)).map(|r| r.name.clone()).collect();
             let rows = cjin_diff::expand_groups(rows, &groups);
             if !claims.iter().all(|claim| recorded(&rows, claim)) || rows.iter().any(|r| stale(r)) {
                 continue;
             }
-            foreign.extend(rows.iter().filter(|r| r.kind == WT && !covered(r)).map(|r| r.name.clone()));
+            foreign.extend(read);
             let found: Vec<_> = observations.get(&(case.id.clone(), key.clone())).into_iter().flatten().collect();
             if !found.is_empty() {
                 held.extend(rows);
@@ -131,7 +132,8 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
 }
 
 /// The line saying `test`, of a zone at `level`, read `paths` in other zones (ruling 5), or None when it read none. A
-/// file in no zone is no other zone's (ruling 40).
+/// file in no zone is no other zone's (ruling 40). `paths` are files the test opened while it ran: what it was built
+/// from is never among them (ruling 57).
 pub(crate) fn outside_reads(scope: &Scope, level: &str, test: &str, paths: &BTreeSet<String>) -> Option<String> {
     let zoned: Vec<(&String, String)> = paths.iter()
         .filter_map(|p| scope.tree.path_to(p).into_iter().find(|n| n.id.starts_with("zone:")).map(|n| (p, n.id.clone())))

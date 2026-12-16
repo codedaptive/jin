@@ -8,3 +8,5 @@ Interface. The shared suite in `cjin-runner-contract/tests/` covers `cjin-runner
 | `Runner::run` | Checks the validated copy, arguments, environment and working directory for a binary and a doctest. An unseen program refuses both. | `cargo_lists_and_runs_one_case` |
 | `Runner::list, run` | Python collects and runs a real node. Checks commands, version, unknown node and unseen program. | `pytest_lists_and_runs_one_node` |
 | `Runner::list, run` | The stand-in lists and runs its case, rejects unknown ids and returns a refusal for an unseen reader. | `fake_lists_and_runs_one_case` |
+| `past_limit` | A test whose own time passed the 30 s limit is its error though its file's run finished | `cjin-runner-contract: a_test_past_its_own_limit_is_its_error_though_its_files_run_finished` |
+| `run_bounded`, `wait_bounded`, `bound_invocation` | An untraced command ends by the invocation's one deadline, and says the bound stopped it | `cjin: the_bound_holds_through_a_ting_call_that_never_ends` |

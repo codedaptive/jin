@@ -47,7 +47,10 @@ pub struct Ran {
     pub seconds: f64,
     pub result_id: String,
     pub output: String,
+    /// What it read and what it was built from (its result's group).
     pub rows: Vec<cjin_rows::Row>,
+    /// The files it was built from, apart from what it read (ruling 57: never a read outside its zone).
+    pub compiled: std::collections::BTreeSet<String>,
     pub why: Vec<String>,
     pub duration_ms: i64,
 }

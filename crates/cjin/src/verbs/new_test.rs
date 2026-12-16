@@ -67,7 +67,7 @@ fn run(args: &[String]) -> Result<String, String> {
         out.push_str(&format!("created {file}, holding the declaration line only.\n"));
     }
     out.push_str("still to do:\n");
-    for (n, step) in remaining(&config, &file).iter().enumerate() {
+    for (n, step) in remaining(&config, &file, &repo.top).iter().enumerate() {
         out.push_str(&format!("  {}. {step}\n", n + 1));
     }
     let zone = owner.strip_prefix("zone:").map(|z| format!(" --zone {z}")).unwrap_or_default();

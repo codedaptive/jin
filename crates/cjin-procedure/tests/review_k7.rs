@@ -57,7 +57,7 @@ fn the_tests_above_the_zones_are_collected_no_wider_than_the_selection() {
     assert!(ran(&report).contains(&id("top/test_all.py")), "{}", report.text());
     let listed = repo.listed.lock().unwrap().clone();
     assert!(!listed.contains(&"py:".to_string()), "the root at the top was collected whole for the repository node: {listed:?}");
-    assert!(listed.contains(&"py:top".to_string()), "{listed:?}");
+    assert!(listed.contains(&"py:top/test_all.py".to_string()), "{listed:?}");
 }
 
 #[test]

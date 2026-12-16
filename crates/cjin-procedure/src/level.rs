@@ -54,7 +54,8 @@ impl Run<'_> {
         if id != ROOT {
             for ran in &report.ran[ran..] {
                 let read: BTreeSet<String> = ran.rows.iter()
-                    .filter(|r| r.kind == WT && !crate::scope::within(&self.scope.node(id).paths, &r.name)).map(|r| r.name.clone()).collect();
+                    .filter(|r| r.kind == WT && !ran.compiled.contains(&r.name) && !crate::scope::within(&self.scope.node(id).paths, &r.name))
+                    .map(|r| r.name.clone()).collect();
                 report.findings.extend(outside_reads(&self.scope, level, &ran.case.id, &read));
             }
         }

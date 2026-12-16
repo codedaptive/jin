@@ -170,3 +170,34 @@ fn a_test_that_starts_a_new_program_every_run_is_refused_never_left_to_repeat() 
     let refusal = report.refusal.unwrap();
     assert!(refusal.contains("new: each of its runs started a program Jin had not seen (tool)"), "{refusal}");
 }
+
+#[test]
+fn a_failure_for_good_starts_nothing_new_and_still_saves_the_runs_that_finished() {
+    let store = Memory::default();
+    let mut report = Report::default();
+    let mut launch = Launch::default();
+    let launched = std::sync::Mutex::new(Vec::new());
+    let cases: Vec<_> = ["fatal", "slow", "never"].map(|id| {
+        (TestCase { id: id.into(), runner: "p".into(), kind: TestKind::Pytest { node: id.into() } }, vec!["new test".to_string()])
+    }).into();
+    let result = launch.run(&store, "host", &cases, &mut report, 2, |_| true, |unit| {
+        let id = unit[0].id.clone();
+        launched.lock().unwrap().push(id.clone());
+        if id == "fatal" {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            return Err(RunError::Fatal("4:startup failed".into()));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        Ok(vec![TestRun {
+            input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(), duration_ms: 400,
+            leftovers: vec![], rows: vec![Row::new(WT, &id, "h")], group: None,
+        }])
+    });
+    assert_eq!(result, Err("4:startup failed".to_string()));
+    let mut launched = launched.into_inner().unwrap();
+    launched.sort();
+    assert_eq!(launched, ["fatal", "slow"], "a test was started after the failure");
+    let index = store.registrations_of(&["slow".to_string()]).unwrap().latest_key;
+    assert!(index.contains_key("slow"), "the run that finished after the failure was not saved: {}", report.text());
+    assert!(report.ran.iter().any(|ran| ran.case.id == "slow"), "{}", report.text());
+}

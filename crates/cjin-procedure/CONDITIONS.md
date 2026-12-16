@@ -29,3 +29,10 @@ are `rit`.
 | `prove` | Ruling 38: `plan` lists, runs and writes nothing. | `r38_plan_lists_runs_and_writes_nothing` |
 | `prove` | Ruling 19: a test inside a product file runs as a test of the lowest level of its file, with one feedback line per file on the cost and the fix; the exit is unchanged. | `r19_a_test_inside_a_product_file_runs_with_its_feedback_line` |
 | `prove` | Ruling 20: the change is taken against a zone's receipt, so a commit made without proving still touches the zone. | `r20_a_commit_made_without_proving_still_touches_the_zone` |
+| `prove` | A changed or reached test file declaring no level is listed whatever else was picked, so a lone one above the zones is refused, not passed by. | `a_lone_undeclared_test_above_the_zones_is_listed_and_refused_when_nothing_else_is_picked` |
+| `prove` | Ruling 56 keeps to the scope: a full proof of one zone does not refuse an unplaced test outside it that its change does not reach. | `a_full_proof_of_one_zone_does_not_refuse_a_test_outside_it` |
+| `prove` | The tests above the zones are collected as exactly the files the selection names, never their folders. | `the_tests_above_the_zones_are_collected_as_exactly_the_files_selected` |
+| `prove` | A file is spared before listing only when every runner whose roots hold it has a current stored listing of it. | `one_runners_current_listing_does_not_stand_for_another_runners_stale_one` |
+| `prove` (`plan`) | `--plan` spares a doubtful test as the run does, so its size is the run's. | `plan_spares_a_doubtful_test_as_the_run_does` |
+| `prove` | Ruling 57: what a test is built from (its result's group) is never reported as a read outside its zone. | `r57_what_a_test_is_built_from_is_never_a_read_outside_its_zone` |
+| `prove` | Ruling 59: what the runners say once about a run (an untraced Swift run, a build's cost) is among the findings. | `cjin-runner-contract: swift_lists_and_runs_xctest_and_swift_testing_untraced_by_exact_id` |

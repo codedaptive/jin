@@ -22,6 +22,10 @@ pub trait Runners: Sync {
     }
     /// Releases what the runs held.
     fn finish(&self) {}
+    /// What the runners have to say once about this run (ruling 59: tests run untraced; ruling 60: a build's cost).
+    fn notes(&self) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 /// Everything one proof reads and writes through: the worktree's top, `jin.toml`, the store, Ting, the repository,

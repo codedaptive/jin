@@ -53,10 +53,7 @@ impl Cargo<'_> {
                 }
                 clean.args(["-p", &package]);
             }
-            let out = clean.output().map_err(|e| e.to_string())?;
-            if !out.status.success() {
-                return Err(format!("cargo clean: {}", String::from_utf8_lossy(&out.stderr)));
-            }
+            cjin_runner::run_bounded(&mut clean)?.output("cargo clean")?;
         }
     }
 

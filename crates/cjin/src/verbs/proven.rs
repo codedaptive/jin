@@ -45,8 +45,8 @@ fn proven_inner(args: &[String], report: &mut Report) -> Result<(), String> {
         &empty
     };
     let events = |_| (Default::default(), false);
-    let runners = crate::runners::Runners::new(&ctx, store, &events);
     let ting = CliTing::from_env(&ctx.repo.top);
+    let runners = crate::runners::Runners::new(&ctx, store, &events, &ting);
     let platform = cjin_evaluator::platform();
     let world = World {
         top: &ctx.repo.top, config: &ctx.config, store, ting: &ting, repo: &Git, runners: &runners,

@@ -64,3 +64,31 @@ fn r49_a_bound_launches_only_what_its_limit_lets_finish_and_without_one_every_te
     assert_eq!((known["exit"].as_i64(), known["ran"].as_i64()), (Some(4), Some(0)),
         "a stored duration of a few milliseconds let a test whose limit is 30 s start inside a 20 s bound: {known}");
 }
+
+/// A Ting that never answers: `prove --within 1s` still ends at its one deadline (the bound and one test's limit),
+/// naming the call it stopped, instead of waiting for Ting.
+#[test]
+fn the_bound_holds_through_a_ting_call_that_never_ends() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let tools = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    write(top, "jin.toml", "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"z\"]\n\n\
+        [[zone]]\nname = \"z\"\npaths = [\"z\"]\n");
+    write(top, "z/__init__.py", "");
+    for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
+        assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
+    }
+    write(top, "z/test_a.py", "# codechi:test zut\n\n\ndef test_a():\n    assert True\n");
+    let slow = tools.path().join("ccting");
+    std::fs::write(&slow, "#!/bin/sh\nexec sleep 200\n").unwrap();
+    std::fs::set_permissions(&slow, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let started = std::time::Instant::now();
+    let out = Command::new(env!("CARGO_BIN_EXE_cjin")).current_dir(top).env_remove("CJIN_CONFIG").env("CJIN_STATE_DIR", state.path())
+        .env("CJIN_CCTING", &slow).args(["prove", "--level", "zut", "--json", "--within", "1s"]).output().unwrap();
+    let took = started.elapsed();
+    let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {out:?}"));
+    assert!(took < std::time::Duration::from_secs(60), "prove --within 1s waited {took:?} for Ting: {value}");
+    assert_ne!(value["exit"], 0, "{value}");
+    assert!(value.to_string().contains("was stopped at the bound --within gave this invocation"), "{value}");
+}

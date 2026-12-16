@@ -1,5 +1,5 @@
-//! The two limits Jin keeps (ruling 52): one on a test's run and one on a build. Neither bounds an invocation; a
-//! caller bounds that with `prove --within`.
+//! The two limits Jin keeps (ruling 52): one on a test's run and one on a build; and the one deadline a caller gives
+//! an invocation with `prove --within`, which every untraced command, build and listing of it keeps.
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
@@ -7,21 +7,40 @@ use std::time::{Duration, Instant};
 /// error, with feedback that it is slow.
 pub const TEST_DEADLINE: Duration = Duration::from_secs(30);
 
+/// Makes `run` its test's error when the test's own time, `own_ms`, passed the limit on one test (ruling 52), though
+/// the file run that held it finished within the limits of all its tests: the test is slow. A runner that cannot tell
+/// one test's time from its file run's retries the run test by test instead.
+pub fn past_limit(run: &mut crate::TestRun, own_ms: i64) {
+    if own_ms > TEST_DEADLINE.as_millis() as i64 {
+        run.outcome = "error".into();
+        run.why = format!(
+            "it took {:.1} s, past the {} s limit on one test, though its file's run finished: the test is slow. Make it \
+             faster, or split it.", own_ms as f64 / 1000.0, TEST_DEADLINE.as_secs()
+        );
+    }
+}
+
 /// A build that passes this ends as a failed build, whatever `--within` says.
 pub const BUILD_DEADLINE: Duration = Duration::from_secs(6 * 60);
 
-/// The moment past which no build of this invocation may run: the caller's bound and one test's limit (ruling 49).
-static BUILDS_END: OnceLock<Instant> = OnceLock::new();
+/// The one moment past which nothing of this invocation runs, neither a build nor a listing nor any other command:
+/// the caller's bound and one test's limit (ruling 49).
+static INVOCATION_END: OnceLock<Instant> = OnceLock::new();
 
-/// Builds of this invocation stop at `end` (set once, by `prove --within`).
-pub fn bound_builds(end: Instant) {
-    let _ = BUILDS_END.set(end);
+/// This invocation stops at `end` (set once, by `prove --within`).
+pub fn bound_invocation(end: Instant) {
+    let _ = INVOCATION_END.set(end);
 }
 
-/// The limit on a build starting now: `BUILD_DEADLINE`, or less when the invocation is bounded; and whether the bound
+/// The deadline of this invocation, if bounded.
+pub fn deadline() -> Option<Instant> {
+    INVOCATION_END.get().copied()
+}
+
+/// The limit on a build or other untraced command starting now: `BUILD_DEADLINE`, or less when the invocation is bounded; and whether the bound
 /// is what limits it.
 pub fn build_limit() -> (Duration, bool) {
-    match BUILDS_END.get() {
+    match INVOCATION_END.get() {
         Some(end) if end.saturating_duration_since(Instant::now()) < BUILD_DEADLINE => {
             (end.saturating_duration_since(Instant::now()).max(Duration::from_secs(1)), true)
         }

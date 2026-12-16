@@ -122,7 +122,7 @@ impl Scope {
         if scope.zones.is_empty() && !scope.root {
             findings.push(format!("nothing changed against {} or against any receipt; nothing to prove.", ask.base));
         }
-        scope.ask_ting(world, ask.full, findings)?;
+        scope.ask_ting(world, ask.zone.is_some(), findings)?;
         Ok(scope)
     }
 
@@ -161,6 +161,21 @@ impl Scope {
         }
         let zoned = self.zone_of(file).is_some();
         self.root && (!zoned || level.is_some_and(|l| self.tree.tier_of(l) == Some(self.tree.root().tier)))
+    }
+
+    /// The test files in scope that declare no level and that the change touches: Ting reaches them from a change in
+    /// scope, or they are themselves new or changed. Each is listed whatever else is picked, so it is refused before
+    /// anything runs (ruling 31).
+    pub(crate) fn touched_undeclared(&self) -> BTreeSet<String> {
+        let reached: BTreeSet<&String> = self.reach.values().flat_map(|reach| reach.tests.keys()).collect();
+        let changed: BTreeSet<&String> = self.changed.values().flat_map(|c| c.files.iter()).collect();
+        self.guessed.iter().filter(|f| reached.contains(f) || changed.contains(f) || self.moved.contains(*f)).cloned().collect()
+    }
+
+    /// Whether the test `case`, told from its id alone, may belong to a node in scope: every test may belong to the
+    /// repository node when it is in scope; otherwise its path shares files with a zone in scope.
+    pub(crate) fn may_hold(&self, case: &cjin_cases::TestCase) -> bool {
+        self.root || self.zones.iter().any(|zone| self.near(zone, case))
     }
 
     /// Whether runner root `root` and node `id` share files: the root lies in the node, or encloses a path the node
@@ -263,9 +278,10 @@ impl Scope {
 
     /// Ting's declarations inside the scope and its reach from every changed set in scope. Refuses a declared level
     /// `levels` does not list (ruling 36), an answer Ting says cannot be used (ruling 27), and a test file declaring a
-    /// zone level that lies in no zone (ruling 56) when this proof would otherwise pass it by: it is new or changed,
-    /// the change reaches it, the repository node is in scope, or the run is full.
-    fn ask_ting(&mut self, world: &World, full: bool, findings: &mut Vec<String>) -> Result<(), String> {
+    /// zone level that lies in no zone (ruling 56) when it is in this proof's scope: the repository node is in scope,
+    /// a change in scope reaches it, or no zone is `named` and it is new or changed. A proof of one named zone, full or
+    /// not, never refuses a file outside it that its change does not reach.
+    fn ask_ting(&mut self, world: &World, named: bool, findings: &mut Vec<String>) -> Result<(), String> {
         if self.changed.is_empty() && self.moved.is_empty() {
             return Ok(());
         }
@@ -312,7 +328,7 @@ impl Scope {
         let reached: BTreeSet<&String> = self.reach.values().flat_map(|reach| reach.tests.keys()).collect();
         let above = levels.iter().find(|l| self.tree.tier_of(l) == Some(top)).map(String::as_str);
         let refused: Vec<String> = unplaced.iter()
-            .filter(|(file, _)| full || self.root || self.moved.contains(file) || reached.contains(file))
+            .filter(|(file, _)| self.root || reached.contains(file) || !named && self.moved.contains(file))
             .map(|(file, level)| unzoned_test(file, level, above)).collect();
         if !refused.is_empty() {
             return Err(format!("3:{}", refused.join("\n")));

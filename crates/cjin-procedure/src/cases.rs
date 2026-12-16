@@ -1,7 +1,7 @@
 //! Listing the tests the selections name, and sorting each into the node and level it belongs to (rulings 19, 31, 33).
 use crate::declaration::declaration;
 use crate::prove::Run;
-use crate::scope::within;
+use crate::scope::{within, Scope};
 use crate::select::Selection;
 use cjin_cases::{RunnerConfig, TestCase, TestKind, TestRoot};
 use cjin_nodes::ROOT;
@@ -35,13 +35,15 @@ impl Run<'_> {
     pub(crate) fn list(&mut self, selections: &[(String, String, &Selection)], report: &mut Report) -> Result<(), String> {
         let mut wanted: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         let mut wants: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
+        let touched = self.scope.touched_undeclared();
         for (id, level, picked) in selections {
             for runner in &self.world.config.runners {
-                for target in runner.roots.iter().flat_map(|root| self.targets(id, runner, &root.path, picked)) {
+                for target in runner.roots.iter().flat_map(|root| targets(&self.scope, id, runner, &root.path, picked)) {
                     let inside = |path: &str| within(std::slice::from_ref(&target), path);
                     let named_file = picked.files.keys().chain(picked.uncertain.keys()).any(|file| inside(file));
                     let named_id = picked.ids.keys().filter_map(|test| TestCase::parse(test, runner)).any(|case| inside(&id_path(&case)));
-                    if picked.all.is_some() || named_file || named_id {
+                    let undeclared = touched.iter().any(|file| inside(file) && self.scope.overlaps(id, file));
+                    if picked.all.is_some() || named_file || named_id || undeclared {
                         wanted.entry(runner.name.clone()).or_default().insert(target.clone());
                         wants.entry((id.clone(), level.clone())).or_default().insert(format!("{}:{target}", runner.name));
                     }
@@ -100,10 +102,8 @@ impl Run<'_> {
             let Some(target) = listed_in else { continue };
             self.listed.entry(format!("{}:{target}", config.name)).or_default().push(Listed { case, file, kind });
         }
-        let reached: BTreeSet<&String> = self.scope.reach.values().flat_map(|reach| reach.tests.keys()).collect();
-        let changed: BTreeSet<&String> = self.scope.changed.values().flat_map(|c| c.files.iter()).collect();
         let (refuse, quiet): (Vec<&String>, Vec<&String>) = undeclared.iter().filter(|f| self.scope.admits(f, None))
-            .partition(|f| reached.contains(f) || changed.contains(f));
+            .partition(|f| touched.contains(*f));
         if !refuse.is_empty() {
             let lines: Vec<String> = refuse.iter().map(|f| declaration(f, &world.config.levels)).collect();
             return Err(format!("3:{}", lines.join("\n")));
@@ -186,43 +186,30 @@ impl Run<'_> {
     pub(crate) fn files_of(&self) -> BTreeMap<&str, &str> {
         self.listed.values().flatten().map(|l| (l.case.id.as_str(), l.file.as_str())).collect()
     }
+}
 
-    /// The folders of `runner`'s root `root` to list for node `id`: none when they share no file; for a pytest root
-    /// that holds a zone and more, only the zone's paths inside it, so a shared root is collected no wider than the
-    /// scope; for the repository node, unless every test is picked, only the folders holding the files inside the root
-    /// that `picked` names and the undeclared test files the change touches or reaches (the outermost of them), so the
-    /// tests above the zones are collected no wider than the selection; for a swift root, unless every test is picked,
-    /// the named files themselves, so only their test targets are built (ruling 42); otherwise the root itself. Which listed tests belong to the node is told by their files.
-    fn targets(&self, id: &str, runner: &RunnerConfig, root: &str, picked: &Selection) -> Vec<String> {
-        if !self.scope.overlaps(id, root) {
-            return Vec::new();
-        }
-        let inside = |path: &str| within(&[root.to_string()], path);
-        if id == ROOT && runner.kind == "pytest" && picked.all.is_none() {
-            let reached: BTreeSet<&String> = self.scope.reach.values().flat_map(|reach| reach.tests.keys()).collect();
-            let mut named: BTreeSet<String> = picked.files.keys().chain(picked.uncertain.keys()).filter(|f| inside(f)).cloned().collect();
-            named.extend(picked.ids.keys().filter_map(|test| TestCase::parse(test, runner)).map(|case| id_path(&case)).filter(|p| inside(p)));
-            named.extend(self.scope.guessed.iter().filter(|f| inside(f) && (reached.contains(f) || self.scope.moved.contains(*f))).cloned());
-            let folders: BTreeSet<String> = named.iter()
-                .map(|f| f.rsplit_once('/').map_or(String::new(), |(folder, _)| folder.to_string()))
-                .map(|folder| if inside(&folder) { folder } else { root.to_string() }).collect();
-            let outer: Vec<String> = folders.iter()
-                .filter(|f| !folders.iter().any(|o| o != *f && within(std::slice::from_ref(o), f))).cloned().collect();
-            return outer;
-        }
-        if runner.kind == "swift" && picked.all.is_none() {
-            let reached: BTreeSet<&String> = self.scope.reach.values().flat_map(|reach| reach.tests.keys()).collect();
-            let mut named: BTreeSet<String> = picked.files.keys().chain(picked.uncertain.keys()).filter(|f| inside(f)).cloned().collect();
-            named.extend(picked.ids.keys().filter_map(|test| TestCase::parse(test, runner)).map(|case| id_path(&case)).filter(|p| inside(p)));
-            named.extend(self.scope.guessed.iter().filter(|f| inside(f) && (reached.contains(f) || self.scope.moved.contains(*f))).cloned());
-            return named.into_iter().collect();
-        }
-        let paths = &self.scope.node(id).paths;
-        if id != ROOT && matches!(runner.kind.as_str(), "pytest" | "swift") && !within(paths, root) {
-            return paths.iter().filter(|path| inside(path)).cloned().collect();
-        }
-        vec![root.to_string()]
+/// The sources of `runner`'s root `root` to list for node `id`, the same for listing, sparing and planning: none when
+/// they share no file; for the repository node's pytest root and for a swift root, unless every test is picked, the
+/// files inside the root that `picked` names and the undeclared test files the change touches, exactly (a swift root
+/// so only their test targets are needed, ruling 42); for a pytest or swift root that holds a zone and more, only the
+/// zone's paths inside it, so a shared root is collected no wider than the scope; otherwise the root itself. Which
+/// listed tests belong to the node is told by their files.
+pub(crate) fn targets(scope: &Scope, id: &str, runner: &RunnerConfig, root: &str, picked: &Selection) -> Vec<String> {
+    if !scope.overlaps(id, root) {
+        return Vec::new();
     }
+    let inside = |path: &str| within(&[root.to_string()], path);
+    if picked.all.is_none() && (id == ROOT && runner.kind == "pytest" || runner.kind == "swift") {
+        let mut named: BTreeSet<String> = picked.files.keys().chain(picked.uncertain.keys()).filter(|f| inside(f)).cloned().collect();
+        named.extend(picked.ids.keys().filter_map(|test| TestCase::parse(test, runner)).map(|case| id_path(&case)).filter(|p| inside(p)));
+        named.extend(scope.touched_undeclared().into_iter().filter(|f| inside(f) && scope.overlaps(id, f)));
+        return named.into_iter().collect();
+    }
+    let paths = &scope.node(id).paths;
+    if id != ROOT && matches!(runner.kind.as_str(), "pytest" | "swift") && !within(paths, root) {
+        return paths.iter().filter(|path| inside(path)).cloned().collect();
+    }
+    vec![root.to_string()]
 }
 
 /// The path a test id names: a pytest node's or a swift test's file, a cargo test's package folder.

@@ -1,36 +1,39 @@
 //! Which file of a test target declares a listed test. `swift test list` names a test (`Module.Class/test`,
-//! `Module.function()`, `Module.Suite/function()`) but not its file; the file is the one of the target that declares
-//! the type the test sits in, or, for a free function, the function. Only declarations are looked for, by name.
+//! `Module.function()`, `Module.Suite/function()`) but not its file, and Jin never reads source code to find it (ruling
+//! 58): Ting says where the function or method is declared.
+use cjin_cases::path_within;
+use cjin_ting::Ting;
 
-/// The file of `files` (a test target's Swift files, with their text) that declares the test `id` of module
-/// `module`; None when no file or more than one declares it.
-pub fn file_of(module: &str, id: &str, files: &[(String, String)]) -> Option<String> {
+/// The type a test `id` of module `module` sits in (the innermost, for nested suites), if any, and the name of its
+/// function or method without its parameter list.
+pub fn owner_and_name(module: &str, id: &str) -> Option<(Option<String>, String)> {
     let rest = id.strip_prefix(module)?.strip_prefix('.')?;
-    let (owner, function) = match rest.split_once('/') {
-        Some((owner, rest)) => (Some(owner.rsplit('.').next().unwrap_or(owner)), rest.rsplit('/').next().unwrap_or(rest)),
+    let (owner, function) = match rest.rsplit_once('/') {
+        Some((owner, function)) => (Some(owner.rsplit(['/', '.']).next().unwrap_or(owner).to_string()), function),
         None => (None, rest),
     };
-    let function = function.split('(').next().unwrap_or(function);
-    let declares = |text: &str, keywords: &[&str], name: &str| {
-        text.lines().any(|line| {
-            let words: Vec<&str> = line.split(|c: char| !(c.is_alphanumeric() || c == '_')).filter(|w| !w.is_empty()).collect();
-            words.windows(2).any(|pair| keywords.contains(&pair[0]) && pair[1] == name)
-        })
-    };
-    let pick = |keywords: &[&str], name: &str| -> Option<String> {
-        let found: Vec<&String> = files.iter().filter(|(_, text)| declares(text, keywords, name)).map(|(path, _)| path).collect();
-        match found.as_slice() {
-            [one] => Some((*one).clone()),
-            [] => None,
-            many => {
-                let holding: Vec<&&String> = many.iter()
-                    .filter(|path| files.iter().any(|(p, text)| p == **path && declares(text, &["func"], function))).collect();
-                (holding.len() == 1).then(|| (*holding[0]).clone())
-            }
-        }
-    };
-    match owner {
-        Some(owner) => pick(&["class", "struct", "enum", "actor"], owner).or_else(|| pick(&["extension"], owner)),
-        None => pick(&["func"], function),
+    Some((owner, function.split('(').next().unwrap_or(function).to_string()))
+}
+
+/// The one file under `folder` (a test target's folder) that Ting says declares the test `id` of module `module`:
+/// a method of its type (an extension's included) or a free function. Err naming the test when Ting cannot answer,
+/// places it nowhere there or in more than one file: the listing is then incomplete (ruling 58).
+pub fn place(ting: &dyn Ting, module: &str, id: &str, folder: &str) -> Result<String, String> {
+    let refuse = |why: String| format!(
+        "{id}: {why}; Jin asks Ting where a test is declared and does not read source code to find it, so the listing of \
+         {module} is incomplete. Run ccting sync, then list again."
+    );
+    let (owner, name) = owner_and_name(module, id).ok_or_else(|| refuse(format!("the id does not start with {module}")))?;
+    let found = ting.declared(&name).map_err(|e| refuse(e.to_string()))?;
+    let mut files: Vec<String> = found.into_iter().filter(|d| path_within(folder, &d.path)).filter(|d| match &owner {
+        Some(owner) => d.qualified.rsplit_once("::").is_some_and(|(of, _)| of.rsplit("::").next() == Some(owner.as_str())),
+        None => !d.qualified.contains("::"),
+    }).map(|d| d.path).collect();
+    files.sort();
+    files.dedup();
+    match files.as_slice() {
+        [one] => Ok(one.clone()),
+        [] => Err(refuse(format!("Ting places no declaration of it in {folder}"))),
+        many => Err(refuse(format!("Ting places it in {} files of {folder} ({})", many.len(), many.join(", ")))),
     }
 }
