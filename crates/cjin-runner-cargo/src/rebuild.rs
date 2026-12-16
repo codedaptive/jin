@@ -33,6 +33,7 @@ impl Cargo<'_> {
             return super::library::archives(&output, None);
         }
         let target = meta["target_directory"].as_str().ok_or("missing Cargo target directory")?;
+        holds_checkout(Path::new(target), self.ctx.evaluator.top())?;
         self.outputs.lock().unwrap_or_else(|e| e.into_inner()).reserve(Path::new(target), self.ctx.evaluator.top())?;
         let mut cleaned = BTreeSet::new();
         loop {
@@ -66,8 +67,8 @@ impl Cargo<'_> {
         let (limit, bounded) = cjin_runner::build_limit();
         let trace = self.ctx.tracer.trace(&cargo(), args, self.ctx.evaluator.top(), &keep, &env, limit, self.ctx.tools);
         if bounded && trace.over_limit {
-            return Err("4:the Cargo build was stopped at the bound --within gave this invocation (and one test's limit); \
-                nothing it built was used. Give a larger --within, or none.".into());
+            return Err("4:the Cargo build was stopped at the bound --within gave this invocation, with every process it \
+                started; nothing it built was used. Give a larger --within, or none.".into());
         }
         let missed: Vec<_> = trace.unseen.iter().filter(|entry| protected_tool(entry).is_none()).collect();
         if !missed.is_empty() || !trace.leftovers.is_empty() {
@@ -117,4 +118,37 @@ pub(super) fn build_env() -> Vec<(String, String)> {
         }
     }
     env
+}
+
+/// Err `3:` naming the fix when the Cargo build folder `target` holds the checkout at `top` (ruling 67): every read of
+/// the checkout would then be a read of the build's own output folder, which Cargo attributes to no target, and no
+/// build could be proven.
+pub(super) fn holds_checkout(target: &Path, top: &Path) -> Result<(), String> {
+    let plain = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let (target, top) = (plain(target), plain(top));
+    if top.starts_with(&target) {
+        let sibling = target.parent().map(|p| p.join(format!("cargo-{}", top.file_name().map(|n| n.to_string_lossy()).unwrap_or_default())));
+        return Err(format!(
+            "3:the Cargo build folder {} holds this checkout ({}), so Jin cannot tell what the build reads from what it \
+             writes. Fix: point CARGO_TARGET_DIR (or build.target-dir) at a folder outside the checkout's folders{}.",
+            target.display(), top.display(),
+            sibling.map(|s| format!(", such as {}", s.display())).unwrap_or_default()
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod holds_checkout_tests {
+    use super::holds_checkout;
+    use std::path::Path;
+
+    /// Ruling 67: a build folder that holds the checkout is refused with the fix; one beside it is not.
+    #[test]
+    fn a_build_folder_holding_the_checkout_is_refused_with_its_fix() {
+        let refused = holds_checkout(Path::new("/trial/target-trial"), Path::new("/trial/target-trial/ting")).unwrap_err();
+        assert!(refused.starts_with("3:the Cargo build folder /trial/target-trial holds this checkout"), "{refused}");
+        assert!(refused.contains("such as /trial/cargo-ting"), "{refused}");
+        assert!(holds_checkout(Path::new("/trial/cargo-ting"), Path::new("/trial/target-trial/ting")).is_ok());
+    }
 }

@@ -102,11 +102,11 @@ fn r48_the_size_is_said_before_anything_runs_and_plan_says_what_it_cannot_count(
     repo.edit("a/src.py", "2");
     let (plan, _) = repo.prove("zut", Some("a"), true, false);
     let size = plan.size.clone().unwrap_or_default();
-    assert!(size.contains("count is not yet known") && size.contains("a/test_one.py"), "{size}");
+    assert!(size.starts_with("size: how many tests this proof would run is not yet known") && size.contains("a/test_one.py"), "{size}");
     let (report, _) = repo.prove("zut", Some("a"), false, false);
     let said = repo.said.lock().unwrap().clone();
-    assert_eq!(said, ["size: this proof runs 1 test, about 0 s by their stored durations (1 of them have no stored duration and are \
-        not counted); the changed files that selected the most: a/src.py (1)."], "{}", report.text());
+    assert_eq!(said, ["size: this proof runs 1 test, how long they take is not yet known: none has a stored duration; the changed \
+        files that selected the most: a/src.py (1)."], "{}", report.text());
     repo.edit("a/src.py", "3");
     let (plan, _) = repo.prove("zut", Some("a"), true, false);
     let size = plan.size.unwrap_or_default();

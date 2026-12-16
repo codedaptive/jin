@@ -5,8 +5,9 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 impl CliTing {
-    /// Runs `ccting args` (the repository's top after a last `-p`; `changed` on its standard input), stopped at the
-    /// invocation's deadline when it has one.
+    /// Runs `ccting args` (the repository's top after a last `-p`; `changed` on its standard input, written by a thread
+    /// of its own so a call that stops reading cannot hold Jin past the bound), in a process group of its own, stopped
+    /// with every process it started at the invocation's deadline when it has one (ruling 61).
     pub(crate) fn run(&self, args: &[&str], changed: Option<&[String]>) -> Result<String, TingError> {
         let mut command = Command::new(&self.program);
         command.args(args).stdout(Stdio::piped()).stderr(Stdio::piped());
@@ -18,14 +19,14 @@ impl CliTing {
         } else {
             command.stdin(Stdio::null());
         }
-        let mut child = command.spawn().map_err(|error| match error.kind() {
+        let mut child = cjin_runner::own_group(&mut command).spawn().map_err(|error| match error.kind() {
             ErrorKind::NotFound => TingError::NotFound,
             _ => TingError::Other(error.to_string()),
         })?;
-        let sent = match (changed, child.stdin.take()) {
-            (Some(files), Some(mut input)) => files.iter().try_for_each(|file| writeln!(input, "{file}")),
-            _ => Ok(()),
-        };
+        let input: Vec<String> = changed.map(<[String]>::to_vec).unwrap_or_default();
+        let writer = child.stdin.take().map(|mut pipe| std::thread::spawn(move || {
+            input.iter().try_for_each(|file| writeln!(pipe, "{file}"))
+        }));
         let mut out = child.stdout.take().ok_or_else(|| TingError::Other("no standard output".into()))?;
         let mut err = child.stderr.take().ok_or_else(|| TingError::Other("no standard error".into()))?;
         let reader = std::thread::spawn(move || {
@@ -42,10 +43,9 @@ impl CliTing {
                 break status;
             }
             if self.deadline.is_some_and(|end| Instant::now() >= end) {
-                let _ = child.kill();
-                let _ = child.wait();
+                cjin_runner::stop_tree(&mut child);
                 return Err(TingError::Other(format!(
-                    "ccting {} was stopped at the bound --within gave this invocation (and one test's limit). Give a \
+                    "ccting {} was stopped at the bound --within gave this invocation, with every process it started. Give a \
                      larger --within, or none.", args.join(" ")
                 )));
             }
@@ -61,6 +61,7 @@ impl CliTing {
             }
             return Err(TingError::Other(format!("{status}: {}", message.trim())));
         }
+        let sent = writer.map(|w| w.join().unwrap_or_else(|_| Err(std::io::Error::other("cannot write to ccting")))).unwrap_or(Ok(()));
         sent.map_err(|e| TingError::Other(e.to_string()))?;
         String::from_utf8(stdout).map_err(|e| TingError::Other(e.to_string()))
     }

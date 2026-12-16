@@ -19,6 +19,10 @@ pub(crate) fn ran_feedback(
         .iter()
         .map(|r| Looked {
             id: &r.case.id,
+            package: match &r.case.kind {
+                TestKind::Cargo { root, .. } => Some(root.as_str()),
+                _ => None,
+            },
             rows: &r.rows,
             duration_ms: r.duration_ms,
             why: &r.why,

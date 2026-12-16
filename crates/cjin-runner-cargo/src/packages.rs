@@ -17,8 +17,12 @@ pub fn packages(top: &Path, roots: &[String]) -> Result<Vec<(String, String, Vec
     let mut found: BTreeMap<String, (String, Vec<String>)> = BTreeMap::new();
     let mut workspaces = Vec::new();
     for root in roots {
-        let manifest = top.join(root).join("Cargo.toml");
-        let manifest = if manifest.is_file() { manifest } else { top.join("Cargo.toml") };
+        let mut folder = top.join(root);
+        while !folder.join("Cargo.toml").is_file() && folder != top {
+            let Some(up) = folder.parent() else { break };
+            folder = up.to_path_buf();
+        }
+        let manifest = folder.join("Cargo.toml");
         if !manifest.is_file() {
             continue;
         }

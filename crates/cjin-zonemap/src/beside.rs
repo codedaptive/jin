@@ -78,13 +78,16 @@ fn name_of(line: &str) -> Option<&str> {
     Some(value.trim_matches(|c| c == '"' || c == '\''))
 }
 
-/// The level `file` is proposed at: the lowest level when it lies in a zone (or is placed in one, `placed`) and was
-/// measured to use no other zone's code; otherwise `above`, the first level above the zones.
-pub fn proposed_level<'a>(survey: &Survey, file: &str, placed: bool, lowest: &'a str, above: &'a str) -> &'a str {
+/// The level `file` is proposed at, from what it was measured to use (ruling 63): `above`, the first level above the
+/// zones, when it lies in no zone (and is not `placed` in one) or uses another zone's code; else `zone`, the zone level,
+/// when it uses two or more source files of its own zone (`survey.own`); else `lowest`.
+pub fn proposed_level<'a>(survey: &Survey, file: &str, placed: bool, lowest: &'a str, zone: &'a str, above: &'a str) -> &'a str {
     let zoned = placed || zone_of(survey, file).is_some();
-    if zoned && zones_used(survey, file).len() <= usize::from(placed) {
-        lowest
-    } else {
+    if !zoned || zones_used(survey, file).len() > usize::from(placed) {
         above
+    } else if survey.own.get(file).copied().unwrap_or(0) >= 2 {
+        zone
+    } else {
+        lowest
     }
 }

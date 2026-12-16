@@ -1,11 +1,7 @@
 //! Keep a test file's cases together in one run.
 use super::Launch;
 use cjin_cases::{TestCase, TestKind};
-use cjin_runner::TEST_DEADLINE;
 use std::time::Duration;
-
-/// The time a finished run takes to be saved, at most.
-const SAVE: Duration = Duration::from_secs(1);
 
 impl Launch {
     pub(super) fn file(&self, case: &TestCase) -> String {
@@ -28,11 +24,12 @@ impl Launch {
         self.unit(a) == self.unit(b)
     }
 
-    /// The time the run of `unit` needs, saving included: the 30-second limit on each of its tests (ruling 52), which
-    /// no run of it can pass, and the time a save takes. A stored duration is an estimate and cannot promise a bound
-    /// (ruling 49).
+    /// The time the run of `unit` is expected to take (ruling 61): the sum of its tests' stored durations, nothing for
+    /// a test with none. A file with no stored duration needs no time: it is launched whenever time remains. Jin
+    /// never assumes the 30-second limit on each test.
     pub(super) fn need(&self, unit: &[&TestCase]) -> Duration {
-        TEST_DEADLINE * unit.len().max(1) as u32 + SAVE
+        let ms: i64 = unit.iter().filter_map(|case| self.durations.get(&case.id)).sum();
+        Duration::from_millis(ms.max(0) as u64)
     }
 
     /// The time the first file run of `cases` needs (`need`), or none when there is no case.

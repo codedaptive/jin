@@ -78,18 +78,19 @@ impl Artifacts {
         Ok(exclusive)
     }
 
-    /// Check the build inputs and the private image again for each execution.
-    pub(super) fn launch(&mut self, runner: &Cargo, build: &CargoBuild, case: &TestCase, rows: &mut Vec<Row>)
+    /// Check the build inputs and the private image again for each execution. The harness's own rows go to `rows`;
+    /// the files its dep-info says were compiled into it go to `built`, what the test is built from (ruling 69).
+    pub(super) fn launch(&mut self, runner: &Cargo, build: &CargoBuild, case: &TestCase, rows: &mut Vec<Row>, built: &mut Vec<Row>)
         -> Result<PathBuf, RunError> {
         let TestKind::Cargo { root, kind, target, .. } = &case.kind else { unreachable!() };
         let binary = build.binary(root, kind, target)?;
         self.stage(runner, build, binary)?;
         let staged = &self.staged[binary];
         rows.extend(self.harness(runner, binary)?);
-        rows.extend(staged.compiled.iter().cloned());
+        built.extend(staged.compiled.iter().cloned());
         if let Some(file) = runner.ctx.evaluator.changed_since(&staged.compiled, staged.built) {
             let why = format!("{file} changed after {} was built. Prove again when nothing is editing the tree.", case.id);
-            let inputs = rows.iter().map(|r| runner.ctx.evaluator.now(&r.kind, &r.name)).collect();
+            let inputs = rows.iter().chain(built.iter()).map(|r| runner.ctx.evaluator.now(&r.kind, &r.name)).collect();
             return Err(RunError::Pending {
                 message: why, fault: None, tracer_fault: false, tree_changed: true, retry_on_change: Some(inputs),
             });

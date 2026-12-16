@@ -69,9 +69,10 @@ fn r46_init_drafts_one_zone_per_package_and_says_which_to_merge_the_same_every_r
     let report = text(&first);
     assert!(report.contains("cjin init wrote 2 zones"), "{report}");
     assert!(report.contains("1. a -> b: 2 of 3 files, 1 test"), "{report}");
-    assert!(report.contains("1 test file of a, declared zut, uses b's code directly (crates/a/tests/t.rs)"), "{report}");
+    assert!(report.contains("1 test file of a uses b's code directly (crates/a/tests/t.rs)"), "{report}");
+    assert!(!report.contains("Merge these"), "a test using another zone was advised as a merge (ruling 62): {report}");
     assert_eq!(std::fs::read_to_string(top.join("jin.toml")).unwrap(), written, "a second run changed the zones");
-    assert!(text(&second).contains("jin.toml declares 2 zones; cjin init leaves them as they are."), "{}", text(&second));
+    assert!(text(&second).contains("jin.toml declares 2 zones; cjin init never changes a map that exists (ruling 65)."), "{}", text(&second));
     assert_eq!(text(&second), text(&third), "the same input gave another output");
     assert_eq!(lines, "crates/b/tests/u.rs\t// codechi:test zut\n", "only the undeclared file, at the level of what it uses");
 }
@@ -83,6 +84,7 @@ fn r46_init_finds_a_python_package_beside_its_tests_folder_and_shows_every_build
     write(top, "src/shop/__init__.py", "");
     write(top, "src/shop/cart.py", "def total(prices):\n    return sum(prices)\n");
     write(top, "tests/test_cart.py", "# codechi:test zut\nfrom shop.cart import total\n\n\ndef test_total():\n    assert total([1, 2]) == 3\n");
+    write(top, "conftest.py", "import sys, os\nsys.path.insert(0, os.path.join(os.path.dirname(__file__), 'src'))\n");
     let config = "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"tests\"]\n";
     write(top, "jin.toml", config);
     std::fs::write(top.join(".gitignore"), ".ccting/\n").unwrap();
@@ -193,7 +195,7 @@ fn init_takes_test_files_from_the_runners_listing_and_never_changes_a_zone_that_
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     assert_eq!(out.status.code(), Some(0), "{text}");
     assert_eq!(std::fs::read_to_string(top.join("jin.toml")).unwrap(), config, "init changed a zone that existed: {text}");
-    assert!(text.contains("add \"tests/test_cart.py\" to zone shop's paths in jin.toml"), "{text}");
+    assert!(text.contains("\n    shop\ttests/test_cart.py\n"), "{text}");
     assert_eq!(String::from_utf8_lossy(&lines.stdout), "tests/test_more.py\t# codechi:test rit\n",
         "a file holding no test was listed, or a test was missed: {}", String::from_utf8_lossy(&lines.stderr));
 }

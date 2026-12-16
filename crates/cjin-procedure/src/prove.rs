@@ -104,6 +104,7 @@ impl Run<'_> {
             }
         }
         if self.ask.plan {
+            report.plan = true;
             self.plan(report);
             if !self.decided.is_empty() {
                 report.size = Some(self.plan_size()?);

@@ -63,3 +63,4 @@ declare their level; `record` is the first proof, a full run, after which each p
 | --- | --- |
 | A test whose run leaves no record is retried; the same fault twice is a finding, retired when it completes | `faults::a_missing_record_is_retried_and_the_second_fault_is_a_finding` |
 | Two proofs sharing a Cargo target take turns; the waiter names the holder once, and both pass | `locking::a_shared_target_is_taken_in_turn_and_the_waiter_names_the_holder` |
+| trial 1 | Each defect of TRIAL-1.md, done again as the tester did it, with what rulings 61 to 68 say | `trial::*` |

@@ -77,3 +77,46 @@ fn within_and_jobs_need_a_value_they_can_use() {
         assert!(String::from_utf8_lossy(&bad.stderr).contains(needle), "{args:?}: {bad:?}");
     }
 }
+
+/// Ruling 67: `cjin --help` names every verb and every option, `--within` and `--jobs` among them, and each verb
+/// answers `--help` with what it does and takes, exit 0, wherever it is run.
+#[test]
+fn r67_every_verb_explains_itself() {
+    let all = cjin().arg("--help").output().unwrap();
+    let text = String::from_utf8_lossy(&all.stdout);
+    for part in ["--within <time>", "--jobs <n>", "--undeclared", "new-test", "tests-for", "forget", "proven", "show"] {
+        assert!(text.contains(part), "cjin --help omits {part}: {text}");
+    }
+    let nowhere = tempfile::tempdir().unwrap();
+    for (verb, part) in [("prove", "--within <time>"), ("proven", "--zone <name>"), ("tests-for", "<file>"), ("forget", "--because"),
+        ("new-test", "--print"), ("init", "--undeclared"), ("show", "findings")] {
+        let out = cjin().current_dir(nowhere.path()).args([verb, "--help"]).output().unwrap();
+        assert_eq!(out.status.code(), Some(0), "{verb} --help: {out:?}");
+        assert!(String::from_utf8_lossy(&out.stdout).contains(part), "{verb} --help: {out:?}");
+    }
+}
+
+/// Ruling 67: a jin.toml in Jin 1's form is refused with the steps that move it over; ruling 63: one with no levels
+/// is refused by every verb but init, with the line to add.
+#[test]
+fn r67_a_jin_1_file_is_refused_with_the_steps_and_r63_no_levels_with_the_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    for args in [&["init", "-q"][..], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "--allow-empty", "-qm", "one"]] {
+        assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
+    }
+    std::fs::write(top.join("jin.toml"), "[[check]]\nid = \"all\"\nkind = \"command\"\nrun = \"make test\"\n").unwrap();
+    let out = cjin().current_dir(top).env_remove("CJIN_CONFIG").args(["prove", "--level", "zut", "--plan"]).output().unwrap();
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(3), "{out:?}");
+    for part in ["git mv jin.toml jin1.toml", "[[runner]]\nname = \"rs\"\nkind = \"cargo\"", "Run cjin init", "cjin init --undeclared"] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+    std::fs::write(top.join("jin.toml"), "[[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"tests\"]\n").unwrap();
+    for args in [&["prove", "--level", "zut", "--plan"][..], &["proven", "--level", "zut"], &["new-test", "tests/test_a.py", "--level", "zut"]] {
+        let out = cjin().current_dir(top).env_remove("CJIN_CONFIG").args(args).output().unwrap();
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(3), "{args:?}: {out:?}");
+        assert!(said.contains("lists no levels") && said.contains("levels = [\"zut\", \"zit\", \"rit\"]"), "{args:?}: {said}");
+    }
+}

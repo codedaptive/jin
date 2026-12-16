@@ -66,3 +66,7 @@ by name, full path and interpreter line. They check the recorded original, uncha
 reuse and replacement at the same size and modification time. The refusal cases check the program name and
 cause, no registration and EPERM from the launch. They cover a blocked cache, a still-hardened or altered
 image, entitlements and both forms of location-dependent load commands.
+| `--help` | Ruling 67: every verb answers `--help`; `cjin --help` names every verb and option | `r67_every_verb_explains_itself` |
+| `load_config` | Ruling 67: Jin 1's form is refused with the steps to move it; ruling 63: no levels is refused with the line | `r67_a_jin_1_file_is_refused_with_the_steps_and_r63_no_levels_with_the_line` |
+| `prove --within` | Ruling 61: a first bounded proof with no stored durations runs its tests; the bound has nothing added | `r61_a_first_bounded_proof_with_no_stored_durations_runs_its_tests`, `the_bound_holds_through_a_ting_call_that_never_ends` |
+| `init` | Rulings 62 to 65: see the trial cases | `cjin-acceptance: trial::*` |

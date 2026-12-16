@@ -81,20 +81,33 @@ pub fn report(survey: &Survey) -> String {
 fn steps(survey: &Survey, reaches: &[crate::Reach]) -> String {
     let advice = advice(survey, reaches);
     let above = survey.above.first().cloned().unwrap_or_else(|| "<level>".into());
+    let sizes = crate::advice::sizes(survey);
+    let total = survey.files.len();
     let mut out = String::from("\nWhat to do next\n");
+    let mut n = 1;
     if advice.merges.is_empty() {
-        out.push_str("  1. No pair needs merging: no zone's own tests use another zone's code, and no two zones use each other.\n");
+        out.push_str(&format!("  {n}. No pair needs merging: no two zones' code (tests aside) uses each other.\n"));
     } else {
-        out.push_str(&format!("  1. Consider merging these {} pairs:\n", advice.merges.len()));
+        out.push_str(&format!("  {n}. Merge these {} pairs: each zone's code uses the other's, so they cannot be tested apart.\n", advice.merges.len()));
         for (a, b, why) in &advice.merges {
             out.push_str(&format!("     - {a} and {b}: {}\n", why.join(" ")));
         }
-        out.push_str(&format!("  2. Taken together, those merges make {} zones (each named after the member the others reach into most):\n", advice.groups.len()));
+        n += 1;
+        out.push_str(&format!("  {n}. Taken together, those merges make {} zones (each named after the member the others reach into most):\n", advice.groups.len()));
         for (name, members) in &advice.groups {
-            out.push_str(&format!("     - {name}: {}\n", members.join(", ")));
+            let size: usize = members.iter().map(|m| sizes.get(m).copied().unwrap_or(0)).sum();
+            out.push_str(&format!("     - {name}: {}, one zone of {size} files{}\n", members.join(", "), crate::advice::warning(size, total)));
         }
     }
-    let n = if advice.merges.is_empty() { 2 } else { 3 };
+    if !advice.tests.is_empty() {
+        n += 1;
+        out.push_str(&format!("  {n}. Test files that use another zone's code ({} pairs). Merging the zones is not the fix: one zone's \
+            code using another's is ordinary layering.\n", advice.tests.len()));
+        for (_, line) in &advice.tests {
+            out.push_str(&format!("     - {line}\n"));
+        }
+    }
+    n += 1;
     out.push_str(&format!("  {n}. To merge zones in jin.toml, keep one [[zone]] table, list every merged zone's paths in it, and \
         delete the others' tables. A zone's name is yours to choose.\n"));
     out.push_str(&merge_example(survey, &advice.groups));
@@ -110,4 +123,3 @@ fn steps(survey: &Survey, reaches: &[crate::Reach]) -> String {
         proof would run.\n", n + 2));
     out
 }
-

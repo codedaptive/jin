@@ -3,7 +3,7 @@ use crate::Survey;
 use std::collections::BTreeMap;
 
 /// Zone `from` reaching into zone `into`: the files of `from` that use a file of `into` directly, and those of them
-/// that are test files declaring a zone level.
+/// that are test files (listed by a runner, or declaring a level).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reach {
     pub from: String,
@@ -26,7 +26,7 @@ pub fn reaches(survey: &Survey) -> Vec<Reach> {
             let reach = pairs.entry((from.clone(), into.clone()))
                 .or_insert_with(|| Reach { from: from.clone(), into: into.clone(), files: Vec::new(), tests: Vec::new() });
             reach.files.push(file.clone());
-            if survey.zone_tests.contains_key(file) {
+            if survey.tests.contains(file) || survey.zone_tests.contains_key(file) {
                 reach.tests.push(file.clone());
             }
         }

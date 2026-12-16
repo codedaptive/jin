@@ -89,17 +89,18 @@ fn an_edit_in_a_file_holds_only_its_reader_and_the_launches_go_on() {
     assert_eq!(db.observations_of(&ids).unwrap().len(), 2);
 }
 
+/// Ruling 61: a launch is asked for the time its tests' stored durations give, and a file with none asks for none, so
+/// it is launched whenever time remains; Jin never assumes 30 seconds for each test.
 #[test]
-fn a_launch_needs_the_limit_of_each_of_its_tests_and_the_save_whatever_their_stored_durations() {
+fn r61_a_launch_needs_its_stored_durations_and_a_file_with_none_needs_no_time() {
     let mut launch = Launch::default();
-    let units = [case("pair.py", 1), case("pair.py", 2)];
-    launch.durations = units.iter().map(|(c, _)| (c.id.clone(), 10)).collect();
+    let units = [case("pair.py", 1), case("pair.py", 2), case("new.py", 1)];
+    launch.durations = units[..2].iter().map(|(c, _)| (c.id.clone(), 10)).collect();
     let mut report = Report::default();
     let asked = Mutex::new(Vec::new());
     launch.run(&Memory::default(), "test", &units, &mut report, 1, |need| {
         asked.lock().unwrap().push(need);
         true
     }, |group| Ok(group.iter().map(|_| passed()).collect())).unwrap();
-    let limit = cjin_runner::TEST_DEADLINE;
-    assert_eq!(asked.into_inner().unwrap(), [limit * 2 + std::time::Duration::from_secs(1)]);
+    assert_eq!(asked.into_inner().unwrap(), [std::time::Duration::from_millis(20), std::time::Duration::ZERO]);
 }

@@ -1,4 +1,4 @@
-//! A declared test file in which the runner lists no test (ruling 45).
+//! A declared test file in which the runner lists no test (rulings 45 and 67).
 use crate::prove::{Decision, Run};
 use crate::scope::within;
 use cjin_rows::ABSENT;
@@ -33,7 +33,8 @@ impl Run<'_> {
                     "{file} declares level {level}, but the runner lists no test in it (listed: {}). Usual causes: it is not wired \
                      into the build (Rust: a file under src/ or in a folder under tests/ needs a `mod` line in the module above it), \
                      the runner's collector does not match it (pytest collects test_*.py and *_test.py), or every test in it is \
-                     ignored. Give it a test the runner lists, or delete the file.",
+                     ignored. Fix one of three ways: give it a test the runner lists; remove the declaration line \
+                     (codechi:test {level}) if this file is a helper that holds no test; or delete the file.",
                     sources.join(", ")
                 ));
             }

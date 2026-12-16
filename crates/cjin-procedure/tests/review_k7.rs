@@ -93,7 +93,7 @@ fn the_planned_size_counts_only_current_unanswered_tests() {
     repo.edit("a/src.py", "2");
     let (plan, _) = repo.prove("zut", Some("a"), true, false);
     let size = plan.size.clone().unwrap_or_default();
-    assert!(size.starts_with("size: this proof would run 1 test,"), "a test its stored failure answers was counted: {size}");
+    assert!(size.contains("the stored listings name 1 test more,"), "a test its stored failure answers was counted: {size}");
 }
 
 #[test]
@@ -104,5 +104,5 @@ fn the_planned_size_does_not_count_a_listing_that_is_no_longer_current() {
     repo.edit("a/test_three.py", "2");
     let (plan, _) = repo.prove("zut", Some("a"), true, false);
     let size = plan.size.clone().unwrap_or_default();
-    assert!(size.contains("a/test_three.py") && size.contains("count is not yet known"), "{size}");
+    assert!(size.contains("a/test_three.py") && size.contains("is not yet known"), "{size}");
 }

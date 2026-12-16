@@ -1,4 +1,4 @@
-//! The caller's bound on one `prove` (ruling 49): `--within`, counted from the start of the invocation.
+//! The caller's bound on one `prove` (rulings 49 and 61): `--within`, counted from the start of the invocation.
 use super::ProveArgs;
 use cjin_report::Report;
 use std::sync::{Mutex, OnceLock};
@@ -18,8 +18,9 @@ impl Bound {
         Bound { within, started, first: OnceLock::new(), denied: Mutex::new(None) }
     }
 
-    /// Whether a launch needing `need` (its tests' limits and its save) finishes within the bound, counted from the
-    /// start of the process; always yes with none. A yes is a launch: the first one's time is kept.
+    /// Whether a launch expected to take `need` (its tests' stored durations; nothing for a file with none) fits in what
+    /// is left of the bound, counted from the start of the process; always yes with none. After the bound has passed
+    /// nothing is launched (ruling 61). A yes is a launch: the first one's time is kept.
     pub(super) fn ready(&self, need: Duration) -> bool {
         let ok = self.fits(need);
         if ok {
@@ -53,12 +54,15 @@ impl Bound {
         let denied = *self.denied.lock().unwrap_or_else(|e| e.into_inner());
         if let (Some(within), Some(need), 0) = (self.within, denied, launched) {
             report.exit = 4;
+            let why = if need.is_zero() {
+                "the bound passed before the first test file could be launched".to_string()
+            } else {
+                format!("the first test file's stored durations say it takes {:.1} s, more than was left", need.as_secs_f64())
+            };
             report.findings.push(format!(
-                "--within {} s left no time to launch a test: {:.1} s had gone on reading, listing and building, and the first \
-                 test file needs up to {} s to run and be saved (the 30 s limit on each of its tests, which no run of it \
-                 can pass, and the save). Nothing was launched, so the same command could stop at the same place: give a larger \
-                 --within, or none.",
-                within.as_secs(), self.started.elapsed().as_secs_f64(), need.as_secs()
+                "--within {} s left no time to launch a test: {:.1} s had gone on reading, listing and building, and {why}. \
+                 Nothing was launched, so the same command could stop at the same place: give a larger --within, or none.",
+                within.as_secs(), self.started.elapsed().as_secs_f64()
             ));
             return;
         }

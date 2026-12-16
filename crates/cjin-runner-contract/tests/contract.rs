@@ -52,7 +52,8 @@ fn check(runner: &dyn Runner, config: &RunnerConfig, id: &str, extra: &[&str], i
     let case = TestCase::parse(id, config).unwrap();
     let result = runner.run(&case).unwrap();
     assert_passed(&result);
-    assert!(result.rows.contains(row), "{:?}", result.rows);
+    let built = result.group.as_ref().map(|(_, _, members)| members.as_slice()).unwrap_or_default();
+    assert!(result.rows.contains(row) || built.contains(row), "{:?} {built:?}", result.rows);
     let unknown = TestCase::parse(&format!("{id}_missing"), config).unwrap();
     match runner.run(&unknown) {
         Err(RunError::Pending { message, fault: None, tracer_fault: false, tree_changed: false, .. }) => {

@@ -151,3 +151,20 @@ fn text_says_what_ran_then_what_was_answered_then_what_did_not_run_then_what_was
     assert_eq!(value["receipts"], serde_json::json!(["zone:a zut: receipt 0123 holds."]));
     assert_eq!(value["not_run"].as_array().unwrap().len(), 1);
 }
+
+/// Ruling 68: a plan that would run the tests of 12 files never heads or ends with "0 tests": nothing is counted that
+/// is not known.
+#[test]
+fn r68_a_plan_report_ends_without_a_count_it_does_not_know() {
+    let report = Report {
+        plan: true,
+        size: Some("size: how many tests this proof would run is not yet known: ...".into()),
+        planned: vec!["zone:search zut: the tests in crates/search/src/a_tests.rs (reached from the change)".into()],
+        ..Report::default()
+    };
+    let text = report.text();
+    assert!(!text.contains("0 tests"), "{text}");
+    assert!(text.ends_with("plan: nothing was listed, run or written; how many tests would run is the size line's to say. exit 0"), "{text}");
+    let json: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
+    assert!(json["inventory"].is_null(), "{json}");
+}

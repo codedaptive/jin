@@ -1,16 +1,7 @@
 //! Choosing the verb.
 
+use super::help::{asks, help, USAGE};
 use crate::prove::{prove, ProveArgs};
-
-const USAGE: &str = "usage: cjin prove --level <word> [--zone <name>] [--plan] [--base <rev>] [--json]
-       cjin prove --level <word> --full --because <reason> [--zone <name>] [--json]
-       cjin proven --level <word> [--zone <name>] [--json]
-       cjin tests-for <file>... [--json]
-       cjin forget <test> --because <reason>
-       cjin new-test <path> --level <word> [--print]
-       cjin init [--undeclared]
-       cjin show
-       cjin --version";
 
 /// Runs the verb in `args` and returns its exit code.
 pub(crate) fn dispatch(args: &[String]) -> i32 {
@@ -21,6 +12,12 @@ pub(crate) fn dispatch(args: &[String]) -> i32 {
             return 3;
         }
     };
+    if asks(rest) {
+        if let Some(text) = help(verb) {
+            println!("{text}");
+            return 0;
+        }
+    }
     match verb {
         "prove" => match ProveArgs::parse(rest) {
             Ok(parsed) => prove(&parsed),

@@ -19,6 +19,19 @@ pub fn expand_groups(rows: &[Row], groups: &HashMap<(String, String), Vec<Row>>)
     out
 }
 
+/// What `rows` say a test was seen to read (ruling 69): `rows` with each group of what it is built from left out and
+/// every other group replaced by its stored members.
+pub fn observed(rows: &[Row], groups: &HashMap<(String, String), Vec<Row>>) -> Vec<Row> {
+    let read: Vec<Row> = rows.iter().filter(|row| !cjin_rows::is_build_group(row)).cloned().collect();
+    expand_groups(&read, groups)
+}
+
+/// What `rows` say a test is built from (ruling 69): the stored members of each group of what it is built from.
+pub fn built(rows: &[Row], groups: &HashMap<(String, String), Vec<Row>>) -> Vec<Row> {
+    let build: Vec<Row> = rows.iter().filter(|row| cjin_rows::is_build_group(row)).cloned().collect();
+    expand_groups(&build, groups).into_iter().filter(|row| row.kind != GROUP).collect()
+}
+
 /// The rows of `rows` that changed, a changed group named by its changed members.
 pub fn changed_members(rows: &[Row], groups: &HashMap<(String, String), Vec<Row>>, current: &dyn Fn(&Row) -> String) -> Vec<Row> {
     expand_groups(rows, groups).into_iter().filter(|r| current(r) != r.hash).collect()

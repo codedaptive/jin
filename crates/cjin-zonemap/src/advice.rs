@@ -1,63 +1,82 @@
-//! Which zones to consider merging, and why.
+//! Which zones to merge, which tests to move or stand apart, and why (ruling 62).
 use crate::{Reach, Survey};
 use std::collections::BTreeMap;
 
-/// The pairs of zones to consider merging, each with why, in the order of their worst reach; the zones those merges
-/// make together (named after the member the others reach into most), each with its members; and the pairs to leave
-/// alone, worst first.
+/// The pairs of zones to merge, each with why, in the order of their worst reach; the zones those merges make
+/// together (named after the member the others reach into most), each with its members; the reaches in which test
+/// files of one zone use another's code, each with its two fixes; and the pairs to leave alone, worst first.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Advice {
     pub merges: Vec<(String, String, Vec<String>)>,
     pub groups: Vec<(String, Vec<String>)>,
+    pub tests: Vec<(Reach, String)>,
     pub alone: Vec<Reach>,
 }
 
-/// The advice for `reaches` (worst first) in `survey`. A pair is to be considered for merging when a test file of
-/// one zone that declares a zone level uses the other's code directly (a zone's own tests stay inside it), or when
-/// each zone uses the other (they change together). Every other pair is left alone: one zone's code using
-/// another's is what zones are for.
+/// The advice for `reaches` (worst first) in `survey`. A pair is merged only when each zone's code that is not a test
+/// uses the other's: they cannot be tested apart. Each merge says the size of the zone it makes, with a warning in the
+/// same line when that zone would hold more than a third of the repository's files. Use in one direction is
+/// ordinary layering and is left alone; where test files of one zone use another's code, those files are named with
+/// the two fixes: declare them at a level above the zones, or test through a stand-in.
 pub fn advice(survey: &Survey, reaches: &[Reach]) -> Advice {
     let key = |a: &str, b: &str| if a < b { (a.to_string(), b.to_string()) } else { (b.to_string(), a.to_string()) };
+    let product = |r: &Reach| r.files.iter().filter(|f| !r.tests.contains(f)).count();
+    let sizes = sizes(survey);
+    let total = survey.files.len();
+    let above = survey.above.first().cloned().unwrap_or_else(|| "a level above the zones".to_string());
     let mut why: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
     let mut order: Vec<(String, String)> = Vec::new();
+    let mut tests = Vec::new();
     for reach in reaches {
-        let pair = key(&reach.from, &reach.into);
-        let mut reasons = Vec::new();
         if !reach.tests.is_empty() {
-            let levels: Vec<&str> = reach.tests.iter().filter_map(|t| survey.zone_tests.get(t)).map(String::as_str).collect();
-            let mut levels = levels;
-            levels.sort_unstable();
-            levels.dedup();
-            reasons.push(format!(
-                "{} test file{} of {}, declared {}, use{} {}'s code directly ({}). A zone's own tests stay inside it: either the two \
-                 are one zone, or those tests belong above the zones ({}).",
-                reach.tests.len(), plural(reach.tests.len()), reach.from, levels.join(" or "),
-                if reach.tests.len() == 1 { "s" } else { "" }, reach.into, names(&reach.tests, 2),
-                if survey.above.is_empty() { "a level above the zones".to_string() } else { survey.above.join(", ") }
-            ));
+            let line = format!(
+                "{} test file{} of {} use{} {}'s code directly ({}). A zone's own tests stay inside it: declare {} at a level \
+                 above the zones (codechi:test {above}), or test {}'s code through a stand-in in {}.",
+                reach.tests.len(), plural(reach.tests.len()), reach.from, if reach.tests.len() == 1 { "s" } else { "" },
+                reach.into, names(&reach.tests, 3), if reach.tests.len() == 1 { "it" } else { "them" }, reach.into, reach.from
+            );
+            tests.push((reach.clone(), line));
         }
-        if reaches.iter().any(|r| r.from == reach.into && r.into == reach.from) {
-            reasons.push(format!(
-                "{} and {} use each other ({} file(s) of {}, {} of {}): they change together, and neither can be proved before the other.",
-                pair.0, pair.1, count(reaches, &pair.0, &pair.1), pair.0, count(reaches, &pair.1, &pair.0), pair.1
-            ));
-        }
-        if reasons.is_empty() {
+        let back = reaches.iter().find(|r| r.from == reach.into && r.into == reach.from);
+        let Some(back) = back.filter(|back| product(reach) > 0 && product(back) > 0) else { continue };
+        let pair = key(&reach.from, &reach.into);
+        if why.contains_key(&pair) {
             continue;
         }
-        if !why.contains_key(&pair) {
-            order.push(pair.clone());
-        }
-        let entry = why.entry(pair).or_default();
-        for reason in reasons {
-            if !entry.contains(&reason) {
-                entry.push(reason);
-            }
-        }
+        let size = sizes.get(&pair.0).copied().unwrap_or(0) + sizes.get(&pair.1).copied().unwrap_or(0);
+        let (ab, ba) = if reach.from == pair.0 { (product(reach), product(back)) } else { (product(back), product(reach)) };
+        why.insert(pair.clone(), vec![format!(
+            "{a}'s code uses {b}'s ({ab} file{}) and {b}'s code uses {a}'s ({ba} file{}), not counting tests: they cannot be tested \
+             apart. Merged they make one zone of {size} files{}",
+            plural(ab), plural(ba), warning(size, total), a = pair.0, b = pair.1
+        )]);
+        order.push(pair);
     }
     let merges: Vec<(String, String, Vec<String>)> = order.iter().map(|p| (p.0.clone(), p.1.clone(), why[p].clone())).collect();
-    let alone = reaches.iter().filter(|r| !why.contains_key(&key(&r.from, &r.into))).cloned().collect();
-    Advice { groups: groups(&merges, reaches), merges, alone }
+    let alone = reaches.iter().filter(|r| !why.contains_key(&key(&r.from, &r.into)) && r.tests.len() < r.files.len()).cloned().collect();
+    Advice { groups: groups(&merges, reaches), merges, tests, alone }
+}
+
+/// How many files of the repository each zone holds.
+pub(crate) fn sizes(survey: &Survey) -> BTreeMap<String, usize> {
+    let mut sizes = BTreeMap::new();
+    for file in &survey.files {
+        if let Some(zone) = crate::reach::zone_of(survey, file) {
+            *sizes.entry(zone).or_insert(0) += 1;
+        }
+    }
+    sizes
+}
+
+/// The end of a line saying the size of a zone of `size` files: a warning when that is more than a third of the
+/// repository's `total` files, else a full stop.
+pub(crate) fn warning(size: usize, total: usize) -> String {
+    if size * 3 > total {
+        format!(". Warning: that is more than a third of the repository's {total} files, a zone too large to prove a change \
+            of it cheaply; look first for the code that makes the two use each other and move it to one of them.")
+    } else {
+        format!(" of the repository's {total}.")
+    }
 }
 
 /// The zones the merges make together, each named after the member its fellow members reach into most.
@@ -96,10 +115,6 @@ fn groups(merges: &[(String, String, Vec<String>)], reaches: &[Reach]) -> Vec<(S
     }).collect();
     out.sort();
     out
-}
-
-fn count(reaches: &[Reach], from: &str, into: &str) -> usize {
-    reaches.iter().find(|r| r.from == from && r.into == into).map_or(0, |r| r.files.len())
 }
 
 /// The first `shown` of `files`, and how many more.

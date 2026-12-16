@@ -13,13 +13,16 @@ const MICRO_LIB_TESTS: usize = 50;
 /// One test the feedback looks at: its id, its registration rows, how long it took, and why it was picked.
 pub struct Looked<'a> {
     pub id: &'a str,
+    /// The cargo package folder the test belongs to: broad-crate feedback names only that package (ruling 68).
+    pub package: Option<&'a str>,
     pub rows: &'a [Row],
     pub duration_ms: i64,
     pub why: &'a [String],
     pub pytest: bool,
 }
 
-/// The feedback on `looked` (tests that `verb`: "ran" or "would run"): broad crates, slow tests, wide reads.
+/// The feedback on `looked` (tests that `verb`: "ran" or "would run"; only tests selected in this run, ruling 68): a
+/// broad crate, named only as the package a looked-at test belongs to, slow tests, wide reads.
 /// `tests_per_package` counts the current tests of each package root; `packages` lists folders with manifests.
 pub fn feedback(
     looked: &[Looked],
@@ -31,7 +34,7 @@ pub fn feedback(
     let mut out = Vec::new();
     let mut broad: BTreeMap<String, (usize, Vec<&Looked>)> = BTreeMap::new();
     for l in looked {
-        for (package, files) in rust_files_by_package(l.rows, packages) {
+        for (package, files) in rust_files_by_package(l.rows, packages).into_iter().filter(|(p, _)| Some(p.as_str()) == l.package) {
             let many_tests = tests_per_package.get(&package).copied().unwrap_or(0) > MICRO_LIB_TESTS;
             if files > MICRO_LIB_FILES || many_tests {
                 let entry = broad.entry(package).or_insert((files, Vec::new()));

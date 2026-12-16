@@ -24,11 +24,23 @@ pub(crate) struct Context {
 /// The `jin.toml` at the top of the worktree (or the file `CJIN_CONFIG` names). Err with the cause and the fix: a missing file, a file in Jin 1's
 /// form (`[[check]]`), a parse error, or a runner of a kind Jin 2.0 does not know.
 pub(crate) fn load_config(top: &Path) -> Result<JinConfig, String> {
-    // `CJIN_CONFIG` names another file, for a worker proving part of a repository on its own.
     let path = std::env::var_os("CJIN_CONFIG").map_or_else(|| top.join("jin.toml"), std::path::PathBuf::from);
-    let text = std::fs::read_to_string(&path)
-        .map_err(|e| format!("{}: {e}. Write a jin.toml with a [[runner]] table for each test runner.", path.display()))?;
-    config_from_text(&text, &path)
+    let text = std::fs::read_to_string(&path).map_err(|e| {
+        format!("3:{}: {e}. Write a jin.toml, then run cjin init, which drafts the zones:\n{}", path.display(), cjin_config::JIN2_TEMPLATE)
+    })?;
+    let config = config_from_text(&text, &path).map_err(|e| format!("3:{e}"))?;
+    cjin_config::require_levels(&config, &path).map_err(|e| format!("3:{e}"))?;
+    Ok(config)
+}
+
+/// `config` with each cargo runner's roots as the packages they hold (`cjin_runner_cargo::package_roots`, ruling 67):
+/// a folder of packages is a root `init` and every other verb accept alike.
+pub(crate) fn package_roots(top: &Path, mut config: JinConfig) -> Result<JinConfig, String> {
+    for runner in config.runners.iter_mut().filter(|r| r.kind == "cargo") {
+        let roots: Vec<String> = runner.roots.iter().map(|r| r.path.clone()).collect();
+        runner.roots = cjin_runner_cargo::package_roots(top, &roots)?.iter().map(|r| cjin_cases::TestRoot::from(r.as_str())).collect();
+    }
+    Ok(config)
 }
 
 /// The evaluator knows which test files run one case per process and which files outside the worktree are declared.
@@ -42,7 +54,7 @@ fn environments(config: &JinConfig, evaluator: Evaluator) -> Evaluator {
 pub(crate) fn open_context(write: bool) -> Result<Context, String> {
     let cwd = std::env::current_dir().map_err(|e| format!("4:current folder: {e}"))?;
     let repo = open_repo(&cwd)?;
-    let config = load_config(&repo.top)?;
+    let config = package_roots(&repo.top, load_config(&repo.top)?)?;
     let cjin_repo::Files { tracked, mut visible } = Git.files(&repo.top).map_err(|e| format!("4:{e}"))?;
     let state_folder = state_folder()?;
     let state = state_folder.join(&repo.id);

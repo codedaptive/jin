@@ -34,7 +34,7 @@ const LEARNING: usize = 4;
 impl Launch {
     /// Runs `cases` (each with why it was picked), a file's tests together in one run and `jobs` file runs at once,
     /// in order. Before each launch, the retry of an unclear file run's tests one at a time included, `ready` is asked
-    /// whether the time that run needs (`need`: its limit and its save) is left; once it says no, nothing more starts
+    /// whether the time that run is expected to take (`need`: its tests' stored durations, ruling 61) is left; once it says no, nothing more starts
     /// and the rest are left pending. Each file run's results are saved as it finishes, in the order the runs finish
     /// (ruling 51), so a run stopped or killed keeps what it finished. A test whose run started a program Jin sees for
     /// the first time has the program learned, rebuilt by its runner, and is run again in the same invocation; one

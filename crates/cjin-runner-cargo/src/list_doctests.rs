@@ -43,7 +43,7 @@ pub(super) fn list_doctests(
     command.args(["--", "--list", "--format", "terse"]).current_dir(top);
     command.stdout(writer.try_clone().ok()?).stderr(writer);
     command.stdin(std::process::Stdio::null());
-    let mut child = command.spawn().ok()?;
+    let mut child = cjin_runner::own_group(&mut command).spawn().ok()?;
     drop(command);
     let read = std::thread::spawn(move || {
         let mut text = String::new();

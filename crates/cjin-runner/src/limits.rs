@@ -1,5 +1,5 @@
 //! The two limits Jin keeps (ruling 52): one on a test's run and one on a build; and the one deadline a caller gives
-//! an invocation with `prove --within`, which every untraced command, build and listing of it keeps.
+//! an invocation with `prove --within`, which every untraced command, build and listing of it keeps (ruling 61).
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
@@ -23,8 +23,8 @@ pub fn past_limit(run: &mut crate::TestRun, own_ms: i64) {
 /// A build that passes this ends as a failed build, whatever `--within` says.
 pub const BUILD_DEADLINE: Duration = Duration::from_secs(6 * 60);
 
-/// The one moment past which nothing of this invocation runs, neither a build nor a listing nor any other command:
-/// the caller's bound and one test's limit (ruling 49).
+/// The one moment past which no build, listing or other command of this invocation runs: the caller's bound, with
+/// nothing added (ruling 61). A test file already running is not stopped by it: it ends under its own limits.
 static INVOCATION_END: OnceLock<Instant> = OnceLock::new();
 
 /// This invocation stops at `end` (set once, by `prove --within`).

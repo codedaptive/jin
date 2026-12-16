@@ -70,7 +70,7 @@ fn show_and_proven_read_a_b4bba42e_store_without_migration() {
     use cjin_store_db::{open_store, store_path};
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path().join("jin.toml");
-    std::fs::write(&config, "levels=['zut']\n[[runner]]\nname='p'\nkind='pytest'\nroots=['sample']").unwrap();
+    std::fs::write(&config, "levels=['zut','zit','rit']\n[[runner]]\nname='p'\nkind='pytest'\nroots=['sample']").unwrap();
     let repo = cjin_repo_git::open_repo(&std::env::current_dir().unwrap()).unwrap();
     let id = &repo.id;
     let db = open_store(dir.path(), id, ccsrv_db::OpenMode::Write).unwrap();

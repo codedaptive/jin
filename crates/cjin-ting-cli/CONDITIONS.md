@@ -17,3 +17,4 @@ The shared suite is in `cjin-ting-contract`.
 | `Note::stops, Reach::stops, remarks` | Only an incomplete index, a stale file, a cut-short answer or an unrun query stops; other notes are remarks | `only_an_incomplete_stale_cut_short_or_unrun_answer_stops` |
 | `declared` | Answers from `ccting query --json`, keeping only functions and methods of exactly that name | `both_answer_the_same_questions` |
 | `run` | A call still running at the invocation's deadline (`with_deadline`, `prove --within`) is stopped and says so | `cjin: the_bound_holds_through_a_ting_call_that_never_ends` |
+| `run` | Ruling 61: a call that never reads its input, or that started other processes, ends at the bound with all of them | `r61_a_ting_call_that_never_reads_its_input_ends_at_the_bound`, `r61_a_ting_call_stopped_at_the_bound_takes_every_process_it_started_with_it` |

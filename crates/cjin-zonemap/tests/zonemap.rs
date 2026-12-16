@@ -44,21 +44,50 @@ fn a_use_the_packages_rule_out_is_not_counted() {
     assert_eq!(found[0].tests, ["crates/a/tests/t.rs"]);
 }
 
+/// Ruling 62: a's zut test using b is no reason to merge (its two fixes are named); a's code and b's code using each
+/// other is, with the merged zone's size, and a warning in the same line when it holds over a third of the files.
 #[test]
-fn a_zone_test_using_another_zone_and_zones_using_each_other_are_to_merge() {
+fn r62_only_zones_whose_code_uses_each_other_are_merged_and_a_test_using_another_zone_gets_its_fixes() {
     let mut survey = survey();
     let advised = advice(&survey, &reaches(&survey));
-    assert_eq!(advised.merges.len(), 1);
-    assert!(advised.merges[0].2[0].starts_with("1 test file of a, declared zut, uses b's code directly"), "{:?}", advised.merges);
-    assert_eq!(advised.groups, vec![("b".to_string(), vec!["a".to_string(), "b".to_string()])]);
+    assert!(advised.merges.is_empty(), "a test using another zone was advised as a merge: {:?}", advised.merges);
+    assert_eq!(advised.tests.len(), 1, "{advised:?}");
+    let line = &advised.tests[0].1;
+    for part in ["1 test file of a uses b's code directly (crates/a/tests/t.rs)", "declare it at a level above the zones (codechi:test rit)",
+        "or test b's code through a stand-in in a"] {
+        assert!(line.contains(part), "{part}: {line}");
+    }
     survey.units.clear();
-    survey.zone_tests.clear();
     let advised = advice(&survey, &reaches(&survey));
-    assert!(advised.merges[0].2[0].contains("a and b use each other"), "{:?}", advised.merges);
-    survey.used.remove("a");
+    assert_eq!(advised.merges.len(), 1, "{advised:?}");
+    let why = &advised.merges[0].2[0];
+    assert!(why.starts_with("a's code uses b's (1 file) and b's code uses a's (1 file), not counting tests"), "{why}");
+    assert!(why.contains("Merged they make one zone of 3 files. Warning: that is more than a third of the repository's 4 files"), "{why}");
+    survey.files.extend((0..20).map(|n| format!("docs/{n}.md")));
     let advised = advice(&survey, &reaches(&survey));
-    assert!(advised.merges.is_empty());
+    assert!(advised.merges[0].2[0].ends_with("Merged they make one zone of 3 files of the repository's 24."), "{:?}", advised.merges);
+    survey.used.get_mut("a").unwrap().clear();
+    survey.used.get_mut("a").unwrap().insert("crates/b/tests/u.rs".into());
+    survey.files.push("crates/b/tests/u.rs".into());
+    survey.tests.insert("crates/b/tests/u.rs".into());
+    let advised = advice(&survey, &reaches(&survey));
+    assert!(advised.merges.is_empty(), "a use by a test file in one direction made a merge: {:?}", advised.merges);
     assert_eq!(advised.alone.len(), 1, "product code of one zone using another is left alone");
+}
+
+/// Ruling 63: a test using one source file of its own zone is proposed at the lowest level, one using several at the
+/// zone level, one using another zone above the zones.
+#[test]
+fn r63_the_proposed_level_follows_what_the_test_was_measured_to_use() {
+    use cjin_zonemap::proposed_level;
+    let mut survey = survey();
+    survey.files.extend(["crates/b/tests/one.rs", "crates/b/tests/two.rs"].map(String::from));
+    survey.own.insert("crates/b/tests/one.rs".into(), 1);
+    survey.own.insert("crates/b/tests/two.rs".into(), 2);
+    assert_eq!(proposed_level(&survey, "crates/b/tests/one.rs", false, "zut", "zit", "rit"), "zut");
+    assert_eq!(proposed_level(&survey, "crates/b/tests/two.rs", false, "zut", "zit", "rit"), "zit");
+    assert_eq!(proposed_level(&survey, "crates/a/tests/t.rs", false, "zut", "zit", "rit"), "rit", "it uses b, another zone");
+    assert_eq!(proposed_level(&survey, "README.md", false, "zut", "zit", "rit"), "rit", "in no zone");
 }
 
 #[test]
@@ -70,7 +99,8 @@ fn the_report_gives_the_map_the_reach_then_the_steps_and_the_same_every_time() {
     assert!(at("The zone map") < at("How far each zone reaches") && at("How far each zone reaches") < at("What to do next"), "{text}");
     for part in ["  a: crates/a (2 files, 1 declaring a zone level)", "1 files lie in no zone", "Measured: for each zone B",
         "Left out: 1 uses", "  1. a -> b: 2 of 2 files, 1 test:\n       crates/a/src/lib.rs\n       crates/a/tests/t.rs (test)\n",
-        "1. Consider merging these 1 pairs", "paths = [\"crates/a\", \"crates/b\"]", "cjin prove --level rit --plan"] {
+        "1. No pair needs merging", "2. Test files that use another zone's code (1 pairs)", "or test b's code through a stand-in in a",
+        "cjin prove --level rit --plan"] {
         assert!(text.contains(part), "{part}: {text}");
     }
 }
@@ -138,9 +168,9 @@ fn a_test_beside_the_code_goes_to_the_one_zone_it_uses_and_one_using_two_stays_o
     let (placed, outside) = placements(&survey, &tests, &["Tests/ATests".to_string()]);
     assert_eq!(placed, [("a".to_string(), "Tests/ATests".to_string()), ("b".to_string(), "tests/test_b.py".to_string())]);
     assert_eq!(outside, [("tests/test_both.py".to_string(), vec!["a".to_string(), "b".to_string()])]);
-    assert_eq!(proposed_level(&survey, "tests/test_b.py", true, "zut", "rit"), "zut");
-    assert_eq!(proposed_level(&survey, "tests/test_both.py", false, "zut", "rit"), "rit");
-    assert_eq!(proposed_level(&survey, "crates/a/tests/t.rs", false, "zut", "rit"), "rit", "it uses b, another zone");
+    assert_eq!(proposed_level(&survey, "tests/test_b.py", true, "zut", "zit", "rit"), "zut");
+    assert_eq!(proposed_level(&survey, "tests/test_both.py", false, "zut", "zit", "rit"), "rit");
+    assert_eq!(proposed_level(&survey, "crates/a/tests/t.rs", false, "zut", "zit", "rit"), "rit", "it uses b, another zone");
     let text = "levels = [\"zut\"]\n\n[[zone]]\nname = \"a\"\npaths = [\"crates/a\"]\n\n[[zone]]\nname = \"b\"\npaths = [\"crates/b\"]\n";
     let edited = add_paths(text, &placed).unwrap();
     assert!(edited.contains("name = \"a\"\npaths = [\"crates/a\", \"Tests/ATests\"]") && edited.contains("paths = [\"crates/b\", \"tests/test_b.py\"]"), "{edited}");
@@ -165,5 +195,5 @@ fn each_test_file_is_measured_by_itself_and_a_use_its_unit_rules_out_is_dropped(
     let (placed, outside) = placements(&survey, &tests, &units);
     assert_eq!(placed, [("a".to_string(), "Tests/ABTests/one.swift".to_string()), ("a".to_string(), "Tests/ATests".to_string())]);
     assert_eq!(outside, [("Tests/ABTests/two.swift".to_string(), vec!["a".to_string(), "b".to_string()])]);
-    assert_eq!(proposed_level(&survey, "Tests/ABTests/one.swift", true, "zut", "rit"), "zut", "its target's other dependency was counted");
+    assert_eq!(proposed_level(&survey, "Tests/ABTests/one.swift", true, "zut", "zit", "rit"), "zut", "its target's other dependency was counted");
 }

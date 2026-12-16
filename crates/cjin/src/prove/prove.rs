@@ -49,7 +49,7 @@ fn prove_with<S: Store + Sync>(args: &ProveArgs, started: Instant, report: &mut 
         watch.watch(&ctx.repo.top, notify::RecursiveMode::Recursive).map_err(error)?;
     }
     let events = |started| changes.since(started);
-    let end = args.within.map(|within| started + within + cjin_runner::TEST_DEADLINE);
+    let end = args.within.map(|within| started + within);
     let ting = CliTing::from_env(&ctx.repo.top).with_deadline(end);
     let runners = crate::runners::Runners::new(ctx, db, &events, &ting);
     let bound = Bound::new(args.within, started);
@@ -65,7 +65,7 @@ fn prove_with<S: Store + Sync>(args: &ProveArgs, started: Instant, report: &mut 
         rows: &ctx.evaluator, platform: &platform, ready: &ready, fits: &fits, say: &say,
     };
     let ask = Ask {
-        level: args.level.clone(), zone: args.zone.clone(), base: args.base.clone().unwrap_or_else(|| "HEAD".into()),
+        level: args.level.clone(), zone: args.zone.clone(), base: args.base.clone().unwrap_or_else(|| default_base(&ctx.repo.top)),
         plan: args.plan, full: args.full, because: args.because.clone().unwrap_or_default(), jobs: args.jobs,
     };
     let proved = cjin_procedure::prove(&world, &ask, report)?;
@@ -80,4 +80,11 @@ fn prove_with<S: Store + Sync>(args: &ProveArgs, started: Instant, report: &mut 
     report.feedback = ran_feedback(ctx, db, &report.ran, &tests_per_package(&tests))?;
     super::finish::repeats(db, &proved.faults, report)?;
     super::finish::save_invocation(db, report, usize::from(report.refusal.is_some()), started)
+}
+
+/// The revision a change is taken against when `--base` is not given (ruling 66): the merge-base of `HEAD` with its
+/// upstream branch, or `HEAD` when there is none.
+fn default_base(top: &std::path::Path) -> String {
+    cjin_repo_git::git_lines(top, &["merge-base", "HEAD", "@{upstream}"]).ok()
+        .and_then(|lines| lines.into_iter().next()).filter(|line| !line.is_empty()).unwrap_or_else(|| "HEAD".into())
 }

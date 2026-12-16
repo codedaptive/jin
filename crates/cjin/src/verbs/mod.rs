@@ -2,8 +2,10 @@
 
 mod dispatch;
 mod forget;
+mod help;
 mod init;
 mod init_listed;
+mod init_own;
 mod linked_away;
 mod new_test;
 mod proven;

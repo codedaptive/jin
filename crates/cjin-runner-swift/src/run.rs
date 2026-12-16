@@ -50,7 +50,7 @@ impl Swift<'_> {
         command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         self.note(UNTRACED);
         let started = Instant::now();
-        let mut child = command.spawn().map_err(|e| format!("4:{swift} test: {e}"))?;
+        let mut child = cjin_runner::own_group(&mut command).spawn().map_err(|e| format!("4:{swift} test: {e}"))?;
         let (mut out, mut err) = (child.stdout.take().ok_or("4:no standard output".to_string())?, child.stderr.take().ok_or("4:no standard error".to_string())?);
         let reader = std::thread::spawn(move || {
             let mut text = String::new();
@@ -79,7 +79,7 @@ impl Swift<'_> {
         }
         let mut rows = vec![ctx.evaluator.now(DECL, "platform")];
         rows.extend(session::common(&ctx.config.caller_env).into_iter().map(|var| ctx.evaluator.now(ENV, var)));
-        let name = format!("swift:{}", package.closure(&target).iter().map(|t| t.name.as_str()).collect::<Vec<_>>().join("+"));
+        let name = cjin_rows::build_group(&format!("swift:{}", package.closure(&target).iter().map(|t| t.name.as_str()).collect::<Vec<_>>().join("+")));
         let group_row = cjin_rows::group_row(&name, &members);
         rows.push(group_row.clone());
         rows.sort();

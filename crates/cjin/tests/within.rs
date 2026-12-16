@@ -1,5 +1,5 @@
 // codechi:test rit
-//! `prove --within` and `--jobs` (rulings 48 to 50) on a scratch pytest repository indexed by Ting: zone `z` with two
+//! `prove --within` and `--jobs` (rulings 48, 50 and 61) on a scratch pytest repository indexed by Ting: zone `z` with two
 //! test files, each new.
 use std::path::Path;
 use std::process::{Command, Output};
@@ -26,8 +26,11 @@ fn prove(top: &Path, state: &Path, args: &[&str]) -> (Output, serde_json::Value)
     (out, value)
 }
 
+/// Ruling 61 (the trial's `--within 150s` on a repository with no stored durations): a file of six tests none of
+/// which has a stored duration is launched while time remains, though six times the 30 s limit is more than the bound;
+/// Jin does not assume 30 s for each test. With stored durations a bounded call runs again as it should.
 #[test]
-fn r49_a_bound_launches_only_what_its_limit_lets_finish_and_without_one_every_test_runs() {
+fn r61_a_first_bounded_proof_with_no_stored_durations_runs_its_tests() {
     let dir = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();
     let top = dir.path();
@@ -38,34 +41,28 @@ fn r49_a_bound_launches_only_what_its_limit_lets_finish_and_without_one_every_te
     for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
         assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
     }
-    for name in ["a", "b"] {
-        write(top, &format!("z/test_{name}.py"), &format!("# codechi:test zut\n\n\ndef test_{name}():\n    assert True\n"));
-    }
+    let six: String = (0..6).map(|n| format!("\n\ndef test_{n}():\n    assert True\n")).collect();
+    write(top, "z/test_a.py", &format!("# codechi:test zut\n{six}"));
+    write(top, "z/test_b.py", "# codechi:test zut\n\n\ndef test_b():\n    assert True\n");
     assert!(Command::new("git").current_dir(top).args(["add", "-A"]).status().unwrap().success());
     let before = serving();
     let indexed = Command::new(ting()).arg("init").arg(top).output().unwrap();
-    let (bounded, short) = prove(top, state.path(), &["--within", "1s"]);
-    let (_, full) = prove(top, state.path(), &["--jobs", "2"]);
-    write(top, "z/test_a.py", "# codechi:test zut\n\n\ndef test_a():\n    assert 1\n");
+    let (bounded, first) = prove(top, state.path(), &["--within", "150s"]);
+    write(top, "z/test_a.py", &format!("# codechi:test zut\n{six}\n"));
     let synced = Command::new(ting()).arg("sync").arg(top).output().unwrap();
-    let (_, known) = prove(top, state.path(), &["--within", "20s"]);
+    let (_, known) = prove(top, state.path(), &["--within", "150s", "--jobs", "2"]);
     if !before && serving() {
         Command::new(ting()).args(["daemon", "--stop"]).output().unwrap();
     }
     assert!(indexed.status.success(), "{indexed:?}");
-    assert_eq!(short["exit"], 4, "{short}");
-    assert_eq!(short["ran"], 0, "{short}");
-    let findings = short["findings"].to_string();
-    assert!(findings.contains("--within 1 s left no time to launch a test"), "{findings}");
-    assert!(!findings.contains("repeat: cjin prove"), "{findings}");
-    assert!(String::from_utf8_lossy(&bounded.stderr).contains("cjin: size: this proof runs 2 tests"), "{bounded:?}");
-    assert_eq!((full["exit"].as_i64(), full["ran"].as_i64()), (Some(0), Some(2)), "{full}");
+    assert_eq!((first["exit"].as_i64(), first["ran"].as_i64()), (Some(0), Some(7)),
+        "a first bounded proof with no stored durations did not run its tests: {first}");
+    assert!(String::from_utf8_lossy(&bounded.stderr).contains("cjin: size: this proof runs 7 tests, how long they take is not yet known"), "{bounded:?}");
     assert!(synced.status.success(), "{synced:?}");
-    assert_eq!((known["exit"].as_i64(), known["ran"].as_i64()), (Some(4), Some(0)),
-        "a stored duration of a few milliseconds let a test whose limit is 30 s start inside a 20 s bound: {known}");
+    assert_eq!((known["exit"].as_i64(), known["ran"].as_i64()), (Some(0), Some(6)), "{known}");
 }
 
-/// A Ting that never answers: `prove --within 1s` still ends at its one deadline (the bound and one test's limit),
+/// A Ting that never answers: `prove --within 1s` still ends at the bound, with nothing added to it (ruling 61),
 /// naming the call it stopped, instead of waiting for Ting.
 #[test]
 fn the_bound_holds_through_a_ting_call_that_never_ends() {
@@ -88,7 +85,7 @@ fn the_bound_holds_through_a_ting_call_that_never_ends() {
         .env("CJIN_CCTING", &slow).args(["prove", "--level", "zut", "--json", "--within", "1s"]).output().unwrap();
     let took = started.elapsed();
     let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {out:?}"));
-    assert!(took < std::time::Duration::from_secs(60), "prove --within 1s waited {took:?} for Ting: {value}");
+    assert!(took < std::time::Duration::from_secs(20), "prove --within 1s waited {took:?} for Ting: {value}");
     assert_ne!(value["exit"], 0, "{value}");
     assert!(value.to_string().contains("was stopped at the bound --within gave this invocation"), "{value}");
 }

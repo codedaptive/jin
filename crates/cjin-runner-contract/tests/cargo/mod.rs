@@ -83,7 +83,9 @@ fn cargo_lists_and_runs_one_case() {
         let unit = check(&cargo, config, ID, &[bad, DOC], &["r:sample/unit/sample::skipped"], &row);
         grouped::check_group(&cargo, config, ID, bad);
         let source = ctx.evaluator.now(WT, "sample/src/lib.rs");
-        assert!(unit.rows.contains(&source), "missing the compiled library from dep-info");
+        let (name, _, built) = unit.group.clone().unwrap();
+        assert!(built.contains(&source) && name.starts_with(cjin_rows::BUILT), "missing the compiled library from dep-info in {name}");
+        assert!(!unit.rows.contains(&source), "what the test is built from is among what it read (ruling 69)");
         assert!(!unit.rows.iter().any(|r| r.name.starts_with("state/")));
         let doc = TestCase::parse(DOC, config).unwrap();
         let result = cargo.run(&doc).unwrap();

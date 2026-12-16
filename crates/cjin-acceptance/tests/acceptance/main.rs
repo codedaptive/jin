@@ -43,6 +43,7 @@ mod children;
 mod faults;
 mod locking;
 mod swift;
+mod trial;
 
 /// Only sandbox-exec opens the profile. An invalid profile stops before applying a sandbox.
 #[cfg(target_os = "macos")]

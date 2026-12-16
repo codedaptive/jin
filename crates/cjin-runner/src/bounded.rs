@@ -26,8 +26,8 @@ impl Ended {
                 Err(format!("{what} exited with {status}:\n{}", tail.into_iter().rev().collect::<Vec<_>>().join("\n")))
             }
             None if self.bounded => Err(format!(
-                "4:{what} was stopped at the bound --within gave this invocation (and one test's limit). Give a larger \
-                 --within, or none."
+                "4:{what} was stopped at the bound --within gave this invocation, with every process it started. Give a \
+                 larger --within, or none."
             )),
             None => Err(format!("{what} was stopped after {} s", self.limit.as_secs())),
         }
@@ -35,10 +35,11 @@ impl Ended {
 }
 
 /// Runs `command` (its standard input closed, its output read) until it ends or the limit a build starting now has
-/// (`build_limit`: the build limit, or less when the invocation is bounded) passes, when it is killed.
+/// (`build_limit`: the build limit, or the time left of the invocation's bound) passes, when it is stopped with every
+/// process it started (`stop_tree`).
 pub fn run_bounded(command: &mut Command) -> Result<Ended, String> {
     let program = command.get_program().to_string_lossy().into_owned();
-    let mut child = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
+    let mut child = own_group(command).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
         .map_err(|e| format!("{program}: {e}"))?;
     let mut out = child.stdout.take().ok_or("no standard output")?;
     let mut err = child.stderr.take().ok_or("no standard error")?;
@@ -59,7 +60,8 @@ pub fn run_bounded(command: &mut Command) -> Result<Ended, String> {
     Ok(Ended { status, stdout, stderr, limit, bounded })
 }
 
-/// Waits for `child` up to `limit`; kills it then. None when it was killed.
+/// Waits for `child` up to `limit`; then stops it with every process it started (`stop_tree`; the child was started in
+/// a group of its own, `own_group`). None when it was stopped.
 pub fn wait_bounded(child: &mut Child, limit: Duration) -> Result<Option<ExitStatus>, String> {
     let end = Instant::now() + limit;
     loop {
@@ -67,10 +69,30 @@ pub fn wait_bounded(child: &mut Child, limit: Duration) -> Result<Option<ExitSta
             return Ok(Some(status));
         }
         if Instant::now() >= end {
-            let _ = child.kill();
-            let _ = child.wait();
+            stop_tree(child);
             return Ok(None);
         }
         std::thread::sleep(Duration::from_millis(10));
     }
+}
+
+/// `command`, set to start in a process group of its own, so that `stop_tree` reaches every process it starts.
+pub fn own_group(command: &mut Command) -> &mut Command {
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(command, 0);
+    command
+}
+
+/// Stops `child` and every process of its group (started with `own_group`), then reaps it: a grandchild still
+/// holding its output open cannot outlive the bound.
+pub fn stop_tree(child: &mut Child) {
+    #[cfg(unix)]
+    if let Ok(pid) = libc::pid_t::try_from(child.id()) {
+        // SAFETY: kill only sends a signal; a negative pid names the child's own process group.
+        unsafe {
+            libc::kill(-pid, libc::SIGKILL);
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
 }

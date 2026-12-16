@@ -421,6 +421,8 @@ version = "2.0.11"
 dependencies = [
  "cjin-cases",
  "cjin-rows",
+ "libc",
+ "tempfile",
 ]
 
 [[package]]
@@ -531,9 +533,11 @@ version = "2.0.11"
 name = "cjin-ting-cli"
 version = "2.0.11"
 dependencies = [
+ "cjin-runner",
  "cjin-ting",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

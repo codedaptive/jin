@@ -130,8 +130,9 @@ esac"#,
     assert_eq!(&traced[1].args[5..], ["1)", "--skip=11)"]);
     let checks = evaluator.now(WT, "a/src/checks.rs");
     let guide = evaluator.now(WT, "a/guide.md");
-    assert!(unit.rows.contains(&checks) && !unit.rows.contains(&guide));
-    assert!(!unit.group.is_some_and(|g| g.2.contains(&guide)));
+    assert!(!unit.rows.contains(&checks) && !unit.rows.contains(&guide), "what the test is built from is among what it read (ruling 69)");
+    let (name, _, built) = unit.group.clone().unwrap();
+    assert!(name.starts_with(cjin_rows::BUILT) && built.contains(&checks) && !built.contains(&guide), "{name}: {built:?}");
     let members = doc.group.unwrap().2;
     assert!(members.contains(&guide) && !members.contains(&checks));
     runner.prebuild_cargo(&["b".into()]);

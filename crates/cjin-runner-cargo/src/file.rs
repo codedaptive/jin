@@ -11,7 +11,6 @@ impl Cargo<'_> {
         };
         ctx.config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
         let mut rows = Vec::new();
-        let mut graph = None;
         let mut known = BTreeSet::new();
         if let Some(store) = self.reads {
             for item in cases { known.extend(store.programs(&item.id)?); }
@@ -23,17 +22,14 @@ impl Cargo<'_> {
         if kind != "unit" || build.library_target.as_ref() != Some(target) {
             members.extend(build.library.iter().cloned());
         }
-        if !members.is_empty() {
-            graph = Some((format!("cargo:{root}"), members));
-        }
-        rows.extend(build_level_rows(ctx, root));
+        members.extend(build_level_rows(ctx, root));
         let (program, args, cwd, env) = if kind == "doc" {
             let manifest = ctx.evaluator.top().join(root).join("Cargo.toml").to_string_lossy().into_owned();
             let mut args = ["test", "--doc", "--manifest-path", &manifest, "--"].map(String::from).to_vec();
             args.extend(doctest::selector(&build.doc_names(ctx.evaluator.top(), root)?, name)?);
             (cargo(), args, ctx.evaluator.top().to_owned(), doctest::environment(&build))
         } else {
-            let copy = self.outputs.lock().unwrap_or_else(|e| e.into_inner()).launch(self, &build, case, &mut rows)?;
+            let copy = self.outputs.lock().unwrap_or_else(|e| e.into_inner()).launch(self, &build, case, &mut rows, &mut members)?;
             let dir = ctx.evaluator.top().join(root);
             let mut env = vec![("CARGO_MANIFEST_DIR".to_string(), dir.to_string_lossy().into_owned())];
             if cases.len() > 1 { env.push(("JIN_NAMED_READS".into(), "1".into())); }
@@ -41,6 +37,9 @@ impl Cargo<'_> {
             args.extend(["--exact".into(), "--test-threads=1".into()]);
             (copy.to_string_lossy().into_owned(), args, dir, env)
         };
+        members.sort();
+        members.dedup();
+        let graph = Some((cjin_rows::build_group(&format!("cargo:{root}")), members));
         let result = self.run_prepared(shared, case, started, Command { program, cases: cases.len(), args, cwd, env, rows, graph }, known, names);
         let (run, code) = result?;
         let results = if cases.len() == 1 {

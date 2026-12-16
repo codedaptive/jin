@@ -145,6 +145,23 @@ pub fn registration_key(rows: &[Row]) -> String {
     hasher.finalize().iter().take(16).map(|b| format!("{b:02x}")).collect()
 }
 
+/// How the name of a group of what a test is built from starts (ruling 69).
+pub const BUILT: &str = "build:";
+
+/// The name of the group of what a test is built from (ruling 69): `build:<what>`. What a test is built from is kept
+/// apart from what it was seen to read, in the store and in every rule: only the group's name tells them apart.
+pub fn build_group(what: &str) -> String {
+    format!("{BUILT}{what}")
+}
+
+/// Whether `row` is a group of what a test is built from: named by `build_group`, or stored before that name by the
+/// cargo or swift runner (`cargo:<package>`, `swift:<targets>`). A group of what a test was seen to read at its start
+/// (`<runner>:startup`) is not.
+pub fn is_build_group(row: &Row) -> bool {
+    row.kind == GROUP && (row.name.starts_with(BUILT)
+        || (row.name.starts_with("cargo:") || row.name.starts_with("swift:")) && !row.name.ends_with(":startup"))
+}
+
 /// Represent shared inputs by their group name and the digest of their rows.
 pub fn group_row(name: &str, members: &[Row]) -> Row {
     Row::new(GROUP, name, registration_key(members))

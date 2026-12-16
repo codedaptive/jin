@@ -1,7 +1,7 @@
 //! Listing a source and executing an individual case.
 mod bounded;
 mod limits;
-pub use bounded::{run_bounded, wait_bounded, Ended};
+pub use bounded::{own_group, run_bounded, stop_tree, wait_bounded, Ended};
 pub use limits::{bound_invocation, build_limit, deadline, past_limit, BUILD_DEADLINE, TEST_DEADLINE};
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_rows::Row;

@@ -162,24 +162,30 @@ impl Run<'_> {
 }
 
 impl Size {
-    /// The line: how many tests, the time stored durations give (and how many have none), the files whose count is
-    /// not yet known, and the ten changed files that selected the most tests, largest first.
+    /// The line: how many tests, the time stored durations give, the files whose count is not yet known, and the ten
+    /// changed files that selected the most tests, largest first. A count or a time not known is said to be not yet
+    /// known, never 0 (ruling 68).
     fn line(&self, plan: bool) -> String {
         let verb = if plan { "would run" } else { "runs" };
         if self.tests == 0 && self.unknown.is_empty() {
             return format!("size: this proof {verb} no test.");
         }
         let tests = if self.tests == 1 { "1 test".to_string() } else { format!("{} tests", self.tests) };
-        let mut line = format!("size: this proof {verb} {tests}, about {} by their stored durations", time(self.ms));
-        if self.without > 0 {
-            line.push_str(&format!(" ({} of them have no stored duration and are not counted)", self.without));
-        }
-        if !self.unknown.is_empty() {
+        let time = match (self.tests - self.without, self.without) {
+            (0, _) => "how long they take is not yet known: none has a stored duration".to_string(),
+            (_, 0) => format!("about {} by their stored durations", time(self.ms)),
+            (_, n) => format!("about {} by the stored durations of {} of them; how long the other {n} take is not yet known",
+                time(self.ms), self.tests - n),
+        };
+        let mut line = if self.unknown.is_empty() {
+            format!("size: this proof {verb} {tests}, {time}")
+        } else {
             let names: Vec<&str> = self.unknown.iter().take(5).map(String::as_str).collect();
             let more = if self.unknown.len() > 5 { format!(" and {} more", self.unknown.len() - 5) } else { String::new() };
-            line.push_str(&format!(", and the tests of {} files or nodes no current stored listing covers ({}{more}): their \
-                count is not yet known, as --plan lists and builds nothing", self.unknown.len(), names.join(", ")));
-        }
+            let counted = if self.tests == 0 { String::new() } else { format!("; the stored listings name {tests} more, {time}") };
+            format!("size: how many tests this proof {verb} is not yet known: no current stored listing covers the tests of {} \
+                files or nodes ({}{more}), as --plan lists and builds nothing{counted}", self.unknown.len(), names.join(", "))
+        };
         let mut by_file: Vec<(&String, &usize)> = self.by_file.iter().collect();
         by_file.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
         if !by_file.is_empty() {

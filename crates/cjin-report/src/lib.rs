@@ -76,6 +76,8 @@ pub struct Report {
     pub not_run: Vec<String>,
     /// With `--plan`, what would run and why, one line each.
     pub planned: Vec<String>,
+    /// Whether this is a `--plan` report: nothing ran, and how many tests would run is said by `size` alone.
+    pub plan: bool,
 }
 
 impl Report {
@@ -108,6 +110,13 @@ impl Report {
         }
         lines.extend(self.findings.iter().map(|f| format!("finding: {f}")));
         lines.extend(self.feedback.iter().map(|f| f.text()));
+        if self.plan {
+            lines.push(format!(
+                "plan: nothing was listed, run or written; how many tests would run is the size line's to say. exit {}",
+                self.exit
+            ));
+            return lines.join("\n");
+        }
         lines.push(format!(
             "{} tests: {} answered, {} ran, {} remaining. exit {}",
             self.inventory,

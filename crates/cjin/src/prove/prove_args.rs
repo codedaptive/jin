@@ -3,8 +3,8 @@
 /// `--level <word>` (required: the level to prove up to), `--zone <name>` (that zone only), `--plan` (say what would
 /// run and why, run and write nothing), `--full --because "<reason>"` (the procedure from the repository node over
 /// every zone, or over the one zone `--zone` names, ruling 37), `--base <rev>` (what the change is taken against where a
-/// node has no receipt; HEAD when not given), `--within <time>` (the caller's bound on this invocation, counted from its
-/// start, ruling 49), `--jobs <n>` (test files run at once, default 1, ruling 50) and `--json`. `words` are the
+/// node has no receipt; the merge-base with the upstream branch, or HEAD, when not given, ruling 66), `--within <time>` (the caller's bound on this invocation, counted from its
+/// start, ruling 61), `--jobs <n>` (test files run at once, default 1, ruling 50) and `--json`. `words` are the
 /// arguments as given, for the command that repeats the call.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct ProveArgs {
