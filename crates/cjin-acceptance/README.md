@@ -27,6 +27,11 @@ Each case assigns a distinct package version so crates with the same name stay i
 `PATH`, or `CJIN_CCTING`) indexes each fixture before each `prove` and `proven`; the fixture's `.ccting/` is kept out
 of its commits.
 
+The suite never touches the machine's Ting server. Every `ccting` and `cjin` the fixture starts gets
+`CCTING_STATE_DIR=crates/cjin-acceptance/target/ting`, so the suite's Ting server is one of its own, started there by
+the first `ccting` call. When the last fixture of the run is dropped, the fixture stops that server, and only that one:
+`ccting daemon --stop` is never run against any other state folder.
+
 [CONDITIONS.md](CONDITIONS.md) maps the checks to the approved draft 25.
 A failed assertion includes the child report. The recording output shows
 failures in detail. An unchanged proof can answer them from its store.

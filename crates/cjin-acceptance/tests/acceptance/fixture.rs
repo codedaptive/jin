@@ -15,29 +15,24 @@ pub(super) struct Repo {
     pub target: PathBuf,
 }
 
-/// The fixtures alive in this process, and whether Ting's server was running in this home before the first of them.
-/// Every ccting command (the fixture's `init` and `sync`, the `tests` and `affected` that `cjin` asks) answers through
-/// Ting's server, one per home, starting it when none runs, and the server outlives the command. Under `cjin` a test
-/// runs with a scratch home, where none runs, so each test left `ccting serve` and its `ccting builder` running. The
-/// last fixture to go stops the server when none ran before the first came; a server that was running is left alone.
-static TING: Mutex<(usize, bool)> = Mutex::new((0, false));
+static TING: Mutex<usize> = Mutex::new(0);
 
-fn ting() -> String {
-    env::var("CJIN_CCTING").unwrap_or_else(|_| "ccting".into())
+fn ting_state() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/ting")
 }
 
-/// Whether Ting's server runs in this home.
-fn serving() -> bool {
-    let out = Command::new(ting()).arg("daemon").output().unwrap_or_else(|e| panic!("{} daemon: {e}", ting()));
-    String::from_utf8_lossy(&out.stdout).trim_start().starts_with("pid ")
+fn ting() -> Command {
+    let mut cmd = Command::new(env::var("CJIN_CCTING").unwrap_or_else(|_| "ccting".into()));
+    cmd.env("CCTING_STATE_DIR", ting_state());
+    cmd
 }
 
 impl Drop for Repo {
     fn drop(&mut self) {
         let mut live = TING.lock().unwrap_or_else(|e| e.into_inner());
-        live.0 -= 1;
-        if live.0 == 0 && !live.1 {
-            let _ = Command::new(ting()).args(["daemon", "--stop"]).output();
+        *live -= 1;
+        if *live == 0 {
+            let _ = ting().args(["daemon", "--stop"]).output();
         }
     }
 }
@@ -49,13 +44,8 @@ impl Repo {
         let base = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/fixtures");
         fs::create_dir_all(&base).unwrap();
         let home = tempfile::tempdir_in(base).unwrap();
-        {
-            let mut live = TING.lock().unwrap_or_else(|e| e.into_inner());
-            if live.0 == 0 {
-                live.1 = serving();
-            }
-            live.0 += 1;
-        }
+        fs::create_dir_all(ting_state()).unwrap();
+        *TING.lock().unwrap_or_else(|e| e.into_inner()) += 1;
         let root = home.path().join("repo");
         fs::create_dir(&root).unwrap();
         let target = home.path().join("cargo-target");
@@ -115,6 +105,7 @@ impl Repo {
             .env("CARGO_PROFILE_TEST_DEBUG", "0")
             .env("CARGO_INCREMENTAL", "0")
             .env("CJIN_STATE_DIR", self.home.path().join("state"))
+            .env("CCTING_STATE_DIR", ting_state())
             .env("CARGO_TARGET_DIR", &self.target);
         cmd
     }
@@ -136,7 +127,7 @@ impl Repo {
     /// Ting's index of the fixture, made or synced.
     pub fn index(&self) {
         let verb = if self.root.join(".ccting").is_dir() { "sync" } else { "init" };
-        run(Command::new(ting()).arg(verb).arg(&self.root), 0);
+        run(ting().arg(verb).arg(&self.root), 0);
     }
 
     pub fn text(&self, args: &[&str], exit: i32) -> String {
