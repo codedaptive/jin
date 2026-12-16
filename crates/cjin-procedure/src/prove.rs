@@ -3,6 +3,7 @@ use crate::cases::Listed;
 use crate::failing::failing;
 use crate::spare::spare_unlisted;
 use crate::holds::broken;
+use crate::known::Known;
 use crate::level::Step;
 use crate::scope::Scope;
 use crate::select::{select, Selection};
@@ -108,11 +109,12 @@ impl Run<'_> {
         if self.ask.plan {
             report.plan = true;
             let unlistable = self.unlistable()?;
-            self.plan(report, &unlistable);
-            let modules: Vec<String> = self.scope.touched_undeclared().into_iter().filter(|f| cjin_cases::is_test_module_file(f))
+            let known = self.known(&self.undeclared_planned())?;
+            self.plan(report, &unlistable, &known);
+            let refused: Vec<String> = self.scope.touched_undeclared().into_iter().filter(|f| self.refused(f, &known))
                 .map(|f| crate::declaration::declaration(self.world.top, &f, &self.world.config.levels)).collect();
-            if !modules.is_empty() {
-                report.refusal = Some(report.refusal.take().into_iter().chain(modules).collect::<Vec<_>>().join("\n"));
+            if !refused.is_empty() {
+                report.refusal = Some(report.refusal.take().into_iter().chain(refused).collect::<Vec<_>>().join("\n"));
             }
             if !unlistable.is_empty() {
                 let lines = unlistable.iter().map(|((id, level), why)| format!("{id} {level}: {why}"));
@@ -215,50 +217,54 @@ impl Run<'_> {
 
     /// Says, for each node and level, the receipt that holds or what would run and why; nothing is listed or run. A
     /// node and level whose tests cannot be listed (`unlistable`) is said so, and one the change reaches only through
-    /// files declaring no level is not yet known; neither is ever "no test" (ruling 78).
-    fn plan(&self, report: &mut Report, unlistable: &BTreeMap<(String, String), String>) {
+    /// files declaring no level is not yet known; neither is ever "no test" (ruling 78). A file declaring no level is
+    /// judged by the runners' stored listings (`known`): one a proof would refuse is never said to run (its refusal is
+    /// the plan's); one holding tests inside product code runs them (ruling 19); one a listing names no test in is
+    /// not said; one no stored listing covers is not yet known (k13 review, item 1).
+    fn plan(&self, report: &mut Report, unlistable: &BTreeMap<(String, String), String>, known: &BTreeMap<String, Known>) {
         let reached = |file: &String| self.scope.guessed.contains(file) || self.scope.reach.values().any(|r| r.tests.contains_key(file));
-        let touched: BTreeSet<String> = self.scope.touched_undeclared().into_iter().filter(reached).filter(|f| !self.refused_module(f)).collect();
+        let touched: BTreeSet<String> = self.scope.touched_undeclared().into_iter().filter(reached)
+            .filter(|f| !self.refused(f, known) && !known.contains_key(f)).collect();
         for (id, level) in &self.order {
             let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())) else { continue };
             if let Some(why) = unlistable.get(&(id.clone(), level.clone())) {
                 report.planned.push(format!("{id} {level}: {why}"));
                 continue;
             }
+            let before = report.planned.len();
             if let Some(all) = &picked.all {
                 report.planned.push(format!("{id} {level}: every test ({all})"));
             }
-            let (declared, other): (Vec<_>, Vec<_>) = picked.files.iter().filter(|(file, _)| !self.refused_module(file))
-                .partition(|(file, _)| self.scope.declared.contains_key(*file));
-            for (file, why) in declared {
+            let declared = |file: &&String| self.scope.declared.contains_key(*file);
+            for (file, why) in picked.files.iter().filter(|(file, _)| declared(file)) {
                 report.planned.push(format!("{id} {level}: the tests in {file} ({})", why.join(", ")));
             }
-            if !other.is_empty() {
-                let names: Vec<&str> = other.iter().take(3).map(|(file, _)| file.as_str()).collect();
-                let more = if other.len() > 3 { format!(" and {} more", other.len() - 3) } else { String::new() };
-                report.planned.push(format!("{id} {level}: any test the runner lists inside {}{more} (changed or reached, declaring no level)", names.join(", ")));
+            let mut unknown = Vec::new();
+            for (file, why) in picked.files.iter().chain(&picked.uncertain).filter(|(file, _)| !declared(file) && !self.refused(file, known)) {
+                match known.get(file) {
+                    Some(Known::Product) => report.planned.push(format!("{id} {level}: the tests inside product code in {file} ({})", why.join(", "))),
+                    Some(_) => {}
+                    None => unknown.push(file.as_str()),
+                }
             }
-            for (file, why) in picked.uncertain.iter().filter(|(file, _)| !self.refused_module(file)) {
+            if !unknown.is_empty() {
+                report.planned.push(not_yet_known(id, level, &unknown));
+            }
+            for (file, why) in picked.uncertain.iter().filter(|(file, _)| declared(file)) {
                 report.planned.push(format!("{id} {level}: the tests in {file} no earlier run saw read the change ({})", why.join(", ")));
             }
             for (test, why) in &picked.ids {
                 report.planned.push(format!("{id} {level}: {test}, if it is a test of this level ({})", why.join(", ")));
             }
-            if picked.all.is_none() && picked.files.is_empty() && picked.uncertain.is_empty() && picked.ids.is_empty() {
-                let mine: Vec<&String> = touched.iter().filter(|file| match self.scope.zone_of(file) {
+            if report.planned.len() == before {
+                let mine: Vec<&str> = touched.iter().filter(|file| match self.scope.zone_of(file) {
                     Some(zone) => zone == *id,
                     None => id == ROOT,
-                }).collect();
+                }).map(String::as_str).collect();
                 if mine.is_empty() {
                     report.planned.push(format!("{id} {level}: no test; the change reaches none at this level."));
                 } else {
-                    let names: Vec<&str> = mine.iter().take(3).map(|f| f.as_str()).collect();
-                    let more = if mine.len() > 3 { format!(" and {} more", mine.len() - 3) } else { String::new() };
-                    report.planned.push(format!(
-                        "{id} {level}: not yet known: the change reaches {}{more}, declaring no level; a proof lists {} first and \
-                         refuses each one the runner lists tests in until it declares its level.",
-                        names.join(", "), if mine.len() == 1 { "it" } else { "them" }
-                    ));
+                    report.planned.push(not_yet_known(id, level, &mine));
                 }
             }
         }
@@ -267,10 +273,22 @@ impl Run<'_> {
         }
     }
 
-    /// Whether `file` is a Rust test module in a file of its own (ruling 77) that declares no level: a plan reaching it
-    /// refuses with the line to add, as a proof does, and never says its tests would run (ruling 18).
-    fn refused_module(&self, file: &str) -> bool {
-        !self.scope.declared.contains_key(file) && cjin_cases::is_test_module_file(file)
+    /// The files declaring no level a plan judges: those the change touches and those a node and level picked.
+    fn undeclared_planned(&self) -> BTreeSet<String> {
+        let mut files = self.scope.touched_undeclared();
+        for decision in self.decided.values() {
+            if let Decision::Picked(picked) = decision {
+                files.extend(picked.files.keys().chain(picked.uncertain.keys()).filter(|f| !self.scope.declared.contains_key(*f)).cloned());
+            }
+        }
+        files
+    }
+
+    /// Whether `file`, declaring no level, makes a plan refuse with the line to add, as a proof does: a Rust test
+    /// module in a file of its own (ruling 77), or a file the runners' stored listings name tests in that a proof
+    /// refuses (`known`); its tests are never said to run (ruling 18).
+    fn refused(&self, file: &str, known: &BTreeMap<String, Known>) -> bool {
+        !self.scope.declared.contains_key(file) && (cjin_cases::is_test_module_file(file) || known.get(file) == Some(&Known::Refused))
     }
 
     /// Node `id` from the first of `levels` up: Ok with the receipt of the last level that holds, or Err with why a
@@ -295,4 +313,16 @@ impl Run<'_> {
         }
         Ok(Ok(top))
     }
+}
+
+/// The plan's line for node `id` at `level` when the change reaches `files`, declaring no level, and no stored listing
+/// says whether the runner lists tests in them.
+fn not_yet_known(id: &str, level: &str, files: &[&str]) -> String {
+    let names: Vec<&str> = files.iter().take(3).copied().collect();
+    let more = if files.len() > 3 { format!(" and {} more", files.len() - 3) } else { String::new() };
+    format!(
+        "{id} {level}: not yet known: the change reaches {}{more}, declaring no level; a proof lists {} first and \
+         refuses each one the runner lists tests in until it declares its level.",
+        names.join(", "), if files.len() == 1 { "it" } else { "them" }
+    )
 }

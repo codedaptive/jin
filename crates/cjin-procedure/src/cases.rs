@@ -64,6 +64,9 @@ impl Run<'_> {
             &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, world.store,
         )?;
         self.remember_listings(&configs, &refused)?;
+        if let Some(fatal) = refused.fatal {
+            return Err(fatal);
+        }
         if !refused.messages.is_empty() {
             self.proved.tracer_fault |= refused.tracer_fault;
             let joined = report.refusal.take().into_iter().chain(refused.messages).collect::<Vec<_>>().join("\n");
@@ -101,8 +104,7 @@ impl Run<'_> {
                 }
             } else if self.scope.declared.contains_key(&file) {
                 FileKind::Declared
-            } else if matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "doc")
-                || unit && !runners.runner(&config.kind).is_test_module(&file) {
+            } else if !refuses_undeclared(&case, &file, runners.runner(&config.kind)) {
                 FileKind::Product
             } else {
                 undeclared.insert(file.clone());
@@ -269,7 +271,8 @@ impl Run<'_> {
 /// they share no file; for the repository node's pytest root and for a swift root, unless every test is picked, the
 /// source files of the runner's language (`.py`, `.swift`) inside the root that `picked` names and the undeclared files
 /// the change touches, exactly (a swift root so only their test targets are needed, ruling 42), never a data file the
-/// runner could not collect; for a pytest or swift root that holds a zone and more, only the
+/// runner could not collect, and the folder of each test target a picked test Ting could not place in a file belongs to
+/// (ruling 81); for a pytest or swift root that holds a zone and more, only the
 /// zone's paths inside it, so a shared root is collected no wider than the scope; otherwise the root itself. Which
 /// listed tests belong to the node is told by their files.
 pub(crate) fn targets(scope: &Scope, id: &str, runner: &RunnerConfig, root: &str, picked: &Selection) -> Vec<String> {
@@ -282,14 +285,27 @@ pub(crate) fn targets(scope: &Scope, id: &str, runner: &RunnerConfig, root: &str
         let mut named: BTreeSet<String> = picked.files.keys().chain(picked.uncertain.keys()).filter(|f| inside(f)).cloned().collect();
         named.extend(picked.ids.keys().filter_map(|test| TestCase::parse(test, runner)).map(|case| id_path(&case)).filter(|p| inside(p)));
         named.extend(scope.touched_undeclared().into_iter().filter(|f| inside(f) && scope.overlaps(id, f)));
-        named.retain(|f| f.ends_with(source));
-        return named.into_iter().collect();
+        return named.into_iter().filter_map(|f| match f.strip_suffix('/') {
+            Some(folder) => Some(folder.to_string()),
+            None => f.ends_with(source).then_some(f),
+        }).collect::<BTreeSet<_>>().into_iter().collect();
     }
     let paths = &scope.node(id).paths;
     if id != ROOT && matches!(runner.kind.as_str(), "pytest" | "swift") && !within(paths, root) {
         return paths.iter().filter(|path| inside(path)).cloned().collect();
     }
     vec![root.to_string()]
+}
+
+/// Whether the listed test `case`, written in `file`, which declares no level, makes its file refused until it
+/// declares its level (ruling 31): every test but a doc test and a Cargo library's or program's own test inside
+/// product code (ruling 19; a Rust test module in a file of its own is not product code, ruling 77).
+pub(crate) fn refuses_undeclared(case: &TestCase, file: &str, runner: &dyn cjin_runner::Runner) -> bool {
+    match &case.kind {
+        TestKind::Cargo { kind, .. } if kind == "doc" => false,
+        TestKind::Cargo { kind, .. } if kind == "unit" || kind == "bin" => runner.is_test_module(file),
+        _ => true,
+    }
 }
 
 /// The path a test id names: a pytest node's or a swift test's file, a cargo test's package folder.

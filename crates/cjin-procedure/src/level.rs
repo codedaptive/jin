@@ -1,6 +1,7 @@
 //! One node at one level: trusted by its receipt, or its picked tests answered or run and its receipt written.
 use crate::prove::{Decision, Run};
 use crate::spare::spare;
+use crate::scope::within;
 use crate::select::Selection;
 use crate::stored::{outside_reads, stored, Stored};
 use crate::write::{write, Held};
@@ -149,8 +150,10 @@ impl Run<'_> {
 
     /// Err `3:` naming each test `picked` names by its own id that no listing names now with nothing to explain it:
     /// its file is still there and neither changed nor picked whole, so the test was renamed by something outside its
-    /// file (a generated parameter, for one) and Jin cannot tell which listed test stands for it. A test picked for its
-    /// stored failure is judged by its stored result instead (`prepare`).
+    /// file (a generated parameter, for one) and Jin cannot tell which listed test stands for it. For a test Ting could
+    /// not place in a file, its file is its test target's folder (ruling 81): it is there while a file is in it, and
+    /// changed when a file in it changed or was picked. A test picked for its stored failure is judged by its stored
+    /// result instead (`prepare`).
     fn missing(&self, id: &str, level: &str, picked: &Selection, changed: &crate::scope::Changed, have: &BTreeSet<String>) -> Result<(), String> {
         if picked.all.is_some() {
             return Ok(());
@@ -162,8 +165,14 @@ impl Run<'_> {
                 continue;
             }
             let Some(file) = crate::write::file_of(self.world, test)? else { continue };
-            let gone = self.scope.states.file(&file) == cjin_rows::ABSENT;
-            if gone || changed.files.contains(&file) || picked.files.contains_key(&file) {
+            if let Some(folder) = file.strip_suffix('/') {
+                let folder = [folder.to_string()];
+                let present = self.scope.states.0.iter().any(|(f, s)| s != cjin_rows::ABSENT && within(&folder, f));
+                let moved = changed.files.iter().chain(picked.files.keys()).any(|f| within(&folder, f));
+                if !present || moved {
+                    continue;
+                }
+            } else if self.scope.states.file(&file) == cjin_rows::ABSENT || changed.files.contains(&file) || picked.files.contains_key(&file) {
                 continue;
             }
             lines.push(format!(

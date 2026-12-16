@@ -2,7 +2,7 @@
 //! from the base revision or from the state the zone's newest receipt stored) and, when the level asked is above the
 //! zones, the repository node; the files changed in each at each level; Ting's declarations
 //! inside them; Ting's reach from their changes. Nothing outside is read, checked or refused.
-use crate::declaration_only::declaration_only;
+use crate::declaration_only::declaration_edits;
 use crate::{Ask, World};
 use cjin_nodes::{Node, Tree, ROOT};
 use cjin_repo::FileStates;
@@ -44,8 +44,9 @@ pub(crate) struct Scope {
     pub reach: BTreeMap<Vec<String>, Reach>,
     /// The files that differ from the base revision, less those whose only edit is their declaration line (ruling 75).
     pub moved: BTreeSet<String>,
-    /// The files whose only edit since the base revision is their declaration line.
-    declared_only: BTreeSet<String>,
+    /// The files whose only edit since the base revision is their declaration line, each with whether it names
+    /// another level now.
+    declared_only: BTreeMap<String, bool>,
     /// Ting's reach from each changed file alone, asked only when a stored result needs it (ruling 32).
     per_file: RefCell<BTreeMap<String, BTreeSet<String>>>,
     /// Ting's reach from all the files of a zone, asked only for the tests above the zones (ruling 8).
@@ -89,12 +90,12 @@ impl Scope {
         let mut scope = Scope {
             tree, states, zone_levels, repo_levels, zones: Vec::new(), root: false, changed: BTreeMap::new(),
             declared: BTreeMap::new(), guessed: BTreeSet::new(), reach: BTreeMap::new(), moved: BTreeSet::new(),
-            declared_only: BTreeSet::new(), per_file: RefCell::default(), whole_zone: RefCell::default(), ting_files: RefCell::default(),
+            declared_only: BTreeMap::new(), per_file: RefCell::default(), whole_zone: RefCell::default(), ting_files: RefCell::default(),
         };
         let edited: Vec<(String, String, String)> = scope.states.0.iter().filter(|(f, s)| base.0.get(*f).is_some_and(|b| b != *s))
             .map(|(f, s)| (f.clone(), base.file(f).to_string(), s.clone())).collect();
-        scope.declared_only = scope.declaration_only(world, edited, true)?;
-        scope.moved = scope.states.0.iter().filter(|(f, s)| base.0.get(*f) != Some(*s) && !scope.declared_only.contains(*f))
+        scope.declared_only = scope.declaration_edits(world, edited)?;
+        scope.moved = scope.states.0.iter().filter(|(f, s)| base.0.get(*f) != Some(*s) && !scope.declared_only.contains_key(*f))
             .map(|(f, _)| f.clone()).chain(base.0.keys().filter(|f| !scope.states.0.contains_key(*f)).cloned()).collect();
         let mut quiet = Vec::new();
         for id in &candidates {
@@ -333,7 +334,10 @@ impl Scope {
     }
 
     /// The files of node `id` changed at `level`, against its newest receipt there or, with none, the base revision; a
-    /// test file whose only edit is its declaration line is not among them (ruling 75).
+    /// test file whose only edit is its declaration line is not among them (ruling 75), unless it names another level
+    /// now: its tests moved between levels, so the level they moved to picks them even with no receipt (k13 review).
+    /// With no receipt, a test file declaring `level` that differs from the node's newest receipt at another level is
+    /// among them too, so a level move already committed still reaches the level it moved to.
     fn changed_at(&self, world: &World, id: &str, level: &str, base: &FileStates) -> Result<Changed, String> {
         let (_, now) = self.code(id);
         let receipt = world.store.latest_receipt(id, level).map_err(|e| format!("4:{e}"))?;
@@ -347,9 +351,20 @@ impl Scope {
         }
         let node = self.node(id);
         let inside = |file: &str| id == ROOT || within(&node.paths, file);
-        let mut files: BTreeSet<String> = now.iter().filter(|(f, s)| base.0.get(*f) != Some(*s) && !self.declared_only.contains(*f))
+        let mut files: BTreeSet<String> = now.iter().filter(|(f, s)| base.0.get(*f) != Some(*s) && self.declared_only.get(*f) != Some(&false))
             .map(|(f, _)| f.clone()).collect();
         files.extend(base.0.keys().filter(|f| inside(f) && !now.contains_key(*f)).cloned());
+        let levels: Vec<String> = world.config.levels.iter().filter(|l| *l != level).cloned().collect();
+        let mut since: BTreeSet<String> = BTreeSet::new();
+        for other in &levels {
+            if let Some(receipt) = world.store.latest_receipt(id, other).map_err(|e| format!("4:{e}"))? {
+                since.extend(receipt.changed(&now));
+            }
+        }
+        if !since.is_empty() {
+            let here: BTreeSet<String> = self.test_files(world)?.into_iter().filter(|f| f.level.as_deref() == Some(level)).map(|f| f.path).collect();
+            files.extend(since.into_iter().filter(|f| here.contains(f)));
+        }
         Ok(Changed { files: files.into_iter().collect(), outside: Vec::new(), receipt: None })
     }
 
@@ -367,12 +382,17 @@ impl Scope {
     /// looking only at those Ting lists as test files declaring a level, all at once (ruling 83); with `relevel` false,
     /// not one whose level changed (`declaration_only`). Ting is not asked when nothing is edited.
     fn declaration_only(&self, world: &World, edited: Vec<(String, String, String)>, relevel: bool) -> Result<BTreeSet<String>, String> {
+        Ok(self.declaration_edits(world, edited)?.into_iter().filter(|(_, moved)| relevel || !moved).map(|(file, _)| file).collect())
+    }
+
+    /// `declaration_only` with each file's whether it names another level now (`declaration_edits`).
+    fn declaration_edits(&self, world: &World, edited: Vec<(String, String, String)>) -> Result<BTreeMap<String, bool>, String> {
         if edited.is_empty() {
-            return Ok(BTreeSet::new());
+            return Ok(BTreeMap::new());
         }
         let declared: BTreeSet<String> = self.test_files(world)?.into_iter().filter(|f| f.level.is_some()).map(|f| f.path).collect();
         let tests: Vec<(String, String, String)> = edited.into_iter().filter(|(f, _, _)| declared.contains(f)).collect();
-        Ok(declaration_only(world, &tests, relevel))
+        Ok(declaration_edits(world, &tests))
     }
 
     /// Ting's declarations inside the scope and its reach from every changed set in scope. Refuses a declared level

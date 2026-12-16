@@ -45,6 +45,8 @@ pub struct Repo {
     pub uncertain: Vec<String>,
     /// Runner roots (`runner:root`) whose listing fails, naming no test.
     pub failing: Vec<String>,
+    /// Runner roots (`runner:root`) whose listing fails for good, as a build that does not compile does.
+    pub broken: Vec<String>,
     /// Files outside the worktree (absolute paths), each declared `outside`, with their states.
     pub outside: BTreeMap<String, String>,
     /// Whether the store refuses every receipt.
@@ -57,6 +59,8 @@ pub struct Repo {
     /// (`a` unless set).
     pub roots: Vec<String>,
     pub cargo_roots: Vec<String>,
+    /// The swift runner's (`sw`) roots: no swift runner unless set.
+    pub swift_roots: Vec<String>,
     /// How many file runs a proof may start before `ready` says no time is left (no bound when None), and the file
     /// runs at once.
     pub budget: Option<usize>,
@@ -97,9 +101,9 @@ impl Repo {
         let outcomes = TESTS.iter().map(|(f, _)| (id(f), "pass".to_string())).collect();
         Repo {
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), outcomes,
-            reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(),
+            reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(),
             outside: BTreeMap::new(), refuse: false, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
-            roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], probes: BTreeMap::new(), compiled: BTreeMap::new(),
+            roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(),
             budget: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
             store: Memory::default(),
             asked: Mutex::default(),
@@ -158,7 +162,7 @@ impl Repo {
             BTreeMap::new()
         };
         let runners = Fakes {
-            results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), listed: &self.listed,
+            results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), broken: self.broken.clone(), listed: &self.listed,
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
             prepared: &self.prepared,
         };
@@ -188,6 +192,10 @@ impl Repo {
         config.runners.push(RunnerConfig { name: "py".into(), kind: "pytest".into(), roots, program: None });
         let cargo_roots = self.cargo_roots.iter().map(|r| r.as_str().into()).collect();
         config.runners.push(RunnerConfig { name: "rs".into(), kind: "cargo".into(), roots: cargo_roots, program: None });
+        if !self.swift_roots.is_empty() {
+            let roots = self.swift_roots.iter().map(|r| r.as_str().into()).collect();
+            config.runners.push(RunnerConfig { name: "sw".into(), kind: "swift".into(), roots, program: None });
+        }
         config
     }
 
@@ -232,13 +240,15 @@ pub fn ran(report: &Report) -> Vec<String> {
     report.ran.iter().map(|r| r.case.id.clone()).collect()
 }
 
-/// One runner for both kinds: each root lists the tests whose ids name it, except a `failing` root, whose listing
+/// One runner for every kind: each root lists the tests whose ids name it (a test placed at its target's folder, `a/T/`,
+/// is listed for any root inside that folder too, as the Swift runner lists it, ruling 81), except a `failing` root, whose listing
 /// fails naming no test; a cargo-style test is written in the product file `inline` names. Each listing is noted in
 /// `listed`. A file run takes 20 ms, and the most under way at once is kept in `peak`; the run of `kill` panics.
 struct Fakes<'a> {
     results: BTreeMap<String, Result<TestRun, RunError>>,
     inline: BTreeMap<String, String>,
     failing: Vec<String>,
+    broken: Vec<String>,
     listed: &'a Mutex<Vec<String>>,
     kill: Option<String>,
     active: std::sync::atomic::AtomicUsize,
@@ -266,9 +276,15 @@ impl Runner for Fakes<'_> {
         if self.failing.contains(&format!("{}:{root}", runner.name)) {
             return Err(ListingError::Pending { message: format!("{root} cannot be listed"), tracer_fault: false, tests: Vec::new() });
         }
+        if self.broken.contains(&format!("{}:{root}", runner.name)) {
+            return Err(ListingError::Fatal(format!("{root} does not compile")));
+        }
         let tests: Vec<String> = self.results.keys().filter(|id| {
             let rest = id.strip_prefix(&format!("{}:", runner.name));
-            rest.is_some_and(|rest| cjin_cases::path_within(root, rest.split("::").next().unwrap_or(rest)))
+            rest.is_some_and(|rest| {
+                let path = rest.split("::").next().unwrap_or(rest);
+                cjin_cases::path_within(root, path) || path.ends_with('/') && cjin_cases::path_within(path.trim_end_matches('/'), root)
+            })
         }).cloned().collect();
         let mut rows: Vec<Row> = tests.iter().filter_map(|test| self.files.get(test).cloned()).collect();
         rows.sort();

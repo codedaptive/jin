@@ -144,7 +144,8 @@ fn plan_runs_and_writes_nothing() {
     assert!(report.ran.is_empty());
     assert_eq!(report.planned, [
         "zone:a zut: the tests in a/test_one.py (reached from the change)",
-        "zone:a zut: any test the runner lists inside a/src.py (changed or reached, declaring no level)",
+        "zone:a zut: not yet known: the change reaches a/src.py, declaring no level; a proof lists it first and refuses each \
+         one the runner lists tests in until it declares its level.",
         "zone:a zit: the tests in a/test_two.py (reached from the change)",
     ]);
     assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap(), None);

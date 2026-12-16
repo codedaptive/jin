@@ -11,6 +11,7 @@ mod declaration_only;
 mod empty;
 mod failing;
 mod holds;
+mod known;
 mod level;
 mod listing;
 mod proved;

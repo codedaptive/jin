@@ -11,7 +11,8 @@ use cjin_report::Report;
 /// code, whose declared outside files are unchanged and whose receipts below it still hold (ruling 34), and for which
 /// no stored failure, error or dispute of a test of the node there answers for the code now, whether a listing names
 /// that test now or not (ruling 43, as `prove` judges it). Each receipt that holds is said with what it stands for
-/// (every test, or the tests it holds); each node and level with none is a finding. Nothing runs, nothing is written
+/// (every test, or the tests it holds), and its tests are counted as answered by receipt, as `prove` counts them
+/// (ruling 85); each node and level with none is a finding. Nothing runs, nothing is written
 /// and nothing is created. The exit is 0 when all hold, else 1; 3, saying why, when a runner root of a node in scope
 /// last failed to list its tests for the files it holds now (ruling 78). Err `3:` for an unlisted level or zone, or
 /// when Ting cannot answer.
@@ -55,6 +56,8 @@ pub fn proven(world: &World, level: &str, zone: Option<&str>, report: &mut Repor
                 (Some(receipt), None) => {
                     let stands = if receipt.complete { "every test" } else { "the tests it holds" };
                     report.receipts.push(format!("{id} {word}: receipt {} holds ({stands}, {} tests).", &receipt.id()[..12], receipt.tests.len()));
+                    report.held += receipt.tests.len();
+                    report.inventory += receipt.tests.len();
                 }
                 (_, why) => {
                     missing += 1;

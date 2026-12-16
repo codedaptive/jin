@@ -17,11 +17,16 @@ pub struct Refused {
     pub messages: Vec<String>,
     pub findings: Vec<String>,
     pub tracer_fault: bool,
+    /// The error of a listing that failed for good (a build that does not compile): listing stopped there. Its source
+    /// is among `failed` and its cause among `messages`, so the caller records the failure before it returns this.
+    pub fatal: Option<String>,
 }
 
 /// The tests of every runner's roots. A source with a stored inventory whose registration still matches every
 /// row is answered from it; any other is listed again and the new inventory recorded. Also returns the sources
-/// listed again and a single finding naming ignored tests across all sources.
+/// listed again and a single finding naming ignored tests across all sources. A listing that fails for good stops
+/// listing: its source is failed and its error is `Refused::fatal`, which the caller returns once it has recorded the
+/// failure; Err only when Jin cannot run (`4:`).
 pub fn discover_all<'a>(
     configs: &[RunnerConfig],
     select: &dyn Fn(&str) -> &'a dyn Runner,
@@ -46,7 +51,7 @@ pub fn discover_all<'a>(
         }
     }
     prebuild(&to_build);
-    for runner in configs {
+    'listing: for runner in configs {
         for root in runner.roots.iter().map(|r| &r.path) {
             let source = format!("{}:{root}", runner.name);
             let matching = found_stored.remove(&source).flatten();
@@ -57,7 +62,10 @@ pub fn discover_all<'a>(
                         Ok(found) => found,
                         Err(ListingError::Fatal(error)) => {
                             if error.starts_with("4:") { return Err(error); }
-                            return Err(gone_files(current, db, &db.inventories_of(&source)?, error));
+                            refused.failed.push(source.clone());
+                            refused.messages.push(format!("{source}: {}", error.trim_start_matches("3:")));
+                            refused.fatal = Some(gone_files(current, db, &db.inventories_of(&source)?, error));
+                            break 'listing;
                         }
                         Err(ListingError::Pending { message, tracer_fault, mut tests }) => {
                             refused.failed.push(source.clone());

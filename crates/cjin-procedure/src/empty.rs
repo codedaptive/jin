@@ -9,9 +9,11 @@ impl Run<'_> {
     /// that level, that a listing made for that node and level holds, and in which no listing names a test: the
     /// file, its level, the listings, and the usual causes. Empty when there is none. A file of another node or of
     /// another level is not judged here, nor one no listing for its node and level holds, nor one such a listing
-    /// failed for.
+    /// failed for, nor one inside a test target a listed test belongs to as a whole (Ting could not place it in a
+    /// file, ruling 81: it may be written in this one).
     pub(crate) fn empty_declared(&self) -> Vec<String> {
         let listed: BTreeSet<&str> = self.listed.values().flatten().map(|l| l.file.as_str()).collect();
+        let targets: Vec<String> = listed.iter().filter_map(|f| f.strip_suffix('/')).map(String::from).collect();
         let mut judged = BTreeSet::new();
         let mut lines = Vec::new();
         for ((id, level), changed) in &self.scope.changed {
@@ -19,7 +21,7 @@ impl Run<'_> {
                 continue;
             }
             for file in changed.files.iter().filter(|file| self.scope.owns(id, level, file)) {
-                if !judged.insert(file) || self.scope.states.file(file) == ABSENT || listed.contains(file.as_str()) {
+                if !judged.insert(file) || self.scope.states.file(file) == ABSENT || listed.contains(file.as_str()) || within(&targets, file) {
                     continue;
                 }
                 let holding: Vec<&String> = self.wants.get(&(id.clone(), level.clone())).into_iter().flatten()

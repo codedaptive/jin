@@ -69,3 +69,4 @@ declare their level; `record` is the first proof, a full run, after which each p
 | trial 3 | Each defect of TRIAL-3.md, done again as the tester did it, with what rulings 81 to 85 say | `trial3::*`, `review_k12_swift::*`, `review_k12_cargo::*` |
 | k12 review | Its procedure items that need git's bytes and a real listing: a verified declaration only, a declaration moved to another level, a plan right after a failed `init` | `review_k12::*` |
 | k12 review, Swift | Ruling 82 (init and prove through the runner root's manifest, never a nested one), a source in a new subfolder of a target picks its tests, a file added where the target excludes picks none | `review_k12_swift::*` |
+| k13 review | Its procedure items end to end: undeclared Python and integration test files refused by a plan, a Cargo compile failure recorded by `prove` and `init`, a declaration moved to a level with no receipt, `tests-for` by the latest real placement | `review_k13::*` |

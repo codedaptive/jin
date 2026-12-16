@@ -21,12 +21,11 @@ pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<Strin
         &ctx.config.runners, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, &store,
     );
     runners.finish();
-    let (tests, _, _, refused) = match found {
-        Ok(found) => found,
-        Err(e) if e.starts_with("4:") => return Err(e),
-        Err(e) => return Ok((BTreeSet::new(), vec![format!("a runner's listing failed: {e}")])),
-    };
+    let (tests, _, _, refused) = found?;
     remember(&ctx, &refused)?;
+    if let Some(fatal) = &refused.fatal {
+        return Ok((BTreeSet::new(), vec![format!("a runner's listing failed: {fatal}")]));
+    }
     let mut files = BTreeSet::new();
     for case in tests {
         if matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "doc") {

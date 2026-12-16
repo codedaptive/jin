@@ -66,8 +66,10 @@ fn failed_listing_keeps_its_error_after_the_test_of_a_deleted_file() {
     let err = discover_all(&configs, &|_| &fault, &|_| {}, &|_| "-".into(), &db).unwrap_err();
     assert_eq!(err, "4:trace lost");
     let runner = Fake { listing_error: Some(cjin_runner::ListingError::Fatal("build failed: missing feature".into())), ..Default::default() };
-    let err = discover_all(&configs, &|_| &runner, &|_| {}, &|_| "-".into(), &db).unwrap_err();
-    assert_eq!(err, "1:r:t tests p/a.py, which no longer exists. Delete the test or point it at the new file.\nbuild failed: missing feature");
+    let (_, _, _, refused) = discover_all(&configs, &|_| &runner, &|_| {}, &|_| "-".into(), &db).unwrap();
+    assert_eq!(refused.fatal.as_deref(), Some("1:r:t tests p/a.py, which no longer exists. Delete the test or point it at the new file.\nbuild failed: missing feature"));
+    assert_eq!(refused.failed, ["r:p"]);
+    assert_eq!(refused.messages, ["r:p: build failed: missing feature"]);
 }
 
 #[test]

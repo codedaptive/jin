@@ -1,6 +1,6 @@
 //! A test file whose only edit is its declaration line (rulings 75 and 83).
 use crate::World;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 /// The files of `edits` (each a file with its state before and now, as `FileStates` writes them) that went from the
 /// one to the other by their declaration line alone (ruling 75): the line added, or given another level, among the
@@ -9,16 +9,16 @@ use std::collections::{BTreeMap, BTreeSet};
 /// files that differ (ruling 83); the earlier bytes of all of them are read from git at once, and so are the bytes now
 /// of those the worktree leaves out; the others are read from disk. A file is left out whenever either state cannot be
 /// read, it is new or gone, or its mode changed.
-/// With `relevel` false, a file whose declaration names another level now is not among them: its tests moved from one
-/// level to another, which a receipt holding them must see (k12 review).
-pub(crate) fn declaration_only(world: &World, edits: &[(String, String, String)], relevel: bool) -> BTreeSet<String> {
+/// Each is given with whether its declaration names another level now: its tests moved from one level to another,
+/// which a receipt holding them must see (k12 review), and the level they moved to must pick (k13 review).
+pub(crate) fn declaration_edits(world: &World, edits: &[(String, String, String)]) -> BTreeMap<String, bool> {
     let edits: Vec<(&String, &str, &str)> = edits.iter().filter_map(|(file, before, now)| {
         let (old_id, old_mark) = split(before);
         let (new_id, new_mark) = split(now);
         (!old_id.is_empty() && !new_id.is_empty() && old_mark == new_mark && old_id != new_id).then_some((file, old_id, new_id))
     }).collect();
     if edits.is_empty() {
-        return BTreeSet::new();
+        return BTreeMap::new();
     }
     let mut on_disk: BTreeMap<&String, Vec<u8>> = BTreeMap::new();
     let mut ids: Vec<String> = Vec::new();
@@ -32,13 +32,15 @@ pub(crate) fn declaration_only(world: &World, edits: &[(String, String, String)]
         }
     }
     let blobs = world.repo.blobs(world.top, &ids);
-    edits.into_iter().filter(|(file, old_id, new_id)| {
-        let new = on_disk.get(file).or_else(|| blobs.get(*new_id));
-        match (blobs.get(*old_id), new) {
-            (Some(old), Some(new)) => only_declaration(old, new, relevel),
-            _ => false,
+    edits.into_iter().filter_map(|(file, old_id, new_id)| {
+        let new = on_disk.get(file).or_else(|| blobs.get(new_id))?;
+        let old = blobs.get(old_id)?;
+        if only_declaration(old, new, false) {
+            Some((file.clone(), false))
+        } else {
+            only_declaration(old, new, true).then(|| (file.clone(), true))
         }
-    }).map(|(file, _, _)| file.clone()).collect()
+    }).collect()
 }
 
 /// Whether `new` is `old` with a declaration line added or (with `relevel`) its level changed, and nothing else: with

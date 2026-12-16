@@ -5,3 +5,4 @@ cargo-target/
 node_modules/
 .codegraph/
 .cargo-gate.lock
+.claude/
