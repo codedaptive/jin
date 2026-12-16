@@ -12,14 +12,15 @@ use cjin_report::Report;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// How a node at a level stands before anything runs: its receipt holds (by its id), or these tests are picked.
+#[derive(Clone)]
 pub(crate) enum Decision {
     Holds(String),
     Picked(Selection),
 }
 
 /// One proof under way: what it works over and asks for, its scope, each node and level's decision, what each runner
-/// root listed, the estimates of the tests run so far, the product files already reported, and what it leaves its
-/// caller.
+/// root listed, the tests of each node and level judged before anything runs, the product files already reported,
+/// and what it leaves its caller.
 pub(crate) struct Run<'a> {
     pub world: &'a World<'a>,
     pub ask: &'a Ask,
@@ -30,7 +31,8 @@ pub(crate) struct Run<'a> {
     pub listed: BTreeMap<String, Vec<Listed>>,
     /// The tests a refused listing left without a result.
     pub unlisted: Vec<cjin_cases::TestCase>,
-    pub spent: Vec<i64>,
+    /// Each picked node and level's tests judged against their stored results, before anything runs.
+    pub prepared: BTreeMap<(String, String), crate::stored::Stored>,
     pub product: BTreeSet<String>,
     pub proved: Proved,
     /// A listing named a test of a file that no longer exists.
@@ -49,16 +51,18 @@ pub(crate) struct Run<'a> {
 /// the top zone level, and, when the level asked is above the zones, the repository node. First each node and level
 /// is decided: a receipt that matches its code and still holds is trusted (with `full`, only one that stands for
 /// every test); otherwise its tests are picked. Then the runner roots the picks need are listed, once each; an
-/// undeclared test file the change reaches is refused here, before anything runs. Then each node climbs its levels:
-/// the picked tests are answered from stored results or run, and the receipt is written when every test of the level
-/// holds; a level that does not hold blocks the levels above it, and so does a runner root it needed whose listing
-/// failed. A receipt the store refuses makes the exit non-zero. With `plan`, the decisions are reported and nothing
-/// is listed, run or written. Err `3:` when Jin refuses, with the cause and the fix; `4:` when it cannot run.
+/// undeclared test file the change reaches is refused here, before anything runs. Each picked level's tests are judged
+/// against their stored results, and the size of what will run is said at once (ruling 48). Then each node climbs its
+/// levels: the picked tests are answered from stored results or run, and the receipt is written when every test of the
+/// level holds; a level that does not hold blocks the levels above it, and so does a runner root it needed whose
+/// listing failed. A receipt the store refuses makes the exit non-zero. With `plan`, the decisions and the size known
+/// without listing are reported and nothing is listed, run or written. Err `3:` when Jin refuses, with the cause and
+/// the fix; `4:` when it cannot run.
 pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, String> {
     let scope = Scope::open(world, ask, &mut report.findings)?;
     let unsettled = if scope.changed.is_empty() { BTreeSet::new() } else { world.store.unsettled().map_err(|e| format!("4:{e}"))? };
     let mut run = Run {
-        world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), spent: Vec::new(), product: BTreeSet::new(),
+        world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), prepared: BTreeMap::new(), product: BTreeSet::new(),
         proved: Proved::default(), gone: false, wants: BTreeMap::new(), failed: BTreeSet::new(), refused: false, unsettled,
     };
     let result = run.walk(report);
@@ -100,6 +104,9 @@ impl Run<'_> {
         }
         if self.ask.plan {
             self.plan(report);
+            if !self.decided.is_empty() {
+                report.size = Some(self.plan_size()?);
+            }
             return Ok(());
         }
         let picks: Vec<(String, String, Selection)> = self.decided.iter()
@@ -107,6 +114,16 @@ impl Run<'_> {
             .collect();
         let borrowed: Vec<(String, String, &Selection)> = picks.iter().map(|(i, l, s)| (i.clone(), l.clone(), s)).collect();
         self.list(&borrowed, report)?;
+        for (id, level) in self.order.clone() {
+            let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())).cloned() else { continue };
+            if self.failed_for(&id, &level).is_none() {
+                let stored = self.prepare(&id, &level, &picked, report)?;
+                self.prepared.insert((id, level), stored);
+            }
+        }
+        let size = self.size()?;
+        (self.world.say)(&size);
+        report.size = Some(size);
         let mut tops = Vec::new();
         let mut blocked = Vec::new();
         for (id, levels) in nodes.iter().filter(|(id, _)| id != ROOT) {

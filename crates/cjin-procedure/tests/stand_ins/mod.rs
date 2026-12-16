@@ -57,6 +57,16 @@ pub struct Repo {
     /// (`a` unless set).
     pub roots: Vec<String>,
     pub cargo_roots: Vec<String>,
+    /// How many file runs a proof may start before `ready` says no time is left (no bound when None), and the file
+    /// runs at once.
+    pub budget: Option<usize>,
+    pub jobs: usize,
+    /// A test whose run kills the proof (its runner panics, as a killed process would end it).
+    pub kill: Option<String>,
+    /// The most file runs under way at once, across proofs.
+    pub peak: std::sync::atomic::AtomicUsize,
+    /// What each proof said before its report, in order, across proofs.
+    pub said: Mutex<Vec<String>>,
     /// The files each test probes for existence (`stat`), besides what it reads.
     pub probes: BTreeMap<String, Vec<String>>,
     /// The runner roots (`runner:root`) listed, in order, across proofs.
@@ -81,6 +91,7 @@ impl Repo {
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(),
             outside: BTreeMap::new(), refuse: false, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], probes: BTreeMap::new(),
+            budget: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(),
             store: Memory::default(),
         }
     }
@@ -106,17 +117,23 @@ impl Repo {
         let repo = repo_fake::Fake(
             Default::default(), FileStates(self.states.clone()), [("HEAD".to_string(), FileStates(self.base.clone()))].into(),
         );
-        let runners = Fakes { results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), listed: &self.listed };
+        let runners = Fakes {
+            results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), listed: &self.listed,
+            kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(),
+        };
         let mut disk = self.states.clone();
         disk.retain(|file, _| !self.sparse.contains(file));
         let rows = States(disk, PathBuf::from("/repo"), self.outside.clone());
         let refusing = refusing::Refusing(&self.store);
         let store: &dyn cjin_store::Store = if self.refuse { &refusing } else { &self.store };
+        let ready = |_: std::time::Duration| self.budget.is_none_or(|budget| runners.started.load(std::sync::atomic::Ordering::SeqCst) < budget);
         let world = World {
             top: Path::new("/repo"), config: &config, store, ting: &ting, repo: &repo, runners: &runners,
-            rows: &rows, platform: "test", ready: &|| true,
+            rows: &rows, platform: "test", ready: &ready, say: &|line: &str| self.said.lock().unwrap().push(line.to_string()),
         };
-        let ask = Ask { level: level.into(), zone: zone.map(String::from), base: "HEAD".into(), plan, full, because: "asked".into() };
+        let ask = Ask {
+            level: level.into(), zone: zone.map(String::from), base: "HEAD".into(), plan, full, because: "asked".into(), jobs: self.jobs,
+        };
         let mut report = Report::default();
         let proved = prove(&world, &ask, &mut report);
         (report, proved)
@@ -172,12 +189,16 @@ pub fn ran(report: &Report) -> Vec<String> {
 
 /// One runner for both kinds: each root lists the tests whose ids name it, except a `failing` root, whose listing
 /// fails naming no test; a cargo-style test is written in the product file `inline` names. Each listing is noted in
-/// `listed`.
+/// `listed`. A file run takes 20 ms, and the most under way at once is kept in `peak`; the run of `kill` panics.
 struct Fakes<'a> {
     results: BTreeMap<String, Result<TestRun, RunError>>,
     inline: BTreeMap<String, String>,
     failing: Vec<String>,
     listed: &'a Mutex<Vec<String>>,
+    kill: Option<String>,
+    active: std::sync::atomic::AtomicUsize,
+    peak: &'a std::sync::atomic::AtomicUsize,
+    started: std::sync::atomic::AtomicUsize,
 }
 
 impl Runners for Fakes<'_> {
@@ -200,6 +221,15 @@ impl Runner for Fakes<'_> {
     }
 
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
+        use std::sync::atomic::Ordering::SeqCst;
+        if cases.iter().any(|case| self.kill.as_ref() == Some(&case.id)) {
+            panic!("the proof was killed while {} ran", cases[0].id);
+        }
+        self.started.fetch_add(1, SeqCst);
+        let now = self.active.fetch_add(1, SeqCst) + 1;
+        self.peak.fetch_max(now, SeqCst);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        self.active.fetch_sub(1, SeqCst);
         cases.iter().map(|case| self.results.get(&case.id).cloned().unwrap_or_else(|| Err(RunError::unknown(&case.id)))).collect()
     }
 

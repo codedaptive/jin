@@ -1,5 +1,7 @@
 //! Publish completed runs together, keeping result ids aligned with their tests.
 use super::*;
+use cjin_report::Ran;
+use cjin_rows::registration_key;
 
 pub(super) struct Completed<'a> {
     pub case: &'a TestCase,
@@ -26,6 +28,9 @@ impl Completed<'_> {
     /// Only committed results enter the report. Move the rows instead of copying every path.
     fn report(self, report: &mut Report, result_id: String) {
         let Self { case, why, mut run } = self;
+        if run.outcome == "pass" {
+            run.output = String::new();
+        }
         if let Some((_, _, members)) = run.group {
             run.rows.extend(members);
         }
@@ -56,15 +61,16 @@ fn publish(db: &dyn Observations, saved: &[SavedRun]) -> (Vec<String>, Result<()
     (ids, Err(error))
 }
 
-/// Keep a completed prefix even if a later launch refused or failed.
+/// Saves one file run's completed tests together, keeping a saved prefix when a later one is refused. A passing
+/// run's output is not kept in the report once saved: the report prints only the output of a run that did not pass.
 pub(super) fn record(
-    batch: &mut Batch, db: &dyn Store, platform: &str, report: &mut Report, mut runs: Vec<Completed>,
+    launch: &Launch, db: &dyn Store, platform: &str, report: &mut Report, mut runs: Vec<Completed>,
 ) -> Result<(), String> {
     if runs.is_empty() { return Ok(()); }
     for done in &mut runs {
-        let file = batch.file(done.case);
-        let candidate = done.run.input_gap > 0 || batch.candidates.contains(&file);
-        done.run.rows.push(cjin_rows::Row::isolation(&file, &batch.per_case, candidate));
+        let file = launch.file(done.case);
+        let candidate = done.run.input_gap > 0 || launch.candidates.contains(&file);
+        done.run.rows.push(cjin_rows::Row::isolation(&file, &launch.per_case, candidate));
     }
     let keys: Vec<_> = runs.iter().map(|done| {
         let mut key = registration_key(&done.run.rows);
@@ -79,8 +85,8 @@ pub(super) fn record(
     let mut findings = Vec::new();
     let mut candidates = std::collections::BTreeSet::new();
     for Completed { case, run, .. } in &runs {
-        if run.input_gap > 0 && candidates.insert(batch.file(case)) {
-            let file = batch.file(case);
+        if run.input_gap > 0 && candidates.insert(launch.file(case)) {
+            let file = launch.file(case);
             let message = format!("{file} is a per-case candidate. At least one case used {} fewer inputs than the file union. Jin will retry cases separately on the next change. To require this on every machine, set [feedback] per_case = [{file:?}].", run.input_gap);
             findings.push(Finding::Feedback { kind: "per_case", tests: std::slice::from_ref(&case.id), message });
         }

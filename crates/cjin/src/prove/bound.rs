@@ -1,0 +1,61 @@
+//! The caller's bound on one `prove` (ruling 49): `--within`, counted from the start of the invocation.
+use super::ProveArgs;
+use cjin_report::Report;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+/// The bound, if any, the start of the invocation, when the first test file was launched, and the time the first
+/// launch `ready` turned down needed.
+pub(super) struct Bound {
+    within: Option<Duration>,
+    started: Instant,
+    first: OnceLock<Duration>,
+    denied: Mutex<Option<Duration>>,
+}
+
+impl Bound {
+    pub(super) fn new(within: Option<Duration>, started: Instant) -> Bound {
+        Bound { within, started, first: OnceLock::new(), denied: Mutex::new(None) }
+    }
+
+    /// Whether a launch needing `need` (its run and its save) finishes within the bound; always yes with none.
+    pub(super) fn ready(&self, need: Duration) -> bool {
+        let elapsed = self.started.elapsed();
+        let ok = self.within.is_none_or(|within| elapsed + need <= within);
+        if ok {
+            self.first.get_or_init(|| elapsed);
+        } else {
+            self.denied.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert(need);
+        }
+        ok
+    }
+
+    /// Says when the first test file was launched and how many file runs started. With tests left to run (exit 5):
+    /// when nothing could be launched within the bound, says why and exits 4 instead of asking to be repeated;
+    /// otherwise names the same command to repeat. A failure or a refusal has already outranked 5.
+    pub(super) fn close(&self, args: &ProveArgs, launched: usize, report: &mut Report) {
+        if let Some(first) = self.first.get().filter(|_| launched > 0) {
+            report.findings.push(format!(
+                "the first test file was launched {:.1} s after the start; {launched} file runs started in this invocation.",
+                first.as_secs_f64()
+            ));
+        }
+        if report.exit != 5 {
+            return;
+        }
+        let denied = *self.denied.lock().unwrap_or_else(|e| e.into_inner());
+        if let (Some(within), Some(need), 0) = (self.within, denied, launched) {
+            report.exit = 4;
+            report.findings.push(format!(
+                "--within {} s left no time to launch a test: {:.1} s had gone on reading, listing and building, and the first \
+                 test file needs about {} s to run and be saved (its tests' stored durations, or the 30 s limit on a run \
+                 when one has none). Nothing was launched, so the same command could stop at the same place: give a larger \
+                 --within, or none.",
+                within.as_secs(), self.started.elapsed().as_secs_f64(), need.as_secs()
+            ));
+            return;
+        }
+        let words: Vec<String> = args.words.iter().map(|w| if w.contains(char::is_whitespace) { format!("{w:?}") } else { w.clone() }).collect();
+        report.findings.push(format!("{} tests are left to run; repeat: cjin prove {}", report.remaining, words.join(" ")));
+    }
+}

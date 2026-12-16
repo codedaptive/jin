@@ -1,7 +1,7 @@
 //! Run an individual command and register the files it used.
 use super::Execution;
 use cjin_cases::{TestCase, TestKind};
-use cjin_limits::TEST_DEADLINE;
+use cjin_runner::TEST_DEADLINE;
 use cjin_outcome::{cargo_outcome, pytest_outcome};
 use cjin_rows::{session, Row, DECL, ENV};
 use cjin_runner::{RunError, TestRun};

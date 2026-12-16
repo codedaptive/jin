@@ -1,6 +1,6 @@
 // codechi:test rit
 //! Compare the serial and concurrent paths with identical test responses.
-use cjin_batch::Batch;
+use cjin_launch::Launch;
 use cjin_cases::{TestCase, TestKind};
 use cjin_report::Report;
 use cjin_rows::{Row, WT};
@@ -34,12 +34,12 @@ fn response(case: &TestCase) -> Result<TestRun, RunError> {
 fn concurrent_results_match_serial_in_plan_order_even_with_a_refusal() {
     let collect = |jobs| {
         let db = Memory::default();
-        let mut batch = Batch::default();
+        let mut launch = Launch::default();
         let mut report = Report::default();
         let barrier = Barrier::new(jobs);
         let active = AtomicUsize::new(0);
         let peak = AtomicUsize::new(0);
-        batch.run(&db, "host", &cases(), &mut report, jobs, || true, |unit| {
+        launch.run(&db, "host", &cases(), &mut report, jobs, |_| true, |unit| {
             let case = unit[0];
             peak.fetch_max(active.fetch_add(1, SeqCst) + 1, SeqCst);
             barrier.wait();
@@ -62,7 +62,7 @@ fn an_edit_keeps_in_flight_results_and_later_launches() {
     let db = Memory::default();
     let mut report = Report::default();
     let barrier = Barrier::new(3);
-    Batch::default().run(&db, "host", &cases(), &mut report, 3, || true, |unit| {
+    Launch::default().run(&db, "host", &cases(), &mut report, 3, |_| true, |unit| {
         let case = unit[0];
         if case.id.as_str() <= "p:2" {
             barrier.wait();
@@ -85,12 +85,11 @@ fn an_edit_keeps_in_flight_results_and_later_launches() {
 }
 
 #[test]
-fn the_wall_is_checked_for_each_launch() {
+fn the_time_left_is_checked_for_each_launch() {
     let mut report = Report::default();
-    let mut permits = 2;
-    Batch::default().run(&Memory::default(), "host", &cases(), &mut report, 3, || {
-        permits -= 1;
-        permits >= 0
+    let permits = std::sync::atomic::AtomicI32::new(2);
+    Launch::default().run(&Memory::default(), "host", &cases(), &mut report, 3, |_| {
+        permits.fetch_sub(1, std::sync::atomic::Ordering::SeqCst) > 0
     }, |unit| response(unit[0]).map(|run| vec![run])).unwrap();
     assert_eq!(report.ran.len(), 2);
     assert_eq!(report.remaining, 4);
@@ -102,7 +101,7 @@ fn only_programs_seen_before_a_stop_are_learned() {
     let db = Memory::default();
     let mut report = Report::default();
     let barrier = Barrier::new(3);
-    let result = Batch::default().run(&db, "host", &cases()[..3], &mut report, 3, || true, |unit| {
+    let result = Launch::default().run(&db, "host", &cases()[..3], &mut report, 3, |_| true, |unit| {
         let case = unit[0];
         barrier.wait();
         if case.id == "p:1" {
@@ -125,7 +124,7 @@ fn a_recurring_refusal_keeps_the_listing_diagnosis_and_allows_parallel_peers() {
         pending: vec![listing.clone()], refusal: Some("listing refused".into()), ..Default::default()
     };
     let inputs = vec![Row::new(WT, "switch", "on")];
-    Batch::default().run(&db, "host", &cases, &mut report, 3, || true, |unit| {
+    Launch::default().run(&db, "host", &cases, &mut report, 3, |_| true, |unit| {
         let case = unit[0];
         if case.id == "p:2" {
             return Err(RunError::Pending {

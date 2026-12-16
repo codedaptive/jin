@@ -7,6 +7,7 @@ use cjin_store::Store;
 use cjin_ting::Ting;
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::time::Duration;
 
 /// The runners of one invocation, by kind, and the preparation a selection needs before it runs.
 pub trait Runners: Sync {
@@ -23,7 +24,9 @@ pub trait Runners: Sync {
 }
 
 /// Everything one proof reads and writes through: the worktree's top, `jin.toml`, the store, Ting, the repository,
-/// the runners, the rows' current state, this platform, and whether another test may still start.
+/// the runners, the rows' current state, this platform; `ready`, asked before each launch whether the time that run
+/// needs is left (always yes unless the caller bounds the call, ruling 49); and `say`, which prints a line at once,
+/// before the report (the size of a proof, ruling 48).
 pub struct World<'a> {
     pub top: &'a Path,
     pub config: &'a JinConfig,
@@ -33,5 +36,6 @@ pub struct World<'a> {
     pub runners: &'a dyn Runners,
     pub rows: &'a (dyn RowSource + Sync),
     pub platform: &'a str,
-    pub ready: &'a (dyn Fn() -> bool + Sync),
+    pub ready: &'a (dyn Fn(Duration) -> bool + Sync),
+    pub say: &'a (dyn Fn(&str) + Sync),
 }

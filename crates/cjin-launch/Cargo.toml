@@ -1,5 +1,5 @@
 [package]
-name = "cjin-batch"
+name = "cjin-launch"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

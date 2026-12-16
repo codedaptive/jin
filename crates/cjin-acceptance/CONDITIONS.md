@@ -15,7 +15,7 @@ declare their level; `record` is the first proof, a full run, after which each p
 | Deleting production source names the stranded test and file | `selection::deleted_source_names_the_stranded_test` |
 | Removing a test drops its ID | `selection::removed_test_leaves_the_inventory` |
 | A runtime data edit selects the reader | `runtime::changed_data_reruns_only_its_reader` |
-| 61 new tests run 60 and exit 5, then 1 with the 60 answered | `batches::sixty_one_new_tests_run_in_two_proofs` |
+| 61 new tests all run in one proof (no cap, ruling 47) | `no_cap::sixty_one_new_tests_run_in_one_proof` |
 | Tracer startup failure refuses before execution | `runtime::tracer_start_failure_refuses_before_test_execution` |
 | An edit during a run discards its observation | `runtime::editing_an_input_during_the_run_refuses_the_result` |
 | File lookup returns the reader and its result ID | `selection::tests_for_returns_only_the_matching_reader` |

@@ -30,7 +30,6 @@ A zero in an adapter or stand-in means the shared suite exercises it. Each crate
 | [cjin-evaluator](../cjin-evaluator/CONDITIONS.md) | Implementation | 12 | 16 |
 | [cjin-execution](../cjin-execution/CONDITIONS.md) | Logic | 3 | 5 |
 | [cjin-feedback](../cjin-feedback/CONDITIONS.md) | Pure logic | 2 | 4 |
-| [cjin-limits](../cjin-limits/CONDITIONS.md) | Pure logic | 2 | 1 |
 | [cjin-outcome](../cjin-outcome/CONDITIONS.md) | Pure logic | 2 | 2 |
 | [cjin-procedure](../cjin-procedure/CONDITIONS.md) | Logic | 13 | 11 |
 | [cjin-receipt](../cjin-receipt/CONDITIONS.md) | Pure logic | 6 | 2 |

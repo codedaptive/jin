@@ -5,11 +5,10 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-cjin-batch = { path = "../cjin-batch" }
+cjin-launch = { path = "../cjin-launch" }
 cjin-cases = { path = "../cjin-cases" }
 cjin-diff = { path = "../cjin-diff" }
 cjin-discovery = { path = "../cjin-discovery" }
-cjin-limits = { path = "../cjin-limits" }
 cjin-nodes = { path = "../cjin-nodes" }
 cjin-repo = { path = "../cjin-repo" }
 cjin-report = { path = "../cjin-report" }

@@ -7,7 +7,6 @@ publish.workspace = true
 [dependencies]
 cjin-tree = { path = "../cjin-tree" }
 cjin-cases = { path = "../cjin-cases" }
-cjin-limits = { path = "../cjin-limits" }
 cjin-outcome = { path = "../cjin-outcome" }
 cjin-rows = { path = "../cjin-rows" }
 cjin-runner = { path = "../cjin-runner" }

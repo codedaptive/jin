@@ -1,8 +1,10 @@
-//! Workers own their traces. Only the calling thread publishes results, in plan order.
+//! Workers own their traces. Only the calling thread saves results, file run by file run, in order.
 use cjin_cases::TestCase;
 use cjin_runner::{RunError, TestRun};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Mutex};
+use std::time::Duration;
 
 type Attempt = Result<TestRun, RunError>;
 type Job<'a> = Vec<&'a TestCase>;
@@ -12,24 +14,28 @@ fn stops(error: &RunError) -> bool {
     matches!(error, RunError::Fatal(_))
 }
 
-/// Drain the pool before a nested build. Check the wall before every launch, including retries.
+/// Runs `units` (each a file's tests, run together), `jobs` at once, a unit needing the workers to itself (one of
+/// `exclusive`) alone. Before every launch, each one-at-a-time retry included, `ready` is asked whether the time the
+/// run needs (`need`) is left; a no stops every worker before its next launch. `publish` gets each unit's attempts
+/// (None for a test never launched) by the unit's place, in order, as soon as it and every unit before it finished;
+/// false from it stops the launches.
 pub(super) fn schedule(
     units: &[Job],
     jobs: usize,
     exclusive: &BTreeSet<String>,
-    ready: impl FnMut() -> bool + Send,
+    need: impl Fn(&[&TestCase]) -> Duration + Sync,
+    ready: impl Fn(Duration) -> bool + Sync,
     run: impl Fn(&[&TestCase]) -> Result<Vec<TestRun>, RunError> + Sync,
-    mut publish: impl FnMut(usize, Option<Attempt>) -> bool,
+    mut publish: impl FnMut(usize, Vec<Option<Attempt>>) -> bool,
 ) {
     let alone = |job: &Job| jobs <= 1 || job.iter().any(|case| exclusive.contains(&case.id));
     let mut offset = 0;
-    let ready = Mutex::new(ready);
     for group in units.chunk_by(|a, b| alone(a) == alone(b)) {
         let width = if alone(&group[0]) { 1 } else { jobs.min(group.len()) };
         let queue = Mutex::new(group.iter().enumerate());
-        let stopped = std::sync::atomic::AtomicBool::new(false);
-        let stop = || stopped.store(true, std::sync::atomic::Ordering::Release);
-        let permit = || !stopped.load(std::sync::atomic::Ordering::Acquire) && ready.lock().unwrap()();
+        let stopped = AtomicBool::new(false);
+        let stop = || stopped.store(true, Ordering::Release);
+        let permit = |unit: &[&TestCase]| !stopped.load(Ordering::Acquire) && ready(need(unit));
         let complete = std::thread::scope(|scope| {
             let (send, receive) = mpsc::channel();
             for _ in 0..width {
@@ -37,7 +43,7 @@ pub(super) fn schedule(
                 scope.spawn(move || loop {
                     let Some((index, unit)) = ({
                         let mut next = queue.lock().unwrap();
-                        next.next().filter(|_| { if permit() { true } else { stop(); false } })
+                        next.next().filter(|(_, unit)| if permit(unit) { true } else { stop(); false })
                     }) else { return };
                     let results = match run(unit) {
                         Ok(runs) if runs.len() == unit.len() => runs.into_iter().map(Ok).collect(),
@@ -47,7 +53,7 @@ pub(super) fn schedule(
                         _ => {
                             let mut isolated = Vec::new();
                             for case in unit {
-                                if !permit() { stop(); break; }
+                                if !permit(std::slice::from_ref(case)) { stop(); break; }
                                 let attempt = run(&[case]).and_then(|mut runs| {
                                     if runs.len() == 1 { Ok(runs.remove(0)) } else { Err(RunError::unknown(&case.id)) }
                                 });
@@ -68,18 +74,15 @@ pub(super) fn schedule(
             for (index, results) in receive {
                 done.insert(index, results);
                 while let Some(results) = done.remove(&next) {
-                    // The wall may interrupt isolated retries while a later file already finished.
-                    // Leave gaps pending without losing those completed observations.
-                    let mut attempts = results.into_iter();
-                    for _ in &group[next] {
-                        if !publish(offset, attempts.next()) { stop(); return false; }
-                        offset += 1;
-                    }
+                    let mut attempts: Vec<Option<Attempt>> = results.into_iter().map(Some).collect();
+                    attempts.resize_with(group[next].len(), || None);
+                    if !publish(offset + next, attempts) { stop(); return false; }
                     next += 1;
                 }
             }
-            next == group.len() && !stopped.load(std::sync::atomic::Ordering::Acquire)
+            next == group.len() && !stopped.load(Ordering::Acquire)
         });
         if !complete { return; }
+        offset += group.len();
     }
 }

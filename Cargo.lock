@@ -209,7 +209,6 @@ name = "cjin"
 version = "2.0.11"
 dependencies = [
  "ccsrv-db",
- "cjin-batch",
  "cjin-cases",
  "cjin-config",
  "cjin-diff",
@@ -217,7 +216,7 @@ dependencies = [
  "cjin-evaluator",
  "cjin-execution",
  "cjin-feedback",
- "cjin-limits",
+ "cjin-launch",
  "cjin-nodes",
  "cjin-procedure",
  "cjin-repo",
@@ -247,18 +246,6 @@ version = "2.0.11"
 dependencies = [
  "serde_json",
  "tempfile",
-]
-
-[[package]]
-name = "cjin-batch"
-version = "2.0.11"
-dependencies = [
- "cjin-cases",
- "cjin-report",
- "cjin-rows",
- "cjin-runner",
- "cjin-store",
- "store-memory",
 ]
 
 [[package]]
@@ -312,7 +299,6 @@ version = "2.0.11"
 dependencies = [
  "cjin-cases",
  "cjin-evaluator",
- "cjin-limits",
  "cjin-outcome",
  "cjin-rows",
  "cjin-runner",
@@ -332,8 +318,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "cjin-limits"
+name = "cjin-launch"
 version = "2.0.11"
+dependencies = [
+ "cjin-cases",
+ "cjin-report",
+ "cjin-rows",
+ "cjin-runner",
+ "cjin-store",
+ "store-memory",
+]
 
 [[package]]
 name = "cjin-nodes"
@@ -350,11 +344,10 @@ version = "2.0.11"
 name = "cjin-procedure"
 version = "2.0.11"
 dependencies = [
- "cjin-batch",
  "cjin-cases",
  "cjin-diff",
  "cjin-discovery",
- "cjin-limits",
+ "cjin-launch",
  "cjin-nodes",
  "cjin-repo",
  "cjin-report",
@@ -436,7 +429,6 @@ dependencies = [
  "cjin-cases",
  "cjin-evaluator",
  "cjin-execution",
- "cjin-limits",
  "cjin-outcome",
  "cjin-rows",
  "cjin-runner",

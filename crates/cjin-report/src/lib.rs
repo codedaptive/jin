@@ -52,14 +52,6 @@ pub struct Ran {
     pub duration_ms: i64,
 }
 
-/// The size and cause of a selection that spans several invocations.
-pub struct Batches {
-    pub tests: usize,
-    pub minutes: f64,
-    pub count: usize,
-    pub files: std::collections::BTreeMap<String, usize>,
-}
-
 /// The whole result of one proof request.
 #[derive(Default)]
 pub struct Report {
@@ -70,7 +62,8 @@ pub struct Report {
     pub remaining: usize,
     /// Tests that still need a result, with the reasons they were selected.
     pub pending: Vec<(TestCase, Vec<String>)>,
-    pub batches: Option<Batches>,
+    /// The size of what the proof runs, or would run with `--plan`, said before anything runs (ruling 48).
+    pub size: Option<String>,
     pub refusal: Option<String>,
     pub findings: Vec<String>,
     pub feedback: Vec<Feedback>,
@@ -86,7 +79,7 @@ impl Report {
     /// The report for a person, in this order: what ran and its outcome; what was answered from a receipt or a stored
     /// result; what was not run and why; what Jin refused and the fix; then the findings and one summary line.
     pub fn text(&self) -> String {
-        let mut lines = Vec::new();
+        let mut lines: Vec<String> = self.size.iter().cloned().collect();
         for r in &self.ran {
             lines.push(format!(
                 "ran {:<5} {:.2}s {}{}",

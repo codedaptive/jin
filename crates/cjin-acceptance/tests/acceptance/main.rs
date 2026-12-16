@@ -32,7 +32,7 @@ macro_rules! both {
 mod selection;
 mod file_recording;
 
-mod batches;
+mod no_cap;
 mod concurrency;
 mod feedback;
 mod graph;

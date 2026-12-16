@@ -64,10 +64,13 @@ fn report_distinguishes_ran_from_disputed_answers() {
 }
 
 #[test]
-fn tracer_faults_then_refusals_then_work_then_failures_then_success() {
+fn tracer_faults_then_refusals_then_failures_then_work_left_then_success() {
     use cjin_report::finish::exit_code;
     let mut report = Report::default();
     assert_eq!(exit_code(&report, false), 0);
+    report.remaining = 1;
+    assert_eq!(exit_code(&report, false), 5);
+    report.remaining = 0;
     let case = TestCase {
         id: "p:x".into(),
         runner: "p".into(),
@@ -76,27 +79,13 @@ fn tracer_faults_then_refusals_then_work_then_failures_then_success() {
     report.answered.push((case, Answer { outcome: "fail".into(), result_id: "r".into(), message: String::new() }));
     assert_eq!(exit_code(&report, false), 1);
     report.remaining = 1;
-    assert_eq!(exit_code(&report, false), 5);
+    assert_eq!(exit_code(&report, false), 1, "a failure outranks work left to run (ruling 49)");
     report.refusal = Some("unseen".into());
     assert_eq!(exit_code(&report, false), 3);
     assert_eq!(exit_code(&report, true), 4);
     report.answered.clear();
     assert_eq!(exit_code(&report, false), 3);
     assert_eq!(exit_code(&report, true), 4);
-}
-
-#[test]
-fn changed_files_orders_by_count_then_name_and_limits_to_ten() {
-    let case = TestCase {
-        id: "p:x".into(),
-        runner: "p".into(),
-        kind: TestKind::Pytest { node: "x".into() },
-    };
-    let inputs = ('a'..='k').map(|c| c.to_string()).collect();
-    let counts = cjin_report::finish::file_counts(&[(case.clone(), inputs), (case, vec!["k".into()])]);
-    assert_eq!(counts.len(), 11);
-    let list = cjin_report::finish::changed_files(&counts);
-    assert_eq!(list, "k (2), a (1), b (1), c (1), d (1), e (1), f (1), g (1), h (1), i (1)");
 }
 
 #[test]
@@ -123,29 +112,17 @@ fn refusal_keeps_counts_findings_and_tests_without_a_result() {
             "tests": [{"test": "p:t", "outcome": "unproven", "result_id": null, "answered": false,
                        "disputed": false, "seconds": 0.0, "why": ["new test"]}],
             "refusal": "cannot proceed", "findings": ["one finding"], "feedback": [],
-            "receipts": [], "not_run": [], "planned": []
+            "receipts": [], "not_run": [], "planned": [], "size": null
         })
     );
 }
 
 #[test]
-fn batch_size_time_count_and_files_are_in_the_json() {
-    let batches = cjin_report::Batches {
-        tests: 11,
-        minutes: 5.5,
-        count: 2,
-        files: [("shared.rs".into(), 11)].into(),
-    };
-    let report = Report {
-        exit: 5,
-        batches: Some(batches),
-        ..Default::default()
-    };
+fn the_size_comes_first_in_the_text_and_is_in_the_json() {
+    let report = Report { size: Some("size: this proof runs 3 tests.".into()), ..Default::default() };
+    assert!(report.text().starts_with("size: this proof runs 3 tests.\n"), "{}", report.text());
     let value: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
-    assert_eq!(
-        value["batches"],
-        serde_json::json!({"tests":11, "minutes":5.5, "count":2, "files":{"shared.rs":11}})
-    );
+    assert_eq!(value["size"], "size: this proof runs 3 tests.");
 }
 
 #[test]

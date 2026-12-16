@@ -11,14 +11,14 @@ use cjin_store::{groups_for, CARGO_EVIDENCE};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The picked tests split into those a stored result answers, those held by a refusal whose inputs are unchanged,
-/// and those that must run (each with why it was picked and its estimated milliseconds); the rows each test that runs
+/// and those that must run (each with why it was picked and its stored duration in milliseconds, if any); the rows each test that runs
 /// adds to its registration, so its result says the code it was recorded at; and one line per test that read files
 /// outside its zone.
 pub(crate) struct Stored {
     pub answered: Vec<(TestCase, Answer)>,
     pub held: Vec<(TestCase, Vec<String>)>,
     pub to_run: Vec<(TestCase, Vec<String>)>,
-    pub estimates: Vec<i64>,
+    pub estimates: Vec<Option<i64>>,
     /// The rows of the registrations that answered, by test.
     pub rows: Vec<(String, Vec<Row>)>,
     /// The files whose cases ran apart last time, from the newest registrations of the tests to run.
@@ -118,7 +118,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
                     retired.push(case.id.clone());
                 }
                 out.candidates.extend(newest.into_iter().flatten().filter_map(|r| r.candidate().map(str::to_owned)));
-                out.estimates.push(regs.duration_ms.get(&case.id).copied().unwrap_or(1000));
+                out.estimates.push(regs.duration_ms.get(&case.id).copied());
                 out.claims.insert(case.id.clone(), claims);
                 out.to_run.push((case, why));
             }

@@ -16,6 +16,7 @@ mod prove;
 mod proven;
 mod scope;
 mod select;
+mod size;
 mod spare;
 mod stored;
 mod world;

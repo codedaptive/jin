@@ -11,7 +11,7 @@ roots = [
     # The command's tests include the path checks in scripts/test_one_tests.sh.
     "crates/cjin",
     "crates/cjin-acceptance",
-    "crates/cjin-batch",
+    "crates/cjin-launch",
     "crates/cjin-cases",
     "crates/cjin-config",
     "crates/cjin-diff",
@@ -19,7 +19,6 @@ roots = [
     "crates/cjin-evaluator",
     "crates/cjin-execution",
     "crates/cjin-feedback",
-    "crates/cjin-limits",
     "crates/cjin-nodes",
     "crates/cjin-outcome",
     "crates/cjin-procedure",
@@ -49,7 +48,7 @@ roots = [
 # pure logic. A crate belongs to the zone whose interface it serves.
 [[zone]]
 name = "model"
-paths = ["crates/cjin-cases", "crates/cjin-config", "crates/cjin-nodes", "crates/cjin-receipt", "crates/cjin-report", "crates/cjin-limits", "crates/cjin-zonemap"]
+paths = ["crates/cjin-cases", "crates/cjin-config", "crates/cjin-nodes", "crates/cjin-receipt", "crates/cjin-report", "crates/cjin-zonemap"]
 
 [[zone]]
 name = "rows"
@@ -77,7 +76,7 @@ paths = ["crates/cjin-ting", "crates/cjin-ting-cli", "crates/ting-fake", "crates
 
 [[zone]]
 name = "procedure"
-paths = ["crates/cjin-procedure", "crates/cjin-discovery", "crates/cjin-batch", "crates/cjin-feedback"]
+paths = ["crates/cjin-procedure", "crates/cjin-discovery", "crates/cjin-launch", "crates/cjin-feedback"]
 
 [[zone]]
 name = "cli"

@@ -1,9 +1,10 @@
 //! One node at one level: trusted by its receipt, or its picked tests answered or run and its receipt written.
 use crate::prove::{Decision, Run};
 use crate::spare::spare;
-use crate::stored::{outside_reads, stored};
+use crate::select::Selection;
+use crate::stored::{outside_reads, stored, Stored};
 use crate::write::{write, Held};
-use cjin_batch::Batch;
+use cjin_launch::Launch;
 use cjin_cases::TestCase;
 use cjin_nodes::ROOT;
 use cjin_report::Report;
@@ -35,14 +36,13 @@ impl Run<'_> {
         if let Some(source) = self.failed_for(id, level) {
             return Ok(Step::Blocked(format!("{level} did not hold in {id} (the listing of {source} failed)")));
         }
+        let stored = match self.prepared.remove(&key) {
+            Some(stored) => stored,
+            None => self.prepare(id, level, &picked, report)?,
+        };
         let changed = self.scope.changed.get(&key).cloned().unwrap_or_default();
-        let (mut cases, doubtful) = self.cases(id, level, &picked, report)?;
-        let doubtful_ids: BTreeSet<String> = doubtful.iter().map(|(case, _)| case.id.clone()).collect();
-        cases.extend(doubtful);
         let files: BTreeMap<String, String> = self.files_of().into_iter().map(|(t, f)| (t.to_string(), f.to_string())).collect();
         let (ran, pending, refusal) = (report.ran.len(), report.pending.len(), report.refusal.clone());
-        let mut stored = stored(world, &self.scope, id, level, &changed, cases, &files, true)?;
-        spare(world, &mut stored, &doubtful_ids)?;
         report.findings.extend(stored.foreign.iter().cloned());
         report.answered.extend(stored.answered.iter().cloned());
         if !stored.held.is_empty() {
@@ -50,7 +50,7 @@ impl Run<'_> {
             report.refusal = Some(report.refusal.take().into_iter().chain(reasons).collect::<Vec<_>>().join("\n"));
             report.pending.extend(stored.held.iter().cloned());
         }
-        self.run_batch(&stored.to_run, &stored.estimates, stored.candidates.clone(), &stored.claims, report)?;
+        self.run_files(&stored.to_run, &stored.estimates, stored.candidates.clone(), &stored.claims, report)?;
         if id != ROOT {
             for ran in &report.ran[ran..] {
                 let read: BTreeSet<String> = ran.rows.iter()
@@ -99,39 +99,57 @@ impl Run<'_> {
         }
     }
 
-    /// Runs `to_run` through the batch, as many as fit this invocation's limits; the rest are left for the next. Each
-    /// run's rows gain its `claims`, so its result says the code it was recorded at.
-    fn run_batch(&mut self, to_run: &[(TestCase, Vec<String>)], estimates: &[i64], candidates: BTreeSet<String>,
+    /// The picked tests of node `id` at `level` judged against their stored results, before anything runs: the
+    /// listed tests it names (`cases`), each answered, held or to run, with ruling 39 applied to the doubtful ones.
+    pub(crate) fn prepare(&mut self, id: &str, level: &str, picked: &Selection, report: &mut Report) -> Result<Stored, String> {
+        let key = (id.to_string(), level.to_string());
+        let changed = self.scope.changed.get(&key).cloned().unwrap_or_default();
+        let (mut cases, doubtful) = self.cases(id, level, picked, report)?;
+        let doubtful_ids: BTreeSet<String> = doubtful.iter().map(|(case, _)| case.id.clone()).collect();
+        cases.extend(doubtful);
+        let files: BTreeMap<String, String> = self.files_of().into_iter().map(|(t, f)| (t.to_string(), f.to_string())).collect();
+        let mut stored = stored(self.world, &self.scope, id, level, &changed, cases, &files, true)?;
+        spare(self.world, &mut stored, &doubtful_ids)?;
+        Ok(stored)
+    }
+
+    /// Runs `to_run`, a file's tests together and `jobs` file runs at once, each launch asking `ready` whether the
+    /// time it needs is left; what is not launched is left pending, for the same command to run next. Nothing is
+    /// prepared or built when not even the first file run has time. Each run's rows gain its `claims`, so its result
+    /// says the code it was recorded at.
+    fn run_files(&mut self, to_run: &[(TestCase, Vec<String>)], durations: &[Option<i64>], candidates: BTreeSet<String>,
         claims: &BTreeMap<String, Vec<Row>>, report: &mut Report) -> Result<(), String> {
         let world = self.world;
-        let all: Vec<i64> = self.spent.iter().chain(estimates).copied().collect();
-        let fit = cjin_limits::fitting(&all).saturating_sub(self.spent.len()).min(to_run.len());
-        let cases = &to_run[..fit];
-        let mut batch = Batch { per_case: world.config.feedback.per_case.iter().cloned().collect(), candidates, ..Batch::default() };
-        if !cases.is_empty() {
-            batch.exclusive = world.runners.prepare(cases)?;
-            for (case, _) in cases {
-                let kind = world.config.runner(&case.runner).map_or("", |r| r.kind.as_str());
-                batch.files.insert(case.id.clone(), world.runners.runner(kind).file_of(case)?);
-            }
-            let (runners, config, ready) = (world.runners, world.config, world.ready);
-            batch.run(world.store, world.platform, cases, report, 1, || ready(), |unit| {
-                let case = unit[0];
-                let runner = config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
-                let mut runs = runners.runner(&runner.kind).run_file(unit)?;
-                for (run, case) in runs.iter_mut().zip(unit) {
-                    run.rows.extend(claims.get(&case.id).into_iter().flatten().cloned());
-                    run.rows.sort();
-                    run.rows.dedup();
-                }
-                Ok(runs)
-            })?;
+        let mut launch = Launch { per_case: world.config.feedback.per_case.iter().cloned().collect(), candidates, ..Launch::default() };
+        launch.durations = to_run.iter().zip(durations).filter_map(|((case, _), ms)| Some((case.id.clone(), (*ms)?))).collect();
+        if to_run.is_empty() {
+            return Ok(());
         }
-        report.pending.extend_from_slice(&to_run[fit..]);
-        report.remaining = report.pending.len();
-        self.spent.extend_from_slice(&estimates[..fit]);
-        self.proved.faults.extend(batch.faults);
-        self.proved.tracer_fault |= batch.tracer_fault;
-        Ok(())
+        if !(world.ready)(launch.first_need(to_run)) {
+            report.pending.extend_from_slice(to_run);
+            report.remaining = report.pending.len();
+            return Ok(());
+        }
+        launch.exclusive = world.runners.prepare(to_run)?;
+        for (case, _) in to_run {
+            let kind = world.config.runner(&case.runner).map_or("", |r| r.kind.as_str());
+            launch.files.insert(case.id.clone(), world.runners.runner(kind).file_of(case)?);
+        }
+        let (runners, config, ready) = (world.runners, world.config, world.ready);
+        let outcome = launch.run(world.store, world.platform, to_run, report, self.ask.jobs.max(1), ready, |unit| {
+            let case = unit[0];
+            let runner = config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
+            let mut runs = runners.runner(&runner.kind).run_file(unit)?;
+            for (run, case) in runs.iter_mut().zip(unit) {
+                run.rows.extend(claims.get(&case.id).into_iter().flatten().cloned());
+                run.rows.sort();
+                run.rows.dedup();
+            }
+            Ok(runs)
+        });
+        self.proved.launched += launch.launched;
+        self.proved.faults.extend(launch.faults);
+        self.proved.tracer_fault |= launch.tracer_fault;
+        outcome
     }
 }

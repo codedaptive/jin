@@ -1,6 +1,6 @@
 // codechi:test rit
 //! The worker queue must isolate incomplete launches.
-use cjin_batch::Batch;
+use cjin_launch::Launch;
 use cjin_cases::{TestCase, TestKind};
 use cjin_report::Report;
 use cjin_runner::{RunError, TestRun};
@@ -14,12 +14,12 @@ fn case(file: &str, index: usize) -> (TestCase, Vec<String>) {
 
 #[test]
 fn configured_cases_and_incomplete_file_reports_use_individual_launches() {
-    let mut batch = Batch::default();
-    batch.per_case.insert("solo.py".into());
+    let mut launch = Launch::default();
+    launch.per_case.insert("solo.py".into());
     let units = [case("pair.py", 1), case("pair.py", 2), case("solo.py", 1), case("solo.py", 2)];
     let mut report = Report::default();
     let calls = Mutex::new(Vec::new());
-    batch.run(&Memory::default(), "test", &units, &mut report, 1, || true, |group| {
+    launch.run(&Memory::default(), "test", &units, &mut report, 1, |_| true, |group| {
         calls.lock().unwrap().push(group.len());
         if group.len() > 1 { return Err(RunError::unknown(&group[0].id)); }
         Ok(vec![passed()])
@@ -36,14 +36,13 @@ fn passed() -> TestRun {
 }
 
 #[test]
-fn wall_during_a_retry_keeps_a_later_completed_file_with_its_own_id() {
+fn time_running_out_during_a_retry_keeps_a_later_completed_file_with_its_own_id() {
     let cases = [case("a.py", 1), case("a.py", 2), case("b.py", 1)];
     let mut report = Report::default();
-    let mut permits = 3;
+    let permits = std::sync::atomic::AtomicI32::new(3);
     let both = std::sync::Barrier::new(2);
-    Batch::default().run(&Memory::default(), "host", &cases, &mut report, 2, || {
-        permits -= 1;
-        permits >= 0
+    Launch::default().run(&Memory::default(), "host", &cases, &mut report, 2, |_| {
+        permits.fetch_sub(1, std::sync::atomic::Ordering::SeqCst) > 0
     }, |group| {
         if group.len() == 2 {
             both.wait();
@@ -57,7 +56,7 @@ fn wall_during_a_retry_keeps_a_later_completed_file_with_its_own_id() {
 }
 
 #[test]
-fn an_edit_in_a_file_holds_only_its_reader_and_the_batch_continues() {
+fn an_edit_in_a_file_holds_only_its_reader_and_the_launches_go_on() {
     use cjin_rows::{Row, WT};
     use cjin_store::{History, Observations};
 
@@ -66,9 +65,9 @@ fn an_edit_in_a_file_holds_only_its_reader_and_the_batch_continues() {
     let inputs = vec![Row::new(WT, "input", "after")];
     let db = Memory::default();
     let mut report = Report::default();
-    let mut batch = Batch::default();
+    let mut launch = Launch::default();
     let calls = Mutex::new(Vec::new());
-    batch.run(&db, "host", &cases, &mut report, 1, || true, |unit| {
+    launch.run(&db, "host", &cases, &mut report, 1, |_| true, |unit| {
         calls.lock().unwrap().push(unit.len());
         if unit.contains(&reader) {
             return Err(RunError::Pending {
@@ -80,7 +79,7 @@ fn an_edit_in_a_file_holds_only_its_reader_and_the_batch_continues() {
     }).unwrap();
 
     assert_eq!(calls.into_inner().unwrap(), [2, 1, 1, 1]);
-    assert_eq!(batch.refused, 1);
+    assert_eq!(launch.refused, 1);
     assert_eq!(report.pending, [(reader.clone(), vec!["edited".into()])]);
     assert_eq!(db.pending_of(std::slice::from_ref(&reader.id)).unwrap()[&reader.id], ("edited".into(), inputs));
     assert_eq!(report.ran.iter().map(|r| &r.case.id).collect::<Vec<_>>(), [&cases[1].0.id, &cases[2].0.id]);

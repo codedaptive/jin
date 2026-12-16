@@ -1,4 +1,6 @@
 //! Listing a source and executing an individual case.
+mod limits;
+pub use limits::{BUILD_DEADLINE, TEST_DEADLINE};
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_rows::Row;
 /// A complete, successful listing of one source: its registration rows and its test ids.
@@ -43,11 +45,11 @@ impl TestRun {
     }
 }
 
-/// A failed attempt has no registration or outcome. Only a local problem can leave the batch running.
+/// A failed attempt has no registration or outcome. Only a local problem lets the other launches go on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RunError {
     Fatal(String),
-    /// The batch must save these program identities in plan order before retrying the test.
+    /// The launcher must save these program identities in plan order before retrying the test.
     Learned(Vec<String>),
     Pending {
         message: String,

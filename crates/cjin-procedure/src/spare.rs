@@ -58,22 +58,7 @@ pub(crate) fn spare_unlisted(world: &World, scope: &Scope, id: &str, picked: &mu
     findings: &mut Vec<String>) -> Result<(), String> {
     let files: Vec<String> = picked.uncertain.keys().cloned().collect();
     for file in files {
-        let mut known = BTreeSet::new();
-        for runner in &world.config.runners {
-            let mut sources: BTreeSet<String> = runner.roots.iter().filter(|root| within(std::slice::from_ref(&root.path), &file))
-                .map(|root| root.path.clone()).collect();
-            sources.extend(scope.node(id).paths.iter().filter(|p| within(std::slice::from_ref(*p), &file)).cloned());
-            for source in sources {
-                for inventory in world.store.inventories_of(&format!("{}:{source}", runner.name))? {
-                    for test in inventory.tests {
-                        let Some(case) = TestCase::parse(&test, runner) else { continue };
-                        if within(&[id_path(&case)], &file) && file_of(world, &test)?.as_deref() == Some(file.as_str()) {
-                            known.insert(test);
-                        }
-                    }
-                }
-            }
-        }
+        let known = listed_tests(world, scope, id, &file)?.unwrap_or_default();
         if known.is_empty() || known.iter().any(|test| unsettled.contains(test)) {
             continue;
         }
@@ -90,4 +75,28 @@ pub(crate) fn spare_unlisted(world: &World, scope: &Scope, id: &str, picked: &mu
         }
     }
     Ok(())
+}
+
+/// The tests the stored listings of the roots holding `file` (and of node `id`'s paths inside them) name in it; None
+/// when none of them has a stored listing.
+pub(crate) fn listed_tests(world: &World, scope: &Scope, id: &str, file: &str) -> Result<Option<BTreeSet<String>>, String> {
+    let mut known = BTreeSet::new();
+    let mut listed = false;
+    for runner in &world.config.runners {
+        let mut sources: BTreeSet<String> = runner.roots.iter().filter(|root| within(std::slice::from_ref(&root.path), file))
+            .map(|root| root.path.clone()).collect();
+        sources.extend(scope.node(id).paths.iter().filter(|p| within(std::slice::from_ref(*p), file)).cloned());
+        for source in sources {
+            for inventory in world.store.inventories_of(&format!("{}:{source}", runner.name))? {
+                listed = true;
+                for test in inventory.tests {
+                    let Some(case) = TestCase::parse(&test, runner) else { continue };
+                    if within(&[id_path(&case)], file) && file_of(world, &test)?.as_deref() == Some(file) {
+                        known.insert(test);
+                    }
+                }
+            }
+        }
+    }
+    Ok(listed.then_some(known))
 }

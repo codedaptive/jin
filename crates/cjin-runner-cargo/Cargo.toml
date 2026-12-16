@@ -7,7 +7,6 @@ publish.workspace = true
 [dependencies]
 cjin-outcome = { path = "../cjin-outcome" }
 cjin-tracer = { path = "../cjin-tracer" }
-cjin-limits = { path = "../cjin-limits" }
 cjin-store = { path = "../cjin-store" }
 cjin-cases = { path = "../cjin-cases" }
 cjin-execution = { path = "../cjin-execution" }

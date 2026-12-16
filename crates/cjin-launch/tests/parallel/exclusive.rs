@@ -3,12 +3,12 @@ use super::*;
 
 #[test]
 fn nested_builds_run_alone_between_two_parallel_groups() {
-    let mut batch = Batch::default();
-    batch.exclusive = ["p:2".into(), "p:3".into()].into();
+    let mut launch = Launch::default();
+    launch.exclusive = ["p:2".into(), "p:3".into()].into();
     let pair = Barrier::new(2);
     let completed = AtomicUsize::new(0);
     let mut report = Report::default();
-    batch.run(&Memory::default(), "host", &cases(), &mut report, 4, || true, |unit| {
+    launch.run(&Memory::default(), "host", &cases(), &mut report, 4, |_| true, |unit| {
         let case = unit[0];
         match case.id.as_str() {
             "p:2" => assert_eq!(completed.load(SeqCst), 2),
@@ -29,12 +29,13 @@ fn nested_builds_run_alone_between_two_parallel_groups() {
 
 #[test]
 fn a_partial_parallel_group_cannot_start_the_following_exclusive_test() {
-    let mut batch = Batch::default();
-    batch.exclusive.insert("p:2".into());
-    let mut permits = [true, false, true].into_iter();
+    let mut launch = Launch::default();
+    launch.exclusive.insert("p:2".into());
+    let permits = std::sync::Mutex::new([true, false, true].into_iter());
     let mut report = Report::default();
-    batch.run(&Memory::default(), "host", &cases(), &mut report, 2,
-        || permits.next().unwrap_or(false), |unit| response(unit[0]).map(|run| vec![run])).unwrap();
+    launch.run(&Memory::default(), "host", &cases(), &mut report, 2,
+        |_| permits.lock().unwrap().next().unwrap_or(false), |unit| response(unit[0]).map(|run| vec![run])).unwrap();
+    let mut permits = permits.into_inner().unwrap();
     assert_eq!(report.ran.len(), 1);
     assert_eq!(report.remaining, 5);
     assert_eq!(permits.next(), Some(true));
@@ -46,7 +47,7 @@ fn an_untraceable_child_keeps_its_reason_and_later_tests_run() {
         let db = Memory::default();
         let mut report = Report::default();
         let message = "xcodebuild (NotInjected)";
-        Batch::default().run(&db, "host", &cases(), &mut report, jobs, || true, |unit| {
+        Launch::default().run(&db, "host", &cases(), &mut report, jobs, |_| true, |unit| {
             let case = unit[0];
             if case.id == "p:2" {
                 return Err(RunError::Pending {

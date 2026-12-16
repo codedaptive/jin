@@ -1,11 +1,11 @@
 //! `cjin prove`.
 use super::feedback_of::ran_feedback;
+use super::bound::Bound;
 use super::ProveArgs;
 use crate::context::{open_context, Context};
 use ccsrv_db::OpenMode;
 use cjin_evaluator::platform;
 use cjin_feedback::tests_per_package;
-use cjin_limits::{TEST_DEADLINE, WALL};
 use cjin_procedure::{Ask, World};
 use cjin_report::Report;
 use cjin_repo_git::Git;
@@ -50,20 +50,23 @@ fn prove_with<S: Store + Sync>(args: &ProveArgs, started: Instant, report: &mut 
     let events = |started| changes.since(started);
     let runners = crate::runners::Runners::new(ctx, db, &events);
     let ting = CliTing::from_env(&ctx.repo.top);
-    let ready = || started.elapsed() + TEST_DEADLINE <= WALL;
+    let bound = Bound::new(args.within, started);
+    let ready = |need| bound.ready(need);
+    let say = |line: &str| eprintln!("cjin: {line}");
     let platform = platform();
     let world = World {
         top: &ctx.repo.top, config: &ctx.config, store: db, ting: &ting, repo: &Git, runners: &runners,
-        rows: &ctx.evaluator, platform: &platform, ready: &ready,
+        rows: &ctx.evaluator, platform: &platform, ready: &ready, say: &say,
     };
     let ask = Ask {
         level: args.level.clone(), zone: args.zone.clone(), base: args.base.clone().unwrap_or_else(|| "HEAD".into()),
-        plan: args.plan, full: args.full, because: args.because.clone().unwrap_or_default(),
+        plan: args.plan, full: args.full, because: args.because.clone().unwrap_or_default(), jobs: args.jobs,
     };
     let proved = cjin_procedure::prove(&world, &ask, report)?;
     if args.plan {
         return Ok(());
     }
+    bound.close(args, proved.launched, report);
     if let Some(because) = &args.because {
         db.save_finding("full run", "", &[], because)?;
     }

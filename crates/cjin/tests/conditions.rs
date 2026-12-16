@@ -64,3 +64,16 @@ fn proven_needs_a_level_and_show_takes_no_flag() {
     assert_eq!(show.status.code(), Some(3));
     assert!(String::from_utf8_lossy(&show.stderr).contains("show does not take --gaps"), "{show:?}");
 }
+
+#[test]
+fn within_and_jobs_need_a_value_they_can_use() {
+    for (args, needle) in [
+        (&["prove", "--level", "zut", "--within"][..], "--within needs a time"),
+        (&["prove", "--level", "zut", "--within", "soon"], "--within takes a time such as 150s"),
+        (&["prove", "--level", "zut", "--jobs", "0"], "--jobs takes a whole number from 1 up"),
+    ] {
+        let bad = cjin().args(args).output().unwrap();
+        assert_eq!(bad.status.code(), Some(3), "{args:?}");
+        assert!(String::from_utf8_lossy(&bad.stderr).contains(needle), "{args:?}: {bad:?}");
+    }
+}

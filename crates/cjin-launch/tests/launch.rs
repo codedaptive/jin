@@ -1,7 +1,7 @@
 // codechi:test rit
-//! Drive the batch with one controlled response per test and verify both proof tables.
+//! Drive the launches with one controlled response per test and verify both proof tables.
 use cjin_cases::{TestCase, TestKind};
-use cjin_batch::Batch;
+use cjin_launch::Launch;
 use cjin_report::{finish::exit_code, Report};
 use cjin_rows::{Row, WT};
 use cjin_runner::{RunError, TestRun};
@@ -17,11 +17,11 @@ fn pending(message: &str, tracer_fault: bool, tree_changed: bool) -> RunError {
     }
 }
 
-/// Test a problem between successful runs. A stopped batch must never call the last runner.
+/// Test a problem between successful runs. A stopped run of launches must never call the last runner.
 fn fixture(errors: &[(&str, RunError)], expected: &[&str], calls: &[&str], exit: i32) -> Report {
     let store = Memory::default();
     let mut report = Report::default();
-    let mut batch = Batch::default();
+    let mut launch = Launch::default();
     let launched = std::sync::Mutex::new(Vec::new());
     let cases: Vec<_> = ["first"]
         .into_iter()
@@ -36,12 +36,12 @@ fn fixture(errors: &[(&str, RunError)], expected: &[&str], calls: &[&str], exit:
             (case, vec!["new test".into()])
         })
         .collect();
-    let result = batch.run(
+    let result = launch.run(
         &store,
         "host",
         &cases,
         &mut report,
-        1, || true,
+        1, |_| true,
         |unit| {
             let case = unit[0];
             launched.lock().unwrap().push(case.id.clone());
@@ -63,11 +63,11 @@ fn fixture(errors: &[(&str, RunError)], expected: &[&str], calls: &[&str], exit:
     assert_eq!(launched.into_inner().unwrap(), calls);
     for (test, error) in errors {
         if let RunError::Pending { fault, .. } = error {
-            assert_eq!(batch.faults.get(*test), fault.as_ref());
+            assert_eq!(launch.faults.get(*test), fault.as_ref());
         }
     }
     match result {
-        Ok(()) => assert_eq!(exit_code(&report, batch.tracer_fault), exit),
+        Ok(()) => assert_eq!(exit_code(&report, launch.tracer_fault), exit),
         Err(e) => assert_eq!(e, "4:startup failed"),
     }
     let ids: Vec<String> = cases.iter().map(|(case, _)| case.id.clone()).collect();
