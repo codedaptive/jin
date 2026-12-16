@@ -20,8 +20,16 @@ fn serving() -> bool {
     String::from_utf8_lossy(&out.stdout).trim_start().starts_with("pid ")
 }
 
+/// `cjin init` in `top`, with the toolchain that built these tests: under `cjin` a test runs with a scratch home, where
+/// rustup's proxies find no toolchain for `cargo metadata`.
 fn init(top: &Path) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_cjin")).current_dir(top).env_remove("CJIN_CONFIG").arg("init").output().unwrap()
+    let mut command = Command::new(env!("CARGO_BIN_EXE_cjin"));
+    for (var, value) in [("RUSTUP_HOME", option_env!("RUSTUP_HOME")), ("RUSTUP_TOOLCHAIN", option_env!("RUSTUP_TOOLCHAIN"))] {
+        if let Some(value) = value {
+            command.env(var, value);
+        }
+    }
+    command.current_dir(top).env_remove("CJIN_CONFIG").arg("init").output().unwrap()
 }
 
 #[test]
