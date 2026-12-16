@@ -64,3 +64,5 @@ declare their level; `record` is the first proof, a full run, after which each p
 | A test whose run leaves no record is retried; the same fault twice is a finding, retired when it completes | `faults::a_missing_record_is_retried_and_the_second_fault_is_a_finding` |
 | Two proofs sharing a Cargo target never wait: the second builds in a folder of its own, names the holder once, and both pass | `locking::a_second_proof_on_a_held_target_builds_in_a_folder_of_its_own_and_names_the_holder` |
 | trial 1 | Each defect of TRIAL-1.md, done again as the tester did it, with what rulings 61 to 68 say | `trial::*` |
+| trial 2 | Each defect of TRIAL-2.md, done again as the tester did it, with what rulings 75 to 78 say | `trial2::*` |
+| k11 review | Its Cargo and Swift items (ruling 79, build inputs apart from reads, a failure kept when a new program is learned, a Swift source added), and the Cargo placements met proving ting | `review_k11::*` |

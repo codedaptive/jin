@@ -78,14 +78,18 @@ impl Launch {
             let mut go_on = true;
             for (offset, attempt) in attempts.into_iter().enumerate() {
                 let (case, why) = &cases[start + offset];
+                if !go_on {
+                    if let Some(Ok(run)) = attempt {
+                        handled[start + offset] = true;
+                        completed.push(record::Completed { case, why, run });
+                    }
+                    continue;
+                }
                 handled[start + offset] = true;
                 match left.take(db, case, why, attempt, report) {
                     Ok(Some(run)) => completed.push(record::Completed { case, why, run }),
                     Ok(None) => {}
-                    Err(()) => {
-                        go_on = false;
-                        break;
-                    }
+                    Err(()) => go_on = false,
                 }
             }
             if let Err(error) = record::record(this, db, platform, report, completed) {

@@ -72,9 +72,11 @@ impl Cargo<'_> {
         Ok(())
     }
 
-    /// Learn only from complete traces and confirm the compiler supplied every new program.
-    pub(super) fn run_prepared(&self, shared: std::sync::RwLockReadGuard<'_, ()>, case: &TestCase, started: SystemTime, command: Command,
+    /// Learn only from complete traces and confirm the compiler supplied every new program; a failure the run reported
+    /// is kept when it also started a new one.
+    pub(super) fn run_prepared(&self, shared: std::sync::RwLockReadGuard<'_, ()>, cases: &[&TestCase], started: SystemTime, command: Command,
         known: BTreeSet<String>, names: &[&str]) -> Result<(TestRun, Option<i32>), RunError> {
+        let case = cases[0];
         let mut code = None;
         let mut used = BTreeSet::new();
         let launched = PathBuf::from(&command.program);
@@ -107,6 +109,18 @@ impl Cargo<'_> {
         }
         let TestKind::Cargo { root, .. } = &case.kind else { unreachable!() };
         self.prepare(root, &new)?;
+        let failures = cjin_outcome::cargo_failures(&run.output, names);
+        if let (true, Some(store)) = (failures.iter().any(Option::is_some), self.reads) {
+            for item in cases {
+                for program in &new {
+                    store.learn_program(&item.id, program)?;
+                }
+            }
+            let each = run.duration_ms / cases.len().max(1) as i64;
+            return Err(RunError::Partial(failures.into_iter().map(|failed| failed.map(|(outcome, output)| TestRun {
+                duration_ms: each, outcome, output, why: String::new(), ..run.clone()
+            })).collect()));
+        }
         // Only the batch knows whether a preceding attempt invalidated this trace.
         Err(RunError::Learned(new.into_iter().collect()))
     }

@@ -92,6 +92,7 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
     reads.extend(changed.outside.iter().map(|file| (OUT, file.as_str(), file)));
     let mut belongs: BTreeMap<String, bool> = BTreeMap::new();
     let mut found: Vec<(String, String)> = Vec::new();
+    let mut built: Vec<(String, String, String)> = Vec::new();
     for (kind, name, file) in reads {
         let read = world.store.readers(kind, name).map_err(|e| format!("4:{e}"))?;
         for (test, _) in &read {
@@ -99,12 +100,26 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
             found.push((test.clone(), format!("an earlier run {how} {file}")));
         }
         if kind == WT {
-            for (test, _) in world.store.tests_for_paths(name, None).map_err(|e| format!("4:{e}"))? {
+            for (test, key) in world.store.tests_for_paths(name, None).map_err(|e| format!("4:{e}"))? {
                 if !read.iter().any(|(t, _)| *t == test) {
-                    found.push((test, format!("its stored result was built from {file}, which changed")));
+                    built.push((test, key, format!("its stored result was built from {file}, which changed")));
                 }
             }
         }
+        if kind == LIST {
+            let now = world.rows.now(LIST, name).hash;
+            let current = world.store.built_from(LIST, name, Some(&now)).map_err(|e| format!("4:{e}"))?;
+            for (test, key) in world.store.built_from(LIST, name, None).map_err(|e| format!("4:{e}"))? {
+                if !current.contains(&(test.clone(), key.clone())) && !read.iter().any(|(t, _)| *t == test) {
+                    built.push((test, key, format!("it is built from the files of {name}, and {file} was added there or removed")));
+                }
+            }
+        }
+    }
+    if !built.is_empty() {
+        let tests: Vec<String> = built.iter().map(|(t, _, _)| t.clone()).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+        let latest = world.store.registrations_of(&tests).map_err(|e| format!("4:{e}"))?.latest_key;
+        found.extend(built.into_iter().filter(|(test, key, _)| latest.get(test).is_none_or(|k| k == key)).map(|(t, _, why)| (t, why)));
     }
     for (test, why) in found {
         if !belongs.contains_key(&test) {

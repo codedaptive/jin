@@ -172,13 +172,15 @@ impl<'a> Swift<'a> {
     /// packages whose products it uses, each found by the identity of the package its manifest names for the product,
     /// as each resolves them; and each such package's `Package.resolved` where `jin.toml` declares it. A file of a local
     /// package outside the repository counts only where `jin.toml` declares it `outside` (ruling 10), the package's
-    /// folder or the file itself, as an outside row; a package that does not have the product adds nothing.
+    /// folder or the file itself, as an outside row; a package that does not have the product adds nothing. And the
+    /// names in each target folder of the repository among them, so a source or resource added or removed changes it.
     pub(crate) fn covered(&self, swift: &str, package: &Package, target: &str) -> Result<Vec<Row>, String> {
         let top = self.ctx.evaluator.top();
         let declared = |file: &String| self.ctx.evaluator.declared_outside(&top.join(file));
         let pins = |root: &str| Some(cjin_cases::path_join(root, "Package.resolved")).filter(declared);
         let mut files: BTreeSet<String> = package.sources(target, self.visible).into_iter().collect();
         files.extend(pins(&package.root));
+        let mut folders: BTreeSet<String> = package.closure(target).iter().map(|t| t.folder.clone()).collect();
         let mut todo: Vec<(Package, Vec<(String, Option<String>)>)> = vec![(package.clone(), package.product_deps(target))];
         let mut seen = BTreeSet::new();
         while let Some((from, products)) = todo.pop() {
@@ -199,6 +201,8 @@ impl<'a> Swift<'a> {
                             let mut got = local.sources(&name, self.visible);
                             if outside {
                                 got.retain(|f| declared(f));
+                            } else {
+                                folders.extend(local.closure(&name).iter().map(|t| t.folder.clone()));
                             }
                             files.extend(got);
                             files.extend(pins(&local.root));
@@ -208,10 +212,16 @@ impl<'a> Swift<'a> {
                 }
             }
         }
-        Ok(files.iter().map(|f| {
+        let mut rows: Vec<Row> = files.iter().map(|f| {
             let kind = if Path::new(f).is_absolute() { cjin_rows::OUT } else { WT };
             self.ctx.evaluator.now(kind, f)
-        }).collect())
+        }).collect();
+        for folder in folders.iter().filter(|f| !Path::new(f).is_absolute()) {
+            rows.extend(self.ctx.evaluator.list_rows(folder));
+        }
+        rows.sort();
+        rows.dedup();
+        Ok(rows)
     }
 
     /// `path` (absolute, as a package description gives a local package) relative to the top, when inside it.
@@ -279,6 +289,10 @@ impl Runner for Swift<'_> {
             let name = owner_and_name(&target.module, id).map(|(_, name)| name).unwrap_or_default();
             let declared = found.get(target.name.as_str()).and_then(|f| f.get(&name)).cloned().unwrap_or_default();
             match names::place_among(&declared, &target.module, id, &target.folder) {
+                Ok(file) if !target.holds(&file) => unplaced.push(format!(
+                    "{id}: Ting places it in {file}, which is not one of the sources SwiftPM builds {} from, so Jin cannot tell \
+                     which file it is written in and the listing is incomplete.", target.name
+                )),
                 Ok(file) if path_within(root, &file) || path_within(&file, root) => tests.push(format!("{}:{file}::{id}", runner.name)),
                 Ok(_) => {}
                 Err(why) => unplaced.push(why),

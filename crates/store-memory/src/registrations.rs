@@ -20,6 +20,9 @@ impl Paths for Memory {
     fn readers(&self, kind: &str, name: &str) -> Result<BTreeSet<Key>, String> {
         self.readers_of(kind, name, None, kind != cjin_rows::OUT)
     }
+    fn built_from(&self, kind: &str, name: &str, hash: Option<&str>) -> Result<BTreeSet<Key>, String> {
+        self.readers_of(kind, name, hash, false)
+    }
 }
 
 impl Memory {

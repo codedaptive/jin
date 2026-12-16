@@ -9,7 +9,13 @@ pub(super) type Reports = BTreeMap<String, (String, String, i64, BTreeSet<String
 /// is kept, and the other tests run again alone (ruling 73).
 pub(super) fn split(cases: &[&TestCase], mut reports: Reports, code: Option<i32>, run: TestRun)
     -> Result<Vec<TestRun>, RunError> {
-    if cases.len() == 1 { return Ok(vec![run]); }
+    if cases.len() == 1 {
+        let TestKind::Pytest { node } = &cases[0].kind else { return Ok(vec![run]) };
+        return Ok(vec![match reports.remove(node).filter(|r| r.0 == "fail" && run.outcome == "error") {
+            Some((outcome, output, _, _)) => TestRun { outcome, output, why: String::new(), ..run },
+            None => run,
+        }]);
+    }
     let invalid = || RunError::unknown(&cases[0].id);
     let failed = reports.values().any(|r| r.0 != "pass");
     if reports.len() != cases.len() || !(code == Some(0) || code == Some(1) && failed) {

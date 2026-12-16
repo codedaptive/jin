@@ -74,16 +74,17 @@ pub fn execute(
     ctx.evaluator.forget();
     let mut shared = std::collections::BTreeSet::new();
     let mut derived = Vec::new();
+    let mut built = Vec::new();
     let (mut changed, mut refusal) = (None, None);
     let scans = classify(super::TraceInputs {
         code: run.code, named: &run.named, processes: &run.processes, created: &run.created,
         writes: &run.writes, reads: &mut run.reads, kinds: &mut run.kinds, shared: &mut shared,
-        programs: &mut run.programs, rows: &mut derived, changed: &mut changed, refusal: &mut refusal,
+        programs: &mut run.programs, rows: &mut derived, built: &mut built, changed: &mut changed, refusal: &mut refusal,
     });
     let mut read = ctx.read_rows(&run);
     read.rows.extend(derived);
     let compiled = graph.iter().flat_map(|(_, rows)| rows);
-    let mut inputs: Vec<Row> = rows.iter().chain(compiled).chain(&read.rows).cloned().collect();
+    let mut inputs: Vec<Row> = rows.iter().chain(compiled).chain(&built).chain(&read.rows).cloned().collect();
     inputs.extend(read.untracked.iter().map(|file| ctx.evaluator.now(cjin_rows::WT, file)));
     let edited = changed.or_else(|| super::changes::edited(ctx, &inputs, &read.outputs, &run, started));
     let refusal = refusal.or_else(|| read.untracked.first().map(|file| super::untracked_read(&case.id, file)));
@@ -101,6 +102,12 @@ pub fn execute(
     let leftovers = read.outputs.into_iter()
         .filter(|name| ctx.evaluator.now(cjin_rows::STAT, name).hash != cjin_rows::ABSENT)
         .collect();
+    if !built.is_empty() {
+        let (_, members) = graph.get_or_insert_with(|| (cjin_rows::build_group(&case.runner), Vec::new()));
+        members.extend(built);
+        members.sort();
+        members.dedup();
+    }
     let mut startup = std::collections::BTreeSet::new();
     if graph.is_none() && !shared.is_empty() {
         let members: Vec<_> = read.rows.iter()

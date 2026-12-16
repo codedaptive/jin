@@ -70,3 +70,32 @@ def test_gone(): os._exit(3)
         }
     });
 }
+
+/// k11 review, list two (ruling 73): a run of one test that ends before its scans are complete, after pytest reported
+/// the test's failure, keeps that failure.
+#[test]
+fn python_keeps_a_single_test_failure_when_the_run_ends_early() {
+    fixture("pytest", &["sample/test_a.py"], |ctx| {
+        let top = ctx.evaluator.top();
+        std::fs::write(top.join("sample/test_a.py"), r#"
+import os
+import pytest
+
+@pytest.fixture
+def ends():
+    yield
+    os._exit(3)
+
+def test_bad(ends): assert False, 'only_bad'
+"#).unwrap();
+        let config = &ctx.config.runners[0];
+        let bad = TestCase::parse("r:sample/test_a.py::test_bad", config).unwrap();
+        match cjin_runner_pytest::Pytest(ctx).run_file(&[&bad]) {
+            Err(RunError::Partial(kept)) => {
+                assert_eq!(kept[0].as_ref().map(|r| r.outcome.as_str()), Some("fail"), "{kept:?}");
+            }
+            Ok(runs) if runs.len() == 1 && runs[0].outcome == "fail" => {}
+            other => panic!("the failure pytest reported was lost: {other:?}"),
+        }
+    });
+}

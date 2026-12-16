@@ -74,6 +74,12 @@ pub fn manifest(top: &Path, root: &str, dump: &str) -> Result<Manifest, String> 
         }
         places.push(Place { name: name.to_string(), folder, test, exclude, sources, deps, products });
     }
+    let names: Vec<String> = places.iter().map(|p| p.name.clone()).collect();
+    for place in &mut places {
+        let (own, products): (Vec<String>, Vec<String>) = place.deps.drain(..).partition(|d| names.contains(d));
+        place.deps = own;
+        place.products.extend(products.into_iter().map(|name| (name, None)));
+    }
     let products = value["products"].as_array().into_iter().flatten().filter_map(|p| {
         let targets = p["targets"].as_array()?.iter().filter_map(Value::as_str).map(String::from).collect();
         Some((p["name"].as_str()?.to_string(), targets))
@@ -83,11 +89,12 @@ pub fn manifest(top: &Path, root: &str, dump: &str) -> Result<Manifest, String> 
     Ok(Manifest { places, products, locals })
 }
 
-/// The local packages (identity and absolute path) of `locals` a dependency on `product` names: the one of `identity`;
-/// for a dependency by name alone, the one named as the product is, else every one.
+/// The local packages (identity and absolute path) of `locals` a dependency on `product` names: the one of `identity`,
+/// identities compared as SwiftPM does, without case; for a dependency by name alone, the one named as the product
+/// is, else every one.
 pub fn locals_for<'a>(locals: &'a [(String, String)], product: &str, identity: Option<&str>) -> Vec<&'a (String, String)> {
     match identity {
-        Some(identity) => locals.iter().filter(|(id, _)| id == identity).collect(),
+        Some(identity) => locals.iter().filter(|(id, _)| id.eq_ignore_ascii_case(identity)).collect(),
         None => {
             let named: Vec<&(String, String)> = locals.iter().filter(|(id, _)| id.eq_ignore_ascii_case(product)).collect();
             if named.is_empty() { locals.iter().collect() } else { named }

@@ -54,8 +54,7 @@ impl Pytest<'_> {
                 results::split(cases, reports, code, run)
             }
             Err(RunError::Fatal(error)) => Err(RunError::Fatal(error)),
-            Err(error) if cases.len() > 1 => Err(results::early(cases, &early).unwrap_or(error)),
-            Err(error) => Err(error),
+            Err(error) => Err(results::early(cases, &early).unwrap_or(error)),
         }
     }
 }

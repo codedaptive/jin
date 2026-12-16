@@ -22,6 +22,8 @@ pub struct TraceInputs<'a> {
     pub kinds: &'a mut std::collections::BTreeMap<std::path::PathBuf, &'static str>,
     /// Replace derived files and signed program rows with their producer's inputs.
     pub rows: &'a mut Vec<cjin_rows::Row>,
+    /// What a program the test started was built from: kept with what the test is built from, never as a read.
+    pub built: &'a mut Vec<cjin_rows::Row>,
     pub programs: &'a mut std::collections::BTreeMap<std::path::PathBuf, String>,
     /// A changed build output holds this test until its inputs change.
     pub changed: &'a mut Option<String>,

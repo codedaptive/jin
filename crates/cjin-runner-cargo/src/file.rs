@@ -40,7 +40,7 @@ impl Cargo<'_> {
         members.sort();
         members.dedup();
         let graph = Some((cjin_rows::build_group(&format!("cargo:{root}")), members));
-        let result = self.run_prepared(shared, case, started, Command { program, cases: cases.len(), args, cwd, env, rows, graph }, known, names);
+        let result = self.run_prepared(shared, cases, started, Command { program, cases: cases.len(), args, cwd, env, rows, graph }, known, names);
         let (run, code) = result?;
         let verdicts = cjin_outcome::cargo_file(code, &run.output, names);
         let results = if cases.len() == 1 {

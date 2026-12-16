@@ -39,6 +39,10 @@ impl Paths for Database {
     fn readers(&self, kind: &str, name: &str) -> Result<BTreeSet<(String, String)>, String> {
         self.readers_of(kind, name, None, kind != cjin_rows::OUT)
     }
+
+    fn built_from(&self, kind: &str, name: &str, hash: Option<&str>) -> Result<BTreeSet<(String, String)>, String> {
+        self.readers_of(kind, name, hash, false)
+    }
 }
 
 impl Database {

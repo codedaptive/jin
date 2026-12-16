@@ -13,8 +13,10 @@ pub(super) enum Compilation {
 }
 
 /// The rows of every local (path or workspace) package the package at `root` links or builds with, its own library
-/// included: each one's sources as git sees them (tracked, or new and not ignored) (its `tests/`, `benches/` and
-/// `examples/` left out, and nested packages) and manifest. A package outside the worktree has rows only when
+/// included: what the compiler read for it in this invocation's build and its manifest (ruling 79: a README or an
+/// unrelated file never makes a result stale), or, for a package this invocation did not build or whose build script
+/// cargo reruns for any of its files, each of its sources as git sees them (tracked, or new and not ignored) (its
+/// `tests/`, `benches/` and `examples/` left out, and nested packages) and manifest. A package outside the worktree has rows only when
 /// `jin.toml` declares its folder under `outside`: other repositories' source never makes a result stale. Tests and examples include the root’s dev-dependencies; for other packages, normal and build dependencies (procedural macros
 /// and build scripts among them). Also whether the root has a library.
 pub(super) fn cargo_graph(runner: &Cargo, root: &str, unit: Compilation) -> Result<(Vec<Row>, bool), String> {
@@ -41,10 +43,16 @@ pub(super) fn cargo_graph(runner: &Cargo, root: &str, unit: Compilation) -> Resu
             continue;
         }
         let Some(abs) = dir_of(pkg) else { continue };
-        match rel(runner, &abs) {
-            Some(dir) => rows.extend(package_rows(runner, &dir, &local_dirs)),
-            None if runner.ctx.evaluator.declared_outside(&abs) => rows.extend(outside_rows(runner, &abs)),
-            None => {}
+        let compiled = runner.compiled.lock().unwrap_or_else(|e| e.into_inner()).get(pkg["id"].as_str().unwrap_or("")).cloned().flatten();
+        match (rel(runner, &abs), compiled) {
+            (Some(dir), Some(read)) => {
+                rows.extend(read);
+                rows.push(runner.ctx.evaluator.now(WT, &cjin_cases::path_join(&dir, "Cargo.toml")));
+            }
+            (Some(dir), None) => rows.extend(package_rows(runner, &dir, &local_dirs)),
+            (None, Some(read)) if runner.ctx.evaluator.declared_outside(&abs) => rows.extend(read),
+            (None, None) if runner.ctx.evaluator.declared_outside(&abs) => rows.extend(outside_rows(runner, &abs)),
+            (None, _) => {}
         }
     }
     Ok((rows, has_lib))

@@ -58,7 +58,9 @@ esac"#));
             assert!(store.programs(&case.id).unwrap().is_empty());
             store.learn_program(&case.id, &keys[0]).unwrap();
             let run = runner.run(&case).unwrap();
-            assert!(run.rows.contains(&evaluator.now(WT, "the-program")));
+            let built = run.group.as_ref().map(|(_, _, members)| members.clone()).unwrap_or_default();
+            assert!(built.contains(&evaluator.now(WT, "the-program")), "what a program the test started was built from is what the test is built from: {run:?}");
+            assert!(!run.rows.contains(&evaluator.now(WT, "the-program")), "and never a read: {:?}", run.rows);
         }
         let calls = tracer.calls.lock().unwrap();
         assert_eq!(calls[0].args, calls[1].args);
@@ -94,12 +96,13 @@ pub(super) fn recompiled(fresh: &Traced) -> Traced {
 fn matching_product_registers_its_inputs_and_rechecks_undeclared_reads() {
     artifacts::run_fixture(|runner, case, first, _| {
         let run = runner.run(case).unwrap();
+        let built = |run: &cjin_runner::TestRun| run.group.as_ref().map(|(_, _, members)| members.clone()).unwrap_or_default();
         for input in ["b/main.rs", "b/data", "b/Cargo.toml", "hidden"] {
-            assert!(run.rows.iter().any(|row| row.name == input), "{input}: {:?}", run.rows);
+            assert!(built(&run).iter().any(|row| row.name == input), "{input}: {:?}", run.group);
         }
         fs::write(first.parent().unwrap().parent().unwrap().join("hidden"), "changed").unwrap();
         let again = runner.run(case).unwrap();
-        assert!(again.rows.iter().any(|r| r.name == "hidden" && r.hash == cjin_rows::blob_id(b"changed")));
+        assert!(built(&again).iter().any(|r| r.name == "hidden" && r.hash == cjin_rows::blob_id(b"changed")));
     }, |_, dir, store, unit, [a,b]| {
         let hash = cjin_rows::blob_id(b"built");
         store.learn_program("r:a/test/suite::one", "b/bin/the-program").unwrap();

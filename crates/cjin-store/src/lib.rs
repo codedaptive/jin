@@ -91,6 +91,12 @@ pub trait Paths {
     /// (ruling 69). For a declared outside file (`OUT`), also through what a test is built from: a changed outside
     /// build input picks the tests built from it, whatever was observed.
     fn readers(&self, kind: &str, name: &str) -> Result<BTreeSet<(String, String)>, String>;
+    /// The (test, key) of every registration holding a row of `kind` named `name` (at `hash`; any when None), directly
+    /// or through any group, what it is built from included: a folder's list of names, for the tests built from the
+    /// files SwiftPM takes from it.
+    fn built_from(&self, _kind: &str, _name: &str, _hash: Option<&str>) -> Result<BTreeSet<(String, String)>, String> {
+        Ok(BTreeSet::new())
+    }
 }
 pub trait Inventories {
     /// Every inventory stored for `source`, one per registration key.

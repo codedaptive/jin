@@ -104,7 +104,7 @@ impl Artifacts {
                     learned.insert(program.clone());
                 }
                 match producer.rows(runner, &before.hash) {
-                    Ok(rows) => trace.rows.extend(rows.into_iter().filter(|row| {
+                    Ok(rows) => trace.built.extend(rows.into_iter().filter(|row| {
                         let path = resolved(&runner.ctx.evaluator.top().join(&row.name));
                         !self.targets.iter().any(|target| path.starts_with(target))
                     })),

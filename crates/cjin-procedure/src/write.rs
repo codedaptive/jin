@@ -26,7 +26,7 @@ pub(crate) struct Held {
 /// the files that changed or were picked whole now and those their listed file no longer holds (`files`, every listed
 /// test's file), with `held.results` over them: a test the change did not reach keeps the
 /// result it held. It stands for every test of its node at that level (complete) after a full run, or when the
-/// receipt it continues did, and only when no listed test of the node was left out for declaring no level (ruling 74);
+/// receipt it continues did and every test listed now for the node at that level is among its tests, and only when no listed test of the node was left out for declaring no level (ruling 74);
 /// otherwise for only the tests it holds. Its outside hashes are those of the declared
 /// outside files its tests read or are built from (`held.rows` and the members of their build groups, and those its
 /// newest receipt carried), read now: one changed breaks the receipt. The repository node
@@ -53,6 +53,10 @@ pub(crate) fn write(world: &World, scope: &Scope, id: &str, level: &str, changed
         complete |= receipt.complete && held.left_out == 0;
     }
     tests.extend(held.results.into_iter().map(|t| (t.test.clone(), t)));
+    let unheld = files.iter().any(|(test, file)| (scope.owns(id, level, file) || scope.owns_product(id, level, file)) && !tests.contains_key(test));
+    if unheld && !held.full {
+        complete = false;
+    }
     let built: Vec<(String, String)> = held.rows.iter().filter(|r| cjin_rows::is_build_group(r)).map(|r| (r.name.clone(), r.hash.clone())).collect();
     let members = world.store.groups_of(&built).map_err(|e| format!("4:{e}"))?;
     let rows = held.rows.iter().chain(members.values().flatten());

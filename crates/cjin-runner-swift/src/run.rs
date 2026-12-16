@@ -81,15 +81,18 @@ impl Swift<'_> {
         let mut ended = xctest(&output, &module);
         ended.extend(testing(&xml));
         let Some(status) = status else {
+            if let Some(kept) = reported(&ids, &ended, &base) {
+                return Err(kept);
+            }
             if cases.len() > 1 {
-                return Err(reported(&ids, &ended, &base).unwrap_or_else(|| RunError::unknown(&case.id)));
+                return Err(RunError::unknown(&case.id));
             }
             let why = format!("it ran past the {} s limit on one test and was stopped: the test is slow. Make it faster, or split it.",
                 TEST_DEADLINE.as_secs());
             return Ok(vec![TestRun { why, output, ..base }]);
         };
         if let Some(stray) = ended.keys().find(|id| !ids.contains(id)) {
-            if let Some(kept) = reported(&ids, &ended, &base).filter(|_| cases.len() > 1) {
+            if let Some(kept) = reported(&ids, &ended, &base) {
                 return Err(kept);
             }
             let message = format!(

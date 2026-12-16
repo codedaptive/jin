@@ -144,3 +144,21 @@ fn a_reported_failure_is_kept_when_the_bound_stops_the_retries() {
     assert_eq!(outcomes, [(units[1].0.id.as_str(), "fail")], "the reported failure was lost: {:?}", report.pending);
     assert_eq!(report.pending.len(), 2);
 }
+
+/// k11 review, list two (ruling 73): when the retry of a test before it fails in a way that stops every launch, a failure
+/// the grouped run reported is still stored.
+#[test]
+fn a_reported_failure_is_kept_after_a_fatal_retry_before_it() {
+    let units = [case("g.py", 1), case("g.py", 2)];
+    let mut launch = Launch::default();
+    let mut report = Report::default();
+    let result = launch.run(&Memory::default(), "test", &units, &mut report, 1, |_| true, |group| {
+        if group.len() > 1 {
+            return Err(RunError::Partial(vec![None, Some(TestRun { outcome: "fail".into(), ..passed() })]));
+        }
+        Err(RunError::Fatal("the machine ran out of disk".into()))
+    });
+    assert!(result.is_err());
+    let outcomes: Vec<(&str, &str)> = report.ran.iter().map(|r| (r.case.id.as_str(), r.outcome.as_str())).collect();
+    assert_eq!(outcomes, [(units[1].0.id.as_str(), "fail")], "the reported failure was lost: {:?}", report.pending);
+}
