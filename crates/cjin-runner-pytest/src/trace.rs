@@ -34,6 +34,7 @@ impl Pytest<'_> {
         let _ = std::fs::remove_file(&failed);
         let mut reports = results::Reports::new();
         let mut code = None;
+        let mut unscanned = None;
         let result = execute(
             ctx,
             case,
@@ -41,20 +42,28 @@ impl Pytest<'_> {
             Command { program: python, cases: cases.len(), args, cwd: ctx.evaluator.top().to_owned(), env: python_env(ctx), rows: Vec::new(), graph: None },
             |trace| {
                 code = trace.code;
-                scans::read(&scans, trace, &mut reports, ctx)
+                scans::read(&scans, trace, &mut reports, ctx).or_else(|error| {
+                    if results::early(cases, &results::read_failed(&failed)).is_none() {
+                        return Err(error);
+                    }
+                    reports.clear();
+                    unscanned = Some(error);
+                    Ok(())
+                })
             },
         );
         let early = results::read_failed(&failed);
         let _ = std::fs::remove_file(&failed);
-        match result {
-            Ok(run) => {
+        match (result, unscanned) {
+            (Ok(run), Some(error)) => Err(results::unscanned(cases, &early, &run, &error).unwrap_or_else(|| RunError::unknown(&case.id))),
+            (Ok(run), None) => {
                 for (node, report) in early {
                     reports.entry(node).or_insert(report);
                 }
                 results::split(cases, reports, code, run)
             }
-            Err(RunError::Fatal(error)) => Err(RunError::Fatal(error)),
-            Err(error) => Err(results::early(cases, &early).unwrap_or(error)),
+            (Err(RunError::Fatal(error)), _) => Err(RunError::Fatal(error)),
+            (Err(error), _) => Err(results::early(cases, &early).unwrap_or(error)),
         }
     }
 }

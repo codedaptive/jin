@@ -76,14 +76,15 @@ fn reported(cases: &[&TestCase], reports: &Reports, run: &TestRun) -> Option<Run
 }
 
 /// The failures and errors pytest reported as each happened (`<scans>.failed`, one JSON line each), by node: what a run
-/// that ended before writing its scans still says for certain.
+/// that ended before writing its scans still says for certain. Only a test's call is reported failed, so a node with
+/// a failed call is a failure though its setup or teardown also gave an error.
 pub(super) fn read_failed(path: &std::path::Path) -> Reports {
     let text = std::fs::read_to_string(path).unwrap_or_default();
     let mut out = Reports::new();
     for line in text.lines() {
         if let Ok((node, outcome, output, ms)) = serde_json::from_str::<(String, String, String, i64)>(line) {
             let entry = out.entry(node).or_insert_with(|| (outcome.clone(), String::new(), 0, BTreeSet::new()));
-            if outcome == "error" {
+            if outcome == "fail" {
                 entry.0 = outcome;
             }
             entry.1 = [entry.1.as_str(), output.as_str()].iter().filter(|t| !t.is_empty()).copied().collect::<Vec<_>>().join("\n");
@@ -104,4 +105,22 @@ pub(super) fn early(cases: &[&TestCase], early: &Reports) -> Option<RunError> {
             rows: Vec::new(), group: None })
     }).collect();
     kept.iter().any(Option::is_some).then_some(RunError::Partial(kept))
+}
+
+/// The failures of `early` for `cases` from `run`, a run whose scans were incomplete (`error`), as a partial result:
+/// each kept with what the tracer saw the run read, and saying that pytest's own records of its inputs (its import
+/// probes among them) are missing from it; the other tests run again alone. A test run alone keeps the run's time.
+/// None when there is none.
+pub(super) fn unscanned(cases: &[&TestCase], early: &Reports, run: &TestRun, error: &str) -> Option<RunError> {
+    let RunError::Partial(kept) = self::early(cases, early)? else { return None };
+    let note = format!("\n\nJin: {error}, so this result keeps only the inputs the tracer saw, without pytest's own records of them.");
+    Some(RunError::Partial(kept.into_iter().map(|kept| kept.map(|test| TestRun {
+        why: if test.why.is_empty() { test.why } else { format!("{}{note}", test.why) },
+        output: format!("{}{note}", test.output),
+        duration_ms: if cases.len() == 1 { run.duration_ms } else { test.duration_ms },
+        rows: run.rows.clone(),
+        group: run.group.clone(),
+        leftovers: run.leftovers.clone(),
+        ..test
+    })).collect()))
 }

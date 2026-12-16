@@ -44,16 +44,16 @@ class CaseReports:
 
 
 def results():
-    """Invalid or repeated phase sequences force an isolated retry."""
+    """Invalid or repeated phase sequences force an isolated retry. A failed call stays a failure whatever its teardown."""
     rows = {}
     for node, phases in reports.items():
         names, statuses, texts, times = zip(*phases)
         if names not in (("setup", "call", "teardown"), ("setup", "teardown")):
             return {}
-        if "error" in statuses:
-            outcome = "error"
-        elif "failed" in statuses:
+        if "failed" in statuses:
             outcome = "fail"
+        elif "error" in statuses:
+            outcome = "error"
         elif len(names) == 3 and set(statuses) == {"passed"}:
             outcome = "pass"
         else:

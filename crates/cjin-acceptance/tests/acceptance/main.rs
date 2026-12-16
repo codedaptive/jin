@@ -52,6 +52,7 @@ mod review_k12;
 mod review_k12_cargo;
 mod review_k12_swift;
 mod review_k13;
+mod review_k13_pytest;
 
 /// Only sandbox-exec opens the profile. An invalid profile stops before applying a sandbox.
 #[cfg(target_os = "macos")]
