@@ -11,7 +11,7 @@ impl Cargo<'_> {
         let TestKind::Cargo { root, kind, target, name } = &case.kind else { return Ok(case.file()) };
         if kind == "doc" {
             let path = name.split(" - ").next().unwrap_or_default().replace('\\', "/");
-            let named = [format!("{root}/{path}"), path].into_iter().find(|file| self.visible.contains(file));
+            let named = [cjin_cases::path_join(root, &path), path].into_iter().find(|file| self.visible.contains(file));
             return Ok(named.unwrap_or_else(|| case.file()));
         }
         let top = self.ctx.evaluator.top();

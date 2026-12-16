@@ -1,5 +1,7 @@
 //! The one procedure.
 use crate::cases::Listed;
+use crate::failing::failing;
+use crate::spare::spare_unlisted;
 use crate::holds::broken;
 use crate::level::Step;
 use crate::scope::Scope;
@@ -38,6 +40,8 @@ pub(crate) struct Run<'a> {
     pub failed: BTreeSet<String>,
     /// The store refused a receipt this run wrote.
     pub refused: bool,
+    /// The tests holding a stored result that is not a pass, read once.
+    pub unsettled: BTreeSet<String>,
 }
 
 /// Proves the change at `ask.level` into `report`, whose exit it sets. Only the scope is looked at (ruling 30): each
@@ -52,9 +56,10 @@ pub(crate) struct Run<'a> {
 /// is listed, run or written. Err `3:` when Jin refuses, with the cause and the fix; `4:` when it cannot run.
 pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, String> {
     let scope = Scope::open(world, ask, &mut report.findings)?;
+    let unsettled = if scope.changed.is_empty() { BTreeSet::new() } else { world.store.unsettled().map_err(|e| format!("4:{e}"))? };
     let mut run = Run {
         world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), spent: Vec::new(), product: BTreeSet::new(),
-        proved: Proved::default(), gone: false, wants: BTreeMap::new(), failed: BTreeSet::new(), refused: false,
+        proved: Proved::default(), gone: false, wants: BTreeMap::new(), failed: BTreeSet::new(), refused: false, unsettled,
     };
     let result = run.walk(report);
     world.runners.finish();
@@ -85,7 +90,10 @@ impl Run<'_> {
         }
         for (id, levels) in &nodes {
             for level in levels {
-                let decision = self.decide(id, level, report)?;
+                let mut decision = self.decide(id, level, report)?;
+                if let Decision::Picked(picked) = &mut decision {
+                    spare_unlisted(self.world, &self.scope, id, picked, &self.unsettled, &mut report.findings)?;
+                }
                 self.decided.insert((id.clone(), level.clone()), decision);
                 self.order.push((id.clone(), level.clone()));
             }
@@ -120,12 +128,20 @@ impl Run<'_> {
     }
 
     /// Node `id` at `level` before anything runs: its receipt for the current code, when it still holds (and, with
-    /// `full`, stands for every test), or the tests the change picks.
+    /// `full`, stands for every test) and no stored failure, error or dispute of a test of the node there answers for
+    /// the code now (ruling 43), or the tests the change picks, with every such test among them.
     fn decide(&self, id: &str, level: &str, report: &mut Report) -> Result<Decision, String> {
         let world = self.world;
         let (code, _) = self.scope.code(id);
+        let changed = self.scope.changed.get(&(id.to_string(), level.to_string())).cloned().unwrap_or_default();
+        let failing = failing(world, &self.scope, id, level, &changed, &self.unsettled)?;
         if let Some(receipt) = world.store.receipt_for(id, level, &code).map_err(|e| format!("4:{e}"))? {
             match broken(world, &receipt)? {
+                None if !failing.is_empty() => {
+                    let (test, outcome) = &failing[0];
+                    let more = if failing.len() > 1 { format!(" and {} more", failing.len() - 1) } else { String::new() };
+                    report.findings.push(format!("{id} {level}: receipt {} is not trusted: {test}{more} has a stored {outcome} for the code now.", &receipt.id()[..12]));
+                }
                 None if self.ask.full && !receipt.complete => {
                     report.findings.push(format!("{id} {level}: receipt {} stands only for the tests it holds; a full run does not trust it.", &receipt.id()[..12]));
                 }
@@ -138,9 +154,12 @@ impl Run<'_> {
                 Some(why) => report.findings.push(format!("{id} {level}: receipt {} no longer holds: {why}.", &receipt.id()[..12])),
             }
         }
-        let changed = self.scope.changed.get(&(id.to_string(), level.to_string())).cloned().unwrap_or_default();
         let full = self.ask.full.then_some(self.ask.because.as_str());
-        Ok(Decision::Picked(select(world, &self.scope, id, level, &changed, full, &mut report.findings)?))
+        let mut picked = select(world, &self.scope, id, level, &changed, full, &mut report.findings)?;
+        for (test, outcome) in failing {
+            Selection::add(&mut picked.ids, &test, format!("a stored {outcome} for the code now"));
+        }
+        Ok(Decision::Picked(picked))
     }
 
     /// Says, for each node and level, the receipt that holds or what would run and why; nothing is listed or run.

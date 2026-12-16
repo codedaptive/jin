@@ -57,3 +57,22 @@ fn forget_never_combines_results_recorded_for_different_code_into_a_dispute() {
     assert!(String::from_utf8_lossy(&out.stderr).contains("has a fail"), "{out:?}");
     assert_eq!(fixture.store().observations_of(&[test.to_string()]).unwrap().len(), 2);
 }
+
+#[test]
+fn forget_needs_every_claim_the_newest_result_carries_before_it_combines_results() {
+    let fixture = Fixture::new();
+    let top = cjin_repo_git::open_repo(&std::env::current_dir().unwrap()).unwrap().top;
+    let claim = |file: &str| cjin_rows::Row::new(cjin_rows::CLAIM, file, cjin_rows::blob_id(&std::fs::read(top.join(file)).unwrap()));
+    let (a, b) = (claim("crates/cjin/Cargo.toml"), claim("crates/cjin-procedure/Cargo.toml"));
+    let db = fixture.store();
+    let test = "p:wider";
+    for (key, rows, outcome) in [("older", vec![a.clone()], "pass"), ("newer", vec![a, b], "fail")] {
+        let run = SavedRun { test, key, rows: &rows, duration_ms: 1, platform: "p", outcome, output: "", caller: "test", group: None };
+        db.save_run(&run).unwrap();
+    }
+    drop(db);
+    let out = forget(&fixture, test);
+    assert_eq!(out.status.code(), Some(3), "a pass that never saw a file disputed a failure that did: {out:?}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("has a fail"), "{out:?}");
+    assert_eq!(fixture.store().observations_of(&[test.to_string()]).unwrap().len(), 2);
+}

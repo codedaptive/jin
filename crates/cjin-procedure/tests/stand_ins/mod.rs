@@ -5,7 +5,7 @@ use cjin_cases::{JinConfig, RunnerConfig, TestCase, ZoneConfig};
 use cjin_procedure::{prove, Ask, Proved, Runners, World};
 use cjin_repo::FileStates;
 use cjin_report::Report;
-use cjin_rows::{ReadRows, Row, RowSource, OUT, WT};
+use cjin_rows::{ReadRows, Row, RowSource, OUT, STAT, WT};
 use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
 use cjin_ting::{Note, Reach, TestFile};
 use std::collections::{BTreeMap, BTreeSet};
@@ -53,6 +53,12 @@ pub struct Repo {
     pub sparse: Vec<String>,
     /// Zones besides `a` and `b`, each with its declared paths.
     pub zones: Vec<(String, Vec<String>)>,
+    /// The pytest runner's roots, as `jin.toml` writes them (`a`, `b` and `top` unless set), and the cargo runner's
+    /// (`a` unless set).
+    pub roots: Vec<String>,
+    pub cargo_roots: Vec<String>,
+    /// The files each test probes for existence (`stat`), besides what it reads.
+    pub probes: BTreeMap<String, Vec<String>>,
     /// The runner roots (`runner:root`) listed, in order, across proofs.
     pub listed: Mutex<Vec<String>>,
     pub store: Memory,
@@ -74,6 +80,7 @@ impl Repo {
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), outcomes,
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(),
             outside: BTreeMap::new(), refuse: false, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
+            roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], probes: BTreeMap::new(),
             store: Memory::default(),
         }
     }
@@ -124,9 +131,10 @@ impl Repo {
             ..JinConfig::default()
         };
         config.zones.extend(self.zones.iter().map(|(name, paths)| ZoneConfig { name: name.clone(), paths: paths.clone() }));
-        let roots = ["a", "b", "top"].iter().map(|r| (*r).into()).collect();
+        let roots = self.roots.iter().map(|r| r.as_str().into()).collect();
         config.runners.push(RunnerConfig { name: "py".into(), kind: "pytest".into(), roots, program: None });
-        config.runners.push(RunnerConfig { name: "rs".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None });
+        let cargo_roots = self.cargo_roots.iter().map(|r| r.as_str().into()).collect();
+        config.runners.push(RunnerConfig { name: "rs".into(), kind: "cargo".into(), roots: cargo_roots, program: None });
         config
     }
 
@@ -136,10 +144,12 @@ impl Repo {
             let file = self.inline.get(test).cloned().unwrap_or_else(|| test.trim_start_matches("py:").split("::").next().unwrap().to_string());
             let zone_source = format!("{}/src.py", file.split('/').next().unwrap());
             let read = self.reads.get(test).cloned().unwrap_or_else(|| vec![zone_source]);
-            let rows = std::iter::once(&file).chain(&read).map(|f| match self.outside.get(f) {
+            let mut rows: Vec<Row> = std::iter::once(&file).chain(&read).map(|f| match self.outside.get(f) {
                 Some(state) => Row::new(OUT, f.as_str(), state.as_str()),
                 None => Row::new(WT, f.as_str(), self.state(f)),
             }).collect();
+            let present = |f: &String| if self.states.contains_key(f) && !self.sparse.contains(f) { "f" } else { "-" };
+            rows.extend(self.probes.get(test).into_iter().flatten().map(|f| Row::new(STAT, f.as_str(), present(f))));
             let run = TestRun { leftovers: vec![], input_gap: 0, outcome: outcome.clone(), why: String::new(), output: String::new(),
                 duration_ms: 5, rows, group: None };
             (test.clone(), Ok(run))
@@ -184,7 +194,7 @@ impl Runner for Fakes<'_> {
         }
         let tests = self.results.keys().filter(|id| {
             let rest = id.strip_prefix(&format!("{}:", runner.name));
-            rest.is_some_and(|rest| rest.starts_with(&format!("{root}/")))
+            rest.is_some_and(|rest| cjin_cases::path_within(root, rest.split("::").next().unwrap_or(rest)))
         }).cloned().collect();
         Ok(Discovery { ignored: Vec::new(), rows: Vec::new(), tests })
     }
@@ -198,8 +208,8 @@ impl Runner for Fakes<'_> {
     }
 }
 
-/// Every worktree row's state is the repository's, an outside file's is its own; a declaration (`decl`) never
-/// changes.
+/// Every worktree row's state is the repository's, an outside file's is its own, an existence row's `f` or `-`; a
+/// declaration (`decl`) and a lock or toolchain file (`cjin_rows::settled`) never change.
 struct States(BTreeMap<String, String>, PathBuf, BTreeMap<String, String>);
 
 impl RowSource for States {
@@ -214,10 +224,13 @@ impl RowSource for States {
     }
     fn forget(&self) {}
     fn now(&self, kind: &str, name: &str) -> Row {
+        if kind == STAT {
+            return Row::new(kind, name, if self.0.contains_key(name) { "f" } else { "-" });
+        }
         Row::new(kind, name, self.0.get(name).or_else(|| self.2.get(name)).cloned().unwrap_or_else(|| "-".into()))
     }
     fn current(&self, row: &Row) -> String {
-        if row.kind == cjin_rows::DECL {
+        if row.kind == cjin_rows::DECL || cjin_rows::settled(row) {
             return row.hash.clone();
         }
         self.now(&row.kind, &row.name).hash

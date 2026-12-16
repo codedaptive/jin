@@ -1,5 +1,6 @@
 //! Answering picked tests from their stored results, reading only their history (rulings 5, 6, 8 and 32).
 use crate::answer_of;
+use crate::claimed::recorded;
 use crate::scope::{within, Changed, Scope};
 use crate::World;
 use cjin_cases::{TestCase, TestKind};
@@ -34,11 +35,13 @@ pub(crate) struct Stored {
 /// claims reaches the test (the changed files that reach it now, and every file its newest registration claimed) was
 /// recorded at its current content, and a file it never recorded does not answer (ruling 32); a test above the zones
 /// was recorded at the code now of each zone it reaches that changed and of each zone its newest registration
-/// recorded (ruling 8). A file a sparse checkout leaves out is its index entry. Ting's claims are kept as `CLAIM` rows,
+/// recorded (ruling 8). A file a sparse checkout leaves out is its index entry, and it exists; a lock or toolchain
+/// file read keeps its stored hash, as `row_now` says. Ting's claims are kept as `CLAIM` rows,
 /// apart from what the tracer saw. A cargo registration from before build inputs were traced answers for nothing. A
-/// refusal whose inputs changed is retired.
+/// refusal whose inputs changed is retired when `retire`; otherwise nothing is written.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, changed: &Changed,
-    picked: Vec<(TestCase, Vec<String>)>, files: &BTreeMap<String, String>) -> Result<Stored, String> {
+    picked: Vec<(TestCase, Vec<String>)>, files: &BTreeMap<String, String>, retire: bool) -> Result<Stored, String> {
     let store = world.store;
     let ids: Vec<String> = picked.iter().map(|(case, _)| case.id.clone()).collect();
     let regs = store.registrations_of(&ids)?;
@@ -54,7 +57,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
     let covered = |row: &Row| id == ROOT || !matches!(row.kind.as_str(), WT | STAT | LIST) || within(&node.paths, &row.name);
     let stale = |row: &Row| match row.kind.as_str() {
         CLAIM => scope.file_now(world, &row.name) != row.hash,
-        WT => covered(row) && scope.file_now(world, &row.name) != row.hash,
+        WT | STAT => covered(row) && crate::claimed::row_now(&scope.states, world.rows, row) != row.hash,
         _ => covered(row) && current(row) != row.hash,
     };
     let mut out = Stored {
@@ -121,19 +124,10 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
             }
         }
     }
-    if !retired.is_empty() {
+    if retire && !retired.is_empty() {
         store.clear_pending(&retired.iter().map(String::as_str).collect::<Vec<_>>())?;
     }
     Ok(out)
-}
-
-/// Whether `rows`, a stored registration, recorded `claim`: a zone's code as the claim has it, or the claimed file at
-/// the claim's content, as Ting's claim or as a read the tracer saw. A file it never recorded does not answer.
-fn recorded(rows: &[Row], claim: &Row) -> bool {
-    if claim.kind == NODE {
-        return rows.contains(claim);
-    }
-    rows.iter().any(|r| (r.kind == CLAIM || r.kind == WT) && r.name == claim.name && r.hash == claim.hash)
 }
 
 /// The line saying `test`, of a zone at `level`, read `paths` in other zones (ruling 5), or None when it read none. A

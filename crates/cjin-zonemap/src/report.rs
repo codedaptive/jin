@@ -1,5 +1,6 @@
 //! What `cjin init` prints (ruling 46): the map, the reach between zones worst first, then the steps.
-use crate::advice::{names, plural};
+use crate::advice::plural;
+use crate::examples::{merge_example, split_example};
 use crate::reach::{ruled_out, zone_of};
 use crate::{advice, reaches, Survey};
 
@@ -29,6 +30,21 @@ pub fn report(survey: &Survey) -> String {
         out.push_str(&format!("  {}: {} ({files} files, {tests} declaring a zone level)\n", zone.name, zone.paths.join(", ")));
     }
     out.push_str(&format!("  {unzoned} files lie in no zone; they belong to the repository node.\n"));
+    let mut units: Vec<(String, String)> = survey.units.iter()
+        .map(|(folder, _)| (folder.clone(), survey.names.get(folder).cloned().unwrap_or_else(|| folder.rsplit('/').next().unwrap_or(folder).to_string())))
+        .collect();
+    units.extend(survey.names.iter().filter(|(folder, _)| !survey.units.iter().any(|(f, _)| f == *folder)).map(|(f, n)| (f.clone(), n.clone())));
+    units.sort();
+    out.push_str(&format!("  The build units the runners list ({}), each with the zone that holds it:\n", units.len()));
+    for (folder, name) in &units {
+        let place = if folder.is_empty() { "the repository's top" } else { folder.as_str() };
+        let zone = match zone_of(survey, folder) {
+            Some(zone) => format!("in zone {zone}"),
+            None if folder.is_empty() => "in no zone: it holds every zone; each file belongs to the zone holding it, the rest to the repository node".to_string(),
+            None => "in no zone: its files belong to the repository node".to_string(),
+        };
+        out.push_str(&format!("    {name} ({place}): {zone}\n"));
+    }
     let reaches = reaches(survey);
     out.push_str("\nHow far each zone reaches into another, worst first\n");
     out.push_str("  Measured: for each zone B, Ting (ccting affected --depth 1) listed the files outside B that use a file of B \
@@ -46,7 +62,11 @@ pub fn report(survey: &Survey) -> String {
     for (n, reach) in reaches.iter().enumerate() {
         let total = counts.get(&reach.from).map_or(0, |c| c.0);
         let tests = if reach.tests.is_empty() { String::new() } else { format!(", {} test{}", reach.tests.len(), plural(reach.tests.len())) };
-        out.push_str(&format!("  {}. {} -> {}: {} of {total} files{tests}: {}\n", n + 1, reach.from, reach.into, reach.files.len(), names(&reach.files, 3)));
+        out.push_str(&format!("  {}. {} -> {}: {} of {total} files{tests}:\n", n + 1, reach.from, reach.into, reach.files.len()));
+        for file in &reach.files {
+            let test = if reach.tests.contains(file) { " (test)" } else { "" };
+            out.push_str(&format!("       {file}{test}\n"));
+        }
     }
     let zones = survey.zones.len();
     let pairs = zones * zones.saturating_sub(1);
@@ -74,20 +94,13 @@ fn steps(survey: &Survey, reaches: &[crate::Reach]) -> String {
             out.push_str(&format!("     - {name}: {}\n", members.join(", ")));
         }
     }
-    let example = advice.groups.first().map(|(name, members)| {
-        let paths: Vec<String> = members.iter().flat_map(|m| survey.zones.iter().filter(move |z| &z.name == m)).flat_map(|z| z.paths.iter())
-            .map(|p| format!("{p:?}")).collect();
-        let gone: Vec<&str> = members.iter().filter(|m| *m != name).map(String::as_str).collect();
-        format!("       [[zone]]\n       name = {name:?}\n       paths = [{}]\n     and delete the [[zone]] tables named {}.\n",
-            paths.join(", "), gone.join(", "))
-    });
     let n = if advice.merges.is_empty() { 2 } else { 3 };
     out.push_str(&format!("  {n}. To merge zones in jin.toml, keep one [[zone]] table, list every merged zone's paths in it, and \
-        delete the others' tables. A zone's name is yours to choose.{}\n", if example.is_some() { " For the first zone above:" } else { "" }));
-    if let Some(example) = example {
-        out.push_str(&example);
-    }
-    out.push_str("     To split a zone, write two [[zone]] tables, each with its own paths; a path belongs to one zone only.\n");
+        delete the others' tables. A zone's name is yours to choose.\n"));
+    out.push_str(&merge_example(survey, &advice.groups));
+    out.push_str("     To split a zone, write two [[zone]] tables in place of its one, each with its own paths; a path belongs \
+        to one zone only, and a file under none of the paths belongs to the repository node.\n");
+    out.push_str(&split_example(survey));
     out.push_str(&format!("  {}. Leave the other {} pairs alone: there one zone's product code uses another's, which is what zones \
         are for. Jin trusts the used zone's receipt, and the tests above the zones ({above}) that reach it run again when it \
         changes.{}\n", n + 1, advice.alone.len(),
@@ -97,3 +110,4 @@ fn steps(survey: &Survey, reaches: &[crate::Reach]) -> String {
         proof would run.\n", n + 2));
     out
 }
+

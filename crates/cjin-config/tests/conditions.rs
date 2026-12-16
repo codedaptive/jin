@@ -37,7 +37,7 @@ fn zones_are_named_and_hold_distinct_plain_paths() {
     let good = "[[zone]]\nname='store'\npaths=['crates/store', 'crates/store-db/']\n[[zone]]\nname='cli'\npaths=['crates/cli']";
     let config = config_from_text(good, "jin.toml".as_ref()).unwrap();
     assert_eq!(config.zones.iter().map(|z| z.name.as_str()).collect::<Vec<_>>(), ["store", "cli"]);
-    assert_eq!(config.zones[0].paths, ["crates/store", "crates/store-db/"]);
+    assert_eq!(config.zones[0].paths, ["crates/store", "crates/store-db"], "a zone path is kept as normal_path writes it");
     for (text, needle) in [
         ("[[zone]]\nname='a'\npaths=[]", "holds no path"),
         ("[[zone]]\nname='a'\npaths=['x']\n[[zone]]\nname='a'\npaths=['y']", "declared twice"),

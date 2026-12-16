@@ -3,6 +3,7 @@
 //! or runs a command; the same input gives the same output.
 mod advice;
 mod draft;
+mod examples;
 mod reach;
 mod report;
 mod survey;

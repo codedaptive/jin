@@ -2,6 +2,7 @@
 use crate::scope::{Changed, Scope};
 use crate::write::file_of;
 use crate::World;
+use cjin_cases::TestCase;
 use cjin_nodes::ROOT;
 use cjin_rows::{LIST, OUT, STAT, WT};
 use cjin_ting::Passage;
@@ -21,7 +22,7 @@ pub(crate) struct Selection {
 }
 
 impl Selection {
-    fn add(map: &mut BTreeMap<String, Vec<String>>, key: &str, why: String) {
+    pub(crate) fn add(map: &mut BTreeMap<String, Vec<String>>, key: &str, why: String) {
         let reasons = map.entry(key.to_string()).or_default();
         if !reasons.contains(&why) {
             reasons.push(why);
@@ -32,7 +33,8 @@ impl Selection {
 /// The tests of node `id` at `level` the change needs: the test files Ting reaches from the changed files, the test
 /// files that are themselves new or changed, the product files changed (their tests run, ruling 19), and the ids whose
 /// earlier recorded reads include a changed file or a changed declared outside file, when the file each id is written
-/// in belongs to this node at this level (read from the id, before anything is listed or built). A test file Ting
+/// in belongs to this node at this level (an id whose path lies outside the node is passed over from the id alone;
+/// nothing is listed or built). A test file Ting
 /// reaches only through uncertain edges is kept apart (ruling 39). Above the zones, a test file that reaches a zone
 /// whose files differ from the repository's receipt (or, with none, the base) is picked unless Ting says the reach
 /// goes through the zone's interface (ruling 8), and `findings` says so each time; one that reaches the zone only
@@ -90,7 +92,8 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
     for (kind, name, file) in reads {
         for (test, _) in world.store.readers(kind, name).map_err(|e| format!("4:{e}"))? {
             if !belongs.contains_key(&test) {
-                let ours = file_of(world, &test)?.is_some_and(|f| scope.owns(id, level, &f) || scope.owns_product(id, level, &f));
+                let near = world.config.runners.iter().find_map(|runner| TestCase::parse(&test, runner)).is_some_and(|case| scope.near(id, &case));
+                let ours = near && file_of(world, &test)?.is_some_and(|f| scope.owns(id, level, &f) || scope.owns_product(id, level, &f));
                 belongs.insert(test.clone(), ours);
             }
             if belongs[&test] {

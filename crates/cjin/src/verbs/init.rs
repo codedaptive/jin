@@ -11,10 +11,11 @@ use std::collections::BTreeSet;
 const EXAMPLE: &str = "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"rs\"\nkind = \"cargo\"\nroots = [\"crates/my-crate\"]";
 
 /// Drafts the zone map when `jin.toml` declares no zone (one zone per build unit, from the runners' own package
-/// lists: `cargo metadata` for a cargo runner, the top-level Python packages under a pytest runner's roots) and
-/// appends it to `jin.toml`; zones that exist are never changed. Then, every run, prints the map, how far each zone
-/// reaches into another (Ting's direct dependents, one question per zone), and the steps that finish the map. Exit
-/// 3 with the cause and the fix when `jin.toml` is missing or wrong or Ting cannot answer; 4 when Jin cannot run.
+/// lists: `cargo metadata` for a cargo runner; for a pytest runner, the repository's top-level Python packages,
+/// wherever its tests are) and appends it to `jin.toml`, replacing the file in one step; zones that exist are never
+/// changed. Then, every run, prints the map with every build unit, how far each zone reaches into another (Ting's
+/// direct dependents, one question per zone), and the steps that finish the map. Exit 3 with the cause and the fix
+/// when `jin.toml` is missing or wrong or Ting cannot answer; 4 when Jin cannot run.
 pub(crate) fn init(args: &[String]) -> i32 {
     match run(args) {
         Ok(text) => {
@@ -57,7 +58,7 @@ fn run(args: &[String]) -> Result<String, String> {
                 }
             }
             "pytest" => {
-                for (name, folder) in cjin_runner_pytest::packages(&repo.top, &roots) {
+                for (name, folder) in cjin_runner_pytest::packages(&survey.files) {
                     survey.units.push((folder.clone(), None));
                     units.push((name, folder));
                 }
@@ -67,6 +68,9 @@ fn run(args: &[String]) -> Result<String, String> {
     }
     survey.units.sort();
     survey.units.dedup_by(|a, b| a.0 == b.0);
+    units.sort_by(|a, b| a.1.cmp(&b.1));
+    units.dedup_by(|a, b| a.1 == b.1);
+    survey.names = units.iter().map(|(name, folder)| (folder.clone(), name.clone())).collect();
     if config.zones.is_empty() {
         let (zones, left) = draft(&units);
         if zones.is_empty() {
@@ -74,10 +78,10 @@ fn run(args: &[String]) -> Result<String, String> {
         } else {
             let written = format!("{}{}", text.trim_end_matches('\n').to_string() + "\n", zone_tables(&zones));
             config = config_from_text(&written, &path).map_err(|e| format!("3:the drafted zones are not valid ({e}); jin.toml is unchanged."))?;
-            std::fs::write(&path, written).map_err(|e| format!("4:{}: {e}", path.display()))?;
+            replace(&path, &written)?;
             survey.done.push(format!(
                 "jin.toml declared no zone; cjin init wrote {} zones to it, one per build unit (a cargo package as cargo \
-                 metadata lists it, a top-level Python package under a pytest root).", zones.len()
+                 metadata lists it, a top-level Python package of the repository).", zones.len()
             ));
         }
         survey.done.extend(left);
@@ -113,4 +117,17 @@ fn run(args: &[String]) -> Result<String, String> {
             one it bound by name only may be counted", kinds.into_iter().collect::<Vec<_>>().join(", ")));
     }
     Ok(report(&survey))
+}
+
+/// Replaces the file at `path` with `text` in one step: the text is written beside it and renamed over it, so an
+/// interrupted write leaves the old file whole.
+fn replace(path: &std::path::Path, text: &str) -> Result<(), String> {
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let beside = path.with_file_name(format!(".{name}.cjin-init-{}", std::process::id()));
+    let error = |e: std::io::Error| format!("4:{}: {e}", path.display());
+    std::fs::write(&beside, text).map_err(error)?;
+    std::fs::rename(&beside, path).map_err(|e| {
+        let _ = std::fs::remove_file(&beside);
+        error(e)
+    })
 }

@@ -112,7 +112,7 @@ impl Runner for Cargo<'_> {
 /// lock file, the toolchain pin, rustc's version, the compiler variables and the platform are not among them: a new
 /// compiler or package makes no result stale.
 fn build_level_rows(ctx: &Execution<'_>, root: &str) -> Vec<Row> {
-    [format!("{root}/Cargo.toml"), "Cargo.toml".into(), ".cargo/config.toml".into(), ".cargo/config".into()]
+    [cjin_cases::path_join(root, "Cargo.toml"), "Cargo.toml".into(), ".cargo/config.toml".into(), ".cargo/config".into()]
         .iter()
         .map(|f| ctx.evaluator.now(WT, f))
         .collect()

@@ -3,7 +3,7 @@ use super::predicates::*;
 use super::Database;
 use ccsrv_db::int_of;
 use ccsrv_db::text_of;
-use ccsrv_db::persistence_kit::StoragePredicate;
+use ccsrv_db::persistence_kit::{Column, StoragePredicate, TypedValue};
 use ccsrv_db::Db;
 use cjin_store::*;
 use std::collections::HashMap;
@@ -14,6 +14,16 @@ impl Observations for Database {
             out.extend(self.observations_where(Some(&eq("observations", "test", test)))?);
         }
         Ok(out)
+    }
+    fn unsettled(&self) -> Result<std::collections::BTreeSet<String>, String> {
+        let failing = StoragePredicate::And(vec![
+            StoragePredicate::Neq(Column::new("observations", "outcome"), TypedValue::Text("pass".into())),
+            StoragePredicate::Eq(Column::new("observations", "forgotten"), TypedValue::Int(0)),
+        ]);
+        self.0.read(|store| {
+            let rows = store.query("observations", Some(&failing), &[], None, None).map_err(Db::kit)?;
+            Ok(rows.iter().map(|row| text_of(row, "test")).collect())
+        }).map_err(|e| e.to_string())
     }
     fn output_for(&self, id: &str) -> Result<Option<String>, String> {
         self.0.read(|store| {

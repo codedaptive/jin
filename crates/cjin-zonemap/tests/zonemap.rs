@@ -69,7 +69,7 @@ fn the_report_gives_the_map_the_reach_then_the_steps_and_the_same_every_time() {
     let at = |part: &str| text.find(part).unwrap_or_else(|| panic!("{part} missing: {text}"));
     assert!(at("The zone map") < at("How far each zone reaches") && at("How far each zone reaches") < at("What to do next"), "{text}");
     for part in ["  a: crates/a (2 files, 1 declaring a zone level)", "1 files lie in no zone", "Measured: for each zone B",
-        "Left out: 1 uses", "  1. a -> b: 2 of 2 files, 1 test: crates/a/src/lib.rs, crates/a/tests/t.rs",
+        "Left out: 1 uses", "  1. a -> b: 2 of 2 files, 1 test:\n       crates/a/src/lib.rs\n       crates/a/tests/t.rs (test)\n",
         "1. Consider merging these 1 pairs", "paths = [\"crates/a\", \"crates/b\"]", "cjin prove --level rit --plan"] {
         assert!(text.contains(part), "{part}: {text}");
     }
@@ -82,4 +82,35 @@ fn with_no_pair_to_merge_the_steps_say_so() {
     let text = report(&survey);
     assert!(text.contains("1. No pair needs merging"), "{text}");
     assert!(text.contains("Leave the other 1 pairs alone"), "{text}");
+}
+
+#[test]
+fn the_report_names_every_connecting_file_and_every_build_unit() {
+    let mut survey = survey();
+    let many: Vec<String> = (0..6).map(|n| format!("crates/a/src/m{n}.rs")).collect();
+    survey.files.extend(many.iter().cloned());
+    survey.used.get_mut("b").unwrap().extend(many.iter().cloned());
+    survey.units.push((String::new(), None));
+    survey.units.push(("crates/a/inner".into(), None));
+    survey.names = [("", "app"), ("crates/a", "a"), ("crates/b", "b"), ("crates/a/inner", "inner")]
+        .map(|(f, n)| (f.to_string(), n.to_string())).into();
+    let text = report(&survey);
+    for file in &many {
+        assert!(text.contains(&format!("       {file}\n")), "{file} missing: {text}");
+    }
+    for unit in ["The build units the runners list (4)", "    app (the repository's top): in no zone", "    a (crates/a): in zone a",
+        "    inner (crates/a/inner): in zone a", "    b (crates/b): in zone b"] {
+        assert!(text.contains(unit), "{unit}: {text}");
+    }
+}
+
+#[test]
+fn the_merge_and_the_split_are_written_out_even_with_no_pair_to_merge() {
+    let mut survey = survey();
+    survey.zone_tests.clear();
+    survey.files.extend(["crates/b/src/one/x.rs", "crates/b/src/two/y.rs"].map(String::from));
+    let text = report(&survey);
+    assert!(text.contains("1. No pair needs merging"), "{text}");
+    assert!(text.contains("For example (no merge is advised), merging a and b is written:\n       [[zone]]\n       name = \"a\"\n       paths = [\"crates/a\", \"crates/b\"]\n     and delete the [[zone]] tables named b."), "{text}");
+    assert!(text.contains("For example, splitting a by its folders is written:\n       [[zone]]\n       name = \"a-src\""), "{text}");
 }

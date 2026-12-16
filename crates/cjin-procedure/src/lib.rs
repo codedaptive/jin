@@ -8,6 +8,7 @@ mod cases;
 mod claimed;
 mod declaration;
 mod empty;
+mod failing;
 mod holds;
 mod level;
 mod proved;
@@ -22,7 +23,7 @@ mod write;
 
 pub use answer_of::answer_of;
 pub use ask::Ask;
-pub use claimed::{claimed_now, file_now};
+pub use claimed::{claimed_now, file_now, recorded, row_now};
 pub use declaration::{comment_marker, declaration_line};
 pub use proved::Proved;
 pub use prove::prove;

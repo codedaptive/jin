@@ -72,6 +72,11 @@ impl Observations for Memory {
     fn observations_of(&self, tests: &[String]) -> Result<HashMap<Key, Vec<Observation>>, String> {
         self.observations_where(Some(tests))
     }
+    fn unsettled(&self) -> Result<BTreeSet<String>, String> {
+        let state = self.0.lock().unwrap();
+        let failing = |records: &Vec<(Observation, bool, String)>| records.iter().any(|(obs, forgotten, _)| !forgotten && obs.outcome != "pass");
+        Ok(state.runs.iter().filter(|(_, records)| failing(records)).map(|((test, _), _)| test.clone()).collect())
+    }
     fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String> {
         let mut state = self.0.lock().unwrap();
         let mut count = 0;

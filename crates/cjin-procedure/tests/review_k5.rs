@@ -30,7 +30,7 @@ fn an_uncertain_reach_stays_uncertain_when_it_selects_a_test_above_the_zones() {
     repo.prove("rit", None, false, true).1.unwrap();
     repo.edit("a/src.py", "2");
     let (plan, _) = repo.prove("rit", None, true, false);
-    assert!(plan.planned.iter().any(|l| l.starts_with("repo rit: the tests in top/test_all.py no earlier run saw read")), "{:?}", plan.planned);
+    assert!(plan.findings.iter().any(|l| l.starts_with("top/test_all.py: reached only through uncertain edges")), "{:?}", plan.findings);
     let (report, _) = repo.prove("rit", None, false, false);
     assert!(!ran(&report).contains(&id("top/test_all.py")), "a test reached only uncertainly ran: {}", report.text());
     assert_eq!(report.exit, 0, "{}", report.text());

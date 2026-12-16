@@ -44,6 +44,9 @@ impl Observations for Refusing<'_> {
     fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Vec<Observation>>, String> {
         self.0.observations_of(tests)
     }
+    fn unsettled(&self) -> Result<BTreeSet<String>, String> {
+        self.0.unsettled()
+    }
     fn output_for(&self, id: &str) -> Result<Option<String>, String> {
         self.0.output_for(id)
     }

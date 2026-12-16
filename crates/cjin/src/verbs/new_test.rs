@@ -52,6 +52,7 @@ fn run(args: &[String]) -> Result<String, String> {
         return Err(format!("3:{file} exists. Jin creates only a new test file and never changes an existing one; to declare its level, add this line at its top yourself: {line}"));
     }
     let (owner, placement) = place(&config, &file, &level)?;
+    super::linked_away::linked_away(&repo.top, &file, &config)?;
     let mut out = format!("{file}\n  line:      {line}\n  placement: {placement}\n");
     if print {
         out.push_str("--print: nothing was created.\n");

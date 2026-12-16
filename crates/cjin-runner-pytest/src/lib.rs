@@ -19,8 +19,9 @@ impl Runner for Pytest<'_> {
         let ctx = &self.0;
         let python = runner.program.clone().unwrap_or_else(|| "python3".to_string());
         let script = [bootstrap(ctx), include_str!("collect.py").into()].join("\n");
+        let target = if root.is_empty() { "." } else { root };
         let args: Vec<String> =
-            ["-c", &script, "--collect-only", "--rootdir=.", "-q", "-p", "no:cacheprovider", root]
+            ["-c", &script, "--collect-only", "--rootdir=.", "-q", "-p", "no:cacheprovider", target]
                 .iter()
                 .map(|s| s.to_string())
                 .collect();

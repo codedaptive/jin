@@ -164,9 +164,14 @@ impl Scope {
     /// Whether runner root `root` and node `id` share files: the root lies in the node, or encloses a path the node
     /// is declared with (every root shares the repository node's).
     pub(crate) fn overlaps(&self, id: &str, root: &str) -> bool {
-        let root = root.trim_end_matches('/');
-        id == ROOT || root.is_empty() || root == "." || within(&self.node(id).paths, root)
+        id == ROOT || root.is_empty() || within(&self.node(id).paths, root)
             || self.node(id).paths.iter().any(|p| within(&[root.to_string()], p))
+    }
+
+    /// Whether the test `case`, told from its id alone, may belong to node `id`: its file (pytest) or its package's
+    /// folder (cargo) shares files with the node. Nothing is listed, built or asked of a runner.
+    pub(crate) fn near(&self, id: &str, case: &cjin_cases::TestCase) -> bool {
+        self.overlaps(id, &crate::cases::id_path(case))
     }
 
     /// Whether `file` is a test file declaring `level` that belongs to node `id` at that level.
@@ -299,9 +304,10 @@ fn outside_moved(world: &World, path: &str, hash: &str) -> bool {
     world.rows.current(&Row::new(OUT, path, hash)) != hash
 }
 
-/// Whether `file` is one of `paths` or lies inside one, by whole path parts.
+/// Whether `file` is one of `paths` or lies inside one, by whole path parts; the empty path (the top) holds every
+/// file. Paths are written as `cjin_cases::normal_path` writes them.
 pub(crate) fn within(paths: &[String], file: &str) -> bool {
-    paths.iter().any(|p| file == p || file.strip_prefix(p.as_str()).is_some_and(|rest| rest.starts_with('/')))
+    paths.iter().any(|p| cjin_cases::path_within(p, file))
 }
 
 /// Err `3:` with Ting's own reasons and the fix when `reach` cannot be used (ruling 27).

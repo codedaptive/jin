@@ -2,8 +2,10 @@
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
+mod normal_path;
 mod test_root;
 mod zone_config;
+pub use normal_path::{normal_path, path_join, path_within};
 pub use test_root::TestRoot;
 pub use zone_config::ZoneConfig;
 
@@ -111,8 +113,8 @@ impl TestCase {
     pub fn file(&self) -> String {
         match &self.kind {
             TestKind::Pytest { node } => node.split("::").next().unwrap_or(node).to_string(),
-            TestKind::Cargo { root, kind, target, .. } if kind == "test" => format!("{root}/tests/{target}.rs"),
-            TestKind::Cargo { root, .. } => format!("{root}/src"),
+            TestKind::Cargo { root, kind, target, .. } if kind == "test" => path_join(root, &format!("tests/{target}.rs")),
+            TestKind::Cargo { root, .. } => path_join(root, "src"),
         }
     }
 }

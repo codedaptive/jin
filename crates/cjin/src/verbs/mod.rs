@@ -3,6 +3,7 @@
 mod dispatch;
 mod forget;
 mod init;
+mod linked_away;
 mod new_test;
 mod proven;
 mod remaining;

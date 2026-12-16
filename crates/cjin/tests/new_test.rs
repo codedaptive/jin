@@ -110,3 +110,29 @@ fn r44_names_a_folder_no_runner_looks_in() {
     assert_eq!(out.status.code(), Some(0), "{}", text(&out));
     assert!(text(&out).contains("No runner of jin.toml looks in tools/"), "{}", text(&out));
 }
+
+#[test]
+fn r44_tells_the_reader_to_track_the_new_file() {
+    let scratch = Scratch::new();
+    let out = scratch.new_test(&["crates/store/test_db.py", "--level", "zut"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    assert!(text(&out).contains("Track it: git add crates/store/test_db.py."), "{}", text(&out));
+}
+
+#[test]
+fn r44_refuses_a_path_whose_folder_links_out_of_the_repository_or_into_another_zone() {
+    let scratch = Scratch::new();
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(scratch.top().join("crates/store")).unwrap();
+    std::os::unix::fs::symlink(outside.path(), scratch.top().join("crates/store/linked")).unwrap();
+    let out = scratch.new_test(&["crates/store/linked/test_x.py", "--level", "zut"]);
+    assert_eq!(out.status.code(), Some(3), "{}", text(&out));
+    assert!(text(&out).contains("outside the repository"), "{}", text(&out));
+    assert!(!outside.path().join("test_x.py").exists(), "the file was written outside the repository");
+    std::fs::create_dir_all(scratch.top().join("e2e")).unwrap();
+    std::os::unix::fs::symlink("../crates/store", scratch.top().join("e2e/store")).unwrap();
+    let out = scratch.new_test(&["e2e/store/test_y.py", "--level", "rit"]);
+    assert_eq!(out.status.code(), Some(3), "{}", text(&out));
+    assert!(text(&out).contains("would be written at crates/store/test_y.py (zone store), not where its path says (no zone)"), "{}", text(&out));
+    assert!(!scratch.top().join("crates/store/test_y.py").exists());
+}

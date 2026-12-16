@@ -64,3 +64,31 @@ fn r46_init_drafts_one_zone_per_package_and_says_which_to_merge_the_same_every_r
     assert!(text(&second).contains("jin.toml declares 2 zones; cjin init leaves them as they are."), "{}", text(&second));
     assert_eq!(text(&second), text(&third), "the same input gave another output");
 }
+
+#[test]
+fn r46_init_finds_a_python_package_beside_its_tests_folder_and_shows_every_build_unit() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    write(top, "src/shop/__init__.py", "");
+    write(top, "src/shop/cart.py", "def total(prices):\n    return sum(prices)\n");
+    write(top, "tests/test_cart.py", "# codechi:test zut\nfrom shop.cart import total\n\n\ndef test_total():\n    assert total([1, 2]) == 3\n");
+    let config = "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"tests\"]\n";
+    write(top, "jin.toml", config);
+    std::fs::write(top.join(".gitignore"), ".ccting/\n").unwrap();
+    for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
+        assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
+    }
+    let before = serving();
+    let indexed = Command::new(ting()).arg("init").arg(top).output().unwrap();
+    let out = init(top);
+    if !before && serving() {
+        Command::new(ting()).args(["daemon", "--stop"]).output().unwrap();
+    }
+    assert!(indexed.status.success(), "{indexed:?}");
+    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert_eq!(out.status.code(), Some(0), "{text}");
+    let written = std::fs::read_to_string(top.join("jin.toml")).unwrap();
+    assert!(written.contains("[[zone]]\nname = \"shop\"\npaths = [\"src/shop\"]"), "{written}");
+    assert!(text.contains("    shop (src/shop): in zone shop"), "{text}");
+    assert!(text.contains("To split a zone"), "{text}");
+}

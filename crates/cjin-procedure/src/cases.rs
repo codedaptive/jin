@@ -27,7 +27,8 @@ pub(crate) enum FileKind {
 }
 
 impl Run<'_> {
-    /// Lists every runner root the `selections` (node, level, selection) need, once each, and keeps what each lists.
+    /// Lists every runner root the `selections` (node, level, selection) need, once each, no wider than each node
+    /// (`targets`), and keeps what each lists under the folder it was listed for.
     /// Refuses (`3:`) when an undeclared test file in scope is reached by the change or is itself new or changed, with
     /// the line to add; counts the others in one line. Refuses when a new or changed declared test file was listed
     /// and holds no test (ruling 45).
@@ -36,12 +37,13 @@ impl Run<'_> {
         let mut wants: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
         for (id, level, picked) in selections {
             for runner in &self.world.config.runners {
-                for root in runner.roots.iter().map(|r| &r.path).filter(|root| self.in_node(id, root)) {
-                    let named_file = picked.files.keys().chain(picked.uncertain.keys()).any(|file| within(std::slice::from_ref(root), file));
-                    let named_id = picked.ids.keys().any(|test| self.id_root(runner, test).as_deref() == Some(root.as_str()));
+                for target in runner.roots.iter().flat_map(|root| self.targets(id, runner, &root.path)) {
+                    let inside = |path: &str| within(std::slice::from_ref(&target), path);
+                    let named_file = picked.files.keys().chain(picked.uncertain.keys()).any(|file| inside(file));
+                    let named_id = picked.ids.keys().filter_map(|test| TestCase::parse(test, runner)).any(|case| inside(&id_path(&case)));
                     if picked.all.is_some() || named_file || named_id {
-                        wanted.entry(runner.name.clone()).or_default().insert(root.clone());
-                        wants.entry((id.clone(), level.clone())).or_default().insert(format!("{}:{root}", runner.name));
+                        wanted.entry(runner.name.clone()).or_default().insert(target.clone());
+                        wants.entry((id.clone(), level.clone())).or_default().insert(format!("{}:{target}", runner.name));
                     }
                 }
             }
@@ -92,8 +94,11 @@ impl Run<'_> {
                 undeclared.insert(file.clone());
                 FileKind::Undeclared
             };
-            let Some(root) = self.id_root(&config, &case.id) else { continue };
-            self.listed.entry(format!("{}:{root}", config.name)).or_default().push(Listed { case, file, kind });
+            let path = id_path(&case);
+            let listed_in = configs.iter().filter(|c| c.name == config.name).flat_map(|c| c.roots.iter().map(|r| &r.path))
+                .filter(|target| within(std::slice::from_ref(*target), &path)).max_by_key(|target| target.len()).cloned();
+            let Some(target) = listed_in else { continue };
+            self.listed.entry(format!("{}:{target}", config.name)).or_default().push(Listed { case, file, kind });
         }
         let reached: BTreeSet<&String> = self.scope.reach.values().flat_map(|reach| reach.tests.keys()).collect();
         let changed: BTreeSet<&String> = self.scope.changed.values().flat_map(|c| c.files.iter()).collect();
@@ -165,11 +170,11 @@ impl Run<'_> {
     }
 
     /// How many tests written in node `id` a refused listing left without a result (a test whose file cannot be
-    /// told counts for every node its root shares files with).
+    /// told counts for every node its id's path shares files with).
     pub(crate) fn unlisted_in(&self, id: &str) -> usize {
         self.unlisted.iter().filter(|case| {
             let Some(runner) = self.world.config.runner(&case.runner) else { return false };
-            if !self.id_root(runner, &case.id).is_some_and(|root| self.in_node(id, &root)) {
+            if !self.scope.near(id, case) {
                 return false;
             }
             let file = self.world.runners.runner(&runner.kind).file_of(case).ok();
@@ -182,19 +187,25 @@ impl Run<'_> {
         self.listed.values().flatten().map(|l| (l.case.id.as_str(), l.file.as_str())).collect()
     }
 
-    /// Whether runner root `root` shares files with node `id`: it lies in the node or encloses one of its paths
-    /// (every root shares the repository node's). Which of its tests belong to the node is told by their files.
-    fn in_node(&self, id: &str, root: &str) -> bool {
-        self.scope.overlaps(id, root)
+    /// The folders of `runner`'s root `root` to list for node `id`: none when they share no file; for a pytest root
+    /// that holds a zone and more, only the zone's paths inside it, so a shared root is collected no wider than the
+    /// scope; otherwise the root itself. Which listed tests belong to the node is told by their files.
+    fn targets(&self, id: &str, runner: &RunnerConfig, root: &str) -> Vec<String> {
+        if !self.scope.overlaps(id, root) {
+            return Vec::new();
+        }
+        let paths = &self.scope.node(id).paths;
+        if id != ROOT && runner.kind == "pytest" && !within(paths, root) {
+            return paths.iter().filter(|path| within(&[root.to_string()], path)).cloned().collect();
+        }
+        vec![root.to_string()]
     }
+}
 
-    /// The root of `runner` a stored test id was listed in, read from the id alone.
-    fn id_root(&self, runner: &RunnerConfig, test: &str) -> Option<String> {
-        let case = TestCase::parse(test, runner)?;
-        let path = match &case.kind {
-            TestKind::Cargo { root, .. } => root.clone(),
-            TestKind::Pytest { node } => node.split("::").next().unwrap_or(node).to_string(),
-        };
-        runner.roots.iter().map(|r| r.path.clone()).find(|root| within(std::slice::from_ref(root), &path))
+/// The path a test id names: a pytest node's file, a cargo test's package folder.
+pub(crate) fn id_path(case: &TestCase) -> String {
+    match &case.kind {
+        TestKind::Pytest { node } => node.split("::").next().unwrap_or(node).to_string(),
+        TestKind::Cargo { root, .. } => root.clone(),
     }
 }

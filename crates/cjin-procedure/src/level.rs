@@ -41,7 +41,7 @@ impl Run<'_> {
         cases.extend(doubtful);
         let files: BTreeMap<String, String> = self.files_of().into_iter().map(|(t, f)| (t.to_string(), f.to_string())).collect();
         let (ran, pending, refusal) = (report.ran.len(), report.pending.len(), report.refusal.clone());
-        let mut stored = stored(world, &self.scope, id, level, &changed, cases, &files)?;
+        let mut stored = stored(world, &self.scope, id, level, &changed, cases, &files, true)?;
         spare(world, &mut stored, &doubtful_ids)?;
         report.findings.extend(stored.foreign.iter().cloned());
         report.answered.extend(stored.answered.iter().cloned());
