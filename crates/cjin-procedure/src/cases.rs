@@ -29,7 +29,8 @@ pub(crate) enum FileKind {
 impl Run<'_> {
     /// Lists every runner root the `selections` (node, level, selection) need, once each, and keeps what each lists.
     /// Refuses (`3:`) when an undeclared test file in scope is reached by the change or is itself new or changed, with
-    /// the line to add; counts the others in one line.
+    /// the line to add; counts the others in one line. Refuses when a new or changed declared test file was listed
+    /// and holds no test (ruling 45).
     pub(crate) fn list(&mut self, selections: &[(String, String, &Selection)], report: &mut Report) -> Result<(), String> {
         let mut wanted: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         let mut wants: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
@@ -104,6 +105,10 @@ impl Run<'_> {
         }
         if !quiet.is_empty() {
             report.findings.push(format!("{} test files declare no level; the change does not reach them.", quiet.len()));
+        }
+        let empty = self.empty_declared();
+        if !empty.is_empty() {
+            return Err(format!("3:{}", empty.join("\n")));
         }
         Ok(())
     }

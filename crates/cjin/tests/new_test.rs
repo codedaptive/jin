@@ -1,0 +1,112 @@
+// codechi:test rit
+//! `cjin new-test` (ruling 44) in a scratch repository with one zone, `store`, and a cargo and a pytest runner.
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+struct Scratch(tempfile::TempDir);
+
+impl Scratch {
+    fn new() -> Scratch {
+        let dir = tempfile::tempdir().unwrap();
+        let config = "levels = [\"zut\", \"zit\", \"rit\"]\n\
+            [[runner]]\nname = \"rs\"\nkind = \"cargo\"\nroots = [\"crates/store\"]\n\
+            [[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"crates/store\", \"e2e\"]\n\
+            [[zone]]\nname = \"store\"\npaths = [\"crates/store\"]\n";
+        std::fs::write(dir.path().join("jin.toml"), config).unwrap();
+        for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
+            assert!(Command::new("git").current_dir(dir.path()).args(args).status().unwrap().success());
+        }
+        Scratch(dir)
+    }
+
+    fn top(&self) -> PathBuf {
+        self.0.path().to_path_buf()
+    }
+
+    fn new_test(&self, args: &[&str]) -> Output {
+        Command::new(env!("CARGO_BIN_EXE_cjin")).current_dir(self.0.path()).env_remove("CJIN_CONFIG").arg("new-test").args(args)
+            .output().unwrap()
+    }
+}
+
+fn text(out: &Output) -> String {
+    format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr))
+}
+
+fn read(top: &Path, file: &str) -> String {
+    std::fs::read_to_string(top.join(file)).unwrap()
+}
+
+#[test]
+fn r44_creates_the_file_with_its_declaration_in_each_language() {
+    let scratch = Scratch::new();
+    for (file, line, step) in [
+        ("crates/store/tests/receipts.rs", "// codechi:test zut", "as a test target of its own"),
+        ("crates/store/src/receipts/tests.rs", "// codechi:test zut", "`#[cfg(test)] mod tests;`"),
+        ("crates/store/test_db.py", "# codechi:test zut", "functions named test_*"),
+        ("crates/store/Tests/StoreTests/ReceiptTests.swift", "// codechi:test zut", "XCTestCase"),
+    ] {
+        let out = scratch.new_test(&[file, "--level", "zut"]);
+        assert_eq!(out.status.code(), Some(0), "{file}: {}", text(&out));
+        assert_eq!(read(&scratch.top(), file), format!("{line}\n"), "{file}");
+        let printed = text(&out);
+        for expected in ["zone store", step, "then run: cjin prove --level zut --zone store"] {
+            assert!(printed.contains(expected), "{file}: {expected}: {printed}");
+        }
+    }
+}
+
+#[test]
+fn r44_print_shows_the_line_and_the_placement_and_creates_nothing() {
+    let scratch = Scratch::new();
+    let out = scratch.new_test(&["crates/store/tests/receipts.rs", "--level", "zit", "--print"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    let printed = text(&out);
+    assert!(printed.contains("line:      // codechi:test zit"), "{printed}");
+    assert!(printed.contains("placement: a zit test of zone store"), "{printed}");
+    assert!(printed.contains("nothing was created"), "{printed}");
+    assert!(!scratch.top().join("crates/store/tests").exists());
+}
+
+#[test]
+fn r44_refuses_an_existing_file_and_leaves_it_as_it_was() {
+    let scratch = Scratch::new();
+    let file = "crates/store/test_old.py";
+    std::fs::create_dir_all(scratch.top().join("crates/store")).unwrap();
+    std::fs::write(scratch.top().join(file), "def test_old(): pass\n").unwrap();
+    let out = scratch.new_test(&[file, "--level", "zut"]);
+    assert_eq!(out.status.code(), Some(3), "{}", text(&out));
+    assert!(text(&out).contains("# codechi:test zut"), "the line to add is not given: {}", text(&out));
+    assert_eq!(read(&scratch.top(), file), "def test_old(): pass\n");
+}
+
+#[test]
+fn r44_refuses_a_level_jin_toml_does_not_list() {
+    let scratch = Scratch::new();
+    let out = scratch.new_test(&["crates/store/test_x.py", "--level", "unit"]);
+    assert_eq!(out.status.code(), Some(3), "{}", text(&out));
+    assert!(text(&out).contains("levels: zut, zit, rit"), "{}", text(&out));
+    assert!(!scratch.top().join("crates/store/test_x.py").exists());
+}
+
+#[test]
+fn r44_a_zone_level_needs_a_zone_and_a_level_above_the_zones_does_not() {
+    let scratch = Scratch::new();
+    let out = scratch.new_test(&["e2e/test_flow.py", "--level", "zut"]);
+    assert_eq!(out.status.code(), Some(3), "{}", text(&out));
+    assert!(text(&out).contains("lies in no zone"), "{}", text(&out));
+    assert!(!scratch.top().join("e2e/test_flow.py").exists());
+    let out = scratch.new_test(&["e2e/test_flow.py", "--level", "rit"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    assert_eq!(read(&scratch.top(), "e2e/test_flow.py"), "# codechi:test rit\n");
+    assert!(text(&out).contains("belongs to the repository node"), "{}", text(&out));
+    assert!(text(&out).contains("then run: cjin prove --level rit\n"), "{}", text(&out));
+}
+
+#[test]
+fn r44_names_a_folder_no_runner_looks_in() {
+    let scratch = Scratch::new();
+    let out = scratch.new_test(&["tools/check_test.py", "--level", "rit", "--print"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    assert!(text(&out).contains("No runner of jin.toml looks in tools/"), "{}", text(&out));
+}

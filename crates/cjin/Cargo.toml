@@ -15,6 +15,7 @@ cjin-discovery = { path = "../cjin-discovery" }
 cjin-execution = { path = "../cjin-execution" }
 cjin-feedback = { path = "../cjin-feedback" }
 cjin-limits = { path = "../cjin-limits" }
+cjin-nodes = { path = "../cjin-nodes" }
 cjin-procedure = { path = "../cjin-procedure" }
 cjin-repo = { path = "../cjin-repo" }
 cjin-repo-git = { path = "../cjin-repo-git" }
@@ -34,3 +35,4 @@ notify = { version = "6", default-features = false, features = ["macos_fsevent"]
 
 [dev-dependencies]
 rusqlite = "0.31"
+tempfile = "3"

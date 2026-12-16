@@ -7,6 +7,7 @@ const USAGE: &str = "usage: cjin prove --level <word> [--zone <name>] [--plan] [
        cjin proven --level <word> [--zone <name>] [--json]
        cjin tests-for <file>... [--json]
        cjin forget <test> --because <reason>
+       cjin new-test <path> --level <word> [--print]
        cjin show
        cjin --version";
 
@@ -28,6 +29,7 @@ pub(crate) fn dispatch(args: &[String]) -> i32 {
         "proven" => super::proven::proven(rest),
         "tests-for" => super::tests_for::tests_for(rest),
         "forget" => super::forget::forget(rest),
+        "new-test" => super::new_test::new_test(rest),
         "show" => super::show::show(rest),
         "version" | "--version" | "-V" => version(false),
         "help" | "--help" | "-h" => version(true),

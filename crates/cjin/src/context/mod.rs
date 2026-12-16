@@ -23,7 +23,7 @@ pub(crate) struct Context {
 }
 /// The `jin.toml` at the top of the worktree (or the file `CJIN_CONFIG` names). Err with the cause and the fix: a missing file, a file in Jin 1's
 /// form (`[[check]]`), a parse error, or a runner of a kind Jin 2.0 does not know.
-fn load_config(top: &Path) -> Result<JinConfig, String> {
+pub(crate) fn load_config(top: &Path) -> Result<JinConfig, String> {
     // `CJIN_CONFIG` names another file, for a worker proving part of a repository on its own.
     let path = std::env::var_os("CJIN_CONFIG").map_or_else(|| top.join("jin.toml"), std::path::PathBuf::from);
     let text = std::fs::read_to_string(&path)

@@ -2,7 +2,9 @@
 
 mod dispatch;
 mod forget;
+mod new_test;
 mod proven;
+mod remaining;
 mod show;
 mod tests_for;
 pub(crate) use dispatch::dispatch;
