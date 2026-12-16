@@ -60,10 +60,12 @@ fn swift_lists_and_runs_xctest_and_swift_testing_untraced_by_exact_id() {
         let tracer = tracer_fake::Fake::new([]);
         let ctx = Execution { config: &jin, tracer: &tracer, ..ctx };
         let ting = ting();
-        let runner = Swift::new(ctx, Some(&ting));
+        fs::write(top.join("sample/Sources/Core/Extra.swift"), "public func extra() -> Int { 1 }\n").unwrap();
+        let visible: std::collections::BTreeSet<String> = tracked.iter().map(|f| f.to_string()).chain(["sample/Sources/Core/Extra.swift".to_string()]).collect();
+        let runner = Swift::new(ctx, &visible, Some(&ting), 3);
         let case = |id: &str| TestCase::parse(id, &config).unwrap();
-        runner.prepare(&[(case(ID), Vec::new())], 3).unwrap();
         let found = runner.list(&config, "sample").unwrap();
+        runner.prepare(&[(case(ID), Vec::new())], 3).unwrap();
         let mut tests = found.tests.clone();
         tests.sort();
         let mut want = [ID, BAD, MORE, TESTING, SCALES].map(String::from).to_vec();
@@ -77,6 +79,9 @@ fn swift_lists_and_runs_xctest_and_swift_testing_untraced_by_exact_id() {
         let (_, _, members) = result.group.clone().expect("the files the test target is built from");
         let source = ctx.evaluator.now(cjin_rows::WT, "sample/Sources/Core/Price.swift");
         assert!(members.contains(&source), "{members:?}");
+        let new = ctx.evaluator.now(cjin_rows::WT, "sample/Sources/Core/Extra.swift");
+        assert!(members.contains(&new), "a new source git can see is not among what the target is built from: {members:?}");
+        assert!(!members.iter().any(|r| r.name.ends_with("Package.resolved") || r.name == "swift.log"), "{members:?}");
         assert!(!result.rows.iter().any(|r| r.kind == cjin_rows::WT), "an untraced run claims reads: {:?}", result.rows);
         match runner.run(&case(&format!("{ID}_missing"))) {
             Err(RunError::Pending { message, .. }) => assert!(message.contains("testCents_missing"), "{message}"),
@@ -93,16 +98,21 @@ fn swift_lists_and_runs_xctest_and_swift_testing_untraced_by_exact_id() {
         assert!(tracer.calls.lock().unwrap().is_empty(), "a Swift run was traced");
         assert!(!top.join("sample/.build").exists(), "SwiftPM built into the checkout");
         let calls = fs::read_to_string(&log).unwrap();
-        assert!(calls.lines().any(|l| l.starts_with("build --build-tests --scratch-path") && l.ends_with("--jobs 3")), "{calls}");
+        assert!(calls.lines().any(|l| l.starts_with("build --build-tests --scratch-path") && l.ends_with("--jobs 3")),
+            "the build before the listing did not get the jobs: {calls}");
         assert!(!calls.contains("--disable-sandbox"), "SwiftPM's sandbox was switched off: {calls}");
         assert_eq!(calls.lines().filter(|l| l.starts_with("build ")).count(), 1, "{calls}");
         fs::write(top.join(FILES[4].0), FILES[4].1.replace("n * 100)", "(n == 2 ? 0 : n * 100))")).unwrap();
         let edited = runner.run(&case(SCALES)).unwrap_err();
         assert!(matches!(&edited, RunError::Pending { message, tree_changed: true, .. } if message.contains("changed after the Swift build")), "{edited:?}");
-        let rebuilt = Swift::new(ctx, Some(&ting));
+        let rebuilt = Swift::new(ctx, &visible, Some(&ting), 1);
         let failing = rebuilt.run(&case(SCALES)).unwrap();
         assert_eq!(failing.outcome, "fail", "one argument failed: {}", failing.output);
         assert!(failing.output.contains("Expectation failed"), "{}", failing.output);
+        let calls = fs::read_to_string(&log).unwrap();
+        let folders: std::collections::BTreeSet<&str> = calls.lines().filter(|l| l.starts_with("build "))
+            .filter_map(|l| l.split_whitespace().nth(3)).collect();
+        assert_eq!(folders.len(), 2, "two invocations at once built into one folder: {calls}");
     });
 }
 
@@ -117,8 +127,34 @@ fn a_listed_test_ting_cannot_place_refuses_the_listing_naming_it() {
         }
         let mut ting = ting();
         ting.declarations.remove("testMore");
-        let runner = Swift::new(ctx, Some(&ting));
+        let visible = tracked.iter().map(|f| f.to_string()).collect();
+        let runner = Swift::new(ctx, &visible, Some(&ting), 1);
         let Err(ListingError::Pending { message, .. }) = runner.list(&ctx.config.runners[0], "sample") else { panic!("the listing was accepted") };
         assert!(message.contains("CoreTests.PriceTests/testMore: Ting places no declaration of it"), "{message}");
+    });
+}
+
+/// The k9 review: a listed id whose module is no test target's of the package is refused, never passed over.
+#[test]
+fn a_listed_id_no_test_target_explains_refuses_the_listing() {
+    let tracked: Vec<&str> = FILES.iter().map(|(f, _)| *f).collect();
+    fixture("swift", &tracked, |ctx| {
+        let top = ctx.evaluator.top();
+        for (file, text) in FILES {
+            fs::create_dir_all(top.join(file).parent().unwrap()).unwrap();
+            fs::write(top.join(file), text).unwrap();
+        }
+        let wrapper = top.join("swift-ghost");
+        fs::write(&wrapper, "#!/bin/sh\nif [ \"$1 $2\" = \"test list\" ]; then swift \"$@\" && echo Ghost.GhostTests/testNothing; exit $?; fi\nexec swift \"$@\"\n").unwrap();
+        fs::set_permissions(&wrapper, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        let mut config = ctx.config.runners[0].clone();
+        config.program = Some(wrapper.to_string_lossy().into_owned());
+        let jin = JinConfig { runners: vec![config.clone()], ..Default::default() };
+        let ctx = Execution { config: &jin, ..ctx };
+        let ting = ting();
+        let visible = tracked.iter().map(|f| f.to_string()).collect();
+        let runner = Swift::new(ctx, &visible, Some(&ting), 1);
+        let Err(ListingError::Pending { message, .. }) = runner.list(&config, "sample") else { panic!("an unexplained id was passed over") };
+        assert!(message.contains("Ghost.GhostTests/testNothing") && message.contains("no test target"), "{message}");
     });
 }

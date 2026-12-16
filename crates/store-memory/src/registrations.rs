@@ -15,20 +15,22 @@ impl Paths for Memory {
         Ok(wanted.iter().filter_map(|key| state.groups.get(key).map(|rows| (key.clone(), rows.clone()))).collect())
     }
     fn tests_for_paths(&self, name: &str, hash: Option<&str>) -> Result<BTreeSet<Key>, String> {
-        self.readers_of(cjin_rows::WT, name, hash)
+        self.readers_of(cjin_rows::WT, name, hash, false)
     }
     fn readers(&self, kind: &str, name: &str) -> Result<BTreeSet<Key>, String> {
-        self.readers_of(kind, name, None)
+        self.readers_of(kind, name, None, true)
     }
 }
 
 impl Memory {
-    fn readers_of(&self, kind: &str, name: &str, hash: Option<&str>) -> Result<BTreeSet<Key>, String> {
+    /// The registrations holding a row of `kind` and `name` (at `hash`), directly or through a group; with `observed`,
+    /// never through a group of what a test is built from (ruling 69).
+    fn readers_of(&self, kind: &str, name: &str, hash: Option<&str>, observed: bool) -> Result<BTreeSet<Key>, String> {
         let state = self.0.lock().unwrap();
         let matches = |r: &Row| r.kind == kind && r.name == name && hash.is_none_or(|h| h == r.hash);
         let reads = |r: &Row| {
             matches(r)
-                || r.kind == cjin_rows::GROUP
+                || r.kind == cjin_rows::GROUP && !(observed && cjin_rows::is_build_group(r))
                     && state.groups.get(&(r.name.clone(), r.hash.clone())).is_some_and(|g| g.iter().any(matches))
         };
         Ok(state.rows.iter().filter(|(_, rows)| rows.iter().any(reads)).map(|(k, _)| k.clone()).collect())

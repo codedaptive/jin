@@ -31,18 +31,20 @@ impl Paths for Database {
     /// Every (test, key) registered on worktree path `name` at `hash` (any hash when None), directly or through a group
     /// that holds it.
     fn tests_for_paths(&self, name: &str, hash: Option<&str>) -> Result<BTreeSet<(String, String)>, String> {
-        self.readers_of(cjin_rows::WT, name, hash)
+        self.readers_of(cjin_rows::WT, name, hash, false)
     }
 
+    /// Only what a test was seen to read: never through a group of what it is built from (ruling 69).
     fn readers(&self, kind: &str, name: &str) -> Result<BTreeSet<(String, String)>, String> {
-        self.readers_of(kind, name, None)
+        self.readers_of(kind, name, None, true)
     }
 }
 
 impl Database {
     /// Every (test, key) registered on a row of `kind` and `name` at `hash` (any hash when None), directly or through
-    /// groups that hold it, found through the indexes of the old per-row tables and of the input sets.
-    fn readers_of(&self, kind: &str, name: &str, hash: Option<&str>) -> Result<BTreeSet<(String, String)>, String> {
+    /// groups that hold it, found through the indexes of the old per-row tables and of the input sets. With
+    /// `observed`, a group of what a test is built from is not followed (ruling 69): only what it was seen to read.
+    fn readers_of(&self, kind: &str, name: &str, hash: Option<&str>, observed: bool) -> Result<BTreeSet<(String, String)>, String> {
         self.0
             .read(|store| {
                 let mut out = BTreeSet::new();
@@ -52,8 +54,11 @@ impl Database {
                     if !seen.insert((kind.clone(), name.clone(), hash.clone())) {
                         continue;
                     }
+                    let built = |group: &str, key: &str| observed && cjin_rows::is_build_group(&Row::new(GROUP, group, key));
                     for group in self.legacy_groups_holding(store, &kind, &name, hash.as_deref())? {
-                        next.push((GROUP.to_string(), group.0, Some(group.1)));
+                        if !built(&group.0, &group.1) {
+                            next.push((GROUP.to_string(), group.0, Some(group.1)));
+                        }
                     }
                     let mut pairs = vec![("kind", kind.as_str()), ("name", name.as_str())];
                     pairs.extend(hash.as_deref().map(|h| ("hash", h)));
@@ -65,7 +70,7 @@ impl Database {
                             "test" => {
                                 out.insert((owner, key));
                             }
-                            "group" => next.push((GROUP.to_string(), owner, Some(key))),
+                            "group" if !built(&owner, &key) => next.push((GROUP.to_string(), owner, Some(key))),
                             _ => {}
                         }
                     }

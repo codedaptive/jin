@@ -1,52 +1,34 @@
 // codechi:test zut
 //! What the Swift runner reads, on plain text: a package description, XCTest's lines, Swift Testing's xUnit file; and
 //! where Ting places a listed test.
-use cjin_runner_swift::{owner_and_name, place, testing, xctest, Package};
+use cjin_runner_swift::{owner_and_name, place, testing, xctest};
 use cjin_ting::Declaration;
 
+/// The k9 review: SwiftPM's description gives each target its real module (`My_CoreTests` for `My-CoreTests`) and
+/// the files it is built from as SwiftPM resolves them: a new source git can see counts, one git ignores does not,
+/// resources count, and so do `Package.swift` and the targets it depends on; `Package.resolved` never does.
 #[test]
-fn a_package_description_gives_each_target_its_folder_and_dependencies() {
-    let dump = r#"{"targets": [
-        {"name": "Core", "type": "regular", "dependencies": []},
-        {"name": "Shop", "type": "regular", "path": "lib/shop", "dependencies": [{"byName": ["Core", null]}, {"product": ["Algo", "swift-algo", null, null]}]},
-        {"name": "ShopTests", "type": "test", "dependencies": [{"target": ["Shop", null]}]},
-        {"name": "Gen", "type": "plugin", "dependencies": []}
-    ]}"#;
-    let top = std::env::temp_dir();
-    let package = Package::from_dump(&top, "pkg", dump).unwrap();
-    let folders: Vec<(&str, &str, bool)> = package.targets.iter().map(|t| (t.name.as_str(), t.folder.as_str(), t.test)).collect();
-    assert_eq!(folders, [("Core", "pkg/Sources/Core", false), ("Shop", "pkg/lib/shop", false), ("ShopTests", "pkg/Tests/ShopTests", true)]);
-    assert_eq!(package.target("Shop").unwrap().deps, ["Core"], "a product of another package is no target of this one");
-    assert_eq!(package.products_of("ShopTests"), [("Algo".to_string(), Some("swift-algo".to_string()))]);
-    let mut closure: Vec<&str> = package.closure("ShopTests").iter().map(|t| t.name.as_str()).collect();
-    closure.sort();
-    assert_eq!(closure, ["Core", "Shop", "ShopTests"]);
-    let files = ["pkg/Package.swift", "pkg/Package.resolved", "pkg/Sources/Core/a.swift", "pkg/lib/shop/b.swift", "pkg/Tests/ShopTests/t.swift",
-        "pkg/Tests/Other/o.swift", "README.md"].map(String::from);
-    assert_eq!(package.sources("ShopTests", &files), ["pkg/Package.swift", "pkg/Sources/Core/a.swift", "pkg/lib/shop/b.swift", "pkg/Tests/ShopTests/t.swift"],
-        "Package.resolved pins outside packages and is not built from");
-    assert_eq!(package.test_target_of("pkg/Tests/ShopTests/t.swift").map(|t| t.name.as_str()), Some("ShopTests"));
-}
-
-#[test]
-fn what_a_target_is_built_from_keeps_to_its_exclusions_sources_and_local_products() {
-    let dump = r#"{"dependencies": [{"fileSystem": [{"identity": "money", "path": "/repo/Money"}]}],
-        "products": [{"name": "Shop", "targets": ["Shop"]}],
+fn a_package_description_gives_each_target_its_module_and_what_it_is_built_from() {
+    let described = r#"{"dependencies": [{"identity": "money", "path": "/elsewhere/Money", "type": "fileSystem"}],
+        "products": [{"name": "Lib", "targets": ["My-Core"]}],
         "targets": [
-        {"name": "Shop", "type": "regular", "exclude": ["notes.md", "old"], "dependencies": [{"product": ["Money", "Money", null, null]}]},
-        {"name": "Gen", "type": "regular", "sources": ["main.swift"], "resources": [{"path": "data.json", "rule": {"copy": {}}}], "dependencies": []},
-        {"name": "ShopTests", "type": "test", "dependencies": [{"byName": ["Shop", null]}, {"byName": ["Gen", null]}, {"byName": ["Ledger", null]}]}
+        {"c99name": "My_CoreTests", "name": "My-CoreTests", "path": "Tests/My-CoreTests", "sources": ["t.swift"], "target_dependencies": ["My-Core"], "type": "test"},
+        {"c99name": "My_Core", "name": "My-Core", "path": "Sources/My-Core", "sources": ["a.swift", "new.swift", "ignored.swift"],
+         "resources": [{"path": "/top/pkg/Sources/My-Core/data.json", "rule": {"copy": {}}}], "product_dependencies": ["Money"], "type": "library"},
+        {"c99name": "Gen", "name": "Gen", "path": "Plugins/Gen", "sources": ["p.swift"], "type": "plugin"}
     ]}"#;
-    let package = Package::from_dump(&std::env::temp_dir(), "", dump).unwrap();
-    let files = ["Package.swift", "Sources/Shop/Cart.swift", "Sources/Shop/notes.md", "Sources/Shop/old/Legacy.swift",
-        "Sources/Gen/main.swift", "Sources/Gen/data.json", "Sources/Gen/unused.swift", "Tests/ShopTests/T.swift"].map(String::from);
-    assert_eq!(package.sources("ShopTests", &files), ["Package.swift", "Sources/Shop/Cart.swift", "Sources/Gen/main.swift",
-        "Sources/Gen/data.json", "Tests/ShopTests/T.swift"]);
-    assert_eq!(package.products_of("ShopTests"), [("Ledger".to_string(), None), ("Money".to_string(), Some("Money".to_string()))],
-        "a name that is no target of this package is a product of another");
-    assert_eq!(package.locals_named(Some("Money")), ["/repo/Money"]);
-    assert_eq!(package.locals_named(None), ["/repo/Money"]);
-    assert_eq!(package.product("Shop"), Some(&vec!["Shop".to_string()]));
+    let package = cjin_runner_swift::Package::from_describe(std::path::Path::new("/top"), "pkg", described).unwrap();
+    let modules: Vec<(&str, &str, bool)> = package.targets.iter().map(|t| (t.name.as_str(), t.module.as_str(), t.test)).collect();
+    assert_eq!(modules, [("My-CoreTests", "My_CoreTests", true), ("My-Core", "My_Core", false)], "a plugin builds no test");
+    assert_eq!(package.test_module("My_CoreTests").map(|t| t.name.as_str()), Some("My-CoreTests"));
+    let visible = ["pkg/Package.swift", "pkg/Package.resolved", "pkg/Sources/My-Core/a.swift", "pkg/Sources/My-Core/new.swift",
+        "pkg/Sources/My-Core/data.json", "pkg/Tests/My-CoreTests/t.swift", "README.md"].map(String::from).into();
+    assert_eq!(package.sources("My-CoreTests", &visible), ["pkg/Package.swift", "pkg/Sources/My-Core/a.swift", "pkg/Sources/My-Core/data.json",
+        "pkg/Sources/My-Core/new.swift", "pkg/Tests/My-CoreTests/t.swift"]);
+    assert_eq!(package.products_of("My-CoreTests"), ["Money"]);
+    assert_eq!(package.locals, [("money".to_string(), "/elsewhere/Money".to_string())]);
+    assert_eq!(package.product("Lib"), Some(&vec!["My-Core".to_string()]));
+    assert_eq!(package.test_target_of("pkg/Tests/My-CoreTests/t.swift").map(|t| t.module.as_str()), Some("My_CoreTests"));
 }
 
 #[test]

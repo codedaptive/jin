@@ -15,7 +15,7 @@ impl Fixture {
         let dir = std::env::temp_dir().join(format!("gate-{}-{n}", std::process::id()));
         fs::create_dir(&dir).unwrap();
         let fixture = Self(dir);
-        fixture.config("");
+        fixture.config("levels=['zut','zit','rit']");
         fixture
     }
 

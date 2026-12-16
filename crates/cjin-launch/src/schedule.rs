@@ -71,6 +71,24 @@ pub(super) fn schedule(
                     let results = match attempt(unit) {
                         None => Vec::new(),
                         Some(Ok(runs)) if runs.len() == unit.len() => runs.into_iter().map(Ok).collect(),
+                        Some(Err(RunError::Partial(kept))) if unit.len() > 1 && kept.len() == unit.len() => {
+                            let mut results = Vec::new();
+                            for (case, kept) in unit.iter().zip(kept) {
+                                if let Some(run) = kept {
+                                    results.push(Ok(run));
+                                    continue;
+                                }
+                                if !permit(std::slice::from_ref(case)) { stop(); break; }
+                                let Some(outcome) = attempt(std::slice::from_ref(case)) else { break };
+                                let outcome = outcome.and_then(|mut runs| {
+                                    if runs.len() == 1 { Ok(runs.remove(0)) } else { Err(RunError::unknown(&case.id)) }
+                                });
+                                let abort = outcome.as_ref().is_err_and(stops);
+                                results.push(outcome);
+                                if abort { break; }
+                            }
+                            results
+                        }
                         Some(Err(e)) if unit.len() == 1 || stops(&e) => vec![Err(e)],
                         _ if unit.len() == 1 => vec![Err(RunError::unknown(&unit[0].id))],
                         // A crash, a local refusal or an incomplete report cannot certify any sibling.

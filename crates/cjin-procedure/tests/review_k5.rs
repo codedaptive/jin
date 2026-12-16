@@ -22,6 +22,9 @@ fn r43_an_uncertain_test_whose_failure_is_stored_is_answered_by_it() {
     assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap(), None, "a receipt was written over a stored failure");
 }
 
+/// The run spares a test above the zones reached only through uncertain edges; the plan, which lists nothing, does
+/// not spare it from a listing of its root, since the run lists exactly its file (the k9 review: every source that
+/// applies must have a current listing of its own), and says its count is not yet known.
 #[test]
 fn an_uncertain_reach_stays_uncertain_when_it_selects_a_test_above_the_zones() {
     let mut repo = Repo::new();
@@ -31,7 +34,9 @@ fn an_uncertain_reach_stays_uncertain_when_it_selects_a_test_above_the_zones() {
     repo.prove("rit", None, false, true).1.unwrap();
     repo.edit("a/src.py", "2");
     let (plan, _) = repo.prove("rit", None, true, false);
-    assert!(plan.findings.iter().any(|l| l.starts_with("top/test_all.py: reached only through uncertain edges")), "{:?}", plan.findings);
+    assert!(!plan.findings.iter().any(|l| l.starts_with("top/test_all.py: reached only through uncertain edges")),
+        "a listing of the root stood for the file's own: {:?}", plan.findings);
+    assert!(plan.size.clone().unwrap_or_default().contains("top/test_all.py"), "{:?}", plan.size);
     let (report, _) = repo.prove("rit", None, false, false);
     assert!(!ran(&report).contains(&id("top/test_all.py")), "a test reached only uncertainly ran: {}", report.text());
     assert_eq!(report.exit, 0, "{}", report.text());

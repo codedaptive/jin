@@ -103,7 +103,7 @@ impl Run<'_> {
             self.listed.entry(format!("{}:{target}", config.name)).or_default().push(Listed { case, file, kind });
         }
         let (refuse, quiet): (Vec<&String>, Vec<&String>) = undeclared.iter().filter(|f| self.scope.admits(f, None))
-            .partition(|f| touched.contains(*f));
+            .partition(|f| self.scope.touches(f));
         if !refuse.is_empty() {
             let lines: Vec<String> = refuse.iter().map(|f| declaration(f, &world.config.levels)).collect();
             return Err(format!("3:{}", lines.join("\n")));
@@ -190,8 +190,9 @@ impl Run<'_> {
 
 /// The sources of `runner`'s root `root` to list for node `id`, the same for listing, sparing and planning: none when
 /// they share no file; for the repository node's pytest root and for a swift root, unless every test is picked, the
-/// files inside the root that `picked` names and the undeclared test files the change touches, exactly (a swift root
-/// so only their test targets are needed, ruling 42); for a pytest or swift root that holds a zone and more, only the
+/// source files of the runner's language (`.py`, `.swift`) inside the root that `picked` names and the undeclared files
+/// the change touches, exactly (a swift root so only their test targets are needed, ruling 42), never a data file the
+/// runner could not collect; for a pytest or swift root that holds a zone and more, only the
 /// zone's paths inside it, so a shared root is collected no wider than the scope; otherwise the root itself. Which
 /// listed tests belong to the node is told by their files.
 pub(crate) fn targets(scope: &Scope, id: &str, runner: &RunnerConfig, root: &str, picked: &Selection) -> Vec<String> {
@@ -200,9 +201,11 @@ pub(crate) fn targets(scope: &Scope, id: &str, runner: &RunnerConfig, root: &str
     }
     let inside = |path: &str| within(&[root.to_string()], path);
     if picked.all.is_none() && (id == ROOT && runner.kind == "pytest" || runner.kind == "swift") {
+        let source = if runner.kind == "swift" { ".swift" } else { ".py" };
         let mut named: BTreeSet<String> = picked.files.keys().chain(picked.uncertain.keys()).filter(|f| inside(f)).cloned().collect();
         named.extend(picked.ids.keys().filter_map(|test| TestCase::parse(test, runner)).map(|case| id_path(&case)).filter(|p| inside(p)));
         named.extend(scope.touched_undeclared().into_iter().filter(|f| inside(f) && scope.overlaps(id, f)));
+        named.retain(|f| f.ends_with(source));
         return named.into_iter().collect();
     }
     let paths = &scope.node(id).paths;

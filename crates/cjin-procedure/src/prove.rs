@@ -97,7 +97,8 @@ impl Run<'_> {
             for level in levels {
                 let mut decision = self.decide(id, level, report)?;
                 if let Decision::Picked(picked) = &mut decision {
-                    spare_unlisted(self.world, &self.scope, id, picked, &self.unsettled, &mut report.findings)?;
+                    let changed = self.scope.changed.get(&(id.clone(), level.clone())).map(|c| c.files.clone()).unwrap_or_default();
+                    spare_unlisted(self.world, &self.scope, id, picked, &self.unsettled, &changed, &mut report.findings)?;
                 }
                 self.decided.insert((id.clone(), level.clone()), decision);
                 self.order.push((id.clone(), level.clone()));

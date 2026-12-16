@@ -210,14 +210,17 @@ fn r41_receipts_are_dropped_in_the_step_that_records_the_new_version() {
 }
 
 #[test]
-fn unsettled_names_each_test_holding_a_result_not_forgotten_that_is_not_a_pass() {
+fn unsettled_among_names_each_test_of_the_prefixes_holding_a_result_not_forgotten_that_is_not_a_pass() {
     both(|db| {
         db.save_runs(&[
             run("k", "pass", &[]), SavedRun { test: "b", ..run("k", "fail", &[]) }, SavedRun { test: "c", ..run("k", "error", &[]) },
             SavedRun { test: "d", ..run("k", "fail", &[]) },
         ]).unwrap();
         db.forget_test("d", &["k".to_string()]).unwrap();
-        let names: Vec<String> = db.unsettled().unwrap().into_iter().collect();
+        let names: Vec<String> = db.unsettled_among(&["".to_string()]).unwrap().into_iter().collect();
         assert_eq!(names, ["b", "c"]);
+        let names: Vec<String> = db.unsettled_among(&["b".to_string(), "d".to_string()]).unwrap().into_iter().collect();
+        assert_eq!(names, ["b"], "a test outside the prefixes was read");
+        assert!(db.unsettled_among(&[]).unwrap().is_empty());
     });
 }

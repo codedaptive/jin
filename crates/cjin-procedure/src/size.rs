@@ -21,6 +21,11 @@ impl Run<'_> {
     /// their stored durations give, and the changed files that selected the most, largest first.
     pub(crate) fn size(&self) -> Result<String, String> {
         let mut size = Size::default();
+        for (id, level) in &self.order {
+            if let Some(source) = self.failed_for(id, level) {
+                size.unknown.insert(format!("{source} (its listing failed)"));
+            }
+        }
         for ((id, level), stored) in &self.prepared {
             let files = self.files_of();
             for ((case, why), ms) in stored.to_run.iter().zip(&stored.estimates) {
@@ -89,7 +94,7 @@ impl Run<'_> {
             }
             let changed = self.scope.changed.get(&(id.clone(), level.clone())).cloned().unwrap_or_default();
             let mut judged = stored(world, &self.scope, id, level, &changed, cases, &files, false)?;
-            crate::spare::spare(world, &mut judged, &doubtful)?;
+            crate::spare::spare(world, &mut judged, &doubtful, &changed.files)?;
             for ((case, why), ms) in judged.to_run.iter().zip(&judged.estimates) {
                 size.tests += 1;
                 match ms {
@@ -105,33 +110,26 @@ impl Run<'_> {
         Ok(size.line(true))
     }
 
-    /// Every test of node `id` at `level` the current stored listings name: each runner root sharing files with the
-    /// node needs one, of the root, of a path of the node inside it, or of a source the run would list with `picked`
-    /// (`cases::targets`); None when one such root has none.
+    /// Every test of node `id` at `level` the current stored listings name: every source the run would list for each
+    /// runner root sharing files with the node (`cases::targets`) needs a current one; None when one has none, so the
+    /// count is not yet known.
     fn current_tests(&self, id: &str, level: &str, picked: &crate::select::Selection) -> Result<Option<BTreeSet<String>>, String> {
         let world = self.world;
         let current = |row: &cjin_rows::Row| world.rows.current(row);
         let mut known = BTreeSet::new();
         for runner in &world.config.runners {
             for root in runner.roots.iter().filter(|root| self.scope.overlaps(id, &root.path)) {
-                let mut sources: BTreeSet<String> = [root.path.clone()].into();
-                sources.extend(self.scope.node(id).paths.iter().filter(|p| crate::scope::within(std::slice::from_ref(&root.path), p)).cloned());
-                sources.extend(crate::cases::targets(&self.scope, id, runner, &root.path, picked));
-                let mut found = false;
+                let sources: BTreeSet<String> = crate::cases::targets(&self.scope, id, runner, &root.path, picked).into_iter().collect();
                 for source in sources {
                     let Some(inventory) = cjin_discovery::matching_inventory(world.store, &format!("{}:{source}", runner.name), &current)? else {
-                        continue;
+                        return Ok(None);
                     };
-                    found = true;
                     for test in inventory.tests {
                         let Some(file) = crate::write::file_of(world, &test)? else { continue };
                         if self.scope.owns(id, level, &file) || self.scope.owns_product(id, level, &file) {
                             known.insert(test);
                         }
                     }
-                }
-                if !found {
-                    return Ok(None);
                 }
             }
         }
@@ -182,9 +180,14 @@ impl Size {
         } else {
             let names: Vec<&str> = self.unknown.iter().take(5).map(String::as_str).collect();
             let more = if self.unknown.len() > 5 { format!(" and {} more", self.unknown.len() - 5) } else { String::new() };
-            let counted = if self.tests == 0 { String::new() } else { format!("; the stored listings name {tests} more, {time}") };
-            format!("size: how many tests this proof {verb} is not yet known: no current stored listing covers the tests of {} \
-                files or nodes ({}{more}), as --plan lists and builds nothing{counted}", self.unknown.len(), names.join(", "))
+            let why = if plan {
+                format!("no current stored listing covers the tests of {} files or nodes ({}{more}), as --plan lists and builds \
+                    nothing", self.unknown.len(), names.join(", "))
+            } else {
+                format!("the tests of {} listings are not counted ({}{more})", self.unknown.len(), names.join(", "))
+            };
+            let counted = if self.tests == 0 { String::new() } else { format!("; the listings name {tests} more, {time}") };
+            format!("size: how many tests this proof {verb} is not yet known: {why}{counted}")
         };
         let mut by_file: Vec<(&String, &usize)> = self.by_file.iter().collect();
         by_file.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));

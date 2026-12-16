@@ -1,6 +1,7 @@
 //! Listing and running Swift package tests, XCTest and Swift Testing both, through `swift test`, as SwiftPM is
 //! normally run: untraced, since SwiftPM starts its own sandbox and Jin never switches it off (ruling 59).
 mod command;
+mod manifest;
 mod names;
 mod package;
 mod results;
@@ -19,15 +20,17 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
-/// The Swift runner of one invocation: Ting, which places each listed test; the packages described; each package's
-/// build (the state of every file its test targets are built from when it started); the build's jobs; and what it
-/// says once per run.
+/// The Swift runner of one invocation: the files git can see; Ting, which places each listed test; the packages
+/// described; each package's build (the state of every file its test targets are built from when it started); the
+/// build's jobs; the build folder each package holds for this invocation, with its lock; and what it says once per run.
 pub struct Swift<'a> {
     pub ctx: Execution<'a>,
+    visible: &'a BTreeSet<String>,
     ting: Option<&'a (dyn Ting + Sync)>,
     packages: Mutex<BTreeMap<String, Package>>,
     built: Mutex<BTreeMap<String, Result<BTreeMap<String, String>, String>>>,
     jobs: AtomicUsize,
+    slots: Mutex<BTreeMap<String, (PathBuf, std::fs::File)>>,
     notes: Mutex<BTreeSet<String>>,
     driver: OnceLock<String>,
 }
@@ -38,11 +41,12 @@ pub const UNTRACED: &str = "swift: SwiftPM starts its own sandbox, which Jin doe
     built from.";
 
 impl<'a> Swift<'a> {
-    /// The Swift runner over `ctx`, placing listed tests with `ting` (without one, a listing is refused).
-    pub fn new(ctx: Execution<'a>, ting: Option<&'a (dyn Ting + Sync)>) -> Self {
+    /// The Swift runner over `ctx`, with the files git can see (`visible`), placing listed tests with `ting` (without
+    /// one, a listing is refused), its builds given `jobs` jobs from the first, the one before listing included.
+    pub fn new(ctx: Execution<'a>, visible: &'a BTreeSet<String>, ting: Option<&'a (dyn Ting + Sync)>, jobs: usize) -> Self {
         Swift {
-            ctx, ting, packages: Mutex::default(), built: Mutex::default(), jobs: AtomicUsize::new(1), notes: Mutex::default(),
-            driver: OnceLock::new(),
+            ctx, visible, ting, packages: Mutex::default(), built: Mutex::default(), jobs: AtomicUsize::new(jobs.max(1)),
+            slots: Mutex::default(), notes: Mutex::default(), driver: OnceLock::new(),
         }
     }
 
@@ -63,10 +67,31 @@ impl<'a> Swift<'a> {
         self.driver.get_or_init(|| "swift".into()).clone()
     }
 
-    /// SwiftPM's build folder for the package at `root`: under Jin's state folder, never the checkout's `.build`.
-    pub(crate) fn scratch(&self, root: &str) -> PathBuf {
+    /// SwiftPM's build folder for the package at `root`, under Jin's state folder, never the checkout's `.build`: the
+    /// first of its numbered folders no other invocation holds, held (locked) by this one until it ends, so two
+    /// invocations at once never build into, or run from, the same folder. Jin never waits for another (ruling 50).
+    pub(crate) fn scratch(&self, root: &str) -> Result<PathBuf, String> {
+        let mut slots = self.slots.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((dir, _)) = slots.get(root) {
+            return Ok(dir.clone());
+        }
         let name = if root.is_empty() { "_top".to_string() } else { root.replace('/', "%") };
-        self.ctx.state.join("swift").join(name)
+        let base = self.ctx.state.join("swift").join(name);
+        for n in 0.. {
+            let dir = base.join(n.to_string());
+            let error = |e: std::io::Error| format!("4:{}: {e}", dir.display());
+            std::fs::create_dir_all(&dir).map_err(error)?;
+            let file = std::fs::File::options().create(true).truncate(false).read(true).write(true).open(dir.join(".cjin-lock")).map_err(error)?;
+            match file.try_lock() {
+                Ok(()) => {
+                    slots.insert(root.to_string(), (dir.clone(), file));
+                    return Ok(dir);
+                }
+                Err(std::fs::TryLockError::WouldBlock) => continue,
+                Err(std::fs::TryLockError::Error(e)) => return Err(error(e)),
+            }
+        }
+        unreachable!("an unbounded range always yields")
     }
 
     /// The package that holds `path`: the nearest folder at or above it holding `Package.swift`.
@@ -82,15 +107,16 @@ impl<'a> Swift<'a> {
         self.package_at(&self.swift(Some(runner)), &root)
     }
 
-    /// The package whose `Package.swift` is in `root` (relative to the top), described once per invocation.
+    /// The package whose `Package.swift` is in `root` (relative to the top, or absolute outside it), described by
+    /// SwiftPM once per invocation.
     fn package_at(&self, swift: &str, root: &str) -> Result<Package, String> {
         if let Some(found) = self.packages.lock().unwrap_or_else(|e| e.into_inner()).get(root) {
             return Ok(found.clone());
         }
         let top = self.ctx.evaluator.top();
-        let scratch = self.scratch(root).to_string_lossy().into_owned();
-        let dump = command::run(swift, &["package", "--scratch-path", &scratch, "dump-package"], &top.join(root))?;
-        let package = Package::from_dump(top, root, &dump)?;
+        let scratch = self.scratch(root)?.to_string_lossy().into_owned();
+        let described = command::run(swift, &["package", "--scratch-path", &scratch, "describe", "--type", "json"], &top.join(root))?;
+        let package = Package::from_describe(top, root, &described)?;
         self.packages.lock().unwrap_or_else(|e| e.into_inner()).insert(root.to_string(), package.clone());
         Ok(package)
     }
@@ -108,7 +134,7 @@ impl<'a> Swift<'a> {
         for target in package.targets.iter().filter(|t| t.test) {
             before.extend(self.covered(&swift, package, &target.name)?.into_iter().map(|row| (row.name, row.hash)));
         }
-        let scratch = self.scratch(&package.root).to_string_lossy().into_owned();
+        let scratch = self.scratch(&package.root)?.to_string_lossy().into_owned();
         let jobs = self.jobs.load(Ordering::Relaxed).max(1).to_string();
         let cwd = self.ctx.evaluator.top().join(&package.root);
         let done = command::run(&swift, &["build", "--build-tests", "--scratch-path", &scratch, "--jobs", &jobs], &cwd)
@@ -139,29 +165,38 @@ impl<'a> Swift<'a> {
         Ok(())
     }
 
-    /// What a test target covers: each file it is built from at its state now, those of the local packages whose
-    /// products it uses included (inside the repository; a package outside it holds no tracked file).
+    /// What a test target covers: each file it is built from, as SwiftPM resolves it, at its state now: its own
+    /// package's (a new file git can see included), and those of the local packages whose products it uses, as each
+    /// resolves them. A local package outside the repository counts only where `jin.toml` declares it `outside`
+    /// (ruling 10), its files as outside rows; one that is not declared, and a package that does not have the product,
+    /// add nothing.
     pub(crate) fn covered(&self, swift: &str, package: &Package, target: &str) -> Result<Vec<Row>, String> {
-        let tracked: Vec<String> = self.ctx.tracked.iter().cloned().collect();
-        let mut files: BTreeSet<String> = package.sources(target, &tracked).into_iter().collect();
-        let mut todo: Vec<(Package, Vec<(String, Option<String>)>)> = vec![(package.clone(), package.products_of(target))];
+        let mut files: BTreeSet<String> = package.sources(target, self.visible).into_iter().collect();
+        let mut todo: Vec<(Package, Vec<String>)> = vec![(package.clone(), package.products_of(target))];
         let mut seen = BTreeSet::new();
         while let Some((from, products)) = todo.pop() {
-            for (product, named) in products {
-                for path in from.locals_named(named.as_deref()) {
-                    let Some(root) = self.inside(path) else { continue };
+            for product in products {
+                for (_, path) in &from.locals {
+                    let root = match self.inside(path) {
+                        Some(root) => root,
+                        None if self.ctx.evaluator.declared_outside(Path::new(path)) => path.clone(),
+                        None => continue,
+                    };
                     let local = self.package_at(swift, &root)?;
                     let Some(targets) = local.product(&product).cloned() else { continue };
                     for name in targets {
                         if seen.insert((root.clone(), name.clone())) {
-                            files.extend(local.sources(&name, &tracked));
+                            files.extend(local.sources(&name, self.visible));
                             todo.push((local.clone(), local.products_of(&name)));
                         }
                     }
                 }
             }
         }
-        Ok(files.iter().map(|f| self.ctx.evaluator.now(WT, f)).collect())
+        Ok(files.iter().map(|f| {
+            let kind = if Path::new(f).is_absolute() { cjin_rows::OUT } else { WT };
+            self.ctx.evaluator.now(kind, f)
+        }).collect())
     }
 
     /// `path` (absolute, as a package description gives a local package) relative to the top, when inside it.
@@ -185,6 +220,7 @@ impl Runner for Swift<'_> {
     /// Ting cannot place refuses the listing, naming it (ruling 58).
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
         let package = self.package(runner, root)?;
+        let all_tests: Vec<&Target> = package.targets.iter().filter(|t| t.test).collect();
         let targets: Vec<Target> = package.targets.iter()
             .filter(|t| t.test && (path_within(root, &t.folder) || path_within(&t.folder, root))).cloned().collect();
         let mut rows = vec![self.ctx.evaluator.now(WT, &cjin_cases::path_join(&package.root, "Package.swift"))];
@@ -197,12 +233,20 @@ impl Runner for Swift<'_> {
         self.build(runner, &package).map_err(pending)?;
         let swift = self.swift(Some(runner));
         let cwd = self.ctx.evaluator.top().join(&package.root);
-        let scratch = self.scratch(&package.root).to_string_lossy().into_owned();
+        let scratch = self.scratch(&package.root).map_err(pending)?.to_string_lossy().into_owned();
         let listed = command::run(&swift, &["test", "list", "--skip-build", "--scratch-path", &scratch], &cwd).map_err(pending)?;
         let mut unplaced = Vec::new();
         for id in listed.lines().map(str::trim).filter(|l| !l.is_empty()) {
-            let Some(target) = targets.iter().find(|t| id.starts_with(&format!("{}.", t.name))) else { continue };
-            match place(ting, &target.name, id, &target.folder) {
+            let module = id.split(['.', '/']).next().unwrap_or(id);
+            if !all_tests.iter().any(|t| t.module == module) {
+                unplaced.push(format!(
+                    "{id}: swift test list named it, but no test target of {} has the module {module}, so Jin cannot tell \
+                     whose test it is and the listing is incomplete.", shown(&package.root)
+                ));
+                continue;
+            }
+            let Some(target) = targets.iter().find(|t| t.module == module) else { continue };
+            match place(ting, &target.module, id, &target.folder) {
                 Ok(file) if path_within(root, &file) || path_within(&file, root) => tests.push(format!("{}:{file}::{id}", runner.name)),
                 Ok(_) => {}
                 Err(why) => unplaced.push(why),
@@ -226,9 +270,10 @@ impl Runner for Swift<'_> {
     }
 }
 
-/// The build units of the Swift packages at `roots` (relative to `top`), for `cjin init`: each target's name, folder,
-/// the folders of the targets it depends on, and whether it is a test target. SwiftPM writes what describing a
-/// package needs under `scratch`, never in the checkout.
+/// The build units of the Swift packages at `roots` (relative to `top`), for `cjin init` and `cjin new-test`: each
+/// target's name, folder, the folders of the targets it depends on, and whether it is a test target, as its manifest
+/// declares them (`swift package dump-package`). SwiftPM writes what reading a manifest needs under `scratch`, never
+/// in the checkout.
 pub fn units(top: &Path, roots: &[String], program: Option<&str>, scratch: &Path)
     -> Result<Vec<(String, String, Vec<String>, bool)>, String> {
     let swift = program.map(String::from).unwrap_or_else(|| "swift".into());
@@ -236,11 +281,7 @@ pub fn units(top: &Path, roots: &[String], program: Option<&str>, scratch: &Path
     for root in roots {
         let scratch = scratch.join(root.replace('/', "%")).to_string_lossy().into_owned();
         let dump = command::run(&swift, &["package", "--scratch-path", &scratch, "dump-package"], &top.join(root))?;
-        let package = Package::from_dump(top, root, &dump)?;
-        for target in &package.targets {
-            let deps = target.deps.iter().filter_map(|d| package.target(d)).map(|t| t.folder.clone()).collect();
-            out.push((target.name.clone(), target.folder.clone(), deps, target.test));
-        }
+        out.extend(manifest::manifest_units(top, root, &dump)?);
     }
     Ok(out)
 }

@@ -54,6 +54,13 @@ impl Left {
                 self.refusals.push(message);
                 Ok(None)
             }
+            Err(RunError::Partial(_)) => {
+                let message = format!("unknown test {}", case.id);
+                pending(report, why.to_vec());
+                self.refused += 1;
+                self.refusals.push(message);
+                Ok(None)
+            }
             Err(RunError::Fatal(error)) => {
                 pending(report, why.to_vec());
                 self.result = Err(error);

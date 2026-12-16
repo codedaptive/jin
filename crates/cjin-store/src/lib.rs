@@ -58,9 +58,10 @@ pub struct SavedRun<'a> {
 pub trait Observations {
     /// The observations of each (test, key) of `tests` only that are not forgotten, oldest first.
     fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Vec<Observation>>, String>;
-    /// The tests that have a result, not forgotten, that is not a pass: those a stored failure, error or dispute may
-    /// still answer for (ruling 43). Only the failing observations are read.
-    fn unsettled(&self) -> Result<BTreeSet<String>, String>;
+    /// The tests whose id starts with one of `prefixes` that have a result, not forgotten, that is not a pass: those a
+    /// stored failure, error or dispute may still answer for (ruling 43). The prefixes limit the query itself: no
+    /// other test's observation is read. No prefix, no test.
+    fn unsettled_among(&self, prefixes: &[String]) -> Result<BTreeSet<String>, String>;
     /// Read the saved runner output by result id. Older results may have lost their logs.
     fn output_for(&self, id: &str) -> Result<Option<String>, String>;
     /// Publish all registrations, observations and outputs atomically. Return ids in plan order. A result that is not a
@@ -86,7 +87,8 @@ pub trait Paths {
     /// Find direct and grouped readers of a path, optionally at one hash.
     fn tests_for_paths(&self, name: &str, hash: Option<&str>) -> Result<BTreeSet<(String, String)>, String>;
     /// The (test, key) of every registration holding a row of `kind` named `name`, at any hash, directly or through a
-    /// group: the tests an earlier run saw open, probe, list or read it.
+    /// group that is not one of what the test is built from: the tests an earlier run saw open, probe, list or read it
+    /// (ruling 69).
     fn readers(&self, kind: &str, name: &str) -> Result<BTreeSet<(String, String)>, String>;
 }
 pub trait Inventories {

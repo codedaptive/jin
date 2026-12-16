@@ -79,6 +79,8 @@ pub struct Repo {
     /// The `jobs` each preparation was given, across proofs.
     pub prepared: Mutex<Vec<usize>>,
     pub store: Memory,
+    /// The prefixes every stored-failure query was limited to, across proofs.
+    pub asked: Mutex<Vec<String>>,
 }
 
 impl Repo {
@@ -100,6 +102,7 @@ impl Repo {
             roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], probes: BTreeMap::new(), compiled: BTreeMap::new(),
             budget: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
             store: Memory::default(),
+            asked: Mutex::default(),
         }
     }
 
@@ -162,8 +165,8 @@ impl Repo {
         let mut disk = self.states.clone();
         disk.retain(|file, _| !self.sparse.contains(file));
         let rows = States(disk, PathBuf::from("/repo"), self.outside.clone());
-        let refusing = refusing::Refusing(&self.store);
-        let store: &(dyn cjin_store::Store + Sync) = if self.refuse { &refusing } else { &self.store };
+        let refusing = refusing::Refusing(&self.store, self.refuse, &self.asked);
+        let store: &(dyn cjin_store::Store + Sync) = &refusing;
         let ready = |_: std::time::Duration| self.budget.is_none_or(|budget| runners.started.load(std::sync::atomic::Ordering::SeqCst) < budget);
         let world = World {
             top: Path::new("/repo"), config: &config, store, ting: &ting, repo: &repo, runners: &runners,

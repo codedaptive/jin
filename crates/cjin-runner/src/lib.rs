@@ -15,7 +15,7 @@ pub struct Discovery {
 
 /// A test's outcome (`pass`, `fail`, `error`), why when it is an error, its output, its duration, and its
 /// registration rows. Only complete runs can supply an outcome.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TestRun {
     /// Untracked files or directories this test left in the worktree.
     pub leftovers: Vec<String>,
@@ -62,6 +62,10 @@ pub enum RunError {
         /// Post-run inputs for a recurring refusal. Transient faults must always retry.
         retry_on_change: Option<Vec<Row>>,
     },
+    /// A run of several tests that cannot certify them all, with what it can keep, test by test in request order: a
+    /// failure it reported (Some, kept), or nothing (None: that test is run again alone). A failure is never lost to a
+    /// retry that passes.
+    Partial(Vec<Option<TestRun>>),
 }
 
 impl RunError {

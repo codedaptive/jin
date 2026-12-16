@@ -93,7 +93,7 @@ fn the_planned_size_counts_only_current_unanswered_tests() {
     repo.edit("a/src.py", "2");
     let (plan, _) = repo.prove("zut", Some("a"), true, false);
     let size = plan.size.clone().unwrap_or_default();
-    assert!(size.contains("the stored listings name 1 test more,"), "a test its stored failure answers was counted: {size}");
+    assert!(size.contains("the listings name 1 test more,"), "a test its stored failure answers was counted: {size}");
 }
 
 #[test]

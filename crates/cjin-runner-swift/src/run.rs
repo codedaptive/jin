@@ -29,10 +29,11 @@ impl Swift<'_> {
             }
         }
         let package = self.package(runner, &file)?;
-        let target = package.test_target_of(&file).ok_or_else(|| RunError::unknown(&case.id))?.name.clone();
+        let found = package.test_target_of(&file).ok_or_else(|| RunError::unknown(&case.id))?;
+        let (target, module) = (found.name.clone(), found.module.clone());
         let built = self.build(runner, &package).map_err(|e| format!("4:{e}"))?;
         let swift = self.swift(Some(runner));
-        let scratch = self.scratch(&package.root);
+        let scratch = self.scratch(&package.root)?;
         std::fs::create_dir_all(ctx.state).map_err(|e| format!("4:cannot prepare a swift run: {e}"))?;
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
@@ -95,7 +96,7 @@ impl Swift<'_> {
                 TEST_DEADLINE.as_secs());
             return Ok(vec![TestRun { why, output, ..base }]);
         };
-        let mut ended = xctest(&output, &target);
+        let mut ended = xctest(&output, &module);
         ended.extend(testing(&xml));
         if let Some(stray) = ended.keys().find(|id| !ids.contains(id)) {
             let message = format!(

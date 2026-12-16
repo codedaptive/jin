@@ -45,8 +45,14 @@ impl Cargo<'_> {
         let results = if cases.len() == 1 {
             vec![run]
         } else if run.duration_ms > cjin_runner::TEST_DEADLINE.as_millis() as i64 {
-            // libtest gives no test's own time by a documented option: past one test's limit, any of them may be slow.
-            return Err(RunError::unknown(&case.id));
+            let verdicts = cjin_outcome::cargo_file(code, &run.output, names);
+            let Some(verdicts) = verdicts.filter(|v| v.iter().any(|(outcome, _)| outcome == "fail")) else {
+                return Err(RunError::unknown(&case.id));
+            };
+            let each = run.duration_ms / cases.len() as i64;
+            return Err(RunError::Partial(verdicts.into_iter().map(|(outcome, output)| (outcome == "fail").then(|| TestRun {
+                duration_ms: each, outcome, output, why: String::new(), ..run.clone()
+            })).collect()));
         } else {
             let verdicts = cjin_outcome::cargo_file(code, &run.output, names).ok_or_else(|| RunError::unknown(&case.id))?;
             verdicts.into_iter().map(|(outcome, output)| TestRun {

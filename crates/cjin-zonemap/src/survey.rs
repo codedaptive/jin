@@ -22,5 +22,7 @@ pub struct Survey {
     /// Every build unit's name, by its folder.
     pub names: BTreeMap<String, String>,
     pub tests: BTreeSet<String>,
+    /// The test files that already declare a level above the zones: their use of other zones needs no fix.
+    pub above_tests: BTreeSet<String>,
     pub own: BTreeMap<String, usize>,
 }

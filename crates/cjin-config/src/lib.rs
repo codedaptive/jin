@@ -25,11 +25,12 @@ pub fn require_levels(config: &JinConfig, path: &Path) -> Result<(), String> {
 /// `jin.toml`'s text, parsed and checked; `path` names it in messages. The level words are distinct single words,
 /// a root is a folder alone (a test's level comes from its declaration), and each zone path belongs to one zone.
 /// Roots, zone paths and `per_case` files are written as `cjin_cases::normal_path` writes them, and zone paths are
-/// checked as written that way (`./a/` and `a` are one path).
+/// checked as written that way (`./a/` and `a` are one path). A file in Jin 1's form is refused (`3:`) with the steps
+/// that move it over (ruling 67).
 pub fn config_from_text(text: &str, path: &Path) -> Result<JinConfig, String> {
     if text.lines().any(|line| line.trim() == "[[check]]") {
         return Err(format!(
-            "{} is in Jin 1's form ([[check]] tables); Jin 2.0 reads [[runner]] tables instead. To move it over:\n\
+            "3:{} is in Jin 1's form ([[check]] tables); Jin 2.0 reads [[runner]] tables instead. To move it over:\n\
              1. Keep the old file aside, where Jin 2.0 never reads it: git mv jin.toml jin1.toml\n\
              2. Write a new jin.toml with the level words, lowest first, and one [[runner]] per test runner: its name, its \
              kind (cargo, pytest or swift) and roots, the folders it lists tests in (a folder of Cargo packages holds every \

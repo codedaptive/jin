@@ -17,7 +17,8 @@ pub struct Advice {
 /// uses the other's: they cannot be tested apart. Each merge says the size of the zone it makes, with a warning in the
 /// same line when that zone would hold more than a third of the repository's files. Use in one direction is
 /// ordinary layering and is left alone; where test files of one zone use another's code, those files are named with
-/// the two fixes: declare them at a level above the zones, or test through a stand-in.
+/// the two fixes: declare them at a level above the zones, or test through a stand-in. A test file that already
+/// declares a level above the zones is not named.
 pub fn advice(survey: &Survey, reaches: &[Reach]) -> Advice {
     let key = |a: &str, b: &str| if a < b { (a.to_string(), b.to_string()) } else { (b.to_string(), a.to_string()) };
     let product = |r: &Reach| r.files.iter().filter(|f| !r.tests.contains(f)).count();
@@ -28,7 +29,9 @@ pub fn advice(survey: &Survey, reaches: &[Reach]) -> Advice {
     let mut order: Vec<(String, String)> = Vec::new();
     let mut tests = Vec::new();
     for reach in reaches {
-        if !reach.tests.is_empty() {
+        let named: Vec<String> = reach.tests.iter().filter(|t| !survey.above_tests.contains(*t)).cloned().collect();
+        if !named.is_empty() {
+            let reach = &Reach { tests: named, ..reach.clone() };
             let line = format!(
                 "{} test file{} of {} use{} {}'s code directly ({}). A zone's own tests stay inside it: declare {} at a level \
                  above the zones (codechi:test {above}), or test {}'s code through a stand-in in {}.",

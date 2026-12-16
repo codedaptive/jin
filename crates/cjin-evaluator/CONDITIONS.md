@@ -17,3 +17,4 @@ Implementation of the `RowSource` interface. Worktree inputs, file events and ma
 | `Evaluator::current` | A declared outside file is compared by its bytes: an edit of the same size and time is stale. | `a_declared_outside_file_is_compared_by_its_bytes` |
 | `Evaluator::current, rows_from_reads` | A declaration wins over every exclusion: a declared lock or toolchain file, or a file under `target/`, is a row and stale when edited. | `a_declaration_wins_over_lock_toolchain_and_every_exclusion` |
 | `Evaluator::rows_from_reads` | A declared file the command created is still a row, never an output: a declaration wins over every exclusion. | `a_declared_file_the_command_created_is_still_a_row` |
+| `current` | `Package.resolved` keeps its stored hash unless declared outside. | `package_resolved_keeps_its_stored_hash_unless_declared_outside` |

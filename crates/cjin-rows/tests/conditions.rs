@@ -46,6 +46,7 @@ fn lock_toolchain_compiler_platform_and_isolation_rows_are_settled() {
     for row in [
         Row::new(WT, "Cargo.lock", "x"),
         Row::new(WT, "sub/Cargo.lock", "x"),
+        Row::new(WT, "pkg/Package.resolved", "x"),
         Row::new(WT, "rust-toolchain.toml", "x"),
         Row::new(STAT, "rust-toolchain", "f"),
         Row::new(ENV, "RUSTFLAGS", "-C x"),

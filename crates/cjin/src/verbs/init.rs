@@ -55,14 +55,14 @@ fn run(args: &[String]) -> Result<String, String> {
     let mut text = std::fs::read_to_string(&path).map_err(|e| {
         format!("3:{}: {e}. Write it first with the level words, lowest first, and a [[runner]] per test runner, then run cjin init again:\n{JIN2_TEMPLATE}", path.display())
     })?;
-    let mut config = config_from_text(&text, &path).map_err(|e| format!("3:{e}"))?;
+    let mut config = config_from_text(&text, &path).map_err(refusal)?;
     let mut done = Vec::new();
     if config.levels.is_empty() {
         if undeclared {
             return Err(format!("3:{} lists no levels; run cjin init first, which writes this line at its top:\n{LEVELS_LINE}", path.display()));
         }
         text = format!("{LEVELS_LINE}\n{text}");
-        config = config_from_text(&text, &path).map_err(|e| format!("3:{e}"))?;
+        config = config_from_text(&text, &path).map_err(refusal)?;
         replace(&path, &text)?;
         done.push(format!("jin.toml listed no levels; cjin init wrote {LEVELS_LINE} at its top (ruling 63)."));
     }
@@ -141,6 +141,9 @@ fn run(args: &[String]) -> Result<String, String> {
         if let Some(level) = file.level {
             if zone_levels.contains(&level) {
                 survey.zone_tests.insert(file.path.clone(), level.clone());
+            }
+            if survey.above.contains(&level) {
+                survey.above_tests.insert(file.path.clone());
             }
             declared.insert(file.path, level);
         }
@@ -262,6 +265,11 @@ fn measure(ting: &CliTing, top: &std::path::Path, survey: &mut Survey, tests: &B
     survey.used = used;
     Ok((!kinds.is_empty()).then(|| format!("Ting marks its answers incomplete ({}), so a use it could not bind is missing and \
         one it bound by name only may be counted", kinds.into_iter().collect::<Vec<_>>().join(", "))).into_iter().collect())
+}
+
+/// A `jin.toml` that cannot be read, as `init`'s refusal.
+fn refusal(e: String) -> String {
+    if e.starts_with("3:") { e } else { format!("3:{e}") }
 }
 
 /// Replaces the file at `path` with `text` in one step: the text is written beside it and renamed over it, so an

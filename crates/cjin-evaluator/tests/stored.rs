@@ -118,3 +118,16 @@ fn a_declared_file_the_command_created_is_still_a_row() {
     assert_eq!(read.rows.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["made.bin"]);
     assert!(read.outputs.is_empty());
 }
+
+/// The k9 review: `Package.resolved` pins outside packages and never makes a result stale, unless `jin.toml` declares
+/// it under `outside`, when it is compared again.
+#[test]
+fn package_resolved_keeps_its_stored_hash_unless_declared_outside() {
+    let tmp = tempfile::tempdir().unwrap();
+    std::fs::create_dir(tmp.path().join("pkg")).unwrap();
+    std::fs::write(tmp.path().join("pkg/Package.resolved"), "one").unwrap();
+    let row = Row::new(WT, "pkg/Package.resolved", "an older pin");
+    assert_eq!(Evaluator::new(tmp.path()).current(&row), row.hash);
+    let declared = Evaluator::new(tmp.path()).with_outside(&["pkg/Package.resolved".to_string()]);
+    assert_ne!(declared.current(&row), row.hash, "a declared Package.resolved was not compared");
+}

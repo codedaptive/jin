@@ -14,7 +14,7 @@ pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<Strin
     let ctx = open_context(true)?;
     let store = store_memory::Memory::default();
     let events = |_| (Default::default(), false);
-    let runners = crate::runners::Runners::new(&ctx, &store, &events, ting);
+    let runners = crate::runners::Runners::new(&ctx, &store, &events, ting, 1);
     let current = |row: &cjin_rows::Row| cjin_rows::RowSource::current(&ctx.evaluator, row);
     let found = cjin_discovery::discover_all(
         &ctx.config.runners, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, &store,

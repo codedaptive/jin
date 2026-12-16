@@ -15,8 +15,17 @@ impl Observations for Database {
         }
         Ok(out)
     }
-    fn unsettled(&self) -> Result<std::collections::BTreeSet<String>, String> {
+    fn unsettled_among(&self, prefixes: &[String]) -> Result<std::collections::BTreeSet<String>, String> {
+        if prefixes.is_empty() {
+            return Ok(Default::default());
+        }
+        let test = || Column::new("observations", "test");
+        let among = prefixes.iter().map(|prefix| StoragePredicate::And(vec![
+            StoragePredicate::Gte(test(), TypedValue::Text(prefix.clone())),
+            StoragePredicate::Lt(test(), TypedValue::Text(format!("{prefix}{}", char::MAX))),
+        ])).collect();
         let failing = StoragePredicate::And(vec![
+            StoragePredicate::Or(among),
             StoragePredicate::Neq(Column::new("observations", "outcome"), TypedValue::Text("pass".into())),
             StoragePredicate::Eq(Column::new("observations", "forgotten"), TypedValue::Int(0)),
         ]);

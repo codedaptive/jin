@@ -104,3 +104,23 @@ fn r61_a_launch_needs_its_stored_durations_and_a_file_with_none_needs_no_time() 
     }, |group| Ok(group.iter().map(|_| passed()).collect())).unwrap();
     assert_eq!(asked.into_inner().unwrap(), [std::time::Duration::from_millis(20), std::time::Duration::ZERO]);
 }
+
+/// The k9 review (cargo, a slow group retried test by test): a failure the grouped run reported is kept, and only the
+/// tests it could not certify run again alone, so a retry that passes never loses the failure.
+#[test]
+fn a_failure_a_grouped_run_reported_is_kept_when_the_group_is_retried_one_by_one() {
+    let mut launch = Launch::default();
+    let units = [case("pair.py", 1), case("pair.py", 2)];
+    let mut report = Report::default();
+    let calls = Mutex::new(Vec::new());
+    launch.run(&Memory::default(), "test", &units, &mut report, 1, |_| true, |group| {
+        calls.lock().unwrap().push(group.iter().map(|c| c.id.clone()).collect::<Vec<_>>());
+        if group.len() > 1 {
+            return Err(RunError::Partial(vec![Some(TestRun { outcome: "fail".into(), ..passed() }), None]));
+        }
+        Ok(vec![passed()])
+    }).unwrap();
+    assert_eq!(calls.into_inner().unwrap(), [vec![units[0].0.id.clone(), units[1].0.id.clone()], vec![units[1].0.id.clone()]]);
+    let outcomes: Vec<(&str, &str)> = report.ran.iter().map(|r| (r.case.id.as_str(), r.outcome.as_str())).collect();
+    assert_eq!(outcomes, [(units[0].0.id.as_str(), "fail"), (units[1].0.id.as_str(), "pass")]);
+}

@@ -15,9 +15,9 @@ use std::collections::BTreeSet;
 /// ids. Their stored results were judged first (ruling 43): a doubtful test a stored failure, error or dispute answers
 /// stays answered, one a refusal holds stays held, and one with no recorded reads, or whose newest result is not a
 /// pass, runs.
-pub(crate) fn spare(world: &World, stored: &mut Stored, doubtful: &BTreeSet<String>) -> Result<BTreeSet<String>, String> {
+pub(crate) fn spare(world: &World, stored: &mut Stored, doubtful: &BTreeSet<String>, changed: &[String]) -> Result<BTreeSet<String>, String> {
     let ids: Vec<String> = stored.to_run.iter().map(|(case, _)| case.id.clone()).filter(|id| doubtful.contains(id)).collect();
-    let spared = spareable(world, &ids)?;
+    let spared = spareable(world, &ids, changed)?;
     let runs: Vec<_> = stored.to_run.drain(..).zip(stored.estimates.drain(..)).collect();
     for ((case, why), estimate) in runs {
         if spared.contains(&case.id) {
@@ -30,9 +30,10 @@ pub(crate) fn spare(world: &World, stored: &mut Stored, doubtful: &BTreeSet<Stri
     Ok(spared)
 }
 
-/// The tests of `ids` ruling 39 leaves alone: an earlier run saw each read files, and its newest stored result is a
-/// pass.
-fn spareable(world: &World, ids: &[String]) -> Result<BTreeSet<String>, String> {
+/// The tests of `ids` ruling 39 leaves alone: an earlier run saw each read files (what it read, never what it is built
+/// from, ruling 69), its newest stored result is a pass, and it is not built from one of `changed` (what a test is
+/// built from decides what its result covers: a change to it is never doubtful).
+fn spareable(world: &World, ids: &[String], changed: &[String]) -> Result<BTreeSet<String>, String> {
     if ids.is_empty() {
         return Ok(BTreeSet::new());
     }
@@ -41,10 +42,12 @@ fn spareable(world: &World, ids: &[String]) -> Result<BTreeSet<String>, String> 
     let observations = world.store.observations_of(ids)?;
     Ok(ids.iter().filter(|test| {
         let read = regs.by_test.get(*test).into_iter().flatten()
-            .any(|(_, rows)| cjin_diff::expand_groups(rows, &groups).iter().any(|r| matches!(r.kind.as_str(), WT | STAT | LIST)));
+            .any(|(_, rows)| cjin_diff::observed(rows, &groups).iter().any(|r| matches!(r.kind.as_str(), WT | STAT | LIST)));
+        let newest_rows = regs.latest_key.get(*test).and_then(|key| regs.by_test.get(*test)?.get(key));
+        let built = newest_rows.is_some_and(|rows| cjin_diff::built(rows, &groups).iter().any(|r| changed.contains(&r.name)));
         let newest = regs.latest_key.get(*test).and_then(|key| observations.get(&((*test).clone(), key.clone())));
         let passed = newest.and_then(|found| answer_of(&found.iter().collect::<Vec<_>>())).is_some_and(|answer| answer.outcome == "pass");
-        read && passed
+        read && passed && !built
     }).cloned().collect())
 }
 
@@ -55,7 +58,7 @@ fn spareable(world: &World, ids: &[String]) -> Result<BTreeSet<String>, String> 
 /// it are its tests. A file no stored listing names a test of stays, to be listed and judged by its tests' stored
 /// results, and so does one whose listings are not current.
 pub(crate) fn spare_unlisted(world: &World, scope: &Scope, id: &str, picked: &mut Selection, unsettled: &BTreeSet<String>,
-    findings: &mut Vec<String>) -> Result<(), String> {
+    changed: &[String], findings: &mut Vec<String>) -> Result<(), String> {
     let files: Vec<String> = picked.uncertain.keys().cloned().collect();
     let asked = picked.clone();
     for file in files {
@@ -64,7 +67,7 @@ pub(crate) fn spare_unlisted(world: &World, scope: &Scope, id: &str, picked: &mu
             continue;
         }
         let ids: Vec<String> = known.into_iter().collect();
-        if spareable(world, &ids)?.len() == ids.len() {
+        if spareable(world, &ids, changed)?.len() == ids.len() {
             picked.uncertain.remove(&file);
             if ids.iter().any(|test| picked.ids.contains_key(test)) {
                 continue;
@@ -78,11 +81,12 @@ pub(crate) fn spare_unlisted(world: &World, scope: &Scope, id: &str, picked: &mu
     Ok(())
 }
 
-/// The tests the current stored listings name in `file`. Every runner whose roots hold the file must have a current
-/// stored listing of it, from its root, a path of node `id` inside the root or a source the run would list with
-/// `picked` (`cases::targets`), so one runner's listing never stands for another's: a listing counts only while every
-/// input it recorded is unchanged, so a test added since is never missed. None when no runner's root holds the file
-/// or one runner has no current stored listing of it.
+/// The tests the current stored listings name in `file`. Every source that applies must have a current stored
+/// listing of its own: for every runner whose roots hold the file, each source the run would list the file from with
+/// `picked` (`cases::targets`; the root itself when none of them holds it). No other listing stands for one of them,
+/// another runner's or another source's of the same runner: a listing counts only while every input it recorded is
+/// unchanged, so a test added since is never missed. None when no runner's root holds the file or one such source has
+/// no current stored listing, and the file is then listed and judged by its tests' stored results.
 pub(crate) fn listed_tests(world: &World, scope: &Scope, id: &str, file: &str, picked: &Selection) -> Result<Option<BTreeSet<String>>, String> {
     let mut known = BTreeSet::new();
     let mut runners = 0;
@@ -92,26 +96,26 @@ pub(crate) fn listed_tests(world: &World, scope: &Scope, id: &str, file: &str, p
             continue;
         }
         runners += 1;
-        let mut sources: BTreeSet<String> = roots.iter().map(|root| (*root).clone()).collect();
-        sources.extend(scope.node(id).paths.iter().filter(|p| within(std::slice::from_ref(*p), file)).cloned());
-        sources.extend(roots.iter().flat_map(|root| crate::cases::targets(scope, id, runner, root, picked))
-            .filter(|source| within(std::slice::from_ref(source), file)));
-        let mut current = false;
+        let mut sources = BTreeSet::new();
+        for root in roots {
+            let holding: Vec<String> = crate::cases::targets(scope, id, runner, root, picked).into_iter()
+                .filter(|source| within(std::slice::from_ref(source), file)).collect();
+            if holding.is_empty() {
+                sources.insert(root.clone());
+            }
+            sources.extend(holding);
+        }
         for source in sources {
             let now = |row: &cjin_rows::Row| world.rows.current(row);
             let Some(inventory) = cjin_discovery::matching_inventory(world.store, &format!("{}:{source}", runner.name), &now)? else {
-                continue;
+                return Ok(None);
             };
-            current = true;
             for test in inventory.tests {
                 let Some(case) = TestCase::parse(&test, runner) else { continue };
                 if within(&[id_path(&case)], file) && file_of(world, &test)?.as_deref() == Some(file) {
                     known.insert(test);
                 }
             }
-        }
-        if !current {
-            return Ok(None);
         }
     }
     Ok((runners > 0).then_some(known))

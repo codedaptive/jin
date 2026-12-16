@@ -1,17 +1,21 @@
 // codechi:test rit
-//! A store that refuses every receipt and passes everything else to the memory store.
+//! A store over the memory store that refuses every receipt when asked to, and keeps the prefixes each stored-failure
+//! query was limited to.
 use cjin_rows::Row;
 use cjin_store::*;
 use std::collections::{BTreeSet, HashMap};
 use store_memory::Memory;
 
-/// The memory store behind it, whose `save_receipt` is always refused.
-pub struct Refusing<'a>(pub &'a Memory);
+/// The memory store behind it; whether its `save_receipt` is refused; the prefixes of every `unsettled_among`.
+pub struct Refusing<'a>(pub &'a Memory, pub bool, pub &'a std::sync::Mutex<Vec<String>>);
 
 impl Store for Refusing<'_> {}
 
 impl Receipts for Refusing<'_> {
-    fn save_receipt(&self, _: &Receipt) -> Result<String, String> {
+    fn save_receipt(&self, receipt: &Receipt) -> Result<String, String> {
+        if !self.1 {
+            return self.0.save_receipt(receipt);
+        }
         Err(format!("{REFUSED_RECEIPT}a result it holds is disputed."))
     }
     fn receipt(&self, id: &str) -> Result<Option<Receipt>, String> {
@@ -44,8 +48,9 @@ impl Observations for Refusing<'_> {
     fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Vec<Observation>>, String> {
         self.0.observations_of(tests)
     }
-    fn unsettled(&self) -> Result<BTreeSet<String>, String> {
-        self.0.unsettled()
+    fn unsettled_among(&self, prefixes: &[String]) -> Result<BTreeSet<String>, String> {
+        self.2.lock().unwrap().extend(prefixes.iter().cloned());
+        self.0.unsettled_among(prefixes)
     }
     fn output_for(&self, id: &str) -> Result<Option<String>, String> {
         self.0.output_for(id)

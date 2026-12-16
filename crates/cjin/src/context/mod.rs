@@ -26,9 +26,9 @@ pub(crate) struct Context {
 pub(crate) fn load_config(top: &Path) -> Result<JinConfig, String> {
     let path = std::env::var_os("CJIN_CONFIG").map_or_else(|| top.join("jin.toml"), std::path::PathBuf::from);
     let text = std::fs::read_to_string(&path).map_err(|e| {
-        format!("3:{}: {e}. Write a jin.toml, then run cjin init, which drafts the zones:\n{}", path.display(), cjin_config::JIN2_TEMPLATE)
+        format!("{}: {e}. Write a jin.toml, then run cjin init, which drafts the zones:\n{}", path.display(), cjin_config::JIN2_TEMPLATE)
     })?;
-    let config = config_from_text(&text, &path).map_err(|e| format!("3:{e}"))?;
+    let config = config_from_text(&text, &path)?;
     cjin_config::require_levels(&config, &path).map_err(|e| format!("3:{e}"))?;
     Ok(config)
 }

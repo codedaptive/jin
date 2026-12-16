@@ -7,12 +7,42 @@ use cjin_cases::TestCase;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The tests holding a stored result that is not a pass that may belong to a node in `scope`, told from their ids
-/// alone before anything is listed: the rest of the store's answer is dropped at once and never looked at again.
+/// alone before anything is listed. The store is asked only for the ids that start as a test of the scope's nodes can
+/// (`prefixes`), so no other test's result is read; what it gives is then held to the scope exactly.
 pub(crate) fn unsettled(world: &World, scope: &Scope) -> Result<BTreeSet<String>, String> {
-    let all = world.store.unsettled().map_err(|e| format!("4:{e}"))?;
-    Ok(all.into_iter().filter(|test| {
+    let found = world.store.unsettled_among(&prefixes(world, scope)).map_err(|e| format!("4:{e}"))?;
+    Ok(found.into_iter().filter(|test| {
         world.config.runners.iter().find_map(|runner| TestCase::parse(test, runner)).is_some_and(|case| scope.may_hold(&case))
     }).collect())
+}
+
+/// How the id of a test a node in `scope` may hold starts: any test of a runner, with the repository node in scope;
+/// else, for each path of each zone in scope, a test of a file or package inside it, and for a cargo runner a test of
+/// a package whose folder holds the path (`<package>/<kind>/`).
+pub(crate) fn prefixes(world: &World, scope: &Scope) -> Vec<String> {
+    let mut out = std::collections::BTreeSet::new();
+    for runner in &world.config.runners {
+        if scope.root {
+            out.insert(format!("{}:", runner.name));
+            continue;
+        }
+        for zone in &scope.zones {
+            for path in &scope.node(zone).paths {
+                out.insert(format!("{}:{path}/", runner.name));
+                out.insert(format!("{}:{path}::", runner.name));
+                if runner.kind == "cargo" {
+                    let mut folder = Some(path.as_str());
+                    while let Some(at) = folder {
+                        for kind in ["unit", "test", "doc"] {
+                            out.insert(format!("{}:{at}/{kind}/", runner.name));
+                        }
+                        folder = at.rsplit_once('/').map(|(up, _)| up);
+                    }
+                }
+            }
+        }
+    }
+    out.into_iter().collect()
 }
 
 /// How the reason a test was picked for its stored failure, error or dispute starts.

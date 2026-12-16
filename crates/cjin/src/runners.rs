@@ -19,6 +19,7 @@ impl<'a> Runners<'a> {
         reads: &'a (dyn cjin_store::BuildReads + Sync),
         events: &'a (dyn Fn(std::time::SystemTime) -> (BTreeSet<String>, bool) + Sync),
         ting: &'a (dyn cjin_ting::Ting + Sync),
+        jobs: usize,
     ) -> Self {
         let execution = cjin_execution::Execution {
             config: &ctx.config,
@@ -29,7 +30,7 @@ impl<'a> Runners<'a> {
             tracer: &cjin_tracer_procio::Procio,
             events: Some(events),
         };
-        Self { cargo: Cargo::new(execution, &ctx.visible).with_build_reads(reads), python: Pytest(execution), swift: Swift::new(execution, Some(ting)) }
+        Self { cargo: Cargo::new(execution, &ctx.visible).with_build_reads(reads), python: Pytest(execution), swift: Swift::new(execution, &ctx.visible, Some(ting), jobs) }
     }
 }
 

@@ -57,6 +57,9 @@ fn r62_only_zones_whose_code_uses_each_other_are_merged_and_a_test_using_another
         "or test b's code through a stand-in in a"] {
         assert!(line.contains(part), "{part}: {line}");
     }
+    let mut settled = survey.clone();
+    settled.above_tests.insert("crates/a/tests/t.rs".into());
+    assert!(advice(&settled, &reaches(&settled)).tests.is_empty(), "a test already declared above the zones was named");
     survey.units.clear();
     let advised = advice(&survey, &reaches(&survey));
     assert_eq!(advised.merges.len(), 1, "{advised:?}");

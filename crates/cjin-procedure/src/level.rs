@@ -120,7 +120,7 @@ impl Run<'_> {
         cases.extend(doubtful);
         let files: BTreeMap<String, String> = self.files_of().into_iter().map(|(t, f)| (t.to_string(), f.to_string())).collect();
         let mut stored = stored(self.world, &self.scope, id, level, &changed, cases, &files, true)?;
-        spare(self.world, &mut stored, &doubtful_ids)?;
+        spare(self.world, &mut stored, &doubtful_ids, &changed.files)?;
         Ok(stored)
     }
 
