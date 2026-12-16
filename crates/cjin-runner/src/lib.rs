@@ -117,4 +117,10 @@ pub trait Runner {
     fn is_test_module(&self, file: &str) -> bool {
         cjin_cases::is_test_module_file(file)
     }
+    /// Whether what `case`'s test is built from, as its build tool resolves it now, holds `file`: Some when the runner
+    /// can tell (a Swift target's sources and resources as SwiftPM resolves them), None when it cannot, and the
+    /// folder's list of names stands for it (a test that lists a folder as it runs).
+    fn builds_from(&self, _case: &TestCase, _file: &str) -> Option<bool> {
+        None
+    }
 }

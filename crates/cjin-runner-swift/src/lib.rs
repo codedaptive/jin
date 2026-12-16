@@ -331,6 +331,18 @@ impl Runner for Swift<'_> {
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
         self.run_untraced(cases)
     }
+
+    /// Whether the test target of `case`, as SwiftPM resolves it now, is built from `file`: one of the sources or
+    /// resources it covers (`covered`), its dependencies' and its local products' included. A file SwiftPM does not
+    /// build (no source it compiles, no resource it copies, or one its manifest excludes) is not. None when the
+    /// package cannot be described.
+    fn builds_from(&self, case: &TestCase, file: &str) -> Option<bool> {
+        let runner = self.ctx.config.runner(&case.runner)?;
+        let package = self.package(runner, &case.file()).ok()?;
+        let target = package.test_target_of(&case.file())?.name.clone();
+        let rows = self.covered(&self.swift(Some(runner)), &package, &target).ok()?;
+        Some(rows.iter().any(|row| row.kind == WT && row.name == file))
+    }
 }
 
 /// The build units of the Swift packages at `roots` (relative to `top`), for `cjin init`: each target's name, folder,

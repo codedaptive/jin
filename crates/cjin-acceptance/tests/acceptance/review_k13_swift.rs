@@ -89,3 +89,27 @@ fn new_test_print_on_a_swift_file_writes_nothing() {
     assert!(!printed.contains("refuses a listing"), "obsolete placement guidance (ruling 81): {printed}");
     assert!(printed.contains("below the declaration line") && printed.contains("as a whole"), "{printed}");
 }
+
+/// k13 review, list one (`swift/lib.rs:114`, `package.rs:125`), for a target whose manifest lists no sources: what it
+/// is built from is the sources and resources SwiftPM resolves, not every name in its folder. A note SwiftPM does not
+/// build and a Swift file the manifest excludes, added to Core's folder, pick none of its tests; a source added there
+/// picks them.
+#[test]
+fn a_file_added_to_a_default_target_that_swiftpm_does_not_build_picks_none_of_its_tests() {
+    let repo = Repo::new(RUNNER);
+    raw(&repo, ".gitignore", ".build/\n.swiftpm/\n");
+    raw(&repo, "Package.swift", "// swift-tools-version:5.9\nimport PackageDescription\n\nlet package = Package(\n    name: \"Store\",\n    \
+        targets: [\n        .target(name: \"Core\", exclude: [\"Draft.swift\"]),\n        .testTarget(name: \"CoreTests\", dependencies: [\"Core\"]),\n    ]\n)\n");
+    raw(&repo, "Sources/Core/Price.swift", "public func cents(_ dollars: Int) -> Int {\n    dollars * 100\n}\n");
+    raw(&repo, "Tests/CoreTests/PriceTests.swift", "// codechi:test zut\nimport XCTest\n@testable import Core\n\n\
+        final class PriceTests: XCTestCase {\n    func testCents() { XCTAssertEqual(cents(2), 200) }\n}\n");
+    repo.commit();
+    repo.json(&["prove", "--level", "zut", "--full", "--because", "first"], 0);
+    raw(&repo, "Sources/Core/Draft.swift", "public func draft() -> Int {\n    1\n}\n");
+    raw(&repo, "Sources/Core/notes.md", "rounding\n");
+    let unbuilt = plan(&repo);
+    assert!(!unbuilt.contains("CoreTests.PriceTests/testCents"), "a file SwiftPM does not build picked its target's tests: {unbuilt}");
+    raw(&repo, "Sources/Core/Round.swift", "public func round(_ cents: Int) -> Int {\n    cents / 100 * 100\n}\n");
+    let member = plan(&repo);
+    assert!(member.contains("CoreTests.PriceTests/testCents"), "a source added to Core picked nothing: {member}");
+}
