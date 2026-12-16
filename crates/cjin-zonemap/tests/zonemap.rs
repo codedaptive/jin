@@ -125,3 +125,24 @@ fn with_one_zone_both_examples_are_still_written_out() {
     assert!(text.contains("merging zones first and second is written:\n       [[zone]]\n       name = \"first\""), "{text}");
     assert!(text.contains("For example, splitting a by its folders is written:") || text.contains("For example:\n       [[zone]]"), "{text}");
 }
+
+#[test]
+fn a_test_beside_the_code_goes_to_the_one_zone_it_uses_and_one_using_two_stays_outside() {
+    use cjin_zonemap::{add_paths, placements, proposed_level};
+    let mut survey = survey();
+    survey.files.extend(["tests/test_b.py", "tests/test_both.py", "Tests/ATests/x.swift"].map(String::from));
+    survey.used.get_mut("b").unwrap().extend(["tests/test_b.py".to_string(), "tests/test_both.py".to_string()]);
+    survey.used.get_mut("a").unwrap().insert("tests/test_both.py".to_string());
+    let by_unit = [("Tests/ATests".to_string(), ["a".to_string()].into())].into();
+    let tests = ["tests/test_b.py", "tests/test_both.py", "Tests/ATests/x.swift", "crates/a/tests/t.rs"].map(String::from).into();
+    let (placed, outside) = placements(&survey, &tests, &by_unit, |f| if f.starts_with("Tests/ATests") { "Tests/ATests".into() } else { f.to_string() });
+    assert_eq!(placed, [("a".to_string(), "Tests/ATests".to_string()), ("b".to_string(), "tests/test_b.py".to_string())]);
+    assert_eq!(outside, [("tests/test_both.py".to_string(), vec!["a".to_string(), "b".to_string()])]);
+    assert_eq!(proposed_level(&survey, "tests/test_b.py", &by_unit, true, "zut", "rit"), "zut");
+    assert_eq!(proposed_level(&survey, "tests/test_both.py", &by_unit, false, "zut", "rit"), "rit");
+    assert_eq!(proposed_level(&survey, "crates/a/tests/t.rs", &by_unit, false, "zut", "rit"), "rit", "it uses b, another zone");
+    let text = "levels = [\"zut\"]\n\n[[zone]]\nname = \"a\"\npaths = [\"crates/a\"]\n\n[[zone]]\nname = \"b\"\npaths = [\"crates/b\"]\n";
+    let edited = add_paths(text, &placed).unwrap();
+    assert!(edited.contains("name = \"a\"\npaths = [\"crates/a\", \"Tests/ATests\"]") && edited.contains("paths = [\"crates/b\", \"tests/test_b.py\"]"), "{edited}");
+    assert_eq!(add_paths(text, &[("c".to_string(), "x".to_string())]), None);
+}

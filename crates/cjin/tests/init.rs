@@ -42,6 +42,7 @@ fn r46_init_drafts_one_zone_per_package_and_says_which_to_merge_the_same_every_r
     write(top, "crates/a/Cargo.toml", "[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\nb = { path = \"../b\" }\n");
     write(top, "crates/a/src/lib.rs", "pub fn four() -> u32 {\n    b::two() * 2\n}\n");
     write(top, "crates/a/tests/t.rs", "// codechi:test zut\nuse b::two;\n\n#[test]\nfn doubles() {\n    assert_eq!(a::four(), two() * 2);\n}\n");
+    write(top, "crates/b/tests/u.rs", "#[test]\nfn two() {\n    assert_eq!(b::two(), 2);\n}\n");
     let config = "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"rs\"\nkind = \"cargo\"\nroots = [\"crates/a\", \"crates/b\"]\n";
     write(top, "jin.toml", config);
     std::fs::write(top.join(".gitignore"), ".ccting/\ntarget/\n").unwrap();
@@ -54,6 +55,7 @@ fn r46_init_drafts_one_zone_per_package_and_says_which_to_merge_the_same_every_r
     let written = std::fs::read_to_string(top.join("jin.toml")).unwrap();
     let second = init(top);
     let third = init(top);
+    let lines = undeclared(top);
     if !before && serving() {
         Command::new(ting()).args(["daemon", "--stop"]).output().unwrap();
     }
@@ -71,6 +73,7 @@ fn r46_init_drafts_one_zone_per_package_and_says_which_to_merge_the_same_every_r
     assert_eq!(std::fs::read_to_string(top.join("jin.toml")).unwrap(), written, "a second run changed the zones");
     assert!(text(&second).contains("jin.toml declares 2 zones; cjin init leaves them as they are."), "{}", text(&second));
     assert_eq!(text(&second), text(&third), "the same input gave another output");
+    assert_eq!(lines, "crates/b/tests/u.rs\t// codechi:test zut\n", "only the undeclared file, at the level of what it uses");
 }
 
 #[test]
@@ -96,7 +99,7 @@ fn r46_init_finds_a_python_package_beside_its_tests_folder_and_shows_every_build
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     assert_eq!(out.status.code(), Some(0), "{text}");
     let written = std::fs::read_to_string(top.join("jin.toml")).unwrap();
-    assert!(written.contains("[[zone]]\nname = \"shop\"\npaths = [\"src/shop\"]"), "{written}");
+    assert!(written.contains("[[zone]]\nname = \"shop\"\npaths = [\"src/shop\", \"tests/test_cart.py\"]"), "a test beside the code was not placed: {written}");
     assert!(text.contains("    shop (src/shop): in zone shop"), "{text}");
     assert!(text.contains("To split a zone"), "{text}");
 }
@@ -119,13 +122,14 @@ pub(crate) fn swift_package(top: &Path) {
 }
 
 #[test]
-fn init_drafts_a_zone_per_swift_library_target_from_package_swift() {
+fn init_drafts_a_zone_per_swift_library_target_places_each_test_target_and_lists_undeclared_files() {
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();
     swift_package(top);
     let before = serving();
     let indexed = Command::new(ting()).arg("init").arg(top).output().unwrap();
     let out = init(top);
+    let lines = undeclared(top);
     if !before && serving() {
         Command::new(ting()).args(["daemon", "--stop"]).output().unwrap();
     }
@@ -133,7 +137,24 @@ fn init_drafts_a_zone_per_swift_library_target_from_package_swift() {
     let text = String::from_utf8_lossy(&out.stdout);
     assert_eq!(out.status.code(), Some(0), "{text}{}", String::from_utf8_lossy(&out.stderr));
     let written = std::fs::read_to_string(top.join("jin.toml")).unwrap();
-    assert!(written.contains("name = \"Core\"\npaths = [\"Sources/Core\"") && written.contains("name = \"Shop\"\npaths = [\"Sources/Shop\""), "{written}");
-    assert!(!written.contains("name = \"CoreTests\""), "a test target is no zone of its own: {written}");
-    assert!(text.contains("CoreTests (Tests/CoreTests)") && text.contains("Core (Sources/Core): in zone Core"), "{text}");
+    assert!(written.contains("name = \"Core\"\npaths = [\"Sources/Core\", \"Tests/CoreTests\"]"), "{written}");
+    assert!(written.contains("name = \"Shop\"\npaths = [\"Sources/Shop\", \"Tests/ShopTests\"]"), "{written}");
+    assert!(!written.contains("name = \"CoreTests\"") && !written.contains("Tests/StoreTests"), "{written}");
+    assert!(text.contains("Tests/CoreTests sits beside the code and was measured to use only zone Core's code"), "{text}");
+    assert!(text.contains("Tests/StoreTests/CheckoutTests.swift lies in no zone and uses zones Core, Shop: it is left outside the zones, a test above them (codechi:test rit)"), "{text}");
+    assert!(text.contains("2 test files declare no level; cjin init --undeclared"), "{text}");
+    assert_eq!(lines, "Tests/ShopTests/CartTests.swift\t// codechi:test zut\nTests/StoreTests/CheckoutTests.swift\t// codechi:test rit\n");
+}
+
+/// `cjin init --undeclared` in `top`: its standard output, after checking it exits 0.
+fn undeclared(top: &Path) -> String {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_cjin"));
+    for (var, value) in [("RUSTUP_HOME", option_env!("RUSTUP_HOME")), ("RUSTUP_TOOLCHAIN", option_env!("RUSTUP_TOOLCHAIN"))] {
+        if let Some(value) = value {
+            command.env(var, value);
+        }
+    }
+    let out = command.current_dir(top).env_remove("CJIN_CONFIG").args(["init", "--undeclared"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    String::from_utf8_lossy(&out.stdout).into_owned()
 }

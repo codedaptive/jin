@@ -8,7 +8,7 @@ const USAGE: &str = "usage: cjin prove --level <word> [--zone <name>] [--plan] [
        cjin tests-for <file>... [--json]
        cjin forget <test> --because <reason>
        cjin new-test <path> --level <word> [--print]
-       cjin init
+       cjin init [--undeclared]
        cjin show
        cjin --version";
 
