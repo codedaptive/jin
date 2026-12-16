@@ -81,14 +81,14 @@ impl Run<'_> {
             }
         }
         let mut undeclared: BTreeSet<String> = BTreeSet::new();
-        let mut unplaced = 0;
+        let mut unplaced: BTreeSet<String> = BTreeSet::new();
         let mut untold = Vec::new();
         for case in tests {
             let Some(config) = world.config.runner(&case.runner).cloned() else { continue };
             let file = runners.runner(&config.kind).file_of(&case)?;
             let unit = matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "unit" || kind == "bin");
             let kind = if file.ends_with('/') {
-                unplaced += 1;
+                unplaced.insert(case.id.clone());
                 match self.scope.target_level(&file) {
                     Ok(_) => FileKind::Target,
                     Err(levels) if levels.is_empty() && unit => FileKind::Product,
@@ -110,14 +110,15 @@ impl Run<'_> {
             };
             let path = id_path(&case);
             let listed_in = configs.iter().filter(|c| c.name == config.name).flat_map(|c| c.roots.iter().map(|r| &r.path))
-                .filter(|target| within(std::slice::from_ref(*target), &path)).max_by_key(|target| target.len()).cloned();
+                .filter(|target| within(std::slice::from_ref(*target), &path) || path.ends_with('/') && within(&[path.trim_end_matches('/').to_string()], target))
+                .max_by_key(|target| target.len()).cloned();
             let Some(target) = listed_in else { continue };
             self.listed.entry(format!("{}:{target}", config.name)).or_default().push(Listed { case, file, kind });
         }
-        if unplaced > 0 {
+        if !unplaced.is_empty() {
             report.findings.push(format!(
-                "Ting could not place {unplaced} listed tests in a file; each belongs to its test target as a whole and runs when \
-                 any file the target is built from changes (ruling 81). The cause is Ting's index, not the repository."
+                "Ting could not place {} listed tests in a file; each belongs to its test target as a whole and runs when \
+                 any file the target is built from changes (ruling 81). The cause is Ting's index, not the repository.", unplaced.len()
             ));
         }
         report.findings.extend(untold);

@@ -305,7 +305,7 @@ impl Runner for Swift<'_> {
             match names::place_among(&declared, &target.module, id, &target.folder) {
                 Ok(file) if path_within(root, &file) || path_within(&file, root) => tests.push(format!("{}:{file}::{id}", runner.name)),
                 Ok(_) => {}
-                Err(_) if path_within(root, &target.folder) => tests.push(format!("{}:{}/::{id}", runner.name, target.folder)),
+                Err(_) if path_within(root, &target.folder) || path_within(&target.folder, root) => tests.push(format!("{}:{}/::{id}", runner.name, target.folder)),
                 Err(_) => {}
             }
         }

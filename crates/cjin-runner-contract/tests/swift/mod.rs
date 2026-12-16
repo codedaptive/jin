@@ -150,7 +150,11 @@ fn r81_a_test_ting_cannot_place_is_listed_as_its_targets_and_runs() {
         assert_eq!(case.file(), "sample/Tests/CoreTests/");
         assert_passed(&runner.run(&case).unwrap_or_else(|e| panic!("{e:?}")));
         let one = runner.list(config, "sample/Tests/CoreTests/RoundTests.swift").unwrap();
-        assert_eq!(one.tests, [TESTING, SCALES], "a listing of one file names only its tests");
+        let mut named = one.tests.clone();
+        named.sort();
+        let mut want = vec![TESTING.to_string(), SCALES.into(), unplaced("testMore"), unplaced("testBad")];
+        want.sort();
+        assert_eq!(named, want, "a listing of one file names its tests and those of its target as a whole (ruling 81)");
     });
 }
 

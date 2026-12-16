@@ -69,16 +69,7 @@ pub(crate) fn remaining(config: &JinConfig, file: &str, top: &std::path::Path) -
 fn swift_steps(config: &JinConfig, file: &str, folder: &str, stem: &str, top: &std::path::Path) -> Vec<String> {
     let runner = config.runners.iter().filter(|r| r.kind == "swift")
         .filter(|r| r.roots.iter().any(|root| cjin_cases::path_within(&root.path, file))).max_by_key(|r| r.roots.len());
-    let mut package = folder.to_string();
-    let found = loop {
-        if top.join(&package).join("Package.swift").is_file() {
-            break Some(package);
-        }
-        if package.is_empty() {
-            break None;
-        }
-        package = package.rsplit_once('/').map_or(String::new(), |(parent, _)| parent.to_string());
-    };
+    let found = runner.and_then(|r| cjin_runner_swift::package_root(r, file)).filter(|root| top.join(root).join("Package.swift").is_file());
     let mut steps = Vec::new();
     match (runner, found) {
         (Some(runner), Some(root)) => {

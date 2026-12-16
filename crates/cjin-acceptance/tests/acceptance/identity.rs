@@ -29,13 +29,12 @@ fn equal_names_in_two_python_packages_stay_apart() {
 #[test]
 fn a_unit_test_in_a_product_file_runs_with_its_feedback_line() {
     let repo = Rust.repo();
-    repo.write("suite/src/lib.rs", "#[cfg(test)] mod checks;\npub const N: usize = 1;");
-    repo.write("suite/src/checks.rs", "#[test] fn unit() { assert_eq!(super::N, 1); }");
+    repo.write("suite/src/lib.rs", "pub const N: usize = 1;\n#[cfg(test)] mod checks {\n    #[test] fn unit() { assert_eq!(super::N, 1); }\n}\n");
     Rust.add(&repo, "integration", "assert_eq!(suite::N, 1);", "");
     let report = repo.record(2);
     assert_eq!(report::test(&report, "rs:suite/unit/suite::checks::unit")["outcome"], "pass", "{report}");
     let findings = report["findings"].to_string();
-    assert!(findings.contains("suite/src/checks.rs holds 1 tests inside product code; they run as zut tests of the file"), "{report}");
+    assert!(findings.contains("suite/src/lib.rs holds 1 tests inside product code; they run as zut tests of the file"), "{report}");
     assert!(findings.contains("#[cfg(test)] mod tests;"), "{report}");
     assert_eq!(report["exit"], 0);
 }

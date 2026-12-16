@@ -129,3 +129,52 @@ fn r85_a_run_held_by_a_receipt_counts_its_tests_as_answered() {
     let last = stdout.trim_end().lines().last().unwrap_or_default();
     assert!(last.starts_with("2 tests: 2 answered (2 by receipt), 0 ran"), "{again}");
 }
+
+/// Item 2 (ruling 81): Swift Testing tests in a struct, in a file holding a `#"""` raw string, as in moot-core, where
+/// Ting indexes the tests as free functions and so cannot place them. `init` lists the package all the same, and a
+/// change the test target is built from runs them as tests of their target as a whole, the count said once.
+#[test]
+fn item_2_a_test_ting_cannot_place_does_not_stop_the_listing() {
+    let repo = super::swift::package(super::swift::ZONES);
+    repo.write("Tests/ShopTests/PassageTests.swift", PASSAGES);
+    repo.commit();
+    repo.index();
+    let init = checked(repo.cjin(&["init"]).output().unwrap(), 0);
+    assert!(!init.contains("Ting places no declaration"), "{init}");
+    repo.write("Sources/Shop/Cart.swift", "import Core\n\npublic func total(_ items: [Int]) -> Int {\n    items.map { cents($0) }.reduce(0, +)\n}\n");
+    let run = checked(repo.cjin(&["prove", "--level", "zut", "--base", "HEAD"]).output().unwrap(), 0);
+    for name in ["PassageTests/explicitFirst()", "PassageTests/sampleKept()"] {
+        assert!(run.lines().any(|l| l.starts_with("ran pass") && l.contains(name)), "{name}: {run}");
+    }
+    assert!(run.contains("sw:Tests/ShopTests/::ShopTests.PassageTests/explicitFirst()"), "placed by Ting after all: {run}");
+    assert!(run.contains("Ting could not place 2 listed tests") && run.contains("Ting's index, not the repository"), "{run}");
+}
+
+/// A Swift Testing suite shaped like moot-core's `PassageViewsTests.swift`: an `@Suite` struct with a nested type, its
+/// tests, and a `#"""` raw string of JSON at its end holding `"#`, after which Ting indexes the tests as free functions.
+const PASSAGES: &str = r####"// codechi:test zut
+import Testing
+import Foundation
+@testable import Shop
+
+@Suite("Passages")
+struct PassageTests {
+    private struct Row: Decodable {
+        let body: String; let budget: Int
+    }
+    @Test func explicitFirst() throws {
+        #expect(total([1]) == 100)
+    }
+    @Test func sampleKept() throws {
+        let rows = try JSONDecoder().decode([Row].self, from: Data(Self.oracle.utf8))
+        #expect(rows.count == 2)
+    }
+    // Frozen from a reference file.
+    private static let oracle = #"""
+[
+{"body":"# A\n\ntext","budget":10},
+{"body":" \r\n\t","budget":1}
+]
+"""#
+}
+"####;
