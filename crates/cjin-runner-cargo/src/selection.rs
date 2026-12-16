@@ -108,20 +108,10 @@ impl Cargo<'_> {
             return Ok((run, code));
         }
         let TestKind::Cargo { root, .. } = &case.kind else { unreachable!() };
-        self.prepare(root, &new)?;
-        let failures = cjin_outcome::cargo_failures(&run.output, names);
-        if let (true, Some(store)) = (failures.iter().any(Option::is_some), self.reads) {
-            for item in cases {
-                for program in &new {
-                    store.learn_program(&item.id, program)?;
-                }
-            }
-            let each = run.duration_ms / cases.len().max(1) as i64;
-            return Err(RunError::Partial(failures.into_iter().map(|failed| failed.map(|(outcome, output)| TestRun {
-                duration_ms: each, outcome, output, why: String::new(), ..run.clone()
-            })).collect()));
+        if let Some(kept) = self.keep_failures(&run, cases, names, root, &new) {
+            return Err(kept);
         }
-        // Only the batch knows whether a preceding attempt invalidated this trace.
+        self.prepare(root, &new)?;
         Err(RunError::Learned(new.into_iter().collect()))
     }
 }

@@ -16,6 +16,7 @@ cjin-runner-pytest = { path = "../cjin-runner-pytest" }
 cjin-runner-swift = { path = "../cjin-runner-swift" }
 cjin-tracer = { path = "../cjin-tracer" }
 runner-fake = { path = "../runner-fake" }
+store-memory = { path = "../store-memory" }
 cjin-ting = { path = "../cjin-ting" }
 ting-fake = { path = "../ting-fake" }
 tempfile = "3"

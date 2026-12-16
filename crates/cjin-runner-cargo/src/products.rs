@@ -58,8 +58,16 @@ impl Producer {
         if reads.is_none() && self.program.is_some() {
             return Err("missing build store".into());
         }
-        let (mut rows, _) = cargo_graph(runner, &self.root, Compilation::Product { dev: self.dev })?;
+        let mut rows = self.compiled(runner)?;
         rows.extend(reads.unwrap_or_default());
+        Ok(rows)
+    }
+
+    /// What this output was built from as the compiler and Cargo said when it was built, without its traced build
+    /// reads: the local packages it links, the products linked into it, its manifests, its root source and the files
+    /// its dep-info names.
+    pub(super) fn compiled(&self, runner: &Cargo) -> Result<Vec<Row>, String> {
+        let (mut rows, _) = cargo_graph(runner, &self.root, Compilation::Product { dev: self.dev })?;
         rows.extend(self.linked.iter().cloned());
         rows.extend(build_level_rows(&runner.ctx, &self.root));
         let evaluator = runner.ctx.evaluator;

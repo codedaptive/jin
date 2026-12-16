@@ -13,6 +13,9 @@ mod provenance;
 mod compilation;
 mod compiled_inputs;
 mod selection;
+mod kept_failures;
+mod place;
+mod kept_places;
 mod build_cargo;
 mod cargo_build;
 mod cargo_graph;
@@ -36,7 +39,7 @@ use cjin_execution::{begin, execute, Command, Execution};
 use cjin_rows::{Row, WT};
 use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
 use rows_from_dep_info::rows_from_dep_info;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use validated_copy::{toolchain_env, validated_copy};
@@ -52,14 +55,18 @@ pub struct Cargo<'a> {
     metadata: Mutex<HashMap<PathBuf, Arc<serde_json::Value>>>,
     listing_only: bool,
     ting: Option<&'a (dyn cjin_ting::Ting + Sync)>,
-    /// Where Ting placed each listed test, by id (ruling 58).
+    /// Where Ting placed each listed test, by id (ruling 58): a file, or the folder of the test target a test Ting
+    /// cannot place belongs to, ending in `/` (ruling 81).
     placed: Mutex<HashMap<String, String>>,
+    /// The files known by what compiled them to hold a test module alone: compiled into a test harness, not into the
+    /// library or program itself (ruling 77).
+    modules: Mutex<BTreeSet<String>>,
     /// The build folder of this invocation's own, when another cjin held the workspace's (`hold_target`).
     slot: Mutex<Option<PathBuf>>,
     /// What this run has to say once.
     notes: Mutex<Vec<String>>,
-    /// What the compiler read for each local package this invocation built, by cargo's id (ruling 79); None for a
-    /// package cargo rebuilds when any of its files changes.
+    /// What the compiler read for each local package this invocation built, by cargo's id: for what is linked into its
+    /// users, its library and build script (ruling 79); None for a package cargo rebuilds when any of its files changes.
     compiled: Mutex<HashMap<String, Option<Vec<Row>>>>,
     /// The packages whose kept placements were read this invocation.
     places_loaded: Mutex<BTreeSet<String>>,
@@ -67,7 +74,7 @@ pub struct Cargo<'a> {
 impl<'a> Cargo<'a> {
     /// Starts with empty build and metadata caches.
     pub fn new(ctx: Execution<'a>, visible: &'a BTreeSet<String>) -> Self {
-        Self { ctx, visible, parallel: Default::default(), access: Default::default(), reads: None, outputs: Mutex::default(), builds: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, placed: Mutex::default(), slot: Mutex::default(), notes: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default() }
+        Self { ctx, visible, parallel: Default::default(), access: Default::default(), reads: None, outputs: Mutex::default(), builds: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), notes: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default() }
     }
     /// Use the repository's compilation evidence for harnesses and products alike.
     pub fn with_build_reads(mut self, reads: &'a (dyn cjin_store::BuildReads + Sync)) -> Self {
@@ -104,7 +111,7 @@ impl Runner for Cargo<'_> {
         let mut ignored = Vec::new();
         let mut rows = build.graph.clone();
         rows.extend(build.library.iter().cloned());
-        let mut compiled: BTreeSet<String> = build.library.iter().filter(|r| r.kind == WT).map(|r| r.name.clone()).collect();
+        let mut compiled: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         for (target, binary) in &build.binaries {
             rows.extend(self.outputs.lock().unwrap_or_else(|e| e.into_inner()).harness(self, binary)?);
             let names = cargo_list(binary, &ctx.evaluator.top().join(root)).map_err(|e| pending(e, tests.clone()))?;
@@ -117,20 +124,22 @@ impl Runner for Cargo<'_> {
                 }
             }
             let read = rows_from_dep_info(&binary.with_extension("d"), &build.workspace, &build.target_dir, ctx.evaluator)?;
-            compiled.extend(read.iter().filter(|r| r.kind == WT).map(|r| r.name.clone()));
+            let files: BTreeSet<String> = read.iter().filter(|r| r.kind == WT).map(|r| r.name.clone()).collect();
+            if let Some(normal) = build.normal.get(target) {
+                self.modules.lock().unwrap_or_else(|e| e.into_inner())
+                    .extend(files.iter().filter(|f| f.ends_with(".rs") && !normal.contains(*f)).cloned());
+            }
+            compiled.insert(target.clone(), files);
             rows.extend(read);
         }
         if build.has_lib && !self.listing_only {
             let names = build.doc_names(ctx.evaluator.top(), root).map_err(|e| pending(e, tests.clone()))?;
             tests.extend(names.iter().map(|name| format!("{}:{root}/doc/lib::{name}", runner.name)));
         }
-        let unplaced = self.place(runner, &tests, &compiled).map_err(|e| pending(e, Vec::new()))?;
-        if !unplaced.is_empty() {
-            return Err(ListingError::Pending { message: unplaced.join("\n"), tracer_fault: false, tests: Vec::new() });
-        }
-        self.keep_places(root, &tests).map_err(|e| pending(e, Vec::new()))?;
+        self.place(runner, &tests, &compiled).map_err(|e| pending(e, Vec::new()))?;
         rows.extend(build_level_rows(ctx, root));
         rows.extend(ctx.evaluator.list_rows(root));
+        self.keep_places(root, &tests, &rows).map_err(|e| pending(e, Vec::new()))?;
         Ok(Discovery { rows, tests, ignored })
     }
 

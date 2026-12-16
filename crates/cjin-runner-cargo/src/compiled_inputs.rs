@@ -5,12 +5,13 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-/// For each package (by cargo's id) a build's messages (`out`, cargo's JSON lines) name, what its units were built
-/// from: the files each compiler artifact's dep-info names (its library, procedural macro, binary or build script),
-/// and the files its build script said it reruns for (`cargo:rerun-if-changed`). A package whose build script names no
-/// such file is rebuilt by cargo when any of its files changes, so it is None: every file of the package. Test
-/// harnesses are left out (their own dep-info is read where they run). `base` is the workspace's root and `target`
-/// its build folder; `meta` is `cargo metadata` for it.
+/// For each package (by cargo's id) a build's messages (`out`, cargo's JSON lines) name, what of it is linked into
+/// what uses it: the files the dep-info of its library or procedural macro and of its build script names, and the
+/// files its build script said it reruns for (`cargo:rerun-if-changed`). A package whose build script names no such
+/// file is rebuilt by cargo when any of its files changes, so it is None: every file of the package. Its programs,
+/// examples and test harnesses are left out: nothing links them, so an edit to one makes no other unit stale (a
+/// program a test starts is followed through its own producer, a harness through its own dep-info). `base` is the
+/// workspace's root and `target` its build folder; `meta` is `cargo metadata` for it.
 pub(super) fn compiled_inputs(out: &str, base: &Path, target: &Path, meta: &Value, evaluator: &dyn RowSource)
     -> Result<HashMap<String, Option<Vec<Row>>>, String> {
     let mut inputs: HashMap<String, Option<Vec<Row>>> = HashMap::new();
@@ -18,7 +19,7 @@ pub(super) fn compiled_inputs(out: &str, base: &Path, target: &Path, meta: &Valu
         let Ok(message) = serde_json::from_str::<Value>(line) else { continue };
         let Some(package) = message["package_id"].as_str() else { continue };
         let rows = match message["reason"].as_str() {
-            Some("compiler-artifact") if message["profile"]["test"] != true => {
+            Some("compiler-artifact") if message["profile"]["test"] != true && linked(&message["target"]) => {
                 let mut rows = Vec::new();
                 for file in message["filenames"].as_array().into_iter().flatten().filter_map(Value::as_str) {
                     if let Some(info) = dep_info(Path::new(file)) {
@@ -46,6 +47,13 @@ pub(super) fn compiled_inputs(out: &str, base: &Path, target: &Path, meta: &Valu
         rows.dedup();
     }
     Ok(inputs)
+}
+
+/// Whether Cargo target `target` is compiled into what uses its package: a library of any crate type, a procedural
+/// macro or a build script; never a program, an example, a test or a bench.
+fn linked(target: &Value) -> bool {
+    target["kind"].as_array().into_iter().flatten().filter_map(Value::as_str)
+        .any(|k| matches!(k, "lib" | "rlib" | "dylib" | "cdylib" | "staticlib" | "proc-macro" | "custom-build"))
 }
 
 /// The dep-info rustc wrote beside `artifact`: `<name>.d` for `lib<name>.rlib` and the like, `<file>.d` beside an

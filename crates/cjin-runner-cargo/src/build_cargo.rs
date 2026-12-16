@@ -2,8 +2,10 @@
 
 use super::cargo_graph::{cargo_graph, Compilation};
 
+use super::rows_from_dep_info::rows_from_dep_info;
 use super::{Cargo, CargoBuild};
-use std::path::PathBuf;
+use cjin_rows::WT;
+use std::path::{Path, PathBuf};
 
 /// Build the package once per invocation and keep each test binary by kind and target,
 /// and the package's local compilation graph. A failed build is an error.
@@ -87,20 +89,38 @@ fn build_of(runner: &Cargo, root: &str, out: &str) -> Result<CargoBuild, String>
         }
         let is_test = m["reason"] == "compiler-artifact" && m["profile"]["test"] == true && ours;
         let (Some(exe), Some(name)) = (m["executable"].as_str(), m["target"]["name"].as_str()) else { continue };
-        let kinds = m["target"]["kind"].as_array().cloned().unwrap_or_default();
-        let kind = if kinds.iter().any(|k| k == "test") {
-            "test"
-        } else if kinds.iter().any(|k| k == "lib" || k == "bin" || k == "proc-macro") {
-            "unit"
-        } else {
-            continue;
-        };
+        let Some(kind) = harness_kind(&m["target"]) else { continue };
         if is_test {
             build.binaries.insert(format!("{kind}/{name}"), PathBuf::from(exe));
+        } else if ours && kind == "bin" && m["reason"] == "compiler-artifact" {
+            let info = Path::new(exe).with_extension("d");
+            if let Ok(read) = rows_from_dep_info(&info, &build.workspace, &build.target_dir, runner.ctx.evaluator) {
+                build.normal.insert(format!("bin/{name}"), read.into_iter().filter(|r| r.kind == WT).map(|r| r.name).collect());
+            }
         }
+    }
+    if let Some(name) = &build.library_target {
+        let read = build.library.iter().filter(|r| r.kind == WT).map(|r| r.name.clone()).collect();
+        build.normal.insert(format!("unit/{name}"), read);
     }
     super::library::separate_profiles(&mut build, runner.ctx.evaluator)?;
     Ok(build)
+}
+
+/// The kind a test of Cargo target `target` (an entry of `cargo metadata`'s targets, or a compiler message's) has in
+/// its id: `test` for a `tests/` target, `unit` for a library's or procedural macro's own tests, `bin` for a program's
+/// own tests, so a library and a program of one name never share an id; None for a target whose tests are not listed.
+pub(super) fn harness_kind(target: &serde_json::Value) -> Option<&'static str> {
+    let kinds = target["kind"].as_array()?;
+    if kinds.iter().any(|k| k == "test") {
+        Some("test")
+    } else if kinds.iter().any(|k| k == "lib" || k == "proc-macro") {
+        Some("unit")
+    } else if kinds.iter().any(|k| k == "bin") {
+        Some("bin")
+    } else {
+        None
+    }
 }
 
 /// The cargo to run: `CARGO` when set, else `~/.cargo/bin/cargo` when it exists, else `cargo` on PATH.
