@@ -10,7 +10,7 @@ mod run;
 pub use names::{owner_and_name, place, place_among};
 pub use manifest::Place;
 pub use package::{Package, Target};
-pub use results::{filter, testing, xctest, End, Ended};
+pub use results::{filter, testing, testing_failed, xctest, End, Ended};
 use cjin_cases::{path_within, RunnerConfig, TestCase};
 use cjin_execution::Execution;
 use cjin_rows::{Row, WT};
@@ -95,17 +95,24 @@ impl<'a> Swift<'a> {
         unreachable!("an unbounded range always yields")
     }
 
-    /// The package that holds `path`: the nearest folder at or above it holding `Package.swift`.
+    /// The package that holds `path`: the one whose `Package.swift` is at the root of `runner` that holds it, as
+    /// `jin.toml` declares the runner (a listing may be asked for a folder inside a root), never the nearest manifest
+    /// (ruling 82).
     fn package(&self, runner: &RunnerConfig, path: &str) -> Result<Package, String> {
-        let top = self.ctx.evaluator.top();
-        let mut root = path.to_string();
-        while !top.join(&root).join("Package.swift").is_file() {
-            if root.is_empty() {
-                return Err(format!("{path} lies in no Swift package: no folder at or above it holds Package.swift."));
-            }
-            root = root.rsplit_once('/').map_or(String::new(), |(parent, _)| parent.to_string());
+        let declared = self.ctx.config.runner(&runner.name).unwrap_or(runner);
+        let root = package_root(declared, path).ok_or_else(|| format!(
+            "{path} lies in no root of runner {}, so Jin cannot tell which Swift package builds it.", runner.name
+        ))?;
+        if !self.ctx.evaluator.top().join(&root).join("Package.swift").is_file() {
+            return Err(format!("{} is a root of runner {}, but holds no Package.swift.", shown(&root), runner.name));
         }
         self.package_at(&self.swift(Some(runner)), &root)
+    }
+
+    /// The `list` rows of `target`'s folder and every folder below it that its manifest does not exclude: a source
+    /// added or removed there changes them; a file added where it excludes does not.
+    fn listed(&self, target: &Target) -> Vec<Row> {
+        self.ctx.evaluator.list_rows(&target.folder).into_iter().filter(|row| !target.excludes(&row.name)).collect()
     }
 
     /// The package whose `Package.swift` is in `root` (relative to the top, or absolute outside it), described by
@@ -173,14 +180,15 @@ impl<'a> Swift<'a> {
     /// as each resolves them; and each such package's `Package.resolved` where `jin.toml` declares it. A file of a local
     /// package outside the repository counts only where `jin.toml` declares it `outside` (ruling 10), the package's
     /// folder or the file itself, as an outside row; a package that does not have the product adds nothing. And the
-    /// names in each target folder of the repository among them, so a source or resource added or removed changes it.
+    /// names in each target folder of the repository among them and in each folder below it the target does not
+    /// exclude, so a source or resource added or removed changes it, and a file added where it excludes does not.
     pub(crate) fn covered(&self, swift: &str, package: &Package, target: &str) -> Result<Vec<Row>, String> {
         let top = self.ctx.evaluator.top();
         let declared = |file: &String| self.ctx.evaluator.declared_outside(&top.join(file));
         let pins = |root: &str| Some(cjin_cases::path_join(root, "Package.resolved")).filter(declared);
         let mut files: BTreeSet<String> = package.sources(target, self.visible).into_iter().collect();
         files.extend(pins(&package.root));
-        let mut folders: BTreeSet<String> = package.closure(target).iter().map(|t| t.folder.clone()).collect();
+        let mut folders: Vec<Target> = package.closure(target).into_iter().cloned().collect();
         let mut todo: Vec<(Package, Vec<(String, Option<String>)>)> = vec![(package.clone(), package.product_deps(target))];
         let mut seen = BTreeSet::new();
         while let Some((from, products)) = todo.pop() {
@@ -202,7 +210,7 @@ impl<'a> Swift<'a> {
                             if outside {
                                 got.retain(|f| declared(f));
                             } else {
-                                folders.extend(local.closure(&name).iter().map(|t| t.folder.clone()));
+                                folders.extend(local.closure(&name).into_iter().cloned());
                             }
                             files.extend(got);
                             files.extend(pins(&local.root));
@@ -216,8 +224,8 @@ impl<'a> Swift<'a> {
             let kind = if Path::new(f).is_absolute() { cjin_rows::OUT } else { WT };
             self.ctx.evaluator.now(kind, f)
         }).collect();
-        for folder in folders.iter().filter(|f| !Path::new(f).is_absolute()) {
-            rows.extend(self.ctx.evaluator.list_rows(folder));
+        for listed in folders.iter().filter(|t| !Path::new(&t.folder).is_absolute()) {
+            rows.extend(self.listed(listed));
         }
         rows.sort();
         rows.dedup();
@@ -237,8 +245,10 @@ fn shown(root: &str) -> &str {
 
 impl Runner for Swift<'_> {
     /// The tests of the test targets inside `root`, or of the one holding `root` when it is a file or folder inside a
-    /// target, after the package's test targets are built. Each test's file is where Ting says it is declared; a test
-    /// Ting cannot place refuses the listing, naming it (ruling 58).
+    /// target, after the package's test targets are built. Each test's file is the one among its target's sources that
+    /// Ting says declares it. A test Ting cannot place there (no such file, several, or a resource) belongs to its
+    /// target as a whole (ruling 81): its file is the target's folder with a trailing `/`, and it is listed when `root`
+    /// holds that folder. A listed id whose module is no test target's refuses the listing, naming it.
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
         let package = self.package(runner, root)?;
         let all_tests: Vec<&Target> = package.targets.iter().filter(|t| t.test).collect();
@@ -285,25 +295,23 @@ impl Runner for Swift<'_> {
             )))?;
             found.insert(target.name.as_str(), answer);
         }
-        for (id, target) in ours {
-            let name = owner_and_name(&target.module, id).map(|(_, name)| name).unwrap_or_default();
-            let declared = found.get(target.name.as_str()).and_then(|f| f.get(&name)).cloned().unwrap_or_default();
-            match names::place_among(&declared, &target.module, id, &target.folder) {
-                Ok(file) if !target.holds(&file) => unplaced.push(format!(
-                    "{id}: Ting places it in {file}, which is not one of the sources SwiftPM builds {} from, so Jin cannot tell \
-                     which file it is written in and the listing is incomplete.", target.name
-                )),
-                Ok(file) if path_within(root, &file) || path_within(&file, root) => tests.push(format!("{}:{file}::{id}", runner.name)),
-                Ok(_) => {}
-                Err(why) => unplaced.push(why),
-            }
-        }
         if !unplaced.is_empty() {
             return Err(pending(unplaced.join("\n")));
         }
+        for (id, target) in ours {
+            let name = owner_and_name(&target.module, id).map(|(_, name)| name).unwrap_or_default();
+            let declared: Vec<cjin_ting::Declaration> = found.get(target.name.as_str()).and_then(|f| f.get(&name)).into_iter().flatten()
+                .filter(|d| target.declares(&d.path)).cloned().collect();
+            match names::place_among(&declared, &target.module, id, &target.folder) {
+                Ok(file) if path_within(root, &file) || path_within(&file, root) => tests.push(format!("{}:{file}::{id}", runner.name)),
+                Ok(_) => {}
+                Err(_) if path_within(root, &target.folder) => tests.push(format!("{}:{}/::{id}", runner.name, target.folder)),
+                Err(_) => {}
+            }
+        }
         for target in &targets {
             rows.extend(self.covered(&swift, &package, &target.name).map_err(pending)?);
-            rows.extend(self.ctx.evaluator.list_rows(&target.folder));
+            rows.extend(self.listed(target));
         }
         rows.push(self.ctx.evaluator.now(cjin_rows::DECL, "platform"));
         rows.sort();
@@ -345,8 +353,9 @@ pub fn units(top: &Path, roots: &[String], program: Option<&str>, scratch: &Path
     Ok(out)
 }
 
-/// The targets of the package at `root` as its manifest declares them, each with what decides its sources (its
-/// folder, what it excludes, the sources it lists): for `cjin new-test`, which says where SwiftPM builds a new file.
+/// The targets of the package at `root` (a runner's root, `package_root`) as its manifest declares them, each with
+/// what decides its sources (its folder, what it excludes, the sources it lists): for `cjin new-test`, which says
+/// where SwiftPM builds a new file.
 pub fn places(top: &Path, root: &str, program: Option<&str>, scratch: &Path) -> Result<Vec<Place>, String> {
     Ok(dumped(top, root, program, scratch, &mut BTreeMap::new())?.places)
 }
@@ -363,6 +372,15 @@ fn dumped(top: &Path, root: &str, program: Option<&str>, scratch: &Path, read: &
     let found = manifest::manifest(top, root, &dump)?;
     read.insert(root.to_string(), found.clone());
     Ok(found)
+}
+
+/// The folder of the Swift package that builds `path` (a file or folder relative to the top; a trailing `/` is the
+/// folder): the longest root of `runner` that holds it, whose `Package.swift` lists, builds and runs every test under
+/// it (ruling 82). A nested `Package.swift` is a package of its own only when `jin.toml` lists its folder as a root.
+/// None when no root holds `path`.
+pub fn package_root(runner: &RunnerConfig, path: &str) -> Option<String> {
+    let path = path.trim_end_matches('/');
+    runner.roots.iter().map(|root| root.path.as_str()).filter(|root| path_within(root, path)).max_by_key(|root| root.len()).map(String::from)
 }
 
 /// `path` (absolute) relative to `top`, when inside it.

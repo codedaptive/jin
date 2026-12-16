@@ -10,3 +10,5 @@ Implementation. The shared suite in `cjin-runner-contract/tests/` covers `cjin-r
 | `Runner::list, run` | The stand-in lists and runs its case, rejects unknown ids and returns a refusal for an unseen reader. | `fake_lists_and_runs_one_case` |
 | `packages` | A namespace package whose code lies only in nested folders without `__init__.py` is found at the top | `a_namespace_package_whose_code_is_only_in_nested_folders_is_found` |
 | `Runner::run_file` | Ruling 73: a run that ends before every test is reported keeps each failure pytest reported, written as it happened | `cjin-runner-contract: python_keeps_a_reported_failure_when_the_run_ends_early` |
+| `Runner::run` | A run of one test gives that test's own report, never another id's or the summary's count: a result for an id not asked for keeps nothing | `cjin-runner-contract: a_single_pytest_result_is_the_asked_tests_own_never_another_ids_or_a_count` |
+| `Runner::run_file` | Ruling 73: a failure pytest reported is kept beside a result for an id not asked for; the other test runs again alone | `cjin-runner-contract: a_reported_pytest_failure_is_kept_beside_a_result_for_an_id_not_asked_for` |

@@ -7,8 +7,9 @@ use std::path::Path;
 
 /// One target of a package: its name; its module (SwiftPM's `c99name`), which test ids start with; whether it is a
 /// test target; its folder; the targets of the same package it depends on, by name; the products of other packages it
-/// depends on, by name; and the files it is built from, its sources as SwiftPM resolves them on disk (a new file
-/// included) and its resources. Paths are relative to the repository, or absolute for a package outside it.
+/// depends on, by name; the files it is built from, its sources as SwiftPM resolves them on disk (a new file
+/// included) and its resources; which of them are its resources; and the paths its manifest excludes. Paths are
+/// relative to the repository, or absolute for a package outside it.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Target {
     pub name: String,
@@ -18,12 +19,25 @@ pub struct Target {
     pub deps: Vec<String>,
     pub products: Vec<String>,
     pub files: Vec<String>,
+    pub resources: Vec<String>,
+    pub exclude: Vec<String>,
 }
 
 impl Target {
     /// Whether the target is built from `file`: one of its sources, or inside one of its resources.
     pub fn holds(&self, file: &str) -> bool {
         self.files.iter().any(|f| path_within(f, file))
+    }
+
+    /// Whether `file` is one of the sources the target is compiled from: a test can be declared only there, never in
+    /// one of its resources.
+    pub fn declares(&self, file: &str) -> bool {
+        self.holds(file) && !self.resources.iter().any(|r| path_within(r, file))
+    }
+
+    /// Whether `path` lies under one of the paths the target's manifest excludes: no source of it is there.
+    pub fn excludes(&self, path: &str) -> bool {
+        self.exclude.iter().any(|e| path_within(e, path))
     }
 }
 
@@ -63,7 +77,8 @@ impl Package {
             let folder = path_join(root, &cjin_cases::normal_path(target["path"].as_str().unwrap_or_default()));
             let names = |key: &str| -> Vec<String> { target[key].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect() };
             let mut files: Vec<String> = names("sources").iter().map(|s| path_join(&folder, &cjin_cases::normal_path(s))).collect();
-            files.extend(target["resources"].as_array().into_iter().flatten().filter_map(|r| r["path"].as_str()).map(relative));
+            let resources: Vec<String> = target["resources"].as_array().into_iter().flatten().filter_map(|r| r["path"].as_str()).map(relative).collect();
+            files.extend(resources.iter().cloned());
             targets.push(Target {
                 name: name.to_string(),
                 module: target["c99name"].as_str().unwrap_or(name).to_string(),
@@ -72,6 +87,8 @@ impl Package {
                 deps: names("target_dependencies"),
                 products: names("product_dependencies"),
                 files,
+                resources,
+                exclude: Vec::new(),
             });
         }
         let products = value["products"].as_array().into_iter().flatten().filter_map(|p| {
@@ -94,16 +111,26 @@ impl Package {
     }
 
     /// The test target built from `file`, as SwiftPM resolves its sources: never one whose folder merely holds it (an
-    /// excluded file, or one outside the sources its manifest lists).
+    /// excluded file, or one outside the sources its manifest lists). A `file` ending in `/` is a test target's
+    /// folder: the place of a test Ting cannot place, which belongs to that target as a whole (ruling 81).
     pub fn test_target_of(&self, file: &str) -> Option<&Target> {
+        if let Some(folder) = file.strip_suffix('/') {
+            return self.targets.iter().find(|t| t.test && t.folder == folder);
+        }
         self.targets.iter().filter(|t| t.test && t.holds(file)).max_by_key(|t| t.folder.len())
     }
 
-    /// Gives each target's product dependencies the identities of the packages `manifest` names for them.
+    /// Gives each target's product dependencies the identities of the packages `manifest` names for them, and each
+    /// target the paths `manifest` excludes from it.
     pub fn with_manifest(mut self, manifest: &crate::manifest::Manifest) -> Self {
         self.identities = manifest.places.iter()
             .flat_map(|place| place.products.iter().map(|(product, identity)| (place.name.clone(), product.clone(), identity.clone())))
             .collect();
+        for target in &mut self.targets {
+            if let Some(place) = manifest.places.iter().find(|p| p.name == target.name) {
+                target.exclude = place.exclude.clone();
+            }
+        }
         self
     }
 

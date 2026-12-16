@@ -62,15 +62,21 @@ fn xctest_id(test: &str, module: &str) -> String {
 /// `<testcase classname="Module" name="function()">` as `Module.function()`, one whose class names a suite
 /// (`Module.Suite`) as `Module.Suite/function()`; failed when it holds a `<failure` or `<error`, skipped when it holds
 /// a `<skipped`. A parameterised test may be written once per argument: its rows are one test, which fails when one
-/// of them failed, and whose seconds are theirs together. A test's output is its failure messages.
+/// of them failed, and whose seconds are theirs together. A test's output is its failure messages. A `<testcase` the
+/// file does not close (it was cut short) gives that test no end.
 pub fn testing(xml: &str) -> Ended {
     let mut out = Ended::new();
     let mut rest = xml;
     while let Some(at) = rest.find("<testcase ") {
         rest = &rest[at + "<testcase ".len()..];
-        let head_end = rest.find('>').unwrap_or(rest.len());
+        let Some(head_end) = rest.find('>') else { break };
         let head = &rest[..head_end];
-        let body = if head.ends_with('/') { "" } else { &rest[head_end..rest.find("</testcase>").unwrap_or(head_end)] };
+        let next = rest.find("<testcase ").unwrap_or(rest.len());
+        let body = match rest.find("</testcase>") {
+            _ if head.ends_with('/') => "",
+            Some(end) if end < next => &rest[head_end..end],
+            _ => continue,
+        };
         let (Some(class), Some(name)) = (attribute(head, "classname"), attribute(head, "name")) else { continue };
         let seconds: f64 = attribute(head, "time").and_then(|t| t.parse().ok()).unwrap_or(0.0);
         let outcome = if body.contains("<failure") || body.contains("<error") {
@@ -98,6 +104,27 @@ pub fn testing(xml: &str) -> Ended {
             }
             end.output.push_str(&message);
         }
+    }
+    out
+}
+
+/// The Swift Testing tests that `output` (what `swift test` printed as it ran) says recorded an issue or failed, by
+/// the name it prints for each (`bad()`, `up(by:)`), with those lines: what a run stopped before it wrote its xUnit
+/// file still says for certain (ruling 73). A test printed by its display name (`"Nice name"`) cannot be told by its
+/// id and is left out.
+pub fn testing_failed(output: &str) -> BTreeMap<String, String> {
+    let mut out: BTreeMap<String, String> = BTreeMap::new();
+    for line in output.lines() {
+        let Some((mark, rest)) = line.split_once("Test ") else { continue };
+        if mark.chars().any(|c| c.is_ascii_alphanumeric() || c.is_ascii_punctuation()) || rest.starts_with('"') {
+            continue;
+        }
+        let Some((name, _)) = rest.split_once(" recorded an issue").or_else(|| rest.split_once(" failed after ")) else { continue };
+        let said = out.entry(name.to_string()).or_default();
+        if !said.is_empty() {
+            said.push('\n');
+        }
+        said.push_str(rest.trim_end());
     }
     out
 }

@@ -6,7 +6,7 @@ use cjin_cases::TestCase;
 use cjin_nodes::ROOT;
 use cjin_rows::{LIST, OUT, STAT, WT};
 use cjin_ting::Passage;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The tests picked for one node at one level: with `all` (a full run) every test of the node there; the test files
 /// whose every test runs (Ting reaches them, they are new or changed, or, above the zones, they reach a zone that
@@ -33,8 +33,9 @@ impl Selection {
 /// The tests of node `id` at `level` the change needs: the test files Ting reaches from the changed files, the test
 /// files that are themselves new or changed, the product files changed (their tests run, ruling 19), and the ids whose
 /// earlier recorded reads include a changed file or a changed declared outside file, or whose stored result was built
-/// from a changed file (ruling 69: what a test is built from decides what its result covers; never a read), when the
-/// file each id is written
+/// from a changed file (ruling 69: what a test is built from decides what its result covers; never a read), or from
+/// the list of names of a folder holding a changed file, at any depth, that differs now (a source added in a new
+/// subfolder of a Swift target changes the list of its target's folder), when the file each id is written
 /// in belongs to this node at this level (an id whose path lies outside the node is passed over from the id alone;
 /// nothing is listed or built). A test file Ting
 /// reaches only through uncertain edges is kept apart (ruling 39). Above the zones, a test file that reaches a zone
@@ -85,9 +86,17 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
     }
     picked.uncertain.retain(|file, _| !picked.files.contains_key(file));
     let mut reads = Vec::new();
+    let mut above: BTreeMap<&str, &String> = BTreeMap::new();
+    let mut own: BTreeSet<&str> = BTreeSet::new();
     for file in &changed.files {
         let folder = file.rsplit_once('/').map_or(".", |(folder, _)| folder);
+        own.insert(folder);
         reads.extend([(WT, file.as_str(), file), (STAT, file.as_str(), file), (LIST, folder, file)]);
+        let mut ancestor = folder;
+        while let Some((parent, _)) = ancestor.rsplit_once('/') {
+            above.entry(parent).or_insert(file);
+            ancestor = parent;
+        }
     }
     reads.extend(changed.outside.iter().map(|file| (OUT, file.as_str(), file)));
     let mut belongs: BTreeMap<String, bool> = BTreeMap::new();
@@ -107,14 +116,13 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
             }
         }
         if kind == LIST {
-            let now = world.rows.now(LIST, name).hash;
-            let current = world.store.built_from(LIST, name, Some(&now)).map_err(|e| format!("4:{e}"))?;
-            for (test, key) in world.store.built_from(LIST, name, None).map_err(|e| format!("4:{e}"))? {
-                if !current.contains(&(test.clone(), key.clone())) && !read.iter().any(|(t, _)| *t == test) {
-                    built.push((test, key, format!("it is built from the files of {name}, and {file} was added there or removed")));
-                }
-            }
+            let why = format!("it is built from the files of {name}, and {file} was added there or removed");
+            built.extend(changed_listing(world, name, &read, &why)?);
         }
+    }
+    for (folder, file) in above.into_iter().filter(|(folder, _)| !own.contains(folder)) {
+        let why = format!("it is built from the files of {folder}, and {file} was added below it or removed");
+        built.extend(changed_listing(world, folder, &BTreeSet::new(), &why)?);
     }
     if !built.is_empty() {
         let tests: Vec<String> = built.iter().map(|(t, _, _)| t.clone()).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
@@ -132,4 +140,14 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
         }
     }
     Ok(picked)
+}
+
+/// The (test, key) of each registration built from, or reading, the list of names in `folder` as it was before, now
+/// that it differs, with `why`; none of `read` (already picked as its readers).
+fn changed_listing(world: &World, folder: &str, read: &BTreeSet<(String, String)>, why: &str) -> Result<Vec<(String, String, String)>, String> {
+    let now = world.rows.now(LIST, folder).hash;
+    let current = world.store.built_from(LIST, folder, Some(&now)).map_err(|e| format!("4:{e}"))?;
+    Ok(world.store.built_from(LIST, folder, None).map_err(|e| format!("4:{e}"))?.into_iter()
+        .filter(|(test, key)| !current.contains(&(test.clone(), key.clone())) && !read.iter().any(|(t, _)| t == test))
+        .map(|(test, key)| (test, key, why.to_string())).collect())
 }

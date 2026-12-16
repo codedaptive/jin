@@ -19,3 +19,10 @@ fn pytest_keeps_parameterized_node() {
     assert_eq!(case.file(), "a.py");
     assert!(matches!(case.kind,TestKind::Pytest{node} if node=="a.py::one[b]"));
 }
+/// Ruling 81: a Swift test Ting cannot place is written in its test target's folder, with a trailing `/`.
+#[test]
+fn swift_test_of_a_whole_target_keeps_its_folder_with_a_trailing_slash() {
+    let case = TestCase::parse("r:Tests/CoreTests/::CoreTests.PriceTests/testMore", &config("swift")).unwrap();
+    assert_eq!(case.file(), "Tests/CoreTests/");
+    assert!(matches!(case.kind, TestKind::Swift { node } if node == "Tests/CoreTests/::CoreTests.PriceTests/testMore"));
+}

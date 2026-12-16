@@ -9,10 +9,13 @@ use std::time::Instant;
 impl Swift<'_> {
     /// Runs `cases`, all of one file, with one `swift test --skip-build` and one exact `--filter` per test, as SwiftPM is
     /// normally run (no switch turns its sandbox off), given 30 s for each test; reads each test's end from XCTest's
-    /// lines and Swift Testing's xUnit file. A result covers what its test target is built from (its group), as the
-    /// build saw it: a file of it changed since the build leaves the tests to run again. A test with no end in the
-    /// output is unknown (the run is retried test by test); a result for a test not asked for refuses the run; a
-    /// skipped test is an error, never a pass; a test whose own time passed 30 s is its error.
+    /// lines and Swift Testing's xUnit file, and, for a Swift Testing test the file does not end (the run was stopped
+    /// or killed before it was written), the failure its console lines say. A result covers what its test target is
+    /// built from (its group), as the build saw it: a file of it changed since the build leaves the tests to run
+    /// again, but keeps each failure the run reported, as the failure of the code that was built (ruling 73). A test
+    /// with no end in the output is unknown (the run is retried test by test); a result for a test not asked for
+    /// refuses the run; a skipped test is an error, never a pass; a test that passed though its own time passed 30 s
+    /// is its error.
     pub(crate) fn run_untraced(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
         let ctx = &self.ctx;
         let case = *cases.first().ok_or_else(|| "empty swift selection".to_string())?;
@@ -61,12 +64,14 @@ impl Swift<'_> {
             let _ = std::fs::remove_file(path);
         }
         ctx.evaluator.forget();
-        let members = self.covered(&swift, &package, &target)?;
-        if let Some(moved) = members.iter().find(|row| built.get(&row.name) != Some(&row.hash)) {
-            return Err(RunError::Pending {
-                message: format!("{}: {} changed after the Swift build; its tests run again on the next build.", case.id, moved.name),
-                fault: None, tracer_fault: false, tree_changed: true, retry_on_change: None,
-            });
+        let mut members = self.covered(&swift, &package, &target)?;
+        let moved = members.iter().find(|row| built.get(&row.name) != Some(&row.hash)).map(|row| row.name.clone());
+        if moved.is_some() {
+            for row in &mut members {
+                if let Some(hash) = built.get(&row.name) {
+                    row.hash = hash.clone();
+                }
+            }
         }
         let mut rows = vec![ctx.evaluator.now(DECL, "platform")];
         rows.extend(session::common(&ctx.config.caller_env).into_iter().map(|var| ctx.evaluator.now(ENV, var)));
@@ -80,6 +85,13 @@ impl Swift<'_> {
         };
         let mut ended = xctest(&output, &module);
         ended.extend(testing(&xml));
+        said_failed(&mut ended, &ids, &module, &output);
+        if let Some(moved) = moved {
+            let message = format!("{}: {moved} changed after the Swift build; its tests run again on the next build.", case.id);
+            return Err(reported(&ids, &ended, &base).unwrap_or(RunError::Pending {
+                message, fault: None, tracer_fault: false, tree_changed: true, retry_on_change: None,
+            }));
+        }
         let Some(status) = status else {
             if let Some(kept) = reported(&ids, &ended, &base) {
                 return Err(kept);
@@ -124,6 +136,19 @@ impl Swift<'_> {
             past_limit(&mut run, own_ms);
             run
         }).collect())
+    }
+}
+
+/// Gives each Swift Testing test of `ids` (of test target `module`) that has no end a failure, where the console
+/// lines in `output` say it recorded an issue or failed (`testing_failed`) and it is the only one of `ids` that bears
+/// the name printed.
+fn said_failed(ended: &mut std::collections::BTreeMap<String, End>, ids: &[String], module: &str, output: &str) {
+    let name = |id: &str| id.strip_prefix(module).and_then(|rest| rest.strip_prefix('.')).map(|rest| rest.rsplit('/').next().unwrap_or(rest).to_string());
+    for (printed, lines) in testing_failed(output) {
+        let mut bearing = ids.iter().filter(|id| id.ends_with(')') && name(id).as_deref() == Some(printed.as_str()));
+        if let (Some(id), None) = (bearing.next(), bearing.next()) {
+            ended.entry(id.clone()).or_insert(End { outcome: "fail".into(), seconds: 0.0, output: lines });
+        }
     }
 }
 

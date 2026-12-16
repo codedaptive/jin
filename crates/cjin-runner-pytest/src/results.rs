@@ -6,34 +6,61 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(super) type Reports = BTreeMap<String, (String, String, i64, BTreeSet<String>)>;
 
 /// A process exit or a report missing a node cannot stand for a completed file: each failure or error pytest reported
-/// is kept, and the other tests run again alone (ruling 73).
+/// is kept, and the other tests run again alone (ruling 73). A run of one test gives that test's own report, never
+/// another id's or the summary's count: a report for an id not asked for keeps no result but the asked test's failure.
 pub(super) fn split(cases: &[&TestCase], mut reports: Reports, code: Option<i32>, run: TestRun)
     -> Result<Vec<TestRun>, RunError> {
-    if cases.len() == 1 {
-        let TestKind::Pytest { node } = &cases[0].kind else { return Ok(vec![run]) };
-        return Ok(vec![match reports.remove(node).filter(|r| r.0 == "fail" && run.outcome == "error") {
-            Some((outcome, output, _, _)) => TestRun { outcome, output, why: String::new(), ..run },
-            None => run,
-        }]);
-    }
     let invalid = || RunError::unknown(&cases[0].id);
+    let asked: Vec<&str> = cases.iter().filter_map(|case| match &case.kind {
+        TestKind::Pytest { node } => Some(node.as_str()),
+        _ => None,
+    }).collect();
+    if asked.len() != cases.len() {
+        return Err(invalid());
+    }
+    if let Some(stray) = reports.keys().find(|node| !asked.contains(&node.as_str())) {
+        let message = format!("{}: pytest also gave a result for {stray}, which was not asked for, so no result of the run is kept.", cases[0].id);
+        return Err(reported(cases, &reports, &run).unwrap_or(RunError::Pending {
+            message, fault: None, tracer_fault: false, tree_changed: false, retry_on_change: None,
+        }));
+    }
+    if cases.len() == 1 {
+        return single(cases[0], reports.remove(asked[0]), run).map(|test| vec![test]);
+    }
     let failed = reports.values().any(|r| r.0 != "pass");
-    if reports.len() != cases.len() || !(code == Some(0) || code == Some(1) && failed) {
+    let fits = reports.values().all(|r| matches!(r.0.as_str(), "pass" | "error") || r.0 == "fail" && code == Some(1));
+    if reports.len() != cases.len() || !fits || !(code == Some(0) || code == Some(1) && failed) {
         return Err(reported(cases, &reports, &run).unwrap_or_else(invalid));
     }
     let input_gap = run.gap(reports.values_mut().map(|r| &mut r.3));
     let overhead = (run.duration_ms - reports.values().map(|r| r.2).sum::<i64>()).max(0) / cases.len() as i64;
-    cases.iter().map(|case| {
-        let TestKind::Pytest { node } = &case.kind else { return Err(invalid()) };
-        let (outcome, output, duration, _) = reports.remove(node).ok_or_else(invalid)?;
-        if !matches!(outcome.as_str(), "pass" | "fail" | "error") || outcome == "fail" && code != Some(1) {
-            return Err(invalid());
-        }
+    Ok(asked.iter().filter_map(|node| reports.remove(*node)).map(|(outcome, output, duration, _)| {
         let why = if outcome == "error" { output.clone() } else { String::new() };
         let mut test = TestRun { outcome, output, why, duration_ms: overhead + duration, input_gap, ..run.clone() };
         cjin_runner::past_limit(&mut test, duration);
-        Ok(test)
-    }).collect()
+        test
+    }).collect())
+}
+
+/// The result of a run of `case` alone, from pytest's own report of it (`own`) and the run: the run where they agree;
+/// a failure or an error the report gives where the run says otherwise (a later stop never takes it, ruling 73); the
+/// run's error where the report has the test pass; and with no report of it, the run only when the run itself is an
+/// error (it was stopped), never a pass or a failure counted from the summary.
+fn single(case: &TestCase, own: Option<(String, String, i64, BTreeSet<String>)>, run: TestRun) -> Result<TestRun, RunError> {
+    let Some((outcome, output, _, _)) = own else {
+        return if run.outcome == "error" { Ok(run) } else { Err(RunError::unknown(&case.id)) };
+    };
+    Ok(match (outcome.as_str(), run.outcome.as_str()) {
+        (said, ran) if said == ran => run,
+        ("fail", _) => TestRun { outcome, output, why: String::new(), ..run },
+        ("error", _) => TestRun { outcome, why: output.clone(), output, ..run },
+        (_, "error") => run,
+        (said, ran) => TestRun {
+            outcome: "error".into(),
+            why: format!("pytest reported {said} for it, but its summary says {ran}, so the run proves nothing"),
+            ..run
+        },
+    })
 }
 
 /// The failures and errors pytest reported for `cases` in a run that did not complete, each in its place, as a partial

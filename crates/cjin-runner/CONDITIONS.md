@@ -9,6 +9,7 @@ Interface. The shared suite in `cjin-runner-contract/tests/` covers `cjin-runner
 | `Runner::list, run` | Python collects and runs a real node. Checks commands, version, unknown node and unseen program. | `pytest_lists_and_runs_one_node` |
 | `Runner::list, run` | The stand-in lists and runs its case, rejects unknown ids and returns a refusal for an unseen reader. | `fake_lists_and_runs_one_case` |
 | `past_limit` | A test whose own time passed the 30 s limit is its error though its file's run finished | `cjin-runner-contract: a_test_past_its_own_limit_is_its_error_though_its_files_run_finished` |
+| `past_limit` | Ruling 73: the limit never takes a failure the tool reported: a slow test that failed stays failed, a slow one that passed is its error | `a_slow_test_that_failed_stays_failed_and_one_that_passed_is_its_error` |
 | `run_bounded`, `wait_bounded`, `bound_invocation` | An untraced command ends by the invocation's one deadline, and says the bound stopped it | `cjin: the_bound_holds_through_a_ting_call_that_never_ends` |
 | `run_bounded`, `wait_bounded`, `own_group`, `stop_tree` | Ruling 61: at the bound an untraced command is stopped with every process it started, nothing added to the bound | `r61_a_command_stopped_at_the_bound_takes_every_process_it_started_with_it` |
 | `run_bounded`, `build_limit` | The bound has no one-second floor: once it has passed no command starts | `a_command_after_the_bound_gets_no_second_more` |

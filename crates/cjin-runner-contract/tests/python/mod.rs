@@ -3,6 +3,7 @@ mod imports;
 mod listings;
 mod cache;
 mod scans;
+mod results;
 use super::*;
 use cjin_runner_pytest::Pytest;
 use tracer_fake::Fake;

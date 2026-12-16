@@ -40,9 +40,15 @@ pub struct Manifest {
 /// The manifest of the package at `root` (relative to `top`) that `dump` gives. A target's folder is its `path` when
 /// the manifest gives one, else the first of SwiftPM's own places that exists (`Tests/<name>` for a test target;
 /// `Sources/<name>`, `Source/<name>`, `src/<name>` or `srcs/<name>` otherwise). Plugins, binary and system targets build
-/// no test and are left out.
+/// no test and are left out. A product dependency that names its package by the name the manifest gives that package
+/// (`.package(name: "Fancy", path: ...)`) names it by its identity.
 pub fn manifest(top: &Path, root: &str, dump: &str) -> Result<Manifest, String> {
     let value: Value = serde_json::from_str(dump).map_err(|e| format!("{root}/Package.swift: cannot read its manifest: {e}"))?;
+    let aliases: Vec<(String, String)> = value["dependencies"].as_array().into_iter().flatten()
+        .filter_map(|dep| dep.as_object()?.values().next()?.get(0))
+        .filter_map(|dep| Some((dep["nameForTargetDependencyResolutionOnly"].as_str()?.to_string(), dep["identity"].as_str()?.to_string())))
+        .collect();
+    let identity = |package: &str| aliases.iter().find(|(name, _)| name.eq_ignore_ascii_case(package)).map_or(package, |(_, id)| id.as_str()).to_string();
     let mut places = Vec::new();
     for target in value["targets"].as_array().into_iter().flatten() {
         let Some(name) = target["name"].as_str() else { continue };
@@ -69,7 +75,7 @@ pub fn manifest(top: &Path, root: &str, dump: &str) -> Result<Manifest, String> 
             if let Some(name) = dep["byName"].get(0).or_else(|| dep["target"].get(0)).and_then(Value::as_str) {
                 deps.push(name.to_string());
             } else if let Some(name) = dep["product"].get(0).and_then(Value::as_str) {
-                products.push((name.to_string(), dep["product"].get(1).and_then(Value::as_str).map(String::from)));
+                products.push((name.to_string(), dep["product"].get(1).and_then(Value::as_str).map(identity)));
             }
         }
         places.push(Place { name: name.to_string(), folder, test, exclude, sources, deps, products });

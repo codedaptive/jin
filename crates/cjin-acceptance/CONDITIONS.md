@@ -68,3 +68,4 @@ declare their level; `record` is the first proof, a full run, after which each p
 | k11 review | Its Cargo and Swift items (ruling 79, build inputs apart from reads, a failure kept when a new program is learned, a Swift source added), and the Cargo placements met proving ting | `review_k11::*` |
 | trial 3 | Each defect of TRIAL-3.md, done again as the tester did it, with what rulings 81 to 85 say | `trial3::*`, `review_k12_swift::*`, `review_k12_cargo::*` |
 | k12 review | Its procedure items that need git's bytes and a real listing: a verified declaration only, a declaration moved to another level, a plan right after a failed `init` | `review_k12::*` |
+| k12 review, Swift | Ruling 82 (init and prove through the runner root's manifest, never a nested one), a source in a new subfolder of a target picks its tests, a file added where the target excludes picks none | `review_k12_swift::*` |

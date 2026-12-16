@@ -2,6 +2,8 @@
 //! The Swift runner on a real package, untraced (ruling 59): a library and one test target holding an XCTest class
 //! (one of its tests declared in an extension, in a file of its own), a Swift Testing function and a parameterised
 //! one; Ting places each listed test (ruling 58).
+mod fake;
+mod k12;
 use super::*;
 use cjin_runner_swift::Swift;
 use cjin_runner::ListingError;
@@ -116,8 +118,12 @@ fn swift_lists_and_runs_xctest_and_swift_testing_untraced_by_exact_id() {
     });
 }
 
+/// Ruling 81: a test Ting cannot place does not stop the listing. It belongs to its test target as a whole: its file
+/// is the target's folder with a trailing `/`, and it runs by its Swift id. A declaration Ting gives in one of the
+/// target's resources is no placement (the k12 review): a test Ting places in a source and in a resource is the
+/// source's, and one it places only in a resource is unplaced.
 #[test]
-fn a_listed_test_ting_cannot_place_refuses_the_listing_naming_it() {
+fn r81_a_test_ting_cannot_place_is_listed_as_its_targets_and_runs() {
     let tracked: Vec<&str> = FILES.iter().map(|(f, _)| *f).collect();
     fixture("swift", &tracked, |ctx| {
         let top = ctx.evaluator.top();
@@ -127,10 +133,24 @@ fn a_listed_test_ting_cannot_place_refuses_the_listing_naming_it() {
         }
         let mut ting = ting();
         ting.declarations.remove("testMore");
+        let resource = Declaration { path: "sample/Tests/CoreTests/input".into(), qualified: "PriceTests::testBad".into() };
+        ting.declarations.insert("testBad".into(), vec![resource.clone()]);
+        ting.declarations.get_mut("testCents").unwrap().push(Declaration { qualified: "PriceTests::testCents".into(), ..resource });
         let visible = tracked.iter().map(|f| f.to_string()).collect();
         let runner = Swift::new(ctx, &visible, Some(&ting), 1);
-        let Err(ListingError::Pending { message, .. }) = runner.list(&ctx.config.runners[0], "sample") else { panic!("the listing was accepted") };
-        assert!(message.contains("CoreTests.PriceTests/testMore: Ting places no declaration of it"), "{message}");
+        let config = &ctx.config.runners[0];
+        let found = runner.list(config, "sample").unwrap_or_else(|e| panic!("the listing was refused: {e:?}"));
+        let unplaced = |name: &str| format!("r:sample/Tests/CoreTests/::CoreTests.PriceTests/{name}");
+        let mut want = [ID.to_string(), TESTING.into(), SCALES.into(), unplaced("testMore"), unplaced("testBad")];
+        want.sort();
+        let mut tests = found.tests.clone();
+        tests.sort();
+        assert_eq!(tests, want);
+        let case = TestCase::parse(&unplaced("testMore"), config).unwrap();
+        assert_eq!(case.file(), "sample/Tests/CoreTests/");
+        assert_passed(&runner.run(&case).unwrap_or_else(|e| panic!("{e:?}")));
+        let one = runner.list(config, "sample/Tests/CoreTests/RoundTests.swift").unwrap();
+        assert_eq!(one.tests, [TESTING, SCALES], "a listing of one file names only its tests");
     });
 }
 
