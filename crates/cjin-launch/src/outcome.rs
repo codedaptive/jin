@@ -22,8 +22,8 @@ impl Default for Left {
 }
 
 impl Left {
-    /// The run of `case` to save, or None when it is left pending (not launched, refused, or a program it starts is
-    /// now built under the tracer); Err(()) when an infrastructure failure stops every launch, kept in `result`.
+    /// The run of `case` to save, or None when it is left pending (not launched, or refused: a program it starts was
+    /// still new after `relearn`); Err(()) when an infrastructure failure stops every launch, kept in `result`.
     pub(crate) fn take(&mut self, db: &dyn Store, case: &TestCase, why: &[String], attempt: Option<Result<TestRun, RunError>>,
         report: &mut Report) -> Result<Option<TestRun>, ()> {
         let pending = |report: &mut Report, why: Vec<String>| report.pending.push((case.clone(), why));
@@ -34,18 +34,24 @@ impl Left {
         match attempt {
             Ok(run) => Ok(Some(run)),
             Err(RunError::Learned(programs)) => {
-                let mut messages = Vec::new();
+                let mut names = Vec::new();
                 for program in programs {
                     if let Err(error) = db.learn_program(&case.id, &program) {
                         pending(report, why.to_vec());
                         self.result = Err(error);
                         return Err(());
                     }
-                    let name = program.rsplit('/').next().unwrap_or(&program);
-                    messages.push(format!("program {name} is now built under the tracer; prove again"));
+                    names.push(program.rsplit('/').next().unwrap_or(&program).to_string());
                 }
-                report.findings.extend(messages.iter().map(|message| format!("{}: {message}", case.id)));
-                pending(report, messages);
+                let message = format!(
+                    "{}: each of its runs started a program Jin had not seen ({}), even after rebuilding it under the tracer and \
+                     running the test again; its reads cannot be told. Make the test start the programs it builds the same way \
+                     on every run.", case.id, names.join(", ")
+                );
+                pending(report, vec![message.clone()]);
+                report.findings.push(message.clone());
+                self.refused += 1;
+                self.refusals.push(message);
                 Ok(None)
             }
             Err(RunError::Fatal(error)) => {

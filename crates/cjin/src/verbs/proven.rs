@@ -50,7 +50,7 @@ fn proven_inner(args: &[String], report: &mut Report) -> Result<(), String> {
     let platform = cjin_evaluator::platform();
     let world = World {
         top: &ctx.repo.top, config: &ctx.config, store, ting: &ting, repo: &Git, runners: &runners,
-        rows: &ctx.evaluator, platform: &platform, ready: &|_| false, say: &|_| {},
+        rows: &ctx.evaluator, platform: &platform, ready: &|_| false, fits: &|_| false, say: &|_| {},
     };
     cjin_procedure::proven(&world, &level, zone.as_deref(), report)
 }

@@ -174,7 +174,7 @@ impl Run<'_> {
         let full = self.ask.full.then_some(self.ask.because.as_str());
         let mut picked = select(world, &self.scope, id, level, &changed, full, &mut report.findings)?;
         for (test, outcome) in failing {
-            Selection::add(&mut picked.ids, &test, format!("a stored {outcome} for the code now"));
+            Selection::add(&mut picked.ids, &test, format!("{}{outcome} for the code now", crate::failing::STORED));
         }
         Ok(Decision::Picked(picked))
     }

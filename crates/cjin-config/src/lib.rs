@@ -5,7 +5,8 @@ use cjin_cases::JinConfig;
 use std::path::Path;
 /// `jin.toml`'s text, parsed and checked; `path` names it in messages. The level words are distinct single words,
 /// a root is a folder alone (a test's level comes from its declaration), and each zone path belongs to one zone.
-/// Roots, zone paths and `per_case` files are written as `cjin_cases::normal_path` writes them.
+/// Roots, zone paths and `per_case` files are written as `cjin_cases::normal_path` writes them, and zone paths are
+/// checked as written that way (`./a/` and `a` are one path).
 pub fn config_from_text(text: &str, path: &Path) -> Result<JinConfig, String> {
     if text.lines().any(|line| line.trim() == "[[check]]") {
         return Err(format!(
@@ -25,10 +26,11 @@ pub fn config_from_text(text: &str, path: &Path) -> Result<JinConfig, String> {
         }
     }
     check_levels::check_levels(&config).map_err(|e| format!("{}: {e}", path.display()))?;
-    check_zones::check_zones(&config).map_err(|e| format!("{}: {e}", path.display()))?;
+    check_zones::check_written(&config).map_err(|e| format!("{}: {e}", path.display()))?;
     for zone in &mut config.zones {
         zone.paths = zone.paths.iter().map(|p| cjin_cases::normal_path(p)).collect();
     }
     config.feedback.per_case = config.feedback.per_case.iter().map(|p| cjin_cases::normal_path(p)).collect();
+    check_zones::check_zones(&config).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(config)
 }

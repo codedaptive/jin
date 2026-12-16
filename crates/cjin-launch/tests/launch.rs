@@ -141,9 +141,32 @@ fn unknown_test_does_not_stop_launches_or_count_as_a_trace_fault() {
 }
 
 #[test]
-fn learned_program_requests_a_retry_without_a_refusal_or_observation() {
+fn a_learned_program_is_rebuilt_and_its_test_run_again_in_the_same_invocation() {
+    use cjin_store::BuildReads;
+    let db = Memory::default();
+    let mut report = Report::default();
+    let calls = std::sync::Mutex::new(0);
+    let case = TestCase { id: "new".into(), runner: "p".into(), kind: TestKind::Pytest { node: "new".into() } };
+    Launch::default().run(&db, "host", &[(case, vec!["new test".into()])], &mut report, 1, |_| true, |_| {
+        let mut calls = calls.lock().unwrap();
+        *calls += 1;
+        if *calls == 1 {
+            return Err(RunError::Learned(vec!["app/bin/tool".into()]));
+        }
+        Ok(vec![TestRun { input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(), duration_ms: 1,
+            leftovers: vec![], rows: vec![Row::new(WT, "new", "h")], group: None }])
+    }).unwrap();
+    assert_eq!(*calls.lock().unwrap(), 2);
+    assert_eq!(db.programs("new").unwrap(), ["app/bin/tool".into()].into());
+    assert_eq!(report.ran.len(), 1, "{}", report.text());
+    assert!(report.pending.is_empty(), "{}", report.text());
+    assert_eq!(exit_code(&report, false), 0, "an unbounded proof asked to be repeated: {}", report.text());
+}
+
+#[test]
+fn a_test_that_starts_a_new_program_every_run_is_refused_never_left_to_repeat() {
     let failure = RunError::Learned(vec!["tool".into()]);
-    let report = fixture(&[("new", failure)], &["first", "last"], &["first", "new", "last"], 5);
-    assert_eq!(report.pending[0].1, ["program tool is now built under the tracer; prove again"]);
-    assert!(report.refusal.is_none());
+    let report = fixture(&[("new", failure)], &["first", "last"], &["first", "new", "new", "new", "new", "new", "last"], 3);
+    let refusal = report.refusal.unwrap();
+    assert!(refusal.contains("new: each of its runs started a program Jin had not seen (tool)"), "{refusal}");
 }

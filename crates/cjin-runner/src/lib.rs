@@ -1,6 +1,6 @@
 //! Listing a source and executing an individual case.
 mod limits;
-pub use limits::{BUILD_DEADLINE, TEST_DEADLINE};
+pub use limits::{bound_builds, build_limit, BUILD_DEADLINE, TEST_DEADLINE};
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_rows::Row;
 /// A complete, successful listing of one source: its registration rows and its test ids.

@@ -114,3 +114,14 @@ fn the_merge_and_the_split_are_written_out_even_with_no_pair_to_merge() {
     assert!(text.contains("For example (no merge is advised), merging a and b is written:\n       [[zone]]\n       name = \"a\"\n       paths = [\"crates/a\", \"crates/b\"]\n     and delete the [[zone]] tables named b."), "{text}");
     assert!(text.contains("For example, splitting a by its folders is written:\n       [[zone]]\n       name = \"a-src\""), "{text}");
 }
+
+#[test]
+fn with_one_zone_both_examples_are_still_written_out() {
+    let mut survey = survey();
+    survey.zones.truncate(1);
+    survey.used.clear();
+    survey.zone_tests.clear();
+    let text = report(&survey);
+    assert!(text.contains("merging zones first and second is written:\n       [[zone]]\n       name = \"first\""), "{text}");
+    assert!(text.contains("For example, splitting a by its folders is written:") || text.contains("For example:\n       [[zone]]"), "{text}");
+}

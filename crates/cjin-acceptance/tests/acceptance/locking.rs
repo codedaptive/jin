@@ -1,6 +1,6 @@
 // codechi:test rit
-//! Product locking: two independent proofs that publish programs to the same Cargo target take turns, and the one
-//! that waits says for whom.
+//! Product locking: of two independent proofs that publish programs to the same Cargo target, the second never waits
+//! (ruling 50): it refuses, naming the one that holds the target and the two ways out.
 use super::*;
 use std::fs;
 use std::process::{Child, Stdio};
@@ -30,17 +30,10 @@ fn project(name: &str, scratch: &std::path::Path) -> Repo {
     repo
 }
 
-/// Proves until the launch test has run once: the first proof learns the program and asks to be repeated.
+/// Proves the launch test once: the program it starts is learned, rebuilt and the test run again in the same proof.
 fn settle(repo: &Repo) {
-    for _ in 0..3 {
-        let out = repo.cjin(&["prove", "--level", "zut", "--full", "--because", "the fixture asks", "--json"]).output().unwrap();
-        match out.status.code() {
-            Some(0) => return,
-            Some(5) => continue,
-            other => panic!("{other:?}: {out:?}"),
-        }
-    }
-    panic!("the launch test never settled");
+    let out = repo.cjin(&["prove", "--level", "zut", "--full", "--because", "the fixture asks", "--json"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
 }
 
 fn start(repo: &Repo, stderr: &std::path::Path) -> Child {
@@ -55,10 +48,12 @@ fn wait_for(child: &mut Child, check: impl Fn() -> bool) {
 }
 
 #[test]
-fn a_shared_target_is_taken_in_turn_and_the_waiter_names_the_holder() {
+fn a_second_proof_on_a_held_target_refuses_and_names_the_holder() {
     let scratch = tempfile::tempdir().unwrap();
-    let first = project("lockfirst", scratch.path());
-    let second = project("locksecond", scratch.path());
+    let mut first = project("lockfirst", scratch.path());
+    let mut second = project("locksecond", scratch.path());
+    first.target = scratch.path().join("shared-target");
+    second.target = first.target.clone();
     settle(&first);
     settle(&second);
     for (repo, name) in [(&first, "lockfirst"), (&second, "locksecond")] {
@@ -70,18 +65,16 @@ fn a_shared_target_is_taken_in_turn_and_the_waiter_names_the_holder() {
     fs::write(&pause, "").unwrap();
     let mut holder = start(&first, &scratch.path().join("holder"));
     wait_for(&mut holder, || scratch.path().join("ready-lockfirst").exists());
-    let log = scratch.path().join("waiter");
-    let mut waiter = start(&second, &log);
-    let said = || fs::read_to_string(&log).unwrap();
-    wait_for(&mut waiter, || said().lines().any(|line| line.starts_with("cjin: waiting for ")));
-    let expected = format!("cjin: waiting for cjin {} in {}", holder.id(), first.root.canonicalize().unwrap().display());
-    assert!(said().contains(&expected), "{}", said());
+    let started = std::time::Instant::now();
+    let out = second.cjin(&["prove", "--json"]).output().unwrap();
+    let waited = started.elapsed();
     fs::remove_file(&pause).unwrap();
-    for child in [holder, waiter] {
-        let out = child.wait_with_output().unwrap();
-        let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {out:?}"));
-        assert_eq!(out.status.code(), Some(0), "{report}");
-        assert_eq!(report["ran"], 1, "{report}");
-    }
-    assert_eq!(said().matches("cjin: waiting for ").count(), 1, "{}", said());
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {out:?}"));
+    assert_eq!(out.status.code(), Some(3), "{report}");
+    let refusal = report["refusal"].as_str().unwrap_or_default();
+    let holder_note = format!("cjin {} in {}", holder.id(), first.root.canonicalize().unwrap().display());
+    assert!(refusal.contains(&holder_note) && refusal.contains("CARGO_TARGET_DIR"), "{refusal}");
+    assert!(waited < Duration::from_secs(60), "the second proof waited {waited:?}");
+    let out = holder.wait_with_output().unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
 }

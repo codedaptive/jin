@@ -11,6 +11,8 @@ use tempfile::TempDir;
 pub(super) struct Repo {
     home: TempDir,
     pub root: PathBuf,
+    /// The Cargo build folder: the fixture's own, since Jin never waits for another cjin on a shared one (ruling 50).
+    pub target: PathBuf,
 }
 
 /// The fixtures alive in this process, and whether Ting's server was running in this home before the first of them.
@@ -56,7 +58,8 @@ impl Repo {
         }
         let root = home.path().join("repo");
         fs::create_dir(&root).unwrap();
-        let repo = Self { home, root };
+        let target = home.path().join("cargo-target");
+        let repo = Self { home, root, target };
         repo.git(&["init", "-b", "main"]);
         repo.git(&["config", "user.name", "Fixture"]);
         repo.git(&["config", "user.email", "fixture@example.invalid"]);
@@ -112,7 +115,7 @@ impl Repo {
             .env("CARGO_PROFILE_TEST_DEBUG", "0")
             .env("CARGO_INCREMENTAL", "0")
             .env("CJIN_STATE_DIR", self.home.path().join("state"))
-            .env("CARGO_TARGET_DIR", self.home.path().parent().unwrap().join("cargo-target"));
+            .env("CARGO_TARGET_DIR", &self.target);
         cmd
     }
 

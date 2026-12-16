@@ -6,6 +6,9 @@ use crate::World;
 use cjin_cases::TestCase;
 use std::collections::{BTreeMap, BTreeSet};
 
+/// How the reason a test was picked for its stored failure, error or dispute starts.
+pub(crate) const STORED: &str = "a stored ";
+
 /// The tests of node `id` at `level`, among `unsettled` (the tests holding a stored result that is not a pass), whose
 /// stored results answer for the code now with a failure, an error or a dispute, each with that outcome, judged as
 /// `stored` judges a picked test. A test a partial receipt left out counts as much as one it holds. An id whose path

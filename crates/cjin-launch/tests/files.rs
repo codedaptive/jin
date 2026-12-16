@@ -51,7 +51,9 @@ fn time_running_out_during_a_retry_keeps_a_later_completed_file_with_its_own_id(
         if group[0].file() == "b.py" { both.wait(); }
         Ok(vec![passed()])
     }).unwrap();
-    assert_eq!(report.ran.iter().map(|r| &r.case.id).collect::<Vec<_>>(), [&cases[0].0.id, &cases[2].0.id]);
+    let mut ran: Vec<&String> = report.ran.iter().map(|r| &r.case.id).collect();
+    ran.sort();
+    assert_eq!(ran, [&cases[0].0.id, &cases[2].0.id]);
     assert_eq!(report.pending, [cases[1].clone()]);
 }
 
@@ -85,4 +87,19 @@ fn an_edit_in_a_file_holds_only_its_reader_and_the_launches_go_on() {
     assert_eq!(report.ran.iter().map(|r| &r.case.id).collect::<Vec<_>>(), [&cases[1].0.id, &cases[2].0.id]);
     let ids: Vec<String> = cases.iter().map(|(case, _)| case.id.clone()).collect();
     assert_eq!(db.observations_of(&ids).unwrap().len(), 2);
+}
+
+#[test]
+fn a_launch_needs_the_limit_of_each_of_its_tests_and_the_save_whatever_their_stored_durations() {
+    let mut launch = Launch::default();
+    let units = [case("pair.py", 1), case("pair.py", 2)];
+    launch.durations = units.iter().map(|(c, _)| (c.id.clone(), 10)).collect();
+    let mut report = Report::default();
+    let asked = Mutex::new(Vec::new());
+    launch.run(&Memory::default(), "test", &units, &mut report, 1, |need| {
+        asked.lock().unwrap().push(need);
+        true
+    }, |group| Ok(group.iter().map(|_| passed()).collect())).unwrap();
+    let limit = cjin_runner::TEST_DEADLINE;
+    assert_eq!(asked.into_inner().unwrap(), [limit * 2 + std::time::Duration::from_secs(1)]);
 }

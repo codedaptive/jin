@@ -27,7 +27,7 @@ fn prove(top: &Path, state: &Path, args: &[&str]) -> (Output, serde_json::Value)
 }
 
 #[test]
-fn r49_a_bound_with_no_time_for_a_launch_says_why_and_without_one_every_test_runs() {
+fn r49_a_bound_launches_only_what_its_limit_lets_finish_and_without_one_every_test_runs() {
     let dir = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();
     let top = dir.path();
@@ -46,6 +46,9 @@ fn r49_a_bound_with_no_time_for_a_launch_says_why_and_without_one_every_test_run
     let indexed = Command::new(ting()).arg("init").arg(top).output().unwrap();
     let (bounded, short) = prove(top, state.path(), &["--within", "1s"]);
     let (_, full) = prove(top, state.path(), &["--jobs", "2"]);
+    write(top, "z/test_a.py", "# codechi:test zut\n\n\ndef test_a():\n    assert 1\n");
+    let synced = Command::new(ting()).arg("sync").arg(top).output().unwrap();
+    let (_, known) = prove(top, state.path(), &["--within", "20s"]);
     if !before && serving() {
         Command::new(ting()).args(["daemon", "--stop"]).output().unwrap();
     }
@@ -57,4 +60,7 @@ fn r49_a_bound_with_no_time_for_a_launch_says_why_and_without_one_every_test_run
     assert!(!findings.contains("repeat: cjin prove"), "{findings}");
     assert!(String::from_utf8_lossy(&bounded.stderr).contains("cjin: size: this proof runs 2 tests"), "{bounded:?}");
     assert_eq!((full["exit"].as_i64(), full["ran"].as_i64()), (Some(0), Some(2)), "{full}");
+    assert!(synced.status.success(), "{synced:?}");
+    assert_eq!((known["exit"].as_i64(), known["ran"].as_i64()), (Some(4), Some(0)),
+        "a stored duration of a few milliseconds let a test whose limit is 30 s start inside a 20 s bound: {known}");
 }

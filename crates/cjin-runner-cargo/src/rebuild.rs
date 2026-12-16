@@ -66,7 +66,12 @@ impl Cargo<'_> {
         keep.extend(["CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "CARGO_NET_OFFLINE", "CARGO_BUILD_TARGET",
             "CARGO_INCREMENTAL", "SDKROOT", "MACOSX_DEPLOYMENT_TARGET"].map(String::from));
         let env = build_env();
-        let trace = self.ctx.tracer.trace(&cargo(), args, self.ctx.evaluator.top(), &keep, &env, cjin_runner::BUILD_DEADLINE, self.ctx.tools);
+        let (limit, bounded) = cjin_runner::build_limit();
+        let trace = self.ctx.tracer.trace(&cargo(), args, self.ctx.evaluator.top(), &keep, &env, limit, self.ctx.tools);
+        if bounded && trace.over_limit {
+            return Err("4:the Cargo build was stopped at the bound --within gave this invocation (and one test's limit); \
+                nothing it built was used. Give a larger --within, or none.".into());
+        }
         let missed: Vec<_> = trace.unseen.iter().filter(|entry| protected_tool(entry).is_none()).collect();
         if !missed.is_empty() || !trace.leftovers.is_empty() {
             return Err(format!("incomplete Cargo build trace: {missed:?}, live children {:?} {}", trace.leftovers, trace.why));

@@ -84,19 +84,15 @@ fn r39_an_uncertain_reach_is_checked_against_what_the_test_was_seen_to_read() {
     let mut repo = Repo::new();
     repo.reads.insert(id("a/test_three.py"), vec!["a/data.txt".into()]);
     repo.prove("zut", Some("a"), false, true).1.unwrap();
-    let fresh = id("a/test_four.py");
-    for map in [&mut repo.states, &mut repo.base] {
-        map.insert("a/test_four.py".into(), "1".into());
-    }
-    repo.declared = vec![("a/test_four.py".into(), "zut".into())];
+    let fresh = "py:a/test_three.py::fresh".to_string();
     repo.outcomes.insert(fresh.clone(), "pass".into());
-    repo.reaches.get_mut("a/src.py").unwrap().extend(["a/test_three.py".into(), "a/test_four.py".into()]);
-    repo.uncertain = vec!["a/test_three.py".into(), "a/test_one.py".into(), "a/test_four.py".into()];
+    repo.reaches.get_mut("a/src.py").unwrap().push("a/test_three.py".into());
+    repo.uncertain = vec!["a/test_three.py".into(), "a/test_one.py".into()];
     repo.edit("a/src.py", "2");
     let (report, _) = repo.prove("zut", Some("a"), false, false);
     let mut ran = ran(&report);
     ran.sort();
-    assert_eq!(ran, [fresh, id("a/test_one.py")], "{}", report.text());
+    assert_eq!(ran, [id("a/test_one.py"), fresh], "{}", report.text());
     repo.uncertain.clear();
     repo.edit("a/src.py", "3");
     let (sure, _) = repo.prove("zut", Some("a"), false, false);

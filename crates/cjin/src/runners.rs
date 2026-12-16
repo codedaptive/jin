@@ -43,8 +43,8 @@ impl cjin_procedure::Runners for Runners<'_> {
         self.cargo.prebuild_cargo(roots);
     }
 
-    fn prepare(&self, cases: &[(TestCase, Vec<String>)]) -> Result<BTreeSet<String>, String> {
-        self.cargo.prebuild_selected(cases, 1)
+    fn prepare(&self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<BTreeSet<String>, String> {
+        self.cargo.prebuild_selected(cases, jobs)
     }
 
     fn finish(&self) {

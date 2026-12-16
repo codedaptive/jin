@@ -2,7 +2,7 @@
 use crate::Survey;
 
 /// The merge written out: for the first group of merges, or, with none advised, for the first two zones as an example
-/// only.
+/// only, or with fewer than two zones, for two placeholder zones.
 pub(crate) fn merge_example(survey: &Survey, groups: &[(String, Vec<String>)]) -> String {
     let (name, members, lead) = match groups.first() {
         Some((name, members)) => (name.clone(), members.clone(), "For the first group above, write:".to_string()),
@@ -10,7 +10,11 @@ pub(crate) fn merge_example(survey: &Survey, groups: &[(String, Vec<String>)]) -
             let (a, b) = (&survey.zones[0].name, &survey.zones[1].name);
             (a.clone(), vec![a.clone(), b.clone()], format!("For example (no merge is advised), merging {a} and {b} is written:"))
         }
-        None => return "     (There are fewer than two zones, so there is nothing to merge.)\n".to_string(),
+        None => {
+            return "     For example (there are fewer than two zones, so nothing is merged here), merging zones first and second \
+                is written:\n       [[zone]]\n       name = \"first\"\n       paths = [\"<folder one>\", \"<folder two>\"]\n     and delete \
+                the [[zone]] table named second.\n".to_string();
+        }
     };
     let paths: Vec<String> = members.iter().flat_map(|m| survey.zones.iter().filter(move |z| &z.name == m)).flat_map(|z| z.paths.iter())
         .map(|p| format!("{p:?}")).collect();

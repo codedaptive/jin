@@ -49,11 +49,11 @@ fn spareable(world: &World, ids: &[String]) -> Result<BTreeSet<String>, String> 
 }
 
 /// Before anything is listed or built, drops from `picked` (node `id`) each file Ting reaches only through uncertain
-/// edges whose every test, as the stored listings of the roots holding it name them, ruling 39 leaves alone and none
+/// edges whose every test, as the current stored listings of the roots holding it name them, ruling 39 leaves alone and none
 /// of which has a stored failure, error or dispute (`unsettled`); `findings` says so per file whose tests are not
 /// picked otherwise. Such a file is not itself new or changed (that picks it whole), so the tests a listing named in
 /// it are its tests. A file no stored listing names a test of stays, to be listed and judged by its tests' stored
-/// results.
+/// results, and so does one whose listings are not current.
 pub(crate) fn spare_unlisted(world: &World, scope: &Scope, id: &str, picked: &mut Selection, unsettled: &BTreeSet<String>,
     findings: &mut Vec<String>) -> Result<(), String> {
     let files: Vec<String> = picked.uncertain.keys().cloned().collect();
@@ -77,8 +77,9 @@ pub(crate) fn spare_unlisted(world: &World, scope: &Scope, id: &str, picked: &mu
     Ok(())
 }
 
-/// The tests the stored listings of the roots holding `file` (and of node `id`'s paths inside them) name in it; None
-/// when none of them has a stored listing.
+/// The tests the current stored listings of the roots holding `file` (and of node `id`'s paths inside them) name in
+/// it: a listing counts only while every input it recorded is unchanged, so a test added since is never missed. None
+/// when none of them has a current stored listing.
 pub(crate) fn listed_tests(world: &World, scope: &Scope, id: &str, file: &str) -> Result<Option<BTreeSet<String>>, String> {
     let mut known = BTreeSet::new();
     let mut listed = false;
@@ -87,7 +88,8 @@ pub(crate) fn listed_tests(world: &World, scope: &Scope, id: &str, file: &str) -
             .map(|root| root.path.clone()).collect();
         sources.extend(scope.node(id).paths.iter().filter(|p| within(std::slice::from_ref(*p), file)).cloned());
         for source in sources {
-            for inventory in world.store.inventories_of(&format!("{}:{source}", runner.name))? {
+            let current = |row: &cjin_rows::Row| world.rows.current(row);
+            if let Some(inventory) = cjin_discovery::matching_inventory(world.store, &format!("{}:{source}", runner.name), &current)? {
                 listed = true;
                 for test in inventory.tests {
                     let Some(case) = TestCase::parse(&test, runner) else { continue };

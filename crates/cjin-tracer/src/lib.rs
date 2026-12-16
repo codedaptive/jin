@@ -33,6 +33,8 @@ pub struct Traced {
     pub code: Option<i32>,
     pub processes: std::collections::BTreeMap<u32, Process>,
     pub why: String,
+    /// The command ran past its limit and was stopped.
+    pub over_limit: bool,
     pub output: String,
     pub wall: Duration,
     /// The private temp root and paths created by this process tree.

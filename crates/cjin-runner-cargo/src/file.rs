@@ -41,7 +41,7 @@ impl Cargo<'_> {
             args.extend(["--exact".into(), "--test-threads=1".into()]);
             (copy.to_string_lossy().into_owned(), args, dir, env)
         };
-        let result = self.run_prepared(shared, case, started, Command { program, args, cwd, env, rows, graph }, known, names);
+        let result = self.run_prepared(shared, case, started, Command { program, cases: cases.len(), args, cwd, env, rows, graph }, known, names);
         let (run, code) = result?;
         let results = if cases.len() == 1 {
             vec![run]

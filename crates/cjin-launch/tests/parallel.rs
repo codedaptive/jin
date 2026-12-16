@@ -31,7 +31,7 @@ fn response(case: &TestCase) -> Result<TestRun, RunError> {
 }
 
 #[test]
-fn concurrent_results_match_serial_in_plan_order_even_with_a_refusal() {
+fn concurrent_results_match_serial_even_with_a_refusal() {
     let collect = |jobs| {
         let db = Memory::default();
         let mut launch = Launch::default();
@@ -50,6 +50,12 @@ fn concurrent_results_match_serial_in_plan_order_even_with_a_refusal() {
             response(case).map(|run| vec![run])
         }).unwrap();
         assert_eq!(peak.load(SeqCst), jobs);
+        report.ran.sort_by(|a, b| a.case.id.cmp(&b.case.id));
+        report.pending.sort_by(|a, b| a.0.id.cmp(&b.0.id));
+        report.findings.sort();
+        for ran in &mut report.ran {
+            ran.result_id.clear();
+        }
         let ids: Vec<String> = cases().iter().map(|(case, _)| case.id.clone()).collect();
         let regs = db.registrations_of(&ids).unwrap();
         (report.json(), regs.by_test, regs.latest_key)
@@ -76,12 +82,14 @@ fn an_edit_keeps_in_flight_results_and_later_launches() {
         response(case).map(|run| vec![run])
     }).unwrap();
     assert_eq!(report.remaining, 2); // The editor and the unknown test.
-    assert_eq!(report.ran.iter().map(|r| r.case.id.as_str()).collect::<Vec<_>>(), ["p:0", "p:3", "p:4", "p:5"]);
+    let mut ran: Vec<&str> = report.ran.iter().map(|r| r.case.id.as_str()).collect();
+    ran.sort();
+    assert_eq!(ran, ["p:0", "p:3", "p:4", "p:5"]);
     let ids: Vec<String> = cases().iter().map(|(case, _)| case.id.clone()).collect();
     assert_eq!(db.observations_of(&ids).unwrap().len(), 4);
     assert_eq!(db.pending_of(&ids).unwrap()["p:1"], ("edited".into(), vec![Row::new(WT, "file", "after")]));
     assert_eq!(report.findings.len(), 4);
-    assert!(report.findings[0].contains("p:0.tmp"));
+    assert!(report.findings.iter().any(|f| f.contains("p:0.tmp")));
 }
 
 #[test]
@@ -100,19 +108,44 @@ fn only_programs_seen_before_a_stop_are_learned() {
     use cjin_store::BuildReads;
     let db = Memory::default();
     let mut report = Report::default();
-    let barrier = Barrier::new(3);
-    let result = Launch::default().run(&db, "host", &cases()[..3], &mut report, 3, |_| true, |unit| {
+    let first = std::sync::atomic::AtomicBool::new(true);
+    let result = Launch::default().run(&db, "host", &cases()[..3], &mut report, 1, |_| true, |unit| {
         let case = unit[0];
-        barrier.wait();
         if case.id == "p:1" {
             return Err(RunError::Fatal("stop".into()));
         }
-        Err(RunError::Learned(vec!["app/bin/tool".into()]))
+        if case.id == "p:2" || first.swap(false, SeqCst) {
+            return Err(RunError::Learned(vec!["app/bin/tool".into()]));
+        }
+        response(case).map(|run| vec![run])
     });
     assert_eq!(result, Err("stop".into()));
     assert_eq!(db.programs("p:0").unwrap(), ["app/bin/tool".into()].into());
     assert!(db.programs("p:2").unwrap().is_empty());
-    assert_eq!(report.pending[0].1, ["program tool is now built under the tracer; prove again"]);
+    assert_eq!(report.ran.len(), 1, "{}", report.text());
+}
+
+#[test]
+fn a_finished_file_run_is_saved_while_an_earlier_one_still_runs() {
+    let db = Memory::default();
+    let mut report = Report::default();
+    let seen = std::sync::atomic::AtomicBool::new(false);
+    Launch::default().run(&db, "host", &cases()[..2], &mut report, 2, |_| true, |unit| {
+        let case = unit[0];
+        if case.id == "p:0" {
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            while std::time::Instant::now() < until {
+                if !db.observations_of(&["p:1".to_string()]).unwrap().is_empty() {
+                    seen.store(true, SeqCst);
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        }
+        response(case).map(|run| vec![run])
+    }).unwrap();
+    assert!(seen.load(SeqCst), "the second file's result waited for the first file's run to be saved");
+    assert_eq!(report.ran.len(), 2);
 }
 
 #[test]

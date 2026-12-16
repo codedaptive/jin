@@ -14,11 +14,15 @@ pub fn file_now(states: &FileStates, rows: &dyn RowSource, file: &str) -> String
 }
 
 /// What a stored worktree, existence or claim row holds now: a lock or toolchain file keeps its stored hash, unless
-/// `jin.toml` declares it outside (`RowSource::current`), as for any row; a file a sparse checkout leaves out is its
+/// `jin.toml` declares it outside (`RowSource::current`), as for any row, absent included, so one that appears in the
+/// index since changes nothing; a file a sparse checkout leaves out is its
 /// index entry, and it exists (a file; a folder holding such a file is a folder); a claim is `file_now`. Any other
 /// row is `RowSource::current`.
 pub fn row_now(states: &FileStates, rows: &dyn RowSource, row: &Row) -> String {
     let now = || rows.current(row);
+    if cjin_rows::settled(row) && now() == row.hash {
+        return row.hash.clone();
+    }
     match row.kind.as_str() {
         CLAIM => file_now(states, rows, &row.name),
         WT => match (now(), states.0.get(&row.name)) {

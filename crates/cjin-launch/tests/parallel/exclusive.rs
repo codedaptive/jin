@@ -24,7 +24,9 @@ fn nested_builds_run_alone_between_two_parallel_groups() {
         response(case).map(|run| vec![run])
     }).unwrap();
     assert_eq!(completed.load(SeqCst), 6);
-    assert_eq!(report.ran.iter().map(|r| r.case.id.as_str()).collect::<Vec<_>>(), ["p:0", "p:1", "p:3", "p:4", "p:5"]);
+    let mut ran: Vec<&str> = report.ran.iter().map(|r| r.case.id.as_str()).collect();
+    ran.sort();
+    assert_eq!(ran, ["p:0", "p:1", "p:3", "p:4", "p:5"]);
 }
 
 #[test]
@@ -58,7 +60,7 @@ fn an_untraceable_child_keeps_its_reason_and_later_tests_run() {
             response(case).map(|run| vec![run])
         }).unwrap();
         assert_eq!(report.ran.len(), 5);
-        assert_eq!(report.ran.last().unwrap().case.id, "p:5");
+        assert!(report.ran.iter().any(|r| r.case.id == "p:5"));
         assert_eq!(report.remaining, 1);
         assert_eq!(report.pending[0].1, [message]);
         let two = ["p:2".to_string()];

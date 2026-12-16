@@ -18,7 +18,8 @@ use std::time::Instant;
 /// Prove the change at `--level`, print the report and return its exit code.
 pub(crate) fn prove(args: &ProveArgs) -> i32 {
     let mut report = Report::default();
-    if let Err(message) = prove_inner(args, Instant::now(), &mut report) {
+    let started = *crate::STARTED.get_or_init(Instant::now);
+    if let Err(message) = prove_inner(args, started, &mut report) {
         return crate::verbs::problem(report, &message, args.json, true);
     }
     println!("{}", if args.json { report.json() } else { report.text() });
@@ -51,12 +52,16 @@ fn prove_with<S: Store + Sync>(args: &ProveArgs, started: Instant, report: &mut 
     let runners = crate::runners::Runners::new(ctx, db, &events);
     let ting = CliTing::from_env(&ctx.repo.top);
     let bound = Bound::new(args.within, started);
+    if let Some(within) = args.within {
+        cjin_runner::bound_builds(started + within + cjin_runner::TEST_DEADLINE);
+    }
     let ready = |need| bound.ready(need);
+    let fits = |need| bound.fits(need);
     let say = |line: &str| eprintln!("cjin: {line}");
     let platform = platform();
     let world = World {
         top: &ctx.repo.top, config: &ctx.config, store: db, ting: &ting, repo: &Git, runners: &runners,
-        rows: &ctx.evaluator, platform: &platform, ready: &ready, say: &say,
+        rows: &ctx.evaluator, platform: &platform, ready: &ready, fits: &fits, say: &say,
     };
     let ask = Ask {
         level: args.level.clone(), zone: args.zone.clone(), base: args.base.clone().unwrap_or_else(|| "HEAD".into()),

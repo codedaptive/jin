@@ -71,6 +71,11 @@ pub struct Repo {
     pub probes: BTreeMap<String, Vec<String>>,
     /// The runner roots (`runner:root`) listed, in order, across proofs.
     pub listed: Mutex<Vec<String>>,
+    /// Whether a listing records what it read (each listed test's file, at its state now), so a stored listing is
+    /// current while those files are unchanged; without, no stored listing is ever current.
+    pub listing_rows: bool,
+    /// The `jobs` each preparation was given, across proofs.
+    pub prepared: Mutex<Vec<usize>>,
     pub store: Memory,
 }
 
@@ -91,7 +96,7 @@ impl Repo {
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(),
             outside: BTreeMap::new(), refuse: false, sparse: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], probes: BTreeMap::new(),
-            budget: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(),
+            budget: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
             store: Memory::default(),
         }
     }
@@ -103,6 +108,28 @@ impl Repo {
 
     /// Proves at `level` with `--base HEAD`, and `zone`, `plan` and `full` as given.
     pub fn prove(&self, level: &str, zone: Option<&str>, plan: bool, full: bool) -> (Report, Result<Proved, String>) {
+        self.with_world(|world| {
+            let ask = Ask {
+                level: level.into(), zone: zone.map(String::from), base: "HEAD".into(), plan, full, because: "asked".into(), jobs: self.jobs,
+            };
+            let mut report = Report::default();
+            let proved = prove(world, &ask, &mut report);
+            (report, proved)
+        })
+    }
+
+    /// Asks `proven` at `level`, and `zone` as given.
+    #[allow(dead_code)]
+    pub fn proven(&self, level: &str, zone: Option<&str>) -> (Report, Result<(), String>) {
+        self.with_world(|world| {
+            let mut report = Report::default();
+            let result = cjin_procedure::proven(world, level, zone, &mut report);
+            (report, result)
+        })
+    }
+
+    /// `act` over the world of these stand-ins.
+    fn with_world<R>(&self, act: impl FnOnce(&World) -> R) -> R {
         let config = self.config();
         let mut files: Vec<TestFile> = TESTS.iter().map(|(f, l)| TestFile { path: f.to_string(), level: Some(l.to_string()) }).collect();
         files.extend(self.undeclared.iter().map(|f| TestFile { path: f.clone(), level: None }));
@@ -117,26 +144,30 @@ impl Repo {
         let repo = repo_fake::Fake(
             Default::default(), FileStates(self.states.clone()), [("HEAD".to_string(), FileStates(self.base.clone()))].into(),
         );
+        let files: BTreeMap<String, Row> = if self.listing_rows {
+            self.outcomes.keys().map(|test| {
+                let file = self.inline.get(test).cloned().unwrap_or_else(|| test.trim_start_matches("py:").split("::").next().unwrap().to_string());
+                (test.clone(), Row::new(WT, file.as_str(), self.state(&file)))
+            }).collect()
+        } else {
+            BTreeMap::new()
+        };
         let runners = Fakes {
             results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), listed: &self.listed,
-            kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(),
+            kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
+            prepared: &self.prepared,
         };
         let mut disk = self.states.clone();
         disk.retain(|file, _| !self.sparse.contains(file));
         let rows = States(disk, PathBuf::from("/repo"), self.outside.clone());
         let refusing = refusing::Refusing(&self.store);
-        let store: &dyn cjin_store::Store = if self.refuse { &refusing } else { &self.store };
+        let store: &(dyn cjin_store::Store + Sync) = if self.refuse { &refusing } else { &self.store };
         let ready = |_: std::time::Duration| self.budget.is_none_or(|budget| runners.started.load(std::sync::atomic::Ordering::SeqCst) < budget);
         let world = World {
             top: Path::new("/repo"), config: &config, store, ting: &ting, repo: &repo, runners: &runners,
-            rows: &rows, platform: "test", ready: &ready, say: &|line: &str| self.said.lock().unwrap().push(line.to_string()),
+            rows: &rows, platform: "test", ready: &ready, fits: &ready, say: &|line: &str| self.said.lock().unwrap().push(line.to_string()),
         };
-        let ask = Ask {
-            level: level.into(), zone: zone.map(String::from), base: "HEAD".into(), plan, full, because: "asked".into(), jobs: self.jobs,
-        };
-        let mut report = Report::default();
-        let proved = prove(&world, &ask, &mut report);
-        (report, proved)
+        act(&world)
     }
 
     /// `jin.toml`: levels zut, zit, rit; zones `a` and `b`; a pytest runner (`py`) over `a`, `b` and `top`, and a
@@ -199,11 +230,19 @@ struct Fakes<'a> {
     active: std::sync::atomic::AtomicUsize,
     peak: &'a std::sync::atomic::AtomicUsize,
     started: std::sync::atomic::AtomicUsize,
+    /// The row each test's listing reads, by test (none unless `Repo::listing_rows`).
+    files: BTreeMap<String, Row>,
+    prepared: &'a Mutex<Vec<usize>>,
 }
 
 impl Runners for Fakes<'_> {
     fn runner(&self, _: &str) -> &dyn Runner {
         self
+    }
+
+    fn prepare(&self, _: &[(TestCase, Vec<String>)], jobs: usize) -> Result<BTreeSet<String>, String> {
+        self.prepared.lock().unwrap().push(jobs);
+        Ok(BTreeSet::new())
     }
 }
 
@@ -213,11 +252,14 @@ impl Runner for Fakes<'_> {
         if self.failing.contains(&format!("{}:{root}", runner.name)) {
             return Err(ListingError::Pending { message: format!("{root} cannot be listed"), tracer_fault: false, tests: Vec::new() });
         }
-        let tests = self.results.keys().filter(|id| {
+        let tests: Vec<String> = self.results.keys().filter(|id| {
             let rest = id.strip_prefix(&format!("{}:", runner.name));
             rest.is_some_and(|rest| cjin_cases::path_within(root, rest.split("::").next().unwrap_or(rest)))
         }).cloned().collect();
-        Ok(Discovery { ignored: Vec::new(), rows: Vec::new(), tests })
+        let mut rows: Vec<Row> = tests.iter().filter_map(|test| self.files.get(test).cloned()).collect();
+        rows.sort();
+        rows.dedup();
+        Ok(Discovery { ignored: Vec::new(), rows, tests })
     }
 
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {

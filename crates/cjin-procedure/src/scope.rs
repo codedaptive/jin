@@ -41,6 +41,8 @@ pub(crate) struct Scope {
     pub guessed: BTreeSet<String>,
     /// Ting's reach from each distinct set of changed files in scope.
     pub reach: BTreeMap<Vec<String>, Reach>,
+    /// The files that differ from the base revision.
+    pub moved: BTreeSet<String>,
     /// Ting's reach from each changed file alone, asked only when a stored result needs it (ruling 32).
     per_file: RefCell<BTreeMap<String, BTreeSet<String>>>,
     /// Ting's reach from all the files of a zone, asked only for the tests above the zones (ruling 8).
@@ -83,21 +85,21 @@ impl Scope {
             .chain(base.0.keys().filter(|f| !states.0.contains_key(*f)).cloned()).collect();
         let mut scope = Scope {
             tree, states, zone_levels, repo_levels, zones: Vec::new(), root: false, changed: BTreeMap::new(),
-            declared: BTreeMap::new(), guessed: BTreeSet::new(), reach: BTreeMap::new(),
+            declared: BTreeMap::new(), guessed: BTreeSet::new(), reach: BTreeMap::new(), moved,
             per_file: RefCell::default(), whole_zone: RefCell::default(),
         };
         let mut untouched = 0;
         for id in candidates {
             let paths = scope.node(&id).paths.clone();
             let levels = scope.zone_levels.clone();
-            if ask.full || moved.iter().any(|file| within(&paths, file)) || scope.moved_since_receipt(world, &id, &levels)? {
+            if ask.full || scope.moved.iter().any(|file| within(&paths, file)) || scope.moved_since_receipt(world, &id, &levels)? {
                 scope.zones.push(id);
             } else {
                 untouched += 1;
             }
         }
         let levels = scope.repo_levels.clone();
-        scope.root = !levels.is_empty() && (ask.full || !moved.is_empty() || scope.moved_since_receipt(world, ROOT, &levels)?);
+        scope.root = !levels.is_empty() && (ask.full || !scope.moved.is_empty() || scope.moved_since_receipt(world, ROOT, &levels)?);
         for id in scope.zones.clone() {
             for level in scope.zone_levels.clone() {
                 let changed = scope.changed_at(world, &id, &level, &base)?;
@@ -120,7 +122,7 @@ impl Scope {
         if scope.zones.is_empty() && !scope.root {
             findings.push(format!("nothing changed against {} or against any receipt; nothing to prove.", ask.base));
         }
-        scope.ask_ting(world, findings)?;
+        scope.ask_ting(world, ask.full, findings)?;
         Ok(scope)
     }
 
@@ -260,14 +262,22 @@ impl Scope {
     }
 
     /// Ting's declarations inside the scope and its reach from every changed set in scope. Refuses a declared level
-    /// `levels` does not list (ruling 36), and an answer Ting says cannot be used (ruling 27).
-    fn ask_ting(&mut self, world: &World, findings: &mut Vec<String>) -> Result<(), String> {
-        if self.changed.is_empty() {
+    /// `levels` does not list (ruling 36), an answer Ting says cannot be used (ruling 27), and a test file declaring a
+    /// zone level that lies in no zone (ruling 56) when this proof would otherwise pass it by: it is new or changed,
+    /// the change reaches it, the repository node is in scope, or the run is full.
+    fn ask_ting(&mut self, world: &World, full: bool, findings: &mut Vec<String>) -> Result<(), String> {
+        if self.changed.is_empty() && self.moved.is_empty() {
             return Ok(());
         }
         let levels = &world.config.levels;
+        let top = self.tree.root().tier;
         let mut unknown = Vec::new();
+        let mut unplaced = BTreeSet::new();
         for file in world.ting.test_files().map_err(|e| format!("3:{e}"))? {
+            let zone_level = file.level.as_deref().is_some_and(|l| self.tree.tier_of(l).is_some_and(|t| t < top));
+            if zone_level && self.zone_of(&file.path).is_none() {
+                unplaced.insert((file.path.clone(), file.level.clone().unwrap_or_default()));
+            }
             if !self.admits(&file.path, file.level.as_deref()) {
                 continue;
             }
@@ -286,6 +296,10 @@ impl Scope {
         if !unknown.is_empty() {
             return Err(format!("3:{}", unknown.join("\n")));
         }
+        if self.changed.is_empty() {
+            self.declared.clear();
+            self.guessed.clear();
+        }
         let sets: BTreeSet<Vec<String>> = self.changed.values().map(|c| c.files.clone()).filter(|f| !f.is_empty()).collect();
         let mut remarks = BTreeSet::new();
         for set in sets {
@@ -295,8 +309,26 @@ impl Scope {
             self.reach.insert(set, reach);
         }
         findings.extend(remarks.into_iter().map(|remark| format!("Ting: {remark}")));
+        let reached: BTreeSet<&String> = self.reach.values().flat_map(|reach| reach.tests.keys()).collect();
+        let above = levels.iter().find(|l| self.tree.tier_of(l) == Some(top)).map(String::as_str);
+        let refused: Vec<String> = unplaced.iter()
+            .filter(|(file, _)| full || self.root || self.moved.contains(file) || reached.contains(file))
+            .map(|(file, level)| unzoned_test(file, level, above)).collect();
+        if !refused.is_empty() {
+            return Err(format!("3:{}", refused.join("\n")));
+        }
         Ok(())
     }
+}
+
+/// The refusal of `file`, declaring the zone level `level` and lying in no zone (ruling 56), with its two fixes.
+fn unzoned_test(file: &str, level: &str, above: Option<&str>) -> String {
+    let above = above.unwrap_or("<the level above the zones>");
+    format!(
+        "{file} declares level {level}, a zone level, but lies in no zone, so no zone's proof would run it. Fix one of two \
+         ways: add its path to the zone whose code it tests (paths = [..., {file:?}] in that [[zone]] of jin.toml), or declare \
+         a level above the zones (codechi:test {above})."
+    )
 }
 
 /// Whether the declared outside file `path` no longer has the bytes hashed `hash`.

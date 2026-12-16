@@ -37,7 +37,7 @@ impl Run<'_> {
         let mut wants: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
         for (id, level, picked) in selections {
             for runner in &self.world.config.runners {
-                for target in runner.roots.iter().flat_map(|root| self.targets(id, runner, &root.path)) {
+                for target in runner.roots.iter().flat_map(|root| self.targets(id, runner, &root.path, picked)) {
                     let inside = |path: &str| within(std::slice::from_ref(&target), path);
                     let named_file = picked.files.keys().chain(picked.uncertain.keys()).any(|file| inside(file));
                     let named_id = picked.ids.keys().filter_map(|test| TestCase::parse(test, runner)).any(|case| inside(&id_path(&case)));
@@ -189,14 +189,29 @@ impl Run<'_> {
 
     /// The folders of `runner`'s root `root` to list for node `id`: none when they share no file; for a pytest root
     /// that holds a zone and more, only the zone's paths inside it, so a shared root is collected no wider than the
-    /// scope; otherwise the root itself. Which listed tests belong to the node is told by their files.
-    fn targets(&self, id: &str, runner: &RunnerConfig, root: &str) -> Vec<String> {
+    /// scope; for the repository node, unless every test is picked, only the folders holding the files inside the root
+    /// that `picked` names and the undeclared test files the change touches or reaches (the outermost of them), so the
+    /// tests above the zones are collected no wider than the selection; otherwise the root itself. Which listed tests belong to the node is told by their files.
+    fn targets(&self, id: &str, runner: &RunnerConfig, root: &str, picked: &Selection) -> Vec<String> {
         if !self.scope.overlaps(id, root) {
             return Vec::new();
         }
+        let inside = |path: &str| within(&[root.to_string()], path);
+        if id == ROOT && runner.kind == "pytest" && picked.all.is_none() {
+            let reached: BTreeSet<&String> = self.scope.reach.values().flat_map(|reach| reach.tests.keys()).collect();
+            let mut named: BTreeSet<String> = picked.files.keys().chain(picked.uncertain.keys()).filter(|f| inside(f)).cloned().collect();
+            named.extend(picked.ids.keys().filter_map(|test| TestCase::parse(test, runner)).map(|case| id_path(&case)).filter(|p| inside(p)));
+            named.extend(self.scope.guessed.iter().filter(|f| inside(f) && (reached.contains(f) || self.scope.moved.contains(*f))).cloned());
+            let folders: BTreeSet<String> = named.iter()
+                .map(|f| f.rsplit_once('/').map_or(String::new(), |(folder, _)| folder.to_string()))
+                .map(|folder| if inside(&folder) { folder } else { root.to_string() }).collect();
+            let outer: Vec<String> = folders.iter()
+                .filter(|f| !folders.iter().any(|o| o != *f && within(std::slice::from_ref(o), f))).cloned().collect();
+            return outer;
+        }
         let paths = &self.scope.node(id).paths;
         if id != ROOT && runner.kind == "pytest" && !within(paths, root) {
-            return paths.iter().filter(|path| within(&[root.to_string()], path)).cloned().collect();
+            return paths.iter().filter(|path| inside(path)).cloned().collect();
         }
         vec![root.to_string()]
     }

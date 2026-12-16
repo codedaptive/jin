@@ -99,6 +99,7 @@ impl Tracer for Procio {
         Traced {
             named, programs,
             code,
+            over_limit: matches!(run.report.outcome, Outcome::OverLimit),
             why,
             output,
             wall: run.report.wall,

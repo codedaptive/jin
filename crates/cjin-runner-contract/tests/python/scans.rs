@@ -83,6 +83,27 @@ fn interrupted_pytest_names_the_stop_and_keeps_the_trace_unproven() {
 }
 
 #[test]
+fn a_test_stopped_by_its_limit_is_its_own_error_and_a_file_run_is_retried_test_by_test() {
+    fixture("pytest", &["sample/test_a.py"], |ctx| {
+        std::fs::write(ctx.evaluator.top().join("sample/test_a.py"), "def test_one(): pass\ndef test_two(): pass\n").unwrap();
+        let stopped = || Traced { why: "it passed its 30 s deadline".into(), over_limit: true, ..Default::default() };
+        let tracer = Fake::new([stopped(), stopped()]);
+        let runner = Pytest(Execution { tracer: &tracer, ..ctx });
+        let config = &ctx.config.runners[0];
+        let case = TestCase::parse(ID, config).unwrap();
+        let run = runner.run(&case).unwrap();
+        assert_eq!(run.outcome, "error");
+        assert!(run.why.contains("30 s limit on one test") && run.why.contains("slow"), "{}", run.why);
+        let two = TestCase::parse("r:sample/test_a.py::test_two", config).unwrap();
+        let error = runner.run_file(&[&case, &two]).unwrap_err();
+        assert!(matches!(&error, RunError::Pending { message, .. } if message.contains("unknown test")), "{error:?}");
+        let calls = tracer.calls.lock().unwrap();
+        let limit = cjin_runner::TEST_DEADLINE;
+        assert_eq!((calls[0].limit, calls[1].limit), (limit, limit * 2), "the limit is 30 s for each test of a run");
+    });
+}
+
+#[test]
 fn replaying_the_python_command_cannot_claim_its_parents_scans() {
     fixture("pytest", &["sample/test_a.py"], |ctx| {
         let test = r#"import os, subprocess, sys

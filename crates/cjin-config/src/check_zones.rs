@@ -2,9 +2,22 @@
 use cjin_cases::JinConfig;
 use std::path::{Component, Path};
 
-/// Err when a zone has no name or no path, when two zones share a name, when a path is not a plain
-/// repository-relative path (absolute, empty, or holding `.` or `..`), or when a path is held by two zones (the same
-/// path, or one inside the other).
+/// Err when a zone path, as written, is absolute or climbs out with `..`: what `normal_path` cannot make plain.
+pub(super) fn check_written(config: &JinConfig) -> Result<(), String> {
+    for zone in &config.zones {
+        for path in &zone.paths {
+            let climbs = Path::new(path).components().any(|c| matches!(c, Component::ParentDir | Component::RootDir | Component::Prefix(_)));
+            if climbs || path.starts_with('/') || path.starts_with('\\') {
+                return Err(format!("zone {} holds {path:?}; a zone path is relative to the repository, with no . or ..", zone.name));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Err when a zone has no name or no path, when two zones share a name, when a path is empty once written as
+/// `normal_path` writes it (`.` is the top, which holds every zone), or when a path is held by two zones (the same
+/// path, or one inside the other). Paths are compared as `normal_path` writes them.
 pub(super) fn check_zones(config: &JinConfig) -> Result<(), String> {
     let mut held: Vec<(&str, &str)> = Vec::new();
     for (i, zone) in config.zones.iter().enumerate() {
@@ -18,16 +31,14 @@ pub(super) fn check_zones(config: &JinConfig) -> Result<(), String> {
             return Err(format!("zone {} holds no path. Give it paths = [\"<folder>\", ...].", zone.name));
         }
         for path in &zone.paths {
-            let trimmed = path.trim_end_matches('/');
-            let plain = !trimmed.is_empty()
-                && Path::new(trimmed).components().all(|c| matches!(c, Component::Normal(_)));
+            let plain = !path.is_empty() && Path::new(path).components().all(|c| matches!(c, Component::Normal(_)));
             if !plain {
                 return Err(format!("zone {} holds {path:?}; a zone path is relative to the repository, with no . or ..", zone.name));
             }
-            if let Some((other, _)) = held.iter().find(|(_, p)| inside(p, trimmed) || inside(trimmed, p)) {
+            if let Some((other, _)) = held.iter().find(|(_, p)| inside(p, path) || inside(path, p)) {
                 return Err(format!("{path} is held by zone {} and zone {other}; a path belongs to one zone.", zone.name));
             }
-            held.push((&zone.name, trimmed));
+            held.push((&zone.name, path));
         }
     }
     Ok(())

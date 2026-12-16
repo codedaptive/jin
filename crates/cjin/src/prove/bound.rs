@@ -18,13 +18,20 @@ impl Bound {
         Bound { within, started, first: OnceLock::new(), denied: Mutex::new(None) }
     }
 
-    /// Whether a launch needing `need` (its run and its save) finishes within the bound; always yes with none.
+    /// Whether a launch needing `need` (its tests' limits and its save) finishes within the bound, counted from the
+    /// start of the process; always yes with none. A yes is a launch: the first one's time is kept.
     pub(super) fn ready(&self, need: Duration) -> bool {
-        let elapsed = self.started.elapsed();
-        let ok = self.within.is_none_or(|within| elapsed + need <= within);
+        let ok = self.fits(need);
         if ok {
-            self.first.get_or_init(|| elapsed);
-        } else {
+            self.first.get_or_init(|| self.started.elapsed());
+        }
+        ok
+    }
+
+    /// The same question asked before preparing or building, which launches nothing.
+    pub(super) fn fits(&self, need: Duration) -> bool {
+        let ok = self.within.is_none_or(|within| self.started.elapsed() + need <= within);
+        if !ok {
             self.denied.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert(need);
         }
         ok
@@ -48,8 +55,8 @@ impl Bound {
             report.exit = 4;
             report.findings.push(format!(
                 "--within {} s left no time to launch a test: {:.1} s had gone on reading, listing and building, and the first \
-                 test file needs about {} s to run and be saved (its tests' stored durations, or the 30 s limit on a run \
-                 when one has none). Nothing was launched, so the same command could stop at the same place: give a larger \
+                 test file needs up to {} s to run and be saved (the 30 s limit on each of its tests, which no run of it \
+                 can pass, and the save). Nothing was launched, so the same command could stop at the same place: give a larger \
                  --within, or none.",
                 within.as_secs(), self.started.elapsed().as_secs_f64(), need.as_secs()
             ));

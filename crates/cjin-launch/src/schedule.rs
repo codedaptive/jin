@@ -1,7 +1,7 @@
-//! Workers own their traces. Only the calling thread saves results, file run by file run, in order.
+//! Workers own their traces. Only the calling thread saves results, file run by file run, as each finishes.
 use cjin_cases::TestCase;
 use cjin_runner::{RunError, TestRun};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Mutex};
 use std::time::Duration;
@@ -17,8 +17,11 @@ fn stops(error: &RunError) -> bool {
 /// Runs `units` (each a file's tests, run together), `jobs` at once, a unit needing the workers to itself (one of
 /// `exclusive`) alone. Before every launch, each one-at-a-time retry included, `ready` is asked whether the time the
 /// run needs (`need`) is left; a no stops every worker before its next launch. `publish` gets each unit's attempts
-/// (None for a test never launched) by the unit's place, in order, as soon as it and every unit before it finished;
-/// false from it stops the launches.
+/// (None for a test never launched) by the unit's place, as soon as that unit finished, whatever units before it are
+/// still running (ruling 51); false from it stops the launches. A unit never launched is never published. A run that
+/// started programs not seen before has them learned (`learn`) and is run again, up to `rounds` times, by the same
+/// worker before its result is handed on, so no other launch of that worker overlaps it.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn schedule(
     units: &[Job],
     jobs: usize,
@@ -26,6 +29,8 @@ pub(super) fn schedule(
     need: impl Fn(&[&TestCase]) -> Duration + Sync,
     ready: impl Fn(Duration) -> bool + Sync,
     run: impl Fn(&[&TestCase]) -> Result<Vec<TestRun>, RunError> + Sync,
+    learn: impl Fn(&[&TestCase], &[String]) -> Result<(), String> + Sync,
+    rounds: usize,
     mut publish: impl FnMut(usize, Vec<Option<Attempt>>) -> bool,
 ) {
     let alone = |job: &Job| jobs <= 1 || job.iter().any(|case| exclusive.contains(&case.id));
@@ -36,29 +41,48 @@ pub(super) fn schedule(
         let stopped = AtomicBool::new(false);
         let stop = || stopped.store(true, Ordering::Release);
         let permit = |unit: &[&TestCase]| !stopped.load(Ordering::Acquire) && ready(need(unit));
+        // The run of `unit`, learned and run again while it starts programs not seen before; None when no time was
+        // left to run it again.
+        let attempt = |unit: &[&TestCase]| -> Option<Result<Vec<TestRun>, RunError>> {
+            let mut outcome = run(unit);
+            for _ in 0..rounds {
+                let Err(RunError::Learned(programs)) = &outcome else { break };
+                if let Err(error) = learn(unit, programs) {
+                    return Some(Err(RunError::Fatal(error)));
+                }
+                if !permit(unit) {
+                    stop();
+                    return None;
+                }
+                outcome = run(unit);
+            }
+            Some(outcome)
+        };
         let complete = std::thread::scope(|scope| {
             let (send, receive) = mpsc::channel();
             for _ in 0..width {
-                let (send, queue, run, permit, stop) = (send.clone(), &queue, &run, &permit, &stop);
+                let (send, queue, attempt, permit, stop) = (send.clone(), &queue, &attempt, &permit, &stop);
                 scope.spawn(move || loop {
                     let Some((index, unit)) = ({
                         let mut next = queue.lock().unwrap();
                         next.next().filter(|(_, unit)| if permit(unit) { true } else { stop(); false })
                     }) else { return };
-                    let results = match run(unit) {
-                        Ok(runs) if runs.len() == unit.len() => runs.into_iter().map(Ok).collect(),
-                        Err(e) if unit.len() == 1 || stops(&e) => vec![Err(e)],
+                    let results = match attempt(unit) {
+                        None => Vec::new(),
+                        Some(Ok(runs)) if runs.len() == unit.len() => runs.into_iter().map(Ok).collect(),
+                        Some(Err(e)) if unit.len() == 1 || stops(&e) => vec![Err(e)],
                         _ if unit.len() == 1 => vec![Err(RunError::unknown(&unit[0].id))],
                         // A crash, a local refusal or an incomplete report cannot certify any sibling.
                         _ => {
                             let mut isolated = Vec::new();
                             for case in unit {
                                 if !permit(std::slice::from_ref(case)) { stop(); break; }
-                                let attempt = run(&[case]).and_then(|mut runs| {
+                                let Some(outcome) = attempt(std::slice::from_ref(case)) else { break };
+                                let outcome = outcome.and_then(|mut runs| {
                                     if runs.len() == 1 { Ok(runs.remove(0)) } else { Err(RunError::unknown(&case.id)) }
                                 });
-                                let abort = attempt.as_ref().is_err_and(stops);
-                                isolated.push(attempt);
+                                let abort = outcome.as_ref().is_err_and(stops);
+                                isolated.push(outcome);
                                 if abort { break; }
                             }
                             isolated
@@ -69,18 +93,14 @@ pub(super) fn schedule(
                 });
             }
             drop(send);
-            let mut done = BTreeMap::new();
-            let mut next = 0;
+            let mut published = 0;
             for (index, results) in receive {
-                done.insert(index, results);
-                while let Some(results) = done.remove(&next) {
-                    let mut attempts: Vec<Option<Attempt>> = results.into_iter().map(Some).collect();
-                    attempts.resize_with(group[next].len(), || None);
-                    if !publish(offset + next, attempts) { stop(); return false; }
-                    next += 1;
-                }
+                let mut attempts: Vec<Option<Attempt>> = results.into_iter().map(Some).collect();
+                attempts.resize_with(group[index].len(), || None);
+                published += 1;
+                if !publish(offset + index, attempts) { stop(); return false; }
             }
-            next == group.len() && !stopped.load(Ordering::Acquire)
+            published == group.len() && !stopped.load(Ordering::Acquire)
         });
         if !complete { return; }
         offset += group.len();

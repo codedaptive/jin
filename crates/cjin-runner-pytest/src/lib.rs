@@ -32,7 +32,7 @@ impl Runner for Pytest<'_> {
             ctx.evaluator.top(),
             &session::inherited(&ctx.config.caller_env, true),
             &env,
-            Duration::from_secs(300),
+            cjin_runner::build_limit().0.min(Duration::from_secs(300)),
             ctx.tools,
         );
         let tests: Vec<_> = run

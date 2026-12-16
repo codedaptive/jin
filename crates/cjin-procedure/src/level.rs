@@ -100,11 +100,21 @@ impl Run<'_> {
     }
 
     /// The picked tests of node `id` at `level` judged against their stored results, before anything runs: the
-    /// listed tests it names (`cases`), each answered, held or to run, with ruling 39 applied to the doubtful ones.
+    /// listed tests it names (`cases`), each answered, held or to run, with ruling 39 applied to the doubtful ones. A
+    /// test picked for its stored failure, error or dispute is judged even when no listing names it now (ruling 43).
     pub(crate) fn prepare(&mut self, id: &str, level: &str, picked: &Selection, report: &mut Report) -> Result<Stored, String> {
         let key = (id.to_string(), level.to_string());
         let changed = self.scope.changed.get(&key).cloned().unwrap_or_default();
         let (mut cases, doubtful) = self.cases(id, level, picked, report)?;
+        let have: BTreeSet<String> = cases.iter().chain(&doubtful).map(|(case, _)| case.id.clone()).collect();
+        for (test, why) in &picked.ids {
+            if have.contains(test) || !why.iter().any(|w| w.starts_with(crate::failing::STORED)) {
+                continue;
+            }
+            if let Some(case) = self.world.config.runners.iter().find_map(|runner| TestCase::parse(test, runner)) {
+                cases.push((case, why.clone()));
+            }
+        }
         let doubtful_ids: BTreeSet<String> = doubtful.iter().map(|(case, _)| case.id.clone()).collect();
         cases.extend(doubtful);
         let files: BTreeMap<String, String> = self.files_of().into_iter().map(|(t, f)| (t.to_string(), f.to_string())).collect();
@@ -115,7 +125,7 @@ impl Run<'_> {
 
     /// Runs `to_run`, a file's tests together and `jobs` file runs at once, each launch asking `ready` whether the
     /// time it needs is left; what is not launched is left pending, for the same command to run next. Nothing is
-    /// prepared or built when not even the first file run has time. Each run's rows gain its `claims`, so its result
+    /// prepared or built when not even the first file run has time (`fits`). Each run's rows gain its `claims`, so its result
     /// says the code it was recorded at.
     fn run_files(&mut self, to_run: &[(TestCase, Vec<String>)], durations: &[Option<i64>], candidates: BTreeSet<String>,
         claims: &BTreeMap<String, Vec<Row>>, report: &mut Report) -> Result<(), String> {
@@ -125,12 +135,12 @@ impl Run<'_> {
         if to_run.is_empty() {
             return Ok(());
         }
-        if !(world.ready)(launch.first_need(to_run)) {
+        if !(world.fits)(launch.first_need(to_run)) {
             report.pending.extend_from_slice(to_run);
             report.remaining = report.pending.len();
             return Ok(());
         }
-        launch.exclusive = world.runners.prepare(to_run)?;
+        launch.exclusive = world.runners.prepare(to_run, self.ask.jobs.max(1))?;
         for (case, _) in to_run {
             let kind = world.config.runner(&case.runner).map_or("", |r| r.kind.as_str());
             launch.files.insert(case.id.clone(), world.runners.runner(kind).file_of(case)?);

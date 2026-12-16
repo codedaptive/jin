@@ -28,16 +28,22 @@ pub struct Launch {
     pub launched: usize,
 }
 
+/// How many times a test whose run started programs Jin had not seen is rebuilt and run again in one invocation.
+const LEARNING: usize = 4;
+
 impl Launch {
     /// Runs `cases` (each with why it was picked), a file's tests together in one run and `jobs` file runs at once,
     /// in order. Before each launch, the retry of an unclear file run's tests one at a time included, `ready` is asked
-    /// whether the time that run needs (`need`) is left; once it says no, nothing more starts and the rest are left
-    /// pending. Each file run's results are saved as it finishes (ruling 51), so a run stopped or killed keeps what it
-    /// finished. Only an infrastructure failure stops the launches early.
+    /// whether the time that run needs (`need`: its limit and its save) is left; once it says no, nothing more starts
+    /// and the rest are left pending. Each file run's results are saved as it finishes, in the order the runs finish
+    /// (ruling 51), so a run stopped or killed keeps what it finished. A test whose run started a program Jin sees for
+    /// the first time has the program learned, rebuilt by its runner, and is run again in the same invocation; one
+    /// still learning after that is refused, never left for another invocation. Only an infrastructure failure stops
+    /// the launches early.
     #[allow(clippy::too_many_arguments)]
     pub fn run(
         &mut self,
-        db: &dyn Store,
+        db: &(dyn Store + Sync),
         platform: &str,
         cases: &[(TestCase, Vec<String>)],
         report: &mut Report,
@@ -53,19 +59,26 @@ impl Launch {
             Some(start)
         }).collect();
         let mut left = outcome::Left { refusals: report.refusal.take().into_iter().collect(), ..outcome::Left::default() };
-        let mut attempted = 0;
+        let mut handled = vec![false; cases.len()];
         let this = &*self;
-        schedule::schedule(&units, jobs, &this.exclusive, |unit| this.need(unit), ready, run, |unit, attempts| {
+        let learn = |unit: &[&TestCase], programs: &[String]| -> Result<(), String> {
+            for case in unit {
+                for program in programs {
+                    db.learn_program(&case.id, program)?;
+                }
+            }
+            Ok(())
+        };
+        schedule::schedule(&units, jobs, &this.exclusive, |unit| this.need(unit), ready, run, learn, LEARNING, |unit, attempts| {
             let start = starts[unit];
             if attempts.iter().any(Option::is_some) {
                 left.launched += 1;
             }
             let mut completed = Vec::new();
             let mut go_on = true;
-            attempted = start;
             for (offset, attempt) in attempts.into_iter().enumerate() {
                 let (case, why) = &cases[start + offset];
-                attempted += 1;
+                handled[start + offset] = true;
                 match left.take(db, case, why, attempt, report) {
                     Ok(Some(run)) => completed.push(record::Completed { case, why, run }),
                     Ok(None) => {}
@@ -81,7 +94,7 @@ impl Launch {
             }
             go_on && left.result.is_ok()
         });
-        report.pending.extend_from_slice(&cases[attempted..]);
+        report.pending.extend(cases.iter().zip(&handled).filter(|(_, done)| !**done).map(|(case, _)| case.clone()));
         report.remaining = report.pending.len();
         if !left.refusals.is_empty() {
             report.refusal = Some(left.refusals.join("\n"));

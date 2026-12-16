@@ -25,6 +25,7 @@ fn r43_an_uncertain_test_whose_failure_is_stored_is_answered_by_it() {
 #[test]
 fn an_uncertain_reach_stays_uncertain_when_it_selects_a_test_above_the_zones() {
     let mut repo = Repo::new();
+    repo.listing_rows = true;
     repo.uncertain = vec!["top/test_all.py".into()];
     repo.reads.insert(id("top/test_all.py"), vec!["top/data.txt".into()]);
     repo.prove("rit", None, false, true).1.unwrap();

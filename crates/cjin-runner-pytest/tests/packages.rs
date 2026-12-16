@@ -10,3 +10,15 @@ fn packages_are_found_wherever_the_tests_are() {
     ].map(String::from);
     assert_eq!(packages(&files), [("shop".to_string(), "src/shop".to_string()), ("lint".to_string(), "tools/lint".to_string())]);
 }
+
+#[test]
+fn namespace_packages_are_found_beside_regular_ones() {
+    let files = [
+        "src/acme/billing/__init__.py", "src/acme/billing/core.py", "src/acme/shipping/rates.py", "src/shop/__init__.py",
+        "plugins/loader.py", "tools/lint/__init__.py", "tests/test_billing.py", "setup.py", "docs/conf.py",
+    ].map(String::from);
+    assert_eq!(packages(&files), [
+        ("plugins".to_string(), "plugins".to_string()), ("acme".to_string(), "src/acme".to_string()),
+        ("shop".to_string(), "src/shop".to_string()), ("lint".to_string(), "tools/lint".to_string()),
+    ]);
+}

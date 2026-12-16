@@ -7,9 +7,10 @@ use cjin_rows::{session, Row, DECL, ENV};
 use cjin_runner::{RunError, TestRun};
 use std::path::PathBuf;
 
-/// A prepared test invocation and its compile-time inputs.
+/// A prepared test invocation, how many tests it runs, and its compile-time inputs.
 pub struct Command {
     pub program: String,
+    pub cases: usize,
     pub args: Vec<String>,
     pub cwd: PathBuf,
     pub env: Vec<(String, String)>,
@@ -23,7 +24,9 @@ pub fn begin(ctx: &Execution<'_>) -> std::time::SystemTime {
     ctx.evaluator.forget();
     started
 }
-/// Runs a prepared test and refuses uncertain observations.
+/// Runs a prepared test and refuses uncertain observations. The run's limit is the 30-second limit on one test for
+/// each test it runs (ruling 52). A run of several tests that passes it is retried test by test (an unknown result);
+/// a run of one test that passes it is that test's error, saying it is slow, whatever its trace left unfinished.
 pub fn execute(
     ctx: &Execution<'_>,
     case: &TestCase,
@@ -31,7 +34,7 @@ pub fn execute(
     command: Command,
     classify: impl FnOnce(super::TraceInputs<'_>) -> Result<(), String>,
 ) -> Result<TestRun, RunError> {
-    let Command { program, args, cwd, mut env, mut rows, mut graph } = command;
+    let Command { program, cases, args, cwd, mut env, mut rows, mut graph } = command;
     rows.push(ctx.evaluator.now(DECL, "platform"));
     let keep = session::inherited(&ctx.config.caller_env, matches!(case.kind, TestKind::Pytest { .. }));
     for var in session::common(&ctx.config.caller_env) {
@@ -40,7 +43,11 @@ pub fn execute(
     if cfg!(target_os = "macos") && ctx.tools.is_some() && !env.iter().any(|(name, _)| name == "JIN_SYSTEM_TOOLS") {
         env.push(("JIN_SYSTEM_TOOLS".into(), IN_PLACE.join(":")));
     }
-    let mut run = ctx.tracer.trace(&program, &args, &cwd, &keep, &env, TEST_DEADLINE, ctx.tools);
+    let mut run = ctx.tracer.trace(&program, &args, &cwd, &keep, &env, TEST_DEADLINE * cases.max(1) as u32, ctx.tools);
+    let stopped = run.over_limit && run.code.is_none();
+    if stopped && cases > 1 {
+        return Err(RunError::unknown(&case.id));
+    }
     ctx.register_utilities(&mut run, &mut rows);
     let mut causes = Vec::new();
     for entry in &run.unseen {
@@ -57,6 +64,10 @@ pub fn execute(
         return Err(RunError::Fatal(error));
     }
     let (outcome, why) = match (&case.kind, run.code) {
+        _ if stopped => ("error".to_string(), format!(
+            "it ran past the {} s limit on one test and was stopped: the test is slow. Make it faster, or split it.",
+            TEST_DEADLINE.as_secs()
+        )),
         (_, None) => ("error".to_string(), run.why.clone()),
         (TestKind::Pytest { .. }, code) => pytest_outcome(code, &run.output),
         (TestKind::Cargo { name, .. }, code) => cargo_outcome(code, &run.output, name),
@@ -84,8 +95,10 @@ pub fn execute(
             error
         }
     });
-    super::check::observations(&case.id, &causes, scan_error, &run.leftovers, edited.as_deref(), refusal,
-        || super::changes::snapshot(ctx, &inputs, edited.as_deref()))?;
+    if !stopped {
+        super::check::observations(&case.id, &causes, scan_error, &run.leftovers, edited.as_deref(), refusal,
+            || super::changes::snapshot(ctx, &inputs, edited.as_deref()))?;
+    }
     let leftovers = read.outputs.into_iter()
         .filter(|name| ctx.evaluator.now(cjin_rows::STAT, name).hash != cjin_rows::ABSENT)
         .collect();

@@ -1,6 +1,9 @@
 //! The size of a proof, said before anything runs (ruling 48).
 use crate::prove::{Decision, Run};
+use crate::scope::within;
 use crate::spare::listed_tests;
+use crate::stored::stored;
+use cjin_cases::TestCase;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// What a proof would run: how many tests, the milliseconds stored durations give and how many have none, the test
@@ -36,23 +39,31 @@ impl Run<'_> {
         Ok(size.line(false))
     }
 
-    /// The same said with `--plan`, from what is known without listing or building: the tests the stored listings
-    /// name in each picked file (every test of the node, for a full run), and the files no stored listing names a
-    /// test of, whose count is not yet known.
+    /// The same said with `--plan`, from what is known without listing or building: the tests the current stored
+    /// listings name in each picked file (for a full run, every test of the node and level they name, product files
+    /// included), less those a stored result answers; and the files, or with a full run the nodes, no current stored
+    /// listing covers, whose count is not yet known.
     pub(crate) fn plan_size(&self) -> Result<String, String> {
         let world = self.world;
         let mut size = Size::default();
         for (id, level) in &self.order {
             let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())) else { continue };
-            let mut files: Vec<(String, Vec<String>)> = picked.files.iter().chain(&picked.uncertain).map(|(f, w)| (f.clone(), w.clone())).collect();
-            if let Some(all) = &picked.all {
-                let owned = self.scope.declared.keys().filter(|f| self.scope.owns(id, level, f));
-                files.extend(owned.map(|f| (f.clone(), vec![all.clone()])));
-            }
             let mut tests: BTreeMap<String, Vec<String>> = BTreeMap::new();
-            for (file, why) in files {
-                let Some(known) = listed_tests(world, &self.scope, id, &file)? else {
-                    size.unknown.insert(file);
+            if let Some(all) = &picked.all {
+                match self.current_tests(id, level)? {
+                    Some(known) => {
+                        for test in known {
+                            tests.entry(test).or_insert_with(|| vec![all.clone()]);
+                        }
+                    }
+                    None => {
+                        size.unknown.insert(format!("{id} {level}"));
+                    }
+                }
+            }
+            for (file, why) in picked.files.iter().chain(&picked.uncertain) {
+                let Some(known) = listed_tests(world, &self.scope, id, file)? else {
+                    size.unknown.insert(file.clone());
                     continue;
                 };
                 for test in known {
@@ -62,21 +73,60 @@ impl Run<'_> {
             for (test, why) in &picked.ids {
                 tests.entry(test.clone()).or_insert_with(|| why.clone());
             }
-            let ids: Vec<String> = tests.keys().cloned().collect();
-            let durations = world.store.registrations_of(&ids)?.duration_ms;
-            for (test, why) in &tests {
+            let mut cases = Vec::new();
+            let mut files = BTreeMap::new();
+            for (test, why) in tests {
+                let Some(case) = world.config.runners.iter().find_map(|runner| TestCase::parse(&test, runner)) else { continue };
+                files.insert(test.clone(), crate::write::file_of(world, &test)?.unwrap_or_default());
+                cases.push((case, why));
+            }
+            let changed = self.scope.changed.get(&(id.clone(), level.clone())).cloned().unwrap_or_default();
+            let judged = stored(world, &self.scope, id, level, &changed, cases, &files, false)?;
+            for ((case, why), ms) in judged.to_run.iter().zip(&judged.estimates) {
                 size.tests += 1;
-                match durations.get(test) {
+                match ms {
                     Some(ms) => size.ms += ms,
                     None => size.without += 1,
                 }
-                let file = crate::write::file_of(world, test)?.unwrap_or_default();
+                let file = files.get(&case.id).cloned().unwrap_or_default();
                 for selecting in self.selecting(id, level, &file, why)? {
                     *size.by_file.entry(selecting).or_default() += 1;
                 }
             }
         }
         Ok(size.line(true))
+    }
+
+    /// Every test of node `id` at `level` the current stored listings of the runner roots sharing files with it name
+    /// (a pytest root's listing of the node's paths inside it counts for the root); None when one such root has no
+    /// current stored listing.
+    fn current_tests(&self, id: &str, level: &str) -> Result<Option<BTreeSet<String>>, String> {
+        let world = self.world;
+        let current = |row: &cjin_rows::Row| world.rows.current(row);
+        let mut known = BTreeSet::new();
+        for runner in &world.config.runners {
+            for root in runner.roots.iter().filter(|root| self.scope.overlaps(id, &root.path)) {
+                let mut sources = vec![root.path.clone()];
+                sources.extend(self.scope.node(id).paths.iter().filter(|p| within(std::slice::from_ref(&root.path), p)).cloned());
+                let mut found = false;
+                for source in sources {
+                    let Some(inventory) = cjin_discovery::matching_inventory(world.store, &format!("{}:{source}", runner.name), &current)? else {
+                        continue;
+                    };
+                    found = true;
+                    for test in inventory.tests {
+                        let Some(file) = crate::write::file_of(world, &test)? else { continue };
+                        if self.scope.owns(id, level, &file) || self.scope.owns_product(id, level, &file) {
+                            known.insert(test);
+                        }
+                    }
+                }
+                if !found {
+                    return Ok(None);
+                }
+            }
+        }
+        Ok(Some(known))
     }
 
     /// The changed files that selected a test of `file` in node `id` at `level`, from why it was picked: the file
@@ -118,8 +168,8 @@ impl Size {
         if !self.unknown.is_empty() {
             let names: Vec<&str> = self.unknown.iter().take(5).map(String::as_str).collect();
             let more = if self.unknown.len() > 5 { format!(" and {} more", self.unknown.len() - 5) } else { String::new() };
-            line.push_str(&format!(", and the tests of {} files no stored listing names ({}{more}): their count is not yet \
-                known, as --plan lists and builds nothing", self.unknown.len(), names.join(", ")));
+            line.push_str(&format!(", and the tests of {} files or nodes no current stored listing covers ({}{more}): their \
+                count is not yet known, as --plan lists and builds nothing", self.unknown.len(), names.join(", ")));
         }
         let mut by_file: Vec<(&String, &usize)> = self.by_file.iter().collect();
         by_file.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));

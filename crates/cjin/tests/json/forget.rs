@@ -69,8 +69,6 @@ fn forget_needs_every_claim_the_newest_result_carries_before_it_combines_results
     for (key, rows, outcome) in [("older", vec![a.clone()], "pass"), ("newer", vec![a, b], "fail")] {
         let run = SavedRun { test, key, rows: &rows, duration_ms: 1, platform: "p", outcome, output: "", caller: "test", group: None };
         db.save_run(&run).unwrap();
-        // The store tells the newest registration by its millisecond: two saves in one would tie.
-        std::thread::sleep(std::time::Duration::from_millis(5));
     }
     drop(db);
     let out = forget(&fixture, test);

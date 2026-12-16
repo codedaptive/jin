@@ -36,7 +36,7 @@ impl Pytest<'_> {
             ctx,
             case,
             started,
-            Command { program: python, args, cwd: ctx.evaluator.top().to_owned(), env: python_env(ctx), rows: Vec::new(), graph: None },
+            Command { program: python, cases: cases.len(), args, cwd: ctx.evaluator.top().to_owned(), env: python_env(ctx), rows: Vec::new(), graph: None },
             |trace| {
                 code = trace.code;
                 scans::read(&scans, trace, &mut reports, ctx)

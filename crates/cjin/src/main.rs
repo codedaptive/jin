@@ -6,7 +6,12 @@ mod context;
 mod prove;
 mod runners;
 mod verbs;
+
+/// When this process started: `prove --within` counts from here (ruling 49).
+pub(crate) static STARTED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+
 fn main() {
+    STARTED.get_or_init(std::time::Instant::now);
     let args: Vec<String> = std::env::args().skip(1).collect();
     let code = verbs::dispatch(&args);
     std::process::exit(code);

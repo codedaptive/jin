@@ -53,6 +53,7 @@ fn a_shared_root_is_listed_no_wider_than_the_zone() {
 fn an_uncertain_file_whose_listed_tests_qualify_is_left_alone_before_anything_is_listed() {
     let mut repo = Repo::new();
     repo.zones = vec![("c".into(), vec!["c".into()])];
+    repo.listing_rows = true;
     repo.roots.push("c/tests".into());
     for map in [&mut repo.states, &mut repo.base] {
         map.extend([("c/lib.py".to_string(), "1".to_string()), ("c/tests/test_c.py".to_string(), "1".to_string())]);

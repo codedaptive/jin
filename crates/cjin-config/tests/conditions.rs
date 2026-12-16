@@ -50,6 +50,18 @@ fn zones_are_named_and_hold_distinct_plain_paths() {
         let error = config_from_text(text, "jin.toml".as_ref()).unwrap_err();
         assert!(error.contains(needle), "{text}: {error}");
     }
+    for (text, needle) in [
+        ("[[zone]]\nname='a'\npaths=['./x']\n[[zone]]\nname='b'\npaths=['x/']", "belongs to one zone"),
+        ("[[zone]]\nname='a'\npaths=['x']\n[[zone]]\nname='b'\npaths=['x//y']", "belongs to one zone"),
+        ("[[zone]]\nname='a'\npaths=['x/./y', 'x/y']", "belongs to one zone"),
+        ("[[zone]]\nname='a'\npaths=['.']", "relative to the repository"),
+        ("[[zone]]\nname='a'\npaths=['x/../y']", "relative to the repository"),
+    ] {
+        let error = config_from_text(text, "jin.toml".as_ref()).unwrap_err();
+        assert!(error.contains(needle), "paths are compared as normal_path writes them: {text}: {error}");
+    }
+    let written = config_from_text("[[zone]]\nname='a'\npaths=['./x/']", "jin.toml".as_ref()).unwrap();
+    assert_eq!(written.zones[0].paths, ["x"]);
     let neighbours = "[[zone]]\nname='a'\npaths=['x']\n[[zone]]\nname='b'\npaths=['xy']";
     assert!(config_from_text(neighbours, "jin.toml".as_ref()).is_ok());
 }

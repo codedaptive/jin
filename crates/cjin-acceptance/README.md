@@ -1,7 +1,7 @@
 # cjin acceptance
 
 These program tests call the release binary through its command line. Each case
-creates and removes its own Git repository and Jin state. Cargo fixtures share a build target. Only
+creates and removes its own Git repository and Jin state. Each Cargo fixture has its own build folder (Jin never waits for another cjin on a shared one). Only
 those disposable repositories receive Git commits. No test opens Jin's store.
 
 Run from the workspace root on the worker Mac with Git, Cargo and pytest for

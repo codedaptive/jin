@@ -28,13 +28,11 @@ impl Launch {
         self.unit(a) == self.unit(b)
     }
 
-    /// The time the run of `unit` needs, saving included: its tests' stored durations together, half again, and half a
-    /// second; or the 30-second limit on a run when one of them has no stored duration or that is more. A run cannot
-    /// take longer than the limit.
+    /// The time the run of `unit` needs, saving included: the 30-second limit on each of its tests (ruling 52), which
+    /// no run of it can pass, and the time a save takes. A stored duration is an estimate and cannot promise a bound
+    /// (ruling 49).
     pub(super) fn need(&self, unit: &[&TestCase]) -> Duration {
-        let known: Option<i64> = unit.iter().map(|case| self.durations.get(&case.id).copied()).sum();
-        let run = known.map_or(TEST_DEADLINE, |ms| (Duration::from_millis(ms.max(0) as u64 * 3 / 2) + Duration::from_millis(500)).min(TEST_DEADLINE));
-        run + SAVE
+        TEST_DEADLINE * unit.len().max(1) as u32 + SAVE
     }
 
     /// The time the first file run of `cases` needs (`need`), or none when there is no case.
