@@ -49,15 +49,23 @@ pub struct Cargo<'a> {
     access: std::sync::RwLock<()>,
     builds: Mutex<HashMap<String, Result<CargoBuild, String>>>,
     metadata: Mutex<HashMap<PathBuf, Arc<serde_json::Value>>>,
+    listing_only: bool,
 }
 impl<'a> Cargo<'a> {
     /// Starts with empty build and metadata caches.
     pub fn new(ctx: Execution<'a>, visible: &'a BTreeSet<String>) -> Self {
-        Self { ctx, visible, parallel: Default::default(), access: Default::default(), reads: None, outputs: Mutex::default(), builds: Mutex::default(), metadata: Mutex::default() }
+        Self { ctx, visible, parallel: Default::default(), access: Default::default(), reads: None, outputs: Mutex::default(), builds: Mutex::default(), metadata: Mutex::default(), listing_only: false }
     }
     /// Use the repository's compilation evidence for harnesses and products alike.
     pub fn with_build_reads(mut self, reads: &'a (dyn cjin_store::BuildReads + Sync)) -> Self {
         self.reads = Some(reads);
+        self
+    }
+    /// Builds only what listing the tests needs (ruling 70): the test targets, untraced, with no example and no
+    /// doctest; a doctest is never listed. For `cjin init`, which runs nothing.
+    pub fn listing_only(mut self) -> Self {
+        self.listing_only = true;
+        self.reads = None;
         self
     }
 }
@@ -87,7 +95,7 @@ impl Runner for Cargo<'_> {
             }
             rows.extend(rows_from_dep_info(&binary.with_extension("d"), &build.workspace, &build.target_dir, ctx.evaluator)?);
         }
-        if build.has_lib {
+        if build.has_lib && !self.listing_only {
             let names = build.doc_names(ctx.evaluator.top(), root).map_err(|e| pending(e, tests.clone()))?;
             tests.extend(names.iter().map(|name| format!("{}:{root}/doc/lib::{name}", runner.name)));
         }

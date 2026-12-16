@@ -21,16 +21,28 @@ impl<'a> Runners<'a> {
         ting: &'a (dyn cjin_ting::Ting + Sync),
         jobs: usize,
     ) -> Self {
-        let execution = cjin_execution::Execution {
-            config: &ctx.config,
-            tracked: &ctx.tracked,
-            evaluator: &ctx.evaluator,
-            state: &ctx.state,
-            tools: ctx.tools.as_deref(),
-            tracer: &cjin_tracer_procio::Procio,
-            events: Some(events),
-        };
+        let execution = execution(ctx, events);
         Self { cargo: Cargo::new(execution, &ctx.visible).with_build_reads(reads), python: Pytest(execution), swift: Swift::new(execution, &ctx.visible, Some(ting), jobs) }
+    }
+
+    /// The runners of `cjin init`, which lists tests and runs none: a Cargo package's test targets are built untraced,
+    /// with no example and no doctest (ruling 70).
+    pub(crate) fn for_listing(ctx: &'a Context, events: &'a (dyn Fn(std::time::SystemTime) -> (BTreeSet<String>, bool) + Sync),
+        ting: &'a (dyn cjin_ting::Ting + Sync)) -> Self {
+        let execution = execution(ctx, events);
+        Self { cargo: Cargo::new(execution, &ctx.visible).listing_only(), python: Pytest(execution), swift: Swift::new(execution, &ctx.visible, Some(ting), 1) }
+    }
+}
+
+fn execution<'a>(ctx: &'a Context, events: &'a (dyn Fn(std::time::SystemTime) -> (BTreeSet<String>, bool) + Sync)) -> cjin_execution::Execution<'a> {
+    cjin_execution::Execution {
+        config: &ctx.config,
+        tracked: &ctx.tracked,
+        evaluator: &ctx.evaluator,
+        state: &ctx.state,
+        tools: ctx.tools.as_deref(),
+        tracer: &cjin_tracer_procio::Procio,
+        events: Some(events),
     }
 }
 

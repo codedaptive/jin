@@ -70,3 +70,4 @@ image, entitlements and both forms of location-dependent load commands.
 | `load_config` | Ruling 67: Jin 1's form is refused with the steps to move it; ruling 63: no levels is refused with the line | `r67_a_jin_1_file_is_refused_with_the_steps_and_r63_no_levels_with_the_line` |
 | `prove --within` | Ruling 61: a first bounded proof with no stored durations runs its tests; the bound has nothing added | `r61_a_first_bounded_proof_with_no_stored_durations_runs_its_tests`, `the_bound_holds_through_a_ting_call_that_never_ends` |
 | `init` | Rulings 62 to 65: see the trial cases | `cjin-acceptance: trial::*` |
+| `init` | Ruling 70: Ting is asked in batches (a number of questions that grows with the logarithm of the largest zone, never one per test file); the number of test files measured is said first and progress at least every 30 s; a Cargo package is listed from an untraced build of its test targets alone | `r70_init_asks_ting_in_batches_and_says_what_it_measures` |

@@ -53,7 +53,7 @@ impl Cargo<'_> {
         }
         let out = self.compile(workspace, &meta, &ids)?;
         self.outputs.lock().unwrap_or_else(|e| e.into_inner()).collect(self, workspace, &meta, &out)?;
-        let mut docs = super::list_doctests::list_doctests(workspace, &packages, &meta, self.ctx.evaluator.top());
+        let mut docs = if self.listing_only { None } else { super::list_doctests::list_doctests(workspace, &packages, &meta, self.ctx.evaluator.top()) };
         for root in wanted {
             let mut build = build_of(self, root, &out)?;
             build.doctests = docs.as_mut().and_then(|docs| docs.remove(root));

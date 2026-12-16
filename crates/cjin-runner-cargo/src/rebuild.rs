@@ -21,10 +21,13 @@ impl Cargo<'_> {
         let manifest = workspace.join("Cargo.toml").display().to_string();
         let mut args = ["build", "--profile", "test", "--tests", "--bins", "--examples", "--keep-going",
             "--message-format=json", "--manifest-path", &manifest].map(String::from).to_vec();
+        if self.listing_only {
+            args.retain(|arg| arg != "--bins" && arg != "--examples");
+        }
         for package in packages {
             args.extend(["-p".to_string(), package.clone()]);
         }
-        if super::library::has_library(meta, packages) {
+        if super::library::has_library(meta, packages) && !self.listing_only {
             args.push("--lib".into());
         }
         if self.reads.is_none() {

@@ -29,7 +29,7 @@ fn init(top: &Path) -> Output {
             command.env(var, value);
         }
     }
-    command.current_dir(top).env_remove("CJIN_CONFIG").arg("init").output().unwrap()
+    command.current_dir(top).env_remove("CJIN_CONFIG").env("CARGO_TARGET_DIR", top.join("target")).arg("init").output().unwrap()
 }
 
 #[test]
@@ -156,7 +156,8 @@ fn undeclared(top: &Path) -> String {
             command.env(var, value);
         }
     }
-    let out = command.current_dir(top).env_remove("CJIN_CONFIG").args(["init", "--undeclared"]).output().unwrap();
+    let out = command.current_dir(top).env_remove("CJIN_CONFIG").env("CARGO_TARGET_DIR", top.join("target")).args(["init", "--undeclared"])
+        .output().unwrap();
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
@@ -198,4 +199,55 @@ fn init_takes_test_files_from_the_runners_listing_and_never_changes_a_zone_that_
     assert!(text.contains("\n    shop\ttests/test_cart.py\n"), "{text}");
     assert_eq!(String::from_utf8_lossy(&lines.stdout), "tests/test_more.py\t# codechi:test rit\n",
         "a file holding no test was listed, or a test was missed: {}", String::from_utf8_lossy(&lines.stderr));
+}
+
+fn commit_all(top: &Path) {
+    for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
+        assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
+    }
+}
+
+/// Ruling 70: `cjin init --undeclared` asks Ting in batches, a number of questions that grows with the logarithm of a
+/// zone's size and never one per test file, and says first how many test files it will measure.
+#[test]
+fn r70_init_asks_ting_in_batches_and_says_what_it_measures() {
+    let dir = tempfile::tempdir().unwrap();
+    let tools = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    let n = 24;
+    write(top, "Cargo.toml", "[workspace]\nmembers = [\"crates/a\"]\nresolver = \"2\"\n");
+    write(top, "crates/a/Cargo.toml", "[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2021\"\n");
+    let modules: String = (0..n).map(|i| format!("pub mod m{i};\n")).collect();
+    write(top, "crates/a/src/lib.rs", &modules);
+    for i in 0..n {
+        write(top, &format!("crates/a/src/m{i}.rs"), &format!("pub fn f{i}() -> u32 {{\n    {i}\n}}\n"));
+        write(top, &format!("crates/a/tests/t{i}.rs"), &format!("#[test]\nfn t{i}() {{\n    assert_eq!(a::m{i}::f{i}(), {i});\n}}\n"));
+    }
+    write(top, "jin.toml", "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"rs\"\nkind = \"cargo\"\nroots = [\"crates/a\"]\n\n\
+        [[zone]]\nname = \"a\"\npaths = [\"crates/a\"]\n");
+    std::fs::write(top.join(".gitignore"), ".ccting/\ntarget/\n").unwrap();
+    commit_all(top);
+    let log = tools.path().join("calls");
+    let wrapper = tools.path().join("ccting");
+    std::fs::write(&wrapper, format!("#!/bin/sh\necho \"$1\" >> {}\nexec {} \"$@\"\n", log.display(), ting())).unwrap();
+    std::fs::set_permissions(&wrapper, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let before = serving();
+    let indexed = Command::new(ting()).arg("init").arg(top).output().unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_cjin"));
+    for (var, value) in [("RUSTUP_HOME", option_env!("RUSTUP_HOME")), ("RUSTUP_TOOLCHAIN", option_env!("RUSTUP_TOOLCHAIN"))] {
+        if let Some(value) = value {
+            command.env(var, value);
+        }
+    }
+    let out = command.current_dir(top).env_remove("CJIN_CONFIG").env("CARGO_TARGET_DIR", top.join("target")).env("CJIN_CCTING", &wrapper)
+        .args(["init", "--undeclared"]).output().unwrap();
+    if !before && serving() {
+        Command::new(ting()).args(["daemon", "--stop"]).output().unwrap();
+    }
+    assert!(indexed.status.success(), "{indexed:?}");
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert_eq!(String::from_utf8_lossy(&out.stdout).lines().count(), n, "{out:?}");
+    let asked = std::fs::read_to_string(&log).unwrap_or_default().lines().filter(|l| *l == "affected").count();
+    assert!(asked <= 14, "init asked Ting {asked} questions about {n} test files: not in batches");
+    assert!(String::from_utf8_lossy(&out.stderr).contains(&format!("measuring {n} test files")), "{out:?}");
 }
