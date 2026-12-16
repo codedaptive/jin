@@ -3,7 +3,6 @@
 use super::build_cargo::cargo;
 use serde_json::Value;
 use std::collections::BTreeMap;
-use std::io::Read;
 use std::path::Path;
 use std::process::Command;
 
@@ -33,9 +32,12 @@ pub(super) fn list_doctests(
     if lib_to_root.is_empty() {
         return Some(BTreeMap::new());
     }
-    let (mut reader, writer) = std::io::pipe().ok()?;
+    let (reader, writer) = std::io::pipe().ok()?;
     let mut command = Command::new(cargo());
     command.envs(super::rebuild::build_env());
+    if let Some(target) = meta["target_directory"].as_str() {
+        command.env("CARGO_TARGET_DIR", target);
+    }
     command.args(["test", "--doc", "--no-fail-fast", "--manifest-path"]).arg(workspace.join("Cargo.toml"));
     for name in selected {
         command.args(["-p", name]);
@@ -45,12 +47,9 @@ pub(super) fn list_doctests(
     command.stdin(std::process::Stdio::null());
     let mut child = cjin_runner::own_group(&mut command).spawn().ok()?;
     drop(command);
-    let read = std::thread::spawn(move || {
-        let mut text = String::new();
-        reader.read_to_string(&mut text).map(|_| text)
-    });
+    let pipes = cjin_runner::Pipes::merged(reader);
     let status = cjin_runner::wait_bounded(&mut child, cjin_runner::build_limit().0).ok()?;
-    let text = read.join().ok()?.ok()?;
+    let text = String::from_utf8(pipes.finish().0).ok()?;
     if !status?.success() {
         return None;
     }

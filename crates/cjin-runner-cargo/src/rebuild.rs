@@ -32,12 +32,9 @@ impl Cargo<'_> {
         }
         if self.reads.is_none() {
             let args: Vec<_> = args.iter().map(String::as_str).collect();
-            let output = super::run_command::run_command(&cargo(), &args, self.ctx.evaluator.top())?;
+            let output = super::run_command::run_command_in(&cargo(), &args, self.ctx.evaluator.top(), &self.target_env())?;
             return super::library::archives(&output, None);
         }
-        let target = meta["target_directory"].as_str().ok_or("missing Cargo target directory")?;
-        holds_checkout(Path::new(target), self.ctx.evaluator.top())?;
-        self.outputs.lock().unwrap_or_else(|e| e.into_inner()).reserve(Path::new(target), self.ctx.evaluator.top())?;
         let mut cleaned = BTreeSet::new();
         loop {
             let started = SystemTime::now();
@@ -50,6 +47,7 @@ impl Cargo<'_> {
                 return Ok(trace.output);
             }
             let mut clean = std::process::Command::new(cargo());
+            clean.envs(self.target_env());
             clean.current_dir(self.ctx.evaluator.top()).args(["clean", "--profile", "test", "--manifest-path", &manifest]);
             for package in missing {
                 if !cleaned.insert(package.clone()) {
@@ -66,7 +64,8 @@ impl Cargo<'_> {
         keep.retain(|key| !WRAPPERS.contains(&key.as_str()));
         keep.extend(["CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "CARGO_NET_OFFLINE", "CARGO_BUILD_TARGET",
             "CARGO_INCREMENTAL", "SDKROOT", "MACOSX_DEPLOYMENT_TARGET"].map(String::from));
-        let env = build_env();
+        let mut env = build_env();
+        env.extend(self.target_env());
         let (limit, bounded) = cjin_runner::build_limit();
         let trace = self.ctx.tracer.trace(&cargo(), args, self.ctx.evaluator.top(), &keep, &env, limit, self.ctx.tools);
         if bounded && trace.over_limit {

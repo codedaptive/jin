@@ -1,6 +1,7 @@
 // codechi:test rit
 //! Product locking: of two independent proofs that publish programs to the same Cargo target, the second never waits
-//! (ruling 50): it refuses, naming the one that holds the target and the two ways out.
+//! (ruling 50) and is never refused: it builds in a folder of its own, says so naming the one that holds the target,
+//! and runs its tests, so two writers each record their own results (the k10 review).
 use super::*;
 use std::fs;
 use std::process::{Child, Stdio};
@@ -8,13 +9,13 @@ use std::time::Duration;
 
 const MAIN: &str = r#"fn main() { print!("v1-{}", env!("CARGO_PKG_NAME")); }"#;
 
-/// A package with a program and a test that launches it; with `pause` present the test says it started (`ready`)
-/// and waits until `pause` is gone.
+/// A package with a program and a test that launches it; with its `pause-<name>` present the test says it started
+/// (`ready-<name>`) and waits until that file is gone.
 fn project(name: &str, scratch: &std::path::Path) -> Repo {
     let repo = Repo::cargo(&[name], "");
     repo.package(name, &format!("[[bin]]\nname='{name}'\npath='src/main.rs'\ntest=false"));
     repo.write(&format!("{name}/src/main.rs"), MAIN);
-    let (pause, ready) = (scratch.join("pause"), scratch.join(format!("ready-{name}")));
+    let (pause, ready) = (scratch.join(format!("pause-{name}")), scratch.join(format!("ready-{name}")));
     repo.write(&format!("{name}/tests/launch.rs"), &format!(r#"
 #[test] fn test_launch() {{
     if std::path::Path::new({pause:?}).exists() {{
@@ -48,7 +49,7 @@ fn wait_for(child: &mut Child, check: impl Fn() -> bool) {
 }
 
 #[test]
-fn a_second_proof_on_a_held_target_refuses_and_names_the_holder() {
+fn a_second_proof_on_a_held_target_builds_in_a_folder_of_its_own_and_names_the_holder() {
     let scratch = tempfile::tempdir().unwrap();
     let mut first = project("lockfirst", scratch.path());
     let mut second = project("locksecond", scratch.path());
@@ -61,7 +62,7 @@ fn a_second_proof_on_a_held_target_refuses_and_names_the_holder() {
         let text = fs::read_to_string(repo.root.join(&test)).unwrap();
         repo.write(&test, &format!("{text}\n// edited\n"));
     }
-    let pause = scratch.path().join("pause");
+    let pause = scratch.path().join("pause-lockfirst");
     fs::write(&pause, "").unwrap();
     let mut holder = start(&first, &scratch.path().join("holder"));
     wait_for(&mut holder, || scratch.path().join("ready-lockfirst").exists());
@@ -70,10 +71,11 @@ fn a_second_proof_on_a_held_target_refuses_and_names_the_holder() {
     let waited = started.elapsed();
     fs::remove_file(&pause).unwrap();
     let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {out:?}"));
-    assert_eq!(out.status.code(), Some(3), "{report}");
-    let refusal = report["refusal"].as_str().unwrap_or_default();
-    let holder_note = format!("cjin {} in {}", holder.id(), first.root.canonicalize().unwrap().display());
-    assert!(refusal.contains(&holder_note) && refusal.contains("CARGO_TARGET_DIR"), "{refusal}");
+    assert_eq!(out.status.code(), Some(0), "{report}");
+    assert_eq!(report["ran"], 1, "{report}");
+    let holder_note = format!("is in use by cjin {} in {}", holder.id(), first.root.canonicalize().unwrap().display());
+    let said = report["findings"].as_array().into_iter().flatten().filter_map(|f| f.as_str()).any(|f| f.contains(&holder_note) && f.contains("a folder of its own"));
+    assert!(said, "{report}");
     assert!(waited < Duration::from_secs(60), "the second proof waited {waited:?}");
     let out = holder.wait_with_output().unwrap();
     assert_eq!(out.status.code(), Some(0), "{out:?}");

@@ -30,6 +30,8 @@ impl Pytest<'_> {
             "-q".into(),
         ];
         args.extend(nodes);
+        let failed = std::path::PathBuf::from(format!("{}.failed", scans.display()));
+        let _ = std::fs::remove_file(&failed);
         let mut reports = results::Reports::new();
         let mut code = None;
         let result = execute(
@@ -41,7 +43,19 @@ impl Pytest<'_> {
                 code = trace.code;
                 scans::read(&scans, trace, &mut reports, ctx)
             },
-        )?;
-        results::split(cases, reports, code, result)
+        );
+        let early = results::read_failed(&failed);
+        let _ = std::fs::remove_file(&failed);
+        match result {
+            Ok(run) => {
+                for (node, report) in early {
+                    reports.entry(node).or_insert(report);
+                }
+                results::split(cases, reports, code, run)
+            }
+            Err(RunError::Fatal(error)) => Err(RunError::Fatal(error)),
+            Err(error) if cases.len() > 1 => Err(results::early(cases, &early).unwrap_or(error)),
+            Err(error) => Err(error),
+        }
     }
 }

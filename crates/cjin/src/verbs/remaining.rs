@@ -61,8 +61,9 @@ pub(crate) fn remaining(config: &JinConfig, file: &str, top: &std::path::Path) -
     steps
 }
 
-/// The Swift steps for `file` (in `folder`, named `stem`): SwiftPM builds a test file only inside a test target's
-/// folder, as the package's own description gives it (`swift package dump-package` of the nearest `Package.swift` at or
+/// The Swift steps for `file` (in `folder`, named `stem`): SwiftPM builds a test file only as a source of a test target
+/// (inside its folder, not excluded, among the sources it lists when it lists them), as the package's own description
+/// gives it (`swift package dump-package` of the nearest `Package.swift` at or
 /// above the file, inside a root of a swift runner); and Jin asks Ting where each listed test is declared (ruling 58),
 /// so each test function is declared once.
 fn swift_steps(config: &JinConfig, file: &str, folder: &str, stem: &str, top: &std::path::Path) -> Vec<String> {
@@ -82,22 +83,28 @@ fn swift_steps(config: &JinConfig, file: &str, folder: &str, stem: &str, top: &s
     match (runner, found) {
         (Some(runner), Some(root)) => {
             let scratch = crate::context::state_folder().unwrap_or_else(|_| std::env::temp_dir()).join("swift-new-test");
-            match cjin_runner_swift::units(top, std::slice::from_ref(&root), runner.program.as_deref(), &scratch) {
-                Ok(units) => {
-                    let tests: Vec<(String, String)> = units.into_iter().filter(|(_, _, _, test)| *test).map(|(name, folder, _, _)| (name, folder)).collect();
-                    match tests.iter().filter(|(_, f)| cjin_cases::path_within(f, file)).max_by_key(|(_, f)| f.len()) {
-                        Some((target, at)) => steps.push(format!(
-                            "SwiftPM builds it as part of test target {target} ({at}), as {}/Package.swift declares it.",
-                            if root.is_empty() { "." } else { &root }
+            match cjin_runner_swift::places(top, &root, runner.program.as_deref(), &scratch) {
+                Ok(places) => {
+                    let tests: Vec<&cjin_runner_swift::Place> = places.iter().filter(|p| p.test).collect();
+                    let shown = if root.is_empty() { "." } else { root.as_str() };
+                    let near = tests.iter().filter(|p| cjin_cases::path_within(&p.folder, file)).max_by_key(|p| p.folder.len());
+                    match (tests.iter().filter(|p| p.holds(file)).max_by_key(|p| p.folder.len()), near) {
+                        (Some(place), _) => steps.push(format!(
+                            "SwiftPM builds it as part of test target {} ({}), as {shown}/Package.swift declares it.", place.name, place.folder
                         )),
-                        None if tests.is_empty() => steps.push(format!(
-                            "{}/Package.swift declares no test target: add a .testTarget(name: ..., dependencies: [...]) whose \
-                             folder holds {file} (Jin never changes an existing file).", if root.is_empty() { "." } else { &root }
+                        (None, Some(place)) => steps.push(format!(
+                            "Move it: {}/ is test target {}'s folder, but {shown}/Package.swift {} so SwiftPM never builds it there. \
+                             Put it where that target takes its sources from.", place.folder, place.name,
+                            if place.exclude.iter().any(|e| cjin_cases::path_within(e, file)) { "excludes it," } else { "lists that target's sources, and not this file," }
                         )),
-                        None => steps.push(format!(
+                        (None, None) if tests.is_empty() => steps.push(format!(
+                            "{shown}/Package.swift declares no test target: add a .testTarget(name: ..., dependencies: [...]) whose \
+                             folder holds {file} (Jin never changes an existing file)."
+                        )),
+                        (None, None) => steps.push(format!(
                             "Move it into a test target's folder: SwiftPM builds a test file only there, and {folder}/ is none \
-                             (test targets of {}/Package.swift: {}).", if root.is_empty() { "." } else { &root },
-                            tests.iter().map(|(name, f)| format!("{name} in {f}/")).collect::<Vec<_>>().join(", ")
+                             (test targets of {shown}/Package.swift: {}).",
+                            tests.iter().map(|p| format!("{} in {}/", p.name, p.folder)).collect::<Vec<_>>().join(", ")
                         )),
                     }
                 }

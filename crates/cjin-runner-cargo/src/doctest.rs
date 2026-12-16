@@ -1,6 +1,6 @@
 //! Select one listed rustdoc example before launching it.
 
-use super::{cargo, run_command::run_command, CargoBuild};
+use super::{cargo, run_command::run_command_in, CargoBuild};
 use std::path::Path;
 
 impl CargoBuild {
@@ -10,10 +10,11 @@ impl CargoBuild {
             return Ok(names.clone());
         }
         let manifest = top.join(root).join("Cargo.toml");
-        let out = run_command(
+        let out = run_command_in(
             &cargo(),
             &["test", "--doc", "--manifest-path", &manifest.to_string_lossy(), "--", "--list", "--format", "terse"],
             top,
+            &[("CARGO_TARGET_DIR".into(), self.target_dir.display().to_string())],
         )?;
         Ok(out.lines().filter_map(|l| l.strip_suffix(": test")).map(String::from).collect())
     }

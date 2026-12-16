@@ -30,6 +30,7 @@ fn report_distinguishes_ran_from_disputed_answers() {
         output: "bad".into(),
         result_id: "2".into(),
         rows: vec![],
+        reads: vec![],
         compiled: Default::default(),
         why: vec!["src/lib.rs".into()],
         duration_ms: 1000,
@@ -131,7 +132,7 @@ fn text_says_what_ran_then_what_was_answered_then_what_did_not_run_then_what_was
     let case = |id: &str| TestCase { id: id.into(), runner: "p".into(), kind: TestKind::Pytest { node: id.into() } };
     let ran = cjin_report::Ran {
         case: case("p:ran"), outcome: "pass".into(), why_error: String::new(), seconds: 0.1, result_id: "1".into(),
-        output: String::new(), rows: vec![], compiled: Default::default(), why: vec![], duration_ms: 100,
+        output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 100,
     };
     let answer = cjin_report::Answer { outcome: "pass".into(), result_id: "2".into(), message: String::new() };
     let report = Report {

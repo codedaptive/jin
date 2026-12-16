@@ -25,8 +25,9 @@ pub fn begin(ctx: &Execution<'_>) -> std::time::SystemTime {
     started
 }
 /// Runs a prepared test and refuses uncertain observations. The run's limit is the 30-second limit on one test for
-/// each test it runs (ruling 52). A run of several tests that passes it is retried test by test (an unknown result);
-/// a run of one test that passes it is that test's error, saying it is slow, whatever its trace left unfinished.
+/// each test it runs (ruling 52). A run that passes it is stopped and ends as an error saying it is slow, whatever its
+/// trace left unfinished, with all it printed: for a run of several tests the runner keeps each failure it reported and
+/// runs the rest again alone (ruling 73).
 pub fn execute(
     ctx: &Execution<'_>,
     case: &TestCase,
@@ -45,9 +46,6 @@ pub fn execute(
     }
     let mut run = ctx.tracer.trace(&program, &args, &cwd, &keep, &env, TEST_DEADLINE * cases.max(1) as u32, ctx.tools);
     let stopped = run.over_limit && run.code.is_none();
-    if stopped && cases > 1 {
-        return Err(RunError::unknown(&case.id));
-    }
     ctx.register_utilities(&mut run, &mut rows);
     let mut causes = Vec::new();
     for entry in &run.unseen {
@@ -103,17 +101,19 @@ pub fn execute(
     let leftovers = read.outputs.into_iter()
         .filter(|name| ctx.evaluator.now(cjin_rows::STAT, name).hash != cjin_rows::ABSENT)
         .collect();
+    let mut startup = std::collections::BTreeSet::new();
     if graph.is_none() && !shared.is_empty() {
         let members: Vec<_> = read.rows.iter()
             .filter(|r| r.kind == cjin_rows::STAT && shared.contains(&ctx.evaluator.top().join(&r.name)))
             .cloned().collect();
+        startup = members.iter().map(|r| (r.kind.clone(), r.name.clone())).collect();
         if !members.is_empty() {
             graph = Some((format!("{}:startup", case.runner), members));
         }
     }
-    let graph_rows = graph.as_ref().map(|g| g.1.as_slice()).unwrap_or_default();
-    let in_group: std::collections::BTreeSet<(String, String)> = graph_rows.iter().map(|r| (r.kind.clone(), r.name.clone())).collect();
-    rows.extend(read.rows.into_iter().filter(|r| !in_group.contains(&(r.kind.clone(), r.name.clone()))));
+    // A file the test opened while it ran stays a read even when it was also compiled in (ruling 69); only the startup
+    // probes gathered into a group of their own leave the reads.
+    rows.extend(read.rows.into_iter().filter(|r| !startup.contains(&(r.kind.clone(), r.name.clone()))));
     let group = graph.map(|(name, members)| {
         let row = cjin_rows::group_row(&name, &members);
         rows.push(row.clone());

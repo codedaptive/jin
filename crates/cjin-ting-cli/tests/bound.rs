@@ -47,3 +47,15 @@ fn r61_a_ting_call_stopped_at_the_bound_takes_every_process_it_started_with_it()
     }
     assert!(gone, "process {} that the call started outlived the bound", pid.trim());
 }
+
+/// A Ting call that ends but leaves a process holding its output open never holds Jin: its pipes are read a moment
+/// after it ends, not until they close.
+#[test]
+fn a_ting_call_that_leaves_its_output_open_does_not_hold_jin() {
+    let dir = tempfile::tempdir().unwrap();
+    let body = "cat > /dev/null\nsleep 30 &\necho '{\"changedFiles\": [], \"affectedTests\": []}'";
+    let ting = CliTing::new(script(dir.path(), body), dir.path());
+    let started = Instant::now();
+    let _ = ting.reach(&["a.rs".to_string()]);
+    assert!(started.elapsed() < Duration::from_secs(10), "the call held Jin {:?} after ccting ended", started.elapsed());
+}

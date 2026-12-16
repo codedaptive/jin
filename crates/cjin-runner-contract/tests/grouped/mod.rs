@@ -45,3 +45,28 @@ fn fake_keeps_group_results_in_request_order() {
     let fake = runner_fake::Fake { results: [(good.into(), Ok(run)), (bad.into(), Ok(failed))].into(), ..Default::default() };
     check_group(&fake, &config.runners[0], good, bad);
 }
+
+/// Ruling 73: a file run that ends before pytest reports every test (a test exits the interpreter) keeps the failure
+/// it reported, in its place; the test it never reported is left to run again alone.
+#[test]
+fn python_keeps_a_reported_failure_when_the_run_ends_early() {
+    fixture("pytest", &["sample/test_a.py"], |ctx| {
+        let top = ctx.evaluator.top();
+        std::fs::write(top.join("sample/test_a.py"), r#"
+import os
+def test_bad(): assert False, 'only_bad'
+def test_gone(): os._exit(3)
+"#).unwrap();
+        let config = &ctx.config.runners[0];
+        let bad = TestCase::parse("r:sample/test_a.py::test_bad", config).unwrap();
+        let gone = TestCase::parse("r:sample/test_a.py::test_gone", config).unwrap();
+        match cjin_runner_pytest::Pytest(ctx).run_file(&[&bad, &gone]) {
+            Err(RunError::Partial(kept)) => {
+                assert_eq!(kept[0].as_ref().map(|r| r.outcome.as_str()), Some("fail"), "{kept:?}");
+                assert!(kept[0].as_ref().is_some_and(|r| r.output.contains("only_bad")), "{kept:?}");
+                assert!(kept[1].is_none(), "{kept:?}");
+            }
+            other => panic!("the failure pytest reported was lost: {other:?}"),
+        }
+    });
+}

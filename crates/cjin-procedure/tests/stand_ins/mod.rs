@@ -204,7 +204,10 @@ impl Repo {
             let present = |f: &String| if self.states.contains_key(f) && !self.sparse.contains(f) { "f" } else { "-" };
             rows.extend(self.probes.get(test).into_iter().flatten().map(|f| Row::new(STAT, f.as_str(), present(f))));
             let group = self.compiled.get(test).map(|files| {
-                let members: Vec<Row> = files.iter().map(|f| Row::new(WT, f.as_str(), self.state(f))).collect();
+                let members: Vec<Row> = files.iter().map(|f| match self.outside.get(f) {
+                    Some(state) => Row::new(OUT, f.as_str(), state.as_str()),
+                    None => Row::new(WT, f.as_str(), self.state(f)),
+                }).collect();
                 let row = cjin_rows::group_row(&format!("build:{test}"), &members);
                 rows.push(row.clone());
                 (format!("build:{test}"), row.hash, members)

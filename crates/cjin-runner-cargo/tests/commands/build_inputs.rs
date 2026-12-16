@@ -58,7 +58,12 @@ fn script_run_storing(read: &str, expected: Option<&str>, stored: &[cjin_rows::R
     let runner = Cargo::new(ctx, ctx.tracked).with_build_reads(&store);
     let result = runner.run(&TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap());
     match expected {
-        Some(input) => assert!(result.unwrap().rows.contains(&evaluator.now(WT, input))),
+        Some(input) => {
+            let run = result.unwrap();
+            let built = run.group.as_ref().map(|(_, _, members)| members.clone()).unwrap_or_default();
+            assert!(built.contains(&evaluator.now(WT, input)), "a compiler input is not among what the test is built from: {built:?}");
+            assert!(!run.rows.contains(&evaluator.now(WT, input)), "a compiler input was taken for a read (ruling 69)");
+        }
         None => assert!(matches!(&result, Err(RunError::Fatal(e)) if e.contains(read)), "{result:?}"),
     }
 }

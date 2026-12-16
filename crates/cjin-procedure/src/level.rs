@@ -53,8 +53,8 @@ impl Run<'_> {
         self.run_files(&stored.to_run, &stored.estimates, stored.candidates.clone(), &stored.claims, report)?;
         if id != ROOT {
             for ran in &report.ran[ran..] {
-                let read: BTreeSet<String> = ran.rows.iter()
-                    .filter(|r| r.kind == WT && !ran.compiled.contains(&r.name) && !crate::scope::within(&self.scope.node(id).paths, &r.name))
+                let read: BTreeSet<String> = ran.reads.iter()
+                    .filter(|r| r.kind == WT && !crate::scope::within(&self.scope.node(id).paths, &r.name))
                     .map(|r| r.name.clone()).collect();
                 report.findings.extend(outside_reads(&self.scope, level, &ran.case.id, &read));
             }
@@ -80,11 +80,19 @@ impl Run<'_> {
         let mut rows: Vec<Row> = stored.rows.into_iter().flat_map(|(_, rows)| rows).collect();
         rows.extend(report.ran[ran..].iter().flat_map(|r| r.rows.iter().cloned()));
         let whole = picked.files.keys().cloned().collect();
-        let held = Held { results, whole, rows, children, full: picked.all.is_some() };
+        let (left_out, left_files) = self.left_out(id);
+        let held = Held { results, whole, rows, children, full: picked.all.is_some() && left_out == 0, left_out };
         match write(world, &self.scope, id, level, &changed, held, &files)? {
             Ok(rid) => {
                 let receipt = world.store.receipt(&rid).map_err(|e| format!("4:{e}"))?;
                 let count = receipt.as_ref().map_or(0, |r| r.tests.len());
+                if left_out > 0 {
+                    report.findings.push(format!(
+                        "{id} {level}: {left_out} listed tests in {left_files} files that declare no level were left out, so its \
+                         receipt stands only for the tests it holds (partial). Declare their level (cjin init --undeclared prints \
+                         each line) for a complete receipt."
+                    ));
+                }
                 if count == 0 {
                     report.findings.push(format!("{id} {level} holds with no test: none ran here and none holds a result; receipt {} written.", &rid[..12]));
                 } else {
@@ -98,6 +106,20 @@ impl Run<'_> {
                 Ok(Step::Blocked(format!("{level} did not hold in {id} (its receipt was refused: {why})")))
             }
         }
+    }
+
+    /// How many listed tests of node `id` were left out because their files declare no level, and in how many files:
+    /// those in its paths, or, for the repository node, every one listed. A receipt with any is partial (ruling 74).
+    fn left_out(&self, id: &str) -> (usize, usize) {
+        let mut tests = BTreeSet::new();
+        let mut files = BTreeSet::new();
+        for listed in self.listed.values().flatten().filter(|l| l.kind == crate::cases::FileKind::Undeclared) {
+            if id == ROOT || crate::scope::within(&self.scope.node(id).paths, &listed.file) {
+                tests.insert(&listed.case.id);
+                files.insert(&listed.file);
+            }
+        }
+        (tests.len(), files.len())
     }
 
     /// The picked tests of node `id` at `level` judged against their stored results, before anything runs: the
@@ -150,13 +172,22 @@ impl Run<'_> {
         let outcome = launch.run(world.store, world.platform, to_run, report, self.ask.jobs.max(1), ready, |unit| {
             let case = unit[0];
             let runner = config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
-            let mut runs = runners.runner(&runner.kind).run_file(unit)?;
-            for (run, case) in runs.iter_mut().zip(unit) {
+            let claim = |run: &mut cjin_runner::TestRun, case: &TestCase| {
                 run.rows.extend(claims.get(&case.id).into_iter().flatten().cloned());
                 run.rows.sort();
                 run.rows.dedup();
+            };
+            match runners.runner(&runner.kind).run_file(unit) {
+                Ok(mut runs) => {
+                    runs.iter_mut().zip(unit).for_each(|(run, case)| claim(run, case));
+                    Ok(runs)
+                }
+                Err(cjin_runner::RunError::Partial(mut kept)) => {
+                    kept.iter_mut().zip(unit).for_each(|(run, case)| if let Some(run) = run { claim(run, case) });
+                    Err(cjin_runner::RunError::Partial(kept))
+                }
+                Err(error) => Err(error),
             }
-            Ok(runs)
         });
         self.proved.launched += launch.launched;
         self.proved.faults.extend(launch.faults);

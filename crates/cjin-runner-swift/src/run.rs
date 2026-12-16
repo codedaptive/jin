@@ -3,7 +3,6 @@ use super::*;
 use cjin_cases::TestKind;
 use cjin_rows::{session, DECL, ENV};
 use cjin_runner::{past_limit, wait_bounded, TEST_DEADLINE};
-use std::io::Read;
 use std::process::{Command, Stdio};
 use std::time::Instant;
 
@@ -52,20 +51,11 @@ impl Swift<'_> {
         self.note(UNTRACED);
         let started = Instant::now();
         let mut child = cjin_runner::own_group(&mut command).spawn().map_err(|e| format!("4:{swift} test: {e}"))?;
-        let (mut out, mut err) = (child.stdout.take().ok_or("4:no standard output".to_string())?, child.stderr.take().ok_or("4:no standard error".to_string())?);
-        let reader = std::thread::spawn(move || {
-            let mut text = String::new();
-            let _ = out.read_to_string(&mut text);
-            text
-        });
-        let errors = std::thread::spawn(move || {
-            let mut text = String::new();
-            let _ = err.read_to_string(&mut text);
-            text
-        });
+        let pipes = cjin_runner::Pipes::take(&mut child);
         let status = wait_bounded(&mut child, TEST_DEADLINE * cases.len() as u32)?;
         let wall = started.elapsed().as_millis() as i64;
-        let output = format!("{}{}", reader.join().unwrap_or_default(), errors.join().unwrap_or_default());
+        let (out, err) = pipes.finish();
+        let output = format!("{}{}", String::from_utf8_lossy(&out), String::from_utf8_lossy(&err));
         let xml = std::fs::read_to_string(&testing_xml).unwrap_or_default();
         for path in [&xunit, &testing_xml] {
             let _ = std::fs::remove_file(path);
@@ -88,17 +78,20 @@ impl Swift<'_> {
             leftovers: Vec::new(), input_gap: 0, outcome: "error".into(), why: String::new(), output: String::new(),
             duration_ms: wall, rows, group: Some((name, group_row.hash, members)),
         };
+        let mut ended = xctest(&output, &module);
+        ended.extend(testing(&xml));
         let Some(status) = status else {
             if cases.len() > 1 {
-                return Err(RunError::unknown(&case.id));
+                return Err(reported(&ids, &ended, &base).unwrap_or_else(|| RunError::unknown(&case.id)));
             }
             let why = format!("it ran past the {} s limit on one test and was stopped: the test is slow. Make it faster, or split it.",
                 TEST_DEADLINE.as_secs());
             return Ok(vec![TestRun { why, output, ..base }]);
         };
-        let mut ended = xctest(&output, &module);
-        ended.extend(testing(&xml));
         if let Some(stray) = ended.keys().find(|id| !ids.contains(id)) {
+            if let Some(kept) = reported(&ids, &ended, &base).filter(|_| cases.len() > 1) {
+                return Err(kept);
+            }
             let message = format!(
                 "{}: swift test also gave a result for {stray}, which was not asked for, so no result of the run is kept.", case.id
             );
@@ -106,7 +99,7 @@ impl Swift<'_> {
         }
         let found: Vec<Option<&End>> = ids.iter().map(|id| ended.get(id)).collect();
         if let Some(missing) = found.iter().position(Option::is_none) {
-            return Err(RunError::unknown(&cases[missing].id));
+            return Err(reported(&ids, &ended, &base).unwrap_or_else(|| RunError::unknown(&cases[missing].id)));
         }
         let failed = found.iter().flatten().any(|end| end.outcome != "pass");
         if !status.success() && !failed {
@@ -129,4 +122,14 @@ impl Swift<'_> {
             run
         }).collect())
     }
+}
+
+/// The failures the run reported for `ids` (an end other than a pass or a skip), each in its place, as a partial result
+/// whose other tests run again alone (ruling 73); None when it reported none.
+fn reported(ids: &[String], ended: &std::collections::BTreeMap<String, End>, base: &TestRun) -> Option<RunError> {
+    let kept: Vec<Option<TestRun>> = ids.iter().map(|id| {
+        let end = ended.get(id).filter(|end| end.outcome != "pass" && end.outcome != "skipped")?;
+        Some(TestRun { outcome: end.outcome.clone(), output: end.output.clone(), duration_ms: (end.seconds * 1000.0) as i64, ..base.clone() })
+    }).collect();
+    kept.iter().any(Option::is_some).then_some(RunError::Partial(kept))
 }

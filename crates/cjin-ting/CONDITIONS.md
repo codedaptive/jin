@@ -12,3 +12,4 @@ The shared suite is in `cjin-ting-contract`.
 | `test_files`, `reach` | An absent index names the initialization command | `uninitialized_repository_names_the_init_command` |
 | `Note::stops, Reach::stops, remarks` | Only an incomplete index, a stale file, a cut-short answer or an unrun query stops; other notes are remarks | `only_an_incomplete_stale_cut_short_or_unrun_answer_stops` |
 | `declared` | Says where each function or method named exactly so is declared, with its qualified name; a Ting that cannot answer says so | `both_answer_the_same_questions` |
+| `declared_all` | Many names at once; by default one `declared` per name, kept to the folder asked | `both_answer_the_same_questions` |

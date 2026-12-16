@@ -7,7 +7,8 @@ mod package;
 mod results;
 mod run;
 
-pub use names::{owner_and_name, place};
+pub use names::{owner_and_name, place, place_among};
+pub use manifest::Place;
 pub use package::{Package, Target};
 pub use results::{filter, testing, xctest, End, Ended};
 use cjin_cases::{path_within, RunnerConfig, TestCase};
@@ -116,7 +117,8 @@ impl<'a> Swift<'a> {
         let top = self.ctx.evaluator.top();
         let scratch = self.scratch(root)?.to_string_lossy().into_owned();
         let described = command::run(swift, &["package", "--scratch-path", &scratch, "describe", "--type", "json"], &top.join(root))?;
-        let package = Package::from_describe(top, root, &described)?;
+        let dump = command::run(swift, &["package", "--scratch-path", &scratch, "dump-package"], &top.join(root))?;
+        let package = Package::from_describe(top, root, &described)?.with_manifest(&manifest::manifest(top, root, &dump)?);
         self.packages.lock().unwrap_or_else(|e| e.into_inner()).insert(root.to_string(), package.clone());
         Ok(package)
     }
@@ -166,28 +168,41 @@ impl<'a> Swift<'a> {
     }
 
     /// What a test target covers: each file it is built from, as SwiftPM resolves it, at its state now: its own
-    /// package's (a new file git can see included), and those of the local packages whose products it uses, as each
-    /// resolves them. A local package outside the repository counts only where `jin.toml` declares it `outside`
-    /// (ruling 10), its files as outside rows; one that is not declared, and a package that does not have the product,
-    /// add nothing.
+    /// package's (a new file git can see included, a resource folder as the files in it), and those of the local
+    /// packages whose products it uses, each found by the identity of the package its manifest names for the product,
+    /// as each resolves them; and each such package's `Package.resolved` where `jin.toml` declares it. A file of a local
+    /// package outside the repository counts only where `jin.toml` declares it `outside` (ruling 10), the package's
+    /// folder or the file itself, as an outside row; a package that does not have the product adds nothing.
     pub(crate) fn covered(&self, swift: &str, package: &Package, target: &str) -> Result<Vec<Row>, String> {
+        let top = self.ctx.evaluator.top();
+        let declared = |file: &String| self.ctx.evaluator.declared_outside(&top.join(file));
+        let pins = |root: &str| Some(cjin_cases::path_join(root, "Package.resolved")).filter(declared);
         let mut files: BTreeSet<String> = package.sources(target, self.visible).into_iter().collect();
-        let mut todo: Vec<(Package, Vec<String>)> = vec![(package.clone(), package.products_of(target))];
+        files.extend(pins(&package.root));
+        let mut todo: Vec<(Package, Vec<(String, Option<String>)>)> = vec![(package.clone(), package.product_deps(target))];
         let mut seen = BTreeSet::new();
         while let Some((from, products)) = todo.pop() {
-            for product in products {
-                for (_, path) in &from.locals {
-                    let root = match self.inside(path) {
-                        Some(root) => root,
-                        None if self.ctx.evaluator.declared_outside(Path::new(path)) => path.clone(),
-                        None => continue,
+            for (product, identity) in products {
+                for (_, path) in from.locals_for(&product, identity.as_deref()) {
+                    let (root, outside) = match self.inside(path) {
+                        Some(root) => (root, false),
+                        None => (path.clone(), true),
                     };
-                    let local = self.package_at(swift, &root)?;
+                    let local = match self.package_at(swift, &root) {
+                        Ok(local) => local,
+                        Err(_) if outside && !declared(&root) => continue,
+                        Err(e) => return Err(e),
+                    };
                     let Some(targets) = local.product(&product).cloned() else { continue };
                     for name in targets {
                         if seen.insert((root.clone(), name.clone())) {
-                            files.extend(local.sources(&name, self.visible));
-                            todo.push((local.clone(), local.products_of(&name)));
+                            let mut got = local.sources(&name, self.visible);
+                            if outside {
+                                got.retain(|f| declared(f));
+                            }
+                            files.extend(got);
+                            files.extend(pins(&local.root));
+                            todo.push((local.clone(), local.product_deps(&name)));
                         }
                     }
                 }
@@ -201,11 +216,7 @@ impl<'a> Swift<'a> {
 
     /// `path` (absolute, as a package description gives a local package) relative to the top, when inside it.
     fn inside(&self, path: &str) -> Option<String> {
-        let top = self.ctx.evaluator.top();
-        let top = top.canonicalize().unwrap_or_else(|_| top.to_path_buf());
-        let path = Path::new(path).canonicalize().ok()?;
-        let relative = path.strip_prefix(&top).ok()?;
-        Some(relative.to_string_lossy().replace('\\', "/"))
+        inside_top(self.ctx.evaluator.top(), path)
     }
 }
 
@@ -236,6 +247,7 @@ impl Runner for Swift<'_> {
         let scratch = self.scratch(&package.root).map_err(pending)?.to_string_lossy().into_owned();
         let listed = command::run(&swift, &["test", "list", "--skip-build", "--scratch-path", &scratch], &cwd).map_err(pending)?;
         let mut unplaced = Vec::new();
+        let mut ours: Vec<(&str, &Target)> = Vec::new();
         for id in listed.lines().map(str::trim).filter(|l| !l.is_empty()) {
             let module = id.split(['.', '/']).next().unwrap_or(id);
             if !all_tests.iter().any(|t| t.module == module) {
@@ -245,8 +257,28 @@ impl Runner for Swift<'_> {
                 ));
                 continue;
             }
-            let Some(target) = targets.iter().find(|t| t.module == module) else { continue };
-            match place(ting, &target.module, id, &target.folder) {
+            if let Some(target) = targets.iter().find(|t| t.module == module) {
+                ours.push((id, target));
+            }
+        }
+        let mut found: BTreeMap<&str, BTreeMap<String, Vec<cjin_ting::Declaration>>> = BTreeMap::new();
+        for target in &targets {
+            let names: BTreeSet<String> = ours.iter().filter(|(_, t)| t.name == target.name)
+                .filter_map(|(id, t)| owner_and_name(&t.module, id).map(|(_, name)| name)).collect();
+            if names.is_empty() {
+                continue;
+            }
+            let names: Vec<String> = names.into_iter().collect();
+            let answer = ting.declared_all(&names, &target.folder).map_err(|e| pending(format!(
+                "Ting cannot say where the tests of {} are declared ({e}), so its listing is incomplete. Run ccting sync, then \
+                 list again.", target.folder
+            )))?;
+            found.insert(target.name.as_str(), answer);
+        }
+        for (id, target) in ours {
+            let name = owner_and_name(&target.module, id).map(|(_, name)| name).unwrap_or_default();
+            let declared = found.get(target.name.as_str()).and_then(|f| f.get(&name)).cloned().unwrap_or_default();
+            match names::place_among(&declared, &target.module, id, &target.folder) {
                 Ok(file) if path_within(root, &file) || path_within(&file, root) => tests.push(format!("{}:{file}::{id}", runner.name)),
                 Ok(_) => {}
                 Err(why) => unplaced.push(why),
@@ -270,18 +302,58 @@ impl Runner for Swift<'_> {
     }
 }
 
-/// The build units of the Swift packages at `roots` (relative to `top`), for `cjin init` and `cjin new-test`: each
-/// target's name, folder, the folders of the targets it depends on, and whether it is a test target, as its manifest
-/// declares them (`swift package dump-package`). SwiftPM writes what reading a manifest needs under `scratch`, never
-/// in the checkout.
+/// The build units of the Swift packages at `roots` (relative to `top`), for `cjin init`: each target's name, folder,
+/// the folders of the targets it depends on (of its own package, and of the products of local packages inside the
+/// repository it uses, found by package identity), and whether it is a test target, as its manifest declares them
+/// (`swift package dump-package`). SwiftPM writes what reading a manifest needs under `scratch`, never in the checkout.
 pub fn units(top: &Path, roots: &[String], program: Option<&str>, scratch: &Path)
     -> Result<Vec<(String, String, Vec<String>, bool)>, String> {
-    let swift = program.map(String::from).unwrap_or_else(|| "swift".into());
+    let mut read: BTreeMap<String, manifest::Manifest> = BTreeMap::new();
     let mut out = Vec::new();
     for root in roots {
-        let scratch = scratch.join(root.replace('/', "%")).to_string_lossy().into_owned();
-        let dump = command::run(&swift, &["package", "--scratch-path", &scratch, "dump-package"], &top.join(root))?;
-        out.extend(manifest::manifest_units(top, root, &dump)?);
+        let found = dumped(top, root, program, scratch, &mut read)?;
+        for place in &found.places {
+            let mut deps: Vec<String> = place.deps.iter()
+                .filter_map(|d| found.places.iter().find(|p| &p.name == d)).map(|p| p.folder.clone()).collect();
+            for (product, identity) in &place.products {
+                for (_, path) in manifest::locals_for(&found.locals, product, identity.as_deref()) {
+                    let Some(local) = inside_top(top, path) else { continue };
+                    let Ok(other) = dumped(top, &local, program, scratch, &mut read) else { continue };
+                    let Some((_, targets)) = other.products.iter().find(|(name, _)| name == product) else { continue };
+                    deps.extend(targets.iter().filter_map(|t| other.places.iter().find(|p| &p.name == t)).map(|p| p.folder.clone()));
+                }
+            }
+            deps.sort();
+            deps.dedup();
+            out.push((place.name.clone(), place.folder.clone(), deps, place.test));
+        }
     }
     Ok(out)
+}
+
+/// The targets of the package at `root` as its manifest declares them, each with what decides its sources (its
+/// folder, what it excludes, the sources it lists): for `cjin new-test`, which says where SwiftPM builds a new file.
+pub fn places(top: &Path, root: &str, program: Option<&str>, scratch: &Path) -> Result<Vec<Place>, String> {
+    Ok(dumped(top, root, program, scratch, &mut BTreeMap::new())?.places)
+}
+
+/// The manifest of the package at `root`, read once (`swift package dump-package`).
+fn dumped(top: &Path, root: &str, program: Option<&str>, scratch: &Path, read: &mut BTreeMap<String, manifest::Manifest>)
+    -> Result<manifest::Manifest, String> {
+    if let Some(found) = read.get(root) {
+        return Ok(found.clone());
+    }
+    let swift = program.map(String::from).unwrap_or_else(|| "swift".into());
+    let scratch = scratch.join(root.replace('/', "%")).to_string_lossy().into_owned();
+    let dump = command::run(&swift, &["package", "--scratch-path", &scratch, "dump-package"], &top.join(root))?;
+    let found = manifest::manifest(top, root, &dump)?;
+    read.insert(root.to_string(), found.clone());
+    Ok(found)
+}
+
+/// `path` (absolute) relative to `top`, when inside it.
+fn inside_top(top: &Path, path: &str) -> Option<String> {
+    let top = top.canonicalize().unwrap_or_else(|_| top.to_path_buf());
+    let path = Path::new(path).canonicalize().ok()?;
+    Some(path.strip_prefix(&top).ok()?.to_string_lossy().replace('\\', "/"))
 }

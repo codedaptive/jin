@@ -62,7 +62,11 @@ pub fn discover_all<'a>(
                         Err(ListingError::Pending { message, tracer_fault, mut tests }) => {
                             refused.failed.push(source.clone());
                             let stored = db.inventories_of(&source)?;
-                            let diagnosis = gone_files(current, db, &stored, message);
+                            let mut known = stored.clone();
+                            for folder in enclosing(root) {
+                                known.extend(db.inventories_of(&format!("{}:{folder}", runner.name))?);
+                            }
+                            let diagnosis = gone_files(current, db, &known, message);
                             let reason = if let Some(finding) = diagnosis.strip_prefix("1:") {
                                 refused.findings.push(finding.to_owned());
                                 finding.to_owned()
@@ -94,7 +98,20 @@ pub fn discover_all<'a>(
     Ok((tests, relisted, finding, refused))
 }
 
-/// Name tests of missing files before the listing error. Keep tracer faults separate.
+/// The folders enclosing `root` (a runner root, or a file a listing was narrowed to), nearest first, the top last: an
+/// earlier listing made for any of them may have recorded the files `root`'s tests use.
+fn enclosing(root: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut at = root;
+    while !at.is_empty() {
+        at = at.rsplit_once('/').map_or("", |(up, _)| up);
+        out.push(at.to_string());
+    }
+    out
+}
+
+/// Name tests of missing files before the listing error, from the stored listings of the source and of the folders
+/// enclosing it, whichever recorded the file. Keep tracer faults separate.
 fn gone_files(current: &dyn Fn(&Row) -> String, db: &dyn Store, stored: &[cjin_store::StoredInventory], error: String) -> String {
     let mut lines = Vec::new();
     for row in stored.iter().flat_map(|i| &i.rows).filter(|r| r.kind == WT && r.hash != ABSENT) {

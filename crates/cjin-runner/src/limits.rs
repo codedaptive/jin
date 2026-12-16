@@ -37,13 +37,15 @@ pub fn deadline() -> Option<Instant> {
     INVOCATION_END.get().copied()
 }
 
-/// The limit on a build or other untraced command starting now: `BUILD_DEADLINE`, or less when the invocation is bounded; and whether the bound
-/// is what limits it.
+/// The limit on a build or other untraced command starting now: `BUILD_DEADLINE`, or the time left of the invocation's
+/// bound when that is less, with nothing added (none once it has passed); and whether the bound is what limits it.
 pub fn build_limit() -> (Duration, bool) {
     match INVOCATION_END.get() {
-        Some(end) if end.saturating_duration_since(Instant::now()) < BUILD_DEADLINE => {
-            (end.saturating_duration_since(Instant::now()).max(Duration::from_secs(1)), true)
-        }
+        Some(end) if end.saturating_duration_since(Instant::now()) < BUILD_DEADLINE => (end.saturating_duration_since(Instant::now()), true),
         _ => (BUILD_DEADLINE, false),
     }
 }
+
+/// How long the output of a command that ended is still read: a process it left running may hold its pipes open,
+/// and the output a command wrote before it ended is read well within this. Never past the invocation's bound.
+pub const PIPE_GRACE: Duration = Duration::from_secs(2);

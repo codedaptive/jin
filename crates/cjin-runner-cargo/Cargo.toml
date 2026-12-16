@@ -12,6 +12,7 @@ cjin-cases = { path = "../cjin-cases" }
 cjin-execution = { path = "../cjin-execution" }
 cjin-rows = { path = "../cjin-rows" }
 cjin-runner = { path = "../cjin-runner" }
+cjin-ting = { path = "../cjin-ting" }
 serde_json = "1"
 tempfile = "3"
 

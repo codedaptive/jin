@@ -81,8 +81,10 @@ fn untracked_open_refuses_recording() {
         "p:test reads Cargo.toml, which git does not track. Track it, or declare it as outside in jin.toml.");
 }
 
+/// Ruling 69 (the k10 review): a file the test opened while it ran stays among its reads though it is also among
+/// what it is built from (its group).
 #[test]
-fn compilation_members_do_not_repeat_as_read_rows() {
+fn a_file_read_while_running_stays_a_read_though_compiled_in() {
     let top = std::env::current_dir().unwrap();
     let mut trace = report();
     trace.reads.extend([top.join("Cargo.toml"), top.join("src/lib.rs")]);
@@ -92,7 +94,7 @@ fn compilation_members_do_not_repeat_as_read_rows() {
     let (name, hash, members) = result.group.unwrap();
     assert_eq!(members[0].name, "Cargo.toml");
     assert!(result.rows.contains(&Row::new(GROUP, name, hash)));
-    assert!(!result.rows.contains(&members[0]));
+    assert!(result.rows.contains(&members[0]), "a read also compiled in left the reads: {:?}", result.rows);
     assert!(result.rows.iter().any(|r| r.kind == WT && r.name == "src/lib.rs"));
 }
 

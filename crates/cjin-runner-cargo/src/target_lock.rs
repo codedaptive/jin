@@ -75,7 +75,50 @@ impl Artifacts {
     }
 }
 
+/// How a refusal of a build folder another cjin holds starts.
+const BUSY: &str = "3:the Cargo target ";
+
 impl Cargo<'_> {
+    /// The build folder this invocation builds in, as `CARGO_TARGET_DIR` for every Cargo command it runs: none (the
+    /// workspace's own) unless another cjin held that one.
+    pub(super) fn target_env(&self) -> Vec<(String, String)> {
+        self.slot.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|dir| ("CARGO_TARGET_DIR".to_string(), dir.display().to_string())).collect()
+    }
+
+    /// Holds the build folder `meta` names for this invocation, refusing one that holds the checkout. When another
+    /// cjin holds it, this invocation takes a build folder of its own under Jin's state, the first numbered one no
+    /// other holds, builds there from then on, and reads the metadata again: two invocations at once never wait for,
+    /// nor build into, each other's folder (ruling 50), so each records its own results and a dispute between them is
+    /// kept.
+    pub(super) fn hold_target(&self, root: &str, meta: std::sync::Arc<serde_json::Value>) -> Result<std::sync::Arc<serde_json::Value>, String> {
+        let top = self.ctx.evaluator.top();
+        let target = meta["target_directory"].as_str().ok_or("missing Cargo target directory")?;
+        super::rebuild::holds_checkout(Path::new(target), top)?;
+        let held = match self.outputs.lock().unwrap_or_else(|e| e.into_inner()).reserve(Path::new(target), top) {
+            Err(busy) if busy.starts_with(BUSY) && self.slot.lock().unwrap_or_else(|e| e.into_inner()).is_none() => busy,
+            other => return other.map(|()| meta),
+        };
+        let base = self.ctx.state.join("cargo-target");
+        for n in 0.. {
+            let dir = base.join(n.to_string());
+            match self.outputs.lock().unwrap_or_else(|e| e.into_inner()).reserve(&dir, top) {
+                Ok(()) => {
+                    let by = held.split(" is in use by ").nth(1).and_then(|rest| rest.split(';').next()).unwrap_or("another cjin");
+                    self.notes.lock().unwrap_or_else(|e| e.into_inner()).push(format!(
+                        "cargo: the build folder {target} is in use by {by}; Jin does not wait for another cjin (ruling 50), so this \
+                         proof built in a folder of its own ({}), from the start.", dir.display()
+                    ));
+                    *self.slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(dir);
+                    self.metadata.lock().unwrap_or_else(|e| e.into_inner()).clear();
+                    return self.workspace_meta(root);
+                }
+                Err(busy) if busy.starts_with(BUSY) => continue,
+                Err(error) => return Err(error),
+            }
+        }
+        unreachable!("an unbounded range always yields")
+    }
+
     /// Release shared outputs and their build records. Feedback needs only the workspace metadata.
     pub fn finish_builds(&self) {
         self.builds.lock().unwrap_or_else(|e| e.into_inner()).clear();

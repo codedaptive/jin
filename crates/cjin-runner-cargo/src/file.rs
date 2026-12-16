@@ -42,22 +42,24 @@ impl Cargo<'_> {
         let graph = Some((cjin_rows::build_group(&format!("cargo:{root}")), members));
         let result = self.run_prepared(shared, case, started, Command { program, cases: cases.len(), args, cwd, env, rows, graph }, known, names);
         let (run, code) = result?;
+        let verdicts = cjin_outcome::cargo_file(code, &run.output, names);
         let results = if cases.len() == 1 {
             vec![run]
-        } else if run.duration_ms > cjin_runner::TEST_DEADLINE.as_millis() as i64 {
-            let verdicts = cjin_outcome::cargo_file(code, &run.output, names);
-            let Some(verdicts) = verdicts.filter(|v| v.iter().any(|(outcome, _)| outcome == "fail")) else {
-                return Err(RunError::unknown(&case.id));
-            };
-            let each = run.duration_ms / cases.len() as i64;
-            return Err(RunError::Partial(verdicts.into_iter().map(|(outcome, output)| (outcome == "fail").then(|| TestRun {
-                duration_ms: each, outcome, output, why: String::new(), ..run.clone()
-            })).collect()));
-        } else {
-            let verdicts = cjin_outcome::cargo_file(code, &run.output, names).ok_or_else(|| RunError::unknown(&case.id))?;
+        } else if let Some(verdicts) = verdicts.filter(|_| run.duration_ms <= cjin_runner::TEST_DEADLINE.as_millis() as i64) {
             verdicts.into_iter().map(|(outcome, output)| TestRun {
                 duration_ms: run.duration_ms / cases.len() as i64, outcome, output, why: String::new(), ..run.clone()
             }).collect()
+        } else {
+            // A run that did not finish, whose report is incomplete, or too slow to tell one test's time from another's:
+            // only the failures libtest reported are certain, and are kept; the rest run again alone (ruling 73).
+            let each = run.duration_ms / cases.len() as i64;
+            let kept: Vec<Option<TestRun>> = cjin_outcome::cargo_failures(&run.output, names).into_iter()
+                .map(|failed| failed.map(|(outcome, output)| TestRun { duration_ms: each, outcome, output, why: String::new(), ..run.clone() }))
+                .collect();
+            if kept.iter().all(Option::is_none) {
+                return Err(RunError::unknown(&case.id));
+            }
+            return Err(RunError::Partial(kept));
         };
         // An incomplete group can still need its products for the individual retries.
         if !self.parallel.load(std::sync::atomic::Ordering::Relaxed) {

@@ -158,3 +158,102 @@ fn a_listed_id_no_test_target_explains_refuses_the_listing() {
         assert!(message.contains("Ghost.GhostTests/testNothing") && message.contains("no test target"), "{message}");
     });
 }
+
+/// Item 6 (the k10 review): what a Swift test target is built from follows SwiftPM. A resource folder covers every
+/// file in it; a product is taken from the package its dependency names (package `b`'s `Util`, never package `c`'s
+/// product of the same name); a `Package.resolved` that `jin.toml` declares `outside` is covered too.
+#[test]
+fn what_a_swift_target_is_built_from_follows_swiftpm() {
+    let tmp = tempfile::tempdir().unwrap();
+    let top = tmp.path().canonicalize().unwrap();
+    let files: [(&str, &str); 9] = [
+        ("app/Package.swift", "// swift-tools-version:5.9\nimport PackageDescription\n\nlet package = Package(\n    name: \"app\",\n    \
+            dependencies: [.package(path: \"../b\"), .package(path: \"../c\")],\n    targets: [\n        .target(name: \"A\", dependencies: \
+            [.product(name: \"Util\", package: \"b\"), .product(name: \"Other\", package: \"c\")]),\n        .testTarget(name: \"ATests\", \
+            dependencies: [\"A\"], resources: [.copy(\"Fixtures\")]),\n    ]\n)\n"),
+        ("app/Package.resolved", "{\n  \"pins\" : [ ],\n  \"version\" : 2\n}\n"),
+        ("app/Sources/A/A.swift", "import Util\nimport Other\npublic func a() -> Int { b() + o() }\n"),
+        ("app/Tests/ATests/ATests.swift", "// codechi:test zut\nimport XCTest\n@testable import A\n\nfinal class ATests: XCTestCase {\n    \
+            func testA() { XCTAssertEqual(a(), 4) }\n}\n"),
+        ("app/Tests/ATests/Fixtures/data.txt", "data\n"),
+        ("b/Package.swift", "// swift-tools-version:5.9\nimport PackageDescription\n\nlet package = Package(name: \"b\", products: \
+            [.library(name: \"Util\", targets: [\"Util\"])], targets: [.target(name: \"Util\")])\n"),
+        ("b/Sources/Util/U.swift", "public func b() -> Int { 1 }\n"),
+        ("c/Package.swift", "// swift-tools-version:5.9\nimport PackageDescription\n\nlet package = Package(name: \"c\", products: \
+            [.library(name: \"Util\", targets: [\"CUtil\"]), .library(name: \"Other\", targets: [\"Other\"])], targets: \
+            [.target(name: \"CUtil\"), .target(name: \"Other\")])\n"),
+        ("c/Sources/Other/O.swift", "public func o() -> Int { 3 }\n"),
+    ];
+    for (file, text) in files {
+        fs::create_dir_all(top.join(file).parent().unwrap()).unwrap();
+        fs::write(top.join(file), text).unwrap();
+    }
+    fs::create_dir_all(top.join("c/Sources/CUtil")).unwrap();
+    fs::write(top.join("c/Sources/CUtil/U.swift"), "public func c() -> Int { 2 }\n").unwrap();
+    let mut tracked: std::collections::BTreeSet<String> = files.iter().map(|(f, _)| f.to_string()).collect();
+    tracked.insert("c/Sources/CUtil/U.swift".into());
+    let state = top.join("state");
+    let evaluator = Evaluator::new(&top).excluding(state.clone()).with_outside(&["app/Package.resolved".to_string()]);
+    let runner_config = RunnerConfig { name: "r".into(), kind: "swift".into(), roots: vec!["app".into()], program: None };
+    let config = JinConfig { runners: vec![runner_config.clone()], ..Default::default() };
+    let ctx = Execution { config: &config, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+    let at = vec![Declaration { path: "app/Tests/ATests/ATests.swift".into(), qualified: "ATests::testA".into() }];
+    let ting = ting_fake::Fake { declarations: [("testA".to_string(), at)].into(), ..Default::default() };
+    let runner = Swift::new(ctx, &tracked, Some(&ting), 2);
+    let case = TestCase::parse("r:app/Tests/ATests/ATests.swift::ATests.ATests/testA", &runner_config).unwrap();
+    let result = runner.run(&case).unwrap();
+    assert_passed(&result);
+    let (_, _, members) = result.group.clone().expect("the files the test target is built from");
+    let names: Vec<&str> = members.iter().map(|r| r.name.as_str()).collect();
+    let mut wrong = Vec::new();
+    for (file, why) in [
+        ("app/Tests/ATests/Fixtures/data.txt", "a file of a resource folder is not covered"),
+        ("b/Sources/Util/U.swift", "the product the dependency names is not covered"),
+        ("c/Sources/Other/O.swift", "a product of another local package is not covered"),
+        ("app/Package.resolved", "a Package.resolved jin.toml declares is not covered"),
+    ] {
+        if !names.contains(&file) {
+            wrong.push(why);
+        }
+    }
+    if names.contains(&"c/Sources/CUtil/U.swift") {
+        wrong.push("a product of the same name from a package the dependency does not name is covered");
+    }
+    assert!(wrong.is_empty(), "{wrong:?}: {names:?}");
+}
+
+/// Ruling 73: a Swift run that ends before every asked test ends (a test exits the process) keeps the failure XCTest
+/// reported, in its place; the test with no end runs again alone.
+#[test]
+fn swift_keeps_a_reported_failure_when_the_run_ends_early() {
+    let tmp = tempfile::tempdir().unwrap();
+    let top = tmp.path().canonicalize().unwrap();
+    let files: [(&str, &str); 3] = [
+        ("app/Package.swift", "// swift-tools-version:5.9\nimport PackageDescription\n\nlet package = Package(name: \"app\", targets: \
+            [.target(name: \"A\"), .testTarget(name: \"ATests\", dependencies: [\"A\"])])\n"),
+        ("app/Sources/A/A.swift", "public func a() -> Int { 1 }\n"),
+        ("app/Tests/ATests/ATests.swift", "// codechi:test zut\nimport XCTest\n@testable import A\n\nfinal class ATests: XCTestCase {\n    \
+            func testA() { XCTFail(\"only_bad\") }\n    func testB() { exit(3) }\n}\n"),
+    ];
+    for (file, text) in files {
+        fs::create_dir_all(top.join(file).parent().unwrap()).unwrap();
+        fs::write(top.join(file), text).unwrap();
+    }
+    let tracked: std::collections::BTreeSet<String> = files.iter().map(|(f, _)| f.to_string()).collect();
+    let state = top.join("state");
+    let evaluator = Evaluator::new(&top).excluding(state.clone());
+    let runner_config = RunnerConfig { name: "r".into(), kind: "swift".into(), roots: vec!["app".into()], program: None };
+    let config = JinConfig { runners: vec![runner_config.clone()], ..Default::default() };
+    let ctx = Execution { config: &config, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+    let ting = ting_fake::Fake::default();
+    let runner = Swift::new(ctx, &tracked, Some(&ting), 2);
+    let case = |name: &str| TestCase::parse(&format!("r:app/Tests/ATests/ATests.swift::ATests.ATests/{name}"), &runner_config).unwrap();
+    let (a, b) = (case("testA"), case("testB"));
+    match runner.run_file(&[&a, &b]) {
+        Err(RunError::Partial(kept)) => {
+            assert_eq!(kept[0].as_ref().map(|r| r.outcome.as_str()), Some("fail"), "{kept:?}");
+            assert!(kept[1].is_none(), "{kept:?}");
+        }
+        other => panic!("the failure XCTest reported was lost: {other:?}"),
+    }
+}

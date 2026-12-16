@@ -88,7 +88,8 @@ pub trait Paths {
     fn tests_for_paths(&self, name: &str, hash: Option<&str>) -> Result<BTreeSet<(String, String)>, String>;
     /// The (test, key) of every registration holding a row of `kind` named `name`, at any hash, directly or through a
     /// group that is not one of what the test is built from: the tests an earlier run saw open, probe, list or read it
-    /// (ruling 69).
+    /// (ruling 69). For a declared outside file (`OUT`), also through what a test is built from: a changed outside
+    /// build input picks the tests built from it, whatever was observed.
     fn readers(&self, kind: &str, name: &str) -> Result<BTreeSet<(String, String)>, String>;
 }
 pub trait Inventories {

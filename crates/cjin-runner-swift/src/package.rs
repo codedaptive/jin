@@ -35,6 +35,9 @@ pub struct Package {
     pub targets: Vec<Target>,
     pub products: Vec<(String, Vec<String>)>,
     pub locals: Vec<(String, String)>,
+    /// For each target, the products of other packages it depends on, each with the identity of the package its
+    /// manifest names for it (`swift package dump-package`; none for a dependency by name alone).
+    pub identities: Vec<(String, String, Option<String>)>,
 }
 
 impl Package {
@@ -77,7 +80,7 @@ impl Package {
         }).collect();
         let locals = value["dependencies"].as_array().into_iter().flatten().filter(|dep| dep["type"] == "fileSystem")
             .filter_map(|dep| Some((dep["identity"].as_str()?.to_string(), dep["path"].as_str()?.to_string()))).collect();
-        Ok(Package { root: root.to_string(), targets, products, locals })
+        Ok(Package { root: root.to_string(), targets, products, locals, identities: Vec::new() })
     }
 
     /// The target named `name`.
@@ -90,9 +93,30 @@ impl Package {
         self.targets.iter().find(|t| t.test && t.module == module)
     }
 
-    /// The test target whose folder holds `file`.
+    /// The test target built from `file`, as SwiftPM resolves its sources: never one whose folder merely holds it (an
+    /// excluded file, or one outside the sources its manifest lists).
     pub fn test_target_of(&self, file: &str) -> Option<&Target> {
-        self.targets.iter().filter(|t| t.test && path_within(&t.folder, file)).max_by_key(|t| t.folder.len())
+        self.targets.iter().filter(|t| t.test && t.holds(file)).max_by_key(|t| t.folder.len())
+    }
+
+    /// Gives each target's product dependencies the identities of the packages `manifest` names for them.
+    pub fn with_manifest(mut self, manifest: &crate::manifest::Manifest) -> Self {
+        self.identities = manifest.places.iter()
+            .flat_map(|place| place.products.iter().map(|(product, identity)| (place.name.clone(), product.clone(), identity.clone())))
+            .collect();
+        self
+    }
+
+    /// The products of other packages the closure of `target` depends on, each with the identity of the package named
+    /// for it, when its manifest names one.
+    pub fn product_deps(&self, target: &str) -> Vec<(String, Option<String>)> {
+        let mut out: Vec<(String, Option<String>)> = self.closure(target).iter().flat_map(|t| t.products.iter().map(|product| {
+            let identity = self.identities.iter().find(|(of, p, _)| of == &t.name && p == product).and_then(|(_, _, id)| id.clone());
+            (product.clone(), identity)
+        })).collect();
+        out.sort();
+        out.dedup();
+        out
     }
 
     /// `target` and every target of the package it depends on, directly or not, by name.
@@ -111,14 +135,30 @@ impl Package {
         out
     }
 
+    /// The local packages (identity and absolute path) a dependency on `product` names (`manifest::locals_for`).
+    pub fn locals_for(&self, product: &str, identity: Option<&str>) -> Vec<&(String, String)> {
+        crate::manifest::locals_for(&self.locals, product, identity)
+    }
+
     /// The files of this package `target` is built from: what each target of its closure is built from, as SwiftPM
-    /// resolves it, and the package's `Package.swift`. A file inside the repository counts when git can see it
-    /// (`visible`: tracked, or new and not ignored); a file of a package outside it always does. `Package.resolved`
+    /// resolves it (a resource folder as every file in it), and the package's `Package.swift`. A file inside the
+    /// repository counts when git can see it (`visible`: tracked, or new and not ignored); a file of a package outside
+    /// it always does. `Package.resolved`
     /// pins versions of packages from outside, which no file here holds: it is not among them.
     pub fn sources(&self, target: &str, visible: &BTreeSet<String>) -> Vec<String> {
         let mut files: BTreeSet<String> = self.closure(target).iter().flat_map(|t| t.files.iter().cloned()).collect();
         files.insert(path_join(&self.root, "Package.swift"));
-        files.into_iter().filter(|f| Path::new(f).is_absolute() || visible.contains(f)).collect()
+        let mut out = BTreeSet::new();
+        for file in files {
+            if Path::new(&file).is_absolute() {
+                within_on_disk(Path::new(&file), &mut out);
+            } else if visible.contains(&file) {
+                out.insert(file);
+            } else {
+                out.extend(visible.iter().filter(|f| path_within(&file, f)).cloned());
+            }
+        }
+        out.into_iter().collect()
     }
 
     /// The products of other packages the closure of `target` depends on, by name.
@@ -132,5 +172,20 @@ impl Package {
     /// The targets of the product `name` of this package.
     pub fn product(&self, name: &str) -> Option<&Vec<String>> {
         self.products.iter().find(|(product, _)| product == name).map(|(_, targets)| targets)
+    }
+}
+
+/// `path` when it is a file, else every file below it, on disk (a package outside the repository, which git does not
+/// list), into `out`.
+fn within_on_disk(path: &Path, out: &mut BTreeSet<String>) {
+    match std::fs::read_dir(path) {
+        Ok(entries) => {
+            for entry in entries.flatten() {
+                within_on_disk(&entry.path(), out);
+            }
+        }
+        Err(_) => {
+            out.insert(path.to_string_lossy().into_owned());
+        }
     }
 }

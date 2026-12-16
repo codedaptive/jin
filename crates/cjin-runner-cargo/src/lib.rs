@@ -50,15 +50,31 @@ pub struct Cargo<'a> {
     builds: Mutex<HashMap<String, Result<CargoBuild, String>>>,
     metadata: Mutex<HashMap<PathBuf, Arc<serde_json::Value>>>,
     listing_only: bool,
+    ting: Option<&'a (dyn cjin_ting::Ting + Sync)>,
+    /// Where Ting placed each listed test, by id (ruling 58).
+    placed: Mutex<HashMap<String, String>>,
+    /// The build folder of this invocation's own, when another cjin held the workspace's (`hold_target`).
+    slot: Mutex<Option<PathBuf>>,
+    /// What this run has to say once.
+    notes: Mutex<Vec<String>>,
 }
 impl<'a> Cargo<'a> {
     /// Starts with empty build and metadata caches.
     pub fn new(ctx: Execution<'a>, visible: &'a BTreeSet<String>) -> Self {
-        Self { ctx, visible, parallel: Default::default(), access: Default::default(), reads: None, outputs: Mutex::default(), builds: Mutex::default(), metadata: Mutex::default(), listing_only: false }
+        Self { ctx, visible, parallel: Default::default(), access: Default::default(), reads: None, outputs: Mutex::default(), builds: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, placed: Mutex::default(), slot: Mutex::default(), notes: Mutex::default() }
     }
     /// Use the repository's compilation evidence for harnesses and products alike.
     pub fn with_build_reads(mut self, reads: &'a (dyn cjin_store::BuildReads + Sync)) -> Self {
         self.reads = Some(reads);
+        self
+    }
+    /// What this run has to say once: a build folder of its own taken because another cjin held the workspace's.
+    pub fn notes(&self) -> Vec<String> {
+        self.notes.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+    /// Asks `ting` where each listed test is declared (ruling 58), many tests to a question (ruling 70).
+    pub fn with_ting(mut self, ting: &'a (dyn cjin_ting::Ting + Sync)) -> Self {
+        self.ting = Some(ting);
         self
     }
     /// Builds only what listing the tests needs (ruling 70): the test targets, untraced, with no example and no
@@ -98,6 +114,10 @@ impl Runner for Cargo<'_> {
         if build.has_lib && !self.listing_only {
             let names = build.doc_names(ctx.evaluator.top(), root).map_err(|e| pending(e, tests.clone()))?;
             tests.extend(names.iter().map(|name| format!("{}:{root}/doc/lib::{name}", runner.name)));
+        }
+        let unplaced = self.place(runner, &tests).map_err(|e| pending(e, Vec::new()))?;
+        if !unplaced.is_empty() {
+            return Err(ListingError::Pending { message: unplaced.join("\n"), tracer_fault: false, tests: Vec::new() });
         }
         rows.extend(build_level_rows(ctx, root));
         rows.extend(ctx.evaluator.list_rows(root));

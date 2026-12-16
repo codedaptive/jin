@@ -11,3 +11,5 @@ Interface. The shared suite in `cjin-runner-contract/tests/` covers `cjin-runner
 | `past_limit` | A test whose own time passed the 30 s limit is its error though its file's run finished | `cjin-runner-contract: a_test_past_its_own_limit_is_its_error_though_its_files_run_finished` |
 | `run_bounded`, `wait_bounded`, `bound_invocation` | An untraced command ends by the invocation's one deadline, and says the bound stopped it | `cjin: the_bound_holds_through_a_ting_call_that_never_ends` |
 | `run_bounded`, `wait_bounded`, `own_group`, `stop_tree` | Ruling 61: at the bound an untraced command is stopped with every process it started, nothing added to the bound | `r61_a_command_stopped_at_the_bound_takes_every_process_it_started_with_it` |
+| `run_bounded`, `build_limit` | The bound has no one-second floor: once it has passed no command starts | `a_command_after_the_bound_gets_no_second_more` |
+| `Pipes`, `run_bounded` | Reading a command's output is bounded once it has ended: a process it left holding the pipes never holds Jin | `a_process_left_holding_the_output_open_does_not_hold_jin` |

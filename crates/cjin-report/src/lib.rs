@@ -49,6 +49,8 @@ pub struct Ran {
     pub output: String,
     /// What it read and what it was built from (its result's group).
     pub rows: Vec<cjin_rows::Row>,
+    /// What it was seen to read while it ran alone, a file also compiled into it included (ruling 69).
+    pub reads: Vec<cjin_rows::Row>,
     /// The files it was built from, apart from what it read (ruling 57: never a read outside its zone).
     pub compiled: std::collections::BTreeSet<String>,
     pub why: Vec<String>,
@@ -78,6 +80,8 @@ pub struct Report {
     pub planned: Vec<String>,
     /// Whether this is a `--plan` report: nothing ran, and how many tests would run is said by `size` alone.
     pub plan: bool,
+    /// Whether how many tests there are is not known (a listing failed): `inventory` is then never printed.
+    pub total_unknown: bool,
 }
 
 impl Report {
@@ -117,14 +121,8 @@ impl Report {
             ));
             return lines.join("\n");
         }
-        lines.push(format!(
-            "{} tests: {} answered, {} ran, {} remaining. exit {}",
-            self.inventory,
-            self.answered.len(),
-            self.ran.len(),
-            self.remaining,
-            self.exit
-        ));
+        let total = if self.total_unknown { "how many tests there are is not yet known".to_string() } else { format!("{} tests", self.inventory) };
+        lines.push(format!("{total}: {} answered, {} ran, {} remaining. exit {}", self.answered.len(), self.ran.len(), self.remaining, self.exit));
         lines.join("\n")
     }
 }

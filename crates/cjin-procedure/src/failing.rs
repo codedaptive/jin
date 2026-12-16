@@ -16,28 +16,33 @@ pub(crate) fn unsettled(world: &World, scope: &Scope) -> Result<BTreeSet<String>
     }).collect())
 }
 
-/// How the id of a test a node in `scope` may hold starts: any test of a runner, with the repository node in scope;
-/// else, for each path of each zone in scope, a test of a file or package inside it, and for a cargo runner a test of
-/// a package whose folder holds the path (`<package>/<kind>/`).
+/// How the id of a test a node in `scope` may hold starts. For each path of each zone in scope, and, with the
+/// repository node in scope, each test file declaring a level above the zones: a test of a file or package inside it,
+/// and for a cargo runner a test of a package whose folder holds it (`<package>/<kind>/`), the top-level package
+/// (`/<kind>/`) included. Every test of a runner only when the repository node holds the lowest level (no zone).
 pub(crate) fn prefixes(world: &World, scope: &Scope) -> Vec<String> {
     let mut out = std::collections::BTreeSet::new();
+    let lowest = world.config.levels.first();
+    let everything = scope.root && lowest.is_some_and(|l| scope.repo_levels.contains(l));
+    let mut paths: Vec<&String> = scope.zones.iter().flat_map(|zone| scope.node(zone).paths.iter()).collect();
+    if scope.root {
+        paths.extend(scope.declared.iter().filter(|(_, level)| scope.repo_levels.contains(level)).map(|(file, _)| file));
+    }
     for runner in &world.config.runners {
-        if scope.root {
+        if everything {
             out.insert(format!("{}:", runner.name));
             continue;
         }
-        for zone in &scope.zones {
-            for path in &scope.node(zone).paths {
-                out.insert(format!("{}:{path}/", runner.name));
-                out.insert(format!("{}:{path}::", runner.name));
-                if runner.kind == "cargo" {
-                    let mut folder = Some(path.as_str());
-                    while let Some(at) = folder {
-                        for kind in ["unit", "test", "doc"] {
-                            out.insert(format!("{}:{at}/{kind}/", runner.name));
-                        }
-                        folder = at.rsplit_once('/').map(|(up, _)| up);
+        for path in &paths {
+            out.insert(format!("{}:{path}/", runner.name));
+            out.insert(format!("{}:{path}::", runner.name));
+            if runner.kind == "cargo" {
+                let mut folder = Some(path.as_str());
+                while let Some(at) = folder {
+                    for kind in ["unit", "test", "doc"] {
+                        out.insert(format!("{}:{at}/{kind}/", runner.name));
                     }
+                    folder = Some(at.rsplit_once('/').map_or("", |(up, _)| up)).filter(|_| !at.is_empty());
                 }
             }
         }

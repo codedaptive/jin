@@ -78,15 +78,16 @@ impl Artifacts {
         Ok(exclusive)
     }
 
-    /// Check the build inputs and the private image again for each execution. The harness's own rows go to `rows`;
-    /// the files its dep-info says were compiled into it go to `built`, what the test is built from (ruling 69).
+    /// Check the build inputs and the private image again for each execution. Every compiler input of the harness (its
+    /// stored build reads and its dep-info) and every product linked into it go to `built`, what the test is built
+    /// from (ruling 69); `rows` gets nothing from the build.
     pub(super) fn launch(&mut self, runner: &Cargo, build: &CargoBuild, case: &TestCase, rows: &mut Vec<Row>, built: &mut Vec<Row>)
         -> Result<PathBuf, RunError> {
         let TestKind::Cargo { root, kind, target, .. } = &case.kind else { unreachable!() };
         let binary = build.binary(root, kind, target)?;
         self.stage(runner, build, binary)?;
         let staged = &self.staged[binary];
-        rows.extend(self.harness(runner, binary)?);
+        built.extend(self.harness(runner, binary)?);
         built.extend(staged.compiled.iter().cloned());
         if let Some(file) = runner.ctx.evaluator.changed_since(&staged.compiled, staged.built) {
             let why = format!("{file} changed after {} was built. Prove again when nothing is editing the tree.", case.id);

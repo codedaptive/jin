@@ -37,27 +37,56 @@ impl Ended {
 /// Runs `command` (its standard input closed, its output read) until it ends or the limit a build starting now has
 /// (`build_limit`: the build limit, or the time left of the invocation's bound) passes, when it is stopped with every
 /// process it started (`stop_tree`).
+/// Once the invocation's bound has passed, nothing is started: the command ends at once as stopped by the bound.
 pub fn run_bounded(command: &mut Command) -> Result<Ended, String> {
     let program = command.get_program().to_string_lossy().into_owned();
+    let (limit, bounded) = crate::build_limit();
+    if bounded && limit.is_zero() {
+        return Ok(Ended { status: None, stdout: String::new(), stderr: String::new(), limit, bounded });
+    }
     let mut child = own_group(command).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
         .map_err(|e| format!("{program}: {e}"))?;
-    let mut out = child.stdout.take().ok_or("no standard output")?;
-    let mut err = child.stderr.take().ok_or("no standard error")?;
-    let reader = std::thread::spawn(move || {
-        let mut text = Vec::new();
-        let _ = out.read_to_end(&mut text);
-        text
-    });
-    let errors = std::thread::spawn(move || {
-        let mut text = Vec::new();
-        let _ = err.read_to_end(&mut text);
-        text
-    });
-    let (limit, bounded) = crate::build_limit();
+    let pipes = Pipes::take(&mut child);
     let status = wait_bounded(&mut child, limit)?;
-    let stdout = String::from_utf8_lossy(&reader.join().unwrap_or_default()).into_owned();
-    let stderr = String::from_utf8_lossy(&errors.join().unwrap_or_default()).into_owned();
-    Ok(Ended { status, stdout, stderr, limit, bounded })
+    let (stdout, stderr) = pipes.finish();
+    Ok(Ended { status, stdout: String::from_utf8_lossy(&stdout).into_owned(), stderr: String::from_utf8_lossy(&stderr).into_owned(), limit, bounded })
+}
+
+/// The standard output and error of a child, read by threads of their own as it runs.
+pub struct Pipes {
+    read: Vec<(std::sync::Arc<std::sync::Mutex<Vec<u8>>>, std::thread::JoinHandle<()>)>,
+}
+
+impl Pipes {
+    /// Starts reading `pipe`, a child's output and error merged into one, as the first of the two.
+    pub fn merged(pipe: impl Read + Send + 'static) -> Pipes {
+        Pipes { read: vec![reader(pipe)] }
+    }
+
+    /// Starts reading `child`'s standard output and error (each when piped).
+    pub fn take(child: &mut Child) -> Pipes {
+        let empty = || (std::sync::Arc::new(std::sync::Mutex::new(Vec::new())), std::thread::spawn(|| {}));
+        let out = child.stdout.take().map_or_else(empty, reader);
+        let err = child.stderr.take().map_or_else(empty, reader);
+        Pipes { read: vec![out, err] }
+    }
+
+
+    /// What the child wrote to its standard output and error, once it has ended: read until both close, or for
+    /// `PIPE_GRACE` at most, past the invocation's bound only by the moment a closed pipe takes to drain; a process it
+    /// left holding them open is not waited for.
+    pub fn finish(self) -> (Vec<u8>, Vec<u8>) {
+        let now = Instant::now();
+        let mut end = now + crate::PIPE_GRACE;
+        if let Some(bound) = crate::deadline() {
+            end = end.min(bound.max(now + Duration::from_millis(100)));
+        }
+        while self.read.iter().any(|(_, handle)| !handle.is_finished()) && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let mut texts = self.read.into_iter().map(|(text, _)| std::mem::take(&mut *text.lock().unwrap_or_else(|e| e.into_inner())));
+        (texts.next().unwrap_or_default(), texts.next().unwrap_or_default())
+    }
 }
 
 /// Waits for `child` up to `limit`; then stops it with every process it started (`stop_tree`; the child was started in
@@ -95,4 +124,20 @@ pub fn stop_tree(child: &mut Child) {
     }
     let _ = child.kill();
     let _ = child.wait();
+}
+
+/// A thread reading `pipe` to its end into the text it shares.
+fn reader(mut pipe: impl Read + Send + 'static) -> (std::sync::Arc<std::sync::Mutex<Vec<u8>>>, std::thread::JoinHandle<()>) {
+    let text = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let kept = text.clone();
+    let handle = std::thread::spawn(move || {
+        let mut chunk = [0u8; 8192];
+        while let Ok(n) = pipe.read(&mut chunk) {
+            if n == 0 {
+                break;
+            }
+            kept.lock().unwrap_or_else(|e| e.into_inner()).extend_from_slice(&chunk[..n]);
+        }
+    });
+    (text, handle)
 }

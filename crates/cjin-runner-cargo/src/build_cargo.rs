@@ -33,7 +33,10 @@ impl Cargo<'_> {
     }
 
     pub(super) fn build_workspace(&self, workspace: &std::path::Path, wanted: &[String]) -> Result<(), String> {
-        let meta = self.workspace_meta(&wanted[0])?;
+        let mut meta = self.workspace_meta(&wanted[0])?;
+        if self.reads.is_some() {
+            meta = self.hold_target(&wanted[0], meta)?;
+        }
         let mut packages = Vec::new();
         let mut ids = Vec::new();
         for root in wanted {

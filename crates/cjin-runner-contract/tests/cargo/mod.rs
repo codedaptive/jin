@@ -82,6 +82,11 @@ fn cargo_lists_and_runs_one_case() {
         let bad = "r:sample/unit/sample::two";
         let unit = check(&cargo, config, ID, &[bad, DOC], &["r:sample/unit/sample::skipped"], &row);
         grouped::check_group(&cargo, config, ID, bad);
+        let opened = cargo.run(&TestCase::parse(bad, config).unwrap()).unwrap();
+        let compiled_in = opened.group.as_ref().is_some_and(|(_, _, members)| members.contains(&row));
+        assert!(compiled_in, "include_str! puts sample/input among what the harness is built from: {:?}", opened.group);
+        assert!(opened.rows.contains(&row), "a file the test opened while running was dropped from its reads because it is \
+            also compiled in: {:?}", opened.rows);
         let source = ctx.evaluator.now(WT, "sample/src/lib.rs");
         let (name, _, built) = unit.group.clone().unwrap();
         assert!(built.contains(&source) && name.starts_with(cjin_rows::BUILT), "missing the compiled library from dep-info in {name}");
@@ -93,7 +98,31 @@ fn cargo_lists_and_runs_one_case() {
         let (_, _, members) = result.group.unwrap();
         assert!(members.contains(&source));
         validated_copy_and_doctest_commands(ctx);
+        reported_failures_survive_an_unfinished_group(ctx);
     });
+}
+
+/// Ruling 73: a group whose run ended before libtest's summary (a test exited the process), or was stopped at its
+/// limit, keeps the failure it reported; the other test is left to run again alone.
+fn reported_failures_survive_an_unfinished_group(ctx: Execution) {
+    let config = &ctx.config.runners[0];
+    let visible = Default::default();
+    let printed = "\nrunning 2 tests\ntest two ... FAILED\n".to_string();
+    let exited = cjin_tracer::Traced { code: Some(3), output: printed.clone(), ..Default::default() };
+    let stopped = cjin_tracer::Traced { code: None, over_limit: true, output: printed, why: "stopped".into(), ..Default::default() };
+    let tracer = Fake::new([exited, stopped]);
+    let runner = Cargo::new(Execution { tracer: &tracer, ..ctx }, &visible);
+    let one = TestCase::parse(ID, config).unwrap();
+    let two = TestCase::parse("r:sample/unit/sample::two", config).unwrap();
+    for how in ["exited", "stopped"] {
+        match runner.run_file(&[&one, &two]) {
+            Err(RunError::Partial(kept)) => {
+                assert!(kept[0].is_none(), "{how}: {kept:?}");
+                assert_eq!(kept[1].as_ref().map(|r| r.outcome.as_str()), Some("fail"), "{how}: {kept:?}");
+            }
+            other => panic!("{how}: the failure libtest reported was lost: {other:?}"),
+        }
+    }
 }
 
 /// Use the same compiled crate to check refusals and the exact commands the tracer receives.

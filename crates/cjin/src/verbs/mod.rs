@@ -7,6 +7,7 @@ mod init;
 mod init_listed;
 mod init_own;
 mod init_progress;
+mod init_runners;
 mod linked_away;
 mod new_test;
 mod proven;

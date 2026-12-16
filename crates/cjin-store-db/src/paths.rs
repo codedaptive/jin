@@ -34,9 +34,10 @@ impl Paths for Database {
         self.readers_of(cjin_rows::WT, name, hash, false)
     }
 
-    /// Only what a test was seen to read: never through a group of what it is built from (ruling 69).
+    /// Only what a test was seen to read: never through a group of what it is built from (ruling 69), except for a
+    /// declared outside file, whose builders are its readers too.
     fn readers(&self, kind: &str, name: &str) -> Result<BTreeSet<(String, String)>, String> {
-        self.readers_of(kind, name, None, true)
+        self.readers_of(kind, name, None, kind != cjin_rows::OUT)
     }
 }
 

@@ -14,7 +14,9 @@ use std::collections::{BTreeMap, BTreeSet};
 /// zone's code or lies in no zone, the zone level when it uses two or more source files of its own zone, else the
 /// lowest; nothing is written. A test file is one the runners list tests in (ruling 64): a file of product code holding
 /// Cargo unit tests only when Ting also lists it as a test file; never a helper, a fixture or a `conftest.py`, and
-/// never a file whose comment form Jin does not know (said on standard error). Otherwise: writes
+/// never a file whose comment form Jin does not know (said on standard error). Otherwise: creates a missing `jin.toml`
+/// with the levels line and the runner tables it can detect (ruling 71; an existing one's runner tables are never
+/// changed); writes
 /// `levels = ["zut", "zit", "rit"]` at the top of a `jin.toml` that lists no levels (ruling 63); drafts the zone map
 /// when `jin.toml` declares no zone (one zone per build unit, from the runners' own package lists: `cargo metadata`
 /// for a cargo runner, its roots read as the packages they hold; for a pytest runner, the repository's top-level
@@ -53,11 +55,28 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     let cwd = std::env::current_dir().map_err(|e| format!("4:current folder: {e}"))?;
     let repo = cjin_repo_git::open_repo(&cwd)?;
     let path = std::env::var_os("CJIN_CONFIG").map_or_else(|| repo.top.join("jin.toml"), std::path::PathBuf::from);
-    let mut text = std::fs::read_to_string(&path).map_err(|e| {
-        format!("3:{}: {e}. Write it first with the level words, lowest first, and a [[runner]] per test runner, then run cjin init again:\n{JIN2_TEMPLATE}", path.display())
-    })?;
-    let mut config = config_from_text(&text, &path).map_err(refusal)?;
     let mut done = Vec::new();
+    let mut text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound && !undeclared => {
+            let tables = super::init_runners::detected(&repo.top);
+            if tables.is_empty() {
+                return Err(format!("3:{}: {e}, and no Cargo.toml, Python project file or Package.swift lies at the top of the \
+                    repository for cjin init to start it from. Write it with the level words, lowest first, and a [[runner]] per \
+                    test runner, then run cjin init again:\n{JIN2_TEMPLATE}", path.display()));
+            }
+            let text = format!("{LEVELS_LINE}\n\n{}\n", tables.join("\n\n"));
+            replace(&path, &text)?;
+            done.push(format!("There was no jin.toml; cjin init wrote one with the level words and the runners it found at the top of \
+                the repository ({} [[runner]] tables, ruling 71). Check their roots: a root is a folder the runner lists tests in.", tables.len()));
+            text
+        }
+        Err(e) => return Err(format!(
+            "3:{}: {e}. Write it first with the level words, lowest first, and a [[runner]] per test runner, or run cjin init, \
+             which writes it from the runners it finds:\n{JIN2_TEMPLATE}", path.display()
+        )),
+    };
+    let mut config = config_from_text(&text, &path).map_err(refusal)?;
     if config.levels.is_empty() {
         if undeclared {
             return Err(format!("3:{} lists no levels; run cjin init first, which writes this line at its top:\n{LEVELS_LINE}", path.display()));

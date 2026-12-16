@@ -207,6 +207,39 @@ fn commit_all(top: &Path) {
     }
 }
 
+/// Ruling 71: with no `jin.toml`, `cjin init` writes one with the levels line and the runner table it detects (a Cargo
+/// workspace at the top); a `jin.toml` that exists keeps its runner tables as they are.
+#[test]
+fn r71_init_writes_the_runner_tables_it_detects_and_never_changes_existing_ones() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    write(top, "Cargo.toml", "[workspace]\nmembers = [\"crates/a\"]\nresolver = \"2\"\n");
+    write(top, "crates/a/Cargo.toml", "[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2021\"\n");
+    write(top, "crates/a/src/lib.rs", "pub fn one() -> u32 {\n    1\n}\n");
+    write(top, "crates/a/tests/t.rs", "// codechi:test zut\n#[test]\nfn one() {\n    assert_eq!(a::one(), 1);\n}\n");
+    std::fs::write(top.join(".gitignore"), ".ccting/\ntarget/\n").unwrap();
+    commit_all(top);
+    let before = serving();
+    let indexed = Command::new(ting()).arg("init").arg(top).output().unwrap();
+    let first = init(top);
+    let written = std::fs::read_to_string(top.join("jin.toml")).unwrap_or_default();
+    let mine = "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"mine\"\nkind = \"cargo\"\nroots = [\"crates/a\"]\n";
+    write(top, "jin.toml", mine);
+    let second = init(top);
+    let kept = std::fs::read_to_string(top.join("jin.toml")).unwrap();
+    if !before && serving() {
+        Command::new(ting()).args(["daemon", "--stop"]).output().unwrap();
+    }
+    assert!(indexed.status.success(), "{indexed:?}");
+    let text = |out: &Output| format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert_eq!(first.status.code(), Some(0), "{}", text(&first));
+    assert!(written.starts_with("levels = [\"zut\", \"zit\", \"rit\"]\n"), "{written}");
+    assert!(written.contains("[[runner]]\nname = \"rs\"\nkind = \"cargo\"\nroots = [\".\"]"), "no cargo runner table: {written}");
+    assert_eq!(second.status.code(), Some(0), "{}", text(&second));
+    assert!(kept.starts_with(mine), "init changed the runner tables that existed: {kept}");
+    assert!(!kept.contains("name = \"rs\""), "{kept}");
+}
+
 /// Ruling 70: `cjin init --undeclared` asks Ting in batches, a number of questions that grows with the logarithm of a
 /// zone's size and never one per test file, and says first how many test files it will measure.
 #[test]

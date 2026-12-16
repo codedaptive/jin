@@ -36,6 +36,11 @@ class CaseReports:
         text += "".join(f"\n{label}\n{body}" for label, body in report.sections)
         phases = reports.setdefault(report.nodeid, [])
         phases.append((report.when, status, text, report.duration))
+        if status in ("failed", "error") and os.getpid() == scan_owner:
+            # Written as it is reported, so a run that ends before its scans keeps the failure (ruling 73).
+            with open(destination + ".failed", "a") as stream:
+                outcome = "fail" if status == "failed" else "error"
+                stream.write(json.dumps([report.nodeid, outcome, text, round(report.duration * 1000)]) + "\n")
 
 
 def results():

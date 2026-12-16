@@ -124,3 +124,23 @@ fn a_failure_a_grouped_run_reported_is_kept_when_the_group_is_retried_one_by_one
     let outcomes: Vec<(&str, &str)> = report.ran.iter().map(|r| (r.case.id.as_str(), r.outcome.as_str())).collect();
     assert_eq!(outcomes, [(units[0].0.id.as_str(), "fail"), (units[1].0.id.as_str(), "pass")]);
 }
+
+/// Ruling 73: a failure a grouped run reported is stored though the bound turns down the retry of a sibling before it.
+#[test]
+fn a_reported_failure_is_kept_when_the_bound_stops_the_retries() {
+    let units = [case("g.py", 1), case("g.py", 2), case("g.py", 3)];
+    let mut launch = Launch::default();
+    let mut report = Report::default();
+    let launches = std::sync::atomic::AtomicUsize::new(0);
+    let ready = |_| launches.load(std::sync::atomic::Ordering::SeqCst) == 0;
+    launch.run(&Memory::default(), "test", &units, &mut report, 1, ready, |group| {
+        launches.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if group.len() > 1 {
+            return Err(RunError::Partial(vec![None, Some(TestRun { outcome: "fail".into(), ..passed() }), None]));
+        }
+        Ok(vec![passed()])
+    }).unwrap();
+    let outcomes: Vec<(&str, &str)> = report.ran.iter().map(|r| (r.case.id.as_str(), r.outcome.as_str())).collect();
+    assert_eq!(outcomes, [(units[1].0.id.as_str(), "fail")], "the reported failure was lost: {:?}", report.pending);
+    assert_eq!(report.pending.len(), 2);
+}

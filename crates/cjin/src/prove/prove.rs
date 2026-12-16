@@ -19,6 +19,10 @@ use std::time::Instant;
 pub(crate) fn prove(args: &ProveArgs) -> i32 {
     let mut report = Report::default();
     let started = *crate::STARTED.get_or_init(Instant::now);
+    if let Some(within) = args.within {
+        // In force before anything is read or listed: the roots' discovery included (ruling 61).
+        cjin_runner::bound_invocation(started + within);
+    }
     if let Err(message) = prove_inner(args, started, &mut report) {
         return crate::verbs::problem(report, &message, args.json, true);
     }
@@ -53,9 +57,6 @@ fn prove_with<S: Store + Sync>(args: &ProveArgs, started: Instant, report: &mut 
     let ting = CliTing::from_env(&ctx.repo.top).with_deadline(end);
     let runners = crate::runners::Runners::new(ctx, db, &events, &ting, args.jobs);
     let bound = Bound::new(args.within, started);
-    if let Some(end) = end {
-        cjin_runner::bound_invocation(end);
-    }
     let ready = |need| bound.ready(need);
     let fits = |need| bound.fits(need);
     let say = |line: &str| eprintln!("cjin: {line}");
@@ -64,8 +65,12 @@ fn prove_with<S: Store + Sync>(args: &ProveArgs, started: Instant, report: &mut 
         top: &ctx.repo.top, config: &ctx.config, store: db, ting: &ting, repo: &Git, runners: &runners,
         rows: &ctx.evaluator, platform: &platform, ready: &ready, fits: &fits, say: &say,
     };
+    let base = match &args.base {
+        Some(base) => base.clone(),
+        None => default_base(&ctx.repo.top)?,
+    };
     let ask = Ask {
-        level: args.level.clone(), zone: args.zone.clone(), base: args.base.clone().unwrap_or_else(|| default_base(&ctx.repo.top)),
+        level: args.level.clone(), zone: args.zone.clone(), base,
         plan: args.plan, full: args.full, because: args.because.clone().unwrap_or_default(), jobs: args.jobs,
     };
     let proved = cjin_procedure::prove(&world, &ask, report)?;
@@ -83,8 +88,16 @@ fn prove_with<S: Store + Sync>(args: &ProveArgs, started: Instant, report: &mut 
 }
 
 /// The revision a change is taken against when `--base` is not given (ruling 66): the merge-base of `HEAD` with its
-/// upstream branch, or `HEAD` when there is none.
-fn default_base(top: &std::path::Path) -> String {
-    cjin_repo_git::git_lines(top, &["merge-base", "HEAD", "@{upstream}"]).ok()
-        .and_then(|lines| lines.into_iter().next()).filter(|line| !line.is_empty()).unwrap_or_else(|| "HEAD".into())
+/// upstream branch, or `HEAD` when there is none. Refused (`3:`) when there is an upstream but git finds no merge-base
+/// with it: taking the change against `HEAD` then would leave out every commit not yet pushed.
+fn default_base(top: &std::path::Path) -> Result<String, String> {
+    let first = |args: &[&str]| cjin_repo_git::git_lines(top, args).ok().and_then(|lines| lines.into_iter().next()).filter(|l| !l.is_empty());
+    let Some(upstream) = first(&["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"]) else {
+        return Ok("HEAD".into());
+    };
+    first(&["merge-base", "HEAD", "@{upstream}"]).ok_or_else(|| format!(
+        "3:HEAD's upstream is {upstream}, but git finds no merge-base with it (a shallow clone, or histories that do not meet), \
+         so the change cannot be taken against it. Fix: fetch the history that joins them (git fetch --unshallow), or give \
+         --base <revision>."
+    ))
 }

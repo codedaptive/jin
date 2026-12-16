@@ -13,3 +13,4 @@ Interface. The shared suite in `cjin-store-contract/tests/` covers `cjin-store-d
 | `Store::save_inventory, inventories_of` | The source scopes its tests, rows and key. | `inventories_are_scoped_by_source` |
 | `Store::save_feedback, save_finding, findings, save_invocation` | Repeated feedback replaces its message. Independent findings append and a summary can be saved. | `feedback_replaces_and_findings_append` |
 | `Paths::readers` | A registration is found by the kind and name of each row it recorded: a probe, a listing or an opened file. | `readers_are_found_by_the_kind_of_row_they_recorded` |
+| `Paths::readers` | For a declared outside file, the tests built from it are its readers too | `cjin-procedure: a_changed_outside_build_input_picks_the_tests_built_from_it` |

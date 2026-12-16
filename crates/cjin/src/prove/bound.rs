@@ -18,9 +18,8 @@ impl Bound {
         Bound { within, started, first: OnceLock::new(), denied: Mutex::new(None) }
     }
 
-    /// Whether a launch expected to take `need` (its tests' stored durations; nothing for a file with none) fits in what
-    /// is left of the bound, counted from the start of the process; always yes with none. After the bound has passed
-    /// nothing is launched (ruling 61). A yes is a launch: the first one's time is kept.
+    /// Whether a launch expected to take `need` (its tests' stored durations; nothing for a file with none) may start:
+    /// as `fits` says; always yes with no bound. A yes is a launch: the first one's time is kept.
     pub(super) fn ready(&self, need: Duration) -> bool {
         let ok = self.fits(need);
         if ok {
@@ -29,9 +28,13 @@ impl Bound {
         ok
     }
 
-    /// The same question asked before preparing or building, which launches nothing.
+    /// The same question asked before preparing or building, which launches nothing. Once the bound has passed, no
+    /// (ruling 61). Before it, the first launch of the call always fits, so that every call makes progress; a later one
+    /// whose stored durations add up to more than the time left is held back (ruling 72).
     pub(super) fn fits(&self, need: Duration) -> bool {
-        let ok = self.within.is_none_or(|within| self.started.elapsed() + need <= within);
+        let Some(within) = self.within else { return true };
+        let elapsed = self.started.elapsed();
+        let ok = elapsed < within && (self.first.get().is_none() || elapsed + need <= within);
         if !ok {
             self.denied.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert(need);
         }
@@ -52,13 +55,9 @@ impl Bound {
             return;
         }
         let denied = *self.denied.lock().unwrap_or_else(|e| e.into_inner());
-        if let (Some(within), Some(need), 0) = (self.within, denied, launched) {
+        if let (Some(within), Some(_), 0) = (self.within, denied, launched) {
             report.exit = 4;
-            let why = if need.is_zero() {
-                "the bound passed before the first test file could be launched".to_string()
-            } else {
-                format!("the first test file's stored durations say it takes {:.1} s, more than was left", need.as_secs_f64())
-            };
+            let why = "the bound passed before the first test file could be launched";
             report.findings.push(format!(
                 "--within {} s left no time to launch a test: {:.1} s had gone on reading, listing and building, and {why}. \
                  Nothing was launched, so the same command could stop at the same place: give a larger --within, or none.",

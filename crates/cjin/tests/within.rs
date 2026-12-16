@@ -89,3 +89,62 @@ fn the_bound_holds_through_a_ting_call_that_never_ends() {
     assert_ne!(value["exit"], 0, "{value}");
     assert!(value.to_string().contains("was stopped at the bound --within gave this invocation"), "{value}");
 }
+
+/// Ruling 72: under `--within`, the first test file of a call is launched though its stored durations add up to more
+/// than the time left, so the call makes progress; a later one that does not fit is held back and the call exits 5.
+#[test]
+fn r72_the_first_file_is_launched_whatever_it_needs_and_a_later_one_is_held_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    write(top, "jin.toml", "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"z\"]\n\n\
+        [[zone]]\nname = \"z\"\npaths = [\"z\"]\n");
+    write(top, "z/__init__.py", "");
+    write(top, ".gitignore", ".ccting/\n__pycache__/\n");
+    let slow = |n: usize| format!("# codechi:test zut\nimport time\n{}\n\ndef test_slow():\n    time.sleep(3)\n", "#\n".repeat(n));
+    write(top, "z/test_a.py", &slow(0));
+    write(top, "z/test_b.py", &slow(0));
+    for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
+        assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
+    }
+    let before = serving();
+    let indexed = Command::new(ting()).arg("init").arg(top).output().unwrap();
+    let (_, full) = prove(top, state.path(), &["--full", "--because", "stored durations"]);
+    write(top, "z/test_a.py", &slow(1));
+    write(top, "z/test_b.py", &slow(1));
+    let synced = Command::new(ting()).arg("sync").arg(top).output().unwrap();
+    let (_, bounded) = prove(top, state.path(), &["--within", "2s"]);
+    if !before && serving() {
+        Command::new(ting()).args(["daemon", "--stop"]).output().unwrap();
+    }
+    assert!(indexed.status.success() && synced.status.success(), "{indexed:?} {synced:?}");
+    assert_eq!(full["ran"].as_i64(), Some(2), "{full}");
+    assert_eq!((bounded["exit"].as_i64(), bounded["ran"].as_i64()), (Some(5), Some(1)),
+        "the first file was not launched, or the second was not held back: {bounded}");
+}
+
+/// The bound is in force before the first discovery step: a `cargo metadata` that never ends while the roots of a
+/// folder of packages are found is stopped at the bound.
+#[test]
+fn the_bound_holds_while_the_roots_are_found() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let tools = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    write(top, "jin.toml", "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"rs\"\nkind = \"cargo\"\nroots = [\"crates\"]\n");
+    write(top, "Cargo.toml", "[workspace]\nmembers = [\"crates/a\"]\n");
+    write(top, "crates/a/Cargo.toml", "[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2021\"\n");
+    write(top, "crates/a/src/lib.rs", "");
+    for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
+        assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
+    }
+    let cargo = tools.path().join("cargo");
+    std::fs::write(&cargo, "#!/bin/sh\nexec sleep 60\n").unwrap();
+    std::fs::set_permissions(&cargo, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let started = std::time::Instant::now();
+    let out = Command::new(env!("CARGO_BIN_EXE_cjin")).current_dir(top).env_remove("CJIN_CONFIG").env("CJIN_STATE_DIR", state.path())
+        .env("CARGO", &cargo).args(["prove", "--level", "zut", "--json", "--within", "2s"]).output().unwrap();
+    let took = started.elapsed();
+    assert!(took < std::time::Duration::from_secs(20), "prove --within 2s waited {took:?} for the roots' discovery: {out:?}");
+    assert_ne!(out.status.code(), Some(0), "{out:?}");
+}

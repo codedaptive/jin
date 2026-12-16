@@ -48,7 +48,10 @@ fn host_macro(bytes: &str, traced: bool, refusal: Option<&str>) {
     match refusal {
         Some(reason) => assert!(matches!(&result, Err(RunError::Fatal(e)) if e.contains(reason)), "{result:?}"),
         None => {
-            assert!(result.unwrap().rows.contains(&evaluator.now(WT, "macro-input")));
+            let run = result.unwrap();
+            let built = run.group.as_ref().map(|(_, _, members)| members.clone()).unwrap_or_default();
+            assert!(built.contains(&evaluator.now(WT, "macro-input")), "{built:?}");
+            assert!(!run.rows.contains(&evaluator.now(WT, "macro-input")), "a compiler input was taken for a read (ruling 69)");
             assert!(tracer.calls.lock().unwrap()[0].keep.contains(&"CARGO_PROFILE_TEST_DEBUG".to_owned()));
         }
     }
@@ -76,7 +79,10 @@ fn sdk_aliases_and_linker_process_order_preserve_rows_but_a_header_edit_changes_
         let top = first.parent().unwrap().parent().unwrap();
         let build = || {
             runner.finish_builds();
-            runner.run(case).unwrap().rows
+            let run = runner.run(case).unwrap();
+            let mut rows = run.rows;
+            rows.extend(run.group.map(|(_, _, members)| members).unwrap_or_default());
+            rows
         };
         let direct = build();
         assert_eq!(direct, build());

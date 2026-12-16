@@ -68,54 +68,33 @@ pub(super) fn schedule(
                         let mut next = queue.lock().unwrap();
                         next.next().filter(|(_, unit)| if permit(unit) { true } else { stop(); false })
                     }) else { return };
-                    let results = match attempt(unit) {
+                    let results: Vec<Option<Attempt>> = match attempt(unit) {
                         None => Vec::new(),
-                        Some(Ok(runs)) if runs.len() == unit.len() => runs.into_iter().map(Ok).collect(),
-                        Some(Err(RunError::Partial(kept))) if unit.len() > 1 && kept.len() == unit.len() => {
-                            let mut results = Vec::new();
-                            for (case, kept) in unit.iter().zip(kept) {
-                                if let Some(run) = kept {
-                                    results.push(Ok(run));
-                                    continue;
-                                }
-                                if !permit(std::slice::from_ref(case)) { stop(); break; }
-                                let Some(outcome) = attempt(std::slice::from_ref(case)) else { break };
-                                let outcome = outcome.and_then(|mut runs| {
-                                    if runs.len() == 1 { Ok(runs.remove(0)) } else { Err(RunError::unknown(&case.id)) }
-                                });
-                                let abort = outcome.as_ref().is_err_and(stops);
-                                results.push(outcome);
-                                if abort { break; }
-                            }
+                        Some(Ok(runs)) if runs.len() == unit.len() => runs.into_iter().map(|run| Some(Ok(run))).collect(),
+                        Some(Err(RunError::Partial(kept))) if kept.len() == unit.len() => {
+                            // Every failure the run reported is kept in its place before any retry is asked for, so a
+                            // retry the bound turns down, or one that stops, loses none (ruling 73).
+                            let mut results: Vec<Option<Attempt>> = kept.into_iter().map(|run| run.map(Ok)).collect();
+                            retry_alone(unit, &mut results, &permit, &stop, &attempt);
                             results
                         }
-                        Some(Err(e)) if unit.len() == 1 || stops(&e) => vec![Err(e)],
-                        _ if unit.len() == 1 => vec![Err(RunError::unknown(&unit[0].id))],
+                        Some(Err(e)) if unit.len() == 1 || stops(&e) => vec![Some(Err(e))],
+                        _ if unit.len() == 1 => vec![Some(Err(RunError::unknown(&unit[0].id)))],
                         // A crash, a local refusal or an incomplete report cannot certify any sibling.
                         _ => {
-                            let mut isolated = Vec::new();
-                            for case in unit {
-                                if !permit(std::slice::from_ref(case)) { stop(); break; }
-                                let Some(outcome) = attempt(std::slice::from_ref(case)) else { break };
-                                let outcome = outcome.and_then(|mut runs| {
-                                    if runs.len() == 1 { Ok(runs.remove(0)) } else { Err(RunError::unknown(&case.id)) }
-                                });
-                                let abort = outcome.as_ref().is_err_and(stops);
-                                isolated.push(outcome);
-                                if abort { break; }
-                            }
-                            isolated
+                            let mut results: Vec<Option<Attempt>> = vec![None; unit.len()];
+                            retry_alone(unit, &mut results, &permit, &stop, &attempt);
+                            results
                         }
                     };
-                    if results.iter().any(|r| r.as_ref().is_err_and(stops)) { stop(); }
+                    if results.iter().flatten().any(|r| r.as_ref().is_err_and(stops)) { stop(); }
                     if send.send((index, results)).is_err() { return; }
                 });
             }
             drop(send);
             let mut published = 0;
             let mut failed = false;
-            for (index, results) in receive {
-                let mut attempts: Vec<Option<Attempt>> = results.into_iter().map(Some).collect();
+            for (index, mut attempts) in receive {
                 attempts.resize_with(group[index].len(), || None);
                 published += 1;
                 if !publish(offset + index, attempts) {
@@ -127,5 +106,33 @@ pub(super) fn schedule(
         });
         if !complete { return; }
         offset += group.len();
+    }
+}
+
+/// Runs alone, in order, each test of `unit` that has no result in `results` yet, each launch asked of `permit`; the
+/// first one turned down stops every worker, and one that stops the invocation ends the retries. A single-test run that
+/// reports its test's failure as partial is that failure.
+fn retry_alone(unit: &[&TestCase], results: &mut [Option<Attempt>], permit: &(dyn Fn(&[&TestCase]) -> bool + Sync), stop: &(dyn Fn() + Sync),
+    attempt: &(dyn Fn(&[&TestCase]) -> Option<Result<Vec<TestRun>, RunError>> + Sync)) {
+    for (at, case) in unit.iter().enumerate() {
+        if results[at].is_some() {
+            continue;
+        }
+        if !permit(std::slice::from_ref(case)) {
+            stop();
+            return;
+        }
+        let Some(outcome) = attempt(std::slice::from_ref(case)) else { return };
+        let outcome = match outcome {
+            Ok(mut runs) if runs.len() == 1 => Ok(runs.remove(0)),
+            Err(RunError::Partial(mut kept)) if kept.len() == 1 => kept.remove(0).ok_or_else(|| RunError::unknown(&case.id)),
+            Ok(_) | Err(RunError::Partial(_)) => Err(RunError::unknown(&case.id)),
+            Err(error) => Err(error),
+        };
+        let abort = outcome.as_ref().is_err_and(stops);
+        results[at] = Some(outcome);
+        if abort {
+            return;
+        }
     }
 }

@@ -31,6 +31,7 @@ impl Completed<'_> {
         if run.outcome == "pass" {
             run.output = String::new();
         }
+        let reads = run.rows.clone();
         let mut compiled = std::collections::BTreeSet::new();
         if let Some((_, _, members)) = run.group {
             compiled.extend(members.iter().map(|row| row.name.clone()));
@@ -39,7 +40,7 @@ impl Completed<'_> {
         report.ran.push(Ran {
             case: case.clone(), outcome: run.outcome, why_error: run.why,
             seconds: run.duration_ms as f64 / 1000.0, result_id, output: run.output,
-            rows: run.rows, compiled, why: why.to_vec(), duration_ms: run.duration_ms,
+            rows: run.rows, reads, compiled, why: why.to_vec(), duration_ms: run.duration_ms,
         });
     }
 }

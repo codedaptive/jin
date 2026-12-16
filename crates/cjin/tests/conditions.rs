@@ -120,3 +120,24 @@ fn r67_a_jin_1_file_is_refused_with_the_steps_and_r63_no_levels_with_the_line() 
         assert!(said.contains("lists no levels") && said.contains("levels = [\"zut\", \"zit\", \"rit\"]"), "{args:?}: {said}");
     }
 }
+
+/// Should fix: `tests-for` reads `jin.toml` as every verb does (ruling 63): one that lists no levels is refused with
+/// the line to add, and `--level` takes only one of its levels.
+#[test]
+fn tests_for_respects_the_levels() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    std::fs::write(top.join("jin.toml"), "[[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"z\"]\n").unwrap();
+    for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
+        assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
+    }
+    let run = |args: &[&str]| cjin().current_dir(top).env_remove("CJIN_CONFIG").env("CJIN_STATE_DIR", state.path()).args(args).output().unwrap();
+    let out = run(&["tests-for", "z/a.py"]);
+    assert_eq!(out.status.code(), Some(3), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("levels = [\"zut\", \"zit\", \"rit\"]"), "{out:?}");
+    std::fs::write(top.join("jin.toml"), "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"z\"]\n").unwrap();
+    let out = run(&["tests-for", "z/a.py", "--level", "top"]);
+    assert_eq!(out.status.code(), Some(3), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("--level takes one of jin.toml's levels"), "{out:?}");
+}

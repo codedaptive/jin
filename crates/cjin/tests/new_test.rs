@@ -157,3 +157,24 @@ fn a_swift_test_file_is_checked_against_the_test_targets_its_package_declares() 
         "a folder named Tests/<Target> was taken for a test target its package does not declare: {printed}");
     assert!(!scratch.top().join("crates/store/.build").exists(), "SwiftPM wrote into the checkout");
 }
+
+/// Item 6 (the k10 review): `new-test` places a Swift test file only where SwiftPM takes a test target's sources from:
+/// never in a folder the target's manifest excludes, nor outside the sources it lists.
+#[test]
+fn a_swift_test_file_is_never_placed_where_its_target_excludes_it() {
+    let scratch = Scratch::new();
+    std::fs::create_dir_all(scratch.top().join("crates/store/Sources/Store")).unwrap();
+    std::fs::write(scratch.top().join("crates/store/Sources/Store/Store.swift"), "public let store = 1\n").unwrap();
+    std::fs::write(scratch.top().join("crates/store/Package.swift"), "// swift-tools-version:5.9\nimport PackageDescription\n\n\
+        let package = Package(name: \"Store\", targets: [.target(name: \"Store\"), \
+        .testTarget(name: \"StoreTests\", dependencies: [\"Store\"], exclude: [\"Old\"]), \
+        .testTarget(name: \"ListedTests\", dependencies: [\"Store\"], sources: [\"Kept\"])])\n").unwrap();
+    for (file, word) in [("crates/store/Tests/StoreTests/Old/ReceiptTests.swift", "excludes it"),
+        ("crates/store/Tests/ListedTests/Loose/ReceiptTests.swift", "lists that target's sources")] {
+        let printed = text(&scratch.new_test(&[file, "--level", "zut", "--print"]));
+        assert!(!printed.contains("SwiftPM builds it as part of test target"), "{file} was placed where SwiftPM never builds it: {printed}");
+        assert!(printed.contains(word), "{printed}");
+    }
+    let kept = text(&scratch.new_test(&["crates/store/Tests/ListedTests/Kept/ReceiptTests.swift", "--level", "zut", "--print"]));
+    assert!(kept.contains("part of test target ListedTests"), "{kept}");
+}

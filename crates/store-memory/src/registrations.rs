@@ -18,7 +18,7 @@ impl Paths for Memory {
         self.readers_of(cjin_rows::WT, name, hash, false)
     }
     fn readers(&self, kind: &str, name: &str) -> Result<BTreeSet<Key>, String> {
-        self.readers_of(kind, name, None, true)
+        self.readers_of(kind, name, None, kind != cjin_rows::OUT)
     }
 }
 

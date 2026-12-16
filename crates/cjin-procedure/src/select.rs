@@ -32,7 +32,9 @@ impl Selection {
 
 /// The tests of node `id` at `level` the change needs: the test files Ting reaches from the changed files, the test
 /// files that are themselves new or changed, the product files changed (their tests run, ruling 19), and the ids whose
-/// earlier recorded reads include a changed file or a changed declared outside file, when the file each id is written
+/// earlier recorded reads include a changed file or a changed declared outside file, or whose stored result was built
+/// from a changed file (ruling 69: what a test is built from decides what its result covers; never a read), when the
+/// file each id is written
 /// in belongs to this node at this level (an id whose path lies outside the node is passed over from the id alone;
 /// nothing is listed or built). A test file Ting
 /// reaches only through uncertain edges is kept apart (ruling 39). Above the zones, a test file that reaches a zone
@@ -89,16 +91,29 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
     }
     reads.extend(changed.outside.iter().map(|file| (OUT, file.as_str(), file)));
     let mut belongs: BTreeMap<String, bool> = BTreeMap::new();
+    let mut found: Vec<(String, String)> = Vec::new();
     for (kind, name, file) in reads {
-        for (test, _) in world.store.readers(kind, name).map_err(|e| format!("4:{e}"))? {
-            if !belongs.contains_key(&test) {
-                let near = world.config.runners.iter().find_map(|runner| TestCase::parse(&test, runner)).is_some_and(|case| scope.near(id, &case));
-                let ours = near && file_of(world, &test)?.is_some_and(|f| scope.owns(id, level, &f) || scope.owns_product(id, level, &f));
-                belongs.insert(test.clone(), ours);
+        let read = world.store.readers(kind, name).map_err(|e| format!("4:{e}"))?;
+        for (test, _) in &read {
+            let how = if kind == OUT { "was built from or read" } else { "read" };
+            found.push((test.clone(), format!("an earlier run {how} {file}")));
+        }
+        if kind == WT {
+            for (test, _) in world.store.tests_for_paths(name, None).map_err(|e| format!("4:{e}"))? {
+                if !read.iter().any(|(t, _)| *t == test) {
+                    found.push((test, format!("its stored result was built from {file}, which changed")));
+                }
             }
-            if belongs[&test] {
-                Selection::add(&mut picked.ids, &test, format!("an earlier run read {file}"));
-            }
+        }
+    }
+    for (test, why) in found {
+        if !belongs.contains_key(&test) {
+            let near = world.config.runners.iter().find_map(|runner| TestCase::parse(&test, runner)).is_some_and(|case| scope.near(id, &case));
+            let ours = near && file_of(world, &test)?.is_some_and(|f| scope.owns(id, level, &f) || scope.owns_product(id, level, &f));
+            belongs.insert(test.clone(), ours);
+        }
+        if belongs[&test] {
+            Selection::add(&mut picked.ids, &test, why);
         }
     }
     Ok(picked)
